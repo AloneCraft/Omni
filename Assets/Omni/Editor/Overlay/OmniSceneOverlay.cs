@@ -1,0 +1,408 @@
+using System;
+using System.Collections.Generic;
+using Omni.Editor.SceneViewRadial;
+using Omni.Editor.State;
+using ScaleSpace;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Omni.Editor.Overlay
+{
+    /// <summary>
+    /// 各Scene ViewへOmniの簡易操作を追加するUI Toolkit Overlayです。
+    /// <para>
+    /// ScaleSpaceプロジェクトの同名オーバーレイを移植したものです。Float Originおよび
+    /// Standard/Radial比較描画（System A/B）は、このプロジェクトにまだ移植されていない
+    /// ランタイム機構（ScaleFloatOrigin, ScaleCamera, ScaleTransform等）に依存するため、
+    /// 最小構成として省いています。
+    /// </para>
+    /// </summary>
+    [UnityEditor.Overlays.OverlayAttribute(
+        typeof(SceneView),
+        "Omni.SceneOverlay",
+        "Omni",
+        true)]
+    public sealed class OmniSceneOverlay : UnityEditor.Overlays.Overlay
+    {
+        internal const string WarpCameraFieldName = "omni-warp-camera";
+        internal const string RadialStatusLabelName = "omni-radial-status";
+        internal const string ShowRadialDriverToggleName = "omni-show-radial-driver";
+        internal const string SyncToggleName = "omni-sync";
+        internal const string GridXToggleName = "omni-grid-x";
+        internal const string GridYToggleName = "omni-grid-y";
+        internal const string GridZToggleName = "omni-grid-z";
+        internal const string GridSpacingBaseFieldName = "omni-grid-spacing-base";
+
+        /// <summary>
+        /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
+        /// </summary>
+        public override void OnCreated()
+        {
+            base.OnCreated();
+            collapsed = false;
+            displayedChanged += OnDisplayedChanged;
+        }
+
+        /// <inheritdoc />
+        public override void OnWillBeDestroyed()
+        {
+            displayedChanged -= OnDisplayedChanged;
+            base.OnWillBeDestroyed();
+        }
+
+        private void OnDisplayedChanged(bool isDisplayed)
+        {
+            if (isDisplayed)
+            {
+                collapsed = false;
+            }
+        }
+
+        /// <inheritdoc />
+        public override VisualElement CreatePanelContent()
+        {
+            if (containerWindow is not SceneView sceneView)
+            {
+                return new Label("Omni: Scene View is unavailable.");
+            }
+
+            return CreateContent(sceneView, () => sceneView.Repaint());
+        }
+
+        internal static VisualElement CreateContent(UnityEngine.Object owner, Action repaint)
+        {
+            var controller = new OmniSceneOverlayController(owner, repaint);
+            OmniViewState state = controller.State;
+
+            var root = new VisualElement
+            {
+                name = "omni-overlay-root"
+            };
+            root.style.minWidth = 240.0f;
+            root.style.paddingTop = 4.0f;
+            root.style.paddingRight = 4.0f;
+            root.style.paddingBottom = 4.0f;
+            root.style.paddingLeft = 4.0f;
+
+            var phaseLabel = new Label("Omni Scene Controls");
+            phaseLabel.style.unityFontStyleAndWeight = FontStyle.Italic;
+            phaseLabel.style.marginBottom = 4.0f;
+            root.Add(phaseLabel);
+
+            var sceneViewRadialLabel = new Label("Radial")
+            {
+                style = { unityFontStyleAndWeight = FontStyle.Bold, marginBottom = 2.0f }
+            };
+
+            var warpCameraChoices = new List<string>();
+            var warpCameraTargets = new List<Camera>();
+
+            var warpCameraButton = new Button
+            {
+                name = WarpCameraFieldName,
+                tooltip =
+                    "何を中心に対数ワープするかを選びます。\n\n" +
+                    "シーンビュー(放射) = このScene Viewカメラ自身が中心。\n\n" +
+                    "カメラ名 = そのカメラを中心にワープ。番号はゲームビューが実際に描画に使う" +
+                    "優先順位（depth降順）です。",
+                style =
+                {
+                    unityTextAlign = TextAnchor.MiddleLeft,
+                    marginLeft = 3.0f,
+                    marginRight = 3.0f,
+                },
+            };
+
+            var warpCameraRow = new VisualElement
+            {
+                style =
+                {
+                    flexDirection = FlexDirection.Row,
+                    alignItems = Align.Center,
+                },
+            };
+            var warpCameraLabel = new Label("基準カメラ")
+            {
+                style =
+                {
+                    width = 120.0f,
+                    paddingLeft = 3.0f,
+                },
+            };
+            warpCameraButton.style.flexGrow = 1.0f;
+            warpCameraRow.Add(warpCameraLabel);
+            warpCameraRow.Add(warpCameraButton);
+            var radialStatusLabel = new Label
+            {
+                name = RadialStatusLabelName,
+                style =
+                {
+                    whiteSpace = WhiteSpace.Normal,
+                    marginTop = 2.0f,
+                    marginBottom = 2.0f,
+                    paddingLeft = 4.0f,
+                    fontSize = 10.0f,
+                },
+            };
+            var showRadialDriverToggle = new Toggle("RadialCamera を表示")
+            {
+                name = ShowRadialDriverToggleName,
+                tooltip = "基準カメラの RadialCamera を、その対象にロックされた " +
+                    "Property Editor ウィンドウで開閉します。Hierarchy の選択は変わりません。\n" +
+                    "ウィンドウを手で閉じると、このチェックも自動で外れます。",
+            };
+            var syncToggle = new Toggle("Sync to Camera")
+            {
+                name = SyncToggleName,
+                value = state.SyncViewToCamera
+            };
+            var gridXToggle = new Toggle("Grid X")
+            {
+                name = GridXToggleName,
+                value = state.ShowGridX,
+                tooltip = "基準カメラのローカルYZ平面に格子点を配置し、各点を±X方向へ貫く" +
+                    "長い線（剣山スタイル）を表示します。"
+            };
+            var gridYToggle = new Toggle("Grid Y")
+            {
+                name = GridYToggleName,
+                value = state.ShowGridY,
+                tooltip = "基準カメラのローカルXZ平面に格子点を配置し、各点を±Y方向へ貫く" +
+                    "長い線（剣山スタイル）を表示します。"
+            };
+            var gridZToggle = new Toggle("Grid Z")
+            {
+                name = GridZToggleName,
+                value = state.ShowGridZ,
+                tooltip = "基準カメラのローカルXY平面に格子点を配置し、各点を±Z方向へ貫く" +
+                    "長い線（剣山スタイル）を表示します。"
+            };
+            var gridSpacingBaseField = new EnumField("Grid Spacing Base", state.GridSpacingBase)
+            {
+                name = GridSpacingBaseFieldName,
+                tooltip = "Grid X/Y/Zの間隔の基数を選択します（例: 4なら1m,4m,16m...の間隔で段階が" +
+                    "大きいほど太い線になります）。"
+            };
+
+            void RebuildWarpCameraChoicesFor(Camera resolved)
+            {
+                LogicalWarpCameraSelection.BuildChoices(warpCameraChoices, warpCameraTargets);
+
+                int index = LogicalWarpCameraSelection.FindSelectedIndex(resolved, warpCameraTargets);
+
+                warpCameraButton.text = index >= 0
+                    ? warpCameraChoices[index]
+                    : $"{resolved.name}（一覧外）";
+            }
+
+            void ShowWarpCameraMenu()
+            {
+                LogicalWarpCameraSelection.BuildChoices(warpCameraChoices, warpCameraTargets);
+
+                int selected = LogicalWarpCameraSelection.FindSelectedIndex(state, warpCameraTargets);
+
+                var menu = new GenericMenu();
+                for (int i = 0; i < warpCameraChoices.Count; i++)
+                {
+                    bool useGameCamera = i > 0;
+                    Camera target = warpCameraTargets[i];
+
+                    menu.AddItem(
+                        new GUIContent(warpCameraChoices[i]),
+                        i == selected,
+                        () =>
+                        {
+                            controller.SetWarpCamera(useGameCamera, target);
+                            UpdateSceneViewRadialVisibility();
+                        });
+                }
+
+                menu.DropDown(warpCameraButton.worldBound);
+            }
+
+            void UpdateSceneViewRadialVisibility()
+            {
+                Camera resolvedWarpCamera = LogicalWarpCameraSelection.Resolve(state);
+                RebuildWarpCameraChoicesFor(resolvedWarpCamera);
+
+                radialStatusLabel.text = BuildRadialStatusText(state, resolvedWarpCamera);
+
+                RadialCamera driver = OmniInspectorTargets.ResolveActiveRadialDriver(state);
+                showRadialDriverToggle.SetEnabled(driver != null);
+                showRadialDriverToggle.SetValueWithoutNotify(
+                    OmniInspectorTargets.IsPropertyEditorOpen(driver));
+
+                bool showCameraBasisControls = state.UseGameCameraAsWarpCenter;
+                SetControlVisible(showRadialDriverToggle, showCameraBasisControls);
+                SetControlVisible(syncToggle, showCameraBasisControls);
+            }
+
+            UpdateSceneViewRadialVisibility();
+
+            root.Add(sceneViewRadialLabel);
+            root.Add(warpCameraRow);
+            root.Add(radialStatusLabel);
+            root.Add(showRadialDriverToggle);
+            root.Add(syncToggle);
+            root.Add(gridXToggle);
+            root.Add(gridYToggle);
+            root.Add(gridZToggle);
+            root.Add(gridSpacingBaseField);
+
+            bool isRefreshing = false;
+
+            void RefreshControls()
+            {
+                isRefreshing = true;
+
+                try
+                {
+                    UpdateSceneViewRadialVisibility();
+                    syncToggle.SetValueWithoutNotify(state.SyncViewToCamera);
+                    gridXToggle.SetValueWithoutNotify(state.ShowGridX);
+                    gridYToggle.SetValueWithoutNotify(state.ShowGridY);
+                    gridZToggle.SetValueWithoutNotify(state.ShowGridZ);
+                    gridSpacingBaseField.SetValueWithoutNotify(state.GridSpacingBase);
+                }
+                finally
+                {
+                    isRefreshing = false;
+                }
+            }
+
+            controller.Changed += RefreshControls;
+
+            warpCameraButton.clicked += ShowWarpCameraMenu;
+            showRadialDriverToggle.RegisterValueChangedCallback(change =>
+                OmniInspectorTargets.SetPropertyEditorOpen(
+                    OmniInspectorTargets.ResolveActiveRadialDriver(state),
+                    change.newValue));
+            syncToggle.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetSyncViewToCamera(change.newValue);
+                }
+            });
+            gridXToggle.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetShowGridX(change.newValue);
+                }
+            });
+            gridYToggle.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetShowGridY(change.newValue);
+                }
+            });
+            gridZToggle.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetShowGridZ(change.newValue);
+                }
+            });
+            gridSpacingBaseField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetGridSpacingBase((OmniGridSpacingBase)change.newValue);
+                }
+            });
+
+            IVisualElementScheduledItem propertyEditorSyncTick = root.schedule.Execute(() =>
+            {
+                showRadialDriverToggle.SetValueWithoutNotify(
+                    OmniInspectorTargets.IsPropertyEditorOpen(
+                        OmniInspectorTargets.ResolveActiveRadialDriver()));
+            }).Every(250);
+
+            root.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                propertyEditorSyncTick.Pause();
+                controller.Changed -= RefreshControls;
+            });
+
+            root.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                controller.Changed -= RefreshControls;
+                controller.Changed += RefreshControls;
+                propertyEditorSyncTick.Resume();
+
+                RefreshControls();
+            });
+
+            return root;
+        }
+
+        /// <summary>
+        /// 「今このScene Viewが何を中心に、どのカーブで対数レンダリングしているのか」を
+        /// 一目で分かる短い文にまとめます。
+        /// </summary>
+        internal static string BuildRadialStatusText(OmniViewState state, Camera resolved)
+        {
+            bool useGameCamera = state != null && state.UseGameCameraAsWarpCenter;
+
+            Camera priority = resolved;
+            if (priority == null)
+            {
+                priority = LogicalActiveCameraResolver.Resolve();
+            }
+
+            if (useGameCamera)
+            {
+                if (priority == null)
+                {
+                    return "中心 = ゲームカメラ\n"
+                        + "⚠ 有効な Game カメラが見つかりません（描画は変わりません）";
+                }
+
+                bool hasEnabledDriver =
+                    priority.TryGetComponent(out RadialCamera activeDriver) &&
+                    activeDriver.enabled;
+                if (!hasEnabledDriver)
+                {
+                    return $"中心 = {priority.name}（depth {priority.depth:G4}）\n"
+                        + "⚠ RadialCamera がありません（描画は変わりません）";
+                }
+
+                return $"中心 = {priority.name}（depth {priority.depth:G4}）\n"
+                    + FormatCurveLine(ScaleSpaceRadialSettings.FromDriver(activeDriver));
+            }
+
+            return "中心 = このScene Viewカメラ\n"
+                + FormatCurveLine(
+                    priority != null &&
+                    priority.TryGetComponent(out RadialCamera sceneDriver) &&
+                    sceneDriver.enabled
+                        ? ScaleSpaceRadialSettings.FromDriver(sceneDriver)
+                        : OmniEditorSettings.instance.DefaultRadialSettings);
+        }
+
+        private static void SetControlVisible(VisualElement element, bool visible)
+        {
+            if (element == null)
+            {
+                return;
+            }
+
+            element.SetEnabled(visible);
+            element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        private static string FormatCurveLine(in ScaleSpaceRadialSettings settings)
+        {
+            string text = $"Curve: {settings.Mode}  S={settings.RadialScale:G6}";
+            if (settings.Mode == RadialMode.ThresholdLinearLog)
+            {
+                text += $"  R={settings.LinearRadius:G6}";
+            }
+
+            return text;
+        }
+    }
+}

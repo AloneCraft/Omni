@@ -1,0 +1,84 @@
+using System;
+using Omni.Editor.State;
+
+namespace Omni.Editor.Overlay
+{
+    /// <summary>
+    /// 1つのScene View Overlayと、そのScene View専用状態を接続します。
+    /// カーブ（Mode / RadialScale / LinearRadius）は、実体である<c>RadialCamera</c>を
+    /// Property Editorで直接編集します（二重管理を無くすため）。
+    /// </summary>
+    internal sealed class OmniSceneOverlayController : IDisposable
+    {
+        private readonly Action m_Repaint;
+        private bool m_IsDisposed;
+
+        internal OmniSceneOverlayController(UnityEngine.Object owner, Action repaint)
+        {
+            m_Repaint = repaint ?? throw new ArgumentNullException(nameof(repaint));
+            State = OmniViewStateRegistry.GetOrCreate(owner);
+            State.Changed += OnStateChanged;
+        }
+
+        internal event Action Changed;
+
+        internal OmniViewState State { get; }
+
+        /// <summary>「基準カメラ」の選択を1回の操作として書き込みます。</summary>
+        internal void SetWarpCamera(bool useGameCamera, UnityEngine.Camera camera)
+        {
+            if (m_IsDisposed) return;
+
+            State.WarpCameraOverride = useGameCamera ? camera : null;
+            State.UseGameCameraAsWarpCenter = useGameCamera;
+        }
+
+        internal void SetSyncViewToCamera(bool value)
+        {
+            if (m_IsDisposed) return;
+            State.SyncViewToCamera = value;
+        }
+
+        internal void SetShowGridX(bool value)
+        {
+            if (m_IsDisposed) return;
+            State.ShowGridX = value;
+        }
+
+        internal void SetShowGridY(bool value)
+        {
+            if (m_IsDisposed) return;
+            State.ShowGridY = value;
+        }
+
+        internal void SetShowGridZ(bool value)
+        {
+            if (m_IsDisposed) return;
+            State.ShowGridZ = value;
+        }
+
+        internal void SetGridSpacingBase(OmniGridSpacingBase value)
+        {
+            if (m_IsDisposed) return;
+            State.GridSpacingBase = value;
+        }
+
+        public void Dispose()
+        {
+            if (m_IsDisposed)
+            {
+                return;
+            }
+
+            m_IsDisposed = true;
+            State.Changed -= OnStateChanged;
+            Changed = null;
+        }
+
+        private void OnStateChanged()
+        {
+            m_Repaint();
+            Changed?.Invoke();
+        }
+    }
+}

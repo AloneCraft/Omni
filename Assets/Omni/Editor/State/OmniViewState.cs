@@ -1,0 +1,118 @@
+using System;
+
+namespace Omni.Editor.State
+{
+    /// <summary>
+    /// 1つのScene Viewに属する一時的な表示状態です。
+    /// </summary>
+    public sealed class OmniViewState
+    {
+        private bool m_SyncViewToCamera;
+        private bool m_ShowGridX;
+        private bool m_ShowGridY;
+        private bool m_ShowGridZ;
+        private OmniGridSpacingBase m_GridSpacingBase = OmniGridSpacingBase.Four;
+        private bool m_ShowCoordOverlay;
+        private bool m_UseGameCameraAsWarpCenter;
+        private UnityEngine.Camera m_WarpCameraOverride;
+        private bool m_RequiresRepaint;
+
+        internal OmniViewState()
+        {
+            m_RequiresRepaint = true;
+        }
+
+        /// <summary>状態が変更されたときに発生します。</summary>
+        public event Action Changed;
+
+        /// <summary>Scene ViewをWarpカメラ位置に継続追従させるかどうかです。</summary>
+        public bool SyncViewToCamera
+        {
+            get => m_SyncViewToCamera;
+            set => SetValue(ref m_SyncViewToCamera, value);
+        }
+
+        /// <summary>X軸に垂直なグリッド平面の表示有効状態です。</summary>
+        public bool ShowGridX
+        {
+            get => m_ShowGridX;
+            set => SetValue(ref m_ShowGridX, value);
+        }
+
+        /// <summary>Y軸に垂直なグリッド平面の表示有効状態です。</summary>
+        public bool ShowGridY
+        {
+            get => m_ShowGridY;
+            set => SetValue(ref m_ShowGridY, value);
+        }
+
+        /// <summary>Z軸に垂直なグリッド平面の表示有効状態です。</summary>
+        public bool ShowGridZ
+        {
+            get => m_ShowGridZ;
+            set => SetValue(ref m_ShowGridZ, value);
+        }
+
+        /// <summary>Grid X/Y/Zの間隔の基数です。</summary>
+        public OmniGridSpacingBase GridSpacingBase
+        {
+            get => m_GridSpacingBase;
+            set => SetValue(ref m_GridSpacingBase, value);
+        }
+
+        /// <summary>
+        /// 視点座標（Logical座標とUnity座標）表示の有効状態です。
+        /// <see cref="Overlay.OmniCoordOverlay"/> のパネル開閉と連動します。
+        /// </summary>
+        public bool ShowCoordOverlay
+        {
+            get => m_ShowCoordOverlay;
+            set => SetValue(ref m_ShowCoordOverlay, value);
+        }
+
+        /// <summary>
+        /// 対数レンダリングのワープ中心を「ゲームビューが実際に使うカメラ」にするかどうかです。
+        /// falseのときはScene Viewカメラ自身が中心になります。
+        /// </summary>
+        public bool UseGameCameraAsWarpCenter
+        {
+            get => m_UseGameCameraAsWarpCenter;
+            set => SetValue(ref m_UseGameCameraAsWarpCenter, value);
+        }
+
+        /// <summary>
+        /// ワープ中心に使うゲームカメラを明示的に指定します。
+        /// <c>null</c>（既定）なら優先順位1番のカメラが自動で選ばれます。
+        /// </summary>
+        public UnityEngine.Camera WarpCameraOverride
+        {
+            get => m_WarpCameraOverride;
+            set => SetValue(ref m_WarpCameraOverride, value);
+        }
+
+        /// <summary>再描画要求を消費します。</summary>
+        public bool ConsumeRepaintRequest()
+        {
+            bool requiresRepaint = m_RequiresRepaint;
+            m_RequiresRepaint = false;
+            return requiresRepaint;
+        }
+
+        private void SetValue<T>(ref T field, T value)
+        {
+            if (Equals(field, value))
+            {
+                return;
+            }
+
+            field = value;
+            NotifyChanged();
+        }
+
+        private void NotifyChanged()
+        {
+            m_RequiresRepaint = true;
+            Changed?.Invoke();
+        }
+    }
+}

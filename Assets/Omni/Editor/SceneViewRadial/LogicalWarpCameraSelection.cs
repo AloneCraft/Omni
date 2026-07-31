@@ -1,0 +1,144 @@
+using System.Collections.Generic;
+using Omni.Editor.State;
+using ScaleSpace;
+using UnityEngine;
+
+namespace Omni.Editor.SceneViewRadial
+{
+    /// <summary>
+    /// 「この Scene View はどのカメラを基準に対数ワープするのか」を解決する唯一の場所です。
+    /// 基準の情報は<see cref="OmniViewState.UseGameCameraAsWarpCenter"/>と
+    /// <see cref="OmniViewState.WarpCameraOverride"/>の2つに分かれているため、
+    /// 実効カメラを求める経路はこの型の<see cref="Resolve"/>だけに限定します。
+    /// </summary>
+    public static class LogicalWarpCameraSelection
+    {
+        /// <summary>ドロップダウンで「Scene View カメラ自身」を表す表示名です。</summary>
+        public const string SceneViewChoiceLabel = "シーンビュー(放射)";
+
+        private static readonly List<Camera> s_Candidates = new();
+
+        /// <summary>指定した Scene View の実効ワープ中心カメラを返します。</summary>
+        /// <returns>基準カメラ。Scene View カメラ自身が中心のとき、および候補が1台も無いときは<c>null</c>。</returns>
+        public static Camera Resolve(OmniViewState state)
+        {
+            if (state == null || !state.UseGameCameraAsWarpCenter)
+            {
+                return null;
+            }
+
+            Camera overrideCamera = state.WarpCameraOverride;
+            if (IsSelectableWarpCamera(overrideCamera))
+            {
+                return overrideCamera;
+            }
+
+            Camera auto = LogicalActiveCameraResolver.Resolve();
+            if (IsSelectableWarpCamera(auto))
+            {
+                return auto;
+            }
+
+            LogicalActiveCameraResolver.GetRankedCandidates(s_Candidates);
+            Camera fallback = null;
+            for (int i = 0; i < s_Candidates.Count; i++)
+            {
+                if (IsSelectableWarpCamera(s_Candidates[i]))
+                {
+                    fallback = s_Candidates[i];
+                    break;
+                }
+            }
+
+            s_Candidates.Clear();
+            return fallback;
+        }
+
+        /// <summary>このカメラを「基準カメラ」として選べるかを返します。</summary>
+        public static bool IsSelectableWarpCamera(Camera camera)
+        {
+            return camera != null &&
+                   LogicalActiveCameraResolver.IsCandidate(camera) &&
+                   camera.TryGetComponent(out RadialCamera driver) &&
+                   driver.enabled;
+        }
+
+        /// <summary>
+        /// 指定した Scene View の実効ワープ中心カメラに付いている<see cref="RadialCamera"/>を返します。
+        /// </summary>
+        public static RadialCamera ResolveRadialCamera(OmniViewState state)
+        {
+            Camera camera = Resolve(state);
+            if (camera == null || !camera.TryGetComponent(out RadialCamera driver))
+            {
+                return null;
+            }
+
+            return driver.enabled ? driver : null;
+        }
+
+        /// <summary>「基準カメラ」ドロップダウンの選択肢を組み立てます。</summary>
+        /// <param name="choices">表示名の格納先。呼び出し時にクリアされます。</param>
+        /// <param name="cameras">
+        /// 表示名と同じ並びのカメラ。先頭は Scene View を表す<c>null</c>です。
+        /// </param>
+        public static void BuildChoices(List<string> choices, List<Camera> cameras)
+        {
+            if (choices == null || cameras == null)
+            {
+                return;
+            }
+
+            choices.Clear();
+            cameras.Clear();
+
+            choices.Add(SceneViewChoiceLabel);
+            cameras.Add(null);
+
+            LogicalActiveCameraResolver.GetRankedCandidates(s_Candidates);
+            for (int i = 0; i < s_Candidates.Count; i++)
+            {
+                Camera camera = s_Candidates[i];
+                if (!IsSelectableWarpCamera(camera))
+                {
+                    continue;
+                }
+
+                choices.Add($"{cameras.Count}. {camera.name}");
+                cameras.Add(camera);
+            }
+
+            s_Candidates.Clear();
+        }
+
+        /// <summary>現在の選択に対応する、<see cref="BuildChoices"/>が返した並びの中の添字を返します。</summary>
+        public static int FindSelectedIndex(OmniViewState state, List<Camera> cameras)
+        {
+            return FindSelectedIndex(Resolve(state), cameras);
+        }
+
+        /// <summary><b>解決済みの</b>実効カメラに対応する、並びの中の添字を返します。</summary>
+        public static int FindSelectedIndex(Camera resolved, List<Camera> cameras)
+        {
+            if (cameras == null || cameras.Count == 0)
+            {
+                return resolved == null ? 0 : -1;
+            }
+
+            if (resolved == null)
+            {
+                return 0;
+            }
+
+            for (int i = 0; i < cameras.Count; i++)
+            {
+                if (ReferenceEquals(cameras[i], resolved))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+    }
+}
