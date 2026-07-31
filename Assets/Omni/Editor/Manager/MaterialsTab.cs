@@ -92,16 +92,6 @@ namespace Omni.Editor.Manager
                 if (GUILayout.Button("設定", EditorStyles.toolbarButton, GUILayout.Width(40f)))
                     SettingsService.OpenProjectSettings("Project/Omni");
 
-                // 検索 + フィルター（設定ボタンの右）
-                m_SearchFilter = EditorGUILayout.TextField(m_SearchFilter, EditorStyles.toolbarSearchField,
-                    GUILayout.Width(100f));
-                if (GUILayout.Button("", EditorStyles.toolbarButton, GUILayout.Width(16f)) &&
-                    !string.IsNullOrEmpty(m_SearchFilter))
-                {
-                    m_SearchFilter = "";
-                    GUI.FocusControl(null);
-                }
-
                 int newScope = GUILayout.Toolbar(m_ScanScope,
                     new[] { "シーン内のみ", "すべて" });
                 if (newScope != m_ScanScope)
@@ -110,8 +100,12 @@ namespace Omni.Editor.Manager
                     Refresh();
                 }
 
-                m_ShowOnlyMissing = GUILayout.Toggle(m_ShowOnlyMissing,
-                    "未変換のみ", EditorStyles.toolbarButton, GUILayout.Width(64f));
+                m_ShowOnlyMissing = GUILayout.Toggle(m_ShowOnlyMissing, "未変換のみ");
+
+                GUILayout.FlexibleSpace();
+
+                m_SearchFilter = EditorGUILayout.TextField(m_SearchFilter, EditorStyles.toolbarSearchField,
+                    GUILayout.Width(100f));
             }
         }
 

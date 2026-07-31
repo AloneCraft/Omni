@@ -57,8 +57,7 @@ namespace Omni.Editor.Manager
                     new[] { "シーン内のみ", "すべて" });
                 if (newScope != m_ScanScope) { m_ScanScope = newScope; Refresh(); }
 
-                m_ShowOnlyMissing = GUILayout.Toggle(m_ShowOnlyMissing,
-                    "未変換のみ", EditorStyles.toolbarButton, GUILayout.Width(64f));
+                m_ShowOnlyMissing = GUILayout.Toggle(m_ShowOnlyMissing, "未変換のみ");
 
                 GUILayout.FlexibleSpace();
 
