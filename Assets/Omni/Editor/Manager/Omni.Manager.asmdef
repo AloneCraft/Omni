@@ -1,0 +1,19 @@
+{
+  "name": "Omni.Manager",
+  "rootNamespace": "Omni.Editor.Manager",
+  "references": [
+    "Radial.Runtime",
+    "Omni.Converter"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "versionDefines": [],
+  "noEngineReferences": false,
+  "defineConstraints": []
+}

@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Omni.Converter;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Omni.Editor.Manager
+{
+    /// <summary>
+    /// マテリアル対応状態です。
+    /// </summary>
+    public enum MaterialStatus
+    {
+        NotGenerated,       // Omni版がまだ生成されていない
+        Generated,          // Omni版が存在し一致している
+        UpToDate,           // Generated と同じ
+        SourceChanged,      // 元マテリアルが変更された
+        UserModified,       // ユーザーが Omni 版を手動編集した
+        MissingSource,      // 元マテリアルが見つからない
+        MissingOmni,        // Omni マテリアルが見つからない
+        UnsupportedShader,  // 非対応シェーダー
+        Conflict,           // 競合
+        Skipped,            // Assets/Omni/ 配下のためスキップ
+    }
+
+    /// <summary>
+    /// マテリアルスキャン結果のエントリです。
+    /// </summary>
+    public class MaterialEntry
+    {
+        public string SourcePath;
+        public string OmniPath;
+        public Material SourceMaterial;
+        public Material OmniMaterial;
+        public string ShaderName;
+        public MaterialStatus Status;
+        public int SceneUsageCount;
+    }
+
+    /// <summary>
+    /// プロジェクト内のマテリアルをスキャンし、Omni 対応状態を判定します。
+    /// </summary>
+    public static class OmniMaterialScanner
+    {
+        // URP 標準シェーダーセット（RadialMaterialConverter と同期）
+        private static readonly HashSet<string> s_StandardShaders = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Universal Render Pipeline/Lit",
+            "Universal Render Pipeline/Simple Lit",
+            "Universal Render Pipeline/Baked Lit",
+            "Universal Render Pipeline/Complex Lit",
+        };
+
+        /// <summary>
+        /// 指定フォルダ配下の全マテリアルをスキャンし、Omni 対応状態を返します。
+        /// </summary>
+        public static List<MaterialEntry> Scan(string folder)
+        {
+            var usageMap = BuildUsageMap();
+
+            var entries = new List<MaterialEntry>();
+            string[] guids = AssetDatabase.FindAssets("t:Material", new[] { folder });
+
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+
+                // Assets/Omni/ 配下はスキップ
+                if (RadialMaterialConverter.ShouldSkip(path)) continue;
+
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (mat == null) continue;
+
+                string omniPath = RadialMaterialConverter.GetOmniOutputPath(path);
+                var omniMat = AssetDatabase.LoadAssetAtPath<Material>(omniPath);
+
+                var entry = new MaterialEntry
+                {
+                    SourcePath = path,
+                    OmniPath = omniPath,
+                    SourceMaterial = mat,
+                    OmniMaterial = omniMat,
+                    ShaderName = mat.shader != null ? mat.shader.name : "(null)",
+                    Status = DetermineStatus(path, omniPath, mat, omniMat),
+                    SceneUsageCount = usageMap.TryGetValue(path, out int count) ? count : 0,
+                };
+
+                entries.Add(entry);
+            }
+
+            return entries;
+        }
+
+        /// <summary>
+        /// 現在アクティブなシーンで使用されているマテリアルだけをスキャンします。
+        /// </summary>
+        public static List<MaterialEntry> ScanUsedInActiveScene()
+        {
+            var usageMap = BuildUsageMap();
+            var usedPaths = new HashSet<string>(usageMap.Keys);
+
+            var entries = new List<MaterialEntry>();
+            foreach (string path in usedPaths)
+            {
+                if (RadialMaterialConverter.ShouldSkip(path)) continue;
+
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (mat == null) continue;
+
+                string omniPath = RadialMaterialConverter.GetOmniOutputPath(path);
+                var omniMat = AssetDatabase.LoadAssetAtPath<Material>(omniPath);
+
+                entries.Add(new MaterialEntry
+                {
+                    SourcePath = path,
+                    OmniPath = omniPath,
+                    SourceMaterial = mat,
+                    OmniMaterial = omniMat,
+                    ShaderName = mat.shader != null ? mat.shader.name : "(null)",
+                    Status = DetermineStatus(path, omniPath, mat, omniMat),
+                    SceneUsageCount = usageMap.TryGetValue(path, out int count) ? count : 0,
+                });
+            }
+
+            return entries;
+        }
+
+        /// <summary>
+        /// マテリアルが Radial 変換可能かどうかを返します。
+        /// </summary>
+        public static bool CanConvert(Material material)
+        {
+            if (material == null || material.shader == null) return false;
+
+            string shaderName = material.shader.name;
+            if (s_StandardShaders.Contains(shaderName)) return true;
+
+            string shaderPath = AssetDatabase.GetAssetPath(material.shader);
+            if (!string.IsNullOrEmpty(shaderPath) &&
+                shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static MaterialStatus DetermineStatus(
+            string srcPath, string omniPath, Material src, Material omni)
+        {
+            if (RadialMaterialConverter.ShouldSkip(srcPath))
+                return MaterialStatus.Skipped;
+
+            if (src == null) return MaterialStatus.MissingSource;
+            if (!CanConvert(src)) return MaterialStatus.UnsupportedShader;
+
+            if (omni == null)
+            {
+                // Omni 版がまだ生成されていない
+                return File.Exists(Path.GetFullPath(omniPath))
+                    ? MaterialStatus.Conflict     // パスにファイルはあるが読めない
+                    : MaterialStatus.NotGenerated;
+            }
+
+            // TODO: Phase 2 でハッシュ比較による SourceChanged / UserModified 判定
+            return MaterialStatus.Generated;
+        }
+
+        /// <summary>
+        /// シーン内の全 Renderer/Terrain から、マテリアルパス → 使用数 のマップを1パスで構築します。
+        /// </summary>
+        private static Dictionary<string, int> BuildUsageMap()
+        {
+            var map = new Dictionary<string, int>();
+            Renderer[] renderers = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null) continue;
+                Material[] mats = renderers[i].sharedMaterials;
+                for (int j = 0; j < mats.Length; j++)
+                {
+                    if (mats[j] == null) continue;
+                    string p = AssetDatabase.GetAssetPath(mats[j]);
+                    if (string.IsNullOrEmpty(p)) continue;
+                    map.TryGetValue(p, out int count);
+                    map[p] = count + 1;
+                }
+            }
+
+            return map;
+        }
+    }
+}
