@@ -2,18 +2,35 @@ Shader "Omni/RadialGlobalLit"
 {
     Properties
     {
-        [MainTexture] _BaseMap("Base Map", 2D) = "white" {}
-        [MainColor]   _BaseColor("Base Color", Color) = (1, 1, 1, 1)
+        // ── URP Lit 互換プロパティ（シェーダー切替時に値が失われないよう全コピー） ──
+        [MainTexture] _BaseMap("Albedo", 2D) = "white" {}
+        [MainColor] _BaseColor("Color", Color) = (1,1,1,1)
         _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
-        _Metallic("Metallic", Range(0, 1)) = 0
-        _Smoothness("Smoothness", Range(0, 1)) = 0.5
+        _Metallic("Metallic", Range(0.0, 1.0)) = 0
+        _Smoothness("Smoothness", Range(0.0, 1.0)) = 0.5
         _MetallicGlossMap("Metallic Gloss Map", 2D) = "white" {}
+        _SpecColor("Specular Color", Color) = (0.5, 0.5, 0.5, 1)
+        [HideInInspector] _SpecGlossMap("Specular Gloss Map", 2D) = "white" {}
+        [HideInInspector] _SpecularHighlights("Specular Highlights", Float) = 1.0
+        [HideInInspector] _EnvironmentReflections("Environment Reflections", Float) = 1.0
         _BumpMap("Normal Map", 2D) = "bump" {}
         _BumpScale("Normal Scale", Range(-2, 2)) = 1
         _OcclusionMap("Occlusion Map", 2D) = "white" {}
-        _OcclusionStrength("Occlusion Strength", Range(0, 1)) = 1
+        _OcclusionStrength("Occlusion Strength", Range(0.0, 1.0)) = 1
         _EmissionMap("Emission Map", 2D) = "white" {}
-        [HDR] _EmissionColor("Emission Color", Color) = (0, 0, 0, 1)
+        [HDR] _EmissionColor("Emission Color", Color) = (0,0,0,1)
+        [HideInInspector] _WorkflowMode("WorkflowMode", Float) = 1.0
+        [HideInInspector] _Surface("__surface", Float) = 0.0
+        [HideInInspector] _Blend("__blend", Float) = 0.0
+        [HideInInspector] _AlphaClip("__clip", Float) = 0.0
+        [HideInInspector] _SrcBlend("__src", Float) = 1.0
+        [HideInInspector] _DstBlend("__dst", Float) = 0.0
+        [HideInInspector] _Cull("__cull", Float) = 2.0
+        [HideInInspector] _ZWrite("__zw", Float) = 1.0
+        [HideInInspector] _AlphaToMask("__alphaToMask", Float) = 0.0
+        [HideInInspector] _ReceiveShadows("Receive Shadows", Float) = 1.0
+        [HideInInspector] _QueueOffset("Queue Offset", Float) = 0.0
+        [HideInInspector] _QueueControl("Queue Control", Float) = 0.0
 
         // Radial ワープ用プロパティ（MaterialPropertyBlock で上書きされる）
         [HideInInspector] _RadialGlobal_CameraPos("_RadialGlobal_CameraPos", Vector) = (0, 0, 0, 0)

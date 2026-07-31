@@ -127,18 +127,17 @@ namespace Omni.Converter
                 if (radialMat == null) return null;
             }
 
-            // シェーダー差し替え（Material Variant はシェーダー変更不可）
+            // シェーダー差し替え（Material Variant はスキップ）
             Shader targetShader = ResolveRadialShader(material.shader);
-            if (targetShader != null)
+            if (targetShader != null && !radialMat.isVariant)
             {
-                if (radialMat.isVariant)
-                {
-                    Debug.LogWarning($"[RadialConverter] Material Variant のシェーダーは変更できません: {srcPath}");
-                }
-                else
-                {
-                    radialMat.shader = targetShader;
-                }
+                radialMat.shader = targetShader;
+            }
+            else if (targetShader == null && !radialMat.isVariant)
+            {
+                // 放射シェーダーがまだ生成されていない → 元のままコピー
+                // シェーダー生成後に再生成すれば自動で差し替わる
+                Debug.Log($"[RadialConverter] 放射シェーダー未生成: {material.shader?.name} → 元シェーダーのままコピー");
             }
 
             EditorUtility.SetDirty(radialMat);
@@ -307,19 +306,19 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// <c>Assets/Omni/</c> 配下のパスは変換対象外です（自分自身の出力先のため）。
+        /// <c>Assets/Omni/Generated/</c> 配下のパスは変換対象外です（自分自身の出力先のため）。
         /// </summary>
         public static bool ShouldSkip(string assetPath)
         {
-            return assetPath.StartsWith(OmniOutputRoot + "/", StringComparison.OrdinalIgnoreCase);
+            return assetPath.StartsWith(OmniOutputRoot + "/Generated/", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
         /// ソースパスから Omni 出力先パスを生成します。
         /// <para>
-        /// <c>Packages/X</c> → <c>Assets/Omni/Packages/X</c><br/>
-        /// <c>Assets/X.mat</c> → <c>Assets/Omni/Project/X.mat</c><br/>
-        /// <c>Assets/X.shader</c> / <c>.shadergraph</c> → <c>Assets/Omni/User/X.*</c>
+        /// <c>Packages/X</c> → <c>Assets/Omni/Generated/Packages/X</c><br/>
+        /// <c>Assets/X.mat</c> → <c>Assets/Omni/Generated/Project/X.mat</c><br/>
+        /// <c>Assets/X.shader</c> / <c>.shadergraph</c> → <c>Assets/Omni/Generated/User/X.*</c>
         /// </para>
         /// </summary>
         public static string GetOmniOutputPath(string srcPath)
@@ -328,22 +327,20 @@ namespace Omni.Converter
 
             if (srcPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase))
             {
-                // シェーダーは User/ へ、それ以外は Packages/ へ
                 string subFolder = IsShaderFile(ext) ? "User" : "Packages";
-                return OmniOutputRoot + "/" + subFolder + "/" +
+                return OmniOutputRoot + "/Generated/" + subFolder + "/" +
                     srcPath.Substring("Packages/".Length);
             }
 
             if (srcPath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
             {
-                // シェーダーは User/ へ、マテリアル等は Project/ へ
                 string subFolder = IsShaderFile(ext) ? "User" : "Project";
-                return OmniOutputRoot + "/" + subFolder + "/" +
+                return OmniOutputRoot + "/Generated/" + subFolder + "/" +
                     srcPath.Substring("Assets/".Length);
             }
 
             string name = Path.GetFileName(srcPath);
-            return OmniOutputRoot + "/" + name;
+            return OmniOutputRoot + "/Generated/" + name;
         }
 
         private static bool IsShaderFile(string extension)

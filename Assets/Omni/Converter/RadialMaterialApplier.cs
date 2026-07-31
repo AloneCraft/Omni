@@ -222,8 +222,8 @@ namespace Omni.Converter
         {
             if (string.IsNullOrEmpty(omniPath)) return null;
 
-            const string projectPrefix = "Assets/Omni/Project/";
-            const string packagesPrefix = "Assets/Omni/Packages/";
+            const string projectPrefix = "Assets/Omni/Generated/Project/";
+            const string packagesPrefix = "Assets/Omni/Generated/Packages/";
 
             if (omniPath.StartsWith(projectPrefix, StringComparison.OrdinalIgnoreCase))
                 return "Assets/" + omniPath.Substring(projectPrefix.Length);

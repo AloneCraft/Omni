@@ -414,6 +414,20 @@ namespace Omni.Editor.Manager
         {
             int matConverted = 0, matSkipped = 0;
 
+            // 先に全ディレクトリを作成（StartAssetEditing 中は CreateAsset が失敗するため）
+            for (int i = 0; i < m_MaterialEntries.Count; i++)
+            {
+                var e = m_MaterialEntries[i];
+                if (e.SourceMaterial == null) continue;
+                string dstPath = RadialMaterialConverter.GetOmniOutputPath(
+                    AssetDatabase.GetAssetPath(e.SourceMaterial));
+                string dir = System.IO.Path.GetDirectoryName(dstPath);
+                if (!string.IsNullOrEmpty(dir) && !System.IO.Directory.Exists(
+                    System.IO.Path.GetFullPath(dir)))
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetFullPath(dir));
+            }
+            AssetDatabase.Refresh();
+
             AssetDatabase.StartAssetEditing();
             try
             {

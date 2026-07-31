@@ -174,6 +174,17 @@ namespace Omni.Editor.Manager
         private void ConvertAll()
         {
             int count = 0;
+            // 先に全ディレクトリを作成
+            for (int i = 0; i < m_Entries.Count; i++)
+            {
+                string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(m_Entries[i].SourcePath);
+                string dir = System.IO.Path.GetDirectoryName(dstPath);
+                if (!string.IsNullOrEmpty(dir) && !System.IO.Directory.Exists(
+                    System.IO.Path.GetFullPath(dir)))
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetFullPath(dir));
+            }
+            AssetDatabase.Refresh();
+
             AssetDatabase.StartAssetEditing();
             try
             {

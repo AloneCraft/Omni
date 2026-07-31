@@ -47,7 +47,6 @@ namespace Omni.Editor.Manager
             try
             {
                 File.Copy(Path.GetFullPath(srcPath), Path.GetFullPath(dstPath), overwrite: true);
-                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
                 return dstPath;
             }
             catch (Exception ex)
@@ -90,18 +89,12 @@ namespace Omni.Editor.Manager
                 if (hlslBlocks.Count == 0)
                 {
                     File.Copy(srcFull, Path.GetFullPath(dstPath), overwrite: true);
-                    AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
                     return dstPath;
                 }
 
                 // 4. ラッパーシェーダー生成
                 string wrapper = BuildWrapper(baseName, properties, hlslBlocks, hlslPaths, srcText);
                 File.WriteAllText(Path.GetFullPath(dstPath), wrapper);
-
-                // 4. 全ファイルをインポート
-                for (int i = 0; i < hlslPaths.Count; i++)
-                    AssetDatabase.ImportAsset(hlslPaths[i], ImportAssetOptions.ForceUpdate);
-                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
 
                 return dstPath;
             }
