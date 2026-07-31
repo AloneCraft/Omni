@@ -162,9 +162,9 @@ namespace Omni.Editor.Manager
                         Refresh();
                     }
                 }
-                else if (entry.Status == ShaderStatus.URPNotNeeded)
+                else
                 {
-                    EditorGUILayout.LabelField("不要", cs, GUILayout.Width(44f));
+                    EditorGUILayout.LabelField("", GUILayout.Width(44f));
                 }
             }
 
@@ -176,7 +176,6 @@ namespace Omni.Editor.Manager
             int count = 0;
             for (int i = 0; i < m_Entries.Count; i++)
             {
-                if (m_Entries[i].Status == ShaderStatus.URPNotNeeded) continue;
                 string result = OmniShaderGenerator.Generate(m_Entries[i].SourcePath);
                 if (result != null) count++;
             }
@@ -218,7 +217,6 @@ namespace Omni.Editor.Manager
         {
             ShaderStatus.Generated => "生成済",
             ShaderStatus.NotGenerated => "未生成",
-            ShaderStatus.URPNotNeeded => "URP不要",
             _ => "スキップ",
         };
 
@@ -232,12 +230,7 @@ namespace Omni.Editor.Manager
         private static string KindLabel(ShaderKind k) => k switch
         {
             ShaderKind.HandWritten => "手書き",
-            ShaderKind.ShaderGraph => "SG",
-            ShaderKind.URPLit => "URP Lit",
-            ShaderKind.URPSimpleLit => "URP Simple",
-            ShaderKind.URPBakedLit => "URP Baked",
-            ShaderKind.URPComplexLit => "URP Complex",
-            _ => "その他",
+            ShaderKind.ShaderGraph => "ShaderGraph",
         };
 
         private void DrawLog()

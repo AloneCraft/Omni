@@ -152,11 +152,13 @@ namespace Omni.Editor.Manager
 
         private static string ExtractProperties(string src)
         {
-            var match = Regex.Match(src,
-                @"Properties\s*\{([^}]*)\}", RegexOptions.Singleline);
-            if (!match.Success) return "";
+            int propBrace = FindBlockStart(src, "Properties");
+            if (propBrace < 0) return "";
 
-            string props = match.Groups[1].Value.Trim();
+            int propEnd = FindMatchingBrace(src, propBrace);
+            if (propEnd < 0) return "";
+
+            string props = src.Substring(propBrace + 1, propEnd - propBrace - 1).Trim();
             // コメント行を除去
             props = Regex.Replace(props, @"^\s*//.*$", "", RegexOptions.Multiline);
             props = props.Trim();
@@ -309,7 +311,7 @@ namespace Omni.Editor.Manager
 
             string passHeader = before.Substring(passStart);
             var stateLines = new List<string>();
-            var stateRegex = new Regex(@"^\s*(Cull|ZTest|ZWrite|ZClip|ColorMask|Stencil|Tags)\s+.+$",
+            var stateRegex = new Regex(@"^\s*(Cull|ZTest|ZWrite|ZClip|ColorMask|Stencil)\s+.+$",
                 RegexOptions.Multiline);
             var sm = stateRegex.Matches(passHeader);
             for (int i = 0; i < sm.Count; i++)
@@ -323,6 +325,25 @@ namespace Omni.Editor.Manager
             string dir = Path.GetDirectoryName(assetPath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(Path.GetFullPath(dir)))
                 Directory.CreateDirectory(Path.GetFullPath(dir));
+        }
+
+        private static int FindBlockStart(string src, string blockName)
+        {
+            int nameIdx = src.IndexOf(blockName, StringComparison.OrdinalIgnoreCase);
+            if (nameIdx < 0) return -1;
+            int brace = src.IndexOf('{', nameIdx);
+            return brace;
+        }
+
+        private static int FindMatchingBrace(string src, int openBracePos)
+        {
+            int depth = 0;
+            for (int i = openBracePos; i < src.Length; i++)
+            {
+                if (src[i] == '{') depth++;
+                else if (src[i] == '}') { depth--; if (depth == 0) return i; }
+            }
+            return -1;
         }
     }
 }

@@ -11,11 +11,6 @@ namespace Omni.Editor.Manager
     {
         HandWritten,
         ShaderGraph,
-        URPLit,
-        URPSimpleLit,
-        URPBakedLit,
-        URPComplexLit,
-        Other,
     }
 
     public enum ShaderStatus
@@ -23,7 +18,6 @@ namespace Omni.Editor.Manager
         NotGenerated,
         Generated,
         Skipped,
-        URPNotNeeded,
     }
 
     public class ShaderEntry
@@ -38,14 +32,6 @@ namespace Omni.Editor.Manager
 
     public static class OmniShaderScanner
     {
-        private static readonly HashSet<string> s_URPShaders = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "Universal Render Pipeline/Lit",
-            "Universal Render Pipeline/Simple Lit",
-            "Universal Render Pipeline/Baked Lit",
-            "Universal Render Pipeline/Complex Lit",
-        };
-
         public static List<ShaderEntry> Scan(string folder)
         {
             var entries = new List<ShaderEntry>();
@@ -59,27 +45,11 @@ namespace Omni.Editor.Manager
                     continue;
                 if (Omni.Converter.RadialMaterialConverter.ShouldSkip(path)) continue;
 
-                var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
-                string shaderName = shader != null ? shader.name : "";
-                ShaderKind kind = Classify(shaderName, path);
+                ShaderKind kind = Classify(path);
 
                 string omniPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(path);
                 bool omniExists = File.Exists(Path.GetFullPath(omniPath));
-
-                ShaderStatus status;
-                if (kind == ShaderKind.URPLit || kind == ShaderKind.URPSimpleLit ||
-                    kind == ShaderKind.URPBakedLit || kind == ShaderKind.URPComplexLit)
-                {
-                    status = ShaderStatus.URPNotNeeded;
-                }
-                else if (omniExists)
-                {
-                    status = ShaderStatus.Generated;
-                }
-                else
-                {
-                    status = ShaderStatus.NotGenerated;
-                }
+                ShaderStatus status = omniExists ? ShaderStatus.Generated : ShaderStatus.NotGenerated;
 
                 entries.Add(new ShaderEntry
                 {
@@ -120,18 +90,11 @@ namespace Omni.Editor.Manager
                     !path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
-                string shaderName = shader != null ? shader.name : "";
-                ShaderKind kind = Classify(shaderName, path);
+                ShaderKind kind = Classify(path);
 
                 string omniPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(path);
                 bool omniExists = File.Exists(Path.GetFullPath(omniPath));
-
-                ShaderStatus status = omniExists ? ShaderStatus.Generated
-                    : (kind == ShaderKind.URPLit || kind == ShaderKind.URPSimpleLit ||
-                       kind == ShaderKind.URPBakedLit || kind == ShaderKind.URPComplexLit)
-                        ? ShaderStatus.URPNotNeeded
-                        : ShaderStatus.NotGenerated;
+                ShaderStatus status = omniExists ? ShaderStatus.Generated : ShaderStatus.NotGenerated;
 
                 entries.Add(new ShaderEntry
                 {
@@ -147,16 +110,10 @@ namespace Omni.Editor.Manager
             return entries;
         }
 
-        private static ShaderKind Classify(string shaderName, string path)
+        private static ShaderKind Classify(string path)
         {
             if (path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
                 return ShaderKind.ShaderGraph;
-
-            if (shaderName == "Universal Render Pipeline/Lit") return ShaderKind.URPLit;
-            if (shaderName == "Universal Render Pipeline/Simple Lit") return ShaderKind.URPSimpleLit;
-            if (shaderName == "Universal Render Pipeline/Baked Lit") return ShaderKind.URPBakedLit;
-            if (shaderName == "Universal Render Pipeline/Complex Lit") return ShaderKind.URPComplexLit;
-
             return ShaderKind.HandWritten;
         }
     }
