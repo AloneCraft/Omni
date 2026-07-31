@@ -470,7 +470,7 @@ namespace Omni.Editor.State
             if (hasPendingChange)
             {
                 EditorGUILayout.HelpBox(
-                    "この構成はまだ適用されていません。Apply でコードを生成し直すと再コンパイルが走ります。",
+                    "この構成はまだ適用されていません。コンパイルボタンでコードを生成し直すと再コンパイルが走ります。",
                     MessageType.Warning);
             }
 
@@ -479,7 +479,7 @@ namespace Omni.Editor.State
                 using (new EditorGUI.DisabledScope(
                            !hasPendingChange || severity == LogicalPrecisionSeverity.Error))
                 {
-                    if (GUILayout.Button("Apply（生成して再コンパイル）"))
+                    if (GUILayout.Button("コンパイル"))
                     {
                         LogicalPrecisionApplier.Apply(
                             settings.ScaleTotalBits, settings.ScaleFractionalBits, interactive: true);
@@ -488,21 +488,25 @@ namespace Omni.Editor.State
 
                 using (new EditorGUI.DisabledScope(!hasPendingChange))
                 {
-                    if (GUILayout.Button("編集を破棄"))
+                    if (GUILayout.Button("取り消し"))
                     {
                         settings.ResetLogicalPrecisionToCompiled();
                     }
                 }
             }
 
-            EditorGUILayout.Space();
-            EditorGUILayout.HelpBox(
-                "既存シーンの座標は、シーンを開いたときに新しい構成へ自動変換されます。\n" +
-                "新しい構成で表現できない値は変換せずに残し、エラーを出します" +
-                "（元の構成へ戻せばそのまま読み直せます）。\n" +
-                "変換を資産へ焼き込んで確定させるには\n" +
-                "Tools > ScaleSpace > Migrate Scale Precision In All Assets を実行してください。",
-                MessageType.None);
+            GUIStyle footnoteStyle = new(GUI.skin.label)
+            {
+                wordWrap = true,
+                fontSize = 9,
+                normal = { textColor = new Color(0.5f, 0.5f, 0.5f) },
+            };
+            EditorGUILayout.LabelField(
+                "既存シーンの座標はシーンを開いたときに新しい構成へ自動変換されます。" +
+                "変換を資産へ焼き込んで確定させるには " +
+                "Tools > Omni > Migrate Logical Precision In All Assets を実行してください。",
+                footnoteStyle,
+                GUILayout.Height(30f));
         }
 
         /// <summary>
