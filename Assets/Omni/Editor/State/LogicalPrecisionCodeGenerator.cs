@@ -47,7 +47,7 @@ namespace Omni.Core
     /// このファイルへ書き出して再コンパイルする、という形で可変にしています。
     /// </para>
     /// </summary>
-    public static class ScalePrecision
+    public static class LogicalPrecision
     {
         /// <summary>符号を含む総ビット数です。64の倍数である必要があります。</summary>
         public const int TotalBits = ");
@@ -106,12 +106,12 @@ namespace Omni.Core
             builder.Append(@"
 using System;
 
-namespace ScaleSpace.Core
+namespace Omni.Core
 {
 ");
             AppendStruct(
                 builder,
-                structName: "ScaleIntRaw",
+                structName: "LogicalIntRaw",
                 limbPrefix: "Limb",
                 limbCount: limbCount,
                 totalBits: totalBits);
@@ -120,7 +120,7 @@ namespace ScaleSpace.Core
 
             AppendStruct(
                 builder,
-                structName: "ScaleWideInt",
+                structName: "LogicalWideInt",
                 limbPrefix: "WLimb",
                 limbCount: wideLimbCount,
                 totalBits: totalBits * 2);

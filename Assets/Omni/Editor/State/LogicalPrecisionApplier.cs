@@ -53,20 +53,6 @@ namespace Omni.Editor.State
                 return false;
             }
 
-            if (interactive && !EditorUtility.DisplayDialog(
-                    "ScaleSpace の精度構成を変更する",
-                    $"Scale 精度を {totalBits} bit / 小数部 {fractionalBits} bit へ変更します。\n\n" +
-                    "生成コードを書き換えて再コンパイルします。\n" +
-                    "既存シーンの座標は、シーンを開いたときに新しい構成へ自動変換されます" +
-                    "（表現しきれない値は変換せずに残し、警告を出します）。\n\n" +
-                    "変換を資産へ焼き込むには、再コンパイル後に\n" +
-                    "Tools > ScaleSpace > Migrate Scale Precision In All Assets を実行してください。",
-                    "変更する",
-                    "キャンセル"))
-            {
-                return false;
-            }
-
             // 書き込みと再インポートは IMGUI の描画中に行わない。
             // このメソッドは SettingsProvider の guiHandler から呼ばれるため、
             // その場で AssetDatabase.Refresh() を呼んでもインポートは走らず、

@@ -27,6 +27,6 @@ MonoBehaviour:
     m_NearClip: 0.01
     m_ViewScale: 1
   m_ScaleTotalBits: 384
-  m_ScaleFractionalBits: 34
+  m_ScaleFractionalBits: 173
   m_RequiredMaxDistance: 88000000000
   m_RequiredMinResolution: 1.616255e-35

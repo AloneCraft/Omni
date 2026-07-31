@@ -73,9 +73,6 @@ namespace Omni.Editor.State
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
 
-            DrawCompiledSummary();
-
-            EditorGUILayout.Space();
             DrawBitFields(settings);
 
             EditorGUILayout.Space();
@@ -83,29 +80,6 @@ namespace Omni.Editor.State
 
             EditorGUILayout.Space();
             DrawApplyRow(settings);
-        }
-
-        /// <summary>
-        /// いま実際にコンパイルされている構成を出します。
-        /// 下の入力欄は「これから適用する値」なので、両方見えないと今どちらなのか分かりません。
-        /// </summary>
-        private static void DrawCompiledSummary()
-        {
-            EditorGUILayout.LabelField(
-                "現在コンパイル済み",
-                $"{LogicalPrecision.TotalBits} bit / " +
-                $"Q{LogicalPrecision.IntegerBits}.{LogicalPrecision.FractionalBits}");
-
-            using (new EditorGUI.IndentLevelScope())
-            {
-                EditorGUILayout.LabelField(
-                    " ",
-                    "範囲 ±" +
-                    Metres(LogicalPrecisionValidation.MaxMagnitude(
-                        LogicalPrecision.TotalBits, LogicalPrecision.FractionalBits)) +
-                    " / 分解能 " +
-                    Metres(LogicalPrecisionValidation.Resolution(LogicalPrecision.FractionalBits)));
-            }
         }
 
         /// <summary>
@@ -118,47 +92,74 @@ namespace Omni.Editor.State
         {
             int integerBits = settings.ScaleTotalBits - 1 - settings.ScaleFractionalBits;
 
-            // 現在の整数部ビット数に最も近い距離ランドマーク
-            int distIndex = BestLandmarkIndex(integerBits, DistanceLandmarks,
-                LogicalPrecisionRequirement.MetresForIntegerBits);
+            // ラベルとドロップダウンを横並び。ラベル幅は最大文字数に揃える。
+            const float labelWidth = 80f;
+            // ドロップダウンは最大の選択肢文字数（日本語は全角なのでおよそ2倍）に合わせる。
             string[] distNames = DistanceLandmarks
                 .Select(l => $"{l.Label}（{Metres(l.Metres)}）")
                 .ToArray();
-            int newDistIndex = EditorGUILayout.Popup("扱う最大距離", distIndex, distNames);
-            if (newDistIndex != distIndex)
-            {
-                double dist = DistanceLandmarks[newDistIndex].Metres;
-                int reqIntBits = LogicalPrecisionRequirement.RequiredIntegerBits(dist);
-                int newTotalBits = ClampTotalBits(reqIntBits + 1 + settings.ScaleFractionalBits);
-                // totalBits を 64 の倍数にスナップ（整数部要件を下回らない範囲で）
-                while (newTotalBits - 1 - settings.ScaleFractionalBits < reqIntBits &&
-                       newTotalBits < 512)
-                {
-                    newTotalBits = ClampTotalBits(newTotalBits + 64);
-                }
-
-                settings.ScaleTotalBits = newTotalBits;
-            }
-
-            // 現在の小数部ビット数に最も近い分解能ランドマーク
-            int resIndex = BestLandmarkIndex(settings.ScaleFractionalBits, ResolutionLandmarks,
-                LogicalPrecisionRequirement.MetresForFractionalBits);
             string[] resNames = ResolutionLandmarks
                 .Select(l => $"{l.Label}（{Metres(l.Metres)}）")
                 .ToArray();
-            int newResIndex = EditorGUILayout.Popup("最小分解能", resIndex, resNames);
-            if (newResIndex != resIndex)
-            {
-                double res = ResolutionLandmarks[newResIndex].Metres;
-                int reqFracBits = LogicalPrecisionRequirement.RequiredFractionalBits(res);
-                int newTotalBits = ClampTotalBits(reqFracBits + 1 + integerBits);
-                while (newTotalBits - 1 - integerBits < reqFracBits && newTotalBits < 512)
-                {
-                    newTotalBits = ClampTotalBits(newTotalBits + 64);
-                }
 
-                settings.ScaleFractionalBits = Mathf.Min(reqFracBits, settings.ScaleTotalBits - 3);
+            float maxDistWidth = MaxPopupWidth(distNames);
+            float maxResWidth = MaxPopupWidth(resNames);
+            float popupWidth = Mathf.Max(maxDistWidth, maxResWidth);
+
+            int distIndex = BestLandmarkIndex(integerBits, DistanceLandmarks,
+                LogicalPrecisionRequirement.RequiredIntegerBits);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("扱う最大距離", GUILayout.Width(labelWidth));
+                int newDistIndex = EditorGUILayout.Popup(distIndex, distNames, GUILayout.Width(popupWidth));
+                if (newDistIndex != distIndex)
+                {
+                    double dist = DistanceLandmarks[newDistIndex].Metres;
+                    int reqIntBits = LogicalPrecisionRequirement.RequiredIntegerBits(dist);
+                    int newTotalBits = ClampTotalBits(reqIntBits + 1 + settings.ScaleFractionalBits);
+                    while (newTotalBits - 1 - settings.ScaleFractionalBits < reqIntBits &&
+                           newTotalBits < 512)
+                    {
+                        newTotalBits = ClampTotalBits(newTotalBits + 64);
+                    }
+
+                    settings.ScaleTotalBits = newTotalBits;
+                }
             }
+
+            int resIndex = BestLandmarkIndex(settings.ScaleFractionalBits, ResolutionLandmarks,
+                LogicalPrecisionRequirement.RequiredFractionalBits);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("最小分解能", GUILayout.Width(labelWidth));
+                int newResIndex = EditorGUILayout.Popup(resIndex, resNames, GUILayout.Width(popupWidth));
+                if (newResIndex != resIndex)
+                {
+                    double res = ResolutionLandmarks[newResIndex].Metres;
+                    int reqFracBits = LogicalPrecisionRequirement.RequiredFractionalBits(res);
+                    int newTotalBits = ClampTotalBits(reqFracBits + 1 + integerBits);
+                    while (newTotalBits - 1 - integerBits < reqFracBits && newTotalBits < 512)
+                    {
+                        newTotalBits = ClampTotalBits(newTotalBits + 64);
+                    }
+
+                    settings.ScaleFractionalBits = Mathf.Min(reqFracBits, settings.ScaleTotalBits - 3);
+                }
+            }
+        }
+
+        private static float MaxPopupWidth(string[] items)
+        {
+            float max = 0f;
+            GUIStyle tempStyle = new(GUI.skin.label);
+            for (int i = 0; i < items.Length; i++)
+            {
+                float w = tempStyle.CalcSize(new GUIContent(items[i])).x;
+                if (w > max) max = w;
+            }
+
+            // CalcSize はポップアップの余白を含まないためマージンを追加
+            return max + 30f;
         }
 
         /// <summary>
@@ -167,14 +168,13 @@ namespace Omni.Editor.State
         private static int BestLandmarkIndex(
             int currentBits,
             (string Label, double Metres)[] landmarks,
-            System.Func<int, double> fromBits)
+            System.Func<double, int> metresToBits)
         {
             int best = 0;
             double bestDiff = double.MaxValue;
             for (int i = 0; i < landmarks.Length; i++)
             {
-                int bitsForLandmark = (int)System.Math.Ceiling(
-                    System.Math.Abs(System.Math.Log(landmarks[i].Metres, 2)));
+                int bitsForLandmark = metresToBits(landmarks[i].Metres);
                 double diff = System.Math.Abs(bitsForLandmark - currentBits);
                 if (diff < bestDiff)
                 {
@@ -193,7 +193,7 @@ namespace Omni.Editor.State
         /// </summary>
         private static void DrawBitFields(OmniEditorSettings settings)
         {
-            EditorGUILayout.LabelField("適用する構成", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Logicalの固定小数の精度", EditorStyles.boldLabel);
 
             int totalBits = settings.ScaleTotalBits;
             int fractionalBits = settings.ScaleFractionalBits;
@@ -212,7 +212,13 @@ namespace Omni.Editor.State
 
             LogicalPrecisionSeverity severity = LogicalPrecisionValidation.Validate(
                 settings.ScaleTotalBits, settings.ScaleFractionalBits, out string message);
-            EditorGUILayout.HelpBox(message, ToMessageType(severity));
+
+            var messageStyle = new GUIStyle(GUI.skin.label)
+            {
+                wordWrap = true,
+                normal = { textColor = Color.white },
+            };
+            EditorGUILayout.LabelField(message, messageStyle);
         }
 
         /// <summary>
@@ -471,7 +477,7 @@ namespace Omni.Editor.State
             if (hasPendingChange)
             {
                 EditorGUILayout.HelpBox(
-                    "この構成はまだ適用されていません。コンパイルボタンでコードを生成し直すと再コンパイルが走ります。",
+                    "この構成はまだ保存されていません。保存するとコードが生成され再コンパイルが走ります。",
                     MessageType.Warning);
             }
 
@@ -480,7 +486,7 @@ namespace Omni.Editor.State
                 using (new EditorGUI.DisabledScope(
                            !hasPendingChange || severity == LogicalPrecisionSeverity.Error))
                 {
-                    if (GUILayout.Button("コンパイル"))
+                    if (GUILayout.Button("保存", GUILayout.Width(60f)))
                     {
                         LogicalPrecisionApplier.Apply(
                             settings.ScaleTotalBits, settings.ScaleFractionalBits, interactive: true);
@@ -489,7 +495,7 @@ namespace Omni.Editor.State
 
                 using (new EditorGUI.DisabledScope(!hasPendingChange))
                 {
-                    if (GUILayout.Button("取り消し"))
+                    if (GUILayout.Button("取り消し", GUILayout.Width(60f)))
                     {
                         settings.ResetLogicalPrecisionToCompiled();
                     }
@@ -500,7 +506,7 @@ namespace Omni.Editor.State
             {
                 wordWrap = true,
                 fontSize = 9,
-                normal = { textColor = new Color(0.5f, 0.5f, 0.5f) },
+                normal = { textColor = Color.white },
             };
             EditorGUILayout.LabelField(
                 "既存シーンの座標はシーンを開いたときに新しい構成へ自動変換されます。" +

@@ -15,8 +15,14 @@ namespace Omni.Core
         public readonly ulong Limb0;
         /// <summary>bit64-127です。</summary>
         public readonly ulong Limb1;
-        /// <summary>最上位64ビット（bit128-191、bit63が符号ビット）です。</summary>
+        /// <summary>bit128-191です。</summary>
         public readonly ulong Limb2;
+        /// <summary>bit192-255です。</summary>
+        public readonly ulong Limb3;
+        /// <summary>bit256-319です。</summary>
+        public readonly ulong Limb4;
+        /// <summary>最上位64ビット（bit320-383、bit63が符号ビット）です。</summary>
+        public readonly ulong Limb5;
 
         /// <summary>
         /// 下位limbから順に並んだスパンから構築します。
@@ -28,6 +34,9 @@ namespace Omni.Core
             Limb0 = limbs.Length > 0 ? limbs[0] : 0UL;
             Limb1 = limbs.Length > 1 ? limbs[1] : 0UL;
             Limb2 = limbs.Length > 2 ? limbs[2] : 0UL;
+            Limb3 = limbs.Length > 3 ? limbs[3] : 0UL;
+            Limb4 = limbs.Length > 4 ? limbs[4] : 0UL;
+            Limb5 = limbs.Length > 5 ? limbs[5] : 0UL;
         }
 
         /// <summary>
@@ -41,6 +50,9 @@ namespace Omni.Core
                 case 0: return Limb0;
                 case 1: return Limb1;
                 case 2: return Limb2;
+                case 3: return Limb3;
+                case 4: return Limb4;
+                case 5: return Limb5;
                 default: return 0UL;
             }
         }
@@ -51,6 +63,9 @@ namespace Omni.Core
             destination[0] = Limb0;
             destination[1] = Limb1;
             destination[2] = Limb2;
+            destination[3] = Limb3;
+            destination[4] = Limb4;
+            destination[5] = Limb5;
         }
 
         /// <inheritdoc/>
@@ -58,7 +73,10 @@ namespace Omni.Core
         {
             return Limb0 == other.Limb0 &&
                    Limb1 == other.Limb1 &&
-                   Limb2 == other.Limb2;
+                   Limb2 == other.Limb2 &&
+                   Limb3 == other.Limb3 &&
+                   Limb4 == other.Limb4 &&
+                   Limb5 == other.Limb5;
         }
 
         /// <inheritdoc/>
@@ -68,6 +86,9 @@ namespace Omni.Core
             hashCode.Add(Limb0);
             hashCode.Add(Limb1);
             hashCode.Add(Limb2);
+            hashCode.Add(Limb3);
+            hashCode.Add(Limb4);
+            hashCode.Add(Limb5);
             return hashCode.ToHashCode();
         }
     }
@@ -84,8 +105,20 @@ namespace Omni.Core
         public readonly ulong WLimb3;
         /// <summary>bit256-319です。</summary>
         public readonly ulong WLimb4;
-        /// <summary>最上位64ビット（bit320-383、bit63が符号ビット）です。</summary>
+        /// <summary>bit320-383です。</summary>
         public readonly ulong WLimb5;
+        /// <summary>bit384-447です。</summary>
+        public readonly ulong WLimb6;
+        /// <summary>bit448-511です。</summary>
+        public readonly ulong WLimb7;
+        /// <summary>bit512-575です。</summary>
+        public readonly ulong WLimb8;
+        /// <summary>bit576-639です。</summary>
+        public readonly ulong WLimb9;
+        /// <summary>bit640-703です。</summary>
+        public readonly ulong WLimb10;
+        /// <summary>最上位64ビット（bit704-767、bit63が符号ビット）です。</summary>
+        public readonly ulong WLimb11;
 
         /// <summary>
         /// 下位limbから順に並んだスパンから構築します。
@@ -100,6 +133,12 @@ namespace Omni.Core
             WLimb3 = limbs.Length > 3 ? limbs[3] : 0UL;
             WLimb4 = limbs.Length > 4 ? limbs[4] : 0UL;
             WLimb5 = limbs.Length > 5 ? limbs[5] : 0UL;
+            WLimb6 = limbs.Length > 6 ? limbs[6] : 0UL;
+            WLimb7 = limbs.Length > 7 ? limbs[7] : 0UL;
+            WLimb8 = limbs.Length > 8 ? limbs[8] : 0UL;
+            WLimb9 = limbs.Length > 9 ? limbs[9] : 0UL;
+            WLimb10 = limbs.Length > 10 ? limbs[10] : 0UL;
+            WLimb11 = limbs.Length > 11 ? limbs[11] : 0UL;
         }
 
         /// <summary>
@@ -116,6 +155,12 @@ namespace Omni.Core
                 case 3: return WLimb3;
                 case 4: return WLimb4;
                 case 5: return WLimb5;
+                case 6: return WLimb6;
+                case 7: return WLimb7;
+                case 8: return WLimb8;
+                case 9: return WLimb9;
+                case 10: return WLimb10;
+                case 11: return WLimb11;
                 default: return 0UL;
             }
         }
@@ -129,6 +174,12 @@ namespace Omni.Core
             destination[3] = WLimb3;
             destination[4] = WLimb4;
             destination[5] = WLimb5;
+            destination[6] = WLimb6;
+            destination[7] = WLimb7;
+            destination[8] = WLimb8;
+            destination[9] = WLimb9;
+            destination[10] = WLimb10;
+            destination[11] = WLimb11;
         }
 
         /// <inheritdoc/>
@@ -139,7 +190,13 @@ namespace Omni.Core
                    WLimb2 == other.WLimb2 &&
                    WLimb3 == other.WLimb3 &&
                    WLimb4 == other.WLimb4 &&
-                   WLimb5 == other.WLimb5;
+                   WLimb5 == other.WLimb5 &&
+                   WLimb6 == other.WLimb6 &&
+                   WLimb7 == other.WLimb7 &&
+                   WLimb8 == other.WLimb8 &&
+                   WLimb9 == other.WLimb9 &&
+                   WLimb10 == other.WLimb10 &&
+                   WLimb11 == other.WLimb11;
         }
 
         /// <inheritdoc/>
@@ -152,6 +209,12 @@ namespace Omni.Core
             hashCode.Add(WLimb3);
             hashCode.Add(WLimb4);
             hashCode.Add(WLimb5);
+            hashCode.Add(WLimb6);
+            hashCode.Add(WLimb7);
+            hashCode.Add(WLimb8);
+            hashCode.Add(WLimb9);
+            hashCode.Add(WLimb10);
+            hashCode.Add(WLimb11);
             return hashCode.ToHashCode();
         }
     }

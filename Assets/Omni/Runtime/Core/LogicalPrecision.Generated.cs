@@ -18,16 +18,16 @@ namespace Omni.Core
     public static class LogicalPrecision
     {
         /// <summary>符号を含む総ビット数です。64の倍数である必要があります。</summary>
-        public const int TotalBits = 192;
+        public const int TotalBits = 384;
 
         /// <summary>
-        /// 位置・スケール用スカラーの小数部ビット数です（<see cref="LogicalScalar"/>）。
+        /// 位置・スケール用スカラーの小数部ビット数です（<see cref="ScaleScalar"/>）。
         /// 値 = 生の整数 / 2^FractionalBits。
         /// </summary>
-        public const int FractionalBits = 116;
+        public const int FractionalBits = 173;
 
         /// <summary>
-        /// 回転用スカラーの小数部ビット数です（<see cref="LogicalRotationScalar"/>）。
+        /// 回転用スカラーの小数部ビット数です（<see cref="ScaleRotationScalar"/>）。
         /// クォータニオンの成分は常に -1〜1 に収まるので、符号1ビットと整数1ビットを
         /// 除いた残り全部を小数部へ充てるのが最も分解能が高くなります。
         /// ここはユーザー設定に含めず、常に総ビット数から導出します。
@@ -44,7 +44,7 @@ namespace Omni.Core
         public const int LimbCount = TotalBits / 64;
 
         /// <summary>
-        /// 積の中間アキュムレータ（<see cref="LogicalWideInt"/>）のビット数です。
+        /// 積の中間アキュムレータ（<see cref="ScaleWideInt"/>）のビット数です。
         /// TotalBits 同士の符号付き積は必ず 2*TotalBits 未満に収まるため、倍幅で厳密に保持できます。
         /// </summary>
         public const int WideBits = TotalBits * 2;
