@@ -31,7 +31,7 @@ namespace Omni.Editor.Manager
         public static List<CameraInfo> ScanScene()
         {
             var result = new List<CameraInfo>();
-            Camera[] cameras = Object.FindObjectsByType<Camera>(FindObjectsSortMode.None);
+            Camera[] cameras = Object.FindObjectsByType<Camera>();
 
             for (int i = 0; i < cameras.Length; i++)
             {
@@ -78,7 +78,7 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static int CountOmniCameras()
         {
-            return Object.FindObjectsByType<RadialCamera>(FindObjectsSortMode.None).Length;
+            return Object.FindObjectsByType<RadialCamera>().Length;
         }
 
         /// <summary>
@@ -86,7 +86,7 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static int CountAllCameras()
         {
-            return Object.FindObjectsByType<Camera>(FindObjectsSortMode.None).Length;
+            return Object.FindObjectsByType<Camera>().Length;
         }
     }
 }

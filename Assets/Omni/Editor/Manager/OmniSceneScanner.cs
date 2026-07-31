@@ -43,7 +43,7 @@ namespace Omni.Editor.Manager
             };
 
             // Renderers
-            Renderer[] renderers = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            Renderer[] renderers = Object.FindObjectsByType<Renderer>();
             summary.TotalRenderers = renderers.Length;
 
             var uniqueMaterials = new HashSet<Material>();

@@ -28,7 +28,7 @@ namespace Omni.Editor.Manager
         {
             m_Tabs = new IOmniManagerTab[]
             {
-                new ConverterTab(),
+                new MaterialsTab(),
             };
 
             // 全タブを初期化
@@ -48,7 +48,6 @@ namespace Omni.Editor.Manager
 
         private void OnGUI()
         {
-            DrawHeader();
             DrawTabBar();
 
             if (m_SelectedTabIndex >= 0 && m_SelectedTabIndex < m_Tabs.Length)
@@ -57,57 +56,28 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private void DrawHeader()
+        private void DrawTabBar()
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                GUILayout.Label("Omni Manager", EditorStyles.boldLabel);
+                string[] tabNames = new string[m_Tabs.Length];
+                for (int i = 0; i < m_Tabs.Length; i++)
+                    tabNames[i] = m_Tabs[i].DisplayName;
+
+                int newIndex = GUILayout.Toolbar(m_SelectedTabIndex, tabNames, EditorStyles.toolbarButton);
+                if (newIndex != m_SelectedTabIndex)
+                {
+                    m_Tabs[m_SelectedTabIndex].OnDisable();
+                    m_SelectedTabIndex = newIndex;
+                    m_Tabs[m_SelectedTabIndex].OnEnable();
+                }
+
                 GUILayout.FlexibleSpace();
 
-                // 再読込ボタン
                 if (GUILayout.Button("⟳", EditorStyles.toolbarButton, GUILayout.Width(28f)))
                 {
-                    if (m_SelectedTabIndex >= 0 && m_SelectedTabIndex < m_Tabs.Length)
-                    {
-                        m_Tabs[m_SelectedTabIndex].Refresh();
-                    }
+                    m_Tabs[m_SelectedTabIndex].Refresh();
                 }
-            }
-        }
-
-        private void DrawTabBar()
-        {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                for (int i = 0; i < m_Tabs.Length; i++)
-                {
-                    GUIStyle tabStyle = i == m_SelectedTabIndex
-                        ? EditorStyles.toolbarButton
-                        : EditorStyles.toolbarButton;
-
-                    bool wasSelected = i == m_SelectedTabIndex;
-
-                    // 選択中タブの色を強調
-                    Color oldColor = GUI.backgroundColor;
-                    if (wasSelected)
-                    {
-                        GUI.backgroundColor = new Color(0.4f, 0.6f, 0.9f);
-                    }
-
-                    if (GUILayout.Button(m_Tabs[i].DisplayName, tabStyle))
-                    {
-                        if (!wasSelected)
-                        {
-                            m_Tabs[m_SelectedTabIndex].OnDisable();
-                            m_SelectedTabIndex = i;
-                            m_Tabs[m_SelectedTabIndex].OnEnable();
-                        }
-                    }
-
-                    GUI.backgroundColor = oldColor;
-                }
-
-                GUILayout.FlexibleSpace();
             }
         }
     }

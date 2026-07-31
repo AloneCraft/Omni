@@ -35,7 +35,7 @@ namespace Omni.Converter
             int terrainCount = 0;
 
             // Renderer
-            Renderer[] renderers = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            Renderer[] renderers = Object.FindObjectsByType<Renderer>();
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer r = renderers[i];
@@ -73,7 +73,7 @@ namespace Omni.Converter
             }
 
             // Terrain
-            Terrain[] terrains = Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None);
+            Terrain[] terrains = Object.FindObjectsByType<Terrain>();
             for (int i = 0; i < terrains.Length; i++)
             {
                 Terrain t = terrains[i];
@@ -158,7 +158,7 @@ namespace Omni.Converter
             int missingRadial = 0;
             int noMaterial = 0;
 
-            Renderer[] renderers = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            Renderer[] renderers = Object.FindObjectsByType<Renderer>();
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer r = renderers[i];
@@ -263,7 +263,7 @@ namespace Omni.Converter
 
         // ── Menu Items ──────────────────────────────────────────
 
-        [MenuItem("Tools/Omni/Converter/Scan Scene Materials")]
+        [MenuItem("Tools/Omni/Converter/Scan Scene Materials (一時的)")]
         private static void MenuScan()
         {
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
@@ -274,7 +274,7 @@ namespace Omni.Converter
             EditorUtility.DisplayDialog("Radial Scan", report, "OK");
         }
 
-        [MenuItem("Tools/Omni/Converter/Convert All Materials")]
+        [MenuItem("Tools/Omni/Converter/Convert All Materials (一時的)")]
         private static void MenuConvertAll()
         {
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
@@ -307,7 +307,7 @@ namespace Omni.Converter
                 "OK");
         }
 
-        [MenuItem("Tools/Omni/Converter/Apply Radial to Scene")]
+        [MenuItem("Tools/Omni/Converter/Apply Radial to Scene (一時的)")]
         private static void MenuApplyToScene()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
@@ -325,14 +325,14 @@ namespace Omni.Converter
                 "OK");
         }
 
-        [MenuItem("Tools/Omni/Converter/Revert Radial from Scene")]
+        [MenuItem("Tools/Omni/Converter/Revert Radial from Scene (一時的)")]
         private static void MenuRevert()
         {
             Revert();
             EditorUtility.DisplayDialog("Revert Complete", "マテリアルを元に戻しました。", "OK");
         }
 
-        [MenuItem("Tools/Omni/Converter/Validate Scene")]
+        [MenuItem("Tools/Omni/Converter/Validate Scene (一時的)")]
         private static void MenuValidate()
         {
             string report = Validate();

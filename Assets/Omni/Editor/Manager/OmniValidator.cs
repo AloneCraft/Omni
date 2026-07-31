@@ -26,7 +26,7 @@ namespace Omni.Editor.Manager
 
         private static void ValidateCameras(List<OmniIssue> issues)
         {
-            Camera[] cameras = Object.FindObjectsByType<Camera>(FindObjectsSortMode.None);
+            Camera[] cameras = Object.FindObjectsByType<Camera>();
             bool hasOmniCamera = false;
             int mainCameraCount = 0;
 
@@ -81,7 +81,7 @@ namespace Omni.Editor.Manager
         private static void ValidateMaterials(List<OmniIssue> issues)
         {
             // シーン内で使われている非対応マテリアル
-            Renderer[] renderers = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            Renderer[] renderers = Object.FindObjectsByType<Renderer>();
             var missingMaterials = new HashSet<string>();
 
             for (int i = 0; i < renderers.Length; i++)
