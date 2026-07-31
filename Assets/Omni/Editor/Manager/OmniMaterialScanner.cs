@@ -44,15 +44,6 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class OmniMaterialScanner
     {
-        // URP 標準シェーダーセット（RadialMaterialConverter と同期）
-        private static readonly HashSet<string> s_StandardShaders = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "Universal Render Pipeline/Lit",
-            "Universal Render Pipeline/Simple Lit",
-            "Universal Render Pipeline/Baked Lit",
-            "Universal Render Pipeline/Complex Lit",
-        };
-
         /// <summary>
         /// 指定フォルダ配下の全マテリアルをスキャンし、Omni 対応状態を返します。
         /// </summary>
@@ -133,18 +124,8 @@ namespace Omni.Editor.Manager
         public static bool CanConvert(Material material)
         {
             if (material == null || material.shader == null) return false;
-
-            string shaderName = material.shader.name;
-            if (s_StandardShaders.Contains(shaderName)) return true;
-
-            string shaderPath = AssetDatabase.GetAssetPath(material.shader);
-            if (!string.IsNullOrEmpty(shaderPath) &&
-                shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            return false;
+            // すべてのマテリアルが変換可能（カスタムシェーダーも先にシェーダー生成すればOK）
+            return true;
         }
 
         private static MaterialStatus DetermineStatus(
@@ -154,7 +135,8 @@ namespace Omni.Editor.Manager
                 return MaterialStatus.Skipped;
 
             if (src == null) return MaterialStatus.MissingSource;
-            if (!CanConvert(src)) return MaterialStatus.UnsupportedShader;
+            if (src.shader == null) return MaterialStatus.UnsupportedShader;
+            if (RadialMaterialConverter.ShouldSkip(srcPath)) return MaterialStatus.Skipped;
 
             if (omni == null)
             {

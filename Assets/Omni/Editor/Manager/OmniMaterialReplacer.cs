@@ -26,6 +26,14 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
+        /// キャッシュを使わずシーン内の Omni マテリアルを元に戻します。
+        /// </summary>
+        public static (int, int) ForceRevert()
+        {
+            return RadialMaterialApplier.ForceRevert();
+        }
+
+        /// <summary>
         /// シーンの検証レポートを返します。
         /// </summary>
         public static string Validate()

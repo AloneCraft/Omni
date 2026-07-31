@@ -1,0 +1,328 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Editor.Manager
+{
+    /// <summary>
+    /// ラッパー方式: 元シェーダーから HLSL を抽出し、RadialWarp を注入したラッパーシェーダーを生成します。
+    /// </summary>
+    public static class OmniShaderGenerator
+    {
+        private static readonly string RadialProperties = @"
+        [HideInInspector] _RadialGlobal_CameraPos(""_RadialGlobal_CameraPos"", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialScale(""_RadialGlobal_RadialScale"", Float) = 1
+        [HideInInspector] _RadialGlobal_Mode(""_RadialGlobal_Mode"", Float) = 2
+        [HideInInspector] _RadialGlobal_NearClip(""_RadialGlobal_NearClip"", Float) = 0.01
+        [HideInInspector] _RadialGlobal_LinearRadius(""_RadialGlobal_LinearRadius"", Float) = 10
+        [HideInInspector] _RadialGlobal_ViewScale(""_RadialGlobal_ViewScale"", Float) = 1
+        [HideInInspector] _RadialGlobal_PrevCameraPos(""_RadialGlobal_PrevCameraPos"", Vector) = (0, 0, 0, 0)";
+
+        private const string WarpDefine =
+            "// SCALESPACE_RADIAL_REDIRECT_CLIP を有効にしてから RadialInject.hlsl を include すると\n" +
+            "// TransformWorldToHClip(x) が自動で TransformWorldToHClip(RadialWarp(...)(x)) に置き換わる\n" +
+            "#define SCALESPACE_RADIAL_REDIRECT_CLIP\n" +
+            "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n";
+
+        public static string Generate(string shaderPath)
+        {
+            if (string.IsNullOrEmpty(shaderPath)) return null;
+            if (Omni.Converter.RadialMaterialConverter.ShouldSkip(shaderPath)) return null;
+
+            if (shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+                return CopyOnly(shaderPath);
+            if (!shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase)) return null;
+
+            return GenerateWrapper(shaderPath);
+        }
+
+        private static string CopyOnly(string srcPath)
+        {
+            string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
+            EnsureDir(dstPath);
+            try
+            {
+                File.Copy(Path.GetFullPath(srcPath), Path.GetFullPath(dstPath), overwrite: true);
+                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+                return dstPath;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[OmniShaderGen] コピー失敗: {srcPath}\n{ex}");
+                return null;
+            }
+        }
+
+        // ── ラッパー生成 ─────────────────────────────────────
+
+        private static string GenerateWrapper(string srcPath)
+        {
+            string srcFull = Path.GetFullPath(srcPath);
+            string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
+            EnsureDir(dstPath);
+
+            try
+            {
+                string srcText = File.ReadAllText(srcFull);
+
+                // 1. HLSL ブロックを抽出して .hlsl ファイルに保存
+                var hlslBlocks = ExtractHlslBlocks(srcText);
+                string hlslDir = Path.GetDirectoryName(dstPath);
+                string baseName = Path.GetFileNameWithoutExtension(srcPath);
+                var hlslPaths = new List<string>();
+
+                for (int i = 0; i < hlslBlocks.Count; i++)
+                {
+                    string hlslPath = Path.Combine(hlslDir, $"{baseName}_Pass{i}.hlsl")
+                        .Replace('\\', '/');
+                    File.WriteAllText(Path.GetFullPath(hlslPath), hlslBlocks[i].Content);
+                    hlslPaths.Add(hlslPath);
+                }
+
+                // 2. Properties 抽出
+                string properties = ExtractProperties(srcText);
+
+                // 3. HLSL ブロックがなければコピーのみ（空パス等）
+                if (hlslBlocks.Count == 0)
+                {
+                    File.Copy(srcFull, Path.GetFullPath(dstPath), overwrite: true);
+                    AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+                    return dstPath;
+                }
+
+                // 4. ラッパーシェーダー生成
+                string wrapper = BuildWrapper(baseName, properties, hlslBlocks, hlslPaths, srcText);
+                File.WriteAllText(Path.GetFullPath(dstPath), wrapper);
+
+                // 4. 全ファイルをインポート
+                for (int i = 0; i < hlslPaths.Count; i++)
+                    AssetDatabase.ImportAsset(hlslPaths[i], ImportAssetOptions.ForceUpdate);
+                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+
+                return dstPath;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[OmniShaderGen] ラッパー生成失敗: {srcPath}\n{ex}");
+                return null;
+            }
+        }
+
+        // ── HLSL ブロック抽出 ───────────────────────────────
+
+        private struct HlslBlock
+        {
+            public string PragmaLine;  // #pragma vertex/fragment 行
+            public string Content;    // HLSL コード（#pragma 含む）
+            public string PassTags;   // パスの Tags { } 内の文字列
+        }
+
+        private static List<HlslBlock> ExtractHlslBlocks(string src)
+        {
+            var blocks = new List<HlslBlock>();
+            var matches = Regex.Matches(src,
+                @"(HLSLPROGRAM|CGPROGRAM)\s*\n(.*?)\n\s*(ENDHLSL|ENDCG)",
+                RegexOptions.Singleline);
+
+            for (int i = 0; i < matches.Count; i++)
+            {
+                string content = matches[i].Groups[2].Value;
+
+                // #pragma 行を探す
+                string pragmaLine = "";
+                var pragmaMatch = Regex.Match(content,
+                    @"^.*#pragma\s+(vertex|fragment).*$", RegexOptions.Multiline);
+                if (pragmaMatch.Success) pragmaLine = pragmaMatch.Value;
+
+                blocks.Add(new HlslBlock
+                {
+                    PragmaLine = pragmaLine,
+                    Content = content,
+                });
+            }
+
+            return blocks;
+        }
+
+        // ── Properties 抽出 ──────────────────────────────────
+
+        private static string ExtractProperties(string src)
+        {
+            var match = Regex.Match(src,
+                @"Properties\s*\{([^}]*)\}", RegexOptions.Singleline);
+            if (!match.Success) return "";
+
+            string props = match.Groups[1].Value.Trim();
+            // コメント行を除去
+            props = Regex.Replace(props, @"^\s*//.*$", "", RegexOptions.Multiline);
+            props = props.Trim();
+            return props;
+        }
+
+        // ── ラッパー構築 ─────────────────────────────────────
+
+        private static string BuildWrapper(
+            string baseName, string properties,
+            List<HlslBlock> blocks, List<string> hlslPaths, string srcText)
+        {
+            var sb = new StringBuilder();
+
+            // ヘッダー
+            sb.AppendLine("// <auto-generated>");
+            sb.AppendLine("// Omni Radial ラッパーシェーダー（自動生成）");
+            sb.AppendLine("// 元シェーダー: " + baseName);
+            sb.AppendLine("// このファイルの HLSL 部分は編集しないでください。");
+            sb.AppendLine("// HLSL コードは同フォルダの *_PassN.hlsl に抽出されています。");
+            sb.AppendLine("// </auto-generated>");
+            sb.AppendLine();
+
+            // Shader 名
+            string shaderName = ExtractShaderName(srcText, baseName);
+            sb.AppendLine($"Shader \"Omni/Radial/{shaderName}\"");
+            sb.AppendLine("{");
+
+            // Properties
+            sb.AppendLine("    Properties");
+            sb.AppendLine("    {");
+            if (!string.IsNullOrEmpty(properties))
+            {
+                string[] propLines = properties.Split('\n');
+                for (int i = 0; i < propLines.Length; i++)
+                {
+                    string line = propLines[i].Trim();
+                    if (!string.IsNullOrEmpty(line))
+                        sb.AppendLine($"        {line}");
+                }
+            }
+            sb.AppendLine(RadialProperties.TrimEnd());
+            sb.AppendLine("    }");
+            sb.AppendLine();
+
+            // SubShader
+            sb.AppendLine("    SubShader");
+            sb.AppendLine("    {");
+            sb.AppendLine("        Tags { \"RenderPipeline\" = \"UniversalPipeline\"");
+            sb.AppendLine("               \"ScaleSpaceRadial\" = \"True\" }");
+            sb.AppendLine();
+
+            // LOD / Cull 等を元から抽出
+            string lod = ExtractSimpleTag(srcText, "LOD");
+            if (!string.IsNullOrEmpty(lod))
+                sb.AppendLine($"        {lod}");
+
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                sb.AppendLine("        Pass");
+                sb.AppendLine("        {");
+
+                // 元パスの Tags と状態を抽出
+                string passTags = ExtractPassState(srcText, i);
+                if (!string.IsNullOrEmpty(passTags))
+                {
+                    string[] lines = passTags.Split('\n');
+                    for (int j = 0; j < lines.Length; j++)
+                    {
+                        string line = lines[j].Trim();
+                        if (!string.IsNullOrEmpty(line))
+                            sb.AppendLine($"            {line}");
+                    }
+                }
+                else
+                {
+                    sb.AppendLine("            Cull Back");
+                    sb.AppendLine("            ZTest LEqual");
+                    sb.AppendLine("            ZWrite On");
+                }
+
+                sb.AppendLine();
+                sb.AppendLine("            HLSLPROGRAM");
+                sb.AppendLine(WarpDefine);
+                sb.AppendLine();
+
+                // 元の #pragma をコピー
+                string hlslPath = hlslPaths[i];
+                sb.AppendLine($"            #include \"{hlslPath}\"");
+                sb.AppendLine("            ENDHLSL");
+                sb.AppendLine("        }");
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("    }");  // SubShader
+            sb.AppendLine();
+
+            // Fallback
+            string fallback = ExtractSimpleTag(srcText, "FallBack");
+            if (!string.IsNullOrEmpty(fallback))
+                sb.AppendLine($"    {fallback}");
+            else
+                sb.AppendLine("    FallBack \"Hidden/Universal Render Pipeline/FallbackError\"");
+
+            sb.AppendLine("}");
+
+            return sb.ToString();
+        }
+
+        // ── 元シェーダーから情報抽出 ────────────────────────
+
+        private static string ExtractShaderName(string src, string baseName)
+        {
+            var match = Regex.Match(src, @"Shader\s+""([^""]+)""");
+            if (match.Success)
+            {
+                string name = match.Groups[1].Value;
+                // Custom/MyShader → MyShader
+                int lastSlash = name.LastIndexOf('/');
+                return lastSlash >= 0 ? name.Substring(lastSlash + 1) : name;
+            }
+            return baseName;
+        }
+
+        private static string ExtractSimpleTag(string src, string tagName)
+        {
+            var match = Regex.Match(src, $@"^\s*{tagName}\s+.+$", RegexOptions.Multiline);
+            return match.Success ? match.Value.Trim() : "";
+        }
+
+        private static string ExtractPassState(string src, int passIndex)
+        {
+            // 各 Pass の Tags { }, Cull, ZTest, ZWrite 等を抽出
+            var passMatches = Regex.Matches(src,
+                @"Pass\s*\{([^}]*(?:\{[^}]*\}[^}]*)*)\}",
+                RegexOptions.Singleline);
+            // 上記はネストが不完全。簡易版: Pass { ... } の外側だけ
+            // 実用的には、HLSLPROGRAM の位置でパスを数えて前後の状態行を拾う
+
+            var hlslMatches = Regex.Matches(src,
+                @"(HLSLPROGRAM|CGPROGRAM)", RegexOptions.Multiline);
+            if (passIndex >= hlslMatches.Count) return "";
+
+            int hlslPos = hlslMatches[passIndex].Index;
+
+            // この HLSLPROGRAM より前で、直前の Pass { から Cull/ZTest/ZWrite/ColorMask/Stencil 等を
+            string before = src.Substring(0, hlslPos);
+            int passStart = before.LastIndexOf("Pass", StringComparison.Ordinal);
+            if (passStart < 0) return "";
+
+            string passHeader = before.Substring(passStart);
+            var stateLines = new List<string>();
+            var stateRegex = new Regex(@"^\s*(Cull|ZTest|ZWrite|ZClip|ColorMask|Stencil|Tags)\s+.+$",
+                RegexOptions.Multiline);
+            var sm = stateRegex.Matches(passHeader);
+            for (int i = 0; i < sm.Count; i++)
+                stateLines.Add(sm[i].Value);
+
+            return string.Join("\n", stateLines);
+        }
+
+        private static void EnsureDir(string assetPath)
+        {
+            string dir = Path.GetDirectoryName(assetPath);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(Path.GetFullPath(dir)))
+                Directory.CreateDirectory(Path.GetFullPath(dir));
+        }
+    }
+}

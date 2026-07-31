@@ -145,6 +145,95 @@ namespace Omni.Converter
         }
 
         /// <summary>
+        /// キャッシュを使わず、シーン内の Omni マテリアルを元に戻します。
+        /// Unity 再コンパイルでキャッシュが消えた後の復元用です。
+        /// </summary>
+        public static (int renderers, int terrains) ForceRevert()
+        {
+            int rCount = 0, tCount = 0;
+
+            Renderer[] renderers = Object.FindObjectsByType<Renderer>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null) continue;
+
+                Material[] mats = r.sharedMaterials;
+                bool changed = false;
+                Material[] restored = new Material[mats.Length];
+
+                for (int j = 0; j < mats.Length; j++)
+                {
+                    restored[j] = mats[j];
+                    if (mats[j] == null) continue;
+
+                    string omniPath = AssetDatabase.GetAssetPath(mats[j]);
+                    string originalPath = GetSourcePath(omniPath);
+                    if (originalPath == null) continue;
+
+                    var original = AssetDatabase.LoadAssetAtPath<Material>(originalPath);
+                    if (original != null && original != mats[j])
+                    {
+                        restored[j] = original;
+                        changed = true;
+                    }
+                }
+
+                if (changed)
+                {
+                    Undo.RecordObject(r, "Force Revert Radial Materials");
+                    r.sharedMaterials = restored;
+                    EditorUtility.SetDirty(r);
+                    rCount++;
+                }
+            }
+
+            // Terrain
+            Terrain[] terrains = Object.FindObjectsByType<Terrain>();
+            for (int i = 0; i < terrains.Length; i++)
+            {
+                Terrain t = terrains[i];
+                if (t == null || t.materialTemplate == null) continue;
+
+                string omniPath = AssetDatabase.GetAssetPath(t.materialTemplate);
+                string originalPath = GetSourcePath(omniPath);
+                if (originalPath == null) continue;
+
+                var original = AssetDatabase.LoadAssetAtPath<Material>(originalPath);
+                if (original != null && original != t.materialTemplate)
+                {
+                    Undo.RecordObject(t, "Force Revert Terrain Material");
+                    t.materialTemplate = original;
+                    EditorUtility.SetDirty(t);
+                    tCount++;
+                }
+            }
+
+            Undo.IncrementCurrentGroup();
+            Debug.Log($"[RadialApplier] ForceRevert: Renderer {rCount}件, Terrain {tCount}件");
+            return (rCount, tCount);
+        }
+
+        /// <summary>
+        /// Omni 出力パスから元のソースパスを逆引きします。
+        /// Assets/Omni/Project/X → Assets/X, Assets/Omni/Packages/X → Packages/X
+        /// </summary>
+        private static string GetSourcePath(string omniPath)
+        {
+            if (string.IsNullOrEmpty(omniPath)) return null;
+
+            const string projectPrefix = "Assets/Omni/Project/";
+            const string packagesPrefix = "Assets/Omni/Packages/";
+
+            if (omniPath.StartsWith(projectPrefix, StringComparison.OrdinalIgnoreCase))
+                return "Assets/" + omniPath.Substring(projectPrefix.Length);
+            if (omniPath.StartsWith(packagesPrefix, StringComparison.OrdinalIgnoreCase))
+                return "Packages/" + omniPath.Substring(packagesPrefix.Length);
+
+            return null;
+        }
+
+        /// <summary>
         /// シーン内の全 Renderer/Terrain のマテリアルを検査し、
         /// 差し替え可能かどうかのレポートを返します。
         /// </summary>

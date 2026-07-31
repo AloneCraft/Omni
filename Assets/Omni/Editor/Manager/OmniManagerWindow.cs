@@ -29,6 +29,7 @@ namespace Omni.Editor.Manager
             m_Tabs = new IOmniManagerTab[]
             {
                 new MaterialsTab(),
+                new ShadersTab(),
             };
 
             // 全タブを初期化

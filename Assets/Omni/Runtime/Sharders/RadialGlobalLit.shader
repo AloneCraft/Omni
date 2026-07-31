@@ -209,6 +209,8 @@ Shader "Omni/RadialGlobalLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
 
+            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+
             CBUFFER_START(UnityPerMaterial)
                 float _Cutoff;
             CBUFFER_END
@@ -241,7 +243,6 @@ Shader "Omni/RadialGlobalLit"
             half4 ShadowCasterFragment(Varyings input) : SV_TARGET
             {
                 #ifdef _ALPHATEST_ON
-                TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 clip(baseMap.a - _Cutoff);
                 #endif
@@ -267,6 +268,8 @@ Shader "Omni/RadialGlobalLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+
+            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float _Cutoff;
@@ -297,7 +300,6 @@ Shader "Omni/RadialGlobalLit"
             half4 DepthOnlyFragment(Varyings input) : SV_TARGET
             {
                 #ifdef _ALPHATEST_ON
-                TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 clip(baseMap.a - _Cutoff);
                 #endif
@@ -323,6 +325,9 @@ Shader "Omni/RadialGlobalLit"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+
+            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float _Cutoff;
@@ -358,14 +363,12 @@ Shader "Omni/RadialGlobalLit"
             half4 DepthNormalsFragment(Varyings input) : SV_TARGET
             {
                 #ifdef _ALPHATEST_ON
-                TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 clip(baseMap.a - _Cutoff);
                 #endif
 
                 half3 normalWS = normalize(input.normalWS);
                 #ifdef _NORMALMAP
-                TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
                 half4 normalMap = SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, input.uv);
                 half3 normalTS = UnpackNormalScale(normalMap, _BumpScale);
                 normalWS = normalTS; // 簡略版

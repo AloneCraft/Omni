@@ -34,6 +34,7 @@ namespace Omni.Editor.Manager
         private float m_ColShaderWidth = 160f;
         private float m_ColUsageWidth = 50f;
         private float m_ColActionWidth = 150f;
+        private int m_SelectedMaterialIndex = -1;
 
         public void OnEnable()
         {
@@ -79,7 +80,7 @@ namespace Omni.Editor.Manager
                 if (GUILayout.Button("再スキャン", EditorStyles.toolbarButton, GUILayout.Width(56f)))
                     Refresh();
 
-                if (GUILayout.Button("変換", EditorStyles.toolbarButton, GUILayout.Width(40f)))
+                if (GUILayout.Button("生成", EditorStyles.toolbarButton, GUILayout.Width(40f)))
                     ConvertAllMaterials();
 
                 if (GUILayout.Button("不足を生成", EditorStyles.toolbarButton, GUILayout.Width(64f)))
@@ -102,7 +103,7 @@ namespace Omni.Editor.Manager
                 }
 
                 int newScope = GUILayout.Toolbar(m_ScanScope,
-                    new[] { "シーン内のみ", "すべて" }, EditorStyles.toolbarButton);
+                    new[] { "シーン内のみ", "すべて" });
                 if (newScope != m_ScanScope)
                 {
                     m_ScanScope = newScope;
@@ -116,51 +117,81 @@ namespace Omni.Editor.Manager
 
         // ── 表示切替 ────────────────────────────────────────────
 
+        private static void SetRadialCameraEnabled(bool enable)
+        {
+            Camera main = Camera.main;
+            if (main == null) return;
+
+            var rc = main.GetComponent<ScaleSpace.RadialCamera>();
+            if (enable)
+            {
+                if (rc == null) rc = main.gameObject.AddComponent<ScaleSpace.RadialCamera>();
+                rc.enabled = true;
+            }
+            else
+            {
+                if (rc != null) rc.enabled = false;
+            }
+        }
+
+        private bool AllGenerated()
+        {
+            for (int i = 0; i < m_MaterialEntries.Count; i++)
+            {
+                MaterialEntry e = m_MaterialEntries[i];
+                if (e.Status == MaterialStatus.UnsupportedShader || e.Status == MaterialStatus.Skipped)
+                    continue;
+                if (e.Status != MaterialStatus.Generated && e.Status != MaterialStatus.UpToDate)
+                    return false;
+            }
+            return m_MaterialEntries.Count > 0;
+        }
+
         private void DrawDisplayModeBar()
         {
+            bool hasAllOmni = AllGenerated();
+            bool canRevert = m_RadialApplied;
+
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.LabelField("マテリアル表示:", GUILayout.Width(90f));
-                int newMode = GUILayout.Toolbar(m_DisplayMode,
-                    new[] { "元のマテリアル", "放射マテリアル" });
-                if (newMode != m_DisplayMode)
+
+                // 元のマテリアル（Revert 可能なときだけ選択可）
+                GUI.enabled = canRevert;
+                if (GUILayout.Toggle(m_DisplayMode == 0, "元のマテリアル",
+                    EditorStyles.toolbarButton, GUILayout.Width(90f)))
                 {
-                    if (newMode == 1)
+                    if (m_DisplayMode != 0)
                     {
-                        // 放射マテリアルに切替 → Apply
-                        if (!OmniManagerUserSettings.ShowConfirmDialogs ||
-                            EditorUtility.DisplayDialog("放射マテリアルに切替",
-                                "シーン内の全マテリアルを Omni 変換版に差し替えます。",
-                                "実行", "キャンセル"))
-                        {
-                            if (OmniMaterialReplacer.SaveSceneIfUserWantsTo())
-                            {
-                                (int r, int t) = OmniMaterialReplacer.ApplyToScene();
-                                OmniMaterialReplacer.EnsureRadialCameraOnMain();
-                                AppendLog($"放射マテリアル適用: Renderer {r}件, Terrain {t}件");
-                                m_DisplayMode = 1;
-                                m_RadialApplied = true;
-                                Refresh();
-                            }
-                        }
+                        (int rr, int tt) = OmniMaterialReplacer.ForceRevert();
+                        SetRadialCameraEnabled(false);
+                        AppendLog($"元のマテリアルに復元: Renderer {rr}件, Terrain {tt}件。RadialCamera 無効化。");
+                        m_DisplayMode = 0;
+                        m_RadialApplied = false;
+                        Refresh();
                     }
-                    else
+                }
+
+                // 放射マテリアル（全生成済みのときだけ選択可）
+                GUI.enabled = hasAllOmni;
+                if (GUILayout.Toggle(m_DisplayMode == 1, "放射マテリアル",
+                    EditorStyles.toolbarButton, GUILayout.Width(90f)))
+                {
+                    if (m_DisplayMode != 1)
                     {
-                        // 元のマテリアルに切替 → Revert
-                        if (!OmniManagerUserSettings.ShowConfirmDialogs ||
-                            EditorUtility.DisplayDialog("元のマテリアルに戻す",
-                                "シーン内の全マテリアルを元に戻します。",
-                                "実行", "キャンセル"))
+                        if (OmniMaterialReplacer.SaveSceneIfUserWantsTo())
                         {
-                            OmniMaterialReplacer.Revert();
-                            AppendLog("元のマテリアルに復元しました。");
-                            m_DisplayMode = 0;
-                            m_RadialApplied = false;
+                            (int r, int t) = OmniMaterialReplacer.ApplyToScene();
+                            SetRadialCameraEnabled(true);
+                            AppendLog($"放射マテリアル適用: Renderer {r}件, Terrain {t}件, RadialCamera 有効化");
+                            m_DisplayMode = 1;
+                            m_RadialApplied = true;
                             Refresh();
                         }
                     }
                 }
 
+                GUI.enabled = true;
                 GUILayout.FlexibleSpace();
             }
         }
@@ -235,7 +266,7 @@ namespace Omni.Editor.Manager
 
             for (int i = 0; i < filtered.Count; i++)
             {
-                DrawMaterialRow(filtered[i], i % 2 == 1);
+                DrawMaterialRow(filtered[i], i);
             }
 
             EditorGUILayout.EndScrollView();
@@ -243,7 +274,7 @@ namespace Omni.Editor.Manager
 
         private void DrawResizableHeader(string label, ref float width)
         {
-            Rect headerRect = EditorGUILayout.GetControlRect(GUILayout.Width(width));
+            Rect headerRect = EditorGUILayout.GetControlRect(GUILayout.Width(width), GUILayout.Height(18f));
             GUI.Label(headerRect, label, EditorStyles.boldLabel);
 
             // 右端にドラッグハンドル（視覚的な縦線）
@@ -280,21 +311,54 @@ namespace Omni.Editor.Manager
             }
         }
 
-        private void DrawMaterialRow(MaterialEntry entry, bool isOdd)
+        private void DrawMaterialRow(MaterialEntry entry, int index)
         {
-            Color bgColor = isOdd ? new Color(0.24f, 0.24f, 0.24f) : new Color(0.20f, 0.20f, 0.20f);
-            Rect rowRect = EditorGUILayout.BeginHorizontal(GUI.skin.box);
+            bool selected = index == m_SelectedMaterialIndex;
+            Color bgColor = selected ? new Color(0.25f, 0.45f, 0.70f)
+                : (index % 2 == 1 ? new Color(0.21f, 0.21f, 0.21f) : new Color(0.18f, 0.18f, 0.18f));
+
+            float rowHeight = 16f;
+            Rect rowRect = EditorGUILayout.BeginHorizontal(GUI.skin.box,
+                GUILayout.Height(rowHeight));
             EditorGUI.DrawRect(rowRect, bgColor);
 
-            Color statusColor = GetStatusColor(entry.Status);
-            var statusStyle = new GUIStyle(GUI.skin.label) { normal = { textColor = statusColor } };
-            EditorGUILayout.LabelField(GetStatusLabel(entry.Status), statusStyle,
-                GUILayout.Width(m_ColStatusWidth));
-
-            if (GUILayout.Button(
-                entry.SourceMaterial != null ? entry.SourceMaterial.name : Path.GetFileName(entry.SourcePath),
-                EditorStyles.linkLabel, GUILayout.Width(m_ColMaterialWidth)))
+            // クリックで行選択、ダブルクリックでPing
+            if (Event.current.type == EventType.MouseDown && rowRect.Contains(Event.current.mousePosition))
             {
+                m_SelectedMaterialIndex = index;
+                if (Event.current.clickCount >= 2 && entry.SourceMaterial != null)
+                {
+                    Selection.activeObject = entry.SourceMaterial;
+                    EditorGUIUtility.PingObject(entry.SourceMaterial);
+                }
+                // ボタンがイベントを受け取れるよう Use() は呼ばない
+            }
+
+            var compactStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14,
+                alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(2, 2, 0, 0),
+            };
+
+            Color statusColor = GetStatusColor(entry.Status);
+            compactStyle.normal.textColor = statusColor;
+            EditorGUILayout.LabelField(GetStatusLabel(entry.Status), compactStyle,
+                GUILayout.Width(m_ColStatusWidth), GUILayout.Height(rowHeight));
+
+            // 元マテリアル: リンク（クリックで Ping）
+            var linkStyle = new GUIStyle(EditorStyles.linkLabel)
+            {
+                fontSize = 14,
+                alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(2, 2, 0, 0),
+            };
+            string matName = entry.SourceMaterial != null
+                ? entry.SourceMaterial.name : Path.GetFileName(entry.SourcePath);
+            if (GUILayout.Button(matName, linkStyle,
+                GUILayout.Width(m_ColMaterialWidth), GUILayout.Height(rowHeight)))
+            {
+                m_SelectedMaterialIndex = index;
                 if (entry.SourceMaterial != null)
                 {
                     Selection.activeObject = entry.SourceMaterial;
@@ -302,16 +366,23 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            EditorGUILayout.LabelField(entry.ShaderName, GUILayout.Width(m_ColShaderWidth));
-            EditorGUILayout.LabelField(entry.SceneUsageCount.ToString(), GUILayout.Width(m_ColUsageWidth));
+            compactStyle.normal.textColor = Color.white;
+            EditorGUILayout.LabelField(entry.ShaderName, compactStyle,
+                GUILayout.Width(m_ColShaderWidth), GUILayout.Height(rowHeight));
+            EditorGUILayout.LabelField(entry.SceneUsageCount.ToString(), compactStyle,
+                GUILayout.Width(m_ColUsageWidth), GUILayout.Height(rowHeight));
             GUILayout.FlexibleSpace();
 
-            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(m_ColActionWidth)))
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(m_ColActionWidth),
+                GUILayout.Height(rowHeight)))
             {
+                var btnStyle = new GUIStyle(GUI.skin.button) { fontSize = 13, padding = new RectOffset(2, 2, 0, 0) };
+
                 if (entry.Status == MaterialStatus.NotGenerated || entry.Status == MaterialStatus.MissingOmni)
                 {
-                    if (GUILayout.Button("生成", GUILayout.Width(44f)))
+                    if (GUILayout.Button("生成", btnStyle, GUILayout.Width(38f), GUILayout.Height(16f)))
                     {
+                        m_SelectedMaterialIndex = index;
                         Material result = OmniMaterialGenerator.Generate(entry.SourceMaterial);
                         AppendLog(result != null
                             ? $"生成: {entry.SourcePath} → {entry.OmniPath}"
@@ -321,30 +392,22 @@ namespace Omni.Editor.Manager
                 }
                 else if (entry.Status == MaterialStatus.Generated || entry.Status == MaterialStatus.UpToDate)
                 {
-                    if (GUILayout.Button("再生成", GUILayout.Width(52f)))
+                    if (GUILayout.Button("生成", btnStyle, GUILayout.Width(38f), GUILayout.Height(16f)))
                     {
+                        m_SelectedMaterialIndex = index;
                         if (!OmniManagerUserSettings.ShowConfirmDialogs ||
-                            EditorUtility.DisplayDialog("再生成",
+                            EditorUtility.DisplayDialog("上書き生成",
                                 $"既存の Omni マテリアルを上書きします。\n{entry.OmniPath}", "実行", "キャンセル"))
                         {
                             OmniMaterialGenerator.Regenerate(entry.SourceMaterial);
-                            AppendLog($"再生成: {entry.SourcePath}");
+                            AppendLog($"生成: {entry.SourcePath}");
                             Refresh();
-                        }
-                    }
-
-                    if (GUILayout.Button("Ping", GUILayout.Width(44f)))
-                    {
-                        if (entry.OmniMaterial != null)
-                        {
-                            Selection.activeObject = entry.OmniMaterial;
-                            EditorGUIUtility.PingObject(entry.OmniMaterial);
                         }
                     }
                 }
                 else if (entry.Status == MaterialStatus.UnsupportedShader)
                 {
-                    EditorGUILayout.LabelField("非対応", GUILayout.Width(52f));
+                    EditorGUILayout.LabelField("非対応", compactStyle, GUILayout.Width(44f));
                 }
             }
 
@@ -355,7 +418,7 @@ namespace Omni.Editor.Manager
 
         private void ConvertAllMaterials()
         {
-            int matConverted = 0, matSkipped = 0, sgConverted = 0;
+            int matConverted = 0, matSkipped = 0;
 
             for (int i = 0; i < m_MaterialEntries.Count; i++)
             {
@@ -368,21 +431,16 @@ namespace Omni.Editor.Manager
                     continue;
                 }
 
-                string shaderPath = AssetDatabase.GetAssetPath(entry.SourceMaterial.shader);
-                if (!string.IsNullOrEmpty(shaderPath) &&
-                    shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
-                {
-                    string sgResult = RadialMaterialConverter.ConvertShaderGraph(shaderPath);
-                    if (sgResult != null) sgConverted++;
-                }
-
+                // ConvertMaterial が内部で ShaderGraph 変換も処理する
                 Material result = RadialMaterialConverter.ConvertMaterial(entry.SourceMaterial);
                 if (result != null)
                     matConverted++;
+                else
+                    AppendLog($"変換失敗: {entry.SourcePath}");
             }
 
             AssetDatabase.Refresh();
-            AppendLog($"完了: マテリアル {matConverted}件, ShaderGraph {sgConverted}件, スキップ {matSkipped}件");
+            AppendLog($"完了: マテリアル {matConverted}件, スキップ {matSkipped}件");
             Refresh();
         }
 
