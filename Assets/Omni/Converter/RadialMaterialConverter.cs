@@ -1,0 +1,375 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace Omni.Converter
+{
+    /// <summary>
+    /// シーン内のマテリアル・シェーダーを走査し、Radial対応版へ一括変換する Editor ツールです。
+    /// <para>
+    /// 変換後アセットは <c>Assets/Omni/</c> 配下に集約されます：
+    /// <c>Packages/X</c> → <c>Assets/Omni/Packages/X</c>、
+    /// <c>Assets/X</c> → <c>Assets/Omni/Project/X</c>。
+    /// シェーダーが URP 標準 Lit 等の手書きシェーダーの場合は
+    /// <c>Omni/RadialGlobalLit</c> へ差し替えます。
+    /// ShaderGraph の場合は <c>.shadergraph</c> を複製し、
+    /// <c>_RadialGlobal_*</c> プロパティを注入します。
+    /// </para>
+    /// </summary>
+    public static class RadialMaterialConverter
+    {
+        private const string OmniOutputRoot = "Assets/Omni";
+        private const string RadialLitShaderName = "Omni/RadialGlobalLit";
+
+        // URP 標準シェーダー → RadialLit へ差し替え
+        private static readonly HashSet<string> s_StandardShaders = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Universal Render Pipeline/Lit",
+            "Universal Render Pipeline/Simple Lit",
+            "Universal Render Pipeline/Baked Lit",
+            "Universal Render Pipeline/Complex Lit",
+        };
+
+        /// <summary>
+        /// 指定フォルダ配下の全マテリアルを列挙します（<c>Assets/Omni/</c> 配下は除外）。
+        /// </summary>
+        public static List<Material> ScanMaterials(string folder)
+        {
+            var materials = new List<Material>();
+            string[] guids = AssetDatabase.FindAssets("t:Material", new[] { folder });
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                if (ShouldSkip(path)) continue;
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (mat != null)
+                {
+                    materials.Add(mat);
+                }
+            }
+
+            return materials;
+        }
+
+        /// <summary>
+        /// 指定フォルダ配下の全 ShaderGraph アセットを列挙します（<c>Assets/Omni/</c> 配下は除外）。
+        /// </summary>
+        public static List<string> ScanShaderGraphs(string folder)
+        {
+            var paths = new List<string>();
+            string[] guids = AssetDatabase.FindAssets("t:Shader", new[] { folder });
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                if (ShouldSkip(path)) continue;
+                if (path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+                {
+                    paths.Add(path);
+                }
+            }
+
+            return paths;
+        }
+
+        /// <summary>
+        /// マテリアルを複製し、シェーダーを Radial 版に差し替えます。
+        /// <para>
+        /// 出力先は <see cref="GetOmniOutputPath"/> のルールに従います。
+        /// Packages 内のマテリアルは <c>new Material(source)</c> で新規作成、
+        /// Assets 内のマテリアルは <c>AssetDatabase.CopyAsset</c> で複製します。
+        /// </para>
+        /// </summary>
+        /// <param name="material">元マテリアル。</param>
+        /// <returns>複製したマテリアル。失敗時、または <c>Assets/Omni/</c> 配下の場合は null。</returns>
+        public static Material ConvertMaterial(Material material)
+        {
+            if (material == null) return null;
+
+            string srcPath = AssetDatabase.GetAssetPath(material);
+            if (string.IsNullOrEmpty(srcPath)) return null;
+            if (ShouldSkip(srcPath)) return null;
+
+            string dstPath = GetOmniOutputPath(srcPath);
+
+            // 既存ファイルは削除して再生成
+            if (File.Exists(Path.GetFullPath(dstPath)))
+            {
+                AssetDatabase.DeleteAsset(dstPath);
+            }
+
+            EnsureDirectoryExists(dstPath);
+
+            bool isPackages = srcPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase);
+
+            Material radialMat;
+            if (isPackages)
+            {
+                // Packages は CopyAsset できないので新規マテリアルを作成
+                radialMat = new Material(material);
+                AssetDatabase.CreateAsset(radialMat, dstPath);
+            }
+            else
+            {
+                // Assets は CopyAsset で複製
+                if (!AssetDatabase.CopyAsset(srcPath, dstPath))
+                {
+                    Debug.LogError($"[RadialConverter] マテリアルの複製に失敗: {srcPath} → {dstPath}");
+                    return null;
+                }
+
+                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+                radialMat = AssetDatabase.LoadAssetAtPath<Material>(dstPath);
+                if (radialMat == null) return null;
+            }
+
+            // シェーダー差し替え
+            Shader targetShader = ResolveRadialShader(material.shader);
+            if (targetShader != null)
+            {
+                radialMat.shader = targetShader;
+            }
+
+            EditorUtility.SetDirty(radialMat);
+            AssetDatabase.SaveAssetIfDirty(radialMat);
+
+            return radialMat;
+        }
+
+        /// <summary>
+        /// 指定 ShaderGraph を複製し、<c>_RadialGlobal_*</c> プロパティを注入します。
+        /// </summary>
+        /// <param name="shaderGraphPath">元の .shadergraph パス。</param>
+        /// <returns>複製先パス。失敗時、または <c>Assets/Omni/</c> 配下の場合は null。</returns>
+        public static string ConvertShaderGraph(string shaderGraphPath)
+        {
+            if (string.IsNullOrEmpty(shaderGraphPath) ||
+                !shaderGraphPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            if (ShouldSkip(shaderGraphPath)) return null;
+
+            string dstPath = GetOmniOutputPath(shaderGraphPath);
+            EnsureDirectoryExists(dstPath);
+
+            // JSON 読み込み → プロパティ注入 → 書き出し
+            string fullSrcPath = Path.GetFullPath(shaderGraphPath);
+            string fullDstPath = Path.GetFullPath(dstPath);
+
+            try
+            {
+                string json = File.ReadAllText(fullSrcPath);
+                string injected = InjectRadialProperties(json);
+                File.WriteAllText(fullDstPath, injected);
+
+                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+                return dstPath;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[RadialConverter] ShaderGraph 変換失敗: {shaderGraphPath}\n{ex}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// ShaderGraph JSON に <c>_RadialGlobal_*</c> プロパティを注入します。
+        /// </summary>
+        private static string InjectRadialProperties(string json)
+        {
+            // ShaderGraph の JSON 構造:
+            // "m_Properties": [ { "m_Name": "...", ... }, ... ]
+            // 末尾の "m_Properties": [ の直後に Radial プロパティを追加する
+
+            const string propertiesKey = "\"m_Properties\"";
+            string radialProperties = @"
+        {
+            ""m_Name"": ""_RadialGlobal_CameraPos"",
+            ""m_DisplayName"": ""_RadialGlobal_CameraPos"",
+            ""m_Type"": ""UnityEngine.Vector4"",
+            ""m_DefaultValue"": ""(0,0,0,0)"",
+            ""m_Hidden"": true
+        },
+        {
+            ""m_Name"": ""_RadialGlobal_RadialScale"",
+            ""m_DisplayName"": ""_RadialGlobal_RadialScale"",
+            ""m_Type"": ""UnityEngine.Float"",
+            ""m_DefaultValue"": ""1"",
+            ""m_Hidden"": true
+        },
+        {
+            ""m_Name"": ""_RadialGlobal_Mode"",
+            ""m_DisplayName"": ""_RadialGlobal_Mode"",
+            ""m_Type"": ""UnityEngine.Float"",
+            ""m_DefaultValue"": ""2"",
+            ""m_Hidden"": true
+        },
+        {
+            ""m_Name"": ""_RadialGlobal_NearClip"",
+            ""m_DisplayName"": ""_RadialGlobal_NearClip"",
+            ""m_Type"": ""UnityEngine.Float"",
+            ""m_DefaultValue"": ""0.01"",
+            ""m_Hidden"": true
+        },
+        {
+            ""m_Name"": ""_RadialGlobal_LinearRadius"",
+            ""m_DisplayName"": ""_RadialGlobal_LinearRadius"",
+            ""m_Type"": ""UnityEngine.Float"",
+            ""m_DefaultValue"": ""10"",
+            ""m_Hidden"": true
+        },
+        {
+            ""m_Name"": ""_RadialGlobal_ViewScale"",
+            ""m_DisplayName"": ""_RadialGlobal_ViewScale"",
+            ""m_Type"": ""UnityEngine.Float"",
+            ""m_DefaultValue"": ""1"",
+            ""m_Hidden"": true
+        },
+        {
+            ""m_Name"": ""_RadialGlobal_PrevCameraPos"",
+            ""m_DisplayName"": ""_RadialGlobal_PrevCameraPos"",
+            ""m_Type"": ""UnityEngine.Vector4"",
+            ""m_DefaultValue"": ""(0,0,0,0)"",
+            ""m_Hidden"": true
+        },";
+
+            // "m_Properties": [ の後ろにプロパティを挿入
+            int idx = json.IndexOf(propertiesKey, StringComparison.Ordinal);
+            if (idx < 0)
+            {
+                return json;
+            }
+
+            // 配列の開始 '[' を探す
+            int bracketIdx = json.IndexOf('[', idx);
+            if (bracketIdx < 0)
+            {
+                return json;
+            }
+
+            // '[' の直後に Radial プロパティを追加
+            return json.Insert(bracketIdx + 1, radialProperties);
+        }
+
+        /// <summary>
+        /// マテリアルのシェーダーに対応する Radial 版シェーダーを解決します。
+        /// </summary>
+        private static Shader ResolveRadialShader(Shader srcShader)
+        {
+            if (srcShader == null) return null;
+
+            string shaderName = srcShader.name;
+
+            // URP 標準シェーダー → RadialGlobalLit
+            if (s_StandardShaders.Contains(shaderName))
+            {
+                return Shader.Find(RadialLitShaderName);
+            }
+
+            // ShaderGraph → Omni 出力先の変換済み .shadergraph を探す
+            string srcPath = AssetDatabase.GetAssetPath(srcShader);
+            if (!string.IsNullOrEmpty(srcPath) &&
+                srcPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+            {
+                string omniPath = GetOmniOutputPath(srcPath);
+                var radialShader = AssetDatabase.LoadAssetAtPath<Shader>(omniPath);
+                if (radialShader != null) return radialShader;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// <c>Assets/Omni/</c> 配下のパスは変換対象外です（自分自身の出力先のため）。
+        /// </summary>
+        public static bool ShouldSkip(string assetPath)
+        {
+            return assetPath.StartsWith(OmniOutputRoot + "/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// ソースパスから Omni 出力先パスを生成します。
+        /// <para>
+        /// <c>Packages/X</c> → <c>Assets/Omni/Packages/X</c><br/>
+        /// <c>Assets/X</c> → <c>Assets/Omni/Project/X</c>
+        /// </para>
+        /// </summary>
+        public static string GetOmniOutputPath(string srcPath)
+        {
+            if (srcPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase))
+            {
+                return OmniOutputRoot + "/Packages/" + srcPath.Substring("Packages/".Length);
+            }
+
+            if (srcPath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+            {
+                return OmniOutputRoot + "/Project/" + srcPath.Substring("Assets/".Length);
+            }
+
+            // それ以外のパス（通常ありえないが念のため）
+            string name = Path.GetFileName(srcPath);
+            return OmniOutputRoot + "/" + name;
+        }
+
+        private static void EnsureDirectoryExists(string assetPath)
+        {
+            string dir = Path.GetDirectoryName(assetPath);
+            if (string.IsNullOrEmpty(dir))
+            {
+                return;
+            }
+
+            string fullDir = Path.GetFullPath(dir);
+            if (!Directory.Exists(fullDir))
+            {
+                Directory.CreateDirectory(fullDir);
+            }
+        }
+
+        /// <summary>
+        /// マテリアルレポートを生成します。
+        /// </summary>
+        public static string GenerateReport(IReadOnlyList<Material> materials)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"=== Radial Material Scan Report ({materials.Count} materials) ===");
+            sb.AppendLine();
+
+            for (int i = 0; i < materials.Count; i++)
+            {
+                Material m = materials[i];
+                string path = AssetDatabase.GetAssetPath(m);
+                string shaderName = m.shader != null ? m.shader.name : "(null)";
+
+                string status;
+                if (ShouldSkip(path))
+                {
+                    status = "⏭️ スキップ（Assets/Omni/ 配下）";
+                }
+                else if (s_StandardShaders.Contains(shaderName) ||
+                    (m.shader != null &&
+                     AssetDatabase.GetAssetPath(m.shader).EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase)))
+                {
+                    status = $"✅ → {GetOmniOutputPath(path)}";
+                }
+                else
+                {
+                    status = "⚠️ カスタムシェーダー（手動対応が必要）";
+                }
+
+                sb.AppendLine($"{i + 1}. {path}");
+                sb.AppendLine($"   Shader: {shaderName}");
+                sb.AppendLine($"   Convert: {status}");
+                sb.AppendLine();
+            }
+
+            return sb.ToString();
+        }
+    }
+}

@@ -2,6 +2,7 @@
   <Project Path="Assembly-CSharp-Editor.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Omni.Editor.csproj" />
+  <Project Path="Omni.Converter.csproj" />
   <Project Path="Radial.Runtime.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.Config.Editor.Tests.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.Config.Runtime.csproj" />

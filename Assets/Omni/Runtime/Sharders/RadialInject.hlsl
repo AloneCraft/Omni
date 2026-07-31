@@ -15,7 +15,7 @@
 #ifndef SCALESPACE_RADIAL_INJECT_INCLUDED
 #define SCALESPACE_RADIAL_INJECT_INCLUDED
 
-#include "Assets/ScaleSpace/Runtime/Shaders/RadialWarp.hlsl"
+#include "Assets/Omni/Runtime/Sharders/RadialWarp.hlsl"
 
 // RadialGlobalRenderSystem / RadialGlobalRenderFeature が書き込む per-camera パラメータ。
 float4 _RadialGlobal_CameraPos;
