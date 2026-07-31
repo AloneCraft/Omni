@@ -33,6 +33,10 @@ namespace Omni.Editor.Overlay
         internal const string GridYToggleName = "omni-grid-y";
         internal const string GridZToggleName = "omni-grid-z";
         internal const string GridSpacingBaseFieldName = "omni-grid-spacing-base";
+        internal const string StandardDisplayModeFieldName = "omni-standard-display-mode";
+        internal const string RadialDisplayModeFieldName = "omni-radial-display-mode";
+        internal const string ConnectionWireToggleName = "omni-connection-wire";
+        internal const string ComparisonUnavailableLabelName = "omni-comparison-unavailable";
 
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
@@ -185,6 +189,39 @@ namespace Omni.Editor.Overlay
                     "大きいほど太い線になります）。"
             };
 
+            // ── Standard / Radial 比較表示 ──
+            var standardDisplayModeField = new EnumField("Standard", state.StandardDisplayMode)
+            {
+                name = StandardDisplayModeFieldName,
+                tooltip = "変換前（ワープを一切適用しない位置）の表示方式です。\n" +
+                    "None=非表示、Wireframe=ワイヤーフレーム、Shading=シェーディング済みプロキシメッシュ。"
+            };
+            var radialDisplayModeField = new EnumField("Radial", state.RadialDisplayMode)
+            {
+                name = RadialDisplayModeFieldName,
+                tooltip = "変換後（実際にワープを適用した見た目）の表示方式です。\n" +
+                    "None=非表示、Wireframe=ワイヤーフレーム、Shading=シェーディング済みプロキシメッシュ。"
+            };
+            var connectionWireToggle = new Toggle("Connection Wire")
+            {
+                name = ConnectionWireToggleName,
+                value = state.ConnectionWireEnabled,
+                tooltip = "ONで、Standard側とRadial側の頂点同士を接続線で表示します。"
+            };
+            var comparisonUnavailableLabel = new Label
+            {
+                name = ComparisonUnavailableLabelName,
+                text = "",
+                style =
+                {
+                    whiteSpace = WhiteSpace.Normal,
+                    marginLeft = 4.0f,
+                    marginBottom = 2.0f,
+                    fontSize = 10.0f,
+                    display = DisplayStyle.None,
+                },
+            };
+
             void RebuildWarpCameraChoicesFor(Camera resolved)
             {
                 LogicalWarpCameraSelection.BuildChoices(warpCameraChoices, warpCameraTargets);
@@ -236,6 +273,11 @@ namespace Omni.Editor.Overlay
                 bool showCameraBasisControls = state.UseGameCameraAsWarpCenter;
                 SetControlVisible(showRadialDriverToggle, showCameraBasisControls);
                 SetControlVisible(syncToggle, showCameraBasisControls);
+                SetControlVisible(standardDisplayModeField, showCameraBasisControls);
+                SetControlVisible(radialDisplayModeField, showCameraBasisControls);
+                SetControlVisible(connectionWireToggle, showCameraBasisControls);
+                comparisonUnavailableLabel.style.display =
+                    showCameraBasisControls ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
             UpdateSceneViewRadialVisibility();
@@ -249,6 +291,10 @@ namespace Omni.Editor.Overlay
             root.Add(gridYToggle);
             root.Add(gridZToggle);
             root.Add(gridSpacingBaseField);
+            root.Add(standardDisplayModeField);
+            root.Add(radialDisplayModeField);
+            root.Add(connectionWireToggle);
+            root.Add(comparisonUnavailableLabel);
 
             bool isRefreshing = false;
 
@@ -264,6 +310,9 @@ namespace Omni.Editor.Overlay
                     gridYToggle.SetValueWithoutNotify(state.ShowGridY);
                     gridZToggle.SetValueWithoutNotify(state.ShowGridZ);
                     gridSpacingBaseField.SetValueWithoutNotify(state.GridSpacingBase);
+                    standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
+                    radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
+                    connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
                 }
                 finally
                 {
@@ -311,6 +360,27 @@ namespace Omni.Editor.Overlay
                 if (!isRefreshing)
                 {
                     controller.SetGridSpacingBase((OmniGridSpacingBase)change.newValue);
+                }
+            });
+            standardDisplayModeField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetStandardDisplayMode((OmniMeshDisplayMode)change.newValue);
+                }
+            });
+            radialDisplayModeField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetRadialDisplayMode((OmniMeshDisplayMode)change.newValue);
+                }
+            });
+            connectionWireToggle.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetConnectionWireEnabled(change.newValue);
                 }
             });
 

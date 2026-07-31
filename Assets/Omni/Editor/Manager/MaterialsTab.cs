@@ -414,23 +414,30 @@ namespace Omni.Editor.Manager
         {
             int matConverted = 0, matSkipped = 0;
 
-            for (int i = 0; i < m_MaterialEntries.Count; i++)
+            AssetDatabase.StartAssetEditing();
+            try
             {
-                MaterialEntry entry = m_MaterialEntries[i];
-                if (entry.SourceMaterial == null) continue;
-                if (entry.Status == MaterialStatus.UnsupportedShader ||
-                    entry.Status == MaterialStatus.Skipped)
+                for (int i = 0; i < m_MaterialEntries.Count; i++)
                 {
-                    matSkipped++;
-                    continue;
-                }
+                    MaterialEntry entry = m_MaterialEntries[i];
+                    if (entry.SourceMaterial == null) continue;
+                    if (entry.Status == MaterialStatus.UnsupportedShader ||
+                        entry.Status == MaterialStatus.Skipped)
+                    {
+                        matSkipped++;
+                        continue;
+                    }
 
-                // ConvertMaterial が内部で ShaderGraph 変換も処理する
-                Material result = RadialMaterialConverter.ConvertMaterial(entry.SourceMaterial);
-                if (result != null)
-                    matConverted++;
-                else
-                    AppendLog($"変換失敗: {entry.SourcePath}");
+                    Material result = RadialMaterialConverter.ConvertMaterial(entry.SourceMaterial);
+                    if (result != null)
+                        matConverted++;
+                    else
+                        AppendLog($"変換失敗: {entry.SourcePath}");
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
             }
 
             AssetDatabase.Refresh();
@@ -450,14 +457,22 @@ namespace Omni.Editor.Manager
             }
 
             int count = 0;
-            for (int i = 0; i < missing.Count; i++)
+            AssetDatabase.StartAssetEditing();
+            try
             {
-                Material result = OmniMaterialGenerator.Generate(missing[i].SourceMaterial);
-                if (result != null)
+                for (int i = 0; i < missing.Count; i++)
                 {
-                    count++;
-                    AppendLog($"生成: {missing[i].SourcePath}");
+                    Material result = OmniMaterialGenerator.Generate(missing[i].SourceMaterial);
+                    if (result != null)
+                    {
+                        count++;
+                        AppendLog($"生成: {missing[i].SourcePath}");
+                    }
                 }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
             }
 
             AssetDatabase.Refresh();

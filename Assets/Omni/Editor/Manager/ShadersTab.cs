@@ -174,10 +174,18 @@ namespace Omni.Editor.Manager
         private void ConvertAll()
         {
             int count = 0;
-            for (int i = 0; i < m_Entries.Count; i++)
+            AssetDatabase.StartAssetEditing();
+            try
             {
-                string result = OmniShaderGenerator.Generate(m_Entries[i].SourcePath);
-                if (result != null) count++;
+                for (int i = 0; i < m_Entries.Count; i++)
+                {
+                    string result = OmniShaderGenerator.Generate(m_Entries[i].SourcePath);
+                    if (result != null) count++;
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
             }
             AssetDatabase.Refresh();
             AppendLog($"完了: {count}/{m_Entries.Count} 件");
@@ -187,11 +195,19 @@ namespace Omni.Editor.Manager
         private void GenerateMissing()
         {
             int count = 0;
-            for (int i = 0; i < m_Entries.Count; i++)
+            AssetDatabase.StartAssetEditing();
+            try
             {
-                if (m_Entries[i].Status != ShaderStatus.NotGenerated) continue;
-                string result = OmniShaderGenerator.Generate(m_Entries[i].SourcePath);
-                if (result != null) count++;
+                for (int i = 0; i < m_Entries.Count; i++)
+                {
+                    if (m_Entries[i].Status != ShaderStatus.NotGenerated) continue;
+                    string result = OmniShaderGenerator.Generate(m_Entries[i].SourcePath);
+                    if (result != null) count++;
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
             }
             AssetDatabase.Refresh();
             AppendLog(count > 0 ? $"不足分生成完了: {count}件" : "生成が必要なシェーダーはありません。");

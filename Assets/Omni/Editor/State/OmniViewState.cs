@@ -90,6 +90,31 @@ namespace Omni.Editor.State
             set => SetValue(ref m_WarpCameraOverride, value);
         }
 
+        private OmniMeshDisplayMode m_StandardDisplayMode;
+        private OmniMeshDisplayMode m_RadialDisplayMode = OmniMeshDisplayMode.Wireframe;
+        private bool m_ConnectionWireEnabled;
+
+        /// <summary>Standard側（ワープ前）の比較表示方式です。</summary>
+        public OmniMeshDisplayMode StandardDisplayMode
+        {
+            get => m_StandardDisplayMode;
+            set => SetValue(ref m_StandardDisplayMode, value);
+        }
+
+        /// <summary>Radial側（ワープ後）の比較表示方式です。</summary>
+        public OmniMeshDisplayMode RadialDisplayMode
+        {
+            get => m_RadialDisplayMode;
+            set => SetValue(ref m_RadialDisplayMode, value);
+        }
+
+        /// <summary>Standard-Radial間の接続ワイヤー表示です。</summary>
+        public bool ConnectionWireEnabled
+        {
+            get => m_ConnectionWireEnabled;
+            set => SetValue(ref m_ConnectionWireEnabled, value);
+        }
+
         /// <summary>再描画要求を消費します。</summary>
         public bool ConsumeRepaintRequest()
         {

@@ -63,6 +63,24 @@ namespace Omni.Editor.Overlay
             State.GridSpacingBase = value;
         }
 
+        internal void SetStandardDisplayMode(OmniMeshDisplayMode value)
+        {
+            if (m_IsDisposed) return;
+            State.StandardDisplayMode = value;
+        }
+
+        internal void SetRadialDisplayMode(OmniMeshDisplayMode value)
+        {
+            if (m_IsDisposed) return;
+            State.RadialDisplayMode = value;
+        }
+
+        internal void SetConnectionWireEnabled(bool value)
+        {
+            if (m_IsDisposed) return;
+            State.ConnectionWireEnabled = value;
+        }
+
         public void Dispose()
         {
             if (m_IsDisposed)
