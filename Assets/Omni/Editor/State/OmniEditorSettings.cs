@@ -1,0 +1,176 @@
+﻿using Omni;
+using Omni.Core;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Editor.State
+{
+    /// <summary>
+    /// プロジェクト共通のOmni Editor既定値を永続化します。
+    /// Scene Viewごとの一時状態は保持しません。
+    /// </summary>
+    [FilePath(
+        "ProjectSettings/OmniEditorSettings.asset",
+        FilePathAttribute.Location.ProjectFolder)]
+    internal sealed class OmniEditorSettings :
+        ScriptableSingleton<OmniEditorSettings>
+    {
+        [SerializeField]
+        private ScaleProjectionMode m_DefaultProjectionMode =
+            ScaleProjectionMode.Linear;
+
+        [SerializeField]
+        private double3 m_DefaultEditorAnchor = double3.zero;
+
+        [SerializeField]
+        private double m_DefaultEditorUnitSize = 1.0;
+
+        [SerializeField]
+        private bool m_DefaultLogicalBounds;
+
+        [SerializeField]
+        private bool m_DefaultDistortionGuides;
+
+        [SerializeField]
+        private ScaleSpaceRadialSettings m_DefaultRadialSettings =
+            ScaleSpaceRadialSettings.Default;
+
+        // Scale 固定小数点の構成。実際にコードへ効くのは ScalePrecision.Generated.cs の方で、
+        // ここに持つのは「UI が編集中の値」。Apply を押して初めて生成・再コンパイルされる。
+        // 保存しておかないと、再コンパイル後に UI が生成済みの値を復元できない。
+        [SerializeField]
+        private int m_ScaleTotalBits = LogicalPrecision.TotalBits;
+
+        [SerializeField]
+        private int m_ScaleFractionalBits = LogicalPrecision.FractionalBits;
+
+        // 「どこからどこまで扱いたいか」の入力。ビット配分を導出する電卓の入力であって、
+        // 正本ではない（正本は上の 2 つ）。覚えておかないと、再コンパイルのたびに
+        // 入力し直しになる。
+        [SerializeField]
+        private double m_RequiredMaxDistance =
+            LogicalPrecisionRequirement.ObservableUniverseDiameter;
+
+        [SerializeField]
+        private double m_RequiredMinResolution = LogicalPrecisionRequirement.PlanckLength;
+
+        /// <summary>
+        /// シーンに<see cref="ScaleSpaceSceneViewRadialConfig"/>が無いときに使う
+        /// SceneView Radialのカーブ設定です。
+        /// </summary>
+        internal ScaleSpaceRadialSettings DefaultRadialSettings
+        {
+            get => m_DefaultRadialSettings;
+            set
+            {
+                if (m_DefaultRadialSettings.Equals(value))
+                {
+                    return;
+                }
+
+                m_DefaultRadialSettings = value;
+                Save(true);
+            }
+        }
+
+        /// <summary>
+        /// Project Settings で編集中の総ビット数です。
+        /// 生成済みコードに反映されるのは Apply を押した後です。
+        /// </summary>
+        internal int ScaleTotalBits
+        {
+            get => m_ScaleTotalBits;
+            set
+            {
+                if (m_ScaleTotalBits == value)
+                {
+                    return;
+                }
+
+                m_ScaleTotalBits = value;
+                Save(true);
+            }
+        }
+
+        /// <summary>
+        /// Project Settings で編集中の小数部ビット数です。
+        /// 生成済みコードに反映されるのは Apply を押した後です。
+        /// </summary>
+        internal int ScaleFractionalBits
+        {
+            get => m_ScaleFractionalBits;
+            set
+            {
+                if (m_ScaleFractionalBits == value)
+                {
+                    return;
+                }
+
+                m_ScaleFractionalBits = value;
+                Save(true);
+            }
+        }
+
+        /// <summary>扱いたい最大距離（m）。ビット配分を導出する電卓の入力です。</summary>
+        internal double RequiredMaxDistance
+        {
+            get => m_RequiredMaxDistance;
+            set
+            {
+                if (m_RequiredMaxDistance.Equals(value))
+                {
+                    return;
+                }
+
+                m_RequiredMaxDistance = value;
+                Save(true);
+            }
+        }
+
+        /// <summary>欲しい最小分解能（m）。ビット配分を導出する電卓の入力です。</summary>
+        internal double RequiredMinResolution
+        {
+            get => m_RequiredMinResolution;
+            set
+            {
+                if (m_RequiredMinResolution.Equals(value))
+                {
+                    return;
+                }
+
+                m_RequiredMinResolution = value;
+                Save(true);
+            }
+        }
+
+        /// <summary>
+        /// 編集中の値を、実際にコンパイルされている構成へ戻します。
+        /// 再コンパイル後に UI と生成済みコードがずれないようにするために使います。
+        /// </summary>
+        internal void ResetLogicalPrecisionToCompiled()
+        {
+            m_ScaleTotalBits = LogicalPrecision.TotalBits;
+            m_ScaleFractionalBits = LogicalPrecision.FractionalBits;
+            Save(true);
+        }
+
+        internal OmniViewDefaults GetDefaults()
+        {
+            if (!OmniViewValidation.IsValid(m_DefaultProjectionMode) ||
+                !OmniViewValidation.IsFinite(m_DefaultEditorAnchor) ||
+                !OmniViewValidation.IsValidEditorUnitSize(
+                    m_DefaultEditorUnitSize))
+            {
+                return OmniViewDefaults.SafeDefaults;
+            }
+
+            return new OmniViewDefaults(
+                m_DefaultProjectionMode,
+                m_DefaultEditorAnchor,
+                m_DefaultEditorUnitSize,
+                m_DefaultLogicalBounds,
+                m_DefaultDistortionGuides);
+        }
+    }
+}

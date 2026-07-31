@@ -1,0 +1,681 @@
+using System;
+using System.Collections.Generic;
+using Omni;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace ScaleSpace.Render
+{
+    /// <summary>
+    /// RadialGlobal 対数ワープ用パラメータ（_RadialGlobal_*）を、カメラごとに
+    /// 対象 Renderer の MaterialPropertyBlock へ書き込む描画システムです。
+    ///
+    /// 対象 Renderer は「RadialGlobal シェーダーのマテリアルを持つ Renderer」を
+    /// 自動収集します（マーカーコンポーネント不要）。シーン読み込み・Hierarchy 変更・
+    /// 初回に再スキャンし、通常フレームでは既存の収集結果を使い回します。
+    ///
+    /// <see cref="Terrain"/> は <see cref="Renderer"/> ではなく <see cref="Behaviour"/> 派生の
+    /// ため上記の走査には原理的に掛かりません。そこで Terrain だけは別に収集し、
+    /// <see cref="Terrain.SetSplatMaterialPropertyBlock"/>（Terrain 版の MPB API）へ
+    /// まったく同じ値を書き込みます。判定は Renderer と共通の <see cref="IsRadialMaterial"/> です。
+    ///
+    /// かつては <see cref="RadialCamera"/> / RadialGlobalEditorDriver が
+    /// Shader.SetGlobal* でグローバル設定していましたが、当該 uniform が
+    /// UnityPerMaterial CBUFFER 内にあると SRP Batcher がマテリアル値を優先して
+    /// 無視され、かつグローバルは複数カメラ（Game/Scene 同時）で「最後に書いた
+    /// カメラが勝つ」共有状態になります。MaterialPropertyBlock は Unity が
+    /// beginCameraRendering → DrawRenderers のカメラごとの記録時に読み取るため、
+    /// カメラごとに正しくスコープされます（ScaleSpaceRenderSystem と同方式）。
+    /// </summary>
+    public static class RadialGlobalRenderSystem
+    {
+        // 旧: 収集の完全名一致キー。現在は IsRadialMaterial のタグ/プロパティ判定へ移行済み。
+        // s_RadialShader の Shader.Find フォールバック用に名前は残す。
+        private const string RadialShaderName = "ScaleSpace/RadialGlobal";
+
+        // SubShader タグ名。手書き Radial フォークが "ScaleSpaceRadial"="True" を付けて自己申告する。
+        private const string RadialTag = "ScaleSpaceRadial";
+
+        private static readonly int s_PosId   = Shader.PropertyToID("_RadialGlobal_CameraPos");
+        private static readonly int s_ScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
+        private static readonly int s_ModeId  = Shader.PropertyToID("_RadialGlobal_Mode");
+        private static readonly int s_NearId  = Shader.PropertyToID("_RadialGlobal_NearClip");
+        private static readonly int s_LinearR = Shader.PropertyToID("_RadialGlobal_LinearRadius");
+        private static readonly int s_PrevPosId = Shader.PropertyToID("_RadialGlobal_PrevCameraPos");
+        private static readonly int s_ViewScaleId = Shader.PropertyToID("_RadialGlobal_ViewScale");
+
+        // ── カメラごとの前フレームのワープ中心（MotionVectors パス用） ──────────
+        // STP/TAA などの時間的手法は「前フレームで画面のどこに居たか」を必要とします。
+        // ワープ中心が動くと同じワールド点でも画面位置が変わるため、前フレームの中心を
+        // 覚えておき、シェーダー側が前フレーム位置を同じカーブで写像できるようにします。
+        private struct CameraMotionState
+        {
+            public Vector3 PrevPosition; // 前フレームのワープ中心
+            public Vector3 Position;     // 今フレームのワープ中心
+            public int Frame;
+        }
+
+        private static readonly Dictionary<Camera, CameraMotionState> s_CameraMotion = new();
+
+        /// <summary>
+        /// Float Origin のリベースで世界が平行移動したことを通知します。
+        /// <para>
+        /// このキャッシュは前フレームのワープ中心を<b>生の Unity ワールド座標</b>で
+        /// 持っています。リベースでは世界とカメラが同時に <c>delta</c> だけ動きますが、
+        /// キャッシュ内の前フレーム値だけが取り残されるため、そのフレームだけ
+        /// 「カメラが <c>maxLocalRange</c> 級の距離を瞬間移動した」ように見え、
+        /// STP/TAA が画面全体を1フレームにじませます（1km 進むごとに1回）。
+        /// 保持している座標を同じ量だけずらして辻褄を合わせます。
+        /// </para>
+        /// </summary>
+        /// <param name="delta">世界が動いた量（Unity ワールド単位）。</param>
+        public static void NotifyOriginShift(Vector3 delta)
+        {
+            if (s_CameraMotion.Count == 0 || delta == Vector3.zero)
+            {
+                return;
+            }
+
+            s_MotionKeyBuffer.Clear();
+            foreach (Camera key in s_CameraMotion.Keys)
+            {
+                s_MotionKeyBuffer.Add(key);
+            }
+
+            for (int i = 0; i < s_MotionKeyBuffer.Count; i++)
+            {
+                Camera key = s_MotionKeyBuffer[i];
+                CameraMotionState state = s_CameraMotion[key];
+                state.PrevPosition += delta;
+                state.Position += delta;
+                s_CameraMotion[key] = state;
+            }
+
+            s_MotionKeyBuffer.Clear();
+        }
+
+        // Dictionary を列挙しながら書き換えられないため、キーを退避するバッファです。
+        private static readonly List<Camera> s_MotionKeyBuffer = new();
+
+        private static readonly List<Renderer> s_Targets = new List<Renderer>();
+        private static readonly List<Terrain> s_TerrainTargets = new List<Terrain>();
+        private static Shader s_RadialShader;
+        private static MaterialPropertyBlock s_Block;
+        private static bool s_Subscribed;
+        private static bool s_Dirty = true;
+
+        /// <summary>
+        /// RadialCamera を自身に持たないカメラ（Scene View 等）へワープ元の
+        /// <see cref="RadialCamera"/> を供給するオプションのフックです。
+        /// null を返したカメラはワープ設定を行いません。Editor 側
+        /// （RadialGlobalEditorDriver）から設定されます。
+        /// </summary>
+        public static Func<Camera, RadialCamera> SceneViewDriverProvider;
+
+        /// <summary>
+        /// 現在の変形対象 Renderer 一覧（自動収集結果）です。
+        /// 未収集（dirty）なら参照時に収集します。
+        /// </summary>
+        public static IReadOnlyList<Renderer> Targets
+        {
+            get
+            {
+                EnsureTargetsCollected();
+                return s_Targets;
+            }
+        }
+
+        /// <summary>
+        /// 現在の変形対象 Terrain 一覧（自動収集結果）です。
+        /// 未収集（dirty）なら参照時に収集します。
+        /// </summary>
+        public static IReadOnlyList<Terrain> TerrainTargets
+        {
+            get
+            {
+                EnsureTargetsCollected();
+                return s_TerrainTargets;
+            }
+        }
+
+        /// <summary>
+        /// 対象一覧が未収集なら収集します。
+        /// <para>
+        /// 収集はもともとカメラ描画（beginCameraRendering）のタイミングでしか走らないため、
+        /// 「まだ一度も描画していない」状態で一覧を読むと空が返ります。Editor の UI は
+        /// 描画とは無関係に一覧を参照する（例: シーンが System A 構成かどうかの判定）ので、
+        /// 参照側から見て常に正しい内容になるよう、ここで必要なら収集します。
+        /// </para>
+        /// </summary>
+        public static void EnsureTargetsCollected()
+        {
+            if (s_Dirty)
+            {
+                RefreshTargets();
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void RuntimeInit()
+        {
+            EnsureSubscribed();
+        }
+
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+        private static void EditorInit()
+        {
+            EnsureSubscribed();
+        }
+#endif
+
+        /// <summary>対象一覧を次回カメラ描画時に再スキャンさせます。</summary>
+        public static void MarkDirty()
+        {
+            s_Dirty = true;
+            RepaintSceneViewsInEditMode();
+        }
+
+        /// <summary>収集済み対象を破棄します（テスト用）。</summary>
+        public static void ClearAll()
+        {
+            s_Targets.Clear();
+            s_TerrainTargets.Clear();
+            s_Dirty = true;
+        }
+
+        private static void EnsureSubscribed()
+        {
+            if (s_Subscribed)
+            {
+                return;
+            }
+
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+            UnityEngine.SceneManagement.SceneManager.sceneUnloaded += OnSceneUnloaded;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.hierarchyChanged += MarkDirty;
+#endif
+            s_Subscribed = true;
+            MarkDirty();
+        }
+
+        private static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene,
+            UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            MarkDirty();
+        }
+
+        private static void OnSceneUnloaded(UnityEngine.SceneManagement.Scene scene)
+        {
+            s_Targets.Clear();
+            s_TerrainTargets.Clear();
+            s_Dirty = true;
+        }
+
+        // 「RadialGlobal シェーダーのマテリアルを持つ Renderer / Terrain」を全走査で収集します。
+        // dirty 時（シーン読込・Hierarchy 変更・初回）のみ実行し、毎フレームは走らせません。
+        // internal なのは、収集条件だけを実描画なしで検証できるようにするためです（テストの接合点）。
+        internal static void RefreshTargets()
+        {
+            s_Dirty = false;
+            s_Targets.Clear();
+            s_TerrainTargets.Clear();
+
+            if (s_RadialShader == null)
+            {
+                s_RadialShader = Shader.Find(RadialShaderName);
+            }
+
+            Renderer[] renderers =
+                UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r != null && UsesRadialShader(r))
+                {
+                    s_Targets.Add(r);
+                    EnableObjectMotionVectors(r);
+                }
+            }
+
+            // Terrain は Renderer 派生ではないので上の走査には掛からない（別途収集する）。
+            // マテリアルは Terrain.materialTemplate ただ 1 枚で、判定は Renderer と共通。
+            Terrain[] terrains =
+                UnityEngine.Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None);
+            for (int i = 0; i < terrains.Length; i++)
+            {
+                Terrain t = terrains[i];
+                if (t != null && t.materialTemplate != null && IsRadialMaterial(t.materialTemplate))
+                {
+                    s_TerrainTargets.Add(t);
+                }
+            }
+
+            WarnIfOcclusionCullingIncompatible();
+        }
+
+        private static bool s_OcclusionWarningShown;
+
+        /// <summary>
+        /// GPU オクルージョンカリングとの非互換を検知して一度だけ警告します。
+        /// <para>
+        /// GPU Resident Drawer のオクルージョンカリングは、オブジェクトの境界ボックスを
+        /// <b>実座標</b>で投影し、前フレームの深度バッファと比較して「隠れている」と判定します。
+        /// しかし本手法の深度バッファは<b>ワープ後</b>（カメラ近傍へ圧縮された）値で埋まっているため、
+        /// 実座標の境界ボックスは常により遠い深度へ投影され、<b>見えているはずの物が「隠れている」と
+        /// 誤判定されて消えます</b>。linearRadius の内側へ入ると 1:1 に戻って深度が一致するため、
+        /// 「近づくと突然現れる」という症状になります。
+        /// </para>
+        /// <para>
+        /// カリング側にワープを教える手段が無いため、Radial を使う場合は無効化してください。
+        /// </para>
+        /// </summary>
+        private static void WarnIfOcclusionCullingIncompatible()
+        {
+            if (s_OcclusionWarningShown || (s_Targets.Count == 0 && s_TerrainTargets.Count == 0))
+            {
+                return;
+            }
+
+            if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset urp ||
+                !urp.gpuResidentDrawerEnableOcclusionCullingInCameras)
+            {
+                return;
+            }
+
+            s_OcclusionWarningShown = true;
+            Debug.LogWarning(
+                "[ScaleSpace] GPU オクルージョンカリングが有効ですが、Radial ワープとは併用できません。" +
+                "カリングは実座標の境界ボックスで判定する一方、深度バッファはワープ後の値のため、" +
+                "linearRadius の外側にある物が『隠れている』と誤判定されて消えます" +
+                "（近づくと突然現れる症状）。" +
+                $"URP アセット \"{urp.name}\" の GPU オクルージョンカリングを無効にしてください。",
+                urp);
+        }
+
+        /// <summary>
+        /// Radial 対象を MotionVectors パスへ乗せます。
+        /// 静的メッシュの既定は <see cref="MotionVectorGenerationMode.Camera"/> で、URP は
+        /// 深度とカメラ行列から動きを復元します。しかし本手法は頂点を非線形にワープするため、
+        /// 復元される動きが画面上の実際の動きと一致せず、STP/TAA の再投影が破綻します。
+        /// Object モードにして、ワープを織り込んだ MotionVectors パスを必ず通します。
+        /// <para>
+        /// Play Mode 限定です。<see cref="Renderer.motionVectorGenerationMode"/> はシリアライズ
+        /// される値のため、Edit Mode で書き換えるとシーンを不用意に dirty 化してしまいます。
+        /// 時間的手法が問題になるのは Game View なので、実害はありません。
+        /// </para>
+        /// </summary>
+        private static void EnableObjectMotionVectors(Renderer r)
+        {
+            if (!Application.isPlaying)
+            {
+                return;
+            }
+
+            if (r.motionVectorGenerationMode == MotionVectorGenerationMode.Camera)
+            {
+                r.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
+            }
+        }
+
+        private static bool UsesRadialShader(Renderer renderer)
+        {
+            Material[] mats = renderer.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material m = mats[i];
+                if (m != null && IsRadialMaterial(m))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // タグ認識方式のコア。シェーダー名の完全一致に依存しないため、新しい Radial
+        // シェーダー（手書きフォークでも ShaderGraph でも）を足してもこの C# は無改修で済む
+        // （＝直交）。判定は 2 系統:
+        //   (1) 手書き .shader: SubShader タグ "ScaleSpaceRadial"="True"
+        //       （GetTag 第2引数 false = 継承を辿らない。未設定時は既定値 "" を返す）
+        //   (2) ShaderGraph: タグを付けにくいので、公開した _RadialGlobal_CameraPos の有無で判定
+        //
+        // ★ 比較は必ず大文字小文字を無視すること。Unity はシェーダータグの「値」を小文字化
+        //    して保持するため、.shader に "True" と書いても GetTag は "true" を返す。
+        //    以前は序数比較していたため (1) は一度も成立しておらず、RadialGlobal.shader が
+        //    収集されていたのは (2)（Properties に _RadialGlobal_* を持つ）のおかげだった。
+        //    Properties を持たないフォーク（RadialTerrainLit 等）はこれで静かに収集漏れする。
+        private static bool IsRadialMaterial(Material m)
+        {
+            if (m.shader == null)
+            {
+                return false;
+            }
+
+            if (string.Equals(
+                    m.GetTag(RadialTag, false, string.Empty), "True",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return m.HasProperty(s_PosId);
+        }
+
+        private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera == null ||
+                camera.cameraType == CameraType.Preview ||
+                camera.cameraType == CameraType.Reflection)
+            {
+                return;
+            }
+
+            // このカメラのワープ元を解決します。優先順位は
+            //   1. カメラ自身の RadialCamera（Game 等）
+            //   2. RadialGlobalWarpSourceRegistry（Debug MiniMap の外部観察カメラ等。
+            //      「カメラAの投影を適用した世界をカメラBから観察する」ための対応付け）
+            //   3. Editor が供給する Scene View 用ドライバ（ActiveScaleCamera）
+            // いずれも無ければ何もしません（干渉しない）。
+            bool applyCullingMatrixOverride = true;
+            RadialCamera driver = camera.GetComponent<RadialCamera>();
+            if (driver == null || !driver.enabled)
+            {
+                if (!RadialGlobalWarpSourceRegistry.TryResolve(
+                        camera, out driver, out applyCullingMatrixOverride))
+                {
+                    driver = SceneViewDriverProvider?.Invoke(camera);
+                }
+            }
+
+            if (driver == null)
+            {
+                RestoreCullingMatrix(camera);
+                return;
+            }
+
+            // 外部観察カメラでは、観察カメラの near/far をドライバのカーブで逆写像しても
+            // 幾何的な意味が無く、過剰カリングの原因になるだけなので上書きしません。
+            if (applyCullingMatrixOverride)
+            {
+                UpdateCullingMatrix(camera, driver);
+            }
+            else
+            {
+                RestoreCullingMatrix(camera);
+            }
+
+            if (s_Dirty)
+            {
+                RefreshTargets();
+            }
+
+            if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0)
+            {
+                return;
+            }
+
+            Vector3 pos = driver.transform.position;
+            var parameters = new WarpParameters
+            {
+                CameraPos = new Vector4(pos.x, pos.y, pos.z, 0f),
+                RadialScale = driver.EffectiveRadialScale,
+                Mode = (float)driver.mode,
+                NearClip = driver.nearClip,
+                LinearRadius = driver.linearRadius,
+                ViewScale = driver.EffectiveViewScale,
+            };
+
+            // MotionVectors パスが前フレーム位置を同じカーブで写像するための中心。
+            Vector3 prevPos = ResolvePrevWarpCenter(camera, pos);
+            parameters.PrevCameraPos = new Vector4(prevPos.x, prevPos.y, prevPos.z, 0f);
+
+            s_Block ??= new MaterialPropertyBlock();
+
+            // beginCameraRendering はカメラ描画の直前に発火するため、ここで書いた
+            // MaterialPropertyBlock はこのカメラの不透明描画で読み取られます。
+            // カメラ順次描画のため、カメラごとに正しい値が反映されます。
+            for (int i = s_Targets.Count - 1; i >= 0; i--)
+            {
+                Renderer r = s_Targets[i];
+                if (r == null)
+                {
+                    s_Targets.RemoveAt(i);
+                    continue;
+                }
+
+                r.GetPropertyBlock(s_Block);
+                WriteWarpParameters(s_Block, in parameters);
+                r.SetPropertyBlock(s_Block);
+            }
+
+            // Terrain も同じ値を同じタイミングで配布します。Terrain 側の MPB には Unity 自身が
+            // ハイトマップ関連（_TerrainHeightmapScale 等）を入れているため、Renderer と同様に
+            // get → 追記 → set の read-modify-write で既存値を壊さないようにします。
+            for (int i = s_TerrainTargets.Count - 1; i >= 0; i--)
+            {
+                Terrain t = s_TerrainTargets[i];
+                if (t == null)
+                {
+                    s_TerrainTargets.RemoveAt(i);
+                    continue;
+                }
+
+                t.GetSplatMaterialPropertyBlock(s_Block);
+                WriteWarpParameters(s_Block, in parameters);
+                t.SetSplatMaterialPropertyBlock(s_Block);
+            }
+        }
+
+        /// <summary>
+        /// 1 フレーム・1 カメラ分のワープ設定です。Renderer 用ループと Terrain 用ループが
+        /// まったく同じ値を書くことを型で保証するために切り出しています。
+        /// </summary>
+        internal struct WarpParameters
+        {
+            public Vector4 CameraPos;
+            public Vector4 PrevCameraPos;
+            public float RadialScale;
+            public float Mode;
+            public float NearClip;
+            public float LinearRadius;
+            public float ViewScale;
+        }
+
+        /// <summary>
+        /// <see cref="WarpParameters"/> を MaterialPropertyBlock へ書き込みます。
+        /// 既存の値は消さずに _RadialGlobal_* だけを上書きします。
+        /// </summary>
+        internal static void WriteWarpParameters(
+            MaterialPropertyBlock block, in WarpParameters parameters)
+        {
+            block.SetVector(s_PosId, parameters.CameraPos);
+            block.SetFloat(s_ScaleId, parameters.RadialScale);
+            block.SetFloat(s_ModeId, parameters.Mode);
+            block.SetFloat(s_NearId, parameters.NearClip);
+            block.SetFloat(s_LinearR, parameters.LinearRadius);
+            block.SetVector(s_PrevPosId, parameters.PrevCameraPos);
+            block.SetFloat(s_ViewScaleId, parameters.ViewScale);
+        }
+
+        // カリング行列を上書きしたカメラ。ドライバが外れたときに元へ戻すために覚えておきます。
+        private static readonly HashSet<Camera> s_CullingOverridden = new();
+
+        /// <summary>
+        /// カリング専用の錐台を、ワープ後ではなく<b>実距離</b>の範囲で与えます。
+        /// <para>
+        /// Unity の視錐台カリングは CPU 側で<b>ワープ前の実座標</b>のバウンディングボックスを
+        /// カメラの near/far と比較します。しかし本手法は頂点シェーダーで距離を圧縮するため、
+        /// 「描画すれば near〜far に収まるはずの物」が実距離では範囲外と判定されて消えます。
+        /// 例: near=0.1 / far=300 のとき、実距離 0.08m の物も 8000m の物も
+        /// 描画距離は 122 と 237 で画面内なのに、どちらもカリングされてしまいます。
+        /// </para>
+        /// <para>
+        /// そこで <see cref="Camera.cullingMatrix"/> で「カリングにだけ使う錐台」を差し替えます。
+        /// 写像は単調なので、描画範囲 [near, far] を逆写像した実距離範囲がそのまま
+        /// 正しいカリング範囲になります。カリングを無効化するのではなく<b>正しい範囲で効かせる</b>ため、
+        /// 遠方の除去は引き続き働きます。
+        /// </para>
+        /// </summary>
+        private static void UpdateCullingMatrix(Camera camera, RadialCamera driver)
+        {
+            // 平行投影は錐台の形が異なるため対象外（Radial は透視投影を前提とした手法）。
+            if (camera.orthographic)
+            {
+                RestoreCullingMatrix(camera);
+                return;
+            }
+
+            ScaleSpaceRadialSettings settings = ScaleSpaceRadialSettings.FromDriver(driver);
+
+            if (!TryUnmapDistance(settings, camera.nearClipPlane, out double cullNear) ||
+                !TryUnmapDistance(settings, camera.farClipPlane, out double cullFar))
+            {
+                // 逆写像できない設定（PureLog の負域など）では、取りこぼしを避けるため
+                // 実質カリング無しの広い錐台にします。
+                cullNear = 1.0e-9;
+                cullFar = 1.0e12;
+            }
+
+            // 極端な値で錐台が退化しないようクランプします。
+            cullNear = System.Math.Clamp(cullNear, 1.0e-9, 1.0e9);
+            cullFar = System.Math.Clamp(cullFar, cullNear * 1.001, 1.0e12);
+
+            camera.cullingMatrix =
+                Matrix4x4.Perspective(
+                    camera.fieldOfView, camera.aspect, (float)cullNear, (float)cullFar) *
+                camera.worldToCameraMatrix;
+
+            s_CullingOverridden.Add(camera);
+        }
+
+        /// <summary>描画距離を実距離へ逆写像します。</summary>
+        private static bool TryUnmapDistance(
+            in ScaleSpaceRadialSettings settings,
+            double mappedDistance,
+            out double distance)
+        {
+            distance = mappedDistance;
+            if (!settings.TryUnmap(new double3(mappedDistance, 0.0, 0.0), out double3 unmapped))
+            {
+                return false;
+            }
+
+            distance = math.length(unmapped);
+            return !double.IsNaN(distance) && !double.IsInfinity(distance) && distance > 0.0;
+        }
+
+        /// <summary>
+        /// カリング行列の上書きを解除し、Unity 標準の挙動へ戻します。
+        /// </summary>
+        private static void RestoreCullingMatrix(Camera camera)
+        {
+            if (!s_CullingOverridden.Remove(camera))
+            {
+                return;
+            }
+
+            if (camera != null)
+            {
+                camera.ResetCullingMatrix();
+            }
+        }
+
+        /// <summary>
+        /// このカメラの「前フレームのワープ中心」を返し、今フレームの中心を記録します。
+        /// 同一フレーム内で複数回呼ばれても前フレーム値は変化しません
+        /// （beginCameraRendering が 1 フレームに複数回発火しても破綻させないため）。
+        /// </summary>
+        private static Vector3 ResolvePrevWarpCenter(Camera camera, Vector3 currentPos)
+        {
+            int frame = Time.frameCount;
+
+            if (!s_CameraMotion.TryGetValue(camera, out CameraMotionState state))
+            {
+                // 初回は動きなしとして扱う（前フレーム＝今フレーム）。
+                state = new CameraMotionState
+                {
+                    PrevPosition = currentPos,
+                    Position = currentPos,
+                    Frame = frame,
+                };
+                PruneCameraMotion();
+            }
+            else if (state.Frame != frame)
+            {
+                // 新しいフレーム: 前フレームに記録した位置を「前」へ送る。
+                state = new CameraMotionState
+                {
+                    PrevPosition = state.Position,
+                    Position = currentPos,
+                    Frame = frame,
+                };
+            }
+
+            s_CameraMotion[camera] = state;
+            return state.PrevPosition;
+        }
+
+        // 破棄済みカメラのエントリが残り続けないよう取り除きます。
+        private static void PruneCameraMotion()
+        {
+            if (s_CameraMotion.Count < 8)
+            {
+                return;
+            }
+
+            var stale = new List<Camera>();
+            foreach (KeyValuePair<Camera, CameraMotionState> kv in s_CameraMotion)
+            {
+                if (kv.Key == null)
+                {
+                    stale.Add(kv.Key);
+                }
+            }
+
+            for (int i = 0; i < stale.Count; i++)
+            {
+                s_CameraMotion.Remove(stale[i]);
+            }
+        }
+
+        // Scene View は Edit Mode 中トリガーがあったときだけ再描画されるため、dirty 化の
+        // たびに（初回スキャン結果を含め）明示的に再描画要求して表示反映を保証します。
+        private static void RepaintSceneViewsInEditMode()
+        {
+#if UNITY_EDITOR
+            if (UnityEditor.EditorApplication.isPlaying)
+            {
+                return;
+            }
+
+            ScheduleDeferredRepaint();
+#endif
+        }
+
+#if UNITY_EDITOR
+        private static bool s_DeferredRepaintPending;
+
+        // 連続する dirty 化（シーン読込中の hierarchyChanged 連発等）を 1 回の再描画へ束ね、
+        // 読み込み完了後（次の Editor 更新）に確実に再描画要求します。
+        private static void ScheduleDeferredRepaint()
+        {
+            if (s_DeferredRepaintPending)
+            {
+                return;
+            }
+
+            s_DeferredRepaintPending = true;
+            UnityEditor.EditorApplication.delayCall += () =>
+            {
+                s_DeferredRepaintPending = false;
+                UnityEditor.SceneView.RepaintAll();
+            };
+        }
+#endif
+    }
+}

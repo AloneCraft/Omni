@@ -1,0 +1,59 @@
+using System;
+
+namespace Omni.Core
+{
+    /// <summary>
+    /// 論理Position用途の<see cref="LogicalVector3"/>ラッパーです。意味を
+    /// <see cref="LogicalFactor3"/>と分離するために独立した型として定義します。
+    /// </summary>
+    public readonly struct LogicalPosition3 : IEquatable<LogicalPosition3>
+    {
+        /// <summary>内包するベクトル値です。</summary>
+        public readonly LogicalVector3 Value;
+
+        /// <summary>論理原点です。</summary>
+        public static readonly LogicalPosition3 Zero = new LogicalPosition3(LogicalVector3.Zero);
+
+        /// <summary>
+        /// ベクトル値から構築します。
+        /// </summary>
+        public LogicalPosition3(in LogicalVector3 value)
+        {
+            Value = value;
+        }
+
+        /// <summary>オフセットを加えた位置を試みます。</summary>
+        public static bool TryAdd(in LogicalPosition3 position, in LogicalVector3 offset, out LogicalPosition3 result)
+        {
+            result = Zero;
+            if (!LogicalVector3.TryAdd(position.Value, offset, out LogicalVector3 sum))
+            {
+                return false;
+            }
+
+            result = new LogicalPosition3(sum);
+            return true;
+        }
+
+        /// <summary>2つの論理Position間の差（left - right、Vector）を試みます。</summary>
+        public static bool TryDifference(in LogicalPosition3 left, in LogicalPosition3 right, out LogicalVector3 result)
+        {
+            return LogicalVector3.TrySubtract(left.Value, right.Value, out result);
+        }
+
+        /// <inheritdoc/>
+        public bool Equals(LogicalPosition3 other) => Value.Equals(other.Value);
+
+        /// <inheritdoc/>
+        public override bool Equals(object obj) => obj is LogicalPosition3 other && Equals(other);
+
+        /// <inheritdoc/>
+        public override int GetHashCode() => Value.GetHashCode();
+
+        /// <summary>2つの値が等しい場合はtrueです。</summary>
+        public static bool operator ==(LogicalPosition3 left, LogicalPosition3 right) => left.Equals(right);
+
+        /// <summary>2つの値が異なる場合はtrueです。</summary>
+        public static bool operator !=(LogicalPosition3 left, LogicalPosition3 right) => !left.Equals(right);
+    }
+}
