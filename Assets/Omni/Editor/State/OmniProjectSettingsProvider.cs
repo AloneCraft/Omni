@@ -76,10 +76,10 @@ namespace Omni.Editor.State
             DrawCompiledSummary();
 
             EditorGUILayout.Space();
-            DrawRequirementCalculator(settings);
+            DrawBitFields(settings);
 
             EditorGUILayout.Space();
-            DrawBitFields(settings);
+            DrawRequirementCalculator(settings);
 
             EditorGUILayout.Space();
             DrawApplyRow(settings);
@@ -173,7 +173,8 @@ namespace Omni.Editor.State
             double bestDiff = double.MaxValue;
             for (int i = 0; i < landmarks.Length; i++)
             {
-                int bitsForLandmark = (int)System.Math.Ceiling(System.Math.Log(landmarks[i].Metres, 2));
+                int bitsForLandmark = (int)System.Math.Ceiling(
+                    System.Math.Abs(System.Math.Log(landmarks[i].Metres, 2)));
                 double diff = System.Math.Abs(bitsForLandmark - currentBits);
                 if (diff < bestDiff)
                 {
