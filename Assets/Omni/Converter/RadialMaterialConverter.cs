@@ -94,11 +94,12 @@ namespace Omni.Converter
             if (string.IsNullOrEmpty(srcPath)) return null;
             if (ShouldSkip(srcPath)) return null;
 
-            string dstPath = GetOmniOutputPath(srcPath);
+            string dstPath = GetOmniMaterialOutputPath(material);
             EnsureDirectoryExists(dstPath);
 
             bool dstExists = File.Exists(Path.GetFullPath(dstPath));
             bool isPackages = srcPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase);
+            bool isEmbeddedMaterial = !srcPath.EndsWith(".mat", StringComparison.OrdinalIgnoreCase);
 
             Material radialMat;
 
@@ -114,7 +115,7 @@ namespace Omni.Converter
             else
             {
                 // 新規作成
-                if (isPackages)
+                if (isPackages || isEmbeddedMaterial)
                 {
                     // Packages は CopyAsset できないので新規マテリアルを作成
                     radialMat = new Material(material);
@@ -362,28 +363,54 @@ namespace Omni.Converter
                 string srcName = Path.GetFileNameWithoutExtension(srcPath);
                 if (s_StandardShaders.Contains(shaderName))
                 {
-                    var standardRadialShader = Shader.Find(RadialLitShaderName);
+                    var standardRadialShader = FindGeneratedStandardAlias(shaderName);
                     if (standardRadialShader != null) return standardRadialShader;
+                    var fallbackRadialShader = Shader.Find(RadialLitShaderName);
+                    if (fallbackRadialShader != null) return fallbackRadialShader;
                 }
                 if (srcName.Equals("StencilOnly", StringComparison.OrdinalIgnoreCase))
                 {
                     var stencilShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader");
                     if (stencilShader != null) return stencilShader;
                 }
+
+                // Shader.Find(name) は生成物どうしの名前衝突（例: "Lit" と "Particles/Lit" が
+                // どちらも内部名 "Lit" になり "Omni/Radial/Lit" を取り合う）に弱い。
+                // GetOmniOutputPath は元パスから出力先を一意に導出するため、
+                // アセットパスで直接ロードして衝突を避ける。
+                string wrapperPath = GetOmniOutputPath(srcPath);
+                var wrapperShaderByPath = AssetDatabase.LoadAssetAtPath<Shader>(wrapperPath);
+                if (wrapperShaderByPath != null) return wrapperShaderByPath;
+
                 string wrapperName = $"Omni/Radial/{srcName}";
                 var wrapperShader = Shader.Find(wrapperName);
                 if (wrapperShader != null) return wrapperShader;
             }
 
-            // フォールバック: URP 標準シェーダーかつラッパー未生成 → RadialGlobalLit
-            if (s_StandardShaders.Contains(shaderName))
-            {
-                return Shader.Find(RadialLitShaderName);
-            }
+        // Built-in URP shaders have no AssetDatabase path. Prefer the generated
+        // standard alias so the material keeps the copied Lit property surface.
+        if (s_StandardShaders.Contains(shaderName))
+        {
+            Shader alias = FindGeneratedStandardAlias(shaderName);
+            return alias != null ? alias : Shader.Find(RadialLitShaderName);
+        }
 
             return null;
         }
 
+        private static Shader FindGeneratedStandardAlias(string shaderName)
+        {
+            string aliasName = shaderName switch
+            {
+                "Universal Render Pipeline/Lit" => "Omni/Radial/Lit",
+                "Universal Render Pipeline/Simple Lit" => "Omni/Radial/SimpleLit",
+                "Universal Render Pipeline/Baked Lit" => "Omni/Radial/BakedLit",
+                "Universal Render Pipeline/Complex Lit" => "Omni/Radial/ComplexLit",
+                _ => null,
+            };
+
+            return string.IsNullOrEmpty(aliasName) ? null : Shader.Find(aliasName);
+        }
         /// <summary>
         /// <c>Assets/Omni/Generated/</c> 配下のパスは変換対象外です（自分自身の出力先のため）。
         /// </summary>
@@ -422,6 +449,47 @@ namespace Omni.Converter
             return OmniOutputRoot + "/Generated/" + name;
         }
 
+        /// <summary>
+        /// Returns the generated material path for a material asset or an embedded model material.
+        /// Embedded materials cannot be addressed by copying the model asset, so each one is
+        /// externalized as an independent generated .mat while retaining its source properties.
+        /// </summary>
+        public static string GetOmniMaterialOutputPath(Material material)
+        {
+            if (material == null)
+                return null;
+
+            string sourcePath = AssetDatabase.GetAssetPath(material);
+            if (string.IsNullOrEmpty(sourcePath))
+                return null;
+
+            if (sourcePath.EndsWith(".mat", StringComparison.OrdinalIgnoreCase))
+                return GetOmniOutputPath(sourcePath);
+
+            string containerPath = GetOmniOutputPath(sourcePath);
+            string containerDirectory = Path.GetDirectoryName(containerPath);
+            string containerName = Path.GetFileNameWithoutExtension(containerPath);
+            string materialName = SanitizeAssetName(material.name);
+            string directory = Path.Combine(
+                containerDirectory ?? OmniOutputRoot,
+                containerName + "_Materials");
+            return Path.Combine(directory, materialName + ".mat").Replace('\\', '/');
+        }
+
+        private static string SanitizeAssetName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return "EmbeddedMaterial";
+
+            var builder = new StringBuilder(name.Length);
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                builder.Append(char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_');
+            }
+
+            return builder.ToString();
+        }
         private static bool IsShaderFile(string extension)
         {
             return extension.Equals(".shader", StringComparison.OrdinalIgnoreCase) ||

@@ -101,6 +101,8 @@ namespace ScaleSpace.Render
 
         private static readonly List<Renderer> s_Targets = new List<Renderer>();
         private static readonly List<Terrain> s_TerrainTargets = new List<Terrain>();
+        private static readonly Dictionary<Renderer, Material[]> s_RuntimeOriginalMaterials = new();
+        private static readonly List<Material> s_RuntimeMaterialInstances = new();
         private static Shader s_RadialShader;
         private static MaterialPropertyBlock s_Block;
         private static bool s_Subscribed;
@@ -174,6 +176,7 @@ namespace ScaleSpace.Render
         /// <summary>対象一覧を次回カメラ描画時に再スキャンさせます。</summary>
         public static void MarkDirty()
         {
+            EnsureSubscribed();
             s_Dirty = true;
             RepaintSceneViewsInEditMode();
         }
@@ -181,6 +184,7 @@ namespace ScaleSpace.Render
         /// <summary>収集済み対象を破棄します（テスト用）。</summary>
         public static void ClearAll()
         {
+            RestoreRuntimeMaterialInstances();
             s_Targets.Clear();
             s_TerrainTargets.Clear();
             s_Dirty = true;
@@ -194,6 +198,8 @@ namespace ScaleSpace.Render
             }
 
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
+            Camera.onPreCull += OnCameraPreCull;
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
             UnityEngine.SceneManagement.SceneManager.sceneUnloaded += OnSceneUnloaded;
 #if UNITY_EDITOR
@@ -211,6 +217,7 @@ namespace ScaleSpace.Render
 
         private static void OnSceneUnloaded(UnityEngine.SceneManagement.Scene scene)
         {
+            RestoreRuntimeMaterialInstances();
             s_Targets.Clear();
             s_TerrainTargets.Clear();
             s_Dirty = true;
@@ -366,6 +373,20 @@ namespace ScaleSpace.Render
             return m.HasProperty(s_PosId);
         }
 
+        /// <summary>明示的なCamera.Render経路でもカメラごとのRadial値を適用します。</summary>
+        public static void ApplyForCamera(Camera camera)
+        {
+            if (camera == null)
+                return;
+            EnsureSubscribed();
+            OnBeginCameraRendering(default, camera);
+        }
+
+        private static void OnCameraPreCull(Camera camera)
+        {
+            OnBeginCameraRendering(default, camera);
+        }
+
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
             if (camera == null ||
@@ -400,7 +421,7 @@ namespace ScaleSpace.Render
 
             // 外部観察カメラでは、観察カメラの near/far をドライバのカーブで逆写像しても
             // 幾何的な意味が無く、過剰カリングの原因になるだけなので上書きしません。
-            if (applyCullingMatrixOverride)
+            if (applyCullingMatrixOverride && EnableCullingMatrixOverride)
             {
                 UpdateCullingMatrix(camera, driver);
             }
@@ -448,7 +469,9 @@ namespace ScaleSpace.Render
                     continue;
                 }
 
+                EnsureRuntimeMaterialInstances(r);
                 r.GetPropertyBlock(s_Block);
+                WriteMaterialParameters(r.sharedMaterials, in parameters);
                 WriteWarpParameters(s_Block, in parameters);
                 r.SetPropertyBlock(s_Block);
             }
@@ -490,6 +513,93 @@ namespace ScaleSpace.Render
         /// <see cref="WarpParameters"/> を MaterialPropertyBlock へ書き込みます。
         /// 既存の値は消さずに _RadialGlobal_* だけを上書きします。
         /// </summary>
+        private static void EnsureRuntimeMaterialInstances(Renderer renderer)
+        {
+            if (renderer == null || s_RuntimeOriginalMaterials.ContainsKey(renderer))
+                return;
+
+            Material[] originals = renderer.sharedMaterials;
+            if (originals == null || originals.Length == 0)
+                return;
+
+            Material[] runtime = (Material[])originals.Clone();
+            bool changed = false;
+            for (int i = 0; i < originals.Length; i++)
+            {
+                Material original = originals[i];
+                if (original == null || !IsRadialMaterial(original) || !original.HasProperty(s_PosId))
+                    continue;
+
+                Material instance = new Material(original)
+                {
+                    name = original.name + " (Omni Runtime)"
+                };
+                runtime[i] = instance;
+                s_RuntimeMaterialInstances.Add(instance);
+                changed = true;
+            }
+
+            if (!changed)
+                return;
+
+            s_RuntimeOriginalMaterials[renderer] = originals;
+            renderer.sharedMaterials = runtime;
+        }
+
+        private static void WriteMaterialParameters(
+            Material[] materials, in WarpParameters parameters)
+        {
+            if (materials == null)
+                return;
+
+            for (int i = 0; i < materials.Length; i++)
+            {
+                Material material = materials[i];
+                if (material == null || !material.HasProperty(s_PosId))
+                    continue;
+
+                // Non-persistent per-renderer instances are used because some URP shader
+                // variants do not honor MPB overrides for plain material uniforms.
+                material.SetVector(s_PosId, parameters.CameraPos);
+                material.SetFloat(s_ScaleId, parameters.RadialScale);
+                material.SetFloat(s_ModeId, parameters.Mode);
+                material.SetFloat(s_NearId, parameters.NearClip);
+                material.SetFloat(s_LinearR, parameters.LinearRadius);
+                material.SetVector(s_PrevPosId, parameters.PrevCameraPos);
+                material.SetFloat(s_ViewScaleId, parameters.ViewScale);
+            }
+        }
+
+        private static void RestoreRuntimeMaterialInstances()
+        {
+            foreach (KeyValuePair<Renderer, Material[]> pair in s_RuntimeOriginalMaterials)
+            {
+                if (pair.Key != null)
+                    pair.Key.sharedMaterials = pair.Value;
+            }
+
+            for (int i = 0; i < s_RuntimeMaterialInstances.Count; i++)
+            {
+                Material instance = s_RuntimeMaterialInstances[i];
+                if (instance == null)
+                    continue;
+
+                if (Application.isPlaying)
+                    UnityEngine.Object.Destroy(instance);
+                else
+                    UnityEngine.Object.DestroyImmediate(instance);
+            }
+
+            s_RuntimeMaterialInstances.Clear();
+            s_RuntimeOriginalMaterials.Clear();
+        }
+
+        private static void OnEndCameraRendering(
+            ScriptableRenderContext context, Camera camera)
+        {
+            if (!Application.isPlaying)
+                RestoreRuntimeMaterialInstances();
+        }
         internal static void WriteWarpParameters(
             MaterialPropertyBlock block, in WarpParameters parameters)
         {
@@ -500,9 +610,35 @@ namespace ScaleSpace.Render
             block.SetFloat(s_LinearR, parameters.LinearRadius);
             block.SetVector(s_PrevPosId, parameters.PrevCameraPos);
             block.SetFloat(s_ViewScaleId, parameters.ViewScale);
+
+            // 旧ラッパーや既存ShaderGraph注入物が専用名を読む場合にも、同じカメラ値を渡す。
+            // Hand-authored/generated shaders may declare these properties as plain uniforms
+            // instead of UnityPerMaterial fields. Keep the global path in sync so those shaders
+            // receive the same per-camera values even when SRP batching ignores MPB overrides.
+            Shader.SetGlobalVector(s_PosId, parameters.CameraPos);
+            Shader.SetGlobalFloat(s_ScaleId, parameters.RadialScale);
+            Shader.SetGlobalFloat(s_ModeId, parameters.Mode);
+            Shader.SetGlobalFloat(s_NearId, parameters.NearClip);
+            Shader.SetGlobalFloat(s_LinearR, parameters.LinearRadius);
+            Shader.SetGlobalVector(s_PrevPosId, parameters.PrevCameraPos);
+            Shader.SetGlobalFloat(s_ViewScaleId, parameters.ViewScale);
+
+            // RadialInject.hlslのplain global経路にも、同じカメラ値を公開する。
+
+            // 旧ラッパー互換: 専用名を読むShaderGraphにも同じ値を公開する。
+
+
+
+
+
+
         }
 
         // カリング行列を上書きしたカメラ。ドライバが外れたときに元へ戻すために覚えておきます。
+        // Vertex shader側で元のRenderer.boundsを変形しているため、CPUカリング用の錐台を
+        // 逆写像だけで置き換えると、実際には画面内の物体を先に除外することがあります。
+        // 正しいワープ後Boundsを用意するまで、既定では上書きを無効にします。
+        private const bool EnableCullingMatrixOverride = false;
         private static readonly HashSet<Camera> s_CullingOverridden = new();
 
         /// <summary>

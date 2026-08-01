@@ -33,6 +33,9 @@ Shader "Omni/RadialGlobalLit"
         [HideInInspector] _QueueControl("Queue Control", Float) = 0.0
 
         // Radial ワープ用プロパティ（MaterialPropertyBlock で上書きされる）
+        // MaterialPropertyBlock / Material.SetFloat が実際にGPU側の uniform へバインドされるには、
+        // ここに宣言されている必要がある（未宣言のグローバルは HasProperty=false になり、
+        // MPB からの上書きが静かに無視される）。
         [HideInInspector] _RadialGlobal_CameraPos("_RadialGlobal_CameraPos", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2

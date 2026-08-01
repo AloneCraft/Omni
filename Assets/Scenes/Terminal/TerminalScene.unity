@@ -5762,7 +5762,7 @@ PrefabInstance:
     - target: {fileID: 4432689789105765995, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: -1368432793952428822, guid: d5dd0a799aadd5e46a673e6ee30161bd, type: 3}
+      objectReference: {fileID: 2100000, guid: 101c68bc09c892d439886cbf62ed0ade, type: 2}
     - target: {fileID: 4482885897427892124, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: m_ScaleInLightmap
       value: 2
@@ -5806,7 +5806,7 @@ PrefabInstance:
     - target: {fileID: 5541974866585999179, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: -6774720579411004277, guid: 7215f0aa12ab0104e83e6200fbfc6340, type: 3}
+      objectReference: {fileID: 2100000, guid: da860c815f51be146803bd3c177918b7, type: 2}
     - target: {fileID: 6334859019800270954, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: m_IsActive
       value: 1
@@ -7408,7 +7408,7 @@ PrefabInstance:
     - target: {fileID: 4432689789105765995, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: -1368432793952428822, guid: d5dd0a799aadd5e46a673e6ee30161bd, type: 3}
+      objectReference: {fileID: 2100000, guid: 101c68bc09c892d439886cbf62ed0ade, type: 2}
     - target: {fileID: 4482885897427892124, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: m_ScaleInLightmap
       value: 2
@@ -7452,7 +7452,7 @@ PrefabInstance:
     - target: {fileID: 5541974866585999179, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: -6774720579411004277, guid: 7215f0aa12ab0104e83e6200fbfc6340, type: 3}
+      objectReference: {fileID: 2100000, guid: da860c815f51be146803bd3c177918b7, type: 2}
     - target: {fileID: 6334859019800270954, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: m_IsActive
       value: 1
@@ -21543,7 +21543,7 @@ PrefabInstance:
     - target: {fileID: 4432689789105765995, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: -1368432793952428822, guid: d5dd0a799aadd5e46a673e6ee30161bd, type: 3}
+      objectReference: {fileID: 2100000, guid: 101c68bc09c892d439886cbf62ed0ade, type: 2}
     - target: {fileID: 4482885897427892124, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -21579,7 +21579,7 @@ PrefabInstance:
     - target: {fileID: 5541974866585999179, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: -6774720579411004277, guid: 7215f0aa12ab0104e83e6200fbfc6340, type: 3}
+      objectReference: {fileID: 2100000, guid: da860c815f51be146803bd3c177918b7, type: 2}
     - target: {fileID: 6334859019800270954, guid: 27dba7cf3acb948479cd524b37c51919, type: 3}
       propertyPath: m_IsActive
       value: 1
@@ -24939,7 +24939,7 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: 3b54daf8e181d824ba0ce02ad07b3bda, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 244894395322123825, guid: 56e801301aec2fd40998073603696484, type: 3}
+      objectReference: {fileID: 2100000, guid: e749d49a4a1a9e644ba632f2488563e9, type: 2}
     - target: {fileID: 919132149155446097, guid: 3b54daf8e181d824ba0ce02ad07b3bda, type: 3}
       propertyPath: m_Name
       value: Terminal_MainRoom_ShadowCaster
@@ -26447,9 +26447,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::ScaleSpace.RadialCamera
-  mode: 1
+  mode: 2
   octaveStep: 1
-  linearRadius: 1
+  linearRadius: 10
   nearClip: 0.01
   viewScale: 1
   autoViewScale: 0
@@ -27680,7 +27680,7 @@ PrefabInstance:
     - target: {fileID: 2226781155479726731, guid: be6723dee4d12b847a6319622d6e740a, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 1285123977670061384, guid: 0581356effb209445afb0bdcebc75c86, type: 3}
+      objectReference: {fileID: 2100000, guid: b9da6715f1877e24ba9344027d68130d, type: 2}
     - target: {fileID: 2232836883644316569, guid: be6723dee4d12b847a6319622d6e740a, type: 3}
       propertyPath: m_Name
       value: UnityMaterialBall
@@ -27704,7 +27704,7 @@ PrefabInstance:
     - target: {fileID: 4545208565755199344, guid: be6723dee4d12b847a6319622d6e740a, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 1285123977670061384, guid: 0581356effb209445afb0bdcebc75c86, type: 3}
+      objectReference: {fileID: 2100000, guid: b9da6715f1877e24ba9344027d68130d, type: 2}
     - target: {fileID: 4753206978877264486, guid: be6723dee4d12b847a6319622d6e740a, type: 3}
       propertyPath: m_Layer
       value: 6

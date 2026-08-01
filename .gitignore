@@ -108,3 +108,6 @@ InitTestScene*.unity*
 
 # Omni generated output (regenerated on demand)
 /[Aa]ssets/Omni/Generated/
+
+# Omni diagnostic probe output (Temp/ gets cleared by Unity itself, so probes write here instead)
+/ProbeOutput/

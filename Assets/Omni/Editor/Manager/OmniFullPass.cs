@@ -43,6 +43,8 @@ namespace Omni.Editor.Manager
         {
             Directory.CreateDirectory(Path.GetFullPath("Temp"));
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            // Re-run from source materials so generated references do not mask new conversion rules.
+            OmniMaterialReplacer.ForceRevert();
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
 
             List<MaterialEntry> entries = OmniMaterialScanner.ScanUsedInActiveScene();

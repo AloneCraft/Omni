@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using ScaleSpace;
 using UnityEditor;
@@ -171,7 +172,7 @@ namespace Omni.Converter
                     string originalPath = GetSourcePath(omniPath);
                     if (originalPath == null) continue;
 
-                    var original = AssetDatabase.LoadAssetAtPath<Material>(originalPath);
+                    var original = LoadSourceMaterial(originalPath, mats[j].name);
                     if (original != null && original != mats[j])
                     {
                         restored[j] = original;
@@ -199,7 +200,7 @@ namespace Omni.Converter
                 string originalPath = GetSourcePath(omniPath);
                 if (originalPath == null) continue;
 
-                var original = AssetDatabase.LoadAssetAtPath<Material>(originalPath);
+                var original = LoadSourceMaterial(originalPath, t.materialTemplate.name);
                 if (original != null && original != t.materialTemplate)
                 {
                     Undo.RecordObject(t, "Force Revert Terrain Material");
@@ -218,6 +219,47 @@ namespace Omni.Converter
         /// Omni 出力パスから元のソースパスを逆引きします。
         /// Assets/Omni/Project/X → Assets/X, Assets/Omni/Packages/X → Packages/X
         /// </summary>
+        private static Material LoadSourceMaterial(string sourcePath, string materialName)
+        {
+            if (string.IsNullOrEmpty(sourcePath))
+                return null;
+
+            Material direct = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
+            if (direct != null)
+                return direct;
+
+            if (string.IsNullOrEmpty(materialName))
+                return null;
+
+            Object[] assets = AssetDatabase.LoadAllAssetsAtPath(sourcePath);
+            for (int i = 0; i < assets.Length; i++)
+            {
+                if (assets[i] is Material candidate &&
+                    string.Equals(candidate.name, materialName, StringComparison.OrdinalIgnoreCase))
+                    return candidate;
+            }
+
+            return null;
+        }
+        private static string ResolveGeneratedSourcePath(string relativePath, string prefix)
+        {
+            string normalized = relativePath.Replace('\\', '/');
+            string directory = System.IO.Path.GetDirectoryName(normalized)?.Replace('\\', '/');
+            string directoryName = directory != null ? System.IO.Path.GetFileName(directory) : null;
+            const string embeddedSuffix = "_Materials";
+            if (!string.IsNullOrEmpty(directoryName) &&
+                directoryName.EndsWith(embeddedSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                string containerName = directoryName.Substring(0, directoryName.Length - embeddedSuffix.Length);
+                string parent = System.IO.Path.GetDirectoryName(directory)?.Replace('\\', '/');
+                string sourceRelative = string.IsNullOrEmpty(parent)
+                    ? containerName + ".fbx"
+                    : parent + "/" + containerName + ".fbx";
+                return prefix + sourceRelative;
+            }
+
+            return prefix + normalized;
+        }
         private static string GetSourcePath(string omniPath)
         {
             if (string.IsNullOrEmpty(omniPath)) return null;
@@ -226,9 +268,9 @@ namespace Omni.Converter
             const string packagesPrefix = "Assets/Omni/Generated/Packages/";
 
             if (omniPath.StartsWith(projectPrefix, StringComparison.OrdinalIgnoreCase))
-                return "Assets/" + omniPath.Substring(projectPrefix.Length);
+                return ResolveGeneratedSourcePath(omniPath.Substring(projectPrefix.Length), "Assets/");
             if (omniPath.StartsWith(packagesPrefix, StringComparison.OrdinalIgnoreCase))
-                return "Packages/" + omniPath.Substring(packagesPrefix.Length);
+                return ResolveGeneratedSourcePath(omniPath.Substring(packagesPrefix.Length), "Packages/");
 
             return null;
         }
@@ -309,7 +351,7 @@ namespace Omni.Converter
             if (srcPath.StartsWith("Assets/Omni/Generated/", StringComparison.OrdinalIgnoreCase))
                 return original;
 
-            string omniPath = RadialMaterialConverter.GetOmniOutputPath(srcPath);
+            string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(original);
             return AssetDatabase.LoadAssetAtPath<Material>(omniPath);
         }
 

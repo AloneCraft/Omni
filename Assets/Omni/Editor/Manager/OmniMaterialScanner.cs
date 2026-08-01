@@ -64,7 +64,7 @@ namespace Omni.Editor.Manager
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
                 if (mat == null) continue;
 
-                string omniPath = RadialMaterialConverter.GetOmniOutputPath(path);
+                string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(mat);
                 var omniMat = AssetDatabase.LoadAssetAtPath<Material>(omniPath);
 
                 var entry = new MaterialEntry
@@ -75,7 +75,7 @@ namespace Omni.Editor.Manager
                     OmniMaterial = omniMat,
                     ShaderName = mat.shader != null ? mat.shader.name : "(null)",
                     Status = DetermineStatus(path, omniPath, mat, omniMat),
-                    SceneUsageCount = usageMap.TryGetValue(path, out int count) ? count : 0,
+                    SceneUsageCount = usageMap.TryGetValue(mat, out int count) ? count : 0,
                 };
 
                 entries.Add(entry);
@@ -90,19 +90,20 @@ namespace Omni.Editor.Manager
         public static List<MaterialEntry> ScanUsedInActiveScene()
         {
             var usageMap = BuildUsageMap();
-            var usedPaths = new HashSet<string>(usageMap.Keys);
-
             var entries = new List<MaterialEntry>();
-            foreach (string path in usedPaths)
+
+            foreach (KeyValuePair<Material, int> pair in usageMap)
             {
-                if (RadialMaterialConverter.ShouldSkip(path)) continue;
+                Material mat = pair.Key;
+                if (mat == null)
+                    continue;
 
-                var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-                if (mat == null) continue;
+                string path = AssetDatabase.GetAssetPath(mat);
+                if (string.IsNullOrEmpty(path) || RadialMaterialConverter.ShouldSkip(path))
+                    continue;
 
-                string omniPath = RadialMaterialConverter.GetOmniOutputPath(path);
+                string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(mat);
                 var omniMat = AssetDatabase.LoadAssetAtPath<Material>(omniPath);
-
                 entries.Add(new MaterialEntry
                 {
                     SourcePath = path,
@@ -111,7 +112,7 @@ namespace Omni.Editor.Manager
                     OmniMaterial = omniMat,
                     ShaderName = mat.shader != null ? mat.shader.name : "(null)",
                     Status = DetermineStatus(path, omniPath, mat, omniMat),
-                    SceneUsageCount = usageMap.TryGetValue(path, out int count) ? count : 0,
+                    SceneUsageCount = pair.Value,
                 });
             }
 
@@ -165,22 +166,26 @@ namespace Omni.Editor.Manager
             return path;
         }
 
-        private static Dictionary<string, int> BuildUsageMap()
+        private static Dictionary<Material, int> BuildUsageMap()
         {
-            var map = new Dictionary<string, int>();
-            Renderer[] renderers = Object.FindObjectsByType<Renderer>();
+            var map = new Dictionary<Material, int>();
+            Renderer[] renderers = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
 
             for (int i = 0; i < renderers.Length; i++)
             {
-                if (renderers[i] == null) continue;
-                Material[] mats = renderers[i].sharedMaterials;
-                for (int j = 0; j < mats.Length; j++)
+                Renderer renderer = renderers[i];
+                if (renderer == null)
+                    continue;
+
+                Material[] materials = renderer.sharedMaterials;
+                for (int j = 0; j < materials.Length; j++)
                 {
-                    if (mats[j] == null) continue;
-                    string p = ToSourceMaterialPath(AssetDatabase.GetAssetPath(mats[j]));
-                    if (string.IsNullOrEmpty(p)) continue;
-                    map.TryGetValue(p, out int count);
-                    map[p] = count + 1;
+                    Material material = materials[j];
+                    if (material == null)
+                        continue;
+
+                    map.TryGetValue(material, out int count);
+                    map[material] = count + 1;
                 }
             }
 

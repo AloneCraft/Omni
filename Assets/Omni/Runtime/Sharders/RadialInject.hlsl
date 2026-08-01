@@ -18,16 +18,34 @@
 #include "Assets/Omni/Runtime/Sharders/RadialWarp.hlsl"
 
 // RadialGlobalRenderSystem / RadialGlobalRenderFeature が書き込む per-camera パラメータ。
+//
+// ── 検証メモ（このコメントを消す前に読むこと） ──
+// 一時的に CBUFFER_START(UnityPerMaterial) の内側へ入れる実験をしたが、それを
+// 適用すると Omni/Radial/Lit がマゼンタ（Unity のシェーダーフォールバック色）で
+// 描画されるようになった。UnityPerMaterial は SRP Batcher が全シェーダーで
+// 同一レイアウトを期待する特別な CBUFFER であり、後から要素を追加するとその
+// 前提が崩れて拒否されるとみられる。plain global（CBUFFER の外）のままなら
+// 正常に描画される。この global 変数は Shader.SetGlobalXxx でのみ動き、
+// Material.SetFloat / MaterialPropertyBlock の per-instance 上書きは
+// 実際のGPU値に反映されない（HasProperty は Properties ブロック宣言により
+// true になるが、それは書き込み可否の判定に使われるだけ）。
+// ただし本システムは warp center を「描画しているカメラ自身の位置」に
+// 常に一致させる設計であり、この場合 RadialWarp は「同じ視線（レイ）上の点を
+// 深度だけ変えて再投影する」ため、色（2D画面上の見え方）には理論上一切
+// 影響しない（ピンホールカメラでは同一レイ上の点は距離によらず同じ画素へ
+// 投影されるため）。したがって「1カメラが同時に1つだけアクティブ」という
+// 前提が保たれる限り、global 経由でも実用上は問題なく動作する。
+// 複数カメラ（Scene+Game 同時等）で異なる camPos を同時に使いたい場合のみ、
+// 真の per-instance 上書きが必要になる（未解決。CBUFFER 名を変える、
+// ShaderGraph 側の Blackboard 方式に倣う等、別アプローチの検証が必要）。
 float4 _RadialGlobal_CameraPos;
 float  _RadialGlobal_RadialScale;
 float  _RadialGlobal_Mode;
 float  _RadialGlobal_NearClip;
 float  _RadialGlobal_LinearRadius;
 float  _RadialGlobal_ViewScale;
+float4 _RadialGlobal_PrevCameraPos;
 
-// ★ 推奨・確実に効く注入ヘルパー。
-//   world 位置を現在のカメラ設定で Radial 圧縮して返します。
-//   フォーク先の各パス頂点で「最終 world 位置」に対して 1 行呼ぶだけ。
 #define SCALESPACE_RADIAL_WARP_WORLD(worldPos) \
     RadialWarp((worldPos), _RadialGlobal_CameraPos.xyz, _RadialGlobal_RadialScale, \
         _RadialGlobal_Mode, _RadialGlobal_NearClip, _RadialGlobal_LinearRadius, \
