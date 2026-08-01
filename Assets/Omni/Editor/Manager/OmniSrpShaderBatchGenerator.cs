@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Editor.Manager
+{
+    /// <summary>
+    /// SRP パッケージ（<c>Packages/com.unity.render-pipelines.*</c>）配下のシェーダーを
+    /// まとめて Radial 対応版へ変換します。
+    /// <para>
+    /// シーンで実際に使われたものだけを都度生成する方式だと、マテリアルを1つ足すたびに
+    /// 生成漏れでマゼンタになります。あらかじめ全部揃えておけば、その事故が起きません。
+    /// </para>
+    /// <para>
+    /// <c>Hidden/</c> で始まるシェーダー（Blit・CopyDepth・ポストプロセス等の内部ユーティリティ。
+    /// URP では 70 個中 50 個）は<b>除外します</b>。これらはマテリアルのシェーダーとして
+    /// 割り当てられるものではなく、変換するとレンダーパイプライン自体が壊れます。
+    /// </para>
+    /// </summary>
+    public static class OmniSrpShaderBatchGenerator
+    {
+        /// <summary>
+        /// 走査対象のパッケージ名プレフィックスです。<c>universal</c> 決め打ちにしないのは、
+        /// HDRP など他の SRP を入れたときに自然に対象へ入るようにするためです。
+        /// </summary>
+        private const string SrpPackagePrefix = "Packages/com.unity.render-pipelines.";
+
+        [MenuItem("Tools/Omni/Generate All SRP Shaders")]
+        public static void RunAndLog()
+        {
+            (int generated, int skipped, List<string> failed) = GenerateAll();
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine(
+                $"[OmniSrpShaderBatch] 生成 {generated} 件 / Hidden等スキップ {skipped} 件 / 失敗 {failed.Count} 件");
+            foreach (string f in failed) sb.AppendLine("  失敗: " + f);
+
+            if (failed.Count > 0) Debug.LogWarning(sb.ToString());
+            else Debug.Log(sb.ToString());
+
+            OmniShaderErrorChecker.RunAndLog();
+        }
+
+        /// <summary>
+        /// SRP パッケージ配下の非 Hidden シェーダーを全変換します。
+        /// </summary>
+        /// <returns>生成数・スキップ数・失敗したソースパス一覧。</returns>
+        public static (int generated, int skipped, List<string> failed) GenerateAll()
+        {
+            List<string> targets = CollectTargets(out int skipped);
+            var failed = new List<string>();
+            int generated = 0;
+
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    string path = targets[i];
+                    EditorUtility.DisplayProgressBar(
+                        "Omni: SRP シェーダー変換", path, (float)i / Mathf.Max(1, targets.Count));
+
+                    string result = OmniShaderGenerator.Generate(path);
+                    if (result != null) generated++;
+                    else failed.Add(path);
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+                EditorUtility.ClearProgressBar();
+            }
+
+            Omni.Converter.RadialMaterialConverter.SaveGuidManifest();
+            AssetDatabase.Refresh();
+            return (generated, skipped, failed);
+        }
+
+        /// <summary>
+        /// 変換対象のシェーダーパスを集めます。対象は次の 2 種類です。
+        /// <list type="number">
+        /// <item>SRP パッケージ配下の非 Hidden シェーダー（事前生成）</item>
+        /// <item><c>Assets/</c> 配下で<b>既に生成物を持っている</b>シェーダー（作り直し）。
+        /// 生成方式を変えたときに古い生成物が壊れたまま残るのを防ぎます。</item>
+        /// </list>
+        /// </summary>
+        public static List<string> CollectTargets(out int skipped)
+        {
+            var targets = new List<string>();
+            skipped = 0;
+
+            // (1) SRP パッケージ
+            foreach (string guid in AssetDatabase.FindAssets("t:Shader", new[] { "Packages" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+
+                if (!path.StartsWith(SrpPackagePrefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!path.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (Omni.Converter.RadialMaterialConverter.ShouldSkip(path))
+                    continue;
+
+                // 内部ユーティリティ（Hidden/）とパッケージ同梱のテスト用シェーダーは対象外
+                if (OmniShaderGenerator.IsHiddenShader(path) || IsTestAsset(path))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                targets.Add(path);
+            }
+
+            // (2) Assets 配下で既に生成物があるもの（旧方式の生成物を作り直す）
+            foreach (string guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+
+                if (!path.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (Omni.Converter.RadialMaterialConverter.ShouldSkip(path))
+                    continue;
+
+                string generated = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(path);
+                if (!File.Exists(Path.GetFullPath(generated)))
+                    continue;
+
+                targets.Add(path);
+            }
+
+            targets.Sort(StringComparer.Ordinal);
+            return targets;
+        }
+
+        /// <summary>パッケージ同梱のテスト用アセットかどうかを返します。</summary>
+        private static bool IsTestAsset(string path)
+        {
+            return path.Contains("/Tests/", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+}

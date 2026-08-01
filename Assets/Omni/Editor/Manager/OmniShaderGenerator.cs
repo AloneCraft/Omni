@@ -9,11 +9,25 @@ using UnityEngine;
 namespace Omni.Editor.Manager
 {
     /// <summary>
-    /// ラッパー方式: 元シェーダーから HLSL を抽出し、RadialWarp を注入したラッパーシェーダーを生成します。
+    /// 元シェーダーを<b>そのまま複製し、テキストで最小限だけパッチ</b>して Radial 対応版を生成します。
+    /// <para>
+    /// 旧実装は HLSL ブロックを正規表現で抽出して別ファイルへ出し、シェーダー本体を組み立て直して
+    /// いました。その方式は <c>Blend [_SrcBlend][_DstBlend]</c> のような SubShader レベルの
+    /// レンダーステート、Pass の <c>Name</c> / <c>LightMode</c> タグ、シェーダー自身のフォルダを
+    /// 基準にした相対 include を落としてしまい、生成物が壊れます
+    /// （半透明が不透明になる、URP が目的のパスを見つけられない、include が解決できない等）。
+    /// </para>
+    /// <para>
+    /// 複製＋パッチ方式なら原文の構造がそのまま残るため、これらの取りこぼしが原理的に発生しません。
+    /// </para>
     /// </summary>
     public static class OmniShaderGenerator
     {
-        private static readonly string RadialProperties = @"
+        /// <summary>
+        /// Radial ワープのパラメータ。MaterialPropertyBlock / Material.SetXxx が GPU の uniform へ
+        /// 届くには Properties 宣言が要る（未宣言だと HasProperty=false で書き込みが黙って無視される）。
+        /// </summary>
+        private const string RadialProperties = @"
         [HideInInspector] _RadialGlobal_CameraPos(""_RadialGlobal_CameraPos"", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialScale(""_RadialGlobal_RadialScale"", Float) = 1
         [HideInInspector] _RadialGlobal_Mode(""_RadialGlobal_Mode"", Float) = 2
@@ -22,11 +36,18 @@ namespace Omni.Editor.Manager
         [HideInInspector] _RadialGlobal_ViewScale(""_RadialGlobal_ViewScale"", Float) = 1
         [HideInInspector] _RadialGlobal_PrevCameraPos(""_RadialGlobal_PrevCameraPos"", Vector) = (0, 0, 0, 0)";
 
-        private const string WarpDefine =
-            "// SCALESPACE_RADIAL_REDIRECT_CLIP を有効にしてから RadialInject.hlsl を include すると\n" +
-            "// TransformWorldToHClip(x) が自動で TransformWorldToHClip(RadialWarp(...)(x)) に置き換わる\n" +
-            "#define SCALESPACE_RADIAL_REDIRECT_CLIP\n" +
-            "#include \"Assets/Omni/Runtime/Sharders/RadialInject.hlsl\"\n";
+        private const string VertexInjectPath =
+            "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl";
+
+        private const string RadialTag = "\"ScaleSpaceRadial\" = \"True\"";
+
+        /// <summary>
+        /// ワープを注入してはいけないパスの LightMode です。
+        /// ShadowCaster はライト視点、Meta はライトマップベイク用で、どちらも
+        /// 「描画カメラからの距離」という概念が成立しません。
+        /// </summary>
+        private static readonly HashSet<string> s_SkipLightModes =
+            new(StringComparer.OrdinalIgnoreCase) { "ShadowCaster", "Meta" };
 
         public static string Generate(string shaderPath)
         {
@@ -34,122 +55,80 @@ namespace Omni.Editor.Manager
             if (Omni.Converter.RadialMaterialConverter.ShouldSkip(shaderPath)) return null;
 
             if (shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
-                return CopyOnly(shaderPath);
+                return CopyShaderGraph(shaderPath);
             if (!shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase)) return null;
 
-            if (IsStandardPipelineShader(shaderPath)) return GenerateStandardAlias(shaderPath);
             return GenerateWrapper(shaderPath);
         }
 
-        private static string CopyOnly(string srcPath)
+        /// <summary>
+        /// シェーダー宣言名が <c>Hidden/</c> で始まるかを、ファイルを読むだけで判定します。
+        /// Blit / CopyDepth / ポストプロセス等の内部ユーティリティが該当し、これらを変換すると
+        /// レンダーパイプライン自体が壊れるため一括生成の対象から外します。
+        /// </summary>
+        public static bool IsHiddenShader(string shaderPath)
         {
-            string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
-            EnsureDir(dstPath);
             try
             {
-                // 1. まずコピー
-                File.Copy(Path.GetFullPath(srcPath), Path.GetFullPath(dstPath), overwrite: true);
-
-                // 2. 注入（インポート前にファイルを編集）
-                OmniShaderGraphInjector.InjectRadialWarp(dstPath);
-
-                // 3. 注入完了後にインポート
-                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
-
-                return dstPath;
+                string text = File.ReadAllText(Path.GetFullPath(shaderPath));
+                Match m = Regex.Match(text, "^\\s*Shader\\s+\"([^\"]+)\"", RegexOptions.Multiline);
+                return m.Success &&
+                    m.Groups[1].Value.TrimStart().StartsWith("Hidden/", StringComparison.OrdinalIgnoreCase);
             }
-            catch (Exception ex)
+            catch
             {
-                Debug.LogError($"[OmniShaderGen] コピー失敗: {srcPath}\n{ex}");
-                return null;
-            }
-        }
-
-        // ── ラッパー生成 ─────────────────────────────────────
-
-        private static string GenerateStandardAlias(string srcPath)
-        {
-            string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
-            EnsureDir(dstPath);
-            try
-            {
-                string source = File.ReadAllText(Path.GetFullPath("Assets/Omni/Runtime/Sharders/RadialGlobalLit.shader"));
-                string name = Path.GetFileNameWithoutExtension(srcPath);
-                string alias = source.Replace("Shader \"Omni/RadialGlobalLit\"", "Shader \"Omni/Radial/" + name + "\"");
-                if (WriteGeneratedText(dstPath, alias))
-                {
-                    AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
-                }
-                return dstPath;
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[OmniShaderGen] Standard alias generation failed: {srcPath}\n{ex}");
-                return null;
-            }
-        }
-
-        private static bool IsStandardPipelineShader(string shaderPath)
-        {
-            if (!shaderPath.StartsWith("Packages/com.unity.render-pipelines.universal/", StringComparison.OrdinalIgnoreCase))
                 return false;
-
-            string name = Path.GetFileNameWithoutExtension(shaderPath);
-            return name.Equals("Lit", StringComparison.OrdinalIgnoreCase) ||
-                name.Equals("SimpleLit", StringComparison.OrdinalIgnoreCase) ||
-                name.Equals("BakedLit", StringComparison.OrdinalIgnoreCase) ||
-                name.Equals("ComplexLit", StringComparison.OrdinalIgnoreCase);
+            }
         }
+
+        // ── ShaderGraph ─────────────────────────────────────
+
+        private static string CopyShaderGraph(string srcPath)
+        {
+            string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
+            EnsureDir(dstPath);
+            try
+            {
+                File.Copy(Path.GetFullPath(srcPath), Path.GetFullPath(dstPath), overwrite: true);
+                OmniShaderGraphInjector.InjectRadialWarp(dstPath);
+                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+                return dstPath;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[OmniShaderGen] ShaderGraph コピー失敗: {srcPath}\n{ex}");
+                return null;
+            }
+        }
+
+        // ── 手書き .shader の複製＋パッチ ────────────────────
 
         private static string GenerateWrapper(string srcPath)
         {
-            string srcFull = Path.GetFullPath(srcPath);
             string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
             EnsureDir(dstPath);
 
             try
             {
-                string srcText = File.ReadAllText(srcFull);
+                string text = File.ReadAllText(Path.GetFullPath(srcPath));
 
-                // 1. HLSL ブロックを抽出して .hlsl ファイルに保存
-                var hlslBlocks = ExtractHlslBlocks(srcText);
-                string hlslDir = Path.GetDirectoryName(dstPath);
-                string baseName = Path.GetFileNameWithoutExtension(srcPath);
-                var hlslPaths = new List<string>();
+                text = PatchShaderName(text, GetUniqueShaderName(srcPath));
+                text = PatchProperties(text);
+                text = PatchSubShaderTags(text);
+                text = RewriteRelativeIncludes(text, srcPath);
+                text = InjectVertexHook(text, out int unanchoredPasses);
 
-                for (int i = 0; i < hlslBlocks.Count; i++)
+                if (unanchoredPasses > 0)
                 {
-                    string hlslPath = Path.Combine(hlslDir, $"{baseName}_Pass{i}.hlsl")
-                        .Replace('\\', '/');
-                    if (WriteGeneratedText(hlslPath, hlslBlocks[i].Content))
-                    {
-                        AssetDatabase.ImportAsset(hlslPath, ImportAssetOptions.ForceUpdate);
-                    }
-                    hlslPaths.Add(hlslPath);
+                    // 位置を特定できなかったパスは壊れないが、ワープも効かない。
+                    // 黙って無効化されると気づけないので、必ず知らせる。
+                    Debug.LogWarning(
+                        $"[OmniShaderGen] {srcPath}: {unanchoredPasses} パスで頂点フックの挿入位置" +
+                        "（*Input.hlsl）を特定できませんでした。該当パスは描画されますが" +
+                        "Radial ワープはかかりません。");
                 }
 
-                // 2. Properties 抽出
-                string properties = ExtractProperties(srcText);
-
-                // 3. HLSL ブロックがなければコピーのみ（空パス等）
-                if (hlslBlocks.Count == 0)
-                {
-                    if (CopyGeneratedFile(srcFull, dstPath))
-                    {
-                        AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
-                    }
-                    return dstPath;
-                }
-
-                // 4. ラッパーシェーダー生成
-                // シェーダー名は元シェーダー内部の "Shader "..."" 宣言の末尾セグメントだけを
-                // 使うと衝突する（例: "Universal Render Pipeline/Lit" と
-                // "Universal Render Pipeline/Particles/Lit" が両方 "Lit" になり、
-                // 生成物が同名 "Omni/Radial/Lit" を名乗って一方が他方を上書き/混同される）。
-                // ソースファイルパスに由来する一意な名前を使う。
-                string uniqueShaderName = GetUniqueShaderName(srcPath);
-                string wrapper = BuildWrapper(uniqueShaderName, properties, hlslBlocks, hlslPaths, srcText);
-                if (WriteGeneratedText(dstPath, wrapper))
+                if (WriteGeneratedText(dstPath, text))
                 {
                     AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
                 }
@@ -163,213 +142,208 @@ namespace Omni.Editor.Manager
             }
         }
 
-        // ── HLSL ブロック抽出 ───────────────────────────────
-
-        private struct HlslBlock
+        /// <summary>先頭の <c>Shader "..."</c> 宣言名だけを差し替えます。</summary>
+        private static string PatchShaderName(string text, string uniqueName)
         {
-            public string PragmaLine;  // #pragma vertex/fragment 行
-            public string Content;    // HLSL コード（#pragma 含む）
-            public string PassTags;   // パスの Tags { } 内の文字列
+            return Regex.Replace(
+                text,
+                "^(\\s*Shader\\s+)\"[^\"]+\"",
+                "$1\"Omni/Radial/" + uniqueName.Replace("$", "$$") + "\"",
+                RegexOptions.Multiline);
         }
 
-        private static List<HlslBlock> ExtractHlslBlocks(string src)
+        /// <summary>Properties ブロックの閉じ括弧の直前へ Radial プロパティを差し込みます。</summary>
+        private static string PatchProperties(string text)
         {
-            var blocks = new List<HlslBlock>();
-            var matches = Regex.Matches(src,
-                @"(HLSLPROGRAM|CGPROGRAM)\s*\n(.*?)\n\s*(ENDHLSL|ENDCG)",
+            int brace = FindBlockStart(text, "Properties");
+            if (brace < 0) return text;
+
+            int end = FindMatchingBrace(text, brace);
+            if (end < 0) return text;
+
+            return text.Insert(end, RadialProperties.TrimEnd() + "\n    ");
+        }
+
+        /// <summary>
+        /// 最初の SubShader の Tags ブロックへ <c>"ScaleSpaceRadial" = "True"</c> を足します。
+        /// <para>
+        /// RadialGlobalRenderSystem はこのタグで「ワープ対象の Renderer」を収集します。
+        /// 原文の他のタグ（特に <c>"RenderPipeline" = "UniversalPipeline"</c>）には一切触りません。
+        /// このタグを落とすと URP が SubShader を非互換と判定し FallbackError（マゼンタ）になります。
+        /// </para>
+        /// </summary>
+        private static string PatchSubShaderTags(string text)
+        {
+            if (text.Contains("ScaleSpaceRadial")) return text;
+
+            Match sub = Regex.Match(text, "SubShader\\s*\\{", RegexOptions.Singleline);
+            if (!sub.Success) return text;
+
+            // SubShader 直下の Tags ブロック（Pass の中の Tags を拾わないよう、
+            // 最初の Pass より手前にあるものだけを対象にする）
+            int passIndex = text.IndexOf("Pass", sub.Index, StringComparison.Ordinal);
+            Match tags = Regex.Match(text.Substring(sub.Index), "Tags\\s*\\{([^}]*)\\}",
                 RegexOptions.Singleline);
 
-            for (int i = 0; i < matches.Count; i++)
+            if (tags.Success && (passIndex < 0 || sub.Index + tags.Index < passIndex))
             {
-                string content = matches[i].Groups[2].Value;
-
-                // #pragma 行を探す
-                string pragmaLine = "";
-                var pragmaMatch = Regex.Match(content,
-                    @"^.*#pragma\s+(vertex|fragment).*$", RegexOptions.Multiline);
-                if (pragmaMatch.Success) pragmaLine = pragmaMatch.Value;
-
-                blocks.Add(new HlslBlock
-                {
-                    PragmaLine = pragmaLine,
-                    Content = content,
-                });
+                int insertAt = sub.Index + tags.Index + tags.Length - 1; // 閉じ '}' の直前
+                return text.Insert(insertAt, " " + RadialTag + " ");
             }
 
-            return blocks;
+            // Tags ブロックが無い SubShader には新規に作る
+            return text.Insert(sub.Index + sub.Length, "\n        Tags { " + RadialTag + " }\n");
         }
 
-        // ── Properties 抽出 ──────────────────────────────────
-
-        private static string ExtractProperties(string src)
+        /// <summary>
+        /// シェーダー自身のフォルダを基準にした相対 include を、絶対パスへ書き換えます。
+        /// <para>
+        /// 生成物は元と別のフォルダに置かれるため、<c>#include "SpeedTree8Passes.hlsl"</c> のような
+        /// 相対指定はそのままでは解決できません（URP では SpeedTree 系・SpatialMapping 系など
+        /// 7 ファイルが該当）。
+        /// </para>
+        /// </summary>
+        private static string RewriteRelativeIncludes(string text, string srcPath)
         {
-            int propBrace = FindBlockStart(src, "Properties");
-            if (propBrace < 0) return "";
+            string srcDir = Path.GetDirectoryName(srcPath)?.Replace('\\', '/');
+            if (string.IsNullOrEmpty(srcDir)) return text;
 
-            int propEnd = FindMatchingBrace(src, propBrace);
-            if (propEnd < 0) return "";
+            return Regex.Replace(
+                text,
+                "(#include(?:_with_pragmas)?\\s*\")([^\"]+)(\")",
+                m =>
+                {
+                    string path = m.Groups[2].Value;
+                    if (path.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase) ||
+                        path.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return m.Value;
+                    }
 
-            string props = src.Substring(propBrace + 1, propEnd - propBrace - 1).Trim();
-            // コメント行を除去
-            props = Regex.Replace(props, @"^\s*//.*$", "", RegexOptions.Multiline);
-            props = props.Trim();
-            return props;
+                    // 元シェーダーの隣に実体がある場合だけ書き換える。
+                    // Unity 組み込みの UnityCG.cginc などは相対ではなくエンジンの
+                    // include パスで解決されるため、書き換えると逆に壊れる。
+                    string combined = NormalizePath(srcDir + "/" + path);
+                    if (!File.Exists(Path.GetFullPath(combined)))
+                    {
+                        return m.Value;
+                    }
+
+                    return m.Groups[1].Value + combined + m.Groups[3].Value;
+                });
         }
 
-        // ── ラッパー構築 ─────────────────────────────────────
+        /// <summary><c>a/b/../c</c> のような相対要素を畳んで正規化します。</summary>
+        private static string NormalizePath(string path)
+        {
+            var parts = new List<string>();
+            foreach (string seg in path.Replace('\\', '/').Split('/'))
+            {
+                if (seg.Length == 0 || seg == ".") continue;
+                if (seg == ".." && parts.Count > 0 && parts[^1] != "..")
+                {
+                    parts.RemoveAt(parts.Count - 1);
+                    continue;
+                }
+                parts.Add(seg);
+            }
+            return string.Join("/", parts);
+        }
 
-        private static string BuildWrapper(
-            string shaderName, string properties,
-            List<HlslBlock> blocks, List<string> hlslPaths, string srcText)
+        /// <summary>
+        /// 各 <c>HLSLPROGRAM</c> ブロックの<b>最後の <c>*Input.hlsl</c> include の直後</b>へ
+        /// RadialVertexInject.hlsl の include を差し込みます。
+        /// <para>
+        /// SRP のパスは「<c>Xxx*Input*.hlsl</c>（この中で Core.hlsl が読まれる）→
+        /// <c>Xxx*Pass*.hlsl</c>（頂点関数を定義）」の順で書かれる慣習があり、
+        /// この位置が「Core.hlsl の後・頂点関数の前」という RadialVertexInject.hlsl の要件を満たします。
+        /// </para>
+        /// <para>
+        /// 「最後の include の直前」ではいけません。例えば URP <c>Unlit.shader</c> の GBuffer パスは
+        /// <c>UnlitInput.hlsl</c> → <c>UnlitGBufferPass.hlsl</c> → <c>GBufferOutputFormat.hlsl</c>
+        /// の順で、最後の include の手前だと<b>頂点関数の定義より後ろ</b>に入ってしまいます。
+        /// </para>
+        /// <para>
+        /// なお位置を外しても<b>コンパイルエラーにはならず、ワープが黙って無効になります</b>
+        /// （RadialVertexInject.hlsl の URP ブロックが <c>UNIVERSAL_PIPELINE_CORE_INCLUDED</c> で
+        /// 守られているため）。そのため <c>*Input.hlsl</c> が見つからないパスは警告を出して
+        /// 気づけるようにしています。
+        /// </para>
+        /// </summary>
+        private static string InjectVertexHook(string text, out int unanchoredPasses)
         {
             var sb = new StringBuilder();
+            int cursor = 0;
+            unanchoredPasses = 0;
 
-            // ヘッダー
-            sb.AppendLine("// <auto-generated>");
-            sb.AppendLine("// Omni Radial ラッパーシェーダー（自動生成）");
-            sb.AppendLine("// 元シェーダー: " + shaderName);
-            sb.AppendLine("// このファイルの HLSL 部分は編集しないでください。");
-            sb.AppendLine("// HLSL コードは同フォルダの *_PassN.hlsl に抽出されています。");
-            sb.AppendLine("// </auto-generated>");
-            sb.AppendLine();
-
-            // Shader 名
-            sb.AppendLine($"Shader \"Omni/Radial/{shaderName}\"");
-            sb.AppendLine("{");
-
-            // Properties
-            sb.AppendLine("    Properties");
-            sb.AppendLine("    {");
-            if (!string.IsNullOrEmpty(properties))
+            foreach (Match program in Regex.Matches(
+                         text, "(HLSLPROGRAM|CGPROGRAM)(.*?)(ENDHLSL|ENDCG)", RegexOptions.Singleline))
             {
-                string[] propLines = properties.Split('\n');
-                for (int i = 0; i < propLines.Length; i++)
+                string body = program.Groups[2].Value;
+
+                sb.Append(text, cursor, program.Index - cursor);
+                cursor = program.Index + program.Length;
+
+                if (ShouldSkipPass(text, program.Index) || body.Contains(VertexInjectPath))
                 {
-                    string line = propLines[i].Trim();
-                    if (!string.IsNullOrEmpty(line))
-                        sb.AppendLine($"        {line}");
+                    sb.Append(program.Value);
+                    continue;
                 }
-            }
-            sb.AppendLine(RadialProperties.TrimEnd());
-            sb.AppendLine("    }");
-            sb.AppendLine();
 
-            // SubShader — 元シェーダーの Tags を引き継ぎ ScaleSpaceRadial を追加
-            string originalTags = ExtractSubShaderTags(srcText);
-            sb.AppendLine("    SubShader");
-            sb.AppendLine("    {");
-            sb.Append("        Tags { ");
-            if (!string.IsNullOrEmpty(originalTags))
-            {
-                sb.Append(originalTags);
-                sb.Append(" ");
-            }
-            sb.AppendLine("\"ScaleSpaceRadial\" = \"True\" }");
-            sb.AppendLine();
+                sb.Append(program.Groups[1].Value);
 
-            // LOD / Cull 等を元から抽出
-            string lod = ExtractSimpleTag(srcText, "LOD");
-            if (!string.IsNullOrEmpty(lod))
-                sb.AppendLine($"        {lod}");
-
-            for (int i = 0; i < blocks.Count; i++)
-            {
-                sb.AppendLine("        Pass");
-                sb.AppendLine("        {");
-
-                // 元パスの Tags と状態を抽出
-                string passTags = ExtractPassState(srcText, i);
-                if (!string.IsNullOrEmpty(passTags))
+                // Core.hlsl を引き込むのは *Input.hlsl なので、その最後の 1 本の直後を狙う。
+                Match anchor = null;
+                foreach (Match inc in Regex.Matches(
+                             body,
+                             "^[^\\S\\n]*#include(?:_with_pragmas)?\\s*\"[^\"]*Input\\.hlsl\"[^\\n]*$",
+                             RegexOptions.Multiline | RegexOptions.IgnoreCase))
                 {
-                    string[] lines = passTags.Split('\n');
-                    for (int j = 0; j < lines.Length; j++)
-                    {
-                        string line = lines[j].Trim();
-                        if (!string.IsNullOrEmpty(line))
-                            sb.AppendLine($"            {line}");
-                    }
+                    anchor = inc;
+                }
+
+                if (anchor == null)
+                {
+                    // 判定できないパスは素通しする（ワープはかからないが壊しもしない）。
+                    sb.Append(body);
+                    unanchoredPasses++;
                 }
                 else
                 {
-                    sb.AppendLine("            Cull Back");
-                    sb.AppendLine("            ZTest LEqual");
-                    sb.AppendLine("            ZWrite On");
+                    int insertAt = anchor.Index + anchor.Length;
+                    sb.Append(body, 0, insertAt);
+                    sb.Append("\n#include \"").Append(VertexInjectPath).Append("\"");
+                    sb.Append(body, insertAt, body.Length - insertAt);
                 }
 
-                sb.AppendLine();
-                sb.AppendLine("            HLSLPROGRAM");
-                sb.AppendLine(WarpDefine);
-                sb.AppendLine();
-
-                // 元の #pragma をコピー
-                string hlslPath = hlslPaths[i];
-                sb.AppendLine($"            #include \"{hlslPath}\"");
-                sb.AppendLine("            ENDHLSL");
-                sb.AppendLine("        }");
-                sb.AppendLine();
+                sb.Append(program.Groups[3].Value);
             }
 
-            sb.AppendLine("    }");  // SubShader
-            sb.AppendLine();
-
-            // Fallback
-            string fallback = ExtractSimpleTag(srcText, "FallBack");
-            if (!string.IsNullOrEmpty(fallback))
-                sb.AppendLine($"    {fallback}");
-            else
-                sb.AppendLine("    FallBack \"Hidden/Universal Render Pipeline/FallbackError\"");
-
-            // CustomEditor（URP Lit の ShaderGUI を引き継ぐ）
-            string customEditor = ExtractSimpleTag(srcText, "CustomEditor");
-            if (!string.IsNullOrEmpty(customEditor))
-                sb.AppendLine($"    {customEditor}");
-
-            sb.AppendLine("}");
-
+            sb.Append(text, cursor, text.Length - cursor);
             return sb.ToString();
         }
 
-        // ── 元シェーダーから情報抽出 ────────────────────────
-
         /// <summary>
-        /// 元シェーダーの SubShader Tags { } 内のキー・バリューを抽出します。
+        /// この HLSLPROGRAM を含む Pass が ShadowCaster / Meta かどうかを、
+        /// 直前に現れる LightMode タグから判定します。
         /// </summary>
-        private static string ExtractSubShaderTags(string src)
+        private static bool ShouldSkipPass(string text, int programIndex)
         {
-            // SubShader { ... Tags { ... } ... } — Tags の { } はネストなし
-            var match = Regex.Match(src,
-                @"SubShader\s*\{.*?Tags\s*\{([^}]*)\}",
-                RegexOptions.Singleline);
-            if (!match.Success) return "";
+            int passStart = text.LastIndexOf("Pass", programIndex, StringComparison.Ordinal);
+            if (passStart < 0) passStart = 0;
 
-            string tagsContent = match.Groups[1].Value.Trim();
-            if (string.IsNullOrEmpty(tagsContent)) return "";
+            string header = text.Substring(passStart, programIndex - passStart);
+            Match lightMode = Regex.Match(header,
+                "\"LightMode\"\\s*=\\s*\"([^\"]+)\"", RegexOptions.Singleline);
 
-            // キー・バリューを抽出し、ScaleSpaceRadial のみ除去する（後段で必ず付け足すため）。
-            // RenderPipeline は除去しない: URPはSubShaderの互換性判定にこのタグを使うため、
-            // 落とすとSubShaderが非互換とみなされFallbackError（単色ピンク）に落ちる。
-            var filtered = new System.Text.StringBuilder();
-            var pairRegex = Regex.Matches(tagsContent,
-                @"""([^""]+)""\s*=\s*""([^""]*)""");
-            for (int i = 0; i < pairRegex.Count; i++)
-            {
-                string key = pairRegex[i].Groups[1].Value.Trim();
-                string value = pairRegex[i].Groups[2].Value.Trim();
-                if (key.Equals("ScaleSpaceRadial", StringComparison.OrdinalIgnoreCase)) continue;
-
-                if (filtered.Length > 0) filtered.Append(" ");
-                filtered.Append($"\"{key}\" = \"{value}\"");
-            }
-
-            return filtered.ToString();
+            return lightMode.Success && s_SkipLightModes.Contains(lightMode.Groups[1].Value.Trim());
         }
 
         /// <summary>
-        /// ソースファイルパスに由来する一意なシェーダー名を生成します
-        /// （"Packages/" / "Assets/" プレフィックスと拡張子を除いたパス）。
-        /// 元シェーダー内部の宣言名（末尾セグメントのみ）を使うと、
-        /// 異なるフォルダの同名シェーダー（例: Lit と Particles/Lit）が
-        /// 衝突して同じ "Omni/Radial/X" 名を名乗ってしまう。
+        /// ソースパス由来の一意なシェーダー名を作ります。
+        /// 元シェーダー内部の宣言名の末尾だけを使うと、異なるフォルダの同名シェーダー
+        /// （例: <c>Lit</c> と <c>Particles/Lit</c>）が同じ <c>Omni/Radial/Lit</c> を取り合って
+        /// 一方が他方を上書きしてしまいます。
         /// </summary>
         private static string GetUniqueShaderName(string srcPath)
         {
@@ -386,47 +360,7 @@ namespace Omni.Editor.Manager
             return path;
         }
 
-        private static string ExtractSimpleTag(string src, string tagName)
-        {
-            var match = Regex.Match(src, $@"^\s*{tagName}\s+.+$", RegexOptions.Multiline);
-            return match.Success ? match.Value.Trim() : "";
-        }
-
-        private static string ExtractPassState(string src, int passIndex)
-        {
-            // 各 Pass の Tags { }, Cull, ZTest, ZWrite 等を抽出
-            var passMatches = Regex.Matches(src,
-                @"Pass\s*\{([^}]*(?:\{[^}]*\}[^}]*)*)\}",
-                RegexOptions.Singleline);
-            // 上記はネストが不完全。簡易版: Pass { ... } の外側だけ
-            // 実用的には、HLSLPROGRAM の位置でパスを数えて前後の状態行を拾う
-
-            var hlslMatches = Regex.Matches(src,
-                @"(HLSLPROGRAM|CGPROGRAM)", RegexOptions.Multiline);
-            if (passIndex >= hlslMatches.Count) return "";
-
-            int hlslPos = hlslMatches[passIndex].Index;
-
-            // この HLSLPROGRAM より前で、直前の Pass { から Cull/ZTest/ZWrite/ColorMask/Stencil 等を
-            string before = src.Substring(0, hlslPos);
-            int passStart = before.LastIndexOf("Pass", StringComparison.Ordinal);
-            if (passStart < 0) return "";
-
-            string passHeader = before.Substring(passStart);
-            var stateLines = new List<string>();
-            var stateRegex = new Regex(@"^\s*(Cull|ZTest|ZWrite|ZClip|ColorMask|Stencil)\s+.+$",
-                RegexOptions.Multiline);
-            var sm = stateRegex.Matches(passHeader);
-            for (int i = 0; i < sm.Count; i++)
-                stateLines.Add(sm[i].Value);
-
-            return string.Join("\n", stateLines);
-        }
-
-        private static bool CopyGeneratedFile(string sourcePath, string destinationPath)
-        {
-            return WriteGeneratedText(destinationPath, File.ReadAllText(Path.GetFullPath(sourcePath)));
-        }
+        // ── ファイル入出力 ───────────────────────────────────
 
         private static bool WriteGeneratedText(string assetPath, string content)
         {
@@ -458,10 +392,9 @@ namespace Omni.Editor.Manager
 
         private static int FindBlockStart(string src, string blockName)
         {
-            int nameIdx = src.IndexOf(blockName, StringComparison.OrdinalIgnoreCase);
-            if (nameIdx < 0) return -1;
-            int brace = src.IndexOf('{', nameIdx);
-            return brace;
+            Match m = Regex.Match(src, "\\b" + Regex.Escape(blockName) + "\\b");
+            if (!m.Success) return -1;
+            return src.IndexOf('{', m.Index);
         }
 
         private static int FindMatchingBrace(string src, int openBracePos)

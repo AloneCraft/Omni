@@ -24,16 +24,6 @@ namespace Omni.Converter
     public static class RadialMaterialConverter
     {
         private const string OmniOutputRoot = "Assets/Omni";
-        private const string RadialLitShaderName = "Omni/RadialGlobalLit";
-
-        // RadialGlobalLit フォールバック対象（ラッパー未生成時の互換用）
-        private static readonly HashSet<string> s_StandardShaders = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "Universal Render Pipeline/Lit",
-            "Universal Render Pipeline/Simple Lit",
-            "Universal Render Pipeline/Baked Lit",
-            "Universal Render Pipeline/Complex Lit",
-        };
 
         /// <summary>
         /// 指定フォルダ配下の全マテリアルを列挙します（<c>Assets/Omni/</c> 配下は除外）。
@@ -359,92 +349,46 @@ namespace Omni.Converter
 
         /// <summary>
         /// マテリアルのシェーダーに対応する Radial 版シェーダーを解決します。
-        /// 全シェーダーをラッパー方式で一般化し、Properties ブロックの一致を保証します。
+        /// <para>
+        /// 解決は<b>元アセットパス由来の一意な出力先</b>（<see cref="GetOmniOutputPath"/>）のみで行います。
+        /// <c>Shader.Find(名前)</c> は生成物どうしの名前衝突（例: <c>Lit</c> と <c>Particles/Lit</c> が
+        /// どちらも内部名 <c>Lit</c> になり <c>Omni/Radial/Lit</c> を取り合う）に弱いため使いません。
+        /// </para>
+        /// <para>
+        /// URP 標準 Lit 系を <c>RadialGlobalLit.shader</c> のコピーへ差し替える特別扱いは廃止しました。
+        /// あれは SimpleLit / BakedLit / ComplexLit を一律 Lit の見た目へ潰してしまうためです。
+        /// 現在は全シェーダーが「原文を複製して頂点フックだけ注入する」共通経路を通ります。
+        /// </para>
         /// </summary>
         private static Shader ResolveRadialShader(Shader srcShader)
         {
             if (srcShader == null) return null;
 
-            string shaderName = srcShader.name;
             string srcPath = AssetDatabase.GetAssetPath(srcShader);
+            if (string.IsNullOrEmpty(srcPath)) return null;
 
-            // ShaderGraph → Omni 出力先の変換済み .shadergraph を探す
-            if (!string.IsNullOrEmpty(srcPath) &&
-                srcPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+            // StencilOnly だけは手書きの Radial 版を用意してある
+            if (Path.GetFileNameWithoutExtension(srcPath)
+                    .Equals("StencilOnly", StringComparison.OrdinalIgnoreCase))
             {
-                string omniPath = GetOmniOutputPath(srcPath);
-                var radialShader = AssetDatabase.LoadAssetAtPath<Shader>(omniPath);
-                if (radialShader == null)
-                {
-                    // ShaderGraph??????????Unity/ShaderGraph?????
-                    // ?????????????????Shader??????
-                    var subAssets = AssetDatabase.LoadAllAssetsAtPath(omniPath);
-                    for (int i = 0; i < subAssets.Length; i++)
-                    {
-                        if (subAssets[i] is Shader shader)
-                        {
-                            radialShader = shader;
-                            break;
-                        }
-                    }
-                }
-                if (radialShader != null) return radialShader;
+                var stencilShader = AssetDatabase.LoadAssetAtPath<Shader>(
+                    "Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader");
+                if (stencilShader != null) return stencilShader;
             }
 
-            // 全 .shader をラッパー方式で解決（URP標準含む）
-            if (!string.IsNullOrEmpty(srcPath) &&
-                srcPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+            string omniPath = GetOmniOutputPath(srcPath);
+
+            var radialShader = AssetDatabase.LoadAssetAtPath<Shader>(omniPath);
+            if (radialShader != null) return radialShader;
+
+            // .shadergraph は Shader 本体がサブアセットとしてぶら下がる
+            Object[] subAssets = AssetDatabase.LoadAllAssetsAtPath(omniPath);
+            for (int i = 0; i < subAssets.Length; i++)
             {
-                string srcName = Path.GetFileNameWithoutExtension(srcPath);
-                if (s_StandardShaders.Contains(shaderName))
-                {
-                    var standardRadialShader = FindGeneratedStandardAlias(shaderName);
-                    if (standardRadialShader != null) return standardRadialShader;
-                    var fallbackRadialShader = Shader.Find(RadialLitShaderName);
-                    if (fallbackRadialShader != null) return fallbackRadialShader;
-                }
-                if (srcName.Equals("StencilOnly", StringComparison.OrdinalIgnoreCase))
-                {
-                    var stencilShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader");
-                    if (stencilShader != null) return stencilShader;
-                }
-
-                // Shader.Find(name) は生成物どうしの名前衝突（例: "Lit" と "Particles/Lit" が
-                // どちらも内部名 "Lit" になり "Omni/Radial/Lit" を取り合う）に弱い。
-                // GetOmniOutputPath は元パスから出力先を一意に導出するため、
-                // アセットパスで直接ロードして衝突を避ける。
-                string wrapperPath = GetOmniOutputPath(srcPath);
-                var wrapperShaderByPath = AssetDatabase.LoadAssetAtPath<Shader>(wrapperPath);
-                if (wrapperShaderByPath != null) return wrapperShaderByPath;
-
-                string wrapperName = $"Omni/Radial/{srcName}";
-                var wrapperShader = Shader.Find(wrapperName);
-                if (wrapperShader != null) return wrapperShader;
+                if (subAssets[i] is Shader shader) return shader;
             }
-
-        // Built-in URP shaders have no AssetDatabase path. Prefer the generated
-        // standard alias so the material keeps the copied Lit property surface.
-        if (s_StandardShaders.Contains(shaderName))
-        {
-            Shader alias = FindGeneratedStandardAlias(shaderName);
-            return alias != null ? alias : Shader.Find(RadialLitShaderName);
-        }
 
             return null;
-        }
-
-        private static Shader FindGeneratedStandardAlias(string shaderName)
-        {
-            string aliasName = shaderName switch
-            {
-                "Universal Render Pipeline/Lit" => "Omni/Radial/Lit",
-                "Universal Render Pipeline/Simple Lit" => "Omni/Radial/SimpleLit",
-                "Universal Render Pipeline/Baked Lit" => "Omni/Radial/BakedLit",
-                "Universal Render Pipeline/Complex Lit" => "Omni/Radial/ComplexLit",
-                _ => null,
-            };
-
-            return string.IsNullOrEmpty(aliasName) ? null : Shader.Find(aliasName);
         }
         /// <summary>
         /// <c>Assets/Omni/Generated/</c> 配下のパスは変換対象外です（自分自身の出力先のため）。

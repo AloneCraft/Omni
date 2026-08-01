@@ -25,6 +25,7 @@ namespace Omni.Editor.Manager
             ValidateMaterials(issues);
             ValidateProjectSettings(issues);
             ValidateRadialBake(issues);
+            OmniShaderErrorChecker.AppendIssues(issues);
             return issues;
         }
 

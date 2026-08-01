@@ -50,7 +50,7 @@ namespace Omni.Editor.Manager
             m_Summary = OmniSceneScanner.CollectSummary();
             m_MaterialEntries = m_ScanScope == 0
                 ? OmniMaterialScanner.ScanUsedInActiveScene()
-                : OmniMaterialScanner.Scan("Assets");
+                : OmniMaterialScanner.Scan(OmniMaterialScanner.DefaultScanRoots);
             m_LastRefreshTime = Time.realtimeSinceStartup;
         }
 

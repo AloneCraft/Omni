@@ -35,7 +35,7 @@ namespace Omni.Editor.Manager
         {
             m_Entries = m_ScanScope == 0
                 ? OmniShaderScanner.ScanUsedInScene()
-                : OmniShaderScanner.Scan("Assets");
+                : OmniShaderScanner.Scan(OmniShaderScanner.DefaultScanRoots);
             m_LastRefreshTime = Time.realtimeSinceStartup;
         }
 
@@ -63,6 +63,16 @@ namespace Omni.Editor.Manager
 
                 if (GUILayout.Button("不足を生成", EditorStyles.toolbarButton, GUILayout.Width(64f)))
                     GenerateMissing();
+
+                if (GUILayout.Button(
+                        new GUIContent("SRP全生成",
+                            "URP等のSRPパッケージが持つシェーダーを、内部用(Hidden/)を除いて" +
+                            "まとめてRadial対応版へ変換します。あらかじめ全部揃えておくと、" +
+                            "シーンにマテリアルを足したときの生成漏れ（マゼンタ化）が起きません。"),
+                        EditorStyles.toolbarButton, GUILayout.Width(70f)))
+                {
+                    GenerateAllSrpShaders();
+                }
 
                 int newScope = GUILayout.Toolbar(m_ScanScope,
                     new[] { "シーン使用中", "Assets全体" });
@@ -353,6 +363,29 @@ namespace Omni.Editor.Manager
             }
             AssetDatabase.Refresh();
             AppendLog($"完了: {count}/{m_Entries.Count} 件");
+            Refresh();
+        }
+
+        private void GenerateAllSrpShaders()
+        {
+            (int generated, int skipped, List<string> failed) =
+                OmniSrpShaderBatchGenerator.GenerateAll();
+
+            AppendLog($"SRP全生成: 生成 {generated}件, Hidden等スキップ {skipped}件, 失敗 {failed.Count}件");
+            for (int i = 0; i < failed.Count; i++)
+                AppendLog("  失敗: " + failed[i]);
+
+            List<OmniShaderErrorChecker.ShaderError> errors = OmniShaderErrorChecker.CollectErrors();
+            if (errors.Count == 0)
+            {
+                AppendLog("生成シェーダーのコンパイルエラー: 0件");
+            }
+            else
+            {
+                AppendLog($"⚠ 生成シェーダーのコンパイルエラー {errors.Count}件（詳細はConsole）");
+                OmniShaderErrorChecker.RunAndLog();
+            }
+
             Refresh();
         }
 
