@@ -1,3 +1,5 @@
+using UnityEditor;
+
 namespace Omni.Editor.Manager
 {
     /// <summary>
@@ -20,5 +22,8 @@ namespace Omni.Editor.Manager
 
         /// <summary>表示データを再読み込みします。</summary>
         void Refresh();
+
+        /// <summary>ホストウィンドウを設定します。即時再描画用です。</summary>
+        void SetHostWindow(EditorWindow window);
     }
 }

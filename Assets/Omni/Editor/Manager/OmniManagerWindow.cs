@@ -35,6 +35,7 @@ namespace Omni.Editor.Manager
             // 全タブを初期化
             for (int i = 0; i < m_Tabs.Length; i++)
             {
+                m_Tabs[i].SetHostWindow(this);
                 m_Tabs[i].OnEnable();
             }
         }

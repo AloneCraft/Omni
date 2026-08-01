@@ -29,12 +29,14 @@ namespace Omni.Editor.Manager
         private bool m_RadialApplied;
 
         // 列幅
-        private float m_ColStatusWidth = 70f;
+        private float m_ColStatusWidth = 110f;
         private float m_ColMaterialWidth = 180f;
-        private float m_ColShaderWidth = 160f;
+        private float m_ColRelPathWidth = 280f;
         private float m_ColUsageWidth = 50f;
-        private float m_ColActionWidth = 110f;
         private int m_SelectedMaterialIndex = -1;
+        private EditorWindow m_HostWindow;
+
+        public void SetHostWindow(EditorWindow window) => m_HostWindow = window;
 
         public void OnEnable()
         {
@@ -241,10 +243,8 @@ namespace Omni.Editor.Manager
             {
                 DrawResizableHeader("状態", ref m_ColStatusWidth);
                 DrawResizableHeader("元マテリアル", ref m_ColMaterialWidth);
-                DrawResizableHeader("シェーダー", ref m_ColShaderWidth);
+                DrawResizableHeader("相対パス", ref m_ColRelPathWidth);
                 DrawResizableHeader("使用数", ref m_ColUsageWidth);
-                GUILayout.FlexibleSpace();
-                EditorGUILayout.LabelField("操作", GUILayout.Width(m_ColActionWidth));
             }
 
             m_MaterialScrollPos = EditorGUILayout.BeginScrollView(
@@ -306,19 +306,9 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 指定されたオブジェクトを選択せずに固定インスペクター（Property Editor）で開きます。
-        /// Hierarchy の選択は変更されません。
-        /// </summary>
-        private static void OpenLockedInspector(Object target)
-        {
-            if (target == null) return;
-            EditorUtility.OpenPropertyEditor(target);
-        }
-
-        /// <summary>
         /// 対象オブジェクトを Ping（Project ウィンドウでハイライト）します。選択は変更しません。
         /// </summary>
-        private static void PingObject(Object target)
+        private static void PingObject(UnityEngine.Object target)
         {
             if (target == null) return;
             EditorGUIUtility.PingObject(target);
@@ -335,18 +325,17 @@ namespace Omni.Editor.Manager
                 GUILayout.Height(rowHeight));
             EditorGUI.DrawRect(rowRect, bgColor);
 
-            // クリックで行選択
+            // クリックで行選択（即時再描画でラグをなくす）
             // ダブルクリック: 元マテリアルと Omni マテリアルの両方を固定インスペクターで開く
             if (Event.current.type == EventType.MouseDown && rowRect.Contains(Event.current.mousePosition))
             {
                 m_SelectedMaterialIndex = index;
+                m_HostWindow?.Repaint();
                 if (Event.current.clickCount >= 2)
                 {
-                    // 固定インスペクターで両方を開く（Hierarchy 選択は変更しない）
-                    OpenLockedInspector(entry.SourceMaterial);
-                    OpenLockedInspector(entry.OmniMaterial);
+                    OmniDockedInspector.OpenSideBySide(
+                        entry.SourceMaterial, entry.OmniMaterial, m_HostWindow);
                 }
-                // ボタンがイベントを受け取れるよう Use() は呼ばない
             }
 
             var compactStyle = new GUIStyle(GUI.skin.label)
@@ -355,13 +344,55 @@ namespace Omni.Editor.Manager
                 alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(2, 2, 0, 0),
             };
+            var btnStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 12,
+                padding = new RectOffset(2, 2, 0, 0),
+            };
 
-            Color statusColor = GetStatusColor(entry.Status);
-            compactStyle.normal.textColor = statusColor;
-            EditorGUILayout.LabelField(GetStatusLabel(entry.Status), compactStyle,
-                GUILayout.Width(m_ColStatusWidth), GUILayout.Height(rowHeight));
+            // ── 列1: 状態（ステータス + 生成ボタン） ──
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(m_ColStatusWidth), GUILayout.Height(rowHeight)))
+            {
+                Color statusColor = GetStatusColor(entry.Status);
+                compactStyle.normal.textColor = statusColor;
+                EditorGUILayout.LabelField(GetStatusLabel(entry.Status), compactStyle,
+                    GUILayout.Width(42f), GUILayout.Height(rowHeight));
 
-            // 元マテリアル: リンク（クリックで Ping）
+                if (entry.Status == MaterialStatus.NotGenerated || entry.Status == MaterialStatus.MissingOmni)
+                {
+                    if (GUILayout.Button("生成", btnStyle, GUILayout.Width(36f), GUILayout.Height(16f)))
+                    {
+                        m_SelectedMaterialIndex = index;
+                        Material result = OmniMaterialGenerator.Generate(entry.SourceMaterial);
+                        AppendLog(result != null
+                            ? $"生成: {entry.SourcePath} → {entry.OmniPath}"
+                            : $"生成失敗: {entry.SourcePath}");
+                        Refresh();
+                    }
+                }
+                else if (entry.Status == MaterialStatus.Generated || entry.Status == MaterialStatus.UpToDate)
+                {
+                    if (GUILayout.Button("生成", btnStyle, GUILayout.Width(36f), GUILayout.Height(16f)))
+                    {
+                        m_SelectedMaterialIndex = index;
+                        if (!OmniManagerUserSettings.ShowConfirmDialogs ||
+                            EditorUtility.DisplayDialog("上書き生成",
+                                $"既存の Omni マテリアルを上書きします。\n{entry.OmniPath}", "実行", "キャンセル"))
+                        {
+                            OmniMaterialGenerator.Regenerate(entry.SourceMaterial);
+                            AppendLog($"生成: {entry.SourcePath}");
+                            Refresh();
+                        }
+                    }
+                }
+                else if (entry.Status == MaterialStatus.UnsupportedShader)
+                {
+                    compactStyle.normal.textColor = Color.white;
+                    EditorGUILayout.LabelField("非対応", compactStyle, GUILayout.Width(44f));
+                }
+            }
+
+            // ── 列2: 元マテリアル名（リンク） ──
             var linkStyle = new GUIStyle(EditorStyles.linkLabel)
             {
                 fontSize = 14,
@@ -377,82 +408,42 @@ namespace Omni.Editor.Manager
                 PingObject(entry.SourceMaterial);
             }
 
-            // [元] [先] ボタン — マテリアル名のすぐ隣に配置
-            var navBtnStyle = new GUIStyle(GUI.skin.button)
+            // ── 列3: 相対パス（[元] [先] + パス） ──
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(m_ColRelPathWidth), GUILayout.Height(rowHeight)))
             {
-                fontSize = 13,
-                padding = new RectOffset(1, 1, 0, 0),
-            };
-
-            bool hasSource = entry.SourceMaterial != null;
-            GUI.enabled = hasSource;
-            if (GUILayout.Button(new GUIContent("元", "元マテリアルを Project でハイライト"),
-                navBtnStyle, GUILayout.Width(26f), GUILayout.Height(16f)))
-            {
-                m_SelectedMaterialIndex = index;
-                PingObject(entry.SourceMaterial);
-            }
-
-            bool hasOmni = entry.OmniMaterial != null;
-            GUI.enabled = hasOmni;
-            if (GUILayout.Button(new GUIContent("先", "変換先の Omni マテリアルを Project でハイライト"),
-                navBtnStyle, GUILayout.Width(26f), GUILayout.Height(16f)))
-            {
-                m_SelectedMaterialIndex = index;
-                PingObject(entry.OmniMaterial);
-            }
-            GUI.enabled = true;
-
-            compactStyle.normal.textColor = Color.white;
-            EditorGUILayout.LabelField(entry.ShaderName, compactStyle,
-                GUILayout.Width(m_ColShaderWidth), GUILayout.Height(rowHeight));
-            EditorGUILayout.LabelField(entry.SceneUsageCount.ToString(), compactStyle,
-                GUILayout.Width(m_ColUsageWidth), GUILayout.Height(rowHeight));
-            GUILayout.FlexibleSpace();
-
-            // 操作ボタン: [生成]
-            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(m_ColActionWidth),
-                GUILayout.Height(rowHeight)))
-            {
-                var btnStyle = new GUIStyle(GUI.skin.button)
+                var navBtnStyle = new GUIStyle(GUI.skin.button)
                 {
-                    fontSize = 13,
+                    fontSize = 12,
                     padding = new RectOffset(1, 1, 0, 0),
                 };
 
-                // [生成] ボタン
-                if (entry.Status == MaterialStatus.NotGenerated || entry.Status == MaterialStatus.MissingOmni)
+                bool hasSource = entry.SourceMaterial != null;
+                GUI.enabled = hasSource;
+                if (GUILayout.Button(new GUIContent("元", "元マテリアルを Project でハイライト"),
+                    navBtnStyle, GUILayout.Width(24f), GUILayout.Height(15f)))
                 {
-                    if (GUILayout.Button("生成", btnStyle, GUILayout.Width(38f), GUILayout.Height(16f)))
-                    {
-                        m_SelectedMaterialIndex = index;
-                        Material result = OmniMaterialGenerator.Generate(entry.SourceMaterial);
-                        AppendLog(result != null
-                            ? $"生成: {entry.SourcePath} → {entry.OmniPath}"
-                            : $"生成失敗: {entry.SourcePath}");
-                        Refresh();
-                    }
+                    m_SelectedMaterialIndex = index;
+                    PingObject(entry.SourceMaterial);
                 }
-                else if (entry.Status == MaterialStatus.Generated || entry.Status == MaterialStatus.UpToDate)
+
+                bool hasOmni = entry.OmniMaterial != null;
+                GUI.enabled = hasOmni;
+                if (GUILayout.Button(new GUIContent("先", "変換先マテリアルを Project でハイライト"),
+                    navBtnStyle, GUILayout.Width(24f), GUILayout.Height(15f)))
                 {
-                    if (GUILayout.Button("生成", btnStyle, GUILayout.Width(38f), GUILayout.Height(16f)))
-                    {
-                        m_SelectedMaterialIndex = index;
-                        if (!OmniManagerUserSettings.ShowConfirmDialogs ||
-                            EditorUtility.DisplayDialog("上書き生成",
-                                $"既存の Omni マテリアルを上書きします。\n{entry.OmniPath}", "実行", "キャンセル"))
-                        {
-                            OmniMaterialGenerator.Regenerate(entry.SourceMaterial);
-                            AppendLog($"生成: {entry.SourcePath}");
-                            Refresh();
-                        }
-                    }
+                    m_SelectedMaterialIndex = index;
+                    PingObject(entry.OmniMaterial);
                 }
-                else if (entry.Status == MaterialStatus.UnsupportedShader)
-                {
-                    EditorGUILayout.LabelField("非対応", compactStyle, GUILayout.Width(44f));
-                }
+                GUI.enabled = true;
+
+                compactStyle.normal.textColor = Color.white;
+                EditorGUILayout.LabelField(entry.SourcePath, compactStyle, GUILayout.Height(rowHeight));
             }
+
+            // ── 列4: 使用数 ──
+            compactStyle.normal.textColor = Color.white;
+            EditorGUILayout.LabelField(entry.SceneUsageCount.ToString(), compactStyle,
+                GUILayout.Width(m_ColUsageWidth), GUILayout.Height(rowHeight));
 
             EditorGUILayout.EndHorizontal();
         }
