@@ -23,7 +23,7 @@ namespace Omni.Editor.Manager
         private string m_Log = "";
         private string m_SearchFilter = "";
         private bool m_ShowOnlyMissing;
-        private int m_ScanScope;       // 0 = シーン内のみ, 1 = すべて
+        private int m_ScanScope;       // 0 = シーン使用中, 1 = Assets全体
         private int m_DisplayMode;     // 0 = 元のマテリアル, 1 = 放射マテリアル
         private float m_LastRefreshTime;
         private bool m_RadialApplied;
@@ -95,7 +95,7 @@ namespace Omni.Editor.Manager
                     SettingsService.OpenProjectSettings("Project/Omni");
 
                 int newScope = GUILayout.Toolbar(m_ScanScope,
-                    new[] { "シーン内のみ", "すべて" });
+                    new[] { "シーン使用中", "Assets全体" });
                 if (newScope != m_ScanScope)
                 {
                     m_ScanScope = newScope;
