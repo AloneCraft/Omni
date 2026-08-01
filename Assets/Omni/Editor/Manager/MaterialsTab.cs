@@ -145,6 +145,9 @@ namespace Omni.Editor.Manager
 
         private void DrawDisplayModeBar()
         {
+            // Play モード中はシーン保存ができないため無効化
+            if (EditorApplication.isPlaying) return;
+
             bool hasAllOmni = AllGenerated();
             bool canRevert = m_RadialApplied;
 
