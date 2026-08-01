@@ -184,6 +184,14 @@ namespace Omni.Converter
                 Debug.Log($"[RadialConverter] 放射シェーダー未生成: {material.shader?.name} → 元シェーダーのままコピー");
             }
 
+            // LitShader 等の ShaderGUI は、どのテクスチャスロットが埋まっているかに応じて
+            // _NORMALMAP / _METALLICSPECGLOSSMAP / _EMISSION 等のキーワードを自動管理するが、
+            // スクリプトからの生成ではその処理が一切走らない。ラッパー側は元シェーダーと
+            // 同じキーワード名を使うよう設計されているため、元マテリアルのキーワード状態を
+            // そのまま転写すれば、インスペクターを一度も開かなくても正しい見た目
+            // （マテリアルプレビュー含む）になる。
+            radialMat.shaderKeywords = material.shaderKeywords;
+
             EditorUtility.SetDirty(radialMat);
             AssetDatabase.SaveAssetIfDirty(radialMat);
 
