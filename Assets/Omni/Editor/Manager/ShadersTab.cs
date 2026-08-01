@@ -210,10 +210,19 @@ namespace Omni.Editor.Manager
 
                 if (Event.current.clickCount >= 2)
                 {
-                    var srcObj = AssetDatabase.LoadAssetAtPath<Shader>(entry.SourcePath);
-                    var omniObj = AssetDatabase.LoadAssetAtPath<Shader>(entry.OmniPath);
-                    bool srcText = entry.SourcePath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase);
-                    bool omniText = entry.OmniPath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase);
+                    // .shader → Property Editor,  .shadergraph/.hlsl → AssetDatabase.OpenAsset
+                    bool srcIsSg = entry.SourcePath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
+                    bool omniIsSg = entry.OmniPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
+                    bool srcText = entry.SourcePath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) || srcIsSg;
+                    bool omniText = entry.OmniPath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) || omniIsSg;
+
+                    var srcObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(entry.SourcePath);
+                    var omniObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(entry.OmniPath);
+                    if (omniObj == null && !string.IsNullOrEmpty(entry.OmniPath))
+                    {
+                        // 未生成またはインポートエラー → ソースのみ開く
+                        Debug.LogWarning($"[ShadersTab] Omni シェーダー未生成: {entry.OmniPath}");
+                    }
                     OmniDockedInspector.OpenSideBySide(srcObj, omniObj, m_HostWindow, srcText, omniText);
                 }
             }

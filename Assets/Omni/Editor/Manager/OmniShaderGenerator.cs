@@ -46,7 +46,15 @@ namespace Omni.Editor.Manager
             EnsureDir(dstPath);
             try
             {
+                // 1. まずコピー
                 File.Copy(Path.GetFullPath(srcPath), Path.GetFullPath(dstPath), overwrite: true);
+
+                // 2. 注入（インポート前にファイルを編集）
+                OmniShaderGraphInjector.InjectRadialWarp(dstPath);
+
+                // 3. 注入完了後にインポート
+                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+
                 return dstPath;
             }
             catch (Exception ex)
