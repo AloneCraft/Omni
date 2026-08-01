@@ -26,7 +26,7 @@ namespace Omni.Converter
         private const string OmniOutputRoot = "Assets/Omni";
         private const string RadialLitShaderName = "Omni/RadialGlobalLit";
 
-        // URP 標準シェーダー → RadialLit へ差し替え
+        // RadialGlobalLit フォールバック対象（ラッパー未生成時の互換用）
         private static readonly HashSet<string> s_StandardShaders = new(StringComparer.OrdinalIgnoreCase)
         {
             "Universal Render Pipeline/Lit",
@@ -276,19 +276,13 @@ namespace Omni.Converter
 
         /// <summary>
         /// マテリアルのシェーダーに対応する Radial 版シェーダーを解決します。
+        /// 全シェーダーをラッパー方式で一般化し、Properties ブロックの一致を保証します。
         /// </summary>
         private static Shader ResolveRadialShader(Shader srcShader)
         {
             if (srcShader == null) return null;
 
             string shaderName = srcShader.name;
-
-            // URP 標準シェーダー → RadialGlobalLit
-            if (s_StandardShaders.Contains(shaderName))
-            {
-                return Shader.Find(RadialLitShaderName);
-            }
-
             string srcPath = AssetDatabase.GetAssetPath(srcShader);
 
             // ShaderGraph → Omni 出力先の変換済み .shadergraph を探す
@@ -300,7 +294,7 @@ namespace Omni.Converter
                 if (radialShader != null) return radialShader;
             }
 
-            // カスタムシェーダー → ラッパーを Shader.Find で名前解決
+            // 全 .shader をラッパー方式で解決（URP標準含む）
             if (!string.IsNullOrEmpty(srcPath) &&
                 srcPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
             {
@@ -308,6 +302,12 @@ namespace Omni.Converter
                 string wrapperName = $"Omni/Radial/{srcName}";
                 var wrapperShader = Shader.Find(wrapperName);
                 if (wrapperShader != null) return wrapperShader;
+            }
+
+            // フォールバック: URP 標準シェーダーかつラッパー未生成 → RadialGlobalLit
+            if (s_StandardShaders.Contains(shaderName))
+            {
+                return Shader.Find(RadialLitShaderName);
             }
 
             return null;

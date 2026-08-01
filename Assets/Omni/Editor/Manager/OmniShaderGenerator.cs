@@ -197,11 +197,17 @@ namespace Omni.Editor.Manager
             sb.AppendLine("    }");
             sb.AppendLine();
 
-            // SubShader
+            // SubShader — 元シェーダーの Tags を引き継ぎ ScaleSpaceRadial を追加
+            string originalTags = ExtractSubShaderTags(srcText);
             sb.AppendLine("    SubShader");
             sb.AppendLine("    {");
-            sb.AppendLine("        Tags { \"RenderPipeline\" = \"UniversalPipeline\"");
-            sb.AppendLine("               \"ScaleSpaceRadial\" = \"True\" }");
+            sb.Append("        Tags { ");
+            if (!string.IsNullOrEmpty(originalTags))
+            {
+                sb.Append(originalTags);
+                sb.Append(" ");
+            }
+            sb.AppendLine("\"ScaleSpaceRadial\" = \"True\" }");
             sb.AppendLine();
 
             // LOD / Cull 等を元から抽出
@@ -256,12 +262,49 @@ namespace Omni.Editor.Manager
             else
                 sb.AppendLine("    FallBack \"Hidden/Universal Render Pipeline/FallbackError\"");
 
+            // CustomEditor（URP Lit の ShaderGUI を引き継ぐ）
+            string customEditor = ExtractSimpleTag(srcText, "CustomEditor");
+            if (!string.IsNullOrEmpty(customEditor))
+                sb.AppendLine($"    {customEditor}");
+
             sb.AppendLine("}");
 
             return sb.ToString();
         }
 
         // ── 元シェーダーから情報抽出 ────────────────────────
+
+        /// <summary>
+        /// 元シェーダーの SubShader Tags { } 内のキー・バリューを抽出します。
+        /// </summary>
+        private static string ExtractSubShaderTags(string src)
+        {
+            // SubShader { ... Tags { ... } ... } — Tags の { } はネストなし
+            var match = Regex.Match(src,
+                @"SubShader\s*\{.*?Tags\s*\{([^}]*)\}",
+                RegexOptions.Singleline);
+            if (!match.Success) return "";
+
+            string tagsContent = match.Groups[1].Value.Trim();
+            if (string.IsNullOrEmpty(tagsContent)) return "";
+
+            // キー・バリューを抽出し、ScaleSpaceRadial と RenderPipeline を除去
+            var filtered = new System.Text.StringBuilder();
+            var pairRegex = Regex.Matches(tagsContent,
+                @"""([^""]+)""\s*=\s*""([^""]*)""");
+            for (int i = 0; i < pairRegex.Count; i++)
+            {
+                string key = pairRegex[i].Groups[1].Value.Trim();
+                string value = pairRegex[i].Groups[2].Value.Trim();
+                if (key.Equals("ScaleSpaceRadial", StringComparison.OrdinalIgnoreCase)) continue;
+                if (key.Equals("RenderPipeline", StringComparison.OrdinalIgnoreCase)) continue;
+
+                if (filtered.Length > 0) filtered.Append(" ");
+                filtered.Append($"\"{key}\" = \"{value}\"");
+            }
+
+            return filtered.ToString();
+        }
 
         private static string ExtractShaderName(string src, string baseName)
         {
