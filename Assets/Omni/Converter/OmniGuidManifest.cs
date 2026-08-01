@@ -23,7 +23,7 @@ namespace Omni.Converter
     /// 先に書き込むことで、フォルダを丸ごと消して作り直しても GUID が再現されるようにします。
     /// </para>
     /// </summary>
-    internal static class OmniGuidManifest
+    public static class OmniGuidManifest
     {
         private const string ManifestPath = "Assets/Omni/Generated.manifest.json";
 

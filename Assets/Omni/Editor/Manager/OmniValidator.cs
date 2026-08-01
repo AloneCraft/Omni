@@ -1,9 +1,12 @@
 using System.Collections.Generic;
+using Omni;
+using Omni.Bake;
 using Omni.Core;
 using ScaleSpace;
 using UnityEditor;
 using UnityEngine;
 using UnityEditor.SceneManagement;
+using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Manager
 {
@@ -21,6 +24,7 @@ namespace Omni.Editor.Manager
             ValidateCameras(issues);
             ValidateMaterials(issues);
             ValidateProjectSettings(issues);
+            ValidateRadialBake(issues);
             return issues;
         }
 
@@ -152,6 +156,109 @@ namespace Omni.Editor.Manager
                 path = t.name + "/" + path;
             }
             return path;
+        }
+
+        /// <summary>
+        /// Radial ベイクデータ（<see cref="RadialBakeData"/>）の陳腐化・欠落を検出します。
+        /// シーンが RadialCamera を使っていない場合は対象外（ベイクが要らないため）です。
+        /// </summary>
+        private static void ValidateRadialBake(List<OmniIssue> issues)
+        {
+            RadialCamera[] cameras = Object.FindObjectsByType<RadialCamera>();
+            RadialCamera activeDriver = null;
+            for (int i = 0; i < cameras.Length; i++)
+            {
+                if (cameras[i] != null && cameras[i].isActiveAndEnabled)
+                {
+                    activeDriver = cameras[i];
+                    break;
+                }
+            }
+
+            if (activeDriver == null)
+                return;
+
+            Scene scene = SceneManager.GetActiveScene();
+            const string bakeTabHint = "Window > Omni > Omni Manager の「ベイク」タブで（再）ベイクしてください。";
+
+            RadialBakeBinding binding = null;
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                binding = roots[i].GetComponentInChildren<RadialBakeBinding>(true);
+                if (binding != null) break;
+            }
+
+            if (binding == null || binding.Data == null)
+            {
+                issues.Add(new OmniIssue
+                {
+                    Severity = IssueSeverity.Warning,
+                    Category = IssueCategory.Scene,
+                    Description = $"シーン「{scene.name}」は RadialCamera を使用していますが、ベイクデータがありません。",
+                    RecommendedFix = bakeTabHint,
+                    IsFixable = true,
+                });
+                return;
+            }
+
+            RadialBakeData data = binding.Data;
+
+            ScaleSpaceRadialSettings currentSettings = ScaleSpaceRadialSettings.FromDriver(activeDriver);
+            if (!currentSettings.Equals(data.BakedSettings))
+            {
+                issues.Add(new OmniIssue
+                {
+                    Severity = IssueSeverity.Warning,
+                    Category = IssueCategory.Scene,
+                    Description = $"シーン「{scene.name}」のベイクデータが、現在の RadialCamera 設定と一致しません。",
+                    RecommendedFix = bakeTabHint,
+                    IsFixable = true,
+                });
+            }
+
+            string currentHash = RadialBaker.ComputeCurrentSceneContentHash(scene);
+            if (currentHash != data.SceneContentHash)
+            {
+                issues.Add(new OmniIssue
+                {
+                    Severity = IssueSeverity.Warning,
+                    Category = IssueCategory.Scene,
+                    Description = $"シーン「{scene.name}」の内容がベイク後に変更されています（Renderer追加/移動/Mesh変更等）。",
+                    RecommendedFix = bakeTabHint,
+                    IsFixable = true,
+                });
+            }
+
+            if (binding.RendererCount != data.Entries.Length)
+            {
+                issues.Add(new OmniIssue
+                {
+                    Severity = IssueSeverity.Error,
+                    Category = IssueCategory.Scene,
+                    Description = $"シーン「{scene.name}」の RadialBakeBinding とベイクデータの件数が一致しません。",
+                    RecommendedFix = bakeTabHint,
+                    IsFixable = true,
+                });
+            }
+            else
+            {
+                for (int i = 0; i < binding.RendererCount; i++)
+                {
+                    if (binding.GetRenderer(i) != null)
+                        continue;
+
+                    issues.Add(new OmniIssue
+                    {
+                        Severity = IssueSeverity.Error,
+                        Category = IssueCategory.Scene,
+                        Description = $"シーン「{scene.name}」の RadialBakeBinding に Renderer 参照の欠落があります。",
+                        RecommendedFix = bakeTabHint,
+                        IsFixable = true,
+                    });
+                    break;
+                }
+            }
         }
 
         private static void ValidateProjectSettings(List<OmniIssue> issues)

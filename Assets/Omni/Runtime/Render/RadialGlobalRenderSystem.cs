@@ -102,7 +102,13 @@ namespace ScaleSpace.Render
         private static readonly List<Renderer> s_Targets = new List<Renderer>();
         private static readonly List<Terrain> s_TerrainTargets = new List<Terrain>();
         private static readonly Dictionary<Renderer, Material[]> s_RuntimeOriginalMaterials = new();
-        private static readonly List<Material> s_RuntimeMaterialInstances = new();
+
+        // 元Material（sharedMaterial）ごとに1つだけランタイムインスタンスを共有する。
+        // 配布する WarpParameters は同一カメラ内の全 Renderer で完全に同一のため、
+        // Renderer ごとに複製すると値が同じインスタンスを対象数だけ無駄に増やし、
+        // SRP Batcher / GPU Instancing のバッチ判定（Material インスタンス単位）を
+        // 必要以上に分断してしまう。
+        private static readonly Dictionary<Material, Material> s_RuntimeMaterialInstanceCache = new();
         private static Shader s_RadialShader;
         private static MaterialPropertyBlock s_Block;
         private static bool s_Subscribed;
@@ -185,6 +191,8 @@ namespace ScaleSpace.Render
         public static void ClearAll()
         {
             RestoreRuntimeMaterialInstances();
+            RadialCullingSystem.ClearAll();
+            RadialFarFieldCache.ClearAll();
             s_Targets.Clear();
             s_TerrainTargets.Clear();
             s_Dirty = true;
@@ -218,6 +226,8 @@ namespace ScaleSpace.Render
         private static void OnSceneUnloaded(UnityEngine.SceneManagement.Scene scene)
         {
             RestoreRuntimeMaterialInstances();
+            RadialCullingSystem.ClearAll();
+            RadialFarFieldCache.ClearAll();
             s_Targets.Clear();
             s_TerrainTargets.Clear();
             s_Dirty = true;
@@ -421,9 +431,11 @@ namespace ScaleSpace.Render
 
             // 外部観察カメラでは、観察カメラの near/far をドライバのカーブで逆写像しても
             // 幾何的な意味が無く、過剰カリングの原因になるだけなので上書きしません。
-            if (applyCullingMatrixOverride && EnableCullingMatrixOverride)
+            // 第2層（ベイク済みBoundsによる厳密シェル判定）も同じ理由で一緒にスキップします。
+            if (applyCullingMatrixOverride)
             {
                 UpdateCullingMatrix(camera, driver);
+                RadialCullingSystem.ApplyShellCulling(camera, driver);
             }
             else
             {
@@ -470,11 +482,20 @@ namespace ScaleSpace.Render
                 }
 
                 EnsureRuntimeMaterialInstances(r);
+
+                // 遠景キャッシュ: ベイクで「カメラが無効化半径δmax動くまで結果はほぼ不変」と
+                // 判定された静的Rendererは、まだδmax以内ならMPB更新そのものを省略する。
+                if (RadialFarFieldCache.ShouldSkipUpdate(r, pos))
+                    continue;
+
                 r.GetPropertyBlock(s_Block);
-                WriteMaterialParameters(r.sharedMaterials, in parameters);
                 WriteWarpParameters(s_Block, in parameters);
                 r.SetPropertyBlock(s_Block);
             }
+
+            // 元Material単位で共有しているランタイムインスタンスへ、Rendererの数によらず
+            // カメラ1つにつき1回だけ書く（対象数ではなく distinct Material 数に比例させる）。
+            WriteMaterialParametersForCachedInstances(in parameters);
 
             // Terrain も同じ値を同じタイミングで配布します。Terrain 側の MPB には Unity 自身が
             // ハイトマップ関連（_TerrainHeightmapScale 等）を入れているため、Renderer と同様に
@@ -510,8 +531,9 @@ namespace ScaleSpace.Render
         }
 
         /// <summary>
-        /// <see cref="WarpParameters"/> を MaterialPropertyBlock へ書き込みます。
-        /// 既存の値は消さずに _RadialGlobal_* だけを上書きします。
+        /// Renderer の sharedMaterials 中の Radial マテリアルを、元Materialごとに共有する
+        /// ランタイムインスタンスへ差し替えます（初回のみ。以降は早期returnで素通り）。
+        /// 値の書き込みは行いません（<see cref="WriteMaterialParametersForCachedInstances"/> が担当）。
         /// </summary>
         private static void EnsureRuntimeMaterialInstances(Renderer renderer)
         {
@@ -530,12 +552,7 @@ namespace ScaleSpace.Render
                 if (original == null || !IsRadialMaterial(original) || !original.HasProperty(s_PosId))
                     continue;
 
-                Material instance = new Material(original)
-                {
-                    name = original.name + " (Omni Runtime)"
-                };
-                runtime[i] = instance;
-                s_RuntimeMaterialInstances.Add(instance);
+                runtime[i] = GetOrCreateSharedRuntimeInstance(original);
                 changed = true;
             }
 
@@ -546,27 +563,44 @@ namespace ScaleSpace.Render
             renderer.sharedMaterials = runtime;
         }
 
-        private static void WriteMaterialParameters(
-            Material[] materials, in WarpParameters parameters)
+        /// <summary>
+        /// 元Materialに対応するランタイムインスタンスを返します。無ければ生成してキャッシュします。
+        /// </summary>
+        private static Material GetOrCreateSharedRuntimeInstance(Material original)
         {
-            if (materials == null)
-                return;
-
-            for (int i = 0; i < materials.Length; i++)
+            if (s_RuntimeMaterialInstanceCache.TryGetValue(original, out Material instance) &&
+                instance != null)
             {
-                Material material = materials[i];
-                if (material == null || !material.HasProperty(s_PosId))
+                return instance;
+            }
+
+            instance = new Material(original)
+            {
+                name = original.name + " (Omni Runtime)"
+            };
+            s_RuntimeMaterialInstanceCache[original] = instance;
+            return instance;
+        }
+
+        /// <summary>
+        /// キャッシュ済みの全ランタイムインスタンスへ、カメラ1つにつき1回だけパラメータを書きます。
+        /// </summary>
+        private static void WriteMaterialParametersForCachedInstances(in WarpParameters parameters)
+        {
+            foreach (Material instance in s_RuntimeMaterialInstanceCache.Values)
+            {
+                if (instance == null || !instance.HasProperty(s_PosId))
                     continue;
 
-                // Non-persistent per-renderer instances are used because some URP shader
+                // Non-persistent shared instances are used because some URP shader
                 // variants do not honor MPB overrides for plain material uniforms.
-                material.SetVector(s_PosId, parameters.CameraPos);
-                material.SetFloat(s_ScaleId, parameters.RadialScale);
-                material.SetFloat(s_ModeId, parameters.Mode);
-                material.SetFloat(s_NearId, parameters.NearClip);
-                material.SetFloat(s_LinearR, parameters.LinearRadius);
-                material.SetVector(s_PrevPosId, parameters.PrevCameraPos);
-                material.SetFloat(s_ViewScaleId, parameters.ViewScale);
+                instance.SetVector(s_PosId, parameters.CameraPos);
+                instance.SetFloat(s_ScaleId, parameters.RadialScale);
+                instance.SetFloat(s_ModeId, parameters.Mode);
+                instance.SetFloat(s_NearId, parameters.NearClip);
+                instance.SetFloat(s_LinearR, parameters.LinearRadius);
+                instance.SetVector(s_PrevPosId, parameters.PrevCameraPos);
+                instance.SetFloat(s_ViewScaleId, parameters.ViewScale);
             }
         }
 
@@ -578,9 +612,8 @@ namespace ScaleSpace.Render
                     pair.Key.sharedMaterials = pair.Value;
             }
 
-            for (int i = 0; i < s_RuntimeMaterialInstances.Count; i++)
+            foreach (Material instance in s_RuntimeMaterialInstanceCache.Values)
             {
-                Material instance = s_RuntimeMaterialInstances[i];
                 if (instance == null)
                     continue;
 
@@ -590,7 +623,7 @@ namespace ScaleSpace.Render
                     UnityEngine.Object.DestroyImmediate(instance);
             }
 
-            s_RuntimeMaterialInstances.Clear();
+            s_RuntimeMaterialInstanceCache.Clear();
             s_RuntimeOriginalMaterials.Clear();
         }
 
@@ -635,10 +668,6 @@ namespace ScaleSpace.Render
         }
 
         // カリング行列を上書きしたカメラ。ドライバが外れたときに元へ戻すために覚えておきます。
-        // Vertex shader側で元のRenderer.boundsを変形しているため、CPUカリング用の錐台を
-        // 逆写像だけで置き換えると、実際には画面内の物体を先に除外することがあります。
-        // 正しいワープ後Boundsを用意するまで、既定では上書きを無効にします。
-        private const bool EnableCullingMatrixOverride = false;
         private static readonly HashSet<Camera> s_CullingOverridden = new();
 
         /// <summary>
@@ -655,6 +684,22 @@ namespace ScaleSpace.Render
         /// 写像は単調なので、描画範囲 [near, far] を逆写像した実距離範囲がそのまま
         /// 正しいカリング範囲になります。カリングを無効化するのではなく<b>正しい範囲で効かせる</b>ため、
         /// 遠方の除去は引き続き働きます。
+        /// </para>
+        /// <para>
+        /// <b>錐台の側面4平面はワープしても崩れません。</b> RadialWarp はカメラ（＝ワープ中心）
+        /// からのレイ上で距離だけを動かすため、レイの角度（＝側面の内外判定）は不変です。
+        /// 影響するのは near/far だけで、しかもズレ方は非対称です。ワープ後の視線方向Z深度
+        /// <c>z</c> と放射距離 <c>d</c> は常に <c>d &gt;= z</c>（<c>z = d・cos(theta)</c>、theta は
+        /// 光軸からの角度）なので:
+        /// <list type="bullet">
+        /// <item>far側: <c>unmap(far)</c> をそのまま使っても過剰カリングは起きない
+        /// （<c>d &lt;= unmap(far)</c> なら <c>z &lt;= d &lt;= unmap(far)</c> で必ず残る）。</item>
+        /// <item>near側: <c>unmap(near)</c> をそのまま使うと、画面周辺（theta が大きい）の物体で
+        /// <c>z &lt; unmap(near)</c> でも <c>d &gt;= unmap(near)</c> になり得るため、可視のはずの
+        /// 物体を誤って除外し得る。<see cref="CullingNearSafetyFactor"/> で錐台対角の半画角の
+        /// cos を掛けて縮めることで、この誤カリングを原理的に防ぐ（保守側に倒すぶん、
+        /// near境界ぎりぎりの物体をわずかに長く残すことはあるが、可視物を消すことはない）。</item>
+        /// </list>
         /// </para>
         /// </summary>
         private static void UpdateCullingMatrix(Camera camera, RadialCamera driver)
@@ -676,6 +721,11 @@ namespace ScaleSpace.Render
                 cullNear = 1.0e-9;
                 cullFar = 1.0e12;
             }
+            else
+            {
+                // Z深度と放射距離のズレを吸収する安全側補正（near側のみ。理由は上記参照）。
+                cullNear *= CullingNearSafetyFactor(camera);
+            }
 
             // 極端な値で錐台が退化しないようクランプします。
             cullNear = System.Math.Clamp(cullNear, 1.0e-9, 1.0e9);
@@ -687,6 +737,21 @@ namespace ScaleSpace.Render
                 camera.worldToCameraMatrix;
 
             s_CullingOverridden.Add(camera);
+        }
+
+        /// <summary>
+        /// 錐台の対角半画角のコサインです。<see cref="UpdateCullingMatrix"/> が near側の
+        /// 逆写像距離にこれを掛け、画面中心以外（Z深度 &lt; 放射距離となる位置）でも
+        /// 「ワープ後に可視のはずの物体」を誤って near カリングしないようにします。
+        /// </summary>
+        private static double CullingNearSafetyFactor(Camera camera)
+        {
+            double halfVerticalFov = camera.fieldOfView * 0.5 * System.Math.PI / 180.0;
+            double tanVertical = System.Math.Tan(halfVerticalFov);
+            double tanHorizontal = tanVertical * camera.aspect;
+            double halfDiagonalFov = System.Math.Atan(
+                System.Math.Sqrt(tanVertical * tanVertical + tanHorizontal * tanHorizontal));
+            return System.Math.Cos(halfDiagonalFov);
         }
 
         /// <summary>描画距離を実距離へ逆写像します。</summary>

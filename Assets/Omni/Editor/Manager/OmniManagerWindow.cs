@@ -30,6 +30,7 @@ namespace Omni.Editor.Manager
             {
                 new MaterialsTab(),
                 new ShadersTab(),
+                new BakeTab(),
             };
 
             // 全タブを初期化
