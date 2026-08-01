@@ -33,7 +33,7 @@ namespace Omni.Editor.Manager
         private float m_ColMaterialWidth = 180f;
         private float m_ColShaderWidth = 160f;
         private float m_ColUsageWidth = 50f;
-        private float m_ColActionWidth = 150f;
+        private float m_ColActionWidth = 110f;
         private int m_SelectedMaterialIndex = -1;
 
         public void OnEnable()
@@ -305,6 +305,25 @@ namespace Omni.Editor.Manager
             }
         }
 
+        /// <summary>
+        /// 指定されたオブジェクトを選択せずに固定インスペクター（Property Editor）で開きます。
+        /// Hierarchy の選択は変更されません。
+        /// </summary>
+        private static void OpenLockedInspector(Object target)
+        {
+            if (target == null) return;
+            EditorUtility.OpenPropertyEditor(target);
+        }
+
+        /// <summary>
+        /// 対象オブジェクトを Ping（Project ウィンドウでハイライト）します。選択は変更しません。
+        /// </summary>
+        private static void PingObject(Object target)
+        {
+            if (target == null) return;
+            EditorGUIUtility.PingObject(target);
+        }
+
         private void DrawMaterialRow(MaterialEntry entry, int index)
         {
             bool selected = index == m_SelectedMaterialIndex;
@@ -316,14 +335,16 @@ namespace Omni.Editor.Manager
                 GUILayout.Height(rowHeight));
             EditorGUI.DrawRect(rowRect, bgColor);
 
-            // クリックで行選択、ダブルクリックでPing
+            // クリックで行選択
+            // ダブルクリック: 元マテリアルと Omni マテリアルの両方を固定インスペクターで開く
             if (Event.current.type == EventType.MouseDown && rowRect.Contains(Event.current.mousePosition))
             {
                 m_SelectedMaterialIndex = index;
-                if (Event.current.clickCount >= 2 && entry.SourceMaterial != null)
+                if (Event.current.clickCount >= 2)
                 {
-                    Selection.activeObject = entry.SourceMaterial;
-                    EditorGUIUtility.PingObject(entry.SourceMaterial);
+                    // 固定インスペクターで両方を開く（Hierarchy 選択は変更しない）
+                    OpenLockedInspector(entry.SourceMaterial);
+                    OpenLockedInspector(entry.OmniMaterial);
                 }
                 // ボタンがイベントを受け取れるよう Use() は呼ばない
             }
@@ -353,12 +374,34 @@ namespace Omni.Editor.Manager
                 GUILayout.Width(m_ColMaterialWidth), GUILayout.Height(rowHeight)))
             {
                 m_SelectedMaterialIndex = index;
-                if (entry.SourceMaterial != null)
-                {
-                    Selection.activeObject = entry.SourceMaterial;
-                    EditorGUIUtility.PingObject(entry.SourceMaterial);
-                }
+                PingObject(entry.SourceMaterial);
             }
+
+            // [元] [先] ボタン — マテリアル名のすぐ隣に配置
+            var navBtnStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 13,
+                padding = new RectOffset(1, 1, 0, 0),
+            };
+
+            bool hasSource = entry.SourceMaterial != null;
+            GUI.enabled = hasSource;
+            if (GUILayout.Button(new GUIContent("元", "元マテリアルを Project でハイライト"),
+                navBtnStyle, GUILayout.Width(26f), GUILayout.Height(16f)))
+            {
+                m_SelectedMaterialIndex = index;
+                PingObject(entry.SourceMaterial);
+            }
+
+            bool hasOmni = entry.OmniMaterial != null;
+            GUI.enabled = hasOmni;
+            if (GUILayout.Button(new GUIContent("先", "変換先の Omni マテリアルを Project でハイライト"),
+                navBtnStyle, GUILayout.Width(26f), GUILayout.Height(16f)))
+            {
+                m_SelectedMaterialIndex = index;
+                PingObject(entry.OmniMaterial);
+            }
+            GUI.enabled = true;
 
             compactStyle.normal.textColor = Color.white;
             EditorGUILayout.LabelField(entry.ShaderName, compactStyle,
@@ -367,11 +410,17 @@ namespace Omni.Editor.Manager
                 GUILayout.Width(m_ColUsageWidth), GUILayout.Height(rowHeight));
             GUILayout.FlexibleSpace();
 
+            // 操作ボタン: [生成]
             using (new EditorGUILayout.HorizontalScope(GUILayout.Width(m_ColActionWidth),
                 GUILayout.Height(rowHeight)))
             {
-                var btnStyle = new GUIStyle(GUI.skin.button) { fontSize = 13, padding = new RectOffset(2, 2, 0, 0) };
+                var btnStyle = new GUIStyle(GUI.skin.button)
+                {
+                    fontSize = 13,
+                    padding = new RectOffset(1, 1, 0, 0),
+                };
 
+                // [生成] ボタン
                 if (entry.Status == MaterialStatus.NotGenerated || entry.Status == MaterialStatus.MissingOmni)
                 {
                     if (GUILayout.Button("生成", btnStyle, GUILayout.Width(38f), GUILayout.Height(16f)))

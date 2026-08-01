@@ -20,6 +20,13 @@ namespace Omni.Editor.Manager
         private int m_SelectedIndex = -1;
         private float m_LastRefreshTime;
 
+        // 列幅（ドラッグで調整可能）
+        private float m_ColStatusWidth = 70f;
+        private float m_ColShaderWidth = 280f;
+        private float m_ColKindWidth = 80f;
+        private float m_ColOutputWidth = 280f;
+        private float m_ColActionWidth = 110f;
+
         public void OnEnable() { Refresh(); }
         public void OnDisable() { }
 
@@ -66,20 +73,27 @@ namespace Omni.Editor.Manager
             }
         }
 
+        private static void PingObject(Object target)
+        {
+            if (target == null) return;
+            EditorGUIUtility.PingObject(target);
+        }
+
         private void DrawShaderList()
         {
             var filtered = GetFiltered();
             EditorGUILayout.LabelField(
                 $"シェーダー一覧 ({filtered.Count}/{m_Entries.Count})", EditorStyles.boldLabel);
 
+            // ヘッダー（ドラッグで列幅調整）
             using (new EditorGUILayout.HorizontalScope(GUI.skin.box))
             {
-                EditorGUILayout.LabelField("状態", EditorStyles.boldLabel, GUILayout.Width(80f));
-                EditorGUILayout.LabelField("元シェーダー", EditorStyles.boldLabel, GUILayout.Width(400f));
-                EditorGUILayout.LabelField("種別", EditorStyles.boldLabel, GUILayout.Width(120f));
-                EditorGUILayout.LabelField("出力先", EditorStyles.boldLabel, GUILayout.Width(400f));
+                DrawResizableHeader("状態", ref m_ColStatusWidth);
+                DrawResizableHeader("元シェーダー", ref m_ColShaderWidth);
+                DrawResizableHeader("種別", ref m_ColKindWidth);
+                DrawResizableHeader("出力先", ref m_ColOutputWidth);
                 GUILayout.FlexibleSpace();
-                EditorGUILayout.LabelField("操作", EditorStyles.boldLabel, GUILayout.Width(80f));
+                EditorGUILayout.LabelField("操作", EditorStyles.boldLabel, GUILayout.Width(m_ColActionWidth));
             }
 
             m_ScrollPos = EditorGUILayout.BeginScrollView(m_ScrollPos, GUILayout.ExpandHeight(true));
@@ -92,13 +106,52 @@ namespace Omni.Editor.Manager
             EditorGUILayout.EndScrollView();
         }
 
+        private void DrawResizableHeader(string label, ref float width)
+        {
+            Rect headerRect = EditorGUILayout.GetControlRect(GUILayout.Width(width), GUILayout.Height(18f));
+            GUI.Label(headerRect, label, EditorStyles.boldLabel);
+
+            // 右端にドラッグハンドル
+            Rect handleRect = new(headerRect.xMax - 3f, headerRect.y, 6f, headerRect.height);
+            EditorGUI.DrawRect(new Rect(handleRect.x + 2f, handleRect.y, 1f, handleRect.height),
+                new Color(0.4f, 0.4f, 0.4f));
+            EditorGUIUtility.AddCursorRect(handleRect, MouseCursor.ResizeHorizontal);
+
+            int controlId = GUIUtility.GetControlID(FocusType.Passive);
+
+            switch (Event.current.GetTypeForControl(controlId))
+            {
+                case EventType.MouseDown:
+                    if (handleRect.Contains(Event.current.mousePosition))
+                    {
+                        GUIUtility.hotControl = controlId;
+                        Event.current.Use();
+                    }
+                    break;
+                case EventType.MouseDrag:
+                    if (GUIUtility.hotControl == controlId)
+                    {
+                        width = Mathf.Max(40f, width + Event.current.delta.x);
+                        Event.current.Use();
+                    }
+                    break;
+                case EventType.MouseUp:
+                    if (GUIUtility.hotControl == controlId)
+                    {
+                        GUIUtility.hotControl = 0;
+                        Event.current.Use();
+                    }
+                    break;
+            }
+        }
+
         private void DrawRow(ShaderEntry entry, int index)
         {
             bool selected = index == m_SelectedIndex;
             Color bg = selected ? new Color(0.25f, 0.45f, 0.70f)
                 : (index % 2 == 1 ? new Color(0.21f, 0.21f, 0.21f) : new Color(0.18f, 0.18f, 0.18f));
 
-            float rh = 20f;
+            float rh = 16f;
             var r = EditorGUILayout.BeginHorizontal(GUI.skin.box, GUILayout.Height(rh));
             EditorGUI.DrawRect(r, bg);
 
@@ -115,28 +168,57 @@ namespace Omni.Editor.Manager
             };
             cs.normal.textColor = StatusColor(entry.Status);
             EditorGUILayout.LabelField(StatusLabel(entry.Status), cs,
-                GUILayout.Width(80f), GUILayout.Height(rh));
+                GUILayout.Width(m_ColStatusWidth), GUILayout.Height(rh));
 
+            // 元シェーダー名: リンク
             var ls = new GUIStyle(EditorStyles.linkLabel)
             {
                 fontSize = 14, alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(2, 2, 0, 0),
             };
-            if (GUILayout.Button(Path.GetFileName(entry.SourcePath), ls,
-                GUILayout.Width(400f), GUILayout.Height(rh)))
+            string shaderName = Path.GetFileName(entry.SourcePath);
+            if (GUILayout.Button(shaderName, ls,
+                GUILayout.Width(m_ColShaderWidth), GUILayout.Height(rh)))
             {
                 m_SelectedIndex = index;
                 var obj = AssetDatabase.LoadAssetAtPath<Shader>(entry.SourcePath);
-                if (obj != null) { Selection.activeObject = obj; EditorGUIUtility.PingObject(obj); }
+                if (obj != null) { PingObject(obj); }
             }
 
+            // [元] [先] ボタン
+            var navBtnStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 13,
+                padding = new RectOffset(1, 1, 0, 0),
+            };
+            var srcObj = AssetDatabase.LoadAssetAtPath<Shader>(entry.SourcePath);
+            GUI.enabled = srcObj != null;
+            if (GUILayout.Button(new GUIContent("元", "元シェーダーを Project でハイライト"),
+                navBtnStyle, GUILayout.Width(26f), GUILayout.Height(16f)))
+            {
+                m_SelectedIndex = index;
+                PingObject(srcObj);
+            }
+
+            var omniObj = AssetDatabase.LoadAssetAtPath<Shader>(entry.OmniPath);
+            GUI.enabled = omniObj != null;
+            if (GUILayout.Button(new GUIContent("先", "変換先の Omni シェーダーを Project でハイライト"),
+                navBtnStyle, GUILayout.Width(26f), GUILayout.Height(16f)))
+            {
+                m_SelectedIndex = index;
+                PingObject(omniObj);
+            }
+            GUI.enabled = true;
+
             cs.normal.textColor = Color.white;
-            EditorGUILayout.LabelField(KindLabel(entry.Kind), cs, GUILayout.Width(120f), GUILayout.Height(rh));
-            EditorGUILayout.LabelField(entry.OmniPath, cs, GUILayout.Width(400f), GUILayout.Height(rh));
+            EditorGUILayout.LabelField(KindLabel(entry.Kind), cs,
+                GUILayout.Width(m_ColKindWidth), GUILayout.Height(rh));
+            EditorGUILayout.LabelField(entry.OmniPath, cs,
+                GUILayout.Width(m_ColOutputWidth), GUILayout.Height(rh));
             GUILayout.FlexibleSpace();
 
             var bs = new GUIStyle(GUI.skin.button) { fontSize = 13, padding = new RectOffset(2, 2, 0, 0) };
-            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(80f), GUILayout.Height(rh)))
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(m_ColActionWidth), GUILayout.Height(rh)))
             {
                 if (entry.Status == ShaderStatus.NotGenerated)
                 {

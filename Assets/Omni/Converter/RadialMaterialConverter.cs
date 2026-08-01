@@ -95,36 +95,44 @@ namespace Omni.Converter
             if (ShouldSkip(srcPath)) return null;
 
             string dstPath = GetOmniOutputPath(srcPath);
-
-            // 既存ファイルは削除して再生成
-            if (File.Exists(Path.GetFullPath(dstPath)))
-            {
-                AssetDatabase.DeleteAsset(dstPath);
-            }
-
             EnsureDirectoryExists(dstPath);
 
+            bool dstExists = File.Exists(Path.GetFullPath(dstPath));
             bool isPackages = srcPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase);
 
             Material radialMat;
-            if (isPackages)
+
+            if (dstExists)
             {
-                // Packages は CopyAsset できないので新規マテリアルを作成
-                radialMat = new Material(material);
-                AssetDatabase.CreateAsset(radialMat, dstPath);
+                // 既存アセットを上書き更新（GUID を維持してシーン参照を切らさない）
+                radialMat = AssetDatabase.LoadAssetAtPath<Material>(dstPath);
+                if (radialMat == null) return null;
+
+                // 元マテリアルのプロパティをコピー
+                radialMat.CopyPropertiesFromMaterial(material);
             }
             else
             {
-                // Assets は CopyAsset で複製
-                if (!AssetDatabase.CopyAsset(srcPath, dstPath))
+                // 新規作成
+                if (isPackages)
                 {
-                    Debug.LogError($"[RadialConverter] マテリアルの複製に失敗: {srcPath} → {dstPath}");
-                    return null;
+                    // Packages は CopyAsset できないので新規マテリアルを作成
+                    radialMat = new Material(material);
+                    AssetDatabase.CreateAsset(radialMat, dstPath);
                 }
+                else
+                {
+                    // Assets は CopyAsset で複製
+                    if (!AssetDatabase.CopyAsset(srcPath, dstPath))
+                    {
+                        Debug.LogError($"[RadialConverter] マテリアルの複製に失敗: {srcPath} → {dstPath}");
+                        return null;
+                    }
 
-                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
-                radialMat = AssetDatabase.LoadAssetAtPath<Material>(dstPath);
-                if (radialMat == null) return null;
+                    AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+                    radialMat = AssetDatabase.LoadAssetAtPath<Material>(dstPath);
+                    if (radialMat == null) return null;
+                }
             }
 
             // シェーダー差し替え（Material Variant はスキップ）

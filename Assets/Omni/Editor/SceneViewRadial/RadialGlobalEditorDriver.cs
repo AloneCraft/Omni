@@ -28,7 +28,7 @@ namespace Omni.Editor.SceneViewRadial
                 return null;
 
             if (Application.isPlaying)
-                return null; // Play Mode は各カメラの RadialCamera に任せる
+                return null;
 
             SceneView sceneView = SceneView.currentDrawingSceneView;
             if (sceneView == null || sceneView.camera != camera)
@@ -36,6 +36,9 @@ namespace Omni.Editor.SceneViewRadial
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
             if (state == null) return null;
+
+            // 放射レンダリング OFF → ワープなし
+            if (!state.RadialRenderingEnabled) return null;
 
             if (state.UseGameCameraAsWarpCenter)
             {

@@ -23,7 +23,6 @@ float  _RadialGlobal_RadialScale;
 float  _RadialGlobal_Mode;
 float  _RadialGlobal_NearClip;
 float  _RadialGlobal_LinearRadius;
-float  _RadialGlobal_Threshold;
 float  _RadialGlobal_ViewScale;
 
 // ★ 推奨・確実に効く注入ヘルパー。

@@ -46,16 +46,8 @@ namespace Omni.Editor.Manager
         public static Material Regenerate(Material source)
         {
             if (source == null) return null;
-            string srcPath = AssetDatabase.GetAssetPath(source);
-            if (string.IsNullOrEmpty(srcPath)) return null;
-            string omniPath = RadialMaterialConverter.GetOmniOutputPath(srcPath);
-
-            // 既存ファイルを削除
-            if (System.IO.File.Exists(System.IO.Path.GetFullPath(omniPath)))
-            {
-                AssetDatabase.DeleteAsset(omniPath);
-            }
-
+            // ConvertMaterial が既存ファイルの上書き更新（GUID維持）を行うため、
+            // 事前削除は不要（削除するとシーン参照が切れる）
             return RadialMaterialConverter.ConvertMaterial(source);
         }
     }

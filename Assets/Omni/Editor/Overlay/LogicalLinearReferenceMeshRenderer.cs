@@ -66,18 +66,65 @@ namespace Omni.Editor.Overlay
         private static readonly List<Renderer> s_HiddenRenderers = new();
         private static readonly List<Terrain> s_HiddenTerrains = new();
 
+        private static SceneView s_ActiveSceneView;
+        private static bool s_AnyComparisonActive;
+
         static LogicalLinearReferenceMeshRenderer()
         {
             SceneView.duringSceneGui += OnSceneGui;
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
             AssemblyReloadEvents.beforeAssemblyReload += Cleanup;
             EditorApplication.quitting += Cleanup;
             EditorApplication.playModeStateChanged += _ => Cleanup();
             UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += (_, __) => Cleanup();
         }
 
+        private static void OnBeginCameraRendering(ScriptableRenderContext _, Camera camera)
+        {
+            if (!s_AnyComparisonActive) return;
+            if (s_ActiveSceneView == null || camera != s_ActiveSceneView.camera) return;
+
+            // Scene View カメラの描画時のみ実Rendererを非表示
+            foreach (var r in s_HiddenRenderers)
+                if (r != null) r.forceRenderingOff = true;
+            foreach (var t in s_HiddenTerrains)
+                if (t != null) t.drawHeightmap = false;
+        }
+
+        private static void OnEndCameraRendering(ScriptableRenderContext _, Camera camera)
+        {
+            if (s_ActiveSceneView == null || camera != s_ActiveSceneView.camera) return;
+
+            foreach (var r in s_HiddenRenderers)
+                if (r != null) r.forceRenderingOff = false;
+            foreach (var t in s_HiddenTerrains)
+                if (t != null) t.drawHeightmap = true;
+        }
+
+        [MenuItem("Tools/Omni/Reset Comparison State (一時的)")]
+        private static void ResetComparisonState()
+        {
+            var sceneView = SceneView.lastActiveSceneView;
+            if (sceneView != null)
+            {
+                var state = OmniViewStateRegistry.GetOrCreate(sceneView);
+                if (state != null)
+                {
+                    state.StandardDisplayMode = OmniMeshDisplayMode.None;
+                    state.RadialDisplayMode = OmniMeshDisplayMode.None;
+                    state.ConnectionWireEnabled = false;
+                }
+            }
+            Cleanup();
+            Debug.Log("[Omni] 比較表示状態をリセットしました。");
+        }
+
         private static void Cleanup()
         {
-            RestoreAllHidden();
+            s_HiddenRenderers.Clear();
+            s_HiddenTerrains.Clear();
+            s_AnyComparisonActive = false;
             foreach (var p in s_Proxies.Values)
                 if (p != null) UnityEngine.Object.DestroyImmediate(p);
             s_Proxies.Clear();
@@ -94,18 +141,34 @@ namespace Omni.Editor.Overlay
                 state.RadialDisplayMode != OmniMeshDisplayMode.None ||
                 state.ConnectionWireEnabled;
 
+            s_ActiveSceneView = sceneView;
+            s_AnyComparisonActive = anyActive;
+
             if (!anyActive)
             {
-                RestoreAllHidden();
+                s_HiddenRenderers.Clear();
+                s_HiddenTerrains.Clear();
                 return;
             }
 
             // 基準カメラがなければ比較表示不可
             Camera warpCam = state.WarpCameraOverride;
-            if (warpCam == null || !state.UseGameCameraAsWarpCenter) return;
+            if (warpCam == null || !state.UseGameCameraAsWarpCenter)
+            {
+                s_HiddenRenderers.Clear();
+                s_HiddenTerrains.Clear();
+                s_AnyComparisonActive = false;
+                return;
+            }
 
             var driver = warpCam.GetComponent<RadialCamera>();
-            if (driver == null || !driver.enabled) return;
+            if (driver == null || !driver.enabled)
+            {
+                s_HiddenRenderers.Clear();
+                s_HiddenTerrains.Clear();
+                s_AnyComparisonActive = false;
+                return;
+            }
 
             var settings = ScaleSpaceRadialSettings.FromDriver(driver);
             var camTr = warpCam.transform;
@@ -114,7 +177,7 @@ namespace Omni.Editor.Overlay
             var selected = Selection.gameObjects;
             if (selected.Length == 0) return;
 
-            // 実Renderer非表示
+            // 実Rendererを記録（実際の非表示は beginCameraRendering で）
             HideRealRenderers(selected);
 
             // ワープカメラの視錐台

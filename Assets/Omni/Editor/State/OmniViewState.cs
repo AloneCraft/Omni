@@ -91,7 +91,7 @@ namespace Omni.Editor.State
         }
 
         private OmniMeshDisplayMode m_StandardDisplayMode;
-        private OmniMeshDisplayMode m_RadialDisplayMode = OmniMeshDisplayMode.Wireframe;
+        private OmniMeshDisplayMode m_RadialDisplayMode = OmniMeshDisplayMode.None;
         private bool m_ConnectionWireEnabled;
 
         /// <summary>Standard側（ワープ前）の比較表示方式です。</summary>
@@ -113,6 +113,15 @@ namespace Omni.Editor.State
         {
             get => m_ConnectionWireEnabled;
             set => SetValue(ref m_ConnectionWireEnabled, value);
+        }
+
+        private bool m_RadialRenderingEnabled = true;
+
+        /// <summary>Scene View での放射レンダリングの ON/OFF です。</summary>
+        public bool RadialRenderingEnabled
+        {
+            get => m_RadialRenderingEnabled;
+            set => SetValue(ref m_RadialRenderingEnabled, value);
         }
 
         /// <summary>再描画要求を消費します。</summary>
