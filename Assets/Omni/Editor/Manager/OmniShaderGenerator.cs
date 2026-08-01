@@ -345,7 +345,9 @@ namespace Omni.Editor.Manager
             string tagsContent = match.Groups[1].Value.Trim();
             if (string.IsNullOrEmpty(tagsContent)) return "";
 
-            // キー・バリューを抽出し、ScaleSpaceRadial と RenderPipeline を除去
+            // キー・バリューを抽出し、ScaleSpaceRadial のみ除去する（後段で必ず付け足すため）。
+            // RenderPipeline は除去しない: URPはSubShaderの互換性判定にこのタグを使うため、
+            // 落とすとSubShaderが非互換とみなされFallbackError（単色ピンク）に落ちる。
             var filtered = new System.Text.StringBuilder();
             var pairRegex = Regex.Matches(tagsContent,
                 @"""([^""]+)""\s*=\s*""([^""]*)""");
@@ -354,7 +356,6 @@ namespace Omni.Editor.Manager
                 string key = pairRegex[i].Groups[1].Value.Trim();
                 string value = pairRegex[i].Groups[2].Value.Trim();
                 if (key.Equals("ScaleSpaceRadial", StringComparison.OrdinalIgnoreCase)) continue;
-                if (key.Equals("RenderPipeline", StringComparison.OrdinalIgnoreCase)) continue;
 
                 if (filtered.Length > 0) filtered.Append(" ");
                 filtered.Append($"\"{key}\" = \"{value}\"");
