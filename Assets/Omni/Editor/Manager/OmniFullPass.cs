@@ -62,6 +62,7 @@ namespace Omni.Editor.Manager
                     failedMaterials++;
             }
 
+            RadialMaterialConverter.SaveGuidManifest();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
 
@@ -125,6 +126,18 @@ namespace Omni.Editor.Manager
             bool screenshot = CaptureGameView();
             string validation = OmniMaterialReplacer.Validate();
 
+            // 壊れたマテリアル参照（実体の無いGUID）が紛れ込んだまま無条件に
+            // SaveOpenScenes() してしまうと、2026-08-01のTerminalScene破損のように
+            // 誰にも気づかれず永続化される。保存前に必ず検知してログへ残す。
+            List<OmniIssue> issues = OmniValidator.ValidateAll();
+            int danglingMaterials = issues.FindAll(
+                i => i.Category == IssueCategory.Material && i.IsFixable).Count;
+            if (danglingMaterials > 0)
+            {
+                Debug.LogWarning($"[OmniFullPass] 壊れたマテリアル参照が{danglingMaterials}件見つかりました。" +
+                    "Tools > Omni > Repair Dangling Materials で修復してください。");
+            }
+
             string report =
                 "success=True\n" +
                 $"scene={ScenePath}\n" +
@@ -140,6 +153,7 @@ namespace Omni.Editor.Manager
                 $"radialTerrains={radialTerrains}\n" +
                 $"radialCamera={(radialCamera != null)}\n" +
                 $"gameViewCapture={screenshot}\n" +
+                $"danglingMaterials={danglingMaterials}\n" +
                 "nonRadialRenderers=\n" + string.Join("\n", nonRadial) + "\n" +
                 "validation=\n" + validation;
 

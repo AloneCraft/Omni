@@ -370,3 +370,91 @@ warpは色に出ない）、半分はバグ（発見1のProperties宣言漏れ�
   すると差分が出ないケースがあるため、別プロセスでの検証用に用意した。
   `Tools/Omni/Probe Isolated/*` から実行可能。出力は `ProbeOutput/`（gitignore済み、
   `Temp/` はUnity自身がクリアすることがあるため使っていない）。
+
+## 2026-08-01 続きのセッション2: TerminalScene破損（GUIDダングリング）の根本原因と再発防止
+
+### 発覚の経緯
+
+前セクションの作業でTerminalSceneをコミット `7a047ae` の内容へ復元したが、ユーザーが
+実機で "Center Floor Trim"（`Room_Prefab.prefab` → `SubRoom_Mesh.fbx` 内の
+サブメッシュ）のMaterialsスロットが空（null）になっていることを発見した。
+調査の結果、`7a047ae` 自体が既に壊れていたことが判明した。
+
+### 根本原因
+
+`RadialMaterialConverter.GetOmniOutputPath` / `GetOmniMaterialOutputPath` は
+ソースパスから出力先パスを**決定的**に導出するが、これは「パスの対応付け」だけであり
+「GUIDの安定性」は保証しない。`ConvertMaterial` は `File.Exists(dstPath)` で
+既存判定をし、既存ファイルがあればGUIDを維持して上書きするが、**ファイルが存在しない
+場合は無条件に新規GUIDを発行**する。`Assets/Omni/Generated/` は gitignore 対象で
+丸ごと削除できてしまうため、削除→再生成すると出力パスは同じでもGUIDは全て変わる。
+
+シーンファイル（`.unity`）は git 管理下にあり、`PrefabInstance` の `m_Modifications`
+に生成物のGUIDが直接焼き込まれる。一度 `Assets/Omni/Generated/` を削除→再生成すると、
+シーンが古いGUIDを参照したまま残り、そのGUIDに対応するファイルは二度と復活しない
+（gitignore対象のため）。これが恒久的なダングリング参照になる。
+
+さらに `RadialMaterialApplier.ApplyToScene()` / `ForceRevert()` / `Validate()` は
+いずれも `if (mats[j] == null) continue;` でスロットをスキップしており、Unityが
+「参照先が無い」と判定した壊れたスロット（C#上ではfake-nullで通常のnullと区別できない）
+を正常な空スロットと同一視して素通りする。そのため一度壊れると誰も直さず、
+`OmniFullPass` が無条件に `SaveOpenScenes()` するため壊れたままシーンが
+再保存され続ける。既存の `OmniValidator.ValidateMaterials()` は null マテリアル
+スロットを検出できる作りだったが、`ValidateAll()` を呼び出すメニュー項目や
+パイプライン組み込みが一切無く、事実上デッドコードだった。
+
+`RadialMaterialApplier.ForceRevert()` の埋め込みマテリアル復元パス
+（`ResolveGeneratedSourcePath`）も `.fbx` 拡張子をハードコードしており、FBX以外の
+コンテナでは静かに失敗する別の脆弱性を発見した（今回の直接原因ではないが、
+同種の別トラブルの種になり得る）。
+
+### 復旧方法（今回実施）
+
+1. `git checkout 9ffa461 -- Assets/Scenes/Terminal/TerminalScene.unity` で、
+   Terminalシーンへの一括Radial変換自体が行われる直前のコミットまで復元した。
+   ユーザーが別途 `G:\Unity\6.5\Omni - コピー` で独自に git を遡って確認した
+   「マテリアルが正しく設定されている」コミットも、独立に同じ `9ffa461` に
+   一致した（収束した2つの調査結果）。
+2. Cockpit/Garden/Oasisの各シーンにも同様の「実体の無いGUID参照」が複数存在するが、
+   `7a047ae`〜`d2256c9` 間でシーンファイル自体が一切変更されていないこと、および
+   全ダングリングGUID（3シーン・24件）が `672c956 初回チェックイン`（リポジトリ
+   最初のコミット、Omni/Radial導入前）で初めて現れていることを1件ずつ確認した。
+   これはOmni/Radial変換とは無関係の、プロジェクト最初期からの既存データ不備であり、
+   「戻すべき正しいコミット」が存在しないため今回は対象外とした（別課題）。
+
+### 再発防止・復旧の仕組み（今回追加）
+
+- `Assets/Omni/Converter/OmniGuidManifest.cs`（新規）: `Assets/Omni/Generated.manifest.json`
+  （gitignore対象**外**＝コミットする）に「生成先パス→GUID」を記録する。
+  `RadialMaterialConverter.ConvertMaterial` が新規作成する前にこのマニフェストを参照し、
+  記録があれば同じGUIDで `.meta` を先に書き込んでから生成することで、
+  `Assets/Omni/Generated/` を丸ごと削除して再生成してもGUIDが再現されるようにした。
+  既存アセットの上書き更新時にも現在のGUIDを記録するため、使うたびに自然と
+  マニフェストが埋まっていく（自己修復的）。バッチ処理の最後に
+  `RadialMaterialConverter.SaveGuidManifest()` を呼ぶ必要がある
+  （`OmniRegenerateAll` / `OmniFullPass` / `RadialMaterialApplier.MenuConvertAll` に
+  組み込み済み）。
+- `Assets/Omni/Editor/Manager/OmniValidator.cs`: `ValidateMaterials` を拡張し、
+  null材質スロットが「PrefabInstanceのオーバーライドが壊れているケース」かどうかを
+  区別して `IsFixable` フラグを立てるようにした。`Tools/Omni/Validate Scene`
+  メニューを新設（これまでデッドコードだった `ValidateAll()` の初めての呼び出し口）。
+  `OmniFullPass` の最後にも自動実行し、壊れた参照が残っていれば
+  `SaveOpenScenes()` 前にログへ警告を出すようにした。
+- `Assets/Omni/Editor/Manager/OmniRepairDanglingMaterials.cs`（新規）:
+  `Tools/Omni/Repair Dangling Materials`。壊れたマテリアル参照を検出し、
+  `PrefabUtility.RevertPropertyOverride` でそのオーバーライドだけを取り消して
+  プレハブ本来のデフォルトマテリアルへ安全に戻す。GUIDの中身を推測する必要が無い。
+
+### 未検証（次回引き継ぎ）
+
+Unity Editorが開いていたため、このセッション内では以下を実機確認できていない。
+次回セッションの最初に確認すること:
+
+1. `Tools/Omni/Regenerate All (Project-wide)` を実行し、コンパイルエラーが無いこと。
+2. Terminalシーンで "Center Floor Trim" のマテリアルが正しく表示されること
+   （`BrushedMetal_02_Mat` 等、null でないこと）。
+3. `Assets/Omni/Generated/` を丸ごと削除 → 上記2手順を再実行しても、
+   `Assets/Omni/Generated.manifest.json` により同じGUIDが再現され、
+   シーン参照が壊れないこと。
+4. `Tools/Omni/Validate Scene` と `Tools/Omni/Repair Dangling Materials` が
+   意図通り動作すること（意図的に上書きを壊したテストケースで確認するとよい）。

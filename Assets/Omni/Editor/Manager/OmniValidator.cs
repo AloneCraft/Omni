@@ -24,6 +24,31 @@ namespace Omni.Editor.Manager
             return issues;
         }
 
+        /// <summary>
+        /// <see cref="ValidateAll"/> をメニューから実行し、結果をログへ出力します。
+        /// これまで <see cref="ValidateAll"/> を呼び出す経路が無かった（デッドコード化していた）
+        /// ため、UI窓の有無に関わらず動作確認できるようこのメニュー項目を用意する。
+        /// </summary>
+        [MenuItem("Tools/Omni/Validate Scene")]
+        public static void RunAndLog()
+        {
+            List<OmniIssue> issues = ValidateAll();
+            if (issues.Count == 0)
+            {
+                Debug.Log("[OmniValidator] 問題は見つかりませんでした。");
+                return;
+            }
+
+            int fixable = issues.FindAll(i => i.IsFixable).Count;
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"[OmniValidator] {issues.Count}件の問題（うち自動修復可能: {fixable}件）");
+            foreach (OmniIssue issue in issues)
+            {
+                sb.AppendLine($"  [{issue.SeverityLabel}/{issue.Category}] {issue.Description} → {issue.RecommendedFix}");
+            }
+            Debug.LogWarning(sb.ToString());
+        }
+
         private static void ValidateCameras(List<OmniIssue> issues)
         {
             Camera[] cameras = Object.FindObjectsByType<Camera>();
@@ -82,32 +107,51 @@ namespace Omni.Editor.Manager
         {
             // シーン内で使われている非対応マテリアル
             Renderer[] renderers = Object.FindObjectsByType<Renderer>();
-            var missingMaterials = new HashSet<string>();
 
             for (int i = 0; i < renderers.Length; i++)
             {
-                if (renderers[i] == null) continue;
-                Material[] mats = renderers[i].sharedMaterials;
+                Renderer renderer = renderers[i];
+                if (renderer == null) continue;
+
+                Material[] mats = renderer.sharedMaterials;
                 for (int j = 0; j < mats.Length; j++)
                 {
-                    if (mats[j] == null)
+                    if (mats[j] != null) continue;
+
+                    // PrefabInstance のオーバーライドが実体の無いGUIDを指している
+                    // （2026-08-01 のTerminalScene破損の原因）場合は、プレハブの
+                    // デフォルトへ差し戻せば直る＝自動修復可能として区別する。
+                    // それ以外（プレハブ化されていない、そもそも未設定）は手動対応。
+                    bool isDanglingPrefabOverride = PrefabUtility.IsPartOfPrefabInstance(renderer.gameObject) &&
+                        PrefabUtility.GetPrefabInstanceStatus(renderer.gameObject) != PrefabInstanceStatus.MissingAsset;
+
+                    issues.Add(new OmniIssue
                     {
-                        missingMaterials.Add($"{renderers[i].name}[{j}]");
-                    }
+                        Severity = IssueSeverity.Warning,
+                        Category = IssueCategory.Material,
+                        Description = isDanglingPrefabOverride
+                            ? $"壊れたマテリアル参照（実体の無いGUID）: {GetHierarchyPath(renderer.transform)}[{j}]"
+                            : $"Missing Material: {GetHierarchyPath(renderer.transform)}[{j}]",
+                        RecommendedFix = isDanglingPrefabOverride
+                            ? "Tools > Omni > Repair Dangling Materials でプレハブのデフォルト値に戻せます。"
+                            : "マテリアルを再設定してください。",
+                        TargetAssetPath = AssetDatabase.GetAssetPath(renderer.gameObject),
+                        TargetObjectId = GlobalObjectId.GetGlobalObjectIdSlow(renderer),
+                        IsFixable = isDanglingPrefabOverride,
+                    });
                 }
             }
+        }
 
-            foreach (string name in missingMaterials)
+        private static string GetHierarchyPath(Transform t)
+        {
+            string path = t.name;
+            while (t.parent != null)
             {
-                issues.Add(new OmniIssue
-                {
-                    Severity = IssueSeverity.Warning,
-                    Category = IssueCategory.Material,
-                    Description = $"Missing Material: {name}",
-                    RecommendedFix = "マテリアルを再設定してください。",
-                    IsFixable = false,
-                });
+                t = t.parent;
+                path = t.name + "/" + path;
             }
+            return path;
         }
 
         private static void ValidateProjectSettings(List<OmniIssue> issues)

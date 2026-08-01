@@ -77,6 +77,13 @@ namespace Omni.Converter
         }
 
         /// <summary>
+        /// GUID安定化マニフェスト（<see cref="OmniGuidManifest"/>）への変更をディスクへ保存します。
+        /// <see cref="ConvertMaterial"/> を連続呼び出しするバッチ処理の最後に1回呼ぶこと
+        /// （1件ごとの保存は遅いため、内部では記録のみ・保存はまとめて行う設計）。
+        /// </summary>
+        public static void SaveGuidManifest() => OmniGuidManifest.SaveIfDirty();
+
+        /// <summary>
         /// マテリアルを複製し、シェーダーを Radial 版に差し替えます。
         /// <para>
         /// 出力先は <see cref="GetOmniOutputPath"/> のルールに従います。
@@ -111,9 +118,16 @@ namespace Omni.Converter
 
                 // 元マテリアルのプロパティをコピー
                 radialMat.CopyPropertiesFromMaterial(material);
+
+                // まだマニフェストに無い既存生成物を自然に取り込む（自己修復）。
+                OmniGuidManifest.RecordGuid(dstPath, radialMat);
             }
             else
             {
+                // Assets/Omni/Generated/ が削除された後の再生成でも同じGUIDが
+                // 割り当たるよう、記録があれば生成前に .meta を固定する。
+                OmniGuidManifest.PinGuidIfKnown(dstPath);
+
                 // 新規作成
                 if (isPackages || isEmbeddedMaterial)
                 {
@@ -123,10 +137,21 @@ namespace Omni.Converter
                 }
                 else
                 {
-                    // Assets は CopyAsset で複製
-                    if (!AssetDatabase.CopyAsset(srcPath, dstPath))
+                    // Assets はファイルシステムレベルでコピーしてからインポートする。
+                    // AssetDatabase.CopyAsset は直前に PinGuidIfKnown が置いた .meta の
+                    // GUIDを尊重せず常に新しいGUIDを発行してしまう（実測で確認済み。
+                    // これが原因で PlasticBlackSmooth_Mat 等、埋め込みでない通常の
+                    // .mat だけ GUID安定化が効かず、Generated/ 再生成のたびに
+                    // シーン参照が壊れていた）。File.Copy + ImportAsset は
+                    // OmniShaderGenerator の .shader/.hlsl 生成と同じパターンで、
+                    // 事前固定した .meta のGUIDを正しく尊重する。
+                    try
                     {
-                        Debug.LogError($"[RadialConverter] マテリアルの複製に失敗: {srcPath} → {dstPath}");
+                        File.Copy(Path.GetFullPath(srcPath), Path.GetFullPath(dstPath), overwrite: true);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogError($"[RadialConverter] マテリアルの複製に失敗: {srcPath} → {dstPath}\n{ex}");
                         return null;
                     }
 
@@ -134,6 +159,8 @@ namespace Omni.Converter
                     radialMat = AssetDatabase.LoadAssetAtPath<Material>(dstPath);
                     if (radialMat == null) return null;
                 }
+
+                OmniGuidManifest.RecordGuid(dstPath, radialMat);
             }
 
             // シェーダー差し替え（Material Variant はスキップ）

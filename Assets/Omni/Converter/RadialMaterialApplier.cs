@@ -442,6 +442,7 @@ namespace Omni.Converter
                 if (result != null) matConverted++;
             }
 
+            RadialMaterialConverter.SaveGuidManifest();
             AssetDatabase.Refresh();
             EditorUtility.DisplayDialog(
                 "Convert Complete",
