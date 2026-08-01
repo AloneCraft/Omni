@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
+using System.Text.RegularExpressions;
 
 namespace Omni.Editor.Manager
 {
@@ -29,19 +30,24 @@ namespace Omni.Editor.Manager
 
             string rootJson = objects[0].json;
 
-            // 既に注入済みならスキップ
-            if (rootJson.Contains("\"" + FUNCTION_NAME + "\""))
+            // 既にノードがある場合は、旧版で未接続のまま生成されたグラフを修復する。
+            // CustomFunctionNode は root JSON ではなく後続の MultiJson オブジェクトなので、
+            // ファイル全体を検査する。
+            if (ContainsInjectedFunction(text))
             {
                 Debug.Log($"[ShaderGraphInjector] 既に注入済み: {shaderGraphPath}");
                 return;
             }
 
-            string posBlockId = FindPositionBlockId(rootJson);
+            string posBlockId = FindPositionBlockId(objects);
             if (string.IsNullOrEmpty(posBlockId))
             {
                 Debug.LogWarning($"[ShaderGraphInjector] VertexDescription.Position ブロックなし: {shaderGraphPath}");
                 return;
             }
+
+            int posBlockSlot = FindFirstSlotNumber(objects, posBlockId);
+
 
             // 全 ID を生成
             var d = new Ids();
@@ -96,6 +102,7 @@ namespace Omni.Editor.Manager
 
             // ── 5. ルート配列更新 ──
             string[] allPropIds = { d.ps, d.pm, d.pn, d.pl, d.pv, d.pc };
+
             string[] allNodeIds = {
                 d.floatPropNodes[0], d.floatPropNodes[1], d.floatPropNodes[2],
                 d.floatPropNodes[3], d.floatPropNodes[4], d.camPosPropNode,
@@ -106,19 +113,24 @@ namespace Omni.Editor.Manager
             rootJson = InjectIdRefs(rootJson, "\"m_Nodes\"", allNodeIds);
             rootJson = InjectIdRefs(rootJson, "\"m_ChildObjectList\"", allPropIds);
 
-            // ── 6. エッジ追加（簡略化：rootJsonを壊さないよう後日実装）──
-            // TODO: エッジの正しい注入方法を確立する
-            // 現状はプロパティ＋ノードのみ注入。エッジはShaderGraphエディタで手動接続が必要。
+            // ── 6. エッジ追加 ────────────────────────────────
+            // Position / Property の出力を CustomFunctionNode へ集約し、
+            // CustomFunctionNode の結果を VertexDescription.Position へ接続する。
+            var edges = new StringBuilder();
+            AddEdge(edges, d.posNode, 0, d.cfnNode, 0); // PositionWS
+            AddEdge(edges, d.camPosPropNode, 0, d.cfnNode, 1); // CamPos
+            AddEdge(edges, d.floatPropNodes[0], 0, d.cfnNode, 2); // S
+            AddEdge(edges, d.floatPropNodes[1], 0, d.cfnNode, 3); // Mode
+            AddEdge(edges, d.floatPropNodes[2], 0, d.cfnNode, 4); // NearClip
+            AddEdge(edges, d.floatPropNodes[3], 0, d.cfnNode, 5); // LinearR
+            AddEdge(edges, d.floatPropNodes[4], 0, d.cfnNode, 6); // ViewScale
+            AddEdge(edges, d.cfnNode, 7, posBlockId, posBlockSlot);
+            rootJson = InjectEdges(rootJson, edges.ToString(), posBlockId);
 
             // ── 7. 書き出し（オブジェクト間は \n\n で区切る）──
-            var sb = new StringBuilder();
-            sb.Append(rootJson).Append("\n\n");
-            for (int i = 1; i < objects.Count; i++)
-                sb.Append(objects[i].json).Append("\n\n");
-            foreach (string obj in newObjs)
-                sb.Append(obj).Append("\n\n");
+            WriteGraph(fullPath, rootJson, objects, newObjs);
 
-            File.WriteAllText(fullPath, sb.ToString());
+
             Debug.Log($"[ShaderGraphInjector] 注入完了: {shaderGraphPath}");
         }
 
@@ -165,18 +177,23 @@ namespace Omni.Editor.Manager
 
         // ── Position ブロック検索 ─────────────────────────────
 
-        private static string FindPositionBlockId(string rootJson)
+        private static string FindPositionBlockId(List<JsonObject> objects)
         {
-            int vc = rootJson.IndexOf("\"m_VertexContext\"", StringComparison.Ordinal);
-            if (vc < 0) return null;
-            int blocks = rootJson.IndexOf("\"m_Blocks\"", vc, StringComparison.Ordinal);
-            if (blocks < 0) return null;
-            int id = rootJson.IndexOf("\"m_Id\"", blocks, StringComparison.Ordinal);
-            if (id < 0) return null;
-            int s = rootJson.IndexOf('"', id + 6);
-            int e = rootJson.IndexOf('"', s + 1);
-            return rootJson.Substring(s + 1, e - s - 1);
+            for (int i = 0; i < objects.Count; i++)
+            {
+                string json = objects[i].json;
+                if (!HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.BlockNode") ||
+                    !HasFieldValue(json, "m_SerializedDescriptor", "VertexDescription.Position"))
+                {
+                    continue;
+                }
+
+                return ReadStringField(json, "m_ObjectId");
+            }
+
+            return null;
         }
+
 
         // ── プロパティオブジェクト ────────────────────────────
 
@@ -235,11 +252,19 @@ namespace Omni.Editor.Manager
             int bracket = json.IndexOf('[', keyIdx);
             if (bracket < 0) return json;
 
+            string after = json.Substring(bracket + 1).TrimStart();
+            bool hasExisting = after.Length > 0 && after[0] != ']';
             var sb = new StringBuilder();
-            foreach (string id in ids)
-                sb.Append($"{{\"m_Id\":\"{id}\"}},");
+            for (int i = 0; i < ids.Length; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append($"{{\"m_Id\":\"{ids[i]}\"}}");
+            }
+
+            if (hasExisting) sb.Append(',');
             return json.Insert(bracket + 1, sb.ToString());
         }
+
 
         // ── エッジ ────────────────────────────────────────────
 
@@ -257,8 +282,186 @@ namespace Omni.Editor.Manager
             if (bracket < 0) return rootJson;
 
             string after = rootJson.Substring(bracket + 1).TrimStart();
-            string prefix = (after.Length > 0 && after[0] != ']') ? "," : "";
-            return rootJson.Insert(bracket + 1, prefix + edgesJson);
+            bool hasExisting = after.Length > 0 && after[0] != ']';
+            // 既存要素の後ろへ追加する。[,{...}] になる先頭カンマは不正。
+            string insertion = hasExisting ? edgesJson + "," : edgesJson;
+            return rootJson.Insert(bracket + 1, insertion);
         }
+
+
+
+
+        private static string InjectEdges(
+            string rootJson, string edgesJson, string positionBlockId)
+        {
+            string filteredRoot = RemovePositionInputEdges(rootJson, positionBlockId);
+            return InjectEdges(filteredRoot, edgesJson);
+        }
+
+        private static string RemovePositionInputEdges(string rootJson, string positionBlockId)
+        {
+            int keyIdx = rootJson.IndexOf("\"m_Edges\"", StringComparison.Ordinal);
+            if (keyIdx < 0) return rootJson;
+            int open = rootJson.IndexOf('[', keyIdx);
+            if (open < 0) return rootJson;
+            int close = FindMatchingArrayEnd(rootJson, open);
+            if (close < 0) return rootJson;
+
+            string arrayText = rootJson.Substring(open + 1, close - open - 1);
+            var kept = new List<string>();
+            foreach (string edge in ParseArrayObjects(arrayText))
+            {
+                if (!IsPositionInputEdge(edge, positionBlockId))
+                    kept.Add(edge);
+            }
+
+            string replacement = kept.Count == 0
+                ? string.Empty
+                : "\n" + string.Join(",\n", kept) + "\n";
+            return rootJson.Substring(0, open + 1) + replacement + rootJson.Substring(close);
+        }
+
+        private static int FindMatchingArrayEnd(string text, int open)
+        {
+            int depth = 0;
+            bool inString = false;
+            bool escaped = false;
+            for (int i = open; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (inString)
+                {
+                    if (escaped) escaped = false;
+                    else if (c == '\\') escaped = true;
+                    else if (c == '"') inString = false;
+                    continue;
+                }
+
+                if (c == '"') inString = true;
+                else if (c == '[') depth++;
+                else if (c == ']' && --depth == 0) return i;
+            }
+            return -1;
+        }
+
+        private static IEnumerable<string> ParseArrayObjects(string arrayText)
+        {
+            int start = -1;
+            int depth = 0;
+            bool inString = false;
+            bool escaped = false;
+            for (int i = 0; i < arrayText.Length; i++)
+            {
+                char c = arrayText[i];
+                if (inString)
+                {
+                    if (escaped) escaped = false;
+                    else if (c == '\\') escaped = true;
+                    else if (c == '"') inString = false;
+                    continue;
+                }
+
+                if (c == '"')
+                {
+                    inString = true;
+                    continue;
+                }
+
+                if (c == '{')
+                {
+                    if (depth == 0) start = i;
+                    depth++;
+                }
+                else if (c == '}' && depth > 0)
+                {
+                    depth--;
+                    if (depth == 0 && start >= 0)
+                    {
+                        yield return arrayText.Substring(start, i - start + 1);
+                        start = -1;
+                    }
+                }
+            }
+        }
+
+        private static bool IsPositionInputEdge(string edge, string positionBlockId)
+        {
+            string pattern = "\"m_InputSlot\"\\s*:\\s*\\{.*?\"m_Node\"\\s*:\\s*\\{\\s*\"m_Id\"\\s*:\\s*\""
+                + Regex.Escape(positionBlockId) + "\"";
+            return Regex.IsMatch(edge, pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline);
+        }
+        private static bool ContainsInjectedFunction(string text)
+        {
+            return Regex.IsMatch(
+                text,
+                "\"m_FunctionName\"\\s*:\\s*\"RadialWarpToObject\"",
+                RegexOptions.CultureInvariant);
+        }
+
+        private static bool HasFieldValue(string json, string field, string value)
+        {
+            string pattern = "\"" + Regex.Escape(field) +
+                "\"\\s*:\\s*\"" + Regex.Escape(value) + "\"";
+            return Regex.IsMatch(json, pattern, RegexOptions.CultureInvariant);
+        }
+
+        private static string ReadStringField(string json, string field)
+        {
+            string pattern = "\"" + Regex.Escape(field) + "\"\\s*:\\s*\"([^\"]*)\"";
+            Match match = Regex.Match(json, pattern, RegexOptions.CultureInvariant);
+            return match.Success ? match.Groups[1].Value : null;
+        }
+
+        private static int FindFirstSlotNumber(List<JsonObject> objects, string nodeId)
+        {
+            for (int i = 0; i < objects.Count; i++)
+            {
+                string json = objects[i].json;
+                if (!HasFieldValue(json, "m_ObjectId", nodeId)) continue;
+
+                Match slotRef = Regex.Match(
+                    json,
+                    "\"m_Slots\"\\s*:\\s*\\[\\s*\\{\\s*\"m_Id\"\\s*:\\s*\"([^\"]+)\"",
+                    RegexOptions.CultureInvariant);
+                if (!slotRef.Success) return 0;
+
+                for (int j = 0; j < objects.Count; j++)
+                {
+                    string slotJson = objects[j].json;
+                    if (!HasFieldValue(slotJson, "m_ObjectId", slotRef.Groups[1].Value))
+                        continue;
+
+                    Match id = Regex.Match(
+                        slotJson,
+                        "\"m_Id\"\\s*:\\s*(-?\\d+)",
+                        RegexOptions.CultureInvariant);
+                    return id.Success && int.TryParse(id.Groups[1].Value, out int number)
+                        ? number
+                        : 0;
+                }
+
+                return 0;
+            }
+
+            return 0;
+        }
+
+        private static void WriteGraph(
+            string fullPath, string rootJson, List<JsonObject> objects, List<string> newObjects)
+        {
+            var sb = new StringBuilder();
+            sb.Append(rootJson).Append("\n\n");
+            for (int i = 1; i < objects.Count; i++)
+                sb.Append(objects[i].json).Append("\n\n");
+            if (newObjects != null)
+            {
+                for (int i = 0; i < newObjects.Count; i++)
+                    sb.Append(newObjects[i]).Append("\n\n");
+            }
+
+            File.WriteAllText(fullPath, sb.ToString());
+        }
+
+
     }
 }

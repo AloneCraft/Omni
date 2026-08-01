@@ -485,7 +485,7 @@ namespace Omni.Editor.Manager
                         continue;
                     }
 
-                    Material result = RadialMaterialConverter.ConvertMaterial(entry.SourceMaterial);
+                    Material result = OmniMaterialGenerator.Generate(entry.SourceMaterial);
                     if (result != null)
                         matConverted++;
                     else

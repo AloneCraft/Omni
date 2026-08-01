@@ -266,7 +266,7 @@ namespace Omni.Converter
                     if (orig == null) continue;
 
                     Material radial = ResolveRadialMaterial(orig);
-                    if (radial != null && radial != orig)
+                    if ((radial != null && radial != orig) || IsGeneratedRadialMaterial(orig))
                     {
                         ok++;
                     }
@@ -304,6 +304,11 @@ namespace Omni.Converter
             string srcPath = AssetDatabase.GetAssetPath(original);
             if (string.IsNullOrEmpty(srcPath)) return null;
 
+
+            // Already generated Omni material: it is already the radial target.
+            if (srcPath.StartsWith("Assets/Omni/Generated/", StringComparison.OrdinalIgnoreCase))
+                return original;
+
             string omniPath = RadialMaterialConverter.GetOmniOutputPath(srcPath);
             return AssetDatabase.LoadAssetAtPath<Material>(omniPath);
         }
@@ -311,6 +316,14 @@ namespace Omni.Converter
         /// <summary>
         /// このマテリアルが Radial 化できる対象かどうかを返します。
         /// </summary>
+        private static bool IsGeneratedRadialMaterial(Material material)
+        {
+            if (material == null) return false;
+            string path = AssetDatabase.GetAssetPath(material);
+            return !string.IsNullOrEmpty(path) &&
+                   path.StartsWith("Assets/Omni/Generated/", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static bool NeedsRadial(Material material)
         {
             if (material == null || material.shader == null) return false;

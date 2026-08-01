@@ -153,6 +153,18 @@ namespace Omni.Editor.Manager
         /// <summary>
         /// シーン内の全 Renderer/Terrain から、マテリアルパス → 使用数 のマップを1パスで構築します。
         /// </summary>
+        private static string ToSourceMaterialPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return path;
+            const string projectPrefix = "Assets/Omni/Generated/Project/";
+            const string packagesPrefix = "Assets/Omni/Generated/Packages/";
+            if (path.StartsWith(projectPrefix, StringComparison.OrdinalIgnoreCase))
+                return "Assets/" + path.Substring(projectPrefix.Length);
+            if (path.StartsWith(packagesPrefix, StringComparison.OrdinalIgnoreCase))
+                return "Packages/" + path.Substring(packagesPrefix.Length);
+            return path;
+        }
+
         private static Dictionary<string, int> BuildUsageMap()
         {
             var map = new Dictionary<string, int>();
@@ -165,7 +177,7 @@ namespace Omni.Editor.Manager
                 for (int j = 0; j < mats.Length; j++)
                 {
                     if (mats[j] == null) continue;
-                    string p = AssetDatabase.GetAssetPath(mats[j]);
+                    string p = ToSourceMaterialPath(AssetDatabase.GetAssetPath(mats[j]));
                     if (string.IsNullOrEmpty(p)) continue;
                     map.TryGetValue(p, out int count);
                     map[p] = count + 1;

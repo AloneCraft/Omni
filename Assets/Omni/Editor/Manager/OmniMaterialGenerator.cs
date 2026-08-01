@@ -16,6 +16,12 @@ namespace Omni.Editor.Manager
         public static Material Generate(Material source)
         {
             if (source == null) return null;
+            string shaderPath = AssetDatabase.GetAssetPath(source.shader);
+            if (!string.IsNullOrEmpty(shaderPath))
+            {
+                OmniShaderGenerator.Generate(shaderPath);
+            }
+
             return RadialMaterialConverter.ConvertMaterial(source);
         }
 
@@ -25,7 +31,7 @@ namespace Omni.Editor.Manager
         /// <returns>生成されたアセットパス。失敗時は null。</returns>
         public static string GenerateShaderGraph(string shaderGraphPath)
         {
-            return RadialMaterialConverter.ConvertShaderGraph(shaderGraphPath);
+            return OmniShaderGenerator.Generate(shaderGraphPath);
         }
 
         /// <summary>
@@ -48,6 +54,12 @@ namespace Omni.Editor.Manager
             if (source == null) return null;
             // ConvertMaterial が既存ファイルの上書き更新（GUID維持）を行うため、
             // 事前削除は不要（削除するとシーン参照が切れる）
+            string shaderPath = AssetDatabase.GetAssetPath(source.shader);
+            if (!string.IsNullOrEmpty(shaderPath))
+            {
+                OmniShaderGenerator.Generate(shaderPath);
+            }
+
             return RadialMaterialConverter.ConvertMaterial(source);
         }
     }

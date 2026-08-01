@@ -37,6 +37,7 @@ namespace Omni.Editor.Manager
                 return CopyOnly(shaderPath);
             if (!shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase)) return null;
 
+            if (IsStandardPipelineShader(shaderPath)) return GenerateStandardAlias(shaderPath);
             return GenerateWrapper(shaderPath);
         }
 
@@ -66,6 +67,40 @@ namespace Omni.Editor.Manager
 
         // ── ラッパー生成 ─────────────────────────────────────
 
+        private static string GenerateStandardAlias(string srcPath)
+        {
+            string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
+            EnsureDir(dstPath);
+            try
+            {
+                string source = File.ReadAllText(Path.GetFullPath("Assets/Omni/Runtime/Sharders/RadialGlobalLit.shader"));
+                string name = Path.GetFileNameWithoutExtension(srcPath);
+                string alias = source.Replace("Shader \"Omni/RadialGlobalLit\"", "Shader \"Omni/Radial/" + name + "\"");
+                if (WriteGeneratedText(dstPath, alias))
+                {
+                    AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+                }
+                return dstPath;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[OmniShaderGen] Standard alias generation failed: {srcPath}\n{ex}");
+                return null;
+            }
+        }
+
+        private static bool IsStandardPipelineShader(string shaderPath)
+        {
+            if (!shaderPath.StartsWith("Packages/com.unity.render-pipelines.universal/", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            string name = Path.GetFileNameWithoutExtension(shaderPath);
+            return name.Equals("Lit", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("SimpleLit", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("BakedLit", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("ComplexLit", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static string GenerateWrapper(string srcPath)
         {
             string srcFull = Path.GetFullPath(srcPath);
@@ -86,7 +121,10 @@ namespace Omni.Editor.Manager
                 {
                     string hlslPath = Path.Combine(hlslDir, $"{baseName}_Pass{i}.hlsl")
                         .Replace('\\', '/');
-                    File.WriteAllText(Path.GetFullPath(hlslPath), hlslBlocks[i].Content);
+                    if (WriteGeneratedText(hlslPath, hlslBlocks[i].Content))
+                    {
+                        AssetDatabase.ImportAsset(hlslPath, ImportAssetOptions.ForceUpdate);
+                    }
                     hlslPaths.Add(hlslPath);
                 }
 
@@ -96,13 +134,19 @@ namespace Omni.Editor.Manager
                 // 3. HLSL ブロックがなければコピーのみ（空パス等）
                 if (hlslBlocks.Count == 0)
                 {
-                    File.Copy(srcFull, Path.GetFullPath(dstPath), overwrite: true);
+                    if (CopyGeneratedFile(srcFull, dstPath))
+                    {
+                        AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+                    }
                     return dstPath;
                 }
 
                 // 4. ラッパーシェーダー生成
                 string wrapper = BuildWrapper(baseName, properties, hlslBlocks, hlslPaths, srcText);
-                File.WriteAllText(Path.GetFullPath(dstPath), wrapper);
+                if (WriteGeneratedText(dstPath, wrapper))
+                {
+                    AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+                }
 
                 return dstPath;
             }
@@ -362,6 +406,32 @@ namespace Omni.Editor.Manager
                 stateLines.Add(sm[i].Value);
 
             return string.Join("\n", stateLines);
+        }
+
+        private static bool CopyGeneratedFile(string sourcePath, string destinationPath)
+        {
+            return WriteGeneratedText(destinationPath, File.ReadAllText(Path.GetFullPath(sourcePath)));
+        }
+
+        private static bool WriteGeneratedText(string assetPath, string content)
+        {
+            string fullPath = Path.GetFullPath(assetPath);
+            string normalized = NormalizeLineEndings(content ?? string.Empty);
+            if (File.Exists(fullPath) &&
+                string.Equals(File.ReadAllText(fullPath), normalized, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            File.WriteAllText(fullPath, normalized, new UTF8Encoding(false));
+            return true;
+        }
+
+        private static string NormalizeLineEndings(string text)
+        {
+            return text.Replace("\r\n", "\n")
+                .Replace("\r", "\n")
+                .Replace("\n", Environment.NewLine);
         }
 
         private static void EnsureDir(string assetPath)

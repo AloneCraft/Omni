@@ -136,6 +136,14 @@ namespace Omni.Converter
             }
 
             // シェーダー差し替え（Material Variant はスキップ）
+            // ?????????????????Material Variant?????
+            // Shader?????Unity????????Shader??????????
+            if (radialMat.isVariant)
+            {
+                DetachMaterialVariant(radialMat);
+                radialMat = AssetDatabase.LoadAssetAtPath<Material>(dstPath) ?? radialMat;
+            }
+
             Shader targetShader = ResolveRadialShader(material.shader);
             if (targetShader != null && !radialMat.isVariant)
             {
@@ -159,6 +167,45 @@ namespace Omni.Converter
         /// </summary>
         /// <param name="shaderGraphPath">元の .shadergraph パス。</param>
         /// <returns>複製先パス。失敗時、または <c>Assets/Omni/</c> 配下の場合は null。</returns>
+        /// <summary>
+        /// ???Material?Variant?????????????????????
+        /// Material????SerializedObject??????Unity????????
+        /// ????????????Variant?????????
+        /// </summary>
+        private static void DetachMaterialVariant(Material material)
+        {
+            if (material == null || !material.isVariant) return;
+
+            string generatedPath = AssetDatabase.GetAssetPath(material);
+            if (!string.IsNullOrEmpty(generatedPath) &&
+                generatedPath.StartsWith("Assets/Omni/Generated/", StringComparison.OrdinalIgnoreCase))
+            {
+                string fullPath = Path.GetFullPath(generatedPath);
+                string yaml = File.ReadAllText(fullPath);
+                string eol = yaml.Contains("\r\n") ? "\r\n" : "\n";
+                string updated = System.Text.RegularExpressions.Regex.Replace(yaml, @"(?m)^  m_Parent: \{[^\r\n]*\}\r?\n?", "  m_Parent: {fileID: 0}" + eol);
+                if (!string.Equals(yaml, updated, StringComparison.Ordinal))
+                {
+                    File.WriteAllText(fullPath, updated);
+                    AssetDatabase.ImportAsset(generatedPath, ImportAssetOptions.ForceUpdate);
+                }
+                return;
+            }
+
+            var serialized = new SerializedObject(material);
+            SerializedProperty parent = serialized.FindProperty("m_Parent");
+            if (parent == null || parent.propertyType != SerializedPropertyType.ObjectReference)
+            {
+                Debug.LogWarning($"[RadialConverter] Material Variant??????????: {material.name}");
+                return;
+            }
+
+            parent.objectReferenceValue = null;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssetIfDirty(material);
+        }
+
         public static string ConvertShaderGraph(string shaderGraphPath)
         {
             if (string.IsNullOrEmpty(shaderGraphPath) ||
@@ -291,6 +338,20 @@ namespace Omni.Converter
             {
                 string omniPath = GetOmniOutputPath(srcPath);
                 var radialShader = AssetDatabase.LoadAssetAtPath<Shader>(omniPath);
+                if (radialShader == null)
+                {
+                    // ShaderGraph??????????Unity/ShaderGraph?????
+                    // ?????????????????Shader??????
+                    var subAssets = AssetDatabase.LoadAllAssetsAtPath(omniPath);
+                    for (int i = 0; i < subAssets.Length; i++)
+                    {
+                        if (subAssets[i] is Shader shader)
+                        {
+                            radialShader = shader;
+                            break;
+                        }
+                    }
+                }
                 if (radialShader != null) return radialShader;
             }
 
@@ -299,6 +360,16 @@ namespace Omni.Converter
                 srcPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
             {
                 string srcName = Path.GetFileNameWithoutExtension(srcPath);
+                if (s_StandardShaders.Contains(shaderName))
+                {
+                    var standardRadialShader = Shader.Find(RadialLitShaderName);
+                    if (standardRadialShader != null) return standardRadialShader;
+                }
+                if (srcName.Equals("StencilOnly", StringComparison.OrdinalIgnoreCase))
+                {
+                    var stencilShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Omni/Runtime/Sharders/RadialStencilOnly.shader");
+                    if (stencilShader != null) return stencilShader;
+                }
                 string wrapperName = $"Omni/Radial/{srcName}";
                 var wrapperShader = Shader.Find(wrapperName);
                 if (wrapperShader != null) return wrapperShader;
