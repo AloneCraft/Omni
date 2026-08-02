@@ -285,6 +285,15 @@ namespace Omni.Editor.Overlay
                 SetControlVisible(radialDisplayModeField, showCameraBasisControls);
                 SetControlVisible(connectionWireToggle, showCameraBasisControls);
 
+                // 基準カメラを使う設定なのに、有効な RadialCamera を持つカメラが
+                // 1台も見つからないときは、比較表示が実際には描かれない（警告文の通り）。
+                // 警告だけ出して操作可能なままだと「効いているのか分からない」ため、
+                // 描画に反映されない操作自体をできなくする。
+                bool cameraAvailable = !showCameraBasisControls || resolvedWarpCamera != null;
+                standardDisplayModeField.SetEnabled(cameraAvailable);
+                radialDisplayModeField.SetEnabled(cameraAvailable);
+                connectionWireToggle.SetEnabled(cameraAvailable);
+
                 string unavailableText = showCameraBasisControls
                     ? BuildComparisonUnavailableText(state)
                     : string.Empty;

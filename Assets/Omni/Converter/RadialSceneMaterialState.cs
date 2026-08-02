@@ -291,7 +291,33 @@ namespace Omni.Converter
                 Debug.LogWarning(
                     $"[RadialRevert] プレハブオーバーライドの解除に失敗: {renderer.name}\n{ex.Message}",
                     renderer);
+                return;
             }
+
+            // RevertPropertyOverride は「プレハブ既定値と同じ状態にする」操作のはずですが、
+            // 多段ネストしたプレハブ（内側のプレハブ自身の既定値と、外側のプレハブインスタンス側の
+            // オーバーライドが別々の階層に記録されている場合）では、意図せずスロットが空になる
+            // ことが確認されている（2026-08-02, RoomScreens_Prefab配下のScreensレンダラー）。
+            // 直前に書いた値(mine)と食い違っていたら、見た目のクリーンアップより実データの
+            // 正しさを優先し、強制的に書き戻す。
+            Material[] after = renderer.sharedMaterials;
+            if (!MaterialArraysEqual(mine, after))
+            {
+                Debug.LogWarning(
+                    $"[RadialRevert] プレハブオーバーライド解除でマテリアルが変化したため復元しました: {renderer.name}",
+                    renderer);
+                renderer.sharedMaterials = mine;
+                EditorUtility.SetDirty(renderer);
+            }
+        }
+
+        private static bool MaterialArraysEqual(Material[] a, Material[] b)
+        {
+            if (a == null || b == null) return a == b;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+                if (a[i] != b[i]) return false;
+            return true;
         }
 
         /// <summary>復元結果を人間向けの文字列にします。</summary>
