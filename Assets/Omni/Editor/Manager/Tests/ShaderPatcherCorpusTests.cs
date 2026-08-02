@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using NUnit.Framework;
+using Omni.Editor.Manager.Radial;
+
+namespace Omni.Editor.Manager.Tests
+{
+    /// <summary>
+    /// プロジェクトの実シェーダー全件に対して、パス単位の判定結果が期待どおりであることを
+    /// 確認します。上流（URP / ShaderGraph）が呼び出し経路を変えると、必ずここが落ちます。
+    /// <para>
+    /// 個々の規則（R1〜R9）の単体テストは scratchpad のヘッドレス harness 側にあります。
+    /// こちらは「実物に対して通しで正しいか」を見る役です。
+    /// </para>
+    /// </summary>
+    [TestFixture]
+    public class ShaderPatcherCorpusTests
+    {
+        private const string GoldenDir = "Assets/Omni/Editor/Manager/Tests/Goldens";
+
+        /// <summary>
+        /// 「シェーダー → 注入されたパス数」の期待値。
+        /// <para>
+        /// 上流のバージョンアップでパス構成が変わればここも変わります。数字を更新する前に、
+        /// <b>なぜ変わったのか</b>を必ず確かめてください。黙って数字を合わせると、
+        /// ワープが効かなくなった回帰をそのまま通してしまいます。
+        /// </para>
+        /// </summary>
+        private static readonly Dictionary<string, int> ExpectedInjectedPassCount =
+            new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            // URP 標準（旧正規表現方式と同一の結果。移行で 1 パスも失っていないことの証拠）
+            ["Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader"] = 7,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/SimpleLit.shader"] = 7,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/ComplexLit.shader"] = 7,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/BakedLit.shader"] = 8,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/Unlit.shader"] = 6,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader"] = 5,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7.shader"] = 5,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard.shader"] = 4,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8.shader"] = 5,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLit.shader"] = 7,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesSimpleLit.shader"] = 7,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesUnlit.shader"] = 5,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion.shader"] = 1,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe.shader"] = 1,
+
+            // 移行で新たにワープが効くようになったもの（旧方式では全部 0 だった）
+            ["Packages/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Lit-Default.shader"] = 3,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Unlit-Default.shader"] = 1,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Mask.shader"] = 3,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/2D/Mesh2D-Lit-Default.shader"] = 3,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/2D/Mesh2D-Unlit-Default.shader"] = 1,
+            ["Packages/com.unity.render-pipelines.universal/Shaders/2D/RenderAs2D-Flattening.shader"] = 3,
+
+            // ワープしてはいけないもの
+            ["Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/OnTileUberPost.shader"] = 0,
+        };
+
+        private static string ReadSource(string logicalPath)
+        {
+            string full = Path.GetFullPath(logicalPath);
+            return File.Exists(full) ? File.ReadAllText(full) : null;
+        }
+
+        [Test]
+        public void EveryShader_ProducesExpectedInjectionCount()
+        {
+            var failures = new List<string>();
+
+            foreach (KeyValuePair<string, int> kv in ExpectedInjectedPassCount)
+            {
+                string source = ReadSource(kv.Key);
+                if (source == null)
+                {
+                    failures.Add($"{kv.Key}: ソースが見つかりません（パッケージ構成が変わった可能性）");
+                    continue;
+                }
+
+                OmniShaderPatcher.PatchResult r = OmniShaderGenerator.PatchText(source, kv.Key);
+
+                if (!r.Parsed) { failures.Add($"{kv.Key}: ShaderLab として解析できません"); continue; }
+
+                if (r.InjectedCount != kv.Value)
+                    failures.Add($"{kv.Key}: 注入パス数 期待 {kv.Value} / 実際 {r.InjectedCount}\n" +
+                                 "        " + SummarizeOutcomes(r));
+            }
+
+            Assert.IsEmpty(failures, "注入結果が期待と異なります:\n" + string.Join("\n", failures));
+        }
+
+        /// <summary>
+        /// ShadowCaster / Meta には絶対にワープを入れないこと。
+        /// ライト視点とライトマップベイクには「描画カメラからの距離」が存在しないため、
+        /// ここが漏れると影とライトマップが壊れます。
+        /// </summary>
+        [Test]
+        public void ShadowCasterAndMeta_AreNeverInjected()
+        {
+            var failures = new List<string>();
+
+            foreach (string path in OmniSrpShaderBatchGenerator.CollectTargets(out _))
+            {
+                string source = ReadSource(path);
+                if (source == null) continue;
+
+                OmniShaderPatcher.PatchResult r = OmniShaderGenerator.PatchText(source, path);
+                foreach (OmniShaderPatcher.PassDiagnostic d in r.Diagnostics)
+                {
+                    if (d.Outcome != OmniShaderPatcher.InjectionOutcome.Injected) continue;
+                    if (d.LightMode == null) continue;
+
+                    if (d.LightMode.Equals("ShadowCaster", StringComparison.OrdinalIgnoreCase) ||
+                        d.LightMode.Equals("Meta", StringComparison.OrdinalIgnoreCase))
+                    {
+                        failures.Add($"{path}: {d.PassLabel} ({d.LightMode}) にワープが入りました");
+                    }
+                }
+            }
+
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        /// <summary>
+        /// 生成物に致命的な診断（解析失敗・include 解決失敗・乗っ取り競合）が出ていないこと。
+        /// </summary>
+        [Test]
+        public void NoShader_ProducesErrorDiagnostics()
+        {
+            var failures = new List<string>();
+
+            foreach (string path in OmniSrpShaderBatchGenerator.CollectTargets(out _))
+            {
+                string source = ReadSource(path);
+                if (source == null) continue;
+
+                OmniShaderPatcher.PatchResult r = OmniShaderGenerator.PatchText(source, path);
+                foreach (OmniShaderPatcher.PassDiagnostic d in r.Diagnostics)
+                    if (d.IsError) failures.Add($"{path}: {d}");
+            }
+
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        /// <summary>
+        /// 注入したパスには必ず位置アサーション用の define が対で入っていること。
+        /// これが欠けると「位置を外しても黙って無効化される」故障モードが復活します。
+        /// </summary>
+        [Test]
+        public void EveryInjection_CarriesThePositionAssertion()
+        {
+            string expect = "#define " + RadialPipelineProfile.Universal.ExpectActiveMacro;
+            string include = RadialPipelineProfile.Universal.InjectIncludePath;
+            var failures = new List<string>();
+
+            foreach (string path in OmniSrpShaderBatchGenerator.CollectTargets(out _))
+            {
+                string source = ReadSource(path);
+                if (source == null) continue;
+
+                OmniShaderPatcher.PatchResult r = OmniShaderGenerator.PatchText(source, path);
+                if (r.InjectedCount == 0) continue;
+
+                int includes = Count(r.Text, include) - Count(source, include);
+                int defines = Count(r.Text, expect) - Count(source, expect);
+
+                if (includes != r.InjectedCount || defines != r.InjectedCount)
+                {
+                    failures.Add($"{path}: 注入 {r.InjectedCount} / include {includes} / define {defines}");
+                }
+            }
+
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        /// <summary>
+        /// 旧正規表現方式のゴールデンと突き合わせます。差分は
+        /// <c>Goldens/_expected-divergence.tsv</c> に理由つきで列挙されたものだけが許されます。
+        /// </summary>
+        [Test]
+        public void OutputMatchesLegacyGoldens_ExceptDocumentedDivergences()
+        {
+            string goldenRoot = Path.GetFullPath(GoldenDir);
+            if (!Directory.Exists(goldenRoot))
+                Assert.Ignore("ゴールデンが未採取です。scratchpad の harness で capture-goldens を実行してください。");
+
+            Dictionary<string, string> allowed = LoadExpectedDivergence(goldenRoot);
+            var failures = new List<string>();
+
+            foreach (string path in OmniSrpShaderBatchGenerator.CollectTargets(out _))
+            {
+                string source = ReadSource(path);
+                if (source == null) continue;
+
+                string goldenPath = Path.Combine(goldenRoot, path.Replace('/', '~') + ".golden.txt");
+                if (!File.Exists(goldenPath)) continue;
+
+                string golden = Normalize(File.ReadAllText(goldenPath));
+                OmniShaderPatcher.PatchResult r = OmniShaderGenerator.PatchText(source, path);
+
+                // 位置アサーションの 1 行追加は全件共通の意図した差分。
+                string actual = Normalize(r.Text).Replace(
+                    "\n#define " + RadialPipelineProfile.Universal.ExpectActiveMacro + " 1\n#include",
+                    "\n#include");
+
+                bool same = string.Equals(golden, actual, StringComparison.Ordinal);
+                bool documented = allowed.ContainsKey(path);
+
+                if (!same && !documented) failures.Add($"{path}: 想定外の差分");
+                if (same && documented)
+                    failures.Add($"{path}: 差分を期待していたのに一致しました。許可リストが古くなっています。");
+            }
+
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+
+        private static Dictionary<string, string> LoadExpectedDivergence(string goldenRoot)
+        {
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            string file = Path.Combine(goldenRoot, "_expected-divergence.tsv");
+            if (!File.Exists(file)) return map;
+
+            foreach (string line in File.ReadAllLines(file))
+            {
+                if (line.Length == 0 || line[0] == '#') continue;
+                int tab = line.IndexOf('\t');
+                if (tab <= 0) continue;
+                map[line.Substring(0, tab)] = line.Substring(tab + 1);
+            }
+            return map;
+        }
+
+        private static string Normalize(string text) =>
+            text.Replace("\r\n", "\n").Replace("\r", "\n");
+
+        private static int Count(string haystack, string needle)
+        {
+            int n = 0, i = 0;
+            while ((i = haystack.IndexOf(needle, i, StringComparison.Ordinal)) >= 0)
+            {
+                n++;
+                i += needle.Length;
+            }
+            return n;
+        }
+
+        private static string SummarizeOutcomes(OmniShaderPatcher.PatchResult r)
+        {
+            var sb = new StringBuilder();
+            foreach (OmniShaderPatcher.PassDiagnostic d in r.Diagnostics)
+                sb.Append(d.Outcome).Append(' ');
+            return sb.ToString();
+        }
+    }
+}

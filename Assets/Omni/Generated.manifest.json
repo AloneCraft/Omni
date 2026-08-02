@@ -1,6 +1,10 @@
 {
     "entries": [
         {
+            "path": "Assets/Omni/Generated/Bake/GardenScene.RadialBake.asset",
+            "guid": "c4201e91fc5b1994cbd0506e0bb7305b"
+        },
+        {
             "path": "Assets/Omni/Generated/Packages/com.unity.render-pipelines.universal/Runtime/Materials/Lit.mat",
             "guid": "de86857a5eb357e4388e884a94279e4a"
         },

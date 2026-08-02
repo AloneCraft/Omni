@@ -169,3 +169,8 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+
+# シェーダー変換のゴールデン（旧方式の出力を凍結したもの）。
+# 改行を書き換えられるとバイト比較が壊れるため、変換を無効化する。
+*.golden.txt            -text
+Assets/Omni/Editor/Manager/Tests/Goldens/*.tsv -text

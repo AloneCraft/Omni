@@ -79,11 +79,16 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 変換対象のシェーダーパスを集めます。対象は次の 2 種類です。
+        /// 変換対象のシェーダーパスを集めます。対象は次の 3 種類です。
         /// <list type="number">
         /// <item>SRP パッケージ配下の非 Hidden シェーダー（事前生成）</item>
         /// <item><c>Assets/</c> 配下で<b>既に生成物を持っている</b>シェーダー（作り直し）。
         /// 生成方式を変えたときに古い生成物が壊れたまま残るのを防ぎます。</item>
+        /// <item><c>Assets/</c> 配下で<b>シーンのマテリアルから使われている</b>シェーダー。
+        /// これが無いと (2) の「既に生成物がある物だけ」という条件のせいで、生成方式を
+        /// 直しても<b>一度も生成したことがないシェーダーには修正が届きません</b>。
+        /// ShaderGraph 書き出しの ShaderLab（影とライトマップが誤ってワープされていた
+        /// 種類）は、まさにこの穴に落ちていました。</item>
         /// </list>
         /// </summary>
         public static List<string> CollectTargets(out int skipped)
@@ -113,7 +118,9 @@ namespace Omni.Editor.Manager
                 targets.Add(path);
             }
 
-            // (2) Assets 配下で既に生成物があるもの（旧方式の生成物を作り直す）
+            // (2)(3) Assets 配下
+            HashSet<string> usedByMaterials = CollectShadersUsedByMaterials();
+
             foreach (string guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets" }))
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
@@ -122,9 +129,13 @@ namespace Omni.Editor.Manager
                     continue;
                 if (Omni.Converter.RadialMaterialConverter.ShouldSkip(path))
                     continue;
+                if (IsTestAsset(path))
+                    continue;
 
                 string generated = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(path);
-                if (!File.Exists(Path.GetFullPath(generated)))
+                bool alreadyGenerated = File.Exists(Path.GetFullPath(generated));
+
+                if (!alreadyGenerated && !usedByMaterials.Contains(path))
                     continue;
 
                 targets.Add(path);
@@ -132,6 +143,33 @@ namespace Omni.Editor.Manager
 
             targets.Sort(StringComparer.Ordinal);
             return targets;
+        }
+
+        /// <summary>
+        /// プロジェクト内のマテリアルが実際に参照しているシェーダーのパスを集めます。
+        /// <para>
+        /// 「まだ生成物が無いが、使われているので生成すべき」シェーダーを拾うためのものです。
+        /// 生成済みマテリアル（<c>Assets/Omni/Generated/</c> 配下）は既に変換後のシェーダーを
+        /// 指しているので数えません。
+        /// </para>
+        /// </summary>
+        private static HashSet<string> CollectShadersUsedByMaterials()
+        {
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets" }))
+            {
+                string matPath = AssetDatabase.GUIDToAssetPath(guid);
+                if (Omni.Converter.RadialMaterialConverter.ShouldSkip(matPath)) continue;
+
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                if (mat == null || mat.shader == null) continue;
+
+                string shaderPath = AssetDatabase.GetAssetPath(mat.shader);
+                if (!string.IsNullOrEmpty(shaderPath)) used.Add(shaderPath);
+            }
+
+            return used;
         }
 
         /// <summary>パッケージ同梱のテスト用アセットかどうかを返します。</summary>

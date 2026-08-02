@@ -1,0 +1,755 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using Omni.Editor.Manager.Hlsl;
+using Omni.Editor.Manager.ShaderLab;
+
+namespace Omni.Editor.Manager.Radial
+{
+    /// <summary>
+    /// 元シェーダーのテキストへ Radial 対応の最小限のパッチを当てます。
+    ///
+    /// <para>── なぜ HLSL パーサーを使わないのか（設計前提。前提が崩れる条件も併記）──</para>
+    /// <para>
+    /// これは「HLSL の構文解析が原理的に不要」という一般論では<b>ありません</b>。
+    /// <b>今回のマクロ乗っ取り方式と、URP に限定した対応範囲においては不要</b>、という
+    /// 限定つきの設計判断です。
+    /// </para>
+    /// <para>
+    /// 根拠: <c>RadialVertexInject.hlsl</c> は頂点関数の本体を書き換えず、
+    /// <c>#define GetVertexPositionInputs(x) OmniGetVertexPositionInputs(x)</c> のように
+    /// プリプロセッサで関数名ごと差し替えます。したがってこの変換が答えるべき問いは
+    /// 次の 6 つだけで、そのうち HLSL の文法を要するものは 1 つもありません。
+    /// </para>
+    /// <list type="number">
+    /// <item>Shader 名トークンはどこか ……… ShaderLab トークン</item>
+    /// <item>Properties の閉じ括弧はどこか … ShaderLab トークン（コメント／文字列認識）</item>
+    /// <item>各 SubShader の Tags はどこか … ShaderLab CST</item>
+    /// <item>各プログラムの所属 Pass と LightMode … ShaderLab CST</item>
+    /// <item>include をどこへ挿すか ………… <b>include グラフの到達可能性</b>（HLSL 構文ではない）</item>
+    /// <item>どの include が相対パスか ……… プリプロセッサ行トークン</item>
+    /// </list>
+    /// <para>
+    /// 問い 5 は「HLSL をどう書き換えるか」ではなく「どの include がガードを確定させ、
+    /// どの include が乗っ取り対象を呼ぶか」という 2 つの真偽値の問題です。
+    /// HLSL の式・型・関数本体を解釈する必要は一度も生じません。
+    /// </para>
+    ///
+    /// <para>── この前提が崩れる条件（そのときは HLSL AST / DXC を再評価すること）──</para>
+    /// <list type="number">
+    /// <item>
+    /// <b>頂点関数の本体を書き換える要件が出たとき。</b>マクロ置換は「名前の差し替え」しか
+    /// できないため、式の並べ替えや変数の挿入には届きません。
+    /// </item>
+    /// <item>
+    /// <b>乗っ取り対象が既定引数またはオーバーロードを持つ関数へ変わったとき。</b>
+    /// 関数形式マクロは呼び出し側の引数個数と一致しないと展開されず、静かに失敗します
+    /// （<c>SpaceTransforms.hlsl</c> には <c>TransformObjectToWorldDir(float3, bool doNormalize = true)</c>
+    /// という既定引数つき関数が実在します）。上流契約テストが arity を主張しているのは
+    /// このためです。
+    /// </item>
+    /// <item>
+    /// <b><c>#if</c> の評価結果に依存して注入可否を決めたくなったとき。</b>現在は
+    /// 「無条件辺のみ／全分岐の和」という非対称な保守ポリシーで安全側へ倒しており、
+    /// 条件付きでしかガードが立たない経路は注入を見送ります。
+    /// </item>
+    /// </list>
+    ///
+    /// <para>── 開発中に対応できないシェーダーが出たときの手順 ──</para>
+    /// <list type="number">
+    /// <item>
+    /// まず <see cref="InjectionOutcome"/> のどれになったかを確認します。ShadersTab の
+    /// シェーダー行、またはコンソールに Pass 単位で出ます。<b>結果コードごとに原因が違うので、
+    /// 正規表現を足す前に必ずここを見ること。</b>
+    /// </item>
+    /// <item>
+    /// <see cref="InjectionOutcome.NotUrpPass"/> …… 対応範囲外です。直す対象ではありません
+    /// （ビルトインパイプライン、ポストプロセス等）。放置が正解です。
+    /// </item>
+    /// <item>
+    /// <see cref="InjectionOutcome.FailedIncompleteIncludeGraph"/> …… include が解決できて
+    /// いません。メッセージに未解決パスが出ます。<see cref="IShaderFileSystem"/> の解決規則
+    /// （<see cref="HlslIncludeResolver"/>）に足りない経路を追加します。
+    /// </item>
+    /// <item>
+    /// <see cref="InjectionOutcome.FailedNoGuardReached"/> …… ガードを確定させる include が
+    /// 呼び出しより前に見つかりません。条件付き include の先でしかガードが立たない構造が
+    /// 典型です。<b>そのシェーダーだけ手書きフォークを作る</b>のが安全な逃げ道で、
+    /// 保守ポリシーを緩めるのは最後の手段です（緩めると全 variant での安全性が壊れます）。
+    /// </item>
+    /// <item>
+    /// <see cref="InjectionOutcome.UnsupportedNoHookCallSite"/> …… そのシェーダーが
+    /// クリップ変換を自前で書いており（<c>mul(UNITY_MATRIX_VP, …)</c> 等）、乗っ取る先が
+    /// ありません。マクロ方式では原理的に届かないので、シェーダー側を
+    /// <c>TransformObjectToHClip</c> 経由に書き換えてもらうか、手書きフォークにします。
+    /// </item>
+    /// <item>
+    /// <see cref="InjectionOutcome.ConflictingHookRedefinition"/> …… 誰かが既に同じ
+    /// シンボルを乗っ取っています（<c>RadialInject.hlsl</c> の
+    /// <c>SCALESPACE_RADIAL_REDIRECT_CLIP</c> が代表例）。二重ワープになるため、
+    /// どちらの経路を使うか決めて片方を外します。
+    /// </item>
+    /// <item>
+    /// <see cref="InjectionOutcome.FailedParse"/> …… ShaderLab として読めません。
+    /// このときは<b>シェーダー名だけ差し替えた複製</b>を出します（マゼンタにはなりません）。
+    /// 構文が本当に正しいなら <see cref="ShaderLabParser"/> の不足なので、
+    /// 最小の再現ケースを <c>Tests/Fixtures</c> へ足してから直します。
+    /// </item>
+    /// <item>
+    /// いずれの場合も<b>新しい正規表現を足して個別対応してはいけません</b>。それが
+    /// 元の設計を壊した経路です。フィクスチャを 1 つ足し、規則
+    /// （<c>DecidePass</c> の R1〜R9）を 1 つ直す、という形に落としてください。
+    /// </item>
+    /// </list>
+    /// </summary>
+    internal static class OmniShaderPatcher
+    {
+        private const string RadialProperties = @"
+        [HideInInspector] _RadialGlobal_CameraPos(""_RadialGlobal_CameraPos"", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialScale(""_RadialGlobal_RadialScale"", Float) = 1
+        [HideInInspector] _RadialGlobal_Mode(""_RadialGlobal_Mode"", Float) = 2
+        [HideInInspector] _RadialGlobal_NearClip(""_RadialGlobal_NearClip"", Float) = 0.01
+        [HideInInspector] _RadialGlobal_LinearRadius(""_RadialGlobal_LinearRadius"", Float) = 10
+        [HideInInspector] _RadialGlobal_ViewScale(""_RadialGlobal_ViewScale"", Float) = 1
+        [HideInInspector] _RadialGlobal_PrevCameraPos(""_RadialGlobal_PrevCameraPos"", Vector) = (0, 0, 0, 0)";
+
+        internal const string RadialTagName = "ScaleSpaceRadial";
+        private const string RadialTag = "\"" + RadialTagName + "\" = \"True\"";
+
+        // ── 結果 ────────────────────────────────────────────────────
+
+        internal enum InjectionOutcome
+        {
+            Injected,
+            SkippedByLightMode,
+            SkippedAlreadyInjected,
+            SkippedNoProgram,
+            /// <summary>URP のパスではありません。対応範囲外なので無言で通します。</summary>
+            NotUrpPass,
+            /// <summary>フルスクリーン描画（ポストプロセス・Blit）。ワープ対象ではありません。</summary>
+            SkippedFullscreenPass,
+            FailedNoGuardReached,
+            FailedIncompleteIncludeGraph,
+            UnsupportedNoHookCallSite,
+            ConflictingHookRedefinition,
+            FailedParse,
+        }
+
+        internal sealed class PassDiagnostic
+        {
+            internal int SubShaderIndex;
+            internal string PassLabel;
+            internal string LightMode;
+            internal InjectionOutcome Outcome;
+            internal string Detail;
+
+            /// <summary>利用者へ知らせるべき（＝黙って劣化している）結果かどうか。</summary>
+            internal bool IsNoteworthy =>
+                Outcome == InjectionOutcome.FailedNoGuardReached ||
+                Outcome == InjectionOutcome.FailedIncompleteIncludeGraph ||
+                Outcome == InjectionOutcome.UnsupportedNoHookCallSite ||
+                Outcome == InjectionOutcome.ConflictingHookRedefinition ||
+                Outcome == InjectionOutcome.FailedParse;
+
+            internal bool IsError =>
+                Outcome == InjectionOutcome.FailedIncompleteIncludeGraph ||
+                Outcome == InjectionOutcome.ConflictingHookRedefinition ||
+                Outcome == InjectionOutcome.FailedParse;
+
+            public override string ToString() =>
+                $"SubShader#{SubShaderIndex} {PassLabel}: {Outcome}" +
+                (string.IsNullOrEmpty(Detail) ? "" : " — " + Detail);
+        }
+
+        internal sealed class PatchResult
+        {
+            internal string Text;
+            /// <summary>ShaderLab として解釈できたか。false でも <see cref="Text"/> は安全な複製です。</summary>
+            internal bool Parsed;
+            internal int InjectedCount;
+            internal readonly List<PassDiagnostic> Diagnostics = new List<PassDiagnostic>();
+            /// <summary>別シェーダーを名前で参照していて、変換が届かない箇所。</summary>
+            internal readonly List<string> UnreachableReferences = new List<string>();
+
+            internal bool HasErrors
+            {
+                get
+                {
+                    foreach (PassDiagnostic d in Diagnostics) if (d.IsError) return true;
+                    return false;
+                }
+            }
+        }
+
+        // ── 入口 ────────────────────────────────────────────────────
+
+        /// <summary>
+        /// 1 本ぶんのテキスト変換を行います。副作用はありません（ファイル入出力もログ出力もしません）。
+        /// </summary>
+        /// <param name="source">元シェーダーの全文。</param>
+        /// <param name="sourceLogicalPath">元シェーダーの論理パス。相対 include の基準になります。</param>
+        /// <param name="uniqueShaderName"><c>Omni/Radial/</c> に続く一意名。</param>
+        internal static PatchResult Patch(string source, string sourceLogicalPath,
+                                          string uniqueShaderName, IShaderFileSystem fs,
+                                          RadialPipelineProfile profile)
+        {
+            var result = new PatchResult();
+
+            ShaderLabDocument doc;
+            string error;
+            int errorOffset;
+            if (!ShaderLabParser.TryParse(source, out doc, out error, out errorOffset))
+            {
+                // fail-closed。名前だけ差し替えた複製を返します。壊れはしませんが
+                // ワープもかかりません。黙って劣化しないよう診断を必ず残します。
+                result.Text = PatchNameOnlyFallback(source, uniqueShaderName);
+                result.Parsed = false;
+                result.Diagnostics.Add(new PassDiagnostic
+                {
+                    SubShaderIndex = -1,
+                    PassLabel = "(shader)",
+                    Outcome = InjectionOutcome.FailedParse,
+                    Detail = $"{error} 位置 {errorOffset}: {Excerpt(source, errorOffset)}",
+                });
+                return result;
+            }
+
+            var graph = new HlslIncludeGraph(fs, profile.GuardMacro, profile.HookSymbols,
+                                             profile.PackagePrefixes, profile.FullscreenMarkerPaths);
+            var edits = new List<Edit>();
+            string sourceDir = HlslIncludeResolver.DirectoryOf(sourceLogicalPath);
+
+            AddShaderNameEdit(doc, uniqueShaderName, edits);
+            AddPropertiesEdit(doc, edits);
+            AddSubShaderTagEdits(source, doc, edits);
+            AddRelativeIncludeEdits(source, doc, sourceDir, fs, edits);
+            AddVertexHookEdits(source, doc, sourceDir, graph, profile, edits, result);
+
+            CollectUnreachableReferences(doc, result);
+
+            result.Text = ApplyEdits(source, edits);
+            result.Parsed = true;
+            return result;
+        }
+
+        // ── パッチ 1: シェーダー名 ──────────────────────────────────
+
+        private static void AddShaderNameEdit(ShaderLabDocument doc, string uniqueShaderName,
+                                              List<Edit> edits)
+        {
+            TextSpan name = doc.Shader.NameToken;
+            if (name.IsEmpty) return;
+            edits.Add(Edit.Replace(name.Start, name.End, "\"Omni/Radial/" + uniqueShaderName + "\""));
+        }
+
+        /// <summary>
+        /// 構文解析に失敗したときの最終手段です。先頭の <c>Shader "…"</c> だけを差し替えます。
+        /// 名前を変えないと元シェーダーと衝突して、どちらが使われるか不定になります。
+        /// </summary>
+        private static string PatchNameOnlyFallback(string source, string uniqueShaderName)
+        {
+            List<ShaderLabToken> tokens = ShaderLabLexer.Tokenize(source);
+            for (int i = 0; i + 1 < tokens.Count; i++)
+            {
+                if (tokens[i].IsWord(source, "Shader") &&
+                    tokens[i + 1].Kind == ShaderLabTokenKind.String)
+                {
+                    TextSpan s = tokens[i + 1].Span;
+                    return source.Substring(0, s.Start) +
+                           "\"Omni/Radial/" + uniqueShaderName + "\"" +
+                           source.Substring(s.End);
+                }
+            }
+            return source;
+        }
+
+        // ── パッチ 2: Properties ────────────────────────────────────
+
+        private static void AddPropertiesEdit(ShaderLabDocument doc, List<Edit> edits)
+        {
+            PropertiesNode props = doc.Shader.Properties;
+            if (props == null) return;
+
+            // MaterialPropertyBlock / Material.SetXxx が GPU の uniform へ届くには
+            // Properties 宣言が要ります（未宣言だと HasProperty=false で書き込みが
+            // 黙って無視される）。
+            edits.Add(Edit.Insert(props.CloseBrace, RadialProperties.TrimEnd() + "\n    "));
+        }
+
+        // ── パッチ 3: SubShader タグ ────────────────────────────────
+
+        /// <summary>
+        /// <b>すべての</b> SubShader へ <c>"ScaleSpaceRadial" = "True"</c> を足します。
+        /// <para>
+        /// RadialGlobalRenderSystem はこのタグでワープ対象の Renderer を集めます。
+        /// 旧実装は最初の SubShader だけを見ていたため、LOD フォールバックの SubShader が
+        /// 選ばれた環境では収集対象から外れていました。
+        /// </para>
+        /// <para>
+        /// 原文の他のタグには一切触れません。特に <c>"RenderPipeline" = "UniversalPipeline"</c>
+        /// を落とすと URP が SubShader を非互換と判定し FallbackError（マゼンタ）になります。
+        /// </para>
+        /// </summary>
+        private static void AddSubShaderTagEdits(string source, ShaderLabDocument doc, List<Edit> edits)
+        {
+            foreach (SubShaderNode sub in doc.Shader.SubShaders)
+            {
+                if (sub.Tags != null)
+                {
+                    if (sub.Tags.Find(RadialTagName) != null) continue; // 冪等
+                    edits.Add(Edit.Insert(sub.Tags.CloseBrace, " " + RadialTag + " "));
+                }
+                else
+                {
+                    edits.Add(Edit.Insert(sub.OpenBrace + 1,
+                        "\n        Tags { " + RadialTag + " }\n"));
+                }
+            }
+        }
+
+        // ── パッチ 4: 相対 include ──────────────────────────────────
+
+        /// <summary>
+        /// シェーダー自身のフォルダを基準にした相対 include を絶対パスへ書き換えます。
+        /// 生成物は別フォルダに置かれるため、<c>#include "SpeedTree8Passes.hlsl"</c> のような
+        /// 指定はそのままでは解決できません。
+        /// <para>
+        /// 元シェーダーの隣に実体がある場合<b>だけ</b>書き換えます。Unity 組み込みの
+        /// <c>UnityCG.cginc</c> などはエンジンの include パスで解決されるため、
+        /// 書き換えると逆に壊れます。
+        /// </para>
+        /// </summary>
+        private static void AddRelativeIncludeEdits(string source, ShaderLabDocument doc,
+                                                    string sourceDir, IShaderFileSystem fs,
+                                                    List<Edit> edits)
+        {
+            foreach (ProgramNode program in EnumerateAllPrograms(doc))
+            {
+                HlslScanResult scan = HlslDirectiveScanner.Scan(
+                    source, program.Body.Start, program.Body.End, null, EmptySymbols);
+
+                foreach (HlslInclude inc in scan.Includes)
+                {
+                    string raw = inc.RawPath;
+                    if (raw.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) ||
+                        raw.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string combined = HlslIncludeResolver.Normalize(sourceDir + "/" + raw);
+                    if (!fs.Exists(combined)) continue;
+
+                    // 引用符の中身だけを置き換えます（オフセットは行内で再探索）。
+                    int q = source.IndexOf('"', inc.LineStart);
+                    if (q < 0 || q >= inc.LineEnd) continue;
+                    int q2 = source.IndexOf('"', q + 1);
+                    if (q2 < 0 || q2 >= inc.LineEnd) continue;
+
+                    edits.Add(Edit.Replace(q + 1, q2, combined));
+                }
+            }
+        }
+
+        private static readonly string[] EmptySymbols = new string[0];
+
+        // ── パッチ 5: 頂点フック ────────────────────────────────────
+
+        private sealed class Elem
+        {
+            internal bool IsHookRef;
+            internal bool InPrelude;
+            internal HlslInclude Include;
+            internal string IncluderDir;
+        }
+
+        private static void AddVertexHookEdits(string source, ShaderLabDocument doc, string sourceDir,
+                                               HlslIncludeGraph graph, RadialPipelineProfile profile,
+                                               List<Edit> edits, PatchResult result)
+        {
+            foreach (SubShaderNode sub in doc.Shader.SubShaders)
+            {
+                foreach (PassNode pass in sub.Passes)
+                {
+                    if (pass.Programs.Count == 0)
+                    {
+                        // R9: プログラムを持たない Pass{}。何もしません。
+                        result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.SkippedNoProgram));
+                        continue;
+                    }
+
+                    foreach (ProgramNode program in pass.Programs)
+                        DecidePass(source, doc, sub, pass, program, sourceDir, graph, profile,
+                                   edits, result);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 1 プログラムぶんの注入判断です。規則は順序つきで、上から順に評価します。
+        /// </summary>
+        private static void DecidePass(string source, ShaderLabDocument doc, SubShaderNode sub,
+                                       PassNode pass, ProgramNode program, string sourceDir,
+                                       HlslIncludeGraph graph, RadialPipelineProfile profile,
+                                       List<Edit> edits, PatchResult result)
+        {
+            // R2: LightMode による除外。CST から厳密に読むので、コメントの "// Pass" や
+            //     Stencil{Pass Replace} に釣られることはありません。
+            string lightMode = pass.LightMode;
+            if (lightMode != null)
+            {
+                foreach (string skip in profile.SkipLightModes)
+                {
+                    if (string.Equals(lightMode.Trim(), skip, StringComparison.OrdinalIgnoreCase))
+                    {
+                        result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.SkippedByLightMode));
+                        return;
+                    }
+                }
+            }
+
+            // R3: 冪等性。
+            string body = source.Substring(program.Body.Start, program.Body.Length);
+            if (body.IndexOf(profile.InjectIncludePath, StringComparison.Ordinal) >= 0)
+            {
+                result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.SkippedAlreadyInjected));
+                return;
+            }
+
+            // R4: 実効要素列 = prelude（スコープ順）+ 本体（オフセット順）。
+            List<Elem> elems = BuildElements(source, doc, sub, pass, program, sourceDir, profile);
+
+            // 事実を引きます。
+            bool anyIncomplete = false;
+            bool redefinesHook = false;
+            bool reachesPipeline = false;
+            bool reachesFullscreen = false;
+            string unresolvedSample = null;
+
+            var facts = new FileFacts[elems.Count];
+            for (int i = 0; i < elems.Count; i++)
+            {
+                Elem e = elems[i];
+                if (e.IsHookRef) continue;
+
+                int before = graph.Unresolved.Count;
+                FileFacts f = graph.FactsForInclude(e.Include.RawPath, e.IncluderDir);
+                facts[i] = f;
+
+                // 解決できない条件付き include（プラットフォーム別 API ヘッダ等）は正常なので、
+                // 無条件辺の不完全さだけを問題にします。
+                if (!f.Complete && e.Include.Unconditional)
+                {
+                    anyIncomplete = true;
+                    if (unresolvedSample == null && graph.Unresolved.Count > before)
+                        unresolvedSample = graph.Unresolved[graph.Unresolved.Count - 1];
+                }
+                if (f.RedefinesHook) redefinesHook = true;
+                if (f.ReachesPipelinePackage) reachesPipeline = true;
+                if (f.ReachesFullscreenMarker) reachesFullscreen = true;
+            }
+
+            // ── R5: 「乗っ取るべき呼び出し」の最初の位置 ──────────────
+            //
+            // 素朴に「乗っ取り対象の識別子が現れる最初の要素」を採ってはいけません。
+            // ガードを確定させる include は、その閉包に Core.hlsl を含む＝乗っ取り対象の
+            // *定義* を含みます。さらに GetVertexPositionInputs の本体は
+            // TransformWorldToHClip を呼んでいるので、識別子の出現だけを見ると
+            // 「ガードを立てる include が同時に最初の呼び出し元」になり、
+            // 挿入可能な位置が原理的に存在しなくなります。
+            //
+            // 正しい区別は「パイプラインのコアライブラリ内部の呼び出し」と
+            // 「パスコードの呼び出し」です。前者は乗っ取っては *いけません*
+            // （GetVertexPositionInputs の中を乗っ取ると二重ワープになります）。
+            // 後者だけが乗っ取り対象です。
+            //
+            // この 2 つは位置で分けられます。ガードが最初に立った時点までが
+            // コアライブラリで、それ以降がパスコードです。したがって
+            //   1. ガードが最初に確定する要素 g を求める
+            //   2. 呼び出しの探索は g より後ろだけで行う
+            // という順序にします。
+            int guardFirst = -1;
+            for (int i = 0; i < elems.Count; i++)
+            {
+                Elem e = elems[i];
+                if (e.IsHookRef) continue;
+                if (!e.Include.Unconditional) continue;
+                if (!facts[i].DefinesGuard) continue;
+                guardFirst = i;
+                break;
+            }
+
+            int firstRef = -1;
+            if (guardFirst >= 0)
+            {
+                for (int i = guardFirst + 1; i < elems.Count; i++)
+                {
+                    if (elems[i].IsHookRef || facts[i].ReferencesHook) { firstRef = i; break; }
+                }
+            }
+
+            // 本体自身の #define / #undef も競合対象です。
+            HlslScanResult bodyScan = HlslDirectiveScanner.Scan(
+                source, program.Body.Start, program.Body.End, profile.GuardMacro, profile.HookSymbols);
+            if (bodyScan.HookMacroEvents.Count > 0) redefinesHook = true;
+
+            // R5a: 競合検出。二重ワープになるため fail-closed。
+            if (redefinesHook)
+            {
+                result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.ConflictingHookRedefinition,
+                    "乗っ取り対象の #define / #undef が既にあります（例: RadialInject.hlsl の " +
+                    "SCALESPACE_RADIAL_REDIRECT_CLIP）。二重ワープを避けるため注入しません。"));
+                return;
+            }
+
+            // R8a: そもそも URP ではありません。対応範囲外なので無言で通します。
+            if (!reachesPipeline)
+            {
+                result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.NotUrpPass));
+                return;
+            }
+
+            // R8a′: フルスクリーン描画（ポストプロセス・Blit）。ワープすると画面が壊れます。
+            //       URP の OnTileUberPost.shader は Hidden/ が付いておらず、しかも
+            //       XR 可視性メッシュのパスは実ジオメトリを描いて TransformObjectToHClip を
+            //       本当に呼ぶため、名前でも呼び出しの有無でも判別できません。
+            if (reachesFullscreen)
+            {
+                result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.SkippedFullscreenPass));
+                return;
+            }
+
+            // R6: ガードを確定させる最後の無条件 include。firstRef より前に限ります。
+            //     このクランプが無いと GBufferOutputFormat.hlsl のような
+            //     「パスファイルより後ろにあるガード定義元」へ着地し、ワープが黙って死にます
+            //     （Lit.shader:326 / SpeedTree8.shader:173 / ParticlesLit.shader:242 が該当）。
+            int lastGuard = -1;
+            if (guardFirst >= 0)
+            {
+                int limit = firstRef < 0 ? elems.Count : firstRef;
+                for (int i = guardFirst; i < limit; i++)
+                {
+                    Elem e = elems[i];
+                    if (e.IsHookRef) continue;
+                    if (!e.Include.Unconditional) continue;
+                    if (facts[i].DefinesGuard) lastGuard = i;
+                }
+            }
+
+            // R5b: URP なのにコア読み込み後の呼び出しが 1 つも無い
+            //      ＝乗っ取る先が無く、マクロ方式では原理的に届きません。
+            if (guardFirst >= 0 && firstRef < 0)
+            {
+                result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.UnsupportedNoHookCallSite,
+                    DescribeManualTransform(body)));
+                return;
+            }
+
+            if (lastGuard < 0)
+            {
+                // R8b / R8c
+                if (anyIncomplete)
+                {
+                    result.Diagnostics.Add(Diag(sub, pass,
+                        InjectionOutcome.FailedIncompleteIncludeGraph,
+                        "解決できない #include: " + (unresolvedSample ?? "(不明)")));
+                }
+                else
+                {
+                    result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.FailedNoGuardReached,
+                        $"{profile.GuardMacro} を無条件に確定させる #include が、" +
+                        "乗っ取り対象の呼び出しより前に見つかりませんでした。"));
+                }
+                return;
+            }
+
+            // R7: 挿入。
+            Elem guard = elems[lastGuard];
+            int insertAt = guard.InPrelude
+                // R7-prelude: 共有 prelude は書き換えず、本体の先頭へ入れます。
+                //   prelude へ書くと LightMode の異なる全 Pass へ一律に効いてしまい、
+                //   ShadowCaster / Meta のスキップ判定を飛び越えます。
+                ? program.Body.Start
+                : guard.Include.LineEnd;
+
+            edits.Add(Edit.Insert(insertAt,
+                "\n#define " + profile.ExpectActiveMacro + " 1" +
+                "\n#include \"" + profile.InjectIncludePath + "\""));
+
+            result.InjectedCount++;
+            result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.Injected));
+        }
+
+        /// <summary>
+        /// prelude（HLSLINCLUDE / CGINCLUDE）と本体を、実際にプリプロセッサが読む順に並べます。
+        /// <para>
+        /// prelude はスコープ内の全プログラムの<b>先頭に前置</b>されます。
+        /// Sprite-Mask.shader のようにシェーダースコープの HLSLINCLUDE へ Core.hlsl を置き、
+        /// 各 Pass 本体には共有ヘッダしか書かないシェーダーは、これを模さないと
+        /// 有効な挿入位置が 1 つも見つかりません。
+        /// </para>
+        /// </summary>
+        private static List<Elem> BuildElements(string source, ShaderLabDocument doc,
+                                                SubShaderNode sub, PassNode pass, ProgramNode program,
+                                                string sourceDir, RadialPipelineProfile profile)
+        {
+            var elems = new List<Elem>();
+
+            // CGPROGRAM には CGINCLUDE、HLSLPROGRAM には HLSLINCLUDE が前置されます。
+            bool cg = program.IsCgFamily;
+            AddPreludeBlocks(source, doc.Shader.IncludeBlocks, cg, sourceDir, profile, elems);
+            AddPreludeBlocks(source, sub.IncludeBlocks, cg, sourceDir, profile, elems);
+            AddPreludeBlocks(source, pass.IncludeBlocks, cg, sourceDir, profile, elems);
+
+            // 本体: include と乗っ取り対象の呼び出しを、出現順に混ぜます。
+            HlslScanResult scan = HlslDirectiveScanner.Scan(
+                source, program.Body.Start, program.Body.End, profile.GuardMacro, profile.HookSymbols);
+
+            var body = new List<KeyValuePair<int, Elem>>();
+            foreach (HlslInclude inc in scan.Includes)
+                body.Add(new KeyValuePair<int, Elem>(inc.LineStart,
+                    new Elem { Include = inc, IncluderDir = sourceDir }));
+            foreach (int off in scan.HookRefOffsets)
+                body.Add(new KeyValuePair<int, Elem>(off, new Elem { IsHookRef = true }));
+
+            body.Sort((a, b) => a.Key.CompareTo(b.Key));
+            foreach (KeyValuePair<int, Elem> kv in body) elems.Add(kv.Value);
+
+            return elems;
+        }
+
+        private static void AddPreludeBlocks(string source, List<ProgramNode> blocks, bool cgFamily,
+                                             string sourceDir, RadialPipelineProfile profile,
+                                             List<Elem> elems)
+        {
+            foreach (ProgramNode block in blocks)
+            {
+                if (block.IsCgFamily != cgFamily) continue;
+
+                HlslScanResult scan = HlslDirectiveScanner.Scan(
+                    source, block.Body.Start, block.Body.End, profile.GuardMacro, profile.HookSymbols);
+
+                var ordered = new List<KeyValuePair<int, Elem>>();
+                foreach (HlslInclude inc in scan.Includes)
+                    ordered.Add(new KeyValuePair<int, Elem>(inc.LineStart,
+                        new Elem { Include = inc, IncluderDir = sourceDir, InPrelude = true }));
+                foreach (int off in scan.HookRefOffsets)
+                    ordered.Add(new KeyValuePair<int, Elem>(off,
+                        new Elem { IsHookRef = true, InPrelude = true }));
+
+                ordered.Sort((a, b) => a.Key.CompareTo(b.Key));
+                foreach (KeyValuePair<int, Elem> kv in ordered) elems.Add(kv.Value);
+            }
+        }
+
+        /// <summary>
+        /// 乗っ取り対象を呼んでいない理由を、可能なら具体的に述べます。
+        /// 自前でクリップ変換を書いているのが典型です。
+        /// </summary>
+        private static string DescribeManualTransform(string body)
+        {
+            string[] markers = { "UNITY_MATRIX_VP", "UNITY_MATRIX_MVP", "unity_ObjectToWorld",
+                                 "UnityObjectToClipPos" };
+            foreach (string m in markers)
+            {
+                if (body.IndexOf(m, StringComparison.Ordinal) >= 0)
+                {
+                    return $"クリップ変換を自前で書いています（{m} を使用）。マクロ乗っ取り方式では " +
+                           "届かないため、TransformObjectToHClip 経由へ書き換えるか手書きフォークが必要です。";
+                }
+            }
+            return "乗っ取り対象（GetVertexPositionInputs / TransformObjectToHClip / " +
+                   "TransformWorldToHClip）の呼び出しが 1 つもありません。";
+        }
+
+        // ── 到達できない参照の報告 ──────────────────────────────────
+
+        /// <summary>
+        /// <c>UsePass</c> / <c>Fallback</c> / <c>Dependency</c> は別シェーダーを名前で参照します。
+        /// 複製＋パッチ方式では参照先に手が届かず、そこは<b>未ワープのまま描画されます</b>。
+        /// 直せないので報告だけします（例: TerrainLit の Dependency は Hidden シェーダーを指し、
+        /// 5 レイヤー以上の地形が該当します）。
+        /// </summary>
+        private static void CollectUnreachableReferences(ShaderLabDocument doc, PatchResult result)
+        {
+            foreach (LeafCommand leaf in doc.Shader.Leaves) AddLeaf(leaf, result);
+            foreach (SubShaderNode sub in doc.Shader.SubShaders)
+                foreach (LeafCommand leaf in sub.Leaves) AddLeaf(leaf, result);
+        }
+
+        private static void AddLeaf(LeafCommand leaf, PatchResult result)
+        {
+            if (leaf.Keyword == null) return;
+            if (!leaf.Keyword.Equals("UsePass", StringComparison.OrdinalIgnoreCase) &&
+                !leaf.Keyword.Equals("Dependency", StringComparison.OrdinalIgnoreCase))
+                return;
+            if (string.IsNullOrEmpty(leaf.Argument)) return;
+            result.UnreachableReferences.Add(leaf.Keyword + " " + leaf.Argument);
+        }
+
+        // ── 編集の適用 ──────────────────────────────────────────────
+
+        private readonly struct Edit
+        {
+            internal readonly int Start;
+            internal readonly int End;
+            internal readonly string Text;
+
+            private Edit(int start, int end, string text) { Start = start; End = end; Text = text; }
+
+            internal static Edit Insert(int at, string text) => new Edit(at, at, text);
+            internal static Edit Replace(int start, int end, string text) => new Edit(start, end, text);
+        }
+
+        /// <summary>
+        /// すべての編集を<b>元テキストのオフセット</b>で組み立ててから、末尾側から適用します。
+        /// 逐次置換だと後段のパッチが前段のズレを引き継ぐため、この形にしています。
+        /// </summary>
+        private static string ApplyEdits(string source, List<Edit> edits)
+        {
+            if (edits.Count == 0) return source;
+
+            edits.Sort((a, b) => b.Start.CompareTo(a.Start));
+
+            var sb = new StringBuilder(source.Length + 4096);
+            sb.Append(source);
+            foreach (Edit e in edits)
+            {
+                if (e.End > e.Start) sb.Remove(e.Start, e.End - e.Start);
+                sb.Insert(e.Start, e.Text);
+            }
+            return sb.ToString();
+        }
+
+        // ── 小物 ────────────────────────────────────────────────────
+
+        private static IEnumerable<ProgramNode> EnumerateAllPrograms(ShaderLabDocument doc)
+        {
+            foreach (ProgramNode p in doc.Shader.IncludeBlocks) yield return p;
+            foreach (SubShaderNode sub in doc.Shader.SubShaders)
+            {
+                foreach (ProgramNode p in sub.IncludeBlocks) yield return p;
+                foreach (PassNode pass in sub.Passes)
+                {
+                    foreach (ProgramNode p in pass.IncludeBlocks) yield return p;
+                    foreach (ProgramNode p in pass.Programs) yield return p;
+                }
+            }
+        }
+
+        private static PassDiagnostic Diag(SubShaderNode sub, PassNode pass, InjectionOutcome outcome,
+                                           string detail = null) => new PassDiagnostic
+        {
+            SubShaderIndex = sub.Index,
+            PassLabel = pass.Label,
+            LightMode = pass.LightMode,
+            Outcome = outcome,
+            Detail = detail,
+        };
+
+        private static string Excerpt(string source, int offset)
+        {
+            int start = Math.Max(0, offset - 40);
+            int end = Math.Min(source.Length, offset + 40);
+            return source.Substring(start, end - start).Replace("\r", " ").Replace("\n", " ");
+        }
+    }
+}
