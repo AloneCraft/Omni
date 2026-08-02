@@ -179,6 +179,45 @@ namespace ScaleSpace.Render
         }
 #endif
 
+        /// <summary>
+        /// <c>RadialWarp.hlsl</c> の恒等センチネル（<c>SCALESPACE_RADIAL_MODE_IDENTITY</c>）です。
+        /// <see cref="ScaleSpace.RadialMode"/> には入れません —— 列挙値は
+        /// <c>RadialCamera.mode</c> としてシーンにシリアライズされるため、Identity が
+        /// 保存されると「原因不明でワープしないシーン」が生まれます。
+        /// 配布する <see cref="WarpParameters.Mode"/> にだけ現れる値です。
+        /// </summary>
+        private const float IdentityModeValue = -1f;
+
+        private static bool s_WarpEnabled = true;
+
+        /// <summary>
+        /// ワープ全体のキルスイッチです。false の間は<b>マテリアルを一切触らずに</b>
+        /// 恒等パラメータを配布し、見た目を圧縮なしへ戻します。
+        /// <para>
+        /// ビューごとに切ることはできません。<c>Shader.SetGlobal*</c> と共有ランタイム
+        /// インスタンスは構造的にグローバルなので、per-view の恒等は原理的に嘘になります。
+        /// Game View も含めて全部止まる、という前提で使ってください。
+        /// </para>
+        /// <para>
+        /// Editor での永続化は <c>OmniWarpKillSwitch</c>（SessionState）が担当します。
+        /// ここは素の static なので、ビルドされたプレイヤーでは常に true です。
+        /// </para>
+        /// </summary>
+        public static bool WarpEnabled
+        {
+            get => s_WarpEnabled;
+            set
+            {
+                if (s_WarpEnabled == value) return;
+                s_WarpEnabled = value;
+
+                // 遠景キャッシュは「カメラが動かなければ書かない」ので、
+                // 明示的に無効化しないと切替が遠景へ届きません。
+                RadialFarFieldCache.InvalidateAll();
+                MarkDirty();
+            }
+        }
+
         /// <summary>対象一覧を次回カメラ描画時に再スキャンさせます。</summary>
         public static void MarkDirty()
         {
@@ -212,10 +251,44 @@ namespace ScaleSpace.Render
             UnityEngine.SceneManagement.SceneManager.sceneUnloaded += OnSceneUnloaded;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.hierarchyChanged += MarkDirty;
+
+            // ── ランタイムインスタンスがディスクや境界を跨がないようにする ──
+            //
+            // EnsureRuntimeMaterialInstances は renderer.sharedMaterials を
+            // 「(Omni Runtime)」という *アセットではない* クローンへ差し替えます。
+            // 元の配列は static 辞書 s_RuntimeOriginalMaterials にしか無いので、
+            // 差し替え中に下のいずれかが起きると元へ戻す手段が消え、
+            // シーンに非永続オブジェクトの参照が焼き付いて fake-null になります。
+            //
+            //   - ドメインリロード（C# 保存・再コンパイル）→ static 辞書が消滅
+            //   - シーン保存                                → クローン参照がディスクへ
+            //   - Play モード入り                           → 状態を持ち越さない
+            //   - Editor 終了                               → 同上
+            //
+            // 2026-08-01 に TerminalScene で約 120 箇所がダングリングした事故と同じ形です。
+            // 特に sceneSaving が重要で、これがあれば「クローン参照がディスクに書かれる」
+            // ことが原理的になくなります。
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreRuntimeMaterialInstances;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaving += OnSceneSaving;
+            UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            UnityEditor.EditorApplication.quitting += RestoreRuntimeMaterialInstances;
 #endif
             s_Subscribed = true;
             MarkDirty();
         }
+
+#if UNITY_EDITOR
+        private static void OnSceneSaving(UnityEngine.SceneManagement.Scene scene, string path)
+        {
+            RestoreRuntimeMaterialInstances();
+        }
+
+        private static void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange change)
+        {
+            if (change == UnityEditor.PlayModeStateChange.ExitingEditMode)
+                RestoreRuntimeMaterialInstances();
+        }
+#endif
 
         private static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene,
             UnityEngine.SceneManagement.LoadSceneMode mode)
@@ -423,23 +496,66 @@ namespace ScaleSpace.Render
                 }
             }
 
-            if (driver == null)
+            // ── 恒等（ワープ無効）か通常かを決める ──────────────────────
+            //
+            // ここで早期 return してはいけません。生成シェーダーの Properties 既定値は
+            // Mode=2 / S=1 / R=10 なので、「一度も書き込まれていないマテリアル」は
+            // 既定値のままワープします。さらに MPB と Shader.SetGlobal* に前回書いた値は
+            // 誰も消してくれません。したがって無効化は「書かない」では実現できず、
+            // 恒等値を能動的に配布するしかありません。
+            bool identity = !WarpEnabled || driver == null;
+
+            WarpParameters parameters;
+            if (identity)
             {
                 RestoreCullingMatrix(camera);
-                return;
-            }
 
-            // 外部観察カメラでは、観察カメラの near/far をドライバのカーブで逆写像しても
-            // 幾何的な意味が無く、過剰カリングの原因になるだけなので上書きしません。
-            // 第2層（ベイク済みBoundsによる厳密シェル判定）も同じ理由で一緒にスキップします。
-            if (applyCullingMatrixOverride)
-            {
-                UpdateCullingMatrix(camera, driver);
-                RadialCullingSystem.ApplyShellCulling(camera, driver);
+                // ApplyShellCulling は forceRenderingOff を書きっぱなしで自動復元しません。
+                // 呼ぶのをやめるだけだと、最後に true を書かれた Renderer が
+                // 消えたまま永久に残ります。
+                RadialCullingSystem.ClearAll();
+
+                Vector3 camPos = camera.transform.position;
+                parameters = new WarpParameters
+                {
+                    CameraPos = new Vector4(camPos.x, camPos.y, camPos.z, 0f),
+                    PrevCameraPos = new Vector4(camPos.x, camPos.y, camPos.z, 0f),
+                    RadialScale = 1f,
+                    Mode = IdentityModeValue,
+                    NearClip = 0.01f,
+                    LinearRadius = 10f,
+                    ViewScale = 1f,
+                };
             }
             else
             {
-                RestoreCullingMatrix(camera);
+                // 外部観察カメラでは、観察カメラの near/far をドライバのカーブで逆写像しても
+                // 幾何的な意味が無く、過剰カリングの原因になるだけなので上書きしません。
+                // 第2層（ベイク済みBoundsによる厳密シェル判定）も同じ理由で一緒にスキップします。
+                if (applyCullingMatrixOverride)
+                {
+                    UpdateCullingMatrix(camera, driver);
+                    RadialCullingSystem.ApplyShellCulling(camera, driver);
+                }
+                else
+                {
+                    RestoreCullingMatrix(camera);
+                }
+
+                Vector3 pos = driver.transform.position;
+                parameters = new WarpParameters
+                {
+                    CameraPos = new Vector4(pos.x, pos.y, pos.z, 0f),
+                    RadialScale = driver.EffectiveRadialScale,
+                    Mode = (float)driver.mode,
+                    NearClip = driver.nearClip,
+                    LinearRadius = driver.linearRadius,
+                    ViewScale = driver.EffectiveViewScale,
+                };
+
+                // MotionVectors パスが前フレーム位置を同じカーブで写像するための中心。
+                Vector3 prevPos = ResolvePrevWarpCenter(camera, pos);
+                parameters.PrevCameraPos = new Vector4(prevPos.x, prevPos.y, prevPos.z, 0f);
             }
 
             if (s_Dirty)
@@ -447,27 +563,25 @@ namespace ScaleSpace.Render
                 RefreshTargets();
             }
 
+            // グローバルは対象 Renderer の有無に関わらず必ず出します。
+            // フルスクリーンパスや Renderer Feature は s_Targets に載らず、
+            // plain global 経路（RadialInject.hlsl）からしか値を受け取れません。
+            WriteGlobalWarpParameters(in parameters);
+
             if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0)
             {
                 return;
             }
 
-            Vector3 pos = driver.transform.position;
-            var parameters = new WarpParameters
-            {
-                CameraPos = new Vector4(pos.x, pos.y, pos.z, 0f),
-                RadialScale = driver.EffectiveRadialScale,
-                Mode = (float)driver.mode,
-                NearClip = driver.nearClip,
-                LinearRadius = driver.linearRadius,
-                ViewScale = driver.EffectiveViewScale,
-            };
-
-            // MotionVectors パスが前フレーム位置を同じカーブで写像するための中心。
-            Vector3 prevPos = ResolvePrevWarpCenter(camera, pos);
-            parameters.PrevCameraPos = new Vector4(prevPos.x, prevPos.y, prevPos.z, 0f);
-
             s_Block ??= new MaterialPropertyBlock();
+
+            // 遠景キャッシュ用のキー。位置は無効化半径の判定が担当するので、
+            // ここでは「どのカメラか」と「カーブ形状」だけを見ます。
+            Vector3 warpCenter = new Vector3(
+                parameters.CameraPos.x, parameters.CameraPos.y, parameters.CameraPos.z);
+            int curveKey = RadialFarFieldCache.MakeCurveKey(
+                parameters.RadialScale, parameters.Mode, parameters.NearClip,
+                parameters.LinearRadius, parameters.ViewScale);
 
             // beginCameraRendering はカメラ描画の直前に発火するため、ここで書いた
             // MaterialPropertyBlock はこのカメラの不透明描画で読み取られます。
@@ -485,7 +599,10 @@ namespace ScaleSpace.Render
 
                 // 遠景キャッシュ: ベイクで「カメラが無効化半径δmax動くまで結果はほぼ不変」と
                 // 判定された静的Rendererは、まだδmax以内ならMPB更新そのものを省略する。
-                if (RadialFarFieldCache.ShouldSkipUpdate(r, pos))
+                // カメラとカーブ形状もキーに含めないと、ワープ一時停止やパラメータ変更が
+                // 遠景にだけ届かず画面が割れます。
+                if (RadialFarFieldCache.ShouldSkipUpdate(
+                        r, warpCenter, camera, curveKey))
                     continue;
 
                 r.GetPropertyBlock(s_Block);
@@ -537,6 +654,21 @@ namespace ScaleSpace.Render
         /// </summary>
         private static void EnsureRuntimeMaterialInstances(Renderer renderer)
         {
+            // ── エディットモードでは差し替えない ──
+            //
+            // この差し替えは「一部の URP バリアントが MPB を尊重しない」場合の保険ですが、
+            // その用途は既に二重化されています。WriteWarpParameters が同じ値を
+            // Shader.SetGlobal* にも書いており、手書き経路（RadialInject.hlsl の plain global）は
+            // そちらを読みます。ShaderGraph 経路（UnityPerMaterial）は MPB が正規の経路で、
+            // MPB を持つ Renderer は SRP Batcher から外れるだけで値は正しく効きます。
+            //
+            // 一方で、SceneView は常時再描画されるため、この差し替えと復元は
+            // エディタで毎フレーム走ります。上の EnsureSubscribed のコメントにあるとおり
+            // これが本コードベース最大のマテリアル参照破壊リスクなので、
+            // 得るものが無いエディットモードでは走らせません。
+            if (!Application.isPlaying)
+                return;
+
             if (renderer == null || s_RuntimeOriginalMaterials.ContainsKey(renderer))
                 return;
 
@@ -644,10 +776,22 @@ namespace ScaleSpace.Render
             block.SetVector(s_PrevPosId, parameters.PrevCameraPos);
             block.SetFloat(s_ViewScaleId, parameters.ViewScale);
 
-            // 旧ラッパーや既存ShaderGraph注入物が専用名を読む場合にも、同じカメラ値を渡す。
-            // Hand-authored/generated shaders may declare these properties as plain uniforms
-            // instead of UnityPerMaterial fields. Keep the global path in sync so those shaders
-            // receive the same per-camera values even when SRP batching ignores MPB overrides.
+        }
+
+        /// <summary>
+        /// グローバル uniform 側へ書きます。
+        /// <para>
+        /// 手書きシェーダー経路（<c>RadialInject.hlsl</c>）は <c>_RadialGlobal_*</c> を
+        /// CBUFFER の外の plain global として宣言しており、MPB の per-instance 上書きが
+        /// 実 GPU 値へ反映されません。そのため MPB とは別にここへも書きます。
+        /// </para>
+        /// <para>
+        /// <b>対象 Renderer が 0 件でも呼びます。</b>フルスクリーンパスや Renderer Feature は
+        /// <c>s_Targets</c> に載らず、この経路からしか値を受け取れないためです。
+        /// </para>
+        /// </summary>
+        internal static void WriteGlobalWarpParameters(in WarpParameters parameters)
+        {
             Shader.SetGlobalVector(s_PosId, parameters.CameraPos);
             Shader.SetGlobalFloat(s_ScaleId, parameters.RadialScale);
             Shader.SetGlobalFloat(s_ModeId, parameters.Mode);

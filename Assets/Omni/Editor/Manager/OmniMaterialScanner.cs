@@ -37,6 +37,12 @@ namespace Omni.Editor.Manager
         public string ShaderName;
         public MaterialStatus Status;
         public int SceneUsageCount;
+
+        /// <summary>
+        /// シーンが現在この行の<b>生成マテリアル側</b>を参照しているかどうか。
+        /// 一覧は常に元マテリアルの行として出すので、適用中かどうかはこのフラグで示します。
+        /// </summary>
+        public bool AppliedInScene;
     }
 
     /// <summary>
@@ -113,8 +119,26 @@ namespace Omni.Editor.Manager
                     continue;
 
                 string path = AssetDatabase.GetAssetPath(mat);
-                if (string.IsNullOrEmpty(path) || RadialMaterialConverter.ShouldSkip(path))
+                if (string.IsNullOrEmpty(path))
                     continue;
+
+                // 放射マテリアル適用後は、シーン内の全マテリアルが Assets/Omni/Generated/
+                // 配下になります。ここで ShouldSkip して弾くと一覧が 0 件になり、
+                // それが「両方のボタンが無効になって往復できない」詰みの一因でした。
+                // 生成物なら元マテリアルを逆引きして、元の行として出します。
+                // こうすれば往復しても一覧の行数と並びが変わりません。
+                bool appliedInScene = false;
+                if (RadialSourceResolver.IsGeneratedPath(path))
+                {
+                    Material source = RadialSourceResolver.ResolveSourceMaterial(mat, out _);
+                    if (source == null)
+                        continue; // 元が分からない生成物は一覧に出しても操作できない
+
+                    appliedInScene = true;
+                    mat = source;
+                    path = AssetDatabase.GetAssetPath(source);
+                    if (string.IsNullOrEmpty(path)) continue;
+                }
 
                 string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(mat);
                 var omniMat = AssetDatabase.LoadAssetAtPath<Material>(omniPath);
@@ -127,6 +151,7 @@ namespace Omni.Editor.Manager
                     ShaderName = mat.shader != null ? mat.shader.name : "(null)",
                     Status = DetermineStatus(path, omniPath, mat, omniMat),
                     SceneUsageCount = pair.Value,
+                    AppliedInScene = appliedInScene,
                 });
             }
 
@@ -165,20 +190,9 @@ namespace Omni.Editor.Manager
             return MaterialStatus.Generated;
         }
 
-        /// <summary>
-        /// シーン内の全 Renderer/Terrain から、マテリアルパス → 使用数 のマップを1パスで構築します。
-        /// </summary>
-        private static string ToSourceMaterialPath(string path)
-        {
-            if (string.IsNullOrEmpty(path)) return path;
-            const string projectPrefix = "Assets/Omni/Generated/Project/";
-            const string packagesPrefix = "Assets/Omni/Generated/Packages/";
-            if (path.StartsWith(projectPrefix, StringComparison.OrdinalIgnoreCase))
-                return "Assets/" + path.Substring(projectPrefix.Length);
-            if (path.StartsWith(packagesPrefix, StringComparison.OrdinalIgnoreCase))
-                return "Packages/" + path.Substring(packagesPrefix.Length);
-            return path;
-        }
+        // ToSourceMaterialPath は削除しました。どこからも呼ばれていないうえ、
+        // Project/ と Packages/ の 2 prefix しか扱えない作りかけの逆引きでした。
+        // 逆引きは RadialSourceResolver（マニフェストの GUID + localId が正規経路）に一本化しています。
 
         private static Dictionary<Material, int> BuildUsageMap()
         {

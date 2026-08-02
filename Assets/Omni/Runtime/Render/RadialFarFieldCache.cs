@@ -27,6 +27,25 @@ namespace ScaleSpace.Render
         {
             public Vector3 CachedCameraPosition;
             public bool HasCachedPosition;
+
+            /// <summary>
+            /// 前回書き込んだときのカメラ。カメラが変われば配布する中心も変わります。
+            /// 比較は <see cref="object.ReferenceEquals"/> で行い、Unity の <c>==</c> 多重定義
+            /// （破棄済みを null 扱いにする）には依存しません。破棄済みなら別物として
+            /// 再計算されるだけで、判定として正しいためです。
+            /// </summary>
+            public Camera CachedCamera;
+
+            /// <summary>
+            /// 前回書き込んだときのカーブ形状（<c>S / Mode / NearClip / R / ViewScale</c>）の指紋です。
+            /// <para>
+            /// これが無いと、カメラ位置が δmax 以内である限り<b>カーブを変えても遠景に届きません</b>。
+            /// ワープ一時停止へ切り替えた瞬間に遠景だけワープしたまま残り、Terrain は
+            /// キャッシュを参照しないので同時に恒等へ落ちて、画面が割れます。δmax は
+            /// 遠景ほど巨大なので「そのうち直る」も期待できません。
+            /// </para>
+            /// </summary>
+            public int CachedCurveKey;
         }
 
         // シーン単位の「Renderer → 所属FarFieldGroupのインデックス」逆引きです。
@@ -40,7 +59,13 @@ namespace ScaleSpace.Render
         /// 無効化半径を超えて動いていた場合は、この呼び出し自体がキャッシュ位置を更新します
         /// （＝「再計算した」ことになり、以後 δmax 以内は再びスキップ対象になります）。
         /// </summary>
-        public static bool ShouldSkipUpdate(Renderer renderer, Vector3 cameraPosition)
+        /// <param name="camera">描画中のカメラ。</param>
+        /// <param name="curveKey">
+        /// ワープカーブ形状の指紋（<see cref="MakeCurveKey"/>）。位置以外のパラメータが
+        /// 変わったことを検出するために要ります。
+        /// </param>
+        public static bool ShouldSkipUpdate(
+            Renderer renderer, Vector3 cameraPosition, Camera camera, int curveKey)
         {
             if (renderer == null)
                 return false;
@@ -58,19 +83,60 @@ namespace ScaleSpace.Render
             RadialFarFieldGroup[] groups = s_SceneGroups[scene];
             GroupState state = states[groupIndex];
 
-            if (state.HasCachedPosition)
+            // 「位置が δmax 以内」だけでは足りません。カメラが替わった場合
+            // （Game ↔ SceneView が δmax 以内にいると SceneView が Game カメラの中心で
+            // 描画される）や、カーブを変えた場合に取りこぼします。
+            if (state.HasCachedPosition &&
+                ReferenceEquals(state.CachedCamera, camera) &&
+                state.CachedCurveKey == curveKey)
             {
                 float moved = Vector3.Distance(state.CachedCameraPosition, cameraPosition);
                 if (moved <= groups[groupIndex].InvalidationRadius)
-                    return true; // 無効化半径内 → 前回のMPB値のままでよい
+                    return true; // 同一カメラ・同一カーブ・無効化半径内 → 前回のMPB値のままでよい
             }
 
             states[groupIndex] = new GroupState
             {
                 CachedCameraPosition = cameraPosition,
                 HasCachedPosition = true,
+                CachedCamera = camera,
+                CachedCurveKey = curveKey,
             };
-            return false; // 無効化半径を超えた（または初回） → 今フレームは再計算する
+            return false; // 条件を満たさない（または初回） → 今フレームは再計算する
+        }
+
+        /// <summary>
+        /// カーブ形状の指紋を作ります。位置（CameraPos / PrevCameraPos）は含めません
+        /// —— 位置は無効化半径の判定が担当し、毎フレーム変わる PrevCameraPos を
+        /// 含めるとキャッシュが常に無効になって存在意義が消えるためです。
+        /// </summary>
+        public static int MakeCurveKey(
+            float radialScale, float mode, float nearClip, float linearRadius, float viewScale)
+        {
+            unchecked
+            {
+                int h = 17;
+                h = h * 31 + radialScale.GetHashCode();
+                h = h * 31 + mode.GetHashCode();
+                h = h * 31 + nearClip.GetHashCode();
+                h = h * 31 + linearRadius.GetHashCode();
+                h = h * 31 + viewScale.GetHashCode();
+                return h;
+            }
+        }
+
+        /// <summary>
+        /// 索引は保持したままキャッシュ済みの値だけを捨てます（<see cref="ClearAll"/> と違い
+        /// ベイクの逆引きを作り直しません）。ワープ一時停止の切り替えなど、
+        /// 「次フレームに必ず全 Renderer へ配布し直したい」ときに使います。
+        /// </summary>
+        public static void InvalidateAll()
+        {
+            foreach (GroupState[] states in s_GroupStates.Values)
+            {
+                for (int i = 0; i < states.Length; i++)
+                    states[i].HasCachedPosition = false;
+            }
         }
 
         /// <summary>シーン変更時などにキャッシュを破棄します。</summary>

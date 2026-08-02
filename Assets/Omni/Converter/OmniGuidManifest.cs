@@ -27,40 +27,63 @@ namespace Omni.Converter
     {
         private const string ManifestPath = "Assets/Omni/Generated.manifest.json";
 
+        /// <summary>
+        /// 現在のスキーマ版。旧ファイルには <c>version</c> が無く 0 として読まれます。
+        /// </summary>
+        private const int CurrentVersion = 2;
+
         [Serializable]
         private class Entry
         {
             public string path;
             public string guid;
+
+            // ── v2 で追加: 元アセットへの逆引き ──
+            //
+            // v1 は「生成物のパスと GUID」しか持たず、元へ戻すときは生成物パスの
+            // 文字列から元パスを *推測* するしかありませんでした。その推測は
+            // Generated/User/ 配下・unity_builtin_extra・.fbx 以外のコンテナに属する
+            // 埋め込みマテリアルを構造的に扱えず、「復元完了と表示されて半分残る」
+            // 原因になっていました。
+            //
+            // (guid, localId) は Unity 自身がシーン YAML に書く参照の同一性そのものなので、
+            // リネーム・移動・サブアセットのいずれにも耐えます。
+            public string sourceGuid;   // 空 = 未バックフィル
+            public long sourceLocalId;  // 0 = 不明
+            public string sourceName;   // localId が動いた場合のフォールバック
         }
 
         [Serializable]
         private class ManifestData
         {
+            public int version;
             public List<Entry> entries = new();
         }
 
-        private static Dictionary<string, string> s_Lookup;
+        /// <summary>生成物パス → エントリ。</summary>
+        private static Dictionary<string, Entry> s_Lookup;
         private static bool s_Dirty;
 
         private static void EnsureLoaded()
         {
             if (s_Lookup != null) return;
 
-            s_Lookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            s_Lookup = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
 
             string fullPath = Path.GetFullPath(ManifestPath);
             if (!File.Exists(fullPath)) return;
 
             try
             {
+                // JsonUtility は未知フィールドを無視し、欠損フィールドを既定値で埋めるため、
+                // v1（path + guid のみ）のファイルもそのまま読めます。
                 var data = JsonUtility.FromJson<ManifestData>(File.ReadAllText(fullPath));
                 if (data?.entries == null) return;
 
                 foreach (Entry e in data.entries)
                 {
                     if (!string.IsNullOrEmpty(e.path) && !string.IsNullOrEmpty(e.guid))
-                        s_Lookup[e.path] = e.guid;
+                        s_Lookup[e.path] = e;
                 }
             }
             catch (Exception ex)
@@ -77,9 +100,10 @@ namespace Omni.Converter
         public static void PinGuidIfKnown(string dstPath)
         {
             EnsureLoaded();
-            if (!s_Lookup.TryGetValue(dstPath, out string guid))
+            if (!s_Lookup.TryGetValue(dstPath, out Entry entry))
                 return;
 
+            string guid = entry.guid;
             string metaPath = Path.GetFullPath(dstPath) + ".meta";
             if (File.Exists(metaPath))
                 return;
@@ -119,7 +143,19 @@ namespace Omni.Converter
         /// 自然に取り込んでいけます）。<see cref="SaveIfDirty"/> を呼ぶまでは
         /// メモリ上に保持されるだけです。
         /// </summary>
-        public static void RecordGuid(string dstPath, UnityEngine.Object asset)
+        public static void RecordGuid(string dstPath, UnityEngine.Object asset) =>
+            RecordGuid(dstPath, asset, null);
+
+        /// <summary>
+        /// 生成物の GUID に加えて、<b>元アセットへの逆引き</b>も記録します。
+        /// <para>
+        /// <paramref name="source"/> を渡せる呼び出し（マテリアル変換など）は必ずこちらを使ってください。
+        /// これが入っていないと Revert が生成物パスからの推測に頼ることになり、
+        /// <c>Generated/User/</c> 配下や埋め込みマテリアルを戻せません。
+        /// </para>
+        /// </summary>
+        public static void RecordGuid(string dstPath, UnityEngine.Object asset,
+                                      UnityEngine.Object source)
         {
             EnsureLoaded();
             if (asset == null || string.IsNullOrEmpty(dstPath)) return;
@@ -127,11 +163,125 @@ namespace Omni.Converter
                 return;
             if (string.IsNullOrEmpty(guid)) return;
 
-            if (s_Lookup.TryGetValue(dstPath, out string existing) && existing == guid)
-                return;
+            string sourceGuid = null;
+            long sourceLocalId = 0L;
+            string sourceName = null;
+            if (source != null &&
+                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(source, out string sg, out long sl) &&
+                !string.IsNullOrEmpty(sg))
+            {
+                sourceGuid = sg;
+                sourceLocalId = sl;
+                sourceName = source.name;
+            }
 
-            s_Lookup[dstPath] = guid;
+            if (s_Lookup.TryGetValue(dstPath, out Entry existing))
+            {
+                // 早期 return の条件に source を含めるのが要点です。GUID 一致だけで
+                // 打ち切ると、既存の生成物には逆引き情報が永遠に入りません。
+                bool sameGuid = existing.guid == guid;
+                bool sameSource = sourceGuid == null ||
+                    (existing.sourceGuid == sourceGuid &&
+                     existing.sourceLocalId == sourceLocalId &&
+                     existing.sourceName == sourceName);
+
+                if (sameGuid && sameSource) return;
+
+                existing.guid = guid;
+                if (sourceGuid != null)
+                {
+                    existing.sourceGuid = sourceGuid;
+                    existing.sourceLocalId = sourceLocalId;
+                    existing.sourceName = sourceName;
+                }
+                s_Dirty = true;
+                return;
+            }
+
+            s_Lookup[dstPath] = new Entry
+            {
+                path = dstPath,
+                guid = guid,
+                sourceGuid = sourceGuid,
+                sourceLocalId = sourceLocalId,
+                sourceName = sourceName,
+            };
             s_Dirty = true;
+        }
+
+        /// <summary>
+        /// 生成物パスから元アセットを解決します。<b>Revert の正規経路</b>です。
+        /// <para>
+        /// 解決順は「GUID + localId」→「GUID + 名前」の 2 段で、フォールスルーしません。
+        /// どちらも駄目なら null を返します（呼び出し側が理由を報告できるように、
+        /// 黙って別のものを返すことはしません）。
+        /// </para>
+        /// </summary>
+        public static UnityEngine.Object ResolveSource(string generatedPath)
+        {
+            EnsureLoaded();
+            if (string.IsNullOrEmpty(generatedPath)) return null;
+            if (!s_Lookup.TryGetValue(generatedPath, out Entry e)) return null;
+            if (string.IsNullOrEmpty(e.sourceGuid)) return null;
+
+            string sourcePath = AssetDatabase.GUIDToAssetPath(e.sourceGuid);
+            if (string.IsNullOrEmpty(sourcePath)) return null;
+
+            UnityEngine.Object[] all = AssetDatabase.LoadAllAssetsAtPath(sourcePath);
+
+            // 1. GUID + localId の完全一致
+            foreach (UnityEngine.Object o in all)
+            {
+                if (o == null) continue;
+                if (AssetDatabase.TryGetGUIDAndLocalFileIdentifier(o, out string _, out long lid) &&
+                    lid == e.sourceLocalId)
+                    return o;
+            }
+
+            // 2. 名前一致。DCC 側で作り直すと localId が変わるため。
+            if (!string.IsNullOrEmpty(e.sourceName))
+            {
+                foreach (UnityEngine.Object o in all)
+                {
+                    if (o != null &&
+                        string.Equals(o.name, e.sourceName, StringComparison.OrdinalIgnoreCase))
+                        return o;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>逆引き情報が入っているかどうか。バックフィルの対象判定に使います。</summary>
+        public static bool HasSourceInfo(string generatedPath)
+        {
+            EnsureLoaded();
+            return s_Lookup.TryGetValue(generatedPath, out Entry e) &&
+                   !string.IsNullOrEmpty(e.sourceGuid);
+        }
+
+        /// <summary>記録済みの生成物パスを列挙します（バックフィル・検証用）。</summary>
+        public static IEnumerable<string> EnumeratePaths()
+        {
+            EnsureLoaded();
+            return new List<string>(s_Lookup.Keys);
+        }
+
+        /// <summary>逆引き情報だけを後から書き込みます（バックフィル用）。</summary>
+        public static bool SetSourceInfo(string generatedPath, UnityEngine.Object source)
+        {
+            EnsureLoaded();
+            if (source == null) return false;
+            if (!s_Lookup.TryGetValue(generatedPath, out Entry e)) return false;
+            if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(source, out string sg, out long sl) ||
+                string.IsNullOrEmpty(sg))
+                return false;
+
+            e.sourceGuid = sg;
+            e.sourceLocalId = sl;
+            e.sourceName = source.name;
+            s_Dirty = true;
+            return true;
         }
 
         /// <summary>
@@ -142,11 +292,15 @@ namespace Omni.Converter
         {
             if (!s_Dirty || s_Lookup == null) return;
 
-            var data = new ManifestData();
+            var data = new ManifestData { version = CurrentVersion };
             var paths = new List<string>(s_Lookup.Keys);
             paths.Sort(StringComparer.Ordinal);
             foreach (string path in paths)
-                data.entries.Add(new Entry { path = path, guid = s_Lookup[path] });
+            {
+                Entry e = s_Lookup[path];
+                e.path = path; // キーを正本にする（読み込み時に食い違っていても直す）
+                data.entries.Add(e);
+            }
 
             string json = JsonUtility.ToJson(data, true);
             string fullPath = Path.GetFullPath(ManifestPath);

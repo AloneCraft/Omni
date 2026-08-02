@@ -25,6 +25,21 @@
 #define SCALESPACE_RADIAL_MODE_THRESHOLDLINEARLOG 2.0
 #define SCALESPACE_RADIAL_MODE_LINEAR             3.0
 
+// ── 恒等（ワープ一時停止）用のセンチネル ──────────────────────────
+// RadialGlobalRenderSystem.WarpEnabled = false のとき、この値が配布されます。
+//
+// これは RadialMode 列挙には *入れません*。列挙値は RadialCamera.mode として
+// シーンにシリアライズされるため、Identity が保存されると「原因不明でワープしない
+// シーン」が生まれます。C# 側も RadialGlobalRenderSystem 内の定数に閉じ込め、
+// 配布する WarpParameters.Mode にだけ入れています。
+//
+// なぜ Mode=Linear + ViewScale=1 で代用しないか:
+// 数式上は camPos + (worldPos - camPos) で恒等ですが、fp32 では桁落ちします。
+// |camPos| = 1e6 のとき復元誤差は約 6cm あり、「元に戻したはずの表示」が
+// ジッタを持ちます。本プロジェクトはその規模の座標を扱うため、
+// 素通し用の分岐を明示的に持つ方が正しいです。
+#define SCALESPACE_RADIAL_MODE_IDENTITY          -1.0
+
 // worldPos を camPos 中心に放射対数圧縮した描画位置へ写します。
 //
 // viewScale（V）は「描画 1 単位が何論理メートルに相当するか」です。写像の先頭で
@@ -45,6 +60,13 @@ float3 RadialWarp(
     float linearR,    // ThresholdLinearLog の線形範囲 R（描画単位）
     float viewScale)  // V: 描画 1 単位あたりの論理メートル
 {
+    // 恒等センチネル。ワープ一時停止時はここで完全に素通しします。
+    // 引き算も割り算も通さないので、大きな座標でも誤差が入りません。
+    if (mode < -0.5f)
+    {
+        return worldPos;
+    }
+
     float3 rel = worldPos - camPos;
     float dist = length(rel);
 

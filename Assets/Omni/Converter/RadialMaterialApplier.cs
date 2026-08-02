@@ -35,9 +35,18 @@ namespace Omni.Converter
             int rendererCount = 0;
             int terrainCount = 0;
 
-            // Renderer
-            Renderer[] renderers = Object.FindObjectsByType<Renderer>();
-            for (int i = 0; i < renderers.Length; i++)
+            if (RadialSceneMaterialState.IsPrefabStageOpen())
+            {
+                Debug.LogWarning(
+                    "[RadialApplier] Prefab を開いている間は適用しません。" +
+                    "開いたまま実行するとプレハブアセット本体が書き換わります。");
+                return (0, 0);
+            }
+
+            // Renderer。列挙は復元側と同じ規則（非アクティブを含む・Prefab Stage を除く）
+            // でなければなりません。非対称だと「適用されたが戻せない」取り残しが出ます。
+            var renderers = new List<Renderer>(RadialSceneMaterialState.EnumerateRenderers());
+            for (int i = 0; i < renderers.Count; i++)
             {
                 Renderer r = renderers[i];
                 if (r == null) continue;
@@ -74,8 +83,8 @@ namespace Omni.Converter
             }
 
             // Terrain
-            Terrain[] terrains = Object.FindObjectsByType<Terrain>();
-            for (int i = 0; i < terrains.Length; i++)
+            var terrains = new List<Terrain>(RadialSceneMaterialState.EnumerateTerrains());
+            for (int i = 0; i < terrains.Count; i++)
             {
                 Terrain t = terrains[i];
                 if (t == null || t.materialTemplate == null) continue;
@@ -109,7 +118,17 @@ namespace Omni.Converter
         /// <summary>
         /// 最後に <see cref="ApplyToScene"/> で差し替えたマテリアルを元に戻します。
         /// </summary>
-        public static void Revert()
+        /// <summary>
+        /// <b>非推奨。</b><see cref="ForceRevert"/> を使ってください。
+        /// <para>
+        /// 旧実装はメモリ上の static キャッシュだけを根拠にしており、ドメインリロード後は
+        /// 「何もせずに成功したふりをする」動作でした。呼び出し元が黙って半分だけ戻った
+        /// シーンを保存してしまうため、確実な経路へ委譲します。
+        /// </para>
+        /// </summary>
+        [Obsolete("ForceRevert() を使ってください。こちらは static キャッシュ依存で、" +
+                  "ドメインリロード後は何も戻せません。", error: false)]
+        public static void RevertFromCache()
         {
             // Renderer
             foreach (KeyValuePair<Object, Material[]> kv in s_OriginalRenderers)
@@ -149,131 +168,35 @@ namespace Omni.Converter
         /// キャッシュを使わず、シーン内の Omni マテリアルを元に戻します。
         /// Unity 再コンパイルでキャッシュが消えた後の復元用です。
         /// </summary>
+        /// <summary>
+        /// シーンのマテリアルを元へ戻します。
+        /// <para>
+        /// 実装は <see cref="RadialSceneMaterialState.Revert"/> に移りました。旧実装は
+        /// 生成物のパス文字列から元を<b>推測</b>するだけで、<c>Generated/User/</c> 配下・
+        /// <c>unity_builtin_extra</c>・<c>.fbx</c> 以外のコンテナの埋め込みマテリアルを
+        /// 構造的に戻せず、しかも失敗しても無言で飛ばしていました
+        /// （「復元完了」と表示されて半分残る）。
+        /// </para>
+        /// <para>
+        /// 現在はマニフェストの GUID + localId による逆引きが正規経路で、
+        /// 非アクティブオブジェクトも含め、解決できなかったスロットは必ず報告されます。
+        /// </para>
+        /// </summary>
         public static (int renderers, int terrains) ForceRevert()
         {
-            int rCount = 0, tCount = 0;
+            RadialSceneMaterialState.RevertResult result =
+                RadialSceneMaterialState.Revert(dryRun: false);
 
-            Renderer[] renderers = Object.FindObjectsByType<Renderer>();
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                Renderer r = renderers[i];
-                if (r == null) continue;
+            string message = "[RadialApplier] 復元: " + RadialSceneMaterialState.Describe(in result);
+            if (result.Aborted || (result.Unresolved != null && result.Unresolved.Count > 0))
+                Debug.LogWarning(message);
+            else
+                Debug.Log(message);
 
-                Material[] mats = r.sharedMaterials;
-                bool changed = false;
-                Material[] restored = new Material[mats.Length];
-
-                for (int j = 0; j < mats.Length; j++)
-                {
-                    restored[j] = mats[j];
-                    if (mats[j] == null) continue;
-
-                    string omniPath = AssetDatabase.GetAssetPath(mats[j]);
-                    string originalPath = GetSourcePath(omniPath);
-                    if (originalPath == null) continue;
-
-                    var original = LoadSourceMaterial(originalPath, mats[j].name);
-                    if (original != null && original != mats[j])
-                    {
-                        restored[j] = original;
-                        changed = true;
-                    }
-                }
-
-                if (changed)
-                {
-                    Undo.RecordObject(r, "Force Revert Radial Materials");
-                    r.sharedMaterials = restored;
-                    EditorUtility.SetDirty(r);
-                    rCount++;
-                }
-            }
-
-            // Terrain
-            Terrain[] terrains = Object.FindObjectsByType<Terrain>();
-            for (int i = 0; i < terrains.Length; i++)
-            {
-                Terrain t = terrains[i];
-                if (t == null || t.materialTemplate == null) continue;
-
-                string omniPath = AssetDatabase.GetAssetPath(t.materialTemplate);
-                string originalPath = GetSourcePath(omniPath);
-                if (originalPath == null) continue;
-
-                var original = LoadSourceMaterial(originalPath, t.materialTemplate.name);
-                if (original != null && original != t.materialTemplate)
-                {
-                    Undo.RecordObject(t, "Force Revert Terrain Material");
-                    t.materialTemplate = original;
-                    EditorUtility.SetDirty(t);
-                    tCount++;
-                }
-            }
-
-            Undo.IncrementCurrentGroup();
-            Debug.Log($"[RadialApplier] ForceRevert: Renderer {rCount}件, Terrain {tCount}件");
-            return (rCount, tCount);
+            return (result.Renderers, result.Terrains);
         }
 
-        /// <summary>
-        /// Omni 出力パスから元のソースパスを逆引きします。
-        /// Assets/Omni/Project/X → Assets/X, Assets/Omni/Packages/X → Packages/X
-        /// </summary>
-        private static Material LoadSourceMaterial(string sourcePath, string materialName)
-        {
-            if (string.IsNullOrEmpty(sourcePath))
-                return null;
 
-            Material direct = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
-            if (direct != null)
-                return direct;
-
-            if (string.IsNullOrEmpty(materialName))
-                return null;
-
-            Object[] assets = AssetDatabase.LoadAllAssetsAtPath(sourcePath);
-            for (int i = 0; i < assets.Length; i++)
-            {
-                if (assets[i] is Material candidate &&
-                    string.Equals(candidate.name, materialName, StringComparison.OrdinalIgnoreCase))
-                    return candidate;
-            }
-
-            return null;
-        }
-        private static string ResolveGeneratedSourcePath(string relativePath, string prefix)
-        {
-            string normalized = relativePath.Replace('\\', '/');
-            string directory = System.IO.Path.GetDirectoryName(normalized)?.Replace('\\', '/');
-            string directoryName = directory != null ? System.IO.Path.GetFileName(directory) : null;
-            const string embeddedSuffix = "_Materials";
-            if (!string.IsNullOrEmpty(directoryName) &&
-                directoryName.EndsWith(embeddedSuffix, StringComparison.OrdinalIgnoreCase))
-            {
-                string containerName = directoryName.Substring(0, directoryName.Length - embeddedSuffix.Length);
-                string parent = System.IO.Path.GetDirectoryName(directory)?.Replace('\\', '/');
-                string sourceRelative = string.IsNullOrEmpty(parent)
-                    ? containerName + ".fbx"
-                    : parent + "/" + containerName + ".fbx";
-                return prefix + sourceRelative;
-            }
-
-            return prefix + normalized;
-        }
-        private static string GetSourcePath(string omniPath)
-        {
-            if (string.IsNullOrEmpty(omniPath)) return null;
-
-            const string projectPrefix = "Assets/Omni/Generated/Project/";
-            const string packagesPrefix = "Assets/Omni/Generated/Packages/";
-
-            if (omniPath.StartsWith(projectPrefix, StringComparison.OrdinalIgnoreCase))
-                return ResolveGeneratedSourcePath(omniPath.Substring(projectPrefix.Length), "Assets/");
-            if (omniPath.StartsWith(packagesPrefix, StringComparison.OrdinalIgnoreCase))
-                return ResolveGeneratedSourcePath(omniPath.Substring(packagesPrefix.Length), "Packages/");
-
-            return null;
-        }
 
         /// <summary>
         /// シーン内の全 Renderer/Terrain のマテリアルを検査し、
@@ -470,11 +393,54 @@ namespace Omni.Converter
                 "OK");
         }
 
-        [MenuItem("Tools/Omni/Converter/Revert Radial from Scene (一時的)")]
-        private static void MenuRevert()
+        /// <summary>
+        /// UI の状態に一切依存しない復元コマンドです。
+        /// <para>
+        /// Omni Manager のボタンが押せない状況でもここから必ず戻せます。
+        /// 旧 <c>Revert Radial from Scene (一時的)</c> はメモリ上の static キャッシュに
+        /// 依存しており、ドメインリロード後は<b>何もせずに「元に戻しました」と表示する</b>
+        /// 嘘をついていました。それをこれで置き換えています。
+        /// </para>
+        /// <para>
+        /// 事故歴（2026-08-01 に約 120 箇所がダングリング）を踏まえ、
+        /// <b>既定でドライラン</b>し、件数と未解決を見せてから実行します。
+        /// </para>
+        /// </summary>
+        [MenuItem("Tools/Omni/Revert Radial Materials in Scene", priority = 60)]
+        private static void MenuRevertInScene()
         {
-            Revert();
-            EditorUtility.DisplayDialog("Revert Complete", "マテリアルを元に戻しました。", "OK");
+            RadialSceneMaterialState.RevertResult preview =
+                RadialSceneMaterialState.Revert(dryRun: true);
+
+            if (preview.Aborted)
+            {
+                EditorUtility.DisplayDialog("元のマテリアルへ復元", preview.AbortReason, "OK");
+                return;
+            }
+
+            if (preview.Renderers == 0 && preview.Terrains == 0 &&
+                (preview.Unresolved == null || preview.Unresolved.Count == 0))
+            {
+                EditorUtility.DisplayDialog("元のマテリアルへ復元",
+                    "このシーンに Radial マテリアルは適用されていません。", "OK");
+                return;
+            }
+
+            string body = RadialSceneMaterialState.Describe(in preview);
+            if (!EditorUtility.DisplayDialog("元のマテリアルへ復元",
+                    body + "\n実行しますか？", "実行", "キャンセル"))
+                return;
+
+            RadialSceneMaterialState.RevertResult result =
+                RadialSceneMaterialState.Revert(dryRun: false);
+
+            string message = RadialSceneMaterialState.Describe(in result);
+            if (result.Unresolved != null && result.Unresolved.Count > 0)
+                Debug.LogWarning("[RadialRevert] " + message);
+            else
+                Debug.Log("[RadialRevert] " + message);
+
+            EditorUtility.DisplayDialog("元のマテリアルへ復元", message, "OK");
         }
 
         [MenuItem("Tools/Omni/Converter/Validate Scene (一時的)")]

@@ -24,9 +24,12 @@ namespace Omni.Editor.Manager
         private string m_SearchFilter = "";
         private bool m_ShowOnlyMissing;
         private int m_ScanScope;       // 0 = シーン使用中, 1 = Assets全体
-        private int m_DisplayMode;     // 0 = 元のマテリアル, 1 = 放射マテリアル
         private float m_LastRefreshTime;
-        private bool m_RadialApplied;
+
+        // m_DisplayMode / m_RadialApplied は意図的に削除しました。
+        // 「適用済みか」を非シリアライズのフィールドで覚えていたため、ドメインリロードで
+        // 必ず false に戻り、UI から元へ戻せなくなる詰みが起きていました。
+        // 状態は DrawDisplayModeBar が毎回シーンから数え直します。復活させないこと。
 
         // 列幅
         private float m_ColStatusWidth = 110f;
@@ -113,86 +116,102 @@ namespace Omni.Editor.Manager
 
         // ── 表示切替 ────────────────────────────────────────────
 
-        private static void SetRadialCameraEnabled(bool enable)
-        {
-            Camera main = Camera.main;
-            if (main == null) return;
-
-            var rc = main.GetComponent<ScaleSpace.RadialCamera>();
-            if (enable)
-            {
-                if (rc == null) rc = main.gameObject.AddComponent<ScaleSpace.RadialCamera>();
-                rc.enabled = true;
-            }
-            else
-            {
-                if (rc != null) rc.enabled = false;
-            }
-        }
-
-        private bool AllGenerated()
-        {
-            for (int i = 0; i < m_MaterialEntries.Count; i++)
-            {
-                MaterialEntry e = m_MaterialEntries[i];
-                if (e.Status == MaterialStatus.UnsupportedShader || e.Status == MaterialStatus.Skipped)
-                    continue;
-                if (e.Status != MaterialStatus.Generated && e.Status != MaterialStatus.UpToDate)
-                    return false;
-            }
-            return m_MaterialEntries.Count > 0;
-        }
-
+        /// <summary>
+        /// マテリアル表示の切替バーです。
+        /// <para>
+        /// <b>ボタンの有効・無効はシーンの実データから毎回数え直します。</b>
+        /// 以前は非シリアライズの bool 1 個で「適用済みか」を覚えていたため、
+        /// ドメインリロードのたびに「元のマテリアル」が押せなくなり、
+        /// 同時に一覧も 0 件になって「放射マテリアル」も押せない、という
+        /// 両方向に動けない状態が起きていました。状態は覚えないのが正解です。
+        /// </para>
+        /// <para>
+        /// トグルではなく<b>ボタン 2 個</b>なのは、部分適用（一部だけ生成マテリアル）が
+        /// 正常にあり得るためです。「どちらか一方が正」という前提自体が誤りでした。
+        /// </para>
+        /// </summary>
         private void DrawDisplayModeBar()
         {
-            // Play モード中はシーン保存ができないため無効化
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("ワープ:", GUILayout.Width(46f));
+
+                bool paused = Omni.Editor.OmniWarpKillSwitch.IsPaused;
+                bool newPaused = GUILayout.Toggle(paused, paused ? "一時停止中" : "有効",
+                    EditorStyles.toolbarButton, GUILayout.Width(78f));
+                if (newPaused != paused) Omni.Editor.OmniWarpKillSwitch.IsPaused = newPaused;
+
+                EditorGUILayout.LabelField(
+                    "マテリアルを触らずワープだけ切ります（全ビュー）。", EditorStyles.miniLabel);
+            }
+
+            // Play モード中はシーンを保存できないので、マテリアル差し替えは出しません。
             if (EditorApplication.isPlaying) return;
 
-            bool hasAllOmni = AllGenerated();
-            bool canRevert = m_RadialApplied;
+            RadialSceneState state = RadialSceneMaterialState.Scan();
+
+            if (state.Unreliable)
+            {
+                EditorGUILayout.HelpBox(
+                    "描画中のランタイムインスタンスを検出しました。Scene ビューの再描画が" +
+                    "落ち着いてから再スキャンしてください。",
+                    MessageType.Warning);
+            }
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("マテリアル表示:", GUILayout.Width(90f));
+                EditorGUILayout.LabelField("マテリアル:", GUILayout.Width(70f));
 
-                // 元のマテリアル（Revert 可能なときだけ選択可）
-                GUI.enabled = canRevert;
-                if (GUILayout.Toggle(m_DisplayMode == 0, "元のマテリアル",
-                    EditorStyles.toolbarButton, GUILayout.Width(90f)))
+                using (new EditorGUI.DisabledScope(state.RevertibleSlots == 0 || state.Unreliable))
                 {
-                    if (m_DisplayMode != 0)
+                    if (GUILayout.Button(
+                            new GUIContent($"元に戻す ({state.RevertibleSlots})",
+                                "シーン内の生成マテリアルを元のマテリアルへ戻します。"),
+                            EditorStyles.toolbarButton, GUILayout.Width(96f)))
                     {
-                        (int rr, int tt) = OmniMaterialReplacer.ForceRevert();
-                        SetRadialCameraEnabled(false);
-                        AppendLog($"元のマテリアルに復元: Renderer {rr}件, Terrain {tt}件。RadialCamera 無効化。");
-                        m_DisplayMode = 0;
-                        m_RadialApplied = false;
-                        Refresh();
+                        RevertToOriginal();
                     }
                 }
 
-                // 放射マテリアル（全生成済みのときだけ選択可）
-                GUI.enabled = hasAllOmni;
-                if (GUILayout.Toggle(m_DisplayMode == 1, "放射マテリアル",
-                    EditorStyles.toolbarButton, GUILayout.Width(90f)))
+                using (new EditorGUI.DisabledScope(state.ApplicableSlots == 0 || state.Unreliable))
                 {
-                    if (m_DisplayMode != 1)
+                    if (GUILayout.Button(
+                            new GUIContent($"放射を適用 ({state.ApplicableSlots})",
+                                "生成済みの Radial マテリアルへ差し替えます。"),
+                            EditorStyles.toolbarButton, GUILayout.Width(106f)))
                     {
-                        if (OmniMaterialReplacer.SaveSceneIfUserWantsTo())
-                        {
-                            (int r, int t) = OmniMaterialReplacer.ApplyToScene();
-                            SetRadialCameraEnabled(true);
-                            AppendLog($"放射マテリアル適用: Renderer {r}件, Terrain {t}件, RadialCamera 有効化");
-                            m_DisplayMode = 1;
-                            m_RadialApplied = true;
-                            Refresh();
-                        }
+                        ApplyRadial();
                     }
                 }
 
-                GUI.enabled = true;
                 GUILayout.FlexibleSpace();
             }
+
+            if (state.Unresolved != null && state.Unresolved.Count > 0)
+            {
+                EditorGUILayout.HelpBox(
+                    $"元マテリアルを解決できないスロットが {state.Unresolved.Count} 件あります。\n" +
+                    "Tools/Omni/Manifest/Backfill Source Ids を実行すると解決できる場合があります。",
+                    MessageType.Warning);
+            }
+        }
+
+        private void RevertToOriginal()
+        {
+            RadialSceneMaterialState.RevertResult result =
+                RadialSceneMaterialState.Revert(dryRun: false);
+
+            AppendLog("元のマテリアルへ復元:\n" + RadialSceneMaterialState.Describe(in result));
+            Refresh();
+        }
+
+        private void ApplyRadial()
+        {
+            if (!OmniMaterialReplacer.SaveSceneIfUserWantsTo()) return;
+
+            (int r, int t) = OmniMaterialReplacer.ApplyToScene();
+            AppendLog($"放射マテリアル適用: Renderer {r}件, Terrain {t}件");
+            Refresh();
         }
 
         // ── シーンサマリー ──────────────────────────────────────
@@ -367,6 +386,7 @@ namespace Omni.Editor.Manager
                     {
                         m_SelectedMaterialIndex = index;
                         Material result = OmniMaterialGenerator.Generate(entry.SourceMaterial);
+                        RadialMaterialConverter.SaveGuidManifest();
                         AppendLog(result != null
                             ? $"生成: {entry.SourcePath} → {entry.OmniPath}"
                             : $"生成失敗: {entry.SourcePath}");
@@ -383,6 +403,7 @@ namespace Omni.Editor.Manager
                                 $"既存の Omni マテリアルを上書きします。\n{entry.OmniPath}", "実行", "キャンセル"))
                         {
                             OmniMaterialGenerator.Regenerate(entry.SourceMaterial);
+                            RadialMaterialConverter.SaveGuidManifest();
                             AppendLog($"生成: {entry.SourcePath}");
                             Refresh();
                         }
@@ -497,6 +518,11 @@ namespace Omni.Editor.Manager
                 AssetDatabase.StopAssetEditing();
             }
 
+            // StopAssetEditing の *後* に呼ぶこと。SaveIfDirty は末尾で ImportAsset を
+            // 呼ぶため、アセット編集ブロックの内側では効きません。
+            // これを忘れると、生成で積んだ GUID と逆引き情報がドメインリロードで全部消えます。
+            RadialMaterialConverter.SaveGuidManifest();
+
             AssetDatabase.Refresh();
             AppendLog($"完了: マテリアル {matConverted}件, スキップ {matSkipped}件");
             Refresh();
@@ -531,6 +557,8 @@ namespace Omni.Editor.Manager
             {
                 AssetDatabase.StopAssetEditing();
             }
+
+            RadialMaterialConverter.SaveGuidManifest();
 
             AssetDatabase.Refresh();
             AppendLog($"不足分生成完了: {count}/{missing.Count}");

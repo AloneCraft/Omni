@@ -18,15 +18,12 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 最後の Apply を元に戻します。
-        /// </summary>
-        public static void Revert()
-        {
-            RadialMaterialApplier.Revert();
-        }
-
-        /// <summary>
-        /// キャッシュを使わずシーン内の Omni マテリアルを元に戻します。
+        /// シーン内の Omni マテリアルを元に戻します。
+        /// <para>
+        /// 根拠はマニフェストの逆引き（GUID + localId）なので、ドメインリロードや
+        /// Editor 再起動を跨いでも、別の誰かが適用したシーンでも戻せます。
+        /// 解決できなかったスロットは必ず警告として報告されます。
+        /// </para>
         /// </summary>
         public static (int, int) ForceRevert()
         {

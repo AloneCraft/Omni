@@ -110,7 +110,8 @@ namespace Omni.Converter
                 radialMat.CopyPropertiesFromMaterial(material);
 
                 // まだマニフェストに無い既存生成物を自然に取り込む（自己修復）。
-                OmniGuidManifest.RecordGuid(dstPath, radialMat);
+                // 元マテリアルも渡すこと。これが Revert の正規経路になります。
+                OmniGuidManifest.RecordGuid(dstPath, radialMat, material);
             }
             else
             {
@@ -150,7 +151,7 @@ namespace Omni.Converter
                     if (radialMat == null) return null;
                 }
 
-                OmniGuidManifest.RecordGuid(dstPath, radialMat);
+                OmniGuidManifest.RecordGuid(dstPath, radialMat, material);
             }
 
             // シェーダー差し替え（Material Variant はスキップ）

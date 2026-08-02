@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Converter
+{
+    /// <summary>
+    /// 生成マテリアル → 元マテリアルの逆引きです。「いつでも元に戻せる」の土台。
+    /// <para>
+    /// 解決は 3 段で、<b>先勝ち・フォールスルー禁止</b>です。どれも駄目なら null を返し、
+    /// 呼び出し側が理由を報告できるようにします（黙って別のものを返しません）。
+    /// </para>
+    /// <list type="number">
+    /// <item><b>マニフェストの GUID + localId</b> …… 正規経路。リネーム・移動に耐えます</item>
+    /// <item><b>マニフェストの GUID + 名前</b> …… DCC 側で作り直して localId が動いた場合</item>
+    /// <item><b>パス規則からの逆算</b> …… 逆引き未記録（v1 マニフェスト）のエントリの救済のみ</item>
+    /// </list>
+    /// <para>
+    /// 3 は<b>推測</b>であり、これだけに頼っていたのが従来の弱点でした。
+    /// バックフィル（<c>Tools/Omni/Manifest/Backfill Source Ids</c>）を一度流せば
+    /// ほとんどのエントリが 1 で解決するようになります。
+    /// </para>
+    /// </summary>
+    public static class RadialSourceResolver
+    {
+        private const string GeneratedRoot = "Assets/Omni/Generated/";
+        private const string EmbeddedSuffix = "_Materials";
+
+        /// <summary>生成物が置かれるサブフォルダと、それに対応する元アセットの接頭辞。</summary>
+        private static readonly (string generatedPrefix, string[] sourcePrefixes)[] s_PrefixMap =
+        {
+            (GeneratedRoot + "Project/",  new[] { "Assets/" }),
+            (GeneratedRoot + "Packages/", new[] { "Packages/" }),
+            // User/ は .shader / .shadergraph の出力先で、その配下の *_Materials は
+            // ShaderGraph 等のサブ Material。元が Assets/ と Packages/ のどちらにも
+            // あり得るので両方試します。従来はこの prefix を扱っておらず、
+            // 実測で 86 件が復元不能でした。
+            (GeneratedRoot + "User/",     new[] { "Assets/", "Packages/" }),
+        };
+
+        /// <summary>
+        /// このパスが Omni の生成物かどうか。
+        /// </summary>
+        public static bool IsGeneratedPath(string assetPath) =>
+            !string.IsNullOrEmpty(assetPath) &&
+            assetPath.StartsWith(GeneratedRoot, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// 生成マテリアルから元マテリアルを解決します。解決できなければ null。
+        /// </summary>
+        /// <param name="reason">解決できなかった理由（成功時は null）。</param>
+        public static Material ResolveSourceMaterial(Material generated, out string reason)
+        {
+            reason = null;
+            if (generated == null)
+            {
+                reason = "マテリアルが null です。";
+                return null;
+            }
+
+            string generatedPath = AssetDatabase.GetAssetPath(generated);
+
+            if (string.IsNullOrEmpty(generatedPath))
+            {
+                // アセットではないマテリアル。RadialGlobalRenderSystem が描画中に差し込む
+                // "(Omni Runtime)" クローンがこれに当たります。ここへ来た時点で
+                // フェンスが壊れているので、スキップではなく明示的に報告します。
+                reason = $"アセットではないマテリアルです（{generated.name}）。" +
+                         "描画中のランタイムインスタンスを掴んでいる可能性があります。";
+                return null;
+            }
+
+            if (!IsGeneratedPath(generatedPath))
+            {
+                reason = null; // 生成物ではない＝戻す必要が無い
+                return null;
+            }
+
+            // 1 / 2: マニフェストの逆引き
+            UnityEngine.Object viaManifest = OmniGuidManifest.ResolveSource(generatedPath);
+            if (viaManifest is Material m1) return m1;
+
+            // 3: パス規則からの逆算（逆引き未記録のエントリの救済）
+            Material viaPath = ResolveByPathRule(generatedPath, generated.name);
+            if (viaPath != null) return viaPath;
+
+            reason = $"元マテリアルを解決できません: {generatedPath}\n" +
+                     "        Tools/Omni/Manifest/Backfill Source Ids を実行すると解決できる場合があります。";
+            return null;
+        }
+
+        /// <summary>
+        /// パス命名規則から元アセットのパスを逆算し、マテリアルを読み込みます。
+        /// <para>
+        /// 旧実装はコンテナの拡張子を <c>.fbx</c> 決め打ちにしていましたが、実際には
+        /// <c>.vfx</c> / <c>.ttf</c> / <c>.asset</c> / <c>.shadergraph</c> のコンテナが存在します。
+        /// ここでは拡張子を推測せず、親フォルダを走査して名前が一致するファイルを探します。
+        /// </para>
+        /// </summary>
+        public static Material ResolveByPathRule(string generatedPath, string materialName)
+        {
+            foreach ((string generatedPrefix, string[] sourcePrefixes) in s_PrefixMap)
+            {
+                if (!generatedPath.StartsWith(generatedPrefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                string relative = generatedPath.Substring(generatedPrefix.Length);
+                foreach (string sourcePrefix in sourcePrefixes)
+                {
+                    Material found = TryResolveRelative(relative, sourcePrefix, materialName);
+                    if (found != null) return found;
+                }
+                return null;
+            }
+
+            // どの prefix にも当てはまらない = Generated/ 直下。
+            // unity_builtin_extra_Materials/ がこれで、元は Unity 組み込みリソースです。
+            string leafDir = Path.GetFileName(Path.GetDirectoryName(generatedPath)?.Replace('\\', '/') ?? "");
+            if (!string.IsNullOrEmpty(leafDir) &&
+                leafDir.StartsWith("unity_builtin_extra", StringComparison.OrdinalIgnoreCase))
+            {
+                return LoadNamedMaterial("Resources/unity_builtin_extra", materialName);
+            }
+
+            return null;
+        }
+
+        private static Material TryResolveRelative(string relative, string sourcePrefix,
+                                                   string materialName)
+        {
+            string normalized = relative.Replace('\\', '/');
+            string directory = Path.GetDirectoryName(normalized)?.Replace('\\', '/');
+            string directoryName = directory != null ? Path.GetFileName(directory) : null;
+
+            if (!string.IsNullOrEmpty(directoryName) &&
+                directoryName.EndsWith(EmbeddedSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                // 埋め込みマテリアル: <親>/<コンテナ名>_Materials/<マテリアル名>.mat
+                string containerName =
+                    directoryName.Substring(0, directoryName.Length - EmbeddedSuffix.Length);
+                string parent = Path.GetDirectoryName(directory)?.Replace('\\', '/');
+                string containerDir = sourcePrefix + (string.IsNullOrEmpty(parent) ? "" : parent);
+
+                foreach (string candidate in EnumerateContainers(containerDir, containerName))
+                {
+                    Material found = LoadNamedMaterial(candidate, materialName);
+                    if (found != null) return found;
+                }
+                return null;
+            }
+
+            return AssetDatabase.LoadAssetAtPath<Material>(sourcePrefix + normalized);
+        }
+
+        /// <summary>
+        /// 拡張子を決め打ちせず、フォルダ内で「拡張子を除いた名前が一致する」ファイルを列挙します。
+        /// </summary>
+        private static IEnumerable<string> EnumerateContainers(string directory, string containerName)
+        {
+            string full;
+            try
+            {
+                full = Path.GetFullPath(directory.TrimEnd('/'));
+            }
+            catch (ArgumentException)
+            {
+                yield break;
+            }
+
+            if (!Directory.Exists(full)) yield break;
+
+            foreach (string file in Directory.GetFiles(full))
+            {
+                if (file.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.Equals(Path.GetFileNameWithoutExtension(file), containerName,
+                                   StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                yield return directory.TrimEnd('/') + "/" + Path.GetFileName(file);
+            }
+        }
+
+        private static Material LoadNamedMaterial(string containerPath, string materialName)
+        {
+            if (string.IsNullOrEmpty(containerPath)) return null;
+
+            var direct = AssetDatabase.LoadAssetAtPath<Material>(containerPath);
+            if (direct != null &&
+                (string.IsNullOrEmpty(materialName) ||
+                 string.Equals(direct.name, materialName, StringComparison.OrdinalIgnoreCase)))
+                return direct;
+
+            if (string.IsNullOrEmpty(materialName)) return null;
+
+            foreach (UnityEngine.Object o in AssetDatabase.LoadAllAssetsAtPath(containerPath))
+            {
+                if (o is Material candidate &&
+                    string.Equals(candidate.name, materialName, StringComparison.OrdinalIgnoreCase))
+                    return candidate;
+            }
+
+            return null;
+        }
+
+        // ── バックフィル ────────────────────────────────────────────
+
+        /// <summary>
+        /// マニフェストの逆引き情報（v2 で追加）が空のエントリを、パス規則から埋めます。
+        /// 埋まらないものは<b>空のまま残し、削除も再生成強制もしません</b>。
+        /// </summary>
+        [MenuItem("Tools/Omni/Manifest/Backfill Source Ids", priority = 200)]
+        public static void BackfillSourceIds()
+        {
+            int filled = 0, alreadyHad = 0, failed = 0;
+            var unresolved = new List<string>();
+
+            foreach (string generatedPath in OmniGuidManifest.EnumeratePaths())
+            {
+                if (!generatedPath.EndsWith(".mat", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (OmniGuidManifest.HasSourceInfo(generatedPath)) { alreadyHad++; continue; }
+
+                var generated = AssetDatabase.LoadAssetAtPath<Material>(generatedPath);
+                string name = generated != null
+                    ? generated.name
+                    : Path.GetFileNameWithoutExtension(generatedPath);
+
+                Material source = ResolveByPathRule(generatedPath, name);
+                if (source != null && OmniGuidManifest.SetSourceInfo(generatedPath, source))
+                    filled++;
+                else
+                {
+                    failed++;
+                    unresolved.Add(generatedPath);
+                }
+            }
+
+            OmniGuidManifest.SaveIfDirty();
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"[OmniManifest] 逆引きバックフィル: 追加 {filled}件 / 記録済み {alreadyHad}件 / 未解決 {failed}件");
+            if (unresolved.Count > 0)
+            {
+                sb.AppendLine("未解決（該当マテリアルを個別に「生成」し直せば通常の経路で埋まります）:");
+                for (int i = 0; i < unresolved.Count && i < 40; i++) sb.AppendLine("  " + unresolved[i]);
+                if (unresolved.Count > 40) sb.AppendLine($"  … 他 {unresolved.Count - 40} 件");
+            }
+
+            if (failed > 0) Debug.LogWarning(sb.ToString());
+            else Debug.Log(sb.ToString());
+        }
+    }
+}
