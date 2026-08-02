@@ -288,8 +288,30 @@ namespace Omni.Editor.Manager
 
             OmniCameraScanner.DisableRadialCameraComponents(present);
 
-            RadialSceneMaterialState.RevertResult result =
-                RadialSceneMaterialState.Revert(dryRun: false);
+            // Revert() は1回で全件を戻しきれないことがあります。TryClearPrefabOverride が
+            // プレハブのオーバーライドを解除すると、ネストしたプレハブでは「解除した結果、
+            // 別のスロットが再び Radial 版を指した状態」で見えてくるケースがあるためです。
+            // Revert() は毎回シーン実データを数え直す設計で繰り返し呼んでも副作用が無いため、
+            // 何も戻せなくなるまで（＝収束するまで）繰り返します。ラジオボタンの選択状態も
+            // シーン実データからの逆算なので、ここで収束させないと「元に戻す」ボタンを
+            // ユーザーが手動で連打する羽目になります。
+            const int MaxPasses = 5;
+            (int Renderers, int Terrains, int Slots) total = default;
+            var unresolved = new List<string>();
+            RadialSceneMaterialState.RevertResult result = default;
+            int passes = 0;
+
+            for (; passes < MaxPasses; passes++)
+            {
+                result = RadialSceneMaterialState.Revert(dryRun: false);
+                total.Renderers += result.Renderers;
+                total.Terrains += result.Terrains;
+                total.Slots += result.Slots;
+                if (result.Unresolved != null) unresolved.AddRange(result.Unresolved);
+
+                if (result.Aborted) break;
+                if (result.Renderers == 0 && result.Terrains == 0) { passes++; break; }
+            }
 
             Undo.CollapseUndoOperations(undoGroup);
 
@@ -297,10 +319,28 @@ namespace Omni.Editor.Manager
             // 古いまま残しても実害は無く、次に Radial へ戻したときの陳腐化判定で
             // 自然に拾われます。
 
-            string message = "[RadialSwitch] Unity レンダリングへ切替: " +
-                $"RadialCamera 無効化 {present.Count}件, " + RadialSceneMaterialState.Describe(in result);
+            bool didNotConverge =
+                !result.Aborted && passes >= MaxPasses && (result.Renderers > 0 || result.Terrains > 0);
 
-            if (result.Aborted || (result.Unresolved != null && result.Unresolved.Count > 0))
+            var totalResult = new RadialSceneMaterialState.RevertResult
+            {
+                Renderers = total.Renderers,
+                Terrains = total.Terrains,
+                Slots = total.Slots,
+                Unresolved = unresolved,
+                Aborted = result.Aborted,
+                AbortReason = result.AbortReason,
+            };
+
+            string passInfo = passes > 1 ? $"（{passes}パスで収束）" : "";
+            if (didNotConverge)
+                passInfo = $"（{MaxPasses}パス経過後も未収束。Renderer {result.Renderers}件がまだ残っています。もう一度実行してください）";
+
+            string message = "[RadialSwitch] Unity レンダリングへ切替: " +
+                $"RadialCamera 無効化 {present.Count}件, " +
+                RadialSceneMaterialState.Describe(in totalResult) + passInfo;
+
+            if (totalResult.Aborted || unresolved.Count > 0 || didNotConverge)
                 Debug.LogWarning(message);
             else
                 Debug.Log(message);
