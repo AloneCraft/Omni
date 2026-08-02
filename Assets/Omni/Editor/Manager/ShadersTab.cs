@@ -74,8 +74,8 @@ namespace Omni.Editor.Manager
                     GenerateAllSrpShaders();
                 }
 
-                int newScope = GUILayout.Toolbar(m_ScanScope,
-                    new[] { "シーン使用中", "Assets全体" });
+                int newScope = OmniGUI.RadioGroup(m_ScanScope,
+                    ("シーン使用中", 90f), ("Assets全体", 76f));
                 if (newScope != m_ScanScope) { m_ScanScope = newScope; Refresh(); }
 
                 m_ShowOnlyMissing = GUILayout.Toggle(m_ShowOnlyMissing, "未変換のみ");

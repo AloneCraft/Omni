@@ -97,8 +97,8 @@ namespace Omni.Editor.Manager
                 if (GUILayout.Button("設定", EditorStyles.toolbarButton, GUILayout.Width(40f)))
                     SettingsService.OpenProjectSettings("Project/Omni");
 
-                int newScope = GUILayout.Toolbar(m_ScanScope,
-                    new[] { "シーン使用中", "Assets全体" });
+                int newScope = OmniGUI.RadioGroup(m_ScanScope,
+                    ("シーン使用中", 90f), ("Assets全体", 76f));
                 if (newScope != m_ScanScope)
                 {
                     m_ScanScope = newScope;
@@ -137,8 +137,8 @@ namespace Omni.Editor.Manager
                 EditorGUILayout.LabelField("ワープ:", GUILayout.Width(46f));
 
                 bool paused = Omni.Editor.OmniWarpKillSwitch.IsPaused;
-                bool newPaused = GUILayout.Toggle(paused, paused ? "一時停止中" : "有効",
-                    EditorStyles.toolbarButton, GUILayout.Width(78f));
+                int warpIndex = OmniGUI.RadioGroup(paused ? 1 : 0, ("有効", 50f), ("一時停止中", 86f));
+                bool newPaused = warpIndex == 1;
                 if (newPaused != paused) Omni.Editor.OmniWarpKillSwitch.IsPaused = newPaused;
 
                 EditorGUILayout.LabelField(

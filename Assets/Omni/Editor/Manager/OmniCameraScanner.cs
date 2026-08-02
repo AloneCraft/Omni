@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using ScaleSpace;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -87,6 +88,78 @@ namespace Omni.Editor.Manager
         public static int CountAllCameras()
         {
             return Object.FindObjectsByType<Camera>().Length;
+        }
+
+        // ── 全カメラ一括操作（Unity/Radial 統合スイッチ用）─────────────
+        //
+        // 上の ScanScene() / CountAllCameras() はどのタブにも配線されていない
+        // 既存の未使用ユーティリティで、非アクティブなカメラを除外します。
+        // 統合スイッチはシーン全体を確実に切り替える必要があるため、
+        // 別途ここで「非アクティブを含む・複数シーンをまたぐ・Prefab Stage は除外」
+        // という規則の列挙を用意します（RadialSceneMaterialState.EnumerateRenderers
+        // と同じ規則。食い違うと「切替完了のはずなのに一覧では未完了」という
+        // 不整合が起きるため、両者は必ず揃えること）。
+
+        /// <summary>
+        /// ロード済み全シーンのカメラを列挙します。非アクティブな GameObject も含み、
+        /// Prefab Stage を開いている間はそのシーンを除外します。
+        /// </summary>
+        public static IEnumerable<Camera> EnumerateCameras()
+        {
+            Camera[] all = Object.FindObjectsByType<Camera>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+
+            foreach (Camera c in all)
+            {
+                if (c == null) continue;
+                if (EditorSceneManager.IsPreviewScene(c.gameObject.scene)) continue;
+                yield return c;
+            }
+        }
+
+        /// <summary>
+        /// 指定カメラへ <see cref="RadialCamera"/> を追加します（Undo 対応）。
+        /// 既に付いている場合は何もしません。
+        /// </summary>
+        public static void AddRadialCameraComponents(IEnumerable<Camera> cameras)
+        {
+            foreach (Camera cam in cameras)
+            {
+                if (cam == null || cam.TryGetComponent(out RadialCamera _)) continue;
+                Undo.AddComponent<RadialCamera>(cam.gameObject);
+            }
+        }
+
+        /// <summary>指定 <see cref="RadialCamera"/> 群を有効化します（Undo 対応）。</summary>
+        public static void EnableRadialCameraComponents(IEnumerable<RadialCamera> components)
+        {
+            foreach (RadialCamera rc in components)
+            {
+                if (rc == null || rc.enabled) continue;
+                Undo.RecordObject(rc, "Enable RadialCamera");
+                rc.enabled = true;
+            }
+        }
+
+        /// <summary>指定 <see cref="RadialCamera"/> 群を無効化します（Undo 対応）。</summary>
+        public static void DisableRadialCameraComponents(IEnumerable<RadialCamera> components)
+        {
+            foreach (RadialCamera rc in components)
+            {
+                if (rc == null || !rc.enabled) continue;
+                Undo.RecordObject(rc, "Disable RadialCamera");
+                rc.enabled = false;
+            }
+        }
+
+        /// <summary>指定 <see cref="RadialCamera"/> 群を削除します（Undo 対応）。</summary>
+        public static void RemoveRadialCameraComponents(IEnumerable<RadialCamera> components)
+        {
+            foreach (RadialCamera rc in components)
+            {
+                if (rc == null) continue;
+                Undo.DestroyObjectImmediate(rc);
+            }
         }
     }
 }

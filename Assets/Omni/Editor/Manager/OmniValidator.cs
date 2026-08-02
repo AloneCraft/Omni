@@ -203,62 +203,22 @@ namespace Omni.Editor.Manager
                 return;
             }
 
-            RadialBakeData data = binding.Data;
-
-            ScaleSpaceRadialSettings currentSettings = ScaleSpaceRadialSettings.FromDriver(activeDriver);
-            if (!currentSettings.Equals(data.BakedSettings))
+            // 個々の陳腐化条件（欠落／設定不一致／内容変更）は RadialBaker.IsBakeStale に
+            // 集約されています。RadialRenderingSwitch の「都度確認ダイアログ」も同じ判定を
+            // 使うため、ここで独自にロジックを持つと 2 箇所が食い違う事故のもとになります。
+            // ここでは Warning/Error の重大度の粒度だけ分けるため、severity 別に再判定します。
+            if (RadialBaker.IsBakeStale(scene, activeDriver, out string staleReason))
             {
+                bool isBindingCountError = staleReason.Contains("件数が一致しません") ||
+                                           staleReason.Contains("Renderer 参照の欠落");
                 issues.Add(new OmniIssue
                 {
-                    Severity = IssueSeverity.Warning,
+                    Severity = isBindingCountError ? IssueSeverity.Error : IssueSeverity.Warning,
                     Category = IssueCategory.Scene,
-                    Description = $"シーン「{scene.name}」のベイクデータが、現在の RadialCamera 設定と一致しません。",
+                    Description = $"シーン「{scene.name}」のベイクが無効です: {staleReason}",
                     RecommendedFix = bakeTabHint,
                     IsFixable = true,
                 });
-            }
-
-            string currentHash = RadialBaker.ComputeCurrentSceneContentHash(scene);
-            if (currentHash != data.SceneContentHash)
-            {
-                issues.Add(new OmniIssue
-                {
-                    Severity = IssueSeverity.Warning,
-                    Category = IssueCategory.Scene,
-                    Description = $"シーン「{scene.name}」の内容がベイク後に変更されています（Renderer追加/移動/Mesh変更等）。",
-                    RecommendedFix = bakeTabHint,
-                    IsFixable = true,
-                });
-            }
-
-            if (binding.RendererCount != data.Entries.Length)
-            {
-                issues.Add(new OmniIssue
-                {
-                    Severity = IssueSeverity.Error,
-                    Category = IssueCategory.Scene,
-                    Description = $"シーン「{scene.name}」の RadialBakeBinding とベイクデータの件数が一致しません。",
-                    RecommendedFix = bakeTabHint,
-                    IsFixable = true,
-                });
-            }
-            else
-            {
-                for (int i = 0; i < binding.RendererCount; i++)
-                {
-                    if (binding.GetRenderer(i) != null)
-                        continue;
-
-                    issues.Add(new OmniIssue
-                    {
-                        Severity = IssueSeverity.Error,
-                        Category = IssueCategory.Scene,
-                        Description = $"シーン「{scene.name}」の RadialBakeBinding に Renderer 参照の欠落があります。",
-                        RecommendedFix = bakeTabHint,
-                        IsFixable = true,
-                    });
-                    break;
-                }
             }
         }
 

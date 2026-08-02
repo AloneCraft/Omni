@@ -3,7 +3,8 @@
   "rootNamespace": "Omni.Editor.Manager",
   "references": [
     "Radial.Runtime",
-    "Omni.Converter"
+    "Omni.Converter",
+    "Omni.Editor"
   ],
   "includePlatforms": [
     "Editor"

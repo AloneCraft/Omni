@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using NUnit.Framework;
 using Omni.Editor.Manager.Radial;
+using UnityEngine.TestTools;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -65,6 +66,27 @@ namespace Omni.Editor.Manager.Tests
             return File.Exists(full) ? File.ReadAllText(full) : null;
         }
 
+        /// <summary>
+        /// <see cref="OmniSrpShaderBatchGenerator.CollectTargets"/> は Assets 配下の全マテリアルを
+        /// 走査するため、TextMeshPro のフォントアセット等、本テストと無関係なアセットの初回読み込みで
+        /// 出る一度きりの情報ログ（例:「Please commit the newly serialized value.」）を巻き込むことが
+        /// あります。Unity Test Framework は既定で未処理ログをテスト失敗に変えるため、ここだけ
+        /// 一時的に無視します（パッチ適用そのものの診断は各テスト側の Assert で見ているので握り
+        /// つぶしても安全です）。
+        /// </summary>
+        private static List<string> CollectTargetsQuietly(out int skipped)
+        {
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                return OmniSrpShaderBatchGenerator.CollectTargets(out skipped);
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
         [Test]
         public void EveryShader_ProducesExpectedInjectionCount()
         {
@@ -101,7 +123,7 @@ namespace Omni.Editor.Manager.Tests
         {
             var failures = new List<string>();
 
-            foreach (string path in OmniSrpShaderBatchGenerator.CollectTargets(out _))
+            foreach (string path in CollectTargetsQuietly(out _))
             {
                 string source = ReadSource(path);
                 if (source == null) continue;
@@ -131,7 +153,7 @@ namespace Omni.Editor.Manager.Tests
         {
             var failures = new List<string>();
 
-            foreach (string path in OmniSrpShaderBatchGenerator.CollectTargets(out _))
+            foreach (string path in CollectTargetsQuietly(out _))
             {
                 string source = ReadSource(path);
                 if (source == null) continue;
@@ -155,7 +177,7 @@ namespace Omni.Editor.Manager.Tests
             string include = RadialPipelineProfile.Universal.InjectIncludePath;
             var failures = new List<string>();
 
-            foreach (string path in OmniSrpShaderBatchGenerator.CollectTargets(out _))
+            foreach (string path in CollectTargetsQuietly(out _))
             {
                 string source = ReadSource(path);
                 if (source == null) continue;
@@ -189,7 +211,7 @@ namespace Omni.Editor.Manager.Tests
             Dictionary<string, string> allowed = LoadExpectedDivergence(goldenRoot);
             var failures = new List<string>();
 
-            foreach (string path in OmniSrpShaderBatchGenerator.CollectTargets(out _))
+            foreach (string path in CollectTargetsQuietly(out _))
             {
                 string source = ReadSource(path);
                 if (source == null) continue;

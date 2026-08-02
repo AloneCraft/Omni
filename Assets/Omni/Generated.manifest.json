@@ -1,1436 +1,2525 @@
 {
+    "version": 2,
     "entries": [
         {
             "path": "Assets/Omni/Generated/Bake/GardenScene.RadialBake.asset",
-            "guid": "c4201e91fc5b1994cbd0506e0bb7305b"
+            "guid": "c4201e91fc5b1994cbd0506e0bb7305b",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Packages/com.unity.render-pipelines.universal/Runtime/Materials/Lit.mat",
-            "guid": "de86857a5eb357e4388e884a94279e4a"
+            "guid": "d7168e10916fc82429a07c59a8bb76ef",
+            "sourceGuid": "31321ba15b8f8eb4c954353edc038b1d",
+            "sourceLocalId": 2100000,
+            "sourceName": "Lit"
+        },
+        {
+            "path": "Assets/Omni/Generated/Packages/com.unity.render-pipelines.universal/Runtime/Materials/ParticlesUnlit.mat",
+            "guid": "2847a984fe6d160419ddb92653d9f48d",
+            "sourceGuid": "e823cd5b5d27c0f4b8256e7c12ee3e6d",
+            "sourceLocalId": 2100000,
+            "sourceName": "ParticlesUnlit"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/AsteroidCluster_Mat.mat",
-            "guid": "c0497b18b58ac0144b21f02179a64871"
+            "guid": "c0497b18b58ac0144b21f02179a64871",
+            "sourceGuid": "b55d691327b74b84baa742d0282a732c",
+            "sourceLocalId": 2100000,
+            "sourceName": "AsteroidCluster_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/AsteroidInside_Mat.mat",
-            "guid": "0afff4142c08c4a44976dd1207fc7077"
+            "guid": "0afff4142c08c4a44976dd1207fc7077",
+            "sourceGuid": "1d7de0b34bbc44b81b1a26eb0d5e474a",
+            "sourceLocalId": 2100000,
+            "sourceName": "AsteroidInside_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/Asteroid_Mat.mat",
-            "guid": "4716237655ed00744864a8ee67bee231"
+            "guid": "4716237655ed00744864a8ee67bee231",
+            "sourceGuid": "8473a41c0d16c49e9b7e7d088120675e",
+            "sourceLocalId": 2100000,
+            "sourceName": "Asteroid_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/Planets/Moon1_Mat.mat",
-            "guid": "fbd82ba1254a29243800da2b8c8ea266"
+            "guid": "fbd82ba1254a29243800da2b8c8ea266",
+            "sourceGuid": "c48dc572448aecd45a2b32b4a6190c84",
+            "sourceLocalId": 2100000,
+            "sourceName": "Moon1_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/Planets/Planet1_Mat.mat",
-            "guid": "be1e810b24e5e104eb4eb92524718df0"
+            "guid": "be1e810b24e5e104eb4eb92524718df0",
+            "sourceGuid": "fc81b0565c8e2fe41a7492d50d736482",
+            "sourceLocalId": 2100000,
+            "sourceName": "Planet1_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/Planets/Planet2_Mat.mat",
-            "guid": "2187db812cdff654ea6ba60b514ac97d"
+            "guid": "2187db812cdff654ea6ba60b514ac97d",
+            "sourceGuid": "a5f04a1ae59f9c84a8774e42c2653c49",
+            "sourceLocalId": 2100000,
+            "sourceName": "Planet2_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/Planets/Planet3_Mat.mat",
-            "guid": "56cfc38d29941db4e8adc9506a63f94b"
+            "guid": "56cfc38d29941db4e8adc9506a63f94b",
+            "sourceGuid": "3403f331416ca3b4eb555cedb15d64aa",
+            "sourceLocalId": 2100000,
+            "sourceName": "Planet3_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/Planets/Planet4_Mat.mat",
-            "guid": "c19c5412f4f56754abddc670413c3fcf"
+            "guid": "c19c5412f4f56754abddc670413c3fcf",
+            "sourceGuid": "09661a2477c206341ae0606621daba5e",
+            "sourceLocalId": 2100000,
+            "sourceName": "Planet4_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/Planets/Ring1_Mat.mat",
-            "guid": "8f9e3c4641ca42440816011aefacd4fc"
+            "guid": "8f9e3c4641ca42440816011aefacd4fc",
+            "sourceGuid": "e4b9f9ca669f3a044896fd2ff74aa2fc",
+            "sourceLocalId": 2100000,
+            "sourceName": "Ring1_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/StarBG_Mat.mat",
-            "guid": "f41612c9e26afba47b9d2dd501250c63"
+            "guid": "f41612c9e26afba47b9d2dd501250c63",
+            "sourceGuid": "cd0afb8cd7b40475bb17233f24597716",
+            "sourceLocalId": 2100000,
+            "sourceName": "StarBG_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/StarLayer_Mat.mat",
-            "guid": "d85f032945bf70b4199b11f630712cbc"
+            "guid": "d85f032945bf70b4199b11f630712cbc",
+            "sourceGuid": "2649505f9ed8c458e9dbfaabfc5d6b2c",
+            "sourceLocalId": 2100000,
+            "sourceName": "StarLayer_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/BoidTrail_Mat.mat",
-            "guid": "6068792908eb65b4fab80d08acd08ba6"
+            "guid": "6068792908eb65b4fab80d08acd08ba6",
+            "sourceGuid": "a0e8f34cc687b436f866c4d5f52ca629",
+            "sourceLocalId": 2100000,
+            "sourceName": "BoidTrail_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/Boids_Mat.mat",
-            "guid": "73bd24ae57419a0458a917dd29f274e8"
+            "guid": "73bd24ae57419a0458a917dd29f274e8",
+            "sourceGuid": "18670efa8c28444949b588e85926a738",
+            "sourceLocalId": 2100000,
+            "sourceName": "Boids_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/CapitalShipGlow_Mat.mat",
-            "guid": "7f369edbf4086c84dbe2ac53120d25e2"
+            "guid": "7f369edbf4086c84dbe2ac53120d25e2",
+            "sourceGuid": "944306bbcad994e608ec372203aa6df4",
+            "sourceLocalId": 2100000,
+            "sourceName": "CapitalShipGlow_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/CapitalShipHangerLights_Mat.mat",
-            "guid": "f4eb4f7451d9c7848b55f961a5536bdf"
+            "guid": "f4eb4f7451d9c7848b55f961a5536bdf",
+            "sourceGuid": "2029a28d96e0d4c3ead98c0123833e84",
+            "sourceLocalId": 2100000,
+            "sourceName": "CapitalShipHangerLights_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/CapitalShipMain_Mat.mat",
-            "guid": "915569e521882c84b898d82a1120e7e1"
+            "guid": "915569e521882c84b898d82a1120e7e1",
+            "sourceGuid": "f9eff0c9724344a4ca2bd1b3f68b3d43",
+            "sourceLocalId": 2100000,
+            "sourceName": "CapitalShipMain_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/CapitalShipSlipStream_Mat.mat",
-            "guid": "efe0f5353dbce054092eed9cff47d8a7"
+            "guid": "efe0f5353dbce054092eed9cff47d8a7",
+            "sourceGuid": "ff96cafdc16014212bb68c043d5b08fd",
+            "sourceLocalId": 2100000,
+            "sourceName": "CapitalShipSlipStream_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/CapitalShipWindow_Mat.mat",
-            "guid": "ad99ff3a82fd4b74a80bd5ce30aeae92"
+            "guid": "ad99ff3a82fd4b74a80bd5ce30aeae92",
+            "sourceGuid": "8c5ba11a346554a2ea3516950a733305",
+            "sourceLocalId": 2100000,
+            "sourceName": "CapitalShipWindow_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/CockpitPalette_Mat.mat",
-            "guid": "d80e5aed5c0349e4bac3472d876ccb79"
+            "guid": "d80e5aed5c0349e4bac3472d876ccb79",
+            "sourceGuid": "5951f38da499f40439c3b872036a7705",
+            "sourceLocalId": 2100000,
+            "sourceName": "CockpitPalette_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/CrosshairGlass_Mat.mat",
-            "guid": "17eb8976860836d4c9f242caa806f238"
+            "guid": "17eb8976860836d4c9f242caa806f238",
+            "sourceGuid": "758a1d81b4be91245900814943e9e3e4",
+            "sourceLocalId": 2100000,
+            "sourceName": "CrosshairGlass_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/CrosshairGlow_Mat.mat",
-            "guid": "bbfbd9291ef833c418494e40803d39a7"
+            "guid": "bbfbd9291ef833c418494e40803d39a7",
+            "sourceGuid": "d428dd4f80528fd48b3ef9e7cafc9366",
+            "sourceLocalId": 2100000,
+            "sourceName": "CrosshairGlow_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/FighterEngineGlowQuad_Mat.mat",
-            "guid": "4061fff04a3faae489d9f5b0a6c256f4"
+            "guid": "4061fff04a3faae489d9f5b0a6c256f4",
+            "sourceGuid": "12d83629fe83648d387f3f029f284ef5",
+            "sourceLocalId": 2100000,
+            "sourceName": "FighterEngineGlowQuad_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/FighterEngineGlowSphere_Mat.mat",
-            "guid": "9f20e72776bf4214d9adfcb1a586549a"
+            "guid": "9f20e72776bf4214d9adfcb1a586549a",
+            "sourceGuid": "bc7bc15e5f652405b9dfe72e4ac6bace",
+            "sourceLocalId": 2100000,
+            "sourceName": "FighterEngineGlowSphere_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/FighterTrail_Mat.mat",
-            "guid": "a9bf96d2b01fe554e87381a2119c2692"
+            "guid": "a9bf96d2b01fe554e87381a2119c2692",
+            "sourceGuid": "ce668874b5b1548da84002c7df8d07ba",
+            "sourceLocalId": 2100000,
+            "sourceName": "FighterTrail_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/Fighter_Mat.mat",
-            "guid": "eb5f3c16abc512b44baa32019c0b5388"
+            "guid": "eb5f3c16abc512b44baa32019c0b5388",
+            "sourceGuid": "7d44b2372a7d7fa42bc8f4a6d570a979",
+            "sourceLocalId": 2100000,
+            "sourceName": "Fighter_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/Glass_Mat.mat",
-            "guid": "735dbcc2703a1b54d9005c03a9b2b9b8"
+            "guid": "735dbcc2703a1b54d9005c03a9b2b9b8",
+            "sourceGuid": "915359c0ab200c24691ef72e6bd0554c",
+            "sourceLocalId": 2100000,
+            "sourceName": "Glass_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/Glowing_Mat.mat",
-            "guid": "823408aa6a04bef469663b4789040582"
+            "guid": "823408aa6a04bef469663b4789040582",
+            "sourceGuid": "3a267a9384dce4846b0359f24c5c58c9",
+            "sourceLocalId": 2100000,
+            "sourceName": "Glowing_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/GreenScreen_Mat.mat",
-            "guid": "b94e7814152e17a43ba05a3e99703882"
+            "guid": "b94e7814152e17a43ba05a3e99703882",
+            "sourceGuid": "a1d6c6195cd43a340aa3ef69061918c9",
+            "sourceLocalId": 2100000,
+            "sourceName": "GreenScreen_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/IncidenceGlowCapitalEngineQuad_Mat.mat",
-            "guid": "15700a938415b9b4581f2966ea934ff1"
+            "guid": "15700a938415b9b4581f2966ea934ff1",
+            "sourceGuid": "b41468145571042cc8ba48a00a0cc064",
+            "sourceLocalId": 2100000,
+            "sourceName": "IncidenceGlowCapitalEngineQuad_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/IncidenceGlowCapitalEngineSphere_Mat.mat",
-            "guid": "007fba46e1778ba47ad14b1248932b5d"
+            "guid": "007fba46e1778ba47ad14b1248932b5d",
+            "sourceGuid": "3ba599c00f27f4036b9e9524e1f090f5",
+            "sourceLocalId": 2100000,
+            "sourceName": "IncidenceGlowCapitalEngineSphere_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/IncidenceGlowEnemyFighterEngine_Mat.mat",
-            "guid": "d766546ade25eff4999a7269f2978b8e"
+            "guid": "d766546ade25eff4999a7269f2978b8e",
+            "sourceGuid": "cb6595eb4e86d4479bca8b65e4b0e064",
+            "sourceLocalId": 2100000,
+            "sourceName": "IncidenceGlowEnemyFighterEngine_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/IncidenceGlowWormMouthQuad_Mat.mat",
-            "guid": "fa36798b5a5c34048ba1872ad6f03013"
+            "guid": "fa36798b5a5c34048ba1872ad6f03013",
+            "sourceGuid": "f33f7520b5a5746a7aea2749d5b29de1",
+            "sourceLocalId": 2100000,
+            "sourceName": "IncidenceGlowWormMouthQuad_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/IncidenceGlowWormMouthSphere_Mat.mat",
-            "guid": "ef692620170f77149a7e06c9ce31a00e"
+            "guid": "ef692620170f77149a7e06c9ce31a00e",
+            "sourceGuid": "5c373b71907ab48969b1f6d000845ef1",
+            "sourceLocalId": 2100000,
+            "sourceName": "IncidenceGlowWormMouthSphere_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/InvaderTrail_Mesh.mat",
-            "guid": "3b675cfc5c1560b45b78647684499009"
+            "guid": "3b675cfc5c1560b45b78647684499009",
+            "sourceGuid": "a4983671f641a42419240cc20ea0a687",
+            "sourceLocalId": 2100000,
+            "sourceName": "InvaderTrail_Mesh"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/Invader_Mat.mat",
-            "guid": "102a94a48aad4ec47b8e9dda5c69b71b"
+            "guid": "102a94a48aad4ec47b8e9dda5c69b71b",
+            "sourceGuid": "c52127a54be8fd545bb4a6323b251ad1",
+            "sourceLocalId": 2100000,
+            "sourceName": "Invader_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/LaserParticles_Mat.mat",
-            "guid": "14cac9d5d7acb2b49a5377a2638f8e91"
+            "guid": "14cac9d5d7acb2b49a5377a2638f8e91",
+            "sourceGuid": "c36e42a8379a947e4b60fbd007a1b857",
+            "sourceLocalId": 2100000,
+            "sourceName": "LaserParticles_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/Seat_Mat.mat",
-            "guid": "7671b8880cf355248bcd5d059244d36e"
+            "guid": "7671b8880cf355248bcd5d059244d36e",
+            "sourceGuid": "d3b4853b8ca84bb488735be1da8a048e",
+            "sourceLocalId": 2100000,
+            "sourceName": "Seat_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/WindowDetail_Mat.mat",
-            "guid": "ba1a546ef4e7bc14085822cfc4a13d71"
+            "guid": "ba1a546ef4e7bc14085822cfc4a13d71",
+            "sourceGuid": "6b5d87d624caa2449bdff94d05b8ee8a",
+            "sourceLocalId": 2100000,
+            "sourceName": "WindowDetail_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/WormBeamMiss_Mat.mat",
-            "guid": "d871c7739fbd65d4f81849045d11c2ba"
+            "guid": "d871c7739fbd65d4f81849045d11c2ba",
+            "sourceGuid": "41e385bc0749348018d2f3ddf9d9f04a",
+            "sourceLocalId": 2100000,
+            "sourceName": "WormBeamMiss_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/WormLazerBeam_Mat.mat",
-            "guid": "80d26ee64f3a7b944aa456289a044e2f"
+            "guid": "80d26ee64f3a7b944aa456289a044e2f",
+            "sourceGuid": "bde12633b0f9448c8a78976b9f483699",
+            "sourceLocalId": 2100000,
+            "sourceName": "WormLazerBeam_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Materials/Worm_Mat.mat",
-            "guid": "d5c237b230c5ee7409b0022bdb3108ba"
+            "guid": "d5c237b230c5ee7409b0022bdb3108ba",
+            "sourceGuid": "9aa934c3720388d45999458c0d7153c2",
+            "sourceLocalId": 2100000,
+            "sourceName": "Worm_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Props/Meshes/Cockpit_Mesh_Materials/Default.mat",
-            "guid": "d0fbe8f8a518bc64e97919cb89dd379c"
+            "guid": "d0fbe8f8a518bc64e97919cb89dd379c",
+            "sourceGuid": "0a99cc37f4e98cc4cbb50343fb90db7b",
+            "sourceLocalId": -8771166627424403242,
+            "sourceName": "Default"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/VFX/Materials/ExplosionStreaks_Mat.mat",
-            "guid": "63f9f2b69476ee54a9db81818de5a6e2"
+            "guid": "63f9f2b69476ee54a9db81818de5a6e2",
+            "sourceGuid": "f3c58c9d19a8a32449397c4b73f51ac4",
+            "sourceLocalId": 2100000,
+            "sourceName": "ExplosionStreaks_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/VFX/Materials/ExplosionStreaks_Mat_forsphere.mat",
-            "guid": "74dd0d7d86c45864ba5808696948e87e"
+            "guid": "74dd0d7d86c45864ba5808696948e87e",
+            "sourceGuid": "b543288cac75fe849acfda48bb004dec",
+            "sourceLocalId": 2100000,
+            "sourceName": "ExplosionStreaks_Mat_forsphere"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/VFX/Materials/FireBall_Mat.mat",
-            "guid": "876b41988d13d4b469400cf6a9ebb4d7"
+            "guid": "876b41988d13d4b469400cf6a9ebb4d7",
+            "sourceGuid": "63d43b30e5d5043f79e6734be31396d6",
+            "sourceLocalId": 2100000,
+            "sourceName": "FireBall_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/VFX/Materials/LargeExplosion_Mat.mat",
-            "guid": "092aa5559805b324788138e5559d39fa"
+            "guid": "092aa5559805b324788138e5559d39fa",
+            "sourceGuid": "7e3166ccfd61b4e2f847ed3b46441cbb",
+            "sourceLocalId": 2100000,
+            "sourceName": "LargeExplosion_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/VFX/Materials/Laser_Mat.mat",
-            "guid": "f47493665a66547448e7cf5fe1006936"
+            "guid": "f47493665a66547448e7cf5fe1006936",
+            "sourceGuid": "645cab4237ee5bd4c89e101c6ed46baa",
+            "sourceLocalId": 2100000,
+            "sourceName": "Laser_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/VFX/Materials/MainExplosionDebris_Mat.mat",
-            "guid": "d1f01e05aec6d414798cd3c6379fc79e"
+            "guid": "d1f01e05aec6d414798cd3c6379fc79e",
+            "sourceGuid": "fdade061422694b0c80d0b0fcf5c104b",
+            "sourceLocalId": 2100000,
+            "sourceName": "MainExplosionDebris_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/VFX/Materials/MainExplosion_Mat.mat",
-            "guid": "58fd83b9b3fbdea478a3ce007f53c4e8"
+            "guid": "58fd83b9b3fbdea478a3ce007f53c4e8",
+            "sourceGuid": "525c742512c494f40836c0350a5a7f83",
+            "sourceLocalId": 2100000,
+            "sourceName": "MainExplosion_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/VFX/Materials/Sparks_Mat.mat",
-            "guid": "3a6e16c8842f1b04c90af2d628660489"
+            "guid": "3a6e16c8842f1b04c90af2d628660489",
+            "sourceGuid": "e3b49519775e51845af6ccab0ff7707e",
+            "sourceLocalId": 2100000,
+            "sourceName": "Sparks_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/BambooStructure_01_Mat.mat",
-            "guid": "ab9541cc13bd0044cb35a37c6280d045"
+            "guid": "ab9541cc13bd0044cb35a37c6280d045",
+            "sourceGuid": "5131871fce49db2448a3e3c9f0d5dc7a",
+            "sourceLocalId": 2100000,
+            "sourceName": "BambooStructure_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/DoorGlass_01_Mat.mat",
-            "guid": "9c3cc2698c38fd149ab14ecd4774e9f2"
+            "guid": "9c3cc2698c38fd149ab14ecd4774e9f2",
+            "sourceGuid": "7bb1a4508970b9f46979a78e9dbef5d1",
+            "sourceLocalId": 2100000,
+            "sourceName": "DoorGlass_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/Door_01_Mat.mat",
-            "guid": "8cf11bfd10c1b2440be14d3c92881995"
+            "guid": "8cf11bfd10c1b2440be14d3c92881995",
+            "sourceGuid": "25fdb195d17c226408fc981b30984b94",
+            "sourceLocalId": 2100000,
+            "sourceName": "Door_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/GardenBridge.mat",
-            "guid": "565e30f1e61924c479d98894c870ec7b"
+            "guid": "565e30f1e61924c479d98894c870ec7b",
+            "sourceGuid": "93cccc3be5a5cdb438d13374c82b2af5",
+            "sourceLocalId": 2100000,
+            "sourceName": "GardenBridge"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/Paper_01.mat",
-            "guid": "62aa45f291bc5ee44ba20daacffdcb78"
+            "guid": "62aa45f291bc5ee44ba20daacffdcb78",
+            "sourceGuid": "3aefa85c9c661c34d9f36714ce0057a2",
+            "sourceLocalId": 2100000,
+            "sourceName": "Paper_01"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/Paper_02.mat",
-            "guid": "107b7aeca962f1a40afd619f68e2bd61"
+            "guid": "107b7aeca962f1a40afd619f68e2bd61",
+            "sourceGuid": "898935bd1b6637641a391eff619ecab3",
+            "sourceLocalId": 2100000,
+            "sourceName": "Paper_02"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/PlasterWall_01_Mat.mat",
-            "guid": "16646a5069925094a82fd57ebc5b7148"
+            "guid": "16646a5069925094a82fd57ebc5b7148",
+            "sourceGuid": "797c2d8035653644bb8099231152e18d",
+            "sourceLocalId": 2100000,
+            "sourceName": "PlasterWall_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/RoofOrnament_01_Mat.mat",
-            "guid": "c98e8cd3870d0c04bb7e0f068249c20f"
+            "guid": "c98e8cd3870d0c04bb7e0f068249c20f",
+            "sourceGuid": "ff644b58ea645c947be44a071b21eaf7",
+            "sourceLocalId": 2100000,
+            "sourceName": "RoofOrnament_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/Roof_01_Mat.mat",
-            "guid": "36a3167f5d0c7fe4e921f76d2a5cefa9"
+            "guid": "36a3167f5d0c7fe4e921f76d2a5cefa9",
+            "sourceGuid": "e3bea24992ea32e48a661cd51ef54462",
+            "sourceLocalId": 2100000,
+            "sourceName": "Roof_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/Roof_Tiles_01.mat",
-            "guid": "fc2aa348ab19ee2458f954b021c1f1fc"
+            "guid": "fc2aa348ab19ee2458f954b021c1f1fc",
+            "sourceGuid": "f3d91d730274c0a4f9c38e04f2642846",
+            "sourceLocalId": 2100000,
+            "sourceName": "Roof_Tiles_01"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/StoneSlab_01_Mat.mat",
-            "guid": "aef9277133286c54b93e8ce37171849e"
+            "guid": "aef9277133286c54b93e8ce37171849e",
+            "sourceGuid": "a37b5101102b57947a3d0deadeee42ee",
+            "sourceLocalId": 2100000,
+            "sourceName": "StoneSlab_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/Tatami_01_Mat.mat",
-            "guid": "cdae2fa25634b9d4ca8e3168a2aa958a"
+            "guid": "cdae2fa25634b9d4ca8e3168a2aa958a",
+            "sourceGuid": "88bccdfcbe62ad8438e95911794d63ba",
+            "sourceLocalId": 2100000,
+            "sourceName": "Tatami_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/TrimRoof_01_Mat.mat",
-            "guid": "1b9ceb16f2f120c4b8c87b2669507aaf"
+            "guid": "1b9ceb16f2f120c4b8c87b2669507aaf",
+            "sourceGuid": "7a464453127bce447937ae8efed30e21",
+            "sourceLocalId": 2100000,
+            "sourceName": "TrimRoof_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/TrimWooden_01_Mat.mat",
-            "guid": "e5bfb10b54b46c04ba97cd03cbcfb336"
+            "guid": "e5bfb10b54b46c04ba97cd03cbcfb336",
+            "sourceGuid": "3ae451ca8391641499f5323d11a8bd4e",
+            "sourceLocalId": 2100000,
+            "sourceName": "TrimWooden_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/TrimWooden_02_Mat.mat",
-            "guid": "ac154df7bf3ce8949bb5a1f1acde4a38"
+            "guid": "ac154df7bf3ce8949bb5a1f1acde4a38",
+            "sourceGuid": "95ea9c505c9d49041a000dd8eaa5473e",
+            "sourceLocalId": 2100000,
+            "sourceName": "TrimWooden_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/WashiLight_Mat.mat",
-            "guid": "738bb2f34a764d940b8ebb00875b60ba"
+            "guid": "738bb2f34a764d940b8ebb00875b60ba",
+            "sourceGuid": "80453afecc54696478750ba2202329cb",
+            "sourceLocalId": 2100000,
+            "sourceName": "WashiLight_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/Window_01_Mat.mat",
-            "guid": "708c91efc0530e14688b8027fa11b381"
+            "guid": "708c91efc0530e14688b8027fa11b381",
+            "sourceGuid": "737727e1be235354d965d44faf576588",
+            "sourceLocalId": 2100000,
+            "sourceName": "Window_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/WoodPlank_01_MAT.mat",
-            "guid": "0eb1abb7b075c2646af81070743f27a2"
+            "guid": "0eb1abb7b075c2646af81070743f27a2",
+            "sourceGuid": "6eaca43113c33b54ebc04249a1642489",
+            "sourceLocalId": 2100000,
+            "sourceName": "WoodPlank_01_MAT"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Meshes/BambooTube_01_Mesh_Materials/BambooStructure_01_Mat.mat",
-            "guid": "9d2f29ea2b8d9a742b741076ca1ed41f"
+            "guid": "9d2f29ea2b8d9a742b741076ca1ed41f",
+            "sourceGuid": "674946fb4a0e2d240b1be9d10330c993",
+            "sourceLocalId": 6851990321103170128,
+            "sourceName": "BambooStructure_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Meshes/GardenBridge_Mesh_Materials/GardenBridge.mat",
-            "guid": "d91cd507f882420499c4cb17bfdba1c3"
+            "guid": "d91cd507f882420499c4cb17bfdba1c3",
+            "sourceGuid": "d012c8ad5357f3945b2130f4bb6ec56e",
+            "sourceLocalId": 7022915817213434868,
+            "sourceName": "GardenBridge"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/Coal_01_Mat.mat",
-            "guid": "89a4bb4c26f45cc46b5266384e36125d"
+            "guid": "89a4bb4c26f45cc46b5266384e36125d",
+            "sourceGuid": "e52ab35208559aa46bc578d4bdaa0804",
+            "sourceLocalId": 2100000,
+            "sourceName": "Coal_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/Cushions_01_Mat.mat",
-            "guid": "8bb9220f0d8ba614b946618079518f74"
+            "guid": "8bb9220f0d8ba614b946618079518f74",
+            "sourceGuid": "db01bcc0b1b9ef94db3bb53eb7a0b99f",
+            "sourceLocalId": 2100000,
+            "sourceName": "Cushions_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/DecorationSet_01_Mat.mat",
-            "guid": "27022b4fe3ae9d1459a8b51222ad7f2b"
+            "guid": "27022b4fe3ae9d1459a8b51222ad7f2b",
+            "sourceGuid": "bb528b503503a684ebaddb3d14db0586",
+            "sourceLocalId": 2100000,
+            "sourceName": "DecorationSet_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/LanternSet_01_Mat.mat",
-            "guid": "d79dee259cf5497488bd0b3eaa315f57"
+            "guid": "d79dee259cf5497488bd0b3eaa315f57",
+            "sourceGuid": "4c782bd9a28493f45be777958580d2c0",
+            "sourceLocalId": 2100000,
+            "sourceName": "LanternSet_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/LanternStone_01_Mat.mat",
-            "guid": "79315263430753c4fb143e6bfe3ad6f4"
+            "guid": "79315263430753c4fb143e6bfe3ad6f4",
+            "sourceGuid": "384704a5f23ecf84db3632ee97b3eca5",
+            "sourceLocalId": 2100000,
+            "sourceName": "LanternStone_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/Lantern_BigCeiling_01_Mat.mat",
-            "guid": "f8f1496ba907ee144ab35605fd04ba87"
+            "guid": "f8f1496ba907ee144ab35605fd04ba87",
+            "sourceGuid": "5e9529e00f287e441b524a097bc47b32",
+            "sourceLocalId": 2100000,
+            "sourceName": "Lantern_BigCeiling_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/ParticleSpeck_Mat.mat",
-            "guid": "9796c81522377bc468556c41371903f5"
+            "guid": "9796c81522377bc468556c41371903f5",
+            "sourceGuid": "25a69bc6ebe64d74581a031d03bbdd92",
+            "sourceLocalId": 2100000,
+            "sourceName": "ParticleSpeck_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/PictureScroll_01_Mat.mat",
-            "guid": "4dd682e8a345c5a4780294af12cb4e79"
+            "guid": "4dd682e8a345c5a4780294af12cb4e79",
+            "sourceGuid": "214c16b32c4df524cb4ac938675d1e0b",
+            "sourceLocalId": 2100000,
+            "sourceName": "PictureScroll_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/Plant_01_Mat.mat",
-            "guid": "8233324430dd38a4ca29e2380504baf7"
+            "guid": "8233324430dd38a4ca29e2380504baf7",
+            "sourceGuid": "58110dc5e207bb941820a977fec530f1",
+            "sourceLocalId": 2100000,
+            "sourceName": "Plant_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/PotHook_01_MAT.mat",
-            "guid": "0cc395824da9d214b8aba2f6c3a851d9"
+            "guid": "0cc395824da9d214b8aba2f6c3a851d9",
+            "sourceGuid": "3034bbc215b72494d89f65111f73b825",
+            "sourceLocalId": 2100000,
+            "sourceName": "PotHook_01_MAT"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/SmallTable_01_Mat.mat",
-            "guid": "7cef33b03ed7060469b2bfe8105253f3"
+            "guid": "7cef33b03ed7060469b2bfe8105253f3",
+            "sourceGuid": "35c3d537834d2e24f85c07af79305d89",
+            "sourceLocalId": 2100000,
+            "sourceName": "SmallTable_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/Table_01_Mat.mat",
-            "guid": "85de9606f9b98c047b20474c0ec7bbf8"
+            "guid": "85de9606f9b98c047b20474c0ec7bbf8",
+            "sourceGuid": "be3b5ba8c5d679640a24ce586ce4003d",
+            "sourceLocalId": 2100000,
+            "sourceName": "Table_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/TablewareSet_01_Mat.mat",
-            "guid": "20c20b49aa2770248b90f8aab77bf55a"
+            "guid": "20c20b49aa2770248b90f8aab77bf55a",
+            "sourceGuid": "61fb3d959d484dc4faa71383e6b55b84",
+            "sourceLocalId": 2100000,
+            "sourceName": "TablewareSet_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Props/Materials/Zaisu_01_Mat.mat",
-            "guid": "f3af0731ffbbc344b8a65a176333239b"
+            "guid": "f3af0731ffbbc344b8a65a176333239b",
+            "sourceGuid": "f20108c61c2dc5d4ca412e73d7a90b10",
+            "sourceLocalId": 2100000,
+            "sourceName": "Zaisu_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/CherryPetalDecal_Mat.mat",
-            "guid": "36d1200ec31a64145814ce3acf446a41"
+            "guid": "36d1200ec31a64145814ce3acf446a41",
+            "sourceGuid": "167f27657255c3243b72aa3bbb64c964",
+            "sourceLocalId": 2100000,
+            "sourceName": "CherryPetalDecal_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/CherryPetalParticle_Mat.mat",
-            "guid": "db6e96385f0bffc429d7ac60c289bbf7"
+            "guid": "db6e96385f0bffc429d7ac60c289bbf7",
+            "sourceGuid": "025c092712941c64abd6fff1aba7b0cc",
+            "sourceLocalId": 2100000,
+            "sourceName": "CherryPetalParticle_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/GardenSkybox_Mat.mat",
-            "guid": "fccf20703872ba5418b487a6ad899d9a"
+            "guid": "fccf20703872ba5418b487a6ad899d9a",
+            "sourceGuid": "415118ae62a10c549ae6946f1d1c7a82",
+            "sourceLocalId": 2100000,
+            "sourceName": "GardenSkybox_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/GrassBlend_Mat.mat",
-            "guid": "144b9f6de09c3724c848d43aacd17bbb"
+            "guid": "144b9f6de09c3724c848d43aacd17bbb",
+            "sourceGuid": "9d2d0598171ecfb4c8307d44a600a4dc",
+            "sourceLocalId": 2100000,
+            "sourceName": "GrassBlend_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/Grass_01_Mat.mat",
-            "guid": "cfb8909635bbf4a41ae3d44690d0b1ae"
+            "guid": "cfb8909635bbf4a41ae3d44690d0b1ae",
+            "sourceGuid": "98458e5340227cb4eaf5dba31c117709",
+            "sourceLocalId": 2100000,
+            "sourceName": "Grass_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/GravelGrassBlend_Mat.mat",
-            "guid": "a0d38a0a78e11e04489b9008d37a325c"
+            "guid": "a0d38a0a78e11e04489b9008d37a325c",
+            "sourceGuid": "c3b28ba475c363148891efaefa27873c",
+            "sourceLocalId": 2100000,
+            "sourceName": "GravelGrassBlend_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/Gravels_Mat.mat",
-            "guid": "6004b2ec643291744a6992c4c59bc703"
+            "guid": "6004b2ec643291744a6992c4c59bc703",
+            "sourceGuid": "8b211314a878314498b256bcb4cf62da",
+            "sourceLocalId": 2100000,
+            "sourceName": "Gravels_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/LandscapeStone_01_Mat.mat",
-            "guid": "5eb05009503fe174ebfdaa9bb2791537"
+            "guid": "5eb05009503fe174ebfdaa9bb2791537",
+            "sourceGuid": "f38edd26005c311418a650001f3254c4",
+            "sourceLocalId": 2100000,
+            "sourceName": "LandscapeStone_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/StoneSet_01_Mat.mat",
-            "guid": "9d5d7ca14613c2740ba1773a28a9ea48"
+            "guid": "9d5d7ca14613c2740ba1773a28a9ea48",
+            "sourceGuid": "a962dbbf693684d4f85692b11c0feedf",
+            "sourceLocalId": 2100000,
+            "sourceName": "StoneSet_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/StoneWalkway_01_Mat.mat",
-            "guid": "d79177b302603a743baa65dc787a1a9a"
+            "guid": "d79177b302603a743baa65dc787a1a9a",
+            "sourceGuid": "94f076026d5c9d14795bb7a4215031b1",
+            "sourceLocalId": 2100000,
+            "sourceName": "StoneWalkway_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/WaterFall_Mat.mat",
-            "guid": "1128cf4a4ee7be44c8d4008b1ff8b173"
+            "guid": "1128cf4a4ee7be44c8d4008b1ff8b173",
+            "sourceGuid": "68d07e15d7359104685b8dee0ccaa8d6",
+            "sourceLocalId": 2100000,
+            "sourceName": "WaterFall_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/WaterFoam_Mat.mat",
-            "guid": "fb97392d16735b84a90505091ebb6c32"
+            "guid": "fb97392d16735b84a90505091ebb6c32",
+            "sourceGuid": "7689f119feae71549a7cddcb562a89fa",
+            "sourceLocalId": 2100000,
+            "sourceName": "WaterFoam_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/WaterPlane_Mat.mat",
-            "guid": "6a95ac5db01968544989c32db6944a70"
+            "guid": "6a95ac5db01968544989c32db6944a70",
+            "sourceGuid": "47230054d18ac1f47ba8232c28373d9f",
+            "sourceLocalId": 2100000,
+            "sourceName": "WaterPlane_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/WaterSurface_Mat.mat",
-            "guid": "617fce03c29b46b489624118a0dff347"
+            "guid": "617fce03c29b46b489624118a0dff347",
+            "sourceGuid": "7a40a0b5e18905041a4605702910c64b",
+            "sourceLocalId": 2100000,
+            "sourceName": "WaterSurface_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Materials/WaterfallRipple_Mat.mat",
-            "guid": "dcad7cc05598a2340b8d6e4df6ac0f94"
+            "guid": "dcad7cc05598a2340b8d6e4df6ac0f94",
+            "sourceGuid": "19f7ea3cf2ce7d241b710b40982d4144",
+            "sourceLocalId": 2100000,
+            "sourceName": "WaterfallRipple_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/CherryPetal_Mesh_Materials/Material_001.mat",
-            "guid": "10bdf071dc903a34dbb8452bb2e1955f"
+            "guid": "10bdf071dc903a34dbb8452bb2e1955f",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Grass_02_Mesh_Materials/Ground_Grass_01_Mesh_001.mat",
-            "guid": "8b3afcad05176ee4d96a9fc089977f8b"
+            "guid": "8b3afcad05176ee4d96a9fc089977f8b",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Grass_03_Mesh_Materials/Ground_Grass_01_Mesh_001.mat",
-            "guid": "49dff0196c08d7a4b86d3dea17d569cd"
+            "guid": "49dff0196c08d7a4b86d3dea17d569cd",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Grass_05_Mesh_Materials/Ground_Grass_01_Mesh_001.mat",
-            "guid": "929cd9c5ab5133349b840994c0cb9139"
+            "guid": "929cd9c5ab5133349b840994c0cb9139",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Grass_06_Mesh_Materials/Ground_Grass_01_Mesh_001.mat",
-            "guid": "de09dd536fb2c6241900247c4ed909bd"
+            "guid": "de09dd536fb2c6241900247c4ed909bd",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Gravels_01_Mesh_Materials/Material_001.mat",
-            "guid": "a49993fa9438ce94587daedf0865d3ff"
+            "guid": "a49993fa9438ce94587daedf0865d3ff",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Gravels_02_Mesh_Materials/Material_001.mat",
-            "guid": "b462b2e54a7c6b64ea7d7448984342ec"
+            "guid": "b462b2e54a7c6b64ea7d7448984342ec",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/RippleVertexColor_Mesh_Materials/lambert1.mat",
-            "guid": "ef9ffe92d07fb824da55d4443c3e65d8"
+            "guid": "ef9ffe92d07fb824da55d4443c3e65d8",
+            "sourceGuid": "2d95479f92ead4745bd211d0673789dd",
+            "sourceLocalId": 5561349426305759274,
+            "sourceName": "lambert1"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/WaterFallEdgeUpDown_Mesh_Materials/lambert1.mat",
-            "guid": "066ca79a67f07964899fcfbba80c3666"
+            "guid": "066ca79a67f07964899fcfbba80c3666",
+            "sourceGuid": "3d1a6a60f1041d64eb2b5939d0bd38c6",
+            "sourceLocalId": 5561349426305759274,
+            "sourceName": "lambert1"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/WaterFallVertexColor1208_Mesh_Materials/lambert1.mat",
-            "guid": "8bb52537e9423054fa04d5182ae9a586"
+            "guid": "8bb52537e9423054fa04d5182ae9a586",
+            "sourceGuid": "01580e7b7ab3c764193fd416001c31e9",
+            "sourceLocalId": 5561349426305759274,
+            "sourceName": "lambert1"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/WaterRiverStraightenUV_Mesh_Materials/lambert2.mat",
-            "guid": "b33748719e446bb47b86933bc1c6c8ce"
+            "guid": "b33748719e446bb47b86933bc1c6c8ce",
+            "sourceGuid": "e91b08c14275e9f46bd405d10471e343",
+            "sourceLocalId": 8748892135801146194,
+            "sourceName": "lambert2"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/WaterfallEdgePainted_Mesh_Materials/lambert1.mat",
-            "guid": "fd3588af7bac1e84aba9adec64c74275"
+            "guid": "fd3588af7bac1e84aba9adec64c74275",
+            "sourceGuid": "39e680c3f6fbe6d4aa01bfa406810c6b",
+            "sourceLocalId": 5561349426305759274,
+            "sourceName": "lambert1"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/VFX/Materials/Fireflies_Mat.mat",
-            "guid": "f858403d5d8d475429d589163ed2360f"
+            "guid": "f858403d5d8d475429d589163ed2360f",
+            "sourceGuid": "49f8ccc5f20f63c4d9341bc5ead4758b",
+            "sourceLocalId": 2100000,
+            "sourceName": "Fireflies_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/VFX/Materials/ParticlesBlackDot_Mat.mat",
-            "guid": "db770862545fd2f49b2adffe7ed06a64"
+            "guid": "db770862545fd2f49b2adffe7ed06a64",
+            "sourceGuid": "2df63f32f3938914a94261b66cc134bc",
+            "sourceLocalId": 2100000,
+            "sourceName": "ParticlesBlackDot_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/VFX/Materials/ParticlesDust_Mat.mat",
-            "guid": "ca560ff6493239846b4fecb53aca548e"
+            "guid": "ca560ff6493239846b4fecb53aca548e",
+            "sourceGuid": "ffb19da979c1ca64a907fbcbcf180deb",
+            "sourceLocalId": 2100000,
+            "sourceName": "ParticlesDust_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/VFX/Materials/SmokeTrail_Mat.mat",
-            "guid": "04681519dacfab749a390086fea4b3ae"
+            "guid": "04681519dacfab749a390086fea4b3ae",
+            "sourceGuid": "0d9ec6208b2e2fa4ebfa8e98573a71eb",
+            "sourceLocalId": 2100000,
+            "sourceName": "SmokeTrail_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/VFX/Materials/UnlitParticleAlpha_Mat.mat",
-            "guid": "37d0e7dc6d92811459a653057b53900e"
+            "guid": "37d0e7dc6d92811459a653057b53900e",
+            "sourceGuid": "a0bb4c6cf0293bb4385917b0b0a4124f",
+            "sourceLocalId": 2100000,
+            "sourceName": "UnlitParticleAlpha_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Materials/BambooBark_Mat.mat",
-            "guid": "b776246e57d95e04a8c9d407d3ce9733"
+            "guid": "b776246e57d95e04a8c9d407d3ce9733",
+            "sourceGuid": "bf3d150c3e14f2644a6d2a1883cc2103",
+            "sourceLocalId": 2100000,
+            "sourceName": "BambooBark_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Materials/CherryTreeBarkRough_Mat.mat",
-            "guid": "f5191212a7336fc4cbadb49929d0a971"
+            "guid": "f5191212a7336fc4cbadb49929d0a971",
+            "sourceGuid": "808080ea931d0ea4983ec0494354a101",
+            "sourceLocalId": 2100000,
+            "sourceName": "CherryTreeBarkRough_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Materials/CherryTreeBark_Mat.mat",
-            "guid": "b812d0dced4aaad4bbfd37663f78f693"
+            "guid": "b812d0dced4aaad4bbfd37663f78f693",
+            "sourceGuid": "e43d3fdb3d87a7d4db4362068d4fbe7a",
+            "sourceLocalId": 2100000,
+            "sourceName": "CherryTreeBark_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Materials/CherryTreeKnot_Mat.mat",
-            "guid": "869b822a64bd314459490b1f484eb17d"
+            "guid": "869b822a64bd314459490b1f484eb17d",
+            "sourceGuid": "f725de1af5c3da645b76dd08fc2bd951",
+            "sourceLocalId": 2100000,
+            "sourceName": "CherryTreeKnot_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Materials/CherryTree_Mat.mat",
-            "guid": "845e8354fa16a1f42be810a554847a79"
+            "guid": "845e8354fa16a1f42be810a554847a79",
+            "sourceGuid": "7037fd9cefc19ed4c8c2202d97d06b40",
+            "sourceLocalId": 2100000,
+            "sourceName": "CherryTree_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Materials/GardenPlants_Mat.mat",
-            "guid": "65d32b88eaab5604ba2b0795d413c512"
+            "guid": "65d32b88eaab5604ba2b0795d413c512",
+            "sourceGuid": "31ae82d3f43b19040a8c6a3b5c04979e",
+            "sourceLocalId": 2100000,
+            "sourceName": "GardenPlants_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Materials/WisteriaBark_Mat.mat",
-            "guid": "40de5782bc43cd4408abc108833b4c38"
+            "guid": "40de5782bc43cd4408abc108833b4c38",
+            "sourceGuid": "4922e37ccf205ff4ea8510e0cd805beb",
+            "sourceLocalId": 2100000,
+            "sourceName": "WisteriaBark_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/BambooGroup_Mesh_Materials/Bamboo_Bark_Mat.mat",
-            "guid": "e5d73364d9f68d24ab3a22c164d89ed0"
+            "guid": "e5d73364d9f68d24ab3a22c164d89ed0",
+            "sourceGuid": "32b93e2a280a17d41847eec47eed33d5",
+            "sourceLocalId": 4203174677968568489,
+            "sourceName": "Bamboo_Bark_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/BambooSeedling_Mat_Materials/GardenVegetation_Mat_010.mat",
-            "guid": "7622571812e9d894faa7d2de584c6794"
+            "guid": "7622571812e9d894faa7d2de584c6794",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/CherryShrub_01_Mesh_Materials/Cherry_shrub_01_Mat.mat",
-            "guid": "a8b12d591d7a2cb4eab1e2465c10e368"
+            "guid": "a8b12d591d7a2cb4eab1e2465c10e368",
+            "sourceGuid": "efac65901a2cf2149857bb1a5c4fd101",
+            "sourceLocalId": 9119836616518377225,
+            "sourceName": "Cherry_shrub_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/CherryShrub_02_Mesh_Materials/CherryAtlas_Mat.mat",
-            "guid": "c2dc0f15e9441664cb60336d588bfe3b"
+            "guid": "c2dc0f15e9441664cb60336d588bfe3b",
+            "sourceGuid": "8b44786fa8b5aeb41a594c8a3d45d029",
+            "sourceLocalId": -7192948963387772603,
+            "sourceName": "CherryAtlas_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/CherryTree_01_Mesh_Materials/Cherry_Tree_Bark_Mat_007.mat",
-            "guid": "9491cfa1a5c546f40941295774b2ebf1"
+            "guid": "9491cfa1a5c546f40941295774b2ebf1",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/HollyShrub_Mesh_Materials/GardenVegetation_Mat_001.mat",
-            "guid": "ab34c85a79c02834680795c1ce789a91"
+            "guid": "ab34c85a79c02834680795c1ce789a91",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/JapaneseSpurgeCluster_Mesh_Materials/GardenVegetation_Mat.mat",
-            "guid": "35e6e4b76b9eb5c43b451af61698958c"
+            "guid": "35e6e4b76b9eb5c43b451af61698958c",
+            "sourceGuid": "64b0c16ea0b7f76478fc41b42a2e73dd",
+            "sourceLocalId": -3935400157073479213,
+            "sourceName": "GardenVegetation_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/JapaneseSpurgeSmall_Mesh_Materials/GardenVegetation_Mat_014.mat",
-            "guid": "9e265da438ece1f49a174733673cef67"
+            "guid": "9e265da438ece1f49a174733673cef67",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LilyPadCluster_Mesh_Materials/GardenVegetation_Mat_006.mat",
-            "guid": "a39f0da05216bc549ade30ac8d7a0a7d"
+            "guid": "a39f0da05216bc549ade30ac8d7a0a7d",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LilyPadLeaves_Mesh_Materials/test_Mat.mat",
-            "guid": "44a4248b4c889d846926811eeb92a634"
+            "guid": "44a4248b4c889d846926811eeb92a634",
+            "sourceGuid": "ee34f292b510d824491a81c5ea95f8e0",
+            "sourceLocalId": 4400355221448574383,
+            "sourceName": "test_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LilyPadSmall_Mesh_Materials/test_Mat_001.mat",
-            "guid": "3c8401fff92e9904caac491cd3c0d2fb"
+            "guid": "3c8401fff92e9904caac491cd3c0d2fb",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LiriopeCluster_Mesh_Materials/GardenVegetation_Mat_008.mat",
-            "guid": "a2d7f470647a72241b83912283ceaea4"
+            "guid": "a2d7f470647a72241b83912283ceaea4",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LiriopeLeaves_Mesh_Materials/GardenVegetation_Mat_002.mat",
-            "guid": "5a09dd24b7c09824f915538be4e0e4cb"
+            "guid": "5a09dd24b7c09824f915538be4e0e4cb",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LiriopeSmall_Mesh_Materials/test_Mat_002.mat",
-            "guid": "2579900652319f445916b6a4a54ba541"
+            "guid": "2579900652319f445916b6a4a54ba541",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/WisteriaVineCeiling_Mat_Materials/GardenVegetation_Mat_011.mat",
-            "guid": "35053dd8bf28597489c2c79cc6f6df92"
+            "guid": "35053dd8bf28597489c2c79cc6f6df92",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/WisteriaVineGround_Mesh_Materials/GardenVegetation_Mat_012.mat",
-            "guid": "f76b0020b83b5e243b350e3b663d875e"
+            "guid": "f76b0020b83b5e243b350e3b663d875e",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/WisteriaVineWall_Mesh_Materials/GardenVegetation_Mat_013.mat",
-            "guid": "22158e7ee1af11448b8c3e79a160495b"
+            "guid": "22158e7ee1af11448b8c3e79a160495b",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Materials/Teleporter_Platform_01_Mat.mat",
-            "guid": "35c5ce445c2d4374590ba8d75e172084"
+            "guid": "35c5ce445c2d4374590ba8d75e172084",
+            "sourceGuid": "74cb292845183584ea7cb988da9f3cde",
+            "sourceLocalId": 2100000,
+            "sourceName": "Teleporter_Platform_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Materials/Teleporter_Platform_02_Mat.mat",
-            "guid": "52f24ef93f5aacb4db99bcf8f33700ba"
+            "guid": "52f24ef93f5aacb4db99bcf8f33700ba",
+            "sourceGuid": "57565521562bfae46bea3aa58b367aa7",
+            "sourceLocalId": 2100000,
+            "sourceName": "Teleporter_Platform_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Materials/Tent_01_Mat.mat",
-            "guid": "92fdcacde64b91e4c8341c129bbf9723"
+            "guid": "92fdcacde64b91e4c8341c129bbf9723",
+            "sourceGuid": "f6d077c1be6a246939ce3fe24c90113d",
+            "sourceLocalId": 2100000,
+            "sourceName": "Tent_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Materials/Tent_Stand_01_Mat.mat",
-            "guid": "111d5227e82b2414fabf909a8ba0fc36"
+            "guid": "111d5227e82b2414fabf909a8ba0fc36",
+            "sourceGuid": "eb61de2c1bd5a2c4ba13718ae03d19cb",
+            "sourceLocalId": 2100000,
+            "sourceName": "Tent_Stand_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Materials/Tent_Strings_01_Mat.mat",
-            "guid": "86b72b7ca3098d04cb9b03d04739fa8d"
+            "guid": "86b72b7ca3098d04cb9b03d04739fa8d",
+            "sourceGuid": "62431946fff044e79b083bad36daf9b8",
+            "sourceLocalId": 2100000,
+            "sourceName": "Tent_Strings_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Materials/Tent_Tiling_01_Mat.mat",
-            "guid": "ba2b5a2eee56b7342b174d093c1d2961"
+            "guid": "ba2b5a2eee56b7342b174d093c1d2961",
+            "sourceGuid": "ca2f48c088393c748995422c283483cb",
+            "sourceLocalId": 2100000,
+            "sourceName": "Tent_Tiling_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Meshes/Platform_01_Mesh_Materials/lambert1.mat",
-            "guid": "d09e407b3e40e7a43b92374560380f07"
+            "guid": "d09e407b3e40e7a43b92374560380f07",
+            "sourceGuid": "74d3cf9ddd66fea4b8682b048436ba3a",
+            "sourceLocalId": 5561349426305759274,
+            "sourceName": "lambert1"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Meshes/Teleporter_Platform_01_Mesh_Materials/lambert1.mat",
-            "guid": "cf5f08aa3aa0fc84e9d5e0b56cf4d320"
+            "guid": "cf5f08aa3aa0fc84e9d5e0b56cf4d320",
+            "sourceGuid": "ac79ebef7f299254e9b2b828bf10ff62",
+            "sourceLocalId": 5561349426305759274,
+            "sourceName": "lambert1"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Meshes/Tent_01_Mesh_Materials/lambert2.mat",
-            "guid": "730a60c0c5b5a2a4e93456b1056d61b5"
+            "guid": "730a60c0c5b5a2a4e93456b1056d61b5",
+            "sourceGuid": "0495c9e2322409d40a5b762a874f27ba",
+            "sourceLocalId": 8748892135801146194,
+            "sourceName": "lambert2"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Meshes/Tent_02_Mesh_Materials/lambert2.mat",
-            "guid": "531930cf69037e54bad6a39a8d962298"
+            "guid": "531930cf69037e54bad6a39a8d962298",
+            "sourceGuid": "b4b6f85c92f9c9b4c9a8e8f467b9290c",
+            "sourceLocalId": 8748892135801146194,
+            "sourceName": "lambert2"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Meshes/Tent_03_Mesh_Materials/lambert2.mat",
-            "guid": "f6c17044b89523b4fa14649885c20db9"
+            "guid": "f6c17044b89523b4fa14649885c20db9",
+            "sourceGuid": "8bf8b7f1c5777e94faf95b283c9f4000",
+            "sourceLocalId": 8748892135801146194,
+            "sourceName": "lambert2"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Meshes/Tent_04_Mesh_Materials/lambert2.mat",
-            "guid": "6c6d25a461aa0544bb989e9195da869f"
+            "guid": "6c6d25a461aa0544bb989e9195da869f",
+            "sourceGuid": "9812f7e3f97d00d4eaf1795bb62b683f",
+            "sourceLocalId": 8748892135801146194,
+            "sourceName": "lambert2"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/BigRock_01_Mat.mat",
-            "guid": "ff4b5d812e67035429b9dacdd65e3450"
+            "guid": "ff4b5d812e67035429b9dacdd65e3450",
+            "sourceGuid": "bfa6eeb65532f21489d0c32b1782243f",
+            "sourceLocalId": 2100000,
+            "sourceName": "BigRock_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/BlackGrungeDecal_M.mat",
-            "guid": "206f2b5d7052283438d1594462186489"
+            "guid": "206f2b5d7052283438d1594462186489",
+            "sourceGuid": "d54957eb72036164ba022a78750a1923",
+            "sourceLocalId": 2100000,
+            "sourceName": "BlackGrungeDecal_M"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Cliff_01_Mat.mat",
-            "guid": "c7852cea94669d3419747810c9c98ccc"
+            "guid": "c7852cea94669d3419747810c9c98ccc",
+            "sourceGuid": "2bc9c95348d7c944da10101e4662af98",
+            "sourceLocalId": 2100000,
+            "sourceName": "Cliff_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Cliff_02_Mat.mat",
-            "guid": "c9baab4392b1df543844dd6257279e05"
+            "guid": "c9baab4392b1df543844dd6257279e05",
+            "sourceGuid": "b599503c2933b514ca63369af6ac1ac6",
+            "sourceLocalId": 2100000,
+            "sourceName": "Cliff_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/GravelDecal_Mat.mat",
-            "guid": "ff526b889d728144782ff50ff9e6f5df"
+            "guid": "ff526b889d728144782ff50ff9e6f5df",
+            "sourceGuid": "e345a92b55030437da8430be122b8ede",
+            "sourceLocalId": 2100000,
+            "sourceName": "GravelDecal_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Gravel_01_Mat.mat",
-            "guid": "45dcb08459b349444b1effc882b58b73"
+            "guid": "45dcb08459b349444b1effc882b58b73",
+            "sourceGuid": "b7638c17d9ede8b45844e971dc0a842f",
+            "sourceLocalId": 2100000,
+            "sourceName": "Gravel_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/LeakDecal_Mat.mat",
-            "guid": "1426c7bfc6d52094a9e323f5f1692867"
+            "guid": "1426c7bfc6d52094a9e323f5f1692867",
+            "sourceGuid": "80c30fb6eb1f0f946a6ac66950caf2ca",
+            "sourceLocalId": 2100000,
+            "sourceName": "LeakDecal_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Mountain_01_Mat.mat",
-            "guid": "3986f9b99348187458582ad2e6532c25"
+            "guid": "3986f9b99348187458582ad2e6532c25",
+            "sourceGuid": "1386f698d7e117d4e930a77553f3161e",
+            "sourceLocalId": 2100000,
+            "sourceName": "Mountain_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Mountain_02_Mat.mat",
-            "guid": "db530de0ed0e2ff46a2a24bda6708f4e"
+            "guid": "db530de0ed0e2ff46a2a24bda6708f4e",
+            "sourceGuid": "6fb9aed178a2ce84884da83b24ee6855",
+            "sourceLocalId": 2100000,
+            "sourceName": "Mountain_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/OasisSunsetSkybox_Mat.mat",
-            "guid": "3a4791924cf888744a7e5e7bbefa29cf"
+            "guid": "3a4791924cf888744a7e5e7bbefa29cf",
+            "sourceGuid": "babc67b72a83f184e8592680fc29d551",
+            "sourceLocalId": 2100000,
+            "sourceName": "OasisSunsetSkybox_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/OasisTerrainExtra_Mat.mat",
-            "guid": "8d18819dc8a41a64cba7d66913feffee"
+            "guid": "8d18819dc8a41a64cba7d66913feffee",
+            "sourceGuid": "fcdf2c8c37d1242478f9d6dcace6a3b3",
+            "sourceLocalId": 2100000,
+            "sourceName": "OasisTerrainExtra_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/OasisTerrain_Mat.mat",
-            "guid": "b987a67d1d302ee419bce4e1052e24f2"
+            "guid": "b987a67d1d302ee419bce4e1052e24f2",
+            "sourceGuid": "4dcfb754b4fff3b4d8512914d3355d08",
+            "sourceLocalId": 2100000,
+            "sourceName": "OasisTerrain_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/OasisWater_Mat.mat",
-            "guid": "b100b73c18f73fc4ea51237d2af05446"
+            "guid": "b100b73c18f73fc4ea51237d2af05446",
+            "sourceGuid": "df1cf73b58107ed4d847c347219e1f67",
+            "sourceLocalId": 2100000,
+            "sourceName": "OasisWater_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Rock_01_Mat.mat",
-            "guid": "66f79cf16a531d54f8bc0a60bb326db0"
+            "guid": "66f79cf16a531d54f8bc0a60bb326db0",
+            "sourceGuid": "62b4e3dc87616c241a58ce1ac8be3756",
+            "sourceLocalId": 2100000,
+            "sourceName": "Rock_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/SandDecal_Mat.mat",
-            "guid": "018f9b1b84ebc5147b244bc6ce570d1c"
+            "guid": "018f9b1b84ebc5147b244bc6ce570d1c",
+            "sourceGuid": "20fc00c1811284e31944e7e6664beeab",
+            "sourceLocalId": 2100000,
+            "sourceName": "SandDecal_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Vegetation/FountainAtlas_Mat.mat",
-            "guid": "741630f576838a248a85fdaacda38924"
+            "guid": "741630f576838a248a85fdaacda38924",
+            "sourceGuid": "900a69694b961124883eeb87d6e03f2c",
+            "sourceLocalId": 2100000,
+            "sourceName": "FountainAtlas_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Vegetation/LargeGrassAtlas_Mat.mat",
-            "guid": "f1f9d8e6c022ad5449a079b964cbb98e"
+            "guid": "f1f9d8e6c022ad5449a079b964cbb98e",
+            "sourceGuid": "6d2ba81ea0ba90347a51d02f48736676",
+            "sourceLocalId": 2100000,
+            "sourceName": "LargeGrassAtlas_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Vegetation/LongGrassAtlas_Mat.mat",
-            "guid": "f36304d0e3639ae4e8663922547cafa4"
+            "guid": "f36304d0e3639ae4e8663922547cafa4",
+            "sourceGuid": "3cea280f388aa9448ae246a1313ef27e",
+            "sourceLocalId": 2100000,
+            "sourceName": "LongGrassAtlas_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Vegetation/PalmBark_Mat.mat",
-            "guid": "8caabb527641d0e4ea49e535224e39e1"
+            "guid": "8caabb527641d0e4ea49e535224e39e1",
+            "sourceGuid": "7a10355d1c3ab0b45b58f998c0d073f0",
+            "sourceLocalId": 2100000,
+            "sourceName": "PalmBark_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Vegetation/PalmLeafAtlas_Mat.mat",
-            "guid": "3cefbdb3d7d2cd1458faf31f5bd8656b"
+            "guid": "3cefbdb3d7d2cd1458faf31f5bd8656b",
+            "sourceGuid": "d5759327bfc174b4dadae4475486a762",
+            "sourceLocalId": 2100000,
+            "sourceName": "PalmLeafAtlas_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Vegetation/SagoLeaf_Mat.mat",
-            "guid": "b2ad73837ae590d4ba6e1295dd4fc3c9"
+            "guid": "b2ad73837ae590d4ba6e1295dd4fc3c9",
+            "sourceGuid": "c65ca85694eafb444830d4e3fdeec39b",
+            "sourceLocalId": 2100000,
+            "sourceName": "SagoLeaf_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/Vegetation/ShortGrassAtlas_Mat.mat",
-            "guid": "fa9a4f89396d80a418956cd5bbb5070e"
+            "guid": "fa9a4f89396d80a418956cd5bbb5070e",
+            "sourceGuid": "66c63f05ca7939445bfdf9bb16f8c229",
+            "sourceLocalId": 2100000,
+            "sourceName": "ShortGrassAtlas_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Materials/WhiteGrungeDecal_Mat.mat",
-            "guid": "1b93d25c3e889824d83cfcc7f2b0945e"
+            "guid": "1b93d25c3e889824d83cfcc7f2b0945e",
+            "sourceGuid": "db286d86b5dfda14aa0303150f8700a2",
+            "sourceLocalId": 2100000,
+            "sourceName": "WhiteGrungeDecal_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Meshes/Cliff_01_Mesh_Materials/lambert3.mat",
-            "guid": "eac9626e3dcd3f74194fffc24409644b"
+            "guid": "eac9626e3dcd3f74194fffc24409644b",
+            "sourceGuid": "8cfa50ca931d332459a393c578a9e87d",
+            "sourceLocalId": 8368722655750445499,
+            "sourceName": "lambert3"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Meshes/Rock_01_Mesh_Materials/lambert2.mat",
-            "guid": "1e38b074b983bf6439d92c279d69c6e7"
+            "guid": "1e38b074b983bf6439d92c279d69c6e7",
+            "sourceGuid": "0eafbb6dfa210ad42867d8e1cf73edb1",
+            "sourceLocalId": 8748892135801146194,
+            "sourceName": "lambert2"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Meshes/Rock_02_Mesh_Materials/lambert2.mat",
-            "guid": "c21759da87b9bbd4db4ee30af5d60f46"
+            "guid": "c21759da87b9bbd4db4ee30af5d60f46",
+            "sourceGuid": "8ec47b60f70329b47828fb81aed09e8d",
+            "sourceLocalId": 8748892135801146194,
+            "sourceName": "lambert2"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Meshes/Rock_03_Mesh_Materials/lambert2.mat",
-            "guid": "6046751cf2d261a4db3b74544cf40906"
+            "guid": "6046751cf2d261a4db3b74544cf40906",
+            "sourceGuid": "12a32543b6cd6df47926e62836018046",
+            "sourceLocalId": 8748892135801146194,
+            "sourceName": "lambert2"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Meshes/Terrain_01_ShadowCage_Mesh_Materials/Vertex_Color.mat",
-            "guid": "120f8c6f6b6de56469cb529b5d934b15"
+            "guid": "120f8c6f6b6de56469cb529b5d934b15",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Materials/Carpets_01_Mat.mat",
-            "guid": "fdf64c67f80a0ec45a5d05976c276a64"
+            "guid": "fdf64c67f80a0ec45a5d05976c276a64",
+            "sourceGuid": "d0119de6a63b7b246a089132502a42e8",
+            "sourceLocalId": 2100000,
+            "sourceName": "Carpets_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Materials/Carpets_02_Mat.mat",
-            "guid": "de089cf3a83465b4dba1eede5d07cfb7"
+            "guid": "de089cf3a83465b4dba1eede5d07cfb7",
+            "sourceGuid": "d293e0e519d026a4e9df440b5e82a94c",
+            "sourceLocalId": 2100000,
+            "sourceName": "Carpets_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Materials/Carpets_Big_01_Mat.mat",
-            "guid": "1da93ea160824d14db027366b82515e7"
+            "guid": "1da93ea160824d14db027366b82515e7",
+            "sourceGuid": "3f41d8b1f2bc80848b5ae1b4b5d98362",
+            "sourceLocalId": 2100000,
+            "sourceName": "Carpets_Big_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Materials/Carpets_Big_02_Mat.mat",
-            "guid": "c540a081e9905bb4897c7492e509eb46"
+            "guid": "c540a081e9905bb4897c7492e509eb46",
+            "sourceGuid": "431cf8c6cfa541548b3dc0f1beafd616",
+            "sourceLocalId": 2100000,
+            "sourceName": "Carpets_Big_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Materials/Cushions_01_Mat.mat",
-            "guid": "94eb1e5a16163da40ad3b22a12187040"
+            "guid": "94eb1e5a16163da40ad3b22a12187040",
+            "sourceGuid": "35b67b09a909a454e83e6753ff4bc51f",
+            "sourceLocalId": 2100000,
+            "sourceName": "Cushions_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Materials/Cushions_02_Mat.mat",
-            "guid": "21453d61bceca004d83bcce7b85533d7"
+            "guid": "21453d61bceca004d83bcce7b85533d7",
+            "sourceGuid": "f573e699be34bca41ba266b4295e7d17",
+            "sourceLocalId": 2100000,
+            "sourceName": "Cushions_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Materials/Cushions_03_Mat.mat",
-            "guid": "68311b19c5352df43805c6990c772304"
+            "guid": "68311b19c5352df43805c6990c772304",
+            "sourceGuid": "0d7798ca869f16845a6abad6f5f14401",
+            "sourceLocalId": 2100000,
+            "sourceName": "Cushions_03_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Materials/Firepit_01_Mat.mat",
-            "guid": "641d45c835ef4a8499078b4d1c1a129f"
+            "guid": "641d45c835ef4a8499078b4d1c1a129f",
+            "sourceGuid": "5c91147673178194bae34f411f30798f",
+            "sourceLocalId": 2100000,
+            "sourceName": "Firepit_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Materials/Shisha_01_Mat.mat",
-            "guid": "0fa64efa2a855774bbbb29325d884780"
+            "guid": "0fa64efa2a855774bbbb29325d884780",
+            "sourceGuid": "bb4f97d12d3436e4ba50af4f749feefb",
+            "sourceLocalId": 2100000,
+            "sourceName": "Shisha_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Materials/Teaset_01_Mat.mat",
-            "guid": "0c94e416427d39045961bb89367bd638"
+            "guid": "0c94e416427d39045961bb89367bd638",
+            "sourceGuid": "79978252b14e4694d8d8bd39d3885979",
+            "sourceLocalId": 2100000,
+            "sourceName": "Teaset_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Meshes/Teaset_Plate_01_Mesh_Materials/lambert1.mat",
-            "guid": "3d1a617fff1833a48a507ed1dac33ca0"
+            "guid": "3d1a617fff1833a48a507ed1dac33ca0",
+            "sourceGuid": "95a222815cebf7948af03a839517ae7f",
+            "sourceLocalId": 5561349426305759274,
+            "sourceName": "lambert1"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Vegetation/Materials/DarkBark_Mat.mat",
-            "guid": "e85f82251c0dd90418e1cb9cd23e987d"
+            "guid": "e85f82251c0dd90418e1cb9cd23e987d",
+            "sourceGuid": "4a5a4788759409c469f790dc563b68bb",
+            "sourceLocalId": 2100000,
+            "sourceName": "DarkBark_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Vegetation/Materials/FountainAtlas_Mat.mat",
-            "guid": "0cfd856123b11e74089dfad649ec2cb4"
+            "guid": "0cfd856123b11e74089dfad649ec2cb4",
+            "sourceGuid": "87948eb0c51317d4d9723fd73a09d5d3",
+            "sourceLocalId": 2100000,
+            "sourceName": "FountainAtlas_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Vegetation/Materials/FountainStem_Mat.mat",
-            "guid": "bb2bb247dc46447489689a2e04879049"
+            "guid": "bb2bb247dc46447489689a2e04879049",
+            "sourceGuid": "6e66d4b4c29ef8c498199996b2ecdd8a",
+            "sourceLocalId": 2100000,
+            "sourceName": "FountainStem_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Vegetation/Materials/GrassAtlas_Mat.mat",
-            "guid": "14fb7aae64fa83f4b9d04e8989eee2aa"
+            "guid": "14fb7aae64fa83f4b9d04e8989eee2aa",
+            "sourceGuid": "896ec162e12a074469d35cd2fc12888c",
+            "sourceLocalId": 2100000,
+            "sourceName": "GrassAtlas_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Vegetation/Materials/Grassl_LongAtlas_Mat.mat",
-            "guid": "4fe2dd9cd852d86419e783bd859d6fb3"
+            "guid": "4fe2dd9cd852d86419e783bd859d6fb3",
+            "sourceGuid": "d5858aad3f15e6a4383e234910619524",
+            "sourceLocalId": 2100000,
+            "sourceName": "Grassl_LongAtlas_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Vegetation/Materials/PalmAtlas_Mat.mat",
-            "guid": "b881abda0056a8f44ade90c1486f48a5"
+            "guid": "b881abda0056a8f44ade90c1486f48a5",
+            "sourceGuid": "35850209402e66549a902dbf01284313",
+            "sourceLocalId": 2100000,
+            "sourceName": "PalmAtlas_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Vegetation/Materials/PalmBark_Mat.mat",
-            "guid": "c717113d3e83ae6479ca5dfe3e3937d9"
+            "guid": "c717113d3e83ae6479ca5dfe3e3937d9",
+            "sourceGuid": "b005ae058ad0b3745900ebaf8744ee07",
+            "sourceLocalId": 2100000,
+            "sourceName": "PalmBark_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/VFX/VFXGraph/VFXG_Dune_Sand_Materials/Hidden_VFX_VFXG_Dune_Sand_Sand_Tongue__Out_Sand_Tongue.mat",
-            "guid": "5e01aea5216d3014c898a70443b32f9b"
+            "guid": "5e01aea5216d3014c898a70443b32f9b",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/VFX/VFXGraph/VFXG_Falling_Sand_Rocks_Materials/Hidden_VFX_VFXG_Falling_Sand_Rocks_Dust_Fall_Sand.mat",
-            "guid": "ca5938ae246eadf4cb54f8dca8125d44"
+            "guid": "ca5938ae246eadf4cb54f8dca8125d44",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/VFX/VFXGraph/VFXG_Insects_Materials/Hidden_VFX_VFXG_Insects_System_Output_Particle_Unlit_Quad.mat",
-            "guid": "6428558a3fdf8304ca851145285a7b77"
+            "guid": "6428558a3fdf8304ca851145285a7b77",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/VFX/VFXGraph/VFXG_LocalizedSand_Materials/Hidden_VFX_VFXG_LocalizedSand_Fog_Output_Particle_Shader_Graph_Quad_-_Unlit.mat",
-            "guid": "971d2186121b5f44c919f9ea6521afa4"
+            "guid": "971d2186121b5f44c919f9ea6521afa4",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/VFX/VFXGraph/VFXG_TerrainSand_Materials/Hidden_VFX_VFXG_TerrainSand_GroupedSpawn_Output_Particle_Shader_Graph_Quad_-_Unlit.mat",
-            "guid": "dc6f9cd98e6caca49aa5b0d18e3d397d"
+            "guid": "dc6f9cd98e6caca49aa5b0d18e3d397d",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/BrushedMetal_01_Mat.mat",
-            "guid": "d28705ddb01e1054dadbca99e9d3b0bf"
+            "guid": "d28705ddb01e1054dadbca99e9d3b0bf",
+            "sourceGuid": "7825fff0be2959041abded6d4a75e761",
+            "sourceLocalId": 2100000,
+            "sourceName": "BrushedMetal_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/BrushedMetal_02_Mat.mat",
-            "guid": "6e5c33a9e42eea5428a6ca5f26cb5604"
+            "guid": "6e5c33a9e42eea5428a6ca5f26cb5604",
+            "sourceGuid": "378f5d7ea67b44771b4b684daf42a621",
+            "sourceLocalId": 2100000,
+            "sourceName": "BrushedMetal_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/BrushedMetal_03_Mat.mat",
-            "guid": "b38fd155f049b5f4db42f4560f4e3f2c"
+            "guid": "b38fd155f049b5f4db42f4560f4e3f2c",
+            "sourceGuid": "decc7306b06d2214dacf4579e1dbd04e",
+            "sourceLocalId": 2100000,
+            "sourceName": "BrushedMetal_03_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/CausticsDecal_Mat.mat",
-            "guid": "29a8a498ce2ba284ea92a99616b3f2be"
+            "guid": "29a8a498ce2ba284ea92a99616b3f2be",
+            "sourceGuid": "526904e927a33e14593710734d1485a9",
+            "sourceLocalId": 2100000,
+            "sourceName": "CausticsDecal_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/ConcreteFloor_01_Mat.mat",
-            "guid": "e6ac883a72a38b24093da0caf2e2b2d8"
+            "guid": "e6ac883a72a38b24093da0caf2e2b2d8",
+            "sourceGuid": "85f0d1fb0817bef489e8513c26cf771b",
+            "sourceLocalId": 2100000,
+            "sourceName": "ConcreteFloor_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/ConcreteFloor_02_Mat.mat",
-            "guid": "9a7f468ac7eb870478aef3aff84f67f9"
+            "guid": "9a7f468ac7eb870478aef3aff84f67f9",
+            "sourceGuid": "5f833cf8a3e1cfa4f91bf936e365cbfd",
+            "sourceLocalId": 2100000,
+            "sourceName": "ConcreteFloor_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/ConcreteFloor_03_Mat.mat",
-            "guid": "a2885342dc132114aa505c8504135a71"
+            "guid": "a2885342dc132114aa505c8504135a71",
+            "sourceGuid": "22bd092f7c1c02f4482d7ff5af3c76a3",
+            "sourceLocalId": 2100000,
+            "sourceName": "ConcreteFloor_03_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/ConcreteFloor_04_Mat.mat",
-            "guid": "be5ba770a13e8274199f422045e9925a"
+            "guid": "be5ba770a13e8274199f422045e9925a",
+            "sourceGuid": "646a46bd818c73b4ba5c29b85f0fb099",
+            "sourceLocalId": 2100000,
+            "sourceName": "ConcreteFloor_04_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/ConcreteWall_01_Mat.mat",
-            "guid": "201721f3a3d1baf42af63f391be35ae8"
+            "guid": "201721f3a3d1baf42af63f391be35ae8",
+            "sourceGuid": "0a8b3c88d6537ae4fb1b8a467570cd48",
+            "sourceLocalId": 2100000,
+            "sourceName": "ConcreteWall_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/ConcreteWall_02_Mat.mat",
-            "guid": "e1d76f0ffa1cd1545a1efe6cccb188d3"
+            "guid": "e1d76f0ffa1cd1545a1efe6cccb188d3",
+            "sourceGuid": "5aed48a087e69b343b27e03f116fbd1c",
+            "sourceLocalId": 2100000,
+            "sourceName": "ConcreteWall_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/Concrete_01_Mat.mat",
-            "guid": "45e0ce30280451948b9607991be5b8db"
+            "guid": "45e0ce30280451948b9607991be5b8db",
+            "sourceGuid": "216a17ce358d6ce468ffe1519a0ad84c",
+            "sourceLocalId": 2100000,
+            "sourceName": "Concrete_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/Concrete_02_Mat.mat",
-            "guid": "77ae9be02787a36409580c499d2d0a93"
+            "guid": "77ae9be02787a36409580c499d2d0a93",
+            "sourceGuid": "3f0f5eff820c4aa4899e40488d7e0b86",
+            "sourceLocalId": 2100000,
+            "sourceName": "Concrete_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/DetailDecal_Mat.mat",
-            "guid": "729c876ee6fda494eb155909952b671c"
+            "guid": "729c876ee6fda494eb155909952b671c",
+            "sourceGuid": "9a08fe4be740243bfa740a2a0b68ad08",
+            "sourceLocalId": 2100000,
+            "sourceName": "DetailDecal_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/Glass_Mat.mat",
-            "guid": "119d5e43105e0ac4fbd0af5474ff4a98"
+            "guid": "119d5e43105e0ac4fbd0af5474ff4a98",
+            "sourceGuid": "3115ef5386591834ab752dad5b07746b",
+            "sourceLocalId": 2100000,
+            "sourceName": "Glass_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/MeshDecals_Mat.mat",
-            "guid": "2b7fea9dbed4da24b93108b0b22af69e"
+            "guid": "2b7fea9dbed4da24b93108b0b22af69e",
+            "sourceGuid": "e5ddcd51ace4f8741a384c74bbed0c60",
+            "sourceLocalId": 2100000,
+            "sourceName": "MeshDecals_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/MetalRailing_Mat.mat",
-            "guid": "5c6524056c7cbd54681069931f970e9f"
+            "guid": "5c6524056c7cbd54681069931f970e9f",
+            "sourceGuid": "797acfaebd3cc3a4aacc1b908dfb824b",
+            "sourceLocalId": 2100000,
+            "sourceName": "MetalRailing_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/Ornament_Mat.mat",
-            "guid": "5cd68b7c495c62e4fbeb2a3d7a6c0366"
+            "guid": "5cd68b7c495c62e4fbeb2a3d7a6c0366",
+            "sourceGuid": "fba02add3c9814430bbff5cfd57b5bc4",
+            "sourceLocalId": 2100000,
+            "sourceName": "Ornament_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/Sandstone_Mat.mat",
-            "guid": "e6ce19bf0450a554e9fd0c81a821a53d"
+            "guid": "e6ce19bf0450a554e9fd0c81a821a53d",
+            "sourceGuid": "e206ec049be2f7e4ba52db266981ee91",
+            "sourceLocalId": 2100000,
+            "sourceName": "Sandstone_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/WaterDrain_Mat.mat",
-            "guid": "6f1d0f4fa41130c4db596bf86b4bdf0c"
+            "guid": "6f1d0f4fa41130c4db596bf86b4bdf0c",
+            "sourceGuid": "571671de5c807ab4c8fa9ba7f8cb6248",
+            "sourceLocalId": 2100000,
+            "sourceName": "WaterDrain_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/WaterLeaks_Mat.mat",
-            "guid": "aacfe570d19e86b46a188d353f5e4c68"
+            "guid": "aacfe570d19e86b46a188d353f5e4c68",
+            "sourceGuid": "463ce6e22bcf8a34a9e570f452175789",
+            "sourceLocalId": 2100000,
+            "sourceName": "WaterLeaks_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/WetnessDecal_Mat.mat",
-            "guid": "b72c0f7281284f14e9c2eef49d7ce7bb"
+            "guid": "b72c0f7281284f14e9c2eef49d7ce7bb",
+            "sourceGuid": "fe58c2fdbdcadd5499de93cdfbeb2421",
+            "sourceLocalId": 2100000,
+            "sourceName": "WetnessDecal_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/WoodenPlanks_Mat.mat",
-            "guid": "8238f2e272b811e43b2622d12c809b2a"
+            "guid": "8238f2e272b811e43b2622d12c809b2a",
+            "sourceGuid": "9ccff7083f416e64799e7c4a322a7981",
+            "sourceLocalId": 2100000,
+            "sourceName": "WoodenPlanks_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/MainRoom_Mesh_Materials/Mat_1.mat",
-            "guid": "487d948925c36474582355ef40b5e107"
+            "guid": "487d948925c36474582355ef40b5e107",
+            "sourceGuid": "bf13f77643991384696e0869a082d2fc",
+            "sourceLocalId": -4286370421276498356,
+            "sourceName": "Mat_1"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/MainRoom_NavMesh_Materials/NavMesh_001.mat",
-            "guid": "d362f27c1ea887740b1cf2da36650dd9"
+            "guid": "d362f27c1ea887740b1cf2da36650dd9",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/MainRoom_ShadowCaster_Materials/Shadow_Caster.mat",
-            "guid": "286760f1040f3fb408b14fa4f0dde11c"
+            "guid": "286760f1040f3fb408b14fa4f0dde11c",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/SubRoom_Collider_Materials/Metal_A.mat",
-            "guid": "49d4be2fc4a87f04fa683d864a9e9807"
+            "guid": "49d4be2fc4a87f04fa683d864a9e9807",
+            "sourceGuid": "412740513cd9e964781520a8f1a9b288",
+            "sourceLocalId": -1368432793952428822,
+            "sourceName": "Metal_A"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/SubRoom_Mesh_Materials/Ceiling.mat",
-            "guid": "e87a6f3049a374d4888b5e4c0860c000"
+            "guid": "e87a6f3049a374d4888b5e4c0860c000",
+            "sourceGuid": "e06817da454743a4bac28c1f2c8e91ad",
+            "sourceLocalId": 3069082147569485441,
+            "sourceName": "Ceiling"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/SubRoom_ShadowCaster_Materials/UV_Test.mat",
-            "guid": "c083a2fed9d7fc3458c174307af1a540"
+            "guid": "c083a2fed9d7fc3458c174307af1a540",
+            "sourceGuid": "3c73060396ff88e48b604bc38db0b65a",
+            "sourceLocalId": -6774720579411004277,
+            "sourceName": "UV_Test"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Environment/Materials/TerminalSkybox_Mat.mat",
-            "guid": "012777c56ec68074e9b086a35cf5c7ef"
+            "guid": "012777c56ec68074e9b086a35cf5c7ef",
+            "sourceGuid": "4e094c1b3935c48498317958bcb3eee0",
+            "sourceLocalId": 2100000,
+            "sourceName": "TerminalSkybox_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Environment/Materials/TerminalWater_Mat.mat",
-            "guid": "81769fa8ddcdca34bb5484607cdd6114"
+            "guid": "81769fa8ddcdca34bb5484607cdd6114",
+            "sourceGuid": "4b9cab2b4f722094b9ee5cf139e0be9b",
+            "sourceLocalId": 2100000,
+            "sourceName": "TerminalWater_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/BackToTerminalScreen_Mat.mat",
-            "guid": "10d9e6894dbeec04c837ff51759febac"
+            "guid": "10d9e6894dbeec04c837ff51759febac",
+            "sourceGuid": "51b8e10f0270d064bba44f17e1f0d78a",
+            "sourceLocalId": 2100000,
+            "sourceName": "BackToTerminalScreen_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/Brass_Mat.mat",
-            "guid": "f1607b4d478f2344e8557ce5931c4230"
+            "guid": "f1607b4d478f2344e8557ce5931c4230",
+            "sourceGuid": "c0454824374fd524f9388aabab3b1492",
+            "sourceLocalId": 2100000,
+            "sourceName": "Brass_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/ControlPanel_Mat.mat",
-            "guid": "96b6dae6f4f12134fb4191857d13e300"
+            "guid": "96b6dae6f4f12134fb4191857d13e300",
+            "sourceGuid": "15e3625397e97d54e81e469acd208102",
+            "sourceLocalId": 2100000,
+            "sourceName": "ControlPanel_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/PlasticBlackSmooth_Mat.mat",
-            "guid": "3b85ff854c7f1c14e950d3010584a228"
+            "guid": "3b85ff854c7f1c14e950d3010584a228",
+            "sourceGuid": "eda31a17bc88c7f4d854fc961be8a946",
+            "sourceLocalId": 2100000,
+            "sourceName": "PlasticBlackSmooth_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/PlasticWhiteRough_Mat.mat",
-            "guid": "01cfb3abbdabe30438a3c4de8074ff09"
+            "guid": "01cfb3abbdabe30438a3c4de8074ff09",
+            "sourceGuid": "6d05a11556472ca4aa9a9536939a846c",
+            "sourceLocalId": 2100000,
+            "sourceName": "PlasticWhiteRough_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/Room1Screen_Mat.mat",
-            "guid": "0913da5c43457c547b70ee492a2c6c96"
+            "guid": "0913da5c43457c547b70ee492a2c6c96",
+            "sourceGuid": "8cf560a48d21641d49b1e7b274debd6f",
+            "sourceLocalId": 2100000,
+            "sourceName": "Room1Screen_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/Room2Screen_Mat.mat",
-            "guid": "fc0582d30fe6c9643b58401fb3d3fc41"
+            "guid": "fc0582d30fe6c9643b58401fb3d3fc41",
+            "sourceGuid": "bcf701f8e7a134d478b3c378c50974db",
+            "sourceLocalId": 2100000,
+            "sourceName": "Room2Screen_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/Room3Screen_Mat.mat",
-            "guid": "8ec3e4402f5bd3143969ead025c1a4bb"
+            "guid": "8ec3e4402f5bd3143969ead025c1a4bb",
+            "sourceGuid": "b50fb4fbfc4f9cb4fb4715839fda76eb",
+            "sourceLocalId": 2100000,
+            "sourceName": "Room3Screen_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/ScreenBorder_Mat.mat",
-            "guid": "e566c38b7d029a94380d94df30e1d824"
+            "guid": "e566c38b7d029a94380d94df30e1d824",
+            "sourceGuid": "a78469a30883d473480aa071c6dcdcc0",
+            "sourceLocalId": 2100000,
+            "sourceName": "ScreenBorder_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/SpotLightBillboard_Mat.mat",
-            "guid": "898fc68780006274cb282ee7fc052430"
+            "guid": "898fc68780006274cb282ee7fc052430",
+            "sourceGuid": "010c0e1b9aa61ec4799fcfc2ad2f9aed",
+            "sourceLocalId": 2100000,
+            "sourceName": "SpotLightBillboard_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/SpotlightBody_Mat.mat",
-            "guid": "061e5d01897966a488b3dbd9073e996e"
+            "guid": "061e5d01897966a488b3dbd9073e996e",
+            "sourceGuid": "9074cc2223365fc418b62cb87129f36d",
+            "sourceLocalId": 2100000,
+            "sourceName": "SpotlightBody_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/SpotlightLED_Mat.mat",
-            "guid": "4993e977a7f30ce40be7be15341deba8"
+            "guid": "4993e977a7f30ce40be7be15341deba8",
+            "sourceGuid": "620f0cdbca8de5b42811fda5cb032619",
+            "sourceLocalId": 2100000,
+            "sourceName": "SpotlightLED_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/StencilOnly_Mat.mat",
-            "guid": "0fc8ac1ee217f0f4f84178674c29a098"
+            "guid": "0fc8ac1ee217f0f4f84178674c29a098",
+            "sourceGuid": "725a070d0d3a84543b62d9387002f061",
+            "sourceLocalId": 2100000,
+            "sourceName": "StencilOnly_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Materials/WhitePlastic_Mat.mat",
-            "guid": "0e67821afeb9d1c40a26a6f1ea159e5a"
+            "guid": "0e67821afeb9d1c40a26a6f1ea159e5a",
+            "sourceGuid": "e8cc0db42c720fd48b6978db43fb8c5e",
+            "sourceLocalId": 2100000,
+            "sourceName": "WhitePlastic_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Meshes/ControlPanel_02_Mesh_Materials/WhitePlastic.mat",
-            "guid": "91a1c1cb71eec474d959599c92ef4283"
+            "guid": "91a1c1cb71eec474d959599c92ef4283",
+            "sourceGuid": "7fb7d27804b93fc47a839d5a9f97c3e6",
+            "sourceLocalId": 2085290642638021832,
+            "sourceName": "WhitePlastic"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Meshes/RoomScreen_05_Mesh_Materials/Screen.mat",
-            "guid": "61c81591b3cc1c944b9fe7d1b9fcd2a5"
+            "guid": "61c81591b3cc1c944b9fe7d1b9fcd2a5",
+            "sourceGuid": "98576b1ae4bccf1499b6b819142dc2dc",
+            "sourceLocalId": 3589333493158463532,
+            "sourceName": "Screen"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Meshes/RoomScreen_07_Mesh_Materials/Screen.mat",
-            "guid": "fd5caa28977df924a99d2bd7a8f4c471"
+            "guid": "fd5caa28977df924a99d2bd7a8f4c471",
+            "sourceGuid": "a9d634e2c8a0ff14e8b5a8c654e96b91",
+            "sourceLocalId": 3589333493158463532,
+            "sourceName": "Screen"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Meshes/Spotlight_Spot_Mesh_Materials/Collision_Mat.mat",
-            "guid": "d2cb4c8ea547fa74681e19df059c3a39"
+            "guid": "d2cb4c8ea547fa74681e19df059c3a39",
+            "sourceGuid": "2cba0be8c21a0494591e4946c0cd934a",
+            "sourceLocalId": -1673083292008282383,
+            "sourceName": "Collision_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Meshes/UnityMaterialBall_Mesh_Materials/Mat1.mat",
-            "guid": "33889d11a27e7f94d9f95c59a2216ccf"
+            "guid": "33889d11a27e7f94d9f95c59a2216ccf",
+            "sourceGuid": "c93734909aec5b1489413b74d10a973e",
+            "sourceLocalId": 1285123977670061384,
+            "sourceName": "Mat1"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/VFX/Materials/HexagonHologram_Mat.mat",
-            "guid": "fb5f1c9461a7d564ab305a73cbe12f8e"
+            "guid": "fb5f1c9461a7d564ab305a73cbe12f8e",
+            "sourceGuid": "13c8f15befff80f4494088b1ceb70372",
+            "sourceLocalId": 2100000,
+            "sourceName": "HexagonHologram_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/VFX/Materials/HoloLoading_01_Mat.mat",
-            "guid": "bc53858aa737b6448854ba319df02bf2"
+            "guid": "bc53858aa737b6448854ba319df02bf2",
+            "sourceGuid": "74d171be166267747872c9b0340a0555",
+            "sourceLocalId": 2100000,
+            "sourceName": "HoloLoading_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/VFX/Materials/HoloLoading_02_Mat.mat",
-            "guid": "4588465a2ac46954abc08ee49e568f7f"
+            "guid": "4588465a2ac46954abc08ee49e568f7f",
+            "sourceGuid": "d0259f572ae94cd4c8e2d68bdc7b7ea7",
+            "sourceLocalId": 2100000,
+            "sourceName": "HoloLoading_02_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/VFX/Materials/HoloRing_01_Mat.mat",
-            "guid": "ec8770d34344c764294875c483bf7fd5"
+            "guid": "ec8770d34344c764294875c483bf7fd5",
+            "sourceGuid": "2dbab5a43ed730d428736d15133278e4",
+            "sourceLocalId": 2100000,
+            "sourceName": "HoloRing_01_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/VFX/Materials/HologramGarden_Mat.mat",
-            "guid": "a1342e4205162204393a2b0887115223"
+            "guid": "a1342e4205162204393a2b0887115223",
+            "sourceGuid": "edb68da19b103884184bde0639a8f743",
+            "sourceLocalId": 2100000,
+            "sourceName": "HologramGarden_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/VFX/Materials/HologramOasis_Mat.mat",
-            "guid": "187fb176cf359054ba598db56106f38c"
+            "guid": "187fb176cf359054ba598db56106f38c",
+            "sourceGuid": "57ef62e8eff464c4596f9735fd5502cb",
+            "sourceLocalId": 2100000,
+            "sourceName": "HologramOasis_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/VFX/Materials/LogoHologram_Mat.mat",
-            "guid": "18b2187aeb5df0d48ae0e8b797b53f64"
+            "guid": "18b2187aeb5df0d48ae0e8b797b53f64",
+            "sourceGuid": "6528e2babb487b94684c2c1b32218e79",
+            "sourceLocalId": 2100000,
+            "sourceName": "LogoHologram_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/VFX/Materials/ProjectionCone_Mat.mat",
-            "guid": "9d66bdae73acdf04ab560af6629e4325"
+            "guid": "9d66bdae73acdf04ab560af6629e4325",
+            "sourceGuid": "cc5c58fec14cfe14299f57d22b608785",
+            "sourceLocalId": 2100000,
+            "sourceName": "ProjectionCone_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/VFX/Materials/SpeckHologram_Mat.mat",
-            "guid": "0b76d427f25a2454c8e3e36b19e59db8"
+            "guid": "0b76d427f25a2454c8e3e36b19e59db8",
+            "sourceGuid": "c0ce9777c678f0647909401d20f46aa6",
+            "sourceLocalId": 2100000,
+            "sourceName": "SpeckHologram_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/VFX/Materials/TransitionEffect_Mat.mat",
-            "guid": "28e00f38ad831164e94ba80e4027b6ca"
+            "guid": "28e00f38ad831164e94ba80e4027b6ca",
+            "sourceGuid": "172e16a107d9c5a4f9f31dd8576fa0d1",
+            "sourceLocalId": 2100000,
+            "sourceName": "TransitionEffect_Mat"
         },
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/FirstPersonController/Mobile/UI/BackgroundCirkle.mat",
-            "guid": "390ffe78efd8287499dbd5e7442ff169"
+            "guid": "390ffe78efd8287499dbd5e7442ff169",
+            "sourceGuid": "7202317cf25b04ed9b01c9fdaa793114",
+            "sourceLocalId": 2100000,
+            "sourceName": "BackgroundCirkle"
         },
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/FirstPersonController/Mobile/UI/HandleCirkle.mat",
-            "guid": "84762feee5b06414985bd69dac23d02c"
+            "guid": "84762feee5b06414985bd69dac23d02c",
+            "sourceGuid": "93b91a99049d346ba886ae30417d18ee",
+            "sourceLocalId": 2100000,
+            "sourceName": "HandleCirkle"
         },
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/Meshes/ReferencePerson_01_Mesh_Materials/Material_005.mat",
-            "guid": "ced0cd2c08fac1041b7358a0df61b18c"
+            "guid": "ced0cd2c08fac1041b7358a0df61b18c",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Fonts/LiberationSans_Materials/Font_Material.mat",
-            "guid": "6dfd0b51fb725e645a1a4a0c461bd671"
+            "guid": "6dfd0b51fb725e645a1a4a0c461bd671",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-DropShadow.mat",
-            "guid": "e3581a638aabc8240b5cb91ba20edf75"
+            "guid": "e3581a638aabc8240b5cb91ba20edf75",
+            "sourceGuid": "e73a58f6e2794ae7b1b7e50b7fb811b0",
+            "sourceLocalId": 2100000,
+            "sourceName": "LiberationSansSDF-DropShadow"
         },
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-Fallback_Materials/LiberationSans_SDF_Material.mat",
-            "guid": "2db2ddf7437f5694185af8c3b661614c"
+            "guid": "2db2ddf7437f5694185af8c3b661614c",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
         },
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-Outline.mat",
-            "guid": "abd67640acc9c374b8b2cb348985e2c3"
+            "guid": "abd67640acc9c374b8b2cb348985e2c3",
+            "sourceGuid": "79459efec17a4d00a321bdcc27bbc385",
+            "sourceLocalId": 2100000,
+            "sourceName": "LiberationSansSDF-Outline"
         },
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF_Materials/LiberationSans_SDF_Material.mat",
-            "guid": "e4b4d6bcf32e3734b8703b61ebf5b26b"
+            "guid": "e4b4d6bcf32e3734b8703b61ebf5b26b",
+            "sourceGuid": "8f586378b4e144a9851e7b34d9b748ee",
+            "sourceLocalId": 2180264,
+            "sourceName": "LiberationSans SDF Material"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/Cockpit/CockpitGlass_Materials/CockpitGlass.mat",
-            "guid": "e5571680a46eade42b443e9baab42d44"
+            "guid": "e5571680a46eade42b443e9baab42d44",
+            "sourceGuid": "e47a03b2d4acf4cd2b2b794b86e740d4",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "CockpitGlass"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/Cockpit/CockpitScreen_Materials/CockpitScreen.mat",
-            "guid": "fc1cf6d19ffa89b4c9067407f0d45cdf"
+            "guid": "fc1cf6d19ffa89b4c9067407f0d45cdf",
+            "sourceGuid": "df6b590f46f82354ba61318feb72ff73",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "CockpitScreen"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/Cockpit/Cockpit_Materials/Cockpit.mat",
-            "guid": "6de64e1c04c73964098f5cbe8ba81496"
+            "guid": "6de64e1c04c73964098f5cbe8ba81496",
+            "sourceGuid": "a05c0799f02b06f4b8a7624ca8fc44cf",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Cockpit"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/CockpitInstrumentals_Materials/CockpitInstrumentals.mat",
-            "guid": "ba2f267247a7e424ba574081671e96c1"
+            "guid": "ba2f267247a7e424ba574081671e96c1",
+            "sourceGuid": "9221b78c11b0640f59cca69a56f1f066",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "CockpitInstrumentals"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/DepthClear_Materials/DepthClear.mat",
-            "guid": "c5c97b93b8daf244280c649f220cccd6"
+            "guid": "c5c97b93b8daf244280c649f220cccd6",
+            "sourceGuid": "47244556baf24404bb44ad0012dab234",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "DepthClear"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/DepthStencilMask_Materials/DepthStencilMask.mat",
-            "guid": "e4cf2c8fb9a4bf74f9e76333656e7352"
+            "guid": "e4cf2c8fb9a4bf74f9e76333656e7352",
+            "sourceGuid": "20b308f4af78b4e0ebcf24185611986e",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "DepthStencilMask"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/EmissiveUnlit_Materials/EmissiveUnlit.mat",
-            "guid": "008ff5eff9e27f5449f56ef8e0841839"
+            "guid": "008ff5eff9e27f5449f56ef8e0841839",
+            "sourceGuid": "5b50b4b95c7e97846b476ff9d9ada31c",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "EmissiveUnlit"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/EngineTrail_Graph_Materials/EngineTrail_Graph.mat",
-            "guid": "13a1fe69801f64d4991a9a1b7c4c2835"
+            "guid": "13a1fe69801f64d4991a9a1b7c4c2835",
+            "sourceGuid": "76b1377ef0a2fa447932961bb0deec64",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "EngineTrail_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/ExplosionParticle_Graph_Materials/ExplosionParticle_Graph.mat",
-            "guid": "1e1d4f9bb4ac28d4ebaf9c59f3016689"
+            "guid": "1e1d4f9bb4ac28d4ebaf9c59f3016689",
+            "sourceGuid": "24b63a3d08b19c54aa4b2cfddf3e5e35",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "ExplosionParticle_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/GlowingButtons_Graph_Materials/GlowingButtons_Graph.mat",
-            "guid": "ac173e751bb91c34d85a7faf4ba182b1"
+            "guid": "ac173e751bb91c34d85a7faf4ba182b1",
+            "sourceGuid": "3e145fe54c0fe3a4da7282f9022fa75f",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "GlowingButtons_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/Histogram_graph_Materials/Histogram_graph.mat",
-            "guid": "4c2258119533c424ebca1e3db02da7c2"
+            "guid": "4c2258119533c424ebca1e3db02da7c2",
+            "sourceGuid": "2a4c259302cdc2846b6616f1d00b6c86",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Histogram_graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/HullOutline_Materials/HullOutline.mat",
-            "guid": "f0ed252200b4c9f4b8f723cd32f01cf1"
+            "guid": "f0ed252200b4c9f4b8f723cd32f01cf1",
+            "sourceGuid": "176a1ce9ef59c4879af9f3612b9dea3f",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "HullOutline"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/HyperSpace/HyperSpaceTunnel_Materials/HyperSpaceTunnel.mat",
-            "guid": "9c17ed8b6b4d3554b94136f891a0cda2"
+            "guid": "9c17ed8b6b4d3554b94136f891a0cda2",
+            "sourceGuid": "cb1d4a7d583934fa6954c13b9b95c6cc",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "HyperSpaceTunnel"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/HyperSpace/HyperSpace_Materials/HyperSpace.mat",
-            "guid": "518eb33935b48594ebb5f3a93e95dfbe"
+            "guid": "518eb33935b48594ebb5f3a93e95dfbe",
+            "sourceGuid": "7247c8da5cac24499b89fcc377fc3378",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "HyperSpace"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/IncidenceGlow_Materials/IncidenceGlow.mat",
-            "guid": "31a3389b5e343ec40afc981b37aa75af"
+            "guid": "31a3389b5e343ec40afc981b37aa75af",
+            "sourceGuid": "c67808b6f9b0645d0ba010a2efc2d16a",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "IncidenceGlow"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/NormalMappedToon_Materials/NormalMappedToon.mat",
-            "guid": "a6024a8c74e506d4facdd9b476a453f9"
+            "guid": "a6024a8c74e506d4facdd9b476a453f9",
+            "sourceGuid": "e55764b3fb3c8204ebfa8334db54acd5",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "NormalMappedToon"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/Particles_Materials/Particles.mat",
-            "guid": "ab80142675cf7084b9b5e8e515d17cc9"
+            "guid": "ab80142675cf7084b9b5e8e515d17cc9",
+            "sourceGuid": "5b27a9e87ea944625bfdbd449440287f",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Particles"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/PlanetRing_Materials/PlanetRing.mat",
-            "guid": "d2435bbe5d378d649985a17055faad3c"
+            "guid": "d2435bbe5d378d649985a17055faad3c",
+            "sourceGuid": "5994a602f64b1b14fb1d5a2bfc29848d",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "PlanetRing"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/Planet_Materials/Planet.mat",
-            "guid": "aac14d7cde7382f4c928522995b4ec04"
+            "guid": "aac14d7cde7382f4c928522995b4ec04",
+            "sourceGuid": "33c76158819eb8542ad93bd26f8d43de",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Planet"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/ShadowCaster_graph_Materials/ShadowCaster_graph.mat",
-            "guid": "627c55e11f806284295dd29d87697d80"
+            "guid": "627c55e11f806284295dd29d87697d80",
+            "sourceGuid": "3e758d0fab200264da48a83c62db6882",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "ShadowCaster_graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/Shockwave_Materials/Shockwave.mat",
-            "guid": "cde3c6ca7f3c9144286f6a942d6dae0f"
+            "guid": "cde3c6ca7f3c9144286f6a942d6dae0f",
+            "sourceGuid": "102ca5a432cb843c29dbc636a0479b30",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Shockwave"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/SpaceFog_Materials/SpaceFog.mat",
-            "guid": "a3f7321f253326a43a5b1e30d8e4182c"
+            "guid": "a3f7321f253326a43a5b1e30d8e4182c",
+            "sourceGuid": "06e1bcf705ca64cd7b9ca2bf9b3fbb1c",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "SpaceFog"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/StarBG_Materials/StarBG.mat",
-            "guid": "f727f40a8722dc543860eb8562241b88"
+            "guid": "f727f40a8722dc543860eb8562241b88",
+            "sourceGuid": "7659f79bf1e5c42b19c17535b0166686",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "StarBG"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/StrokeEffect_Graph_Materials/StrokeEffect_Graph.mat",
-            "guid": "7529e6c22564d57478b3db0249071548"
+            "guid": "7529e6c22564d57478b3db0249071548",
+            "sourceGuid": "599ee092c2d4b4b40acb11c68b4cb8fb",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "StrokeEffect_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/ToonLightmap_Materials/ToonLightmap.mat",
-            "guid": "dfac7c08be7036a4fb352744c4e6e92c"
+            "guid": "dfac7c08be7036a4fb352744c4e6e92c",
+            "sourceGuid": "f3377f3ddc4c2456799b163adce969b3",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "ToonLightmap"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/ToonLitCustomLightmap_graph_Materials/ToonLitCustomLightmap_graph.mat",
-            "guid": "abc1f965bd32e6345871117ee44db21b"
+            "guid": "abc1f965bd32e6345871117ee44db21b",
+            "sourceGuid": "9f812819ed931c941a4c617ffecadef4",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "ToonLitCustomLightmap_graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/ToonLitNoShadow_graph_Materials/ToonLitNoShadow_graph.mat",
-            "guid": "7d87792a4854b3149be0a51deff7b1d0"
+            "guid": "7d87792a4854b3149be0a51deff7b1d0",
+            "sourceGuid": "d7600c00c50d66a4d9298c4daec9458a",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "ToonLitNoShadow_graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/ToonVertexColorLightmap_Materials/ToonVertexColorLightmap.mat",
-            "guid": "1ec98e6b65016134dbb86ab8da643103"
+            "guid": "1ec98e6b65016134dbb86ab8da643103",
+            "sourceGuid": "9def3b77e7cfe423889ec12e2ebc928a",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "ToonVertexColorLightmap"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/Unlit3DSkybox_Materials/Unlit3DSkybox.mat",
-            "guid": "6077eb85f4a6db14089bca4555708edd"
+            "guid": "6077eb85f4a6db14089bca4555708edd",
+            "sourceGuid": "c910c8e3982ea4551987e3c88109c9f1",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Unlit3DSkybox"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/UnlitStrokeTest_Graph_Materials/UnlitStrokeTest_Graph.mat",
-            "guid": "f0dc9615188d1334789adf3858135496"
+            "guid": "f0dc9615188d1334789adf3858135496",
+            "sourceGuid": "9df9ff9df1a023244a96095246d36573",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "UnlitStrokeTest_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/WindowDetail_Graph_Materials/WindowDetail_Graph.mat",
-            "guid": "7b815af4f070a9d4abcfc2feef527a85"
+            "guid": "7b815af4f070a9d4abcfc2feef527a85",
+            "sourceGuid": "d8efb1326c82a9344ac648605ae1ede8",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "WindowDetail_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/WormBeamHit_Materials/WormBeamHit.mat",
-            "guid": "6b2a8eb7fd0eda94e97ce3de9147e8d1"
+            "guid": "6b2a8eb7fd0eda94e97ce3de9147e8d1",
+            "sourceGuid": "bededa47883a94181a1a518c18040b0e",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "WormBeamHit"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/AlphaBlendedColorDecal_Graph_Materials/AlphaBlendedColorDecal_Graph.mat",
-            "guid": "eb50cd4e4d2742f4d8dfa85070b4e9f4"
+            "guid": "eb50cd4e4d2742f4d8dfa85070b4e9f4",
+            "sourceGuid": "f1c1fc2729f05844ea26d001f99da4c9",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "AlphaBlendedColorDecal_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/AnamorphicSampler_Materials/AnamorphicSampler.mat",
-            "guid": "0658e81b0e3021c4996effb09b39b193"
+            "guid": "0658e81b0e3021c4996effb09b39b193",
+            "sourceGuid": "d53ce6608d465bf48bd263fcf05d9df7",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "AnamorphicSampler"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/Coal_Graph_Materials/Coal_Graph.mat",
-            "guid": "96eb0333e51961148831dbf98ce81002"
+            "guid": "96eb0333e51961148831dbf98ce81002",
+            "sourceGuid": "3bd9eba058e0fb745907168ec0738caf",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Coal_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/FakeVolumetrics_Graph_Materials/FakeVolumetrics_Graph.mat",
-            "guid": "9fd879677dab1614ebd234f88612a9ea"
+            "guid": "9fd879677dab1614ebd234f88612a9ea",
+            "sourceGuid": "8e6fc6d675c9c42438e84967d7d4c7c6",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "FakeVolumetrics_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/GardenTerrain_Graph_Materials/GardenTerrain_Graph.mat",
-            "guid": "c90fc6979ae190f4bb9d8a9a5832595d"
+            "guid": "c90fc6979ae190f4bb9d8a9a5832595d",
+            "sourceGuid": "64bceed5b003d65409c99b255e552b72",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "GardenTerrain_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/Gravels_ShaderGraph_Materials/Gravels_ShaderGraph.mat",
-            "guid": "f4bc9a8588274ac41b2c7ae5ef66ec11"
+            "guid": "f4bc9a8588274ac41b2c7ae5ef66ec11",
+            "sourceGuid": "f9d821d0342b4294fbb1c5a4cd670a9b",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Gravels_ShaderGraph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/HeightBlendedDecal_Graph_Materials/HeightBlendedDecal_Graph.mat",
-            "guid": "f264816603f0d6e48a37fb584155b772"
+            "guid": "f264816603f0d6e48a37fb584155b772",
+            "sourceGuid": "d449417627e0baa42a59737e0d17969a",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "HeightBlendedDecal_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/MossRock_Graph_Materials/MossRock_Graph.mat",
-            "guid": "81e6d1dd31b6e21489e39fda0f97aeed"
+            "guid": "81e6d1dd31b6e21489e39fda0f97aeed",
+            "sourceGuid": "3b215c3e58f4f47418634a57cc5c6c2e",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "MossRock_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/SmokeTrail_Graph_Materials/SmokeTrail_Graph.mat",
-            "guid": "adba0771cbd7c2c48b1657366d22ed36"
+            "guid": "adba0771cbd7c2c48b1657366d22ed36",
+            "sourceGuid": "cd3a4f9c33bd6714bbcb0e79ca7c4cc3",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "SmokeTrail_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/TerrainBlendingDecal_Graph_Materials/TerrainBlendingDecal_Graph.mat",
-            "guid": "0ff0403daf087e04ea297225bad0f3ea"
+            "guid": "0ff0403daf087e04ea297225bad0f3ea",
+            "sourceGuid": "a6527c096d734314c9152a7663eb0837",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "TerrainBlendingDecal_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/VegetationSSS_Graph_Materials/VegetationSSS_Graph.mat",
-            "guid": "4d3fedadf951213428343efb033c1da4"
+            "guid": "4d3fedadf951213428343efb033c1da4",
+            "sourceGuid": "1c4cbaedbae058f47af56a8d4937a4d5",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "VegetationSSS_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/Vegetation_Graph_Materials/Vegetation_Graph.mat",
-            "guid": "ff5671286d2e5ec4b8dc6a068913821b"
+            "guid": "ff5671286d2e5ec4b8dc6a068913821b",
+            "sourceGuid": "afd8c55393e7d864899737fad8bd9b47",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Vegetation_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/WashiLight_Graph_Materials/WashiLight_Graph.mat",
-            "guid": "5208471d285f77b4ab1842305cd6f2e4"
+            "guid": "5208471d285f77b4ab1842305cd6f2e4",
+            "sourceGuid": "3f1a5dc54d0179e4cb1c51baa9c330e4",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "WashiLight_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/WaterSurface_Graph_Materials/WaterSurface_Graph.mat",
-            "guid": "ba9b38be301911440a9ab2e537103c17"
+            "guid": "ba9b38be301911440a9ab2e537103c17",
+            "sourceGuid": "3abb043f2572dbc4dacfe84877438211",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "WaterSurface_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/WaterfallRipple_Graph_Materials/WaterfallRipple_Graph.mat",
-            "guid": "26fbe97fbcc867f4f972cc6c249f11db"
+            "guid": "26fbe97fbcc867f4f972cc6c249f11db",
+            "sourceGuid": "fbc044629fd33c94dab6dd0427621ab5",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "WaterfallRipple_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Garden/Shaders/Waterfall_Graph_Materials/Waterfall_Graph.mat",
-            "guid": "9c0052e17d557bd4f931eb778e7bfd18"
+            "guid": "9c0052e17d557bd4f931eb778e7bfd18",
+            "sourceGuid": "7aeb78ad27d0bba46af16427fd2ffba5",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Waterfall_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/Shaders/BasicDecal_Graph_Materials/BasicDecal_Graph.mat",
-            "guid": "da2e6de94d770ff4481bbc5ad55f14f1"
+            "guid": "da2e6de94d770ff4481bbc5ad55f14f1",
+            "sourceGuid": "21cd24890ed9446e1915b8843121a238",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "BasicDecal_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/Shaders/Cliff_Graph_Materials/Cliff_Graph.mat",
-            "guid": "e74a77809242e2a4baeabdb33a19411b"
+            "guid": "e74a77809242e2a4baeabdb33a19411b",
+            "sourceGuid": "323a32ef22229c147b2062a65a8e6db5",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Cliff_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/Shaders/DepthRender_Graph_Materials/DepthRender_Graph.mat",
-            "guid": "65fd3b16ab2d1684b896bed63f70b1bb"
+            "guid": "65fd3b16ab2d1684b896bed63f70b1bb",
+            "sourceGuid": "6d5cb7d1cbc141c48b0e8af6b10d1d90",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "DepthRender_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/Shaders/GrungeDecal_Graph_Materials/GrungeDecal_Graph.mat",
-            "guid": "5e8efbd45fc4c9d42bc3ca056a1f7de0"
+            "guid": "5e8efbd45fc4c9d42bc3ca056a1f7de0",
+            "sourceGuid": "1dcfcf6cb22c46d479bed98ead9075ea",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "GrungeDecal_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/Shaders/HeightFog_Materials/HeightFog.mat",
-            "guid": "89ea57d0b302d1a46b7992aac255b517"
+            "guid": "89ea57d0b302d1a46b7992aac255b517",
+            "sourceGuid": "d10b4840c0c724395b5579f3b7482024",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "HeightFog"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/Shaders/LayeredLit_Graph_Materials/LayeredLit_Graph.mat",
-            "guid": "171216c4c140c904eaa6c551a6b31e22"
+            "guid": "171216c4c140c904eaa6c551a6b31e22",
+            "sourceGuid": "d7106592a3926fd42888ed7b8c03e540",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "LayeredLit_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/Shaders/OasisTerrainSand_Graph_Materials/OasisTerrainSand_Graph.mat",
-            "guid": "d41ebbc5523ef774ba93c47e33311dcc"
+            "guid": "d41ebbc5523ef774ba93c47e33311dcc",
+            "sourceGuid": "f64e5018ccdac53488651bee32337ab1",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "OasisTerrainSand_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/Shaders/OasisTerrain_Graph_Materials/OasisTerrain_Graph.mat",
-            "guid": "bd3550f319db5b140ab0ec20d9764f03"
+            "guid": "bd3550f319db5b140ab0ec20d9764f03",
+            "sourceGuid": "943758cc600df734d9e8319d784c2acd",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "OasisTerrain_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/Shaders/OasisVegetationGraph_Materials/OasisVegetationGraph.mat",
-            "guid": "80d0aa1ccb1450e4ea47e0025afb6727"
+            "guid": "80d0aa1ccb1450e4ea47e0025afb6727",
+            "sourceGuid": "275559749bbab5e4aa76b9e6a7b48b42",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "OasisVegetationGraph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/Shaders/Sand_Graph_Materials/Sand_Graph.mat",
-            "guid": "10a9a28b6c77a5941a842059f6429419"
+            "guid": "10a9a28b6c77a5941a842059f6429419",
+            "sourceGuid": "4d39dcd11dd6f4a339b0e05bfe83a3be",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Sand_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/Shaders/Tent_Graph_Materials/Tent_Graph.mat",
-            "guid": "e758a1b214a699048bc60e27c9e35ac8"
+            "guid": "e758a1b214a699048bc60e27c9e35ac8",
+            "sourceGuid": "bfd4f20c08839cd41866d10a198f1afa",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Tent_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/VFX/Shaders/SG_VFX_Smoke_Materials/SG_VFX_Smoke.mat",
-            "guid": "d34b7b7dc8ab9a34aa7b27bac67b9224"
+            "guid": "d34b7b7dc8ab9a34aa7b27bac67b9224",
+            "sourceGuid": "b73797a6f9d4fb145832d93cea357630",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "SG_VFX_Smoke"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Oasis/VFX/Shaders/SG_Wind_Cliff_SceneColor_Materials/SG_Wind_Cliff_SceneColor.mat",
-            "guid": "5388b8e009148ed4f91a1f367ea61e5a"
+            "guid": "5388b8e009148ed4f91a1f367ea61e5a",
+            "sourceGuid": "24dc25919c6d7bf4c95b5cadd97d97b0",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "SG_Wind_Cliff_SceneColor"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Art/VFX/Shaders/HoloRing_Graph_Materials/HoloRing_Graph.mat",
-            "guid": "e8f5df096fb2ca94b9147d726805b74d"
+            "guid": "e8f5df096fb2ca94b9147d726805b74d",
+            "sourceGuid": "f3e7c7efad4bb42478d8d9dc026a5c6b",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "HoloRing_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Art/VFX/Shaders/HologramIcon_Graph_Materials/HologramIcon_Graph.mat",
-            "guid": "f2ff85bee67383945a8404a54d7c6342"
+            "guid": "f2ff85bee67383945a8404a54d7c6342",
+            "sourceGuid": "58ce9dd543d95644dab2821d7874e403",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "HologramIcon_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Art/VFX/Shaders/Triangle_Graph_Materials/Triangle_Graph.mat",
-            "guid": "5bab0836f3b44c44da70e8a5f4cb9344"
+            "guid": "5bab0836f3b44c44da70e8a5f4cb9344",
+            "sourceGuid": "528ad68c70d9b3d45b96a876c5361208",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Triangle_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/CirclesHologram_Graph_Materials/CirclesHologram_Graph.mat",
-            "guid": "ef06db2e7ca8acd4da3f35d1943aa541"
+            "guid": "ef06db2e7ca8acd4da3f35d1943aa541",
+            "sourceGuid": "2bec91da2a6ff4d41b7923274607a380",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "CirclesHologram_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/Decal_Graph_Materials/Decal_Graph.mat",
-            "guid": "ad02f0c342cc5f84b9d143a65d108916"
+            "guid": "ad02f0c342cc5f84b9d143a65d108916",
+            "sourceGuid": "c38e0b6b5dc6b47e2aa2f4d0eebf838c",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Decal_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/FullscreenTransition_Graph_Materials/FullscreenTransition_Graph.mat",
-            "guid": "ad8920b20e1256345a69d080949785b4"
+            "guid": "ad8920b20e1256345a69d080949785b4",
+            "sourceGuid": "4d81dc14d091c754f9a498b2d24392eb",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "FullscreenTransition_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/HexagonHologram_Graph_Materials/HexagonHologram_Graph.mat",
-            "guid": "41402b3f08ea7fc4493d5a0fea9edeb5"
+            "guid": "41402b3f08ea7fc4493d5a0fea9edeb5",
+            "sourceGuid": "2c7b14bac93dcac45995ffdabb5f6f54",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "HexagonHologram_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/HolgramCone_Graph_Materials/HolgramCone_Graph.mat",
-            "guid": "6f98b994c5e64b348b7a368d60b2ce47"
+            "guid": "6f98b994c5e64b348b7a368d60b2ce47",
+            "sourceGuid": "a8e95bd088c85ed4e8914d97ddb0e750",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "HolgramCone_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/HologramAimated_Graph_Materials/HologramAimated_Graph.mat",
-            "guid": "8d6781e9c87fcf54f922e88ce44778b9"
+            "guid": "8d6781e9c87fcf54f922e88ce44778b9",
+            "sourceGuid": "2ccd12fc75ff5ec47a97d3f279e33b77",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "HologramAimated_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/HologramIcon_Graph_Materials/HologramIcon_Graph.mat",
-            "guid": "00839b101c63e17468a8a7dd9b37655c"
+            "guid": "00839b101c63e17468a8a7dd9b37655c",
+            "sourceGuid": "59d95f1b6af728848bb79db57d132786",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "HologramIcon_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/LoadingbarHologram_Graph_Materials/LoadingbarHologram_Graph.mat",
-            "guid": "e0e04e654788e104198fc50fadf0f4a5"
+            "guid": "e0e04e654788e104198fc50fadf0f4a5",
+            "sourceGuid": "4b3659f31ca336b4e801e691de53241b",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "LoadingbarHologram_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/ScreenBlockerDissolveUnlit_Graph_Materials/ScreenBlockerDissolveUnlit_Graph.mat",
-            "guid": "d98774ab0b5f4eb4e9c421cab04e3b4d"
+            "guid": "d98774ab0b5f4eb4e9c421cab04e3b4d",
+            "sourceGuid": "f58145f9851698e409f2e60a65130bb6",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "ScreenBlockerDissolveUnlit_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/ScreenBlockerDissolve_Graph_Materials/ScreenBlockerDissolve_Graph.mat",
-            "guid": "c44e9e6c8461dc1439b020a0e4a3f288"
+            "guid": "c44e9e6c8461dc1439b020a0e4a3f288",
+            "sourceGuid": "d03c223093a24984b92190bb7a5b2d3b",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "ScreenBlockerDissolve_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/Screen_Graph_Materials/Screen_Graph.mat",
-            "guid": "6b059d75927a50548960ca09bbe7d0cb"
+            "guid": "6b059d75927a50548960ca09bbe7d0cb",
+            "sourceGuid": "7140740f73345994ead61cd42f1d2b4c",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Screen_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/ScrollingHologram_Graph_Materials/ScrollingHologram_Graph.mat",
-            "guid": "3576cc7c0d287824a9c95a832770de67"
+            "guid": "3576cc7c0d287824a9c95a832770de67",
+            "sourceGuid": "b59f111e98592c44bbf4c06a9af258bc",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "ScrollingHologram_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/SpotLightBillboard_Graph_Materials/SpotLightBillboard_Graph.mat",
-            "guid": "b5317cace7270164f97f96b595ec4665"
+            "guid": "b5317cace7270164f97f96b595ec4665",
+            "sourceGuid": "d5fedef4e1ec1884084134f86fecd459",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "SpotLightBillboard_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Terminal/Shaders/SpriteSheetHologram_Graph_Materials/SpriteSheetHologram_Graph.mat",
-            "guid": "01798ee083ba0a045b241a14ee4dd833"
+            "guid": "01798ee083ba0a045b241a14ee4dd833",
+            "sourceGuid": "6df5e214b1ea9af47ad136832f65664c",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "SpriteSheetHologram_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/SharedAssets/FirstPersonController/Mobile/UI/UI_Cirkle_Graph_Materials/UI_Cirkle_Graph.mat",
-            "guid": "d8d131caeffa5024482a8e7a5737a2e9"
+            "guid": "d8d131caeffa5024482a8e7a5737a2e9",
+            "sourceGuid": "5af491cbf047d445b988258c5a51ac1f",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "UI_Cirkle_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/SharedAssets/Shaders/BiplanarMapping/BiplanarShader_Materials/BiplanarShader.mat",
-            "guid": "c2ae0d075ed18e8458118935f44c29d7"
+            "guid": "c2ae0d075ed18e8458118935f44c29d7",
+            "sourceGuid": "b65ba6e52b2e6dd4b8d244fe91f52036",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "BiplanarShader"
         },
         {
             "path": "Assets/Omni/Generated/User/SharedAssets/Shaders/FullscreenTransition_Graph_Materials/FullscreenTransition_Graph.mat",
-            "guid": "b334dbdcde95b3b4d96aa7748644635b"
+            "guid": "b334dbdcde95b3b4d96aa7748644635b",
+            "sourceGuid": "e6a44d1880f54d14896ad4db97a76913",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "FullscreenTransition_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/SharedAssets/Shaders/QuantizeScreenSpaceTest_Materials/QuantizeScreenSpaceTest.mat",
-            "guid": "970bdda0b36c61241a6192e2f12ce711"
+            "guid": "970bdda0b36c61241a6192e2f12ce711",
+            "sourceGuid": "9daae30598e25e441a96f5175e6b7977",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "QuantizeScreenSpaceTest"
         },
         {
             "path": "Assets/Omni/Generated/User/SharedAssets/Shaders/TriplanarDissolve_Graph_Materials/TriplanarDissolve_Graph.mat",
-            "guid": "2bd3ffdc5584bc7489c02be70d1e1c0a"
+            "guid": "2bd3ffdc5584bc7489c02be70d1e1c0a",
+            "sourceGuid": "8b4ce4302dd839143899f5e47242a2f7",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "TriplanarDissolve_Graph"
         },
         {
             "path": "Assets/Omni/Generated/User/SharedAssets/Shaders/WaterCausticsDecal_Materials/WaterCausticsDecal.mat",
-            "guid": "4d3a0fbe5e2c288418f9957705b1287c"
+            "guid": "4d3a0fbe5e2c288418f9957705b1287c",
+            "sourceGuid": "94e8c7d345857324c86224e799f9883e",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "WaterCausticsDecal"
         },
         {
             "path": "Assets/Omni/Generated/User/SharedAssets/Shaders/Water_Materials/Water.mat",
-            "guid": "ba90f50dd2260114e90ce4af8bb96a9d"
+            "guid": "ba90f50dd2260114e90ce4af8bb96a9d",
+            "sourceGuid": "dd152f2faaf084b4a87adf76c5672e5c",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "Water"
         },
         {
             "path": "Assets/Omni/Generated/User/SharedAssets/Shaders/WetnessDecal_Materials/WetnessDecal.mat",
-            "guid": "29959e1c3be2637468572bd5f23da265"
+            "guid": "29959e1c3be2637468572bd5f23da265",
+            "sourceGuid": "ccb856833d228344ca1a5694af1771b2",
+            "sourceLocalId": -876546973899608171,
+            "sourceName": "WetnessDecal"
+        },
+        {
+            "path": "Assets/Omni/Generated/unity_builtin_extra_Materials/Default-ParticleSystem.mat",
+            "guid": "ff9ac90513b8ffb4483fb6504c69e84c",
+            "sourceGuid": "0000000000000000f000000000000000",
+            "sourceLocalId": 10308,
+            "sourceName": "Default-ParticleSystem"
         }
     ]
 }

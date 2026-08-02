@@ -1,0 +1,324 @@
+using System.Collections.Generic;
+using System.Text;
+using Omni.Bake;
+using Omni.Converter;
+using ScaleSpace;
+using ScaleSpace.Render;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Omni.Editor.Manager
+{
+    /// <summary>
+    /// 「Unityレンダリング / Radialレンダリング」の統合切替です。
+    /// <para>
+    /// マテリアル設定・シェーダー設定・ベイク設定・カメラへの <see cref="RadialCamera"/> 付与は、
+    /// 「Radial で見るか Unity 標準で見るか」という 1 つの意思決定の各側面であり、個別に
+    /// 操作する意味がありません（シェーダー生成はマテリアル生成が内部で自動的に呼ぶため、
+    /// 独立項目にする意味自体が無い）。このクラスが単一の入口になります。
+    /// </para>
+    /// <para>
+    /// マテリアル部分の実行エンジンは <see cref="RadialMaterialApplier"/> /
+    /// <see cref="RadialSceneMaterialState"/>（前段で作った、シーン実データから毎回状態を
+    /// 数え直す仕組み）をそのまま再利用します。ここで新たに持つ状態はありません。
+    /// </para>
+    /// <para>
+    /// <b>LogicalTransform / Float Origin 系はここでは扱いません。</b>
+    /// 調査の結果、"LogicalTransform" はこのプロジェクトに一切存在せず、origin offset 関連
+    /// （<see cref="RadialGlobalRenderSystem.NotifyOriginShift"/>）も未移植の Float Origin
+    /// システム（ScaleSpace 側の ScaleFloatOrigin 等）に依存する未使用コードのみです。
+    /// 将来 Float Origin が移植されたら、<see cref="SwitchToRadial"/> の末尾・
+    /// <see cref="SwitchToUnity"/> の末尾に統合を検討してください
+    /// （原点シフトは Radial ワープが有効なときにだけ意味を持つ副作用の後始末なので、
+    /// このクラスの切替タイミングと自然に噛み合うはずです）。
+    /// </para>
+    /// </summary>
+    public static class RadialRenderingSwitch
+    {
+        /// <summary>ラジオボタンの表示状態です。</summary>
+        public struct State
+        {
+            public int CamerasTotal;
+            public int CamerasWithRadialEnabled;
+            public int CamerasWithRadialDisabled;
+            public int CamerasWithoutRadial;
+
+            public RadialSceneState Materials;
+
+            /// <summary>全カメラが有効な RadialCamera を持ち、マテリアルも完全に適用済み。</summary>
+            public bool IsFullyRadial =>
+                CamerasTotal > 0 && CamerasWithoutRadial == 0 && CamerasWithRadialDisabled == 0 &&
+                Materials.ApplicableSlots == 0 && Materials.AppliedSlots > 0;
+
+            /// <summary>有効な RadialCamera が無く、マテリアルも Radial 版を参照していない。</summary>
+            public bool IsFullyUnity =>
+                CamerasWithRadialEnabled == 0 && Materials.AppliedSlots == 0;
+        }
+
+        /// <summary>現在の状態をシーンの実データから数えます（キャッシュしません）。</summary>
+        public static State Scan()
+        {
+            var state = new State { Materials = RadialSceneMaterialState.Scan() };
+
+            foreach (Camera cam in OmniCameraScanner.EnumerateCameras())
+            {
+                state.CamerasTotal++;
+                var rc = cam.GetComponent<RadialCamera>();
+                if (rc == null) state.CamerasWithoutRadial++;
+                else if (rc.enabled) state.CamerasWithRadialEnabled++;
+                else state.CamerasWithRadialDisabled++;
+            }
+
+            return state;
+        }
+
+        // ── Radial へ ────────────────────────────────────────────────
+
+        /// <summary>
+        /// Radial レンダリングへ切り替えます。カメラ追加の確認で Cancel された場合は
+        /// 何も変更せずに戻ります（マテリアルにも一切触れません）。
+        /// </summary>
+        public static void SwitchToRadial()
+        {
+            // 過去に（sourceGuid 追跡が無かった頃に）生成された古いマテリアルの逆引きを
+            // 先回りで埋めます。安価な操作（manifest 規模のパス照合のみ）なので毎回無条件に呼びます。
+            // これが無いと、シーンに既に適用されている・または生成済みだが manifest が古い
+            // マテリアルが、Unityレンダリングへ戻すときに永久に解決できなくなります。
+            RadialSourceResolver.BackfillSourceIds();
+
+            List<Camera> allCameras = new List<Camera>(OmniCameraScanner.EnumerateCameras());
+            var missing = new List<Camera>();
+            var disabled = new List<RadialCamera>();
+
+            foreach (Camera cam in allCameras)
+            {
+                var rc = cam.GetComponent<RadialCamera>();
+                if (rc == null) missing.Add(cam);
+                else if (!rc.enabled) disabled.Add(rc);
+            }
+
+            if (missing.Count > 0)
+            {
+                string list = DescribeCameras(missing);
+                bool ok = EditorUtility.DisplayDialog(
+                    "RadialCamera を追加",
+                    $"{missing.Count} 台のカメラに RadialCamera がありません。追加しますか？\n\n{list}",
+                    "OK", "Cancel");
+                if (!ok)
+                {
+                    Debug.Log("[RadialSwitch] カメラ追加がキャンセルされたため、切替を中止しました。");
+                    return;
+                }
+            }
+
+            int undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("Omni: Radial レンダリングへ切替");
+
+            OmniCameraScanner.AddRadialCameraComponents(missing);
+            OmniCameraScanner.EnableRadialCameraComponents(disabled);
+
+            (int generated, int failed) = GenerateMissingRadialMaterials();
+            if (generated > 0)
+            {
+                RadialMaterialConverter.SaveGuidManifest();
+                AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+            }
+
+            (int appliedRenderers, int appliedTerrains) = RadialMaterialApplier.ApplyToScene();
+
+            Undo.CollapseUndoOperations(undoGroup);
+
+            OfferBakeIfStale();
+
+            OmniWarpKillSwitch.IsPaused = false;
+
+            Debug.Log("[RadialSwitch] Radial レンダリングへ切替: " +
+                $"カメラ追加 {missing.Count}件, 有効化 {disabled.Count}件, " +
+                $"マテリアル生成 {generated}件（失敗 {failed}件）, " +
+                $"適用 Renderer {appliedRenderers}件 / Terrain {appliedTerrains}件");
+        }
+
+        /// <summary>
+        /// シーンで使われている未生成のマテリアルをその場で生成します。
+        /// 既に生成済みのものには触れません。
+        /// </summary>
+        private static (int generated, int failed) GenerateMissingRadialMaterials()
+        {
+            var pending = new HashSet<Material>();
+
+            foreach (Renderer r in RadialSceneMaterialState.EnumerateRenderers())
+            {
+                Material[] mats = r.sharedMaterials;
+                if (mats == null) continue;
+                foreach (Material m in mats) CollectIfMissing(m, pending);
+            }
+
+            foreach (Terrain t in RadialSceneMaterialState.EnumerateTerrains())
+                CollectIfMissing(t.materialTemplate, pending);
+
+            if (pending.Count == 0) return (0, 0);
+
+            int generated = 0, failed = 0;
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                foreach (Material m in pending)
+                {
+                    if (OmniMaterialGenerator.Generate(m) != null) generated++;
+                    else failed++;
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
+
+            return (generated, failed);
+        }
+
+        private static void CollectIfMissing(Material mat, HashSet<Material> pending)
+        {
+            if (mat == null || mat.shader == null) return;
+
+            string path = AssetDatabase.GetAssetPath(mat);
+            if (string.IsNullOrEmpty(path)) return;
+            if (RadialSourceResolver.IsGeneratedPath(path)) return; // 既に Radial 版
+            if (RadialMaterialConverter.ShouldSkip(path)) return;
+
+            string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(mat);
+            if (!string.IsNullOrEmpty(omniPath) &&
+                AssetDatabase.LoadAssetAtPath<Material>(omniPath) != null &&
+                OmniGuidManifest.HasSourceInfo(omniPath))
+            {
+                return; // 生成済み、かつ元への逆引きも記録済み
+            }
+
+            // ファイルは既にあるが manifest に元への逆引きが無い（sourceGuid 追跡より前に
+            // 生成された等）場合もここへ来ます。OmniMaterialGenerator.Generate は既存ファイルを
+            // 安全に上書きでき（CopyPropertiesFromMaterial のみ、シェーダー生成は内容比較で
+            // 実質スキップ）、RadialMaterialConverter.ConvertMaterial の自己修復経路
+            // （dstExists 分岐）が sourceGuid を記録し直します。これが今回のバグ
+            // （sourceGuid 追跡導入前に生成済みのマテリアルが永久に復元不能だった）の恒久修正です。
+            pending.Add(mat);
+        }
+
+        /// <summary>
+        /// 有効な RadialCamera を持つロード済みシーンのうち、ベイクが未実行/陳腐化している
+        /// ものをまとめて確認し、同意があれば一括でベイクします。
+        /// </summary>
+        private static void OfferBakeIfStale()
+        {
+            if (Application.isPlaying)
+            {
+                // RadialBaker.BakeScene 自体も Play Mode 中は何もしないが、ここで先に抜けておく。
+                // Play Mode の変更は終了時に破棄されるためベイクしても無意味な上、ダイアログで
+                // 「ベイクする」を選んでも実際には何も起きない、という混乱を避けるため。
+                Debug.Log("[RadialSwitch] Play Mode 中のためベイク確認をスキップしました。");
+                return;
+            }
+
+            var staleScenes = new List<(Scene scene, string reason)>();
+            var seen = new HashSet<Scene>();
+
+            foreach (Camera cam in OmniCameraScanner.EnumerateCameras())
+            {
+                var rc = cam.GetComponent<RadialCamera>();
+                if (rc == null || !rc.enabled) continue;
+
+                Scene scene = cam.gameObject.scene;
+                if (!scene.IsValid() || !seen.Add(scene)) continue;
+
+                if (RadialBaker.IsBakeStale(scene, rc, out string reason))
+                    staleScenes.Add((scene, reason));
+            }
+
+            if (staleScenes.Count == 0) return;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("以下のシーンはベイクが未実行/古い状態です:");
+            foreach ((Scene scene, string reason) in staleScenes)
+                sb.AppendLine($"  ・{scene.name}: {reason}");
+            sb.AppendLine();
+            sb.Append("ベイクしますか？（スキップしてもレンダリングは正しく行われます。" +
+                      "一部の描画最適化が効かなくなるだけです）");
+
+            if (!EditorUtility.DisplayDialog("ベイク", sb.ToString(), "ベイクする", "スキップ"))
+            {
+                Debug.Log("[RadialSwitch] ベイクをスキップしました。");
+                return;
+            }
+
+            foreach ((Scene scene, string _) in staleScenes)
+            {
+                RadialBakeData data = RadialBaker.BakeScene(scene);
+                Debug.Log(data != null
+                    ? $"[RadialSwitch] ベイク完了: {scene.name}"
+                    : $"[RadialSwitch] ベイク失敗: {scene.name}（有効な RadialCamera が見つかりません）");
+            }
+        }
+
+        // ── Unity へ ─────────────────────────────────────────────────
+
+        /// <summary>
+        /// Unity 標準レンダリングへ切り替えます。
+        /// <para>
+        /// カメラの扱いは確認ダイアログを出さず、常に <see cref="RadialCamera"/> の
+        /// <b>無効化のみ</b>を行います（削除はしません）。無効化は非破壊・可逆な操作
+        /// （設定値を保持したまま次に Radial へ戻すときに再有効化できる）なので、
+        /// 確認を挟まなくても安全に元へ戻せます。
+        /// </para>
+        /// </summary>
+        public static void SwitchToUnity()
+        {
+            // SwitchToRadial と同じ理由。ここでも呼んでおくと、Radial 側を経由せずに
+            // （例えば MaterialsTab から直接）適用されたシーンでも復元できます。
+            RadialSourceResolver.BackfillSourceIds();
+
+            var present = new List<RadialCamera>();
+            foreach (Camera cam in OmniCameraScanner.EnumerateCameras())
+            {
+                var rc = cam.GetComponent<RadialCamera>();
+                if (rc != null) present.Add(rc);
+            }
+
+            int undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("Omni: Unity レンダリングへ切替");
+
+            OmniCameraScanner.DisableRadialCameraComponents(present);
+
+            RadialSceneMaterialState.RevertResult result =
+                RadialSceneMaterialState.Revert(dryRun: false);
+
+            Undo.CollapseUndoOperations(undoGroup);
+
+            // ベイクデータには触れません。ワープの有効/無効とは独立した事前計算なので、
+            // 古いまま残しても実害は無く、次に Radial へ戻したときの陳腐化判定で
+            // 自然に拾われます。
+
+            string message = "[RadialSwitch] Unity レンダリングへ切替: " +
+                $"RadialCamera 無効化 {present.Count}件, " + RadialSceneMaterialState.Describe(in result);
+
+            if (result.Aborted || (result.Unresolved != null && result.Unresolved.Count > 0))
+                Debug.LogWarning(message);
+            else
+                Debug.Log(message);
+        }
+
+        // ── 小物 ────────────────────────────────────────────────────
+
+        private static string DescribeCameras(List<Camera> cameras)
+        {
+            var sb = new StringBuilder();
+            int shown = 0;
+            foreach (Camera c in cameras)
+            {
+                if (shown >= 10) { sb.Append($"  … 他 {cameras.Count - shown} 台"); break; }
+                sb.AppendLine("  ・" + c.name);
+                shown++;
+            }
+            return sb.ToString();
+        }
+    }
+}

@@ -19,9 +19,20 @@ namespace Omni.Editor
     /// 「書かない」ではなく「恒等を書く」なのは、生成シェーダーの Properties 既定値が
     /// <c>Mode=2 / S=1 / R=10</c> であり、書き込みを止めるとその既定値でワープしてしまうためです。
     /// </para>
+    /// <para>
+    /// <see cref="Omni.Editor.Manager.RadialRenderingSwitch"/>（Omni Manager の
+    /// 「Radialレンダリング」ラジオボタン）が Radial 側へ切り替えたときは、
+    /// この一時停止を自動的に解除します。一時停止したまま「Radial にしたのに映らない」
+    /// という混乱を避けるためです。
+    /// </para>
+    /// <para>
+    /// <c>Omni.Manager</c> アセンブリ（<c>Omni.Editor.Manager</c> 名前空間）から参照されるため
+    /// <c>public</c> です。<c>Omni.Manager.asmdef</c> はこのアセンブリ（<c>Omni.Editor</c>）を
+    /// 参照しています（逆方向の参照は無いので循環にはなりません）。
+    /// </para>
     /// </summary>
     [InitializeOnLoad]
-    internal static class OmniWarpKillSwitch
+    public static class OmniWarpKillSwitch
     {
         /// <summary>
         /// 永続化先は <see cref="SessionState"/> です。
@@ -46,7 +57,7 @@ namespace Omni.Editor
         }
 
         /// <summary>ワープを一時停止しているかどうか。</summary>
-        internal static bool IsPaused
+        public static bool IsPaused
         {
             get => SessionState.GetBool(SessionKey, false);
             set

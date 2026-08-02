@@ -78,6 +78,16 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static RadialBakeData BakeScene(Scene scene, Bounds? cameraRegion = null)
         {
+            if (Application.isPlaying)
+            {
+                // EnsureBinding が EditorSceneManager.MarkSceneDirty 等の Play Mode 中に
+                // 使用禁止な API を呼ぶため、そのまま進めると InvalidOperationException で落ちる。
+                // Play Mode 中の変更はどのみち終了時に破棄されるためベイクする意味も無い。
+                Debug.LogWarning(
+                    $"[RadialBaker] Play Mode 中はベイクできません。スキップします: {scene.name}");
+                return null;
+            }
+
             if (!scene.IsValid() || !scene.isLoaded)
             {
                 Debug.LogWarning($"[RadialBaker] シーンが無効かロードされていません: {scene.path}");
@@ -292,6 +302,14 @@ namespace Omni.Editor.Manager
         /// シーン内容の陳腐化検出用ハッシュです。Renderer の階層パス・位置・スケール・静的フラグ・
         /// メッシュ名を、階層パスで安定ソートした順に連結して計算します
         /// （FindObjectsByType は順序を保証しないため、ハッシュ計算前に必ずソートすること）。
+        /// <para>
+        /// 位置・スケールは <c>transform.position</c>／<c>lossyScale</c>（親階層を辿った行列合成の
+        /// 結果）を使います。合成の浮動小数点演算順序はシーンのシリアライズ/デシリアライズを挟むと
+        /// 変わり得るため、"R"（完全精度）で文字列化すると最下位ビットだけ違う値が別内容として
+        /// 検出され、ベイク直後に保存→再読込しただけで「内容が変更された」と誤検知していました。
+        /// "G6"（有効数字6桁、float32の有効桁数7より一段粗い）に丸めることで、この種の丸め誤差を
+        /// 吸収しつつ、意味のある移動・変形は引き続き検出します。
+        /// </para>
         /// </summary>
         private static string ComputeSceneContentHash(List<Renderer> renderers)
         {
@@ -301,11 +319,11 @@ namespace Omni.Editor.Manager
             {
                 sb.Append(GetHierarchyPath(r.transform)).Append(';');
                 Vector3 p = r.transform.position;
-                sb.Append(p.x.ToString("R")).Append(',').Append(p.y.ToString("R")).Append(',')
-                    .Append(p.z.ToString("R")).Append(';');
+                sb.Append(p.x.ToString("G6")).Append(',').Append(p.y.ToString("G6")).Append(',')
+                    .Append(p.z.ToString("G6")).Append(';');
                 Vector3 s = r.transform.lossyScale;
-                sb.Append(s.x.ToString("R")).Append(',').Append(s.y.ToString("R")).Append(',')
-                    .Append(s.z.ToString("R")).Append(';');
+                sb.Append(s.x.ToString("G6")).Append(',').Append(s.y.ToString("G6")).Append(',')
+                    .Append(s.z.ToString("G6")).Append(';');
                 sb.Append(r.gameObject.isStatic).Append(';');
                 MeshFilter mf = r.GetComponent<MeshFilter>();
                 Mesh mesh = mf != null ? mf.sharedMesh : null;
@@ -372,6 +390,74 @@ namespace Omni.Editor.Manager
             binding.SetData(data, renderers.ToArray());
             EditorUtility.SetDirty(binding);
             EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        // ── 陳腐化判定（共通化）──────────────────────────────────────
+        //
+        // OmniValidator.ValidateRadialBake と RadialRenderingSwitch の両方が同じ
+        // 3 条件（欠落／設定不一致／内容変更）を必要とするため、ここへ集約します。
+        // 判定ロジックが 2 箇所に分岐すると、片方だけ直し忘れて食い違う事故のもとです。
+
+        /// <summary>
+        /// 指定シーンのベイクデータが、指定ドライバの現在設定に対して有効かどうかを判定します。
+        /// </summary>
+        /// <param name="scene">判定対象のシーン。</param>
+        /// <param name="driver">現在の設定を持つ RadialCamera。</param>
+        /// <param name="reason">
+        /// 無効・陳腐化している場合はその理由（人間向け、日本語）。有効なら null。
+        /// </param>
+        /// <returns>再ベイクが必要なら true。</returns>
+        public static bool IsBakeStale(Scene scene, RadialCamera driver, out string reason)
+        {
+            reason = null;
+            if (driver == null) return false;
+
+            RadialBakeBinding binding = null;
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                binding = roots[i].GetComponentInChildren<RadialBakeBinding>(true);
+                if (binding != null) break;
+            }
+
+            if (binding == null || binding.Data == null)
+            {
+                reason = "ベイクデータがありません。";
+                return true;
+            }
+
+            RadialBakeData data = binding.Data;
+
+            ScaleSpaceRadialSettings currentSettings = ScaleSpaceRadialSettings.FromDriver(driver);
+            if (!currentSettings.Equals(data.BakedSettings))
+            {
+                reason = "現在の RadialCamera 設定と一致しません。";
+                return true;
+            }
+
+            string currentHash = ComputeCurrentSceneContentHash(scene);
+            if (currentHash != data.SceneContentHash)
+            {
+                reason = "シーンの内容がベイク後に変更されています（Renderer追加/移動/Mesh変更等）。";
+                return true;
+            }
+
+            if (binding.RendererCount != data.Entries.Length)
+            {
+                reason = "RadialBakeBinding とベイクデータの件数が一致しません。";
+                return true;
+            }
+
+            for (int i = 0; i < binding.RendererCount; i++)
+            {
+                if (binding.GetRenderer(i) == null)
+                {
+                    reason = "RadialBakeBinding に Renderer 参照の欠落があります。";
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

@@ -51,12 +51,110 @@ namespace Omni.Editor.Manager
 
         private void OnGUI()
         {
+            DrawRadialSwitchBar();
             DrawTabBar();
 
             if (m_SelectedTabIndex >= 0 && m_SelectedTabIndex < m_Tabs.Length)
             {
                 m_Tabs[m_SelectedTabIndex].OnGUI();
             }
+        }
+
+        /// <summary>
+        /// 「Unityレンダリング / Radialレンダリング」の統合スイッチです。マテリアル・シェーダー・
+        /// ベイク・カメラへの RadialCamera 付与は、どのタブを見ているかに関わらず常に切り替え可能で
+        /// あるべき横断的な操作のため、タブの外（常時表示）に置いています。
+        /// <para>
+        /// 状態はキャッシュせず <see cref="RadialRenderingSwitch.Scan"/> で毎回シーンから
+        /// 数え直します。部分適用中は両方のラジオが非選択（混在）になります —— どちらかが
+        /// 常に「正しい」という前提を持たせると、以前 Materials タブで実際に踏んだ詰みを
+        /// 再現することになるためです。
+        /// </para>
+        /// </summary>
+        private void DrawRadialSwitchBar()
+        {
+            RadialRenderingSwitch.State state = RadialRenderingSwitch.Scan();
+
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                GUILayout.Space(4f);
+
+                bool newUnity = GUILayout.Toggle(
+                    state.IsFullyUnity, "Unityレンダリング", EditorStyles.radioButton,
+                    GUILayout.Width(120f));
+                if (newUnity && !state.IsFullyUnity)
+                {
+                    RadialRenderingSwitch.SwitchToUnity();
+                    RefreshAllTabs();
+                }
+
+                bool newRadial = GUILayout.Toggle(
+                    state.IsFullyRadial, "Radialレンダリング", EditorStyles.radioButton,
+                    GUILayout.Width(130f));
+                if (newRadial && !state.IsFullyRadial)
+                {
+                    RadialRenderingSwitch.SwitchToRadial();
+                    RefreshAllTabs();
+                }
+
+                GUILayout.Space(8f);
+                EditorGUILayout.LabelField(DescribeState(in state), EditorStyles.miniLabel);
+
+                DrawUnresolvedWarning(in state);
+
+                GUILayout.FlexibleSpace();
+            }
+        }
+
+        /// <summary>
+        /// 元マテリアルを解決できないスロットがある場合に警告を出します。
+        /// <para>
+        /// 以前はこれがコンソールの <c>Debug.LogWarning</c> にしか出ておらず、
+        /// 「なぜ Unityレンダリングが選べないのか」がコンソールを見ない限り分からない
+        /// 詰みの原因になりました（sourceGuid 追跡導入前に生成されたマテリアルが
+        /// 永久に解決できなかった実例）。同じ理由で今後また詰まっても、
+        /// ここを見れば原因がすぐ分かるようにしておきます。
+        /// </para>
+        /// </summary>
+        private void DrawUnresolvedWarning(in RadialRenderingSwitch.State state)
+        {
+            System.Collections.Generic.List<string> unresolved = state.Materials.Unresolved;
+            if (unresolved == null || unresolved.Count == 0) return;
+
+            GUILayout.Space(8f);
+
+            int shown = Mathf.Min(10, unresolved.Count);
+            var detail = new System.Text.StringBuilder();
+            detail.AppendLine("元マテリアルを解決できないスロットがあります。");
+            detail.AppendLine("Tools/Omni/Manifest/Backfill Source Ids で解決できる場合があります。");
+            detail.AppendLine();
+            for (int i = 0; i < shown; i++) detail.AppendLine(unresolved[i]);
+            if (unresolved.Count > shown) detail.AppendLine($"… 他 {unresolved.Count - shown} 件");
+
+            var content = new GUIContent($"⚠ 未解決 {unresolved.Count} 件", detail.ToString());
+            var style = new GUIStyle(EditorStyles.miniLabel)
+            {
+                normal = { textColor = new Color(0.85f, 0.55f, 0.1f) },
+            };
+            GUILayout.Label(content, style);
+        }
+
+        private static string DescribeState(in RadialRenderingSwitch.State state)
+        {
+            int camerasWithRadial = state.CamerasWithRadialEnabled + state.CamerasWithRadialDisabled;
+            return $"カメラ {state.CamerasWithRadialEnabled}/{state.CamerasTotal} ・ " +
+                   $"マテリアル {state.Materials.AppliedSlots}" +
+                   $"/{state.Materials.AppliedSlots + state.Materials.ApplicableSlots}" +
+                   (camerasWithRadial != state.CamerasWithRadialEnabled
+                       ? $"（無効化カメラ {state.CamerasWithRadialDisabled} 台あり）"
+                       : "");
+        }
+
+        private void RefreshAllTabs()
+        {
+            for (int i = 0; i < m_Tabs.Length; i++)
+                m_Tabs[i].Refresh();
+            Repaint();
         }
 
         private void DrawTabBar()
