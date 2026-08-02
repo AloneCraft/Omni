@@ -144,12 +144,11 @@ namespace Omni.Editor.Manager
                 RadialGlobalRenderSystem.MarkDirty();
                 sourceImage = Capture(camera, "Temp/UnityMaterialBall.source.png");
 
-                // Linear + viewScale=1 は頂点変形の恒等変換。
-                radialCamera.enabled = true;
-                radialCamera.mode = RadialMode.Linear;
-                radialCamera.octaveStep = 1f;
-                radialCamera.viewScale = 1f;
-                radialCamera.autoRadialScale = false;
+                // RadialCamera無効時はRadialGlobalRenderSystemが恒等センチネル
+                // （SCALESPACE_RADIAL_MODE_IDENTITY）を配布するため、これを歪みなしの基準にする。
+                // 旧: mode=Linear+viewScale=1で代用していたが、fp32の引き算を経由するため
+                // カメラ座標が大きいと数cm規模の桁落ち誤差が出た（RadialWarp.hlslのコメント参照）。
+                radialCamera.enabled = false;
                 SetMaterials(ball, generated);
                 RadialGlobalRenderSystem.MarkDirty();
                 RadialGlobalRenderSystem.ApplyForCamera(camera);
@@ -159,6 +158,8 @@ namespace Omni.Editor.Manager
                 report.AppendLine($"globalAfterLinear scale={Shader.GetGlobalFloat(DedicatedScaleId):G8} mode={Shader.GetGlobalFloat(DedicatedModeId):G8} radius={Shader.GetGlobalFloat(DedicatedRadiusId):G8}");
 
                 // ThresholdLogを極端な設定にして、頂点変形が実行されれば必ず差が出る状態にする。
+                radialCamera.enabled = true;
+                radialCamera.viewScale = 1f;
                 radialCamera.mode = RadialMode.ThresholdLinearLog;
                 radialCamera.octaveStep = 0.25f;
                 radialCamera.linearRadius = 0.1f;

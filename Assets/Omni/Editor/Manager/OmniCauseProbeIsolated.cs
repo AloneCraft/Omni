@@ -22,7 +22,7 @@ namespace Omni.Editor.Manager
         private const string OutputDir = "ProbeOutput";
 
         [MenuItem("Tools/Omni/Probe Isolated/Capture Linear")]
-        public static void CaptureLinear() => RunAndExit(RadialMode.Linear, 1f, 10f, OutputDir + "/Isolated.linear.png", false);
+        public static void CaptureLinear() => RunAndExit(null, 1f, 10f, OutputDir + "/Isolated.linear.png", false);
 
         [MenuItem("Tools/Omni/Probe Isolated/Capture Log")]
         public static void CaptureLog() => RunAndExit(RadialMode.ThresholdLinearLog, 0.25f, 0.1f, OutputDir + "/Isolated.log.png", false);
@@ -88,8 +88,14 @@ namespace Omni.Editor.Manager
             }
         }
 
+        /// <summary>
+        /// <paramref name="mode"/> が null のときは、RadialCamera自体を無効化して
+        /// RadialGlobalRenderSystemの恒等センチネル（SCALESPACE_RADIAL_MODE_IDENTITY）を
+        /// 歪みなしの基準にする（旧: RadialMode.Linear + viewScale=1で代用していたが、
+        /// fp32の引き算を経由するためカメラ座標が大きいと桁落ち誤差が出た）。
+        /// </summary>
         private static void RunAndExit(
-            RadialMode mode, float octaveStep, float linearRadius, string outputPath, bool offsetWarpCenter)
+            RadialMode? mode, float octaveStep, float linearRadius, string outputPath, bool offsetWarpCenter)
         {
             try
             {
@@ -116,13 +122,20 @@ namespace Omni.Editor.Manager
                         all[i].enabled = false;
                 }
 
-                radialCamera.enabled = true;
-                radialCamera.mode = mode;
-                radialCamera.octaveStep = octaveStep;
-                radialCamera.linearRadius = linearRadius;
-                radialCamera.nearClip = 0.01f;
-                radialCamera.viewScale = 1f;
-                radialCamera.autoRadialScale = false;
+                if (mode.HasValue)
+                {
+                    radialCamera.enabled = true;
+                    radialCamera.mode = mode.Value;
+                    radialCamera.octaveStep = octaveStep;
+                    radialCamera.linearRadius = linearRadius;
+                    radialCamera.nearClip = 0.01f;
+                    radialCamera.viewScale = 1f;
+                    radialCamera.autoRadialScale = false;
+                }
+                else
+                {
+                    radialCamera.enabled = false;
+                }
 
                 RadialGlobalRenderSystem.MarkDirty();
                 RadialGlobalRenderSystem.ApplyForCamera(camera);
@@ -182,8 +195,9 @@ namespace Omni.Editor.Manager
                 RenderTexture.active = previous;
 
                 string afterRender = ReadBlock(root);
+                string modeLabel = mode.HasValue ? mode.Value.ToString() : "Identity(disabled)";
                 File.WriteAllText(Path.GetFullPath(OutputDir + "/Isolated.result.txt"),
-                    $"success=True mode={mode} octaveStep={octaveStep} linearRadius={linearRadius}\n" +
+                    $"success=True mode={modeLabel} octaveStep={octaveStep} linearRadius={linearRadius}\n" +
                     $"beforeRender={beforeRender}\nrightBeforeRender={rightBeforeRender}\nafterRender={afterRender}");
                 Debug.Log($"[OmniCauseProbeIsolated] {outputPath}\nbeforeRender={beforeRender}\n" +
                     $"rightBeforeRender={rightBeforeRender}\nafterRender={afterRender}");

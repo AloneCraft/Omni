@@ -11,7 +11,6 @@ namespace ScaleSpace
         SmoothLinearLog,     // S * log2(1 + d/S) — 近距離も圧縮あり（倍率 1/ln2）
         PureLog,             // S * log2(d/S)     — 距離2倍で +S
         ThresholdLinearLog,  // d<=R: d, d>R: R + S*log2(d/R) — 近距離 1:1
-        Linear               // d/V — 圧縮なし。V=2^ScaleLevel で旧 ScaleProjectionMode.Linear と一致
     }
 
     /// <summary>

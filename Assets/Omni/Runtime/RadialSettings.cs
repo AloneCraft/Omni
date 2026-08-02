@@ -135,8 +135,6 @@ namespace Omni
                     LinearRadius,
                     RadialScale,
                     out mappedPosition),
-                // Linear は正規化そのものが写像です（距離を再写像しない）。
-                RadialMode.Linear => TryDivideByViewScale(relativePosition, out mappedPosition),
                 _ => ScaleProjectionMath.TryMapRadialLogarithmic(
                     relativePosition / ViewScale,
                     RadialScale,
@@ -173,9 +171,6 @@ namespace Omni
                         LinearRadius,
                         RadialScale,
                         out relativePosition);
-
-                case RadialMode.Linear:
-                    return TryMultiplyByViewScale(mappedPosition, out relativePosition);
 
                 default:
                     if (!ScaleProjectionMath.TryUnmapRadialLogarithmic(
@@ -292,7 +287,7 @@ namespace Omni
             if (distance <= 0.0)
             {
                 // 原点極限。写像は先頭で x = d/V と正規化するため、どのモードでも 1/V が掛かる。
-                // その上で SmoothLinearLog は 1/ln2、ThresholdLinearLog と Linear は 1（線形域）、
+                // その上で SmoothLinearLog は 1/ln2、ThresholdLinearLog は 1（線形域）、
                 // PureLog は極限が定義できない。
                 scaleFactor =
                     (Mode == RadialMode.SmoothLinearLog ? InverseNaturalLogOfTwo : 1.0) / ViewScale;
@@ -391,32 +386,6 @@ namespace Omni
         }
 
         private const double InverseNaturalLogOfTwo = 1.4426950408889634074;
-
-        private bool TryDivideByViewScale(double3 relativePosition, out double3 mappedPosition)
-        {
-            mappedPosition = double3.zero;
-            double3 candidate = relativePosition / ViewScale;
-            if (!IsFinite(candidate))
-            {
-                return false;
-            }
-
-            mappedPosition = candidate;
-            return true;
-        }
-
-        private bool TryMultiplyByViewScale(double3 mappedPosition, out double3 relativePosition)
-        {
-            relativePosition = double3.zero;
-            double3 candidate = mappedPosition * ViewScale;
-            if (!IsFinite(candidate))
-            {
-                return false;
-            }
-
-            relativePosition = candidate;
-            return true;
-        }
 
         private static bool IsFiniteScalar(double value)
         {

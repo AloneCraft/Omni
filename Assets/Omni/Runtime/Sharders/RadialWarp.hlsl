@@ -11,8 +11,6 @@
 //   0 = SmoothLinearLog    … S * log2(1 + d/S)      近距離も圧縮あり（倍率 1/ln2）
 //   1 = PureLog            … S * log2(d/S)           距離2倍で +S、d<nearClip は nearClip で床
 //   2 = ThresholdLinearLog … d<=R: d, d>R: R + S*log2(d/R)  近距離 1:1（既定）
-//   3 = Linear             … d/V                     圧縮なし。V=2^ScaleLevel で旧 System B の
-//                                                     Linear 投影（cameraSpace/unitSize）と一致
 //
 // 圧縮式は Assets/ScaleSpace/Runtime/Shaders/ScaleSpaceMath.hlsl の
 // ScaleSpaceCompressRadial 系（r' = S*log2(1 + r/S)）と整合させています。
@@ -23,7 +21,6 @@
 #define SCALESPACE_RADIAL_MODE_SMOOTHLINEARLOG    0.0
 #define SCALESPACE_RADIAL_MODE_PURELOG            1.0
 #define SCALESPACE_RADIAL_MODE_THRESHOLDLINEARLOG 2.0
-#define SCALESPACE_RADIAL_MODE_LINEAR             3.0
 
 // ── 恒等（ワープ一時停止）用のセンチネル ──────────────────────────
 // RadialGlobalRenderSystem.WarpEnabled = false のとき、この値が配布されます。
@@ -33,7 +30,7 @@
 // シーン」が生まれます。C# 側も RadialGlobalRenderSystem 内の定数に閉じ込め、
 // 配布する WarpParameters.Mode にだけ入れています。
 //
-// なぜ Mode=Linear + ViewScale=1 で代用しないか:
+// なぜ「引き算して 1/V 倍に戻す」経路で代用しないか:
 // 数式上は camPos + (worldPos - camPos) で恒等ですが、fp32 では桁落ちします。
 // |camPos| = 1e6 のとき復元誤差は約 6cm あり、「元に戻したはずの表示」が
 // ジッタを持ちます。本プロジェクトはその規模の座標を扱うため、
@@ -73,13 +70,6 @@ float3 RadialWarp(
     // 描画単位へ正規化する。以降の R / S / nearClip はこの空間で解釈される。
     float V = max(viewScale, 1.0e-30f);
     float x = dist / V;
-
-    // Linear は距離を再写像しないので方向ベクトルを必要とせず、原点でも定義できる。
-    // 下の早期 return（dist≒0 / S≒0 で恒等）より前に処理すること。
-    if (mode > 2.5f)
-    {
-        return camPos + rel / V;
-    }
 
     if (x < 0.0001f || S <= 0.001f)
     {

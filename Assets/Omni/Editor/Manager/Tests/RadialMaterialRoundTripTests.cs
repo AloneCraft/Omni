@@ -28,6 +28,19 @@ namespace Omni.Editor.Manager.Tests
         [SetUp]
         public void SetUp()
         {
+            // EditorSceneManager.NewScene(..., Additive) は、現在アクティブなシーンが
+            // 未保存の Untitled シーン（path == ""）だと例外を投げる（Unity 側の制約）。
+            // Editor で「新しいシーン」を開いたまま（一度も保存せず）テストを実行すると
+            // 全件が SetUp で失敗し、本来の検証内容と無関係な原因不明の失敗に見えてしまう。
+            // 実データを書き換えるわけではない環境要因なので、握りつぶさず Ignore で理由を示す。
+            if (string.IsNullOrEmpty(SceneManager.GetActiveScene().path))
+            {
+                Assert.Ignore(
+                    "現在アクティブなシーンが未保存の Untitled シーンです。" +
+                    "保存済みのシーンを1つ開いてからテストを実行してください " +
+                    "(Unity は Untitled シーンの上に追加シーンを作成できません)。");
+            }
+
             m_WarpEnabledBackup = RadialGlobalRenderSystem.WarpEnabled;
 
             // 空のテスト用シーンを追加で開きます。既存の作業シーンを触らないため。
