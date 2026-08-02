@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using ScaleSpace;
+using ScaleSpace.Render;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -12,10 +13,15 @@ namespace Omni.Editor.Overlay
     /// <summary>
     /// 各Scene ViewへOmniの簡易操作を追加するUI Toolkit Overlayです。
     /// <para>
-    /// ScaleSpaceプロジェクトの同名オーバーレイを移植したものです。Float Originおよび
-    /// Standard/Radial比較描画（System A/B）は、このプロジェクトにまだ移植されていない
-    /// ランタイム機構（ScaleFloatOrigin, ScaleCamera, ScaleTransform等）に依存するため、
-    /// 最小構成として省いています。
+    /// ScaleSpaceプロジェクトの同名オーバーレイを移植したものです。
+    /// Standard/Radial比較描画は System A（GPU頂点ワープ）のみ移植済みで、実体は
+    /// <see cref="LogicalLinearReferenceMeshRenderer"/> にあります。ここはその表示モードを
+    /// 切り替えるUIだけを持ちます。
+    /// </para>
+    /// <para>
+    /// Float Origin と System B（CPU精度パス）は、このプロジェクトに移植されていない
+    /// ランタイム機構（ScaleFloatOrigin, ScaleCamera, ScaleTransform等）に依存するため
+    /// 省いています。
     /// </para>
     /// </summary>
     [UnityEditor.Overlays.OverlayAttribute(
@@ -278,8 +284,13 @@ namespace Omni.Editor.Overlay
                 SetControlVisible(standardDisplayModeField, showCameraBasisControls);
                 SetControlVisible(radialDisplayModeField, showCameraBasisControls);
                 SetControlVisible(connectionWireToggle, showCameraBasisControls);
+
+                string unavailableText = showCameraBasisControls
+                    ? BuildComparisonUnavailableText(state)
+                    : string.Empty;
+                comparisonUnavailableLabel.text = unavailableText;
                 comparisonUnavailableLabel.style.display =
-                    showCameraBasisControls ? DisplayStyle.Flex : DisplayStyle.None;
+                    !string.IsNullOrEmpty(unavailableText) ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
             UpdateSceneViewRadialVisibility();
@@ -426,24 +437,35 @@ namespace Omni.Editor.Overlay
                 }
             });
 
-            IVisualElementScheduledItem propertyEditorSyncTick = root.schedule.Execute(() =>
+            // RadialCameraの有効/無効、他カメラの追加/削除、OmniManagerの
+            // Unity/Radialレンダリング切り替えなど、controller.Changed を経由しない
+            // 外部要因での状態変化を拾うための定期ポーリング。「基準カメラ」ボタンの表示や
+            // comparisonUnavailableLabel は、明示的なイベント購読の対象がない外部状態にも
+            // 依存するため、これが無いと外部で変わった状態にUIが追従できないまま残る。
+            IVisualElementScheduledItem externalStateSyncTick = root.schedule.Execute(() =>
             {
                 showRadialDriverToggle.SetValueWithoutNotify(
                     OmniInspectorTargets.IsPropertyEditorOpen(
                         OmniInspectorTargets.ResolveActiveRadialDriver()));
+                UpdateSceneViewRadialVisibility();
             }).Every(250);
 
             root.RegisterCallback<DetachFromPanelEvent>(_ =>
             {
-                propertyEditorSyncTick.Pause();
+                externalStateSyncTick.Pause();
                 controller.Changed -= RefreshControls;
+                Selection.selectionChanged -= RefreshControls;
             });
 
             root.RegisterCallback<AttachToPanelEvent>(_ =>
             {
                 controller.Changed -= RefreshControls;
                 controller.Changed += RefreshControls;
-                propertyEditorSyncTick.Resume();
+                // Hierarchy選択はcontroller.Changedと独立に変わるため、比較表示の利用可否
+                // ラベル（comparisonUnavailableLabel）を選択変更のたびに更新する。
+                Selection.selectionChanged -= RefreshControls;
+                Selection.selectionChanged += RefreshControls;
+                externalStateSyncTick.Resume();
 
                 RefreshControls();
             });
@@ -493,6 +515,72 @@ namespace Omni.Editor.Overlay
                     sceneDriver.enabled
                         ? ScaleSpaceRadialSettings.FromDriver(sceneDriver)
                         : OmniEditorSettings.instance.DefaultRadialSettings);
+        }
+
+        /// <summary>
+        /// Standard/Radial比較表示（Wireframe/Shading/Connection Wire）が現在描画されない場合に、
+        /// その理由を短い文で返します。描画できる状態、またはすべて None で未使用なら空文字です。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 判定は比較表示レンダラーの早期returnと同じ条件に揃えています。
+        /// <b>Hierarchyの選択は条件に含めません</b> — 比較表示は選択と無関係に
+        /// GPU がワープしている全対象を描くためです。選択が要るのは
+        /// 「Standard も Radial も None で接続線だけ」という場合に限られます。
+        /// </para>
+        /// <para>
+        /// 件数を「0件」と断定するのは
+        /// <see cref="LogicalLinearReferenceMeshRenderer.StatsValid"/> が真のときだけです。
+        /// 集計はレンダラーの走査の中でしか代入されないため、早期returnの直後は
+        /// 前回の値が残っており、混ぜると「対象が見つかりません」と嘘をつきます。
+        /// </para>
+        /// </remarks>
+        internal static string BuildComparisonUnavailableText(OmniViewState state)
+        {
+            if (state == null)
+            {
+                return string.Empty;
+            }
+
+            bool standardActive = state.StandardDisplayMode != OmniMeshDisplayMode.None;
+            bool radialActive = state.RadialDisplayMode != OmniMeshDisplayMode.None;
+            if (!standardActive && !radialActive && !state.ConnectionWireEnabled)
+            {
+                return string.Empty;
+            }
+
+            if (LogicalWarpCameraSelection.Resolve(state) == null)
+            {
+                return "⚠ 有効な RadialCamera を持つ基準カメラが見つからないため、比較表示は描画されません。";
+            }
+
+            // Standard も Radial も None のときだけは、選択中の接続線しか描けません。
+            if (!standardActive && !radialActive && Selection.gameObjects.Length == 0)
+            {
+                return "⚠ Connection Wire だけを表示するには、Hierarchyでオブジェクトを選択してください。";
+            }
+
+            if (RadialGlobalRenderSystem.Targets.Count == 0 &&
+                RadialGlobalRenderSystem.TerrainTargets.Count == 0)
+            {
+                return "⚠ このシーンに Radial マテリアルの対象がありません。" +
+                    "Omni Manager で放射マテリアルを適用してください。";
+            }
+
+            if (LogicalLinearReferenceMeshRenderer.StatsValid &&
+                LogicalLinearReferenceMeshRenderer.CandidateCount == 0)
+            {
+                return "比較対象が画面内にありません（すべて視錐台の外です）。";
+            }
+
+            if (LogicalLinearReferenceMeshRenderer.StatsValid &&
+                LogicalLinearReferenceMeshRenderer.SkippedCount > 0)
+            {
+                return $"負荷上限のため {LogicalLinearReferenceMeshRenderer.SkippedCount} 件を描画していません" +
+                    "（近いものから順に描いています）。";
+            }
+
+            return string.Empty;
         }
 
         private static void SetControlVisible(VisualElement element, bool visible)

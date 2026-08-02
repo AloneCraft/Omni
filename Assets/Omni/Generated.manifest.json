@@ -9,6 +9,13 @@
             "sourceName": ""
         },
         {
+            "path": "Assets/Omni/Generated/Bake/OasisScene.RadialBake.asset",
+            "guid": "c50ded6f9966bd541aedcb4b63eb5767",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Omni/Generated/Packages/com.unity.render-pipelines.universal/Runtime/Materials/Lit.mat",
             "guid": "d7168e10916fc82429a07c59a8bb76ef",
             "sourceGuid": "31321ba15b8f8eb4c954353edc038b1d",
@@ -1278,9 +1285,9 @@
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Environment/Meshes/Terrain_01_ShadowCage_Mesh_Materials/Vertex_Color.mat",
             "guid": "120f8c6f6b6de56469cb529b5d934b15",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "b6b2cda2e1f4334419aae4c2fe20bdca",
+            "sourceLocalId": -4406288645836405986,
+            "sourceName": "Vertex Color"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Props/Materials/Carpets_01_Mat.mat",
