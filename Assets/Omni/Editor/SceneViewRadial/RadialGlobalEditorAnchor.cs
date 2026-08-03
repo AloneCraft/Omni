@@ -1,5 +1,6 @@
 using Omni;
 using ScaleSpace;
+using UnityEditor;
 using UnityEngine;
 
 namespace Omni.Editor.SceneViewRadial
@@ -9,13 +10,25 @@ namespace Omni.Editor.SceneViewRadial
     /// <see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/> は
     /// <see cref="RadialCamera"/> の transform.position をワープ中心として読むため、
     /// SceneViewカメラに追従するダミーのGameObjectを1つだけ用意し、そこへドライバを載せます。
+    /// <para>
+    /// Play モード中もこのアンカーは生き続けます（Scene View が Play 中もワープを継続する
+    /// ようになったため）。境界（Domain Reload・Play モード終了）を跨いで孤児化しないよう、
+    /// 明示的に後始末します。
+    /// </para>
     /// </summary>
+    [InitializeOnLoad]
     internal static class RadialGlobalEditorAnchor
     {
         private const string AnchorName = "[Omni] SceneView Radial Anchor";
 
         private static GameObject s_AnchorObject;
         private static RadialCamera s_Driver;
+
+        static RadialGlobalEditorAnchor()
+        {
+            AssemblyReloadEvents.beforeAssemblyReload += Dispose;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
 
         internal static RadialCamera Current => s_Driver;
 
@@ -32,10 +45,25 @@ namespace Omni.Editor.SceneViewRadial
         internal static void Dispose()
         {
             if (s_AnchorObject != null)
-                Object.DestroyImmediate(s_AnchorObject);
+            {
+                // Play モード中は DestroyImmediate が使えないため Destroy を使う。
+                if (Application.isPlaying)
+                    Object.Destroy(s_AnchorObject);
+                else
+                    Object.DestroyImmediate(s_AnchorObject);
+            }
 
             s_AnchorObject = null;
             s_Driver = null;
+        }
+
+        private static void OnPlayModeStateChanged(PlayModeStateChange change)
+        {
+            // Play モードを抜けた直後の隠しアンカーは、次の Update() 呼び出しで
+            // 作り直されるので破棄してよい。跨いだまま残すと Hierarchy の Debug 表示上で
+            // 孤児化した GameObject が積み上がる。
+            if (change == PlayModeStateChange.EnteredEditMode)
+                Dispose();
         }
 
         private static void EnsureCreated()

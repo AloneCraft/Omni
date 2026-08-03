@@ -518,12 +518,7 @@ namespace Omni.Editor.Overlay
             }
 
             return "中心 = このScene Viewカメラ\n"
-                + FormatCurveLine(
-                    priority != null &&
-                    priority.TryGetComponent(out RadialCamera sceneDriver) &&
-                    sceneDriver.enabled
-                        ? ScaleSpaceRadialSettings.FromDriver(sceneDriver)
-                        : OmniEditorSettings.instance.DefaultRadialSettings);
+                + FormatCurveLine(LogicalWarpCameraSelection.ResolveSceneViewCurve(state));
         }
 
         /// <summary>

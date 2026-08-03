@@ -43,7 +43,7 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            bool sceneViewRadial = !Application.isPlaying && !state.UseGameCameraAsWarpCenter;
+            bool sceneViewRadial = !state.UseGameCameraAsWarpCenter;
             Transform camT;
             ScaleSpaceRadialSettings radialSettings;
             bool drawDistorted;
@@ -51,7 +51,7 @@ namespace Omni.Editor.Overlay
             if (sceneViewRadial)
             {
                 camT = sceneView.camera.transform;
-                radialSettings = ResolveRadialSettingsForSceneView(state);
+                radialSettings = LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
                 drawDistorted = true;
             }
             else
@@ -128,17 +128,6 @@ namespace Omni.Editor.Overlay
 
             GL.End();
             GL.PopMatrix();
-        }
-
-        private static ScaleSpaceRadialSettings ResolveRadialSettingsForSceneView(OmniViewState state)
-        {
-            Camera priority = LogicalActiveCameraResolver.Resolve();
-            if (priority != null && priority.TryGetComponent(out RadialCamera driver) && driver.enabled)
-            {
-                return ScaleSpaceRadialSettings.FromDriver(driver);
-            }
-
-            return OmniEditorSettings.instance.DefaultRadialSettings;
         }
 
         private static void DrawStraightGrid(int axisId, int halfCount, float spacing,

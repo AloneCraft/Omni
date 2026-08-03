@@ -27,25 +27,7 @@ namespace ScaleSpace.Render
     /// </summary>
     public static class RadialGlobalWarpSourceRegistry
     {
-        private readonly struct Entry
-        {
-            public readonly RadialCamera Driver;
-
-            /// <summary>
-            /// カリング行列の上書きを行うかどうか。外部観察カメラでは false にします
-            /// （観察カメラの near/far をドライバのカーブで逆写像しても幾何的な意味が無く、
-            /// 過剰カリングの原因になるため）。
-            /// </summary>
-            public readonly bool ApplyCullingMatrixOverride;
-
-            public Entry(RadialCamera driver, bool applyCullingMatrixOverride)
-            {
-                Driver = driver;
-                ApplyCullingMatrixOverride = applyCullingMatrixOverride;
-            }
-        }
-
-        private static readonly Dictionary<Camera, Entry> s_Entries = new();
+        private static readonly Dictionary<Camera, RadialWarpSource> s_Entries = new();
 
         /// <summary>現在の登録数です。テストと診断のために公開しています。</summary>
         public static int Count => s_Entries.Count;
@@ -56,19 +38,36 @@ namespace ScaleSpace.Render
         /// <param name="camera">ワープ元を差し替えたいカメラ。null は無視します。</param>
         /// <param name="driver">ワープ中心とカーブを供給するドライバ。null は無視します。</param>
         /// <param name="applyCullingMatrixOverride">
-        /// カリング行列の上書きを許可するかどうか。外部観察カメラでは false を指定します。
+        /// カリング行列の上書きを許可するかどうか。外部観察カメラでは false のままにします。
+        /// </param>
+        /// <param name="applyShellCulling">
+        /// <see cref="RadialCullingSystem"/> の適用を許可するかどうか。<see cref="Renderer.forceRenderingOff"/>
+        /// はカメラ非依存のグローバルなので、既定は false（観察カメラは権限を持たない）です。
+        /// true にする場合は <paramref name="applyCullingMatrixOverride"/> も true でなければなりません。
         /// </param>
         public static void Register(
             Camera camera,
             RadialCamera driver,
-            bool applyCullingMatrixOverride = true)
+            bool applyCullingMatrixOverride = false,
+            bool applyShellCulling = false)
         {
             if (camera == null || driver == null)
             {
                 return;
             }
 
-            s_Entries[camera] = new Entry(driver, applyCullingMatrixOverride);
+            if (applyShellCulling && !applyCullingMatrixOverride)
+            {
+                Debug.LogWarning(
+                    "RadialGlobalWarpSourceRegistry.Register: applyShellCulling には applyCullingMatrixOverride も必要です。矯正します。");
+                applyShellCulling = false;
+            }
+
+            RadialWarpSource source = applyCullingMatrixOverride
+                ? (applyShellCulling ? RadialWarpSource.Owner(driver) : RadialWarpSource.SelfCentered(driver, false))
+                : RadialWarpSource.Observer(driver);
+
+            s_Entries[camera] = source;
         }
 
         /// <summary>
@@ -89,36 +88,30 @@ namespace ScaleSpace.Render
         /// 指定カメラのワープ元を解決します。
         /// </summary>
         /// <param name="camera">描画中のカメラ。</param>
-        /// <param name="driver">解決したドライバ。失敗時は null。</param>
-        /// <param name="applyCullingMatrixOverride">カリング行列を上書きしてよいか。失敗時は true。</param>
+        /// <param name="source">解決したワープ元。失敗時は <see cref="RadialWarpSource.None"/>。</param>
         /// <returns>有効な登録が見つかった場合は true。</returns>
-        public static bool TryResolve(
-            Camera camera,
-            out RadialCamera driver,
-            out bool applyCullingMatrixOverride)
+        public static bool TryResolve(Camera camera, out RadialWarpSource source)
         {
-            driver = null;
-            applyCullingMatrixOverride = true;
+            source = RadialWarpSource.None;
 
             if (camera == null || s_Entries.Count == 0)
             {
                 return false;
             }
 
-            if (!s_Entries.TryGetValue(camera, out Entry entry))
+            if (!s_Entries.TryGetValue(camera, out RadialWarpSource entry))
             {
                 return false;
             }
 
             // 破棄済みドライバや無効化されたドライバは「登録なし」として扱い、
             // 従来の解決経路（SceneViewDriverProvider）へフォールバックさせます。
-            if (entry.Driver == null || !entry.Driver.enabled)
+            if (!entry.HasDriver)
             {
                 return false;
             }
 
-            driver = entry.Driver;
-            applyCullingMatrixOverride = entry.ApplyCullingMatrixOverride;
+            source = entry;
             return true;
         }
 
@@ -134,7 +127,7 @@ namespace ScaleSpace.Render
             }
 
             List<Camera> stale = null;
-            foreach (KeyValuePair<Camera, Entry> pair in s_Entries)
+            foreach (KeyValuePair<Camera, RadialWarpSource> pair in s_Entries)
             {
                 if (pair.Key != null && pair.Value.Driver != null)
                 {

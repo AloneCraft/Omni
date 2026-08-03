@@ -27,10 +27,17 @@ namespace ScaleSpace.Render
     /// <see cref="Renderer.forceRenderingOff"/> はカメラ非依存のグローバルなフラグです。
     /// 本システムは <see cref="RadialGlobalRenderSystem"/> と同じ前提（1フレーム内でカメラは順次描画され、
     /// 同時にアクティブなのは1台）の上で、カメラごとの beginCameraRendering 直前に毎回評価し直すことで
-    /// 正しく機能します。観察カメラ（ApplyCullingMatrixOverride=false）ではこの前提が崩れるため
-    /// 呼び出し側（RadialGlobalRenderSystem）が評価そのものをスキップします
-    /// （前フレームの通常カメラの判定がそのまま残ります。既存の _RadialGlobal_* plain global と
-    /// 同じ「1カメラが同時に1つだけアクティブ」という前提の上に成り立つ制約です）。
+    /// 正しく機能します。この前提が崩れる状況（Play モード中に Game カメラと Scene View が同一フレーム内で
+    /// 両方描画されるなど）では、<see cref="RadialWarpSource.ApplyShellCulling"/> が false のカメラに
+    /// <see cref="ApplyShellCulling"/> を呼ばせず、代わりに <see cref="ClearAll"/> を呼ばせます。
+    /// </para>
+    /// <para>
+    /// <see cref="ApplyShellCulling"/> と <see cref="ClearAll"/> は非対称です。前者は
+    /// <c>forceRenderingOff = true</c> を含むため、権限の無いカメラが呼ぶと他カメラで見えるべき物が
+    /// 消えます（fail-closed、危険）。後者は <c>false</c> しか書かないため、権限の無いカメラが呼んでも
+    /// 実害はありません（fail-open、安全）。呼び出し側（RadialGlobalRenderSystem）はこの非対称性に
+    /// 従い、権限の無いカメラには常に <see cref="ClearAll"/> 側を呼ばせます
+    /// （前フレームの通常カメラの判定がそのまま残ることを防ぎます）。
     /// </para>
     /// </summary>
     public static class RadialCullingSystem
@@ -40,6 +47,7 @@ namespace ScaleSpace.Render
         /// <summary>
         /// 指定カメラについて、ベイク済み静的Entryの near/far 厳密シェル判定を適用します。
         /// <see cref="RadialGlobalRenderSystem"/> が cullingMatrix 補正（第1層）と同じタイミングで呼びます。
+        /// 呼んでよいのは <see cref="RadialWarpSource.ApplyShellCulling"/> が true のカメラだけです。
         /// </summary>
         public static void ApplyShellCulling(Camera camera, RadialCamera driver)
         {
@@ -84,7 +92,7 @@ namespace ScaleSpace.Render
 
         /// <summary>
         /// このシステムが操作した全 Renderer の forceRenderingOff を解除します。
-        /// シーン変更時やテストの後始末で呼びます。
+        /// シェルカリング権限を持たないカメラの描画直前、シーン変更時、テストの後始末で呼びます。
         /// </summary>
         public static void ClearAll()
         {

@@ -22,38 +22,51 @@ namespace Omni.Editor.SceneViewRadial
             RadialGlobalRenderSystem.SceneViewDriverProvider = ResolveDriver;
         }
 
-        private static RadialCamera ResolveDriver(Camera camera)
+        private static RadialWarpSource ResolveDriver(Camera camera)
         {
             if (camera == null || camera.cameraType != CameraType.SceneView)
-                return null;
+                return RadialWarpSource.None;
 
-            if (Application.isPlaying)
-                return null;
+            // Play 中は Game カメラと Scene View が同一フレーム内で両方描画されるため、
+            // カメラ非依存グローバルである Renderer.forceRenderingOff を Scene View が触ると
+            // Game View の描画を壊しうる。Scene View はカメラ単位にスコープされる
+            // cullingMatrix だけを使い、シェルカリングは実カメラ（RadialCamera を自身に持つ側）へ譲る。
+            // ※ 以前はここで Application.isPlaying を見て丸ごと return しており、Play 中だけ
+            //    UI（放射レンダリング/基準カメラ）と実際の描画が乖離していた。ガードを戻さないこと。
+            bool allowShellCulling = !Application.isPlaying;
 
             SceneView sceneView = SceneView.currentDrawingSceneView;
             if (sceneView == null || sceneView.camera != camera)
-                return null;
+                return RadialWarpSource.None;
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
-            if (state == null) return null;
+            if (state == null) return RadialWarpSource.None;
 
             // 放射レンダリング OFF → ワープなし
-            if (!state.RadialRenderingEnabled) return null;
+            if (!state.RadialRenderingEnabled) return RadialWarpSource.None;
 
             if (state.UseGameCameraAsWarpCenter)
             {
-                // 基準カメラの RadialCamera を返す
+                // 基準カメラの RadialCamera を返す。基準カメラの位置は描画中の Scene View
+                // カメラ自身の位置とは一致しないため、カリング行列の上書きは行わない
+                // （RadialGlobalWarpSourceRegistry の外部観察カメラと同じ理由。
+                // シェルカリングも同じ理由でスキップする）。
                 Camera warpCam = state.WarpCameraOverride;
-                if (warpCam != null && warpCam.TryGetComponent(out RadialCamera driver) && driver.enabled)
-                    return driver;
+                if (warpCam != null && warpCam.TryGetComponent(out RadialCamera overrideDriver) && overrideDriver.enabled)
+                    return RadialWarpSource.Observer(overrideDriver);
 
                 // WarpCameraOverride が無効ならランク付けから解決
-                return LogicalWarpCameraSelection.ResolveRadialCamera(state);
+                return RadialWarpSource.Observer(LogicalWarpCameraSelection.ResolveRadialCamera(state));
             }
 
             // SceneView カメラ自身が中心 → 隠しアンカーを追従させる
-            var settings = OmniEditorSettings.instance.DefaultRadialSettings;
-            return RadialGlobalEditorAnchor.Update(camera.transform.position, settings);
+            // （ワープ中心＝描画中カメラ自身の位置なので、カリング行列の上書きは妥当。
+            // ただしシェルカリングは Edit モード限定で、Play 中は Game カメラへ譲る）。
+            // カーブは LogicalWarpCameraSelection.ResolveSceneViewCurve に一元化されている
+            // （グリッド・ステータス表示と同じ判定。以前はここだけ常に既定値を使っていて食い違っていた）。
+            var settings = LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
+            RadialCamera anchorDriver = RadialGlobalEditorAnchor.Update(camera.transform.position, settings);
+            return RadialWarpSource.SelfCentered(anchorDriver, allowShellCulling);
         }
     }
 }

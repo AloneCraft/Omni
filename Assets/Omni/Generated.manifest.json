@@ -9,8 +9,22 @@
             "sourceName": ""
         },
         {
+            "path": "Assets/Omni/Generated/Bake/LogicalTransform.RadialBake.asset",
+            "guid": "7da268f05b50e4444b9be5e060259a05",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Omni/Generated/Bake/OasisScene.RadialBake.asset",
             "guid": "c50ded6f9966bd541aedcb4b63eb5767",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Omni/Generated/Bake/TerminalScene.RadialBake.asset",
+            "guid": "2235e74888b74ab4c8beac5b8eb49018",
             "sourceGuid": "",
             "sourceLocalId": 0,
             "sourceName": ""
@@ -1621,9 +1635,9 @@
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/MainRoom_ShadowCaster_Materials/Shadow_Caster.mat",
             "guid": "286760f1040f3fb408b14fa4f0dde11c",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "3b54daf8e181d824ba0ce02ad07b3bda",
+            "sourceLocalId": 244894395322123825,
+            "sourceName": "Shadow Caster"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/SubRoom_Collider_Materials/Metal_A.mat",
@@ -1638,6 +1652,13 @@
             "sourceGuid": "e06817da454743a4bac28c1f2c8e91ad",
             "sourceLocalId": 3069082147569485441,
             "sourceName": "Ceiling"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/SubRoom_Mesh_Materials/UV_Test.mat",
+            "guid": "fc10b9b0dc8b20d45917c63aa95ca663",
+            "sourceGuid": "e06817da454743a4bac28c1f2c8e91ad",
+            "sourceLocalId": -6774720579411004277,
+            "sourceName": "UV_Test"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/SubRoom_ShadowCaster_Materials/UV_Test.mat",
@@ -1792,6 +1813,13 @@
             "sourceGuid": "c93734909aec5b1489413b74d10a973e",
             "sourceLocalId": 1285123977670061384,
             "sourceName": "Mat1"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Props/Meshes/UnityMaterialBall_Mesh_Materials/Mat2.mat",
+            "guid": "07fda996c758a7b4baa7ca6df78254ad",
+            "sourceGuid": "c93734909aec5b1489413b74d10a973e",
+            "sourceLocalId": 7569220750866248641,
+            "sourceName": "Mat2"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/VFX/Materials/HexagonHologram_Mat.mat",

@@ -116,11 +116,27 @@ namespace ScaleSpace.Render
 
         /// <summary>
         /// RadialCamera を自身に持たないカメラ（Scene View 等）へワープ元の
-        /// <see cref="RadialCamera"/> を供給するオプションのフックです。
-        /// null を返したカメラはワープ設定を行いません。Editor 側
-        /// （RadialGlobalEditorDriver）から設定されます。
+        /// <see cref="RadialWarpSource"/> を供給するオプションのフックです。
+        /// Driver が無い（<see cref="RadialWarpSource.HasDriver"/> が false の）場合は
+        /// ワープ設定を行いません。Editor 側（RadialGlobalEditorDriver）から設定されます。
+        /// <para>
+        /// <see cref="RadialWarpSource.ApplyCullingMatrixOverride"/> は、返した Driver の位置が
+        /// 描画中カメラ自身の位置と一致する（＝カリング行列の near/far 逆写像がそのカメラ基準で
+        /// 幾何的に妥当な）場合だけ true にしてください。基準カメラを切り替えて別カメラの
+        /// RadialCamera を借りる場合など、Driver の位置が描画中カメラと異なるときは
+        /// <see cref="RadialGlobalWarpSourceRegistry"/> の外部観察カメラと同じ理由で false に
+        /// する必要があります（過剰カリングの原因になるため）。
+        /// </para>
+        /// <para>
+        /// <see cref="RadialWarpSource.ApplyShellCulling"/> はさらに厳しい条件です。
+        /// <see cref="Renderer.forceRenderingOff"/> はカメラ非依存のグローバルなフラグなので、
+        /// Play モード中のように Game カメラと Scene View が同一フレーム内で両方描画される状況では、
+        /// Scene View 側がこれを true にしてはいけません（Game カメラのシェルカリング結果を
+        /// 毎フレーム打ち消してしまいます）。Play 中の Scene View はシェルカリングを実カメラへ
+        /// 譲り、cullingMatrix の上書きだけを行ってください。
+        /// </para>
         /// </summary>
-        public static Func<Camera, RadialCamera> SceneViewDriverProvider;
+        public static Func<Camera, RadialWarpSource> SceneViewDriverProvider;
 
         /// <summary>
         /// 現在の変形対象 Renderer 一覧（自動収集結果）です。
@@ -485,14 +501,18 @@ namespace ScaleSpace.Render
             //      「カメラAの投影を適用した世界をカメラBから観察する」ための対応付け）
             //   3. Editor が供給する Scene View 用ドライバ（ActiveScaleCamera）
             // いずれも無ければ何もしません（干渉しない）。
-            bool applyCullingMatrixOverride = true;
-            RadialCamera driver = camera.GetComponent<RadialCamera>();
-            if (driver == null || !driver.enabled)
+            RadialCamera ownDriver = camera.GetComponent<RadialCamera>();
+            RadialWarpSource source = ownDriver != null && ownDriver.enabled
+                ? RadialWarpSource.Owner(ownDriver)
+                : RadialWarpSource.None;
+
+            if (!source.HasDriver)
             {
-                if (!RadialGlobalWarpSourceRegistry.TryResolve(
-                        camera, out driver, out applyCullingMatrixOverride))
+                if (!RadialGlobalWarpSourceRegistry.TryResolve(camera, out source))
                 {
-                    driver = SceneViewDriverProvider?.Invoke(camera);
+                    source = SceneViewDriverProvider != null
+                        ? SceneViewDriverProvider(camera)
+                        : RadialWarpSource.None;
                 }
             }
 
@@ -503,16 +523,16 @@ namespace ScaleSpace.Render
             // 既定値のままワープします。さらに MPB と Shader.SetGlobal* に前回書いた値は
             // 誰も消してくれません。したがって無効化は「書かない」では実現できず、
             // 恒等値を能動的に配布するしかありません。
-            bool identity = !WarpEnabled || driver == null;
+            bool identity = !WarpEnabled || !source.HasDriver;
 
             WarpParameters parameters;
             if (identity)
             {
                 RestoreCullingMatrix(camera);
 
-                // ApplyShellCulling は forceRenderingOff を書きっぱなしで自動復元しません。
-                // 呼ぶのをやめるだけだと、最後に true を書かれた Renderer が
-                // 消えたまま永久に残ります。
+                // ClearAll は forceRenderingOff = false しか書かない fail-open な操作です。
+                // シェルカリング権限を持たないカメラも含め、ここは常に呼びます。呼ぶのをやめる
+                // だけだと、最後に true を書かれた Renderer が消えたまま永久に残ります。
                 RadialCullingSystem.ClearAll();
 
                 Vector3 camPos = camera.transform.position;
@@ -529,17 +549,30 @@ namespace ScaleSpace.Render
             }
             else
             {
-                // 外部観察カメラでは、観察カメラの near/far をドライバのカーブで逆写像しても
-                // 幾何的な意味が無く、過剰カリングの原因になるだけなので上書きしません。
-                // 第2層（ベイク済みBoundsによる厳密シェル判定）も同じ理由で一緒にスキップします。
-                if (applyCullingMatrixOverride)
+                RadialCamera driver = source.Driver;
+
+                // cullingMatrix は camera.cullingMatrix でカメラごとにスコープされるため、
+                // ワープ中心が描画中カメラ自身の位置と一致してさえいれば上書きしてよい。
+                if (source.ApplyCullingMatrixOverride)
                 {
                     UpdateCullingMatrix(camera, driver);
-                    RadialCullingSystem.ApplyShellCulling(camera, driver);
                 }
                 else
                 {
                     RestoreCullingMatrix(camera);
+                }
+
+                // forceRenderingOff はカメラ非依存のグローバルなので、権限を持つカメラだけが
+                // true を適用する。権限の無いカメラは「隠さない」側（fail-open）へ倒す。
+                // false を書くことは他カメラの描画欠損を絶対に生まない（次に権限を持つカメラが
+                // 自分の描画直前に再適用するため）。
+                if (source.ApplyShellCulling)
+                {
+                    RadialCullingSystem.ApplyShellCulling(camera, driver);
+                }
+                else
+                {
+                    RadialCullingSystem.ClearAll();
                 }
 
                 Vector3 pos = driver.transform.position;

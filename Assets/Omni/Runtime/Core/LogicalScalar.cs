@@ -3,88 +3,88 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// ˆÊ’uEƒXƒP[ƒ‹—p‚ÌŒÅ’è¬”“_”i•„†•t‚«2‚Ì•â”j‚Å‚·B
-    /// ‘ƒrƒbƒg”‚Í<see cref="LogicalPrecision.TotalBits"/>A¬”•”‚Í
-    /// <see cref="LogicalPrecision.FractionalBits"/>‚ÅA”’l = SignedRawInteger / 2^FractionalBitsA
-    /// ”ÍˆÍ‚ÍŠT‚Ë }2^<see cref="LogicalPrecision.IntegerBits"/> ‚Å‚·
-    /// iŠù’è‚Í 256 ƒrƒbƒg‚Ì Q127.128 ‚ÅA”ÍˆÍ }1.7e38E•ª‰ð”\ 2^-128jB
-    /// \¬‚Í Project Settings > ScaleSpace ‚Å•ÏX‚Å‚«‚Ü‚·BScaleSpace‚Ì˜_—Position/Scale‚ÅŽg‚¤
-    /// ‹¤’ÊScalarŒ^‚Å‚·iPosition‚ÆScale‚ÌˆÓ–¡Ž©‘Ì‚Í<see cref="LogicalPosition3"/>‚Æ
-    /// <see cref="LogicalFactor3"/>‚Å•ª—£‚µ‚Ü‚·jB
-    /// Silent Wraparound / Silent Clamp‚Ís‚í‚¸AOverflow‚ª‹N‚«“¾‚é‰‰ŽZ‚Í‚·‚×‚ÄTry API‚Å‚·B
+    /// ï¿½Ê’uï¿½Eï¿½Xï¿½Pï¿½[ï¿½ï¿½ï¿½pï¿½ÌŒÅ’è¬ï¿½ï¿½ï¿½_ï¿½ï¿½ï¿½iï¿½ï¿½ï¿½ï¿½ï¿½tï¿½ï¿½2ï¿½Ì•â”ï¿½jï¿½Å‚ï¿½ï¿½B
+    /// ï¿½ï¿½ï¿½rï¿½bï¿½gï¿½ï¿½ï¿½ï¿½<see cref="LogicalPrecision.TotalBits"/>ï¿½Aï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+    /// <see cref="LogicalPrecision.FractionalBits"/>ï¿½ÅAï¿½ï¿½ï¿½l = SignedRawInteger / 2^FractionalBitsï¿½A
+    /// ï¿½ÍˆÍ‚ÍŠTï¿½ï¿½ ï¿½}2^<see cref="LogicalPrecision.IntegerBits"/> ï¿½Å‚ï¿½
+    /// ï¿½iï¿½ï¿½ï¿½ï¿½ï¿½ 256 ï¿½rï¿½bï¿½gï¿½ï¿½ Q127.128 ï¿½ÅAï¿½Íˆï¿½ ï¿½}1.7e38ï¿½Eï¿½ï¿½ï¿½ï¿½\ 2^-128ï¿½jï¿½B
+    /// ï¿½\ï¿½ï¿½ï¿½ï¿½ Project Settings > ScaleSpace ï¿½Å•ÏXï¿½Å‚ï¿½ï¿½Ü‚ï¿½ï¿½BScaleSpaceï¿½Ì˜_ï¿½ï¿½Position/Scaleï¿½ÅŽgï¿½ï¿½
+    /// ï¿½ï¿½ï¿½ï¿½Scalarï¿½^ï¿½Å‚ï¿½ï¿½iPositionï¿½ï¿½Scaleï¿½ÌˆÓ–ï¿½ï¿½ï¿½ï¿½Ì‚ï¿½<see cref="LogicalPosition3"/>ï¿½ï¿½
+    /// <see cref="LogicalFactor3"/>ï¿½Å•ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½jï¿½B
+    /// Silent Wraparound / Silent Clampï¿½Ísï¿½í‚¸ï¿½AOverflowï¿½ï¿½ï¿½Nï¿½ï¿½ï¿½ï¿½ï¿½é‰‰ï¿½Zï¿½Í‚ï¿½ï¿½×‚ï¿½Try APIï¿½Å‚ï¿½ï¿½B
     /// </summary>
     public readonly struct LogicalScalar : IEquatable<LogicalScalar>, IComparable<LogicalScalar>
     {
-        /// <summary>¬”•”‚Ìƒrƒbƒg”‚Å‚·B</summary>
+        /// <summary>ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ìƒrï¿½bï¿½gï¿½ï¿½ï¿½Å‚ï¿½ï¿½B</summary>
         public const int FractionalBits = LogicalPrecision.FractionalBits;
 
-        /// <summary>2^FractionalBitsBRaw ‚ÆŽÀ”’l‚ÌŠ·ŽZŒW”‚Å‚·B</summary>
+        /// <summary>2^FractionalBitsï¿½BRaw ï¿½ÆŽï¿½ï¿½ï¿½ï¿½lï¿½ÌŠï¿½ï¿½Zï¿½Wï¿½ï¿½ï¿½Å‚ï¿½ï¿½B</summary>
         private static readonly double TwoPowFractionalBits = LogicalBitUtility.PowerOfTwo(FractionalBits);
 
-        // Newton-Raphson‹t”‚Ì‰Šú‹ßŽ—‚Í‚×‚«æ2‚Ì‘e‚¢„’èiŒë·Å‘å‚ÅŒW”2j‚Ì‚½‚ßA
-        // “ñŽŸŽû‘©‰º‚Å‚ÌÅˆ«ƒP[ƒXi|value|‚ª‚×‚«æ2‹«ŠE‚Ì‚¿‚å‚¤‚Ç1ULPŽè‘Oj‚Å‚à
-        // 2^-(2*FractionalBits)¸“x‚ÖŠmŽÀ‚ÉŽû‘©‚³‚¹‚é•K—v‚ª‚ ‚éB
-        // “±o: |e_0|=1-2^-F ‚Ì‚Æ‚« |e_0|^(2^n) < 2^-2F ‚É•K—v‚È n ‚ÍŠT‚Ë F + log2(F) + 1
-        //iŠù’è‚Ì F=128 ‚Å‚Í 136jBˆÀ‘Sƒ}[ƒWƒ“‚ðŒ©‚Ä F=128 ‚Å 160 ‰ñ‚É‚È‚é‚æ‚¤Žæ‚éB
+        // Newton-Raphsonï¿½tï¿½ï¿½ï¿½Ìï¿½ï¿½ï¿½ï¿½ßŽï¿½ï¿½Í‚×‚ï¿½ï¿½ï¿½2ï¿½Ì‘eï¿½ï¿½ï¿½ï¿½ï¿½ï¿½iï¿½ë·ï¿½Å‘ï¿½ÅŒWï¿½ï¿½2ï¿½jï¿½Ì‚ï¿½ï¿½ßA
+        // ï¿½ñŽŸŽï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Å‚ÌÅˆï¿½ï¿½Pï¿½[ï¿½Xï¿½i|value|ï¿½ï¿½ï¿½×‚ï¿½ï¿½ï¿½2ï¿½ï¿½ï¿½Eï¿½Ì‚ï¿½ï¿½å‚¤ï¿½ï¿½1ULPï¿½ï¿½Oï¿½jï¿½Å‚ï¿½
+        // 2^-(2*FractionalBits)ï¿½ï¿½ï¿½xï¿½ÖŠmï¿½ï¿½ï¿½ÉŽï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Kï¿½vï¿½ï¿½ï¿½ï¿½ï¿½ï¿½B
+        // ï¿½ï¿½ï¿½o: |e_0|=1-2^-F ï¿½Ì‚Æ‚ï¿½ |e_0|^(2^n) < 2^-2F ï¿½É•Kï¿½vï¿½ï¿½ n ï¿½ÍŠTï¿½ï¿½ F + log2(F) + 1
+        //ï¿½iï¿½ï¿½ï¿½ï¿½ï¿½ F=128 ï¿½Å‚ï¿½ 136ï¿½jï¿½Bï¿½ï¿½ï¿½Sï¿½}ï¿½[ï¿½Wï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ F=128 ï¿½ï¿½ 160 ï¿½ï¿½É‚È‚ï¿½æ‚¤ï¿½ï¿½ï¿½B
         private static readonly int ReciprocalIterationCount = IterationCount(160);
 
-        // rsqrt‚Ì‰Šú‹ßŽ—i‚×‚«æ2AŒë·Å‘å‚ÅŒW”sqrt(2)j‚ÍTryReciprocal‚æ‚è‘e‚­‚È‚¢
-        // Œ©Ï‚à‚è‚¾‚ªAŽû‘©—¦‚ÌŠÛ‚ßŒë·’~Ï‚ðˆÀ‘S‘¤‚ÉŒ©‚Ä‹t”‚Æ“¯‚¶‹K–Í‚Ì”½•œ‰ñ”‚É‚·‚éB
+        // rsqrtï¿½Ìï¿½ï¿½ï¿½ï¿½ßŽï¿½ï¿½iï¿½×‚ï¿½ï¿½ï¿½2ï¿½Aï¿½ë·ï¿½Å‘ï¿½ÅŒWï¿½ï¿½sqrt(2)ï¿½jï¿½ï¿½TryReciprocalï¿½ï¿½ï¿½eï¿½ï¿½ï¿½È‚ï¿½
+        // ï¿½ï¿½ï¿½Ï‚ï¿½ï¿½è‚¾ï¿½ï¿½ï¿½Aï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ÌŠÛ‚ßŒë·ï¿½~ï¿½Ï‚ï¿½ï¿½ï¿½ï¿½Sï¿½ï¿½ï¿½ÉŒï¿½ï¿½Ä‹tï¿½ï¿½ï¿½Æ“ï¿½ï¿½ï¿½ï¿½Kï¿½Í‚Ì”ï¿½ï¿½ï¿½ï¿½ñ”‚É‚ï¿½ï¿½ï¿½B
         private static readonly int ReciprocalSqrtIterationCount = IterationCount(200);
 
-        /// <summary>‚±‚Ì’l‚Ì¶‚Ì<see cref="LogicalPrecision.TotalBits"/>ƒrƒbƒg2‚Ì•â”•\Œ»‚Å‚·B</summary>
+        /// <summary>ï¿½ï¿½ï¿½Ì’lï¿½Ìï¿½ï¿½ï¿½<see cref="LogicalPrecision.TotalBits"/>ï¿½rï¿½bï¿½g2ï¿½Ì•â”ï¿½\ï¿½ï¿½ï¿½Å‚ï¿½ï¿½B</summary>
         public readonly LogicalIntRaw Raw;
 
-        /// <summary>ƒ[ƒ’l‚Å‚·B</summary>
+        /// <summary>ï¿½[ï¿½ï¿½ï¿½lï¿½Å‚ï¿½ï¿½B</summary>
         public static readonly LogicalScalar Zero = new LogicalScalar(LogicalIntRaw.Zero);
 
-        /// <summary>1.0‚ð•\‚·’l‚Å‚·iRaw = 2^FractionalBitsjB</summary>
+        /// <summary>1.0ï¿½ï¿½\ï¿½ï¿½ï¿½lï¿½Å‚ï¿½ï¿½iRaw = 2^FractionalBitsï¿½jï¿½B</summary>
         public static readonly LogicalScalar One = PowerOfTwoScalar(FractionalBits);
 
-        /// <summary>2.0‚ð•\‚·’l‚Å‚·iRaw = 2^(FractionalBits+1)jB</summary>
+        /// <summary>2.0ï¿½ï¿½\ï¿½ï¿½ï¿½lï¿½Å‚ï¿½ï¿½iRaw = 2^(FractionalBits+1)ï¿½jï¿½B</summary>
         private static readonly LogicalScalar Two = PowerOfTwoScalar(FractionalBits + 1);
 
-        /// <summary>0.5‚ð•\‚·’l‚Å‚·iRaw = 2^(FractionalBits-1)jB</summary>
+        /// <summary>0.5ï¿½ï¿½\ï¿½ï¿½ï¿½lï¿½Å‚ï¿½ï¿½iRaw = 2^(FractionalBits-1)ï¿½jï¿½B</summary>
         private static readonly LogicalScalar Half = PowerOfTwoScalar(FractionalBits - 1);
 
-        /// <summary>1.5‚ð•\‚·’l‚Å‚·iRaw = 2^FractionalBits + 2^(FractionalBits-1)jB</summary>
+        /// <summary>1.5ï¿½ï¿½\ï¿½ï¿½ï¿½lï¿½Å‚ï¿½ï¿½iRaw = 2^FractionalBits + 2^(FractionalBits-1)ï¿½jï¿½B</summary>
         private static readonly LogicalScalar OneAndHalf = BuildOneAndHalf();
 
         /// <summary>
-        /// œŽZE‹t”E‹t•½•ûª‚ªŽg‚¦‚é‚©‚Ç‚¤‚©‚Å‚·B
+        /// ï¿½ï¿½ï¿½Zï¿½Eï¿½tï¿½ï¿½ï¿½Eï¿½tï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½gï¿½ï¿½ï¿½é‚©ï¿½Ç‚ï¿½ï¿½ï¿½ï¿½Å‚ï¿½ï¿½B
         /// <para>
-        /// Newton-Raphson”½•œ‚Í 2.0 ‚Æ 0.5 ‚Æ 1.5 ‚ð’è”‚Æ‚µ‚Ä•K—v‚Æ‚µ‚Ü‚·B
-        /// ¬”•”ƒrƒbƒg”‚ð‹É’[‚ÉŽæ‚é‚Æi<c>FractionalBits &gt; TotalBits-3</c> ‚Å 2.0 ‚ªA
-        /// <c>FractionalBits &lt; 1</c> ‚Å 0.5 ‚ªj‚±‚ê‚ç‚ª•\Œ»‚Å‚«‚¸A”½•œ‚ª”j’]‚µ‚Ü‚·B
-        /// –Ù‚Á‚ÄŒë‚Á‚½’l‚ð•Ô‚³‚È‚¢‚æ‚¤A‚»‚Ìê‡‚ÍœŽZŒn‚ÌAPI‚ð‚·‚×‚ÄŽ¸”s‚³‚¹‚Ü‚·B
-        /// Project Settings ‘¤‚Å‚à“¯‚¶ðŒ‚ðŽ–‘O‚ÉŒx‚µ‚Ü‚·B
+        /// Newton-Raphsonï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ 2.0 ï¿½ï¿½ 0.5 ï¿½ï¿½ 1.5 ï¿½ï¿½è”ï¿½Æ‚ï¿½ï¿½Ä•Kï¿½vï¿½Æ‚ï¿½ï¿½Ü‚ï¿½ï¿½B
+        /// ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½rï¿½bï¿½gï¿½ï¿½ï¿½ï¿½ï¿½É’[ï¿½ÉŽï¿½ï¿½Æi<c>FractionalBits &gt; TotalBits-3</c> ï¿½ï¿½ 2.0 ï¿½ï¿½ï¿½A
+        /// <c>FractionalBits &lt; 1</c> ï¿½ï¿½ 0.5 ï¿½ï¿½ï¿½jï¿½ï¿½ï¿½ï¿½ç‚ªï¿½\ï¿½ï¿½ï¿½Å‚ï¿½ï¿½ï¿½ï¿½Aï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½jï¿½]ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
+        /// ï¿½Ù‚ï¿½ï¿½ÄŒï¿½ï¿½ï¿½ï¿½ï¿½lï¿½ï¿½Ô‚ï¿½ï¿½È‚ï¿½ï¿½æ‚¤ï¿½Aï¿½ï¿½ï¿½Ìê‡ï¿½Íï¿½ï¿½Zï¿½nï¿½ï¿½APIï¿½ï¿½ï¿½ï¿½ï¿½×‚ÄŽï¿½ï¿½sï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
+        /// Project Settings ï¿½ï¿½ï¿½Å‚ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Oï¿½ÉŒxï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
         /// </para>
         /// </summary>
         public static bool IsDivisionSupported =>
             !Two.Raw.IsZero && !Half.Raw.IsZero && !OneAndHalf.Raw.IsZero;
 
-        /// <summary>•\Œ»‰Â”\‚ÈÅ‘å’li2^IntegerBits - 2^-FractionalBitsj‚Å‚·B</summary>
+        /// <summary>ï¿½\ï¿½ï¿½ï¿½Â”\ï¿½ÈÅ‘ï¿½lï¿½i2^IntegerBits - 2^-FractionalBitsï¿½jï¿½Å‚ï¿½ï¿½B</summary>
         public static readonly LogicalScalar MaxValue = new LogicalScalar(LogicalIntRaw.MaxValue);
 
-        /// <summary>•\Œ»‰Â”\‚ÈÅ¬’li-2^IntegerBitsj‚Å‚·B</summary>
+        /// <summary>ï¿½\ï¿½ï¿½ï¿½Â”\ï¿½ÈÅï¿½ï¿½lï¿½i-2^IntegerBitsï¿½jï¿½Å‚ï¿½ï¿½B</summary>
         public static readonly LogicalScalar MinValue = new LogicalScalar(LogicalIntRaw.MinValue);
 
         /// <summary>
-        /// ¶‚Ì<see cref="LogicalPrecision.TotalBits"/>ƒrƒbƒg•\Œ»‚©‚ç’l‚ð\’z‚µ‚Ü‚·B
+        /// ï¿½ï¿½ï¿½ï¿½<see cref="LogicalPrecision.TotalBits"/>ï¿½rï¿½bï¿½gï¿½\ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½lï¿½ï¿½ï¿½\ï¿½zï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
         /// </summary>
         public LogicalScalar(in LogicalIntRaw raw)
         {
             Raw = raw;
         }
 
-        /// <summary>‚±‚Ì’l‚ª•‰‚Å‚ ‚ê‚Îtrue‚Å‚·B</summary>
+        /// <summary>ï¿½ï¿½ï¿½Ì’lï¿½ï¿½ï¿½ï¿½ï¿½Å‚ï¿½ï¿½ï¿½ï¿½trueï¿½Å‚ï¿½ï¿½B</summary>
         public bool IsNegative => Raw.IsNegative;
 
-        /// <summary>‚±‚Ì’l‚ªƒ[ƒ‚Å‚ ‚ê‚Îtrue‚Å‚·B</summary>
+        /// <summary>ï¿½ï¿½ï¿½Ì’lï¿½ï¿½ï¿½[ï¿½ï¿½ï¿½Å‚ï¿½ï¿½ï¿½ï¿½trueï¿½Å‚ï¿½ï¿½B</summary>
         public bool IsZero => Raw.IsZero;
 
         /// <summary>
-        /// ‰ÁŽZ‚ðŽŽ‚Ý‚Ü‚·BŒ‹‰Ê‚ª•\Œ»”ÍˆÍ‚ð’´‚¦‚éê‡‚ÍŽ¸”s‚µ‚Ü‚·B
+        /// ï¿½ï¿½ï¿½Zï¿½ï¿½ï¿½ï¿½ï¿½Ý‚Ü‚ï¿½ï¿½Bï¿½ï¿½ï¿½Ê‚ï¿½ï¿½\ï¿½ï¿½ï¿½ÍˆÍ‚ð’´‚ï¿½ï¿½ï¿½ê‡ï¿½ÍŽï¿½ï¿½sï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
         /// </summary>
         public static bool TryAdd(in LogicalScalar left, in LogicalScalar right, out LogicalScalar result)
         {
@@ -99,7 +99,7 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// Œ¸ŽZ‚ðŽŽ‚Ý‚Ü‚·BŒ‹‰Ê‚ª•\Œ»”ÍˆÍ‚ð’´‚¦‚éê‡‚ÍŽ¸”s‚µ‚Ü‚·B
+        /// ï¿½ï¿½ï¿½Zï¿½ï¿½ï¿½ï¿½ï¿½Ý‚Ü‚ï¿½ï¿½Bï¿½ï¿½ï¿½Ê‚ï¿½ï¿½\ï¿½ï¿½ï¿½ÍˆÍ‚ð’´‚ï¿½ï¿½ï¿½ê‡ï¿½ÍŽï¿½ï¿½sï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
         /// </summary>
         public static bool TrySubtract(in LogicalScalar left, in LogicalScalar right, out LogicalScalar result)
         {
@@ -114,7 +114,7 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// •„†”½“]‚ðŽŽ‚Ý‚Ü‚·BMinValue‚Ì”½“]‚ÍŽ¸”s‚µ‚Ü‚·B
+        /// ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½]ï¿½ï¿½ï¿½ï¿½ï¿½Ý‚Ü‚ï¿½ï¿½BMinValueï¿½Ì”ï¿½ï¿½]ï¿½ÍŽï¿½ï¿½sï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
         /// </summary>
         public static bool TryNegate(in LogicalScalar value, out LogicalScalar result)
         {
@@ -129,8 +129,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// æŽZ‚ðŽŽ‚Ý‚Ü‚·BLogicalWideIntƒAƒLƒ…ƒ€ƒŒ[ƒ^‚ÅŒµ–§‚ÈÏ‚ðŒvŽZ‚µ‚Ä‚©‚ç
-        /// Å‹ßÚ‹ô”ŠÛ‚ß‚Å128ƒrƒbƒg‰EƒVƒtƒg‚µA•\Œ»”ÍˆÍ‚ð’´‚¦‚éê‡‚ÍŽ¸”s‚µ‚Ü‚·B
+        /// ï¿½ï¿½Zï¿½ï¿½ï¿½ï¿½ï¿½Ý‚Ü‚ï¿½ï¿½BLogicalWideIntï¿½Aï¿½Lï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½[ï¿½^ï¿½ÅŒï¿½ï¿½ï¿½ï¿½ÈÏ‚ï¿½ï¿½vï¿½Zï¿½ï¿½ï¿½Ä‚ï¿½ï¿½ï¿½
+        /// ï¿½Å‹ßÚ‹ï¿½ï¿½ï¿½ï¿½Û‚ß‚ï¿½128ï¿½rï¿½bï¿½gï¿½Eï¿½Vï¿½tï¿½gï¿½ï¿½ï¿½Aï¿½\ï¿½ï¿½ï¿½ÍˆÍ‚ð’´‚ï¿½ï¿½ï¿½ê‡ï¿½ÍŽï¿½ï¿½sï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
         /// </summary>
         public static bool TryMultiply(in LogicalScalar left, in LogicalScalar right, out LogicalScalar result)
         {
@@ -146,13 +146,13 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ‹t”i1/valuej‚ðŽŽ‚Ý‚Ü‚·BNewton-Raphson–@iy_(n+1) = y_n*(2 - value*y_n)j‚Å
-        /// œŽZ‚ðŽg‚í‚¸”½•œŽû‘©‚³‚¹‚Ü‚·Bvalue‚ªƒ[ƒA‚Ü‚½‚Í‹t”‚ª•\Œ»”ÍˆÍ‚ð’´‚¦‚éê‡‚Í
-        /// Ž¸”s‚µ‚Ü‚·B
+        /// ï¿½tï¿½ï¿½ï¿½i1/valueï¿½jï¿½ï¿½ï¿½ï¿½ï¿½Ý‚Ü‚ï¿½ï¿½BNewton-Raphsonï¿½@ï¿½iy_(n+1) = y_n*(2 - value*y_n)ï¿½jï¿½ï¿½
+        /// ï¿½ï¿½ï¿½Zï¿½ï¿½ï¿½gï¿½í‚¸ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½Bvalueï¿½ï¿½ï¿½[ï¿½ï¿½ï¿½Aï¿½Ü‚ï¿½ï¿½Í‹tï¿½ï¿½ï¿½ï¿½ï¿½\ï¿½ï¿½ï¿½ÍˆÍ‚ð’´‚ï¿½ï¿½ï¿½ê‡ï¿½ï¿½
+        /// ï¿½ï¿½ï¿½sï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
         /// </summary>
-        /// <param name="value">‹t”‚ð‹‚ß‚é’lB</param>
-        /// <param name="result">‹t”BŽ¸”sŽž‚Íƒ[ƒB</param>
-        /// <returns>value‚ª”ñƒ[ƒ‚©‚Â‹t”‚ª•\Œ»‰Â”\‚Èê‡‚ÍtrueB</returns>
+        /// <param name="value">ï¿½tï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ß‚ï¿½lï¿½B</param>
+        /// <param name="result">ï¿½tï¿½ï¿½ï¿½Bï¿½ï¿½ï¿½sï¿½ï¿½ï¿½Íƒ[ï¿½ï¿½ï¿½B</param>
+        /// <returns>valueï¿½ï¿½ï¿½ï¿½[ï¿½ï¿½ï¿½ï¿½ï¿½Â‹tï¿½ï¿½ï¿½ï¿½ï¿½\ï¿½ï¿½ï¿½Â”\ï¿½Èê‡ï¿½ï¿½trueï¿½B</returns>
         public static bool TryReciprocal(in LogicalScalar value, out LogicalScalar result)
         {
             result = Zero;
@@ -164,11 +164,11 @@ namespace Omni.Core
             bool negative = value.IsNegative;
             if (value.Raw.Equals(LogicalIntRaw.MinValue))
             {
-                // |MinValue|=2^IntegerBits‚ÍLogicalScalar‚Ì³‚Ì’l‚Æ‚µ‚Ä‚Í•\Œ»•s‰ÂiMaxValue‚Ì
-                // 1ULP’´jB‚»‚Ìƒrƒbƒgƒpƒ^[ƒ“‚ð‚»‚Ì‚Ü‚ÜLogicalScalar‚Æ‚µ‚Äˆµ‚¤‚Æ
-                //•„†‚ª•‰‚ÉÄ‰ðŽß‚³‚ê‚Ä‚µ‚Ü‚¢AˆÈ‰º‚ÌNewton-Raphson”½•œ‚Ìx*y‚Ì•„†‚ª
-                // ”½“]‚µ‚ÄŽû‘©‚µ‚È‚¢iŽÀ‘•Žž‚ÉŒŸo‚µ‚½ƒoƒOjB‚±‚Ì1“_‚¾‚¯‚Í‰ðÍ“I‚É
-                // Šù’m‚ÌŒµ–§‰ði‹t”=-2^-IntegerBitsARaw=-2j‚ð’¼Ú•Ô‚·B
+                // |MinValue|=2^IntegerBitsï¿½ï¿½LogicalScalarï¿½Ìï¿½ï¿½Ì’lï¿½Æ‚ï¿½ï¿½Ä‚Í•\ï¿½ï¿½ï¿½sï¿½ÂiMaxValueï¿½ï¿½
+                // 1ULPï¿½ï¿½ï¿½jï¿½Bï¿½ï¿½ï¿½Ìƒrï¿½bï¿½gï¿½pï¿½^ï¿½[ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ì‚Ü‚ï¿½LogicalScalarï¿½Æ‚ï¿½ï¿½Äˆï¿½ï¿½ï¿½ï¿½ï¿½
+                //ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ÉÄ‰ï¿½ï¿½ß‚ï¿½ï¿½ï¿½Ä‚ï¿½ï¿½Ü‚ï¿½ï¿½Aï¿½È‰ï¿½ï¿½ï¿½Newton-Raphsonï¿½ï¿½ï¿½ï¿½ï¿½ï¿½x*yï¿½Ì•ï¿½ï¿½ï¿½ï¿½ï¿½
+                // ï¿½ï¿½ï¿½]ï¿½ï¿½ï¿½ÄŽï¿½ï¿½ï¿½ï¿½ï¿½ï¿½È‚ï¿½ï¿½iï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ÉŒï¿½ï¿½oï¿½ï¿½ï¿½ï¿½ï¿½oï¿½Oï¿½jï¿½Bï¿½ï¿½ï¿½ï¿½1ï¿½_ï¿½ï¿½ï¿½ï¿½ï¿½Í‰ï¿½Í“Iï¿½ï¿½
+                // ï¿½ï¿½ï¿½mï¿½ÌŒï¿½ï¿½ï¿½ï¿½ï¿½ï¿½iï¿½tï¿½ï¿½=-2^-IntegerBitsï¿½ARaw=-2ï¿½jï¿½ð’¼Ú•Ô‚ï¿½ï¿½B
                 if (!LogicalBitUtility.TryBuildPositivePowerOfTwoRaw(1, out LogicalIntRaw rawTwo) ||
                     !LogicalIntRaw.TryNegate(rawTwo, out LogicalIntRaw minValueReciprocalRaw))
                 {
@@ -190,9 +190,9 @@ namespace Omni.Core
             }
 
             int highestBit = LogicalBitUtility.HighestSetBitPosition(magnitudeRaw);
-            // magnitude’l ? 2^(highestBit-F)iRaw‚Ì¬”“_ˆÊ’u‚ªbitF‚Å‚ ‚é‚½‚ßBF=FractionalBitsjB
-            // ‹t”‚ÌŠTŽZ y0 = 2^(F-highestBit) ‚ðRaw•\Œ»‚Å\’z‚·‚é:
-            //   y0‚Ì’l = 2^(F-highestBit) ‚È‚Ì‚Å y0.Raw = y0‚Ì’l * 2^F = 2^(2F-highestBit)B
+            // magnitudeï¿½l ? 2^(highestBit-F)ï¿½iRawï¿½Ìï¿½ï¿½ï¿½ï¿½_ï¿½Ê’uï¿½ï¿½bitFï¿½Å‚ï¿½ï¿½é‚½ï¿½ßBF=FractionalBitsï¿½jï¿½B
+            // ï¿½tï¿½ï¿½ï¿½ÌŠTï¿½Z y0 = 2^(F-highestBit) ï¿½ï¿½Rawï¿½\ï¿½ï¿½ï¿½Å\ï¿½zï¿½ï¿½ï¿½ï¿½:
+            //   y0ï¿½Ì’l = 2^(F-highestBit) ï¿½È‚Ì‚ï¿½ y0.Raw = y0ï¿½Ì’l * 2^F = 2^(2F-highestBit)ï¿½B
             int y0BitPosition = (2 * FractionalBits) - highestBit;
             if (!LogicalBitUtility.TryBuildPositivePowerOfTwoRaw(y0BitPosition, out LogicalIntRaw y0Raw))
             {
@@ -232,8 +232,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// œŽZileft / rightj‚ð<see cref="TryReciprocal"/>‚Æ<see cref="TryMultiply"/>‚Ì
-        /// ‡¬‚Æ‚µ‚ÄŽŽ‚Ý‚Ü‚·B
+        /// ï¿½ï¿½ï¿½Zï¿½ileft / rightï¿½jï¿½ï¿½<see cref="TryReciprocal"/>ï¿½ï¿½<see cref="TryMultiply"/>ï¿½ï¿½
+        /// ï¿½ï¿½ï¿½ï¿½ï¿½Æ‚ï¿½ï¿½ÄŽï¿½ï¿½Ý‚Ü‚ï¿½ï¿½B
         /// </summary>
         public static bool TryDivide(in LogicalScalar left, in LogicalScalar right, out LogicalScalar result)
         {
@@ -247,11 +247,11 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ‹t•½•ûªi1/sqrt(value)j‚ðŽŽ‚Ý‚Ü‚·BNewton-Raphson–@
-        /// iy_(n+1) = y_n*(1.5 - 0.5*value*y_n^2)j‚Å•½•ûªEœŽZ‚ðŽg‚í‚¸”½•œŽû‘©‚³‚¹‚Ü‚·B
-        /// Quaternion³‹K‰»ŒW”‚ÌŒvŽZ‚ÉŽg‚¤‚½‚ßAvaluei¬•ª“ñæ˜aj‚ÍLogicalRotationScalar‚Ì
-        /// ”ÍˆÍ(Å‘å–ñ2)‚ð’´‚¦“¾‚é’liÅ‘å16’ö“xj‚ðŽó‚¯Žæ‚ê‚é‚æ‚¤A‚±‚Ì\•ª‚È®”•”‚ðŽ‚Â
-        /// LogicalScalar‘¤‚ÉŽÀ‘•‚µ‚Ü‚·Bvalue‚ªƒ[ƒ‚Ü‚½‚Í•‰‚Ìê‡‚ÍŽ¸”s‚µ‚Ü‚·B
+        /// ï¿½tï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½i1/sqrt(value)ï¿½jï¿½ï¿½ï¿½ï¿½ï¿½Ý‚Ü‚ï¿½ï¿½BNewton-Raphsonï¿½@
+        /// ï¿½iy_(n+1) = y_n*(1.5 - 0.5*value*y_n^2)ï¿½jï¿½Å•ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Eï¿½ï¿½ï¿½Zï¿½ï¿½ï¿½gï¿½í‚¸ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
+        /// Quaternionï¿½ï¿½ï¿½Kï¿½ï¿½ï¿½Wï¿½ï¿½ï¿½ÌŒvï¿½Zï¿½ÉŽgï¿½ï¿½ï¿½ï¿½ï¿½ßAvalueï¿½iï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½aï¿½jï¿½ï¿½LogicalRotationScalarï¿½ï¿½
+        /// ï¿½Íˆï¿½(ï¿½Å‘ï¿½ï¿½2)ï¿½ð’´‚ï¿½ï¿½ï¿½ï¿½ï¿½lï¿½iï¿½Å‘ï¿½16ï¿½ï¿½ï¿½xï¿½jï¿½ï¿½ï¿½ó‚¯Žï¿½ï¿½ï¿½æ‚¤ï¿½Aï¿½ï¿½ï¿½Ì\ï¿½ï¿½ï¿½Èï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+        /// LogicalScalarï¿½ï¿½ï¿½ÉŽï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½Bvalueï¿½ï¿½ï¿½[ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½Í•ï¿½ï¿½Ìê‡ï¿½ÍŽï¿½ï¿½sï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
         /// </summary>
         public static bool TryReciprocalSqrt(in LogicalScalar value, out LogicalScalar result)
         {
@@ -306,9 +306,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// double‚©‚ç‚Ì•ÏŠ·‚ðŽŽ‚Ý‚Ü‚·BNaN/InfinityA‚Ü‚½‚Í•\Œ»”ÍˆÍŠO‚Ì’l‚ÍŽ¸”s‚µ‚Ü‚·B
-        /// ”ñ³‹K‰»”i|value| &lt; 2^-1074j‚ÍLogicalScalar‚Ì•ª‰ð”\(2^-128)‚æ‚è
-        /// ‚Í‚é‚©‚É¬‚³‚¢‚½‚ßƒ[ƒ‚ÖŠÛ‚ß‚ç‚ê‚Ü‚·B
+        /// doubleï¿½ï¿½ï¿½ï¿½Ì•ÏŠï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ý‚Ü‚ï¿½ï¿½BNaN/Infinityï¿½Aï¿½Ü‚ï¿½ï¿½Í•\ï¿½ï¿½ï¿½ÍˆÍŠOï¿½Ì’lï¿½ÍŽï¿½ï¿½sï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
+        /// ï¿½ñ³‹Kï¿½ï¿½ï¿½ï¿½ï¿½i|value| &lt; 2^-1074ï¿½jï¿½ï¿½LogicalScalarï¿½Ì•ï¿½ï¿½ï¿½\(2^-128)ï¿½ï¿½ï¿½
+        /// ï¿½Í‚é‚©ï¿½Éï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ßƒ[ï¿½ï¿½ï¿½ÖŠÛ‚ß‚ï¿½ï¿½Ü‚ï¿½ï¿½B
         /// </summary>
         public static bool TryFromDouble(double value, out LogicalScalar result)
         {
@@ -332,12 +332,12 @@ namespace Omni.Core
 
             if (biasedExponent == 0)
             {
-                // ”ñ³‹K‰»”‚ÍLogicalScalar‚Ì•ª‰ð”\‚æ‚è—y‚©‚É¬‚³‚¢‚½‚ßƒ[ƒ‚ÖŠÛ‚ß‚éB
+                // ï¿½ñ³‹Kï¿½ï¿½ï¿½ï¿½ï¿½ï¿½LogicalScalarï¿½Ì•ï¿½ï¿½ï¿½\ï¿½ï¿½ï¿½yï¿½ï¿½ï¿½Éï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ßƒ[ï¿½ï¿½ï¿½ÖŠÛ‚ß‚ï¿½B
                 result = Zero;
                 return true;
             }
 
-            ulong significand = 0x10000000000000UL | (ulong)mantissaBits; // 53ƒrƒbƒgiˆÃ–Ù‚Ìæ“ª1ž‚Ýj
+            ulong significand = 0x10000000000000UL | (ulong)mantissaBits; // 53ï¿½rï¿½bï¿½gï¿½iï¿½Ã–Ù‚Ìæ“ª1ï¿½ï¿½ï¿½Ýj
             int unbiasedExponent = biasedExponent - 1023;
 
             // value = significand * 2^(unbiasedExponent-52)
@@ -378,9 +378,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// double‚Ö•ÏŠ·‚µ‚Ü‚·B‹‘å’l‚Å‚Í‰ºˆÊŒ…‚ªŠÛ‚ß‚ç‚ê‚Ü‚·B32ƒrƒbƒg‚¸‚Â•ªŠ„‚µ‚Ä
-        /// ‡¬‚·‚é‚±‚Æ‚ÅAulong‚©‚çdouble‚Ö‚Ì’¼ÚƒLƒƒƒXƒg‚É‚æ‚é¸“xŒ‡—Ž‚ð”ð‚¯‚Ü‚·
-        /// iulong‚Í64ƒrƒbƒg‘Sˆæ‚ðdouble‚Ì53ƒrƒbƒg‰¼”‚Öˆê“x‚ÉÚ‚¹‚ç‚ê‚È‚¢‚½‚ßjB
+        /// doubleï¿½Ö•ÏŠï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½Bï¿½ï¿½ï¿½ï¿½lï¿½Å‚Í‰ï¿½ï¿½ÊŒï¿½ï¿½ï¿½ï¿½Û‚ß‚ï¿½ï¿½Ü‚ï¿½ï¿½B32ï¿½rï¿½bï¿½gï¿½ï¿½ï¿½Â•ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+        /// ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½é‚±ï¿½Æ‚ÅAulongï¿½ï¿½ï¿½ï¿½doubleï¿½Ö‚Ì’ï¿½ï¿½ÚƒLï¿½ï¿½ï¿½Xï¿½gï¿½É‚ï¿½é¸ï¿½xï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½
+        /// ï¿½iulongï¿½ï¿½64ï¿½rï¿½bï¿½gï¿½Sï¿½ï¿½ï¿½doubleï¿½ï¿½53ï¿½rï¿½bï¿½gï¿½ï¿½ï¿½ï¿½ï¿½Öˆï¿½xï¿½ÉÚ‚ï¿½ï¿½ï¿½ï¿½È‚ï¿½ï¿½ï¿½ï¿½ßjï¿½B
         /// </summary>
         public double ToDouble()
         {
@@ -388,7 +388,7 @@ namespace Omni.Core
             LogicalIntRaw magnitude;
             if (Raw.Equals(LogicalIntRaw.MinValue))
             {
-                magnitude = LogicalIntRaw.MinValue; // Ž©ŒÈ”½“]‚Ì«Ž¿‚É‚æ‚èâ‘Î’l2^255‘Š“–‚Ìƒrƒbƒgƒpƒ^[ƒ“‚»‚Ì‚à‚Ì
+                magnitude = LogicalIntRaw.MinValue; // ï¿½ï¿½ï¿½È”ï¿½ï¿½]ï¿½Ìï¿½ï¿½ï¿½ï¿½É‚ï¿½ï¿½ï¿½Î’l2^255ï¿½ï¿½ï¿½ï¿½ï¿½Ìƒrï¿½bï¿½gï¿½pï¿½^ï¿½[ï¿½ï¿½ï¿½ï¿½ï¿½Ì‚ï¿½ï¿½ï¿½
             }
             else if (negative)
             {
@@ -406,9 +406,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// Raw = 2^<paramref name="rawBitPosition"/> ‚Ì’l‚ð\’z‚µ‚Ü‚·B
-        /// •\Œ»‚Å‚«‚È‚¢ƒrƒbƒgˆÊ’ui•„†ƒrƒbƒgˆÈãA‚Ü‚½‚Í•‰j‚Å‚Íƒ[ƒ‚ð•Ô‚µA
-        /// <see cref="IsDivisionSupported"/> ‚ª‚»‚ê‚ðŒŸo‚µ‚Ü‚·B
+        /// Raw = 2^<paramref name="rawBitPosition"/> ï¿½Ì’lï¿½ï¿½ï¿½\ï¿½zï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
+        /// ï¿½\ï¿½ï¿½ï¿½Å‚ï¿½ï¿½È‚ï¿½ï¿½rï¿½bï¿½gï¿½Ê’uï¿½iï¿½ï¿½ï¿½ï¿½ï¿½rï¿½bï¿½gï¿½Èï¿½Aï¿½Ü‚ï¿½ï¿½Í•ï¿½ï¿½jï¿½Å‚Íƒ[ï¿½ï¿½ï¿½ï¿½Ô‚ï¿½ï¿½A
+        /// <see cref="IsDivisionSupported"/> ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½oï¿½ï¿½ï¿½Ü‚ï¿½ï¿½B
         /// </summary>
         private static LogicalScalar PowerOfTwoScalar(int rawBitPosition)
         {
@@ -430,12 +430,12 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// Newton-Raphson”½•œ‚Ì‰ñ”‚ð¬”•”ƒrƒbƒg”‚©‚çŒˆ‚ß‚Ü‚·B
+        /// Newton-Raphsonï¿½ï¿½ï¿½ï¿½ï¿½Ì‰ñ”‚ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½rï¿½bï¿½gï¿½ï¿½ï¿½ï¿½ï¿½çŒˆï¿½ß‚Ü‚ï¿½ï¿½B
         /// <para>
-        /// <paramref name="countAtDefaultFractionalBits"/> ‚ÍŠù’è‚Ì¬”•”128ƒrƒbƒg‚Å‚ÌŽÀÑ’l‚ÅA
-        /// ‚»‚±‚©‚çüŒ`‚ÉLk‚³‚¹‚Ü‚·B‰Á‚¦‚Ä—˜_‰ºŒÀiF + log2(F) + —]—Tj‚ð•K‚¸ã‰ñ‚ç‚¹‚Ü‚·B
-        /// ”½•œ‰ñ”‚ðŠù’èÝ’è‚Å•Ï‚¦‚È‚¢‚Ì‚ÍAŽû‘©Œã‚Ì1ULPU“®‚ª”½•œ‰ñ”‚Ì‹ôŠï‚Å
-        /// Œ»‚ê‚¤‚é‚½‚ß‚Å‚·iŠù’èÝ’è‚Å‚ÌŒ‹‰Ê‚Íƒrƒbƒg’PˆÊ‚Å]—ˆ‚Æˆê’v‚³‚¹‚Ü‚·jB
+        /// <paramref name="countAtDefaultFractionalBits"/> ï¿½ÍŠï¿½ï¿½ï¿½Ìï¿½ï¿½ï¿½ï¿½ï¿½128ï¿½rï¿½bï¿½gï¿½Å‚ÌŽï¿½ï¿½Ñ’lï¿½ÅA
+        /// ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½`ï¿½ÉLï¿½kï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½Bï¿½ï¿½ï¿½ï¿½ï¿½Ä—ï¿½ï¿½_ï¿½ï¿½ï¿½ï¿½ï¿½iF + log2(F) + ï¿½]ï¿½Tï¿½jï¿½ï¿½Kï¿½ï¿½ï¿½ï¿½ï¿½ç‚¹ï¿½Ü‚ï¿½ï¿½B
+        /// ï¿½ï¿½ï¿½ï¿½ï¿½ñ”‚ï¿½ï¿½ï¿½ï¿½ï¿½Ý’ï¿½Å•Ï‚ï¿½ï¿½È‚ï¿½ï¿½Ì‚ÍAï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½1ULPï¿½Uï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ñ”‚Ì‹ï¿½ï¿½ï¿½
+        /// ï¿½ï¿½ï¿½ê‚¤ï¿½é‚½ï¿½ß‚Å‚ï¿½ï¿½iï¿½ï¿½ï¿½ï¿½Ý’ï¿½Å‚ÌŒï¿½ï¿½Ê‚Íƒrï¿½bï¿½gï¿½Pï¿½Ê‚Å]ï¿½ï¿½ï¿½Æˆï¿½vï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½jï¿½B
         /// </para>
         /// </summary>
         private static int IterationCount(int countAtDefaultFractionalBits)
@@ -480,22 +480,204 @@ namespace Omni.Core
         /// <inheritdoc/>
         public override string ToString() => ToDouble().ToString("G17");
 
-        /// <summary>2‚Â‚Ì’l‚ª“™‚µ‚¢ê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>
+        /// ä»»æ„ç²¾åº¦ã®10é€²æ–‡å­—åˆ—ã¸åŽ³å¯†ã«å¤‰æ›ã—ã¾ã™ï¼ˆdoubleã‚’çµŒç”±ã—ã¾ã›ã‚“ï¼‰ã€‚
+        /// 2é€²å°æ•°ã¯å¿…ãšæœ‰é™æ¡ã®10é€²å°æ•°ã«ãªã‚‹ãŸã‚ã€æœ€å¤§ã§ã‚‚<see cref="FractionalBits"/>æ¡ã§
+        /// å®Œå…¨ã«è¡¨ç¾ã§ãã¾ã™ï¼ˆãã‚Œä»¥ä¸Šã®æ¡ã¯æœ«å°¾ã‚¼ãƒ­ãªã®ã§å‡ºåŠ›ã—ã¾ã›ã‚“ï¼‰ã€‚
+        /// Inspectorç­‰ã§ã“ã®ãƒ—ãƒ­ã‚¸ã‚§ã‚¯ãƒˆè¨­å®šã®ãƒ•ãƒ«ç²¾åº¦ã‚’ç·¨é›†ãƒ»ç¢ºèªã™ã‚‹ãŸã‚ã«ä½¿ã„ã¾ã™ã€‚
+        /// </summary>
+        public string ToExactString()
+        {
+            bool negative = Raw.IsNegative;
+            System.Numerics.BigInteger magnitude = System.Numerics.BigInteger.Abs(RawToBigInteger(Raw));
+
+            System.Numerics.BigInteger scale = System.Numerics.BigInteger.One << FractionalBits;
+            System.Numerics.BigInteger integerPart = magnitude / scale;
+            System.Numerics.BigInteger remainder = magnitude - (integerPart * scale);
+
+            var fractionalDigits = new System.Text.StringBuilder();
+            while (remainder != System.Numerics.BigInteger.Zero)
+            {
+                remainder *= 10;
+                System.Numerics.BigInteger digit = remainder / scale;
+                fractionalDigits.Append((char)('0' + (int)digit));
+                remainder -= digit * scale;
+            }
+
+            string sign = negative && (integerPart != System.Numerics.BigInteger.Zero || fractionalDigits.Length > 0)
+                ? "-"
+                : string.Empty;
+
+            return fractionalDigits.Length > 0
+                ? $"{sign}{integerPart}.{fractionalDigits}"
+                : $"{sign}{integerPart}";
+        }
+
+        /// <summary>
+        /// ä»»æ„ç²¾åº¦ã®10é€²æ–‡å­—åˆ—ã‹ã‚‰åŽ³å¯†ã«å¤‰æ›ã‚’è©¦ã¿ã¾ã™ï¼ˆdoubleã‚’çµŒç”±ã—ã¾ã›ã‚“ï¼‰ã€‚
+        /// æ•´æ•°éƒ¨ãƒ»å°æ•°éƒ¨ã‚’åˆã‚ã›ãŸæ¡æ•°ãŒã“ã®ãƒ—ãƒ­ã‚¸ã‚§ã‚¯ãƒˆè¨­å®šã®è¡¨ç¾ç¯„å›²ãƒ»åˆ†è§£èƒ½ã‚’
+        /// è¶…ãˆã‚‹å ´åˆã¯å¤±æ•—ã—ã€ç›´å‰ã®å€¤ã‚’ä¿æŒã—ã¾ã™ï¼ˆã“ã®APIå…¨ä½“ã®å¤±æ•—æ–¹é‡ã«åˆã‚ã›ã¦ã„ã¾ã™ï¼‰ã€‚
+        /// </summary>
+        /// <param name="text">"-123.456" ã®ã‚ˆã†ãª10é€²æ–‡å­—åˆ—ã€‚</param>
+        /// <param name="result">å¤‰æ›çµæžœã€‚å¤±æ•—æ™‚ã¯Zeroã€‚</param>
+        /// <returns>å¤‰æ›ã«æˆåŠŸã—ãŸå ´åˆã¯trueã€‚</returns>
+        public static bool TryParseExact(string text, out LogicalScalar result)
+        {
+            result = Zero;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return false;
+            }
+
+            text = text.Trim();
+
+            bool negative = false;
+            int start = 0;
+            if (text[0] == '+' || text[0] == '-')
+            {
+                negative = text[0] == '-';
+                start = 1;
+            }
+
+            int dot = text.IndexOf('.', start);
+            string integerDigits = dot >= 0 ? text[start..dot] : text[start..];
+            string fractionalDigits = dot >= 0 ? text[(dot + 1)..] : string.Empty;
+
+            if (integerDigits.Length == 0 && fractionalDigits.Length == 0)
+            {
+                return false;
+            }
+
+            if (!IsAllDigits(integerDigits) || !IsAllDigits(fractionalDigits))
+            {
+                return false;
+            }
+
+            string combinedDigits = (integerDigits.Length > 0 ? integerDigits : "0") + fractionalDigits;
+            if (!System.Numerics.BigInteger.TryParse(
+                    combinedDigits,
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out System.Numerics.BigInteger combinedValue))
+            {
+                return false;
+            }
+
+            System.Numerics.BigInteger numerator = combinedValue << FractionalBits;
+            System.Numerics.BigInteger denominator = System.Numerics.BigInteger.Pow(10, fractionalDigits.Length);
+
+            System.Numerics.BigInteger quotient = System.Numerics.BigInteger.DivRem(
+                numerator, denominator, out System.Numerics.BigInteger twiceRemainder);
+            twiceRemainder *= 2;
+            if (twiceRemainder >= denominator)
+            {
+                quotient += 1;
+            }
+
+            if (negative)
+            {
+                quotient = -quotient;
+            }
+
+            if (!TryBigIntegerToRaw(quotient, out LogicalIntRaw raw))
+            {
+                return false;
+            }
+
+            result = new LogicalScalar(raw);
+            return true;
+        }
+
+        private static bool IsAllDigits(string value)
+        {
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (value[i] < '0' || value[i] > '9')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// <see cref="LogicalIntRaw"/>ï¼ˆ<see cref="LogicalPrecision.LimbCount"/>å€‹ã®ulong limbã€
+        /// ãƒªãƒˆãƒ«ã‚¨ãƒ³ãƒ‡ã‚£ã‚¢ãƒ³ãƒ»2ã®è£œæ•°ï¼‰ã‚’ã€åŒã˜ãƒ“ãƒƒãƒˆãƒ‘ã‚¿ãƒ¼ãƒ³ã®<see cref="System.Numerics.BigInteger"/>ã¸
+        /// å¤‰æ›ã—ã¾ã™ã€‚
+        /// </summary>
+        private static System.Numerics.BigInteger RawToBigInteger(in LogicalIntRaw raw)
+        {
+            ulong[] limbs = raw.ToLimbArray();
+            var bytes = new byte[limbs.Length * 8];
+            for (int i = 0; i < limbs.Length; i++)
+            {
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(
+                    bytes.AsSpan(i * 8, 8), limbs[i]);
+            }
+
+            return new System.Numerics.BigInteger(bytes, isUnsigned: false, isBigEndian: false);
+        }
+
+        /// <summary>
+        /// <see cref="System.Numerics.BigInteger"/>ã‚’<see cref="LogicalIntRaw"/>ã®ãƒ“ãƒƒãƒˆå¹…
+        /// ï¼ˆ<see cref="LogicalPrecision.TotalBits"/>ï¼‰ã¸åŽã‚ã¾ã™ã€‚åŽã¾ã‚‰ãªã„å ´åˆã¯å¤±æ•—ã—ã¾ã™ã€‚
+        /// </summary>
+        private static bool TryBigIntegerToRaw(System.Numerics.BigInteger value, out LogicalIntRaw raw)
+        {
+            raw = LogicalIntRaw.Zero;
+
+            int limbCount = LogicalPrecision.LimbCount;
+            int byteCount = limbCount * 8;
+
+            byte[] source = value.ToByteArray(); // å¯å¤‰é•·ãƒ»ãƒªãƒˆãƒ«ã‚¨ãƒ³ãƒ‡ã‚£ã‚¢ãƒ³ãƒ»2ã®è£œæ•°
+            if (source.Length > byteCount)
+            {
+                // ä¸Šä½ãƒã‚¤ãƒˆãŒã™ã¹ã¦ç¬¦å·æ‹¡å¼µåˆ†ï¼ˆ0x00 ã¾ãŸã¯ 0xFFï¼‰ã ã‘ãªã‚‰å®Ÿè³ªåŽã¾ã£ã¦ã„ã‚‹ã€‚
+                byte signFill = (byte)(value.Sign < 0 ? 0xFF : 0x00);
+                for (int i = byteCount; i < source.Length; i++)
+                {
+                    if (source[i] != signFill)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            var bytes = new byte[byteCount];
+            byte fill = (byte)(value.Sign < 0 ? 0xFF : 0x00);
+            for (int i = 0; i < byteCount; i++)
+            {
+                bytes[i] = i < source.Length ? source[i] : fill;
+            }
+
+            var limbs = new ulong[limbCount];
+            for (int i = 0; i < limbCount; i++)
+            {
+                limbs[i] = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(
+                    bytes.AsSpan(i * 8, 8));
+            }
+
+            raw = LogicalIntRaw.FromLimbArray(limbs);
+            return true;
+        }
+
+        /// <summary>2ï¿½Â‚Ì’lï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ê‡ï¿½ï¿½trueï¿½Å‚ï¿½ï¿½B</summary>
         public static bool operator ==(LogicalScalar left, LogicalScalar right) => left.Equals(right);
 
-        /// <summary>2‚Â‚Ì’l‚ªˆÙ‚È‚éê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>2ï¿½Â‚Ì’lï¿½ï¿½ï¿½Ù‚È‚ï¿½ê‡ï¿½ï¿½trueï¿½Å‚ï¿½ï¿½B</summary>
         public static bool operator !=(LogicalScalar left, LogicalScalar right) => !left.Equals(right);
 
-        /// <summary>¶•Ó‚ª¬‚³‚¢ê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>ï¿½ï¿½ï¿½Ó‚ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ê‡ï¿½ï¿½trueï¿½Å‚ï¿½ï¿½B</summary>
         public static bool operator <(LogicalScalar left, LogicalScalar right) => left.CompareTo(right) < 0;
 
-        /// <summary>¶•Ó‚ª‘å‚«‚¢ê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>ï¿½ï¿½ï¿½Ó‚ï¿½ï¿½å‚«ï¿½ï¿½ï¿½ê‡ï¿½ï¿½trueï¿½Å‚ï¿½ï¿½B</summary>
         public static bool operator >(LogicalScalar left, LogicalScalar right) => left.CompareTo(right) > 0;
 
-        /// <summary>¶•Ó‚ª“¯‚¶‚©¬‚³‚¢ê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>ï¿½ï¿½ï¿½Ó‚ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ê‡ï¿½ï¿½trueï¿½Å‚ï¿½ï¿½B</summary>
         public static bool operator <=(LogicalScalar left, LogicalScalar right) => left.CompareTo(right) <= 0;
 
-        /// <summary>¶•Ó‚ª“¯‚¶‚©‘å‚«‚¢ê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>ï¿½ï¿½ï¿½Ó‚ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½å‚«ï¿½ï¿½ï¿½ê‡ï¿½ï¿½trueï¿½Å‚ï¿½ï¿½B</summary>
         public static bool operator >=(LogicalScalar left, LogicalScalar right) => left.CompareTo(right) >= 0;
     }
 }

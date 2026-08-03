@@ -111,6 +111,28 @@ namespace Omni.Editor.SceneViewRadial
             s_Candidates.Clear();
         }
 
+        /// <summary>
+        /// Scene View カメラ自身が中心のとき（<see cref="OmniViewState.UseGameCameraAsWarpCenter"/> が
+        /// false）に実際に使うカーブを解決します。優先度1位カメラ（<see cref="LogicalActiveCameraResolver"/>）に
+        /// 有効な<see cref="RadialCamera"/>があればそのカーブ、無ければ
+        /// <see cref="OmniEditorSettings.DefaultRadialSettings"/>にフォールバックします。
+        /// <para>
+        /// 実描画（RadialGlobalEditorDriver）・グリッド（OmniGridRenderer）・ステータス表示
+        /// （OmniSceneOverlay）の3箇所がそれぞれ別にこの判定を持っていたため、カーブが食い違って
+        /// いました。自己中心モードのカーブ解決はこのメソッドだけに限定してください。
+        /// </para>
+        /// </summary>
+        public static ScaleSpaceRadialSettings ResolveSceneViewCurve(OmniViewState state)
+        {
+            Camera priority = LogicalActiveCameraResolver.Resolve();
+            if (priority != null && priority.TryGetComponent(out RadialCamera driver) && driver.enabled)
+            {
+                return ScaleSpaceRadialSettings.FromDriver(driver);
+            }
+
+            return OmniEditorSettings.instance.DefaultRadialSettings;
+        }
+
         /// <summary>現在の選択に対応する、<see cref="BuildChoices"/>が返した並びの中の添字を返します。</summary>
         public static int FindSelectedIndex(OmniViewState state, List<Camera> cameras)
         {
