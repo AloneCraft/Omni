@@ -288,13 +288,14 @@ namespace Omni.Editor.Manager
 
             OmniCameraScanner.DisableRadialCameraComponents(present);
 
-            // Revert() は1回で全件を戻しきれないことがあります。TryClearPrefabOverride が
-            // プレハブのオーバーライドを解除すると、ネストしたプレハブでは「解除した結果、
-            // 別のスロットが再び Radial 版を指した状態」で見えてくるケースがあるためです。
             // Revert() は毎回シーン実データを数え直す設計で繰り返し呼んでも副作用が無いため、
             // 何も戻せなくなるまで（＝収束するまで）繰り返します。ラジオボタンの選択状態も
             // シーン実データからの逆算なので、ここで収束させないと「元に戻す」ボタンを
             // ユーザーが手動で連打する羽目になります。
+            // （かつてはプレハブオーバーライドの見た目クリーンアップ処理が多段ネストした
+            // プレハブで別スロットを巻き添えにし、それを収束させる目的も兼ねていましたが、
+            // そのクリーンアップ自体を廃止したので今はこの収束目的だけが残っています。
+            // RadialSceneMaterialState.Revert 内のコメント参照）。
             const int MaxPasses = 5;
             (int Renderers, int Terrains, int Slots) total = default;
             var unresolved = new List<string>();
@@ -318,6 +319,21 @@ namespace Omni.Editor.Manager
             // ベイクデータには触れません。ワープの有効/無効とは独立した事前計算なので、
             // 古いまま残しても実害は無く、次に Radial へ戻したときの陳腐化判定で
             // 自然に拾われます。
+
+            // 2026-08-02, 2026-08-04 の実データ破損（RadialSceneMaterialState.Revert 内の
+            // コメント参照）と同じ症状が別経路で再発していないかの最終チェックです。
+            // 見つかった場合はシーンを保存する前に気付けるよう、必ず LogError にします。
+            List<string> brokenSlots = RadialSceneMaterialState.FindBrokenPrefabMaterialSlots();
+            if (brokenSlots.Count > 0)
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine(
+                    "[RadialSwitch] プレハブインスタンスのマテリアルスロットが None なのに、" +
+                    "プレハブ側は非 None のケースを検出しました。保存前に確認してください:");
+                foreach (string slot in brokenSlots)
+                    sb.AppendLine("  " + slot);
+                Debug.LogError(sb.ToString());
+            }
 
             bool didNotConverge =
                 !result.Aborted && passes >= MaxPasses && (result.Renderers > 0 || result.Terrains > 0);

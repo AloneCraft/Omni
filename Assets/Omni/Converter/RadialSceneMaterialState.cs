@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEditor;
@@ -244,7 +243,6 @@ namespace Omni.Converter
                 Undo.RecordObject(r, "Omni: 元のマテリアルへ復元");
                 r.sharedMaterials = restored;
                 EditorUtility.SetDirty(r);
-                TryClearPrefabOverride(r);
             }
 
             foreach ((Terrain t, Material restored) in terrainPlan)
@@ -258,66 +256,49 @@ namespace Omni.Converter
             return result;
         }
 
+        // プレハブ既定値と同じ値になったオーバーライドを見た目上クリーンアップする処理は、
+        // 意図的に持ちません。以前は PrefabUtility.RevertPropertyOverride で消していましたが、
+        // 多段ネストしたプレハブ（RoomScreens_Prefab のように、内側のプレハブ自身の既定値と
+        // 外側のプレハブインスタンス側のオーバーライドが別々の階層に記録されている場合）では、
+        // 自分が処理したレンダラーではなく同じネスト構造を共有する別のプレハブインスタンス
+        // （兄弟インスタンス）のスロットを巻き添えで空にすることが2回（2026-08-02, 2026-08-04）
+        // 確認されています。値自体は上のループで既に正しく書き込み済みなので、クリーンアップは
+        // 実害の無い冗長オーバーライドを許容してでも省く方が安全です。
+
         /// <summary>
-        /// 戻した結果がプレハブ既定値と一致するなら、オーバーライドそのものを消します。
+        /// プレハブインスタンスの Renderer で、対応するプレハブ側は非 null なのにインスタンス側が
+        /// null になっているスロットを探します。
         /// <para>
-        /// 単に値を書き戻すだけだと「プレハブと同じ値のオーバーライド」が残り続けます。
-        /// これが 2026-08-01 の事故と同じ形（プレハブインスタンスに焼き付いた参照）を作ります。
+        /// <see cref="Revert"/> 自体はもう他インスタンスを巻き添えにしませんが、それでも将来
+        /// 別の経路（Inspector操作・別ツール等）で同種の破損が起きたときに、保存前に気付ける
+        /// ようにするための最終チェックです。呼び出し元（<c>RadialRenderingSwitch.SwitchToUnity</c>）
+        /// が結果をログへ出します。
         /// </para>
         /// </summary>
-        private static void TryClearPrefabOverride(Renderer renderer)
+        public static List<string> FindBrokenPrefabMaterialSlots()
         {
-            if (!PrefabUtility.IsPartOfPrefabInstance(renderer)) return;
+            var broken = new List<string>();
 
-            var source = PrefabUtility.GetCorrespondingObjectFromSource(renderer) as Renderer;
-            if (source == null) return;
-
-            Material[] mine = renderer.sharedMaterials;
-            Material[] theirs = source.sharedMaterials;
-            if (mine == null || theirs == null || mine.Length != theirs.Length) return;
-
-            for (int i = 0; i < mine.Length; i++)
-                if (mine[i] != theirs[i]) return;
-
-            try
+            foreach (Renderer r in EnumerateRenderers())
             {
-                var so = new SerializedObject(renderer);
-                SerializedProperty prop = so.FindProperty("m_Materials");
-                if (prop != null)
-                    PrefabUtility.RevertPropertyOverride(prop, InteractionMode.AutomatedAction);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning(
-                    $"[RadialRevert] プレハブオーバーライドの解除に失敗: {renderer.name}\n{ex.Message}",
-                    renderer);
-                return;
+                if (!PrefabUtility.IsPartOfPrefabInstance(r)) continue;
+
+                var source = PrefabUtility.GetCorrespondingObjectFromSource(r) as Renderer;
+                if (source == null) continue;
+
+                Material[] mine = r.sharedMaterials;
+                Material[] theirs = source.sharedMaterials;
+                if (mine == null || theirs == null) continue;
+
+                int count = Mathf.Min(mine.Length, theirs.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    if (mine[i] == null && theirs[i] != null)
+                        broken.Add($"{r.name}[{i}]（プレハブ側は {theirs[i].name}）");
+                }
             }
 
-            // RevertPropertyOverride は「プレハブ既定値と同じ状態にする」操作のはずですが、
-            // 多段ネストしたプレハブ（内側のプレハブ自身の既定値と、外側のプレハブインスタンス側の
-            // オーバーライドが別々の階層に記録されている場合）では、意図せずスロットが空になる
-            // ことが確認されている（2026-08-02, RoomScreens_Prefab配下のScreensレンダラー）。
-            // 直前に書いた値(mine)と食い違っていたら、見た目のクリーンアップより実データの
-            // 正しさを優先し、強制的に書き戻す。
-            Material[] after = renderer.sharedMaterials;
-            if (!MaterialArraysEqual(mine, after))
-            {
-                Debug.LogWarning(
-                    $"[RadialRevert] プレハブオーバーライド解除でマテリアルが変化したため復元しました: {renderer.name}",
-                    renderer);
-                renderer.sharedMaterials = mine;
-                EditorUtility.SetDirty(renderer);
-            }
-        }
-
-        private static bool MaterialArraysEqual(Material[] a, Material[] b)
-        {
-            if (a == null || b == null) return a == b;
-            if (a.Length != b.Length) return false;
-            for (int i = 0; i < a.Length; i++)
-                if (a[i] != b[i]) return false;
-            return true;
+            return broken;
         }
 
         /// <summary>復元結果を人間向けの文字列にします。</summary>
