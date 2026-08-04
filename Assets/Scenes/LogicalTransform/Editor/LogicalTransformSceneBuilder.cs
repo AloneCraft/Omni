@@ -126,12 +126,18 @@ namespace Omni.Editor.Samples
             var logicalCamera = referenceCameraObject.AddComponent<LogicalCamera>();
             logicalCamera.CaptureFromTransform(referenceCameraObject.transform);
 
-            // Scope は None のままにします。このシーンで動くもの(Cubeの実TransformはLogicalTransformが
-            // 自力で再導出し、巡回リグとMain CameraはCinemachineが毎フレーム相対計算するだけ)は、
-            // どれもAllSceneRootsの「シーンルートをまとめて平行移動する」機能を必要としません。
-            // 9点は互いにfloatの表現範囲を超えて離れているため、AllSceneRootsのシフト量計算
-            // (LogicalFloatOriginRebaseSystem.ShiftRoots)がdouble→float変換でオーバーフローし、
-            // シーンルートの位置がInfinityに壊れる不具合を踏みました。詳細はプランファイル参照。
+            // LogicalFloatOriginComponent に Scope という概念はありません（廃止済み）。除外規則
+            // （LogicalFloatOriginIgnore が付いている、ルート自身が LogicalTransform を持つ、等）に
+            // 該当しないシーンルートは常にシフト対象になります。"Cubes (LogicalTransform)" ルート
+            // 自身にはLogicalTransformが無く(9個の子Cube側にだけ付いている)、上記除外規則の対象外
+            // なので、このルート自体はシフトされます。ただし各Cubeは自分のLogicalTransformの論理値
+            // からワールド位置を再導出するため(SyncUnityTransformが親のシフトを吸収します)、
+            // 親ルートがシフトされても最終的な見た目には影響しません。
+            // なお、9点は互いにfloatの表現範囲を超えて離れているため、巨大なOriginジャンプで
+            // シフト量がfloatの表現範囲を超える場合がありますが、これは
+            // LogicalFloatOriginRebaseSystem.ShiftRoots 側の IsFinite(delta) ガードがシフトそのもの
+            // を中止して防ぎます（このシーンで過去に実際に踏んだ、シーンルートの位置がInfinityへ
+            // 壊れる不具合の再発防止策です）。
             referenceCameraObject.AddComponent<LogicalFloatOriginComponent>();
 
             // カメラが実際に追従する中継Transform。LogicalTransformを持たせ、巡回スクリプトが

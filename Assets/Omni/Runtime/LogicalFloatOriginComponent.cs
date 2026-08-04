@@ -8,7 +8,7 @@ namespace Omni
     /// ゲーム実行時に Float Origin の自動リベースを担当する MonoBehaviour です。
     /// プレイヤーやメインカメラの GameObject にアタッチして使用します。
     ///
-    /// フォーカス Transform の Unity 位置を監視し、Origin からの距離が
+    /// 自身の Transform の Unity 位置を監視し、Origin からの距離が
     /// <see cref="m_MaxLocalRange"/> を超えたときにリベースを実行します。
     /// リベース後はシーン内の全 LogicalTransform の Unity Transform を再同期します。
     /// </summary>
@@ -18,33 +18,12 @@ namespace Omni
     {
         [SerializeField] private LogicalFloatOriginMode m_Mode = LogicalFloatOriginMode.Threshold;
 
-        [Tooltip("リベース時に何を追従させるか。\n" +
-            "None = LogicalTransform だけ（従来の挙動）。素の GameObject と GPU ワープ対象は動きません。\n" +
-            "AllSceneRoots = 除外規則に該当しないシーンルートをすべてシフト（推奨）。")]
-        [SerializeField]
-        private LogicalFloatOriginShiftScope m_ShiftScope = LogicalFloatOriginShiftScope.None;
-
         [Tooltip("Origin からの許容最大距離（Unity 単位）。この距離を超えるとリベースが実行されます。")]
         [SerializeField] private double m_MaxLocalRange = 1_000.0;
 
         [Tooltip("リベース時のグリッドスナップサイズ（論理単位）。0 以下でスナップ無効。\n" +
             "シフト量の量子にも使われるため、2の冪へ自動で丸められます。")]
         [SerializeField] private double m_AnchorGridSize = 1_024.0;
-
-        [Tooltip("追跡対象の Transform。未設定の場合は自身の Transform を使用します。")]
-        [SerializeField] private Transform m_FocusTarget;
-
-        /// <summary>
-        /// 実際に追跡する Transform です。
-        /// </summary>
-        private Transform Focus => m_FocusTarget != null ? m_FocusTarget : transform;
-
-        private void Reset()
-        {
-            // 新規に付けたときは推奨値にします。既存シーンは m_ShiftScope の
-            // 既定値 None（＝シリアライズ値 0）のままなので挙動が変わりません。
-            m_ShiftScope = LogicalFloatOriginShiftScope.AllSceneRoots;
-        }
 
         private void OnValidate()
         {
@@ -61,14 +40,12 @@ namespace Omni
 
         private void OnEnable()
         {
-            LogicalFloatOriginRebaseSystem.Scope = m_ShiftScope;
-            LogicalFloatOriginRebaseSystem.Focus = Focus;
+            LogicalFloatOriginRebaseSystem.Focus = transform;
             LogicalFloatOriginRebaseSystem.MarkDirty();
         }
 
         private void OnDisable()
         {
-            LogicalFloatOriginRebaseSystem.Scope = LogicalFloatOriginShiftScope.None;
             LogicalFloatOriginRebaseSystem.Focus = null;
         }
 
@@ -79,17 +56,11 @@ namespace Omni
 
         private void Update()
         {
-            Transform focus = Focus;
-            if (focus == null)
-            {
-                return;
-            }
+            // Focus は毎フレーム反映しておきます
+            // （LogicalFloatOriginRebaseSystem 側の追従対象検証に使われるため）。
+            LogicalFloatOriginRebaseSystem.Focus = transform;
 
-            // Inspector で変えられうるので毎フレーム反映します（どちらも代入のみ）。
-            LogicalFloatOriginRebaseSystem.Scope = m_ShiftScope;
-            LogicalFloatOriginRebaseSystem.Focus = focus;
-
-            Vector3 pos = focus.position;
+            Vector3 pos = transform.position;
             var logicalFocus = new double3(pos.x, pos.y, pos.z);
             logicalFocus = LogicalFloatOrigin.UnityToLogical(logicalFocus);
 
@@ -105,27 +76,21 @@ namespace Omni
                     LogicalFloatOrigin.TryRebaseIfNeeded(
                         logicalFocus, m_MaxLocalRange, m_AnchorGridSize, m_AnchorGridSize);
                     break;
-                case LogicalFloatOriginMode.Manual:
-                    // 明示的な呼び出しのみ。何もしない。
-                    break;
             }
         }
 
         /// <summary>
-        /// 手動リベースを実行します。Manual モード時にボタン等から呼び出します。
+        /// 即座に強制リベースを実行します。Threshold/Continuous のどちらのモードでも、
+        /// 自動発火を待たずに今すぐ Origin を自身の現在地へ合わせたい場合に呼び出します。
+        /// 旧 Manual モードの代替は、このコンポーネントを無効化した上で必要な時にだけ
+        /// 本メソッドを外部から呼び出すことで実現できます（Unity は無効化された
+        /// MonoBehaviour の public メソッドも呼び出せます）。
         /// </summary>
         public void RebaseNow()
         {
-            Transform focus = Focus;
-            if (focus == null)
-            {
-                return;
-            }
+            LogicalFloatOriginRebaseSystem.Focus = transform;
 
-            LogicalFloatOriginRebaseSystem.Scope = m_ShiftScope;
-            LogicalFloatOriginRebaseSystem.Focus = focus;
-
-            Vector3 pos = focus.position;
+            Vector3 pos = transform.position;
             var logicalFocus = new double3(pos.x, pos.y, pos.z);
             logicalFocus = LogicalFloatOrigin.UnityToLogical(logicalFocus);
 

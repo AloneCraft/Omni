@@ -123,9 +123,13 @@ namespace Omni.Editor.Samples
             var logicalCamera = referenceCameraObject.AddComponent<LogicalCamera>();
             logicalCamera.CaptureFromTransform(referenceCameraObject.transform);
 
-            // Scope は None にします。このシーンのCubeは素のTransformのままでLogicalTransformを
-            // 持たないため、AllSceneRootsによるシーンルート一括シフトは対象がそもそも無く、
-            // かつ巨大なOriginジャンプでのfloatオーバーフロー事故(プランファイル参照)を避けます。
+            // LogicalFloatOriginComponent に Scope という概念はありません（廃止済み）。
+            // 除外規則（LogicalFloatOriginIgnore が付いている、LogicalTransform を持つ、等）に
+            // 該当しないシーンルートは常にシフト対象になります。"Cubes (Raw Transform)" ルートは
+            // そのどれにも該当しないため、実際には常にシフトされます（ルート自身の position
+            // だけが動き、9個の子Cubeはローカル座標を保ったまま追従するため通常は問題になりません。
+            // delta 自体が float の表現範囲を超えるほど巨大な場合は
+            // LogicalFloatOriginRebaseSystem.ShiftRoots 側のガードでシフトを中止します）。
             referenceCameraObject.AddComponent<LogicalFloatOriginComponent>();
 
             // カメラが実際に追従する中継Transform。Cube側にLogicalTransformが無いため、

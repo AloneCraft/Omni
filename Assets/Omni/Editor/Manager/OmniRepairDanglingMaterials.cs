@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Omni.Converter;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -7,14 +8,21 @@ namespace Omni.Editor.Manager
 {
     /// <summary>
     /// シーン内の壊れたマテリアル参照（PrefabInstanceのオーバーライドが実体の無いGUIDを
-    /// 指しているケース）を、そのオーバーライドだけを取り消してプレハブ本来のデフォルト
-    /// マテリアルへ安全に戻します。
+    /// 指しているケース）を、プレハブ本来のデフォルトマテリアルへ安全に戻します。
     /// <para>
     /// 2026-08-01、<c>Assets/Omni/Generated/</c> を削除して再生成した際にGUIDが変わり、
     /// TerminalScene.unity の "Center Floor Trim" 等、約20オブジェクト・約120箇所の
     /// マテリアル参照が永久にダングリングした事故の復旧手段として用意した。
-    /// GUIDの中身を推測する必要が無く、Unity標準の
-    /// <see cref="PrefabUtility.RevertPropertyOverride"/> を使うため安全。
+    /// </para>
+    /// <para>
+    /// <see cref="PrefabUtility.RevertPropertyOverride"/> は使いません。多段ネストした
+    /// プレハブ（内側のプレハブ自身の既定値と外側のプレハブインスタンス側のオーバーライドが
+    /// 別々の階層に記録されている場合）では、処理対象ではない兄弟インスタンスのスロットを
+    /// 巻き添えで空にすることが実際に確認されています（詳細は
+    /// <see cref="RadialSceneMaterialState.Revert"/> 直下のコメント参照）。同じ理由で
+    /// 本クラスも <see cref="PrefabUtility.GetCorrespondingObjectFromSource"/> でプレハブ側の
+    /// 実効デフォルト値を読み、<see cref="Renderer.sharedMaterials"/> への通常の配列代入で
+    /// 書き戻します。
     /// </para>
     /// </summary>
     public static class OmniRepairDanglingMaterials
@@ -66,34 +74,50 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 指定 Renderer の m_Materials 配列要素のうち、壊れている（fake-null）スロットの
-        /// オーバーライドを取り消します。1件でも取り消せれば true を返します。
+        /// 指定 Renderer の sharedMaterials のうち、壊れている（fake-null）スロットだけを
+        /// プレハブ側の実効デフォルト値へ直接書き戻します。1件でも直せれば true を返します。
+        /// <para>
+        /// <see cref="RadialSceneMaterialState.FindBrokenPrefabMaterialSlots"/> と同じ判定
+        /// （インスタンス側が null かつプレハブ側が non-null）を使い、<see cref="Renderer.sharedMaterials"/>
+        /// への通常の配列代入で書き戻します。クラス doc に書いた理由により
+        /// <see cref="PrefabUtility.RevertPropertyOverride"/> は使いません。
+        /// </para>
         /// </summary>
         private static bool RepairRenderer(Renderer renderer)
         {
             if (!PrefabUtility.IsPartOfPrefabInstance(renderer.gameObject))
                 return false;
 
-            var serialized = new SerializedObject(renderer);
-            SerializedProperty materials = serialized.FindProperty("m_Materials");
-            if (materials == null || !materials.isArray)
+            var source = PrefabUtility.GetCorrespondingObjectFromSource(renderer) as Renderer;
+            if (source == null)
                 return false;
 
-            bool anyReverted = false;
-            for (int i = 0; i < materials.arraySize; i++)
+            Material[] mine = renderer.sharedMaterials;
+            Material[] theirs = source.sharedMaterials;
+            if (mine == null || theirs == null)
+                return false;
+
+            Material[] restored = null;
+            int count = Mathf.Min(mine.Length, theirs.Length);
+            for (int i = 0; i < count; i++)
             {
-                SerializedProperty element = materials.GetArrayElementAtIndex(i);
-                if (element.objectReferenceValue != null)
+                if (mine[i] != null)
                     continue; // 壊れていない（正常な値、または元々未設定）
 
-                if (!element.prefabOverride)
-                    continue; // オーバーライドが無い＝そもそもプレハブ側で未設定
+                if (theirs[i] == null)
+                    continue; // プレハブ側も元々未設定＝壊れていない
 
-                PrefabUtility.RevertPropertyOverride(element, InteractionMode.AutomatedAction);
-                anyReverted = true;
+                restored ??= (Material[])mine.Clone();
+                restored[i] = theirs[i];
             }
 
-            return anyReverted;
+            if (restored == null)
+                return false;
+
+            Undo.RecordObject(renderer, "Omni: ダングリングマテリアル参照を修復");
+            renderer.sharedMaterials = restored;
+            EditorUtility.SetDirty(renderer);
+            return true;
         }
     }
 }

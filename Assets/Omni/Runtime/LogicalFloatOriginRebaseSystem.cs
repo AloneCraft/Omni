@@ -61,6 +61,12 @@ namespace Omni
         private static readonly List<GameObject> s_RootBuffer = new();
 
         /// <summary>
+        /// DontDestroyOnLoad の擬似シーンハンドルを得るための非表示プローブです。
+        /// <see cref="TryGetDontDestroyOnLoadScene"/> 参照。
+        /// </summary>
+        private static GameObject s_DontDestroyOnLoadProbe;
+
+        /// <summary>
         /// 再導出の起点になる<b>論理ルート</b>の <see cref="LogicalTransform"/> です。
         /// <para>
         /// 全 LogicalTransform を持たないのは、Origin 変化が純粋な平行移動であり、
@@ -81,12 +87,6 @@ namespace Omni
         /// この状態でシフトを続けると世界が飛び去るため、一度検出したら停止します。
         /// </summary>
         private static bool s_FocusNotShiftable;
-
-        /// <summary>
-        /// リベース時にどこまで動かすかです。<see cref="LogicalFloatOriginComponent"/> が設定します。
-        /// </summary>
-        public static LogicalFloatOriginShiftScope Scope { get; set; } =
-            LogicalFloatOriginShiftScope.None;
 
         /// <summary>
         /// Edit Mode でもリベースに追従するかどうかです（既定 <c>false</c>）。
@@ -192,8 +192,13 @@ namespace Omni
             s_ExcludedCount = 0;
             s_FocusNotShiftable = false;
             Focus = null;
-            Scope = LogicalFloatOriginShiftScope.None;
             AllowEditModeRebase = false;
+
+            if (s_DontDestroyOnLoadProbe != null)
+            {
+                Object.DestroyImmediate(s_DontDestroyOnLoadProbe);
+                s_DontDestroyOnLoadProbe = null;
+            }
         }
 
         /// <summary>未収集ならルート一覧を収集します。</summary>
@@ -215,7 +220,50 @@ namespace Omni
         }
 
         /// <summary>
-        /// シーンルートを走査し、シフト対象を収集し直します。
+        /// DontDestroyOnLoad の擬似シーンを取得します。<see cref="SceneManager.GetSceneAt"/> では
+        /// 列挙されないため、非表示プローブ経由で取得します（Unity既知の制約への標準的な回避策）。
+        /// <para>
+        /// Edit Mode では意味を持たない（DontDestroyOnLoad は Play Mode の実行時挙動）ため、
+        /// Play Mode でのみ試みます。
+        /// </para>
+        /// </summary>
+        private static bool TryGetDontDestroyOnLoadScene(out Scene scene)
+        {
+            if (!Application.isPlaying)
+            {
+                scene = default;
+                return false;
+            }
+
+            if (s_DontDestroyOnLoadProbe != null)
+            {
+                scene = s_DontDestroyOnLoadProbe.scene;
+                if (scene.IsValid())
+                {
+                    return true;
+                }
+
+                // ドメインリロード無効設定でPlay Modeを停止/再開した場合等、古いプローブへの
+                // 参照が残ったままシーン所属だけ無効になることがある。作り直す。
+                Debug.Log("[Omni][DEBUG] 既存プローブのsceneが無効だったため作り直します。");
+                Object.DestroyImmediate(s_DontDestroyOnLoadProbe);
+                s_DontDestroyOnLoadProbe = null;
+            }
+
+            s_DontDestroyOnLoadProbe = new GameObject("~OmniDontDestroyOnLoadProbe");
+            s_DontDestroyOnLoadProbe.hideFlags = HideFlags.HideAndDontSave;
+            Object.DontDestroyOnLoad(s_DontDestroyOnLoadProbe);
+
+            scene = s_DontDestroyOnLoadProbe.scene;
+            return scene.IsValid();
+        }
+
+        /// <summary>
+        /// シーンルートを走査し、シフト対象を収集し直します。通常の読み込み済みシーンに加え、
+        /// DontDestroyOnLoad の擬似シーン（<see cref="SceneManager.GetSceneAt"/> では列挙され
+        /// ない）も対象にします。プレイヤー等が <c>DontDestroyOnLoad</c> でルートごと移された
+        /// ケースを取りこぼすと、Focus がそのオブジェクトの場合に <see cref="VerifyFocusIsShiftable"/>
+        /// が発火してリベースが停止するため、両方を走査する必要があります。
         /// </summary>
         internal static void RefreshRoots()
         {
@@ -248,8 +296,37 @@ namespace Omni
                 }
             }
 
+            bool ddolFound = TryGetDontDestroyOnLoadScene(out Scene ddolScene);
+            if (ddolFound)
+            {
+                s_RootBuffer.Clear();
+                ddolScene.GetRootGameObjects(s_RootBuffer);
+                Debug.Log($"[Omni][DEBUG] DontDestroyOnLoadシーン取得成功。ルート数={s_RootBuffer.Count}: " +
+                    string.Join(", ", s_RootBuffer.ConvertAll(g => g.name)));
+                for (int r = 0; r < s_RootBuffer.Count; r++)
+                {
+                    GameObject root = s_RootBuffer[r];
+                    if (ShouldShiftRoot(root, out string skipReason))
+                    {
+                        s_Roots.Add(root.transform);
+                    }
+                    else
+                    {
+                        s_ExcludedCount++;
+                        Debug.Log($"[Omni][DEBUG] DontDestroyOnLoad内 '{root.name}' を除外: {skipReason}");
+                    }
+                }
+            }
+            else
+            {
+                Debug.Log("[Omni][DEBUG] DontDestroyOnLoadシーンの取得に失敗しました" +
+                    $"（Application.isPlaying={Application.isPlaying}）。");
+            }
+
             s_RootBuffer.Clear();
             s_LastRootCount = CountSceneRoots();
+            Debug.Log($"[Omni][DEBUG] RefreshRoots完了。s_Roots.Count={s_Roots.Count}, " +
+                $"s_LastRootCount={s_LastRootCount}");
         }
 
         /// <summary>
@@ -375,6 +452,11 @@ namespace Omni
                 }
             }
 
+            if (TryGetDontDestroyOnLoadScene(out Scene ddolScene))
+            {
+                total += ddolScene.rootCount;
+            }
+
             return total;
         }
 
@@ -389,7 +471,9 @@ namespace Omni
                 return;
             }
 
-            if (Scope == LogicalFloatOriginShiftScope.AllSceneRoots && !s_FocusNotShiftable)
+            // 除外規則（LogicalFloatOriginIgnore が付いている、ルート自身が LogicalTransform
+            // を持つ、等）に該当しないシーンルートは常にシフトします。
+            if (!s_FocusNotShiftable)
             {
                 double3 shift = LogicalFloatOrigin.LastShift;
                 if (math.any(shift != double3.zero))
@@ -427,14 +511,15 @@ namespace Omni
             // その Transform が恒久的に破壊されます（Cinemachine 等がそれ以降まったく機能しなく
             // なる、実際に踏んだ事故）。1回のOriginジャンプがこれほど大きい状況
             // （例: 互いに far-float 級の距離がある地点間を瞬間移動するツール／テストシーン）では
-            // AllSceneRoots によるシフトそのものが前提から外れているため、壊すより中止します。
+            // シーンルート一括シフトそのものが前提から外れているため、壊すより中止します。
             if (!IsFinite(delta))
             {
                 Debug.LogError(
                     "[Omni] Float Origin のシフト量がfloatの表現範囲を超えたため、" +
-                    "AllSceneRoots のシフトを中止しました（シーンルートの破壊を防ぐため）。" +
+                    "シーンルートのシフトを中止しました（シーンルートの破壊を防ぐため）。" +
                     $"shift(logical)={shift}, 計算されたdelta={delta}。" +
-                    "1回のOriginジャンプが極端に大きい場合はShiftScopeをNoneにするか、" +
+                    "1回のOriginジャンプが極端に大きい場合は、影響を受けたくないルートへ" +
+                    $"{nameof(LogicalFloatOriginIgnore)} を付けて除外するか、" +
                     "段階的にOriginを近づけてから最終位置へ合わせてください。");
                 return;
             }
@@ -501,7 +586,27 @@ namespace Omni
                 }
             }
 
+            // キャッシュ済みの s_Roots に無かった。DontDestroyOnLoad への登録や追加シーンの
+            // 読込タイミングとの競合で、直前の収集が一瞬だけ不完全だった可能性があるため、
+            // 諦める前に一度だけ無条件で強制再収集して再確認する
+            // （EnsureRootsCollected と違い、dirtyフラグやルート数の一致判定を経由しない）。
+            Debug.Log("[Omni][DEBUG] s_Rootsに無かったため強制RefreshRootsを実行して再確認します。");
+            RefreshRoots();
+            for (int i = 0; i < s_Roots.Count; i++)
+            {
+                if (s_Roots[i] == root)
+                {
+                    Debug.Log("[Omni][DEBUG] 再収集後は見つかりました。キャッシュの陳腐化でした。");
+                    return true;
+                }
+            }
+
             ShouldShiftRoot(root.gameObject, out string reason);
+            Debug.Log($"[Omni][DEBUG] s_Roots.Count={s_Roots.Count}: " +
+                string.Join(", ", s_Roots.ConvertAll(t => t == null ? "(null)" : t.name)));
+            Debug.Log($"[Omni][DEBUG] root.scene.IsValid()={root.gameObject.scene.IsValid()}, " +
+                $"root.scene.name='{root.gameObject.scene.name}', " +
+                $"root.scene.handle={root.gameObject.scene.handle}");
             s_FocusNotShiftable = true;
             Debug.LogError(
                 $"[Omni] Float Origin の追従対象 '{focus.name}'（ルート: '{root.name}'）が" +

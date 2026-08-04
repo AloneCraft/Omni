@@ -12,30 +12,7 @@ namespace Omni.Core
         Threshold,
 
         /// <summary>毎フレーム Origin をカメラ位置に追従します。</summary>
-        Continuous,
-
-        /// <summary>明示的な Rebase() 呼び出し時のみリベースします。</summary>
-        Manual
-    }
-
-    /// <summary>
-    /// リベース時に、どこまでを Unity Transform ごと動かすかの範囲です。
-    /// </summary>
-    public enum LogicalFloatOriginShiftScope
-    {
-        /// <summary>
-        /// <see cref="ScaleSpace.LogicalTransform"/> だけがリベースに追従します（従来の挙動）。
-        /// 素の GameObject と GPU ワープ対象は動かないため、
-        /// それらは Float Origin の恩恵を受けません。
-        /// </summary>
-        None = 0,
-
-        /// <summary>
-        /// 除外規則に該当しないシーンルートをすべてシフトします（推奨）。
-        /// 素の Unity Transform も GPU ワープ対象も一緒に動くため、
-        /// 3系統すべてが Float Origin の恩恵を受けます。
-        /// </summary>
-        AllSceneRoots = 1,
+        Continuous
     }
 
     /// <summary>
