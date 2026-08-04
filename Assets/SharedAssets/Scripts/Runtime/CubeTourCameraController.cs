@@ -1,5 +1,4 @@
 using Omni;
-using Omni.Core;
 using Unity.Cinemachine;
 using Unity.Mathematics;
 using UnityEngine;
@@ -10,37 +9,45 @@ using UnityEngine;
 /// 同一の演出を「素のTransform」と「LogicalTransform + Float Origin」の
 /// 両方で比較するために使います。
 /// <para>
-/// カメラ(Cinemachine の Follow/LookAt)は常に <see cref="m_FocusTracker"/> という
-/// 専用の中継Transformを追います。トラッカーは止まらず、常に現在のターゲットから
-/// 次のターゲットへ <see cref="m_SecondsPerTarget"/> 秒かけて移動し続けます。到達したら
-/// 即座に次のターゲットへの移動を始めます。巡回順は <see cref="m_PingPong"/> に応じて、
+/// <see cref="m_FocusTracker"/> はカメラ(Cinemachine の Follow/LookAt)が常に注視する
+/// 固定の視点で、位置は動かしません。巡回するのはカメラ側で、現在のターゲットから
+/// 次のターゲットへ <see cref="m_SecondsPerTarget"/> 秒かけて遷移し続けます。到達したら
+/// 即座に次のターゲットへの遷移を始めます。巡回順は <see cref="m_PingPong"/> に応じて、
 /// 先頭から末尾まで進んだら折り返す往復（0→1→…→N-1→N-2→…→0→…）か、
 /// 末尾の次は先頭へ戻るループ（0→1→…→N-1→0→…）のどちらかです。
 /// </para>
 /// <para>
-/// カメラの向き（<see cref="CinemachineOrbitalFollow.HorizontalAxis"/>）は、1周（往復なら
-/// 往路+復路、ループなら1周分）全体を通してちょうど360度（Y軸1回転）になるよう、
-/// 経過時間から一定の速さで回します。1周にかかる時間はターゲット数と
-/// <see cref="m_SecondsPerTarget"/> から求めるため、対象の数が変わっても1周＝1回転を保てます。
+/// 遷移中は、FocusTrackerから現在のターゲットまでの距離・向きと、次のターゲットまでの
+/// 距離・向きを求め、距離は<see cref="Mathf.Lerp"/>、向きは<see cref="Vector3.Slerp"/>で
+/// （どちらもtで）補間して、<see cref="CinemachineOrbitalFollow.Radius"/> /
+/// <see cref="CinemachineOrbitalFollow.HorizontalAxis"/> /
+/// <see cref="CinemachineOrbitalFollow.VerticalAxis"/> へ毎フレーム設定します。
+/// これにより、遷移の両端(t=0とt=1)でカメラは各ターゲットの実際の位置に一致します。
+/// 位置そのものを直線補間すると、FocusTrackerが直線の脇にある場合に途中で距離が
+/// 両端より縮む（弦と半径の関係によるダメ込み）ため距離は線形補間し、向きは
+/// HorizontalAxis/VerticalAxisをそれぞれ独立に補間すると2点を結ぶ最短経路からずれる
+/// （意図しない軸の回転に見える）ため、向きベクトル自体を球面線形補間してから
+/// Horizontal/Verticalへ変換します。この変換は
+/// <c>Quaternion.Euler(vertical,horizontal,0) * Vector3.back</c>
+/// （<see cref="CinemachineOrbitalFollow"/> がオフセットを組み立てる式）の逆算で、
+/// Asin/Atan2だけの分岐のない閉形式にしています。
 /// </para>
 /// <para>
-/// トラッカーが <see cref="LogicalTransform"/> を持つ場合(LogicalTransform.unity)は、
-/// 論理位置(double3)を毎フレーム補間し、その値へ <see cref="LogicalFloatOrigin.SetOrigin"/> を
-/// 都度合わせます。9点は互いに天文学的に離れているため、1フレームあたりの移動量を
-/// 小さく保つこの方式でなければ、Origin リベースの前提（緩やかな移動）を満たせません。
-/// トラッカーが素のTransformの場合(FloatTransform.unity)は、そのまま
-/// <see cref="Vector3.Lerp"/> で補間します。中間座標もfloatの精度で破綻し得ますが、
-/// それはこのシーンが実演したい内容そのものです。
+/// ターゲットが <see cref="LogicalTransform"/> を持つ場合(LogicalTransform.unity)は、
+/// 論理位置(double3)から距離・向きを求めます。素のTransformの場合(FloatTransform.unity)は
+/// <see cref="Transform.position"/> から求めます。値がfloatの精度で破綻し得るのは
+/// このシーンが実演したい内容そのものです。
 /// </para>
 /// </summary>
 [RequireComponent(typeof(CinemachineCamera))]
 [RequireComponent(typeof(CinemachineOrbitalFollow))]
+[RequireComponent(typeof(CubeTourStableAim))]
 public sealed class CubeTourCameraController : MonoBehaviour
 {
     [Tooltip("巡回するターゲット。ユーザーがHierarchyから参照をドラッグして設定します。")]
     [SerializeField] private Transform[] m_Targets;
 
-    [Tooltip("カメラが実際に追従する中継Transform。ターゲットの間をこれが滑らかに移動します。")]
+    [Tooltip("カメラが注視する固定の視点。位置は動かしません。")]
     [SerializeField] private Transform m_FocusTracker;
 
     [Tooltip("trueなら先頭〜末尾で折り返す往復、falseなら末尾の次は先頭へ戻るループで巡回します。")]
@@ -51,21 +58,16 @@ public sealed class CubeTourCameraController : MonoBehaviour
 
     private CinemachineCamera m_Camera;
     private CinemachineOrbitalFollow m_Orbital;
-    private LogicalTransform m_TrackerLogical;
 
     private int m_CurrentIndex;
     private int m_NextIndex;
     private int m_Direction = 1;
     private float m_PhaseTimer;
+    private float m_LastHorizontal;
+    private bool m_HasLastHorizontal;
     private bool m_MissingTargetWarned;
-    private bool m_InvalidTrackerWarned;
 
-    // 「1周」(m_PingPongなら往復、そうでなければループ1周)でカメラの向きが
-    // ちょうど1回転(360度)するよう、1周にかかる時間から角速度を求めて使います。
-    private float m_RoundTripElapsed;
-    private float m_RoundTripDuration = 1.0f;
-
-    /// <summary>巡回するターゲットと、追従用の中継Transformを設定します。シーン生成スクリプトから使います。</summary>
+    /// <summary>巡回するターゲットと、注視用の固定Transformを設定します。シーン生成スクリプトから使います。</summary>
     public void Configure(Transform[] targets, Transform focusTracker)
     {
         m_Targets = targets;
@@ -85,9 +87,15 @@ public sealed class CubeTourCameraController : MonoBehaviour
             return;
         }
 
-        m_FocusTracker.TryGetComponent(out m_TrackerLogical);
         m_Camera.Follow = m_FocusTracker;
         m_Camera.LookAt = m_FocusTracker;
+
+        // FocusTrackerは動かず、Radius/Horizontal/VerticalAxisは毎フレーム自前で
+        // 滑らかな軌道(Slerp/Lerp)を計算し尽くしている。Cinemachine側の位置ダンピングは
+        // 「追従対象が動いたときに遅れて追いつく」ためのものでこの用途とは噛み合わず、
+        // 円弧を描くオフセットに対して回転するローカル座標系で減衰をかけてしまい、
+        // 軌道がぎこちなくなる原因になるため無効化する。
+        m_Orbital.TrackerSettings.PositionDamping = Vector3.zero;
 
         int targetCount = m_Targets?.Length ?? 0;
         if (targetCount == 0 || !AllTargetsValid(targetCount))
@@ -95,17 +103,11 @@ public sealed class CubeTourCameraController : MonoBehaviour
             return;
         }
 
-        // 警告は Update() 側で一度だけ出すので、ここでは黙って初期化を見送ります。
-        if (IsTrackerAncestorOfAnyTarget(targetCount))
-        {
-            return;
-        }
-
         m_CurrentIndex = 0;
         m_NextIndex = 0;
         m_PhaseTimer = 0.0f;
-        BeginRoundTrip(targetCount);
-        MoveTrackerTowards(m_CurrentIndex, m_CurrentIndex, 1.0f);
+        ResetDirection();
+        ApplyOrbit(m_Targets[m_CurrentIndex], m_Targets[m_CurrentIndex], 1.0f);
     }
 
     private void Update()
@@ -132,60 +134,33 @@ public sealed class CubeTourCameraController : MonoBehaviour
         }
         m_MissingTargetWarned = false;
 
-        // トラッカーがターゲットの祖先だと、動かすたびにターゲットも一緒に動いて
-        // 際限なく流れ去ります（詳細は IsTrackerAncestorOfAnyTarget）。直すまで停止します。
-        if (IsTrackerAncestorOfAnyTarget(targetCount))
-        {
-            if (!m_InvalidTrackerWarned)
-            {
-                m_InvalidTrackerWarned = true;
-                Debug.LogWarning(
-                    $"[CubeTourCameraController] '{name}' の Focus Tracker '{m_FocusTracker.name}' が " +
-                    "Targets の祖先（または本人）になっています。トラッカーを動かすとターゲットも" +
-                    "一緒に動き、ターゲット群が毎フレーム流れ去るため停止しました。" +
-                    "Targets の外側にある空の GameObject を Focus Tracker に指定してください。",
-                    this);
-            }
-            return;
-        }
-        m_InvalidTrackerWarned = false;
-
         // Targetsの要素数が減っている場合に備え、常に有効な範囲へ戻します。
         if (m_CurrentIndex >= targetCount)
         {
             m_CurrentIndex = 0;
             m_NextIndex = 0;
             m_PhaseTimer = 0.0f;
-            BeginRoundTrip(targetCount);
-        }
-
-        if (targetCount > 1)
-        {
-            m_RoundTripElapsed += Time.deltaTime;
-            float progress = Mathf.Repeat(m_RoundTripElapsed, m_RoundTripDuration) / m_RoundTripDuration;
-            float angle = progress * 360.0f;
-            if (angle > 180.0f)
-            {
-                angle -= 360.0f;
-            }
-            m_Orbital.HorizontalAxis.Value = angle;
+            ResetDirection();
         }
 
         m_PhaseTimer += Time.deltaTime;
 
         float t = m_SecondsPerTarget > 0.0f ? Mathf.Clamp01(m_PhaseTimer / m_SecondsPerTarget) : 1.0f;
-        MoveTrackerTowards(m_CurrentIndex, m_NextIndex, t);
+        ApplyOrbit(m_Targets[m_CurrentIndex], m_Targets[m_NextIndex], t);
 
         if (t >= 1.0f)
         {
             m_CurrentIndex = m_NextIndex;
-            m_PhaseTimer = 0.0f;
+
+            // 超過分を切り捨てて0にすると、実時間との間にズレが少しずつ蓄積し、
+            // 遷移のたびに角度・距離の変化速度がわずかに不揃いになります。
+            // 超過分を繰り越すことでこれを防ぎます。
+            m_PhaseTimer = m_SecondsPerTarget > 0.0f ? m_PhaseTimer - m_SecondsPerTarget : 0.0f;
 
             // 先頭へ戻ってきた＝1周完了(往復なら復路の終端、ループなら1周の終端)。
-            // 次の1周のために回転を仕切り直します。
             if (m_CurrentIndex == 0)
             {
-                BeginRoundTrip(targetCount);
+                ResetDirection();
             }
 
             if (m_PingPong)
@@ -221,74 +196,109 @@ public sealed class CubeTourCameraController : MonoBehaviour
         return true;
     }
 
-    /// <summary>
-    /// <see cref="m_FocusTracker"/> が <see cref="m_Targets"/> のいずれかの祖先（または本人）に
-    /// なっているかどうかを返します。
-    /// <para>
-    /// この配置だと <see cref="MoveTrackerTowards"/> がトラッカーを動かすたびに、その子である
-    /// ターゲットのワールド座標も同じだけ動きます。次のフレームは動いた後のターゲット位置を
-    /// 入力に補間するため、トラッカーは同じ向きへ延々と押し出され続け、ターゲット群ごと
-    /// 毎フレーム流れ去ります。到達しない＝ツアーが成立しないので、呼び出し側で止めます。
-    /// </para>
-    /// </summary>
-    private bool IsTrackerAncestorOfAnyTarget(int targetCount)
-    {
-        for (int i = 0; i < targetCount; i++)
-        {
-            for (Transform current = m_Targets[i]; current != null; current = current.parent)
-            {
-                if (current == m_FocusTracker)
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /// <summary>
-    /// 新しい1周の開始を記録し、「1周＝ちょうど360度」になる1周の所要時間を求め直します。
-    /// </summary>
-    private void BeginRoundTrip(int targetCount)
+    /// <summary>往復の折り返し方向を先頭(0)からの前進にリセットします。</summary>
+    private void ResetDirection()
     {
         m_Direction = 1;
-        m_RoundTripElapsed = 0.0f;
-
-        if (targetCount <= 1)
-        {
-            m_RoundTripDuration = 1.0f;
-            return;
-        }
-
-        m_RoundTripDuration = m_PingPong
-            ? 2 * (targetCount - 1) * m_SecondsPerTarget
-            : targetCount * m_SecondsPerTarget;
     }
 
-    private void MoveTrackerTowards(int fromIndex, int toIndex, float t)
+    /// <summary>
+    /// <paramref name="from"/> と <paramref name="to"/> それぞれのFocusTrackerからの
+    /// 距離・向きを求め、<paramref name="t"/> で補間して
+    /// <see cref="m_Orbital"/> のRadius/HorizontalAxis/VerticalAxisへ反映します。
+    /// 向きは <see cref="Vector3.Slerp"/> で球面線形補間してからHorizontal/Verticalへ
+    /// 変換します。HorizontalAxis(Y軸回りのyaw)とVerticalAxis(X軸回りのpitch)を
+    /// それぞれ独立にLerpAngleすると、2つの向きを結ぶ最短経路がY/X以外の軸(例えばZ軸)
+    /// 回りの回転だった場合に経路がずれ、意図しない軸の回転に見えてしまうためです。
+    /// </summary>
+    private void ApplyOrbit(Transform from, Transform to, float t)
     {
-        Transform from = m_Targets[fromIndex];
-        Transform to = m_Targets[toIndex];
+        GetOrbitParameters(from, out float distanceFrom, out Vector3 directionFrom);
+        GetOrbitParameters(to, out float distanceTo, out Vector3 directionTo);
+        Vector3 direction = Vector3.Slerp(directionFrom, directionTo, t);
+        (float horizontal, float vertical) = DirectionToOrbitAngles(direction);
 
-        if (m_TrackerLogical != null &&
-            from.TryGetComponent(out LogicalTransform fromLogical) &&
-            to.TryGetComponent(out LogicalTransform toLogical) &&
-            fromLogical.TryGetWorldLogical(out double3 fromPos, out quaternion _, out double _) &&
-            toLogical.TryGetWorldLogical(out double3 toPos, out quaternion _, out double _))
+        m_Orbital.Radius = Mathf.Lerp(distanceFrom, distanceTo, t);
+        m_Orbital.HorizontalAxis.Value = m_Orbital.HorizontalAxis.ClampValue(horizontal);
+        m_Orbital.VerticalAxis.Value = m_Orbital.VerticalAxis.ClampValue(vertical);
+    }
+
+    /// <summary>
+    /// <paramref name="target"/> と <see cref="m_FocusTracker"/> の距離、および
+    /// FocusTrackerから見たTargetの方向を求めます。どちらかが <see cref="LogicalTransform"/>
+    /// を持つ場合は論理位置(double3)から、持たない場合は <see cref="Transform.position"/> から求めます。
+    /// </summary>
+    private void GetOrbitParameters(Transform target, out float distance, out Vector3 direction)
+    {
+        double3 targetLogicalPos = default;
+        double3 trackerLogicalPos = default;
+        bool targetHasLogical = target.TryGetComponent(out LogicalTransform targetLogical) &&
+            targetLogical.TryGetWorldLogical(out targetLogicalPos, out quaternion _, out double _);
+        bool trackerHasLogical = m_FocusTracker.TryGetComponent(out LogicalTransform trackerLogical) &&
+            trackerLogical.TryGetWorldLogical(out trackerLogicalPos, out quaternion _, out double _);
+
+        if (targetHasLogical || trackerHasLogical)
         {
-            double3 interpolated = math.lerp(fromPos, toPos, (double)t);
-            m_TrackerLogical.LogicalLocalPosition = interpolated;
-
-            // Originをトラッカーの現在位置へ毎フレーム合わせ続けます。移動量は1フレーム分の
-            // 補間幅だけなので、9点間の全距離を1回で移動するSetOriginと違いfloatの表現範囲を
-            // 超えません（LogicalFloatOriginRebaseSystem.ShiftRootsのオーバーフロー事故を参照）。
-            LogicalFloatOrigin.SetOrigin(interpolated);
+            double3 targetPos = targetHasLogical ? targetLogicalPos : new double3(target.position);
+            double3 trackerPos = trackerHasLogical ? trackerLogicalPos : new double3(m_FocusTracker.position);
+            double3 offset = targetPos - trackerPos;
+            double length = math.length(offset);
+            distance = (float)length;
+            if (length > 0.0)
+            {
+                double3 normalized = offset / length;
+                direction = new Vector3((float)normalized.x, (float)normalized.y, (float)normalized.z);
+            }
+            else
+            {
+                direction = Vector3.back;
+            }
             return;
         }
 
-        // LogicalTransformを持たない素のTransform同士（FloatTransform.unity）は、
-        // そのままVector3.Lerpで補間します。中間座標がfloatの精度で破綻するのは
-        // このシーンが実演したい内容そのものなので、あえて何もガードしません。
-        m_FocusTracker.position = Vector3.Lerp(from.position, to.position, t);
+        Vector3 rawOffset = target.position - m_FocusTracker.position;
+        distance = rawOffset.magnitude;
+        direction = distance > 0.0f ? rawOffset / distance : Vector3.back;
+    }
+
+    /// <summary>
+    /// FocusTrackerから見た<paramref name="direction"/>を、<see cref="CinemachineOrbitalFollow"/>の
+    /// Horizontal/VerticalAxis角度(度)に変換します。<see cref="CinemachineOrbitalFollow"/>が
+    /// オフセットを組み立てる式 <c>Quaternion.Euler(vertical,horizontal,0) * Vector3.back</c>
+    /// （TrackerSettings.BindingModeがWorldSpaceのため参照姿勢は常にQuaternion.identity）を
+    /// 直接逆算します。<c>UnityVectorExtensions.SafeFromToRotation</c>は内部で
+    /// (直交成分がほぼ0かどうかによる)分岐を持ち、方向が上下の極(Vector3.up/down)へ近づくと
+    /// 分岐の切り替わりで角度が不連続に飛ぶため使わず、Asin/Atan2だけで求める分岐のない
+    /// 閉形式にしています。
+    /// <para>
+    /// ただし方向が真上/真下(極)へ近づくと、水平角(Horizontal)はAtan2(-x,-z)のxとzが
+    /// どちらもゼロへ近づく比から求めることになり、Slerpの丸め誤差だけで大きく暴れます
+    /// （極では垂直角(Vertical)がcosV≈0になり水平角が実質どの値でも同じ位置になるため、
+    /// 数学的にも不定）。極付近(x,zの合成成分がごく小さい)では新たに計算し直さず、
+    /// 直前に確定した<see cref="m_LastHorizontal"/>を使い回すことで、この不安定な瞬間の
+    /// ガタつきを避けます。cosV≈0の付近では水平角が実際の位置にほぼ影響しないため、
+    /// 据え置いても位置のズレは無視できるほど小さくなります。
+    /// </para>
+    /// </summary>
+    private (float horizontal, float vertical) DirectionToOrbitAngles(Vector3 direction)
+    {
+        float vertical = Mathf.Asin(Mathf.Clamp(direction.y, -1.0f, 1.0f)) * Mathf.Rad2Deg;
+
+        const float PolePlanarSqrThreshold = 1e-6f;
+        float planarSqrMagnitude = direction.x * direction.x + direction.z * direction.z;
+
+        float horizontal;
+        if (planarSqrMagnitude < PolePlanarSqrThreshold && m_HasLastHorizontal)
+        {
+            horizontal = m_LastHorizontal;
+        }
+        else
+        {
+            horizontal = Mathf.Atan2(-direction.x, -direction.z) * Mathf.Rad2Deg;
+            m_LastHorizontal = horizontal;
+            m_HasLastHorizontal = true;
+        }
+
+        return (horizontal, vertical);
     }
 }

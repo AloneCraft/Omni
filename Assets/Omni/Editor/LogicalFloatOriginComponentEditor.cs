@@ -24,6 +24,16 @@ namespace Omni.Editor
 
         private void OnEnable()
         {
+            // targetが破棄済み(null)のままOnEnableが呼ばれることがあります
+            // (InitialTransformが子Cubeをdestroy&再生成するタイミングなどで、
+            // Inspectorが古い参照を持ったまま再生成されるケース)。
+            // その場合serializedObjectへのアクセスがSerializedObjectNotCreatableExceptionを
+            // 投げるため、先に弾きます。
+            if (target == null)
+            {
+                return;
+            }
+
             m_Mode = serializedObject.FindProperty("m_Mode");
             m_MaxLocalRange = serializedObject.FindProperty("m_MaxLocalRange");
             m_AnchorGridSize = serializedObject.FindProperty("m_AnchorGridSize");
@@ -31,6 +41,11 @@ namespace Omni.Editor
 
         public override void OnInspectorGUI()
         {
+            if (target == null || m_Mode == null)
+            {
+                return;
+            }
+
             serializedObject.Update();
 
             EditorGUILayout.PropertyField(m_Mode);

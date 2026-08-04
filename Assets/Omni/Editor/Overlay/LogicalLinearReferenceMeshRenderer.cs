@@ -22,7 +22,7 @@ namespace Omni.Editor.Overlay
     /// <b>描画対象は「選択中のオブジェクト」ではなく、GPU が実際にワープしている全対象</b>
     /// （<see cref="RadialGlobalRenderSystem.Targets"/> / <see cref="RadialGlobalRenderSystem.TerrainTargets"/>）です。
     /// ワープ対象でないものを描くと「GPUの実物と重なるはず」という比較の前提が崩れます。
-    /// 選択は「選択中の輪郭を光らせる」「接続線を選択中だけに絞る」の2点にしか使いません。
+    /// 選択は「選択中の輪郭を光らせる」表示にのみ使います。Connection Wire は選択と無関係に全対象へGPUで描かれます。
     /// </para>
     /// <para>
     /// System B（ScaleCamera / ScaleTransform を使う CPU 精度パス）はこのプロジェクトに
@@ -92,10 +92,6 @@ namespace Omni.Editor.Overlay
         private static readonly Color ConnectorColorLow = new(1.0f, 1.0f, 1.0f, 0.15f);
         private static readonly Color ConnectorColorHigh = new(1.0f, 1.0f, 0.4f, 0.95f);
 
-        private const float ConnectorMinWidth = 1.0f;
-        private const float ConnectorMaxWidth = 8.0f;
-        private const float ConnectorWidthPerDistance = 0.05f;
-
         // ── 負荷の予算 ────────────────────────────────────────────────────
         // 1オブジェクトあたりの頂点数上限。超えるメッシュは一度だけ警告して飛ばします。
         private const int MaxVerticesPerObject = 20000;
@@ -105,7 +101,10 @@ namespace Omni.Editor.Overlay
         // 遠くて小さく見える物になります。
         private const int MaxVerticesPerFrame = 150000;
 
-        // 接続線の本数上限。
+        // Connection Wire を描く対象数のソフトな上限です（GPU描画自体はほぼコスト0ですが、
+        // 極端な対象数で半透明線が重なりすぎて画面が白飛びするのを避けます）。1本描くたびに
+        // カウントしてWireframe/Shadingごと打ち切っていた旧CPU版と異なり、これは
+        // Connection Wire単体のスキップ判定にのみ使います（DrawComparisonBuffers参照）。
         private const int MaxLines = 4096;
 
         // Terrain 格子の1辺の分割数。頂点数は (N+1)^2 で、48 なら 2401 頂点。
@@ -133,6 +132,12 @@ namespace Omni.Editor.Overlay
         // 「のっぺりした単色の板」になります。
         private static readonly Dictionary<Mesh, (Vector3[] Vertices, int[] Triangles, Vector2[] Uvs)>
             s_MeshCache = new();
+
+        // Connection Wire 用。メッシュごとのオブジェクト空間頂点座標を保持するGPUバッファです。
+        // 同じメッシュを使う複数インスタンス間で共有され、複製しません（GPU側で偶奇により
+        // standard/radialを切替。DrawConnectionWiresGpu参照）。GraphicsBufferはネイティブ
+        // リソースのため、DestroyProxiesAndCachesで確実にReleaseします。
+        private static readonly Dictionary<Mesh, GraphicsBuffer> s_ConnectionPositionBuffers = new();
 
         private static readonly List<bool> s_ValidBuffer = new();
         private static readonly List<Vector3> s_StandardWorldBuffer = new();
@@ -170,6 +175,13 @@ namespace Omni.Editor.Overlay
         private static readonly int WarpNearClipId = Shader.PropertyToID("_WarpNearClip");
         private static readonly int WarpLinearRId = Shader.PropertyToID("_WarpLinearR");
         private static readonly int WarpViewScaleId = Shader.PropertyToID("_WarpViewScale");
+
+        // Connection Wire用。RadialWireDebug.shaderと独立したシェーダー
+        // （RadialConnectionWireDebug.shader）を使うため、マテリアルとバッファ束縛用の
+        // プロパティIDを別に持ちます（GetConnectionWireMaterial/DrawConnectionWiresGpu参照）。
+        private static Material s_ConnectionWireMaterial;
+        private static readonly int PositionsId = Shader.PropertyToID("_Positions");
+        private static readonly int ObjectToWorldId = Shader.PropertyToID("_ObjectToWorld");
 
         /// <summary>
         /// <see cref="SceneVisibilityManager"/> でこちらが Scene View から隠した GameObject です。
@@ -311,15 +323,6 @@ namespace Omni.Editor.Overlay
                 s_SelectedObjects.Add(selectedObjects[i]);
             }
 
-            // Standard も Radial も None のときは選択中の接続線しか描けません。
-            bool onlyConnectionWiresPossible = !standardActive && !radialActive;
-            if (onlyConnectionWiresPossible && s_SelectedObjects.Count == 0)
-            {
-                s_StatsValid = false;
-                RemoveAllProxiesOnly();
-                return;
-            }
-
             // 頂点投影とプロキシ更新は Repaint のときだけ行います。
             // duringSceneGui は1フレームに Layout / Repaint / MouseMove / MouseDrag と
             // 何度も来るため、ここをゲートしないと**まったく同じ計算を1フレームに
@@ -334,7 +337,7 @@ namespace Omni.Editor.Overlay
             int linesDrawn = 0;
             s_TouchedThisFrame.Clear();
 
-            DrawComparisons(state, warpCamera, sceneView, curve, onlyConnectionWiresPossible, ref linesDrawn);
+            DrawComparisons(state, warpCamera, sceneView, curve, ref linesDrawn);
 
             PruneStaleProxies();
 
@@ -384,10 +387,18 @@ namespace Omni.Editor.Overlay
             Camera warpCamera,
             SceneView sceneView,
             in ScaleSpaceRadialSettings curve,
-            bool selectedOnly,
             ref int linesDrawn)
         {
             Vector3 warpCenter = warpCamera.transform.position;
+
+            // Connection Wire のパルス色は時刻だけに依存するため、対象ごとに再計算せず
+            // フレームに1回だけ求めます（旧CPU版は接続線を描くたびに同じ式を再計算していました）。
+            Color connectorColor = default;
+            if (state.ConnectionWireEnabled)
+            {
+                float pulse = (Mathf.Sin((float)EditorApplication.timeSinceStartup * 3.0f) + 1.0f) * 0.5f;
+                connectorColor = Color.Lerp(ConnectorColorLow, ConnectorColorHigh, pulse);
+            }
 
             // 実際に GPU がワープしている Renderer だけを対象にします。ワープ対象でないものを
             // 描くと「GPUの実物と重なるはず」という比較の前提そのものが崩れるためです。
@@ -425,8 +436,7 @@ namespace Omni.Editor.Overlay
             for (int i = 0; i < radialTargets.Count; i++)
             {
                 Renderer renderer = radialTargets[i];
-                if (renderer == null ||
-                    (selectedOnly && !s_SelectedObjects.Contains(renderer.gameObject)))
+                if (renderer == null)
                 {
                     continue;
                 }
@@ -443,8 +453,7 @@ namespace Omni.Editor.Overlay
             for (int i = 0; i < radialTerrains.Count; i++)
             {
                 Terrain terrain = radialTerrains[i];
-                if (terrain == null ||
-                    (selectedOnly && !s_SelectedObjects.Contains(terrain.gameObject)))
+                if (terrain == null)
                 {
                     continue;
                 }
@@ -488,7 +497,7 @@ namespace Omni.Editor.Overlay
                 }
 
                 if (!TryDrawTarget(
-                        target, warpCenter, curve, state,
+                        target, warpCenter, curve, state, connectorColor,
                         ref linesDrawn, ref drawnTargets, ref drawnVertices))
                 {
                     s_SkippedCount += s_Candidates.Count - i;
@@ -587,11 +596,12 @@ namespace Omni.Editor.Overlay
             Vector3 warpCenter,
             in ScaleSpaceRadialSettings curve,
             OmniViewState state,
+            Color connectorColor,
             ref int linesDrawn,
             ref int drawnTargets,
             ref int drawnVertices)
         {
-            if (linesDrawn >= MaxLines || drawnVertices >= MaxVerticesPerFrame)
+            if (drawnVertices >= MaxVerticesPerFrame)
             {
                 return false;
             }
@@ -605,16 +615,13 @@ namespace Omni.Editor.Overlay
 
             bool isSelected = s_SelectedObjects.Contains(target.Owner);
 
-            // CPU側の頂点ワープ（FillVertexPairs、倍精度のcurve.TryMap）が必要なのは、
-            // 選択中オブジェクトのShading輪郭表示とConnection Wireだけです。Wireframe表示
-            // （DrawWireframeGpu）は元メッシュをGPUへそのまま渡すだけ、選択されていない
-            // 対象のShadingは元メッシュを参照するだけなので、どちらもCPU側の頂点処理は
-            // 不要です。選択数は通常わずかなので、ここを条件化するだけで対象数に比例した
-            // CPUコストのほとんどが消えます。
+            // CPU側の頂点ワープ（FillVertexPairs、倍精度のcurve.TryMap）が必要なのは、選択中
+            // オブジェクトのShading輪郭表示だけです。Wireframe表示（DrawWireframeGpu）と
+            // Connection Wire（DrawConnectionWiresGpu）は元メッシュ・GPU頂点シェーダー側で
+            // ワープするため、CPU側の頂点処理は不要です。
             bool needsVertexData = isSelected &&
                 (state.StandardDisplayMode == OmniMeshDisplayMode.Shading ||
-                 state.RadialDisplayMode == OmniMeshDisplayMode.Shading ||
-                 state.ConnectionWireEnabled);
+                 state.RadialDisplayMode == OmniMeshDisplayMode.Shading);
 
             if (needsVertexData)
             {
@@ -625,7 +632,8 @@ namespace Omni.Editor.Overlay
             }
 
             DrawComparisonBuffers(
-                target, state, isSelected, needsVertexData, warpCenter, curve, ref linesDrawn);
+                target, state, isSelected, needsVertexData, warpCenter, curve, connectorColor,
+                ref linesDrawn);
 
             drawnTargets++;
             drawnVertices += localVertices.Length;
@@ -852,6 +860,7 @@ namespace Omni.Editor.Overlay
             bool hasVertexData,
             Vector3 warpCenter,
             in ScaleSpaceRadialSettings curve,
+            Color connectorColor,
             ref int linesDrawn)
         {
             DrawSide(
@@ -861,10 +870,12 @@ namespace Omni.Editor.Overlay
                 target, MeshSide.Radial, state.RadialDisplayMode,
                 RadialColor, isSelected, hasVertexData, warpCenter, curve);
 
-            if (state.ConnectionWireEnabled && isSelected && hasVertexData)
+            // MaxLinesは接続線だけのソフトな上限です。超えたオブジェクトは接続線の描画だけを
+            // 諦め、Wireframe/Shadingは通常どおり描き続けます。
+            if (state.ConnectionWireEnabled && linesDrawn < MaxLines)
             {
-                DrawConnectionWires(
-                    s_StandardWorldBuffer, s_RadialWorldBuffer, s_ValidBuffer, ref linesDrawn);
+                DrawConnectionWiresGpu(target, warpCenter, curve, connectorColor);
+                linesDrawn += target.OriginalMesh != null ? target.OriginalMesh.vertexCount : 0;
             }
         }
 
@@ -1137,34 +1148,112 @@ namespace Omni.Editor.Overlay
 
         // ── 接続線 ────────────────────────────────────────────────────────
 
-        private static void DrawConnectionWires(
-            List<Vector3> standardWorld,
-            List<Vector3> radialWorld,
-            List<bool> valid,
-            ref int linesDrawn)
+        /// <summary>
+        /// Connection Wire 用の、GPU側でワープするマテリアルを返します。
+        /// </summary>
+        /// <remarks>
+        /// シェーダー本体は <c>Assets/Omni/Editor/Sharders/RadialConnectionWireDebug.shader</c>。
+        /// <see cref="GetRadialWireMaterial"/> と同じパターンで、独立したuniform名（<c>_Warp*</c>）を
+        /// 使うため既存のRadial描画パイプラインと混線しません。
+        /// </remarks>
+        private static Material GetConnectionWireMaterial()
         {
-            float pulse = (Mathf.Sin((float)EditorApplication.timeSinceStartup * 3.0f) + 1.0f) * 0.5f;
-            Color connectorColor = Color.Lerp(ConnectorColorLow, ConnectorColorHigh, pulse);
-
-            using (new Handles.DrawingScope(connectorColor))
+            if (s_ConnectionWireMaterial != null)
             {
-                for (int i = 0; i < valid.Count && linesDrawn < MaxLines; i++)
-                {
-                    if (!valid[i])
-                    {
-                        continue;
-                    }
-
-                    Vector3 from = standardWorld[i];
-                    Vector3 to = radialWorld[i];
-                    float width = Mathf.Clamp(
-                        Vector3.Distance(from, to) * ConnectorWidthPerDistance,
-                        ConnectorMinWidth,
-                        ConnectorMaxWidth);
-                    Handles.DrawAAPolyLine(width, from, to);
-                    linesDrawn++;
-                }
+                return s_ConnectionWireMaterial;
             }
+
+            Shader shader = Shader.Find("Hidden/Omni/RadialConnectionWireDebug");
+            if (shader == null)
+            {
+                Debug.LogWarning(
+                    "[Omni] Hidden/Omni/RadialConnectionWireDebug シェーダーが見つかりません。" +
+                    "Connection Wire はスキップされます。");
+                return null;
+            }
+
+            s_ConnectionWireMaterial = new Material(shader)
+            {
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            return s_ConnectionWireMaterial;
+        }
+
+        /// <summary>
+        /// メッシュ単位でキャッシュされたオブジェクト空間頂点座標のGraphicsBufferを返します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="GetOrCacheMeshData"/> が保持するCPU側の頂点配列をそのままアップロードします。
+        /// キャッシュヒット時はGPU転送を再度行いません。破棄は <see cref="DestroyProxiesAndCaches"/>
+        /// に一元化しています（GraphicsBufferはネイティブリソースのため明示的なReleaseが必須です）。
+        /// </remarks>
+        private static GraphicsBuffer GetOrCreateConnectionPositionBuffer(Mesh mesh)
+        {
+            if (s_ConnectionPositionBuffers.TryGetValue(mesh, out GraphicsBuffer buffer) &&
+                buffer != null && buffer.IsValid())
+            {
+                return buffer;
+            }
+
+            Vector3[] vertices = GetOrCacheMeshData(mesh).Vertices;
+            if (vertices == null || vertices.Length == 0)
+            {
+                return null;
+            }
+
+            // stride 12 = sizeof(float3)。Vector3は3個のfloatが連続するだけの構造体なので、
+            // HLSL側のfloat3と1対1でバイト対応します。
+            buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, vertices.Length, 12)
+            {
+                name = $"Omni Connection Wire Positions ({mesh.name})"
+            };
+            buffer.SetData(vertices);
+            s_ConnectionPositionBuffers[mesh] = buffer;
+            return buffer;
+        }
+
+        /// <summary>
+        /// 1オブジェクト分のConnection WireをGPUで描きます。StandardとRadialの端点は両方とも
+        /// GPU頂点シェーダーが計算するため、CPU側の頂点ループは一切発生しません。
+        /// </summary>
+        private static void DrawConnectionWiresGpu(
+            in ComparisonTarget target,
+            Vector3 warpCenter,
+            in ScaleSpaceRadialSettings curve,
+            Color connectorColor)
+        {
+            Mesh mesh = target.OriginalMesh;
+            if (mesh == null || mesh.vertexCount == 0)
+            {
+                return;
+            }
+
+            GraphicsBuffer positions = GetOrCreateConnectionPositionBuffer(mesh);
+            if (positions == null)
+            {
+                return;
+            }
+
+            Material material = GetConnectionWireMaterial();
+            if (material == null)
+            {
+                return;
+            }
+
+            material.SetBuffer(PositionsId, positions);
+            material.SetMatrix(ObjectToWorldId, target.LocalToWorld);
+            material.SetColor(ColorId, connectorColor);
+            material.SetVector(WarpCamPosId, warpCenter);
+            material.SetFloat(WarpSId, (float)curve.RadialScale);
+            material.SetFloat(WarpModeId, (float)(int)curve.Mode);
+            material.SetFloat(WarpNearClipId, (float)curve.NearClip);
+            material.SetFloat(WarpLinearRId, (float)curve.LinearRadius);
+            material.SetFloat(WarpViewScaleId, (float)curve.ViewScale);
+
+            material.SetPass(0);
+            // 頂点バッファは複製しない。頂点数を2倍にするだけで、シェーダー側が偶奇で
+            // standard/radialを切り替える（GPU側の負担はほぼゼロ）。
+            Graphics.DrawProceduralNow(MeshTopology.Lines, mesh.vertexCount * 2);
         }
 
         // ── Shading プロキシ ──────────────────────────────────────────────
@@ -1383,6 +1472,16 @@ namespace Omni.Editor.Overlay
             // 多数オブジェクト表示で無制限に増加します。
             s_MeshCache.Clear();
             s_ProxyMaterialCache.Clear();
+
+            // GraphicsBufferはネイティブリソースなので、Dictionaryをクリアするだけでは
+            // 解放されません。ここで確実にReleaseしないと、ドメインリロードやPlayモード遷移の
+            // たびにGPUメモリがリークします（Unity側が "leaked" 警告を出します）。
+            foreach (KeyValuePair<Mesh, GraphicsBuffer> pair in s_ConnectionPositionBuffers)
+            {
+                pair.Value?.Release();
+            }
+
+            s_ConnectionPositionBuffers.Clear();
 
             // Terrain格子のMeshは new Mesh() で確保した実体です（GameObjectに紐付いていないため
             // s_Proxiesの破棄では回収されません）。参照を破棄する前に明示的にDestroyします。

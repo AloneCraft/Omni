@@ -47,14 +47,34 @@ namespace Omni.Editor.Manager
 
             public RadialSceneState Materials;
 
-            /// <summary>全カメラが有効な RadialCamera を持ち、マテリアルも完全に適用済み。</summary>
+            /// <summary>
+            /// 全カメラが有効な RadialCamera を持ち、マテリアルも完全に適用済み。走査結果が
+            /// 信用できない（Playモード中のランタイムクローン差し替え等で、描画中のランタイム
+            /// インスタンスを検出した）ときは、判定を確定させません（下記 IsFullyUnity 参照）。
+            /// </summary>
             public bool IsFullyRadial =>
+                !Materials.Unreliable &&
                 CamerasTotal > 0 && CamerasWithoutRadial == 0 && CamerasWithRadialDisabled == 0 &&
                 Materials.ApplicableSlots == 0 && Materials.AppliedSlots > 0;
 
-            /// <summary>有効な RadialCamera が無く、マテリアルも Radial 版を参照していない。</summary>
-            public bool IsFullyUnity =>
-                CamerasWithRadialEnabled == 0 && Materials.AppliedSlots == 0;
+            /// <summary>
+            /// マテリアルが1枚もRadial版を参照していない。カメラへの RadialCamera 付与・有効化の
+            /// 有無は問わない。変換済みマテリアルが無ければ、RadialCamera が付いていてもワープする
+            /// シェーダー自体が使われないため描画結果には何も影響せず、実効的には Unity レンダリング
+            /// のままだからです。以前はカメラ条件も必須にしていたため、初めて開いたシーンで
+            /// 「カメラには RadialCamera が付いているがマテリアルは1枚も変換していない」場合に
+            /// Unity/Radial のどちらも選択状態にならない詰みになっていました。
+            /// <para>
+            /// <c>Materials.Unreliable</c> が立っているときは false を返します。Playモード中は
+            /// <see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/> がRadial変換済みマテリアルを
+            /// 元Materialごとに共有するランタイムクローン（アセットではない）へ差し替えるため、
+            /// <see cref="RadialSceneMaterialState.Scan"/> がそれらを「Unresolved」として数え、
+            /// <c>AppliedSlots</c> が実態に反して0まで落ちます。ここでガードしないと、
+            /// Radial変換済みのシーンでPlayを実行しただけで「Unityレンダリング」が誤って
+            /// 選択状態になります（実際に発生した回帰）。
+            /// </para>
+            /// </summary>
+            public bool IsFullyUnity => !Materials.Unreliable && Materials.AppliedSlots == 0;
         }
 
         /// <summary>現在の状態をシーンの実データから数えます（キャッシュしません）。</summary>

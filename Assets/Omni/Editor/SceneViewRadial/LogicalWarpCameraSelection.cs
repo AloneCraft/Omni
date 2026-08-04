@@ -27,31 +27,35 @@ namespace Omni.Editor.SceneViewRadial
                 return null;
             }
 
-            Camera overrideCamera = state.WarpCameraOverride;
-            if (IsSelectableWarpCamera(overrideCamera))
-            {
-                return overrideCamera;
-            }
-
-            Camera auto = LogicalActiveCameraResolver.Resolve();
-            if (IsSelectableWarpCamera(auto))
-            {
-                return auto;
-            }
-
             LogicalActiveCameraResolver.GetRankedCandidates(s_Candidates);
-            Camera fallback = null;
-            for (int i = 0; i < s_Candidates.Count; i++)
+            try
             {
-                if (IsSelectableWarpCamera(s_Candidates[i]))
-                {
-                    fallback = s_Candidates[i];
-                    break;
-                }
-            }
+                Camera overrideCamera = state.WarpCameraOverride;
 
-            s_Candidates.Clear();
-            return fallback;
+                // BuildChoices の一覧（＝この s_Candidates）に実在するものだけを採用する。
+                // IsSelectableWarpCamera 単体の判定だけでは Camera.allCameras の実際の
+                // 含有条件（非アクティブなシーン・Prefab Stage 分離シーン等）を反映できず、
+                // 「単体では有効に見えるが一覧には出てこない」カメラを誤って採用し、
+                // オーバーレイの基準カメラ表示が「（一覧外）」になっていた。
+                if (IsSelectableWarpCamera(overrideCamera) && s_Candidates.Contains(overrideCamera))
+                {
+                    return overrideCamera;
+                }
+
+                for (int i = 0; i < s_Candidates.Count; i++)
+                {
+                    if (IsSelectableWarpCamera(s_Candidates[i]))
+                    {
+                        return s_Candidates[i];
+                    }
+                }
+
+                return null;
+            }
+            finally
+            {
+                s_Candidates.Clear();
+            }
         }
 
         /// <summary>このカメラを「基準カメラ」として選べるかを返します。</summary>

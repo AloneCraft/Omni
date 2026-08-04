@@ -79,31 +79,69 @@ namespace Omni.Editor.Manager
             {
                 GUILayout.Space(4f);
 
-                bool newUnity = GUILayout.Toggle(
-                    state.IsFullyUnity, "Unityレンダリング", EditorStyles.radioButton,
-                    GUILayout.Width(120f));
-                if (newUnity && !state.IsFullyUnity)
+                using (new EditorGUI.DisabledScope(Application.isPlaying))
                 {
-                    RadialRenderingSwitch.SwitchToUnity();
-                    RefreshAllTabs();
-                }
+                    bool newUnity = GUILayout.Toggle(
+                        state.IsFullyUnity, "Unityレンダリング", EditorStyles.radioButton,
+                        GUILayout.Width(120f));
+                    if (newUnity && !state.IsFullyUnity)
+                    {
+                        RadialRenderingSwitch.SwitchToUnity();
+                        RefreshAllTabs();
+                    }
 
-                bool newRadial = GUILayout.Toggle(
-                    state.IsFullyRadial, "Radialレンダリング", EditorStyles.radioButton,
-                    GUILayout.Width(130f));
-                if (newRadial && !state.IsFullyRadial)
-                {
-                    RadialRenderingSwitch.SwitchToRadial();
-                    RefreshAllTabs();
+                    bool newRadial = GUILayout.Toggle(
+                        state.IsFullyRadial, "Radialレンダリング", EditorStyles.radioButton,
+                        GUILayout.Width(130f));
+                    if (newRadial && !state.IsFullyRadial)
+                    {
+                        RadialRenderingSwitch.SwitchToRadial();
+                        RefreshAllTabs();
+                    }
                 }
 
                 GUILayout.Space(8f);
                 EditorGUILayout.LabelField(DescribeState(in state), EditorStyles.miniLabel);
 
+                DrawPlayModeNotice();
                 DrawUnresolvedWarning(in state);
 
                 GUILayout.FlexibleSpace();
             }
+        }
+
+        /// <summary>
+        /// Play モード中はラジオボタンを無効化していることと、その理由を説明します。
+        /// </summary>
+        /// <remarks>
+        /// Play中は <see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/> の
+        /// EnsureRuntimeMaterialInstances がRadial対象のマテリアルをランタイムクローン
+        /// （アセットではない）へ差し替えるため、<c>RadialSceneMaterialState.Scan</c> の
+        /// 走査結果が実態を反映しません（Materials.Unreliable）。この状態のまま
+        /// SwitchToUnity/SwitchToRadial を実行しても、Play中の変更はPlay終了時に破棄されるため
+        /// 無意味な上、SwitchToUnity は先頭で無条件に RadialCamera を無効化するため、
+        /// 誤クリックだけでPlay中のRadial描画が止まる事故になります。無効化してこの説明を
+        /// 出すことで、両方を防ぎます。
+        /// </remarks>
+        private void DrawPlayModeNotice()
+        {
+            if (!Application.isPlaying)
+            {
+                return;
+            }
+
+            GUILayout.Space(8f);
+
+            var content = new GUIContent(
+                "Play中は切替できません",
+                "Playモード中はRadial対象のマテリアルがランタイムクローンに一時的に差し替わるため、" +
+                "マテリアルの走査結果を信用できません。切替操作もPlay終了時に破棄されるため無効化して" +
+                "います。正しい選択状態はPlayを終了すると確認できます。");
+            var style = new GUIStyle(EditorStyles.miniLabel)
+            {
+                normal = { textColor = new Color(0.6f, 0.6f, 0.6f) },
+            };
+            GUILayout.Label(content, style);
         }
 
         /// <summary>

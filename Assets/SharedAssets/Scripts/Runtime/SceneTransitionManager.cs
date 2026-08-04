@@ -6,6 +6,12 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Unity.Cinemachine;
 
+// SceneMetaData.Awake() は SceneTransitionManager.IsAvailable()（シングルトンのinstanceが
+// 設定済みか）を見て自身の登録処理（RegisterScene）を行う。Unityは異なるGameObject間の
+// Awake実行順を保証しないため、これを付けずに両方がAwakeで動くと、SceneMetaData.Awake()が
+// 先に実行された場合にIsAvailable()がfalseを返し、登録が永久にスキップされて
+// currentSceneがnullのままになる（OnBeginCameraRenderingでのNullReferenceExceptionの原因）。
+[DefaultExecutionOrder(-100)]
 public class SceneTransitionManager : MonoBehaviour
 {
     [Tooltip("Enable to debug the transition effect")] //TODO: do we want to remove this?

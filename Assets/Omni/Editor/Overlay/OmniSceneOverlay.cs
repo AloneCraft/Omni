@@ -528,9 +528,9 @@ namespace Omni.Editor.Overlay
         /// <remarks>
         /// <para>
         /// 判定は比較表示レンダラーの早期returnと同じ条件に揃えています。
-        /// <b>Hierarchyの選択は条件に含めません</b> — 比較表示は選択と無関係に
-        /// GPU がワープしている全対象を描くためです。選択が要るのは
-        /// 「Standard も Radial も None で接続線だけ」という場合に限られます。
+        /// <b>Hierarchyの選択は条件に含めません</b> — Wireframe/Shading/Connection Wireの
+        /// いずれも、選択と無関係にGPUがワープしている全対象を描くためです。選択は
+        /// 「選択中の輪郭を光らせる」表示にのみ使います。
         /// </para>
         /// <para>
         /// 件数を「0件」と断定するのは
@@ -556,12 +556,6 @@ namespace Omni.Editor.Overlay
             if (LogicalWarpCameraSelection.Resolve(state) == null)
             {
                 return "⚠ 有効な RadialCamera を持つ基準カメラが見つからないため、比較表示は描画されません。";
-            }
-
-            // Standard も Radial も None のときだけは、選択中の接続線しか描けません。
-            if (!standardActive && !radialActive && Selection.gameObjects.Length == 0)
-            {
-                return "⚠ Connection Wire だけを表示するには、Hierarchyでオブジェクトを選択してください。";
             }
 
             if (RadialGlobalRenderSystem.Targets.Count == 0 &&
