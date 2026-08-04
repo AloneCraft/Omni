@@ -6,7 +6,8 @@
         "Omni.Converter",
         "Radial.Runtime",
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "Omni.Editor"
     ],
     "includePlatforms": [
         "Editor"
