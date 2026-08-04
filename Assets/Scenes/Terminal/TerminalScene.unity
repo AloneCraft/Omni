@@ -1997,6 +1997,10 @@ PrefabInstance:
       propertyPath: m_ScaleInLightmap
       value: 0.75
       objectReference: {fileID: 0}
+    - target: {fileID: 6902842784848017308, guid: a19b99df922571649a1da524e3bdc86d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: bcf701f8e7a134d478b3c378c50974db, type: 2}
     - target: {fileID: 7681651943000350672, guid: a19b99df922571649a1da524e3bdc86d, type: 3}
       propertyPath: m_Name
       value: ScreensB
@@ -15277,6 +15281,10 @@ PrefabInstance:
       propertyPath: m_ScaleInLightmap
       value: 0.75
       objectReference: {fileID: 0}
+    - target: {fileID: 6902842784848017308, guid: a19b99df922571649a1da524e3bdc86d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: bcf701f8e7a134d478b3c378c50974db, type: 2}
     - target: {fileID: 7681651943000350672, guid: a19b99df922571649a1da524e3bdc86d, type: 3}
       propertyPath: m_Name
       value: ScreenMesh
@@ -26680,8 +26688,8 @@ MonoBehaviour:
   - {fileID: 1365417286}
   - {fileID: 1367234878}
   - {fileID: 1475088952}
-  - {fileID: 1962418717}
   - {fileID: 123743514}
+  - {fileID: 1962418717}
   - {fileID: 1457193855}
   - {fileID: 907777737}
   - {fileID: 1520454779}
@@ -26767,8 +26775,8 @@ MonoBehaviour:
   - {fileID: 1525435973}
   - {fileID: 654312087}
   - {fileID: 1169150392}
-  - {fileID: 1646023683}
   - {fileID: 994349853}
+  - {fileID: 1646023683}
   - {fileID: 899883807}
   - {fileID: 530846436}
   - {fileID: 1601077510}
@@ -27466,6 +27474,10 @@ PrefabInstance:
       propertyPath: m_ScaleInLightmap
       value: 0.75
       objectReference: {fileID: 0}
+    - target: {fileID: 6902842784848017308, guid: a19b99df922571649a1da524e3bdc86d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: bcf701f8e7a134d478b3c378c50974db, type: 2}
     - target: {fileID: 7712240608951954174, guid: a19b99df922571649a1da524e3bdc86d, type: 3}
       propertyPath: m_StaticEditorFlags
       value: 2147483647
