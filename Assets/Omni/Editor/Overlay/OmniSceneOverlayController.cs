@@ -36,6 +36,15 @@ namespace Omni.Editor.Overlay
         internal void SetSyncViewToCamera(bool value)
         {
             if (m_IsDisposed) return;
+
+            if (State.SyncViewToCamera && !value)
+            {
+                // 同期中はWarpカメラの回転（傾き得る）をそのまま貼り付けていたため、
+                // 外した直後のScene Viewはその傾きを引き継いだままになる。
+                // 次の描画でYaw以外を取り除いて水平へ戻す。
+                State.PendingLevelReset = true;
+            }
+
             State.SyncViewToCamera = value;
         }
 

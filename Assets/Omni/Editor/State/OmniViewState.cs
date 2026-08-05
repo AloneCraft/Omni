@@ -16,6 +16,7 @@ namespace Omni.Editor.State
         private bool m_UseGameCameraAsWarpCenter;
         private UnityEngine.Camera m_WarpCameraOverride;
         private bool m_RequiresRepaint;
+        private bool m_PendingLevelReset;
 
         internal OmniViewState()
         {
@@ -30,6 +31,19 @@ namespace Omni.Editor.State
         {
             get => m_SyncViewToCamera;
             set => SetValue(ref m_SyncViewToCamera, value);
+        }
+
+        /// <summary>
+        /// 次のScene View描画時に、姿勢からYaw以外（ピッチ・ロール）を取り除いて
+        /// 水平へ戻すことを要求する一回限りのフラグです。<see cref="SyncViewToCamera"/>を
+        /// 外した直後、同期中に貼り付けていたWarpカメラの回転が傾いたまま残るのを
+        /// 直すために使います。UIの変更通知（<see cref="Changed"/>）とは無関係な
+        /// 内部シグナルなので、あえて<see cref="SetValue{T}"/>を経由しません。
+        /// </summary>
+        internal bool PendingLevelReset
+        {
+            get => m_PendingLevelReset;
+            set => m_PendingLevelReset = value;
         }
 
         /// <summary>X軸に垂直なグリッド平面の表示有効状態です。</summary>
