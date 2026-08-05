@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using Omni.Core;
 using ScaleSpace.Render;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace Omni
@@ -41,16 +43,14 @@ namespace Omni
     /// <b>リベースの原子性は正しさの要件</b>です。
     /// </para>
     ///
-    /// <para><b>Edit Mode は既定で動きません</b></para>
+    /// <para><b>Edit Mode では動きません</b></para>
     /// <para>
     /// Edit Mode でシフトするとシーンが dirty になり、<c>Origin != 0</c> のまま保存すると
     /// ファイルには原点相対の座標が入るのに次回起動時 <c>Origin</c> は 0 に戻ります。
     /// UnityTransform には復元元の論理値が無いため、<b>実座標が永久に失われます</b>。
-    /// Play Mode は終了時に Transform 変更を捨てるので安全です。
-    /// </para>
-    /// <para>
-    /// <see cref="AllowEditModeRebase"/> を立てると Edit Mode でも追従しますが、
-    /// その場合は<b>保存の瞬間に <c>Origin</c> を 0 へ戻す仕組みが必須</b>です。
+    /// Play Mode は終了時に Transform 変更を捨てるので安全です。オプトインの仕組み
+    /// （かつての<c>AllowEditModeRebase</c>）は、保存の瞬間に<c>Origin</c>を0へ戻す
+    /// 仕組みが実装されないまま呼び出し元も無かったため撤去しました。
     /// </para>
     /// </summary>
     public static class LogicalFloatOriginRebaseSystem
@@ -89,53 +89,50 @@ namespace Omni
         private static bool s_FocusNotShiftable;
 
         /// <summary>
-        /// Edit Mode でもリベースに追従するかどうかです（既定 <c>false</c>）。
-        /// クラス doc の「Edit Mode では動きません」を参照してください。
-        /// </summary>
-        public static bool AllowEditModeRebase { get; set; }
-
-        /// <summary>
         /// 追従対象の Transform です。シフト対象に含まれているかの検証に使います。
         /// </summary>
         public static Transform Focus { get; set; }
 
-        /// <summary>直近の収集でシフト対象になったルートの数です（UI 表示用）。</summary>
-        public static int ShiftRootCount
-        {
-            get
-            {
-                EnsureRootsCollected();
-                return s_Roots.Count;
-            }
-        }
-
-        /// <summary>直近の収集で除外されたルートの数です（UI 表示用）。</summary>
-        public static int ExcludedRootCount
-        {
-            get
-            {
-                EnsureRootsCollected();
-                return s_ExcludedCount;
-            }
-        }
+        /// <summary>
+        /// ルートを<c>delta</c>だけ動かした直後（<see cref="Physics.SyncTransforms"/>済み）に
+        /// 発火します。Cinemachine等、ワールド全体シフトの前提を知らない外部システムが
+        /// 自分のキャッシュ済みワールド座標を補正するためのフックです。
+        /// </summary>
+        public static event Action<Vector3> RootsShifted;
 
         /// <summary>
-        /// 直近の収集で再導出の起点になった <see cref="LogicalTransform"/> の数です（UI 表示用）。
+        /// true を返す間はリベースの発生源（<see cref="LogicalFloatOriginFocus"/>の
+        /// <c>TryRebaseIfNeeded</c>/<c>UpdateOriginContinuous</c>呼び出し）が抑止されます。
+        /// Cinemachineのブレンド中など、外部システムの内部状態が公開APIでは補正しきれない期間に
+        /// <see cref="LogicalFloatOrigin.SetOrigin"/>自体を呼ばせず、Originを動かさないために
+        /// 使います（Originを動かしてからShiftRootsだけ見送ると世界が分裂するため、発生源側で
+        /// 止める必要があります）。<c>null</c>なら常にfalse（抑止しない）扱いです。
         /// </summary>
-        public static int LogicalRootCount
-        {
-            get
-            {
-                EnsureLogicalRootsCollected();
-                return s_LogicalRoots.Count;
-            }
-        }
+        public static Func<bool> RebaseSuppressed { get; set; }
 
         /// <summary>
-        /// 収集済みの論理ルート一覧です。収集規則をテストから直接確かめるために公開しています
-        /// （<see cref="RefreshRoots"/> が internal なのと同じ理由）。
+        /// <see cref="LogicalFloatOrigin.Origin"/>等と同じ理由（Domain Reload無効化により
+        /// staticがPlayセッションをまたいで生き残る）で、こちら側の収集結果・ラッチ・購読状態も
+        /// 完全にリセットします。<see cref="LogicalFloatOrigin"/>側のリセットが
+        /// <see cref="LogicalFloatOrigin.OriginChanged"/>を<c>null</c>にするため、
+        /// <see cref="s_Subscribed"/>を戻さないと<see cref="EnsureSubscribed"/>が
+        /// 「既に購読済み」と誤認して再購読せず、以後リベース通知が届かなくなります。
         /// </summary>
-        internal static IReadOnlyList<LogicalTransform> LogicalRoots => s_LogicalRoots;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticStateForNewSession()
+        {
+            s_Roots.Clear();
+            s_RootBuffer.Clear();
+            s_LogicalRoots.Clear();
+            s_DontDestroyOnLoadProbe = null;
+            s_Dirty = true;
+            s_LogicalRootsDirty = true;
+            s_Subscribed = false;
+            s_LastRootCount = -1;
+            s_ExcludedCount = 0;
+            s_FocusNotShiftable = false;
+            Focus = null;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void RuntimeInit()
@@ -177,28 +174,6 @@ namespace Omni
         {
             s_Dirty = true;
             s_LogicalRootsDirty = true;
-        }
-
-        /// <summary>
-        /// 収集結果と暴走ラッチを捨てます。主にテストの後始末で使います。
-        /// </summary>
-        public static void Clear()
-        {
-            s_Roots.Clear();
-            s_LogicalRoots.Clear();
-            s_Dirty = true;
-            s_LogicalRootsDirty = true;
-            s_LastRootCount = -1;
-            s_ExcludedCount = 0;
-            s_FocusNotShiftable = false;
-            Focus = null;
-            AllowEditModeRebase = false;
-
-            if (s_DontDestroyOnLoadProbe != null)
-            {
-                Object.DestroyImmediate(s_DontDestroyOnLoadProbe);
-                s_DontDestroyOnLoadProbe = null;
-            }
         }
 
         /// <summary>未収集ならルート一覧を収集します。</summary>
@@ -245,14 +220,13 @@ namespace Omni
 
                 // ドメインリロード無効設定でPlay Modeを停止/再開した場合等、古いプローブへの
                 // 参照が残ったままシーン所属だけ無効になることがある。作り直す。
-                Debug.Log("[Omni][DEBUG] 既存プローブのsceneが無効だったため作り直します。");
-                Object.DestroyImmediate(s_DontDestroyOnLoadProbe);
+                UnityEngine.Object.DestroyImmediate(s_DontDestroyOnLoadProbe);
                 s_DontDestroyOnLoadProbe = null;
             }
 
             s_DontDestroyOnLoadProbe = new GameObject("~OmniDontDestroyOnLoadProbe");
             s_DontDestroyOnLoadProbe.hideFlags = HideFlags.HideAndDontSave;
-            Object.DontDestroyOnLoad(s_DontDestroyOnLoadProbe);
+            UnityEngine.Object.DontDestroyOnLoad(s_DontDestroyOnLoadProbe);
 
             scene = s_DontDestroyOnLoadProbe.scene;
             return scene.IsValid();
@@ -301,32 +275,22 @@ namespace Omni
             {
                 s_RootBuffer.Clear();
                 ddolScene.GetRootGameObjects(s_RootBuffer);
-                Debug.Log($"[Omni][DEBUG] DontDestroyOnLoadシーン取得成功。ルート数={s_RootBuffer.Count}: " +
-                    string.Join(", ", s_RootBuffer.ConvertAll(g => g.name)));
                 for (int r = 0; r < s_RootBuffer.Count; r++)
                 {
                     GameObject root = s_RootBuffer[r];
-                    if (ShouldShiftRoot(root, out string skipReason))
+                    if (ShouldShiftRoot(root, out _))
                     {
                         s_Roots.Add(root.transform);
                     }
                     else
                     {
                         s_ExcludedCount++;
-                        Debug.Log($"[Omni][DEBUG] DontDestroyOnLoad内 '{root.name}' を除外: {skipReason}");
                     }
                 }
-            }
-            else
-            {
-                Debug.Log("[Omni][DEBUG] DontDestroyOnLoadシーンの取得に失敗しました" +
-                    $"（Application.isPlaying={Application.isPlaying}）。");
             }
 
             s_RootBuffer.Clear();
             s_LastRootCount = CountSceneRoots();
-            Debug.Log($"[Omni][DEBUG] RefreshRoots完了。s_Roots.Count={s_Roots.Count}, " +
-                $"s_LastRootCount={s_LastRootCount}");
         }
 
         /// <summary>
@@ -342,7 +306,7 @@ namespace Omni
 
             // 非アクティブを除くのは従来の SyncLogicalTransforms と同じです。非アクティブな
             // ルートの子は必ず非アクティブなので、見えているものが取り残されることはありません。
-            LogicalTransform[] found = Object.FindObjectsByType<LogicalTransform>(
+            LogicalTransform[] found = UnityEngine.Object.FindObjectsByType<LogicalTransform>(
                 FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             for (int i = 0; i < found.Length; i++)
             {
@@ -462,28 +426,28 @@ namespace Omni
 
         private static void OnOriginChanged(int revision)
         {
-            bool editMode = !Application.isPlaying;
-
             // Edit Mode は既定で封じます（クラス doc の「データ消失」参照）。
-            // 明示的にオプトインしたときだけ通します。
-            if (editMode && !AllowEditModeRebase)
+            if (!Application.isPlaying)
             {
+                return;
+            }
+
+            if (s_FocusNotShiftable)
+            {
+                // 既にシフト不能と判定済み。LogicalFloatOrigin.Suspendedにより通常はここへ
+                // 再入しないはずだが、防御的にSyncLogicalTransformsもスキップする
+                // （世界の分裂を防ぐ）。
                 return;
             }
 
             // 除外規則（LogicalFloatOriginIgnore が付いている、ルート自身が LogicalTransform
             // を持つ、等）に該当しないシーンルートは常にシフトします。
-            if (!s_FocusNotShiftable)
+            double3 shift = LogicalFloatOrigin.LastShift;
+            if (math.any(shift != double3.zero) && !ShiftRoots(shift))
             {
-                double3 shift = LogicalFloatOrigin.LastShift;
-                if (math.any(shift != double3.zero))
-                {
-                    ShiftRoots(shift);
-                }
-            }
-
-            if (editMode)
-            {
+                // ShiftRootsが拒否したのにOriginだけ動いた状態を残すと世界が分裂するため、
+                // SyncLogicalTransformsは行わずOriginごと巻き戻す（原子性）。
+                LogicalFloatOrigin.RevertLastOrigin();
                 return;
             }
 
@@ -493,13 +457,14 @@ namespace Omni
             SyncLogicalTransforms();
         }
 
-        private static void ShiftRoots(double3 shift)
+        /// <summary>ルートを実際にシフトします。拒否した場合は<c>false</c>を返します。</summary>
+        private static bool ShiftRoots(double3 shift)
         {
             EnsureRootsCollected();
 
             if (!VerifyFocusIsShiftable())
             {
-                return;
+                return false;
             }
 
             // UnityPosition = LogicalPosition - Origin なので、Origin が +shift 動いたら
@@ -521,7 +486,7 @@ namespace Omni
                     "1回のOriginジャンプが極端に大きい場合は、影響を受けたくないルートへ" +
                     $"{nameof(LogicalFloatOriginIgnore)} を付けて除外するか、" +
                     "段階的にOriginを近づけてから最終位置へ合わせてください。");
-                return;
+                return false;
             }
 
             for (int i = s_Roots.Count - 1; i >= 0; i--)
@@ -547,6 +512,22 @@ namespace Omni
             // 補正しないとリベースのフレームだけカメラが巨大移動したように見え、
             // TAA/STP が全画面をにじませます。
             RadialGlobalRenderSystem.NotifyOriginShift(delta);
+
+            // URP側もTAA/STPの前フレーム履歴（前フレームのビュー射影行列・オブジェクトの
+            // 前フレームワールド行列）をワープ前の値のまま持っている。上のNotifyOriginShiftは
+            // Omni自前のキャッシュしか補正しないため、URP側は別途1フレームだけ履歴を破棄する。
+            Camera[] cameras = Camera.allCameras;
+            for (int i = 0; i < cameras.Length; i++)
+            {
+                if (cameras[i] != null &&
+                    cameras[i].TryGetComponent(out UniversalAdditionalCameraData urpData))
+                {
+                    urpData.resetHistory = true;
+                }
+            }
+
+            RootsShifted?.Invoke(delta);
+            return true;
         }
 
         /// <summary>
@@ -590,24 +571,23 @@ namespace Omni
             // 読込タイミングとの競合で、直前の収集が一瞬だけ不完全だった可能性があるため、
             // 諦める前に一度だけ無条件で強制再収集して再確認する
             // （EnsureRootsCollected と違い、dirtyフラグやルート数の一致判定を経由しない）。
-            Debug.Log("[Omni][DEBUG] s_Rootsに無かったため強制RefreshRootsを実行して再確認します。");
             RefreshRoots();
             for (int i = 0; i < s_Roots.Count; i++)
             {
                 if (s_Roots[i] == root)
                 {
-                    Debug.Log("[Omni][DEBUG] 再収集後は見つかりました。キャッシュの陳腐化でした。");
                     return true;
                 }
             }
 
             ShouldShiftRoot(root.gameObject, out string reason);
-            Debug.Log($"[Omni][DEBUG] s_Roots.Count={s_Roots.Count}: " +
-                string.Join(", ", s_Roots.ConvertAll(t => t == null ? "(null)" : t.name)));
-            Debug.Log($"[Omni][DEBUG] root.scene.IsValid()={root.gameObject.scene.IsValid()}, " +
-                $"root.scene.name='{root.gameObject.scene.name}', " +
-                $"root.scene.handle={root.gameObject.scene.handle}");
             s_FocusNotShiftable = true;
+
+            // 症状（ShiftRootsのスキップ）だけでなく発生源（Originの変化そのもの）を止める。
+            // これが無いと、Focus側は毎フレームTryRebaseIfNeeded/UpdateOriginContinuousを
+            // 呼び続け、Originだけが動き続けてしまう（世界が分裂したまま増え続ける）。
+            LogicalFloatOrigin.Suspended = true;
+
             Debug.LogError(
                 $"[Omni] Float Origin の追従対象 '{focus.name}'（ルート: '{root.name}'）が" +
                 "シフト対象に含まれていないため、リベースを停止しました。" +
@@ -622,7 +602,7 @@ namespace Omni
         ///
         /// <para><b>なぜ論理ルートだけで足りるのか</b></para>
         /// <para>
-        /// <c>SyncUnityTransform(null)</c> が Origin を使うのは
+        /// <c>SyncUnityTransform()</c> が Origin を使うのは
         /// <c>renderPos = worldPos - Origin</c> の一箇所だけで、回転とスケールは
         /// Origin に依存しません。つまり<b>Origin 変化は純粋な平行移動</b>です。
         /// 親子とも LogicalTransform で同じ Origin の下に同期されているなら、子の Unity
@@ -666,7 +646,7 @@ namespace Omni
         {
             if (logicalTransform.enabled)
             {
-                logicalTransform.SyncUnityTransform(null);
+                logicalTransform.SyncUnityTransform();
                 return;
             }
 
@@ -685,6 +665,7 @@ namespace Omni
         {
             MarkDirty();
             s_FocusNotShiftable = false;
+            LogicalFloatOrigin.Suspended = false;
         }
 
         private static void OnSceneUnloaded(Scene scene)

@@ -245,6 +245,8 @@ namespace Omni.Converter
                 EditorUtility.SetDirty(r);
             }
 
+            VerifyAndHealMaterialSlots("Revert (Radial→Unity)", plan);
+
             foreach ((Terrain t, Material restored) in terrainPlan)
             {
                 Undo.RecordObject(t, "Omni: 元のマテリアルへ復元");
@@ -299,6 +301,74 @@ namespace Omni.Converter
             }
 
             return broken;
+        }
+
+        /// <summary>
+        /// <b>暫定の安全網です。根本原因が特定・修正され、十分な期間この警告が出なくなったことが
+        /// 確認できたら、この関数ごと削除して構いません。</b>
+        /// <para>
+        /// <see cref="RadialMaterialApplier.ApplyToScene"/>・<see cref="Revert"/>
+        /// それぞれの書き込みループ直後に、実際に書き込んだ (Renderer, 意図した値) の一覧を渡して
+        /// 呼び出します。両者とも自身のロジックは解決失敗時に既存の値を保持するだけでnullを
+        /// 書き込む分岐は無いことを確認済みですが、多段ネストしたプレハブ（RoomScreens_Prefab
+        /// のように同じソースプレハブを複数の兄弟インスタンスが共有する構造）では、Unity側の
+        /// プレハブオーバーライド記録機構そのものの副作用と見られる原因不明の巻き添えで、
+        /// 意図した値のはずのスロットが書き込み直後に null へ変わっていることが
+        /// 2026-08-02・2026-08-04、および本関数を追加するきっかけとなった再発時に確認されています。
+        /// </para>
+        /// <para>
+        /// ここでは書き込み直後に同じRendererを読み直し、意図した値と食い違うスロットを
+        /// その場で書き戻して自己修復した上で、AIによる原因調査にそのまま使える詳細度で
+        /// <see cref="Debug.LogError"/> します（保存されるまで誰も気付かない、という事態を防ぐため）。
+        /// </para>
+        /// </summary>
+        /// <param name="context">呼び出し元の識別（例: "ApplyToScene (Unity→Radial)"）。ログに含めます。</param>
+        /// <param name="written">今回書き込んだ (Renderer, 意図した sharedMaterials) の一覧。</param>
+        public static void VerifyAndHealMaterialSlots(
+            string context, IReadOnlyList<(Renderer renderer, Material[] intended)> written)
+        {
+            foreach ((Renderer renderer, Material[] intended) in written)
+            {
+                if (renderer == null || intended == null) continue;
+
+                Material[] actual = renderer.sharedMaterials;
+                if (actual == null) continue;
+
+                var mismatches = new StringBuilder();
+                int count = Mathf.Min(actual.Length, intended.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    if (intended[i] != null && actual[i] == null)
+                    {
+                        mismatches.AppendLine(
+                            $"  スロット[{i}]: 期待値 '{intended[i].name}' " +
+                            $"(path: {AssetDatabase.GetAssetPath(intended[i])}) だったが、" +
+                            "書き込み直後の読み直しで None として検出されました。");
+                    }
+                }
+
+                if (mismatches.Length == 0) continue;
+
+                renderer.sharedMaterials = intended;
+                EditorUtility.SetDirty(renderer);
+
+                Debug.LogError(
+                    $"[RadialSelfHeal] {context}: Renderer '{renderer.name}' で、" +
+                    "書き込んだはずのマテリアルスロットが直後に None化しているのを検出し、" +
+                    "意図した値へ書き戻して自己修復しました。\n" +
+                    mismatches +
+                    "【調査依頼】ApplyToScene()/Revert()自身のロジックは解決失敗時に既存の値を保持する" +
+                    "だけでnullを書き込む分岐が無いことを確認済みです。過去に" +
+                    "PrefabUtility.RevertPropertyOverride呼び出しが同じ症状" +
+                    "（多段ネストしたプレハブの兄弟インスタンス巻き添え）の原因と診断されて削除されましたが、" +
+                    "同じ症状が別経路で再発しています。このRendererが多段ネストしたPrefabInstance" +
+                    "（同じソースプレハブを共有する兄弟インスタンスの有無）に該当しないか、" +
+                    "Unity側のプレハブオーバーライド記録機構が原因である可能性を調査してください。" +
+                    "根本原因が特定・修正され、十分な期間この警告が出なくなったことを確認できたら、" +
+                    "この自己検証・自己修復コード（RadialMaterialApplier.cs / " +
+                    "RadialSceneMaterialState.VerifyAndHealMaterialSlots とその呼び出し）は削除して構いません。",
+                    renderer);
+            }
         }
 
         /// <summary>復元結果を人間向けの文字列にします。</summary>

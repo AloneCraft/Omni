@@ -1,5 +1,6 @@
 using System;
 using Unity.Mathematics;
+using UnityEngine;
 
 namespace Omni.Core
 {
@@ -59,9 +60,12 @@ namespace Omni.Core
         public static int Revision { get; private set; }
 
         /// <summary>
-        /// 現在のリベースモードです。
+        /// true の間は<see cref="TryRebaseIfNeeded"/>・<see cref="UpdateOriginContinuous"/>が
+        /// 何もしません（Originを一切変更しません）。Focusがシフト不能と判定された場合など、
+        /// 「症状（ShiftRootsのスキップ）だけを止める」のではなく「発生源（Originの変化）を
+        /// 止める」ために使います。
         /// </summary>
-        public static LogicalFloatOriginMode Mode { get; set; } = LogicalFloatOriginMode.Threshold;
+        public static bool Suspended { get; set; }
 
         /// <summary>
         /// Origin が変更されたときに発火します。引数は新しい Revision です。
@@ -81,6 +85,18 @@ namespace Omni.Core
         /// <para>
         /// 2の冪でない量子（例: 1000）だと <c>(float)1000.0</c> 自体は正確でも、
         /// 大きな座標へ加算した結果が丸められ、往復で誤差が蓄積します。
+        /// </para>
+        /// <para>
+        /// <b>量子サイズ<c>q</c>が満たすべき2つの制約</b>（<c>R</c>=<c>maxLocalRange</c>）:
+        /// <list type="bullet">
+        /// <item><b>収束条件 <c>q ≤ 2R</c></b>: 破ると1回の量子化スナップが閾値の外側へ
+        /// 着地し、次のフレームで即座に再リベースが発火し得ます。</item>
+        /// <item><b>無損失条件 <c>q ≥ W × 2⁻²³</c></b>（<c>W</c>=シーン内最大のUnity座標。
+        /// <see cref="LogicalTransform"/>の書き込みクランプ上限1e6より <c>q ≥ 0.12</c> 程度）:
+        /// これを下回ると、量子未満の端数が<c>double→float</c>キャストで丸められ、
+        /// 「量子の倍数だけシフトすれば厳密に戻る」という本メソッドの前提が崩れます。</item>
+        /// </list>
+        /// どちらもこのメソッド自体はチェックしません（呼び出し元の設定値の問題のため）。
         /// </para>
         /// </summary>
         /// <param name="requested">希望する量子サイズ。</param>
@@ -187,7 +203,7 @@ namespace Omni.Core
             double anchorGridSize = 2.0,
             double shiftQuantum = 0.0)
         {
-            if (!IsFinite(logicalFocus))
+            if (Suspended || !IsFinite(logicalFocus))
             {
                 return false;
             }
@@ -241,7 +257,7 @@ namespace Omni.Core
             double anchorGridSize = 2.0,
             double shiftQuantum = 0.0)
         {
-            if (!IsFinite(logicalFocus))
+            if (Suspended || !IsFinite(logicalFocus))
             {
                 return false;
             }
@@ -362,6 +378,39 @@ namespace Omni.Core
             PreviousOrigin = Origin;
             Origin = double3.zero;
             Revision++;
+        }
+
+        /// <summary>
+        /// 直前の<see cref="SetOrigin"/>を取り消します。<see cref="OriginChanged"/>のハンドラが
+        /// ルートのシフトを拒否した場合に使います。Originだけ動いてシーンルートが動かない状態を
+        /// 残すと、論理オブジェクトと素のオブジェクトの間で世界が分裂するため、
+        /// 「何も起きなかったことにする」ために<see cref="Origin"/>を<see cref="PreviousOrigin"/>へ
+        /// 戻します。<see cref="OriginChanged"/>は発火しません（新しい状態変化ではなく、
+        /// 取り消しのため）。
+        /// </summary>
+        internal static void RevertLastOrigin()
+        {
+            Origin = PreviousOrigin;
+            Revision++;
+        }
+
+        /// <summary>
+        /// このプロジェクトは Enter Play Mode Options で Domain Reload を無効化しているため、
+        /// static な状態（<see cref="Origin"/>・<see cref="Revision"/>・購読中のイベント等）は
+        /// Play セッションをまたいで生き残ります。一方 Unity は Transform 側を毎回セーブ済みの値へ
+        /// 復元するため、何もしないと2回目以降の Play が「Transformは初期値・Originだけ前回の値」
+        /// というズレた状態で始まります。<see cref="RuntimeInitializeLoadType.SubsystemRegistration"/>は
+        /// Domain Reload の有無に関わらず Play セッションのたびに必ず呼ばれるため、ここで完全に
+        /// ゼロへ戻します。
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticStateForNewSession()
+        {
+            Origin = double3.zero;
+            PreviousOrigin = double3.zero;
+            Revision = 0;
+            Suspended = false;
+            OriginChanged = null;
         }
 
         private static bool IsFinite(double value)

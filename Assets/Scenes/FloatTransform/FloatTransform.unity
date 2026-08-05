@@ -711,22 +711,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 25c309b9a5741df4f9a9896c6cc900aa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CubeTourCameraController
-  m_Targets:
-  - {fileID: 728470793}
-  - {fileID: 998805503}
-  - {fileID: 29812252}
-  - {fileID: 1088713166}
-  - {fileID: 728470793}
-  - {fileID: 585174240}
-  - {fileID: 29812252}
-  - {fileID: 421820959}
-  - {fileID: 585174240}
-  - {fileID: 998805503}
-  - {fileID: 421820959}
-  - {fileID: 1088713166}
+  m_TargetsRoot: {fileID: 1037698075}
   m_FocusTracker: {fileID: 655791688}
   m_PingPong: 0
-  m_SecondsPerTarget: 1
+  m_SecondsPerTarget: 3
+  m_EaseSharpness: 10
+  m_ConstantSpeedZoneMeters: 2
 --- !u!114 &461530758
 MonoBehaviour:
   m_ObjectHideFlags: 0

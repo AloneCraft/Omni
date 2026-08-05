@@ -65,8 +65,10 @@ namespace Omni.Editor
             LogicalVector3 newPosition = DrawExactVector3Row("Position", position);
             if (EditorGUI.EndChangeCheck())
             {
-                Undo.RecordObject(logicalTransform, "Move Logical Transform");
+                Undo.RecordObjects(
+                    new Object[] { logicalTransform, logicalTransform.transform }, "Move Logical Transform");
                 logicalTransform.ExactLocalPosition = newPosition;
+                logicalTransform.SyncUnityTransform();
                 EditorUtility.SetDirty(logicalTransform);
             }
         }
@@ -91,8 +93,10 @@ namespace Omni.Editor
                     return;
                 }
 
-                Undo.RecordObject(logicalTransform, "Rotate Logical Transform");
+                Undo.RecordObjects(
+                    new Object[] { logicalTransform, logicalTransform.transform }, "Rotate Logical Transform");
                 logicalTransform.ExactLocalRotation = newRotation;
+                logicalTransform.SyncUnityTransform();
                 EditorUtility.SetDirty(logicalTransform);
             }
         }
@@ -112,8 +116,10 @@ namespace Omni.Editor
                     !newScaleVector.Y.Equals(scale) ? newScaleVector.Y :
                     newScaleVector.Z;
 
-                Undo.RecordObject(logicalTransform, "Scale Logical Transform");
+                Undo.RecordObjects(
+                    new Object[] { logicalTransform, logicalTransform.transform }, "Scale Logical Transform");
                 logicalTransform.ExactLocalUniformScale = newScale;
+                logicalTransform.SyncUnityTransform();
                 EditorUtility.SetDirty(logicalTransform);
             }
         }

@@ -150,6 +150,12 @@ namespace Omni.Editor.Manager
 
             Undo.CollapseUndoOperations(undoGroup);
 
+            // 2026-08-02, 2026-08-04 の実データ破損（RadialSceneMaterialState.Revert 内の
+            // コメント参照）はSwitchToUnity側でしか最終チェックしていなかったが、Radialへの
+            // 切替（ApplyToScene）側でも同種の巻き添えが起きうることが後日判明したため、
+            // こちら側にも同じ最終チェックを配線する。
+            WarnIfBrokenPrefabMaterialSlots();
+
             OfferBakeIfStale();
 
             OmniWarpKillSwitch.IsPaused = false;
@@ -342,18 +348,7 @@ namespace Omni.Editor.Manager
 
             // 2026-08-02, 2026-08-04 の実データ破損（RadialSceneMaterialState.Revert 内の
             // コメント参照）と同じ症状が別経路で再発していないかの最終チェックです。
-            // 見つかった場合はシーンを保存する前に気付けるよう、必ず LogError にします。
-            List<string> brokenSlots = RadialSceneMaterialState.FindBrokenPrefabMaterialSlots();
-            if (brokenSlots.Count > 0)
-            {
-                var sb = new StringBuilder();
-                sb.AppendLine(
-                    "[RadialSwitch] プレハブインスタンスのマテリアルスロットが None なのに、" +
-                    "プレハブ側は非 None のケースを検出しました。保存前に確認してください:");
-                foreach (string slot in brokenSlots)
-                    sb.AppendLine("  " + slot);
-                Debug.LogError(sb.ToString());
-            }
+            WarnIfBrokenPrefabMaterialSlots();
 
             bool didNotConverge =
                 !result.Aborted && passes >= MaxPasses && (result.Renderers > 0 || result.Terrains > 0);
@@ -383,6 +378,29 @@ namespace Omni.Editor.Manager
         }
 
         // ── 小物 ────────────────────────────────────────────────────
+
+        /// <summary>
+        /// プレハブインスタンスのマテリアルスロットが None なのにプレハブ側は非 None、という
+        /// ケース（2026-08-02, 2026-08-04 の実データ破損と同じ症状）が無いかを最終チェックします。
+        /// SwitchToRadial / SwitchToUnity のどちらから呼んでも同じ意味を持つ最後の安全網なので、
+        /// 見つかった場合はシーンを保存する前に気付けるよう、必ず LogError にします。
+        /// </summary>
+        private static void WarnIfBrokenPrefabMaterialSlots()
+        {
+            List<string> brokenSlots = RadialSceneMaterialState.FindBrokenPrefabMaterialSlots();
+            if (brokenSlots.Count == 0)
+            {
+                return;
+            }
+
+            var sb = new StringBuilder();
+            sb.AppendLine(
+                "[RadialSwitch] プレハブインスタンスのマテリアルスロットが None なのに、" +
+                "プレハブ側は非 None のケースを検出しました。保存前に確認してください:");
+            foreach (string slot in brokenSlots)
+                sb.AppendLine("  " + slot);
+            Debug.LogError(sb.ToString());
+        }
 
         private static string DescribeCameras(List<Camera> cameras)
         {

@@ -3,6 +3,7 @@ using Omni;
 using Omni.Bake;
 using Omni.Core;
 using ScaleSpace;
+using Unity.Cinemachine;
 using UnityEditor;
 using UnityEngine;
 using UnityEditor.SceneManagement;
@@ -25,6 +26,7 @@ namespace Omni.Editor.Manager
             ValidateMaterials(issues);
             ValidateProjectSettings(issues);
             ValidateRadialBake(issues);
+            ValidateFloatOrigin(issues);
             OmniShaderErrorChecker.AppendIssues(issues);
             return issues;
         }
@@ -249,6 +251,148 @@ namespace Omni.Editor.Manager
                     Category = IssueCategory.Settings,
                     Description = $"Logical Precision: {message}",
                     RecommendedFix = "Project Settings > Omni で設定を確認してください。",
+                    IsFixable = false,
+                });
+            }
+        }
+
+        /// <summary>
+        /// 「1つのTransformには書き手が1人だけ」「Focusは全ロード済みシーンで1つだけ」という、
+        /// Logical / Float Origin の構成規則を検査します。
+        /// </summary>
+        private static void ValidateFloatOrigin(List<OmniIssue> issues)
+        {
+            LogicalTransform[] logicalTransforms = Object.FindObjectsByType<LogicalTransform>();
+            for (int i = 0; i < logicalTransforms.Length; i++)
+            {
+                LogicalTransform lt = logicalTransforms[i];
+                if (lt == null) continue;
+
+                GameObject go = lt.gameObject;
+                string path = GetHierarchyPath(lt.transform);
+                GlobalObjectId id = GlobalObjectId.GetGlobalObjectIdSlow(lt);
+
+                if (go.TryGetComponent<LogicalFloatOriginFocus>(out _))
+                {
+                    issues.Add(new OmniIssue
+                    {
+                        Severity = IssueSeverity.Critical,
+                        Category = IssueCategory.Scene,
+                        Description = $"'{path}' に LogicalTransform と LogicalFloatOriginFocus が同居しています。",
+                        RecommendedFix = "実カメラにはLogicalFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
+                        TargetObjectId = id,
+                        IsFixable = false,
+                    });
+                }
+
+                if (go.GetComponent<CinemachineBrain>() != null ||
+                    go.GetComponent<CinemachineVirtualCameraBase>() != null)
+                {
+                    issues.Add(new OmniIssue
+                    {
+                        Severity = IssueSeverity.Critical,
+                        Category = IssueCategory.Scene,
+                        Description = $"'{path}' に LogicalTransform と CinemachineBrain/vcam が同居しています。" +
+                            "どちらもTransformの書き手になろうとするため競合します。",
+                        RecommendedFix = "実カメラにはLogicalFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
+                        TargetObjectId = id,
+                        IsFixable = false,
+                    });
+                }
+
+                if (go.TryGetComponent<CharacterController>(out _))
+                {
+                    issues.Add(new OmniIssue
+                    {
+                        Severity = IssueSeverity.Critical,
+                        Category = IssueCategory.Scene,
+                        Description = $"'{path}' に LogicalTransform と CharacterController が同居しています。" +
+                            "どちらもTransformの書き手になろうとするため競合します。",
+                        RecommendedFix = "LogicalTransformを外すか、CharacterControllerを別GameObjectへ移してください。",
+                        TargetObjectId = id,
+                        IsFixable = false,
+                    });
+                }
+
+                if (go.TryGetComponent(out Rigidbody rigidbody) && !rigidbody.isKinematic)
+                {
+                    issues.Add(new OmniIssue
+                    {
+                        Severity = IssueSeverity.Critical,
+                        Category = IssueCategory.Scene,
+                        Description = $"'{path}' に LogicalTransform と 非kinematicな Rigidbody が同居しています。" +
+                            "物理エンジンとLogicalTransformの両方がTransformの書き手になろうとするため競合します。",
+                        RecommendedFix = "Rigidbodyをkinematicにするか、LogicalTransformを外してください。",
+                        TargetObjectId = id,
+                        IsFixable = false,
+                    });
+                }
+
+                if (go.TryGetComponent<LogicalFloatOriginIgnore>(out _))
+                {
+                    issues.Add(new OmniIssue
+                    {
+                        Severity = IssueSeverity.Warning,
+                        Category = IssueCategory.Scene,
+                        Description = $"'{path}' に LogicalTransform と LogicalFloatOriginIgnore が同居しています（冗長）。",
+                        RecommendedFix = "LogicalTransformを持つルートは自動的にシフト対象から除外されるため、" +
+                            "LogicalFloatOriginIgnoreは不要です。",
+                        TargetObjectId = id,
+                        IsFixable = false,
+                    });
+                }
+            }
+
+            LogicalFloatOriginFocus[] focuses = Object.FindObjectsByType<LogicalFloatOriginFocus>();
+            if (focuses.Length == 0)
+            {
+                issues.Add(new OmniIssue
+                {
+                    Severity = IssueSeverity.Warning,
+                    Category = IssueCategory.Scene,
+                    Description = "LogicalFloatOriginFocus を持つ有効なオブジェクトがありません。Float Originのリベースが発生しません。",
+                    RecommendedFix = "実際に描画するカメラ（またはそれを載せたプレイヤーリグ）にLogicalFloatOriginFocusを付けてください。",
+                    IsFixable = false,
+                });
+            }
+            else if (focuses.Length > 1)
+            {
+                issues.Add(new OmniIssue
+                {
+                    Severity = IssueSeverity.Error,
+                    Category = IssueCategory.Scene,
+                    Description = $"LogicalFloatOriginFocus が {focuses.Length} 個有効です（1つだけである必要があります）。",
+                    RecommendedFix = "1つを除いて無効化または削除してください。",
+                    IsFixable = false,
+                });
+            }
+
+            for (int i = 0; i < focuses.Length; i++)
+            {
+                LogicalFloatOriginFocus focus = focuses[i];
+                if (focus == null || !focus.TryGetComponent<LogicalFloatOriginIgnore>(out _)) continue;
+
+                issues.Add(new OmniIssue
+                {
+                    Severity = IssueSeverity.Critical,
+                    Category = IssueCategory.Scene,
+                    Description = $"'{GetHierarchyPath(focus.transform)}' のFocusに LogicalFloatOriginIgnore が" +
+                        "同居しています。Focusは必ずシフト対象である必要があります。",
+                    RecommendedFix = "LogicalFloatOriginIgnoreを外してください（付けたままだとリベースが停止します）。",
+                    TargetObjectId = GlobalObjectId.GetGlobalObjectIdSlow(focus),
+                    IsFixable = false,
+                });
+            }
+
+            LogicalCamera[] legacyLogicalCameras = Object.FindObjectsByType<LogicalCamera>();
+            if (legacyLogicalCameras.Length > 0)
+            {
+                issues.Add(new OmniIssue
+                {
+                    Severity = IssueSeverity.Warning,
+                    Category = IssueCategory.Scene,
+                    Description = $"廃止済みの LogicalCamera が {legacyLogicalCameras.Length} 個残っています。",
+                    RecommendedFix = "Tools > Omni > Validate Logical Float Origin Migration で移行してください。",
                     IsFixable = false,
                 });
             }

@@ -46,6 +46,12 @@ namespace Omni.Converter
             // Renderer。列挙は復元側と同じ規則（非アクティブを含む・Prefab Stage を除く）
             // でなければなりません。非対称だと「適用されたが戻せない」取り残しが出ます。
             var renderers = new List<Renderer>(RadialSceneMaterialState.EnumerateRenderers());
+
+            // 書き込んだ (Renderer, 意図した値) を記録しておき、ループ終了後すぐに
+            // RadialSceneMaterialState.VerifyAndHealMaterialSlots で自己検証する
+            // （多段ネストしたプレハブの兄弟インスタンス巻き添えを、保存前に検知・是正するため）。
+            var written = new List<(Renderer renderer, Material[] intended)>();
+
             for (int i = 0; i < renderers.Count; i++)
             {
                 Renderer r = renderers[i];
@@ -79,8 +85,11 @@ namespace Omni.Converter
                     r.sharedMaterials = replacements;
                     EditorUtility.SetDirty(r);
                     rendererCount++;
+                    written.Add((r, replacements));
                 }
             }
+
+            RadialSceneMaterialState.VerifyAndHealMaterialSlots("ApplyToScene (Unity→Radial)", written);
 
             // Terrain
             var terrains = new List<Terrain>(RadialSceneMaterialState.EnumerateTerrains());

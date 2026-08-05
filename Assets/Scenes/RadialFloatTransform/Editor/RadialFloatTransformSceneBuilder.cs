@@ -12,7 +12,7 @@ namespace Omni.Editor.Samples
 {
     /// <summary>
     /// <c>FloatTransform.unity</c> と同じ9箇所へ、素の<c>Transform</c>のままCubeを配置しつつ、
-    /// カメラ側だけ<see cref="LogicalTransform"/>/<see cref="LogicalCamera"/>/<see cref="RadialCamera"/>を
+    /// カメラ側だけ<see cref="RadialCamera"/>/<see cref="LogicalFloatOriginFocus"/>を
     /// 付与した比較用デモシーンです。
     /// <para>
     /// <c>FloatTransform.unity</c>(オブジェクトもカメラも素のまま) / <c>LogicalTransform.unity</c>
@@ -103,9 +103,10 @@ namespace Omni.Editor.Samples
         }
 
         /// <summary>
-        /// LogicalTransformSceneBuilder.CreateCameraRig と同じ構成（Main Cameraは素のまま
-        /// CinemachineBrainのみ、Radial/Logicalカメラ一式は別GameObject「Logical Reference Camera」
-        /// へ分離）を流用します。理由はLogicalTransformSceneBuilderのコメントを参照してください。
+        /// LogicalTransformSceneBuilder.CreateCameraRig と同じ構成（Main Cameraに
+        /// Camera/CinemachineBrain/RadialCamera/LogicalFloatOriginFocusを直接付与し、
+        /// LogicalTransformは付けない）を流用します。理由はLogicalTransformSceneBuilderの
+        /// コメントを参照してください。
         /// </summary>
         private static void CreateCameraRig(Transform[] cubes)
         {
@@ -114,23 +115,14 @@ namespace Omni.Editor.Samples
             cameraObject.AddComponent<Camera>();
             cameraObject.AddComponent<AudioListener>();
             cameraObject.AddComponent<CinemachineBrain>();
+            cameraObject.AddComponent<RadialCamera>();
 
-            var referenceCameraObject = new GameObject("Logical Reference Camera");
-            var referenceCamera = referenceCameraObject.AddComponent<Camera>();
-            referenceCamera.enabled = false;
-            referenceCameraObject.AddComponent<RadialCamera>();
-
-            var logicalCamera = referenceCameraObject.AddComponent<LogicalCamera>();
-            logicalCamera.CaptureFromTransform(referenceCameraObject.transform);
-
-            // LogicalFloatOriginComponent に Scope という概念はありません（廃止済み）。
-            // 除外規則（LogicalFloatOriginIgnore が付いている、LogicalTransform を持つ、等）に
-            // 該当しないシーンルートは常にシフト対象になります。"Cubes (Raw Transform)" ルートは
-            // そのどれにも該当しないため、実際には常にシフトされます（ルート自身の position
-            // だけが動き、9個の子Cubeはローカル座標を保ったまま追従するため通常は問題になりません。
-            // delta 自体が float の表現範囲を超えるほど巨大な場合は
+            // "Cubes (Raw Transform)" ルートは除外規則（LogicalFloatOriginIgnore が付いている、
+            // LogicalTransform を持つ、等）のどれにも該当しないため、実際には常にシフトされます
+            // （ルート自身の position だけが動き、9個の子Cubeはローカル座標を保ったまま追従する
+            // ため通常は問題になりません。delta 自体が float の表現範囲を超えるほど巨大な場合は
             // LogicalFloatOriginRebaseSystem.ShiftRoots 側のガードでシフトを中止します）。
-            referenceCameraObject.AddComponent<LogicalFloatOriginComponent>();
+            cameraObject.AddComponent<LogicalFloatOriginFocus>();
 
             // カメラが実際に追従する中継Transform。Cube側にLogicalTransformが無いため、
             // CubeTourCameraControllerは素のVector3.Lerpで補間します

@@ -15,9 +15,10 @@ namespace Omni.Editor.Samples
     /// FloatTransform.unity と同じ9箇所へ、今度は <see cref="LogicalTransform"/> の
     /// 論理座標としてCubeを配置する比較用デモシーンです。
     /// <para>
-    /// メインカメラには <see cref="RadialCamera"/> / <see cref="LogicalCamera"/> /
-    /// <see cref="LogicalFloatOriginComponent"/> を付与します。各Cubeの実Transformは
-    /// 常に原点近傍へ補正されるため、float.MaxValue級の論理座標間を破綻なく巡回できます。
+    /// メインカメラには <see cref="RadialCamera"/> / <see cref="LogicalFloatOriginFocus"/> を
+    /// 付与します（<see cref="LogicalTransform"/>は付けません。CinemachineBrainと同居すると
+    /// Transformの書き手が競合するため）。各Cubeの実Transformは常に原点近傍へ補正されるため、
+    /// float.MaxValue級の論理座標間を破綻なく巡回できます。
     /// </para>
     /// </summary>
     internal static class LogicalTransformSceneBuilder
@@ -105,40 +106,24 @@ namespace Omni.Editor.Samples
 
         private static void CreateCameraRig(Transform[] cubes)
         {
-            // Main Camera は素のCamera+CinemachineBrainのみにします。CinemachineBrainは
-            // 毎フレームこのTransformを上書きするため、LogicalTransformが原点リベース時に
-            // 自分の(古い)論理位置から再導出しようとすると、Cinemachineの制御と競合して
-            // 位置がハンチングします。RadialCamera/LogicalCameraは別GameObjectへ分離します。
+            // Main Camera に Camera / CinemachineBrain / RadialCamera / LogicalFloatOriginFocus を
+            // 直接付けます。LogicalTransformは付けません（CinemachineBrainと同居すると、
+            // どちらもTransformの書き手になろうとして位置がハンチングするため）。
+            // カメラの高精度化は、LogicalTransformではなくOrigin(倍精度) + 原点近傍に保たれた
+            // Unity Transform(単精度)の組み合わせで実現されます。
             var cameraObject = new GameObject("Main Camera");
             cameraObject.tag = "MainCamera";
             cameraObject.AddComponent<Camera>();
             cameraObject.AddComponent<AudioListener>();
             cameraObject.AddComponent<CinemachineBrain>();
+            cameraObject.AddComponent<RadialCamera>();
 
-            // Radial/Logicalカメラ一式は、Cinemachineに駆動されない専用オブジェクトへ付けます。
-            // Camera自体は無効化し、あくまでRadialCamera/LogicalCameraのデータ・API提供と
-            // 原点リベースのFocus役に徹します。
-            var referenceCameraObject = new GameObject("Logical Reference Camera");
-            var referenceCamera = referenceCameraObject.AddComponent<Camera>();
-            referenceCamera.enabled = false;
-            referenceCameraObject.AddComponent<RadialCamera>();
-
-            var logicalCamera = referenceCameraObject.AddComponent<LogicalCamera>();
-            logicalCamera.CaptureFromTransform(referenceCameraObject.transform);
-
-            // LogicalFloatOriginComponent に Scope という概念はありません（廃止済み）。除外規則
-            // （LogicalFloatOriginIgnore が付いている、ルート自身が LogicalTransform を持つ、等）に
-            // 該当しないシーンルートは常にシフト対象になります。"Cubes (LogicalTransform)" ルート
-            // 自身にはLogicalTransformが無く(9個の子Cube側にだけ付いている)、上記除外規則の対象外
-            // なので、このルート自体はシフトされます。ただし各Cubeは自分のLogicalTransformの論理値
-            // からワールド位置を再導出するため(SyncUnityTransformが親のシフトを吸収します)、
-            // 親ルートがシフトされても最終的な見た目には影響しません。
-            // なお、9点は互いにfloatの表現範囲を超えて離れているため、巨大なOriginジャンプで
+            // 9点は互いにfloatの表現範囲を超えて離れているため、巨大なOriginジャンプで
             // シフト量がfloatの表現範囲を超える場合がありますが、これは
             // LogicalFloatOriginRebaseSystem.ShiftRoots 側の IsFinite(delta) ガードがシフトそのもの
             // を中止して防ぎます（このシーンで過去に実際に踏んだ、シーンルートの位置がInfinityへ
             // 壊れる不具合の再発防止策です）。
-            referenceCameraObject.AddComponent<LogicalFloatOriginComponent>();
+            cameraObject.AddComponent<LogicalFloatOriginFocus>();
 
             // カメラが実際に追従する中継Transform。LogicalTransformを持たせ、巡回スクリプトが
             // ターゲット間を論理座標で滑らかに補間できるようにします。

@@ -101,6 +101,14 @@ namespace ScaleSpace.Render
 
         private static readonly List<Renderer> s_Targets = new List<Renderer>();
         private static readonly List<Terrain> s_TerrainTargets = new List<Terrain>();
+
+        // Radialマテリアルを使っていない（＝Unityレンダリング設定の）Renderer/Terrainの実座標
+        // バウンズです。UpdateFarClipOverrideが、実距離のUnityコンテンツをGPUのFarClipで
+        // 誤ってクリップしないための必要距離を求めるのに使います。RefreshTargets()と同じ
+        // タイミング（dirty時のみ）で再集計します。
+        private static Bounds s_UnityBounds;
+        private static bool s_HasUnityBounds;
+
         private static readonly Dictionary<Renderer, Material[]> s_RuntimeOriginalMaterials = new();
 
         // 元Material（sharedMaterial）ごとに1つだけランタイムインスタンスを共有する。
@@ -330,6 +338,8 @@ namespace ScaleSpace.Render
             s_Dirty = false;
             s_Targets.Clear();
             s_TerrainTargets.Clear();
+            s_UnityBounds = default;
+            s_HasUnityBounds = false;
 
             if (s_RadialShader == null)
             {
@@ -341,10 +351,19 @@ namespace ScaleSpace.Render
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer r = renderers[i];
-                if (r != null && UsesRadialShader(r))
+                if (r == null)
+                {
+                    continue;
+                }
+
+                if (UsesRadialShader(r))
                 {
                     s_Targets.Add(r);
                     EnableObjectMotionVectors(r);
+                }
+                else
+                {
+                    EncapsulateUnityBounds(r.bounds);
                 }
             }
 
@@ -355,13 +374,51 @@ namespace ScaleSpace.Render
             for (int i = 0; i < terrains.Length; i++)
             {
                 Terrain t = terrains[i];
-                if (t != null && t.materialTemplate != null && IsRadialMaterial(t.materialTemplate))
+                if (t == null)
+                {
+                    continue;
+                }
+
+                if (t.materialTemplate != null && IsRadialMaterial(t.materialTemplate))
                 {
                     s_TerrainTargets.Add(t);
+                }
+                else
+                {
+                    EncapsulateUnityBounds(GetTerrainWorldBounds(t));
                 }
             }
 
             WarnIfOcclusionCullingIncompatible();
+        }
+
+        /// <summary>
+        /// Radialマテリアルを使っていないコンテンツの実座標バウンズへ、指定バウンズを合算します。
+        /// <see cref="UpdateFarClipOverride"/>がカメラの実Far Clip Planeを必要な分だけ拡張する際の
+        /// 「どこまで拡張すれば足りるか」の根拠になります。
+        /// </summary>
+        private static void EncapsulateUnityBounds(Bounds bounds)
+        {
+            if (!s_HasUnityBounds)
+            {
+                s_UnityBounds = bounds;
+                s_HasUnityBounds = true;
+                return;
+            }
+
+            s_UnityBounds.Encapsulate(bounds);
+        }
+
+        /// <summary>TerrainDataのローカルバウンズをワールド空間へ変換します。</summary>
+        private static Bounds GetTerrainWorldBounds(Terrain terrain)
+        {
+            if (terrain.terrainData == null)
+            {
+                return new Bounds(terrain.transform.position, Vector3.zero);
+            }
+
+            Bounds local = terrain.terrainData.bounds;
+            return new Bounds(terrain.transform.position + local.center, local.size);
         }
 
         private static bool s_OcclusionWarningShown;
@@ -428,7 +485,12 @@ namespace ScaleSpace.Render
             }
         }
 
-        private static bool UsesRadialShader(Renderer renderer)
+        /// <summary>
+        /// 指定Rendererが現在Radialマテリアルを使っているかどうかです。
+        /// <see cref="RadialCullingSystem"/>がベイク済みEntryの陳腐化（Radial→Unityへ戻された
+        /// レンダラーに古い判定を適用してしまう）を検出するために参照するので、internalにしています。
+        /// </summary>
+        internal static bool UsesRadialShader(Renderer renderer)
         {
             Material[] mats = renderer.sharedMaterials;
             for (int i = 0; i < mats.Length; i++)
@@ -529,6 +591,7 @@ namespace ScaleSpace.Render
             if (identity)
             {
                 RestoreCullingMatrix(camera);
+                RestoreFarClipOverride(camera);
 
                 // ClearAll は forceRenderingOff = false しか書かない fail-open な操作です。
                 // シェルカリング権限を持たないカメラも含め、ここは常に呼びます。呼ぶのをやめる
@@ -556,10 +619,12 @@ namespace ScaleSpace.Render
                 if (source.ApplyCullingMatrixOverride)
                 {
                     UpdateCullingMatrix(camera, driver);
+                    UpdateFarClipOverride(camera);
                 }
                 else
                 {
                     RestoreCullingMatrix(camera);
+                    RestoreFarClipOverride(camera);
                 }
 
                 // forceRenderingOff はカメラ非依存のグローバルなので、権限を持つカメラだけが
@@ -847,6 +912,18 @@ namespace ScaleSpace.Render
         // カリング行列を上書きしたカメラ。ドライバが外れたときに元へ戻すために覚えておきます。
         private static readonly HashSet<Camera> s_CullingOverridden = new();
 
+        // 実投影行列(projectionMatrix)を上書きしたカメラ。UpdateFarClipOverride/RestoreFarClipOverride
+        // 参照。cullingMatrixと同じく非シリアライズのランタイム専用プロパティなので、
+        // シーンをdirty化せずに毎フレーム安全に書き換えられる。
+        private static readonly HashSet<Camera> s_ProjectionOverridden = new();
+
+        // s_UnityBoundsのカバー範囲に対する上乗せ（キャッシュの陳腐化・丸め誤差を吸収する）。
+        private const float FarClipMarginFactor = 1.05f;
+
+        // UpdateFarClipOverrideが拡張できるFar Clip Planeの絶対上限。深度バッファ精度が
+        // 壊れない範囲に留めるための最終防波堤（放射カーブの理論上限である1e12は使わない）。
+        private const float MaxFarClipPlane = 1_000_000f;
+
         /// <summary>
         /// カリング専用の錐台を、ワープ後ではなく<b>実距離</b>の範囲で与えます。
         /// <para>
@@ -960,6 +1037,84 @@ namespace ScaleSpace.Render
             if (camera != null)
             {
                 camera.ResetCullingMatrix();
+            }
+        }
+
+        /// <summary>
+        /// 実距離の非Radialコンテンツがワープ後の描画クリップ範囲外に落ちないよう、カメラの実GPU投影行列
+        /// （<see cref="Camera.projectionMatrix"/>）だけをfar方向に必要な分だけ拡張します。
+        /// <para>
+        /// <see cref="UpdateCullingMatrix"/> はCPU側カリングテストの範囲だけを実距離基準へ広げますが、
+        /// GPU側の実際のクリップ空間near/farは<see cref="Camera.nearClipPlane"/>/<see cref="Camera.farClipPlane"/>
+        /// から計算される投影行列が単独で決めます。Radialマテリアルの頂点シェーダーは距離を圧縮してこの
+        /// 範囲内へ収めますが、Radialではない（変換されていない）マテリアルは何も圧縮しないため、実距離が
+        /// カメラの本来のfarを超えた時点でGPUに無条件にクリップされます。CPUカリングだけを広げても、
+        /// このGPUクリップは素通りできません。
+        /// </para>
+        /// <para>
+        /// <see cref="Camera.projectionMatrix"/>は<see cref="Camera.cullingMatrix"/>と同じくシリアライズ
+        /// されないランタイム専用プロパティです（.unityのCameraブロックに対応するキーが存在しません）。
+        /// したがって<see cref="Camera.nearClipPlane"/>/farClipPlane自体は一切書き換えず、Inspector上の
+        /// 表示値も変化しません。<see cref="Camera.ResetProjectionMatrix()"/>でUnity標準の自動計算へ戻せます。
+        /// </para>
+        /// </summary>
+        private static void UpdateFarClipOverride(Camera camera)
+        {
+            if (camera.orthographic)
+            {
+                RestoreFarClipOverride(camera);
+                return;
+            }
+
+            EnsureTargetsCollected();
+
+            if (!s_HasUnityBounds)
+            {
+                RestoreFarClipOverride(camera);
+                return;
+            }
+
+            Vector3 pos = camera.transform.position;
+            float neededFar =
+                (Vector3.Distance(pos, s_UnityBounds.center) + s_UnityBounds.extents.magnitude) *
+                FarClipMarginFactor;
+
+            if (float.IsNaN(neededFar) || float.IsInfinity(neededFar))
+            {
+                RestoreFarClipOverride(camera);
+                return;
+            }
+
+            float far = camera.farClipPlane;
+
+            // 先にneededFarを上限でクランプしてから現在値とのMaxを取る。逆順（現在値とneededFarの
+            // Maxを先に取ってから上限でクランプ）だと、作者が意図的にMaxFarClipPlaneより大きい
+            // far clip plane値を設定していた場合にそれを誤って縮めてしまう。
+            float newFar = Mathf.Max(far, Mathf.Min(neededFar, MaxFarClipPlane));
+
+            if (newFar <= far)
+            {
+                // 非Radialコンテンツが既存のfar clip plane内に収まっている。拡張不要。
+                RestoreFarClipOverride(camera);
+                return;
+            }
+
+            camera.projectionMatrix =
+                Matrix4x4.Perspective(camera.fieldOfView, camera.aspect, camera.nearClipPlane, newFar);
+            s_ProjectionOverridden.Add(camera);
+        }
+
+        /// <summary>実投影行列の拡張を解除し、Unity標準の自動計算へ戻します。</summary>
+        private static void RestoreFarClipOverride(Camera camera)
+        {
+            if (!s_ProjectionOverridden.Remove(camera))
+            {
+                return;
+            }
+
+            if (camera != null)
+            {
+                camera.ResetProjectionMatrix();
             }
         }
 

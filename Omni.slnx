@@ -1,11 +1,12 @@
 ﻿<Solution>
   <Project Path="Assembly-CSharp-Editor.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
-  <Project Path="Radial.Runtime.csproj" />
   <Project Path="Omni.Editor.csproj" />
+  <Project Path="Radial.Runtime.csproj" />
   <Project Path="Omni.Manager.csproj" />
   <Project Path="Omni.Converter.csproj" />
   <Project Path="Omni.Manager.Tests.csproj" />
+  <Project Path="Omni.Cinemachine.Runtime.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.Config.Editor.Tests.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.Config.Runtime.csproj" />
 </Solution>

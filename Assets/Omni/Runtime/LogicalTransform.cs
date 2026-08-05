@@ -19,7 +19,7 @@ namespace Omni
     /// Project Settings &gt; Omni で変更可）で保持し、
     /// 親子合成（<see cref="TryGetWorldLogical"/>/<see cref="SetWorldLogical"/>）は
     /// 途中でdoubleへ変換せず固定小数点のまま行います。公開APIの型（double3/quaternion/double）は
-    /// 既存呼び出し元（ScaleProjectionMath、LogicalCamera、Editor操作、既存テスト）との
+    /// 既存呼び出し元（ScaleProjectionMath、Editor操作、既存テスト）との
     /// 互換性のため維持し、その境界でだけ固定小数点⇔double変換を行います。
     /// </summary>
     [ExecuteAlways]
@@ -31,6 +31,15 @@ namespace Omni
         /// 論理親をたどる際の最大深度です。循環参照を検出するために使用します。
         /// </summary>
         private const int MaxHierarchyDepth = 256;
+
+        /// <summary>
+        /// Unity Transformへ書き出す座標の安全域です。この大きさでのfloat 1ulpは約6cmで、
+        /// RadialWarp.hlslが引用する誤差許容量と同じ値です。つまりこれは余裕を持った
+        /// 安全マージンではなく、描画がまともに成立する限界そのものです。通常運用で
+        /// ここへ到達するのはFloat Originのリベースが機能していないときだけなので、
+        /// クランプが発動したら（インスタンスにつき1回だけ）警告します。
+        /// </summary>
+        private const float EngineSafetyClampMagnitude = 1.0e6f;
 
         // 論理値（正本）。LogicalScalar/LogicalRotationScalarの生の2の補数表現
         // （Limb0..Limb3順）をulong[4]配列としてシリアライズする
@@ -84,6 +93,21 @@ namespace Omni
 
         // 不正階層の警告は 1 インスタンスにつき 1 度だけ出します（毎フレーム出さないため）。
         private bool m_HierarchyWarningShown;
+
+        // 安全域クランプの警告も 1 インスタンスにつき 1 度だけ出します。
+        private bool m_EngineSafetyClampWarningShown;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // 「1つのTransformには書き手が1人だけ」という不変条件のウォッチドッグです。
+        // SyncUnityTransformが書いた姿勢を記録しておき、次回呼び出し時の書き込み前の
+        // 実際の値と比較します。差があれば、定義上SyncUnityTransform以外の何かが
+        // このTransformを書き換えたことになるため、誤検出は原理的に起こりません。
+        private bool m_HasLastWrittenPose;
+        private Vector3 m_LastWrittenPosition;
+        private Quaternion m_LastWrittenRotation;
+        private Vector3 m_LastWrittenScale;
+        private bool m_OtherWriterWarningShown;
+#endif
 
         /// <summary>
         /// 論理親（合成の基準となる祖先の <see cref="LogicalTransform"/>）を返します。
@@ -517,78 +541,54 @@ namespace Omni
         }
 
         /// <summary>
-        /// 論理ワールド姿勢を、指定された投影カメラを基準としてUnity Transformへ書き出します。
-        /// activeCameraがnullの場合は論理値をそのままUnity Transformへコピーします（Editor既定）。
+        /// 論理ワールド姿勢から、Float Originを差し引いた描画位置をUnity Transformへ書き出します。
+        /// このLogicalTransformの唯一の正当な書き手です
+        /// （他に書き手がいないことをOnEnableのチェックとウォッチドッグで検査しています）。
         /// </summary>
-        /// <param name="activeCamera">投影基準のLogicalCamera。nullでEditorモード（論理値 = Unity座標）。</param>
-        public void SyncUnityTransform(LogicalCamera activeCamera)
+        public void SyncUnityTransform()
         {
             if (!TryGetWorldLogical(out double3 worldPos, out quaternion worldRot, out double worldScale))
             {
                 return;
             }
 
-            double3 renderPos;
-            quaternion renderRot;
-            double renderScale;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            CheckSingleWriterInvariant();
+#endif
 
-            if (activeCamera == null)
-            {
-                // Float Origin を適用し、論理値をUnity原点近傍へシフト
-                renderPos = worldPos - LogicalFloatOrigin.Origin;
-                renderRot = worldRot;
-                renderScale = worldScale;
-            }
-            else
-            {
-                // ActiveCamera基準で投影
-                if (!activeCamera.TryProject(worldPos, worldScale, out double3 cameraRelativePos, out renderScale))
-                {
-                    return;
-                }
+            // Float Origin を適用し、論理値をUnity原点近傍へシフト
+            double3 renderPos = worldPos - LogicalFloatOrigin.Origin;
 
-                // cameraRelativePosはカメラ論理空間の投影後座標。
-                // 実カメラのUnity Transformでワールドへ変換する。
-                Transform camTransform = activeCamera.transform;
-                Vector3 cp = camTransform.position;
-                var camWorldPos = new double3(cp.x, cp.y, cp.z);
-                Quaternion cq = camTransform.rotation;
-                var camWorldRot = new quaternion(cq.x, cq.y, cq.z, cq.w);
-                var relativeFloat = new float3((float)cameraRelativePos.x, (float)cameraRelativePos.y, (float)cameraRelativePos.z);
-                float3 rotated = math.rotate(camWorldRot, relativeFloat);
-                renderPos = camWorldPos + new double3(rotated.x, rotated.y, rotated.z);
-
-                // 回転: 論理回転をカメラ論理空間に変換し、実カメラ回転でワールドへ戻す
-                quaternion cameraLocalRot = activeCamera.LogicalRotation;
-                var localInCamera = math.mul(math.inverse(cameraLocalRot), worldRot);
-                renderRot = math.mul(camWorldRot, localInCamera);
-            }
-
-            // Unity Transformへ適用（Unity の AABB 処理が扱える範囲にクランプ）
-            const float maxSafe = 1.0e6f;
             transform.SetPositionAndRotation(
-                new Vector3(
-                    math.clamp((float)renderPos.x, -maxSafe, maxSafe),
-                    math.clamp((float)renderPos.y, -maxSafe, maxSafe),
-                    math.clamp((float)renderPos.z, -maxSafe, maxSafe)),
-                new Quaternion(renderRot.value.x, renderRot.value.y, renderRot.value.z, renderRot.value.w));
+                ClampToEngineSafetyMagnitude(renderPos),
+                new Quaternion(worldRot.value.x, worldRot.value.y, worldRot.value.z, worldRot.value.w));
 
-            float finalScale = (float)renderScale;
+            float finalScale = (float)worldScale;
             if (float.IsNaN(finalScale) || float.IsInfinity(finalScale) || finalScale <= 0.0f)
             {
                 finalScale = 1.0f;
             }
-            transform.localScale = new Vector3(finalScale, finalScale, finalScale);
+            ApplyWorldUniformScale(finalScale);
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            RecordWrittenPose();
+#endif
         }
 
         /// <summary>
         /// 論理ワールド姿勢を、指定したワープ中心を基準にRadial（対数）ワープして
         /// Unity Transformへ書き出します。SceneViewカメラ自身をワープ中心にする
         /// Editorの編集モードで使用します。
+        /// <para>
+        /// 現在このメソッドを呼ぶ経路はありませんが、削除せず<c>internal</c>で残しています。
+        /// <see cref="EngineSafetyClampMagnitude"/>を超える領域をどう描画するかという
+        /// 未解決の問題に対し、「CPU側でRadial投影してからUnity Transformへ書く」という
+        /// 将来の対応案の土台となる想定です。
+        /// </para>
         /// </summary>
         /// <param name="anchorWorld">ワープ中心の論理ワールド位置。</param>
         /// <param name="settings">ワープカーブの設定。</param>
-        public bool SyncUnityTransformRadial(double3 anchorWorld, in ScaleSpaceRadialSettings settings)
+        internal bool SyncUnityTransformRadial(double3 anchorWorld, in ScaleSpaceRadialSettings settings)
         {
             if (!IsFinite(anchorWorld) ||
                 !TryGetWorldLogical(out double3 worldPos, out quaternion worldRot, out double worldScale))
@@ -606,12 +606,8 @@ namespace Omni
             double3 renderPos = anchorWorld + mapped - LogicalFloatOrigin.Origin;
             double renderScale = worldScale * scaleFactor;
 
-            const float maxSafe = 1.0e6f;
             transform.SetPositionAndRotation(
-                new Vector3(
-                    math.clamp((float)renderPos.x, -maxSafe, maxSafe),
-                    math.clamp((float)renderPos.y, -maxSafe, maxSafe),
-                    math.clamp((float)renderPos.z, -maxSafe, maxSafe)),
+                ClampToEngineSafetyMagnitude(renderPos),
                 new Quaternion(worldRot.value.x, worldRot.value.y, worldRot.value.z, worldRot.value.w));
 
             float finalScale = (float)renderScale;
@@ -619,27 +615,101 @@ namespace Omni
             {
                 finalScale = 1.0f;
             }
-
-            // ローカルスケールではなくワールドスケールを意図しているため、
-            // 論理親がUnity階層上の親でもある場合は親のスケールを打ち消します。
-            transform.localScale = new Vector3(finalScale, finalScale, finalScale);
-            Transform unityParent = transform.parent;
-            if (unityParent != null)
-            {
-                Vector3 parentLossy = unityParent.lossyScale;
-                if (IsUsableScaleComponent(parentLossy.x) &&
-                    IsUsableScaleComponent(parentLossy.y) &&
-                    IsUsableScaleComponent(parentLossy.z))
-                {
-                    transform.localScale = new Vector3(
-                        finalScale / parentLossy.x,
-                        finalScale / parentLossy.y,
-                        finalScale / parentLossy.z);
-                }
-            }
+            ApplyWorldUniformScale(finalScale);
 
             return true;
         }
+
+        /// <summary>
+        /// 描画位置を<see cref="EngineSafetyClampMagnitude"/>の範囲へクランプします。
+        /// 通常はFloat Originのリベースにより発生しませんが、発動した場合は
+        /// インスタンスにつき1度だけ警告します。
+        /// </summary>
+        private Vector3 ClampToEngineSafetyMagnitude(double3 renderPos)
+        {
+            float x = (float)renderPos.x;
+            float y = (float)renderPos.y;
+            float z = (float)renderPos.z;
+
+            if (!m_EngineSafetyClampWarningShown &&
+                (Math.Abs(x) > EngineSafetyClampMagnitude ||
+                 Math.Abs(y) > EngineSafetyClampMagnitude ||
+                 Math.Abs(z) > EngineSafetyClampMagnitude))
+            {
+                m_EngineSafetyClampWarningShown = true;
+                Debug.LogWarning(
+                    $"[Omni] '{name}' の描画位置が安全域（±{EngineSafetyClampMagnitude:e0}、" +
+                    "この大きさでのfloat 1ulpは約6cm）を超えたためクランプしました。" +
+                    "Float Originのリベースが機能していないか、Focusから極端に離れています。",
+                    this);
+            }
+
+            return new Vector3(
+                math.clamp(x, -EngineSafetyClampMagnitude, EngineSafetyClampMagnitude),
+                math.clamp(y, -EngineSafetyClampMagnitude, EngineSafetyClampMagnitude),
+                math.clamp(z, -EngineSafetyClampMagnitude, EngineSafetyClampMagnitude));
+        }
+
+        /// <summary>
+        /// ワールドスケールを意図した一様スケールをlocalScaleへ書きます。
+        /// 論理親がUnity階層上の親でもある場合、そのlossyScaleを打ち消してから書くため、
+        /// 親のスケールが二重に掛かりません（D7）。
+        /// </summary>
+        private void ApplyWorldUniformScale(float worldScale)
+        {
+            transform.localScale = new Vector3(worldScale, worldScale, worldScale);
+
+            Transform unityParent = transform.parent;
+            if (unityParent == null)
+            {
+                return;
+            }
+
+            Vector3 parentLossy = unityParent.lossyScale;
+            if (IsUsableScaleComponent(parentLossy.x) &&
+                IsUsableScaleComponent(parentLossy.y) &&
+                IsUsableScaleComponent(parentLossy.z))
+            {
+                transform.localScale = new Vector3(
+                    worldScale / parentLossy.x,
+                    worldScale / parentLossy.y,
+                    worldScale / parentLossy.z);
+            }
+        }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>
+        /// 前回<see cref="SyncUnityTransform"/>が書いた姿勢と現在のTransformを比較します。
+        /// 誰も割り込んでいなければ一致するはずなので、差があれば定義上他の書き手が存在します。
+        /// </summary>
+        private void CheckSingleWriterInvariant()
+        {
+            if (!m_HasLastWrittenPose || m_OtherWriterWarningShown)
+            {
+                return;
+            }
+
+            if (transform.position != m_LastWrittenPosition ||
+                transform.rotation != m_LastWrittenRotation ||
+                transform.localScale != m_LastWrittenScale)
+            {
+                m_OtherWriterWarningShown = true;
+                Debug.LogError(
+                    $"[Omni] '{name}' のTransformが{nameof(SyncUnityTransform)}以外の経路で" +
+                    "書き換えられました。LogicalTransformはTransformの唯一の書き手である必要が" +
+                    "あります。Cinemachine・物理・他のスクリプトとの同居を確認してください。",
+                    this);
+            }
+        }
+
+        private void RecordWrittenPose()
+        {
+            m_HasLastWrittenPose = true;
+            m_LastWrittenPosition = transform.position;
+            m_LastWrittenRotation = transform.rotation;
+            m_LastWrittenScale = transform.localScale;
+        }
+#endif
 
         /// <summary>
         /// このLogicalTransformが、指定したカメラの祖先（またはカメラ自身と同じGameObject）かどうかを
@@ -648,96 +718,6 @@ namespace Omni
         public bool IsAncestorOfCamera(Camera camera)
         {
             return camera != null && camera.transform.IsChildOf(transform);
-        }
-
-        /// <summary>
-        /// Unity Transformの現在値をRadialワープの逆写像で論理ワールド姿勢へ読み戻します。
-        /// </summary>
-        public bool TryReadBackFromUnityTransform(double3 anchorWorld, in ScaleSpaceRadialSettings settings)
-        {
-            if (!IsFinite(anchorWorld))
-            {
-                return false;
-            }
-
-            Vector3 unityPosition = transform.position;
-            Quaternion unityRotation = transform.rotation;
-            Vector3 unityScale = transform.lossyScale;
-            if (!IsFinite(new float4(unityPosition.x, unityPosition.y, unityPosition.z, 0.0f)) ||
-                !IsFinite(new float4(unityScale.x, unityScale.y, unityScale.z, 0.0f)))
-            {
-                return false;
-            }
-
-            // Float Origin を戻してから逆写像します。
-            double3 mapped =
-                new double3(unityPosition.x, unityPosition.y, unityPosition.z)
-                + LogicalFloatOrigin.Origin
-                - anchorWorld;
-
-            if (!settings.TryUnmap(mapped, out double3 relative))
-            {
-                return false;
-            }
-
-            double3 worldPosition = anchorWorld + relative;
-            double distance = math.length(relative);
-            if (!settings.TryGetScaleFactor(distance, out double scaleFactor) || scaleFactor <= 0.0)
-            {
-                scaleFactor = 1.0;
-            }
-
-            // Uniform Scaleのみを扱うため、3成分の平均から論理スケールを復元します。
-            double renderScale = ((double)unityScale.x + unityScale.y + unityScale.z) / 3.0;
-            double worldScale = renderScale / scaleFactor;
-            if (!IsFinite(worldScale) || worldScale <= 0.0)
-            {
-                return false;
-            }
-
-            var worldRotation = new quaternion(
-                unityRotation.x, unityRotation.y, unityRotation.z, unityRotation.w);
-            return SetWorldLogical(worldPosition, worldRotation, worldScale);
-        }
-
-        /// <summary>
-        /// このLogicalTransformの論理ワールド姿勢から計算したCanonical Unity Transform
-        /// （Camera非依存・論理原点基準の近似値）をUnity Transformへ書き出します。
-        /// </summary>
-        /// <param name="canonicalViewScale">Canonicalマッピング用の正の有限な放射スケール（特定のLogicalCameraには依存しない）。</param>
-        public bool SyncCanonicalUnityTransform(double canonicalViewScale)
-        {
-            if (!TryGetWorldLogical(out double3 worldPosition, out quaternion worldRotation, out double worldScale))
-            {
-                return false;
-            }
-
-            if (!ScaleProjectionMath.TryComputeCanonicalUnityTransform(
-                    worldPosition, worldRotation, worldScale, canonicalViewScale,
-                    out double3 canonicalPosition, out quaternion canonicalRotation, out double canonicalScale))
-            {
-                return false;
-            }
-
-            // Float Origin を適用し、正準位置をUnity原点近傍へシフト
-            canonicalPosition -= LogicalFloatOrigin.Origin;
-
-            const float maxSafe = 1.0e6f;
-            transform.SetPositionAndRotation(
-                new Vector3(
-                    math.clamp((float)canonicalPosition.x, -maxSafe, maxSafe),
-                    math.clamp((float)canonicalPosition.y, -maxSafe, maxSafe),
-                    math.clamp((float)canonicalPosition.z, -maxSafe, maxSafe)),
-                new Quaternion(
-                    canonicalRotation.value.x, canonicalRotation.value.y, canonicalRotation.value.z, canonicalRotation.value.w));
-
-            float finalScale = (float)canonicalScale;
-            if (float.IsNaN(finalScale) || float.IsInfinity(finalScale) || finalScale <= 0.0f)
-            {
-                finalScale = 1.0f;
-            }
-            transform.localScale = new Vector3(finalScale, finalScale, finalScale);
-            return true;
         }
 
         /// <summary>
@@ -785,6 +765,59 @@ namespace Omni
             MigrateLegacyFieldsIfNeeded();
             MigrateLogicalPrecisionIfNeeded();
             NotifyCollectionsChanged();
+            WarnIfConflictingWriterPresent();
+
+            // リベースは次に発火するまでUnity Transformを更新しません。
+            // 無効だった間に論理値やOriginが変わっていた場合に備え、有効化時点で一度同期します（D6）。
+            SyncUnityTransform();
+        }
+
+        // Cinemachine側でTransformを独自に書き換えることが判明している具象コンポーネント名。
+        // CinemachineBrain: ブレンド結果を自身のTransform（実カメラ）へ書く。
+        // CinemachineCamera: vcam自身もFollow/LookAtに基づき自身のTransformを書く。
+        private static readonly string[] s_ConflictingCinemachineComponentNames =
+        {
+            "CinemachineBrain",
+            "CinemachineCamera",
+        };
+
+        /// <summary>
+        /// 同じGameObjectに、Transformを独自に書き換える既知のコンポーネント
+        /// （CinemachineBrain/vcam・CharacterController・非kinematic Rigidbody）が
+        /// 同居していないかを確認します。「1つのTransformには書き手が1人だけ」という
+        /// 不変条件が壊れる代表的な構成を、症状が出る前に検出するためのものです。
+        /// </summary>
+        private void WarnIfConflictingWriterPresent()
+        {
+            // 型参照ではなく文字列で調べています。このアセンブリ(Radial.Runtime)は
+            // Cinemachineに依存させない設計方針のためです。
+            foreach (string componentName in s_ConflictingCinemachineComponentNames)
+            {
+                if (GetComponent(componentName) != null)
+                {
+                    Debug.LogError(
+                        $"[Omni] '{name}' にLogicalTransformと{componentName}が同居しています。" +
+                        "どちらもTransformの書き手になろうとするため競合します。" +
+                        "実カメラ側にはLogicalFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
+                        this);
+                }
+            }
+
+            if (TryGetComponent<CharacterController>(out _))
+            {
+                Debug.LogError(
+                    $"[Omni] '{name}' にLogicalTransformとCharacterControllerが同居しています。" +
+                    "どちらもTransformの書き手になろうとするため競合します。",
+                    this);
+            }
+
+            if (TryGetComponent(out Rigidbody rigidbody) && !rigidbody.isKinematic)
+            {
+                Debug.LogError(
+                    $"[Omni] '{name}' にLogicalTransformと非kinematicなRigidbodyが同居しています。" +
+                    "物理エンジンとLogicalTransformの両方がTransformの書き手になろうとするため競合します。",
+                    this);
+            }
         }
 
         private void OnDisable()
@@ -832,6 +865,10 @@ namespace Omni
                     "通常TransformをまたいでLogicalTransformを再開しないでください。",
                     this);
             }
+
+            // Inspectorでの論理値編集をSceneビューへ即座に反映します（D6）。
+            // 通常はリベース時にしか同期しないため、これが無いと編集結果が見た目に出ません。
+            SyncUnityTransform();
         }
 
         private void OnDestroy()

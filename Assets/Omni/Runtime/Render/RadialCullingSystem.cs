@@ -77,6 +77,17 @@ namespace ScaleSpace.Render
                     if (renderer == null)
                         continue;
 
+                    // ベイク後にUnityレンダリングへ戻された（＝もうRadialマテリアルを使っていない）
+                    // レンダラーには、ベイク時点の古い判定を適用してはいけない。以前Radialだった間に
+                    // forceRenderingOff=trueが書き込まれたまま残っている可能性があるので明示的に解除する
+                    // （RadialRenderingSwitch.SwitchToUnityはベイクデータに触れないため、再ベイクするまで
+                    // このEntryは古い参照のまま残り続ける）。
+                    if (!RadialGlobalRenderSystem.UsesRadialShader(renderer))
+                    {
+                        renderer.forceRenderingOff = false;
+                        continue;
+                    }
+
                     RadialDistanceBounds.GetRange(
                         camPos, entries[i].CenterWS, entries[i].Radius, out float dMin, out float dMax);
 

@@ -1,4 +1,5 @@
 using Omni;
+using Omni.Core;
 using Unity.Cinemachine;
 using Unity.Mathematics;
 using UnityEngine;
@@ -44,8 +45,17 @@ using UnityEngine;
 [RequireComponent(typeof(CubeTourStableAim))]
 public sealed class CubeTourCameraController : MonoBehaviour
 {
-    [Tooltip("巡回するターゲット。ユーザーがHierarchyから参照をドラッグして設定します。")]
-    [SerializeField] private Transform[] m_Targets;
+    // 巡回するターゲット。TargetsRootが設定されていればOnEnable/Updateのたびに
+    // ResolveTargetsByNameで毎回上書きされる内部キャッシュなので、Inspectorには出さない
+    // (シリアライズもしない。手動でドラッグしても次のOnEnable/Updateで消える)。
+    private Transform[] m_Targets;
+
+    [Tooltip("名前でターゲットを解決する場合の検索ルート（例: InitialTransformのGameObject）。" +
+        "設定すると、この直下の子からInitialTransformの6端点名（\"-X\",\"+X\",\"-Y\",\"+Y\",\"-Z\",\"+Z\"）を" +
+        "毎回探し直してm_Targetsを更新します。InitialTransformのようにInspector編集のたびに" +
+        "GameObjectを破棄・再生成する相手は、直接のTransform参照が再生成のたびに破棄済み(Missing)に" +
+        "なるため、名前を正本にして解決し直す必要があります。")]
+    [SerializeField] private Transform m_TargetsRoot;
 
     [Tooltip("カメラが注視する固定の視点。位置は動かしません。")]
     [SerializeField] private Transform m_FocusTracker;
@@ -55,6 +65,18 @@ public sealed class CubeTourCameraController : MonoBehaviour
 
     [Tooltip("1つのターゲットから次のターゲットへ移動するのにかける秒数。")]
     [SerializeField] private float m_SecondsPerTarget = 6.0f;
+
+    [Tooltip("各区間内での速度の緩急の強さ。0なら等速（従来通り）。値を上げるほど、" +
+        "ターゲットへの到達直前・出発直後は静止に近いほど遅く、区間の中間はほぼ瞬間移動するほど" +
+        "極端になります（アーティファクトをターゲット付近でじっくり確認するため）。" +
+        "目安は20〜30程度（さらに極端にしたい場合はもっと上げても数値的には破綻しません）。")]
+    [SerializeField] private float m_EaseSharpness = 24.0f;
+
+    [Tooltip("各ターゲットの±この距離(m、FocusTrackerから見た実距離基準)の範囲は、" +
+        "緩急を付けず一定速度で通過します。ターゲットの直近はCubeがカメラの視界を塞ぐため、" +
+        "そこで極端に減速すると視界を塞がれたまま止まって見えてしまうのを防ぐためです。" +
+        "0にするとこのゾーンなし（区間全体にEaseSharpnessが適用されます）。")]
+    [SerializeField] private float m_ConstantSpeedZoneMeters = 2.0f;
 
     private CinemachineCamera m_Camera;
     private CinemachineOrbitalFollow m_Orbital;
@@ -87,6 +109,8 @@ public sealed class CubeTourCameraController : MonoBehaviour
             return;
         }
 
+        ResolveTargetsByName();
+
         m_Camera.Follow = m_FocusTracker;
         m_Camera.LookAt = m_FocusTracker;
 
@@ -118,16 +142,23 @@ public sealed class CubeTourCameraController : MonoBehaviour
             return;
         }
 
-        // 破棄済み(Missing)なTargetが混じっていたら、直すまで安全に何もしません
-        // (InitialTransformの再生成でTargets参照が古くなった場合などにクラッシュを防ぐため)。
+        // 破棄済み(Missing)なTargetが混じっていたら、まず名前解決をやり直します
+        // (InitialTransformの再生成でTargets参照が古くなった場合など)。
+        // それでも直らなければ、直すまで安全に何もしません。
         if (!AllTargetsValid(targetCount))
+        {
+            ResolveTargetsByName();
+            targetCount = m_Targets?.Length ?? 0;
+        }
+
+        if (targetCount == 0 || !AllTargetsValid(targetCount))
         {
             if (!m_MissingTargetWarned)
             {
                 m_MissingTargetWarned = true;
                 Debug.LogWarning(
                     $"[CubeTourCameraController] '{name}' のTargetsに破棄済みの参照が含まれています。" +
-                    "Inspectorで再設定してください。",
+                    "m_TargetsRootによる名前解決でも見つからないため、Inspectorで再設定してください。",
                     this);
             }
             return;
@@ -146,6 +177,9 @@ public sealed class CubeTourCameraController : MonoBehaviour
         m_PhaseTimer += Time.deltaTime;
 
         float t = m_SecondsPerTarget > 0.0f ? Mathf.Clamp01(m_PhaseTimer / m_SecondsPerTarget) : 1.0f;
+
+        // 区間の完了判定(下のif)は等速のtで行う。緩急・定速ゾーンの適用はApplyOrbit内で行う
+        // (区間の実距離(Radius/角度)が要るため、ジオメトリを持つApplyOrbit側に寄せている)。
         ApplyOrbit(m_Targets[m_CurrentIndex], m_Targets[m_NextIndex], t);
 
         if (t >= 1.0f)
@@ -196,6 +230,39 @@ public sealed class CubeTourCameraController : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// InitialTransformが各軸に付ける6端点の名前です（Hierarchy上の並び順と同じ順序）。
+    /// <see cref="m_TargetsRoot"/>が設定されたときの名前解決に使います。
+    /// </summary>
+    private static readonly string[] s_AxisEndpointNames =
+    {
+        "-X", "+X", "-Y", "+Y", "-Z", "+Z",
+    };
+
+    /// <summary>
+    /// <see cref="m_TargetsRoot"/>が設定されていれば、<see cref="s_AxisEndpointNames"/>の
+    /// 各名前を<see cref="m_TargetsRoot"/>の直下の子から探し直して<see cref="m_Targets"/>を
+    /// 丸ごと上書きします。<see cref="InitialTransform"/>のようにInspector編集のたびに
+    /// GameObjectを破棄・再生成する相手は、直接のTransform参照が再生成のたびに
+    /// 破棄済み(Missing)になるため、名前を正本にして毎回引き直す必要があります。
+    /// <see cref="m_TargetsRoot"/>が未設定なら何もしません(<see cref="m_Targets"/>は
+    /// 手動で設定された既存の参照のまま、これまで通り動きます)。
+    /// </summary>
+    private void ResolveTargetsByName()
+    {
+        if (m_TargetsRoot == null)
+        {
+            return;
+        }
+
+        var resolved = new Transform[s_AxisEndpointNames.Length];
+        for (int i = 0; i < s_AxisEndpointNames.Length; i++)
+        {
+            resolved[i] = m_TargetsRoot.Find(s_AxisEndpointNames[i]);
+        }
+        m_Targets = resolved;
+    }
+
     /// <summary>往復の折り返し方向を先頭(0)からの前進にリセットします。</summary>
     private void ResetDirection()
     {
@@ -203,62 +270,129 @@ public sealed class CubeTourCameraController : MonoBehaviour
     }
 
     /// <summary>
+    /// 線形の<paramref name="t"/>(0〜1)を、両端(0と1)ほど遅く、中間(0.5)ほど速くなる
+    /// S字カーブへ変換します。シグモイド関数を0〜1で厳密に0→1になるよう正規化した形で、
+    /// <paramref name="sharpness"/>が大きいほど両端の停滞と中間の急加速が強調されます。
+    /// 0以下なら等速(t自身)を返します。
+    /// </summary>
+    private static float EaseInOutSharp(float t, float sharpness)
+    {
+        if (sharpness <= 0.0f)
+        {
+            return t;
+        }
+
+        float s0 = Sigmoid(0.0f, sharpness);
+        float s1 = Sigmoid(1.0f, sharpness);
+        float st = Sigmoid(t, sharpness);
+        return Mathf.Clamp01((st - s0) / (s1 - s0));
+    }
+
+    private static float Sigmoid(float t, float sharpness)
+    {
+        return 1.0f / (1.0f + Mathf.Exp(-sharpness * (t - 0.5f)));
+    }
+
+    /// <summary>
     /// <paramref name="from"/> と <paramref name="to"/> それぞれのFocusTrackerからの
-    /// 距離・向きを求め、<paramref name="t"/> で補間して
+    /// 距離・向きを求め、区間の実弧長(Radius×なす角)から<see cref="m_ConstantSpeedZoneMeters"/>を
+    /// <see cref="RemapWithConstantSpeedEdges"/>で位置比率へ変換した上で、
     /// <see cref="m_Orbital"/> のRadius/HorizontalAxis/VerticalAxisへ反映します。
     /// 向きは <see cref="Vector3.Slerp"/> で球面線形補間してからHorizontal/Verticalへ
     /// 変換します。HorizontalAxis(Y軸回りのyaw)とVerticalAxis(X軸回りのpitch)を
     /// それぞれ独立にLerpAngleすると、2つの向きを結ぶ最短経路がY/X以外の軸(例えばZ軸)
     /// 回りの回転だった場合に経路がずれ、意図しない軸の回転に見えてしまうためです。
     /// </summary>
+    /// <param name="t">区間内の生の(等速の)経過比率(0〜1)。</param>
     private void ApplyOrbit(Transform from, Transform to, float t)
     {
         GetOrbitParameters(from, out float distanceFrom, out Vector3 directionFrom);
         GetOrbitParameters(to, out float distanceTo, out Vector3 directionTo);
-        Vector3 direction = Vector3.Slerp(directionFrom, directionTo, t);
+
+        float radius = (distanceFrom + distanceTo) * 0.5f;
+        float angleBetween = Vector3.Angle(directionFrom, directionTo) * Mathf.Deg2Rad;
+        float arcLength = radius * angleBetween;
+        float edgeFraction = arcLength > 1e-4f
+            ? Mathf.Clamp(m_ConstantSpeedZoneMeters / arcLength, 0.0f, 0.49f)
+            : 0.0f;
+
+        float positionT = RemapWithConstantSpeedEdges(t, edgeFraction, m_EaseSharpness);
+
+        Vector3 direction = Vector3.Slerp(directionFrom, directionTo, positionT);
         (float horizontal, float vertical) = DirectionToOrbitAngles(direction);
 
-        m_Orbital.Radius = Mathf.Lerp(distanceFrom, distanceTo, t);
+        m_Orbital.Radius = Mathf.Lerp(distanceFrom, distanceTo, positionT);
         m_Orbital.HorizontalAxis.Value = m_Orbital.HorizontalAxis.ClampValue(horizontal);
         m_Orbital.VerticalAxis.Value = m_Orbital.VerticalAxis.ClampValue(vertical);
     }
 
     /// <summary>
+    /// 生の(等速)<paramref name="t"/>(0〜1)を、両端から<paramref name="edgeFraction"/>の範囲は
+    /// 等速(t自身)、残る中央部分は<see cref="EaseInOutSharp"/>で緩急を付けた位置比率へ変換します。
+    /// <para>
+    /// ターゲットの直近はCubeがカメラの視界を塞ぐため、そこで極端に減速すると
+    /// 視界を塞がれたまま止まって見えてしまいます。<paramref name="edgeFraction"/>の範囲だけは
+    /// 一定速度で素通りさせ、そこから外れた（Cubeに塞がれない）範囲でじっくり観察できる
+    /// 極端な緩急を付けます。両端の境界(t=edgeFraction, 1-edgeFraction)では位置が連続に
+    /// つながるように正規化しています（EaseInOutSharpが0/1で厳密に0/1を返すため）。
+    /// </para>
+    /// </summary>
+    private static float RemapWithConstantSpeedEdges(float t, float edgeFraction, float sharpness)
+    {
+        if (edgeFraction <= 0.0f)
+        {
+            return EaseInOutSharp(t, sharpness);
+        }
+
+        if (t <= edgeFraction || t >= 1.0f - edgeFraction)
+        {
+            return t;
+        }
+
+        float coreSpan = 1.0f - 2.0f * edgeFraction;
+        float localT = (t - edgeFraction) / coreSpan;
+        float localEased = EaseInOutSharp(localT, sharpness);
+        return edgeFraction + localEased * coreSpan;
+    }
+
+    /// <summary>
+    /// 対象のワールド論理位置を返します。<see cref="LogicalTransform"/>を持たない相手は
+    /// Unity位置に<see cref="LogicalFloatOrigin.Origin"/>を足して論理空間へ揃えます
+    /// （2点の差を取ればOriginは相殺されるため、Originが非ゼロでも正しく動きます）。
+    /// </summary>
+    private static double3 GetWorldLogicalPosition(Transform target)
+    {
+        if (target.TryGetComponent(out LogicalTransform logical) &&
+            logical.TryGetWorldLogical(out double3 world, out quaternion _, out double _))
+        {
+            return world;
+        }
+
+        Vector3 unity = target.position;
+        return LogicalFloatOrigin.UnityToLogical(new double3(unity.x, unity.y, unity.z));
+    }
+
+    /// <summary>
     /// <paramref name="target"/> と <see cref="m_FocusTracker"/> の距離、および
-    /// FocusTrackerから見たTargetの方向を求めます。どちらかが <see cref="LogicalTransform"/>
-    /// を持つ場合は論理位置(double3)から、持たない場合は <see cref="Transform.position"/> から求めます。
+    /// FocusTrackerから見たTargetの方向を、論理空間上の位置（<see cref="GetWorldLogicalPosition"/>）
+    /// から求めます。
     /// </summary>
     private void GetOrbitParameters(Transform target, out float distance, out Vector3 direction)
     {
-        double3 targetLogicalPos = default;
-        double3 trackerLogicalPos = default;
-        bool targetHasLogical = target.TryGetComponent(out LogicalTransform targetLogical) &&
-            targetLogical.TryGetWorldLogical(out targetLogicalPos, out quaternion _, out double _);
-        bool trackerHasLogical = m_FocusTracker.TryGetComponent(out LogicalTransform trackerLogical) &&
-            trackerLogical.TryGetWorldLogical(out trackerLogicalPos, out quaternion _, out double _);
-
-        if (targetHasLogical || trackerHasLogical)
+        double3 targetPos = GetWorldLogicalPosition(target);
+        double3 trackerPos = GetWorldLogicalPosition(m_FocusTracker);
+        double3 offset = targetPos - trackerPos;
+        double length = math.length(offset);
+        distance = (float)length;
+        if (length > 0.0)
         {
-            double3 targetPos = targetHasLogical ? targetLogicalPos : new double3(target.position);
-            double3 trackerPos = trackerHasLogical ? trackerLogicalPos : new double3(m_FocusTracker.position);
-            double3 offset = targetPos - trackerPos;
-            double length = math.length(offset);
-            distance = (float)length;
-            if (length > 0.0)
-            {
-                double3 normalized = offset / length;
-                direction = new Vector3((float)normalized.x, (float)normalized.y, (float)normalized.z);
-            }
-            else
-            {
-                direction = Vector3.back;
-            }
-            return;
+            double3 normalized = offset / length;
+            direction = new Vector3((float)normalized.x, (float)normalized.y, (float)normalized.z);
         }
-
-        Vector3 rawOffset = target.position - m_FocusTracker.position;
-        distance = rawOffset.magnitude;
-        direction = distance > 0.0f ? rawOffset / distance : Vector3.back;
+        else
+        {
+            direction = Vector3.back;
+        }
     }
 
     /// <summary>

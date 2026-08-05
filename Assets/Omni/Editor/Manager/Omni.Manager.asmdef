@@ -4,7 +4,8 @@
   "references": [
     "Radial.Runtime",
     "Omni.Converter",
-    "Omni.Editor"
+    "Omni.Editor",
+    "Unity.Cinemachine"
   ],
   "includePlatforms": [
     "Editor"
