@@ -3,9 +3,13 @@ using UnityEngine;
 public class InitialTransform:MonoBehaviour{
     [SerializeField]private float range=1;
     [SerializeField]private int count=1;
+    [Tooltip("配置の疎密を決める指数。1=等間隔（従来通り）。1未満（例:0.5）で原点付近が疎、" +
+        "range端点付近が密になる。1超で逆（原点密・端点疎）になる。")]
+    [SerializeField]private float power=0.5f;
     private bool pendingApply;
     private float appliedRange;
     private int appliedCount;
+    private float appliedPower;
     private bool hasApplied;
 
     // +X,+Z,-X,-Z,+Y,-Yの順で、各軸両端に生成したCubeを保持する。
@@ -53,12 +57,13 @@ public class InitialTransform:MonoBehaviour{
             if(!this.hasApplied){
                 this.appliedRange=this.range;
                 this.appliedCount=this.count;
+                this.appliedPower=this.power;
                 this.hasApplied=true;
                 return;
             }
 
-            // range/countが前回生成時から変わっていなければ作り直さない。
-            if(this.appliedRange==this.range&&this.appliedCount==this.count){
+            // range/count/powerが前回生成時から変わっていなければ作り直さない。
+            if(this.appliedRange==this.range&&this.appliedCount==this.count&&this.appliedPower==this.power){
                 return;
             }
         }
@@ -83,6 +88,7 @@ public class InitialTransform:MonoBehaviour{
         this.CreateCubes();
         this.appliedRange=this.range;
         this.appliedCount=this.count;
+        this.appliedPower=this.power;
         this.hasApplied=true;
     }
 
@@ -140,20 +146,30 @@ public class InitialTransform:MonoBehaviour{
     }
 
     // axisは0=X,1=Y,2=Z(Vector3のインデクサに合わせる)。
+    // 各Cubeは t=-1..+1 に等間隔配置してから offset=sign(t)*|t|^power*range へ写像する。
+    // power=1なら従来通りの等間隔。power<1だとtの微小変化が原点付近で大きなoffsetの変化になる
+    // （疎）一方、端点付近では小さなoffsetの変化にしかならない（密）。
     private void CreateAxis(int axis,string axisName,out Transform negative,out Transform positive){
-        negative=this.CreateCube(axis,-this.range);
-        negative.name="-"+axisName;
-        positive=negative;
-
         if(this.count==1){
+            negative=this.CreateCube(axis,-this.range);
+            negative.name="-"+axisName;
+            positive=negative;
             return;
         }
 
-        float step=this.range*2/(this.count-1);
-        for(int i=1;i<this.count;i++){
-            positive=this.CreateCube(axis,-this.range+step*i);
+        negative=null;
+        positive=null;
+        for(int i=0;i<this.count;i++){
+            float t=-1f+2f*i/(this.count-1);
+            float offset=Mathf.Sign(t)*Mathf.Pow(Mathf.Abs(t),this.power)*this.range;
+            Transform cube=this.CreateCube(axis,offset);
+            if(i==0){
+                negative=cube;
+            }
+            positive=cube;
         }
 
+        negative.name="-"+axisName;
         positive.name="+"+axisName;
     }
 

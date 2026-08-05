@@ -2,6 +2,13 @@
     "version": 2,
     "entries": [
         {
+            "path": "Assets/Omni/Generated/Bake/FloatRadialTransform.RadialBake.asset",
+            "guid": "caf4359c654529d4c96f98c433ac6925",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Omni/Generated/Bake/FloatTransform.RadialBake.asset",
             "guid": "8c0c0dae624d0b640b339460ec511016",
             "sourceGuid": "",

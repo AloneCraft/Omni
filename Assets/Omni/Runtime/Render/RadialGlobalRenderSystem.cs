@@ -557,6 +557,15 @@ namespace ScaleSpace.Render
                 return;
             }
 
+            // TODO(diagnostic): アスペクト比不具合の原因切り分け用。原因判明後に削除すること。
+            if (camera.name.Contains("CinemachineCamera"))
+            {
+                Debug.Log(
+                    $"[OmniDiag4] cam={camera.name} ortho={camera.orthographic} " +
+                    $"projMatrix={camera.projectionMatrix} usePhysical={camera.usePhysicalProperties} " +
+                    $"rect={camera.rect} aspect={camera.aspect} fov={camera.fieldOfView}");
+            }
+
             // このカメラのワープ元を解決します。優先順位は
             //   1. カメラ自身の RadialCamera（Game 等）
             //   2. RadialGlobalWarpSourceRegistry（Debug MiniMap の外部観察カメラ等。
