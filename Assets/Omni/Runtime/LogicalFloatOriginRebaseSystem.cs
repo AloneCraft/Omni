@@ -489,6 +489,31 @@ namespace Omni
                 return false;
             }
 
+            // delta 自体が有限でも、既存位置と足した結果が float の表現範囲を超えることがある
+            // （例: delta がぎりぎり有限な巨大値で、ルートの現在位置も同じ符号方向に離れている場合）。
+            // 一部のルートだけ適用してから中止すると世界が分裂するため、実際に書き込む前に
+            // 全ルートぶん検証し切ります。
+            for (int i = 0; i < s_Roots.Count; i++)
+            {
+                Transform root = s_Roots[i];
+                if (root == null)
+                {
+                    continue;
+                }
+
+                if (!IsFinite(root.position + delta))
+                {
+                    Debug.LogError(
+                        $"[Omni] '{root.name}' の位置がシフト後にfloatの表現範囲を超えるため、" +
+                        "シーンルート一括シフトを中止しました（シーンルートの破壊を防ぐため）。" +
+                        $"delta={delta}。1回のOriginジャンプが極端に大きい場合は、影響を受けたくない" +
+                        $"ルートへ{nameof(LogicalFloatOriginIgnore)}を付けて除外するか、段階的に" +
+                        "Originを近づけてから最終位置へ合わせてください。",
+                        root);
+                    return false;
+                }
+            }
+
             for (int i = s_Roots.Count - 1; i >= 0; i--)
             {
                 Transform root = s_Roots[i];

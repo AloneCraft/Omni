@@ -21,7 +21,6 @@ namespace ScaleSpace
     /// グローバルは SRP Batcher（UnityPerMaterial CBUFFER）に無視され、かつ複数カメラで
     /// 競合するため MaterialPropertyBlock 方式へ移行しています。
     /// </summary>
-    [RequireComponent(typeof(Camera))]
     public sealed class RadialCamera : MonoBehaviour
     {
         /// <summary>
@@ -140,5 +139,38 @@ namespace ScaleSpace
                 ? existing
                 : camera.gameObject.AddComponent<RadialCamera>();
         }
+
+        /// <summary>
+        /// Cameraが（Inspectorの「Remove Component」等で）取り除かれたら、道連れに自身も
+        /// 削除します。RadialCameraはCamera無しでは意味を持たないデータホルダなので、
+        /// 昔の<c>[RequireComponent(typeof(Camera))]</c>（Camera削除をブロックする方向）ではなく、
+        /// こちらの方向（Camera削除を許し、代わりにRadialCameraを道連れにする）を選んでいます。
+        /// </summary>
+        private void OnValidate()
+        {
+#if UNITY_EDITOR
+            if (GetComponent<Camera>() != null)
+            {
+                return;
+            }
+
+            UnityEditor.EditorApplication.delayCall -= DestroyIfCameraStillMissing;
+            UnityEditor.EditorApplication.delayCall += DestroyIfCameraStillMissing;
+#endif
+        }
+
+#if UNITY_EDITOR
+        private void DestroyIfCameraStillMissing()
+        {
+            UnityEditor.EditorApplication.delayCall -= DestroyIfCameraStillMissing;
+            if (this == null || GetComponent<Camera>() != null)
+            {
+                return;
+            }
+
+            Debug.Log($"[Omni] '{name}' からCameraが削除されたため、RadialCameraも削除しました。", gameObject);
+            DestroyImmediate(this);
+        }
+#endif
     }
 }

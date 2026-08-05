@@ -77,12 +77,14 @@ namespace Omni.Editor.SceneViewRadial
                 hideFlags = HideFlags.HideAndDontSave,
             };
 
+            // RadialCameraはCameraを自動追加しなくなった（[RequireComponent]廃止。
+            // Camera削除時にRadialCameraを道連れに削除する仕様にしたため）。ここでは
+            // RadialCamera追加前に明示的にCameraを用意する。
+            Camera camera = s_AnchorObject.AddComponent<Camera>();
+            camera.enabled = false;
+            camera.cullingMask = 0;
+
             s_Driver = s_AnchorObject.AddComponent<RadialCamera>();
-            if (s_AnchorObject.TryGetComponent(out Camera camera))
-            {
-                camera.enabled = false;
-                camera.cullingMask = 0;
-            }
         }
     }
 }

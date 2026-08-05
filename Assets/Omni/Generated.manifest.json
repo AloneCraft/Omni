@@ -2,6 +2,13 @@
     "version": 2,
     "entries": [
         {
+            "path": "Assets/Omni/Generated/Bake/FloatOriginRadialTransform.RadialBake.asset",
+            "guid": "c9ca6dcde1555e242b26bfabb5b78d36",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Omni/Generated/Bake/FloatRadialTransform.RadialBake.asset",
             "guid": "caf4359c654529d4c96f98c433ac6925",
             "sourceGuid": "",
@@ -18,6 +25,20 @@
         {
             "path": "Assets/Omni/Generated/Bake/GardenScene.RadialBake.asset",
             "guid": "c4201e91fc5b1994cbd0506e0bb7305b",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Omni/Generated/Bake/LogicalOriginalTransform.RadialBake.asset",
+            "guid": "759acbe84b1996e49ae9fa4975f94fb9",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Omni/Generated/Bake/LogicalRadialTransform.RadialBake.asset",
+            "guid": "907ee0abeb8ba914a84047656a2d8ebf",
             "sourceGuid": "",
             "sourceLocalId": 0,
             "sourceName": ""

@@ -105,7 +105,7 @@ namespace Omni.Editor.State
         }
 
         private OmniMeshDisplayMode m_StandardDisplayMode;
-        private OmniMeshDisplayMode m_RadialDisplayMode = OmniMeshDisplayMode.None;
+        private OmniMeshDisplayMode m_RadialDisplayMode = OmniMeshDisplayMode.Shading;
         private bool m_ConnectionWireEnabled;
 
         /// <summary>Standard側（ワープ前）の比較表示方式です。</summary>
