@@ -101,10 +101,10 @@ namespace Omni.Editor.Overlay
             phaseLabel.style.marginBottom = 4.0f;
             root.Add(phaseLabel);
 
-            var sceneViewRadialLabel = new Label("Radial")
-            {
-                style = { unityFontStyleAndWeight = FontStyle.Bold, marginBottom = 2.0f }
-            };
+            //var sceneViewRadialLabel = new Label("Radial")
+            //{
+            //    style = { unityFontStyleAndWeight = FontStyle.Bold, marginBottom = 2.0f }
+            //};
 
             var warpCameraChoices = new List<string>();
             var warpCameraTargets = new List<Camera>();
@@ -311,7 +311,7 @@ namespace Omni.Editor.Overlay
                           "OFF にすると、この View では恒等（圧縮なし）で描画されます。"
             };
 
-            root.Add(sceneViewRadialLabel);
+            //root.Add(sceneViewRadialLabel);
             root.Add(radialRenderingToggle);
             root.Add(warpCameraRow);
             root.Add(radialStatusLabel);

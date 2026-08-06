@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ScaleSpace;
+using ScaleSpace.Render;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -141,14 +142,32 @@ namespace Omni.Editor.Manager
             }
         }
 
-        /// <summary>指定 <see cref="RadialCamera"/> 群を無効化します（Undo 対応）。</summary>
+        /// <summary>
+        /// 指定 <see cref="RadialCamera"/> 群を無効化します（Undo 対応）。
+        /// <para>
+        /// 無効化と同時に、そのカメラの <see cref="Camera.cullingMatrix"/> /
+        /// <see cref="Camera.projectionMatrix"/> の上書き（非シリアライズのネイティブ実行時
+        /// プロパティ）も同期的に復元します。これらは Radial 描画中に上書きされたカメラが
+        /// 再描画されて初めて元に戻る仕組みのため、無効化した後そのカメラが一度も描画されずに
+        /// 終わると上書きが永久に残り、以後そのカメラが何も描画しなくなる不具合があったためです。
+        /// </para>
+        /// </summary>
         public static void DisableRadialCameraComponents(IEnumerable<RadialCamera> components)
         {
             foreach (RadialCamera rc in components)
             {
-                if (rc == null || !rc.enabled) continue;
-                Undo.RecordObject(rc, "Disable RadialCamera");
-                rc.enabled = false;
+                if (rc == null) continue;
+
+                if (rc.enabled)
+                {
+                    Undo.RecordObject(rc, "Disable RadialCamera");
+                    rc.enabled = false;
+                }
+
+                if (rc.TryGetComponent(out Camera cam))
+                {
+                    RadialGlobalRenderSystem.RestoreCameraOverrides(cam);
+                }
             }
         }
 

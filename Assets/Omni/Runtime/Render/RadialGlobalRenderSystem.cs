@@ -256,9 +256,41 @@ namespace ScaleSpace.Render
             RestoreRuntimeMaterialInstances();
             RadialCullingSystem.ClearAll();
             RadialFarFieldCache.ClearAll();
+            RestoreAllCameraOverrides();
             s_Targets.Clear();
             s_TerrainTargets.Clear();
             s_Dirty = true;
+        }
+
+        /// <summary>
+        /// <see cref="Camera.cullingMatrix"/> / <see cref="Camera.projectionMatrix"/> の上書きが
+        /// 残っている全カメラを復元します。これらは非シリアライズのネイティブ実行時プロパティなので、
+        /// 明示的に解除しない限り、上書きしたカメラが二度と描画されなくても残り続けます。
+        /// </summary>
+        public static void RestoreAllCameraOverrides()
+        {
+            if (s_CullingOverridden.Count > 0)
+            {
+                var cullingSnapshot = new List<Camera>(s_CullingOverridden);
+                foreach (Camera cam in cullingSnapshot) RestoreCullingMatrix(cam);
+            }
+
+            if (s_ProjectionOverridden.Count > 0)
+            {
+                var projectionSnapshot = new List<Camera>(s_ProjectionOverridden);
+                foreach (Camera cam in projectionSnapshot) RestoreFarClipOverride(cam);
+            }
+        }
+
+        /// <summary>
+        /// 指定カメラの <see cref="Camera.cullingMatrix"/> / <see cref="Camera.projectionMatrix"/> の
+        /// 上書きを復元します。上書きされていなければ何もしません（no-op）。
+        /// </summary>
+        public static void RestoreCameraOverrides(Camera camera)
+        {
+            if (camera == null) return;
+            RestoreCullingMatrix(camera);
+            RestoreFarClipOverride(camera);
         }
 
         private static void EnsureSubscribed()
