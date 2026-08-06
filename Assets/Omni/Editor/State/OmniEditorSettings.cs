@@ -55,6 +55,68 @@ namespace Omni.Editor.State
         [SerializeField]
         private double m_RequiredMinResolution = LogicalPrecisionRequirement.PlanckLength;
 
+        [SerializeField]
+        private bool m_EditModeOriginRebaseEnabled = true;
+
+        [SerializeField]
+        private double m_EditModeOriginMaxLocalRange = 1_024.0;
+
+        [SerializeField]
+        private double m_EditModeOriginAnchorGridSize = 1_024.0;
+
+        /// <summary>
+        /// Edit Mode でも Float Origin のリベースを行うかどうかです。
+        /// <see cref="Omni.Editor.EditModeOriginGuard"/>が保存・アセンブリリロード・
+        /// Play Mode 突入の直前に必ず Origin=0 へ巻き戻すため、有効にしてもシーンには
+        /// 実座標のまま保存されます。既定はオンです。
+        /// </summary>
+        internal bool EditModeOriginRebaseEnabled
+        {
+            get => m_EditModeOriginRebaseEnabled;
+            set
+            {
+                if (m_EditModeOriginRebaseEnabled == value)
+                {
+                    return;
+                }
+
+                m_EditModeOriginRebaseEnabled = value;
+                Save(true);
+            }
+        }
+
+        /// <summary>Edit Mode リベースの許容最大距離（Unity 単位）。<see cref="OriginFocus"/>と同じ意味です。</summary>
+        internal double EditModeOriginMaxLocalRange
+        {
+            get => m_EditModeOriginMaxLocalRange;
+            set
+            {
+                if (m_EditModeOriginMaxLocalRange.Equals(value))
+                {
+                    return;
+                }
+
+                m_EditModeOriginMaxLocalRange = value;
+                Save(true);
+            }
+        }
+
+        /// <summary>Edit Mode リベースのグリッドスナップサイズ（論理単位）。<see cref="OriginFocus"/>と同じ意味です。</summary>
+        internal double EditModeOriginAnchorGridSize
+        {
+            get => m_EditModeOriginAnchorGridSize;
+            set
+            {
+                if (m_EditModeOriginAnchorGridSize.Equals(value))
+                {
+                    return;
+                }
+
+                m_EditModeOriginAnchorGridSize = value;
+                Save(true);
+            }
+        }
+
         /// <summary>
         /// シーンに<see cref="ScaleSpaceSceneViewRadialConfig"/>が無いときに使う
         /// SceneView Radialのカーブ設定です。

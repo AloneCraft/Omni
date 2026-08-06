@@ -541,10 +541,16 @@ namespace Omni
 
         /// <summary>
         /// Transform書き込みに使うOriginです。Play中は通常通り<see cref="LogicalFloatOrigin.Origin"/>を
-        /// 差し引きますが、Edit Mode中は「論理値をそのままTransformへ書く」という
-        /// 直感的な編集体験のため、Originを差し引きません（0を返す）。
+        /// 差し引きます。Edit Mode中は既定では「論理値をそのままTransformへ書く」という
+        /// 直感的な編集体験のため0を返しますが、<see cref="LogicalFloatOriginRebaseSystem.EditModeRebaseArmed"/>
+        /// が許可している間（Editor Guard 購読中）は Play 中と同じ扱いにします。ここを
+        /// <see cref="LogicalFloatOriginRebaseSystem.OnOriginChanged"/>のガードと揃えないと、
+        /// 素のTransformだけシフトされて LogicalTransform は絶対値を書き続け、世界が分裂します。
         /// </summary>
-        private static double3 RenderOrigin => Application.isPlaying ? LogicalFloatOrigin.Origin : double3.zero;
+        private static double3 RenderOrigin =>
+            Application.isPlaying || (LogicalFloatOriginRebaseSystem.EditModeRebaseArmed?.Invoke() ?? false)
+                ? LogicalFloatOrigin.Origin
+                : double3.zero;
 
         /// <summary>
         /// 論理ワールド姿勢から、Float Originを差し引いた描画位置をUnity Transformへ書き出します。
@@ -817,7 +823,7 @@ namespace Omni
                     Debug.LogError(
                         $"[Omni] '{name}' にLogicalTransformと{componentName}が同居しています。" +
                         "どちらもTransformの書き手になろうとするため競合します。" +
-                        "実カメラ側にはLogicalFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
+                        "実カメラ側にはFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
                         this);
                 }
             }

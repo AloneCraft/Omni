@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager
     /// <summary>
     /// 旧「Logical Reference Camera」分離パターン（Cinemachineに駆動されない別GameObjectへ
     /// LogicalTransform/LogicalCamera/Focusを逃がす設計）から、新しい設計（実カメラへ
-    /// RadialCamera + LogicalFloatOriginFocusだけを直接付ける設計）へ、既存シーンを移行する
+    /// RadialCamera + FloatOriginFocusだけを直接付ける設計）へ、既存シーンを移行する
     /// 一回限りのツールです。
     /// <para>
     /// <b><see cref="LogicalCamera"/>がまだ存在するうちに実行してください。</b>
@@ -240,7 +240,7 @@ namespace Omni.Editor.Manager
                 if (focus == null || focus.gameObject == owner) continue;
 
                 Debug.LogWarning(
-                    $"[Omni] 重複した LogicalFloatOriginFocus を '{focus.gameObject.name}' から削除しました。",
+                    $"[Omni] 重複した FloatOriginFocus を '{focus.gameObject.name}' から削除しました。",
                     focus.gameObject);
                 moveSources.Add(focus.gameObject);
                 Undo.DestroyObjectImmediate(focus);

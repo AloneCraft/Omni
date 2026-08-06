@@ -39,6 +39,7 @@
 // 真の per-instance 上書きが必要になる（未解決。CBUFFER 名を変える、
 // ShaderGraph 側の Blackboard 方式に倣う等、別アプローチの検証が必要）。
 float4 _RadialGlobal_CameraPos;
+float4 _RadialGlobal_CameraPosLo; // _RadialGlobal_CameraPos のfloat32残差。RadialWarp.hlsl参照。
 float  _RadialGlobal_RadialScale;
 float  _RadialGlobal_Mode;
 float  _RadialGlobal_NearClip;
@@ -47,9 +48,9 @@ float  _RadialGlobal_ViewScale;
 float4 _RadialGlobal_PrevCameraPos;
 
 #define SCALESPACE_RADIAL_WARP_WORLD(worldPos) \
-    RadialWarp((worldPos), _RadialGlobal_CameraPos.xyz, _RadialGlobal_RadialScale, \
-        _RadialGlobal_Mode, _RadialGlobal_NearClip, _RadialGlobal_LinearRadius, \
-        _RadialGlobal_ViewScale)
+    RadialWarp((worldPos), _RadialGlobal_CameraPos.xyz, _RadialGlobal_CameraPosLo.xyz, \
+        _RadialGlobal_RadialScale, _RadialGlobal_Mode, _RadialGlobal_NearClip, \
+        _RadialGlobal_LinearRadius, _RadialGlobal_ViewScale)
 
 // ── 任意機能: クリップ変換の継ぎ目マクロ・リダイレクト ──
 // SCALESPACE_RADIAL_REDIRECT_CLIP を define してからこのファイルを include すると、

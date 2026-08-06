@@ -104,8 +104,9 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
 
                 if (isRadial)
                 {
+                    // このデバッグ表示はhi/lo分割の対象外（camPosLo=0固定）。RadialWireDebug.shader参照。
                     positionWS = RadialWarp(
-                        positionWS, _WarpCamPos.xyz, _WarpS, _WarpMode,
+                        positionWS, _WarpCamPos.xyz, float3(0, 0, 0), _WarpS, _WarpMode,
                         _WarpNearClip, _WarpLinearR, _WarpViewScale);
                 }
 

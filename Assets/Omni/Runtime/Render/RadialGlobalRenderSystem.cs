@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni;
+using Omni.Core;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -39,6 +40,7 @@ namespace ScaleSpace.Render
         private const string RadialTag = "ScaleSpaceRadial";
 
         private static readonly int s_PosId   = Shader.PropertyToID("_RadialGlobal_CameraPos");
+        private static readonly int s_PosLoId = Shader.PropertyToID("_RadialGlobal_CameraPosLo");
         private static readonly int s_ScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
         private static readonly int s_ModeId  = Shader.PropertyToID("_RadialGlobal_Mode");
         private static readonly int s_NearId  = Shader.PropertyToID("_RadialGlobal_NearClip");
@@ -643,6 +645,7 @@ namespace ScaleSpace.Render
                 parameters = new WarpParameters
                 {
                     CameraPos = new Vector4(camPos.x, camPos.y, camPos.z, 0f),
+                    CameraPosLo = Vector4.zero,
                     PrevCameraPos = new Vector4(camPos.x, camPos.y, camPos.z, 0f),
                     RadialScale = 1f,
                     Mode = IdentityModeValue,
@@ -681,10 +684,11 @@ namespace ScaleSpace.Render
                     RadialCullingSystem.ClearAll();
                 }
 
-                Vector3 pos = driver.transform.position;
+                ResolveWarpCenterHiLo(driver, out Vector3 pos, out Vector3 posLo);
                 parameters = new WarpParameters
                 {
                     CameraPos = new Vector4(pos.x, pos.y, pos.z, 0f),
+                    CameraPosLo = new Vector4(posLo.x, posLo.y, posLo.z, 0f),
                     RadialScale = driver.EffectiveRadialScale,
                     Mode = (float)driver.mode,
                     NearClip = driver.nearClip,
@@ -693,6 +697,7 @@ namespace ScaleSpace.Render
                 };
 
                 // MotionVectors パスが前フレーム位置を同じカーブで写像するための中心。
+                // 前フレーム側はhi/lo分割の対象外（下のResolveWarpCenterHiLoのdoc参照）。
                 Vector3 prevPos = ResolvePrevWarpCenter(camera, pos);
                 parameters.PrevCameraPos = new Vector4(prevPos.x, prevPos.y, prevPos.z, 0f);
             }
@@ -778,6 +783,12 @@ namespace ScaleSpace.Render
         internal struct WarpParameters
         {
             public Vector4 CameraPos;
+            /// <summary>
+            /// <see cref="CameraPos"/>のfloat32表現からこぼれた残差です（<see cref="ResolveWarpCenterHiLo"/>参照）。
+            /// PrevCameraPosには同種のLo値を持ちません（MotionVectorsは時間的再投影の誤差を
+            /// 別途許容する設計のため、対称化していません）。
+            /// </summary>
+            public Vector4 CameraPosLo;
             public Vector4 PrevCameraPos;
             public float RadialScale;
             public float Mode;
@@ -866,6 +877,7 @@ namespace ScaleSpace.Render
                 // Non-persistent shared instances are used because some URP shader
                 // variants do not honor MPB overrides for plain material uniforms.
                 instance.SetVector(s_PosId, parameters.CameraPos);
+                instance.SetVector(s_PosLoId, parameters.CameraPosLo);
                 instance.SetFloat(s_ScaleId, parameters.RadialScale);
                 instance.SetFloat(s_ModeId, parameters.Mode);
                 instance.SetFloat(s_NearId, parameters.NearClip);
@@ -908,6 +920,7 @@ namespace ScaleSpace.Render
             MaterialPropertyBlock block, in WarpParameters parameters)
         {
             block.SetVector(s_PosId, parameters.CameraPos);
+            block.SetVector(s_PosLoId, parameters.CameraPosLo);
             block.SetFloat(s_ScaleId, parameters.RadialScale);
             block.SetFloat(s_ModeId, parameters.Mode);
             block.SetFloat(s_NearId, parameters.NearClip);
@@ -932,6 +945,7 @@ namespace ScaleSpace.Render
         internal static void WriteGlobalWarpParameters(in WarpParameters parameters)
         {
             Shader.SetGlobalVector(s_PosId, parameters.CameraPos);
+            Shader.SetGlobalVector(s_PosLoId, parameters.CameraPosLo);
             Shader.SetGlobalFloat(s_ScaleId, parameters.RadialScale);
             Shader.SetGlobalFloat(s_ModeId, parameters.Mode);
             Shader.SetGlobalFloat(s_NearId, parameters.NearClip);
@@ -1157,6 +1171,46 @@ namespace ScaleSpace.Render
             {
                 camera.ResetProjectionMatrix();
             }
+        }
+
+        /// <summary>
+        /// ワープ中心を hi(float3) + lo(float3) の2値へ分解します。
+        /// <para>
+        /// 通常（<paramref name="driver"/>が描画中カメラ自身、または Origin が同じカメラを
+        /// 追従している）は<paramref name="hi"/>だけで十分な精度があります。これが効くのは
+        /// 「基準カメラ」に別カメラを選ぶ・外部観察カメラから見る等、ワープ中心が
+        /// Origin から離れたカメラになるケースです。<paramref name="driver"/>に
+        /// <see cref="LogicalTransform"/>があれば固定小数点の論理値から再導出することで、
+        /// <c>driver.transform.position</c>が double→float32 キャストで既に失っている精度を、
+        /// シェーダー側の <c>(worldPos - camHi) - camLo</c> という2段階の減算で補います
+        /// （camHi・worldPos は同程度の大きさなので、この引き算はSterbenzの補題により
+        /// 丸め誤差なしで実行されます）。
+        /// </para>
+        /// <para>
+        /// <paramref name="hi"/>は既存の<c>driver.transform.position</c>とビット同一になります
+        /// （同じ式を同じ丸めで計算し直すだけのため）。カリング行列・Far Clip・遠景キャッシュキー等の
+        /// 既存ロジックはそのまま<paramref name="hi"/>を使い続けられます。
+        /// </para>
+        /// <para>
+        /// <see cref="LogicalTransform"/>が無ければ、それ以上精度の高い情報源が無いため
+        /// <c>driver.transform.position</c>そのものを返し、<paramref name="lo"/>は0にします
+        /// （既存の単一float32経路と完全に同じ挙動）。
+        /// </para>
+        /// </summary>
+        private static void ResolveWarpCenterHiLo(RadialCamera driver, out Vector3 hi, out Vector3 lo)
+        {
+            if (driver.TryGetComponent(out LogicalTransform logicalTransform) &&
+                logicalTransform.TryGetWorldLogical(out double3 logical, out quaternion _, out double _))
+            {
+                double3 renderSpace = LogicalFloatOrigin.LogicalToUnity(logical);
+                hi = new Vector3((float)renderSpace.x, (float)renderSpace.y, (float)renderSpace.z);
+                double3 residual = renderSpace - new double3(hi.x, hi.y, hi.z);
+                lo = new Vector3((float)residual.x, (float)residual.y, (float)residual.z);
+                return;
+            }
+
+            hi = driver.transform.position;
+            lo = Vector3.zero;
         }
 
         /// <summary>

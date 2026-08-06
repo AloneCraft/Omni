@@ -60,6 +60,9 @@ void RadialWarpToObject_half(
 // 「地形の起伏だけ別途ワープしたい」のような独自用途向けに残してあります。
 // 自動注入では使いません。これを使うグラフでは、下の乗っ取りと合わせて
 // 二重にワープしないよう気をつけてください。
+// CamPosLoは受け取りません（手書きグラフ用の互換シグネチャを保つため）。
+// このエントリ経由では常にcamPosLo=0として呼ぶため、hi/lo分割によるOrigin遠方
+// カメラ向けの精度改善（RadialWarp.hlslのdoc参照）は適用されません。
 void RadialWarp_float(
     float3 PositionWS, float3 CamPos, float S, float Mode, float NearClip, float LinearR,
     float ViewScale, out float3 Out)
@@ -67,7 +70,7 @@ void RadialWarp_float(
 #if SCALESPACE_RADIAL_SKIP_WARP
     Out = PositionWS;
 #else
-    Out = RadialWarp(PositionWS, CamPos, S, Mode, NearClip, LinearR, ViewScale);
+    Out = RadialWarp(PositionWS, CamPos, float3(0, 0, 0), S, Mode, NearClip, LinearR, ViewScale);
 #endif
 }
 
@@ -78,7 +81,7 @@ void RadialWarp_half(
 #if SCALESPACE_RADIAL_SKIP_WARP
     Out = PositionWS;
 #else
-    Out = (half3)RadialWarp((float3)PositionWS, (float3)CamPos, (float)S, (float)Mode,
+    Out = (half3)RadialWarp((float3)PositionWS, (float3)CamPos, float3(0, 0, 0), (float)S, (float)Mode,
         (float)NearClip, (float)LinearR, (float)ViewScale);
 #endif
 }
@@ -95,8 +98,13 @@ void RadialWarpVertex_float(
 // ワープのパラメータは ShaderGraph が宣言した Blackboard プロパティから取ります。
 // 手書き経路のように RadialInject.hlsl で plain global を宣言してはいけません
 // （ShaderGraph 側が同名を UnityPerMaterial に宣言済みなので二重定義になります）。
+//
+// 既知の制約: _RadialGlobal_CameraPosLo（RadialWarp.hlsl参照）は OmniShaderGraphInjector が
+// Blackboard プロパティとして注入していないため、ここでは常に camPosLo=0 で呼びます。
+// 「基準カメラ」に別カメラを選ぶ等でワープ中心が Origin から離れたカメラになる場合の
+// 精度改善は、手書き/パッチ済みシェーダー経路（RadialInject.hlsl）にのみ適用されます。
 #define OMNI_RADIAL_WARP_WORLD(worldPos) \
-    RadialWarp((worldPos), _RadialGlobal_CameraPos.xyz, _RadialGlobal_RadialScale, \
+    RadialWarp((worldPos), _RadialGlobal_CameraPos.xyz, float3(0, 0, 0), _RadialGlobal_RadialScale, \
         _RadialGlobal_Mode, _RadialGlobal_NearClip, _RadialGlobal_LinearRadius, \
         _RadialGlobal_ViewScale)
 

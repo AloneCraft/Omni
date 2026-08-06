@@ -48,9 +48,19 @@
 // V=1 のときは正規化が恒等になるため、従来の挙動と完全に一致します。
 //
 // dist が極小（原点近傍）または S が実質ゼロのときは無変換（恒等）を返します。
+//
+// camPosLo は camPos（hi）が RadialGlobalRenderSystem.ResolveWarpCenterHiLo で
+// double→float32キャストした際にこぼれた残差です。camPos が「描画中カメラ自身の位置」
+// （Origin が追従している通常のケース）なら常に0で、以下の2段階減算はcamPos単独の場合と
+// 完全に一致します。0でなくなるのは「基準カメラ」に別カメラを選ぶ・外部観察カメラ等、
+// ワープ中心がOriginから離れたカメラになる場合だけです。そのケースでは worldPos と camPos が
+// 大きさの違う値になり得て、素朴な worldPos - camPos は桁落ちしますが、camPos と worldPos が
+// 近い大きさのときはSterbenzの補題により (worldPos - camPos) は丸め誤差なしで計算され、
+// 続けてcamPosLoを引くことでcamPos自体が失っていた残差も補えます。
 float3 RadialWarp(
     float3 worldPos,
     float3 camPos,
+    float3 camPosLo,  // camPos の float32 残差（0なら単一float32のcamPosと同じ挙動）
     float S,          // RadialScale（描画単位）
     float mode,       // SCALESPACE_RADIAL_MODE_*
     float nearClip,   // PureLog の最小距離（描画単位）
@@ -64,7 +74,7 @@ float3 RadialWarp(
         return worldPos;
     }
 
-    float3 rel = worldPos - camPos;
+    float3 rel = (worldPos - camPos) - camPosLo;
     float dist = length(rel);
 
     // 描画単位へ正規化する。以降の R / S / nearClip はこの空間で解釈される。

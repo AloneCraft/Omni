@@ -43,18 +43,34 @@ namespace Omni
     /// <b>リベースの原子性は正しさの要件</b>です。
     /// </para>
     ///
-    /// <para><b>Edit Mode では動きません</b></para>
+    /// <para><b>Edit Mode は既定で動きませんが、Guard 付きで許可できます</b></para>
     /// <para>
     /// Edit Mode でシフトするとシーンが dirty になり、<c>Origin != 0</c> のまま保存すると
     /// ファイルには原点相対の座標が入るのに次回起動時 <c>Origin</c> は 0 に戻ります。
-    /// UnityTransform には復元元の論理値が無いため、<b>実座標が永久に失われます</b>。
-    /// Play Mode は終了時に Transform 変更を捨てるので安全です。オプトインの仕組み
-    /// （かつての<c>AllowEditModeRebase</c>）は、保存の瞬間に<c>Origin</c>を0へ戻す
-    /// 仕組みが実装されないまま呼び出し元も無かったため撤去しました。
+    /// UnityTransform には復元元の論理値が無いため、そのままでは<b>実座標が永久に失われます</b>。
+    /// Play Mode は終了時に Transform 変更を捨てるので安全です。かつての<c>AllowEditModeRebase</c>は、
+    /// 保存の瞬間に<c>Origin</c>を0へ戻す仕組みが実装されないまま呼び出し元も無かったため撤去しました。
+    /// </para>
+    /// <para>
+    /// 今度はその欠けていたピースを <see cref="EditModeRebaseArmed"/> 経由で実装しています。
+    /// Editor アセンブリの Guard（<c>Omni.Editor.EditModeOriginGuard</c>）がこのフックを true にし、
+    /// 保存直前・アセンブリリロード直前・Play Mode 突入直前・Editor 終了時の4つの境界で
+    /// 必ず <c>Origin</c> を 0 へ戻してから抜けるため、ディスクへは常に <c>Origin == 0</c>
+    /// （＝実座標）の状態で書き出されます。Runtime アセンブリは Editor アセンブリを参照できないため
+    /// （<see cref="RadialGlobalRenderSystem.SceneViewDriverProvider"/>と同じ理由・同じ形）、
+    /// 委譲は静的な <c>Func&lt;bool&gt;</c> フック越しです。
     /// </para>
     /// </summary>
     public static class LogicalFloatOriginRebaseSystem
     {
+        /// <summary>
+        /// Edit Mode でもリベース（<see cref="OnOriginChanged"/>による実シフト）を許可するかを返す
+        /// フックです。Editor アセンブリの Guard が設定し、保存・アセンブリリロード・Play Mode 突入・
+        /// Editor 終了の直前は設定に関わらず強制的に true を返して安全にリベースを完了させます。
+        /// <c>null</c>（既定、Editor Guard 未購読時）は常に false（許可しない）扱いです。
+        /// </summary>
+        public static Func<bool> EditModeRebaseArmed { get; set; }
+
         /// <summary>シフト対象のルート一覧（収集結果）です。</summary>
         private static readonly List<Transform> s_Roots = new();
 
@@ -426,8 +442,10 @@ namespace Omni
 
         private static void OnOriginChanged(int revision)
         {
-            // Edit Mode は既定で封じます（クラス doc の「データ消失」参照）。
-            if (!Application.isPlaying)
+            // Edit Mode は既定で封じます（クラス doc の「データ消失」参照）。EditModeRebaseArmed が
+            // true を返す間（Editor Guard 購読中、または保存・リロード等の境界で強制許可された間）だけ
+            // 通します。
+            if (!Application.isPlaying && !(EditModeRebaseArmed?.Invoke() ?? false))
             {
                 return;
             }

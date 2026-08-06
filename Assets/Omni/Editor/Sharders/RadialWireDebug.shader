@@ -82,8 +82,10 @@ Shader "Hidden/Omni/RadialWireDebug"
             {
                 Varyings output;
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                // このデバッグ表示はhi/lo分割の対象外（camPosLo=0固定）。近距離の比較表示用途のため、
+                // RadialGlobalRenderSystemが持つOrigin遠方カメラ向けの精度改善は不要です。
                 positionWS = RadialWarp(
-                    positionWS, _WarpCamPos.xyz, _WarpS, _WarpMode,
+                    positionWS, _WarpCamPos.xyz, float3(0, 0, 0), _WarpS, _WarpMode,
                     _WarpNearClip, _WarpLinearR, _WarpViewScale);
                 output.positionCS = TransformWorldToHClip(positionWS);
                 return output;

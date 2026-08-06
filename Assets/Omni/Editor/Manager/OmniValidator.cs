@@ -278,8 +278,8 @@ namespace Omni.Editor.Manager
                     {
                         Severity = IssueSeverity.Critical,
                         Category = IssueCategory.Scene,
-                        Description = $"'{path}' に LogicalTransform と LogicalFloatOriginFocus が同居しています。",
-                        RecommendedFix = "実カメラにはLogicalFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
+                        Description = $"'{path}' に LogicalTransform と FloatOriginFocus が同居しています。",
+                        RecommendedFix = "実カメラにはFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
                         TargetObjectId = id,
                         IsFixable = false,
                     });
@@ -294,7 +294,7 @@ namespace Omni.Editor.Manager
                         Category = IssueCategory.Scene,
                         Description = $"'{path}' に LogicalTransform と CinemachineBrain/vcam が同居しています。" +
                             "どちらもTransformの書き手になろうとするため競合します。",
-                        RecommendedFix = "実カメラにはLogicalFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
+                        RecommendedFix = "実カメラにはFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
                         TargetObjectId = id,
                         IsFixable = false,
                     });
@@ -343,7 +343,7 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            // LogicalFloatOriginFocusBaseで探すことで、Transform版(LogicalFloatOriginFocus)と
+            // 共通基底OriginFocusで探すことで、Transform版(FloatOriginFocus)と
             // LogicalTransform版(LogicalOriginFocus)のどちらも1つとして数える。
             OriginFocus[] focuses = Object.FindObjectsByType<OriginFocus>();
             if (focuses.Length == 0)
@@ -352,10 +352,10 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Warning,
                     Category = IssueCategory.Scene,
-                    Description = "Float Origin Focus（LogicalFloatOriginFocus/LogicalOriginFocus）を持つ有効な" +
+                    Description = "Float Origin Focus（FloatOriginFocus/LogicalOriginFocus）を持つ有効な" +
                         "オブジェクトがありません。Float Originのリベースが発生しません。",
                     RecommendedFix = "実際に描画するカメラ（またはそれを載せたプレイヤーリグ）に" +
-                        "LogicalFloatOriginFocusまたはLogicalOriginFocusを付けてください。",
+                        "FloatOriginFocusまたはLogicalOriginFocusを付けてください。",
                     IsFixable = false,
                 });
             }

@@ -12,6 +12,14 @@ namespace Omni.Editor.Manager
     /// <summary>
     /// .shadergraph ファイルに RadialWarpToObject Custom Function Node と
     /// _RadialGlobal_* プロパティを自動注入します (v2)。
+    /// <para>
+    /// 既知の制約: <c>_RadialGlobal_CameraPosLo</c>（<c>RadialWarp.hlsl</c>参照。ワープ中心が
+    /// Origin から離れたカメラになる場合の hi/lo 分割による精度改善）は、ここでは
+    /// Blackboard プロパティとして注入していません。手書き/パッチ済みシェーダー経路
+    /// （<c>OmniShaderPatcher.RadialProperties</c> / <c>RadialInject.hlsl</c>）にのみ
+    /// 適用されており、ShaderGraph 経路は camPosLo=0（<c>RadialWarpNode.hlsl</c>の
+    /// <c>OMNI_RADIAL_WARP_WORLD</c>参照）で単一float32のcamPosのままです。
+    /// </para>
     /// </summary>
     public static class OmniShaderGraphInjector
     {

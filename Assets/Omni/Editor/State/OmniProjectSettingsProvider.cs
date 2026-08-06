@@ -80,6 +80,39 @@ namespace Omni.Editor.State
 
             EditorGUILayout.Space();
             DrawApplyRow(settings);
+
+            EditorGUILayout.Space();
+            DrawEditModeOriginSection(settings);
+        }
+
+        /// <summary>
+        /// Edit Mode での Float Origin リベースの ON/OFF と閾値です。
+        /// <see cref="Omni.Editor.EditModeOriginGuard"/>が保存・アセンブリリロード・
+        /// Play Mode 突入の直前に必ず Origin=0 へ巻き戻すため、有効にしてもシーンへは
+        /// 実座標のまま保存されます。
+        /// </summary>
+        private static void DrawEditModeOriginSection(OmniEditorSettings settings)
+        {
+            EditorGUILayout.LabelField("Edit Mode Origin リベース", EditorStyles.boldLabel);
+
+            settings.EditModeOriginRebaseEnabled = EditorGUILayout.ToggleLeft(
+                new GUIContent(
+                    "Edit Mode でも有効にする",
+                    "Scene View カメラを注視点として Float Origin を自動リベースします。" +
+                    "保存・アセンブリリロード・Play Mode 突入の直前に必ず巻き戻すため、" +
+                    "シーンには実座標のまま保存されます。"),
+                settings.EditModeOriginRebaseEnabled);
+
+            using (new EditorGUI.DisabledScope(!settings.EditModeOriginRebaseEnabled))
+            {
+                settings.EditModeOriginMaxLocalRange = EditorGUILayout.DoubleField(
+                    new GUIContent("Max Local Range", "この距離を超えるとリベースが実行されます。"),
+                    settings.EditModeOriginMaxLocalRange);
+
+                settings.EditModeOriginAnchorGridSize = EditorGUILayout.DoubleField(
+                    new GUIContent("Anchor Grid Size", "リベース時のグリッドスナップサイズ（論理単位）。"),
+                    settings.EditModeOriginAnchorGridSize);
+            }
         }
 
         /// <summary>
