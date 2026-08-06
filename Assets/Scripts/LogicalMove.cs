@@ -9,6 +9,7 @@ public class LogicalMove:MonoBehaviour{
 
     private float elapsed;
     private LogicalTransform logicalTransform;
+    private double3 basePosition;
 
     private void OnEnable(){
         this.logicalTransform=this.GetComponent<LogicalTransform>();
@@ -17,7 +18,8 @@ public class LogicalMove:MonoBehaviour{
             return;
         }
 
-        this.logicalTransform.LogicalLocalPosition=ToDouble3(this.from);
+        this.basePosition=this.logicalTransform.LogicalLocalPosition;
+        this.logicalTransform.LogicalLocalPosition=this.basePosition+ToDouble3(this.from);
         this.logicalTransform.SyncUnityTransform();
     }
 
@@ -28,7 +30,7 @@ public class LogicalMove:MonoBehaviour{
 
         this.elapsed+=Time.deltaTime;
         float t=this.second>0?Mathf.PingPong(this.elapsed,this.second)/this.second:0;
-        this.logicalTransform.LogicalLocalPosition=ToDouble3(Vector3.Lerp(this.from,this.to,t));
+        this.logicalTransform.LogicalLocalPosition=this.basePosition+ToDouble3(Vector3.Lerp(this.from,this.to,t));
         this.logicalTransform.SyncUnityTransform();
     }
 

@@ -9,8 +9,9 @@ namespace Omni.Editor.Overlay
 {
     /// <summary>
     /// Scene ViewにUnityワールド座標系のグリッドをGL.LINESで描画します。
-    /// 基準カメラがScene Viewカメラ自身のときは放射対数投影で歪ませ、
-    /// それ以外は直線グリッド（軽量）を描きます。
+    /// 基準カメラがScene Viewカメラ自身かつ<see cref="SceneViewWarpMode.Radial"/>のときは
+    /// 放射対数投影で歪ませ、それ以外（シーンビュー(Unity)・Gameカメラ選択時）は
+    /// 直線グリッド（軽量）を描きます。
     /// </summary>
     [InitializeOnLoad]
     internal static class OmniGridRenderer
@@ -43,16 +44,23 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            bool sceneViewRadial = !state.UseGameCameraAsWarpCenter;
+            bool sceneViewSelf = !state.UseGameCameraAsWarpCenter;
             Transform camT;
             ScaleSpaceRadialSettings radialSettings;
             bool drawDistorted;
 
-            if (sceneViewRadial)
+            if (sceneViewSelf && state.SceneViewMode == SceneViewWarpMode.Radial)
             {
                 camT = sceneView.camera.transform;
                 radialSettings = LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
                 drawDistorted = true;
+            }
+            else if (sceneViewSelf)
+            {
+                // シーンビュー(Unity)：ワープしないので無歪みグリッドをScene Viewカメラ自身に描く。
+                camT = sceneView.camera.transform;
+                radialSettings = default;
+                drawDistorted = false;
             }
             else
             {

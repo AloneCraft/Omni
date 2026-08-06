@@ -42,9 +42,10 @@ using UnityEditor;
         var z=3f;
         for(var a=0;a<this.Count;a++){
             var Sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Sphere.transform.position= new Vector3(0f, 0f,z);
+            Sphere.transform.localPosition= new Vector3(0f, 0f,z);
             Sphere.transform.localScale = Vector3.one * Scale;
             Sphere.transform.SetParent(this.transform,false);
+            Sphere.name = $"直径{Scale}m,距離{z}m";
             var MeshRenderer=Sphere.GetComponent<MeshRenderer>();
             MeshRenderer.material = this.Material;
             z+=Scale+(1<<a);

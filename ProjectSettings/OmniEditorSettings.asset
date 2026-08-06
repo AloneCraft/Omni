@@ -30,3 +30,6 @@ MonoBehaviour:
   m_ScaleFractionalBits: 173
   m_RequiredMaxDistance: 88000000000
   m_RequiredMinResolution: 1.616255e-35
+  m_EditModeOriginRebaseEnabled: 0
+  m_EditModeOriginMaxLocalRange: 1
+  m_EditModeOriginAnchorGridSize: 1

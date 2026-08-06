@@ -86,10 +86,11 @@ namespace Omni.Editor.State
         }
 
         /// <summary>
-        /// Edit Mode での Float Origin リベースの ON/OFF と閾値です。
-        /// <see cref="Omni.Editor.EditModeOriginGuard"/>が保存・アセンブリリロード・
-        /// Play Mode 突入の直前に必ず Origin=0 へ巻き戻すため、有効にしてもシーンへは
-        /// 実座標のまま保存されます。
+        /// Edit Mode での Float Origin リベースの ON/OFF と閾値です。既定はOFF
+        /// （LogicalTransformのInspectorの数値がそのままTransformに現れる、という直感的な
+        /// 編集体験を既定で保つため）。<see cref="Omni.Editor.EditModeOriginGuard"/>が保存・
+        /// アセンブリリロード・Play Mode 突入の直前に必ず Origin=0 へ巻き戻すため、有効にしても
+        /// シーンへは実座標のまま保存されます。
         /// </summary>
         private static void DrawEditModeOriginSection(OmniEditorSettings settings)
         {
@@ -100,7 +101,11 @@ namespace Omni.Editor.State
                     "Edit Mode でも有効にする",
                     "Scene View カメラを注視点として Float Origin を自動リベースします。" +
                     "保存・アセンブリリロード・Play Mode 突入の直前に必ず巻き戻すため、" +
-                    "シーンには実座標のまま保存されます。"),
+                    "シーンには実座標のまま保存されます。\n\n" +
+                    "注意: ONの間はLogicalTransformを持つオブジェクトについて、Inspectorに" +
+                    "入力した数値と実際のTransformの数値が一致しなくなります（Originの分だけ" +
+                    "実Transformがずれるため）。遠方座標へのScene Viewナビゲーション作業を" +
+                    "したいときだけONにしてください。"),
                 settings.EditModeOriginRebaseEnabled);
 
             using (new EditorGUI.DisabledScope(!settings.EditModeOriginRebaseEnabled))

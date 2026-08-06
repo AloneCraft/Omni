@@ -13,8 +13,11 @@ namespace Omni.Editor.SceneViewRadial
     /// </summary>
     public static class LogicalWarpCameraSelection
     {
-        /// <summary>ドロップダウンで「Scene View カメラ自身」を表す表示名です。</summary>
-        public const string SceneViewChoiceLabel = "シーンビュー(放射)";
+        /// <summary>ドロップダウンで「Scene View カメラ自身・ワープなし」を表す表示名です。</summary>
+        public const string SceneViewUnityChoiceLabel = "シーンビュー(Unity)";
+
+        /// <summary>ドロップダウンで「Scene View カメラ自身・対数ワープあり」を表す表示名です。</summary>
+        public const string SceneViewRadialChoiceLabel = "シーンビュー(Radial)";
 
         private static readonly List<Camera> s_Candidates = new();
 
@@ -84,7 +87,8 @@ namespace Omni.Editor.SceneViewRadial
         /// <summary>「基準カメラ」ドロップダウンの選択肢を組み立てます。</summary>
         /// <param name="choices">表示名の格納先。呼び出し時にクリアされます。</param>
         /// <param name="cameras">
-        /// 表示名と同じ並びのカメラ。先頭は Scene View を表す<c>null</c>です。
+        /// 表示名と同じ並びのカメラ。先頭2つは Scene View を表す<c>null</c>です
+        /// （0:Unity＝ワープなし、1:Radial＝ワープあり）。
         /// </param>
         public static void BuildChoices(List<string> choices, List<Camera> cameras)
         {
@@ -96,7 +100,10 @@ namespace Omni.Editor.SceneViewRadial
             choices.Clear();
             cameras.Clear();
 
-            choices.Add(SceneViewChoiceLabel);
+            choices.Add(SceneViewUnityChoiceLabel);
+            cameras.Add(null);
+
+            choices.Add(SceneViewRadialChoiceLabel);
             cameras.Add(null);
 
             LogicalActiveCameraResolver.GetRankedCandidates(s_Candidates);
@@ -179,6 +186,14 @@ namespace Omni.Editor.SceneViewRadial
         /// <summary>現在の選択に対応する、<see cref="BuildChoices"/>が返した並びの中の添字を返します。</summary>
         public static int FindSelectedIndex(OmniViewState state, List<Camera> cameras)
         {
+            // Scene View自身が中心のときはカメラがnullのままなので、カメラだけを見る
+            // 下のオーバーロードでは0(Unity)/1(Radial)の2つのnullスロットを区別できない。
+            // ここでstateのSceneViewModeを直接見て決める。
+            if (state != null && !state.UseGameCameraAsWarpCenter)
+            {
+                return state.SceneViewMode == SceneViewWarpMode.Unity ? 0 : 1;
+            }
+
             return FindSelectedIndex(Resolve(state), cameras);
         }
 

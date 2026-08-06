@@ -85,7 +85,14 @@ namespace Omni.Editor
         }
 
         /// <summary>
-        /// 保存直後。巻き戻す前の Origin へ復元し、編集を継続できるようにします。
+        /// 保存直後。<see cref="IsEnabled"/>が有効な間だけ、巻き戻す前の Origin へ復元して
+        /// 編集を継続できるようにします。
+        /// <para>
+        /// 無効の間は Origin=0 が定常状態なので復元しません。ここで無条件に復元すると、
+        /// トグルを無効化する前に残っていた非ゼロの Origin（無効化しただけでは 0 に戻らない）を
+        /// 保存のたびに呼び戻してしまい、LogicalTransform の表示が保存直後だけまた
+        /// ずれるという不具合になります。無効な間の保存はこれを消し去るきっかけでもあります。
+        /// </para>
         /// </summary>
         private static void OnSceneSaved(Scene scene)
         {
@@ -95,6 +102,12 @@ namespace Omni.Editor
             }
 
             s_RevertedForSave = false;
+
+            if (!IsEnabled)
+            {
+                return;
+            }
+
             SetOriginForced(s_OriginBeforeSave);
         }
 

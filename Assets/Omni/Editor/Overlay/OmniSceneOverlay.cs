@@ -108,7 +108,9 @@ namespace Omni.Editor.Overlay
                 name = WarpCameraFieldName,
                 tooltip =
                     "何を中心に対数ワープするかを選びます。\n\n" +
-                    "シーンビュー(放射) = このScene Viewカメラ自身が中心。\n\n" +
+                    "シーンビュー(Unity) = このScene Viewカメラ自身が中心だが、ワープしない" +
+                    "（標準のUnity描画）。\n\n" +
+                    "シーンビュー(Radial) = このScene Viewカメラ自身が中心で対数ワープする。\n\n" +
                     "カメラ名 = そのカメラを中心にワープ。番号はゲームビューが実際に描画に使う" +
                     "優先順位（depth降順）です。",
                 style =
@@ -227,7 +229,9 @@ namespace Omni.Editor.Overlay
             {
                 LogicalWarpCameraSelection.BuildChoices(warpCameraChoices, warpCameraTargets);
 
-                int index = LogicalWarpCameraSelection.FindSelectedIndex(resolved, warpCameraTargets);
+                // カメラだけでは0(Unity)/1(Radial)の2つのnullスロットを区別できないため、
+                // stateを見るオーバーロードを使う。
+                int index = LogicalWarpCameraSelection.FindSelectedIndex(state, warpCameraTargets);
 
                 warpCameraButton.text = index >= 0
                     ? warpCameraChoices[index]
@@ -243,15 +247,18 @@ namespace Omni.Editor.Overlay
                 var menu = new GenericMenu();
                 for (int i = 0; i < warpCameraChoices.Count; i++)
                 {
-                    bool useGameCamera = i > 0;
+                    bool useGameCamera = i > 1;
                     Camera target = warpCameraTargets[i];
+                    SceneViewWarpMode sceneMode = i == 0
+                        ? SceneViewWarpMode.Unity
+                        : SceneViewWarpMode.Radial;
 
                     menu.AddItem(
                         new GUIContent(warpCameraChoices[i]),
                         i == selected,
                         () =>
                         {
-                            controller.SetWarpCamera(useGameCamera, target);
+                            controller.SetWarpCamera(useGameCamera, target, sceneMode);
                             UpdateSceneViewRadialVisibility();
                         });
                 }
@@ -467,6 +474,11 @@ namespace Omni.Editor.Overlay
 
                 return $"中心 = {priority.name}（depth {priority.depth:G4}）\n"
                     + FormatCurveLine(ScaleSpaceRadialSettings.FromDriver(activeDriver));
+            }
+
+            if (state != null && state.SceneViewMode == SceneViewWarpMode.Unity)
+            {
+                return "中心 = このScene Viewカメラ\n標準描画（ワープなし）";
             }
 
             return "中心 = このScene Viewカメラ\n"

@@ -104,6 +104,19 @@ namespace Omni.Editor.State
             set => SetValue(ref m_WarpCameraOverride, value);
         }
 
+        private SceneViewWarpMode m_SceneViewWarpMode = SceneViewWarpMode.Radial;
+
+        /// <summary>
+        /// <see cref="UseGameCameraAsWarpCenter"/>がfalseのとき（Scene Viewカメラ自身が
+        /// 中心のとき）、実際にワープを掛けるかどうかです。Gameカメラを使う設定のときは
+        /// 参照されません。
+        /// </summary>
+        public SceneViewWarpMode SceneViewMode
+        {
+            get => m_SceneViewWarpMode;
+            set => SetValue(ref m_SceneViewWarpMode, value);
+        }
+
         private OmniMeshDisplayMode m_StandardDisplayMode;
         private OmniMeshDisplayMode m_RadialDisplayMode = OmniMeshDisplayMode.Shading;
         private bool m_ConnectionWireEnabled;

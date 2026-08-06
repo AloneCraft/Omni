@@ -56,6 +56,15 @@ namespace Omni.Editor.SceneViewRadial
                 return RadialWarpSource.Observer(LogicalWarpCameraSelection.ResolveRadialCamera(state));
             }
 
+            // 「シーンビュー(Unity)」選択時はワープしない。HasDriver=falseのRadialWarpSource.None
+            // を返すだけで済む（RadialGlobalRenderSystem側の既存の恒等経路が
+            // カリング行列・Far Clip上書きの復元も含めて処理する）。隠しアンカーも
+            // 触らない（不要なため）。
+            if (state.SceneViewMode == SceneViewWarpMode.Unity)
+            {
+                return RadialWarpSource.None;
+            }
+
             // SceneView カメラ自身が中心 → 隠しアンカーを追従させる
             // （ワープ中心＝描画中カメラ自身の位置なので、カリング行列の上書きは妥当。
             // ただしシェルカリングは Edit モード限定で、Play 中は Game カメラへ譲る）。
