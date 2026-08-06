@@ -17,8 +17,4 @@ public class FloatMove:MonoBehaviour{
         float t=this.second>0?Mathf.PingPong(this.elapsed,this.second)/this.second:0;
         this.transform.position=Vector3.Lerp(this.from,this.to,t);
     }
-
-    private void OnGUI(){
-        GUI.Label(new Rect(10,10,400,20),this.transform.position.ToString("F2"));
-    }
 }

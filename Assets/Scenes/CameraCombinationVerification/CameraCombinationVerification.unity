@@ -130,8 +130,8 @@ GameObject:
   - component: {fileID: 163366441}
   - component: {fileID: 163366440}
   - component: {fileID: 163366438}
-  - component: {fileID: 163366437}
   - component: {fileID: 163366436}
+  - component: {fileID: 163366437}
   - component: {fileID: 163366435}
   - component: {fileID: 163366443}
   - component: {fileID: 163366442}
@@ -295,7 +295,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 163366434}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2115772ad976c8148abbf84e95974f4a, type: 3}
   m_Name: 
@@ -375,7 +375,7 @@ Transform:
   m_GameObject: {fileID: 236211920}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 3000}
+  m_LocalPosition: {x: 0, y: 0, z: 2000}
   m_LocalScale: {x: 2000, y: 2000, z: 2000}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -969,13 +969,13 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 408446132}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 911c226e851454845b50a9bc99bdf70d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FloatMove
-  from: {x: -5000000, y: 0, z: 0}
-  to: {x: 5000000, y: 0, z: 0}
+  from: {x: -5000000, y: 200000, z: 0}
+  to: {x: 5000000, y: 200000, z: 0}
   second: 10
 --- !u!114 &408446140
 MonoBehaviour:
@@ -1232,13 +1232,13 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 419709674}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2115772ad976c8148abbf84e95974f4a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LogicalMove
-  from: {x: -5000000, y: 0, z: 0}
-  to: {x: 5000000, y: 0, z: 0}
+  from: {x: -5000000, y: 300000, z: 0}
+  to: {x: 5000000, y: 300000, z: 0}
   second: 10
 --- !u!114 &419709682
 MonoBehaviour:
@@ -1423,7 +1423,7 @@ Transform:
   m_GameObject: {fileID: 553405378}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 3000}
+  m_LocalPosition: {x: 0, y: 0, z: 2000}
   m_LocalScale: {x: 2000, y: 2000, z: 2000}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1977,7 +1977,7 @@ Transform:
   m_GameObject: {fileID: 995375631}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 3000}
+  m_LocalPosition: {x: 0, y: 0, z: 2000}
   m_LocalScale: {x: 2000, y: 2000, z: 2000}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2299,7 +2299,6 @@ GameObject:
   - component: {fileID: 1641281339}
   - component: {fileID: 1641281345}
   - component: {fileID: 1641281344}
-  - component: {fileID: 1641281346}
   m_Layer: 18
   m_Name: 5_Origin:Green
   m_TagString: MainCamera
@@ -2409,13 +2408,13 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1641281338}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 911c226e851454845b50a9bc99bdf70d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FloatMove
-  from: {x: -5000000, y: 0, z: 0}
-  to: {x: 5000000, y: 0, z: 0}
+  from: {x: -5000000, y: 400000, z: 0}
+  to: {x: 5000000, y: 400000, z: 0}
   second: 10
 --- !u!114 &1641281345
 MonoBehaviour:
@@ -2461,26 +2460,6 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
---- !u!114 &1641281346
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1641281338}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::ScaleSpace.RadialCamera
-  mode: 2
-  octaveStep: 1
-  linearRadius: 10
-  nearClip: 0.01
-  viewScale: 1
-  autoViewScale: 0
-  quantumSize: 0.1
-  autoRadialScale: 1
 --- !u!1 &1742651221
 GameObject:
   m_ObjectHideFlags: 0
@@ -2670,13 +2649,13 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1797081094}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 911c226e851454845b50a9bc99bdf70d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FloatMove
-  from: {x: -5000000, y: 0, z: 0}
-  to: {x: 5000000, y: 0, z: 0}
+  from: {x: -5000000, y: 600000, z: 0}
+  to: {x: 5000000, y: 600000, z: 0}
   second: 10
 --- !u!114 &1797081101
 MonoBehaviour:
@@ -2787,7 +2766,6 @@ GameObject:
   - component: {fileID: 1987259801}
   - component: {fileID: 1987259807}
   - component: {fileID: 1987259806}
-  - component: {fileID: 1987259808}
   m_Layer: 19
   m_Name: 6_Logical:Pink
   m_TagString: MainCamera
@@ -2918,8 +2896,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2115772ad976c8148abbf84e95974f4a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LogicalMove
-  from: {x: -5000000, y: 0, z: 0}
-  to: {x: 5000000, y: 0, z: 0}
+  from: {x: -5000000, y: 500000, z: 0}
+  to: {x: 5000000, y: 500000, z: 0}
   second: 10
 --- !u!114 &1987259807
 MonoBehaviour:
@@ -2965,26 +2943,6 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
---- !u!114 &1987259808
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1987259800}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::ScaleSpace.RadialCamera
-  mode: 2
-  octaveStep: 1
-  linearRadius: 10
-  nearClip: 0.01
-  viewScale: 1
-  autoViewScale: 0
-  quantumSize: 0.1
-  autoRadialScale: 1
 --- !u!1 &2007537098
 GameObject:
   m_ObjectHideFlags: 0
@@ -2996,11 +2954,10 @@ GameObject:
   - component: {fileID: 2007537104}
   - component: {fileID: 2007537103}
   - component: {fileID: 2007537101}
-  - component: {fileID: 2007537100}
   - component: {fileID: 2007537099}
+  - component: {fileID: 2007537100}
   - component: {fileID: 2007537106}
   - component: {fileID: 2007537105}
-  - component: {fileID: 2007537109}
   m_Layer: 15
   m_Name: 2_Origin+Logical:Blue
   m_TagString: MainCamera
@@ -3141,13 +3098,13 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2007537098}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2115772ad976c8148abbf84e95974f4a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LogicalMove
-  from: {x: -5000000, y: 0, z: 0}
-  to: {x: 5000000, y: 0, z: 0}
+  from: {x: -5000000, y: 100000, z: 0}
+  to: {x: 5000000, y: 100000, z: 0}
   second: 10
 --- !u!114 &2007537106
 MonoBehaviour:
@@ -3193,26 +3150,6 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
---- !u!114 &2007537109
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2007537098}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::ScaleSpace.RadialCamera
-  mode: 2
-  octaveStep: 1
-  linearRadius: 10
-  nearClip: 0.01
-  viewScale: 1
-  autoViewScale: 0
-  quantumSize: 0.1
-  autoRadialScale: 1
 --- !u!1 &2109765091
 GameObject:
   m_ObjectHideFlags: 0
