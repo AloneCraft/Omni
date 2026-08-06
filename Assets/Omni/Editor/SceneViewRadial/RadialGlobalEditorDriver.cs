@@ -42,9 +42,6 @@ namespace Omni.Editor.SceneViewRadial
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
             if (state == null) return RadialWarpSource.None;
 
-            // 放射レンダリング OFF → ワープなし
-            if (!state.RadialRenderingEnabled) return RadialWarpSource.None;
-
             if (state.UseGameCameraAsWarpCenter)
             {
                 // 基準カメラの RadialCamera を返す。基準カメラの位置は描画中の Scene View

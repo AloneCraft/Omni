@@ -41,7 +41,6 @@ namespace Omni.Editor.Overlay
         internal const string GridSpacingBaseFieldName = "omni-grid-spacing-base";
         internal const string StandardDisplayModeFieldName = "omni-standard-display-mode";
         internal const string RadialDisplayModeFieldName = "omni-radial-display-mode";
-        internal const string RadialRenderingToggleName = "omni-radial-rendering";
         internal const string ConnectionWireToggleName = "omni-connection-wire";
         internal const string ComparisonUnavailableLabelName = "omni-comparison-unavailable";
 
@@ -100,11 +99,6 @@ namespace Omni.Editor.Overlay
             phaseLabel.style.unityFontStyleAndWeight = FontStyle.Italic;
             phaseLabel.style.marginBottom = 4.0f;
             root.Add(phaseLabel);
-
-            //var sceneViewRadialLabel = new Label("Radial")
-            //{
-            //    style = { unityFontStyleAndWeight = FontStyle.Bold, marginBottom = 2.0f }
-            //};
 
             var warpCameraChoices = new List<string>();
             var warpCameraTargets = new List<Camera>();
@@ -303,16 +297,6 @@ namespace Omni.Editor.Overlay
 
             UpdateSceneViewRadialVisibility();
 
-            var radialRenderingToggle = new Toggle("放射レンダリング")
-            {
-                name = RadialRenderingToggleName,
-                value = state.RadialRenderingEnabled,
-                tooltip = "この Scene View が対数ワープの中心を供給するかどうかです。\n" +
-                          "OFF にすると、この View では恒等（圧縮なし）で描画されます。"
-            };
-
-            //root.Add(sceneViewRadialLabel);
-            root.Add(radialRenderingToggle);
             root.Add(warpCameraRow);
             root.Add(radialStatusLabel);
             root.Add(showRadialDriverToggle);
@@ -342,7 +326,6 @@ namespace Omni.Editor.Overlay
                     gridSpacingBaseField.SetValueWithoutNotify(state.GridSpacingBase);
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
-                    radialRenderingToggle.SetValueWithoutNotify(state.RadialRenderingEnabled);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
                 }
                 finally
@@ -405,14 +388,6 @@ namespace Omni.Editor.Overlay
                 if (!isRefreshing)
                 {
                     controller.SetRadialDisplayMode((OmniMeshDisplayMode)change.newValue);
-                }
-            });
-            radialRenderingToggle.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    state.RadialRenderingEnabled = change.newValue;
-                    SceneView.RepaintAll();
                 }
             });
             connectionWireToggle.RegisterValueChangedCallback(change =>

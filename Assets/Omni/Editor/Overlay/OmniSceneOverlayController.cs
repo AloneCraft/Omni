@@ -90,12 +90,6 @@ namespace Omni.Editor.Overlay
             State.ConnectionWireEnabled = value;
         }
 
-        internal void SetRadialRenderingEnabled(bool value)
-        {
-            if (m_IsDisposed) return;
-            State.RadialRenderingEnabled = value;
-        }
-
         public void Dispose()
         {
             if (m_IsDisposed)

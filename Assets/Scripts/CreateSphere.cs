@@ -5,7 +5,7 @@ using UnityEditor;
 
 [ExecuteAlways]public class CreateShpere : MonoBehaviour{
     [SerializeField] private Material Material;
-    [SerializeField] private int Count=10;
+    [SerializeField] private int Count=20;
     void OnEnable(){
         this.Regenerate();
     }
@@ -39,7 +39,7 @@ using UnityEditor;
             }
         }
         var Scale=2.0f;
-        var z=16f;
+        var z=3f;
         for(var a=0;a<this.Count;a++){
             var Sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Sphere.transform.position= new Vector3(0f, 0f,z);

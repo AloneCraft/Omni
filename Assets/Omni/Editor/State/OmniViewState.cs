@@ -129,15 +129,6 @@ namespace Omni.Editor.State
             set => SetValue(ref m_ConnectionWireEnabled, value);
         }
 
-        private bool m_RadialRenderingEnabled = true;
-
-        /// <summary>Scene View での放射レンダリングの ON/OFF です。</summary>
-        public bool RadialRenderingEnabled
-        {
-            get => m_RadialRenderingEnabled;
-            set => SetValue(ref m_RadialRenderingEnabled, value);
-        }
-
         /// <summary>再描画要求を消費します。</summary>
         public bool ConsumeRepaintRequest()
         {
