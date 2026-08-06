@@ -122,14 +122,22 @@ namespace Omni.Editor.Manager
             if (missing.Count > 0)
             {
                 string list = DescribeCameras(missing);
-                bool ok = EditorUtility.DisplayDialog(
+                int choice = EditorUtility.DisplayDialogComplex(
                     "RadialCamera を追加",
-                    $"{missing.Count} 台のカメラに RadialCamera がありません。追加しますか？\n\n{list}",
-                    "OK", "Cancel");
-                if (!ok)
+                    $"{missing.Count} 台のカメラに RadialCamera がありません。追加しますか？\n\n{list}\n\n" +
+                    "「いいえ」を選ぶと、これらのカメラには追加せず Unity レンダリングのままにして、" +
+                    "残りの処理（マテリアル変換・適用等）だけ進めます（比較用途向け）。",
+                    "はい", "キャンセル", "いいえ");
+
+                switch (choice)
                 {
-                    Debug.Log("[RadialSwitch] カメラ追加がキャンセルされたため、切替を中止しました。");
-                    return;
+                    case 1: // キャンセル
+                        Debug.Log("[RadialSwitch] カメラ追加がキャンセルされたため、切替を中止しました。");
+                        return;
+                    case 2: // いいえ：追加せず、比較用にRadialCameraなしのまま残す
+                        missing.Clear();
+                        break;
+                    // case 0 (はい): 何もしない。missing への追加をそのまま続行する。
                 }
             }
 

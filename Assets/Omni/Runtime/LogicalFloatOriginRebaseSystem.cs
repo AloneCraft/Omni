@@ -101,7 +101,7 @@ namespace Omni
         public static event Action<Vector3> RootsShifted;
 
         /// <summary>
-        /// true を返す間はリベースの発生源（<see cref="LogicalFloatOriginFocus"/>の
+        /// true を返す間はリベースの発生源（<see cref="OriginFocus"/>の
         /// <c>TryRebaseIfNeeded</c>/<c>UpdateOriginContinuous</c>呼び出し）が抑止されます。
         /// Cinemachineのブレンド中など、外部システムの内部状態が公開APIでは補正しきれない期間に
         /// <see cref="LogicalFloatOrigin.SetOrigin"/>自体を呼ばせず、Originを動かさないために

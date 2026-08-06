@@ -6,17 +6,19 @@ using UnityEngine;
 namespace Omni
 {
     /// <summary>
-    /// ゲーム実行時に Float Origin の自動リベースを担当する MonoBehaviour です。
-    /// 実際に描画するカメラ（またはそれを載せたプレイヤーリグ）にアタッチして使用します。
-    /// 有効なインスタンスは、全ロード済みシーンで1つだけである必要があります。
-    ///
-    /// 自身の Transform の Unity 位置を監視し、Origin からの距離が
-    /// <see cref="m_MaxLocalRange"/> を超えたときにリベースを実行します。
-    /// リベース後はシーン内の全 LogicalTransform の Unity Transform を再同期します。
+    /// Float Origin の自動リベースを担当するコンポーネントの共通基底です。
+    /// サブクラスが実装するのは<see cref="ResolveLogicalFocus"/>（今フレームの論理注視位置を
+    /// どこから読むか）だけで、リベースの発火判定・重複検出・ブレンド抑止といった
+    /// それ以外のロジックはすべてここに集約します。
+    /// <para>
+    /// サブクラスは2種類です: 素のUnity Transformだけを見る<see cref="FloatOriginFocus"/>と、
+    /// <see cref="LogicalTransform"/>の論理値（正本）を直接見る<see cref="LogicalOriginFocus"/>です。
+    /// 型そのものを分けているため、「LogicalTransformを持っているかどうかで挙動を変える」
+    /// という実行時分岐は存在しません。どちらの型を付けるかが、そのまま挙動の宣言になります。
+    /// </para>
     /// </summary>
-    [AddComponentMenu("Omni/Logical Float Origin Focus")]
     [DefaultExecutionOrder(10000)] // 他の全 LateUpdate（Cinemachineを含む）の後に実行
-    public sealed class LogicalFloatOriginFocus : MonoBehaviour
+    public abstract class OriginFocus : MonoBehaviour
     {
         [SerializeField] private LogicalFloatOriginMode m_Mode = LogicalFloatOriginMode.Threshold;
 
@@ -30,10 +32,17 @@ namespace Omni
 
         /// <summary>
         /// 現在有効な唯一のインスタンスです。重複検出にのみ使います。
+        /// <see cref="FloatOriginFocus"/>/<see cref="LogicalOriginFocus"/>のどちらであっても、
+        /// 有効なのは全ロード済みシーンで1つだけである必要があります。
         /// </summary>
-        private static LogicalFloatOriginFocus s_ActiveInstance;
+        private static OriginFocus s_ActiveInstance;
 
-        private void OnValidate()
+        /// <summary>
+        /// 今フレームの論理注視位置を返します。読み先はサブクラスごとに異なります。
+        /// </summary>
+        protected abstract double3 ResolveLogicalFocus();
+
+        protected virtual void OnValidate()
         {
             // シフト量の量子は2の冪でなければ float キャストが無損失になりません。
             if (m_AnchorGridSize > 0.0)
@@ -69,14 +78,14 @@ namespace Omni
             }
         }
 
-        private void OnEnable()
+        protected virtual void OnEnable()
         {
             if (s_ActiveInstance != null && s_ActiveInstance != this)
             {
                 Debug.LogError(
-                    $"[Omni] '{name}' が{nameof(LogicalFloatOriginFocus)}を有効化しましたが、" +
-                    $"既に '{s_ActiveInstance.name}' が有効です。有効なインスタンスは" +
-                    "全ロード済みシーンで1つだけである必要があります。",
+                    $"[Omni] '{name}' がFloat Origin Focus（{GetType().Name}）を有効化しましたが、" +
+                    $"既に '{s_ActiveInstance.name}'（{s_ActiveInstance.GetType().Name}）が有効です。" +
+                    "有効なインスタンスは全ロード済みシーンで1つだけである必要があります。",
                     this);
             }
 
@@ -85,7 +94,7 @@ namespace Omni
             LogicalFloatOriginRebaseSystem.MarkDirty();
         }
 
-        private void OnDisable()
+        protected virtual void OnDisable()
         {
             if (s_ActiveInstance == this)
             {
@@ -101,9 +110,7 @@ namespace Omni
             // （LogicalFloatOriginRebaseSystem 側の追従対象検証に使われるため）。
             LogicalFloatOriginRebaseSystem.Focus = transform;
 
-            Vector3 pos = transform.position;
-            var logicalFocus = new double3(pos.x, pos.y, pos.z);
-            logicalFocus = LogicalFloatOrigin.UnityToLogical(logicalFocus);
+            double3 logicalFocus = ResolveLogicalFocus();
 
             if (ShouldDeferForBlend(logicalFocus))
             {
@@ -159,9 +166,7 @@ namespace Omni
         {
             LogicalFloatOriginRebaseSystem.Focus = transform;
 
-            Vector3 pos = transform.position;
-            var logicalFocus = new double3(pos.x, pos.y, pos.z);
-            logicalFocus = LogicalFloatOrigin.UnityToLogical(logicalFocus);
+            double3 logicalFocus = ResolveLogicalFocus();
 
             double3 newOrigin;
             if (m_AnchorGridSize > 0.0)

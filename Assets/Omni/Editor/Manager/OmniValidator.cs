@@ -272,7 +272,7 @@ namespace Omni.Editor.Manager
                 string path = GetHierarchyPath(lt.transform);
                 GlobalObjectId id = GlobalObjectId.GetGlobalObjectIdSlow(lt);
 
-                if (go.TryGetComponent<LogicalFloatOriginFocus>(out _))
+                if (go.TryGetComponent<FloatOriginFocus>(out _))
                 {
                     issues.Add(new OmniIssue
                     {
@@ -343,15 +343,19 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            LogicalFloatOriginFocus[] focuses = Object.FindObjectsByType<LogicalFloatOriginFocus>();
+            // LogicalFloatOriginFocusBaseで探すことで、Transform版(LogicalFloatOriginFocus)と
+            // LogicalTransform版(LogicalOriginFocus)のどちらも1つとして数える。
+            OriginFocus[] focuses = Object.FindObjectsByType<OriginFocus>();
             if (focuses.Length == 0)
             {
                 issues.Add(new OmniIssue
                 {
                     Severity = IssueSeverity.Warning,
                     Category = IssueCategory.Scene,
-                    Description = "LogicalFloatOriginFocus を持つ有効なオブジェクトがありません。Float Originのリベースが発生しません。",
-                    RecommendedFix = "実際に描画するカメラ（またはそれを載せたプレイヤーリグ）にLogicalFloatOriginFocusを付けてください。",
+                    Description = "Float Origin Focus（LogicalFloatOriginFocus/LogicalOriginFocus）を持つ有効な" +
+                        "オブジェクトがありません。Float Originのリベースが発生しません。",
+                    RecommendedFix = "実際に描画するカメラ（またはそれを載せたプレイヤーリグ）に" +
+                        "LogicalFloatOriginFocusまたはLogicalOriginFocusを付けてください。",
                     IsFixable = false,
                 });
             }
@@ -361,7 +365,7 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Error,
                     Category = IssueCategory.Scene,
-                    Description = $"LogicalFloatOriginFocus が {focuses.Length} 個有効です（1つだけである必要があります）。",
+                    Description = $"Float Origin Focus が {focuses.Length} 個有効です（1つだけである必要があります）。",
                     RecommendedFix = "1つを除いて無効化または削除してください。",
                     IsFixable = false,
                 });
@@ -369,7 +373,7 @@ namespace Omni.Editor.Manager
 
             for (int i = 0; i < focuses.Length; i++)
             {
-                LogicalFloatOriginFocus focus = focuses[i];
+                OriginFocus focus = focuses[i];
                 if (focus == null || !focus.TryGetComponent<LogicalFloatOriginIgnore>(out _)) continue;
 
                 issues.Add(new OmniIssue

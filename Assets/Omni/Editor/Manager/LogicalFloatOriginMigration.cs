@@ -203,7 +203,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// <paramref name="owner"/>が<see cref="LogicalFloatOriginFocus"/>を持つようにします。
+        /// <paramref name="owner"/>が<see cref="FloatOriginFocus"/>を持つようにします。
         /// 既に持っていれば他所の重複を削除するだけ、無ければ他所から設定ごと移すか
         /// （移す先が無ければ）既定値で新規追加します。移動元は<paramref name="moveSources"/>へ
         /// 記録し、空になったかどうかの後段チェックに使います。
@@ -211,10 +211,10 @@ namespace Omni.Editor.Manager
         private static bool ConsolidateFocus(GameObject owner, List<GameObject> moveSources)
         {
             bool added = false;
-            if (!owner.TryGetComponent<LogicalFloatOriginFocus>(out _))
+            if (!owner.TryGetComponent<FloatOriginFocus>(out _))
             {
-                LogicalFloatOriginFocus[] existing = Object.FindObjectsByType<LogicalFloatOriginFocus>();
-                LogicalFloatOriginFocus source = existing.Length > 0 ? existing[0] : null;
+                FloatOriginFocus[] existing = Object.FindObjectsByType<FloatOriginFocus>();
+                FloatOriginFocus source = existing.Length > 0 ? existing[0] : null;
 
                 if (source != null)
                 {
@@ -226,17 +226,17 @@ namespace Omni.Editor.Manager
                 }
                 else
                 {
-                    Undo.AddComponent<LogicalFloatOriginFocus>(owner);
+                    Undo.AddComponent<FloatOriginFocus>(owner);
                 }
 
                 added = true;
             }
 
             // 移動の有無に関わらず、owner以外に残る重複は不整合の元なので必ず削除します。
-            LogicalFloatOriginFocus[] all = Object.FindObjectsByType<LogicalFloatOriginFocus>();
+            FloatOriginFocus[] all = Object.FindObjectsByType<FloatOriginFocus>();
             for (int i = 0; i < all.Length; i++)
             {
-                LogicalFloatOriginFocus focus = all[i];
+                FloatOriginFocus focus = all[i];
                 if (focus == null || focus.gameObject == owner) continue;
 
                 Debug.LogWarning(

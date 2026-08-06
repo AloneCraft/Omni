@@ -15,7 +15,7 @@ namespace Omni.Editor.Samples
     /// FloatTransform.unity と同じ9箇所へ、今度は <see cref="LogicalTransform"/> の
     /// 論理座標としてCubeを配置する比較用デモシーンです。
     /// <para>
-    /// メインカメラには <see cref="RadialCamera"/> / <see cref="LogicalFloatOriginFocus"/> を
+    /// メインカメラには <see cref="RadialCamera"/> / <see cref="FloatOriginFocus"/> を
     /// 付与します（<see cref="LogicalTransform"/>は付けません。CinemachineBrainと同居すると
     /// Transformの書き手が競合するため）。各Cubeの実Transformは常に原点近傍へ補正されるため、
     /// float.MaxValue級の論理座標間を破綻なく巡回できます。
@@ -123,7 +123,7 @@ namespace Omni.Editor.Samples
             // LogicalFloatOriginRebaseSystem.ShiftRoots 側の IsFinite(delta) ガードがシフトそのもの
             // を中止して防ぎます（このシーンで過去に実際に踏んだ、シーンルートの位置がInfinityへ
             // 壊れる不具合の再発防止策です）。
-            cameraObject.AddComponent<LogicalFloatOriginFocus>();
+            cameraObject.AddComponent<FloatOriginFocus>();
 
             // カメラが実際に追従する中継Transform。LogicalTransformを持たせ、巡回スクリプトが
             // ターゲット間を論理座標で滑らかに補間できるようにします。

@@ -6,11 +6,13 @@ using UnityEngine;
 namespace Omni.Editor
 {
     /// <summary>
-    /// <see cref="LogicalFloatOriginFocus"/> のインスペクタです。
+    /// <see cref="OriginFocus"/>（<see cref="FloatOriginFocus"/>と
+    /// <see cref="LogicalOriginFocus"/>の共通基底）のインスペクタです。<c>editorForChildClasses</c>
+    /// を有効にしているため、両方の型で同じインスペクタが使われます。
     /// <para>
     /// 既定インスペクタは全フィールドを常に出しますが、Max Local Range は
     /// <see cref="LogicalFloatOriginMode.Threshold"/> のときしか読まれません
-    /// （<see cref="LogicalFloatOriginFocus"/> の <c>LateUpdate()</c> 参照。Continuous では
+    /// （<see cref="OriginFocus"/> の <c>LateUpdate()</c> 参照。Continuous では
     /// <c>UpdateOriginContinuous</c> に Anchor Grid Size しか渡していません）。
     /// Continuous を選んでいる間も表示したままだと「変えても何も起きない」項目に見え、
     /// 原因の分からない混乱の元になるため、Threshold のときだけ表示します。
@@ -19,7 +21,7 @@ namespace Omni.Editor
     /// Play中は検証用に、Origin・Revision・このFocusのローカルオフセットをライブ表示します。
     /// </para>
     /// </summary>
-    [CustomEditor(typeof(LogicalFloatOriginFocus))]
+    [CustomEditor(typeof(OriginFocus), true)]
     [CanEditMultipleObjects]
     public sealed class LogicalFloatOriginFocusEditor : UnityEditor.Editor
     {
@@ -138,7 +140,7 @@ namespace Omni.Editor
 
             if (targets.Length == 1)
             {
-                var focus = (LogicalFloatOriginFocus)target;
+                var focus = (OriginFocus)target;
                 Vector3 position = focus.transform.position;
                 double maxComponent = math.max(
                     math.abs((double)position.x),

@@ -1,6 +1,5 @@
 using System;
 using Omni.Core;
-using ScaleSpace;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -524,7 +523,7 @@ namespace Omni
             // 逆方向であるここで足し戻さないと、Originが非ゼロな瞬間に捕捉した論理値が
             // その分だけ永久にズレて保存されてしまう。
             var worldPosition = new double3(position.x, position.y, position.z)
-                + LogicalFloatOrigin.Origin;
+                + RenderOrigin;
             var worldRotation = new quaternion(
                 rotation.x,
                 rotation.y,
@@ -541,11 +540,28 @@ namespace Omni
         }
 
         /// <summary>
+        /// Transform書き込みに使うOriginです。Play中は通常通り<see cref="LogicalFloatOrigin.Origin"/>を
+        /// 差し引きますが、Edit Mode中は「論理値をそのままTransformへ書く」という
+        /// 直感的な編集体験のため、Originを差し引きません（0を返す）。
+        /// </summary>
+        private static double3 RenderOrigin => Application.isPlaying ? LogicalFloatOrigin.Origin : double3.zero;
+
+        /// <summary>
         /// 論理ワールド姿勢から、Float Originを差し引いた描画位置をUnity Transformへ書き出します。
         /// このLogicalTransformの唯一の正当な書き手です
         /// （他に書き手がいないことをOnEnableのチェックとウォッチドッグで検査しています）。
         /// </summary>
         public void SyncUnityTransform()
+        {
+            SyncUnityTransform(checkInvariant: true);
+        }
+
+        /// <summary>
+        /// <paramref name="checkInvariant"/>にfalseを渡すと、<see cref="CheckSingleWriterInvariant"/>を
+        /// スキップします。Edit Modeでのドラッグをこの直前に<see cref="CaptureFromTransform"/>で
+        /// 取り込んだ直後の呼び出しなど、差分があることを承知の上で意図的に同期する場合に使います。
+        /// </summary>
+        private void SyncUnityTransform(bool checkInvariant)
         {
             if (!TryGetWorldLogical(out double3 worldPos, out quaternion worldRot, out double worldScale))
             {
@@ -553,11 +569,14 @@ namespace Omni
             }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            CheckSingleWriterInvariant();
+            if (checkInvariant)
+            {
+                CheckSingleWriterInvariant();
+            }
 #endif
 
             // Float Origin を適用し、論理値をUnity原点近傍へシフト
-            double3 renderPos = worldPos - LogicalFloatOrigin.Origin;
+            double3 renderPos = worldPos - RenderOrigin;
 
             transform.SetPositionAndRotation(
                 ClampToEngineSafetyMagnitude(renderPos),
@@ -1360,6 +1379,33 @@ namespace Omni
         private static bool IsUsableScaleComponent(float value)
         {
             return !float.IsNaN(value) && !float.IsInfinity(value) && Math.Abs(value) > 1.0e-9f;
+        }
+
+        /// <summary>
+        /// Edit ModeでScene Viewのドラッグ等によりTransformが直接動かされた場合、
+        /// その姿勢を論理値へ取り込みます（<see cref="SyncUnityTransform()"/>による
+        /// 論理値→Transformの一方向同期に対する、Edit Mode限定の逆方向経路）。
+        /// Play中は<see cref="CheckSingleWriterInvariant"/>が本来の競合検出を担うため、
+        /// ここでは何もしません。
+        /// </summary>
+        private void Update()
+        {
+#if UNITY_EDITOR
+            if (Application.isPlaying || !m_HasLastWrittenPose)
+            {
+                return;
+            }
+
+            if (transform.position == m_LastWrittenPosition &&
+                transform.rotation == m_LastWrittenRotation &&
+                transform.localScale == m_LastWrittenScale)
+            {
+                return;
+            }
+
+            CaptureFromTransform(transform);
+            SyncUnityTransform(checkInvariant: false);
+#endif
         }
     }
 }

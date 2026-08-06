@@ -27,7 +27,7 @@ namespace Omni
     /// ブレンド中の <c>SnapshotBlendSource</c>（ブレンドのアウトゴーイング側が固定化する
     /// カメラ状態）は公開APIでは補正できないため、<see cref="LogicalFloatOriginRebaseSystem.RebaseSuppressed"/>
     /// にこのクラスの判定を差し込み、いずれかのBrainがブレンド中はリベース自体を見送らせます
-    /// （見送りの強制上限は<see cref="LogicalFloatOriginFocus"/>側が持ちます）。
+    /// （見送りの強制上限は<see cref="OriginFocus"/>側が持ちます）。
     /// </para>
     /// </summary>
     internal static class OmniCinemachineOriginBridge

@@ -79,6 +79,104 @@
             "sourceName": "ParticlesUnlit"
         },
         {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/1,Black.mat",
+            "guid": "c7b32240785a7e44ab5fc7277fc181f0",
+            "sourceGuid": "1fa9624b97e2c9e409472c2e7045e4d8",
+            "sourceLocalId": 2100000,
+            "sourceName": "1,Black"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/1,BlackMetallic.mat",
+            "guid": "9a3e8b6d78f1c1b42900253e205b9f4b",
+            "sourceGuid": "58a0472604140e14395db7416c3217a6",
+            "sourceLocalId": 2100000,
+            "sourceName": "1,BlackMetallic"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/2,Blue.mat",
+            "guid": "3bca4ddd2866f0f469edfe01a8f67776",
+            "sourceGuid": "4c47831e5c3f0664ab8ee70c91d010d7",
+            "sourceLocalId": 2100000,
+            "sourceName": "2,Blue"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/2,BlueMetallic.mat",
+            "guid": "dd78fe1191ec8f9448e3a1dc107b5288",
+            "sourceGuid": "01fd422e4e12c6946943b6bce8a45eb0",
+            "sourceLocalId": 2100000,
+            "sourceName": "2,BlueMetallic"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/3,Red.mat",
+            "guid": "c45e8c3e750fdec48b37035803dc4388",
+            "sourceGuid": "3980b3ba1670e034d9d786846ff702b3",
+            "sourceLocalId": 2100000,
+            "sourceName": "3,Red"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/3,RedMetallic.mat",
+            "guid": "a19b9a4eb544dfc4cb205fd3837e4096",
+            "sourceGuid": "f2e204adbd840de4bb9c34b566ab89bb",
+            "sourceLocalId": 2100000,
+            "sourceName": "3,RedMetallic"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/4,Yellow.mat",
+            "guid": "4e01befc4aac64f49a23a045b3eced55",
+            "sourceGuid": "bbae9e80ac060b843a71adc7eaa95d52",
+            "sourceLocalId": 2100000,
+            "sourceName": "4,Yellow"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/4,YellowMetallic.mat",
+            "guid": "281316945c87efe4c900cc80f6fa09fb",
+            "sourceGuid": "c588aa47f11663847aa85f1c0a3fe842",
+            "sourceLocalId": 2100000,
+            "sourceName": "4,YellowMetallic"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/5,Green.mat",
+            "guid": "bb82aace6dce9d74b94becf2051a20bb",
+            "sourceGuid": "6400fa63f62ea294a93c1565ada60fb6",
+            "sourceLocalId": 2100000,
+            "sourceName": "5,Green"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/5,GreenMetallic.mat",
+            "guid": "1f426267179bb004e8f430a082e5e0c9",
+            "sourceGuid": "7656601ffa472cc44b64107b4174519f",
+            "sourceLocalId": 2100000,
+            "sourceName": "5,GreenMetallic"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/6,Pink.mat",
+            "guid": "43f671a2097df0e428c56ab9d5e84bad",
+            "sourceGuid": "198b51c0669f7174cb1e8d6a08c7f7f8",
+            "sourceLocalId": 2100000,
+            "sourceName": "6,Pink"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/6,PinkMetallic.mat",
+            "guid": "1aa26cefb009cf14fa316dcdb1a78cb3",
+            "sourceGuid": "5efea3ad4198946478e338eb473c8bec",
+            "sourceLocalId": 2100000,
+            "sourceName": "6,PinkMetallic"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/7,White.mat",
+            "guid": "bfe842f3c7c81e847aaa98e6ef038516",
+            "sourceGuid": "2a2dc43f439560f4082d63100f8ff7fb",
+            "sourceLocalId": 2100000,
+            "sourceName": "7,White"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/7,WhiteMetallic.mat",
+            "guid": "be72284e5a0f88b4e97d3894c7c66b40",
+            "sourceGuid": "922c40c0758097c4fa2872d7945cd7a1",
+            "sourceLocalId": 2100000,
+            "sourceName": "7,WhiteMetallic"
+        },
+        {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/AsteroidCluster_Mat.mat",
             "guid": "c0497b18b58ac0144b21f02179a64871",
             "sourceGuid": "b55d691327b74b84baa742d0282a732c",
