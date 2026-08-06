@@ -33,3 +33,5 @@ MonoBehaviour:
     Data: {fileID: 11400000, guid: 907ee0abeb8ba914a84047656a2d8ebf, type: 2}
   - SceneGuid: 4c591433c172e3540b6e8632ad70f83f
     Data: {fileID: 11400000, guid: 759acbe84b1996e49ae9fa4975f94fb9, type: 2}
+  - SceneGuid: 6e8c34b876e3a7c4e88ad82e53ba7d50
+    Data: {fileID: 11400000, guid: bf06702e263b0fb44bd3ed4e5a36c25d, type: 2}

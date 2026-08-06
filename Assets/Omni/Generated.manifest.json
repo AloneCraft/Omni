@@ -2,6 +2,13 @@
     "version": 2,
     "entries": [
         {
+            "path": "Assets/Omni/Generated/Bake/CameraCombinationVerification.RadialBake.asset",
+            "guid": "bf06702e263b0fb44bd3ed4e5a36c25d",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Omni/Generated/Bake/FloatOriginRadialTransform.RadialBake.asset",
             "guid": "c9ca6dcde1555e242b26bfabb5b78d36",
             "sourceGuid": "",
