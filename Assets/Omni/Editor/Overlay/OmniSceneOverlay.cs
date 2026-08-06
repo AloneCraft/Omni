@@ -42,7 +42,6 @@ namespace Omni.Editor.Overlay
         internal const string StandardDisplayModeFieldName = "omni-standard-display-mode";
         internal const string RadialDisplayModeFieldName = "omni-radial-display-mode";
         internal const string RadialRenderingToggleName = "omni-radial-rendering";
-        internal const string WarpPauseToggleName = "omni-warp-pause";
         internal const string ConnectionWireToggleName = "omni-connection-wire";
         internal const string ComparisonUnavailableLabelName = "omni-comparison-unavailable";
 
@@ -312,20 +311,7 @@ namespace Omni.Editor.Overlay
                           "OFF にすると、この View では恒等（圧縮なし）で描画されます。"
             };
 
-            // マテリアルを差し替えずにワープだけを止めるスイッチ。
-            // Shader.SetGlobal* と共有ランタイムインスタンスは構造的にグローバルなので、
-            // ビューごとの一時停止は原理的に作れません。全ビューまとめて止まります。
-            var warpPauseToggle = new Toggle("ワープ一時停止（全ビュー）")
-            {
-                name = WarpPauseToggleName,
-                value = OmniWarpKillSwitch.IsPaused,
-                tooltip = "マテリアルを差し替えずに、対数ワープだけを恒等へ落とします。\n" +
-                          "シーンを変更しないので保存も不要で、Play 中でも効きます。\n" +
-                          "Game View も含めて全部止まります。"
-            };
-
             root.Add(sceneViewRadialLabel);
-            root.Add(warpPauseToggle);
             root.Add(radialRenderingToggle);
             root.Add(warpCameraRow);
             root.Add(radialStatusLabel);
@@ -357,7 +343,6 @@ namespace Omni.Editor.Overlay
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
                     radialRenderingToggle.SetValueWithoutNotify(state.RadialRenderingEnabled);
-                    warpPauseToggle.SetValueWithoutNotify(OmniWarpKillSwitch.IsPaused);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
                 }
                 finally
@@ -428,14 +413,6 @@ namespace Omni.Editor.Overlay
                 {
                     state.RadialRenderingEnabled = change.newValue;
                     SceneView.RepaintAll();
-                }
-            });
-            warpPauseToggle.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    // グローバルなので、他の Scene View のトグル表示も更新させる。
-                    OmniWarpKillSwitch.IsPaused = change.newValue;
                 }
             });
             connectionWireToggle.RegisterValueChangedCallback(change =>
