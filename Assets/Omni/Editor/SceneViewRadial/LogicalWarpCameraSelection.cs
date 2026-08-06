@@ -100,6 +100,7 @@ namespace Omni.Editor.SceneViewRadial
             cameras.Add(null);
 
             LogicalActiveCameraResolver.GetRankedCandidates(s_Candidates);
+            SortByHierarchyOrder(s_Candidates);
             for (int i = 0; i < s_Candidates.Count; i++)
             {
                 Camera camera = s_Candidates[i];
@@ -108,11 +109,49 @@ namespace Omni.Editor.SceneViewRadial
                     continue;
                 }
 
-                choices.Add($"{cameras.Count}. {camera.name}");
+                choices.Add($"({(int)camera.depth}),{camera.name}");
                 cameras.Add(camera);
             }
 
             s_Candidates.Clear();
+        }
+
+        /// <summary>
+        /// ドロップダウン表示専用の並び替えです。<see cref="GetRankedCandidates"/>のdepth降順は
+        /// 実際の描画優先順位（<see cref="Resolve"/>・<see cref="ResolveSceneViewCurve"/>が使う）を
+        /// 表すためのものでHierarchy上の見た目とは無関係なため、表示だけをHierarchy展開順
+        /// （兄弟インデックスを根まで辿った辞書式比較）へ並べ替えます。
+        /// </summary>
+        private static void SortByHierarchyOrder(List<Camera> cameras)
+        {
+            cameras.Sort((a, b) => CompareHierarchyOrder(a.transform, b.transform));
+        }
+
+        private static int CompareHierarchyOrder(Transform a, Transform b)
+        {
+            List<int> pathA = GetSiblingPath(a);
+            List<int> pathB = GetSiblingPath(b);
+            int count = Mathf.Min(pathA.Count, pathB.Count);
+            for (int i = 0; i < count; i++)
+            {
+                if (pathA[i] != pathB[i])
+                {
+                    return pathA[i] - pathB[i];
+                }
+            }
+
+            return pathA.Count - pathB.Count;
+        }
+
+        private static List<int> GetSiblingPath(Transform t)
+        {
+            var path = new List<int>();
+            for (Transform cur = t; cur != null; cur = cur.parent)
+            {
+                path.Insert(0, cur.GetSiblingIndex());
+            }
+
+            return path;
         }
 
         /// <summary>
