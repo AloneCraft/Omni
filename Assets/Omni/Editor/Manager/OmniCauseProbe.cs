@@ -176,7 +176,7 @@ namespace Omni.Editor.Manager
                 Material[][] directLog = CloneMaterials(generated);
                 try
                 {
-                    SetMaterialParameters(directLog, camera.transform.position, 0.25f, 2f, 0.1f, 1f);
+                    SetMaterialParameters(directLog, camera.transform.position, 0.25f, 2f, 0.1f, 0f);
                     // Keep this comparison focused on radial parameters, not albedo changes.
                     radialCamera.enabled = false;
                     camera.ResetCullingMatrix();
@@ -279,7 +279,7 @@ namespace Omni.Editor.Manager
         }
 
         private static void SetMaterialParameters(Material[][] materials, Vector3 cameraPos,
-            float scale, float mode, float linearRadius, float viewScale)
+            float scale, float mode, float linearRadius, float log2ViewScale)
         {
             Vector4 position = new Vector4(cameraPos.x, cameraPos.y, cameraPos.z, 0f);
             for (int i = 0; i < materials.Length; i++)
@@ -290,7 +290,7 @@ namespace Omni.Editor.Manager
                         materials[i][j].SetFloat("_RadialGlobal_RadialScale", scale);
                         materials[i][j].SetFloat("_RadialGlobal_Mode", mode);
                         materials[i][j].SetFloat("_RadialGlobal_LinearRadius", linearRadius);
-                        materials[i][j].SetFloat("_RadialGlobal_ViewScale", viewScale);
+                        materials[i][j].SetFloat("_RadialGlobal_Log2ViewScale", log2ViewScale);
                     }
         }
 
@@ -334,7 +334,7 @@ namespace Omni.Editor.Manager
                 $"scale={block.GetFloat("_RadialGlobal_RadialScale"):G8} " +
                 $"mode={block.GetFloat("_RadialGlobal_Mode"):G8} " +
                 $"linearRadius={block.GetFloat("_RadialGlobal_LinearRadius"):G8} " +
-                $"viewScale={block.GetFloat("_RadialGlobal_ViewScale"):G8}";
+                $"log2ViewScale={block.GetFloat("_RadialGlobal_Log2ViewScale"):G8}";
         }
         private static ProbeImage Capture(Camera camera, string path)
         {

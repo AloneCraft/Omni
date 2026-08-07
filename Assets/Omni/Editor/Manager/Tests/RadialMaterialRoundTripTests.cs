@@ -239,8 +239,8 @@ namespace Omni.Editor.Manager.Tests
                     "一時停止中に恒等センチネルが配布されていません。" +
                     "RadialWarp.hlsl は mode < -0.5 で素通しします。");
 
-                Assert.AreEqual(1f, Shader.GetGlobalFloat("_RadialGlobal_ViewScale"), 1e-6f,
-                    "恒等時の ViewScale が 1 ではありません。");
+                Assert.AreEqual(0f, Shader.GetGlobalFloat("_RadialGlobal_Log2ViewScale"), 1e-6f,
+                    "恒等時の Log2ViewScale が 0（M=1）ではありません。");
             }
             finally
             {

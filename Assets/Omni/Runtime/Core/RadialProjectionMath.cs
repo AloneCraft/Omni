@@ -331,30 +331,33 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// Tries to apply the HybridLinearLog mapping: linear for x &lt;= R, logarithmic beyond R.
-        /// x = d / ViewScale. For x &lt;= R, MapDistance = x. For x &gt; R,
-        /// MapDistance = R + O * log2(x / R). This is position-continuous at x = R but not
-        /// derivative-continuous (see ScaleSpace_Plan Section D / I-2: whether to add a
-        /// Transition Band around the boundary is an open design question, not decided here).
-        /// This is a Phase 2 CPU prototype; it is not wired into ScaleCamera/the render path.
-        /// The existing <see cref="TryMapRadialLogarithmic"/> curve remains the live reference.
+        /// Tries to apply the HybridLinearLog mapping: linear for d &lt;= R, logarithmic beyond R.
+        /// For d &lt;= R, MapDistance = d. For d &gt; R, MapDistance = R + O * log2(d / R).
+        /// This is position-continuous at d = R but not derivative-continuous (see
+        /// ScaleSpace_Plan Section D / I-2: whether to add a Transition Band around the
+        /// boundary is an open design question, not decided here).
+        /// <para>
+        /// View Scale (M) is intentionally not a parameter here: it is applied by the caller
+        /// (<see cref="ScaleSpace.ScaleSpaceRadialSettings"/>) as a uniform multiplier on the
+        /// result of this function (M-outside), never on <paramref name="relativePosition"/>
+        /// beforehand. Folding M into the input here would shift the logical distance at which
+        /// the linear region transitions to the logarithmic one whenever M changes, which is
+        /// exactly the invariant View Scale must preserve.
+        /// </para>
         /// </summary>
         /// <param name="relativePosition">The position relative to the projection origin.</param>
-        /// <param name="viewScale">The positive finite logical meters per one Unity unit (S).</param>
-        /// <param name="linearRadiusUnity">The positive finite linear/log boundary in map units (R).</param>
+        /// <param name="linearRadiusUnity">The positive finite linear/log boundary (R).</param>
         /// <param name="octaveUnits">The positive finite logarithmic compression rate (O).</param>
         /// <param name="mappedPosition">The mapped position, or zero on failure.</param>
         /// <returns><see langword="true"/> when all inputs and outputs are finite.</returns>
         public static bool TryMapHybridLinearLog(
             double3 relativePosition,
-            double viewScale,
             double linearRadiusUnity,
             double octaveUnits,
             out double3 mappedPosition)
         {
             mappedPosition = double3.zero;
             if (!IsFinite(relativePosition) ||
-                !IsFinite(viewScale) || viewScale <= 0.0 ||
                 !IsFinite(linearRadiusUnity) || linearRadiusUnity <= 0.0 ||
                 !IsFinite(octaveUnits) || octaveUnits <= 0.0)
             {
@@ -373,22 +376,28 @@ namespace Omni.Core
 
             double3 direction = (relativePosition / maximumComponent) / scaledMagnitude;
 
-            // x = d / S, computed as (maximumComponent / S) * scaledMagnitude to avoid an
-            // intermediate overflow when d = maximumComponent * scaledMagnitude itself would not fit.
-            double x = (maximumComponent / viewScale) * scaledMagnitude;
-            if (!IsFinite(x) || x < 0.0)
+            // d = maximumComponent * scaledMagnitude, compared/logged in log-space so an
+            // extreme maximumComponent (near double.MaxValue) never overflows the product itself.
+            double logD = Math.Log(maximumComponent) + Math.Log(scaledMagnitude);
+            if (!IsFinite(logD))
             {
                 return false;
             }
 
             double mappedDistance;
-            if (x <= linearRadiusUnity)
+            if (logD <= Math.Log(linearRadiusUnity))
             {
-                mappedDistance = x;
+                double d = maximumComponent * scaledMagnitude;
+                if (!IsFinite(d) || d < 0.0)
+                {
+                    return false;
+                }
+
+                mappedDistance = d;
             }
             else
             {
-                double logRatio = Math.Log(x / linearRadiusUnity) * InverseNaturalLogOfTwo;
+                double logRatio = (logD - Math.Log(linearRadiusUnity)) * InverseNaturalLogOfTwo;
                 double logTerm = octaveUnits * logRatio;
                 if (!IsFinite(logTerm))
                 {
@@ -415,24 +424,22 @@ namespace Omni.Core
 
         /// <summary>
         /// Tries to reverse the HybridLinearLog mapping applied by
-        /// <see cref="TryMapHybridLinearLog"/>.
+        /// <see cref="TryMapHybridLinearLog"/>. View Scale (M) is not a parameter here for the
+        /// same reason it is not a parameter of the forward mapping; see that method's remarks.
         /// </summary>
         /// <param name="mappedPosition">The mapped position relative to the projection origin.</param>
-        /// <param name="viewScale">The positive finite ViewScale (S) used for the forward mapping.</param>
         /// <param name="linearRadiusUnity">The positive finite linear/log boundary (R) used for the forward mapping.</param>
         /// <param name="octaveUnits">The positive finite logarithmic compression rate (O) used for the forward mapping.</param>
         /// <param name="relativePosition">The reconstructed relative position, or zero on failure.</param>
         /// <returns><see langword="true"/> when all inputs and outputs are finite.</returns>
         public static bool TryUnmapHybridLinearLog(
             double3 mappedPosition,
-            double viewScale,
             double linearRadiusUnity,
             double octaveUnits,
             out double3 relativePosition)
         {
             relativePosition = double3.zero;
             if (!IsFinite(mappedPosition) ||
-                !IsFinite(viewScale) || viewScale <= 0.0 ||
                 !IsFinite(linearRadiusUnity) || linearRadiusUnity <= 0.0 ||
                 !IsFinite(octaveUnits) || octaveUnits <= 0.0)
             {
@@ -474,13 +481,7 @@ namespace Omni.Core
                 return false;
             }
 
-            double d = x * viewScale;
-            if (!IsFinite(d))
-            {
-                return false;
-            }
-
-            double3 candidate = direction * d;
+            double3 candidate = direction * x;
             if (!IsFinite(candidate))
             {
                 return false;

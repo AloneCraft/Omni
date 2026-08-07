@@ -316,10 +316,10 @@ namespace Omni.Converter
             ""m_Hidden"": true
         },
         {
-            ""m_Name"": ""_RadialGlobal_ViewScale"",
-            ""m_DisplayName"": ""_RadialGlobal_ViewScale"",
+            ""m_Name"": ""_RadialGlobal_Log2ViewScale"",
+            ""m_DisplayName"": ""_RadialGlobal_Log2ViewScale"",
             ""m_Type"": ""UnityEngine.Float"",
-            ""m_DefaultValue"": ""1"",
+            ""m_DefaultValue"": ""0"",
             ""m_Hidden"": true
         },
         {

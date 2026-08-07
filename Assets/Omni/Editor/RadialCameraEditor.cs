@@ -1,5 +1,6 @@
 using System;
 using Omni;
+using Omni.Core;
 using ScaleSpace;
 using UnityEditor;
 using UnityEngine;
@@ -21,10 +22,12 @@ namespace Omni.Editor
     /// 各 TryMap* です。写像を変更したらこの表と HelpBox 文言も合わせて直してください。
     /// </para>
     /// <list type="table">
-    /// <item><term>SmoothLinearLog</term><description>S·log2(1 + x/S) … S, V</description></item>
-    /// <item><term>PureLog</term><description>S·log2(max(x, nearClip)/S) … S, nearClip, V</description></item>
-    /// <item><term>ThresholdLinearLog</term><description>x&lt;=R: x, x&gt;R: R + S·log2(x/R) … S, R, V</description></item>
+    /// <item><term>SmoothLinearLog</term><description>M·S·log2(1 + d/S) … S, M</description></item>
+    /// <item><term>PureLog</term><description>M·S·log2(max(d, nearClip)/S) … S, nearClip, M</description></item>
+    /// <item><term>ThresholdLinearLog</term><description>d&lt;=R: M·d, d&gt;R: M·(R + S·log2(d/R)) … S, R, M</description></item>
     /// </list>
+    /// Mは各曲線が返す論理メートル基準の描画距離へ最後に掛かる一様倍率（View Scale）です。
+    /// S・R・nearClipは常に論理メートルそのもので、Mを変えても変わりません。
     /// </summary>
     [CustomEditor(typeof(RadialCamera))]
     [CanEditMultipleObjects]
@@ -35,8 +38,10 @@ namespace Omni.Editor
         private SerializedProperty m_LinearRadius;
         private SerializedProperty m_NearClip;
         private SerializedProperty m_ViewScale;
-        private SerializedProperty m_AutoViewScale;
-        private SerializedProperty m_QuantumSize;
+        private SerializedProperty m_ViewScaleMode;
+        private SerializedProperty m_TargetRenderSizeMode;
+        private SerializedProperty m_TargetRenderMetersPerQuantum;
+        private SerializedProperty m_NearClipMultiplier;
         private SerializedProperty m_AutoRadialScale;
 
         private static readonly GUIContent k_Mode = new GUIContent(
@@ -57,30 +62,34 @@ namespace Omni.Editor
             "Pure Logの対数計算に使用する最小距離です。この値未満の距離は、この値まで切り上げられます。");
 
         private static readonly GUIContent k_ViewScale = new GUIContent(
-            "View Scale (V)",
-            "論理世界の距離を描画単位へ変換する基準値です。描画空間の1単位が何メートルに相当するかを指定します。");
+            "View Scale (M)",
+            "最終的な描画距離に直接掛かる倍率です。1で無変換。大きいほど近傍が拡大されます。");
 
         private static readonly GUIContent k_AutoRadialScale = new GUIContent(
             "Auto Radial Scale",
             "Linear RadiusからOctave Stepを自動計算し、線形領域と対数領域を滑らかにつなぎます。");
 
-        private static readonly GUIContent k_AutoViewScale = new GUIContent(
-            "Auto View Scale",
-            "実際に描画へ使用するView Scaleを自動計算します。無効時は手動のView Scaleを使用します。");
+        private static readonly GUIContent k_ViewScaleMode = new GUIContent(
+            "View Scale Mode",
+            "View Scale (M) を手動指定するか、Fractional Bitsから自動算出するかを選びます。");
 
-        private static readonly GUIContent k_QuantumSize = new GUIContent(
-            "Quantum Size",
-            "解像したい最小の論理距離（m）です。Camera の Near Clip Plane と組み合わせて " +
-            "Effective View Scale を決めます。");
+        private static readonly GUIContent k_TargetRenderSizeMode = new GUIContent(
+            "Target Render Size Mode",
+            "Fractional Bits自動算出が使う目標値（Target Render Meters Per Quantum）を、" +
+            "固定値にするかNear Clip基準にするかを選びます。");
+
+        private static readonly GUIContent k_TargetRenderMetersPerQuantum = new GUIContent(
+            "Target Render Meters Per Quantum",
+            "固定小数点の最小単位（量子）を、描画空間で何メートルとして表示するかの目標値です。");
+
+        private static readonly GUIContent k_NearClipMultiplier = new GUIContent(
+            "Near Clip Multiplier",
+            "Target Render Meters Per Quantum = Camera の Near Clip Plane × この値、で算出します。");
 
         private static readonly GUIContent k_DerivedOctaveStep = new GUIContent(
             "Octave Step (S) — 導出値",
             "Auto Radial Scale が有効なので S = R × ln2 で導出されています。" +
             "直接指定したい場合は Auto Radial Scale を外してください。");
-
-        private static readonly GUIContent k_EffectiveViewScale = new GUIContent(
-            "Effective View Scale — 導出値",
-            "Quantum Size ÷ Camera の Near Clip Plane で導出されています。");
 
         private void OnEnable()
         {
@@ -89,8 +98,10 @@ namespace Omni.Editor
             m_LinearRadius = serializedObject.FindProperty("linearRadius");
             m_NearClip = serializedObject.FindProperty("nearClip");
             m_ViewScale = serializedObject.FindProperty("viewScale");
-            m_AutoViewScale = serializedObject.FindProperty("autoViewScale");
-            m_QuantumSize = serializedObject.FindProperty("quantumSize");
+            m_ViewScaleMode = serializedObject.FindProperty("viewScaleMode");
+            m_TargetRenderSizeMode = serializedObject.FindProperty("targetRenderSizeMode");
+            m_TargetRenderMetersPerQuantum = serializedObject.FindProperty("targetRenderMetersPerQuantum");
+            m_NearClipMultiplier = serializedObject.FindProperty("nearClipMultiplier");
             m_AutoRadialScale = serializedObject.FindProperty("autoRadialScale");
         }
 
@@ -133,19 +144,23 @@ namespace Omni.Editor
             {
                 RadialMode.ThresholdLinearLog =>
                     "Linear Radius以内は通常の線形距離で描画し、それより遠い距離だけを対数圧縮します。\n\n" +
-                    "d ≤ R : d' = d\n" +
-                    "d > R : d' = R + S × log2(d / R)\n\n" +
-                    "Rは線形領域の半径、Sは距離が2倍になるごとに割り当てる描画空間の幅です。",
+                    "d ≤ R : d' = M × d\n" +
+                    "d > R : d' = M × (R + S × log2(d / R))\n\n" +
+                    "Rは線形領域の半径、Sは距離が2倍になるごとに割り当てる描画空間の幅、" +
+                    "Mは最終的な描画距離に直接掛かる倍率（View Scale）です。" +
+                    "S・Rは常に論理メートルそのもので、Mを変えても変わりません。",
                 RadialMode.PureLog =>
                     "カメラからの距離を全域で対数圧縮します。\n\n" +
-                    "d' = S × log2(max(d, Near Clip) / S)\n\n" +
+                    "d' = M × S × log2(max(d, Near Clip) / S)\n\n" +
                     "Near Clip未満の距離は、対数計算上Near Clipまで切り上げられます。\n\n" +
                     "このNear ClipはUnity CameraのNear Clipping Planeではありません。" +
-                    "Pure Logの距離変換に使用する下限値です。",
+                    "Pure Logの距離変換に使用する下限値です。S・Near Clipは常に論理メートルそのもので、" +
+                    "Mを変えても変わりません。",
                 RadialMode.SmoothLinearLog =>
                     "原点付近から滑らかに対数圧縮します。\n\n" +
-                    "d' = S × log2(1 + d / S)\n\n" +
-                    "明確な境界を持たず、近距離ではほぼ線形、遠距離では対数圧縮になります。",
+                    "d' = M × S × log2(1 + d / S)\n\n" +
+                    "明確な境界を持たず、近距離ではほぼ線形、遠距離では対数圧縮になります。" +
+                    "Sは常に論理メートルそのもので、Mを変えても変わりません。",
                 // RadialMode の全メンバーを上のケースで網羅している。ここに来るのは
                 // シリアライズ済みの古い/無効な列挙値のみ（例: 過去に存在した Linear モード）。
                 _ =>
@@ -244,51 +259,50 @@ namespace Omni.Editor
         /// <summary>View Scale は全モード共通で効きます。<paramref name="mode"/> はモード混在時 null。</summary>
         private void DrawViewScaleSection(RadialMode? mode)
         {
-            EditorGUILayout.PropertyField(m_AutoViewScale, k_AutoViewScale);
-            if (!m_AutoViewScale.hasMultipleDifferentValues)
+            EditorGUILayout.LabelField("View Scale (M)", EditorStyles.boldLabel);
+            EditorGUILayout.PropertyField(m_ViewScaleMode, k_ViewScaleMode);
+
+            bool mixedViewScaleMode = m_ViewScaleMode.hasMultipleDifferentValues;
+            var viewScaleMode = (ViewScaleMode)m_ViewScaleMode.enumValueIndex;
+
+            if (mixedViewScaleMode)
             {
-                DrawMiniHint(
-                    "有効時は自動計算されたEffective View Scaleを使用し、無効時は下のView Scale設定値を使用します。");
+                EditorGUILayout.PropertyField(m_ViewScale, k_ViewScale);
+                EditorGUILayout.PropertyField(m_TargetRenderSizeMode, k_TargetRenderSizeMode);
+                EditorGUILayout.PropertyField(m_TargetRenderMetersPerQuantum, k_TargetRenderMetersPerQuantum);
+                EditorGUILayout.PropertyField(m_NearClipMultiplier, k_NearClipMultiplier);
             }
-
-            bool showingDerived = m_AutoViewScale.boolValue && !m_AutoViewScale.hasMultipleDifferentValues;
-
-            if (showingDerived)
-            {
-                EditorGUILayout.PropertyField(m_QuantumSize, k_QuantumSize);
-                WarnIfNotPositive(m_QuantumSize, "Quantum Size");
-
-                if (!serializedObject.isEditingMultipleObjects)
-                {
-                    var driver = target as RadialCamera;
-                    var camera = driver != null ? driver.GetComponent<Camera>() : null;
-
-                    using (new EditorGUI.DisabledScope(true))
-                    {
-                        float effective = driver != null ? driver.EffectiveViewScale : 0f;
-                        EditorGUILayout.FloatField(k_EffectiveViewScale, effective);
-                    }
-
-                    if (camera != null && camera.nearClipPlane <= 0f)
-                    {
-                        EditorGUILayout.HelpBox(
-                            "Camera の Near Clip Plane が0以下のため、Effective View Scaleを自動計算できません。" +
-                            "手動のView Scale設定値が使われています。",
-                            MessageType.Warning);
-                    }
-                }
-            }
-            else
+            else if (viewScaleMode == ViewScaleMode.Manual)
             {
                 EditorGUILayout.PropertyField(m_ViewScale, k_ViewScale);
                 if (!m_ViewScale.hasMultipleDifferentValues)
                 {
-                    DrawMiniHint(
-                        "論理世界の何メートルを描画距離1として扱うかを指定します。たとえば1e-7なら100nmが" +
-                        "描画距離1になります。最も近づきたい距離が、正規化後にNear Clipより十分大きくなる" +
-                        "値を設定してください。");
+                    DrawMiniHint("最終的な描画距離に直接掛かる倍率Mを手動で指定します。1で無変換です。");
                 }
                 WarnIfNotPositive(m_ViewScale, "View Scale");
+            }
+            else // FromFractionalBits
+            {
+                EditorGUILayout.PropertyField(m_TargetRenderSizeMode, k_TargetRenderSizeMode);
+                var targetMode = (TargetRenderSizeMode)m_TargetRenderSizeMode.enumValueIndex;
+
+                if (!m_TargetRenderSizeMode.hasMultipleDifferentValues &&
+                    targetMode == TargetRenderSizeMode.FixedMeters)
+                {
+                    EditorGUILayout.PropertyField(m_TargetRenderMetersPerQuantum, k_TargetRenderMetersPerQuantum);
+                    WarnIfNotPositive(m_TargetRenderMetersPerQuantum, "Target Render Meters Per Quantum");
+                }
+                else if (!m_TargetRenderSizeMode.hasMultipleDifferentValues)
+                {
+                    EditorGUILayout.PropertyField(m_NearClipMultiplier, k_NearClipMultiplier);
+                    WarnIfNotPositive(m_NearClipMultiplier, "Near Clip Multiplier");
+                }
+
+                EditorGUILayout.HelpBox(
+                    "M = Target Render Meters Per Quantum × 2^Fractional Bits\n\n" +
+                    "固定小数点の最小単位（1量子）が、カメラ近傍で指定した描画メートルに" +
+                    "相当するようMを自動算出します。",
+                    MessageType.None);
             }
 
             if (serializedObject.isEditingMultipleObjects)
@@ -296,133 +310,51 @@ namespace Omni.Editor
                 return;
             }
 
-            double v = EffectiveV();
-
-            if (mode is RadialMode.ThresholdLinearLog or RadialMode.PureLog)
-            {
-                EditorGUILayout.Space();
-                DrawNearClipRelation(mode.Value, v);
-            }
-
-            if (!Mathf.Approximately((float)v, 1f))
-            {
-                EditorGUILayout.Space();
-                DrawConversionSummary(mode, v);
-            }
+            EditorGUILayout.Space();
+            DrawViewScaleDiagnostics(mode);
         }
 
-        /// <summary>View ScaleとNear Clip（対数計算の下限、または実際のカメラ近クリップ面）の関係を示します。</summary>
-        private void DrawNearClipRelation(RadialMode mode, double v)
+        /// <summary>
+        /// Fractional Bits・実効View Scale・論理Near Clipなど、実際に効いている値を一覧表示します。
+        /// Mが巨大でも壊れないよう、生のMではなく必ずlog2(M)やTryUnmapDistance経由で表示します。
+        /// </summary>
+        private void DrawViewScaleDiagnostics(RadialMode? mode)
         {
-            string nearClipLabel;
-            double nearClipValue;
-
-            if (mode == RadialMode.PureLog)
+            var driver = target as RadialCamera;
+            if (driver == null)
             {
-                nearClipLabel = "Near Clip";
-                nearClipValue = m_NearClip.hasMultipleDifferentValues ? 0.0 : m_NearClip.floatValue;
-            }
-            else
-            {
-                var driver = target as RadialCamera;
-                var camera = driver != null ? driver.GetComponent<Camera>() : null;
-                nearClipLabel = "Camera Near Clip Plane";
-                nearClipValue = camera != null ? camera.nearClipPlane : 0.0;
+                return;
             }
 
-            string body =
-                "最も近づきたい論理距離が、正規化後に" + nearClipLabel + "より十分大きくなるように" +
-                "View Scaleを設定します。\n\n" +
-                "最小観察距離 / View Scale > " + nearClipLabel + "\n\n" +
-                "論理Near距離 = " + nearClipLabel + " × View Scale";
+            var camera = driver.GetComponent<Camera>();
 
-            if (mode == RadialMode.ThresholdLinearLog)
+            EditorGUILayout.LabelField("診断情報", EditorStyles.boldLabel);
+            using (new EditorGUI.DisabledScope(true))
             {
-                body += "\n\n実際の描画クリッピングはUnity CameraのNear Clip Planeが担当します。" +
-                    "Linear Radiusは線形領域の半径であり、クリッピング面そのものではありません。";
-            }
-            else
-            {
-                body += "\n\nPure Logでは、論理Near距離未満が必ず非表示になるわけではなく、" +
-                    "対数計算上その距離へ固定されます。";
-            }
-
-            EditorGUILayout.HelpBox(body, MessageType.None);
-
-            if (nearClipValue > 0.0)
-            {
-                double logicalNear = nearClipValue * v;
+                EditorGUILayout.LabelField("Fractional Bits", LogicalPrecision.FractionalBits.ToString());
                 EditorGUILayout.LabelField(
-                    "論理Near距離 = " + FormatMeters(logicalNear),
-                    EditorStyles.miniLabel);
-            }
-        }
+                    "Minimum Fixed-Point Unit",
+                    FormatMeters(Math.Pow(2.0, -LogicalPrecision.FractionalBits)));
+                EditorGUILayout.LabelField(
+                    "Target Render Meters Per Quantum",
+                    FormatMeters(driver.EffectiveTargetRenderMetersPerQuantum));
+                EditorGUILayout.LabelField("View Scale (M)", FormatMeters(driver.EffectiveViewScale));
+                EditorGUILayout.LabelField("log2(View Scale)", driver.EffectiveLog2ViewScale.ToString("0.######"));
+                EditorGUILayout.LabelField(
+                    "Camera Near Clip", camera != null ? FormatMeters(camera.nearClipPlane) : "-");
 
-        /// <summary>View Scale ≠ 1 のとき、各値が論理メートルでどの大きさになるかを示します。</summary>
-        private void DrawConversionSummary(RadialMode? mode, double v)
-        {
-            string header =
-                "View Scaleが1ではありません。Octave Step、Linear Radius、Near Clipは論理メートルではなく、" +
-                "View Scaleで正規化された描画単位として解釈されます。\n\n" +
-                "論理距離 = Inspectorの値 × View Scale";
-            EditorGUILayout.HelpBox(header, MessageType.Info);
+                ScaleSpaceRadialSettings settings = ScaleSpaceRadialSettings.FromDriver(driver);
+                if (camera != null && settings.TryUnmapDistance(camera.nearClipPlane, out double logicalNear))
+                {
+                    EditorGUILayout.LabelField("Logical Near Clip", FormatMeters(logicalNear));
+                }
+                else
+                {
+                    EditorGUILayout.LabelField("Logical Near Clip", "-（この設定では逆写像できません）");
+                }
 
-            switch (mode)
-            {
-                case RadialMode.ThresholdLinearLog:
-                    if (!m_LinearRadius.hasMultipleDifferentValues)
-                    {
-                        double r = m_LinearRadius.floatValue;
-                        EditorGUILayout.LabelField(
-                            $"Linear Radius {FormatValue(r)}は、論理距離では{FormatMeters(r * v)}です。",
-                            EditorStyles.miniLabel);
-                    }
-
-                    if (!m_AutoRadialScale.hasMultipleDifferentValues && !m_LinearRadius.hasMultipleDifferentValues)
-                    {
-                        double s = m_AutoRadialScale.boolValue
-                            ? ScaleSpaceRadialSettings.SeamlessRadialScale(m_LinearRadius.floatValue)
-                            : m_OctaveStep.floatValue;
-                        EditorGUILayout.LabelField(
-                            $"Octave Step {FormatValue(s)}は、論理距離相当では{FormatMeters(s * v)}です。",
-                            EditorStyles.miniLabel);
-                    }
-
-                    break;
-
-                case RadialMode.PureLog:
-                    if (!m_OctaveStep.hasMultipleDifferentValues)
-                    {
-                        double s = m_OctaveStep.floatValue;
-                        EditorGUILayout.LabelField(
-                            $"Octave Step {FormatValue(s)}は、論理距離相当では{FormatMeters(s * v)}です。",
-                            EditorStyles.miniLabel);
-                    }
-
-                    if (!m_NearClip.hasMultipleDifferentValues)
-                    {
-                        double n = m_NearClip.floatValue;
-                        double logical = n * v;
-                        EditorGUILayout.LabelField(
-                            $"Near Clip {FormatValue(n)}は、論理距離では{FormatMeters(logical)}です。",
-                            EditorStyles.miniLabel);
-                        EditorGUILayout.LabelField(
-                            $"{FormatMeters(logical)}未満の距離は、Pure Logの計算上{FormatMeters(logical)}として扱われます。",
-                            EditorStyles.wordWrappedMiniLabel);
-                    }
-
-                    break;
-
-                case RadialMode.SmoothLinearLog:
-                    if (!m_OctaveStep.hasMultipleDifferentValues)
-                    {
-                        double s = m_OctaveStep.floatValue;
-                        EditorGUILayout.LabelField(
-                            $"Octave Step {FormatValue(s)}は、論理距離相当では{FormatMeters(s * v)}です。",
-                            EditorStyles.miniLabel);
-                    }
-
-                    break;
+                EditorGUILayout.LabelField("Linear-to-Log 遷移距離 S", FormatMeters(driver.EffectiveRadialScale));
+                EditorGUILayout.ObjectField("使用中の Camera", camera, typeof(Camera), true);
             }
         }
 
@@ -441,17 +373,6 @@ namespace Omni.Editor
             EditorGUILayout.HelpBox(
                 $"{label} が0以下です。正の値でなければ写像が成立しません（既定値へ丸められて描画されます）。",
                 MessageType.Warning);
-        }
-
-        private double EffectiveV()
-        {
-            var driver = target as RadialCamera;
-            return driver != null ? driver.EffectiveViewScale : 1.0;
-        }
-
-        private static string FormatValue(double value)
-        {
-            return value.ToString("0.#######");
         }
 
         private static string FormatMeters(double meters)

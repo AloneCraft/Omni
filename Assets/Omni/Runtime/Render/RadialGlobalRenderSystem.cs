@@ -46,7 +46,7 @@ namespace ScaleSpace.Render
         private static readonly int s_NearId  = Shader.PropertyToID("_RadialGlobal_NearClip");
         private static readonly int s_LinearR = Shader.PropertyToID("_RadialGlobal_LinearRadius");
         private static readonly int s_PrevPosId = Shader.PropertyToID("_RadialGlobal_PrevCameraPos");
-        private static readonly int s_ViewScaleId = Shader.PropertyToID("_RadialGlobal_ViewScale");
+        private static readonly int s_Log2ViewScaleId = Shader.PropertyToID("_RadialGlobal_Log2ViewScale");
 
         // ── カメラごとの前フレームのワープ中心（MotionVectors パス用） ──────────
         // STP/TAA などの時間的手法は「前フレームで画面のどこに居たか」を必要とします。
@@ -651,7 +651,7 @@ namespace ScaleSpace.Render
                     Mode = IdentityModeValue,
                     NearClip = 0.01f,
                     LinearRadius = 10f,
-                    ViewScale = 1f,
+                    Log2ViewScale = 0f, // log2(1) = M=1（無変換）
                 };
             }
             else
@@ -693,7 +693,12 @@ namespace ScaleSpace.Render
                     Mode = (float)driver.mode,
                     NearClip = driver.nearClip,
                     LinearRadius = driver.linearRadius,
-                    ViewScale = driver.EffectiveViewScale,
+                    // driver.EffectiveViewScale（double、2^173級になり得る）を直接floatへ
+                    // 落とさない。必ずEffectiveLog2ViewScale経由でfloat化する
+                    // （Mをfloatとして直接GPUへ渡すとF=173でInfinityになる）。
+                    // Clampは、FractionalBitsが将来的に極端な値へ誤設定された場合の
+                    // 最終防波堤（通常運用では finite な小さい値にしかならない）。
+                    Log2ViewScale = (float)Math.Clamp(driver.EffectiveLog2ViewScale, -1.0e6, 1.0e6),
                 };
 
                 // MotionVectors パスが前フレーム位置を同じカーブで写像するための中心。
@@ -725,7 +730,7 @@ namespace ScaleSpace.Render
                 parameters.CameraPos.x, parameters.CameraPos.y, parameters.CameraPos.z);
             int curveKey = RadialFarFieldCache.MakeCurveKey(
                 parameters.RadialScale, parameters.Mode, parameters.NearClip,
-                parameters.LinearRadius, parameters.ViewScale);
+                parameters.LinearRadius, parameters.Log2ViewScale);
 
             // beginCameraRendering はカメラ描画の直前に発火するため、ここで書いた
             // MaterialPropertyBlock はこのカメラの不透明描画で読み取られます。
@@ -794,7 +799,7 @@ namespace ScaleSpace.Render
             public float Mode;
             public float NearClip;
             public float LinearRadius;
-            public float ViewScale;
+            public float Log2ViewScale;
         }
 
         /// <summary>
@@ -883,7 +888,7 @@ namespace ScaleSpace.Render
                 instance.SetFloat(s_NearId, parameters.NearClip);
                 instance.SetFloat(s_LinearR, parameters.LinearRadius);
                 instance.SetVector(s_PrevPosId, parameters.PrevCameraPos);
-                instance.SetFloat(s_ViewScaleId, parameters.ViewScale);
+                instance.SetFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
             }
         }
 
@@ -926,7 +931,7 @@ namespace ScaleSpace.Render
             block.SetFloat(s_NearId, parameters.NearClip);
             block.SetFloat(s_LinearR, parameters.LinearRadius);
             block.SetVector(s_PrevPosId, parameters.PrevCameraPos);
-            block.SetFloat(s_ViewScaleId, parameters.ViewScale);
+            block.SetFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
 
         }
 
@@ -951,7 +956,7 @@ namespace ScaleSpace.Render
             Shader.SetGlobalFloat(s_NearId, parameters.NearClip);
             Shader.SetGlobalFloat(s_LinearR, parameters.LinearRadius);
             Shader.SetGlobalVector(s_PrevPosId, parameters.PrevCameraPos);
-            Shader.SetGlobalFloat(s_ViewScaleId, parameters.ViewScale);
+            Shader.SetGlobalFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
 
             // RadialInject.hlslのplain global経路にも、同じカメラ値を公開する。
 
@@ -1022,8 +1027,8 @@ namespace ScaleSpace.Render
 
             ScaleSpaceRadialSettings settings = ScaleSpaceRadialSettings.FromDriver(driver);
 
-            if (!TryUnmapDistance(settings, camera.nearClipPlane, out double cullNear) ||
-                !TryUnmapDistance(settings, camera.farClipPlane, out double cullFar))
+            if (!settings.TryUnmapDistance(camera.nearClipPlane, out double cullNear) ||
+                !settings.TryUnmapDistance(camera.farClipPlane, out double cullFar))
             {
                 // 逆写像できない設定（PureLog の負域など）では、取りこぼしを避けるため
                 // 実質カリング無しの広い錐台にします。
@@ -1061,22 +1066,6 @@ namespace ScaleSpace.Render
             double halfDiagonalFov = System.Math.Atan(
                 System.Math.Sqrt(tanVertical * tanVertical + tanHorizontal * tanHorizontal));
             return System.Math.Cos(halfDiagonalFov);
-        }
-
-        /// <summary>描画距離を実距離へ逆写像します。</summary>
-        private static bool TryUnmapDistance(
-            in ScaleSpaceRadialSettings settings,
-            double mappedDistance,
-            out double distance)
-        {
-            distance = mappedDistance;
-            if (!settings.TryUnmap(new double3(mappedDistance, 0.0, 0.0), out double3 unmapped))
-            {
-                return false;
-            }
-
-            distance = math.length(unmapped);
-            return !double.IsNaN(distance) && !double.IsInfinity(distance) && distance > 0.0;
         }
 
         /// <summary>

@@ -32,12 +32,22 @@ namespace Omni.Editor.SceneViewRadial
 
         internal static RadialCamera Current => s_Driver;
 
-        internal static RadialCamera Update(Vector3 worldPosition, in ScaleSpaceRadialSettings settings)
+        internal static RadialCamera Update(
+            Vector3 worldPosition, float nearClipPlane, in ScaleSpaceRadialSettings settings)
         {
             EnsureCreated();
             if (s_Driver == null) return null;
 
             s_AnchorObject.transform.position = worldPosition;
+
+            // 実際に描画中のSceneViewカメラのNear Clipへ同期する。未同期のままだとUnity既定値
+            // （0.1）のまま固定され、ViewScaleMode.NearClipRelativeがアンカー自身のCameraを
+            // 参照した場合に誤った値を返す（RadialGlobalEditorDriver.ResolveDriver参照）。
+            if (s_Driver.TryGetComponent(out Camera camera) && camera.nearClipPlane != nearClipPlane)
+            {
+                camera.nearClipPlane = nearClipPlane;
+            }
+
             settings.ApplyTo(s_Driver);
             return s_Driver;
         }

@@ -71,7 +71,8 @@ namespace Omni.Editor.SceneViewRadial
             // カーブは LogicalWarpCameraSelection.ResolveSceneViewCurve に一元化されている
             // （グリッド・ステータス表示と同じ判定。以前はここだけ常に既定値を使っていて食い違っていた）。
             var settings = LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
-            RadialCamera anchorDriver = RadialGlobalEditorAnchor.Update(camera.transform.position, settings);
+            RadialCamera anchorDriver = RadialGlobalEditorAnchor.Update(
+                camera.transform.position, camera.nearClipPlane, settings);
             return RadialWarpSource.SelfCentered(anchorDriver, allowShellCulling);
         }
     }

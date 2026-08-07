@@ -47,7 +47,7 @@ namespace Omni
             return linearRadius * 0.69314718055994531; // ln2
         }
 
-        /// <summary>描画1単位あたりの論理メートル（V）の既定値です。1で等倍。</summary>
+        /// <summary>View Scale（M。最終的な描画距離に直接掛かる倍率）の既定値です。1で等倍（無変換）。</summary>
         public const double DefaultViewScale = 1.0;
 
         [SerializeField] private RadialMode m_Mode;
@@ -63,7 +63,7 @@ namespace Omni
         /// <param name="radialScale">正で有限な放射スケールS（描画単位）。</param>
         /// <param name="linearRadius">正で有限な線形半径R（描画単位。ThresholdLinearLogのみ使用）。</param>
         /// <param name="nearClip">正で有限な最小距離（描画単位。PureLogのみ使用）。</param>
-        /// <param name="viewScale">正で有限な、描画1単位あたりの論理メートル（V）。既定は1。</param>
+        /// <param name="viewScale">正で有限な、最終的な描画距離に直接掛かる倍率（M）。既定は1。</param>
         public ScaleSpaceRadialSettings(
             RadialMode mode,
             double radialScale,
@@ -98,12 +98,22 @@ namespace Omni
         public double NearClip => IsPositiveFinite(m_NearClip) ? m_NearClip : DefaultNearClip;
 
         /// <summary>
-        /// 描画1単位あたりの論理メートル（V）です。常に正で有限な値を返します。
-        /// 写像の先頭で <c>x = 距離 / V</c> と正規化するため、V を小さくすると近傍が 1/V 倍に
+        /// View Scale（M）です。常に正で有限な値を返します。各モードの写像結果（論理メートル
+        /// 基準の描画距離）へ<b>最後に</b>掛かる一様倍率で、S・R・NearClipは常に論理メートル
+        /// そのものとして解釈されます（Mの内側で正規化しません。Mを内側へ入れると線形→対数の
+        /// 切り替わる論理距離自体がMに応じてズレてしまうため）。M を大きくすると近傍が M 倍に
         /// 拡大され、Camera の Near Clip を下げずにミクロな対象を描けます
         /// （<c>far/near</c> が跳ね上がらないので深度精度が保たれます）。
         /// </summary>
         public double ViewScale => IsPositiveFinite(m_ViewScale) ? m_ViewScale : DefaultViewScale;
+
+        /// <summary>
+        /// log2(View Scale) です。GPU側（RadialWarp.hlslのlog2ViewScale引数）と同じ値になります。
+        /// View Scale（M）は固定小数点の小数部ビット数Fが大きいほど巨大な値
+        /// （F=173なら M≈1.2e52）になり得るため、GPUへ渡す際やMそのものをfloat化すると
+        /// オーバーフローし得る場面では、Mそのものではなく必ずこちらを使ってください。
+        /// </summary>
+        public double Log2ViewScale => Math.Log(this.ViewScale) * InverseNaturalLogOfTwo;
 
         /// <summary>
         /// このモードで「歪みが一切発生しない」半径を返します。
@@ -120,26 +130,42 @@ namespace Omni
         /// <returns>入出力がすべて有限であればtrue。</returns>
         public bool TryMap(double3 relativePosition, out double3 mappedPosition)
         {
-            return Mode switch
+            // 各モードは常に論理メートルそのものの relativePosition を受け取ります
+            // （M-outside。RadialWarp.hlslと同じ扱い）。View Scale（M）は、モード共通の
+            // 写像結果へ最後に一様倍率として掛けます。内側で正規化すると、Mを変えるたびに
+            // 線形→対数の切り替わる論理距離自体がズレてしまいます。
+            bool ok = Mode switch
             {
-                // HybridLinearLog は viewScale を引数に持つので直接渡します。
-                // 他のモードは viewScale を取らないため、入力側を V で割って
-                // 描画単位へ正規化してから渡します（RadialWarp.hlsl と同じ扱い）。
                 RadialMode.PureLog => ScaleProjectionMath.TryMapPureLogarithmic(
-                    ClampToNearClip(relativePosition / ViewScale),
+                    ClampToNearClip(relativePosition),
                     RadialScale,
                     out mappedPosition),
                 RadialMode.ThresholdLinearLog => ScaleProjectionMath.TryMapHybridLinearLog(
                     relativePosition,
-                    ViewScale,
                     LinearRadius,
                     RadialScale,
                     out mappedPosition),
                 _ => ScaleProjectionMath.TryMapRadialLogarithmic(
-                    relativePosition / ViewScale,
+                    relativePosition,
                     RadialScale,
                     out mappedPosition),
             };
+
+            if (!ok)
+            {
+                mappedPosition = double3.zero;
+                return false;
+            }
+
+            double3 scaled = mappedPosition * ViewScale;
+            if (!IsFinite(scaled))
+            {
+                mappedPosition = double3.zero;
+                return false;
+            }
+
+            mappedPosition = scaled;
+            return true;
         }
 
         /// <summary>
@@ -151,36 +177,31 @@ namespace Omni
         /// <returns>入出力がすべて有限であればtrue。</returns>
         public bool TryUnmap(double3 mappedPosition, out double3 relativePosition)
         {
-            // TryMap で入力側を V で割ったモードは、逆写像の結果を V 倍して論理空間へ戻します。
+            relativePosition = double3.zero;
+
+            // TryMap が最後に掛けたMを、各モードの逆写像へ渡す前に先に割り戻します。
+            double3 baseMapped = mappedPosition / ViewScale;
+            if (!IsFinite(baseMapped))
+            {
+                return false;
+            }
+
             switch (Mode)
             {
                 case RadialMode.PureLog:
-                    if (!ScaleProjectionMath.TryUnmapPureLogarithmic(
-                            mappedPosition, RadialScale, out relativePosition))
-                    {
-                        return false;
-                    }
-
-                    relativePosition *= ViewScale;
-                    return true;
+                    return ScaleProjectionMath.TryUnmapPureLogarithmic(
+                        baseMapped, RadialScale, out relativePosition);
 
                 case RadialMode.ThresholdLinearLog:
                     return ScaleProjectionMath.TryUnmapHybridLinearLog(
-                        mappedPosition,
-                        ViewScale,
+                        baseMapped,
                         LinearRadius,
                         RadialScale,
                         out relativePosition);
 
                 default:
-                    if (!ScaleProjectionMath.TryUnmapRadialLogarithmic(
-                            mappedPosition, RadialScale, out relativePosition))
-                    {
-                        return false;
-                    }
-
-                    relativePosition *= ViewScale;
-                    return true;
+                    return ScaleProjectionMath.TryUnmapRadialLogarithmic(
+                        baseMapped, RadialScale, out relativePosition);
             }
         }
 
@@ -212,6 +233,26 @@ namespace Omni
 
             mappedDistance = mapped.x;
             return true;
+        }
+
+        /// <summary>
+        /// 描画距離を論理距離へスカラーで逆写像します。<see cref="TryUnmap"/>と同じカーブを
+        /// +X方向の1点を通して評価します。<see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/>の
+        /// カリング錐台near/far逆写像と、Inspectorの「Logical Near Clip」表示が共有します。
+        /// </summary>
+        /// <param name="mappedDistance">非負で有限な描画距離。</param>
+        /// <param name="distance">逆写像後の論理距離。失敗時は入力値のまま。</param>
+        /// <returns>逆写像に成功した場合はtrue。</returns>
+        public bool TryUnmapDistance(double mappedDistance, out double distance)
+        {
+            distance = mappedDistance;
+            if (!TryUnmap(new double3(mappedDistance, 0.0, 0.0), out double3 unmapped))
+            {
+                return false;
+            }
+
+            distance = math.length(unmapped);
+            return !double.IsNaN(distance) && !double.IsInfinity(distance) && distance > 0.0;
         }
 
         /// <summary>
@@ -286,11 +327,11 @@ namespace Omni
 
             if (distance <= 0.0)
             {
-                // 原点極限。写像は先頭で x = d/V と正規化するため、どのモードでも 1/V が掛かる。
-                // その上で SmoothLinearLog は 1/ln2、ThresholdLinearLog は 1（線形域）、
-                // PureLog は極限が定義できない。
+                // 原点極限。Mは写像結果へ最後に掛かる（M-outside）ため、どのモードでも
+                // ViewScale（M）がそのまま掛かる。その上で SmoothLinearLog は 1/ln2、
+                // ThresholdLinearLog は 1（線形域）、PureLog は極限が定義できない。
                 scaleFactor =
-                    (Mode == RadialMode.SmoothLinearLog ? InverseNaturalLogOfTwo : 1.0) / ViewScale;
+                    (Mode == RadialMode.SmoothLinearLog ? InverseNaturalLogOfTwo : 1.0) * ViewScale;
                 return Mode != RadialMode.PureLog;
             }
 
@@ -330,10 +371,30 @@ namespace Omni
             driver.linearRadius = (float)LinearRadius;
             driver.nearClip = (float)NearClip;
 
-            // 同じ理由でViewScaleの自動導出（quantumSize由来）も解除します。
-            driver.autoViewScale = false;
-            driver.viewScale = (float)ViewScale;
+            // 同じ理由でViewScaleの自動導出（Fractional Bits由来）も解除します。
+            driver.viewScaleMode = ViewScaleMode.Manual;
+
+            // ViewScale（M）はFractional Bits由来だと2^173級になり得るため、floatへ直接
+            // castするとInfinityになり得ます（禁止事項）。ここはEditor用のドライバへの転写に
+            // 限った経路（実際の描画精度には影響しない）なので、有限なfloat域へ安全にクランプ
+            // してから書き込みます。
+            driver.viewScale = ToSafeFloat(ViewScale);
             return true;
+        }
+
+        /// <summary>
+        /// doubleをfloatへ安全に変換します。NaNはM=1相当へ、有限範囲を超える値は
+        /// float表現域の端へクランプします（Infinityを生みません）。
+        /// </summary>
+        private static float ToSafeFloat(double value)
+        {
+            if (double.IsNaN(value))
+            {
+                return (float)DefaultViewScale;
+            }
+
+            double clamped = Math.Clamp(value, RadialCamera.MinimumPositive, (double)float.MaxValue);
+            return (float)clamped;
         }
 
         /// <summary>

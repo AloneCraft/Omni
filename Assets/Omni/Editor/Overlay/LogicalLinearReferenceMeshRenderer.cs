@@ -174,7 +174,7 @@ namespace Omni.Editor.Overlay
         private static readonly int WarpModeId = Shader.PropertyToID("_WarpMode");
         private static readonly int WarpNearClipId = Shader.PropertyToID("_WarpNearClip");
         private static readonly int WarpLinearRId = Shader.PropertyToID("_WarpLinearR");
-        private static readonly int WarpViewScaleId = Shader.PropertyToID("_WarpViewScale");
+        private static readonly int WarpLog2ViewScaleId = Shader.PropertyToID("_WarpLog2ViewScale");
 
         // Connection Wire用。RadialWireDebug.shaderと独立したシェーダー
         // （RadialConnectionWireDebug.shader）を使うため、マテリアルとバッファ束縛用の
@@ -1068,7 +1068,7 @@ namespace Omni.Editor.Overlay
                 material.SetFloat(WarpModeId, (float)(int)curve.Mode);
                 material.SetFloat(WarpNearClipId, (float)curve.NearClip);
                 material.SetFloat(WarpLinearRId, (float)curve.LinearRadius);
-                material.SetFloat(WarpViewScaleId, (float)curve.ViewScale);
+                material.SetFloat(WarpLog2ViewScaleId, (float)curve.Log2ViewScale);
             }
 
             bool previousWireframe = GL.wireframe;
@@ -1248,7 +1248,7 @@ namespace Omni.Editor.Overlay
             material.SetFloat(WarpModeId, (float)(int)curve.Mode);
             material.SetFloat(WarpNearClipId, (float)curve.NearClip);
             material.SetFloat(WarpLinearRId, (float)curve.LinearRadius);
-            material.SetFloat(WarpViewScaleId, (float)curve.ViewScale);
+            material.SetFloat(WarpLog2ViewScaleId, (float)curve.Log2ViewScale);
 
             material.SetPass(0);
             // 頂点バッファは複製しない。頂点数を2倍にするだけで、シェーダー側が偶奇で

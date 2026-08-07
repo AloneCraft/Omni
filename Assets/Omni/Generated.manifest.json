@@ -184,6 +184,27 @@
             "sourceName": "7,WhiteMetallic"
         },
         {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/Black.mat",
+            "guid": "0b0d500c7d3f1b64abe159edc725cc5d",
+            "sourceGuid": "68463a508f12aeb4f9f516fc0073b5ce",
+            "sourceLocalId": 2100000,
+            "sourceName": "Black"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/Blue.mat",
+            "guid": "9b6bb606222a9ca4d93f6fef79979c07",
+            "sourceGuid": "3df7bea8f81978444baffe09bd2dab58",
+            "sourceLocalId": 2100000,
+            "sourceName": "Blue"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/Red.mat",
+            "guid": "4b84f6b887b5dd8469250b1f0ef16104",
+            "sourceGuid": "421d7a45d7153f64f98fca7ffa7f6538",
+            "sourceLocalId": 2100000,
+            "sourceName": "Red"
+        },
+        {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/AsteroidCluster_Mat.mat",
             "guid": "c0497b18b58ac0144b21f02179a64871",
             "sourceGuid": "b55d691327b74b84baa742d0282a732c",

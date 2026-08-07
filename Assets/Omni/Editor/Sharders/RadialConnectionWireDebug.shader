@@ -36,7 +36,7 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
         _WarpMode("Warp Mode", Float) = 2
         _WarpNearClip("Warp Near Clip", Float) = 0.01
         _WarpLinearR("Warp Linear Radius (R)", Float) = 10
-        _WarpViewScale("Warp View Scale (V)", Float) = 1
+        _WarpLog2ViewScale("Warp Log2 View Scale (log2 M)", Float) = 0
     }
 
     SubShader
@@ -74,7 +74,7 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
                 float _WarpMode;
                 float _WarpNearClip;
                 float _WarpLinearR;
-                float _WarpViewScale;
+                float _WarpLog2ViewScale;
                 float4x4 _ObjectToWorld;
             CBUFFER_END
 
@@ -107,7 +107,7 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
                     // このデバッグ表示はhi/lo分割の対象外（camPosLo=0固定）。RadialWireDebug.shader参照。
                     positionWS = RadialWarp(
                         positionWS, _WarpCamPos.xyz, float3(0, 0, 0), _WarpS, _WarpMode,
-                        _WarpNearClip, _WarpLinearR, _WarpViewScale);
+                        _WarpNearClip, _WarpLinearR, _WarpLog2ViewScale);
                 }
 
                 output.positionCS = TransformWorldToHClip(positionWS);

@@ -1,4 +1,6 @@
+using System;
 using Omni;
+using Omni.Core;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -11,6 +13,38 @@ namespace ScaleSpace
         SmoothLinearLog,     // S * log2(1 + d/S) — 近距離も圧縮あり（倍率 1/ln2）
         PureLog,             // S * log2(d/S)     — 距離2倍で +S
         ThresholdLinearLog,  // d<=R: d, d>R: R + S*log2(d/R) — 近距離 1:1
+    }
+
+    /// <summary>
+    /// View Scale（M）の決め方です。値はシーンにシリアライズされるため、
+    /// 新しいモードは必ず末尾へ追加すること。
+    /// </summary>
+    public enum ViewScaleMode
+    {
+        /// <summary><see cref="RadialCamera.viewScale"/>の値を直接Mとして使う。</summary>
+        Manual,
+
+        /// <summary>
+        /// M = <see cref="RadialCamera.EffectiveTargetRenderMetersPerQuantum"/> ×
+        /// 2^<see cref="LogicalPrecision.FractionalBits"/>。
+        /// </summary>
+        FromFractionalBits,
+    }
+
+    /// <summary>
+    /// <see cref="ViewScaleMode.FromFractionalBits"/> のときの、
+    /// targetRenderMetersPerQuantum の決め方です。
+    /// </summary>
+    public enum TargetRenderSizeMode
+    {
+        /// <summary><see cref="RadialCamera.targetRenderMetersPerQuantum"/>の値を直接使う。</summary>
+        FixedMeters,
+
+        /// <summary>
+        /// targetRenderMetersPerQuantum = Camera.nearClipPlane ×
+        /// <see cref="RadialCamera.nearClipMultiplier"/>。
+        /// </summary>
+        NearClipRelative,
     }
 
     /// <summary>
@@ -33,11 +67,13 @@ namespace ScaleSpace
         /// </para>
         /// <para>
         /// <b>これは使い勝手の上での下限ではありません。</b>「0 より大きい」ことだけを
-        /// 保証する極小値です。<see cref="viewScale"/> は 100nm 級の描画で 1e-7 を使うのが
-        /// 正当な用途であり（下の説明を参照）、そこを弾いてはいけません。
+        /// 保証する極小値です。<see cref="viewScale"/> は巨大な倍率（Fractional Bits由来で
+        /// 2^173級）を扱う正当な用途があり（下の説明を参照）、そこを弾いてはいけません。
         /// </para>
         /// </summary>
         internal const float MinimumPositive = 1.0e-30f;
+
+        private const double InverseNaturalLogOfTwo = 1.4426950408889634074;
 
         public RadialMode mode = RadialMode.ThresholdLinearLog;
 
@@ -47,42 +83,71 @@ namespace ScaleSpace
         [Min(MinimumPositive)] public float nearClip = 0.01f;     // PureLog の最小距離
 
         /// <summary>
-        /// 描画 1 単位あたりの論理メートル（V）です。1 で従来どおり（等倍）。
+        /// View Scale（M）です。1 で従来どおり（等倍・無変換）。
         /// <para>
-        /// 写像の先頭で <c>x = 距離 / V</c> と正規化するため、V を小さくすると近傍が 1/V 倍に
-        /// 拡大されます。これにより <b>Camera の Near Clip を下げずに</b>ミクロな対象を描けます。
+        /// 各モードの写像結果（論理メートル基準の描画距離）へ<b>最後に</b>掛かる一様倍率です。
+        /// <c>octaveStep</c> / <see cref="linearRadius"/> / <see cref="nearClip"/> は常に
+        /// <b>論理メートルそのもの</b>として解釈され、Mを変えても変わりません
+        /// （Mの内側で正規化すると、Mを変えるたびに線形→対数の切り替わる論理距離自体が
+        /// ズレてしまうため、そうはしません）。
         /// </para>
         /// <para>
-        /// 単なる利便ではなく深度精度に直結します。100nm を描くのに near を下げる方式では
-        /// <c>far/near ≒ 3.0e9</c> となり深度が破綻しますが、V=1e-7 で拡大すれば
+        /// M を大きくすると近傍が M 倍に拡大されます。これにより
+        /// <b>Camera の Near Clip を下げずに</b>ミクロな対象を描けます。単なる利便ではなく
+        /// 深度精度に直結します。100nm を描くのに near を下げる方式では
+        /// <c>far/near ≒ 3.0e9</c> となり深度が破綻しますが、M=1e7 で拡大すれば
         /// near は 0.1 のままで <c>far/near ≒ 2.8e3</c> に収まります。
         /// </para>
         /// <para>
-        /// <see cref="octaveStep"/> / <see cref="linearRadius"/> / <see cref="nearClip"/> は
-        /// この正規化後の<b>描画単位</b>で解釈されます。
+        /// <see cref="ViewScaleMode.FromFractionalBits"/> 由来だとMは2^173級になり得るため
+        /// （<see cref="LogicalPrecision.FractionalBits"/> 参照）、このフィールド自体を
+        /// GPUへそのままfloatとして渡してはいけません。必ず<see cref="EffectiveLog2ViewScale"/>
+        /// 経由にしてください。
         /// </para>
         /// </summary>
         [Min(MinimumPositive)] public float viewScale = 1f;
 
         /// <summary>
-        /// 見える最小の論理距離（<see cref="quantumSize"/>）から <see cref="viewScale"/> を
-        /// 自動導出するかどうかです。既定はオフです。
+        /// <see cref="viewScale"/> を手動指定するか、Fractional Bitsから自動算出するかです。
+        /// 既定は手動（<see cref="ViewScaleMode.Manual"/>）です。
         /// <para>
-        /// 「Near Clip には触れず、この距離までは解像したい」という目標を先に決めて、
-        /// <c>V = quantumSize / Camera.nearClipPlane</c> で逆算します
-        /// （<see cref="viewScale"/> のドキュメントにある式の逆）。
+        /// <see cref="ViewScaleMode.FromFractionalBits"/> では、
+        /// <c>M = EffectiveTargetRenderMetersPerQuantum × 2^LogicalPrecision.FractionalBits</c>
+        /// で算出します。「固定小数点の最小単位が、カメラ近傍で何描画メートルに見えるか」を
+        /// 先に決めて、そこから逆算する形です。
         /// </para>
         /// </summary>
-        public bool autoViewScale = false;
+        [FormerlySerializedAs("autoViewScale")]
+        public ViewScaleMode viewScaleMode = ViewScaleMode.Manual;
 
         /// <summary>
-        /// <see cref="autoViewScale"/> が有効なときの、見える最小の論理距離（m）の目標値です。
+        /// <see cref="ViewScaleMode.FromFractionalBits"/> が使う
+        /// targetRenderMetersPerQuantum（固定小数点の最小単位を何描画メートルとして
+        /// 表示するか）を、固定値で指定するか Near Clip から自動算出するかです。
+        /// 既定は固定値（<see cref="TargetRenderSizeMode.FixedMeters"/>）です。
+        /// </summary>
+        public TargetRenderSizeMode targetRenderSizeMode = TargetRenderSizeMode.FixedMeters;
+
+        /// <summary>
+        /// <see cref="TargetRenderSizeMode.FixedMeters"/> のときの、固定小数点の最小単位
+        /// （量子）を描画空間で何メートルとして表示するかの目標値です。
         /// <para>
-        /// 既定値 0.1 は Unity 既定の <c>Camera.nearClipPlane</c>（0.1）と組み合わせると
-        /// <c>viewScale</c>=1（無変換）と同じ結果になるため、トグルを入れても見た目は変わりません。
+        /// 既定値 1.0 は、Fractional Bits を F とすると <c>M = 2^F</c> になります
+        /// （量子サイズ <c>2^-F</c> m が描画空間でちょうど 1m として見える）。
         /// </para>
         /// </summary>
-        [Min(MinimumPositive)] public float quantumSize = 0.1f;
+        [FormerlySerializedAs("quantumSize")]
+        [Min(MinimumPositive)] public float targetRenderMetersPerQuantum = 1f;
+
+        /// <summary>
+        /// <see cref="TargetRenderSizeMode.NearClipRelative"/> のときの、
+        /// targetRenderMetersPerQuantum を Camera.nearClipPlane の何倍にするかです。既定は10。
+        /// <para>
+        /// Near Clip が0.1mなら targetRenderMetersPerQuantum = 0.1 × 10 = 1m になり、
+        /// Fractional Bits=0（quantum=1m）のときM=1（無変換）になります。
+        /// </para>
+        /// </summary>
+        [Min(MinimumPositive)] public float nearClipMultiplier = 10f;
 
         private Camera m_CachedCamera;
 
@@ -90,13 +155,42 @@ namespace ScaleSpace
             m_CachedCamera != null ? m_CachedCamera : (m_CachedCamera = GetComponent<Camera>());
 
         /// <summary>
-        /// 実際に描画へ渡す V です。<see cref="autoViewScale"/> が有効なら
-        /// <see cref="quantumSize"/> / Camera.nearClipPlane から導出します。
+        /// <see cref="ViewScaleMode.FromFractionalBits"/> のときに実際に使う
+        /// targetRenderMetersPerQuantumです。<see cref="TargetRenderSizeMode.NearClipRelative"/>
+        /// なら Camera.nearClipPlane × <see cref="nearClipMultiplier"/> から導出します。
         /// </summary>
-        public float EffectiveViewScale =>
-            autoViewScale && SiblingCamera != null && SiblingCamera.nearClipPlane > 0f
-                ? quantumSize / SiblingCamera.nearClipPlane
-                : viewScale;
+        public float EffectiveTargetRenderMetersPerQuantum =>
+            targetRenderSizeMode == TargetRenderSizeMode.NearClipRelative &&
+            SiblingCamera != null && SiblingCamera.nearClipPlane > 0f
+                ? SiblingCamera.nearClipPlane * nearClipMultiplier
+                : targetRenderMetersPerQuantum;
+
+        /// <summary>
+        /// 実際に描画へ渡す View Scale（M）です。doubleで保持し、2^FractionalBits級の値
+        /// （F=173なら約1.2e52）でもfloat32へ暗黙変換で潰れないようにしています。
+        /// GPUへ渡す際は必ず<see cref="EffectiveLog2ViewScale"/>を経由してください
+        /// （このプロパティの戻り値をfloatへキャストしてGPUへ渡すことは禁止です。
+        /// float32の表現域（最大約3.4e38）を超えてInfinityになり得ます）。
+        /// </summary>
+        public double EffectiveViewScale =>
+            viewScaleMode == ViewScaleMode.FromFractionalBits
+                ? Math.Max((double)EffectiveTargetRenderMetersPerQuantum, MinimumPositive) *
+                  Math.Pow(2.0, LogicalPrecision.FractionalBits)
+                : Math.Max((double)viewScale, MinimumPositive);
+
+        /// <summary>
+        /// log2(View Scale) です。<c>RadialWarp.hlsl</c> の <c>log2ViewScale</c> 引数と
+        /// 同じ値になります。<see cref="ViewScaleMode.FromFractionalBits"/> のときは、Mそのもの
+        /// （2^173級になり得る）を経由せず、<c>log2(target) + FractionalBits</c> という式で
+        /// 直接求めます。
+        /// </summary>
+        public double EffectiveLog2ViewScale =>
+            viewScaleMode == ViewScaleMode.FromFractionalBits
+                ? Log2(Math.Max((double)EffectiveTargetRenderMetersPerQuantum, MinimumPositive)) +
+                  LogicalPrecision.FractionalBits
+                : Log2(Math.Max((double)viewScale, MinimumPositive));
+
+        private static double Log2(double value) => Math.Log(value) * InverseNaturalLogOfTwo;
 
         /// <summary>
         /// <see cref="RadialMode.ThresholdLinearLog"/> のとき、放射スケールSを線形半径Rから
