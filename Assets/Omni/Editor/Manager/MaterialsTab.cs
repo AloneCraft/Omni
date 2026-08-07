@@ -132,19 +132,6 @@ namespace Omni.Editor.Manager
         /// </summary>
         private void DrawDisplayModeBar()
         {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                EditorGUILayout.LabelField("ワープ:", GUILayout.Width(46f));
-
-                bool paused = Omni.Editor.OmniWarpKillSwitch.IsPaused;
-                int warpIndex = OmniGUI.RadioGroup(paused ? 1 : 0, ("有効", 50f), ("一時停止中", 86f));
-                bool newPaused = warpIndex == 1;
-                if (newPaused != paused) Omni.Editor.OmniWarpKillSwitch.IsPaused = newPaused;
-
-                EditorGUILayout.LabelField(
-                    "マテリアルを触らずワープだけ切ります（全ビュー）。", EditorStyles.miniLabel);
-            }
-
             // Play モード中はシーンを保存できないので、マテリアル差し替えは出しません。
             if (EditorApplication.isPlaying) return;
 

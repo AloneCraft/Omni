@@ -225,8 +225,10 @@ namespace ScaleSpace.Render
         /// Game View も含めて全部止まる、という前提で使ってください。
         /// </para>
         /// <para>
-        /// Editor での永続化は <c>OmniWarpKillSwitch</c>（SessionState）が担当します。
-        /// ここは素の static なので、ビルドされたプレイヤーでは常に true です。
+        /// 素の static なので、ドメインリロードやビルドされたプレイヤーでは常に true に戻ります。
+        /// 人間が手動で切り替えるGUIは持ちません（過去にそうしたトグルが有効/無効の
+        /// 切り忘れによる不具合の温床になったため撤去済み）。テストコードが一時的に
+        /// 切り替える用途にのみ使ってください。
         /// </para>
         /// </summary>
         public static bool WarpEnabled

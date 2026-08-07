@@ -166,8 +166,6 @@ namespace Omni.Editor.Manager
 
             OfferBakeIfStale();
 
-            OmniWarpKillSwitch.IsPaused = false;
-
             Debug.Log("[RadialSwitch] Radial レンダリングへ切替: " +
                 $"カメラ追加 {missing.Count}件, 有効化 {disabled.Count}件, " +
                 $"マテリアル生成 {generated}件（失敗 {failed}件）, " +

@@ -63,18 +63,20 @@ using UnityEditor;
             Sphere.name = $"直径{Scale}m,距離{z}m";
             var MeshRenderer=Sphere.GetComponent<MeshRenderer>();
             MeshRenderer.material = this.Material;
-            z+=Scale+Mathf.Pow(GrowthRatio,a);
+            z+=Scale*(GrowthRatio+1f)/2f;
             Scale*=GrowthRatio;
         }
     }
 
     /// <summary>
     /// 球数を無限大とした極限での、原点から球列への外接線角ぶんだけ Root を下に傾けます。
-    /// 実際に生成された最後の球には依存せず、GrowthRatio/InitialScale の定数だけで決まります。
+    /// 間隔の式（Regenerate内）は隣接する球が隙間なく厳密に接するように
+    /// z += Scale*(GrowthRatio+1)/2（＝半径の和）としているため、極限比
+    /// (GrowthRatio-1)/(GrowthRatio+1) は InitialMeter に依存しないスケール不変な式になります。
+    /// 実際に生成された最後の球にも依存せず、GrowthRatio の定数だけで決まります。
     /// </summary>
     private void ApplyTangentTilt(){
-        float limitRatio=Mathf.Clamp(
-            InitialMeter*(GrowthRatio-1f)/(2f*(InitialMeter+1f)),-1f,1f);
+        float limitRatio=Mathf.Clamp((GrowthRatio-1f)/(GrowthRatio+1f),-1f,1f);
         float theta=Mathf.Asin(limitRatio);
 
         var tangentDir=new Vector3(0f,Mathf.Sin(theta),Mathf.Cos(theta));

@@ -79,7 +79,7 @@ namespace ScaleSpace
 
         [FormerlySerializedAs("radialScale")]
         [Min(MinimumPositive)] public float octaveStep = 1f;
-        [Min(MinimumPositive)] public float linearRadius = 10f;   // ThresholdLinearLog の線形範囲
+        [Min(MinimumPositive)] public float linearRadius = 2f;   // ThresholdLinearLog の線形範囲
         [Min(MinimumPositive)] public float nearClip = 0.01f;     // PureLog の最小距離
 
         /// <summary>
