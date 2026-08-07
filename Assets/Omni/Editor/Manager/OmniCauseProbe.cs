@@ -163,7 +163,6 @@ namespace Omni.Editor.Manager
                 radialCamera.mode = RadialMode.ThresholdLinearLog;
                 radialCamera.octaveStep = 0.25f;
                 radialCamera.linearRadius = 0.1f;
-                radialCamera.nearClip = 0.01f;
                 radialCamera.autoRadialScale = false;
                 RadialGlobalRenderSystem.MarkDirty();
                 RadialGlobalRenderSystem.ApplyForCamera(camera);

@@ -9,15 +9,16 @@
 //
 // mode は ScaleSpace.RadialMode（C#）と一致させること:
 //   0 = SmoothLinearLog    … S * log2(1 + d/S)      近距離も圧縮あり（倍率 1/ln2）
-//   1 = PureLog            … S * log2(d/S)           距離2倍で +S、d<nearClip は nearClip で床
 //   2 = ThresholdLinearLog … d<=R: d, d>R: R + S*log2(d/R)  近距離 1:1（既定）
+// （値1のPureLogは、d<Sで符号反転する未解決の不具合のため削除済み。既存シーンの
+//  ThresholdLinearLogのシリアライズ値を保つため、値1は空けたまま詰め直さない。）
 //
 // 圧縮式は Assets/ScaleSpace/Runtime/Shaders/ScaleSpaceMath.hlsl の
 // ScaleSpaceCompressRadial 系（r' = S*log2(1 + r/S)）と整合させています。
 //
 // ── View Scale (M) ─────────────────────────────────────────────────
-// 上の3曲線はいずれも「論理距離 d」から「描画距離 d'」への写像です。View Scale (M) は
-// この d' の<b>外側</b>に掛かる、カメラレベルの一様倍率です（S/R/nearClipは常に
+// 上の2曲線はいずれも「論理距離 d」から「描画距離 d'」への写像です。View Scale (M) は
+// この d' の<b>外側</b>に掛かる、カメラレベルの一様倍率です（S/Rは常に
 // 論理メートルのまま。Mを変えても線形→対数の切り替わる論理距離は変化しません）。
 // 詳細は RadialWarp() 本体のコメントを参照してください。
 #ifndef SCALESPACE_RADIAL_WARP_INCLUDED
@@ -25,7 +26,6 @@
 
 // C#: ScaleSpace.RadialMode と一致させること。
 #define SCALESPACE_RADIAL_MODE_SMOOTHLINEARLOG    0.0
-#define SCALESPACE_RADIAL_MODE_PURELOG            1.0
 #define SCALESPACE_RADIAL_MODE_THRESHOLDLINEARLOG 2.0
 
 // ── 恒等（ワープ一時停止）用のセンチネル ──────────────────────────
@@ -68,14 +68,14 @@ float ApplyRadialViewScaleLog2(float mappedBase, float log2Scale)
 
 // worldPos を camPos 中心に放射対数圧縮した描画位置へ写します。
 //
-// View Scale（M）は、上の3曲線（SmoothLinearLog/PureLog/ThresholdLinearLog）が返す
+// View Scale（M）は、上の2曲線（SmoothLinearLog/ThresholdLinearLog）が返す
 // 「描画距離」の<b>外側</b>に掛かる一様倍率です。d<=R:d, d>R:R+S*log2(d/R) のような
 // 各曲線は常に<b>論理メートルそのもの</b>の d を受け取り、その結果へ最後にMを掛けます:
 //   mappedDist = M × curve(d)
 // Mを曲線の<b>内側</b>（d を M 倍または 1/V 倍してから曲線へ渡す）に適用しては
 // いけません。内側に入れると「線形領域から対数領域へ移行する論理距離」自体が
 // Mに応じてズレてしまい、Mを変えるたびに遠景の見え方まで変わってしまいます。
-// 外側に掛ける限り、S/R/nearClipはMに関わらず常に同じ論理距離を指したままです。
+// 外側に掛ける限り、S/RはMに関わらず常に同じ論理距離を指したままです。
 //
 // M=1 のとき、この関数は恒等的に旧実装（Vによる内側正規化）と同じ結果を返します
 // （d を1倍してから曲線へ入れるのと、曲線の結果を1倍するのは同じため）。
@@ -106,7 +106,6 @@ float3 RadialWarp(
     float3 camPosLo,     // camPos の float32 残差（0なら単一float32のcamPosと同じ挙動）
     float S,             // RadialScale（論理メートル）
     float mode,          // SCALESPACE_RADIAL_MODE_*
-    float nearClip,      // PureLog の最小距離（論理メートル）
     float linearR,       // ThresholdLinearLog の線形範囲 R（論理メートル）
     float log2ViewScale) // log2(M)。Mそのものは受け取らない（オーバーフロー回避のため）。
 {
@@ -131,10 +130,6 @@ float3 RadialWarp(
     {
         float R = max(linearR, 0.001f);
         mappedBase = dist <= R ? dist : R + S * log2(dist / R);
-    }
-    else if (mode > 0.5f) // PureLog
-    {
-        mappedBase = S * log2(max(dist, nearClip) / S);
     }
     else // SmoothLinearLog
     {

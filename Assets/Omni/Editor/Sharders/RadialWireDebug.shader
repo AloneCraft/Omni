@@ -33,7 +33,6 @@ Shader "Hidden/Omni/RadialWireDebug"
         _WarpCamPos("Warp Camera Position", Vector) = (0, 0, 0, 0)
         _WarpS("Warp Radial Scale (S)", Float) = 1
         _WarpMode("Warp Mode", Float) = 2
-        _WarpNearClip("Warp Near Clip", Float) = 0.01
         _WarpLinearR("Warp Linear Radius (R)", Float) = 10
         _WarpLog2ViewScale("Warp Log2 View Scale (log2 M)", Float) = 0
     }
@@ -63,7 +62,6 @@ Shader "Hidden/Omni/RadialWireDebug"
                 float4 _WarpCamPos;
                 float _WarpS;
                 float _WarpMode;
-                float _WarpNearClip;
                 float _WarpLinearR;
                 float _WarpLog2ViewScale;
             CBUFFER_END
@@ -86,7 +84,7 @@ Shader "Hidden/Omni/RadialWireDebug"
                 // RadialGlobalRenderSystemが持つOrigin遠方カメラ向けの精度改善は不要です。
                 positionWS = RadialWarp(
                     positionWS, _WarpCamPos.xyz, float3(0, 0, 0), _WarpS, _WarpMode,
-                    _WarpNearClip, _WarpLinearR, _WarpLog2ViewScale);
+                    _WarpLinearR, _WarpLog2ViewScale);
                 output.positionCS = TransformWorldToHClip(positionWS);
                 return output;
             }

@@ -23,11 +23,10 @@ namespace Omni.Editor
     /// </para>
     /// <list type="table">
     /// <item><term>SmoothLinearLog</term><description>M·S·log2(1 + d/S) … S, M</description></item>
-    /// <item><term>PureLog</term><description>M·S·log2(max(d, nearClip)/S) … S, nearClip, M</description></item>
     /// <item><term>ThresholdLinearLog</term><description>d&lt;=R: M·d, d&gt;R: M·(R + S·log2(d/R)) … S, R, M</description></item>
     /// </list>
     /// Mは各曲線が返す論理メートル基準の描画距離へ最後に掛かる一様倍率（View Scale）です。
-    /// S・R・nearClipは常に論理メートルそのもので、Mを変えても変わりません。
+    /// S・Rは常に論理メートルそのもので、Mを変えても変わりません。
     /// </summary>
     [CustomEditor(typeof(RadialCamera))]
     [CanEditMultipleObjects]
@@ -36,7 +35,6 @@ namespace Omni.Editor
         private SerializedProperty m_Mode;
         private SerializedProperty m_OctaveStep;
         private SerializedProperty m_LinearRadius;
-        private SerializedProperty m_NearClip;
         private SerializedProperty m_NearClipScale;
         private SerializedProperty m_ViewScaleMode;
         private SerializedProperty m_TargetRenderSizeMode;
@@ -56,10 +54,6 @@ namespace Omni.Editor
         private static readonly GUIContent k_LinearRadius = new GUIContent(
             "Linear Radius (R)",
             "通常の線形距離として描画する半径です。この距離を超えると対数圧縮が始まります。");
-
-        private static readonly GUIContent k_NearClip = new GUIContent(
-            "Near Clip",
-            "Pure Logの対数計算に使用する最小距離です。この値未満の距離は、この値まで切り上げられます。");
 
         private static readonly GUIContent k_NearClipScale = new GUIContent(
             "Near Clip Scale",
@@ -97,7 +91,6 @@ namespace Omni.Editor
             m_Mode = serializedObject.FindProperty("mode");
             m_OctaveStep = serializedObject.FindProperty("octaveStep");
             m_LinearRadius = serializedObject.FindProperty("linearRadius");
-            m_NearClip = serializedObject.FindProperty("nearClip");
             m_NearClipScale = serializedObject.FindProperty("nearClipScale");
             m_ViewScaleMode = serializedObject.FindProperty("viewScaleMode");
             m_TargetRenderSizeMode = serializedObject.FindProperty("targetRenderSizeMode");
@@ -150,20 +143,14 @@ namespace Omni.Editor
                     "Rは線形領域の半径、Sは距離が2倍になるごとに割り当てる描画空間の幅、" +
                     "Mは最終的な描画距離に直接掛かる倍率（View Scale）です。" +
                     "S・Rは常に論理メートルそのもので、Mを変えても変わりません。",
-                RadialMode.PureLog =>
-                    "カメラからの距離を全域で対数圧縮します。\n\n" +
-                    "d' = M × S × log2(max(d, Near Clip) / S)\n\n" +
-                    "Near Clip未満の距離は、対数計算上Near Clipまで切り上げられます。\n\n" +
-                    "このNear ClipはUnity CameraのNear Clipping Planeではありません。" +
-                    "Pure Logの距離変換に使用する下限値です。S・Near Clipは常に論理メートルそのもので、" +
-                    "Mを変えても変わりません。",
                 RadialMode.SmoothLinearLog =>
                     "原点付近から滑らかに対数圧縮します。\n\n" +
                     "d' = M × S × log2(1 + d / S)\n\n" +
                     "明確な境界を持たず、近距離ではほぼ線形、遠距離では対数圧縮になります。" +
                     "Sは常に論理メートルそのもので、Mを変えても変わりません。",
                 // RadialMode の全メンバーを上のケースで網羅している。ここに来るのは
-                // シリアライズ済みの古い/無効な列挙値のみ（例: 過去に存在した Linear モード）。
+                // シリアライズ済みの古い/無効な列挙値のみ（例: 過去に存在した Linear モードや
+                // PureLogモード。PureLogはd&lt;Sで符号反転する不具合のため削除済み）。
                 _ =>
                     "未知のモード値です。Mode を選び直してください。",
             };
@@ -222,31 +209,13 @@ namespace Omni.Editor
                 return;
             }
 
-            // SmoothLinearLog / PureLog は R を読まず、S を直接使います。
+            // SmoothLinearLog は R を読まず、S を直接使います。
             EditorGUILayout.PropertyField(m_OctaveStep, k_OctaveStep);
             if (!m_OctaveStep.hasMultipleDifferentValues)
             {
                 DrawMiniHint("距離が2倍になるたびに使用する描画空間の幅です。");
             }
             WarnIfNotPositive(m_OctaveStep, "Octave Step");
-
-            if (mode == RadialMode.PureLog)
-            {
-                EditorGUILayout.Space();
-                EditorGUILayout.PropertyField(m_NearClip, k_NearClip);
-                if (!m_NearClip.hasMultipleDifferentValues)
-                {
-                    DrawMiniHint(
-                        "log(0)や原点付近での発散を防ぐため、対数変換へ渡す距離に下限を設定します。");
-                }
-                WarnIfNotPositive(m_NearClip, "Near Clip");
-
-                EditorGUILayout.HelpBox(
-                    "これはUnity CameraのNear Clipping Planeではありません。Pure Logの距離変換に" +
-                    "使用する下限値です。Near Clip未満の物体を必ず切り捨てるのではなく、対数計算上の" +
-                    "距離をNear Clipへ固定します。",
-                    MessageType.Info);
-            }
         }
 
         private void DrawAllFields()
@@ -254,7 +223,6 @@ namespace Omni.Editor
             EditorGUILayout.PropertyField(m_LinearRadius, k_LinearRadius);
             EditorGUILayout.PropertyField(m_AutoRadialScale, k_AutoRadialScale);
             EditorGUILayout.PropertyField(m_OctaveStep, k_OctaveStep);
-            EditorGUILayout.PropertyField(m_NearClip, k_NearClip);
         }
 
         /// <summary>View Scale は全モード共通で効きます。<paramref name="mode"/> はモード混在時 null。</summary>

@@ -37,7 +37,7 @@ namespace ScaleSpace.Render
             public Camera CachedCamera;
 
             /// <summary>
-            /// 前回書き込んだときのカーブ形状（<c>S / Mode / NearClip / R / Log2ViewScale</c>）の指紋です。
+            /// 前回書き込んだときのカーブ形状（<c>S / Mode / R / Log2ViewScale</c>）の指紋です。
             /// <para>
             /// これが無いと、カメラ位置が δmax 以内である限り<b>カーブを変えても遠景に届きません</b>。
             /// ワープ一時停止へ切り替えた瞬間に遠景だけワープしたまま残り、Terrain は
@@ -111,14 +111,13 @@ namespace ScaleSpace.Render
         /// 含めるとキャッシュが常に無効になって存在意義が消えるためです。
         /// </summary>
         public static int MakeCurveKey(
-            float radialScale, float mode, float nearClip, float linearRadius, float log2ViewScale)
+            float radialScale, float mode, float linearRadius, float log2ViewScale)
         {
             unchecked
             {
                 int h = 17;
                 h = h * 31 + radialScale.GetHashCode();
                 h = h * 31 + mode.GetHashCode();
-                h = h * 31 + nearClip.GetHashCode();
                 h = h * 31 + linearRadius.GetHashCode();
                 h = h * 31 + log2ViewScale.GetHashCode();
                 return h;

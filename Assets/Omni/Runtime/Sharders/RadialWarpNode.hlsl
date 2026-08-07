@@ -2,6 +2,15 @@
 // このファイルを指す Custom Function ノード（File モード、関数名 "RadialWarpToObject"）と
 // _RadialGlobal_* プロパティ 6 個を差し込みます。
 //
+// RadialWarpToObject_float/_half の NearClip 引数は、PureLogモード削除後は本体で一切
+// 使いません（関数の中身自体、位置を変えないダミー実装のため元から不使用）。それでも
+// シグネチャからは削除できません。既に注入済みの .shadergraph アセットは、この関数の
+// 旧シグネチャ（8スロット）がノードのポート定義としてJSONへ焼き込まれており、
+// OmniShaderGraphInjectorは「注入済みなら再注入しない」ため、Regenerate Allを実行しても
+// 更新されません。シグネチャを変えると、既存の全アセットでポート数不一致のコンパイル
+// エラーになります（実際に発生した既知の事故）。将来的に一括で直すなら、注入済み
+// アセット全件を「未注入」に戻してから再注入する移行処理が別途必要です。
+//
 // ── なぜ「頂点を動かす」のをやめたか ────────────────────────────────
 // 以前はここでオブジェクト空間の頂点位置そのものをワープ後の位置へ書き換えていました。
 // するとその後 URP が「動かした位置」で GetVertexPositionInputs を呼ぶため、
@@ -64,34 +73,34 @@ void RadialWarpToObject_half(
 // このエントリ経由では常にcamPosLo=0として呼ぶため、hi/lo分割によるOrigin遠方
 // カメラ向けの精度改善（RadialWarp.hlslのdoc参照）は適用されません。
 void RadialWarp_float(
-    float3 PositionWS, float3 CamPos, float S, float Mode, float NearClip, float LinearR,
+    float3 PositionWS, float3 CamPos, float S, float Mode, float LinearR,
     float Log2ViewScale, out float3 Out)
 {
 #if SCALESPACE_RADIAL_SKIP_WARP
     Out = PositionWS;
 #else
-    Out = RadialWarp(PositionWS, CamPos, float3(0, 0, 0), S, Mode, NearClip, LinearR, Log2ViewScale);
+    Out = RadialWarp(PositionWS, CamPos, float3(0, 0, 0), S, Mode, LinearR, Log2ViewScale);
 #endif
 }
 
 void RadialWarp_half(
-    half3 PositionWS, half3 CamPos, half S, half Mode, half NearClip, half LinearR,
+    half3 PositionWS, half3 CamPos, half S, half Mode, half LinearR,
     half Log2ViewScale, out half3 Out)
 {
 #if SCALESPACE_RADIAL_SKIP_WARP
     Out = PositionWS;
 #else
     Out = (half3)RadialWarp((float3)PositionWS, (float3)CamPos, float3(0, 0, 0), (float)S, (float)Mode,
-        (float)NearClip, (float)LinearR, (float)Log2ViewScale);
+        (float)LinearR, (float)Log2ViewScale);
 #endif
 }
 
 // ── 後方互換（旧名）──
 void RadialWarpVertex_float(
-    float3 worldPos, float3 camPos, float  S, float  mode, float  nearClip,
+    float3 worldPos, float3 camPos, float  S, float  mode,
     float  linearR, float  log2ViewScale, out float3 warpedPos)
 {
-    RadialWarp_float(worldPos, camPos, S, mode, nearClip, linearR, log2ViewScale, warpedPos);
+    RadialWarp_float(worldPos, camPos, S, mode, linearR, log2ViewScale, warpedPos);
 }
 
 // ── マクロ乗っ取り ──────────────────────────────────────────────────
@@ -105,7 +114,7 @@ void RadialWarpVertex_float(
 // 精度改善は、手書き/パッチ済みシェーダー経路（RadialInject.hlsl）にのみ適用されます。
 #define OMNI_RADIAL_WARP_WORLD(worldPos) \
     RadialWarp((worldPos), _RadialGlobal_CameraPos.xyz, float3(0, 0, 0), _RadialGlobal_RadialScale, \
-        _RadialGlobal_Mode, _RadialGlobal_NearClip, _RadialGlobal_LinearRadius, \
+        _RadialGlobal_Mode, _RadialGlobal_LinearRadius, \
         _RadialGlobal_Log2ViewScale)
 
 #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"

@@ -8,11 +8,12 @@ namespace ScaleSpace
 {
     // 値は RadialWarp.hlsl の SCALESPACE_RADIAL_MODE_* と一致させること。
     // 既存シーンのシリアライズ値を保つため、新しいモードは必ず末尾へ追加する。
+    // PureLog（旧值1）は d<S で符号反転する未解決の不具合のため削除済み。既存シーンの
+    // ThresholdLinearLog（値2）のシリアライズ値を保つため、値1は空けたまま詰め直さない。
     public enum RadialMode
     {
-        SmoothLinearLog,     // S * log2(1 + d/S) — 近距離も圧縮あり（倍率 1/ln2）
-        PureLog,             // S * log2(d/S)     — 距離2倍で +S
-        ThresholdLinearLog,  // d<=R: d, d>R: R + S*log2(d/R) — 近距離 1:1
+        SmoothLinearLog = 0,     // S * log2(1 + d/S) — 近距離も圧縮あり（倍率 1/ln2）
+        ThresholdLinearLog = 2,  // d<=R: d, d>R: R + S*log2(d/R) — 近距離 1:1
     }
 
     /// <summary>
@@ -81,7 +82,6 @@ namespace ScaleSpace
         [FormerlySerializedAs("radialScale")]
         [Min(MinimumPositive)] public float octaveStep = 1f;
         [Min(MinimumPositive)] public float linearRadius = 2f;   // ThresholdLinearLog の線形範囲
-        [Min(MinimumPositive)] public float nearClip = 0.01f;     // PureLog の最小距離
 
         /// <summary>
         /// Near Clip Scaleです。1 で従来どおり（等倍・無変換）。
@@ -210,8 +210,8 @@ namespace ScaleSpace
         /// 割り当てるかを R と独立に決めたい場合に使います）。
         /// </para>
         /// <para>
-        /// R を使わない <see cref="RadialMode.SmoothLinearLog"/> / <see cref="RadialMode.PureLog"/> では
-        /// 導出できないため、この設定は無視され <see cref="octaveStep"/> がそのまま使われます。
+        /// R を使わない <see cref="RadialMode.SmoothLinearLog"/> では導出できないため、
+        /// この設定は無視され <see cref="octaveStep"/> がそのまま使われます。
         /// </para>
         /// </summary>
         public bool autoRadialScale = true;

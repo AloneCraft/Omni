@@ -928,51 +928,51 @@
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/CherryPetal_Mesh_Materials/Material_001.mat",
             "guid": "10bdf071dc903a34dbb8452bb2e1955f",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "547bb931e27574d42bd84d6ea0af4147",
+            "sourceLocalId": -6478536213147159724,
+            "sourceName": "Material.001"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Grass_02_Mesh_Materials/Ground_Grass_01_Mesh_001.mat",
             "guid": "8b3afcad05176ee4d96a9fc089977f8b",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "c4727ce92a2fb2546a2940d795cdb0bf",
+            "sourceLocalId": 6453852068624194403,
+            "sourceName": "Ground_Grass_01_Mesh.001"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Grass_03_Mesh_Materials/Ground_Grass_01_Mesh_001.mat",
             "guid": "49dff0196c08d7a4b86d3dea17d569cd",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "2f75c3d9a50f1e344b359ecd12678f0a",
+            "sourceLocalId": 6453852068624194403,
+            "sourceName": "Ground_Grass_01_Mesh.001"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Grass_05_Mesh_Materials/Ground_Grass_01_Mesh_001.mat",
             "guid": "929cd9c5ab5133349b840994c0cb9139",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "663c6fc593419f248a126184e8954b0f",
+            "sourceLocalId": 6453852068624194403,
+            "sourceName": "Ground_Grass_01_Mesh.001"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Grass_06_Mesh_Materials/Ground_Grass_01_Mesh_001.mat",
             "guid": "de09dd536fb2c6241900247c4ed909bd",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "d57673e10c10d4c4cbbacac090d38d18",
+            "sourceLocalId": 6453852068624194403,
+            "sourceName": "Ground_Grass_01_Mesh.001"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Gravels_01_Mesh_Materials/Material_001.mat",
             "guid": "a49993fa9438ce94587daedf0865d3ff",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "8a52b4ad72d7dd546ab2600e6204200a",
+            "sourceLocalId": -6478536213147159724,
+            "sourceName": "Material.001"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/Ground_Gravels_02_Mesh_Materials/Material_001.mat",
             "guid": "b462b2e54a7c6b64ea7d7448984342ec",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "b1b17c4b8eb4628488472eb8a0460699",
+            "sourceLocalId": -6478536213147159724,
+            "sourceName": "Material.001"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Terrain/Meshes/RippleVertexColor_Mesh_Materials/lambert1.mat",
@@ -1103,9 +1103,9 @@
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/BambooSeedling_Mat_Materials/GardenVegetation_Mat_010.mat",
             "guid": "7622571812e9d894faa7d2de584c6794",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "65686d4c68643e743b7d6461714cb198",
+            "sourceLocalId": -5838628413465704927,
+            "sourceName": "GardenVegetation_Mat.010"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/CherryShrub_01_Mesh_Materials/Cherry_shrub_01_Mat.mat",
@@ -1124,16 +1124,16 @@
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/CherryTree_01_Mesh_Materials/Cherry_Tree_Bark_Mat_007.mat",
             "guid": "9491cfa1a5c546f40941295774b2ebf1",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "d6b4c7ca429475f4399dfbc72b37e1ef",
+            "sourceLocalId": -8588357846457503905,
+            "sourceName": "Cherry_Tree_Bark_Mat.007"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/HollyShrub_Mesh_Materials/GardenVegetation_Mat_001.mat",
             "guid": "ab34c85a79c02834680795c1ce789a91",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "5b9122d4363dd6649b72aa7521f6f79c",
+            "sourceLocalId": 7286021880215174441,
+            "sourceName": "GardenVegetation_Mat.001"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/JapaneseSpurgeCluster_Mesh_Materials/GardenVegetation_Mat.mat",
@@ -1145,16 +1145,16 @@
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/JapaneseSpurgeSmall_Mesh_Materials/GardenVegetation_Mat_014.mat",
             "guid": "9e265da438ece1f49a174733673cef67",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "a032ca1d6a4d1394da442030c90fdd52",
+            "sourceLocalId": 5912673692515764736,
+            "sourceName": "GardenVegetation_Mat.014"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LilyPadCluster_Mesh_Materials/GardenVegetation_Mat_006.mat",
             "guid": "a39f0da05216bc549ade30ac8d7a0a7d",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "151e33adc3eeb184eac4d7d09366ea75",
+            "sourceLocalId": 2381891930032467580,
+            "sourceName": "GardenVegetation_Mat.006"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LilyPadLeaves_Mesh_Materials/test_Mat.mat",
@@ -1166,51 +1166,51 @@
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LilyPadSmall_Mesh_Materials/test_Mat_001.mat",
             "guid": "3c8401fff92e9904caac491cd3c0d2fb",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "ef2bfb71a723bdf478264e5a38fe7cb1",
+            "sourceLocalId": 2891494243572956857,
+            "sourceName": "test_Mat.001"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LiriopeCluster_Mesh_Materials/GardenVegetation_Mat_008.mat",
             "guid": "a2d7f470647a72241b83912283ceaea4",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "aa4c173660f247446824e3e63c37a6eb",
+            "sourceLocalId": 6821082282566322597,
+            "sourceName": "GardenVegetation_Mat.008"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LiriopeLeaves_Mesh_Materials/GardenVegetation_Mat_002.mat",
             "guid": "5a09dd24b7c09824f915538be4e0e4cb",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "6fb98d858effb2c43836fde3ab32aebc",
+            "sourceLocalId": 6366755120075800623,
+            "sourceName": "GardenVegetation_Mat.002"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/LiriopeSmall_Mesh_Materials/test_Mat_002.mat",
             "guid": "2579900652319f445916b6a4a54ba541",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "966a9b01172c51c45acb3b80f112656b",
+            "sourceLocalId": 3043953190765198262,
+            "sourceName": "test_Mat.002"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/WisteriaVineCeiling_Mat_Materials/GardenVegetation_Mat_011.mat",
             "guid": "35053dd8bf28597489c2c79cc6f6df92",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "213ea7d548d44b14bb52051a8b5339b3",
+            "sourceLocalId": 2979134791554487287,
+            "sourceName": "GardenVegetation_Mat.011"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/WisteriaVineGround_Mesh_Materials/GardenVegetation_Mat_012.mat",
             "guid": "f76b0020b83b5e243b350e3b663d875e",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "e867d814504971145b72b1bab1d93f45",
+            "sourceLocalId": -8087804734685815447,
+            "sourceName": "GardenVegetation_Mat.012"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Vegetation/Meshes/WisteriaVineWall_Mesh_Materials/GardenVegetation_Mat_013.mat",
             "guid": "22158e7ee1af11448b8c3e79a160495b",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "a526f2c720a51a044a6a62d813683a42",
+            "sourceLocalId": -3786743796039289490,
+            "sourceName": "GardenVegetation_Mat.013"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Materials/Teleporter_Platform_01_Mat.mat",
@@ -1621,37 +1621,37 @@
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/VFX/VFXGraph/VFXG_Dune_Sand_Materials/Hidden_VFX_VFXG_Dune_Sand_Sand_Tongue__Out_Sand_Tongue.mat",
             "guid": "5e01aea5216d3014c898a70443b32f9b",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "8f97f5ae56384a1458c3960edee93c90",
+            "sourceLocalId": 2100000,
+            "sourceName": "Hidden/VFX/VFXG_Dune_Sand/Sand Tongue /Out Sand Tongue"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/VFX/VFXGraph/VFXG_Falling_Sand_Rocks_Materials/Hidden_VFX_VFXG_Falling_Sand_Rocks_Dust_Fall_Sand.mat",
             "guid": "ca5938ae246eadf4cb54f8dca8125d44",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "0683de9015cc9fc438568a1ec7b28cfa",
+            "sourceLocalId": 2100002,
+            "sourceName": "Hidden/VFX/VFXG_Falling_Sand_Rocks/Dust Fall/Sand"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/VFX/VFXGraph/VFXG_Insects_Materials/Hidden_VFX_VFXG_Insects_System_Output_Particle_Unlit_Quad.mat",
             "guid": "6428558a3fdf8304ca851145285a7b77",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "91ce98b62b1095a4e84bfc2371b502cd",
+            "sourceLocalId": 2100000,
+            "sourceName": "Hidden/VFX/VFXG_Insects/System/Output Particle Unlit Quad"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/VFX/VFXGraph/VFXG_LocalizedSand_Materials/Hidden_VFX_VFXG_LocalizedSand_Fog_Output_Particle_Shader_Graph_Quad_-_Unlit.mat",
             "guid": "971d2186121b5f44c919f9ea6521afa4",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "fc65758d085751744a4076529b07688d",
+            "sourceLocalId": 2100000,
+            "sourceName": "Hidden/VFX/VFXG_LocalizedSand/Fog/Output Particle Shader Graph Quad - Unlit"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/VFX/VFXGraph/VFXG_TerrainSand_Materials/Hidden_VFX_VFXG_TerrainSand_GroupedSpawn_Output_Particle_Shader_Graph_Quad_-_Unlit.mat",
             "guid": "dc6f9cd98e6caca49aa5b0d18e3d397d",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "f0162a0d777570a40b3ad5122f90d97f",
+            "sourceLocalId": 2100000,
+            "sourceName": "Hidden/VFX/VFXG_TerrainSand/GroupedSpawn/Output Particle Shader Graph Quad - Unlit"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Materials/BrushedMetal_01_Mat.mat",
@@ -1817,9 +1817,9 @@
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/MainRoom_NavMesh_Materials/NavMesh_001.mat",
             "guid": "d362f27c1ea887740b1cf2da36650dd9",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "09f8ccc0ec640974aa91468129c9b7a0",
+            "sourceLocalId": -4523975305863582721,
+            "sourceName": "NavMesh.001"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Terminal/Art/Architechture/Meshes/MainRoom_ShadowCaster_Materials/Shadow_Caster.mat",
@@ -2081,6 +2081,13 @@
             "sourceName": "TransitionEffect_Mat"
         },
         {
+            "path": "Assets/Omni/Generated/Project/Scenes/golden_bay_4k.mat",
+            "guid": "3de2db3ca33cae6449a0119370b4a838",
+            "sourceGuid": "b84a9b1158bb8fb4b92289e53b11f285",
+            "sourceLocalId": 2100000,
+            "sourceName": "golden_bay_4k"
+        },
+        {
             "path": "Assets/Omni/Generated/Project/SharedAssets/FirstPersonController/Mobile/UI/BackgroundCirkle.mat",
             "guid": "390ffe78efd8287499dbd5e7442ff169",
             "sourceGuid": "7202317cf25b04ed9b01c9fdaa793114",
@@ -2097,16 +2104,16 @@
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/Meshes/ReferencePerson_01_Mesh_Materials/Material_005.mat",
             "guid": "ced0cd2c08fac1041b7358a0df61b18c",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "3bcc50adabc5941a1a221dceb9b7e299",
+            "sourceLocalId": -6629797300637803691,
+            "sourceName": "Material.005"
         },
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Fonts/LiberationSans_Materials/Font_Material.mat",
             "guid": "6dfd0b51fb725e645a1a4a0c461bd671",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "e3265ab4bf004d28a9537516768c1c75",
+            "sourceLocalId": 2100000,
+            "sourceName": "Font Material"
         },
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-DropShadow.mat",
@@ -2118,9 +2125,9 @@
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-Fallback_Materials/LiberationSans_SDF_Material.mat",
             "guid": "2db2ddf7437f5694185af8c3b661614c",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
+            "sourceGuid": "2e498d1c8094910479dc3e1b768306a4",
+            "sourceLocalId": 2180264,
+            "sourceName": "LiberationSans SDF Material"
         },
         {
             "path": "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF-Outline.mat",
@@ -2135,6 +2142,13 @@
             "sourceGuid": "8f586378b4e144a9851e7b34d9b748ee",
             "sourceLocalId": 2180264,
             "sourceName": "LiberationSans SDF Material"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Tree_Materials/Optimized_Bark_Material.mat",
+            "guid": "d7d08c2b08fdde841b660a674c07cc37",
+            "sourceGuid": "c204184ee38d09f449c867f21cac010e",
+            "sourceLocalId": 6467934823984660694,
+            "sourceName": "Optimized Bark Material"
         },
         {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/Cockpit/CockpitGlass_Materials/CockpitGlass.mat",

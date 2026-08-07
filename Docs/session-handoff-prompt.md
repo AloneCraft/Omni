@@ -144,7 +144,7 @@ Assets/Omni/
 ### 未解決・次の判断
 - 生成linearと生成logが同一の場合は、シェーダー側の頂点位置注入、対象パス（Forward/Depth/Shadow）、またはSRP描画経路を最小構成で切り分ける。
 - まずUnityMaterialBallの1マテリアルを基準に、(A)元URP Lit、(B)コピーのみ、(C)コピー＋radial注入、(D)対数ワープ、の順で差分を取る。
-- PureLogの負半径問題（距離が線形半径未満のとき負値になり得る）は、ThresholdLinearLogを基準にし、別途仕様を確定する。
+- PureLogモードは、d<Sで符号反転し方向が壊れる未解決の不具合（純対数の式構造そのものに起因し、コード修正では直せない）のため、2026-08-08にRadialModeから削除済み。既存シーンで使われていた4箇所はSmoothLinearLogへ移行した。
 
 ### 週間上限1%時の引き継ぎ
 週間利用上限が1%になった場合、このセクションと最新のUnityログ・`Temp/UnityMaterialBall.probe.log`・`Temp/OmniFullPass.result`を読み、同じ検証を継続する。Claude Sonnet 5への自動切替や利用上限の自動監視は、この作業環境からは実行できないため、切替時はこの記録を継続プロンプトとして使用する。## 2026-08-01 Claude Goal 継続プロンプト（費用対効果優先）

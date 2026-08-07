@@ -728,7 +728,6 @@ MonoBehaviour:
   mode: 2
   octaveStep: 1
   linearRadius: 10
-  nearClip: 0.01
   viewScale: 1
   autoViewScale: 0
   quantumSize: 0.1

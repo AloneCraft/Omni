@@ -8,7 +8,7 @@ namespace Omni
 {
     /// <summary>
     /// Radial（対数）ワープのパラメータ一式です。
-    /// <see cref="RadialCamera"/> の4フィールドと1対1に対応し、GPU頂点ワープ
+    /// <see cref="RadialCamera"/> の3フィールドと1対1に対応し、GPU頂点ワープ
     /// （<c>ScaleSpace/RadialGlobal</c> シェーダーの <c>RadialWarp()</c>）と
     /// CPU側のTransform書き換えが同一のカーブを共有するための単一の正本です。
     /// CPU側の写像は <see cref="ScaleProjectionMath"/> の既存実装へ委譲します。
@@ -24,9 +24,6 @@ namespace Omni
 
         /// <summary>線形半径R（この距離までは一切歪まない）の既定値です。</summary>
         public const double DefaultLinearRadius = 10.0;
-
-        /// <summary>PureLogで使う最小距離の既定値です。</summary>
-        public const double DefaultNearClip = 0.01;
 
         /// <summary>
         /// 線形域と対数域が継ぎ目なく繋がる放射スケールSを返します（ThresholdLinearLog用）。
@@ -53,7 +50,6 @@ namespace Omni
         [SerializeField] private RadialMode m_Mode;
         [SerializeField] private double m_RadialScale;
         [SerializeField] private double m_LinearRadius;
-        [SerializeField] private double m_NearClip;
         [SerializeField] private double m_ViewScale;
 
         /// <summary>
@@ -62,19 +58,16 @@ namespace Omni
         /// <param name="mode">ワープカーブの種類。</param>
         /// <param name="radialScale">正で有限な放射スケールS（描画単位）。</param>
         /// <param name="linearRadius">正で有限な線形半径R（描画単位。ThresholdLinearLogのみ使用）。</param>
-        /// <param name="nearClip">正で有限な最小距離（描画単位。PureLogのみ使用）。</param>
         /// <param name="viewScale">正で有限な、最終的な描画距離に直接掛かる倍率（M）。既定は1。</param>
         public RadialSettings(
             RadialMode mode,
             double radialScale,
             double linearRadius,
-            double nearClip,
             double viewScale = DefaultViewScale)
         {
             m_Mode = Enum.IsDefined(typeof(RadialMode), mode) ? mode : DefaultMode;
             m_RadialScale = IsPositiveFinite(radialScale) ? radialScale : DefaultRadialScale;
             m_LinearRadius = IsPositiveFinite(linearRadius) ? linearRadius : DefaultLinearRadius;
-            m_NearClip = IsPositiveFinite(nearClip) ? nearClip : DefaultNearClip;
             m_ViewScale = IsPositiveFinite(viewScale) ? viewScale : DefaultViewScale;
         }
 
@@ -82,8 +75,7 @@ namespace Omni
         public static RadialSettings Default => new(
             DefaultMode,
             DefaultRadialScale,
-            DefaultLinearRadius,
-            DefaultNearClip);
+            DefaultLinearRadius);
 
         /// <summary>ワープカーブの種類です。</summary>
         public RadialMode Mode => Enum.IsDefined(typeof(RadialMode), m_Mode) ? m_Mode : DefaultMode;
@@ -94,12 +86,9 @@ namespace Omni
         /// <summary>線形半径Rです。常に正で有限な値を返します。</summary>
         public double LinearRadius => IsPositiveFinite(m_LinearRadius) ? m_LinearRadius : DefaultLinearRadius;
 
-        /// <summary>PureLogの最小距離です。常に正で有限な値を返します。</summary>
-        public double NearClip => IsPositiveFinite(m_NearClip) ? m_NearClip : DefaultNearClip;
-
         /// <summary>
         /// View Scale（M）です。常に正で有限な値を返します。各モードの写像結果（論理メートル
-        /// 基準の描画距離）へ<b>最後に</b>掛かる一様倍率で、S・R・NearClipは常に論理メートル
+        /// 基準の描画距離）へ<b>最後に</b>掛かる一様倍率で、S・Rは常に論理メートル
         /// そのものとして解釈されます（Mの内側で正規化しません。Mを内側へ入れると線形→対数の
         /// 切り替わる論理距離自体がMに応じてズレてしまうため）。M を大きくすると近傍が M 倍に
         /// 拡大され、Camera の Near Clip を下げずにミクロな対象を描けます
@@ -136,10 +125,6 @@ namespace Omni
             // 線形→対数の切り替わる論理距離自体がズレてしまいます。
             bool ok = Mode switch
             {
-                RadialMode.PureLog => ScaleProjectionMath.TryMapPureLogarithmic(
-                    ClampToNearClip(relativePosition),
-                    RadialScale,
-                    out mappedPosition),
                 RadialMode.ThresholdLinearLog => ScaleProjectionMath.TryMapHybridLinearLog(
                     relativePosition,
                     LinearRadius,
@@ -188,10 +173,6 @@ namespace Omni
 
             switch (Mode)
             {
-                case RadialMode.PureLog:
-                    return ScaleProjectionMath.TryUnmapPureLogarithmic(
-                        baseMapped, RadialScale, out relativePosition);
-
                 case RadialMode.ThresholdLinearLog:
                     return ScaleProjectionMath.TryUnmapHybridLinearLog(
                         baseMapped,
@@ -208,7 +189,6 @@ namespace Omni
         /// <summary>
         /// 距離のみをスカラーとして写像します。<see cref="TryMap"/> と同じカーブを、
         /// +X方向の1点を通して評価するため、ベクトル版と必ず一致します。
-        /// PureLogでは d &lt; S のとき負値になり得ます（既知の未解決課題）。
         /// </summary>
         /// <param name="distance">ワープ中心からの非負で有限な距離。</param>
         /// <param name="mappedDistance">写像後の距離（符号付き）。失敗時は0。</param>
@@ -329,10 +309,10 @@ namespace Omni
             {
                 // 原点極限。Mは写像結果へ最後に掛かる（M-outside）ため、どのモードでも
                 // ViewScale（M）がそのまま掛かる。その上で SmoothLinearLog は 1/ln2、
-                // ThresholdLinearLog は 1（線形域）、PureLog は極限が定義できない。
+                // ThresholdLinearLog は 1（線形域）で、どちらも原点極限が定義できる。
                 scaleFactor =
                     (Mode == RadialMode.SmoothLinearLog ? InverseNaturalLogOfTwo : 1.0) * ViewScale;
-                return Mode != RadialMode.PureLog;
+                return true;
             }
 
             if (!TryMapDistance(distance, out double mappedDistance) || mappedDistance <= 0.0)
@@ -369,7 +349,6 @@ namespace Omni
             driver.autoRadialScale = false;
             driver.octaveStep = (float)RadialScale;
             driver.linearRadius = (float)LinearRadius;
-            driver.nearClip = (float)NearClip;
 
             // 同じ理由でViewScaleの自動導出（Fractional Bits由来）も解除します。
             driver.viewScaleMode = ViewScaleMode.Manual;
@@ -415,7 +394,6 @@ namespace Omni
                 driver.mode,
                 driver.EffectiveRadialScale,
                 driver.linearRadius,
-                driver.nearClip,
                 driver.EffectiveViewScale);
         }
 
@@ -425,7 +403,6 @@ namespace Omni
             return Mode == other.Mode &&
                 RadialScale.Equals(other.RadialScale) &&
                 LinearRadius.Equals(other.LinearRadius) &&
-                NearClip.Equals(other.NearClip) &&
                 ViewScale.Equals(other.ViewScale);
         }
 
@@ -438,13 +415,13 @@ namespace Omni
         /// <inheritdoc />
         public override int GetHashCode()
         {
-            return HashCode.Combine(Mode, RadialScale, LinearRadius, NearClip, ViewScale);
+            return HashCode.Combine(Mode, RadialScale, LinearRadius, ViewScale);
         }
 
         /// <inheritdoc />
         public override string ToString()
         {
-            return $"{Mode} S={RadialScale:G6} R={LinearRadius:G6} NearClip={NearClip:G6}";
+            return $"{Mode} S={RadialScale:G6} R={LinearRadius:G6}";
         }
 
         private const double InverseNaturalLogOfTwo = 1.4426950408889634074;
@@ -457,26 +434,6 @@ namespace Omni
         private static bool IsFinite(double3 value)
         {
             return IsFiniteScalar(value.x) && IsFiniteScalar(value.y) && IsFiniteScalar(value.z);
-        }
-
-        /// <summary>
-        /// PureLogは d が 0 に近いと log2 が発散するため、シェーダーの
-        /// <c>max(dist, nearClip)</c> と同じ下限クランプを適用します。
-        /// </summary>
-        private double3 ClampToNearClip(double3 relativePosition)
-        {
-            double distance = math.length(relativePosition);
-            if (double.IsNaN(distance) || double.IsInfinity(distance) || distance >= NearClip)
-            {
-                return relativePosition;
-            }
-
-            if (distance <= 0.0)
-            {
-                return new double3(NearClip, 0.0, 0.0);
-            }
-
-            return relativePosition * (NearClip / distance);
         }
 
         private static bool IsPositiveFinite(double value)

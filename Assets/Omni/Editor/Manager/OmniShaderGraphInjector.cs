@@ -61,6 +61,10 @@ namespace Omni.Editor.Manager
             var d = new Ids();
 
             // ── 1. プロパティ ×6 ──
+            // NearClipはRadialWarpToObject_floatの本体では使われませんが（位置を変えない
+            // ダミー実装のため）、既に注入済みの.shadergraphアセットが8スロットのシグネチャを
+            // JSONへ焼き込んでおり、新規注入だけ7スロットにすると新旧でシグネチャが割れて
+            // 将来のメンテナンスが破綻します。互換のため維持します（RadialWarpNode.hlsl参照）。
             var propDefs = new (string name, string refName, float val, string objId)[]
             {
                 ("RadialGlobal_RadialScale", "_RadialGlobal_RadialScale", 1f,   d.ps),

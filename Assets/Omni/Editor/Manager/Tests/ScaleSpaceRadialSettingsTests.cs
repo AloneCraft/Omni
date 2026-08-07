@@ -18,7 +18,6 @@ namespace Omni.Editor.Manager.Tests
     public class ScaleSpaceRadialSettingsTests
     {
         private const double LinearRadius = 10.0;
-        private const double NearClip = 0.01;
 
         private static RadialSettings Make(RadialMode mode, double viewScale)
         {
@@ -26,7 +25,7 @@ namespace Omni.Editor.Manager.Tests
                 ? RadialSettings.SeamlessRadialScale(LinearRadius)
                 : RadialSettings.DefaultRadialScale;
 
-            return new RadialSettings(mode, radialScale, LinearRadius, NearClip, viewScale);
+            return new RadialSettings(mode, radialScale, LinearRadius, viewScale);
         }
 
         [Test]
@@ -49,23 +48,6 @@ namespace Omni.Editor.Manager.Tests
                         Assert.IsTrue(scaled.TryMapDistance(d, out double mapped), $"d={d} M={m}");
                         Assert.AreEqual(baselineMapped * m, mapped, Math.Max(1e-6, Math.Abs(baselineMapped * m) * 1e-6),
                             $"d={d} M={m}: 境界付近の写像がM-outsideの不変量を満たしません。");
-                    }
-                }
-            }
-            {
-                // PureLog: nearClip境界でも同様にMを変えて不変量を検証する。
-                double[] pureLogDistances = { NearClip * 0.9999, NearClip * 1.0001, 1.0 };
-                foreach (double d in pureLogDistances)
-                {
-                    RadialSettings baseline = Make(RadialMode.PureLog, 1.0);
-                    baseline.TryMapDistance(d, out double baselineMapped);
-
-                    foreach (double m in viewScales)
-                    {
-                        RadialSettings scaled = Make(RadialMode.PureLog, m);
-                        Assert.IsTrue(scaled.TryMapDistance(d, out double mapped), $"d={d} M={m}");
-                        Assert.AreEqual(baselineMapped * m, mapped, Math.Max(1e-6, Math.Abs(baselineMapped * m) * 1e-6),
-                            $"d={d} M={m}: PureLogの写像がM-outsideの不変量を満たしません。");
                     }
                 }
             }
@@ -114,7 +96,7 @@ namespace Omni.Editor.Manager.Tests
 
             foreach (RadialMode mode in new[]
                      {
-                         RadialMode.SmoothLinearLog, RadialMode.PureLog, RadialMode.ThresholdLinearLog,
+                         RadialMode.SmoothLinearLog, RadialMode.ThresholdLinearLog,
                      })
             {
                 RadialSettings baseline = Make(mode, 1.0);
@@ -145,7 +127,7 @@ namespace Omni.Editor.Manager.Tests
 
             foreach (RadialMode mode in new[]
                      {
-                         RadialMode.SmoothLinearLog, RadialMode.PureLog, RadialMode.ThresholdLinearLog,
+                         RadialMode.SmoothLinearLog, RadialMode.ThresholdLinearLog,
                      })
             {
                 foreach (double m in ms)
@@ -175,7 +157,7 @@ namespace Omni.Editor.Manager.Tests
                 double hugeM = Math.Pow(2.0, 173);
                 foreach (RadialMode mode in new[]
                          {
-                             RadialMode.SmoothLinearLog, RadialMode.PureLog, RadialMode.ThresholdLinearLog,
+                             RadialMode.SmoothLinearLog, RadialMode.ThresholdLinearLog,
                          })
                 {
                     RadialSettings settings = Make(mode, hugeM);
@@ -191,7 +173,7 @@ namespace Omni.Editor.Manager.Tests
                 double tinyM = 1.0e-300;
                 foreach (RadialMode mode in new[]
                          {
-                             RadialMode.SmoothLinearLog, RadialMode.PureLog, RadialMode.ThresholdLinearLog,
+                             RadialMode.SmoothLinearLog, RadialMode.ThresholdLinearLog,
                          })
                 {
                     RadialSettings settings = Make(mode, tinyM);
@@ -215,7 +197,7 @@ namespace Omni.Editor.Manager.Tests
             double mappedNearClip = 0.1;
 
             RadialSettings settings = new RadialSettings(
-                RadialMode.SmoothLinearLog, s, LinearRadius, NearClip, m);
+                RadialMode.SmoothLinearLog, s, LinearRadius, m);
 
             Assert.IsTrue(settings.TryUnmapDistance(mappedNearClip, out double logicalNear));
 

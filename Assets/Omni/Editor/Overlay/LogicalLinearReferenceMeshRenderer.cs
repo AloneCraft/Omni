@@ -172,7 +172,6 @@ namespace Omni.Editor.Overlay
         private static readonly int WarpCamPosId = Shader.PropertyToID("_WarpCamPos");
         private static readonly int WarpSId = Shader.PropertyToID("_WarpS");
         private static readonly int WarpModeId = Shader.PropertyToID("_WarpMode");
-        private static readonly int WarpNearClipId = Shader.PropertyToID("_WarpNearClip");
         private static readonly int WarpLinearRId = Shader.PropertyToID("_WarpLinearR");
         private static readonly int WarpLog2ViewScaleId = Shader.PropertyToID("_WarpLog2ViewScale");
 
@@ -1066,7 +1065,6 @@ namespace Omni.Editor.Overlay
                 material.SetVector(WarpCamPosId, warpCenter);
                 material.SetFloat(WarpSId, (float)curve.RadialScale);
                 material.SetFloat(WarpModeId, (float)(int)curve.Mode);
-                material.SetFloat(WarpNearClipId, (float)curve.NearClip);
                 material.SetFloat(WarpLinearRId, (float)curve.LinearRadius);
                 material.SetFloat(WarpLog2ViewScaleId, (float)curve.Log2ViewScale);
             }
@@ -1246,7 +1244,6 @@ namespace Omni.Editor.Overlay
             material.SetVector(WarpCamPosId, warpCenter);
             material.SetFloat(WarpSId, (float)curve.RadialScale);
             material.SetFloat(WarpModeId, (float)(int)curve.Mode);
-            material.SetFloat(WarpNearClipId, (float)curve.NearClip);
             material.SetFloat(WarpLinearRId, (float)curve.LinearRadius);
             material.SetFloat(WarpLog2ViewScaleId, (float)curve.Log2ViewScale);
 

@@ -43,7 +43,6 @@ namespace ScaleSpace.Render
         private static readonly int s_PosLoId = Shader.PropertyToID("_RadialGlobal_CameraPosLo");
         private static readonly int s_ScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
         private static readonly int s_ModeId  = Shader.PropertyToID("_RadialGlobal_Mode");
-        private static readonly int s_NearId  = Shader.PropertyToID("_RadialGlobal_NearClip");
         private static readonly int s_LinearR = Shader.PropertyToID("_RadialGlobal_LinearRadius");
         private static readonly int s_PrevPosId = Shader.PropertyToID("_RadialGlobal_PrevCameraPos");
         private static readonly int s_Log2ViewScaleId = Shader.PropertyToID("_RadialGlobal_Log2ViewScale");
@@ -651,7 +650,6 @@ namespace ScaleSpace.Render
                     PrevCameraPos = new Vector4(camPos.x, camPos.y, camPos.z, 0f),
                     RadialScale = 1f,
                     Mode = IdentityModeValue,
-                    NearClip = 0.01f,
                     LinearRadius = 10f,
                     Log2ViewScale = 0f, // log2(1) = M=1（無変換）
                 };
@@ -693,7 +691,6 @@ namespace ScaleSpace.Render
                     CameraPosLo = new Vector4(posLo.x, posLo.y, posLo.z, 0f),
                     RadialScale = driver.EffectiveRadialScale,
                     Mode = (float)driver.mode,
-                    NearClip = driver.nearClip,
                     LinearRadius = driver.linearRadius,
                     // driver.EffectiveViewScale（double、2^173級になり得る）を直接floatへ
                     // 落とさない。必ずEffectiveLog2ViewScale経由でfloat化する
@@ -731,7 +728,7 @@ namespace ScaleSpace.Render
             Vector3 warpCenter = new Vector3(
                 parameters.CameraPos.x, parameters.CameraPos.y, parameters.CameraPos.z);
             int curveKey = RadialFarFieldCache.MakeCurveKey(
-                parameters.RadialScale, parameters.Mode, parameters.NearClip,
+                parameters.RadialScale, parameters.Mode,
                 parameters.LinearRadius, parameters.Log2ViewScale);
 
             // beginCameraRendering はカメラ描画の直前に発火するため、ここで書いた
@@ -799,7 +796,6 @@ namespace ScaleSpace.Render
             public Vector4 PrevCameraPos;
             public float RadialScale;
             public float Mode;
-            public float NearClip;
             public float LinearRadius;
             public float Log2ViewScale;
         }
@@ -887,7 +883,6 @@ namespace ScaleSpace.Render
                 instance.SetVector(s_PosLoId, parameters.CameraPosLo);
                 instance.SetFloat(s_ScaleId, parameters.RadialScale);
                 instance.SetFloat(s_ModeId, parameters.Mode);
-                instance.SetFloat(s_NearId, parameters.NearClip);
                 instance.SetFloat(s_LinearR, parameters.LinearRadius);
                 instance.SetVector(s_PrevPosId, parameters.PrevCameraPos);
                 instance.SetFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
@@ -930,7 +925,6 @@ namespace ScaleSpace.Render
             block.SetVector(s_PosLoId, parameters.CameraPosLo);
             block.SetFloat(s_ScaleId, parameters.RadialScale);
             block.SetFloat(s_ModeId, parameters.Mode);
-            block.SetFloat(s_NearId, parameters.NearClip);
             block.SetFloat(s_LinearR, parameters.LinearRadius);
             block.SetVector(s_PrevPosId, parameters.PrevCameraPos);
             block.SetFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
@@ -955,7 +949,6 @@ namespace ScaleSpace.Render
             Shader.SetGlobalVector(s_PosLoId, parameters.CameraPosLo);
             Shader.SetGlobalFloat(s_ScaleId, parameters.RadialScale);
             Shader.SetGlobalFloat(s_ModeId, parameters.Mode);
-            Shader.SetGlobalFloat(s_NearId, parameters.NearClip);
             Shader.SetGlobalFloat(s_LinearR, parameters.LinearRadius);
             Shader.SetGlobalVector(s_PrevPosId, parameters.PrevCameraPos);
             Shader.SetGlobalFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
@@ -1032,7 +1025,7 @@ namespace ScaleSpace.Render
             if (!settings.TryUnmapDistance(camera.nearClipPlane, out double cullNear) ||
                 !settings.TryUnmapDistance(camera.farClipPlane, out double cullFar))
             {
-                // 逆写像できない設定（PureLog の負域など）では、取りこぼしを避けるため
+                // 逆写像できない設定では、取りこぼしを避けるため
                 // 実質カリング無しの広い錐台にします。
                 cullNear = 1.0e-9;
                 cullFar = 1.0e12;
