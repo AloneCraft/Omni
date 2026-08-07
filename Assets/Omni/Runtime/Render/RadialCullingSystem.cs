@@ -54,7 +54,7 @@ namespace ScaleSpace.Render
             if (camera == null || driver == null || camera.orthographic)
                 return;
 
-            ScaleSpaceRadialSettings settings = ScaleSpaceRadialSettings.FromDriver(driver);
+            RadialSettings settings = RadialSettings.FromDriver(driver);
             Vector3 camPos = camera.transform.position;
             float near = camera.nearClipPlane;
             float far = camera.farClipPlane;

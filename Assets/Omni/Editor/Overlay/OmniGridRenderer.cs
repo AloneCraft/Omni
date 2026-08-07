@@ -46,7 +46,7 @@ namespace Omni.Editor.Overlay
 
             bool sceneViewSelf = !state.UseGameCameraAsWarpCenter;
             Transform camT;
-            ScaleSpaceRadialSettings radialSettings;
+            RadialSettings radialSettings;
             bool drawDistorted;
 
             if (sceneViewSelf && state.SceneViewMode == SceneViewWarpMode.Radial)
@@ -69,7 +69,7 @@ namespace Omni.Editor.Overlay
 
                 if (warpCamera != null && warpCamera.TryGetComponent(out RadialCamera driver))
                 {
-                    radialSettings = ScaleSpaceRadialSettings.FromDriver(driver);
+                    radialSettings = RadialSettings.FromDriver(driver);
                     drawDistorted = true;
                 }
                 else
@@ -182,7 +182,7 @@ namespace Omni.Editor.Overlay
         }
 
         private static void DrawGridLines(int axisId, int halfCount, float spacing, float extent,
-            int segments, Transform camT, in ScaleSpaceRadialSettings settings, double3 center,
+            int segments, Transform camT, in RadialSettings settings, double3 center,
             Color color)
         {
             float segLen = extent / segments;
@@ -221,7 +221,7 @@ namespace Omni.Editor.Overlay
         /// ワープは中心からの距離のみに作用します。
         /// </summary>
         private static bool ProjectPoint(double3 logicalPos, Transform camT,
-            in ScaleSpaceRadialSettings settings, out Vector3 worldPos)
+            in RadialSettings settings, out Vector3 worldPos)
         {
             worldPos = Vector3.zero;
             var camPos = new double3(camT.position.x, camT.position.y, camT.position.z);

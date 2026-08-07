@@ -126,10 +126,10 @@ namespace Omni
         /// 付いていない（または無効な）場合は既定のワープ設定を返します。
         /// </para>
         /// </summary>
-        public ScaleSpaceRadialSettings RadialSettings =>
+        public RadialSettings RadialSettings =>
             TryGetComponent(out RadialCamera driver) && driver.enabled
-                ? ScaleSpaceRadialSettings.FromDriver(driver)
-                : ScaleSpaceRadialSettings.Default;
+                ? RadialSettings.FromDriver(driver)
+                : RadialSettings.Default;
 
         /// <summary>
         /// 論理位置をカメラ相対空間へ変換します。

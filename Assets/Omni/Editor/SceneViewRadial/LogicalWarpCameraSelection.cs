@@ -172,12 +172,12 @@ namespace Omni.Editor.SceneViewRadial
         /// いました。自己中心モードのカーブ解決はこのメソッドだけに限定してください。
         /// </para>
         /// </summary>
-        public static ScaleSpaceRadialSettings ResolveSceneViewCurve(OmniViewState state)
+        public static RadialSettings ResolveSceneViewCurve(OmniViewState state)
         {
             Camera priority = LogicalActiveCameraResolver.Resolve();
             if (priority != null && priority.TryGetComponent(out RadialCamera driver) && driver.enabled)
             {
-                return ScaleSpaceRadialSettings.FromDriver(driver);
+                return RadialSettings.FromDriver(driver);
             }
 
             return OmniEditorSettings.instance.DefaultRadialSettings;

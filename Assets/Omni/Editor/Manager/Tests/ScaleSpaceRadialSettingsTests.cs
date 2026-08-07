@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// <see cref="ScaleSpaceRadialSettings"/> の View Scale (M) 写像テストです。
+    /// <see cref="RadialSettings"/> の View Scale (M) 写像テストです。
     /// <para>
     /// 中心的な回帰対象は「Mを対数の内側（x = d*M または d/V）ではなく外側
     /// （mappedDist = M * curve(d)）へ適用すること」です。内側へ入れると、Mを変えるたびに
@@ -20,13 +20,13 @@ namespace Omni.Editor.Manager.Tests
         private const double LinearRadius = 10.0;
         private const double NearClip = 0.01;
 
-        private static ScaleSpaceRadialSettings Make(RadialMode mode, double viewScale)
+        private static RadialSettings Make(RadialMode mode, double viewScale)
         {
             double radialScale = mode == RadialMode.ThresholdLinearLog
-                ? ScaleSpaceRadialSettings.SeamlessRadialScale(LinearRadius)
-                : ScaleSpaceRadialSettings.DefaultRadialScale;
+                ? RadialSettings.SeamlessRadialScale(LinearRadius)
+                : RadialSettings.DefaultRadialScale;
 
-            return new ScaleSpaceRadialSettings(mode, radialScale, LinearRadius, NearClip, viewScale);
+            return new RadialSettings(mode, radialScale, LinearRadius, NearClip, viewScale);
         }
 
         [Test]
@@ -40,12 +40,12 @@ namespace Omni.Editor.Manager.Tests
                 // （＝境界の位置そのものがMに応じてズレていないこと）を検証する。
                 foreach (double d in distances)
                 {
-                    ScaleSpaceRadialSettings baseline = Make(RadialMode.ThresholdLinearLog, 1.0);
+                    RadialSettings baseline = Make(RadialMode.ThresholdLinearLog, 1.0);
                     baseline.TryMapDistance(d, out double baselineMapped);
 
                     foreach (double m in viewScales)
                     {
-                        ScaleSpaceRadialSettings scaled = Make(RadialMode.ThresholdLinearLog, m);
+                        RadialSettings scaled = Make(RadialMode.ThresholdLinearLog, m);
                         Assert.IsTrue(scaled.TryMapDistance(d, out double mapped), $"d={d} M={m}");
                         Assert.AreEqual(baselineMapped * m, mapped, Math.Max(1e-6, Math.Abs(baselineMapped * m) * 1e-6),
                             $"d={d} M={m}: 境界付近の写像がM-outsideの不変量を満たしません。");
@@ -57,12 +57,12 @@ namespace Omni.Editor.Manager.Tests
                 double[] pureLogDistances = { NearClip * 0.9999, NearClip * 1.0001, 1.0 };
                 foreach (double d in pureLogDistances)
                 {
-                    ScaleSpaceRadialSettings baseline = Make(RadialMode.PureLog, 1.0);
+                    RadialSettings baseline = Make(RadialMode.PureLog, 1.0);
                     baseline.TryMapDistance(d, out double baselineMapped);
 
                     foreach (double m in viewScales)
                     {
-                        ScaleSpaceRadialSettings scaled = Make(RadialMode.PureLog, m);
+                        RadialSettings scaled = Make(RadialMode.PureLog, m);
                         Assert.IsTrue(scaled.TryMapDistance(d, out double mapped), $"d={d} M={m}");
                         Assert.AreEqual(baselineMapped * m, mapped, Math.Max(1e-6, Math.Abs(baselineMapped * m) * 1e-6),
                             $"d={d} M={m}: PureLogの写像がM-outsideの不変量を満たしません。");
@@ -72,15 +72,15 @@ namespace Omni.Editor.Manager.Tests
             {
                 // SmoothLinearLog: 明確な境界は持たないが、原点近傍(線形近似域)と
                 // 遠方(対数域)の双方で同じ不変量が成り立つことを検証する。
-                double[] smoothDistances = { 0.001, ScaleSpaceRadialSettings.DefaultRadialScale * 100.0 };
+                double[] smoothDistances = { 0.001, RadialSettings.DefaultRadialScale * 100.0 };
                 foreach (double d in smoothDistances)
                 {
-                    ScaleSpaceRadialSettings baseline = Make(RadialMode.SmoothLinearLog, 1.0);
+                    RadialSettings baseline = Make(RadialMode.SmoothLinearLog, 1.0);
                     baseline.TryMapDistance(d, out double baselineMapped);
 
                     foreach (double m in viewScales)
                     {
-                        ScaleSpaceRadialSettings scaled = Make(RadialMode.SmoothLinearLog, m);
+                        RadialSettings scaled = Make(RadialMode.SmoothLinearLog, m);
                         Assert.IsTrue(scaled.TryMapDistance(d, out double mapped), $"d={d} M={m}");
                         Assert.AreEqual(baselineMapped * m, mapped, Math.Max(1e-6, Math.Abs(baselineMapped * m) * 1e-6),
                             $"d={d} M={m}: SmoothLinearLogの写像がM-outsideの不変量を満たしません。");
@@ -94,14 +94,14 @@ namespace Omni.Editor.Manager.Tests
         {
             // M=1のとき、ThresholdLinearLogの線形域はd自身、対数域はR+S*log2(d/R)と一致する
             // （M-outside化前のM=1挙動と数式的に同一であることの直接確認）。
-            ScaleSpaceRadialSettings settings = Make(RadialMode.ThresholdLinearLog, 1.0);
+            RadialSettings settings = Make(RadialMode.ThresholdLinearLog, 1.0);
 
             settings.TryMapDistance(5.0, out double linear);
             Assert.AreEqual(5.0, linear, 1e-9);
 
             double far = 40.0;
             settings.TryMapDistance(far, out double log);
-            double s = ScaleSpaceRadialSettings.SeamlessRadialScale(LinearRadius);
+            double s = RadialSettings.SeamlessRadialScale(LinearRadius);
             double expected = LinearRadius + s * (Math.Log(far / LinearRadius) / Math.Log(2.0));
             Assert.AreEqual(expected, log, 1e-6);
         }
@@ -117,7 +117,7 @@ namespace Omni.Editor.Manager.Tests
                          RadialMode.SmoothLinearLog, RadialMode.PureLog, RadialMode.ThresholdLinearLog,
                      })
             {
-                ScaleSpaceRadialSettings baseline = Make(mode, 1.0);
+                RadialSettings baseline = Make(mode, 1.0);
                 foreach (double d in distances)
                 {
                     if (!baseline.TryMapDistance(d, out double baselineMapped))
@@ -127,7 +127,7 @@ namespace Omni.Editor.Manager.Tests
 
                     foreach (double m in ms)
                     {
-                        ScaleSpaceRadialSettings scaled = Make(mode, m);
+                        RadialSettings scaled = Make(mode, m);
                         Assert.IsTrue(scaled.TryMapDistance(d, out double mapped), $"{mode} d={d} M={m}");
                         Assert.AreEqual(baselineMapped * m, mapped,
                             Math.Max(1e-9, Math.Abs(baselineMapped * m) * 1e-6),
@@ -150,7 +150,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 foreach (double m in ms)
                 {
-                    ScaleSpaceRadialSettings settings = Make(mode, m);
+                    RadialSettings settings = Make(mode, m);
                     foreach (double d in distances)
                     {
                         if (!settings.TryMapDistance(d, out double mapped))
@@ -178,7 +178,7 @@ namespace Omni.Editor.Manager.Tests
                              RadialMode.SmoothLinearLog, RadialMode.PureLog, RadialMode.ThresholdLinearLog,
                          })
                 {
-                    ScaleSpaceRadialSettings settings = Make(mode, hugeM);
+                    RadialSettings settings = Make(mode, hugeM);
                     bool ok = settings.TryMap(new double3(1.0, 0.0, 0.0), out double3 mapped);
                     if (ok)
                     {
@@ -194,7 +194,7 @@ namespace Omni.Editor.Manager.Tests
                              RadialMode.SmoothLinearLog, RadialMode.PureLog, RadialMode.ThresholdLinearLog,
                          })
                 {
-                    ScaleSpaceRadialSettings settings = Make(mode, tinyM);
+                    RadialSettings settings = Make(mode, tinyM);
                     bool ok = settings.TryMap(new double3(1.0, 0.0, 0.0), out double3 mapped);
                     if (ok)
                     {
@@ -210,11 +210,11 @@ namespace Omni.Editor.Manager.Tests
             // logicalNearClip = S * (2^(nearClip / (M * S)) - 1)
             // （自然対数版 S*(exp(x)-1) を、本実装のlog2ベースに合わせて底2へ変形したもの。
             // ln版のexpは、引数へln2を掛けたexp(ln2*x) = 2^xで置き換えられる。）
-            double s = ScaleSpaceRadialSettings.DefaultRadialScale;
+            double s = RadialSettings.DefaultRadialScale;
             double m = 1000.0;
             double mappedNearClip = 0.1;
 
-            ScaleSpaceRadialSettings settings = new ScaleSpaceRadialSettings(
+            RadialSettings settings = new RadialSettings(
                 RadialMode.SmoothLinearLog, s, LinearRadius, NearClip, m);
 
             Assert.IsTrue(settings.TryUnmapDistance(mappedNearClip, out double logicalNear));
@@ -226,10 +226,10 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryGetScaleFactor_OriginLimit_ScalesWithViewScale()
         {
-            ScaleSpaceRadialSettings baseline = Make(RadialMode.ThresholdLinearLog, 1.0);
+            RadialSettings baseline = Make(RadialMode.ThresholdLinearLog, 1.0);
             baseline.TryGetScaleFactor(0.0, out double baselineFactor);
 
-            ScaleSpaceRadialSettings scaled = Make(RadialMode.ThresholdLinearLog, 10.0);
+            RadialSettings scaled = Make(RadialMode.ThresholdLinearLog, 10.0);
             scaled.TryGetScaleFactor(0.0, out double scaledFactor);
 
             Assert.AreEqual(baselineFactor * 10.0, scaledFactor, 1e-9);
@@ -247,10 +247,10 @@ namespace Omni.Editor.Manager.Tests
 
                 {
                     // 通常範囲のMでの往復は誤差なく一致する。
-                    ScaleSpaceRadialSettings original = Make(RadialMode.ThresholdLinearLog, 5.0);
+                    RadialSettings original = Make(RadialMode.ThresholdLinearLog, 5.0);
                     Assert.IsTrue(original.ApplyTo(driver));
 
-                    ScaleSpaceRadialSettings roundTripped = ScaleSpaceRadialSettings.FromDriver(driver);
+                    RadialSettings roundTripped = RadialSettings.FromDriver(driver);
                     Assert.AreEqual(original.ViewScale, roundTripped.ViewScale, 1e-4);
                     Assert.AreEqual(ViewScaleMode.Manual, driver.viewScaleMode);
                 }
@@ -258,11 +258,11 @@ namespace Omni.Editor.Manager.Tests
                     // FromFractionalBits由来の極端なM（2^173）をApplyToしても、NaN/Infinityにならず
                     // 有限値へ安全にクランプされること。
                     double hugeM = Math.Pow(2.0, 173);
-                    ScaleSpaceRadialSettings extreme = Make(RadialMode.ThresholdLinearLog, hugeM);
+                    RadialSettings extreme = Make(RadialMode.ThresholdLinearLog, hugeM);
                     Assert.IsTrue(extreme.ApplyTo(driver));
 
-                    Assert.IsFalse(float.IsNaN(driver.viewScale) || float.IsInfinity(driver.viewScale));
-                    Assert.Greater(driver.viewScale, 0f);
+                    Assert.IsFalse(float.IsNaN(driver.nearClipScale) || float.IsInfinity(driver.nearClipScale));
+                    Assert.Greater(driver.nearClipScale, 0f);
                 }
             }
             finally
@@ -274,7 +274,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Log2ViewScale_MatchesLogOfViewScale()
         {
-            ScaleSpaceRadialSettings settings = Make(RadialMode.ThresholdLinearLog, 1024.0);
+            RadialSettings settings = Make(RadialMode.ThresholdLinearLog, 1024.0);
             Assert.AreEqual(10.0, settings.Log2ViewScale, 1e-9);
         }
     }

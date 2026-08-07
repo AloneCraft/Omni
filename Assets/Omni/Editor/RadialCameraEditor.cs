@@ -37,7 +37,7 @@ namespace Omni.Editor
         private SerializedProperty m_OctaveStep;
         private SerializedProperty m_LinearRadius;
         private SerializedProperty m_NearClip;
-        private SerializedProperty m_ViewScale;
+        private SerializedProperty m_NearClipScale;
         private SerializedProperty m_ViewScaleMode;
         private SerializedProperty m_TargetRenderSizeMode;
         private SerializedProperty m_TargetRenderMetersPerQuantum;
@@ -61,9 +61,10 @@ namespace Omni.Editor
             "Near Clip",
             "Pure Logの対数計算に使用する最小距離です。この値未満の距離は、この値まで切り上げられます。");
 
-        private static readonly GUIContent k_ViewScale = new GUIContent(
-            "View Scale (M)",
-            "最終的な描画距離に直接掛かる倍率です。1で無変換。大きいほど近傍が拡大されます。");
+        private static readonly GUIContent k_NearClipScale = new GUIContent(
+            "Near Clip Scale",
+            "Camera の Near Clip 距離に掛けると、その面が表す実際の(論理)距離になります。" +
+            "小さいほど近傍が拡大されます（M = 1 / この値）。1で無変換。");
 
         private static readonly GUIContent k_AutoRadialScale = new GUIContent(
             "Auto Radial Scale",
@@ -97,7 +98,7 @@ namespace Omni.Editor
             m_OctaveStep = serializedObject.FindProperty("octaveStep");
             m_LinearRadius = serializedObject.FindProperty("linearRadius");
             m_NearClip = serializedObject.FindProperty("nearClip");
-            m_ViewScale = serializedObject.FindProperty("viewScale");
+            m_NearClipScale = serializedObject.FindProperty("nearClipScale");
             m_ViewScaleMode = serializedObject.FindProperty("viewScaleMode");
             m_TargetRenderSizeMode = serializedObject.FindProperty("targetRenderSizeMode");
             m_TargetRenderMetersPerQuantum = serializedObject.FindProperty("targetRenderMetersPerQuantum");
@@ -196,7 +197,7 @@ namespace Omni.Editor
                     {
                         float derived = m_LinearRadius.hasMultipleDifferentValues
                             ? 0f
-                            : (float)ScaleSpaceRadialSettings.SeamlessRadialScale(m_LinearRadius.floatValue);
+                            : (float)RadialSettings.SeamlessRadialScale(m_LinearRadius.floatValue);
                         EditorGUILayout.FloatField(k_DerivedOctaveStep, derived);
                     }
                 }
@@ -267,19 +268,19 @@ namespace Omni.Editor
 
             if (mixedViewScaleMode)
             {
-                EditorGUILayout.PropertyField(m_ViewScale, k_ViewScale);
+                EditorGUILayout.PropertyField(m_NearClipScale, k_NearClipScale);
                 EditorGUILayout.PropertyField(m_TargetRenderSizeMode, k_TargetRenderSizeMode);
                 EditorGUILayout.PropertyField(m_TargetRenderMetersPerQuantum, k_TargetRenderMetersPerQuantum);
                 EditorGUILayout.PropertyField(m_NearClipMultiplier, k_NearClipMultiplier);
             }
             else if (viewScaleMode == ViewScaleMode.Manual)
             {
-                EditorGUILayout.PropertyField(m_ViewScale, k_ViewScale);
-                if (!m_ViewScale.hasMultipleDifferentValues)
+                EditorGUILayout.PropertyField(m_NearClipScale, k_NearClipScale);
+                if (!m_NearClipScale.hasMultipleDifferentValues)
                 {
-                    DrawMiniHint("最終的な描画距離に直接掛かる倍率Mを手動で指定します。1で無変換です。");
+                    DrawMiniHint("Near Clip距離に掛けると実際の(論理)距離になる値を指定します。M = 1/この値。1で無変換です。");
                 }
-                WarnIfNotPositive(m_ViewScale, "View Scale");
+                WarnIfNotPositive(m_NearClipScale, "Near Clip Scale");
             }
             else // FromFractionalBits
             {
@@ -343,7 +344,7 @@ namespace Omni.Editor
                 EditorGUILayout.LabelField(
                     "Camera Near Clip", camera != null ? FormatMeters(camera.nearClipPlane) : "-");
 
-                ScaleSpaceRadialSettings settings = ScaleSpaceRadialSettings.FromDriver(driver);
+                RadialSettings settings = RadialSettings.FromDriver(driver);
                 if (camera != null && settings.TryUnmapDistance(camera.nearClipPlane, out double logicalNear))
                 {
                     EditorGUILayout.LabelField("Logical Near Clip", FormatMeters(logicalNear));

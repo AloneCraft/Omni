@@ -473,7 +473,7 @@ namespace Omni.Editor.Overlay
                 }
 
                 return $"中心 = {priority.name}（depth {priority.depth:G4}）\n"
-                    + FormatCurveLine(ScaleSpaceRadialSettings.FromDriver(activeDriver));
+                    + FormatCurveLine(RadialSettings.FromDriver(activeDriver));
             }
 
             if (state != null && state.SceneViewMode == SceneViewWarpMode.Unity)
@@ -556,7 +556,7 @@ namespace Omni.Editor.Overlay
             element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
-        private static string FormatCurveLine(in ScaleSpaceRadialSettings settings)
+        private static string FormatCurveLine(in RadialSettings settings)
         {
             string text = $"Curve: {settings.Mode}  S={settings.RadialScale:G6}";
             if (settings.Mode == RadialMode.ThresholdLinearLog)

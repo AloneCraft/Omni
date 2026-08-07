@@ -14,7 +14,7 @@ namespace Omni
     /// CPU側の写像は <see cref="ScaleProjectionMath"/> の既存実装へ委譲します。
     /// </summary>
     [Serializable]
-    public struct ScaleSpaceRadialSettings : IEquatable<ScaleSpaceRadialSettings>
+    public struct RadialSettings : IEquatable<RadialSettings>
     {
         /// <summary>SceneView Radial編集で既定とするモードです。近傍が1:1になるThresholdLinearLogを使います。</summary>
         public const RadialMode DefaultMode = RadialMode.ThresholdLinearLog;
@@ -64,7 +64,7 @@ namespace Omni
         /// <param name="linearRadius">正で有限な線形半径R（描画単位。ThresholdLinearLogのみ使用）。</param>
         /// <param name="nearClip">正で有限な最小距離（描画単位。PureLogのみ使用）。</param>
         /// <param name="viewScale">正で有限な、最終的な描画距離に直接掛かる倍率（M）。既定は1。</param>
-        public ScaleSpaceRadialSettings(
+        public RadialSettings(
             RadialMode mode,
             double radialScale,
             double linearRadius,
@@ -79,7 +79,7 @@ namespace Omni
         }
 
         /// <summary>SceneView Radial編集の既定設定です。</summary>
-        public static ScaleSpaceRadialSettings Default => new(
+        public static RadialSettings Default => new(
             DefaultMode,
             DefaultRadialScale,
             DefaultLinearRadius,
@@ -374,11 +374,12 @@ namespace Omni
             // 同じ理由でViewScaleの自動導出（Fractional Bits由来）も解除します。
             driver.viewScaleMode = ViewScaleMode.Manual;
 
+            // RadialCamera側はMではなくその逆数（nearClipScale）で保持するため、ここで反転します。
             // ViewScale（M）はFractional Bits由来だと2^173級になり得るため、floatへ直接
             // castするとInfinityになり得ます（禁止事項）。ここはEditor用のドライバへの転写に
             // 限った経路（実際の描画精度には影響しない）なので、有限なfloat域へ安全にクランプ
-            // してから書き込みます。
-            driver.viewScale = ToSafeFloat(ViewScale);
+            // してから書き込みます（Mが極端に大きい場合は逆数が極小になり、下限側でクランプされます）。
+            driver.nearClipScale = ToSafeFloat(1.0 / ViewScale);
             return true;
         }
 
@@ -402,7 +403,7 @@ namespace Omni
         /// </summary>
         /// <param name="driver">取り込み元のドライバ。nullの場合は既定値を返します。</param>
         /// <returns>取り込んだ設定。</returns>
-        public static ScaleSpaceRadialSettings FromDriver(RadialCamera driver)
+        public static RadialSettings FromDriver(RadialCamera driver)
         {
             if (driver == null)
             {
@@ -410,7 +411,7 @@ namespace Omni
             }
 
             // 自動導出が有効なら描画と同じ実効値を取り込み、CPU側の写像とカーブを一致させます。
-            return new ScaleSpaceRadialSettings(
+            return new RadialSettings(
                 driver.mode,
                 driver.EffectiveRadialScale,
                 driver.linearRadius,
@@ -419,7 +420,7 @@ namespace Omni
         }
 
         /// <inheritdoc />
-        public bool Equals(ScaleSpaceRadialSettings other)
+        public bool Equals(RadialSettings other)
         {
             return Mode == other.Mode &&
                 RadialScale.Equals(other.RadialScale) &&
@@ -431,7 +432,7 @@ namespace Omni
         /// <inheritdoc />
         public override bool Equals(object obj)
         {
-            return obj is ScaleSpaceRadialSettings other && Equals(other);
+            return obj is RadialSettings other && Equals(other);
         }
 
         /// <inheritdoc />

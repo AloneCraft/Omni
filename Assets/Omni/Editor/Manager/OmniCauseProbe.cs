@@ -159,7 +159,7 @@ namespace Omni.Editor.Manager
 
                 // ThresholdLogを極端な設定にして、頂点変形が実行されれば必ず差が出る状態にする。
                 radialCamera.enabled = true;
-                radialCamera.viewScale = 1f;
+                radialCamera.nearClipScale = 1f;
                 radialCamera.mode = RadialMode.ThresholdLinearLog;
                 radialCamera.octaveStep = 0.25f;
                 radialCamera.linearRadius = 0.1f;

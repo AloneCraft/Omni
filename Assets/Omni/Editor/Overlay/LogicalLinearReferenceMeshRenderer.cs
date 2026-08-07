@@ -290,7 +290,7 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            if (!TryResolveCurve(state, out Camera warpCamera, out ScaleSpaceRadialSettings curve))
+            if (!TryResolveCurve(state, out Camera warpCamera, out RadialSettings curve))
             {
                 s_StatsValid = false;
                 RemoveAllProxiesAndRestoreRenderers();
@@ -362,7 +362,7 @@ namespace Omni.Editor.Overlay
         /// 失われます。
         /// </remarks>
         private static bool TryResolveCurve(
-            OmniViewState state, out Camera warpCamera, out ScaleSpaceRadialSettings curve)
+            OmniViewState state, out Camera warpCamera, out RadialSettings curve)
         {
             curve = default;
             warpCamera = LogicalWarpCameraSelection.Resolve(state);
@@ -376,7 +376,7 @@ namespace Omni.Editor.Overlay
                 return false;
             }
 
-            curve = ScaleSpaceRadialSettings.FromDriver(driver);
+            curve = RadialSettings.FromDriver(driver);
             return true;
         }
 
@@ -386,7 +386,7 @@ namespace Omni.Editor.Overlay
             OmniViewState state,
             Camera warpCamera,
             SceneView sceneView,
-            in ScaleSpaceRadialSettings curve,
+            in RadialSettings curve,
             ref int linesDrawn)
         {
             Vector3 warpCenter = warpCamera.transform.position;
@@ -522,7 +522,7 @@ namespace Omni.Editor.Overlay
         private static bool IsVisibleEitherWay(
             in Bounds source,
             Vector3 warpCenter,
-            in ScaleSpaceRadialSettings curve,
+            in RadialSettings curve,
             Vector3 viewPosition,
             out float sqrDistance)
         {
@@ -560,7 +560,7 @@ namespace Omni.Editor.Overlay
         private static bool TryGetWarpedBounds(
             in Bounds source,
             Vector3 warpCenter,
-            in ScaleSpaceRadialSettings curve,
+            in RadialSettings curve,
             out Bounds warped)
         {
             var relative = new double3(
@@ -594,7 +594,7 @@ namespace Omni.Editor.Overlay
         private static bool TryDrawTarget(
             in ComparisonTarget target,
             Vector3 warpCenter,
-            in ScaleSpaceRadialSettings curve,
+            in RadialSettings curve,
             OmniViewState state,
             Color connectorColor,
             ref int linesDrawn,
@@ -827,12 +827,12 @@ namespace Omni.Editor.Overlay
         /// </summary>
         /// <remarks>
         /// <b>Unity Transform の位置がそのまま「ワープ前」の真の座標</b>です。
-        /// 「ワープ後」は GPU が使うのと同じカーブ（<see cref="ScaleSpaceRadialSettings.TryMap"/>）を
+        /// 「ワープ後」は GPU が使うのと同じカーブ（<see cref="RadialSettings.TryMap"/>）を
         /// CPU で頂点ごとに適用して求めます。したがって Radial 側は GPU が描く実物と
         /// 重なるはずで、重なること自体が CPU/GPU の式が一致している検証になります。
         /// </remarks>
         private static void FillVertexPairs(
-            in ComparisonTarget target, Vector3 warpCenter, in ScaleSpaceRadialSettings curve)
+            in ComparisonTarget target, Vector3 warpCenter, in RadialSettings curve)
         {
             Vector3[] localVertices = target.LocalVertices;
             Matrix4x4 localToWorld = target.LocalToWorld;
@@ -859,7 +859,7 @@ namespace Omni.Editor.Overlay
             bool isSelected,
             bool hasVertexData,
             Vector3 warpCenter,
-            in ScaleSpaceRadialSettings curve,
+            in RadialSettings curve,
             Color connectorColor,
             ref int linesDrawn)
         {
@@ -887,7 +887,7 @@ namespace Omni.Editor.Overlay
             bool isSelected,
             bool hasVertexData,
             Vector3 warpCenter,
-            in ScaleSpaceRadialSettings curve)
+            in RadialSettings curve)
         {
             if (mode == OmniMeshDisplayMode.None)
             {
@@ -1046,7 +1046,7 @@ namespace Omni.Editor.Overlay
             MeshSide side,
             Color color,
             Vector3 warpCenter,
-            in ScaleSpaceRadialSettings curve)
+            in RadialSettings curve)
         {
             Mesh mesh = target.OriginalMesh;
             if (mesh == null || mesh.vertexCount == 0)
@@ -1219,7 +1219,7 @@ namespace Omni.Editor.Overlay
         private static void DrawConnectionWiresGpu(
             in ComparisonTarget target,
             Vector3 warpCenter,
-            in ScaleSpaceRadialSettings curve,
+            in RadialSettings curve,
             Color connectorColor)
         {
             Mesh mesh = target.OriginalMesh;

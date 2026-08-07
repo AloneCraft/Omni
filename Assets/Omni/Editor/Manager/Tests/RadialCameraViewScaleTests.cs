@@ -35,12 +35,32 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void EffectiveViewScale_ManualMode_ReturnsFieldValueDirectly()
+        public void EffectiveViewScale_ManualMode_ReturnsReciprocalOfNearClipScale()
         {
             m_Driver.viewScaleMode = ViewScaleMode.Manual;
-            m_Driver.viewScale = 42f;
+            m_Driver.nearClipScale = 0.25f;
 
-            Assert.AreEqual(42.0, m_Driver.EffectiveViewScale, 1e-6);
+            Assert.AreEqual(4.0, m_Driver.EffectiveViewScale, 1e-6);
+        }
+
+        [Test]
+        public void EffectiveViewScale_ManualMode_ExtremeNearClipScale_NeverNaNOrInfinity()
+        {
+            m_Driver.viewScaleMode = ViewScaleMode.Manual;
+
+            m_Driver.nearClipScale = 1e-30f;
+            double mLarge = m_Driver.EffectiveViewScale;
+            double log2MLarge = m_Driver.EffectiveLog2ViewScale;
+            Assert.IsFalse(double.IsNaN(mLarge) || double.IsInfinity(mLarge), "nearClipScaleが極小のときEffectiveViewScaleがNaN/Infinityです。");
+            Assert.IsFalse(double.IsNaN(log2MLarge) || double.IsInfinity(log2MLarge), "nearClipScaleが極小のときEffectiveLog2ViewScaleがNaN/Infinityです。");
+            Assert.Greater(mLarge, 0.0);
+
+            m_Driver.nearClipScale = float.MaxValue;
+            double mSmall = m_Driver.EffectiveViewScale;
+            double log2MSmall = m_Driver.EffectiveLog2ViewScale;
+            Assert.IsFalse(double.IsNaN(mSmall) || double.IsInfinity(mSmall), "nearClipScaleが極大のときEffectiveViewScaleがNaN/Infinityです。");
+            Assert.IsFalse(double.IsNaN(log2MSmall) || double.IsInfinity(log2MSmall), "nearClipScaleが極大のときEffectiveLog2ViewScaleがNaN/Infinityです。");
+            Assert.Greater(mSmall, 0.0);
         }
 
         [Test]

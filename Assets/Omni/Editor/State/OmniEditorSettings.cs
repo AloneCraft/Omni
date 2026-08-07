@@ -33,8 +33,8 @@ namespace Omni.Editor.State
         private bool m_DefaultDistortionGuides;
 
         [SerializeField]
-        private ScaleSpaceRadialSettings m_DefaultRadialSettings =
-            ScaleSpaceRadialSettings.Default;
+        private RadialSettings m_DefaultRadialSettings =
+            RadialSettings.Default;
 
         // Scale 固定小数点の構成。実際にコードへ効くのは ScalePrecision.Generated.cs の方で、
         // ここに持つのは「UI が編集中の値」。Apply を押して初めて生成・再コンパイルされる。
@@ -132,7 +132,7 @@ namespace Omni.Editor.State
         /// シーンに<see cref="ScaleSpaceSceneViewRadialConfig"/>が無いときに使う
         /// SceneView Radialのカーブ設定です。
         /// </summary>
-        internal ScaleSpaceRadialSettings DefaultRadialSettings
+        internal RadialSettings DefaultRadialSettings
         {
             get => m_DefaultRadialSettings;
             set

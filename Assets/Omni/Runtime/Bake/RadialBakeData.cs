@@ -12,7 +12,7 @@ namespace Omni.Bake
     public sealed class RadialBakeData : ScriptableObject
     {
         [SerializeField] private string m_SceneGuid;
-        [SerializeField] private Omni.ScaleSpaceRadialSettings m_BakedSettings;
+        [SerializeField] private Omni.RadialSettings m_BakedSettings;
         [SerializeField] private Bounds m_CameraRegion;
         [SerializeField] private string m_SceneContentHash;
         [SerializeField] private RadialBakeEntry[] m_Entries = Array.Empty<RadialBakeEntry>();
@@ -22,7 +22,7 @@ namespace Omni.Bake
         public string SceneGuid => m_SceneGuid;
 
         /// <summary>ベイク時点でのワープ設定です。RadialCameraの現在値と比較して陳腐化を検出します。</summary>
-        public Omni.ScaleSpaceRadialSettings BakedSettings => m_BakedSettings;
+        public Omni.RadialSettings BakedSettings => m_BakedSettings;
 
         /// <summary>ベイク時に想定したカメラ可動範囲（入力）です。</summary>
         public Bounds CameraRegion => m_CameraRegion;
@@ -39,7 +39,7 @@ namespace Omni.Bake
         /// <summary>ベイク結果を設定します。RadialBaker からのみ呼ばれる想定です。</summary>
         public void SetData(
             string sceneGuid,
-            Omni.ScaleSpaceRadialSettings bakedSettings,
+            Omni.RadialSettings bakedSettings,
             Bounds cameraRegion,
             string sceneContentHash,
             RadialBakeEntry[] entries,

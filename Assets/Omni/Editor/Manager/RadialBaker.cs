@@ -102,7 +102,7 @@ namespace Omni.Editor.Manager
                 return null;
             }
 
-            ScaleSpaceRadialSettings settings = ScaleSpaceRadialSettings.FromDriver(driver);
+            RadialSettings settings = RadialSettings.FromDriver(driver);
 
             List<Renderer> renderers = CollectSceneTargets(scene);
             renderers.Sort((a, b) =>
@@ -134,7 +134,7 @@ namespace Omni.Editor.Manager
         // ── エントリ構築 ──────────────────────────────────
 
         private static RadialBakeEntry[] BuildEntries(
-            List<Renderer> renderers, ScaleSpaceRadialSettings settings, Bounds region)
+            List<Renderer> renderers, RadialSettings settings, Bounds region)
         {
             float characteristicScale = Mathf.Max((float)settings.LinearRadius, (float)settings.RadialScale);
             float farFieldThreshold = DefaultFarFieldFactor * characteristicScale;
@@ -428,7 +428,7 @@ namespace Omni.Editor.Manager
 
             RadialBakeData data = binding.Data;
 
-            ScaleSpaceRadialSettings currentSettings = ScaleSpaceRadialSettings.FromDriver(driver);
+            RadialSettings currentSettings = RadialSettings.FromDriver(driver);
             if (!currentSettings.Equals(data.BakedSettings))
             {
                 reason = "現在の RadialCamera 設定と一致しません。";

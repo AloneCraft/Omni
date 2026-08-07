@@ -616,7 +616,7 @@ namespace Omni
         /// </summary>
         /// <param name="anchorWorld">ワープ中心の論理ワールド位置。</param>
         /// <param name="settings">ワープカーブの設定。</param>
-        internal bool SyncUnityTransformRadial(double3 anchorWorld, in ScaleSpaceRadialSettings settings)
+        internal bool SyncUnityTransformRadial(double3 anchorWorld, in RadialSettings settings)
         {
             if (!IsFinite(anchorWorld) ||
                 !TryGetWorldLogical(out double3 worldPos, out quaternion worldRot, out double worldScale))

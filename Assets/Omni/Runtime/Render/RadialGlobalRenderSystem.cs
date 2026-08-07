@@ -1027,7 +1027,7 @@ namespace ScaleSpace.Render
                 return;
             }
 
-            ScaleSpaceRadialSettings settings = ScaleSpaceRadialSettings.FromDriver(driver);
+            RadialSettings settings = RadialSettings.FromDriver(driver);
 
             if (!settings.TryUnmapDistance(camera.nearClipPlane, out double cullNear) ||
                 !settings.TryUnmapDistance(camera.farClipPlane, out double cullFar))

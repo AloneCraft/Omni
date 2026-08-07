@@ -33,7 +33,7 @@ namespace Omni.Editor.SceneViewRadial
         internal static RadialCamera Current => s_Driver;
 
         internal static RadialCamera Update(
-            Vector3 worldPosition, float nearClipPlane, in ScaleSpaceRadialSettings settings)
+            Vector3 worldPosition, float nearClipPlane, in RadialSettings settings)
         {
             EnsureCreated();
             if (s_Driver == null) return null;
