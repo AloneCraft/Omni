@@ -5,7 +5,11 @@ using UnityEditor;
 
 [ExecuteAlways]public class CreateShpere : MonoBehaviour{
     private const float GrowthRatio=2f;
-    private const float InitialScale=2.0f;
+    private const float mm=1000;
+    private const float um=mm*1000;
+    private const float nm=um*1000;
+    private const float pm=nm*1000;
+    private const float InitialMeter=1f/mm;
 
     [SerializeField] private Material Material;
     [SerializeField] private int Count=20;
@@ -48,7 +52,7 @@ using UnityEditor;
 #endif
             }
         }
-        var Scale=InitialScale;
+        var Scale=InitialMeter;
         var z=3f;
         for(var a=0;a<this.Count;a++){
             var Sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -70,7 +74,7 @@ using UnityEditor;
     /// </summary>
     private void ApplyTangentTilt(){
         float limitRatio=Mathf.Clamp(
-            InitialScale*(GrowthRatio-1f)/(2f*(InitialScale+1f)),-1f,1f);
+            InitialMeter*(GrowthRatio-1f)/(2f*(InitialMeter+1f)),-1f,1f);
         float theta=Mathf.Asin(limitRatio);
 
         var tangentDir=new Vector3(0f,Mathf.Sin(theta),Mathf.Cos(theta));

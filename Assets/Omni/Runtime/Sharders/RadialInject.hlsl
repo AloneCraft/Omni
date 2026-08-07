@@ -5,47 +5,35 @@
 //
 // include 位置: URP の Core.hlsl（SpaceTransforms.hlsl を含む）を include した後に置くこと。
 //
-// ── なぜ _RadialGlobal_* を CBUFFER の外（plain global）に置くか ──
+// ── なぜ _RadialGlobal_* を専用CBUFFER（UnityPerMaterialではない）に置くか ──
 // これらは RadialGlobalRenderSystem がカメラごとに MaterialPropertyBlock で書き込みます。
-// MPB を持つ Renderer はそもそも SRP Batcher のバッチから外れるため、UnityPerMaterial へ
-// 混ぜ込む必要がありません。plain global にしておくと、フォーク先が本家 LitInput.hlsl 等を
-// そのまま使え（UnityPerMaterial に手を入れない）、include 1 本で完結します。
-// ※ 既存の RadialGlobal.shader は歴史的経緯で RadialGlobalInput.hlsl の UnityPerMaterial 内に
-//    同名 uniform を宣言しているため、この RadialInject.hlsl とは併用しないこと（二重宣言になる）。
+// 以前は CBUFFER の外（plain global）に置いていましたが、これだと Shader.SetGlobalXxx
+// 経由の値しかGPUへ反映されず、Material.SetFloat / MaterialPropertyBlock の per-instance
+// 上書きが無視されていました。「同時にアクティブなカメラは1台だけ」という前提の下では
+// 問題になりませんでしたが、複数カメラが同一フレームで同時に描画される構成（分割
+// ビューポートでの比較シーン等）では、最後に描画したカメラの値を全カメラが共有する
+// 競合状態になり、意図しないカメラのワープ値で描画される不具合が起きていました。
+// UnityPerMaterial の内側へ入れる実験は、SRP Batcher が全シェーダーで同一レイアウトを
+// 期待する特別な CBUFFER であるため（または本家 LitInput.hlsl 側との重複宣言のため）
+// マゼンタ（シェーダーフォールバック）になり失敗しました。UnityPerMaterial という名前を
+// 使わない専用CBUFFERにすることで、その制約を避けつつ per-instance の定数バッファとして
+// 正しく扱われ、MPB の上書きがGPU値へ反映されます。
 #ifndef SCALESPACE_RADIAL_INJECT_INCLUDED
 #define SCALESPACE_RADIAL_INJECT_INCLUDED
 
 #include "Assets/Omni/Runtime/Sharders/RadialWarp.hlsl"
 
 // RadialGlobalRenderSystem / RadialGlobalRenderFeature が書き込む per-camera パラメータ。
-//
-// ── 検証メモ（このコメントを消す前に読むこと） ──
-// 一時的に CBUFFER_START(UnityPerMaterial) の内側へ入れる実験をしたが、それを
-// 適用すると Omni/Radial/Lit がマゼンタ（Unity のシェーダーフォールバック色）で
-// 描画されるようになった。UnityPerMaterial は SRP Batcher が全シェーダーで
-// 同一レイアウトを期待する特別な CBUFFER であり、後から要素を追加するとその
-// 前提が崩れて拒否されるとみられる。plain global（CBUFFER の外）のままなら
-// 正常に描画される。この global 変数は Shader.SetGlobalXxx でのみ動き、
-// Material.SetFloat / MaterialPropertyBlock の per-instance 上書きは
-// 実際のGPU値に反映されない（HasProperty は Properties ブロック宣言により
-// true になるが、それは書き込み可否の判定に使われるだけ）。
-// ただし本システムは warp center を「描画しているカメラ自身の位置」に
-// 常に一致させる設計であり、この場合 RadialWarp は「同じ視線（レイ）上の点を
-// 深度だけ変えて再投影する」ため、色（2D画面上の見え方）には理論上一切
-// 影響しない（ピンホールカメラでは同一レイ上の点は距離によらず同じ画素へ
-// 投影されるため）。したがって「1カメラが同時に1つだけアクティブ」という
-// 前提が保たれる限り、global 経由でも実用上は問題なく動作する。
-// 複数カメラ（Scene+Game 同時等）で異なる camPos を同時に使いたい場合のみ、
-// 真の per-instance 上書きが必要になる（未解決。CBUFFER 名を変える、
-// ShaderGraph 側の Blackboard 方式に倣う等、別アプローチの検証が必要）。
-float4 _RadialGlobal_CameraPos;
-float4 _RadialGlobal_CameraPosLo; // _RadialGlobal_CameraPos のfloat32残差。RadialWarp.hlsl参照。
-float  _RadialGlobal_RadialScale;
-float  _RadialGlobal_Mode;
-float  _RadialGlobal_NearClip;
-float  _RadialGlobal_LinearRadius;
-float  _RadialGlobal_Log2ViewScale; // log2(View Scale M)。Mそのものではない。RadialWarp.hlsl参照。
-float4 _RadialGlobal_PrevCameraPos;
+CBUFFER_START(RadialGlobalPerMaterial)
+    float4 _RadialGlobal_CameraPos;
+    float4 _RadialGlobal_CameraPosLo; // _RadialGlobal_CameraPos のfloat32残差。RadialWarp.hlsl参照。
+    float  _RadialGlobal_RadialScale;
+    float  _RadialGlobal_Mode;
+    float  _RadialGlobal_NearClip;
+    float  _RadialGlobal_LinearRadius;
+    float  _RadialGlobal_Log2ViewScale; // log2(View Scale M)。Mそのものではない。RadialWarp.hlsl参照。
+    float4 _RadialGlobal_PrevCameraPos;
+CBUFFER_END
 
 #define SCALESPACE_RADIAL_WARP_WORLD(worldPos) \
     RadialWarp((worldPos), _RadialGlobal_CameraPos.xyz, _RadialGlobal_CameraPosLo.xyz, \

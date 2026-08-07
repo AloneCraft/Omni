@@ -198,11 +198,39 @@
             "sourceName": "Blue"
         },
         {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/Green.mat",
+            "guid": "9704899514bcaec4a9f519923ee9cf33",
+            "sourceGuid": "96d039163b09e6d4fac2b8197ed36362",
+            "sourceLocalId": 2100000,
+            "sourceName": "Green"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/Pink.mat",
+            "guid": "327ff3ba7ba41d246a05acb7a0facfb7",
+            "sourceGuid": "e3b3a5dcd7f1e534983f56f74526a561",
+            "sourceLocalId": 2100000,
+            "sourceName": "Pink"
+        },
+        {
             "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/Red.mat",
             "guid": "4b84f6b887b5dd8469250b1f0ef16104",
             "sourceGuid": "421d7a45d7153f64f98fca7ffa7f6538",
             "sourceLocalId": 2100000,
             "sourceName": "Red"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/White.mat",
+            "guid": "cef81db92d13c524385ac8859a914a9b",
+            "sourceGuid": "377c77ee14fd9174983605cf380562f0",
+            "sourceLocalId": 2100000,
+            "sourceName": "White"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/Yellow.mat",
+            "guid": "3daba92a95af46e478b18c0ff17bddaf",
+            "sourceGuid": "8c7780a044d75944f9c1fa7f25a703b7",
+            "sourceLocalId": 2100000,
+            "sourceName": "Yellow"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Cockpit/Art/Environment/Materials/AsteroidCluster_Mat.mat",
