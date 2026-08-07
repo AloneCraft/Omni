@@ -3,33 +3,33 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// 「扱ぁE��ぁE��大距離」と「欲しい最小�E解能」から、忁E��なビット�E刁E��導�Eします、E
+    /// 「扱いたい最大距離」と「欲しい最小分解能」から、必要なビットの配分を導出します。
     /// <para>
-    /// 設定画面が「整数部と小数部を何ビチE��にするか」を直接聞くと、E27:128 のような
-    /// 数字�E意味が�EからなぁE��ま入力することになり、E28bit で小数部125�E�＝篁E�� ±4 m�E�E
-    /// のような実用にならなぁE���Eを選べてしまぁE��す。作りたい世界の大きさから送E��すれ�E、E
-    /// そもそもそ�E種の入力が起きません、E
+    /// 設定画面が「整数部と小数部を何ビットにするか」を直接聞くと、127:128 のような
+    /// 数字の意味がわからないまま入力することになり、128bit で小数部125（＝範囲 ±4 m）
+    /// のような実用にならない構成を選べてしまいます。作りたい世界の大きさから逆算すれば、
+    /// そもそもその種の入力が起きません。
     /// </para>
     /// </summary>
     public static class LogicalPrecisionRequirement
     {
-        /// <summary>観測可能な宁E���E直征E��E�E�、E/summary>
+        /// <summary>観測可能な宇宙の直径（m）。</summary>
         public const double ObservableUniverseDiameter = 8.8e26;
 
-        /// <summary>プランク長�E�E�E�。物琁E��に意味のある最小長さ、E/summary>
+        /// <summary>プランク長（m）。物理的に意味のある最小長さ。</summary>
         public const double PlanckLength = 1.616255e-35;
 
         /// <summary>
-        /// 要件を満たす構�Eを導�Eします、E
+        /// 要件を満たす構成を導出します。
         /// </summary>
-        /// <param name="maxDistance">扱ぁE��ぁE��大距離�E�E�E�。正の有限値、E/param>
-        /// <param name="minResolution">欲しい最小�E解能�E�E�E�。正の有限値、E/param>
-        /// <param name="totalBits">導�Eされた総ビチE��数、E/param>
-        /// <param name="fractionalBits">導�Eされた小数部ビット数、E/param>
+        /// <param name="maxDistance">扱いたい最大距離（m）。正の有限値。</param>
+        /// <param name="minResolution">欲しい最小分解能（m）。正の有限値。</param>
+        /// <param name="totalBits">導出された総ビット数。</param>
+        /// <param name="fractionalBits">導出された小数部ビット数。</param>
         /// <returns>
-        /// 対応してぁE��総ビチE��数の篁E��で要件を満たせる場合�Etrue、E
-        /// 要件が大きすぎて最大幁E��も足りなぁE��合�Efalse�E�その場合も最大幁E��の
-        /// 最喁E�E配�Eを返すので、どれだけ足りなぁE��を提示できます）、E
+        /// 対応している総ビット数の範囲で要件を満たせる場合はtrue。
+        /// 要件が大きすぎて最大幅でも足りない場合はfalse（その場合も最大幅での
+        /// 最善の配分を返すので、どれだけ足りないかを提示できます）。
         /// </returns>
         public static bool TryDerive(
             double maxDistance, double minResolution, out int totalBits, out int fractionalBits)
@@ -45,7 +45,7 @@ namespace Omni.Core
             int requiredIntegerBits = RequiredIntegerBits(maxDistance);
             int requiredFractionalBits = RequiredFractionalBits(minResolution);
 
-            // 符号ビット�E刁E��足したも�Eが最低限忁E��な幁E��E
+            // 符号ビットの分を足したものが最低限必要な幅。
             int requiredTotalBits = 1 + requiredIntegerBits + requiredFractionalBits;
 
             int[] supported = LogicalPrecisionValidation.SupportedTotalBits;
@@ -63,21 +63,21 @@ namespace Omni.Core
 
             totalBits = chosen;
 
-            // 余ったビチE��は上下へ坁E��に配る。端数は整数部�E�篁E���E�へ寁E��めE
-            // 刁E��能はすでに要件を満たしてぁE��ので、余りは扱える庁E��に回した方が使ぁE�Eがある、E
+            // 余ったビットは上下へ均等に配る。端数は整数部（範囲）へ寄せる。
+            // 分解能はすでに要件を満たしているので、余りは扱える広さに回した方が使い勝手がある。
             int slack = chosen - requiredTotalBits;
             fractionalBits = satisfied
                 ? requiredFractionalBits + (slack / 2)
                 : chosen - 1 - requiredIntegerBits;
 
-            // 除算�E正規化に忁E��な定数が作れる篁E��へ収める、E
+            // 除算の正規化に必要な定数が作れる範囲へ収める。
             fractionalBits = Math.Max(1, Math.Min(fractionalBits, chosen - 3));
             return satisfied;
         }
 
         /// <summary>
-        /// <paramref name="maxDistance"/> を表現するのに忁E��な整数部ビット数
-        /// �E�E^n ぁEmaxDistance 以上になる最小�E n�E�です、E
+        /// <paramref name="maxDistance"/> を表現するのに必要な整数部ビット数
+        /// （2^n が maxDistance 以上になる最小の n）です。
         /// </summary>
         public static int RequiredIntegerBits(double maxDistance)
         {
@@ -90,8 +90,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// <paramref name="minResolution"/> 以下�E刻みを得るのに忁E��な小数部ビット数
-        /// �E�E^-n ぁEminResolution 以下になる最小�E n�E�です、E
+        /// <paramref name="minResolution"/> 以下の刻みを得るのに必要な小数部ビット数
+        /// （2^-n が minResolution 以下になる最小の n）です。
         /// </summary>
         public static int RequiredFractionalBits(double minResolution)
         {
@@ -100,15 +100,15 @@ namespace Omni.Core
                 return 0;
             }
 
-            // m = 2^e * (1+f), 0<=f<1 のとぁEceil(-log2(m)) は常に -e になる、E
+            // m = 2^e * (1+f), 0<=f<1 のとき ceil(-log2(m)) は常に -e になる。
             return Math.Max(-FloorLog2(minResolution), 0);
         }
 
         /// <summary>
-        /// <paramref name="integerBits"/> ビット�E整数部で表現できる距離の目安！E^integerBits m�E�です、E
-        /// <see cref="RequiredIntegerBits"/> の送E��換で、UI で距離とビット数を相互に
-        /// 入力できるようにするために用意します（ビチE��欁E��編雁E��たら距離欁E��これで更新する�E�、E
-        /// 負の値は 0 として扱ぁE��す、E
+        /// <paramref name="integerBits"/> ビットの整数部で表現できる距離の目安（2^integerBits m）です。
+        /// <see cref="RequiredIntegerBits"/> の逆変換で、UI で距離とビット数を相互に
+        /// 入力できるようにするために用意します（ビット欄を編集したら距離欄をこれで更新する）。
+        /// 負の値は 0 として扱います。
         /// </summary>
         public static double MetresForIntegerBits(int integerBits)
         {
@@ -116,8 +116,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// <paramref name="fractionalBits"/> ビット�E小数部で得られる刁E��能の目安！E^-fractionalBits m�E�です、E
-        /// <see cref="RequiredFractionalBits"/> の送E��換です。負の値は 0 として扱ぁE��す、E
+        /// <paramref name="fractionalBits"/> ビットの小数部で得られる分解能の目安（2^-fractionalBits m）です。
+        /// <see cref="RequiredFractionalBits"/> の逆変換です。負の値は 0 として扱います。
         /// </summary>
         public static double MetresForFractionalBits(int fractionalBits)
         {
@@ -130,9 +130,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 2^n ぁEvalue 以上になる最小�E n です、E
-        /// <c>Math.Log(value, 2)</c> は趁E��関数の近似なので、べき乁EちめE��どの入力で
-        /// 1ビットずれることがあります、EEEE754 の持E��部から直接求めます、E
+        /// 2^n が value 以上になる最小の n です。
+        /// <c>Math.Log(value, 2)</c> は超越関数の近似なので、べき乗ちょうどの入力で
+        /// 1ビットずれることがあります。IEEE754 の指数部から直接求めます。
         /// </summary>
         private static int CeilLog2(double value)
         {
@@ -140,15 +140,15 @@ namespace Omni.Core
             return IsPowerOfTwo(value) ? exponent : exponent + 1;
         }
 
-        /// <summary>2^n ぁEvalue 以下になる最大の n�E�Ealue の2進持E���E�です、E/summary>
+        /// <summary>2^n が value 以下になる最大の n（value の2進指数）です。</summary>
         private static int FloorLog2(double value)
         {
             long bits = BitConverter.DoubleToInt64Bits(value);
             int biasedExponent = (int)((bits >> 52) & 0x7FFL);
             if (biasedExponent == 0)
             {
-                // 非正規化数。ここで扱ぁE��さスケールとしては 2^-1022 未満であり、E
-                // どの構�Eでも表現できなぁE�Eで下限で飽和させる、E
+                // 非正規化数。ここで扱う長さスケールとしては 2^-1022 未満であり、
+                // どの構成でも表現できないので下限で飽和させる。
                 return -1022;
             }
 

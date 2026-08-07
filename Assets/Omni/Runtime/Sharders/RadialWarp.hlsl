@@ -14,6 +14,12 @@
 //
 // 圧縮式は Assets/ScaleSpace/Runtime/Shaders/ScaleSpaceMath.hlsl の
 // ScaleSpaceCompressRadial 系（r' = S*log2(1 + r/S)）と整合させています。
+//
+// ── View Scale (M) ─────────────────────────────────────────────────
+// 上の3曲線はいずれも「論理距離 d」から「描画距離 d'」への写像です。View Scale (M) は
+// この d' の<b>外側</b>に掛かる、カメラレベルの一様倍率です（S/R/nearClipは常に
+// 論理メートルのまま。Mを変えても線形→対数の切り替わる論理距離は変化しません）。
+// 詳細は RadialWarp() 本体のコメントを参照してください。
 #ifndef SCALESPACE_RADIAL_WARP_INCLUDED
 #define SCALESPACE_RADIAL_WARP_INCLUDED
 
@@ -37,17 +43,54 @@
 // 素通し用の分岐を明示的に持つ方が正しいです。
 #define SCALESPACE_RADIAL_MODE_IDENTITY          -1.0
 
+// mappedBase（View Scale適用前の描画距離）に 2^log2Scale を、log-domainで安全に掛けます。
+//
+// View Scale M（= 2^log2Scale）は固定小数点の小数部ビット数Fが大きいほど巨大になり得ます
+// （F=173なら M≈1.2e52）。float32の表現域（最大約3.4e38）を超えるため、Mそのものをfloatへ
+// 直接格納すると Infinity になります。log2(M) は F=173でも単なる173という安全な値なので、
+// 「乗算」ではなく「指数の加算」として合成することで、Mがどれだけ巨大でも中間値の
+// オーバーフローを避けます。合成後の指数を float32 の正規化数の指数範囲（おおよそ ±126）へ
+// クランプすることで、mappedBase・log2Scaleの片方または両方が極端な場合でも
+// NaN/Infinityを吐かず、有限値へ飽和させます（EngineSafetyClampMagnitudeと同じ考え方の
+// 防波堤。詳細は Docs/ナノサイズレンダリングでの制限を解消する仕様.md を参照）。
+float ApplyRadialViewScaleLog2(float mappedBase, float log2Scale)
+{
+    if (mappedBase == 0.0f)
+    {
+        return 0.0f;
+    }
+
+    float sign = mappedBase < 0.0f ? -1.0f : 1.0f;
+    float logAbs = log2(abs(mappedBase)) + log2Scale;
+    logAbs = clamp(logAbs, -126.0f, 126.0f);
+    return sign * exp2(logAbs);
+}
+
 // worldPos を camPos 中心に放射対数圧縮した描画位置へ写します。
 //
-// viewScale（V）は「描画 1 単位が何論理メートルに相当するか」です。写像の先頭で
-// x = dist / V と正規化するため、S / nearClip / linearR はすべて *描画単位* で解釈されます。
-// V を小さくすると近傍が 1/V 倍に拡大されるので、ミクロな対象を Camera の Near Clip を
-// 下げずに描けます。これは単なる利便ではなく深度精度に効きます:
-//   near を下げて 100nm を見る場合   far/near ≒ 3.0e9（深度が破綻する）
-//   V=1e-7 で拡大し near=0.1 のまま   far/near ≒ 2.8e3（健全）
-// V=1 のときは正規化が恒等になるため、従来の挙動と完全に一致します。
+// View Scale（M）は、上の3曲線（SmoothLinearLog/PureLog/ThresholdLinearLog）が返す
+// 「描画距離」の<b>外側</b>に掛かる一様倍率です。d<=R:d, d>R:R+S*log2(d/R) のような
+// 各曲線は常に<b>論理メートルそのもの</b>の d を受け取り、その結果へ最後にMを掛けます:
+//   mappedDist = M × curve(d)
+// Mを曲線の<b>内側</b>（d を M 倍または 1/V 倍してから曲線へ渡す）に適用しては
+// いけません。内側に入れると「線形領域から対数領域へ移行する論理距離」自体が
+// Mに応じてズレてしまい、Mを変えるたびに遠景の見え方まで変わってしまいます。
+// 外側に掛ける限り、S/R/nearClipはMに関わらず常に同じ論理距離を指したままです。
 //
-// dist が極小（原点近傍）または S が実質ゼロのときは無変換（恒等）を返します。
+// M=1 のとき、この関数は恒等的に旧実装（Vによる内側正規化）と同じ結果を返します
+// （d を1倍してから曲線へ入れるのと、曲線の結果を1倍するのは同じため）。
+//
+// M=10なら論理サイズ0.1mの物体がM=1の論理サイズ1mと同じ大きさに見え、M=0.1なら
+// 論理サイズ10mの物体がM=1の論理サイズ1mと同じ大きさに見えます。Mが大きいほど
+// 近傍が拡大されるので、ミクロな対象を Camera の Near Clip を下げずに描けます。
+// これは単なる利便ではなく深度精度に効きます:
+//   near を下げて 100nm を見る場合   far/near ≒ 3.0e9（深度が破綻する）
+//   M=1e7 で拡大し near=0.1 のまま   far/near ≒ 2.8e3（健全）
+//
+// dist が極小（原点近傍）または S が実質ゼロのときは、対数曲線を経由せず
+// 「renderPosition = p * M」という原点極限を直接返します（ApplyRadialViewScaleLog2
+// 経由。mappedBase=distをそのまま渡すのはSmoothLinearLog/ThresholdLinearLogの
+// r→0極限の傾きが1であることに基づきます）。
 //
 // camPosLo は camPos（hi）が RadialGlobalRenderSystem.ResolveWarpCenterHiLo で
 // double→float32キャストした際にこぼれた残差です。camPos が「描画中カメラ自身の位置」
@@ -60,12 +103,12 @@
 float3 RadialWarp(
     float3 worldPos,
     float3 camPos,
-    float3 camPosLo,  // camPos の float32 残差（0なら単一float32のcamPosと同じ挙動）
-    float S,          // RadialScale（描画単位）
-    float mode,       // SCALESPACE_RADIAL_MODE_*
-    float nearClip,   // PureLog の最小距離（描画単位）
-    float linearR,    // ThresholdLinearLog の線形範囲 R（描画単位）
-    float viewScale)  // V: 描画 1 単位あたりの論理メートル
+    float3 camPosLo,     // camPos の float32 残差（0なら単一float32のcamPosと同じ挙動）
+    float S,             // RadialScale（論理メートル）
+    float mode,          // SCALESPACE_RADIAL_MODE_*
+    float nearClip,      // PureLog の最小距離（論理メートル）
+    float linearR,       // ThresholdLinearLog の線形範囲 R（論理メートル）
+    float log2ViewScale) // log2(M)。Mそのものは受け取らない（オーバーフロー回避のため）。
 {
     // 恒等センチネル。ワープ一時停止時はここで完全に素通しします。
     // 引き算も割り算も通さないので、大きな座標でも誤差が入りません。
@@ -77,29 +120,29 @@ float3 RadialWarp(
     float3 rel = (worldPos - camPos) - camPosLo;
     float dist = length(rel);
 
-    // 描画単位へ正規化する。以降の R / S / nearClip はこの空間で解釈される。
-    float V = max(viewScale, 1.0e-30f);
-    float x = dist / V;
-
-    if (x < 0.0001f || S <= 0.001f)
+    if (dist < 0.0001f || S <= 0.001f)
     {
-        return worldPos;
+        // 原点極限。renderPosition = p * M（対数曲線を経由せず直接Mを掛ける）。
+        return camPos + rel * ApplyRadialViewScaleLog2(1.0f, log2ViewScale);
     }
 
-    float mappedDist;
+    float mappedBase;
     if (mode > 1.5f) // ThresholdLinearLog
     {
         float R = max(linearR, 0.001f);
-        mappedDist = x <= R ? x : R + S * log2(x / R);
+        mappedBase = dist <= R ? dist : R + S * log2(dist / R);
     }
     else if (mode > 0.5f) // PureLog
     {
-        mappedDist = S * log2(max(x, nearClip) / S);
+        mappedBase = S * log2(max(dist, nearClip) / S);
     }
     else // SmoothLinearLog
     {
-        mappedDist = S * log2(1.0f + x / S);
+        mappedBase = S * log2(1.0f + dist / S);
     }
+
+    // Mは最後にだけ掛ける（M-outside）。mappedBaseは論理メートル基準の描画距離。
+    float mappedDist = ApplyRadialViewScaleLog2(mappedBase, log2ViewScale);
 
     // mappedDist は描画単位。方向は保持したまま距離だけ差し替える。
     return camPos + (rel / dist) * mappedDist;

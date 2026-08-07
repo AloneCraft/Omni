@@ -3,26 +3,26 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// ˜_—Position—p“r‚Ì<see cref="LogicalVector3"/>ƒ‰ƒbƒp[‚Å‚·BˆÓ–¡‚ğ
-    /// <see cref="LogicalFactor3"/>‚Æ•ª—£‚·‚é‚½‚ß‚É“Æ—§‚µ‚½Œ^‚Æ‚µ‚Ä’è‹`‚µ‚Ü‚·B
+    /// è«–ç†Positionç”¨é€”ã®<see cref="LogicalVector3"/>ãƒ©ãƒƒãƒ‘ãƒ¼ã§ã™ã€‚æ„å‘³ã‚’
+    /// <see cref="LogicalFactor3"/>ã¨åˆ†é›¢ã™ã‚‹ãŸã‚ã«ç‹¬ç«‹ã—ãŸå‹ã¨ã—ã¦å®šç¾©ã—ã¾ã™ã€‚
     /// </summary>
     public readonly struct LogicalPosition3 : IEquatable<LogicalPosition3>
     {
-        /// <summary>“à•ï‚·‚éƒxƒNƒgƒ‹’l‚Å‚·B</summary>
+        /// <summary>å†…åŒ…ã™ã‚‹ãƒ™ã‚¯ãƒˆãƒ«å€¤ã§ã™ã€‚</summary>
         public readonly LogicalVector3 Value;
 
-        /// <summary>˜_—Œ´“_‚Å‚·B</summary>
+        /// <summary>è«–ç†åŸç‚¹ã§ã™ã€‚</summary>
         public static readonly LogicalPosition3 Zero = new LogicalPosition3(LogicalVector3.Zero);
 
         /// <summary>
-        /// ƒxƒNƒgƒ‹’l‚©‚ç\’z‚µ‚Ü‚·B
+        /// ãƒ™ã‚¯ãƒˆãƒ«å€¤ã‹ã‚‰æ§‹ç¯‰ã—ã¾ã™ã€‚
         /// </summary>
         public LogicalPosition3(in LogicalVector3 value)
         {
             Value = value;
         }
 
-        /// <summary>ƒIƒtƒZƒbƒg‚ğ‰Á‚¦‚½ˆÊ’u‚ğ‚İ‚Ü‚·B</summary>
+        /// <summary>ã‚ªãƒ•ã‚»ãƒƒãƒˆã‚’åŠ ãˆãŸä½ç½®ã‚’è©¦ã¿ã¾ã™ã€‚</summary>
         public static bool TryAdd(in LogicalPosition3 position, in LogicalVector3 offset, out LogicalPosition3 result)
         {
             result = Zero;
@@ -35,7 +35,7 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>2‚Â‚Ì˜_—PositionŠÔ‚Ì·ileft - rightAVectorj‚ğ‚İ‚Ü‚·B</summary>
+        /// <summary>2ã¤ã®è«–ç†Positioné–“ã®å·®ï¼ˆleft - rightã€Vectorï¼‰ã‚’è©¦ã¿ã¾ã™ã€‚</summary>
         public static bool TryDifference(in LogicalPosition3 left, in LogicalPosition3 right, out LogicalVector3 result)
         {
             return LogicalVector3.TrySubtract(left.Value, right.Value, out result);
@@ -50,10 +50,10 @@ namespace Omni.Core
         /// <inheritdoc/>
         public override int GetHashCode() => Value.GetHashCode();
 
-        /// <summary>2‚Â‚Ì’l‚ª“™‚µ‚¢ê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>2ã¤ã®å€¤ãŒç­‰ã—ã„å ´åˆã¯trueã§ã™ã€‚</summary>
         public static bool operator ==(LogicalPosition3 left, LogicalPosition3 right) => left.Equals(right);
 
-        /// <summary>2‚Â‚Ì’l‚ªˆÙ‚È‚éê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>2ã¤ã®å€¤ãŒç•°ãªã‚‹å ´åˆã¯trueã§ã™ã€‚</summary>
         public static bool operator !=(LogicalPosition3 left, LogicalPosition3 right) => !left.Equals(right);
     }
 }

@@ -67,7 +67,7 @@ namespace Omni.Editor.Manager
                 ("RadialGlobal_Mode",        "_RadialGlobal_Mode",        2f,   d.pm),
                 ("RadialGlobal_NearClip",    "_RadialGlobal_NearClip",    0.01f,d.pn),
                 ("RadialGlobal_LinearRadius","_RadialGlobal_LinearRadius",10f,  d.pl),
-                ("RadialGlobal_ViewScale",   "_RadialGlobal_ViewScale",   1f,   d.pv),
+                ("RadialGlobal_Log2ViewScale","_RadialGlobal_Log2ViewScale",0f,  d.pv),
                 ("RadialGlobal_CameraPos",   "_RadialGlobal_CameraPos",   0f,   d.pc),
             };
 
@@ -102,7 +102,7 @@ namespace Omni.Editor.Manager
             newObjs.Add(BuildFloatInputSlot(cfnSlots[3], 3, "Mode"));             // id=3
             newObjs.Add(BuildFloatInputSlot(cfnSlots[4], 4, "NearClip"));         // id=4
             newObjs.Add(BuildFloatInputSlot(cfnSlots[5], 5, "LinearR"));          // id=5
-            newObjs.Add(BuildFloatInputSlot(cfnSlots[6], 6, "ViewScale"));        // id=6
+            newObjs.Add(BuildFloatInputSlot(cfnSlots[6], 6, "Log2ViewScale"));    // id=6
             newObjs.Add(BuildVector3OutputSlot(cfnSlots[7], 7, "Out"));           // id=7
 
             // ── 4. CFN Node ──
@@ -131,7 +131,7 @@ namespace Omni.Editor.Manager
             AddEdge(edges, d.floatPropNodes[1], 0, d.cfnNode, 3); // Mode
             AddEdge(edges, d.floatPropNodes[2], 0, d.cfnNode, 4); // NearClip
             AddEdge(edges, d.floatPropNodes[3], 0, d.cfnNode, 5); // LinearR
-            AddEdge(edges, d.floatPropNodes[4], 0, d.cfnNode, 6); // ViewScale
+            AddEdge(edges, d.floatPropNodes[4], 0, d.cfnNode, 6); // Log2ViewScale
             AddEdge(edges, d.cfnNode, 7, posBlockId, posBlockSlot);
             rootJson = InjectEdges(rootJson, edges.ToString(), posBlockId);
 

@@ -3,36 +3,36 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// �����t��<see cref="LogicalPrecision.TotalBits"/>�r�b�g2�̕␔�����ł��B
-    /// 64�r�b�glimb��<see cref="LogicalPrecision.LimbCount"/>�{���ׂĊi�[���܂��B
-    /// Limb0���ŉ���64�r�b�g�A�ŏ��limb��bit63�������r�b�g�ł��B
-    /// Scale�n�̌^�i<see cref="LogicalScalar"/>���j�̐��\���Ƃ��Ďg�����ʂ̐������Z��Ղł��B
-    /// Silent Wraparound / Silent Clamp�͍s�킸�AOverflow���N�����鉉�Z�͂��ׂ�Try API�ł��B
+    /// 符号付き<see cref="LogicalPrecision.TotalBits"/>ビット2の補数整数です。
+    /// 64ビットlimbを<see cref="LogicalPrecision.LimbCount"/>本並べて格納します。
+    /// Limb0が最下位64ビット、最上位limbのbit63が符号ビットです。
+    /// Scale系の型（<see cref="LogicalScalar"/>等）の生表現として使う共通の整数演算基盤です。
+    /// Silent Wraparound / Silent Clampは行わず、Overflowが起き得る演算はすべてTry APIです。
     /// <para>
-    /// limb�t�B�[���h�̐錾�E�\�z�E�ǂݏo���� <c>LogicalLimbs.Generated.cs</c> �ɂ���܂��B
-    /// ���̃t�@�C���̉��Z�͖{���Ɉˑ����Ȃ��悤 <see cref="LogicalPrecision.LimbCount"/> �ŉ񂵂܂��B
+    /// limbフィールドの宣言・構築・読み出しは <c>LogicalLimbs.Generated.cs</c> にあります。
+    /// このファイルの演算は本数に依存しないよう <see cref="LogicalPrecision.LimbCount"/> で回します。
     /// </para>
     /// </summary>
     public readonly partial struct LogicalIntRaw : IEquatable<LogicalIntRaw>, IComparable<LogicalIntRaw>
     {
         private const ulong SignBitMask = 0x8000000000000000UL;
 
-        /// <summary>�[���l�ł��B</summary>
+        /// <summary>ゼロ値です。</summary>
         public static readonly LogicalIntRaw Zero = default;
 
-        /// <summary>1��\���l�ł��B</summary>
+        /// <summary>1を表す値です。</summary>
         public static readonly LogicalIntRaw One = BuildOne();
 
-        /// <summary>�\���\�ȍő�l�i2^(TotalBits-1) - 1�j�ł��B</summary>
+        /// <summary>表現可能な最大値（2^(TotalBits-1) - 1）です。</summary>
         public static readonly LogicalIntRaw MaxValue = BuildMaxValue();
 
-        /// <summary>�\���\�ȍŏ��l�i-2^(TotalBits-1)�j�ł��B</summary>
+        /// <summary>表現可能な最小値（-2^(TotalBits-1)）です。</summary>
         public static readonly LogicalIntRaw MinValue = BuildMinValue();
 
-        /// <summary>���̒l�����ł����true�ł��B</summary>
+        /// <summary>この値が負であればtrueです。</summary>
         public bool IsNegative => (GetLimb(LogicalPrecision.LimbCount - 1) & SignBitMask) != 0UL;
 
-        /// <summary>���̒l���[���ł����true�ł��B</summary>
+        /// <summary>この値がゼロであればtrueです。</summary>
         public bool IsZero
         {
             get
@@ -50,8 +50,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// Limb0���珇��<see cref="LogicalPrecision.LimbCount"/>�v�f��ulong�z��փp�b�N���܂�
-        /// �iUnity SerializeField�p�B��ulong�t�B�[���h�̑���ɔz��ł܂Ƃ߂�j�B
+        /// Limb0から順に<see cref="LogicalPrecision.LimbCount"/>要素のulong配列へパックします
+        /// （Unity SerializeField用。個別ulongフィールドの代わりに配列でまとめる）。
         /// </summary>
         public ulong[] ToLimbArray()
         {
@@ -65,13 +65,13 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// Limb0����ulong�z�񂩂畜�����܂��B
-        /// null�܂��͗v�f����<see cref="LogicalPrecision.LimbCount"/>�łȂ��ꍇ�̓[����Ԃ��܂�
-        /// �i�j�������V���A���C�Y�f�[�^�ɑ΂�����S���t�H�[���o�b�N�j�B
+        /// Limb0順のulong配列から復元します。
+        /// nullまたは要素数が<see cref="LogicalPrecision.LimbCount"/>でない場合はゼロを返します
+        /// （破損したシリアライズデータに対する安全側フォールバック）。
         /// <para>
-        /// �ݒ�ύX�ŕ����ς�����z��͂����ł͂Ȃ� <see cref="LogicalPrecisionMigration"/> �������܂��B
-        /// �����Ŗق��ċl�ߒ����ƁA���t�H�[�}�b�g�̃r�b�g���V�t�H�[�}�b�g�Ƃ���
-        /// ����߂����l���������l�̊�����Ēʂ��Ă��܂��܂��B
+        /// 設定変更で幅が変わった配列はここではなく <see cref="LogicalPrecisionMigration"/> が扱います。
+        /// ここで黙って詰め直すと、旧フォーマットのビット列を新フォーマットとして
+        /// 誤解釈した値が正しい値の顔をして通ってしまいます。
         /// </para>
         /// </summary>
         public static LogicalIntRaw FromLimbArray(ulong[] limbs)
@@ -85,12 +85,12 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ���Z�����݂܂��B�������̉��Z�Ō��ʂ̕��������]�����ꍇ�̓I�[�o�[�t���[�ł��B
+        /// 加算を試みます。同符号の加算で結果の符号が反転した場合はオーバーフローです。
         /// </summary>
-        /// <param name="left">���Ӓl�B</param>
-        /// <param name="right">�E�Ӓl�B</param>
-        /// <param name="result">���Z���ʁB�I�[�o�[�t���[���̓[���B</param>
-        /// <returns>�I�[�o�[�t���[���Ȃ������ꍇ��true�B</returns>
+        /// <param name="left">左辺値。</param>
+        /// <param name="right">右辺値。</param>
+        /// <param name="result">加算結果。オーバーフロー時はゼロ。</param>
+        /// <returns>オーバーフローしなかった場合はtrue。</returns>
         public static bool TryAdd(in LogicalIntRaw left, in LogicalIntRaw right, out LogicalIntRaw result)
         {
             Span<ulong> sum = stackalloc ulong[LogicalPrecision.LimbCount];
@@ -109,17 +109,17 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ���Z�����݂܂��B���ӂƉE�ӂ̕������قȂ�A�����ʂ̕��������ӂƈقȂ�ꍇ�̓I�[�o�[�t���[�ł��B
+        /// 減算を試みます。左辺と右辺の符号が異なり、かつ結果の符号が左辺と異なる場合はオーバーフローです。
         /// </summary>
-        /// <param name="left">���Ӓl�B</param>
-        /// <param name="right">�E�Ӓl�B</param>
-        /// <param name="result">���Z���ʁB�I�[�o�[�t���[���̓[���B</param>
-        /// <returns>�I�[�o�[�t���[���Ȃ������ꍇ��true�B</returns>
+        /// <param name="left">左辺値。</param>
+        /// <param name="right">右辺値。</param>
+        /// <param name="result">減算結果。オーバーフロー時はゼロ。</param>
+        /// <returns>オーバーフローしなかった場合はtrue。</returns>
         public static bool TrySubtract(in LogicalIntRaw left, in LogicalIntRaw right, out LogicalIntRaw result)
         {
-            // NegateWrapped��MinValue�ɑ΂��Ă��i���Ȕ��]�̃r�b�g�p�^�[���Ƃ��āj
-            // mod 2^TotalBits�Ő��������ʂ�Ԃ����߁ATryNegate��MinValue�K�[�h���o�R����
-            // ���ڎg���B�I�[�o�[�t���[����͉��̕�����r�ŕʓr�s���B
+            // NegateWrappedはMinValueに対しても（自己反転のビットパターンとして）
+            // mod 2^TotalBitsで正しい結果を返すため、TryNegateのMinValueガードを経由せず
+            // 直接使う。オーバーフロー判定は下の符号比較で別途行う。
             LogicalIntRaw negatedRight = NegateWrapped(right);
 
             Span<ulong> sum = stackalloc ulong[LogicalPrecision.LimbCount];
@@ -138,12 +138,12 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// �������]�����݂܂��BMinValue�i-2^(TotalBits-1)�j�̔��]��
-        /// +2^(TotalBits-1)���\���s�̂��ߎ��s���܂��B
+        /// 符号反転を試みます。MinValue（-2^(TotalBits-1)）の反転は
+        /// +2^(TotalBits-1)が表現不可のため失敗します。
         /// </summary>
-        /// <param name="value">���]����l�B</param>
-        /// <param name="result">���]���ʁB���s���̓[���B</param>
-        /// <returns>�\���\�ȏꍇ��true�B</returns>
+        /// <param name="value">反転する値。</param>
+        /// <param name="result">反転結果。失敗時はゼロ。</param>
+        /// <returns>表現可能な場合はtrue。</returns>
         public static bool TryNegate(in LogicalIntRaw value, out LogicalIntRaw result)
         {
             if (value.Equals(MinValue))
@@ -157,13 +157,13 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// �Z�p�E�V�t�g�i�����ێ��j���s���܂��BshiftAmount�͕��l�Ȃ疳�ϊ��A
-        /// <see cref="LogicalPrecision.TotalBits"/>�ȏ�Ȃ畄���Ŗ��ߐs�������l
-        /// �i0�܂��͑S�r�b�g1�j��Ԃ��܂��B
+        /// 算術右シフト（符号保持）を行います。shiftAmountは負値なら無変換、
+        /// <see cref="LogicalPrecision.TotalBits"/>以上なら符号で埋め尽くした値
+        /// （0または全ビット1）を返します。
         /// </summary>
-        /// <param name="value">�V�t�g����l�B</param>
-        /// <param name="shiftAmount">�V�t�g����r�b�g���B</param>
-        /// <returns>�V�t�g��̒l�B</returns>
+        /// <param name="value">シフトする値。</param>
+        /// <param name="shiftAmount">シフトするビット数。</param>
+        /// <returns>シフト後の値。</returns>
         public static LogicalIntRaw ShiftRightArithmetic(in LogicalIntRaw value, int shiftAmount)
         {
             if (shiftAmount <= 0)
@@ -185,7 +185,7 @@ namespace Omni.Core
 
             for (int i = 0; i < LogicalPrecision.LimbCount; i++)
             {
-                // ��ʑ�����͂ݏo�����ʒu�͕����r�b�g�Ŗ��߂�i�Z�p�V�t�g�̒�`�j�B
+                // 上位側からはみ出した位置は符号ビットで埋める（算術シフトの定義）。
                 ulong low = LimbOrFill(value, i + limbShift, fill);
                 ulong high = LimbOrFill(value, i + limbShift + 1, fill);
                 shifted[i] = bitShift == 0 ? low : (low >> bitShift) | (high << (64 - bitShift));
@@ -195,11 +195,11 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ���̃r�b�g�p�^�[���ɑ΂���2�̕␔�̕������]�i�S�r�b�g���]+1�j��
-        /// mod 2^<see cref="LogicalPrecision.TotalBits"/>�ōs���܂��B
-        /// MinValue�ɑ΂��Ă͎��Ȕ��]�i�����r�b�g�p�^�[���ɖ߂�j�ƂȂ�A�����
-        /// �����Ȃ���Βl2^(TotalBits-1)��\������̐����Ƃ��ĈӐ}�I�ɗ��p����܂�
-        /// �i<see cref="TryNegate"/>�̂悤�ȁu�P�̂Ƃ��ĕ\���\���v�̌��؂͂����ł͍s���܂���j�B
+        /// 生のビットパターンに対して2の補数の符号反転（全ビット反転+1）を
+        /// mod 2^<see cref="LogicalPrecision.TotalBits"/>で行います。
+        /// MinValueに対しては自己反転（同じビットパターンに戻る）となり、これは
+        /// 符号なし絶対値2^(TotalBits-1)を表す既定の性質として意図的に利用されます
+        /// （<see cref="TryNegate"/>のような「単体として表現可能か」の検証はここでは行いません）。
         /// </summary>
         internal static LogicalIntRaw NegateWrapped(in LogicalIntRaw value)
         {
@@ -214,7 +214,7 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 3��ulong�����Z���A�J��オ������o���܂��ia + b + carryIn�A�L�����[�͏��0��1�j�B
+        /// 3つのulongを加算し、繰り上がりを検出します（a + b + carryIn、キャリーは常に0か1）。
         /// </summary>
         internal static ulong AddWithCarry(ulong a, ulong b, ulong carryIn, out ulong carryOut)
         {
@@ -236,8 +236,8 @@ namespace Omni.Core
                 return thisNegative ? -1 : 1;
             }
 
-            // �������Ȃ�2�̕␔�̃r�b�g������̂܂ܕ����Ȃ��Ƃ��ď��limb�����ׂ��
-            // �召�֌W����v����i�����m�ł���ʃr�b�g�������Ă��邽�߁j�B
+            // 同符号なら2の補数のビット列をそのまま符号なしとして上位limbから比べれば
+            // 大小関係が一致する（負同士でも上位ビットが揃っているため）。
             for (int i = LogicalPrecision.LimbCount - 1; i >= 0; i--)
             {
                 int comparison = GetLimb(i).CompareTo(other.GetLimb(i));
@@ -256,26 +256,26 @@ namespace Omni.Core
             return obj is LogicalIntRaw other && Equals(other);
         }
 
-        /// <summary>2�̒l���������ꍇ��true�ł��B</summary>
+        /// <summary>2つの値が等しい場合はtrueです。</summary>
         public static bool operator ==(LogicalIntRaw left, LogicalIntRaw right) => left.Equals(right);
 
-        /// <summary>2�̒l���قȂ�ꍇ��true�ł��B</summary>
+        /// <summary>2つの値が異なる場合はtrueです。</summary>
         public static bool operator !=(LogicalIntRaw left, LogicalIntRaw right) => !left.Equals(right);
 
-        /// <summary>���ӂ��������ꍇ��true�ł��B</summary>
+        /// <summary>左辺が小さい場合はtrueです。</summary>
         public static bool operator <(LogicalIntRaw left, LogicalIntRaw right) => left.CompareTo(right) < 0;
 
-        /// <summary>���ӂ��傫���ꍇ��true�ł��B</summary>
+        /// <summary>左辺が大きい場合はtrueです。</summary>
         public static bool operator >(LogicalIntRaw left, LogicalIntRaw right) => left.CompareTo(right) > 0;
 
-        /// <summary>���ӂ��������������ꍇ��true�ł��B</summary>
+        /// <summary>左辺が同じか小さい場合はtrueです。</summary>
         public static bool operator <=(LogicalIntRaw left, LogicalIntRaw right) => left.CompareTo(right) <= 0;
 
-        /// <summary>���ӂ��������傫���ꍇ��true�ł��B</summary>
+        /// <summary>左辺が同じか大きい場合はtrueです。</summary>
         public static bool operator >=(LogicalIntRaw left, LogicalIntRaw right) => left.CompareTo(right) >= 0;
 
         /// <summary>
-        /// left + right + carryIn �� destination �֏������݂܂��i���ʂ� mod 2^TotalBits�j�B
+        /// left + right + carryIn を destination へ書き込みます（結果は mod 2^TotalBits）。
         /// </summary>
         private static void AddInto(
             in LogicalIntRaw left, in LogicalIntRaw right, ulong carryIn, Span<ulong> destination)
@@ -288,8 +288,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// �͈͓��Ȃ�Y��limb�A�͈͊O�Ȃ�<paramref name="fill"/>��Ԃ��܂��B
-        /// �Z�p�V�t�g�ŏ�ʑ��́u�����ɑ��������r�b�g�v��\�����邽�߂Ɏg���܂��B
+        /// 範囲内なら該当limb、範囲外なら<paramref name="fill"/>を返します。
+        /// 算術シフトで上位側の「無限に続く符号ビット」を表現するために使います。
         /// </summary>
         private static ulong LimbOrFill(in LogicalIntRaw value, int index, ulong fill)
         {

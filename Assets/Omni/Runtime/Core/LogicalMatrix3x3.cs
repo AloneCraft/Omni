@@ -3,46 +3,46 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// 9‚Â‚Ì<see cref="LogicalScalar"/>‚Å\¬‚³‚ê‚é‚¸“x3x3s—ñ‚Å‚·B˜_—eq‡¬‚Ì
-    /// World BasisƒLƒƒƒbƒVƒ…i‰ñ“]E”ñˆê—lScaleEShear‚ğŠÜ‚İ“¾‚é‡¬Ï‚İs—ñj‚Æ‚µ‚Äg‚¢‚Ü‚·B
-    /// s—ñ~ƒxƒNƒgƒ‹Es—ñ~s—ñ‚ÌŠe¬•ª‚ÍALogicalWideIntƒAƒLƒ…ƒ€ƒŒ[ƒ^‚Å•¡”€‚ğ‡¬‚µ‚Ä‚©‚ç
-    /// ˆê“x‚¾‚¯ŠÛ‚ß‚Ü‚·iŒÂX‚ÌÏ‚ğæ‚ÉŠÛ‚ß‚Ä‚©‚ç‡¬‚·‚éŒë·‚Ì’~Ï‚ğ”ğ‚¯‚é‚½‚ßjB
+    /// 9ã¤ã®<see cref="LogicalScalar"/>ã§æ§‹æˆã•ã‚Œã‚‹é«˜ç²¾åº¦3x3è¡Œåˆ—ã§ã™ã€‚è«–ç†è¦ªå­åˆæˆã®
+    /// World Basisã‚­ãƒ£ãƒƒã‚·ãƒ¥ï¼ˆå›è»¢ãƒ»éä¸€æ§˜Scaleãƒ»Shearã‚’å«ã¿å¾—ã‚‹åˆæˆæ¸ˆã¿è¡Œåˆ—ï¼‰ã¨ã—ã¦ä½¿ã„ã¾ã™ã€‚
+    /// è¡Œåˆ—Ã—ãƒ™ã‚¯ãƒˆãƒ«ãƒ»è¡Œåˆ—Ã—è¡Œåˆ—ã®å„æˆåˆ†ã¯ã€LogicalWideIntã‚¢ã‚­ãƒ¥ãƒ ãƒ¬ãƒ¼ã‚¿ã§è¤‡æ•°é …ã‚’åˆæˆã—ã¦ã‹ã‚‰
+    /// ä¸€åº¦ã ã‘ä¸¸ã‚ã¾ã™ï¼ˆå€‹ã€…ã®ç©ã‚’å…ˆã«ä¸¸ã‚ã¦ã‹ã‚‰åˆæˆã™ã‚‹èª¤å·®ã®è“„ç©ã‚’é¿ã‘ã‚‹ãŸã‚ï¼‰ã€‚
     /// </summary>
     public readonly struct LogicalMatrix3x3 : IEquatable<LogicalMatrix3x3>
     {
-        /// <summary>1s1—ñ–Ú‚Å‚·B</summary>
+        /// <summary>1è¡Œ1åˆ—ç›®ã§ã™ã€‚</summary>
         public readonly LogicalScalar M00;
-        /// <summary>1s2—ñ–Ú‚Å‚·B</summary>
+        /// <summary>1è¡Œ2åˆ—ç›®ã§ã™ã€‚</summary>
         public readonly LogicalScalar M01;
-        /// <summary>1s3—ñ–Ú‚Å‚·B</summary>
+        /// <summary>1è¡Œ3åˆ—ç›®ã§ã™ã€‚</summary>
         public readonly LogicalScalar M02;
-        /// <summary>2s1—ñ–Ú‚Å‚·B</summary>
+        /// <summary>2è¡Œ1åˆ—ç›®ã§ã™ã€‚</summary>
         public readonly LogicalScalar M10;
-        /// <summary>2s2—ñ–Ú‚Å‚·B</summary>
+        /// <summary>2è¡Œ2åˆ—ç›®ã§ã™ã€‚</summary>
         public readonly LogicalScalar M11;
-        /// <summary>2s3—ñ–Ú‚Å‚·B</summary>
+        /// <summary>2è¡Œ3åˆ—ç›®ã§ã™ã€‚</summary>
         public readonly LogicalScalar M12;
-        /// <summary>3s1—ñ–Ú‚Å‚·B</summary>
+        /// <summary>3è¡Œ1åˆ—ç›®ã§ã™ã€‚</summary>
         public readonly LogicalScalar M20;
-        /// <summary>3s2—ñ–Ú‚Å‚·B</summary>
+        /// <summary>3è¡Œ2åˆ—ç›®ã§ã™ã€‚</summary>
         public readonly LogicalScalar M21;
-        /// <summary>3s3—ñ–Ú‚Å‚·B</summary>
+        /// <summary>3è¡Œ3åˆ—ç›®ã§ã™ã€‚</summary>
         public readonly LogicalScalar M22;
 
-        /// <summary>’PˆÊs—ñ‚Å‚·B</summary>
+        /// <summary>å˜ä½è¡Œåˆ—ã§ã™ã€‚</summary>
         public static readonly LogicalMatrix3x3 Identity = new LogicalMatrix3x3(
             LogicalScalar.One, LogicalScalar.Zero, LogicalScalar.Zero,
             LogicalScalar.Zero, LogicalScalar.One, LogicalScalar.Zero,
             LogicalScalar.Zero, LogicalScalar.Zero, LogicalScalar.One);
 
-        /// <summary>‘S¬•ª‚ªƒ[ƒ‚Ìs—ñi“ÁˆÙj‚Å‚·B</summary>
+        /// <summary>å…¨æˆåˆ†ãŒã‚¼ãƒ­ã®è¡Œåˆ—ï¼ˆç‰¹ç•°ï¼‰ã§ã™ã€‚</summary>
         public static readonly LogicalMatrix3x3 Zero = new LogicalMatrix3x3(
             LogicalScalar.Zero, LogicalScalar.Zero, LogicalScalar.Zero,
             LogicalScalar.Zero, LogicalScalar.Zero, LogicalScalar.Zero,
             LogicalScalar.Zero, LogicalScalar.Zero, LogicalScalar.Zero);
 
         /// <summary>
-        /// 9‚Â‚Ì¬•ªis—Dæj‚©‚ç\’z‚µ‚Ü‚·B
+        /// 9ã¤ã®æˆåˆ†ï¼ˆè¡Œå„ªå…ˆï¼‰ã‹ã‚‰æ§‹ç¯‰ã—ã¾ã™ã€‚
         /// </summary>
         public LogicalMatrix3x3(
             in LogicalScalar m00, in LogicalScalar m01, in LogicalScalar m02,
@@ -54,7 +54,7 @@ namespace Omni.Core
             M20 = m20; M21 = m21; M22 = m22;
         }
 
-        /// <summary>s—ñ‚ÆƒxƒNƒgƒ‹‚ÌÏimatrix * vectorj‚ğ‚İ‚Ü‚·B</summary>
+        /// <summary>è¡Œåˆ—ã¨ãƒ™ã‚¯ãƒˆãƒ«ã®ç©ï¼ˆmatrix * vectorï¼‰ã‚’è©¦ã¿ã¾ã™ã€‚</summary>
         public static bool TryMultiplyVector(in LogicalMatrix3x3 matrix, in LogicalVector3 vector, out LogicalVector3 result)
         {
             result = LogicalVector3.Zero;
@@ -67,7 +67,7 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>s—ñ“¯m‚ÌÏileft * rightj‚ğ‚İ‚Ü‚·B</summary>
+        /// <summary>è¡Œåˆ—åŒå£«ã®ç©ï¼ˆleft * rightï¼‰ã‚’è©¦ã¿ã¾ã™ã€‚</summary>
         public static bool TryMultiply(in LogicalMatrix3x3 left, in LogicalMatrix3x3 right, out LogicalMatrix3x3 result)
         {
             result = Identity;
@@ -89,10 +89,10 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ‹ts—ñ‚ğƒAƒWƒ…ƒQ[ƒgs—ñ(—]ˆöqs—ñ‚Ì“]’u)/s—ñ®‚Å‚İ‚Ü‚·B
-        /// s—ñ®‚ªƒ[ƒi“ÁˆÙs—ñjA‚Ü‚½‚Í“r’†‚ÌƒI[ƒo[ƒtƒ[‚Í¸”s‚µ‚Ü‚·B
-        /// •‰‚ÌScaleis—ñ®‚ª•‰j‚âSheari”ñ‘ÎŠp¬•ªj‚Íˆê”Ê‚Ì—]ˆöq“WŠJ‚Å‚»‚Ì‚Ü‚Ü
-        /// ³‚µ‚­ˆµ‚í‚êA“Á•Êˆµ‚¢‚ğ•K—v‚Æ‚µ‚Ü‚¹‚ñB
+        /// é€†è¡Œåˆ—ã‚’ã‚¢ã‚¸ãƒ¥ã‚²ãƒ¼ãƒˆè¡Œåˆ—(ä½™å› å­è¡Œåˆ—ã®è»¢ç½®)/è¡Œåˆ—å¼ã§è©¦ã¿ã¾ã™ã€‚
+        /// è¡Œåˆ—å¼ãŒã‚¼ãƒ­ï¼ˆç‰¹ç•°è¡Œåˆ—ï¼‰ã€ã¾ãŸã¯é€”ä¸­ã®ã‚ªãƒ¼ãƒãƒ¼ãƒ•ãƒ­ãƒ¼æ™‚ã¯å¤±æ•—ã—ã¾ã™ã€‚
+        /// è² ã®Scaleï¼ˆè¡Œåˆ—å¼ãŒè² ï¼‰ã‚„Shearï¼ˆéå¯¾è§’æˆåˆ†ï¼‰ã¯ä¸€èˆ¬ã®ä½™å› å­å±•é–‹ã§ãã®ã¾ã¾
+        /// æ­£ã—ãæ‰±ã‚ã‚Œã€ç‰¹åˆ¥æ‰±ã„ã‚’å¿…è¦ã¨ã—ã¾ã›ã‚“ã€‚
         /// </summary>
         public bool TryInverse(out LogicalMatrix3x3 result)
         {
@@ -115,19 +115,19 @@ namespace Omni.Core
             if (!LogicalScalar.TryNegate(c12Raw, out LogicalScalar c12)) return false;
             if (!LogicalScalar.TryNegate(c21Raw, out LogicalScalar c21)) return false;
 
-            // ‘æ1s‚É‰ˆ‚Á‚½—]ˆöq“WŠJ: det = M00*c00 - M01*c01Raw + M02*c02
+            // ç¬¬1è¡Œã«æ²¿ã£ãŸä½™å› å­å±•é–‹: det = M00*c00 - M01*c01Raw + M02*c02
             if (!TrySumOfThreeSignedProducts(M00, c00, false, M01, c01Raw, true, M02, c02, false, out LogicalScalar det))
             {
                 return false;
             }
 
-            // det‚ªƒ[ƒi“ÁˆÙs—ñj‚Ìê‡‚ÍTryReciprocal‚ª¸”s‚µA‚»‚Ì‚Ü‚ÜTryInverse‚Ì¸”s‚Æ‚È‚éB
+            // detãŒã‚¼ãƒ­ï¼ˆç‰¹ç•°è¡Œåˆ—ï¼‰ã®å ´åˆã¯TryReciprocalãŒå¤±æ•—ã—ã€ãã®ã¾ã¾TryInverseã®å¤±æ•—ã¨ãªã‚‹ã€‚
             if (!LogicalScalar.TryReciprocal(det, out LogicalScalar inverseDet))
             {
                 return false;
             }
 
-            // ƒAƒWƒ…ƒQ[ƒgs—ñ(—]ˆöqs—ñ‚Ì“]’u)‚ğ1/det”{‚·‚éB
+            // ã‚¢ã‚¸ãƒ¥ã‚²ãƒ¼ãƒˆè¡Œåˆ—(ä½™å› å­è¡Œåˆ—ã®è»¢ç½®)ã‚’1/detå€ã™ã‚‹ã€‚
             if (!LogicalScalar.TryMultiply(c00, inverseDet, out LogicalScalar r00)) return false;
             if (!LogicalScalar.TryMultiply(c10, inverseDet, out LogicalScalar r01)) return false;
             if (!LogicalScalar.TryMultiply(c20, inverseDet, out LogicalScalar r02)) return false;
@@ -144,7 +144,7 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>(a*d - b*c)‚ğLogicalWideInt‚Å‡¬‚µ‚Ä‚©‚çˆê“x‚¾‚¯LogicalScalar‚ÖŠÛ‚ß‚Ü‚·i2x2¬s—ñ®jB</summary>
+        /// <summary>(a*d - b*c)ã‚’LogicalWideIntã§åˆæˆã—ã¦ã‹ã‚‰ä¸€åº¦ã ã‘LogicalScalarã¸ä¸¸ã‚ã¾ã™ï¼ˆ2x2å°è¡Œåˆ—å¼ï¼‰ã€‚</summary>
         private static bool TryCofactor(in LogicalScalar a, in LogicalScalar b, in LogicalScalar c, in LogicalScalar d, out LogicalScalar result)
         {
             result = LogicalScalar.Zero;
@@ -165,9 +165,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 3€‚Ì•„†•t‚«ÏiŠe€‚Ínegate‚ªtrue‚È‚çŒ¸Zj‚ğLogicalWideIntƒAƒLƒ…ƒ€ƒŒ[ƒ^‚Å
-        /// ‘S‚Ä‡¬‚µ‚Ä‚©‚çˆê“x‚¾‚¯LogicalScalar‚ÖŠÛ‚ß‚Ü‚·is—ñ~ƒxƒNƒgƒ‹As—ñ~s—ñ‚Ì
-        /// “àÏA—]ˆöq“WŠJ‚Ì‡¬‚Ég—pjB
+        /// 3é …ã®ç¬¦å·ä»˜ãç©ï¼ˆå„é …ã¯negateãŒtrueãªã‚‰æ¸›ç®—ï¼‰ã‚’LogicalWideIntã‚¢ã‚­ãƒ¥ãƒ ãƒ¬ãƒ¼ã‚¿ã§
+        /// å…¨ã¦åˆæˆã—ã¦ã‹ã‚‰ä¸€åº¦ã ã‘LogicalScalarã¸ä¸¸ã‚ã¾ã™ï¼ˆè¡Œåˆ—Ã—ãƒ™ã‚¯ãƒˆãƒ«ã€è¡Œåˆ—Ã—è¡Œåˆ—ã®
+        /// å†…ç©ã€ä½™å› å­å±•é–‹ã®åˆæˆã«ä½¿ç”¨ï¼‰ã€‚
         /// </summary>
         private static bool TrySumOfThreeSignedProducts(
             in LogicalScalar a1, in LogicalScalar b1, bool negate1,
@@ -216,10 +216,10 @@ namespace Omni.Core
             return hashCode.ToHashCode();
         }
 
-        /// <summary>2‚Â‚Ì’l‚ª“™‚µ‚¢ê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>2ã¤ã®å€¤ãŒç­‰ã—ã„å ´åˆã¯trueã§ã™ã€‚</summary>
         public static bool operator ==(LogicalMatrix3x3 left, LogicalMatrix3x3 right) => left.Equals(right);
 
-        /// <summary>2‚Â‚Ì’l‚ªˆÙ‚È‚éê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>2ã¤ã®å€¤ãŒç•°ãªã‚‹å ´åˆã¯trueã§ã™ã€‚</summary>
         public static bool operator !=(LogicalMatrix3x3 left, LogicalMatrix3x3 right) => !left.Equals(right);
     }
 }

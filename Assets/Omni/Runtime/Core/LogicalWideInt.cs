@@ -3,40 +3,40 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// •„†•t‚«<see cref="LogicalPrecision.WideBits"/>ƒrƒbƒg2‚Ì•â”®”‚Å‚·B
-    /// 64ƒrƒbƒglimb‚ğ<see cref="LogicalPrecision.WideLimbCount"/>–{•À‚×‚ÄŠi”[‚µ‚Ü‚·B
-    /// ScaleŒn‚ÌæZEQuaternion‡¬‚Åg‚¤’†ŠÔAccumulator‚Å‚·
-    /// i<see cref="LogicalIntRaw"/>“¯m‚ÌÏ‚ÍÅ‘å‚Å‚à 2*TotalBits-1 ƒrƒbƒg‚ÅŒµ–§‚É•\Œ»‚Å‚«‚é‚½‚ßA
-    /// ”{•‚Í’Pˆê‚ÌÏ‚É‰Á‚¦‚Ä•¡”€‚Ì‡¬‚É‚à\•ª‚Èheadroom‚ğ‚¿‚Ü‚·jB
-    /// Silent Wraparound / Silent Clamp‚Ís‚í‚¸AOverflow‚ª‹N‚«“¾‚é‰‰Z‚Í‚·‚×‚ÄTry API‚Å‚·B
+    /// ç¬¦å·ä»˜ã<see cref="LogicalPrecision.WideBits"/>ãƒ“ãƒƒãƒˆ2ã®è£œæ•°æ•´æ•°ã§ã™ã€‚
+    /// 64ãƒ“ãƒƒãƒˆlimbã‚’<see cref="LogicalPrecision.WideLimbCount"/>æœ¬ä¸¦ã¹ã¦æ ¼ç´ã—ã¾ã™ã€‚
+    /// Scaleç³»ã®ä¹—ç®—ãƒ»Quaternionåˆæˆã§ä½¿ã†ä¸­é–“Accumulatorã§ã™
+    /// ï¼ˆ<see cref="LogicalIntRaw"/>åŒå£«ã®ç©ã¯æœ€å¤§ã§ã‚‚ 2*TotalBits-1 ãƒ“ãƒƒãƒˆã§å³å¯†ã«è¡¨ç¾ã§ãã‚‹ãŸã‚ã€
+    /// å€å¹…ã¯å˜ä¸€ã®ç©ã«åŠ ãˆã¦è¤‡æ•°é …ã®åˆæˆã«ã‚‚ååˆ†ãªheadroomã‚’æŒã¡ã¾ã™ï¼‰ã€‚
+    /// Silent Wraparound / Silent Clampã¯è¡Œã‚ãšã€OverflowãŒèµ·ãå¾—ã‚‹æ¼”ç®—ã¯ã™ã¹ã¦Try APIã§ã™ã€‚
     /// <para>
-    /// limbƒtƒB[ƒ‹ƒh‚ÌéŒ¾E\’zE“Ç‚İo‚µ‚Í <c>LogicalLimbs.Generated.cs</c> ‚É‚ ‚è‚Ü‚·B
+    /// limbãƒ•ã‚£ãƒ¼ãƒ«ãƒ‰ã®å®£è¨€ãƒ»æ§‹ç¯‰ãƒ»èª­ã¿å‡ºã—ã¯ <c>LogicalLimbs.Generated.cs</c> ã«ã‚ã‚Šã¾ã™ã€‚
     /// </para>
     /// </summary>
     public readonly partial struct LogicalWideInt : IEquatable<LogicalWideInt>
     {
         private const ulong SignBitMask = 0x8000000000000000UL;
 
-        /// <summary>ƒ[ƒ’l‚Å‚·B</summary>
+        /// <summary>ã‚¼ãƒ­å€¤ã§ã™ã€‚</summary>
         public static readonly LogicalWideInt Zero = default;
 
-        /// <summary>•\Œ»‰Â”\‚ÈÅ‘å’li2^(WideBits-1) - 1j‚Å‚·B</summary>
+        /// <summary>è¡¨ç¾å¯èƒ½ãªæœ€å¤§å€¤ï¼ˆ2^(WideBits-1) - 1ï¼‰ã§ã™ã€‚</summary>
         public static readonly LogicalWideInt MaxValue = BuildMaxValue();
 
-        /// <summary>•\Œ»‰Â”\‚ÈÅ¬’li-2^(WideBits-1)j‚Å‚·B</summary>
+        /// <summary>è¡¨ç¾å¯èƒ½ãªæœ€å°å€¤ï¼ˆ-2^(WideBits-1)ï¼‰ã§ã™ã€‚</summary>
         public static readonly LogicalWideInt MinValue = BuildMinValue();
 
-        /// <summary>‚±‚Ì’l‚ª•‰‚Å‚ ‚ê‚Îtrue‚Å‚·B</summary>
+        /// <summary>ã“ã®å€¤ãŒè² ã§ã‚ã‚Œã°trueã§ã™ã€‚</summary>
         public bool IsNegative => (GetLimb(LogicalPrecision.WideLimbCount - 1) & SignBitMask) != 0UL;
 
         /// <summary>
-        /// •„†•t‚«<see cref="LogicalPrecision.TotalBits"/>ƒrƒbƒg“¯m‚ÌÏ‚ğŒµ–§‚È”{•Œ‹‰Ê‚Æ‚µ‚ÄŒvZ‚µ‚Ü‚·B
-        /// TotalBits ~ TotalBits ‚Ì•„†•t‚«Ï‚Í•K‚¸”{•‚Éû‚Ü‚é‚½‚ßA
-        /// ‚±‚Ìƒƒ\ƒbƒh‚ÍƒI[ƒo[ƒtƒ[‚µ‚Ü‚¹‚ñiTryÚ“ª«‚È‚µjB
+        /// ç¬¦å·ä»˜ã<see cref="LogicalPrecision.TotalBits"/>ãƒ“ãƒƒãƒˆåŒå£«ã®ç©ã‚’å³å¯†ãªå€å¹…çµæœã¨ã—ã¦è¨ˆç®—ã—ã¾ã™ã€‚
+        /// TotalBits Ã— TotalBits ã®ç¬¦å·ä»˜ãç©ã¯å¿…ãšå€å¹…ã«åã¾ã‚‹ãŸã‚ã€
+        /// ã“ã®ãƒ¡ã‚½ãƒƒãƒ‰ã¯ã‚ªãƒ¼ãƒãƒ¼ãƒ•ãƒ­ãƒ¼ã—ã¾ã›ã‚“ï¼ˆTryæ¥é ­è¾ãªã—ï¼‰ã€‚
         /// </summary>
-        /// <param name="left">¶•Ó’lB</param>
-        /// <param name="right">‰E•Ó’lB</param>
-        /// <returns>Œµ–§‚ÈÏB</returns>
+        /// <param name="left">å·¦è¾ºå€¤ã€‚</param>
+        /// <param name="right">å³è¾ºå€¤ã€‚</param>
+        /// <returns>å³å¯†ãªç©ã€‚</returns>
         public static LogicalWideInt FromSignedProduct(in LogicalIntRaw left, in LogicalIntRaw right)
         {
             bool resultNegative = left.IsNegative != right.IsNegative;
@@ -78,7 +78,7 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ‰ÁZ‚ğ‚İ‚Ü‚·B
+        /// åŠ ç®—ã‚’è©¦ã¿ã¾ã™ã€‚
         /// </summary>
         public static bool TryAdd(in LogicalWideInt left, in LogicalWideInt right, out LogicalWideInt result)
         {
@@ -103,7 +103,7 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// Œ¸Z‚ğ‚İ‚Ü‚·B
+        /// æ¸›ç®—ã‚’è©¦ã¿ã¾ã™ã€‚
         /// </summary>
         public static bool TrySubtract(in LogicalWideInt left, in LogicalWideInt right, out LogicalWideInt result)
         {
@@ -129,7 +129,7 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// •„†”½“]‚ğ‚İ‚Ü‚·BMinValuei-2^(WideBits-1)j‚Ì”½“]‚Í¸”s‚µ‚Ü‚·B
+        /// ç¬¦å·åè»¢ã‚’è©¦ã¿ã¾ã™ã€‚MinValueï¼ˆ-2^(WideBits-1)ï¼‰ã®åè»¢ã¯å¤±æ•—ã—ã¾ã™ã€‚
         /// </summary>
         public static bool TryNegate(in LogicalWideInt value, out LogicalWideInt result)
         {
@@ -144,16 +144,16 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ‚±‚ÌWide’l‚ğÅ‹ßÚ‹ô”ŠÛ‚ß‚Å<paramref name="fractionalBitsToRemove"/>ƒrƒbƒg‰E‚ÖŠÛ‚ßA
-        /// <see cref="LogicalPrecision.TotalBits"/>ƒrƒbƒg•„†•t‚«®”‚Öû‚ß‚Ü‚·B
-        /// ŠÛ‚ß‘ÎÛ‚Ìâ‘Î’l‚É‘Î‚µ‚ÄŠÛ‚ß‚ğs‚¢•„†‚ğÄ“K—p‚·‚é‚½‚ßA
-        /// 2‚Ì•â”‚Ì’¼ÚZpƒVƒtƒg‚É‚æ‚é•‰•ûŒüƒoƒCƒAƒX‚ğ”ğ‚¯‚Ü‚·BŒ‹‰Ê‚ª
-        /// TotalBitsƒrƒbƒg•„†•t‚«”ÍˆÍ‚ğ’´‚¦‚éê‡‚Í¸”s‚µ‚Ü‚·B
+        /// ã“ã®Wideå€¤ã‚’æœ€è¿‘æ¥å¶æ•°ä¸¸ã‚ã§<paramref name="fractionalBitsToRemove"/>ãƒ“ãƒƒãƒˆå³ã¸ä¸¸ã‚ã€
+        /// <see cref="LogicalPrecision.TotalBits"/>ãƒ“ãƒƒãƒˆç¬¦å·ä»˜ãæ•´æ•°ã¸åã‚ã¾ã™ã€‚
+        /// ä¸¸ã‚å¯¾è±¡ã®çµ¶å¯¾å€¤ã«å¯¾ã—ã¦ä¸¸ã‚ã‚’è¡Œã„ç¬¦å·ã‚’å†é©ç”¨ã™ã‚‹ãŸã‚ã€
+        /// 2ã®è£œæ•°ã®ç›´æ¥ç®—è¡“ã‚·ãƒ•ãƒˆã«ã‚ˆã‚‹è² æ–¹å‘ãƒã‚¤ã‚¢ã‚¹ã‚’é¿ã‘ã¾ã™ã€‚çµæœãŒ
+        /// TotalBitsãƒ“ãƒƒãƒˆç¬¦å·ä»˜ãç¯„å›²ã‚’è¶…ãˆã‚‹å ´åˆã¯å¤±æ•—ã—ã¾ã™ã€‚
         /// </summary>
-        /// <param name="value">ŠÛ‚ß‚é‘ÎÛ‚ÌWide’lB</param>
-        /// <param name="fractionalBitsToRemove">Ø‚èÌ‚Ä‚é‰ºˆÊƒrƒbƒg”i0ˆÈãjB</param>
-        /// <param name="result">ŠÛ‚ßŒ‹‰ÊB¸”s‚Íƒ[ƒB</param>
-        /// <returns>TotalBitsƒrƒbƒg•„†•t‚«”ÍˆÍ‚Éû‚Ü‚éê‡‚ÍtrueB</returns>
+        /// <param name="value">ä¸¸ã‚ã‚‹å¯¾è±¡ã®Wideå€¤ã€‚</param>
+        /// <param name="fractionalBitsToRemove">åˆ‡ã‚Šæ¨ã¦ã‚‹ä¸‹ä½ãƒ“ãƒƒãƒˆæ•°ï¼ˆ0ä»¥ä¸Šï¼‰ã€‚</param>
+        /// <param name="result">ä¸¸ã‚çµæœã€‚å¤±æ•—æ™‚ã¯ã‚¼ãƒ­ã€‚</param>
+        /// <returns>TotalBitsãƒ“ãƒƒãƒˆç¬¦å·ä»˜ãç¯„å›²ã«åã¾ã‚‹å ´åˆã¯trueã€‚</returns>
         public static bool TryRoundToScaleInt(
             in LogicalWideInt value, int fractionalBitsToRemove, out LogicalIntRaw result)
         {
@@ -171,7 +171,7 @@ namespace Omni.Core
                 return false;
             }
 
-            // ‰ºˆÊ LimbCount –{‚æ‚èã‚Éc‚Á‚Ä‚¢‚éƒrƒbƒg‚ÍATotalBits ‚Ö—‚Æ‚¹‚È‚¢Œ…B
+            // ä¸‹ä½ LimbCount æœ¬ã‚ˆã‚Šä¸Šã«æ®‹ã£ã¦ã„ã‚‹ãƒ“ãƒƒãƒˆã¯ã€TotalBits ã¸è½ã¨ã›ãªã„æ¡ã€‚
             for (int i = LogicalPrecision.LimbCount; i < LogicalPrecision.WideLimbCount; i++)
             {
                 if (rounded.GetLimb(i) != 0UL)
@@ -192,8 +192,8 @@ namespace Omni.Core
             {
                 if (magnitudeAsScaleInt.Equals(LogicalIntRaw.MinValue))
                 {
-                    // â‘Î’l‚ª‚¿‚å‚¤‚Ç2^(TotalBits-1)i•„†ƒrƒbƒg‚Ì‚İj‚Ìê‡A2‚Ì•â”‚ÌÅ‘å•‰”‚Í
-                    // ”½“]‚µ‚Ä‚à©g‚É–ß‚é«¿‚ğ—˜—p‚µ‚ÄLogicalIntRaw.MinValue‚ğ‚»‚Ì‚Ü‚Ü•Ô‚·B
+                    // çµ¶å¯¾å€¤ãŒã¡ã‚‡ã†ã©2^(TotalBits-1)ï¼ˆç¬¦å·ãƒ“ãƒƒãƒˆã®ã¿ï¼‰ã®å ´åˆã€2ã®è£œæ•°ã®æœ€å¤§è² æ•°ã¯
+                    // åè»¢ã—ã¦ã‚‚è‡ªèº«ã«æˆ»ã‚‹æ€§è³ªã‚’åˆ©ç”¨ã—ã¦LogicalIntRaw.MinValueã‚’ãã®ã¾ã¾è¿”ã™ã€‚
                     result = LogicalIntRaw.MinValue;
                     return true;
                 }
@@ -256,7 +256,7 @@ namespace Omni.Core
 
             result = new LogicalWideInt(sum);
 
-            // ÅãˆÊlimb‚©‚çˆì‚ê‚½ƒLƒƒƒŠ[‚Í”{•‚É‚àû‚Ü‚ç‚È‚©‚Á‚½‚Æ‚¢‚¤‚±‚ÆB
+            // æœ€ä¸Šä½limbã‹ã‚‰æº¢ã‚ŒãŸã‚­ãƒ£ãƒªãƒ¼ã¯å€å¹…ã«ã‚‚åã¾ã‚‰ãªã‹ã£ãŸã¨ã„ã†ã“ã¨ã€‚
             return carry == 0UL;
         }
 
@@ -278,8 +278,8 @@ namespace Omni.Core
             Span<ulong> shifted = stackalloc ulong[LogicalPrecision.WideLimbCount];
             for (int i = 0; i < LogicalPrecision.WideLimbCount; i++)
             {
-                // ˜_—ƒVƒtƒg‚È‚Ì‚ÅAãˆÊ‘¤‚©‚ç‚Í‚İo‚µ‚½ˆÊ’u‚Íƒ[ƒ
-                // iGetLimb ‚ª”ÍˆÍŠO‚Éƒ[ƒ‚ğ•Ô‚·‚Ì‚Å‚»‚Ì‚Ü‚Üg‚¦‚éjB
+                // è«–ç†ã‚·ãƒ•ãƒˆãªã®ã§ã€ä¸Šä½å´ã‹ã‚‰ã¯ã¿å‡ºã—ãŸä½ç½®ã¯ã‚¼ãƒ­
+                // ï¼ˆGetLimb ãŒç¯„å›²å¤–ã«ã‚¼ãƒ­ã‚’è¿”ã™ã®ã§ãã®ã¾ã¾ä½¿ãˆã‚‹ï¼‰ã€‚
                 ulong low = value.GetLimb(i + limbShift);
                 ulong high = value.GetLimb(i + limbShift + 1);
                 shifted[i] = bitShift == 0 ? low : (low >> bitShift) | (high << (64 - bitShift));
@@ -336,9 +336,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ¶‚Ìƒrƒbƒgƒpƒ^[ƒ“‚É‘Î‚µ‚Ä2‚Ì•â”‚Ì•„†”½“]‚ğ
-        /// mod 2^<see cref="LogicalPrecision.WideBits"/>‚Ås‚¢‚Ü‚·B
-        /// MinValue‚É‘Î‚µ‚Ä‚Í©ŒÈ”½“]‚Æ‚È‚è‚Ü‚·i<see cref="LogicalIntRaw.NegateWrapped"/>‚Æ“¯‚¶l‚¦•ûjB
+        /// ç”Ÿã®ãƒ“ãƒƒãƒˆãƒ‘ã‚¿ãƒ¼ãƒ³ã«å¯¾ã—ã¦2ã®è£œæ•°ã®ç¬¦å·åè»¢ã‚’
+        /// mod 2^<see cref="LogicalPrecision.WideBits"/>ã§è¡Œã„ã¾ã™ã€‚
+        /// MinValueã«å¯¾ã—ã¦ã¯è‡ªå·±åè»¢ã¨ãªã‚Šã¾ã™ï¼ˆ<see cref="LogicalIntRaw.NegateWrapped"/>ã¨åŒã˜è€ƒãˆæ–¹ï¼‰ã€‚
         /// </summary>
         internal static LogicalWideInt NegateWrapped(in LogicalWideInt value)
         {
@@ -353,8 +353,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 64ƒrƒbƒg~64ƒrƒbƒg‚Ì•„†‚È‚µæZ‚ğ128ƒrƒbƒgŒ‹‰Êihigh, lowj‚Æ‚µ‚ÄŒvZ‚µ‚Ü‚·
-        /// iKnuth‚ÌƒAƒ‹ƒSƒŠƒYƒ€‚ÉŠî‚Ã‚­•W€“I‚È•ªŠ„æZjB
+        /// 64ãƒ“ãƒƒãƒˆÃ—64ãƒ“ãƒƒãƒˆã®ç¬¦å·ãªã—ä¹—ç®—ã‚’128ãƒ“ãƒƒãƒˆçµæœï¼ˆhigh, lowï¼‰ã¨ã—ã¦è¨ˆç®—ã—ã¾ã™
+        /// ï¼ˆKnuthã®ã‚¢ãƒ«ã‚´ãƒªã‚ºãƒ ã«åŸºã¥ãæ¨™æº–çš„ãªåˆ†å‰²ä¹—ç®—ï¼‰ã€‚
         /// </summary>
         private static void Multiply64(ulong a, ulong b, out ulong high, out ulong low)
         {
@@ -379,7 +379,7 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ƒAƒLƒ…ƒ€ƒŒ[ƒ^‚Ìw’èˆÊ’u‚Ö‰ÁZ‚µAŒJ‚èã‚ª‚è‚ğãˆÊlimb‚Ö“`”d‚µ‚Ü‚·B
+        /// ã‚¢ã‚­ãƒ¥ãƒ ãƒ¬ãƒ¼ã‚¿ã®æŒ‡å®šä½ç½®ã¸åŠ ç®—ã—ã€ç¹°ã‚Šä¸ŠãŒã‚Šã‚’ä¸Šä½limbã¸ä¼æ’­ã—ã¾ã™ã€‚
         /// </summary>
         private static void AddAt(Span<ulong> accumulator, int index, ulong value)
         {
@@ -399,10 +399,10 @@ namespace Omni.Core
             return obj is LogicalWideInt other && Equals(other);
         }
 
-        /// <summary>2‚Â‚Ì’l‚ª“™‚µ‚¢ê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>2ã¤ã®å€¤ãŒç­‰ã—ã„å ´åˆã¯trueã§ã™ã€‚</summary>
         public static bool operator ==(LogicalWideInt left, LogicalWideInt right) => left.Equals(right);
 
-        /// <summary>2‚Â‚Ì’l‚ªˆÙ‚È‚éê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>2ã¤ã®å€¤ãŒç•°ãªã‚‹å ´åˆã¯trueã§ã™ã€‚</summary>
         public static bool operator !=(LogicalWideInt left, LogicalWideInt right) => !left.Equals(right);
 
         private static LogicalWideInt BuildMaxValue()

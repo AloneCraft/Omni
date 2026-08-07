@@ -44,14 +44,14 @@
 // プロパティが「未使用」になると ShaderGraph が宣言を落とし、下の乗っ取りが参照できなくなります）。
 void RadialWarpToObject_float(
     float3 PositionWS, float3 CamPos, float S, float Mode, float NearClip, float LinearR,
-    float ViewScale, out float3 Out)
+    float Log2ViewScale, out float3 Out)
 {
     Out = TransformWorldToObject(PositionWS);
 }
 
 void RadialWarpToObject_half(
     half3 PositionWS, half3 CamPos, half S, half Mode, half NearClip, half LinearR,
-    half ViewScale, out half3 Out)
+    half Log2ViewScale, out half3 Out)
 {
     Out = (half3)TransformWorldToObject((float3)PositionWS);
 }
@@ -65,33 +65,33 @@ void RadialWarpToObject_half(
 // カメラ向けの精度改善（RadialWarp.hlslのdoc参照）は適用されません。
 void RadialWarp_float(
     float3 PositionWS, float3 CamPos, float S, float Mode, float NearClip, float LinearR,
-    float ViewScale, out float3 Out)
+    float Log2ViewScale, out float3 Out)
 {
 #if SCALESPACE_RADIAL_SKIP_WARP
     Out = PositionWS;
 #else
-    Out = RadialWarp(PositionWS, CamPos, float3(0, 0, 0), S, Mode, NearClip, LinearR, ViewScale);
+    Out = RadialWarp(PositionWS, CamPos, float3(0, 0, 0), S, Mode, NearClip, LinearR, Log2ViewScale);
 #endif
 }
 
 void RadialWarp_half(
     half3 PositionWS, half3 CamPos, half S, half Mode, half NearClip, half LinearR,
-    half ViewScale, out half3 Out)
+    half Log2ViewScale, out half3 Out)
 {
 #if SCALESPACE_RADIAL_SKIP_WARP
     Out = PositionWS;
 #else
     Out = (half3)RadialWarp((float3)PositionWS, (float3)CamPos, float3(0, 0, 0), (float)S, (float)Mode,
-        (float)NearClip, (float)LinearR, (float)ViewScale);
+        (float)NearClip, (float)LinearR, (float)Log2ViewScale);
 #endif
 }
 
 // ── 後方互換（旧名）──
 void RadialWarpVertex_float(
     float3 worldPos, float3 camPos, float  S, float  mode, float  nearClip,
-    float  linearR, float  viewScale, out float3 warpedPos)
+    float  linearR, float  log2ViewScale, out float3 warpedPos)
 {
-    RadialWarp_float(worldPos, camPos, S, mode, nearClip, linearR, viewScale, warpedPos);
+    RadialWarp_float(worldPos, camPos, S, mode, nearClip, linearR, log2ViewScale, warpedPos);
 }
 
 // ── マクロ乗っ取り ──────────────────────────────────────────────────
@@ -106,7 +106,7 @@ void RadialWarpVertex_float(
 #define OMNI_RADIAL_WARP_WORLD(worldPos) \
     RadialWarp((worldPos), _RadialGlobal_CameraPos.xyz, float3(0, 0, 0), _RadialGlobal_RadialScale, \
         _RadialGlobal_Mode, _RadialGlobal_NearClip, _RadialGlobal_LinearRadius, \
-        _RadialGlobal_ViewScale)
+        _RadialGlobal_Log2ViewScale)
 
 #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
 

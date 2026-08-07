@@ -3,52 +3,52 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// ��]�����p�̌Œ菬���_���iQ1.(TotalBits-2)�A�����t��2�̕␔�j�ł��B
-    /// ������1�r�b�g�E������<see cref="LogicalPrecision.RotationFractionalBits"/>�r�b�g�ŁA
-    /// ���l = SignedRawInteger / 2^RotationFractionalBits�A�͈͂� -2 ? 2 - 2^-RotationFractionalBits �ł��B
-    /// <see cref="LogicalQuaternion"/>�̊e�����Ƃ��Ďg���܂��B
-    /// �N�H�[�^�j�I�������͏�� -1?1 �Ɏ��܂邽�߁A�������𑝂₵�Ă����ʂɂȂ邾���ł��B
-    /// ���̂��ߏ����_�ʒu�̓��[�U�[�ݒ�Ɋ܂߂��A��ɑ��r�b�g�����瓱�o���܂��B
-    /// Silent Wraparound / Silent Clamp�͍s�킸�AOverflow���N�����鉉�Z�͂��ׂ�Try API�ł��B
+    /// 回転成分用の固定小数点数（Q1.(TotalBits-2)、符号付き2の補数）です。
+    /// 整数部1ビット・小数部<see cref="LogicalPrecision.RotationFractionalBits"/>ビットで、
+    /// 数値 = SignedRawInteger / 2^RotationFractionalBits、範囲は -2〜2 - 2^-RotationFractionalBits です。
+    /// <see cref="LogicalQuaternion"/>の各成分として使います。
+    /// クォータニオン成分は常に -1〜1 に収まるため、整数部を増やしても無駄になるだけです。
+    /// そのため小数点位置はユーザー設定に含めず、常に総ビット数から導出します。
+    /// Silent Wraparound / Silent Clampは行わず、Overflowが起き得る演算はすべてTry APIです。
     /// </summary>
     public readonly struct LogicalRotationScalar : IEquatable<LogicalRotationScalar>, IComparable<LogicalRotationScalar>
     {
-        /// <summary>�������̃r�b�g���ł��B</summary>
+        /// <summary>小数部のビット数です。</summary>
         public const int FractionalBits = LogicalPrecision.RotationFractionalBits;
 
-        /// <summary>2^FractionalBits�BRaw �Ǝ����l�̊��Z�W���ł��B</summary>
+        /// <summary>2^FractionalBits。Raw と実数値の換算係数です。</summary>
         private static readonly double TwoPowFractionalBits = LogicalBitUtility.PowerOfTwo(FractionalBits);
 
-        /// <summary>���̒l�̐���<see cref="LogicalPrecision.TotalBits"/>�r�b�g2�̕␔�\���ł��B</summary>
+        /// <summary>この値の生の<see cref="LogicalPrecision.TotalBits"/>ビット2の補数表現です。</summary>
         public readonly LogicalIntRaw Raw;
 
-        /// <summary>�[���l�ł��B</summary>
+        /// <summary>ゼロ値です。</summary>
         public static readonly LogicalRotationScalar Zero = new LogicalRotationScalar(LogicalIntRaw.Zero);
 
-        /// <summary>1.0��\���l�ł��iRaw = 2^FractionalBits�j�B</summary>
+        /// <summary>1.0を表す値です（Raw = 2^FractionalBits）。</summary>
         public static readonly LogicalRotationScalar One = BuildOne();
 
-        /// <summary>�\���\�ȍő�l�i2 - 2^-FractionalBits�j�ł��B</summary>
+        /// <summary>表現可能な最大値（2 - 2^-FractionalBits）です。</summary>
         public static readonly LogicalRotationScalar MaxValue = new LogicalRotationScalar(LogicalIntRaw.MaxValue);
 
-        /// <summary>�\���\�ȍŏ��l�i-2�j�ł��B</summary>
+        /// <summary>表現可能な最小値（-2）です。</summary>
         public static readonly LogicalRotationScalar MinValue = new LogicalRotationScalar(LogicalIntRaw.MinValue);
 
         /// <summary>
-        /// ����<see cref="LogicalPrecision.TotalBits"/>�r�b�g�\������l���\�z���܂��B
+        /// 生の<see cref="LogicalPrecision.TotalBits"/>ビット表現から値を構築します。
         /// </summary>
         public LogicalRotationScalar(in LogicalIntRaw raw)
         {
             Raw = raw;
         }
 
-        /// <summary>���̒l�����ł����true�ł��B</summary>
+        /// <summary>この値が負であればtrueです。</summary>
         public bool IsNegative => Raw.IsNegative;
 
-        /// <summary>���̒l���[���ł����true�ł��B</summary>
+        /// <summary>この値がゼロであればtrueです。</summary>
         public bool IsZero => Raw.IsZero;
 
-        /// <summary>���Z�����݂܂��B���ʂ��\���͈͂𒴂���ꍇ�͎��s���܂��B</summary>
+        /// <summary>加算を試みます。結果が表現範囲を超える場合は失敗します。</summary>
         public static bool TryAdd(in LogicalRotationScalar left, in LogicalRotationScalar right, out LogicalRotationScalar result)
         {
             if (!LogicalIntRaw.TryAdd(left.Raw, right.Raw, out LogicalIntRaw raw))
@@ -61,7 +61,7 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>���Z�����݂܂��B���ʂ��\���͈͂𒴂���ꍇ�͎��s���܂��B</summary>
+        /// <summary>減算を試みます。結果が表現範囲を超える場合は失敗します。</summary>
         public static bool TrySubtract(in LogicalRotationScalar left, in LogicalRotationScalar right, out LogicalRotationScalar result)
         {
             if (!LogicalIntRaw.TrySubtract(left.Raw, right.Raw, out LogicalIntRaw raw))
@@ -74,7 +74,7 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>�������]�����݂܂��BMinValue�̔��]�͎��s���܂��B</summary>
+        /// <summary>符号反転を試みます。MinValueの反転は失敗します。</summary>
         public static bool TryNegate(in LogicalRotationScalar value, out LogicalRotationScalar result)
         {
             if (!LogicalIntRaw.TryNegate(value.Raw, out LogicalIntRaw raw))
@@ -88,8 +88,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ��Z�����݂܂��BLogicalWideInt�A�L�������[�^�Ō����Ȑς��v�Z���Ă���
-        /// �ŋߐڋ����ۂ߂�254�r�b�g�E�V�t�g���A�\���͈͂𒴂���ꍇ�͎��s���܂��B
+        /// 乗算を試みます。LogicalWideIntアキュムレータで厳密な積を計算してから
+        /// 最近接偶数丸めで254ビット右シフトし、表現範囲を超える場合は失敗します。
         /// </summary>
         public static bool TryMultiply(in LogicalRotationScalar left, in LogicalRotationScalar right, out LogicalRotationScalar result)
         {
@@ -105,18 +105,18 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// LogicalScalar(Q127.128)�ɂ��{�����悶�܂��iQuaternion���K���W���̓K�p�Ɏg�p�j�B
-        /// �X�P�[���̈قȂ�2��Scale�nRaw���m�̐ς�LogicalWideInt�Ōv�Z���Ă���A
-        /// ����RotationScalar�̏����_�ʒu(254�r�b�g)�֊ۂ߂܂��B
+        /// LogicalScalar(Q127.128)による倍率を乗じます（Quaternion正規化係数の適用に使用）。
+        /// スケールの異なる2つのScale系Raw同士の積をLogicalWideIntで計算してから、
+        /// このRotationScalarの小数点位置(254ビット)へ丸めます。
         /// </summary>
-        /// <param name="rotation">�{����K�p�����]�����B</param>
-        /// <param name="scalar">�悶��{���B</param>
-        /// <param name="result">���ʁB���s���̓[���B</param>
-        /// <returns>���ʂ��\���͈͂𒴂��Ȃ��ꍇ��true�B</returns>
+        /// <param name="rotation">倍率を適用する回転成分。</param>
+        /// <param name="scalar">乗じる倍率。</param>
+        /// <param name="result">結果。失敗時はゼロ。</param>
+        /// <returns>結果が表現範囲を超えない場合はtrue。</returns>
         internal static bool TryMultiplyByScalar(in LogicalRotationScalar rotation, in LogicalScalar scalar, out LogicalRotationScalar result)
         {
-            // rotation.Raw�͐^�̒l*2^254�Ascalar.Raw�͐^�̒l*2^128�Ȃ̂ŁA
-            // �ς͐^�̒l*2^382�BRotationScalar�̕\��(�^�̒l*2^254)�֖߂��ɂ�128�r�b�g�E�V�t�g����B
+            // rotation.Rawは真の値*2^254、scalar.Rawは真の値*2^128なので、
+            // 積は真の値*2^382。RotationScalarの表現(真の値*2^254)へ戻すには128ビット右シフトする。
             LogicalWideInt product = LogicalWideInt.FromSignedProduct(rotation.Raw, scalar.Raw);
             if (!LogicalWideInt.TryRoundToScaleInt(product, LogicalScalar.FractionalBits, out LogicalIntRaw rounded))
             {
@@ -129,8 +129,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 2��RotationScalar�̐ς��AQ1.254�֌ʂɊۂ߂�LogicalWideInt�A�L�������[�^�̂܂܂�
-        /// �����ȐςƂ��ĕԂ��܂��iQuaternion Hamilton�ς̍������Ɏg�p�j�B
+        /// 2つのRotationScalarの積を、Q1.254へ個別に丸めずLogicalWideIntアキュムレータのままの
+        /// 厳密な積として返します（Quaternion Hamilton積の項合成に使用）。
         /// </summary>
         internal static LogicalWideInt MultiplyToWide(in LogicalRotationScalar left, in LogicalRotationScalar right)
         {
@@ -138,9 +138,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 4���̕����t���ρi�e����negate��true�Ȃ猸�Z�j��LogicalWideInt�A�L�������[�^��
-        /// �S�č������Ă����x����Q1.254�֊ۂ߂܂��BQuaternion Hamilton�ς̊e����
-        /// �i4���̘a�j�ŁA�X�̐ς���Q1.254�֊ۂ߂Ă��獇������덷�̒~�ς�����邽�߂Ɏg���܂��B
+        /// 4項の符号付き積（各項はnegateがtrueなら減算）をLogicalWideIntアキュムレータで
+        /// 全て合成してから一度だけQ1.254へ丸めます。Quaternion Hamilton積の各成分
+        /// （4項の和）で、個々の積を先にQ1.254へ丸めてから合成する誤差の蓄積を避けるために使います。
         /// </summary>
         internal static bool TrySumOfFourProducts(
             in LogicalRotationScalar a1, in LogicalRotationScalar b1, bool negate1,
@@ -175,10 +175,10 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 4��RotationScalar�̓��a���ALogicalWideInt�A�L�������[�^�ō������Ă���
-        /// ��x����LogicalScalar(Q127.128)�֊ۂ߂܂��B���a�͊e�����̍ő�l(2����)����
-        /// �ő�16�߂��܂ŒB�����邽�߁ARotationScalar���g�͈̔́i�ő�2�����j�𒴂�����
-        /// ������headroom������LogicalScalar�֏o�͂��܂��iQuaternion���K���̕���v�Z�Ɏg�p�j�B
+        /// 4つのRotationScalarの二乗和を、LogicalWideIntアキュムレータで合成してから
+        /// 一度だけLogicalScalar(Q127.128)へ丸めます。二乗和は各成分の最大値(2未満)から
+        /// 最大16近くまで達しうるため、RotationScalar自身の範囲（最大2未満）を超え得る
+        /// 整数部headroomを持つLogicalScalarへ出力します（Quaternion正規化の分母計算に使用）。
         /// </summary>
         internal static bool TrySumOfSquaresToScalar(
             in LogicalRotationScalar x, in LogicalRotationScalar y,
@@ -196,8 +196,8 @@ namespace Omni.Core
             if (!LogicalWideInt.TryAdd(sum12, zz, out LogicalWideInt sum123)) return false;
             if (!LogicalWideInt.TryAdd(sum123, ww, out LogicalWideInt sum1234)) return false;
 
-            // �e���� FractionalBits*2 �X�P�[���BLogicalScalar �� FractionalBits �X�P�[����
-            // �߂��ɂ͍��������E�V�t�g����i����ł� 254*2-128 = 380 �r�b�g�j�B
+            // 各項は FractionalBits*2 スケール。LogicalScalar の FractionalBits スケールへ
+            // 戻すには差分だけ右シフトする（既定では 254*2-128 = 380 ビット）。
             const int shift = (FractionalBits * 2) - LogicalScalar.FractionalBits;
             if (!LogicalWideInt.TryRoundToScaleInt(sum1234, shift, out LogicalIntRaw rounded))
             {
@@ -209,8 +209,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// LogicalScalar(Q127.128)�֊ۂ߂��P��ς�Ԃ��܂��irotation�~scalar�̐ς�
-        /// LogicalScalar�̏����_�ʒu�֊ۂ߁AQuaternion�ɂ���]����w*t���ȂǂɎg�p�j�B
+        /// LogicalScalar(Q127.128)へ丸めた単一積を返します（rotation×scalarの積を
+        /// LogicalScalarの小数点位置へ丸め、Quaternionによる回転式のw*t項などに使用）。
         /// </summary>
         internal static bool TryMultiplyToScalar(in LogicalRotationScalar rotation, in LogicalScalar scalar, out LogicalScalar result)
         {
@@ -226,9 +226,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// (a1*b1 - a2*b2)�ia1,a2��RotationScalar�Ab1,b2��LogicalScalar�j��LogicalWideInt��
-        /// �������Ă����x����LogicalScalar�֊ۂ߂܂��i�O�ϐ����ȂǁA���������ʊۂ�
-        /// �����������Ă���ۂ߂�݌v�ɑΉ��AQuaternion�ɂ���]���Ɏg�p�j�B
+        /// (a1*b1 - a2*b2)（a1,a2はRotationScalar、b1,b2はLogicalScalar）をLogicalWideIntで
+        /// 合成してから一度だけLogicalScalarへ丸めます（外積成分など、複数項を個別丸め
+        /// せず合成してから丸める設計に対応、Quaternionによる回転式に使用）。
         /// </summary>
         internal static bool TryDifferenceOfProductsToScalar(
             in LogicalRotationScalar a1, in LogicalScalar b1,
@@ -253,8 +253,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 2*(a1*b1 - a2*b2)��LogicalWideInt�ō������Ă����x����LogicalScalar�֊ۂ߂܂�
-        /// �iQuaternion�ɂ���]���� t = 2*cross(q.xyz, v) ���Ɏg�p�j�B
+        /// 2*(a1*b1 - a2*b2)をLogicalWideIntで合成してから一度だけLogicalScalarへ丸めます
+        /// （Quaternionによる回転式の t = 2*cross(q.xyz, v) 項に使用）。
         /// </summary>
         internal static bool TryTwiceDifferenceOfProductsToScalar(
             in LogicalRotationScalar a1, in LogicalScalar b1,
@@ -284,7 +284,7 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// double����̕ϊ������݂܂��BNaN/Infinity�A�܂��͕\���͈͊O(|value|&gt;=2)�̒l�͎��s���܂��B
+        /// doubleからの変換を試みます。NaN/Infinity、または表現範囲外(|value|&gt;=2)の値は失敗します。
         /// </summary>
         public static bool TryFromDouble(double value, out LogicalRotationScalar result)
         {
@@ -358,8 +358,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// double�֕ϊ����܂��B32�r�b�g���������č������邱�ƂŁAulong����double�ւ�
-        /// ���ڃL���X�g�ɂ�鐸�x����������܂��B
+        /// doubleへ変換します。32ビットずつ分割して合成することで、ulongからdoubleへの
+        /// 直接キャストによる精度欠落を避けます。
         /// </summary>
         public double ToDouble()
         {
@@ -385,8 +385,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 1.0�iRaw = 2^FractionalBits�j���\�z���܂��B
-        /// FractionalBits �͏�� TotalBits-2 �Ȃ̂ŁA�����r�b�g��1���ɕK�����܂�܂��B
+        /// 1.0（Raw = 2^FractionalBits）を構築します。
+        /// FractionalBits は常に TotalBits-2 なので、符号ビットの1つ下に必ず収まります。
         /// </summary>
         private static LogicalRotationScalar BuildOne()
         {
@@ -410,22 +410,22 @@ namespace Omni.Core
         /// <inheritdoc/>
         public override string ToString() => ToDouble().ToString("G17");
 
-        /// <summary>2�̒l���������ꍇ��true�ł��B</summary>
+        /// <summary>2つの値が等しい場合はtrueです。</summary>
         public static bool operator ==(LogicalRotationScalar left, LogicalRotationScalar right) => left.Equals(right);
 
-        /// <summary>2�̒l���قȂ�ꍇ��true�ł��B</summary>
+        /// <summary>2つの値が異なる場合はtrueです。</summary>
         public static bool operator !=(LogicalRotationScalar left, LogicalRotationScalar right) => !left.Equals(right);
 
-        /// <summary>���ӂ��������ꍇ��true�ł��B</summary>
+        /// <summary>左辺が小さい場合はtrueです。</summary>
         public static bool operator <(LogicalRotationScalar left, LogicalRotationScalar right) => left.CompareTo(right) < 0;
 
-        /// <summary>���ӂ��傫���ꍇ��true�ł��B</summary>
+        /// <summary>左辺が大きい場合はtrueです。</summary>
         public static bool operator >(LogicalRotationScalar left, LogicalRotationScalar right) => left.CompareTo(right) > 0;
 
-        /// <summary>���ӂ��������������ꍇ��true�ł��B</summary>
+        /// <summary>左辺が同じか小さい場合はtrueです。</summary>
         public static bool operator <=(LogicalRotationScalar left, LogicalRotationScalar right) => left.CompareTo(right) <= 0;
 
-        /// <summary>���ӂ��������傫���ꍇ��true�ł��B</summary>
+        /// <summary>左辺が同じか大きい場合はtrueです。</summary>
         public static bool operator >=(LogicalRotationScalar left, LogicalRotationScalar right) => left.CompareTo(right) >= 0;
     }
 }

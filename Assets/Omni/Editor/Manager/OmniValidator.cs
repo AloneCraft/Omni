@@ -341,6 +341,22 @@ namespace Omni.Editor.Manager
                         IsFixable = false,
                     });
                 }
+
+                if (lt.IsInForbiddenHierarchyPlacement())
+                {
+                    issues.Add(new OmniIssue
+                    {
+                        Severity = IssueSeverity.Critical,
+                        Category = IssueCategory.Scene,
+                        Description = $"'{path}' は禁止された階層配置です（LogicalTransform → 通常Transform → " +
+                            "LogicalTransformの再開）。間のTransformのローカル変換が論理合成から抜け落ち、" +
+                            "論理値と描画位置がズレます。",
+                        RecommendedFix = "対象を直近のLogicalTransformの直接の子にするか、" +
+                            "間のTransformにもLogicalTransformを付けてください。",
+                        TargetObjectId = id,
+                        IsFixable = false,
+                    });
+                }
             }
 
             // 共通基底OriginFocusで探すことで、Transform版(FloatOriginFocus)と

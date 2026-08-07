@@ -3,29 +3,29 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// <see cref="LogicalScalar"/>‚ğ3¬•ª‚Â‹¤’Ê”ŠwVector‚Å‚·BScaleSpace‚Ì˜_—
-    /// Position/Scale‚ÌŠî‘b‚É‚È‚è‚Ü‚·i—p“r‚ÌˆÓ–¡©‘Ì‚Í<see cref="LogicalPosition3"/>‚Æ
-    /// <see cref="LogicalFactor3"/>‚Å•ª—£‚µ‚Ü‚·jB
+    /// <see cref="LogicalScalar"/>ã‚’3æˆåˆ†æŒã¤å…±é€šæ•°å­¦Vectorã§ã™ã€‚ScaleSpaceã®è«–ç†
+    /// Position/Scaleã®åŸºç¤ã«ãªã‚Šã¾ã™ï¼ˆç”¨é€”ã®æ„å‘³è‡ªä½“ã¯<see cref="LogicalPosition3"/>ã¨
+    /// <see cref="LogicalFactor3"/>ã§åˆ†é›¢ã—ã¾ã™ï¼‰ã€‚
     /// </summary>
     public readonly struct LogicalVector3 : IEquatable<LogicalVector3>
     {
-        /// <summary>X¬•ª‚Å‚·B</summary>
+        /// <summary>Xæˆåˆ†ã§ã™ã€‚</summary>
         public readonly LogicalScalar X;
-        /// <summary>Y¬•ª‚Å‚·B</summary>
+        /// <summary>Yæˆåˆ†ã§ã™ã€‚</summary>
         public readonly LogicalScalar Y;
-        /// <summary>Z¬•ª‚Å‚·B</summary>
+        /// <summary>Zæˆåˆ†ã§ã™ã€‚</summary>
         public readonly LogicalScalar Z;
 
-        /// <summary>ƒ[ƒƒxƒNƒgƒ‹‚Å‚·B</summary>
+        /// <summary>ã‚¼ãƒ­ãƒ™ã‚¯ãƒˆãƒ«ã§ã™ã€‚</summary>
         public static readonly LogicalVector3 Zero =
             new LogicalVector3(LogicalScalar.Zero, LogicalScalar.Zero, LogicalScalar.Zero);
 
-        /// <summary>Še¬•ª‚ª1.0‚ÌƒxƒNƒgƒ‹‚Å‚·B</summary>
+        /// <summary>å„æˆåˆ†ãŒ1.0ã®ãƒ™ã‚¯ãƒˆãƒ«ã§ã™ã€‚</summary>
         public static readonly LogicalVector3 One =
             new LogicalVector3(LogicalScalar.One, LogicalScalar.One, LogicalScalar.One);
 
         /// <summary>
-        /// 3‚Â‚Ì¬•ª‚©‚ç\’z‚µ‚Ü‚·B
+        /// 3ã¤ã®æˆåˆ†ã‹ã‚‰æ§‹ç¯‰ã—ã¾ã™ã€‚
         /// </summary>
         public LogicalVector3(in LogicalScalar x, in LogicalScalar y, in LogicalScalar z)
         {
@@ -34,7 +34,7 @@ namespace Omni.Core
             Z = z;
         }
 
-        /// <summary>‰ÁZ‚ğ‚İ‚Ü‚·B‚¢‚¸‚ê‚©‚Ì¬•ª‚ªƒI[ƒo[ƒtƒ[‚·‚é‚Æ¸”s‚µ‚Ü‚·B</summary>
+        /// <summary>åŠ ç®—ã‚’è©¦ã¿ã¾ã™ã€‚ã„ãšã‚Œã‹ã®æˆåˆ†ãŒã‚ªãƒ¼ãƒãƒ¼ãƒ•ãƒ­ãƒ¼ã™ã‚‹ã¨å¤±æ•—ã—ã¾ã™ã€‚</summary>
         public static bool TryAdd(in LogicalVector3 left, in LogicalVector3 right, out LogicalVector3 result)
         {
             result = Zero;
@@ -45,7 +45,7 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>Œ¸Z‚ğ‚İ‚Ü‚·B‚¢‚¸‚ê‚©‚Ì¬•ª‚ªƒI[ƒo[ƒtƒ[‚·‚é‚Æ¸”s‚µ‚Ü‚·B</summary>
+        /// <summary>æ¸›ç®—ã‚’è©¦ã¿ã¾ã™ã€‚ã„ãšã‚Œã‹ã®æˆåˆ†ãŒã‚ªãƒ¼ãƒãƒ¼ãƒ•ãƒ­ãƒ¼ã™ã‚‹ã¨å¤±æ•—ã—ã¾ã™ã€‚</summary>
         public static bool TrySubtract(in LogicalVector3 left, in LogicalVector3 right, out LogicalVector3 result)
         {
             result = Zero;
@@ -56,7 +56,7 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>•„†”½“]‚ğ‚İ‚Ü‚·B‚¢‚¸‚ê‚©‚Ì¬•ª‚ªMinValue‚¾‚Æ¸”s‚µ‚Ü‚·B</summary>
+        /// <summary>ç¬¦å·åè»¢ã‚’è©¦ã¿ã¾ã™ã€‚ã„ãšã‚Œã‹ã®æˆåˆ†ãŒMinValueã ã¨å¤±æ•—ã—ã¾ã™ã€‚</summary>
         public static bool TryNegate(in LogicalVector3 value, out LogicalVector3 result)
         {
             result = Zero;
@@ -67,7 +67,7 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>¬•ª‚²‚Æ‚ÌÏiScale‡¬‚È‚Ç‚Ég—pj‚ğ‚İ‚Ü‚·B</summary>
+        /// <summary>æˆåˆ†ã”ã¨ã®ç©ï¼ˆScaleåˆæˆãªã©ã«ä½¿ç”¨ï¼‰ã‚’è©¦ã¿ã¾ã™ã€‚</summary>
         public static bool TryMultiplyComponents(in LogicalVector3 left, in LogicalVector3 right, out LogicalVector3 result)
         {
             result = Zero;
@@ -78,7 +78,7 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>ƒXƒJƒ‰[”{‚ğ‚İ‚Ü‚·B</summary>
+        /// <summary>ã‚¹ã‚«ãƒ©ãƒ¼å€ã‚’è©¦ã¿ã¾ã™ã€‚</summary>
         public static bool TryScale(in LogicalVector3 value, in LogicalScalar scalar, out LogicalVector3 result)
         {
             result = Zero;
@@ -98,10 +98,10 @@ namespace Omni.Core
         /// <inheritdoc/>
         public override int GetHashCode() => HashCode.Combine(X, Y, Z);
 
-        /// <summary>2‚Â‚Ì’l‚ª“™‚µ‚¢ê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>2ã¤ã®å€¤ãŒç­‰ã—ã„å ´åˆã¯trueã§ã™ã€‚</summary>
         public static bool operator ==(LogicalVector3 left, LogicalVector3 right) => left.Equals(right);
 
-        /// <summary>2‚Â‚Ì’l‚ªˆÙ‚È‚éê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>2ã¤ã®å€¤ãŒç•°ãªã‚‹å ´åˆã¯trueã§ã™ã€‚</summary>
         public static bool operator !=(LogicalVector3 left, LogicalVector3 right) => !left.Equals(right);
     }
 }

@@ -3,88 +3,88 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// �ʒu�E�X�P�[���p�̌Œ菬���_���i�����t��2�̕␔�j�ł��B
-    /// ���r�b�g����<see cref="LogicalPrecision.TotalBits"/>�A��������
-    /// <see cref="LogicalPrecision.FractionalBits"/>�ŁA���l = SignedRawInteger / 2^FractionalBits�A
-    /// �͈͂͊T�� �}2^<see cref="LogicalPrecision.IntegerBits"/> �ł�
-    /// �i����� 256 �r�b�g�� Q127.128 �ŁA�͈� �}1.7e38�E����\ 2^-128�j�B
-    /// �\���� Project Settings > ScaleSpace �ŕύX�ł��܂��BScaleSpace�̘_��Position/Scale�Ŏg��
-    /// ����Scalar�^�ł��iPosition��Scale�̈Ӗ����̂�<see cref="LogicalPosition3"/>��
-    /// <see cref="LogicalFactor3"/>�ŕ������܂��j�B
-    /// Silent Wraparound / Silent Clamp�͍s�킸�AOverflow���N�����鉉�Z�͂��ׂ�Try API�ł��B
+    /// 位置・スケール用の固定小数点数（符号付き2の補数）です。
+    /// 総ビット数は<see cref="LogicalPrecision.TotalBits"/>、小数部は
+    /// <see cref="LogicalPrecision.FractionalBits"/>で、数値 = SignedRawInteger / 2^FractionalBits、
+    /// 範囲は概ね ±2^<see cref="LogicalPrecision.IntegerBits"/> です
+    /// （既定は 256 ビットの Q127.128 で、範囲 ±1.7e38・分解能 2^-128）。
+    /// 構成は Project Settings > ScaleSpace で変更できます。ScaleSpaceの論理Position/Scaleで使う
+    /// 共通Scalar型です（PositionとScaleの意味自体は<see cref="LogicalPosition3"/>と
+    /// <see cref="LogicalFactor3"/>で分離します）。
+    /// Silent Wraparound / Silent Clampは行わず、Overflowが起き得る演算はすべてTry APIです。
     /// </summary>
     public readonly struct LogicalScalar : IEquatable<LogicalScalar>, IComparable<LogicalScalar>
     {
-        /// <summary>�������̃r�b�g���ł��B</summary>
+        /// <summary>小数部のビット数です。</summary>
         public const int FractionalBits = LogicalPrecision.FractionalBits;
 
-        /// <summary>2^FractionalBits�BRaw �Ǝ����l�̊��Z�W���ł��B</summary>
+        /// <summary>2^FractionalBits。Raw と実数値の換算係数です。</summary>
         private static readonly double TwoPowFractionalBits = LogicalBitUtility.PowerOfTwo(FractionalBits);
 
-        // Newton-Raphson�t���̏����ߎ��ׂ͂���2�̑e������i�덷�ő�ŌW��2�j�̂��߁A
-        // �񎟎������ł̍ň��P�[�X�i|value|���ׂ���2���E�̂��傤��1ULP��O�j�ł�
-        // 2^-(2*FractionalBits)���x�֊m���Ɏ���������K�v������B
-        // ���o: |e_0|=1-2^-F �̂Ƃ� |e_0|^(2^n) < 2^-2F �ɕK�v�� n �͊T�� F + log2(F) + 1
-        //�i����� F=128 �ł� 136�j�B���S�}�[�W�������� F=128 �� 160 ��ɂȂ�悤���B
+        // Newton-Raphson逆数の初期近似はべき乗2の粗い推定（誤差最大で係数2）のため、
+        // 二次収束下での最悪ケース（|value|がべき乗2境界のちょうど1ULP手前）でも
+        // 2^-(2*FractionalBits)精度へ確実に収束させる必要がある。
+        // 導出: |e_0|=1-2^-F のとき |e_0|^(2^n) < 2^-2F に必要な n は概ね F + log2(F) + 1
+        //（既定の F=128 では 136）。安全マージンを見て F=128 で 160 回になるよう取る。
         private static readonly int ReciprocalIterationCount = IterationCount(160);
 
-        // rsqrt�̏����ߎ��i�ׂ���2�A�덷�ő�ŌW��sqrt(2)�j��TryReciprocal���e���Ȃ�
-        // ���ς��肾���A�������̊ۂߌ덷�~�ς����S���Ɍ��ċt���Ɠ����K�͂̔����񐔂ɂ���B
+        // rsqrtの初期近似（べき乗2、誤差最大で係数sqrt(2)）はTryReciprocalより粗くない
+        // 見積もりだが、収束率の丸め誤差蓄積を安全側に見て逆数と同じ規模の反復回数にする。
         private static readonly int ReciprocalSqrtIterationCount = IterationCount(200);
 
-        /// <summary>���̒l�̐���<see cref="LogicalPrecision.TotalBits"/>�r�b�g2�̕␔�\���ł��B</summary>
+        /// <summary>この値の生の<see cref="LogicalPrecision.TotalBits"/>ビット2の補数表現です。</summary>
         public readonly LogicalIntRaw Raw;
 
-        /// <summary>�[���l�ł��B</summary>
+        /// <summary>ゼロ値です。</summary>
         public static readonly LogicalScalar Zero = new LogicalScalar(LogicalIntRaw.Zero);
 
-        /// <summary>1.0��\���l�ł��iRaw = 2^FractionalBits�j�B</summary>
+        /// <summary>1.0を表す値です（Raw = 2^FractionalBits）。</summary>
         public static readonly LogicalScalar One = PowerOfTwoScalar(FractionalBits);
 
-        /// <summary>2.0��\���l�ł��iRaw = 2^(FractionalBits+1)�j�B</summary>
+        /// <summary>2.0を表す値です（Raw = 2^(FractionalBits+1)）。</summary>
         private static readonly LogicalScalar Two = PowerOfTwoScalar(FractionalBits + 1);
 
-        /// <summary>0.5��\���l�ł��iRaw = 2^(FractionalBits-1)�j�B</summary>
+        /// <summary>0.5を表す値です（Raw = 2^(FractionalBits-1)）。</summary>
         private static readonly LogicalScalar Half = PowerOfTwoScalar(FractionalBits - 1);
 
-        /// <summary>1.5��\���l�ł��iRaw = 2^FractionalBits + 2^(FractionalBits-1)�j�B</summary>
+        /// <summary>1.5を表す値です（Raw = 2^FractionalBits + 2^(FractionalBits-1)）。</summary>
         private static readonly LogicalScalar OneAndHalf = BuildOneAndHalf();
 
         /// <summary>
-        /// ���Z�E�t���E�t���������g���邩�ǂ����ł��B
+        /// 除算・逆数・逆平方根が使えるかどうかです。
         /// <para>
-        /// Newton-Raphson������ 2.0 �� 0.5 �� 1.5 ��萔�Ƃ��ĕK�v�Ƃ��܂��B
-        /// �������r�b�g�����ɒ[�Ɏ��Ɓi<c>FractionalBits &gt; TotalBits-3</c> �� 2.0 ���A
-        /// <c>FractionalBits &lt; 1</c> �� 0.5 ���j����炪�\���ł����A�������j�]���܂��B
-        /// �ق��Č�����l��Ԃ��Ȃ��悤�A���̏ꍇ�͏��Z�n��API�����ׂĎ��s�����܂��B
-        /// Project Settings ���ł��������������O�Ɍx�����܂��B
+        /// Newton-Raphson反復は 2.0 と 0.5 と 1.5 を定数として必要とします。
+        /// 小数部ビット数を極端に取ると（<c>FractionalBits &gt; TotalBits-3</c> で 2.0 が、
+        /// <c>FractionalBits &lt; 1</c> で 0.5 が）これらが表現できず、反復が破綻します。
+        /// 黙って誤った値を返さないよう、その場合は除算系のAPIをすべて失敗させます。
+        /// Project Settings 側でも同じ条件を事前に警告します。
         /// </para>
         /// </summary>
         public static bool IsDivisionSupported =>
             !Two.Raw.IsZero && !Half.Raw.IsZero && !OneAndHalf.Raw.IsZero;
 
-        /// <summary>�\���\�ȍő�l�i2^IntegerBits - 2^-FractionalBits�j�ł��B</summary>
+        /// <summary>表現可能な最大値（2^IntegerBits - 2^-FractionalBits）です。</summary>
         public static readonly LogicalScalar MaxValue = new LogicalScalar(LogicalIntRaw.MaxValue);
 
-        /// <summary>�\���\�ȍŏ��l�i-2^IntegerBits�j�ł��B</summary>
+        /// <summary>表現可能な最小値（-2^IntegerBits）です。</summary>
         public static readonly LogicalScalar MinValue = new LogicalScalar(LogicalIntRaw.MinValue);
 
         /// <summary>
-        /// ����<see cref="LogicalPrecision.TotalBits"/>�r�b�g�\������l���\�z���܂��B
+        /// 生の<see cref="LogicalPrecision.TotalBits"/>ビット表現から値を構築します。
         /// </summary>
         public LogicalScalar(in LogicalIntRaw raw)
         {
             Raw = raw;
         }
 
-        /// <summary>���̒l�����ł����true�ł��B</summary>
+        /// <summary>この値が負であればtrueです。</summary>
         public bool IsNegative => Raw.IsNegative;
 
-        /// <summary>���̒l���[���ł����true�ł��B</summary>
+        /// <summary>この値がゼロであればtrueです。</summary>
         public bool IsZero => Raw.IsZero;
 
         /// <summary>
-        /// ���Z�����݂܂��B���ʂ��\���͈͂𒴂���ꍇ�͎��s���܂��B
+        /// 加算を試みます。結果が表現範囲を超える場合は失敗します。
         /// </summary>
         public static bool TryAdd(in LogicalScalar left, in LogicalScalar right, out LogicalScalar result)
         {
@@ -99,7 +99,7 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ���Z�����݂܂��B���ʂ��\���͈͂𒴂���ꍇ�͎��s���܂��B
+        /// 減算を試みます。結果が表現範囲を超える場合は失敗します。
         /// </summary>
         public static bool TrySubtract(in LogicalScalar left, in LogicalScalar right, out LogicalScalar result)
         {
@@ -114,7 +114,7 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// �������]�����݂܂��BMinValue�̔��]�͎��s���܂��B
+        /// 符号反転を試みます。MinValueの反転は失敗します。
         /// </summary>
         public static bool TryNegate(in LogicalScalar value, out LogicalScalar result)
         {
@@ -129,8 +129,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ��Z�����݂܂��BLogicalWideInt�A�L�������[�^�Ō����Ȑς��v�Z���Ă���
-        /// �ŋߐڋ����ۂ߂�128�r�b�g�E�V�t�g���A�\���͈͂𒴂���ꍇ�͎��s���܂��B
+        /// 乗算を試みます。LogicalWideIntアキュムレータで厳密な積を計算してから
+        /// 最近接偶数丸めで128ビット右シフトし、表現範囲を超える場合は失敗します。
         /// </summary>
         public static bool TryMultiply(in LogicalScalar left, in LogicalScalar right, out LogicalScalar result)
         {
@@ -146,13 +146,13 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// �t���i1/value�j�����݂܂��BNewton-Raphson�@�iy_(n+1) = y_n*(2 - value*y_n)�j��
-        /// ���Z���g�킸�������������܂��Bvalue���[���A�܂��͋t�����\���͈͂𒴂���ꍇ��
-        /// ���s���܂��B
+        /// 逆数（1/value）を試みます。Newton-Raphson法（y_(n+1) = y_n*(2 - value*y_n)）で
+        /// 除算を使わず反復収束させます。valueがゼロ、または逆数が表現範囲を超える場合は
+        /// 失敗します。
         /// </summary>
-        /// <param name="value">�t�������߂�l�B</param>
-        /// <param name="result">�t���B���s���̓[���B</param>
-        /// <returns>value����[�����t�����\���\�ȏꍇ��true�B</returns>
+        /// <param name="value">逆数を求める値。</param>
+        /// <param name="result">逆数。失敗時はゼロ。</param>
+        /// <returns>valueが非ゼロかつ逆数が表現可能な場合はtrue。</returns>
         public static bool TryReciprocal(in LogicalScalar value, out LogicalScalar result)
         {
             result = Zero;
@@ -164,11 +164,11 @@ namespace Omni.Core
             bool negative = value.IsNegative;
             if (value.Raw.Equals(LogicalIntRaw.MinValue))
             {
-                // |MinValue|=2^IntegerBits��LogicalScalar�̐��̒l�Ƃ��Ă͕\���s�iMaxValue��
-                // 1ULP���j�B���̃r�b�g�p�^�[�������̂܂�LogicalScalar�Ƃ��Ĉ�����
-                //���������ɍĉ��߂���Ă��܂��A�ȉ���Newton-Raphson������x*y�̕�����
-                // ���]���Ď������Ȃ��i�������Ɍ��o�����o�O�j�B����1�_�����͉�͓I��
-                // ���m�̌������i�t��=-2^-IntegerBits�ARaw=-2�j�𒼐ڕԂ��B
+                // |MinValue|=2^IntegerBitsはLogicalScalarの正の値としては表現不可（MaxValueの
+                // 1ULP超）。そのビットパターンをそのままLogicalScalarとして扱うと
+                //符号が負に再解釈されてしまい、以下のNewton-Raphson反復のx*yの符号が
+                // 反転して収束しない（実装時に検出したバグ）。この1点だけは解析的に
+                // 既知の厳密解（逆数=-2^-IntegerBits、Raw=-2）を直接返す。
                 if (!LogicalBitUtility.TryBuildPositivePowerOfTwoRaw(1, out LogicalIntRaw rawTwo) ||
                     !LogicalIntRaw.TryNegate(rawTwo, out LogicalIntRaw minValueReciprocalRaw))
                 {
@@ -190,9 +190,9 @@ namespace Omni.Core
             }
 
             int highestBit = LogicalBitUtility.HighestSetBitPosition(magnitudeRaw);
-            // magnitude�l ? 2^(highestBit-F)�iRaw�̏����_�ʒu��bitF�ł��邽�߁BF=FractionalBits�j�B
-            // �t���̊T�Z y0 = 2^(F-highestBit) ��Raw�\���ō\�z����:
-            //   y0�̒l = 2^(F-highestBit) �Ȃ̂� y0.Raw = y0�̒l * 2^F = 2^(2F-highestBit)�B
+            // magnitude値 ? 2^(highestBit-F)（Rawの小数点位置がbitFであるため。F=FractionalBits）。
+            // 逆数の概算 y0 = 2^(F-highestBit) をRaw表現で構築する:
+            //   y0の値 = 2^(F-highestBit) なので y0.Raw = y0の値 * 2^F = 2^(2F-highestBit)。
             int y0BitPosition = (2 * FractionalBits) - highestBit;
             if (!LogicalBitUtility.TryBuildPositivePowerOfTwoRaw(y0BitPosition, out LogicalIntRaw y0Raw))
             {
@@ -232,8 +232,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ���Z�ileft / right�j��<see cref="TryReciprocal"/>��<see cref="TryMultiply"/>��
-        /// �����Ƃ��Ď��݂܂��B
+        /// 除算（left / right）を<see cref="TryReciprocal"/>と<see cref="TryMultiply"/>の
+        /// 合成として試みます。
         /// </summary>
         public static bool TryDivide(in LogicalScalar left, in LogicalScalar right, out LogicalScalar result)
         {
@@ -247,11 +247,11 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// �t�������i1/sqrt(value)�j�����݂܂��BNewton-Raphson�@
-        /// �iy_(n+1) = y_n*(1.5 - 0.5*value*y_n^2)�j�ŕ������E���Z���g�킸�������������܂��B
-        /// Quaternion���K���W���̌v�Z�Ɏg�����߁Avalue�i�������a�j��LogicalRotationScalar��
-        /// �͈�(�ő��2)�𒴂�����l�i�ő�16���x�j���󂯎���悤�A���̏\���Ȑ�����������
-        /// LogicalScalar���Ɏ������܂��Bvalue���[���܂��͕��̏ꍇ�͎��s���܂��B
+        /// 逆平方根（1/sqrt(value)）を試みます。Newton-Raphson法
+        /// （y_(n+1) = y_n*(1.5 - 0.5*value*y_n^2)）で平方根・除算を使わず反復収束させます。
+        /// Quaternion正規化係数の計算に使うため、value（成分二乗和）はLogicalRotationScalarの
+        /// 範囲(最大約2)を超え得る値（最大16程度）を受け取れるよう、この十分な整数部を持つ
+        /// LogicalScalar側に実装します。valueがゼロまたは負の場合は失敗します。
         /// </summary>
         public static bool TryReciprocalSqrt(in LogicalScalar value, out LogicalScalar result)
         {
@@ -306,9 +306,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// double����̕ϊ������݂܂��BNaN/Infinity�A�܂��͕\���͈͊O�̒l�͎��s���܂��B
-        /// �񐳋K�����i|value| &lt; 2^-1074�j��LogicalScalar�̕���\(2^-128)���
-        /// �͂邩�ɏ��������߃[���֊ۂ߂��܂��B
+        /// doubleからの変換を試みます。NaN/Infinity、または表現範囲外の値は失敗します。
+        /// 非正規化数（|value| &lt; 2^-1074）はLogicalScalarの分解能(2^-128)より
+        /// はるかに小さいためゼロへ丸められます。
         /// </summary>
         public static bool TryFromDouble(double value, out LogicalScalar result)
         {
@@ -332,12 +332,12 @@ namespace Omni.Core
 
             if (biasedExponent == 0)
             {
-                // �񐳋K������LogicalScalar�̕���\���y���ɏ��������߃[���֊ۂ߂�B
+                // 非正規化数はLogicalScalarの分解能より遥かに小さいためゼロへ丸める。
                 result = Zero;
                 return true;
             }
 
-            ulong significand = 0x10000000000000UL | (ulong)mantissaBits; // 53�r�b�g�i�Öق̐擪1���݁j
+            ulong significand = 0x10000000000000UL | (ulong)mantissaBits; // 53ビット（暗黙の先頭1込み）
             int unbiasedExponent = biasedExponent - 1023;
 
             // value = significand * 2^(unbiasedExponent-52)
@@ -378,9 +378,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// double�֕ϊ����܂��B����l�ł͉��ʌ����ۂ߂��܂��B32�r�b�g����������
-        /// �������邱�ƂŁAulong����double�ւ̒��ڃL���X�g�ɂ�鐸�x����������܂�
-        /// �iulong��64�r�b�g�S���double��53�r�b�g�����ֈ�x�ɍڂ����Ȃ����߁j�B
+        /// doubleへ変換します。巨大値では下位桁が丸められます。32ビットずつ分割して
+        /// 合成することで、ulongからdoubleへの直接キャストによる精度欠落を避けます
+        /// （ulongは64ビット全域をdoubleの53ビット仮数へ一度に載せられないため）。
         /// </summary>
         public double ToDouble()
         {
@@ -388,7 +388,7 @@ namespace Omni.Core
             LogicalIntRaw magnitude;
             if (Raw.Equals(LogicalIntRaw.MinValue))
             {
-                magnitude = LogicalIntRaw.MinValue; // ���Ȕ��]�̐����ɂ���Βl2^255�����̃r�b�g�p�^�[�����̂���
+                magnitude = LogicalIntRaw.MinValue; // 自己反転の性質により絶対値2^255相当のビットパターンそのもの
             }
             else if (negative)
             {
@@ -406,9 +406,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// Raw = 2^<paramref name="rawBitPosition"/> �̒l���\�z���܂��B
-        /// �\���ł��Ȃ��r�b�g�ʒu�i�����r�b�g�ȏ�A�܂��͕��j�ł̓[����Ԃ��A
-        /// <see cref="IsDivisionSupported"/> ����������o���܂��B
+        /// Raw = 2^<paramref name="rawBitPosition"/> の値を構築します。
+        /// 表現できないビット位置（符号ビット以上、または負）ではゼロを返し、
+        /// <see cref="IsDivisionSupported"/> がそれを検出します。
         /// </summary>
         private static LogicalScalar PowerOfTwoScalar(int rawBitPosition)
         {
@@ -430,12 +430,12 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// Newton-Raphson�����̉񐔂��������r�b�g�����猈�߂܂��B
+        /// Newton-Raphson反復の回数を小数部ビット数から決めます。
         /// <para>
-        /// <paramref name="countAtDefaultFractionalBits"/> �͊���̏�����128�r�b�g�ł̎��ђl�ŁA
-        /// ����������`�ɐL�k�����܂��B�����ė��_�����iF + log2(F) + �]�T�j��K�����点�܂��B
-        /// �����񐔂�����ݒ�ŕς��Ȃ��̂́A�������1ULP�U���������񐔂̋���
-        /// ���ꂤ�邽�߂ł��i����ݒ�ł̌��ʂ̓r�b�g�P�ʂŏ]���ƈ�v�����܂��j�B
+        /// <paramref name="countAtDefaultFractionalBits"/> は既定の小数部128ビットでの実績値で、
+        /// そこから線形に伸縮させます。加えて理論下限（F + log2(F) + 余裕）を必ず上回らせます。
+        /// 反復回数を既定設定で変えないのは、収束後の1ULP振動が反復回数の偶奇で
+        /// 現れうるためです（既定設定での結果はビット単位で従来と一致させます）。
         /// </para>
         /// </summary>
         private static int IterationCount(int countAtDefaultFractionalBits)
@@ -662,22 +662,22 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>2�̒l���������ꍇ��true�ł��B</summary>
+        /// <summary>2つの値が等しい場合はtrueです。</summary>
         public static bool operator ==(LogicalScalar left, LogicalScalar right) => left.Equals(right);
 
-        /// <summary>2�̒l���قȂ�ꍇ��true�ł��B</summary>
+        /// <summary>2つの値が異なる場合はtrueです。</summary>
         public static bool operator !=(LogicalScalar left, LogicalScalar right) => !left.Equals(right);
 
-        /// <summary>���ӂ��������ꍇ��true�ł��B</summary>
+        /// <summary>左辺が小さい場合はtrueです。</summary>
         public static bool operator <(LogicalScalar left, LogicalScalar right) => left.CompareTo(right) < 0;
 
-        /// <summary>���ӂ��傫���ꍇ��true�ł��B</summary>
+        /// <summary>左辺が大きい場合はtrueです。</summary>
         public static bool operator >(LogicalScalar left, LogicalScalar right) => left.CompareTo(right) > 0;
 
-        /// <summary>���ӂ��������������ꍇ��true�ł��B</summary>
+        /// <summary>左辺が同じか小さい場合はtrueです。</summary>
         public static bool operator <=(LogicalScalar left, LogicalScalar right) => left.CompareTo(right) <= 0;
 
-        /// <summary>���ӂ��������傫���ꍇ��true�ł��B</summary>
+        /// <summary>左辺が同じか大きい場合はtrueです。</summary>
         public static bool operator >=(LogicalScalar left, LogicalScalar right) => left.CompareTo(right) >= 0;
     }
 }

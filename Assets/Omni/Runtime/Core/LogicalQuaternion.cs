@@ -3,29 +3,29 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// <see cref="LogicalRotationScalar"/>(Q1.254)‚ğ4¬•ª(X,Y,Z,W)‚Â‚¸“xQuaternion‚Å‚·B
-    /// æZE³‹K‰»EPosition‰ñ“]‚Í‚¢‚¸‚ê‚àLogicalWideIntƒAƒLƒ…ƒ€ƒŒ[ƒ^‚Å‘S€‚ğ‡¬‚µ‚Ä‚©‚ç
-    /// ˆê“x‚¾‚¯ŠÛ‚ßA“r’†‚ÅŒÂX‚ÌÏ‚ğæ‚ÉQ1.254‚Ö–ß‚·‚±‚Æ‚Í‚µ‚Ü‚¹‚ñi•¡”€‚ÌŠÛ‚ßŒë·‚Ì
-    /// ’~Ï‚ğ”ğ‚¯‚é‚½‚ßjB˜_—Position‚Ì‰ñ“]‚Å‚àA“r’†‚Ådouble/Unity Quaternion/Matrix4x4‚Ö
-    /// •ÏŠ·‚µ‚Ü‚¹‚ñB
+    /// <see cref="LogicalRotationScalar"/>(Q1.254)ã‚’4æˆåˆ†(X,Y,Z,W)æŒã¤é«˜ç²¾åº¦Quaternionã§ã™ã€‚
+    /// ä¹—ç®—ãƒ»æ­£è¦åŒ–ãƒ»Positionå›è»¢ã¯ã„ãšã‚Œã‚‚LogicalWideIntã‚¢ã‚­ãƒ¥ãƒ ãƒ¬ãƒ¼ã‚¿ã§å…¨é …ã‚’åˆæˆã—ã¦ã‹ã‚‰
+    /// ä¸€åº¦ã ã‘ä¸¸ã‚ã€é€”ä¸­ã§å€‹ã€…ã®ç©ã‚’å…ˆã«Q1.254ã¸æˆ»ã™ã“ã¨ã¯ã—ã¾ã›ã‚“ï¼ˆè¤‡æ•°é …ã®ä¸¸ã‚èª¤å·®ã®
+    /// è“„ç©ã‚’é¿ã‘ã‚‹ãŸã‚ï¼‰ã€‚è«–ç†Positionã®å›è»¢ã§ã‚‚ã€é€”ä¸­ã§double/Unity Quaternion/Matrix4x4ã¸
+    /// å¤‰æ›ã—ã¾ã›ã‚“ã€‚
     /// </summary>
     public readonly struct LogicalQuaternion : IEquatable<LogicalQuaternion>
     {
-        /// <summary>X¬•ªiƒxƒNƒgƒ‹•”j‚Å‚·B</summary>
+        /// <summary>Xæˆåˆ†ï¼ˆãƒ™ã‚¯ãƒˆãƒ«éƒ¨ï¼‰ã§ã™ã€‚</summary>
         public readonly LogicalRotationScalar X;
-        /// <summary>Y¬•ªiƒxƒNƒgƒ‹•”j‚Å‚·B</summary>
+        /// <summary>Yæˆåˆ†ï¼ˆãƒ™ã‚¯ãƒˆãƒ«éƒ¨ï¼‰ã§ã™ã€‚</summary>
         public readonly LogicalRotationScalar Y;
-        /// <summary>Z¬•ªiƒxƒNƒgƒ‹•”j‚Å‚·B</summary>
+        /// <summary>Zæˆåˆ†ï¼ˆãƒ™ã‚¯ãƒˆãƒ«éƒ¨ï¼‰ã§ã™ã€‚</summary>
         public readonly LogicalRotationScalar Z;
-        /// <summary>W¬•ªiƒXƒJƒ‰[•”j‚Å‚·B</summary>
+        /// <summary>Wæˆåˆ†ï¼ˆã‚¹ã‚«ãƒ©ãƒ¼éƒ¨ï¼‰ã§ã™ã€‚</summary>
         public readonly LogicalRotationScalar W;
 
-        /// <summary>’PˆÊQuaternioni–³‰ñ“]j‚Å‚·B</summary>
+        /// <summary>å˜ä½Quaternionï¼ˆç„¡å›è»¢ï¼‰ã§ã™ã€‚</summary>
         public static readonly LogicalQuaternion Identity = new LogicalQuaternion(
             LogicalRotationScalar.Zero, LogicalRotationScalar.Zero, LogicalRotationScalar.Zero, LogicalRotationScalar.One);
 
         /// <summary>
-        /// 4‚Â‚Ì¬•ª‚©‚ç\’z‚µ‚Ü‚·B
+        /// 4ã¤ã®æˆåˆ†ã‹ã‚‰æ§‹ç¯‰ã—ã¾ã™ã€‚
         /// </summary>
         public LogicalQuaternion(in LogicalRotationScalar x, in LogicalRotationScalar y, in LogicalRotationScalar z, in LogicalRotationScalar w)
         {
@@ -36,8 +36,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// HamiltonÏiresult = left * rightj‚ğ‚İ‚Ü‚·BŠe¬•ª‚Í4€‚Ì˜a‚ÅA
-        /// LogicalWideIntƒAƒLƒ…ƒ€ƒŒ[ƒ^‚Å‘S€‚ğ‡¬‚µ‚Ä‚©‚çˆê“x‚¾‚¯Q1.254‚ÖŠÛ‚ß‚Ü‚·B
+        /// Hamiltonç©ï¼ˆresult = left * rightï¼‰ã‚’è©¦ã¿ã¾ã™ã€‚å„æˆåˆ†ã¯4é …ã®å’Œã§ã€
+        /// LogicalWideIntã‚¢ã‚­ãƒ¥ãƒ ãƒ¬ãƒ¼ã‚¿ã§å…¨é …ã‚’åˆæˆã—ã¦ã‹ã‚‰ä¸€åº¦ã ã‘Q1.254ã¸ä¸¸ã‚ã¾ã™ã€‚
         /// </summary>
         public static bool TryMultiply(in LogicalQuaternion left, in LogicalQuaternion right, out LogicalQuaternion result)
         {
@@ -92,10 +92,10 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ³‹K‰»‚ğ‚İ‚Ü‚·B¬•ª“ñæ˜a(X2+Y2+Z2+W2)‚ğLogicalWideInt‚Å‡¬‚µ‚Ä‚©‚ç
-        /// \•ª‚È®”•”headroom‚ğ‚ÂLogicalScalar‚ÖŠÛ‚ßA‚»‚Ì‹t•½•ûª
-        /// i<see cref="LogicalScalar.TryReciprocalSqrt"/>j‚ğŠe¬•ª‚Ö“K—p‚µ‚Ü‚·B
-        /// ‘S¬•ª‚ªƒ[ƒi’·‚³ƒ[ƒj‚Ìê‡‚Í¸”s‚µ‚Ü‚·B
+        /// æ­£è¦åŒ–ã‚’è©¦ã¿ã¾ã™ã€‚æˆåˆ†äºŒä¹—å’Œ(X2+Y2+Z2+W2)ã‚’LogicalWideIntã§åˆæˆã—ã¦ã‹ã‚‰
+        /// ååˆ†ãªæ•´æ•°éƒ¨headroomã‚’æŒã¤LogicalScalarã¸ä¸¸ã‚ã€ãã®é€†å¹³æ–¹æ ¹
+        /// ï¼ˆ<see cref="LogicalScalar.TryReciprocalSqrt"/>ï¼‰ã‚’å„æˆåˆ†ã¸é©ç”¨ã—ã¾ã™ã€‚
+        /// å…¨æˆåˆ†ãŒã‚¼ãƒ­ï¼ˆé•·ã•ã‚¼ãƒ­ï¼‰ã®å ´åˆã¯å¤±æ•—ã—ã¾ã™ã€‚
         /// </summary>
         public static bool TryNormalize(in LogicalQuaternion value, out LogicalQuaternion result)
         {
@@ -121,8 +121,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ‹¤–ği’PˆÊQuaternion‚Å‚ ‚ê‚Î‹t‰ñ“]j‚ğ‚İ‚Ü‚·BX/Y/Z‚ğ•„†”½“]‚µAW‚Í‚»‚Ì‚Ü‚Ü•Ô‚µ‚Ü‚·B
-        /// ‚¢‚¸‚ê‚©‚Ì¬•ª‚ªMinValuei-2A’PˆÊQuaternion‚Å‚ÍÀ¿“’B‚µ‚È‚¢’lj‚Ìê‡‚Ì‚İ¸”s‚µ‚Ü‚·B
+        /// å…±å½¹ï¼ˆå˜ä½Quaternionã§ã‚ã‚Œã°é€†å›è»¢ï¼‰ã‚’è©¦ã¿ã¾ã™ã€‚X/Y/Zã‚’ç¬¦å·åè»¢ã—ã€Wã¯ãã®ã¾ã¾è¿”ã—ã¾ã™ã€‚
+        /// ã„ãšã‚Œã‹ã®æˆåˆ†ãŒMinValueï¼ˆ-2ã€å˜ä½Quaternionã§ã¯å®Ÿè³ªåˆ°é”ã—ãªã„å€¤ï¼‰ã®å ´åˆã®ã¿å¤±æ•—ã—ã¾ã™ã€‚
         /// </summary>
         public static bool TryConjugate(in LogicalQuaternion value, out LogicalQuaternion result)
         {
@@ -136,11 +136,11 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ’PˆÊQuaternion‚É‚æ‚é˜_—Vector‚Ì‰ñ“]‚ğ‚İ‚Ü‚·iŒÄ‚Ño‚µ‘¤‚Å³‹K‰»Ï‚İ‚Å‚ ‚é‚±‚Æ‚ª
-        /// ‘O’ñ‚Å‚·B³‹K‰»‚Í‚±‚Ìƒƒ\ƒbƒh‚ÌÓ–±‚Å‚Í‚ ‚è‚Ü‚¹‚ñjB
-        /// Œø—¦‰»‚³‚ê‚½Quaternion‰ñ“]® t = 2*cross(q.xyz, v)Av' = v + q.w*t + cross(q.xyz, t)
-        /// ‚ğg‚¢AŠe€‚ğLogicalWideIntƒAƒLƒ…ƒ€ƒŒ[ƒ^‚Å‡¬‚µ‚Ä‚©‚çˆê“x‚¾‚¯LogicalScalar‚ÖŠÛ‚ß‚Ü‚·B
-        /// “r’†‚ÅdoubleEUnity QuaternionEMatrix4x4‚Ö‚Ì•ÏŠ·‚ÍˆêØs‚¢‚Ü‚¹‚ñB
+        /// å˜ä½Quaternionã«ã‚ˆã‚‹è«–ç†Vectorã®å›è»¢ã‚’è©¦ã¿ã¾ã™ï¼ˆå‘¼ã³å‡ºã—å´ã§æ­£è¦åŒ–æ¸ˆã¿ã§ã‚ã‚‹ã“ã¨ãŒ
+        /// å‰æã§ã™ã€‚æ­£è¦åŒ–ã¯ã“ã®ãƒ¡ã‚½ãƒƒãƒ‰ã®è²¬å‹™ã§ã¯ã‚ã‚Šã¾ã›ã‚“ï¼‰ã€‚
+        /// åŠ¹ç‡åŒ–ã•ã‚ŒãŸQuaternionå›è»¢å¼ t = 2*cross(q.xyz, v)ã€v' = v + q.w*t + cross(q.xyz, t)
+        /// ã‚’ä½¿ã„ã€å„é …ã‚’LogicalWideIntã‚¢ã‚­ãƒ¥ãƒ ãƒ¬ãƒ¼ã‚¿ã§åˆæˆã—ã¦ã‹ã‚‰ä¸€åº¦ã ã‘LogicalScalarã¸ä¸¸ã‚ã¾ã™ã€‚
+        /// é€”ä¸­ã§doubleãƒ»Unity Quaternionãƒ»Matrix4x4ã¸ã®å¤‰æ›ã¯ä¸€åˆ‡è¡Œã„ã¾ã›ã‚“ã€‚
         /// </summary>
         public static bool TryRotate(in LogicalQuaternion rotation, in LogicalVector3 vector, out LogicalVector3 result)
         {
@@ -161,7 +161,7 @@ namespace Omni.Core
             if (!LogicalRotationScalar.TryMultiplyToScalar(rotation.W, ty, out LogicalScalar wty)) return false;
             if (!LogicalRotationScalar.TryMultiplyToScalar(rotation.W, tz, out LogicalScalar wtz)) return false;
 
-            // v' = v + q.w*t + cross(q.xyz, t)i‰ÁZ‚ÍLogicalScalar‚É‚Æ‚Á‚ÄŒµ–§‚ÅŠÛ‚ß•s—vj
+            // v' = v + q.w*t + cross(q.xyz, t)ï¼ˆåŠ ç®—ã¯LogicalScalarã«ã¨ã£ã¦å³å¯†ã§ä¸¸ã‚ä¸è¦ï¼‰
             if (!LogicalScalar.TryAdd(vector.X, wtx, out LogicalScalar sumX)) return false;
             if (!LogicalScalar.TryAdd(sumX, cx, out LogicalScalar resultX)) return false;
 
@@ -185,10 +185,10 @@ namespace Omni.Core
         /// <inheritdoc/>
         public override int GetHashCode() => HashCode.Combine(X, Y, Z, W);
 
-        /// <summary>2‚Â‚Ì’l‚ª“™‚µ‚¢ê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>2ã¤ã®å€¤ãŒç­‰ã—ã„å ´åˆã¯trueã§ã™ã€‚</summary>
         public static bool operator ==(LogicalQuaternion left, LogicalQuaternion right) => left.Equals(right);
 
-        /// <summary>2‚Â‚Ì’l‚ªˆÙ‚È‚éê‡‚Ítrue‚Å‚·B</summary>
+        /// <summary>2ã¤ã®å€¤ãŒç•°ãªã‚‹å ´åˆã¯trueã§ã™ã€‚</summary>
         public static bool operator !=(LogicalQuaternion left, LogicalQuaternion right) => !left.Equals(right);
     }
 }

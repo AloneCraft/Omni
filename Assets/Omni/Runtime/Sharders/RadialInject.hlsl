@@ -44,13 +44,13 @@ float  _RadialGlobal_RadialScale;
 float  _RadialGlobal_Mode;
 float  _RadialGlobal_NearClip;
 float  _RadialGlobal_LinearRadius;
-float  _RadialGlobal_ViewScale;
+float  _RadialGlobal_Log2ViewScale; // log2(View Scale M)。Mそのものではない。RadialWarp.hlsl参照。
 float4 _RadialGlobal_PrevCameraPos;
 
 #define SCALESPACE_RADIAL_WARP_WORLD(worldPos) \
     RadialWarp((worldPos), _RadialGlobal_CameraPos.xyz, _RadialGlobal_CameraPosLo.xyz, \
         _RadialGlobal_RadialScale, _RadialGlobal_Mode, _RadialGlobal_NearClip, \
-        _RadialGlobal_LinearRadius, _RadialGlobal_ViewScale)
+        _RadialGlobal_LinearRadius, _RadialGlobal_Log2ViewScale)
 
 // ── 任意機能: クリップ変換の継ぎ目マクロ・リダイレクト ──
 // SCALESPACE_RADIAL_REDIRECT_CLIP を define してからこのファイルを include すると、

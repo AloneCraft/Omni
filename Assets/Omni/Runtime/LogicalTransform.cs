@@ -140,6 +140,9 @@ namespace Omni
                 return null;
             }
 
+            // 直った後に再び壊された場合も再警告できるよう、有効と判定できた時点でリセットする。
+            m_HierarchyWarningShown = false;
+
             // 規則を満たす場合、論理親は「直接の親にある LogicalTransform」のみ。
             Transform parent = transform.parent;
             return parent != null ? parent.GetComponent<LogicalTransform>() : null;
@@ -857,6 +860,11 @@ namespace Omni
             // 親が変わると論理ルートかどうかが変わります。ビルドでは
             // EditorApplication.hierarchyChanged が存在しないため、これが唯一の通知経路です。
             NotifyCollectionsChanged();
+
+            // ドラッグ等での親子付け替え直後に禁止配置を即座に検知させる。GetLogicalParent()は
+            // 内部でResolveLogicalParent()を呼び、無効な階層ならWarnInvalidHierarchyOnce()経由で
+            // Debug.LogErrorする（既存の検証・警告経路をこのタイミングで能動的にトリガーするだけ）。
+            GetLogicalParent();
         }
 
         /// <summary>

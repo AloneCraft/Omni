@@ -3,17 +3,17 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// <see cref="LogicalScalar"/>��<see cref="LogicalRotationScalar"/>�����L����A
-    /// ���̃r�b�g����w���p�[�ł��idouble�Ƃ̑��ݕϊ��Ŏg���z�u�E�ۂ߁E�ŏ�ʃr�b�g�����j�B
-    /// ���^�͏������r�b�g�����قȂ邾���œ���<see cref="LogicalPrecision.TotalBits"/>�r�b�g
-    /// 2�̕␔���C�A�E�g���g�����߁A�����Ɋۂߏ�������{�����ăr�b�g����̃o�O�ʂ����炵�܂��B
+    /// <see cref="LogicalScalar"/>と<see cref="LogicalRotationScalar"/>が共有する、
+    /// 生のビット操作ヘルパーです（doubleとの相互変換で使う配置・丸め・最上位ビット検索）。
+    /// 両型は小数部ビット数が異なるだけで同じ<see cref="LogicalPrecision.TotalBits"/>ビット
+    /// 2の補数レイアウトを使うため、ここに丸め処理を一本化してビット操作のバグ面を減らします。
     /// </summary>
     internal static class LogicalBitUtility
     {
         /// <summary>
-        /// IEEE754�{���x��53�r�b�g�L�������i�Öق̐擪1���݁j���A�񕉂̃V�t�g�ʂ���
-        /// ���֔z�u���������Ȃ�<see cref="LogicalPrecision.TotalBits"/>�r�b�g��Βl�����݂܂��B
-        /// �����r�b�g�i�ŏ��limb��bit63�j�܂œ��B����ꍇ�͎��s���܂��B
+        /// IEEE754倍精度の53ビット有効数字（暗黙の先頭1込み）を、非負のシフト量だけ
+        /// 左へ配置した符号なし<see cref="LogicalPrecision.TotalBits"/>ビット絶対値を試みます。
+        /// 符号ビット（最上位limbのbit63）まで到達する場合は失敗します。
         /// </summary>
         public static bool TryPlaceLeftShifted(ulong significand, int shift, out LogicalIntRaw result)
         {
@@ -38,8 +38,8 @@ namespace Omni.Core
 
             var placed = new LogicalIntRaw(limbs);
 
-            // �����r�b�g�܂œ��B�����ꍇ�͕����Ȃ���Βl�Ƃ��ĕ\���ł��Ȃ�����
-            // �I�[�o�[�t���[�����ɂ���B
+            // 符号ビットまで到達した場合は符号なし絶対値として表現できないため
+            // オーバーフロー扱いにする。
             if (placed.IsNegative)
             {
                 return false;
@@ -50,8 +50,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// ��[���̒l��z�u�ł����true�ł��B�͈͊O�ւ͂ݏo����[���̓I�[�o�[�t���[�ł�
-        /// �i�[���Ȃ�͈͊O�ł���񂪎����Ȃ��̂�true��Ԃ��܂��j�B
+        /// 非ゼロの値を配置できればtrueです。範囲外へはみ出す非ゼロはオーバーフローです
+        /// （ゼロなら範囲外でも情報が失われないのでtrueを返します）。
         /// </summary>
         private static bool TryPlace(Span<ulong> limbs, int index, ulong value)
         {
@@ -70,11 +70,11 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 53�r�b�g�L���������E�֍ŋߐڋ����ۂ߂ŃV�t�g���܂�
-        /// �i53�r�b�g�����փV�t�g���؂�Ə�Ƀ[���֊ۂ߂��܂��j�B
+        /// 53ビット有効数字を右へ最近接偶数丸めでシフトします
+        /// （53ビット未満へシフトし切ると常にゼロへ丸められます）。
         /// <para>
-        /// ���͂�double��53�r�b�g�L�������ł���O��Ȃ̂ŒP��limb�Ŋ������A
-        /// <see cref="LogicalPrecision.TotalBits"/>�ɂ͈ˑ����܂���B
+        /// 入力がdoubleの53ビット有効数字である前提なので単一limbで完結し、
+        /// <see cref="LogicalPrecision.TotalBits"/>には依存しません。
         /// </para>
         /// </summary>
         public static bool TryShiftRightRoundToNearestEven(
@@ -104,9 +104,9 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// �w�肵���r�b�g�ʒu�݂̂����������ׂ̂���2��<see cref="LogicalIntRaw"/>�Ƃ��č\�z���܂��B
-        /// �L���͈͂� 0 ? <see cref="LogicalPrecision.TotalBits"/>-2 �ł�
-        /// �i�ŏ�ʃr�b�g�͕����r�b�g�̂��ߏ��O�j�B
+        /// 指定したビット位置のみが立った正のべき乗2を<see cref="LogicalIntRaw"/>として構築します。
+        /// 有効範囲は 0 ? <see cref="LogicalPrecision.TotalBits"/>-2 です
+        /// （最上位ビットは符号ビットのため除外）。
         /// </summary>
         public static bool TryBuildPositivePowerOfTwoRaw(int bitPosition, out LogicalIntRaw result)
         {
@@ -125,11 +125,11 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// <see cref="LogicalPrecision.TotalBits"/>�r�b�g2�̕␔�l�̕����Ȃ���Βl��double�֕ϊ����܂��B
-        /// 32�r�b�g���������č������邱�Ƃ�ulong����double�ւ̒��ڃL���X�g�ɂ�鐸�x����������A
-        /// �ׂ���2�̏d�݂�<see cref="ExactPowerOfTwo"/>�Ō����Ɍv�Z���܂�
-        /// �iMath.Pow�͎w���֐��ߎ��̂��ߐ����ׂ���2�ł��r�b�g�P�ʂŌ����Ƃ͌��炸�A
-        /// ���̑傫���d�݂Ō덷�������邽�ߎg���܂���j�B
+        /// <see cref="LogicalPrecision.TotalBits"/>ビット2の補数値の符号なし絶対値をdoubleへ変換します。
+        /// 32ビットずつ分割して合成することでulongからdoubleへの直接キャストによる精度欠落を避け、
+        /// べき乗2の重みは<see cref="ExactPowerOfTwo"/>で厳密に計算します
+        /// （Math.Powは指数関数近似のため整数べき乗2でもビット単位で厳密とは限らず、
+        /// 桁の大きい重みで誤差が生じるため使いません）。
         /// </summary>
         public static double MagnitudeToDouble(in LogicalIntRaw magnitude)
         {
@@ -152,10 +152,10 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 2^exponent��double��IEEE754�r�b�g�p�^�[���𒼐ڍ\�z���Č����Ɍv�Z���܂�
-        /// �iMath.Pow�͒��z�֐��ߎ��̂��ߐ����ׂ���2�ł��r�b�g�P�ʂŌ����Ƃ͌���܂���j�B
-        /// exponent��double�̐��K�����̎w���͈́i-1022?1023�j�Ɏ��܂�O��ŁA
-        /// <see cref="LogicalPrecision.TotalBits"/>��1024�𒴂��Ȃ����肱�̏����͖�������܂��B
+        /// 2^exponentをdoubleのIEEE754ビットパターンを直接構築して厳密に計算します
+        /// （Math.Powは超越関数近似のため整数べき乗2でもビット単位で厳密とは限りません）。
+        /// exponentはdoubleの正規化数の指数範囲（-1022?1023）に収まる前提で、
+        /// <see cref="LogicalPrecision.TotalBits"/>が1024を超えない限りこの条件は満たされます。
         /// </summary>
         public static double PowerOfTwo(int exponent)
         {
@@ -166,9 +166,9 @@ namespace Omni.Core
         private static double ExactPowerOfTwo(int exponent) => PowerOfTwo(exponent);
 
         /// <summary>
-        /// �����Ȃ���Βl�̍ŏ�ʃZ�b�g�r�b�g�ʒu
-        /// �i0 ? <see cref="LogicalPrecision.TotalBits"/>-1�j��Ԃ��܂��B
-        /// magnitude���[���̏ꍇ��0��Ԃ��܂��B
+        /// 符号なし絶対値の最上位セットビット位置
+        /// （0 ? <see cref="LogicalPrecision.TotalBits"/>-1）を返します。
+        /// magnitudeがゼロの場合は0を返します。
         /// </summary>
         public static int HighestSetBitPosition(in LogicalIntRaw magnitude)
         {
@@ -196,8 +196,8 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// numerator��2�Ŋ��������ʂ𕉂̖���������֐؂�̂Ă܂��ifloor���Z�j�B
-        /// C#�̐������Z�̓[�������؂�̂Ă̂��߁A���̊�Ō��ʂ�1����邱�Ƃ�␳���܂��B
+        /// numeratorを2で割った結果を負の無限大方向へ切り捨てます（floor除算）。
+        /// C#の整数除算はゼロ方向切り捨てのため、負の奇数で結果が1つずれることを補正します。
         /// </summary>
         public static int FloorDivideByTwo(int numerator)
         {

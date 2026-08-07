@@ -618,7 +618,7 @@ namespace Omni.Core
         /// Tries to compute the Canonical Unity Transform for a logical world pose: a
         /// Camera-independent approximation, based at the logical origin, for a shared Unity
         /// Transform (e.g. for plain Transform descendants, physics, or audio) that must not be
-        /// synchronized back into the logical values (see ScaleSpace_Plan Section 4.10: "í‹t“¯Šú‚Í‹Ö~").
+        /// synchronized back into the logical values (see ScaleSpace_Plan Section 4.10: "å¸¸æ™‚é€†åŒæœŸã¯ç¦æ­¢").
         /// Uses the same live <see cref="TryMapRadialLogarithmic"/> curve with an independent
         /// canonicalViewScale that is not tied to any particular ScaleCamera.
         /// <para>
@@ -674,7 +674,7 @@ namespace Omni.Core
             if (maximumComponent == 0.0)
             {
                 canonicalPosition = double3.zero;
-                // d¨0‚Å‚ÌMapDistance(d)/d‚Ì‰ğÍ“I‹ÉŒÀBS*log2(1+d/S)/d ¨ 1/ln2 (d¨0)B
+                // dâ†’0ã§ã®MapDistance(d)/dã®è§£æçš„æ¥µé™ã€‚S*log2(1+d/S)/d â†’ 1/ln2 (dâ†’0)ã€‚
                 tangentialScaleFactor = InverseNaturalLogOfTwo;
             }
             else
@@ -701,8 +701,8 @@ namespace Omni.Core
                 return false;
             }
 
-            // ‘O•ûi”ñ”½“]j‚Ì³‹K‰»‰ñ“]‚ğAŠù‘¶‚Ì‹t³‹K‰»ƒwƒ‹ƒp[‚ÌŒ‹‰Ê‚ğÄ”½“]‚µ‚Ä“¾‚é
-            // iV‚µ‚¢•Às‚Ì³‹K‰»À‘•‚ğ‘‚â‚³‚¸AŠù‘¶‚ÌƒeƒXƒgÏ‚İƒƒWƒbƒN‚ğÄ—˜—p‚·‚é‚½‚ßjB
+            // å‰æ–¹ï¼ˆéåè»¢ï¼‰ã®æ­£è¦åŒ–å›è»¢ã‚’ã€æ—¢å­˜ã®é€†æ­£è¦åŒ–ãƒ˜ãƒ«ãƒ‘ãƒ¼ã®çµæœã‚’å†åè»¢ã—ã¦å¾—ã‚‹
+            // ï¼ˆæ–°ã—ã„ä¸¦è¡Œã®æ­£è¦åŒ–å®Ÿè£…ã‚’å¢—ã‚„ã•ãšã€æ—¢å­˜ã®ãƒ†ã‚¹ãƒˆæ¸ˆã¿ãƒ­ã‚¸ãƒƒã‚¯ã‚’å†åˆ©ç”¨ã™ã‚‹ãŸã‚ï¼‰ã€‚
             var normalizedRotation = new quaternion(
                 (float)(-inverseNormalizedRotation.x),
                 (float)(-inverseNormalizedRotation.y),

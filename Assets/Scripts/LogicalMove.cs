@@ -19,7 +19,7 @@ public class LogicalMove:MonoBehaviour{
         }
 
         this.basePosition=this.logicalTransform.LogicalLocalPosition;
-        this.logicalTransform.LogicalLocalPosition=this.basePosition+ToDouble3(this.from);
+        this.logicalTransform.LogicalLocalPosition=this.basePosition+this.RotateOffset(this.from);
         this.logicalTransform.SyncUnityTransform();
     }
 
@@ -30,11 +30,12 @@ public class LogicalMove:MonoBehaviour{
 
         this.elapsed+=Time.deltaTime;
         float t=this.second>0?Mathf.PingPong(this.elapsed,this.second)/this.second:0;
-        this.logicalTransform.LogicalLocalPosition=this.basePosition+ToDouble3(Vector3.Lerp(this.from,this.to,t));
+        this.logicalTransform.LogicalLocalPosition=this.basePosition+this.RotateOffset(Vector3.Lerp(this.from,this.to,t));
         this.logicalTransform.SyncUnityTransform();
     }
 
-    private static double3 ToDouble3(Vector3 v){
-        return new double3(v.x,v.y,v.z);
+    private double3 RotateOffset(Vector3 v){
+        float3 rotated=math.mul(this.logicalTransform.LogicalLocalRotation,new float3(v.x,v.y,v.z));
+        return new double3(rotated.x,rotated.y,rotated.z);
     }
 }
