@@ -13,6 +13,12 @@ namespace Omni.Editor.Overlay
     /// <summary>
     /// 各Scene ViewへOmniの簡易操作を追加するUI Toolkit Overlayです。
     /// <para>
+    /// Scene Viewの投影方式（Perspective / Orthographic）に応じて中身を丸ごと切り替えます。
+    /// Perspectiveは既存のRadial（3D放射対数）操作一式、Orthographicは
+    /// Editor専用の2D対数グリッド表示（<c>Omni.Editor.SceneViewOrtho.OrthoLogGridRenderer</c>）の
+    /// トグルだけです。両者は独立した機能で、パラメータを共有しません。
+    /// </para>
+    /// <para>
     /// ScaleSpaceプロジェクトの同名オーバーレイを移植したものです。
     /// Standard/Radial比較描画は System A（GPU頂点ワープ）のみ移植済みで、実体は
     /// <see cref="LogicalLinearReferenceMeshRenderer"/> にあります。ここはその表示モードを
@@ -35,14 +41,11 @@ namespace Omni.Editor.Overlay
         internal const string RadialStatusLabelName = "omni-radial-status";
         internal const string ShowRadialDriverToggleName = "omni-show-radial-driver";
         internal const string SyncToggleName = "omni-sync";
-        internal const string GridXToggleName = "omni-grid-x";
-        internal const string GridYToggleName = "omni-grid-y";
-        internal const string GridZToggleName = "omni-grid-z";
-        internal const string GridSpacingBaseFieldName = "omni-grid-spacing-base";
         internal const string StandardDisplayModeFieldName = "omni-standard-display-mode";
         internal const string RadialDisplayModeFieldName = "omni-radial-display-mode";
         internal const string ConnectionWireToggleName = "omni-connection-wire";
         internal const string ComparisonUnavailableLabelName = "omni-comparison-unavailable";
+        internal const string OrthoLogGridToggleName = "omni-ortho-log-grid";
 
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
@@ -84,6 +87,7 @@ namespace Omni.Editor.Overlay
         {
             var controller = new OmniSceneOverlayController(owner, repaint);
             OmniViewState state = controller.State;
+            var ownerSceneView = owner as SceneView;
 
             var root = new VisualElement
             {
@@ -95,10 +99,57 @@ namespace Omni.Editor.Overlay
             root.style.paddingBottom = 4.0f;
             root.style.paddingLeft = 4.0f;
 
-            var phaseLabel = new Label("Omni Scene Controls");
-            phaseLabel.style.unityFontStyleAndWeight = FontStyle.Italic;
-            phaseLabel.style.marginBottom = 4.0f;
-            root.Add(phaseLabel);
+            VisualElement perspectiveRoot = BuildPerspectiveContent(controller, state, out Action refreshPerspective);
+            VisualElement orthographicRoot = BuildOrthographicContent(controller, state);
+
+            root.Add(perspectiveRoot);
+            root.Add(orthographicRoot);
+
+            bool IsOrthographic()
+            {
+                return ownerSceneView != null &&
+                    ownerSceneView.camera != null &&
+                    ownerSceneView.camera.orthographic;
+            }
+
+            void RefreshProjectionVisibility()
+            {
+                bool isOrtho = IsOrthographic();
+                perspectiveRoot.style.display = isOrtho ? DisplayStyle.None : DisplayStyle.Flex;
+                orthographicRoot.style.display = isOrtho ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
+            RefreshProjectionVisibility();
+            refreshPerspective();
+
+            // 投影方式（Perspective/Orthographic）の切り替えはControllerのChangedを経由しない
+            // 外部要因（Scene ViewツールバーのPersp/Isoボタン等）なので、他の外部状態ポーリングと
+            // 同じ定期実行で拾う。
+            IVisualElementScheduledItem projectionSyncTick = root.schedule.Execute(() =>
+            {
+                RefreshProjectionVisibility();
+            }).Every(250);
+
+            root.RegisterCallback<DetachFromPanelEvent>(_ => projectionSyncTick.Pause());
+            root.RegisterCallback<AttachToPanelEvent>(_ => projectionSyncTick.Resume());
+
+            return root;
+        }
+
+        /// <summary>
+        /// Perspective（Radial）用のコンテンツ一式を構築します。
+        /// </summary>
+        /// <param name="refresh">
+        /// 外部状態の変化を反映してコントロールを再同期する処理。呼び出し側の定期ポーリングから
+        /// 呼ばれます。
+        /// </param>
+        private static VisualElement BuildPerspectiveContent(
+            OmniSceneOverlayController controller, OmniViewState state, out Action refresh)
+        {
+            var root = new VisualElement
+            {
+                name = "omni-perspective-root"
+            };
 
             var warpCameraChoices = new List<string>();
             var warpCameraTargets = new List<Camera>();
@@ -159,53 +210,26 @@ namespace Omni.Editor.Overlay
                     "Property Editor ウィンドウで開閉します。Hierarchy の選択は変わりません。\n" +
                     "ウィンドウを手で閉じると、このチェックも自動で外れます。",
             };
-            var syncToggle = new Toggle("Sync to Camera")
+            var syncToggle = new Toggle("基準カメラに視点を合わせる")
             {
                 name = SyncToggleName,
                 value = state.SyncViewToCamera
             };
-            var gridXToggle = new Toggle("Grid X")
-            {
-                name = GridXToggleName,
-                value = state.ShowGridX,
-                tooltip = "基準カメラのローカルYZ平面に格子点を配置し、各点を±X方向へ貫く" +
-                    "長い線（剣山スタイル）を表示します。"
-            };
-            var gridYToggle = new Toggle("Grid Y")
-            {
-                name = GridYToggleName,
-                value = state.ShowGridY,
-                tooltip = "基準カメラのローカルXZ平面に格子点を配置し、各点を±Y方向へ貫く" +
-                    "長い線（剣山スタイル）を表示します。"
-            };
-            var gridZToggle = new Toggle("Grid Z")
-            {
-                name = GridZToggleName,
-                value = state.ShowGridZ,
-                tooltip = "基準カメラのローカルXY平面に格子点を配置し、各点を±Z方向へ貫く" +
-                    "長い線（剣山スタイル）を表示します。"
-            };
-            var gridSpacingBaseField = new EnumField("Grid Spacing Base", state.GridSpacingBase)
-            {
-                name = GridSpacingBaseFieldName,
-                tooltip = "Grid X/Y/Zの間隔の基数を選択します（例: 4なら1m,4m,16m...の間隔で段階が" +
-                    "大きいほど太い線になります）。"
-            };
 
             // ── Standard / Radial 比較表示 ──
-            var standardDisplayModeField = new EnumField("Standard", state.StandardDisplayMode)
+            var standardDisplayModeField = new EnumField("標準", state.StandardDisplayMode)
             {
                 name = StandardDisplayModeFieldName,
                 tooltip = "変換前（ワープを一切適用しない位置）の表示方式です。\n" +
                     "None=非表示、Wireframe=ワイヤーフレーム、Shading=シェーディング済みプロキシメッシュ。"
             };
-            var radialDisplayModeField = new EnumField("Radial", state.RadialDisplayMode)
+            var radialDisplayModeField = new EnumField("対数", state.RadialDisplayMode)
             {
                 name = RadialDisplayModeFieldName,
                 tooltip = "変換後（実際にワープを適用した見た目）の表示方式です。\n" +
                     "None=非表示、Wireframe=ワイヤーフレーム、Shading=シェーディング済みプロキシメッシュ。"
             };
-            var connectionWireToggle = new Toggle("Connection Wire")
+            var connectionWireToggle = new Toggle("ワープ接続線")
             {
                 name = ConnectionWireToggleName,
                 value = state.ConnectionWireEnabled,
@@ -308,10 +332,6 @@ namespace Omni.Editor.Overlay
             root.Add(radialStatusLabel);
             root.Add(showRadialDriverToggle);
             root.Add(syncToggle);
-            root.Add(gridXToggle);
-            root.Add(gridYToggle);
-            root.Add(gridZToggle);
-            root.Add(gridSpacingBaseField);
             root.Add(standardDisplayModeField);
             root.Add(radialDisplayModeField);
             root.Add(connectionWireToggle);
@@ -327,10 +347,6 @@ namespace Omni.Editor.Overlay
                 {
                     UpdateSceneViewRadialVisibility();
                     syncToggle.SetValueWithoutNotify(state.SyncViewToCamera);
-                    gridXToggle.SetValueWithoutNotify(state.ShowGridX);
-                    gridYToggle.SetValueWithoutNotify(state.ShowGridY);
-                    gridZToggle.SetValueWithoutNotify(state.ShowGridZ);
-                    gridSpacingBaseField.SetValueWithoutNotify(state.GridSpacingBase);
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
@@ -353,34 +369,6 @@ namespace Omni.Editor.Overlay
                 if (!isRefreshing)
                 {
                     controller.SetSyncViewToCamera(change.newValue);
-                }
-            });
-            gridXToggle.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetShowGridX(change.newValue);
-                }
-            });
-            gridYToggle.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetShowGridY(change.newValue);
-                }
-            });
-            gridZToggle.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetShowGridZ(change.newValue);
-                }
-            });
-            gridSpacingBaseField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridSpacingBase((OmniGridSpacingBase)change.newValue);
                 }
             });
             standardDisplayModeField.RegisterValueChangedCallback(change =>
@@ -437,6 +425,39 @@ namespace Omni.Editor.Overlay
 
                 RefreshControls();
             });
+
+            refresh = RefreshControls;
+            return root;
+        }
+
+        /// <summary>
+        /// Orthographic用のコンテンツ一式を構築します。「対数グリッド」トグルのみです。
+        /// パラメータ編集UIは持たず、恒等領域（画面中央50%）・圧縮率はカメラの
+        /// <c>orthographicSize</c>/<c>aspect</c>から自動導出されます
+        /// （<c>Omni.Editor.SceneViewOrtho.OrthoWarpCameraSelection</c>）。
+        /// </summary>
+        private static VisualElement BuildOrthographicContent(
+            OmniSceneOverlayController controller, OmniViewState state)
+        {
+            var root = new VisualElement
+            {
+                name = "omni-orthographic-root"
+            };
+
+            var logGridToggle = new Toggle("対数グリッド")
+            {
+                name = OrthoLogGridToggleName,
+                value = state.OrthoLogGridEnabled,
+                tooltip = "画面中央50%を無歪みの矩形として、その外側を対数圧縮したグリッドを" +
+                    "表示します。ONの間、シーン内の全オブジェクトも同じ投影でワープ表示されます。"
+            };
+            logGridToggle.RegisterValueChangedCallback(change =>
+                controller.SetOrthoLogGridEnabled(change.newValue));
+
+            root.Add(logGridToggle);
+
+            root.RegisterCallback<AttachToPanelEvent>(_ =>
+                logGridToggle.SetValueWithoutNotify(state.OrthoLogGridEnabled));
 
             return root;
         }

@@ -2,7 +2,7 @@
 // GPU側でワープするためのデバッグシェーダーです。
 //
 // ── なぜ必要か ──────────────────────────────────────────────────────
-// 以前はRadial側のWireframeを、CPUで頂点ごとに倍精度の RadialWarp 相当（ScaleSpaceRadialSettings.
+// 以前はRadial側のWireframeを、CPUで頂点ごとに倍精度の RadialWarp 相当（RadialSettings.
 // TryMap）を計算し、その結果でプロキシメッシュを作って描いていました。これは対象数が数千規模の
 // シーンで、通常のGPUワープ描画（オブジェクトごとに軽量な MaterialPropertyBlock 書き込みだけで
 // 済む）と比べて桁違いに重く、Scene View操作中のフレームレート低下の直接の原因でした。

@@ -15,7 +15,7 @@ namespace Omni.Editor.Manager.Tests
     /// </para>
     /// </summary>
     [TestFixture]
-    public class ScaleSpaceRadialSettingsTests
+    public class RadialSettingsTests
     {
         private const double LinearRadius = 10.0;
 
@@ -220,7 +220,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ApplyTo_FromDriver_RoundTrips()
         {
-            var go = new GameObject("ScaleSpaceRadialSettingsTests_ApplyTo");
+            var go = new GameObject("RadialSettingsTests_ApplyTo");
             try
             {
                 var camera = go.AddComponent<Camera>();

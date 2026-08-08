@@ -9,6 +9,13 @@
             "sourceName": ""
         },
         {
+            "path": "Assets/Omni/Generated/Bake/Demo.RadialBake.asset",
+            "guid": "20e3898be5b3635478202eef3dd24ea4",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Omni/Generated/Bake/FloatOriginRadialTransform.RadialBake.asset",
             "guid": "c9ca6dcde1555e242b26bfabb5b78d36",
             "sourceGuid": "",
@@ -581,6 +588,55 @@
             "sourceGuid": "e3b49519775e51845af6ccab0ff7707e",
             "sourceLocalId": 2100000,
             "sourceName": "Sparks_Mat"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Black.mat",
+            "guid": "6a66a8dc77518074c91027bc1ae993cf",
+            "sourceGuid": "de8b648f5acb2b24c9928d0a61018735",
+            "sourceLocalId": 2100000,
+            "sourceName": "Black"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Emissive.mat",
+            "guid": "01e1b6bb80fc67549b0d58307db77101",
+            "sourceGuid": "e9ff0f41008e4d240be1cceeb7676e45",
+            "sourceLocalId": 2100000,
+            "sourceName": "Emissive"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Gold.mat",
+            "guid": "a5a78d1b1c4865e47b342191bab465df",
+            "sourceGuid": "6b51efeb41fbe2f45a16dfedad4db960",
+            "sourceLocalId": 2100000,
+            "sourceName": "Gold"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Ground.mat",
+            "guid": "263b09772ddb83c4cbe65e1043f13992",
+            "sourceGuid": "38f08bce15049c44ca07dce53c56c0f6",
+            "sourceLocalId": 2100000,
+            "sourceName": "Ground"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Metal_Black.mat",
+            "guid": "7affb4614a3063043a5ef25f0d509e08",
+            "sourceGuid": "302f303fc5ca36a459ed0f9404756001",
+            "sourceLocalId": 2100000,
+            "sourceName": "Metal_Black"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Sun.mat",
+            "guid": "5a8ae48c6f3764040bd2d8cdd1d92469",
+            "sourceGuid": "9046912085720964ba786c599edf6a98",
+            "sourceLocalId": 2100000,
+            "sourceName": "Sun"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/White.mat",
+            "guid": "1b1eb4380ef2c4c448c8431a9ab76f70",
+            "sourceGuid": "f9d6373e6b08772439d2c28f327663a5",
+            "sourceLocalId": 2100000,
+            "sourceName": "White"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/BambooStructure_01_Mat.mat",

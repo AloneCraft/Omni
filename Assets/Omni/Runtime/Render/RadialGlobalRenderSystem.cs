@@ -629,7 +629,15 @@ namespace ScaleSpace.Render
             // 既定値のままワープします。さらに MPB と Shader.SetGlobal* に前回書いた値は
             // 誰も消してくれません。したがって無効化は「書かない」では実現できず、
             // 恒等値を能動的に配布するしかありません。
-            bool identity = !WarpEnabled || !source.HasDriver;
+            //
+            // camera.orthographic も同じ理由でここに含めます（早期 return ではなく恒等化）。
+            // Radial は3D放射距離ベースの錐台補正（UpdateCullingMatrix 等）を前提とした
+            // 手法で、既にカリング3箇所は camera.orthographic を除外していますが、この
+            // ワープパラメータ配布自体は除外されておらず、Orthographic カメラでもカリング
+            // 保護なしにワープが適用され続ける既存の不整合でした。Orthographic 用の対数投影は
+            // Editor Scene View専用の別システム（Omni.Editor アセンブリ）で提供され、この
+            // Runtime経路には接続しないため、ここでは常に恒等として扱います。
+            bool identity = !WarpEnabled || !source.HasDriver || camera.orthographic;
 
             WarpParameters parameters;
             if (identity)

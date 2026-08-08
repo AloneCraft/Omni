@@ -7,7 +7,6 @@ Shader "Omni/RadialStencilOnly"
         [HideInInspector] _RadialGlobal_CameraPosLo("_RadialGlobal_CameraPosLo", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
-        [HideInInspector] _RadialGlobal_NearClip("_RadialGlobal_NearClip", Float) = 0.01
         [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
         [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
     }

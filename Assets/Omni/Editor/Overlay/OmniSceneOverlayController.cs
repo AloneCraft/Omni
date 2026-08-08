@@ -59,28 +59,10 @@ namespace Omni.Editor.Overlay
             State.SyncViewToCamera = value;
         }
 
-        internal void SetShowGridX(bool value)
+        internal void SetOrthoLogGridEnabled(bool value)
         {
             if (m_IsDisposed) return;
-            State.ShowGridX = value;
-        }
-
-        internal void SetShowGridY(bool value)
-        {
-            if (m_IsDisposed) return;
-            State.ShowGridY = value;
-        }
-
-        internal void SetShowGridZ(bool value)
-        {
-            if (m_IsDisposed) return;
-            State.ShowGridZ = value;
-        }
-
-        internal void SetGridSpacingBase(OmniGridSpacingBase value)
-        {
-            if (m_IsDisposed) return;
-            State.GridSpacingBase = value;
+            State.OrthoLogGridEnabled = value;
         }
 
         internal void SetStandardDisplayMode(OmniMeshDisplayMode value)

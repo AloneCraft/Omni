@@ -338,7 +338,7 @@ namespace Omni.Core
         /// boundary is an open design question, not decided here).
         /// <para>
         /// View Scale (M) is intentionally not a parameter here: it is applied by the caller
-        /// (<see cref="ScaleSpace.ScaleSpaceRadialSettings"/>) as a uniform multiplier on the
+        /// (<see cref="Omni.RadialSettings"/>) as a uniform multiplier on the
         /// result of this function (M-outside), never on <paramref name="relativePosition"/>
         /// beforehand. Folding M into the input here would shift the logical distance at which
         /// the linear region transitions to the logarithmic one whenever M changes, which is

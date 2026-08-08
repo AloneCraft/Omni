@@ -1,4 +1,5 @@
 using System;
+using UnityEditor;
 
 namespace Omni.Editor.State
 {
@@ -8,10 +9,6 @@ namespace Omni.Editor.State
     public sealed class OmniViewState
     {
         private bool m_SyncViewToCamera;
-        private bool m_ShowGridX;
-        private bool m_ShowGridY;
-        private bool m_ShowGridZ;
-        private OmniGridSpacingBase m_GridSpacingBase = OmniGridSpacingBase.Four;
         private bool m_ShowCoordOverlay;
         private bool m_UseGameCameraAsWarpCenter;
         private UnityEngine.Camera m_WarpCameraOverride;
@@ -44,34 +41,6 @@ namespace Omni.Editor.State
         {
             get => m_PendingLevelReset;
             set => m_PendingLevelReset = value;
-        }
-
-        /// <summary>X軸に垂直なグリッド平面の表示有効状態です。</summary>
-        public bool ShowGridX
-        {
-            get => m_ShowGridX;
-            set => SetValue(ref m_ShowGridX, value);
-        }
-
-        /// <summary>Y軸に垂直なグリッド平面の表示有効状態です。</summary>
-        public bool ShowGridY
-        {
-            get => m_ShowGridY;
-            set => SetValue(ref m_ShowGridY, value);
-        }
-
-        /// <summary>Z軸に垂直なグリッド平面の表示有効状態です。</summary>
-        public bool ShowGridZ
-        {
-            get => m_ShowGridZ;
-            set => SetValue(ref m_ShowGridZ, value);
-        }
-
-        /// <summary>Grid X/Y/Zの間隔の基数です。</summary>
-        public OmniGridSpacingBase GridSpacingBase
-        {
-            get => m_GridSpacingBase;
-            set => SetValue(ref m_GridSpacingBase, value);
         }
 
         /// <summary>
@@ -140,6 +109,29 @@ namespace Omni.Editor.State
         {
             get => m_ConnectionWireEnabled;
             set => SetValue(ref m_ConnectionWireEnabled, value);
+        }
+
+        // 開発中にコード変更で再コンパイル（Domain Reload）が起きるたびに、
+        // OmniViewStateRegistry.ClearTransientStatesで全Viewの状態が破棄されると
+        // チェックが毎回外れて確認が煩雑になる。SessionStateはEditorプロセスの
+        // 生存中だけ保持される値（Assetを生成せず、Editor終了で消える）なので、
+        // ここに退避してDomain Reloadだけを生き延びさせる。
+        private const string OrthoLogGridEnabledSessionKey = "Omni.OrthoLogGridEnabled";
+
+        private bool m_OrthoLogGridEnabled = SessionState.GetBool(OrthoLogGridEnabledSessionKey, false);
+
+        /// <summary>
+        /// Orthographic Scene View専用の対数グリッド表示（画面中央50%が無歪みの矩形、
+        /// その外側を対数圧縮）を有効にするかどうかです。Perspective側では参照されません。
+        /// </summary>
+        public bool OrthoLogGridEnabled
+        {
+            get => m_OrthoLogGridEnabled;
+            set
+            {
+                SetValue(ref m_OrthoLogGridEnabled, value);
+                SessionState.SetBool(OrthoLogGridEnabledSessionKey, value);
+            }
         }
 
         /// <summary>再描画要求を消費します。</summary>

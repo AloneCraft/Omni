@@ -167,9 +167,10 @@ namespace Omni.Editor.SceneViewRadial
         /// 有効な<see cref="RadialCamera"/>があればそのカーブ、無ければ
         /// <see cref="OmniEditorSettings.DefaultRadialSettings"/>にフォールバックします。
         /// <para>
-        /// 実描画（RadialGlobalEditorDriver）・グリッド（OmniGridRenderer）・ステータス表示
-        /// （OmniSceneOverlay）の3箇所がそれぞれ別にこの判定を持っていたため、カーブが食い違って
-        /// いました。自己中心モードのカーブ解決はこのメソッドだけに限定してください。
+        /// 実描画（RadialGlobalEditorDriver）・グリッド（旧OmniGridRenderer、削除済み）・
+        /// ステータス表示（OmniSceneOverlay）の3箇所がそれぞれ別にこの判定を持っていたため、
+        /// カーブが食い違っていました。自己中心モードのカーブ解決はこのメソッドだけに
+        /// 限定してください。
         /// </para>
         /// </summary>
         public static RadialSettings ResolveSceneViewCurve(OmniViewState state)
