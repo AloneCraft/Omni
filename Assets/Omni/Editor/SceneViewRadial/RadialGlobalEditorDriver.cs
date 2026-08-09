@@ -1,3 +1,4 @@
+using System.Collections;
 using Omni.Editor.State;
 using Omni.Editor.Overlay;
 using ScaleSpace;
@@ -35,8 +36,7 @@ namespace Omni.Editor.SceneViewRadial
             //    UI（放射レンダリング/基準カメラ）と実際の描画が乖離していた。ガードを戻さないこと。
             bool allowShellCulling = !Application.isPlaying;
 
-            SceneView sceneView = SceneView.currentDrawingSceneView;
-            if (sceneView == null || sceneView.camera != camera)
+            if (!TryResolveSceneView(camera, out SceneView sceneView))
                 return RadialWarpSource.None;
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
@@ -44,16 +44,19 @@ namespace Omni.Editor.SceneViewRadial
 
             if (state.UseGameCameraAsWarpCenter)
             {
-                // 基準カメラの RadialCamera を返す。基準カメラの位置は描画中の Scene View
-                // カメラ自身の位置とは一致しないため、カリング行列の上書きは行わない
-                // （RadialGlobalWarpSourceRegistry の外部観察カメラと同じ理由。
-                // シェルカリングも同じ理由でスキップする）。
+                // 基準カメラの RadialCamera を返す。Scene View比較では標準Shading用
+                // プロキシも同じ画面に表示するため、通常視錘台とRadial逆写像範囲の
+                // 和集合を使う。シェルカリングは外部Observerと同じ理由でスキップする。
                 Camera warpCam = state.WarpCameraOverride;
                 if (warpCam != null && warpCam.TryGetComponent(out RadialCamera overrideDriver) && overrideDriver.enabled)
-                    return RadialWarpSource.Observer(overrideDriver);
+                    return RadialWarpSource.Observer(
+                        overrideDriver,
+                        includeUnwarpedCullingVolume: true);
 
                 // WarpCameraOverride が無効ならランク付けから解決
-                return RadialWarpSource.Observer(LogicalWarpCameraSelection.ResolveRadialCamera(state));
+                return RadialWarpSource.Observer(
+                    LogicalWarpCameraSelection.ResolveRadialCamera(state),
+                    includeUnwarpedCullingVolume: true);
             }
 
             // 「シーンビュー(Unity)」選択時はワープしない。HasDriver=falseのRadialWarpSource.None
@@ -74,6 +77,36 @@ namespace Omni.Editor.SceneViewRadial
             RadialCamera anchorDriver = RadialGlobalEditorAnchor.Update(
                 camera.transform.position, camera.nearClipPlane, settings);
             return RadialWarpSource.SelfCentered(anchorDriver, allowShellCulling);
+        }
+        /// <summary>
+        /// レンダリング中のScene Viewカメラに対応するウィンドウを取得します。
+        /// <para>
+        /// <see cref="SceneView.currentDrawingSceneView"/>は<see cref="SceneView.duringSceneGui"/>
+        /// の外では未設定になり得ます。URPのカメラ描画コールバックからも基準カメラの
+        /// 設定を取得できるよう、開いているScene Viewをカメラ参照で照合します。
+        /// </para>
+        /// </summary>
+        /// <param name="camera">描画中のScene Viewカメラ。nullの場合は一致なしです。</param>
+        /// <param name="sceneView">一致したScene View。見つからない場合はnullです。</param>
+        /// <returns>描画カメラに対応するScene Viewを取得できた場合はtrue。</returns>
+        private static bool TryResolveSceneView(Camera camera, out SceneView sceneView)
+        {
+            sceneView = SceneView.currentDrawingSceneView;
+            if (sceneView != null && sceneView.camera == camera)
+                return true;
+
+            ArrayList sceneViews = SceneView.sceneViews;
+            for (int i = 0; i < sceneViews.Count; i++)
+            {
+                if (sceneViews[i] is SceneView candidate && candidate.camera == camera)
+                {
+                    sceneView = candidate;
+                    return true;
+                }
+            }
+
+            sceneView = null;
+            return false;
         }
     }
 }

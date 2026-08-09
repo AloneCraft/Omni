@@ -129,12 +129,11 @@ namespace ScaleSpace.Render
         /// Driver が無い（<see cref="RadialWarpSource.HasDriver"/> が false の）場合は
         /// ワープ設定を行いません。Editor 側（RadialGlobalEditorDriver）から設定されます。
         /// <para>
-        /// <see cref="RadialWarpSource.ApplyCullingMatrixOverride"/> は、返した Driver の位置が
-        /// 描画中カメラ自身の位置と一致する（＝カリング行列の near/far 逆写像がそのカメラ基準で
-        /// 幾何的に妥当な）場合だけ true にしてください。基準カメラを切り替えて別カメラの
-        /// RadialCamera を借りる場合など、Driver の位置が描画中カメラと異なるときは
-        /// <see cref="RadialGlobalWarpSourceRegistry"/> の外部観察カメラと同じ理由で false に
-        /// する必要があります（過剰カリングの原因になるため）。
+        /// <see cref="RadialWarpSource.ApplyCullingMatrixOverride"/> は、位置が一致する場合に
+        /// Owner相当のnear/far補正を許可します。位置が異なる場合は、この許可の有無にかかわらず
+        /// 変形後の描画錐台を包む保守的なObserverカリングへフォールバックします。
+        /// 基準カメラを切り替えて別カメラのRadialCameraを借りる場合も、見える物体を欠落させない
+        /// 代わりに広めのカリングボリュームを使います。
         /// </para>
         /// <para>
         /// <see cref="RadialWarpSource.ApplyShellCulling"/> はさらに厳しい条件です。
@@ -142,7 +141,7 @@ namespace ScaleSpace.Render
         /// Play モード中のように Game カメラと Scene View が同一フレーム内で両方描画される状況では、
         /// Scene View 側がこれを true にしてはいけません（Game カメラのシェルカリング結果を
         /// 毎フレーム打ち消してしまいます）。Play 中の Scene View はシェルカリングを実カメラへ
-        /// 譲り、cullingMatrix の上書きだけを行ってください。
+        /// 譲り、Owner相当または保守的ObserverのcullingMatrixだけを行ってください。
         /// </para>
         /// </summary>
         public static Func<Camera, RadialWarpSource> SceneViewDriverProvider;
@@ -668,14 +667,34 @@ namespace ScaleSpace.Render
 
                 // cullingMatrix は camera.cullingMatrix でカメラごとにスコープされるため、
                 // ワープ中心が描画中カメラ自身の位置と一致してさえいれば上書きしてよい。
-                if (source.ApplyCullingMatrixOverride)
+                bool centersAligned = AreCullingCentersAligned(camera, driver);
+                if (source.ApplyCullingMatrixOverride && centersAligned)
                 {
                     UpdateCullingMatrix(camera, driver);
                     UpdateFarClipOverride(camera);
                 }
+                else if (source.ApplyConservativeObserverCulling || !centersAligned)
+                {
+                    // Observerは中心一致時だけOwnerと同じnear/far補正を使います。
+                    // 中心が異なる場合は基準カメラ中心の保守的なボリュームを使います。
+                    if (centersAligned)
+                    {
+                        UpdateCullingMatrix(camera, driver);
+                        UpdateFarClipOverride(camera);
+                    }
+                    else
+                    {
+                        UpdateObserverCullingMatrix(
+                            camera,
+                            driver,
+                            source.IncludeUnwarpedCullingVolume);
+                        RestoreFarClipOverride(camera);
+                    }
+                }
                 else
                 {
                     RestoreCullingMatrix(camera);
+
                     RestoreFarClipOverride(camera);
                 }
 
@@ -1019,6 +1038,45 @@ namespace ScaleSpace.Render
         /// </list>
         /// </para>
         /// </summary>
+        private static bool AreCullingCentersAligned(Camera camera, RadialCamera driver)
+        {
+            if (camera == null || driver == null)
+            {
+                return false;
+            }
+
+            Vector3 delta = camera.transform.position - driver.transform.position;
+            const float epsilon = 0.001f;
+            return delta.sqrMagnitude <= epsilon * epsilon;
+        }
+
+        /// <summary>
+        /// 描画カメラとワープ中心が異なるObserver用の保守的なカリング行列を構築します。
+        /// Radialは非線形のため、取りこぼしゼロを優先したボリュームを使用します。
+        /// </summary>
+        private static void UpdateObserverCullingMatrix(
+            Camera camera,
+            RadialCamera driver,
+            bool includeUnwarpedCullingVolume)
+        {
+            if (camera == null || driver == null)
+            {
+                return;
+            }
+
+            if (!RadialObserverCulling.TryBuildCullingMatrix(
+                    camera,
+                    driver,
+                    includeUnwarpedCullingVolume,
+                    out Matrix4x4 cullingMatrix))
+            {
+                cullingMatrix = RadialObserverCulling.BuildFailOpenCullingMatrix(camera, driver);
+            }
+
+            camera.cullingMatrix = cullingMatrix;
+            s_CullingOverridden.Add(camera);
+        }
+
         private static void UpdateCullingMatrix(Camera camera, RadialCamera driver)
         {
             // 平行投影は錐台の形が異なるため対象外（Radial は透視投影を前提とした手法）。

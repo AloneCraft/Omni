@@ -25,12 +25,25 @@ namespace ScaleSpace.Render
     {
         public readonly RadialCamera Driver;
         public readonly bool ApplyCullingMatrixOverride;
+        public readonly bool ApplyConservativeObserverCulling;
+        /// <summary>
+        /// Scene Viewの標準Shadingプロキシ用に通常視錘台を含めるかどうかです。
+        /// 外部Observerではfalseにして余分なRenderer候補を抑えます。
+        /// </summary>
+        public readonly bool IncludeUnwarpedCullingVolume;
         public readonly bool ApplyShellCulling;
 
-        private RadialWarpSource(RadialCamera driver, bool applyCullingMatrixOverride, bool applyShellCulling)
+        private RadialWarpSource(
+            RadialCamera driver,
+            bool applyCullingMatrixOverride,
+            bool applyConservativeObserverCulling,
+            bool includeUnwarpedCullingVolume,
+            bool applyShellCulling)
         {
             Driver = driver;
             ApplyCullingMatrixOverride = applyCullingMatrixOverride;
+            ApplyConservativeObserverCulling = applyConservativeObserverCulling;
+            IncludeUnwarpedCullingVolume = includeUnwarpedCullingVolume;
             ApplyShellCulling = applyShellCulling;
         }
 
@@ -46,7 +59,7 @@ namespace ScaleSpace.Render
         /// </summary>
         public static RadialWarpSource Owner(RadialCamera driver)
         {
-            return new RadialWarpSource(driver, true, true);
+            return new RadialWarpSource(driver, true, false, false, true);
         }
 
         /// <summary>
@@ -56,18 +69,29 @@ namespace ScaleSpace.Render
         /// </summary>
         public static RadialWarpSource SelfCentered(RadialCamera driver, bool applyShellCulling)
         {
-            return new RadialWarpSource(driver, true, applyShellCulling);
+            return new RadialWarpSource(driver, true, false, false, applyShellCulling);
         }
 
         /// <summary>
         /// 基準カメラを切り替えて別カメラの <see cref="RadialCamera"/> を借りる経路です
-        /// （外部観察カメラ、Scene View の「基準カメラ」選択など）。ドライバの位置が描画中カメラと
-        /// 一致しないため、cullingMatrix の近似逆写像・シェルカリングのどちらも過剰カリングの
-        /// 原因になるので適用しません。
+        /// （外部観察カメラ、Scene View の「基準カメラ」選択など）。位置が一致する場合は
+        /// Ownerと同じnear/far補正を使い、異なる場合は保守的な逆写像ボリュームを使います。
+        /// シェルカリングは複数カメラへの影響を避けるためObserverでは適用しません。
         /// </summary>
-        public static RadialWarpSource Observer(RadialCamera driver)
+        /// <param name="includeUnwarpedCullingVolume">
+        /// 通常の非ワープ視錘台も保守的なカリング範囲へ含めるかどうかです。
+        /// Scene Viewの標準Shadingプロキシではtrue、外部Observerではfalseにします。
+        /// </param>
+        public static RadialWarpSource Observer(
+            RadialCamera driver,
+            bool includeUnwarpedCullingVolume = false)
         {
-            return new RadialWarpSource(driver, false, false);
+            return new RadialWarpSource(
+                driver,
+                false,
+                true,
+                includeUnwarpedCullingVolume,
+                false);
         }
     }
 }

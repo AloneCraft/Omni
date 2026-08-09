@@ -38,7 +38,7 @@ namespace ScaleSpace.Render
         /// <param name="camera">ワープ元を差し替えたいカメラ。null は無視します。</param>
         /// <param name="driver">ワープ中心とカーブを供給するドライバ。null は無視します。</param>
         /// <param name="applyCullingMatrixOverride">
-        /// カリング行列の上書きを許可するかどうか。外部観察カメラでは false のままにします。
+        /// 位置一致時のOwner相当near/far補正を許可するかどうか。falseでも外部観察カメラには保守的Observerカリングを適用します。
         /// </param>
         /// <param name="applyShellCulling">
         /// <see cref="RadialCullingSystem"/> の適用を許可するかどうか。<see cref="Renderer.forceRenderingOff"/>

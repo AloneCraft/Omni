@@ -162,6 +162,8 @@ namespace Omni.Editor.Overlay
 
         // プロキシ用の Radial 非依存な代替マテリアル（元マテリアルごとに1回だけ生成）。
         private static readonly Dictionary<Material, Material> s_ProxyMaterialCache = new();
+        // Radial側の即時Shading用。元のRadialシェーダーを複製し、Scene Viewの描画値を直接設定します。
+        private static readonly Dictionary<Material, Material> s_RadialPreviewMaterialCache = new();
         private static Shader s_ProxyShader;
         private static Material s_WireMaterial;
 
@@ -174,6 +176,12 @@ namespace Omni.Editor.Overlay
         private static readonly int WarpModeId = Shader.PropertyToID("_WarpMode");
         private static readonly int WarpLinearRId = Shader.PropertyToID("_WarpLinearR");
         private static readonly int WarpLog2ViewScaleId = Shader.PropertyToID("_WarpLog2ViewScale");
+        private static readonly int RadialGlobalCameraPosId = Shader.PropertyToID("_RadialGlobal_CameraPos");
+        private static readonly int RadialGlobalCameraPosLoId = Shader.PropertyToID("_RadialGlobal_CameraPosLo");
+        private static readonly int RadialGlobalScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
+        private static readonly int RadialGlobalModeId = Shader.PropertyToID("_RadialGlobal_Mode");
+        private static readonly int RadialGlobalLinearRadiusId = Shader.PropertyToID("_RadialGlobal_LinearRadius");
+        private static readonly int RadialGlobalLog2ViewScaleId = Shader.PropertyToID("_RadialGlobal_Log2ViewScale");
 
         // Connection Wire用。RadialWireDebug.shaderと独立したシェーダー
         // （RadialConnectionWireDebug.shader）を使うため、マテリアルとバッファ束縛用の
@@ -302,7 +310,10 @@ namespace Omni.Editor.Overlay
             // 隠し、オーバーレイの線だけ（あるいは何も）出します。そうしないと
             // 「None にしても Radial が消えない」「Wireframe にすると線とシェーディングが
             // 重なる」という状態になります。
-            SyncSceneViewHiding(hide: state.RadialDisplayMode != OmniMeshDisplayMode.Shading);
+            // 比較表示はすべて即時描画で完結させます。実物のRendererをScene Viewへ残すと、
+            // URPのカメラ描画順に依存して比較用Shadingと重なったり、前フレームの状態で消えたりするため、
+            // 表示モードを問わずScene View内では隠します（Game Viewには影響しません）。
+            SyncSceneViewHiding(hide: true);
 
             bool standardActive = state.StandardDisplayMode != OmniMeshDisplayMode.None;
             bool radialActive = state.RadialDisplayMode != OmniMeshDisplayMode.None;
@@ -913,21 +924,14 @@ namespace Omni.Editor.Overlay
                     break;
 
                 case OmniMeshDisplayMode.Shading:
-                    // Radial 側にはプロキシを作りません。GPU が描いている実物そのものが
-                    // Radial 表示なので、ここでプロキシを足すと**同じ絵を2枚重ねる**ことに
-                    // なります（SyncSceneViewHiding が Radial=Shading のとき実物を隠さない側へ
-                    // 倒すのと対になっています）。
-                    // s_TouchedThisFrame にも足しません。足すと使われないプロキシが
-                    // PruneStaleProxies に掃除されず生き残ります。
-                    if (side != MeshSide.Radial)
-                    {
-                        s_TouchedThisFrame.Add((target.Owner, side));
-                        UpdateProxy(target, side);
-                    }
+                    // Scene Viewの通常Renderer経路は、カメラごとのRadial値・可視性・カリングの
+                    // いずれかに左右されて比較表示が欠けることがあります。Wireframeと同じ即時描画で
+                    // Standard/Radialの両方を描き、Scene Viewの比較結果をURPの通常描画から分離します。
+                    DrawShadingImmediate(target, side, warpCenter, curve);
 
                     // 選択中オブジェクトの輪郭線だけはCPU計算済みの頂点（Radialは倍精度ワープ
-                    // 込み）を使います。Standard=Shadingのプロキシ本体は元メッシュをそのまま
-                    // 使うため、この輪郭線がCPU側の頂点データを必要とする唯一の理由です。
+                    // 込み）を使います。Shading本体は元メッシュをGPUで描くため、頂点バッファは
+                    // この補助輪郭線にだけ必要です。
                     if (isSelected && hasVertexData)
                     {
                         List<Vector3> worldVertices =
@@ -1080,6 +1084,79 @@ namespace Omni.Editor.Overlay
             {
                 GL.wireframe = previousWireframe;
             }
+        }
+
+        /// <summary>
+        /// Scene View比較用のShadingを即時描画します。
+        /// </summary>
+        /// <remarks>
+        /// Standard側はRadial非依存のURP/Lit複製、Radial側は元のRadialシェーダー複製を使います。
+        /// GameObject/Rendererを生成しないため、Scene Viewの通常カリング・可視性状態に影響されません。
+        /// </remarks>
+        private static void DrawShadingImmediate(
+            in ComparisonTarget target,
+            MeshSide side,
+            Vector3 warpCenter,
+            in RadialSettings curve)
+        {
+            Mesh mesh = target.OriginalMesh;
+            Material[] sourceMaterials = target.SourceMaterials;
+            if (mesh == null || mesh.vertexCount == 0 || sourceMaterials == null)
+            {
+                return;
+            }
+
+            int subMeshCount = Mathf.Min(mesh.subMeshCount, sourceMaterials.Length);
+            for (int subMeshIndex = 0; subMeshIndex < subMeshCount; subMeshIndex++)
+            {
+                Material source = sourceMaterials[subMeshIndex];
+                Material preview = side == MeshSide.Radial
+                    ? GetOrCreateRadialPreviewMaterial(source)
+                    : GetOrCreateProxyMaterial(source);
+                if (preview == null)
+                {
+                    continue;
+                }
+
+                if (side == MeshSide.Radial)
+                {
+                    preview.SetVector(RadialGlobalCameraPosId, warpCenter);
+                    preview.SetVector(RadialGlobalCameraPosLoId, Vector4.zero);
+                    preview.SetFloat(RadialGlobalScaleId, (float)curve.RadialScale);
+                    preview.SetFloat(RadialGlobalModeId, (float)(int)curve.Mode);
+                    preview.SetFloat(RadialGlobalLinearRadiusId, (float)curve.LinearRadius);
+                    preview.SetFloat(RadialGlobalLog2ViewScaleId, (float)curve.Log2ViewScale);
+                }
+
+                if (preview.SetPass(0))
+                {
+                    Graphics.DrawMeshNow(mesh, target.LocalToWorld, subMeshIndex);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Radial側の即時Shading用に、元のマテリアルを複製します。
+        /// </summary>
+        private static Material GetOrCreateRadialPreviewMaterial(Material source)
+        {
+            if (source == null)
+            {
+                return null;
+            }
+
+            if (s_RadialPreviewMaterialCache.TryGetValue(source, out Material cached) && cached != null)
+            {
+                return cached;
+            }
+
+            var preview = new Material(source)
+            {
+                name = source.name + " (Omni Radial Scene View Preview)",
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            s_RadialPreviewMaterialCache[source] = preview;
+            return preview;
         }
 
         /// <summary>
@@ -1468,7 +1545,8 @@ namespace Omni.Editor.Overlay
             // これらはプロキシ描画中だけ必要な一時データです。放置するとシーン切り替えや
             // 多数オブジェクト表示で無制限に増加します。
             s_MeshCache.Clear();
-            s_ProxyMaterialCache.Clear();
+            DestroyPreviewMaterials(s_ProxyMaterialCache);
+            DestroyPreviewMaterials(s_RadialPreviewMaterialCache);
 
             // GraphicsBufferはネイティブリソースなので、Dictionaryをクリアするだけでは
             // 解放されません。ここで確実にReleaseしないと、ドメインリロードやPlayモード遷移の
@@ -1491,6 +1569,22 @@ namespace Omni.Editor.Overlay
             }
 
             s_TerrainLatticeCache.Clear();
+        }
+
+        /// <summary>
+        /// 即時Shading用に生成した非永続マテリアルを破棄します。
+        /// </summary>
+        private static void DestroyPreviewMaterials(Dictionary<Material, Material> cache)
+        {
+            foreach (Material material in cache.Values)
+            {
+                if (material != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(material);
+                }
+            }
+
+            cache.Clear();
         }
 
         // ── Scene View 専用の隠蔽 ─────────────────────────────────────────
