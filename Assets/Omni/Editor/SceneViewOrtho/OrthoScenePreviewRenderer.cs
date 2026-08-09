@@ -119,9 +119,16 @@ namespace Omni.Editor.SceneViewOrtho
 
             Camera camera = sceneView.camera;
             Transform camT = camera.transform;
-            OrthographicViewSettings settings = OrthoWarpCameraSelection.ResolveSceneViewSettings(camera);
+            OrthographicViewSettings settings = OrthoWarpCameraSelection.ResolveSceneViewSettings(camera, state);
 
-            material.SetVector(CamPosId, camT.position);
+            // ワープ原点はDepth Anchor（ScaleView_Plan J-3-d節）。当初はsceneView.pivotを
+            // 使っていたが（J-3-a）、pivotとcamPosの差（cameraDistance = orthographicSize*2）が
+            // 圧縮範囲（Smax*Dz = orthographicSize）より常に大きく、奥行き移動でどれだけ対象を
+            // 通り過ぎてもワープ後の位置が実カメラの前方に留まり続け、消えるべき対象が消えない
+            // 問題があった。Depth Anchorはpivotの純粋な移動量だけを蓄積した値で、
+            // cameraDistance経由のズームジャンプを含まないため、Ctrl+ホイールの拡大縮小では
+            // Z窓の中心がズレず、かつ奥行き移動で実際に通り過ぎた対象は正しく背後に消える。
+            material.SetVector(CamPosId, state.OrthoDepthAnchor);
             material.SetVector(CamRightId, camT.right);
             material.SetVector(CamUpId, camT.up);
             material.SetVector(CamForwardId, camT.forward);

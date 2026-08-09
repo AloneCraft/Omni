@@ -45,6 +45,10 @@ namespace Omni.Editor.SceneViewOrtho
         private const float BorderThicknessPixels = 3.0f;
         private const int BorderParallelLineCount = 3;
 
+        // 4隅のドラッグハンドルマーカーの大きさ（画面ピクセル基準、ScaleView_Plan K-3節）。
+        // OrthoIdentityRegionHandleの当たり判定の閾値とは独立した、見た目上のサイズ。
+        private const float CornerHandleSizePixels = 6.0f;
+
         private static readonly Color GridColor = new(1.0f, 1.0f, 1.0f, 0.18f);
         private static readonly Color GridColorHidden = new(1.0f, 1.0f, 1.0f, 0.05f);
         private static readonly Color BorderColor = new(1.0f, 0.85f, 0.2f, 0.9f);
@@ -67,21 +71,19 @@ namespace Omni.Editor.SceneViewOrtho
 
             Camera camera = sceneView.camera;
             Transform camT = camera.transform;
-            OrthographicViewSettings settings = OrthoWarpCameraSelection.ResolveSceneViewSettings(camera);
+            OrthographicViewSettings settings = OrthoWarpCameraSelection.ResolveSceneViewSettings(camera, state);
             double spacing = ComputeGridSpacing(settings.LinearHalfHeight);
 
-            Vector3 camPos = camT.position;
             Vector3 right = camT.right;
             Vector3 up = camT.up;
-            Vector3 forward = camT.forward;
 
-            // グリッド平面はカメラの奥行き（z=0）ではなく、Scene Viewのピボット
-            // （今の注視点）の奥行きへ置く。カメラのz=0平面はNear Clipより手前になり得て
-            // 全クリップされるが、ピボットは常に視錐台内にあるため確実に描画される。
-            // ホイールや右クリック+WASDでの奥行移動はピボットに反映されるため、
-            // グリッドも自然に「今の注視面」へ追従する。
-            float depth = Vector3.Dot(sceneView.pivot - camPos, forward);
-            Vector3 planeOrigin = camPos + (forward * depth);
+            // グリッド平面の原点はDepth Anchor（ScaleView_Plan J-3-d節）。cameraDistance
+            // （＝orthographicSize*2）経由のズームジャンプを含まない蓄積型のZ原点で、
+            // ホイールや右クリック+WASDでの奥行移動には追従しつつ、Ctrl+ホイールの拡大縮小では
+            // 動かない。以前はカメラのz=0平面（Near Clipで全クリップされる）を避けるために
+            // pivot奥行きへ投影していたが、DepthAnchorは常に視錐台内に収まる実カメラ相当の点
+            // なので、そのままグリッド平面の原点として使える。
+            Vector3 planeOrigin = state.OrthoDepthAnchor;
 
             EnsureLineMaterial();
 
@@ -110,6 +112,7 @@ namespace Omni.Editor.SceneViewOrtho
 
             GL.Color(borderColor);
             DrawCentralRectangleBorder(planeOrigin, right, up, settings, camera);
+            DrawCornerHandles(planeOrigin, right, up, settings, camera);
 
             GL.End();
             GL.PopMatrix();
@@ -214,13 +217,8 @@ namespace Omni.Editor.SceneViewOrtho
         private static void DrawCentralRectangleBorder(
             Vector3 planeOrigin, Vector3 right, Vector3 up, in OrthographicViewSettings settings, Camera camera)
         {
-            var hw = (float)settings.LinearHalfWidth;
-            var hh = (float)settings.LinearHalfHeight;
-
-            Vector3 topLeft = planeOrigin + (-right * hw) + (up * hh);
-            Vector3 topRight = planeOrigin + (right * hw) + (up * hh);
-            Vector3 bottomRight = planeOrigin + (right * hw) + (-up * hh);
-            Vector3 bottomLeft = planeOrigin + (-right * hw) + (-up * hh);
+            GetIdentityCorners(planeOrigin, right, up, settings,
+                out Vector3 topLeft, out Vector3 topRight, out Vector3 bottomRight, out Vector3 bottomLeft);
 
             float worldPerPixel = (2.0f * camera.orthographicSize) / Mathf.Max(camera.pixelHeight, 1.0f);
             float thickness = worldPerPixel * BorderThicknessPixels;
@@ -229,6 +227,60 @@ namespace Omni.Editor.SceneViewOrtho
             DrawThickSegment(topRight, bottomRight, right, thickness);
             DrawThickSegment(bottomRight, bottomLeft, up, thickness);
             DrawThickSegment(bottomLeft, topLeft, right, thickness);
+        }
+
+        /// <summary>
+        /// 恒等領域の4隅がドラッグ可能であることを示す、小さな正方形マーカーを描きます
+        /// （ScaleView_Plan K-3節）。当たり判定は<see cref="OrthoIdentityRegionHandle"/>が
+        /// <see cref="GetIdentityCorners"/>を使って別途行います。
+        /// </summary>
+        private static void DrawCornerHandles(
+            Vector3 planeOrigin, Vector3 right, Vector3 up, in OrthographicViewSettings settings, Camera camera)
+        {
+            GetIdentityCorners(planeOrigin, right, up, settings,
+                out Vector3 topLeft, out Vector3 topRight, out Vector3 bottomRight, out Vector3 bottomLeft);
+
+            float worldPerPixel = (2.0f * camera.orthographicSize) / Mathf.Max(camera.pixelHeight, 1.0f);
+            float halfSize = worldPerPixel * CornerHandleSizePixels * 0.5f;
+
+            DrawSquareMarker(topLeft, right, up, halfSize);
+            DrawSquareMarker(topRight, right, up, halfSize);
+            DrawSquareMarker(bottomRight, right, up, halfSize);
+            DrawSquareMarker(bottomLeft, right, up, halfSize);
+        }
+
+        private static void DrawSquareMarker(Vector3 center, Vector3 right, Vector3 up, float halfSize)
+        {
+            Vector3 a = center + (-right * halfSize) + (up * halfSize);
+            Vector3 b = center + (right * halfSize) + (up * halfSize);
+            Vector3 c = center + (right * halfSize) + (-up * halfSize);
+            Vector3 d = center + (-right * halfSize) + (-up * halfSize);
+
+            GL.Vertex(a);
+            GL.Vertex(b);
+            GL.Vertex(b);
+            GL.Vertex(c);
+            GL.Vertex(c);
+            GL.Vertex(d);
+            GL.Vertex(d);
+            GL.Vertex(a);
+        }
+
+        /// <summary>
+        /// 恒等領域の4隅のワールド座標を計算します。境界線・ハンドルの描画と、
+        /// <see cref="OrthoIdentityRegionHandle"/>の当たり判定の両方が使う共通の式です。
+        /// </summary>
+        internal static void GetIdentityCorners(
+            Vector3 planeOrigin, Vector3 right, Vector3 up, in OrthographicViewSettings settings,
+            out Vector3 topLeft, out Vector3 topRight, out Vector3 bottomRight, out Vector3 bottomLeft)
+        {
+            var hw = (float)settings.LinearHalfWidth;
+            var hh = (float)settings.LinearHalfHeight;
+
+            topLeft = planeOrigin + (-right * hw) + (up * hh);
+            topRight = planeOrigin + (right * hw) + (up * hh);
+            bottomRight = planeOrigin + (right * hw) + (-up * hh);
+            bottomLeft = planeOrigin + (-right * hw) + (-up * hh);
         }
 
         private static void DrawThickSegment(Vector3 p1, Vector3 p2, Vector3 perpendicular, float thickness)

@@ -1,5 +1,6 @@
 using System;
 using UnityEditor;
+using UnityEngine;
 
 namespace Omni.Editor.State
 {
@@ -129,8 +130,100 @@ namespace Omni.Editor.State
             get => m_OrthoLogGridEnabled;
             set
             {
+                bool wasEnabled = m_OrthoLogGridEnabled;
                 SetValue(ref m_OrthoLogGridEnabled, value);
                 SessionState.SetBool(OrthoLogGridEnabledSessionKey, value);
+
+                if (value && !wasEnabled)
+                {
+                    // OFF→ONの遷移時にDepth Anchorを破棄する。OFFの間にpivotが任意に
+                    // 動いていても、再度ONにした瞬間のカメラ位置から追跡をやり直す
+                    // （ScaleView_Plan J-3-d節）。
+                    m_OrthoDepthAnchorInitialized = false;
+                }
+            }
+        }
+
+        // ワープのZ原点（ScaleView_Plan J-3-d節）。pivotそのものではなく、pivotの
+        // フレーム差分だけを蓄積した値。cameraDistance(=orthographicSize*2)経由の
+        // ズーム由来のジャンプを含まないため、Ctrl+ホイールの拡大縮小ではZ窓の中心が
+        // ズレず、素のホイール／WASDによる奥行き移動では実際に対象を通り過ぎると
+        // 背後に回り込んで消える（camPosと同じ移動特性を持つ）。UIのChanged通知や
+        // SessionState永続化の対象ではない内部の毎フレーム更新値。
+        private Vector3 m_OrthoDepthAnchor;
+        private Vector3 m_OrthoDepthAnchorLastPivot;
+        private bool m_OrthoDepthAnchorInitialized;
+
+        /// <summary>ワープのZ原点として使う、蓄積型のDepth Anchorです。</summary>
+        internal Vector3 OrthoDepthAnchor
+        {
+            get => m_OrthoDepthAnchor;
+            set => m_OrthoDepthAnchor = value;
+        }
+
+        /// <summary>直前フレームで記録したpivotです。差分計算の基準に使います。</summary>
+        internal Vector3 OrthoDepthAnchorLastPivot
+        {
+            get => m_OrthoDepthAnchorLastPivot;
+            set => m_OrthoDepthAnchorLastPivot = value;
+        }
+
+        /// <summary><see cref="OrthoDepthAnchor"/>が初期化済みかどうかです。</summary>
+        internal bool OrthoDepthAnchorInitialized
+        {
+            get => m_OrthoDepthAnchorInitialized;
+            set => m_OrthoDepthAnchorInitialized = value;
+        }
+
+        private int m_OrthoDraggingCornerIndex = -1;
+
+        /// <summary>
+        /// 恒等領域の4隅ドラッグ（ScaleView_Plan K-3節）で、現在掴んでいる隅のインデックス
+        /// （0=左上, 1=右上, 2=右下, 3=左下）です。ドラッグ中でなければ-1。
+        /// </summary>
+        internal int OrthoDraggingCornerIndex
+        {
+            get => m_OrthoDraggingCornerIndex;
+            set => m_OrthoDraggingCornerIndex = value;
+        }
+
+        private const string OrthoIdentityHalfWidthFractionSessionKey = "Omni.OrthoIdentityHalfWidthFraction";
+        private const string OrthoIdentityHalfHeightFractionSessionKey = "Omni.OrthoIdentityHalfHeightFraction";
+        private const double DefaultIdentityHalfExtentFraction = 0.5;
+
+        private double m_OrthoIdentityHalfWidthFraction =
+            SessionState.GetFloat(OrthoIdentityHalfWidthFractionSessionKey, (float)DefaultIdentityHalfExtentFraction);
+
+        private double m_OrthoIdentityHalfHeightFraction =
+            SessionState.GetFloat(OrthoIdentityHalfHeightFractionSessionKey, (float)DefaultIdentityHalfExtentFraction);
+
+        /// <summary>
+        /// 恒等領域の半幅（Hw）を、画面半幅（<c>orthographicSize * aspect</c>）に対する比率で
+        /// 表したものです。既定は0.5（画面中央50%）。四隅ドラッグ（ScaleView_Plan K節）で
+        /// 上書きされます。
+        /// </summary>
+        public double OrthoIdentityHalfWidthFraction
+        {
+            get => m_OrthoIdentityHalfWidthFraction;
+            set
+            {
+                SetValue(ref m_OrthoIdentityHalfWidthFraction, value);
+                SessionState.SetFloat(OrthoIdentityHalfWidthFractionSessionKey, (float)value);
+            }
+        }
+
+        /// <summary>
+        /// 恒等領域の半高（Hh）を、画面半高（<c>orthographicSize</c>）に対する比率で
+        /// 表したものです。既定は0.5（画面中央50%）。四隅ドラッグ（ScaleView_Plan K節）で
+        /// 上書きされます。
+        /// </summary>
+        public double OrthoIdentityHalfHeightFraction
+        {
+            get => m_OrthoIdentityHalfHeightFraction;
+            set
+            {
+                SetValue(ref m_OrthoIdentityHalfHeightFraction, value);
+                SessionState.SetFloat(OrthoIdentityHalfHeightFractionSessionKey, (float)value);
             }
         }
 

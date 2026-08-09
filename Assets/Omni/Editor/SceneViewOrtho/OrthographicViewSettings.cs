@@ -17,6 +17,12 @@ namespace Omni.Editor.SceneViewOrtho
         public const double DefaultHalfHeight = 5.0;
 
         /// <summary>
+        /// 恒等領域の半幅・半高の、画面半幅・半高に対する既定の比率です（画面中央50%）。
+        /// 四隅ドラッグ（ScaleView_Plan K節）で上書きされていないときに使われます。
+        /// </summary>
+        public const double DefaultHalfExtentFraction = 0.5;
+
+        /// <summary>
         /// 正規化距離の上限（Smax）の既定値です。画面端／深度端はこの値に漸近します。
         /// <c>Smax=2.0</c>は「画面半幅・半高の2倍の位置が漸近的な限界」を意味します
         /// （恒等領域が画面中央50%＝半幅Hwのとき、画面端はq=2の位置）。
