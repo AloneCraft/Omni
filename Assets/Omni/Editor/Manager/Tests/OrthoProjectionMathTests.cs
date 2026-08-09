@@ -6,9 +6,10 @@ namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
     /// <see cref="OrthoProjectionMath"/> の純粋関数群のテストです。
-    /// アスペクト正規化された矩形距離（L∞、X/Y）と符号付き独立軸（Z）による、
-    /// 共通の有界カーブ（Smaxへ漸近する対数圧縮）の線形域・対数域・境界連続性
-    /// （位置・傾き）・有界性・往復一致・比較用関数の特性を検証します。
+    /// X/Y独立軸（矩形）とZ独立軸（符号付き）による、共通の有界カーブ（Smaxへ漸近する
+    /// 対数圧縮）の線形域・対数域・境界連続性（位置・傾き）・有界性・往復一致・軸独立性の
+    /// 特性を検証します（ScaleView_Plan N節: X/Yはr=max(|qx|,|qy|)による単一スカラー圧縮から、
+    /// X/Y独立の圧縮へ変更済み）。
     /// </summary>
     [TestFixture]
     public class OrthoProjectionMathTests
@@ -22,10 +23,10 @@ namespace Omni.Editor.Manager.Tests
         public void TryMapRectangleHybridLinearLog()
         {
             {
-                // 線形域（r <= 1）では写像は恒等。
+                // 線形域（qx<=1かつqy<=1）では写像は恒等。
                 var relative = new double2(Hw * 0.5, Hh * 0.25);
                 bool ok = OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                    relative, Hw, Hh, Smax, out double2 mapped);
+                    relative, Hw, Hh, Smax, Smax, out double2 mapped);
 
                 Assert.IsTrue(ok);
                 Assert.AreEqual(relative.x, mapped.x, 1e-9);
@@ -35,16 +36,16 @@ namespace Omni.Editor.Manager.Tests
                 // 境界ちょうど（qx=1, qy=0）は線形域の端点として恒等。
                 var atEdge = new double2(Hw, 0.0);
                 bool ok = OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                    atEdge, Hw, Hh, Smax, out double2 mapped);
+                    atEdge, Hw, Hh, Smax, Smax, out double2 mapped);
 
                 Assert.IsTrue(ok);
                 Assert.AreEqual(Hw, mapped.x, 1e-9);
                 Assert.AreEqual(0.0, mapped.y, 1e-9);
             }
             {
-                // r=0（原点）は特別処理でゼロを返す。
+                // 原点（qx=qy=0）はゼロを返す。
                 bool ok = OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                    double2.zero, Hw, Hh, Smax, out double2 mapped);
+                    double2.zero, Hw, Hh, Smax, Smax, out double2 mapped);
 
                 Assert.IsTrue(ok);
                 Assert.AreEqual(0.0, mapped.x, 1e-12);
@@ -56,26 +57,27 @@ namespace Omni.Editor.Manager.Tests
         public void TryMapRectangleHybridLinearLog_BoundaryPositionContinuity()
         {
             // r=1の境界を軸方向・対角線方向の双方から近づけ、位置連続性（C0）を確認する。
+            // X/Y独立の圧縮でも、各軸のBounded(q)自体がq=1で連続なため、この性質は保たれる。
             {
                 var atBoundary = new double2(Hw, 0.0);
                 var justAbove = new double2(Hw * 1.0000001, 0.0);
 
                 OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                    atBoundary, Hw, Hh, Smax, out double2 mappedAt);
+                    atBoundary, Hw, Hh, Smax, Smax, out double2 mappedAt);
                 OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                    justAbove, Hw, Hh, Smax, out double2 mappedAbove);
+                    justAbove, Hw, Hh, Smax, Smax, out double2 mappedAbove);
 
                 Assert.AreEqual(mappedAt.x, mappedAbove.x, 1e-3);
             }
             {
-                // 対角線方向（矩形の角、qx=qy=1）。
+                // 対角線方向（矩形の角、qx=qy=1）。X/Y独立でも各軸が同時に境界を通過するため連続。
                 var atCorner = new double2(Hw, Hh);
                 var justOutsideCorner = new double2(Hw * 1.0000001, Hh * 1.0000001);
 
                 OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                    atCorner, Hw, Hh, Smax, out double2 mappedAt);
+                    atCorner, Hw, Hh, Smax, Smax, out double2 mappedAt);
                 OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                    justOutsideCorner, Hw, Hh, Smax, out double2 mappedAbove);
+                    justOutsideCorner, Hw, Hh, Smax, Smax, out double2 mappedAbove);
 
                 Assert.AreEqual(mappedAt.x, mappedAbove.x, 1e-2);
                 Assert.AreEqual(mappedAt.y, mappedAbove.y, 1e-2);
@@ -95,7 +97,7 @@ namespace Omni.Editor.Manager.Tests
                 {
                     double2 relative = axis == 0 ? new double2(Hw * r, 0.0) : new double2(0.0, Hh * r);
                     OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                        relative, Hw, Hh, Smax, out double2 mapped);
+                        relative, Hw, Hh, Smax, Smax, out double2 mapped);
                     return mapped;
                 }
 
@@ -125,7 +127,7 @@ namespace Omni.Editor.Manager.Tests
             foreach (double r in rs)
             {
                 bool ok = OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                    new double2(Hw * r, 0.0), Hw, Hh, Smax, out double2 mapped);
+                    new double2(Hw * r, 0.0), Hw, Hh, Smax, Smax, out double2 mapped);
 
                 Assert.IsTrue(ok, $"r={r}: map failed");
                 double mappedR = mapped.x / Hw;
@@ -137,7 +139,7 @@ namespace Omni.Editor.Manager.Tests
 
             // Smaxへの漸近（ScaleView_Plan A-3節の数値表と一致）。
             OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                new double2(Hw * 1.0e6, 0.0), Hw, Hh, Smax, out double2 mapped1e6);
+                new double2(Hw * 1.0e6, 0.0), Hw, Hh, Smax, Smax, out double2 mapped1e6);
             Assert.AreEqual(1.932, mapped1e6.x / Hw, 1e-2);
         }
 
@@ -150,12 +152,37 @@ namespace Omni.Editor.Manager.Tests
             var onYAxis = new double2(0.0, Hh * r);
 
             OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                onXAxis, Hw, Hh, Smax, out double2 mappedX);
+                onXAxis, Hw, Hh, Smax, Smax, out double2 mappedX);
             OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                onYAxis, Hw, Hh, Smax, out double2 mappedY);
+                onYAxis, Hw, Hh, Smax, Smax, out double2 mappedY);
 
-            // 同じ正規化距離rは、軸によらず同じmappedRへ写像される。
+            // 同じ正規化距離rは、軸によらず同じmappedRへ写像される（smaxX=smaxYのとき）。
             Assert.AreEqual(mappedX.x / Hw, mappedY.y / Hh, 1e-9);
+        }
+
+        [Test]
+        public void TryMapRectangleHybridLinearLog_AxisIndependence()
+        {
+            // X/Y独立の圧縮（ScaleView_Plan N節）の核心的性質: mappedXはyに、mappedYはxに、
+            // それぞれ一切依存しない。かつ、smaxX/smaxYが異なるとき、各軸は自分のsmaxにだけ従う。
+            const double smaxX = 3.0;
+            const double smaxY = 1.5;
+
+            OrthoProjectionMath.TryMapRectangleHybridLinearLog(
+                new double2(Hw * 4.0, 0.0), Hw, Hh, smaxX, smaxY, out double2 mappedYZero);
+            OrthoProjectionMath.TryMapRectangleHybridLinearLog(
+                new double2(Hw * 4.0, Hh * 100.0), Hw, Hh, smaxX, smaxY, out double2 mappedYLarge);
+
+            // yがどれだけ変わっても、mappedXは変化しない。
+            Assert.AreEqual(mappedYZero.x, mappedYLarge.x, 1e-6, "mappedXはyに依存しないはず");
+
+            // 各軸は自分のsmaxへ漸近する（他方のsmaxの影響を受けない）。
+            OrthoProjectionMath.TryMapRectangleHybridLinearLog(
+                new double2(Hw * 1.0e100, Hh * 1.0e100), Hw, Hh, smaxX, smaxY, out double2 mappedFar);
+            Assert.Less(mappedFar.x / Hw, smaxX);
+            Assert.Greater(mappedFar.x / Hw, smaxX * 0.9);
+            Assert.Less(mappedFar.y / Hh, smaxY);
+            Assert.Greater(mappedFar.y / Hh, smaxY * 0.9);
         }
 
         [Test]
@@ -167,11 +194,11 @@ namespace Omni.Editor.Manager.Tests
                 var relative = new double2(Hw * r, Hh * r * 0.5);
                 Assert.IsTrue(
                     OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                        relative, Hw, Hh, Smax, out double2 mapped),
+                        relative, Hw, Hh, Smax, Smax, out double2 mapped),
                     $"r={r}: map failed");
                 Assert.IsTrue(
                     OrthoProjectionMath.TryUnmapRectangleHybridLinearLog(
-                        mapped, Hw, Hh, Smax, out double2 unmapped),
+                        mapped, Hw, Hh, Smax, Smax, out double2 unmapped),
                     $"r={r}: unmap failed");
 
                 Assert.AreEqual(relative.x, unmapped.x, System.Math.Max(1e-6, System.Math.Abs(relative.x) * 1e-6), $"r={r}: x round trip");
@@ -182,54 +209,55 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryUnmapRectangleHybridLinearLog_BeyondScreenEdgeFails()
         {
-            // mappedRがSmax以上（画面端以遠、漸近線上）は逆写像不能。
+            // mappedXがsmaxX以上（画面右端以遠、漸近線上）は逆写像不能。
             bool ok = OrthoProjectionMath.TryUnmapRectangleHybridLinearLog(
-                new double2(Hw * Smax, 0.0), Hw, Hh, Smax, out _);
+                new double2(Hw * Smax, 0.0), Hw, Hh, Smax, Smax, out _);
             Assert.IsFalse(ok);
         }
 
         [Test]
-        public void TryMapRectangleHybridLinearLog_DirectionPreservation()
+        public void TryMapRectangleSignLog_MatchesHybridLinearLogWhenSmaxEqual()
         {
-            // 方向保存性: mappedは(x,y)の正のスカラー倍である（SignLogとの対比用の固定テスト）。
-            var relative = new double2(Hw * 3.0, Hh * 1.5);
-            OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                relative, Hw, Hh, Smax, out double2 mapped);
+            // SignLog版は元々X/Y独立の圧縮（比較検証専用、ScaleView_Plan D節）だった。
+            // N節でTryMapRectangleHybridLinearLog自体をX/Y独立へ変更したため、
+            // smaxX=smaxY=smaxのとき、両者は同一の結果になる（アルゴリズムが収束した）。
+            var relative = new double2(Hw * 3.0, Hh * 0.2);
 
-            double ratioX = mapped.x / relative.x;
-            double ratioY = mapped.y / relative.y;
-            Assert.AreEqual(ratioX, ratioY, 1e-9, "RectDistance版は方向を保存するため、成分ごとの倍率は等しいはず");
-            Assert.Greater(ratioX, 0.0);
+            OrthoProjectionMath.TryMapRectangleSignLog(
+                relative, Hw, Hh, Smax, out double2 signLog);
+            OrthoProjectionMath.TryMapRectangleHybridLinearLog(
+                relative, Hw, Hh, Smax, Smax, out double2 hybrid);
+
+            Assert.AreEqual(signLog.x, hybrid.x, 1e-9);
+            Assert.AreEqual(signLog.y, hybrid.y, 1e-9);
         }
 
         [Test]
         public void TryMapRectangleSignLog_PreservesAxisAlignedLines()
         {
-            // SignLog版は、中心を通らない水平線上でy'が一定に保たれる（直線性を保つ）。
-            // RectDistance版では同条件でy'が変化する（対比を明示する）。
+            // SignLog版・HybridLinearLog版（N節でX/Y独立化済み）とも、中心を通らない水平線上で
+            // y'が一定に保たれる（直線性を保つ）。
             double fixedY = Hh * 0.3; // 線形域内のY
             double[] xs = { Hw * 0.5, Hw * 2.0, Hw * 5.0 };
 
-            double? previousMappedY = null;
+            double? previousSignLogMappedY = null;
+            double? previousHybridMappedY = null;
             foreach (double x in xs)
             {
                 OrthoProjectionMath.TryMapRectangleSignLog(
-                    new double2(x, fixedY), Hw, Hh, Smax, out double2 mapped);
-                if (previousMappedY.HasValue)
+                    new double2(x, fixedY), Hw, Hh, Smax, out double2 signLog);
+                OrthoProjectionMath.TryMapRectangleHybridLinearLog(
+                    new double2(x, fixedY), Hw, Hh, Smax, Smax, out double2 hybrid);
+
+                if (previousSignLogMappedY.HasValue)
                 {
-                    Assert.AreEqual(previousMappedY.Value, mapped.y, 1e-9, "SignLog版は水平線のY成分を保つ");
+                    Assert.AreEqual(previousSignLogMappedY.Value, signLog.y, 1e-9, "SignLog版は水平線のY成分を保つ");
+                    Assert.AreEqual(previousHybridMappedY.Value, hybrid.y, 1e-9, "HybridLinearLog版（X/Y独立化後）も水平線のY成分を保つ");
                 }
 
-                previousMappedY = mapped.y;
+                previousSignLogMappedY = signLog.y;
+                previousHybridMappedY = hybrid.y;
             }
-
-            // 対比: RectDistance版は同条件でY成分が変化する（Xが対数域に入るため）。
-            OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                new double2(xs[0], fixedY), Hw, Hh, Smax, out double2 rectAtSmallX);
-            OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                new double2(xs[2], fixedY), Hw, Hh, Smax, out double2 rectAtLargeX);
-
-            Assert.Greater(System.Math.Abs(rectAtLargeX.y - rectAtSmallX.y), 1e-9);
         }
 
         [Test]
@@ -285,11 +313,13 @@ namespace Omni.Editor.Manager.Tests
         public void NanAndInfinitySafety()
         {
             Assert.IsFalse(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                new double2(1.0, 1.0), 0.0, Hh, Smax, out _), "Hw<=0は失敗すべき");
+                new double2(1.0, 1.0), 0.0, Hh, Smax, Smax, out _), "Hw<=0は失敗すべき");
             Assert.IsFalse(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                new double2(1.0, 1.0), Hw, Hh, 1.0, out _), "Smax<=1は失敗すべき");
+                new double2(1.0, 1.0), Hw, Hh, 1.0, Smax, out _), "smaxX<=1は失敗すべき");
             Assert.IsFalse(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                new double2(double.NaN, 1.0), Hw, Hh, Smax, out _), "NaN入力は失敗すべき");
+                new double2(1.0, 1.0), Hw, Hh, Smax, 1.0, out _), "smaxY<=1は失敗すべき");
+            Assert.IsFalse(OrthoProjectionMath.TryMapRectangleHybridLinearLog(
+                new double2(double.NaN, 1.0), Hw, Hh, Smax, Smax, out _), "NaN入力は失敗すべき");
             Assert.IsFalse(OrthoProjectionMath.TryMapDepthBounded(double.PositiveInfinity, Dz, Smax, out _));
         }
 
@@ -298,7 +328,7 @@ namespace Omni.Editor.Manager.Tests
         {
             // 極端なアスペクト比。
             bool ok = OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                new double2(1000.0, 0.0), 1.0e-3, 1.0e6, Smax, out double2 mappedWide);
+                new double2(1000.0, 0.0), 1.0e-3, 1.0e6, Smax, Smax, out double2 mappedWide);
             Assert.IsTrue(ok);
             Assert.IsFalse(double.IsNaN(mappedWide.x));
             Assert.IsFalse(double.IsInfinity(mappedWide.x));

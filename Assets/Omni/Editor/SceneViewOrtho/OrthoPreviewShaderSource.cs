@@ -35,7 +35,9 @@ Shader ""Hidden/Omni/OrthoScenePreview""
         _OrthoWarp_Hw(""Warp Half Width"", Float) = 8
         _OrthoWarp_Hh(""Warp Half Height"", Float) = 4.5
         _OrthoWarp_Dz(""Warp Half Depth"", Float) = 4.5
-        _OrthoWarp_Smax(""Warp Smax"", Float) = 2
+        _OrthoWarp_SmaxX(""Warp Smax X"", Float) = 2
+        _OrthoWarp_SmaxY(""Warp Smax Y"", Float) = 2
+        _OrthoWarp_SmaxZ(""Warp Smax Z"", Float) = 2
     }
 
     SubShader
@@ -66,7 +68,9 @@ Shader ""Hidden/Omni/OrthoScenePreview""
                 float _OrthoWarp_Hw;
                 float _OrthoWarp_Hh;
                 float _OrthoWarp_Dz;
-                float _OrthoWarp_Smax;
+                float _OrthoWarp_SmaxX;
+                float _OrthoWarp_SmaxY;
+                float _OrthoWarp_SmaxZ;
                 float4 _MainTex_ST;
                 half4 _Color;
             CBUFFER_END
@@ -95,6 +99,9 @@ Shader ""Hidden/Omni/OrthoScenePreview""
                 return smax - ((smax - 1.0) / (1.0 + (k * log2(q))));
             }
 
+            // ScaleView_Plan N節: X/Yはそれぞれ独立にOrthoBoundedへ通す（かつてのr=max(|qx|,|qy|)
+            // による単一スカラー圧縮は、四隅ドラッグ（K節）でHw/Hhの画面比率が非対称になりうる
+            // ため廃止した。水平線・垂直線は圧縮後も直線のまま保たれる。
             float3 OrthoWarpPosition(float3 positionWS)
             {
                 float3 rel = positionWS - _OrthoWarp_CamPos.xyz;
@@ -104,16 +111,15 @@ Shader ""Hidden/Omni/OrthoScenePreview""
 
                 float qx = x / _OrthoWarp_Hw;
                 float qy = y / _OrthoWarp_Hh;
-                float r = max(abs(qx), abs(qy));
-                // r=0（カメラ直上）は特別処理として恒等（scale=1）にする。
-                float scale = (r > 1e-12) ? (OrthoBounded(r, _OrthoWarp_Smax) / r) : 1.0;
+                float warpedX = sign(qx) * OrthoBounded(abs(qx), _OrthoWarp_SmaxX);
+                float warpedY = sign(qy) * OrthoBounded(abs(qy), _OrthoWarp_SmaxY);
 
                 float qz = z / _OrthoWarp_Dz;
-                float warpedZ = sign(qz) * OrthoBounded(abs(qz), _OrthoWarp_Smax) * _OrthoWarp_Dz;
+                float warpedZ = sign(qz) * OrthoBounded(abs(qz), _OrthoWarp_SmaxZ) * _OrthoWarp_Dz;
 
                 return _OrthoWarp_CamPos.xyz
-                    + (_OrthoWarp_CamRight.xyz   * (qx * scale * _OrthoWarp_Hw))
-                    + (_OrthoWarp_CamUp.xyz      * (qy * scale * _OrthoWarp_Hh))
+                    + (_OrthoWarp_CamRight.xyz   * (warpedX * _OrthoWarp_Hw))
+                    + (_OrthoWarp_CamUp.xyz      * (warpedY * _OrthoWarp_Hh))
                     + (_OrthoWarp_CamForward.xyz * warpedZ);
             }
 

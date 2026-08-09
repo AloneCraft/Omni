@@ -83,14 +83,14 @@ namespace Omni.Editor.SceneViewOrtho
             Transform camT = camera.transform;
             Vector3 right = camT.right;
             Vector3 up = camT.up;
-            Vector3 depthAnchor = state.OrthoDepthAnchor;
+            Vector3 warpOrigin = OrthoWarpCameraSelection.ResolveWarpOrigin(camera, state);
 
             // Orthographicカメラのレイは常にカメラのForward方向で一定なので、originの
-            // Right/Up成分をDepthAnchorからの相対で取るだけで、平面交差計算なしに
-            // 恒等領域と同じローカルXY（ワールド単位）が得られる（K-3節）。
+            // Right/Up成分をワープ原点（ScaleView_Plan P節）からの相対で取るだけで、
+            // 平面交差計算なしに恒等領域と同じローカルXY（ワールド単位）が得られる（K-3節）。
             Vector3 rayOrigin = HandleUtility.GUIPointToWorldRay(evt.mousePosition).origin;
-            double localX = Vector3.Dot(rayOrigin - depthAnchor, right);
-            double localY = Vector3.Dot(rayOrigin - depthAnchor, up);
+            double localX = Vector3.Dot(rayOrigin - warpOrigin, right);
+            double localY = Vector3.Dot(rayOrigin - warpOrigin, up);
 
             double maxHw = camera.orthographicSize * camera.aspect * MaxHalfExtentFraction;
             double maxHh = camera.orthographicSize * MaxHalfExtentFraction;
@@ -134,9 +134,10 @@ namespace Omni.Editor.SceneViewOrtho
 
             Transform camT = camera.transform;
             OrthographicViewSettings settings = OrthoWarpCameraSelection.ResolveSceneViewSettings(camera, state);
+            Vector3 warpOrigin = OrthoWarpCameraSelection.ResolveWarpOrigin(camera, state);
 
             OrthoLogGridRenderer.GetIdentityCorners(
-                state.OrthoDepthAnchor, camT.right, camT.up, settings,
+                warpOrigin, camT.right, camT.up, settings,
                 out Vector3 topLeft, out Vector3 topRight, out Vector3 bottomRight, out Vector3 bottomLeft);
 
             Vector3[] corners = { topLeft, topRight, bottomRight, bottomLeft };

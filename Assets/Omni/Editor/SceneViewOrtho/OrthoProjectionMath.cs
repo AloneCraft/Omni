@@ -15,66 +15,42 @@ namespace Omni.Editor.SceneViewOrtho
         private const double InverseNaturalLogOfTwo = 1.4426950408889634074;
 
         /// <summary>
-        /// アスペクト比正規化された矩形距離（L∞）を使う有界対数写像を試みます。
-        /// <c>r=max(|x/Hw|,|y/Hh|)</c>として、<c>r&lt;=1</c>では恒等、<c>r&gt;1</c>では
-        /// <see cref="TryBounded"/>で<paramref name="smax"/>へ漸近するよう圧縮します
-        /// （ScaleView_Plan A節）。
+        /// X/Y独立の有界対数写像を試みます（ScaleView_Plan N節）。<c>qx=x/Hw</c>・
+        /// <c>qy=y/Hh</c>それぞれを独立に<see cref="TryBounded"/>で
+        /// <paramref name="smaxX"/>・<paramref name="smaxY"/>へ漸近するよう圧縮します。
+        /// <para>
+        /// 以前は<c>r=max(|qx|,|qy|)</c>による矩形距離（L∞）の単一スカラー圧縮で、
+        /// 原点からの方向（角度）を保存していましたが、四隅ドラッグ（K節）で恒等領域の
+        /// 半幅・半高の画面比率（<c>Hw/W</c>・<c>Hh/H</c>）が非対称になりうるようになったため、
+        /// 単一の<c>Smax</c>では両軸を同時に画面端ちょうどへ到達させることができなくなった
+        /// （非対称のとき、方向保存と画面いっぱいに使うことの両立が数学的に不可能）。
+        /// 「対数域が常に画面端まで届く」ことを優先し、X/Yを独立に圧縮する方式へ変更した
+        /// （水平線・垂直線は圧縮後も直線のまま。対角線方向の直線は境界付近でわずかに折れうる）。
+        /// </para>
         /// </summary>
         /// <param name="relativeXY">View Plane上の、ワープ中心（カメラ）からの相対位置。</param>
         /// <param name="linearHalfWidth">正で有限な、恒等領域の半幅（Hw）。</param>
         /// <param name="linearHalfHeight">正で有限な、恒等領域の半高（Hh）。</param>
-        /// <param name="smax">1より大きい、正規化距離の上限（画面端に対応する値）。</param>
+        /// <param name="smaxX">1より大きい、X方向の正規化距離の上限（画面右端に対応する値）。</param>
+        /// <param name="smaxY">1より大きい、Y方向の正規化距離の上限（画面上端に対応する値）。</param>
         /// <param name="mappedXY">写像後の相対位置。失敗時はゼロ。</param>
         /// <returns>入出力がすべて有限であればtrue。</returns>
         public static bool TryMapRectangleHybridLinearLog(
             double2 relativeXY,
             double linearHalfWidth,
             double linearHalfHeight,
-            double smax,
+            double smaxX,
+            double smaxY,
             out double2 mappedXY)
         {
             mappedXY = double2.zero;
-            if (!IsFinite(relativeXY) ||
-                !IsPositiveFinite(linearHalfWidth) ||
-                !IsPositiveFinite(linearHalfHeight))
+            if (!TryMapAxisBounded(relativeXY.x, linearHalfWidth, smaxX, out double mappedX) ||
+                !TryMapAxisBounded(relativeXY.y, linearHalfHeight, smaxY, out double mappedY))
             {
                 return false;
             }
 
-            double qx = relativeXY.x / linearHalfWidth;
-            double qy = relativeXY.y / linearHalfHeight;
-            if (!IsFinite(qx) || !IsFinite(qy))
-            {
-                return false;
-            }
-
-            double r = Math.Max(Math.Abs(qx), Math.Abs(qy));
-            if (r == 0.0)
-            {
-                mappedXY = double2.zero;
-                return true;
-            }
-
-            if (!TryBounded(r, smax, out double mappedR))
-            {
-                return false;
-            }
-
-            double scale = mappedR / r;
-            if (!IsFinite(scale))
-            {
-                return false;
-            }
-
-            var candidate = new double2(
-                qx * scale * linearHalfWidth,
-                qy * scale * linearHalfHeight);
-            if (!IsFinite(candidate))
-            {
-                return false;
-            }
-
-            mappedXY = candidate;
+            mappedXY = new double2(mappedX, mappedY);
             return true;
         }
 
@@ -84,61 +60,30 @@ namespace Omni.Editor.SceneViewOrtho
         /// <param name="mappedXY">写像後のView Plane上の相対位置。</param>
         /// <param name="linearHalfWidth">正で有限な、恒等領域の半幅（Hw）。</param>
         /// <param name="linearHalfHeight">正で有限な、恒等領域の半高（Hh）。</param>
-        /// <param name="smax">順方向と同じ、正規化距離の上限。</param>
+        /// <param name="smaxX">順方向と同じ、X方向の正規化距離の上限。</param>
+        /// <param name="smaxY">順方向と同じ、Y方向の正規化距離の上限。</param>
         /// <param name="relativeXY">逆写像後の相対位置。失敗時はゼロ。</param>
         /// <returns>
-        /// 入出力がすべて有限で、かつ<paramref name="mappedXY"/>が画面端（<paramref name="smax"/>）
-        /// 未満であればtrue。画面端以遠は逆写像不能。
+        /// 入出力がすべて有限で、かつ<paramref name="mappedXY"/>の各軸が画面端
+        /// （<paramref name="smaxX"/>・<paramref name="smaxY"/>）未満であればtrue。
+        /// 画面端以遠は逆写像不能。
         /// </returns>
         public static bool TryUnmapRectangleHybridLinearLog(
             double2 mappedXY,
             double linearHalfWidth,
             double linearHalfHeight,
-            double smax,
+            double smaxX,
+            double smaxY,
             out double2 relativeXY)
         {
             relativeXY = double2.zero;
-            if (!IsFinite(mappedXY) ||
-                !IsPositiveFinite(linearHalfWidth) ||
-                !IsPositiveFinite(linearHalfHeight))
+            if (!TryUnmapAxisBounded(mappedXY.x, linearHalfWidth, smaxX, out double x) ||
+                !TryUnmapAxisBounded(mappedXY.y, linearHalfHeight, smaxY, out double y))
             {
                 return false;
             }
 
-            double qx = mappedXY.x / linearHalfWidth;
-            double qy = mappedXY.y / linearHalfHeight;
-            if (!IsFinite(qx) || !IsFinite(qy))
-            {
-                return false;
-            }
-
-            double mappedR = Math.Max(Math.Abs(qx), Math.Abs(qy));
-            if (mappedR == 0.0)
-            {
-                relativeXY = double2.zero;
-                return true;
-            }
-
-            if (!TryBoundedInverse(mappedR, smax, out double r))
-            {
-                return false;
-            }
-
-            double scale = r / mappedR;
-            if (!IsFinite(scale))
-            {
-                return false;
-            }
-
-            var candidate = new double2(
-                qx * scale * linearHalfWidth,
-                qy * scale * linearHalfHeight);
-            if (!IsFinite(candidate))
-            {
-                return false;
-            }
-
-            relativeXY = candidate;
+            relativeXY = new double2(x, y);
             return true;
         }
 
@@ -578,6 +523,41 @@ namespace Omni.Editor.SceneViewOrtho
             }
 
             mapped = candidate;
+            return true;
+        }
+
+        /// <summary>
+        /// <see cref="TryMapAxisBounded"/>の逆写像です。
+        /// </summary>
+        private static bool TryUnmapAxisBounded(
+            double mapped, double halfExtent, double smax, out double relative)
+        {
+            relative = 0.0;
+            if (!IsFinite(mapped) || !IsPositiveFinite(halfExtent))
+            {
+                return false;
+            }
+
+            double q = mapped / halfExtent;
+            if (!IsFinite(q))
+            {
+                return false;
+            }
+
+            double absQ = Math.Abs(q);
+            if (!TryBoundedInverse(absQ, smax, out double r))
+            {
+                return false;
+            }
+
+            double sign = q < 0.0 ? -1.0 : 1.0;
+            double candidate = sign * r * halfExtent;
+            if (!IsFinite(candidate))
+            {
+                return false;
+            }
+
+            relative = candidate;
             return true;
         }
 

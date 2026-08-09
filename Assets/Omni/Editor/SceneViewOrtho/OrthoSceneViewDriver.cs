@@ -52,14 +52,14 @@ namespace Omni.Editor.SceneViewOrtho
             Event evt = Event.current;
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
 
-            // Depth Anchorの追跡は投影方式によらず毎フレーム行う（ScaleView_Plan M節）。
-            // camera.transform・sceneView.pivotはPerspective/Orthographicで共有される同一の
-            // ものなので、Perspectiveで移動した分もここで反映しておかないと、Orthographicへ
-            // 戻したときに古い位置のままワープしてしまう。UpdateDepthAnchor自身が
-            // OrthoLogGridEnabledを見て無効なら何もしないため、無条件に呼んで安全。
+            // ワープ深度オフセットの追跡は投影方式によらず毎フレーム行う（ScaleView_Plan M節・
+            // P節）。camera.transformはPerspective/Orthographicで共有される同一のものなので、
+            // Perspectiveで移動した分もここで反映しておかないと、Orthographicへ戻したときに
+            // 古い位置のままワープしてしまう。UpdateWarpDepthOffset自身がOrthoLogGridEnabled
+            // を見て無効なら何もしないため、無条件に呼んで安全。
             if (evt.type == EventType.Repaint)
             {
-                UpdateDepthAnchor(sceneView, state);
+                UpdateWarpDepthOffset(sceneView, state);
             }
 
             if (!sceneView.camera.orthographic)
@@ -130,31 +130,48 @@ namespace Omni.Editor.SceneViewOrtho
         }
 
         /// <summary>
-        /// Depth Anchor（ScaleView_Plan J-3-d節）を、pivotのフレーム差分だけを蓄積する形で
-        /// 更新します。cameraDistance（＝orthographicSize*2）経由のズームジャンプを含まないため、
-        /// Ctrl+ホイールの拡大縮小ではZ窓の中心がズレず、奥行き移動（素のホイール／WASD／パン）
-        /// では実際の移動量がそのまま反映されます。
+        /// ワープ深度オフセット（ScaleView_Plan P-3節）を、<c>SceneView.cameraDistance</c>の
+        /// フレーム差分だけを蓄積する形で更新します。ワープ原点は
+        /// <c>camPos + forward*offset</c>として毎フレーム再構成される（<see cref="OrthoWarpCameraSelection.ResolveWarpOrigin"/>）ため、
+        /// このoffsetの更新規則だけで、次の3つの要件がすべて自然に成り立ちます。
+        /// <list type="bullet">
+        /// <item>視点回転（Alt+ドラッグ・軸整列ビュー切替）: pivot・cameraDistanceとも不変 →
+        /// offset不変 → ワープ原点はcamPos周りに回転し、常に画面中央（P-2節で特定した不具合の修正）。</item>
+        /// <item>奥行き移動・パン（素のホイール／WASD）: pivotは動くがcameraDistanceは不変 →
+        /// offset不変 → ワープ原点がカメラに追従し、対象を通り過ぎると背後に消える（J-3-c/d節）。</item>
+        /// <item>Ctrl+ホイールでの拡大縮小: cameraDistanceが変わる →
+        /// offsetをその差分だけ補正 → ワープ原点はワールド空間で不動（J-3-a節、Z窓がズレない）。</item>
+        /// </list>
+        /// 投影方式が切り替わった直後のフレームはcameraDistanceの定義が不連続に変わる
+        /// （Orthoは<c>size*2</c>、Perspectiveは<c>size/sin(fov/2)</c>）ため、補正をスキップする。
         /// </summary>
-        private static void UpdateDepthAnchor(SceneView sceneView, OmniViewState state)
+        private static void UpdateWarpDepthOffset(SceneView sceneView, OmniViewState state)
         {
             if (!state.OrthoLogGridEnabled)
             {
                 return;
             }
 
-            Vector3 pivot = sceneView.pivot;
+            bool isOrthographic = sceneView.camera.orthographic;
+            float currentDistance = sceneView.cameraDistance;
 
-            if (!state.OrthoDepthAnchorInitialized)
+            if (!state.OrthoWarpDepthOffsetInitialized)
             {
-                state.OrthoDepthAnchor = sceneView.camera.transform.position;
-                state.OrthoDepthAnchorLastPivot = pivot;
-                state.OrthoDepthAnchorInitialized = true;
+                state.OrthoWarpDepthOffset = 0f;
+                state.OrthoWarpLastCameraDistance = currentDistance;
+                state.OrthoWarpLastWasOrthographic = isOrthographic;
+                state.OrthoWarpDepthOffsetInitialized = true;
                 return;
             }
 
-            Vector3 delta = pivot - state.OrthoDepthAnchorLastPivot;
-            state.OrthoDepthAnchor += delta;
-            state.OrthoDepthAnchorLastPivot = pivot;
+            if (isOrthographic == state.OrthoWarpLastWasOrthographic)
+            {
+                float delta = currentDistance - state.OrthoWarpLastCameraDistance;
+                state.OrthoWarpDepthOffset += delta;
+            }
+
+            state.OrthoWarpLastCameraDistance = currentDistance;
+            state.OrthoWarpLastWasOrthographic = isOrthographic;
         }
     }
 }

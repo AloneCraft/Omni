@@ -55,6 +55,7 @@ namespace Omni.Editor.SceneViewOrtho
         private static readonly Color BorderColorHidden = new(1.0f, 0.85f, 0.2f, 0.25f);
 
         private static Material s_LineMaterial;
+        private static float s_LastRectDiagnosticLogTime = float.NegativeInfinity;
 
         /// <summary>
         /// このScene Viewへグリッド・中央矩形を描画します。呼び出し側
@@ -77,13 +78,19 @@ namespace Omni.Editor.SceneViewOrtho
             Vector3 right = camT.right;
             Vector3 up = camT.up;
 
-            // グリッド平面の原点はDepth Anchor（ScaleView_Plan J-3-d節）。cameraDistance
-            // （＝orthographicSize*2）経由のズームジャンプを含まない蓄積型のZ原点で、
-            // ホイールや右クリック+WASDでの奥行移動には追従しつつ、Ctrl+ホイールの拡大縮小では
-            // 動かない。以前はカメラのz=0平面（Near Clipで全クリップされる）を避けるために
-            // pivot奥行きへ投影していたが、DepthAnchorは常に視錐台内に収まる実カメラ相当の点
-            // なので、そのままグリッド平面の原点として使える。
-            Vector3 planeOrigin = state.OrthoDepthAnchor;
+            // グリッド平面の描画位置は、ワープ原点（ScaleView_Plan P節）の深度をNear Clipに
+            // 対して安全な値へクランプしたもの。ワープ原点は camPos + forward*offset として
+            // 構成される（OrthoWarpCameraSelection.ResolveWarpOrigin）ため、Right/Up成分は
+            // 常にカメラの現在位置と一致することが代数的に保証されており（forward⊥right/up）、
+            // 補正はここでは不要（視点をどう回転させても常に画面中央になる）。深度だけは、
+            // 対数グリッドを有効化した直後（offset=0、camPosと厳密に一致）などにNear Clipより
+            // 手前（深度0）になり得るため、安全な最小値へクランプする（D-1・O-6節と同じ理由）。
+            Vector3 warpOrigin = OrthoWarpCameraSelection.ResolveWarpOrigin(camera, state);
+            float warpDepth = Vector3.Dot(warpOrigin - camT.position, camT.forward);
+            float safeMinDepth = camera.nearClipPlane * 4.0f;
+            float renderDepth = Mathf.Max(warpDepth, safeMinDepth);
+
+            Vector3 planeOrigin = camT.position + (camT.forward * renderDepth);
 
             EnsureLineMaterial();
 
@@ -199,13 +206,14 @@ namespace Omni.Editor.SceneViewOrtho
         /// <summary>
         /// カメラのView Plane上のローカル座標（Right/Up基準）を対数投影します。
         /// Grid表示は常に画面に正対する2D平面なので、3D回転変換（TryToCameraSpace等）は
-        /// 使わず、X/Yの矩形距離写像だけで完結します。
+        /// 使わず、X/Y独立の圧縮写像だけで完結します（ScaleView_Plan N節）。
         /// </summary>
         private static bool ProjectPoint(
             double2 localXY, in OrthographicViewSettings settings, out double2 mapped)
         {
             return OrthoProjectionMath.TryMapRectangleHybridLinearLog(
-                localXY, settings.LinearHalfWidth, settings.LinearHalfHeight, settings.Smax, out mapped);
+                localXY, settings.LinearHalfWidth, settings.LinearHalfHeight,
+                settings.SmaxX, settings.SmaxY, out mapped);
         }
 
         /// <summary>

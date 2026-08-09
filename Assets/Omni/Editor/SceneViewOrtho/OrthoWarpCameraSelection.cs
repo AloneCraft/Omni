@@ -46,7 +46,40 @@ namespace Omni.Editor.SceneViewOrtho
             double halfWidth = sceneViewCamera.orthographicSize * sceneViewCamera.aspect * widthFraction;
             double halfDepth = sceneViewCamera.orthographicSize * 0.5;
 
-            return new OrthographicViewSettings(halfWidth, halfHeight, halfDepth);
+            // 対数域が常に画面端ちょうどまで届くよう、SmaxをHw/Hhの画面比率から動的に求める
+            // （ScaleView_Plan N節）。widthFraction=0.5（既定）ならSmaxX=2で、従来のDefaultSmaxと
+            // 一致する。Dz（Z）は四隅ドラッグの対象外なので既定のSmaxのまま
+            // （OrthographicViewSettingsコンストラクタの既定値に委ねる）。
+            double smaxX = 1.0 / widthFraction;
+            double smaxY = 1.0 / heightFraction;
+
+            return new OrthographicViewSettings(halfWidth, halfHeight, halfDepth, smaxX, smaxY);
+        }
+
+        /// <summary>
+        /// ワープ原点（グリッド平面・ワープ後オブジェクトの双方が共有する基準点）を解決する
+        /// 唯一の場所です（ScaleView_Plan P節）。<paramref name="state"/>が保持するのは
+        /// ワールド位置ではなく、「カメラ位置からカメラ前方への符号付きスカラー距離」
+        /// （<see cref="OmniViewState.OrthoWarpDepthOffset"/>）だけであり、ここで毎フレーム
+        /// <c>camPos + forward*offset</c>として再構成する。この構成により、Right/Up成分は
+        /// 常にカメラの現在位置と一致する（＝視点をどう回転させても常に画面中央になる）ことが
+        /// 代数的に保証される。以前はワールド位置（Vector3）を直接保持していたが、視点回転
+        /// （pivotは動かずcamPosだけが回る）を追跡できず画面中心から外れる不具合があった
+        /// （P-2節）。
+        /// </summary>
+        /// <param name="sceneViewCamera">対象Scene Viewのカメラ。</param>
+        /// <param name="state">ワープ深度オフセットを持つView状態。</param>
+        /// <returns>ワープ原点のワールド位置。<paramref name="sceneViewCamera"/>がnullならゼロ。</returns>
+        public static Vector3 ResolveWarpOrigin(Camera sceneViewCamera, OmniViewState state)
+        {
+            if (sceneViewCamera == null)
+            {
+                return Vector3.zero;
+            }
+
+            float offset = state?.OrthoWarpDepthOffset ?? 0f;
+            Transform camT = sceneViewCamera.transform;
+            return camT.position + (camT.forward * offset);
         }
     }
 }

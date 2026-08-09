@@ -90,17 +90,22 @@ namespace Omni.Editor.Manager.Tests
             Assert.Greater(settings.LinearHalfWidth, 0.0);
             Assert.Greater(settings.LinearHalfHeight, 0.0);
             Assert.Greater(settings.HalfDepth, 0.0);
-            Assert.Greater(settings.Smax, 1.0);
+            Assert.Greater(settings.SmaxX, 1.0);
+            Assert.Greater(settings.SmaxY, 1.0);
+            Assert.Greater(settings.SmaxZ, 1.0);
         }
 
         [Test]
         public void InvalidValues_FallBackToDefaults()
         {
+            // smaxX=0.5（無効）はDefaultSmaxへフォールバックする。smaxY/smaxZは省略時の既定値。
             var settings = new OrthographicViewSettings(-1.0, 0.0, -5.0, 0.5);
             Assert.Greater(settings.LinearHalfWidth, 0.0);
             Assert.Greater(settings.LinearHalfHeight, 0.0);
             Assert.Greater(settings.HalfDepth, 0.0);
-            Assert.Greater(settings.Smax, 1.0);
+            Assert.Greater(settings.SmaxX, 1.0);
+            Assert.Greater(settings.SmaxY, 1.0);
+            Assert.Greater(settings.SmaxZ, 1.0);
         }
     }
 }

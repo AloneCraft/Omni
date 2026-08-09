@@ -1,6 +1,5 @@
 using System;
 using UnityEditor;
-using UnityEngine;
 
 namespace Omni.Editor.State
 {
@@ -136,43 +135,55 @@ namespace Omni.Editor.State
 
                 if (value && !wasEnabled)
                 {
-                    // OFF→ONの遷移時にDepth Anchorを破棄する。OFFの間にpivotが任意に
-                    // 動いていても、再度ONにした瞬間のカメラ位置から追跡をやり直す
+                    // OFF→ONの遷移時にワープ深度オフセットを破棄する。OFFの間にカメラが
+                    // 任意に動いていても、再度ONにした瞬間のカメラ位置から追跡をやり直す
                     // （ScaleView_Plan J-3-d節）。
-                    m_OrthoDepthAnchorInitialized = false;
+                    m_OrthoWarpDepthOffsetInitialized = false;
                 }
             }
         }
 
-        // ワープのZ原点（ScaleView_Plan J-3-d節）。pivotそのものではなく、pivotの
-        // フレーム差分だけを蓄積した値。cameraDistance(=orthographicSize*2)経由の
-        // ズーム由来のジャンプを含まないため、Ctrl+ホイールの拡大縮小ではZ窓の中心が
-        // ズレず、素のホイール／WASDによる奥行き移動では実際に対象を通り過ぎると
-        // 背後に回り込んで消える（camPosと同じ移動特性を持つ）。UIのChanged通知や
-        // SessionState永続化の対象ではない内部の毎フレーム更新値。
-        private Vector3 m_OrthoDepthAnchor;
-        private Vector3 m_OrthoDepthAnchorLastPivot;
-        private bool m_OrthoDepthAnchorInitialized;
+        // ワープ原点（ScaleView_Plan P節）。ワールド位置（Vector3）としてではなく、
+        // 「カメラ位置からカメラ前方への符号付きスカラー距離」だけを保持する。
+        // ワープ原点は毎フレーム camPos + forward*offset として再構成するため、
+        // Right/Up成分は常にcamPosと一致する（＝常に画面中央）ことが構成上保証される。
+        // 以前はワールド位置（Vector3）を直接pivotの差分で追跡していたが、視点の回転
+        // （pivotは動かずcamPosだけが回る）を追跡できず、画面中心から外れる不具合があった
+        // （P-2節）。cameraDistanceの変化分だけoffsetを補正することで、Ctrl+ホイールの
+        // 拡大縮小ではワールド空間で不動（Z窓がズレない）、奥行き移動では対象を通り過ぎると
+        // 背後に回り込んで消える、視点回転では常に画面中央、という3つの要件を両立する。
+        // UIのChanged通知やSessionState永続化の対象ではない内部の毎フレーム更新値。
+        private float m_OrthoWarpDepthOffset;
+        private float m_OrthoWarpLastCameraDistance;
+        private bool m_OrthoWarpLastWasOrthographic;
+        private bool m_OrthoWarpDepthOffsetInitialized;
 
-        /// <summary>ワープのZ原点として使う、蓄積型のDepth Anchorです。</summary>
-        internal Vector3 OrthoDepthAnchor
+        /// <summary>ワープ原点の、カメラ位置からカメラ前方への符号付きスカラー距離です。</summary>
+        internal float OrthoWarpDepthOffset
         {
-            get => m_OrthoDepthAnchor;
-            set => m_OrthoDepthAnchor = value;
+            get => m_OrthoWarpDepthOffset;
+            set => m_OrthoWarpDepthOffset = value;
         }
 
-        /// <summary>直前フレームで記録したpivotです。差分計算の基準に使います。</summary>
-        internal Vector3 OrthoDepthAnchorLastPivot
+        /// <summary>直前フレームで記録した<c>SceneView.cameraDistance</c>です。差分計算の基準に使います。</summary>
+        internal float OrthoWarpLastCameraDistance
         {
-            get => m_OrthoDepthAnchorLastPivot;
-            set => m_OrthoDepthAnchorLastPivot = value;
+            get => m_OrthoWarpLastCameraDistance;
+            set => m_OrthoWarpLastCameraDistance = value;
         }
 
-        /// <summary><see cref="OrthoDepthAnchor"/>が初期化済みかどうかです。</summary>
-        internal bool OrthoDepthAnchorInitialized
+        /// <summary>直前フレームがOrthographicだったかどうかです。投影方式の切替直後の補正スキップに使います。</summary>
+        internal bool OrthoWarpLastWasOrthographic
         {
-            get => m_OrthoDepthAnchorInitialized;
-            set => m_OrthoDepthAnchorInitialized = value;
+            get => m_OrthoWarpLastWasOrthographic;
+            set => m_OrthoWarpLastWasOrthographic = value;
+        }
+
+        /// <summary><see cref="OrthoWarpDepthOffset"/>が初期化済みかどうかです。</summary>
+        internal bool OrthoWarpDepthOffsetInitialized
+        {
+            get => m_OrthoWarpDepthOffsetInitialized;
+            set => m_OrthoWarpDepthOffsetInitialized = value;
         }
 
         private int m_OrthoDraggingCornerIndex = -1;

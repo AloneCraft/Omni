@@ -33,7 +33,9 @@ namespace Omni.Editor.SceneViewOrtho
         private static readonly int HwId = Shader.PropertyToID("_OrthoWarp_Hw");
         private static readonly int HhId = Shader.PropertyToID("_OrthoWarp_Hh");
         private static readonly int DzId = Shader.PropertyToID("_OrthoWarp_Dz");
-        private static readonly int SmaxId = Shader.PropertyToID("_OrthoWarp_Smax");
+        private static readonly int SmaxXId = Shader.PropertyToID("_OrthoWarp_SmaxX");
+        private static readonly int SmaxYId = Shader.PropertyToID("_OrthoWarp_SmaxY");
+        private static readonly int SmaxZId = Shader.PropertyToID("_OrthoWarp_SmaxZ");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
         // 元マテリアルからの色・テクスチャ解決（ResolveDisplayTextureAndColor）専用。
@@ -121,21 +123,21 @@ namespace Omni.Editor.SceneViewOrtho
             Transform camT = camera.transform;
             OrthographicViewSettings settings = OrthoWarpCameraSelection.ResolveSceneViewSettings(camera, state);
 
-            // ワープ原点はDepth Anchor（ScaleView_Plan J-3-d節）。当初はsceneView.pivotを
-            // 使っていたが（J-3-a）、pivotとcamPosの差（cameraDistance = orthographicSize*2）が
-            // 圧縮範囲（Smax*Dz = orthographicSize）より常に大きく、奥行き移動でどれだけ対象を
-            // 通り過ぎてもワープ後の位置が実カメラの前方に留まり続け、消えるべき対象が消えない
-            // 問題があった。Depth Anchorはpivotの純粋な移動量だけを蓄積した値で、
-            // cameraDistance経由のズームジャンプを含まないため、Ctrl+ホイールの拡大縮小では
-            // Z窓の中心がズレず、かつ奥行き移動で実際に通り過ぎた対象は正しく背後に消える。
-            material.SetVector(CamPosId, state.OrthoDepthAnchor);
+            // ワープ原点（ScaleView_Plan P節）。camPos + forward*offsetとして構成されるため、
+            // Right/Up成分は常にカメラの現在位置と一致する（視点回転でも画面中央からズレない）。
+            // 深度オフセット自体はcameraDistance（=orthographicSize*2）経由のズームジャンプを
+            // 含まない蓄積値のため、Ctrl+ホイールの拡大縮小ではZ窓の中心がズレず、かつ奥行き
+            // 移動で実際に通り過ぎた対象は正しく背後に消える（J-3-a/c/d節）。
+            material.SetVector(CamPosId, OrthoWarpCameraSelection.ResolveWarpOrigin(camera, state));
             material.SetVector(CamRightId, camT.right);
             material.SetVector(CamUpId, camT.up);
             material.SetVector(CamForwardId, camT.forward);
             material.SetFloat(HwId, (float)settings.LinearHalfWidth);
             material.SetFloat(HhId, (float)settings.LinearHalfHeight);
             material.SetFloat(DzId, (float)settings.HalfDepth);
-            material.SetFloat(SmaxId, (float)settings.Smax);
+            material.SetFloat(SmaxXId, (float)settings.SmaxX);
+            material.SetFloat(SmaxYId, (float)settings.SmaxY);
+            material.SetFloat(SmaxZId, (float)settings.SmaxZ);
 
             for (int i = s_Targets.Count - 1; i >= 0; i--)
             {
