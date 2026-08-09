@@ -1,34 +1,27 @@
 using System;
-using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.Playables;
 using UnityEngine.SceneManagement;
-using UnityEngine.Timeline;
 
 namespace Omni.Editor
 {
     /// <summary>
-    /// Demo.unity の Planet 子オブジェクトを、Cinemachine の Timeline ショットへ変換します。
+    /// Demo.unity の Planet 子オブジェクトにあるCinemachineCameraを、ランタイムControllerへ配線します。
     /// <para>
-    /// このビルダーは初期演出の生成と、Planet の子構成を変更した後の明示的な再生成に使います。
-    /// 生成後の Timeline はユーザーが直接編集できるため、再生成は自動では行いません。
+    /// このビルダーは初期配線と、Planetの子構成を変更した後の明示的な再生成に使います。
+    /// 生成後のカメラ設定はSunプレハブ側で管理し、Timelineアセットは変更しません。
     /// </para>
     /// </summary>
     public static class DemoPlanetCameraTourBuilder
     {
         private const string DemoScenePath = "Assets/Scenes/Demo/Demo.unity";
-        private const string TimelineAssetPath = "Assets/Scenes/Demo/DemoPlanetTour.playable";
         private const string TourRootName = "Planet Camera Tour";
         private const string MenuPath = "Tools/Omni/Demo/Build Planet Camera Tour";
-        private const double HoldSeconds = 4.0;
-        private const double TransitionSeconds = 1.0;
-        private const double ShotDuration = HoldSeconds + TransitionSeconds;
 
         /// <summary>
-        /// 開いているDemoシーンへPlanet注視カメラを生成します。
+        /// 開いているDemoシーンへPlanet Camera Tour Controllerを生成します。
         /// シーンが開かれていない場合は、Demo.unityを開いてから生成します。
         /// </summary>
         [MenuItem(MenuPath)]
@@ -56,23 +49,25 @@ namespace Omni.Editor
             GameObject planet = GameObject.Find("Planet");
             if (planet == null)
             {
-                throw new InvalidOperationException("Demo.unity に Planet GameObject が見つかりません。");
+                throw new InvalidOperationException("Demo.unity に Planet GameObjectが見つかりません。");
             }
 
             Camera mainCamera = FindMainCamera();
             if (mainCamera == null)
             {
-                throw new InvalidOperationException("Demo.unity に Main Camera が見つかりません。");
+                throw new InvalidOperationException("Demo.unity に Main Cameraが見つかりません。");
             }
 
             Transform[] targets = GetDirectChildren(planet.transform);
             if (targets.Length == 0)
             {
-                throw new InvalidOperationException("Planet に注視対象となる直下の子オブジェクトがありません。");
+                throw new InvalidOperationException(
+                    "Planetに注視対象となる直下の子オブジェクトがありません。");
             }
 
+            CinemachineVirtualCameraBase[] cameras = CollectSunCameras(targets);
+
             RemoveExistingTourRoot();
-            DeleteExistingTimelineAsset();
             RemoveLogicalTransformFromCamera(mainCamera.gameObject);
 
             CinemachineBrain brain = mainCamera.GetComponent<CinemachineBrain>();
@@ -81,28 +76,14 @@ namespace Omni.Editor
                 brain = mainCamera.gameObject.AddComponent<CinemachineBrain>();
             }
 
-            // Timeline側で1秒ブレンドを明示するため、Brainの暗黙ブレンドはカットにします。
-            brain.DefaultBlend = new CinemachineBlendDefinition(
-                CinemachineBlendDefinition.Styles.Cut,
-                0.0f);
-
             DisableFreeCamera(mainCamera.gameObject);
 
             GameObject tourRoot = new GameObject(TourRootName);
             Undo.RegisterCreatedObjectUndo(tourRoot, "Create Planet Camera Tour");
 
-            CinemachineVirtualCameraBase[] virtualCameras = CreateVirtualCameras(
-                tourRoot.transform,
-                mainCamera,
-                targets);
-
-            PlayableDirector director = tourRoot.AddComponent<PlayableDirector>();
-            tourRoot.AddComponent<DemoPlanetCameraTourPlayback>();
-            TimelineAsset timeline = CreateTimelineAsset(virtualCameras, director, brain);
-            director.playableAsset = timeline;
-            director.playOnAwake = true;
-            director.extrapolationMode = DirectorWrapMode.Loop;
-            director.timeUpdateMode = DirectorUpdateMode.GameTime;
+            DemoPlanetCameraTourController controller =
+                tourRoot.AddComponent<DemoPlanetCameraTourController>();
+            ConfigureController(controller, planet.transform, brain);
 
             SceneManager.MoveGameObjectToScene(tourRoot, scene);
             EditorSceneManager.MarkSceneDirty(scene);
@@ -110,16 +91,16 @@ namespace Omni.Editor
             EditorSceneManager.SaveScene(scene);
 
             Debug.Log(
-                $"[DemoPlanetCameraTourBuilder] Planet Camera Tourを生成しました。" +
-                $"対象数: {targets.Length}, Timeline長: {timeline.duration:0.##}秒, " +
-                $"シーン: {scene.path}",
+                $"[DemoPlanetCameraTourBuilder] Planet Camera Tour Controllerを生成しました。" +
+                $"対象数: {targets.Length}, カメラ数: {cameras.Length}, シーン: {scene.path}",
                 tourRoot);
         }
 
         private static Camera FindMainCamera()
         {
             GameObject mainCameraObject = GameObject.FindGameObjectWithTag("MainCamera");
-            if (mainCameraObject != null && mainCameraObject.TryGetComponent(out Camera taggedCamera))
+            if (mainCameraObject != null &&
+                mainCameraObject.TryGetComponent(out Camera taggedCamera))
             {
                 return taggedCamera;
             }
@@ -139,9 +120,54 @@ namespace Omni.Editor
             return children;
         }
 
+        private static CinemachineVirtualCameraBase[] CollectSunCameras(
+            Transform[] targets)
+        {
+            var cameras = new CinemachineVirtualCameraBase[targets.Length];
+            for (int i = 0; i < targets.Length; i++)
+            {
+                Transform target = targets[i];
+                CinemachineVirtualCameraBase[] candidates =
+                    target.GetComponentsInChildren<CinemachineVirtualCameraBase>(true);
+
+                if (candidates.Length != 1)
+                {
+                    throw new InvalidOperationException(
+                        $"Planet直下の'{target.name}'にあるCinemachineCamera数が不正です。" +
+                        $"検出数: {candidates.Length}, 必要数: 1");
+                }
+
+                cameras[i] = candidates[0];
+            }
+
+            return cameras;
+        }
+
+        private static void ConfigureController(
+            DemoPlanetCameraTourController controller,
+            Transform planet,
+            CinemachineBrain brain)
+        {
+            SerializedObject serializedController = new SerializedObject(controller);
+            SerializedProperty planetProperty =
+                serializedController.FindProperty("m_Planet");
+            SerializedProperty brainProperty =
+                serializedController.FindProperty("m_Brain");
+
+            if (planetProperty == null || brainProperty == null)
+            {
+                throw new InvalidOperationException(
+                    "DemoPlanetCameraTourControllerの配線用SerializedFieldが見つかりません。");
+            }
+
+            planetProperty.objectReferenceValue = planet;
+            brainProperty.objectReferenceValue = brain;
+            serializedController.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         private static void RemoveLogicalTransformFromCamera(GameObject mainCameraObject)
         {
-            // Omniの設計では、BrainがTransformを書き込む実カメラにLogicalTransformを併用しません。
+            // BrainがTransformを書き込む実カメラにはLogicalTransformを併用しません。
             Component logicalTransform = mainCameraObject.GetComponent("LogicalTransform");
             if (logicalTransform != null)
             {
@@ -159,110 +185,12 @@ namespace Omni.Editor
             }
         }
 
-        private static CinemachineVirtualCameraBase[] CreateVirtualCameras(
-            Transform parent,
-            Camera mainCamera,
-            IReadOnlyList<Transform> targets)
-        {
-            var virtualCameras = new CinemachineVirtualCameraBase[targets.Count];
-            Vector3 cameraPosition = mainCamera.transform.position;
-            Quaternion cameraRotation = mainCamera.transform.rotation;
-
-            for (int i = 0; i < targets.Count; i++)
-            {
-                Transform target = targets[i];
-                var cameraObject = new GameObject($"Planet Camera {i + 1:00} - {target.name}");
-                cameraObject.transform.SetParent(parent, true);
-                cameraObject.transform.SetPositionAndRotation(cameraPosition, cameraRotation);
-
-                CinemachineCamera virtualCamera = cameraObject.AddComponent<CinemachineCamera>();
-                virtualCamera.LookAt = target;
-                virtualCamera.Lens = CopyLens(mainCamera);
-                cameraObject.AddComponent<CinemachineHardLookAt>();
-
-                virtualCameras[i] = virtualCamera;
-            }
-
-            return virtualCameras;
-        }
-
-        private static LensSettings CopyLens(Camera source)
-        {
-            LensSettings lens = LensSettings.Default;
-            lens.FieldOfView = source.fieldOfView;
-            lens.NearClipPlane = source.nearClipPlane;
-            lens.FarClipPlane = source.farClipPlane;
-            lens.OrthographicSize = source.orthographicSize;
-            return lens;
-        }
-
-        private static TimelineAsset CreateTimelineAsset(
-            IReadOnlyList<CinemachineVirtualCameraBase> virtualCameras,
-            PlayableDirector director,
-            CinemachineBrain brain)
-        {
-            TimelineAsset timeline = ScriptableObject.CreateInstance<TimelineAsset>();
-            timeline.name = "Demo Planet Tour";
-            AssetDatabase.CreateAsset(timeline, TimelineAssetPath);
-
-            CinemachineTrack track = timeline.CreateTrack<CinemachineTrack>(null, "Planet Camera Shots");
-            track.TrackPriority = 100;
-            director.SetGenericBinding(track, brain);
-
-            IReadOnlyList<int> sequence = CreatePingPongSequence(virtualCameras.Count);
-            for (int i = 0; i < sequence.Count; i++)
-            {
-                int targetIndex = sequence[i];
-                TimelineClip clip = track.CreateClip<CinemachineShot>();
-                clip.start = i * HoldSeconds;
-                clip.duration = ShotDuration;
-                clip.displayName = $"Planet {targetIndex + 1:00} - {virtualCameras[targetIndex].name}";
-                clip.blendInDuration = i == 0 ? 0.0 : TransitionSeconds;
-                clip.blendOutDuration = i == sequence.Count - 1 ? 0.0 : TransitionSeconds;
-
-                var shot = (CinemachineShot)clip.asset;
-                shot.DisplayName = clip.displayName;
-                shot.VirtualCamera = new ExposedReference<CinemachineVirtualCameraBase>
-                {
-                    exposedName = Guid.NewGuid().ToString("N"),
-                };
-                director.SetReferenceValue(shot.VirtualCamera.exposedName, virtualCameras[targetIndex]);
-            }
-
-            AssetDatabase.SaveAssets();
-            return timeline;
-        }
-
-        private static List<int> CreatePingPongSequence(int targetCount)
-        {
-            var sequence = new List<int>(Mathf.Max(1, targetCount * 2 - 1));
-            for (int i = 0; i < targetCount; i++)
-            {
-                sequence.Add(i);
-            }
-
-            for (int i = targetCount - 2; i >= 0; i--)
-            {
-                sequence.Add(i);
-            }
-
-            return sequence;
-        }
-
         private static void RemoveExistingTourRoot()
         {
             GameObject existing = GameObject.Find(TourRootName);
             if (existing != null)
             {
                 Undo.DestroyObjectImmediate(existing);
-            }
-        }
-
-        private static void DeleteExistingTimelineAsset()
-        {
-            if (AssetDatabase.LoadAssetAtPath<TimelineAsset>(TimelineAssetPath) != null)
-            {
-                AssetDatabase.DeleteAsset(TimelineAssetPath);
             }
         }
     }

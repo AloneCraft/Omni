@@ -164,6 +164,26 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1033856119}
     m_Modifications:
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.000000016470093
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.008726535
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.9999619
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.0000000021976037
+      objectReference: {fileID: 0}
+    - target: {fileID: 5255264665107027757, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 5a8ae48c6f3764040bd2d8cdd1d92469, type: 2}
     - target: {fileID: 6047928780472874744, guid: a510261ca6361f0468448cfe812573a1, type: 3}
       propertyPath: m_Name
       value: Sun4
@@ -224,14 +244,6 @@ PrefabInstance:
       propertyPath: m_ConstrainProportionsScale
       value: 1
       objectReference: {fileID: 0}
-    - target: {fileID: 5255264665107027757, guid: a510261ca6361f0468448cfe812573a1, type: 3}
-      propertyPath: 'm_Materials.Array.data[0]'
-      value: 
-      objectReference: {fileID: 2100000, guid: 5a8ae48c6f3764040bd2d8cdd1d92469, type: 2}
-    - target: {fileID: 6047928780472874744, guid: a510261ca6361f0468448cfe812573a1, type: 3}
-      propertyPath: m_Name
-      value: Sun4
-      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -281,95 +293,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6387616658986511426, guid: a510261ca6361f0468448cfe812573a1, type: 3}
   m_PrefabInstance: {fileID: 83546450}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &365685409
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 365685412}
-  - component: {fileID: 365685411}
-  - component: {fileID: 365685410}
-  m_Layer: 0
-  m_Name: Planet Camera 01 - Sun1
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &365685410
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 365685409}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1e8b78ac948f05a46a6d8339a503172b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineHardLookAt
-  LookAtOffset: {x: 0, y: 0, z: 0}
---- !u!114 &365685411
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 365685409}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f9dfa5b682dcd46bda6128250e975f58, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineCamera
-  Priority:
-    Enabled: 0
-    m_Value: 0
-  OutputChannel: 1
-  StandbyUpdate: 2
-  m_StreamingVersion: 20241001
-  m_LegacyPriority: 0
-  Target:
-    TrackingTarget: {fileID: 0}
-    LookAtTarget: {fileID: 1995984994}
-    CustomLookAtTarget: 1
-  Lens:
-    FieldOfView: 53.3471
-    OrthographicSize: 5
-    NearClipPlane: 0.01
-    FarClipPlane: 1000
-    Dutch: 0
-    ModeOverride: 0
-    PhysicalProperties:
-      GateFit: 2
-      SensorSize: {x: 21.946, y: 16.002}
-      LensShift: {x: 0, y: 0}
-      FocusDistance: 10
-      Iso: 200
-      ShutterSpeed: 0.005
-      Aperture: 16
-      BladeCount: 5
-      Curvature: {x: 2, y: 11}
-      BarrelClipping: 0.25
-      Anamorphism: 0
-  BlendHint: 0
---- !u!4 &365685412
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 365685409}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0.8788135, z: 0, w: 0.4771655}
-  m_LocalPosition: {x: -75.3, y: 1, z: 47.6}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 2010158713}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &450753637
 GameObject:
   m_ObjectHideFlags: 0
@@ -459,8 +382,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 450753637}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0.9714972, z: 0, w: -0.23705128}
-  m_LocalPosition: {x: -75.3, y: 1, z: 47.6}
+  m_LocalRotation: {x: 0.00007616425, y: 0.9999238, z: 0.008727702, w: -0.008726218}
+  m_LocalPosition: {x: -98.32482, y: 30.32457, z: 95.97076}
   m_LocalScale: {x: 1.0000703, y: 1.0000703, z: 1.0000703}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -664,6 +587,26 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1033856119}
     m_Modifications:
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.000000023569157
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.008726534
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.9999619
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.0000000025470188
+      objectReference: {fileID: 0}
+    - target: {fileID: 5255264665107027757, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 5a8ae48c6f3764040bd2d8cdd1d92469, type: 2}
     - target: {fileID: 6047928780472874744, guid: a510261ca6361f0468448cfe812573a1, type: 3}
       propertyPath: m_Name
       value: Sun2
@@ -724,14 +667,6 @@ PrefabInstance:
       propertyPath: m_ConstrainProportionsScale
       value: 1
       objectReference: {fileID: 0}
-    - target: {fileID: 5255264665107027757, guid: a510261ca6361f0468448cfe812573a1, type: 3}
-      propertyPath: 'm_Materials.Array.data[0]'
-      value: 
-      objectReference: {fileID: 2100000, guid: 5a8ae48c6f3764040bd2d8cdd1d92469, type: 2}
-    - target: {fileID: 6047928780472874744, guid: a510261ca6361f0468448cfe812573a1, type: 3}
-      propertyPath: m_Name
-      value: Sun2
-      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -781,95 +716,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6387616658986511426, guid: a510261ca6361f0468448cfe812573a1, type: 3}
   m_PrefabInstance: {fileID: 890755735}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &961415500
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 961415503}
-  - component: {fileID: 961415502}
-  - component: {fileID: 961415501}
-  m_Layer: 0
-  m_Name: Planet Camera 04 - Sun8
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &961415501
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 961415500}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1e8b78ac948f05a46a6d8339a503172b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineHardLookAt
-  LookAtOffset: {x: 0, y: 0, z: 0}
---- !u!114 &961415502
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 961415500}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f9dfa5b682dcd46bda6128250e975f58, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineCamera
-  Priority:
-    Enabled: 0
-    m_Value: 0
-  OutputChannel: 1
-  StandbyUpdate: 2
-  m_StreamingVersion: 20241001
-  m_LegacyPriority: 0
-  Target:
-    TrackingTarget: {fileID: 0}
-    LookAtTarget: {fileID: 1099177059}
-    CustomLookAtTarget: 1
-  Lens:
-    FieldOfView: 53.3471
-    OrthographicSize: 5
-    NearClipPlane: 0.01
-    FarClipPlane: 1000
-    Dutch: 0
-    ModeOverride: 0
-    PhysicalProperties:
-      GateFit: 2
-      SensorSize: {x: 21.946, y: 16.002}
-      LensShift: {x: 0, y: 0}
-      FocusDistance: 10
-      Iso: 200
-      ShutterSpeed: 0.005
-      Aperture: 16
-      BladeCount: 5
-      Curvature: {x: 2, y: 11}
-      BarrelClipping: 0.25
-      Anamorphism: 0
-  BlendHint: 0
---- !u!4 &961415503
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 961415500}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0.01988038, y: 0.9192955, z: 0.046829462, w: 0.390266}
-  m_LocalPosition: {x: -75.3, y: 1, z: 47.6}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 2010158713}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &987386887
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -878,6 +724,26 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1033856119}
     m_Modifications:
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.000000016437614
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.008726535
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.9999619
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0.0000000015275154
+      objectReference: {fileID: 0}
+    - target: {fileID: 5255264665107027757, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 5a8ae48c6f3764040bd2d8cdd1d92469, type: 2}
     - target: {fileID: 6047928780472874744, guid: a510261ca6361f0468448cfe812573a1, type: 3}
       propertyPath: m_Name
       value: Sun16
@@ -900,7 +766,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6387616658986511426, guid: a510261ca6361f0468448cfe812573a1, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 1
+      value: 16
       objectReference: {fileID: 0}
     - target: {fileID: 6387616658986511426, guid: a510261ca6361f0468448cfe812573a1, type: 3}
       propertyPath: m_LocalPosition.z
@@ -938,14 +804,6 @@ PrefabInstance:
       propertyPath: m_ConstrainProportionsScale
       value: 1
       objectReference: {fileID: 0}
-    - target: {fileID: 5255264665107027757, guid: a510261ca6361f0468448cfe812573a1, type: 3}
-      propertyPath: 'm_Materials.Array.data[0]'
-      value: 
-      objectReference: {fileID: 2100000, guid: 5a8ae48c6f3764040bd2d8cdd1d92469, type: 2}
-    - target: {fileID: 6047928780472874744, guid: a510261ca6361f0468448cfe812573a1, type: 3}
-      propertyPath: m_Name
-      value: Sun16
-      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -977,12 +835,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.LogicalTransform
   m_ExactPositionX: 000000000000000000000000000000000000000000a0f9ffffffffffffffffffffffffffffffffffffffffffffffffff
-  m_ExactPositionY: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
+  m_ExactPositionY: 000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000
   m_ExactPositionZ: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
-  m_ExactRotationX: 000000000000000000000000000000000000000000005803f4e1c67ba921d5e522e8f6ff8470fa6facb8cf6b59369000
-  m_ExactRotationY: 00000000000000000000000000000000000000000000501f10e2f5e374fd4b5e9f4c3de1d924e186d32af2698eb78d00
-  m_ExactRotationZ: 0000000000000000000000000000000000000000000068027f0ce3c85de10eea4ec3b3d0c6fed1e8922bf2698fb78d00
-  m_ExactRotationW: 0000000000000000000000000000000000000000000000d44d9a4a47804c04f855f906e3f3193c6eaefc17d7af23fe3f
+  m_ExactRotationX: 0000000000000000000000000000000000000000000078217cadc2f8d28936e78ae6119a98929fd6ad909ddb58369000
+  m_ExactRotationY: 00000000000000000000000000000000000000000000102b33d01b475d214cf8dd338ef7c1dd0c0444bb3edc8db78d00
+  m_ExactRotationZ: 000000000000000000000000000000000000000000004899b994685000248ea0f79a4e7383796e6d03bb3edc8eb78d00
+  m_ExactRotationW: 00000000000000000000000000000000000000000000005274e9f28a1463ebf4630543ba4d67ed88248fd0daaf23fe3f
   m_ExactUniformScale: 000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000
   m_SerializedTotalBits: 384
   m_SerializedFractionalBits: 173
@@ -1040,6 +898,26 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1033856119}
     m_Modifications:
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.000000016470093
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.008726535
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.9999619
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.0000000021976037
+      objectReference: {fileID: 0}
+    - target: {fileID: 5255264665107027757, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 5a8ae48c6f3764040bd2d8cdd1d92469, type: 2}
     - target: {fileID: 6047928780472874744, guid: a510261ca6361f0468448cfe812573a1, type: 3}
       propertyPath: m_Name
       value: Sun8
@@ -1099,14 +977,6 @@ PrefabInstance:
     - target: {fileID: 6387616658986511426, guid: a510261ca6361f0468448cfe812573a1, type: 3}
       propertyPath: m_ConstrainProportionsScale
       value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 5255264665107027757, guid: a510261ca6361f0468448cfe812573a1, type: 3}
-      propertyPath: 'm_Materials.Array.data[0]'
-      value: 
-      objectReference: {fileID: 2100000, guid: 5a8ae48c6f3764040bd2d8cdd1d92469, type: 2}
-    - target: {fileID: 6047928780472874744, guid: a510261ca6361f0468448cfe812573a1, type: 3}
-      propertyPath: m_Name
-      value: Sun8
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -1318,273 +1188,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1554005970
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1554005973}
-  - component: {fileID: 1554005972}
-  - component: {fileID: 1554005971}
-  m_Layer: 0
-  m_Name: Planet Camera 02 - Sun2
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1554005971
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1554005970}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1e8b78ac948f05a46a6d8339a503172b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineHardLookAt
-  LookAtOffset: {x: 0, y: 0, z: 0}
---- !u!114 &1554005972
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1554005970}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f9dfa5b682dcd46bda6128250e975f58, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineCamera
-  Priority:
-    Enabled: 0
-    m_Value: 0
-  OutputChannel: 1
-  StandbyUpdate: 2
-  m_StreamingVersion: 20241001
-  m_LegacyPriority: 0
-  Target:
-    TrackingTarget: {fileID: 0}
-    LookAtTarget: {fileID: 890755738}
-    CustomLookAtTarget: 1
-  Lens:
-    FieldOfView: 53.3471
-    OrthographicSize: 5
-    NearClipPlane: 0.01
-    FarClipPlane: 1000
-    Dutch: 0
-    ModeOverride: 0
-    PhysicalProperties:
-      GateFit: 2
-      SensorSize: {x: 21.946, y: 16.002}
-      LensShift: {x: 0, y: 0}
-      FocusDistance: 10
-      Iso: 200
-      ShutterSpeed: 0.005
-      Aperture: 16
-      BladeCount: 5
-      Curvature: {x: 2, y: 11}
-      BarrelClipping: 0.25
-      Anamorphism: 0
-  BlendHint: 0
---- !u!4 &1554005973
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1554005970}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0.0027697023, y: 0.88490677, z: 0.0052625495, w: 0.46573022}
-  m_LocalPosition: {x: -75.3, y: 1, z: 47.6}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 2010158713}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1691215016
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1691215019}
-  - component: {fileID: 1691215018}
-  - component: {fileID: 1691215017}
-  m_Layer: 0
-  m_Name: Planet Camera 06 - Sun32
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1691215017
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1691215016}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1e8b78ac948f05a46a6d8339a503172b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineHardLookAt
-  LookAtOffset: {x: 0, y: 0, z: 0}
---- !u!114 &1691215018
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1691215016}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f9dfa5b682dcd46bda6128250e975f58, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineCamera
-  Priority:
-    Enabled: 0
-    m_Value: 0
-  OutputChannel: 1
-  StandbyUpdate: 2
-  m_StreamingVersion: 20241001
-  m_LegacyPriority: 0
-  Target:
-    TrackingTarget: {fileID: 0}
-    LookAtTarget: {fileID: 2081898883}
-    CustomLookAtTarget: 1
-  Lens:
-    FieldOfView: 53.3471
-    OrthographicSize: 5
-    NearClipPlane: 0.01
-    FarClipPlane: 1000
-    Dutch: 0
-    ModeOverride: 0
-    PhysicalProperties:
-      GateFit: 2
-      SensorSize: {x: 21.946, y: 16.002}
-      LensShift: {x: 0, y: 0}
-      FocusDistance: 10
-      Iso: 200
-      ShutterSpeed: 0.005
-      Aperture: 16
-      BladeCount: 5
-      Curvature: {x: 2, y: 11}
-      BarrelClipping: 0.25
-      Anamorphism: 0
-  BlendHint: 0
---- !u!4 &1691215019
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1691215016}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: 0.9714972, z: -0, w: -0.23705128}
-  m_LocalPosition: {x: -75.3, y: 1, z: 47.6}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 2010158713}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1725674817
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1725674820}
-  - component: {fileID: 1725674819}
-  - component: {fileID: 1725674818}
-  m_Layer: 0
-  m_Name: Planet Camera 05 - Sun16
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1725674818
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1725674817}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1e8b78ac948f05a46a6d8339a503172b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineHardLookAt
-  LookAtOffset: {x: 0, y: 0, z: 0}
---- !u!114 &1725674819
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1725674817}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f9dfa5b682dcd46bda6128250e975f58, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineCamera
-  Priority:
-    Enabled: 0
-    m_Value: 0
-  OutputChannel: 1
-  StandbyUpdate: 2
-  m_StreamingVersion: 20241001
-  m_LegacyPriority: 0
-  Target:
-    TrackingTarget: {fileID: 0}
-    LookAtTarget: {fileID: 987386888}
-    CustomLookAtTarget: 1
-  Lens:
-    FieldOfView: 53.3471
-    OrthographicSize: 5
-    NearClipPlane: 0.01
-    FarClipPlane: 1000
-    Dutch: 0
-    ModeOverride: 0
-    PhysicalProperties:
-      GateFit: 2
-      SensorSize: {x: 21.946, y: 16.002}
-      LensShift: {x: 0, y: 0}
-      FocusDistance: 10
-      Iso: 200
-      ShutterSpeed: 0.005
-      Aperture: 16
-      BladeCount: 5
-      Curvature: {x: 2, y: 11}
-      BarrelClipping: 0.25
-      Anamorphism: 0
-  BlendHint: 0
---- !u!4 &1725674820
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1725674817}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0.9722792, z: 0, w: 0.233823}
-  m_LocalPosition: {x: -75.3, y: 1, z: 47.6}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 2010158713}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!4 &1995984994 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6387616658986511426, guid: a510261ca6361f0468448cfe812573a1, type: 3}
@@ -1599,7 +1202,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2010158713}
-  - component: {fileID: 2010158712}
   - component: {fileID: 2010158714}
   m_Layer: 0
   m_Name: Planet Camera Tour
@@ -1608,36 +1210,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!320 &2010158712
-PlayableDirector:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2010158711}
-  m_Enabled: 1
-  serializedVersion: 3
-  m_PlayableAsset: {fileID: 11400000, guid: 1015291d8f491e546a1c736e77654e57, type: 2}
-  m_InitialState: 1
-  m_WrapMode: 1
-  m_DirectorUpdateMode: 1
-  m_InitialTime: 0
-  m_SceneBindings:
-  - key: {fileID: 5339026611091171309, guid: 1015291d8f491e546a1c736e77654e57, type: 2}
-    value: {fileID: 450753646}
-  m_ExposedReferences:
-    m_References:
-    - 32bc1f0d92ba44ccbaf19452d878b6c5: {fileID: 961415502}
-    - de5d23a94d9e4084a78f24b040476526: {fileID: 961415502}
-    - c5cce975588b45a793185a2dfdeec680: {fileID: 1691215018}
-    - 3840ef96f4ca4d9783547094dad1157b: {fileID: 1725674819}
-    - 544838ae989c455eb993dd8672028588: {fileID: 365685411}
-    - da052c6a8c0f4ce290f01af00703c758: {fileID: 1554005972}
-    - 193a7e19e6f94977af383aafae55e904: {fileID: 1554005972}
-    - b67b3762c41542b9990959dc38845bfd: {fileID: 365685411}
-    - 443e9100fda14c929b289212e78a30ae: {fileID: 2048852333}
-    - 91666cb4bf6240af9a4952aaa2cf1828: {fileID: 2048852333}
-    - 14ab194a3c43407598d9380e6ee2a235: {fileID: 1725674819}
 --- !u!4 &2010158713
 Transform:
   m_ObjectHideFlags: 0
@@ -1651,12 +1223,6 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 365685412}
-  - {fileID: 1554005973}
-  - {fileID: 2048852334}
-  - {fileID: 961415503}
-  - {fileID: 1725674820}
-  - {fileID: 1691215019}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &2010158714
@@ -1668,98 +1234,14 @@ MonoBehaviour:
   m_GameObject: {fileID: 2010158711}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 89eada9c9a6dff3408cd20e4e41e5d73, type: 3}
+  m_Script: {fileID: 11500000, guid: 36fa887bc426461db57b260eca097f3a, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Omni.DemoPlanetCameraTourPlayback
---- !u!1 &2048852331
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2048852334}
-  - component: {fileID: 2048852333}
-  - component: {fileID: 2048852332}
-  m_Layer: 0
-  m_Name: Planet Camera 03 - Sun4
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &2048852332
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2048852331}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1e8b78ac948f05a46a6d8339a503172b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineHardLookAt
-  LookAtOffset: {x: 0, y: 0, z: 0}
---- !u!114 &2048852333
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2048852331}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f9dfa5b682dcd46bda6128250e975f58, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineCamera
-  Priority:
-    Enabled: 0
-    m_Value: 0
-  OutputChannel: 1
-  StandbyUpdate: 2
-  m_StreamingVersion: 20241001
-  m_LegacyPriority: 0
-  Target:
-    TrackingTarget: {fileID: 0}
-    LookAtTarget: {fileID: 83546453}
-    CustomLookAtTarget: 1
-  Lens:
-    FieldOfView: 53.3471
-    OrthographicSize: 5
-    NearClipPlane: 0.01
-    FarClipPlane: 1000
-    Dutch: 0
-    ModeOverride: 0
-    PhysicalProperties:
-      GateFit: 2
-      SensorSize: {x: 21.946, y: 16.002}
-      LensShift: {x: 0, y: 0}
-      FocusDistance: 10
-      Iso: 200
-      ShutterSpeed: 0.005
-      Aperture: 16
-      BladeCount: 5
-      Curvature: {x: 2, y: 11}
-      BarrelClipping: 0.25
-      Anamorphism: 0
-  BlendHint: 0
---- !u!4 &2048852334
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2048852331}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0.008474913, y: 0.89625084, z: 0.017140701, w: 0.44313523}
-  m_LocalPosition: {x: -75.3, y: 1, z: 47.6}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 2010158713}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_EditorClassIdentifier: Assembly-CSharp::Omni.DemoPlanetCameraTourController
+  m_Planet: {fileID: 1033856119}
+  m_Brain: {fileID: 450753646}
+  m_HoldSeconds: 4
+  m_BlendSeconds: 1
+  m_Loop: 1
 --- !u!1001 &2081898882
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1768,6 +1250,26 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1033856119}
     m_Modifications:
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.000000016437614
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.008726535
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.9999619
+      objectReference: {fileID: 0}
+    - target: {fileID: 90229000052536337, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0.0000000015275154
+      objectReference: {fileID: 0}
+    - target: {fileID: 5255264665107027757, guid: a510261ca6361f0468448cfe812573a1, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 5a8ae48c6f3764040bd2d8cdd1d92469, type: 2}
     - target: {fileID: 6047928780472874744, guid: a510261ca6361f0468448cfe812573a1, type: 3}
       propertyPath: m_Name
       value: Sun32
@@ -1790,7 +1292,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6387616658986511426, guid: a510261ca6361f0468448cfe812573a1, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 1
+      value: 32
       objectReference: {fileID: 0}
     - target: {fileID: 6387616658986511426, guid: a510261ca6361f0468448cfe812573a1, type: 3}
       propertyPath: m_LocalPosition.z
@@ -1828,14 +1330,6 @@ PrefabInstance:
       propertyPath: m_ConstrainProportionsScale
       value: 1
       objectReference: {fileID: 0}
-    - target: {fileID: 5255264665107027757, guid: a510261ca6361f0468448cfe812573a1, type: 3}
-      propertyPath: 'm_Materials.Array.data[0]'
-      value: 
-      objectReference: {fileID: 2100000, guid: 5a8ae48c6f3764040bd2d8cdd1d92469, type: 2}
-    - target: {fileID: 6047928780472874744, guid: a510261ca6361f0468448cfe812573a1, type: 3}
-      propertyPath: m_Name
-      value: Sun32
-      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -1867,12 +1361,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::Omni.LogicalTransform
   m_ExactPositionX: 00000000000000000000000000000000000000000080f3ffffffffffffffffffffffffffffffffffffffffffffffffff
-  m_ExactPositionY: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
+  m_ExactPositionY: 000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000
   m_ExactPositionZ: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
-  m_ExactRotationX: 000000000000000000000000000000000000000000005803f4e1c67ba921d5e522e8f6ff8470fa6facb8cf6b59369000
-  m_ExactRotationY: 00000000000000000000000000000000000000000000501f10e2f5e374fd4b5e9f4c3de1d924e186d32af2698eb78d00
-  m_ExactRotationZ: 0000000000000000000000000000000000000000000068027f0ce3c85de10eea4ec3b3d0c6fed1e8922bf2698fb78d00
-  m_ExactRotationW: 0000000000000000000000000000000000000000000000d44d9a4a47804c04f855f906e3f3193c6eaefc17d7af23fe3f
+  m_ExactRotationX: 0000000000000000000000000000000000000000000078217cadc2f8d28936e78ae6119a98929fd6ad909ddb58369000
+  m_ExactRotationY: 00000000000000000000000000000000000000000000102b33d01b475d214cf8dd338ef7c1dd0c0444bb3edc8db78d00
+  m_ExactRotationZ: 000000000000000000000000000000000000000000004899b994685000248ea0f79a4e7383796e6d03bb3edc8eb78d00
+  m_ExactRotationW: 00000000000000000000000000000000000000000000005274e9f28a1463ebf4630543ba4d67ed88248fd0daaf23fe3f
   m_ExactUniformScale: 000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000
   m_SerializedTotalBits: 384
   m_SerializedFractionalBits: 173
