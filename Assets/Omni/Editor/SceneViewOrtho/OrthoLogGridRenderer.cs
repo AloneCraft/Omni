@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Omni.Editor.State;
 using Unity.Mathematics;
 using UnityEditor;
@@ -29,17 +30,13 @@ namespace Omni.Editor.SceneViewOrtho
     {
         // 恒等領域（半高）の内側に大体これだけの本数のグリッド線が収まるよう、
         // 10のべき乗から間隔を選ぶ（Unity標準グリッドと同じ「1, 10, 100…」の階層）。
+        // 恒等領域の内側（線形域）だけで使う（ScaleView_Plan Q-4-a節）。
         private const double TargetLinesInHalfHeight = 4.0;
 
-        // 1本の線を、中心から何個の指数的セグメントで両側へ伸ばすか。境界位置は
-        // spacing*(2^|s|-1)で配置されるため、Segments=20で spacing の約100万倍まで届く。
-        // 対数圧縮のカーブに合わせて近傍を細かく・遠方を粗く分割することで、
-        // 固定分割のまま（Adaptive Subdivisionなしで）折れ目が目立たないようにする
-        // （ScaleView_Plan H節・N節）。
-        private const int Segments = 20;
-
-        // 中心から±この本数ぶんの平行線を描く。
-        private const int HalfLineCount = 12;
+        // 恒等領域の外側は、桁（10のべき乗、q=10,100,...,q_max）ごとに1本の目盛り線を引く
+        // （ScaleView_Plan Q-4-a節）。1桁の間をこの本数の中間点で分割し、対数圧縮のカーブに
+        // 沿って線が滑らかに見えるようにする（D-5節の指数的セグメント分割の後継）。
+        private const int SubdivisionsPerDecade = 2;
 
         // 中央矩形の太さ（画面ピクセル基準）。
         private const float BorderThicknessPixels = 3.0f;
@@ -55,7 +52,17 @@ namespace Omni.Editor.SceneViewOrtho
         private static readonly Color BorderColorHidden = new(1.0f, 0.85f, 0.2f, 0.25f);
 
         private static Material s_LineMaterial;
-        private static float s_LastRectDiagnosticLogTime = float.NegativeInfinity;
+
+        // 桁区切りグリッド線（Q-4-a節）用の再利用バッファ。Repaintのたびに割り当てないよう
+        // static使い回しにする。
+        private static readonly List<double> s_DecadeMarksX = new();
+        private static readonly List<double> s_DecadeMarksY = new();
+        private static readonly List<double> s_CurveBreakpointsX = new();
+        private static readonly List<double> s_CurveBreakpointsY = new();
+
+        // DrawSymmetricLineの一時バッファ（正側1象限ぶんの写像結果を使い回す、下記参照）。
+        private static readonly List<double2> s_MappedBuffer = new();
+        private static readonly List<bool> s_MappedBufferValid = new();
 
         /// <summary>
         /// このScene Viewへグリッド・中央矩形を描画します。呼び出し側
@@ -92,6 +99,13 @@ namespace Omni.Editor.SceneViewOrtho
 
             Vector3 planeOrigin = camT.position + (camT.forward * renderDepth);
 
+            // 桁区切りグリッド線（Q-4-a節）は2パス共通なので、パスごとの再構築を避けるため
+            // ここで1回だけ組み立てる。
+            BuildDecadeMarks(settings.QMaxX, s_DecadeMarksX);
+            BuildDecadeMarks(settings.QMaxY, s_DecadeMarksY);
+            BuildCurveBreakpoints(settings.QMaxX, s_CurveBreakpointsX);
+            BuildCurveBreakpoints(settings.QMaxY, s_CurveBreakpointsY);
+
             EnsureLineMaterial();
 
             // パス1: 手前にあるグリッド（通常のZTest、不透明）。
@@ -115,7 +129,8 @@ namespace Omni.Editor.SceneViewOrtho
             GL.Begin(GL.LINES);
 
             GL.Color(gridColor);
-            DrawViewPlaneGrid(planeOrigin, right, up, settings, spacing);
+            DrawInteriorGrid(planeOrigin, right, up, settings, spacing);
+            DrawExteriorDecadeGrid(planeOrigin, right, up, settings);
 
             GL.Color(borderColor);
             DrawCentralRectangleBorder(planeOrigin, right, up, settings, camera);
@@ -126,94 +141,228 @@ namespace Omni.Editor.SceneViewOrtho
         }
 
         /// <summary>
-        /// カメラのView Plane（Right/Up方向）に正対する2Dグリッドを描きます。
-        /// 水平線（Y一定、X方向へ伸びる）と垂直線（X一定、Y方向へ伸びる）の2方向のみで、
-        /// ワールド座標系のXZ/YZ平面は描きません（グリッドは常に画面に正対する1枚の矩形）。
-        /// 格子線（varying軸方向のオフセット）はワールド座標のspacing倍数へスナップするため、
-        /// カメラをパンしても線はワールドに固定されたまま流れます。圧縮の中心は常にカメラの
-        /// Right/Up位置（q=0）です。
+        /// 恒等領域（<c>|q|&lt;=1</c>）の内側だけに、世界位置にアンカーされた線形グリッドを描きます。
+        /// 恒等領域内は無歪みなので圧縮写像を経由せず、矩形内にクリップした直線として描けます
+        /// （ScaleView_Plan D-2節の世界アンカーはこの内側の細目盛りにのみ適用）。
         /// </summary>
-        private static void DrawViewPlaneGrid(
+        private static void DrawInteriorGrid(
             Vector3 planeOrigin, Vector3 right, Vector3 up, in OrthographicViewSettings settings, double spacing)
         {
             double offsetX = Vector3.Dot(planeOrigin, right);
             double offsetY = Vector3.Dot(planeOrigin, up);
+            double hw = settings.LinearHalfWidth;
+            double hh = settings.LinearHalfHeight;
 
-            // 水平線: Yをワールド座標のspacing倍数へスナップして固定。Xはカメラ中心（0）から
-            // 指数的セグメントで両側へ伸ばす。
+            var halfCountX = (int)Math.Ceiling(hw / spacing);
+            var halfCountY = (int)Math.Ceiling(hh / spacing);
+
             double snappedY = Math.Round(offsetY / spacing) * spacing;
-            for (int b = -HalfLineCount; b <= HalfLineCount; b++)
+            for (int b = -halfCountY; b <= halfCountY; b++)
             {
-                double worldY = snappedY + (b * spacing);
-                double localY = worldY - offsetY;
-                DrawOneLine(isHorizontal: true, fixedCoord: localY, spacing, planeOrigin, right, up, settings);
-            }
-
-            // 垂直線: Xをワールド座標のspacing倍数へスナップして固定。Yはカメラ中心（0）から
-            // 指数的セグメントで両側へ伸ばす。
-            double snappedX = Math.Round(offsetX / spacing) * spacing;
-            for (int a = -HalfLineCount; a <= HalfLineCount; a++)
-            {
-                double worldX = snappedX + (a * spacing);
-                double localX = worldX - offsetX;
-                DrawOneLine(isHorizontal: false, fixedCoord: localX, spacing, planeOrigin, right, up, settings);
-            }
-        }
-
-        private static void DrawOneLine(
-            bool isHorizontal, double fixedCoord, double spacing,
-            Vector3 planeOrigin, Vector3 right, Vector3 up, in OrthographicViewSettings settings)
-        {
-            for (int s = -Segments; s < Segments; s++)
-            {
-                double c1 = SegmentBoundary(s, spacing);
-                double c2 = SegmentBoundary(s + 1, spacing);
-
-                double2 local1 = isHorizontal ? new double2(c1, fixedCoord) : new double2(fixedCoord, c1);
-                double2 local2 = isHorizontal ? new double2(c2, fixedCoord) : new double2(fixedCoord, c2);
-
-                if (!ProjectPoint(local1, settings, out double2 mapped1) ||
-                    !ProjectPoint(local2, settings, out double2 mapped2))
+                double localY = (snappedY + (b * spacing)) - offsetY;
+                if (localY < -hh || localY > hh)
                 {
                     continue;
                 }
 
-                Vector3 wp1 = planeOrigin + (right * (float)mapped1.x) + (up * (float)mapped1.y);
-                Vector3 wp2 = planeOrigin + (right * (float)mapped2.x) + (up * (float)mapped2.y);
+                GL.Vertex(planeOrigin + (right * (float)-hw) + (up * (float)localY));
+                GL.Vertex(planeOrigin + (right * (float)hw) + (up * (float)localY));
+            }
 
-                GL.Vertex(wp1);
-                GL.Vertex(wp2);
+            double snappedX = Math.Round(offsetX / spacing) * spacing;
+            for (int a = -halfCountX; a <= halfCountX; a++)
+            {
+                double localX = (snappedX + (a * spacing)) - offsetX;
+                if (localX < -hw || localX > hw)
+                {
+                    continue;
+                }
+
+                GL.Vertex(planeOrigin + (right * (float)localX) + (up * (float)-hh));
+                GL.Vertex(planeOrigin + (right * (float)localX) + (up * (float)hh));
             }
         }
 
         /// <summary>
-        /// セグメント境界の位置を、中心（s=0）から指数的に配置します。<c>|s|</c>が1増えるごとに
-        /// 中心からの距離がほぼ倍増するため、対数圧縮で急激に縮む遠方領域でも、線形分割のように
-        /// 最初のセグメントだけで大部分が対数域の奥へ飛んでしまうことがありません。
+        /// 恒等領域の外側に、桁（10のべき乗、<c>q=10,100,...,q_max</c>）ごとに1本ずつ目盛り線を
+        /// 引きます（ScaleView_Plan Q-4-a節）。「あと何桁で選択したデータ型の限界か」が直接
+        /// 読み取れることと、最後の目盛りが必ず画面端（q_max）にちょうど到達することの両方を
+        /// 満たします。世界位置へのアンカーはしません（桁の意味自体が恒等領域からの相対距離の
+        /// ため、内側の細目盛りと異なりパン追従よりも桁の可読性を優先します）。
         /// </summary>
-        private static double SegmentBoundary(int s, double spacing)
+        private static void DrawExteriorDecadeGrid(
+            Vector3 planeOrigin, Vector3 right, Vector3 up, in OrthographicViewSettings settings)
         {
-            if (s == 0)
+            // 垂直線（X一定、Yへ伸びる）: Xの桁ごとに1本。
+            DrawDecadeLines(
+                isHorizontal: false, settings, planeOrigin, right, up,
+                fixedAxisDecadeMarks: s_DecadeMarksX, variableAxisCurveBreakpoints: s_CurveBreakpointsY);
+
+            // 水平線（Y一定、Xへ伸びる）: Yの桁ごとに1本。
+            DrawDecadeLines(
+                isHorizontal: true, settings, planeOrigin, right, up,
+                fixedAxisDecadeMarks: s_DecadeMarksY, variableAxisCurveBreakpoints: s_CurveBreakpointsX);
+        }
+
+        private static void DrawDecadeLines(
+            bool isHorizontal, in OrthographicViewSettings settings,
+            Vector3 planeOrigin, Vector3 right, Vector3 up,
+            List<double> fixedAxisDecadeMarks, List<double> variableAxisCurveBreakpoints)
+        {
+            double fixedHalfExtent = isHorizontal ? settings.LinearHalfHeight : settings.LinearHalfWidth;
+
+            for (int i = 0; i < fixedAxisDecadeMarks.Count; i++)
             {
-                return 0.0;
+                double fixedLocalPositive = fixedAxisDecadeMarks[i] * fixedHalfExtent;
+                DrawSymmetricLine(
+                    isHorizontal, fixedLocalPositive, variableAxisCurveBreakpoints, planeOrigin, right, up, settings);
+            }
+        }
+
+        /// <summary>
+        /// 固定座標の正側1本ぶんだけ<see cref="ProjectPoint"/>を計算し、固定・可変座標それぞれの
+        /// 符号反転（4象限ぶん）へ使い回しながら描きます。<see cref="OrthoProjectionMath"/>の
+        /// 圧縮は軸ごとに独立かつ奇関数（<c>mapped(-q)=-mapped(q)</c>、
+        /// <c>OrthoProjectionMathTests.TryMapRectangleHybridLinearLog_AxisIndependence</c>で
+        /// 検証済み）なので、正側の写像結果さえあれば他の3象限は符号反転だけで正確に求まります。
+        /// 桁数が多い（q_maxが巨大な）データ型でも<see cref="ProjectPoint"/>の呼び出し回数を
+        /// 1/4に抑えられます（ScaleView_Plan Q-4-a節）。
+        /// </summary>
+        private static void DrawSymmetricLine(
+            bool isHorizontal, double fixedLocalPositive, List<double> variableBreakpoints,
+            Vector3 planeOrigin, Vector3 right, Vector3 up, in OrthographicViewSettings settings)
+        {
+            double variableHalfExtent = isHorizontal ? settings.LinearHalfWidth : settings.LinearHalfHeight;
+
+            s_MappedBuffer.Clear();
+            s_MappedBufferValid.Clear();
+            for (int i = 0; i < variableBreakpoints.Count; i++)
+            {
+                double v = variableBreakpoints[i] * variableHalfExtent;
+                double2 local = isHorizontal
+                    ? new double2(v, fixedLocalPositive)
+                    : new double2(fixedLocalPositive, v);
+
+                bool ok = ProjectPoint(local, settings, out double2 mapped);
+                s_MappedBuffer.Add(mapped);
+                s_MappedBufferValid.Add(ok);
             }
 
-            double sign = s < 0 ? -1.0 : 1.0;
-            double magnitude = Math.Abs(s);
-            return sign * (Math.Pow(2.0, magnitude) - 1.0) * spacing;
+            for (int fixedSign = -1; fixedSign <= 1; fixedSign += 2)
+            {
+                for (int variableSign = -1; variableSign <= 1; variableSign += 2)
+                {
+                    for (int i = 0; i < variableBreakpoints.Count - 1; i++)
+                    {
+                        if (!s_MappedBufferValid[i] || !s_MappedBufferValid[i + 1])
+                        {
+                            continue;
+                        }
+
+                        double2 m1 = ApplyQuadrantSign(s_MappedBuffer[i], isHorizontal, fixedSign, variableSign);
+                        double2 m2 = ApplyQuadrantSign(s_MappedBuffer[i + 1], isHorizontal, fixedSign, variableSign);
+
+                        GL.Vertex(planeOrigin + (right * (float)m1.x) + (up * (float)m1.y));
+                        GL.Vertex(planeOrigin + (right * (float)m2.x) + (up * (float)m2.y));
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 正側で計算済みの写像結果へ、固定座標・可変座標それぞれの符号反転を適用します。
+        /// 垂直線（<paramref name="isHorizontal"/>=false）は固定=X・可変=Y、水平線は
+        /// 固定=Y・可変=Xに対応します。
+        /// </summary>
+        private static double2 ApplyQuadrantSign(double2 mapped, bool isHorizontal, int fixedSign, int variableSign)
+        {
+            return isHorizontal
+                ? new double2(mapped.x * variableSign, mapped.y * fixedSign)
+                : new double2(mapped.x * fixedSign, mapped.y * variableSign);
+        }
+
+        /// <summary>
+        /// 桁（10のべき乗）の目盛り位置一覧を返します。<c>q=10,100,...,10^n</c>と、最後に必ず
+        /// <paramref name="qMax"/>自体を（端数の桁として）加えます。<c>q=1</c>（恒等領域の境界）は
+        /// 太線の矩形枠として既に描画されているため含めません。
+        /// </summary>
+        private static void BuildDecadeMarks(double qMax, List<double> buffer)
+        {
+            buffer.Clear();
+            if (!IsFinite(qMax) || qMax <= 1.0)
+            {
+                return;
+            }
+
+            double mark = 10.0;
+            while (mark < qMax)
+            {
+                buffer.Add(mark);
+                mark *= 10.0;
+            }
+
+            buffer.Add(qMax);
+        }
+
+        /// <summary>
+        /// 0から<paramref name="qMax"/>までを、対数圧縮のカーブが滑らかに見える密度で分割した
+        /// 位置（正規化距離q）の一覧を返します。恒等領域内（0〜1）は直線のため2点のみ、
+        /// 1以降は1桁につき<see cref="SubdivisionsPerDecade"/>個の中間点を挟みます
+        /// （D-5節の指数的セグメント分割を、10のべき乗の桁区切りへ置き換えたもの）。
+        /// 最後の要素は必ず<paramref name="qMax"/>ちょうどです。
+        /// </summary>
+        private static void BuildCurveBreakpoints(double qMax, List<double> buffer)
+        {
+            buffer.Clear();
+            buffer.Add(0.0);
+
+            if (!IsFinite(qMax) || qMax <= 1.0)
+            {
+                buffer.Add(IsFinite(qMax) && qMax > 0.0 ? qMax : 1.0);
+                return;
+            }
+
+            buffer.Add(1.0);
+
+            double logQMax = Math.Log10(qMax);
+            var fullDecadeCount = (int)Math.Floor(logQMax);
+
+            for (int decadeIndex = 0; decadeIndex < fullDecadeCount; decadeIndex++)
+            {
+                for (int i = 1; i <= SubdivisionsPerDecade; i++)
+                {
+                    double t = i / (double)SubdivisionsPerDecade;
+                    buffer.Add(Math.Pow(10.0, decadeIndex + t));
+                }
+            }
+
+            if (logQMax > fullDecadeCount)
+            {
+                for (int i = 1; i < SubdivisionsPerDecade; i++)
+                {
+                    double t = i / (double)SubdivisionsPerDecade;
+                    double logValue = fullDecadeCount + ((logQMax - fullDecadeCount) * t);
+                    buffer.Add(Math.Pow(10.0, logValue));
+                }
+            }
+
+            buffer.Add(qMax);
         }
 
         /// <summary>
         /// カメラのView Plane上のローカル座標（Right/Up基準）を対数投影します。
         /// Grid表示は常に画面に正対する2D平面なので、3D回転変換（TryToCameraSpace等）は
-        /// 使わず、X/Y独立の圧縮写像だけで完結します（ScaleView_Plan N節）。
+        /// 使わず、X/Y独立の圧縮写像だけで完結します（ScaleView_Plan N節）。<c>Bounded</c>関数へ
+        /// 渡す<c>smax</c>引数は、画面上の到達点（<c>SmaxX</c>/<c>SmaxY</c>）ではなく、選択した
+        /// データ型のq_maxでちょうどそこへ到達するよう再チューニングした内部パラメータ
+        /// （<c>SmaxCurveX</c>/<c>SmaxCurveY</c>、ScaleView_Plan Q-4節）です。
         /// </summary>
         private static bool ProjectPoint(
             double2 localXY, in OrthographicViewSettings settings, out double2 mapped)
         {
             return OrthoProjectionMath.TryMapRectangleHybridLinearLog(
                 localXY, settings.LinearHalfWidth, settings.LinearHalfHeight,
-                settings.SmaxX, settings.SmaxY, out mapped);
+                settings.SmaxCurveX, settings.SmaxCurveY, out mapped);
         }
 
         /// <summary>

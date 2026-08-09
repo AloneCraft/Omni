@@ -135,9 +135,14 @@ namespace Omni.Editor.SceneViewOrtho
             material.SetFloat(HwId, (float)settings.LinearHalfWidth);
             material.SetFloat(HhId, (float)settings.LinearHalfHeight);
             material.SetFloat(DzId, (float)settings.HalfDepth);
-            material.SetFloat(SmaxXId, (float)settings.SmaxX);
-            material.SetFloat(SmaxYId, (float)settings.SmaxY);
-            material.SetFloat(SmaxZId, (float)settings.SmaxZ);
+
+            // シェーダーのOrthoBoundedへ渡す_OrthoWarp_SmaxX/Y/Zは、画面上の到達点（SmaxX/Y/Z）
+            // ではなく、選択データ型のq_maxでちょうどそこへ到達するよう再チューニングした
+            // 内部パラメータ（Smax_curve、ScaleView_Plan Q-4節）。CPU側のOrthographicViewSettings.
+            // TryMapと同じ値を渡すことで、グリッド・オブジェクト双方の到達点を一致させる。
+            material.SetFloat(SmaxXId, (float)settings.SmaxCurveX);
+            material.SetFloat(SmaxYId, (float)settings.SmaxCurveY);
+            material.SetFloat(SmaxZId, (float)settings.SmaxCurveZ);
 
             for (int i = s_Targets.Count - 1; i >= 0; i--)
             {

@@ -46,6 +46,7 @@ namespace Omni.Editor.Overlay
         internal const string ConnectionWireToggleName = "omni-connection-wire";
         internal const string ComparisonUnavailableLabelName = "omni-comparison-unavailable";
         internal const string OrthoLogGridToggleName = "omni-ortho-log-grid";
+        internal const string OrthoLogGridDataTypeFieldName = "omni-ortho-log-grid-data-type";
 
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
@@ -454,10 +455,23 @@ namespace Omni.Editor.Overlay
             logGridToggle.RegisterValueChangedCallback(change =>
                 controller.SetOrthoLogGridEnabled(change.newValue));
 
+            var dataTypeField = new EnumField("データ型", state.OrthoLogGridDataType)
+            {
+                name = OrthoLogGridDataTypeFieldName,
+                tooltip = "画面端が対応するデータ型の最大値・最小値です。\n" +
+                    "float = float.MaxValue、Logic = Omni.Core.LogicalScalarの最大値。"
+            };
+            dataTypeField.RegisterValueChangedCallback(change =>
+                controller.SetOrthoLogGridDataType((OrthoLogGridDataType)change.newValue));
+
             root.Add(logGridToggle);
+            root.Add(dataTypeField);
 
             root.RegisterCallback<AttachToPanelEvent>(_ =>
-                logGridToggle.SetValueWithoutNotify(state.OrthoLogGridEnabled));
+            {
+                logGridToggle.SetValueWithoutNotify(state.OrthoLogGridEnabled);
+                dataTypeField.SetValueWithoutNotify(state.OrthoLogGridDataType);
+            });
 
             return root;
         }

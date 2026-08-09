@@ -238,6 +238,25 @@ namespace Omni.Editor.State
             }
         }
 
+        private const string OrthoLogGridDataTypeSessionKey = "Omni.OrthoLogGridDataType";
+
+        private OrthoLogGridDataType m_OrthoLogGridDataType =
+            (OrthoLogGridDataType)SessionState.GetInt(OrthoLogGridDataTypeSessionKey, (int)OrthoLogGridDataType.Float);
+
+        /// <summary>
+        /// 対数グリッドの画面端が対応するデータ型です（<c>float</c>または<c>Logic</c>、
+        /// ScaleView_Plan Q節）。K節の各フラクションと同じ理由でSessionStateへ永続化します。
+        /// </summary>
+        public OrthoLogGridDataType OrthoLogGridDataType
+        {
+            get => m_OrthoLogGridDataType;
+            set
+            {
+                SetValue(ref m_OrthoLogGridDataType, value);
+                SessionState.SetInt(OrthoLogGridDataTypeSessionKey, (int)value);
+            }
+        }
+
         /// <summary>再描画要求を消費します。</summary>
         public bool ConsumeRepaintRequest()
         {

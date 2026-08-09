@@ -65,6 +65,12 @@ namespace Omni.Editor.Overlay
             State.OrthoLogGridEnabled = value;
         }
 
+        internal void SetOrthoLogGridDataType(OrthoLogGridDataType value)
+        {
+            if (m_IsDisposed) return;
+            State.OrthoLogGridDataType = value;
+        }
+
         internal void SetStandardDisplayMode(OmniMeshDisplayMode value)
         {
             if (m_IsDisposed) return;

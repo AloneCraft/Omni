@@ -1,3 +1,4 @@
+using Omni.Core;
 using Omni.Editor.State;
 using UnityEngine;
 
@@ -53,7 +54,29 @@ namespace Omni.Editor.SceneViewOrtho
             double smaxX = 1.0 / widthFraction;
             double smaxY = 1.0 / heightFraction;
 
-            return new OrthographicViewSettings(halfWidth, halfHeight, halfDepth, smaxX, smaxY);
+            // 画面端／深度端が対応する正規化距離の上限（q_max）は、X/Y/Zとも同じ選択データ型
+            // から一律に決める（ScaleView_Plan Q節）。OrthographicViewSettings内部でこのq_maxと
+            // smaxX/Y/Z（画面上の到達点）から、Bounded関数へ渡す内部パラメータSmax_curveを
+            // 解析的に再チューニングする（Q-4節）。
+            double qMax = ResolveQMax(state?.OrthoLogGridDataType ?? OrthoLogGridDataType.Float);
+
+            return new OrthographicViewSettings(
+                halfWidth, halfHeight, halfDepth, smaxX, smaxY,
+                qMaxX: qMax, qMaxY: qMax, qMaxZ: qMax);
+        }
+
+        /// <summary>
+        /// 選択されたデータ型が表現できる最大値（q_max）を解決します（ScaleView_Plan Q-2節）。
+        /// 符号対称（<c>|MinValue| == MaxValue</c>相当）を前提に、圧縮側は絶対値の上限だけを
+        /// 扱うため<c>MaxValue</c>のみを使います。
+        /// </summary>
+        private static double ResolveQMax(OrthoLogGridDataType dataType)
+        {
+            return dataType switch
+            {
+                OrthoLogGridDataType.Logic => LogicalScalar.MaxValue.ToDouble(),
+                _ => float.MaxValue,
+            };
         }
 
         /// <summary>
