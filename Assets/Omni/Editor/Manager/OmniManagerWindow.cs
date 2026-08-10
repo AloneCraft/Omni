@@ -61,7 +61,7 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 「Unityレンダリング / Radialレンダリング」の統合スイッチです。マテリアル・シェーダー・
+        /// 「標準レンダリング / 対数レンダリング」の統合スイッチです。マテリアル・シェーダー・
         /// ベイク・カメラへの RadialCamera 付与は、どのタブを見ているかに関わらず常に切り替え可能で
         /// あるべき横断的な操作のため、タブの外（常時表示）に置いています。
         /// <para>
@@ -82,7 +82,7 @@ namespace Omni.Editor.Manager
                 using (new EditorGUI.DisabledScope(Application.isPlaying))
                 {
                     bool newUnity = GUILayout.Toggle(
-                        state.IsFullyUnity, "Unityレンダリング", EditorStyles.radioButton,
+                        state.IsFullyUnity, "標準レンダリング", EditorStyles.radioButton,
                         GUILayout.Width(120f));
                     if (newUnity && !state.IsFullyUnity)
                     {
@@ -91,7 +91,7 @@ namespace Omni.Editor.Manager
                     }
 
                     bool newRadial = GUILayout.Toggle(
-                        state.IsFullyRadial, "Radialレンダリング", EditorStyles.radioButton,
+                        state.IsFullyRadial, "対数レンダリング", EditorStyles.radioButton,
                         GUILayout.Width(130f));
                     if (newRadial && !state.IsFullyRadial)
                     {
@@ -148,7 +148,7 @@ namespace Omni.Editor.Manager
         /// 元マテリアルを解決できないスロットがある場合に警告を出します。
         /// <para>
         /// 以前はこれがコンソールの <c>Debug.LogWarning</c> にしか出ておらず、
-        /// 「なぜ Unityレンダリングが選べないのか」がコンソールを見ない限り分からない
+        /// 「なぜ 標準レンダリングが選べないのか」がコンソールを見ない限り分からない
         /// 詰みの原因になりました（sourceGuid 追跡導入前に生成されたマテリアルが
         /// 永久に解決できなかった実例）。同じ理由で今後また詰まっても、
         /// ここを見れば原因がすぐ分かるようにしておきます。

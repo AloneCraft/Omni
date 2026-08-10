@@ -9,7 +9,7 @@ namespace Omni.Editor.Manager
     /// <c>GUILayout.Toolbar</c> の代替として使います。Materials/Shaders タブの
     /// スコープ切替（シーン使用中／Assets全体）やワープの有効/一時停止など、
     /// 択一設定の見た目を <see cref="OmniManagerWindow"/> の
-    /// 「Unityレンダリング／Radialレンダリング」と統一するためのものです。
+    /// 「標準レンダリング／対数レンダリング」と統一するためのものです。
     /// </para>
     /// </summary>
     internal static class OmniGUI
