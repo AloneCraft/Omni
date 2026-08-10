@@ -103,6 +103,9 @@ namespace ScaleSpace.Render
         private static readonly List<Renderer> s_Targets = new List<Renderer>();
         private static readonly List<Terrain> s_TerrainTargets = new List<Terrain>();
 
+        // 収集から明示的に外す Renderer（SetWarpExcluded 参照）。
+        private static readonly HashSet<Renderer> s_WarpExcluded = new HashSet<Renderer>();
+
         // Radialマテリアルを使っていない（＝Unityレンダリング設定の）Renderer/Terrainの実座標
         // バウンズです。UpdateFarClipOverrideが、実距離のUnityコンテンツをGPUのFarClipで
         // 誤ってクリップしないための必要距離を求めるのに使います。RefreshTargets()と同じ
@@ -245,6 +248,49 @@ namespace ScaleSpace.Render
             }
         }
 
+        /// <summary>
+        /// 指定 Renderer を対象収集から除外するかどうかを設定します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <see cref="RefreshTargets"/> は<b>シーン中の全 Renderer を走査してマテリアルだけで</b>
+        /// 判定するため、Radial マテリアルを載せた一時オブジェクトは作った瞬間に対象へ入ります。
+        /// Scene View の比較表示が置く「ワープ前の位置のプロキシ」は、まさに元マテリアルを
+        /// そのまま使うのでこれに該当し、除外しないとワープ値を書き込まれて実物と重なります。
+        /// </para>
+        /// <para>
+        /// 除外は<b>その場で</b>効かせます（再収集を待ちません）。待つと1フレームだけワープ値を
+        /// 書かれ、プロキシが実物へ吸い寄せられて見えるためです。
+        /// </para>
+        /// </remarks>
+        public static void SetWarpExcluded(Renderer renderer, bool excluded)
+        {
+            if (renderer == null)
+            {
+                return;
+            }
+
+            bool changed = excluded
+                ? s_WarpExcluded.Add(renderer)
+                : s_WarpExcluded.Remove(renderer);
+            if (!changed)
+            {
+                return;
+            }
+
+            if (excluded)
+            {
+                // ここで s_Dirty を立てないのは、除外したい対象が GameObject の生成を伴う
+                // （＝hierarchyChanged が MarkDirty を起こす）ケースだからです。対象が数千件
+                // あるシーンでは RefreshTargets の全走査が重く、余分な再収集を増やしたくありません。
+                s_Targets.Remove(renderer);
+                return;
+            }
+
+            // 解除側は「次の収集で対象へ戻す」しかないので、ここでは再収集を予約します。
+            s_Dirty = true;
+        }
+
         /// <summary>対象一覧を次回カメラ描画時に再スキャンさせます。</summary>
         public static void MarkDirty()
         {
@@ -376,6 +422,11 @@ namespace ScaleSpace.Render
             s_UnityBounds = default;
             s_HasUnityBounds = false;
 
+            // 破棄済みの除外指定を掃除します。Destroy された Renderer は Contains に
+            // 引っかからなくなるだけで集合からは消えないため、放置すると比較表示を
+            // 開き閉じするたびに無制限に増えます。
+            s_WarpExcluded.RemoveWhere(static r => r == null);
+
             if (s_RadialShader == null)
             {
                 s_RadialShader = Shader.Find(RadialShaderName);
@@ -387,6 +438,14 @@ namespace ScaleSpace.Render
             {
                 Renderer r = renderers[i];
                 if (r == null)
+                {
+                    continue;
+                }
+
+                // 除外指定された Renderer は s_UnityBounds にも入れません。比較表示のプロキシは
+                // ワープ前の位置に置いた「実物の複製」なので、Unity レンダリング設定の実距離
+                // コンテンツとして FarClip の必要距離を押し広げる対象ではありません。
+                if (s_WarpExcluded.Contains(r))
                 {
                     continue;
                 }
@@ -650,17 +709,7 @@ namespace ScaleSpace.Render
                 // だけだと、最後に true を書かれた Renderer が消えたまま永久に残ります。
                 RadialCullingSystem.ClearAll();
 
-                Vector3 camPos = camera.transform.position;
-                parameters = new WarpParameters
-                {
-                    CameraPos = new Vector4(camPos.x, camPos.y, camPos.z, 0f),
-                    CameraPosLo = Vector4.zero,
-                    PrevCameraPos = new Vector4(camPos.x, camPos.y, camPos.z, 0f),
-                    RadialScale = 1f,
-                    Mode = IdentityModeValue,
-                    LinearRadius = 10f,
-                    Log2ViewScale = 0f, // log2(1) = M=1（無変換）
-                };
+                parameters = CreateIdentityParameters(camera.transform.position);
             }
             else
             {
@@ -950,6 +999,60 @@ namespace ScaleSpace.Render
             if (!Application.isPlaying)
                 RestoreRuntimeMaterialInstances();
         }
+
+        /// <summary>
+        /// ワープを行わない（恒等）ときに配布する <see cref="WarpParameters"/> を組み立てます。
+        /// </summary>
+        /// <remarks>
+        /// 恒等値は「書かない」では実現できず能動的に配布するしかないため（<c>identity</c> 分岐の
+        /// コメント参照）、値の定義が散らばると片方だけ古くなって「一部だけワープする」という
+        /// 追いにくい不整合になります。定義はここ 1 箇所に置き、
+        /// <see cref="WriteIdentityWarpParameters"/> とカメラ描画側の両方から共用します。
+        /// </remarks>
+        private static WarpParameters CreateIdentityParameters(Vector3 cameraPos)
+        {
+            return new WarpParameters
+            {
+                CameraPos = new Vector4(cameraPos.x, cameraPos.y, cameraPos.z, 0f),
+                CameraPosLo = Vector4.zero,
+                PrevCameraPos = new Vector4(cameraPos.x, cameraPos.y, cameraPos.z, 0f),
+                RadialScale = 1f,
+                Mode = IdentityModeValue,
+                LinearRadius = 10f,
+                Log2ViewScale = 0f, // log2(1) = M=1（無変換）
+            };
+        }
+
+        /// <summary>
+        /// 恒等ワープのパラメータを <see cref="MaterialPropertyBlock"/> へ書き出します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Radial マテリアルを載せたまま<b>ワープさせたくない</b> Renderer のための入口です。
+        /// Scene View の比較表示が、ワープ前の位置に実物と同じマテリアルでプロキシを置くために
+        /// 使います（<c>LogicalLinearReferenceMeshRenderer.EnsureStandardProxy</c>）。
+        /// </para>
+        /// <para>
+        /// <see cref="IdentityModeValue"/> のとき <c>RadialWarp.hlsl</c> は入力座標をそのまま
+        /// 返すため、ワープ中心の指定には意味がありません。呼び出し側が中心を知らなくても
+        /// 正しく恒等になるよう、引数は取りません。
+        /// </para>
+        /// <para>
+        /// この呼び出しは <see cref="SetWarpExcluded"/> と対で使ってください。除外していないと、
+        /// 次の収集で <c>s_Targets</c> に載って <c>beginCameraRendering</c> がワープ値で
+        /// 上書きします。
+        /// </para>
+        /// </remarks>
+        public static void WriteIdentityWarpParameters(MaterialPropertyBlock block)
+        {
+            if (block == null)
+            {
+                return;
+            }
+
+            WriteWarpParameters(block, CreateIdentityParameters(Vector3.zero));
+        }
+
         internal static void WriteWarpParameters(
             MaterialPropertyBlock block, in WarpParameters parameters)
         {

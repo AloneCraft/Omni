@@ -17,7 +17,7 @@ namespace Omni.Editor.Overlay
     /// Standard = ワープ前の本来の位置（Unity Transform そのまま）。
     /// Radial   = ワープ後の位置（GPU頂点シェーダーで適用）。
     /// Radial=Shadingは実物のURP GPU Litパス、Radial=Wireframe/Connection WireはGPU頂点ワープ、
-    /// Standard=Shadingはワープ非依存材のGPU即時描画を使います。
+    /// Standard=Shadingは元マテリアルのまま恒等ワープしたプロキシをURPの通常描画へ載せます。
     /// </para>
     /// <para>
     /// <b>描画対象は「選択中のオブジェクト」ではなく、GPU が実際にワープしている全対象</b>
@@ -50,12 +50,6 @@ namespace Omni.Editor.Overlay
             public readonly Vector3[] LocalVertices;
             public readonly int[] Triangles;
 
-            /// <summary>
-            /// 元メッシュの UV。<b>null 許容</b>です（Terrain の格子は持ちません）。
-            /// UV が無くても比較表示自体は成立するため <see cref="IsValid"/> の条件に含めません。
-            /// </summary>
-            public readonly Vector2[] Uvs;
-
             public readonly Matrix4x4 LocalToWorld;
 
             /// <summary>
@@ -69,13 +63,12 @@ namespace Omni.Editor.Overlay
 
             public ComparisonTarget(
                 GameObject owner, Material[] sourceMaterials, Vector3[] localVertices,
-                int[] triangles, Vector2[] uvs, Matrix4x4 localToWorld, Mesh originalMesh)
+                int[] triangles, Matrix4x4 localToWorld, Mesh originalMesh)
             {
                 Owner = owner;
                 SourceMaterials = sourceMaterials;
                 LocalVertices = localVertices;
                 Triangles = triangles;
-                Uvs = uvs;
                 LocalToWorld = localToWorld;
                 OriginalMesh = originalMesh;
             }
@@ -128,10 +121,11 @@ namespace Omni.Editor.Overlay
         private static readonly Dictionary<Terrain, (Vector3[] Vertices, int[] Triangles, Mesh Mesh)>
             s_TerrainLatticeCache = new();
 
-        // UV も一緒に覚えます。Shading プロキシは元マテリアルの _BaseMap をコピーして使うため、
-        // UV が無いと全頂点が (0,0) を参照し、テクスチャの1テクセルで塗り潰された
-        // 「のっぺりした単色の板」になります。
-        private static readonly Dictionary<Mesh, (Vector3[] Vertices, int[] Triangles, Vector2[] Uvs)>
+        // 覚えるのは頂点座標と三角形だけです。UV・法線・接線は一切要りません。Shading は
+        // 元 Mesh をそのままプロキシの MeshFilter へ差すので Mesh 側の属性を使いますし、
+        // ここの配列は選択中オブジェクトの補助輪郭と接続線（CPU 側の倍精度ワープ）にしか
+        // 使われないためです。
+        private static readonly Dictionary<Mesh, (Vector3[] Vertices, int[] Triangles)>
             s_MeshCache = new();
 
         // Connection Wire 用。メッシュごとのオブジェクト空間頂点座標を保持するGPUバッファです。
@@ -146,9 +140,9 @@ namespace Omni.Editor.Overlay
         private static readonly HashSet<GameObject> s_SelectedObjects = new();
         private static readonly HashSet<GameObject> s_VertexLimitWarned = new();
 
-        // 旧バージョンで生成されたShadingプロキシの後始末用状態です。現在の比較表示本体は
-        // GPU即時描画（DrawShadingImmediate）でGameObjectを生成しませんが、モード変更や
-        // アセンブリリロード時に残存プロキシを安全に破棄できるよう辞書を保持します。
+        // Standard=Shading のプロキシです。今フレーム触られなかったものはPruneStaleProxiesが
+        // 破棄します（キーはMeshSideを含みますが、生成するのはStandard側だけです。Radial側は
+        // 実物のURP描画がそのままRadialの絵なので、プロキシを作ると同じ絵を2枚重ねます）。
         private static readonly Dictionary<(GameObject Object, MeshSide Side), GameObject> s_Proxies = new();
         private static readonly HashSet<(GameObject Object, MeshSide Side)> s_TouchedThisFrame = new();
         private static readonly List<(GameObject Object, MeshSide Side)> s_StaleKeyBuffer = new();
@@ -160,9 +154,10 @@ namespace Omni.Editor.Overlay
         private static readonly HashSet<Renderer> s_ProxyRenderers = new();
         private static readonly List<Renderer> s_CameraHiddenProxies = new();
 
-        // Standard側の比較用に使うRadial非依存な代替マテリアル（元マテリアルごとに1回だけ生成）。
-        private static readonly Dictionary<Material, Material> s_ProxyMaterialCache = new();
-        private static Shader s_ProxyShader;
+        // Standard側プロキシへ恒等ワープを書くためのMPBです。値はフレーム・対象によらず
+        // 完全に同一なので、1つを使い回します。
+        private static MaterialPropertyBlock s_IdentityBlock;
+
         private static Material s_WireMaterial;
 
         // Radial側Wireframe用。RadialWarp.hlslと同じワープをGPU頂点シェーダーで行うため、
@@ -198,6 +193,10 @@ namespace Omni.Editor.Overlay
         private static readonly HashSet<GameObject> s_SceneViewHidden = new();
 
         private static double s_LastRepaintTime;
+
+        // 今フレームでプロキシが増えた／減ったか。増減した Repaint はもう1回描き直させます
+        // （理由は OnSceneGui の該当箇所のコメント）。
+        private static bool s_ProxySetChanged;
 
         // ── 打ち切りの集計（オーバーレイの「なぜ描かれないか」表示用）────────
         private static int s_DrawnCount;
@@ -298,19 +297,21 @@ namespace Omni.Editor.Overlay
 
             bool standardActive = state.StandardDisplayMode != OmniMeshDisplayMode.None;
             bool radialActive = state.RadialDisplayMode != OmniMeshDisplayMode.None;
-            // Radial=Shading は Scene View の通常 URP 描画（GPU の実物）をそのまま使います。
-            // Lit パスを Graphics.DrawMeshNow で再実行すると、Scene View のライト・影・Forward+
-            // のコンテキストを持たないため黒化することがあります。比較用のStandard/Radial
-            // メッシュが実際に有効で、かつRadial側がShadingではない場合だけ実物を隠します。
-            // 比較表示が全てNone、または接続線だけのときは必ず実物を復元します。
-            bool hideSceneViewRenderers =
-                (standardActive || radialActive) &&
-                state.RadialDisplayMode != OmniMeshDisplayMode.Shading;
+            // 実物を隠すかどうかは**Radial側の表示モードだけ**で決まります。
+            // Radial=Shading は Scene View の通常 URP 描画（GPU の実物）そのものを「Radial側の絵」
+            // として使うので隠しません。Radial=Wireframe/None はどちらも「実物を出すな」という
+            // 表示指定なので隠します。
+            //
+            // 両方Noneは「Standardも Radialも描かない」という指定であり、対象が1つも映らないのが
+            // 正しい状態です（背景・グリッド・ギズモは残ります）。ここに
+            // 「(standardActive || radialActive) &&」を足すと両方Noneで実物が復活し、
+            // Radial=Shadingと見分けが付かなくなります。
+            bool hideSceneViewRenderers = state.RadialDisplayMode != OmniMeshDisplayMode.Shading;
             SyncSceneViewHiding(hideSceneViewRenderers);
             if (!standardActive && !radialActive && !state.ConnectionWireEnabled)
             {
-                // 比較表示が無効なので通常Rendererは復元済みです。比較用プロキシが残っていれば、
-                // それだけを破棄して早期終了します。
+                // 描くものが1つも無いので走査を打ち切ります。隠蔽は上で決めた指定
+                // （Radial=Noneなら隠したまま）を必ず維持するため、プロキシだけを破棄します。
                 s_StatsValid = false;
                 RemoveAllProxiesOnly();
                 return;
@@ -336,10 +337,22 @@ namespace Omni.Editor.Overlay
 
             int linesDrawn = 0;
             s_TouchedThisFrame.Clear();
+            s_ProxySetChanged = false;
 
             DrawComparisons(state, warpCamera, sceneView, curve, ref linesDrawn);
 
             PruneStaleProxies();
+
+            // プロキシの増減は、この Repaint の**カメラ描画が終わった後**に起きています
+            // （duringSceneGui は SceneView.OnGUI の中で DoDrawSceneView の後に呼ばれます）。
+            // つまり生成したプロキシは今回の絵には映らず、破棄したプロキシは今回の絵に
+            // まだ映っています。もう一度だけ描き直させないと、標準をShadingにした直後に
+            // 「マウスを動かすまで何も出ない」状態になります。
+            // 増減が無いフレームでは要求しないので、無限に再描画し続けることはありません。
+            if (s_ProxySetChanged)
+            {
+                sceneView.Repaint();
+            }
 
             if (linesDrawn > 0)
             {
@@ -601,6 +614,15 @@ namespace Omni.Editor.Overlay
             ref int drawnTargets,
             ref int drawnVertices)
         {
+            // MaxVerticesPerObject / MaxVerticesPerFrame は**CPU頂点処理の予算**です。
+            // Standard=Shading のプロキシは Mesh とマテリアルの参照を差すだけでCPU頂点処理が
+            // 無いので、予算判定より前に通します。予算で切ると、視点を動かすたびに切り口が
+            // ずれてプロキシのGameObjectが毎フレーム破棄・再生成され、かえって重くなります。
+            if (state.StandardDisplayMode == OmniMeshDisplayMode.Shading)
+            {
+                EnsureStandardProxy(target);
+            }
+
             if (drawnVertices >= MaxVerticesPerFrame)
             {
                 return false;
@@ -662,10 +684,9 @@ namespace Omni.Editor.Overlay
                 return false;
             }
 
-            (Vector3[] vertices, int[] triangles, Vector2[] uvs) =
-                GetOrCacheMeshData(meshFilter.sharedMesh);
+            (Vector3[] vertices, int[] triangles) = GetOrCacheMeshData(meshFilter.sharedMesh);
             target = new ComparisonTarget(
-                candidate.gameObject, candidate.sharedMaterials, vertices, triangles, uvs,
+                candidate.gameObject, candidate.sharedMaterials, vertices, triangles,
                 candidate.localToWorldMatrix, meshFilter.sharedMesh);
             return target.IsValid;
         }
@@ -702,14 +723,14 @@ namespace Omni.Editor.Overlay
             }
 
             // Terrain のマテリアルは materialTemplate 1枚です（収集判定もこれを見ています）。
-            // UV は null です。TerrainLit のスプラットマップはこのプロキシ経路
-            // （URP/Lit + _BaseMap）では再現できないため、Terrain プロキシは単色で描きます。
+            // Standard=Shading のプロキシはこれをそのまま使いますが、TerrainLit は
+            // Terrain 本体が SetSplatMaterialPropertyBlock で供給するハイトマップ／スプラット
+            // 情報に依存するため、MeshRenderer へ載せ替えた格子では実物どおりには出ません。
             target = new ComparisonTarget(
                 candidate.gameObject,
                 new[] { candidate.materialTemplate },
                 cached.Vertices,
                 cached.Triangles,
-                null,
                 candidate.transform.localToWorldMatrix,
                 cached.Mesh);
             return target.IsValid;
@@ -829,7 +850,8 @@ namespace Omni.Editor.Overlay
         /// <b>Unity Transform の位置がそのまま「ワープ前」の真の座標</b>です。
         /// 選択中の補助輪郭とConnection Wireの対応点だけは、GPUワープと一致する検証用に
         /// 同じカーブ（<see cref="RadialSettings.TryMap"/>）をCPUで頂点ごとに適用します。
-        /// WireframeとStandard Shading本体の描画はこの経路を通らず、GPU即時描画で行います。
+        /// Wireframe本体はGPU即時描画、Shading本体はURPの通常描画が担当するため、
+        /// どちらもこの経路を通りません。
         /// </remarks>
         private static void FillVertexPairs(
             in ComparisonTarget target, Vector3 warpCenter, in RadialSettings curve)
@@ -914,15 +936,12 @@ namespace Omni.Editor.Overlay
                     break;
 
                 case OmniMeshDisplayMode.Shading:
-                    // Radial側は Scene View の通常Renderer（URP の GPU Lit パス）が描画します。
-                    // Graphics.DrawMeshNow で RadialGlobalLit を再実行するとライト・影のコンテキスト
-                    // が無く黒化するため、Radial側の即時プレビューは行いません。Standard側だけは
-                    // ワープ非依存のプレビュー材をGPU即時描画します。
-                    if (side == MeshSide.Standard)
-                    {
-                        DrawShadingImmediate(target);
-                    }
-
+                    // Shading本体はここでは1ピクセルも描きません。どちらの側もURPの通常描画に
+                    // 任せます。Radial側は実物のGPU Litパスそのもの、Standard側は
+                    // TryDrawTargetがCPU頂点予算より前に用意したプロキシ（EnsureStandardProxy）
+                    // です。ここでGraphics.DrawMeshNowを足すとURPのライト定数が束縛されないまま
+                    // Litパスを走らせることになり、必ず真っ黒になります。
+                    //
                     // 選択中オブジェクトの輪郭線だけはCPU計算済みの頂点（Radialは倍精度ワープ
                     // 込み）を使います。Shading本体はGPUで描くため、頂点バッファは
                     // この補助輪郭線にだけ必要です。
@@ -1077,39 +1096,6 @@ namespace Omni.Editor.Overlay
             finally
             {
                 GL.wireframe = previousWireframe;
-            }
-        }
-
-        /// <summary>
-        /// Standard側の比較用ShadingをGPU即時描画します。
-        /// </summary>
-        /// <remarks>
-        /// Radial側はこの経路を使わず、Scene Viewの通常RendererがURPのLitパスを実行します。
-        /// このメソッドはワープ非依存のStandardプレビューだけを描くため、RadialGlobalLitのライティングコンテキストをGraphics.DrawMeshNowで再実行することはありません。
-        /// </remarks>
-        private static void DrawShadingImmediate(in ComparisonTarget target)
-        {
-            Mesh mesh = target.OriginalMesh;
-            Material[] sourceMaterials = target.SourceMaterials;
-            if (mesh == null || mesh.vertexCount == 0 || sourceMaterials == null)
-            {
-                return;
-            }
-
-            int subMeshCount = Mathf.Min(mesh.subMeshCount, sourceMaterials.Length);
-            for (int subMeshIndex = 0; subMeshIndex < subMeshCount; subMeshIndex++)
-            {
-                Material source = sourceMaterials[subMeshIndex];
-                Material preview = GetOrCreateProxyMaterial(source);
-                if (preview == null)
-                {
-                    continue;
-                }
-
-                if (preview.SetPass(0))
-                {
-                    Graphics.DrawMeshNow(mesh, target.LocalToWorld, subMeshIndex);
-                }
             }
         }
 
@@ -1287,138 +1273,106 @@ namespace Omni.Editor.Overlay
         // ── Shading プロキシ ──────────────────────────────────────────────
 
         /// <summary>
-        /// 旧プロキシ経路のStandard=Shading用更新処理です。現在の比較表示本体は
-        /// DrawShadingImmediateへ移行しているため通常は呼ばれませんが、残存プロキシの
-        /// 後始末と互換性のため保持しています。
+        /// Standard=Shading 用のプロキシ GameObject を、ワープ前の位置へ用意します。
         /// </summary>
         /// <remarks>
-        /// Standard側は「ワープ前の本来の位置」＝元の Transform そのままなので、
-        /// <b>元の Mesh をそのまま参照するだけ</b>で構築できます。頂点コピー・
-        /// <c>RecalculateNormals</c>・内容ハッシュによる変更検知は一切不要です
-        /// （元メッシュは既に正しい法線を持っており、参照するだけなら毎回同じ結果になるため、
-        /// 「変わっていないか」を検出するコスト自体が要りません）。
+        /// <para>
+        /// <b>即時描画（<c>SetPass</c>＋<c>Graphics.DrawMeshNow</c>）では色が付きません。</b>
+        /// あの経路には URP のライト定数が一切束縛されないためです。
+        /// <c>_MainLightPosition</c>/<c>_MainLightColor</c> は誰も設定していませんし、
+        /// 環境光SH（<c>unity_SHAr</c>〜）は <c>UnityPerDraw</c> CBUFFER なので
+        /// <c>Shader.SetGlobal*</c> では届かず、Forward+ のクラスタバッファも未バインド、
+        /// ライト関連キーワードも全てOFFです。だからシーンのライトを増やしても真っ黒のままで、
+        /// これは光源側ではなく描画経路側の問題です。
+        /// </para>
+        /// <para>
+        /// そこで実物と同じく URP の通常描画に載せます。マテリアルは<b>元のものをそのまま</b>
+        /// 使います。<c>_RadialGlobal_*</c> は <c>RadialInject.hlsl</c> の専用CBUFFERにあり
+        /// MaterialPropertyBlock で Renderer ごとに上書きできるので、恒等ワープ（Mode=-1）を
+        /// 書けば「ワープしない実物」になります。URP/Lit へ色とテクスチャだけ移し替えた
+        /// 代替材と違い、ShaderGraph でも手書きでも元の見た目がそのまま出ます。
+        /// </para>
+        /// <para>
+        /// 恒等MPBと <see cref="RadialGlobalRenderSystem.SetWarpExcluded"/> は必ず対で使います。
+        /// 除外しないと <c>RefreshTargets</c> の全走査でプロキシが対象に入り、
+        /// <c>beginCameraRendering</c> がワープ値を上書きしてプロキシが実物へ重なります。
+        /// </para>
+        /// <para>
+        /// Radial 側のプロキシは<b>作りません</b>。実物の URP 描画そのものが Radial の絵なので、
+        /// 作ると同じ絵を2枚重ねることになります。
+        /// </para>
         /// </remarks>
-        private static void UpdateProxy(in ComparisonTarget target, MeshSide side)
+        private static void EnsureStandardProxy(in ComparisonTarget target)
         {
-            var key = (target.Owner, side);
-
             Mesh mesh = target.OriginalMesh;
-            if (mesh == null)
+            Material[] sourceMaterials = target.SourceMaterials;
+            if (mesh == null || mesh.vertexCount == 0 || sourceMaterials == null ||
+                target.Owner == null)
             {
-                RemoveProxy(key);
                 return;
             }
 
+            (GameObject Object, MeshSide Side) key = (target.Owner, MeshSide.Standard);
+            s_TouchedThisFrame.Add(key);
+
             if (!s_Proxies.TryGetValue(key, out GameObject proxy) || proxy == null)
             {
-                proxy = new GameObject($"Omni Linear Reference {side} Proxy")
-                {
-                    hideFlags = HideFlags.HideAndDontSave
-                };
-                proxy.AddComponent<MeshFilter>();
-                var proxyRenderer = proxy.AddComponent<MeshRenderer>();
-
-                // このプロキシは比較表示専用で、実シーンの見た目（影・GI・反射）に一切
-                // 寄与してはいけません。Game View での非表示は forceRenderingOff の
-                // 毎フレームトグルに頼っていますが、それはカメラごとにスコープされない
-                // 共有フラグで、影の計算には効きません。既定値のままだと MeshRenderer は
-                // shadowCastingMode=On で生成されるため、このプロキシ自身が実オブジェクトの
-                // 影と重なる影を落とします。恒久的に無効化して依存を断ちます。
-                proxyRenderer.shadowCastingMode = ShadowCastingMode.Off;
-                proxyRenderer.receiveShadows = false;
-                proxyRenderer.lightProbeUsage = LightProbeUsage.Off;
-                proxyRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-
-                s_ProxyRenderers.Add(proxyRenderer);
+                proxy = CreateStandardProxy(target.Owner);
                 s_Proxies[key] = proxy;
             }
 
-            var meshFilter = proxy.GetComponent<MeshFilter>();
-            if (meshFilter.sharedMesh != mesh)
+            if (!proxy.TryGetComponent(out MeshFilter filter) ||
+                !proxy.TryGetComponent(out MeshRenderer renderer))
             {
-                meshFilter.sharedMesh = mesh;
+                return;
             }
 
-            if (proxy.TryGetComponent(out MeshRenderer existingRenderer))
+            if (filter.sharedMesh != mesh)
             {
-                existingRenderer.enabled = true;
+                filter.sharedMesh = mesh;
             }
 
-            // Standard側なのでワープ前＝元の Transform をそのまま使います。
-            Matrix4x4 localToWorld = target.LocalToWorld;
-            proxy.transform.SetPositionAndRotation(localToWorld.GetPosition(), localToWorld.rotation);
-            proxy.transform.localScale = localToWorld.lossyScale;
+            renderer.sharedMaterials = sourceMaterials;
 
-            Material[] sourceMaterials = target.SourceMaterials;
-            var proxyMaterials = new Material[sourceMaterials.Length];
-            for (int i = 0; i < sourceMaterials.Length; i++)
-            {
-                proxyMaterials[i] = GetOrCreateProxyMaterial(sourceMaterials[i]);
-            }
+            // 元の localToWorld をそのまま再現します。MeshRenderer の変換はもともと TRS なので、
+            // 分解して失われる情報はありません。
+            proxy.transform.SetPositionAndRotation(
+                target.LocalToWorld.GetPosition(), target.LocalToWorld.rotation);
+            proxy.transform.localScale = target.LocalToWorld.lossyScale;
 
-            proxy.GetComponent<MeshRenderer>().sharedMaterials = proxyMaterials;
+            // 恒等ワープは毎フレーム書き直します。Play中は元Materialが元Materialごとの共有
+            // ランタイムインスタンスへ差し替えられ、そちらへワープ値が直接書かれるため
+            // （RadialGlobalRenderSystem.EnsureRuntimeMaterialInstances）、生成時に1回書く
+            // だけではマテリアル側の値に負けます。
+            s_IdentityBlock ??= new MaterialPropertyBlock();
+            RadialGlobalRenderSystem.WriteIdentityWarpParameters(s_IdentityBlock);
+            renderer.SetPropertyBlock(s_IdentityBlock);
         }
 
-        /// <summary>
-        /// Standard側の即時Shading用URP/Litプレビュー材を返します（元マテリアルごとに1回だけ生成）。
-        /// </summary>
-        /// <remarks>
-        /// Radial シェーダーはGPUワープを行うため、Standard側のプレビューへそのまま使うと
-        /// ワープが混線します。代わりにプレーンなURP/Litへ見た目に関わるプロパティだけを
-        /// コピーし、ワープ前座標を即時描画します。
-        /// </remarks>
-        private static Material GetOrCreateProxyMaterial(Material source)
+        private static GameObject CreateStandardProxy(GameObject owner)
         {
-            if (source == null)
+            var proxy = new GameObject($"Omni Standard Reference Proxy ({owner.name})")
             {
-                return null;
-            }
-
-            if (s_ProxyMaterialCache.TryGetValue(source, out Material cached) && cached != null)
-            {
-                return cached;
-            }
-
-            s_ProxyShader ??= Shader.Find("Universal Render Pipeline/Lit");
-            if (s_ProxyShader == null)
-            {
-                // URPプロジェクトである以上通常到達しませんが、防御的フォールバックとして
-                // 元マテリアルをそのまま返します（見た目は壊れますが例外にはなりません）。
-                return source;
-            }
-
-            var proxyMaterial = new Material(s_ProxyShader)
-            {
-                name = source.name + " (Omni Linear Reference Proxy)",
                 hideFlags = HideFlags.HideAndDontSave
             };
 
-            if (source.HasProperty("_BaseColor"))
-            {
-                proxyMaterial.SetColor("_BaseColor", source.GetColor("_BaseColor"));
-            }
+            proxy.AddComponent<MeshFilter>();
+            MeshRenderer renderer = proxy.AddComponent<MeshRenderer>();
 
-            // _BaseMap 本体だけでなく _BaseMap_ST（タイリング/オフセット）もコピーしないと、
-            // チェック柄のようなテクスチャがタイリングされたマテリアルで比率が崩れます。
-            if (source.HasProperty("_BaseMap"))
-            {
-                proxyMaterial.SetTexture("_BaseMap", source.GetTexture("_BaseMap"));
-                proxyMaterial.SetTextureScale("_BaseMap", source.GetTextureScale("_BaseMap"));
-                proxyMaterial.SetTextureOffset("_BaseMap", source.GetTextureOffset("_BaseMap"));
-            }
+            // このプロキシは比較表示専用で、実シーンの見た目に寄与してはいけません。
+            // Renderer が他へ影響しうる唯一の経路は影を落とすことで、Game View 側の非表示に
+            // 使っている forceRenderingOff はカメラごとにスコープされない上、影の計算には
+            // 効きません。既定は shadowCastingMode=On なので、生成時に必ず切ります。
+            //
+            // 逆に receiveShadows / lightProbeUsage / reflectionProbeUsage は既定のままにします。
+            // これらはプロキシ自身の見え方にしか効かず、実物と揃えないと
+            // 「Standardだけ環境光や反射が無くて暗い」という別の比較の嘘になります。
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
 
-            if (source.HasProperty("_Metallic"))
-            {
-                proxyMaterial.SetFloat("_Metallic", source.GetFloat("_Metallic"));
-            }
-
-            if (source.HasProperty("_Smoothness"))
-            {
-                proxyMaterial.SetFloat("_Smoothness", source.GetFloat("_Smoothness"));
-            }
-
-            s_ProxyMaterialCache[source] = proxyMaterial;
-            return proxyMaterial;
+            RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);
+            s_ProxyRenderers.Add(renderer);
+            s_ProxySetChanged = true;
+            return proxy;
         }
 
         private static void PruneStaleProxies()
@@ -1448,16 +1402,34 @@ namespace Omni.Editor.Overlay
             if (s_Proxies.TryGetValue(key, out GameObject proxy))
             {
                 s_Proxies.Remove(key);
-                if (proxy != null)
-                {
-                    if (proxy.TryGetComponent<Renderer>(out var r))
-                    {
-                        s_ProxyRenderers.Remove(r);
-                    }
-
-                    UnityEngine.Object.DestroyImmediate(proxy);
-                }
+                DestroyProxy(proxy);
             }
+        }
+
+        /// <summary>
+        /// プロキシ 1 つ分を、収集除外の解除まで含めて破棄します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="RadialGlobalRenderSystem.SetWarpExcluded"/> の解除をここに集約します。
+        /// 破棄経路が2系統（<see cref="RemoveProxy"/> と <see cref="DestroyProxiesAndCaches"/>）
+        /// あるため、片方で解除し忘れると破棄済み Renderer が除外集合に残り続けます。
+        /// </remarks>
+        private static void DestroyProxy(GameObject proxy)
+        {
+            if (proxy == null)
+            {
+                return;
+            }
+
+            if (proxy.TryGetComponent(out Renderer r))
+            {
+                s_ProxyRenderers.Remove(r);
+                s_CameraHiddenProxies.Remove(r);
+                RadialGlobalRenderSystem.SetWarpExcluded(r, false);
+            }
+
+            UnityEngine.Object.DestroyImmediate(proxy);
+            s_ProxySetChanged = true;
         }
 
         // ── 後始末（2系統。新しい出口を作らないこと）──────────────────────
@@ -1487,10 +1459,7 @@ namespace Omni.Editor.Overlay
         {
             foreach (KeyValuePair<(GameObject Object, MeshSide Side), GameObject> pair in s_Proxies)
             {
-                if (pair.Value != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(pair.Value);
-                }
+                DestroyProxy(pair.Value);
             }
 
             s_Proxies.Clear();
@@ -1500,7 +1469,6 @@ namespace Omni.Editor.Overlay
             // これらはプロキシ描画中だけ必要な一時データです。放置するとシーン切り替えや
             // 多数オブジェクト表示で無制限に増加します。
             s_MeshCache.Clear();
-            DestroyPreviewMaterials(s_ProxyMaterialCache);
 
             // GraphicsBufferはネイティブリソースなので、Dictionaryをクリアするだけでは
             // 解放されません。ここで確実にReleaseしないと、ドメインリロードやPlayモード遷移の
@@ -1525,22 +1493,6 @@ namespace Omni.Editor.Overlay
             s_TerrainLatticeCache.Clear();
         }
 
-        /// <summary>
-        /// 即時Shading用に生成した非永続マテリアルを破棄します。
-        /// </summary>
-        private static void DestroyPreviewMaterials(Dictionary<Material, Material> cache)
-        {
-            foreach (Material material in cache.Values)
-            {
-                if (material != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(material);
-                }
-            }
-
-            cache.Clear();
-        }
-
         // ── Scene View 専用の隠蔽 ─────────────────────────────────────────
 
         /// <summary>
@@ -1548,8 +1500,10 @@ namespace Omni.Editor.Overlay
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Radial=ShadingではURPの通常Rendererをそのまま表示し、それ以外では比較用の
-        /// GPU即時描画と二重にならないよう実物を隠します。Radial=Shadingへ切り替わると実物を復元します。
+        /// 判断材料は Radial の表示モードだけです。Radial=Shading では URP の通常 Renderer が
+        /// そのまま Radial 側の絵なので隠しません。Radial=Wireframe/None はどちらも
+        /// 「実物を出すな」という指定なので隠します（Standard 側が None でも同じです。
+        /// 両方 None は「何も描かない」指定であり、対象が1つも映らないのが正しい状態です）。
         /// </para>
         /// <para>
         /// 隠す対象は画面内の候補だけでなく<b>全対象</b>です。候補だけにすると、視点を
@@ -1732,13 +1686,11 @@ namespace Omni.Editor.Overlay
 
         // ── メッシュキャッシュ ────────────────────────────────────────────
 
-        private static (Vector3[] Vertices, int[] Triangles, Vector2[] Uvs) GetOrCacheMeshData(Mesh mesh)
+        private static (Vector3[] Vertices, int[] Triangles) GetOrCacheMeshData(Mesh mesh)
         {
             if (!s_MeshCache.TryGetValue(mesh, out var cached))
             {
-                // uv は未設定のメッシュでは長さ0の配列が返ります。プロキシ側で頂点数と
-                // 一致するときだけ使うので、ここでは素通しで構いません。
-                cached = (mesh.vertices, mesh.triangles, mesh.uv);
+                cached = (mesh.vertices, mesh.triangles);
                 s_MeshCache[mesh] = cached;
             }
 

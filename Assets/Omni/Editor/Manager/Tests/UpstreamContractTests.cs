@@ -78,9 +78,15 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Scene View比較表示がCPU頂点生成へ戻らず、Wireframe/Standard ShadingはGPU即時描画、
-        /// Radial ShadingはURPの実物GPU Lit経路を使う契約を検査します。
+        /// Scene View比較表示がCPU頂点生成へ戻らず、WireframeはGPU即時描画、
+        /// Shadingは両側ともURPの通常描画経路を使う契約を検査します。
         /// </summary>
+        /// <remarks>
+        /// Shadingを <c>Material.SetPass</c> ＋ <c>Graphics.DrawMeshNow</c> で描くと、URPの
+        /// ライト定数（<c>_MainLightPosition</c>、<c>UnityPerDraw</c>の環境光SH、Forward+の
+        /// クラスタバッファ、ライト関連キーワード）がどれも束縛されないため必ず真っ黒になります。
+        /// シーンのライトを増やしても直らない種類の不具合なので、経路そのものを契約で固定します。
+        /// </remarks>
         [Test]
         public void SceneViewComparison_UsesGpuForWireframeAndShading()
         {
@@ -89,41 +95,47 @@ namespace Omni.Editor.Manager.Tests
 
             StringAssert.Contains("DrawWireframeGpu", text,
                 "WireframeがGPU描画経路から外れています。");
-            StringAssert.Contains("DrawShadingImmediate(target);", text,
-                "ShadingがGPU即時描画経路から外れています。");
             StringAssert.Contains("Graphics.DrawMeshNow(mesh, target.LocalToWorld", text,
                 "比較メッシュがGraphics.DrawMeshNowで描画されていません。");
             StringAssert.Contains("GL.wireframe = true", text,
                 "WireframeがGPUラスタライザ経路を使っていません。");
-            StringAssert.Contains("DrawShadingImmediate(target);", text,
-                "Standard ShadingのGPU即時描画経路がありません。");
+            StringAssert.Contains("EnsureStandardProxy(target);", text,
+                "Standard ShadingがURPの通常描画経路（プロキシ）から外れています。");
             StringAssert.DoesNotContain("GetOrCreateRadialPreviewMaterial", text,
                 "Radial Litの即時プレビューマテリアル経路が残っています。");
+            StringAssert.DoesNotContain("GetOrCreateProxyMaterial", text,
+                "Standard Shadingが元マテリアルではなくURP/Litのコピー材へ戻っています。");
+            StringAssert.DoesNotContain("DrawShadingImmediate", text,
+                "ShadingがGraphics.DrawMeshNowの即時描画へ戻っています（必ず黒化します）。");
+
+            // Standardプロキシは元マテリアルのまま置き、恒等ワープのMPBと収集除外を必ず対で使う。
+            // 片方でも欠けるとプロキシがワープして実物へ重なり、比較が成立しなくなる。
+            StringAssert.Contains("renderer.sharedMaterials = sourceMaterials;", text,
+                "Standardプロキシが元マテリアルをそのまま使っていません。");
+            StringAssert.Contains("RadialGlobalRenderSystem.WriteIdentityWarpParameters", text,
+                "Standardプロキシへ恒等ワープを書いていません。");
+            StringAssert.Contains("RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);", text,
+                "Standardプロキシをワープ対象の収集から除外していません。");
+
+            // 実物の隠蔽はRadial側の表示モードだけで決める。ここへ
+            // 「(standardActive || radialActive) &&」を足すと、両方Noneで実物が復活して
+            // Radial=Shadingと見分けが付かなくなる（ケース1の回帰）。
             StringAssert.Contains(
-                "bool hideSceneViewRenderers =",
+                "bool hideSceneViewRenderers = state.RadialDisplayMode != OmniMeshDisplayMode.Shading;",
                 text,
-                "Scene ViewのRenderer隠蔽条件がありません。");
-            StringAssert.Contains(
-                "(standardActive || radialActive) &&",
-                text,
-                "比較表示が無効なときまでRendererを隠す条件になっています。");
-            StringAssert.Contains(
-                "state.RadialDisplayMode != OmniMeshDisplayMode.Shading;",
-                text,
-                "Radial Shading時に実物Rendererを復元する条件がありません。");
+                "実物の隠蔽条件がRadialの表示モードだけで決まっていません。");
+
             int shadingBlock = text.IndexOf(
                 "case OmniMeshDisplayMode.Shading:", StringComparison.Ordinal);
             Assert.GreaterOrEqual(shadingBlock, 0,
                 "Shading描画ケースが見つかりません。");
-            int standardGuard = text.IndexOf(
-                "if (side == MeshSide.Standard)", shadingBlock, StringComparison.Ordinal);
-            int shadingDraw = text.IndexOf(
-                "DrawShadingImmediate(target);",
-                shadingBlock, StringComparison.Ordinal);
-            Assert.GreaterOrEqual(standardGuard, shadingBlock,
-                "Standard側のShadingガードがありません。");
-            Assert.GreaterOrEqual(shadingDraw, standardGuard,
-                "Radial LitをGraphics.DrawMeshNowで無条件に再実行しています。");
+            int shadingBlockEnd = text.IndexOf(
+                "private static void DrawWireframe(", shadingBlock, StringComparison.Ordinal);
+            Assert.Greater(shadingBlockEnd, shadingBlock,
+                "Shading描画ケースの終端が見つかりません。");
+            string shadingCase = text.Substring(shadingBlock, shadingBlockEnd - shadingBlock);
+            StringAssert.DoesNotContain("SetPass", shadingCase,
+                "Shadingケースが即時描画を再実行しています（ライト定数が無く黒化します）。");
         }
 
         [Test]
