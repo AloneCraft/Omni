@@ -133,7 +133,8 @@ namespace ScaleSpace.Render
         /// Owner相当のnear/far補正を許可します。位置が異なる場合は、この許可の有無にかかわらず
         /// 変形後の描画錐台を包む保守的なObserverカリングへフォールバックします。
         /// 基準カメラを切り替えて別カメラのRadialCameraを借りる場合も、見える物体を欠落させない
-        /// 代わりに広めのカリングボリュームを使います。
+        /// 代わりに広めのカリングボリュームを使います。ただしScene Viewの基準カメラ比較は
+        /// 実物URP描画の欠落を避けるため、Observerカリングを適用せず標準のカリングへ戻します。
         /// </para>
         /// <para>
         /// <see cref="RadialWarpSource.ApplyShellCulling"/> はさらに厳しい条件です。
@@ -667,13 +668,17 @@ namespace ScaleSpace.Render
 
                 // cullingMatrix は camera.cullingMatrix でカメラごとにスコープされるため、
                 // ワープ中心が描画中カメラ自身の位置と一致してさえいれば上書きしてよい。
+                // ただし基準カメラを借りる Scene View は、ワープ中心と描画カメラが異なる
+                // Observer 経路です。Scene View の実物URP描画は比較表示の基準になるため、
+                // Observer用の近似錐台で対象を落とさず、標準のカリングへ戻します。
                 bool centersAligned = AreCullingCentersAligned(camera, driver);
                 if (source.ApplyCullingMatrixOverride && centersAligned)
                 {
                     UpdateCullingMatrix(camera, driver);
                     UpdateFarClipOverride(camera);
                 }
-                else if (source.ApplyConservativeObserverCulling || !centersAligned)
+                else if (source.ApplyConservativeObserverCulling &&
+                         camera.cameraType != CameraType.SceneView)
                 {
                     // Observerは中心一致時だけOwnerと同じnear/far補正を使います。
                     // 中心が異なる場合は基準カメラ中心の保守的なボリュームを使います。

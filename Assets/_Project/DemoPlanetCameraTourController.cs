@@ -118,6 +118,10 @@ namespace Omni
                 CinemachineBlendDefinition.Styles.EaseInOut,
                 m_BlendSeconds);
 
+            // Timelineの編集プレビューが残したSoloCameraはBrainの優先度選択を無視するため、
+            // ランタイムツアー開始時に必ず解除します。
+            CinemachineCore.SoloCamera = null;
+
             for (int i = 0; i < m_Cameras.Length; i++)
             {
                 CinemachineVirtualCameraBase camera = m_Cameras[i];
@@ -154,6 +158,7 @@ namespace Omni
                     candidates[0].LookAt = target;
                 }
 
+                EnsureCameraOutsideTarget(target, candidates[0]);
                 collectedCameras.Add(candidates[0]);
             }
 
@@ -168,6 +173,64 @@ namespace Omni
 
             cameras = collectedCameras.ToArray();
             return true;
+        }
+
+        /// <summary>
+        /// Radial Litは背面カリングを行うため、カメラが対象メッシュの内部に入ると
+        /// ワイヤーフレーム以外が黒く見えます。プレハブ側の距離設定が古い場合も、
+        /// 実際にインポートされたRenderer.boundsを基準に外側へ退避させます。
+        /// </summary>
+        private static void EnsureCameraOutsideTarget(
+            Transform target,
+            CinemachineVirtualCameraBase camera)
+        {
+            if (target == null || camera == null)
+            {
+                return;
+            }
+
+            Renderer[] renderers = target.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0)
+            {
+                return;
+            }
+
+            Bounds bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+            {
+                bounds.Encapsulate(renderers[i].bounds);
+            }
+
+            float radius = Mathf.Max(bounds.extents.x, bounds.extents.y, bounds.extents.z);
+            if (radius <= 0.0f || float.IsNaN(radius) || float.IsInfinity(radius))
+            {
+                return;
+            }
+
+            Vector3 offset = camera.transform.position - bounds.center;
+            float distance = offset.magnitude;
+            float minimumDistance = radius * 1.15f;
+            if (distance >= minimumDistance)
+            {
+                return;
+            }
+
+            Vector3 direction = distance > 0.0001f
+                ? offset / distance
+                : target.forward.sqrMagnitude > 0.0001f
+                    ? target.forward.normalized
+                    : Vector3.forward;
+            Vector3 safePosition = bounds.center + direction * minimumDistance;
+            camera.transform.position = safePosition;
+            camera.transform.rotation = Quaternion.LookRotation(
+                bounds.center - safePosition,
+                target.up.sqrMagnitude > 0.0001f ? target.up : Vector3.up);
+
+            Debug.LogWarning(
+                $"[DemoPlanetCameraTourController] '{camera.Name}' が '{target.name}' の" +
+                $"メッシュ内部にあったため、カメラを外側へ移動しました。" +
+                $" distance={distance:0.##}, required={minimumDistance:0.##}",
+                camera.gameObject);
         }
 
         private void SetActiveCamera(int cameraIndex, bool useBlend)

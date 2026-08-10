@@ -78,8 +78,8 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Scene View比較表示のShading/Wireframe本体がCPU頂点生成へ戻らず、GPU即時描画と
-        /// 表示状態の復元経路を維持していることを検査します。
+        /// Scene View比較表示がCPU頂点生成へ戻らず、Wireframe/Standard ShadingはGPU即時描画、
+        /// Radial ShadingはURPの実物GPU Lit経路を使う契約を検査します。
         /// </summary>
         [Test]
         public void SceneViewComparison_UsesGpuForWireframeAndShading()
@@ -89,20 +89,73 @@ namespace Omni.Editor.Manager.Tests
 
             StringAssert.Contains("DrawWireframeGpu", text,
                 "WireframeがGPU描画経路から外れています。");
-            StringAssert.Contains("DrawShadingImmediate(target, side, warpCenter, curve);", text,
+            StringAssert.Contains("DrawShadingImmediate(target);", text,
                 "ShadingがGPU即時描画経路から外れています。");
             StringAssert.Contains("Graphics.DrawMeshNow(mesh, target.LocalToWorld", text,
                 "比較メッシュがGraphics.DrawMeshNowで描画されていません。");
             StringAssert.Contains("GL.wireframe = true", text,
                 "WireframeがGPUラスタライザ経路を使っていません。");
-            StringAssert.Contains("s_RadialPreviewMaterialCache", text,
-                "Radial Shading用マテリアルキャッシュがありません。");
-            StringAssert.Contains("RadialGlobalCameraPosId", text,
-                "Radial Shading用カメラパラメータ設定がありません。");
-            StringAssert.Contains("bool comparisonMeshActive = standardActive || radialActive;", text,
-                "比較メッシュの有効状態を隠蔽へ反映していません。");
-            StringAssert.Contains("SyncSceneViewHiding(hide: comparisonMeshActive);", text,
-                "比較メッシュ終了時のScene View実物復元経路がありません。");
+            StringAssert.Contains("DrawShadingImmediate(target);", text,
+                "Standard ShadingのGPU即時描画経路がありません。");
+            StringAssert.DoesNotContain("GetOrCreateRadialPreviewMaterial", text,
+                "Radial Litの即時プレビューマテリアル経路が残っています。");
+            StringAssert.Contains(
+                "bool hideSceneViewRenderers =",
+                text,
+                "Scene ViewのRenderer隠蔽条件がありません。");
+            StringAssert.Contains(
+                "(standardActive || radialActive) &&",
+                text,
+                "比較表示が無効なときまでRendererを隠す条件になっています。");
+            StringAssert.Contains(
+                "state.RadialDisplayMode != OmniMeshDisplayMode.Shading;",
+                text,
+                "Radial Shading時に実物Rendererを復元する条件がありません。");
+            int shadingBlock = text.IndexOf(
+                "case OmniMeshDisplayMode.Shading:", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(shadingBlock, 0,
+                "Shading描画ケースが見つかりません。");
+            int standardGuard = text.IndexOf(
+                "if (side == MeshSide.Standard)", shadingBlock, StringComparison.Ordinal);
+            int shadingDraw = text.IndexOf(
+                "DrawShadingImmediate(target);",
+                shadingBlock, StringComparison.Ordinal);
+            Assert.GreaterOrEqual(standardGuard, shadingBlock,
+                "Standard側のShadingガードがありません。");
+            Assert.GreaterOrEqual(shadingDraw, standardGuard,
+                "Radial LitをGraphics.DrawMeshNowで無条件に再実行しています。");
+        }
+
+        [Test]
+        public void SceneViewObserver_DoesNotApplyConservativeCulling()
+        {
+            string text = ReadProjectFile(
+                "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs");
+
+            StringAssert.Contains(
+                "source.ApplyConservativeObserverCulling &&",
+                text,
+                "Observerカリングの適用条件が見つかりません。");
+            StringAssert.Contains(
+                "camera.cameraType != CameraType.SceneView",
+                text,
+                "Scene View Observerをfail-openにする条件がありません。");
+            StringAssert.Contains(
+                "RestoreCullingMatrix(camera);",
+                text,
+                "Scene View Observerで前フレームのcullingMatrixを復元する経路がありません。");
+        }
+
+        [Test]
+        public void PlanetCameraTour_ClearsSoloCameraAndProtectsTargetDistance()
+        {
+            string text = ReadProjectFile(
+                "Assets/_Project/DemoPlanetCameraTourController.cs");
+
+            StringAssert.Contains("CinemachineCore.SoloCamera = null;", text,
+                "Timeline編集プレビューのSoloCameraがランタイムツアーへ残っています。");
+            StringAssert.Contains("EnsureCameraOutsideTarget(target, candidates[0]);", text,
+                "Sunプレハブ内カメラが対象メッシュ内部に残る回帰防止がありません。");
         }
 
         private static string ReadProjectFile(string logicalPath)

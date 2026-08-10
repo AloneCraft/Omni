@@ -27,8 +27,9 @@ namespace ScaleSpace.Render
         public readonly bool ApplyCullingMatrixOverride;
         public readonly bool ApplyConservativeObserverCulling;
         /// <summary>
-        /// Scene Viewの標準Shadingプロキシ用に通常視錘台を含めるかどうかです。
-        /// 外部Observerではfalseにして余分なRenderer候補を抑えます。
+        /// Observerカリングを使う場合に通常視錘台も含めるかどうかです。
+        /// 外部Observerではfalseにして余分なRenderer候補を抑えます。Scene Viewの基準カメラ
+        /// 比較ではObserverカリング自体を無効化するため、この値は描画に影響しません。
         /// </summary>
         public readonly bool IncludeUnwarpedCullingVolume;
         public readonly bool ApplyShellCulling;
@@ -73,14 +74,15 @@ namespace ScaleSpace.Render
         }
 
         /// <summary>
-        /// 基準カメラを切り替えて別カメラの <see cref="RadialCamera"/> を借りる経路です
-        /// （外部観察カメラ、Scene View の「基準カメラ」選択など）。位置が一致する場合は
-        /// Ownerと同じnear/far補正を使い、異なる場合は保守的な逆写像ボリュームを使います。
+        /// 基準カメラを切り替えて別カメラの <see cref="RadialCamera"/> を借りる経路です。
+        /// 外部観察カメラでは位置が一致する場合にOwnerと同じnear/far補正を使い、異なる場合は
+        /// 保守的な逆写像ボリュームを使います。Scene Viewの基準カメラ比較では、描画欠落を
+        /// 避けるためRenderSystem側がObserverカリングをfail-openへ切り替えます。
         /// シェルカリングは複数カメラへの影響を避けるためObserverでは適用しません。
         /// </summary>
         /// <param name="includeUnwarpedCullingVolume">
         /// 通常の非ワープ視錘台も保守的なカリング範囲へ含めるかどうかです。
-        /// Scene Viewの標準Shadingプロキシではtrue、外部Observerではfalseにします。
+        /// Scene View比較用の通常視錘台を含める値としてtrue、外部Observerではfalseにします。
         /// </param>
         public static RadialWarpSource Observer(
             RadialCamera driver,

@@ -44,9 +44,9 @@ namespace Omni.Editor.SceneViewRadial
 
             if (state.UseGameCameraAsWarpCenter)
             {
-                // 基準カメラの RadialCamera を返す。Scene View比較では標準Shading用
-                // プロキシも同じ画面に表示するため、通常視錘台とRadial逆写像範囲の
-                // 和集合を使う。シェルカリングは外部Observerと同じ理由でスキップする。
+                // 基準カメラの RadialCamera を返します。Scene View比較ではRadial Shadingの
+                // 実物URP Rendererを表示するため、RenderSystem側でObserverカリングをfail-open
+                // にします。シェルカリングは外部Observerと同じ理由でスキップします。
                 Camera warpCam = state.WarpCameraOverride;
                 if (warpCam != null && warpCam.TryGetComponent(out RadialCamera overrideDriver) && overrideDriver.enabled)
                     return RadialWarpSource.Observer(

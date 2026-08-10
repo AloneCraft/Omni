@@ -8,8 +8,8 @@ namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
     /// 基準カメラを描画カメラと別にしたObserver経路のカリング回帰テストです。
-    /// Scene ViewのRadial比較表示と、実行中の外部観察カメラが同じ保守的な
-    /// cullingMatrix方針を使うことを保証します。
+    /// 実行中の外部観察カメラは保守的なcullingMatrixを使い、Scene Viewの比較表示は
+    /// RenderSystem側でfail-openへ切り替えられることを保証します。
     /// </summary>
     [TestFixture]
     public sealed class RadialObserverCullingTests
