@@ -1183,6 +1183,13 @@ namespace ScaleSpace.Render
         /// 描画カメラとワープ中心が異なるObserver用の保守的なカリング行列を構築します。
         /// Radialは非線形のため、取りこぼしゼロを優先したボリュームを使用します。
         /// </summary>
+        /// <remarks>
+        /// <see cref="RadialObserverCulling.TryBuildCullingMatrix"/> は、描画カメラの視錐台を
+        /// 包む球と三角不等式から安全な上限を導く設計になっており、描画カメラ（Scene View含む）が
+        /// driverからどれだけ離れていても数学的に安全です（詳細は同メソッドのremarks参照）。
+        /// そのため Scene View を特別扱いする必要はありません。GPU/シェーダー側には触れず、
+        /// カメラ1台につき1回のCPU計算のみで済みます。
+        /// </remarks>
         private static void UpdateObserverCullingMatrix(
             Camera camera,
             RadialCamera driver,
@@ -1381,7 +1388,14 @@ namespace ScaleSpace.Render
             if (driver.TryGetComponent(out LogicalTransform logicalTransform) &&
                 logicalTransform.TryGetWorldLogical(out double3 logical, out quaternion _, out double _))
             {
-                double3 renderSpace = LogicalFloatOrigin.LogicalToUnity(logical);
+                // LogicalFloatOrigin.LogicalToUnity(logical)（= logical - Origin の無条件減算）を
+                // 直接使わないこと。SyncUnityTransformが実際にdriver.transform.positionへ書き込む式
+                // （LogicalTransform.RenderOrigin）は、通常のEdit Modeでは Origin を無視して0を使う
+                // ガード付きです。ここが無条件減算のままだと、Edit ModeでOriginが非ゼロのまま
+                // 残っている間（Playで一度でもリベースを動かしてStopした場合）、Wireframe表示
+                // （transform.positionを直接参照）とShading表示（本メソッド経由）が別々の中心で
+                // ワープし、Shading側だけが実際のカメラ視錐台の外へ飛ぶ回帰を招きます。
+                double3 renderSpace = logical - LogicalFloatOriginRebaseSystem.CurrentRenderOrigin;
                 hi = new Vector3((float)renderSpace.x, (float)renderSpace.y, (float)renderSpace.z);
                 double3 residual = renderSpace - new double3(hi.x, hi.y, hi.z);
                 lo = new Vector3((float)residual.x, (float)residual.y, (float)residual.z);

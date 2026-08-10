@@ -71,6 +71,32 @@ namespace Omni
         /// </summary>
         public static Func<bool> EditModeRebaseArmed { get; set; }
 
+        /// <summary>
+        /// 現在有効な描画時オフセットです。Play中、またはEdit Modeでリベースが武装されている間は
+        /// <see cref="LogicalFloatOrigin.Origin"/>、それ以外（通常のEdit Mode）は
+        /// <see cref="double3.zero"/> を返します。
+        /// <para>
+        /// <see cref="LogicalTransform.SyncUnityTransform"/> が書き込むUnity座標と、それを読む
+        /// 全ての箇所（GPUワープ中心の解決等）が同じ値を参照するための単一の真実の情報源です。
+        /// 以前はこの三項式が呼び出し側ごとに個別に書かれており（<c>LogicalTransform.RenderOrigin</c>
+        /// と <c>RadialGlobalRenderSystem.ResolveWarpCenterHiLo</c>）、後者がガードを持たないまま
+        /// 無条件で <see cref="LogicalFloatOrigin.Origin"/> を減算していたため、Edit Modeで
+        /// <c>Origin</c> が非ゼロのまま残っている間、Wireframe表示（<c>transform.position</c>を
+        /// 直接参照）とShading表示（本プロパティ経由のはずが実際は無条件減算）が別々の中心で
+        /// ワープし、Shading側だけが実際のカメラ視錐台の外へ飛ぶ回帰が起きていました。
+        /// </para>
+        /// </summary>
+        public static double3 CurrentRenderOrigin =>
+            IsRenderOriginArmed ? LogicalFloatOrigin.Origin : double3.zero;
+
+        /// <summary>
+        /// Play中、またはEdit Modeでリベースが武装されている間だけtrueです。
+        /// <see cref="CurrentRenderOrigin"/> と <see cref="OnOriginChanged"/> の両方が同じ条件を
+        /// 参照するための単一の真実の情報源です。
+        /// </summary>
+        private static bool IsRenderOriginArmed =>
+            Application.isPlaying || (EditModeRebaseArmed?.Invoke() ?? false);
+
         /// <summary>シフト対象のルート一覧（収集結果）です。</summary>
         private static readonly List<Transform> s_Roots = new();
 
@@ -445,7 +471,7 @@ namespace Omni
             // Edit Mode は既定で封じます（クラス doc の「データ消失」参照）。EditModeRebaseArmed が
             // true を返す間（Editor Guard 購読中、または保存・リロード等の境界で強制許可された間）だけ
             // 通します。
-            if (!Application.isPlaying && !(EditModeRebaseArmed?.Invoke() ?? false))
+            if (!IsRenderOriginArmed)
             {
                 return;
             }

@@ -63,6 +63,51 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(settings.TryMapDistance(1.0, out _), Is.True);
         }
 
+        /// <summary>
+        /// ワープ中心（driverの位置＝ボリュームの幾何学的中心）自身は、どんな設定でも
+        /// 必ずカリングボリューム内に無ければならないという最小不変条件です。
+        /// </summary>
+        /// <remarks>
+        /// Unityのカメラ空間はOpenGL規約で「前方が-Z」ですが、view行列を
+        /// <c>Matrix4x4.TRS(...).inverse</c>で組むと「前方が+Z」のままになります
+        /// （回転の逆は転置なだけでZ軸の向きは反転しないため）。この反転を挟まずに
+        /// <c>Matrix4x4.Ortho</c>（-Z前方を前提）と組み合わせると、生成されるボリュームが
+        /// <c>center - 2*extent*forward</c>付近へまるごとずれ、driver自身も含めてほぼ全てが
+        /// カリングされます。これは実際に Scene View で Shading 表示が全消えする回帰として
+        /// 顕在化しました。<c>ObserverCullingMatrix_ContainsInverseMappedFrustumCorners</c>等の
+        /// 既存テストは、たまたま driver からある程度離れた点だけを検証していたため、
+        /// このシフトを検出できていませんでした。
+        /// </remarks>
+        [Test]
+        public void ObserverCullingMatrix_ContainsWarpCenterItself()
+        {
+            Camera renderCamera = CreateCamera(new Vector3(4f, 2f, -3f));
+            renderCamera.transform.rotation = Quaternion.Euler(17f, 28f, 0f);
+            RadialCamera driver = CreateDriver(new Vector3(-80f, 25f, 120f));
+
+            Assert.That(
+                RadialObserverCulling.TryBuildCullingMatrix(
+                    renderCamera, driver, includeUnwarpedCullingVolume: true,
+                    out Matrix4x4 observerMatrix),
+                Is.True);
+
+            Plane[] planes = GeometryUtility.CalculateFrustumPlanes(observerMatrix);
+            Assert.That(
+                GeometryUtility.TestPlanesAABB(
+                    planes, new Bounds(driver.transform.position, Vector3.zero)),
+                Is.True,
+                "ワープ中心自身がカリングボリューム外になっている（view行列のZ反転漏れ）。");
+
+            // fail-open行列も同じBuildBoxCullingMatrixを経由するので併せて検証する。
+            Plane[] failOpenPlanes = GeometryUtility.CalculateFrustumPlanes(
+                RadialObserverCulling.BuildFailOpenCullingMatrix(renderCamera, driver));
+            Assert.That(
+                GeometryUtility.TestPlanesAABB(
+                    failOpenPlanes, new Bounds(driver.transform.position, Vector3.zero)),
+                Is.True,
+                "fail-open行列でもワープ中心が落ちている。");
+        }
+
         [Test]
         public void ObserverCullingMatrix_ContainsInverseMappedFrustumCorners()
         {

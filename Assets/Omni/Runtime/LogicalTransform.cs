@@ -546,14 +546,13 @@ namespace Omni
         /// Transform書き込みに使うOriginです。Play中は通常通り<see cref="LogicalFloatOrigin.Origin"/>を
         /// 差し引きます。Edit Mode中は既定では「論理値をそのままTransformへ書く」という
         /// 直感的な編集体験のため0を返しますが、<see cref="LogicalFloatOriginRebaseSystem.EditModeRebaseArmed"/>
-        /// が許可している間（Editor Guard 購読中）は Play 中と同じ扱いにします。ここを
-        /// <see cref="LogicalFloatOriginRebaseSystem.OnOriginChanged"/>のガードと揃えないと、
-        /// 素のTransformだけシフトされて LogicalTransform は絶対値を書き続け、世界が分裂します。
+        /// が許可している間（Editor Guard 購読中）は Play 中と同じ扱いにします。
+        /// <see cref="LogicalFloatOriginRebaseSystem.CurrentRenderOrigin"/> へ委譲することで、
+        /// このガードを読む全ての箇所（<see cref="LogicalFloatOriginRebaseSystem.OnOriginChanged"/>、
+        /// GPUワープ中心の解決等）と単一の情報源を共有します。以前は同じ三項式が呼び出し側ごとに
+        /// 個別に書かれており、片方だけガードを持たない回帰を招きました。
         /// </summary>
-        private static double3 RenderOrigin =>
-            Application.isPlaying || (LogicalFloatOriginRebaseSystem.EditModeRebaseArmed?.Invoke() ?? false)
-                ? LogicalFloatOrigin.Origin
-                : double3.zero;
+        private static double3 RenderOrigin => LogicalFloatOriginRebaseSystem.CurrentRenderOrigin;
 
         /// <summary>
         /// 論理ワールド姿勢から、Float Originを差し引いた描画位置をUnity Transformへ書き出します。
@@ -631,7 +630,7 @@ namespace Omni
             }
 
             // Float Origin を適用し、描画位置をUnity原点近傍へシフトします。
-            double3 renderPos = anchorWorld + mapped - LogicalFloatOrigin.Origin;
+            double3 renderPos = anchorWorld + mapped - RenderOrigin;
             double renderScale = worldScale * scaleFactor;
 
             transform.SetPositionAndRotation(

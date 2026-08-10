@@ -36,6 +36,31 @@ namespace ScaleSpace.Render
         /// </param>
         /// <param name="cullingMatrix">作成した保守的なカリング行列。</param>
         /// <returns>有効なObserver行列を作れた場合はtrue。</returns>
+        /// <remarks>
+        /// <para>
+        /// <b>設計方針（三角不等式による安全な上限）。</b>
+        /// 描画カメラの視錐台 F は8個のコーナーの凸包です。球（球は凸集合）は「コーナー全てを
+        /// 含む」だけで自動的に F 全体を含むため、コーナーを包む1つの球（中心 <c>Cf</c>、半径
+        /// <c>Rf</c>）さえ求めれば十分です。F 内の任意の点 p について、三角不等式から
+        /// <c>|p-driver| &lt;= |p-Cf| + |Cf-driver| &lt;= Rf + |Cf-driver|</c> が必ず成り立ちます。
+        /// つまり <c>tMax = |Cf-driver| + Rf</c> は「F内のどの点であっても、driverからの距離は
+        /// tMax を超えない」という保証付きの上限です。
+        /// </para>
+        /// <para>
+        /// これを1回だけ逆写像（<see cref="RadialSettings.TryUnmapDistance"/>）すれば、
+        /// 「ワープ後に F 内へ現れうる実距離の上限」が求まります。<c>unmap</c> は単調増加なので
+        /// <c>max_i(unmap(d_i)) == unmap(max_i(d_i))</c> が成り立ち、逆写像を先に1回行っても
+        /// コーナーごとに行っても数学的に同じ結果になります。旧実装はコーナーごとに8回
+        /// 逆写像していましたが、球1個・逆写像1回の方が同じ安全性を数値的に単純な計算で
+        /// 保証できます（本メソッドはドライバが描画カメラから大きく離れる Scene View で
+        /// シーン全体を誤ってカリングする不具合を修正するために書き直されました）。
+        /// </para>
+        /// <para>
+        /// GPU/シェーダー側は一切変更しません。<see cref="Camera.cullingMatrix"/> は
+        /// CPU 側の可視判定にのみ使われる行列で、この計算はカメラ1台につき1回（対象
+        /// Renderer 数に依存しない O(1)）だけ実行されます。
+        /// </para>
+        /// </remarks>
         internal static bool TryBuildCullingMatrix(
             Camera renderCamera,
             RadialCamera driver,
@@ -58,58 +83,46 @@ namespace ScaleSpace.Render
                 return false;
             }
 
-            RadialSettings settings = RadialSettings.FromDriver(driver);
-            double maximumSourceDistance = 0.0;
-            float[] depths = { renderCamera.nearClipPlane, renderCamera.farClipPlane };
-
-            for (int depthIndex = 0; depthIndex < depths.Length; depthIndex++)
+            if (!TryComputeFrustumBoundingSphere(
+                    renderCamera, out Vector3 sphereCenter, out double sphereRadius))
             {
-                float depth = depths[depthIndex];
-                for (int y = 0; y <= 1; y++)
+                return false;
+            }
+
+            double distDriverToSphere = SafeDistance(sphereCenter, warpCenter);
+            if (!IsFinite(distDriverToSphere))
+            {
+                return false;
+            }
+
+            // 三角不等式による安全な上限（上のremarks参照）。F内の任意の点のdriverからの
+            // 実距離は、これを超えません。
+            double maxRealDistanceInFrustum = distDriverToSphere + sphereRadius;
+            if (!IsFinite(maxRealDistanceInFrustum))
+            {
+                return false;
+            }
+
+            double maximumSourceDistance = 0.0;
+
+            if (includeUnwarpedCullingVolume)
+            {
+                // ワープ前の実座標がそのままF内に現れる可能性（Standard=Shadingプロキシ等）。
+                maximumSourceDistance = Math.Max(maximumSourceDistance, maxRealDistanceInFrustum);
+            }
+
+            // ワープ後にF内へ現れうる実距離の上限。maxRealDistanceInFrustumを「安全側に
+            // 見積もったワープ後距離」とみなし、逆写像で実距離へ戻します。
+            if (maxRealDistanceInFrustum > 0.0)
+            {
+                if (!RadialSettings.FromDriver(driver).TryUnmapDistance(
+                        maxRealDistanceInFrustum, out double unmappedMax) ||
+                    !IsFinite(unmappedMax) || unmappedMax < 0.0)
                 {
-                    for (int x = 0; x <= 1; x++)
-                    {
-                        Vector3 mappedWorld = renderCamera.ViewportToWorldPoint(
-                            new Vector3(x, y, depth));
-                        if (!IsFinite(mappedWorld))
-                        {
-                            return false;
-                        }
-
-                        if (includeUnwarpedCullingVolume)
-                        {
-                            double unwarpedDistance = SafeDistance(mappedWorld, warpCenter);
-                            if (!IsFinite(unwarpedDistance))
-                            {
-                                return false;
-                            }
-
-                            maximumSourceDistance = Math.Max(
-                                maximumSourceDistance, unwarpedDistance);
-                        }
-
-                        double mappedDistance = SafeDistance(mappedWorld, warpCenter);
-                        if (!IsFinite(mappedDistance))
-                        {
-                            return false;
-                        }
-
-                        double sourceDistance = 0.0;
-                        if (mappedDistance > 0.0 &&
-                            !settings.TryUnmapDistance(mappedDistance, out sourceDistance))
-                        {
-                            return false;
-                        }
-
-                        if (!IsFinite(sourceDistance) || sourceDistance < 0.0)
-                        {
-                            return false;
-                        }
-
-                        maximumSourceDistance = Math.Max(
-                            maximumSourceDistance, sourceDistance);
-                    }
+                    return false;
                 }
+
+                maximumSourceDistance = Math.Max(maximumSourceDistance, unmappedMax);
             }
 
             if (!IsFinite(maximumSourceDistance))
@@ -128,6 +141,61 @@ namespace ScaleSpace.Render
 
             cullingMatrix = BuildBoxCullingMatrix(renderCamera, warpCenter, extent);
             return IsFinite(cullingMatrix);
+        }
+
+        /// <summary>
+        /// 描画カメラの視錐台（8コーナー）を包む球を、重心＋最大距離の方式で求めます。
+        /// </summary>
+        /// <remarks>
+        /// 球は凸集合なので、8コーナー全てを含む球は自動的に視錐台全体（8コーナーの凸包）を
+        /// 含みます。重心を中心に取り、最遠コーナーまでの距離を半径にするだけで、
+        /// 最小包含球ではありませんが「全コーナーを含む」という必要十分な性質は保証されます。
+        /// </remarks>
+        private static bool TryComputeFrustumBoundingSphere(
+            Camera renderCamera, out Vector3 center, out double radius)
+        {
+            center = default;
+            radius = default;
+
+            Span<Vector3> corners = stackalloc Vector3[8];
+            Vector3 sum = Vector3.zero;
+            float[] depths = { renderCamera.nearClipPlane, renderCamera.farClipPlane };
+            int index = 0;
+
+            for (int depthIndex = 0; depthIndex < depths.Length; depthIndex++)
+            {
+                float depth = depths[depthIndex];
+                for (int y = 0; y <= 1; y++)
+                {
+                    for (int x = 0; x <= 1; x++)
+                    {
+                        Vector3 corner = renderCamera.ViewportToWorldPoint(
+                            new Vector3(x, y, depth));
+                        if (!IsFinite(corner))
+                        {
+                            return false;
+                        }
+
+                        corners[index++] = corner;
+                        sum += corner;
+                    }
+                }
+            }
+
+            center = sum / corners.Length;
+
+            double maxDistance = 0.0;
+            for (int i = 0; i < corners.Length; i++)
+            {
+                double distance = SafeDistance(corners[i], center);
+                if (distance > maxDistance)
+                {
+                    maxDistance = distance;
+                }
+            }
+
+            radius = maxDistance;
+            return IsFinite(center) && IsFinite(radius);
         }
 
         /// <summary>
@@ -187,8 +255,17 @@ namespace ScaleSpace.Render
         {
             Vector3 forward = rotation * Vector3.forward;
             Vector3 virtualCameraPosition = center - (forward * extent);
-            Matrix4x4 virtualWorldToCamera = Matrix4x4.TRS(
-                virtualCameraPosition, rotation, Vector3.one).inverse;
+
+            // Unity のカメラ空間は OpenGL 規約で「前方が -Z」だが、TRS(...).inverse が返す
+            // world→local 変換は「前方が +Z」のまま（回転行列の逆は転置なだけでZ軸の向きは
+            // 反転しない）。Matrix4x4.Ortho は前者（-Z前方）を前提にしているため、この
+            // 反転を挟まないと center が z_clip の範囲外に落ち、意図したボリュームの中身が
+            // 丸ごとカリングされる（camera.worldToCameraMatrix が内部で行っているのと同じ
+            // 変換。実際にScene ViewでShading表示が全消えする回帰として顕在化した）。
+            Matrix4x4 virtualWorldToCamera =
+                Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
+                Matrix4x4.TRS(virtualCameraPosition, rotation, Vector3.one).inverse;
+
             Matrix4x4 orthographicProjection = Matrix4x4.Ortho(
                 -extent, extent, -extent, extent, 0.0f, extent * 2.0f);
             return orthographicProjection * virtualWorldToCamera;

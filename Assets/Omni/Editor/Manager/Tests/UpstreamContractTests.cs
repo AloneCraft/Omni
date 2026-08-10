@@ -139,14 +139,12 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Scene View の Observer 経路が、標準カリングへ戻らず Observer カリングを使う契約です。
+        /// Scene View の Observer 経路が、標準カリングへ戻らず Observer 用の分岐を使う契約です。
         /// </summary>
         /// <remarks>
         /// 標準カリングは<b>ワープ前の実座標</b>を描画カメラ自身の錐台と比べますが、実際の描画は
         /// <b>ワープ後の座標</b>で行われます。Scene View をここで標準カリングへ戻すと判定と描画が
         /// 食い違い、「視点を少し回すまでオブジェクトが出てこない」取りこぼしになります。
-        /// includeUnwarpedCullingVolume 付きの Observer カリングは非ワープ錐台も和集合へ含む
-        /// fail-open なので、標準カリングより落とす対象が必ず少なくなります。
         /// </remarks>
         [Test]
         public void SceneViewObserver_UsesConservativeCulling()
@@ -167,6 +165,37 @@ namespace Omni.Editor.Manager.Tests
                 "source.IncludeUnwarpedCullingVolume",
                 text,
                 "非ワープ錐台を含むfail-openなObserverカリングを渡していません。");
+            StringAssert.DoesNotContain(
+                "camera.cameraType == CameraType.SceneView",
+                text,
+                "UpdateObserverCullingMatrixにScene View専用の特別扱いが残っています" +
+                "（TryBuildCullingMatrixはdriverの位置に関わらず安全な設計になったため不要）。");
+        }
+
+        /// <summary>
+        /// <see cref="RadialObserverCulling.TryBuildCullingMatrix"/> が、視錐台を包む球と
+        /// 三角不等式による安全な上限を使う設計になっている契約です。
+        /// </summary>
+        /// <remarks>
+        /// 旧実装はコーナーごとに「driverからの距離」を個別に逆写像しており、描画カメラが
+        /// driverから大きく離れる場合（Scene Viewの通常の使い方）にシーン全体を誤って
+        /// カリングする不具合が実測で確認された。三角不等式ベースの設計は描画カメラと
+        /// driverの位置関係に依存せず数学的に安全（詳細はTryBuildCullingMatrixのremarks参照）。
+        /// </remarks>
+        [Test]
+        public void RadialObserverCulling_UsesTriangleInequalityBound()
+        {
+            string text = ReadProjectFile(
+                "Assets/Omni/Runtime/Render/RadialObserverCulling.cs");
+
+            StringAssert.Contains(
+                "TryComputeFrustumBoundingSphere(",
+                text,
+                "視錐台を包む球の計算が見つかりません。");
+            StringAssert.Contains(
+                "double maxRealDistanceInFrustum = distDriverToSphere + sphereRadius;",
+                text,
+                "三角不等式による安全な上限（球の中心とdriverの距離＋半径）が見つかりません。");
         }
 
         [Test]
