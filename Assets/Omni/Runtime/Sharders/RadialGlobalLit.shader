@@ -127,11 +127,6 @@ Shader "Omni/RadialGlobalLit"
                 float3 normalWS   : TEXCOORD2;
                 float4 tangentWS  : TEXCOORD3;
                 float2 lightmapUV : TEXCOORD4;
-                // ワープ前の実ワールド座標。反射プローブのボックス投影・追加ライトの距離減衰・
-                // Forward+ の z スライス選択など、実際の3D位置を必要とするライティング計算専用。
-                // ラスタライズ用の positionCS / シャドウ座標は引き続き warpedWS を使う
-                // （ShadowCasterパスも同じワープ中心を使うため、ワープ済み同士で辻褄が合う）。
-                float3 positionRealWS : TEXCOORD5;
             };
 
             Varyings LitPassVertex(Attributes input)
@@ -145,7 +140,6 @@ Shader "Omni/RadialGlobalLit"
                 float3 warpedWS = SCALESPACE_RADIAL_WARP_WORLD(positionWS);
 
                 output.positionWS = warpedWS;
-                output.positionRealWS = positionWS;
                 output.positionCS = TransformWorldToHClip(warpedWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz), input.tangentOS.w);
@@ -196,12 +190,9 @@ Shader "Omni/RadialGlobalLit"
                 #endif
 
                 InputData inputData = (InputData)0;
-                // 反射プローブのボックス投影・追加ライトの距離減衰・Forward+のzスライス選択は
-                // 実際の3D位置を前提とするため、ワープ後ではなく実positionWSを渡す。
-                // viewDirectionWSはワープが方向（カメラからのレイの角度）を保つ性質上、
-                // ワープ前後どちらのpositionWSから計算しても同じ値になるため、
-                // positionCSの元になったwarpedWSベースのままで問題ない。
-                inputData.positionWS = input.positionRealWS;
+                // PBR の位置・視線方向・影座標は、画面へ実際に出したワープ後座標で統一する。
+                // これは 301a843 以前の挙動であり、床のライト／影が欠落する回帰を防ぐ。
+                inputData.positionWS = input.positionWS;
                 inputData.normalWS = normalWS;
                 inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);

@@ -92,7 +92,7 @@ namespace Omni.Bake
         /// <summary>
         /// 反射プローブのボックス投影がワープ後座標を使った場合に生じ得た誤差の見積り
         /// （描画単位。MaxDistanceFromRegion での mapped(d)-d）。診断・検証用の情報値であり、
-        /// ランタイムのライティング自体はシェーダー側の実positionWS化で解決済みです。
+        /// ランタイムの PBR ライティング座標そのものを変更する値ではありません。
         /// </summary>
         public float BoxProjectionError;
 

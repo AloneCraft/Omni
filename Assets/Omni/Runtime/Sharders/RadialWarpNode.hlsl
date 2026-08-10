@@ -12,15 +12,10 @@
 // アセット全件を「未注入」に戻してから再注入する移行処理が別途必要です。
 //
 // ── なぜ「頂点を動かす」のをやめたか ────────────────────────────────
-// 以前はここでオブジェクト空間の頂点位置そのものをワープ後の位置へ書き換えていました。
-// するとその後 URP が「動かした位置」で GetVertexPositionInputs を呼ぶため、
-// positionWS までワープ後になり、反射プローブのボックス投影・追加ライトの距離減衰・
-// Forward+ の z スライス選択が「実在しない位置」で評価されていました。
-// 手書き .shader 経路（RadialVertexInject.hlsl）は同じ問題をマクロ乗っ取りで解決済みで、
-// ShaderGraph 側だけが取り残されていたことになります。
-//
-// 現在は<b>頂点位置を一切動かしません</b>。ワープは RadialVertexHooks.hlsl の
-// マクロ乗っ取りが positionCS / positionVS だけに効かせます。両経路で実装は同一です。
+// ここではオブジェクト空間の頂点位置そのものを変更しません。RadialVertexHooks.hlsl が
+// positionWS / positionVS / positionCS をワープ後座標で統一し、PBR ライティングと表示位置を
+// 同じ空間で評価します。手書き .shader 経路とも同じ契約ですが、ShaderGraph の
+// TransformWorldToHClip は positionWS が既にワープ済みなので素通しにします。
 //
 // ── include 位置が正しいことの根拠 ──────────────────────────────────
 // Custom Function（File モード）の include は URP の ShaderPass.template の
@@ -117,6 +112,8 @@ void RadialWarpVertex_float(
         _RadialGlobal_Mode, _RadialGlobal_LinearRadius, \
         _RadialGlobal_Log2ViewScale)
 
+#define OMNI_RADIAL_SHADERGRAPH_PATH 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
+#undef OMNI_RADIAL_SHADERGRAPH_PATH
 
 #endif // SCALESPACE_RADIAL_WARP_NODE_INCLUDED

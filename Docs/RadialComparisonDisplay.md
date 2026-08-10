@@ -32,31 +32,27 @@ GameObject（GPUが実際にワープしている本体）を指す。
 | Standard | Radial | 実物 | Standard側の表示 | Radial側の表示 |
 |---|---|---|---|---|
 | None | None | 表示 | なし | なし |
-| Wireframe | None | **隠す** | ワープ前の輪郭（水色）をGPU直描き | なし |
-| None | Wireframe | **隠す** | なし | ワープ後の輪郭（オレンジ）をGPU直描き |
-| Shading | None | **隠す** | ワープ前のプロキシ（元Meshそのまま参照） | なし |
-| None | Shading | **表示のまま**（プロキシは作らない） | なし | 実物＝Radial表示そのもの |
-| Wireframe | Shading | **表示のまま** | 輪郭のみ | 実物＝Radial表示 |
+| Wireframe | None | **隠す** | ワープ前の輪郭（水色）をGPU即時描画 | なし |
+| None | Wireframe | **隠す** | なし | ワープ後の輪郭（オレンジ）をGPU即時描画 |
+| Shading | None | **隠す** | ワープ前のURP/LitをGPU即時描画 | なし |
+| None | Shading | **隠す** | なし | 元のRadialマテリアルをGPU即時描画 |
+| Wireframe | Shading | **隠す** | 輪郭をGPU即時描画 | RadialマテリアルをGPU即時描画 |
 
-**実物を隠すかどうかを決める唯一の条件は `RadialDisplayMode != Shading` である。**
-Standard側の設定値は隠蔽判定に一切関与しない（`SyncSceneViewHiding`が見るのは
-`state.RadialDisplayMode`だけ）。
+**実物を隠す条件は `StandardDisplayMode != None || RadialDisplayMode != None` である。**
+両方を `None` に戻すと実物を復元する（接続線だけを有効にした場合も実物は表示）。
+Game Viewの通常Rendererには影響しない。
 
 ---
 
 ## 壊してはいけない不変条件
 
-1. **`Radial = Shading` はプロキシを作らない。**
-   GPUが描く実物そのものがRadial表示なので、プロキシを足すと同じ絵を2枚重ねることになる。
-   `DrawSide`の`case Shading`で`side != MeshSide.Radial`のときだけ`UpdateProxy`を呼んでいる箇所。
+1. **Shading本体はプロキシGameObjectを作らず、GPU即時描画する。**
+   Standard側はURP/Litのプレビュー材、Radial側は元マテリアルの複製へRadialパラメータを設定し、
+   `Graphics.DrawMeshNow`で元Meshを描く。これによりScene Viewの通常カメラ描画・カリングに依存しない。
 
-2. **実物の隠蔽は`RadialDisplayMode != Shading`で決まり、描画を打ち切る早期returnの経路でも
-   維持され続ける。**
-   `Radial = None`は「実物を隠せ」という表示指定そのものなので、「描くものが無いから」といって
-   隠蔽まで戻すと指定を無視して実物が出てくる。このため後始末が2系統ある:
-   - `RemoveAllProxiesOnly()` — プロキシだけ破棄、**隠蔽は維持**（「描くものが無い」経路用）
-   - `RemoveAllProxiesAndRestoreRenderers()` — 隠蔽も戻す（モードから完全に抜けるとき専用）
-   新しい早期returnを追加するときは、必ずどちらかを通すこと。
+2. **実物の隠蔽はStandard/Radialのいずれかが有効な間だけ行い、両方Noneで復元する。**
+   比較用のGPU即時描画と通常Rendererを重ねないための隠蔽であり、Game Viewには漏れない。
+   早期returnでも `SyncSceneViewHiding` を先に通し、プロキシだけを破棄する。
 
 3. **隠蔽は`SceneVisibilityManager`を使い、`Renderer.forceRenderingOff`は使わない。**
    後者はカメラごとにスコープされない共有フラグで、Scene View用の隠蔽がGame Viewの影の
@@ -68,13 +64,11 @@ Standard側の設定値は隠蔽判定に一切関与しない（`SyncSceneViewH
    `.TerrainTargets`である。** 選択は「選択中の輪郭を光らせる」「Connection Wireを選択中だけに
    絞る」「Standard/Radialが両方Noneのとき接続線だけ描くかどうかの判定」の3箇所にしか使わない。
 
-5. **Wireframe表示とStandard=ShadingはCPU側で頂点ワープ・頂点コピーを行わない。**
-   元のMesh・元のTransformをそのまま`Graphics.DrawMeshNow`／`MeshFilter.sharedMesh`へ渡す。
-   Radial側のWireframeは`Hidden/Omni/RadialWireDebug`シェーダー（`RadialWarp.hlsl`をGPU頂点
-   シェーダーで直接呼ぶ）でワープする。CPU側の頂点ワープ（`FillVertexPairs`、倍精度の
-   `curve.TryMap`）が必要なのは、**選択中オブジェクトのShading輪郭表示とConnection Wireだけ**
-   （`TryDrawTarget`の`needsVertexData`）。ここを条件外で毎フレーム全対象に対して行うと、
-   回帰4と同じ症状（操作中のフレームレート低下）が再発する。
+5. **WireframeとShading本体はCPU側で頂点ワープ・頂点コピーを行わない。**
+   元のMesh・元のTransformをそのまま`Graphics.DrawMeshNow`へ渡す。Wireframeは専用シェーダー、
+   Shadingはプレビュー材の頂点シェーダーでGPU描画する。CPU側の頂点ワープ（`FillVertexPairs`、
+   倍精度の`curve.TryMap`）が必要なのは、**選択中オブジェクトの補助輪郭表示とConnection Wireだけ**
+   （`TryDrawTarget`の`needsVertexData`）。ここを全対象へ拡張すると回帰4と同じフレームレート低下が再発する。
 
 6. **`SkinnedMeshRenderer`など`MeshFilter`/`sharedMesh`を持たない対象は、
    描画側（`TryGetTarget`）と隠蔽側（`SyncSceneViewHiding`）で**同じ条件**で除外すること。**
@@ -114,10 +108,9 @@ Standard側の設定値は隠蔽判定に一切関与しない（`SyncSceneViewH
 シーン（Oasis/Garden等）を開く。
 
 1. 何も選択していない状態でStandard=Wireframe → **選択と無関係に**全Radial対象が描かれる。
-2. Standard=Wireframe, Radial=None → 実物のシェーディングが消え、ワイヤーフレームだけ残る。
-3. Standard=None, Radial=Shading → 実物がそのまま見える（プロキシなし、二重描画なし）。
-4. 両方Noneに戻す → 画面から対象が消える（`Radial=None`は隠す指定なので実物は隠れたまま）。
-   基準カメラを「シーンビュー(放射)」に戻すと隠蔽が解除される。
+2. Standard=Wireframe, Radial=None → 実物のシェーディングが消え、GPUワイヤーフレームだけ残る。
+3. Standard=None, Radial=Shading → RadialマテリアルのGPU即時シェーディングが表示される（二重描画なし）。
+4. 両方Noneに戻す → 通常Rendererの実物が復元される。接続線だけを有効にしても実物は表示される。
 5. Game Viewを確認 → 比較表示のON/OFFで見た目（特に影）が変化しない。
 6. 対象数の多いシーンでScene Viewをオービットしながら操作 → フレームレートが大きく落ちない。
 7. スクリプト編集でドメインリロードを発生させる → Scene Viewからオブジェクトが消えたままに

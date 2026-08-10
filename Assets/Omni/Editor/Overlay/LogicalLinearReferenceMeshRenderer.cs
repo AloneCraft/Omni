@@ -15,8 +15,8 @@ namespace Omni.Editor.Overlay
     /// Standard/Radial 比較表示レンダラー（System A: GPU頂点ワープ専用）。
     /// <para>
     /// Standard = ワープ前の本来の位置（Unity Transform そのまま）。
-    /// Radial   = ワープ後の位置（GPUと同じカーブを CPU で頂点ごとに適用）。
-    /// Radial 側が GPU の描く実物と重なること自体が、CPU/GPU の式が一致している検証になります。
+    /// Radial   = ワープ後の位置（GPU頂点シェーダーで適用）。
+    /// 比較用のShading/Wireframe本体はGPU即時描画で、実際のRadial描画と同じワープ経路を使います。
     /// </para>
     /// <para>
     /// <b>描画対象は「選択中のオブジェクト」ではなく、GPU が実際にワープしている全対象</b>
@@ -145,10 +145,9 @@ namespace Omni.Editor.Overlay
         private static readonly HashSet<GameObject> s_SelectedObjects = new();
         private static readonly HashSet<GameObject> s_VertexLimitWarned = new();
 
-        // Shading 表示用の一時プロキシです。(対象GameObject, Standard/Radial) をキーに、
-        // モード変更・対象消失・アセンブリリロード前に必ず破棄します。
-        // Standard=Shading専用（Radial側は作りません）で、元Meshをそのまま参照するだけなので
-        // 内容ハッシュによる変更検知は不要です（UpdateProxy参照）。
+        // 旧バージョンで生成されたShadingプロキシの後始末用状態です。現在の比較表示本体は
+        // GPU即時描画（DrawShadingImmediate）でGameObjectを生成しませんが、モード変更や
+        // アセンブリリロード時に残存プロキシを安全に破棄できるよう辞書を保持します。
         private static readonly Dictionary<(GameObject Object, MeshSide Side), GameObject> s_Proxies = new();
         private static readonly HashSet<(GameObject Object, MeshSide Side)> s_TouchedThisFrame = new();
         private static readonly List<(GameObject Object, MeshSide Side)> s_StaleKeyBuffer = new();
@@ -304,23 +303,17 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            // 実物を隠すかどうかの判定は、描画を打ち切る経路でも必ず通す必要があるため
-            // ここへ集約します。System A では<b>実物の GPU 描画そのものが Radial 表示</b>
-            // なので、Radial = Shading のときだけ実物を見せます。Wireframe / None のときは
-            // 隠し、オーバーレイの線だけ（あるいは何も）出します。そうしないと
-            // 「None にしても Radial が消えない」「Wireframe にすると線とシェーディングが
-            // 重なる」という状態になります。
-            // 比較表示はすべて即時描画で完結させます。実物のRendererをScene Viewへ残すと、
-            // URPのカメラ描画順に依存して比較用Shadingと重なったり、前フレームの状態で消えたりするため、
-            // 表示モードを問わずScene View内では隠します（Game Viewには影響しません）。
-            SyncSceneViewHiding(hide: true);
-
             bool standardActive = state.StandardDisplayMode != OmniMeshDisplayMode.None;
             bool radialActive = state.RadialDisplayMode != OmniMeshDisplayMode.None;
+            // Standard/Radialの比較メッシュを即時描画する間だけ実物を隠します。
+            // 両方None（接続線だけを表示する場合を含む）では、Scene Viewの通常Rendererを
+            // 復元して、表示モード変更後に対象が消えたままにならないようにします。
+            bool comparisonMeshActive = standardActive || radialActive;
+            SyncSceneViewHiding(hide: comparisonMeshActive);
             if (!standardActive && !radialActive && !state.ConnectionWireEnabled)
             {
-                // 隠蔽は戻しません。Radial = None は「実物を隠す」という表示指定そのものなので、
-                // 描画を打ち切るからといって隠蔽まで戻すと指定を無視して実物が出てきます。
+                // SyncSceneViewHiding(false) により通常Rendererはすでに復元済みです。
+                // 比較用プロキシが残っていれば、それだけを破棄して早期終了します。
                 s_StatsValid = false;
                 RemoveAllProxiesOnly();
                 return;
@@ -837,9 +830,9 @@ namespace Omni.Editor.Overlay
         /// </summary>
         /// <remarks>
         /// <b>Unity Transform の位置がそのまま「ワープ前」の真の座標</b>です。
-        /// 「ワープ後」は GPU が使うのと同じカーブ（<see cref="RadialSettings.TryMap"/>）を
-        /// CPU で頂点ごとに適用して求めます。したがって Radial 側は GPU が描く実物と
-        /// 重なるはずで、重なること自体が CPU/GPU の式が一致している検証になります。
+        /// 選択中の補助輪郭とConnection Wireの対応点だけは、GPUワープと一致する検証用に
+        /// 同じカーブ（<see cref="RadialSettings.TryMap"/>）をCPUで頂点ごとに適用します。
+        /// Shading/Wireframe本体の描画はこの経路を通らず、GPU即時描画で行います。
         /// </remarks>
         private static void FillVertexPairs(
             in ComparisonTarget target, Vector3 warpCenter, in RadialSettings curve)
@@ -1333,8 +1326,9 @@ namespace Omni.Editor.Overlay
         // ── Shading プロキシ ──────────────────────────────────────────────
 
         /// <summary>
-        /// Standard=Shading 用のプロキシを更新します（Radial側は呼ばれません。
-        /// GPUが描く実物そのものがRadial表示のためプロキシを作らない設計です）。
+        /// 旧プロキシ経路のStandard=Shading用更新処理です。現在の比較表示本体は
+        /// DrawShadingImmediateへ移行しているため通常は呼ばれませんが、残存プロキシの
+        /// 後始末と互換性のため保持しています。
         /// </summary>
         /// <remarks>
         /// Standard側は「ワープ前の本来の位置」＝元の Transform そのままなので、
@@ -1405,12 +1399,12 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// プロキシ用の代替マテリアルを返します（元マテリアルごとに1回だけ生成）。
+        /// Standard側の即時Shading用URP/Litプレビュー材を返します（元マテリアルごとに1回だけ生成）。
         /// </summary>
         /// <remarks>
-        /// Radial シェーダーは登録済み Renderer 向けの GPU ワープを常に行うため、
-        /// プロキシへそのまま使うと<b>すでに CPU でワープした頂点をもう一度ワープ</b>します。
-        /// 代わりにプレーンな URP/Lit へ見た目に関わるプロパティだけをコピーします。
+        /// Radial シェーダーはGPUワープを行うため、Standard側のプレビューへそのまま使うと
+        /// ワープが混線します。代わりにプレーンなURP/Litへ見た目に関わるプロパティだけを
+        /// コピーし、ワープ前座標を即時描画します。
         /// </remarks>
         private static Material GetOrCreateProxyMaterial(Material source)
         {
@@ -1590,13 +1584,13 @@ namespace Omni.Editor.Overlay
         // ── Scene View 専用の隠蔽 ─────────────────────────────────────────
 
         /// <summary>
-        /// 実物を Scene View から隠すか戻すかを、いまの表示設定に合わせます。
+        /// 比較用メッシュの即時描画中だけ、実物を Scene View から隠します。
         /// </summary>
         /// <remarks>
         /// <para>
-        /// <b>実物の GPU 描画そのものが Radial 表示</b>なので、<c>Radial = Shading</c> の
-        /// ときは実物をそのまま見せます。<c>Wireframe</c> / <c>None</c> のときは実物を隠し、
-        /// オーバーレイの線だけ（あるいは何も）出します。
+        /// <c>Standard</c> または <c>Radial</c> が <c>None</c> 以外のときは、比較用の
+        /// GPU即時描画と通常Rendererが二重にならないよう実物を隠します。両方が <c>None</c>
+        /// に戻ると実物を復元します。比較表示はGame Viewには影響しません。
         /// </para>
         /// <para>
         /// 隠す対象は画面内の候補だけでなく<b>全対象</b>です。候補だけにすると、視点を

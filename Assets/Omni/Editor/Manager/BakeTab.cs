@@ -93,7 +93,7 @@ namespace Omni.Editor.Manager
                 $"（NearField: {near} / MidField: {mid} / FarField: {far}）");
             EditorGUILayout.LabelField($"遠景グループ数: {data.Groups.Length}（グループ化済み: {grouped}件）");
             EditorGUILayout.LabelField(
-                "反射プローブ誤差の最大見積り（診断用。ライティング自体は実positionWS化で解決済み）: " +
+                "反射プローブ誤差の最大見積り（診断用。PBRライティングとは独立した推定値）: " +
                 $"{maxBoxProjectionError:G4}");
             EditorGUILayout.LabelField($"ベイク時のワープ設定: {data.BakedSettings}");
 

@@ -56,6 +56,8 @@
 // 乗っ取りの実装本体。ShaderGraph 経路と共有しています。
 // 他の SRP へ広げるときは RadialVertexHooks.hlsl 側へ #elif ブロックを足し、
 // C# 側の RadialPipelineProfile にも記述子を 1 つ足してください。
+#define OMNI_RADIAL_HANDWRITTEN_PATH 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
+#undef OMNI_RADIAL_HANDWRITTEN_PATH
 
 #endif // OMNI_RADIAL_VERTEX_INJECT_INCLUDED

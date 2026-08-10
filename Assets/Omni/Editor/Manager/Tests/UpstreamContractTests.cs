@@ -42,6 +42,75 @@ namespace Omni.Editor.Manager.Tests
                 : "URP パッケージ情報を取得できませんでした。";
         }
 
+        /// <summary>
+        /// RadialGlobalLit の PBR ライティングが、画面へ出したワープ後座標を使う契約を検査します。
+        /// Scene View の Shading プレビューと基準カメラの床表示を一致させるための回帰テストです。
+        /// </summary>
+        [Test]
+        public void RadialGlobalLit_UsesWarpedPositionForLighting()
+        {
+            const string shaderPath = "Assets/Omni/Runtime/Sharders/RadialGlobalLit.shader";
+            string shader = ReadProjectFile(shaderPath);
+
+            StringAssert.DoesNotContain("positionRealWS", shader,
+                "RadialGlobalLit に実座標専用のライティング経路が残っています。");
+            StringAssert.Contains("inputData.positionWS = input.positionWS;", shader,
+                "PBR ライティングの位置がワープ後座標へ戻っていません。");
+            StringAssert.Contains("inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);", shader,
+                "視線方向がワープ後座標から計算されていません。");
+            StringAssert.Contains("inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);", shader,
+                "影座標がワープ後座標から計算されていません。");
+        }
+
+        [Test]
+        public void RadialVertexHooks_UsesWarpedPositionForLighting()
+        {
+            string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl");
+
+            StringAssert.DoesNotContain("o.positionWS = realWS", text,
+                "共有頂点フックに実座標専用のライティング経路が残っています。");
+            StringAssert.Contains("o.positionWS = drawWS", text,
+                "共有頂点フックの PBR 座標がワープ後座標へ戻っていません。");
+            StringAssert.Contains("OMNI_RADIAL_SHADERGRAPH_PATH", text,
+                "ShaderGraph の二重ワープ防止分岐がありません。");
+            StringAssert.Contains("OmniPassThroughWorldToHClip", text,
+                "ShaderGraph のワープ済み positionWS を素通しする経路がありません。");
+        }
+
+        /// <summary>
+        /// Scene View比較表示のShading/Wireframe本体がCPU頂点生成へ戻らず、GPU即時描画と
+        /// 表示状態の復元経路を維持していることを検査します。
+        /// </summary>
+        [Test]
+        public void SceneViewComparison_UsesGpuForWireframeAndShading()
+        {
+            string text = ReadProjectFile(
+                "Assets/Omni/Editor/Overlay/LogicalLinearReferenceMeshRenderer.cs");
+
+            StringAssert.Contains("DrawWireframeGpu", text,
+                "WireframeがGPU描画経路から外れています。");
+            StringAssert.Contains("DrawShadingImmediate(target, side, warpCenter, curve);", text,
+                "ShadingがGPU即時描画経路から外れています。");
+            StringAssert.Contains("Graphics.DrawMeshNow(mesh, target.LocalToWorld", text,
+                "比較メッシュがGraphics.DrawMeshNowで描画されていません。");
+            StringAssert.Contains("GL.wireframe = true", text,
+                "WireframeがGPUラスタライザ経路を使っていません。");
+            StringAssert.Contains("s_RadialPreviewMaterialCache", text,
+                "Radial Shading用マテリアルキャッシュがありません。");
+            StringAssert.Contains("RadialGlobalCameraPosId", text,
+                "Radial Shading用カメラパラメータ設定がありません。");
+            StringAssert.Contains("bool comparisonMeshActive = standardActive || radialActive;", text,
+                "比較メッシュの有効状態を隠蔽へ反映していません。");
+            StringAssert.Contains("SyncSceneViewHiding(hide: comparisonMeshActive);", text,
+                "比較メッシュ終了時のScene View実物復元経路がありません。");
+        }
+
+        private static string ReadProjectFile(string logicalPath)
+        {
+            string full = Path.GetFullPath(logicalPath);
+            Assert.IsTrue(File.Exists(full), $"プロジェクトファイルが見つかりません: {logicalPath}");
+            return File.ReadAllText(full);
+        }
         [Test]
         public void CoreHlsl_DefinesGuardMacro()
         {
@@ -115,10 +184,10 @@ namespace Omni.Editor.Manager.Tests
             (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
 
         /// <summary>
-        /// ShaderGraph の頂点経路が「GetVertexPositionInputs で実座標を得て、
-        /// positionCS だけ TransformWorldToHClip で作る」形のままであること。
+        /// ShaderGraph の頂点経路が「GetVertexPositionInputs でワープ後座標を得て、
+        /// positionCS をその座標から作る」形のままであること。
         /// <para>
-        /// この 2 つが揃って初めて「positionWS は実座標・positionCS はワープ 1 回」が成立します。
+        /// この 2 つが揃って初めて「positionWS と positionCS は同じワープ後座標」が成立します。
         /// 片方でも変わるとワープが 0 回または 2 回になります。86 個の <c>.shadergraph</c>
         /// すべてがこの経路に乗っているため、影響範囲が最も大きい前提です。
         /// </para>

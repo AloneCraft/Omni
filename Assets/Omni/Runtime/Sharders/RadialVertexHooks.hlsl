@@ -1,7 +1,7 @@
 // SRP の頂点パイプラインを乗っ取る本体です。<b>ここが唯一の実装</b>で、
 // 手書き .shader 経路（RadialVertexInject.hlsl）と ShaderGraph 経路（RadialWarpNode.hlsl）の
-// 両方がこのファイルを include します。以前は 2 つの経路が別々の方式でワープしており、
-// ShaderGraph 側だけ positionWS までワープされてライティングが狂っていました。
+// 両方がこのファイルを include します。表示・深度・PBR ライティングが同じワープ後座標を
+// 共有することで、基準カメラと Scene View のシェーディングを一致させます。
 //
 // ── 使い方（include する側の責務）────────────────────────────────
 //   1. パイプラインの Core.hlsl を include した後に include すること。
@@ -38,16 +38,10 @@ float4 OmniWarpWorldToHClip(float3 positionWS)
 
 /// URP の GetVertexPositionInputs の置き換え先です。
 ///
-/// positionWS だけワープ「前」の実座標を返すのが要点です。この戻り値ひとつが
-/// フラグメント側の反射プローブのボックス投影・追加ライトの距離減衰・
-/// Forward+ の z スライス選択・シャドウ座標の *すべて* に使われるためで、
-/// ここをワープ後にすると、それらが軒並み「実際には存在しない位置」で評価されます。
-///
-/// ラスタライズと深度に効く positionCS / positionVS だけをワープ後にすることで、
-/// 「見た目の奥行きは圧縮されるが、ライティングは実空間どおり」を両立させます。
-///
-/// なお viewDirectionWS はワープ前後で同じ値になります（ワープはカメラからの
-/// レイ上で距離だけを動かし、方向を変えないため）。
+/// positionWS / positionVS / positionCS をすべて同じワープ後座標から作るのが要点です。
+/// URP の PBR ライティング、追加ライト、Forward+、反射プローブ、シャドウ座標が
+/// 表示位置と同じ空間で評価されるため、基準カメラの床や球体も Scene View と一致します。
+/// viewDirectionWS は下流で positionWS から計算されるので、ここで座標系を分離しません。
 VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
 {
     VertexPositionInputs o;
@@ -55,7 +49,7 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
     float3 realWS = TransformObjectToWorld(positionOS);
     float3 drawWS = OMNI_RADIAL_WARP_WORLD(realWS);
 
-    o.positionWS = realWS;                        // ライティング用（実座標）
+    o.positionWS = drawWS;                        // ライティング用（ワープ後座標）
     o.positionVS = TransformWorldToView(drawWS);  // フォグ等の奥行き（ワープ後）
     o.positionCS = TransformWorldToHClip(drawWS); // ラスタライズ・深度（ワープ後）
 
@@ -71,14 +65,24 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
 //
 // ShaderGraph 経路ではこの後に Varyings.hlsl が読まれます。BuildVaryings は
 //   VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);
-//   float3 positionWS = vertexInput.positionWS;          // ← 実座標
-//   output.positionCS = TransformWorldToHClip(positionWS); // ← ここで 1 回だけワープ
-// という形なので、この 2 つのフックが噛み合ってワープはちょうど 1 回になります。
+//   float3 positionWS = vertexInput.positionWS;          // ← ワープ後座標
+//   output.positionCS = TransformWorldToHClip(positionWS); // ← 追加ワープしない
+// という形なので、positionWS は既に表示座標です。TransformWorldToHClip は
+// ShaderGraph 経路だけ素通しにして二重ワープを防ぎます。
 // 上流がこの経路を変えるとワープが 0 回または 2 回になるため、
 // UpstreamContractTests が両方の呼び出しの存在を主張しています。
+float4 OmniPassThroughWorldToHClip(float3 positionWS)
+{
+    return TransformWorldToHClip(positionWS);
+}
+
 #define GetVertexPositionInputs(positionOS) OmniGetVertexPositionInputs(positionOS)
 #define TransformObjectToHClip(positionOS)  OmniWarpObjectToHClip(positionOS)
-#define TransformWorldToHClip(positionWS)   OmniWarpWorldToHClip(positionWS)
+#if defined(OMNI_RADIAL_SHADERGRAPH_PATH)
+    #define TransformWorldToHClip(positionWS) OmniPassThroughWorldToHClip(positionWS)
+#else
+    #define TransformWorldToHClip(positionWS) OmniWarpWorldToHClip(positionWS)
+#endif
 
 #endif // UNIVERSAL_PIPELINE_CORE_INCLUDED && !OMNI_RADIAL_HOOKS_DISABLED
 
