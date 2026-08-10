@@ -357,6 +357,16 @@ namespace ScaleSpace.Render
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.hierarchyChanged += MarkDirty;
 
+            // hierarchyChanged はシーンオープンに直結したタイミング保証を持たない汎用シグナル
+            // です。SceneManager.sceneLoaded は Editor の「シーンを開く」操作では発火しない
+            // （ランタイムのシーンロード専用）ため、これが無いと「シーンを開いてから最初に
+            // 対象が収集されるまで」に不定のタイムラグが生じます。その間、対象RendererはMPBが
+            // 一度も書かれず、シェーダーProperties既定値（Mode=2の原点中心ワープ。恒等ではない）
+            // のまま描画され、画角の外へ飛んで実質的に見えなくなります。姉妹システム
+            // （OrthoScenePreviewRenderer、LogicalLinearReferenceMeshRenderer）は既にこの
+            // イベントを購読しており、ここも同じパターンで揃えます。
+            UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += (_, _) => MarkDirty();
+
             // ── ランタイムインスタンスがディスクや境界を跨がないようにする ──
             //
             // EnsureRuntimeMaterialInstances は renderer.sharedMaterials を
@@ -828,10 +838,12 @@ namespace ScaleSpace.Render
 
                 // 遠景キャッシュ: ベイクで「カメラが無効化半径δmax動くまで結果はほぼ不変」と
                 // 判定された静的Rendererは、まだδmax以内ならMPB更新そのものを省略する。
-                // カメラとカーブ形状もキーに含めないと、ワープ一時停止やパラメータ変更が
-                // 遠景にだけ届かず画面が割れます。
+                // カメラ・基準カメラ・カーブ形状もキーに含めないと、基準カメラの切替や
+                // ワープ一時停止・パラメータ変更が遠景にだけ届かず画面が割れます
+                // （identity分岐ではsource.Driverがnullになりますが、恒等ワープの配布元は
+                // カメラごとに単一なのでnull同士の比較で正しく機能します）。
                 if (RadialFarFieldCache.ShouldSkipUpdate(
-                        r, warpCenter, camera, curveKey))
+                        r, warpCenter, camera, source.Driver, curveKey))
                     continue;
 
                 r.GetPropertyBlock(s_Block);

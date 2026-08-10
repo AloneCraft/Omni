@@ -29,12 +29,22 @@ namespace ScaleSpace.Render
             public bool HasCachedPosition;
 
             /// <summary>
-            /// 前回書き込んだときのカメラ。カメラが変われば配布する中心も変わります。
+            /// 前回書き込んだときのカメラ（＝描画中カメラ。基準カメラ／ドライバではありません）。
+            /// カメラが変われば配布する中心も変わります。
             /// 比較は <see cref="object.ReferenceEquals"/> で行い、Unity の <c>==</c> 多重定義
             /// （破棄済みを null 扱いにする）には依存しません。破棄済みなら別物として
             /// 再計算されるだけで、判定として正しいためです。
             /// </summary>
             public Camera CachedCamera;
+
+            /// <summary>
+            /// 前回書き込んだときのドライバ（基準カメラ）。<see cref="CachedCamera"/>だけでは
+            /// 「描画中カメラ」の同一性しか分からず、基準カメラを切り替えても描画中カメラ
+            /// （例: Scene Viewカメラ自身）は変わらないケースを見逃します。新しい基準カメラの
+            /// カーブ設定が偶然前回と一致し、位置も無効化半径以内だと、基準カメラが変わった
+            /// のに古いMPB値のまま固まってしまうため、これも比較対象に含めます。
+            /// </summary>
+            public RadialCamera CachedDriver;
 
             /// <summary>
             /// 前回書き込んだときのカーブ形状（<c>S / Mode / R / Log2ViewScale</c>）の指紋です。
@@ -60,12 +70,18 @@ namespace ScaleSpace.Render
         /// （＝「再計算した」ことになり、以後 δmax 以内は再びスキップ対象になります）。
         /// </summary>
         /// <param name="camera">描画中のカメラ。</param>
+        /// <param name="driver">
+        /// ワープ中心を提供している基準カメラ（<see cref="RadialWarpSource.Driver"/>）。
+        /// 描画中カメラ（<paramref name="camera"/>）が同じでも基準カメラが切り替わることは
+        /// あるため（例: Scene View で基準カメラを切り替える）、別途キーに含めます。
+        /// </param>
         /// <param name="curveKey">
         /// ワープカーブ形状の指紋（<see cref="MakeCurveKey"/>）。位置以外のパラメータが
         /// 変わったことを検出するために要ります。
         /// </param>
         public static bool ShouldSkipUpdate(
-            Renderer renderer, Vector3 cameraPosition, Camera camera, int curveKey)
+            Renderer renderer, Vector3 cameraPosition, Camera camera, RadialCamera driver,
+            int curveKey)
         {
             if (renderer == null)
                 return false;
@@ -85,14 +101,15 @@ namespace ScaleSpace.Render
 
             // 「位置が δmax 以内」だけでは足りません。カメラが替わった場合
             // （Game ↔ SceneView が δmax 以内にいると SceneView が Game カメラの中心で
-            // 描画される）や、カーブを変えた場合に取りこぼします。
+            // 描画される）や、基準カメラ・カーブを変えた場合に取りこぼします。
             if (state.HasCachedPosition &&
                 ReferenceEquals(state.CachedCamera, camera) &&
+                ReferenceEquals(state.CachedDriver, driver) &&
                 state.CachedCurveKey == curveKey)
             {
                 float moved = Vector3.Distance(state.CachedCameraPosition, cameraPosition);
                 if (moved <= groups[groupIndex].InvalidationRadius)
-                    return true; // 同一カメラ・同一カーブ・無効化半径内 → 前回のMPB値のままでよい
+                    return true; // 同一カメラ・同一基準カメラ・同一カーブ・無効化半径内 → 前回のMPB値のままでよい
             }
 
             states[groupIndex] = new GroupState
@@ -100,6 +117,7 @@ namespace ScaleSpace.Render
                 CachedCameraPosition = cameraPosition,
                 HasCachedPosition = true,
                 CachedCamera = camera,
+                CachedDriver = driver,
                 CachedCurveKey = curveKey,
             };
             return false; // 条件を満たさない（または初回） → 今フレームは再計算する
