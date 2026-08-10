@@ -618,6 +618,13 @@
             "sourceName": "Ground"
         },
         {
+            "path": "Assets/Omni/Generated/Project/Scenes/Demo/Mars.mat",
+            "guid": "7596f18cbeae26f4a86a63e9408c9770",
+            "sourceGuid": "687e8ca16d9e0244a990f4eb9dde91b0",
+            "sourceLocalId": 2100000,
+            "sourceName": "Mars"
+        },
+        {
             "path": "Assets/Omni/Generated/Project/Scenes/Demo/Metal_Black.mat",
             "guid": "7affb4614a3063043a5ef25f0d509e08",
             "sourceGuid": "302f303fc5ca36a459ed0f9404756001",

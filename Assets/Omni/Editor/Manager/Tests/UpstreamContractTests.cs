@@ -138,24 +138,35 @@ namespace Omni.Editor.Manager.Tests
                 "Shadingケースが即時描画を再実行しています（ライト定数が無く黒化します）。");
         }
 
+        /// <summary>
+        /// Scene View の Observer 経路が、標準カリングへ戻らず Observer カリングを使う契約です。
+        /// </summary>
+        /// <remarks>
+        /// 標準カリングは<b>ワープ前の実座標</b>を描画カメラ自身の錐台と比べますが、実際の描画は
+        /// <b>ワープ後の座標</b>で行われます。Scene View をここで標準カリングへ戻すと判定と描画が
+        /// 食い違い、「視点を少し回すまでオブジェクトが出てこない」取りこぼしになります。
+        /// includeUnwarpedCullingVolume 付きの Observer カリングは非ワープ錐台も和集合へ含む
+        /// fail-open なので、標準カリングより落とす対象が必ず少なくなります。
+        /// </remarks>
         [Test]
-        public void SceneViewObserver_DoesNotApplyConservativeCulling()
+        public void SceneViewObserver_UsesConservativeCulling()
         {
             string text = ReadProjectFile(
                 "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs");
 
             StringAssert.Contains(
-                "source.ApplyConservativeObserverCulling &&",
+                "else if (source.ApplyConservativeObserverCulling)",
                 text,
                 "Observerカリングの適用条件が見つかりません。");
-            StringAssert.Contains(
+            StringAssert.DoesNotContain(
                 "camera.cameraType != CameraType.SceneView",
                 text,
-                "Scene View Observerをfail-openにする条件がありません。");
+                "Scene View Observerが標準カリングへ戻る条件が残っています" +
+                "（ワープ前座標で判定してしまい、視点を回すまで対象が出てこなくなります）。");
             StringAssert.Contains(
-                "RestoreCullingMatrix(camera);",
+                "source.IncludeUnwarpedCullingVolume",
                 text,
-                "Scene View Observerで前フレームのcullingMatrixを復元する経路がありません。");
+                "非ワープ錐台を含むfail-openなObserverカリングを渡していません。");
         }
 
         [Test]
