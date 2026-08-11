@@ -104,7 +104,7 @@ namespace Omni.Editor
             serializedObject.Update();
 
             EditorGUILayout.PropertyField(m_Mode, k_Mode);
-            var mode = (RadialMode)m_Mode.enumValueIndex;
+            var mode = (RadialMode)m_Mode.intValue;
             bool mixedMode = m_Mode.hasMultipleDifferentValues;
 
             EditorGUILayout.Space();
@@ -232,7 +232,7 @@ namespace Omni.Editor
             EditorGUILayout.PropertyField(m_ViewScaleMode, k_ViewScaleMode);
 
             bool mixedViewScaleMode = m_ViewScaleMode.hasMultipleDifferentValues;
-            var viewScaleMode = (ViewScaleMode)m_ViewScaleMode.enumValueIndex;
+            var viewScaleMode = (ViewScaleMode)m_ViewScaleMode.intValue;
 
             if (mixedViewScaleMode)
             {
@@ -253,7 +253,7 @@ namespace Omni.Editor
             else // FromFractionalBits
             {
                 EditorGUILayout.PropertyField(m_TargetRenderSizeMode, k_TargetRenderSizeMode);
-                var targetMode = (TargetRenderSizeMode)m_TargetRenderSizeMode.enumValueIndex;
+                var targetMode = (TargetRenderSizeMode)m_TargetRenderSizeMode.intValue;
 
                 if (!m_TargetRenderSizeMode.hasMultipleDifferentValues &&
                     targetMode == TargetRenderSizeMode.FixedMeters)
