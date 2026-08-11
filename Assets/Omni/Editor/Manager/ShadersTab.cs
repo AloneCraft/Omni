@@ -95,7 +95,7 @@ namespace Omni.Editor.Manager
 
             int total = m_Entries.Count;
             int handWritten = 0, shaderGraph = 0;
-            int generated = 0, notGenerated = 0;
+            int generated = 0, notGenerated = 0, stale = 0;
             for (int i = 0; i < m_Entries.Count; i++)
             {
                 var e = m_Entries[i];
@@ -103,6 +103,7 @@ namespace Omni.Editor.Manager
                 else shaderGraph++;
                 if (e.Status == ShaderStatus.Generated) generated++;
                 else if (e.Status == ShaderStatus.NotGenerated) notGenerated++;
+                else if (e.Status == ShaderStatus.Stale) stale++;
             }
 
             using (new EditorGUILayout.HorizontalScope())
@@ -118,7 +119,10 @@ namespace Omni.Editor.Manager
                     $"{generated}",
                     generated == total && total > 0 ? Color.green : Color.yellow);
                 DrawSummaryItem("未生成", $"{notGenerated}", Color.white);
-                DrawSummaryItem("スキップ", $"{total - generated - notGenerated}", Color.white);
+                DrawSummaryItem("要再生成", $"{stale}",
+                    stale > 0 ? new Color(0.95f, 0.45f, 0.2f) : Color.white);
+                DrawSummaryItem("スキップ",
+                    $"{total - generated - notGenerated - stale}", Color.white);
             }
         }
 
@@ -254,19 +258,9 @@ namespace Omni.Editor.Manager
                 EditorGUILayout.LabelField(StatusLabel(entry.Status), cs,
                     GUILayout.Width(42f), GUILayout.Height(rh));
 
-                if (entry.Status == ShaderStatus.NotGenerated)
-                {
-                    if (GUILayout.Button("生成", bs, GUILayout.Width(36f), GUILayout.Height(16f)))
-                    {
-                        m_SelectedIndex = index;
-                        string result = OmniShaderGenerator.Generate(entry.SourcePath);
-                        AppendLog(result != null
-                            ? $"生成: {entry.SourcePath} → {result}"
-                            : $"生成失敗: {entry.SourcePath}");
-                        Refresh();
-                    }
-                }
-                else if (entry.Status == ShaderStatus.Generated)
+                // 未生成・生成済・要再生成のいずれでも「生成」は同じ強制上書き動作です
+                // （Skipped だけは対象外）。要再生成の行にもボタンが必要なので条件で束ねます。
+                if (entry.Status != ShaderStatus.Skipped)
                 {
                     if (GUILayout.Button("生成", bs, GUILayout.Width(36f), GUILayout.Height(16f)))
                     {
@@ -397,7 +391,7 @@ namespace Omni.Editor.Manager
             {
                 for (int i = 0; i < m_Entries.Count; i++)
                 {
-                    if (m_Entries[i].Status != ShaderStatus.NotGenerated) continue;
+                    if (!NeedsGeneration(m_Entries[i].Status)) continue;
                     string result = OmniShaderGenerator.Generate(m_Entries[i].SourcePath);
                     if (result != null) count++;
                 }
@@ -417,7 +411,7 @@ namespace Omni.Editor.Manager
             for (int i = 0; i < m_Entries.Count; i++)
             {
                 var e = m_Entries[i];
-                if (m_ShowOnlyMissing && e.Status != ShaderStatus.NotGenerated) continue;
+                if (m_ShowOnlyMissing && !NeedsGeneration(e.Status)) continue;
                 if (!string.IsNullOrEmpty(m_SearchFilter) &&
                     !e.SourcePath.ToLowerInvariant().Contains(m_SearchFilter.ToLowerInvariant()))
                     continue;
@@ -430,6 +424,7 @@ namespace Omni.Editor.Manager
         {
             ShaderStatus.Generated => "生成済",
             ShaderStatus.NotGenerated => "未生成",
+            ShaderStatus.Stale => "要再生成",
             _ => "スキップ",
         };
 
@@ -437,8 +432,17 @@ namespace Omni.Editor.Manager
         {
             ShaderStatus.Generated => new Color(0.3f, 0.85f, 0.3f),
             ShaderStatus.NotGenerated => new Color(0.9f, 0.7f, 0.2f),
+            // 生成物が古いまま使われ続けるのは「未生成」より気付きにくく害が大きいので、
+            // 未生成の警告色より強い赤寄りにします。
+            ShaderStatus.Stale => new Color(0.95f, 0.45f, 0.2f),
             _ => new Color(0.5f, 0.5f, 0.5f),
         };
+
+        /// <summary>
+        /// 「生成が必要」か（未生成、または生成物が現在のパッチャ出力と食い違っている）。
+        /// </summary>
+        private static bool NeedsGeneration(ShaderStatus s) =>
+            s == ShaderStatus.NotGenerated || s == ShaderStatus.Stale;
 
         private static string KindLabel(ShaderKind k) => k switch
         {

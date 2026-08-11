@@ -164,6 +164,10 @@ namespace Omni.Editor.Manager
             // こちら側にも同じ最終チェックを配線する。
             WarnIfBrokenPrefabMaterialSlots();
 
+            // 「無いものを作る」GenerateMissingRadialMaterials では古い生成物が直らないため、
+            // ここで陳腐化を検出して再生成を提案します（詳細は OfferRegenerateIfStale の remarks）。
+            OfferRegenerateIfStale();
+
             OfferBakeIfStale();
 
             Debug.Log("[RadialSwitch] Radial レンダリングへ切替: " +
@@ -240,6 +244,82 @@ namespace Omni.Editor.Manager
         /// 有効な RadialCamera を持つロード済みシーンのうち、ベイクが未実行/陳腐化している
         /// ものをまとめて確認し、同意があれば一括でベイクします。
         /// </summary>
+        /// <summary>
+        /// シーンが使っている生成シェーダーのうち、現在のパッチャ出力と食い違っているものを
+        /// まとめて確認し、同意があれば一括で再生成します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 生成物は <c>Assets/Omni/Generated/</c> のローカル生成物で、パッチャや注入先 HLSL を
+        /// 改良しても自動では作り直されません。<see cref="GenerateMissingRadialMaterials"/> は
+        /// 「無いものだけ」を作るので、<b>古いものは永久に古いまま</b>使われ続けます。
+        /// </para>
+        /// <para>
+        /// 2026-08 の「対数表示オブジェクトがクリックで選択できない」不具合はこれが原因でした。
+        /// <c>ScenePickingPass</c> の合成を実装したのに生成物が古く、シーンが実際に使う
+        /// <c>Lit.shader</c> にそのパスが1つも入っていませんでした。Unity はパスが無いと
+        /// 実座標（ワープ前）で当たり判定するため、見えている位置をクリックしても当たりません。
+        /// 症状だけを見て3回別の原因を疑うという回り道をしたので、切替時に気付けるようにします。
+        /// </para>
+        /// <para>
+        /// 作法は <see cref="OfferBakeIfStale"/> に揃えています（Play Mode 中はスキップし、
+        /// 陳腐化を集めてダイアログで一括実行を提案）。検査は「シーンが実際に使っている
+        /// シェーダー」に限定します。1本ごとにパッチャを走らせるため、Assets 全体
+        /// （数百本）を対象にすると切替のたびに待たされます。
+        /// </para>
+        /// </remarks>
+        private static void OfferRegenerateIfStale()
+        {
+            if (Application.isPlaying)
+            {
+                // Play Mode 中の生成はアセット変更を伴うため行いません（ベイク側と同じ判断）。
+                Debug.Log("[RadialSwitch] Play Mode 中のためシェーダー再生成確認をスキップしました。");
+                return;
+            }
+
+            var stale = new List<(string sourcePath, string reason)>();
+
+            foreach (ShaderEntry entry in OmniShaderScanner.ScanUsedInScene())
+            {
+                if (entry.Status != ShaderStatus.Stale) continue;
+                OmniShaderGenerator.IsGeneratedShaderStale(entry.SourcePath, out string reason);
+                stale.Add((entry.SourcePath, reason));
+            }
+
+            if (stale.Count == 0) return;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("以下の生成シェーダーが古い状態です（生成テンプレート側が更新されています）:");
+            foreach ((string sourcePath, string reason) in stale)
+                sb.AppendLine($"  ・{sourcePath}: {reason}");
+            sb.AppendLine();
+            sb.Append("再生成しますか？（古いままだと、シーンビューでのクリック選択や" +
+                      "ワープ後の見た目が実装と食い違うことがあります）");
+
+            if (!EditorUtility.DisplayDialog("シェーダー再生成", sb.ToString(), "再生成する", "スキップ"))
+            {
+                Debug.Log("[RadialSwitch] シェーダー再生成をスキップしました。");
+                return;
+            }
+
+            int regenerated = 0;
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                foreach ((string sourcePath, string _) in stale)
+                {
+                    if (OmniShaderGenerator.Generate(sourcePath) != null) regenerated++;
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
+
+            AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+            Debug.Log($"[RadialSwitch] シェーダー再生成: {regenerated}/{stale.Count}件");
+        }
+
         private static void OfferBakeIfStale()
         {
             if (Application.isPlaying)

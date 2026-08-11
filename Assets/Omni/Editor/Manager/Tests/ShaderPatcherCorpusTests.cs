@@ -239,6 +239,48 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// <b>ディスク上の生成物</b>が、現在のパッチャの出力と一致していることを確認します。
+        /// <para>
+        /// 他のテストはすべて「パッチャの出力」しか見ておらず、<c>Assets/Omni/Generated/</c> に
+        /// 実際に置かれているファイルを見ていませんでした。この穴のせいで、2026-08 に
+        /// <c>ScenePickingPass</c> の合成を実装したのに生成物が古いまま残り、
+        /// 「対数表示オブジェクトがクリックで選択できない」症状として3回report されるまで
+        /// 気付けませんでした（パッチャのテストは全部緑だったため、原因の切り分けが長引いた）。
+        /// </para>
+        /// <para>
+        /// 生成物は gitignore 対象のローカル生成物なので、<b>未生成のものはスキップ</b>し、
+        /// このテストの責務を「既にある生成物が古くないか」だけに絞ります。
+        /// 失敗したときは <c>Tools &gt; Omni &gt; Generate All SRP Shaders</c> を実行してください。
+        /// </para>
+        /// </summary>
+        [Test]
+        public void GeneratedShadersOnDisk_MatchCurrentPatcherOutput()
+        {
+            var stale = new List<string>();
+            int inspected = 0;
+
+            foreach (string path in ExpectedInjectedPassCount.Keys)
+            {
+                if (ReadSource(path) == null) continue;
+
+                string omniPath = Converter.RadialMaterialConverter.GetOmniOutputPath(path);
+                if (!File.Exists(Path.GetFullPath(omniPath))) continue; // 未生成はこのテストの対象外
+
+                inspected++;
+                if (OmniShaderGenerator.IsGeneratedShaderStale(path, out string reason))
+                    stale.Add($"{omniPath}: {reason}");
+            }
+
+            if (inspected == 0)
+                Assert.Ignore("生成物がまだ1つもありません（Tools > Omni > Generate All SRP Shaders）。");
+
+            Assert.IsEmpty(stale,
+                "生成物がパッチャの現在の出力と食い違っています。" +
+                "Tools > Omni > Generate All SRP Shaders を実行してください:\n" +
+                string.Join("\n", stale));
+        }
+
+        /// <summary>
         /// 対数(Radial)表示オブジェクトがシーンビューでクリック選択できない不具合の回帰テスト。
         /// ワープが注入された SubShader には ScenePickingPass(LightMode=Picking) /
         /// SceneSelectionPass が新規合成されて追加され、無ければ Unity のフォールバック・

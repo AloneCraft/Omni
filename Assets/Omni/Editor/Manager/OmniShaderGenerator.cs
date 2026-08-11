@@ -42,6 +42,67 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
+        /// ディスク上の生成シェーダーが、<b>現在の</b>パッチャの出力と食い違っていないかを返します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 生成物は <c>Assets/Omni/Generated/</c>（gitignore 対象のローカル生成物）にあり、
+        /// パッチャや注入先 HLSL を改良しても<b>自動では作り直されません</b>。
+        /// 2026-08 の「対数表示オブジェクトがクリックで選択できない」不具合は、
+        /// <c>ScenePickingPass</c> の合成を実装したのに生成物が古いまま残っていたことが原因で、
+        /// 症状だけを見て3回別の原因を疑うという回り道をしました。そのときの恒久対策がこれです。
+        /// </para>
+        /// <para>
+        /// 判定はバージョン印の埋め込みではなく<b>パッチャを実際に走らせて全文比較する</b>方式です。
+        /// 印を上げ忘れるというヒューマンエラーが上記バグの本質だったため、記録に頼らず
+        /// 常に真の答えが出る形にしています。比較は <see cref="WriteGeneratedText"/> と同じ
+        /// <see cref="NormalizeLineEndings"/> ＋ 完全一致で、書き込み判定と食い違いません。
+        /// </para>
+        /// <para>
+        /// <c>.shadergraph</c> は対象外です（<see cref="CopyShaderGraph"/> が毎回ファイルを
+        /// 上書きコピーするため陳腐化しません）。呼び出し側はソース1本ぶんの再パッチを行うので、
+        /// 数百本を一度に問い合わせる用途には向きません。
+        /// </para>
+        /// </remarks>
+        /// <param name="shaderPath">元シェーダーの論理パス（<c>.shader</c>）。</param>
+        /// <param name="reason">陳腐化の理由（人間向け）。最新なら null。</param>
+        /// <returns>作り直しが必要なら true。</returns>
+        public static bool IsGeneratedShaderStale(string shaderPath, out string reason)
+        {
+            reason = null;
+
+            if (string.IsNullOrEmpty(shaderPath)) return false;
+            if (Omni.Converter.RadialMaterialConverter.ShouldSkip(shaderPath)) return false;
+            if (!shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase)) return false;
+
+            string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(shaderPath);
+
+            try
+            {
+                string dstFull = Path.GetFullPath(dstPath);
+                if (!File.Exists(dstFull))
+                {
+                    reason = "生成物がありません";
+                    return true;
+                }
+
+                string source = File.ReadAllText(Path.GetFullPath(shaderPath));
+                OmniShaderPatcher.PatchResult result = PatchText(source, shaderPath);
+
+                if (IsGeneratedTextUpToDate(dstFull, result.Text)) return false;
+
+                reason = "パッチャの現在の出力と一致しません（生成テンプレート側が更新されています）";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // 読めない・壊れている場合は「作り直すべき」に倒します。
+                reason = $"生成物を検査できませんでした: {ex.GetType().Name}";
+                return true;
+            }
+        }
+
+        /// <summary>
         /// シェーダー宣言名が <c>Hidden/</c> で始まるかを、ファイルを読むだけで判定します。
         /// Blit / CopyDepth / ポストプロセス等の内部ユーティリティが該当し、これらを変換すると
         /// レンダーパイプライン自体が壊れるため一括生成の対象から外します。
@@ -215,15 +276,33 @@ namespace Omni.Editor.Manager
         private static bool WriteGeneratedText(string assetPath, string content)
         {
             string fullPath = Path.GetFullPath(assetPath);
-            string normalized = NormalizeLineEndings(content ?? string.Empty);
-            if (File.Exists(fullPath) &&
-                string.Equals(File.ReadAllText(fullPath), normalized, StringComparison.Ordinal))
+            if (IsGeneratedTextUpToDate(fullPath, content))
             {
                 return false;
             }
 
-            File.WriteAllText(fullPath, normalized, new UTF8Encoding(false));
+            File.WriteAllText(fullPath, NormalizeLineEndings(content ?? string.Empty),
+                new UTF8Encoding(false));
             return true;
+        }
+
+        /// <summary>
+        /// 既存ファイルの内容が、これから書こうとしている内容と完全一致するかを返します。
+        /// </summary>
+        /// <remarks>
+        /// 「書き込みを省略してよいか」（<see cref="WriteGeneratedText"/>）と
+        /// 「生成物が陳腐化しているか」（<see cref="IsGeneratedShaderStale"/>）は同じ問いなので、
+        /// 判定を1箇所に集めています。別実装にすると、書き込み側は最新扱い・検査側は陳腐化扱い
+        /// といった食い違いが起きます。
+        /// </remarks>
+        /// <param name="fullPath">生成先の絶対パス。</param>
+        /// <param name="content">生成しようとしている内容（改行は正規化前でも構いません）。</param>
+        private static bool IsGeneratedTextUpToDate(string fullPath, string content)
+        {
+            if (!File.Exists(fullPath)) return false;
+
+            string normalized = NormalizeLineEndings(content ?? string.Empty);
+            return string.Equals(File.ReadAllText(fullPath), normalized, StringComparison.Ordinal);
         }
 
         private static string NormalizeLineEndings(string text)

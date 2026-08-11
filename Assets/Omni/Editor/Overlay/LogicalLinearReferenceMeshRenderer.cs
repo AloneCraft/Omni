@@ -35,6 +35,36 @@ namespace Omni.Editor.Overlay
     {
         private enum MeshSide { Standard, Radial }
 
+        /// <summary>
+        /// ドラッグ開始時に保存する 1 対象ぶんの姿勢です。
+        /// </summary>
+        /// <remarks>
+        /// ドラッグ中の書き込みを「開始姿勢＋総変化量」で表現するために使います。毎フレームの
+        /// 差分を現在値へ足す実装にすると、差分が累積して対象が飛んでいきます
+        /// （<see cref="EnsureDragSnapshot"/> の remarks 参照）。
+        /// </remarks>
+        private struct DragPose
+        {
+            public Vector3 Position;
+            public Quaternion Rotation;
+            public Vector3 LocalScale;
+        }
+
+        /// <summary>
+        /// シルエット輪郭の判定単位。1 本の辺と、それを共有する三角形（最大 2 つ）です。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="TriangleB"/> が負なら境界辺（隣接三角形が 1 つだけ）で、常に輪郭として
+        /// 描きます。2 つ揃っている辺は、カメラに対する表裏が食い違うときだけ輪郭になります。
+        /// </remarks>
+        private struct SilhouetteEdge
+        {
+            public int VertexA;
+            public int VertexB;
+            public int TriangleA;
+            public int TriangleB;
+        }
+
         private readonly struct ComparisonTarget
         {
             /// <summary>プロキシ辞書のキー。選択判定の帰着先でもあります。</summary>
@@ -83,8 +113,20 @@ namespace Omni.Editor.Overlay
         private static readonly Color RadialColor = new(1.0f, 0.6f, 0.2f, 0.9f);
         private static readonly Color StandardHighlight = new(0.6f, 1.0f, 1.0f, 1.0f);
         private static readonly Color RadialHighlight = new(1.0f, 1.0f, 0.6f, 1.0f);
-        private static readonly Color ConnectorColorLow = new(1.0f, 1.0f, 1.0f, 0.15f);
-        private static readonly Color ConnectorColorHigh = new(1.0f, 1.0f, 0.4f, 0.95f);
+        // 接続線は対象1つにつき頂点数ぶん引かれるため、少し濃いだけで画面が白飛びし、
+        // 奥のオブジェクトが見えなくなります。シェーダー側（RadialConnectionWireDebug）は
+        // 既に SrcAlpha OneMinusSrcAlpha なので、アルファを下げるだけで奥が見えます。
+        private static readonly Color ConnectorColorLow = new(1.0f, 1.0f, 1.0f, 0.06f);
+        private static readonly Color ConnectorColorHigh = new(1.0f, 1.0f, 0.4f, 0.35f);
+
+        // ── 選択中の輪郭 ──────────────────────────────────────────────────
+        // Shading モードで選択中オブジェクトのシルエット輪郭に使う色です。
+        // 「濃い」側を基準色にし、パルスで明るい側へ往復させます（接続線と同じ作法）。
+        // 輪郭は接続線と違って本数が少なく、埋もれると選択が分からなくなるので不透明にします。
+        private static readonly Color StandardOutlineLow = new(0.04f, 0.20f, 0.75f, 1.0f);
+        private static readonly Color StandardOutlineHigh = new(0.35f, 0.65f, 1.0f, 1.0f);
+        private static readonly Color RadialOutlineLow = new(0.80f, 0.28f, 0.02f, 1.0f);
+        private static readonly Color RadialOutlineHigh = new(1.0f, 0.66f, 0.20f, 1.0f);
 
         // ── 負荷の予算 ────────────────────────────────────────────────────
         // 1オブジェクトあたりの頂点数上限。超えるメッシュは一度だけ警告して飛ばします。
@@ -128,6 +170,10 @@ namespace Omni.Editor.Overlay
         private static readonly Dictionary<Mesh, (Vector3[] Vertices, int[] Triangles)>
             s_MeshCache = new();
 
+        // シルエット輪郭用の辺リスト。隣接関係はメッシュの形だけで決まり、カメラにも変換にも
+        // 依存しないため、メッシュ単位で一度作れば使い回せます（GetOrCacheSilhouetteEdges）。
+        private static readonly Dictionary<Mesh, SilhouetteEdge[]> s_SilhouetteEdgeCache = new();
+
         // Connection Wire 用。メッシュごとのオブジェクト空間頂点座標を保持するGPUバッファです。
         // 同じメッシュを使う複数インスタンス間で共有され、複製しません（GPU側で偶奇により
         // standard/radialを切替。DrawConnectionWiresGpu参照）。GraphicsBufferはネイティブ
@@ -149,6 +195,12 @@ namespace Omni.Editor.Overlay
 
         // Handles.DrawLines へ渡す線分ペアの使い回しバッファです。
         private static Vector3[] s_LineSegmentBuffer = new Vector3[64];
+
+        // シルエット判定用。三角形ごとの「カメラ側を向いているか」と、その判定が可能だったか
+        // （頂点が欠けていると判定不能）を、1フレーム・1対象ぶんだけ保持します。
+        // 辺のループから引くので、三角形1つにつき1回で済みます。
+        private static bool[] s_TriangleFacing = new bool[64];
+        private static bool[] s_TriangleFacingValid = new bool[64];
 
         // プロキシの MeshRenderer。非 Scene View カメラで隠すために追跡します。
         private static readonly HashSet<Renderer> s_ProxyRenderers = new();
@@ -197,6 +249,33 @@ namespace Omni.Editor.Overlay
         // 今フレームでプロキシが増えた／減ったか。増減した Repaint はもう1回描き直させます
         // （理由は OnSceneGui の該当箇所のコメント）。
         private static bool s_ProxySetChanged;
+
+        // 今フレームで選択中オブジェクトのハイライトを描いたか。描いたフレームだけ
+        // 再描画の間引きを緩めて点滅を滑らかにします（OnSceneGui の該当箇所のコメント）。
+        private static bool s_SelectedHighlightDrawn;
+
+        // ── 矩形選択（クリックと矩形ドラッグの判別に使う状態）──────────────
+        //
+        // これらは MouseDown → MouseDrag → MouseUp と**イベントを跨いで保持**する必要があるため、
+        // Repaint のリセット対象（s_TouchedThisFrame 等）に混ぜてはいけません。混ぜると
+        // ドラッグ中に開始点が消えて矩形が作れなくなります。
+        private static Vector2 s_DragStartMouse;
+        private static bool s_IsMarqueeDragging;
+        private static readonly List<GameObject> s_MarqueeHits = new();
+
+        // クリックと矩形ドラッグの判別しきい値（ピクセル）。
+        private const float MarqueeMinDragDistance = 5f;
+
+        // ── 対数側ギズモのドラッグ開始スナップショット ──────────────────────
+        //
+        // ハンドルを掴んでいる間、書き込みは常に「ここに保存した開始姿勢＋総変化量」で行います。
+        // これも矩形選択の状態と同じくイベントを跨いで保持するので、Repaint のリセット対象に
+        // 混ぜてはいけません。
+        private static DragPose[] s_DragStartPoses;
+        private static Transform[] s_DragSnapshotTargets;
+        private static Vector3 s_DragStartPivot;
+        private static Vector3 s_DragStartReferenceScale;
+        private static int s_DragSnapshotControl = -1;
 
         // ── 打ち切りの集計（オーバーレイの「なぜ描かれないか」表示用）────────
         private static int s_DrawnCount;
@@ -324,6 +403,20 @@ namespace Omni.Editor.Overlay
                 s_SelectedObjects.Add(selectedObjects[i]);
             }
 
+            // 対数側の Transform ギズモは、Standard 側のクリック判定より**先**に処理します。
+            // ハンドルを先に登録しておくことで、HandleUtility の最近傍コントロール調停
+            // （HandlePicking が AddDefaultControl で参加しているもの）において、
+            // ハンドル上のクリックがレイキャストより優先されます。
+            DrawRadialTransformGizmos(state, warpCamera, curve);
+
+            // クリック選択・矩形選択・選択解除は Repaint より前に処理します
+            // （マウスイベントは Repaint とは別のイベントとして来るため、下のゲートより後ろに
+            // 置くと一度も走りません）。
+            if (HandlePicking(state, sceneView, warpCamera, curve))
+            {
+                return;
+            }
+
             // 頂点投影とプロキシ更新は Repaint のときだけ行います。
             // duringSceneGui は1フレームに Layout / Repaint / MouseMove / MouseDrag と
             // 何度も来るため、ここをゲートしないと**まったく同じ計算を1フレームに
@@ -338,6 +431,7 @@ namespace Omni.Editor.Overlay
             int linesDrawn = 0;
             s_TouchedThisFrame.Clear();
             s_ProxySetChanged = false;
+            s_SelectedHighlightDrawn = false;
 
             DrawComparisons(state, warpCamera, sceneView, curve, ref linesDrawn);
 
@@ -354,16 +448,889 @@ namespace Omni.Editor.Overlay
                 sceneView.Repaint();
             }
 
-            if (linesDrawn > 0)
+            // 明滅演出のための再描画。間引き間隔は用途で変えます。
+            //
+            // 選択中の輪郭は「選択されていることが分かる」ための表示なので、点滅が認識できる
+            // 速さが要ります。パルスの周期は約2秒なので、1秒間隔では周期あたり2サンプルしか
+            // 取れず段階的にしか変化しません（ナイキスト境界そのもの）。そこで選択中の輪郭を
+            // 描いたフレームだけ0.1秒間隔へ上げます。
+            //
+            // 逆に接続線だけのときは1秒のままにします。接続線は常時出ている背景的な演出で、
+            // 対象数に比例したGPU描画を伴うため、頻度を上げる価値がありません。
+            // どちらも無いフレームでは再描画を要求しないので、何も選択していない間の
+            // コストは増えません。
+            bool wantsRepaint = linesDrawn > 0 || s_SelectedHighlightDrawn;
+            if (wantsRepaint)
             {
-                // 接続線の明滅演出のための再描画を1秒間隔に間引きます。
+                double interval = s_SelectedHighlightDrawn ? 0.1 : 1.0;
                 double now = EditorApplication.timeSinceStartup;
-                if (now - s_LastRepaintTime >= 1.0)
+                if (now - s_LastRepaintTime >= interval)
                 {
                     s_LastRepaintTime = now;
                     SceneView.RepaintAll();
                 }
             }
+        }
+
+        /// <summary>
+        /// 対数側（ワープ後の位置）へ Transform ギズモを出し、操作を実プロパティへ書き戻します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Unity 標準の Transform ギズモは <c>transform.position</c>（＝ワープ前の実座標）に出るため、
+        /// 比較表示では Standard 側の絵にだけ付きます。対数側の絵を見ながら操作できるように、
+        /// ワープ後の位置にもう1組出します。
+        /// </para>
+        /// <para>
+        /// <b>ワープが掛かるのは位置だけです。</b>移動はドラッグ結果を
+        /// <see cref="RadialSettings.TryUnmap"/> で実座標へ戻す必要がありますが、回転とスケールは
+        /// <c>rotation</c>／<c>localScale</c> という実プロパティをそのまま編集するだけで正しく、
+        /// 逆写像を通しません。
+        /// </para>
+        /// <para>
+        /// <see cref="RadialSettings.TryMap"/> と <see cref="RadialSettings.TryUnmap"/> は
+        /// モード分岐も View Scale の扱いも対称で、どちらも倍精度なので往復して破綻しません
+        /// （<c>RadialVertexHooks.hlsl</c> にある「逆写像を避ける」注記は GPU の fp32 についての
+        /// 話で、この経路には当てはまりません）。写像域外で <c>TryUnmap</c> が false のときは
+        /// <b>何も書きません</b>。壊れた座標を Transform へ入れると、そのオブジェクトが二度と
+        /// 画面へ戻らなくなります。
+        /// </para>
+        /// <para>
+        /// <b>ハンドルの形は画面上の見た目と重なりません。</b>対数ワープは距離に応じて圧縮率が
+        /// 変わる非剛体変換なので、回転リングの円やスケールの箱は歪んだシルエットと一致しません。
+        /// これは仕様です。ハンドルは「どの軸をどちら向きに動かすか」を示す操作具で、編集される
+        /// 値（<c>rotation</c>／<c>localScale</c>）は歪みと無関係に厳密です。
+        /// </para>
+        /// <para>
+        /// 操作対象は Unity 標準ツールと同じ集合（<see cref="SelectionMode.TopLevel"/> で絞った
+        /// 選択中の全 Transform）で、ピボットも <see cref="Tools.handlePosition"/> をそのまま使います。
+        /// </para>
+        /// <para>
+        /// <b>ドラッグ中は「開始時のスナップショット＋総変化量」で書きます。</b>毎フレームの差分を
+        /// 現在値へ足す実装にすると、非アクティブ側の対象で差分が累積して暴走します（前身の
+        /// ScaleSpace 実装が実際にこのバグを持っており、同ファイルの別所に「毎フレーム再計算される
+        /// 位置を基準にすると総移動量が微小増分になりテレポートする」という記録が残っています）。
+        /// </para>
+        /// </remarks>
+        private static void DrawRadialTransformGizmos(
+            OmniViewState state, Camera warpCamera, in RadialSettings curve)
+        {
+            if (state.RadialDisplayMode == OmniMeshDisplayMode.None)
+            {
+                return;
+            }
+
+            // ハンドルを離したらスナップショットを捨てます。掴んでいない間も残しておくと、
+            // 同じハンドルを再び掴んだときに（hotControl の ID と対象の並びが前回と一致するため）
+            // 前回の開始姿勢を使い回してしまい、対象が前回のドラッグ開始位置へ飛びます。
+            if (GUIUtility.hotControl == 0)
+            {
+                s_DragStartPoses = null;
+                s_DragSnapshotTargets = null;
+                s_DragSnapshotControl = -1;
+            }
+
+            Tool tool = Tools.current;
+            if (tool != Tool.Move && tool != Tool.Rotate &&
+                tool != Tool.Scale && tool != Tool.Transform)
+            {
+                return;
+            }
+
+            // Unity 標準ツールが動かすのと同じ集合です。TopLevel で絞らないと、親も選ばれている
+            // 子へ二重に変換が掛かります。
+            Transform[] targets = Selection.GetTransforms(
+                SelectionMode.TopLevel | SelectionMode.Editable | SelectionMode.ExcludePrefab);
+            if (targets == null || targets.Length == 0)
+            {
+                return;
+            }
+
+            Vector3 warpCenter = warpCamera.transform.position;
+
+            // ピボットは Unity が pivotMode（Pivot／Center）を反映して返す実座標をそのまま使います。
+            // 自前で重心を計算すると標準側ギズモと位置がズレます。
+            Vector3 pivot = Tools.handlePosition;
+            if (!curve.TryMap(ToDouble3(pivot - warpCenter), out double3 mappedPivot))
+            {
+                return;
+            }
+
+            Vector3 warpedPivot = warpCenter + ToVector3(mappedPivot);
+
+            // 向きは Tools.handleRotation を使います。Unity が Global／Local のピボットモードを
+            // 反映して返すものなので、標準側のギズモと同じ向きで並びます。
+            Quaternion handleRotation = Tools.handleRotation;
+
+            if (tool == Tool.Move || tool == Tool.Transform)
+            {
+                DrawRadialMoveHandle(targets, warpCenter, pivot, warpedPivot, handleRotation, curve);
+            }
+
+            if (tool == Tool.Rotate || tool == Tool.Transform)
+            {
+                DrawRadialRotateHandle(targets, pivot, warpedPivot, handleRotation);
+            }
+
+            if (tool == Tool.Scale || tool == Tool.Transform)
+            {
+                DrawRadialScaleHandle(targets, pivot, warpedPivot, handleRotation);
+            }
+        }
+
+        private static void DrawRadialMoveHandle(
+            Transform[] targets, Vector3 warpCenter, Vector3 pivot, Vector3 warpedPivot,
+            Quaternion handleRotation, in RadialSettings curve)
+        {
+            EditorGUI.BeginChangeCheck();
+            Vector3 moved = Handles.PositionHandle(warpedPivot, handleRotation);
+            if (!EditorGUI.EndChangeCheck())
+            {
+                return;
+            }
+
+            if (!curve.TryUnmap(ToDouble3(moved - warpCenter), out double3 real))
+            {
+                return;
+            }
+
+            if (!EnsureDragSnapshot(targets, pivot))
+            {
+                return;
+            }
+
+            Vector3 delta = warpCenter + ToVector3(real) - s_DragStartPivot;
+
+            Undo.RecordObjects(targets, "Omni: 対数側ギズモで移動");
+            for (int i = 0; i < targets.Length; i++)
+            {
+                if (targets[i] == null)
+                {
+                    continue;
+                }
+
+                targets[i].position = s_DragStartPoses[i].Position + delta;
+            }
+        }
+
+        private static void DrawRadialRotateHandle(
+            Transform[] targets, Vector3 pivot, Vector3 warpedPivot, Quaternion handleRotation)
+        {
+            EditorGUI.BeginChangeCheck();
+            Quaternion rotated = Handles.RotationHandle(handleRotation, warpedPivot);
+            if (!EditorGUI.EndChangeCheck())
+            {
+                return;
+            }
+
+            if (!EnsureDragSnapshot(targets, pivot))
+            {
+                return;
+            }
+
+            // 戻り値をそのまま rotation へ代入してはいけません。Tools.handleRotation は
+            // Global ピボットモードでは（オブジェクトの姿勢と無関係な）ワールド軸の回転を返すため、
+            // 代入すると姿勢が飛びます。ハンドルが生んだ回転の差分だけを適用します。
+            Quaternion delta = rotated * Quaternion.Inverse(handleRotation);
+
+            Undo.RecordObjects(targets, "Omni: 対数側ギズモで回転");
+            for (int i = 0; i < targets.Length; i++)
+            {
+                if (targets[i] == null)
+                {
+                    continue;
+                }
+
+                DragPose start = s_DragStartPoses[i];
+                targets[i].rotation = delta * start.Rotation;
+
+                // Unity 標準ツールと同じく、ピボット周りに公転もさせます。
+                targets[i].position =
+                    s_DragStartPivot + (delta * (start.Position - s_DragStartPivot));
+            }
+        }
+
+        private static void DrawRadialScaleHandle(
+            Transform[] targets, Vector3 pivot, Vector3 warpedPivot, Quaternion handleRotation)
+        {
+            Transform active = Selection.activeTransform;
+            Vector3 reference = active != null ? active.localScale : targets[0].localScale;
+
+            EditorGUI.BeginChangeCheck();
+            Vector3 scaled = Handles.ScaleHandle(
+                reference, warpedPivot, handleRotation,
+                HandleUtility.GetHandleSize(warpedPivot));
+            if (!EditorGUI.EndChangeCheck())
+            {
+                return;
+            }
+
+            if (!EnsureDragSnapshot(targets, pivot))
+            {
+                return;
+            }
+
+            Vector3 ratio = ComputeScaleRatio(s_DragStartReferenceScale, scaled);
+
+            Undo.RecordObjects(targets, "Omni: 対数側ギズモでスケール");
+            for (int i = 0; i < targets.Length; i++)
+            {
+                if (targets[i] == null)
+                {
+                    continue;
+                }
+
+                DragPose start = s_DragStartPoses[i];
+                targets[i].localScale = Vector3.Scale(start.LocalScale, ratio);
+
+                Vector3 offset = start.Position - s_DragStartPivot;
+                targets[i].position = s_DragStartPivot + Vector3.Scale(offset, ratio);
+            }
+        }
+
+        /// <summary>
+        /// 開始スケールに対する比率を返します。成分が 0 の軸は 1 に固定します。
+        /// </summary>
+        /// <remarks>
+        /// 0 除算で NaN を作って Transform へ入れると、その対象は画面から消えたまま
+        /// 数値で直すしか復帰手段が無くなります。
+        /// </remarks>
+        private static Vector3 ComputeScaleRatio(Vector3 startScale, Vector3 newScale)
+        {
+            return new Vector3(
+                Mathf.Approximately(startScale.x, 0f) ? 1f : newScale.x / startScale.x,
+                Mathf.Approximately(startScale.y, 0f) ? 1f : newScale.y / startScale.y,
+                Mathf.Approximately(startScale.z, 0f) ? 1f : newScale.z / startScale.z);
+        }
+
+        /// <summary>
+        /// ドラッグ開始時のスナップショットを必要なら取り、使える状態なら true を返します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// ハンドルを離した（<see cref="GUIUtility.hotControl"/> が 0 に戻った）ら破棄し、次の
+        /// ドラッグで作り直します。これがあるおかげで、書き込みを毎フレーム
+        /// 「スナップショット＋総変化量」で表現でき、差分の累積が起きません。
+        /// </para>
+        /// <para>
+        /// 対象の並びが変わった（選択が変わった）場合も作り直します。並びがズレたまま
+        /// インデックスで引くと、別のオブジェクトの姿勢を書いてしまいます。
+        /// </para>
+        /// </remarks>
+        private static bool EnsureDragSnapshot(Transform[] targets, Vector3 pivot)
+        {
+            if (s_DragStartPoses != null &&
+                s_DragSnapshotControl == GUIUtility.hotControl &&
+                s_DragSnapshotTargets != null &&
+                SameTargets(s_DragSnapshotTargets, targets))
+            {
+                return true;
+            }
+
+            s_DragSnapshotControl = GUIUtility.hotControl;
+            s_DragSnapshotTargets = targets;
+            s_DragStartPivot = pivot;
+            s_DragStartPoses = new DragPose[targets.Length];
+
+            for (int i = 0; i < targets.Length; i++)
+            {
+                Transform t = targets[i];
+                if (t == null)
+                {
+                    continue;
+                }
+
+                s_DragStartPoses[i] = new DragPose
+                {
+                    Position = t.position,
+                    Rotation = t.rotation,
+                    LocalScale = t.localScale,
+                };
+            }
+
+            Transform active = Selection.activeTransform;
+            s_DragStartReferenceScale = active != null ? active.localScale : targets[0].localScale;
+            return true;
+        }
+
+        private static bool SameTargets(Transform[] a, Transform[] b)
+        {
+            if (a.Length != b.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (a[i] != b[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static double3 ToDouble3(Vector3 value) => new(value.x, value.y, value.z);
+
+        private static Vector3 ToVector3(double3 value) =>
+            new((float)value.x, (float)value.y, (float)value.z);
+
+        /// <summary>
+        /// 比較表示中のクリック選択・矩形ドラッグ選択・選択解除をまとめて引き受けます。
+        /// イベントを消費したら true。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Standard 側の絵は<b>プロキシ</b>が描いており、そのプロキシは
+        /// <see cref="HideFlags.HideAndDontSave"/> のため Unity のピッキング候補に入りません
+        /// （hideFlags を緩めて <see cref="HideFlags.NotEditable"/> を落としても候補に入らないことを
+        /// 実機で確認済み）。そのため Standard 側は自前でレイを飛ばす必要があります。
+        /// レイを飛ばす先は<b>ワープ前の</b><see cref="Renderer.localToWorldMatrix"/> と
+        /// <see cref="ComparisonTarget.LocalVertices"/> で、これは Standard プロキシが置かれている
+        /// 位置（<see cref="EnsureStandardProxy"/> が <see cref="ComparisonTarget.LocalToWorld"/> を
+        /// そのまま複製している）と同一なので、見えている絵と当たり判定が必ず一致します。
+        /// </para>
+        /// <para>
+        /// <b>なぜ選択の責務ごと引き取るのか。</b><see cref="HandleUtility.AddDefaultControl"/> で
+        /// 既定コントロールを登録すると <see cref="HandleUtility.nearestControl"/> が自分になり、
+        /// Unity 自身のクリック選択は「どのコントロールもクリックを主張していない」ことを前提に
+        /// 走るため<b>丸ごと抑止されます</b>。以前は登録だけして代わりを用意しておらず、
+        /// 空クリックでの選択解除も、対数側オブジェクトのクリック選択も動かない状態でした。
+        /// 抑止するなら、クリック・矩形・解除のすべてをここで完結させる必要があります。
+        /// </para>
+        /// <para>
+        /// 既定コントロールは<b>実体のあるハンドルには必ず負けます</b>。そのため Unity 標準の
+        /// Transform ギズモと <see cref="DrawRadialTransformGizmos"/> の対数側ハンドルは、
+        /// この登録があっても従来どおり掴めます（掴めなくなるのは
+        /// <c>MouseDown</c> を無条件に <c>Use()</c> していた頃の症状です）。
+        /// </para>
+        /// <para>
+        /// Standard 側と Radial 側が画面上で重なった場合は Standard 側が優先されます。
+        /// 比較表示は両者が別の位置に出るのが前提なので、通常は起きません。
+        /// </para>
+        /// </remarks>
+        private static bool HandlePicking(
+            OmniViewState state, SceneView sceneView, Camera warpCamera, in RadialSettings curve)
+        {
+            // コントロールIDは**必ず毎イベントで、条件分岐より前に**取得します。
+            // GetControlID はイベント間で同じ順序・同じ回数呼ばれる前提の仕組みなので、
+            // 早期 return の後ろに置くと表示モードによってIDがずれ、調停が壊れます。
+            int controlId = GUIUtility.GetControlID(FocusType.Passive);
+
+            Event e = Event.current;
+
+            // Alt はシーンビューの視点操作（オービット）なので全面撤退します。
+            if (e == null || e.alt)
+            {
+                return false;
+            }
+
+            // Standard 側が描かれていないなら、選択を引き取る理由がありません。何も登録せずに
+            // Unity へ任せます（対数側は ScenePickingPass 経由で Unity のピッキングが拾い、
+            // 空クリックの解除も Unity が行います）。
+            if (state.StandardDisplayMode == OmniMeshDisplayMode.None)
+            {
+                return false;
+            }
+
+            switch (e.GetTypeForControl(controlId))
+            {
+                case EventType.Layout:
+                    HandleUtility.AddDefaultControl(controlId);
+                    return false;
+
+                case EventType.MouseDown:
+                    if (e.button != 0 || HandleUtility.nearestControl != controlId)
+                    {
+                        return false;
+                    }
+
+                    // ここでは判定しません。クリックか矩形ドラッグかがまだ決まっていないためです。
+                    s_DragStartMouse = e.mousePosition;
+                    s_IsMarqueeDragging = false;
+                    GUIUtility.hotControl = controlId;
+                    e.Use();
+                    return true;
+
+                case EventType.MouseDrag:
+                    if (GUIUtility.hotControl != controlId)
+                    {
+                        return false;
+                    }
+
+                    if (!s_IsMarqueeDragging &&
+                        Vector2.Distance(e.mousePosition, s_DragStartMouse) > MarqueeMinDragDistance)
+                    {
+                        s_IsMarqueeDragging = true;
+                    }
+
+                    if (s_IsMarqueeDragging && sceneView != null)
+                    {
+                        sceneView.Repaint();
+                    }
+
+                    e.Use();
+                    return true;
+
+                case EventType.Repaint:
+                    if (GUIUtility.hotControl != controlId || !s_IsMarqueeDragging)
+                    {
+                        return false;
+                    }
+
+                    DrawMarquee(BuildMarqueeRect(e.mousePosition));
+
+                    // Repaint は消費しません。ここで true を返すと呼び出し元が早期 return して
+                    // 比較表示そのものが描かれなくなります。
+                    return false;
+
+                case EventType.MouseUp:
+                    if (GUIUtility.hotControl != controlId)
+                    {
+                        return false;
+                    }
+
+                    GUIUtility.hotControl = 0;
+                    if (s_IsMarqueeDragging)
+                    {
+                        ApplyMarqueeSelection(
+                            BuildMarqueeRect(e.mousePosition), sceneView, warpCamera, curve, e);
+                    }
+                    else
+                    {
+                        ApplyClickSelection(e);
+                    }
+
+                    s_IsMarqueeDragging = false;
+                    e.Use();
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static Rect BuildMarqueeRect(Vector2 current)
+        {
+            return new Rect(
+                Mathf.Min(s_DragStartMouse.x, current.x),
+                Mathf.Min(s_DragStartMouse.y, current.y),
+                Mathf.Abs(current.x - s_DragStartMouse.x),
+                Mathf.Abs(current.y - s_DragStartMouse.y));
+        }
+
+        private static void DrawMarquee(Rect rect)
+        {
+            Handles.BeginGUI();
+            GUI.Box(rect, GUIContent.none);
+            Handles.EndGUI();
+        }
+
+        /// <summary>
+        /// 1点クリックでの選択を確定します。
+        /// </summary>
+        /// <remarks>
+        /// 解決順は「Standard 側の自前レイキャスト → Unity の GPU ピッキング → 選択解除」です。
+        /// 2段目に <see cref="HandleUtility.PickGameObject(Vector2, bool)"/> を挟むのが要点で、
+        /// これは Unity のピッキングバッファを引くため、<c>RadialPickingPass.hlsl</c> が
+        /// ワープ後座標で描いている対数側の絵をピクセル単位で正確に当てられます。比較表示外の
+        /// 通常オブジェクトもここで拾えるので、選択を引き取っても Unity の挙動を損ないません。
+        /// </remarks>
+        private static void ApplyClickSelection(Event e)
+        {
+            Ray ray = HandleUtility.GUIPointToWorldRay(e.mousePosition);
+            if (!TryRaycastStandardSide(ray, out GameObject hit))
+            {
+                hit = HandleUtility.PickGameObject(e.mousePosition, false);
+            }
+
+            if (hit == null)
+            {
+                // 空クリック。修飾キー付きのときは既存の選択を保つのが Unity の作法です。
+                if (!e.shift && !e.control && !e.command)
+                {
+                    Selection.activeGameObject = null;
+                }
+
+                return;
+            }
+
+            if (e.shift)
+            {
+                AddToSelection(hit);
+            }
+            else if (e.control || e.command)
+            {
+                ToggleSelection(hit);
+            }
+            else
+            {
+                Selection.activeGameObject = hit;
+            }
+        }
+
+        /// <summary>
+        /// 矩形内の対象を、Standard 側（ワープ前）と Radial 側（ワープ後）の両方で拾います。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 判定は各対象の実 AABB の8頂点を投影して作る<b>画面 AABB と選択矩形の交差</b>です。
+        /// Radial 側はその8頂点を <see cref="RadialSettings.TryMap"/> でワープしてから投影します。
+        /// 1対象あたり <c>TryMap</c> 8回で済むので、頂点単位の CPU ワープ（Omni が GPU へ
+        /// 移した処理）を復活させずに両側を判定できます。
+        /// </para>
+        /// <para>
+        /// 画面 AABB による判定は Unity のピクセル単位判定とは違う近似です。斜めに細長い形は
+        /// 矩形の外でも拾われることがあります。矩形選択の用途では実用上問題になりません。
+        /// </para>
+        /// </remarks>
+        private static void ApplyMarqueeSelection(
+            Rect rect, SceneView sceneView, Camera warpCamera, in RadialSettings curve, Event e)
+        {
+            s_MarqueeHits.Clear();
+
+            Camera viewCamera = ResolveViewCamera(sceneView);
+            if (viewCamera != null)
+            {
+                RefreshRadialTargetLookups();
+                Vector3 warpCenter = warpCamera.transform.position;
+
+                IReadOnlyList<Renderer> targets = RadialGlobalRenderSystem.Targets;
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    Renderer renderer = targets[i];
+                    if (renderer == null)
+                    {
+                        continue;
+                    }
+
+                    Bounds bounds = renderer.bounds;
+                    if (IntersectsMarquee(rect, bounds, viewCamera, warpCenter, curve, warped: false) ||
+                        IntersectsMarquee(rect, bounds, viewCamera, warpCenter, curve, warped: true))
+                    {
+                        s_MarqueeHits.Add(renderer.gameObject);
+                    }
+                }
+            }
+
+            ApplySelectionSet(s_MarqueeHits, e);
+        }
+
+        private static Camera ResolveViewCamera(SceneView sceneView)
+        {
+            if (Camera.current != null)
+            {
+                return Camera.current;
+            }
+
+            if (sceneView != null)
+            {
+                return sceneView.camera;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// AABB の8頂点を（必要ならワープしてから）投影し、画面 AABB が選択矩形と重なるかを返します。
+        /// </summary>
+        private static bool IntersectsMarquee(
+            Rect rect, Bounds bounds, Camera viewCamera, Vector3 warpCenter,
+            in RadialSettings curve, bool warped)
+        {
+            Vector3 min = bounds.min;
+            Vector3 max = bounds.max;
+
+            float minX = float.PositiveInfinity;
+            float minY = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity;
+            float maxY = float.NegativeInfinity;
+            bool any = false;
+
+            for (int corner = 0; corner < 8; corner++)
+            {
+                var world = new Vector3(
+                    (corner & 1) == 0 ? min.x : max.x,
+                    (corner & 2) == 0 ? min.y : max.y,
+                    (corner & 4) == 0 ? min.z : max.z);
+
+                if (warped)
+                {
+                    if (!curve.TryMap(ToDouble3(world - warpCenter), out double3 mapped))
+                    {
+                        continue;
+                    }
+
+                    world = warpCenter + ToVector3(mapped);
+                }
+
+                // カメラ背面の点は WorldToGUIPoint が破綻するので落とします。
+                // これを省くと、背後に回った対象が画面のどこかへ折り返して選択されます。
+                if (viewCamera.WorldToViewportPoint(world).z <= 0f)
+                {
+                    continue;
+                }
+
+                Vector2 gui = HandleUtility.WorldToGUIPoint(world);
+                minX = Mathf.Min(minX, gui.x);
+                minY = Mathf.Min(minY, gui.y);
+                maxX = Mathf.Max(maxX, gui.x);
+                maxY = Mathf.Max(maxY, gui.y);
+                any = true;
+            }
+
+            if (!any)
+            {
+                return false;
+            }
+
+            return maxX >= rect.xMin && minX <= rect.xMax &&
+                   maxY >= rect.yMin && minY <= rect.yMax;
+        }
+
+        // ── 選択集合の操作 ────────────────────────────────────────────────
+
+        private static void AddToSelection(GameObject gameObject)
+        {
+            GameObject[] current = Selection.gameObjects;
+            for (int i = 0; i < current.Length; i++)
+            {
+                if (current[i] == gameObject)
+                {
+                    return;
+                }
+            }
+
+            var added = new List<GameObject>(current.Length + 1);
+            added.AddRange(current);
+            added.Add(gameObject);
+            Selection.objects = added.ToArray();
+            Selection.activeGameObject = gameObject;
+        }
+
+        private static void ToggleSelection(GameObject gameObject)
+        {
+            var current = new List<GameObject>(Selection.gameObjects);
+            if (current.Remove(gameObject))
+            {
+                Selection.objects = current.ToArray();
+                return;
+            }
+
+            current.Add(gameObject);
+            Selection.objects = current.ToArray();
+            Selection.activeGameObject = gameObject;
+        }
+
+        /// <summary>
+        /// 矩形選択の結果を適用します。Shift=追加 / Ctrl(Cmd)=トグル / 修飾なし=置き換えです。
+        /// </summary>
+        /// <remarks>
+        /// <b>空の矩形でも修飾キーが無ければ選択を解除します。</b>「1件も無ければ何もしない」に
+        /// すると、空振りの矩形ドラッグで選択が残り続けて Unity の挙動と食い違います。
+        /// </remarks>
+        private static void ApplySelectionSet(List<GameObject> hits, Event e)
+        {
+            if (e.shift)
+            {
+                var union = new List<GameObject>(Selection.gameObjects);
+                foreach (GameObject hit in hits)
+                {
+                    if (!union.Contains(hit))
+                    {
+                        union.Add(hit);
+                    }
+                }
+
+                Selection.objects = union.ToArray();
+                return;
+            }
+
+            if (e.control || e.command)
+            {
+                var toggled = new List<GameObject>(Selection.gameObjects);
+                foreach (GameObject hit in hits)
+                {
+                    if (!toggled.Remove(hit))
+                    {
+                        toggled.Add(hit);
+                    }
+                }
+
+                Selection.objects = toggled.ToArray();
+                return;
+            }
+
+            Selection.objects = hits.ToArray();
+        }
+
+        /// <summary>
+        /// 「実際に GPU がワープしている対象」の参照集合を作り直します。
+        /// <see cref="TryGetTarget"/> / <see cref="TryGetTerrainTarget"/> の受け入れ判定に使います。
+        /// </summary>
+        /// <remarks>
+        /// 描画（Repaint）とクリック判定（MouseDown）は別イベントで来るため、描画側でだけ
+        /// 作り直していると、クリック時には前回 Repaint 時点の集合を見ることになります。
+        /// どちらの入口からも先頭で呼んで、常にその瞬間の対象集合で判定します。
+        /// </remarks>
+        private static void RefreshRadialTargetLookups()
+        {
+            // ワープ対象でないものを比較表示に混ぜると「GPUの実物と重なるはず」という
+            // 前提そのものが崩れるため、対象は RadialGlobalRenderSystem の登録に厳密に従います。
+            s_RadialTargetLookup.Clear();
+            IReadOnlyList<Renderer> radialTargets = RadialGlobalRenderSystem.Targets;
+            for (int i = 0; i < radialTargets.Count; i++)
+            {
+                if (radialTargets[i] != null)
+                {
+                    s_RadialTargetLookup.Add(radialTargets[i]);
+                }
+            }
+
+            s_RadialTerrainLookup.Clear();
+            IReadOnlyList<Terrain> radialTerrains = RadialGlobalRenderSystem.TerrainTargets;
+            for (int i = 0; i < radialTerrains.Count; i++)
+            {
+                if (radialTerrains[i] != null)
+                {
+                    s_RadialTerrainLookup.Add(radialTerrains[i]);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Standard 側（実座標）のメッシュ群へレイを飛ばし、最も近い当たりの実物を返します。
+        /// </summary>
+        private static bool TryRaycastStandardSide(Ray ray, out GameObject hit)
+        {
+            hit = null;
+            float nearest = float.PositiveInfinity;
+
+            RefreshRadialTargetLookups();
+
+            IReadOnlyList<Renderer> radialTargets = RadialGlobalRenderSystem.Targets;
+            for (int i = 0; i < radialTargets.Count; i++)
+            {
+                Renderer renderer = radialTargets[i];
+                if (renderer == null)
+                {
+                    continue;
+                }
+
+                // Renderer.bounds はワープ前の実ワールド AABB なので、そのまま粗い棄却に使えます。
+                // これを挟まないと、対象1つにつき最大 MaxVerticesPerObject 分の三角形を
+                // 総当たりすることになります。
+                if (!renderer.bounds.IntersectRay(ray))
+                {
+                    continue;
+                }
+
+                if (!TryGetTarget(renderer, out ComparisonTarget target))
+                {
+                    continue;
+                }
+
+                if (TryRaycastTarget(ray, in target, out float distance) && distance < nearest)
+                {
+                    nearest = distance;
+                    hit = target.Owner;
+                }
+            }
+
+            IReadOnlyList<Terrain> terrains = RadialGlobalRenderSystem.TerrainTargets;
+            for (int i = 0; i < terrains.Count; i++)
+            {
+                if (terrains[i] == null)
+                {
+                    continue;
+                }
+
+                if (!TryGetTerrainTarget(terrains[i], out ComparisonTarget target))
+                {
+                    continue;
+                }
+
+                if (TryRaycastTarget(ray, in target, out float distance) && distance < nearest)
+                {
+                    nearest = distance;
+                    hit = target.Owner;
+                }
+            }
+
+            return hit != null;
+        }
+
+        /// <summary>
+        /// 1 対象ぶんのレイとメッシュ三角形の交差を、ワープ前の実座標で判定します。
+        /// </summary>
+        private static bool TryRaycastTarget(Ray ray, in ComparisonTarget target, out float distance)
+        {
+            distance = float.PositiveInfinity;
+
+            Vector3[] vertices = target.LocalVertices;
+            int[] triangles = target.Triangles;
+            if (vertices == null || triangles == null)
+            {
+                return false;
+            }
+
+            Matrix4x4 localToWorld = target.LocalToWorld;
+            bool found = false;
+
+            for (int t = 0; t + 2 < triangles.Length; t += 3)
+            {
+                Vector3 a = localToWorld.MultiplyPoint3x4(vertices[triangles[t]]);
+                Vector3 b = localToWorld.MultiplyPoint3x4(vertices[triangles[t + 1]]);
+                Vector3 c = localToWorld.MultiplyPoint3x4(vertices[triangles[t + 2]]);
+
+                if (TryIntersectTriangle(ray, a, b, c, out float hitDistance) &&
+                    hitDistance < distance)
+                {
+                    distance = hitDistance;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// Möller–Trumbore 法によるレイと三角形の交差判定です。
+        /// 裏面も当てます（比較表示では片面だけ見えている状況が普通にあるため）。
+        /// </summary>
+        private static bool TryIntersectTriangle(
+            Ray ray, Vector3 a, Vector3 b, Vector3 c, out float distance)
+        {
+            distance = 0f;
+
+            Vector3 edge1 = b - a;
+            Vector3 edge2 = c - a;
+            Vector3 pv = Vector3.Cross(ray.direction, edge2);
+            float determinant = Vector3.Dot(edge1, pv);
+
+            // レイと三角形が平行。スケールに依存しない閾値にするため相対量で見ます。
+            if (Mathf.Abs(determinant) < 1e-12f)
+            {
+                return false;
+            }
+
+            float inverse = 1f / determinant;
+            Vector3 tv = ray.origin - a;
+            float u = Vector3.Dot(tv, pv) * inverse;
+            if (u < 0f || u > 1f)
+            {
+                return false;
+            }
+
+            Vector3 qv = Vector3.Cross(tv, edge1);
+            float v = Vector3.Dot(ray.direction, qv) * inverse;
+            if (v < 0f || u + v > 1f)
+            {
+                return false;
+            }
+
+            distance = Vector3.Dot(edge2, qv) * inverse;
+            return distance > 0f;
         }
 
         /// <summary>
@@ -413,27 +1380,9 @@ namespace Omni.Editor.Overlay
                 connectorColor = Color.Lerp(ConnectorColorLow, ConnectorColorHigh, pulse);
             }
 
-            // 実際に GPU がワープしている Renderer だけを対象にします。ワープ対象でないものを
-            // 描くと「GPUの実物と重なるはず」という比較の前提そのものが崩れるためです。
-            s_RadialTargetLookup.Clear();
-            IReadOnlyList<Renderer> radialTargets = RadialGlobalRenderSystem.Targets;
-            for (int i = 0; i < radialTargets.Count; i++)
-            {
-                if (radialTargets[i] != null)
-                {
-                    s_RadialTargetLookup.Add(radialTargets[i]);
-                }
-            }
+            RefreshRadialTargetLookups();
 
-            s_RadialTerrainLookup.Clear();
-            IReadOnlyList<Terrain> radialTerrains = RadialGlobalRenderSystem.TerrainTargets;
-            for (int i = 0; i < radialTerrains.Count; i++)
-            {
-                if (radialTerrains[i] != null)
-                {
-                    s_RadialTerrainLookup.Add(radialTerrains[i]);
-                }
-            }
+            IReadOnlyList<Renderer> radialTargets = RadialGlobalRenderSystem.Targets;
 
             // 画面外は描く意味が無いので落とします。実シーンでは対象の大半が画面外なので
             // これが最も効きます。判定はワープ前とワープ後の**両方**の境界で行い、
@@ -463,6 +1412,7 @@ namespace Omni.Editor.Overlay
                 s_Candidates.Add((sqrDistance, renderer, null));
             }
 
+            IReadOnlyList<Terrain> radialTerrains = RadialGlobalRenderSystem.TerrainTargets;
             for (int i = 0; i < radialTerrains.Count; i++)
             {
                 Terrain terrain = radialTerrains[i];
@@ -930,6 +1880,7 @@ namespace Omni.Editor.Overlay
                         float pulse =
                             (Mathf.Sin((float)EditorApplication.timeSinceStartup * 6f) + 1f) * 0.5f;
                         wireDrawColor = Color.Lerp(wireColor, highlightColor, 0.5f + (0.5f * pulse));
+                        s_SelectedHighlightDrawn = true;
                     }
 
                     DrawWireframeGpu(target, side, wireDrawColor, warpCenter, curve);
@@ -945,31 +1896,62 @@ namespace Omni.Editor.Overlay
                     // 選択中オブジェクトの輪郭線だけはCPU計算済みの頂点（Radialは倍精度ワープ
                     // 込み）を使います。Shading本体はGPUで描くため、頂点バッファは
                     // この補助輪郭線にだけ必要です。
+                    //
+                    // 描くのは全三角形の辺ではなく**シルエット（外形）だけ**です。以前は
+                    // 三角形1個あたり3辺すべてを引いていたため、意図
+                    // （コメントは「輪郭線」）に反して密なワイヤーフレームになっていました。
                     if (isSelected && hasVertexData)
                     {
                         List<Vector3> worldVertices =
                             side == MeshSide.Standard ? s_StandardWorldBuffer : s_RadialWorldBuffer;
-                        DrawWireframe(worldVertices, s_ValidBuffer, target.Triangles, wireColor);
+                        DrawSilhouette(target, worldVertices, s_ValidBuffer, ResolveOutlineColor(side));
+                        s_SelectedHighlightDrawn = true;
                     }
 
                     break;
             }
         }
 
-        // ── Wireframe 描画 ────────────────────────────────────────────────
+        // ── 選択中のシルエット輪郭 ────────────────────────────────────────
 
         /// <summary>
-        /// ワイヤーフレームを一括で描きます。
+        /// 選択中の輪郭色を返します。基準の「濃い」色と明るい色をパルスで往復させます。
         /// </summary>
         /// <remarks>
-        /// <see cref="Handles.DrawLines(Vector3[])"/> の一括版を使うのが要点です。
-        /// 三角形ごとに <c>Handles.DrawLine</c> を3回呼ぶ実装だと、数万三角形のシーンで
-        /// 数十万回の呼び出しになり、それだけでエディタが固まります。
+        /// パルスの作法は接続線（<see cref="DrawComparisons"/> 内の
+        /// <see cref="ConnectorColorLow"/>／<see cref="ConnectorColorHigh"/> の Lerp）と同じで、
+        /// 角速度も揃えています。輪郭は本数が少なく埋もれると選択が分からなくなるため、
+        /// 接続線と違ってアルファは下げません（色定数側で 1.0 固定）。
         /// </remarks>
-        private static void DrawWireframe(
-            List<Vector3> points, List<bool> valid, int[] triangles, Color color)
+        private static Color ResolveOutlineColor(MeshSide side)
         {
-            int count = FillLineSegments(points, valid, triangles);
+            float pulse = (Mathf.Sin((float)EditorApplication.timeSinceStartup * 3.0f) + 1.0f) * 0.5f;
+            if (side == MeshSide.Standard)
+            {
+                return Color.Lerp(StandardOutlineLow, StandardOutlineHigh, pulse);
+            }
+
+            return Color.Lerp(RadialOutlineLow, RadialOutlineHigh, pulse);
+        }
+
+        /// <summary>
+        /// シルエット（外形）の辺だけを描きます。
+        /// </summary>
+        /// <remarks>
+        /// 表裏の判定は、渡された<b>その側のワールド座標</b>で行います。Radial 側には倍精度
+        /// ワープ済みの座標が入っているため、画面に出ている形の輪郭がそのまま得られます
+        /// （ワープ前の形で判定すると、圧縮された見た目と輪郭が食い違います）。
+        /// </remarks>
+        private static void DrawSilhouette(
+            in ComparisonTarget target, List<Vector3> points, List<bool> valid, Color color)
+        {
+            if (target.OriginalMesh == null || target.Triangles == null)
+            {
+                return;
+            }
+
+            SilhouetteEdge[] edges = GetOrCacheSilhouetteEdges(target.OriginalMesh, target.Triangles);
+            int count = FillSilhouetteSegments(edges, target.Triangles, points, valid);
             if (count == 0)
             {
                 return;
@@ -982,45 +1964,82 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// 有効な三角形の辺を線分ペアの配列へ詰め、詰めた要素数を返します。
+        /// シルエット辺を線分ペアの配列へ詰め、詰めた要素数を返します。
         /// </summary>
         /// <remarks>
-        /// <see cref="Handles.DrawLines(Vector3[])"/> は配列全体を描くため、余った末尾を
-        /// そのままにすると前回の残骸が線として現れます。かといって毎回ぴったりの長さへ
-        /// 作り直すと、対象が数百あるシーンでオブジェクトごとに確保が走ります。
-        /// そこで<b>余りを同じ点の繰り返しで埋め</b>、長さゼロ＝不可視の線分にしています。
+        /// 余りは同じ点の繰り返し（長さゼロ＝
+        /// 不可視）にします。<see cref="Handles.DrawLines(Vector3[])"/> は配列全体を描くため、
+        /// 前回の残骸をそのままにすると無関係な線が現れます。
         /// </remarks>
-        private static int FillLineSegments(
-            List<Vector3> points, List<bool> valid, int[] triangles)
+        private static int FillSilhouetteSegments(
+            SilhouetteEdge[] edges, int[] triangles, List<Vector3> points, List<bool> valid)
         {
-            // 三角形1つにつき3辺、1辺につき2点。
-            int required = triangles.Length / 3 * 6;
+            int required = edges.Length * 2;
             if (s_LineSegmentBuffer.Length < required)
             {
                 s_LineSegmentBuffer = new Vector3[Mathf.NextPowerOfTwo(Mathf.Max(required, 64))];
             }
 
-            int write = 0;
-            for (int t = 0; t < triangles.Length; t += 3)
+            // 表裏の判定は「今このシーンビューを描いているカメラ」から見て行います。
+            Vector3 viewPosition;
+            if (Camera.current != null)
             {
-                int a = triangles[t];
-                int b = triangles[t + 1];
-                int c = triangles[t + 2];
-                if (!valid[a] || !valid[b] || !valid[c])
+                viewPosition = Camera.current.transform.position;
+            }
+            else if (SceneView.lastActiveSceneView != null)
+            {
+                viewPosition = SceneView.lastActiveSceneView.camera.transform.position;
+            }
+            else
+            {
+                viewPosition = Vector3.zero;
+            }
+
+            // 表裏は三角形ごとに1回だけ求めます。1つの三角形は平均3本の辺に共有されるため、
+            // 辺のループの中で都度計算すると同じ外積・内積を3回引くことになります。
+            int triangleCount = triangles.Length / 3;
+            EnsureFacingBuffer(triangleCount);
+            for (int t = 0; t < triangleCount; t++)
+            {
+                s_TriangleFacingValid[t] = TryIsTriangleFacingViewer(
+                    t, triangles, points, valid, viewPosition, out bool facing);
+                s_TriangleFacing[t] = facing;
+            }
+
+            int write = 0;
+            for (int i = 0; i < edges.Length; i++)
+            {
+                SilhouetteEdge edge = edges[i];
+                if (!valid[edge.VertexA] || !valid[edge.VertexB])
                 {
                     continue;
                 }
 
-                Vector3 pa = points[a];
-                Vector3 pb = points[b];
-                Vector3 pc = points[c];
+                bool isSilhouette;
+                if (edge.TriangleB < 0)
+                {
+                    // 境界辺（隣接三角形が1つだけ）。開いたメッシュの縁は常に外形です。
+                    isSilhouette = true;
+                }
+                else
+                {
+                    if (!s_TriangleFacingValid[edge.TriangleA] ||
+                        !s_TriangleFacingValid[edge.TriangleB])
+                    {
+                        continue;
+                    }
 
-                s_LineSegmentBuffer[write++] = pa;
-                s_LineSegmentBuffer[write++] = pb;
-                s_LineSegmentBuffer[write++] = pb;
-                s_LineSegmentBuffer[write++] = pc;
-                s_LineSegmentBuffer[write++] = pc;
-                s_LineSegmentBuffer[write++] = pa;
+                    isSilhouette =
+                        s_TriangleFacing[edge.TriangleA] != s_TriangleFacing[edge.TriangleB];
+                }
+
+                if (!isSilhouette)
+                {
+                    continue;
+                }
+
+                s_LineSegmentBuffer[write++] = points[edge.VertexA];
+                s_LineSegmentBuffer[write++] = points[edge.VertexB];
             }
 
             if (write == 0)
@@ -1028,7 +2047,6 @@ namespace Omni.Editor.Overlay
                 return 0;
             }
 
-            // 余りを直前の点で埋めて長さゼロの線分にします（描画されません）。
             Vector3 filler = s_LineSegmentBuffer[write - 1];
             for (int i = write; i < s_LineSegmentBuffer.Length; i++)
             {
@@ -1037,6 +2055,58 @@ namespace Omni.Editor.Overlay
 
             return write;
         }
+
+        /// <summary>
+        /// 三角形ごとの表裏バッファを必要な長さまで広げます（縮めません）。
+        /// </summary>
+        /// <remarks>
+        /// 対象を切り替えるたびに確保し直すと、比較表示は毎フレーム全対象を走査するため
+        /// そのままGCの圧力になります。<see cref="s_LineSegmentBuffer"/> と同じ作法で、
+        /// 一番大きかったメッシュに合わせて伸ばしたまま使い回します。
+        /// </remarks>
+        private static void EnsureFacingBuffer(int triangleCount)
+        {
+            if (s_TriangleFacing.Length >= triangleCount)
+            {
+                return;
+            }
+
+            int size = Mathf.NextPowerOfTwo(Mathf.Max(triangleCount, 64));
+            s_TriangleFacing = new bool[size];
+            s_TriangleFacingValid = new bool[size];
+        }
+
+        /// <summary>
+        /// 三角形がカメラ側を向いているかを返します。頂点が無効なら false を返します
+        /// （＝判定不能。呼び出し側はその辺を捨てます）。
+        /// </summary>
+        private static bool TryIsTriangleFacingViewer(
+            int triangle, int[] triangles, List<Vector3> points, List<bool> valid,
+            Vector3 viewPosition, out bool facing)
+        {
+            facing = false;
+
+            int t = triangle * 3;
+            if (t + 2 >= triangles.Length)
+            {
+                return false;
+            }
+
+            int ia = triangles[t];
+            int ib = triangles[t + 1];
+            int ic = triangles[t + 2];
+            if (!valid[ia] || !valid[ib] || !valid[ic])
+            {
+                return false;
+            }
+
+            Vector3 a = points[ia];
+            Vector3 normal = Vector3.Cross(points[ib] - a, points[ic] - a);
+            facing = Vector3.Dot(normal, viewPosition - a) > 0f;
+            return true;
+        }
+
+        // ── Wireframe 描画 ────────────────────────────────────────────────
 
         /// <summary>
         /// Wireframe 表示を、<b>元のメッシュ・元の Transform をそのまま</b>
@@ -1351,6 +2421,11 @@ namespace Omni.Editor.Overlay
 
         private static GameObject CreateStandardProxy(GameObject owner)
         {
+            // このプロキシは純粋な書き割りで、選択操作の対象にはしません。
+            // Unity のクリックピッキングは HideInHierarchy のオブジェクトを候補に入れないため、
+            // hideFlags を緩めてもプロキシ自体を選択させることはできませんでした。
+            // Standard 側の選択は Unity のピッキングに頼らず、
+            // HandlePicking が実座標のメッシュへ自前でレイを飛ばして実物へ帰着させます。
             var proxy = new GameObject($"Omni Standard Reference Proxy ({owner.name})")
             {
                 hideFlags = HideFlags.HideAndDontSave
@@ -1370,6 +2445,7 @@ namespace Omni.Editor.Overlay
             renderer.shadowCastingMode = ShadowCastingMode.Off;
 
             RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);
+
             s_ProxyRenderers.Add(renderer);
             s_ProxySetChanged = true;
             return proxy;
@@ -1469,6 +2545,7 @@ namespace Omni.Editor.Overlay
             // これらはプロキシ描画中だけ必要な一時データです。放置するとシーン切り替えや
             // 多数オブジェクト表示で無制限に増加します。
             s_MeshCache.Clear();
+            s_SilhouetteEdgeCache.Clear();
 
             // GraphicsBufferはネイティブリソースなので、Dictionaryをクリアするだけでは
             // 解放されません。ここで確実にReleaseしないと、ドメインリロードやPlayモード遷移の
@@ -1695,6 +2772,78 @@ namespace Omni.Editor.Overlay
             }
 
             return cached;
+        }
+
+        /// <summary>
+        /// シルエット輪郭の判定に使う辺リストを作って返します（メッシュ単位でキャッシュ）。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 各辺について「その辺を共有する三角形」を最大2つ持ちます。表裏が食い違う辺、および
+        /// 隣接三角形が1つしかない境界辺がシルエット（＝輪郭）です。
+        /// </para>
+        /// <para>
+        /// 隣接関係はメッシュの形だけで決まりカメラにも変換にも依存しないため、ここで一度作れば
+        /// 使い回せます。毎フレーム辞書を組み直すと、三角形数に比例したハッシュ計算が
+        /// そのまま毎フレームのコストになります。
+        /// </para>
+        /// <para>
+        /// 3つ以上の三角形が同じ辺を共有する非多様体メッシュでは、3つ目以降を捨てて2つだけで
+        /// 判定します。輪郭表示は目で見る補助なので、厳密さより「破綻しないこと」を優先します。
+        /// </para>
+        /// </remarks>
+        private static SilhouetteEdge[] GetOrCacheSilhouetteEdges(Mesh mesh, int[] triangles)
+        {
+            if (s_SilhouetteEdgeCache.TryGetValue(mesh, out SilhouetteEdge[] cached))
+            {
+                return cached;
+            }
+
+            // 辺は「両端の頂点インデックスを昇順に並べた組」で同一視します。頂点位置ではなく
+            // インデックスで見るので、同じ位置に別頂点がある（UV継ぎ目など）メッシュでは
+            // そこが境界辺として扱われます。輪郭が少し多めに出る分には害がありません。
+            var edges = new Dictionary<(int A, int B), int>();
+            var list = new List<SilhouetteEdge>(triangles.Length);
+
+            for (int t = 0; t + 2 < triangles.Length; t += 3)
+            {
+                int triangle = t / 3;
+                AddSilhouetteEdge(edges, list, triangles[t], triangles[t + 1], triangle);
+                AddSilhouetteEdge(edges, list, triangles[t + 1], triangles[t + 2], triangle);
+                AddSilhouetteEdge(edges, list, triangles[t + 2], triangles[t], triangle);
+            }
+
+            SilhouetteEdge[] result = list.ToArray();
+            s_SilhouetteEdgeCache[mesh] = result;
+            return result;
+        }
+
+        private static void AddSilhouetteEdge(
+            Dictionary<(int A, int B), int> edges, List<SilhouetteEdge> list,
+            int vertexA, int vertexB, int triangle)
+        {
+            (int A, int B) key = vertexA < vertexB ? (vertexA, vertexB) : (vertexB, vertexA);
+
+            if (edges.TryGetValue(key, out int index))
+            {
+                SilhouetteEdge existing = list[index];
+                if (existing.TriangleB < 0)
+                {
+                    existing.TriangleB = triangle;
+                    list[index] = existing;
+                }
+
+                return;
+            }
+
+            edges[key] = list.Count;
+            list.Add(new SilhouetteEdge
+            {
+                VertexA = key.A,
+                VertexB = key.B,
+                TriangleA = triangle,
+                TriangleB = -1,
+            });
         }
     }
 }

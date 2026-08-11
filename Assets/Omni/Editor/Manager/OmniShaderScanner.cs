@@ -18,6 +18,17 @@ namespace Omni.Editor.Manager
         NotGenerated,
         Generated,
         Skipped,
+
+        /// <summary>
+        /// 生成物はあるが、現在のパッチャの出力と食い違っている（作り直しが必要）。
+        /// <para>
+        /// 判定は <see cref="OmniShaderGenerator.IsGeneratedShaderStale"/> が行います。
+        /// この状態を持たなかったために、パッチャを改良しても古い生成物が使われ続けている
+        /// ことを UI から知る術がありませんでした（2026-08 の対数表示オブジェクトが
+        /// クリック選択できない不具合）。
+        /// </para>
+        /// </summary>
+        Stale,
     }
 
     public class ShaderEntry
@@ -63,7 +74,11 @@ namespace Omni.Editor.Manager
 
                 string omniPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(path);
                 bool omniExists = File.Exists(Path.GetFullPath(omniPath));
-                ShaderStatus status = omniExists ? ShaderStatus.Generated : ShaderStatus.NotGenerated;
+
+                // 陳腐化は見ません。このスコープは Assets と Packages 配下の全シェーダーを
+                // 拾うため（数百本規模）、1本ごとにパッチャを走らせるとスキャンが重くなります。
+                // 陳腐化の検出は ScanUsedInScene（シーンが実際に使う数本）が担います。
+                ShaderStatus status = ResolveStatus(path, omniExists, checkStale: false);
 
                 entries.Add(new ShaderEntry
                 {
@@ -108,7 +123,11 @@ namespace Omni.Editor.Manager
 
                 string omniPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(path);
                 bool omniExists = File.Exists(Path.GetFullPath(omniPath));
-                ShaderStatus status = omniExists ? ShaderStatus.Generated : ShaderStatus.NotGenerated;
+
+                // シーン使用中スコープだけは陳腐化まで見ます。対象がシーンで実際に使われている
+                // 数本に限られるため、1本ごとにパッチャを走らせても体感できる遅延になりません。
+                // 「Assets全体」スコープ（Scan）は数百本を拾うので、あちらでは行いません。
+                ShaderStatus status = ResolveStatus(path, omniExists, checkStale: true);
 
                 entries.Add(new ShaderEntry
                 {
@@ -122,6 +141,24 @@ namespace Omni.Editor.Manager
             }
 
             return entries;
+        }
+
+        /// <summary>
+        /// 生成物の有無（と、要求されれば陳腐化）から状態を決めます。
+        /// </summary>
+        /// <param name="checkStale">
+        /// true のとき、生成物があってもパッチャの現在の出力と比較して
+        /// <see cref="ShaderStatus.Stale"/> を返し得ます。1本ごとに再パッチするため、
+        /// 対象数が多いスコープでは false にしてください。
+        /// </param>
+        private static ShaderStatus ResolveStatus(string sourcePath, bool omniExists, bool checkStale)
+        {
+            if (!omniExists) return ShaderStatus.NotGenerated;
+            if (!checkStale) return ShaderStatus.Generated;
+
+            return OmniShaderGenerator.IsGeneratedShaderStale(sourcePath, out _)
+                ? ShaderStatus.Stale
+                : ShaderStatus.Generated;
         }
 
         private static ShaderKind Classify(string path)
