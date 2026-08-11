@@ -37,6 +37,13 @@ namespace Omni.Editor.Manager.Radial
         internal string InjectIncludePath;
 
         /// <summary>
+        /// パイプラインの Core.hlsl の論理パス。<see cref="GuardMacro"/> を定義する include で、
+        /// シーンビュー選択パス(<c>ScenePickingPass</c>/<c>SceneSelectionPass</c>)を新規合成する際に
+        /// 単独で include するために使う。
+        /// </summary>
+        internal string CoreIncludePath;
+
+        /// <summary>
         /// 注入と同時に定義するマクロ。<c>RadialVertexInject.hlsl</c> 側の
         /// <c>#error</c> アサーションと対になっており、「注入したのにガードが立っていない」
         /// ＝挿入位置を外した、を即コンパイルエラーにします。
@@ -76,6 +83,7 @@ namespace Omni.Editor.Manager.Radial
                 "TransformWorldToHClip",
             },
             InjectIncludePath = "Assets/Omni/Runtime/Sharders/RadialVertexInject.hlsl",
+            CoreIncludePath = "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl",
             ExpectActiveMacro = "OMNI_RADIAL_EXPECT_ACTIVE",
             PackagePrefixes = new[]
             {

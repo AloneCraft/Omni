@@ -224,6 +224,7 @@ namespace Omni.Editor.Manager.Radial
             AddSubShaderTagEdits(source, doc, edits);
             AddRelativeIncludeEdits(source, doc, sourceDir, fs, edits);
             AddVertexHookEdits(source, doc, sourceDir, graph, profile, edits, result);
+            AddScenePickingPassEdits(doc, profile, edits, result);
 
             CollectUnreachableReferences(doc, result);
 
@@ -577,6 +578,90 @@ namespace Omni.Editor.Manager.Radial
             result.InjectedCount++;
             result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.Injected));
         }
+
+        // ── パッチ 6: シーンビュー選択(Picking / SceneSelectionPass) ──────────────
+        //
+        // 対数(Radial)ワープは頂点シェーダーだけが知っている情報で、GameObject の実座標
+        // (Transform.position / メッシュ頂点)は変えない。Unity エディタのシーンビュー・
+        // クリック選択は、シェーダーに LightMode=Picking / LightMode=SceneSelectionPass の
+        // パスがあればそれを使い、無ければ「実座標ベース」のフォールバック描画に頼る。
+        // ワープされたオブジェクトはフォールバックの当たり判定が「見えている位置」と
+        // ズレるため、見えているのにクリックしても選択できなくなる。
+        //
+        // 元シェーダーがこれらのパスを既に持つ場合（ParticlesLit 等）、その本文が
+        // GetVertexPositionInputs / TransformObjectToHClip を呼んでいれば
+        // AddVertexHookEdits が通常どおりワープを注入する。ここで追加するのは
+        // 「パスそのものが存在しないため AddVertexHookEdits の対象にすらならない」
+        // SubShader への新規パスだけ。既存パスのテキスト書き換えではなく、独立した
+        // 新規 Pass ブロックの追加なので DecidePass の R1〜R9 とは無関係。
+        private static void AddScenePickingPassEdits(ShaderLabDocument doc, RadialPipelineProfile profile,
+                                                      List<Edit> edits, PatchResult result)
+        {
+            // 少なくとも1パスへワープが実際に注入された SubShader だけを対象にする
+            // （URP パイプラインとして確認済み、かつワープの効果が実在する SubShader）。
+            var injectedSubShaders = new HashSet<int>();
+            foreach (PassDiagnostic d in result.Diagnostics)
+                if (d.Outcome == InjectionOutcome.Injected) injectedSubShaders.Add(d.SubShaderIndex);
+
+            foreach (SubShaderNode sub in doc.Shader.SubShaders)
+            {
+                if (!injectedSubShaders.Contains(sub.Index)) continue;
+                if (HasLightMode(sub, "Picking") || HasLightMode(sub, "SceneSelectionPass")) continue;
+
+                edits.Add(Edit.Insert(sub.CloseBrace, BuildScenePickingPasses(profile)));
+            }
+        }
+
+        private static bool HasLightMode(SubShaderNode sub, string lightMode)
+        {
+            foreach (PassNode pass in sub.Passes)
+                if (string.Equals(pass.LightMode?.Trim(), lightMode, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
+        }
+
+        /// <summary>
+        /// 「見えている位置」と数式的に同一のクリップ座標を計算する最小パスを2つ合成します
+        /// （<c>RadialPickingPass.hlsl</c> 参照）。既存パスの Attributes/Varyings には依存せず
+        /// POSITION セマンティクスだけを使うため、どの SubShader に挿しても動きます。
+        /// </summary>
+        private static string BuildScenePickingPasses(RadialPipelineProfile profile) => $@"
+        Pass
+        {{
+            Name ""ScenePickingPass""
+            Tags {{ ""LightMode"" = ""Picking"" }}
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingPickFrag
+            #include ""{profile.CoreIncludePath}""
+            #include ""Assets/Omni/Runtime/Sharders/RadialInject.hlsl""
+            #include ""Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl""
+            ENDHLSL
+        }}
+
+        Pass
+        {{
+            Name ""SceneSelectionPass""
+            Tags {{ ""LightMode"" = ""SceneSelectionPass"" }}
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingSelectionFrag
+            #include ""{profile.CoreIncludePath}""
+            #include ""Assets/Omni/Runtime/Sharders/RadialInject.hlsl""
+            #include ""Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl""
+            ENDHLSL
+        }}
+";
 
         /// <summary>
         /// prelude（HLSLINCLUDE / CGINCLUDE）と本体を、実際にプリプロセッサが読む順に並べます。

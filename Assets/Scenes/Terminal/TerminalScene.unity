@@ -16378,7 +16378,7 @@ Transform:
   m_GameObject: {fileID: 1317243097}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 42, y: 181, z: -1201}
+  m_LocalPosition: {x: 74, y: 364, z: -2419}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -18235,7 +18235,7 @@ Transform:
   m_GameObject: {fileID: 1510284357}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 42, y: 181, z: -1201}
+  m_LocalPosition: {x: 74, y: 364, z: -2419}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -25106,7 +25106,7 @@ Transform:
   m_GameObject: {fileID: 2023108638}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 42, y: 181, z: -1201}
+  m_LocalPosition: {x: 74, y: 364, z: -2419}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -26342,7 +26342,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Radial.Runtime::ScaleSpace.RadialCamera
-  mode: 2
+  mode: 0
   octaveStep: 1
   linearRadius: 20
   nearClipScale: 1
@@ -26795,7 +26795,7 @@ Transform:
   m_GameObject: {fileID: 2115709453}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 42, y: 181, z: -1201}
+  m_LocalPosition: {x: 74, y: 364, z: -2419}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -29021,15 +29021,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8985668357940108381, guid: 8e5bed6b8dcfed240a38affefd9c58f6, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 44.98
+      value: 76.979996
       objectReference: {fileID: 0}
     - target: {fileID: 8985668357940108381, guid: 8e5bed6b8dcfed240a38affefd9c58f6, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 182.367
+      value: 365.367
       objectReference: {fileID: 0}
     - target: {fileID: 8985668357940108381, guid: 8e5bed6b8dcfed240a38affefd9c58f6, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -1194.97
+      value: -2412.97
       objectReference: {fileID: 0}
     - target: {fileID: 8985668357940108381, guid: 8e5bed6b8dcfed240a38affefd9c58f6, type: 3}
       propertyPath: m_LocalRotation.w

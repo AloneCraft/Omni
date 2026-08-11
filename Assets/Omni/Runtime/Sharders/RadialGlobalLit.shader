@@ -407,6 +407,46 @@ Shader "Omni/RadialGlobalLit"
             }
             ENDHLSL
         }
+
+        // ── Scene View 選択(Picking / SceneSelectionPass) ──
+        // シーンビューのクリック選択・選択アウトラインは「見えている位置」と同じ
+        // ワープ後座標で当たり判定する必要がある。無いと Unity のフォールバック描画が
+        // 実座標(ワープ前)で判定し、対数表示オブジェクトがクリックで選択できなくなる。
+        Pass
+        {
+            Name "ScenePickingPass"
+            Tags { "LightMode" = "Picking" }
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingPickFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "SceneSelectionPass"
+            Tags { "LightMode" = "SceneSelectionPass" }
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingSelectionFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            ENDHLSL
+        }
     }
 
     FallBack "Hidden/Universal Render Pipeline/FallbackError"

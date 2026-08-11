@@ -238,6 +238,53 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsEmpty(failures, string.Join("\n", failures));
         }
 
+        /// <summary>
+        /// 対数(Radial)表示オブジェクトがシーンビューでクリック選択できない不具合の回帰テスト。
+        /// ワープが注入された SubShader には ScenePickingPass(LightMode=Picking) /
+        /// SceneSelectionPass が新規合成されて追加され、無ければ Unity のフォールバック・
+        /// ピッキングが実座標ベースで当たり判定してしまい、対数表示位置とズレて選択できなくなる。
+        /// </summary>
+        [Test]
+        public void ScenePickingPassAndSceneSelectionPass_AreAddedToWarpedSubShaders()
+        {
+            string source = ReadSource("Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader");
+            Assert.IsNotNull(source, "URP Lit.shader が見つかりません（パッケージ構成が変わった可能性）");
+
+            OmniShaderPatcher.PatchResult r = OmniShaderGenerator.PatchText(
+                source, "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader");
+
+            Assert.IsTrue(r.Parsed);
+            Assert.Greater(r.InjectedCount, 0, "前提: 少なくとも1パスへワープが注入されていること");
+            Assert.AreEqual(1, Count(r.Text, "\"LightMode\" = \"Picking\""),
+                "ScenePickingPass が追加されていません");
+            Assert.AreEqual(1, Count(r.Text, "\"LightMode\" = \"SceneSelectionPass\""),
+                "SceneSelectionPass が追加されていません");
+            Assert.IsTrue(r.Text.Contains("Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"));
+        }
+
+        /// <summary>
+        /// 元シェーダーが既に ScenePickingPass/SceneSelectionPass を持つ場合（ParticlesLit 等）は、
+        /// 二重に追加しないこと。既存パスは通常のワープ注入(DecidePass)に任せる。
+        /// </summary>
+        [Test]
+        public void ScenePickingPass_IsNotDuplicated_WhenSourceAlreadyHasIt()
+        {
+            const string path = "Packages/com.unity.render-pipelines.universal/Shaders/Particles/ParticlesLit.shader";
+            string source = ReadSource(path);
+            Assert.IsNotNull(source, "ParticlesLit.shader が見つかりません（パッケージ構成が変わった可能性）");
+
+            int pickingInSource = Count(source, "\"LightMode\" = \"Picking\"");
+            int selectionInSource = Count(source, "\"LightMode\" = \"SceneSelectionPass\"");
+            Assert.Greater(pickingInSource, 0, "前提: 元シェーダーが既に Picking パスを持つこと");
+
+            OmniShaderPatcher.PatchResult r = OmniShaderGenerator.PatchText(source, path);
+
+            Assert.AreEqual(pickingInSource, Count(r.Text, "\"LightMode\" = \"Picking\""),
+                "既存の Picking パスに加えて新規パスが二重に追加されています");
+            Assert.AreEqual(selectionInSource, Count(r.Text, "\"LightMode\" = \"SceneSelectionPass\""),
+                "既存の SceneSelectionPass に加えて新規パスが二重に追加されています");
+        }
+
         private static Dictionary<string, string> LoadExpectedDivergence(string goldenRoot)
         {
             var map = new Dictionary<string, string>(StringComparer.Ordinal);
