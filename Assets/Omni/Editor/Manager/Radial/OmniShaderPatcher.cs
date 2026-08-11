@@ -40,6 +40,22 @@ namespace Omni.Editor.Manager.Radial
     /// <item>
     /// <b>頂点関数の本体を書き換える要件が出たとき。</b>マクロ置換は「名前の差し替え」しか
     /// できないため、式の並べ替えや変数の挿入には届きません。
+    /// <para>
+    /// <b>2026-08、対数レンダリングの「歩くと地面の影が動く」不具合の修正で実際に現実になった。</b>
+    /// ShadowCaster パスは実座標、受け手（<c>InitializeInputData</c> のフラグメント側 shadowCoord
+    /// 再計算）はワープ後座標という空間不一致が原因で、<c>GetShadowCoord</c>/
+    /// <c>TransformWorldToShadowCoord</c> をマクロで乗っ取ろうとすると、これらが定義されている
+    /// <c>Shadows.hlsl</c> 自身の関数定義を（注入位置より後に読み込まれるため）壊してしまい
+    /// コンパイルエラーになる。ここで書いた通り HLSL AST を導入したが、フルの Clang/DXC ではなく
+    /// 「struct 宣言・関数境界・代入文・メンバアクセス連鎖・呼び出し式の5種類だけを構造として
+    /// 解析し、他は不透明スパンとして保持する」島パーサーを自前で書いた
+    /// （<see cref="Hlsl.HlslIslandParser"/>）。書き換え本体は
+    /// <see cref="Hlsl.HlslRewriteRules"/>、対象は読み取り専用パッケージファイルなので
+    /// <see cref="Hlsl.HlslSidecarMaterializer"/> がプロジェクトへ複製してから書き換え、
+    /// その複製への <c>#include</c> 差し替えが <see cref="RadialPipelineProfile.PassFileForks"/>
+    /// とパッチ6（<see cref="AddPassFileForkEdits"/>）です。現在の対象は
+    /// <c>LitForwardPass.hlsl</c> だけで、他のシェーダーfamilyへの拡大は個別の検証を経てから。
+    /// </para>
     /// </item>
     /// <item>
     /// <b>乗っ取り対象が既定引数またはオーバーロードを持つ関数へ変わったとき。</b>
@@ -223,6 +239,7 @@ namespace Omni.Editor.Manager.Radial
             AddPropertiesEdit(doc, edits);
             AddSubShaderTagEdits(source, doc, edits);
             AddRelativeIncludeEdits(source, doc, sourceDir, fs, edits);
+            AddPassFileForkEdits(source, doc, sourceDir, fs, profile, edits);
             AddVertexHookEdits(source, doc, sourceDir, graph, profile, edits, result);
             AddScenePickingPassEdits(doc, profile, edits, result);
 
@@ -351,6 +368,63 @@ namespace Omni.Editor.Manager.Radial
         }
 
         private static readonly string[] EmptySymbols = new string[0];
+
+        // ── パッチ 6: パスファイルフォーク ──────────────────────────────
+
+        /// <summary>
+        /// マクロ乗っ取り（パッチ5）では届かない書き換え——<c>struct Varyings</c> への
+        /// フィールド追加や、同名呼び出しの1箇所だけを狙った差し替え——が必要なパスファイルへの
+        /// <c>#include</c> を、<see cref="RadialPipelineProfile.PassFileForks"/> に従って
+        /// サイドカー（<see cref="HlslSidecarMaterializer"/> が生成する複製）へ差し替えます。
+        /// <para>
+        /// 対象は「影座標がワープ後座標のまま計算されてしまい、歩くと地面の影が動く」
+        /// 不具合を、URPのHLSL関数本体を直接書き換えることで根本修正するためのものです
+        /// （マクロ方式では <c>Shadows.hlsl</c> 自身の関数定義を壊してしまい届きません）。
+        /// </para>
+        /// <para>
+        /// パッチ4（<see cref="AddRelativeIncludeEdits"/>）は「元のフォルダ基準の相対パス」
+        /// だけを扱い、既に <c>Assets/</c>/<c>Packages/</c> で始まる絶対な論理パスはそのまま
+        /// 素通しします。このパッチはちょうどその素通しされた範囲（＝既に絶対、または
+        /// 相対から解決できた論理パス）だけを対象にするため、両パッチが同じ <c>#include</c>
+        /// 行の同じ引用符範囲を編集して衝突することはありません。
+        /// </para>
+        /// </summary>
+        private static void AddPassFileForkEdits(string source, ShaderLabDocument doc, string sourceDir,
+                                                  IShaderFileSystem fs, RadialPipelineProfile profile,
+                                                  List<Edit> edits)
+        {
+            if (profile.PassFileForks == null || profile.PassFileForks.Count == 0) return;
+
+            foreach (ProgramNode program in EnumerateAllPrograms(doc))
+            {
+                HlslScanResult scan = HlslDirectiveScanner.Scan(
+                    source, program.Body.Start, program.Body.End, null, EmptySymbols);
+
+                foreach (HlslInclude inc in scan.Includes)
+                {
+                    string logical;
+                    if (inc.RawPath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) ||
+                        inc.RawPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        logical = HlslIncludeResolver.Normalize(inc.RawPath);
+                    }
+                    else
+                    {
+                        IncludeKind kind = HlslIncludeResolver.Resolve(inc.RawPath, sourceDir, fs, out logical);
+                        if (kind != IncludeKind.Relative) continue;
+                    }
+
+                    if (!profile.PassFileForks.TryGetValue(logical, out string sidecar)) continue;
+
+                    int q = source.IndexOf('"', inc.LineStart);
+                    if (q < 0 || q >= inc.LineEnd) continue;
+                    int q2 = source.IndexOf('"', q + 1);
+                    if (q2 < 0 || q2 >= inc.LineEnd) continue;
+
+                    edits.Add(Edit.Replace(q + 1, q2, sidecar));
+                }
+            }
+        }
 
         // ── パッチ 5: 頂点フック ────────────────────────────────────
 

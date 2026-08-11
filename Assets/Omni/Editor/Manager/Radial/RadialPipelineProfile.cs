@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using Omni.Editor.Manager.Hlsl;
+
 namespace Omni.Editor.Manager.Radial
 {
     /// <summary>
@@ -72,6 +75,23 @@ namespace Omni.Editor.Manager.Radial
         /// </summary>
         internal string[] FullscreenMarkerPaths;
 
+        /// <summary>
+        /// マクロ乗っ取りでは届かない「関数本体の書き換え」が必要なパスファイルの対応表です
+        /// （元ファイルの論理パス → サイドカー生成先の論理パス）。<c>OmniShaderPatcher</c> の
+        /// パッチ6が、生成シェーダー中でこのキーに一致する <c>#include</c> を見つけたら
+        /// 値側へ差し替えます。サイドカーの実体は
+        /// <see cref="Hlsl.HlslSidecarMaterializer"/> が生成します。
+        /// <para>
+        /// TerminalScene 等で「歩くと地面の影が動く」不具合の根本原因（ShadowCaster パスは
+        /// 実座標、受け手はワープ後座標という空間不一致）を、影座標計算だけ実座標へ
+        /// 差し替えることで直すための土台です。現在は対象を LitForwardPass.hlsl だけに
+        /// 絞っています。他のシェーダーfamily（SimpleLit・Particles・SpeedTree・Terrain）は
+        /// マッチング規則の一般化自体は検証済み（<c>HlslRewriteRuleTests</c>）ですが、
+        /// 実際にサイドカー化・書き換えを適用するのは個別の検証を経てからにします。
+        /// </para>
+        /// </summary>
+        internal Dictionary<string, string> PassFileForks;
+
         internal static readonly RadialPipelineProfile Universal = new RadialPipelineProfile
         {
             Id = "URP",
@@ -99,7 +119,17 @@ namespace Omni.Editor.Manager.Radial
                 "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Debug/DebuggingFullscreen.hlsl",
                 "Packages/com.unity.render-pipelines.core/ShaderLibrary/ScreenCoordOverride.hlsl",
             },
+            PassFileForks = BuildPassFileForks(
+                "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"),
         };
+
+        private static Dictionary<string, string> BuildPassFileForks(params string[] logicalPaths)
+        {
+            var map = new Dictionary<string, string>();
+            foreach (string path in logicalPaths)
+                map[path] = HlslSidecarMaterializer.DestinationPathFor(path);
+            return map;
+        }
 
         internal static readonly RadialPipelineProfile[] All = { Universal };
     }

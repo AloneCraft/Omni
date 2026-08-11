@@ -239,9 +239,14 @@ namespace Omni.Editor.Manager.Hlsl
         }
 
         // ── 低レベル ────────────────────────────────────────────────
+        //
+        // 以下は HlslLexer.cs（HLSL島パーサーの字句解析器）からも再利用します。
+        // コメント／文字列／行継続の扱いは、このスキャナが最初に確立した規則と
+        // 常に一致していなければならない（さもないと同じソースに対して
+        // ディレクティブ判定とトークン化が食い違う）ため、複製せずここへ集約します。
 
         /// <summary><c>#</c> の手前が空白のみ（＝行頭のディレクティブ）かどうか。</summary>
-        private static bool IsAtLineStart(string src, int i, int lowerBound)
+        internal static bool IsAtLineStart(string src, int i, int lowerBound)
         {
             for (int k = i - 1; k >= lowerBound; k--)
             {
@@ -263,7 +268,7 @@ namespace Omni.Editor.Manager.Hlsl
         /// ディレクティブの終端（改行の直前）を返します。
         /// 行末のバックスラッシュによる継続行を辿ります（複数行 <c>#define</c> 対策）。
         /// </summary>
-        private static int DirectiveEnd(string src, int i, int end)
+        internal static int DirectiveEnd(string src, int i, int end)
         {
             int k = i;
             while (k < end)
@@ -283,21 +288,21 @@ namespace Omni.Editor.Manager.Hlsl
             return end;
         }
 
-        private static int SkipLineComment(string src, int i, int end)
+        internal static int SkipLineComment(string src, int i, int end)
         {
             i += 2;
             while (i < end && src[i] != '\n') i++;
             return i;
         }
 
-        private static int SkipBlockComment(string src, int i, int end)
+        internal static int SkipBlockComment(string src, int i, int end)
         {
             i += 2;
             while (i + 1 < end && !(src[i] == '*' && src[i + 1] == '/')) i++;
             return i + 1 < end ? i + 2 : end;
         }
 
-        private static int SkipString(string src, int i, int end)
+        internal static int SkipString(string src, int i, int end)
         {
             i++;
             while (i < end && src[i] != '"' && src[i] != '\n')
@@ -308,10 +313,10 @@ namespace Omni.Editor.Manager.Hlsl
             return i < end && src[i] == '"' ? i + 1 : i;
         }
 
-        private static bool IsIdentStart(char c) =>
+        internal static bool IsIdentStart(char c) =>
             (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
 
-        private static bool IsIdentPart(char c) =>
+        internal static bool IsIdentPart(char c) =>
             (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
     }
 }

@@ -328,5 +328,66 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("SHADERPASS_META", text,
                 "Meta の自己スキップが失われています。");
         }
+
+        /// <summary>
+        /// 対数レンダリングの「歩くと地面の影が動く」不具合を修正する
+        /// <c>HlslRewriteRules</c>（<c>Assets/Omni/Editor/Manager/Hlsl/HlslRewriteRules.cs</c>）は、
+        /// <c>LitForwardPass.hlsl</c> の特定の文字列パターン（呼び出し箇所・struct メンバ宣言・
+        /// 分岐の入れ子構造）を手がかりに、生成したサイドカーへ実座標書き換えを適用します。
+        /// <para>
+        /// マクロ乗っ取り方式と同じ理由で、上流（URP）がこれらの形を変えても<b>コンパイルは
+        /// 通ってしまい、書き換えが静かに0件ヒットになるだけ</b>です——影は再びワープ後座標の
+        /// ままになり、歩くと滑る不具合が復活しますが、テストが無ければ誰も気付けません。
+        /// </para>
+        /// <para>
+        /// 失敗したら <c>LitForwardPass.hlsl</c> の新しい形を確認し、
+        /// <c>HlslRewriteRules.ApplyShadowVertRule</c> / <c>ApplyShadowFragRule</c> と
+        /// <c>Assets/Omni/Runtime/Sharders/RadialShadowSpace.hlsl</c> を合わせて更新してください。
+        /// </para>
+        /// </summary>
+        [Test]
+        public void LitForwardPass_ShadowCoordSites_StillHaveTheExpectedShape()
+        {
+            string text = Read(Urp + "Shaders/LitForwardPass.hlsl");
+            string note = VersionNote();
+
+            // R-SHADOW-VERT が改名する呼び出し箇所。
+            StringAssert.Contains("output.shadowCoord = GetShadowCoord(vertexInput);", text,
+                "頂点側の shadowCoord 代入文の形が変わりました。R-SHADOW-VERT がヒットしなくなります。\n" +
+                note);
+
+            // R-SHADOW-FRAG が引数だけ差し替える呼び出し箇所。
+            StringAssert.Contains(
+                "inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);", text,
+                "フラグメント側（カスケード時）の shadowCoord 代入文の形が変わりました。" +
+                "R-SHADOW-FRAG がヒットしなくなります。\n" + note);
+
+            // 既存 shadowCoord メンバの宣言。R-SHADOW-FRAG はこの TEXCOORD 番号を新メンバと
+            // 共有することで補間子の増加をゼロにしている。
+            StringAssert.Contains("float4 shadowCoord              : TEXCOORD6;", text,
+                "Varyings.shadowCoord の宣言（型・名前・TEXCOORD番号）が変わりました。" +
+                "R-SHADOW-FRAG のTEXCOORD共有の前提が崩れています。\n" + note);
+            StringAssert.Contains("REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR", text,
+                "shadowCoord メンバのガードマクロ名が変わりました。\n" + note);
+
+            // struct/関数の入れ子（#if ... #endif）を辿ってフラグメント側サイトを見つける
+            // ロジックの前提。
+            StringAssert.Contains("#elif defined(MAIN_LIGHT_CALCULATE_SHADOWS)", text,
+                "頂点側と排他な #elif 分岐が無くなりました。フラグメント側サイトを" +
+                "同一チェーンの分岐として見つけられなくなります。\n" + note);
+        }
+
+        /// <summary>
+        /// <c>RadialShadowSpace.hlsl</c> の位置アサーション（<c>#error</c>）が検査する、
+        /// 「<c>Shadows.hlsl</c> が読み込まれるとこのマクロが定義される」という前提です。
+        /// </summary>
+        [Test]
+        public void ShadowsHlsl_DefinesTheGuardMacroThatRadialShadowSpaceAssertsOn()
+        {
+            string text = Read(Urp + "ShaderLibrary/Shadows.hlsl");
+            StringAssert.Contains("#define UNIVERSAL_SHADOWS_INCLUDED", text,
+                "Shadows.hlsl のインクルードガード名が変わりました。" +
+                "RadialShadowSpace.hlsl の位置アサーションが常に発火するようになります。\n" + VersionNote());
+        }
     }
 }
