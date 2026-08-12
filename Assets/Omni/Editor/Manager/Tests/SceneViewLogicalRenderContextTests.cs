@@ -1,7 +1,9 @@
+using System.Reflection;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.State;
 using ScaleSpace.Render;
 using Unity.Mathematics;
 using UnityEngine;
@@ -16,6 +18,7 @@ namespace Omni.Editor.Manager.Tests
     {
         private GameObject m_Target;
         private GameObject m_FocusObject;
+        private GameObject m_CameraObject;
 
         [TearDown]
         public void TearDown()
@@ -29,6 +32,12 @@ namespace Omni.Editor.Manager.Tests
             if (m_FocusObject != null)
             {
                 Object.DestroyImmediate(m_FocusObject);
+            }
+
+            if (m_CameraObject != null)
+            {
+                RadialGlobalRenderSystem.RestoreCameraOverrides(m_CameraObject.GetComponent<Camera>());
+                Object.DestroyImmediate(m_CameraObject);
             }
         }
 
@@ -87,6 +96,94 @@ namespace Omni.Editor.Manager.Tests
                 focus, new double3(5_000_000.0, 0.0, 0.0)), Is.True);
             Assert.That(ComparisonLocalOriginRegistry.TryGet(focus, out double3 localOrigin), Is.True);
             Assert.That(localOrigin.x, Is.EqualTo(5_000_000.0).Within(1e-6));
+        }
+
+        [Test]
+        public void LogicalSceneViewCulling_IsRestoredAfterCameraRendering()
+        {
+            Camera camera = CreateTestCamera();
+            Matrix4x4 standardCulling = camera.cullingMatrix;
+            var context = new SceneViewLogicalRenderContext(
+                CreatePosition(5_000_000.0, 0.0, 0.0), Vector3.zero, false);
+
+            InvokeLogicalSceneViewCulling(camera, context);
+            Assert.That(MatricesAreApproximatelyEqual(camera.cullingMatrix, standardCulling), Is.False);
+
+            InvokeEndCameraRendering(camera);
+            Assert.That(MatricesAreApproximatelyEqual(camera.cullingMatrix, standardCulling), Is.True);
+        }
+
+        [Test]
+        public void EndCameraRendering_DoesNotResetUntrackedCameraCulling()
+        {
+            Camera camera = CreateTestCamera();
+            Matrix4x4 customCulling = Matrix4x4.Perspective(45f, 1.5f, 0.1f, 1_000f);
+            camera.cullingMatrix = customCulling;
+
+            InvokeEndCameraRendering(camera);
+
+            Assert.That(MatricesAreApproximatelyEqual(camera.cullingMatrix, customCulling), Is.True);
+        }
+
+        [Test]
+        public void RadialSelectionGuard_EmptySelectionDoesNotSuppressTransformTools()
+        {
+            Assert.That(SceneViewLogicalViewportController.ShouldSuppressStandardTransformTools(
+                SceneViewWarpMode.Radial, System.Array.Empty<GameObject>()), Is.False);
+        }
+
+        [Test]
+        public void RadialSelectionGuard_SuppressesOnlyLogicalTransformInRadialMode()
+        {
+            m_Target = new GameObject("Radial Selection Guard Target");
+            m_Target.AddComponent<LogicalTransform>();
+
+            Assert.That(SceneViewLogicalViewportController.ShouldSuppressStandardTransformTools(
+                SceneViewWarpMode.Radial, new[] { m_Target }), Is.True);
+            Assert.That(SceneViewLogicalViewportController.ShouldSuppressStandardTransformTools(
+                SceneViewWarpMode.Unity, new[] { m_Target }), Is.False);
+        }
+
+        private Camera CreateTestCamera()
+        {
+            m_CameraObject = new GameObject("Logical Scene View Culling Test Camera");
+            return m_CameraObject.AddComponent<Camera>();
+        }
+
+        private static void InvokeLogicalSceneViewCulling(
+            Camera camera, SceneViewLogicalRenderContext context)
+        {
+            MethodInfo method = typeof(RadialGlobalRenderSystem).GetMethod(
+                "UpdateLogicalSceneViewCulling", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            method.Invoke(null, new object[] { camera, context });
+        }
+
+        private static void InvokeEndCameraRendering(Camera camera)
+        {
+            MethodInfo method = typeof(RadialGlobalRenderSystem).GetMethod(
+                "OnEndCameraRendering", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            method.Invoke(null, new object[]
+            {
+                default(UnityEngine.Rendering.ScriptableRenderContext), camera,
+            });
+        }
+
+        private static bool MatricesAreApproximatelyEqual(Matrix4x4 a, Matrix4x4 b)
+        {
+            for (int row = 0; row < 4; row++)
+            {
+                for (int column = 0; column < 4; column++)
+                {
+                    if (!Mathf.Approximately(a[row, column], b[row, column]))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
 
         private static LogicalPosition3 CreatePosition(double x, double y, double z)

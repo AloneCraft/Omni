@@ -1078,6 +1078,16 @@ namespace ScaleSpace.Render
         private static void OnEndCameraRendering(
             ScriptableRenderContext context, Camera camera)
         {
+            // Scene View の選択アウトラインは URP のカメラ描画後に Unity 側で描かれます。
+            // 論理Scene View用の広域カリング行列を残すと、その通常アウトラインが標準の
+            // near/far 前提で処理できず、巨大LogicalTransform選択時にフラスタム外エラーを
+            // 出すため、描画を完了したカメラだけをここで標準状態へ戻します。
+            if (camera != null && s_LogicalSceneViewCullingOverridden.Contains(camera))
+            {
+                RestoreCullingMatrix(camera);
+                RestoreFarClipOverride(camera);
+            }
+
             if (!Application.isPlaying)
                 RestoreRuntimeMaterialInstances();
         }
@@ -1223,6 +1233,10 @@ namespace ScaleSpace.Render
 
         // カリング行列を上書きしたカメラ。ドライバが外れたときに元へ戻すために覚えておきます。
         private static readonly HashSet<Camera> s_CullingOverridden = new();
+
+        // 論理Scene View描画の間だけ広域カリングを使ったカメラです。URP終了後に
+        // Unity標準の選択アウトラインへ安全なカリング状態を渡すために追跡します。
+        private static readonly HashSet<Camera> s_LogicalSceneViewCullingOverridden = new();
 
         // 実投影行列(projectionMatrix)を上書きしたカメラ。UpdateFarClipOverride/RestoreFarClipOverride
         // 参照。cullingMatrixと同じく非シリアライズのランタイム専用プロパティなので、
@@ -1397,9 +1411,11 @@ namespace ScaleSpace.Render
                 179.0f, Mathf.Max(camera.aspect, 0.001f), 0.0001f, 1.0e15f) *
                 camera.worldToCameraMatrix * worldToVirtualScene;
             s_CullingOverridden.Add(camera);
+            s_LogicalSceneViewCullingOverridden.Add(camera);
         }
         private static void RestoreCullingMatrix(Camera camera)
         {
+            s_LogicalSceneViewCullingOverridden.Remove(camera);
             if (!s_CullingOverridden.Remove(camera))
             {
                 return;

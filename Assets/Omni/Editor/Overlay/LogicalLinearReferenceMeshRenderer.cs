@@ -362,6 +362,11 @@ namespace Omni.Editor.Overlay
             // 比較の意味がありません。
             if (!state.UseGameCameraAsWarpCenter)
             {
+                // 自己中心のRadial表示では比較用ハイライトを一切描きません。比較表示から
+                // 切り替えた直後に選択集合だけが残ると、選択解除後にも輪郭が残ったように
+                // 見えるため、ここで明示的に空へ戻します。
+                s_SelectedObjects.Clear();
+                s_SelectedHighlightDrawn = false;
                 s_StatsValid = false;
                 RemoveAllProxiesAndRestoreRenderers();
                 return;
@@ -369,6 +374,8 @@ namespace Omni.Editor.Overlay
 
             if (!TryResolveCurve(state, out Camera warpCamera, out RadialSettings curve))
             {
+                s_SelectedObjects.Clear();
+                s_SelectedHighlightDrawn = false;
                 s_StatsValid = false;
                 RemoveAllProxiesAndRestoreRenderers();
                 return;

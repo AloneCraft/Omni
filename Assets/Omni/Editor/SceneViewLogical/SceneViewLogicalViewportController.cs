@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Omni.Core;
 using Omni.Editor.State;
 using ScaleSpace.Render;
@@ -32,12 +33,22 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         private static readonly Dictionary<EntityId, ViewportState> States = new();
+        // Unity 6.5では選択アウトライン設定が AnnotationUtility の内部・共有設定です。
+        // 公開APIが無いため、存在を確認した場合だけ反射で退避・復元します。
+        private static readonly PropertyInfo SelectionOutlineProperty = typeof(SceneView).Assembly
+            .GetType("UnityEditor.AnnotationUtility")
+            ?.GetProperty("showSelectionOutline", BindingFlags.Static | BindingFlags.NonPublic);
         private static bool s_HierarchyFocusPending;
+        private static bool s_SelectionOutlineVisible;
+        private static bool s_SelectionOutlineCaptured;
+        private static bool s_DefaultTransformToolsHidden;
+        private static bool s_DefaultTransformToolsHiddenCaptured;
 
         static SceneViewLogicalViewportController()
         {
             SceneView.duringSceneGui += OnSceneGui;
             EditorApplication.hierarchyWindowItemByEntityIdOnGUI += OnHierarchyItemGui;
+            Selection.selectionChanged += RefreshRadialSelectionGuards;
             AssemblyReloadEvents.beforeAssemblyReload += Dispose;
             EditorApplication.quitting += Dispose;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
@@ -178,6 +189,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            RefreshRadialSelectionGuards();
             // 仮想Scene View中は、通常／Radialを問わずグローバルOriginを動かさない。
             // OriginFocusがグローバルリベースすると、論理ピボットと表示対象の基準が
             // ずれてScene Viewの高精度相対化を相殺してしまうためです。
@@ -223,6 +235,137 @@ namespace Omni.Editor.SceneViewLogical
             {
                 DrawPrecisionFallbackStatus();
             }
+        }
+
+        /// <summary>
+        /// Radial表示で巨大な論理オブジェクトが Unity 標準 Move Tool に渡らないようにします。
+        /// </summary>
+        /// <remarks>
+        /// 標準の TransformManipulator は float の投影値を前提にするため、巨大Sphereでは
+        /// NaN の localPosition を書き込もうとします。対数側の操作は
+        /// LogicalLinearReferenceMeshRenderer の専用ギズモが引き受けるので、ここでは既定
+        /// ツールだけを隠します。選択自体は変更しないため Hierarchy と Inspector は維持されます。
+        /// </remarks>
+        private static void RefreshRadialSelectionGuards()
+        {
+            SceneView activeSceneView = SceneView.lastActiveSceneView;
+            bool suppressDefaultTransformTools = false;
+            bool suppressSelectionOutline = false;
+
+            foreach (SceneView candidate in SceneView.sceneViews)
+            {
+                if (candidate == null)
+                {
+                    continue;
+                }
+
+                OmniViewState candidateState = OmniViewStateRegistry.GetOrCreate(candidate);
+                bool isRadial = IsRadialSceneView(candidate, candidateState);
+                suppressSelectionOutline |= isRadial;
+                if (candidate == activeSceneView)
+                {
+                    suppressDefaultTransformTools = ShouldSuppressStandardTransformTools(
+                        candidateState.SceneViewMode, Selection.gameObjects);
+                }
+            }
+
+            SetSelectionOutlineSuppressed(suppressSelectionOutline);
+            SetDefaultTransformToolsSuppressed(suppressDefaultTransformTools);
+        }
+
+        /// <summary>Radial表示で選択されたLogicalTransformだけは既定Transformツールから除外します。</summary>
+        internal static bool ShouldSuppressStandardTransformTools(
+            SceneViewWarpMode sceneViewMode, GameObject[] selectedObjects)
+        {
+            if (sceneViewMode != SceneViewWarpMode.Radial || selectedObjects == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < selectedObjects.Length; i++)
+            {
+                GameObject selected = selectedObjects[i];
+                if (selected != null && selected.TryGetComponent(out LogicalTransform _))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsRadialSceneView(SceneView sceneView, OmniViewState viewState)
+        {
+            return sceneView != null && sceneView.camera != null && !sceneView.camera.orthographic &&
+                viewState != null && viewState.SceneViewMode == SceneViewWarpMode.Radial &&
+                RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport();
+        }
+
+        private static void SetSelectionOutlineSuppressed(bool suppress)
+        {
+            if (SelectionOutlineProperty == null)
+            {
+                return;
+            }
+
+            if (suppress)
+            {
+                if (!s_SelectionOutlineCaptured)
+                {
+                    s_SelectionOutlineVisible = (bool)SelectionOutlineProperty.GetValue(null);
+                    s_SelectionOutlineCaptured = true;
+                }
+
+                SelectionOutlineProperty.SetValue(null, false);
+                return;
+            }
+
+            RestoreSelectionOutline();
+        }
+
+        private static void RestoreSelectionOutline()
+        {
+            if (!s_SelectionOutlineCaptured || SelectionOutlineProperty == null)
+            {
+                return;
+            }
+
+            SelectionOutlineProperty.SetValue(null, s_SelectionOutlineVisible);
+            s_SelectionOutlineCaptured = false;
+        }
+
+        private static void SetDefaultTransformToolsSuppressed(bool suppress)
+        {
+            if (suppress)
+            {
+                if (!s_DefaultTransformToolsHiddenCaptured)
+                {
+                    s_DefaultTransformToolsHidden = Tools.hidden;
+                    s_DefaultTransformToolsHiddenCaptured = true;
+                }
+
+                Tools.hidden = true;
+                return;
+            }
+
+            RestoreDefaultTransformTools();
+        }
+
+        private static void RestoreRadialSelectionGuards()
+        {
+            RestoreSelectionOutline();
+            RestoreDefaultTransformTools();
+        }
+
+        private static void RestoreDefaultTransformTools()
+        {
+            if (!s_DefaultTransformToolsHiddenCaptured)
+            {
+                return;
+            }
+
+            Tools.hidden = s_DefaultTransformToolsHidden;
+            s_DefaultTransformToolsHiddenCaptured = false;
         }
 
         private static void OnHierarchyItemGui(EntityId _, Rect __)
@@ -414,6 +557,7 @@ namespace Omni.Editor.SceneViewLogical
         {
             if (change == PlayModeStateChange.EnteredEditMode || change == PlayModeStateChange.ExitingEditMode)
             {
+                RestoreRadialSelectionGuards();
                 ComparisonLocalOriginRegistry.DeactivateAll();
                 RadialGlobalRenderSystem.RestoreAllCameraOverrides();
             }
@@ -421,6 +565,7 @@ namespace Omni.Editor.SceneViewLogical
 
         private static void Dispose()
         {
+            RestoreRadialSelectionGuards();
             States.Clear();
             ComparisonLocalOriginRegistry.DeactivateAll();
             RadialGlobalRenderSystem.RestoreAllCameraOverrides();
