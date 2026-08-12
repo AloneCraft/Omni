@@ -1,0 +1,429 @@
+using System;
+using System.Collections.Generic;
+using Omni.Core;
+using Omni.Editor.State;
+using ScaleSpace.Render;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Editor.SceneViewLogical
+{
+    /// <summary>
+    /// Scene Viewごとの仮想論理ピボットを管理します。
+    /// <para>
+    /// CameraCombinationVerificationでHierarchyから遠方のLogicalTransformを選択しても、
+    /// グローバルFloat Origin・ゲームカメラ・選択状態を変更せずに、同じScene Viewだけを
+    /// 論理位置へフォーカスさせるためのEditor専用コントローラーです。
+    /// </para>
+    /// </summary>
+    [InitializeOnLoad]
+    internal static class SceneViewLogicalViewportController
+    {
+        private sealed class ViewportState
+        {
+            internal LogicalPosition3 LogicalPivot;
+            internal Vector3 LastUnityPivot;
+            internal Quaternion Rotation;
+            internal float Distance;
+            internal bool Initialized;
+            internal bool PrecisionGuaranteed;
+            internal bool FloatFallbackActive;
+        }
+
+        private static readonly Dictionary<EntityId, ViewportState> States = new();
+        private static bool s_HierarchyFocusPending;
+
+        static SceneViewLogicalViewportController()
+        {
+            SceneView.duringSceneGui += OnSceneGui;
+            EditorApplication.hierarchyWindowItemByEntityIdOnGUI += OnHierarchyItemGui;
+            AssemblyReloadEvents.beforeAssemblyReload += Dispose;
+            EditorApplication.quitting += Dispose;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
+
+        /// <summary>
+        /// 描画中のCameraに対応する仮想論理視点を取得します。
+        /// </summary>
+        internal static SceneViewLogicalRenderContext ResolveRenderContext(Camera camera)
+        {
+            if (!TryFindSceneView(camera, out SceneView sceneView) ||
+                !TryGetState(sceneView, out ViewportState state))
+            {
+                return SceneViewLogicalRenderContext.None;
+            }
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            // 通常表示もRadial表示も、同じ論理ピボット基準で頂点を相対化する。
+            // 両者の差は後段でRadial曲線を適用するかどうかだけであり、通常表示で
+            // TransformObjectToWorldへ戻すと、遠方で再びfloat精度を失ってしまう。
+            if (!RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport())
+            {
+                return SceneViewLogicalRenderContext.None;
+            }
+
+            return new SceneViewLogicalRenderContext(
+                state.LogicalPivot, sceneView.pivot, viewState.ComparisonMode);
+        }
+
+        /// <summary>
+        /// 選択中の最初の対象へ、論理Transform原点を優先してフォーカスします。
+        /// </summary>
+        internal static bool FocusSelection(SceneView sceneView)
+        {
+            if (sceneView == null || Selection.activeGameObject == null ||
+                !TryGetState(sceneView, out ViewportState state))
+            {
+                return false;
+            }
+
+            GameObject selected = Selection.activeGameObject;
+            if (selected.TryGetComponent(out LogicalTransform logicalTransform) &&
+                logicalTransform.TryGetWorldLogicalExact(
+                    out LogicalPosition3 logicalPosition,
+                    out LogicalQuaternion _, out LogicalScalar _))
+            {
+                state.LogicalPivot = logicalPosition;
+                state.PrecisionGuaranteed = true;
+                state.FloatFallbackActive = false;
+
+                // Scene Viewの標準FrameSelectedはfloatのRenderer.boundsを使います。
+                // 遠方のLogicalTransformではここで再び位置を粗くしないよう、物理ピボットは
+                // 安全な原点へ置き、描画は仮想論理ピボットからの相対座標で行います。
+                if (UsesVirtualViewport(sceneView))
+                {
+                    sceneView.pivot = Vector3.zero;
+                    state.LastUnityPivot = Vector3.zero;
+                }
+                else
+                {
+                    sceneView.pivot = selected.transform.position;
+                    state.LastUnityPivot = sceneView.pivot;
+                }
+
+                // OriginFocusや描画更新で選択が一時的に外れても、Hierarchyダブルクリックの
+                // 対象を維持します。Scene Viewフォーカスは選択解除を伴わない契約です。
+                Selection.activeGameObject = selected;
+                sceneView.Repaint();
+                return true;
+            }
+
+            // LogicalTransformを持たない対象も、FrameSelectedの結果を次フレームへ
+            // 受け渡せるようにBounds中心を論理ピボットへ取り込みます。仮想Scene Viewは
+            // 物理pivotを安全な原点へ戻すため、Unity標準FrameSelectedだけでは次の描画で
+            // 論理視点が更新されず、原点へ戻ってしまいます。
+            state.PrecisionGuaranteed = false;
+            state.FloatFallbackActive = false;
+            if (TryResolveFloatFocus(selected, out Vector3 focusUnity, out Bounds bounds, out bool hasBounds) &&
+                TryCreatePosition(LogicalFloatOrigin.UnityToLogical(
+                    new double3(focusUnity.x, focusUnity.y, focusUnity.z)),
+                    out LogicalPosition3 floatLogicalPosition))
+            {
+                state.LogicalPivot = floatLogicalPosition;
+                state.FloatFallbackActive = true;
+
+                // Boundsの大きさに合わせてcameraDistanceを更新します。Rendererがない場合は
+                // Unity標準の選択フレームへ委譲し、距離計算だけをUnityに任せます。
+                bool framed = hasBounds ? FrameBounds(sceneView, bounds) : sceneView.FrameSelected();
+                if (UsesVirtualViewport(sceneView))
+                {
+                    sceneView.pivot = Vector3.zero;
+                    state.LastUnityPivot = Vector3.zero;
+                }
+                else
+                {
+                    sceneView.pivot = focusUnity;
+                    state.LastUnityPivot = focusUnity;
+                }
+
+                Selection.activeGameObject = selected;
+                sceneView.Repaint();
+                return framed || IsFinite(focusUnity);
+            }
+
+            // 座標がNaN/Infinityまたは論理表現範囲外の場合だけ、Unity標準へ戻します。
+            return sceneView.FrameSelected();
+        }
+
+        /// <summary>指定Scene Viewの精度保証状態を返します。</summary>
+        internal static bool IsPrecisionGuaranteed(SceneView sceneView) =>
+            TryGetState(sceneView, out ViewportState state) && state.PrecisionGuaranteed;
+        /// <summary>
+        /// Scene Viewの論理／比較表示中にOrigin Focusを局所Originへ切り替えます。
+        /// Radial Scene ViewではHierarchyフォーカス時のグローバルリベースが視点移動を
+        /// 相殺するため、比較モードでなくても隔離します。
+        /// </summary>
+        internal static void SynchronizeComparisonOrigins(bool isolateOrigins)
+        {
+            if (!isolateOrigins)
+            {
+                ComparisonLocalOriginRegistry.DeactivateAll();
+                return;
+            }
+
+            OriginFocus[] focuses = UnityEngine.Object.FindObjectsByType<OriginFocus>(
+                FindObjectsInactive.Exclude);
+            for (int i = 0; i < focuses.Length; i++)
+            {
+                ComparisonLocalOriginRegistry.Activate(focuses[i]);
+            }
+        }
+
+        private static void OnSceneGui(SceneView sceneView)
+        {
+            if (sceneView == null || !TryGetState(sceneView, out ViewportState state))
+            {
+                return;
+            }
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            // 仮想Scene View中は、通常／Radialを問わずグローバルOriginを動かさない。
+            // OriginFocusがグローバルリベースすると、論理ピボットと表示対象の基準が
+            // ずれてScene Viewの高精度相対化を相殺してしまうためです。
+            SynchronizeComparisonOrigins(UsesVirtualViewport(viewState));
+
+            Event current = Event.current;
+            if (current != null && current.type == EventType.KeyDown && current.keyCode == KeyCode.F)
+            {
+                if (FocusSelection(sceneView))
+                {
+                    current.Use();
+                    return;
+                }
+            }
+
+            // Unityのパン・オービット・フライ操作で発生したfloat差分だけを固定小数点の
+            // 論理ピボットへ積み上げます。Scene Viewの既存ナビゲーション感を保ったまま、
+            // 次の高精度描画経路が参照する位置正本を失わないための入口です。
+            Vector3 currentPivot = sceneView.pivot;
+            Vector3 delta = currentPivot - state.LastUnityPivot;
+            if (delta != Vector3.zero && TryAddUnityDelta(state.LogicalPivot, delta, out LogicalPosition3 moved))
+            {
+                state.LogicalPivot = moved;
+            }
+
+            bool useVirtualViewport = UsesVirtualViewport(viewState);
+            if (useVirtualViewport)
+            {
+                // UnityのScene Viewカメラは常に安全なローカル原点へ戻す。次の頂点処理は
+                // LogicalPivotからの相対座標を描くため、ここでグローバルTransformを動かさない。
+                sceneView.pivot = Vector3.zero;
+                state.LastUnityPivot = Vector3.zero;
+            }
+            else
+            {
+                state.LastUnityPivot = currentPivot;
+            }
+
+            state.Rotation = sceneView.rotation;
+            state.Distance = sceneView.cameraDistance;
+
+            if (current != null && current.type == EventType.Repaint && state.FloatFallbackActive)
+            {
+                DrawPrecisionFallbackStatus();
+            }
+        }
+
+        private static void OnHierarchyItemGui(EntityId _, Rect __)
+        {
+            Event current = Event.current;
+            if (current == null || current.type != EventType.MouseDown || current.clickCount != 2 ||
+                s_HierarchyFocusPending)
+            {
+                return;
+            }
+
+            s_HierarchyFocusPending = true;
+            EditorApplication.delayCall += () =>
+            {
+                s_HierarchyFocusPending = false;
+                FocusSelection(SceneView.lastActiveSceneView);
+            };
+        }
+
+        private static bool TryGetState(SceneView sceneView, out ViewportState state)
+        {
+            state = null;
+            if (sceneView == null)
+            {
+                return false;
+            }
+
+            EntityId id = sceneView.GetEntityId();
+            if (!States.TryGetValue(id, out state))
+            {
+                state = new ViewportState();
+                States[id] = state;
+            }
+
+            if (!state.Initialized)
+            {
+                Vector3 unityPivot = sceneView.pivot;
+                double3 logical = LogicalFloatOrigin.UnityToLogical(
+                    new double3(unityPivot.x, unityPivot.y, unityPivot.z));
+                if (!TryCreatePosition(logical, out state.LogicalPivot))
+                {
+                    state.LogicalPivot = LogicalPosition3.Zero;
+                }
+
+                state.LastUnityPivot = sceneView.pivot;
+                state.Rotation = sceneView.rotation;
+                state.Distance = sceneView.cameraDistance;
+                state.Initialized = true;
+            }
+
+            return true;
+        }
+
+        private static bool UsesVirtualViewport(SceneView sceneView)
+        {
+            return sceneView != null &&
+                UsesVirtualViewport(OmniViewStateRegistry.GetOrCreate(sceneView));
+        }
+
+        private static bool UsesVirtualViewport(OmniViewState viewState)
+        {
+            // Scene Viewの通常表示は「相対座標 + 恒等ワープ」、Radial表示は
+            // 「相対座標 + Radialワープ」として処理する。座標精度の経路をモードで
+            // 分断しないことで、原点から離れても通常表示のメッシュ形状を保つ。
+            return RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport();
+        }
+
+        /// <summary>
+        /// 非Logical対象のフォーカス位置と描画Boundsを解決します。
+        /// Renderer.boundsはワールドfloat座標のため高精度保証外ですが、1e11級の既存検証球を
+        /// 原点へ戻さずScene View中央へ移動するためのフォールバックとして使用します。
+        /// </summary>
+        internal static bool TryResolveFloatFocus(
+            GameObject selected, out Vector3 focusUnity, out Bounds bounds, out bool hasBounds)
+        {
+            focusUnity = Vector3.zero;
+            bounds = default;
+            hasBounds = false;
+            if (selected == null)
+            {
+                return false;
+            }
+
+            Renderer[] renderers = selected.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                if (renderer == null || !IsFinite(renderer.bounds))
+                {
+                    continue;
+                }
+
+                if (!hasBounds)
+                {
+                    bounds = renderer.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+
+            focusUnity = hasBounds ? bounds.center : selected.transform.position;
+            return IsFinite(focusUnity) && (!hasBounds || IsFinite(bounds));
+        }
+
+        /// <summary>BoundsをUnityのScene Viewへ渡してカメラ距離を更新します。</summary>
+        private static bool FrameBounds(SceneView sceneView, Bounds bounds)
+        {
+            if (sceneView == null || !IsFinite(bounds))
+            {
+                return false;
+            }
+
+            sceneView.Frame(bounds, false);
+            return true;
+        }
+
+        private static bool IsFinite(Bounds bounds) =>
+            IsFinite(bounds.center) && IsFinite(bounds.extents);
+
+        private static bool IsFinite(Vector3 value) =>
+            IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
+
+        private static bool IsFinite(float value) =>
+            !float.IsNaN(value) && !float.IsInfinity(value);
+        private static bool TryCreatePosition(double3 value, out LogicalPosition3 position)
+        {
+            position = LogicalPosition3.Zero;
+            if (!LogicalScalar.TryFromDouble(value.x, out LogicalScalar x) ||
+                !LogicalScalar.TryFromDouble(value.y, out LogicalScalar y) ||
+                !LogicalScalar.TryFromDouble(value.z, out LogicalScalar z))
+            {
+                return false;
+            }
+
+            position = new LogicalPosition3(new LogicalVector3(x, y, z));
+            return true;
+        }
+
+        private static bool TryAddUnityDelta(
+            in LogicalPosition3 position, Vector3 delta, out LogicalPosition3 result)
+        {
+            result = LogicalPosition3.Zero;
+            if (!LogicalScalar.TryFromDouble(delta.x, out LogicalScalar x) ||
+                !LogicalScalar.TryFromDouble(delta.y, out LogicalScalar y) ||
+                !LogicalScalar.TryFromDouble(delta.z, out LogicalScalar z))
+            {
+                return false;
+            }
+
+            return LogicalPosition3.TryAdd(position, new LogicalVector3(x, y, z), out result);
+        }
+
+        /// <summary>非Logical対象をfloatフォールバックで表示していることをScene Viewへ通知します。</summary>
+        private static void DrawPrecisionFallbackStatus()
+        {
+            Handles.BeginGUI();
+            GUI.Label(
+                new Rect(12f, 34f, 360f, 24f),
+                "Scene View: floatフォールバック（精度保証外）",
+                EditorStyles.helpBox);
+            Handles.EndGUI();
+        }
+
+        private static bool TryFindSceneView(Camera camera, out SceneView sceneView)
+        {
+            sceneView = SceneView.currentDrawingSceneView;
+            if (sceneView != null && sceneView.camera == camera)
+            {
+                return true;
+            }
+
+            foreach (SceneView candidate in SceneView.sceneViews)
+            {
+                if (candidate != null && candidate.camera == camera)
+                {
+                    sceneView = candidate;
+                    return true;
+                }
+            }
+
+            sceneView = null;
+            return false;
+        }
+
+        private static void OnPlayModeStateChanged(PlayModeStateChange change)
+        {
+            if (change == PlayModeStateChange.EnteredEditMode || change == PlayModeStateChange.ExitingEditMode)
+            {
+                ComparisonLocalOriginRegistry.DeactivateAll();
+                RadialGlobalRenderSystem.RestoreAllCameraOverrides();
+            }
+        }
+
+        private static void Dispose()
+        {
+            States.Clear();
+            ComparisonLocalOriginRegistry.DeactivateAll();
+            RadialGlobalRenderSystem.RestoreAllCameraOverrides();
+        }
+    }
+}

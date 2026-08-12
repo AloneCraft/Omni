@@ -24,7 +24,7 @@ namespace Omni
     [ExecuteAlways]
     [DisallowMultipleComponent]
     [AddComponentMenu("Omni/Logical Transform")]
-    public sealed class LogicalTransform : MonoBehaviour
+    public sealed class LogicalTransform : MonoBehaviour, ISceneViewLogicalPositionProvider
     {
         /// <summary>
         /// 論理親をたどる際の最大深度です。循環参照を検出するために使用します。

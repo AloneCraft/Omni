@@ -43,6 +43,9 @@ Shader "Omni/RadialGlobalLit"
         [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
         [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
         [HideInInspector] _RadialGlobal_PrevCameraPos("_RadialGlobal_PrevCameraPos", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_ObjectRelativeHi("_RadialGlobal_ObjectRelativeHi", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_ObjectRelativeLo("_RadialGlobal_ObjectRelativeLo", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_UseObjectRelative("_RadialGlobal_UseObjectRelative", Float) = 0
     }
 
     SubShader
@@ -134,7 +137,7 @@ Shader "Omni/RadialGlobalLit"
                 Varyings output;
 
                 float3 positionOS = input.positionOS.xyz;
-                float3 positionWS = TransformObjectToWorld(positionOS);
+                float3 positionWS = ScaleSpaceRadialObjectToWorld(positionOS);
 
                 // Radial ワープを適用
                 float3 warpedWS = SCALESPACE_RADIAL_WARP_WORLD(positionWS);
@@ -259,7 +262,7 @@ Shader "Omni/RadialGlobalLit"
             Varyings ShadowCasterVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                float3 positionWS = ScaleSpaceRadialObjectToWorld(input.positionOS.xyz);
 
                 // Radial ワープ適用
                 positionWS = SCALESPACE_RADIAL_WARP_WORLD(positionWS);
@@ -319,7 +322,7 @@ Shader "Omni/RadialGlobalLit"
             Varyings DepthOnlyVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                float3 positionWS = ScaleSpaceRadialObjectToWorld(input.positionOS.xyz);
                 positionWS = SCALESPACE_RADIAL_WARP_WORLD(positionWS);
                 output.positionCS = TransformWorldToHClip(positionWS);
                 output.uv = input.uv;
@@ -381,7 +384,7 @@ Shader "Omni/RadialGlobalLit"
             Varyings DepthNormalsVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                float3 positionWS = ScaleSpaceRadialObjectToWorld(input.positionOS.xyz);
                 positionWS = SCALESPACE_RADIAL_WARP_WORLD(positionWS);
                 output.positionCS = TransformWorldToHClip(positionWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);

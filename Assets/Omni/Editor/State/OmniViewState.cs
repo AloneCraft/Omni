@@ -64,6 +64,16 @@ namespace Omni.Editor.State
         }
 
         /// <summary>
+        /// 比較モードを有効にするかどうかです。有効な間だけ、選択したゲームカメラを
+        /// 固定ワープ中心に使います。通常のScene View操作は常に視点基準です。
+        /// </summary>
+        public bool ComparisonMode
+        {
+            get => m_UseGameCameraAsWarpCenter;
+            set => SetValue(ref m_UseGameCameraAsWarpCenter, value);
+        }
+
+        /// <summary>
         /// ワープ中心に使うゲームカメラを明示的に指定します。
         /// <c>null</c>（既定）なら優先順位1番のカメラが自動で選ばれます。
         /// </summary>

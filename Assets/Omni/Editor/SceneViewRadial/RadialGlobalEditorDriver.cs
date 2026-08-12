@@ -1,5 +1,6 @@
 using System.Collections;
 using Omni.Editor.State;
+using Omni.Editor.SceneViewLogical;
 using Omni.Editor.Overlay;
 using ScaleSpace;
 using ScaleSpace.Render;
@@ -21,6 +22,8 @@ namespace Omni.Editor.SceneViewRadial
         static RadialGlobalEditorDriver()
         {
             RadialGlobalRenderSystem.SceneViewDriverProvider = ResolveDriver;
+            RadialGlobalRenderSystem.SceneViewLogicalContextProvider =
+                SceneViewLogicalViewportController.ResolveRenderContext;
         }
 
         private static RadialWarpSource ResolveDriver(Camera camera)
@@ -42,7 +45,10 @@ namespace Omni.Editor.SceneViewRadial
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
             if (state == null) return RadialWarpSource.None;
 
-            if (state.UseGameCameraAsWarpCenter)
+            SceneViewLogicalViewportController.SynchronizeComparisonOrigins(state.ComparisonMode ||
+                state.SceneViewMode == SceneViewWarpMode.Radial);
+
+            if (state.ComparisonMode)
             {
                 // 基準カメラの RadialCamera を返します。Scene View比較ではRadial Shadingの
                 // 実物URP Rendererを表示するため、RenderSystem側でObserverカリングをfail-open

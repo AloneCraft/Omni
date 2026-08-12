@@ -32,6 +32,9 @@ CBUFFER_START(RadialGlobalPerMaterial)
     float  _RadialGlobal_LinearRadius;
     float  _RadialGlobal_Log2ViewScale; // log2(View Scale M)。Mそのものではない。RadialWarp.hlsl参照。
     float4 _RadialGlobal_PrevCameraPos;
+    float4 _RadialGlobal_ObjectRelativeHi;
+    float4 _RadialGlobal_ObjectRelativeLo;
+    float  _RadialGlobal_UseObjectRelative;
 CBUFFER_END
 
 #define SCALESPACE_RADIAL_WARP_WORLD(worldPos) \
@@ -39,6 +42,20 @@ CBUFFER_END
         _RadialGlobal_RadialScale, _RadialGlobal_Mode, \
         _RadialGlobal_LinearRadius, _RadialGlobal_Log2ViewScale)
 
+// 仮想論理Scene Viewでは、floatの平行移動成分を含むTransformObjectToWorldを
+// 使わず、ローカル頂点へCPU側で高精度化した相対原点を足します。回転・スケールは
+// unity_ObjectToWorldの3x3線形成分だけを使うため、遠方で頂点同士が潰れません。
+float3 ScaleSpaceRadialObjectToWorld(float3 positionOS)
+{
+    if (_RadialGlobal_UseObjectRelative > 0.5f)
+    {
+        float3 localOffset = mul((float3x3)unity_ObjectToWorld, positionOS);
+        return localOffset + _RadialGlobal_ObjectRelativeHi.xyz +
+            _RadialGlobal_ObjectRelativeLo.xyz;
+    }
+
+    return TransformObjectToWorld(positionOS);
+}
 // ── 任意機能: クリップ変換の継ぎ目マクロ・リダイレクト ──
 // SCALESPACE_RADIAL_REDIRECT_CLIP を define してからこのファイルを include すると、
 // 以降に「テキストとして現れる」TransformWorldToHClip(x) の呼び出しが自動でワープ経由になります。

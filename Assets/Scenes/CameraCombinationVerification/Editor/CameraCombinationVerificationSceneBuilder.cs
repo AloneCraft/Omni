@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Reflection;
 using Omni;
 using ScaleSpace;
@@ -23,9 +24,9 @@ namespace Omni.Editor.Samples
     /// （Origin/Logical/Radialの相互作用だけを切り分けて確認するため）。
     /// </para>
     /// <para>
-    /// Originを含む組み合わせ（1,2,3,5）は同時に有効化できるのが1つだけなので、
-    /// ビルド直後は組み合わせ1のGameObjectだけ有効、残り6つは無効化しておきます。
-    /// 比較したい組み合わせを選んでHierarchyで有効化し、他を無効化してから確認してください。
+    /// 全7カメラを同時に有効化して比較します。比較モードでは
+    /// <see cref="ComparisonLocalOriginRegistry"/>がOrigin Focusを局所Originへ分離するため、
+    /// Originを含む組み合わせ同士もグローバルFloat Originを奪い合いません。
     /// </para>
     /// </summary>
     internal static class CameraCombinationVerificationSceneBuilder
@@ -34,6 +35,7 @@ namespace Omni.Editor.Samples
         internal const string ScenePath = SceneFolderPath + "/CameraCombinationVerification.unity";
 
         private static readonly Vector3 CameraPosition = new(0f, 1f, -10f);
+        private const float ViewportSize = 1.0f / 3.0f;
 
         [MenuItem("Tools/Omni/Build Camera Combination Verification Demo Scene")]
         internal static void BuildAndSave()
@@ -47,6 +49,17 @@ namespace Omni.Editor.Samples
         internal static string Build()
         {
             EnsureFolder(SceneFolderPath);
+
+            // CameraCombinationVerification は手動で追加したRoot・生成済みターゲット・
+            // 各カメラの検証状態を保持するシーンです。既存アセットをNewScene(EmptyScene)
+            // で置き換えると、保存済みの検証対象が全て失われるため、既存シーンは開くだけにします。
+            if (File.Exists(ScenePath))
+            {
+                Scene existingScene = EditorSceneManager.OpenScene(
+                    ScenePath, OpenSceneMode.Single);
+                EditorSceneManager.SaveScene(existingScene, ScenePath);
+                return ScenePath;
+            }
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -96,24 +109,39 @@ namespace Omni.Editor.Samples
 
         private static void CreateCameras()
         {
-            CreateCamera("1_Origin+Logical+Radial", useOrigin: true, useLogical: true, useRadial: true, startActive: true);
-            CreateCamera("2_Origin+Logical", useOrigin: true, useLogical: true, useRadial: false, startActive: false);
-            CreateCamera("3_Origin+Radial", useOrigin: true, useLogical: false, useRadial: true, startActive: false);
-            CreateCamera("4_Logical+Radial", useOrigin: false, useLogical: true, useRadial: true, startActive: false);
-            CreateCamera("5_Origin", useOrigin: true, useLogical: false, useRadial: false, startActive: false);
-            CreateCamera("6_Logical", useOrigin: false, useLogical: true, useRadial: false, startActive: false);
-            CreateCamera("7_Radial", useOrigin: false, useLogical: false, useRadial: true, startActive: false);
+            // Game Viewで7台を同時比較する固定3×3配置です。
+            // 下段中央に7_Radialを置き、左右の空き枠は比較時の余白として残します。
+            CreateCamera("1_Origin+Logical+Radial", true, true, true, true, Viewport(0, 2), 0);
+            CreateCamera("2_Origin+Logical", true, true, false, true, Viewport(1, 2), 1);
+            CreateCamera("3_Origin+Radial", true, false, true, true, Viewport(2, 2), 2);
+            CreateCamera("4_Logical+Radial", false, true, true, true, Viewport(0, 1), 3);
+            CreateCamera("5_Origin", true, false, false, true, Viewport(1, 1), 4);
+            CreateCamera("6_Logical", false, true, false, true, Viewport(2, 1), 5);
+            CreateCamera("7_Radial", false, false, true, true, Viewport(1, 0), 6);
         }
 
+        /// <summary>3×3比較グリッド内のカメラ表示領域を返します。</summary>
+        private static Rect Viewport(int column, int row) => new(
+            column * ViewportSize, row * ViewportSize, ViewportSize, ViewportSize);
+
         private static void CreateCamera(
-            string name, bool useOrigin, bool useLogical, bool useRadial, bool startActive)
+            string name,
+            bool useOrigin,
+            bool useLogical,
+            bool useRadial,
+            bool startActive,
+            Rect viewport,
+            float depth)
         {
             var cameraObject = new GameObject(name);
             cameraObject.tag = "MainCamera";
             cameraObject.transform.position = CameraPosition;
             cameraObject.transform.LookAt(Vector3.zero);
 
-            cameraObject.AddComponent<Camera>();
+            Camera camera = cameraObject.AddComponent<Camera>();
+            camera.rect = viewport;
+            camera.depth = depth;
+            camera.clearFlags = CameraClearFlags.SolidColor;
             cameraObject.AddComponent<AudioListener>();
             cameraObject.AddComponent<CameraOriginOverlay>();
 

@@ -80,6 +80,14 @@ namespace Omni
 
         protected virtual void OnEnable()
         {
+            // CameraCombinationVerification の比較モードでは、各カメラのFocusを局所Originへ
+            // 隔離する。ここでグローバルFocusを奪うと、並列カメラのTransformが一斉に
+            // 再同期されてしまうためです。
+            if (ComparisonLocalOriginRegistry.TryGet(this, out double3 _))
+            {
+                return;
+            }
+
             if (s_ActiveInstance != null && s_ActiveInstance != this)
             {
                 Debug.LogError(
@@ -96,6 +104,8 @@ namespace Omni
 
         protected virtual void OnDisable()
         {
+            ComparisonLocalOriginRegistry.Deactivate(this);
+
             if (s_ActiveInstance == this)
             {
                 s_ActiveInstance = null;
@@ -106,11 +116,15 @@ namespace Omni
 
         private void LateUpdate()
         {
+            double3 logicalFocus = ResolveLogicalFocus();
+            if (ComparisonLocalOriginRegistry.TryUpdate(this, logicalFocus))
+            {
+                return;
+            }
+
             // Focus は毎フレーム反映しておきます
             // （LogicalFloatOriginRebaseSystem 側の追従対象検証に使われるため）。
             LogicalFloatOriginRebaseSystem.Focus = transform;
-
-            double3 logicalFocus = ResolveLogicalFocus();
 
             if (ShouldDeferForBlend(logicalFocus))
             {
@@ -164,9 +178,13 @@ namespace Omni
         /// </summary>
         public void RebaseNow()
         {
-            LogicalFloatOriginRebaseSystem.Focus = transform;
-
             double3 logicalFocus = ResolveLogicalFocus();
+            if (ComparisonLocalOriginRegistry.TryUpdate(this, logicalFocus))
+            {
+                return;
+            }
+
+            LogicalFloatOriginRebaseSystem.Focus = transform;
 
             double3 newOrigin;
             if (m_AnchorGridSize > 0.0)
@@ -188,6 +206,24 @@ namespace Omni
             // 世界の追従（LogicalTransform の再導出を含む）は
             // LogicalFloatOriginRebaseSystem が OriginChanged を受けて行います。
             LogicalFloatOrigin.SetOrigin(newOrigin);
+        }
+
+        /// <summary>
+        /// 比較モードが特定Focusを局所Originへ移す際、グローバルな追従対象を安全に
+        /// 解除します。ComparisonLocalOriginRegistry以外から呼び出してはいけません。
+        /// </summary>
+        internal static void ReleaseGlobalFocusForComparison(OriginFocus focus)
+        {
+            if (s_ActiveInstance != focus)
+            {
+                return;
+            }
+
+            s_ActiveInstance = null;
+            if (LogicalFloatOriginRebaseSystem.Focus == focus.transform)
+            {
+                LogicalFloatOriginRebaseSystem.Focus = null;
+            }
         }
     }
 }

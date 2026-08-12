@@ -46,6 +46,9 @@ namespace ScaleSpace.Render
         private static readonly int s_LinearR = Shader.PropertyToID("_RadialGlobal_LinearRadius");
         private static readonly int s_PrevPosId = Shader.PropertyToID("_RadialGlobal_PrevCameraPos");
         private static readonly int s_Log2ViewScaleId = Shader.PropertyToID("_RadialGlobal_Log2ViewScale");
+        private static readonly int s_ObjectRelativeHiId = Shader.PropertyToID("_RadialGlobal_ObjectRelativeHi");
+        private static readonly int s_ObjectRelativeLoId = Shader.PropertyToID("_RadialGlobal_ObjectRelativeLo");
+        private static readonly int s_UseObjectRelativeId = Shader.PropertyToID("_RadialGlobal_UseObjectRelative");
 
         // ── カメラごとの前フレームのワープ中心（MotionVectors パス用） ──────────
         // STP/TAA などの時間的手法は「前フレームで画面のどこに居たか」を必要とします。
@@ -151,6 +154,12 @@ namespace ScaleSpace.Render
         public static Func<Camera, RadialWarpSource> SceneViewDriverProvider;
 
         /// <summary>
+        /// Editorの仮想論理Scene View状態を描画カメラへ供給します。Runtimeはこの値を
+        /// 読み取るだけで、グローバルFloat OriginやScene Viewの選択状態を変更しません。
+        /// </summary>
+        public static Func<Camera, SceneViewLogicalRenderContext> SceneViewLogicalContextProvider;
+
+        /// <summary>
         /// 現在の変形対象 Renderer 一覧（自動収集結果）です。
         /// 未収集（dirty）なら参照時に収集します。
         /// </summary>
@@ -191,6 +200,42 @@ namespace ScaleSpace.Render
             {
                 RefreshTargets();
             }
+        }
+
+        /// <summary>
+        /// 現在収集されている全Radial対象が、Scene View用の高精度オブジェクト相対座標を
+        /// 解釈できるかを返します。未対応シェーダーが1つでもあれば仮想原点へ移行せず、
+        /// 従来のfloat描画を維持します。
+        /// </summary>
+        public static bool SupportsSceneViewLogicalViewport()
+        {
+            EnsureTargetsCollected();
+
+            if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < s_Targets.Count; i++)
+            {
+                Renderer renderer = s_Targets[i];
+                if (renderer == null || !SupportsLogicalRelativeMaterial(renderer.sharedMaterials))
+                {
+                    return false;
+                }
+            }
+
+            for (int i = 0; i < s_TerrainTargets.Count; i++)
+            {
+                Terrain terrain = s_TerrainTargets[i];
+                if (terrain == null || terrain.materialTemplate == null ||
+                    !terrain.materialTemplate.HasProperty(s_UseObjectRelativeId))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -691,6 +736,11 @@ namespace ScaleSpace.Render
                 }
             }
 
+            SceneViewLogicalRenderContext logicalContext =
+                SceneViewLogicalContextProvider != null
+                    ? SceneViewLogicalContextProvider(camera)
+                    : SceneViewLogicalRenderContext.None;
+
             // ── 恒等（ワープ無効）か通常かを決める ──────────────────────
             //
             // ここで早期 return してはいけません。生成シェーダーの Properties 既定値は
@@ -771,6 +821,7 @@ namespace ScaleSpace.Render
                     RestoreFarClipOverride(camera);
                 }
 
+
                 // forceRenderingOff はカメラ非依存のグローバルなので、権限を持つカメラだけが
                 // true を適用する。権限の無いカメラは「隠さない」側（fail-open）へ倒す。
                 // false を書くことは他カメラの描画欠損を絶対に生まない（次に権限を持つカメラが
@@ -804,6 +855,14 @@ namespace ScaleSpace.Render
                 // 前フレーム側はhi/lo分割の対象外（下のResolveWarpCenterHiLoのdoc参照）。
                 Vector3 prevPos = ResolvePrevWarpCenter(camera, pos);
                 parameters.PrevCameraPos = new Vector4(prevPos.x, prevPos.y, prevPos.z, 0f);
+            }
+
+            // 非Radial（恒等ワープ）の通常Scene Viewでも、頂点は論理ピボット相対の
+            // 局所座標として描かれる。一方でUnityのCPUカリングは遠方の絶対float Boundsを
+            // 見るため、モードを問わず保守的なScene Viewカリングへ統一する。
+            if (logicalContext.IsActive)
+            {
+                UpdateLogicalSceneViewCulling(camera, in logicalContext);
             }
 
             if (s_Dirty)
@@ -851,12 +910,13 @@ namespace ScaleSpace.Render
                 // ワープ一時停止・パラメータ変更が遠景にだけ届かず画面が割れます
                 // （identity分岐ではsource.Driverがnullになりますが、恒等ワープの配布元は
                 // カメラごとに単一なのでnull同士の比較で正しく機能します）。
-                if (RadialFarFieldCache.ShouldSkipUpdate(
+                if (!logicalContext.IsActive && RadialFarFieldCache.ShouldSkipUpdate(
                         r, warpCenter, camera, source.Driver, curveKey))
                     continue;
 
                 r.GetPropertyBlock(s_Block);
                 WriteWarpParameters(s_Block, in parameters);
+                WriteSceneViewLogicalObjectParameters(s_Block, in logicalContext, r.transform);
                 r.SetPropertyBlock(s_Block);
             }
 
@@ -878,6 +938,7 @@ namespace ScaleSpace.Render
 
                 t.GetSplatMaterialPropertyBlock(s_Block);
                 WriteWarpParameters(s_Block, in parameters);
+                WriteSceneViewLogicalObjectParameters(s_Block, in logicalContext, t.transform);
                 t.SetSplatMaterialPropertyBlock(s_Block);
             }
         }
@@ -1074,6 +1135,46 @@ namespace ScaleSpace.Render
             WriteWarpParameters(block, CreateIdentityParameters(Vector3.zero));
         }
 
+        /// <summary>
+        /// 仮想論理Scene View用のオブジェクト相対原点をMPBへ書き込みます。
+        /// 対象がLogicalTransformを持たない場合も描画は続行し、既存float位置からの
+        /// Hi/Lo相対値を渡します。
+        /// </summary>
+        private static void WriteSceneViewLogicalObjectParameters(
+            MaterialPropertyBlock block, in SceneViewLogicalRenderContext context, Transform transform)
+        {
+            if (block == null || !context.IsActive ||
+                !context.TryGetObjectRelativeHiLo(transform, out Vector3 hi, out Vector3 lo, out bool _))
+            {
+                block?.SetFloat(s_UseObjectRelativeId, 0.0f);
+                block?.SetVector(s_ObjectRelativeHiId, Vector4.zero);
+                block?.SetVector(s_ObjectRelativeLoId, Vector4.zero);
+                return;
+            }
+
+            block.SetFloat(s_UseObjectRelativeId, 1.0f);
+            block.SetVector(s_ObjectRelativeHiId, new Vector4(hi.x, hi.y, hi.z, 0.0f));
+            block.SetVector(s_ObjectRelativeLoId, new Vector4(lo.x, lo.y, lo.z, 0.0f));
+        }
+        private static bool SupportsLogicalRelativeMaterial(Material[] materials)
+        {
+            if (materials == null || materials.Length == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < materials.Length; i++)
+            {
+                Material material = materials[i];
+                if (material == null || !material.HasProperty(s_UseObjectRelativeId))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         internal static void WriteWarpParameters(
             MaterialPropertyBlock block, in WarpParameters parameters)
         {
@@ -1268,6 +1369,35 @@ namespace ScaleSpace.Render
         /// <summary>
         /// カリング行列の上書きを解除し、Unity 標準の挙動へ戻します。
         /// </summary>
+        /// <summary>
+        /// 仮想論理Scene Viewでは、CPUがfloat実座標のBoundsを使ってカリングすると
+        /// 相対描画後に可視となる対象を落とし得ます。ほぼ全視野・十分なfarを持つ
+        /// 保守的な錐台へ差し替え、頂点側の高精度相対化を優先します。
+        /// </summary>
+        private static void UpdateLogicalSceneViewCulling(
+            Camera camera, in SceneViewLogicalRenderContext context)
+        {
+            if (camera == null)
+            {
+                return;
+            }
+
+            // Rendererのfloat Boundsも論理ピボット基準へ平行移動してから判定する。
+            // 頂点シェーダーが描く仮想ローカル空間とカリング空間を一致させ、遠方の
+            // 絶対座標をScene Viewカメラ（物理原点）から直接見て誤除外しないようにする。
+            double3 logicalPivot = new(
+                context.LogicalPivot.Value.X.ToDouble(),
+                context.LogicalPivot.Value.Y.ToDouble(),
+                context.LogicalPivot.Value.Z.ToDouble());
+            double3 renderPivot = logicalPivot - LogicalFloatOriginRebaseSystem.CurrentRenderOrigin;
+            Matrix4x4 worldToVirtualScene = Matrix4x4.Translate(-new Vector3(
+                (float)renderPivot.x, (float)renderPivot.y, (float)renderPivot.z));
+
+            camera.cullingMatrix = Matrix4x4.Perspective(
+                179.0f, Mathf.Max(camera.aspect, 0.001f), 0.0001f, 1.0e15f) *
+                camera.worldToCameraMatrix * worldToVirtualScene;
+            s_CullingOverridden.Add(camera);
+        }
         private static void RestoreCullingMatrix(Camera camera)
         {
             if (!s_CullingOverridden.Remove(camera))

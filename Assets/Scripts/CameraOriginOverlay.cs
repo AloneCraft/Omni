@@ -27,11 +27,18 @@ public class CameraOriginOverlay:MonoBehaviour{
             Rect pixelRect=this.targetCamera.pixelRect;
             float x=pixelRect.x+10;
             float y=Screen.height-pixelRect.yMax+10;
-            labelRect=new Rect(x,y,600,80);
+            // 7台同時表示の3×3枠からはみ出さないよう、対象Cameraの実ピクセル領域へ収める。
+            labelRect=new Rect(x,y,Mathf.Max(0,pixelRect.width-20),Mathf.Max(0,pixelRect.height-20));
         }else{
             labelRect=new Rect(10,10,600,80);
         }
 
-        GUI.Label(labelRect,text);
+        var style=new GUIStyle(GUI.skin.label){
+            wordWrap=true,
+            fontSize=this.targetCamera!=null
+                ? Mathf.Clamp(Mathf.RoundToInt(this.targetCamera.pixelRect.width/38f),9,14)
+                : 14
+        };
+        GUI.Label(labelRect,text,style);
     }
 }
