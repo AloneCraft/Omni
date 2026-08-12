@@ -1,4 +1,5 @@
 using Omni;
+using Unity.Mathematics;
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -16,6 +17,11 @@ using UnityEditor;
     [SerializeField] private int Count=20;
     void OnEnable(){
         this.Regenerate();
+#if UNITY_EDITOR
+        if(!Application.isPlaying){
+            EditorApplication.delayCall+=this.EnsureChildLogicalTransformsIfAlive;
+        }
+#endif
     }
     void Start(){
         if(Application.isPlaying){
@@ -34,12 +40,17 @@ using UnityEditor;
         }
         this.Regenerate();
     }
+    private void EnsureChildLogicalTransformsIfAlive(){
+        if(this==null){
+            return;
+        }
+        this.EnsureChildLogicalTransforms();
+    }
 #endif
     private void Regenerate(){
         this.ApplyTangentTilt();
-        bool rootHasLogicalTransform=this.TryGetComponent<LogicalTransform>(out _);
-
         if(this.transform.childCount==this.Count){
+            this.EnsureChildLogicalTransforms();
             return;
         }
         for(var i=this.transform.childCount-1;i>=0;i--){
@@ -62,12 +73,38 @@ using UnityEditor;
             //Sphere.transform.localPosition= new Vector3(0f,0f,z);
             Sphere.transform.localScale = Vector3.one * Scale;
             Sphere.transform.SetParent(this.transform,false);
-            if(rootHasLogicalTransform && !Sphere.TryGetComponent<LogicalTransform>(out _)){
-                Sphere.AddComponent<LogicalTransform>();
-            }
             Sphere.name = $"直径{Scale}m,距離{z}m";
             var MeshRenderer=Sphere.GetComponent<MeshRenderer>();
             MeshRenderer.material = this.Material;
+            z+=Scale*(GrowthRatio+1f)/2f;
+            Scale*=GrowthRatio;
+        }
+        this.EnsureChildLogicalTransforms();
+    }
+
+    /// <summary>
+    /// RootがLogicalTransformを持つ場合、CreateShpereが管理する直下のSphereへ
+    /// 生成規則どおりの論理座標とスケールを設定します。
+    /// 既存Sphereも再設定することで、LogicalTransform追加時にRoot位置へ潰れた状態を修復します。
+    /// </summary>
+    private void EnsureChildLogicalTransforms(){
+        if(!this.TryGetComponent<LogicalTransform>(out _)){
+            return;
+        }
+
+        var Scale=InitialMeter;
+        var z=3f;
+        for(var i=0;i<this.transform.childCount;i++){
+            var child=this.transform.GetChild(i);
+            if(!child.TryGetComponent<LogicalTransform>(out var logicalTransform)){
+                logicalTransform=child.gameObject.AddComponent<LogicalTransform>();
+            }
+
+            logicalTransform.LogicalLocalPosition=new double3(0d,0d,z);
+            logicalTransform.LogicalLocalRotation=quaternion.identity;
+            logicalTransform.UniformScale=Scale;
+            logicalTransform.SyncUnityTransform();
+
             z+=Scale*(GrowthRatio+1f)/2f;
             Scale*=GrowthRatio;
         }
