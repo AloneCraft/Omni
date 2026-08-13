@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using UnityEngine;
+using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using ScaleSpace;
@@ -56,32 +58,157 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void SharedGridScale_CoversLogicalRangeAndKeepsPrimaryTierSafe()
+        {
+            int maximum = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
+            Assert.That(maximum, Is.GreaterThanOrEqualTo(-4));
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridBaseScale(-4, out LogicalScalar minimum), Is.True);
+            Assert.That(minimum.ToDouble(), Is.EqualTo(0.0001).Within(1.0e-12));
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridBaseScale(maximum, out LogicalScalar maximumScale), Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(1000.0, out LogicalScalar thousand), Is.True);
+            Assert.That(LogicalScalar.TryMultiply(maximumScale, thousand, out _), Is.True);
+        }
+
+        [Test]
+        public void GridScaleState_IsSharedByStandardAndRadialModes()
+        {
+            var state = new OmniViewState();
+            int previous = state.GridScaleExponent;
+            try
+            {
+                state.GridScaleExponent = -4;
+                state.SceneViewMode = SceneViewWarpMode.Unity;
+                Assert.That(state.GridScaleExponent, Is.EqualTo(-4));
+                state.SceneViewMode = SceneViewWarpMode.Radial;
+                Assert.That(state.GridScaleExponent, Is.EqualTo(-4));
+            }
+            finally
+            {
+                state.GridScaleExponent = previous;
+            }
+        }
+
+        [Test]
+        public void Overlay_RegistersOnlyOneSharedGridScaleField()
+        {
+            Assert.That(OmniSceneOverlay.GridScaleFieldName, Is.EqualTo("omni-grid-scale"));
+            Assert.That(typeof(OmniSceneOverlay).GetField(
+                "StandardGridScaleFieldName",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic), Is.Null);
+            Assert.That(typeof(OmniSceneOverlay).GetField(
+                "RadialGridScaleFieldName",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic), Is.Null);
+        }
+
+        [Test]
+        public void DenseProjectedGridSpacing_UsesStrideInsteadOfRemovingTheWholeFamily()
+        {
+            Assert.That(OmniEditorSpatialBoundary.CalculateGridLineStride(40.0f), Is.EqualTo(1));
+            Assert.That(OmniEditorSpatialBoundary.CalculateGridLineStride(20.0f), Is.EqualTo(2));
+            Assert.That(OmniEditorSpatialBoundary.CalculateGridLineStride(5.0f), Is.EqualTo(8));
+            Assert.That(OmniEditorSpatialBoundary.CalculateGridLineStride(float.NaN), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ShouldDrawGridLineOffset_ThinsSymmetricallyAroundCenter()
+        {
+            {
+                //lineStride=1のときは間引きなし
+                for (int offset = -6; offset <= 6; offset++)
+                {
+                    Assert.That(OmniEditorSpatialBoundary.ShouldDrawGridLineOffset(offset, 1), Is.True);
+                }
+            }
+            {
+                //lineStride=2のとき、正負対称・等間隔に残る
+                var kept = new List<int>();
+                for (int offset = -6; offset <= 6; offset++)
+                {
+                    if (OmniEditorSpatialBoundary.ShouldDrawGridLineOffset(offset, 2))
+                    {
+                        kept.Add(offset);
+                    }
+                }
+
+                Assert.That(kept, Is.EqualTo(new[] { -6, -4, -2, 0, 2, 4, 6 }));
+            }
+            {
+                //lineStride=3のとき、正負対称・等間隔に残る
+                var kept = new List<int>();
+                for (int offset = -6; offset <= 6; offset++)
+                {
+                    if (OmniEditorSpatialBoundary.ShouldDrawGridLineOffset(offset, 3))
+                    {
+                        kept.Add(offset);
+                    }
+                }
+
+                Assert.That(kept, Is.EqualTo(new[] { -6, -3, 0, 3, 6 }));
+            }
+        }
+
+        [Test]
+        public void ProjectedLineSpacing_UsesInfiniteLinesNearViewportCenter()
+        {
+            bool measured = OmniEditorSpatialBoundary.TryGetProjectedLineSpacing(
+                new Rect(0.0f, 0.0f, 100.0f, 100.0f),
+                new Vector2(10.0f, -1000.0f),
+                new Vector2(10.0f, 1000.0f),
+                new Vector2(50.0f, -1000.0f),
+                new Vector2(50.0f, 1000.0f),
+                out float spacing);
+
+            Assert.That(measured, Is.True);
+            Assert.That(spacing, Is.EqualTo(40.0f).Within(0.0001f));
+        }
+        [Test]
+        public void GridCameraPosition_UsesOnlyTheSceneViewPhysicalPosition()
+        {
+            var unityPosition = new Vector3(123.25f, -456.5f, 789.75f);
+
+            bool converted = OmniEditorSpatialBoundary.TryCreateGridCameraPosition(
+                unityPosition, out LogicalPosition3 logicalPosition);
+
+            Assert.That(converted, Is.True);
+            Assert.That(double.IsFinite(logicalPosition.Value.X.ToDouble()), Is.True);
+            Assert.That(double.IsFinite(logicalPosition.Value.Y.ToDouble()), Is.True);
+            Assert.That(double.IsFinite(logicalPosition.Value.Z.ToDouble()), Is.True);
+        }
+
+        [Test]
+        public void CameraLocalInfiniteLine_RemainsFiniteAtLogicalMaximum()
+        {
+            var cameraPosition = new LogicalPosition3(new LogicalVector3(
+                LogicalScalar.MaxValue, LogicalScalar.Zero, LogicalScalar.Zero));
+
+            bool created = OmniEditorSpatialBoundary.TryCreateCameraLocalLogicalLine(
+                cameraPosition,
+                0,
+                1,
+                LogicalScalar.Zero,
+                2,
+                out LogicalPosition3 start,
+                out LogicalPosition3 end);
+
+            Assert.That(created, Is.True);
+            Assert.That(LogicalPosition3.TryDifference(end, start, out LogicalVector3 difference), Is.True);
+            Assert.That(Math.Abs(difference.X.ToDouble()), Is.EqualTo(1.0).Within(1.0e-12));
+        }
+        [Test]
         public void LogicalLimit_EqualsLogicalScalarMaximum()
         {
             Assert.That(OmniEditorSpatialBoundary.LogicalLimit, Is.EqualTo(LogicalScalar.MaxValue));
         }
 
         [Test]
-        public void RadialGraduations_StayInsideLogicalLimit_ForBothBases()
+        public void FixedGrid_UsesFourIncreasingLineWidths()
         {
-            var decimalValues = new List<double>();
-            var binaryValues = new List<double>();
-
-            OmniEditorSpatialBoundary.GetRadialGraduationValues(
-                RadialGridGraduation.Decimal, decimalValues);
-            OmniEditorSpatialBoundary.GetRadialGraduationValues(
-                RadialGridGraduation.Binary, binaryValues);
-
-            Assert.That(decimalValues, Is.Not.Empty);
-            Assert.That(binaryValues, Is.Not.Empty);
-            Assert.That(decimalValues[0], Is.GreaterThan(OmniEditorSpatialBoundary.FloatLimit));
-            Assert.That(binaryValues[0], Is.GreaterThan(OmniEditorSpatialBoundary.FloatLimit));
-            Assert.That(decimalValues[^1], Is.LessThanOrEqualTo(
-                OmniEditorSpatialBoundary.LogicalLimit.ToDouble()));
-            Assert.That(binaryValues[^1], Is.LessThanOrEqualTo(
-                OmniEditorSpatialBoundary.LogicalLimit.ToDouble()));
+            Assert.That(OmniEditorSpatialBoundary.FixedGridTierCount, Is.EqualTo(4));
+            Assert.That(OmniEditorSpatialBoundary.GetFixedGridTierWidth(0), Is.EqualTo(1.0f));
+            Assert.That(OmniEditorSpatialBoundary.GetFixedGridTierWidth(1), Is.EqualTo(2.0f));
+            Assert.That(OmniEditorSpatialBoundary.GetFixedGridTierWidth(2), Is.EqualTo(3.0f));
+            Assert.That(OmniEditorSpatialBoundary.GetFixedGridTierWidth(3), Is.EqualTo(4.0f));
         }
-
         [Test]
         public void TryMapLogicalPoint_OppositeLogicalLimitsAndHugeViewScale_RemainsFinite()
         {

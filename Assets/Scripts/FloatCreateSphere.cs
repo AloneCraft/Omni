@@ -13,6 +13,7 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
     [SerializeField] private int Count = 20;
     [SerializeField] private float InitialDiameter = 0.001f;
     [SerializeField] private float InitialDistance = 3f;
+    [SerializeField] private float GrowthRatio = 2f;
 
     // 未設定（null）ならラベルは作りません。対数(Radial)表示でも球と一致させたい場合は、
     // LabelMaterial に Omni で対数変換済みのマテリアルを割り当ててください。
@@ -23,7 +24,7 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
 
     protected override bool TryRegenerate(out string reason)
     {
-        m_Generator.SetInitialValues(InitialDiameter, InitialDistance);
+        m_Generator.SetInitialValues(InitialDiameter, InitialDistance, GrowthRatio);
         return m_Generator.Regenerate(transform, Material, Count, LabelFont, LabelMaterial, out reason);
     }
 
@@ -46,12 +47,16 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
         // 従来の既定値から生成できるようにしておきます。
         private float m_InitialDiameter = InitialFloatDiameter;
         private float m_InitialDistance = InitialFloatDistance;
+        private float m_GrowthRatio = DefaultGrowthRatio;
 
-        internal void SetInitialValues(float initialDiameter, float initialDistance)
+        internal void SetInitialValues(float initialDiameter, float initialDistance, float growthRatio)
         {
             m_InitialDiameter = initialDiameter;
             m_InitialDistance = initialDistance;
+            m_GrowthRatio = growthRatio;
         }
+
+        protected override float GrowthRatio => m_GrowthRatio;
 
         protected override bool CanGenerate(Transform root, out string reason)
         {

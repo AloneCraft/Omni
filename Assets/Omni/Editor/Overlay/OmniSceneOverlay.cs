@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Omni.Core;
 using Omni.Editor.SceneViewRadial;
+using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using ScaleSpace;
 using ScaleSpace.Render;
@@ -50,8 +51,7 @@ namespace Omni.Editor.Overlay
         internal const string ComparisonUnavailableLabelName = "omni-comparison-unavailable";
         internal const string OrthoLogGridToggleName = "omni-ortho-log-grid";
         internal const string OrthoLogGridDataTypeFieldName = "omni-ortho-log-grid-data-type";
-        internal const string SpatialGridDisplayModeFieldName = "omni-spatial-grid-display-mode";
-        internal const string RadialGridGraduationFieldName = "omni-radial-grid-graduation";
+        internal const string GridScaleFieldName = "omni-grid-scale";
         internal const string GridXAxisColorFieldName = "omni-grid-x-axis-color";
         internal const string GridYAxisColorFieldName = "omni-grid-y-axis-color";
         internal const string GridZAxisColorFieldName = "omni-grid-z-axis-color";
@@ -293,19 +293,16 @@ namespace Omni.Editor.Overlay
                 value = state.ConnectionWireEnabled,
                 tooltip = "ONで、Standard側とRadial側の頂点同士を接続線で表示します。"
             };
-            var spatialGridDisplayModeField = new EnumField(
-                "標準グリッド",
-                state.SpatialGridDisplayMode)
+            int maximumGridScaleExponent = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
+            var gridScaleField = new SliderInt(
+                "グリッド基準 (10^n m)",
+                -4,
+                maximumGridScaleExponent)
             {
-                name = SpatialGridDisplayModeFieldName,
-                tooltip = "標準Scene ViewのFloatLimit平面に使う格子密度です。"
-            };
-            var radialGridGraduationField = new EnumField(
-                "対数目盛り",
-                state.RadialGridGraduation)
-            {
-                name = RadialGridGraduationFieldName,
-                tooltip = "対数Scene ViewのFloatLimit外に使う補助目盛りの基数です。"
+                name = GridScaleFieldName,
+                value = Mathf.Clamp(state.GridScaleExponent, -4, maximumGridScaleExponent),
+                showInputField = true,
+                tooltip = "標準・対数で共有する基準Sです。S/10S/100S/1000Sを1〜4pxで描画します。"
             };
             var gridXAxisColorField = new ColorField("X方向グリッド色")
             {
@@ -449,8 +446,7 @@ namespace Omni.Editor.Overlay
             root.Add(standardDisplayModeField);
             root.Add(radialDisplayModeField);
             root.Add(connectionWireToggle);
-            root.Add(spatialGridDisplayModeField);
-            root.Add(radialGridGraduationField);
+            root.Add(gridScaleField);
             root.Add(gridXAxisColorField);
             root.Add(gridYAxisColorField);
             root.Add(gridZAxisColorField);
@@ -472,8 +468,9 @@ namespace Omni.Editor.Overlay
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
-                    spatialGridDisplayModeField.SetValueWithoutNotify(state.SpatialGridDisplayMode);
-                    radialGridGraduationField.SetValueWithoutNotify(state.RadialGridGraduation);
+                    int gridMaximum = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
+                    gridScaleField.highValue = gridMaximum;
+                    gridScaleField.SetValueWithoutNotify(Mathf.Clamp(state.GridScaleExponent, -4, gridMaximum));
                     gridXAxisColorField.SetValueWithoutNotify(state.GridXAxisColor);
                     gridYAxisColorField.SetValueWithoutNotify(state.GridYAxisColor);
                     gridZAxisColorField.SetValueWithoutNotify(state.GridZAxisColor);
@@ -522,18 +519,11 @@ namespace Omni.Editor.Overlay
                     controller.SetConnectionWireEnabled(change.newValue);
                 }
             });
-            spatialGridDisplayModeField.RegisterValueChangedCallback(change =>
+            gridScaleField.RegisterValueChangedCallback(change =>
             {
                 if (!isRefreshing)
                 {
-                    state.SpatialGridDisplayMode = (SpatialGridDisplayMode)change.newValue;
-                }
-            });
-            radialGridGraduationField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    state.RadialGridGraduation = (RadialGridGraduation)change.newValue;
+                    controller.SetGridScaleExponent(change.newValue);
                 }
             });
             gridXAxisColorField.RegisterValueChangedCallback(change =>

@@ -17,6 +17,7 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
     [SerializeField] private int Count = 20;
     [SerializeField] private LogicalScalarField InitialDiameter = LogicalScalarField.FromExactString("0.0009765625");
     [SerializeField] private LogicalScalarField InitialDistance = LogicalScalarField.FromExactString("3");
+    [SerializeField] private LogicalScalarField GrowthRatio = LogicalScalarField.FromExactString("2");
 
     // 未設定（null）ならラベルは作りません。対数(Radial)表示でも球と一致させたい場合は、
     // LabelMaterial に Omni で対数変換済みのマテリアルを割り当ててください。
@@ -27,7 +28,7 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
 
     protected override bool TryRegenerate(out string reason)
     {
-        m_Generator.SetInitialValues(InitialDiameter, InitialDistance);
+        m_Generator.SetInitialValues(InitialDiameter, InitialDistance, GrowthRatio);
         return m_Generator.Regenerate(transform, Material, Count, LabelFont, LabelMaterial, out reason);
     }
 
@@ -50,11 +51,13 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
         // LogicalCreateSphereのInspector既定値から生成します。
         private LogicalScalar m_InitialDiameter = ParseDefault("0.0009765625");
         private LogicalScalar m_InitialDistance = ParseDefault("3");
+        private LogicalScalar m_GrowthRatio = ParseDefault("2");
 
-        internal void SetInitialValues(LogicalScalar initialDiameter, LogicalScalar initialDistance)
+        internal void SetInitialValues(LogicalScalar initialDiameter, LogicalScalar initialDistance, LogicalScalar growthRatio)
         {
             m_InitialDiameter=initialDiameter;
             m_InitialDistance=initialDistance;
+            m_GrowthRatio=growthRatio;
         }
 
         protected override bool CanGenerate(Transform root, out string reason)
@@ -104,10 +107,9 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
         {
             nextState = default;
             return LogicalScalar.TryParseExact("1.5", out LogicalScalar gapFactor) &&
-                LogicalScalar.TryParseExact("2", out LogicalScalar growthRatio) &&
                 LogicalScalar.TryMultiply(state.Diameter, gapFactor, out LogicalScalar gap) &&
                 LogicalScalar.TryAdd(state.Distance, gap, out LogicalScalar nextDistance) &&
-                LogicalScalar.TryMultiply(state.Diameter, growthRatio, out LogicalScalar nextDiameter) &&
+                LogicalScalar.TryMultiply(state.Diameter, m_GrowthRatio, out LogicalScalar nextDiameter) &&
                 !nextDiameter.IsZero && !nextDiameter.IsNegative &&
                 AssignState(nextDiameter, nextDistance, out nextState);
         }
@@ -121,7 +123,8 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
 
             // Transformへ先に書くとLogicalTransformの単一書き手不変条件を破るため、
             // 共通式から回転を求めてLogicalTransformだけへ設定します。
-            float limitRatio = Mathf.Clamp((GrowthRatio - 1f) / (GrowthRatio + 1f), -1f, 1f);
+            float growthRatio = (float)m_GrowthRatio.ToDouble();
+            float limitRatio = Mathf.Clamp((growthRatio - 1f) / (growthRatio + 1f), -1f, 1f);
             float theta = Mathf.Asin(limitRatio);
             Vector3 tangentDirection = new(0f, Mathf.Sin(theta), Mathf.Cos(theta));
             Vector3 targetDirection = new(0f, 0f, Mathf.Cos(theta));

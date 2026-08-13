@@ -25,6 +25,7 @@ namespace Omni.Editor.SceneViewLogical
         private const float MinimumGridPixelSpacing = 40.0f;
         private const int MaximumGridLinesPerAxis = 201;
         private const float CoarseGridStep = 1000.0f;
+        internal const float AxisLabelStep = 1000.0f;
         private const float AxisLineWidth = 2.0f;
         private const float GridLineWidth = 1.0f;
         private const float BoundaryLineWidth = 1.0f;
@@ -58,6 +59,8 @@ namespace Omni.Editor.SceneViewLogical
             new Vector2(-1.0f, 1.0f),  new Vector2(0.0f, 1.0f),  new Vector2(1.0f, 1.0f),
         };
         internal static int BoundaryEdgeCount => BoundaryEdges.GetLength(0);
+        internal static int FixedGridTierCount => 4;
+        internal static float GetFixedGridTierWidth(int tier) => Mathf.Clamp(tier, 0, FixedGridTierCount - 1) + 1.0f;
         /// <summary>正負3軸に描く中空円マーカーの合計数です。</summary>
         internal static int AxisEndpointCount => 6;
         /// <summary>対数線を曲線分割せず両端だけで2D化することを示します。</summary>
@@ -271,16 +274,8 @@ namespace Omni.Editor.SceneViewLogical
             Handles.BeginGUI();
             try
             {
-                if (radial)
-                {
-                    DrawRadialGrid(sceneView, state, context, curve);
-                }
-                else
-                {
-                    DrawStandardGrid(sceneView, state);
-                }
-
-                DrawBoundaryCube(sceneView, context, curve, radial);
+                DrawFixedGrid(sceneView, state);
+                DrawBoundaryCube(sceneView, state, context, curve, radial);
             }
             finally
             {
@@ -289,387 +284,402 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// 標準Scene ViewではFloatLimit全域の粗い格子と、近傍の詳細格子を必要に応じて重ねます。
+        /// 標準・対数Scene Viewで共通の、原点固定4階層グリッドを描画します。
+        /// 対数表示中も格子だけはワープせず、論理座標を直線として比較表示します。
         /// </summary>
-        private static void DrawStandardGrid(SceneView sceneView, OmniViewState state)
+        private static void DrawFixedGrid(SceneView sceneView, OmniViewState state)
         {
-            float step = ResolveGridStep(sceneView);
-            float nearExtent = ResolveNearGridExtent(sceneView, step);
-            SpatialGridDisplayMode displayMode = state != null
-                ? state.SpatialGridDisplayMode
-                : SpatialGridDisplayMode.Adaptive;
-            Color xColor = GetGridAxisColor(state, 0);
-            Color yColor = GetGridAxisColor(state, 1);
-            Color zColor = GetGridAxisColor(state, 2);
-
-            if (displayMode == SpatialGridDisplayMode.Full)
-            {
-                DrawFloatGridPlanes(sceneView, step, FloatLimit, xColor, yColor, zColor);
-            }
-            else if (displayMode == SpatialGridDisplayMode.Coarse)
-            {
-                DrawFloatGridPlanes(
-                    sceneView, CoarseGridStep, FloatLimit, xColor, yColor, zColor);
-            }
-            else
-            {
-                DrawFloatGridPlanes(
-                    sceneView, CoarseGridStep, FloatLimit, xColor, yColor, zColor);
-                DrawFloatGridPlanes(
-                    sceneView, step, nearExtent, xColor, yColor, zColor);
-            }
-        }
-
-        /// <summary>
-        /// 対数Scene ViewではFloatLimit内のメートル格子と、その外側の対数補助線を描画します。
-        /// </summary>
-        private static void DrawRadialGrid(
-            SceneView sceneView,
-            OmniViewState state,
-            in SceneViewLogicalRenderContext context,
-            in RadialSettings curve)
-        {
-            if (!TryResolveRadialCameraPosition(sceneView, context, out LogicalPosition3 cameraPosition))
+            if (!TryResolveGridCameraPosition(sceneView, out LogicalPosition3 cameraPosition) ||
+                !TryGetGridBaseScale(state?.GridScaleExponent ?? 0, out LogicalScalar baseScale) ||
+                !TryGetGridLimit(out LogicalScalar limit, out LogicalScalar negativeLimit))
             {
                 return;
             }
 
-            float step = ResolveGridStep(sceneView);
-            float nearExtent = ResolveNearGridExtent(sceneView, step);
             Color xColor = GetGridAxisColor(state, 0);
             Color yColor = GetGridAxisColor(state, 1);
             Color zColor = GetGridAxisColor(state, 2);
-            for (int plane = 0; plane < 3; plane++)
+            LogicalScalar tierScale = baseScale;
+            for (int tier = 0; tier < 4; tier++)
             {
-                DrawPlaneGrid(
-                    sceneView, context, curve, true, plane, step, nearExtent,
+                float width = GetFixedGridTierWidth(tier);
+                DrawGridTier(sceneView, cameraPosition, negativeLimit, limit, tierScale, tier, width,
                     xColor, yColor, zColor);
-            }
-
-            RadialGraduationBuffer.Clear();
-            GetRadialGraduationValues(
-                state != null ? state.RadialGridGraduation : RadialGridGraduation.Decimal,
-                RadialGraduationBuffer);
-            for (int i = 0; i < RadialGraduationBuffer.Count; i++)
-            {
-                if (!LogicalScalar.TryFromDouble(RadialGraduationBuffer[i], out LogicalScalar coordinate))
-                {
-                    continue;
-                }
-
-                DrawRadialGraduationPlanes(
-                    sceneView, cameraPosition, curve, coordinate, xColor, yColor, zColor);
-                if (LogicalScalar.TryNegate(coordinate, out LogicalScalar negative))
-                {
-                    DrawRadialGraduationPlanes(
-                        sceneView, cameraPosition, curve, negative, xColor, yColor, zColor);
-                    DrawRadialGraduationLabels(
-                        sceneView,
-                        cameraPosition,
-                        curve,
-                        negative,
-                        state != null ? state.RadialGridGraduation : RadialGridGraduation.Decimal);
-                }
-
-                DrawRadialGraduationLabels(
-                    sceneView,
-                    cameraPosition,
-                    curve,
-                    coordinate,
-                    state != null ? state.RadialGridGraduation : RadialGridGraduation.Decimal);
-            }
-        }
-
-        private static float ResolveNearGridExtent(SceneView sceneView, float step)
-        {
-            float extent = Mathf.Min(
-                FloatLimit,
-                Mathf.Max(step * 10.0f, sceneView.cameraDistance * 12.0f));
-            return Mathf.Min(extent, step * ((MaximumGridLinesPerAxis - 1) * 0.5f));
-        }
-
-        private static void DrawFloatGridPlanes(
-            SceneView sceneView, float step, float extent,
-            Color xColor, Color yColor, Color zColor)
-        {
-            for (int plane = 0; plane < 3; plane++)
-            {
-                DrawPlaneGrid(
-                    sceneView,
-                    SceneViewLogicalRenderContext.None,
-                    RadialSettings.Default,
-                    false,
-                    plane,
-                    step,
-                    extent,
-                    xColor,
-                    yColor,
-                    zColor);
-            }
-        }
-
-        private static void DrawSignedMeterLabels(
-            SceneView sceneView,
-            in SceneViewLogicalRenderContext context,
-            in RadialSettings curve,
-            bool radial,
-            float step,
-            float extent)
-        {
-            float labelStep = step * 10.0f;
-            int count = Mathf.FloorToInt(extent / labelStep);
-            for (int i = -count; i <= count; i++)
-            {
-                if (i == 0)
-                {
-                    continue;
-                }
-
-                float value = i * labelStep;
-                string signed = value.ToString("+0;-0;0") + "m";
-                DrawMappedLabel(
-                    sceneView, context, curve, radial,
-                    new Vector3(value, 0.0f, 0.0f), signed + " X", Color.red);
-                DrawMappedLabel(
-                    sceneView, context, curve, radial,
-                    new Vector3(0.0f, value, 0.0f), signed + " Y", Color.green);
-                DrawMappedLabel(
-                    sceneView, context, curve, radial,
-                    new Vector3(0.0f, 0.0f, value), signed + " Z", Color.cyan);
-            }
-        }
-
-        private static void DrawMappedLabel(
-            SceneView sceneView,
-            in SceneViewLogicalRenderContext context,
-            in RadialSettings curve,
-            bool radial,
-            Vector3 logicalPoint,
-            string text,
-            Color color)
-        {
-            if (!radial)
-            {
-                DrawProjectedLabel(sceneView, logicalPoint, text, color);
-                return;
-            }
-
-            if (!TryResolveRadialCameraPosition(sceneView, context, out LogicalPosition3 cameraPosition) ||
-                !TryCreateLogicalPosition(logicalPoint, out LogicalPosition3 position))
-            {
-                return;
-            }
-
-            DrawProjectedLogicalLabel(sceneView, cameraPosition, curve, position, text, color);
-        }
-
-        private static float ResolveGridStep(SceneView sceneView)
-        {
-            Vector3 pivot = sceneView.pivot;
-            for (int i = 0; i < GridSteps.Length; i++)
-            {
-                float step = GridSteps[i];
-                Vector2 a = HandleUtility.WorldToGUIPoint(pivot);
-                Vector2 b = HandleUtility.WorldToGUIPoint(pivot + sceneView.rotation * Vector3.right * step);
-                if (Vector2.Distance(a, b) >= MinimumGridPixelSpacing)
-                {
-                    return step;
-                }
-            }
-
-            return GridSteps[GridSteps.Length - 1];
-        }
-
-        private static void DrawPlaneGrid(
-            SceneView sceneView,
-            in SceneViewLogicalRenderContext context,
-            in RadialSettings curve,
-            bool radial,
-            int plane,
-            float step,
-            float extent,
-            Color xColor,
-            Color yColor,
-            Color zColor)
-        {
-            int count = Mathf.FloorToInt(extent / step);
-            for (int i = -count; i <= count; i++)
-            {
-                float coordinate = i * step;
-                Vector3 a;
-                Vector3 b;
-                Vector3 c;
-                Vector3 d;
-                if (plane == 0)
-                {
-                    a = new Vector3(-extent, coordinate, 0); b = new Vector3(extent, coordinate, 0);
-                    c = new Vector3(coordinate, -extent, 0); d = new Vector3(coordinate, extent, 0);
-                }
-                else if (plane == 1)
-                {
-                    a = new Vector3(-extent, 0, coordinate); b = new Vector3(extent, 0, coordinate);
-                    c = new Vector3(coordinate, 0, -extent); d = new Vector3(coordinate, 0, extent);
-                }
-                else
-                {
-                    a = new Vector3(0, -extent, coordinate); b = new Vector3(0, extent, coordinate);
-                    c = new Vector3(0, coordinate, -extent); d = new Vector3(0, coordinate, extent);
-                }
-
-                Color firstColor;
-                Color secondColor;
-                if (plane == 0)
-                {
-                    firstColor = xColor;
-                    secondColor = yColor;
-                }
-                else if (plane == 1)
-                {
-                    firstColor = xColor;
-                    secondColor = zColor;
-                }
-                else
-                {
-                    firstColor = yColor;
-                    secondColor = zColor;
-                }
-
-                DrawMappedLine(
-                    sceneView, context, curve, radial, a, b, firstColor, GridLineWidth);
-                DrawMappedLine(
-                    sceneView, context, curve, radial, c, d, secondColor, GridLineWidth);
-            }
-        }
-
-        /// <summary>
-        /// 指定した基数でFloatLimit外からLogicalLimitまでの正側目盛りを生成します。
-        /// </summary>
-        internal static void GetRadialGraduationValues(
-            RadialGridGraduation graduation,
-            List<double> values)
-        {
-            if (values == null)
-            {
-                return;
-            }
-
-            values.Clear();
-            double limit = LogicalLimit.ToDouble();
-            if (!double.IsFinite(limit) || limit <= FloatLimit)
-            {
-                return;
-            }
-
-            double factor = graduation == RadialGridGraduation.Binary ? 2.0 : 10.0;
-            double value = graduation == RadialGridGraduation.Binary
-                ? Math.Pow(2.0, Math.Ceiling(Math.Log(FloatLimit, 2.0)))
-                : Math.Pow(10.0, Math.Ceiling(Math.Log10(FloatLimit)));
-            if (value <= FloatLimit)
-            {
-                value *= factor;
-            }
-
-            while (value <= limit && double.IsFinite(value))
-            {
-                values.Add(value);
-                if (value > limit / factor)
+                if (tier < 3 && !TryMultiplyByTen(tierScale, out tierScale))
                 {
                     break;
                 }
-
-                value *= factor;
-            }
-
-            if (values.Count == 0 || values[values.Count - 1] < limit)
-            {
-                values.Add(limit);
             }
         }
 
-        private static void DrawRadialGraduationPlanes(
+        /// <summary>共通基準Sの安全な最大10進指数を返します。</summary>
+        internal static int GetMaximumGridScaleExponent()
+        {
+            int exponent = -4;
+            while (TryGetPowerOfTen(exponent + 1, out LogicalScalar candidate) &&
+                   TryMultiplyByTen(candidate, out LogicalScalar level2) &&
+                   TryMultiplyByTen(level2, out LogicalScalar level3) &&
+                   TryMultiplyByTen(level3, out _))
+            {
+                exponent++;
+            }
+
+            return exponent;
+        }
+
+        internal static bool TryGetGridBaseScale(int exponent, out LogicalScalar scale)
+        {
+            exponent = Mathf.Clamp(exponent, -4, GetMaximumGridScaleExponent());
+            return TryGetPowerOfTen(exponent, out scale);
+        }
+
+        private static bool TryGetGridLimit(out LogicalScalar limit, out LogicalScalar negativeLimit)
+        {
+            limit = LogicalLimit;
+            return LogicalScalar.TryNegate(limit, out negativeLimit);
+        }
+
+        /// <summary>10進スケールを固定小数点の10倍・0.1倍反復だけで生成します。</summary>
+        private static bool TryGetPowerOfTen(int exponent, out LogicalScalar result)
+        {
+            result = LogicalScalar.One;
+            if (!LogicalScalar.TryFromDouble(10.0, out LogicalScalar ten) ||
+                !LogicalScalar.TryFromDouble(0.1, out LogicalScalar tenth))
+            {
+                return false;
+            }
+
+            LogicalScalar factor = exponent >= 0 ? ten : tenth;
+            int count = Math.Abs(exponent);
+            for (int i = 0; i < count; i++)
+            {
+                if (!LogicalScalar.TryMultiply(result, factor, out result))
+                {
+                    return false;
+                }
+            }
+
+            return !result.IsZero;
+        }
+
+        private static bool TryMultiplyByTen(in LogicalScalar value, out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            return LogicalScalar.TryFromDouble(10.0, out LogicalScalar ten) &&
+                LogicalScalar.TryMultiply(value, ten, out result);
+        }
+
+        private static void DrawGridTier(
             SceneView sceneView,
             in LogicalPosition3 cameraPosition,
-            in RadialSettings curve,
-            in LogicalScalar coordinate,
+            in LogicalScalar negativeLimit,
+            in LogicalScalar limit,
+            in LogicalScalar step,
+            int tier,
+            float width,
             Color xColor,
             Color yColor,
             Color zColor)
         {
-            for (int plane = 0; plane < 3; plane++)
-            {
-                DrawRadialPlaneLines(
-                    sceneView, cameraPosition, curve, plane, coordinate,
-                    xColor, yColor, zColor);
-            }
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 0, 1, 2, xColor);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 1, 0, 2, yColor);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 0, 2, 1, xColor);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 2, 0, 1, zColor);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 1, 2, 0, yColor);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 2, 1, 0, zColor);
         }
 
-        private static void DrawRadialPlaneLines(
+        /// <summary>
+        /// 指定方向に平行な格子線を一族として描きます。画面上で隣線が40px未満になる
+        /// 場合は中心から均等に間引き、太い階層と重複する座標も描きません。
+        /// </summary>
+        private static void DrawGridFamily(
             SceneView sceneView,
             in LogicalPosition3 cameraPosition,
-            in RadialSettings curve,
-            int plane,
-            in LogicalScalar coordinate,
-            Color xColor,
-            Color yColor,
-            Color zColor)
+            in LogicalScalar negativeLimit,
+            in LogicalScalar limit,
+            in LogicalScalar step,
+            int tier,
+            float width,
+            int directionAxis,
+            int coordinateAxis,
+            int fixedAxis,
+            Color color)
         {
-            if (!LogicalScalar.TryNegate(LogicalLimit, out LogicalScalar negativeLimit))
+            if (!TryGetCameraCoordinate(cameraPosition, coordinateAxis, out LogicalScalar cameraCoordinate) ||
+                !TryGetGridIndex(cameraCoordinate, step, out double centerIndex))
             {
                 return;
             }
 
-            LogicalScalar zero = LogicalScalar.Zero;
-            if (plane == 0)
+            int lineStride = 1;
+            if (TryCreateGridCoordinate(centerIndex, step, out LogicalScalar center) &&
+                TryCreateGridCoordinate(centerIndex + 1, step, out LogicalScalar adjacent) &&
+                TryGetProjectedGridLineSpacing(
+                    sceneView,
+                    cameraPosition,
+                    directionAxis,
+                    coordinateAxis,
+                    fixedAxis,
+                    center,
+                    adjacent,
+                    out float pixelSpacing))
             {
-                DrawRadialLogicalLine(sceneView, cameraPosition, curve,
-                    new LogicalPosition3(new LogicalVector3(negativeLimit, coordinate, zero)),
-                    new LogicalPosition3(new LogicalVector3(LogicalLimit, coordinate, zero)), xColor, GridLineWidth);
-                DrawRadialLogicalLine(sceneView, cameraPosition, curve,
-                    new LogicalPosition3(new LogicalVector3(coordinate, negativeLimit, zero)),
-                    new LogicalPosition3(new LogicalVector3(coordinate, LogicalLimit, zero)), yColor, GridLineWidth);
-                return;
+                lineStride = CalculateGridLineStride(pixelSpacing);
             }
 
-            if (plane == 1)
+            const int halfCount = (MaximumGridLinesPerAxis - 1) / 2;
+            for (int distance = 0; distance <= halfCount; distance++)
             {
-                DrawRadialLogicalLine(sceneView, cameraPosition, curve,
-                    new LogicalPosition3(new LogicalVector3(negativeLimit, zero, coordinate)),
-                    new LogicalPosition3(new LogicalVector3(LogicalLimit, zero, coordinate)), xColor, GridLineWidth);
-                DrawRadialLogicalLine(sceneView, cameraPosition, curve,
-                    new LogicalPosition3(new LogicalVector3(coordinate, zero, negativeLimit)),
-                    new LogicalPosition3(new LogicalVector3(coordinate, zero, LogicalLimit)), zColor, GridLineWidth);
-                return;
-            }
+                int candidateCount = distance == 0 ? 1 : 2;
+                for (int candidate = 0; candidate < candidateCount; candidate++)
+                {
+                    int offset = distance == 0 ? 0 : candidate == 0 ? distance : -distance;
+                    if (!ShouldDrawGridLineOffset(offset, lineStride))
+                    {
+                        continue;
+                    }
 
-            DrawRadialLogicalLine(sceneView, cameraPosition, curve,
-                new LogicalPosition3(new LogicalVector3(zero, negativeLimit, coordinate)),
-                new LogicalPosition3(new LogicalVector3(zero, LogicalLimit, coordinate)), yColor, GridLineWidth);
-            DrawRadialLogicalLine(sceneView, cameraPosition, curve,
-                new LogicalPosition3(new LogicalVector3(zero, coordinate, negativeLimit)),
-                new LogicalPosition3(new LogicalVector3(zero, coordinate, LogicalLimit)), zColor, GridLineWidth);
+                    double index = centerIndex + offset;
+                    if (tier < 3 && index % 10 == 0)
+                    {
+                        continue;
+                    }
+
+                    if (!TryCreateGridCoordinate(index, step, out LogicalScalar coordinate) ||
+                        coordinate.CompareTo(negativeLimit) < 0 || coordinate.CompareTo(limit) > 0)
+                    {
+                        continue;
+                    }
+
+                    if (TryCreateCameraLocalLogicalLine(
+                            cameraPosition,
+                            directionAxis,
+                            coordinateAxis,
+                            coordinate,
+                            fixedAxis,
+                            out LogicalPosition3 start,
+                            out LogicalPosition3 end))
+                    {
+                        DrawProjectedLogicalInfiniteLine(
+                            sceneView, cameraPosition, start, end, color, width, true);
+                    }
+                }
+            }
         }
 
-        private static void DrawRadialGraduationLabels(
+        /// <summary>
+        /// 40px未満の格子は階層全体を消さず、必要な本数へ間引きます。
+        /// 判定不能時は可視性を優先し、間引きを行いません。
+        /// </summary>
+        internal static int CalculateGridLineStride(float pixelSpacing)
+        {
+            if (!float.IsFinite(pixelSpacing) || pixelSpacing <= 0.0f ||
+                pixelSpacing >= MinimumGridPixelSpacing)
+            {
+                return 1;
+            }
+
+            double requiredStride = Math.Ceiling(MinimumGridPixelSpacing / (double)pixelSpacing);
+            if (!double.IsFinite(requiredStride) || requiredStride >= MaximumGridLinesPerAxis)
+            {
+                return MaximumGridLinesPerAxis;
+            }
+
+            return Mathf.Clamp((int)requiredStride, 1, MaximumGridLinesPerAxis);
+        }
+
+        /// <summary>
+        /// 中心からのオフセットがlineStride間引きの対象として残るかを判定します。
+        /// offset自体を基準にすることで、正負のオフセットを対称・等間隔に間引きます。
+        /// </summary>
+        internal static bool ShouldDrawGridLineOffset(int offset, int lineStride)
+        {
+            return offset % lineStride == 0;
+        }
+        /// <summary>
+        /// 隣接する2本の無限格子線を共通投影し、画面中央付近での間隔を求めます。
+        /// 単一点がカメラ背面に入っただけで線族全体が消えることを防ぎます。
+        /// </summary>
+        private static bool TryGetProjectedGridLineSpacing(
             SceneView sceneView,
             in LogicalPosition3 cameraPosition,
-            in RadialSettings curve,
-            in LogicalScalar value,
-            RadialGridGraduation graduation)
+            int directionAxis,
+            int coordinateAxis,
+            int fixedAxis,
+            in LogicalScalar firstCoordinate,
+            in LogicalScalar secondCoordinate,
+            out float spacing)
         {
-            string magnitude = value.ToString() + "m";
-            DrawRadialLabel(sceneView, cameraPosition, curve,
-                new LogicalPosition3(new LogicalVector3(value, LogicalScalar.Zero, LogicalScalar.Zero)),
-                magnitude + " X", Color.red);
-            DrawRadialLabel(sceneView, cameraPosition, curve,
-                new LogicalPosition3(new LogicalVector3(LogicalScalar.Zero, value, LogicalScalar.Zero)),
-                magnitude + " Y", Color.green);
-            DrawRadialLabel(sceneView, cameraPosition, curve,
-                new LogicalPosition3(new LogicalVector3(LogicalScalar.Zero, LogicalScalar.Zero, value)),
-                magnitude + " Z", Color.blue);
+            spacing = 0.0f;
+            if (!TryCreateCameraLocalLogicalLine(
+                    cameraPosition, directionAxis, coordinateAxis, firstCoordinate, fixedAxis,
+                    out LogicalPosition3 firstStart, out LogicalPosition3 firstEnd) ||
+                !TryCreateCameraLocalLogicalLine(
+                    cameraPosition, directionAxis, coordinateAxis, secondCoordinate, fixedAxis,
+                    out LogicalPosition3 secondStart, out LogicalPosition3 secondEnd))
+            {
+                return false;
+            }
+
+            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height);
+            return TryProjectLogicalInfiniteLine(
+                       sceneView, cameraPosition, firstStart, firstEnd,
+                       out Vector2 firstA, out Vector2 firstB, out _, out _) &&
+                   TryProjectLogicalInfiniteLine(
+                       sceneView, cameraPosition, secondStart, secondEnd,
+                       out Vector2 secondA, out Vector2 secondB, out _, out _) &&
+                   TryGetProjectedLineSpacing(
+                       guiRect, firstA, firstB, secondA, secondB, out spacing);
         }
 
+        /// <summary>2本の画面直線について、画面中央に最も近い点同士の距離を返します。</summary>
+        internal static bool TryGetProjectedLineSpacing(
+            Rect guiRect,
+            Vector2 firstA,
+            Vector2 firstB,
+            Vector2 secondA,
+            Vector2 secondB,
+            out float spacing)
+        {
+            spacing = 0.0f;
+            if (!TryGetClosestPointOnInfiniteLine(firstA, firstB, guiRect.center, out Vector2 first) ||
+                !TryGetClosestPointOnInfiniteLine(secondA, secondB, guiRect.center, out Vector2 second))
+            {
+                return false;
+            }
+
+            spacing = Vector2.Distance(first, second);
+            return float.IsFinite(spacing);
+        }
+
+        private static bool TryGetClosestPointOnInfiniteLine(
+            Vector2 start, Vector2 end, Vector2 point, out Vector2 closest)
+        {
+            closest = Vector2.zero;
+            double dx = (double)end.x - start.x;
+            double dy = (double)end.y - start.y;
+            double denominator = (dx * dx) + (dy * dy);
+            if (!double.IsFinite(denominator) || denominator <= 1.0e-12)
+            {
+                return false;
+            }
+
+            double t = ((((double)point.x - start.x) * dx) +
+                (((double)point.y - start.y) * dy)) / denominator;
+            double x = start.x + (dx * t);
+            double y = start.y + (dy * t);
+            if (!double.IsFinite(x) || !double.IsFinite(y) ||
+                x < float.MinValue || x > float.MaxValue ||
+                y < float.MinValue || y > float.MaxValue)
+            {
+                return false;
+            }
+
+            closest = new Vector2((float)x, (float)y);
+            return true;
+        }
+        private static bool TryGetCameraCoordinate(in LogicalPosition3 position, int axis, out LogicalScalar coordinate)
+        {
+            coordinate = axis switch
+            {
+                0 => position.Value.X,
+                1 => position.Value.Y,
+                _ => position.Value.Z,
+            };
+            return true;
+        }
+
+        private static bool TryGetGridIndex(in LogicalScalar value, in LogicalScalar step, out double index)
+        {
+            index = 0;
+            double divisor = step.ToDouble();
+            double dividend = value.ToDouble();
+            if (!double.IsFinite(divisor) || !double.IsFinite(dividend) || divisor <= 0.0)
+            {
+                return false;
+            }
+
+            double rounded = Math.Round(dividend / divisor);
+            if (!double.IsFinite(rounded) || rounded < -double.MaxValue || rounded > double.MaxValue)
+            {
+                return false;
+            }
+
+            index = rounded;
+            return true;
+        }
+
+        private static bool TryCreateGridCoordinate(double index, in LogicalScalar step, out LogicalScalar coordinate)
+        {
+            coordinate = LogicalScalar.Zero;
+            return LogicalScalar.TryFromDouble(index, out LogicalScalar multiplier) &&
+                LogicalScalar.TryMultiply(step, multiplier, out coordinate);
+        }
+
+        /// <summary>
+        /// 無限線の代表2点をカメラ近傍に作り、巨大なLogicalLimit端点による桁落ちを避けます。
+        /// </summary>
+        internal static bool TryCreateCameraLocalLogicalLine(
+            in LogicalPosition3 cameraPosition,
+            int directionAxis,
+            int coordinateAxis,
+            in LogicalScalar coordinateValue,
+            int fixedAxis,
+            out LogicalPosition3 start,
+            out LogicalPosition3 end)
+        {
+            start = LogicalPosition3.Zero;
+            end = LogicalPosition3.Zero;
+            if (!TryGetCameraCoordinate(cameraPosition, directionAxis, out LogicalScalar directionValue))
+            {
+                return false;
+            }
+
+            if (!LogicalScalar.TryAdd(directionValue, LogicalScalar.One, out LogicalScalar nextDirection) &&
+                !LogicalScalar.TrySubtract(directionValue, LogicalScalar.One, out nextDirection))
+            {
+                return false;
+            }
+
+            start = CreateLogicalPoint(
+                directionAxis, directionValue,
+                coordinateAxis, coordinateValue,
+                fixedAxis, LogicalScalar.Zero);
+            end = CreateLogicalPoint(
+                directionAxis, nextDirection,
+                coordinateAxis, coordinateValue,
+                fixedAxis, LogicalScalar.Zero);
+            return true;
+        }
+
+        private static LogicalPosition3 CreateLogicalPoint(
+            int firstAxis,
+            in LogicalScalar firstValue,
+            int secondAxis,
+            in LogicalScalar secondValue,
+            int thirdAxis,
+            in LogicalScalar thirdValue)
+        {
+            LogicalScalar x = LogicalScalar.Zero;
+            LogicalScalar y = LogicalScalar.Zero;
+            LogicalScalar z = LogicalScalar.Zero;
+            SetLogicalAxis(ref x, ref y, ref z, firstAxis, firstValue);
+            SetLogicalAxis(ref x, ref y, ref z, secondAxis, secondValue);
+            SetLogicalAxis(ref x, ref y, ref z, thirdAxis, thirdValue);
+            return new LogicalPosition3(new LogicalVector3(x, y, z));
+        }
+
+        private static void SetLogicalAxis(
+            ref LogicalScalar x, ref LogicalScalar y, ref LogicalScalar z, int axis, in LogicalScalar value)
+        {
+            if (axis == 0) x = value;
+            else if (axis == 1) y = value;
+            else z = value;
+        }
         private static void DrawBoundaryCube(
             SceneView sceneView,
+            OmniViewState state,
             in SceneViewLogicalRenderContext context,
             in RadialSettings curve,
             bool radial)
@@ -724,7 +734,7 @@ namespace Omni.Editor.SceneViewLogical
                     new Color(1.0f, 0.55f, 0.08f, 0.75f), BoundaryLineWidth, false);
             }
 
-            DrawCoordinateAxes(sceneView, context, curve, radial);
+            DrawCoordinateAxes(sceneView, state);
         }
 
         /// <summary>
@@ -1044,39 +1054,64 @@ namespace Omni.Editor.SceneViewLogical
             return true;
         }
 
-        private static void DrawCoordinateAxes(
-            SceneView sceneView,
-            in SceneViewLogicalRenderContext context,
-            in RadialSettings curve,
-            bool radial)
+        /// <summary>標準・対数の両方で同じ論理直線としてXYZ軸と主格子ラベルを描きます。</summary>
+        private static void DrawCoordinateAxes(SceneView sceneView, OmniViewState state)
         {
-            if (!radial)
-            {
-                DrawAxis(sceneView, Vector3.left * FloatLimit, Vector3.right * FloatLimit, Color.red);
-                DrawAxis(sceneView, Vector3.down * FloatLimit, Vector3.up * FloatLimit, Color.green);
-                DrawAxis(sceneView, Vector3.back * FloatLimit, Vector3.forward * FloatLimit, Color.blue);
-                DrawStandardAxisLabels(sceneView, ResolveGridStep(sceneView));
-                return;
-            }
-
-            if (!TryResolveRadialCameraPosition(sceneView, context, out LogicalPosition3 cameraPosition) ||
-                !LogicalScalar.TryNegate(LogicalLimit, out LogicalScalar negativeLimit))
+            if (!TryResolveGridCameraPosition(sceneView, out LogicalPosition3 cameraPosition) ||
+                !TryGetGridLimit(out LogicalScalar limit, out LogicalScalar negativeLimit) ||
+                !TryGetGridBaseScale(state?.GridScaleExponent ?? 0, out LogicalScalar baseScale))
             {
                 return;
             }
+            for (int axis = 0; axis < 3; axis++)
+            {
+                int coordinateAxis = axis == 0 ? 1 : 0;
+                int fixedAxis = 3 - axis - coordinateAxis;
+                Color color = GetAxisColor(axis);
+                if (TryCreateCameraLocalLogicalLine(
+                        cameraPosition,
+                        axis,
+                        coordinateAxis,
+                        LogicalScalar.Zero,
+                        fixedAxis,
+                        out LogicalPosition3 lineStart,
+                        out LogicalPosition3 lineEnd))
+                {
+                    DrawProjectedLogicalInfiniteLine(
+                        sceneView, cameraPosition, lineStart, lineEnd, color, AxisLineWidth, true);
+                }
 
-            DrawRadialAxis(sceneView, cameraPosition, curve,
-                new LogicalPosition3(new LogicalVector3(negativeLimit, LogicalScalar.Zero, LogicalScalar.Zero)),
-                new LogicalPosition3(new LogicalVector3(LogicalLimit, LogicalScalar.Zero, LogicalScalar.Zero)), Color.red);
-            DrawRadialAxis(sceneView, cameraPosition, curve,
-                new LogicalPosition3(new LogicalVector3(LogicalScalar.Zero, negativeLimit, LogicalScalar.Zero)),
-                new LogicalPosition3(new LogicalVector3(LogicalScalar.Zero, LogicalLimit, LogicalScalar.Zero)), Color.green);
-            DrawRadialAxis(sceneView, cameraPosition, curve,
-                new LogicalPosition3(new LogicalVector3(LogicalScalar.Zero, LogicalScalar.Zero, negativeLimit)),
-                new LogicalPosition3(new LogicalVector3(LogicalScalar.Zero, LogicalScalar.Zero, LogicalLimit)), Color.blue);
-            DrawRadialAxisLabels(sceneView, cameraPosition, curve, ResolveGridStep(sceneView));
+                DrawLogicalAxisEndpoint(
+                    sceneView, cameraPosition, CreateLogicalAxisPoint(axis, negativeLimit), color);
+                DrawLogicalAxisEndpoint(
+                    sceneView, cameraPosition, CreateLogicalAxisPoint(axis, limit), color);
+            }
+            LogicalScalar labelStep = baseScale;
+            for (int i = 0; i < 3 && TryMultiplyByTen(labelStep, out LogicalScalar next); i++) labelStep = next;
+            DrawFixedAxisLabels(sceneView, cameraPosition, negativeLimit, limit, labelStep);
         }
 
+        private static void DrawFixedAxisLabels(SceneView sceneView, in LogicalPosition3 cameraPosition, in LogicalScalar negativeLimit, in LogicalScalar limit, in LogicalScalar step)
+        {
+            const int halfCount = (MaximumGridLinesPerAxis - 1) / 2;
+            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height);
+            for (int axis = 0; axis < 3; axis++)
+            {
+                if (!TryGetCameraCoordinate(cameraPosition, axis, out LogicalScalar cameraCoordinate) || !TryGetGridIndex(cameraCoordinate, step, out double centerIndex)) continue;
+                for (int offset = -halfCount; offset <= halfCount; offset++)
+                {
+                    double index = centerIndex + offset;
+                    if (!TryCreateGridCoordinate(index, step, out LogicalScalar value) || value.CompareTo(negativeLimit) < 0 || value.CompareTo(limit) > 0) continue;
+                    LogicalPosition3 point = CreateLogicalAxisPoint(axis, value);
+                    if (TryProjectLogicalPoint(sceneView, cameraPosition, point, out Vector2 gui, out float depth)) DrawGuiLabel(guiRect, gui, depth, FormatAxisLabel(value.ToDouble(), axis), GetAxisColor(axis));
+                }
+            }
+        }
+
+        private static void DrawLogicalAxisEndpoint(SceneView sceneView, in LogicalPosition3 cameraPosition, in LogicalPosition3 logical, Color color)
+        {
+            if (TryProjectLogicalPoint(sceneView, cameraPosition, logical, out Vector2 gui, out float depth)) DrawHollowCircle(gui, depth, color);
+        }
         private static void DrawRadialLogicalLine(
             SceneView sceneView,
             in LogicalPosition3 cameraPosition,
@@ -1141,6 +1176,27 @@ namespace Omni.Editor.SceneViewLogical
             return color;
         }
 
+        /// <summary>
+        /// グリッド・軸・数値専用の論理カメラ位置をScene Viewの物理Transformから作ります。
+        /// Radial RenderContextを参照しないため、標準・対数で同じ投影基準になります。
+        /// </summary>
+        private static bool TryResolveGridCameraPosition(
+            SceneView sceneView, out LogicalPosition3 cameraPosition)
+        {
+            cameraPosition = LogicalPosition3.Zero;
+            return sceneView != null && sceneView.camera != null &&
+                TryCreateGridCameraPosition(sceneView.camera.transform.position, out cameraPosition);
+        }
+
+        /// <summary>Unity座標のScene Viewカメラ位置を共通グリッド用の論理位置へ変換します。</summary>
+        internal static bool TryCreateGridCameraPosition(
+            Vector3 unityPosition, out LogicalPosition3 cameraPosition)
+        {
+            return TryCreateLogicalPosition(
+                LogicalFloatOrigin.UnityToLogical(new double3(
+                    unityPosition.x, unityPosition.y, unityPosition.z)),
+                out cameraPosition);
+        }
         private static bool TryResolveRadialCameraPosition(
             SceneView sceneView,
             in SceneViewLogicalRenderContext context,
@@ -1156,6 +1212,107 @@ namespace Omni.Editor.SceneViewLogical
                 new double3(unity.x, unity.y, unity.z)), out cameraPosition);
         }
 
+        /// <summary>論理固定小数点をScene Viewカメラ相対のdouble精度で投影します。</summary>
+        private static bool TryProjectLogicalPoint(SceneView sceneView, in LogicalPosition3 cameraPosition, in LogicalPosition3 logical, out Vector2 gui, out float depth)
+        {
+            gui = Vector2.zero; depth = 0.0f;
+            if (sceneView == null || sceneView.camera == null || !TryGetLogicalCameraDelta(logical, cameraPosition, out double3 delta) || !TryTransformCameraRelativePoint(sceneView.camera.worldToCameraMatrix, delta, out double3 cameraPoint) || !TryProjectCameraSpacePointDouble(sceneView.camera.projectionMatrix, new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height), cameraPoint, out gui)) return false;
+            double logicalDepth = -cameraPoint.z;
+            if (!double.IsFinite(logicalDepth) || logicalDepth <= 0.0001) return false;
+            depth = logicalDepth >= float.MaxValue ? float.MaxValue : (float)logicalDepth; return true;
+        }
+
+        private static void DrawProjectedLogicalInfiniteLine(
+            SceneView sceneView,
+            in LogicalPosition3 cameraPosition,
+            in LogicalPosition3 start,
+            in LogicalPosition3 end,
+            Color color,
+            float width,
+            bool applyOcclusion)
+        {
+            if (!TryProjectLogicalInfiniteLine(
+                    sceneView, cameraPosition, start, end,
+                    out Vector2 guiA, out Vector2 guiB, out float depthA, out float depthB))
+            {
+                return;
+            }
+
+            DrawGuiSegment(
+                new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height),
+                guiA, guiB, depthA, depthB, color, width, applyOcclusion);
+        }
+
+        private static bool TryProjectLogicalInfiniteLine(
+            SceneView sceneView,
+            in LogicalPosition3 cameraPosition,
+            in LogicalPosition3 start,
+            in LogicalPosition3 end,
+            out Vector2 guiA,
+            out Vector2 guiB,
+            out float depthA,
+            out float depthB)
+        {
+            guiA = Vector2.zero;
+            guiB = Vector2.zero;
+            depthA = 0.0f;
+            depthB = 0.0f;
+            if (sceneView == null || sceneView.camera == null ||
+                !TryGetLogicalCameraDelta(start, cameraPosition, out double3 startDelta) ||
+                !TryGetLogicalCameraDelta(end, cameraPosition, out double3 endDelta) ||
+                !TryTransformCameraRelativePoint(
+                    sceneView.camera.worldToCameraMatrix, startDelta, out double3 cameraStart) ||
+                !TryTransformCameraRelativePoint(
+                    sceneView.camera.worldToCameraMatrix, endDelta, out double3 cameraEnd))
+            {
+                return false;
+            }
+
+            return TryProjectInfiniteCameraLineDouble(
+                sceneView.camera.projectionMatrix,
+                new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height),
+                cameraStart,
+                cameraEnd,
+                out guiA,
+                out guiB,
+                out depthA,
+                out depthB);
+        }
+
+        private static bool TryGetLogicalCameraDelta(in LogicalPosition3 logical, in LogicalPosition3 cameraPosition, out double3 delta)
+        {
+            delta = double3.zero;
+            if (LogicalPosition3.TryDifference(logical, cameraPosition, out LogicalVector3 exact)) delta = new double3(exact.X.ToDouble(), exact.Y.ToDouble(), exact.Z.ToDouble());
+            else delta = new double3(logical.Value.X.ToDouble() - cameraPosition.Value.X.ToDouble(), logical.Value.Y.ToDouble() - cameraPosition.Value.Y.ToDouble(), logical.Value.Z.ToDouble() - cameraPosition.Value.Z.ToDouble());
+            return double.IsFinite(delta.x) && double.IsFinite(delta.y) && double.IsFinite(delta.z);
+        }
+
+        private static bool TryTransformCameraRelativePoint(Matrix4x4 worldToCamera, double3 delta, out double3 cameraPoint)
+        {
+            cameraPoint = new double3((worldToCamera.m00 * delta.x) + (worldToCamera.m01 * delta.y) + (worldToCamera.m02 * delta.z), (worldToCamera.m10 * delta.x) + (worldToCamera.m11 * delta.y) + (worldToCamera.m12 * delta.z), (worldToCamera.m20 * delta.x) + (worldToCamera.m21 * delta.y) + (worldToCamera.m22 * delta.z));
+            return double.IsFinite(cameraPoint.x) && double.IsFinite(cameraPoint.y) && double.IsFinite(cameraPoint.z);
+        }
+
+        private static bool TryProjectInfiniteCameraLineDouble(Matrix4x4 projection, Rect guiRect, double3 cameraA, double3 cameraB, out Vector2 guiA, out Vector2 guiB, out float depthA, out float depthB)
+        {
+            guiA = Vector2.zero; guiB = Vector2.zero; depthA = 0.0f; depthB = 0.0f; double3 direction = cameraB - cameraA;
+            if (!double.IsFinite(direction.x) || !double.IsFinite(direction.y) || !double.IsFinite(direction.z) || math.lengthsq(direction) <= double.Epsilon) return false;
+            const double minimumDepth = 0.001; const double distantDepth = 10000.0; double startDepth = -cameraA.z; double slope = -direction.z; double3 sampleA; double3 sampleB;
+            if (Math.Abs(slope) > 1.0e-12) { sampleA = cameraA + direction * ((minimumDepth - startDepth) / slope); sampleB = cameraA + direction * ((distantDepth - startDepth) / slope); }
+            else { if (startDepth <= 0.0001) return false; sampleA = cameraA - direction * 4096.0; sampleB = cameraA + direction * 4096.0; }
+            double aDepth = -sampleA.z; double bDepth = -sampleB.z;
+            if (!double.IsFinite(aDepth) || !double.IsFinite(bDepth) || aDepth <= 0.0001 || bDepth <= 0.0001 || !TryProjectCameraSpacePointDouble(projection, guiRect, sampleA, out guiA) || !TryProjectCameraSpacePointDouble(projection, guiRect, sampleB, out guiB) || (guiA - guiB).sqrMagnitude <= 0.000001f) return false;
+            depthA = aDepth >= float.MaxValue ? float.MaxValue : (float)aDepth; depthB = bDepth >= float.MaxValue ? float.MaxValue : (float)bDepth; return true;
+        }
+
+        private static bool TryProjectCameraSpacePointDouble(Matrix4x4 projection, Rect guiRect, double3 cameraPoint, out Vector2 gui)
+        {
+            gui = Vector2.zero; double x = (projection.m00 * cameraPoint.x) + (projection.m01 * cameraPoint.y) + (projection.m02 * cameraPoint.z) + projection.m03; double y = (projection.m10 * cameraPoint.x) + (projection.m11 * cameraPoint.y) + (projection.m12 * cameraPoint.z) + projection.m13; double w = (projection.m30 * cameraPoint.x) + (projection.m31 * cameraPoint.y) + (projection.m32 * cameraPoint.z) + projection.m33;
+            if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(w) || w <= 0.0001 || guiRect.width <= 0.0f || guiRect.height <= 0.0f) return false;
+            double screenX = guiRect.xMin + ((x / w) + 1.0) * 0.5 * guiRect.width; double screenY = guiRect.yMin + (1.0 - ((y / w) + 1.0) * 0.5) * guiRect.height;
+            if (!double.IsFinite(screenX) || !double.IsFinite(screenY) || screenX < float.MinValue || screenX > float.MaxValue || screenY < float.MinValue || screenY > float.MaxValue) return false;
+            gui = new Vector2((float)screenX, (float)screenY); return true;
+        }
         /// <summary>
         /// Scene Viewの軸・格子用に、ワールド直線を画面端まで伸ばして描画します。
         /// 有限端点は目盛りと○マーカーにだけ使い、線そのものの可視範囲には使いません。
@@ -1551,20 +1708,11 @@ namespace Omni.Editor.SceneViewLogical
             Handles.color = previous;
         }
 
-        private static void DrawStandardAxisLabels(SceneView sceneView, float gridStep)
+        private static void DrawStandardAxisLabels(SceneView sceneView)
         {
-            float labelStep = Mathf.Max(1.0f, gridStep * 10.0f);
-            Vector3 camera = sceneView.camera.transform.position;
             for (int axis = 0; axis < 3; axis++)
             {
-                float center = axis == 0 ? camera.x : axis == 1 ? camera.y : camera.z;
-                float baseValue = Mathf.Round(center / labelStep) * labelStep;
-                for (int i = -10; i <= 10; i++)
-                {
-                    DrawStandardAxisLabel(sceneView, axis, baseValue + (i * labelStep));
-                }
-
-                for (float value = -FloatLimit; value <= FloatLimit; value += CoarseGridStep)
+                for (float value = -FloatLimit; value <= FloatLimit; value += AxisLabelStep)
                 {
                     DrawStandardAxisLabel(sceneView, axis, value);
                 }
@@ -1585,24 +1733,13 @@ namespace Omni.Editor.SceneViewLogical
         private static void DrawRadialAxisLabels(
             SceneView sceneView,
             in LogicalPosition3 cameraPosition,
-            in RadialSettings curve,
-            float gridStep)
+            in RadialSettings curve)
         {
-            double labelStep = Math.Max(1.0, gridStep * 10.0f);
             double limit = LogicalLimit.ToDouble();
             for (int axis = 0; axis < 3; axis++)
             {
-                double center = axis == 0 ? cameraPosition.Value.X.ToDouble() :
-                    axis == 1 ? cameraPosition.Value.Y.ToDouble() : cameraPosition.Value.Z.ToDouble();
-                if (!double.IsFinite(center))
+                for (double value = -FloatLimit; value <= FloatLimit; value += AxisLabelStep)
                 {
-                    continue;
-                }
-
-                double baseValue = Math.Round(center / labelStep) * labelStep;
-                for (int i = -10; i <= 10; i++)
-                {
-                    double value = baseValue + (i * labelStep);
                     if (Math.Abs(value) > limit || !LogicalScalar.TryFromDouble(value, out LogicalScalar scalar))
                     {
                         continue;

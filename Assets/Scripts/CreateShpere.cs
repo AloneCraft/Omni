@@ -12,10 +12,13 @@ using UnityEditor;
 /// <typeparam name="TState">直径と中心距離を表す派生ロジック固有の生成状態。</typeparam>
 public abstract class CreateSphere<TState>
 {
-    protected const float GrowthRatio = 2f;
+    protected const float DefaultGrowthRatio = 2f;
     protected const float InitialFloatDiameter = 0.001f;
     protected const float InitialFloatDistance = 3f;
     protected const float GapFactor = 1.5f;
+
+    /// <summary>直径の成長率(N倍)。既定は2倍で、派生クラスがインスタンスごとに上書きできます。</summary>
+    protected virtual float GrowthRatio => DefaultGrowthRatio;
 
     /// <summary>
     /// Root直下のSphere列を現在のMaterial・Countへ同期します。

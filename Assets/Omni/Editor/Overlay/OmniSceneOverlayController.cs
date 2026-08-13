@@ -89,6 +89,13 @@ namespace Omni.Editor.Overlay
             State.ConnectionWireEnabled = value;
         }
 
+        /// <summary>標準・対数Scene Viewで共有する固定グリッド基準スケールを設定します。</summary>
+        internal void SetGridScaleExponent(int value)
+        {
+            if (m_IsDisposed) return;
+            State.GridScaleExponent = value;
+        }
+
         internal void SetGridXAxisColor(UnityEngine.Color value)
         {
             if (m_IsDisposed) return;

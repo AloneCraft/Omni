@@ -3,32 +3,6 @@ using UnityEditor;
 
 namespace Omni.Editor.State
 {
-    /// <summary>
-    /// Perspective Scene Viewの標準座標平面に使う格子密度です。
-    /// </summary>
-    public enum SpatialGridDisplayMode
-    {
-        /// <summary>カメラ近傍は詳細、遠方は粗い補助線で表示します。</summary>
-        Adaptive,
-
-        /// <summary>選択中の細かさでFloatLimit全域を表示します。</summary>
-        Full,
-
-        /// <summary>FloatLimit全域を粗い補助線だけで表示します。</summary>
-        Coarse,
-    }
-
-    /// <summary>
-    /// Radial Scene ViewのFloatLimit外に使う対数目盛りの基数です。
-    /// </summary>
-    public enum RadialGridGraduation
-    {
-        /// <summary>10のべき乗を目盛りにします。</summary>
-        Decimal,
-
-        /// <summary>2のべき乗を目盛りにします。</summary>
-        Binary,
-    }
 
     /// <summary>
     /// 1つのScene Viewに属する一時的な表示状態です。
@@ -137,43 +111,24 @@ namespace Omni.Editor.State
             set => SetValue(ref m_ConnectionWireEnabled, value);
         }
 
-        private const string SpatialGridDisplayModeSessionKey = "Omni.SpatialGridDisplayMode";
-        private SpatialGridDisplayMode m_SpatialGridDisplayMode =
-            (SpatialGridDisplayMode)SessionState.GetInt(
-                SpatialGridDisplayModeSessionKey,
-                (int)SpatialGridDisplayMode.Adaptive);
+        private const string GridScaleExponentSessionKey = "Omni.GridScaleExponent";
+        private const string LegacyStandardGridScaleExponentSessionKey = "Omni.StandardGridScaleExponent";
+        private int m_GridScaleExponent = SessionState.GetInt(
+            GridScaleExponentSessionKey,
+            SessionState.GetInt(LegacyStandardGridScaleExponentSessionKey, 0));
 
         /// <summary>
-        /// Perspective Scene Viewの標準座標平面に使う格子密度です。
+        /// 標準・対数Scene Viewで共有する基準格子の10進指数です。
         /// Scene ViewごとにEditor起動中だけ保持します。
         /// </summary>
-        public SpatialGridDisplayMode SpatialGridDisplayMode
+        public int GridScaleExponent
         {
-            get => m_SpatialGridDisplayMode;
+            get => m_GridScaleExponent;
             set
             {
-                SetValue(ref m_SpatialGridDisplayMode, value);
-                SessionState.SetInt(SpatialGridDisplayModeSessionKey, (int)value);
-            }
-        }
-
-        private const string RadialGridGraduationSessionKey = "Omni.RadialGridGraduation";
-        private RadialGridGraduation m_RadialGridGraduation =
-            (RadialGridGraduation)SessionState.GetInt(
-                RadialGridGraduationSessionKey,
-                (int)RadialGridGraduation.Decimal);
-
-        /// <summary>
-        /// Radial Scene ViewのFloatLimit外に使う対数目盛りの基数です。
-        /// Scene ViewごとにEditor起動中だけ保持します。
-        /// </summary>
-        public RadialGridGraduation RadialGridGraduation
-        {
-            get => m_RadialGridGraduation;
-            set
-            {
-                SetValue(ref m_RadialGridGraduation, value);
-                SessionState.SetInt(RadialGridGraduationSessionKey, (int)value);
+                value = UnityEngine.Mathf.Max(-4, value);
+                SetValue(ref m_GridScaleExponent, value);
+                SessionState.SetInt(GridScaleExponentSessionKey, value);
             }
         }
 
