@@ -30,6 +30,8 @@ namespace Omni.Editor.SceneViewLogical
             internal bool Initialized;
             internal bool PrecisionGuaranteed;
             internal bool FloatFallbackActive;
+            internal GameObject LastFramedTarget;
+            internal bool NearFrameApplied;
         }
 
         private static readonly Dictionary<EntityId, ViewportState> States = new();
@@ -93,7 +95,7 @@ namespace Omni.Editor.SceneViewLogical
             if (selected.TryGetComponent(out LogicalTransform logicalTransform) &&
                 logicalTransform.TryGetWorldLogicalExact(
                     out LogicalPosition3 logicalPosition,
-                    out LogicalQuaternion _, out LogicalScalar _))
+                    out LogicalQuaternion _, out LogicalScalar scale))
             {
                 state.LogicalPivot = logicalPosition;
                 state.PrecisionGuaranteed = true;
@@ -106,6 +108,7 @@ namespace Omni.Editor.SceneViewLogical
                 {
                     sceneView.pivot = Vector3.zero;
                     state.LastUnityPivot = Vector3.zero;
+                    FrameLogicalTransform(sceneView, state, selected, (float)scale.ToDouble());
                 }
                 else
                 {
@@ -471,6 +474,36 @@ namespace Omni.Editor.SceneViewLogical
 
             focusUnity = hasBounds ? bounds.center : selected.transform.position;
             return IsFinite(focusUnity) && (!hasBounds || IsFinite(bounds));
+        }
+
+        private const float FarFrameMargin = 1.2f;
+        private const float NearFrameMargin = 0.3f;
+
+        /// <summary>
+        /// LogicalTransformの直径だけから遠距離/近距離フレームを自前で計算し、
+        /// <see cref="SceneView.LookAt(Vector3, Quaternion, float, bool, bool)"/>へ直接渡します。
+        /// float Renderer.boundsを前提とする<see cref="FrameBounds"/>/<see cref="SceneView.FrameSelected"/>
+        /// には依存しないため、巨大な論理スケールでも精度が崩れません。
+        /// 同一対象へのFキー連打だけ遠距離・近距離を交互に切り替えます。
+        /// </summary>
+        private static bool FrameLogicalTransform(
+            SceneView sceneView, ViewportState state, GameObject selected, float diameter)
+        {
+            if (sceneView == null || !IsFinite(diameter) || diameter <= 0f)
+            {
+                return false;
+            }
+
+            bool sameTarget = state.LastFramedTarget == selected;
+            bool useNear = sameTarget && !state.NearFrameApplied;
+            float radius = diameter * 0.5f;
+            float newSize = radius * (useNear ? NearFrameMargin : FarFrameMargin);
+
+            sceneView.LookAt(Vector3.zero, sceneView.rotation, newSize, sceneView.orthographic, false);
+
+            state.LastFramedTarget = selected;
+            state.NearFrameApplied = useNear;
+            return true;
         }
 
         /// <summary>BoundsをUnityのScene Viewへ渡してカメラ距離を更新します。</summary>

@@ -160,9 +160,9 @@ namespace Omni.Editor.Overlay
                 name = WarpCameraFieldName,
                 tooltip =
                     "何を中心に対数ワープするかを選びます。\n\n" +
-                    "シーンビュー(Unity) = このScene Viewカメラ自身が中心だが、ワープしない" +
+                    "シーンビュー(標準) = このScene Viewカメラ自身が中心だが、ワープしない" +
                     "（標準のUnity描画）。\n\n" +
-                    "シーンビュー(Radial) = このScene Viewカメラ自身が中心で対数ワープする。\n\n" +
+                    "シーンビュー(対数) = このScene Viewカメラ自身が中心で対数ワープする。\n\n" +
                     "カメラ名 = そのカメラを中心にワープ。番号はゲームビューが実際に描画に使う" +
                     "優先順位（depth降順）です。",
                 style =

@@ -14,10 +14,10 @@ namespace Omni.Editor.SceneViewRadial
     public static class LogicalWarpCameraSelection
     {
         /// <summary>ドロップダウンで「Scene View カメラ自身・ワープなし」を表す表示名です。</summary>
-        public const string SceneViewUnityChoiceLabel = "シーンビュー(Unity)";
+        public const string SceneViewUnityChoiceLabel = "シーンビュー(標準)";
 
         /// <summary>ドロップダウンで「Scene View カメラ自身・対数ワープあり」を表す表示名です。</summary>
-        public const string SceneViewRadialChoiceLabel = "シーンビュー(Radial)";
+        public const string SceneViewRadialChoiceLabel = "シーンビュー(対数)";
 
         private static readonly List<Camera> s_Candidates = new();
 

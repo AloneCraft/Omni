@@ -65,7 +65,7 @@ namespace Omni.Editor.SceneViewRadial
                     includeUnwarpedCullingVolume: true);
             }
 
-            // 「シーンビュー(Unity)」選択時はワープしない。HasDriver=falseのRadialWarpSource.None
+            // 「シーンビュー(標準)」選択時はワープしない。HasDriver=falseのRadialWarpSource.None
             // を返すだけで済む（RadialGlobalRenderSystem側の既存の恒等経路が
             // カリング行列・Far Clip上書きの復元も含めて処理する）。隠しアンカーも
             // 触らない（不要なため）。

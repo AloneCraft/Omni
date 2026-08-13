@@ -6,6 +6,7 @@
   <Project Path="Radial.Runtime.csproj" />
   <Project Path="Omni.Manager.csproj" />
   <Project Path="Omni.Converter.csproj" />
+  <Project Path="SampleAssembly.csproj" />
   <Project Path="Omni.Cinemachine.Runtime.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.Config.Editor.Tests.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.Config.Runtime.csproj" />
