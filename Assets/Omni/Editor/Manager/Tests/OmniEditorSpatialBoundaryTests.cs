@@ -1,6 +1,11 @@
+using System.Collections.Generic;
 using NUnit.Framework;
+using Omni;
+using Omni.Core;
 using UnityEngine;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.State;
+using ScaleSpace;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -13,6 +18,61 @@ namespace Omni.Editor.Manager.Tests
         public void BoundaryCube_ContainsAllTwelveEdges()
         {
             Assert.That(OmniEditorSpatialBoundary.BoundaryEdgeCount, Is.EqualTo(12));
+        }
+
+        [Test]
+        public void LogicalLimit_EqualsLogicalScalarMaximum()
+        {
+            Assert.That(OmniEditorSpatialBoundary.LogicalLimit, Is.EqualTo(LogicalScalar.MaxValue));
+        }
+
+        [Test]
+        public void RadialGraduations_StayInsideLogicalLimit_ForBothBases()
+        {
+            var decimalValues = new List<double>();
+            var binaryValues = new List<double>();
+
+            OmniEditorSpatialBoundary.GetRadialGraduationValues(
+                RadialGridGraduation.Decimal, decimalValues);
+            OmniEditorSpatialBoundary.GetRadialGraduationValues(
+                RadialGridGraduation.Binary, binaryValues);
+
+            Assert.That(decimalValues, Is.Not.Empty);
+            Assert.That(binaryValues, Is.Not.Empty);
+            Assert.That(decimalValues[0], Is.GreaterThan(OmniEditorSpatialBoundary.FloatLimit));
+            Assert.That(binaryValues[0], Is.GreaterThan(OmniEditorSpatialBoundary.FloatLimit));
+            Assert.That(decimalValues[^1], Is.LessThanOrEqualTo(
+                OmniEditorSpatialBoundary.LogicalLimit.ToDouble()));
+            Assert.That(binaryValues[^1], Is.LessThanOrEqualTo(
+                OmniEditorSpatialBoundary.LogicalLimit.ToDouble()));
+        }
+
+        [Test]
+        public void TryMapLogicalPoint_OppositeLogicalLimitsAndHugeViewScale_RemainsFinite()
+        {
+            Assert.That(LogicalScalar.TryNegate(
+                OmniEditorSpatialBoundary.LogicalLimit, out LogicalScalar negativeLimit), Is.True);
+            var point = new LogicalPosition3(new LogicalVector3(
+                OmniEditorSpatialBoundary.LogicalLimit,
+                LogicalScalar.Zero,
+                LogicalScalar.Zero));
+            var camera = new LogicalPosition3(new LogicalVector3(
+                negativeLimit,
+                LogicalScalar.Zero,
+                LogicalScalar.Zero));
+            var curve = new RadialSettings(
+                RadialMode.ThresholdLinearLog,
+                RadialSettings.DefaultRadialScale,
+                RadialSettings.DefaultLinearRadius,
+                1.0e40);
+
+            bool mapped = OmniEditorSpatialBoundary.TryMapLogicalPoint(
+                point, camera, Vector3.zero, curve, out Vector3 result);
+
+            Assert.That(mapped, Is.True);
+            Assert.That(float.IsFinite(result.x), Is.True);
+            Assert.That(float.IsFinite(result.y), Is.True);
+            Assert.That(float.IsFinite(result.z), Is.True);
         }
 
         [Test]

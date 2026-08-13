@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using Omni.Core;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using ScaleSpace;
 using ScaleSpace.Render;
 using UnityEditor;
 using UnityEngine;
+using Unity.Mathematics;
 using UnityEngine.UIElements;
 
 namespace Omni.Editor.Overlay
@@ -47,6 +49,8 @@ namespace Omni.Editor.Overlay
         internal const string ComparisonUnavailableLabelName = "omni-comparison-unavailable";
         internal const string OrthoLogGridToggleName = "omni-ortho-log-grid";
         internal const string OrthoLogGridDataTypeFieldName = "omni-ortho-log-grid-data-type";
+        internal const string SpatialGridDisplayModeFieldName = "omni-spatial-grid-display-mode";
+        internal const string RadialGridGraduationFieldName = "omni-radial-grid-graduation";
 
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
@@ -100,6 +104,11 @@ namespace Omni.Editor.Overlay
             root.style.paddingBottom = 4.0f;
             root.style.paddingLeft = 4.0f;
 
+            if (ownerSceneView != null)
+            {
+                root.Add(BuildCoordinateContent(ownerSceneView));
+            }
+
             VisualElement perspectiveRoot = BuildPerspectiveContent(controller, state, out Action refreshPerspective);
             VisualElement orthographicRoot = BuildOrthographicContent(controller, state);
 
@@ -134,6 +143,47 @@ namespace Omni.Editor.Overlay
             root.RegisterCallback<DetachFromPanelEvent>(_ => projectionSyncTick.Pause());
             root.RegisterCallback<AttachToPanelEvent>(_ => projectionSyncTick.Resume());
 
+            return root;
+        }
+
+        /// <summary>
+        /// Omni Logicalの代わりに、現在のScene ViewカメラのUnity・Origin・Logical座標を表示します。
+        /// </summary>
+        private static VisualElement BuildCoordinateContent(SceneView sceneView)
+        {
+            var root = new VisualElement
+            {
+                name = "omni-coordinate-content",
+            };
+            root.style.marginBottom = 4.0f;
+
+            var unityLabel = new Label { name = "omni-coordinate-unity" };
+            var originLabel = new Label { name = "omni-coordinate-origin" };
+            var logicalLabel = new Label { name = "omni-coordinate-logical" };
+            root.Add(unityLabel);
+            root.Add(originLabel);
+            root.Add(logicalLabel);
+
+            void Refresh()
+            {
+                if (sceneView == null || sceneView.camera == null)
+                {
+                    return;
+                }
+
+                Vector3 unity = sceneView.camera.transform.position;
+                double3 origin = LogicalFloatOrigin.Origin;
+                double3 logical = LogicalFloatOrigin.UnityToLogical(
+                    new double3(unity.x, unity.y, unity.z));
+                unityLabel.text = $"Unity: ({unity.x:F2}, {unity.y:F2}, {unity.z:F2})";
+                originLabel.text = $"Origin: ({origin.x:F2}, {origin.y:F2}, {origin.z:F2})";
+                logicalLabel.text = $"Logical: ({logical.x:F2}, {logical.y:F2}, {logical.z:F2})";
+            }
+
+            Refresh();
+            IVisualElementScheduledItem tick = root.schedule.Execute(Refresh).Every(250);
+            root.RegisterCallback<DetachFromPanelEvent>(_ => tick.Pause());
+            root.RegisterCallback<AttachToPanelEvent>(_ => tick.Resume());
             return root;
         }
 
@@ -236,6 +286,20 @@ namespace Omni.Editor.Overlay
                 value = state.ConnectionWireEnabled,
                 tooltip = "ONで、Standard側とRadial側の頂点同士を接続線で表示します。"
             };
+            var spatialGridDisplayModeField = new EnumField(
+                "標準グリッド",
+                state.SpatialGridDisplayMode)
+            {
+                name = SpatialGridDisplayModeFieldName,
+                tooltip = "標準Scene ViewのFloatLimit平面に使う格子密度です。"
+            };
+            var radialGridGraduationField = new EnumField(
+                "対数目盛り",
+                state.RadialGridGraduation)
+            {
+                name = RadialGridGraduationFieldName,
+                tooltip = "対数Scene ViewのFloatLimit外に使う補助目盛りの基数です。"
+            };
             var comparisonUnavailableLabel = new Label
             {
                 name = ComparisonUnavailableLabelName,
@@ -336,6 +400,8 @@ namespace Omni.Editor.Overlay
             root.Add(standardDisplayModeField);
             root.Add(radialDisplayModeField);
             root.Add(connectionWireToggle);
+            root.Add(spatialGridDisplayModeField);
+            root.Add(radialGridGraduationField);
             root.Add(comparisonUnavailableLabel);
 
             bool isRefreshing = false;
@@ -351,6 +417,8 @@ namespace Omni.Editor.Overlay
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
+                    spatialGridDisplayModeField.SetValueWithoutNotify(state.SpatialGridDisplayMode);
+                    radialGridGraduationField.SetValueWithoutNotify(state.RadialGridGraduation);
                 }
                 finally
                 {
@@ -391,6 +459,20 @@ namespace Omni.Editor.Overlay
                 if (!isRefreshing)
                 {
                     controller.SetConnectionWireEnabled(change.newValue);
+                }
+            });
+            spatialGridDisplayModeField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    state.SpatialGridDisplayMode = (SpatialGridDisplayMode)change.newValue;
+                }
+            });
+            radialGridGraduationField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    state.RadialGridGraduation = (RadialGridGraduation)change.newValue;
                 }
             });
 

@@ -4,12 +4,38 @@ using UnityEditor;
 namespace Omni.Editor.State
 {
     /// <summary>
+    /// Perspective Scene Viewの標準座標平面に使う格子密度です。
+    /// </summary>
+    public enum SpatialGridDisplayMode
+    {
+        /// <summary>カメラ近傍は詳細、遠方は粗い補助線で表示します。</summary>
+        Adaptive,
+
+        /// <summary>選択中の細かさでFloatLimit全域を表示します。</summary>
+        Full,
+
+        /// <summary>FloatLimit全域を粗い補助線だけで表示します。</summary>
+        Coarse,
+    }
+
+    /// <summary>
+    /// Radial Scene ViewのFloatLimit外に使う対数目盛りの基数です。
+    /// </summary>
+    public enum RadialGridGraduation
+    {
+        /// <summary>10のべき乗を目盛りにします。</summary>
+        Decimal,
+
+        /// <summary>2のべき乗を目盛りにします。</summary>
+        Binary,
+    }
+
+    /// <summary>
     /// 1つのScene Viewに属する一時的な表示状態です。
     /// </summary>
     public sealed class OmniViewState
     {
         private bool m_SyncViewToCamera;
-        private bool m_ShowCoordOverlay;
         private bool m_UseGameCameraAsWarpCenter;
         private UnityEngine.Camera m_WarpCameraOverride;
         private bool m_RequiresRepaint;
@@ -41,16 +67,6 @@ namespace Omni.Editor.State
         {
             get => m_PendingLevelReset;
             set => m_PendingLevelReset = value;
-        }
-
-        /// <summary>
-        /// 視点座標（Logical座標とUnity座標）表示の有効状態です。
-        /// <see cref="Overlay.OmniCoordOverlay"/> のパネル開閉と連動します。
-        /// </summary>
-        public bool ShowCoordOverlay
-        {
-            get => m_ShowCoordOverlay;
-            set => SetValue(ref m_ShowCoordOverlay, value);
         }
 
         /// <summary>
@@ -119,6 +135,46 @@ namespace Omni.Editor.State
         {
             get => m_ConnectionWireEnabled;
             set => SetValue(ref m_ConnectionWireEnabled, value);
+        }
+
+        private const string SpatialGridDisplayModeSessionKey = "Omni.SpatialGridDisplayMode";
+        private SpatialGridDisplayMode m_SpatialGridDisplayMode =
+            (SpatialGridDisplayMode)SessionState.GetInt(
+                SpatialGridDisplayModeSessionKey,
+                (int)SpatialGridDisplayMode.Adaptive);
+
+        /// <summary>
+        /// Perspective Scene Viewの標準座標平面に使う格子密度です。
+        /// Scene ViewごとにEditor起動中だけ保持します。
+        /// </summary>
+        public SpatialGridDisplayMode SpatialGridDisplayMode
+        {
+            get => m_SpatialGridDisplayMode;
+            set
+            {
+                SetValue(ref m_SpatialGridDisplayMode, value);
+                SessionState.SetInt(SpatialGridDisplayModeSessionKey, (int)value);
+            }
+        }
+
+        private const string RadialGridGraduationSessionKey = "Omni.RadialGridGraduation";
+        private RadialGridGraduation m_RadialGridGraduation =
+            (RadialGridGraduation)SessionState.GetInt(
+                RadialGridGraduationSessionKey,
+                (int)RadialGridGraduation.Decimal);
+
+        /// <summary>
+        /// Radial Scene ViewのFloatLimit外に使う対数目盛りの基数です。
+        /// Scene ViewごとにEditor起動中だけ保持します。
+        /// </summary>
+        public RadialGridGraduation RadialGridGraduation
+        {
+            get => m_RadialGridGraduation;
+            set
+            {
+                SetValue(ref m_RadialGridGraduation, value);
+                SessionState.SetInt(RadialGridGraduationSessionKey, (int)value);
+            }
         }
 
         // 開発中にコード変更で再コンパイル（Domain Reload）が起きるたびに、
