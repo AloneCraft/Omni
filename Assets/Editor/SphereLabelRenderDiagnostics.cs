@@ -69,7 +69,7 @@ public static class SphereLabelRenderDiagnostics
         {
             var text = probe.AddComponent<TextMeshPro>();
             text.text = "probe";
-
+            //text.textWrappingMode = TextWrappingModes.NoWrap;
             bool hasMeshFilter = probe.GetComponent<MeshFilter>() != null;
             report.AppendLine($"[Probe] 新規TMP: MeshFilter={hasMeshFilter} fontSize={text.fontSize} font='{DescribeFont(text)}'");
 

@@ -164,7 +164,7 @@ namespace Omni.Editor.Manager.ShaderLab
                     if (t.Program == ProgramKind.HlslInclude || t.Program == ProgramKind.CgInclude)
                         sub.IncludeBlocks.Add(MakeProgram(t));
                     else
-                        doc.Notes.Add("SubShader 直下に HLSLPROGRAM があります（ShaderLab としては不正）。無視しました。");
+                        sub.Programs.Add(MakeProgram(t));
                     i++;
                     continue;
                 }

@@ -191,6 +191,13 @@
             "sourceName": "7,WhiteMetallic"
         },
         {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/8,Cyan.mat",
+            "guid": "e854a495c1e23fe45a2a668ba1d0e89e",
+            "sourceGuid": "097186b579fcbd2409f49c9a8449f9c7",
+            "sourceLocalId": 2100000,
+            "sourceName": "8,Cyan"
+        },
+        {
             "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/Black.mat",
             "guid": "0b0d500c7d3f1b64abe159edc725cc5d",
             "sourceGuid": "68463a508f12aeb4f9f516fc0073b5ce",

@@ -39,8 +39,7 @@ struct OmniPickingVaryings
 OmniPickingVaryings OmniPickingVert(OmniPickingAttributes input)
 {
     OmniPickingVaryings output = (OmniPickingVaryings)0;
-    float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-    positionWS = SCALESPACE_RADIAL_WARP_WORLD(positionWS);
+    float3 positionWS = ScaleSpaceRadialObjectToWarpedWorld(input.positionOS.xyz);
     output.positionCS = TransformWorldToHClip(positionWS);
     return output;
 }

@@ -20,6 +20,11 @@
     #error "OMNI_RADIAL_WARP_WORLD(worldPos) must be defined before including RadialVertexHooks.hlsl."
 #endif
 
+#ifndef OMNI_RADIAL_WARP_OBJECT
+    #define OMNI_RADIAL_WARP_OBJECT(positionOS) \
+        OMNI_RADIAL_WARP_WORLD(TransformObjectToWorld(positionOS))
+#endif
+
 #if defined(UNIVERSAL_PIPELINE_CORE_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED)
 
 /// オブジェクト空間 → ワープ後クリップ空間。
@@ -27,7 +32,7 @@
 /// これを外すと深度プリパスだけワープされず Z が食い違います。
 float4 OmniWarpObjectToHClip(float3 positionOS)
 {
-    return TransformWorldToHClip(OMNI_RADIAL_WARP_WORLD(TransformObjectToWorld(positionOS)));
+    return TransformWorldToHClip(OMNI_RADIAL_WARP_OBJECT(positionOS));
 }
 
 /// ワールド空間 → ワープ後クリップ空間。
@@ -70,7 +75,7 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
     VertexPositionInputs o;
 
     float3 realWS = TransformObjectToWorld(positionOS);
-    float3 drawWS = OMNI_RADIAL_WARP_WORLD(realWS);
+    float3 drawWS = OMNI_RADIAL_WARP_OBJECT(positionOS);
 
     _OmniRadialTrueWS = realWS;
 

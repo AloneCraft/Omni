@@ -47,7 +47,9 @@ namespace Omni.Editor.Manager.Tests
             m_Target = new GameObject("Logical Render Target");
             LogicalTransform transform = m_Target.AddComponent<LogicalTransform>();
             Assert.That(transform.SetWorldLogical(
-                new double3(1_000_000_000_000.25, 2.0, -4.0), quaternion.identity, 1.0), Is.True);
+                new double3(1_000_000_000_000.25, 2.0, -4.0),
+                quaternion.identity,
+                new double3(1.0)), Is.True);
 
             LogicalPosition3 pivot = CreatePosition(1_000_000_000_000.0, 0.0, 0.0);
             var context = new SceneViewLogicalRenderContext(pivot, Vector3.zero, false);
@@ -88,7 +90,9 @@ namespace Omni.Editor.Manager.Tests
             ComparisonLocalOriginRegistry.Activate(focus);
             m_FocusObject.SetActive(true);
             Assert.That(logicalTransform.SetWorldLogical(
-                new double3(5_000_000.0, 0.0, 0.0), quaternion.identity, 1.0), Is.True);
+                new double3(5_000_000.0, 0.0, 0.0),
+                quaternion.identity,
+                new double3(1.0)), Is.True);
             focus.RebaseNow();
 
             Assert.That(LogicalFloatOrigin.Origin, Is.EqualTo(originBefore));

@@ -75,6 +75,15 @@ Shader "Omni/RadialTMPSDF"
         [HideInInspector] _RadialGlobal_ObjectRelativeHi("_RadialGlobal_ObjectRelativeHi", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_ObjectRelativeLo("_RadialGlobal_ObjectRelativeLo", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_UseObjectRelative("_RadialGlobal_UseObjectRelative", Float) = 0
+        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
     }
 
     SubShader
@@ -175,8 +184,7 @@ Shader "Omni/RadialTMPSDF"
                 positionOS.x += _VertexOffsetX;
                 positionOS.y += _VertexOffsetY;
 
-                float3 positionWS = ScaleSpaceRadialObjectToWorld(positionOS);
-                float3 warpedWS = SCALESPACE_RADIAL_WARP_WORLD(positionWS);
+                float3 warpedWS = ScaleSpaceRadialObjectToWarpedWorld(positionOS);
                 float4 positionCS = TransformWorldToHClip(warpedWS);
 
                 // 以降はワープ後のクリップ座標(positionCS)を基準に、画面上で一定の太さの
@@ -195,7 +203,7 @@ Shader "Omni/RadialTMPSDF"
 
                 if (UNITY_MATRIX_P[3][3] == 0)
                 {
-                    float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
+                    float3 normalWS = ScaleSpaceRadialObjectToWorldNormal(input.normalOS);
                     float3 viewDirWS = normalize(GetWorldSpaceViewDir(warpedWS));
                     scale = lerp(abs(scale) * (1 - _PerspectiveFilter), scale,
                         abs(dot(normalWS, viewDirWS)));

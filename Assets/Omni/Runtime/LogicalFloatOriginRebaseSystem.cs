@@ -498,7 +498,8 @@ namespace Omni
             // LogicalTransform の再導出は「ルートのシフト後」でなければなりません。
             // SyncUnityTransform はワールド姿勢を書くため親のシフトを吸収しますが、
             // 逆順だと素のシフト対象ルート配下にある LogicalTransform が余分に動きます。
-            SyncLogicalTransforms();
+            // LogicalTransformのUnity TransformはOrigin非依存のfloat実座標スナップショットです。
+            // Runtime描画はLogical/RadialTransformを直接使うため、Origin変更では同期しません。
         }
 
         /// <summary>ルートを実際にシフトします。拒否した場合は<c>false</c>を返します。</summary>

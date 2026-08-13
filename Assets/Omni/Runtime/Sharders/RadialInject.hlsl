@@ -35,6 +35,15 @@ CBUFFER_START(RadialGlobalPerMaterial)
     float4 _RadialGlobal_ObjectRelativeHi;
     float4 _RadialGlobal_ObjectRelativeLo;
     float  _RadialGlobal_UseObjectRelative;
+    float  _RadialGlobal_UseRadialTransform;
+    float4 _RadialGlobal_RadialTransformRelative;
+    float4 _RadialGlobal_RadialTransformExponents;
+    float4 _RadialGlobal_RadialTransformBasisRow0;
+    float4 _RadialGlobal_RadialTransformBasisRow1;
+    float4 _RadialGlobal_RadialTransformBasisRow2;
+    float4 _RadialGlobal_RadialTransformNormalRow0;
+    float4 _RadialGlobal_RadialTransformNormalRow1;
+    float4 _RadialGlobal_RadialTransformNormalRow2;
 CBUFFER_END
 
 #define SCALESPACE_RADIAL_WARP_WORLD(worldPos) \
@@ -44,17 +53,78 @@ CBUFFER_END
 
 // 仮想論理Scene Viewでは、floatの平行移動成分を含むTransformObjectToWorldを
 // 使わず、ローカル頂点へCPU側で高精度化した相対原点を足します。回転・スケールは
-// unity_ObjectToWorldの3x3線形成分だけを使うため、遠方で頂点同士が潰れません。
+// SRP CoreのGetObjectToWorldMatrix()の3x3線形成分だけを使うため、遠方で頂点同士が潰れません。
 float3 ScaleSpaceRadialObjectToWorld(float3 positionOS)
 {
     if (_RadialGlobal_UseObjectRelative > 0.5f)
     {
-        float3 localOffset = mul((float3x3)unity_ObjectToWorld, positionOS);
+        float3 localOffset = mul((float3x3)GetObjectToWorldMatrix(), positionOS);
         return localOffset + _RadialGlobal_ObjectRelativeHi.xyz +
             _RadialGlobal_ObjectRelativeLo.xyz;
     }
 
     return TransformObjectToWorld(positionOS);
+}
+
+// カメラ単位のRadialTransformを使える場合は、論理絶対座標を経由せず直接ワープします。
+float3 ScaleSpaceRadialObjectToWarpedWorld(float3 positionOS)
+{
+    if (_RadialGlobal_UseRadialTransform > 0.5f)
+    {
+        float3x3 basis = float3x3(
+            _RadialGlobal_RadialTransformBasisRow0.xyz,
+            _RadialGlobal_RadialTransformBasisRow1.xyz,
+            _RadialGlobal_RadialTransformBasisRow2.xyz);
+        float3 localMantissa = mul(basis, positionOS);
+        float3 relativeMantissa;
+        float relativeExponent;
+        RadialAddExponentVectors(
+            _RadialGlobal_RadialTransformRelative.xyz,
+            _RadialGlobal_RadialTransformExponents.x,
+            localMantissa,
+            _RadialGlobal_RadialTransformExponents.y,
+            relativeMantissa,
+            relativeExponent);
+        return RadialWarpRelativeExponent(
+            relativeMantissa,
+            relativeExponent,
+            _RadialGlobal_CameraPos.xyz,
+            _RadialGlobal_RadialScale,
+            _RadialGlobal_Mode,
+            _RadialGlobal_LinearRadius,
+            _RadialGlobal_Log2ViewScale);
+    }
+
+    return SCALESPACE_RADIAL_WARP_WORLD(
+        ScaleSpaceRadialObjectToWorld(positionOS));
+}
+
+float3 ScaleSpaceRadialObjectToWorldNormal(float3 normalOS)
+{
+    if (_RadialGlobal_UseRadialTransform > 0.5f)
+    {
+        float3x3 normalBasis = float3x3(
+            _RadialGlobal_RadialTransformNormalRow0.xyz,
+            _RadialGlobal_RadialTransformNormalRow1.xyz,
+            _RadialGlobal_RadialTransformNormalRow2.xyz);
+        return normalize(mul(normalBasis, normalOS));
+    }
+
+    return TransformObjectToWorldNormal(normalOS);
+}
+
+float3 ScaleSpaceRadialObjectToWorldDir(float3 directionOS)
+{
+    if (_RadialGlobal_UseRadialTransform > 0.5f)
+    {
+        float3x3 basis = float3x3(
+            _RadialGlobal_RadialTransformBasisRow0.xyz,
+            _RadialGlobal_RadialTransformBasisRow1.xyz,
+            _RadialGlobal_RadialTransformBasisRow2.xyz);
+        return normalize(mul(basis, directionOS));
+    }
+
+    return TransformObjectToWorldDir(directionOS);
 }
 // ── 任意機能: クリップ変換の継ぎ目マクロ・リダイレクト ──
 // SCALESPACE_RADIAL_REDIRECT_CLIP を define してからこのファイルを include すると、

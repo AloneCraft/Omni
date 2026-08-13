@@ -61,7 +61,7 @@ namespace Omni.Editor.Manager.Tests
             Component generator = CreateGenerator("LogicalCreateSphere", 50, true);
 
             Assert.That(m_Root.transform.childCount, Is.EqualTo(50));
-            Assert.That(LogicalScalar.TryParseExact("0.001", out LogicalScalar diameter), Is.True);
+            Assert.That(LogicalScalar.TryParseExact("0.0009765625", out LogicalScalar diameter), Is.True);
             Assert.That(LogicalScalar.TryParseExact("3", out LogicalScalar distance), Is.True);
             Assert.That(LogicalScalar.TryParseExact("1.5", out LogicalScalar gapFactor), Is.True);
             Assert.That(LogicalScalar.TryParseExact("2", out LogicalScalar growthRatio), Is.True);
@@ -76,7 +76,8 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(logicalTransform.ExactLocalPosition, Is.EqualTo(new LogicalVector3(
                     LogicalScalar.Zero, LogicalScalar.Zero, distance)));
                 Assert.That(logicalTransform.ExactLocalRotation, Is.EqualTo(LogicalQuaternion.Identity));
-                Assert.That(logicalTransform.ExactLocalUniformScale, Is.EqualTo(diameter));
+                Assert.That(logicalTransform.ExactLocalScale, Is.EqualTo(
+                    new LogicalVector3(diameter, diameter, diameter)));
                 Assert.That(child.name, Is.EqualTo($"直径{diameter.ToExactString()}m,距離{distance.ToExactString()}m"));
 
                 if (index == m_Root.transform.childCount - 1)

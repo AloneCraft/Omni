@@ -363,7 +363,8 @@ public sealed class CubeTourCameraController : MonoBehaviour
     private static double3 GetWorldLogicalPosition(Transform target)
     {
         if (target.TryGetComponent(out LogicalTransform logical) &&
-            logical.TryGetWorldLogical(out double3 world, out quaternion _, out double _))
+            logical.TryGetWorldLogicalTrs(
+                out double3 world, out quaternion _, out double3 _))
         {
             return world;
         }

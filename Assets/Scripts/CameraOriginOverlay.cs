@@ -18,7 +18,8 @@ public class CameraOriginOverlay:MonoBehaviour{
             "\norigin: "+LogicalFloatOrigin.Origin;
 
         if(this.logicalTransform!=null&&
-            this.logicalTransform.TryGetWorldLogical(out double3 world,out quaternion _,out double _)){
+            this.logicalTransform.TryGetWorldLogicalTrs(
+                out double3 world,out quaternion _,out double3 _)){
             text+="\nlogical: "+world;
         }
 

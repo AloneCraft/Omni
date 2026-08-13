@@ -396,7 +396,17 @@ namespace Omni.Converter
         /// </summary>
         public static bool ShouldSkip(string assetPath)
         {
-            return assetPath.StartsWith(OmniOutputRoot + "/Generated/", StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(assetPath))
+            {
+                return false;
+            }
+
+            return assetPath.StartsWith(
+                    OmniOutputRoot + "/Generated/", StringComparison.OrdinalIgnoreCase) ||
+                assetPath.StartsWith(
+                    OmniOutputRoot + "/Runtime/Sharders/", StringComparison.OrdinalIgnoreCase) ||
+                assetPath.StartsWith(
+                    OmniOutputRoot + "/Editor/Sharders/", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

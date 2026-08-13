@@ -29,7 +29,8 @@ namespace Omni
         protected override double3 ResolveLogicalFocus()
         {
             return m_LogicalTransform != null &&
-                m_LogicalTransform.TryGetWorldLogical(out double3 world, out quaternion _, out double _)
+                m_LogicalTransform.TryGetWorldLogicalTrs(
+                    out double3 world, out quaternion _, out double3 _)
                 ? world
                 : double3.zero;
         }

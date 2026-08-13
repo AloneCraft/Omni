@@ -143,4 +143,82 @@ float3 RadialWarp(
     return camPos + (rel / dist) * mappedDist;
 }
 
+// 2つの「mantissa * 2^exponent」ベクトルを、より大きい指数へ揃えて加算します。
+void RadialAddExponentVectors(
+    float3 leftMantissa,
+    float leftExponent,
+    float3 rightMantissa,
+    float rightExponent,
+    out float3 resultMantissa,
+    out float resultExponent)
+{
+    resultExponent = max(leftExponent, rightExponent);
+    float leftShift = clamp(leftExponent - resultExponent, -126.0f, 0.0f);
+    float rightShift = clamp(rightExponent - resultExponent, -126.0f, 0.0f);
+    resultMantissa =
+        leftMantissa * exp2(leftShift) +
+        rightMantissa * exp2(rightShift);
+}
+
+// camera-relativeの仮数と2進指数を直接Radial写像します。
+// 論理絶対座標をfloat worldPosへ復元しないため、float.MaxValueを超える距離でも有限です。
+float3 RadialWarpRelativeExponent(
+    float3 relativeMantissa,
+    float relativeExponent,
+    float3 camPos,
+    float S,
+    float mode,
+    float linearR,
+    float log2ViewScale)
+{
+    float mantissaDistance = length(relativeMantissa);
+    if (mantissaDistance <= 0.0f)
+    {
+        return camPos;
+    }
+
+    float3 direction = relativeMantissa / mantissaDistance;
+    float log2Distance = log2(mantissaDistance) + relativeExponent;
+    float mappedDistance;
+
+    if (mode > 1.5f)
+    {
+        float R = max(linearR, 0.001f);
+        float log2R = log2(R);
+        if (log2Distance <= log2R)
+        {
+            mappedDistance = exp2(clamp(
+                log2Distance + log2ViewScale, -126.0f, 126.0f));
+        }
+        else
+        {
+            float mappedBase = R + S * (log2Distance - log2R);
+            mappedDistance = ApplyRadialViewScaleLog2(mappedBase, log2ViewScale);
+        }
+    }
+    else
+    {
+        float safeS = max(S, 0.001f);
+        float ratioLog2 = log2Distance - log2(safeS);
+        if (ratioLog2 < -20.0f)
+        {
+            // log2(1+x) ≈ x/ln(2) の原点極限をlog-domainのまま評価します。
+            mappedDistance = exp2(clamp(
+                log2Distance - log2(0.69314718056f) + log2ViewScale,
+                -126.0f,
+                126.0f));
+        }
+        else
+        {
+            float logTerm = ratioLog2 > 20.0f
+                ? ratioLog2
+                : log2(1.0f + exp2(ratioLog2));
+            mappedDistance = ApplyRadialViewScaleLog2(
+                safeS * logTerm, log2ViewScale);
+        }
+    }
+
+    return camPos + direction * mappedDistance;
+}
+
 #endif // SCALESPACE_RADIAL_WARP_INCLUDED

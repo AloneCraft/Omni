@@ -38,8 +38,8 @@ namespace Omni
             {
                 EnsureLogicalTransform();
                 return m_LogicalTransform != null &&
-                    m_LogicalTransform.TryGetWorldLogical(
-                        out double3 position, out quaternion _, out double _)
+                    m_LogicalTransform.TryGetWorldLogicalTrs(
+                        out double3 position, out quaternion _, out double3 _)
                     ? position
                     : double3.zero;
             }
@@ -51,11 +51,11 @@ namespace Omni
                     return;
                 }
 
-                if (!m_LogicalTransform.TryGetWorldLogical(
-                        out double3 _, out quaternion rotation, out double scale))
+                if (!m_LogicalTransform.TryGetWorldLogicalTrs(
+                        out double3 _, out quaternion rotation, out double3 scale))
                 {
                     rotation = quaternion.identity;
-                    scale = 1.0;
+                    scale = new double3(1.0);
                 }
 
                 m_LogicalTransform.SetWorldLogical(value, rotation, scale);
@@ -73,8 +73,8 @@ namespace Omni
             {
                 EnsureLogicalTransform();
                 return m_LogicalTransform != null &&
-                    m_LogicalTransform.TryGetWorldLogical(
-                        out double3 _, out quaternion rotation, out double _)
+                    m_LogicalTransform.TryGetWorldLogicalTrs(
+                        out double3 _, out quaternion rotation, out double3 _)
                     ? rotation
                     : quaternion.identity;
             }
@@ -86,11 +86,11 @@ namespace Omni
                     return;
                 }
 
-                if (!m_LogicalTransform.TryGetWorldLogical(
-                        out double3 position, out quaternion _, out double scale))
+                if (!m_LogicalTransform.TryGetWorldLogicalTrs(
+                        out double3 position, out quaternion _, out double3 scale))
                 {
                     position = double3.zero;
-                    scale = 1.0;
+                    scale = new double3(1.0);
                 }
 
                 m_LogicalTransform.SetWorldLogical(position, value, scale);

@@ -93,6 +93,30 @@ namespace ScaleSpace.Render
             return IsFinite(relativeHi) && IsFinite(relativeLo);
         }
 
+        /// <summary>
+        /// カメラ位置をScene Viewピボットの論理位置へ加えた、実際の仮想論理視点を返します。
+        /// </summary>
+        public bool TryGetLogicalCameraPosition(
+            Transform cameraTransform, out LogicalPosition3 logicalCameraPosition)
+        {
+            logicalCameraPosition = LogicalPivot;
+            if (!IsActive || cameraTransform == null)
+            {
+                return false;
+            }
+
+            Vector3 offset = cameraTransform.position - PhysicalPivot;
+            if (!LogicalScalar.TryFromDouble(offset.x, out LogicalScalar x) ||
+                !LogicalScalar.TryFromDouble(offset.y, out LogicalScalar y) ||
+                !LogicalScalar.TryFromDouble(offset.z, out LogicalScalar z))
+            {
+                return false;
+            }
+
+            return LogicalPosition3.TryAdd(
+                LogicalPivot, new LogicalVector3(x, y, z), out logicalCameraPosition);
+        }
+
         private static bool IsFinite(Vector3 value) =>
             !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
             !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&

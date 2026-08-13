@@ -46,6 +46,15 @@ Shader "Omni/RadialGlobalLit"
         [HideInInspector] _RadialGlobal_ObjectRelativeHi("_RadialGlobal_ObjectRelativeHi", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_ObjectRelativeLo("_RadialGlobal_ObjectRelativeLo", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_UseObjectRelative("_RadialGlobal_UseObjectRelative", Float) = 0
+        [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("_RadialGlobal_RadialTransformBasisRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("_RadialGlobal_RadialTransformBasisRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("_RadialGlobal_RadialTransformBasisRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
     }
 
     SubShader
@@ -137,15 +146,13 @@ Shader "Omni/RadialGlobalLit"
                 Varyings output;
 
                 float3 positionOS = input.positionOS.xyz;
-                float3 positionWS = ScaleSpaceRadialObjectToWorld(positionOS);
-
-                // Radial ワープを適用
-                float3 warpedWS = SCALESPACE_RADIAL_WARP_WORLD(positionWS);
+                float3 warpedWS = ScaleSpaceRadialObjectToWarpedWorld(positionOS);
 
                 output.positionWS = warpedWS;
                 output.positionCS = TransformWorldToHClip(warpedWS);
-                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-                output.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz), input.tangentOS.w);
+                output.normalWS = ScaleSpaceRadialObjectToWorldNormal(input.normalOS);
+                output.tangentWS = float4(
+                    ScaleSpaceRadialObjectToWorldDir(input.tangentOS.xyz), input.tangentOS.w);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.lightmapUV = input.lightmapUV;
                 return output;
@@ -262,10 +269,8 @@ Shader "Omni/RadialGlobalLit"
             Varyings ShadowCasterVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS = ScaleSpaceRadialObjectToWorld(input.positionOS.xyz);
-
-                // Radial ワープ適用
-                positionWS = SCALESPACE_RADIAL_WARP_WORLD(positionWS);
+                float3 positionWS =
+                    ScaleSpaceRadialObjectToWarpedWorld(input.positionOS.xyz);
 
                 output.positionCS = TransformWorldToHClip(positionWS);
                 output.uv = input.uv;
@@ -322,8 +327,8 @@ Shader "Omni/RadialGlobalLit"
             Varyings DepthOnlyVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS = ScaleSpaceRadialObjectToWorld(input.positionOS.xyz);
-                positionWS = SCALESPACE_RADIAL_WARP_WORLD(positionWS);
+                float3 positionWS =
+                    ScaleSpaceRadialObjectToWarpedWorld(input.positionOS.xyz);
                 output.positionCS = TransformWorldToHClip(positionWS);
                 output.uv = input.uv;
                 return output;
@@ -384,10 +389,10 @@ Shader "Omni/RadialGlobalLit"
             Varyings DepthNormalsVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS = ScaleSpaceRadialObjectToWorld(input.positionOS.xyz);
-                positionWS = SCALESPACE_RADIAL_WARP_WORLD(positionWS);
+                float3 positionWS =
+                    ScaleSpaceRadialObjectToWarpedWorld(input.positionOS.xyz);
                 output.positionCS = TransformWorldToHClip(positionWS);
-                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                output.normalWS = ScaleSpaceRadialObjectToWorldNormal(input.normalOS);
                 output.uv = input.uv;
                 return output;
             }

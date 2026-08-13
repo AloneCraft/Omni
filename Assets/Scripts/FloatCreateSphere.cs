@@ -11,6 +11,8 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
 {
     [SerializeField] private Material Material;
     [SerializeField] private int Count = 20;
+    [SerializeField] private float InitialDiameter = 0.001f;
+    [SerializeField] private float InitialDistance = 3f;
 
     // 未設定（null）ならラベルは作りません。対数(Radial)表示でも球と一致させたい場合は、
     // LabelMaterial に Omni で対数変換済みのマテリアルを割り当ててください。
@@ -21,6 +23,7 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
 
     protected override bool TryRegenerate(out string reason)
     {
+        m_Generator.SetInitialValues(InitialDiameter, InitialDistance);
         return m_Generator.Regenerate(transform, Material, Count, LabelFont, LabelMaterial, out reason);
     }
 
@@ -37,6 +40,17 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
                 Diameter = diameter;
                 Distance = distance;
             }
+        }
+
+        // 旧CreateShpereもこのGeneratorを直接使うため、setterが呼ばれない互換経路では
+        // 従来の既定値から生成できるようにしておきます。
+        private float m_InitialDiameter = InitialFloatDiameter;
+        private float m_InitialDistance = InitialFloatDistance;
+
+        internal void SetInitialValues(float initialDiameter, float initialDistance)
+        {
+            m_InitialDiameter = initialDiameter;
+            m_InitialDistance = initialDistance;
         }
 
         protected override bool CanGenerate(Transform root, out string reason)
@@ -62,8 +76,10 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
 
         protected override bool TryCreateInitialState(out State state)
         {
-            state = new State(InitialFloatDiameter, InitialFloatDistance);
-            return true;
+            state = new State(m_InitialDiameter, m_InitialDistance);
+            return !float.IsNaN(state.Diameter) && !float.IsInfinity(state.Diameter) &&
+                !float.IsNaN(state.Distance) && !float.IsInfinity(state.Distance) &&
+                state.Diameter > 0f && state.Distance >= 0f;
         }
 
         protected override bool TryApplyState(Transform child, in State state, out string displayName)

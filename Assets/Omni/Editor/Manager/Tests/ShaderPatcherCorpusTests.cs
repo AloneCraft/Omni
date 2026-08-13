@@ -219,18 +219,27 @@ namespace Omni.Editor.Manager.Tests
                 string goldenPath = Path.Combine(goldenRoot, path.Replace('/', '~') + ".golden.txt");
                 if (!File.Exists(goldenPath)) continue;
 
-                string golden = Normalize(File.ReadAllText(goldenPath));
+                string golden = StripRadialTransformPropertyUpgrade(
+                    Normalize(File.ReadAllText(goldenPath)));
                 OmniShaderPatcher.PatchResult r = OmniShaderGenerator.PatchText(source, path);
 
-                // 位置アサーションの 1 行追加は全件共通の意図した差分。
-                string actual = Normalize(r.Text).Replace(
-                    "\n#define " + RadialPipelineProfile.Universal.ExpectActiveMacro + " 1\n#include",
-                    "\n#include");
+                // 位置アサーションと RadialTransform 用 Properties は全件共通の意図した差分。
+                string actual = StripRadialTransformPropertyUpgrade(
+                    Normalize(r.Text).Replace(
+                        "\n#define " + RadialPipelineProfile.Universal.ExpectActiveMacro + " 1\n#include",
+                        "\n#include"));
 
                 bool same = string.Equals(golden, actual, StringComparison.Ordinal);
                 bool documented = allowed.ContainsKey(path);
 
-                if (!same && !documented) failures.Add($"{path}: 想定外の差分");
+                if (!same && !documented)
+                {
+                    int difference = FirstDifference(golden, actual);
+                    failures.Add(
+                        $"{path}: 想定外の差分 at {difference}\n" +
+                        $"expected: {Excerpt(golden, difference)}\n" +
+                        $"actual:   {Excerpt(actual, difference)}");
+                }
                 if (same && documented)
                     failures.Add($"{path}: 差分を期待していたのに一致しました。許可リストが古くなっています。");
             }
@@ -302,6 +311,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.AreEqual(1, Count(r.Text, "\"LightMode\" = \"SceneSelectionPass\""),
                 "SceneSelectionPass が追加されていません");
             Assert.IsTrue(r.Text.Contains("Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"));
+            StringAssert.Contains("_RadialGlobal_UseRadialTransform(",
+                r.Text, "ワープ注入済みシェーダーにRadialTransform対応プロパティがありません");
         }
 
         /// <summary>
@@ -327,6 +338,40 @@ namespace Omni.Editor.Manager.Tests
                 "既存の SceneSelectionPass に加えて新規パスが二重に追加されています");
         }
 
+        [Test]
+        public void SubShaderSurfacePrograms_AbsolutizeRelativeIncludes()
+        {
+            string[] paths =
+            {
+                "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Surface.shader",
+                "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Surface-Mobile.shader"
+            };
+
+            foreach (string path in paths)
+            {
+                string source = ReadSource(path);
+                Assert.IsNotNull(source, path + " が見つかりません");
+
+                OmniShaderPatcher.PatchResult result =
+                    OmniShaderGenerator.PatchText(source, path);
+
+                StringAssert.Contains(
+                    "#include " + (char)34 +
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMPro_Properties.cginc" + (char)34,
+                    result.Text,
+                    path);
+                StringAssert.Contains(
+                    "#include " + (char)34 +
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMPro.cginc" + (char)34,
+                    result.Text,
+                    path);
+                StringAssert.DoesNotContain(
+                    "_RadialGlobal_UseRadialTransform(",
+                    result.Text,
+                    path + " は頂点ワープ未注入なのでLogicalTransform対応を宣言してはいけません");
+            }
+        }
+
         private static Dictionary<string, string> LoadExpectedDivergence(string goldenRoot)
         {
             var map = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -344,7 +389,64 @@ namespace Omni.Editor.Manager.Tests
         }
 
         private static string Normalize(string text) =>
-            text.Replace("\r\n", "\n").Replace("\r", "\n");
+            text.Replace("\r\n", "\n").Replace("\r", "\n").TrimEnd('\n');
+
+        private static string StripRadialTransformPropertyUpgrade(string text)
+        {
+            string[] upgradedProperties =
+            {
+                "_RadialGlobal_UseObjectRelative(",
+                "_RadialGlobal_ObjectRelativeHi(",
+                "_RadialGlobal_ObjectRelativeLo(",
+                "_RadialGlobal_UseRadialTransform(",
+                "_RadialGlobal_RadialTransformRelative(",
+                "_RadialGlobal_RadialTransformExponents(",
+                "_RadialGlobal_RadialTransformBasisRow0(",
+                "_RadialGlobal_RadialTransformBasisRow1(",
+                "_RadialGlobal_RadialTransformBasisRow2(",
+                "_RadialGlobal_RadialTransformNormalRow0(",
+                "_RadialGlobal_RadialTransformNormalRow1(",
+                "_RadialGlobal_RadialTransformNormalRow2("
+            };
+
+            var result = new StringBuilder(text.Length);
+            using var reader = new StringReader(text);
+            string line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                bool upgraded = false;
+                for (int i = 0; i < upgradedProperties.Length; i++)
+                {
+                    if (line.IndexOf(upgradedProperties[i], StringComparison.Ordinal) < 0) continue;
+                    upgraded = true;
+                    break;
+                }
+
+                if (upgraded) continue;
+                if (result.Length > 0) result.Append('\n');
+                result.Append(line);
+            }
+
+            return result.ToString();
+        }
+
+        private static int FirstDifference(string left, string right)
+        {
+            int count = Math.Min(left.Length, right.Length);
+            for (int i = 0; i < count; i++)
+            {
+                if (left[i] != right[i]) return i;
+            }
+
+            return count;
+        }
+
+        private static string Excerpt(string text, int index)
+        {
+            int start = Math.Max(0, index - 80);
+            int length = Math.Min(text.Length - start, 180);
+            return text.Substring(start, length).Replace("\n", "\\n");
+        }
 
         private static int Count(string haystack, string needle)
         {

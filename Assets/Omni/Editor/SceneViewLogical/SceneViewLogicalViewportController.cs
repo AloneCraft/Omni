@@ -68,10 +68,12 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
-            // 通常表示もRadial表示も、同じ論理ピボット基準で頂点を相対化する。
-            // 両者の差は後段でRadial曲線を適用するかどうかだけであり、通常表示で
-            // TransformObjectToWorldへ戻すと、遠方で再びfloat精度を失ってしまう。
-            if (!RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport())
+            // 標準Scene Viewは保存済みTransformスナップショットをそのまま表示します。
+            // 仮想論理ピボットはRadial表示（および比較表示）のカメラ単位データだけです。
+            if (viewState == null ||
+                (!viewState.ComparisonMode &&
+                 viewState.SceneViewMode != SceneViewWarpMode.Radial) ||
+                !RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport())
             {
                 return SceneViewLogicalRenderContext.None;
             }
@@ -280,7 +282,7 @@ namespace Omni.Editor.SceneViewLogical
         internal static bool ShouldSuppressStandardTransformTools(
             SceneViewWarpMode sceneViewMode, GameObject[] selectedObjects)
         {
-            if (sceneViewMode != SceneViewWarpMode.Radial || selectedObjects == null)
+            if (selectedObjects == null)
             {
                 return false;
             }
@@ -288,7 +290,10 @@ namespace Omni.Editor.SceneViewLogical
             for (int i = 0; i < selectedObjects.Length; i++)
             {
                 GameObject selected = selectedObjects[i];
-                if (selected != null && selected.TryGetComponent(out LogicalTransform _))
+                if (selected != null &&
+                    ((sceneViewMode == SceneViewWarpMode.Radial &&
+                      selected.GetComponentInParent<LogicalTransform>(true) != null) ||
+                     OmniEditorSpatialBoundary.ShouldLockGizmo(selected, sceneViewMode)))
                 {
                     return true;
                 }
@@ -430,10 +435,10 @@ namespace Omni.Editor.SceneViewLogical
 
         private static bool UsesVirtualViewport(OmniViewState viewState)
         {
-            // Scene Viewの通常表示は「相対座標 + 恒等ワープ」、Radial表示は
-            // 「相対座標 + Radialワープ」として処理する。座標精度の経路をモードで
-            // 分断しないことで、原点から離れても通常表示のメッシュ形状を保つ。
-            return RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport();
+            return viewState != null &&
+                (viewState.ComparisonMode ||
+                 viewState.SceneViewMode == SceneViewWarpMode.Radial) &&
+                RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport();
         }
 
         /// <summary>

@@ -130,7 +130,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.GreaterOrEqual(shadingBlock, 0,
                 "Shading描画ケースが見つかりません。");
             int shadingBlockEnd = text.IndexOf(
-                "private static void DrawWireframe(", shadingBlock, StringComparison.Ordinal);
+                "private static void DrawWireframeGpu(", shadingBlock, StringComparison.Ordinal);
             Assert.Greater(shadingBlockEnd, shadingBlock,
                 "Shading描画ケースの終端が見つかりません。");
             string shadingCase = text.Substring(shadingBlock, shadingBlockEnd - shadingBlock);

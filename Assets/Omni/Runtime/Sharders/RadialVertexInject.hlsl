@@ -44,6 +44,7 @@
 
 // ワープのパラメータの取り出し方。手書き経路は CBUFFER 外の plain global から取ります。
 #define OMNI_RADIAL_WARP_WORLD(worldPos) SCALESPACE_RADIAL_WARP_WORLD(worldPos)
+#define OMNI_RADIAL_WARP_OBJECT(positionOS) ScaleSpaceRadialObjectToWarpedWorld(positionOS)
 
 // ShaderGraph 生成コードでのみ SHADERPASS が定義されます。手書き URP シェーダーでは
 // 未定義なのでこの条件は常に false になり、生成側の LightMode 判定だけが効きます。

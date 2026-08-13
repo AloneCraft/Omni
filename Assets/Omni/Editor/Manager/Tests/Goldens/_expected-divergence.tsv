@@ -17,3 +17,5 @@ Packages/com.unity.render-pipelines.universal/Shaders/Unlit.shader	新規対応�
 Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree7Billboard.shader	新規対応。同上。
 Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingOcclusion.shader	新規対応。同上。
 Packages/com.unity.render-pipelines.universal/Shaders/SpatialMappingWireframe.shader	新規対応。同上。
+Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Surface.shader	SubShader 直下 CGPROGRAM を有効な Surface Shader として保持し、生成先で壊れる相対 cginc include を元シェーダーフォルダーの論理パスへ絶対化。
+Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Surface-Mobile.shader	同上。

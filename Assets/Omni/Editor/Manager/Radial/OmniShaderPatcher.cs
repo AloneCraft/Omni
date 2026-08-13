@@ -127,7 +127,21 @@ namespace Omni.Editor.Manager.Radial
         [HideInInspector] _RadialGlobal_Mode(""_RadialGlobal_Mode"", Float) = 2
         [HideInInspector] _RadialGlobal_LinearRadius(""_RadialGlobal_LinearRadius"", Float) = 10
         [HideInInspector] _RadialGlobal_Log2ViewScale(""_RadialGlobal_Log2ViewScale"", Float) = 0
-        [HideInInspector] _RadialGlobal_PrevCameraPos(""_RadialGlobal_PrevCameraPos"", Vector) = (0, 0, 0, 0)";
+        [HideInInspector] _RadialGlobal_PrevCameraPos(""_RadialGlobal_PrevCameraPos"", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_UseObjectRelative(""_RadialGlobal_UseObjectRelative"", Float) = 0
+        [HideInInspector] _RadialGlobal_ObjectRelativeHi(""_RadialGlobal_ObjectRelativeHi"", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_ObjectRelativeLo(""_RadialGlobal_ObjectRelativeLo"", Vector) = (0, 0, 0, 0)";
+
+        private const string RadialTransformProperties = @"
+        [HideInInspector] _RadialGlobal_UseRadialTransform(""_RadialGlobal_UseRadialTransform"", Float) = 0
+        [HideInInspector] _RadialGlobal_RadialTransformRelative(""_RadialGlobal_RadialTransformRelative"", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformExponents(""_RadialGlobal_RadialTransformExponents"", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0(""_RadialGlobal_RadialTransformBasisRow0"", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1(""_RadialGlobal_RadialTransformBasisRow1"", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2(""_RadialGlobal_RadialTransformBasisRow2"", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0(""_RadialGlobal_RadialTransformNormalRow0"", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1(""_RadialGlobal_RadialTransformNormalRow1"", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2(""_RadialGlobal_RadialTransformNormalRow2"", Vector) = (0, 0, 1, 0)";
 
         internal const string RadialTagName = "ScaleSpaceRadial";
         private const string RadialTag = "\"" + RadialTagName + "\" = \"True\"";
@@ -236,11 +250,11 @@ namespace Omni.Editor.Manager.Radial
             string sourceDir = HlslIncludeResolver.DirectoryOf(sourceLogicalPath);
 
             AddShaderNameEdit(doc, uniqueShaderName, edits);
-            AddPropertiesEdit(doc, edits);
             AddSubShaderTagEdits(source, doc, edits);
             AddRelativeIncludeEdits(source, doc, sourceDir, fs, edits);
             AddPassFileForkEdits(source, doc, sourceDir, fs, profile, edits);
             AddVertexHookEdits(source, doc, sourceDir, graph, profile, edits, result);
+            AddPropertiesEdit(doc, edits, result.InjectedCount > 0);
             AddScenePickingPassEdits(doc, profile, edits, result);
 
             CollectUnreachableReferences(doc, result);
@@ -283,7 +297,8 @@ namespace Omni.Editor.Manager.Radial
 
         // ── パッチ 2: Properties ────────────────────────────────────
 
-        private static void AddPropertiesEdit(ShaderLabDocument doc, List<Edit> edits)
+        private static void AddPropertiesEdit(
+            ShaderLabDocument doc, List<Edit> edits, bool supportsRadialTransform)
         {
             PropertiesNode props = doc.Shader.Properties;
             if (props == null) return;
@@ -291,7 +306,13 @@ namespace Omni.Editor.Manager.Radial
             // MaterialPropertyBlock / Material.SetXxx が GPU の uniform へ届くには
             // Properties 宣言が要ります（未宣言だと HasProperty=false で書き込みが
             // 黙って無視される）。
-            edits.Add(Edit.Insert(props.CloseBrace, RadialProperties.TrimEnd() + "\n    "));
+            string properties = RadialProperties;
+            if (supportsRadialTransform)
+            {
+                properties += RadialTransformProperties;
+            }
+
+            edits.Add(Edit.Insert(props.CloseBrace, properties.TrimEnd() + "\n    "));
         }
 
         // ── パッチ 3: SubShader タグ ────────────────────────────────
@@ -886,6 +907,7 @@ namespace Omni.Editor.Manager.Radial
             foreach (SubShaderNode sub in doc.Shader.SubShaders)
             {
                 foreach (ProgramNode p in sub.IncludeBlocks) yield return p;
+                foreach (ProgramNode p in sub.Programs) yield return p;
                 foreach (PassNode pass in sub.Passes)
                 {
                     foreach (ProgramNode p in pass.IncludeBlocks) yield return p;

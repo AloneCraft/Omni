@@ -268,7 +268,21 @@ namespace ScaleSpace.Render
 
             Matrix4x4 orthographicProjection = Matrix4x4.Ortho(
                 -extent, extent, -extent, extent, 0.0f, extent * 2.0f);
-            return orthographicProjection * virtualWorldToCamera;
+            Matrix4x4 culling = orthographicProjection * virtualWorldToCamera;
+
+            // ±1e12級ではOrthoの法線係数が約1e-12となり、Unity 6.5の
+            // GeometryUtility/Cameraカリング平面抽出が退化させることがあります。
+            // 同次クリップの不等式は行列全体を正の定数倍しても変わらないため、
+            // extent倍して法線係数を1前後へ戻し、巨大ボックスでも安定させます。
+            for (int row = 0; row < 4; row++)
+            {
+                for (int column = 0; column < 4; column++)
+                {
+                    culling[row, column] *= extent;
+                }
+            }
+
+            return culling;
         }
 
         private static double SafeDistance(Vector3 a, Vector3 b)

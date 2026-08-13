@@ -121,6 +121,11 @@ namespace Omni.Editor.Manager.ShaderLab
         internal TagsNode Tags;
         internal readonly List<PassNode> Passes = new List<PassNode>();
         internal readonly List<ProgramNode> IncludeBlocks = new List<ProgramNode>();
+        /// <summary>
+        /// Surface Shader などが使う SubShader 直下の CGPROGRAM/HLSLPROGRAM です。
+        /// Pass 外でも相対 include の絶対化対象として保持します。
+        /// </summary>
+        internal readonly List<ProgramNode> Programs = new List<ProgramNode>();
         internal readonly List<LeafCommand> Leaves = new List<LeafCommand>();
     }
 

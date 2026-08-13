@@ -84,12 +84,14 @@ namespace Omni.Editor.Manager.Tests
             Camera renderCamera = CreateCamera(new Vector3(4f, 2f, -3f));
             renderCamera.transform.rotation = Quaternion.Euler(17f, 28f, 0f);
             RadialCamera driver = CreateDriver(new Vector3(-80f, 25f, 120f));
+            driver.octaveStep = 32f;
 
             Assert.That(
                 RadialObserverCulling.TryBuildCullingMatrix(
                     renderCamera, driver, includeUnwarpedCullingVolume: true,
                     out Matrix4x4 observerMatrix),
-                Is.True);
+                Is.True,
+                $"Observer行列の構築に失敗: {observerMatrix}");
 
             Plane[] planes = GeometryUtility.CalculateFrustumPlanes(observerMatrix);
             Assert.That(
@@ -118,6 +120,10 @@ namespace Omni.Editor.Manager.Tests
             renderCamera.transform.rotation = Quaternion.Euler(17f, 28f, 0f);
 
             RadialCamera driver = CreateDriver(new Vector3(-80f, 25f, 120f));
+            // S=1のままfar隅を逆写像すると約10^150となり、テスト側のVector3変換で
+            // Infinityになります。Observer行列はfloat空間なので、同じ対数カーブを
+            // 保ちながら逆写像点がfloatで表現可能なSを使います。
+            driver.octaveStep = 32f;
 
             Assert.That(
                 RadialObserverCulling.TryBuildCullingMatrix(

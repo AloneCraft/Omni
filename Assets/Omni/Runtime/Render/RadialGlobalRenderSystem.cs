@@ -49,6 +49,24 @@ namespace ScaleSpace.Render
         private static readonly int s_ObjectRelativeHiId = Shader.PropertyToID("_RadialGlobal_ObjectRelativeHi");
         private static readonly int s_ObjectRelativeLoId = Shader.PropertyToID("_RadialGlobal_ObjectRelativeLo");
         private static readonly int s_UseObjectRelativeId = Shader.PropertyToID("_RadialGlobal_UseObjectRelative");
+        private static readonly int s_UseRadialTransformId =
+            Shader.PropertyToID("_RadialGlobal_UseRadialTransform");
+        private static readonly int s_RadialTransformRelativeId =
+            Shader.PropertyToID("_RadialGlobal_RadialTransformRelative");
+        private static readonly int s_RadialTransformExponentsId =
+            Shader.PropertyToID("_RadialGlobal_RadialTransformExponents");
+        private static readonly int s_RadialTransformBasisRow0Id =
+            Shader.PropertyToID("_RadialGlobal_RadialTransformBasisRow0");
+        private static readonly int s_RadialTransformBasisRow1Id =
+            Shader.PropertyToID("_RadialGlobal_RadialTransformBasisRow1");
+        private static readonly int s_RadialTransformBasisRow2Id =
+            Shader.PropertyToID("_RadialGlobal_RadialTransformBasisRow2");
+        private static readonly int s_RadialTransformNormalRow0Id =
+            Shader.PropertyToID("_RadialGlobal_RadialTransformNormalRow0");
+        private static readonly int s_RadialTransformNormalRow1Id =
+            Shader.PropertyToID("_RadialGlobal_RadialTransformNormalRow1");
+        private static readonly int s_RadialTransformNormalRow2Id =
+            Shader.PropertyToID("_RadialGlobal_RadialTransformNormalRow2");
 
         // ── カメラごとの前フレームのワープ中心（MotionVectors パス用） ──────────
         // STP/TAA などの時間的手法は「前フレームで画面のどこに居たか」を必要とします。
@@ -105,6 +123,13 @@ namespace ScaleSpace.Render
 
         private static readonly List<Renderer> s_Targets = new List<Renderer>();
         private static readonly List<Terrain> s_TerrainTargets = new List<Terrain>();
+        private static readonly List<Renderer> s_LogicalNonRadialTargets = new();
+        private static readonly List<Terrain> s_LogicalNonRadialTerrainTargets = new();
+        private static readonly List<Renderer> s_CameraHiddenLogicalRenderers = new();
+        private static readonly List<(Terrain Terrain, bool Heightmap, bool Foliage)>
+            s_CameraHiddenLogicalTerrains = new();
+        private static readonly List<(Terrain Terrain, bool Foliage)> s_CameraTerrainFoliage = new();
+        private static readonly HashSet<EntityId> s_CompatibilityWarnings = new();
 
         // 収集から明示的に外す Renderer（SetWarpExcluded 参照）。
         private static readonly HashSet<Renderer> s_WarpExcluded = new HashSet<Renderer>();
@@ -219,7 +244,7 @@ namespace ScaleSpace.Render
             for (int i = 0; i < s_Targets.Count; i++)
             {
                 Renderer renderer = s_Targets[i];
-                if (renderer == null || !SupportsLogicalRelativeMaterial(renderer.sharedMaterials))
+                if (renderer == null || !SupportsLogicalRadialMaterial(renderer.sharedMaterials))
                 {
                     return false;
                 }
@@ -229,7 +254,8 @@ namespace ScaleSpace.Render
             {
                 Terrain terrain = s_TerrainTargets[i];
                 if (terrain == null || terrain.materialTemplate == null ||
-                    !terrain.materialTemplate.HasProperty(s_UseObjectRelativeId))
+                    !terrain.materialTemplate.HasProperty(s_UseObjectRelativeId) ||
+                    !terrain.materialTemplate.HasProperty(s_UseRadialTransformId))
                 {
                     return false;
                 }
@@ -353,6 +379,8 @@ namespace ScaleSpace.Render
             RestoreAllCameraOverrides();
             s_Targets.Clear();
             s_TerrainTargets.Clear();
+            s_LogicalNonRadialTargets.Clear();
+            s_LogicalNonRadialTerrainTargets.Clear();
             s_Dirty = true;
         }
 
@@ -513,6 +541,10 @@ namespace ScaleSpace.Render
                 else
                 {
                     EncapsulateUnityBounds(r.bounds);
+                    if (r.GetComponentInParent<LogicalTransform>(true) != null)
+                    {
+                        s_LogicalNonRadialTargets.Add(r);
+                    }
                 }
             }
 
@@ -535,6 +567,10 @@ namespace ScaleSpace.Render
                 else
                 {
                     EncapsulateUnityBounds(GetTerrainWorldBounds(t));
+                    if (t.GetComponentInParent<LogicalTransform>(true) != null)
+                    {
+                        s_LogicalNonRadialTerrainTargets.Add(t);
+                    }
                 }
             }
 
@@ -699,6 +735,7 @@ namespace ScaleSpace.Render
 
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
+            RestoreCameraScopedVisibility();
             if (camera == null ||
                 camera.cameraType == CameraType.Preview ||
                 camera.cameraType == CameraType.Reflection)
@@ -870,6 +907,8 @@ namespace ScaleSpace.Render
                 RefreshTargets();
             }
 
+            ApplyLogicalMaterialCompatibility(identity);
+
             // グローバルは対象 Renderer の有無に関わらず必ず出します。
             // フルスクリーンパスや Renderer Feature は s_Targets に載らず、
             // plain global 経路（RadialInject.hlsl）からしか値を受け取れません。
@@ -917,6 +956,19 @@ namespace ScaleSpace.Render
                 r.GetPropertyBlock(s_Block);
                 WriteWarpParameters(s_Block, in parameters);
                 WriteSceneViewLogicalObjectParameters(s_Block, in logicalContext, r.transform);
+                if (RequiresDedicatedWorldSpaceConversion(r))
+                {
+                    ClearRadialTransformParameters(s_Block);
+                    WarnCompatibilityOnce(
+                        r,
+                        $"[Omni] '{r.name}' はworld-spaceの{r.GetType().Name}です。" +
+                        "RadialTransformには専用頂点変換が必要なため、通常float経路へフォールバックします。");
+                }
+                else
+                {
+                    WriteCameraScopedRadialTransform(
+                        s_Block, camera, source, in logicalContext, r.transform, identity);
+                }
                 r.SetPropertyBlock(s_Block);
             }
 
@@ -939,8 +991,166 @@ namespace ScaleSpace.Render
                 t.GetSplatMaterialPropertyBlock(s_Block);
                 WriteWarpParameters(s_Block, in parameters);
                 WriteSceneViewLogicalObjectParameters(s_Block, in logicalContext, t.transform);
+                WriteCameraScopedRadialTransform(
+                    s_Block, camera, source, in logicalContext, t.transform, identity);
                 t.SetSplatMaterialPropertyBlock(s_Block);
+                if (!identity && t.drawTreesAndFoliage)
+                {
+                    s_CameraTerrainFoliage.Add((t, true));
+                    t.drawTreesAndFoliage = false;
+                    WarnCompatibilityOnce(
+                        t,
+                        $"[Omni] '{t.name}' のTerrain surfaceはRadial表示しますが、" +
+                        "tree/detailは専用変換未対応のためこのカメラでは非表示です。");
+                }
             }
+        }
+
+        private static void ApplyLogicalMaterialCompatibility(bool identity)
+        {
+            if (identity)
+            {
+                if (Application.isPlaying)
+                {
+                    for (int i = 0; i < s_LogicalNonRadialTargets.Count; i++)
+                    {
+                        Renderer renderer = s_LogicalNonRadialTargets[i];
+                        WarnCompatibilityOnce(
+                            renderer,
+                            renderer != null
+                                ? $"[Omni] '{renderer.name}' はLogicalTransform配下ですが非Radialマテリアルです。" +
+                                  "標準CameraではPlay開始時のTransformスナップショットを表示し、" +
+                                  "RuntimeのLogical移動には追従しません。"
+                                : string.Empty);
+                    }
+                }
+
+                return;
+            }
+
+            // Radialタグ／旧CameraPosプロパティだけを持つ生成シェーダーは、ワープ自体は
+            // できても新しいカメラ単位RadialTransformを解釈できません。Logical対象を
+            // Transformスナップショット位置で誤表示しないよう、明示対応プロパティが無ければ
+            // このカメラだけ非表示にします。
+            for (int i = 0; i < s_Targets.Count; i++)
+            {
+                Renderer renderer = s_Targets[i];
+                if (renderer == null ||
+                    renderer.GetComponentInParent<LogicalTransform>(true) == null ||
+                    SupportsLogicalRadialMaterial(renderer.sharedMaterials))
+                {
+                    continue;
+                }
+
+                HideLogicalRendererForCamera(
+                    renderer,
+                    $"[Omni] '{renderer.name}' はLogicalTransform配下ですが、" +
+                    "マテリアルがRadialTransform未対応のためRadialカメラでは非表示です。" +
+                    "_RadialGlobal_UseRadialTransform対応シェーダーへ変更してください。");
+            }
+
+            for (int i = 0; i < s_TerrainTargets.Count; i++)
+            {
+                Terrain terrain = s_TerrainTargets[i];
+                if (terrain == null || terrain.materialTemplate == null ||
+                    terrain.GetComponentInParent<LogicalTransform>(true) == null ||
+                    terrain.materialTemplate.HasProperty(s_UseRadialTransformId))
+                {
+                    continue;
+                }
+
+                HideLogicalTerrainForCamera(
+                    terrain,
+                    $"[Omni] '{terrain.name}' はLogicalTransform配下ですが、Terrainマテリアルが" +
+                    "RadialTransform未対応のためRadialカメラでは非表示です。");
+            }
+
+            for (int i = 0; i < s_LogicalNonRadialTargets.Count; i++)
+            {
+                Renderer renderer = s_LogicalNonRadialTargets[i];
+                if (renderer == null)
+                {
+                    continue;
+                }
+
+                HideLogicalRendererForCamera(
+                    renderer,
+                    $"[Omni] '{renderer.name}' はLogicalTransform配下ですが非Radialマテリアルのため、" +
+                    "Radialカメラでは非表示です。Radial対応シェーダーへ変更してください。");
+            }
+
+            for (int i = 0; i < s_LogicalNonRadialTerrainTargets.Count; i++)
+            {
+                Terrain terrain = s_LogicalNonRadialTerrainTargets[i];
+                if (terrain == null)
+                {
+                    continue;
+                }
+
+                HideLogicalTerrainForCamera(
+                    terrain,
+                    $"[Omni] '{terrain.name}' はLogicalTransform配下ですが非Radial Terrainマテリアルのため、" +
+                    "Radialカメラでは非表示です。");
+            }
+        }
+
+        private static void HideLogicalRendererForCamera(Renderer renderer, string message)
+        {
+            if (renderer == null || renderer.forceRenderingOff)
+            {
+                return;
+            }
+
+            renderer.forceRenderingOff = true;
+            s_CameraHiddenLogicalRenderers.Add(renderer);
+            WarnCompatibilityOnce(renderer, message);
+        }
+
+        private static void HideLogicalTerrainForCamera(Terrain terrain, string message)
+        {
+            if (terrain == null)
+            {
+                return;
+            }
+
+            s_CameraHiddenLogicalTerrains.Add(
+                (terrain, terrain.drawHeightmap, terrain.drawTreesAndFoliage));
+            terrain.drawHeightmap = false;
+            terrain.drawTreesAndFoliage = false;
+            WarnCompatibilityOnce(terrain, message);
+        }
+
+        private static bool RequiresDedicatedWorldSpaceConversion(Renderer renderer)
+        {
+            if (renderer is LineRenderer line && line.useWorldSpace)
+            {
+                return true;
+            }
+
+            if (renderer is TrailRenderer)
+            {
+                return true;
+            }
+
+            if (renderer is ParticleSystemRenderer particleRenderer &&
+                particleRenderer.TryGetComponent(out ParticleSystem particleSystem))
+            {
+                ParticleSystem.MainModule main = particleSystem.main;
+                return main.simulationSpace != ParticleSystemSimulationSpace.Local;
+            }
+
+            return false;
+        }
+
+        private static void WarnCompatibilityOnce(UnityEngine.Object context, string message)
+        {
+            if (context == null || string.IsNullOrEmpty(message) ||
+                !s_CompatibilityWarnings.Add(context.GetEntityId()))
+            {
+                return;
+            }
+
+            Debug.LogWarning(message, context);
         }
 
         /// <summary>
@@ -1078,6 +1288,7 @@ namespace ScaleSpace.Render
         private static void OnEndCameraRendering(
             ScriptableRenderContext context, Camera camera)
         {
+            RestoreCameraScopedVisibility();
             // Scene View の選択アウトラインは URP のカメラ描画後に Unity 側で描かれます。
             // 論理Scene View用の広域カリング行列を残すと、その通常アウトラインが標準の
             // near/far 前提で処理できず、巨大LogicalTransform選択時にフラスタム外エラーを
@@ -1090,6 +1301,41 @@ namespace ScaleSpace.Render
 
             if (!Application.isPlaying)
                 RestoreRuntimeMaterialInstances();
+        }
+
+        private static void RestoreCameraScopedVisibility()
+        {
+            for (int i = 0; i < s_CameraHiddenLogicalRenderers.Count; i++)
+            {
+                Renderer renderer = s_CameraHiddenLogicalRenderers[i];
+                if (renderer != null)
+                {
+                    renderer.forceRenderingOff = false;
+                }
+            }
+
+            s_CameraHiddenLogicalRenderers.Clear();
+            for (int i = 0; i < s_CameraHiddenLogicalTerrains.Count; i++)
+            {
+                var state = s_CameraHiddenLogicalTerrains[i];
+                if (state.Terrain != null)
+                {
+                    state.Terrain.drawHeightmap = state.Heightmap;
+                    state.Terrain.drawTreesAndFoliage = state.Foliage;
+                }
+            }
+
+            s_CameraHiddenLogicalTerrains.Clear();
+            for (int i = 0; i < s_CameraTerrainFoliage.Count; i++)
+            {
+                var state = s_CameraTerrainFoliage[i];
+                if (state.Terrain != null)
+                {
+                    state.Terrain.drawTreesAndFoliage = state.Foliage;
+                }
+            }
+
+            s_CameraTerrainFoliage.Clear();
         }
 
         /// <summary>
@@ -1166,7 +1412,85 @@ namespace ScaleSpace.Render
             block.SetVector(s_ObjectRelativeHiId, new Vector4(hi.x, hi.y, hi.z, 0.0f));
             block.SetVector(s_ObjectRelativeLoId, new Vector4(lo.x, lo.y, lo.z, 0.0f));
         }
-        private static bool SupportsLogicalRelativeMaterial(Material[] materials)
+
+        private static void WriteCameraScopedRadialTransform(
+            MaterialPropertyBlock block,
+            Camera camera,
+            in RadialWarpSource source,
+            in SceneViewLogicalRenderContext logicalContext,
+            Transform target,
+            bool identity)
+        {
+            if (block == null || target == null || identity)
+            {
+                ClearRadialTransformParameters(block);
+                return;
+            }
+
+            bool created;
+            RadialTransform radialTransform;
+            if (logicalContext.IsActive &&
+                logicalContext.TryGetLogicalCameraPosition(
+                    camera.transform, out LogicalPosition3 logicalCameraPosition))
+            {
+                created = RadialTransform.TryCreate(
+                    logicalCameraPosition, camera.transform.position, target, out radialTransform);
+            }
+            else
+            {
+                Transform radialCenter = source.HasDriver && source.Driver != null
+                    ? source.Driver.transform
+                    : camera.transform;
+                created = RadialTransform.TryCreate(radialCenter, target, out radialTransform);
+            }
+
+            if (created)
+            {
+                WriteRadialTransformParameters(block, in radialTransform);
+            }
+            else
+            {
+                ClearRadialTransformParameters(block);
+            }
+        }
+
+        /// <summary>
+        /// カスタムRenderer向けに、カメラ単位の一時RadialTransformをMPBへ書き込みます。
+        /// </summary>
+        public static void WriteRadialTransformParameters(
+            MaterialPropertyBlock block, in RadialTransform radialTransform)
+        {
+            if (block == null)
+            {
+                return;
+            }
+
+            block.SetFloat(s_UseRadialTransformId, 1.0f);
+            Vector3 relative = radialTransform.RelativePositionMantissa;
+            block.SetVector(
+                s_RadialTransformRelativeId,
+                new Vector4(relative.x, relative.y, relative.z, 0.0f));
+            block.SetVector(
+                s_RadialTransformExponentsId,
+                new Vector4(
+                    radialTransform.RelativePositionExponent,
+                    radialTransform.BasisExponent,
+                    0.0f,
+                    radialTransform.PrecisionGuaranteed ? 1.0f : 0.0f));
+            block.SetVector(s_RadialTransformBasisRow0Id, radialTransform.BasisRow0);
+            block.SetVector(s_RadialTransformBasisRow1Id, radialTransform.BasisRow1);
+            block.SetVector(s_RadialTransformBasisRow2Id, radialTransform.BasisRow2);
+            block.SetVector(s_RadialTransformNormalRow0Id, radialTransform.NormalRow0);
+            block.SetVector(s_RadialTransformNormalRow1Id, radialTransform.NormalRow1);
+            block.SetVector(s_RadialTransformNormalRow2Id, radialTransform.NormalRow2);
+        }
+
+        /// <summary>MPBから一時RadialTransformの使用フラグを解除します。</summary>
+        public static void ClearRadialTransformParameters(MaterialPropertyBlock block)
+        {
+            block?.SetFloat(s_UseRadialTransformId, 0.0f);
+        }
+        private static bool SupportsLogicalRadialMaterial(Material[] materials)
         {
             if (materials == null || materials.Length == 0)
             {
@@ -1176,7 +1500,9 @@ namespace ScaleSpace.Render
             for (int i = 0; i < materials.Length; i++)
             {
                 Material material = materials[i];
-                if (material == null || !material.HasProperty(s_UseObjectRelativeId))
+                if (material == null ||
+                    !material.HasProperty(s_UseObjectRelativeId) ||
+                    !material.HasProperty(s_UseRadialTransformId))
                 {
                     return false;
                 }
@@ -1531,23 +1857,9 @@ namespace ScaleSpace.Render
         /// </summary>
         private static void ResolveWarpCenterHiLo(RadialCamera driver, out Vector3 hi, out Vector3 lo)
         {
-            if (driver.TryGetComponent(out LogicalTransform logicalTransform) &&
-                logicalTransform.TryGetWorldLogical(out double3 logical, out quaternion _, out double _))
-            {
-                // LogicalFloatOrigin.LogicalToUnity(logical)（= logical - Origin の無条件減算）を
-                // 直接使わないこと。SyncUnityTransformが実際にdriver.transform.positionへ書き込む式
-                // （LogicalTransform.RenderOrigin）は、通常のEdit Modeでは Origin を無視して0を使う
-                // ガード付きです。ここが無条件減算のままだと、Edit ModeでOriginが非ゼロのまま
-                // 残っている間（Playで一度でもリベースを動かしてStopした場合）、Wireframe表示
-                // （transform.positionを直接参照）とShading表示（本メソッド経由）が別々の中心で
-                // ワープし、Shading側だけが実際のカメラ視錐台の外へ飛ぶ回帰を招きます。
-                double3 renderSpace = logical - LogicalFloatOriginRebaseSystem.CurrentRenderOrigin;
-                hi = new Vector3((float)renderSpace.x, (float)renderSpace.y, (float)renderSpace.z);
-                double3 residual = renderSpace - new double3(hi.x, hi.y, hi.z);
-                lo = new Vector3((float)residual.x, (float)residual.y, (float)residual.z);
-                return;
-            }
-
+            // GPU上の出力中心は、実際にクリップ変換を行うUnityカメラ空間と一致させます。
+            // Logical座標との差分はオブジェクトごとのRadialTransformが高精度に保持するため、
+            // ここへ巨大な論理絶対座標をfloat化して入れてはいけません。
             hi = driver.transform.position;
             lo = Vector3.zero;
         }

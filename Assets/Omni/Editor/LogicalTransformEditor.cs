@@ -1,3 +1,4 @@
+using System;
 using Omni.Core;
 using UnityEditor;
 using UnityEngine;
@@ -29,7 +30,7 @@ namespace Omni.Editor
         {
             if (serializedObject.isEditingMultipleObjects)
             {
-                DrawMultiEditWarning();
+                DrawMultiEdit();
                 return;
             }
 
@@ -49,12 +50,27 @@ namespace Omni.Editor
             DrawScale(logicalTransform);
         }
 
-        private static void DrawMultiEditWarning()
+        private void DrawMultiEdit()
         {
-            EditorGUILayout.HelpBox(
-                "複数選択時はフル精度編集を提供しません（食い違った値を混ぜて表示すると誤解を招くため）。" +
-                "1つずつ選択して編集してください。",
-                MessageType.Info);
+            var logicalTransforms = new LogicalTransform[targets.Length];
+            for (int i = 0; i < targets.Length; i++)
+            {
+                logicalTransforms[i] = (LogicalTransform)targets[i];
+            }
+
+            DrawExactVector3RowMulti(
+                "Position",
+                logicalTransforms,
+                value => value.ExactLocalPosition,
+                (value, position) => value.ExactLocalPosition = position,
+                "Move Logical Transforms");
+            DrawRotationMulti(logicalTransforms);
+            DrawExactVector3RowMulti(
+                "Scale",
+                logicalTransforms,
+                value => value.ExactLocalScale,
+                (value, scale) => value.ExactLocalScale = scale,
+                "Scale Logical Transforms");
         }
 
         private static void DrawPosition(LogicalTransform logicalTransform)
@@ -65,8 +81,7 @@ namespace Omni.Editor
             LogicalVector3 newPosition = DrawExactVector3Row("Position", position);
             if (EditorGUI.EndChangeCheck())
             {
-                Undo.RecordObjects(
-                    new Object[] { logicalTransform, logicalTransform.transform }, "Move Logical Transform");
+                Undo.RecordObject(logicalTransform, "Move Logical Transform");
                 logicalTransform.ExactLocalPosition = newPosition;
                 logicalTransform.SyncUnityTransform();
                 EditorUtility.SetDirty(logicalTransform);
@@ -93,8 +108,7 @@ namespace Omni.Editor
                     return;
                 }
 
-                Undo.RecordObjects(
-                    new Object[] { logicalTransform, logicalTransform.transform }, "Rotate Logical Transform");
+                Undo.RecordObject(logicalTransform, "Rotate Logical Transform");
                 logicalTransform.ExactLocalRotation = newRotation;
                 logicalTransform.SyncUnityTransform();
                 EditorUtility.SetDirty(logicalTransform);
@@ -103,24 +117,116 @@ namespace Omni.Editor
 
         private static void DrawScale(LogicalTransform logicalTransform)
         {
-            LogicalScalar scale = logicalTransform.ExactLocalUniformScale;
-            var scaleVector = new LogicalVector3(scale, scale, scale);
+            LogicalVector3 scale = logicalTransform.ExactLocalScale;
 
             EditorGUI.BeginChangeCheck();
-            LogicalVector3 newScaleVector = DrawExactVector3Row("Scale", scaleVector);
+            LogicalVector3 newScaleVector = DrawExactVector3Row("Scale", scale);
             if (EditorGUI.EndChangeCheck())
             {
-                // 実体は1つのUniform Scaleなので、3軸のうち既定値から変わった最初のものを採用する。
-                LogicalScalar newScale =
-                    !newScaleVector.X.Equals(scale) ? newScaleVector.X :
-                    !newScaleVector.Y.Equals(scale) ? newScaleVector.Y :
-                    newScaleVector.Z;
-
-                Undo.RecordObjects(
-                    new Object[] { logicalTransform, logicalTransform.transform }, "Scale Logical Transform");
-                logicalTransform.ExactLocalUniformScale = newScale;
+                Undo.RecordObject(logicalTransform, "Scale Logical Transform");
+                logicalTransform.ExactLocalScale = newScaleVector;
                 logicalTransform.SyncUnityTransform();
                 EditorUtility.SetDirty(logicalTransform);
+            }
+        }
+
+        private static void DrawExactVector3RowMulti(
+            string label,
+            LogicalTransform[] logicalTransforms,
+            Func<LogicalTransform, LogicalVector3> getter,
+            Action<LogicalTransform, LogicalVector3> setter,
+            string undoName)
+        {
+            LogicalVector3 first = getter(logicalTransforms[0]);
+            LogicalScalar[] shown = { first.X, first.Y, first.Z };
+            bool[] mixed = new bool[3];
+            for (int i = 1; i < logicalTransforms.Length; i++)
+            {
+                LogicalVector3 value = getter(logicalTransforms[i]);
+                mixed[0] |= !value.X.Equals(shown[0]);
+                mixed[1] |= !value.Y.Equals(shown[1]);
+                mixed[2] |= !value.Z.Equals(shown[2]);
+            }
+
+            Rect rowRect = EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight);
+            Rect fieldsRect = EditorGUI.PrefixLabel(rowRect, new GUIContent(label));
+            string[] axisLabels = { "X", "Y", "Z" };
+            float axisWidth = fieldsRect.width / 3f;
+            bool[] changed = new bool[3];
+
+            float savedLabelWidth = EditorGUIUtility.labelWidth;
+            int savedIndentLevel = EditorGUI.indentLevel;
+            EditorGUI.indentLevel = 0;
+            for (int axis = 0; axis < 3; axis++)
+            {
+                var axisRect = new Rect(
+                    fieldsRect.x + (axisWidth * axis), fieldsRect.y, axisWidth, fieldsRect.height);
+                EditorGUIUtility.labelWidth = 13f;
+                EditorGUI.showMixedValue = mixed[axis];
+                EditorGUI.BeginChangeCheck();
+                string text = EditorGUI.DelayedTextField(
+                    axisRect, axisLabels[axis], shown[axis].ToExactString());
+                if (EditorGUI.EndChangeCheck() &&
+                    LogicalScalar.TryParseExact(text, out LogicalScalar parsed))
+                {
+                    shown[axis] = parsed;
+                    changed[axis] = true;
+                }
+            }
+
+            EditorGUI.showMixedValue = false;
+            EditorGUIUtility.labelWidth = savedLabelWidth;
+            EditorGUI.indentLevel = savedIndentLevel;
+            if (!changed[0] && !changed[1] && !changed[2])
+            {
+                return;
+            }
+
+            Undo.RecordObjects(logicalTransforms, undoName);
+            for (int i = 0; i < logicalTransforms.Length; i++)
+            {
+                LogicalVector3 current = getter(logicalTransforms[i]);
+                var next = new LogicalVector3(
+                    changed[0] ? shown[0] : current.X,
+                    changed[1] ? shown[1] : current.Y,
+                    changed[2] ? shown[2] : current.Z);
+                setter(logicalTransforms[i], next);
+                logicalTransforms[i].SyncUnityTransform();
+                EditorUtility.SetDirty(logicalTransforms[i]);
+            }
+        }
+
+        private static void DrawRotationMulti(LogicalTransform[] logicalTransforms)
+        {
+            LogicalQuaternion first = logicalTransforms[0].ExactLocalRotation;
+            bool mixed = false;
+            for (int i = 1; i < logicalTransforms.Length; i++)
+            {
+                mixed |= !logicalTransforms[i].ExactLocalRotation.Equals(first);
+            }
+
+            Quaternion firstUnity = new(
+                (float)first.X.ToDouble(),
+                (float)first.Y.ToDouble(),
+                (float)first.Z.ToDouble(),
+                (float)first.W.ToDouble());
+            EditorGUI.showMixedValue = mixed;
+            EditorGUI.BeginChangeCheck();
+            Vector3 euler = EditorGUILayout.Vector3Field("Rotation", firstUnity.eulerAngles);
+            bool changed = EditorGUI.EndChangeCheck();
+            EditorGUI.showMixedValue = false;
+            if (!changed ||
+                !TryFromUnityQuaternion(Quaternion.Euler(euler), out LogicalQuaternion rotation))
+            {
+                return;
+            }
+
+            Undo.RecordObjects(logicalTransforms, "Rotate Logical Transforms");
+            for (int i = 0; i < logicalTransforms.Length; i++)
+            {
+                logicalTransforms[i].ExactLocalRotation = rotation;
+                logicalTransforms[i].SyncUnityTransform();
+                EditorUtility.SetDirty(logicalTransforms[i]);
             }
         }
 

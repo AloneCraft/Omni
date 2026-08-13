@@ -46,8 +46,10 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
             }
         }
 
-        private LogicalScalar m_InitialDiameter=LogicalScalar.Zero;
-        private LogicalScalar m_InitialDistance=LogicalScalar.Zero;
+        // 旧CreateShpereもこのGeneratorを直接使うため、setterが呼ばれない互換経路では
+        // LogicalCreateSphereのInspector既定値から生成します。
+        private LogicalScalar m_InitialDiameter = ParseDefault("0.0009765625");
+        private LogicalScalar m_InitialDistance = ParseDefault("3");
 
         internal void SetInitialValues(LogicalScalar initialDiameter, LogicalScalar initialDistance)
         {
@@ -91,7 +93,8 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
             logicalTransform.ExactLocalPosition = new LogicalVector3(
                 LogicalScalar.Zero, LogicalScalar.Zero, state.Distance);
             logicalTransform.ExactLocalRotation = LogicalQuaternion.Identity;
-            logicalTransform.ExactLocalUniformScale = state.Diameter;
+            logicalTransform.ExactLocalScale =
+                new LogicalVector3(state.Diameter, state.Diameter, state.Diameter);
             logicalTransform.SyncUnityTransform();
             displayName = $"直径{state.Diameter.ToExactString()}m,距離{state.Distance.ToExactString()}m";
             return true;
@@ -111,17 +114,27 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
 
         protected override void ApplyRootTilt(Transform root)
         {
-            base.ApplyRootTilt(root);
             if (!root.TryGetComponent(out LogicalTransform logicalTransform))
             {
                 return;
             }
 
-            Quaternion rotation = root.localRotation;
+            // Transformへ先に書くとLogicalTransformの単一書き手不変条件を破るため、
+            // 共通式から回転を求めてLogicalTransformだけへ設定します。
+            float limitRatio = Mathf.Clamp((GrowthRatio - 1f) / (GrowthRatio + 1f), -1f, 1f);
+            float theta = Mathf.Asin(limitRatio);
+            Vector3 tangentDirection = new(0f, Mathf.Sin(theta), Mathf.Cos(theta));
+            Vector3 targetDirection = new(0f, 0f, Mathf.Cos(theta));
+            Quaternion rotation = Quaternion.FromToRotation(tangentDirection, targetDirection);
             logicalTransform.LogicalLocalRotation = new quaternion(
                 rotation.x, rotation.y, rotation.z, rotation.w);
             logicalTransform.SyncUnityTransform();
         }
+
+        private static LogicalScalar ParseDefault(string text) =>
+            LogicalScalar.TryParseExact(text, out LogicalScalar value)
+                ? value
+                : LogicalScalar.Zero;
 
         private static bool AssignState(LogicalScalar diameter, LogicalScalar distance, out State state)
         {

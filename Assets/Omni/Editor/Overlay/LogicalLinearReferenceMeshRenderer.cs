@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Omni.Core;
+using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using ScaleSpace;
@@ -48,6 +50,13 @@ namespace Omni.Editor.Overlay
             public Vector3 Position;
             public Quaternion Rotation;
             public Vector3 LocalScale;
+            public LogicalTransform Logical;
+            public LogicalVector3 LogicalLocalPosition;
+            public LogicalQuaternion LogicalLocalRotation;
+            public LogicalVector3 LogicalLocalScale;
+            public LogicalPosition3 LogicalWorldPosition;
+            public LogicalQuaternion LogicalWorldRotation;
+            public LogicalVector3 LogicalWorldScale;
         }
 
         /// <summary>
@@ -274,6 +283,9 @@ namespace Omni.Editor.Overlay
         private static DragPose[] s_DragStartPoses;
         private static Transform[] s_DragSnapshotTargets;
         private static Vector3 s_DragStartPivot;
+        private static double3 s_DragStartPivotRelative;
+        private static LogicalPosition3 s_DragStartLogicalPivot;
+        private static bool s_HasDragStartLogicalPivot;
         private static Vector3 s_DragStartReferenceScale;
         private static int s_DragSnapshotControl = -1;
 
@@ -414,7 +426,7 @@ namespace Omni.Editor.Overlay
             // ハンドルを先に登録しておくことで、HandleUtility の最近傍コントロール調停
             // （HandlePicking が AddDefaultControl で参加しているもの）において、
             // ハンドル上のクリックがレイキャストより優先されます。
-            DrawRadialTransformGizmos(state, warpCamera, curve);
+            DrawRadialTransformGizmos(state, sceneView, warpCamera, curve);
 
             // クリック選択・矩形選択・選択解除は Repaint より前に処理します
             // （マウスイベントは Repaint とは別のイベントとして来るため、下のゲートより後ろに
@@ -520,7 +532,7 @@ namespace Omni.Editor.Overlay
         /// </para>
         /// </remarks>
         private static void DrawRadialTransformGizmos(
-            OmniViewState state, Camera warpCamera, in RadialSettings curve)
+            OmniViewState state, SceneView sceneView, Camera warpCamera, in RadialSettings curve)
         {
             if (state.RadialDisplayMode == OmniMeshDisplayMode.None)
             {
@@ -558,12 +570,23 @@ namespace Omni.Editor.Overlay
             // ピボットは Unity が pivotMode（Pivot／Center）を反映して返す実座標をそのまま使います。
             // 自前で重心を計算すると標準側ギズモと位置がズレます。
             Vector3 pivot = Tools.handlePosition;
-            if (!curve.TryMap(ToDouble3(pivot - warpCenter), out double3 mappedPivot))
+            double3 logicalPivotRelative = ToDouble3(pivot - warpCenter);
+            if (TryResolveLogicalGizmoPivot(
+                    sceneView, targets, curve, out Vector3 logicalWarpedPivot,
+                    out double3 exactPivotRelative))
+            {
+                logicalPivotRelative = exactPivotRelative;
+            }
+            else if (!curve.TryMap(logicalPivotRelative, out double3 mappedPivot))
             {
                 return;
             }
+            else
+            {
+                logicalWarpedPivot = warpCenter + ToVector3(mappedPivot);
+            }
 
-            Vector3 warpedPivot = warpCenter + ToVector3(mappedPivot);
+            Vector3 warpedPivot = logicalWarpedPivot;
 
             // 向きは Tools.handleRotation を使います。Unity が Global／Local のピボットモードを
             // 反映して返すものなので、標準側のギズモと同じ向きで並びます。
@@ -571,7 +594,9 @@ namespace Omni.Editor.Overlay
 
             if (tool == Tool.Move || tool == Tool.Transform)
             {
-                DrawRadialMoveHandle(targets, warpCenter, pivot, warpedPivot, handleRotation, curve);
+                DrawRadialMoveHandle(
+                    targets, warpCenter, pivot, logicalPivotRelative,
+                    warpedPivot, handleRotation, curve);
             }
 
             if (tool == Tool.Rotate || tool == Tool.Transform)
@@ -586,7 +611,8 @@ namespace Omni.Editor.Overlay
         }
 
         private static void DrawRadialMoveHandle(
-            Transform[] targets, Vector3 warpCenter, Vector3 pivot, Vector3 warpedPivot,
+            Transform[] targets, Vector3 warpCenter, Vector3 pivot, double3 pivotRelative,
+            Vector3 warpedPivot,
             Quaternion handleRotation, in RadialSettings curve)
         {
             EditorGUI.BeginChangeCheck();
@@ -601,14 +627,15 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            if (!EnsureDragSnapshot(targets, pivot))
+            if (!EnsureDragSnapshot(targets, pivot, pivotRelative))
             {
                 return;
             }
 
+            double3 logicalDelta = real - s_DragStartPivotRelative;
             Vector3 delta = warpCenter + ToVector3(real) - s_DragStartPivot;
 
-            Undo.RecordObjects(targets, "Omni: 対数側ギズモで移動");
+            Undo.RecordObjects(GetUndoTargets(targets), "Omni: 対数側ギズモで移動");
             for (int i = 0; i < targets.Length; i++)
             {
                 if (targets[i] == null)
@@ -616,8 +643,96 @@ namespace Omni.Editor.Overlay
                     continue;
                 }
 
-                targets[i].position = s_DragStartPoses[i].Position + delta;
+                DragPose start = s_DragStartPoses[i];
+                if (start.Logical != null &&
+                    TryCreateLogicalVector(logicalDelta, out LogicalVector3 exactDelta))
+                {
+                    start.Logical.ExactLocalPosition = start.LogicalLocalPosition;
+                    start.Logical.ExactLocalRotation = start.LogicalLocalRotation;
+                    start.Logical.ExactLocalScale = start.LogicalLocalScale;
+                    start.Logical.TranslateWorldLogicalExact(exactDelta);
+                    start.Logical.SyncUnityTransform();
+                }
+                else
+                {
+                    targets[i].position = start.Position + delta;
+                }
             }
+        }
+
+        private static bool TryResolveLogicalGizmoPivot(
+            SceneView sceneView,
+            Transform[] targets,
+            in RadialSettings curve,
+            out Vector3 warpedPivot,
+            out double3 relative)
+        {
+            warpedPivot = Vector3.zero;
+            relative = double3.zero;
+            Transform active = Selection.activeTransform != null
+                ? Selection.activeTransform
+                : targets[0];
+            if (sceneView == null || active == null ||
+                !active.TryGetComponent(out LogicalTransform logical) ||
+                !logical.TryGetWorldLogicalExact(
+                    out LogicalPosition3 objectPosition,
+                    out LogicalQuaternion _,
+                    out LogicalScalar _))
+            {
+                return false;
+            }
+
+            SceneViewLogicalRenderContext context =
+                SceneViewLogicalViewportController.ResolveRenderContext(sceneView.camera);
+            if (!context.TryGetLogicalCameraPosition(
+                    sceneView.camera.transform, out LogicalPosition3 cameraPosition) ||
+                !LogicalPosition3.TryDifference(
+                    objectPosition, cameraPosition, out LogicalVector3 difference))
+            {
+                return false;
+            }
+
+            relative = new double3(
+                difference.X.ToDouble(),
+                difference.Y.ToDouble(),
+                difference.Z.ToDouble());
+            if (!curve.TryMap(relative, out double3 mapped))
+            {
+                return false;
+            }
+
+            warpedPivot = sceneView.camera.transform.position + ToVector3(mapped);
+            return true;
+        }
+
+        private static UnityEngine.Object[] GetUndoTargets(Transform[] targets)
+        {
+            var undoTargets = new UnityEngine.Object[targets.Length];
+            for (int i = 0; i < targets.Length; i++)
+            {
+                Transform target = targets[i];
+                undoTargets[i] = target != null &&
+                    target.TryGetComponent(out LogicalTransform logical)
+                    ? logical
+                    : target;
+            }
+
+            return undoTargets;
+        }
+
+        private static bool TryCreateLogicalVector(
+            in double3 value, out LogicalVector3 logical)
+        {
+            logical = LogicalVector3.Zero;
+            if (!LogicalScalar.TryFromDouble(value.x, out LogicalScalar x) ||
+                !LogicalScalar.TryFromDouble(value.y, out LogicalScalar y) ||
+                !LogicalScalar.TryFromDouble(value.z, out LogicalScalar z))
+            {
+                return false;
+            }
+
+            logical = new LogicalVector3(x, y, z);
+            return true;
         }
 
         private static void DrawRadialRotateHandle(
@@ -640,7 +755,9 @@ namespace Omni.Editor.Overlay
             // 代入すると姿勢が飛びます。ハンドルが生んだ回転の差分だけを適用します。
             Quaternion delta = rotated * Quaternion.Inverse(handleRotation);
 
-            Undo.RecordObjects(targets, "Omni: 対数側ギズモで回転");
+            Undo.RecordObjects(GetUndoTargets(targets), "Omni: 対数側ギズモで回転");
+            bool hasLogicalDelta =
+                TryCreateLogicalQuaternion(delta, out LogicalQuaternion logicalDelta);
             for (int i = 0; i < targets.Length; i++)
             {
                 if (targets[i] == null)
@@ -649,6 +766,31 @@ namespace Omni.Editor.Overlay
                 }
 
                 DragPose start = s_DragStartPoses[i];
+                if (start.Logical != null && hasLogicalDelta &&
+                    s_HasDragStartLogicalPivot &&
+                    LogicalPosition3.TryDifference(
+                        start.LogicalWorldPosition,
+                        s_DragStartLogicalPivot,
+                        out LogicalVector3 offset) &&
+                    LogicalQuaternion.TryRotate(
+                        logicalDelta, offset, out LogicalVector3 rotatedOffset) &&
+                    LogicalPosition3.TryAdd(
+                        s_DragStartLogicalPivot,
+                        rotatedOffset,
+                        out LogicalPosition3 rotatedPosition) &&
+                    LogicalQuaternion.TryMultiply(
+                        logicalDelta,
+                        start.LogicalWorldRotation,
+                        out LogicalQuaternion rotatedLogical) &&
+                    start.Logical.SetWorldLogicalExact(
+                        rotatedPosition,
+                        rotatedLogical,
+                        start.LogicalWorldScale))
+                {
+                    start.Logical.SyncUnityTransform();
+                    continue;
+                }
+
                 targets[i].rotation = delta * start.Rotation;
 
                 // Unity 標準ツールと同じく、ピボット周りに公転もさせます。
@@ -679,7 +821,9 @@ namespace Omni.Editor.Overlay
 
             Vector3 ratio = ComputeScaleRatio(s_DragStartReferenceScale, scaled);
 
-            Undo.RecordObjects(targets, "Omni: 対数側ギズモでスケール");
+            Undo.RecordObjects(GetUndoTargets(targets), "Omni: 対数側ギズモでスケール");
+            bool hasLogicalRatio =
+                TryCreateLogicalVector(new double3(ratio.x, ratio.y, ratio.z), out LogicalVector3 exactRatio);
             for (int i = 0; i < targets.Length; i++)
             {
                 if (targets[i] == null)
@@ -688,6 +832,20 @@ namespace Omni.Editor.Overlay
                 }
 
                 DragPose start = s_DragStartPoses[i];
+                if (start.Logical != null && hasLogicalRatio &&
+                    s_HasDragStartLogicalPivot &&
+                    TryScaleLogicalPose(
+                        in start, in exactRatio, out LogicalPosition3 scaledPosition,
+                        out LogicalVector3 scaledWorldScale) &&
+                    start.Logical.SetWorldLogicalExact(
+                        scaledPosition,
+                        start.LogicalWorldRotation,
+                        scaledWorldScale))
+                {
+                    start.Logical.SyncUnityTransform();
+                    continue;
+                }
+
                 targets[i].localScale = Vector3.Scale(start.LocalScale, ratio);
 
                 Vector3 offset = start.Position - s_DragStartPivot;
@@ -724,7 +882,8 @@ namespace Omni.Editor.Overlay
         /// インデックスで引くと、別のオブジェクトの姿勢を書いてしまいます。
         /// </para>
         /// </remarks>
-        private static bool EnsureDragSnapshot(Transform[] targets, Vector3 pivot)
+        private static bool EnsureDragSnapshot(
+            Transform[] targets, Vector3 pivot, double3? pivotRelative = null)
         {
             if (s_DragStartPoses != null &&
                 s_DragSnapshotControl == GUIUtility.hotControl &&
@@ -737,6 +896,19 @@ namespace Omni.Editor.Overlay
             s_DragSnapshotControl = GUIUtility.hotControl;
             s_DragSnapshotTargets = targets;
             s_DragStartPivot = pivot;
+            s_DragStartPivotRelative =
+                pivotRelative ?? ToDouble3(pivot);
+            s_HasDragStartLogicalPivot = false;
+            Transform active = Selection.activeTransform;
+            if (active != null &&
+                active.TryGetComponent(out LogicalTransform activeLogical) &&
+                activeLogical.TryGetWorldLogicalExactTrs(
+                    out s_DragStartLogicalPivot,
+                    out LogicalQuaternion _,
+                    out LogicalVector3 _))
+            {
+                s_HasDragStartLogicalPivot = true;
+            }
             s_DragStartPoses = new DragPose[targets.Length];
 
             for (int i = 0; i < targets.Length; i++)
@@ -753,11 +925,74 @@ namespace Omni.Editor.Overlay
                     Rotation = t.rotation,
                     LocalScale = t.localScale,
                 };
+                if (t.TryGetComponent(out LogicalTransform logical))
+                {
+                    s_DragStartPoses[i].Logical = logical;
+                    s_DragStartPoses[i].LogicalLocalPosition = logical.ExactLocalPosition;
+                    s_DragStartPoses[i].LogicalLocalRotation = logical.ExactLocalRotation;
+                    s_DragStartPoses[i].LogicalLocalScale = logical.ExactLocalScale;
+                    logical.TryGetWorldLogicalExactTrs(
+                        out s_DragStartPoses[i].LogicalWorldPosition,
+                        out s_DragStartPoses[i].LogicalWorldRotation,
+                        out s_DragStartPoses[i].LogicalWorldScale);
+                }
             }
 
-            Transform active = Selection.activeTransform;
             s_DragStartReferenceScale = active != null ? active.localScale : targets[0].localScale;
             return true;
+        }
+
+        private static bool TryScaleLogicalPose(
+            in DragPose start,
+            in LogicalVector3 ratio,
+            out LogicalPosition3 position,
+            out LogicalVector3 worldScale)
+        {
+            position = start.LogicalWorldPosition;
+            worldScale = start.LogicalWorldScale;
+            if (!LogicalPosition3.TryDifference(
+                    start.LogicalWorldPosition,
+                    s_DragStartLogicalPivot,
+                    out LogicalVector3 offset) ||
+                !LogicalScalar.TryMultiply(offset.X, ratio.X, out LogicalScalar ox) ||
+                !LogicalScalar.TryMultiply(offset.Y, ratio.Y, out LogicalScalar oy) ||
+                !LogicalScalar.TryMultiply(offset.Z, ratio.Z, out LogicalScalar oz) ||
+                !LogicalPosition3.TryAdd(
+                    s_DragStartLogicalPivot,
+                    new LogicalVector3(ox, oy, oz),
+                    out position) ||
+                !LogicalScalar.TryMultiply(
+                    start.LogicalWorldScale.X, ratio.X, out LogicalScalar sx) ||
+                !LogicalScalar.TryMultiply(
+                    start.LogicalWorldScale.Y, ratio.Y, out LogicalScalar sy) ||
+                !LogicalScalar.TryMultiply(
+                    start.LogicalWorldScale.Z, ratio.Z, out LogicalScalar sz))
+            {
+                return false;
+            }
+
+            worldScale = new LogicalVector3(sx, sy, sz);
+            return true;
+        }
+
+        private static bool TryCreateLogicalQuaternion(
+            Quaternion value, out LogicalQuaternion logical)
+        {
+            logical = LogicalQuaternion.Identity;
+            if (!LogicalRotationScalar.TryFromDouble(
+                    value.x, out LogicalRotationScalar x) ||
+                !LogicalRotationScalar.TryFromDouble(
+                    value.y, out LogicalRotationScalar y) ||
+                !LogicalRotationScalar.TryFromDouble(
+                    value.z, out LogicalRotationScalar z) ||
+                !LogicalRotationScalar.TryFromDouble(
+                    value.w, out LogicalRotationScalar w))
+            {
+                return false;
+            }
+
+            return LogicalQuaternion.TryNormalize(
+                new LogicalQuaternion(x, y, z, w), out logical);
         }
 
         private static bool SameTargets(Transform[] a, Transform[] b)
