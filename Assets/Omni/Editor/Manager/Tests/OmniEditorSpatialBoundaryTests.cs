@@ -28,14 +28,31 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void PlaneColors_MatchTheirNormalAxes()
+        public void GridColors_MatchTheirLineDirections()
         {
-            Assert.That(OmniEditorSpatialBoundary.GetPlaneColor(0),
-                Is.EqualTo(new Color(0.30f, 0.55f, 1.00f, 0.22f)));
-            Assert.That(OmniEditorSpatialBoundary.GetPlaneColor(1),
-                Is.EqualTo(new Color(0.30f, 0.95f, 0.30f, 0.22f)));
-            Assert.That(OmniEditorSpatialBoundary.GetPlaneColor(2),
-                Is.EqualTo(new Color(0.95f, 0.30f, 0.30f, 0.22f)));
+            Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0),
+                Is.EqualTo(Color.red));
+            Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1),
+                Is.EqualTo(Color.green));
+            Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(2),
+                Is.EqualTo(new Color(0.0f, 0.45f, 1.0f, 1.0f)));
+            Assert.That(OmniEditorSpatialBoundary.DefaultGridStrength, Is.EqualTo(0.22f));
+        }
+
+        [Test]
+        public void GridColors_UseIndependentStrengthPerAxis()
+        {
+            var state = new OmniViewState();
+            state.GridXAxisColor = new Color(0.2f, 0.3f, 0.4f, 1.0f);
+            state.GridXAxisStrength = 0.65f;
+            state.GridYAxisStrength = 0.15f;
+
+            Color x = OmniEditorSpatialBoundary.GetGridAxisColor(state, 0);
+            Color y = OmniEditorSpatialBoundary.GetGridAxisColor(state, 1);
+
+            Assert.That(x, Is.EqualTo(new Color(0.2f, 0.3f, 0.4f, 0.65f)));
+            Assert.That(y.a, Is.EqualTo(0.15f));
+            Assert.That(y, Is.EqualTo(new Color(0.0f, 1.0f, 0.0f, 0.15f)));
         }
 
         [Test]

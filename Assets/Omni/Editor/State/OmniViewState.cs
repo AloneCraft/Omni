@@ -177,6 +177,76 @@ namespace Omni.Editor.State
             }
         }
 
+        private const string GridXAxisColorSessionKey = "Omni.GridXAxisColor";
+        private const string GridYAxisColorSessionKey = "Omni.GridYAxisColor";
+        private const string GridZAxisColorSessionKey = "Omni.GridZAxisColor";
+        private const string GridXAxisStrengthSessionKey = "Omni.GridXAxisStrength";
+        private const string GridYAxisStrengthSessionKey = "Omni.GridYAxisStrength";
+        private const string GridZAxisStrengthSessionKey = "Omni.GridZAxisStrength";
+
+        private static readonly UnityEngine.Color DefaultGridXAxisColor =
+            new UnityEngine.Color(1.0f, 0.0f, 0.0f, 1.0f);
+        private static readonly UnityEngine.Color DefaultGridYAxisColor =
+            new UnityEngine.Color(0.0f, 1.0f, 0.0f, 1.0f);
+        private static readonly UnityEngine.Color DefaultGridZAxisColor =
+            new UnityEngine.Color(0.0f, 0.45f, 1.0f, 1.0f);
+        private const float DefaultGridStrength = 0.22f;
+
+        private UnityEngine.Color m_GridXAxisColor = ReadColor(
+            GridXAxisColorSessionKey, DefaultGridXAxisColor);
+        private UnityEngine.Color m_GridYAxisColor = ReadColor(
+            GridYAxisColorSessionKey, DefaultGridYAxisColor);
+        private UnityEngine.Color m_GridZAxisColor = ReadColor(
+            GridZAxisColorSessionKey, DefaultGridZAxisColor);
+        private float m_GridXAxisStrength = SessionState.GetFloat(
+            GridXAxisStrengthSessionKey, DefaultGridStrength);
+        private float m_GridYAxisStrength = SessionState.GetFloat(
+            GridYAxisStrengthSessionKey, DefaultGridStrength);
+        private float m_GridZAxisStrength = SessionState.GetFloat(
+            GridZAxisStrengthSessionKey, DefaultGridStrength);
+
+        /// <summary>グリッド上でX方向に平行な線の色です。アルファは強さとは別に保持します。</summary>
+        public UnityEngine.Color GridXAxisColor
+        {
+            get => m_GridXAxisColor;
+            set => SetColor(ref m_GridXAxisColor, value, GridXAxisColorSessionKey);
+        }
+
+        /// <summary>グリッド上でY方向に平行な線の色です。アルファは強さとは別に保持します。</summary>
+        public UnityEngine.Color GridYAxisColor
+        {
+            get => m_GridYAxisColor;
+            set => SetColor(ref m_GridYAxisColor, value, GridYAxisColorSessionKey);
+        }
+
+        /// <summary>グリッド上でZ方向に平行な線の色です。アルファは強さとは別に保持します。</summary>
+        public UnityEngine.Color GridZAxisColor
+        {
+            get => m_GridZAxisColor;
+            set => SetColor(ref m_GridZAxisColor, value, GridZAxisColorSessionKey);
+        }
+
+        /// <summary>グリッド上でX方向に平行な線の不透明度です。</summary>
+        public float GridXAxisStrength
+        {
+            get => m_GridXAxisStrength;
+            set => SetFloat(ref m_GridXAxisStrength, value, GridXAxisStrengthSessionKey);
+        }
+
+        /// <summary>グリッド上でY方向に平行な線の不透明度です。</summary>
+        public float GridYAxisStrength
+        {
+            get => m_GridYAxisStrength;
+            set => SetFloat(ref m_GridYAxisStrength, value, GridYAxisStrengthSessionKey);
+        }
+
+        /// <summary>グリッド上でZ方向に平行な線の不透明度です。</summary>
+        public float GridZAxisStrength
+        {
+            get => m_GridZAxisStrength;
+            set => SetFloat(ref m_GridZAxisStrength, value, GridZAxisStrengthSessionKey);
+        }
+
         // 開発中にコード変更で再コンパイル（Domain Reload）が起きるたびに、
         // OmniViewStateRegistry.ClearTransientStatesで全Viewの状態が破棄されると
         // チェックが毎回外れて確認が煩雑になる。SessionStateはEditorプロセスの
@@ -340,6 +410,47 @@ namespace Omni.Editor.State
 
             field = value;
             NotifyChanged();
+        }
+
+        private static UnityEngine.Color ReadColor(
+            string key, UnityEngine.Color fallback)
+        {
+            return new UnityEngine.Color(
+                SessionState.GetFloat(key + ".R", fallback.r),
+                SessionState.GetFloat(key + ".G", fallback.g),
+                SessionState.GetFloat(key + ".B", fallback.b),
+                1.0f);
+        }
+
+        private static UnityEngine.Color NormalizeColor(UnityEngine.Color value)
+        {
+            return new UnityEngine.Color(
+                UnityEngine.Mathf.Clamp01(value.r),
+                UnityEngine.Mathf.Clamp01(value.g),
+                UnityEngine.Mathf.Clamp01(value.b),
+                1.0f);
+        }
+
+        private static void WriteColor(string key, UnityEngine.Color value)
+        {
+            SessionState.SetFloat(key + ".R", value.r);
+            SessionState.SetFloat(key + ".G", value.g);
+            SessionState.SetFloat(key + ".B", value.b);
+        }
+
+        private void SetColor(
+            ref UnityEngine.Color field, UnityEngine.Color value, string sessionKey)
+        {
+            value = NormalizeColor(value);
+            SetValue(ref field, value);
+            WriteColor(sessionKey, value);
+        }
+
+        private void SetFloat(ref float field, float value, string sessionKey)
+        {
+            value = UnityEngine.Mathf.Clamp01(value);
+            SetValue(ref field, value);
+            SessionState.SetFloat(sessionKey, value);
         }
 
         private void NotifyChanged()

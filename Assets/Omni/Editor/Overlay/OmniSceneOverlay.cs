@@ -6,6 +6,7 @@ using Omni.Editor.State;
 using ScaleSpace;
 using ScaleSpace.Render;
 using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEngine;
 using Unity.Mathematics;
 using UnityEngine.UIElements;
@@ -51,6 +52,12 @@ namespace Omni.Editor.Overlay
         internal const string OrthoLogGridDataTypeFieldName = "omni-ortho-log-grid-data-type";
         internal const string SpatialGridDisplayModeFieldName = "omni-spatial-grid-display-mode";
         internal const string RadialGridGraduationFieldName = "omni-radial-grid-graduation";
+        internal const string GridXAxisColorFieldName = "omni-grid-x-axis-color";
+        internal const string GridYAxisColorFieldName = "omni-grid-y-axis-color";
+        internal const string GridZAxisColorFieldName = "omni-grid-z-axis-color";
+        internal const string GridXAxisStrengthFieldName = "omni-grid-x-axis-strength";
+        internal const string GridYAxisStrengthFieldName = "omni-grid-y-axis-strength";
+        internal const string GridZAxisStrengthFieldName = "omni-grid-z-axis-strength";
 
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
@@ -300,6 +307,48 @@ namespace Omni.Editor.Overlay
                 name = RadialGridGraduationFieldName,
                 tooltip = "対数Scene ViewのFloatLimit外に使う補助目盛りの基数です。"
             };
+            var gridXAxisColorField = new ColorField("X方向グリッド色")
+            {
+                name = GridXAxisColorFieldName,
+                value = state.GridXAxisColor,
+                showEyeDropper = true,
+                tooltip = "X軸と平行なグリッド線の色です。"
+            };
+            var gridYAxisColorField = new ColorField("Y方向グリッド色")
+            {
+                name = GridYAxisColorFieldName,
+                value = state.GridYAxisColor,
+                showEyeDropper = true,
+                tooltip = "Y軸と平行なグリッド線の色です。"
+            };
+            var gridZAxisColorField = new ColorField("Z方向グリッド色")
+            {
+                name = GridZAxisColorFieldName,
+                value = state.GridZAxisColor,
+                showEyeDropper = true,
+                tooltip = "Z軸と平行なグリッド線の色です。"
+            };
+            var gridXAxisStrengthField = new Slider("X方向グリッド強さ", 0.0f, 1.0f)
+            {
+                name = GridXAxisStrengthFieldName,
+                value = state.GridXAxisStrength,
+                showInputField = true,
+                tooltip = "X軸と平行なグリッド線の不透明度です。"
+            };
+            var gridYAxisStrengthField = new Slider("Y方向グリッド強さ", 0.0f, 1.0f)
+            {
+                name = GridYAxisStrengthFieldName,
+                value = state.GridYAxisStrength,
+                showInputField = true,
+                tooltip = "Y軸と平行なグリッド線の不透明度です。"
+            };
+            var gridZAxisStrengthField = new Slider("Z方向グリッド強さ", 0.0f, 1.0f)
+            {
+                name = GridZAxisStrengthFieldName,
+                value = state.GridZAxisStrength,
+                showInputField = true,
+                tooltip = "Z軸と平行なグリッド線の不透明度です。"
+            };
             var comparisonUnavailableLabel = new Label
             {
                 name = ComparisonUnavailableLabelName,
@@ -402,6 +451,12 @@ namespace Omni.Editor.Overlay
             root.Add(connectionWireToggle);
             root.Add(spatialGridDisplayModeField);
             root.Add(radialGridGraduationField);
+            root.Add(gridXAxisColorField);
+            root.Add(gridYAxisColorField);
+            root.Add(gridZAxisColorField);
+            root.Add(gridXAxisStrengthField);
+            root.Add(gridYAxisStrengthField);
+            root.Add(gridZAxisStrengthField);
             root.Add(comparisonUnavailableLabel);
 
             bool isRefreshing = false;
@@ -419,6 +474,12 @@ namespace Omni.Editor.Overlay
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
                     spatialGridDisplayModeField.SetValueWithoutNotify(state.SpatialGridDisplayMode);
                     radialGridGraduationField.SetValueWithoutNotify(state.RadialGridGraduation);
+                    gridXAxisColorField.SetValueWithoutNotify(state.GridXAxisColor);
+                    gridYAxisColorField.SetValueWithoutNotify(state.GridYAxisColor);
+                    gridZAxisColorField.SetValueWithoutNotify(state.GridZAxisColor);
+                    gridXAxisStrengthField.SetValueWithoutNotify(state.GridXAxisStrength);
+                    gridYAxisStrengthField.SetValueWithoutNotify(state.GridYAxisStrength);
+                    gridZAxisStrengthField.SetValueWithoutNotify(state.GridZAxisStrength);
                 }
                 finally
                 {
@@ -473,6 +534,48 @@ namespace Omni.Editor.Overlay
                 if (!isRefreshing)
                 {
                     state.RadialGridGraduation = (RadialGridGraduation)change.newValue;
+                }
+            });
+            gridXAxisColorField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetGridXAxisColor(change.newValue);
+                }
+            });
+            gridYAxisColorField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetGridYAxisColor(change.newValue);
+                }
+            });
+            gridZAxisColorField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetGridZAxisColor(change.newValue);
+                }
+            });
+            gridXAxisStrengthField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetGridXAxisStrength(change.newValue);
+                }
+            });
+            gridYAxisStrengthField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetGridYAxisStrength(change.newValue);
+                }
+            });
+            gridZAxisStrengthField.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetGridZAxisStrength(change.newValue);
                 }
             });
 

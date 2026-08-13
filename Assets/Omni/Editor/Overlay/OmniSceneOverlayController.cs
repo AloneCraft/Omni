@@ -89,6 +89,42 @@ namespace Omni.Editor.Overlay
             State.ConnectionWireEnabled = value;
         }
 
+        internal void SetGridXAxisColor(UnityEngine.Color value)
+        {
+            if (m_IsDisposed) return;
+            State.GridXAxisColor = value;
+        }
+
+        internal void SetGridYAxisColor(UnityEngine.Color value)
+        {
+            if (m_IsDisposed) return;
+            State.GridYAxisColor = value;
+        }
+
+        internal void SetGridZAxisColor(UnityEngine.Color value)
+        {
+            if (m_IsDisposed) return;
+            State.GridZAxisColor = value;
+        }
+
+        internal void SetGridXAxisStrength(float value)
+        {
+            if (m_IsDisposed) return;
+            State.GridXAxisStrength = value;
+        }
+
+        internal void SetGridYAxisStrength(float value)
+        {
+            if (m_IsDisposed) return;
+            State.GridYAxisStrength = value;
+        }
+
+        internal void SetGridZAxisStrength(float value)
+        {
+            if (m_IsDisposed) return;
+            State.GridZAxisStrength = value;
+        }
+
         public void Dispose()
         {
             if (m_IsDisposed)

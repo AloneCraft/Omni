@@ -51,7 +51,12 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly GUIContent LockContent =
             EditorGUIUtility.IconContent("LockIcon-On", "±10000m編集境界外。Inspectorでは編集できます。");
         private static GUIStyle s_MeterLabelStyle;
-
+        private static readonly Vector2[] LabelOutlineOffsets =
+        {
+            new Vector2(-1.0f, -1.0f), new Vector2(0.0f, -1.0f), new Vector2(1.0f, -1.0f),
+            new Vector2(-1.0f, 0.0f),                               new Vector2(1.0f, 0.0f),
+            new Vector2(-1.0f, 1.0f),  new Vector2(0.0f, 1.0f),  new Vector2(1.0f, 1.0f),
+        };
         internal static int BoundaryEdgeCount => BoundaryEdges.GetLength(0);
         /// <summary>正負3軸に描く中空円マーカーの合計数です。</summary>
         internal static int AxisEndpointCount => 6;
@@ -293,21 +298,26 @@ namespace Omni.Editor.SceneViewLogical
             SpatialGridDisplayMode displayMode = state != null
                 ? state.SpatialGridDisplayMode
                 : SpatialGridDisplayMode.Adaptive;
+            Color xColor = GetGridAxisColor(state, 0);
+            Color yColor = GetGridAxisColor(state, 1);
+            Color zColor = GetGridAxisColor(state, 2);
 
             if (displayMode == SpatialGridDisplayMode.Full)
             {
-                DrawFloatGridPlanes(sceneView, step, FloatLimit);
+                DrawFloatGridPlanes(sceneView, step, FloatLimit, xColor, yColor, zColor);
             }
             else if (displayMode == SpatialGridDisplayMode.Coarse)
             {
-                DrawFloatGridPlanes(sceneView, CoarseGridStep, FloatLimit);
+                DrawFloatGridPlanes(
+                    sceneView, CoarseGridStep, FloatLimit, xColor, yColor, zColor);
             }
             else
             {
-                DrawFloatGridPlanes(sceneView, CoarseGridStep, FloatLimit);
-                DrawFloatGridPlanes(sceneView, step, nearExtent);
+                DrawFloatGridPlanes(
+                    sceneView, CoarseGridStep, FloatLimit, xColor, yColor, zColor);
+                DrawFloatGridPlanes(
+                    sceneView, step, nearExtent, xColor, yColor, zColor);
             }
-
         }
 
         /// <summary>
@@ -326,9 +336,14 @@ namespace Omni.Editor.SceneViewLogical
 
             float step = ResolveGridStep(sceneView);
             float nearExtent = ResolveNearGridExtent(sceneView, step);
+            Color xColor = GetGridAxisColor(state, 0);
+            Color yColor = GetGridAxisColor(state, 1);
+            Color zColor = GetGridAxisColor(state, 2);
             for (int plane = 0; plane < 3; plane++)
             {
-                DrawPlaneGrid(sceneView, context, curve, true, plane, step, nearExtent);
+                DrawPlaneGrid(
+                    sceneView, context, curve, true, plane, step, nearExtent,
+                    xColor, yColor, zColor);
             }
 
             RadialGraduationBuffer.Clear();
@@ -342,10 +357,12 @@ namespace Omni.Editor.SceneViewLogical
                     continue;
                 }
 
-                DrawRadialGraduationPlanes(sceneView, cameraPosition, curve, coordinate);
+                DrawRadialGraduationPlanes(
+                    sceneView, cameraPosition, curve, coordinate, xColor, yColor, zColor);
                 if (LogicalScalar.TryNegate(coordinate, out LogicalScalar negative))
                 {
-                    DrawRadialGraduationPlanes(sceneView, cameraPosition, curve, negative);
+                    DrawRadialGraduationPlanes(
+                        sceneView, cameraPosition, curve, negative, xColor, yColor, zColor);
                     DrawRadialGraduationLabels(
                         sceneView,
                         cameraPosition,
@@ -371,7 +388,9 @@ namespace Omni.Editor.SceneViewLogical
             return Mathf.Min(extent, step * ((MaximumGridLinesPerAxis - 1) * 0.5f));
         }
 
-        private static void DrawFloatGridPlanes(SceneView sceneView, float step, float extent)
+        private static void DrawFloatGridPlanes(
+            SceneView sceneView, float step, float extent,
+            Color xColor, Color yColor, Color zColor)
         {
             for (int plane = 0; plane < 3; plane++)
             {
@@ -382,7 +401,10 @@ namespace Omni.Editor.SceneViewLogical
                     false,
                     plane,
                     step,
-                    extent);
+                    extent,
+                    xColor,
+                    yColor,
+                    zColor);
             }
         }
 
@@ -465,10 +487,12 @@ namespace Omni.Editor.SceneViewLogical
             bool radial,
             int plane,
             float step,
-            float extent)
+            float extent,
+            Color xColor,
+            Color yColor,
+            Color zColor)
         {
             int count = Mathf.FloorToInt(extent / step);
-            Color color = GetPlaneColor(plane);
             for (int i = -count; i <= count; i++)
             {
                 float coordinate = i * step;
@@ -492,8 +516,28 @@ namespace Omni.Editor.SceneViewLogical
                     c = new Vector3(0, coordinate, -extent); d = new Vector3(0, coordinate, extent);
                 }
 
-                DrawMappedLine(sceneView, context, curve, radial, a, b, color, GridLineWidth);
-                DrawMappedLine(sceneView, context, curve, radial, c, d, color, GridLineWidth);
+                Color firstColor;
+                Color secondColor;
+                if (plane == 0)
+                {
+                    firstColor = xColor;
+                    secondColor = yColor;
+                }
+                else if (plane == 1)
+                {
+                    firstColor = xColor;
+                    secondColor = zColor;
+                }
+                else
+                {
+                    firstColor = yColor;
+                    secondColor = zColor;
+                }
+
+                DrawMappedLine(
+                    sceneView, context, curve, radial, a, b, firstColor, GridLineWidth);
+                DrawMappedLine(
+                    sceneView, context, curve, radial, c, d, secondColor, GridLineWidth);
             }
         }
 
@@ -546,12 +590,16 @@ namespace Omni.Editor.SceneViewLogical
             SceneView sceneView,
             in LogicalPosition3 cameraPosition,
             in RadialSettings curve,
-            in LogicalScalar coordinate)
+            in LogicalScalar coordinate,
+            Color xColor,
+            Color yColor,
+            Color zColor)
         {
             for (int plane = 0; plane < 3; plane++)
             {
                 DrawRadialPlaneLines(
-                    sceneView, cameraPosition, curve, plane, coordinate, GetPlaneColor(plane));
+                    sceneView, cameraPosition, curve, plane, coordinate,
+                    xColor, yColor, zColor);
             }
         }
 
@@ -561,7 +609,9 @@ namespace Omni.Editor.SceneViewLogical
             in RadialSettings curve,
             int plane,
             in LogicalScalar coordinate,
-            Color color)
+            Color xColor,
+            Color yColor,
+            Color zColor)
         {
             if (!LogicalScalar.TryNegate(LogicalLimit, out LogicalScalar negativeLimit))
             {
@@ -573,10 +623,10 @@ namespace Omni.Editor.SceneViewLogical
             {
                 DrawRadialLogicalLine(sceneView, cameraPosition, curve,
                     new LogicalPosition3(new LogicalVector3(negativeLimit, coordinate, zero)),
-                    new LogicalPosition3(new LogicalVector3(LogicalLimit, coordinate, zero)), color, GridLineWidth);
+                    new LogicalPosition3(new LogicalVector3(LogicalLimit, coordinate, zero)), xColor, GridLineWidth);
                 DrawRadialLogicalLine(sceneView, cameraPosition, curve,
                     new LogicalPosition3(new LogicalVector3(coordinate, negativeLimit, zero)),
-                    new LogicalPosition3(new LogicalVector3(coordinate, LogicalLimit, zero)), color, GridLineWidth);
+                    new LogicalPosition3(new LogicalVector3(coordinate, LogicalLimit, zero)), yColor, GridLineWidth);
                 return;
             }
 
@@ -584,19 +634,19 @@ namespace Omni.Editor.SceneViewLogical
             {
                 DrawRadialLogicalLine(sceneView, cameraPosition, curve,
                     new LogicalPosition3(new LogicalVector3(negativeLimit, zero, coordinate)),
-                    new LogicalPosition3(new LogicalVector3(LogicalLimit, zero, coordinate)), color, GridLineWidth);
+                    new LogicalPosition3(new LogicalVector3(LogicalLimit, zero, coordinate)), xColor, GridLineWidth);
                 DrawRadialLogicalLine(sceneView, cameraPosition, curve,
                     new LogicalPosition3(new LogicalVector3(coordinate, zero, negativeLimit)),
-                    new LogicalPosition3(new LogicalVector3(coordinate, zero, LogicalLimit)), color, GridLineWidth);
+                    new LogicalPosition3(new LogicalVector3(coordinate, zero, LogicalLimit)), zColor, GridLineWidth);
                 return;
             }
 
             DrawRadialLogicalLine(sceneView, cameraPosition, curve,
                 new LogicalPosition3(new LogicalVector3(zero, negativeLimit, coordinate)),
-                new LogicalPosition3(new LogicalVector3(zero, LogicalLimit, coordinate)), color, GridLineWidth);
+                new LogicalPosition3(new LogicalVector3(zero, LogicalLimit, coordinate)), yColor, GridLineWidth);
             DrawRadialLogicalLine(sceneView, cameraPosition, curve,
                 new LogicalPosition3(new LogicalVector3(zero, coordinate, negativeLimit)),
-                new LogicalPosition3(new LogicalVector3(zero, coordinate, LogicalLimit)), color, GridLineWidth);
+                new LogicalPosition3(new LogicalVector3(zero, coordinate, LogicalLimit)), zColor, GridLineWidth);
         }
 
         private static void DrawRadialGraduationLabels(
@@ -1056,13 +1106,40 @@ namespace Omni.Editor.SceneViewLogical
             DrawProjectedLogicalLabel(sceneView, cameraPosition, curve, logicalPoint, text, color);
         }
 
-        /// <summary>平面の法線軸に対応した、薄い基準色を返します。</summary>
-        internal static Color GetPlaneColor(int plane) => plane switch
+        /// <summary>グリッド線の既定色を、線が平行な軸ごとに返します。</summary>
+        internal static Color GetDefaultGridAxisColor(int axis) => axis switch
         {
-            0 => new Color(0.30f, 0.55f, 1.00f, 0.22f), // XY: Z軸平面
-            1 => new Color(0.30f, 0.95f, 0.30f, 0.22f), // XZ: Y軸平面
-            _ => new Color(0.95f, 0.30f, 0.30f, 0.22f), // YZ: X軸平面
+            0 => Color.red,
+            1 => Color.green,
+            _ => new Color(0.0f, 0.45f, 1.0f, 1.0f),
         };
+
+        /// <summary>グリッド線の既定の不透明度です。</summary>
+        internal const float DefaultGridStrength = 0.22f;
+
+        /// <summary>状態から、指定方向のグリッド描画色（アルファ反映済み）を作ります。</summary>
+        internal static Color GetGridAxisColor(OmniViewState state, int axis)
+        {
+            Color color = state == null
+                ? GetDefaultGridAxisColor(axis)
+                : axis switch
+                {
+                    0 => state.GridXAxisColor,
+                    1 => state.GridYAxisColor,
+                    _ => state.GridZAxisColor,
+                };
+
+            float strength = state == null
+                ? DefaultGridStrength
+                : axis switch
+                {
+                    0 => state.GridXAxisStrength,
+                    1 => state.GridYAxisStrength,
+                    _ => state.GridZAxisStrength,
+                };
+            color.a = Mathf.Clamp01(strength);
+            return color;
+        }
 
         private static bool TryResolveRadialCameraPosition(
             SceneView sceneView,
@@ -1381,7 +1458,22 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             Color previous = s_MeterLabelStyle.normal.textColor;
-            s_MeterLabelStyle.normal.textColor = GetOverlayColor(color, IsOccluded(labelRect.center, depth));
+            Color visibleColor = GetOverlayColor(color, IsOccluded(labelRect.center, depth));
+            s_MeterLabelStyle.normal.textColor = new Color(
+                1.0f, 1.0f, 1.0f, visibleColor.a);
+            for (int i = 0; i < LabelOutlineOffsets.Length; i++)
+            {
+                GUI.Label(
+                    new Rect(
+                        labelRect.x + LabelOutlineOffsets[i].x,
+                        labelRect.y + LabelOutlineOffsets[i].y,
+                        labelRect.width,
+                        labelRect.height),
+                    text,
+                    s_MeterLabelStyle);
+            }
+
+            s_MeterLabelStyle.normal.textColor = visibleColor;
             GUI.Label(labelRect, text, s_MeterLabelStyle);
             s_MeterLabelStyle.normal.textColor = previous;
             LabelRects.Add(labelRect);
