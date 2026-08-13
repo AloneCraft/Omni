@@ -21,6 +21,24 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void AxisOverlay_UsesSixEndpointCirclesAndTwoPointRadialLines()
+        {
+            Assert.That(OmniEditorSpatialBoundary.AxisEndpointCount, Is.EqualTo(6));
+            Assert.That(OmniEditorSpatialBoundary.ProjectedRadialLinePointCount, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void PlaneColors_MatchTheirNormalAxes()
+        {
+            Assert.That(OmniEditorSpatialBoundary.GetPlaneColor(0),
+                Is.EqualTo(new Color(0.30f, 0.55f, 1.00f, 0.22f)));
+            Assert.That(OmniEditorSpatialBoundary.GetPlaneColor(1),
+                Is.EqualTo(new Color(0.30f, 0.95f, 0.30f, 0.22f)));
+            Assert.That(OmniEditorSpatialBoundary.GetPlaneColor(2),
+                Is.EqualTo(new Color(0.95f, 0.30f, 0.30f, 0.22f)));
+        }
+
+        [Test]
         public void LogicalLimit_EqualsLogicalScalarMaximum()
         {
             Assert.That(OmniEditorSpatialBoundary.LogicalLimit, Is.EqualTo(LogicalScalar.MaxValue));
@@ -158,6 +176,78 @@ namespace Omni.Editor.Manager.Tests
                 new Rect(0.0f, 0.0f, 100.0f, 100.0f), ref a, ref b);
 
             Assert.That(clipped, Is.False);
+        }
+
+        [Test]
+        public void SegmentRectInterval_AndCenterDepthOcclusion_UseScreenSpaceFrontOrdering()
+        {
+            bool intersects = OmniEditorSpatialBoundary.TryGetSegmentRectInterval(
+                new Rect(25.0f, 25.0f, 50.0f, 50.0f),
+                new Vector2(0.0f, 50.0f), new Vector2(100.0f, 50.0f),
+                out float enter, out float exit);
+
+            Assert.That(intersects, Is.True);
+            Assert.That(enter, Is.EqualTo(0.25f).Within(0.000001f));
+            Assert.That(exit, Is.EqualTo(0.75f).Within(0.000001f));
+            Assert.That(OmniEditorSpatialBoundary.IsOccluderInFront(5.0f, 10.0f), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.IsOccluderInFront(10.0f, 5.0f), Is.False);
+            Assert.That(OmniEditorSpatialBoundary.IsOccluderInFront(float.NaN, 5.0f), Is.False);
+        }
+
+        [Test]
+        public void OverlayColor_OccludedRegionUsesFixedHalfAlpha()
+        {
+            Color source = new Color(0.2f, 0.4f, 0.6f, 0.8f);
+
+            Assert.That(OmniEditorSpatialBoundary.GetOverlayColor(source, false), Is.EqualTo(source));
+            Assert.That(OmniEditorSpatialBoundary.GetOverlayColor(source, true),
+                Is.EqualTo(new Color(0.2f, 0.4f, 0.6f, 0.4f)));
+        }
+        [Test]
+        public void InfiniteLine_BothFiniteEndpointsBehindCamera_ExtendsIntoFrontHemisphere()
+        {
+            Matrix4x4 projection = Matrix4x4.Perspective(60.0f, 1.0f, 0.1f, 10.0f);
+            Rect guiRect = new Rect(0.0f, 0.0f, 100.0f, 100.0f);
+            Vector3 finiteA = new Vector3(0.0f, 0.0f, 1.0f);
+            Vector3 finiteB = new Vector3(0.1f, 0.0f, 2.0f);
+
+            Assert.That(OmniEditorSpatialBoundary.TryClipSegmentToFrontHemisphere(
+                Matrix4x4.identity, finiteA, finiteB, out _, out _), Is.False);
+
+            bool projected = OmniEditorSpatialBoundary.TryProjectInfiniteLineIgnoringClipPlanes(
+                Matrix4x4.identity,
+                projection,
+                guiRect,
+                finiteA,
+                finiteB,
+                out Vector2 guiA,
+                out Vector2 guiB,
+                out float depthA,
+                out float depthB);
+
+            Assert.That(projected, Is.True);
+            Assert.That(depthA, Is.GreaterThan(0.0f));
+            Assert.That(depthB, Is.GreaterThan(0.0f));
+            Assert.That(float.IsFinite(guiA.x) && float.IsFinite(guiA.y), Is.True);
+            Assert.That(float.IsFinite(guiB.x) && float.IsFinite(guiB.y), Is.True);
+            Assert.That((guiA - guiB).sqrMagnitude, Is.GreaterThan(0.000001f));
+        }
+
+        [Test]
+        public void InfiniteLine_ParallelAndEntirelyBehindCamera_ReturnsFalse()
+        {
+            bool projected = OmniEditorSpatialBoundary.TryProjectInfiniteLineIgnoringClipPlanes(
+                Matrix4x4.identity,
+                Matrix4x4.Perspective(60.0f, 1.0f, 0.1f, 10.0f),
+                new Rect(0.0f, 0.0f, 100.0f, 100.0f),
+                new Vector3(0.0f, 0.0f, 1.0f),
+                new Vector3(1.0f, 0.0f, 1.0f),
+                out _,
+                out _,
+                out _,
+                out _);
+
+            Assert.That(projected, Is.False);
         }
     }
 }
