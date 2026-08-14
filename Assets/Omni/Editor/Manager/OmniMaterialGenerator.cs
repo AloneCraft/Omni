@@ -42,8 +42,22 @@ namespace Omni.Editor.Manager
             if (source == null) return false;
             string srcPath = AssetDatabase.GetAssetPath(source);
             if (string.IsNullOrEmpty(srcPath)) return false;
-            string omniPath = RadialMaterialConverter.GetOmniOutputPath(srcPath);
-            return AssetDatabase.LoadAssetAtPath<Material>(omniPath) != null;
+
+            // source が既に生成済みパス（Assets/Omni/Generated/**）を指している場合、
+            // source 自身が Omni 版です。ここで GetOmniOutputPath をさらに掛けると
+            // パスが二重化し、常に存在しないアセットを探すことになります
+            // （OmniSceneScanner.CollectSummary で実際に踏んだのと同じバグ）。
+            if (RadialSourceResolver.IsGeneratedPath(srcPath))
+            {
+                return true;
+            }
+
+            // サブアセット（埋め込みマテリアル等）にも対応した Material 版オーバーロードを
+            // 使う（パス版はコンテナの出力先を返すため、埋め込みマテリアルでは常に
+            // 見つからない）。
+            string omniPath = RadialMaterialConverter.GetOmniMaterialOutputPath(source);
+            return !string.IsNullOrEmpty(omniPath) &&
+                AssetDatabase.LoadAssetAtPath<Material>(omniPath) != null;
         }
 
         /// <summary>

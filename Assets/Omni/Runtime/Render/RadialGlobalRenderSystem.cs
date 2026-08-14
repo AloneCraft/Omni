@@ -430,6 +430,16 @@ namespace ScaleSpace.Render
             return renderer != null && s_RigidAnchor.Contains(renderer);
         }
 
+        /// <summary>
+        /// この Renderer が <see cref="SetWarpExcluded"/> によって対象収集から除外されているかを
+        /// 返します。除外された Renderer は <see cref="s_Targets"/> に載らず、ワープ値を
+        /// 一切書き込まれません（診断・テスト用の読み取り専用アクセサです）。
+        /// </summary>
+        public static bool IsWarpExcluded(Renderer renderer)
+        {
+            return renderer != null && s_WarpExcluded.Contains(renderer);
+        }
+
         /// <summary>対象一覧を次回カメラ描画時に再スキャンさせます。</summary>
         public static void MarkDirty()
         {
@@ -1364,11 +1374,18 @@ namespace ScaleSpace.Render
             ScriptableRenderContext context, Camera camera)
         {
             RestoreCameraScopedVisibility();
-            // Scene View の選択アウトラインは URP のカメラ描画後に Unity 側で描かれます。
-            // 論理Scene View用の広域カリング行列を残すと、その通常アウトラインが標準の
-            // near/far 前提で処理できず、巨大LogicalTransform選択時にフラスタム外エラーを
-            // 出すため、描画を完了したカメラだけをここで標準状態へ戻します。
-            if (camera != null && s_LogicalSceneViewCullingOverridden.Contains(camera))
+
+            // 通常のRadialワープ（cullingMatrix / projectionMatrix の上書き）は、次に
+            // OnBeginCameraRenderingが発火するまで上書きされたままになる設計です。Game
+            // ビュー等は次の描画までの間に何もこの値を読まないため実害がありませんが、
+            // Scene Viewカメラは違います——選択アウトラインの描画や、マウス移動・
+            // オーバーレイ配置等のGUIViewイベント処理が、次の描画を待たずに同じフレーム内で
+            // camera.projectionMatrix を使って画面座標を再計算するため、上書きされた
+            // ワープ後の投影行列のままだと巨大LogicalTransform選択時のフラスタム外エラーや
+            // "Screen position out of view frustum"（GUIView:ProcessEvent）が発生します。
+            // Scene Viewカメラに限り、描画完了時点で必ず標準状態へ戻します
+            // （次のOnBeginCameraRenderingで改めて上書きされるため、描画結果自体は変わりません）。
+            if (camera != null && camera.cameraType == CameraType.SceneView)
             {
                 RestoreCullingMatrix(camera);
                 RestoreFarClipOverride(camera);

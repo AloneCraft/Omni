@@ -78,7 +78,7 @@ public abstract class CreateSphere<TState>
             MeshRenderer renderer = child.GetComponent<MeshRenderer>();
             if (renderer != null)
             {
-                renderer.sharedMaterial = material;
+                renderer.sharedMaterial = ResolveRadialMaterialIfAvailable(material);
             }
 
             if (labelFont != null)
@@ -128,6 +128,55 @@ public abstract class CreateSphere<TState>
         Vector3 tangentDirection = new(0f, Mathf.Sin(theta), Mathf.Cos(theta));
         Vector3 targetDirection = new(0f, 0f, Mathf.Cos(theta));
         root.localRotation = Quaternion.FromToRotation(tangentDirection, targetDirection);
+    }
+
+    /// <summary>
+    /// <paramref name="material"/> に Radial（対数）変換済みの版があれば、そちらを返します。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 生成Radialマテリアルは、ワープが恒等（<c>_RadialGlobal_Mode</c>が未設定/-1、または
+    /// RadialCameraを持たないカメラで描画される場合）でも、実座標へそのままフォールバックする
+    /// ため常に元マテリアルと同じ見た目になります。したがって「現在シーンがRadial表示中か」を
+    /// 判定する必要はなく、生成済みの版があれば無条件に使って安全です。
+    /// </para>
+    /// <para>
+    /// このメソッドが無いと、Sphere再生成のたびに（本メソッドを経由せず）Inspectorで指定した
+    /// 生の（非Radial）Materialがそのまま書き戻され、以前「放射を適用」で行った変換が
+    /// 巻き戻ります。<see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/>は
+    /// LogicalTransform配下で非Radialマテリアルを検出すると、Radialカメラでの描画時に
+    /// そのRendererを一時的に非表示にする安全機構を持つため（誤った位置に描かれるより
+    /// 消える方が安全という設計）、症状としては「対数レンダリングに切り替えると
+    /// 球が消える」という形で現れます。
+    /// </para>
+    /// </remarks>
+    private static Material ResolveRadialMaterialIfAvailable(Material material)
+    {
+#if UNITY_EDITOR
+        if (material == null)
+        {
+            return null;
+        }
+
+        string srcPath = AssetDatabase.GetAssetPath(material);
+        if (string.IsNullOrEmpty(srcPath) ||
+            Omni.Converter.RadialSourceResolver.IsGeneratedPath(srcPath))
+        {
+            // アセット化されていない（実行時生成物）か、既にRadial版そのもの。
+            return material;
+        }
+
+        string omniPath = Omni.Converter.RadialMaterialConverter.GetOmniMaterialOutputPath(material);
+        if (string.IsNullOrEmpty(omniPath))
+        {
+            return material;
+        }
+
+        Material radialMaterial = AssetDatabase.LoadAssetAtPath<Material>(omniPath);
+        return radialMaterial != null ? radialMaterial : material;
+#else
+        return material;
+#endif
     }
 
     private static Transform CreateSphereChild(Transform root)
@@ -194,6 +243,15 @@ public abstract class CreateSphere<TState>
         {
             label = billboard.GetComponent<TextMeshPro>();
         }
+
+        // ラベルはシーンへ保存しません。位置・向きは SphereLabelBillboard が
+        // OnWillRenderObject でカメラに応じて毎回書き直す派生データであり、保存対象のままだと
+        // シーンビューが再描画されるたびに全ラベルのTransform書き込みがシーンをdirtyにし続け、
+        // Undoしても未保存マーク(*)が消えなくなります（実際に踏んだ不具合）。
+        // 生成側（CreateSphereBehaviourのOnEnable/OnValidateからのRegenerate）が
+        // シーン読み込みのたびに作り直すため、保存しなくても失われません。
+        // 既存シーンに保存済みのラベルもこの経路を通るので、ここで毎回付け直します。
+        billboard.gameObject.hideFlags = HideFlags.DontSaveInEditor;
 
         // カンマ区切りの表示名（"直径Xm,距離Ym"）から漢字を除いて2行に割ります。
         // Hierarchy上の名前(displayName、child.name)には漢字を残したまま、

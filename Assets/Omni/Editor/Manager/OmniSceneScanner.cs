@@ -4,7 +4,6 @@ using ScaleSpace;
 using Omni.Core;
 using UnityEditor;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace Omni.Editor.Manager
 {
@@ -42,9 +41,12 @@ namespace Omni.Editor.Manager
                 LastScanTime = DateTime.Now,
             };
 
-            // Renderers
-            Renderer[] renderers = Object.FindObjectsByType<Renderer>();
-            summary.TotalRenderers = renderers.Length;
+            // Renderers。RadialSceneMaterialState.EnumerateRenderers() と同じ列挙（非アクティブを
+            // 含み、プレビューシーンを除く）に揃える。ここだけ既定の FindObjectsByType（非アクティブ
+            // 除外）を使うと、放射適用/検証側の Renderer 数と食い違う（例: 実 Renderer 数 866 に対し
+            // ここでは 138 しか数えない）。
+            var renderers = new List<Renderer>(Omni.Converter.RadialSceneMaterialState.EnumerateRenderers());
+            summary.TotalRenderers = renderers.Count;
 
             var uniqueMaterials = new HashSet<Material>();
             int omniMatCount = 0;
@@ -52,7 +54,7 @@ namespace Omni.Editor.Manager
             int missingCount = 0;
             int omniRendererCount = 0;
 
-            for (int i = 0; i < renderers.Length; i++)
+            for (int i = 0; i < renderers.Count; i++)
             {
                 if (renderers[i] == null) continue;
                 Material[] mats = renderers[i].sharedMaterials;
@@ -69,15 +71,33 @@ namespace Omni.Editor.Manager
 
                     uniqueMaterials.Add(mat);
 
-                    // Omni 変換版が存在するか
+                    // Omni 変換版が存在するか。
                     string srcPath = AssetDatabase.GetAssetPath(mat);
                     if (!string.IsNullOrEmpty(srcPath))
                     {
-                        string omniPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
-                        if (AssetDatabase.LoadAssetAtPath<Material>(omniPath) != null)
+                        // 既に生成済みパス（Assets/Omni/Generated/**）を参照している場合、
+                        // この mat 自身が Omni 版そのものです。ここでさらに
+                        // GetOmniOutputPath を掛けると "Generated/Project/Omni/..." の
+                        // ようにパスが二重化して存在しないアセットを探すことになるため、
+                        // その手前で判定を打ち切ります。
+                        if (Omni.Converter.RadialSourceResolver.IsGeneratedPath(srcPath))
                         {
                             omniMatCount++;
                             hasOmniMat = true;
+                        }
+                        else
+                        {
+                            // サブアセット（埋め込みマテリアル等）にも対応した
+                            // Material 版オーバーロードを使う（パス版はコンテナの
+                            // 出力先を返すため、埋め込みマテリアルでは常に見つからない）。
+                            string omniPath =
+                                Omni.Converter.RadialMaterialConverter.GetOmniMaterialOutputPath(mat);
+                            if (!string.IsNullOrEmpty(omniPath) &&
+                                AssetDatabase.LoadAssetAtPath<Material>(omniPath) != null)
+                            {
+                                omniMatCount++;
+                                hasOmniMat = true;
+                            }
                         }
                     }
                     else if (OmniMaterialScanner.CanConvert(mat))
