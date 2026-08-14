@@ -1,3 +1,4 @@
+using ScaleSpace.Render;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -182,6 +183,11 @@ public abstract class CreateSphere<TState>
             {
                 labelRenderer.shadowCastingMode = ShadowCastingMode.Off;
                 labelRenderer.receiveShadows = false;
+
+                // SphereLabelBillboard が毎フレーム登録し直すが、生成直後の1フレーム目
+                // (まだ OnWillRenderObject が呼ばれる前)から剛体アンカーで描かれるよう
+                // 先に登録しておく。
+                RadialGlobalRenderSystem.SetRigidAnchorWarp(labelRenderer, true);
             }
         }
         else

@@ -44,6 +44,13 @@ CBUFFER_START(RadialGlobalPerMaterial)
     float4 _RadialGlobal_RadialTransformNormalRow0;
     float4 _RadialGlobal_RadialTransformNormalRow1;
     float4 _RadialGlobal_RadialTransformNormalRow2;
+    // 剛体アンカーワープ（_RadialGlobal_RadialTransform* のサブモード）。
+    // RigidAnchorWSは写像済みアンカーのワールド座標、RigidAnchorLog2Scaleはその点での
+    // 等方倍率のlog2です。倍率そのものは受け取りません（Log2ViewScaleと同じ理由。
+    // 1e-14級にも2^173級にもなり得るため、指数の加算として合成します）。
+    float  _RadialGlobal_UseRigidAnchor;
+    float4 _RadialGlobal_RigidAnchorWS;
+    float  _RadialGlobal_RigidAnchorLog2Scale;
 CBUFFER_END
 
 #define SCALESPACE_RADIAL_WARP_WORLD(worldPos) \
@@ -69,6 +76,34 @@ float3 ScaleSpaceRadialObjectToWorld(float3 positionOS)
 // カメラ単位のRadialTransformを使える場合は、論理絶対座標を経由せず直接ワープします。
 float3 ScaleSpaceRadialObjectToWarpedWorld(float3 positionOS)
 {
+    // ── 剛体アンカーワープ ──────────────────────────────────────────
+    // アンカー1点だけをCPU側で写像し、局所形状は剛体＋等方スケールで運びます。
+    // RadialWarpは非線形なので、per-vertexに任せると頂点ごとに圧縮率が変わって形が崩れます。
+    // 崩れ量を決めるのは絶対サイズではなく「ワープ中心から見た距離比と立体角」で、
+    // ラベル・UI・ギズモのように広い立体角を占める注釈では文字が読めなくなります。
+    //
+    // これは順序の入れ替えではなく近似です（warp(S*p) != S*warp(p)）。アンカー点における
+    // 写像の線形化を局所形状全体へ適用しているだけなので、形が保存されるべき注釈にだけ
+    // 使ってください。球本体のような実体へ使ってはいけません——半径方向に潰れることこそが
+    // この手法の見せたい絵であり、それを打ち消してしまいます。
+    //
+    // basisはbasisExponentで正規化済みの仮数なので、倍率は掛け算ではなく指数の加算で
+    // 合成します。巨大スケール(basisExponent)×極小倍率(log2Scale)でも中間値が
+    // オーバーフロー/アンダーフローしません。
+    if (_RadialGlobal_UseRigidAnchor > 0.5f)
+    {
+        float3x3 rigidBasis = float3x3(
+            _RadialGlobal_RadialTransformBasisRow0.xyz,
+            _RadialGlobal_RadialTransformBasisRow1.xyz,
+            _RadialGlobal_RadialTransformBasisRow2.xyz);
+        float3 rigidMantissa = mul(rigidBasis, positionOS);
+        float rigidExponent = clamp(
+            _RadialGlobal_RadialTransformExponents.y + _RadialGlobal_RigidAnchorLog2Scale,
+            -126.0f,
+            126.0f);
+        return _RadialGlobal_RigidAnchorWS.xyz + rigidMantissa * exp2(rigidExponent);
+    }
+
     if (_RadialGlobal_UseRadialTransform > 0.5f)
     {
         float3x3 basis = float3x3(
@@ -99,6 +134,9 @@ float3 ScaleSpaceRadialObjectToWarpedWorld(float3 positionOS)
         ScaleSpaceRadialObjectToWorld(positionOS));
 }
 
+// 剛体アンカーモード（_RadialGlobal_UseRigidAnchor）でも、この関数は分岐を足しません。
+// 逆転置基底NormalRow*は剛体＋等方スケールでもそのまま正しい答えを返します
+// （一様倍率は法線の向きを変えないため）。ここへ剛体用の分岐を「足して直す」と壊れます。
 float3 ScaleSpaceRadialObjectToWorldNormal(float3 normalOS)
 {
     if (_RadialGlobal_UseRadialTransform > 0.5f)
@@ -111,6 +149,26 @@ float3 ScaleSpaceRadialObjectToWorldNormal(float3 normalOS)
     }
 
     return TransformObjectToWorldNormal(normalOS);
+}
+
+// ワープが局所形状へ掛けた等方倍率を返します。
+//
+// SDFテキストのように「画面上のピクセル尺度」を自前で計算するシェーダーは、この値を
+// 掛けないとアンチエイリアス幅とアウトライン幅が破綻します。TMPのuv0.wはCPU側の
+// lossyScale（TMP_Text.UpdateSDFScale）しか知らず、GPUで掛けた倍率を知らないためです。
+// 掛け忘れると、深度だけがワープ後（小さい値）になって尺度が1/k倍に膨らみ、
+// アウトラインがクアッド全体を塗り潰して文字が消えます（実際に踏んだ不具合）。
+//
+// 剛体アンカー以外では1を返します。per-vertexワープの局所倍率は頂点ごとに異なるため、
+// 単一の値では表現できません。必要になったら頂点単位で求めてください。
+float ScaleSpaceRadialLocalScale()
+{
+    if (_RadialGlobal_UseRigidAnchor > 0.5f)
+    {
+        return exp2(clamp(_RadialGlobal_RigidAnchorLog2Scale, -126.0f, 126.0f));
+    }
+
+    return 1.0f;
 }
 
 float3 ScaleSpaceRadialObjectToWorldDir(float3 directionOS)

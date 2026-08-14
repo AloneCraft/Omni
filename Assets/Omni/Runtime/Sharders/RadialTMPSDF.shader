@@ -84,6 +84,9 @@ Shader "Omni/RadialTMPSDF"
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("_RadialGlobal_RadialTransformNormalRow0", Vector) = (1, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
+        [HideInInspector] _RadialGlobal_RigidAnchorWS("_RadialGlobal_RigidAnchorWS", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RigidAnchorLog2Scale("_RadialGlobal_RigidAnchorLog2Scale", Float) = 0
     }
 
     SubShader
@@ -200,6 +203,13 @@ Shader "Omni/RadialTMPSDF"
 
                 float scale = rsqrt(dot(pixelSize, pixelSize));
                 scale *= abs(input.texcoord0.w) * _GradientScale * (_Sharpness + 1);
+
+                // texcoord0.w は CPU 側の lossyScale（TMP_Text.UpdateSDFScale）しか知らないため、
+                // GPU の剛体アンカーが幾何へ掛けた倍率をここで合わせる。上の pixelSize は
+                // ワープ後の positionCS.w を見ているので、これが無いと尺度だけが 1/k 倍に膨らみ、
+                // 下の outline が同じ倍率で太ってクアッド全体が outlineColor に塗り潰される
+                // （＝文字が消える）。必ず outline を求める前に掛けること。
+                scale *= ScaleSpaceRadialLocalScale();
 
                 if (UNITY_MATRIX_P[3][3] == 0)
                 {

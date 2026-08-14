@@ -1,0 +1,493 @@
+using System;
+using System.IO;
+using System.Reflection;
+using NUnit.Framework;
+using Omni.Core;
+using ScaleSpace;
+using ScaleSpace.Render;
+using TMPro;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Editor.Manager.Tests
+{
+    /// <summary>
+    /// 剛体アンカーワープ(<see cref="RadialGlobalRenderSystem.SetRigidAnchorWarp"/>)と、
+    /// それを使う球体ラベル(<see cref="SphereLabelBillboard"/>)の契約を検証します。
+    /// <para>
+    /// 直径が極端に大きい球では、ラベルのローカル矩形が親スケールで実空間では巨大な範囲へ広がるため、
+    /// GPUのper-vertexワープにそのまま任せると頂点ごとに圧縮率がバラバラになって文字が崩れます。
+    /// 剛体アンカーモードはアンカー1点だけを写像し、局所形状を剛体＋等方スケールで運びます。
+    /// </para>
+    /// <para>
+    /// <b>ラベルをワープ対象から除外してはいけません。</b>除外すると
+    /// <c>WriteCameraScopedRadialTransform</c> が走らず剛体パラメータが一度も書かれないため、
+    /// ラベルだけ実座標に取り残されてワープで手前に来た球の裏に隠れます(実際に踏んだ不具合)。
+    /// </para>
+    /// </summary>
+    [TestFixture]
+    public class SphereLabelRigidAnchorTests
+    {
+        private const string FontPath =
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
+        private const string LabelMaterialPath =
+            "Assets/Omni/Runtime/Sharders/RadialTMPSDF_LiberationSans.mat";
+        private const string InjectPath = "Assets/Omni/Runtime/Sharders/RadialInject.hlsl";
+        private const string TmpSdfPath = "Assets/Omni/Runtime/Sharders/RadialTMPSDF.shader";
+
+        private GameObject m_Root;
+        private GameObject m_CameraObject;
+        private GameObject m_TargetObject;
+        private Material m_SphereMaterial;
+        private bool m_WarpEnabled;
+
+        [SetUp]
+        public void SetUp()
+        {
+            m_WarpEnabled = RadialGlobalRenderSystem.WarpEnabled;
+            RadialGlobalRenderSystem.WarpEnabled = true;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (m_Root != null)
+            {
+                UnityEngine.Object.DestroyImmediate(m_Root);
+            }
+
+            if (m_CameraObject != null)
+            {
+                UnityEngine.Object.DestroyImmediate(m_CameraObject);
+            }
+
+            if (m_TargetObject != null)
+            {
+                UnityEngine.Object.DestroyImmediate(m_TargetObject);
+            }
+
+            if (m_SphereMaterial != null)
+            {
+                UnityEngine.Object.DestroyImmediate(m_SphereMaterial);
+            }
+
+            RadialGlobalRenderSystem.WarpEnabled = m_WarpEnabled;
+            RadialGlobalRenderSystem.MarkDirty();
+        }
+
+        [Test]
+        public void SetRigidAnchorWarp()
+        {
+            {
+                //登録した Renderer が剛体アンカー対象になるテスト
+                MeshRenderer renderer = CreateWarpTarget(new Vector3(0f, 0f, 1000f), 100f);
+                RadialGlobalRenderSystem.SetRigidAnchorWarp(renderer, true);
+                Assert.IsTrue(RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer));
+            }
+            {
+                //解除すると対象から外れるテスト
+                MeshRenderer renderer = m_TargetObject.GetComponent<MeshRenderer>();
+                RadialGlobalRenderSystem.SetRigidAnchorWarp(renderer, false);
+                Assert.IsFalse(RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer));
+            }
+            {
+                //nullを渡しても例外にならないテスト
+                Assert.DoesNotThrow(() => RadialGlobalRenderSystem.SetRigidAnchorWarp(null, true));
+                Assert.IsFalse(RadialGlobalRenderSystem.IsRigidAnchorWarp(null));
+            }
+        }
+
+        [Test]
+        public void WriteRigidAnchorParameters()
+        {
+            {
+                //アンカー(positionOS=0)が per-vertex ワープと同じ点になるテスト
+                MeshRenderer renderer = CreateWarpTarget(new Vector3(0f, 0f, 1000f), 100f);
+                RadialCamera driver = ApplyRigidAnchor(renderer);
+
+                MaterialPropertyBlock block = ReadBlock(renderer);
+                Assert.That(block.GetFloat("_RadialGlobal_UseRigidAnchor"), Is.EqualTo(1f),
+                    "剛体アンカーのフラグが立っていません。");
+
+                Vector3 relative = m_TargetObject.transform.position - driver.transform.position;
+                RadialSettings settings = RadialSettings.FromDriver(driver);
+                Assert.IsTrue(settings.TryMap(
+                    new double3(relative.x, relative.y, relative.z), out double3 mapped));
+
+                Vector3 expected = driver.transform.position +
+                    new Vector3((float)mapped.x, (float)mapped.y, (float)mapped.z);
+                AssertApproximately(EvaluateRigidAnchor(block, Vector3.zero), expected,
+                    "剛体アンカーが per-vertex ワープの写像点と一致していません。");
+            }
+            {
+                //圧縮が実際に効いていること(テスト前提)のテスト
+                MaterialPropertyBlock block = ReadBlock(m_TargetObject.GetComponent<MeshRenderer>());
+                float log2Scale = block.GetFloat("_RadialGlobal_RigidAnchorLog2Scale");
+                Assert.Less(log2Scale, -1f,
+                    "この距離で圧縮が効いていません。テストの前提が崩れています。");
+            }
+        }
+
+        [Test]
+        public void RigidAnchorIsRigid()
+        {
+            //局所オフセット±dがアンカー対称になるテスト。per-vertexワープは対数が凹関数なので
+            //非対称になり、それを下で明示的に確認することでこのテストが空振りしないようにする。
+            MeshRenderer renderer = CreateWarpTarget(new Vector3(0f, 0f, 1000f), 100f);
+            RadialCamera driver = ApplyRigidAnchor(renderer);
+
+            MaterialPropertyBlock block = ReadBlock(renderer);
+            var offsetOS = new Vector3(0f, 0f, 0.5f);
+            Vector3 anchor = EvaluateRigidAnchor(block, Vector3.zero);
+            Vector3 plus = EvaluateRigidAnchor(block, offsetOS);
+            Vector3 minus = EvaluateRigidAnchor(block, -offsetOS);
+
+            AssertApproximately((plus + minus) * 0.5f, anchor,
+                "剛体アンカーが対称になっていません。局所形状が非線形に歪んでいます。");
+
+            {
+                //前提確認: 同じ2点を per-vertex ワープすると非対称になる
+                Vector3 relative = m_TargetObject.transform.position - driver.transform.position;
+                Vector3 offsetWS = m_TargetObject.transform.TransformVector(offsetOS);
+                RadialSettings settings = RadialSettings.FromDriver(driver);
+                Assert.IsTrue(TryMapVector(settings, relative + offsetWS, out Vector3 vertexPlus));
+                Assert.IsTrue(TryMapVector(settings, relative - offsetWS, out Vector3 vertexMinus));
+                Assert.IsTrue(TryMapVector(settings, relative, out Vector3 vertexCenter));
+
+                float asymmetry = Vector3.Distance((vertexPlus + vertexMinus) * 0.5f, vertexCenter);
+                Assert.Greater(asymmetry, 1.0e-4f,
+                    "per-vertexワープが対称になっています。この距離では剛体化の効果が測れず、" +
+                    "上のアサートが常に通ってしまいます。");
+            }
+        }
+
+        [Test]
+        public void ClearRadialTransformParameters()
+        {
+            //剛体指定を外すとフラグが0へ戻るテスト。RadialTransformのサブモードなので、
+            //片方だけ残ると恒等化したカメラで剛体指定が居座る。
+            MeshRenderer renderer = CreateWarpTarget(new Vector3(0f, 0f, 1000f), 100f);
+            ApplyRigidAnchor(renderer);
+            Assert.That(ReadBlock(renderer).GetFloat("_RadialGlobal_UseRigidAnchor"), Is.EqualTo(1f));
+
+            RadialGlobalRenderSystem.SetRigidAnchorWarp(renderer, false);
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(m_CameraObject.GetComponent<Camera>());
+
+            Assert.That(ReadBlock(renderer).GetFloat("_RadialGlobal_UseRigidAnchor"), Is.EqualTo(0f),
+                "剛体指定を外してもフラグがMPBに残っています。");
+        }
+
+        [Test]
+        public void SphereLabel_IsWarpTargetAndMarkedRigid()
+        {
+            //回帰対象のバグ: ラベルをワープ対象から除外すると、剛体パラメータを書く経路自体が
+            //走らず、ラベルだけ実座標に取り残されて球の裏に隠れる。
+            (Transform sphere, MeshRenderer labelRenderer) = CreateLabeledSphere();
+
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.EnsureTargetsCollected();
+
+            MeshRenderer sphereRenderer = sphere.GetComponent<MeshRenderer>();
+            CollectionAssert.Contains(
+                (System.Collections.ICollection)RadialGlobalRenderSystem.Targets, sphereRenderer,
+                "比較対象の球本体がRadialワープ対象に含まれていません(テスト前提が崩れています)。");
+            CollectionAssert.Contains(
+                (System.Collections.ICollection)RadialGlobalRenderSystem.Targets, labelRenderer,
+                "ラベルがRadialワープ対象から外れています。除外すると剛体パラメータが書かれず、" +
+                "ラベルだけ実座標に取り残されます。");
+            Assert.IsTrue(RadialGlobalRenderSystem.IsRigidAnchorWarp(labelRenderer),
+                "ラベルが剛体アンカー対象として登録されていません。");
+        }
+
+        [Test]
+        public void SphereLabelBillboard_Source_DelegatesWarpToGpu()
+        {
+            string text = ReadProjectFile("Assets/Scripts/SphereLabelBillboard.cs");
+
+            StringAssert.Contains("RadialGlobalRenderSystem.SetRigidAnchorWarp", text,
+                "ラベルを剛体アンカー対象として登録する呼び出しがありません。");
+            StringAssert.DoesNotContain("SetWarpExcluded", text,
+                "ラベルをワープ対象から除外しています。除外すると剛体パラメータが書かれません。");
+            StringAssert.DoesNotContain("GetComponent<RadialCamera>", text,
+                "描画カメラからワープドライバを引こうとしています。シーンビューカメラに" +
+                "RadialCameraは付いていないため、シーンビューでは必ずnullになりワープが走りません。");
+        }
+
+        [Test]
+        public void RadialInject_RigidAnchorBranchPrecedesRadialTransform()
+        {
+            //剛体分岐はUseRadialTransform分岐より前に置くこと。後ろに置くと、
+            //RadialTransformが有効なとき(＝通常のカメラ相対経路)に剛体分岐へ到達しない。
+            string text = ReadProjectFile(InjectPath);
+
+            int functionIndex = text.IndexOf(
+                "ScaleSpaceRadialObjectToWarpedWorld", StringComparison.Ordinal);
+            Assert.Greater(functionIndex, -1, "ScaleSpaceRadialObjectToWarpedWorldが見つかりません。");
+
+            int rigidIndex = text.IndexOf(
+                "_RadialGlobal_UseRigidAnchor > 0.5f", functionIndex, StringComparison.Ordinal);
+            int radialTransformIndex = text.IndexOf(
+                "_RadialGlobal_UseRadialTransform > 0.5f", functionIndex, StringComparison.Ordinal);
+
+            Assert.Greater(rigidIndex, -1, "剛体アンカーの分岐がありません。");
+            Assert.Greater(radialTransformIndex, -1, "RadialTransformの分岐がありません。");
+            Assert.Less(rigidIndex, radialTransformIndex,
+                "剛体アンカーの分岐がRadialTransformの分岐より後ろにあります。");
+        }
+
+        [Test]
+        public void RadialInject_ExposesLocalScaleForSdf()
+        {
+            //SDFテキストのように画面上のピクセル尺度を自前で計算するシェーダーへ、
+            //剛体アンカーが幾何へ掛けた倍率を渡す唯一の入口。
+            string text = ReadProjectFile(InjectPath);
+
+            StringAssert.Contains("float ScaleSpaceRadialLocalScale()", text,
+                "局所倍率を返すヘルパがありません。");
+            StringAssert.Contains("exp2(clamp(_RadialGlobal_RigidAnchorLog2Scale", text,
+                "局所倍率がlog2から復元されていません。倍率そのものを渡すと巨大なView Scaleで" +
+                "Infinityになります。");
+        }
+
+        [Test]
+        public void RadialTMPSDF_CompensatesSdfScaleForRigidAnchor()
+        {
+            //回帰対象のバグ: pixelSizeはワープ後のpositionCS.wを見るのに、texcoord0.wはCPU側の
+            //lossyScaleしか知らないため、補正しないとscaleが1/k倍に膨らむ。するとoutlineが
+            //同じ倍率で太り、クアッド全体がoutlineColorで塗り潰されて文字が消える。
+            string text = ReadProjectFile(TmpSdfPath);
+
+            int compensationIndex = text.IndexOf(
+                "scale *= ScaleSpaceRadialLocalScale()", StringComparison.Ordinal);
+            Assert.Greater(compensationIndex, -1,
+                "SDF尺度へ剛体アンカーの倍率が掛けられていません。");
+
+            int outlineIndex = text.IndexOf("_OutlineWidth * _ScaleRatioA", StringComparison.Ordinal);
+            Assert.Greater(outlineIndex, -1, "outlineの計算が見つかりません。");
+            Assert.Less(compensationIndex, outlineIndex,
+                "補正がoutlineの計算より後ろにあります。outlineへ補正が効かず、" +
+                "クアッドが塗り潰される症状に戻ります。");
+        }
+
+        [Test]
+        public void RadialTransform_TryCreate_MatchesNaiveFloatDifference_WithoutLogicalTransform()
+        {
+            var cameraGo = new GameObject("Camera");
+            var targetGo = new GameObject("Target");
+            try
+            {
+                cameraGo.transform.position = new Vector3(10f, 20f, 30f);
+                targetGo.transform.position = new Vector3(13f, 24f, 35f);
+
+                Assert.IsTrue(Omni.RadialTransform.TryCreate(
+                    cameraGo.transform, targetGo.transform, out Omni.RadialTransform result));
+
+                Vector3 relative = DecodeRelativePosition(result);
+                Vector3 expected = targetGo.transform.position - cameraGo.transform.position;
+                Assert.That(relative.x, Is.EqualTo(expected.x).Within(1e-3f));
+                Assert.That(relative.y, Is.EqualTo(expected.y).Within(1e-3f));
+                Assert.That(relative.z, Is.EqualTo(expected.z).Within(1e-3f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(cameraGo);
+                UnityEngine.Object.DestroyImmediate(targetGo);
+            }
+        }
+
+        [Test]
+        public void RadialTransform_TryCreate_WithLogicalTransform_IsMorePreciseThanNaiveFloatSubtraction()
+        {
+            var cameraGo = new GameObject("Camera");
+            var sphereRootGo = new GameObject("SphereRoot");
+            try
+            {
+                LogicalTransform logical = sphereRootGo.AddComponent<LogicalTransform>();
+
+                // カメラのUnity Transform.positionは、float表現可能な1e11の最近似値そのものにする
+                // (演算による丸めを避けるため)。球側の論理距離はそこから正確に+10した値。
+                float hugeFloat = 1.0e11f;
+                double sphereLogicalZ = (double)hugeFloat + 10.0;
+                Assert.IsTrue(LogicalScalar.TryFromDouble(sphereLogicalZ, out LogicalScalar hugeDistance));
+
+                logical.ExactLocalPosition = new LogicalVector3(
+                    LogicalScalar.Zero, LogicalScalar.Zero, hugeDistance);
+                logical.SyncUnityTransform();
+
+                cameraGo.transform.position = new Vector3(0f, 0f, hugeFloat);
+
+                Assert.IsTrue(Omni.RadialTransform.TryCreate(
+                    cameraGo.transform, sphereRootGo.transform, out Omni.RadialTransform result));
+                Assert.IsTrue(result.PrecisionGuaranteed);
+
+                Vector3 relative = DecodeRelativePosition(result);
+                double expectedRelativeZ = sphereLogicalZ - (double)hugeFloat; // 理論値、10に極めて近い
+
+                Assert.That(relative.z, Is.EqualTo(expectedRelativeZ).Within(1e-3),
+                    "LogicalTransform経由の相対位置が理論値から外れています。");
+
+                float naiveZ = sphereRootGo.transform.position.z - cameraGo.transform.position.z;
+                Assert.That(Math.Abs(naiveZ - expectedRelativeZ), Is.GreaterThan(1.0),
+                    "この回帰テストの前提(ナイーブなfloat減算が不正確であること)が崩れています。");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(cameraGo);
+                UnityEngine.Object.DestroyImmediate(sphereRootGo);
+            }
+        }
+
+        /// <summary>
+        /// RadialInject.hlsl の剛体アンカー分岐と同じ式をCPUで評価します。
+        /// シェーダーをEditModeテストから走らせられないため、MPBへ実際に書かれた値を使って
+        /// 式そのものを二重に持ちます。式を変えるときは両方を揃えてください。
+        /// </summary>
+        private static Vector3 EvaluateRigidAnchor(MaterialPropertyBlock block, Vector3 positionOS)
+        {
+            Vector4 row0 = block.GetVector("_RadialGlobal_RadialTransformBasisRow0");
+            Vector4 row1 = block.GetVector("_RadialGlobal_RadialTransformBasisRow1");
+            Vector4 row2 = block.GetVector("_RadialGlobal_RadialTransformBasisRow2");
+            var mantissa = new Vector3(
+                Vector3.Dot(new Vector3(row0.x, row0.y, row0.z), positionOS),
+                Vector3.Dot(new Vector3(row1.x, row1.y, row1.z), positionOS),
+                Vector3.Dot(new Vector3(row2.x, row2.y, row2.z), positionOS));
+
+            float basisExponent = block.GetVector("_RadialGlobal_RadialTransformExponents").y;
+            float log2Scale = block.GetFloat("_RadialGlobal_RigidAnchorLog2Scale");
+            float exponent = Mathf.Clamp(basisExponent + log2Scale, -126f, 126f);
+
+            Vector4 anchor = block.GetVector("_RadialGlobal_RigidAnchorWS");
+            return new Vector3(anchor.x, anchor.y, anchor.z) + mantissa * Mathf.Pow(2f, exponent);
+        }
+
+        private static bool TryMapVector(in RadialSettings settings, Vector3 relative, out Vector3 mapped)
+        {
+            mapped = Vector3.zero;
+            if (!settings.TryMap(new double3(relative.x, relative.y, relative.z), out double3 value))
+            {
+                return false;
+            }
+
+            mapped = new Vector3((float)value.x, (float)value.y, (float)value.z);
+            return true;
+        }
+
+        private static void AssertApproximately(Vector3 actual, Vector3 expected, string message)
+        {
+            float tolerance = Mathf.Max(expected.magnitude * 1e-4f, 1e-4f);
+            Assert.That(Vector3.Distance(actual, expected), Is.LessThan(tolerance),
+                $"{message} actual={actual} expected={expected}");
+        }
+
+        /// <summary>ワープ対象になる MeshRenderer を1つ作ります。</summary>
+        private MeshRenderer CreateWarpTarget(Vector3 position, float scale)
+        {
+            Shader shader = Shader.Find("Omni/RadialGlobalLit");
+            Assert.That(shader, Is.Not.Null, "Omni/RadialGlobalLitシェーダーが見つかりません。");
+            m_SphereMaterial = new Material(shader);
+
+            m_TargetObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            m_TargetObject.transform.position = position;
+            m_TargetObject.transform.localScale = Vector3.one * scale;
+
+            MeshRenderer renderer = m_TargetObject.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = m_SphereMaterial;
+            return renderer;
+        }
+
+        /// <summary>剛体アンカーを指定し、1カメラ分の描画パラメータ配布を走らせます。</summary>
+        private RadialCamera ApplyRigidAnchor(MeshRenderer renderer)
+        {
+            m_CameraObject = new GameObject("Driver");
+            Camera camera = m_CameraObject.AddComponent<Camera>();
+            camera.orthographic = false;
+            RadialCamera driver = m_CameraObject.AddComponent<RadialCamera>();
+
+            RadialGlobalRenderSystem.SetRigidAnchorWarp(renderer, true);
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            return driver;
+        }
+
+        private static MaterialPropertyBlock ReadBlock(Renderer renderer)
+        {
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            return block;
+        }
+
+        private static string ReadProjectFile(string relativePath)
+        {
+            string full = Path.GetFullPath(relativePath);
+            Assert.IsTrue(File.Exists(full), $"{relativePath} が見つかりません。");
+            return File.ReadAllText(full);
+        }
+
+        private static Vector3 DecodeRelativePosition(Omni.RadialTransform result)
+        {
+            Vector3 mantissa = result.RelativePositionMantissa;
+            double scale = Math.Pow(2.0, result.RelativePositionExponent);
+            return new Vector3(
+                (float)(mantissa.x * scale), (float)(mantissa.y * scale), (float)(mantissa.z * scale));
+        }
+
+        private (Transform sphere, MeshRenderer labelRenderer) CreateLabeledSphere()
+        {
+            TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
+            Material labelMaterial = AssetDatabase.LoadAssetAtPath<Material>(LabelMaterialPath);
+            Assert.That(font, Is.Not.Null, $"テスト用フォントが見つかりません: {FontPath}");
+            Assert.That(labelMaterial, Is.Not.Null, $"テスト用ラベルマテリアルが見つかりません: {LabelMaterialPath}");
+
+            Shader sphereShader = Shader.Find("Omni/RadialGlobalLit");
+            Assert.That(sphereShader, Is.Not.Null, "Omni/RadialGlobalLitシェーダーが見つかりません。");
+            m_SphereMaterial = new Material(sphereShader);
+
+            m_Root = new GameObject("SphereLabelRigidAnchorTests Root");
+            m_Root.SetActive(false);
+            m_Root.AddComponent<LogicalTransform>();
+            Type generatorType = Type.GetType("LogicalCreateSphere, Assembly-CSharp") ??
+                throw new TypeLoadException("Assembly-CSharpにLogicalCreateSphereが見つかりません。");
+            Component generator = m_Root.AddComponent(generatorType);
+            SetField(generator, "Material", m_SphereMaterial);
+            SetField(generator, "Count", 1);
+            SetField(generator, "LabelFont", font);
+            SetField(generator, "LabelMaterial", labelMaterial);
+            m_Root.SetActive(true);
+
+            Assert.That(m_Root.transform.childCount, Is.EqualTo(1));
+            Transform sphere = m_Root.transform.GetChild(0);
+
+            // SphereLabelBillboardはAssembly-CSharpに属し、テストasmdefとの循環参照を避けるため
+            // 直接参照しません(CreateSphereTests.csと同じ理由でリフレクション経由に解決します)。
+            Type billboardType = Type.GetType("SphereLabelBillboard, Assembly-CSharp") ??
+                throw new TypeLoadException("Assembly-CSharpにSphereLabelBillboardが見つかりません。");
+            Component billboard = sphere.GetComponentInChildren(billboardType, true);
+            Assert.That(billboard, Is.Not.Null, "ラベルが生成されていません。");
+            MeshRenderer labelRenderer = billboard.GetComponent<MeshRenderer>();
+            Assert.That(labelRenderer, Is.Not.Null);
+
+            return (sphere, labelRenderer);
+        }
+
+        private static void SetField(Component generator, string fieldName, object value)
+        {
+            Type type = generator.GetType();
+            while (type != null)
+            {
+                FieldInfo field = type.GetField(
+                    fieldName, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                if (field != null)
+                {
+                    field.SetValue(generator, value);
+                    return;
+                }
+
+                type = type.BaseType;
+            }
+
+            throw new MissingFieldException(generator.GetType().FullName, fieldName);
+        }
+    }
+}

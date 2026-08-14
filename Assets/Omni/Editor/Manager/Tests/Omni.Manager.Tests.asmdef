@@ -8,7 +8,8 @@
         "Unity.Mathematics",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "Omni.Editor"
+        "Omni.Editor",
+        "Unity.TextMeshPro"
     ],
     "includePlatforms": [
         "Editor"

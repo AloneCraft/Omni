@@ -141,7 +141,10 @@ namespace Omni.Editor.Manager.Radial
         [HideInInspector] _RadialGlobal_RadialTransformBasisRow2(""_RadialGlobal_RadialTransformBasisRow2"", Vector) = (0, 0, 1, 0)
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow0(""_RadialGlobal_RadialTransformNormalRow0"", Vector) = (1, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow1(""_RadialGlobal_RadialTransformNormalRow1"", Vector) = (0, 1, 0, 0)
-        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2(""_RadialGlobal_RadialTransformNormalRow2"", Vector) = (0, 0, 1, 0)";
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2(""_RadialGlobal_RadialTransformNormalRow2"", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_UseRigidAnchor(""_RadialGlobal_UseRigidAnchor"", Float) = 0
+        [HideInInspector] _RadialGlobal_RigidAnchorWS(""_RadialGlobal_RigidAnchorWS"", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RigidAnchorLog2Scale(""_RadialGlobal_RigidAnchorLog2Scale"", Float) = 0";
 
         internal const string RadialTagName = "ScaleSpaceRadial";
         private const string RadialTag = "\"" + RadialTagName + "\" = \"True\"";

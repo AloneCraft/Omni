@@ -67,6 +67,12 @@ namespace ScaleSpace.Render
             Shader.PropertyToID("_RadialGlobal_RadialTransformNormalRow1");
         private static readonly int s_RadialTransformNormalRow2Id =
             Shader.PropertyToID("_RadialGlobal_RadialTransformNormalRow2");
+        private static readonly int s_UseRigidAnchorId =
+            Shader.PropertyToID("_RadialGlobal_UseRigidAnchor");
+        private static readonly int s_RigidAnchorWSId =
+            Shader.PropertyToID("_RadialGlobal_RigidAnchorWS");
+        private static readonly int s_RigidAnchorLog2ScaleId =
+            Shader.PropertyToID("_RadialGlobal_RigidAnchorLog2Scale");
 
         // ── カメラごとの前フレームのワープ中心（MotionVectors パス用） ──────────
         // STP/TAA などの時間的手法は「前フレームで画面のどこに居たか」を必要とします。
@@ -133,6 +139,11 @@ namespace ScaleSpace.Render
 
         // 収集から明示的に外す Renderer（SetWarpExcluded 参照）。
         private static readonly HashSet<Renderer> s_WarpExcluded = new HashSet<Renderer>();
+
+        // 剛体アンカーワープを使う Renderer（SetRigidAnchorWarp 参照）。
+        // s_WarpExcluded とは<b>排他</b>です。除外すると WriteCameraScopedRadialTransform が
+        // 走らず、剛体パラメータが一度も書かれません。
+        private static readonly HashSet<Renderer> s_RigidAnchor = new HashSet<Renderer>();
 
         // Radialマテリアルを使っていない（＝Unityレンダリング設定の）Renderer/Terrainの実座標
         // バウンズです。UpdateFarClipOverrideが、実距離のUnityコンテンツをGPUのFarClipで
@@ -362,6 +373,63 @@ namespace ScaleSpace.Render
             s_Dirty = true;
         }
 
+        /// <summary>
+        /// この Renderer を「アンカー1点だけ写像し、局所形状は剛体＋等方スケールで運ぶ」
+        /// 対象にします。
+        /// </summary>
+        /// <param name="renderer">対象。null は無視します。</param>
+        /// <param name="rigid">剛体アンカーにするなら true。</param>
+        /// <remarks>
+        /// <para>
+        /// <b>形が保存されるべき注釈（ラベル・UI・ギズモ）専用です。</b>実体へ使ってはいけません。
+        /// <c>RadialWarp</c> は非線形写像なので、per-vertex に任せると頂点ごとに圧縮率が変わって
+        /// 形が変わります。球のような実体ではその変形こそが見せたい絵ですが、文字は読めなくなります。
+        /// </para>
+        /// <para>
+        /// 崩れ量を決めるのはメッシュの絶対サイズではなく、ワープ中心から見た<b>距離比と立体角</b>です。
+        /// 半径方向の局所倍率は対数域で <c>S/(d*ln2)</c> なので d1〜d2 を跨ぐと比 <c>d2/d1</c> だけ
+        /// 厚みの縮み方が変わり、接線方向は実寸倍率 <c>mapped(d)/d</c> が d 依存なので広い立体角の
+        /// 平面は球殻へ曲がります。
+        /// </para>
+        /// <para>
+        /// これは順序の入れ替えではなく<b>近似</b>です（<c>warp(S*p) != S*warp(p)</c>）。アンカー点に
+        /// おける写像の線形化を局所形状全体へ適用しているだけなので、対象がアンカーから見て狭い
+        /// 距離比・立体角に収まっているときだけ妥当です。
+        /// </para>
+        /// <para>
+        /// <see cref="SetWarpExcluded"/> と<b>併用しないでください</b>。除外された Renderer は
+        /// <c>s_Targets</c> に載らず、剛体パラメータを書く経路
+        /// （<c>WriteCameraScopedRadialTransform</c>）自体が走りません。
+        /// </para>
+        /// <para>
+        /// ShaderGraph 経路は非対応です（<c>_RadialGlobal_UseRadialTransform</c> と同じ制約。
+        /// ShaderGraph は <c>ScaleSpaceRadialObjectToWarpedWorld</c> を経由しません）。
+        /// 手書き／パッチ済みシェーダーでは、CBUFFER 宣言が共有 include の
+        /// <c>RadialInject.hlsl</c> 側にあるため再パッチ不要で有効になります。
+        /// </para>
+        /// </remarks>
+        public static void SetRigidAnchorWarp(Renderer renderer, bool rigid)
+        {
+            if (renderer == null)
+            {
+                return;
+            }
+
+            if (rigid)
+            {
+                s_RigidAnchor.Add(renderer);
+                return;
+            }
+
+            s_RigidAnchor.Remove(renderer);
+        }
+
+        /// <summary>この Renderer が剛体アンカーワープ対象かを返します。</summary>
+        public static bool IsRigidAnchorWarp(Renderer renderer)
+        {
+            return renderer != null && s_RigidAnchor.Contains(renderer);
+        }
+
         /// <summary>対象一覧を次回カメラ描画時に再スキャンさせます。</summary>
         public static void MarkDirty()
         {
@@ -509,6 +577,10 @@ namespace ScaleSpace.Render
             // 引っかからなくなるだけで集合からは消えないため、放置すると比較表示を
             // 開き閉じするたびに無制限に増えます。
             s_WarpExcluded.RemoveWhere(static r => r == null);
+
+            // 剛体アンカー指定も同じ理由で掃除します。ラベルは球を再生成するたびに
+            // 作り直されるため、放置すると Count を変えるたびに集合が無制限に増えます。
+            s_RigidAnchor.RemoveWhere(static r => r == null);
 
             if (s_RadialShader == null)
             {
@@ -967,7 +1039,8 @@ namespace ScaleSpace.Render
                 else
                 {
                     WriteCameraScopedRadialTransform(
-                        s_Block, camera, source, in logicalContext, r.transform, identity);
+                        s_Block, camera, source, in logicalContext, r.transform, identity,
+                        s_RigidAnchor.Contains(r), warpCenter);
                 }
                 r.SetPropertyBlock(s_Block);
             }
@@ -991,8 +1064,10 @@ namespace ScaleSpace.Render
                 t.GetSplatMaterialPropertyBlock(s_Block);
                 WriteWarpParameters(s_Block, in parameters);
                 WriteSceneViewLogicalObjectParameters(s_Block, in logicalContext, t.transform);
+                // Terrain は地形そのもの（実体）なので剛体アンカーの対象外です。
                 WriteCameraScopedRadialTransform(
-                    s_Block, camera, source, in logicalContext, t.transform, identity);
+                    s_Block, camera, source, in logicalContext, t.transform, identity,
+                    rigidAnchor: false);
                 t.SetSplatMaterialPropertyBlock(s_Block);
                 if (!identity && t.drawTreesAndFoliage)
                 {
@@ -1419,7 +1494,9 @@ namespace ScaleSpace.Render
             in RadialWarpSource source,
             in SceneViewLogicalRenderContext logicalContext,
             Transform target,
-            bool identity)
+            bool identity,
+            bool rigidAnchor,
+            Vector3 warpCenter = default)
         {
             if (block == null || target == null || identity)
             {
@@ -1447,6 +1524,8 @@ namespace ScaleSpace.Render
             if (created)
             {
                 WriteRadialTransformParameters(block, in radialTransform);
+                WriteRigidAnchorParameters(
+                    block, in source, in radialTransform, rigidAnchor, warpCenter);
             }
             else
             {
@@ -1483,12 +1562,94 @@ namespace ScaleSpace.Render
             block.SetVector(s_RadialTransformNormalRow0Id, radialTransform.NormalRow0);
             block.SetVector(s_RadialTransformNormalRow1Id, radialTransform.NormalRow1);
             block.SetVector(s_RadialTransformNormalRow2Id, radialTransform.NormalRow2);
+
+            // 剛体アンカーは既定でOFF。ONにするのはWriteRigidAnchorParametersだけです。
+            // ここで毎回0を書かないと、前フレーム/前カメラで立てたフラグがMPBに居座り、
+            // 剛体指定を外したはずのRendererが剛体のまま描かれます。
+            block.SetFloat(s_UseRigidAnchorId, 0.0f);
+        }
+
+        /// <summary>
+        /// 剛体アンカーワープのパラメータをMPBへ書き込みます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// アンカーの基準には、必ずGPUへ配布したワープ中心（<c>_RadialGlobal_CameraPos</c>）
+        /// そのものを使います。<c>ResolveWarpCenterHiLo</c> は
+        /// <c>hi = driver.transform.position</c> / <c>lo = 0</c> を返すので両者は一致しますが、
+        /// ここで独自に中心を導出し直すと、将来hi/lo分割が変わったときに剛体側だけズレます。
+        /// </para>
+        /// <para>
+        /// 倍率は<see cref="RadialSettings.TryProject"/>が返す等方倍率のlog2として渡します。
+        /// 倍率そのものをfloatで渡してはいけません（View Scaleが2^173級になり得るのと同じ理由で
+        /// Infinityになります）。シェーダー側は<c>basisExponent + log2Scale</c>という指数の加算で
+        /// 合成するため、巨大スケール×極小倍率でも中間値が壊れません。
+        /// </para>
+        /// </remarks>
+        private static void WriteRigidAnchorParameters(
+            MaterialPropertyBlock block,
+            in RadialWarpSource source,
+            in RadialTransform radialTransform,
+            bool rigidAnchor,
+            Vector3 warpCenter)
+        {
+            if (!rigidAnchor || !source.HasDriver)
+            {
+                return;
+            }
+
+            // RelativePositionMantissa は RelativePositionExponent で正規化済みなので復元する。
+            double positionScale = Math.Pow(2.0, radialTransform.RelativePositionExponent);
+            Vector3 mantissa = radialTransform.RelativePositionMantissa;
+            double3 relative = new double3(mantissa.x, mantissa.y, mantissa.z) * positionScale;
+            if (!math.all(math.isfinite(relative)))
+            {
+                return;
+            }
+
+            // カーブはドライバから作る。WarpParameters.Log2ViewScale から ViewScale を復元すると
+            // 2^173級で Infinity になり、RadialSettings が既定値1.0へ丸めてしまう。
+            RadialSettings settings = RadialSettings.FromDriver(source.Driver);
+            if (!settings.TryProject(relative, out double3 mapped, out double scaleFactor) ||
+                !math.all(math.isfinite(mapped)) ||
+                double.IsNaN(scaleFactor) || double.IsInfinity(scaleFactor) || scaleFactor <= 0.0)
+            {
+                return;
+            }
+
+            var anchor = new Vector4(
+                warpCenter.x + (float)mapped.x,
+                warpCenter.y + (float)mapped.y,
+                warpCenter.z + (float)mapped.z,
+                0.0f);
+            float log2Scale = (float)(Math.Log(scaleFactor) * InverseNaturalLogOfTwo);
+            if (!IsFinite(anchor) || !float.IsFinite(log2Scale))
+            {
+                return;
+            }
+
+            block.SetFloat(s_UseRigidAnchorId, 1.0f);
+            block.SetVector(s_RigidAnchorWSId, anchor);
+            block.SetFloat(s_RigidAnchorLog2ScaleId, log2Scale);
+        }
+
+        private const double InverseNaturalLogOfTwo = 1.4426950408889634;
+
+        private static bool IsFinite(Vector4 value)
+        {
+            return float.IsFinite(value.x) && float.IsFinite(value.y) &&
+                float.IsFinite(value.z) && float.IsFinite(value.w);
         }
 
         /// <summary>MPBから一時RadialTransformの使用フラグを解除します。</summary>
+        /// <remarks>
+        /// 剛体アンカーは<c>_RadialGlobal_RadialTransform*</c>のサブモードなので、ここで
+        /// 一緒に解除します。片方だけ残すと、恒等化したカメラで剛体指定が居座ります。
+        /// </remarks>
         public static void ClearRadialTransformParameters(MaterialPropertyBlock block)
         {
             block?.SetFloat(s_UseRadialTransformId, 0.0f);
+            block?.SetFloat(s_UseRigidAnchorId, 0.0f);
         }
         private static bool SupportsLogicalRadialMaterial(Material[] materials)
         {
