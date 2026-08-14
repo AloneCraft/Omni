@@ -5,6 +5,7 @@
         "Omni.Manager",
         "Omni.Converter",
         "Radial.Runtime",
+        "Unity.Mathematics",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "Omni.Editor"

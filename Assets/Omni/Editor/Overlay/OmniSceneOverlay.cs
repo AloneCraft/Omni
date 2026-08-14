@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Omni.Core;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.SceneViewLogical;
@@ -51,6 +52,9 @@ namespace Omni.Editor.Overlay
         internal const string ComparisonUnavailableLabelName = "omni-comparison-unavailable";
         internal const string OrthoLogGridToggleName = "omni-ortho-log-grid";
         internal const string OrthoLogGridDataTypeFieldName = "omni-ortho-log-grid-data-type";
+        internal const string LogicalCoordinateFieldName = "omni-coordinate-logical";
+        private static readonly char[] LogicalCoordinateSeparators = { ',', ' ', '\t', '(', ')' };
+        internal const string GridFollowsCameraToggleName = "omni-grid-follows-camera";
         internal const string GridScaleFieldName = "omni-grid-scale";
         internal const string GridXAxisColorFieldName = "omni-grid-x-axis-color";
         internal const string GridYAxisColorFieldName = "omni-grid-y-axis-color";
@@ -166,10 +170,21 @@ namespace Omni.Editor.Overlay
 
             var unityLabel = new Label { name = "omni-coordinate-unity" };
             var originLabel = new Label { name = "omni-coordinate-origin" };
-            var logicalLabel = new Label { name = "omni-coordinate-logical" };
+            var logicalField = new TextField("Logical")
+            {
+                name = LogicalCoordinateFieldName,
+                isDelayed = true,
+                tooltip = "Scene ViewカメラのLogical座標です。\n" +
+                    "x, y, z を入力してEnterを押すと、その位置へカメラを移動します。"
+            };
             root.Add(unityLabel);
             root.Add(originLabel);
-            root.Add(logicalLabel);
+            root.Add(logicalField);
+
+            // 編集中に定期更新で入力が上書きされると打ち直しになるため、フォーカス中は同期を止める。
+            bool editing = false;
+            logicalField.RegisterCallback<FocusInEvent>(_ => editing = true);
+            logicalField.RegisterCallback<FocusOutEvent>(_ => editing = false);
 
             void Refresh()
             {
@@ -184,14 +199,98 @@ namespace Omni.Editor.Overlay
                     new double3(unity.x, unity.y, unity.z));
                 unityLabel.text = $"Unity: ({unity.x:F2}, {unity.y:F2}, {unity.z:F2})";
                 originLabel.text = $"Origin: ({origin.x:F2}, {origin.y:F2}, {origin.z:F2})";
-                logicalLabel.text = $"Logical: ({logical.x:F2}, {logical.y:F2}, {logical.z:F2})";
+                if (!editing)
+                {
+                    logicalField.SetValueWithoutNotify(FormatLogicalCoordinate(logical));
+                }
             }
+
+            logicalField.RegisterValueChangedCallback(change =>
+            {
+                if (TryParseLogicalCoordinate(change.newValue, out double3 target))
+                {
+                    TryMoveSceneViewCameraToLogical(sceneView, target);
+                }
+
+                // 解釈できた場合は実際に移動できた座標へ、できなかった場合は現在値へ戻す。
+                editing = false;
+                Refresh();
+            });
 
             Refresh();
             IVisualElementScheduledItem tick = root.schedule.Execute(Refresh).Every(250);
             root.RegisterCallback<DetachFromPanelEvent>(_ => tick.Pause());
             root.RegisterCallback<AttachToPanelEvent>(_ => tick.Resume());
             return root;
+        }
+
+        /// <summary>Logical座標を入力欄へ表示する文字列に整えます。</summary>
+        internal static string FormatLogicalCoordinate(double3 value)
+        {
+            return string.Format(
+                CultureInfo.InvariantCulture, "{0:F2}, {1:F2}, {2:F2}", value.x, value.y, value.z);
+        }
+
+        /// <summary>
+        /// 入力されたLogical座標を解釈します。
+        /// カンマ・空白・括弧を区切りとして扱うため、表示された文字列をそのまま編集できます。
+        /// </summary>
+        internal static bool TryParseLogicalCoordinate(string text, out double3 value)
+        {
+            value = double3.zero;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return false;
+            }
+
+            string[] parts = text.Split(
+                LogicalCoordinateSeparators, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 3)
+            {
+                return false;
+            }
+
+            var parsed = new double[3];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!double.TryParse(
+                        parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double component) ||
+                    !double.IsFinite(component))
+                {
+                    return false;
+                }
+
+                parsed[i] = component;
+            }
+
+            value = new double3(parsed[0], parsed[1], parsed[2]);
+            return true;
+        }
+
+        /// <summary>
+        /// Scene ViewカメラをそのLogical座標へ移動します。
+        /// SceneViewはpivotとrotationからカメラ位置を再計算するため、pivot側を書き換えます。
+        /// </summary>
+        private static bool TryMoveSceneViewCameraToLogical(SceneView sceneView, double3 logical)
+        {
+            if (sceneView == null)
+            {
+                return false;
+            }
+
+            double3 unity = LogicalFloatOrigin.LogicalToUnity(logical);
+            if (!double.IsFinite(unity.x) || !double.IsFinite(unity.y) || !double.IsFinite(unity.z) ||
+                Math.Abs(unity.x) > float.MaxValue || Math.Abs(unity.y) > float.MaxValue ||
+                Math.Abs(unity.z) > float.MaxValue)
+            {
+                return false;
+            }
+
+            var position = new Vector3((float)unity.x, (float)unity.y, (float)unity.z);
+            sceneView.pivot =
+                position + (sceneView.rotation * new Vector3(0.0f, 0.0f, sceneView.cameraDistance));
+            sceneView.Repaint();
+            return true;
         }
 
         /// <summary>
@@ -292,6 +391,14 @@ namespace Omni.Editor.Overlay
                 name = ConnectionWireToggleName,
                 value = state.ConnectionWireEnabled,
                 tooltip = "ONで、Standard側とRadial側の頂点同士を接続線で表示します。"
+            };
+            var gridFollowsCameraToggle = new Toggle("グリッドをカメラ追従")
+            {
+                name = GridFollowsCameraToggleName,
+                value = state.GridFollowsCamera,
+                tooltip = "OFFで、格子の3平面を原点(X=0/Y=0/Z=0)に固定します。\n" +
+                    "ONで、3平面をカメラ位置の格子刻みへスナップして追従させます。\n" +
+                    "原点から遠く離れても画面に格子が残ります。"
             };
             int maximumGridScaleExponent = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
             var gridScaleField = new SliderInt(
@@ -446,6 +553,7 @@ namespace Omni.Editor.Overlay
             root.Add(standardDisplayModeField);
             root.Add(radialDisplayModeField);
             root.Add(connectionWireToggle);
+            root.Add(gridFollowsCameraToggle);
             root.Add(gridScaleField);
             root.Add(gridXAxisColorField);
             root.Add(gridYAxisColorField);
@@ -468,6 +576,7 @@ namespace Omni.Editor.Overlay
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
+                    gridFollowsCameraToggle.SetValueWithoutNotify(state.GridFollowsCamera);
                     int gridMaximum = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
                     gridScaleField.highValue = gridMaximum;
                     gridScaleField.SetValueWithoutNotify(Mathf.Clamp(state.GridScaleExponent, -4, gridMaximum));
@@ -517,6 +626,13 @@ namespace Omni.Editor.Overlay
                 if (!isRefreshing)
                 {
                     controller.SetConnectionWireEnabled(change.newValue);
+                }
+            });
+            gridFollowsCameraToggle.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetGridFollowsCamera(change.newValue);
                 }
             });
             gridScaleField.RegisterValueChangedCallback(change =>

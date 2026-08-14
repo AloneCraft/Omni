@@ -89,6 +89,13 @@ namespace Omni.Editor.Overlay
             State.ConnectionWireEnabled = value;
         }
 
+        /// <summary>固定グリッドの3平面を原点に置くか、カメラへ追従させるかを設定します。</summary>
+        internal void SetGridFollowsCamera(bool value)
+        {
+            if (m_IsDisposed) return;
+            State.GridFollowsCamera = value;
+        }
+
         /// <summary>標準・対数Scene Viewで共有する固定グリッド基準スケールを設定します。</summary>
         internal void SetGridScaleExponent(int value)
         {

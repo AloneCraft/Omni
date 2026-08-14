@@ -34,6 +34,7 @@ namespace Omni.Editor.SceneViewLogical
         private const float OccludedOverlayAlpha = 0.5f;
 
         private static readonly float[] GridSteps = { 1.0f, 10.0f, 100.0f, 1000.0f };
+        private static readonly Vector2[] SpacingSamplePoints = new Vector2[5];
         private static readonly List<Renderer> HiddenRenderers = new();
         private static readonly int[,] BoundaryEdges =
         {
@@ -299,12 +300,13 @@ namespace Omni.Editor.SceneViewLogical
             Color xColor = GetGridAxisColor(state, 0);
             Color yColor = GetGridAxisColor(state, 1);
             Color zColor = GetGridAxisColor(state, 2);
+            bool followCamera = state != null && state.GridFollowsCamera;
             LogicalScalar tierScale = baseScale;
             for (int tier = 0; tier < 4; tier++)
             {
                 float width = GetFixedGridTierWidth(tier);
                 DrawGridTier(sceneView, cameraPosition, negativeLimit, limit, tierScale, tier, width,
-                    xColor, yColor, zColor);
+                    xColor, yColor, zColor, followCamera);
                 if (tier < 3 && !TryMultiplyByTen(tierScale, out tierScale))
                 {
                     break;
@@ -379,14 +381,15 @@ namespace Omni.Editor.SceneViewLogical
             float width,
             Color xColor,
             Color yColor,
-            Color zColor)
+            Color zColor,
+            bool followCamera)
         {
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 0, 1, 2, xColor);
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 1, 0, 2, yColor);
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 0, 2, 1, xColor);
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 2, 0, 1, zColor);
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 1, 2, 0, yColor);
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 2, 1, 0, zColor);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 0, 1, 2, xColor, followCamera);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 1, 0, 2, yColor, followCamera);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 0, 2, 1, xColor, followCamera);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 2, 0, 1, zColor, followCamera);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 1, 2, 0, yColor, followCamera);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 2, 1, 0, zColor, followCamera);
         }
 
         /// <summary>
@@ -404,10 +407,12 @@ namespace Omni.Editor.SceneViewLogical
             int directionAxis,
             int coordinateAxis,
             int fixedAxis,
-            Color color)
+            Color color,
+            bool followCamera)
         {
             if (!TryGetCameraCoordinate(cameraPosition, coordinateAxis, out LogicalScalar cameraCoordinate) ||
-                !TryGetGridIndex(cameraCoordinate, step, out double centerIndex))
+                !TryGetGridIndex(cameraCoordinate, step, out double centerIndex) ||
+                !TryGetGridPlaneCoordinate(cameraPosition, fixedAxis, step, followCamera, out LogicalScalar planeCoordinate))
             {
                 return;
             }
@@ -421,11 +426,17 @@ namespace Omni.Editor.SceneViewLogical
                     directionAxis,
                     coordinateAxis,
                     fixedAxis,
+                    planeCoordinate,
                     center,
                     adjacent,
                     out float pixelSpacing))
             {
                 lineStride = CalculateGridLineStride(pixelSpacing);
+            }
+
+            if (IsGridTierCoveredByCoarserTier(tier, lineStride))
+            {
+                return;
             }
 
             const int halfCount = (MaximumGridLinesPerAxis - 1) / 2;
@@ -434,14 +445,9 @@ namespace Omni.Editor.SceneViewLogical
                 int candidateCount = distance == 0 ? 1 : 2;
                 for (int candidate = 0; candidate < candidateCount; candidate++)
                 {
-                    int offset = distance == 0 ? 0 : candidate == 0 ? distance : -distance;
-                    if (!ShouldDrawGridLineOffset(offset, lineStride))
-                    {
-                        continue;
-                    }
-
-                    double index = centerIndex + offset;
-                    if (tier < 3 && index % 10 == 0)
+                    int ordinal = distance == 0 ? 0 : candidate == 0 ? distance : -distance;
+                    double index = GetGridLineIndex(centerIndex, ordinal, lineStride);
+                    if (ShouldSkipCoarserTierGridLine(tier, lineStride, index))
                     {
                         continue;
                     }
@@ -458,6 +464,7 @@ namespace Omni.Editor.SceneViewLogical
                             coordinateAxis,
                             coordinate,
                             fixedAxis,
+                            planeCoordinate,
                             out LogicalPosition3 start,
                             out LogicalPosition3 end))
                     {
@@ -490,12 +497,30 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// 中心からのオフセットがlineStride間引きの対象として残るかを判定します。
-        /// offset自体を基準にすることで、正負のオフセットを対称・等間隔に間引きます。
+        /// 中心から数えたordinal番目の格子線の索引を返します。
+        /// 間引き幅を索引の刻みに掛けるため、間引くほど被覆範囲が広がり画面全体を保てます。
         /// </summary>
-        internal static bool ShouldDrawGridLineOffset(int offset, int lineStride)
+        internal static double GetGridLineIndex(double centerIndex, int ordinal, int lineStride)
         {
-            return offset % lineStride == 0;
+            return centerIndex + ((double)ordinal * lineStride);
+        }
+
+        /// <summary>
+        /// 間引き幅が10倍以上になった階層は、線の位置が上位階層と完全に一致します。
+        /// 二重描画を避けるため、その階層は描かず上位階層へ委ねます。
+        /// </summary>
+        internal static bool IsGridTierCoveredByCoarserTier(int tier, int lineStride)
+        {
+            return tier < FixedGridTierCount - 1 && lineStride % 10 == 0;
+        }
+
+        /// <summary>
+        /// 上位階層が同じ線を描く場合に限り、重複を避けて下位階層の線を省きます。
+        /// 間引き中の省略は不等間隔を生むため、等間隔を保てる間引き無しのときだけ省きます。
+        /// </summary>
+        internal static bool ShouldSkipCoarserTierGridLine(int tier, int lineStride, double index)
+        {
+            return tier < FixedGridTierCount - 1 && lineStride == 1 && index % 10.0 == 0.0;
         }
         /// <summary>
         /// 隣接する2本の無限格子線を共通投影し、画面中央付近での間隔を求めます。
@@ -507,16 +532,17 @@ namespace Omni.Editor.SceneViewLogical
             int directionAxis,
             int coordinateAxis,
             int fixedAxis,
+            in LogicalScalar planeCoordinate,
             in LogicalScalar firstCoordinate,
             in LogicalScalar secondCoordinate,
             out float spacing)
         {
             spacing = 0.0f;
             if (!TryCreateCameraLocalLogicalLine(
-                    cameraPosition, directionAxis, coordinateAxis, firstCoordinate, fixedAxis,
+                    cameraPosition, directionAxis, coordinateAxis, firstCoordinate, fixedAxis, planeCoordinate,
                     out LogicalPosition3 firstStart, out LogicalPosition3 firstEnd) ||
                 !TryCreateCameraLocalLogicalLine(
-                    cameraPosition, directionAxis, coordinateAxis, secondCoordinate, fixedAxis,
+                    cameraPosition, directionAxis, coordinateAxis, secondCoordinate, fixedAxis, planeCoordinate,
                     out LogicalPosition3 secondStart, out LogicalPosition3 secondEnd))
             {
                 return false;
@@ -533,7 +559,11 @@ namespace Omni.Editor.SceneViewLogical
                        guiRect, firstA, firstB, secondA, secondB, out spacing);
         }
 
-        /// <summary>2本の画面直線について、画面中央に最も近い点同士の距離を返します。</summary>
+        /// <summary>
+        /// 2本の画面直線が最も広く見える位置での間隔を返します。
+        /// 透視投影では2線が消失点へ収束するため、画面中央だけで測ると間隔が0へ潰れます。
+        /// 消失点から最も遠い四隅も含めて測り、最大値を採ることで過剰な間引きを防ぎます。
+        /// </summary>
         internal static bool TryGetProjectedLineSpacing(
             Rect guiRect,
             Vector2 firstA,
@@ -543,14 +573,36 @@ namespace Omni.Editor.SceneViewLogical
             out float spacing)
         {
             spacing = 0.0f;
-            if (!TryGetClosestPointOnInfiniteLine(firstA, firstB, guiRect.center, out Vector2 first) ||
-                !TryGetClosestPointOnInfiniteLine(secondA, secondB, guiRect.center, out Vector2 second))
+            SpacingSamplePoints[0] = guiRect.center;
+            SpacingSamplePoints[1] = new Vector2(guiRect.xMin, guiRect.yMin);
+            SpacingSamplePoints[2] = new Vector2(guiRect.xMax, guiRect.yMin);
+            SpacingSamplePoints[3] = new Vector2(guiRect.xMin, guiRect.yMax);
+            SpacingSamplePoints[4] = new Vector2(guiRect.xMax, guiRect.yMax);
+
+            bool measured = false;
+            for (int i = 0; i < SpacingSamplePoints.Length; i++)
             {
-                return false;
+                Vector2 sample = SpacingSamplePoints[i];
+                if (!TryGetClosestPointOnInfiniteLine(firstA, firstB, sample, out Vector2 first) ||
+                    !TryGetClosestPointOnInfiniteLine(secondA, secondB, sample, out Vector2 second))
+                {
+                    continue;
+                }
+
+                float candidate = Vector2.Distance(first, second);
+                if (!float.IsFinite(candidate))
+                {
+                    continue;
+                }
+
+                if (!measured || candidate > spacing)
+                {
+                    spacing = candidate;
+                    measured = true;
+                }
             }
 
-            spacing = Vector2.Distance(first, second);
-            return float.IsFinite(spacing);
+            return measured;
         }
 
         private static bool TryGetClosestPointOnInfiniteLine(
@@ -629,6 +681,21 @@ namespace Omni.Editor.SceneViewLogical
             out LogicalPosition3 start,
             out LogicalPosition3 end)
         {
+            return TryCreateCameraLocalLogicalLine(
+                cameraPosition, directionAxis, coordinateAxis, coordinateValue, fixedAxis,
+                LogicalScalar.Zero, out start, out end);
+        }
+
+        internal static bool TryCreateCameraLocalLogicalLine(
+            in LogicalPosition3 cameraPosition,
+            int directionAxis,
+            int coordinateAxis,
+            in LogicalScalar coordinateValue,
+            int fixedAxis,
+            in LogicalScalar fixedValue,
+            out LogicalPosition3 start,
+            out LogicalPosition3 end)
+        {
             start = LogicalPosition3.Zero;
             end = LogicalPosition3.Zero;
             if (!TryGetCameraCoordinate(cameraPosition, directionAxis, out LogicalScalar directionValue))
@@ -645,12 +712,34 @@ namespace Omni.Editor.SceneViewLogical
             start = CreateLogicalPoint(
                 directionAxis, directionValue,
                 coordinateAxis, coordinateValue,
-                fixedAxis, LogicalScalar.Zero);
+                fixedAxis, fixedValue);
             end = CreateLogicalPoint(
                 directionAxis, nextDirection,
                 coordinateAxis, coordinateValue,
-                fixedAxis, LogicalScalar.Zero);
+                fixedAxis, fixedValue);
             return true;
+        }
+
+        /// <summary>
+        /// 格子平面を置く固定軸座標を返します。
+        /// カメラ追従時は格子刻みへスナップし、平面がカメラ周辺から離れないようにします。
+        /// </summary>
+        internal static bool TryGetGridPlaneCoordinate(
+            in LogicalPosition3 cameraPosition,
+            int fixedAxis,
+            in LogicalScalar step,
+            bool followCamera,
+            out LogicalScalar planeCoordinate)
+        {
+            planeCoordinate = LogicalScalar.Zero;
+            if (!followCamera)
+            {
+                return true;
+            }
+
+            return TryGetCameraCoordinate(cameraPosition, fixedAxis, out LogicalScalar cameraCoordinate) &&
+                TryGetGridIndex(cameraCoordinate, step, out double planeIndex) &&
+                TryCreateGridCoordinate(planeIndex, step, out planeCoordinate);
         }
 
         private static LogicalPosition3 CreateLogicalPoint(
@@ -818,7 +907,8 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// 有限端点の位置に依存せず、ワールド直線を前方半球の代表2点として投影します。
+        /// 有限端点の位置に依存せず、ワールド直線を消失点まで含めて画面矩形へ投影します。
+        /// 遠方を有限距離で打ち切らないため、線は無限遠まで連続して描かれます。
         /// 線がカメラを通る場合は投影が点へ退化するため、画面上の線分としては描画しません。
         /// </summary>
         internal static bool TryProjectInfiniteLineIgnoringClipPlanes(
@@ -845,66 +935,15 @@ namespace Omni.Editor.SceneViewLogical
                 return false;
             }
 
-            const double minimumDepth = 0.001;
-            const double distantDepth = 10000.0;
-            double startDepth = -cameraA.z;
-            double depthSlope = -direction.z;
-            Vector3 sampleA;
-            Vector3 sampleB;
-            if (Math.Abs(depthSlope) > 1.0e-8)
-            {
-                if (!TryCreateCameraLineSample(
-                        cameraA,
-                        direction,
-                        (minimumDepth - startDepth) / depthSlope,
-                        out sampleA) ||
-                    !TryCreateCameraLineSample(
-                        cameraA,
-                        direction,
-                        (distantDepth - startDepth) / depthSlope,
-                        out sampleB))
-                {
-                    return false;
-                }
-            }
-            else
-            {
-                if (startDepth <= 0.0001)
-                {
-                    return false;
-                }
-
-                if (!TryCreateCameraLineSample(cameraA, direction, -4096.0, out sampleA) ||
-                    !TryCreateCameraLineSample(cameraA, direction, 4096.0, out sampleB))
-                {
-                    return false;
-                }
-            }
-
-            depthA = -sampleA.z;
-            depthB = -sampleB.z;
-            if (depthA <= 0.0001f || depthB <= 0.0001f ||
-                !TryProjectCameraSpacePointIgnoringClipPlanes(projection, guiRect, sampleA, out guiA) ||
-                !TryProjectCameraSpacePointIgnoringClipPlanes(projection, guiRect, sampleB, out guiB) ||
-                (guiA - guiB).sqrMagnitude <= 0.000001f)
-            {
-                return false;
-            }
-
-            return true;
-        }
-
-        private static bool TryCreateCameraLineSample(
-            Vector3 point,
-            Vector3 direction,
-            double parameter,
-            out Vector3 sample)
-        {
-            sample = new Vector3(
-                (float)(point.x + (direction.x * parameter)),
-                (float)(point.y + (direction.y * parameter)),
-                (float)(point.z + (direction.z * parameter)));
-            return IsFinite(sample);
+            return TryProjectInfiniteCameraLineToRect(
+                projection,
+                guiRect,
+                new double3(cameraA.x, cameraA.y, cameraA.z),
+                new double3(direction.x, direction.y, direction.z),
+                out guiA,
+                out guiB,
+                out depthA,
+                out depthB);
         }
 
         /// <summary>
@@ -1295,14 +1334,276 @@ namespace Omni.Editor.SceneViewLogical
 
         private static bool TryProjectInfiniteCameraLineDouble(Matrix4x4 projection, Rect guiRect, double3 cameraA, double3 cameraB, out Vector2 guiA, out Vector2 guiB, out float depthA, out float depthB)
         {
-            guiA = Vector2.zero; guiB = Vector2.zero; depthA = 0.0f; depthB = 0.0f; double3 direction = cameraB - cameraA;
-            if (!double.IsFinite(direction.x) || !double.IsFinite(direction.y) || !double.IsFinite(direction.z) || math.lengthsq(direction) <= double.Epsilon) return false;
-            const double minimumDepth = 0.001; const double distantDepth = 10000.0; double startDepth = -cameraA.z; double slope = -direction.z; double3 sampleA; double3 sampleB;
-            if (Math.Abs(slope) > 1.0e-12) { sampleA = cameraA + direction * ((minimumDepth - startDepth) / slope); sampleB = cameraA + direction * ((distantDepth - startDepth) / slope); }
-            else { if (startDepth <= 0.0001) return false; sampleA = cameraA - direction * 4096.0; sampleB = cameraA + direction * 4096.0; }
-            double aDepth = -sampleA.z; double bDepth = -sampleB.z;
-            if (!double.IsFinite(aDepth) || !double.IsFinite(bDepth) || aDepth <= 0.0001 || bDepth <= 0.0001 || !TryProjectCameraSpacePointDouble(projection, guiRect, sampleA, out guiA) || !TryProjectCameraSpacePointDouble(projection, guiRect, sampleB, out guiB) || (guiA - guiB).sqrMagnitude <= 0.000001f) return false;
-            depthA = aDepth >= float.MaxValue ? float.MaxValue : (float)aDepth; depthB = bDepth >= float.MaxValue ? float.MaxValue : (float)bDepth; return true;
+            return TryProjectInfiniteCameraLineToRect(
+                projection, guiRect, cameraA, cameraB - cameraA, out guiA, out guiB, out depthA, out depthB);
+        }
+
+        /// <summary>
+        /// カメラ空間の無限直線を、消失点から手前へ伸びる画面上の半直線として解き、画面矩形へクリップします。
+        /// 遠方を有限距離で打ち切らないため、格子線を無限遠まで途切れず描けます。
+        /// </summary>
+        private static bool TryProjectInfiniteCameraLineToRect(
+            Matrix4x4 projection,
+            Rect guiRect,
+            double3 cameraA,
+            double3 direction,
+            out Vector2 guiA,
+            out Vector2 guiB,
+            out float depthA,
+            out float depthB)
+        {
+            guiA = Vector2.zero;
+            guiB = Vector2.zero;
+            depthA = 0.0f;
+            depthB = 0.0f;
+            if (!IsFiniteDouble3(cameraA) || !IsFiniteDouble3(direction) ||
+                math.lengthsq(direction) <= double.Epsilon ||
+                guiRect.width <= 0.0f || guiRect.height <= 0.0f)
+            {
+                return false;
+            }
+
+            const double minimumDepth = 0.001;
+            double startDepth = -cameraA.z;
+            double slope = -direction.z;
+            if (Math.Abs(slope) <= 1.0e-12)
+            {
+                return TryProjectDepthConstantCameraLine(
+                    projection, guiRect, cameraA, direction, startDepth, minimumDepth,
+                    out guiA, out guiB, out depthA, out depthB);
+            }
+
+            if (slope < 0.0)
+            {
+                direction = -direction;
+                slope = -slope;
+            }
+
+            if (!TryGetVanishingGuiPoint(projection, guiRect, direction, out double2 vanishing))
+            {
+                return false;
+            }
+
+            double sampleDepth;
+            if (startDepth > minimumDepth)
+            {
+                sampleDepth = startDepth;
+            }
+            else
+            {
+                sampleDepth = minimumDepth;
+            }
+
+            double3 sample = cameraA + (direction * ((sampleDepth - startDepth) / slope));
+            if (!TryGetCameraSpaceGuiPoint(projection, guiRect, sample, out double2 sampleGui))
+            {
+                return false;
+            }
+
+            double2 offset = sampleGui - vanishing;
+            double offsetLength = math.length(offset);
+            if (!double.IsFinite(offsetLength) || offsetLength <= 1.0e-9)
+            {
+                return false;
+            }
+
+            double2 rayDirection = offset / offsetLength;
+            if (!TryClipParameterizedLineToRect(
+                    guiRect, vanishing, rayDirection, 0.0, double.PositiveInfinity,
+                    out double enter, out double exit))
+            {
+                return false;
+            }
+
+            double depthScale = sampleDepth * offsetLength;
+            guiA = ToGuiPoint(vanishing + (rayDirection * enter));
+            guiB = ToGuiPoint(vanishing + (rayDirection * exit));
+            depthA = ToRayDepth(depthScale, enter);
+            depthB = ToRayDepth(depthScale, exit);
+            return IsFinite(guiA) && IsFinite(guiB) && (guiA - guiB).sqrMagnitude > 0.000001f;
+        }
+
+        /// <summary>
+        /// 像平面と平行で消失点を持たない直線を、一定深度の画面直線として矩形へクリップします。
+        /// </summary>
+        private static bool TryProjectDepthConstantCameraLine(
+            Matrix4x4 projection,
+            Rect guiRect,
+            double3 cameraA,
+            double3 direction,
+            double startDepth,
+            double minimumDepth,
+            out Vector2 guiA,
+            out Vector2 guiB,
+            out float depthA,
+            out float depthB)
+        {
+            guiA = Vector2.zero;
+            guiB = Vector2.zero;
+            depthA = 0.0f;
+            depthB = 0.0f;
+            if (startDepth <= minimumDepth ||
+                !TryGetCameraSpaceGuiPoint(projection, guiRect, cameraA, out double2 first) ||
+                !TryGetCameraSpaceGuiPoint(projection, guiRect, cameraA + direction, out double2 second))
+            {
+                return false;
+            }
+
+            double2 offset = second - first;
+            double offsetLength = math.length(offset);
+            if (!double.IsFinite(offsetLength) || offsetLength <= 1.0e-9)
+            {
+                return false;
+            }
+
+            double2 lineDirection = offset / offsetLength;
+            if (!TryClipParameterizedLineToRect(
+                    guiRect, first, lineDirection, double.NegativeInfinity, double.PositiveInfinity,
+                    out double enter, out double exit))
+            {
+                return false;
+            }
+
+            guiA = ToGuiPoint(first + (lineDirection * enter));
+            guiB = ToGuiPoint(first + (lineDirection * exit));
+            if (startDepth >= float.MaxValue)
+            {
+                depthA = float.MaxValue;
+            }
+            else
+            {
+                depthA = (float)startDepth;
+            }
+
+            depthB = depthA;
+            return IsFinite(guiA) && IsFinite(guiB) && (guiA - guiB).sqrMagnitude > 0.000001f;
+        }
+
+        /// <summary>方向ベクトルを無限遠点として投影し、画面上の消失点を求めます。</summary>
+        private static bool TryGetVanishingGuiPoint(
+            Matrix4x4 projection, Rect guiRect, double3 direction, out double2 gui)
+        {
+            double x = (projection.m00 * direction.x) + (projection.m01 * direction.y) + (projection.m02 * direction.z);
+            double y = (projection.m10 * direction.x) + (projection.m11 * direction.y) + (projection.m12 * direction.z);
+            double w = (projection.m30 * direction.x) + (projection.m31 * direction.y) + (projection.m32 * direction.z);
+            return TryGetClipGuiPoint(guiRect, x, y, w, out gui);
+        }
+
+        private static bool TryGetCameraSpaceGuiPoint(
+            Matrix4x4 projection, Rect guiRect, double3 cameraPoint, out double2 gui)
+        {
+            double x = (projection.m00 * cameraPoint.x) + (projection.m01 * cameraPoint.y) + (projection.m02 * cameraPoint.z) + projection.m03;
+            double y = (projection.m10 * cameraPoint.x) + (projection.m11 * cameraPoint.y) + (projection.m12 * cameraPoint.z) + projection.m13;
+            double w = (projection.m30 * cameraPoint.x) + (projection.m31 * cameraPoint.y) + (projection.m32 * cameraPoint.z) + projection.m33;
+            return TryGetClipGuiPoint(guiRect, x, y, w, out gui);
+        }
+
+        private static bool TryGetClipGuiPoint(Rect guiRect, double x, double y, double w, out double2 gui)
+        {
+            gui = double2.zero;
+            if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(w) || w <= 1.0e-9)
+            {
+                return false;
+            }
+
+            double screenX = guiRect.xMin + (((x / w) + 1.0) * 0.5 * guiRect.width);
+            double screenY = guiRect.yMin + ((1.0 - (((y / w) + 1.0) * 0.5)) * guiRect.height);
+            if (!double.IsFinite(screenX) || !double.IsFinite(screenY))
+            {
+                return false;
+            }
+
+            gui = new double2(screenX, screenY);
+            return true;
+        }
+
+        /// <summary>
+        /// 原点と方向で表した直線を画面矩形へクリップし、可視区間の媒介変数を返します。
+        /// 端点を持たないため、消失点まで伸びる半直線でも打ち切らずに扱えます。
+        /// </summary>
+        internal static bool TryClipParameterizedLineToRect(
+            Rect rect,
+            double2 origin,
+            double2 direction,
+            double minimumParameter,
+            double maximumParameter,
+            out double enter,
+            out double exit)
+        {
+            enter = minimumParameter;
+            exit = maximumParameter;
+            if (!TryClipParameterAgainstSlab(-direction.x, origin.x - rect.xMin, ref enter, ref exit) ||
+                !TryClipParameterAgainstSlab(direction.x, rect.xMax - origin.x, ref enter, ref exit) ||
+                !TryClipParameterAgainstSlab(-direction.y, origin.y - rect.yMin, ref enter, ref exit) ||
+                !TryClipParameterAgainstSlab(direction.y, rect.yMax - origin.y, ref enter, ref exit))
+            {
+                return false;
+            }
+
+            return double.IsFinite(enter) && double.IsFinite(exit) && exit > enter;
+        }
+
+        private static bool TryClipParameterAgainstSlab(double p, double q, ref double enter, ref double exit)
+        {
+            if (Math.Abs(p) <= 1.0e-12)
+            {
+                return q >= 0.0;
+            }
+
+            double r = q / p;
+            if (p < 0.0)
+            {
+                if (r > exit)
+                {
+                    return false;
+                }
+
+                if (r > enter)
+                {
+                    enter = r;
+                }
+            }
+            else
+            {
+                if (r < enter)
+                {
+                    return false;
+                }
+
+                if (r < exit)
+                {
+                    exit = r;
+                }
+            }
+
+            return true;
+        }
+
+        private static Vector2 ToGuiPoint(double2 point)
+        {
+            return new Vector2((float)point.x, (float)point.y);
+        }
+
+        /// <summary>消失点からの画面距離に反比例するビュー深度を返します。</summary>
+        private static float ToRayDepth(double depthScale, double rayParameter)
+        {
+            if (rayParameter <= 0.0)
+            {
+                return float.MaxValue;
+            }
+
+            double depth = depthScale / rayParameter;
+            if (!double.IsFinite(depth) || depth >= float.MaxValue)
+            {
+                return float.MaxValue;
+            }
+
+            return (float)depth;
+        }
+
+        private static bool IsFiniteDouble3(double3 value)
+        {
+            return double.IsFinite(value.x) && double.IsFinite(value.y) && double.IsFinite(value.z);
         }
 
         private static bool TryProjectCameraSpacePointDouble(Matrix4x4 projection, Rect guiRect, double3 cameraPoint, out Vector2 gui)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
+using Unity.Mathematics;
 using UnityEngine;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewLogical;
@@ -110,40 +111,95 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ShouldDrawGridLineOffset_ThinsSymmetricallyAroundCenter()
+        public void GetGridLineIndex_ThinsSymmetricallyAndWidensCoverage()
         {
             {
-                //lineStride=1のときは間引きなし
-                for (int offset = -6; offset <= 6; offset++)
-                {
-                    Assert.That(OmniEditorSpatialBoundary.ShouldDrawGridLineOffset(offset, 1), Is.True);
-                }
+                //間引き無しでは中心から1刻みで対称に並ぶ
+                Assert.That(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, 0, 1), Is.EqualTo(70.0));
+                Assert.That(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, 3, 1), Is.EqualTo(73.0));
+                Assert.That(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, -3, 1), Is.EqualTo(67.0));
             }
             {
-                //lineStride=2のとき、正負対称・等間隔に残る
-                var kept = new List<int>();
-                for (int offset = -6; offset <= 6; offset++)
+                //間引き幅は刻みに掛かるため、線の本数を保ったまま被覆範囲が広がる
+                var indices = new List<double>();
+                for (int ordinal = -3; ordinal <= 3; ordinal++)
                 {
-                    if (OmniEditorSpatialBoundary.ShouldDrawGridLineOffset(offset, 2))
-                    {
-                        kept.Add(offset);
-                    }
+                    indices.Add(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, ordinal, 3));
                 }
 
-                Assert.That(kept, Is.EqualTo(new[] { -6, -4, -2, 0, 2, 4, 6 }));
+                Assert.That(indices, Is.EqualTo(new[] { 61.0, 64.0, 67.0, 70.0, 73.0, 76.0, 79.0 }));
             }
             {
-                //lineStride=3のとき、正負対称・等間隔に残る
-                var kept = new List<int>();
-                for (int offset = -6; offset <= 6; offset++)
-                {
-                    if (OmniEditorSpatialBoundary.ShouldDrawGridLineOffset(offset, 3))
-                    {
-                        kept.Add(offset);
-                    }
-                }
+                //間引き幅が飽和しても、1本だけ残らず等間隔で画面全体を覆う
+                Assert.That(
+                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, 100, 201), Is.EqualTo(20100.0));
+                Assert.That(
+                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, -100, 201), Is.EqualTo(-20100.0));
+            }
+        }
 
-                Assert.That(kept, Is.EqualTo(new[] { -6, -3, 0, 3, 6 }));
+        [Test]
+        public void GridTierDeduplication_KeepsThinnedLinesEvenlySpaced()
+        {
+            {
+                //間引き幅が10倍以上なら線位置が上位階層と完全に一致するので階層ごと委ねる
+                Assert.That(OmniEditorSpatialBoundary.IsGridTierCoveredByCoarserTier(0, 10), Is.True);
+                Assert.That(OmniEditorSpatialBoundary.IsGridTierCoveredByCoarserTier(0, 1), Is.False);
+                Assert.That(OmniEditorSpatialBoundary.IsGridTierCoveredByCoarserTier(0, 3), Is.False);
+            }
+            {
+                //最上位階層には委ね先が無いので、間引き幅に関わらず自分で描く
+                Assert.That(OmniEditorSpatialBoundary.IsGridTierCoveredByCoarserTier(3, 10), Is.False);
+            }
+            {
+                //間引き無しのときだけ、上位階層と重なる10の倍数を省いて等間隔を保つ
+                Assert.That(
+                    OmniEditorSpatialBoundary.ShouldSkipCoarserTierGridLine(0, 1, 70.0), Is.True);
+                Assert.That(
+                    OmniEditorSpatialBoundary.ShouldSkipCoarserTierGridLine(0, 1, 71.0), Is.False);
+                Assert.That(
+                    OmniEditorSpatialBoundary.ShouldSkipCoarserTierGridLine(3, 1, 70.0), Is.False);
+            }
+            {
+                //間引き中の省略は不等間隔を生むため行わない
+                Assert.That(
+                    OmniEditorSpatialBoundary.ShouldSkipCoarserTierGridLine(0, 2, 70.0), Is.False);
+                Assert.That(
+                    OmniEditorSpatialBoundary.ShouldSkipCoarserTierGridLine(0, 5, 70.0), Is.False);
+            }
+        }
+
+        [Test]
+        public void TryClipParameterizedLineToRect_KeepsInfiniteLinesWithoutTruncation()
+        {
+            var rect = new Rect(0.0f, 0.0f, 100.0f, 100.0f);
+            {
+                //矩形内を起点にした半直線は、進行方向の辺まで伸びる
+                bool clipped = OmniEditorSpatialBoundary.TryClipParameterizedLineToRect(
+                    rect, new double2(50.0, 50.0), new double2(1.0, 0.0),
+                    0.0, double.PositiveInfinity, out double enter, out double exit);
+
+                Assert.That(clipped, Is.True);
+                Assert.That(enter, Is.EqualTo(0.0).Within(1.0e-9));
+                Assert.That(exit, Is.EqualTo(50.0).Within(1.0e-9));
+            }
+            {
+                //端点を持たない直線でも、矩形と交わる区間が有限値として求まる
+                bool clipped = OmniEditorSpatialBoundary.TryClipParameterizedLineToRect(
+                    rect, new double2(50.0, 50.0), new double2(0.0, 1.0),
+                    double.NegativeInfinity, double.PositiveInfinity, out double enter, out double exit);
+
+                Assert.That(clipped, Is.True);
+                Assert.That(enter, Is.EqualTo(-50.0).Within(1.0e-9));
+                Assert.That(exit, Is.EqualTo(50.0).Within(1.0e-9));
+            }
+            {
+                //矩形から外れる向きの半直線は描画対象にならない
+                bool clipped = OmniEditorSpatialBoundary.TryClipParameterizedLineToRect(
+                    rect, new double2(-10.0, 50.0), new double2(-1.0, 0.0),
+                    0.0, double.PositiveInfinity, out _, out _);
+
+                Assert.That(clipped, Is.False);
             }
         }
 
@@ -160,6 +216,24 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(measured, Is.True);
             Assert.That(spacing, Is.EqualTo(40.0f).Within(0.0001f));
+        }
+
+        [Test]
+        public void ProjectedLineSpacing_DoesNotCollapseAtTheVanishingPoint()
+        {
+            //地平線を向くと2本の格子線は画面中央の消失点へ収束する。
+            //中央だけで測ると間隔が0へ潰れ、間引き幅が飽和して線が1本しか残らなくなる。
+            var guiRect = new Rect(0.0f, 0.0f, 100.0f, 100.0f);
+            bool measured = OmniEditorSpatialBoundary.TryGetProjectedLineSpacing(
+                guiRect,
+                new Vector2(50.0f, 50.0f),
+                new Vector2(0.0f, 100.0f),
+                new Vector2(50.0f, 50.0f),
+                new Vector2(100.0f, 100.0f),
+                out float spacing);
+
+            Assert.That(measured, Is.True);
+            Assert.That(spacing, Is.GreaterThan(40.0f));
         }
         [Test]
         public void GridCameraPosition_UsesOnlyTheSceneViewPhysicalPosition()
