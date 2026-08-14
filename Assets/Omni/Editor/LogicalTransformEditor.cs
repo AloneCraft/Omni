@@ -21,6 +21,10 @@ namespace Omni.Editor
     /// Rotationは向きの精度要件がPosition/Scaleほど厳しくないため、
     /// 標準の<see cref="EditorGUILayout.Vector3Field(string, Vector3)"/>(float精度)をそのまま使います。
     /// </para>
+    /// <para>
+    /// Position/ScaleのX/Y/Zラベルは、<see cref="LogicalScalarDragHandle"/>により標準Transformと
+    /// 同じ「ラベルをドラッグして値をスクラブ」操作にも対応しています。
+    /// </para>
     /// </summary>
     [CustomEditor(typeof(LogicalTransform))]
     [CanEditMultipleObjects]
@@ -139,6 +143,7 @@ namespace Omni.Editor
         {
             LogicalVector3 first = getter(logicalTransforms[0]);
             LogicalScalar[] shown = { first.X, first.Y, first.Z };
+            LogicalScalar[] dragStart = { first.X, first.Y, first.Z };
             bool[] mixed = new bool[3];
             for (int i = 1; i < logicalTransforms.Length; i++)
             {
@@ -153,15 +158,29 @@ namespace Omni.Editor
             string[] axisLabels = { "X", "Y", "Z" };
             float axisWidth = fieldsRect.width / 3f;
             bool[] changed = new bool[3];
+            bool[] isDragChange = new bool[3];
 
             float savedLabelWidth = EditorGUIUtility.labelWidth;
             int savedIndentLevel = EditorGUI.indentLevel;
             EditorGUI.indentLevel = 0;
+            const float axisLabelWidth = 13f;
             for (int axis = 0; axis < 3; axis++)
             {
                 var axisRect = new Rect(
                     fieldsRect.x + (axisWidth * axis), fieldsRect.y, axisWidth, fieldsRect.height);
-                EditorGUIUtility.labelWidth = 13f;
+
+                // ラベルのドラッグスクラブは、テキストフィールドより先に処理する
+                // （先にMouseDownを消費し、ラベルクリックがテキスト編集モードへ入るのを防ぐ）。
+                // 複数選択時は、標準Transformと同様「ドラッグ＝先頭オブジェクト基準の相対差分」
+                // として扱う（テキスト入力＝全対象への絶対値上書きとは別モード）。
+                if (LogicalScalarDragHandle.TryHandleDrag(axisRect, axisLabelWidth, shown[axis], out LogicalScalar dragged))
+                {
+                    shown[axis] = dragged;
+                    changed[axis] = true;
+                    isDragChange[axis] = true;
+                }
+
+                EditorGUIUtility.labelWidth = axisLabelWidth;
                 EditorGUI.showMixedValue = mixed[axis];
                 EditorGUI.BeginChangeCheck();
                 string text = EditorGUI.DelayedTextField(
@@ -171,6 +190,7 @@ namespace Omni.Editor
                 {
                     shown[axis] = parsed;
                     changed[axis] = true;
+                    isDragChange[axis] = false;
                 }
             }
 
@@ -182,14 +202,32 @@ namespace Omni.Editor
                 return;
             }
 
+            LogicalScalar ApplyAxis(int axis, LogicalScalar currentValue)
+            {
+                if (!changed[axis])
+                {
+                    return currentValue;
+                }
+
+                if (!isDragChange[axis])
+                {
+                    return shown[axis];
+                }
+
+                double delta = shown[axis].ToDouble() - dragStart[axis].ToDouble();
+                return LogicalScalar.TryFromDouble(currentValue.ToDouble() + delta, out LogicalScalar next)
+                    ? next
+                    : currentValue;
+            }
+
             Undo.RecordObjects(logicalTransforms, undoName);
             for (int i = 0; i < logicalTransforms.Length; i++)
             {
                 LogicalVector3 current = getter(logicalTransforms[i]);
                 var next = new LogicalVector3(
-                    changed[0] ? shown[0] : current.X,
-                    changed[1] ? shown[1] : current.Y,
-                    changed[2] ? shown[2] : current.Z);
+                    ApplyAxis(0, current.X),
+                    ApplyAxis(1, current.Y),
+                    ApplyAxis(2, current.Z));
                 setter(logicalTransforms[i], next);
                 logicalTransforms[i].SyncUnityTransform();
                 EditorUtility.SetDirty(logicalTransforms[i]);
@@ -247,12 +285,20 @@ namespace Omni.Editor
             int savedIndentLevel = EditorGUI.indentLevel;
             EditorGUI.indentLevel = 0;
 
+            const float axisLabelWidth = 13f;
             for (int i = 0; i < 3; i++)
             {
                 var axisRect = new Rect(
                     fieldsRect.x + (axisWidth * i), fieldsRect.y, axisWidth, fieldsRect.height);
 
-                EditorGUIUtility.labelWidth = 13f;
+                // ラベル("X"/"Y"/"Z")のドラッグスクラブは、テキストフィールドより先に処理する
+                // （先にMouseDownを消費し、ラベルクリックがテキスト編集モードへ入るのを防ぐ）。
+                if (LogicalScalarDragHandle.TryHandleDrag(axisRect, axisLabelWidth, components[i], out LogicalScalar dragged))
+                {
+                    components[i] = dragged;
+                }
+
+                EditorGUIUtility.labelWidth = axisLabelWidth;
                 string text = EditorGUI.DelayedTextField(
                     axisRect, axisLabels[i], components[i].ToExactString());
 
