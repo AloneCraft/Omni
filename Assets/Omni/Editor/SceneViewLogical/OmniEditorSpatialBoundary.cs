@@ -262,7 +262,11 @@ namespace Omni.Editor.SceneViewLogical
             SceneViewLogicalRenderContext context = radial
                 ? SceneViewLogicalViewportController.ResolveRenderContext(sceneView.camera)
                 : SceneViewLogicalRenderContext.None;
-            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height);
+            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
+            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
+            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
+            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
+            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
             LogicalPosition3 radialCameraPosition = LogicalPosition3.Zero;
             if (radial && !TryResolveRadialCameraPosition(sceneView, context, out radialCameraPosition))
             {
@@ -733,7 +737,11 @@ namespace Omni.Editor.SceneViewLogical
                 return false;
             }
 
-            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height);
+            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
+            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
+            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
+            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
+            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
             return TryProjectLogicalInfiniteLine(
                        sceneView, cameraPosition, firstStart, firstEnd,
                        out Vector2 firstA, out Vector2 firstB, out _, out _) &&
@@ -1318,7 +1326,11 @@ namespace Omni.Editor.SceneViewLogical
         private static void DrawFixedAxisLabels(SceneView sceneView, in LogicalPosition3 cameraPosition, in LogicalScalar negativeLimit, in LogicalScalar limit, in LogicalScalar step)
         {
             const int halfCount = (MaximumGridLinesPerAxis - 1) / 2;
-            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height);
+            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
+            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
+            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
+            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
+            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
             for (int axis = 0; axis < 3; axis++)
             {
                 if (!TryGetCameraCoordinate(cameraPosition, axis, out LogicalScalar cameraCoordinate) || !TryGetGridIndex(cameraCoordinate, step, out double centerIndex)) continue;
@@ -1440,7 +1452,7 @@ namespace Omni.Editor.SceneViewLogical
         private static bool TryProjectLogicalPoint(SceneView sceneView, in LogicalPosition3 cameraPosition, in LogicalPosition3 logical, out Vector2 gui, out float depth)
         {
             gui = Vector2.zero; depth = 0.0f;
-            if (sceneView == null || sceneView.camera == null || !TryGetLogicalCameraDelta(logical, cameraPosition, out double3 delta) || !TryTransformCameraRelativePoint(sceneView.camera.worldToCameraMatrix, delta, out double3 cameraPoint) || !TryProjectCameraSpacePointDouble(sceneView.camera.projectionMatrix, new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height), cameraPoint, out gui)) return false;
+            if (sceneView == null || sceneView.camera == null || !TryGetLogicalCameraDelta(logical, cameraPosition, out double3 delta) || !TryTransformCameraRelativePoint(sceneView.camera.worldToCameraMatrix, delta, out double3 cameraPoint) || !TryProjectCameraSpacePointDouble(sceneView.camera.projectionMatrix, new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight), cameraPoint, out gui)) return false;
             double logicalDepth = -cameraPoint.z;
             if (!double.IsFinite(logicalDepth) || logicalDepth <= 0.0001) return false;
             depth = logicalDepth >= float.MaxValue ? float.MaxValue : (float)logicalDepth; return true;
@@ -1463,7 +1475,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             DrawGuiSegment(
-                new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height),
+                new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight),
                 guiA, guiB, depthA, depthB, color, width, applyOcclusion);
         }
 
@@ -1494,7 +1506,7 @@ namespace Omni.Editor.SceneViewLogical
 
             return TryProjectInfiniteCameraLineDouble(
                 sceneView.camera.projectionMatrix,
-                new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height),
+                new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight),
                 cameraStart,
                 cameraEnd,
                 out guiA,
@@ -1811,7 +1823,11 @@ namespace Omni.Editor.SceneViewLogical
             float width,
             bool applyOcclusion)
         {
-            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height);
+            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
+            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
+            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
+            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
+            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
             if (!TryProjectInfiniteLineIgnoringClipPlanes(
                     sceneView.camera.worldToCameraMatrix,
                     sceneView.camera.projectionMatrix,
@@ -1840,7 +1856,11 @@ namespace Omni.Editor.SceneViewLogical
             float width,
             bool applyOcclusion)
         {
-            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height);
+            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
+            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
+            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
+            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
+            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
             if (!TryProjectWorldSegment(
                     sceneView.camera, guiRect, worldA, worldB,
                     out Vector2 guiA, out Vector2 guiB, out float depthA, out float depthB))
@@ -2055,7 +2075,11 @@ namespace Omni.Editor.SceneViewLogical
 
         private static void DrawProjectedLabel(SceneView sceneView, Vector3 world, string text, Color color)
         {
-            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height);
+            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
+            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
+            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
+            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
+            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
             if (TryProjectWorldPoint(sceneView.camera, guiRect, world, out Vector2 gui, out float depth))
             {
                 DrawGuiLabel(guiRect, gui, depth, text, color);
@@ -2158,7 +2182,11 @@ namespace Omni.Editor.SceneViewLogical
 
         private static void DrawAxisEndpoint(SceneView sceneView, Vector3 world, Color color)
         {
-            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.position.width, sceneView.position.height);
+            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
+            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
+            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
+            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
+            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
             if (TryProjectWorldPoint(sceneView.camera, guiRect, world, out Vector2 gui, out float depth))
             {
                 DrawHollowCircle(gui, depth, color);
