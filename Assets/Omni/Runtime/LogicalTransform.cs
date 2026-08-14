@@ -1233,7 +1233,10 @@ namespace Omni
 
             // リベースは次に発火するまでUnity Transformを更新しません。
             // 無効だった間に論理値やOriginが変わっていた場合に備え、有効化時点で一度同期します（D6）。
-            SyncUnityTransform();
+            // Undo/Redoやプレハブ適用等、setterを経由せず論理値が直接書き換わった直後の再同期
+            // でもあるため、既存Transformとの不一致は想定内としてCheckSingleWriterInvariantの
+            // 対象外にします（不一致自体はUndo等が原因であり、他の書き手の存在を意味しません）。
+            SyncUnityTransform(checkInvariant: false);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -1363,7 +1366,10 @@ namespace Omni
 
             // Inspectorでの論理値編集をSceneビューへ即座に反映します（D6）。
             // 通常はリベース時にしか同期しないため、これが無いと編集結果が見た目に出ません。
-            SyncUnityTransform();
+            // OnValidateはInspector編集・Undo/Redo・プレハブ適用等、setterを経由せず論理値が
+            // 直接書き換わった直後にも呼ばれるため、既存Transformとの不一致は想定内として
+            // CheckSingleWriterInvariantの対象外にします（このコメント冒頭の通り）。
+            SyncUnityTransform(checkInvariant: false);
         }
 
         private void OnDestroy()
