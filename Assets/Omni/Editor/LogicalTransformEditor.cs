@@ -77,6 +77,33 @@ namespace Omni.Editor
                 "Scale Logical Transforms");
         }
 
+        /// <summary>
+        /// <paramref name="logicalTransform"/>と、<see cref="LogicalTransform.SyncUnityTransform()"/>
+        /// が書き込む先の実際のUnity<see cref="Transform"/>を、同じUndoグループへまとめて記録します。
+        /// Transform側もここで記録しないと、UndoでLogicalTransformの論理値だけが戻り、
+        /// SyncUnityTransformが書いたTransformの変更はUndo管理外のまま残るため、
+        /// Undoしてもシーンのdirty(*)表示が消えません。
+        /// </summary>
+        private static void RecordUndo(LogicalTransform logicalTransform, string name)
+        {
+            Undo.RecordObjects(new UnityEngine.Object[] { logicalTransform, logicalTransform.transform }, name);
+        }
+
+        /// <summary>
+        /// <see cref="RecordUndo(LogicalTransform, string)"/>の複数選択版です。
+        /// </summary>
+        private static void RecordUndo(LogicalTransform[] logicalTransforms, string name)
+        {
+            var targets = new UnityEngine.Object[logicalTransforms.Length * 2];
+            for (int i = 0; i < logicalTransforms.Length; i++)
+            {
+                targets[i * 2] = logicalTransforms[i];
+                targets[(i * 2) + 1] = logicalTransforms[i].transform;
+            }
+
+            Undo.RecordObjects(targets, name);
+        }
+
         private static void DrawPosition(LogicalTransform logicalTransform)
         {
             LogicalVector3 position = logicalTransform.ExactLocalPosition;
@@ -85,10 +112,9 @@ namespace Omni.Editor
             LogicalVector3 newPosition = DrawExactVector3Row("Position", position);
             if (EditorGUI.EndChangeCheck())
             {
-                Undo.RecordObject(logicalTransform, "Move Logical Transform");
+                RecordUndo(logicalTransform, "Move Logical Transform");
                 logicalTransform.ExactLocalPosition = newPosition;
                 logicalTransform.SyncUnityTransform();
-                EditorUtility.SetDirty(logicalTransform);
             }
         }
 
@@ -112,10 +138,9 @@ namespace Omni.Editor
                     return;
                 }
 
-                Undo.RecordObject(logicalTransform, "Rotate Logical Transform");
+                RecordUndo(logicalTransform, "Rotate Logical Transform");
                 logicalTransform.ExactLocalRotation = newRotation;
                 logicalTransform.SyncUnityTransform();
-                EditorUtility.SetDirty(logicalTransform);
             }
         }
 
@@ -127,10 +152,9 @@ namespace Omni.Editor
             LogicalVector3 newScaleVector = DrawExactVector3Row("Scale", scale);
             if (EditorGUI.EndChangeCheck())
             {
-                Undo.RecordObject(logicalTransform, "Scale Logical Transform");
+                RecordUndo(logicalTransform, "Scale Logical Transform");
                 logicalTransform.ExactLocalScale = newScaleVector;
                 logicalTransform.SyncUnityTransform();
-                EditorUtility.SetDirty(logicalTransform);
             }
         }
 
@@ -220,7 +244,7 @@ namespace Omni.Editor
                     : currentValue;
             }
 
-            Undo.RecordObjects(logicalTransforms, undoName);
+            RecordUndo(logicalTransforms, undoName);
             for (int i = 0; i < logicalTransforms.Length; i++)
             {
                 LogicalVector3 current = getter(logicalTransforms[i]);
@@ -230,7 +254,6 @@ namespace Omni.Editor
                     ApplyAxis(2, current.Z));
                 setter(logicalTransforms[i], next);
                 logicalTransforms[i].SyncUnityTransform();
-                EditorUtility.SetDirty(logicalTransforms[i]);
             }
         }
 
@@ -259,12 +282,11 @@ namespace Omni.Editor
                 return;
             }
 
-            Undo.RecordObjects(logicalTransforms, "Rotate Logical Transforms");
+            RecordUndo(logicalTransforms, "Rotate Logical Transforms");
             for (int i = 0; i < logicalTransforms.Length; i++)
             {
                 logicalTransforms[i].ExactLocalRotation = rotation;
                 logicalTransforms[i].SyncUnityTransform();
-                EditorUtility.SetDirty(logicalTransforms[i]);
             }
         }
 

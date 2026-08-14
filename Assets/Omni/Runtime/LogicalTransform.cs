@@ -791,10 +791,21 @@ namespace Omni
             }
 #endif
 
-            transform.SetLocalPositionAndRotation(localPosition, localRotation);
-            transform.localScale = localScale;
+            // 値が既に一致していれば書きません。Transformはネイティブオブジェクトなので、
+            // 同じ値を書いてもシーンがdirtyになります。OnValidateとOnEnableはUndo/Redoの直後にも
+            // 呼ばれるため、無条件に書くとUndoがせっかく戻した未保存フラグを立て直してしまいます。
+            if (transform.localPosition != localPosition ||
+                transform.localRotation != localRotation ||
+                transform.localScale != localScale)
+            {
+                transform.SetLocalPositionAndRotation(localPosition, localRotation);
+                transform.localScale = localScale;
+            }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // 書き込みを省いた場合も必ず記録します。m_LastWritten*は非シリアライズのためUndoでは
+            // 巻き戻らず、古いままだとUpdate()の監視が「Sceneビューでドラッグされた」と誤認して
+            // CaptureFromTransformを呼び、固定小数点の論理値をfloat精度へ落としてしまいます。
             RecordWrittenPose();
 #endif
         }
@@ -1760,9 +1771,18 @@ namespace Omni
         private void SanitizeSerializedValues()
         {
             LogicalQuaternion rotation = ExactRotation;
-            ExactRotation = LogicalQuaternion.TryNormalize(rotation, out LogicalQuaternion normalizedRotation)
-                ? normalizedRotation
-                : LogicalQuaternion.Identity;
+            LogicalQuaternion sanitized =
+                LogicalQuaternion.TryNormalize(rotation, out LogicalQuaternion normalizedRotation)
+                    ? normalizedRotation
+                    : LogicalQuaternion.Identity;
+
+            // 既に正規化済みなら書きません。setterはlimb配列を毎回作り直してキャッシュも失効させるため、
+            // OnValidate（Undo/Redoでも呼ばれます）のたびに、Undoが復元したばかりの配列を
+            // 無意味に置き換えてしまいます。
+            if (!sanitized.Equals(rotation))
+            {
+                ExactRotation = sanitized;
+            }
         }
 
         private bool TryGetWorldLogicalExactInternal(
