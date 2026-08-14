@@ -62,6 +62,9 @@ namespace Omni.Editor.Overlay
         internal const string GridXAxisStrengthFieldName = "omni-grid-x-axis-strength";
         internal const string GridYAxisStrengthFieldName = "omni-grid-y-axis-strength";
         internal const string GridZAxisStrengthFieldName = "omni-grid-z-axis-strength";
+        internal const string GridShowPlaneXZToggleName = "omni-grid-show-plane-xz";
+        internal const string GridShowPlaneXYToggleName = "omni-grid-show-plane-xy";
+        internal const string GridShowPlaneYZToggleName = "omni-grid-show-plane-yz";
 
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
@@ -409,49 +412,68 @@ namespace Omni.Editor.Overlay
                 name = GridScaleFieldName,
                 value = Mathf.Clamp(state.GridScaleExponent, -4, maximumGridScaleExponent),
                 showInputField = true,
-                tooltip = "標準・対数で共有する基準Sです。S/10S/100S/1000Sを1〜4pxで描画します。"
+                tooltip = "標準・対数で共有する基準の格子間隔です。\n" +
+                    "ここから画面上の見かけ間隔に応じて2の冪（1/2/4/8…倍）で間引きます。"
             };
-            var gridXAxisColorField = new ColorField("X方向グリッド色")
+            var gridShowPlaneYZToggle = new Toggle("YZ平面を表示")
+            {
+                name = GridShowPlaneYZToggleName,
+                value = state.GridShowPlaneYZ,
+                tooltip = "X=一定の平面（法線がX軸）の格子です。X軸色で描きます。"
+            };
+            var gridShowPlaneXZToggle = new Toggle("XZ平面を表示")
+            {
+                name = GridShowPlaneXZToggleName,
+                value = state.GridShowPlaneXZ,
+                tooltip = "Y=一定の平面（法線がY軸）の格子です。Y軸色で描きます。"
+            };
+            var gridShowPlaneXYToggle = new Toggle("XY平面を表示")
+            {
+                name = GridShowPlaneXYToggleName,
+                value = state.GridShowPlaneXY,
+                tooltip = "Z=一定の平面（法線がZ軸）の格子です。Z軸色で描きます。"
+            };
+            var gridXAxisColorField = new ColorField("YZ平面グリッド色 (X軸)")
             {
                 name = GridXAxisColorFieldName,
                 value = state.GridXAxisColor,
                 showEyeDropper = true,
-                tooltip = "X軸と平行なグリッド線の色です。"
+                tooltip = "YZ平面の格子色です。平面の法線がX軸なのでX軸色を使います。"
             };
-            var gridYAxisColorField = new ColorField("Y方向グリッド色")
+            var gridYAxisColorField = new ColorField("XZ平面グリッド色 (Y軸)")
             {
                 name = GridYAxisColorFieldName,
                 value = state.GridYAxisColor,
                 showEyeDropper = true,
-                tooltip = "Y軸と平行なグリッド線の色です。"
+                tooltip = "XZ平面の格子色です。平面の法線がY軸なのでY軸色を使います。"
             };
-            var gridZAxisColorField = new ColorField("Z方向グリッド色")
+            var gridZAxisColorField = new ColorField("XY平面グリッド色 (Z軸)")
             {
                 name = GridZAxisColorFieldName,
                 value = state.GridZAxisColor,
                 showEyeDropper = true,
-                tooltip = "Z軸と平行なグリッド線の色です。"
+                tooltip = "XY平面の格子色です。平面の法線がZ軸なのでZ軸色を使います。"
             };
-            var gridXAxisStrengthField = new Slider("X方向グリッド強さ", 0.0f, 1.0f)
+            var gridXAxisStrengthField = new Slider("YZ平面グリッド強さ", 0.0f, 1.0f)
             {
                 name = GridXAxisStrengthFieldName,
                 value = state.GridXAxisStrength,
                 showInputField = true,
-                tooltip = "X軸と平行なグリッド線の不透明度です。"
+                tooltip = "YZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
             };
-            var gridYAxisStrengthField = new Slider("Y方向グリッド強さ", 0.0f, 1.0f)
+            var gridYAxisStrengthField = new Slider("XZ平面グリッド強さ", 0.0f, 1.0f)
             {
                 name = GridYAxisStrengthFieldName,
                 value = state.GridYAxisStrength,
                 showInputField = true,
-                tooltip = "Y軸と平行なグリッド線の不透明度です。"
+                tooltip = "XZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
             };
-            var gridZAxisStrengthField = new Slider("Z方向グリッド強さ", 0.0f, 1.0f)
+            var gridZAxisStrengthField = new Slider("XY平面グリッド強さ", 0.0f, 1.0f)
             {
                 name = GridZAxisStrengthFieldName,
                 value = state.GridZAxisStrength,
                 showInputField = true,
-                tooltip = "Z軸と平行なグリッド線の不透明度です。"
+                tooltip = "XY平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
             };
             var comparisonUnavailableLabel = new Label
             {
@@ -555,6 +577,9 @@ namespace Omni.Editor.Overlay
             root.Add(connectionWireToggle);
             root.Add(gridFollowsCameraToggle);
             root.Add(gridScaleField);
+            root.Add(gridShowPlaneYZToggle);
+            root.Add(gridShowPlaneXZToggle);
+            root.Add(gridShowPlaneXYToggle);
             root.Add(gridXAxisColorField);
             root.Add(gridYAxisColorField);
             root.Add(gridZAxisColorField);
@@ -580,6 +605,9 @@ namespace Omni.Editor.Overlay
                     int gridMaximum = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
                     gridScaleField.highValue = gridMaximum;
                     gridScaleField.SetValueWithoutNotify(Mathf.Clamp(state.GridScaleExponent, -4, gridMaximum));
+                    gridShowPlaneYZToggle.SetValueWithoutNotify(state.GridShowPlaneYZ);
+                    gridShowPlaneXZToggle.SetValueWithoutNotify(state.GridShowPlaneXZ);
+                    gridShowPlaneXYToggle.SetValueWithoutNotify(state.GridShowPlaneXY);
                     gridXAxisColorField.SetValueWithoutNotify(state.GridXAxisColor);
                     gridYAxisColorField.SetValueWithoutNotify(state.GridYAxisColor);
                     gridZAxisColorField.SetValueWithoutNotify(state.GridZAxisColor);
@@ -640,6 +668,27 @@ namespace Omni.Editor.Overlay
                 if (!isRefreshing)
                 {
                     controller.SetGridScaleExponent(change.newValue);
+                }
+            });
+            gridShowPlaneYZToggle.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetGridShowPlaneYZ(change.newValue);
+                }
+            });
+            gridShowPlaneXZToggle.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetGridShowPlaneXZ(change.newValue);
+                }
+            });
+            gridShowPlaneXYToggle.RegisterValueChangedCallback(change =>
+            {
+                if (!isRefreshing)
+                {
+                    controller.SetGridShowPlaneXY(change.newValue);
                 }
             });
             gridXAxisColorField.RegisterValueChangedCallback(change =>

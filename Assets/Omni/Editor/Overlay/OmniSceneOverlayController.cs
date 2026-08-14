@@ -96,6 +96,27 @@ namespace Omni.Editor.Overlay
             State.GridFollowsCamera = value;
         }
 
+        /// <summary>YZ平面（法線がX軸）の格子を描くかどうかを設定します。</summary>
+        internal void SetGridShowPlaneYZ(bool value)
+        {
+            if (m_IsDisposed) return;
+            State.GridShowPlaneYZ = value;
+        }
+
+        /// <summary>XZ平面（法線がY軸）の格子を描くかどうかを設定します。</summary>
+        internal void SetGridShowPlaneXZ(bool value)
+        {
+            if (m_IsDisposed) return;
+            State.GridShowPlaneXZ = value;
+        }
+
+        /// <summary>XY平面（法線がZ軸）の格子を描くかどうかを設定します。</summary>
+        internal void SetGridShowPlaneXY(bool value)
+        {
+            if (m_IsDisposed) return;
+            State.GridShowPlaneXY = value;
+        }
+
         /// <summary>標準・対数Scene Viewで共有する固定グリッド基準スケールを設定します。</summary>
         internal void SetGridScaleExponent(int value)
         {

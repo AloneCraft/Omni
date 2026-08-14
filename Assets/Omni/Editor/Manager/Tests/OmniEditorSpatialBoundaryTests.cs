@@ -31,15 +31,55 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void GridColors_MatchTheirLineDirections()
+        public void GridColors_MatchTheirPlanes()
         {
-            Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0),
-                Is.EqualTo(Color.red));
-            Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1),
-                Is.EqualTo(Color.green));
-            Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(2),
-                Is.EqualTo(new Color(0.0f, 0.45f, 1.0f, 1.0f)));
-            Assert.That(OmniEditorSpatialBoundary.DefaultGridStrength, Is.EqualTo(0.22f));
+            {
+                //軸色そのものはUnity慣習どおり
+                Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0),
+                    Is.EqualTo(Color.red));
+                Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1),
+                    Is.EqualTo(Color.green));
+                Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(2),
+                    Is.EqualTo(new Color(0.0f, 0.45f, 1.0f, 1.0f)));
+                Assert.That(OmniEditorSpatialBoundary.DefaultGridStrength, Is.EqualTo(0.22f));
+            }
+            {
+                //平面色は「線の向き」ではなく「平面の法線＝固定軸」で決まる。
+                //YZ(法線X)=赤 / XZ(法線Y)=緑 / XY(法線Z)=青。
+                var state = new OmniViewState();
+                state.GridXAxisStrength = 1.0f;
+                state.GridYAxisStrength = 1.0f;
+                state.GridZAxisStrength = 1.0f;
+
+                Assert.That(OmniEditorSpatialBoundary.GetGridPlaneColor(state, 0),
+                    Is.EqualTo(new Color(1.0f, 0.0f, 0.0f, 1.0f)), "YZ平面はX軸色");
+                Assert.That(OmniEditorSpatialBoundary.GetGridPlaneColor(state, 1),
+                    Is.EqualTo(new Color(0.0f, 1.0f, 0.0f, 1.0f)), "XZ平面はY軸色");
+                Assert.That(OmniEditorSpatialBoundary.GetGridPlaneColor(state, 2),
+                    Is.EqualTo(new Color(0.0f, 0.45f, 1.0f, 1.0f)), "XY平面はZ軸色");
+            }
+        }
+
+        [Test]
+        public void IsGridPlaneVisible()
+        {
+            {
+                //stateが無いときは全平面を描く
+                Assert.IsTrue(OmniEditorSpatialBoundary.IsGridPlaneVisible(null, 0));
+                Assert.IsTrue(OmniEditorSpatialBoundary.IsGridPlaneVisible(null, 1));
+                Assert.IsTrue(OmniEditorSpatialBoundary.IsGridPlaneVisible(null, 2));
+            }
+            {
+                //固定軸と平面トグルの対応
+                var state = new OmniViewState();
+                state.GridShowPlaneYZ = false;
+                state.GridShowPlaneXZ = true;
+                state.GridShowPlaneXY = false;
+
+                Assert.IsFalse(OmniEditorSpatialBoundary.IsGridPlaneVisible(state, 0));
+                Assert.IsTrue(OmniEditorSpatialBoundary.IsGridPlaneVisible(state, 1));
+                Assert.IsFalse(OmniEditorSpatialBoundary.IsGridPlaneVisible(state, 2));
+            }
         }
 
         [Test]
@@ -102,12 +142,117 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void DenseProjectedGridSpacing_UsesStrideInsteadOfRemovingTheWholeFamily()
+        public void CalculateGridLodExponent()
         {
-            Assert.That(OmniEditorSpatialBoundary.CalculateGridLineStride(40.0f), Is.EqualTo(1));
-            Assert.That(OmniEditorSpatialBoundary.CalculateGridLineStride(20.0f), Is.EqualTo(2));
-            Assert.That(OmniEditorSpatialBoundary.CalculateGridLineStride(5.0f), Is.EqualTo(8));
-            Assert.That(OmniEditorSpatialBoundary.CalculateGridLineStride(float.NaN), Is.EqualTo(1));
+            const float min = 8.0f;
+            {
+                //十分空いていれば間引かない
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(16.0f, min), Is.EqualTo(0));
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(8.0f, min), Is.EqualTo(0));
+            }
+            {
+                //間隔が半分になるごとに1段ずつ粗くなる（2の冪）
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(4.0f, min), Is.EqualTo(1));
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(2.0f, min), Is.EqualTo(2));
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(1.0f, min), Is.EqualTo(3));
+            }
+            {
+                //2の冪の中間は切り上げ。8/3≒2.67 → log2≒1.42 → 2段
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(3.0f, min), Is.EqualTo(2));
+            }
+            {
+                //判定不能なら間引かず可視性を優先する
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(float.NaN, min), Is.EqualTo(0));
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(0.0f, min), Is.EqualTo(0));
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(-1.0f, min), Is.EqualTo(0));
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(4.0f, 0.0f), Is.EqualTo(0));
+            }
+            {
+                //極端に潰れても上限でクランプし、索引計算を溢れさせない
+                Assert.That(
+                    OmniEditorSpatialBoundary.CalculateGridLodExponent(float.Epsilon, min),
+                    Is.EqualTo(OmniEditorSpatialBoundary.MaximumGridLodExponent));
+            }
+        }
+
+        [Test]
+        public void GetGridLineStride()
+        {
+            Assert.That(OmniEditorSpatialBoundary.GetGridLineStride(0), Is.EqualTo(1.0));
+            Assert.That(OmniEditorSpatialBoundary.GetGridLineStride(1), Is.EqualTo(2.0));
+            Assert.That(OmniEditorSpatialBoundary.GetGridLineStride(3), Is.EqualTo(8.0));
+            //intを溢れる段でも有限のまま
+            Assert.That(
+                double.IsFinite(OmniEditorSpatialBoundary.GetGridLineStride(
+                    OmniEditorSpatialBoundary.MaximumGridLodExponent)), Is.True);
+        }
+
+        [Test]
+        public void IsMajorGridLine()
+        {
+            {
+                //間引き無し・8本ごとの主線
+                Assert.IsTrue(OmniEditorSpatialBoundary.IsMajorGridLine(0.0, 1.0, 8));
+                Assert.IsTrue(OmniEditorSpatialBoundary.IsMajorGridLine(16.0, 1.0, 8));
+                Assert.IsFalse(OmniEditorSpatialBoundary.IsMajorGridLine(4.0, 1.0, 8));
+            }
+            {
+                //LODが上がっても主線は2の冪単位で整理される（stride=4なら32ごと）
+                Assert.IsTrue(OmniEditorSpatialBoundary.IsMajorGridLine(32.0, 4.0, 8));
+                Assert.IsFalse(OmniEditorSpatialBoundary.IsMajorGridLine(16.0, 4.0, 8));
+            }
+            {
+                //1以下なら全て主線として扱う
+                Assert.IsTrue(OmniEditorSpatialBoundary.IsMajorGridLine(3.0, 1.0, 1));
+            }
+        }
+
+        [Test]
+        public void CalculateIntermediateLineFade()
+        {
+            const float min = 8.0f;
+            const float width = 0.5f;
+            {
+                //自分の間隔が十分あるうちは完全に見える
+                Assert.That(
+                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(8.0f, min, width),
+                    Is.EqualTo(1.0f));
+                Assert.That(
+                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(20.0f, min, width),
+                    Is.EqualTo(1.0f));
+            }
+            {
+                //min*(1-width)=4px まで下がると完全に消える
+                Assert.That(
+                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(4.0f, min, width),
+                    Is.EqualTo(0.0f));
+                Assert.That(
+                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(1.0f, min, width),
+                    Is.EqualTo(0.0f));
+            }
+            {
+                //その間は単調に減る（ちらつきの原因になる段差を作らない）
+                float mid = OmniEditorSpatialBoundary.CalculateIntermediateLineFade(6.0f, min, width);
+                Assert.That(mid, Is.GreaterThan(0.0f).And.LessThan(1.0f));
+                Assert.That(
+                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(7.0f, min, width),
+                    Is.GreaterThan(mid));
+            }
+            {
+                //fadeWidth=0 なら従来どおり境界で即座に消える
+                Assert.That(
+                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(7.9f, min, 0.0f),
+                    Is.EqualTo(0.0f));
+                Assert.That(
+                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(8.0f, min, 0.0f),
+                    Is.EqualTo(1.0f));
+            }
+            {
+                //異常値は描かない側へ倒す
+                Assert.That(
+                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(float.NaN, min, width),
+                    Is.EqualTo(0.0f));
+            }
         }
 
         [Test]
@@ -124,48 +269,17 @@ namespace Omni.Editor.Manager.Tests
                 var indices = new List<double>();
                 for (int ordinal = -3; ordinal <= 3; ordinal++)
                 {
-                    indices.Add(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, ordinal, 3));
+                    indices.Add(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, ordinal, 4.0));
                 }
 
-                Assert.That(indices, Is.EqualTo(new[] { 61.0, 64.0, 67.0, 70.0, 73.0, 76.0, 79.0 }));
+                Assert.That(indices, Is.EqualTo(new[] { 58.0, 62.0, 66.0, 70.0, 74.0, 78.0, 82.0 }));
             }
             {
-                //間引き幅が飽和しても、1本だけ残らず等間隔で画面全体を覆う
+                //間引き幅が大きくても、1本だけ残らず等間隔で画面全体を覆う
                 Assert.That(
-                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, 100, 201), Is.EqualTo(20100.0));
+                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, 100, 256.0), Is.EqualTo(25600.0));
                 Assert.That(
-                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, -100, 201), Is.EqualTo(-20100.0));
-            }
-        }
-
-        [Test]
-        public void GridTierDeduplication_KeepsThinnedLinesEvenlySpaced()
-        {
-            {
-                //間引き幅が10倍以上なら線位置が上位階層と完全に一致するので階層ごと委ねる
-                Assert.That(OmniEditorSpatialBoundary.IsGridTierCoveredByCoarserTier(0, 10), Is.True);
-                Assert.That(OmniEditorSpatialBoundary.IsGridTierCoveredByCoarserTier(0, 1), Is.False);
-                Assert.That(OmniEditorSpatialBoundary.IsGridTierCoveredByCoarserTier(0, 3), Is.False);
-            }
-            {
-                //最上位階層には委ね先が無いので、間引き幅に関わらず自分で描く
-                Assert.That(OmniEditorSpatialBoundary.IsGridTierCoveredByCoarserTier(3, 10), Is.False);
-            }
-            {
-                //間引き無しのときだけ、上位階層と重なる10の倍数を省いて等間隔を保つ
-                Assert.That(
-                    OmniEditorSpatialBoundary.ShouldSkipCoarserTierGridLine(0, 1, 70.0), Is.True);
-                Assert.That(
-                    OmniEditorSpatialBoundary.ShouldSkipCoarserTierGridLine(0, 1, 71.0), Is.False);
-                Assert.That(
-                    OmniEditorSpatialBoundary.ShouldSkipCoarserTierGridLine(3, 1, 70.0), Is.False);
-            }
-            {
-                //間引き中の省略は不等間隔を生むため行わない
-                Assert.That(
-                    OmniEditorSpatialBoundary.ShouldSkipCoarserTierGridLine(0, 2, 70.0), Is.False);
-                Assert.That(
-                    OmniEditorSpatialBoundary.ShouldSkipCoarserTierGridLine(0, 5, 70.0), Is.False);
+                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, -100, 256.0), Is.EqualTo(-25600.0));
             }
         }
 
@@ -275,13 +389,35 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void FixedGrid_UsesFourIncreasingLineWidths()
+        public void FixedGrid_MajorLinesAreThickerAndMoreOpaqueThanMinor()
         {
-            Assert.That(OmniEditorSpatialBoundary.FixedGridTierCount, Is.EqualTo(4));
-            Assert.That(OmniEditorSpatialBoundary.GetFixedGridTierWidth(0), Is.EqualTo(1.0f));
-            Assert.That(OmniEditorSpatialBoundary.GetFixedGridTierWidth(1), Is.EqualTo(2.0f));
-            Assert.That(OmniEditorSpatialBoundary.GetFixedGridTierWidth(2), Is.EqualTo(3.0f));
-            Assert.That(OmniEditorSpatialBoundary.GetFixedGridTierWidth(3), Is.EqualTo(4.0f));
+            //主線は補助線より太く濃いこと。逆転すると階層が読めなくなる。
+            OmniEditorSettings settings = OmniEditorSettings.instance;
+            Assert.That(settings.GridMajorLineThickness,
+                Is.GreaterThan(settings.GridMinorLineThickness));
+            Assert.That(settings.GridMinorLineOpacity, Is.GreaterThan(0.0f).And.LessThan(1.0f));
+        }
+
+        [Test]
+        public void GridMajorLineEvery_IsRoundedToPowerOfTwo()
+        {
+            //2進LODと噛み合わせるため、主線間隔は2の冪に丸める。
+            //噛み合わないとLODが上がるたびに主線位置がずれて格子が波打つ。
+            OmniEditorSettings settings = OmniEditorSettings.instance;
+            int previous = settings.GridMajorLineEvery;
+            try
+            {
+                settings.GridMajorLineEvery = 5;
+                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(8));
+                settings.GridMajorLineEvery = 8;
+                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(8));
+                settings.GridMajorLineEvery = 0;
+                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(1));
+            }
+            finally
+            {
+                settings.GridMajorLineEvery = previous;
+            }
         }
         [Test]
         public void TryMapLogicalPoint_OppositeLogicalLimitsAndHugeViewScale_RemainsFinite()

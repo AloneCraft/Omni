@@ -149,6 +149,46 @@ namespace Omni.Editor.State
             }
         }
 
+        private const string GridShowPlaneXZSessionKey = "Omni.GridShowPlaneXZ";
+        private const string GridShowPlaneXYSessionKey = "Omni.GridShowPlaneXY";
+        private const string GridShowPlaneYZSessionKey = "Omni.GridShowPlaneYZ";
+        private bool m_GridShowPlaneXZ = SessionState.GetBool(GridShowPlaneXZSessionKey, true);
+        private bool m_GridShowPlaneXY = SessionState.GetBool(GridShowPlaneXYSessionKey, true);
+        private bool m_GridShowPlaneYZ = SessionState.GetBool(GridShowPlaneYZSessionKey, true);
+
+        /// <summary>XZ平面（Y軸色）の格子を描くかどうかです。</summary>
+        public bool GridShowPlaneXZ
+        {
+            get => m_GridShowPlaneXZ;
+            set
+            {
+                SetValue(ref m_GridShowPlaneXZ, value);
+                SessionState.SetBool(GridShowPlaneXZSessionKey, value);
+            }
+        }
+
+        /// <summary>XY平面（Z軸色）の格子を描くかどうかです。</summary>
+        public bool GridShowPlaneXY
+        {
+            get => m_GridShowPlaneXY;
+            set
+            {
+                SetValue(ref m_GridShowPlaneXY, value);
+                SessionState.SetBool(GridShowPlaneXYSessionKey, value);
+            }
+        }
+
+        /// <summary>YZ平面（X軸色）の格子を描くかどうかです。</summary>
+        public bool GridShowPlaneYZ
+        {
+            get => m_GridShowPlaneYZ;
+            set
+            {
+                SetValue(ref m_GridShowPlaneYZ, value);
+                SessionState.SetBool(GridShowPlaneYZSessionKey, value);
+            }
+        }
+
         private const string GridXAxisColorSessionKey = "Omni.GridXAxisColor";
         private const string GridYAxisColorSessionKey = "Omni.GridYAxisColor";
         private const string GridZAxisColorSessionKey = "Omni.GridZAxisColor";

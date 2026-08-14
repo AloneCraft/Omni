@@ -22,7 +22,8 @@ namespace Omni.Editor.SceneViewLogical
         internal const float FloatLimit = 10000.0f;
         /// <summary>論理座標として表現可能な配置範囲の正側上限です。</summary>
         internal static readonly LogicalScalar LogicalLimit = LogicalScalar.MaxValue;
-        private const float MinimumGridPixelSpacing = 40.0f;
+        /// <summary>2進LOD指数の上限。索引計算のオーバーフロー防止だけが目的です。</summary>
+        internal const int MaximumGridLodExponent = 48;
         private const int MaximumGridLinesPerAxis = 201;
         private const float CoarseGridStep = 1000.0f;
         internal const float AxisLabelStep = 1000.0f;
@@ -60,8 +61,6 @@ namespace Omni.Editor.SceneViewLogical
             new Vector2(-1.0f, 1.0f),  new Vector2(0.0f, 1.0f),  new Vector2(1.0f, 1.0f),
         };
         internal static int BoundaryEdgeCount => BoundaryEdges.GetLength(0);
-        internal static int FixedGridTierCount => 4;
-        internal static float GetFixedGridTierWidth(int tier) => Mathf.Clamp(tier, 0, FixedGridTierCount - 1) + 1.0f;
         /// <summary>正負3軸に描く中空円マーカーの合計数です。</summary>
         internal static int AxisEndpointCount => 6;
         /// <summary>対数線を曲線分割せず両端だけで2D化することを示します。</summary>
@@ -285,9 +284,38 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// 標準・対数Scene Viewで共通の、原点固定4階層グリッドを描画します。
+        /// 1回の描画で共有する、固定グリッドの見た目パラメータです。
+        /// LOD判定と描画を分けるため、値の解決はここへ集約します。
+        /// </summary>
+        private readonly struct GridStyle
+        {
+            internal readonly float MinPixelSpacing;
+            internal readonly int MajorLineEvery;
+            internal readonly float MinorThickness;
+            internal readonly float MajorThickness;
+            internal readonly float MinorOpacity;
+            internal readonly float FadeWidth;
+
+            internal GridStyle(OmniEditorSettings settings)
+            {
+                MinPixelSpacing = settings.GridMinPixelSpacing;
+                MajorLineEvery = settings.GridMajorLineEvery;
+                MinorThickness = settings.GridMinorLineThickness;
+                MajorThickness = settings.GridMajorLineThickness;
+                MinorOpacity = settings.GridMinorLineOpacity;
+                FadeWidth = settings.GridFadeWidth;
+            }
+        }
+
+        /// <summary>
+        /// 標準・対数Scene Viewで共通の、2進LODで間引く固定グリッドを描画します。
         /// 対数表示中も格子だけはワープせず、論理座標を直線として比較表示します。
         /// </summary>
+        /// <remarks>
+        /// 3平面それぞれに対し、その平面上を走る2方向の線族を描きます。色は
+        /// <b>線の向きではなく平面（固定軸）</b>で決めるため、XZ=Y軸色 / XY=Z軸色 /
+        /// YZ=X軸色 になります。
+        /// </remarks>
         private static void DrawFixedGrid(SceneView sceneView, OmniViewState state)
         {
             if (!TryResolveGridCameraPosition(sceneView, out LogicalPosition3 cameraPosition) ||
@@ -297,21 +325,45 @@ namespace Omni.Editor.SceneViewLogical
                 return;
             }
 
-            Color xColor = GetGridAxisColor(state, 0);
-            Color yColor = GetGridAxisColor(state, 1);
-            Color zColor = GetGridAxisColor(state, 2);
+            var style = new GridStyle(OmniEditorSettings.instance);
             bool followCamera = state != null && state.GridFollowsCamera;
-            LogicalScalar tierScale = baseScale;
-            for (int tier = 0; tier < 4; tier++)
+
+            // (固定軸, その平面上を走る2方向) の3組。固定軸＝平面の法線＝色。
+            DrawGridPlane(sceneView, cameraPosition, negativeLimit, limit, baseScale,
+                fixedAxis: 0, firstDirection: 1, secondDirection: 2, state, in style, followCamera);
+            DrawGridPlane(sceneView, cameraPosition, negativeLimit, limit, baseScale,
+                fixedAxis: 1, firstDirection: 0, secondDirection: 2, state, in style, followCamera);
+            DrawGridPlane(sceneView, cameraPosition, negativeLimit, limit, baseScale,
+                fixedAxis: 2, firstDirection: 0, secondDirection: 1, state, in style, followCamera);
+        }
+
+        /// <summary>1つの基準平面に属する2方向の線族を描きます。</summary>
+        private static void DrawGridPlane(
+            SceneView sceneView,
+            in LogicalPosition3 cameraPosition,
+            in LogicalScalar negativeLimit,
+            in LogicalScalar limit,
+            in LogicalScalar step,
+            int fixedAxis,
+            int firstDirection,
+            int secondDirection,
+            OmniViewState state,
+            in GridStyle style,
+            bool followCamera)
+        {
+            if (!IsGridPlaneVisible(state, fixedAxis))
             {
-                float width = GetFixedGridTierWidth(tier);
-                DrawGridTier(sceneView, cameraPosition, negativeLimit, limit, tierScale, tier, width,
-                    xColor, yColor, zColor, followCamera);
-                if (tier < 3 && !TryMultiplyByTen(tierScale, out tierScale))
-                {
-                    break;
-                }
+                return;
             }
+
+            Color color = GetGridPlaneColor(state, fixedAxis);
+
+            // 線が「どの方向へ伸びるか」と「どの軸で位置が決まるか」は直交します。
+            // 平面上の2方向それぞれについて、残りの軸が座標軸になります。
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step,
+                firstDirection, secondDirection, fixedAxis, color, in style, followCamera);
+            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step,
+                secondDirection, firstDirection, fixedAxis, color, in style, followCamera);
         }
 
         /// <summary>共通基準Sの安全な最大10進指数を返します。</summary>
@@ -371,43 +423,27 @@ namespace Omni.Editor.SceneViewLogical
                 LogicalScalar.TryMultiply(value, ten, out result);
         }
 
-        private static void DrawGridTier(
-            SceneView sceneView,
-            in LogicalPosition3 cameraPosition,
-            in LogicalScalar negativeLimit,
-            in LogicalScalar limit,
-            in LogicalScalar step,
-            int tier,
-            float width,
-            Color xColor,
-            Color yColor,
-            Color zColor,
-            bool followCamera)
-        {
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 0, 1, 2, xColor, followCamera);
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 1, 0, 2, yColor, followCamera);
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 0, 2, 1, xColor, followCamera);
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 2, 0, 1, zColor, followCamera);
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 1, 2, 0, yColor, followCamera);
-            DrawGridFamily(sceneView, cameraPosition, negativeLimit, limit, step, tier, width, 2, 1, 0, zColor, followCamera);
-        }
-
         /// <summary>
-        /// 指定方向に平行な格子線を一族として描きます。画面上で隣線が40px未満になる
-        /// 場合は中心から均等に間引き、太い階層と重複する座標も描きません。
+        /// 指定方向に平行な格子線を一族として描きます。
+        /// 画面上の見かけ間隔から2進LODを決め、2の冪で間引きます。
         /// </summary>
+        /// <remarks>
+        /// 2パス構成です。本パスは <c>2^k</c> 刻みで主線／補助線を描き、中間パスは
+        /// <c>2^(k-1)</c> の奇数倍位置（本パスと重ならない線）だけをフェード係数を掛けて
+        /// 描きます。これによりLODが上がる瞬間に線の半分が一斉に消えるちらつきを防ぎます。
+        /// 線の総数は本パスの2倍で頭打ちになります。
+        /// </remarks>
         private static void DrawGridFamily(
             SceneView sceneView,
             in LogicalPosition3 cameraPosition,
             in LogicalScalar negativeLimit,
             in LogicalScalar limit,
             in LogicalScalar step,
-            int tier,
-            float width,
             int directionAxis,
             int coordinateAxis,
             int fixedAxis,
             Color color,
+            in GridStyle style,
             bool followCamera)
         {
             if (!TryGetCameraCoordinate(cameraPosition, coordinateAxis, out LogicalScalar cameraCoordinate) ||
@@ -417,28 +453,67 @@ namespace Omni.Editor.SceneViewLogical
                 return;
             }
 
-            int lineStride = 1;
-            if (TryCreateGridCoordinate(centerIndex, step, out LogicalScalar center) &&
+            int lodExponent = 0;
+            float basePixelSpacing = 0.0f;
+            bool measured =
+                TryCreateGridCoordinate(centerIndex, step, out LogicalScalar center) &&
                 TryCreateGridCoordinate(centerIndex + 1, step, out LogicalScalar adjacent) &&
                 TryGetProjectedGridLineSpacing(
-                    sceneView,
-                    cameraPosition,
-                    directionAxis,
-                    coordinateAxis,
-                    fixedAxis,
-                    planeCoordinate,
-                    center,
-                    adjacent,
-                    out float pixelSpacing))
+                    sceneView, cameraPosition, directionAxis, coordinateAxis, fixedAxis,
+                    planeCoordinate, center, adjacent, out basePixelSpacing);
+            if (measured)
             {
-                lineStride = CalculateGridLineStride(pixelSpacing);
+                lodExponent = CalculateGridLodExponent(basePixelSpacing, style.MinPixelSpacing);
             }
 
-            if (IsGridTierCoveredByCoarserTier(tier, lineStride))
+            double lineStride = GetGridLineStride(lodExponent);
+            DrawGridPass(sceneView, cameraPosition, negativeLimit, limit, step,
+                directionAxis, coordinateAxis, fixedAxis, planeCoordinate,
+                centerIndex, lineStride, color, in style, 1.0f, intermediateOnly: false);
+
+            if (lodExponent <= 0 || !measured)
             {
                 return;
             }
 
+            // 中間線は1段細かい格子。自分の見かけ間隔でフェード量を決める。
+            double fineStride = GetGridLineStride(lodExponent - 1);
+            float fine = CalculateIntermediateLineFade(
+                (float)(basePixelSpacing * fineStride), style.MinPixelSpacing, style.FadeWidth);
+            if (fine <= 0.0f)
+            {
+                return;
+            }
+
+            DrawGridPass(sceneView, cameraPosition, negativeLimit, limit, step,
+                directionAxis, coordinateAxis, fixedAxis, planeCoordinate,
+                centerIndex, fineStride, color, in style, fine, intermediateOnly: true);
+        }
+
+        /// <summary>
+        /// 中心から外側へ対称に格子線を1パス分描きます。
+        /// </summary>
+        /// <param name="fadeScale">不透明度に掛ける係数。中間パスで1未満になります。</param>
+        /// <param name="intermediateOnly">
+        /// trueなら、1段粗い格子と重なる偶数索引を飛ばして中間線だけを描きます。
+        /// </param>
+        private static void DrawGridPass(
+            SceneView sceneView,
+            in LogicalPosition3 cameraPosition,
+            in LogicalScalar negativeLimit,
+            in LogicalScalar limit,
+            in LogicalScalar step,
+            int directionAxis,
+            int coordinateAxis,
+            int fixedAxis,
+            in LogicalScalar planeCoordinate,
+            double centerIndex,
+            double lineStride,
+            Color color,
+            in GridStyle style,
+            float fadeScale,
+            bool intermediateOnly)
+        {
             const int halfCount = (MaximumGridLinesPerAxis - 1) / 2;
             for (int distance = 0; distance <= halfCount; distance++)
             {
@@ -446,81 +521,191 @@ namespace Omni.Editor.SceneViewLogical
                 for (int candidate = 0; candidate < candidateCount; candidate++)
                 {
                     int ordinal = distance == 0 ? 0 : candidate == 0 ? distance : -distance;
-                    double index = GetGridLineIndex(centerIndex, ordinal, lineStride);
-                    if (ShouldSkipCoarserTierGridLine(tier, lineStride, index))
+                    if (intermediateOnly && (ordinal & 1) == 0)
                     {
-                        continue;
+                        continue; // 本パスが既に描いている位置。
                     }
 
+                    double index = GetGridLineIndex(centerIndex, ordinal, lineStride);
                     if (!TryCreateGridCoordinate(index, step, out LogicalScalar coordinate) ||
                         coordinate.CompareTo(negativeLimit) < 0 || coordinate.CompareTo(limit) > 0)
                     {
                         continue;
                     }
 
-                    if (TryCreateCameraLocalLogicalLine(
-                            cameraPosition,
-                            directionAxis,
-                            coordinateAxis,
-                            coordinate,
-                            fixedAxis,
-                            planeCoordinate,
-                            out LogicalPosition3 start,
-                            out LogicalPosition3 end))
+                    if (!TryCreateCameraLocalLogicalLine(
+                            cameraPosition, directionAxis, coordinateAxis, coordinate,
+                            fixedAxis, planeCoordinate,
+                            out LogicalPosition3 start, out LogicalPosition3 end))
                     {
-                        DrawProjectedLogicalInfiniteLine(
-                            sceneView, cameraPosition, start, end, color, width, true);
+                        continue;
                     }
+
+                    // 中間線は定義上どれも主線にならない（1段粗い格子の間を埋める線のため）。
+                    bool major = !intermediateOnly &&
+                        IsMajorGridLine(index, lineStride, style.MajorLineEvery);
+                    float width = major ? style.MajorThickness : style.MinorThickness;
+                    Color lineColor = color;
+                    lineColor.a *= fadeScale * (major ? 1.0f : style.MinorOpacity);
+                    if (lineColor.a <= 0.0f)
+                    {
+                        continue;
+                    }
+
+                    DrawProjectedLogicalInfiniteLine(
+                        sceneView, cameraPosition, start, end, lineColor, width, true);
                 }
             }
         }
 
         /// <summary>
-        /// 40px未満の格子は階層全体を消さず、必要な本数へ間引きます。
-        /// 判定不能時は可視性を優先し、間引きを行いません。
+        /// 画面上の隣接線間隔から、2進LODの指数kを求めます。
+        /// <c>k = max(0, ceil(log2(minPixelSpacing / pixelSpacing)))</c>
         /// </summary>
-        internal static int CalculateGridLineStride(float pixelSpacing)
+        /// <param name="pixelSpacing">最小格子の、画面上での隣接線間隔（ピクセル）。</param>
+        /// <param name="minPixelSpacing">許容する最小の見かけ間隔（ピクセル）。</param>
+        /// <returns>間引き段数。0なら間引き無し。</returns>
+        /// <remarks>
+        /// <para>
+        /// 10進（1/10/100…）ではなく2進で刻むのは、10倍刻みだと切り替わりが荒すぎて
+        /// 編集グリッドとして不自然になるためです。2進なら上位階層の線位置が下位階層の
+        /// 部分集合に必ずなるので、階層間の重複除去も不要になります
+        /// （旧実装は任意整数ストライドだったため、この性質が成り立たず
+        /// 「間引き中は重複除去しない」という妥協が必要でした）。
+        /// </para>
+        /// <para>
+        /// 判定不能（NaN・0以下）のときは0を返し、可視性を優先します。
+        /// </para>
+        /// </remarks>
+        internal static int CalculateGridLodExponent(float pixelSpacing, float minPixelSpacing)
         {
             if (!float.IsFinite(pixelSpacing) || pixelSpacing <= 0.0f ||
-                pixelSpacing >= MinimumGridPixelSpacing)
+                !float.IsFinite(minPixelSpacing) || minPixelSpacing <= 0.0f ||
+                pixelSpacing >= minPixelSpacing)
             {
-                return 1;
+                return 0;
             }
 
-            double requiredStride = Math.Ceiling(MinimumGridPixelSpacing / (double)pixelSpacing);
-            if (!double.IsFinite(requiredStride) || requiredStride >= MaximumGridLinesPerAxis)
+            double exponent = Math.Ceiling(Math.Log(minPixelSpacing / (double)pixelSpacing, 2.0));
+            if (!double.IsFinite(exponent) || exponent <= 0.0)
             {
-                return MaximumGridLinesPerAxis;
+                return 0;
             }
 
-            return Mathf.Clamp((int)requiredStride, 1, MaximumGridLinesPerAxis);
+            return exponent >= MaximumGridLodExponent
+                ? MaximumGridLodExponent
+                : (int)exponent;
+        }
+
+        /// <summary>
+        /// LOD指数から索引の刻み（2^k）を返します。
+        /// kが大きいとintを溢れるためdoubleで返します。
+        /// </summary>
+        internal static double GetGridLineStride(int lodExponent)
+        {
+            return Math.Pow(2.0, Mathf.Clamp(lodExponent, 0, MaximumGridLodExponent));
         }
 
         /// <summary>
         /// 中心から数えたordinal番目の格子線の索引を返します。
         /// 間引き幅を索引の刻みに掛けるため、間引くほど被覆範囲が広がり画面全体を保てます。
         /// </summary>
-        internal static double GetGridLineIndex(double centerIndex, int ordinal, int lineStride)
+        internal static double GetGridLineIndex(double centerIndex, int ordinal, double lineStride)
         {
-            return centerIndex + ((double)ordinal * lineStride);
+            return centerIndex + (ordinal * lineStride);
         }
 
         /// <summary>
-        /// 間引き幅が10倍以上になった階層は、線の位置が上位階層と完全に一致します。
-        /// 二重描画を避けるため、その階層は描かず上位階層へ委ねます。
+        /// この索引が主線かどうかを返します。
+        /// <paramref name="majorLineEvery"/>が2の冪であることを前提に、2進階層と噛み合わせます。
         /// </summary>
-        internal static bool IsGridTierCoveredByCoarserTier(int tier, int lineStride)
+        internal static bool IsMajorGridLine(double index, double lineStride, int majorLineEvery)
         {
-            return tier < FixedGridTierCount - 1 && lineStride % 10 == 0;
+            if (majorLineEvery <= 1)
+            {
+                return true;
+            }
+
+            double majorStride = lineStride * majorLineEvery;
+            if (!double.IsFinite(majorStride) || majorStride <= 0.0)
+            {
+                return true;
+            }
+
+            return Math.Abs(Math.IEEERemainder(index, majorStride)) < 1.0e-6;
         }
 
         /// <summary>
-        /// 上位階層が同じ線を描く場合に限り、重複を避けて下位階層の線を省きます。
-        /// 間引き中の省略は不等間隔を生むため、等間隔を保てる間引き無しのときだけ省きます。
+        /// LOD境界で消える中間線（1段細かい格子の奇数倍位置）の不透明度係数を返します。
         /// </summary>
-        internal static bool ShouldSkipCoarserTierGridLine(int tier, int lineStride, double index)
+        /// <param name="finePixelSpacing">中間線<b>自身</b>の画面上の間隔（ピクセル）。</param>
+        /// <param name="minPixelSpacing">許容する最小の見かけ間隔。</param>
+        /// <param name="fadeWidth">
+        /// フェード幅（<paramref name="minPixelSpacing"/>に対する比率）。0でフェード無効。
+        /// </param>
+        /// <remarks>
+        /// 中間線は自分の間隔がminPixelSpacingを割り込むにつれて薄くなり、
+        /// <c>minPixelSpacing * (1 - fadeWidth)</c>で完全に消えます。これにより、LODが
+        /// 上がる瞬間に線の半分が一斉に消えてちらつくのを防ぎます。
+        /// </remarks>
+        internal static float CalculateIntermediateLineFade(
+            float finePixelSpacing, float minPixelSpacing, float fadeWidth)
         {
-            return tier < FixedGridTierCount - 1 && lineStride == 1 && index % 10.0 == 0.0;
+            if (!float.IsFinite(finePixelSpacing) || finePixelSpacing <= 0.0f ||
+                !float.IsFinite(minPixelSpacing) || minPixelSpacing <= 0.0f)
+            {
+                return 0.0f;
+            }
+
+            if (finePixelSpacing >= minPixelSpacing)
+            {
+                return 1.0f;
+            }
+
+            float width = Mathf.Clamp01(fadeWidth);
+            if (width <= 0.0f)
+            {
+                // フェード無効。従来どおり境界で即座に消えます。
+                return 0.0f;
+            }
+
+            float lower = minPixelSpacing * (1.0f - width);
+            if (finePixelSpacing <= lower)
+            {
+                return 0.0f;
+            }
+
+            return Mathf.Clamp01((finePixelSpacing - lower) / (minPixelSpacing - lower));
+        }
+
+        /// <summary>
+        /// 固定軸（格子平面）に対応する軸色を返します。
+        /// XZ平面→Y軸色、XY平面→Z軸色、YZ平面→X軸色、という平面と軸の対応です。
+        /// </summary>
+        /// <remarks>
+        /// 旧実装は「線が平行な軸」で色を決めていたため、同じ平面の縦横が別色になり
+        /// 平面の識別ができませんでした。固定軸＝その平面の法線なので、こちらの方が
+        /// 「どの平面を見ているか」が一目で分かります。
+        /// </remarks>
+        internal static Color GetGridPlaneColor(OmniViewState state, int fixedAxis)
+        {
+            return GetGridAxisColor(state, fixedAxis);
+        }
+
+        /// <summary>固定軸で表した格子平面を描くかどうかを返します。</summary>
+        internal static bool IsGridPlaneVisible(OmniViewState state, int fixedAxis)
+        {
+            if (state == null)
+            {
+                return true;
+            }
+
+            return fixedAxis switch
+            {
+                0 => state.GridShowPlaneYZ,
+                1 => state.GridShowPlaneXZ,
+                _ => state.GridShowPlaneXY,
+            };
         }
         /// <summary>
         /// 隣接する2本の無限格子線を共通投影し、画面中央付近での間隔を求めます。

@@ -69,6 +69,28 @@ namespace Omni.Editor.State
         [SerializeField]
         private double m_EditModeOriginAnchorGridSize = 1_024.0;
 
+        // ── 固定グリッドの2進LOD調整値 ────────────────────────────────
+        // Scene Viewごとに変える値ではなく「一度決めたら触らない」チューニング値なので、
+        // オーバーレイ（既に縦に長い）ではなくプロジェクト設定側へ置く。
+        // グリッド基準スケール・平面色・強さ・平面表示は OmniViewState 側（ビューごと）。
+        [SerializeField]
+        private float m_GridMinPixelSpacing = 8.0f;
+
+        [SerializeField]
+        private int m_GridMajorLineEvery = 8;
+
+        [SerializeField]
+        private float m_GridMinorLineThickness = 1.0f;
+
+        [SerializeField]
+        private float m_GridMajorLineThickness = 2.0f;
+
+        [SerializeField]
+        private float m_GridMinorLineOpacity = 0.45f;
+
+        [SerializeField]
+        private float m_GridFadeWidth = 0.5f;
+
         /// <summary>
         /// Edit Mode でも Float Origin のリベースを行うかどうかです。
         /// <see cref="Omni.Editor.EditModeOriginGuard"/>が保存・アセンブリリロード・
@@ -126,6 +148,135 @@ namespace Omni.Editor.State
                 m_EditModeOriginAnchorGridSize = value;
                 Save(true);
             }
+        }
+
+        /// <summary>
+        /// 固定グリッドが許容する、画面上の最小線間隔（ピクセル）です。
+        /// これを下回ると2進LODが1段上がり、線が半分に間引かれます。
+        /// </summary>
+        internal float GridMinPixelSpacing
+        {
+            get => Mathf.Max(1.0f, m_GridMinPixelSpacing);
+            set
+            {
+                float clamped = Mathf.Clamp(value, 1.0f, 256.0f);
+                if (m_GridMinPixelSpacing.Equals(clamped))
+                {
+                    return;
+                }
+
+                m_GridMinPixelSpacing = clamped;
+                Save(true);
+            }
+        }
+
+        /// <summary>
+        /// 主線を引く間隔を、補助線何本ごとかで表します。
+        /// <b>2の冪へ丸めます。</b>2進LODの階層と噛み合わなくなると、LODが上がるたびに
+        /// 主線の位置がずれて格子が波打って見えるためです。
+        /// </summary>
+        internal int GridMajorLineEvery
+        {
+            get => RoundUpToPowerOfTwo(m_GridMajorLineEvery);
+            set
+            {
+                int rounded = RoundUpToPowerOfTwo(value);
+                if (m_GridMajorLineEvery == rounded)
+                {
+                    return;
+                }
+
+                m_GridMajorLineEvery = rounded;
+                Save(true);
+            }
+        }
+
+        /// <summary>補助線の線幅（ピクセル）です。</summary>
+        internal float GridMinorLineThickness
+        {
+            get => Mathf.Max(0.5f, m_GridMinorLineThickness);
+            set
+            {
+                float clamped = Mathf.Clamp(value, 0.5f, 8.0f);
+                if (m_GridMinorLineThickness.Equals(clamped))
+                {
+                    return;
+                }
+
+                m_GridMinorLineThickness = clamped;
+                Save(true);
+            }
+        }
+
+        /// <summary>主線の線幅（ピクセル）です。</summary>
+        internal float GridMajorLineThickness
+        {
+            get => Mathf.Max(0.5f, m_GridMajorLineThickness);
+            set
+            {
+                float clamped = Mathf.Clamp(value, 0.5f, 8.0f);
+                if (m_GridMajorLineThickness.Equals(clamped))
+                {
+                    return;
+                }
+
+                m_GridMajorLineThickness = clamped;
+                Save(true);
+            }
+        }
+
+        /// <summary>主線の不透明度に対する補助線の倍率です。</summary>
+        internal float GridMinorLineOpacity
+        {
+            get => Mathf.Clamp01(m_GridMinorLineOpacity);
+            set
+            {
+                float clamped = Mathf.Clamp01(value);
+                if (m_GridMinorLineOpacity.Equals(clamped))
+                {
+                    return;
+                }
+
+                m_GridMinorLineOpacity = clamped;
+                Save(true);
+            }
+        }
+
+        /// <summary>
+        /// LOD境界で中間線をフェードさせる幅です（0で無効＝従来どおり一斉に消えます）。
+        /// <see cref="GridMinPixelSpacing"/>に対する比率で、0.5なら間隔が半分になるまでに消えます。
+        /// </summary>
+        internal float GridFadeWidth
+        {
+            get => Mathf.Clamp01(m_GridFadeWidth);
+            set
+            {
+                float clamped = Mathf.Clamp01(value);
+                if (m_GridFadeWidth.Equals(clamped))
+                {
+                    return;
+                }
+
+                m_GridFadeWidth = clamped;
+                Save(true);
+            }
+        }
+
+        /// <summary>1以上の2の冪へ切り上げます。</summary>
+        private static int RoundUpToPowerOfTwo(int value)
+        {
+            if (value <= 1)
+            {
+                return 1;
+            }
+
+            int result = 1;
+            while (result < value && result < 1 << 20)
+            {
+                result <<= 1;
+            }
+
+            return result;
         }
 
         /// <summary>
