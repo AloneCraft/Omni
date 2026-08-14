@@ -252,6 +252,21 @@ namespace Omni.Converter
             return null;
         }
 
+        /// <summary>
+        /// この生成物パスのエントリが<b>存在するか</b>どうか。
+        /// <para>
+        /// <see cref="HasSourceInfo"/> とは別物です。エントリ自体が無い「孤児」の生成物は
+        /// <see cref="EnumeratePaths"/> に現れないため、バックフィルの走査から漏れます。
+        /// 「バックフィルを実行してください」と案内してよいのはエントリがある場合だけなので、
+        /// 報告の出し分けにこちらを使ってください。
+        /// </para>
+        /// </summary>
+        public static bool HasEntry(string generatedPath)
+        {
+            EnsureLoaded();
+            return s_Lookup.ContainsKey(generatedPath);
+        }
+
         /// <summary>逆引き情報が入っているかどうか。バックフィルの対象判定に使います。</summary>
         public static bool HasSourceInfo(string generatedPath)
         {

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Omni;
 using Omni.Bake;
+using Omni.Converter;
 using Omni.Core;
 using ScaleSpace;
 using Unity.Cinemachine;
@@ -147,6 +148,39 @@ namespace Omni.Editor.Manager
                         IsFixable = isDanglingPrefabOverride,
                     });
                 }
+            }
+
+            ValidateOrphanedGeneratedMaterials(issues);
+        }
+
+        /// <summary>
+        /// マニフェストにエントリの無い生成マテリアル（孤児）を検出します。
+        /// </summary>
+        /// <remarks>
+        /// 孤児は元マテリアルへ戻せないため「標準レンダリングが選べない」詰みになりますが、
+        /// Omni Manager の未解決警告に出るのは<b>シーンで実際に使われた後</b>です。実測では
+        /// 孤児1件がシーンの101スロットから参照され、100件の未解決として現れました。
+        /// 使う前にここで気付けるようにしておきます。
+        /// <para>
+        /// <c>Backfill Source Ids</c> は既存エントリだけを回るので孤児には効きません。
+        /// 推奨手順は <c>Restore Orphaned Sources</c> です。
+        /// </para>
+        /// </remarks>
+        private static void ValidateOrphanedGeneratedMaterials(List<OmniIssue> issues)
+        {
+            foreach (RadialOrphanSourceRestorer.Plan plan in RadialOrphanSourceRestorer.CollectPlans())
+            {
+                issues.Add(new OmniIssue
+                {
+                    Severity = IssueSeverity.Warning,
+                    Category = IssueCategory.Material,
+                    Description = $"マニフェストに無い生成マテリアル: {plan.GeneratedPath}",
+                    RecommendedFix = plan.CanRestore
+                        ? $"Tools > Omni > Manifest > Restore Orphaned Sources で {plan.SourcePath} を復元できます。"
+                        : plan.Blocker,
+                    TargetAssetPath = plan.GeneratedPath,
+                    IsFixable = false,
+                });
             }
         }
 

@@ -93,6 +93,13 @@
             "sourceName": "ParticlesUnlit"
         },
         {
+            "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/0,Orange.mat",
+            "guid": "9f1f14e9454fefa4eb10d6c53e256494",
+            "sourceGuid": "c7a641bc668b86c4aa989430a67b857c",
+            "sourceLocalId": 2100000,
+            "sourceName": "0,Orange"
+        },
+        {
             "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/1,Black.mat",
             "guid": "c7b32240785a7e44ab5fc7277fc181f0",
             "sourceGuid": "1fa9624b97e2c9e409472c2e7045e4d8",

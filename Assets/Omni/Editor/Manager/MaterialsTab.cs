@@ -178,7 +178,9 @@ namespace Omni.Editor.Manager
             {
                 EditorGUILayout.HelpBox(
                     $"元マテリアルを解決できないスロットが {state.Unresolved.Count} 件あります。\n" +
-                    "Tools/Omni/Manifest/Backfill Source Ids を実行すると解決できる場合があります。",
+                    "Tools/Omni/Manifest/Backfill Source Ids（マニフェストにエントリはあるが逆引きが空の場合）、\n" +
+                    "または Tools/Omni/Manifest/Restore Orphaned Sources（元マテリアルが削除された場合）で\n" +
+                    "解決できることがあります。どちらが該当するかは各スロットの理由に出ます。",
                     MessageType.Warning);
             }
         }

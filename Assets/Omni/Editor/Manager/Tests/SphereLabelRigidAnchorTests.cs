@@ -272,6 +272,31 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void RadialTMPSDF_ZTestIsMaterialControlled()
+        {
+            //対数ワープで潰れた球面に剛体のラベル平面が食い込むため、ラベル材だけ
+            //ZTest Always にできる必要がある。ピッキング側を揃え忘れると
+            //「見えているのにクリックで選択できない」になるので、全パスで同じ式を使う。
+            string text = ReadProjectFile(TmpSdfPath);
+
+            StringAssert.Contains("_ZTestMode(\"Z Test\", Float) = 4", text,
+                "_ZTestMode プロパティがありません（既定は LEqual=4）。");
+            StringAssert.DoesNotContain("ZTest LEqual", text,
+                "ZTest がハードコードされたままのパスがあります。マテリアルで制御できません。");
+
+            int ztestCount = 0;
+            for (int i = text.IndexOf("ZTest [_ZTestMode]", StringComparison.Ordinal);
+                 i >= 0;
+                 i = text.IndexOf("ZTest [_ZTestMode]", i + 1, StringComparison.Ordinal))
+            {
+                ztestCount++;
+            }
+
+            Assert.That(ztestCount, Is.GreaterThanOrEqualTo(3),
+                "本描画・ScenePickingPass・SceneSelectionPass の3箇所すべてで揃えてください。");
+        }
+
+        [Test]
         public void RadialTransform_TryCreate_MatchesNaiveFloatDifference_WithoutLogicalTransform()
         {
             var cameraGo = new GameObject("Camera");

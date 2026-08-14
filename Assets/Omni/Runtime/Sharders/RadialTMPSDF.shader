@@ -62,6 +62,16 @@ Shader "Omni/RadialTMPSDF"
         _CullMode("Cull Mode", Float) = 0
         _ColorMask("Color Mask", Float) = 15
 
+        // 深度比較。既定 4 = LEqual（通常の 3D テキストと同じ）。
+        //
+        // ラベル用途では 8 = Always にできるようにしてあります。対数(Radial)ワープは球を
+        // 半径方向へ潰すのに対し、剛体アンカーで運ぶラベルは平面のままなので、両者が交差して
+        // 文字の一部が球面に食い込みます。これは手法上避けられません。ラベルは実体ではなく
+        // 注釈なので、深度で隠されるより常に読めることを優先できるようにします。
+        // Always にすると、遠い球のラベルが手前の球に重なって見えます（Queue=Transparent で
+        // 不透明の球はすべて先に描かれるため）。それを承知の材だけ 8 にしてください。
+        [Enum(UnityEngine.Rendering.CompareFunction)] _ZTestMode("Z Test", Float) = 4
+
         // Radial ワープ用プロパティ（MaterialPropertyBlock で上書きされる）。
         // 宣言が無いと Material.SetXxx / MaterialPropertyBlock からの上書きが
         // HasProperty=false で黙って無視される。
@@ -102,7 +112,7 @@ Shader "Omni/RadialTMPSDF"
 
         Cull [_CullMode]
         ZWrite Off
-        ZTest LEqual
+        ZTest [_ZTestMode]
         Blend One OneMinusSrcAlpha
         ColorMask [_ColorMask]
 
@@ -272,7 +282,9 @@ Shader "Omni/RadialTMPSDF"
             Name "ScenePickingPass"
             Tags { "LightMode" = "Picking" }
             ZWrite On
-            ZTest LEqual
+            // 本描画と同じ深度比較を使うこと。食い違わせると「見えているのにクリックで
+            // 選択できない」（またはその逆）になります。
+            ZTest [_ZTestMode]
             Cull Off
             Blend Off
             ColorMask RGBA
@@ -292,7 +304,8 @@ Shader "Omni/RadialTMPSDF"
             Name "SceneSelectionPass"
             Tags { "LightMode" = "SceneSelectionPass" }
             ZWrite On
-            ZTest LEqual
+            // ScenePickingPass と同じ理由で本描画に揃えます。
+            ZTest [_ZTestMode]
             Cull Off
             Blend Off
             ColorMask RGBA

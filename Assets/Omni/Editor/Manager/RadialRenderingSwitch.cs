@@ -168,7 +168,7 @@ namespace Omni.Editor.Manager
             // ここで陳腐化を検出して再生成を提案します（詳細は OfferRegenerateIfStale の remarks）。
             OfferRegenerateIfStale();
 
-            OfferBakeIfStale();
+            BakeStaleScenes();
 
             Debug.Log("[RadialSwitch] Radial レンダリングへ切替: " +
                 $"カメラ追加 {missing.Count}件, 有効化 {disabled.Count}件, " +
@@ -241,10 +241,6 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 有効な RadialCamera を持つロード済みシーンのうち、ベイクが未実行/陳腐化している
-        /// ものをまとめて確認し、同意があれば一括でベイクします。
-        /// </summary>
-        /// <summary>
         /// シーンが使っている生成シェーダーのうち、現在のパッチャ出力と食い違っているものを
         /// まとめて確認し、同意があれば一括で再生成します。
         /// </summary>
@@ -262,8 +258,9 @@ namespace Omni.Editor.Manager
         /// 症状だけを見て3回別の原因を疑うという回り道をしたので、切替時に気付けるようにします。
         /// </para>
         /// <para>
-        /// 作法は <see cref="OfferBakeIfStale"/> に揃えています（Play Mode 中はスキップし、
-        /// 陳腐化を集めてダイアログで一括実行を提案）。検査は「シーンが実際に使っている
+        /// Play Mode 中はスキップし、陳腐化を集めてダイアログで一括実行を提案します
+        /// （<see cref="BakeStaleScenes"/> は確認なしにしましたが、こちらは生成シェーダーの
+        /// アセットを作り直すため確認を残しています）。検査は「シーンが実際に使っている
         /// シェーダー」に限定します。1本ごとにパッチャを走らせるため、Assets 全体
         /// （数百本）を対象にすると切替のたびに待たされます。
         /// </para>
@@ -320,7 +317,21 @@ namespace Omni.Editor.Manager
             Debug.Log($"[RadialSwitch] シェーダー再生成: {regenerated}/{stale.Count}件");
         }
 
-        private static void OfferBakeIfStale()
+        /// <summary>
+        /// 有効な <see cref="RadialCamera"/> を持つロード済みシーンのうち、ベイクが未実行/
+        /// 陳腐化しているものを<b>無条件で</b>ベイクします。
+        /// </summary>
+        /// <remarks>
+        /// 以前は確認ダイアログを出していましたが、ベイクは非破壊（描画最適化用のデータを
+        /// 作り直すだけで、スキップしてもレンダリング結果は変わらない）なので、切替のたびに
+        /// 判断を求める価値がありません。どのシーンをなぜベイクしたかは <c>Debug.Log</c> に
+        /// 残すので、ダイアログで見えていた情報は失われません。
+        /// <para>
+        /// すぐ上の <see cref="OfferRegenerateIfStale"/> は確認を残しています。あちらは
+        /// 生成シェーダーのアセットを作り直すため、性質が違います。
+        /// </para>
+        /// </remarks>
+        private static void BakeStaleScenes()
         {
             if (Application.isPlaying)
             {
@@ -348,19 +359,8 @@ namespace Omni.Editor.Manager
 
             if (staleScenes.Count == 0) return;
 
-            var sb = new StringBuilder();
-            sb.AppendLine("以下のシーンはベイクが未実行/古い状態です:");
             foreach ((Scene scene, string reason) in staleScenes)
-                sb.AppendLine($"  ・{scene.name}: {reason}");
-            sb.AppendLine();
-            sb.Append("ベイクしますか？（スキップしてもレンダリングは正しく行われます。" +
-                      "一部の描画最適化が効かなくなるだけです）");
-
-            if (!EditorUtility.DisplayDialog("ベイク", sb.ToString(), "ベイクする", "スキップ"))
-            {
-                Debug.Log("[RadialSwitch] ベイクをスキップしました。");
-                return;
-            }
+                Debug.Log($"[RadialSwitch] ベイクが必要: {scene.name}: {reason}");
 
             foreach ((Scene scene, string _) in staleScenes)
             {

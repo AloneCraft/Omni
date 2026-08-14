@@ -164,7 +164,9 @@ namespace Omni.Editor.Manager
             int shown = Mathf.Min(10, unresolved.Count);
             var detail = new System.Text.StringBuilder();
             detail.AppendLine("元マテリアルを解決できないスロットがあります。");
-            detail.AppendLine("Tools/Omni/Manifest/Backfill Source Ids で解決できる場合があります。");
+            detail.AppendLine("Tools/Omni/Manifest/Backfill Source Ids（逆引きが空のエントリ）または");
+            detail.AppendLine("Tools/Omni/Manifest/Restore Orphaned Sources（元が削除された生成物）で");
+            detail.AppendLine("解決できる場合があります。下の理由でどちらが該当するか分かります。");
             detail.AppendLine();
             for (int i = 0; i < shown; i++) detail.AppendLine(unresolved[i]);
             if (unresolved.Count > shown) detail.AppendLine($"… 他 {unresolved.Count - shown} 件");

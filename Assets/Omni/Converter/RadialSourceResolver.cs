@@ -86,9 +86,75 @@ namespace Omni.Converter
             Material viaPath = ResolveByPathRule(generatedPath, generated.name);
             if (viaPath != null) return viaPath;
 
+            // 理由を出し分けます。マニフェストに<b>エントリ自体が無い</b>孤児は、
+            // Backfill を何度流しても直りません。Backfill は
+            // OmniGuidManifest.EnumeratePaths()（＝既存エントリ）だけを回るため、
+            // 孤児は一度も訪問されないからです。案内先を間違えると、実際に効かない操作を
+            // 繰り返させることになります（100件の未解決で実際に踏んだ経緯）。
+            if (!OmniGuidManifest.HasEntry(generatedPath))
+            {
+                reason = $"元マテリアルを解決できません: {generatedPath}\n" +
+                         "        マニフェストにエントリがなく、元アセットも見つかりません" +
+                         "（元マテリアルが削除/リネームされた可能性）。\n" +
+                         "        Tools/Omni/Manifest/Restore Orphaned Sources で復元できる場合があります" +
+                         "（Backfill Source Ids はエントリのある生成物だけが対象なので効きません）。";
+                return null;
+            }
+
             reason = $"元マテリアルを解決できません: {generatedPath}\n" +
                      "        Tools/Omni/Manifest/Backfill Source Ids を実行すると解決できる場合があります。";
             return null;
+        }
+
+        /// <summary>
+        /// 生成物パスから、<b>復元先として書き込んでよい</b>元アセットのパスを求めます。
+        /// </summary>
+        /// <param name="generatedPath">生成マテリアルのパス。</param>
+        /// <param name="sourcePath">復元先パス。失敗時は null。</param>
+        /// <param name="reason">復元対象にできない理由。成功時は null。</param>
+        /// <returns>復元先を決められた場合は true。</returns>
+        /// <remarks>
+        /// <see cref="ResolveByPathRule"/> は「既にある元アセットを探す」ためのものなので、
+        /// 元が消えている場合は null しか返せません。こちらは「どこへ作り直せばよいか」を返します。
+        /// <para>
+        /// 復元できるのは <c>Generated/Project/</c> 配下の<b>独立した .mat</b> だけです。
+        /// <c>Packages/</c> は書き込めず、<c>*_Materials/</c> は .fbx などのコンテナへ埋め込まれた
+        /// サブアセットなので、外から新規作成しても元の参照は復元されません。
+        /// </para>
+        /// </remarks>
+        public static bool TryGetRestorableSourcePath(
+            string generatedPath, out string sourcePath, out string reason)
+        {
+            sourcePath = null;
+            reason = null;
+
+            if (string.IsNullOrEmpty(generatedPath) || !IsGeneratedPath(generatedPath))
+            {
+                reason = "生成物のパスではありません。";
+                return false;
+            }
+
+            const string projectPrefix = GeneratedRoot + "Project/";
+            if (!generatedPath.StartsWith(projectPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "Generated/Project/ 配下ではないため、元アセットを作り直せません" +
+                         "（Packages/ は書き込み不可、User/ はシェーダー生成物）。";
+                return false;
+            }
+
+            string relative = generatedPath.Substring(projectPrefix.Length).Replace('\\', '/');
+            string directory = Path.GetDirectoryName(relative)?.Replace('\\', '/');
+            string directoryName = directory != null ? Path.GetFileName(directory) : null;
+            if (!string.IsNullOrEmpty(directoryName) &&
+                directoryName.EndsWith(EmbeddedSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "コンテナ（.fbx 等）へ埋め込まれたサブマテリアルなので、" +
+                         "独立した .mat として作り直しても元の参照は戻りません。";
+                return false;
+            }
+
+            sourcePath = "Assets/" + relative;
+            return true;
         }
 
         /// <summary>
