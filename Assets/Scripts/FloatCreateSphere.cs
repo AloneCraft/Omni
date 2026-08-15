@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -15,6 +14,10 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
     [SerializeField] private float InitialDistance = 3f;
     [SerializeField] private float GrowthRatio = 2f;
 
+    // 0ならGrowthRatioに関わらず隣接する球が接触します。1にすると前の球の直径1個分の
+    // すき間が空きます。
+    [SerializeField] private float Gap = 0f;
+
     // 各Sphereとして生成するPrefabです。
     [SerializeField] private GameObject Prefab;
 
@@ -22,12 +25,10 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
 
     protected override bool TryRegenerate(out string reason)
     {
-        m_Generator.SetInitialValues(InitialDiameter, InitialDistance, GrowthRatio);
+        m_Generator.SetInitialValues(InitialDiameter, InitialDistance, GrowthRatio, Gap);
         m_Generator.SetPrefab(Prefab);
         return m_Generator.Regenerate(transform, Material, Count, out reason);
     }
-
-    protected override IReadOnlyList<SphereLabelEntry> GetLabelEntries() => m_Generator.Labels;
 
     /// <summary>float座標Sphere列の状態計算とTransform反映を担う非Unity共通ロジックです。</summary>
     internal sealed class Generator : CreateSphere<Generator.State>
@@ -49,12 +50,20 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
         private float m_InitialDiameter = InitialFloatDiameter;
         private float m_InitialDistance = InitialFloatDistance;
         private float m_GrowthRatio = DefaultGrowthRatio;
+        private float m_Gap;
 
-        internal void SetInitialValues(float initialDiameter, float initialDistance, float growthRatio)
+        internal void SetInitialValues(float initialDiameter, float initialDistance, float growthRatio, float gap)
         {
             m_InitialDiameter = initialDiameter;
             m_InitialDistance = initialDistance;
             m_GrowthRatio = growthRatio;
+            m_Gap = gap;
+        }
+
+        /// <summary>旧CreateShpere互換経路専用です。<see cref="SetInitialValues"/>と併用しないでください。</summary>
+        internal void SetGap(float gap)
+        {
+            m_Gap = gap;
         }
 
         protected override float GrowthRatio => m_GrowthRatio;
@@ -106,9 +115,12 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
 
         protected override bool TryAdvance(in State state, out State nextState)
         {
+            // (1+GrowthRatio)/2 は隣接する球が接触する(surface-to-surface gap=0)ための
+            // 距離増分係数です。Gapはこれに上乗せする追加のすき間(前の球の直径に対する倍率)です。
+            float distanceFactor = (1f + GrowthRatio) / 2f + m_Gap;
             nextState = new State(
                 state.Diameter * GrowthRatio,
-                state.Distance + state.Diameter * GapFactor);
+                state.Distance + state.Diameter * distanceFactor);
             return !float.IsNaN(nextState.Diameter) && !float.IsInfinity(nextState.Diameter) &&
                 !float.IsNaN(nextState.Distance) && !float.IsInfinity(nextState.Distance);
         }

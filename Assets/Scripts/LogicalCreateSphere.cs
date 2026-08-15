@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Omni;
 using Omni.Core;
 using Unity.Mathematics;
@@ -19,6 +18,10 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
     [SerializeField] private LogicalScalarField InitialDistance = LogicalScalarField.FromExactString("3");
     [SerializeField] private LogicalScalarField GrowthRatio = LogicalScalarField.FromExactString("2");
 
+    // 0ならGrowthRatioに関わらず隣接する球が接触します。1にすると前の球の直径1個分の
+    // すき間が空きます。
+    [SerializeField] private LogicalScalarField Gap = LogicalScalarField.FromExactString("0");
+
     // 各Sphereとして生成するPrefabです。
     [SerializeField] private GameObject Prefab;
 
@@ -26,12 +29,10 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
 
     protected override bool TryRegenerate(out string reason)
     {
-        m_Generator.SetInitialValues(InitialDiameter, InitialDistance, GrowthRatio);
+        m_Generator.SetInitialValues(InitialDiameter, InitialDistance, GrowthRatio, Gap);
         m_Generator.SetPrefab(Prefab);
         return m_Generator.Regenerate(transform, Material, Count, out reason);
     }
-
-    protected override IReadOnlyList<SphereLabelEntry> GetLabelEntries() => m_Generator.Labels;
 
     /// <summary>論理座標Sphere列の固定小数点状態計算とLogicalTransform反映を担う非Unity共通ロジックです。</summary>
     internal sealed class Generator : CreateSphere<Generator.State>
@@ -53,12 +54,21 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
         private LogicalScalar m_InitialDiameter = ParseDefault("0.0009765625");
         private LogicalScalar m_InitialDistance = ParseDefault("3");
         private LogicalScalar m_GrowthRatio = ParseDefault("2");
+        private LogicalScalar m_Gap = LogicalScalar.Zero;
 
-        internal void SetInitialValues(LogicalScalar initialDiameter, LogicalScalar initialDistance, LogicalScalar growthRatio)
+        internal void SetInitialValues(
+            LogicalScalar initialDiameter, LogicalScalar initialDistance, LogicalScalar growthRatio, LogicalScalar gap)
         {
             m_InitialDiameter=initialDiameter;
             m_InitialDistance=initialDistance;
             m_GrowthRatio=growthRatio;
+            m_Gap=gap;
+        }
+
+        /// <summary>旧CreateShpere互換経路専用です。<see cref="SetInitialValues"/>と併用しないでください。</summary>
+        internal void SetGap(LogicalScalar gap)
+        {
+            m_Gap = gap;
         }
 
         protected override bool CanGenerate(Transform root, out string reason)
@@ -107,9 +117,15 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
         protected override bool TryAdvance(in State state, out State nextState)
         {
             nextState = default;
-            return LogicalScalar.TryParseExact("1.5", out LogicalScalar gapFactor) &&
-                LogicalScalar.TryMultiply(state.Diameter, gapFactor, out LogicalScalar gap) &&
-                LogicalScalar.TryAdd(state.Distance, gap, out LogicalScalar nextDistance) &&
+
+            // (1+GrowthRatio)/2 は隣接する球が接触する(surface-to-surface gap=0)ための
+            // 距離増分係数です。m_Gapはこれに上乗せする追加のすき間(前の球の直径に対する倍率)です。
+            return LogicalScalar.TryAdd(LogicalScalar.One, m_GrowthRatio, out LogicalScalar onePlusGrowth) &&
+                LogicalScalar.TryParseExact("0.5", out LogicalScalar half) &&
+                LogicalScalar.TryMultiply(onePlusGrowth, half, out LogicalScalar contactFactor) &&
+                LogicalScalar.TryAdd(contactFactor, m_Gap, out LogicalScalar distanceFactor) &&
+                LogicalScalar.TryMultiply(state.Diameter, distanceFactor, out LogicalScalar advance) &&
+                LogicalScalar.TryAdd(state.Distance, advance, out LogicalScalar nextDistance) &&
                 LogicalScalar.TryMultiply(state.Diameter, m_GrowthRatio, out LogicalScalar nextDiameter) &&
                 !nextDiameter.IsZero && !nextDiameter.IsNegative &&
                 AssignState(nextDiameter, nextDistance, out nextState);

@@ -1,6 +1,8 @@
-using System.Collections.Generic;
+using Omni.Core;
+using ScaleSpace.Render;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Rendering;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -15,21 +17,13 @@ public abstract class CreateSphere<TState>
     protected const float DefaultGrowthRatio = 2f;
     protected const float InitialFloatDiameter = 0.001f;
     protected const float InitialFloatDistance = 3f;
-    protected const float GapFactor = 1.5f;
 
-    private readonly List<SphereLabelEntry> m_Labels = new();
     private GameObject m_Prefab;
 
     /// <summary>直径の成長率(N倍)。既定は2倍で、派生クラスがインスタンスごとに上書きできます。</summary>
     protected virtual float GrowthRatio => DefaultGrowthRatio;
 
-    /// <summary>
-    /// 直近の<see cref="Regenerate"/>で生成した球のラベル一覧です。
-    /// 画面座標オーバーレイ(<see cref="SphereLabelOverlayRenderer"/>)がここから直接読みます。
-    /// </summary>
-    internal IReadOnlyList<SphereLabelEntry> Labels => m_Labels;
-
-    /// <summary>各Sphereとして生成するPrefabを設定します。</summary>
+    /// <summary>各Sphereとして生成するPrefabを設定します。TextMeshProを含む場合は直径・距離のテキストを反映します。</summary>
     internal void SetPrefab(GameObject prefab)
     {
         m_Prefab = prefab;
@@ -45,9 +39,6 @@ public abstract class CreateSphere<TState>
     /// <returns>全Sphereを同期できた場合はtrueです。</returns>
     public bool Regenerate(Transform root, Material material, int count, out string reason)
     {
-        // 失敗時に古いラベル情報を表示し続けないよう、判定より前にクリアします。
-        m_Labels.Clear();
-
         if (root == null)
         {
             reason = "RootのTransformがありません。";
@@ -98,13 +89,7 @@ public abstract class CreateSphere<TState>
                 renderer.sharedMaterial = ResolveRadialMaterialIfAvailable(material);
             }
 
-            // 旧ビルボード方式(TextMeshProを子に持つ3Dラベル)の残骸を破棄します。ラベルは
-            // 今後IMGUIオーバーレイ(SphereLabelOverlayRenderer)が描画するため、球の子には
-            // 不要です。HideFlags.DontSaveInEditorが効いていなかった時期に生成されたラベルが
-            // 通常の子としてシーンへ保存されてしまっているため、この自己修復コードでシーンを
-            // 開くだけで自動的に取り除かれます。
-            DestroyLegacyLabelChildren(child);
-            m_Labels.Add(new SphereLabelEntry(child, ToOverlayText(displayName)));
+            EnsureLabel(child, displayName);
 
             if (index + 1 < safeCount)
             {
@@ -205,49 +190,94 @@ public abstract class CreateSphere<TState>
         return instance.transform;
     }
 
-    /// <summary>カンマ区切りの表示名（"直径Xm,距離Ym"）から漢字を除いて2行に割ります。</summary>
-    /// <remarks>
-    /// Hierarchy上の名前(displayName、child.name)には漢字を残したまま、
-    /// オーバーレイの表示だけを簡略化します。
-    /// </remarks>
-    private static string ToOverlayText(string displayName)
-    {
-        return displayName.Replace("直径", string.Empty).Replace("距離", string.Empty).Replace(",", "\n");
-    }
-
     /// <summary>
-    /// 旧ビルボード方式(TextMeshProを子に持つ3Dラベル)の残骸を破棄します。
+    /// 球の直径・中心距離ラベルを、必要ならPrefabのLabelから作り直したうえで内容を更新します。
     /// </summary>
     /// <remarks>
-    /// ラベルは画面座標オーバーレイ(<see cref="SphereLabelOverlayRenderer"/>)が描画するため、
-    /// 球の子には不要です。以前の実装では<c>HideFlags.DontSaveInEditor</c>が効いていなかった
-    /// 時期があり、生成されたラベルが通常の子としてシーンへそのまま保存されてしまっています。
-    /// childCountが一致する限り既存の球インスタンスをそのまま使い回すため、これを取り除かないと
-    /// 二度とシーンから消えません。
+    /// <para>
+    /// ラベルはシーンへ保存しません（<see cref="HideFlags.DontSaveInEditor"/>）。位置と向きは
+    /// <see cref="SphereLabelBillboard"/> が毎フレーム書き直す派生データであり、保存対象のままだと
+    /// シーンビューが再描画されるたびに全ラベルのTransform書き込みがシーンをdirtyにし続け、
+    /// Undoしても未保存マーク(*)が消えなくなります（実際に踏んだ不具合）。
+    /// </para>
+    /// <para>
+    /// その結果、球本体は保存されるのにラベルだけ保存されないという非対称が生まれます。
+    /// シーンを開き直すと球の数は一致したまま子のラベルだけが失われているため、
+    /// 「TextMeshProが見つからなければ何もしない」では二度と復活しません。ここで
+    /// Prefab内のLabelを複製し直すのは、その再生成を保証するためです。
+    /// </para>
+    /// <para>
+    /// フォントとマテリアルはPrefab側の設定をそのまま使います。対数(Radial)表示で文字を
+    /// 描けるのは <c>Omni/RadialTMPSDF</c> 系のマテリアルだけで、自動生成された
+    /// <c>Omni/Radial/.../TMP_*</c> はワープせずLogicalTransform配下では非表示になるため、
+    /// ここでコードから上書きせずPrefabの割り当てを正本にしています。最前面表示は同マテリアルの
+    /// <c>_ZTestMode</c> を <c>Always</c> にすることで実現しており、これもPrefab側の設定です。
+    /// </para>
     /// </remarks>
-    private static void DestroyLegacyLabelChildren(Transform sphere)
+    private void EnsureLabel(Transform sphere, string displayName)
     {
-        for (int index = sphere.childCount - 1; index >= 0; index--)
+        TextMeshPro label = sphere.GetComponentInChildren<TextMeshPro>(true);
+        if (label == null)
         {
-            GameObject child = sphere.GetChild(index).gameObject;
-            if (child.GetComponent<TextMeshPro>() == null)
-            {
-                continue;
-            }
-
-            if (Application.isPlaying)
-            {
-                Object.Destroy(child);
-            }
-            else
-            {
-#if UNITY_EDITOR
-                Object.DestroyImmediate(child);
-#else
-                Object.Destroy(child);
-#endif
-            }
+            label = InstantiateLabel(sphere);
         }
+
+        if (label == null)
+        {
+            return;
+        }
+
+        label.gameObject.hideFlags = HideFlags.DontSaveInEditor;
+
+        MeshRenderer labelRenderer = label.GetComponent<MeshRenderer>();
+        if (labelRenderer != null)
+        {
+            // 影を落とす／受けると、シーン内の各ライトのシャドウマップ描画でも
+            // OnWillRenderObject が呼ばれてしまいます。SphereLabelBillboard はそのたびに
+            // Camera.current（＝そのライトの投影カメラ）を向いてしまい、本来のビュー
+            // カメラとは無関係な位置へ書き換えられます（実機で確認済みの不具合）。
+            // Prefab側でも切ってありますが、編集で戻されると原因の分かりにくい
+            // 位置ズレとして現れるだけなので、ここでも確定させます。
+            labelRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            labelRenderer.receiveShadows = false;
+
+            // SphereLabelBillboard が毎フレーム登録し直しますが、生成直後の1フレーム目
+            // (まだ OnWillRenderObject が呼ばれる前)から剛体アンカーで描かれるよう
+            // 先に登録しておきます。per-vertexワープのままだと、巨大な球ではラベル矩形が
+            // 実空間で広範囲へ広がり、頂点ごとの圧縮率の差で文字が中心へ潰れます。
+            RadialGlobalRenderSystem.SetRigidAnchorWarp(labelRenderer, true);
+        }
+
+        // カンマ区切りの表示名（"直径Xm,距離Ym"）から漢字を除いて2行に割ります。
+        // Hierarchy上の名前(displayName、child.name)には漢字を残したまま、
+        // 3Dラベルの表示だけを簡略化します。
+        label.text = displayName.Replace("直径", string.Empty).Replace("距離", string.Empty).Replace(",", "\n");
+
+        // TextMeshPro は通常「次にカメラが描画する直前」にジオメトリを生成しますが、
+        // Editor の編集中(Play していない状態)ではその契機が保証されません。生成直後に
+        // ここで明示的に確定させておかないと、頂点数 0 の空メッシュのまま放置され、
+        // シーンビューに何も表示されない状態になります(実測で確認済み)。
+        label.ForceMeshUpdate(true, true);
+    }
+
+    /// <summary>Prefab内のLabelを複製して球の子へ取り付けます。Prefabにラベルが無ければnullを返します。</summary>
+    private TextMeshPro InstantiateLabel(Transform sphere)
+    {
+        if (m_Prefab == null)
+        {
+            return null;
+        }
+
+        TextMeshPro template = m_Prefab.GetComponentInChildren<TextMeshPro>(true);
+        if (template == null || template.transform == m_Prefab.transform)
+        {
+            // Prefab自身がTextMeshProの場合は球の子として複製できないので作りません。
+            return null;
+        }
+
+        GameObject instance = Object.Instantiate(template.gameObject, sphere, false);
+        instance.name = template.gameObject.name;
+        return instance.GetComponent<TextMeshPro>();
     }
 
     private static void DestroyAllChildren(Transform root)
@@ -282,20 +312,22 @@ public sealed class CreateShpere : CreateSphereBehaviour
     [SerializeField] private int Count = 20;
     [SerializeField] private GameObject Prefab;
 
+    // 0ならGrowthRatioに関わらず隣接する球が接触します。1にすると前の球の直径1個分の
+    // すき間が空きます。Float/Logical共通の単一値としてInspectorへ公開します。
+    [SerializeField] private float Gap = 0f;
+
     private readonly FloatCreateSphere.Generator m_FloatGenerator = new();
     private readonly LogicalCreateSphere.Generator m_LogicalGenerator = new();
-    private bool m_UsedLogicalGenerator;
 
     protected override bool TryRegenerate(out string reason)
     {
         m_FloatGenerator.SetPrefab(Prefab);
         m_LogicalGenerator.SetPrefab(Prefab);
-        m_UsedLogicalGenerator = TryGetComponent(out Omni.LogicalTransform _);
-        return m_UsedLogicalGenerator
+        m_FloatGenerator.SetGap(Gap);
+        m_LogicalGenerator.SetGap(
+            LogicalScalar.TryFromDouble(Gap, out LogicalScalar logicalGap) ? logicalGap : LogicalScalar.Zero);
+        return TryGetComponent(out Omni.LogicalTransform _)
             ? m_LogicalGenerator.Regenerate(transform, Material, Count, out reason)
             : m_FloatGenerator.Regenerate(transform, Material, Count, out reason);
     }
-
-    protected override IReadOnlyList<SphereLabelEntry> GetLabelEntries() =>
-        m_UsedLogicalGenerator ? m_LogicalGenerator.Labels : m_FloatGenerator.Labels;
 }

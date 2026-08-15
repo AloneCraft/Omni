@@ -132,6 +132,88 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void FloatCreateSphere_GapZero_TouchesRegardlessOfGrowthRatio()
+        {
+            Component generator = CreateGenerator("FloatCreateSphere", 4, false);
+            SetNumericLikeField(generator, "GrowthRatio", 3f);
+            SetNumericLikeField(generator, "Gap", 0f);
+            Regenerate(generator);
+
+            AssertFloatChildrenTouch(m_Root.transform);
+        }
+
+        [Test]
+        public void FloatCreateSphere_GapOne_AddsFullDiameterSpacing()
+        {
+            Component generator = CreateGenerator("FloatCreateSphere", 3, false);
+            SetNumericLikeField(generator, "Gap", 1f);
+            Regenerate(generator);
+
+            AssertFloatSpacing(m_Root.transform, 1f);
+        }
+
+        [Test]
+        public void FloatCreateSphere_Gap_DoesNotChangeRootRotation()
+        {
+            Component generator = CreateGenerator("FloatCreateSphere", 2, false);
+            Quaternion zeroGapRotation = m_Root.transform.localRotation;
+
+            SetNumericLikeField(generator, "Gap", 1f);
+            Regenerate(generator);
+
+            Assert.That(m_Root.transform.localRotation, Is.EqualTo(zeroGapRotation));
+        }
+
+        [Test]
+        public void LogicalCreateSphere_GapZero_TouchesRegardlessOfGrowthRatio()
+        {
+            Component generator = CreateGenerator("LogicalCreateSphere", 4, true);
+            SetNumericLikeField(generator, "GrowthRatio", 3f);
+            SetNumericLikeField(generator, "Gap", 0f);
+            Regenerate(generator);
+
+            AssertLogicalChildrenTouch(m_Root.transform);
+        }
+
+        [Test]
+        public void LogicalCreateSphere_GapOne_AddsFullDiameterSpacing()
+        {
+            Component generator = CreateGenerator("LogicalCreateSphere", 3, true);
+            SetNumericLikeField(generator, "Gap", 1f);
+            Regenerate(generator);
+
+            AssertLogicalSpacing(m_Root.transform, 1.0);
+        }
+
+        [Test]
+        public void LogicalCreateSphere_Gap_DoesNotChangeRootRotation()
+        {
+            Component generator = CreateGenerator("LogicalCreateSphere", 2, true);
+            Quaternion zeroGapRotation = m_Root.transform.localRotation;
+
+            SetNumericLikeField(generator, "Gap", 1f);
+            Regenerate(generator);
+
+            Assert.That(m_Root.transform.localRotation, Is.EqualTo(zeroGapRotation));
+        }
+
+        [Test]
+        public void CreateShpere_PropagatesGapToBothGenerators()
+        {
+            Component logicalGenerator = CreateGenerator("CreateShpere", 3, true);
+            SetNumericLikeField(logicalGenerator, "Gap", 1f);
+            Regenerate(logicalGenerator);
+            AssertLogicalSpacing(m_Root.transform, 1.0);
+
+            UnityEngine.Object.DestroyImmediate(m_Root);
+
+            Component floatGenerator = CreateGenerator("CreateShpere", 3, false);
+            SetNumericLikeField(floatGenerator, "Gap", 1f);
+            Regenerate(floatGenerator);
+            AssertFloatSpacing(m_Root.transform, 1f);
+        }
+
+        [Test]
         public void FloatCreateSphere_RefusesLogicalRootWithoutChangingExistingChildren()
         {
             m_Root = new GameObject("Logical Float Rejection Root");
@@ -234,6 +316,50 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(child.localScale, Is.EqualTo(Vector3.one * diameter));
         }
 
+        /// <summary>隣接する各球が、Gap=0のときの接触条件(中心間距離=半径の和)を満たすことを検証します。</summary>
+        private static void AssertFloatChildrenTouch(Transform root)
+        {
+            AssertFloatSpacing(root, 0f);
+        }
+
+        /// <summary>隣接する各球の中心間距離が、接触に必要な距離+指定したGap分になることを検証します。</summary>
+        private static void AssertFloatSpacing(Transform root, float gap)
+        {
+            for (int index = 0; index < root.childCount - 1; index++)
+            {
+                Transform current = root.GetChild(index);
+                Transform next = root.GetChild(index + 1);
+                float diameter = current.localScale.x;
+                float growthRatio = diameter > 0f ? next.localScale.x / diameter : 0f;
+                float expectedDistance = diameter * ((1f + growthRatio) / 2f + gap);
+                float actualDistance = next.localPosition.z - current.localPosition.z;
+                Assert.That(actualDistance, Is.EqualTo(expectedDistance).Within(0.0001f),
+                    $"{index}番目と{index + 1}番目の球の間隔が想定と異なります。");
+            }
+        }
+
+        private static void AssertLogicalChildrenTouch(Transform root)
+        {
+            AssertLogicalSpacing(root, 0.0);
+        }
+
+        private static void AssertLogicalSpacing(Transform root, double gap)
+        {
+            for (int index = 0; index < root.childCount - 1; index++)
+            {
+                LogicalTransform current = root.GetChild(index).GetComponent<LogicalTransform>();
+                LogicalTransform next = root.GetChild(index + 1).GetComponent<LogicalTransform>();
+                double diameter = current.ExactLocalScale.X.ToDouble();
+                double nextDiameter = next.ExactLocalScale.X.ToDouble();
+                double growthRatio = diameter > 0.0 ? nextDiameter / diameter : 0.0;
+                double expectedDistance = diameter * ((1.0 + growthRatio) / 2.0 + gap);
+                double actualDistance =
+                    next.ExactLocalPosition.Z.ToDouble() - current.ExactLocalPosition.Z.ToDouble();
+                Assert.That(actualDistance, Is.EqualTo(expectedDistance).Within(1e-9),
+                    $"{index}番目と{index + 1}番目の球の間隔が想定と異なります。");
+            }
+        }
+
         private static Type FindGeneratorType(string typeName)
         {
             return Type.GetType(typeName + ", Assembly-CSharp") ??
@@ -284,6 +410,29 @@ namespace Omni.Editor.Manager.Tests
         private static void SetPrefab(Component generator, GameObject prefab)
         {
             FindField(generator, "Prefab").SetValue(generator, prefab);
+        }
+
+        /// <summary>
+        /// FloatCreateSphere(float型)とLogicalCreateSphere(LogicalScalarField型)の両方で、
+        /// GrowthRatio・Gapのように型が異なる数値系フィールドへ同じ数値を設定します。
+        /// </summary>
+        private static void SetNumericLikeField(Component generator, string fieldName, float value)
+        {
+            FieldInfo field = FindField(generator, fieldName);
+            if (field.FieldType == typeof(float))
+            {
+                field.SetValue(generator, value);
+                return;
+            }
+
+            if (field.FieldType == typeof(LogicalScalarField))
+            {
+                field.SetValue(generator, LogicalScalarField.FromExactString(
+                    value.ToString("0.0###############", System.Globalization.CultureInfo.InvariantCulture)));
+                return;
+            }
+
+            throw new NotSupportedException($"{fieldName} の型 {field.FieldType} には対応していません。");
         }
 
         private static void SetMaterial(Component generator, Material material)

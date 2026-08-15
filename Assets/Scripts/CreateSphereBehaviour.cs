@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -11,18 +10,8 @@ public abstract class CreateSphereBehaviour : MonoBehaviour
 {
     private bool m_ConfigurationWarningLogged;
 
-    /// <summary>
-    /// この生成器が作った球のラベル一覧です。
-    /// <see cref="SphereLabelOverlayRenderer"/>が<see cref="CreateSphereRegistry"/>経由で読みます。
-    /// </summary>
-    public IReadOnlyList<SphereLabelEntry> Labels => GetLabelEntries();
-
-    /// <summary>派生コンポーネントが保持するGeneratorのラベル一覧を返します。</summary>
-    protected abstract IReadOnlyList<SphereLabelEntry> GetLabelEntries();
-
     protected virtual void OnEnable()
     {
-        CreateSphereRegistry.Register(this);
         Regenerate();
 #if UNITY_EDITOR
         if (!Application.isPlaying)
@@ -30,11 +19,6 @@ public abstract class CreateSphereBehaviour : MonoBehaviour
             EditorApplication.delayCall += RegenerateIfAlive;
         }
 #endif
-    }
-
-    protected virtual void OnDisable()
-    {
-        CreateSphereRegistry.Unregister(this);
     }
 
     protected virtual void Start()

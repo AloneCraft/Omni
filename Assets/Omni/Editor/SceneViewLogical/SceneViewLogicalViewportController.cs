@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Omni.Core;
+using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using ScaleSpace.Render;
 using Unity.Mathematics;
@@ -190,6 +191,166 @@ namespace Omni.Editor.SceneViewLogical
             }
         }
 
+        /// <summary>
+        /// 「基準カメラに視点を合わせる」がONの間、Scene Viewの視点を基準カメラへ一致させます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// この処理は以前 <c>OmniSceneViewCameraSyncDriver</c> という別の
+        /// <see cref="SceneView.duringSceneGui"/> 購読者が持っていましたが、そちらが
+        /// <c>sceneView.pivot</c> へカメラ位置を書く一方で、このクラスが同じフレームに
+        /// <c>sceneView.pivot = Vector3.zero</c> で打ち消しており、しかも静的初期化順に
+        /// 依存して呼び出し順が不定でした。ピボットの書き手をこのクラス1つへ集約するため、
+        /// ロジックをここへ取り込んでいます。
+        /// </para>
+        /// <para>
+        /// 仮想ビューポート中は物理ピボットを原点に据え置いたまま、固定小数点の
+        /// <c>LogicalPivot</c> 側へ視点を書きます。物理ピボットを動かすと1e14m級の座標で
+        /// float精度が崩れるため、仮想ビューポートの前提そのものを壊してしまいます。
+        /// </para>
+        /// <para>
+        /// <c>LogicalPivot</c> は視点ではなく注視点です
+        /// (<see cref="ScaleSpace.Render.SceneViewLogicalRenderContext.TryGetLogicalCameraPosition"/>が
+        /// <c>LogicalPivot + (カメラ位置 - 物理ピボット)</c> を返すため)。したがって視点を
+        /// 基準カメラへ一致させるには <c>cameraDistance</c> 分だけ前方へ押し戻す必要があります。
+        /// </para>
+        /// </remarks>
+        /// <returns>同期を実行した場合はtrue。呼び出し側はこのフレームのパン差分積算を飛ばします。</returns>
+        private static bool TrySyncViewToWarpCamera(
+            SceneView sceneView, OmniViewState viewState, ViewportState state, bool useVirtualViewport)
+        {
+            if (viewState == null || !viewState.SyncViewToCamera)
+            {
+                return false;
+            }
+
+            Camera warpCamera = LogicalWarpCameraSelection.Resolve(viewState);
+            if (warpCamera == null)
+            {
+                return false;
+            }
+
+            Transform cameraTransform = warpCamera.transform;
+            sceneView.rotation = cameraTransform.rotation;
+
+            // cameraDistanceは画角から導出されるため、ピボット計算より先に画角を合わせます。
+            SyncFieldOfView(sceneView, warpCamera);
+
+            Vector3 offset = SceneViewCameraSyncMath.ComputePivotOffset(
+                sceneView.rotation, sceneView.cameraDistance);
+
+            if (useVirtualViewport)
+            {
+                if (TryResolveLogicalPivot(warpCamera, offset, out LogicalPosition3 logicalPivot))
+                {
+                    state.LogicalPivot = logicalPivot;
+                    state.PrecisionGuaranteed = warpCamera.GetComponent<LogicalTransform>() != null;
+                    state.FloatFallbackActive = !state.PrecisionGuaranteed;
+                }
+
+                sceneView.pivot = Vector3.zero;
+                state.LastUnityPivot = Vector3.zero;
+            }
+            else
+            {
+                Vector3 pivot = cameraTransform.position + offset;
+                sceneView.pivot = pivot;
+                state.LastUnityPivot = pivot;
+            }
+
+            sceneView.Repaint();
+            return true;
+        }
+
+        /// <summary>基準カメラのワールド位置を論理座標へ直し、注視点までのオフセットを加えます。</summary>
+        private static bool TryResolveLogicalPivot(
+            Camera warpCamera, Vector3 pivotOffset, out LogicalPosition3 logicalPivot)
+        {
+            logicalPivot = LogicalPosition3.Zero;
+
+            // LogicalTransformを持つカメラは固定小数点の値が正本です。floatのTransformを
+            // 経由すると、遠方でここだけ精度を落としてしまいます。
+            if (warpCamera.TryGetComponent(out LogicalTransform logicalTransform) &&
+                logicalTransform.TryGetWorldLogicalExact(
+                    out LogicalPosition3 exact, out LogicalQuaternion _, out LogicalScalar _))
+            {
+                return TryAddUnityDelta(exact, pivotOffset, out logicalPivot);
+            }
+
+            Vector3 position = warpCamera.transform.position;
+            if (!TryCreatePosition(
+                    LogicalFloatOrigin.UnityToLogical(new double3(position.x, position.y, position.z)),
+                    out LogicalPosition3 fromFloat))
+            {
+                return false;
+            }
+
+            return TryAddUnityDelta(fromFloat, pivotOffset, out logicalPivot);
+        }
+
+        /// <summary>
+        /// Scene Viewの垂直画角を基準カメラへ合わせます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <c>sceneView.camera.fieldOfView</c> へ直接書いてもScene Viewが毎フレーム
+        /// <c>cameraSettings</c> から再適用するため保持されません。永続する書き込み先は
+        /// <c>cameraSettings.fieldOfView</c> だけです。
+        /// </para>
+        /// <para>
+        /// ただしScene Viewは設定値へアスペクト比補正を挟むため、書いた値がそのまま
+        /// カメラの画角になりません。補正はtan空間の一様倍率として振る舞うので、
+        /// <see cref="SceneViewCameraSyncMath.TrySolveAspectNeutralFov"/>が現在値1点から
+        /// 逆算します。Unityの内部定数へ依存しないための実測方式です。
+        /// </para>
+        /// <para>
+        /// 基準カメラのビューポート矩形(分割画面)とScene Viewウィンドウはアスペクト比が
+        /// 異なるため、水平方向の見え方まで一致させることは原理的にできません。
+        /// </para>
+        /// </remarks>
+        private static void SyncFieldOfView(SceneView sceneView, Camera warpCamera)
+        {
+            if (sceneView.camera == null || sceneView.orthographic ||
+                !SceneViewCameraSyncMath.TryResolveReferenceVerticalFov(warpCamera, out float desired))
+            {
+                return;
+            }
+
+            if (!SceneViewCameraSyncMath.TrySolveAspectNeutralFov(
+                    desired,
+                    sceneView.camera.fieldOfView,
+                    sceneView.cameraSettings.fieldOfView,
+                    out float setting))
+            {
+                return;
+            }
+
+            // 毎フレームの微小な書き戻しでScene Viewが震えないよう、無視できる差は書きません。
+            if (Mathf.Abs(sceneView.cameraSettings.fieldOfView - setting) < FieldOfViewEpsilon)
+            {
+                return;
+            }
+
+            sceneView.cameraSettings.fieldOfView = setting;
+        }
+
+        /// <summary>画角の書き戻しを止める閾値(度)です。</summary>
+        private const float FieldOfViewEpsilon = 0.01f;
+
+        /// <summary>
+        /// Scene Viewの回転から、水平方向の向き（Yaw）だけを残してピッチ・ロールを取り除きます。
+        /// </summary>
+        /// <remarks>
+        /// Yawとロールを分けて抽出するのは一意ではないため、「傾きの無い水平な姿勢に戻す」という
+        /// 明確な目標を優先し、ロールも一緒にゼロへ戻します。
+        /// </remarks>
+        private static void ResetPitchAndRoll(SceneView sceneView)
+        {
+            float yaw = sceneView.rotation.eulerAngles.y;
+            sceneView.rotation = Quaternion.Euler(0f, yaw, 0f);
+            sceneView.Repaint();
+        }
+
         private static void OnSceneGui(SceneView sceneView)
         {
             if (sceneView == null || !TryGetState(sceneView, out ViewportState state))
@@ -198,6 +359,14 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+
+            // 同期トグルを外した直後は、貼り付いていた傾きが残らないよう1回だけ水平へ戻します。
+            if (viewState != null && viewState.PendingLevelReset)
+            {
+                viewState.PendingLevelReset = false;
+                ResetPitchAndRoll(sceneView);
+            }
+
             RefreshRadialSelectionGuards();
             UpdateSelectionFarClip(sceneView);
             // 仮想Scene View中は、通常／Radialを問わずグローバルOriginを動かさない。
@@ -215,27 +384,36 @@ namespace Omni.Editor.SceneViewLogical
                 }
             }
 
-            // Unityのパン・オービット・フライ操作で発生したfloat差分だけを固定小数点の
-            // 論理ピボットへ積み上げます。Scene Viewの既存ナビゲーション感を保ったまま、
-            // 次の高精度描画経路が参照する位置正本を失わないための入口です。
-            Vector3 currentPivot = sceneView.pivot;
-            Vector3 delta = currentPivot - state.LastUnityPivot;
-            if (delta != Vector3.zero && TryAddUnityDelta(state.LogicalPivot, delta, out LogicalPosition3 moved))
-            {
-                state.LogicalPivot = moved;
-            }
-
             bool useVirtualViewport = UsesVirtualViewport(viewState);
-            if (useVirtualViewport)
+
+            // 基準カメラ同期は「ユーザー操作ではない視点の移動」です。先に処理して、
+            // 下のパン・オービット差分の積み上げからは除外します。
+            bool synced = TrySyncViewToWarpCamera(sceneView, viewState, state, useVirtualViewport);
+
+            if (!synced)
             {
-                // UnityのScene Viewカメラは常に安全なローカル原点へ戻す。次の頂点処理は
-                // LogicalPivotからの相対座標を描くため、ここでグローバルTransformを動かさない。
-                sceneView.pivot = Vector3.zero;
-                state.LastUnityPivot = Vector3.zero;
-            }
-            else
-            {
-                state.LastUnityPivot = currentPivot;
+                // Unityのパン・オービット・フライ操作で発生したfloat差分だけを固定小数点の
+                // 論理ピボットへ積み上げます。Scene Viewの既存ナビゲーション感を保ったまま、
+                // 次の高精度描画経路が参照する位置正本を失わないための入口です。
+                Vector3 currentPivot = sceneView.pivot;
+                Vector3 delta = currentPivot - state.LastUnityPivot;
+                if (delta != Vector3.zero &&
+                    TryAddUnityDelta(state.LogicalPivot, delta, out LogicalPosition3 moved))
+                {
+                    state.LogicalPivot = moved;
+                }
+
+                if (useVirtualViewport)
+                {
+                    // UnityのScene Viewカメラは常に安全なローカル原点へ戻す。次の頂点処理は
+                    // LogicalPivotからの相対座標を描くため、ここでグローバルTransformを動かさない。
+                    sceneView.pivot = Vector3.zero;
+                    state.LastUnityPivot = Vector3.zero;
+                }
+                else
+                {
+                    state.LastUnityPivot = currentPivot;
+                }
             }
 
             state.Rotation = sceneView.rotation;

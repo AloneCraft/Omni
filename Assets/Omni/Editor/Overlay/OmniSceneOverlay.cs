@@ -373,7 +373,13 @@ namespace Omni.Editor.Overlay
             var syncToggle = new Toggle("基準カメラに視点を合わせる")
             {
                 name = SyncToggleName,
-                value = state.SyncViewToCamera
+                value = state.SyncViewToCamera,
+                tooltip = "Scene Viewの位置・向き・垂直画角を基準カメラへ合わせ続けます。\n" +
+                    "有効な間はScene Viewのナビゲーション操作が毎フレーム上書きされます。\n" +
+                    "基準カメラが分割画面の一部を使う場合、Scene Viewウィンドウとは\n" +
+                    "アスペクト比が異なるため、水平方向の見え方までは一致しません\n" +
+                    "（垂直方向が一致します）。基準カメラがOrthographicのときは\n" +
+                    "位置と向きだけを合わせ、画角は同期しません。",
             };
 
             // ── Standard / Radial 比較表示 ──
