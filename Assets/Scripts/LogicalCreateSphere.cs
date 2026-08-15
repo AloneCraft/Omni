@@ -1,6 +1,6 @@
+using System.Collections.Generic;
 using Omni;
 using Omni.Core;
-using TMPro;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -19,18 +19,19 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
     [SerializeField] private LogicalScalarField InitialDistance = LogicalScalarField.FromExactString("3");
     [SerializeField] private LogicalScalarField GrowthRatio = LogicalScalarField.FromExactString("2");
 
-    // 未設定（null）ならラベルは作りません。対数(Radial)表示でも球と一致させたい場合は、
-    // LabelMaterial に Omni で対数変換済みのマテリアルを割り当ててください。
-    [SerializeField] private TMP_FontAsset LabelFont;
-    [SerializeField] private Material LabelMaterial;
+    // 各Sphereとして生成するPrefabです。
+    [SerializeField] private GameObject Prefab;
 
     private readonly Generator m_Generator = new();
 
     protected override bool TryRegenerate(out string reason)
     {
         m_Generator.SetInitialValues(InitialDiameter, InitialDistance, GrowthRatio);
-        return m_Generator.Regenerate(transform, Material, Count, LabelFont, LabelMaterial, out reason);
+        m_Generator.SetPrefab(Prefab);
+        return m_Generator.Regenerate(transform, Material, Count, out reason);
     }
+
+    protected override IReadOnlyList<SphereLabelEntry> GetLabelEntries() => m_Generator.Labels;
 
     /// <summary>論理座標Sphere列の固定小数点状態計算とLogicalTransform反映を担う非Unity共通ロジックです。</summary>
     internal sealed class Generator : CreateSphere<Generator.State>

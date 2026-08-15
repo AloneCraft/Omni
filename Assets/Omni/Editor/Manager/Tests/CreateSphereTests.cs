@@ -15,6 +15,7 @@ namespace Omni.Editor.Manager.Tests
     {
         private GameObject m_Root;
         private Material m_Material;
+        private GameObject m_SpherePrefab;
 
         [TearDown]
         public void TearDown()
@@ -27,6 +28,11 @@ namespace Omni.Editor.Manager.Tests
             if (m_Material != null)
             {
                 UnityEngine.Object.DestroyImmediate(m_Material);
+            }
+
+            if (m_SpherePrefab != null)
+            {
+                UnityEngine.Object.DestroyImmediate(m_SpherePrefab);
             }
         }
 
@@ -185,8 +191,31 @@ namespace Omni.Editor.Manager.Tests
 
             Component generator = m_Root.AddComponent(FindGeneratorType(typeName));
             SetCount(generator, count);
+            SetPrefab(generator, EnsureSpherePrefab());
             m_Root.SetActive(true);
             return generator;
+        }
+
+        /// <summary>
+        /// 生成テンプレートとして使う球を用意します。
+        /// </summary>
+        /// <remarks>
+        /// 生成器の <c>Prefab</c> は <c>Object.Instantiate</c> の元になるだけなので、
+        /// アセット化されたPrefabである必要はありません。プロジェクトへ書き込まずに済むよう、
+        /// テスト内で作った GameObject をそのままテンプレートとして渡します。
+        /// ここではTransformとLogicalTransformの検証だけを行うため、ラベルは付けません。
+        /// </remarks>
+        private GameObject EnsureSpherePrefab()
+        {
+            if (m_SpherePrefab == null)
+            {
+                // 実際のPrefabインスタンスと同じくactiveのままにします。非activeにすると
+                // 複製された球も非activeになり、本番と異なる状態を検証してしまいます。
+                m_SpherePrefab = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                m_SpherePrefab.name = "Sphere";
+            }
+
+            return m_SpherePrefab;
         }
 
         private void AssertLogicalChildren(int expectedCount)
@@ -250,6 +279,11 @@ namespace Omni.Editor.Manager.Tests
         private static void SetCount(Component generator, int count)
         {
             FindField(generator, "Count").SetValue(generator, count);
+        }
+
+        private static void SetPrefab(Component generator, GameObject prefab)
+        {
+            FindField(generator, "Prefab").SetValue(generator, prefab);
         }
 
         private static void SetMaterial(Component generator, Material material)

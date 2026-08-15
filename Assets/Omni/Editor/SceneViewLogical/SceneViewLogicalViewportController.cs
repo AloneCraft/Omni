@@ -45,6 +45,10 @@ namespace Omni.Editor.SceneViewLogical
         private static bool s_SelectionOutlineCaptured;
         private static bool s_DefaultTransformToolsHidden;
         private static bool s_DefaultTransformToolsHiddenCaptured;
+        private static readonly Dictionary<Camera, float> s_OriginalFarClipPlane = new();
+        // RadialGlobalRenderSystem.MaxFarClipPlaneと同じ考え方の安全上限。
+        private const float MaxSelectionFarClip = 1_000_000f;
+        private const float SelectionFarClipMargin = 1.05f;
 
         static SceneViewLogicalViewportController()
         {
@@ -195,6 +199,7 @@ namespace Omni.Editor.SceneViewLogical
 
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
             RefreshRadialSelectionGuards();
+            UpdateSelectionFarClip(sceneView);
             // 仮想Scene View中は、通常／Radialを問わずグローバルOriginを動かさない。
             // OriginFocusがグローバルリベースすると、論理ピボットと表示対象の基準が
             // ずれてScene Viewの高精度相対化を相殺してしまうためです。
@@ -363,6 +368,152 @@ namespace Omni.Editor.SceneViewLogical
         {
             RestoreSelectionOutline();
             RestoreDefaultTransformTools();
+            RestoreAllSelectionFarClip();
+        }
+
+        /// <summary>
+        /// 選択中オブジェクトの実距離がカメラのfar clip planeを超えても、Unity標準の
+        /// 選択アウトライン（オレンジ輪郭線）が消えないよう、実距離を包む分だけ
+        /// <see cref="Camera.farClipPlane"/>自体（シリアライズされる本来の値）を拡張します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/>のカリング・投影行列上書きは
+        /// 意図的に非シリアライズのランタイム専用プロパティ（cullingMatrix/projectionMatrix）
+        /// だけを書き換えます。Unity標準の選択アウトラインはこのプロジェクトの描画経路の外側
+        /// （Editor内部機構）で動くため、その上書きが届かず、本来のfarClipPlaneと実距離だけで
+        /// 生死が決まります。標準・対数どちらのモードでもカメラを引くと選択物体が消えるのは
+        /// これが原因で、モードを問わず同じ処理で対処します。
+        /// </remarks>
+        private static void UpdateSelectionFarClip(SceneView sceneView)
+        {
+            Camera camera = sceneView.camera;
+            if (camera == null || camera.orthographic ||
+                !TryComputeSelectionFarDistance(camera, out float neededFar))
+            {
+                RestoreSelectionFarClip(camera);
+                return;
+            }
+
+            if (!s_OriginalFarClipPlane.TryGetValue(camera, out float originalFar))
+            {
+                originalFar = camera.farClipPlane;
+                s_OriginalFarClipPlane[camera] = originalFar;
+            }
+
+            float newFar = Mathf.Max(originalFar, Mathf.Min(neededFar, MaxSelectionFarClip));
+            if (newFar <= originalFar)
+            {
+                RestoreSelectionFarClip(camera);
+                return;
+            }
+
+            if (!Mathf.Approximately(camera.farClipPlane, newFar))
+            {
+                camera.farClipPlane = newFar;
+            }
+        }
+
+        private static void RestoreSelectionFarClip(Camera camera)
+        {
+            if (camera == null || !s_OriginalFarClipPlane.TryGetValue(camera, out float originalFar))
+            {
+                return;
+            }
+
+            if (!Mathf.Approximately(camera.farClipPlane, originalFar))
+            {
+                camera.farClipPlane = originalFar;
+            }
+
+            s_OriginalFarClipPlane.Remove(camera);
+        }
+
+        private static void RestoreAllSelectionFarClip()
+        {
+            if (s_OriginalFarClipPlane.Count == 0)
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<Camera, float> entry in s_OriginalFarClipPlane)
+            {
+                if (entry.Key != null && !Mathf.Approximately(entry.Key.farClipPlane, entry.Value))
+                {
+                    entry.Key.farClipPlane = entry.Value;
+                }
+            }
+
+            s_OriginalFarClipPlane.Clear();
+        }
+
+        /// <summary>選択中の各オブジェクトの実Rendererバウンズ（無ければTransform位置）から、
+        /// カメラを覆うのに必要な実距離の最大値を求めます。</summary>
+        private static bool TryComputeSelectionFarDistance(Camera camera, out float neededFar)
+        {
+            neededFar = 0f;
+            GameObject[] selected = Selection.gameObjects;
+            if (selected == null || selected.Length == 0)
+            {
+                return false;
+            }
+
+            Vector3 cameraPos = camera.transform.position;
+            bool found = false;
+            float maxDistance = 0f;
+            for (int i = 0; i < selected.Length; i++)
+            {
+                GameObject go = selected[i];
+                if (go == null)
+                {
+                    continue;
+                }
+
+                float distance = TryGetRendererBounds(go, out Bounds bounds)
+                    ? Vector3.Distance(cameraPos, bounds.center) + bounds.extents.magnitude
+                    : Vector3.Distance(cameraPos, go.transform.position);
+
+                if (!float.IsFinite(distance))
+                {
+                    continue;
+                }
+
+                found = true;
+                maxDistance = Mathf.Max(maxDistance, distance);
+            }
+
+            if (!found)
+            {
+                return false;
+            }
+
+            neededFar = maxDistance * SelectionFarClipMargin;
+            return float.IsFinite(neededFar) && neededFar > 0f;
+        }
+
+        private static bool TryGetRendererBounds(GameObject go, out Bounds bounds)
+        {
+            Renderer[] renderers = go.GetComponentsInChildren<Renderer>();
+            bounds = default;
+            bool has = false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null || !renderers[i].enabled)
+                {
+                    continue;
+                }
+
+                if (!has)
+                {
+                    bounds = renderers[i].bounds;
+                    has = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderers[i].bounds);
+                }
+            }
+
+            return has;
         }
 
         private static void RestoreDefaultTransformTools()

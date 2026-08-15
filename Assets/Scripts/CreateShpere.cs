@@ -1,7 +1,6 @@
-using ScaleSpace.Render;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Rendering;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -18,32 +17,46 @@ public abstract class CreateSphere<TState>
     protected const float InitialFloatDistance = 3f;
     protected const float GapFactor = 1.5f;
 
+    private readonly List<SphereLabelEntry> m_Labels = new();
+    private GameObject m_Prefab;
+
     /// <summary>直径の成長率(N倍)。既定は2倍で、派生クラスがインスタンスごとに上書きできます。</summary>
     protected virtual float GrowthRatio => DefaultGrowthRatio;
+
+    /// <summary>
+    /// 直近の<see cref="Regenerate"/>で生成した球のラベル一覧です。
+    /// 画面座標オーバーレイ(<see cref="SphereLabelOverlayRenderer"/>)がここから直接読みます。
+    /// </summary>
+    internal IReadOnlyList<SphereLabelEntry> Labels => m_Labels;
+
+    /// <summary>各Sphereとして生成するPrefabを設定します。</summary>
+    internal void SetPrefab(GameObject prefab)
+    {
+        m_Prefab = prefab;
+    }
 
     /// <summary>
     /// Root直下のSphere列を現在のMaterial・Countへ同期します。
     /// </summary>
     /// <param name="root">Sphere列の親Transform。nullは無効です。</param>
-    /// <param name="material">各Sphereへ設定する共有Material。nullの場合はMaterialを外します。</param>
+    /// <param name="material">各Sphereへ設定する共有Material。nullならPrefabの割り当てをそのまま残します。</param>
     /// <param name="count">生成数。負値は0として扱います。</param>
-    /// <param name="labelFont">
-    /// 直径・中心距離ラベルに使うフォント。nullならラベルは作りません（既定はオプトイン、
-    /// 未設定の既存シーンの見た目を変えないため）。
-    /// </param>
-    /// <param name="labelMaterial">
-    /// ラベルに使うマテリアル。null なら <paramref name="labelFont"/> の既定マテリアルを使います。
-    /// 対数(Radial)表示でも球と一致させたい場合は、Omni で対数変換済みのマテリアルを渡してください。
-    /// </param>
     /// <param name="reason">失敗時の理由。成功時はnullです。</param>
     /// <returns>全Sphereを同期できた場合はtrueです。</returns>
-    public bool Regenerate(
-        Transform root, Material material, int count,
-        TMP_FontAsset labelFont, Material labelMaterial, out string reason)
+    public bool Regenerate(Transform root, Material material, int count, out string reason)
     {
+        // 失敗時に古いラベル情報を表示し続けないよう、判定より前にクリアします。
+        m_Labels.Clear();
+
         if (root == null)
         {
             reason = "RootのTransformがありません。";
+            return false;
+        }
+
+        if (m_Prefab == null)
+        {
+            reason = "Prefabが設定されていません。";
             return false;
         }
 
@@ -75,16 +88,23 @@ public abstract class CreateSphere<TState>
             }
 
             child.name = displayName;
+
+            // materialがnullのときは書き換えません。無条件に代入すると、Prefabが持っている
+            // マテリアル（Radial変換済みであることが期待される）をnullで潰してしまい、
+            // Radialカメラでは「マテリアル未対応」として非表示にされてしまいます。
             MeshRenderer renderer = child.GetComponent<MeshRenderer>();
-            if (renderer != null)
+            if (renderer != null && material != null)
             {
                 renderer.sharedMaterial = ResolveRadialMaterialIfAvailable(material);
             }
 
-            if (labelFont != null)
-            {
-                EnsureLabel(child, displayName, labelFont, labelMaterial);
-            }
+            // 旧ビルボード方式(TextMeshProを子に持つ3Dラベル)の残骸を破棄します。ラベルは
+            // 今後IMGUIオーバーレイ(SphereLabelOverlayRenderer)が描画するため、球の子には
+            // 不要です。HideFlags.DontSaveInEditorが効いていなかった時期に生成されたラベルが
+            // 通常の子としてシーンへ保存されてしまっているため、この自己修復コードでシーンを
+            // 開くだけで自動的に取り除かれます。
+            DestroyLegacyLabelChildren(child);
+            m_Labels.Add(new SphereLabelEntry(child, ToOverlayText(displayName)));
 
             if (index + 1 < safeCount)
             {
@@ -179,93 +199,55 @@ public abstract class CreateSphere<TState>
 #endif
     }
 
-    private static Transform CreateSphereChild(Transform root)
+    private Transform CreateSphereChild(Transform root)
     {
-        GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        sphere.transform.SetParent(root, false);
-        return sphere.transform;
+        GameObject instance = Object.Instantiate(m_Prefab, root, false);
+        return instance.transform;
+    }
+
+    /// <summary>カンマ区切りの表示名（"直径Xm,距離Ym"）から漢字を除いて2行に割ります。</summary>
+    /// <remarks>
+    /// Hierarchy上の名前(displayName、child.name)には漢字を残したまま、
+    /// オーバーレイの表示だけを簡略化します。
+    /// </remarks>
+    private static string ToOverlayText(string displayName)
+    {
+        return displayName.Replace("直径", string.Empty).Replace("距離", string.Empty).Replace(",", "\n");
     }
 
     /// <summary>
-    /// 球の表面に貼り付く直径・中心距離ラベルを、球の子として作成または更新します。
+    /// 旧ビルボード方式(TextMeshProを子に持つ3Dラベル)の残骸を破棄します。
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// 位置と向きは <see cref="SphereLabelBillboard"/> が毎フレーム球面上のカメラ最寄り点へ
-    /// 追従させるので、ここでは中身（文字・フォント・マテリアル）だけを設定します。
-    /// </para>
-    /// <para>
-    /// マテリアルは <see cref="Renderer.sharedMaterial"/> ではなく
-    /// <see cref="TMP_Text.fontSharedMaterial"/> 経由で設定します。TextMeshPro は自身の
-    /// マテリアル同期ロジックを持ち、Renderer へ直接書いた値は後で上書きされるためです。
-    /// </para>
+    /// ラベルは画面座標オーバーレイ(<see cref="SphereLabelOverlayRenderer"/>)が描画するため、
+    /// 球の子には不要です。以前の実装では<c>HideFlags.DontSaveInEditor</c>が効いていなかった
+    /// 時期があり、生成されたラベルが通常の子としてシーンへそのまま保存されてしまっています。
+    /// childCountが一致する限り既存の球インスタンスをそのまま使い回すため、これを取り除かないと
+    /// 二度とシーンから消えません。
     /// </remarks>
-    private static void EnsureLabel(
-        Transform sphere, string displayName, TMP_FontAsset labelFont, Material labelMaterial)
+    private static void DestroyLegacyLabelChildren(Transform sphere)
     {
-        SphereLabelBillboard billboard = sphere.GetComponentInChildren<SphereLabelBillboard>(true);
-        TextMeshPro label;
-
-        if (billboard == null)
+        for (int index = sphere.childCount - 1; index >= 0; index--)
         {
-            var labelObject = new GameObject("Label");
-            labelObject.transform.SetParent(sphere, false);
-            billboard = labelObject.AddComponent<SphereLabelBillboard>();
-            label = labelObject.AddComponent<TextMeshPro>();
-            label.alignment = TextAlignmentOptions.Center;
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 0.01f;
-            label.fontSizeMax = 4f;
-
-            // 半径0.5基準のローカル空間で、球の直径におおむね収まる矩形にします。
-            // 親の一様スケール（直径）がそのまま実寸へ変換してくれます。
-            RectTransform rectTransform = label.rectTransform;
-            rectTransform.sizeDelta = new Vector2(0.8f, 0.4f);
-
-            // 影を落とす／受けると、シーン内の各ライトのシャドウマップ描画でも
-            // OnWillRenderObject が呼ばれてしまいます。SphereLabelBillboard はそのたびに
-            // Camera.current（＝そのライトの投影カメラ）を向いてしまい、本来のビュー
-            // カメラとは無関係な位置へ書き換えられます（実機で確認済みの不具合）。
-            // ラベルは影の授受と無関係なので、両方切って余計な描画パスを起こさせません。
-            MeshRenderer labelRenderer = label.GetComponent<MeshRenderer>();
-            if (labelRenderer != null)
+            GameObject child = sphere.GetChild(index).gameObject;
+            if (child.GetComponent<TextMeshPro>() == null)
             {
-                labelRenderer.shadowCastingMode = ShadowCastingMode.Off;
-                labelRenderer.receiveShadows = false;
+                continue;
+            }
 
-                // SphereLabelBillboard が毎フレーム登録し直すが、生成直後の1フレーム目
-                // (まだ OnWillRenderObject が呼ばれる前)から剛体アンカーで描かれるよう
-                // 先に登録しておく。
-                RadialGlobalRenderSystem.SetRigidAnchorWarp(labelRenderer, true);
+            if (Application.isPlaying)
+            {
+                Object.Destroy(child);
+            }
+            else
+            {
+#if UNITY_EDITOR
+                Object.DestroyImmediate(child);
+#else
+                Object.Destroy(child);
+#endif
             }
         }
-        else
-        {
-            label = billboard.GetComponent<TextMeshPro>();
-        }
-
-        // ラベルはシーンへ保存しません。位置・向きは SphereLabelBillboard が
-        // OnWillRenderObject でカメラに応じて毎回書き直す派生データであり、保存対象のままだと
-        // シーンビューが再描画されるたびに全ラベルのTransform書き込みがシーンをdirtyにし続け、
-        // Undoしても未保存マーク(*)が消えなくなります（実際に踏んだ不具合）。
-        // 生成側（CreateSphereBehaviourのOnEnable/OnValidateからのRegenerate）が
-        // シーン読み込みのたびに作り直すため、保存しなくても失われません。
-        // 既存シーンに保存済みのラベルもこの経路を通るので、ここで毎回付け直します。
-        billboard.gameObject.hideFlags = HideFlags.DontSaveInEditor;
-
-        // カンマ区切りの表示名（"直径Xm,距離Ym"）から漢字を除いて2行に割ります。
-        // Hierarchy上の名前(displayName、child.name)には漢字を残したまま、
-        // 3Dラベルの表示だけを簡略化します。Float/Logical それぞれの数値フォーマットを
-        // 二重に持たずに済むよう、既に計算済みの displayName をそのまま流用します。
-        label.text = displayName.Replace("直径", string.Empty).Replace("距離", string.Empty).Replace(",", "\n");
-        label.font = labelFont;
-        label.fontSharedMaterial = labelMaterial != null ? labelMaterial : labelFont.material;
-
-        // TextMeshPro は通常「次にカメラが描画する直前」にジオメトリを生成しますが、
-        // Editor の編集中(Play していない状態)ではその契機が保証されません。生成直後に
-        // ここで明示的に確定させておかないと、頂点数 0 の空メッシュのまま放置され、
-        // シーンビューに何も表示されない状態になります(実測で確認済み)。
-        label.ForceMeshUpdate(true, true);
     }
 
     private static void DestroyAllChildren(Transform root)
@@ -298,20 +280,22 @@ public sealed class CreateShpere : CreateSphereBehaviour
     // 既存CreateShpereのシーンYAMLと同じフィールド名を維持します。
     [SerializeField] private Material Material;
     [SerializeField] private int Count = 20;
-    [SerializeField] private TMP_FontAsset LabelFont;
-    [SerializeField] private Material LabelMaterial;
+    [SerializeField] private GameObject Prefab;
 
     private readonly FloatCreateSphere.Generator m_FloatGenerator = new();
     private readonly LogicalCreateSphere.Generator m_LogicalGenerator = new();
-
-
+    private bool m_UsedLogicalGenerator;
 
     protected override bool TryRegenerate(out string reason)
     {
-        return TryGetComponent(out Omni.LogicalTransform _)
-            ? m_LogicalGenerator.Regenerate(
-                transform, Material, Count, LabelFont, LabelMaterial, out reason)
-            : m_FloatGenerator.Regenerate(
-                transform, Material, Count, LabelFont, LabelMaterial, out reason);
+        m_FloatGenerator.SetPrefab(Prefab);
+        m_LogicalGenerator.SetPrefab(Prefab);
+        m_UsedLogicalGenerator = TryGetComponent(out Omni.LogicalTransform _);
+        return m_UsedLogicalGenerator
+            ? m_LogicalGenerator.Regenerate(transform, Material, Count, out reason)
+            : m_FloatGenerator.Regenerate(transform, Material, Count, out reason);
     }
+
+    protected override IReadOnlyList<SphereLabelEntry> GetLabelEntries() =>
+        m_UsedLogicalGenerator ? m_LogicalGenerator.Labels : m_FloatGenerator.Labels;
 }

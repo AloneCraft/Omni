@@ -103,7 +103,11 @@ public static class CameraCombinationVerificationCreateSphereMigration
         SerializedObject legacyObject = new(legacy);
         Material material = legacyObject.FindProperty("Material").objectReferenceValue as Material;
         int count = legacyObject.FindProperty("Count").intValue;
-        return MigrateRoot(legacy.gameObject, material, count, legacy);
+        SerializedProperty prefabProperty = legacyObject.FindProperty("Prefab");
+        GameObject prefab = prefabProperty != null
+            ? prefabProperty.objectReferenceValue as GameObject
+            : null;
+        return MigrateRoot(legacy.gameObject, material, count, prefab, legacy);
     }
 
     private static int MigrateMissingLegacyGenerators(Scene scene)
@@ -132,7 +136,9 @@ public static class CameraCombinationVerificationCreateSphereMigration
             }
 
             // 前回の試行で付与された具体生成器も同じ設定で再同期できるようにします。
-            if (MigrateRoot(root.gameObject, settings.Material, settings.Count, null))
+            // この経路は旧シーンYAMLから設定を読むため、Prefabの記録がありません。
+            // 既定のSphere.prefabへフォールバックします（MigrateRoot内で解決）。
+            if (MigrateRoot(root.gameObject, settings.Material, settings.Count, null, null))
             {
                 migrated++;
             }
@@ -141,9 +147,19 @@ public static class CameraCombinationVerificationCreateSphereMigration
         return migrated;
     }
 
-    private static bool MigrateRoot(GameObject root, Material material, int count, CreateShpere legacy)
+    private static bool MigrateRoot(
+        GameObject root, Material material, int count, GameObject prefab, CreateShpere legacy)
     {
         bool isLogical = root.TryGetComponent(out LogicalTransform _);
+
+        // Prefabが未指定なら既定のSphere.prefabを使います。生成器はPrefabがnullだと
+        // 何も生成しないため、ここで解決できないと置換検証が必ず失敗します。
+        if (prefab == null)
+        {
+            prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                CameraCombinationVerificationSpherePrefabMigration.SpherePrefabPath);
+        }
+
         if (legacy != null)
         {
             Undo.RecordObject(legacy, "旧CreateShpereを停止");
@@ -160,7 +176,7 @@ public static class CameraCombinationVerificationCreateSphereMigration
                 : Undo.AddComponent<FloatCreateSphere>(root);
         }
 
-        bool settingsApplied = CopySettingsAndRegenerate(concrete, material, count);
+        bool settingsApplied = CopySettingsAndRegenerate(concrete, material, count, prefab);
         bool valid = settingsApplied && ValidateMigration(root.transform, concrete, count, isLogical);
         if (!valid)
         {
@@ -225,12 +241,14 @@ public static class CameraCombinationVerificationCreateSphereMigration
         rootObject.ApplyModifiedProperties();
         return 1;
     }
-    private static bool CopySettingsAndRegenerate(CreateSphereBehaviour concrete, Material material, int count)
+    private static bool CopySettingsAndRegenerate(
+        CreateSphereBehaviour concrete, Material material, int count, GameObject prefab)
     {
         SerializedObject concreteObject = new(concrete);
         SerializedProperty materialProperty = concreteObject.FindProperty("Material");
         SerializedProperty countProperty = concreteObject.FindProperty("Count");
-        if (materialProperty == null || countProperty == null)
+        SerializedProperty prefabProperty = concreteObject.FindProperty("Prefab");
+        if (materialProperty == null || countProperty == null || prefabProperty == null)
         {
             return false;
         }
@@ -239,6 +257,7 @@ public static class CameraCombinationVerificationCreateSphereMigration
         concrete.enabled = false;
         materialProperty.objectReferenceValue = material;
         countProperty.intValue = count;
+        prefabProperty.objectReferenceValue = prefab;
         concreteObject.ApplyModifiedProperties();
         concrete.enabled = true;
         return true;
