@@ -38,6 +38,11 @@ Shader ""Hidden/Omni/OrthoScenePreview""
         _OrthoWarp_SmaxX(""Warp Smax X"", Float) = 2
         _OrthoWarp_SmaxY(""Warp Smax Y"", Float) = 2
         _OrthoWarp_SmaxZ(""Warp Smax Z"", Float) = 2
+        _OrthoWarp_ObjectRelative(""Object Relative"", Vector) = (0, 0, 0, 0)
+        _OrthoWarp_ObjectExponents(""Object Exponents"", Vector) = (0, 0, 0, 0)
+        _OrthoWarp_ObjectBasisRow0(""Object Basis Row 0"", Vector) = (1, 0, 0, 0)
+        _OrthoWarp_ObjectBasisRow1(""Object Basis Row 1"", Vector) = (0, 1, 0, 0)
+        _OrthoWarp_ObjectBasisRow2(""Object Basis Row 2"", Vector) = (0, 0, 1, 0)
     }
 
     SubShader
@@ -65,6 +70,11 @@ Shader ""Hidden/Omni/OrthoScenePreview""
                 float4 _OrthoWarp_CamRight;
                 float4 _OrthoWarp_CamUp;
                 float4 _OrthoWarp_CamForward;
+                float4 _OrthoWarp_ObjectRelative;
+                float4 _OrthoWarp_ObjectExponents;
+                float4 _OrthoWarp_ObjectBasisRow0;
+                float4 _OrthoWarp_ObjectBasisRow1;
+                float4 _OrthoWarp_ObjectBasisRow2;
                 float _OrthoWarp_Hw;
                 float _OrthoWarp_Hh;
                 float _OrthoWarp_Dz;
@@ -123,12 +133,74 @@ Shader ""Hidden/Omni/OrthoScenePreview""
                     + (_OrthoWarp_CamForward.xyz * warpedZ);
             }
 
+            // LogicalRenderPose??????2?????????????float??????
+            void OrthoAddExponentVectors(float3 leftMantissa,float leftExponent,float3 rightMantissa,float rightExponent,out float3 resultMantissa,out float resultExponent)
+            {
+                resultExponent=max(leftExponent,rightExponent);
+                float leftShift=clamp(leftExponent-resultExponent,-126.0,0.0);
+                float rightShift=clamp(rightExponent-resultExponent,-126.0,0.0);
+                resultMantissa=(leftMantissa*exp2(leftShift))+(rightMantissa*exp2(rightShift));
+            }
+
+            float OrthoMapAxisExponent(float mantissa,float exponent,float halfExtent,float smax)
+            {
+                float magnitude=abs(mantissa);
+                if(magnitude<=0.0)
+                {
+                    return 0.0;
+                }
+
+                float safeHalfExtent=max(halfExtent,0.0001);
+                float safeSmax=max(smax,1.0001);
+                float log2Q=log2(magnitude)+exponent-log2(safeHalfExtent);
+                float signValue=sign(mantissa);
+                if(log2Q<=0.0)
+                {
+                    return signValue*exp2(clamp(log2Q,-126.0,0.0));
+                }
+
+                float smaxMinusOne=safeSmax-1.0;
+                float k=0.69314718/smaxMinusOne;
+                return signValue*(safeSmax-(smaxMinusOne/(1.0+(k*log2Q))));
+            }
+
+            float3 OrthoWarpRelativeExponent(float3 relativeMantissa,float relativeExponent)
+            {
+                float3 cameraMantissa=float3(
+                    dot(relativeMantissa,_OrthoWarp_CamRight.xyz),
+                    dot(relativeMantissa,_OrthoWarp_CamUp.xyz),
+                    dot(relativeMantissa,_OrthoWarp_CamForward.xyz));
+                float warpedX=OrthoMapAxisExponent(
+                    cameraMantissa.x,relativeExponent,_OrthoWarp_Hw,_OrthoWarp_SmaxX);
+                float warpedY=OrthoMapAxisExponent(
+                    cameraMantissa.y,relativeExponent,_OrthoWarp_Hh,_OrthoWarp_SmaxY);
+                float warpedZ=OrthoMapAxisExponent(
+                    cameraMantissa.z,relativeExponent,_OrthoWarp_Dz,_OrthoWarp_SmaxZ);
+                return _OrthoWarp_CamPos.xyz
+                    +(_OrthoWarp_CamRight.xyz*(warpedX*_OrthoWarp_Hw))
+                    +(_OrthoWarp_CamUp.xyz*(warpedY*_OrthoWarp_Hh))
+                    +(_OrthoWarp_CamForward.xyz*(warpedZ*_OrthoWarp_Dz));
+            }
+
             Varyings OrthoPreviewVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                float3 warpedWS = OrthoWarpPosition(positionWS);
-                output.positionCS = TransformWorldToHClip(warpedWS);
+                float3x3 basis=float3x3(
+                    _OrthoWarp_ObjectBasisRow0.xyz,
+                    _OrthoWarp_ObjectBasisRow1.xyz,
+                    _OrthoWarp_ObjectBasisRow2.xyz);
+                float3 localMantissa=mul(basis,input.positionOS.xyz);
+                float3 relativeMantissa;
+                float relativeExponent;
+                OrthoAddExponentVectors(
+                    _OrthoWarp_ObjectRelative.xyz,
+                    _OrthoWarp_ObjectExponents.x,
+                    localMantissa,
+                    _OrthoWarp_ObjectExponents.y,
+                    relativeMantissa,
+                    relativeExponent);
+                float3 warpedWS=OrthoWarpRelativeExponent(relativeMantissa,relativeExponent);
+                output.positionCS=TransformWorldToHClip(warpedWS);
                 output.uv = TRANSFORM_TEX(input.uv, _MainTex);
                 return output;
             }

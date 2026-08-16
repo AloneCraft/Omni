@@ -6,6 +6,47 @@ using UnityEngine;
 namespace Omni
 {
     /// <summary>
+    /// 有限描画プロキシの現在状態です。プロキシは「隠す仕組み」ではなく「描く仕組み」なので、
+    /// 対象が見えないときは<b>プロキシが実際に描かれているか</b>を確認する必要があります。
+    /// </summary>
+    public readonly struct LogicalRenderProxyDiagnostics
+    {
+        /// <summary>プロキシGameObjectが存在する場合はtrueです。</summary>
+        public readonly bool HasProxy;
+
+        /// <summary>プロキシRendererが有効な場合はtrueです。</summary>
+        public readonly bool ProxyEnabled;
+
+        /// <summary>プロキシRendererが強制非表示なら trueです。通常はfalseのはずです。</summary>
+        public readonly bool ProxyForceRenderingOff;
+
+        /// <summary>プロキシの現在位置です。描画カメラの至近にいなければカリングされ得ます。</summary>
+        public readonly Vector3 ProxyPosition;
+
+        /// <summary>プロキシへ姿勢とマテリアルを同期した最後のフレームです。</summary>
+        public readonly int LastSynchronizedFrame;
+
+        /// <summary>元Rendererを抑制している場合はtrueです。プロキシ経路では通常trueです。</summary>
+        public readonly bool SourceForceRenderingOff;
+
+        /// <summary>有限描画プロキシ未対応として隔離している場合はtrueです。</summary>
+        public readonly bool Unsupported;
+
+        internal LogicalRenderProxyDiagnostics(
+            bool hasProxy,bool proxyEnabled,bool proxyForceRenderingOff,Vector3 proxyPosition,
+            int lastSynchronizedFrame,bool sourceForceRenderingOff,bool unsupported)
+        {
+            this.HasProxy=hasProxy;
+            this.ProxyEnabled=proxyEnabled;
+            this.ProxyForceRenderingOff=proxyForceRenderingOff;
+            this.ProxyPosition=proxyPosition;
+            this.LastSynchronizedFrame=lastSynchronizedFrame;
+            this.SourceForceRenderingOff=sourceForceRenderingOff;
+            this.Unsupported=unsupported;
+        }
+    }
+
+    /// <summary>
     /// UnityネイティブCullingへ巨大Transformまたは巨大AABBを渡さないため、必要なRendererだけを
     /// 保存されない有限GameObjectへ置き換えるレジストリです。
     /// </summary>
@@ -20,6 +61,7 @@ namespace Omni
             internal Collider[] Colliders;
             internal bool Unsupported;
             internal bool SourceForceRenderingOff;
+            internal int LastSynchronizedFrame=-1;
         }
 
         private sealed class ColliderRecord
@@ -35,6 +77,7 @@ namespace Omni
         private static readonly Dictionary<Collider,ColliderRecord> s_ColliderRecords=new();
         private static readonly Dictionary<Renderer,LogicalPhysicalSafetyResult> s_LastResults=new();
         private static readonly HashSet<string> s_UnsupportedDescriptions=new();
+        private static readonly HashSet<Renderer> s_ProxyRenderers=new();
 
         /// <summary>現在存在する有限描画プロキシ数です。</summary>
         public static int ProxyCount
@@ -74,6 +117,16 @@ namespace Omni
 
         /// <summary>未対応RendererまたはMaterialの説明です。</summary>
         public static IReadOnlyCollection<string> UnsupportedDescriptions=>s_UnsupportedDescriptions;
+
+        /// <summary>
+        /// 指定Rendererが有限描画プロキシ本体であればtrueです。
+        /// プロキシはカメラ前へ置かれるため、Unity標準編集空間の位置しきい値で
+        /// 非表示にしてはいけません（隠すと安全域外のコンテンツが全て描かれなくなります）。
+        /// </summary>
+        public static bool IsProxyRenderer(Renderer renderer)
+        {
+            return renderer!=null&&s_ProxyRenderers.Contains(renderer);
+        }
 
         /// <summary>元Rendererを有限プロキシまたは未対応隔離で隠し続ける必要がある場合はtrueです。</summary>
         public static bool IsSourceSuppressed(Renderer source)
@@ -150,6 +203,7 @@ namespace Omni
             }
 
             source.forceRenderingOff=true;
+            OmniCullingDebug.NoteHidden(source,OmniHideLayer.FiniteProxy);
             SynchronizeProxy(record,mesh,camera);
             renderTarget=record.ProxyRenderer;
             return true;
@@ -245,6 +299,7 @@ namespace Omni
             MeshRenderer proxyRenderer=proxyObject.AddComponent<MeshRenderer>();
             proxyRenderer.localBounds=s_ProxyBounds;
             RadialGlobalRenderSystem.SetWarpExcluded(proxyRenderer,true);
+            s_ProxyRenderers.Add(proxyRenderer);
 
             var record=new ProxyRecord
             {
@@ -262,6 +317,9 @@ namespace Omni
 
         private static void EnsureUnsupportedRecord(Renderer source,string reason)
         {
+            // 記録は毎フレーム行います。下のContainsKeyで抜けるのは「隔離済みだから」であって
+            // 「隠していないから」ではないため、ここで返すと隔離中の件数が0に見えてしまいます。
+            OmniCullingDebug.NoteHidden(source,OmniHideLayer.Unsupported);
             if(s_Records.ContainsKey(source))
             {
                 return;
@@ -304,14 +362,53 @@ namespace Omni
             Transform proxyTransform=record.ProxyObject.transform;
             proxyTransform.SetPositionAndRotation(ResolveFiniteCullingPosition(camera),Quaternion.identity);
             proxyTransform.localScale=Vector3.one;
+            record.LastSynchronizedFrame=Time.renderedFrameCount;
         }
 
+        /// <summary>
+        /// 選択対象の診断用に、有限描画プロキシの現在状態を返します。
+        /// プロキシ経路の対象が見えないとき、「同期が止まっている」「プロキシがカメラの至近にいない」
+        /// 「元Rendererだけ抑制されてプロキシが無い」を切り分けるために使います。
+        /// </summary>
+        public static bool TryGetProxyDiagnostics(
+            Renderer source,out LogicalRenderProxyDiagnostics diagnostics)
+        {
+            if(source==null||!s_Records.TryGetValue(source,out ProxyRecord record))
+            {
+                diagnostics=default;
+                return false;
+            }
+
+            MeshRenderer proxy=record.ProxyRenderer;
+            bool hasProxy=proxy!=null;
+            diagnostics=new LogicalRenderProxyDiagnostics(
+                hasProxy,
+                hasProxy&&proxy.enabled,
+                hasProxy&&proxy.forceRenderingOff,
+                hasProxy ? proxy.transform.position : Vector3.zero,
+                record.LastSynchronizedFrame,
+                source.forceRenderingOff,
+                record.Unsupported);
+            return true;
+        }
+
+        /// <summary>
+        /// 有限描画プロキシを置く位置を返します。プロキシの唯一の役目は
+        /// 「Unityネイティブのカリングを必ず通過して描画機会を得ること」なので、
+        /// <b>常に描画カメラの正面</b>へ置きます。
+        /// <para>
+        /// 以前はカメラが <c>LogicalPhysicalSafety.Limit*0.5</c> を越えると
+        /// <see cref="Vector3.zero"/> へ落としていましたが、これはプロキシの前提そのものを壊します。
+        /// カメラが原点から離れているほどプロキシは「遠方の2m立方」になり、視線を少し振っただけで
+        /// 錐台から外れて安全域外のコンテンツが丸ごと消えました
+        /// （カメラ位置 (11407,3550,5688) で直径8192m球が消える回帰）。
+        /// 制約は「Unityネイティブへ渡すAABBが有限であること」だけなので、判定も有限性だけにします。
+        /// </para>
+        /// </summary>
         private static Vector3 ResolveFiniteCullingPosition(Camera camera)
         {
             Vector3 cameraPosition=camera.transform.position;
-            float halfLimit=LogicalPhysicalSafety.Limit*0.5f;
-            if(!IsFinite(cameraPosition)||Mathf.Abs(cameraPosition.x)>halfLimit||
-                Mathf.Abs(cameraPosition.y)>halfLimit||Mathf.Abs(cameraPosition.z)>halfLimit)
+            if(!IsFinite(cameraPosition))
             {
                 return Vector3.zero;
             }
@@ -457,6 +554,7 @@ namespace Omni
             if(record.ProxyRenderer!=null)
             {
                 RadialGlobalRenderSystem.SetWarpExcluded(record.ProxyRenderer,false);
+                s_ProxyRenderers.Remove(record.ProxyRenderer);
             }
 
             DestroyObject(record.ProxyObject);

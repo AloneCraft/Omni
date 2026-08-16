@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using Omni.Editor.State;
+using Omni.Core;
+using ScaleSpace.Render;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -38,6 +40,11 @@ namespace Omni.Editor.SceneViewOrtho
         private static readonly int SmaxZId = Shader.PropertyToID("_OrthoWarp_SmaxZ");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
+        private static readonly int ObjectRelativeId=Shader.PropertyToID("_OrthoWarp_ObjectRelative");
+        private static readonly int ObjectExponentsId=Shader.PropertyToID("_OrthoWarp_ObjectExponents");
+        private static readonly int ObjectBasisRow0Id=Shader.PropertyToID("_OrthoWarp_ObjectBasisRow0");
+        private static readonly int ObjectBasisRow1Id=Shader.PropertyToID("_OrthoWarp_ObjectBasisRow1");
+        private static readonly int ObjectBasisRow2Id=Shader.PropertyToID("_OrthoWarp_ObjectBasisRow2");
         // 元マテリアルからの色・テクスチャ解決（ResolveDisplayTextureAndColor）専用。
         // Base側はMaterial.mainTexture/colorがBaseMap/BaseColor（URP）とMainTex/Color
         // （レガシー）のどちらも自動解決するため、Emission側だけ明示的にIDが必要。
@@ -123,12 +130,19 @@ namespace Omni.Editor.SceneViewOrtho
             Transform camT = camera.transform;
             OrthographicViewSettings settings = OrthoWarpCameraSelection.ResolveSceneViewSettings(camera, state);
 
+            Vector3 physicalWarpOrigin=OrthoWarpCameraSelection.ResolveWarpOrigin(camera,state);
+            if(!OrthoWarpCameraSelection.TryResolveLogicalWarpOrigin(
+                    camera,state,out LogicalPosition3 logicalWarpOrigin))
+            {
+                return;
+            }
+
             // ワープ原点（ScaleView_Plan P節）。camPos + forward*offsetとして構成されるため、
             // Right/Up成分は常にカメラの現在位置と一致する（視点回転でも画面中央からズレない）。
             // 深度オフセット自体はcameraDistance（=orthographicSize*2）経由のズームジャンプを
             // 含まない蓄積値のため、Ctrl+ホイールの拡大縮小ではZ窓の中心がズレず、かつ奥行き
             // 移動で実際に通り過ぎた対象は正しく背後に消える（J-3-a/c/d節）。
-            material.SetVector(CamPosId, OrthoWarpCameraSelection.ResolveWarpOrigin(camera, state));
+            material.SetVector(CamPosId,physicalWarpOrigin);
             material.SetVector(CamRightId, camT.right);
             material.SetVector(CamUpId, camT.up);
             material.SetVector(CamForwardId, camT.forward);
@@ -163,6 +177,14 @@ namespace Omni.Editor.SceneViewOrtho
                     continue;
                 }
 
+                if(RadialGlobalRenderSystem.IsWarpExcluded(renderer)||
+                    !LogicalRenderPose.TryResolve(renderer.transform,out LogicalRenderPose pose)||
+                    !RadialTransform.TryCreate(
+                        logicalWarpOrigin,in pose,out RadialTransform radialTransform))
+                {
+                    continue;
+                }
+
                 // 元マテリアルの色・テクスチャだけを流用する簡易表示です。PBR・影・GIは
                 // 再現しません（合意済みの「編集確認用の簡易表示」、ScaleView_Plan E-3節）。
                 // 発光オブジェクト（今回の太陽等）はBaseMap/BaseColorが空でEmissionMap/
@@ -173,10 +195,39 @@ namespace Omni.Editor.SceneViewOrtho
                 ResolveDisplayTextureAndColor(sourceMaterial, out Texture texture, out Color color);
                 material.mainTexture = texture;
                 material.SetColor(ColorId, color);
+                WriteLogicalPose(material,in radialTransform);
 
                 material.SetPass(0);
-                Graphics.DrawMeshNow(meshFilter.sharedMesh, renderer.transform.localToWorldMatrix);
+                Graphics.DrawMeshNow(meshFilter.sharedMesh,Matrix4x4.identity);
             }
+        }
+
+        /// <summary>
+        /// 現在のMeshの論理姿勢を、即時描画専用の共有Materialへ設定します。
+        /// <see cref="Graphics.DrawMeshNow"/>はMaterialPropertyBlockを受け取れないため、
+        /// SetPass直前に対象ごとの値を設定してから、有限な単位行列で描画します。
+        /// </summary>
+        /// <param name="material">非保存のOrthographicプレビュー用Material。</param>
+        /// <param name="radialTransform">ワープ原点から見た相対中心とobject-to-logical基底。</param>
+        private static void WriteLogicalPose(Material material,in RadialTransform radialTransform)
+        {
+            if(material==null)
+            {
+                return;
+            }
+
+            Vector3 relative=radialTransform.RelativePositionMantissa;
+            material.SetVector(
+                ObjectRelativeId,new Vector4(relative.x,relative.y,relative.z,0.0f));
+            material.SetVector(
+                ObjectExponentsId,new Vector4(
+                    radialTransform.RelativePositionExponent,
+                    radialTransform.BasisExponent,
+                    0.0f,
+                    0.0f));
+            material.SetVector(ObjectBasisRow0Id,radialTransform.BasisRow0);
+            material.SetVector(ObjectBasisRow1Id,radialTransform.BasisRow1);
+            material.SetVector(ObjectBasisRow2Id,radialTransform.BasisRow2);
         }
 
         /// <summary>

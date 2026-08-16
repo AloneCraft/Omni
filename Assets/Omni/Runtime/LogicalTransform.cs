@@ -141,6 +141,14 @@ namespace Omni
         // 安全域クランプの警告も 1 インスタンスにつき 1 度だけ出します。
         private bool m_EngineSafetyClampWarningShown;
 
+        // 直近の SyncUnityTransform が、Unity Transform へ中立値（localPosition=0 / localScale=1）を
+        // 書き込んだかどうかです。この状態のローカル値はプレースホルダであり、論理値の正本では
+        // ないため、CaptureFromTransform で取り込んではいけません（取り込むと真の姿勢が消えます）。
+        private bool m_PoseNeutralizedForFiniteProxy;
+
+        // 中立化された Transform への外部書き込みを検出した警告も 1 度だけ出します。
+        private bool m_NeutralizedPoseWriteWarningShown;
+
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         // 「1つのTransformには書き手が1人だけ」という不変条件のウォッチドッグです。
         // SyncUnityTransformが書いた姿勢を記録しておき、次回呼び出し時の書き込み前の
@@ -785,6 +793,7 @@ namespace Omni
             bool requiresProxy=!IsWithinPhysicalSafety(localPosition)||
                 !IsWithinPhysicalSafety(localScale)||
                 RequiresFiniteProxyForWorldPose();
+            m_PoseNeutralizedForFiniteProxy=requiresProxy;
             if(requiresProxy)
             {
                 // 固定小数点の論理姿勢は変更せず、Unityネイティブへ渡すTransformだけを
@@ -819,6 +828,17 @@ namespace Omni
             RecordWrittenPose();
 #endif
         }
+
+        /// <summary>
+        /// 直近の<see cref="SyncUnityTransform()"/>が、有限描画プロキシのためにUnity Transformへ
+        /// 中立値（<c>localPosition=0</c> / <c>localScale=1</c>）を書き込んだ状態ならtrueです。
+        /// <para>
+        /// この状態では Unity Transform の値は論理姿勢を表しません。位置しきい値の判定や
+        /// ギズモのロック可否は、Transform の値ではなくこのプロパティで判断してください
+        /// （中立化された対象は <c>position=0</c> なので、値で見ると「安全域内」に見えてしまいます）。
+        /// </para>
+        /// </summary>
+        public bool IsPoseNeutralizedForFiniteProxy => m_PoseNeutralizedForFiniteProxy;
 
         private static bool IsWithinPhysicalSafety(Vector3 value)
         {
@@ -940,8 +960,8 @@ namespace Omni
                 return;
             }
 
-            if (transform.position != m_LastWrittenPosition ||
-                transform.rotation != m_LastWrittenRotation ||
+            if (transform.localPosition != m_LastWrittenPosition ||
+                transform.localRotation != m_LastWrittenRotation ||
                 transform.localScale != m_LastWrittenScale)
             {
                 m_OtherWriterWarningShown = true;
@@ -953,11 +973,17 @@ namespace Omni
             }
         }
 
+        /// <remarks>
+        /// 必ず<b>ローカル</b>で記録します。<see cref="SyncUnityTransform()"/>が書くのがローカル
+        /// だからです。以前はposition/rotationをワールドで記録していたため、祖先が動いただけで
+        /// 「他の書き手がいる」「Scene Viewでドラッグされた」と誤検出し、
+        /// <see cref="CaptureFromTransform"/>が論理姿勢を上書きしていました。
+        /// </remarks>
         private void RecordWrittenPose()
         {
             m_HasLastWrittenPose = true;
-            m_LastWrittenPosition = transform.position;
-            m_LastWrittenRotation = transform.rotation;
+            m_LastWrittenPosition = transform.localPosition;
+            m_LastWrittenRotation = transform.localRotation;
             m_LastWrittenScale = transform.localScale;
         }
 #endif
@@ -2100,10 +2126,29 @@ namespace Omni
                 return;
             }
 
-            if (transform.position == m_LastWrittenPosition &&
-                transform.rotation == m_LastWrittenRotation &&
+            if (transform.localPosition == m_LastWrittenPosition &&
+                transform.localRotation == m_LastWrittenRotation &&
                 transform.localScale == m_LastWrittenScale)
             {
+                return;
+            }
+
+            // 中立化されている間は、Unity Transformのローカル値は有限描画プロキシ用の
+            // プレースホルダ（0 / 1）であって論理姿勢ではありません。取り込むと真の姿勢が
+            // 失われるため、取り込まずに論理値から書き戻して外部の変更を打ち消します。
+            if (m_PoseNeutralizedForFiniteProxy)
+            {
+                if (!m_NeutralizedPoseWriteWarningShown)
+                {
+                    m_NeutralizedPoseWriteWarningShown = true;
+                    Debug.LogWarning(
+                        $"[Omni] '{name}' は安全域外のためUnity Transformを中立化しています。" +
+                        "この状態のTransformを直接動かしても論理姿勢へは反映されません。" +
+                        "位置・回転・スケールはInspectorのLogical Transformで編集してください。",
+                        this);
+                }
+
+                SyncUnityTransform(checkInvariant: false);
                 return;
             }
 

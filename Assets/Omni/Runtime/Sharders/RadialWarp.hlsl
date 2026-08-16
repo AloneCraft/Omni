@@ -66,7 +66,36 @@ float ApplyRadialViewScaleLog2(float mappedBase, float log2Scale)
     return sign * exp2(logAbs);
 }
 
+float RadialMapLog2ScaledDistance(
+    float log2ScaledDistance,
+    float S,
+    float mode,
+    float linearR)
+{
+    if (S <= 0.001f)
+    {
+        return exp2(clamp(log2ScaledDistance, -126.0f, 126.0f));
+    }
+
+    if (mode > 1.5f)
+    {
+        float R = max(linearR, 0.001f);
+        float log2R = log2(R);
+        if (log2ScaledDistance <= log2R)
+        {
+            return exp2(clamp(log2ScaledDistance, -126.0f, 126.0f));
+        }
+
+        return R + S * (log2ScaledDistance - log2R);
+    }
+
+    float safeS = max(S, 0.001f);
+    float ratioLog2 = log2ScaledDistance - log2(safeS);
+    float softplusLog2 = max(ratioLog2, 0.0f) +
+        log2(1.0f + exp2(-abs(ratioLog2)));
+    return safeS * softplusLog2;
 // worldPos を camPos 中心に放射対数圧縮した描画位置へ写します。
+}
 //
 // View Scale（M）は、上の2曲線（SmoothLinearLog/ThresholdLinearLog）が返す
 // 「描画距離」の<b>外側</b>に掛かる一様倍率です。d<=R:d, d>R:R+S*log2(d/R) のような
@@ -118,6 +147,26 @@ float3 RadialWarp(
 
     float3 rel = (worldPos - camPos) - camPosLo;
     float dist = length(rel);
+    float maxAbs = max(abs(rel.x), max(abs(rel.y), abs(rel.z)));
+    if (maxAbs <= 0.0f)
+    {
+        return camPos;
+    }
+
+    float3 normalized = rel / maxAbs;
+    float normalizedDistance = length(normalized);
+    if (normalizedDistance <= 0.0f)
+    {
+        return camPos;
+    }
+
+    float3 direction = normalized / normalizedDistance;
+    float log2ScaledDistance =
+        log2(maxAbs) + log2(normalizedDistance) + log2ViewScale;
+    float mappedDist = RadialMapLog2ScaledDistance(
+        log2ScaledDistance, S, mode, linearR);
+    return camPos + direction * mappedDist;
+#if 0
 
     if (dist < 0.0001f || S <= 0.001f)
     {
@@ -141,6 +190,7 @@ float3 RadialWarp(
 
     // mappedDist は描画単位。方向は保持したまま距離だけ差し替える。
     return camPos + (rel / dist) * mappedDist;
+#endif
 }
 
 // 2つの「mantissa * 2^exponent」ベクトルを、より大きい指数へ揃えて加算します。
@@ -186,6 +236,12 @@ float3 RadialWarpRelativeExponent(
 
     float3 direction = relativeMantissa / mantissaDistance;
     float log2Distance = log2(mantissaDistance) + relativeExponent;
+    float log2ScaledDistance =
+        log2(mantissaDistance) + relativeExponent + log2ViewScale;
+    float mappedDistance = RadialMapLog2ScaledDistance(
+        log2ScaledDistance, S, mode, linearR);
+    return camPos + direction * mappedDistance;
+#if 0
     float mappedDistance;
 
     if (mode > 1.5f)
@@ -226,6 +282,7 @@ float3 RadialWarpRelativeExponent(
     }
 
     return camPos + direction * mappedDistance;
+#endif
 }
 
 #endif // SCALESPACE_RADIAL_WARP_INCLUDED

@@ -33,19 +33,22 @@ namespace ScaleSpace.Render
         /// </summary>
         public readonly bool IncludeUnwarpedCullingVolume;
         public readonly bool ApplyShellCulling;
+        public readonly bool IsSelfCentered;
 
         private RadialWarpSource(
             RadialCamera driver,
             bool applyCullingMatrixOverride,
             bool applyConservativeObserverCulling,
             bool includeUnwarpedCullingVolume,
-            bool applyShellCulling)
+            bool applyShellCulling,
+            bool isSelfCentered)
         {
             Driver = driver;
             ApplyCullingMatrixOverride = applyCullingMatrixOverride;
             ApplyConservativeObserverCulling = applyConservativeObserverCulling;
             IncludeUnwarpedCullingVolume = includeUnwarpedCullingVolume;
             ApplyShellCulling = applyShellCulling;
+            IsSelfCentered = isSelfCentered;
         }
 
         /// <summary>ワープ元が無い状態です。呼び出し側は恒等（ワープ無効）として扱います。</summary>
@@ -60,7 +63,7 @@ namespace ScaleSpace.Render
         /// </summary>
         public static RadialWarpSource Owner(RadialCamera driver)
         {
-            return new RadialWarpSource(driver, true, false, false, true);
+            return new RadialWarpSource(driver,true,false,false,true,false);
         }
 
         /// <summary>
@@ -70,7 +73,7 @@ namespace ScaleSpace.Render
         /// </summary>
         public static RadialWarpSource SelfCentered(RadialCamera driver, bool applyShellCulling)
         {
-            return new RadialWarpSource(driver, true, false, false, applyShellCulling);
+            return new RadialWarpSource(driver,true,false,false,applyShellCulling,true);
         }
 
         /// <summary>
@@ -93,6 +96,7 @@ namespace ScaleSpace.Render
                 false,
                 true,
                 includeUnwarpedCullingVolume,
+                false,
                 false);
         }
     }

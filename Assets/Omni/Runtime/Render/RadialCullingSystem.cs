@@ -54,6 +54,14 @@ namespace ScaleSpace.Render
             if (camera == null || driver == null || camera.orthographic)
                 return;
 
+            // 全表示モードは fail-open 側（ClearAll）へ倒す。呼び出し側でも同じ判定をしているが、
+            // この API は権限を持つ他の経路からも呼ばれ得るのでここでも閉じる。
+            if (OmniCullingDebug.DisableCulling)
+            {
+                ClearAll();
+                return;
+            }
+
             RadialSettings settings = RadialSettings.FromDriver(driver);
             Vector3 camPos = camera.transform.position;
             float near = camera.nearClipPlane;
@@ -96,6 +104,8 @@ namespace ScaleSpace.Render
                         (settings.TryMapDistance(dMax, out double mappedMax) && mappedMax < near);
 
                     renderer.forceRenderingOff = culled;
+                    if (culled)
+                        OmniCullingDebug.NoteHidden(renderer, OmniHideLayer.ShellCulling);
                     s_ManagedRenderers.Add(renderer);
                 }
             }

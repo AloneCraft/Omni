@@ -116,5 +116,82 @@ namespace Omni.Editor.Manager.Tests
 
             Object.DestroyImmediate(targetObject);
         }
+
+        [Test]
+        public void IsPoseNeutralizedForFiniteProxy()
+        {
+            {
+                //安全域内では中立化しないことのテスト
+                m_Root = new GameObject("Neutralize inside");
+                LogicalTransform logical = m_Root.AddComponent<LogicalTransform>();
+                logical.LogicalLocalPosition = new double3(1234.5, 0.0, 0.0);
+                logical.SyncUnityTransform();
+
+                Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.False);
+                Assert.That(m_Root.transform.localPosition.x, Is.EqualTo(1234.5f).Within(0.01f));
+            }
+            {
+                //安全域外では中立化することのテスト
+                m_Root.transform.localPosition = Vector3.zero;
+                LogicalTransform logical = m_Root.GetComponent<LogicalTransform>();
+                logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
+                logical.SyncUnityTransform();
+
+                Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+                Assert.That(m_Root.transform.localPosition, Is.EqualTo(Vector3.zero));
+            }
+        }
+
+        [Test]
+        public void Update()
+        {
+            {
+                //祖先が動いただけでは論理姿勢を取り込まないことのテスト。
+                //以前はRecordWrittenPoseがワールドで記録していたため、親の移動を
+                //「Scene Viewでドラッグされた」と誤検出し、論理姿勢を上書きしていた。
+                m_Root = new GameObject("Ancestor move");
+                m_Root.AddComponent<LogicalTransform>();
+
+                var childObject = new GameObject("Ancestor move child");
+                childObject.transform.SetParent(m_Root.transform, false);
+                LogicalTransform child = childObject.AddComponent<LogicalTransform>();
+                child.LogicalLocalPosition = new double3(3.0, 0.0, 0.0);
+                child.SyncUnityTransform();
+
+                m_Root.transform.position = new Vector3(500f, 250f, 125f);
+                InvokeUpdate(child);
+
+                Assert.That(child.LogicalLocalPosition, Is.EqualTo(new double3(3.0, 0.0, 0.0)),
+                    "祖先の移動で子の論理姿勢が書き換わってはいけません。");
+            }
+            {
+                //中立化された対象のTransformを外部から書き換えても、論理姿勢が保持され
+                //書き戻されることのテスト。中立値(0/1)を取り込むと真の姿勢が消えるため。
+                Object.DestroyImmediate(m_Root);
+                m_Root = new GameObject("Neutralized write");
+                LogicalTransform logical = m_Root.AddComponent<LogicalTransform>();
+                logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
+                logical.SyncUnityTransform();
+                Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+
+                m_Root.transform.localPosition = new Vector3(5f, 6f, 7f);
+                InvokeUpdate(logical);
+
+                Assert.That(logical.LogicalLocalPosition, Is.EqualTo(new double3(12289.5, 0.0, 0.0)),
+                    "中立化されたTransformの値を論理姿勢へ取り込んではいけません。");
+                Assert.That(m_Root.transform.localPosition, Is.EqualTo(Vector3.zero),
+                    "外部の書き換えは論理値から書き戻して打ち消すべきです。");
+            }
+        }
+
+        /// <summary>Unityメッセージの<c>Update</c>はEdit Modeテストでは自動で呼ばれないため直接叩きます。</summary>
+        private static void InvokeUpdate(LogicalTransform logical)
+        {
+            System.Reflection.MethodInfo update = typeof(LogicalTransform).GetMethod(
+                "Update",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(update, Is.Not.Null, "LogicalTransform.Updateが見つかりません。");
+            update.Invoke(logical, null);
+        }
     }
 }

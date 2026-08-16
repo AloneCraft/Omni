@@ -924,6 +924,9 @@ namespace ScaleSpace.Render
 
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
+            // 「どの層が何件消したか」の集計をフレーム境界で確定させます。Preview/Reflection
+            // カメラで早期returnする前に呼ぶことで、描画されるフレームでは必ず1回通ります。
+            OmniCullingDebug.BeginFrame();
             RestoreCameraScopedVisibility();
             RestoreCameraScopedBounds();
             RestoreSafeSortMode(camera);
@@ -968,13 +971,9 @@ namespace ScaleSpace.Render
             // 誰も消してくれません。したがって無効化は「書かない」では実現できず、
             // 恒等値を能動的に配布するしかありません。
             //
-            // camera.orthographic も同じ理由でここに含めます（早期 return ではなく恒等化）。
-            // Radial は3D放射距離ベースの錐台補正（UpdateCullingMatrix 等）を前提とした
-            // 手法で、既にカリング3箇所は camera.orthographic を除外していますが、この
-            // ワープパラメータ配布自体は除外されておらず、Orthographic カメラでもカリング
-            // 保護なしにワープが適用され続ける既存の不整合でした。Orthographic 用の対数投影は
-            // Editor Scene View専用の別システム（Omni.Editor アセンブリ）で提供され、この
-            // Runtime経路には接続しないため、ここでは常に恒等として扱います。
+            // 平行投影のScene Viewも、隠しRadialドライバが供給されている場合は同じ
+            // 論理カーブを使います。ここで恒等化すると、対数側のCPU補助表示だけが残り、
+            // GPU本体が標準座標のままカリングされて消えるためです。
             bool identity = !WarpEnabled || !source.HasDriver || camera.orthographic;
             if (!identity||logicalContext.IsActive)
             {
@@ -984,8 +983,19 @@ namespace ScaleSpace.Render
             WarpParameters parameters;
             if (identity)
             {
-                RestoreCullingMatrix(camera);
-                RestoreFarClipOverride(camera);
+                if (OmniCullingDebug.DisableCulling)
+                {
+                    // 「シーンビュー(標準)」や平行投影でも全表示にします。恒等ワープでも
+                    // 論理ピボット相対で描かれる対象があり、標準カリングは実座標を見るためです。
+                    ApplyFailOpenCullingMatrix(camera, source.Driver);
+                    UpdateFarClipOverride(camera, source.Driver);
+                }
+                else
+                {
+                    RestoreCullingMatrix(camera);
+                    NoteStandardCullingMatrix(camera);
+                    RestoreFarClipOverride(camera);
+                }
 
                 // ClearAll は forceRenderingOff = false しか書かない fail-open な操作です。
                 // シェルカリング権限を持たないカメラも含め、ここは常に呼びます。呼ぶのをやめる
@@ -1049,7 +1059,13 @@ namespace ScaleSpace.Render
                 // true を適用する。権限の無いカメラは「隠さない」側（fail-open）へ倒す。
                 // false を書くことは他カメラの描画欠損を絶対に生まない（次に権限を持つカメラが
                 // 自分の描画直前に再適用するため）。
-                if (source.ApplyShellCulling)
+                // RadialCullingSystemは平行投影を対象にせず即returnします。
+                // そのまま呼ぶと、直前の透視Scene Viewが書いたforceRenderingOffが残り、
+                // 平行投影のScene Viewでは球本体だけが永続的に消えます。平行投影と
+                // シェルカリング権限のない観察カメラは、どちらもfail-openで解除します。
+                // OmniCullingDebug.DisableCullingも同じくfail-open側（ClearAll）へ倒します。
+                if (source.ApplyShellCulling&&!camera.orthographic&&
+                    !OmniCullingDebug.DisableCulling)
                 {
                     RadialCullingSystem.ApplyShellCulling(camera, driver);
                 }
@@ -1093,7 +1109,7 @@ namespace ScaleSpace.Render
                 RefreshTargets();
             }
 
-            ApplyLogicalMaterialCompatibility(identity);
+            ApplyLogicalMaterialCompatibility(identity,camera);
 
             // グローバルは対象 Renderer の有無に関わらず必ず出します。
             // フルスクリーンパスや Renderer Feature は s_Targets に載らず、
@@ -1208,7 +1224,7 @@ namespace ScaleSpace.Render
             }
         }
 
-        private static void ApplyLogicalMaterialCompatibility(bool identity)
+        private static void ApplyLogicalMaterialCompatibility(bool identity,Camera camera)
         {
             if (identity)
             {
@@ -1227,6 +1243,11 @@ namespace ScaleSpace.Render
                     }
                 }
 
+                return;
+            }
+
+            if(camera!=null&&camera.cameraType==CameraType.SceneView)
+            {
                 return;
             }
 
@@ -1267,50 +1288,31 @@ namespace ScaleSpace.Render
                     "RadialTransform未対応のためRadialカメラでは非表示です。");
             }
 
-            for (int i = 0; i < s_LogicalNonRadialTargets.Count; i++)
-            {
-                Renderer renderer = s_LogicalNonRadialTargets[i];
-                if (renderer == null)
-                {
-                    continue;
-                }
+            // 非Radial Materialは既存の物理Transform経路で描画を継続します。ここで
+            // forceRenderingOffにすると、生成直後でMaterial参照がまだ解決していない球まで
+            // Scene Viewから消え、原因の調査もできなくなります。Materialの生成・適用は
+            // Omni Managerで明示的に行う契約を維持し、自動書換えはしません。
 
-                HideLogicalRendererForCamera(
-                    renderer,
-                    $"[Omni] '{renderer.name}' はLogicalTransform配下ですが非Radialマテリアルのため、" +
-                    "Radialカメラでは非表示です。Radial対応シェーダーへ変更してください。");
-            }
-
-            for (int i = 0; i < s_LogicalNonRadialTerrainTargets.Count; i++)
-            {
-                Terrain terrain = s_LogicalNonRadialTerrainTargets[i];
-                if (terrain == null)
-                {
-                    continue;
-                }
-
-                HideLogicalTerrainForCamera(
-                    terrain,
-                    $"[Omni] '{terrain.name}' はLogicalTransform配下ですが非Radial Terrainマテリアルのため、" +
-                    "Radialカメラでは非表示です。");
-            }
+            // Terrainも同じく非表示にせず、作者が明示適用するまで標準経路を保ちます。
         }
 
         private static void HideLogicalRendererForCamera(Renderer renderer, string message)
         {
-            if (renderer == null || renderer.forceRenderingOff)
+            if (renderer == null || renderer.forceRenderingOff ||
+                OmniCullingDebug.DisableCulling)
             {
                 return;
             }
 
             renderer.forceRenderingOff = true;
             s_CameraHiddenLogicalRenderers.Add(renderer);
+            OmniCullingDebug.NoteHidden(renderer, OmniHideLayer.MaterialCompatibility);
             WarnCompatibilityOnce(renderer, message);
         }
 
         private static void HideLogicalTerrainForCamera(Terrain terrain, string message)
         {
-            if (terrain == null)
+            if (terrain == null || OmniCullingDebug.DisableCulling)
             {
                 return;
             }
@@ -1849,6 +1851,15 @@ namespace ScaleSpace.Render
                 return false;
             }
 
+            if(source.IsSelfCentered&&logicalContext.IsActive&&
+                !logicalContext.IsComparisonMode&&
+                logicalContext.TryGetLogicalCameraPosition(
+                    camera.transform,out LogicalPosition3 selfCenteredLogicalCameraPosition))
+            {
+                return RadialTransform.TryCreate(
+                    selfCenteredLogicalCameraPosition,in pose,out radialTransform);
+            }
+
             if (source.HasDriver&&source.Driver!=null)
             {
                 if(LogicalRenderPose.TryResolve(
@@ -2069,6 +2080,13 @@ namespace ScaleSpace.Render
 
         }
 
+        // OmniCullingDebugへ渡すカリング行列の出所です。Omni Debug Overlayがそのまま表示します。
+        private const string RadialCullingMatrixSource = "第1層（実距離錐台）";
+        private const string ObserverCullingMatrixSource = "Observer保守ボリューム";
+        private const string LogicalSceneViewCullingMatrixSource = "論理Scene View広域錐台";
+        private const string FailOpenCullingMatrixSource = "全表示（fail-open）";
+        private const string StandardCullingMatrixSource = "Unity標準";
+
         // カリング行列を上書きしたカメラ。ドライバが外れたときに元へ戻すために覚えておきます。
         private static readonly HashSet<Camera> s_CullingOverridden = new();
 
@@ -2162,6 +2180,12 @@ namespace ScaleSpace.Render
                 return;
             }
 
+            if (OmniCullingDebug.DisableCulling)
+            {
+                ApplyFailOpenCullingMatrix(camera, driver);
+                return;
+            }
+
             if (!RadialObserverCulling.TryBuildCullingMatrix(
                     camera,
                     driver,
@@ -2173,6 +2197,50 @@ namespace ScaleSpace.Render
 
             camera.cullingMatrix = cullingMatrix;
             s_CullingOverridden.Add(camera);
+            OmniCullingDebug.NoteCullingMatrix(
+                camera, in cullingMatrix, ObserverCullingMatrixSource);
+        }
+
+        /// <summary>
+        /// 実質カリング無しの広いボリュームをカリング行列として与えます。
+        /// <see cref="OmniCullingDebug.DisableCulling"/> 用で、逆写像失敗時のfail-open行列
+        /// （<see cref="RadialObserverCulling.BuildFailOpenCullingMatrix"/>）をそのまま流用します。
+        /// driverがnullなら描画カメラ自身が中心になります。
+        /// </summary>
+        private static void ApplyFailOpenCullingMatrix(Camera camera, RadialCamera driver)
+        {
+            if (camera == null)
+            {
+                return;
+            }
+
+            Matrix4x4 failOpen = RadialObserverCulling.BuildFailOpenCullingMatrix(camera, driver);
+            camera.cullingMatrix = failOpen;
+            s_CullingOverridden.Add(camera);
+            OmniCullingDebug.NoteCullingMatrix(camera, in failOpen, FailOpenCullingMatrixSource);
+
+            // Scene Viewカメラは描画完了時点で標準状態へ戻す必要があります（同一フレーム内の
+            // GUIViewイベント処理が非標準のカリング状態を読むため。UpdateLogicalSceneViewCullingの
+            // コメント参照）。全表示モードでも同じ扱いにします。次の描画で再び上書きされます。
+            if (camera.cameraType == CameraType.SceneView)
+            {
+                s_LogicalSceneViewCullingOverridden.Add(camera);
+            }
+        }
+
+        /// <summary>
+        /// このフレームはカリング行列を上書きせずUnity標準のまま描くことを記録します。
+        /// 「上書きが無かった」ことも診断の答えなので、描画直前の判断として明示的に残します。
+        /// </summary>
+        private static void NoteStandardCullingMatrix(Camera camera)
+        {
+            if (camera == null)
+            {
+                return;
+            }
+
+            Matrix4x4 standard = camera.cullingMatrix;
+            OmniCullingDebug.NoteCullingMatrix(camera, in standard, StandardCullingMatrixSource);
         }
 
         private static void UpdateCullingMatrix(Camera camera, RadialCamera driver)
@@ -2181,12 +2249,20 @@ namespace ScaleSpace.Render
             if (camera.orthographic)
             {
                 RestoreCullingMatrix(camera);
+                NoteStandardCullingMatrix(camera);
+                return;
+            }
+
+            if (OmniCullingDebug.DisableCulling)
+            {
+                ApplyFailOpenCullingMatrix(camera, driver);
                 return;
             }
 
             RadialSettings settings = RadialSettings.FromDriver(driver);
             double logicalFar=settings.LogicalFarClip;
 
+            bool unmapFailed=false;
             if (!settings.TryUnmapDistance(camera.nearClipPlane, out double cullNear) ||
                 !settings.TryUnmapDistance(camera.farClipPlane, out double cullFar))
             {
@@ -2194,6 +2270,7 @@ namespace ScaleSpace.Render
                 // 実質カリング無しの広い錐台にします。
                 cullNear = 1.0e-9;
                 cullFar=logicalFar;
+                unmapFailed=true;
             }
             else
             {
@@ -2206,12 +2283,20 @@ namespace ScaleSpace.Render
             cullFar=System.Math.Clamp(
                 cullFar,cullNear*1.001,System.Math.Min(logicalFar,MaxCullingFarClip));
 
-            camera.cullingMatrix =
+            Matrix4x4 cullingMatrix =
                 Matrix4x4.Perspective(
                     camera.fieldOfView, camera.aspect, (float)cullNear, (float)cullFar) *
                 camera.worldToCameraMatrix;
+            camera.cullingMatrix = cullingMatrix;
 
             s_CullingOverridden.Add(camera);
+            OmniCullingDebug.NoteCullingMatrix(camera, in cullingMatrix, RadialCullingMatrixSource);
+
+            // 描画near/farと、それを逆写像した実距離を並べて残します。Scene Viewは
+            // cameraDistanceに応じてnear/farを自動で変えるため、遠ざけただけで実距離側の
+            // 下限が跳ね上がり手前を刈り尽くす、といった状態を数値で読めるようにします。
+            OmniCullingDebug.NoteCullingRange(
+                camera, camera.nearClipPlane, camera.farClipPlane, cullNear, cullFar, unmapFailed);
         }
 
         /// <summary>
@@ -2245,6 +2330,14 @@ namespace ScaleSpace.Render
                 return;
             }
 
+            // このメソッドは分岐の後で呼ばれ、直前に決めたカリング行列を上書きします。
+            // したがって全表示のガードは分岐側だけでは足りず、ここにも必要です。
+            if (OmniCullingDebug.DisableCulling)
+            {
+                ApplyFailOpenCullingMatrix(camera, null);
+                return;
+            }
+
             // Rendererのfloat Boundsも論理ピボット基準へ平行移動してから判定する。
             // 頂点シェーダーが描く仮想ローカル空間とカリング空間を一致させ、遠方の
             // 絶対座標をScene Viewカメラ（物理原点）から直接見て誤除外しないようにする。
@@ -2256,11 +2349,14 @@ namespace ScaleSpace.Render
             Matrix4x4 worldToVirtualScene = Matrix4x4.Translate(-new Vector3(
                 (float)renderPivot.x, (float)renderPivot.y, (float)renderPivot.z));
 
-            camera.cullingMatrix = Matrix4x4.Perspective(
+            Matrix4x4 cullingMatrix = Matrix4x4.Perspective(
                 179.0f, Mathf.Max(camera.aspect, 0.001f), 0.0001f, 1.0e15f) *
                 camera.worldToCameraMatrix * worldToVirtualScene;
+            camera.cullingMatrix = cullingMatrix;
             s_CullingOverridden.Add(camera);
             s_LogicalSceneViewCullingOverridden.Add(camera);
+            OmniCullingDebug.NoteCullingMatrix(
+                camera, in cullingMatrix, LogicalSceneViewCullingMatrixSource);
         }
         private static void RestoreCullingMatrix(Camera camera)
         {
@@ -2270,6 +2366,10 @@ namespace ScaleSpace.Render
                 return;
             }
 
+            // ここでは記録しません。このメソッドは endCameraRendering の後片付けからも呼ばれるため、
+            // 記録すると描画直前に適用した行列を毎フレーム「Unity標準」で上書きしてしまい、
+            // 診断が「実際に使われた行列」を指さなくなります（この診断が直そうとしている不具合そのもの）。
+            // 上書きしないことが答えである場合は、呼び出し側が NoteStandardCullingMatrix を明示的に呼びます。
             if (camera != null)
             {
                 camera.ResetCullingMatrix();

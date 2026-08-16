@@ -1,6 +1,7 @@
 using Omni.Core;
 using Omni.Editor.State;
 using UnityEngine;
+using Unity.Mathematics;
 
 namespace Omni.Editor.SceneViewOrtho
 {
@@ -103,6 +104,30 @@ namespace Omni.Editor.SceneViewOrtho
             float offset = state?.OrthoWarpDepthOffset ?? 0f;
             Transform camT = sceneViewCamera.transform;
             return camT.position + (camT.forward * offset);
+        }
+
+
+        internal static bool TryResolveLogicalWarpOrigin(
+            Camera sceneViewCamera,OmniViewState state,out LogicalPosition3 logicalOrigin)
+        {
+            logicalOrigin=LogicalPosition3.Zero;
+            if(sceneViewCamera==null)
+            {
+                return false;
+            }
+
+            Vector3 physicalOrigin=ResolveWarpOrigin(sceneViewCamera,state);
+            double3 logical=LogicalFloatOrigin.UnityToLogical(new double3(
+                physicalOrigin.x,physicalOrigin.y,physicalOrigin.z));
+            if(!LogicalScalar.TryFromDouble(logical.x,out LogicalScalar x)||
+                !LogicalScalar.TryFromDouble(logical.y,out LogicalScalar y)||
+                !LogicalScalar.TryFromDouble(logical.z,out LogicalScalar z))
+            {
+                return false;
+            }
+
+            logicalOrigin=new LogicalPosition3(new LogicalVector3(x,y,z));
+            return true;
         }
     }
 }

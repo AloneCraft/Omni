@@ -1,0 +1,308 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Omni
+{
+    /// <summary>Rendererを非表示にした層の種別です。</summary>
+    public enum OmniHideLayer
+    {
+        /// <summary>ベイク済み外接球によるnear/farシェルカリングです。</summary>
+        ShellCulling,
+
+        /// <summary>Unity標準編集空間の安全域を越えたEditor側の非表示です。</summary>
+        EditorBoundary,
+
+        /// <summary>RadialTransform未対応マテリアルのカメラ単位非表示です。</summary>
+        MaterialCompatibility,
+
+        /// <summary>有限描画プロキシへ置き換えたことによる元Rendererの抑制です。</summary>
+        FiniteProxy,
+
+        /// <summary>有限描画プロキシ未対応として隔離した非表示です。</summary>
+        Unsupported,
+    }
+
+    /// <summary>
+    /// 第1層が実際に使ったカリング範囲です。描画空間のnear/farと、それを逆写像した実距離を
+    /// 並べて持ちます。「実距離の下限が跳ね上がって手前を全部刈っている」ような状態を
+    /// 数値で読めるようにするためのものです。
+    /// </summary>
+    public readonly struct OmniCullingRange
+    {
+        /// <summary>カメラの描画near clipです。</summary>
+        public readonly double RenderNear;
+
+        /// <summary>カメラの描画far clipです。</summary>
+        public readonly double RenderFar;
+
+        /// <summary>カリングに使った実距離の下限です。</summary>
+        public readonly double CullNear;
+
+        /// <summary>カリングに使った実距離の上限です。</summary>
+        public readonly double CullFar;
+
+        /// <summary>逆写像に失敗して実質カリング無しの範囲へ倒した場合はtrueです。</summary>
+        public readonly bool UnmapFailed;
+
+        internal OmniCullingRange(
+            double renderNear,double renderFar,double cullNear,double cullFar,bool unmapFailed)
+        {
+            this.RenderNear=renderNear;
+            this.RenderFar=renderFar;
+            this.CullNear=cullNear;
+            this.CullFar=cullFar;
+            this.UnmapFailed=unmapFailed;
+        }
+    }
+
+    /// <summary>
+    /// Omni由来のカリングと非表示を一括でfail-openへ倒すデバッグスイッチと、
+    /// 「どの層が何件消したか」「どのカリング行列と範囲を使ったか」のフレーム単位スナップショットです。
+    /// <para>
+    /// 対数圧縮は頂点シェーダーの中でしか起きないため、UnityのCPU側（Transform、
+    /// Renderer.bounds、錐台カリング、ソート）は常に圧縮前の実座標を見ています。
+    /// この食い違いを埋める補正が近似である以上、可視のはずの対象が消える事故は
+    /// 原理的に起こり得ます。そのとき「カリングが原因か」「頂点変換が原因か」を
+    /// 推測ではなく切り分けるための診断用スイッチです。
+    /// </para>
+    /// <para>
+    /// カリング行列と範囲を<b>適用した時点で</b>記録するのが要点です。Scene Viewカメラの
+    /// 上書きはendCameraRenderingで毎フレーム解除されるため、あとから
+    /// <see cref="Camera.cullingMatrix"/>を読んでも標準の錐台しか得られません。
+    /// </para>
+    /// <para>
+    /// <see cref="DisableCulling"/> はEditorセッション限定の上書きで、シリアライズしません。
+    /// ONの間は本来の見え方ではないため、Omni Debug Overlayが常時警告を表示します。
+    /// </para>
+    /// </summary>
+    public static class OmniCullingDebug
+    {
+        private readonly struct CullingMatrixRecord
+        {
+            internal readonly Matrix4x4 Matrix;
+            internal readonly string Source;
+
+            internal CullingMatrixRecord(in Matrix4x4 matrix,string source)
+            {
+                this.Matrix=matrix;
+                this.Source=source;
+            }
+        }
+
+        private static readonly int s_LayerCount=Enum.GetValues(typeof(OmniHideLayer)).Length;
+        private static readonly Dictionary<Renderer,OmniHideLayer> s_PendingLayers=new();
+        private static readonly Dictionary<Renderer,OmniHideLayer> s_LastFrameLayers=new();
+        private static readonly Dictionary<Camera,CullingMatrixRecord> s_PendingMatrices=new();
+        private static readonly Dictionary<Camera,CullingMatrixRecord> s_LastFrameMatrices=new();
+        private static readonly Dictionary<Camera,OmniCullingRange> s_PendingRanges=new();
+        private static readonly Dictionary<Camera,OmniCullingRange> s_LastFrameRanges=new();
+        private static readonly int[] s_PendingCounts=
+            new int[Enum.GetValues(typeof(OmniHideLayer)).Length];
+        private static readonly int[] s_LastFrameCounts=
+            new int[Enum.GetValues(typeof(OmniHideLayer)).Length];
+        private static int s_PendingFrame=-1;
+
+        /// <summary>
+        /// Omni由来のカリングと非表示を全てfail-openへ倒し、すべて表示します。
+        /// 有限描画プロキシだけは維持します（隠す仕組みではなく描く仕組みであり、
+        /// 外すと巨大TransformがUnityネイティブへ直接渡ってInvalid worldAABBを踏むため）。
+        /// </summary>
+        public static bool DisableCulling { get; set; }
+
+        /// <summary>集計対象の層数です。</summary>
+        public static int LayerCount=>s_LayerCount;
+
+        /// <summary>
+        /// フレーム境界を検出し、蓄積中の集計を「直近フレーム」として確定します。
+        /// 描画開始のたびに呼んでください。同一フレーム内の再呼び出しは何もしません。
+        /// </summary>
+        public static void BeginFrame()
+        {
+            BeginFrame(Time.renderedFrameCount);
+        }
+
+        /// <summary>フレーム番号を明示して境界を進めます。テストから使います。</summary>
+        internal static void BeginFrame(int frame)
+        {
+            if(frame==s_PendingFrame)
+            {
+                return;
+            }
+
+            CopyInto(s_PendingLayers,s_LastFrameLayers);
+            CopyInto(s_PendingMatrices,s_LastFrameMatrices);
+            CopyInto(s_PendingRanges,s_LastFrameRanges);
+            Array.Copy(s_PendingCounts,s_LastFrameCounts,s_PendingCounts.Length);
+            s_PendingLayers.Clear();
+            s_PendingMatrices.Clear();
+            s_PendingRanges.Clear();
+            Array.Clear(s_PendingCounts,0,s_PendingCounts.Length);
+            s_PendingFrame=frame;
+        }
+
+        /// <summary>
+        /// ある層がRendererを非表示にしたことを記録します。
+        /// 同一フレーム内で複数の層が同じRendererを消した場合は、最初の層だけを残します。
+        /// </summary>
+        public static void NoteHidden(Renderer renderer,OmniHideLayer layer)
+        {
+            if(renderer==null||!s_PendingLayers.TryAdd(renderer,layer))
+            {
+                return;
+            }
+
+            s_PendingCounts[(int)layer]++;
+        }
+
+        /// <summary>
+        /// そのフレームでカメラへ実際に適用したカリング行列と、その出所を記録します。
+        /// 同一フレーム内で複数回適用された場合は<b>最後の適用</b>が残ります
+        /// （実際に描画へ効くのも最後の適用のため）。
+        /// </summary>
+        public static void NoteCullingMatrix(Camera camera,in Matrix4x4 matrix,string source)
+        {
+            if(camera==null)
+            {
+                return;
+            }
+
+            s_PendingMatrices[camera]=new CullingMatrixRecord(in matrix,source);
+        }
+
+        /// <summary>第1層が実際に使ったカリング範囲を記録します。</summary>
+        public static void NoteCullingRange(
+            Camera camera,double renderNear,double renderFar,
+            double cullNear,double cullFar,bool unmapFailed)
+        {
+            if(camera==null)
+            {
+                return;
+            }
+
+            s_PendingRanges[camera]=new OmniCullingRange(
+                renderNear,renderFar,cullNear,cullFar,unmapFailed);
+        }
+
+        /// <summary>直近に確定したフレームで、その層が非表示にした件数です。</summary>
+        public static int GetLastFrameCount(OmniHideLayer layer)
+        {
+            int index=(int)layer;
+            if(index<0||index>=s_LastFrameCounts.Length)
+            {
+                return 0;
+            }
+
+            return s_LastFrameCounts[index];
+        }
+
+        /// <summary>直近に確定したフレームで、そのRendererを消した層を取得します。</summary>
+        public static bool TryGetLastFrameLayer(Renderer renderer,out OmniHideLayer layer)
+        {
+            if(renderer!=null&&s_LastFrameLayers.TryGetValue(renderer,out layer))
+            {
+                return true;
+            }
+
+            layer=default;
+            return false;
+        }
+
+        /// <summary>直近に確定したフレームで、そのカメラへ適用したカリング行列を取得します。</summary>
+        public static bool TryGetLastFrameCullingMatrix(
+            Camera camera,out Matrix4x4 matrix,out string source)
+        {
+            if(camera!=null&&s_LastFrameMatrices.TryGetValue(camera,out CullingMatrixRecord record))
+            {
+                matrix=record.Matrix;
+                source=record.Source;
+                return true;
+            }
+
+            matrix=Matrix4x4.identity;
+            source=null;
+            return false;
+        }
+
+        /// <summary>直近に確定したフレームで、そのカメラに使ったカリング範囲を取得します。</summary>
+        public static bool TryGetLastFrameCullingRange(Camera camera,out OmniCullingRange range)
+        {
+            if(camera!=null&&s_LastFrameRanges.TryGetValue(camera,out range))
+            {
+                return true;
+            }
+
+            range=default;
+            return false;
+        }
+
+        /// <summary>蓄積中（確定前）のフレームでその層が非表示にした件数です。テストから使います。</summary>
+        internal static int GetPendingCount(OmniHideLayer layer)
+        {
+            int index=(int)layer;
+            if(index<0||index>=s_PendingCounts.Length)
+            {
+                return 0;
+            }
+
+            return s_PendingCounts[index];
+        }
+
+        /// <summary>層の日本語表示名です。</summary>
+        public static string GetLayerDisplayName(OmniHideLayer layer)
+        {
+            switch(layer)
+            {
+                case OmniHideLayer.ShellCulling:
+                {
+                    return "シェルカリング";
+                }
+                case OmniHideLayer.EditorBoundary:
+                {
+                    return "Editor境界";
+                }
+                case OmniHideLayer.MaterialCompatibility:
+                {
+                    return "互換性非表示";
+                }
+                case OmniHideLayer.FiniteProxy:
+                {
+                    return "有限プロキシ";
+                }
+                case OmniHideLayer.Unsupported:
+                {
+                    return "未対応隔離";
+                }
+                default:
+                {
+                    return layer.ToString();
+                }
+            }
+        }
+
+        /// <summary>デバッグ上書きと集計を既定値へ戻します。</summary>
+        public static void ResetDefaults()
+        {
+            DisableCulling=false;
+            s_PendingLayers.Clear();
+            s_LastFrameLayers.Clear();
+            s_PendingMatrices.Clear();
+            s_LastFrameMatrices.Clear();
+            s_PendingRanges.Clear();
+            s_LastFrameRanges.Clear();
+            Array.Clear(s_PendingCounts,0,s_PendingCounts.Length);
+            Array.Clear(s_LastFrameCounts,0,s_LastFrameCounts.Length);
+            s_PendingFrame=-1;
+        }
+
+        private static void CopyInto<TKey,TValue>(
+            Dictionary<TKey,TValue> source,Dictionary<TKey,TValue> destination)
+        {
+            destination.Clear();
+            foreach(KeyValuePair<TKey,TValue> pair in source)
+            {
+                destination.Add(pair.Key,pair.Value);
+            }
+        }
+    }
+}

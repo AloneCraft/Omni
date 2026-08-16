@@ -110,12 +110,29 @@ namespace Omni.Editor.SceneViewLogical
                 return false;
             }
 
+            // 中立化された対象は最優先でロックします。Unity Transformが 0 / 1 のプレースホルダに
+            // なっているため、下の値ベース判定では「安全域内」に見えてしまい、最も守るべき対象が
+            // 素通りします。ドラッグを許すとLogicalTransform.Updateが中立値を論理姿勢へ
+            // 取り込もうとするため、ここで止めるのが正しい層です。
+            if (IsPoseNeutralized(target.transform))
+            {
+                return true;
+            }
+
             if (mode == SceneViewWarpMode.Radial && HasLogicalOwner(target.transform))
             {
                 return false;
             }
 
             return IsPositionOutside(target.transform) || IsScaleOutside(target.transform);
+        }
+
+        /// <summary>有限描画プロキシのためにUnity Transformが中立化されている対象かを返します。</summary>
+        internal static bool IsPoseNeutralized(Transform target)
+        {
+            return target != null &&
+                target.TryGetComponent(out LogicalTransform logical) &&
+                logical.IsPoseNeutralizedForFiniteProxy;
         }
 
         internal static bool IsPositionOutside(Transform transform)
@@ -159,6 +176,14 @@ namespace Omni.Editor.SceneViewLogical
         private static void ApplyCameraBoundary(Camera camera)
         {
             RestoreHiddenRenderers();
+
+            // 復元を先に済ませてから抜けます。全表示モードをONにした瞬間から、
+            // この層が隠していたRendererが戻ります。
+            if (OmniCullingDebug.DisableCulling)
+            {
+                return;
+            }
+
             if (!TryResolveSceneView(camera, out SceneView sceneView))
             {
                 return;
@@ -172,13 +197,19 @@ namespace Omni.Editor.SceneViewLogical
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer renderer = renderers[i];
+
+                // 有限描画プロキシはカメラ正面へ置かれるため、カメラが±Limitの外にいると
+                // プロキシ自身も位置しきい値に掛かります。ここで隠すと安全域外のコンテンツが
+                // 丸ごと描かれなくなる（プロキシは隠す仕組みではなく描く仕組み）ので除外します。
                 if (renderer == null || renderer.forceRenderingOff ||
+                    LogicalRenderProxyRegistry.IsProxyRenderer(renderer) ||
                     !ShouldHideInSceneView(renderer.transform, mode))
                 {
                     continue;
                 }
 
                 renderer.forceRenderingOff = true;
+                OmniCullingDebug.NoteHidden(renderer, OmniHideLayer.EditorBoundary);
                 HiddenRenderers.Add(renderer);
             }
         }

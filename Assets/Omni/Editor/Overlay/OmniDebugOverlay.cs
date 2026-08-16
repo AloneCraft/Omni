@@ -1,5 +1,9 @@
+using System;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.SceneViewRadial;
+using Omni.Editor.State;
 using ScaleSpace.Render;
+using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.Overlays;
 using UnityEngine;
@@ -16,6 +20,12 @@ namespace Omni.Editor.Overlay
     {
         private const string ModeKey="Omni.Debug.ProxyMode";
         private const string LimitKey="Omni.Debug.ProxyLimit";
+        private const string DisableCullingKey="Omni.Debug.DisableCulling";
+
+        /// <summary>全表示トグルのUI要素名です。テストから引くために公開しています。</summary>
+        internal const string DisableCullingToggleName="omni-debug-disable-culling";
+
+        private static readonly Plane[] s_FrustumPlanes=new Plane[6];
 
         static OmniDebugOverlay()
         {
@@ -23,6 +33,7 @@ namespace Omni.Editor.Overlay
                 ModeKey,(int)LogicalPhysicalSafetyMode.Auto);
             LogicalPhysicalSafety.Limit=SessionState.GetFloat(
                 LimitKey,LogicalPhysicalSafety.DefaultLimit);
+            OmniCullingDebug.DisableCulling=SessionState.GetBool(DisableCullingKey,false);
         }
 
         public override VisualElement CreatePanelContent()
@@ -43,18 +54,40 @@ namespace Omni.Editor.Overlay
                 value=LogicalPhysicalSafety.Limit,
                 tooltip="MeshアセットBoundsを含む全AABBの±しきい値です。ヒステリシスはありません。",
             };
+            var disableCullingToggle=new Toggle("カリング全オフ（全表示）")
+            {
+                name=DisableCullingToggleName,
+                value=OmniCullingDebug.DisableCulling,
+                tooltip="ONでOmni由来のカリングと非表示を全てfail-openへ倒し、すべて表示します。\n"+
+                    "シェルカリング、cullingMatrix、Editor境界、互換性非表示が対象です。\n"+
+                    "有限描画プロキシは維持します（隠す仕組みではなく描く仕組みのため）。\n"+
+                    "セッション限定です。Editorを再起動すると必ずOFFへ戻ります。",
+            };
+            var disableCullingWarning=new Label(
+                "カリング全オフ中：本来の見え方ではありません");
+            disableCullingWarning.style.color=new Color(1.0f,0.55f,0.2f);
+            disableCullingWarning.style.whiteSpace=WhiteSpace.Normal;
             var selectedLabel=new Label();
             var countLabel=new Label();
+            var rangeLabel=new Label();
+            var breakdownLabel=new Label();
             var unsupportedLabel=new Label();
             var materialLabel=new Label(
                 "材質は自動生成しません。Omni Managerの「マテリアル」「シェーダー」で明示生成・適用します。\n「ベイク」は既存のNear/Mid/Far最適化です。");
             materialLabel.style.whiteSpace=WhiteSpace.Normal;
+            breakdownLabel.style.whiteSpace=WhiteSpace.Normal;
+            selectedLabel.style.whiteSpace=WhiteSpace.Normal;
+            rangeLabel.style.whiteSpace=WhiteSpace.Normal;
             unsupportedLabel.style.whiteSpace=WhiteSpace.Normal;
 
             root.Add(modeField);
             root.Add(limitField);
+            root.Add(disableCullingToggle);
+            root.Add(disableCullingWarning);
             root.Add(selectedLabel);
             root.Add(countLabel);
+            root.Add(rangeLabel);
+            root.Add(breakdownLabel);
             root.Add(unsupportedLabel);
             root.Add(materialLabel);
 
@@ -62,6 +95,7 @@ namespace Omni.Editor.Overlay
             {
                 SessionState.SetInt(ModeKey,(int)LogicalPhysicalSafety.Mode);
                 SessionState.SetFloat(LimitKey,LogicalPhysicalSafety.Limit);
+                SessionState.SetBool(DisableCullingKey,OmniCullingDebug.DisableCulling);
                 RadialGlobalRenderSystem.MarkDirty();
                 SceneView.RepaintAll();
             }
@@ -77,12 +111,29 @@ namespace Omni.Editor.Overlay
                 limitField.SetValueWithoutNotify(LogicalPhysicalSafety.Limit);
                 ApplySettings();
             });
+            disableCullingToggle.RegisterValueChangedCallback(change =>
+            {
+                OmniCullingDebug.DisableCulling=change.newValue;
+                ApplySettings();
+            });
 
             void Refresh()
             {
                 modeField.SetValueWithoutNotify(LogicalPhysicalSafety.Mode);
                 limitField.SetValueWithoutNotify(LogicalPhysicalSafety.Limit);
+                disableCullingToggle.SetValueWithoutNotify(OmniCullingDebug.DisableCulling);
+                if(OmniCullingDebug.DisableCulling)
+                {
+                    disableCullingWarning.style.display=DisplayStyle.Flex;
+                }
+                else
+                {
+                    disableCullingWarning.style.display=DisplayStyle.None;
+                }
+
                 countLabel.text=$"有限プロキシ: {LogicalRenderProxyRegistry.ProxyCount}  未対応: {LogicalRenderProxyRegistry.UnsupportedCount}";
+                rangeLabel.text=BuildCullingRange();
+                breakdownLabel.text=BuildHiddenBreakdown();
                 selectedLabel.text=BuildSelectedReason();
                 unsupportedLabel.text=BuildUnsupportedDescription();
             }
@@ -94,6 +145,27 @@ namespace Omni.Editor.Overlay
             return root;
         }
 
+        /// <summary>直近フレームに各層が非表示にした件数です。</summary>
+        private static string BuildHiddenBreakdown()
+        {
+            var builder=new System.Text.StringBuilder("直近フレームの非表示:");
+            int total=0;
+            for(int i=0;i<OmniCullingDebug.LayerCount;i++)
+            {
+                var layer=(OmniHideLayer)i;
+                int count=OmniCullingDebug.GetLastFrameCount(layer);
+                total+=count;
+                builder.Append($"\n  {OmniCullingDebug.GetLayerDisplayName(layer)}: {count}");
+            }
+
+            if(total==0)
+            {
+                return "直近フレームの非表示: なし";
+            }
+
+            return builder.ToString();
+        }
+
         private static string BuildSelectedReason()
         {
             GameObject selected=Selection.activeGameObject;
@@ -103,21 +175,233 @@ namespace Omni.Editor.Overlay
             }
 
             Renderer[] renderers=selected.GetComponentsInChildren<Renderer>(true);
+            Renderer target=null;
+            string route="判定待ち";
+            string reason=string.Empty;
             for(int i=0;i<renderers.Length;i++)
             {
+                if(renderers[i]==null)
+                {
+                    continue;
+                }
+
+                target??=renderers[i];
                 if(LogicalRenderProxyRegistry.TryGetLastResult(
                     renderers[i],out LogicalPhysicalSafetyResult result))
                 {
-                    string route="有限プロキシ";
+                    target=renderers[i];
                     if(result.IsSafe)
                     {
                         route="元Renderer";
                     }
-                    return $"選択対象: {renderers[i].name}\n経路: {route}\n理由: {result.Reason}";
+                    else
+                    {
+                        route="有限プロキシ";
+                    }
+
+                    reason=result.Reason;
+                    break;
                 }
             }
 
-            return $"選択対象: {selected.name}\n判定待ち";
+            if(target==null)
+            {
+                return $"選択対象: {selected.name}\nRendererなし";
+            }
+
+            var builder=new System.Text.StringBuilder($"選択対象: {target.name}\n経路: {route}");
+            if(!string.IsNullOrEmpty(reason))
+            {
+                builder.Append($"\n理由: {reason}");
+            }
+
+            if(OmniCullingDebug.TryGetLastFrameLayer(target,out OmniHideLayer layer))
+            {
+                builder.Append($"\n非表示層: {OmniCullingDebug.GetLayerDisplayName(layer)}");
+            }
+            else
+            {
+                builder.Append("\n非表示層: なし");
+            }
+
+            builder.Append($"\n錐台判定: {DescribeCullingVolumeTest(target)}");
+            builder.Append($"\n{DescribeSelectedDistance(target)}");
+            if(LogicalRenderProxyRegistry.TryGetProxyDiagnostics(
+                target,out LogicalRenderProxyDiagnostics proxy))
+            {
+                builder.Append($"\n{DescribeProxy(in proxy)}");
+            }
+
+            return builder.ToString();
+        }
+
+        /// <summary>
+        /// プロキシ経路の対象について、プロキシが実際に描かれ得る状態かを返します。
+        /// プロキシは常に描画カメラの至近にいることだけが存在意義なので、位置と同期フレームが要点です。
+        /// </summary>
+        private static string DescribeProxy(in LogicalRenderProxyDiagnostics proxy)
+        {
+            if(proxy.Unsupported)
+            {
+                return "プロキシ: 未対応として隔離中（描画されません）";
+            }
+
+            if(!proxy.HasProxy)
+            {
+                return "プロキシ: 存在しません（元Rendererだけ抑制されていれば描画されません）";
+            }
+
+            int currentFrame=Time.renderedFrameCount;
+            string sync;
+            if(proxy.LastSynchronizedFrame>=currentFrame-1)
+            {
+                sync="同期: 今フレーム";
+            }
+            else
+            {
+                sync=$"同期: {currentFrame-proxy.LastSynchronizedFrame}フレーム前（止まっています）";
+            }
+
+            string position="位置不明";
+            SceneView sceneView=SceneView.lastActiveSceneView;
+            if(sceneView!=null&&sceneView.camera!=null)
+            {
+                float distance=Vector3.Distance(
+                    proxy.ProxyPosition,sceneView.camera.transform.position);
+                position=$"カメラから {distance:G4}m";
+            }
+
+            return $"プロキシ: 有効 {proxy.ProxyEnabled} / 強制非表示 {proxy.ProxyForceRenderingOff}"+
+                $"\n  {sync} / {position}";
+        }
+
+        /// <summary>
+        /// 選択対象のScene Viewカメラからの実距離と、対数カーブで写した描画深度を返します。
+        /// カリング範囲（実距離）と並べて読むことで、「実距離がカリング範囲の外」なのか
+        /// 「描画深度がnear/farの外」なのかが一目で決まります。
+        /// </summary>
+        private static string DescribeSelectedDistance(Renderer renderer)
+        {
+            SceneView sceneView=SceneView.lastActiveSceneView;
+            if(sceneView==null||sceneView.camera==null)
+            {
+                return "実距離: Scene Viewなし";
+            }
+
+            // 有限プロキシ判定で既に計算済みの物理AABB（Float Originを差し引いた値）を再利用します。
+            // Renderer.boundsは中立化されたTransformでは意味を持たないため使えません。
+            if(!LogicalRenderProxyRegistry.TryGetLastResult(
+                renderer,out LogicalPhysicalSafetyResult result))
+            {
+                return "実距離: 判定待ち";
+            }
+
+            double3 center=(result.Minimum+result.Maximum)*0.5;
+            Vector3 cameraPosition=sceneView.camera.transform.position;
+            double dx=center.x-cameraPosition.x;
+            double dy=center.y-cameraPosition.y;
+            double dz=center.z-cameraPosition.z;
+            double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
+            if(!double.IsFinite(distance))
+            {
+                return "実距離: 判定不能（非有限）";
+            }
+
+            OmniViewState state=OmniViewStateRegistry.GetOrCreate(sceneView);
+            if(state==null)
+            {
+                return $"実距離: {distance:G6}m（描画深度は不明）";
+            }
+
+            RadialSettings settings=LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
+            if(!settings.TryMapDistance(distance,out double depth))
+            {
+                return $"実距離: {distance:G6}m（描画深度へ写せません）";
+            }
+
+            return $"実距離: {distance:G6}m（描画深度 {depth:G6}）";
+        }
+
+        /// <summary>
+        /// 直近フレームに実際へ適用されたカリング範囲を数値で返します。
+        /// <para>
+        /// Scene Viewは<c>cameraDistance</c>に応じて描画near/farを自動で変えます。
+        /// 第1層はそのnear/farを実距離へ逆写像するため、カメラを遠ざけただけで実距離側の
+        /// 下限が跳ね上がり、手前を丸ごと刈り尽くすことが起こり得ます。この行はそれを直接読むためのものです。
+        /// </para>
+        /// </summary>
+        private static string BuildCullingRange()
+        {
+            SceneView sceneView=SceneView.lastActiveSceneView;
+            if(sceneView==null||sceneView.camera==null)
+            {
+                return "カリング範囲: Scene Viewなし";
+            }
+
+            if(!OmniCullingDebug.TryGetLastFrameCullingRange(
+                sceneView.camera,out OmniCullingRange range))
+            {
+                return "カリング範囲: 第1層は未使用";
+            }
+
+            string text=
+                $"カリング範囲: 描画 near {range.RenderNear:G4} / far {range.RenderFar:G4}"+
+                $"\n  → 実距離 {range.CullNear:G4} 〜 {range.CullFar:G4}";
+            if(range.UnmapFailed)
+            {
+                text+="\n  逆写像に失敗し、実質カリング無しへ倒しています";
+            }
+
+            return text;
+        }
+
+        /// <summary>
+        /// 直近フレームに実際へ適用されたカリング行列（<see cref="OmniCullingDebug"/> の記録）に対して、
+        /// 選択Rendererの実空間Boundsが内外どちらだったかを判定します。第1層は「何が落ちたか」を
+        /// 列挙できませんが、対象が1つなら確定的に答えられます。
+        /// <para>
+        /// <see cref="Camera.cullingMatrix"/> を直接読んではいけません。Scene Viewカメラの上書きは
+        /// endCameraRenderingで毎フレーム解除されるため、ポーリング時に読めるのは標準の錐台だけで、
+        /// 遠方の対象が常に「外」と出ます。
+        /// </para>
+        /// </summary>
+        private static string DescribeCullingVolumeTest(Renderer renderer)
+        {
+            SceneView sceneView=SceneView.lastActiveSceneView;
+            if(sceneView==null||sceneView.camera==null)
+            {
+                return "Scene Viewなし";
+            }
+
+            if(renderer.forceRenderingOff)
+            {
+                return "判定対象外（forceRenderingOffで既に非表示）";
+            }
+
+            if(!OmniCullingDebug.TryGetLastFrameCullingMatrix(
+                sceneView.camera,out Matrix4x4 cullingMatrix,out string source))
+            {
+                return "記録なし（このカメラはまだ描画されていません）";
+            }
+
+            Bounds bounds=renderer.bounds;
+            if(!IsFinite(bounds.center)||!IsFinite(bounds.extents))
+            {
+                return $"判定不能（Boundsが非有限） / 出所: {source}";
+            }
+
+            GeometryUtility.CalculateFrustumPlanes(cullingMatrix,s_FrustumPlanes);
+            if(GeometryUtility.TestPlanesAABB(s_FrustumPlanes,bounds))
+            {
+                return $"内（このカリング行列では落ちていない） / 出所: {source}";
+            }
+
+            return $"外（このカリング行列の外にいる） / 出所: {source}";
+        }
+
+        private static bool IsFinite(Vector3 value)
+        {
+            return float.IsFinite(value.x)&&float.IsFinite(value.y)&&float.IsFinite(value.z);
         }
 
         private static string BuildUnsupportedDescription()

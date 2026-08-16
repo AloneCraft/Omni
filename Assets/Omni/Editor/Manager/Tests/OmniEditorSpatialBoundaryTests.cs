@@ -652,5 +652,44 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(projected, Is.False);
         }
+
+        [Test]
+        public void ShouldLockGizmo()
+        {
+            var target = new GameObject("Lock gizmo test");
+            try
+            {
+                LogicalTransform logical = target.AddComponent<LogicalTransform>();
+                {
+                    //安全域内はロックしないことのテスト
+                    logical.LogicalLocalPosition = new double3(1234.5, 0.0, 0.0);
+                    logical.SyncUnityTransform();
+
+                    Assert.That(
+                        OmniEditorSpatialBoundary.ShouldLockGizmo(target, SceneViewWarpMode.Unity),
+                        Is.False);
+                }
+                {
+                    //中立化された対象はモードによらずロックすることのテスト。
+                    //Unity Transformは0/1のプレースホルダになるため、値ベースの判定では
+                    //「安全域内」に見えてしまい、最も守るべき対象が素通りしていた。
+                    target.transform.localPosition = Vector3.zero;
+                    logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
+                    logical.SyncUnityTransform();
+                    Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+
+                    Assert.That(
+                        OmniEditorSpatialBoundary.ShouldLockGizmo(target, SceneViewWarpMode.Unity),
+                        Is.True);
+                    Assert.That(
+                        OmniEditorSpatialBoundary.ShouldLockGizmo(target, SceneViewWarpMode.Radial),
+                        Is.True);
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
     }
 }
