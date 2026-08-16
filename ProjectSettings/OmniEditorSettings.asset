@@ -26,6 +26,10 @@ MonoBehaviour:
     m_LinearRadius: 10
     m_ViewScale: 1
     m_LogicalFarClip: 1e+30
+  m_StandardSceneViewNearClip: 0.01
+  m_StandardSceneViewFarClip: 10000
+  m_RadialLogicalNearClip: 8.352389719038111e-53
+  m_RadialLogicalFarClip: 1e+30
   m_ScaleTotalBits: 384
   m_ScaleFractionalBits: 173
   m_RequiredMaxDistance: 88000000000
@@ -39,23 +43,3 @@ MonoBehaviour:
   m_GridMajorLineThickness: 2
   m_GridMinorLineOpacity: 0.45
   m_GridFadeWidth: 0.5
-  m_StandardSceneViewNearClip: 0.01
-  m_StandardSceneViewFarClip: 10000
-  m_RadialLogicalNearClip: 8.352389719038111e-53
-  m_RadialLogicalFarClip: 1e+30
-  m_DefaultNavigationScale:
-    m_Limbs: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
-  m_NavigationSpeedRatio: 1
-  m_NavigationSmoothedLogEma: 0.2
-  m_NavigationApproachDotThreshold: 0.1
-  m_NavigationApproachReleaseRatio: 0.9
-  m_SurfaceAnchorTransitionSeconds: 0.15
-  m_NavigationCandidateLogSizeCoefficient: 0.35
-  m_NavigationCandidateDashThickness: 2
-  m_NavigationCandidateDashSpacing: 8
-  m_NavigationAnchorGridPixelSpacing: 12
-  m_NavigationCandidateCycleSeconds: 0.75
-  m_NavigationCandidateCyclePixels: 8
-  m_NavigationSpeedStepMultiplier: 2
-  m_NavigationScientificNotation: 0
-  m_NavigationScientificNotationInitialState: 0

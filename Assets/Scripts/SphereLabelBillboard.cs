@@ -1,96 +1,173 @@
+using Omni;
+using Omni.Core;
 using ScaleSpace.Render;
+using Unity.Mathematics;
 using UnityEngine;
 
 /// <summary>
-/// 親球の表面上の、カメラに最も近い点へ自分を配置し、常にカメラの方を向く軽量なビルボードです。
+/// 親球の論理表面上へ、描画中カメラを向くTMPラベル姿勢を供給します。
+/// Transformへ位置または回転を書き戻さず、GPU本体と同じLogicalRenderPoseを使用します。
 /// </summary>
-/// <remarks>
-/// <para>
-/// 親（球）は一様スケール(直径)のみを持つ想定です。<see cref="Transform.InverseTransformDirection"/>
-/// は回転だけを打ち消すため、これで求めたローカル方向をそのまま半径0.5倍すれば、非一様スケール由来の
-/// 歪みなしに球面上の点になります。
-/// </para>
-/// <para>
-/// <b>ここで書くのは常に実座標です。</b>対数(Radial)ワープは
-/// <see cref="RadialGlobalRenderSystem.SetRigidAnchorWarp"/> でGPU側の剛体アンカーモードへ
-/// 委譲します。球は直径が極端に大きい場合があり、ラベルのローカル矩形が親スケールで実空間では
-/// 巨大な範囲へ広がるため、GPUのper-vertexワープにそのまま任せると頂点ごとに圧縮率がバラバラに
-/// なって文字が崩れます(実測で確認済み)。剛体アンカーモードはアンカー1点だけを写像し、局所形状を
-/// 剛体＋等方スケールで運ぶので、この不整合が起きません。
-/// </para>
-/// <para>
-/// 写像をCPUでやってはいけません。<see cref="Camera.current"/>はシーンビューでは
-/// シーンビューカメラであり、そこに<c>RadialCamera</c>は付いていません(実ワープ元は
-/// 隠しアンカーか基準カメラ)。CPU側で<c>camera.GetComponent&lt;RadialCamera&gt;()</c>から
-/// ドライバを引こうとすると、シーンビューでは必ずnullになってワープが一度も走らず、
-/// ラベルだけ実座標に取り残されて球の裏に隠れます(実際に踏んだ不具合)。
-/// </para>
-/// <para>
-/// 更新は <see cref="OnWillRenderObject"/> で行います。実際にこのオブジェクトを描画しようとしている
-/// カメラの直前に呼ばれる標準のビルボード手法で、Editor のシーンビュー・Game ビュー・ビルドの
-/// どれでも同じコードパスで動きます（Update 系メソッドでは「今どのカメラが描画中か」を
-/// 一般的な方法では知れません）。
-/// </para>
-/// </remarks>
 [ExecuteAlways]
-public sealed class SphereLabelBillboard : MonoBehaviour
+public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvider
 {
+    private const double MinimumDirectionLength=1.0e-24;
     private MeshRenderer m_LabelRenderer;
 
-    private void OnWillRenderObject()
+    private void OnEnable()
     {
-        Camera camera = Camera.current;
-        Transform parent = transform.parent;
-        if (camera == null || parent == null)
+        this.RegisterRenderer();
+        RadialGlobalRenderSystem.MarkDirty();
+    }
+
+    private void OnDisable()
+    {
+        if(this.m_LabelRenderer!=null)
         {
-            return;
+            RadialGlobalRenderSystem.SetRigidAnchorWarp(this.m_LabelRenderer,false);
         }
 
-        this.MarkRigidAnchor();
-        this.PositionOnSphereSurface(camera, parent);
+        RadialGlobalRenderSystem.MarkDirty();
+    }
+
+    private void OnValidate()
+    {
+        this.RegisterRenderer();
+        RadialGlobalRenderSystem.MarkDirty();
     }
 
     /// <summary>
-    /// このラベルをGPU側の剛体アンカーワープ対象として登録します。
-    /// Play中はマテリアルがランタイムクローンへ差し替えられ続けるため、毎フレーム書き直します。
+    /// 球面アンカー、カメラ向き回転、親球の累積Scaleをカメラ単位の論理姿勢として返します。
     /// </summary>
-    /// <remarks>
-    /// <see cref="RadialGlobalRenderSystem.SetWarpExcluded"/>と併用してはいけません。除外すると
-    /// 収集対象から外れ、剛体パラメータを書く経路(WriteCameraScopedRadialTransform)自体が
-    /// 走らなくなります。
-    /// </remarks>
-    private void MarkRigidAnchor()
+    public bool TryGetLogicalRenderPose(
+        Camera camera,in SceneViewLogicalRenderContext context,out LogicalRenderPose pose)
     {
-        if (this.m_LabelRenderer == null)
+        pose=default;
+        Transform parent=this.transform.parent;
+        if(camera==null||parent==null||
+            !LogicalRenderPose.TryResolve(parent,out LogicalRenderPose spherePose)||
+            !TryGetLogicalCameraPosition(camera,in context,out LogicalPosition3 cameraPosition)||
+            !spherePose.TryGetRelative(cameraPosition,out double3 sphereFromCamera)||
+            !TryNormalize(-sphereFromCamera,out double3 directionToCamera))
         {
-            this.m_LabelRenderer = GetComponent<MeshRenderer>();
+            return false;
         }
 
-        if (this.m_LabelRenderer == null)
+        double determinant=math.determinant(spherePose.Basis);
+        if(!double.IsFinite(determinant)||math.abs(determinant)<1.0e-300)
         {
-            return;
+            return false;
         }
 
-        RadialGlobalRenderSystem.SetRigidAnchorWarp(this.m_LabelRenderer, true);
+        double3 localDirection=math.mul(math.inverse(spherePose.Basis),directionToCamera);
+        if(!TryNormalize(localDirection,out localDirection))
+        {
+            return false;
+        }
+
+        double3 surfaceOffset=math.mul(spherePose.Basis,localDirection*0.5);
+        if(!TryCreateBillboardBasis(
+            directionToCamera,camera.transform.up,in spherePose.Basis,out double3x3 billboardBasis))
+        {
+            return false;
+        }
+
+        return spherePose.TryCreateWorldDerived(
+            surfaceOffset,billboardBasis,this.transform,out pose);
     }
 
-    /// <summary>
-    /// 球面上のカメラ最寄り点へ実座標で配置し、カメラの方を向けます。
-    /// </summary>
-    private void PositionOnSphereSurface(Camera camera, Transform parent)
+    private void RegisterRenderer()
     {
-        Vector3 toCamera = camera.transform.position - parent.position;
-        if (toCamera.sqrMagnitude < 1e-12f)
+        if(this.m_LabelRenderer==null)
         {
-            return;
+            this.m_LabelRenderer=this.GetComponent<MeshRenderer>();
         }
 
-        Vector3 localDirection = parent.InverseTransformDirection(toCamera.normalized);
-        transform.localPosition = localDirection * 0.5f;
-        transform.localScale = Vector3.one;
+        if(this.m_LabelRenderer!=null)
+        {
+            RadialGlobalRenderSystem.SetRigidAnchorWarp(this.m_LabelRenderer,true);
+        }
+    }
 
-        // 表側がカメラを向くようにします。Root の傾き（ApplyRootTilt）の影響を受けないよう、
-        // ローカル回転ではなく世界回転を直接書きます。
-        transform.rotation = Quaternion.LookRotation(-toCamera, camera.transform.up);
+    private static bool TryGetLogicalCameraPosition(
+        Camera camera,in SceneViewLogicalRenderContext context,
+        out LogicalPosition3 cameraPosition)
+    {
+        cameraPosition=LogicalPosition3.Zero;
+        if(context.IsActive&&
+            context.TryGetLogicalCameraPosition(camera.transform,out cameraPosition))
+        {
+            return true;
+        }
+
+        if(!LogicalRenderPose.TryResolve(
+            camera.transform,out LogicalRenderPose cameraPose))
+        {
+            return false;
+        }
+
+        return cameraPose.TryGetLogicalPosition(out cameraPosition);
+    }
+
+    private static bool TryCreateBillboardBasis(
+        in double3 directionToCamera,Vector3 cameraUp,in double3x3 parentBasis,
+        out double3x3 billboardBasis)
+    {
+        billboardBasis=double3x3.identity;
+        double3 forward=-directionToCamera;
+        double3 up=new double3(cameraUp.x,cameraUp.y,cameraUp.z);
+        up-=forward*math.dot(up,forward);
+        if(!TryNormalize(up,out up))
+        {
+            double3 fallback=new double3(0.0,1.0,0.0);
+            if(math.abs(forward.y)>0.9)
+            {
+                fallback=new double3(1.0,0.0,0.0);
+            }
+
+            up=fallback-forward*math.dot(fallback,forward);
+            if(!TryNormalize(up,out up))
+            {
+                return false;
+            }
+        }
+
+        if(!TryNormalize(math.cross(up,forward),out double3 right))
+        {
+            return false;
+        }
+
+        up=math.cross(forward,right);
+        double3 scale=new double3(
+            math.length(parentBasis.c0),math.length(parentBasis.c1),math.length(parentBasis.c2));
+        if(!math.all(math.isfinite(scale)))
+        {
+            return false;
+        }
+
+        billboardBasis=new double3x3(right*scale.x,up*scale.y,forward*scale.z);
+        return math.all(math.isfinite(billboardBasis.c0))&&
+            math.all(math.isfinite(billboardBasis.c1))&&
+            math.all(math.isfinite(billboardBasis.c2));
+    }
+
+    private static bool TryNormalize(in double3 value,out double3 normalized)
+    {
+        normalized=double3.zero;
+        double maximum=math.cmax(math.abs(value));
+        if(!double.IsFinite(maximum)||maximum<=MinimumDirectionLength)
+        {
+            return false;
+        }
+
+        double3 scaled=value/maximum;
+        double length=math.length(scaled);
+        if(!double.IsFinite(length)||length<=0.0)
+        {
+            return false;
+        }
+
+        normalized=scaled/length;
+        return math.all(math.isfinite(normalized));
     }
 }

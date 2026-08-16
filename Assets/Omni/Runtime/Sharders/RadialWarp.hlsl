@@ -171,6 +171,13 @@ float3 RadialWarpRelativeExponent(
     float linearR,
     float log2ViewScale)
 {
+    // 有限描画プロキシは標準表示でもobject-to-logical基底を使います。
+    // 恒等時は対数曲線へ入れず、指数表現の相対座標を有限範囲で直接復元します。
+    if (mode < -0.5f)
+    {
+        return camPos + relativeMantissa * exp2(clamp(relativeExponent, -126.0f, 126.0f));
+    }
+
     float mantissaDistance = length(relativeMantissa);
     if (mantissaDistance <= 0.0f)
     {

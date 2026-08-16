@@ -144,11 +144,12 @@ namespace ScaleSpace.Render
         private static readonly List<Camera> s_MotionKeyBuffer = new();
 
         private static readonly List<Renderer> s_Targets = new List<Renderer>();
+        private static readonly HashSet<Renderer> s_CollectedSources=new();
+        private static readonly Dictionary<Renderer,ILogicalRenderPoseProvider> s_PoseProviders=new();
         private static readonly List<Terrain> s_TerrainTargets = new List<Terrain>();
         private static readonly List<Renderer> s_LogicalNonRadialTargets = new();
         private static readonly List<Terrain> s_LogicalNonRadialTerrainTargets = new();
         private static readonly List<Renderer> s_CameraHiddenLogicalRenderers = new();
-        private static readonly HashSet<Renderer> s_CameraBoundsOverridden=new();
         private static readonly List<(Terrain Terrain, bool Heightmap, bool Foliage)>
             s_CameraHiddenLogicalTerrains = new();
         private static readonly List<(Terrain Terrain, bool Foliage)> s_CameraTerrainFoliage = new();
@@ -468,6 +469,7 @@ namespace ScaleSpace.Render
         /// <summary>収集済み対象を破棄します（テスト用）。</summary>
         public static void ClearAll()
         {
+            LogicalRenderProxyRegistry.RestoreAll();
             RestoreCameraScopedBounds();
             RestoreAllCameraSortModes();
             RestoreRuntimeMaterialInstances();
@@ -556,11 +558,13 @@ namespace ScaleSpace.Render
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreCameraScopedBounds;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreAllCameraSortModes;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreRuntimeMaterialInstances;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += LogicalRenderProxyRegistry.RestoreAll;
             UnityEditor.SceneManagement.EditorSceneManager.sceneSaving += OnSceneSaving;
             UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             UnityEditor.EditorApplication.quitting += RestoreCameraScopedBounds;
             UnityEditor.EditorApplication.quitting += RestoreAllCameraSortModes;
             UnityEditor.EditorApplication.quitting += RestoreRuntimeMaterialInstances;
+            UnityEditor.EditorApplication.quitting += LogicalRenderProxyRegistry.RestoreAll;
 #endif
             s_Subscribed = true;
             MarkDirty();
@@ -569,6 +573,7 @@ namespace ScaleSpace.Render
 #if UNITY_EDITOR
         private static void OnSceneSaving(UnityEngine.SceneManagement.Scene scene, string path)
         {
+            LogicalRenderProxyRegistry.RestoreAll();
             RestoreCameraScopedBounds();
             RestoreRuntimeMaterialInstances();
         }
@@ -577,6 +582,7 @@ namespace ScaleSpace.Render
         {
             if (change == UnityEditor.PlayModeStateChange.ExitingEditMode)
             {
+                LogicalRenderProxyRegistry.RestoreAll();
                 RestoreCameraScopedBounds();
                 RestoreRuntimeMaterialInstances();
             }
@@ -591,6 +597,7 @@ namespace ScaleSpace.Render
 
         private static void OnSceneUnloaded(UnityEngine.SceneManagement.Scene scene)
         {
+            LogicalRenderProxyRegistry.RestoreAll();
             RestoreRuntimeMaterialInstances();
             RadialCullingSystem.ClearAll();
             RadialFarFieldCache.ClearAll();
@@ -607,6 +614,8 @@ namespace ScaleSpace.Render
             RestoreCameraScopedBounds();
             s_Dirty = false;
             s_Targets.Clear();
+            s_CollectedSources.Clear();
+            s_PoseProviders.Clear();
             s_TerrainTargets.Clear();
             s_UnityBounds = default;
             s_HasUnityBounds = false;
@@ -646,17 +655,21 @@ namespace ScaleSpace.Render
                 if (UsesRadialShader(r))
                 {
                     s_Targets.Add(r);
+                    s_CollectedSources.Add(r);
+                    RegisterPoseProvider(r);
                     EnableObjectMotionVectors(r);
                 }
                 else
                 {
-                    EncapsulateUnityBounds(r.bounds);
+                    TryEncapsulateUnityRendererBounds(r);
                     if (r.GetComponentInParent<LogicalTransform>(true) != null)
                     {
                         s_LogicalNonRadialTargets.Add(r);
                     }
                 }
             }
+
+            LogicalRenderProxyRegistry.RestoreMissing(s_CollectedSources);
 
             // Terrain は Renderer 派生ではないので上の走査には掛からない（別途収集する）。
             // マテリアルは Terrain.materialTemplate ただ 1 枚で、判定は Renderer と共通。
@@ -685,6 +698,72 @@ namespace ScaleSpace.Render
             }
 
             WarnIfOcclusionCullingIncompatible();
+        }
+
+        private static void RegisterPoseProvider(Renderer renderer)
+        {
+            MonoBehaviour[] behaviours=renderer.GetComponentsInParent<MonoBehaviour>(true);
+            for(int i=0;i<behaviours.Length;i++)
+            {
+                if(behaviours[i] is ILogicalRenderPoseProvider provider&&behaviours[i].isActiveAndEnabled)
+                {
+                    s_PoseProviders[renderer]=provider;
+                    return;
+                }
+            }
+        }
+
+        /// <summary>GPU本体、TMP、Editor補助描画が共有する論理描画姿勢を解決します。</summary>
+        public static bool TryResolveLogicalRenderPose(
+            Renderer renderer,Camera camera,in SceneViewLogicalRenderContext context,
+            out LogicalRenderPose pose)
+        {
+            pose=default;
+            if(renderer==null||camera==null)
+            {
+                return false;
+            }
+
+            if(!s_PoseProviders.TryGetValue(renderer,out ILogicalRenderPoseProvider provider))
+            {
+                RegisterPoseProvider(renderer);
+                s_PoseProviders.TryGetValue(renderer,out provider);
+            }
+
+            if(provider is MonoBehaviour behaviour&&behaviour!=null&&behaviour.isActiveAndEnabled&&
+                provider.TryGetLogicalRenderPose(camera,in context,out pose))
+            {
+                return true;
+            }
+
+            return LogicalRenderPose.TryResolve(renderer.transform,out pose);
+        }
+
+        private static void TryEncapsulateUnityRendererBounds(Renderer renderer)
+        {
+            if(renderer==null||
+                !LogicalRenderProxyRegistry.TryGetLocalBounds(renderer,out Bounds localBounds)||
+                !LogicalRenderPose.TryResolve(renderer.transform,out LogicalRenderPose pose))
+            {
+                return;
+            }
+
+            LogicalPhysicalSafetyResult safety=
+                LogicalPhysicalSafety.Evaluate(in pose,in localBounds);
+            if(!safety.IsSafe)
+            {
+                return;
+            }
+
+            double3 center=(safety.Minimum+safety.Maximum)*0.5;
+            double3 size=safety.Maximum-safety.Minimum;
+            var bounds=new Bounds(
+                new Vector3((float)center.x,(float)center.y,(float)center.z),
+                new Vector3((float)size.x,(float)size.y,(float)size.z));
+            if(IsFinite(bounds.center)&&IsFinite(bounds.extents))
+            {
+                EncapsulateUnityBounds(bounds);
+            }
         }
 
         /// <summary>
@@ -853,15 +932,6 @@ namespace ScaleSpace.Render
                 camera.cameraType == CameraType.Reflection)
             {
                 return;
-            }
-
-            // TODO(diagnostic): アスペクト比不具合の原因切り分け用。原因判明後に削除すること。
-            if (camera.name.Contains("CinemachineCamera"))
-            {
-                Debug.Log(
-                    $"[OmniDiag4] cam={camera.name} ortho={camera.orthographic} " +
-                    $"projMatrix={camera.projectionMatrix} usePhysical={camera.usePhysicalProperties} " +
-                    $"rect={camera.rect} aspect={camera.aspect} fov={camera.fieldOfView}");
             }
 
             // このカメラのワープ元を解決します。優先順位は
@@ -1058,17 +1128,27 @@ namespace ScaleSpace.Render
                 }
 
                 EnsureRuntimeMaterialInstances(r);
+                if(!TryResolveLogicalRenderPose(
+                    r,camera,in logicalContext,out LogicalRenderPose pose)||
+                    !LogicalRenderProxyRegistry.TryPrepare(
+                        r,camera,in pose,out Renderer renderTarget,out LogicalPhysicalSafetyResult _))
+                {
+                    continue;
+                }
 
-                ApplyCameraScopedSortBounds(
-                    camera,source,in logicalContext,r);
+                bool usesProxy=renderTarget!=r;
 
+                // 巨大LogicalTransformへRenderer.boundsを代入すると、値が有限な代理Boundsでも
+                // Unityネイティブ側が元TransformのAABBを再評価してInvalid worldAABBを出す。
+                // カメラの安全ソートモードで距離二乗ソートは既に無効化しているため、ここでは
+                // Boundsを書き換えずGPU用のMPB更新だけを行う。
                 // 遠景キャッシュ: ベイクで「カメラが無効化半径δmax動くまで結果はほぼ不変」と
                 // 判定された静的Rendererは、まだδmax以内ならMPB更新そのものを省略する。
                 // カメラ・基準カメラ・カーブ形状もキーに含めないと、基準カメラの切替や
                 // ワープ一時停止・パラメータ変更が遠景にだけ届かず画面が割れます
                 // （identity分岐ではsource.Driverがnullになりますが、恒等ワープの配布元は
                 // カメラごとに単一なのでnull同士の比較で正しく機能します）。
-                if (!logicalContext.IsActive && RadialFarFieldCache.ShouldSkipUpdate(
+                if (!usesProxy&&!logicalContext.IsActive&&RadialFarFieldCache.ShouldSkipUpdate(
                         r, warpCenter, camera, source.Driver, curveKey))
                     continue;
 
@@ -1086,10 +1166,10 @@ namespace ScaleSpace.Render
                 else
                 {
                     WriteCameraScopedRadialTransform(
-                        s_Block, camera, source, in logicalContext, r.transform, identity,
+                        s_Block,camera,source,in logicalContext,in pose,identity,
                         s_RigidAnchor.Contains(r), warpCenter);
                 }
-                r.SetPropertyBlock(s_Block);
+                renderTarget.SetPropertyBlock(s_Block);
             }
 
             // 元Material単位で共有しているランタイムインスタンスへ、Rendererの数によらず
@@ -1427,9 +1507,13 @@ namespace ScaleSpace.Render
             // "Screen position out of view frustum"（GUIView:ProcessEvent）が発生します。
             // Scene Viewカメラに限り、描画完了時点で必ず標準状態へ戻します
             // （次のOnBeginCameraRenderingで改めて上書きされるため、描画結果自体は変わりません）。
-            if (camera != null && camera.cameraType == CameraType.SceneView)
+            if(camera!=null&&s_LogicalSceneViewCullingOverridden.Contains(camera))
             {
                 RestoreCullingMatrix(camera);
+            }
+
+            if (camera != null && camera.cameraType == CameraType.SceneView)
+            {
                 RestoreFarClipOverride(camera);
             }
 
@@ -1444,7 +1528,10 @@ namespace ScaleSpace.Render
                 Renderer renderer = s_CameraHiddenLogicalRenderers[i];
                 if (renderer != null)
                 {
-                    renderer.forceRenderingOff = false;
+                    if(!LogicalRenderProxyRegistry.IsSourceSuppressed(renderer))
+                    {
+                        renderer.forceRenderingOff=false;
+                    }
                 }
             }
 
@@ -1484,18 +1571,7 @@ namespace ScaleSpace.Render
             Camera camera,in RadialWarpSource source,
             in SceneViewLogicalRenderContext logicalContext,Renderer renderer)
         {
-            if (camera==null||renderer==null||RequiresDedicatedWorldSpaceConversion(renderer)||
-                !TryGetLocalMeshBounds(renderer,out Bounds localBounds)||
-                !TryCreateCameraScopedRadialTransform(
-                    camera,source,in logicalContext,renderer.transform,out RadialTransform radialTransform)||
-                !TryBuildSafeSortBounds(
-                    camera,in radialTransform,in localBounds,out Bounds safeBounds))
-            {
-                return;
-            }
-
-            renderer.bounds=safeBounds;
-            s_CameraBoundsOverridden.Add(renderer);
+            // 元Renderer.boundsは上書きしません。有限描画プロキシがCullingを担当します。
         }
 
         /// <summary>
@@ -1576,15 +1652,7 @@ namespace ScaleSpace.Render
 
         private static void RestoreCameraScopedBounds()
         {
-            foreach (Renderer renderer in s_CameraBoundsOverridden)
-            {
-                if (renderer!=null)
-                {
-                    renderer.ResetBounds();
-                }
-            }
-
-            s_CameraBoundsOverridden.Clear();
+            // 有限描画プロキシ移行前のライフサイクル入口との互換用no-opです。
         }
 
         /// <summary>
@@ -1716,18 +1784,33 @@ namespace ScaleSpace.Render
             bool rigidAnchor,
             Vector3 warpCenter = default)
         {
-            if (block == null || target == null || identity)
+            if(block==null||target==null||
+                !LogicalRenderPose.TryResolve(target,out LogicalRenderPose pose))
             {
                 ClearRadialTransformParameters(block);
                 return;
             }
 
+            WriteCameraScopedRadialTransform(
+                block,camera,source,in logicalContext,in pose,identity,rigidAnchor,warpCenter);
+        }
+
+        private static void WriteCameraScopedRadialTransform(
+            MaterialPropertyBlock block,Camera camera,in RadialWarpSource source,
+            in SceneViewLogicalRenderContext logicalContext,in LogicalRenderPose pose,
+            bool identity,bool rigidAnchor,Vector3 warpCenter=default)
+        {
+            if(block==null)
+            {
+                return;
+            }
+
             if (TryCreateCameraScopedRadialTransform(
-                    camera,source,in logicalContext,target,out RadialTransform radialTransform))
+                    camera,source,in logicalContext,in pose,out RadialTransform radialTransform))
             {
                 WriteRadialTransformParameters(block, in radialTransform);
                 WriteRigidAnchorParameters(
-                    block, in source, in radialTransform, rigidAnchor, warpCenter);
+                    block,in source,in radialTransform,rigidAnchor&&!identity,warpCenter);
             }
             else
             {
@@ -1746,10 +1829,36 @@ namespace ScaleSpace.Render
                 return false;
             }
 
+            if(!LogicalRenderPose.TryResolve(target,out LogicalRenderPose pose))
+            {
+                return false;
+            }
+
+            return TryCreateCameraScopedRadialTransform(
+                camera,source,in logicalContext,in pose,out radialTransform);
+        }
+
+        internal static bool TryCreateCameraScopedRadialTransform(
+            Camera camera,in RadialWarpSource source,
+            in SceneViewLogicalRenderContext logicalContext,in LogicalRenderPose pose,
+            out RadialTransform radialTransform)
+        {
+            radialTransform=default;
+            if(camera==null)
+            {
+                return false;
+            }
+
             if (source.HasDriver&&source.Driver!=null)
             {
-                return RadialTransform.TryCreate(
-                    source.Driver.transform,target,out radialTransform);
+                if(LogicalRenderPose.TryResolve(
+                    source.Driver.transform,out LogicalRenderPose centerPose)&&
+                    centerPose.TryGetLogicalPosition(out LogicalPosition3 driverCenter))
+                {
+                    return RadialTransform.TryCreate(driverCenter,in pose,out radialTransform);
+                }
+
+                return false;
             }
 
             if (logicalContext.IsActive&&
@@ -1757,16 +1866,17 @@ namespace ScaleSpace.Render
                     camera.transform,out LogicalPosition3 logicalCameraPosition))
             {
                 return RadialTransform.TryCreate(
-                    logicalCameraPosition,camera.transform.position,target,out radialTransform);
+                    logicalCameraPosition,in pose,out radialTransform);
             }
 
-            Transform radialCenter=camera.transform;
-            if (source.HasDriver&&source.Driver!=null)
+            if(LogicalRenderPose.TryResolve(
+                camera.transform,out LogicalRenderPose cameraPose)&&
+                cameraPose.TryGetLogicalPosition(out LogicalPosition3 cameraCenter))
             {
-                radialCenter=source.Driver.transform;
+                return RadialTransform.TryCreate(cameraCenter,in pose,out radialTransform);
             }
 
-            return RadialTransform.TryCreate(radialCenter,target,out radialTransform);
+            return false;
         }
 
         /// <summary>

@@ -94,7 +94,7 @@ namespace Omni.Editor.SceneViewLogical
         internal static void Draw(SceneView sceneView, OmniViewState state)
         {
             if (Event.current == null || Event.current.type != EventType.Repaint ||
-                sceneView == null || sceneView.camera == null || sceneView.camera.orthographic)
+                sceneView == null || sceneView.camera == null)
             {
                 return;
             }
@@ -230,8 +230,13 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             budget -= vertices.Length;
-            if (!TryFillCameraRelativeVertices(
-                    target, cameraPosition, curve, radial, vertices, Mapped, Valid))
+            Renderer renderer=filter.GetComponent<Renderer>();
+            SceneViewLogicalRenderContext context=
+                SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
+            if(renderer==null||!RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
+                    renderer,sceneView.camera,in context,out LogicalRenderPose pose)||
+                !TryFillCameraRelativeVertices(
+                    in pose,cameraPosition,curve,radial,vertices,Mapped,Valid))
             {
                 return;
             }
@@ -345,12 +350,28 @@ namespace Omni.Editor.SceneViewLogical
                 return false;
             }
 
-            if (!RadialTransform.TryResolveCameraRelative(
-                    cameraPosition,target.transform,out double3 center,out double3x3 basis,
-                    out bool _))
+            if(!LogicalRenderPose.TryResolve(target.transform,out LogicalRenderPose pose))
             {
                 return false;
             }
+
+            return TryFillCameraRelativeVertices(
+                in pose,cameraPosition,curve,radial,localVertices,mapped,valid);
+        }
+
+        internal static bool TryFillCameraRelativeVertices(
+            in LogicalRenderPose pose,in LogicalPosition3 cameraPosition,
+            in RadialSettings curve,bool radial,Vector3[] localVertices,
+            List<double3> mapped,List<bool> valid)
+        {
+            mapped.Clear();
+            valid.Clear();
+            if(localVertices==null||!pose.TryGetRelative(cameraPosition,out double3 center))
+            {
+                return false;
+            }
+
+            double3x3 basis=pose.Basis;
 
             for (int i = 0; i < localVertices.Length; i++)
             {
@@ -507,8 +528,18 @@ namespace Omni.Editor.SceneViewLogical
                 return false;
             }
 
-            return !filter.TryGetComponent(out Renderer renderer) ||
-                (renderer.enabled && !renderer.forceRenderingOff);
+            if(!filter.TryGetComponent(out Renderer renderer))
+            {
+                return true;
+            }
+
+            if(LogicalRenderProxyRegistry.TryGetLastResult(
+                    renderer,out LogicalPhysicalSafetyResult safety)&&!safety.IsSafe)
+            {
+                return renderer.enabled;
+            }
+
+            return renderer.enabled&&!renderer.forceRenderingOff;
         }
 
         private static bool TryGetMeshData(

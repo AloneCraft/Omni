@@ -63,7 +63,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void FloatFocus_UsesRendererBoundsCenterAtLargeCoordinate()
+        public void FloatFocus_RejectsUnsafeRendererBoundsAtLargeCoordinate()
         {
             m_Target = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             m_Target.name = "NonLogical Far Sphere";
@@ -71,11 +71,11 @@ namespace Omni.Editor.Manager.Tests
             m_Target.transform.localScale = Vector3.one * 5.6295e11f;
 
             Assert.That(SceneViewLogicalViewportController.TryResolveFloatFocus(
-                m_Target, out Vector3 focus, out Bounds bounds, out bool hasBounds), Is.True);
-            Assert.That(hasBounds, Is.True);
-            Assert.That(float.IsNaN(focus.x) || float.IsInfinity(focus.x), Is.False);
-            Assert.That(focus.x, Is.EqualTo(bounds.center.x));
-            Assert.That(focus.x, Is.Not.EqualTo(0f));
+                m_Target,out Vector3 focus,out Bounds _,out bool hasBounds),Is.True);
+            Assert.That(hasBounds,Is.False,
+                "巨大TransformにRenderer.boundsを生成させてはいけません。");
+            Assert.That(float.IsFinite(focus.x),Is.True,
+                "Boundsを使えない場合も、Transformの有限なフォーカス候補は返します。");
         }
 
         [Test]

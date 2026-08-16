@@ -78,30 +78,27 @@ namespace Omni
                 return false;
             }
 
-            if (TryResolveLogicalAnchor(target, out LogicalAnchor logicalTarget))
+            if(LogicalRenderPose.TryResolve(target,out LogicalRenderPose targetPose))
             {
-                if (TryResolveLogicalAnchor(radialCenter, out LogicalAnchor center) &&
-                    LogicalPosition3.TryDifference(
-                        logicalTarget.Position, center.Position,
-                        out LogicalVector3 exactDifference))
+                if(LogicalRenderPose.TryResolve(
+                    radialCenter,out LogicalRenderPose centerPose)&&
+                    centerPose.TryGetLogicalPosition(out LogicalPosition3 centerPosition)&&
+                    targetPose.TryGetRelative(centerPosition,out double3 relative))
                 {
-                    double3 relative = ToDouble(exactDifference) +
-                        logicalTarget.Offset - center.Offset;
-                    return TryEncode(relative, logicalTarget.Basis, true, out result);
+                    return TryEncode(
+                        relative,targetPose.Basis,targetPose.PrecisionGuaranteed,out result);
                 }
 
                 // 基準カメラ自身がLogicalTransformを持たない通常のRadialCameraでは、
                 // Camera TransformはFloat Origin相対の視点オフセットです。
                 // Logical targetをTransformスナップショットへ落とさず、
                 // Origin + Camera.positionを論理中心として固定小数点差分を取ります。
-                if (TryResolveFloatOriginCenter(
-                        radialCenter.position, out LogicalPosition3 floatOriginCenter) &&
-                    LogicalPosition3.TryDifference(
-                        logicalTarget.Position, floatOriginCenter,
-                        out exactDifference))
+                if(TryResolveFloatOriginCenter(
+                    radialCenter.position,out LogicalPosition3 floatOriginCenter)&&
+                    targetPose.TryGetRelative(floatOriginCenter,out relative))
                 {
-                    double3 relative = ToDouble(exactDifference) + logicalTarget.Offset;
-                    return TryEncode(relative, logicalTarget.Basis, true, out result);
+                    return TryEncode(
+                        relative,targetPose.Basis,targetPose.PrecisionGuaranteed,out result);
                 }
             }
 
@@ -123,14 +120,30 @@ namespace Omni
                 return false;
             }
 
-            if (TryResolveCameraRelative(
-                    logicalCenter,target,out double3 relative,out double3x3 basis,
-                    out bool precisionGuaranteed))
+            if(LogicalRenderPose.TryResolve(target,out LogicalRenderPose pose)&&
+                TryCreate(logicalCenter,in pose,out result))
             {
-                return TryEncode(relative,basis,precisionGuaranteed,out result);
+                return true;
             }
 
             return TryCreateFloatFallback(physicalCenter,target,out result);
+        }
+
+        /// <summary>
+        /// 解決済みの論理描画姿勢から、指定論理中心に対するRadialTransformを構築します。
+        /// GPU本体、有限描画プロキシ、独自選択輪郭が同じ姿勢を再利用するための経路です。
+        /// </summary>
+        public static bool TryCreate(
+            in LogicalPosition3 logicalCenter,in LogicalRenderPose pose,
+            out RadialTransform result)
+        {
+            result=default;
+            if(!pose.TryGetRelative(logicalCenter,out double3 relative))
+            {
+                return false;
+            }
+
+            return TryEncode(relative,pose.Basis,pose.PrecisionGuaranteed,out result);
         }
 
         /// <summary>
@@ -149,20 +162,18 @@ namespace Omni
                 return false;
             }
 
-            if (TryResolveLogicalAnchor(target,out LogicalAnchor logicalTarget)&&
-                LogicalPosition3.TryDifference(
-                    logicalTarget.Position,logicalCenter,out LogicalVector3 exactDifference))
+            if(LogicalRenderPose.TryResolve(target,out LogicalRenderPose pose)&&
+                pose.TryGetRelative(logicalCenter,out relative))
             {
-                relative=ToDouble(exactDifference)+logicalTarget.Offset;
-                basis=logicalTarget.Basis;
-                precisionGuaranteed=true;
+                basis=pose.Basis;
+                precisionGuaranteed=pose.PrecisionGuaranteed;
                 return math.all(math.isfinite(relative))&&IsFinite(basis);
             }
 
             if (!TryResolveFloatOriginCenter(
                     target.position,out LogicalPosition3 floatOriginTarget)||
                 !LogicalPosition3.TryDifference(
-                    floatOriginTarget,logicalCenter,out exactDifference))
+                    floatOriginTarget,logicalCenter,out LogicalVector3 exactDifference))
             {
                 return false;
             }

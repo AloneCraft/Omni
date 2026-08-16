@@ -1247,7 +1247,11 @@ namespace Omni.Editor.Overlay
                         continue;
                     }
 
-                    Bounds bounds = renderer.bounds;
+                    if(!TryGetSafePhysicalBounds(renderer,out Bounds bounds))
+                    {
+                        continue;
+                    }
+
                     if (IntersectsMarquee(rect, bounds, viewCamera, warpCenter, curve, warped: false) ||
                         IntersectsMarquee(rect, bounds, viewCamera, warpCenter, curve, warped: true))
                     {
@@ -1460,10 +1464,9 @@ namespace Omni.Editor.Overlay
                     continue;
                 }
 
-                // Renderer.bounds はワープ前の実ワールド AABB なので、そのまま粗い棄却に使えます。
-                // これを挟まないと、対象1つにつき最大 MaxVerticesPerObject 分の三角形を
-                // 総当たりすることになります。
-                if (!renderer.bounds.IntersectRay(ray))
+                // 巨大論理対象はUnityのworldAABBを生成せず、粗い棄却を省略して後段の
+                // 論理姿勢レイキャストへ進めます。
+                if(TryGetSafePhysicalBounds(renderer,out Bounds bounds)&&!bounds.IntersectRay(ray))
                 {
                     continue;
                 }
@@ -1646,8 +1649,10 @@ namespace Omni.Editor.Overlay
                     continue;
                 }
 
-                if (!IsVisibleEitherWay(
-                        renderer.bounds, warpCenter, curve, viewPosition, out float sqrDistance))
+                float sqrDistance=0.0f;
+                if(TryGetSafePhysicalBounds(renderer,out Bounds bounds)&&
+                    !IsVisibleEitherWay(
+                        bounds,warpCenter,curve,viewPosition,out sqrDistance))
                 {
                     continue;
                 }
@@ -1752,6 +1757,44 @@ namespace Omni.Editor.Overlay
 
             float warpedSqr = (warped.center - viewPosition).sqrMagnitude;
             sqrDistance = Mathf.Min(unwarpedSqr, warpedSqr);
+            return true;
+        }
+
+        /// <summary>
+        /// UnityのRenderer.boundsを生成せず、論理姿勢とMeshアセットBoundsだけから安全な
+        /// 物理Boundsを組み立てます。安全域外は呼び出し側で論理経路へ回します。
+        /// </summary>
+        private static bool TryGetSafePhysicalBounds(Renderer renderer,out Bounds bounds)
+        {
+            bounds=default;
+            if(!LogicalRenderProxyRegistry.TryGetLocalBounds(renderer,out Bounds localBounds)||
+                !LogicalRenderPose.TryResolve(renderer.transform,out LogicalRenderPose pose))
+            {
+                return false;
+            }
+
+            LogicalPhysicalSafetyResult safety=LogicalPhysicalSafety.Evaluate(in pose,in localBounds);
+            if(!safety.IsSafe)
+            {
+                return false;
+            }
+
+            double3 center=(safety.Minimum+safety.Maximum)*0.5;
+            double3 extents=(safety.Maximum-safety.Minimum)*0.5;
+            if(!math.all(math.isfinite(center))||!math.all(math.isfinite(extents))||
+                center.x<float.MinValue||center.x>float.MaxValue||
+                center.y<float.MinValue||center.y>float.MaxValue||
+                center.z<float.MinValue||center.z>float.MaxValue||
+                extents.x<float.MinValue||extents.x>float.MaxValue||
+                extents.y<float.MinValue||extents.y>float.MaxValue||
+                extents.z<float.MinValue||extents.z>float.MaxValue)
+            {
+                return false;
+            }
+
+            bounds=new Bounds(
+                new Vector3((float)center.x,(float)center.y,(float)center.z),
+                new Vector3((float)(extents.x*2.0),(float)(extents.y*2.0),(float)(extents.z*2.0)));
             return true;
         }
 

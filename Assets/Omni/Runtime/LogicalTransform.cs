@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
+using ScaleSpace.Render;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -771,10 +772,7 @@ namespace Omni
         /// </summary>
         private void SyncUnityTransform(bool checkInvariant)
         {
-            // RuntimeではTransformを論理位置表現として更新しません。描画はRadialTransform経路が
-            // LogicalTransformを直接読み、TransformはPlay開始時のfloatスナップショットに留めます。
-            if (Application.isPlaying ||
-                !TryGetUnityLocalPose(
+            if(!TryGetUnityLocalPose(
                     clampToFinite: true,
                     out Vector3 localPosition,
                     out Quaternion localRotation,
@@ -782,6 +780,18 @@ namespace Omni
                     out bool _))
             {
                 return;
+            }
+
+            bool requiresProxy=!IsWithinPhysicalSafety(localPosition)||
+                !IsWithinPhysicalSafety(localScale)||
+                RequiresFiniteProxyForWorldPose();
+            if(requiresProxy)
+            {
+                // 固定小数点の論理姿勢は変更せず、Unityネイティブへ渡すTransformだけを
+                // 有限な代理値へ固定します。実際の中心・回転・ScaleはMPBからGPUへ渡します。
+                localPosition=Vector3.zero;
+                localScale=Vector3.one;
+                RadialGlobalRenderSystem.MarkDirty();
             }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -808,6 +818,38 @@ namespace Omni
             // CaptureFromTransformを呼び、固定小数点の論理値をfloat精度へ落としてしまいます。
             RecordWrittenPose();
 #endif
+        }
+
+        private static bool IsWithinPhysicalSafety(Vector3 value)
+        {
+            float limit=LogicalPhysicalSafety.Limit;
+            return float.IsFinite(value.x)&&float.IsFinite(value.y)&&float.IsFinite(value.z)&&
+                Mathf.Abs(value.x)<=limit&&Mathf.Abs(value.y)<=limit&&Mathf.Abs(value.z)<=limit;
+        }
+
+        /// <summary>
+        /// 親階層を含む論理ワールド姿勢が巨大なら、局所値だけが小さくてもUnity Transformへ
+        /// 書き込みません。Unityは描画前にworldAABBを組み立てるため、Materialの対応判定より
+        /// 前にInvalid worldAABBを出すのを防ぎます。
+        /// </summary>
+        private bool RequiresFiniteProxyForWorldPose()
+        {
+            if(!LogicalRenderPose.TryResolve(this.transform,out LogicalRenderPose pose)||
+                !pose.TryGetWorldPosition(out double3 position)||
+                !LogicalRenderPose.IsFinite(pose.Basis))
+            {
+                return true;
+            }
+
+            double limit=LogicalPhysicalSafety.Limit;
+            if(math.any(math.abs(position)>new double3(limit)))
+            {
+                return true;
+            }
+
+            return math.cmax(math.abs(pose.Basis.c0))>limit||
+                math.cmax(math.abs(pose.Basis.c1))>limit||
+                math.cmax(math.abs(pose.Basis.c2))>limit;
         }
 
         /// <summary>

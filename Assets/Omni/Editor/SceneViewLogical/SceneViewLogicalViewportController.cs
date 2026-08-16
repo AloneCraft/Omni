@@ -828,8 +828,7 @@ namespace Omni.Editor.SceneViewLogical
         /// クリップ面と無関係なので、置き換えれば距離によらず一様になります。
         /// </para>
         /// <para>
-        /// Orthographicは対象外です。直交Scene Viewは<c>OrthoLogGridRenderer</c>系統の
-        /// 別設計で、自前輪郭も描かないため、Unity標準を残すのが正しい状態です。
+            /// Orthographicも同じ論理姿勢の自前輪郭を描くため、Unity標準は抑制します。
         /// </para>
         /// </remarks>
         internal static bool ShouldSuppressSelectionOutline(SceneView sceneView)
@@ -840,7 +839,7 @@ namespace Omni.Editor.SceneViewLogical
         /// <inheritdoc cref="ShouldSuppressSelectionOutline(SceneView)"/>
         internal static bool ShouldSuppressSelectionOutline(Camera camera)
         {
-            return camera != null && !camera.orthographic;
+            return camera != null;
         }
 
         private static void SetSelectionOutlineSuppressed(bool suppress)
@@ -975,11 +974,11 @@ namespace Omni.Editor.SceneViewLogical
                 RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport();
         }
 
-        /// <summary>
-        /// 非Logical対象のフォーカス位置と描画Boundsを解決します。
-        /// Renderer.boundsはワールドfloat座標のため高精度保証外ですが、1e11級の既存検証球を
-        /// 原点へ戻さずScene View中央へ移動するためのフォールバックとして使用します。
-        /// </summary>
+    /// <summary>
+    /// 非Logical対象のフォーカス位置と描画Boundsを解決します。
+    /// 巨大RendererのRenderer.boundsはUnity内部のworldAABB生成を起動するため、Mesh Boundsと
+    /// 論理描画姿勢から安全な物理Boundsを組み立てられる対象だけを採用します。
+    /// </summary>
         internal static bool TryResolveFloatFocus(
             GameObject selected, out Vector3 focusUnity, out Bounds bounds, out bool hasBounds)
         {
@@ -995,24 +994,66 @@ namespace Omni.Editor.SceneViewLogical
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer renderer = renderers[i];
-                if (renderer == null || !IsFinite(renderer.bounds))
+                if(renderer==null||!TryGetSafePhysicalBounds(renderer,out Bounds rendererBounds))
                 {
                     continue;
                 }
 
-                if (!hasBounds)
+                if(!hasBounds)
                 {
-                    bounds = renderer.bounds;
-                    hasBounds = true;
+                    bounds=rendererBounds;
+                    hasBounds=true;
                 }
                 else
                 {
-                    bounds.Encapsulate(renderer.bounds);
+                    bounds.Encapsulate(rendererBounds);
                 }
             }
 
-            focusUnity = hasBounds ? bounds.center : selected.transform.position;
-            return IsFinite(focusUnity) && (!hasBounds || IsFinite(bounds));
+            if(hasBounds)
+            {
+                focusUnity=bounds.center;
+            }
+            else
+            {
+                focusUnity=selected.transform.position;
+            }
+
+            return IsFinite(focusUnity)&&(!hasBounds||IsFinite(bounds));
+        }
+
+        private static bool TryGetSafePhysicalBounds(Renderer renderer,out Bounds bounds)
+        {
+            bounds=default;
+            if(!LogicalRenderProxyRegistry.TryGetLocalBounds(renderer,out Bounds localBounds)||
+                !LogicalRenderPose.TryResolve(renderer.transform,out LogicalRenderPose pose))
+            {
+                return false;
+            }
+
+            LogicalPhysicalSafetyResult safety=LogicalPhysicalSafety.Evaluate(in pose,in localBounds);
+            if(!safety.IsSafe)
+            {
+                return false;
+            }
+
+            double3 center=(safety.Minimum+safety.Maximum)*0.5;
+            double3 extents=(safety.Maximum-safety.Minimum)*0.5;
+            if(!math.all(math.isfinite(center))||!math.all(math.isfinite(extents))||
+                center.x<float.MinValue||center.x>float.MaxValue||
+                center.y<float.MinValue||center.y>float.MaxValue||
+                center.z<float.MinValue||center.z>float.MaxValue||
+                extents.x<float.MinValue||extents.x>float.MaxValue||
+                extents.y<float.MinValue||extents.y>float.MaxValue||
+                extents.z<float.MinValue||extents.z>float.MaxValue)
+            {
+                return false;
+            }
+
+            bounds=new Bounds(
+                new Vector3((float)center.x,(float)center.y,(float)center.z),
+                new Vector3((float)(extents.x*2.0),(float)(extents.y*2.0),(float)(extents.z*2.0)));
+            return IsFinite(bounds);
         }
 
         private const float FarFrameMargin = 1.2f;

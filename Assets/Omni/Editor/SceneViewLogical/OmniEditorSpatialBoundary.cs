@@ -19,7 +19,7 @@ namespace Omni.Editor.SceneViewLogical
     [InitializeOnLoad]
     internal static class OmniEditorSpatialBoundary
     {
-        internal const float FloatLimit = 10000.0f;
+        internal static float FloatLimit=>LogicalPhysicalSafety.Limit;
         /// <summary>論理座標として表現可能な配置範囲の正側上限です。</summary>
         internal static readonly LogicalScalar LogicalLimit = LogicalScalar.MaxValue;
         /// <summary>2進LOD指数の上限。索引計算のオーバーフロー防止だけが目的です。</summary>
@@ -198,7 +198,12 @@ namespace Omni.Editor.SceneViewLogical
                 Renderer renderer = HiddenRenderers[i];
                 if (renderer != null)
                 {
-                    renderer.forceRenderingOff = false;
+                    bool keepHidden=LogicalRenderProxyRegistry.TryGetLastResult(
+                        renderer,out LogicalPhysicalSafetyResult safety)&&!safety.IsSafe;
+                    if(!keepHidden)
+                    {
+                        renderer.forceRenderingOff=false;
+                    }
                 }
             }
 
@@ -980,7 +985,8 @@ namespace Omni.Editor.SceneViewLogical
                     return;
                 }
 
-                if (!LogicalScalar.TryNegate(LogicalLimit, out LogicalScalar negativeLimit))
+                if(!LogicalScalar.TryFromDouble(FloatLimit,out LogicalScalar positiveLimit)||
+                    !LogicalScalar.TryNegate(positiveLimit,out LogicalScalar negativeLimit))
                 {
                     return;
                 }
@@ -988,9 +994,9 @@ namespace Omni.Editor.SceneViewLogical
                 for (int i = 0; i < displayCorners.Length; i++)
                 {
                     var corner = new LogicalPosition3(new LogicalVector3(
-                        (i & 1) == 0 ? negativeLimit : LogicalLimit,
-                        (i & 2) == 0 ? negativeLimit : LogicalLimit,
-                        (i & 4) == 0 ? negativeLimit : LogicalLimit));
+                        (i & 1) == 0 ? negativeLimit : positiveLimit,
+                        (i & 2) == 0 ? negativeLimit : positiveLimit,
+                        (i & 4) == 0 ? negativeLimit : positiveLimit));
                     if (!TryMapLogicalPoint(
                             corner,
                             cameraPosition,
@@ -2383,21 +2389,55 @@ namespace Omni.Editor.SceneViewLogical
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer renderer = renderers[i];
-                if (renderer == null || !renderer.enabled || renderer.forceRenderingOff)
+                if(renderer==null||!renderer.enabled||
+                    RadialGlobalRenderSystem.IsWarpExcluded(renderer))
                 {
                     continue;
                 }
 
-                if (radial && renderer.GetComponentInParent<LogicalTransform>(true) is LogicalTransform logical &&
-                    TryBuildLogicalOccluder(sceneView, guiRect, renderer, logical, cameraPosition, curve, out ScreenOccluder logicalOccluder))
+                bool hiddenByProxy=LogicalRenderProxyRegistry.TryGetLastResult(
+                    renderer,out LogicalPhysicalSafetyResult lastSafety)&&!lastSafety.IsSafe;
+                if(renderer.forceRenderingOff&&!hiddenByProxy)
+                {
+                    continue;
+                }
+
+                if(!LogicalRenderProxyRegistry.TryGetLocalBounds(
+                        renderer,out Bounds localBounds)||
+                    !LogicalRenderPose.TryResolve(renderer.transform,out LogicalRenderPose pose))
+                {
+                    continue;
+                }
+
+                if(radial&&TryBuildLogicalOccluder(
+                    sceneView,guiRect,in pose,in localBounds,cameraPosition,curve,
+                    out ScreenOccluder logicalOccluder))
                 {
                     ScreenOccluders.Add(logicalOccluder);
+                    continue;
                 }
-                else if (TryBuildUnityOccluder(sceneView, guiRect, renderer.bounds, out ScreenOccluder unityOccluder))
+
+                LogicalPhysicalSafetyResult safety=LogicalPhysicalSafety.Evaluate(
+                    in pose,in localBounds);
+                if(safety.IsSafe&&TryCreateUnityBounds(
+                        in safety,out Bounds unityBounds)&&
+                    TryBuildUnityOccluder(
+                        sceneView,guiRect,unityBounds,out ScreenOccluder unityOccluder))
                 {
                     ScreenOccluders.Add(unityOccluder);
                 }
             }
+        }
+
+        private static bool TryCreateUnityBounds(
+            in LogicalPhysicalSafetyResult safety,out Bounds bounds)
+        {
+            double3 center=(safety.Minimum+safety.Maximum)*0.5;
+            double3 size=safety.Maximum-safety.Minimum;
+            bounds=new Bounds(
+                new Vector3((float)center.x,(float)center.y,(float)center.z),
+                new Vector3((float)size.x,(float)size.y,(float)size.z));
+            return IsFinite(bounds.center)&&IsFinite(bounds.extents);
         }
 
         private static bool TryBuildUnityOccluder(
@@ -2427,25 +2467,16 @@ namespace Omni.Editor.SceneViewLogical
         private static bool TryBuildLogicalOccluder(
             SceneView sceneView,
             Rect guiRect,
-            Renderer renderer,
-            LogicalTransform logical,
+            in LogicalRenderPose pose,
+            in Bounds bounds,
             in LogicalPosition3 cameraPosition,
             in RadialSettings curve,
             out ScreenOccluder occluder)
         {
             occluder = default;
-            if (!logical.TryGetWorldLogicalAffine(out LogicalPosition3 worldPosition, out LogicalMatrix3x3 worldBasis))
-            {
-                return false;
-            }
-
-            Matrix4x4 rendererToLogical = logical.transform.worldToLocalMatrix * renderer.localToWorldMatrix;
-            Bounds bounds = renderer.localBounds;
             if (!TryMapLogicalRendererPoint(
-                    rendererToLogical,
                     bounds.center,
-                    worldPosition,
-                    worldBasis,
+                    in pose,
                     cameraPosition,
                     sceneView.camera.transform.position,
                     curve,
@@ -2465,10 +2496,8 @@ namespace Omni.Editor.SceneViewLogical
                     (i & 2) == 0 ? -1.0f : 1.0f,
                     (i & 4) == 0 ? -1.0f : 1.0f));
                 if (!TryMapLogicalRendererPoint(
-                        rendererToLogical,
                         rendererPoint,
-                        worldPosition,
-                        worldBasis,
+                        in pose,
                         cameraPosition,
                         sceneView.camera.transform.position,
                         curve,
@@ -2487,21 +2516,30 @@ namespace Omni.Editor.SceneViewLogical
         /// LogicalTransform配下のRenderer局所点を、対数Scene Viewで使う表示ワールド座標へ写像します。
         /// </summary>
         private static bool TryMapLogicalRendererPoint(
-            Matrix4x4 rendererToLogical,
             Vector3 rendererPoint,
-            in LogicalPosition3 worldPosition,
-            in LogicalMatrix3x3 worldBasis,
+            in LogicalRenderPose pose,
             in LogicalPosition3 cameraPosition,
             Vector3 physicalCameraPosition,
             in RadialSettings curve,
             out Vector3 worldPoint)
         {
             worldPoint = Vector3.zero;
-            Vector3 localPoint = rendererToLogical.MultiplyPoint3x4(rendererPoint);
-            return TryCreateLogicalPosition(localPoint, out LogicalPosition3 localPosition) &&
-                LogicalMatrix3x3.TryMultiplyVector(worldBasis, localPosition.Value, out LogicalVector3 offset) &&
-                LogicalPosition3.TryAdd(worldPosition, offset, out LogicalPosition3 logicalPoint) &&
-                TryMapLogicalPoint(logicalPoint, cameraPosition, physicalCameraPosition, curve, out worldPoint);
+            if(!pose.TryGetRelative(cameraPosition,out double3 center))
+            {
+                return false;
+            }
+
+            double3 local=new double3(rendererPoint.x,rendererPoint.y,rendererPoint.z);
+            double3 relative=center+math.mul(pose.Basis,local);
+            if(!curve.TryMap(relative,out double3 mapped)||!math.all(math.isfinite(mapped)))
+            {
+                return false;
+            }
+
+            double3 display=new double3(
+                physicalCameraPosition.x,physicalCameraPosition.y,physicalCameraPosition.z)+mapped;
+            worldPoint=new Vector3((float)display.x,(float)display.y,(float)display.z);
+            return IsFinite(worldPoint);
         }
 
         private static void AddOccluderPoint(

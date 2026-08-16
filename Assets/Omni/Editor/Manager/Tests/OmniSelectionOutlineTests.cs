@@ -425,12 +425,12 @@ namespace Omni.Editor.Manager.Tests
                     Is.True);
             }
             {
-                // Orthographic は自前輪郭を描かないので Unity 標準を残す。
+                // Orthographic も自前輪郭を描くため、Unity標準は二重表示を避けて抑制する。
                 Camera camera = CreateCamera();
                 camera.orthographic = true;
                 Assert.That(
                     SceneViewLogicalViewportController.ShouldSuppressSelectionOutline(camera),
-                    Is.False);
+                    Is.True);
             }
             {
                 Assert.That(
