@@ -123,15 +123,53 @@ namespace Omni
                 return false;
             }
 
-            if (TryResolveLogicalAnchor(target, out LogicalAnchor logicalTarget) &&
-                LogicalPosition3.TryDifference(
-                    logicalTarget.Position, logicalCenter, out LogicalVector3 exactDifference))
+            if (TryResolveCameraRelative(
+                    logicalCenter,target,out double3 relative,out double3x3 basis,
+                    out bool precisionGuaranteed))
             {
-                double3 relative = ToDouble(exactDifference) + logicalTarget.Offset;
-                return TryEncode(relative, logicalTarget.Basis, true, out result);
+                return TryEncode(relative,basis,precisionGuaranteed,out result);
             }
 
-            return TryCreateFloatFallback(physicalCenter, target, out result);
+            return TryCreateFloatFallback(physicalCenter,target,out result);
+        }
+
+        /// <summary>
+        /// 高精度なLogical中心から見た対象の相対中心とobject-to-logical基底を解決します。
+        /// GPU本体とEditor輪郭が同じ座標系を使うための共通経路です。
+        /// </summary>
+        public static bool TryResolveCameraRelative(
+            in LogicalPosition3 logicalCenter,Transform target,out double3 relative,
+            out double3x3 basis,out bool precisionGuaranteed)
+        {
+            relative=double3.zero;
+            basis=double3x3.identity;
+            precisionGuaranteed=false;
+            if (target==null)
+            {
+                return false;
+            }
+
+            if (TryResolveLogicalAnchor(target,out LogicalAnchor logicalTarget)&&
+                LogicalPosition3.TryDifference(
+                    logicalTarget.Position,logicalCenter,out LogicalVector3 exactDifference))
+            {
+                relative=ToDouble(exactDifference)+logicalTarget.Offset;
+                basis=logicalTarget.Basis;
+                precisionGuaranteed=true;
+                return math.all(math.isfinite(relative))&&IsFinite(basis);
+            }
+
+            if (!TryResolveFloatOriginCenter(
+                    target.position,out LogicalPosition3 floatOriginTarget)||
+                !LogicalPosition3.TryDifference(
+                    floatOriginTarget,logicalCenter,out exactDifference))
+            {
+                return false;
+            }
+
+            relative=ToDouble(exactDifference);
+            basis=CreateWorldBasis(target);
+            return math.all(math.isfinite(relative))&&IsFinite(basis);
         }
 
         private readonly struct LogicalAnchor
@@ -225,12 +263,17 @@ namespace Omni
                 (double)position.y - physicalCenter.y,
                 (double)position.z - physicalCenter.z);
 
-            Matrix4x4 matrix = target.localToWorldMatrix;
-            var basis = new double3x3(
-                new double3(matrix.m00, matrix.m10, matrix.m20),
-                new double3(matrix.m01, matrix.m11, matrix.m21),
-                new double3(matrix.m02, matrix.m12, matrix.m22));
-            return TryEncode(relative, basis, false, out result);
+            return TryEncode(relative,CreateWorldBasis(target),false,out result);
+        }
+
+        /// <summary>通常Transformの回転・スケールをdouble基底へ変換します。</summary>
+        private static double3x3 CreateWorldBasis(Transform target)
+        {
+            Matrix4x4 matrix=target.localToWorldMatrix;
+            return new double3x3(
+                new double3(matrix.m00,matrix.m10,matrix.m20),
+                new double3(matrix.m01,matrix.m11,matrix.m21),
+                new double3(matrix.m02,matrix.m12,matrix.m22));
         }
 
         private static bool TryResolveFloatOriginCenter(

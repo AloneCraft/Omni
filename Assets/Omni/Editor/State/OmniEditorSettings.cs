@@ -1,4 +1,4 @@
-﻿using Omni;
+using Omni;
 using Omni.Core;
 using Unity.Mathematics;
 using UnityEditor;
@@ -35,6 +35,19 @@ namespace Omni.Editor.State
         [SerializeField]
         private RadialSettings m_DefaultRadialSettings =
             RadialSettings.Default;
+
+        [SerializeField]
+        private float m_StandardSceneViewNearClip=0.01f;
+
+        [SerializeField]
+        private float m_StandardSceneViewFarClip=10000f;
+
+        [SerializeField]
+        private double m_RadialLogicalNearClip=
+            LogicalPrecisionValidation.Resolution(LogicalPrecision.FractionalBits);
+
+        [SerializeField]
+        private double m_RadialLogicalFarClip=RadialSettings.DefaultLogicalFarClip;
 
         // Scale 固定小数点の構成。実際にコードへ効くのは ScalePrecision.Generated.cs の方で、
         // ここに持つのは「UI が編集中の値」。Apply を押して初めて生成・再コンパイルされる。
@@ -295,6 +308,70 @@ namespace Omni.Editor.State
 
                 m_DefaultRadialSettings = value;
                 Save(true);
+            }
+        }
+
+        /// <summary>標準モードのScene ViewカメラのNear Clipです。</summary>
+        internal float StandardSceneViewNearClip
+        {
+            get => this.m_StandardSceneViewNearClip;
+            set
+            {
+                if (this.m_StandardSceneViewNearClip.Equals(value))
+                {
+                    return;
+                }
+
+                this.m_StandardSceneViewNearClip=value;
+                this.Save(true);
+            }
+        }
+
+        /// <summary>標準モードのScene ViewカメラのFar Clipです。</summary>
+        internal float StandardSceneViewFarClip
+        {
+            get => this.m_StandardSceneViewFarClip;
+            set
+            {
+                if (this.m_StandardSceneViewFarClip.Equals(value))
+                {
+                    return;
+                }
+
+                this.m_StandardSceneViewFarClip=value;
+                this.Save(true);
+            }
+        }
+
+        /// <summary>対数モードでScene View自身が中心のときの論理Near Clipです。</summary>
+        internal double RadialLogicalNearClip
+        {
+            get => this.m_RadialLogicalNearClip;
+            set
+            {
+                if (this.m_RadialLogicalNearClip.Equals(value))
+                {
+                    return;
+                }
+
+                this.m_RadialLogicalNearClip=value;
+                this.Save(true);
+            }
+        }
+
+        /// <summary>対数モードでScene View自身が中心のときの論理Far Clipです。</summary>
+        internal double RadialLogicalFarClip
+        {
+            get => this.m_RadialLogicalFarClip;
+            set
+            {
+                if (this.m_RadialLogicalFarClip.Equals(value))
+                {
+                    return;
+                }
+
+                this.m_RadialLogicalFarClip=value;
+                this.Save(true);
             }
         }
 

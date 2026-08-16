@@ -33,6 +33,14 @@ namespace Omni.Editor.SceneViewLogical
             internal bool FloatFallbackActive;
             internal GameObject LastFramedTarget;
             internal bool NearFrameApplied;
+            internal bool NativeGizmoVisibilityCaptured;
+            internal bool NativeGizmosVisible;
+
+            /// <summary>
+            /// 直近のGPU描画（<see cref="ResolveRenderContext"/>のGPU描画経路からの呼び出し）で
+            /// 実際に使われた視点基準です。<see cref="GetLastRenderedContext"/>参照。
+            /// </summary>
+            internal SceneViewLogicalRenderContext LastRenderedContext;
         }
 
         private static readonly Dictionary<EntityId, ViewportState> States = new();
@@ -46,10 +54,6 @@ namespace Omni.Editor.SceneViewLogical
         private static bool s_SelectionOutlineCaptured;
         private static bool s_DefaultTransformToolsHidden;
         private static bool s_DefaultTransformToolsHiddenCaptured;
-        private static readonly Dictionary<Camera, float> s_OriginalFarClipPlane = new();
-        // RadialGlobalRenderSystem.MaxFarClipPlaneと同じ考え方の安全上限。
-        private const float MaxSelectionFarClip = 1_000_000f;
-        private const float SelectionFarClipMargin = 1.05f;
 
         static SceneViewLogicalViewportController()
         {
@@ -64,6 +68,12 @@ namespace Omni.Editor.SceneViewLogical
         /// <summary>
         /// 描画中のCameraに対応する仮想論理視点を取得します。
         /// </summary>
+        /// <remarks>
+        /// <b>GPU描画経路（<see cref="RadialGlobalRenderSystem.SceneViewLogicalContextProvider"/>
+        /// への登録先）専用です。</b> duringSceneGui側のCPU描画（グリッド・選択輪郭・対数側
+        /// Transformギズモ）からは呼ばないでください。<see cref="GetLastRenderedContext"/>を
+        /// 使ってください。理由は同メソッドのdocを参照。
+        /// </remarks>
         internal static SceneViewLogicalRenderContext ResolveRenderContext(Camera camera)
         {
             if (!TryFindSceneView(camera, out SceneView sceneView) ||
@@ -75,7 +85,7 @@ namespace Omni.Editor.SceneViewLogical
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
             // 標準Scene Viewは保存済みTransformスナップショットをそのまま表示します。
             // 仮想論理ピボットはRadial表示（および比較表示）のカメラ単位データだけです。
-            if (viewState == null ||
+            if (camera.orthographic || viewState == null ||
                 (!viewState.ComparisonMode &&
                  viewState.SceneViewMode != SceneViewWarpMode.Radial) ||
                 !RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport())
@@ -83,8 +93,46 @@ namespace Omni.Editor.SceneViewLogical
                 return SceneViewLogicalRenderContext.None;
             }
 
-            return new SceneViewLogicalRenderContext(
-                state.LogicalPivot, sceneView.pivot, viewState.ComparisonMode);
+            LogicalPosition3 renderPivot=state.LogicalPivot;
+            Vector3 pendingDelta=sceneView.pivot-state.LastUnityPivot;
+            if (pendingDelta!=Vector3.zero&&
+                TryAddUnityDelta(renderPivot,pendingDelta,out LogicalPosition3 moved))
+            {
+                renderPivot=moved;
+            }
+
+            var context = new SceneViewLogicalRenderContext(
+                renderPivot,sceneView.pivot,viewState.ComparisonMode);
+            state.LastRenderedContext = context;
+            return context;
+        }
+
+        /// <summary>
+        /// このカメラの直近のGPU描画で実際に使われた視点基準を返します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <see cref="ResolveRenderContext"/>をduringSceneGui側から直接呼ぶと、
+        /// <see cref="OnSceneGui"/>がパン差分を<c>state.LogicalPivot</c>へ積算し
+        /// <c>sceneView.pivot</c>をリセットした「後」の値を読んでしまう可能性があります。
+        /// duringSceneGuiに登録された複数の<c>[InitializeOnLoad]</c>静的クラスの相対的な
+        /// 呼び出し順序はC#の静的コンストラクタ初期化順に依存し、コード上保証されていません。
+        /// </para>
+        /// <para>
+        /// GPU描画（<see cref="ResolveRenderContext"/>がGPU描画経路から呼ばれた時点）で
+        /// 凍結した値だけを読むことで、この経路依存を構造的に無くします。グリッド・選択輪郭・
+        /// 対数側Transformギズモは全てこちらを使ってください。
+        /// </para>
+        /// </remarks>
+        internal static SceneViewLogicalRenderContext GetLastRenderedContext(Camera camera)
+        {
+            if (!TryFindSceneView(camera, out SceneView sceneView) ||
+                !TryGetState(sceneView, out ViewportState state))
+            {
+                return SceneViewLogicalRenderContext.None;
+            }
+
+            return state.LastRenderedContext;
         }
 
         /// <summary>
@@ -113,14 +161,15 @@ namespace Omni.Editor.SceneViewLogical
                 // 安全な原点へ置き、描画は仮想論理ピボットからの相対座標で行います。
                 if (UsesVirtualViewport(sceneView))
                 {
-                    sceneView.pivot = Vector3.zero;
-                    state.LastUnityPivot = Vector3.zero;
                     FrameLogicalTransform(sceneView, state, selected, (float)scale.ToDouble());
+                    ApplyLogicalViewportPhysicalState(
+                        sceneView,state,GetPhysicalCameraOffset(sceneView));
                 }
                 else
                 {
                     sceneView.pivot = selected.transform.position;
                     state.LastUnityPivot = sceneView.pivot;
+                    RestoreNativeGizmos(sceneView,state);
                 }
 
                 // OriginFocusや描画更新で選択が一時的に外れても、Hierarchyダブルクリックの
@@ -149,13 +198,14 @@ namespace Omni.Editor.SceneViewLogical
                 bool framed = hasBounds ? FrameBounds(sceneView, bounds) : sceneView.FrameSelected();
                 if (UsesVirtualViewport(sceneView))
                 {
-                    sceneView.pivot = Vector3.zero;
-                    state.LastUnityPivot = Vector3.zero;
+                    ApplyLogicalViewportPhysicalState(
+                        sceneView,state,GetPhysicalCameraOffset(sceneView));
                 }
                 else
                 {
                     sceneView.pivot = focusUnity;
                     state.LastUnityPivot = focusUnity;
+                    RestoreNativeGizmos(sceneView,state);
                 }
 
                 Selection.activeGameObject = selected;
@@ -170,6 +220,110 @@ namespace Omni.Editor.SceneViewLogical
         /// <summary>指定Scene Viewの精度保証状態を返します。</summary>
         internal static bool IsPrecisionGuaranteed(SceneView sceneView) =>
             TryGetState(sceneView, out ViewportState state) && state.PrecisionGuaranteed;
+
+        /// <summary>指定Scene Viewの実カメラ位置を固定小数点の論理座標で返します。</summary>
+        internal static bool TryGetLogicalCameraPosition(
+            SceneView sceneView,
+            out LogicalPosition3 logicalCameraPosition)
+        {
+            logicalCameraPosition = LogicalPosition3.Zero;
+            if (sceneView?.camera == null ||
+                !TryGetState(sceneView, out ViewportState state))
+            {
+                return false;
+            }
+
+            Vector3 physicalOffset =
+                sceneView.camera.transform.position - sceneView.pivot;
+            return TryAddUnityDelta(
+                state.LogicalPivot, physicalOffset, out logicalCameraPosition);
+        }
+
+        /// <summary>
+        /// Scene Viewカメラだけを論理差分だけ平行移動します。ゲーム側TransformやOriginは変更しません。
+        /// </summary>
+        internal static bool TryTranslateLogicalCamera(
+            SceneView sceneView,
+            double3 logicalDelta)
+        {
+            if (sceneView == null || !math.all(math.isfinite(logicalDelta)) ||
+                !TryGetState(sceneView, out ViewportState state) ||
+                !LogicalScalar.TryFromDouble(logicalDelta.x, out LogicalScalar x) ||
+                !LogicalScalar.TryFromDouble(logicalDelta.y, out LogicalScalar y) ||
+                !LogicalScalar.TryFromDouble(logicalDelta.z, out LogicalScalar z) ||
+                !LogicalPosition3.TryAdd(
+                    state.LogicalPivot,
+                    new LogicalVector3(x, y, z),
+                    out LogicalPosition3 moved))
+            {
+                return false;
+            }
+
+            bool useVirtualViewport = UsesVirtualViewport(sceneView);
+            Vector3 physicalDelta = new(
+                (float)logicalDelta.x,
+                (float)logicalDelta.y,
+                (float)logicalDelta.z);
+            if (!useVirtualViewport && !IsFinite(physicalDelta))
+            {
+                return false;
+            }
+
+            state.LogicalPivot = moved;
+            if (useVirtualViewport)
+            {
+                ApplyLogicalViewportPhysicalState(
+                    sceneView,state,GetPhysicalCameraOffset(sceneView));
+            }
+            else
+            {
+                sceneView.pivot += physicalDelta;
+                state.LastUnityPivot = sceneView.pivot;
+                RestoreNativeGizmos(sceneView,state);
+            }
+
+            sceneView.Repaint();
+            return true;
+        }
+
+        /// <summary>論理カメラ位置を固定したままFPS型の回転を適用します。</summary>
+        internal static bool TrySetRotationKeepingCameraPosition(
+            SceneView sceneView,
+            Quaternion rotation)
+        {
+            if (sceneView?.camera == null || !IsFinite(rotation.eulerAngles) ||
+                !TryGetState(sceneView, out ViewportState state) ||
+                !TryGetLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 logicalCameraPosition))
+            {
+                return false;
+            }
+
+            Vector3 physicalCameraPosition = sceneView.camera.transform.position;
+            sceneView.rotation = rotation;
+            Vector3 pivotOffset = rotation * Vector3.forward * sceneView.cameraDistance;
+            if (!TryAddUnityDelta(
+                    logicalCameraPosition, pivotOffset, out LogicalPosition3 logicalPivot))
+            {
+                return false;
+            }
+
+            state.LogicalPivot = logicalPivot;
+            state.Rotation = rotation;
+            if (UsesVirtualViewport(sceneView))
+            {
+                ApplyLogicalViewportPhysicalState(sceneView,state,-pivotOffset);
+            }
+            else
+            {
+                sceneView.pivot = physicalCameraPosition + pivotOffset;
+                state.LastUnityPivot = sceneView.pivot;
+                RestoreNativeGizmos(sceneView,state);
+            }
+
+            sceneView.Repaint();
+            return true;
+        }
         /// <summary>
         /// Scene Viewの論理／比較表示中にOrigin Focusを局所Originへ切り替えます。
         /// Radial Scene ViewではHierarchyフォーカス時のグローバルリベースが視点移動を
@@ -248,14 +402,14 @@ namespace Omni.Editor.SceneViewLogical
                     state.FloatFallbackActive = !state.PrecisionGuaranteed;
                 }
 
-                sceneView.pivot = Vector3.zero;
-                state.LastUnityPivot = Vector3.zero;
+                ApplyLogicalViewportPhysicalState(sceneView,state,-offset);
             }
             else
             {
                 Vector3 pivot = cameraTransform.position + offset;
                 sceneView.pivot = pivot;
                 state.LastUnityPivot = pivot;
+                RestoreNativeGizmos(sceneView,state);
             }
 
             sceneView.Repaint();
@@ -338,6 +492,78 @@ namespace Omni.Editor.SceneViewLogical
         private const float FieldOfViewEpsilon = 0.01f;
 
         /// <summary>
+        /// 対数モードでScene View自身が中心のとき、実カメラのNear/Farに使う固定値です。
+        /// </summary>
+        /// <remarks>
+        /// View Scale (M) = Camera.nearClipPlane / RadialCamera.nearClip なので、実カメラの
+        /// Near Clipが変わるだけでMが動いてしまいます。Unity Dynamic Clippingに任せると
+        /// シーン内容やカメラ距離で毎フレーム変わり得るため、対数モードでは固定値へ揃えて
+        /// Mの計算を安定させます。ユーザーが編集したいのは論理側
+        /// （<see cref="OmniEditorSettings.RadialLogicalNearClip"/>/
+        /// <see cref="OmniEditorSettings.RadialLogicalFarClip"/>）であり、
+        /// この実カメラ側の値そのものはOmniオーバーレイに出しません。
+        /// </remarks>
+        private const float RadialFixedCameraNearClip = 0.01f;
+        private const float RadialFixedCameraFarClip = 10000f;
+
+        /// <summary>Near/Farの書き戻しを止める閾値です。単位は描画メートル。</summary>
+        private const float ClippingPlaneEpsilon = 0.0001f;
+
+        /// <summary>
+        /// Scene View自身が中心のとき、実カメラのNear/Farを毎フレーム同期します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <see cref="SyncFieldOfView"/>と同じ理由・同じ対策パターンです。
+        /// <c>sceneView.camera.nearClipPlane</c>へ直接書いても毎フレーム
+        /// <c>cameraSettings</c>から再適用されて保持されないため、永続する書き込み先は
+        /// <c>cameraSettings.nearClip</c>/<c>.farClip</c>だけです。
+        /// </para>
+        /// <para>
+        /// <c>cameraSettings.dynamicClip</c>が既定trueのままだと、Unityがシーン内容から
+        /// 毎フレームNear/Farを自動算出してこの書き込みを上書きし続けるため、合わせてOFFにします。
+        /// </para>
+        /// <para>
+        /// 「基準カメラに視点を合わせる」トグル（<see cref="TrySyncViewToWarpCamera"/>）とは
+        /// 無関係に、Scene Viewを自由に操作しているときも常に効かせます。小さなオブジェクトへ
+        /// 近づいて編集する、というこの機能の目的そのものだからです。
+        /// </para>
+        /// </remarks>
+        private static void SyncClippingPlanes(SceneView sceneView, OmniViewState viewState)
+        {
+            if (sceneView == null || sceneView.camera == null || sceneView.orthographic ||
+                viewState == null || viewState.UseGameCameraAsWarpCenter)
+            {
+                return;
+            }
+
+            (float near, float far) = viewState.SceneViewMode == SceneViewWarpMode.Unity
+                ? (OmniEditorSettings.instance.StandardSceneViewNearClip,
+                   OmniEditorSettings.instance.StandardSceneViewFarClip)
+                : (RadialFixedCameraNearClip, RadialFixedCameraFarClip);
+
+            if (!(near > 0f) || !(far > near))
+            {
+                return;
+            }
+
+            if (sceneView.cameraSettings.dynamicClip)
+            {
+                sceneView.cameraSettings.dynamicClip = false;
+            }
+
+            if (Mathf.Abs(sceneView.cameraSettings.nearClip - near) >= ClippingPlaneEpsilon)
+            {
+                sceneView.cameraSettings.nearClip = near;
+            }
+
+            if (Mathf.Abs(sceneView.cameraSettings.farClip - far) >= ClippingPlaneEpsilon)
+            {
+                sceneView.cameraSettings.farClip = far;
+            }
+        }
+
+        /// <summary>
         /// Scene Viewの回転から、水平方向の向き（Yaw）だけを残してピッチ・ロールを取り除きます。
         /// </summary>
         /// <remarks>
@@ -368,11 +594,11 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             RefreshRadialSelectionGuards();
-            UpdateSelectionFarClip(sceneView);
+            SyncClippingPlanes(sceneView, viewState);
             // 仮想Scene View中は、通常／Radialを問わずグローバルOriginを動かさない。
             // OriginFocusがグローバルリベースすると、論理ピボットと表示対象の基準が
             // ずれてScene Viewの高精度相対化を相殺してしまうためです。
-            SynchronizeComparisonOrigins(UsesVirtualViewport(viewState));
+            SynchronizeComparisonOrigins(UsesVirtualViewport(sceneView));
 
             Event current = Event.current;
             if (current != null && current.type == EventType.KeyDown && current.keyCode == KeyCode.F)
@@ -384,7 +610,8 @@ namespace Omni.Editor.SceneViewLogical
                 }
             }
 
-            bool useVirtualViewport = UsesVirtualViewport(viewState);
+            bool useVirtualViewport=UsesVirtualViewport(sceneView);
+            Vector3 physicalCameraOffset=GetPhysicalCameraOffset(sceneView);
 
             // 基準カメラ同期は「ユーザー操作ではない視点の移動」です。先に処理して、
             // 下のパン・オービット差分の積み上げからは除外します。
@@ -405,14 +632,13 @@ namespace Omni.Editor.SceneViewLogical
 
                 if (useVirtualViewport)
                 {
-                    // UnityのScene Viewカメラは常に安全なローカル原点へ戻す。次の頂点処理は
-                    // LogicalPivotからの相対座標を描くため、ここでグローバルTransformを動かさない。
-                    sceneView.pivot = Vector3.zero;
-                    state.LastUnityPivot = Vector3.zero;
+                    ApplyLogicalViewportPhysicalState(
+                        sceneView,state,physicalCameraOffset);
                 }
                 else
                 {
                     state.LastUnityPivot = currentPivot;
+                    RestoreNativeGizmos(sceneView,state);
                 }
             }
 
@@ -422,6 +648,101 @@ namespace Omni.Editor.SceneViewLogical
             if (current != null && current.type == EventType.Repaint && state.FloatFallbackActive)
             {
                 DrawPrecisionFallbackStatus();
+            }
+        }
+
+        /// <summary>LogicalPivotをUnity標準Gizmoへ渡せる安全な物理ピボットへ変換します。</summary>
+        internal static bool TryResolveNativeGizmoPivot(
+            in LogicalPosition3 logicalPivot,Vector3 physicalCameraOffset,out Vector3 unityPivot)
+        {
+            unityPivot=Vector3.zero;
+            if (!IsFinite(physicalCameraOffset)||
+                !TryCreatePosition(LogicalFloatOrigin.Origin,out LogicalPosition3 logicalOrigin)||
+                !LogicalPosition3.TryDifference(
+                    logicalPivot,logicalOrigin,out LogicalVector3 relative))
+            {
+                return false;
+            }
+
+            double x=relative.X.ToDouble();
+            double y=relative.Y.ToDouble();
+            double z=relative.Z.ToDouble();
+            double limit=OmniEditorSpatialBoundary.FloatLimit;
+            if (!double.IsFinite(x)||!double.IsFinite(y)||!double.IsFinite(z)||
+                Math.Abs(x)>limit||Math.Abs(y)>limit||Math.Abs(z)>limit)
+            {
+                return false;
+            }
+
+            unityPivot=new Vector3((float)x,(float)y,(float)z);
+            Vector3 cameraPosition=unityPivot+physicalCameraOffset;
+            return IsWithinFloatLimit(cameraPosition);
+        }
+
+        private static Vector3 GetPhysicalCameraOffset(SceneView sceneView)
+        {
+            if (sceneView?.camera==null)
+            {
+                return Vector3.zero;
+            }
+
+            return sceneView.camera.transform.position-sceneView.pivot;
+        }
+
+        private static bool IsWithinFloatLimit(Vector3 value)
+        {
+            float limit=OmniEditorSpatialBoundary.FloatLimit;
+            return IsFinite(value)&&Mathf.Abs(value.x)<=limit&&
+                Mathf.Abs(value.y)<=limit&&Mathf.Abs(value.z)<=limit;
+        }
+
+        private static void ApplyLogicalViewportPhysicalState(
+            SceneView sceneView,ViewportState state,Vector3 physicalCameraOffset)
+        {
+            if (TryResolveNativeGizmoPivot(
+                    state.LogicalPivot,physicalCameraOffset,out Vector3 unityPivot))
+            {
+                sceneView.pivot=unityPivot;
+                state.LastUnityPivot=unityPivot;
+                RestoreNativeGizmos(sceneView,state);
+                return;
+            }
+
+            sceneView.pivot=Vector3.zero;
+            state.LastUnityPivot=Vector3.zero;
+            SuppressNativeGizmos(sceneView,state);
+        }
+
+        private static void SuppressNativeGizmos(SceneView sceneView,ViewportState state)
+        {
+            if (!state.NativeGizmoVisibilityCaptured)
+            {
+                state.NativeGizmosVisible=sceneView.drawGizmos;
+                state.NativeGizmoVisibilityCaptured=true;
+            }
+
+            sceneView.drawGizmos=false;
+        }
+
+        private static void RestoreNativeGizmos(SceneView sceneView,ViewportState state)
+        {
+            if (!state.NativeGizmoVisibilityCaptured)
+            {
+                return;
+            }
+
+            sceneView.drawGizmos=state.NativeGizmosVisible;
+            state.NativeGizmoVisibilityCaptured=false;
+        }
+
+        private static void RestoreAllNativeGizmos()
+        {
+            foreach (SceneView sceneView in SceneView.sceneViews)
+            {
+                if (sceneView!=null&&TryGetState(sceneView,out ViewportState state))
+                {
+                    RestoreNativeGizmos(sceneView,state);
+                }
             }
         }
 
@@ -448,12 +769,18 @@ namespace Omni.Editor.SceneViewLogical
                 }
 
                 OmniViewState candidateState = OmniViewStateRegistry.GetOrCreate(candidate);
-                bool isRadial = IsRadialSceneView(candidate, candidateState);
-                suppressSelectionOutline |= isRadial;
+                suppressSelectionOutline |= ShouldSuppressSelectionOutline(candidate);
                 if (candidate == activeSceneView)
                 {
                     suppressDefaultTransformTools = ShouldSuppressStandardTransformTools(
                         candidateState.SceneViewMode, Selection.gameObjects);
+                    if (UsesVirtualViewport(candidate)&&
+                        TryGetState(candidate,out ViewportState state)&&
+                        !TryResolveNativeGizmoPivot(
+                            state.LogicalPivot,GetPhysicalCameraOffset(candidate),out Vector3 _))
+                    {
+                        suppressDefaultTransformTools=true;
+                    }
                 }
             }
 
@@ -485,11 +812,35 @@ namespace Omni.Editor.SceneViewLogical
             return false;
         }
 
-        private static bool IsRadialSceneView(SceneView sceneView, OmniViewState viewState)
+        /// <summary>
+        /// Unity標準の選択アウトライン（オレンジ輪郭）を抑制すべきScene Viewかを返します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Perspectiveなら<b>標準・対数を問わず</b>抑制します。輪郭は
+        /// <see cref="OmniSelectionOutline"/> が自前で描くようになったため、両方出すと
+        /// 二重線になります。
+        /// </para>
+        /// <para>
+        /// 標準モードまで抑制する理由は見た目の統一だけではありません。Unity標準の輪郭は
+        /// 実カメラのfar clip planeを超えた対象では消えるため、Omniが扱う距離では
+        /// 「近いものにだけ輪郭が出る」という不揃いな状態になります。自前描画は
+        /// クリップ面と無関係なので、置き換えれば距離によらず一様になります。
+        /// </para>
+        /// <para>
+        /// Orthographicは対象外です。直交Scene Viewは<c>OrthoLogGridRenderer</c>系統の
+        /// 別設計で、自前輪郭も描かないため、Unity標準を残すのが正しい状態です。
+        /// </para>
+        /// </remarks>
+        internal static bool ShouldSuppressSelectionOutline(SceneView sceneView)
         {
-            return sceneView != null && sceneView.camera != null && !sceneView.camera.orthographic &&
-                viewState != null && viewState.SceneViewMode == SceneViewWarpMode.Radial &&
-                RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport();
+            return sceneView != null && ShouldSuppressSelectionOutline(sceneView.camera);
+        }
+
+        /// <inheritdoc cref="ShouldSuppressSelectionOutline(SceneView)"/>
+        internal static bool ShouldSuppressSelectionOutline(Camera camera)
+        {
+            return camera != null && !camera.orthographic;
         }
 
         private static void SetSelectionOutlineSuppressed(bool suppress)
@@ -546,152 +897,6 @@ namespace Omni.Editor.SceneViewLogical
         {
             RestoreSelectionOutline();
             RestoreDefaultTransformTools();
-            RestoreAllSelectionFarClip();
-        }
-
-        /// <summary>
-        /// 選択中オブジェクトの実距離がカメラのfar clip planeを超えても、Unity標準の
-        /// 選択アウトライン（オレンジ輪郭線）が消えないよう、実距離を包む分だけ
-        /// <see cref="Camera.farClipPlane"/>自体（シリアライズされる本来の値）を拡張します。
-        /// </summary>
-        /// <remarks>
-        /// <see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/>のカリング・投影行列上書きは
-        /// 意図的に非シリアライズのランタイム専用プロパティ（cullingMatrix/projectionMatrix）
-        /// だけを書き換えます。Unity標準の選択アウトラインはこのプロジェクトの描画経路の外側
-        /// （Editor内部機構）で動くため、その上書きが届かず、本来のfarClipPlaneと実距離だけで
-        /// 生死が決まります。標準・対数どちらのモードでもカメラを引くと選択物体が消えるのは
-        /// これが原因で、モードを問わず同じ処理で対処します。
-        /// </remarks>
-        private static void UpdateSelectionFarClip(SceneView sceneView)
-        {
-            Camera camera = sceneView.camera;
-            if (camera == null || camera.orthographic ||
-                !TryComputeSelectionFarDistance(camera, out float neededFar))
-            {
-                RestoreSelectionFarClip(camera);
-                return;
-            }
-
-            if (!s_OriginalFarClipPlane.TryGetValue(camera, out float originalFar))
-            {
-                originalFar = camera.farClipPlane;
-                s_OriginalFarClipPlane[camera] = originalFar;
-            }
-
-            float newFar = Mathf.Max(originalFar, Mathf.Min(neededFar, MaxSelectionFarClip));
-            if (newFar <= originalFar)
-            {
-                RestoreSelectionFarClip(camera);
-                return;
-            }
-
-            if (!Mathf.Approximately(camera.farClipPlane, newFar))
-            {
-                camera.farClipPlane = newFar;
-            }
-        }
-
-        private static void RestoreSelectionFarClip(Camera camera)
-        {
-            if (camera == null || !s_OriginalFarClipPlane.TryGetValue(camera, out float originalFar))
-            {
-                return;
-            }
-
-            if (!Mathf.Approximately(camera.farClipPlane, originalFar))
-            {
-                camera.farClipPlane = originalFar;
-            }
-
-            s_OriginalFarClipPlane.Remove(camera);
-        }
-
-        private static void RestoreAllSelectionFarClip()
-        {
-            if (s_OriginalFarClipPlane.Count == 0)
-            {
-                return;
-            }
-
-            foreach (KeyValuePair<Camera, float> entry in s_OriginalFarClipPlane)
-            {
-                if (entry.Key != null && !Mathf.Approximately(entry.Key.farClipPlane, entry.Value))
-                {
-                    entry.Key.farClipPlane = entry.Value;
-                }
-            }
-
-            s_OriginalFarClipPlane.Clear();
-        }
-
-        /// <summary>選択中の各オブジェクトの実Rendererバウンズ（無ければTransform位置）から、
-        /// カメラを覆うのに必要な実距離の最大値を求めます。</summary>
-        private static bool TryComputeSelectionFarDistance(Camera camera, out float neededFar)
-        {
-            neededFar = 0f;
-            GameObject[] selected = Selection.gameObjects;
-            if (selected == null || selected.Length == 0)
-            {
-                return false;
-            }
-
-            Vector3 cameraPos = camera.transform.position;
-            bool found = false;
-            float maxDistance = 0f;
-            for (int i = 0; i < selected.Length; i++)
-            {
-                GameObject go = selected[i];
-                if (go == null)
-                {
-                    continue;
-                }
-
-                float distance = TryGetRendererBounds(go, out Bounds bounds)
-                    ? Vector3.Distance(cameraPos, bounds.center) + bounds.extents.magnitude
-                    : Vector3.Distance(cameraPos, go.transform.position);
-
-                if (!float.IsFinite(distance))
-                {
-                    continue;
-                }
-
-                found = true;
-                maxDistance = Mathf.Max(maxDistance, distance);
-            }
-
-            if (!found)
-            {
-                return false;
-            }
-
-            neededFar = maxDistance * SelectionFarClipMargin;
-            return float.IsFinite(neededFar) && neededFar > 0f;
-        }
-
-        private static bool TryGetRendererBounds(GameObject go, out Bounds bounds)
-        {
-            Renderer[] renderers = go.GetComponentsInChildren<Renderer>();
-            bounds = default;
-            bool has = false;
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                if (renderers[i] == null || !renderers[i].enabled)
-                {
-                    continue;
-                }
-
-                if (!has)
-                {
-                    bounds = renderers[i].bounds;
-                    has = true;
-                }
-                else
-                {
-                    bounds.Encapsulate(renderers[i].bounds);
-                }
-            }
-
-            return has;
         }
 
         private static void RestoreDefaultTransformTools()
@@ -758,7 +963,7 @@ namespace Omni.Editor.SceneViewLogical
 
         private static bool UsesVirtualViewport(SceneView sceneView)
         {
-            return sceneView != null &&
+            return sceneView!=null&&sceneView.camera!=null&&!sceneView.camera.orthographic&&
                 UsesVirtualViewport(OmniViewStateRegistry.GetOrCreate(sceneView));
         }
 
@@ -925,6 +1130,7 @@ namespace Omni.Editor.SceneViewLogical
             if (change == PlayModeStateChange.EnteredEditMode || change == PlayModeStateChange.ExitingEditMode)
             {
                 RestoreRadialSelectionGuards();
+                RestoreAllNativeGizmos();
                 ComparisonLocalOriginRegistry.DeactivateAll();
                 RadialGlobalRenderSystem.RestoreAllCameraOverrides();
             }
@@ -933,6 +1139,7 @@ namespace Omni.Editor.SceneViewLogical
         private static void Dispose()
         {
             RestoreRadialSelectionGuards();
+            RestoreAllNativeGizmos();
             States.Clear();
             ComparisonLocalOriginRegistry.DeactivateAll();
             RadialGlobalRenderSystem.RestoreAllCameraOverrides();

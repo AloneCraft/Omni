@@ -1,0 +1,567 @@
+using System;
+using System.Collections.Generic;
+using Omni.Core;
+using Omni.Editor.Overlay;
+using Omni.Editor.SceneViewRadial;
+using Omni.Editor.State;
+using ScaleSpace;
+using ScaleSpace.Render;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Editor.SceneViewLogical
+{
+    /// <summary>
+    /// 選択中オブジェクトのシルエット輪郭（Unity標準のオレンジ輪郭の置き換え）を、
+    /// Near/Far Clip Planeと無関係な画面座標描画で出します。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>なぜ自前で描くのか。</b>Unity標準の選択アウトラインはこのプロジェクトの描画経路の
+    /// 外側（Editor内部機構）で動くため、実カメラのfar clip planeを超えた対象では消えます。
+    /// かつては <c>camera.farClipPlane</c> を選択対象まで引き伸ばして延命していましたが、
+    /// 深度バッファが破綻しない上限（1e6 m）で頭打ちになり、Omniの扱う 1e29 m には遠く
+    /// 届きませんでした。対数表示では別の理由（Editor内部機構がワープを知らない懸念）で
+    /// <c>AnnotationUtility.showSelectionOutline</c> ごと落としていたため、そもそも出ません。
+    /// </para>
+    /// <para>
+    /// <b>なぜ無制限になるのか。</b>描画を3Dの <c>Handles</c> ではなくGUI座標へ落とすためです。
+    /// <see cref="OmniEditorSpatialBoundary.TryProjectCameraRelativePoint"/> は同次座標wだけを
+    /// 検査してz方向のclip範囲を見ないので、どれだけ遠い点でも画面内なら線が出ます。
+    /// 無限グリッド線と同じ仕組みです。
+    /// </para>
+    /// <para>
+    /// <b>なぜカメラ相対のdoubleで組むのか。</b>「巨大な物体でも離れていれば形は計算できる」の
+    /// 成立条件がそこだからです。1e29 m の位置をfloatのワールド座標で表すと量子化幅が
+    /// 1e21 m になり、直径 5e11 m の球は全頂点が同一点へ潰れます。LogicalTransform対象は
+    /// 論理固定小数点の厳密差（<see cref="LogicalPosition3.TryDifference"/>）と論理基底を
+    /// 使います。通常Transform対象はFloat Originを足した論理位置へ変換し、同じカメラ相対
+    /// 経路へ載せます。どちらも<see cref="Renderer.bounds"/>は使いません。
+    /// </para>
+    /// </remarks>
+    [InitializeOnLoad]
+    internal static class OmniSelectionOutline
+    {
+        /// <summary>輪郭線の太さ（GUIピクセル）。</summary>
+        private const float OutlineWidth = 2.0f;
+
+        /// <summary>環境設定の色が使えないときの既定色（Unity標準の選択オレンジと同じ色相）。</summary>
+        private static readonly Color DefaultOutlineColor = new(1.0f, 0.4f, 0.0f, 1.0f);
+
+        /// <summary>
+        /// CPU頂点処理の予算。<c>LogicalLinearReferenceMeshRenderer</c> の同名定数と同じ値・
+        /// 同じ意味です（1フレームで倍精度ワープしてよい頂点数の上限）。
+        /// </summary>
+        private const int MaxVerticesPerObject = 20000;
+
+        private const int MaxVerticesPerFrame = 150000;
+
+        /// <summary>
+        /// 選択中メッシュの頂点・三角形。<c>Mesh.vertices</c> は呼ぶたびに配列を確保するため、
+        /// Repaintのたびに読み直すとそのままGCの圧力になります。
+        /// </summary>
+        private static readonly Dictionary<Mesh, (Vector3[] Vertices, int[] Triangles)> MeshCache =
+            new();
+
+        private static readonly HashSet<GameObject> VertexLimitWarned = new();
+
+        private static readonly List<double3> Mapped = new();
+        private static readonly List<bool> Valid = new();
+        private static readonly List<Vector2> Projected = new();
+
+        private static bool[] s_TriangleFacing = new bool[64];
+        private static bool[] s_TriangleFacingValid = new bool[64];
+
+        static OmniSelectionOutline()
+        {
+            Selection.selectionChanged += SceneView.RepaintAll;
+            AssemblyReloadEvents.beforeAssemblyReload += ClearCaches;
+            EditorApplication.playModeStateChanged += _ => ClearCaches();
+            UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += (_, _) => ClearCaches();
+        }
+
+        /// <summary>
+        /// このScene Viewの選択輪郭を描きます。Repaint以外では何もしません。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="SceneView.duringSceneGui"/> を自前で購読せず
+        /// <see cref="OmniEditorSpatialBoundary"/> から呼ばれるのは、静的コンストラクタの
+        /// 初期化順に依存して描画順が不定になるのを避けるためです（
+        /// <c>OrthoLogGridRenderer</c> が同じ理由で <c>OrthoSceneViewDriver</c> へ順序を
+        /// 委ねているのと同じ判断）。グリッドの後に呼べば輪郭が必ず上に乗ります。
+        /// </remarks>
+        internal static void Draw(SceneView sceneView, OmniViewState state)
+        {
+            if (Event.current == null || Event.current.type != EventType.Repaint ||
+                sceneView == null || sceneView.camera == null || sceneView.camera.orthographic)
+            {
+                return;
+            }
+
+            // 比較表示では LogicalLinearReferenceMeshRenderer が Standard/Radial 両方の
+            // シルエット輪郭を既に描いています。ここで描くと二重になります。
+            if (state != null && state.UseGameCameraAsWarpCenter)
+            {
+                return;
+            }
+
+            GameObject[] selected = Selection.gameObjects;
+            if (selected == null || selected.Length == 0)
+            {
+                return;
+            }
+
+            bool radial = state != null && state.SceneViewMode == SceneViewWarpMode.Radial;
+            if (!TryResolveCameraPosition(sceneView, radial, out LogicalPosition3 cameraPosition))
+            {
+                return;
+            }
+
+            RadialSettings curve = radial ? ResolveCurve(state) : RadialSettings.Default;
+            var guiRect = new Rect(
+                0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
+            Color color = ResolveOutlineColor(SceneView.selectedOutlineColor);
+
+            int budget = MaxVerticesPerFrame;
+            Handles.BeginGUI();
+            try
+            {
+                for (int i = 0; i < selected.Length; i++)
+                {
+                    if (selected[i] == null)
+                    {
+                        continue;
+                    }
+
+                    // Unity標準の輪郭と同じく、選択物の子まで含めて描きます。メッシュを子へ
+                    // 持たせた構成（Root配下に球を並べる等）で「選択したのに何も出ない」と
+                    // ならないようにするためです。
+                    MeshFilter[] filters=GetSelectionMeshFilters(selected[i]);
+                    for (int f = 0; f < filters.Length; f++)
+                    {
+                        MeshFilter filter = filters[f];
+                        if (ShouldSkipTarget(filter))
+                        {
+                            continue;
+                        }
+
+                        DrawTarget(
+                            sceneView, guiRect, filter, cameraPosition, curve, radial, color,
+                            ref budget);
+                    }
+                }
+            }
+            finally
+            {
+                Handles.EndGUI();
+            }
+        }
+
+        /// <summary>選択した親自身と有効な子にある通常MeshFilterを列挙します。</summary>
+        internal static MeshFilter[] GetSelectionMeshFilters(GameObject selected)
+        {
+            if (selected==null)
+            {
+                return Array.Empty<MeshFilter>();
+            }
+
+            return selected.GetComponentsInChildren<MeshFilter>();
+        }
+
+        /// <summary>
+        /// この対象を選択輪郭の描画から除外すべきかを返します。
+        /// </summary>
+        /// <remarks>
+        /// TextMeshProが生成するメッシュは文字ごとに独立した四角ポリゴンで、頂点を共有しません。
+        /// 「隣接三角形が1つしかない辺は境界＝輪郭」という判定が文字の全辺に当たってしまい、
+        /// 文字数ぶんのバラバラな四角として描かれます（実機確認で判明。ビルボードでカメラを
+        /// 向くかどうかとは無関係）。<see cref="SphereLabelBillboard"/>はこのプロジェクトで
+        /// カメラ追従ラベルを示す既存のマーカーコンポーネントなので、これを目印に除外します。
+        /// </remarks>
+        internal static bool ShouldSkipTarget(MeshFilter filter)
+        {
+            if (filter == null)
+            {
+                return false;
+            }
+
+            // Omni.Editor は既定Assembly-CSharpを参照できないため、サンプル側の型へ
+            // コンパイル時依存を作らず、既存マーカーの実型名だけを確認します。
+            MonoBehaviour[] behaviours = filter.GetComponents<MonoBehaviour>();
+            for (int i = 0; i < behaviours.Length; i++)
+            {
+                MonoBehaviour behaviour = behaviours[i];
+                if (behaviour != null && behaviour.GetType().Name == "SphereLabelBillboard")
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 1オブジェクト分のシルエット輪郭を描きます。
+        /// </summary>
+        private static void DrawTarget(
+            SceneView sceneView,
+            Rect guiRect,
+            MeshFilter filter,
+            in LogicalPosition3 cameraPosition,
+            in RadialSettings curve,
+            bool radial,
+            Color color,
+            ref int budget)
+        {
+            if (filter == null || budget <= 0 || !IsVisible(filter) ||
+                !TryGetMeshData(filter, out Mesh mesh, out Vector3[] vertices, out int[] triangles))
+            {
+                return;
+            }
+
+            GameObject target = filter.gameObject;
+
+            if (vertices.Length > MaxVerticesPerObject)
+            {
+                WarnOnceAboutVertexLimit(target, vertices.Length);
+                return;
+            }
+
+            budget -= vertices.Length;
+            if (!TryFillCameraRelativeVertices(
+                    target, cameraPosition, curve, radial, vertices, Mapped, Valid))
+            {
+                return;
+            }
+
+            ProjectVertices(sceneView.camera, guiRect);
+
+            SilhouetteEdge[] edges =
+                MeshSilhouetteEdgeCache.GetOrCache(mesh, vertices, triangles);
+            FillTriangleFacing(triangles);
+
+            for (int i = 0; i < edges.Length; i++)
+            {
+                SilhouetteEdge edge = edges[i];
+                if (!Valid[edge.VertexA] || !Valid[edge.VertexB])
+                {
+                    continue;
+                }
+
+                bool isSilhouette;
+                if (edge.TriangleB < 0)
+                {
+                    // 境界辺（隣接三角形が1つだけ）。開いたメッシュの縁は常に外形です。
+                    isSilhouette = true;
+                }
+                else
+                {
+                    if (!s_TriangleFacingValid[edge.TriangleA] ||
+                        !s_TriangleFacingValid[edge.TriangleB])
+                    {
+                        continue;
+                    }
+
+                    isSilhouette =
+                        s_TriangleFacing[edge.TriangleA] != s_TriangleFacing[edge.TriangleB];
+                }
+
+                if (!isSilhouette)
+                {
+                    continue;
+                }
+
+                OmniEditorSpatialBoundary.DrawGuiLineSegment(
+                    guiRect, Projected[edge.VertexA], Projected[edge.VertexB], color, OutlineWidth);
+            }
+        }
+
+        /// <summary>
+        /// 環境設定の選択色を、線として実際に見える色へ整えます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>アルファをそのまま使ってはいけません。</b>
+        /// <see cref="SceneView.selectedOutlineColor"/> のアルファは Unity 内部では
+        /// 「輪郭の内側を塗る不透明度」として使われ、線そのものは不透明に描かれます。
+        /// 既定値は <c>RGBA(1, 0.4, 0, 0)</c> ＝ <b>アルファ 0</b> なので、線色へ直接渡すと
+        /// 完全に透明になり 1 ピクセルも見えません（実際にこれで「輪郭が出ない」状態になり、
+        /// 287 本の線を正しい画面座標へ描いているのに何も表示されませんでした）。
+        /// </para>
+        /// <para>
+        /// 色相は環境設定を尊重し、アルファだけ不透明へ引き上げます。色が実質無彩色（未設定）
+        /// のときだけ Unity 既定のオレンジへ落とします。
+        /// </para>
+        /// </remarks>
+        internal static Color ResolveOutlineColor(Color preference)
+        {
+            Color color = preference;
+            if (!(color.a > 0.0f))
+            {
+                color.a = 1.0f;
+            }
+
+            if (!(color.r + color.g + color.b > 0.0f))
+            {
+                color = DefaultOutlineColor;
+            }
+
+            return color;
+        }
+
+        // ── 頂点 ──────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// メッシュ頂点を「ワープ後のカメラ相対double」へ変換して
+        /// <paramref name="mapped"/>／<paramref name="valid"/> へ詰めます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 位置は論理固定小数点の厳密差から、スケールは
+        /// <see cref="LogicalTransform"/> の論理値から作ります。回転だけは
+        /// <c>transform.rotation</c>（単位クォータニオンなのでfloatで十分）を使います。
+        /// </para>
+        /// <para>
+        /// 論理値を持たない通常オブジェクトは、Unity Transformの位置を論理位置へ変換して
+        /// 同じ差分経路に載せます。スケールだけは <c>lossyScale</c>（float）になりますが、
+        /// 相対誤差は 1e-7 程度で輪郭の見た目には現れません。
+        /// </para>
+        /// </remarks>
+        internal static bool TryFillCameraRelativeVertices(
+            GameObject target,
+            in LogicalPosition3 cameraPosition,
+            in RadialSettings curve,
+            bool radial,
+            Vector3[] localVertices,
+            List<double3> mapped,
+            List<bool> valid)
+        {
+            mapped.Clear();
+            valid.Clear();
+            if (target == null || localVertices == null)
+            {
+                return false;
+            }
+
+            if (!RadialTransform.TryResolveCameraRelative(
+                    cameraPosition,target.transform,out double3 center,out double3x3 basis,
+                    out bool _))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < localVertices.Length; i++)
+            {
+                Vector3 local = localVertices[i];
+                double3 relative=center+math.mul(
+                    basis,new double3(local.x,local.y,local.z));
+
+                if (!IsFinite(relative))
+                {
+                    mapped.Add(double3.zero);
+                    valid.Add(false);
+                    continue;
+                }
+
+                if (!radial)
+                {
+                    mapped.Add(relative);
+                    valid.Add(true);
+                    continue;
+                }
+
+                // 自己中心の対数表示ではワープ中心＝Scene Viewカメラなので、カメラ相対の
+                // 値がそのまま TryMap の入力になります。
+                bool mappedOk = curve.TryMap(relative, out double3 warped);
+                mapped.Add(mappedOk ? warped : double3.zero);
+                valid.Add(mappedOk);
+            }
+
+            return true;
+        }
+
+        private static void ProjectVertices(Camera camera, Rect guiRect)
+        {
+            Projected.Clear();
+            for (int i = 0; i < Mapped.Count; i++)
+            {
+                if (!Valid[i] ||
+                    !OmniEditorSpatialBoundary.TryProjectCameraRelativePoint(
+                        camera, guiRect, Mapped[i], out Vector2 gui, out float _))
+                {
+                    Valid[i] = false;
+                    Projected.Add(Vector2.zero);
+                    continue;
+                }
+
+                Projected.Add(gui);
+            }
+        }
+
+        // ── 表裏判定 ──────────────────────────────────────────────────────
+
+        /// <summary>
+        /// 三角形ごとの表裏を1回だけ求めます。
+        /// </summary>
+        /// <remarks>
+        /// 判定は<b>ワープ後のカメラ相対座標</b>で行います。ワープ前の形で判定すると、圧縮された
+        /// 見た目と輪郭が食い違うためです。カメラ相対空間では視点が原点なので、面法線と
+        /// 「頂点から視点へ向かうベクトル」の内積の符号がそのまま表裏になります。
+        /// </remarks>
+        private static void FillTriangleFacing(int[] triangles)
+        {
+            int triangleCount = triangles.Length / 3;
+            EnsureFacingBuffer(triangleCount);
+            for (int t = 0; t < triangleCount; t++)
+            {
+                s_TriangleFacingValid[t] = TryIsTriangleFacingViewer(t, triangles, out bool facing);
+                s_TriangleFacing[t] = facing;
+            }
+        }
+
+        private static bool TryIsTriangleFacingViewer(int triangle, int[] triangles, out bool facing)
+        {
+            facing = false;
+            int index = triangle * 3;
+            int a = triangles[index];
+            int b = triangles[index + 1];
+            int c = triangles[index + 2];
+            if (!Valid[a] || !Valid[b] || !Valid[c])
+            {
+                return false;
+            }
+
+            double3 pa = Mapped[a];
+            double3 normal = math.cross(Mapped[b] - pa, Mapped[c] - pa);
+            double towardViewer = math.dot(normal, -pa);
+            if (!double.IsFinite(towardViewer))
+            {
+                return false;
+            }
+
+            facing = towardViewer > 0.0;
+            return true;
+        }
+
+        private static void EnsureFacingBuffer(int triangleCount)
+        {
+            if (s_TriangleFacing.Length >= triangleCount)
+            {
+                return;
+            }
+
+            int size = Mathf.NextPowerOfTwo(Mathf.Max(triangleCount, 64));
+            s_TriangleFacing = new bool[size];
+            s_TriangleFacingValid = new bool[size];
+        }
+
+        // ── 解決 ──────────────────────────────────────────────────────────
+
+        private static bool TryResolveCameraPosition(
+            SceneView sceneView, bool radial, out LogicalPosition3 cameraPosition)
+        {
+            if (!radial)
+            {
+                return OmniEditorSpatialBoundary.TryResolveGridCameraPosition(
+                    sceneView, out cameraPosition);
+            }
+
+            SceneViewLogicalRenderContext context =
+                SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
+            return OmniEditorSpatialBoundary.TryResolveRadialCameraPosition(
+                sceneView, context, out cameraPosition);
+        }
+
+        /// <summary>
+        /// 対数表示のカーブを、GPUが実際に使ったものと同じ値で解決します。
+        /// </summary>
+        /// <remarks>
+        /// 隠しアンカー実体から読むのは、<see cref="RadialGlobalEditorAnchor.Update"/> が
+        /// <c>ApplyTo</c> の後に <c>OmniEditorSettings</c> の論理Near/Farで上書きしており、
+        /// それが <c>Log2ViewScale</c>（＝カーブの入力倍率M）に効いているためです。
+        /// <c>LogicalWarpCameraSelection.ResolveSceneViewCurve</c> はその上書き前の値なので、
+        /// そちらを使うと輪郭が実際の描画から系統的にずれます。
+        /// アンカーは描画時に作られるため、最初の1フレームだけフォールバックします。
+        /// </remarks>
+        private static RadialSettings ResolveCurve(OmniViewState state)
+        {
+            RadialCamera anchor = RadialGlobalEditorAnchor.Current;
+            if (anchor != null)
+            {
+                return RadialSettings.FromDriver(anchor);
+            }
+
+            return LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
+        }
+
+        // ── メッシュ ──────────────────────────────────────────────────────
+
+        /// <summary>
+        /// 非表示のオブジェクトには輪郭を描きません（Unity標準の輪郭と同じ挙動）。
+        /// </summary>
+        /// <remarks>
+        /// <c>Renderer.forceRenderingOff</c> も見ます。Omniのシェルカリングや比較表示は
+        /// これで実物を隠すため、見えていない対象に輪郭だけが残るのを防ぎます。
+        /// </remarks>
+        private static bool IsVisible(MeshFilter filter)
+        {
+            if (!filter.gameObject.activeInHierarchy)
+            {
+                return false;
+            }
+
+            return !filter.TryGetComponent(out Renderer renderer) ||
+                (renderer.enabled && !renderer.forceRenderingOff);
+        }
+
+        private static bool TryGetMeshData(
+            MeshFilter filter, out Mesh mesh, out Vector3[] vertices, out int[] triangles)
+        {
+            vertices = null;
+            triangles = null;
+            mesh = filter.sharedMesh;
+            if (mesh == null || mesh.vertexCount == 0)
+            {
+                return false;
+            }
+
+            if (!MeshCache.TryGetValue(mesh, out var cached))
+            {
+                cached = (mesh.vertices, mesh.triangles);
+                MeshCache[mesh] = cached;
+            }
+
+            vertices = cached.Vertices;
+            triangles = cached.Triangles;
+            return vertices != null && triangles != null && triangles.Length >= 3;
+        }
+
+        private static void WarnOnceAboutVertexLimit(GameObject owner, int vertexCount)
+        {
+            if (!VertexLimitWarned.Add(owner))
+            {
+                return;
+            }
+
+            Debug.LogWarning(
+                $"[Omni] '{owner.name}' は頂点数 {vertexCount} が上限 {MaxVerticesPerObject} を" +
+                "超えるため、選択輪郭の描画対象から除外しました" +
+                "（毎フレームCPUワープするとエディタが固まるため）。",
+                owner);
+        }
+
+        private static void ClearCaches()
+        {
+            // 辺トポロジーは MeshSilhouetteEdgeCache が自分で同じ契機に捨てます。
+            MeshCache.Clear();
+            VertexLimitWarned.Clear();
+        }
+
+        private static bool IsFinite(double3 value)
+        {
+            return double.IsFinite(value.x) && double.IsFinite(value.y) &&
+                double.IsFinite(value.z);
+        }
+    }
+}

@@ -187,7 +187,8 @@ namespace Omni.Editor.Manager.Tests
         {
             Camera renderCamera = CreateCamera(Vector3.zero);
             RadialCamera driver = CreateDriver(new Vector3(100f, 20f, 200f));
-            driver.nearClipScale = 1.0e-20f;
+            // Camera.nearClipPlane = 1（CreateDriver）なので nearClip がそのまま 1/M です。
+            driver.nearClip = 1.0e-20;
 
             bool built = RadialObserverCulling.TryBuildCullingMatrix(
                 renderCamera, driver, out Matrix4x4 observerMatrix);
@@ -216,7 +217,8 @@ namespace Omni.Editor.Manager.Tests
             Camera renderCamera = CreateCamera(Vector3.zero);
             RadialCamera driver = CreateDriver(new Vector3(-100f, 30f, 150f));
             driver.mode = RadialMode.SmoothLinearLog;
-            driver.nearClipScale = 1.0e-20f;
+            // Camera.nearClipPlane = 1（CreateDriver）なので nearClip がそのまま 1/M です。
+            driver.nearClip = 1.0e-20;
 
             bool built = RadialObserverCulling.TryBuildCullingMatrix(
                 renderCamera, driver, out Matrix4x4 observerMatrix);
@@ -306,13 +308,18 @@ namespace Omni.Editor.Manager.Tests
             GameObject gameObject = new("Observer Culling Test Driver");
             m_CreatedObjects.Add(gameObject);
             gameObject.transform.position = position;
+            // View Scale (M) は Camera.nearClipPlane / RadialCamera.nearClip なので、
+            // Mを指定したいテストのために Camera を付けて Near Clip を 1 に固定します。
+            // こうしておくと nearClip がそのまま 1/M になります。
+            Camera camera = gameObject.AddComponent<Camera>();
+            camera.nearClipPlane = 1f;
+
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
             driver.mode = RadialMode.ThresholdLinearLog;
             driver.autoRadialScale = false;
             driver.octaveStep = 1f;
             driver.linearRadius = 1f;
-            driver.viewScaleMode = ViewScaleMode.Manual;
-            driver.nearClipScale = 1f;
+            driver.nearClip = 1.0;
             return driver;
         }
 

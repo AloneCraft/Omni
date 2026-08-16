@@ -231,6 +231,10 @@ namespace Omni.Editor.SceneViewLogical
                 : SceneViewWarpMode.Unity;
             DrawBoundaryGrid(sceneView, state, mode);
 
+            // グリッドの後に呼びます。どちらもGUI座標へ落として描くのでZテストが効かず、
+            // 描いた順がそのまま前後関係になります。選択輪郭は常に上でなければ意味がありません。
+            OmniSelectionOutline.Draw(sceneView, state);
+
             GameObject[] selected = Selection.gameObjects;
             bool locked = false;
             for (int i = 0; i < selected.Length; i++)
@@ -260,7 +264,7 @@ namespace Omni.Editor.SceneViewLogical
                 ? LogicalWarpCameraSelection.ResolveSceneViewCurve(state)
                 : RadialSettings.Default;
             SceneViewLogicalRenderContext context = radial
-                ? SceneViewLogicalViewportController.ResolveRenderContext(sceneView.camera)
+                ? SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera)
                 : SceneViewLogicalRenderContext.None;
             // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
             // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
@@ -1416,7 +1420,7 @@ namespace Omni.Editor.SceneViewLogical
         /// グリッド・軸・数値専用の論理カメラ位置をScene Viewの物理Transformから作ります。
         /// Radial RenderContextを参照しないため、標準・対数で同じ投影基準になります。
         /// </summary>
-        private static bool TryResolveGridCameraPosition(
+        internal static bool TryResolveGridCameraPosition(
             SceneView sceneView, out LogicalPosition3 cameraPosition)
         {
             cameraPosition = LogicalPosition3.Zero;
@@ -1424,7 +1428,10 @@ namespace Omni.Editor.SceneViewLogical
                 TryCreateGridCameraPosition(sceneView.camera.transform.position, out cameraPosition);
         }
 
-        /// <summary>Unity座標のScene Viewカメラ位置を共通グリッド用の論理位置へ変換します。</summary>
+        /// <summary>
+        /// Unity座標を、グリッド・軸・選択輪郭が共通で使う論理位置へ変換します
+        /// （Float Originのリベース量を含みます）。
+        /// </summary>
         internal static bool TryCreateGridCameraPosition(
             Vector3 unityPosition, out LogicalPosition3 cameraPosition)
         {
@@ -1433,7 +1440,7 @@ namespace Omni.Editor.SceneViewLogical
                     unityPosition.x, unityPosition.y, unityPosition.z)),
                 out cameraPosition);
         }
-        private static bool TryResolveRadialCameraPosition(
+        internal static bool TryResolveRadialCameraPosition(
             SceneView sceneView,
             in SceneViewLogicalRenderContext context,
             out LogicalPosition3 cameraPosition)
@@ -1811,6 +1818,77 @@ namespace Omni.Editor.SceneViewLogical
             if (!double.IsFinite(screenX) || !double.IsFinite(screenY) || screenX < float.MinValue || screenX > float.MaxValue || screenY < float.MinValue || screenY > float.MaxValue) return false;
             gui = new Vector2((float)screenX, (float)screenY); return true;
         }
+
+        /// <summary>
+        /// カメラ相対のdouble座標を、Near/Far Clip Planeを一切参照せずにGUI座標へ投影します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <see cref="TryProjectLogicalPoint"/> と同じ2段（回転だけのdouble変換 → doubleの/w）を、
+        /// 論理固定小数点ではなく既にカメラ相対になっているdoubleベクトルに対して行います。
+        /// 自前の選択輪郭（<see cref="OmniSelectionOutline"/>）は頂点ごとにワープ後のカメラ相対
+        /// 座標を持つため、論理位置へ戻さずここへ直接渡します。
+        /// </para>
+        /// <para>
+        /// <paramref name="cameraRelative"/> はワールド軸のままのカメラ相対ベクトルです。
+        /// <see cref="Camera.worldToCameraMatrix"/> の平行移動列を通さないので、カメラが
+        /// 1e29 m の位置にいても絶対座標が式に入らず桁落ちしません。
+        /// </para>
+        /// </remarks>
+        internal static bool TryProjectCameraRelativePoint(
+            Camera camera, Rect guiRect, in double3 cameraRelative, out Vector2 gui, out float depth)
+        {
+            gui = Vector2.zero;
+            depth = 0.0f;
+            if (camera == null || !IsFiniteDouble3(cameraRelative) ||
+                !TryTransformCameraRelativePoint(
+                    camera.worldToCameraMatrix, cameraRelative, out double3 cameraPoint))
+            {
+                return false;
+            }
+
+            // カメラ背面（および像平面上）の点は投影できません。呼び出し側は「無効な頂点」として
+            // 扱い、その頂点を含む辺・三角形を描画から外します。
+            double viewDepth = -cameraPoint.z;
+            if (!double.IsFinite(viewDepth) || viewDepth <= 0.0001)
+            {
+                return false;
+            }
+
+            if (!TryProjectCameraSpacePointDouble(
+                    camera.projectionMatrix, guiRect, cameraPoint, out gui))
+            {
+                return false;
+            }
+
+            depth = viewDepth >= float.MaxValue ? float.MaxValue : (float)viewDepth;
+            return true;
+        }
+
+        /// <summary>
+        /// GUI座標の線分を画面矩形へクリップして1本描きます。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="DrawGuiLineIntervals"/> の1区間ぶんと同じ処理です。オクルージョン分割を
+        /// 伴わない描画（選択輪郭など）はこちらを使います。呼び出し側が
+        /// <see cref="Handles.BeginGUI()"/> の内側にいることが前提です。
+        /// </remarks>
+        internal static void DrawGuiLineSegment(
+            Rect guiRect, Vector2 a, Vector2 b, Color color, float width)
+        {
+            if (!TryClipGuiSegmentToRect(guiRect, ref a, ref b))
+            {
+                return;
+            }
+
+            Color previous = Handles.color;
+            Handles.color = color;
+            GuiLineBuffer[0] = a;
+            GuiLineBuffer[1] = b;
+            Handles.DrawAAPolyLine(width, GuiLineBuffer);
+            Handles.color = previous;
+        }
+
         /// <summary>
         /// Scene Viewの軸・格子用に、ワールド直線を画面端まで伸ばして描画します。
         /// 有限端点は目盛りと○マーカーにだけ使い、線そのものの可視範囲には使いません。
@@ -2545,21 +2623,14 @@ namespace Omni.Editor.SceneViewLogical
             out double3 mapped)
         {
             mapped = double3.zero;
-            bool mappedBaseOk = curve.Mode == RadialMode.ThresholdLinearLog
-                ? ScaleProjectionMath.TryMapHybridLinearLog(
-                    relative, curve.LinearRadius, curve.RadialScale, out mapped)
-                : ScaleProjectionMath.TryMapRadialLogarithmic(
-                    relative, curve.RadialScale, out mapped);
-            if (!mappedBaseOk)
-            {
-                mapped = double3.zero;
-                return false;
-            }
 
-            double distance = math.length(mapped);
+            // GPU側（RadialWarp.hlsl）と同じく、View Scale (M) はカーブへ渡す<b>前</b>の
+            // 距離へ「指数の加算」として合成します（M-inside）。log2で合成してから
+            // ±126へ飽和させる手順もGPUと揃えてあり、ここがズレるとオーバーレイの
+            // 表示位置だけがGPU描画とずれます。
+            double distance = math.length(relative);
             if (!double.IsFinite(distance))
             {
-                mapped = double3.zero;
                 return false;
             }
 
@@ -2570,7 +2641,30 @@ namespace Omni.Editor.SceneViewLogical
 
             double exponent = Math.Log(distance, 2.0) + curve.Log2ViewScale;
             double scaledDistance = Math.Pow(2.0, Math.Clamp(exponent, -126.0, 126.0));
-            mapped = (mapped / distance) * scaledDistance;
+            double3 scaled = (relative / distance) * scaledDistance;
+            if (!math.all(math.isfinite(scaled)))
+            {
+                return false;
+            }
+
+            bool mappedOk;
+            if (curve.Mode == RadialMode.ThresholdLinearLog)
+            {
+                mappedOk = ScaleProjectionMath.TryMapHybridLinearLog(
+                    scaled, curve.LinearRadius, curve.RadialScale, out mapped);
+            }
+            else
+            {
+                mappedOk = ScaleProjectionMath.TryMapRadialLogarithmic(
+                    scaled, curve.RadialScale, out mapped);
+            }
+
+            if (!mappedOk)
+            {
+                mapped = double3.zero;
+                return false;
+            }
+
             return math.all(math.isfinite(mapped));
         }
 

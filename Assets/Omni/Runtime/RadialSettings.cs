@@ -44,13 +44,17 @@ namespace Omni
             return linearRadius * 0.69314718055994531; // ln2
         }
 
-        /// <summary>View Scale（M。最終的な描画距離に直接掛かる倍率）の既定値です。1で等倍（無変換）。</summary>
+        /// <summary>View Scale（M。カーブへ渡す前の論理距離に掛かる倍率）の既定値です。1で等倍（無変換）。</summary>
         public const double DefaultViewScale = 1.0;
+
+        /// <summary>論理 Far Clip の既定値です。<see cref="RadialCamera.DefaultFarClip"/>と揃えます。</summary>
+        public const double DefaultLogicalFarClip = RadialCamera.DefaultFarClip;
 
         [SerializeField] private RadialMode m_Mode;
         [SerializeField] private double m_RadialScale;
         [SerializeField] private double m_LinearRadius;
         [SerializeField] private double m_ViewScale;
+        [SerializeField] private double m_LogicalFarClip;
 
         /// <summary>
         /// 各パラメータを指定して設定を生成します。無効な値は既定値へ丸められます。
@@ -58,17 +62,20 @@ namespace Omni
         /// <param name="mode">ワープカーブの種類。</param>
         /// <param name="radialScale">正で有限な放射スケールS（描画単位）。</param>
         /// <param name="linearRadius">正で有限な線形半径R（描画単位。ThresholdLinearLogのみ使用）。</param>
-        /// <param name="viewScale">正で有限な、最終的な描画距離に直接掛かる倍率（M）。既定は1。</param>
+        /// <param name="viewScale">正で有限な、カーブへ渡す前の論理距離に掛かる倍率（M）。既定は1。</param>
+        /// <param name="logicalFarClip">正で有限な論理 Far Clip 距離。既定は1e30。</param>
         public RadialSettings(
             RadialMode mode,
             double radialScale,
             double linearRadius,
-            double viewScale = DefaultViewScale)
+            double viewScale = DefaultViewScale,
+            double logicalFarClip = DefaultLogicalFarClip)
         {
             m_Mode = Enum.IsDefined(typeof(RadialMode), mode) ? mode : DefaultMode;
             m_RadialScale = IsPositiveFinite(radialScale) ? radialScale : DefaultRadialScale;
             m_LinearRadius = IsPositiveFinite(linearRadius) ? linearRadius : DefaultLinearRadius;
             m_ViewScale = IsPositiveFinite(viewScale) ? viewScale : DefaultViewScale;
+            m_LogicalFarClip = IsPositiveFinite(logicalFarClip) ? logicalFarClip : DefaultLogicalFarClip;
         }
 
         /// <summary>SceneView Radial編集の既定設定です。</summary>
@@ -87,12 +94,18 @@ namespace Omni
         public double LinearRadius => IsPositiveFinite(m_LinearRadius) ? m_LinearRadius : DefaultLinearRadius;
 
         /// <summary>
-        /// View Scale（M）です。常に正で有限な値を返します。各モードの写像結果（論理メートル
-        /// 基準の描画距離）へ<b>最後に</b>掛かる一様倍率で、S・Rは常に論理メートル
-        /// そのものとして解釈されます（Mの内側で正規化しません。Mを内側へ入れると線形→対数の
-        /// 切り替わる論理距離自体がMに応じてズレてしまうため）。M を大きくすると近傍が M 倍に
-        /// 拡大され、Camera の Near Clip を下げずにミクロな対象を描けます
-        /// （<c>far/near</c> が跳ね上がらないので深度精度が保たれます）。
+        /// View Scale（M）です。常に正で有限な値を返します。各モードのカーブへ渡す
+        /// <b>前</b>の論理距離に掛かる一様倍率で（M-inside）、S・Rは<b>描画単位</b>として
+        /// 解釈されます。したがって線形域から対数域へ移行する論理距離は R/M・S/M となり、
+        /// Mに追従します。M を大きくすると近傍が M 倍に拡大され、Camera の Near Clip を
+        /// 下げずにミクロな対象を描けます（<c>far/near</c> が跳ね上がらないので
+        /// 深度精度が保たれます）。
+        /// <para>
+        /// 外側（カーブの結果へ後掛けし、S・Rを論理メートル固定にする）にしてはいけません。
+        /// 外側だとMを上げても線形域の論理距離が動かないため、極小スケールを見るために
+        /// Mを大きくすると見える範囲が全部線形域へ入り、対数圧縮が一切効かなくなります。
+        /// 詳細は <c>RadialWarp.hlsl</c> の <c>RadialWarp</c> 本体コメントを参照してください。
+        /// </para>
         /// </summary>
         public double ViewScale => IsPositiveFinite(m_ViewScale) ? m_ViewScale : DefaultViewScale;
 
@@ -103,6 +116,22 @@ namespace Omni
         /// オーバーフローし得る場面では、Mそのものではなく必ずこちらを使ってください。
         /// </summary>
         public double Log2ViewScale => Math.Log(this.ViewScale) * InverseNaturalLogOfTwo;
+
+        /// <summary>
+        /// 論理 Far Clip 距離です。常に正で有限な値を返します。
+        /// <para>
+        /// 対数ワープは論理 R〜∞ を有限の描画距離へ畳むため、上限を置かないと「どこまで見えるか」が
+        /// Unity 側の <see cref="Camera.farClipPlane"/> とカリング側のハードコード値という、
+        /// 誰も指定していない値で決まってしまいます。これはその上限を明示するための値で、
+        /// CPUカリング錐台の far と、GPU実クリップ far の要求値の両方に効きます。
+        /// </para>
+        /// <para>
+        /// 既存のシリアライズ済みアセット（Bakeデータや ProjectSettings）にはこのキーが無いため、
+        /// 0以下（＝未設定）は既定値へ丸めます。
+        /// </para>
+        /// </summary>
+        public double LogicalFarClip =>
+            IsPositiveFinite(m_LogicalFarClip) ? m_LogicalFarClip : DefaultLogicalFarClip;
 
         /// <summary>
         /// このモードで「歪みが一切発生しない」半径を返します。
@@ -119,19 +148,29 @@ namespace Omni
         /// <returns>入出力がすべて有限であればtrue。</returns>
         public bool TryMap(double3 relativePosition, out double3 mappedPosition)
         {
-            // 各モードは常に論理メートルそのものの relativePosition を受け取ります
-            // （M-outside。RadialWarp.hlslと同じ扱い）。View Scale（M）は、モード共通の
-            // 写像結果へ最後に一様倍率として掛けます。内側で正規化すると、Mを変えるたびに
-            // 線形→対数の切り替わる論理距離自体がズレてしまいます。
+            mappedPosition = double3.zero;
+
+            // View Scale（M）は各モードのカーブへ渡す<b>前</b>に掛けます（M-inside。
+            // RadialWarp.hlslと同じ扱い）。したがって S/R は描画単位として解釈され、
+            // 線形域から対数域へ移行する論理距離は R/M・S/M とMに追従します。
+            // 外側（curve(d)にMを後掛け）にすると、極小スケールを見るためにMを上げても
+            // 線形域の論理距離が動かず、見える範囲が全部線形域に入って対数圧縮が
+            // 一切効かなくなります（詳細はRadialWarp.hlslのRadialWarp本体コメント）。
+            double3 scaled = relativePosition * ViewScale;
+            if (!IsFinite(scaled))
+            {
+                return false;
+            }
+
             bool ok = Mode switch
             {
                 RadialMode.ThresholdLinearLog => ScaleProjectionMath.TryMapHybridLinearLog(
-                    relativePosition,
+                    scaled,
                     LinearRadius,
                     RadialScale,
                     out mappedPosition),
                 _ => ScaleProjectionMath.TryMapRadialLogarithmic(
-                    relativePosition,
+                    scaled,
                     RadialScale,
                     out mappedPosition),
             };
@@ -142,14 +181,6 @@ namespace Omni
                 return false;
             }
 
-            double3 scaled = mappedPosition * ViewScale;
-            if (!IsFinite(scaled))
-            {
-                mappedPosition = double3.zero;
-                return false;
-            }
-
-            mappedPosition = scaled;
             return true;
         }
 
@@ -164,26 +195,34 @@ namespace Omni
         {
             relativePosition = double3.zero;
 
-            // TryMap が最後に掛けたMを、各モードの逆写像へ渡す前に先に割り戻します。
-            double3 baseMapped = mappedPosition / ViewScale;
-            if (!IsFinite(baseMapped))
+            // TryMap はカーブへ渡す前にMを掛けているので、逆写像はカーブを戻してから
+            // Mを割ります（TryMapと逆の順序）。
+            double3 scaled;
+            bool ok;
+            if (Mode == RadialMode.ThresholdLinearLog)
+            {
+                ok = ScaleProjectionMath.TryUnmapHybridLinearLog(
+                    mappedPosition, LinearRadius, RadialScale, out scaled);
+            }
+            else
+            {
+                ok = ScaleProjectionMath.TryUnmapRadialLogarithmic(
+                    mappedPosition, RadialScale, out scaled);
+            }
+
+            if (!ok)
             {
                 return false;
             }
 
-            switch (Mode)
+            double3 candidate = scaled / ViewScale;
+            if (!IsFinite(candidate))
             {
-                case RadialMode.ThresholdLinearLog:
-                    return ScaleProjectionMath.TryUnmapHybridLinearLog(
-                        baseMapped,
-                        LinearRadius,
-                        RadialScale,
-                        out relativePosition);
-
-                default:
-                    return ScaleProjectionMath.TryUnmapRadialLogarithmic(
-                        baseMapped, RadialScale, out relativePosition);
+                return false;
             }
+
+            relativePosition = candidate;
+            return true;
         }
 
         /// <summary>
@@ -307,8 +346,9 @@ namespace Omni
 
             if (distance <= 0.0)
             {
-                // 原点極限。Mは写像結果へ最後に掛かる（M-outside）ため、どのモードでも
-                // ViewScale（M）がそのまま掛かる。その上で SmoothLinearLog は 1/ln2、
+                // 原点極限。Mはカーブへ渡す前に掛かる（M-inside）が、どちらのカーブも
+                // 原点近傍では線形（curve(x)≈x または x/ln2）なので、結果として
+                // ViewScale（M）がそのまま倍率に現れる。その上で SmoothLinearLog は 1/ln2、
                 // ThresholdLinearLog は 1（線形域）で、どちらも原点極限が定義できる。
                 scaleFactor =
                     (Mode == RadialMode.SmoothLinearLog ? InverseNaturalLogOfTwo : 1.0) * ViewScale;
@@ -350,31 +390,16 @@ namespace Omni
             driver.octaveStep = (float)RadialScale;
             driver.linearRadius = (float)LinearRadius;
 
-            // 同じ理由でViewScaleの自動導出（Fractional Bits由来）も解除します。
-            driver.viewScaleMode = ViewScaleMode.Manual;
-
-            // RadialCamera側はMではなくその逆数（nearClipScale）で保持するため、ここで反転します。
-            // ViewScale（M）はFractional Bits由来だと2^173級になり得るため、floatへ直接
-            // castするとInfinityになり得ます（禁止事項）。ここはEditor用のドライバへの転写に
-            // 限った経路（実際の描画精度には影響しない）なので、有限なfloat域へ安全にクランプ
-            // してから書き込みます（Mが極端に大きい場合は逆数が極小になり、下限側でクランプされます）。
-            driver.nearClipScale = ToSafeFloat(1.0 / ViewScale);
+            // RadialCamera側は M ではなく論理 Near Clip 距離で保持します（M = renderNear / nearClip）。
+            // 描画側の Near Clip はドライバに付いた Camera の値なので、そこから逆算します。
+            // Camera が無い場合は M=1 相当（nearClip = 既定値）にしておきます。
+            double renderNear = driver.TryGetComponent(out Camera camera) && camera.nearClipPlane > 0f
+                ? camera.nearClipPlane
+                : RadialCamera.DefaultNearClip;
+            double logicalNear = renderNear / ViewScale;
+            driver.nearClip = IsPositiveFinite(logicalNear) ? logicalNear : RadialCamera.DefaultNearClip;
+            driver.farClip = LogicalFarClip;
             return true;
-        }
-
-        /// <summary>
-        /// doubleをfloatへ安全に変換します。NaNはM=1相当へ、有限範囲を超える値は
-        /// float表現域の端へクランプします（Infinityを生みません）。
-        /// </summary>
-        private static float ToSafeFloat(double value)
-        {
-            if (double.IsNaN(value))
-            {
-                return (float)DefaultViewScale;
-            }
-
-            double clamped = Math.Clamp(value, RadialCamera.MinimumPositive, (double)float.MaxValue);
-            return (float)clamped;
         }
 
         /// <summary>
@@ -394,7 +419,8 @@ namespace Omni
                 driver.mode,
                 driver.EffectiveRadialScale,
                 driver.linearRadius,
-                driver.EffectiveViewScale);
+                driver.EffectiveViewScale,
+                driver.EffectiveFarClip);
         }
 
         /// <inheritdoc />
@@ -403,7 +429,8 @@ namespace Omni
             return Mode == other.Mode &&
                 RadialScale.Equals(other.RadialScale) &&
                 LinearRadius.Equals(other.LinearRadius) &&
-                ViewScale.Equals(other.ViewScale);
+                ViewScale.Equals(other.ViewScale) &&
+                LogicalFarClip.Equals(other.LogicalFarClip);
         }
 
         /// <inheritdoc />
@@ -415,7 +442,7 @@ namespace Omni
         /// <inheritdoc />
         public override int GetHashCode()
         {
-            return HashCode.Combine(Mode, RadialScale, LinearRadius, ViewScale);
+            return HashCode.Combine(Mode, RadialScale, LinearRadius, ViewScale, LogicalFarClip);
         }
 
         /// <inheritdoc />

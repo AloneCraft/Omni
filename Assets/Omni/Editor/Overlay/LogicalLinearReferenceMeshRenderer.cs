@@ -683,7 +683,7 @@ namespace Omni.Editor.Overlay
             }
 
             SceneViewLogicalRenderContext context =
-                SceneViewLogicalViewportController.ResolveRenderContext(sceneView.camera);
+                SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
             if (!context.TryGetLogicalCameraPosition(
                     sceneView.camera.transform, out LogicalPosition3 cameraPosition) ||
                 !LogicalPosition3.TryDifference(

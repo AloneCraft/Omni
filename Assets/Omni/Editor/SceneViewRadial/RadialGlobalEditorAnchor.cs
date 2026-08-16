@@ -1,4 +1,5 @@
 using Omni;
+using Omni.Editor.State;
 using ScaleSpace;
 using UnityEditor;
 using UnityEngine;
@@ -41,14 +42,27 @@ namespace Omni.Editor.SceneViewRadial
             s_AnchorObject.transform.position = worldPosition;
 
             // 実際に描画中のSceneViewカメラのNear Clipへ同期する。未同期のままだとUnity既定値
-            // （0.1）のまま固定され、ViewScaleMode.NearClipRelativeがアンカー自身のCameraを
-            // 参照した場合に誤った値を返す（RadialGlobalEditorDriver.ResolveDriver参照）。
+            // （0.1）のまま固定される。
+            //
+            // これは ApplyTo より前に行う必要がある。View Scale (M) は
+            // Camera.nearClipPlane / RadialCamera.nearClip で決まり、ApplyTo は設定の M から
+            // 逆算して nearClip を書くため、分子である Near Clip が古いままだと
+            // SceneView の実際の描画と食い違う M が焼き付く。
             if (s_Driver.TryGetComponent(out Camera camera) && camera.nearClipPlane != nearClipPlane)
             {
                 camera.nearClipPlane = nearClipPlane;
             }
 
             settings.ApplyTo(s_Driver);
+
+            // Scene View自身が中心のときのNear/Farは、借りてきたカーブ（Mode/Scale/Radius）とは
+            // 独立に、Omniオーバーレイでユーザーが調整する専用の値を正本にする。ApplyToが
+            // ViewScaleから逆算したnearClipや、カーブ由来のfarClipをここで明示的に上書きする。
+            // RadialCamera.EffectiveNearClip/EffectiveFarClipが非正・非有限値を
+            // DefaultNearClip/DefaultFarClipへ丸めるため、ここでの追加検証は不要。
+            s_Driver.nearClip = OmniEditorSettings.instance.RadialLogicalNearClip;
+            s_Driver.farClip = OmniEditorSettings.instance.RadialLogicalFarClip;
+
             return s_Driver;
         }
 

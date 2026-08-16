@@ -11,8 +11,17 @@ namespace ScaleSpace.Render
     internal static class RadialObserverCulling
     {
         // Observerの逆写像が極端に広がった場合でも、float行列が退化しない範囲に留めます。
-        // 通常のOmniシーンの座標範囲を十分に包み、失敗時はこの範囲を使うfail-openへ倒します。
-        internal const float MaxCullingExtent = 1.0e12f;
+        //
+        // これは「どこまで見せるか」を決める値ではありません。到達距離の意図は
+        // RadialCamera.farClip（論理 Far Clip）が持ち、この定数はその要求を
+        // BuildBoxCullingMatrix が float32 で表現できる範囲へ収めるための最終防波堤です。
+        // BuildBoxCullingMatrixが作る仮想カメラは中心からextentだけ離れます。UnityのRenderer
+        // ソートはその距離をfloatで二乗するため、行列要素が有限でもextentがsqrt(float.MaxValue)
+        // 級を超えるとdistanceForSortがInfinityになります。巨大Renderer本体は
+        // RadialGlobalRenderSystemがワープ後の有限な代理Boundsへ置き換えるため、この物理錐台は
+        // 1e18まであれば十分です。論理FarはRadialCamera側で1e30以上を保持できます。
+        // 失敗時はこの範囲を使うfail-openへ倒します。
+        internal const float MaxCullingExtent = 1.0e18f;
 
         // 逆写像した球を丸め誤差やカメラ投影の境界差から保護する安全マージンです。
         internal const float SafetyMarginFactor = 1.05f;
@@ -130,9 +139,12 @@ namespace ScaleSpace.Render
                 return false;
             }
 
+            // 到達距離の上限は論理 Far Clip です。MaxCullingExtent はその上に重ねる
+            // float32 の安全上限で、意図を表す値ではありません（定数のコメント参照）。
+            double logicalFar = RadialSettings.FromDriver(driver).LogicalFarClip;
             double extentCandidate = Math.Max(
                 MinimumCullingExtent,
-                maximumSourceDistance * SafetyMarginFactor);
+                Math.Min(maximumSourceDistance, logicalFar) * SafetyMarginFactor);
             float extent = (float)Math.Min(extentCandidate, MaxCullingExtent);
             if (!IsFinite(extent) || extent < MinimumCullingExtent)
             {

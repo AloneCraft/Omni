@@ -87,6 +87,22 @@ namespace ScaleSpace.Render
 
         private static readonly Dictionary<Camera, CameraMotionState> s_CameraMotion = new();
 
+        private readonly struct CameraSortState
+        {
+            internal readonly OpaqueSortMode OpaqueSortMode;
+            internal readonly TransparencySortMode TransparencySortMode;
+            internal readonly Vector3 TransparencySortAxis;
+
+            internal CameraSortState(Camera camera)
+            {
+                this.OpaqueSortMode=camera.opaqueSortMode;
+                this.TransparencySortMode=camera.transparencySortMode;
+                this.TransparencySortAxis=camera.transparencySortAxis;
+            }
+        }
+
+        private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
+
         /// <summary>
         /// Float Origin のリベースで世界が平行移動したことを通知します。
         /// <para>
@@ -132,6 +148,7 @@ namespace ScaleSpace.Render
         private static readonly List<Renderer> s_LogicalNonRadialTargets = new();
         private static readonly List<Terrain> s_LogicalNonRadialTerrainTargets = new();
         private static readonly List<Renderer> s_CameraHiddenLogicalRenderers = new();
+        private static readonly HashSet<Renderer> s_CameraBoundsOverridden=new();
         private static readonly List<(Terrain Terrain, bool Heightmap, bool Foliage)>
             s_CameraHiddenLogicalTerrains = new();
         private static readonly List<(Terrain Terrain, bool Foliage)> s_CameraTerrainFoliage = new();
@@ -451,6 +468,8 @@ namespace ScaleSpace.Render
         /// <summary>収集済み対象を破棄します（テスト用）。</summary>
         public static void ClearAll()
         {
+            RestoreCameraScopedBounds();
+            RestoreAllCameraSortModes();
             RestoreRuntimeMaterialInstances();
             RadialCullingSystem.ClearAll();
             RadialFarFieldCache.ClearAll();
@@ -534,9 +553,13 @@ namespace ScaleSpace.Render
             // 2026-08-01 に TerminalScene で約 120 箇所がダングリングした事故と同じ形です。
             // 特に sceneSaving が重要で、これがあれば「クローン参照がディスクに書かれる」
             // ことが原理的になくなります。
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreCameraScopedBounds;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreAllCameraSortModes;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreRuntimeMaterialInstances;
             UnityEditor.SceneManagement.EditorSceneManager.sceneSaving += OnSceneSaving;
             UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            UnityEditor.EditorApplication.quitting += RestoreCameraScopedBounds;
+            UnityEditor.EditorApplication.quitting += RestoreAllCameraSortModes;
             UnityEditor.EditorApplication.quitting += RestoreRuntimeMaterialInstances;
 #endif
             s_Subscribed = true;
@@ -546,13 +569,17 @@ namespace ScaleSpace.Render
 #if UNITY_EDITOR
         private static void OnSceneSaving(UnityEngine.SceneManagement.Scene scene, string path)
         {
+            RestoreCameraScopedBounds();
             RestoreRuntimeMaterialInstances();
         }
 
         private static void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange change)
         {
             if (change == UnityEditor.PlayModeStateChange.ExitingEditMode)
+            {
+                RestoreCameraScopedBounds();
                 RestoreRuntimeMaterialInstances();
+            }
         }
 #endif
 
@@ -577,6 +604,7 @@ namespace ScaleSpace.Render
         // internal なのは、収集条件だけを実描画なしで検証できるようにするためです（テストの接合点）。
         internal static void RefreshTargets()
         {
+            RestoreCameraScopedBounds();
             s_Dirty = false;
             s_Targets.Clear();
             s_TerrainTargets.Clear();
@@ -818,6 +846,8 @@ namespace ScaleSpace.Render
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
             RestoreCameraScopedVisibility();
+            RestoreCameraScopedBounds();
+            RestoreSafeSortMode(camera);
             if (camera == null ||
                 camera.cameraType == CameraType.Preview ||
                 camera.cameraType == CameraType.Reflection)
@@ -876,6 +906,10 @@ namespace ScaleSpace.Render
             // Editor Scene View専用の別システム（Omni.Editor アセンブリ）で提供され、この
             // Runtime経路には接続しないため、ここでは常に恒等として扱います。
             bool identity = !WarpEnabled || !source.HasDriver || camera.orthographic;
+            if (!identity||logicalContext.IsActive)
+            {
+                ApplySafeSortMode(camera);
+            }
 
             WarpParameters parameters;
             if (identity)
@@ -913,7 +947,7 @@ namespace ScaleSpace.Render
                 if (source.ApplyCullingMatrixOverride && centersAligned)
                 {
                     UpdateCullingMatrix(camera, driver);
-                    UpdateFarClipOverride(camera);
+                    UpdateFarClipOverride(camera,driver);
                 }
                 else if (source.ApplyConservativeObserverCulling)
                 {
@@ -922,7 +956,7 @@ namespace ScaleSpace.Render
                     if (centersAligned)
                     {
                         UpdateCullingMatrix(camera, driver);
-                        UpdateFarClipOverride(camera);
+                        UpdateFarClipOverride(camera,driver);
                     }
                     else
                     {
@@ -1024,6 +1058,9 @@ namespace ScaleSpace.Render
                 }
 
                 EnsureRuntimeMaterialInstances(r);
+
+                ApplyCameraScopedSortBounds(
+                    camera,source,in logicalContext,r);
 
                 // 遠景キャッシュ: ベイクで「カメラが無効化半径δmax動くまで結果はほぼ不変」と
                 // 判定された静的Rendererは、まだδmax以内ならMPB更新そのものを省略する。
@@ -1373,7 +1410,12 @@ namespace ScaleSpace.Render
         private static void OnEndCameraRendering(
             ScriptableRenderContext context, Camera camera)
         {
+            // Renderer.boundsはこの後にUnityが実行するScene Viewの選択・Gizmo等でも参照されます。
+            // ここで戻すと巨大Transformが再びネイティブソートへ入り、distanceForSortがInfinityに
+            // なります。次のOnBeginCameraRendering冒頭で必ず復元してから、そのカメラに必要な
+            // Boundsを再適用するため、カメラ間の状態は混ざりません。
             RestoreCameraScopedVisibility();
+            RestoreSafeSortMode(camera);
 
             // 通常のRadialワープ（cullingMatrix / projectionMatrix の上書き）は、次に
             // OnBeginCameraRenderingが発火するまで上書きされたままになる設計です。Game
@@ -1428,6 +1470,163 @@ namespace ScaleSpace.Render
             }
 
             s_CameraTerrainFoliage.Clear();
+        }
+
+        /// <summary>
+        /// UnityのRendererソートで距離計算がオーバーフローする巨大Transformだけ、
+        /// 描画中カメラを中心とした有限な代理Boundsへ切り替えます。
+        /// </summary>
+        /// <remarks>
+        /// 頂点位置はMaterialPropertyBlockのRadialTransformからGPUへ渡すため、
+        /// このBoundsはCPUカリングとソートだけに使われ、球本体の論理位置・大きさは変えません。
+        /// </remarks>
+        private static void ApplyCameraScopedSortBounds(
+            Camera camera,in RadialWarpSource source,
+            in SceneViewLogicalRenderContext logicalContext,Renderer renderer)
+        {
+            if (camera==null||renderer==null||RequiresDedicatedWorldSpaceConversion(renderer)||
+                !TryGetLocalMeshBounds(renderer,out Bounds localBounds)||
+                !TryCreateCameraScopedRadialTransform(
+                    camera,source,in logicalContext,renderer.transform,out RadialTransform radialTransform)||
+                !TryBuildSafeSortBounds(
+                    camera,in radialTransform,in localBounds,out Bounds safeBounds))
+            {
+                return;
+            }
+
+            renderer.bounds=safeBounds;
+            s_CameraBoundsOverridden.Add(renderer);
+        }
+
+        /// <summary>
+        /// 巨大な論理Renderer用に、Unityネイティブのソート距離が有限となる代理Boundsを作ります。
+        /// 通常のfloat安全域に収まるRendererではfalseを返し、標準Boundsを維持します。
+        /// </summary>
+        internal static bool TryBuildSafeSortBounds(
+            Camera camera,in RadialTransform radialTransform,in Bounds localBounds,out Bounds safeBounds)
+        {
+            safeBounds=default;
+            if (camera==null||!IsFinite(camera.transform.position)||
+                !IsFinite(localBounds.center)||!IsFinite(localBounds.extents))
+            {
+                return false;
+            }
+
+            double positionScale=Math.Pow(2.0,radialTransform.RelativePositionExponent);
+            double basisScale=Math.Pow(2.0,radialTransform.BasisExponent);
+            if (!double.IsFinite(positionScale)||!double.IsFinite(basisScale))
+            {
+                return false;
+            }
+
+            Vector3 relative=radialTransform.RelativePositionMantissa;
+            Vector4 row0=radialTransform.BasisRow0;
+            Vector4 row1=radialTransform.BasisRow1;
+            Vector4 row2=radialTransform.BasisRow2;
+            Vector3 center=localBounds.center;
+            Vector3 extents=localBounds.extents;
+
+            double centerX=relative.x*positionScale+
+                (row0.x*center.x+row0.y*center.y+row0.z*center.z)*basisScale;
+            double centerY=relative.y*positionScale+
+                (row1.x*center.x+row1.y*center.y+row1.z*center.z)*basisScale;
+            double centerZ=relative.z*positionScale+
+                (row2.x*center.x+row2.y*center.y+row2.z*center.z)*basisScale;
+            double maximumX=Math.Abs(centerX)+
+                (Math.Abs(row0.x)*extents.x+Math.Abs(row0.y)*extents.y+
+                 Math.Abs(row0.z)*extents.z)*basisScale;
+            double maximumY=Math.Abs(centerY)+
+                (Math.Abs(row1.x)*extents.x+Math.Abs(row1.y)*extents.y+
+                 Math.Abs(row1.z)*extents.z)*basisScale;
+            double maximumZ=Math.Abs(centerZ)+
+                (Math.Abs(row2.x)*extents.x+Math.Abs(row2.y)*extents.y+
+                 Math.Abs(row2.z)*extents.z)*basisScale;
+            double maximumComponent=Math.Max(maximumX,Math.Max(maximumY,maximumZ));
+            if (!double.IsFinite(maximumComponent)||maximumComponent<=MaxSafeSortComponent)
+            {
+                return false;
+            }
+
+            safeBounds=new Bounds(
+                camera.transform.position,Vector3.one*(MaxFarClipPlane*2.0f));
+            return IsFinite(safeBounds.center)&&IsFinite(safeBounds.extents)&&
+                float.IsFinite(safeBounds.extents.sqrMagnitude);
+        }
+
+        private static bool TryGetLocalMeshBounds(Renderer renderer,out Bounds localBounds)
+        {
+            localBounds=default;
+            if (renderer is MeshRenderer&&renderer.TryGetComponent(out MeshFilter filter)&&
+                filter.sharedMesh!=null)
+            {
+                localBounds=filter.sharedMesh.bounds;
+                return true;
+            }
+
+            if (renderer is SkinnedMeshRenderer skinned&&skinned.sharedMesh!=null)
+            {
+                localBounds=skinned.sharedMesh.bounds;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static void RestoreCameraScopedBounds()
+        {
+            foreach (Renderer renderer in s_CameraBoundsOverridden)
+            {
+                if (renderer!=null)
+                {
+                    renderer.ResetBounds();
+                }
+            }
+
+            s_CameraBoundsOverridden.Clear();
+        }
+
+        /// <summary>
+        /// Radial描画ではワープ前の巨大Transform距離によるソートを避けます。
+        /// 不透明は距離順を使わず、透明は距離二乗ではなく前方軸への射影を使います。
+        /// </summary>
+        internal static void ApplySafeSortMode(Camera camera)
+        {
+            if (camera==null||s_CameraSortStates.ContainsKey(camera))
+            {
+                return;
+            }
+
+            s_CameraSortStates.Add(camera,new CameraSortState(camera));
+            camera.opaqueSortMode=OpaqueSortMode.NoDistanceSort;
+            camera.transparencySortMode=TransparencySortMode.CustomAxis;
+            camera.transparencySortAxis=camera.transform.forward;
+        }
+
+        /// <summary>描画前に退避したカメラの標準ソート設定を復元します。</summary>
+        internal static void RestoreSafeSortMode(Camera camera)
+        {
+            if (camera==null||!s_CameraSortStates.Remove(camera,out CameraSortState state))
+            {
+                return;
+            }
+
+            camera.opaqueSortMode=state.OpaqueSortMode;
+            camera.transparencySortMode=state.TransparencySortMode;
+            camera.transparencySortAxis=state.TransparencySortAxis;
+        }
+
+        private static void RestoreAllCameraSortModes()
+        {
+            if (s_CameraSortStates.Count==0)
+            {
+                return;
+            }
+
+            var cameras=new List<Camera>(s_CameraSortStates.Keys);
+            for (int i=0;i<cameras.Count;i++)
+            {
+                RestoreSafeSortMode(cameras[i]);
+            }
         }
 
         /// <summary>
@@ -1521,24 +1720,8 @@ namespace ScaleSpace.Render
                 return;
             }
 
-            bool created;
-            RadialTransform radialTransform;
-            if (logicalContext.IsActive &&
-                logicalContext.TryGetLogicalCameraPosition(
-                    camera.transform, out LogicalPosition3 logicalCameraPosition))
-            {
-                created = RadialTransform.TryCreate(
-                    logicalCameraPosition, camera.transform.position, target, out radialTransform);
-            }
-            else
-            {
-                Transform radialCenter = source.HasDriver && source.Driver != null
-                    ? source.Driver.transform
-                    : camera.transform;
-                created = RadialTransform.TryCreate(radialCenter, target, out radialTransform);
-            }
-
-            if (created)
+            if (TryCreateCameraScopedRadialTransform(
+                    camera,source,in logicalContext,target,out RadialTransform radialTransform))
             {
                 WriteRadialTransformParameters(block, in radialTransform);
                 WriteRigidAnchorParameters(
@@ -1548,6 +1731,34 @@ namespace ScaleSpace.Render
             {
                 ClearRadialTransformParameters(block);
             }
+        }
+
+        private static bool TryCreateCameraScopedRadialTransform(
+            Camera camera,in RadialWarpSource source,
+            in SceneViewLogicalRenderContext logicalContext,Transform target,
+            out RadialTransform radialTransform)
+        {
+            radialTransform=default;
+            if (camera==null||target==null)
+            {
+                return false;
+            }
+
+            if (logicalContext.IsActive&&
+                logicalContext.TryGetLogicalCameraPosition(
+                    camera.transform,out LogicalPosition3 logicalCameraPosition))
+            {
+                return RadialTransform.TryCreate(
+                    logicalCameraPosition,camera.transform.position,target,out radialTransform);
+            }
+
+            Transform radialCenter=camera.transform;
+            if (source.HasDriver&&source.Driver!=null)
+            {
+                radialCenter=source.Driver.transform;
+            }
+
+            return RadialTransform.TryCreate(radialCenter,target,out radialTransform);
         }
 
         /// <summary>
@@ -1658,6 +1869,11 @@ namespace ScaleSpace.Render
                 float.IsFinite(value.z) && float.IsFinite(value.w);
         }
 
+        private static bool IsFinite(Vector3 value)
+        {
+            return float.IsFinite(value.x)&&float.IsFinite(value.y)&&float.IsFinite(value.z);
+        }
+
         /// <summary>MPBから一時RadialTransformの使用フラグを解除します。</summary>
         /// <remarks>
         /// 剛体アンカーは<c>_RadialGlobal_RadialTransform*</c>のサブモードなので、ここで
@@ -1754,6 +1970,15 @@ namespace ScaleSpace.Render
         // 壊れない範囲に留めるための最終防波堤（放射カーブの理論上限である1e12は使わない）。
         private const float MaxFarClipPlane = 1_000_000f;
 
+        // Vector3の距離計算は各成分をfloatで二乗するため、sqrt(float.MaxValue)より
+        // 十分手前で代理Boundsへ切り替えます。これを超える実TransformはGPUの
+        // RadialTransformだけを正本とし、Unityネイティブのソートへ直接渡しません。
+        private const double MaxSafeSortComponent=1.0e18;
+
+        // cullingMatrixへ渡す物理FarのUnityソート安全上限です。巨大Rendererはワープ後の
+        // 代理Boundsを使うため、この値は論理Farを制限しません。
+        private const double MaxCullingFarClip=1.0e18;
+
         /// <summary>
         /// カリング専用の錐台を、ワープ後ではなく<b>実距離</b>の範囲で与えます。
         /// <para>
@@ -1842,6 +2067,7 @@ namespace ScaleSpace.Render
             }
 
             RadialSettings settings = RadialSettings.FromDriver(driver);
+            double logicalFar=settings.LogicalFarClip;
 
             if (!settings.TryUnmapDistance(camera.nearClipPlane, out double cullNear) ||
                 !settings.TryUnmapDistance(camera.farClipPlane, out double cullFar))
@@ -1849,7 +2075,7 @@ namespace ScaleSpace.Render
                 // 逆写像できない設定では、取りこぼしを避けるため
                 // 実質カリング無しの広い錐台にします。
                 cullNear = 1.0e-9;
-                cullFar = 1.0e12;
+                cullFar=logicalFar;
             }
             else
             {
@@ -1859,7 +2085,8 @@ namespace ScaleSpace.Render
 
             // 極端な値で錐台が退化しないようクランプします。
             cullNear = System.Math.Clamp(cullNear, 1.0e-9, 1.0e9);
-            cullFar = System.Math.Clamp(cullFar, cullNear * 1.001, 1.0e12);
+            cullFar=System.Math.Clamp(
+                cullFar,cullNear*1.001,System.Math.Min(logicalFar,MaxCullingFarClip));
 
             camera.cullingMatrix =
                 Matrix4x4.Perspective(
@@ -1949,7 +2176,7 @@ namespace ScaleSpace.Render
         /// 表示値も変化しません。<see cref="Camera.ResetProjectionMatrix()"/>でUnity標準の自動計算へ戻せます。
         /// </para>
         /// </summary>
-        private static void UpdateFarClipOverride(Camera camera)
+        private static void UpdateFarClipOverride(Camera camera,RadialCamera driver)
         {
             if (camera.orthographic)
             {
@@ -1959,18 +2186,22 @@ namespace ScaleSpace.Render
 
             EnsureTargetsCollected();
 
-            if (!s_HasUnityBounds)
+            float neededFar=0f;
+            if (s_HasUnityBounds)
             {
-                RestoreFarClipOverride(camera);
-                return;
+                Vector3 pos=camera.transform.position;
+                neededFar=Mathf.Max(
+                    neededFar,
+                    (Vector3.Distance(pos,s_UnityBounds.center)+s_UnityBounds.extents.magnitude)*
+                    FarClipMarginFactor);
             }
 
-            Vector3 pos = camera.transform.position;
-            float neededFar =
-                (Vector3.Distance(pos, s_UnityBounds.center) + s_UnityBounds.extents.magnitude) *
-                FarClipMarginFactor;
+            if (TryGetRadialFarRequirement(driver,out float radialNeededFar))
+            {
+                neededFar=Mathf.Max(neededFar,radialNeededFar);
+            }
 
-            if (float.IsNaN(neededFar) || float.IsInfinity(neededFar))
+            if (neededFar<=0f||float.IsNaN(neededFar)||float.IsInfinity(neededFar))
             {
                 RestoreFarClipOverride(camera);
                 return;
@@ -1985,7 +2216,7 @@ namespace ScaleSpace.Render
 
             if (newFar <= far)
             {
-                // 非Radialコンテンツが既存のfar clip plane内に収まっている。拡張不要。
+                // 対象が既存のfar clip plane内に収まっている。拡張不要。
                 RestoreFarClipOverride(camera);
                 return;
             }
@@ -1993,6 +2224,31 @@ namespace ScaleSpace.Render
             camera.projectionMatrix =
                 Matrix4x4.Perspective(camera.fieldOfView, camera.aspect, camera.nearClipPlane, newFar);
             s_ProjectionOverridden.Add(camera);
+        }
+
+        /// <summary>論理Far Clipを描画空間へ写した実クリップfar要求を返します。</summary>
+        public static bool TryGetRadialFarRequirement(RadialCamera driver,out float neededFar)
+        {
+            neededFar=0f;
+            if (driver==null||!driver.enabled)
+            {
+                return false;
+            }
+
+            RadialSettings settings=RadialSettings.FromDriver(driver);
+            if (!settings.TryMapDistance(settings.LogicalFarClip,out double mappedFar))
+            {
+                return false;
+            }
+
+            double candidate=mappedFar*FarClipMarginFactor;
+            if (!double.IsFinite(candidate)||candidate<=0.0)
+            {
+                return false;
+            }
+
+            neededFar=(float)System.Math.Min(candidate,MaxFarClipPlane);
+            return true;
         }
 
         /// <summary>実投影行列の拡張を解除し、Unity標準の自動計算へ戻します。</summary>

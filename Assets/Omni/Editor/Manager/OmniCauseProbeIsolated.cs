@@ -128,7 +128,7 @@ namespace Omni.Editor.Manager
                     radialCamera.mode = mode.Value;
                     radialCamera.octaveStep = octaveStep;
                     radialCamera.linearRadius = linearRadius;
-                    radialCamera.nearClipScale = 1f;
+                    radialCamera.SetIdentityViewScale();
                     radialCamera.autoRadialScale = false;
                 }
                 else
