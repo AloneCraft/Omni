@@ -261,7 +261,7 @@ namespace Omni.Editor.SceneViewLogical
 
             bool radial = mode == SceneViewWarpMode.Radial && state != null;
             RadialSettings curve = radial
-                ? LogicalWarpCameraSelection.ResolveSceneViewCurve(state)
+                ? LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state)
                 : RadialSettings.Default;
             SceneViewLogicalRenderContext context = radial
                 ? SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera)
@@ -272,7 +272,8 @@ namespace Omni.Editor.SceneViewLogical
             // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
             Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
             LogicalPosition3 radialCameraPosition = LogicalPosition3.Zero;
-            if (radial && !TryResolveRadialCameraPosition(sceneView, context, out radialCameraPosition))
+            if (radial && !TryResolveRadialCameraPosition(
+                    sceneView,state,context,out radialCameraPosition))
             {
                 return;
             }
@@ -973,7 +974,8 @@ namespace Omni.Editor.SceneViewLogical
             Vector3[] displayCorners = new Vector3[8];
             if (radial)
             {
-                if (!TryResolveRadialCameraPosition(sceneView, context, out LogicalPosition3 cameraPosition))
+                if (!TryResolveRadialCameraPosition(
+                        sceneView,state,context,out LogicalPosition3 cameraPosition))
                 {
                     return;
                 }
@@ -1261,7 +1263,8 @@ namespace Omni.Editor.SceneViewLogical
                 return;
             }
 
-            if (!TryResolveRadialCameraPosition(sceneView, context, out LogicalPosition3 cameraPosition) ||
+            if (!TryResolveRadialCameraPosition(
+                    sceneView,null,context,out LogicalPosition3 cameraPosition) ||
                 !TryCreateLogicalPosition(logicalA, out LogicalPosition3 start) ||
                 !TryCreateLogicalPosition(logicalB, out LogicalPosition3 end))
             {
@@ -1442,17 +1445,12 @@ namespace Omni.Editor.SceneViewLogical
         }
         internal static bool TryResolveRadialCameraPosition(
             SceneView sceneView,
+            OmniViewState state,
             in SceneViewLogicalRenderContext context,
             out LogicalPosition3 cameraPosition)
         {
-            if (context.TryGetLogicalCameraPosition(sceneView.camera.transform, out cameraPosition))
-            {
-                return true;
-            }
-
-            Vector3 unity = sceneView.camera.transform.position;
-            return TryCreateLogicalPosition(LogicalFloatOrigin.UnityToLogical(
-                new double3(unity.x, unity.y, unity.z)), out cameraPosition);
+            return LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                state,sceneView,in context,out cameraPosition);
         }
 
         /// <summary>論理固定小数点をScene Viewカメラ相対のdouble精度で投影します。</summary>

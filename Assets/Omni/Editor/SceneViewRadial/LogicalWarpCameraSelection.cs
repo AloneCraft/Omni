@@ -1,6 +1,12 @@
 using System.Collections.Generic;
+using Omni;
+using Omni.Core;
+using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using ScaleSpace;
+using ScaleSpace.Render;
+using Unity.Mathematics;
+using UnityEditor;
 using UnityEngine;
 
 namespace Omni.Editor.SceneViewRadial
@@ -182,6 +188,89 @@ namespace Omni.Editor.SceneViewRadial
             }
 
             return OmniEditorSettings.instance.DefaultRadialSettings;
+        }
+
+        /// <summary>
+        /// Scene Viewが実際に使うRadial中心を解決します。
+        /// 基準カメラ選択時はそのLogical位置を優先し、未装備時はFloat Origin込みの
+        /// Unity位置へフォールバックします。基準カメラ未選択時だけ凍結コンテキストを使います。
+        /// </summary>
+        public static bool TryResolveEffectiveRadialCenter(
+            OmniViewState state,
+            SceneView sceneView,
+            in SceneViewLogicalRenderContext context,
+            out LogicalPosition3 center)
+        {
+            center=LogicalPosition3.Zero;
+            Camera selected=Resolve(state);
+            if(selected!=null)
+            {
+                if(selected.TryGetComponent(out LogicalTransform logical)&&
+                    logical.TryGetWorldLogicalExact(
+                        out center,out LogicalQuaternion _,out LogicalScalar _))
+                {
+                    return true;
+                }
+
+                Vector3 unityPosition=selected.transform.position;
+                return TryCreateLogicalPosition(
+                    LogicalFloatOrigin.UnityToLogical(new double3(
+                        unityPosition.x,unityPosition.y,unityPosition.z)),out center);
+            }
+
+            if(sceneView==null||sceneView.camera==null)
+            {
+                return false;
+            }
+
+            if(context.TryGetLogicalCameraPosition(
+                    sceneView.camera.transform,out center))
+            {
+                return true;
+            }
+
+            Vector3 fallback=sceneView.camera.transform.position;
+            return TryCreateLogicalPosition(
+                LogicalFloatOrigin.UnityToLogical(new double3(
+                    fallback.x,fallback.y,fallback.z)),out center);
+        }
+
+        /// <summary>Scene Viewの実効Radialカーブを基準カメラと同じ設定で返します。</summary>
+        public static RadialSettings ResolveEffectiveRadialCurve(OmniViewState state)
+        {
+            Camera selected=Resolve(state);
+            if(selected!=null&&selected.TryGetComponent(out RadialCamera driver)&&driver.enabled)
+            {
+                return RadialSettings.FromDriver(driver);
+            }
+
+            if(state!=null&&state.UseGameCameraAsWarpCenter)
+            {
+                return OmniEditorSettings.instance.DefaultRadialSettings;
+            }
+
+            RadialCamera anchor=RadialGlobalEditorAnchor.Current;
+            if(anchor!=null)
+            {
+                return RadialSettings.FromDriver(anchor);
+            }
+
+            return ResolveSceneViewCurve(state);
+        }
+
+        private static bool TryCreateLogicalPosition(
+            double3 value,out LogicalPosition3 position)
+        {
+            position=LogicalPosition3.Zero;
+            if(!LogicalScalar.TryFromDouble(value.x,out LogicalScalar x)||
+                !LogicalScalar.TryFromDouble(value.y,out LogicalScalar y)||
+                !LogicalScalar.TryFromDouble(value.z,out LogicalScalar z))
+            {
+                return false;
+            }
+
+            position=new LogicalPosition3(new LogicalVector3(x,y,z));
+            return true;
         }
 
         /// <summary>現在の選択に対応する、<see cref="BuildChoices"/>が返した並びの中の添字を返します。</summary>

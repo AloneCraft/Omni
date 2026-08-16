@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
+using Omni.Editor.SceneViewLogical;
 using ScaleSpace;
 using ScaleSpace.Render;
 using UnityEngine;
@@ -136,6 +137,33 @@ namespace Omni.Editor.Manager.Tests
                 RadialGlobalRenderSystem.TryGetRadialFarRequirement(driver, out float neededFar),
                 Is.False);
             Assert.That(neededFar, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void CameraScopedRadialTransform_UsesWarpSourceDriverWhenSceneViewDiffers()
+        {
+            RadialCamera driver=this.CreateDriver(logicalFarClip:1.0e30);
+            driver.transform.position=new Vector3(100f,0f,0f);
+
+            GameObject sceneCameraObject=new GameObject("Scene View Camera");
+            this.m_CreatedObjects.Add(sceneCameraObject);
+            Camera sceneCamera=sceneCameraObject.AddComponent<Camera>();
+            sceneCamera.transform.position=Vector3.zero;
+
+            GameObject target=new GameObject("Radial Target");
+            this.m_CreatedObjects.Add(target);
+            target.transform.position=new Vector3(125f,0f,0f);
+
+            Assert.That(
+                RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
+                    sceneCamera,RadialWarpSource.Observer(driver),
+                    in SceneViewLogicalRenderContext.None,target.transform,
+                    out RadialTransform radialTransform),
+                Is.True);
+
+            double positionScale=System.Math.Pow(2.0,radialTransform.RelativePositionExponent);
+            double relativeX=radialTransform.RelativePositionMantissa.x*positionScale;
+            Assert.That(relativeX,Is.EqualTo(25.0).Within(1.0e-4));
         }
 
         [Test]

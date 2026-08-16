@@ -6,9 +6,11 @@ using Omni.Core;
 using Unity.Mathematics;
 using UnityEngine;
 using Omni.Editor.Overlay;
+using Omni.Editor.SceneViewRadial;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using ScaleSpace;
+using ScaleSpace.Render;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -126,6 +128,53 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 state.GridScaleExponent = previous;
+            }
+        }
+
+        [Test]
+        public void EffectiveRadialCenter_UsesSelectedCameraLogicalPositionAndCurve()
+        {
+            GameObject gameObject=new GameObject("Effective Radial Camera Test");
+            try
+            {
+                Camera camera=gameObject.AddComponent<Camera>();
+                RadialCamera driver=gameObject.AddComponent<RadialCamera>();
+                gameObject.transform.position=new Vector3(100f,200f,300f);
+                driver.linearRadius=37f;
+                driver.farClip=12345.0;
+
+                OmniViewState state=new OmniViewState();
+                state.UseGameCameraAsWarpCenter=true;
+                state.WarpCameraOverride=camera;
+
+                Assert.That(
+                    LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                        state,null,in SceneViewLogicalRenderContext.None,
+                        out LogicalPosition3 floatCenter),
+                    Is.True);
+                Assert.That(floatCenter.Value.X.ToDouble(),Is.EqualTo(100.0).Within(1.0e-4));
+                Assert.That(floatCenter.Value.Y.ToDouble(),Is.EqualTo(200.0).Within(1.0e-4));
+                Assert.That(floatCenter.Value.Z.ToDouble(),Is.EqualTo(300.0).Within(1.0e-4));
+
+                RadialSettings curve=LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state);
+                Assert.That(curve.LinearRadius,Is.EqualTo(37f));
+                Assert.That(curve.LogicalFarClip,Is.EqualTo(12345.0));
+
+                LogicalTransform logical=gameObject.AddComponent<LogicalTransform>();
+                Assert.That(LogicalScalar.TryFromDouble(200.0,out LogicalScalar logicalX),Is.True);
+                logical.ExactLocalPosition=new LogicalVector3(
+                    logicalX,LogicalScalar.Zero,LogicalScalar.Zero);
+
+                Assert.That(
+                    LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                        state,null,in SceneViewLogicalRenderContext.None,
+                        out LogicalPosition3 logicalCenter),
+                    Is.True);
+                Assert.That(logicalCenter.Value.X.ToDouble(),Is.EqualTo(200.0).Within(1.0e-4));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(gameObject);
             }
         }
 

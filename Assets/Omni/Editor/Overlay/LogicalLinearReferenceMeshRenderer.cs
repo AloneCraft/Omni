@@ -572,7 +572,7 @@ namespace Omni.Editor.Overlay
             Vector3 pivot = Tools.handlePosition;
             double3 logicalPivotRelative = ToDouble3(pivot - warpCenter);
             if (TryResolveLogicalGizmoPivot(
-                    sceneView, targets, curve, out Vector3 logicalWarpedPivot,
+                    state,sceneView,targets,curve,out Vector3 logicalWarpedPivot,
                     out double3 exactPivotRelative))
             {
                 logicalPivotRelative = exactPivotRelative;
@@ -661,6 +661,7 @@ namespace Omni.Editor.Overlay
         }
 
         private static bool TryResolveLogicalGizmoPivot(
+            OmniViewState state,
             SceneView sceneView,
             Transform[] targets,
             in RadialSettings curve,
@@ -684,8 +685,8 @@ namespace Omni.Editor.Overlay
 
             SceneViewLogicalRenderContext context =
                 SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
-            if (!context.TryGetLogicalCameraPosition(
-                    sceneView.camera.transform, out LogicalPosition3 cameraPosition) ||
+            if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                    state,sceneView,in context,out LogicalPosition3 cameraPosition) ||
                 !LogicalPosition3.TryDifference(
                     objectPosition, cameraPosition, out LogicalVector3 difference))
             {

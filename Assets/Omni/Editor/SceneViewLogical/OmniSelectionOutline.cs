@@ -113,7 +113,8 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             bool radial = state != null && state.SceneViewMode == SceneViewWarpMode.Radial;
-            if (!TryResolveCameraPosition(sceneView, radial, out LogicalPosition3 cameraPosition))
+            if (!TryResolveCameraPosition(
+                    sceneView,state,radial,out LogicalPosition3 cameraPosition))
             {
                 return;
             }
@@ -459,7 +460,8 @@ namespace Omni.Editor.SceneViewLogical
         // ── 解決 ──────────────────────────────────────────────────────────
 
         private static bool TryResolveCameraPosition(
-            SceneView sceneView, bool radial, out LogicalPosition3 cameraPosition)
+            SceneView sceneView, OmniViewState state, bool radial,
+            out LogicalPosition3 cameraPosition)
         {
             if (!radial)
             {
@@ -470,7 +472,7 @@ namespace Omni.Editor.SceneViewLogical
             SceneViewLogicalRenderContext context =
                 SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
             return OmniEditorSpatialBoundary.TryResolveRadialCameraPosition(
-                sceneView, context, out cameraPosition);
+                sceneView,state,context,out cameraPosition);
         }
 
         /// <summary>
@@ -486,13 +488,7 @@ namespace Omni.Editor.SceneViewLogical
         /// </remarks>
         private static RadialSettings ResolveCurve(OmniViewState state)
         {
-            RadialCamera anchor = RadialGlobalEditorAnchor.Current;
-            if (anchor != null)
-            {
-                return RadialSettings.FromDriver(anchor);
-            }
-
-            return LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
+            return LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state);
         }
 
         // ── メッシュ ──────────────────────────────────────────────────────

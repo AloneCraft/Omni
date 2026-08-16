@@ -1547,8 +1547,10 @@ namespace ScaleSpace.Render
                 return false;
             }
 
+            Vector3 safeCenter=Vector3.zero;
+
             safeBounds=new Bounds(
-                camera.transform.position,Vector3.one*(MaxFarClipPlane*2.0f));
+                safeCenter,Vector3.one*(MaxFarClipPlane*2.0f));
             return IsFinite(safeBounds.center)&&IsFinite(safeBounds.extents)&&
                 float.IsFinite(safeBounds.extents.sqrMagnitude);
         }
@@ -1733,7 +1735,7 @@ namespace ScaleSpace.Render
             }
         }
 
-        private static bool TryCreateCameraScopedRadialTransform(
+        internal static bool TryCreateCameraScopedRadialTransform(
             Camera camera,in RadialWarpSource source,
             in SceneViewLogicalRenderContext logicalContext,Transform target,
             out RadialTransform radialTransform)
@@ -1742,6 +1744,12 @@ namespace ScaleSpace.Render
             if (camera==null||target==null)
             {
                 return false;
+            }
+
+            if (source.HasDriver&&source.Driver!=null)
+            {
+                return RadialTransform.TryCreate(
+                    source.Driver.transform,target,out radialTransform);
             }
 
             if (logicalContext.IsActive&&
