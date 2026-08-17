@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// 有限描画プロキシの配置と識別の回帰テストです。
+    /// 安全域外Rendererのカリング用Bounds上書きに関する回帰テストです。
     /// </summary>
     [TestFixture]
     public sealed class LogicalRenderProxyRegistryTests
@@ -32,105 +32,119 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryPrepare()
+        public void IsCullingBoundsOverridden()
         {
-            Renderer source=this.CreateSphere("Proxy source",new Vector3(0.0f,0.0f,12289.5f),8192.0f);
-            {
-                //カメラが安全域の内側にあるとき、プロキシがカメラ正面へ置かれることのテスト
-                Camera camera=this.CreateCamera("Near origin",new Vector3(0.0f,0.0f,0.0f));
-                Assert.That(this.TryPrepareProxy(source,camera,out Renderer proxy),Is.True);
-                Assert.That(proxy,Is.Not.SameAs(source),"安全域外なのでプロキシを使うはずです。");
-                AssertInFrontOfCamera(camera,proxy);
-            }
-            {
-                //カメラが安全域の外にあってもプロキシがカメラ正面へ置かれることのテスト。
-                //以前はここで原点へ落ちており、視線を少し振るだけで錐台外へ出て
-                //安全域外のコンテンツが丸ごと消えていた（カメラ位置 (11407,3550,5688) の回帰）。
-                Camera camera=this.CreateCamera("Far from origin",new Vector3(11407.16f,3550.27f,5688.30f));
-                Assert.That(this.TryPrepareProxy(source,camera,out Renderer proxy),Is.True);
-                AssertInFrontOfCamera(camera,proxy);
-                Assert.That(
-                    Vector3.Distance(proxy.transform.position,Vector3.zero),
-                    Is.GreaterThan(1000.0f),
-                    "プロキシを原点へ落としてはいけません。カリングを必ず通過できなくなります。");
-            }
-        }
-
-        [Test]
-        public void IsProxyRenderer()
-        {
-            Renderer source=this.CreateSphere("Proxy identity",new Vector3(0.0f,0.0f,12289.5f),8192.0f);
+            Renderer source=this.CreateSphere("Bounds identity",new Vector3(0.0f,0.0f,12289.5f),8192.0f);
             Camera camera=this.CreateCamera("Identity camera",Vector3.zero);
             {
-                //プロキシ本体はtrue、元Rendererはfalseになることのテスト
-                Assert.That(this.TryPrepareProxy(source,camera,out Renderer proxy),Is.True);
-                Assert.That(LogicalRenderProxyRegistry.IsProxyRenderer(proxy),Is.True);
-                Assert.That(LogicalRenderProxyRegistry.IsProxyRenderer(source),Is.False);
+                //安全域外の元Rendererが上書き対象として識別されることのテスト
+                Assert.That(this.TryPrepareTarget(source,camera,out Renderer _),Is.True);
+                Assert.That(LogicalRenderProxyRegistry.IsCullingBoundsOverridden(source),Is.True);
             }
             {
                 //nullでも例外にならないことのテスト
-                Assert.That(LogicalRenderProxyRegistry.IsProxyRenderer(null),Is.False);
+                Assert.That(LogicalRenderProxyRegistry.IsCullingBoundsOverridden(null),Is.False);
             }
             {
                 //復元後は識別対象から外れることのテスト
                 LogicalRenderProxyRegistry.RestoreAll();
-                Assert.That(LogicalRenderProxyRegistry.IsProxyRenderer(source),Is.False);
+                Assert.That(LogicalRenderProxyRegistry.IsCullingBoundsOverridden(source),Is.False);
+            }
+        }
+
+        [Test]
+        public void TryPrepare()
+        {
+            Renderer source=this.CreateSphere("Bounds source",new Vector3(0.0f,0.0f,12289.5f),8192.0f);
+            {
+                //カメラが安全域の内側にあるとき、描画対象が元Renderer自身のまま
+                //カリング用Boundsだけがカメラを包むことのテスト
+                Camera camera=this.CreateCamera("Near origin",new Vector3(0.0f,0.0f,0.0f));
+                Assert.That(this.TryPrepareTarget(source,camera,out Renderer target),Is.True);
+                AssertRendersSourceItself(source,target);
+                AssertCullingBoundsCoverCamera(camera,source);
+            }
+            {
+                //カメラが安全域の外にあっても同じであることのテスト。
+                //以前は代理GameObjectが原点へ落ちており、視線を少し振るだけで錐台外へ出て
+                //安全域外のコンテンツが丸ごと消えていた（カメラ位置 (11407,3550,5688) の回帰）。
+                Camera camera=this.CreateCamera("Far from origin",new Vector3(11407.16f,3550.27f,5688.30f));
+                Assert.That(this.TryPrepareTarget(source,camera,out Renderer target),Is.True);
+                AssertRendersSourceItself(source,target);
+                AssertCullingBoundsCoverCamera(camera,source);
             }
         }
 
         [Test]
         public void TryGetProxyDiagnostics()
         {
-            Renderer source=this.CreateSphere("Proxy diagnostics",new Vector3(0.0f,0.0f,12289.5f),8192.0f);
+            Renderer source=this.CreateSphere("Bounds diagnostics",new Vector3(0.0f,0.0f,12289.5f),8192.0f);
             {
-                //プロキシ生成前は記録が無いことのテスト
+                //上書き前は記録が無いことのテスト
                 Assert.That(
                     LogicalRenderProxyRegistry.TryGetProxyDiagnostics(
                         source,out LogicalRenderProxyDiagnostics _),Is.False);
             }
             {
-                //プロキシがカメラの至近で有効になっており、今フレーム同期されていることのテスト
+                //カリング用Boundsがカメラの至近を包み、今フレーム同期されていることのテスト
                 Camera camera=this.CreateCamera("Diagnostics camera",new Vector3(11407.16f,3550.27f,5688.30f));
-                Assert.That(this.TryPrepareProxy(source,camera,out Renderer _),Is.True);
+                Assert.That(this.TryPrepareTarget(source,camera,out Renderer _),Is.True);
                 Assert.That(
                     LogicalRenderProxyRegistry.TryGetProxyDiagnostics(
                         source,out LogicalRenderProxyDiagnostics diagnostics),Is.True);
 
-                Assert.That(diagnostics.HasProxy,Is.True);
-                Assert.That(diagnostics.ProxyEnabled,Is.True);
-                Assert.That(diagnostics.ProxyForceRenderingOff,Is.False);
+                Assert.That(diagnostics.BoundsOverridden,Is.True);
                 Assert.That(diagnostics.Unsupported,Is.False);
-                Assert.That(diagnostics.SourceForceRenderingOff,Is.True,
-                    "プロキシ経路では元Rendererを抑制します。");
+                Assert.That(diagnostics.SourceForceRenderingOff,Is.False,
+                    "元Rendererを抑制するとシーンビューでクリック選択できなくなります。");
                 Assert.That(diagnostics.LastSynchronizedFrame,Is.EqualTo(Time.renderedFrameCount));
                 Assert.That(
-                    Vector3.Distance(diagnostics.ProxyPosition,camera.transform.position),
-                    Is.LessThan(10.0f),
-                    "プロキシがカメラの至近から離れると、視線を振っただけで錐台から外れます。");
+                    Vector3.Distance(diagnostics.CullingBoundsCenter,camera.transform.position),
+                    Is.LessThan(1.0f),
+                    "カリング用Boundsがカメラから離れると、視線を振っただけで錐台から外れます。");
             }
         }
 
-        private static void AssertInFrontOfCamera(Camera camera,Renderer proxy)
+        /// <summary>
+        /// 描画対象が元Renderer自身であり、抑制もされていないことを確認します。
+        /// </summary>
+        /// <remarks>
+        /// 以前は代理GameObjectへ描画を移し元Rendererを
+        /// <see cref="Renderer.forceRenderingOff"/> で止めていました。この構成では元Rendererが
+        /// ピッキングパスから消え、代理GameObjectも <see cref="HideFlags.HideAndDontSave"/> のため
+        /// Unityの選択候補に入らないため、直径8192m以上の球をシーンビューでクリック選択できません。
+        /// </remarks>
+        private static void AssertRendersSourceItself(Renderer source,Renderer target)
         {
-            Vector3 offset=proxy.transform.position-camera.transform.position;
             Assert.That(
-                Vector3.Dot(offset,camera.transform.forward),Is.GreaterThan(0.0f),
-                "プロキシはカメラの正面にいなければ、カリングを必ず通過できません。");
+                target,Is.SameAs(source),
+                "描画対象は元Renderer自身でなければ、シーンビューでクリック選択できません。");
             Assert.That(
-                offset.magnitude,Is.LessThan(10.0f),
-                "プロキシはカメラの至近になければ、視線を振ったときに錐台から外れます。");
+                source.forceRenderingOff,Is.False,
+                "元Rendererを抑制するとピッキングパスからも消えます。");
         }
 
-        private bool TryPrepareProxy(Renderer source,Camera camera,out Renderer proxy)
+        private static void AssertCullingBoundsCoverCamera(Camera camera,Renderer source)
         {
-            proxy=null;
+            Bounds bounds=source.bounds;
+            Assert.That(
+                bounds.Contains(camera.transform.position),Is.True,
+                "カリング用Boundsがカメラを包んでいなければ、カリングを必ず通過できません。");
+            Assert.That(
+                bounds.extents.magnitude,Is.LessThan(1000.0f),
+                "カリング用Boundsが巨大化すると、Unityネイティブへ有限なAABBを渡す目的を失います。");
+        }
+
+        private bool TryPrepareTarget(Renderer source,Camera camera,out Renderer target)
+        {
+            target=null;
             if(!LogicalRenderPose.TryResolve(source.transform,out LogicalRenderPose pose))
             {
                 return false;
             }
 
             return LogicalRenderProxyRegistry.TryPrepare(
-                source,camera,in pose,out proxy,out LogicalPhysicalSafetyResult _);
+                source,camera,in pose,out target,out LogicalPhysicalSafetyResult _);
         }
 
         private Renderer CreateSphere(string name,Vector3 position,float scale)

@@ -30,6 +30,11 @@ namespace Omni.Editor
     [CanEditMultipleObjects]
     public sealed class LogicalTransformEditor : UnityEditor.Editor
     {
+        private const float ScaleLinkButtonWidth = 16f;
+        private const float ScaleLinkButtonGap = 2f;
+
+        private bool m_ScaleLinked;
+
         public override void OnInspectorGUI()
         {
             if (serializedObject.isEditingMultipleObjects)
@@ -144,12 +149,12 @@ namespace Omni.Editor
             }
         }
 
-        private static void DrawScale(LogicalTransform logicalTransform)
+        private void DrawScale(LogicalTransform logicalTransform)
         {
             LogicalVector3 scale = logicalTransform.ExactLocalScale;
 
             EditorGUI.BeginChangeCheck();
-            LogicalVector3 newScaleVector = DrawExactVector3Row("Scale", scale);
+            LogicalVector3 newScaleVector = DrawExactScaleRow(scale, ref m_ScaleLinked);
             if (EditorGUI.EndChangeCheck())
             {
                 RecordUndo(logicalTransform, "Scale Logical Transform");
@@ -336,6 +341,115 @@ namespace Omni.Editor
             EditorGUI.indentLevel = savedIndentLevel;
 
             return new LogicalVector3(components[0], components[1], components[2]);
+        }
+
+        /// <summary>
+        /// Scale行を描画します。<paramref name="linked"/>がtrueの間は、
+        /// いずれか1軸の値が変化した倍率(新値/直前値)を他の2軸にも掛け合わせ、
+        /// 標準Transformの「Constrain Proportions」と同じ比例スケールを行います。
+        /// 直前値が0の軸を編集した場合は倍率が定義できないため、連動は行いません。
+        /// </summary>
+        private static LogicalVector3 DrawExactScaleRow(LogicalVector3 value, ref bool linked)
+        {
+            Rect rowRect = EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight);
+            Rect fieldsRect = EditorGUI.PrefixLabel(rowRect, new GUIContent("Scale"));
+
+            var linkButtonRect = new Rect(fieldsRect.x, fieldsRect.y, ScaleLinkButtonWidth, fieldsRect.height);
+            var linkButtonStyle = new GUIStyle(GUI.skin.button) { padding = new RectOffset(1, 1, 1, 1) };
+            GUIContent linkIcon = EditorGUIUtility.IconContent(
+                linked ? "LockIcon-On" : "LockIcon",
+                "ONの間、いずれかの軸を変更すると他の軸にも同じ倍率が適用されます");
+            if (GUI.Button(linkButtonRect, linkIcon, linkButtonStyle))
+            {
+                linked = !linked;
+            }
+
+            fieldsRect.x += ScaleLinkButtonWidth + ScaleLinkButtonGap;
+            fieldsRect.width -= ScaleLinkButtonWidth + ScaleLinkButtonGap;
+
+            LogicalScalar[] components = { value.X, value.Y, value.Z };
+            LogicalScalar[] previous = { value.X, value.Y, value.Z };
+            string[] axisLabels = { "X", "Y", "Z" };
+            float axisWidth = fieldsRect.width / 3f;
+
+            float savedLabelWidth = EditorGUIUtility.labelWidth;
+            int savedIndentLevel = EditorGUI.indentLevel;
+            EditorGUI.indentLevel = 0;
+
+            const float axisLabelWidth = 13f;
+            for (int i = 0; i < 3; i++)
+            {
+                var axisRect = new Rect(
+                    fieldsRect.x + (axisWidth * i), fieldsRect.y, axisWidth, fieldsRect.height);
+
+                // ラベル("X"/"Y"/"Z")のドラッグスクラブは、テキストフィールドより先に処理する
+                // （先にMouseDownを消費し、ラベルクリックがテキスト編集モードへ入るのを防ぐ）。
+                if (LogicalScalarDragHandle.TryHandleDrag(axisRect, axisLabelWidth, components[i], out LogicalScalar dragged))
+                {
+                    components[i] = dragged;
+                }
+
+                EditorGUIUtility.labelWidth = axisLabelWidth;
+                string text = EditorGUI.DelayedTextField(
+                    axisRect, axisLabels[i], components[i].ToExactString());
+
+                if (LogicalScalar.TryParseExact(text, out LogicalScalar parsed))
+                {
+                    components[i] = parsed;
+                }
+                // 変換に失敗した入力は無視し、直前の値を保持します
+                // （このAPI全体の「失敗時は直前値を保持」方針に合わせています）。
+            }
+
+            EditorGUIUtility.labelWidth = savedLabelWidth;
+            EditorGUI.indentLevel = savedIndentLevel;
+
+            if (linked)
+            {
+                ApplyLinkedScaleRatio(components, previous);
+            }
+
+            return new LogicalVector3(components[0], components[1], components[2]);
+        }
+
+        /// <summary>
+        /// <paramref name="components"/>のうち<paramref name="previous"/>から変化した軸を検出し、
+        /// その倍率(新値/直前値)を他の軸へも掛け合わせます。
+        /// </summary>
+        private static void ApplyLinkedScaleRatio(LogicalScalar[] components, LogicalScalar[] previous)
+        {
+            int editedAxis = -1;
+            for (int i = 0; i < 3; i++)
+            {
+                if (!components[i].Equals(previous[i]))
+                {
+                    editedAxis = i;
+                }
+            }
+
+            if (editedAxis < 0 || previous[editedAxis].IsZero)
+            {
+                return;
+            }
+
+            if (!LogicalScalar.TryDivide(components[editedAxis], previous[editedAxis], out LogicalScalar ratio))
+            {
+                return;
+            }
+
+            for (int i = 0; i < 3; i++)
+            {
+                if (i == editedAxis)
+                {
+                    continue;
+                }
+
+                if (LogicalScalar.TryMultiply(previous[i], ratio, out LogicalScalar scaled))
+                {
+                    components[i] = scaled;
+                }
+                // 掛け算が失敗した場合(精度上限など)は直前値を保持します。
+            }
         }
 
         private static bool TryFromUnityQuaternion(Quaternion value, out LogicalQuaternion result)

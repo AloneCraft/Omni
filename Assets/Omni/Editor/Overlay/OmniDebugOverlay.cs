@@ -131,7 +131,7 @@ namespace Omni.Editor.Overlay
                     disableCullingWarning.style.display=DisplayStyle.None;
                 }
 
-                countLabel.text=$"有限プロキシ: {LogicalRenderProxyRegistry.ProxyCount}  未対応: {LogicalRenderProxyRegistry.UnsupportedCount}";
+                countLabel.text=$"Bounds上書き: {LogicalRenderProxyRegistry.ProxyCount}  未対応: {LogicalRenderProxyRegistry.UnsupportedCount}";
                 rangeLabel.text=BuildCullingRange();
                 breakdownLabel.text=BuildHiddenBreakdown();
                 selectedLabel.text=BuildSelectedReason();
@@ -196,7 +196,7 @@ namespace Omni.Editor.Overlay
                     }
                     else
                     {
-                        route="有限プロキシ";
+                        route="元Renderer（カリングBounds上書き）";
                     }
 
                     reason=result.Reason;
@@ -243,12 +243,12 @@ namespace Omni.Editor.Overlay
         {
             if(proxy.Unsupported)
             {
-                return "プロキシ: 未対応として隔離中（描画されません）";
+                return "カリングBounds: 未対応として隔離中（描画されません）";
             }
 
-            if(!proxy.HasProxy)
+            if(!proxy.BoundsOverridden)
             {
-                return "プロキシ: 存在しません（元Rendererだけ抑制されていれば描画されません）";
+                return "カリングBounds: 上書きなし（安全域内なのでUnity標準のまま）";
             }
 
             int currentFrame=Time.renderedFrameCount;
@@ -267,12 +267,11 @@ namespace Omni.Editor.Overlay
             if(sceneView!=null&&sceneView.camera!=null)
             {
                 float distance=Vector3.Distance(
-                    proxy.ProxyPosition,sceneView.camera.transform.position);
+                    proxy.CullingBoundsCenter,sceneView.camera.transform.position);
                 position=$"カメラから {distance:G4}m";
             }
 
-            return $"プロキシ: 有効 {proxy.ProxyEnabled} / 強制非表示 {proxy.ProxyForceRenderingOff}"+
-                $"\n  {sync} / {position}";
+            return $"カリングBounds: 上書き中\n  {sync} / 中心は{position}";
         }
 
         /// <summary>

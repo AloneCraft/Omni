@@ -198,11 +198,11 @@ namespace Omni.Editor.SceneViewLogical
             {
                 Renderer renderer = renderers[i];
 
-                // 有限描画プロキシはカメラ正面へ置かれるため、カメラが±Limitの外にいると
-                // プロキシ自身も位置しきい値に掛かります。ここで隠すと安全域外のコンテンツが
-                // 丸ごと描かれなくなる（プロキシは隠す仕組みではなく描く仕組み）ので除外します。
+                // 安全域外のRendererはカリング用Boundsをカメラ周りへ上書きして描いています。
+                // ここで隠すと安全域外のコンテンツが丸ごと描かれなくなる（この経路は隠す仕組みでは
+                // なく描く仕組み）ので除外します。
                 if (renderer == null || renderer.forceRenderingOff ||
-                    LogicalRenderProxyRegistry.IsProxyRenderer(renderer) ||
+                    LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer) ||
                     !ShouldHideInSceneView(renderer.transform, mode))
                 {
                     continue;

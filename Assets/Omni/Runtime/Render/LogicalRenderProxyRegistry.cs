@@ -11,35 +11,27 @@ namespace Omni
     /// </summary>
     public readonly struct LogicalRenderProxyDiagnostics
     {
-        /// <summary>プロキシGameObjectが存在する場合はtrueです。</summary>
-        public readonly bool HasProxy;
+        /// <summary>カリング用Boundsの上書きが有効な場合はtrueです。</summary>
+        public readonly bool BoundsOverridden;
 
-        /// <summary>プロキシRendererが有効な場合はtrueです。</summary>
-        public readonly bool ProxyEnabled;
+        /// <summary>上書きしたカリング用Boundsのワールド中心です。描画カメラの至近にあるはずです。</summary>
+        public readonly Vector3 CullingBoundsCenter;
 
-        /// <summary>プロキシRendererが強制非表示なら trueです。通常はfalseのはずです。</summary>
-        public readonly bool ProxyForceRenderingOff;
-
-        /// <summary>プロキシの現在位置です。描画カメラの至近にいなければカリングされ得ます。</summary>
-        public readonly Vector3 ProxyPosition;
-
-        /// <summary>プロキシへ姿勢とマテリアルを同期した最後のフレームです。</summary>
+        /// <summary>カリング用Boundsを同期した最後のフレームです。</summary>
         public readonly int LastSynchronizedFrame;
 
-        /// <summary>元Rendererを抑制している場合はtrueです。プロキシ経路では通常trueです。</summary>
+        /// <summary>元Rendererを抑制している場合はtrueです。未対応隔離のときだけtrueになります。</summary>
         public readonly bool SourceForceRenderingOff;
 
-        /// <summary>有限描画プロキシ未対応として隔離している場合はtrueです。</summary>
+        /// <summary>有限描画経路が未対応として隔離している場合はtrueです。</summary>
         public readonly bool Unsupported;
 
         internal LogicalRenderProxyDiagnostics(
-            bool hasProxy,bool proxyEnabled,bool proxyForceRenderingOff,Vector3 proxyPosition,
+            bool boundsOverridden,Vector3 cullingBoundsCenter,
             int lastSynchronizedFrame,bool sourceForceRenderingOff,bool unsupported)
         {
-            this.HasProxy=hasProxy;
-            this.ProxyEnabled=proxyEnabled;
-            this.ProxyForceRenderingOff=proxyForceRenderingOff;
-            this.ProxyPosition=proxyPosition;
+            this.BoundsOverridden=boundsOverridden;
+            this.CullingBoundsCenter=cullingBoundsCenter;
             this.LastSynchronizedFrame=lastSynchronizedFrame;
             this.SourceForceRenderingOff=sourceForceRenderingOff;
             this.Unsupported=unsupported;
@@ -55,12 +47,11 @@ namespace Omni
         private sealed class ProxyRecord
         {
             internal Renderer Source;
-            internal GameObject ProxyObject;
-            internal MeshFilter ProxyFilter;
-            internal MeshRenderer ProxyRenderer;
             internal Collider[] Colliders;
             internal bool Unsupported;
             internal bool SourceForceRenderingOff;
+            internal bool BoundsOverridden;
+            internal Vector3 AppliedWorldCenter;
             internal int LastSynchronizedFrame=-1;
         }
 
@@ -70,16 +61,22 @@ namespace Omni
             internal int ReferenceCount;
         }
 
-        private const string ProxyNamePrefix="[Omni Logical Proxy] ";
         private const string UseRadialTransformProperty="_RadialGlobal_UseRadialTransform";
-        private static readonly Bounds s_ProxyBounds=new Bounds(Vector3.zero,Vector3.one*2.0f);
+
+        // カリング用Boundsのワールド半径です。カメラを中心に置くため、near clipより十分大きい
+        // 必要があります（箱が丸ごとnearの内側に入るとカリングで落ちます）。
+        private const float CullingBoundsWorldExtent=8.0f;
+
+        // カメラがこの距離だけ動くまでBoundsを書き直しません。判定は必ずワールド単位で行います
+        // （ローカル単位で比べると、lossyScaleが大きい対象で実質的に更新されなくなります）。
+        private const float CullingBoundsResyncDistance=2.0f;
+
         private static readonly Dictionary<Renderer,ProxyRecord> s_Records=new();
         private static readonly Dictionary<Collider,ColliderRecord> s_ColliderRecords=new();
         private static readonly Dictionary<Renderer,LogicalPhysicalSafetyResult> s_LastResults=new();
         private static readonly HashSet<string> s_UnsupportedDescriptions=new();
-        private static readonly HashSet<Renderer> s_ProxyRenderers=new();
 
-        /// <summary>現在存在する有限描画プロキシ数です。</summary>
+        /// <summary>現在カリング用Boundsを上書きしているRenderer数です。</summary>
         public static int ProxyCount
         {
             get
@@ -87,7 +84,7 @@ namespace Omni
                 int count=0;
                 foreach(ProxyRecord record in s_Records.Values)
                 {
-                    if(record.ProxyRenderer!=null)
+                    if(record.BoundsOverridden)
                     {
                         count++;
                     }
@@ -119,20 +116,21 @@ namespace Omni
         public static IReadOnlyCollection<string> UnsupportedDescriptions=>s_UnsupportedDescriptions;
 
         /// <summary>
-        /// 指定Rendererが有限描画プロキシ本体であればtrueです。
-        /// プロキシはカメラ前へ置かれるため、Unity標準編集空間の位置しきい値で
-        /// 非表示にしてはいけません（隠すと安全域外のコンテンツが全て描かれなくなります）。
+        /// 指定Rendererのカリング用Boundsを上書き中であればtrueです。
+        /// この対象はUnityから見ると実際の描画位置と無関係な箱なので、Unity標準編集空間の
+        /// 位置しきい値で非表示にしてはいけません（隠すと安全域外のコンテンツが全て消えます）。
         /// </summary>
-        public static bool IsProxyRenderer(Renderer renderer)
+        public static bool IsCullingBoundsOverridden(Renderer renderer)
         {
-            return renderer!=null&&s_ProxyRenderers.Contains(renderer);
+            return renderer!=null&&s_Records.TryGetValue(renderer,out ProxyRecord record)&&
+                record.BoundsOverridden;
         }
 
-        /// <summary>元Rendererを有限プロキシまたは未対応隔離で隠し続ける必要がある場合はtrueです。</summary>
+        /// <summary>元Rendererを未対応隔離で隠し続ける必要がある場合はtrueです。</summary>
         public static bool IsSourceSuppressed(Renderer source)
         {
             return source!=null&&s_Records.TryGetValue(source,out ProxyRecord record)&&
-                (record.Unsupported||record.ProxyRenderer!=null);
+                record.Unsupported;
         }
 
         /// <summary>
@@ -150,7 +148,7 @@ namespace Omni
                 return false;
             }
 
-            if(!TryGetMeshAndBounds(source,out Mesh mesh,out Bounds localBounds))
+            if(!TryGetMeshAndBounds(source,out Mesh _,out Bounds localBounds))
             {
                 safetyResult=LogicalPhysicalSafety.Evaluate(
                     in pose,new Bounds(Vector3.zero,Vector3.one));
@@ -195,17 +193,19 @@ namespace Omni
                 return false;
             }
 
-            ProxyRecord record=EnsureProxyRecord(source);
-            if(record==null||record.ProxyRenderer==null)
+            // 元Rendererをそのまま描きます。forceRenderingOffは立てません——立てると
+            // シーンビューのピッキングパスからも消え、クリック選択できなくなります。
+            //
+            // Bounds同期に失敗しても隠してはいけません（fail-open）。ここを
+            // EnsureUnsupportedRecordへ回すと forceRenderingOff が立ち、しかもそれは
+            // 「カリング全オフ（全表示）」でも解除されないため、対象が永久に消えます。
+            ProxyRecord record=EnsureBoundsRecord(source);
+            if(record!=null)
             {
-                EnsureUnsupportedRecord(source,"有限描画プロキシの生成に失敗しました");
-                return false;
+                SynchronizeCullingBounds(record,camera);
             }
 
-            source.forceRenderingOff=true;
-            OmniCullingDebug.NoteHidden(source,OmniHideLayer.FiniteProxy);
-            SynchronizeProxy(record,mesh,camera);
-            renderTarget=record.ProxyRenderer;
+            renderTarget=source;
             return true;
         }
 
@@ -285,28 +285,16 @@ namespace Omni
             LogicalPhysicalSafety.ResetDefaults();
         }
 
-        private static ProxyRecord EnsureProxyRecord(Renderer source)
+        private static ProxyRecord EnsureBoundsRecord(Renderer source)
         {
             if(s_Records.TryGetValue(source,out ProxyRecord existing))
             {
                 return existing;
             }
 
-            var proxyObject=new GameObject(ProxyNamePrefix+source.name);
-            proxyObject.hideFlags=HideFlags.HideAndDontSave;
-            proxyObject.layer=source.gameObject.layer;
-            MeshFilter proxyFilter=proxyObject.AddComponent<MeshFilter>();
-            MeshRenderer proxyRenderer=proxyObject.AddComponent<MeshRenderer>();
-            proxyRenderer.localBounds=s_ProxyBounds;
-            RadialGlobalRenderSystem.SetWarpExcluded(proxyRenderer,true);
-            s_ProxyRenderers.Add(proxyRenderer);
-
             var record=new ProxyRecord
             {
                 Source=source,
-                ProxyObject=proxyObject,
-                ProxyFilter=proxyFilter,
-                ProxyRenderer=proxyRenderer,
                 Colliders=FindOwnedColliders(source),
                 SourceForceRenderingOff=source.forceRenderingOff,
             };
@@ -338,31 +326,77 @@ namespace Omni
             s_UnsupportedDescriptions.Add($"{source.name}: {reason}");
         }
 
-        private static void SynchronizeProxy(ProxyRecord record,Mesh mesh,Camera camera)
+        /// <summary>
+        /// 元Rendererのカリング用Boundsを、描画カメラを包む有限の箱へ同期します。
+        /// </summary>
+        /// <remarks>
+        /// 安全域外の対象は、Unityから見たAABBが実際に描かれる場所と無関係です（頂点シェーダーが
+        /// MPBの仮数＋指数から真の位置を再構成するため）。そのままではCPU錐台カリングが意味を
+        /// 持たないので、カメラを中心にした箱へ差し替えて必ず描画機会を得られるようにします。
+        /// <see cref="Renderer.localBounds"/> はローカル空間なので、親に残る変換を
+        /// <see cref="Transform.InverseTransformPoint"/> で吸収します。
+        /// </remarks>
+        private static bool SynchronizeCullingBounds(ProxyRecord record,Camera camera)
         {
-            Renderer source=record.Source;
-            MeshRenderer proxy=record.ProxyRenderer;
-            record.ProxyObject.layer=source.gameObject.layer;
-            record.ProxyFilter.sharedMesh=mesh;
-            proxy.sharedMaterials=source.sharedMaterials;
-            proxy.shadowCastingMode=source.shadowCastingMode;
-            proxy.receiveShadows=source.receiveShadows;
-            proxy.lightProbeUsage=source.lightProbeUsage;
-            proxy.reflectionProbeUsage=source.reflectionProbeUsage;
-            proxy.motionVectorGenerationMode=source.motionVectorGenerationMode;
-            proxy.allowOcclusionWhenDynamic=source.allowOcclusionWhenDynamic;
-            proxy.renderingLayerMask=source.renderingLayerMask;
-            proxy.rendererPriority=source.rendererPriority;
-            proxy.sortingLayerID=source.sortingLayerID;
-            proxy.sortingOrder=source.sortingOrder;
-            proxy.enabled=source.enabled&&source.gameObject.activeInHierarchy;
-            proxy.forceRenderingOff=false;
-            proxy.localBounds=s_ProxyBounds;
+            if(record.Source is not MeshRenderer meshRenderer)
+            {
+                return false;
+            }
 
-            Transform proxyTransform=record.ProxyObject.transform;
-            proxyTransform.SetPositionAndRotation(ResolveFiniteCullingPosition(camera),Quaternion.identity);
-            proxyTransform.localScale=Vector3.one;
+            Vector3 cameraPosition=camera.transform.position;
+            if(!IsFinite(cameraPosition))
+            {
+                return false;
+            }
+
+            // カメラがResyncDistance以内にとどまっている間は書き直しません。判定は必ず
+            // ワールド単位で行います。ローカル距離としきい値を比べると、lossyScaleが大きい対象で
+            // 「ローカルで2」が「ワールドで数千m」を意味し、カメラが動いてもBoundsが更新されず
+            // 置き去りになって対象が錐台から外れます。
+            if(record.BoundsOverridden&&
+                (record.AppliedWorldCenter-cameraPosition).sqrMagnitude<=
+                    CullingBoundsResyncDistance*CullingBoundsResyncDistance)
+            {
+                record.LastSynchronizedFrame=Time.renderedFrameCount;
+                return true;
+            }
+
+            Transform target=meshRenderer.transform;
+            Vector3 localCenter=target.InverseTransformPoint(cameraPosition);
+            Vector3 localExtents=ResolveLocalExtents(target);
+            if(!IsFinite(localCenter)||!IsFinite(localExtents))
+            {
+                return false;
+            }
+
+            meshRenderer.localBounds=new Bounds(localCenter,localExtents*2.0f);
+            record.AppliedWorldCenter=cameraPosition;
+            record.BoundsOverridden=true;
             record.LastSynchronizedFrame=Time.renderedFrameCount;
+            return true;
+        }
+
+        /// <summary>
+        /// ワールド半径<see cref="CullingBoundsWorldExtent"/>に相当するローカル半径を返します。
+        /// </summary>
+        private static Vector3 ResolveLocalExtents(Transform target)
+        {
+            Vector3 lossyScale=target.lossyScale;
+            return new Vector3(
+                ResolveLocalExtent(lossyScale.x),
+                ResolveLocalExtent(lossyScale.y),
+                ResolveLocalExtent(lossyScale.z));
+        }
+
+        private static float ResolveLocalExtent(float scale)
+        {
+            float magnitude=Mathf.Abs(scale);
+            if(!float.IsFinite(magnitude)||magnitude<1.0e-6f)
+            {
+                return CullingBoundsWorldExtent;
+            }
+
+            return CullingBoundsWorldExtent/magnitude;
         }
 
         /// <summary>
@@ -379,48 +413,13 @@ namespace Omni
                 return false;
             }
 
-            MeshRenderer proxy=record.ProxyRenderer;
-            bool hasProxy=proxy!=null;
             diagnostics=new LogicalRenderProxyDiagnostics(
-                hasProxy,
-                hasProxy&&proxy.enabled,
-                hasProxy&&proxy.forceRenderingOff,
-                hasProxy ? proxy.transform.position : Vector3.zero,
+                record.BoundsOverridden,
+                record.BoundsOverridden ? record.AppliedWorldCenter : Vector3.zero,
                 record.LastSynchronizedFrame,
                 source.forceRenderingOff,
                 record.Unsupported);
             return true;
-        }
-
-        /// <summary>
-        /// 有限描画プロキシを置く位置を返します。プロキシの唯一の役目は
-        /// 「Unityネイティブのカリングを必ず通過して描画機会を得ること」なので、
-        /// <b>常に描画カメラの正面</b>へ置きます。
-        /// <para>
-        /// 以前はカメラが <c>LogicalPhysicalSafety.Limit*0.5</c> を越えると
-        /// <see cref="Vector3.zero"/> へ落としていましたが、これはプロキシの前提そのものを壊します。
-        /// カメラが原点から離れているほどプロキシは「遠方の2m立方」になり、視線を少し振っただけで
-        /// 錐台から外れて安全域外のコンテンツが丸ごと消えました
-        /// （カメラ位置 (11407,3550,5688) で直径8192m球が消える回帰）。
-        /// 制約は「Unityネイティブへ渡すAABBが有限であること」だけなので、判定も有限性だけにします。
-        /// </para>
-        /// </summary>
-        private static Vector3 ResolveFiniteCullingPosition(Camera camera)
-        {
-            Vector3 cameraPosition=camera.transform.position;
-            if(!IsFinite(cameraPosition))
-            {
-                return Vector3.zero;
-            }
-
-            float offset=Mathf.Max(camera.nearClipPlane*2.0f,0.1f);
-            Vector3 position=cameraPosition+camera.transform.forward*offset;
-            if(!IsFinite(position))
-            {
-                return cameraPosition;
-            }
-
-            return position;
         }
 
         private static bool TryGetMeshAndBounds(
@@ -548,32 +547,18 @@ namespace Omni
             if(record.Source!=null)
             {
                 record.Source.forceRenderingOff=record.SourceForceRenderingOff;
+
+                // Meshから導かれる本来のBoundsへ戻します。上書き前の値を代入し直すのではなく
+                // Resetを使うのは、代入し直すと「上書き済み」フラグが立ったままになり、
+                // 以降Meshを差し替えてもBoundsが追従しなくなるためです。
+                if(record.BoundsOverridden&&record.Source is MeshRenderer meshRenderer)
+                {
+                    meshRenderer.ResetLocalBounds();
+                }
             }
 
+            record.BoundsOverridden=false;
             ReleaseColliders(record.Colliders);
-            if(record.ProxyRenderer!=null)
-            {
-                RadialGlobalRenderSystem.SetWarpExcluded(record.ProxyRenderer,false);
-                s_ProxyRenderers.Remove(record.ProxyRenderer);
-            }
-
-            DestroyObject(record.ProxyObject);
-        }
-
-        private static void DestroyObject(GameObject value)
-        {
-            if(value==null)
-            {
-                return;
-            }
-
-            if(Application.isPlaying)
-            {
-                Object.Destroy(value);
-                return;
-            }
-
-            Object.DestroyImmediate(value);
         }
 
         private static bool IsFinite(Vector3 value)

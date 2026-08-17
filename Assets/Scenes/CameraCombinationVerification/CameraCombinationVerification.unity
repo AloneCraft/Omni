@@ -12893,7 +12893,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &127070019
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -53763,7 +53763,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &543098444
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -66224,7 +66224,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &681644260
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -79357,9 +79357,9 @@ MonoBehaviour:
   m_ExactRotationZ: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
   m_ExactRotationW: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040
   m_ExactUniformScale: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
-  m_ExactScaleX: 00000000000000000000000000000000000000000000e204000000000000000000000000000000000000000000000000
-  m_ExactScaleY: 00000000000000000000000000000000000000000000e204000000000000000000000000000000000000000000000000
-  m_ExactScaleZ: 33333333333333333333333333333333333333333303e204000000000000000000000000000000000000000000000000
+  m_ExactScaleX: 00000000000000000000000000000000000000000000d430000000000000000000000000000000000000000000000000
+  m_ExactScaleY: 00000000000000000000000000000000000000000000d430000000000000000000000000000000000000000000000000
+  m_ExactScaleZ: 00000000000000000000000000000000000000000000d430000000000000000000000000000000000000000000000000
   m_SerializedSchemaVersion: 2
   m_SerializedTotalBits: 384
   m_SerializedFractionalBits: 173
@@ -133961,7 +133961,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &1403896371
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -140377,7 +140377,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &1470212210
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -169380,7 +169380,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &1797081095
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -186909,7 +186909,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &1975991252
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -199547,7 +199547,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &2125034456
 MonoBehaviour:
   m_ObjectHideFlags: 0

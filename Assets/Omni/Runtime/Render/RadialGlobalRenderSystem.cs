@@ -1152,12 +1152,10 @@ namespace ScaleSpace.Render
                     continue;
                 }
 
-                bool usesProxy=renderTarget!=r;
+                // 安全域外の対象は、TryPrepareがカリング用Boundsをカメラ周りへ上書きしている。
+                // 描画対象は常に元Renderer自身なので、ここでの分岐は遠景キャッシュの可否だけ。
+                bool usesProxy=LogicalRenderProxyRegistry.IsCullingBoundsOverridden(r);
 
-                // 巨大LogicalTransformへRenderer.boundsを代入すると、値が有限な代理Boundsでも
-                // Unityネイティブ側が元TransformのAABBを再評価してInvalid worldAABBを出す。
-                // カメラの安全ソートモードで距離二乗ソートは既に無効化しているため、ここでは
-                // Boundsを書き換えずGPU用のMPB更新だけを行う。
                 // 遠景キャッシュ: ベイクで「カメラが無効化半径δmax動くまで結果はほぼ不変」と
                 // 判定された静的Rendererは、まだδmax以内ならMPB更新そのものを省略する。
                 // カメラ・基準カメラ・カーブ形状もキーに含めないと、基準カメラの切替や
