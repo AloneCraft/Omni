@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
+using Omni.Editor.Overlay;
 using Omni.Editor.State;
 using Omni.Editor.SceneViewRadial;
 using ScaleSpace;
@@ -265,6 +266,13 @@ namespace Omni.Editor.SceneViewLogical
             SceneViewWarpMode mode = state != null
                 ? state.SceneViewMode
                 : SceneViewWarpMode.Unity;
+
+            // 比較表示側のギズモ（LogicalLinearReferenceMeshRenderer.DrawRadialTransformGizmos）が
+            // Standard側のクリック判定より先に処理されるのと同じ理由で、他の描画より先に呼びます。
+            // ハンドルを先に登録しておくことで、HandleUtilityの最近傍コントロール調停でハンドル上の
+            // クリックが優先されます。
+            LogicalLinearReferenceMeshRenderer.DrawSelfCenteredRadialGizmos(sceneView, state);
+
             DrawBoundaryGrid(sceneView, state, mode);
 
             // グリッドの後に呼びます。どちらもGUI座標へ落として描くのでZテストが効かず、

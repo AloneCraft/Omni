@@ -284,6 +284,10 @@ namespace Omni.Editor.Overlay
         private static Transform[] s_DragSnapshotTargets;
         private static Vector3 s_DragStartPivot;
         private static double3 s_DragStartPivotRelative;
+
+        // ドラッグ開始時のワープ後ピボット。移動ハンドルへはドラッグ中この凍結値を渡します
+        // （DrawRadialMoveHandle の remarks 参照）。
+        private static Vector3 s_DragStartWarpedPivot;
         private static LogicalPosition3 s_DragStartLogicalPivot;
         private static bool s_HasDragStartLogicalPivot;
         private static Vector3 s_DragStartReferenceScale;
@@ -426,7 +430,11 @@ namespace Omni.Editor.Overlay
             // ハンドルを先に登録しておくことで、HandleUtility の最近傍コントロール調停
             // （HandlePicking が AddDefaultControl で参加しているもの）において、
             // ハンドル上のクリックがレイキャストより優先されます。
-            DrawRadialTransformGizmos(state, sceneView, warpCamera, curve);
+            if (radialActive)
+            {
+                DrawRadialTransformGizmos(
+                    state, sceneView, warpCamera.transform.position, curve);
+            }
 
             // クリック選択・矩形選択・選択解除は Repaint より前に処理します
             // （マウスイベントは Repaint とは別のイベントとして来るため、下のゲートより後ろに
@@ -530,15 +538,17 @@ namespace Omni.Editor.Overlay
         /// ScaleSpace 実装が実際にこのバグを持っており、同ファイルの別所に「毎フレーム再計算される
         /// 位置を基準にすると総移動量が微小増分になりテレポートする」という記録が残っています）。
         /// </para>
+        /// <para>
+        /// <paramref name="warpCenter"/>はワープ中心のワールド座標だけを必要とします。比較表示
+        /// （基準カメラを持つ）と自己中心Radial（基準カメラ＝Scene Viewカメラ自身）の両方から
+        /// 呼ばれるため、<see cref="Camera"/>ではなく解決済みの<see cref="Vector3"/>を受け取ります。
+        /// <see cref="OmniMeshDisplayMode.None"/>のガードは呼び出し側の責務です
+        /// （自己中心呼び出しには対応する表示モードの概念が無いため）。
+        /// </para>
         /// </remarks>
         private static void DrawRadialTransformGizmos(
-            OmniViewState state, SceneView sceneView, Camera warpCamera, in RadialSettings curve)
+            OmniViewState state, SceneView sceneView, Vector3 warpCenter, in RadialSettings curve)
         {
-            if (state.RadialDisplayMode == OmniMeshDisplayMode.None)
-            {
-                return;
-            }
-
             // ハンドルを離したらスナップショットを捨てます。掴んでいない間も残しておくと、
             // 同じハンドルを再び掴んだときに（hotControl の ID と対象の並びが前回と一致するため）
             // 前回の開始姿勢を使い回してしまい、対象が前回のドラッグ開始位置へ飛びます。
@@ -565,14 +575,12 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            Vector3 warpCenter = warpCamera.transform.position;
-
             // ピボットは Unity が pivotMode（Pivot／Center）を反映して返す実座標をそのまま使います。
             // 自前で重心を計算すると標準側ギズモと位置がズレます。
             Vector3 pivot = Tools.handlePosition;
             double3 logicalPivotRelative = ToDouble3(pivot - warpCenter);
             if (TryResolveLogicalGizmoPivot(
-                    state,sceneView,targets,curve,out Vector3 logicalWarpedPivot,
+                    state,sceneView,targets,warpCenter,curve,out Vector3 logicalWarpedPivot,
                     out double3 exactPivotRelative))
             {
                 logicalPivotRelative = exactPivotRelative;
@@ -595,7 +603,7 @@ namespace Omni.Editor.Overlay
             if (tool == Tool.Move || tool == Tool.Transform)
             {
                 DrawRadialMoveHandle(
-                    targets, warpCenter, pivot, logicalPivotRelative,
+                    targets, pivot, logicalPivotRelative,
                     warpedPivot, handleRotation, curve);
             }
 
@@ -610,30 +618,149 @@ namespace Omni.Editor.Overlay
             }
         }
 
+        /// <summary>
+        /// 比較表示ではない、自己中心Radial（基準カメラ＝Scene Viewカメラ自身）向けの入口です。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <see cref="ShouldSuppressStandardTransformTools"/>相当のロジックがRadialモードでは
+        /// Unity標準ギズモを常に抑制する一方、<see cref="DrawRadialTransformGizmos"/>本体は
+        /// 比較表示（<c>UseGameCameraAsWarpCenter</c>）専用の呼び出し元からしか到達できず、
+        /// 通常のRadial Scene Viewではギズモが一切出ない隙間があった。ここはその隙間を埋める
+        /// 専用の入口で、比較表示側の副作用（プロキシ生成・ハイライト・ピッキング横取り等）は
+        /// 一切呼ばない。
+        /// </para>
+        /// <para>
+        /// <b>warpCenterには<see cref="RadialGlobalEditorAnchor.Current"/>の位置を使います。</b>
+        /// <c>sceneView.camera.transform.position</c>を直接使ってはいけません——
+        /// <c>SceneViewLogicalViewportController</c>の仮想ビューポート機構が、Repaint以外の
+        /// あらゆるイベント（MouseDown/MouseDrag等）でも<c>sceneView.pivot</c>を固定小数点の
+        /// 正本から再計算し直すため、1回のドラッグ操作の最中でもカメラ位置が微妙にズレ得ます。
+        /// GPUが実際に描画で使う基準点（<c>_RadialGlobal_CameraPos</c>）は直近のRepaintでだけ
+        /// 更新されるこのアンカーGameObjectの位置なので、ここを基準にすればドラッグ全体を通じて
+        /// 不変な値になり、表示位置とドラッグ結果の逆変換が食い違いません。
+        /// </para>
+        /// <para>
+        /// 選択にLogicalTransform祖先を持つ対象が1つも無ければ何もしません。そうした選択は
+        /// <see cref="ShouldSuppressStandardTransformTools"/>がUnity標準ギズモを抑制しないため、
+        /// ここでも描くと二重にギズモが出てしまいます。
+        /// </para>
+        /// </remarks>
+        internal static void DrawSelfCenteredRadialGizmos(SceneView sceneView, OmniViewState state)
+        {
+            if (sceneView == null || sceneView.camera == null || state == null ||
+                state.UseGameCameraAsWarpCenter ||
+                state.SceneViewMode != SceneViewWarpMode.Radial ||
+                !SelectionHasLogicalOwner())
+            {
+                return;
+            }
+
+            RadialCamera anchor = RadialGlobalEditorAnchor.Current;
+            if (anchor == null)
+            {
+                return;
+            }
+
+            RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state);
+            DrawRadialTransformGizmos(state, sceneView, anchor.transform.position, curve);
+        }
+
+        private static bool SelectionHasLogicalOwner()
+        {
+            GameObject[] selected = Selection.gameObjects;
+            for (int i = 0; i < selected.Length; i++)
+            {
+                if (selected[i] != null &&
+                    selected[i].GetComponentInParent<LogicalTransform>(true) != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 対数側の移動ハンドルを出し、ドラッグ結果を論理座標へ書き戻します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>ハンドルの表示位置は、ドラッグ中は凍結します。</b>ライブな<paramref name="warpedPivot"/>を
+        /// 毎フレーム渡すと、「オブジェクトが動く→ワープ後ピボットも動く→
+        /// <see cref="Handles.PositionHandle"/>内部のドラッグ基準が動く」というフィードバックになり、
+        /// 蓄積されたマウス移動量の解釈が破綻して無関係な位置へ飛びます。ドラッグ開始時の
+        /// <c>s_DragStartWarpedPivot</c>を最後まで使うことで、Unity内部のドラッグ状態と整合させます。
+        /// </para>
+        /// <para>
+        /// <b>ワープ後の移動をそのまま逆写像してはいけません。</b>対数ワープは
+        /// <c>mapped = û・f(d)</c>という放射方向の非線形変換なので、ワープ後空間である軸に沿って
+        /// 動かした点を素朴に逆写像すると、方向が回転したうえ距離が指数的に増幅され、
+        /// ドラッグした軸と無関係な方向へオブジェクトが飛びます（実機で確認済みの不具合）。
+        /// 代わりに、ハンドルが返した移動量の<b>向きだけ</b>を論理空間の移動方向として使い、
+        /// 長さだけをその方向の局所倍率（<see cref="TryResolveLocalScale"/>）で割り戻します。
+        /// これにより軸拘束は厳密に保たれ、移動量はドラッグ開始位置での一次近似になります。
+        /// </para>
+        /// </remarks>
         private static void DrawRadialMoveHandle(
-            Transform[] targets, Vector3 warpCenter, Vector3 pivot, double3 pivotRelative,
+            Transform[] targets, Vector3 pivot, double3 pivotRelative,
             Vector3 warpedPivot,
             Quaternion handleRotation, in RadialSettings curve)
         {
+            bool isDragging = GUIUtility.hotControl != 0 &&
+                s_DragSnapshotControl == GUIUtility.hotControl &&
+                s_DragStartPoses != null && s_DragSnapshotTargets != null &&
+                SameTargets(s_DragSnapshotTargets, targets);
+            Vector3 handlePivot = isDragging ? s_DragStartWarpedPivot : warpedPivot;
+
             EditorGUI.BeginChangeCheck();
-            Vector3 moved = Handles.PositionHandle(warpedPivot, handleRotation);
+            Vector3 moved = Handles.PositionHandle(handlePivot, handleRotation);
             if (!EditorGUI.EndChangeCheck())
             {
                 return;
             }
 
-            if (!curve.TryUnmap(ToDouble3(moved - warpCenter), out double3 real))
+            if (!EnsureDragSnapshot(targets, pivot, pivotRelative, warpedPivot))
             {
                 return;
             }
 
-            if (!EnsureDragSnapshot(targets, pivot, pivotRelative))
+            Vector3 warpedDelta = moved - s_DragStartWarpedPivot;
+            if (warpedDelta == Vector3.zero)
             {
                 return;
             }
 
-            double3 logicalDelta = real - s_DragStartPivotRelative;
-            Vector3 delta = warpCenter + ToVector3(real) - s_DragStartPivot;
+            double distance = math.length(s_DragStartPivotRelative);
+            if (!double.IsFinite(distance) || distance <= 0.0)
+            {
+                return;
+            }
+
+            double3 direction = s_DragStartPivotRelative / distance;
+            double3 axis = ToDouble3(warpedDelta.normalized);
+            double cosSquared = math.dot(axis, direction);
+            cosSquared *= cosSquared;
+
+            if (!TryResolveLocalScale(
+                    curve, distance, out double radialScale, out double tangentialScale))
+            {
+                return;
+            }
+
+            double localScale =
+                radialScale * cosSquared + tangentialScale * (1.0 - cosSquared);
+            if (!double.IsFinite(localScale) || localScale <= 0.0)
+            {
+                return;
+            }
+
+            double magnitude = warpedDelta.magnitude / localScale;
+            double3 logicalDelta = axis * magnitude;
+            if (!math.all(math.isfinite(logicalDelta)))
+            {
+                return;
+            }
 
             Undo.RecordObjects(GetUndoTargets(targets), "Omni: 対数側ギズモで移動");
             for (int i = 0; i < targets.Length; i++)
@@ -655,15 +782,52 @@ namespace Omni.Editor.Overlay
                 }
                 else
                 {
-                    targets[i].position = start.Position + delta;
+                    targets[i].position = start.Position + ToVector3(logicalDelta);
                 }
             }
+        }
+
+        /// <summary>
+        /// ワープ中心から距離<paramref name="distance"/>における、放射方向・接線方向それぞれの
+        /// 局所倍率（描画距離の変化 / 論理距離の変化）を返します。
+        /// </summary>
+        /// <remarks>
+        /// 接線方向は弦の傾き<c>f(d)/d</c>そのものなので<see cref="RadialSettings.TryGetScaleFactor"/>
+        /// を直接使えます。放射方向は接線の傾き<c>f'(d)</c>で、専用APIが無いため
+        /// <see cref="RadialSettings.TryMapDistance"/>の中央差分で数値微分します。
+        /// どちらもViewScale（M）を含む値なので単位が揃います。
+        /// </remarks>
+        private static bool TryResolveLocalScale(
+            in RadialSettings curve, double distance,
+            out double radialScale, out double tangentialScale)
+        {
+            radialScale = 0.0;
+            tangentialScale = 0.0;
+            if (!curve.TryGetScaleFactor(distance, out tangentialScale) ||
+                !double.IsFinite(tangentialScale) || tangentialScale <= 0.0)
+            {
+                return false;
+            }
+
+            double h = Math.Max(distance * 1.0e-4, 1.0e-6);
+            double lower = Math.Max(distance - h, 0.0);
+            double upper = distance + h;
+            if (!curve.TryMapDistance(lower, out double mappedLower) ||
+                !curve.TryMapDistance(upper, out double mappedUpper) ||
+                upper <= lower)
+            {
+                return false;
+            }
+
+            radialScale = (mappedUpper - mappedLower) / (upper - lower);
+            return double.IsFinite(radialScale) && radialScale > 0.0;
         }
 
         private static bool TryResolveLogicalGizmoPivot(
             OmniViewState state,
             SceneView sceneView,
             Transform[] targets,
+            Vector3 warpCenter,
             in RadialSettings curve,
             out Vector3 warpedPivot,
             out double3 relative)
@@ -702,7 +866,11 @@ namespace Omni.Editor.Overlay
                 return false;
             }
 
-            warpedPivot = sceneView.camera.transform.position + ToVector3(mapped);
+            // ここは呼び出し元から渡された warpCenter を使います（sceneView.camera.transform.position
+            // を直接読んではいけません）。DrawSelfCenteredRadialGizmos参照——自己中心Radialでは
+            // ライブなカメラ位置がイベントごとに微妙に動き得るため、GPUの描画基準（直近Repaintで
+            // 凍結されたRadialGlobalEditorAnchorの位置）と食い違うと、ドラッグ量の逆変換が壊れます。
+            warpedPivot = warpCenter + ToVector3(mapped);
             return true;
         }
 
@@ -884,7 +1052,8 @@ namespace Omni.Editor.Overlay
         /// </para>
         /// </remarks>
         private static bool EnsureDragSnapshot(
-            Transform[] targets, Vector3 pivot, double3? pivotRelative = null)
+            Transform[] targets, Vector3 pivot, double3? pivotRelative = null,
+            Vector3? warpedPivot = null)
         {
             if (s_DragStartPoses != null &&
                 s_DragSnapshotControl == GUIUtility.hotControl &&
@@ -899,6 +1068,7 @@ namespace Omni.Editor.Overlay
             s_DragStartPivot = pivot;
             s_DragStartPivotRelative =
                 pivotRelative ?? ToDouble3(pivot);
+            s_DragStartWarpedPivot = warpedPivot ?? pivot;
             s_HasDragStartLogicalPivot = false;
             Transform active = Selection.activeTransform;
             if (active != null &&
