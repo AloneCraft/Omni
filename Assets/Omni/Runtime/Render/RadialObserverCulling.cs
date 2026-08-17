@@ -28,15 +28,6 @@ namespace ScaleSpace.Render
 
         private const float MinimumCullingExtent = 1.0e-4f;
 
-        // Camera.CalculateFrustumCorners の出力先。長さ4の配列を要求されるため、
-        // カメラごと毎フレームの確保を避けて使い回します。呼び出し元は
-        // RadialGlobalRenderSystem.OnBeginCameraRendering だけでメインスレッド専用なので、
-        // 共有しても競合しません。
-        private static readonly Vector3[] s_FrustumCorners = new Vector3[4];
-
-        // CalculateFrustumCorners へ渡すビューポート矩形。常に画面全体です。
-        private static readonly Rect s_ViewportRect = new Rect(0.0f, 0.0f, 1.0f, 1.0f);
-
         /// <summary>
         /// Observerの描画カメラで変形後に見える可能性がある領域を包む行列を作ります。
         /// </summary>
@@ -175,25 +166,35 @@ namespace ScaleSpace.Render
         /// </para>
         /// <para>
         /// <b>コーナーの算出に<c>Camera.ViewportToWorldPoint</c>を使ってはいけません。</b>
-        /// あれは逆投影を<b>ワールド空間</b>で行うため、カメラの絶対座標が式に入ります。
-        /// 対数表示ではシーンビューカメラの実座標が1e6級まで離れることがあり、near=0.01と
-        /// 組み合わさるとfloat32で桁落ちして、Unityが内部で行う「逆投影結果が錐台内へ戻るか」の
-        /// 検証に失敗します（Console へ
+        /// 理由は2つあります。1つは逆投影を<b>ワールド空間</b>で行うため、カメラの絶対座標が
+        /// 式に入って桁落ちすること。もう1つは、引数で渡した深度を
+        /// <see cref="Camera.projectionMatrix"/>のnear/far範囲に対して<b>検証</b>することです。
+        /// 対数表示では<c>SceneViewLogicalViewportController.SyncClippingPlanes</c>が
+        /// <c>cameraSettings.farClip</c>を固定する一方、
+        /// <c>RadialGlobalRenderSystem.UpdateFarClipOverride</c>が<c>projectionMatrix</c>を
+        /// 別途上書きするため、<see cref="Camera.farClipPlane"/>と実際の投影行列が食い違う
+        /// フレームが存在し得ます。食い違うとConsoleへ
         /// <c>Screen position out of view frustum (screen pos 0, 0, 10000)</c> が
-        /// 毎フレーム出続ける回帰。screen posの左右端とfar clip値がそのまま現れるのが特徴）。
-        /// <see cref="Camera.CalculateFrustumCorners"/>は<b>カメラローカル空間</b>で4隅を返し、
-        /// この検証も行わないため、絶対座標が式に入るのは最後のワールド変換1回だけになります。
-        /// これは<c>OmniEditorSpatialBoundary.TryProjectCameraRelativePoint</c>が
-        /// 「平行移動列を通さないので桁落ちしない」としているのと同じ原則です。
+        /// 毎フレーム出続けます（screen posの左右端とfar clip値がそのまま現れるのが特徴）。
         /// </para>
         /// <para>
-        /// <see cref="Camera.CalculateFrustumCorners"/>はカメラの
-        /// <see cref="Camera.fieldOfView"/>/<see cref="Camera.aspect"/>/near/farを使い、
-        /// 上書きされた<see cref="Camera.projectionMatrix"/>は参照しません。呼び出し元の
-        /// <c>RadialGlobalRenderSystem.OnBeginCameraRendering</c>は
-        /// <c>UpdateObserverCullingMatrix</c>の<b>後</b>に<c>RestoreFarClipOverride</c>を
-        /// 呼ぶため、前フレームの上書きが残った状態でここへ来る可能性がありますが、
-        /// この実装はその影響を受けません。
+        /// <b><see cref="Camera.CalculateFrustumCorners"/>も使えません。</b>あれは補正前の生の
+        /// <see cref="Camera.fieldOfView"/>から幾何学的に再計算するため、Physical Cameraの
+        /// センサーサイズ・Gate Fit・レンズシフトを無視します（このプロジェクトは
+        /// <c>SceneViewCameraSyncMath.TryResolveReferenceVerticalFov</c>で
+        /// <c>GetGateFittedFieldOfView</c>を使う必要性を明記しており、基準カメラに
+        /// Physical Cameraを選ぶと包含球が誤った画角で作られます）。
+        /// </para>
+        /// <para>
+        /// そこで<b>実際の<see cref="Camera.projectionMatrix"/>を自前で逆投影します。</b>
+        /// 投影行列は物理カメラ設定もレンズシフトも上書きも反映済みの実物なので、
+        /// 常に<b>実際に描画へ使われている錐台</b>が得られます。深度を引数で渡さず行列自身の
+        /// NDC範囲(z = ±1)を使うので、上記の「farClipPlaneと投影行列の食い違い」という
+        /// 脆い前提そのものが消えます。計算はビュー空間で完結し、カメラの絶対座標が入るのは
+        /// 最後の<see cref="Camera.cameraToWorldMatrix"/>変換1回だけです
+        /// （<c>OmniEditorSpatialBoundary.TryProjectCameraRelativePoint</c>が
+        /// 「平行移動列を通さないので桁落ちしない」としているのと同じ原則）。
+        /// 平行投影でもそのまま正しく動きます（<c>w</c>が1になるだけ）。
         /// </para>
         /// </remarks>
         private static bool TryComputeFrustumBoundingSphere(
@@ -204,26 +205,38 @@ namespace ScaleSpace.Render
 
             Span<Vector3> corners = stackalloc Vector3[8];
             Vector3 sum = Vector3.zero;
-            float[] depths = { renderCamera.nearClipPlane, renderCamera.farClipPlane };
             int index = 0;
 
-            Matrix4x4 cameraToWorld = renderCamera.transform.localToWorldMatrix;
-            for (int depthIndex = 0; depthIndex < depths.Length; depthIndex++)
+            // C#から読む projectionMatrix はOpenGL規約（NDC z ∈ [-1, 1]）。
+            // GL.GetGPUProjectionMatrix を通した platform 依存の値ではないので、
+            // z = ±1 をそのまま near/far 平面として使えます。
+            Matrix4x4 inverseProjection = renderCamera.projectionMatrix.inverse;
+            Matrix4x4 cameraToWorld = renderCamera.cameraToWorldMatrix;
+
+            for (int z = -1; z <= 1; z += 2)
             {
-                renderCamera.CalculateFrustumCorners(
-                    s_ViewportRect, depths[depthIndex],
-                    Camera.MonoOrStereoscopicEye.Mono, s_FrustumCorners);
-
-                for (int cornerIndex = 0; cornerIndex < s_FrustumCorners.Length; cornerIndex++)
+                for (int y = -1; y <= 1; y += 2)
                 {
-                    Vector3 corner = cameraToWorld.MultiplyPoint3x4(s_FrustumCorners[cornerIndex]);
-                    if (!IsFinite(corner))
+                    for (int x = -1; x <= 1; x += 2)
                     {
-                        return false;
-                    }
+                        Vector4 view = inverseProjection * new Vector4(x, y, z, 1.0f);
+                        if (!float.IsFinite(view.w) || Mathf.Approximately(view.w, 0.0f))
+                        {
+                            return false;
+                        }
 
-                    corners[index++] = corner;
-                    sum += corner;
+                        // cameraToWorldMatrix はビュー空間（-Z前方）→ワールド。
+                        // projectionMatrix.inverse が返す空間と規約が一致します。
+                        Vector3 corner = cameraToWorld.MultiplyPoint3x4(
+                            new Vector3(view.x, view.y, view.z) / view.w);
+                        if (!IsFinite(corner))
+                        {
+                            return false;
+                        }
+
+                        corners[index++] = corner;
+                        sum += corner;
+                    }
                 }
             }
 
