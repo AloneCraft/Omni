@@ -68,14 +68,6 @@ namespace Omni.Editor.State
         [SerializeField]
         private double m_RequiredMinResolution = LogicalPrecisionRequirement.PlanckLength;
 
-        // 既定はオフ。オンにすると、LogicalTransformを持つオブジェクトはEdit Mode中も
-        // RenderOriginが非ゼロになり得るため、Inspectorに入力した論理値と実Transformの数値が
-        // 一致しなくなる（Originの分だけずれる）。これは元々「Edit Mode中はLogicalTransformの
-        // 数値がそのままTransformに現れる」という直感的な編集体験を意図的に保つ設計だったため、
-        // 遠方座標へのScene Viewナビゲーションが必要な作業のときだけ手動でオンにする形にする。
-        [SerializeField]
-        private bool m_EditModeOriginRebaseEnabled = false;
-
         [SerializeField]
         private double m_EditModeOriginMaxLocalRange = 1_024.0;
 
@@ -103,33 +95,6 @@ namespace Omni.Editor.State
 
         [SerializeField]
         private float m_GridFadeWidth = 0.5f;
-
-        /// <summary>
-        /// Edit Mode でも Float Origin のリベースを行うかどうかです。
-        /// <see cref="Omni.Editor.EditModeOriginGuard"/>が保存・アセンブリリロード・
-        /// Play Mode 突入の直前に必ず Origin=0 へ巻き戻すため、有効にしてもシーンには
-        /// 実座標のまま保存されます。
-        /// <para>
-        /// 既定はオフです。オンの間はLogicalTransformを持つオブジェクトのInspector上の数値と
-        /// 実際のTransformの数値が一致しなくなります（RenderOriginがPlay中と同じ扱いになり、
-        /// Originの分だけ実Transformがずれるため）。遠方座標へのScene Viewナビゲーション作業を
-        /// したいときだけオンにしてください。
-        /// </para>
-        /// </summary>
-        internal bool EditModeOriginRebaseEnabled
-        {
-            get => m_EditModeOriginRebaseEnabled;
-            set
-            {
-                if (m_EditModeOriginRebaseEnabled == value)
-                {
-                    return;
-                }
-
-                m_EditModeOriginRebaseEnabled = value;
-                Save(true);
-            }
-        }
 
         /// <summary>Edit Mode リベースの許容最大距離（Unity 単位）。<see cref="OriginFocus"/>と同じ意味です。</summary>
         internal double EditModeOriginMaxLocalRange

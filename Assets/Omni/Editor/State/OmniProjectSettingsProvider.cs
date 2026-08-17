@@ -86,29 +86,32 @@ namespace Omni.Editor.State
         }
 
         /// <summary>
-        /// Edit Mode での Float Origin リベースの ON/OFF と閾値です。既定はOFF
-        /// （LogicalTransformのInspectorの数値がそのままTransformに現れる、という直感的な
-        /// 編集体験を既定で保つため）。<see cref="Omni.Editor.EditModeOriginGuard"/>が保存・
-        /// アセンブリリロード・Play Mode 突入の直前に必ず Origin=0 へ巻き戻すため、有効にしても
-        /// シーンへは実座標のまま保存されます。
+        /// Edit Mode での Float Origin リベースの閾値です。
+        /// <para>
+        /// この機能は現在<b>恒久的に無効</b>です（<see cref="Omni.Editor.EditModeOriginGuard"/>参照）。
+        /// Edit Mode の遠方精度問題は Scene View ごとの固定小数点ピボットが既に解決しており、
+        /// Originリベースは目的が重複するためです。以前ここにあった「Edit Mode でも有効にする」
+        /// トグルは、Guardが値を読まないため何も起こらない<b>未配線の設定</b>だったので削除しました。
+        /// </para>
+        /// <para>
+        /// 値自体は<see cref="Omni.Editor.SceneViewOriginFocus"/>が参照しており、将来Edit Mode
+        /// リベースを正しく実装する場合に必要になるため残しています。
+        /// </para>
         /// </summary>
         private static void DrawEditModeOriginSection(OmniEditorSettings settings)
         {
-            EditorGUILayout.LabelField("Edit Mode Origin リベース", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Edit Mode Origin リベース（現在無効）", EditorStyles.boldLabel);
 
-            settings.EditModeOriginRebaseEnabled = EditorGUILayout.ToggleLeft(
-                new GUIContent(
-                    "Edit Mode でも有効にする",
-                    "Scene View カメラを注視点として Float Origin を自動リベースします。" +
-                    "保存・アセンブリリロード・Play Mode 突入の直前に必ず巻き戻すため、" +
-                    "シーンには実座標のまま保存されます。\n\n" +
-                    "注意: ONの間はLogicalTransformを持つオブジェクトについて、Inspectorに" +
-                    "入力した数値と実際のTransformの数値が一致しなくなります（Originの分だけ" +
-                    "実Transformがずれるため）。遠方座標へのScene Viewナビゲーション作業を" +
-                    "したいときだけONにしてください。"),
-                settings.EditModeOriginRebaseEnabled);
+            EditorGUILayout.HelpBox(
+                "Edit ModeのFloat Originリベースは恒久的に無効です。遠方座標での編集精度は" +
+                "Scene Viewごとの固定小数点ピボットが（オブジェクトを動かさずに）解決しています。\n\n" +
+                "有効化するには「保存・アセンブリリロード・Play Mode突入・Editor終了の4境界で" +
+                "Originを0へ戻す」処理の実装が必要ですが、それは未実装です。無いまま有効化すると、" +
+                "Origin非ゼロのまま保存されたシーンから正しい実座標を復元できなくなります。\n\n" +
+                "以下の値は将来の実装に備えて残してあります。",
+                MessageType.Info);
 
-            using (new EditorGUI.DisabledScope(!settings.EditModeOriginRebaseEnabled))
+            using (new EditorGUI.DisabledScope(true))
             {
                 settings.EditModeOriginMaxLocalRange = EditorGUILayout.DoubleField(
                     new GUIContent("Max Local Range", "この距離を超えるとリベースが実行されます。"),

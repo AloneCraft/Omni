@@ -43,20 +43,28 @@ namespace Omni
     /// <b>リベースの原子性は正しさの要件</b>です。
     /// </para>
     ///
-    /// <para><b>Edit Mode は既定で動きませんが、Guard 付きで許可できます</b></para>
+    /// <para><b>Edit Mode では動きません（恒久的に無効です）</b></para>
     /// <para>
     /// Edit Mode でシフトするとシーンが dirty になり、<c>Origin != 0</c> のまま保存すると
     /// ファイルには原点相対の座標が入るのに次回起動時 <c>Origin</c> は 0 に戻ります。
-    /// UnityTransform には復元元の論理値が無いため、そのままでは<b>実座標が永久に失われます</b>。
+    /// UnityTransform には復元元の論理値が無いため、保存された数値が実座標として誤って
+    /// 解釈され、<b>正しい実座標を復元する手段が失われます</b>。
     /// Play Mode は終了時に Transform 変更を捨てるので安全です。かつての<c>AllowEditModeRebase</c>は、
     /// 保存の瞬間に<c>Origin</c>を0へ戻す仕組みが実装されないまま呼び出し元も無かったため撤去しました。
     /// </para>
     /// <para>
-    /// 今度はその欠けていたピースを <see cref="EditModeRebaseArmed"/> 経由で実装しています。
-    /// Editor アセンブリの Guard（<c>Omni.Editor.EditModeOriginGuard</c>）がこのフックを true にし、
-    /// 保存直前・アセンブリリロード直前・Play Mode 突入直前・Editor 終了時の4つの境界で
-    /// 必ず <c>Origin</c> を 0 へ戻してから抜けるため、ディスクへは常に <c>Origin == 0</c>
-    /// （＝実座標）の状態で書き出されます。Runtime アセンブリは Editor アセンブリを参照できないため
+    /// <b>その「欠けていたピース」は今も未実装です。</b><see cref="EditModeRebaseArmed"/> という
+    /// フック自体は用意してありますが、Editor アセンブリの Guard
+    /// （<c>Omni.Editor.EditModeOriginGuard</c>）は常に <c>false</c> を返す固定値を渡しており、
+    /// 「保存直前・アセンブリリロード直前・Play Mode 突入直前・Editor 終了時の4つの境界で
+    /// <c>Origin</c> を 0 へ戻す」処理はどこにも存在しません。したがってこのフックを
+    /// <c>true</c> にすると上記のデータ整合性の問題がそのまま再発します。
+    /// </para>
+    /// <para>
+    /// そもそも Edit Mode では有効化する必要がありません。Scene View ごとの固定小数点ピボット
+    /// （<c>Omni.Editor.SceneViewLogical.SceneViewLogicalViewportController</c> の
+    /// <c>ViewportState.LogicalPivot</c>）が、<b>オブジェクトを一切動かさずに</b>同じ問題を
+    /// 解決済みだからです。Runtime アセンブリは Editor アセンブリを参照できないため
     /// （<see cref="RadialGlobalRenderSystem.SceneViewDriverProvider"/>と同じ理由・同じ形）、
     /// 委譲は静的な <c>Func&lt;bool&gt;</c> フック越しです。
     /// </para>
@@ -108,18 +116,7 @@ namespace Omni
         /// </summary>
         private static GameObject s_DontDestroyOnLoadProbe;
 
-        /// <summary>
-        /// 再導出の起点になる<b>論理ルート</b>の <see cref="LogicalTransform"/> です。
-        /// <para>
-        /// 全 LogicalTransform を持たないのは、Origin 変化が純粋な平行移動であり、
-        /// 子孫が Unity の親子伝播だけで厳密に正しい位置へ着くためです（詳細は
-        /// <see cref="SyncLogicalTransforms"/>）。
-        /// </para>
-        /// </summary>
-        private static readonly List<LogicalTransform> s_LogicalRoots = new();
-
         private static bool s_Dirty = true;
-        private static bool s_LogicalRootsDirty = true;
         private static bool s_Subscribed;
         private static int s_LastRootCount = -1;
         private static int s_ExcludedCount;
@@ -165,10 +162,8 @@ namespace Omni
         {
             s_Roots.Clear();
             s_RootBuffer.Clear();
-            s_LogicalRoots.Clear();
             s_DontDestroyOnLoadProbe = null;
             s_Dirty = true;
-            s_LogicalRootsDirty = true;
             s_Subscribed = false;
             s_LastRootCount = -1;
             s_ExcludedCount = 0;
@@ -215,7 +210,6 @@ namespace Omni
         public static void MarkDirty()
         {
             s_Dirty = true;
-            s_LogicalRootsDirty = true;
         }
 
         /// <summary>未収集ならルート一覧を収集します。</summary>
@@ -224,15 +218,6 @@ namespace Omni
             if (s_Dirty || CountSceneRoots() != s_LastRootCount)
             {
                 RefreshRoots();
-            }
-        }
-
-        /// <summary>未収集なら論理ルートの <see cref="LogicalTransform"/> 一覧を収集します。</summary>
-        public static void EnsureLogicalRootsCollected()
-        {
-            if (s_LogicalRootsDirty)
-            {
-                RefreshLogicalRoots();
             }
         }
 
@@ -336,55 +321,6 @@ namespace Omni
         }
 
         /// <summary>
-        /// 再導出の起点になる論理ルートの <see cref="LogicalTransform"/> を収集し直します。
-        /// <para>
-        /// 全走査するのはここ（＝階層が変わったとき）だけで、リベースのたびには走りません。
-        /// </para>
-        /// </summary>
-        internal static void RefreshLogicalRoots()
-        {
-            s_LogicalRootsDirty = false;
-            s_LogicalRoots.Clear();
-
-            // 非アクティブを除くのは従来の SyncLogicalTransforms と同じです。非アクティブな
-            // ルートの子は必ず非アクティブなので、見えているものが取り残されることはありません。
-            LogicalTransform[] found = UnityEngine.Object.FindObjectsByType<LogicalTransform>(
-                FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            for (int i = 0; i < found.Length; i++)
-            {
-                LogicalTransform candidate = found[i];
-                if (candidate != null && LogicalTransformHierarchy.IsLogicalRoot(candidate))
-                {
-                    s_LogicalRoots.Add(candidate);
-                }
-            }
-
-            // 浅い順に確定させます。禁止配置（LogicalTransform → 素の Transform →
-            // LogicalTransform）では論理ルート同士が Unity 階層の祖先／子孫になり得ます。
-            // 深い方を先に書くと、後から祖先が動いた分だけ余計にずれます。
-            s_LogicalRoots.Sort(static (a, b) => GetDepth(a).CompareTo(GetDepth(b)));
-        }
-
-        /// <summary>Unity 階層上の深さ（ルートが 0）を返します。並べ替えの鍵に使います。</summary>
-        private static int GetDepth(LogicalTransform logicalTransform)
-        {
-            if (logicalTransform == null)
-            {
-                return int.MaxValue;
-            }
-
-            int depth = 0;
-            for (Transform current = logicalTransform.transform.parent;
-                 current != null;
-                 current = current.parent)
-            {
-                depth++;
-            }
-
-            return depth;
-        }
-
-        /// <summary>
         /// このルートを Float Origin のシフト対象にすべきかを判定します。
         /// <para>
         /// 純粋関数として切り出しているのは、Play Mode に入らずに
@@ -479,8 +415,7 @@ namespace Omni
             if (s_FocusNotShiftable)
             {
                 // 既にシフト不能と判定済み。LogicalFloatOrigin.Suspendedにより通常はここへ
-                // 再入しないはずだが、防御的にSyncLogicalTransformsもスキップする
-                // （世界の分裂を防ぐ）。
+                // 再入しないはずだが、防御的に何もしない（世界の分裂を防ぐ）。
                 return;
             }
 
@@ -490,16 +425,14 @@ namespace Omni
             if (math.any(shift != double3.zero) && !ShiftRoots(shift))
             {
                 // ShiftRootsが拒否したのにOriginだけ動いた状態を残すと世界が分裂するため、
-                // SyncLogicalTransformsは行わずOriginごと巻き戻す（原子性）。
+                // Originごと巻き戻す（原子性）。
                 LogicalFloatOrigin.RevertLastOrigin();
                 return;
             }
 
-            // LogicalTransform の再導出は「ルートのシフト後」でなければなりません。
-            // SyncUnityTransform はワールド姿勢を書くため親のシフトを吸収しますが、
-            // 逆順だと素のシフト対象ルート配下にある LogicalTransform が余分に動きます。
-            // LogicalTransformのUnity TransformはOrigin非依存のfloat実座標スナップショットです。
-            // Runtime描画はLogical/RadialTransformを直接使うため、Origin変更では同期しません。
+            // LogicalTransform はここでは何もしません。そのUnity TransformはOrigin非依存の
+            // float実座標スナップショットであり、Runtime描画はLogical/RadialTransformを
+            // 直接使うため、Origin変更で同期し直す必要がないためです。
         }
 
         /// <summary>ルートを実際にシフトします。拒否した場合は<c>false</c>を返します。</summary>
@@ -667,70 +600,6 @@ namespace Omni
             return false;
         }
 
-        /// <summary>
-        /// <see cref="LogicalTransform"/> を新しい Origin で再導出します。
-        ///
-        /// <para><b>なぜ論理ルートだけで足りるのか</b></para>
-        /// <para>
-        /// <c>SyncUnityTransform()</c> が Origin を使うのは
-        /// <c>renderPos = worldPos - Origin</c> の一箇所だけで、回転とスケールは
-        /// Origin に依存しません。つまり<b>Origin 変化は純粋な平行移動</b>です。
-        /// 親子とも LogicalTransform で同じ Origin の下に同期されているなら、子の Unity
-        /// ローカル位置は <c>R⁻¹S⁻¹(worldPos_child − worldPos_parent)</c> となって
-        /// Origin が相殺するため、<b>Origin に依存しません</b>。
-        /// よってルートを再導出すれば、子孫は Unity の親子伝播だけで厳密に正しい位置へ着きます。
-        /// 近似ではなく相殺による厳密解です。
-        /// </para>
-        /// </summary>
-        private static void SyncLogicalTransforms()
-        {
-            EnsureLogicalRootsCollected();
-
-            // 前から回します。RefreshLogicalRoots が浅い順に並べているので、逆順にすると
-            // その順序が台無しになります（禁止配置で祖先より先に子孫を書いてしまう）。
-            // そのため走査中に RemoveAt はせず、破棄済みを見つけたら次回作り直します。
-            bool sawDestroyed = false;
-            for (int i = 0; i < s_LogicalRoots.Count; i++)
-            {
-                LogicalTransform logicalRoot = s_LogicalRoots[i];
-                if (logicalRoot == null)
-                {
-                    sawDestroyed = true;
-                    continue;
-                }
-
-                SyncLogicalTransformSubtree(logicalRoot);
-            }
-
-            if (sawDestroyed)
-            {
-                s_LogicalRootsDirty = true;
-            }
-        }
-
-        /// <summary>
-        /// 起点を再導出します。起点が無効な場合だけ、その配下の <see cref="LogicalTransform"/> へ
-        /// 降りて代わりの起点にします。
-        /// </summary>
-        private static void SyncLogicalTransformSubtree(LogicalTransform logicalTransform)
-        {
-            if (logicalTransform.enabled)
-            {
-                logicalTransform.SyncUnityTransform();
-                return;
-            }
-
-            Transform self = logicalTransform.transform;
-            for (int i = 0; i < self.childCount; i++)
-            {
-                Transform child = self.GetChild(i);
-                if (child.TryGetComponent(out LogicalTransform childLogicalTransform))
-                {
-                    SyncLogicalTransformSubtree(childLogicalTransform);
-                }
-            }
-        }
-
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             MarkDirty();
@@ -741,7 +610,6 @@ namespace Omni
         private static void OnSceneUnloaded(Scene scene)
         {
             s_Roots.Clear();
-            s_LogicalRoots.Clear();
             MarkDirty();
         }
 

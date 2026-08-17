@@ -82,8 +82,14 @@ namespace Omni
         /// 禁止配置（間に素の Transform が挟まる）の場合も true を返します。そのとき
         /// <c>LogicalTransform.GetLogicalParent()</c> は合成を打ち切って null を返すため、
         /// 当人が自分で絶対姿勢を書くしかなく、起点として扱うのが正しいためです。
-        /// この一致は意図的で、両者がずれると Float Origin のリベースで
-        /// 「誰にも位置を直してもらえない LogicalTransform」が生まれます。
+        /// この一致は意図的です。
+        /// </para>
+        /// <para>
+        /// <b>現在このメソッドの呼び出し元はありません。</b>かつては Float Origin のリベース時に
+        /// <c>LogicalTransform</c> を再導出する起点の収集で使っていましたが、
+        /// <c>LogicalTransform</c> の Unity Transform が Origin 非依存になり再導出自体が
+        /// 不要になったため、その経路ごと削除されました。階層規則そのものを表す独立した概念
+        /// なので、公開 API として残しています。
         /// </para>
         /// </summary>
         /// <param name="logicalTransform">判定対象。null の場合は false（対象なし）。</param>
