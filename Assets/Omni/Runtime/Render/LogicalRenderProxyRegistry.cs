@@ -71,6 +71,18 @@ namespace Omni
         // （ローカル単位で比べると、lossyScaleが大きい対象で実質的に更新されなくなります）。
         private const float CullingBoundsResyncDistance=2.0f;
 
+        // カリング用Boundsの中心をワールド原点から離せる上限です。
+        //
+        // Unityのソート距離はfloatで二乗されるため、中心の大きさが sqrt(float.MaxValue)≒1.8e19 を
+        // 超えるとdistanceForSortがInfinityになり、Unityが
+        // 「Invalid worldAABB. Object is too large or too far away from the origin.」を
+        // 毎フレーム出します（対数モードでズームアウトすると実カメラ座標が1e19級まで離れ、
+        // それをそのままBoundsの中心にしていたため実際に発生した）。IsFiniteの判定だけでは
+        // floatの範囲内なので素通りしてしまうため、明示的にクランプします。
+        // RadialObserverCulling.MaxCullingExtent が同じfloat32二乗の制約から1e18を選んでいるのに
+        // 揃えます（二乗しても1e36で、float.MaxValueに対して十分な余裕があります）。
+        private const float MaxCullingBoundsCenterMagnitude=1.0e18f;
+
         private static readonly Dictionary<Renderer,ProxyRecord> s_Records=new();
         private static readonly Dictionary<Collider,ColliderRecord> s_ColliderRecords=new();
         private static readonly Dictionary<Renderer,LogicalPhysicalSafetyResult> s_LastResults=new();
@@ -349,12 +361,17 @@ namespace Omni
                 return false;
             }
 
+            // 原点から極端に離れた位置へBoundsを置くとUnityがworldAABBごと拒否するため、
+            // 有効な範囲へ丸めます。ここまで離れるとカメラへの追従精度より
+            // 「有効なBoundsを渡し続けること」が優先です。
+            Vector3 boundsCenter=ClampToCullingBoundsRange(cameraPosition);
+
             // カメラがResyncDistance以内にとどまっている間は書き直しません。判定は必ず
             // ワールド単位で行います。ローカル距離としきい値を比べると、lossyScaleが大きい対象で
             // 「ローカルで2」が「ワールドで数千m」を意味し、カメラが動いてもBoundsが更新されず
             // 置き去りになって対象が錐台から外れます。
             if(record.BoundsOverridden&&
-                (record.AppliedWorldCenter-cameraPosition).sqrMagnitude<=
+                (record.AppliedWorldCenter-boundsCenter).sqrMagnitude<=
                     CullingBoundsResyncDistance*CullingBoundsResyncDistance)
             {
                 record.LastSynchronizedFrame=Time.renderedFrameCount;
@@ -362,7 +379,7 @@ namespace Omni
             }
 
             Transform target=meshRenderer.transform;
-            Vector3 localCenter=target.InverseTransformPoint(cameraPosition);
+            Vector3 localCenter=target.InverseTransformPoint(boundsCenter);
             Vector3 localExtents=ResolveLocalExtents(target);
             if(!IsFinite(localCenter)||!IsFinite(localExtents))
             {
@@ -370,10 +387,31 @@ namespace Omni
             }
 
             meshRenderer.localBounds=new Bounds(localCenter,localExtents*2.0f);
-            record.AppliedWorldCenter=cameraPosition;
+            record.AppliedWorldCenter=boundsCenter;
             record.BoundsOverridden=true;
             record.LastSynchronizedFrame=Time.renderedFrameCount;
             return true;
+        }
+
+        /// <summary>
+        /// カリング用Boundsの中心を、Unityが受け付ける範囲へ方向を保ったまま丸めます。
+        /// </summary>
+        /// <remarks>
+        /// 大きさの判定に<see cref="Vector3.magnitude"/>や<see cref="Vector3.sqrMagnitude"/>を
+        /// 使ってはいけません。1e19級の入力では二乗した時点でfloatが溢れ、判定自体が
+        /// Infinityになります。最大成分だけを見て一様に縮めることで、二乗を経由せずに
+        /// 方向を保ったまま丸めます。
+        /// </remarks>
+        private static Vector3 ClampToCullingBoundsRange(Vector3 value)
+        {
+            float maxComponent=Mathf.Max(
+                Mathf.Abs(value.x),Mathf.Max(Mathf.Abs(value.y),Mathf.Abs(value.z)));
+            if(!float.IsFinite(maxComponent)||maxComponent<=MaxCullingBoundsCenterMagnitude)
+            {
+                return value;
+            }
+
+            return value*(MaxCullingBoundsCenterMagnitude/maxComponent);
         }
 
         /// <summary>

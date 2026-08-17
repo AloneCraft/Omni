@@ -504,7 +504,30 @@ namespace Omni.Editor.SceneViewLogical
         /// この実カメラ側の値そのものはOmniオーバーレイに出しません。
         /// </remarks>
         private const float RadialFixedCameraNearClip = 0.01f;
-        private const float RadialFixedCameraFarClip = 10000f;
+
+        /// <summary>
+        /// 対数モードで実カメラへ固定する Far Clip です。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>この値は View Scale (M) に影響しません。</b>M は Near Clip だけで決まるため
+        /// （上記参照）、Far は描画範囲の都合だけで選べます。
+        /// </para>
+        /// <para>
+        /// <b>10000 では小さすぎます。</b>対数モードではカメラの実座標が原点から大きく離れ得ます
+        /// （ズームアウトで <c>cameraDistance</c> が伸びるため。実測で 68 万）。Far が
+        /// カメラと原点の距離より小さいと、Unity ネイティブの Scene View 描画（原点平面に
+        /// 描かれるグリッド等）が far 平面より外の点へ到達できず、
+        /// <c>Screen position out of view frustum (screen pos 0, 0, 10000)</c> が
+        /// 画面左右端ぶん交互に毎フレーム出続けます。1e6 へ引き上げて解消することを実機で確認済み。
+        /// </para>
+        /// <para>
+        /// <b>既知の限界。</b>これは固定値なので、カメラの実距離が 1e6 を超えるほど
+        /// ズームアウトすると同じ警告が戻ります。恒久的に無くすには <c>cameraDistance</c> 自体を
+        /// 制限する必要があり、それはズーム操作の意味論に踏み込む別の変更になります。
+        /// </para>
+        /// </remarks>
+        private const float RadialFixedCameraFarClip = 1000000f;
 
         /// <summary>Near/Farの書き戻しを止める閾値です。単位は描画メートル。</summary>
         private const float ClippingPlaneEpsilon = 0.0001f;
