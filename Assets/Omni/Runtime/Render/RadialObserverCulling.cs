@@ -28,6 +28,15 @@ namespace ScaleSpace.Render
 
         private const float MinimumCullingExtent = 1.0e-4f;
 
+        // Camera.CalculateFrustumCorners の出力先。長さ4の配列を要求されるため、
+        // カメラごと毎フレームの確保を避けて使い回します。呼び出し元は
+        // RadialGlobalRenderSystem.OnBeginCameraRendering だけでメインスレッド専用なので、
+        // 共有しても競合しません。
+        private static readonly Vector3[] s_FrustumCorners = new Vector3[4];
+
+        // CalculateFrustumCorners へ渡すビューポート矩形。常に画面全体です。
+        private static readonly Rect s_ViewportRect = new Rect(0.0f, 0.0f, 1.0f, 1.0f);
+
         /// <summary>
         /// Observerの描画カメラで変形後に見える可能性がある領域を包む行列を作ります。
         /// </summary>
@@ -159,9 +168,33 @@ namespace ScaleSpace.Render
         /// 描画カメラの視錐台（8コーナー）を包む球を、重心＋最大距離の方式で求めます。
         /// </summary>
         /// <remarks>
+        /// <para>
         /// 球は凸集合なので、8コーナー全てを含む球は自動的に視錐台全体（8コーナーの凸包）を
         /// 含みます。重心を中心に取り、最遠コーナーまでの距離を半径にするだけで、
         /// 最小包含球ではありませんが「全コーナーを含む」という必要十分な性質は保証されます。
+        /// </para>
+        /// <para>
+        /// <b>コーナーの算出に<c>Camera.ViewportToWorldPoint</c>を使ってはいけません。</b>
+        /// あれは逆投影を<b>ワールド空間</b>で行うため、カメラの絶対座標が式に入ります。
+        /// 対数表示ではシーンビューカメラの実座標が1e6級まで離れることがあり、near=0.01と
+        /// 組み合わさるとfloat32で桁落ちして、Unityが内部で行う「逆投影結果が錐台内へ戻るか」の
+        /// 検証に失敗します（Console へ
+        /// <c>Screen position out of view frustum (screen pos 0, 0, 10000)</c> が
+        /// 毎フレーム出続ける回帰。screen posの左右端とfar clip値がそのまま現れるのが特徴）。
+        /// <see cref="Camera.CalculateFrustumCorners"/>は<b>カメラローカル空間</b>で4隅を返し、
+        /// この検証も行わないため、絶対座標が式に入るのは最後のワールド変換1回だけになります。
+        /// これは<c>OmniEditorSpatialBoundary.TryProjectCameraRelativePoint</c>が
+        /// 「平行移動列を通さないので桁落ちしない」としているのと同じ原則です。
+        /// </para>
+        /// <para>
+        /// <see cref="Camera.CalculateFrustumCorners"/>はカメラの
+        /// <see cref="Camera.fieldOfView"/>/<see cref="Camera.aspect"/>/near/farを使い、
+        /// 上書きされた<see cref="Camera.projectionMatrix"/>は参照しません。呼び出し元の
+        /// <c>RadialGlobalRenderSystem.OnBeginCameraRendering</c>は
+        /// <c>UpdateObserverCullingMatrix</c>の<b>後</b>に<c>RestoreFarClipOverride</c>を
+        /// 呼ぶため、前フレームの上書きが残った状態でここへ来る可能性がありますが、
+        /// この実装はその影響を受けません。
+        /// </para>
         /// </remarks>
         private static bool TryComputeFrustumBoundingSphere(
             Camera renderCamera, out Vector3 center, out double radius)
@@ -174,23 +207,23 @@ namespace ScaleSpace.Render
             float[] depths = { renderCamera.nearClipPlane, renderCamera.farClipPlane };
             int index = 0;
 
+            Matrix4x4 cameraToWorld = renderCamera.transform.localToWorldMatrix;
             for (int depthIndex = 0; depthIndex < depths.Length; depthIndex++)
             {
-                float depth = depths[depthIndex];
-                for (int y = 0; y <= 1; y++)
-                {
-                    for (int x = 0; x <= 1; x++)
-                    {
-                        Vector3 corner = renderCamera.ViewportToWorldPoint(
-                            new Vector3(x, y, depth));
-                        if (!IsFinite(corner))
-                        {
-                            return false;
-                        }
+                renderCamera.CalculateFrustumCorners(
+                    s_ViewportRect, depths[depthIndex],
+                    Camera.MonoOrStereoscopicEye.Mono, s_FrustumCorners);
 
-                        corners[index++] = corner;
-                        sum += corner;
+                for (int cornerIndex = 0; cornerIndex < s_FrustumCorners.Length; cornerIndex++)
+                {
+                    Vector3 corner = cameraToWorld.MultiplyPoint3x4(s_FrustumCorners[cornerIndex]);
+                    if (!IsFinite(corner))
+                    {
+                        return false;
                     }
+
+                    corners[index++] = corner;
+                    sum += corner;
                 }
             }
 
