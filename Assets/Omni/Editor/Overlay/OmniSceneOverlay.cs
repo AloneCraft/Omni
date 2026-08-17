@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using Omni.Core;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.SceneViewLogical;
@@ -52,8 +51,12 @@ namespace Omni.Editor.Overlay
         internal const string ComparisonUnavailableLabelName = "omni-comparison-unavailable";
         internal const string OrthoLogGridToggleName = "omni-ortho-log-grid";
         internal const string OrthoLogGridDataTypeFieldName = "omni-ortho-log-grid-data-type";
-        internal const string LogicalCoordinateFieldName = "omni-coordinate-logical";
-        private static readonly char[] LogicalCoordinateSeparators = { ',', ' ', '\t', '(', ')' };
+        internal const string LogicalCoordinateXFieldName = "omni-coordinate-logical-x";
+        internal const string LogicalCoordinateYFieldName = "omni-coordinate-logical-y";
+        internal const string LogicalCoordinateZFieldName = "omni-coordinate-logical-z";
+        internal const string RotationXFieldName = "omni-coordinate-rotation-x";
+        internal const string RotationYFieldName = "omni-coordinate-rotation-y";
+        internal const string RotationZFieldName = "omni-coordinate-rotation-z";
         internal const string GridFollowsCameraToggleName = "omni-grid-follows-camera";
         internal const string GridScaleFieldName = "omni-grid-scale";
         internal const string GridXAxisColorFieldName = "omni-grid-x-axis-color";
@@ -161,7 +164,8 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// Omni Logicalの代わりに、現在のScene ViewカメラのUnity・Origin・Logical座標を表示します。
+        /// Omni Logicalの代わりに、現在のScene ViewカメラのUnity・Origin・Logical座標と
+        /// 角度を表示します。位置・角度ともX/Y/Z個別のフィールドで直接編集できます。
         /// </summary>
         private static VisualElement BuildCoordinateContent(SceneView sceneView)
         {
@@ -173,21 +177,70 @@ namespace Omni.Editor.Overlay
 
             var unityLabel = new Label { name = "omni-coordinate-unity" };
             var originLabel = new Label { name = "omni-coordinate-origin" };
-            var logicalField = new TextField("Logical")
+
+            var positionX = new DoubleField("X") { name = LogicalCoordinateXFieldName };
+            var positionY = new DoubleField("Y") { name = LogicalCoordinateYFieldName };
+            var positionZ = new DoubleField("Z") { name = LogicalCoordinateZFieldName };
+            DoubleField[] positionFields = { positionX, positionY, positionZ };
+            string positionTooltip = "Scene ViewカメラのLogical座標です。\n" +
+                "値を入力してEnterを押すと、その位置へカメラを移動します。";
+            foreach (DoubleField field in positionFields)
             {
-                name = LogicalCoordinateFieldName,
-                isDelayed = true,
-                tooltip = "Scene ViewカメラのLogical座標です。\n" +
-                    "x, y, z を入力してEnterを押すと、その位置へカメラを移動します。"
-            };
+                field.isDelayed = true;
+                field.tooltip = positionTooltip;
+                SetCompactRightAligned(field);
+            }
+
+            var rotationX = new FloatField("X") { name = RotationXFieldName };
+            var rotationY = new FloatField("Y") { name = RotationYFieldName };
+            var rotationZ = new FloatField("Z") { name = RotationZFieldName };
+            FloatField[] rotationFields = { rotationX, rotationY, rotationZ };
+            string rotationTooltip = "Scene Viewカメラの向き（オイラー角、度）です。\n" +
+                "値を入力してEnterを押すと、位置を保ったまま向きを変えます。";
+            foreach (FloatField field in rotationFields)
+            {
+                field.isDelayed = true;
+                field.tooltip = rotationTooltip;
+                SetCompactRightAligned(field);
+            }
+
+            var positionRow = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            positionRow.Add(new Label("位置") { style = { minWidth = 30.0f } });
+            positionRow.Add(positionX);
+            positionRow.Add(positionY);
+            positionRow.Add(positionZ);
+
+            var rotationRow = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            rotationRow.Add(new Label("角度") { style = { minWidth = 30.0f } });
+            rotationRow.Add(rotationX);
+            rotationRow.Add(rotationY);
+            rotationRow.Add(rotationZ);
+
+            var logicalHeaderLabel = new Label("Logical:");
+            var logicalGroup = new VisualElement();
+            logicalGroup.style.marginLeft = 8.0f;
+            logicalGroup.Add(positionRow);
+            logicalGroup.Add(rotationRow);
+
             root.Add(unityLabel);
             root.Add(originLabel);
-            root.Add(logicalField);
+            root.Add(logicalHeaderLabel);
+            root.Add(logicalGroup);
 
-            // 編集中に定期更新で入力が上書きされると打ち直しになるため、フォーカス中は同期を止める。
+            // 編集中に定期更新で入力が上書きされると打ち直しになるため、
+            // いずれかのフィールドにフォーカスがある間は同期を止める。
             bool editing = false;
-            logicalField.RegisterCallback<FocusInEvent>(_ => editing = true);
-            logicalField.RegisterCallback<FocusOutEvent>(_ => editing = false);
+            foreach (VisualElement field in positionFields)
+            {
+                field.RegisterCallback<FocusInEvent>(_ => editing = true);
+                field.RegisterCallback<FocusOutEvent>(_ => editing = false);
+            }
+
+            foreach (VisualElement field in rotationFields)
+            {
+                field.RegisterCallback<FocusInEvent>(_ => editing = true);
+                field.RegisterCallback<FocusOutEvent>(_ => editing = false);
+            }
 
             void Refresh()
             {
@@ -204,21 +257,55 @@ namespace Omni.Editor.Overlay
                 originLabel.text = $"Origin: ({origin.x:F2}, {origin.y:F2}, {origin.z:F2})";
                 if (!editing)
                 {
-                    logicalField.SetValueWithoutNotify(FormatLogicalCoordinate(logical));
+                    positionX.SetValueWithoutNotify(logical.x);
+                    positionY.SetValueWithoutNotify(logical.y);
+                    positionZ.SetValueWithoutNotify(logical.z);
+
+                    Vector3 euler = sceneView.rotation.eulerAngles;
+                    rotationX.SetValueWithoutNotify(euler.x);
+                    rotationY.SetValueWithoutNotify(euler.y);
+                    rotationZ.SetValueWithoutNotify(euler.z);
                 }
             }
 
-            logicalField.RegisterValueChangedCallback(change =>
+            // 移動・回転の直後は Refresh() を同期的に呼びません。sceneView.pivot へ書き込んでも
+            // Unityが実際に sceneView.camera.transform.position を再計算するのはScene Viewの
+            // 描画サイクル内であり、このコールバックの中では未反映です。直後に読み直すと
+            // 古い座標でフィールドを上書きしてしまい、入力した値が古い値へ戻って見えます
+            // （実機で確認済みの不具合）。EditorApplication.delayCallで次のエディタ更新まで
+            // 待ってから読み直します。
+            EventCallback<ChangeEvent<double>> onPositionChanged = _ =>
             {
-                if (TryParseLogicalCoordinate(change.newValue, out double3 target))
+                var target = new double3(positionX.value, positionY.value, positionZ.value);
+                SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    sceneView, target, sceneView.rotation);
+                editing = false;
+                EditorApplication.delayCall += Refresh;
+            };
+            positionX.RegisterValueChangedCallback(onPositionChanged);
+            positionY.RegisterValueChangedCallback(onPositionChanged);
+            positionZ.RegisterValueChangedCallback(onPositionChanged);
+
+            EventCallback<ChangeEvent<float>> onRotationChanged = _ =>
+            {
+                var euler = new Vector3(rotationX.value, rotationY.value, rotationZ.value);
+                if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                        sceneView, out LogicalPosition3 currentPosition))
                 {
-                    TryMoveSceneViewCameraToLogical(sceneView, target);
+                    var currentLogical = new double3(
+                        currentPosition.Value.X.ToDouble(),
+                        currentPosition.Value.Y.ToDouble(),
+                        currentPosition.Value.Z.ToDouble());
+                    SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        sceneView, currentLogical, Quaternion.Euler(euler));
                 }
 
-                // 解釈できた場合は実際に移動できた座標へ、できなかった場合は現在値へ戻す。
                 editing = false;
-                Refresh();
-            });
+                EditorApplication.delayCall += Refresh;
+            };
+            rotationX.RegisterValueChangedCallback(onRotationChanged);
+            rotationY.RegisterValueChangedCallback(onRotationChanged);
+            rotationZ.RegisterValueChangedCallback(onRotationChanged);
 
             Refresh();
             IVisualElementScheduledItem tick = root.schedule.Execute(Refresh).Every(250);
@@ -227,73 +314,32 @@ namespace Omni.Editor.Overlay
             return root;
         }
 
-        /// <summary>Logical座標を入力欄へ表示する文字列に整えます。</summary>
-        internal static string FormatLogicalCoordinate(double3 value)
-        {
-            return string.Format(
-                CultureInfo.InvariantCulture, "{0:F2}, {1:F2}, {2:F2}", value.x, value.y, value.z);
-        }
-
         /// <summary>
-        /// 入力されたLogical座標を解釈します。
-        /// カンマ・空白・括弧を区切りとして扱うため、表示された文字列をそのまま編集できます。
+        /// 位置・角度の数値入力欄を、ウィンドウ幅を広げないコンパクトな固定幅にし、
+        /// 数値を右詰めで表示します。既定のflexGrowのままだとオーバーレイの幅いっぱいまで
+        /// 広がってしまうため、X/Y/Zを横に3つ並べる用途では明示的に詰める必要があります。
         /// </summary>
-        internal static bool TryParseLogicalCoordinate(string text, out double3 value)
+        private static void SetCompactRightAligned(VisualElement field)
         {
-            value = double3.zero;
-            if (string.IsNullOrWhiteSpace(text))
+            field.style.flexGrow = 0.0f;
+            field.style.flexShrink = 0.0f;
+            field.style.width = 70.0f;
+
+            // 既定のUSSでは unity-base-field__label に約120px前後の最小幅がある。
+            // "X"/"Y"/"Z"の1文字ラベルにこの既定値が乗ると、フィールド全体70pxの
+            // ほとんどをラベルが占有し、入力欄が実質幅ゼロまで潰れて見えなくなる
+            // （実機で確認済みの不具合）。ラベル側の最小幅を明示的に縮める。
+            VisualElement label = field.Q(className: "unity-base-field__label");
+            if (label != null)
             {
-                return false;
+                label.style.minWidth = 14.0f;
             }
 
-            string[] parts = text.Split(
-                LogicalCoordinateSeparators, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length != 3)
+            VisualElement input = field.Q(className: "unity-base-text-field__input");
+            if (input != null)
             {
-                return false;
+                input.style.unityTextAlign = TextAnchor.MiddleRight;
             }
-
-            var parsed = new double[3];
-            for (int i = 0; i < parts.Length; i++)
-            {
-                if (!double.TryParse(
-                        parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double component) ||
-                    !double.IsFinite(component))
-                {
-                    return false;
-                }
-
-                parsed[i] = component;
-            }
-
-            value = new double3(parsed[0], parsed[1], parsed[2]);
-            return true;
-        }
-
-        /// <summary>
-        /// Scene ViewカメラをそのLogical座標へ移動します。
-        /// SceneViewはpivotとrotationからカメラ位置を再計算するため、pivot側を書き換えます。
-        /// </summary>
-        private static bool TryMoveSceneViewCameraToLogical(SceneView sceneView, double3 logical)
-        {
-            if (sceneView == null)
-            {
-                return false;
-            }
-
-            double3 unity = LogicalFloatOrigin.LogicalToUnity(logical);
-            if (!double.IsFinite(unity.x) || !double.IsFinite(unity.y) || !double.IsFinite(unity.z) ||
-                Math.Abs(unity.x) > float.MaxValue || Math.Abs(unity.y) > float.MaxValue ||
-                Math.Abs(unity.z) > float.MaxValue)
-            {
-                return false;
-            }
-
-            var position = new Vector3((float)unity.x, (float)unity.y, (float)unity.z);
-            sceneView.pivot =
-                position + (sceneView.rotation * new Vector3(0.0f, 0.0f, sceneView.cameraDistance));
-            sceneView.Repaint();
-            return true;
         }
 
         /// <summary>

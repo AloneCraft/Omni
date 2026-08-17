@@ -217,6 +217,73 @@ namespace Omni.Editor.SceneViewLogical
             return sceneView.FrameSelected();
         }
 
+        /// <summary>
+        /// Scene Viewカメラを、指定した論理座標・向きへ移動します（Omniパネルの直接入力用）。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b><c>sceneView.pivot</c>を直接計算して書き込んではいけません。</b>仮想ビューポートが
+        /// 有効な間、<c>sceneView.pivot</c>は毎フレーム<see cref="ViewportState.LogicalPivot"/>
+        /// （固定小数点の正本）から再構築されます（<see cref="ApplyLogicalViewportPhysicalState"/>）。
+        /// 正本を経由せず<c>pivot</c>だけを書くと、次フレームの差分吸収
+        /// （<c>OnSceneGui</c>内の<c>delta = currentPivot - state.LastUnityPivot</c>）が
+        /// <c>cameraDistance</c>分のオフセットまで巻き込んで正本へ誤加算し、
+        /// <c>cameraDistance</c>が大きいときに意図と異なる位置へ戻ります（実機で確認済みの不具合）。
+        /// <see cref="FocusSelection"/>と同じく、正本を直接上書きしてから
+        /// <see cref="ApplyLogicalViewportPhysicalState"/>で再構築させます。
+        /// </para>
+        /// </remarks>
+        internal static bool TryMoveLogicalCamera(
+            SceneView sceneView, double3 logicalCameraPosition, Quaternion rotation)
+        {
+            if (sceneView == null || !TryGetState(sceneView, out ViewportState state) ||
+                !TryCreatePosition(logicalCameraPosition, out LogicalPosition3 cameraPositionLogical))
+            {
+                return false;
+            }
+
+            Vector3 pivotOffset =
+                SceneViewCameraSyncMath.ComputePivotOffset(rotation, sceneView.cameraDistance);
+            if (!IsFinite(pivotOffset))
+            {
+                return false;
+            }
+
+            sceneView.rotation = rotation;
+
+            if (UsesVirtualViewport(sceneView))
+            {
+                if (!TryAddUnityDelta(cameraPositionLogical, pivotOffset, out LogicalPosition3 pivotLogical))
+                {
+                    return false;
+                }
+
+                state.LogicalPivot = pivotLogical;
+                state.PrecisionGuaranteed = true;
+                state.FloatFallbackActive = false;
+                ApplyLogicalViewportPhysicalState(sceneView, state, GetPhysicalCameraOffset(sceneView));
+            }
+            else
+            {
+                // 仮想ビューポート無効時はsceneView.pivotが誰にも上書きされないため、直接書いて安全。
+                double3 unity = LogicalFloatOrigin.LogicalToUnity(logicalCameraPosition);
+                if (!double.IsFinite(unity.x) || !double.IsFinite(unity.y) || !double.IsFinite(unity.z) ||
+                    math.abs(unity.x) > float.MaxValue || math.abs(unity.y) > float.MaxValue ||
+                    math.abs(unity.z) > float.MaxValue)
+                {
+                    return false;
+                }
+
+                var position = new Vector3((float)unity.x, (float)unity.y, (float)unity.z);
+                sceneView.pivot = position + pivotOffset;
+                state.LastUnityPivot = sceneView.pivot;
+                RestoreNativeGizmos(sceneView, state);
+            }
+
+            sceneView.Repaint();
+            return true;
+        }
+
         /// <summary>指定Scene Viewの精度保証状態を返します。</summary>
         internal static bool IsPrecisionGuaranteed(SceneView sceneView) =>
             TryGetState(sceneView, out ViewportState state) && state.PrecisionGuaranteed;
