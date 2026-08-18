@@ -130,13 +130,7 @@ namespace Omni.Editor.State
         private float m_GridMinPixelSpacing = 8.0f;
 
         [SerializeField]
-        private int m_GridMajorLineEvery = 10;
-
-        [SerializeField]
         private float m_GridMinorLineThickness = 1.0f;
-
-        [SerializeField]
-        private float m_GridMajorLineThickness = 2.0f;
 
         [SerializeField]
         private float m_GridMinorLineOpacity = 0.45f;
@@ -193,27 +187,6 @@ namespace Omni.Editor.State
             }
         }
 
-        /// <summary>
-        /// 主線を引く間隔を、補助線何本ごとかで表します。
-        /// <b>10の冪へ丸めます。</b>10進LODの階層と噛み合わなくなると、LODが上がるたびに
-        /// 主線の位置がずれて格子が波打って見えるためです。
-        /// </summary>
-        internal int GridMajorLineEvery
-        {
-            get => RoundUpToPowerOfTen(m_GridMajorLineEvery);
-            set
-            {
-                int rounded = RoundUpToPowerOfTen(value);
-                if (m_GridMajorLineEvery == rounded)
-                {
-                    return;
-                }
-
-                m_GridMajorLineEvery = rounded;
-                Save(true);
-            }
-        }
-
         /// <summary>補助線の線幅（ピクセル）です。</summary>
         internal float GridMinorLineThickness
         {
@@ -227,23 +200,6 @@ namespace Omni.Editor.State
                 }
 
                 m_GridMinorLineThickness = clamped;
-                Save(true);
-            }
-        }
-
-        /// <summary>主線の線幅（ピクセル）です。</summary>
-        internal float GridMajorLineThickness
-        {
-            get => Mathf.Max(0.5f, m_GridMajorLineThickness);
-            set
-            {
-                float clamped = Mathf.Clamp(value, 0.5f, 8.0f);
-                if (m_GridMajorLineThickness.Equals(clamped))
-                {
-                    return;
-                }
-
-                m_GridMajorLineThickness = clamped;
                 Save(true);
             }
         }
@@ -263,23 +219,6 @@ namespace Omni.Editor.State
                 m_GridMinorLineOpacity = clamped;
                 Save(true);
             }
-        }
-
-        /// <summary>1以上の10の冪へ切り上げます。</summary>
-        private static int RoundUpToPowerOfTen(int value)
-        {
-            if (value <= 1)
-            {
-                return 1;
-            }
-
-            int result = 1;
-            while (result < value && result <= 100_000_000)
-            {
-                result *= 10;
-            }
-
-            return result;
         }
 
         /// <summary>

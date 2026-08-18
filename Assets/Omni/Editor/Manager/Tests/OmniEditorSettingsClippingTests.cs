@@ -12,9 +12,7 @@ namespace Omni.Editor.Manager.Tests
     /// <para>
     /// <see cref="OmniEditorSettings"/> はプロジェクト共通の <c>ScriptableSingleton</c> なので、
     /// 各テストは元の値を <c>try/finally</c> で退避・復元し、
-    /// <c>ProjectSettings/OmniEditorSettings.asset</c> を汚しません
-    /// （<see cref="OmniEditorSpatialBoundaryTests.GridMajorLineEvery_IsRoundedToPowerOfTen"/>
-    /// と同じパターンです）。
+    /// <c>ProjectSettings/OmniEditorSettings.asset</c> を汚しません。
     /// </para>
     /// </summary>
     [TestFixture]
@@ -147,7 +145,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Setters_SkipRedundantAssignment()
         {
-            // GridMajorLineEvery等の既存プロパティと同じく、同じ値を再設定しても
+            // GridMinorLineThickness等の既存プロパティと同じく、同じ値を再設定しても
             // 例外なく完了すること（Saveの過剰呼び出しを避ける等価チェックの経路を通す）。
             float originalNear = OmniEditorSettings.instance.StandardSceneViewNearClip;
             double originalLogicalFar = OmniEditorSettings.instance.RadialLogicalFarClip;

@@ -20,9 +20,109 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniEditorSpatialBoundaryTests
     {
         [Test]
+        public void BoundaryCube_ContainsAllSixFaces()
+        {
+            Assert.That(OmniEditorSpatialBoundary.BoundaryFaceCount, Is.EqualTo(6));
+        }
+
+        [Test]
         public void BoundaryCube_ContainsAllTwelveEdges()
         {
             Assert.That(OmniEditorSpatialBoundary.BoundaryEdgeCount, Is.EqualTo(12));
+        }
+
+        [Test]
+        public void ClipPolygonToFrontHemisphere_KeepsFullyVisiblePolygonUnchanged()
+        {
+            var input = new List<Vector3>
+            {
+                new Vector3(-1.0f, -1.0f, -5.0f),
+                new Vector3(1.0f, -1.0f, -5.0f),
+                new Vector3(1.0f, 1.0f, -5.0f),
+                new Vector3(-1.0f, 1.0f, -5.0f),
+            };
+            var output = new List<Vector3>();
+
+            bool clipped = OmniEditorSpatialBoundary.TryClipPolygonToFrontHemisphere(input, output);
+
+            Assert.That(clipped, Is.True);
+            Assert.That(output.Count, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void ClipPolygonToFrontHemisphere_RejectsFullyBehindPolygon()
+        {
+            //カメラ空間ではカメラが-Z方向を向くため、+Zは背面
+            var input = new List<Vector3>
+            {
+                new Vector3(-1.0f, -1.0f, 5.0f),
+                new Vector3(1.0f, -1.0f, 5.0f),
+                new Vector3(1.0f, 1.0f, 5.0f),
+                new Vector3(-1.0f, 1.0f, 5.0f),
+            };
+            var output = new List<Vector3>();
+
+            bool clipped = OmniEditorSpatialBoundary.TryClipPolygonToFrontHemisphere(input, output);
+
+            Assert.That(clipped, Is.False);
+        }
+
+        [Test]
+        public void ClipPolygonToFrontHemisphere_AddsIntersectionPointsWhenStraddlingTheCamera()
+        {
+            //4頂点のうち2つだけが前方。クリップ後は多角形の頂点数が増えるはず。
+            var input = new List<Vector3>
+            {
+                new Vector3(-1.0f, -1.0f, -5.0f),
+                new Vector3(1.0f, -1.0f, -5.0f),
+                new Vector3(1.0f, 1.0f, 5.0f),
+                new Vector3(-1.0f, 1.0f, 5.0f),
+            };
+            var output = new List<Vector3>();
+
+            bool clipped = OmniEditorSpatialBoundary.TryClipPolygonToFrontHemisphere(input, output);
+
+            Assert.That(clipped, Is.True);
+            Assert.That(output.Count, Is.GreaterThanOrEqualTo(3));
+            //クリップ後の全頂点が前方半空間に収まっていること
+            foreach (Vector3 point in output)
+            {
+                Assert.That(-point.z, Is.GreaterThanOrEqualTo(-0.001f));
+            }
+        }
+
+        [Test]
+        public void BoundaryEdgeColor_AddsTheOtherTwoAxisColorsAndForcesOpaque()
+        {
+            var state = new OmniViewState();
+            state.GridXAxisStrength = 1.0f;
+            state.GridYAxisStrength = 1.0f;
+            state.GridZAxisStrength = 1.0f;
+
+            Color xColor = OmniEditorSpatialBoundary.GetGridPlaneColor(state, 0);
+            Color yColor = OmniEditorSpatialBoundary.GetGridPlaneColor(state, 1);
+            Color zColor = OmniEditorSpatialBoundary.GetGridPlaneColor(state, 2);
+            {
+                //X方向に伸びる辺(varyingAxis=0)はY面+Z面の境界
+                Color edgeColor = OmniEditorSpatialBoundary.GetBoundaryEdgeColor(state, 0);
+                Assert.That(edgeColor.r, Is.EqualTo(Mathf.Clamp01(yColor.r + zColor.r)).Within(0.0001f));
+                Assert.That(edgeColor.g, Is.EqualTo(Mathf.Clamp01(yColor.g + zColor.g)).Within(0.0001f));
+                Assert.That(edgeColor.b, Is.EqualTo(Mathf.Clamp01(yColor.b + zColor.b)).Within(0.0001f));
+                Assert.That(edgeColor.a, Is.EqualTo(1.0f), "辺は常に不透明");
+            }
+            {
+                //Y方向に伸びる辺(varyingAxis=1)はX面+Z面の境界
+                Color edgeColor = OmniEditorSpatialBoundary.GetBoundaryEdgeColor(state, 1);
+                Assert.That(edgeColor.r, Is.EqualTo(Mathf.Clamp01(xColor.r + zColor.r)).Within(0.0001f));
+                Assert.That(edgeColor.g, Is.EqualTo(Mathf.Clamp01(xColor.g + zColor.g)).Within(0.0001f));
+                Assert.That(edgeColor.b, Is.EqualTo(Mathf.Clamp01(xColor.b + zColor.b)).Within(0.0001f));
+                Assert.That(edgeColor.a, Is.EqualTo(1.0f), "辺は常に不透明");
+            }
+            {
+                //Z方向に伸びる辺(varyingAxis=2)はX面+Y面の境界。既定色(赤+緑)なら黄。
+                Color edgeColor = OmniEditorSpatialBoundary.GetBoundaryEdgeColor(state, 2);
+                Assert.That(edgeColor, Is.EqualTo(new Color(1.0f, 1.0f, 0.0f, 1.0f)));
+            }
         }
 
         [Test]
@@ -307,6 +407,40 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void TryFindFinestGridLevel_FallsBackWhenEveryLevelIsNumericallyBroken()
+        {
+            {
+                //通常ケース: 最初のstartLevelで既に描ける(spacingRatio<1なら10^0で足りる)
+                bool found = OmniEditorSpatialBoundary.TryFindFinestGridLevel(
+                    0.5, 100.0, 0, out int finestLevel);
+                Assert.That(found, Is.True);
+                Assert.That(finestLevel, Is.EqualTo(0));
+            }
+            {
+                //startLevelでは描けず、粗い階層まで探して見つかるケース
+                bool found = OmniEditorSpatialBoundary.TryFindFinestGridLevel(
+                    1.0e7, 100.0, 0, out int finestLevel);
+                Assert.That(found, Is.True);
+                Assert.That(finestLevel, Is.GreaterThan(0));
+            }
+            {
+                //視点を右へ回すと突然グリッドが全消えする不具合の再現条件:
+                //spacingRatioが極端に大きく、MaximumGridLodExponentまで探しても1本も許されない
+                //(=代表ペア1組だけの近似が実質破綻したケース)
+                bool found = OmniEditorSpatialBoundary.TryFindFinestGridLevel(
+                    1.0e60, 100.0, 0, out int finestLevel);
+                Assert.That(found, Is.False);
+                Assert.That(finestLevel, Is.EqualTo(OmniEditorSpatialBoundary.MaximumGridLodExponent));
+            }
+            {
+                //planeDistanceInStepsが不正なら常に破綻する
+                bool found = OmniEditorSpatialBoundary.TryFindFinestGridLevel(
+                    2.0, 0.0, 0, out int _);
+                Assert.That(found, Is.False);
+            }
+        }
+
+        [Test]
         public void IsGridDecadeMultiple()
         {
             {
@@ -328,16 +462,6 @@ namespace Omni.Editor.Manager.Tests
                 Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(double.NaN, 10.0));
                 Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(10.0, 0.0));
             }
-        }
-
-        [Test]
-        public void GetGridMajorLevelStep()
-        {
-            //主線が最細階層から何段上か。GridMajorLineEveryは10の冪へ丸められている
-            Assert.That(OmniEditorSpatialBoundary.GetGridMajorLevelStep(1), Is.EqualTo(0));
-            Assert.That(OmniEditorSpatialBoundary.GetGridMajorLevelStep(10), Is.EqualTo(1));
-            Assert.That(OmniEditorSpatialBoundary.GetGridMajorLevelStep(100), Is.EqualTo(2));
-            Assert.That(OmniEditorSpatialBoundary.GetGridMajorLevelStep(0), Is.EqualTo(0));
         }
 
         [Test]
@@ -405,37 +529,96 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ProjectedLineSpacing_UsesInfiniteLinesNearViewportCenter()
+        public void AnalyticBasePixelSpacing_DoesNotDependOnCameraRotation()
         {
-            bool measured = OmniEditorSpatialBoundary.TryGetProjectedLineSpacing(
-                new Rect(0.0f, 0.0f, 100.0f, 100.0f),
-                new Vector2(10.0f, -1000.0f),
-                new Vector2(10.0f, 1000.0f),
-                new Vector2(50.0f, -1000.0f),
-                new Vector2(50.0f, 1000.0f),
-                out float spacing);
+            //要求1の核心: グリッドの見た目はカメラの位置だけで決まるべきで、回転で
+            //変わってはいけない。basePixelSpacingはprojectionMatrix.m11とpixelHeightだけで
+            //決まり、どちらもカメラの向きを参照しないため、回転しても同じ値になるはずである。
+            var testCamera = new GameObject("AnalyticBasePixelSpacingTestCamera").AddComponent<Camera>();
+            try
+            {
+                testCamera.fieldOfView = 60.0f;
+                testCamera.orthographic = false;
+                testCamera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
 
-            Assert.That(measured, Is.True);
-            Assert.That(spacing, Is.EqualTo(40.0f).Within(0.0001f));
+                testCamera.transform.rotation = Quaternion.identity;
+                bool measuredA = OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
+                    testCamera, 250.0, out float spacingA);
+
+                testCamera.transform.rotation = Quaternion.Euler(2.14f, 339.2f, -1.64f);
+                bool measuredB = OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
+                    testCamera, 250.0, out float spacingB);
+
+                testCamera.transform.rotation = Quaternion.Euler(0.0f, 331.0f, 0.0f);
+                bool measuredC = OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
+                    testCamera, 250.0, out float spacingC);
+
+                Assert.That(measuredA, Is.True);
+                Assert.That(measuredB, Is.True);
+                Assert.That(measuredC, Is.True);
+                Assert.That(spacingB, Is.EqualTo(spacingA).Within(0.0001f));
+                Assert.That(spacingC, Is.EqualTo(spacingA).Within(0.0001f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(testCamera.gameObject);
+            }
         }
 
         [Test]
-        public void ProjectedLineSpacing_DoesNotCollapseAtTheVanishingPoint()
+        public void AnalyticBasePixelSpacing_GrowsAsThePlaneGetsCloser()
         {
-            //地平線を向くと2本の格子線は画面中央の消失点へ収束する。
-            //中央だけで測ると間隔が0へ潰れ、間引き幅が飽和して線が1本しか残らなくなる。
-            var guiRect = new Rect(0.0f, 0.0f, 100.0f, 100.0f);
-            bool measured = OmniEditorSpatialBoundary.TryGetProjectedLineSpacing(
-                guiRect,
-                new Vector2(50.0f, 50.0f),
-                new Vector2(0.0f, 100.0f),
-                new Vector2(50.0f, 50.0f),
-                new Vector2(100.0f, 100.0f),
-                out float spacing);
+            //距離が半分になれば見かけ間隔は2倍になる（透視投影の基本性質）。
+            var testCamera = new GameObject("AnalyticBasePixelSpacingDistanceTestCamera").AddComponent<Camera>();
+            try
+            {
+                testCamera.fieldOfView = 60.0f;
+                testCamera.orthographic = false;
+                testCamera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
 
-            Assert.That(measured, Is.True);
-            Assert.That(spacing, Is.GreaterThan(40.0f));
+                bool measuredFar = OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
+                    testCamera, 200.0, out float spacingFar);
+                bool measuredNear = OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
+                    testCamera, 100.0, out float spacingNear);
+
+                Assert.That(measuredFar, Is.True);
+                Assert.That(measuredNear, Is.True);
+                Assert.That(spacingNear, Is.EqualTo(spacingFar * 2.0f).Within(0.01f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(testCamera.gameObject);
+            }
         }
+
+        [Test]
+        public void AnalyticBasePixelSpacing_RejectsInvalidInput()
+        {
+            var testCamera = new GameObject("AnalyticBasePixelSpacingInvalidTestCamera").AddComponent<Camera>();
+            try
+            {
+                testCamera.fieldOfView = 60.0f;
+                testCamera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
+
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
+                        null, 100.0, out float _),
+                    Is.False, "カメラ無しは拒否する");
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
+                        testCamera, 0.0, out float _),
+                    Is.False, "距離0は拒否する");
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
+                        testCamera, double.NaN, out float _),
+                    Is.False, "非有限な距離は拒否する");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(testCamera.gameObject);
+            }
+        }
+
         [Test]
         public void GridCameraPosition_UsesOnlyTheSceneViewPhysicalPosition()
         {
@@ -475,39 +658,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniEditorSpatialBoundary.LogicalLimit, Is.EqualTo(LogicalScalar.MaxValue));
         }
 
-        [Test]
-        public void FixedGrid_MajorLinesAreThickerAndMoreOpaqueThanMinor()
-        {
-            //主線は補助線より太く濃いこと。逆転すると階層が読めなくなる。
-            OmniEditorSettings settings = OmniEditorSettings.instance;
-            Assert.That(settings.GridMajorLineThickness,
-                Is.GreaterThan(settings.GridMinorLineThickness));
-            Assert.That(settings.GridMinorLineOpacity, Is.GreaterThan(0.0f).And.LessThan(1.0f));
-        }
-
-        [Test]
-        public void GridMajorLineEvery_IsRoundedToPowerOfTen()
-        {
-            //10進LODと噛み合わせるため、主線間隔は10の冪に丸める。
-            //噛み合わないとLODが上がるたびに主線位置がずれて格子が波打つ。
-            OmniEditorSettings settings = OmniEditorSettings.instance;
-            int previous = settings.GridMajorLineEvery;
-            try
-            {
-                settings.GridMajorLineEvery = 5;
-                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(10));
-                settings.GridMajorLineEvery = 10;
-                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(10));
-                settings.GridMajorLineEvery = 11;
-                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(100));
-                settings.GridMajorLineEvery = 0;
-                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(1));
-            }
-            finally
-            {
-                settings.GridMajorLineEvery = previous;
-            }
-        }
         [Test]
         public void TryMapLogicalPoint_OppositeLogicalLimitsAndHugeViewScale_RemainsFinite()
         {
