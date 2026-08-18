@@ -13,7 +13,7 @@ namespace Omni.Editor.Manager.Tests
     /// <see cref="OmniEditorSettings"/> はプロジェクト共通の <c>ScriptableSingleton</c> なので、
     /// 各テストは元の値を <c>try/finally</c> で退避・復元し、
     /// <c>ProjectSettings/OmniEditorSettings.asset</c> を汚しません
-    /// （<see cref="OmniEditorSpatialBoundaryTests.GridMajorLineEvery_IsRoundedToPowerOfTwo"/>
+    /// （<see cref="OmniEditorSpatialBoundaryTests.GridMajorLineEvery_IsRoundedToPowerOfTen"/>
     /// と同じパターンです）。
     /// </para>
     /// </summary>

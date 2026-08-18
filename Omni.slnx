@@ -1,7 +1,7 @@
 ﻿<Solution>
   <Project Path="Omni.Manager.Tests.csproj" />
-  <Project Path="Radial.Runtime.csproj" />
   <Project Path="Omni.Editor.csproj" />
+  <Project Path="Radial.Runtime.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Omni.Manager.csproj" />

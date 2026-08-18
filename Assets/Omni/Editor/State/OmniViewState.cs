@@ -405,6 +405,35 @@ namespace Omni.Editor.State
             }
         }
 
+        private SceneViewNavigation.OmniNavigationState m_Navigation;
+
+        /// <summary>
+        /// このScene Viewのスケール非依存ナビゲーション状態です。実体は別ファイルにあります。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// ここへフィールドを直接並べない理由は、このクラスの他のメンバーが「UIが編集する
+        /// 表示設定」であり<see cref="SetValue{T}"/>経由の<see cref="Changed"/>通知と
+        /// SessionState永続化を前提にしているのに対し、ナビゲーション状態は毎フレーム更新される
+        /// 内部値で通知も永続化も要らないためです。通知するものとしないものが同一クラス内で
+        /// 入り乱れる状態は既に<c>OrthoWarpDepthOffset</c>系の4つで起きており、これ以上
+        /// 増やすべきではありません。
+        /// </para>
+        /// <para>
+        /// <b>SessionStateへ退避しません。</b>ナビゲーション状態はDomain Reloadがリセット契機
+        /// なので、<see cref="OmniViewStateRegistry.ClearTransientStates"/>で丸ごと捨てられるのが
+        /// 仕様どおりの挙動です。グリッド設定群とは要求が逆である点に注意してください。
+        /// </para>
+        /// </remarks>
+        internal SceneViewNavigation.OmniNavigationState Navigation
+        {
+            get
+            {
+                m_Navigation ??= new SceneViewNavigation.OmniNavigationState();
+                return m_Navigation;
+            }
+        }
+
         /// <summary>再描画要求を消費します。</summary>
         public bool ConsumeRepaintRequest()
         {

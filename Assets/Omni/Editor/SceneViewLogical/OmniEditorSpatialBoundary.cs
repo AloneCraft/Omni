@@ -23,9 +23,18 @@ namespace Omni.Editor.SceneViewLogical
         internal static float FloatLimit=>LogicalPhysicalSafety.Limit;
         /// <summary>論理座標として表現可能な配置範囲の正側上限です。</summary>
         internal static readonly LogicalScalar LogicalLimit = LogicalScalar.MaxValue;
-        /// <summary>2進LOD指数の上限。索引計算のオーバーフロー防止だけが目的です。</summary>
+        /// <summary>
+        /// 10進LOD指数の上限。索引計算のオーバーフロー防止だけが目的です。
+        /// <c>10^48</c> と <see cref="MaximumGridLinesPerAxis"/> 本の積は
+        /// <c>double</c> にも <see cref="LogicalScalar"/> の表現範囲にも収まります。
+        /// </summary>
         internal const int MaximumGridLodExponent = 48;
         private const int MaximumGridLinesPerAxis = 201;
+        /// <summary>
+        /// 距離LODが使う、カメラから格子平面までの距離の下限（基準格子の刻み単位）です。
+        /// 0だと平面が完全にedge-onになり距離モデルが発散するため、そこだけを防ぎます。
+        /// </summary>
+        private const double MinimumGridPlaneDistanceInSteps = 0.5;
         private const float CoarseGridStep = 1000.0f;
         internal const float AxisLabelStep = 1000.0f;
         private const float AxisLineWidth = 2.0f;
@@ -328,6 +337,11 @@ namespace Omni.Editor.SceneViewLogical
             try
             {
                 DrawFixedGrid(sceneView, state);
+
+                // 格子の後・境界キューブ（末尾でDrawCoordinateAxesを呼ぶ）の前に置きます。
+                // GUI座標へ落として描くのでZテストが効かず、描いた順がそのまま前後関係に
+                // なるため、原点3軸が最上位に残る並びにします。
+                DrawGridVanishingLines(sceneView, state);
                 DrawBoundaryCube(sceneView, state, context, curve, radial);
             }
             finally
@@ -347,7 +361,6 @@ namespace Omni.Editor.SceneViewLogical
             internal readonly float MinorThickness;
             internal readonly float MajorThickness;
             internal readonly float MinorOpacity;
-            internal readonly float FadeWidth;
 
             internal GridStyle(OmniEditorSettings settings)
             {
@@ -356,7 +369,6 @@ namespace Omni.Editor.SceneViewLogical
                 MinorThickness = settings.GridMinorLineThickness;
                 MajorThickness = settings.GridMajorLineThickness;
                 MinorOpacity = settings.GridMinorLineOpacity;
-                FadeWidth = settings.GridFadeWidth;
             }
         }
 
@@ -419,6 +431,79 @@ namespace Omni.Editor.SceneViewLogical
                 secondDirection, firstDirection, fixedAxis, color, in style, followCamera);
         }
 
+        /// <summary>3基準平面それぞれの消失線（地平線）を描きます。</summary>
+        /// <remarks>
+        /// <para>
+        /// 消失線は「その平面に含まれる全方向の消失点が並ぶ直線」で、XZ平面のそれが地平線です。
+        /// 格子線が最終的に収束する先であり、<see cref="DrawGridFamily"/>の間引きでは
+        /// 原理的に到達できない位置にあるため、間引きの対象にせず1平面につき常に1本描きます。
+        /// </para>
+        /// <para>
+        /// <b>平面の法線だけで決まり、法線方向のオフセットには依存しません。</b>平行な平面は
+        /// すべて同じ消失線を共有するので、<c>GridFollowsCamera</c>で格子平面をカメラ側へ
+        /// 寄せても消失線は動きません（動かないのが正しい挙動です）。
+        /// </para>
+        /// <para>
+        /// 平面を非表示にしているときは消失線も描きません。地平線だけが残ると、どの平面の
+        /// ものか分からなくなるためです。
+        /// </para>
+        /// </remarks>
+        private static void DrawGridVanishingLines(SceneView sceneView, OmniViewState state)
+        {
+            if (sceneView == null || sceneView.camera == null)
+            {
+                return;
+            }
+
+            Camera camera = sceneView.camera;
+            var guiRect = new Rect(0.0f, 0.0f, camera.pixelWidth, camera.pixelHeight);
+            for (int fixedAxis = 0; fixedAxis < 3; fixedAxis++)
+            {
+                if (!IsGridPlaneVisible(state, fixedAxis))
+                {
+                    continue;
+                }
+
+                // worldToCameraの3x3部分は直交行列なので、法線も方向ベクトルと同じ行列で
+                // 運べます（直交行列は逆転置が自分自身のため）。
+                if (!TryTransformCameraRelativePoint(
+                        camera.worldToCameraMatrix, GetGridAxisDirection(fixedAxis),
+                        out double3 cameraNormal) ||
+                    !TryGetPlaneVanishingClipLine(
+                        camera.projectionMatrix, cameraNormal, out double3 clipLine) ||
+                    !TryClipClipSpaceLineToRect(
+                        guiRect, clipLine, out Vector2 guiA, out Vector2 guiB))
+                {
+                    continue;
+                }
+
+                Color color = GetGridPlaneColor(state, fixedAxis);
+                color.a = 1.0f;
+
+                // 消失線は定義上いちばん奥にあるので、手前の遮蔽物には必ず負けます。
+                // 格子線が消失点側で float.MaxValue の深度を返すのと同じ扱いです。
+                DrawGuiSegment(
+                    guiRect, guiA, guiB, float.MaxValue, float.MaxValue,
+                    color, AxisLineWidth, true);
+            }
+        }
+
+        /// <summary>座標軸番号に対応する単位方向ベクトルを返します。</summary>
+        private static double3 GetGridAxisDirection(int axis)
+        {
+            if (axis == 0)
+            {
+                return new double3(1.0, 0.0, 0.0);
+            }
+
+            if (axis == 1)
+            {
+                return new double3(0.0, 1.0, 0.0);
+            }
+
+            return new double3(0.0, 0.0, 1.0);
+        }
+
         /// <summary>共通基準Sの安全な最大10進指数を返します。</summary>
         internal static int GetMaximumGridScaleExponent()
         {
@@ -478,13 +563,28 @@ namespace Omni.Editor.SceneViewLogical
 
         /// <summary>
         /// 指定方向に平行な格子線を一族として描きます。
-        /// 画面上の見かけ間隔から2進LODを決め、2の冪で間引きます。
+        /// <b>線1本ごとに距離でLODを決め、10の冪で間引きます。</b>
         /// </summary>
         /// <remarks>
-        /// 2パス構成です。本パスは <c>2^k</c> 刻みで主線／補助線を描き、中間パスは
-        /// <c>2^(k-1)</c> の奇数倍位置（本パスと重ならない線）だけをフェード係数を掛けて
-        /// 描きます。これによりLODが上がる瞬間に線の半分が一斉に消えるちらつきを防ぎます。
-        /// 線の総数は本パスの2倍で頭打ちになります。
+        /// <para>
+        /// 平行な2本の格子線の画面上の<b>最大</b>見かけ間隔は
+        /// <c>spacing(b) = spacing(0) * a^2/(a^2+b^2)</c> になります
+        /// （<c>a</c>＝カメラから格子平面までの距離、<c>b</c>＝カメラから線までの座標軸方向の
+        /// ずれ）。距離の<b>2乗</b>で潰れるため、線族に単一のLODを当てる限り近傍か遠方の
+        /// どちらかが必ず破綻します。そこで線ごとに必要LODを求め、10の冪の階層
+        /// （<c>100の倍数 ⊂ 10の倍数 ⊂ 1の倍数</c>）から生き残る線を選びます。
+        /// 階層が入れ子なので、LODが上がっても線は「消える」だけで「入れ替わり」ません。
+        /// </para>
+        /// <para>
+        /// <c>spacing(0)</c> は <see cref="TryGetProjectedGridLineSpacing"/> が測る値そのもの
+        /// なので、線ごとに投影し直す必要はありません。レベル<c>k</c>の線が許される索引範囲は
+        /// <see cref="GetGridLevelIndexSpan"/> が閉じた式で返します。
+        /// </para>
+        /// <para>
+        /// <b>格子線は水平線には到達しません。</b>必要レベルが <c>2*log10(距離)</c> で増えるのに
+        /// 整数の10進位数は <c>log10(距離)</c> までしか増やせないためで、原点固定10進格子の
+        /// 原理的な帰結です。この隙間は <see cref="DrawGridVanishingLines"/> が描く消失線が埋めます。
+        /// </para>
         /// </remarks>
         private static void DrawGridFamily(
             SceneView sceneView,
@@ -506,51 +606,95 @@ namespace Omni.Editor.SceneViewLogical
                 return;
             }
 
-            int lodExponent = 0;
+            double spacingRatio = 0.0;
+            double planeDistance = 0.0;
             float basePixelSpacing = 0.0f;
             bool measured =
                 TryCreateGridCoordinate(centerIndex, step, out LogicalScalar center) &&
                 TryCreateGridCoordinate(centerIndex + 1, step, out LogicalScalar adjacent) &&
                 TryGetProjectedGridLineSpacing(
                     sceneView, cameraPosition, directionAxis, coordinateAxis, fixedAxis,
-                    planeCoordinate, center, adjacent, out basePixelSpacing);
-            if (measured)
+                    planeCoordinate, center, adjacent, out basePixelSpacing) &&
+                TryGetGridSpacingRatio(basePixelSpacing, style.MinPixelSpacing, out spacingRatio) &&
+                TryGetGridPlaneDistanceInSteps(
+                    cameraPosition, fixedAxis, planeCoordinate, step, out planeDistance);
+            if (!measured)
             {
-                lodExponent = CalculateGridLodExponent(basePixelSpacing, style.MinPixelSpacing);
-            }
-
-            double lineStride = GetGridLineStride(lodExponent);
-            DrawGridPass(sceneView, cameraPosition, negativeLimit, limit, step,
-                directionAxis, coordinateAxis, fixedAxis, planeCoordinate,
-                centerIndex, lineStride, color, in style, 1.0f, intermediateOnly: false);
-
-            if (lodExponent <= 0 || !measured)
-            {
+                // 測れないときは間引かずに等間隔で描き、可視性を優先します。
+                // 主線スパンを負の無限大にすると、どの線も主線になりません。
+                DrawGridLevel(sceneView, cameraPosition, negativeLimit, limit, step,
+                    directionAxis, coordinateAxis, fixedAxis, planeCoordinate,
+                    centerIndex, double.PositiveInfinity, double.NegativeInfinity, 0, true,
+                    color, in style, MaximumGridLinesPerAxis);
                 return;
             }
 
-            // 中間線は1段細かい格子。自分の見かけ間隔でフェード量を決める。
-            double fineStride = GetGridLineStride(lodExponent - 1);
-            float fine = CalculateIntermediateLineFade(
-                (float)(basePixelSpacing * fineStride), style.MinPixelSpacing, style.FadeWidth);
-            if (fine <= 0.0f)
+            // 描ける最も細かい階層。10^k が見かけ間隔比 r を超えないと1本も許されません。
+            int finestLevel = CalculateGridLodExponent(basePixelSpacing, style.MinPixelSpacing);
+            while (finestLevel < MaximumGridLodExponent &&
+                GetGridLevelIndexSpan(spacingRatio, planeDistance, finestLevel) <= 0.0)
             {
-                return;
+                finestLevel++;
             }
 
-            DrawGridPass(sceneView, cameraPosition, negativeLimit, limit, step,
-                directionAxis, coordinateAxis, fixedAxis, planeCoordinate,
-                centerIndex, fineStride, color, in style, fine, intermediateOnly: true);
+            // 描ける最も粗い階層。スパンは 10^(k/2) でしか伸びないのに刻みは 10^k で伸びるため、
+            // いずれ中心の1本すら範囲外になります。そこが打ち切り点です。
+            int topLevel = finestLevel;
+            while (topLevel < MaximumGridLodExponent)
+            {
+                int nextLevel = topLevel + 1;
+                if (GetGridLevelIndexSpan(spacingRatio, planeDistance, nextLevel) <
+                    GetGridLineStride(nextLevel) * 0.5)
+                {
+                    break;
+                }
+
+                topLevel = nextLevel;
+            }
+
+            // 粗い階層から降りていきます。1段上の倍数は既に描いてあるので飛ばします。
+            //
+            // 主線かどうかは「その場所で最も細かい階層より majorLevelStep 段上か」で決めます。
+            // 距離LODでは場所ごとに最細階層が違うため、階層番号だけで決めると遠方の線が
+            // 軒並み主線（太線）になり、近くより遠くが濃いという逆転が起きます。
+            // レベル k の線がある場所の必要階層が k-majorLevelStep 以下であることは、
+            // その線が階層 k-majorLevelStep のスパン内に入っていることと同値なので、
+            // 対数を取り直さずスパンの比較だけで判定できます。
+            int majorLevelStep = GetGridMajorLevelStep(style.MajorLineEvery);
+            int budget = MaximumGridLinesPerAxis;
+            for (int level = topLevel; level >= finestLevel && budget > 0; level--)
+            {
+                double majorSpan = double.NegativeInfinity;
+                if (level - majorLevelStep >= finestLevel)
+                {
+                    majorSpan = GetGridLevelIndexSpan(
+                        spacingRatio, planeDistance, level - majorLevelStep);
+                }
+
+                budget -= DrawGridLevel(sceneView, cameraPosition, negativeLimit, limit, step,
+                    directionAxis, coordinateAxis, fixedAxis, planeCoordinate, centerIndex,
+                    GetGridLevelIndexSpan(spacingRatio, planeDistance, level), majorSpan,
+                    level, level == topLevel, color, in style, budget);
+            }
         }
 
         /// <summary>
-        /// 中心から外側へ対称に格子線を1パス分描きます。
+        /// 1つのLOD階層に属する格子線を、中心から外側へ対称に描きます。
         /// </summary>
-        /// <param name="fadeScale">不透明度に掛ける係数。中間パスで1未満になります。</param>
-        /// <param name="intermediateOnly">
-        /// trueなら、1段粗い格子と重なる偶数索引を飛ばして中間線だけを描きます。
+        /// <param name="indexSpan">
+        /// この階層の線が許される、中心索引からの索引距離。無限大なら制限しません。
         /// </param>
-        private static void DrawGridPass(
+        /// <param name="isTopLevel">
+        /// 最も粗い階層かどうか。falseなら1段上の階層が既に描いた索引（10倍刻みの倍数）を飛ばします。
+        /// trueのときに飛ばすと、その索引を描く階層がどこにも無くなり線が消えます。
+        /// </param>
+        /// <param name="majorSpan">
+        /// この階層の線が主線になる、中心索引からの索引距離。負の無限大ならどの線も主線にしません。
+        /// 場所ごとに最細階層が違うため、階層番号ではなく位置で判定します。
+        /// </param>
+        /// <param name="lineBudget">この呼び出しで描いてよい本数の上限。</param>
+        /// <returns>実際に描いた本数。</returns>
+        private static int DrawGridLevel(
             SceneView sceneView,
             in LogicalPosition3 cameraPosition,
             in LogicalScalar negativeLimit,
@@ -561,70 +705,325 @@ namespace Omni.Editor.SceneViewLogical
             int fixedAxis,
             in LogicalScalar planeCoordinate,
             double centerIndex,
-            double lineStride,
+            double indexSpan,
+            double majorSpan,
+            int lodExponent,
+            bool isTopLevel,
             Color color,
             in GridStyle style,
-            float fadeScale,
-            bool intermediateOnly)
+            int lineBudget)
         {
             const int halfCount = (MaximumGridLinesPerAxis - 1) / 2;
-            for (int distance = 0; distance <= halfCount; distance++)
+            if (lineBudget <= 0 || !(indexSpan > 0.0))
             {
-                int candidateCount = distance == 0 ? 1 : 2;
-                for (int candidate = 0; candidate < candidateCount; candidate++)
+                return 0;
+            }
+
+            double lineStride = GetGridLineStride(lodExponent);
+            double anchorIndex = GetGridAnchorIndex(centerIndex, lineStride);
+            double coarseStride = lineStride * 10.0;
+
+            // indexSpanが有限なら、線は無限直線ではなく半径indexSpanの円で打ち切った有限区間として
+            // 描きます（DrawGridFamilyのdocコメント参照）。indexSpanが無限大なのは測定失敗時の
+            // フォールバック経路（呼び出し元でdouble.PositiveInfinityを渡す）だけで、そこまで
+            // 打ち切ると何も描けなくなるため、その経路だけ従来の無限直線描画を残します。
+            bool useBoundedLine = double.IsFinite(indexSpan);
+
+            // アンカーは中心から最大 stride/2 ずれるため、片側1本ぶん余裕を持たせて走査します。
+            int maxOrdinal = halfCount;
+            double ordinalLimit = indexSpan / lineStride;
+            if (double.IsFinite(ordinalLimit))
+            {
+                double bounded = Math.Floor(ordinalLimit) + 1.0;
+                if (bounded < halfCount)
                 {
-                    int ordinal = distance == 0 ? 0 : candidate == 0 ? distance : -distance;
-                    if (intermediateOnly && (ordinal & 1) == 0)
+                    maxOrdinal = (int)bounded;
+                }
+            }
+
+            Color majorColor = color;
+            Color minorColor = color;
+            minorColor.a *= style.MinorOpacity;
+            if (majorColor.a <= 0.0f)
+            {
+                return 0;
+            }
+
+            int drawn = 0;
+            for (int distance = 0; distance <= maxOrdinal && drawn < lineBudget; distance++)
+            {
+                int candidateCount = 2;
+                if (distance == 0)
+                {
+                    candidateCount = 1;
+                }
+
+                for (int candidate = 0; candidate < candidateCount && drawn < lineBudget; candidate++)
+                {
+                    int ordinal = distance;
+                    if (candidate != 0)
                     {
-                        continue; // 本パスが既に描いている位置。
+                        ordinal = -distance;
                     }
 
-                    double index = GetGridLineIndex(centerIndex, ordinal, lineStride);
+                    double index = GetGridLineIndex(anchorIndex, ordinal, lineStride);
+                    double offset = Math.Abs(index - centerIndex);
+                    if (!double.IsFinite(index) || offset > indexSpan)
+                    {
+                        continue;
+                    }
+
+                    if (!isTopLevel && IsGridDecadeMultiple(index, coarseStride))
+                    {
+                        continue; // 1段上の階層が既に描いています。
+                    }
+
                     if (!TryCreateGridCoordinate(index, step, out LogicalScalar coordinate) ||
                         coordinate.CompareTo(negativeLimit) < 0 || coordinate.CompareTo(limit) > 0)
                     {
                         continue;
                     }
 
-                    if (!TryCreateCameraLocalLogicalLine(
-                            cameraPosition, directionAxis, coordinateAxis, coordinate,
-                            fixedAxis, planeCoordinate,
-                            out LogicalPosition3 start, out LogicalPosition3 end))
+                    LogicalPosition3 start;
+                    LogicalPosition3 end;
+                    if (useBoundedLine)
+                    {
+                        double halfLengthIndex = GetGridLineHalfLengthIndex(indexSpan, offset);
+                        if (!(halfLengthIndex > 0.0) ||
+                            !TryCreateGridCoordinate(halfLengthIndex, step, out LogicalScalar halfLength) ||
+                            !TryCreateBoundedCameraLocalLogicalLine(
+                                cameraPosition, directionAxis, coordinateAxis, coordinate,
+                                fixedAxis, planeCoordinate, halfLength, out start, out end))
+                        {
+                            continue;
+                        }
+                    }
+                    else if (!TryCreateCameraLocalLogicalLine(
+                                 cameraPosition, directionAxis, coordinateAxis, coordinate,
+                                 fixedAxis, planeCoordinate, out start, out end))
                     {
                         continue;
                     }
 
-                    // 中間線は定義上どれも主線にならない（1段粗い格子の間を埋める線のため）。
-                    bool major = !intermediateOnly &&
-                        IsMajorGridLine(index, lineStride, style.MajorLineEvery);
-                    float width = major ? style.MajorThickness : style.MinorThickness;
-                    Color lineColor = color;
-                    lineColor.a *= fadeScale * (major ? 1.0f : style.MinorOpacity);
+                    float width;
+                    Color lineColor;
+                    if (offset <= majorSpan)
+                    {
+                        width = style.MajorThickness;
+                        lineColor = majorColor;
+                    }
+                    else
+                    {
+                        width = style.MinorThickness;
+                        lineColor = minorColor;
+                    }
+
                     if (lineColor.a <= 0.0f)
                     {
                         continue;
                     }
 
-                    DrawProjectedLogicalInfiniteLine(
-                        sceneView, cameraPosition, start, end, lineColor, width, true);
+                    if (useBoundedLine)
+                    {
+                        DrawProjectedLogicalBoundedLine(
+                            sceneView, cameraPosition, start, end, lineColor, width, true);
+                    }
+                    else
+                    {
+                        DrawProjectedLogicalInfiniteLine(
+                            sceneView, cameraPosition, start, end, lineColor, width, true);
+                    }
+
+                    drawn++;
                 }
             }
+
+            return drawn;
         }
 
         /// <summary>
-        /// 画面上の隣接線間隔から、2進LODの指数kを求めます。
-        /// <c>k = max(0, ceil(log2(minPixelSpacing / pixelSpacing)))</c>
+        /// LOD階層<paramref name="lodExponent"/>の線が許される、中心索引からの索引距離を返します。
+        /// 1本も許されないなら0を返します。
+        /// </summary>
+        /// <param name="spacingRatio">
+        /// <c>minPixelSpacing / basePixelSpacing</c>。基準格子1刻みを何倍に広げれば
+        /// 許容間隔へ届くかです。
+        /// </param>
+        /// <param name="planeDistanceInSteps">カメラから格子平面までの距離（基準格子の刻み単位）。</param>
+        /// <remarks>
+        /// 見かけ間隔が <c>spacing(0) * a^2/(a^2+b^2)</c> で落ちることから、
+        /// <c>10^k &gt;= r * (1 + (b/a)^2)</c> を <c>b</c> について解いた
+        /// <c>|b/step| &lt;= q * sqrt(10^k/r - 1)</c> をそのまま返します。
+        /// <c>k</c> について単調増加なので、粗い階層の線は必ず細かい階層のスパンより
+        /// 外側まで届き、階層間で取りこぼしが生じません。
+        /// </remarks>
+        internal static double GetGridLevelIndexSpan(
+            double spacingRatio, double planeDistanceInSteps, int lodExponent)
+        {
+            if (!double.IsFinite(spacingRatio) || spacingRatio <= 0.0 ||
+                !double.IsFinite(planeDistanceInSteps) || planeDistanceInSteps <= 0.0)
+            {
+                return 0.0;
+            }
+
+            double excess = (GetGridLineStride(lodExponent) / spacingRatio) - 1.0;
+            if (!double.IsFinite(excess) || excess <= 0.0)
+            {
+                return 0.0;
+            }
+
+            double span = planeDistanceInSteps * Math.Sqrt(excess);
+            if (!double.IsFinite(span) || span <= 0.0)
+            {
+                return 0.0;
+            }
+
+            return span;
+        }
+
+        /// <summary>
+        /// 索引オフセット<paramref name="offset"/>にある線が、半径<paramref name="indexSpan"/>の円の中で
+        /// directionAxis方向へどこまで伸びてよいかを返します。
+        /// </summary>
+        /// <remarks>
+        /// <c>fixedAxis</c>・<c>coordinateAxis</c>・<c>directionAxis</c>は互いに直交する世界座標軸なので、
+        /// <see cref="GetGridLevelIndexSpan"/>が<c>b</c>方向だけに導出した「密度が
+        /// <c>minPixelSpacing</c>を割り込む境界」は、<c>b²</c>を<c>b²+t²</c>へ置き換えても同じ式のまま
+        /// 成り立ちます。つまり<paramref name="indexSpan"/>は(b,t)平面上の円の半径そのもので、
+        /// この関数はピタゴラスの定理でその円の中に収まる半長を返すだけです。
+        /// <paramref name="offset"/>が<paramref name="indexSpan"/>を超えるところ（呼び出し前提が
+        /// 破られている）や非有限値は0を返し、描かない側へ倒します。
+        /// </remarks>
+        internal static double GetGridLineHalfLengthIndex(double indexSpan, double offset)
+        {
+            if (!double.IsFinite(indexSpan) || indexSpan <= 0.0 ||
+                !double.IsFinite(offset) || Math.Abs(offset) > indexSpan)
+            {
+                return 0.0;
+            }
+
+            double halfLengthIndex = Math.Sqrt(
+                Math.Max((indexSpan * indexSpan) - (offset * offset), 0.0));
+            return double.IsFinite(halfLengthIndex) ? halfLengthIndex : 0.0;
+        }
+
+        /// <summary>この索引が、1段粗い階層の刻みの整数倍かどうかを返します。</summary>
+        /// <remarks>
+        /// 剰余の絶対値ではなく比で判定します。<c>10^k</c> は <c>k&gt;22</c> で
+        /// <c>double</c> へ厳密収容できず、絶対許容だと大きな階層で判定が総崩れになるためです。
+        /// </remarks>
+        internal static bool IsGridDecadeMultiple(double index, double coarseStride)
+        {
+            if (!double.IsFinite(index) || !double.IsFinite(coarseStride) || coarseStride <= 0.0)
+            {
+                return false;
+            }
+
+            double ratio = index / coarseStride;
+            if (!double.IsFinite(ratio))
+            {
+                return false;
+            }
+
+            return Math.Abs(ratio - Math.Round(ratio)) < 1.0e-6;
+        }
+
+        /// <summary>
+        /// 主線が最細階層から何段上かを返します。
+        /// <paramref name="majorLineEvery"/>が10の冪である前提で、その常用対数です。
+        /// </summary>
+        internal static int GetGridMajorLevelStep(int majorLineEvery)
+        {
+            if (majorLineEvery <= 1)
+            {
+                return 0;
+            }
+
+            int stepCount = 0;
+            int value = 1;
+            while (value < majorLineEvery && stepCount < MaximumGridLodExponent)
+            {
+                value *= 10;
+                stepCount++;
+            }
+
+            return stepCount;
+        }
+
+        /// <summary>見かけ間隔比 <c>minPixelSpacing / basePixelSpacing</c> を求めます。</summary>
+        private static bool TryGetGridSpacingRatio(
+            float basePixelSpacing, float minPixelSpacing, out double ratio)
+        {
+            ratio = 0.0;
+            if (!float.IsFinite(basePixelSpacing) || basePixelSpacing <= 0.0f ||
+                !float.IsFinite(minPixelSpacing) || minPixelSpacing <= 0.0f)
+            {
+                return false;
+            }
+
+            ratio = minPixelSpacing / (double)basePixelSpacing;
+            return double.IsFinite(ratio) && ratio > 0.0;
+        }
+
+        /// <summary>カメラから格子平面までの距離を、基準格子の刻み単位で返します。</summary>
+        /// <remarks>
+        /// カメラが格子平面上にあると平面が完全にedge-onになり、全線が画面上の1本へ潰れて
+        /// 距離モデルが発散します。<see cref="MinimumGridPlaneDistanceInSteps"/>を下限にして
+        /// 発散だけを防ぎます。「ほとんど描かない」という判定自体は正しいので潰しません。
+        /// </remarks>
+        private static bool TryGetGridPlaneDistanceInSteps(
+            in LogicalPosition3 cameraPosition,
+            int fixedAxis,
+            in LogicalScalar planeCoordinate,
+            in LogicalScalar step,
+            out double distanceInSteps)
+        {
+            distanceInSteps = 0.0;
+            if (!TryGetCameraCoordinate(cameraPosition, fixedAxis, out LogicalScalar cameraCoordinate) ||
+                !LogicalScalar.TrySubtract(planeCoordinate, cameraCoordinate, out LogicalScalar offset))
+            {
+                return false;
+            }
+
+            double stepValue = step.ToDouble();
+            double offsetValue = offset.ToDouble();
+            if (!double.IsFinite(stepValue) || stepValue <= 0.0 || !double.IsFinite(offsetValue))
+            {
+                return false;
+            }
+
+            distanceInSteps = Math.Abs(offsetValue) / stepValue;
+            if (!double.IsFinite(distanceInSteps))
+            {
+                return false;
+            }
+
+            if (distanceInSteps < MinimumGridPlaneDistanceInSteps)
+            {
+                distanceInSteps = MinimumGridPlaneDistanceInSteps;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 画面上の隣接線間隔から、10進LODの指数kを求めます。
+        /// <c>k = max(0, ceil(log10(minPixelSpacing / pixelSpacing)))</c>
         /// </summary>
         /// <param name="pixelSpacing">最小格子の、画面上での隣接線間隔（ピクセル）。</param>
         /// <param name="minPixelSpacing">許容する最小の見かけ間隔（ピクセル）。</param>
         /// <returns>間引き段数。0なら間引き無し。</returns>
         /// <remarks>
         /// <para>
-        /// 10進（1/10/100…）ではなく2進で刻むのは、10倍刻みだと切り替わりが荒すぎて
-        /// 編集グリッドとして不自然になるためです。2進なら上位階層の線位置が下位階層の
-        /// 部分集合に必ずなるので、階層間の重複除去も不要になります
-        /// （旧実装は任意整数ストライドだったため、この性質が成り立たず
-        /// 「間引き中は重複除去しない」という妥協が必要でした）。
+        /// <c>1 → 10 → 100 → 1000 …</c> と10倍ずつ粗くします。上位階層の線位置が
+        /// 下位階層の部分集合になる性質は10進でも保たれるため、階層間の重複除去は
+        /// 単純な「1段上の倍数を飛ばす」判定だけで済みます。
+        /// </para>
+        /// <para>
+        /// <c>Math.Log(x,10.0)</c> を使わず10で割る反復で求めます。<c>Math.Log(100.0,10.0)</c> は
+        /// <c>2.0000000000000004</c> を返すため、<c>Math.Ceiling</c> が3へ跳ねて
+        /// <b>10の冪ちょうどの境界で1段余計に間引く</b>という目に見える不具合になります。
+        /// 10の冪を掛け算の反復で作る<see cref="TryGetPowerOfTen"/>と同じ思想です。
         /// </para>
         /// <para>
         /// 判定不能（NaN・0以下）のときは0を返し、可視性を優先します。
@@ -639,96 +1038,75 @@ namespace Omni.Editor.SceneViewLogical
                 return 0;
             }
 
-            double exponent = Math.Ceiling(Math.Log(minPixelSpacing / (double)pixelSpacing, 2.0));
-            if (!double.IsFinite(exponent) || exponent <= 0.0)
+            double ratio = minPixelSpacing / (double)pixelSpacing;
+            if (!double.IsFinite(ratio))
             {
-                return 0;
+                return MaximumGridLodExponent;
             }
 
-            return exponent >= MaximumGridLodExponent
-                ? MaximumGridLodExponent
-                : (int)exponent;
+            int exponent = 0;
+            while (ratio > 1.0 && exponent < MaximumGridLodExponent)
+            {
+                ratio /= 10.0;
+                exponent++;
+            }
+
+            return exponent;
         }
 
         /// <summary>
-        /// LOD指数から索引の刻み（2^k）を返します。
+        /// LOD指数から索引の刻み（10^k）を返します。
         /// kが大きいとintを溢れるためdoubleで返します。
         /// </summary>
         internal static double GetGridLineStride(int lodExponent)
         {
-            return Math.Pow(2.0, Mathf.Clamp(lodExponent, 0, MaximumGridLodExponent));
+            return Math.Pow(10.0, Mathf.Clamp(lodExponent, 0, MaximumGridLodExponent));
+        }
+
+        /// <summary>
+        /// 中心索引を、原点を必ず含む間引き格子（<paramref name="lineStride"/>の整数倍）へ寄せます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// カメラ位置が決めてよいのは「原点固定の格子のうちどの窓を描くか」だけで、
+        /// <b>格子の位相は決して決めさせません</b>。カメラ相対の索引をそのまま中心に使うと、
+        /// 間引き中の線が<c>cameraPosition + n*step</c>へ張り付き、カメラを動かすたびに
+        /// 残る線が入れ替わって「世界に固定された格子」に見えなくなります。
+        /// </para>
+        /// <para>
+        /// 戻り値は必ず<paramref name="lineStride"/>の整数倍なので、ordinalを足しても
+        /// 索引0（＝原点）が常に格子へ含まれます。副作用として、カメラを動かすと
+        /// グリッドは連続スライドせず<b>stride単位でジャンプ</b>します。これはちらつきではなく、
+        /// 格子が世界へ溶接されていることの証拠です。
+        /// </para>
+        /// </remarks>
+        internal static double GetGridAnchorIndex(double centerIndex, double lineStride)
+        {
+            if (!double.IsFinite(centerIndex) || !double.IsFinite(lineStride) || lineStride <= 0.0)
+            {
+                return 0.0;
+            }
+
+            double anchor = Math.Round(centerIndex / lineStride) * lineStride;
+            if (!double.IsFinite(anchor))
+            {
+                return 0.0;
+            }
+
+            return anchor;
         }
 
         /// <summary>
         /// 中心から数えたordinal番目の格子線の索引を返します。
         /// 間引き幅を索引の刻みに掛けるため、間引くほど被覆範囲が広がり画面全体を保てます。
         /// </summary>
+        /// <remarks>
+        /// <paramref name="centerIndex"/>には<see cref="GetGridAnchorIndex"/>でスナップ済みの
+        /// 索引を渡してください。カメラ相対の生索引を渡すと間引きの位相がカメラへ張り付きます。
+        /// </remarks>
         internal static double GetGridLineIndex(double centerIndex, int ordinal, double lineStride)
         {
             return centerIndex + (ordinal * lineStride);
-        }
-
-        /// <summary>
-        /// この索引が主線かどうかを返します。
-        /// <paramref name="majorLineEvery"/>が2の冪であることを前提に、2進階層と噛み合わせます。
-        /// </summary>
-        internal static bool IsMajorGridLine(double index, double lineStride, int majorLineEvery)
-        {
-            if (majorLineEvery <= 1)
-            {
-                return true;
-            }
-
-            double majorStride = lineStride * majorLineEvery;
-            if (!double.IsFinite(majorStride) || majorStride <= 0.0)
-            {
-                return true;
-            }
-
-            return Math.Abs(Math.IEEERemainder(index, majorStride)) < 1.0e-6;
-        }
-
-        /// <summary>
-        /// LOD境界で消える中間線（1段細かい格子の奇数倍位置）の不透明度係数を返します。
-        /// </summary>
-        /// <param name="finePixelSpacing">中間線<b>自身</b>の画面上の間隔（ピクセル）。</param>
-        /// <param name="minPixelSpacing">許容する最小の見かけ間隔。</param>
-        /// <param name="fadeWidth">
-        /// フェード幅（<paramref name="minPixelSpacing"/>に対する比率）。0でフェード無効。
-        /// </param>
-        /// <remarks>
-        /// 中間線は自分の間隔がminPixelSpacingを割り込むにつれて薄くなり、
-        /// <c>minPixelSpacing * (1 - fadeWidth)</c>で完全に消えます。これにより、LODが
-        /// 上がる瞬間に線の半分が一斉に消えてちらつくのを防ぎます。
-        /// </remarks>
-        internal static float CalculateIntermediateLineFade(
-            float finePixelSpacing, float minPixelSpacing, float fadeWidth)
-        {
-            if (!float.IsFinite(finePixelSpacing) || finePixelSpacing <= 0.0f ||
-                !float.IsFinite(minPixelSpacing) || minPixelSpacing <= 0.0f)
-            {
-                return 0.0f;
-            }
-
-            if (finePixelSpacing >= minPixelSpacing)
-            {
-                return 1.0f;
-            }
-
-            float width = Mathf.Clamp01(fadeWidth);
-            if (width <= 0.0f)
-            {
-                // フェード無効。従来どおり境界で即座に消えます。
-                return 0.0f;
-            }
-
-            float lower = minPixelSpacing * (1.0f - width);
-            if (finePixelSpacing <= lower)
-            {
-                return 0.0f;
-            }
-
-            return Mathf.Clamp01((finePixelSpacing - lower) / (minPixelSpacing - lower));
         }
 
         /// <summary>
@@ -957,6 +1335,45 @@ namespace Omni.Editor.SceneViewLogical
                 fixedAxis, fixedValue);
             end = CreateLogicalPoint(
                 directionAxis, nextDirection,
+                coordinateAxis, coordinateValue,
+                fixedAxis, fixedValue);
+            return true;
+        }
+
+        /// <summary>
+        /// directionAxis方向へ<paramref name="halfLength"/>だけ前後に伸びる、有限長の代表2点を作ります。
+        /// </summary>
+        /// <remarks>
+        /// 無限直線用の<c>TryCreateCameraLocalLogicalLine</c>が作る代表点（<c>directionValue±1</c>）は
+        /// 方向を示すだけのヒントですが、こちらは呼び出し側が渡す実際の打ち切り半径で、
+        /// 両端が本当の描画終端になります。
+        /// </remarks>
+        internal static bool TryCreateBoundedCameraLocalLogicalLine(
+            in LogicalPosition3 cameraPosition,
+            int directionAxis,
+            int coordinateAxis,
+            in LogicalScalar coordinateValue,
+            int fixedAxis,
+            in LogicalScalar fixedValue,
+            in LogicalScalar halfLength,
+            out LogicalPosition3 start,
+            out LogicalPosition3 end)
+        {
+            start = LogicalPosition3.Zero;
+            end = LogicalPosition3.Zero;
+            if (!TryGetCameraCoordinate(cameraPosition, directionAxis, out LogicalScalar directionValue) ||
+                !LogicalScalar.TrySubtract(directionValue, halfLength, out LogicalScalar lower) ||
+                !LogicalScalar.TryAdd(directionValue, halfLength, out LogicalScalar upper))
+            {
+                return false;
+            }
+
+            start = CreateLogicalPoint(
+                directionAxis, lower,
+                coordinateAxis, coordinateValue,
+                fixedAxis, fixedValue);
+            end = CreateLogicalPoint(
+                directionAxis, upper,
                 coordinateAxis, coordinateValue,
                 fixedAxis, fixedValue);
             return true;
@@ -1508,6 +1925,126 @@ namespace Omni.Editor.SceneViewLogical
             depth = logicalDepth >= float.MaxValue ? float.MaxValue : (float)logicalDepth; return true;
         }
 
+        /// <summary>
+        /// 有限長の論理線分（<see cref="TryCreateBoundedCameraLocalLogicalLine"/>で作った両端点）を描きます。
+        /// </summary>
+        /// <remarks>
+        /// 格子線を距離LODの半径で打ち切るために使います。両端とも有限点なので、
+        /// <see cref="DrawProjectedLogicalInfiniteLine"/>が使う消失点方向の半直線解法は不要かつ不適です。
+        /// 素直に2点を透視投影し、カメラ背面をまたぐ場合だけ前面半空間へクリップします。
+        /// </remarks>
+        private static void DrawProjectedLogicalBoundedLine(
+            SceneView sceneView,
+            in LogicalPosition3 cameraPosition,
+            in LogicalPosition3 start,
+            in LogicalPosition3 end,
+            Color color,
+            float width,
+            bool applyOcclusion)
+        {
+            if (!TryProjectLogicalBoundedLine(
+                    sceneView, cameraPosition, start, end,
+                    out Vector2 guiA, out Vector2 guiB, out float depthA, out float depthB))
+            {
+                return;
+            }
+
+            DrawGuiSegment(
+                new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight),
+                guiA, guiB, depthA, depthB, color, width, applyOcclusion);
+        }
+
+        private static bool TryProjectLogicalBoundedLine(
+            SceneView sceneView,
+            in LogicalPosition3 cameraPosition,
+            in LogicalPosition3 start,
+            in LogicalPosition3 end,
+            out Vector2 guiA,
+            out Vector2 guiB,
+            out float depthA,
+            out float depthB)
+        {
+            guiA = Vector2.zero;
+            guiB = Vector2.zero;
+            depthA = 0.0f;
+            depthB = 0.0f;
+            if (sceneView == null || sceneView.camera == null ||
+                !TryGetLogicalCameraDelta(start, cameraPosition, out double3 startDelta) ||
+                !TryGetLogicalCameraDelta(end, cameraPosition, out double3 endDelta) ||
+                !TryTransformCameraRelativePoint(
+                    sceneView.camera.worldToCameraMatrix, startDelta, out double3 cameraStart) ||
+                !TryTransformCameraRelativePoint(
+                    sceneView.camera.worldToCameraMatrix, endDelta, out double3 cameraEnd) ||
+                !TryClipCameraSegmentToFrontHemisphere(
+                    cameraStart, cameraEnd, out cameraStart, out cameraEnd))
+            {
+                return false;
+            }
+
+            var guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
+            Matrix4x4 projection = sceneView.camera.projectionMatrix;
+            if (!TryGetCameraSpaceGuiPoint(projection, guiRect, cameraStart, out double2 a) ||
+                !TryGetCameraSpaceGuiPoint(projection, guiRect, cameraEnd, out double2 b))
+            {
+                return false;
+            }
+
+            guiA = ToGuiPoint(a);
+            guiB = ToGuiPoint(b);
+            depthA = ToBoundedDepth(-cameraStart.z);
+            depthB = ToBoundedDepth(-cameraEnd.z);
+            return IsFinite(guiA) && IsFinite(guiB) && (guiA - guiB).sqrMagnitude > 0.000001f;
+        }
+
+        private static float ToBoundedDepth(double depth)
+        {
+            if (!double.IsFinite(depth) || depth <= 0.0)
+            {
+                return float.MaxValue;
+            }
+
+            if (depth >= float.MaxValue)
+            {
+                return float.MaxValue;
+            }
+
+            return (float)depth;
+        }
+
+        /// <summary>
+        /// カメラ空間の有限線分を、深度が正の前面半空間へクリップします。
+        /// <see cref="TryClipSegmentToFrontHemisphere"/>のdouble精度版です。
+        /// </summary>
+        internal static bool TryClipCameraSegmentToFrontHemisphere(
+            double3 cameraA, double3 cameraB, out double3 clippedA, out double3 clippedB)
+        {
+            clippedA = cameraA;
+            clippedB = cameraB;
+            const double minimumDepth = 0.0001;
+
+            double depthA = -cameraA.z;
+            double depthB = -cameraB.z;
+            if (!double.IsFinite(depthA) || !double.IsFinite(depthB) ||
+                (depthA <= minimumDepth && depthB <= minimumDepth))
+            {
+                return false;
+            }
+
+            if (depthA <= minimumDepth)
+            {
+                double t = (minimumDepth - depthA) / (depthB - depthA);
+                clippedA = cameraA + ((cameraB - cameraA) * t);
+            }
+
+            if (depthB <= minimumDepth)
+            {
+                double t = (minimumDepth - depthB) / (depthA - depthB);
+                clippedB = cameraB + ((cameraA - cameraB) * t);
+            }
+
+            return IsFiniteDouble3(clippedA) && IsFiniteDouble3(clippedB);
+        }
+
         private static void DrawProjectedLogicalInfiniteLine(
             SceneView sceneView,
             in LogicalPosition3 cameraPosition,
@@ -1734,6 +2271,103 @@ namespace Omni.Editor.SceneViewLogical
             double y = (projection.m10 * direction.x) + (projection.m11 * direction.y) + (projection.m12 * direction.z);
             double w = (projection.m30 * direction.x) + (projection.m31 * direction.y) + (projection.m32 * direction.z);
             return TryGetClipGuiPoint(guiRect, x, y, w, out gui);
+        }
+
+        /// <summary>平面の消失線を、クリップ空間の直線係数 <c>(x,y,w)</c> として返します。</summary>
+        /// <remarks>
+        /// <para>
+        /// 方向<c>d</c>の像は<c>(x,y,w)=(r0·d, r1·d, r3·d)</c>（<c>r*</c>は投影行列の該当行の
+        /// 3x3部分）です。平面上の方向は<c>cameraNormal·d=0</c>を満たすので、求める直線<c>L</c>は
+        /// <c>L.x*r0 + L.y*r1 + L.z*r3 = cameraNormal</c> の解、すなわち基底<c>{r0,r1,r3}</c>で
+        /// 法線を表した座標です。直線の式は定数倍が自由なので、行列式で割らずクラメルの分子だけ使います。
+        /// </para>
+        /// <para>
+        /// <b>消失点を個別に求めてはいけません。</b><see cref="TryGetVanishingGuiPoint"/>は
+        /// <c>w&lt;=1e-9</c>を弾くため、平面内の方向が像平面と平行（消失点が無限遠）になる
+        /// たびにfalseを返します。カメラを少し回すだけで頻発するので、同次のまま解きます。
+        /// </para>
+        /// <para>
+        /// 平行投影では<c>r3</c>が零ベクトルになり<c>(x,y)</c>成分が消えるため、
+        /// <see cref="TryClipClipSpaceLineToRect"/>がfalseを返します
+        /// （平行投影に消失線は存在しません）。
+        /// </para>
+        /// </remarks>
+        internal static bool TryGetPlaneVanishingClipLine(
+            Matrix4x4 projection, double3 cameraNormal, out double3 clipLine)
+        {
+            clipLine = double3.zero;
+            if (!IsFiniteDouble3(cameraNormal) || math.lengthsq(cameraNormal) <= 1.0e-24)
+            {
+                return false;
+            }
+
+            var rowX = new double3(projection.m00, projection.m01, projection.m02);
+            var rowY = new double3(projection.m10, projection.m11, projection.m12);
+            var rowW = new double3(projection.m30, projection.m31, projection.m32);
+            var candidate = new double3(
+                math.dot(cameraNormal, math.cross(rowY, rowW)),
+                math.dot(cameraNormal, math.cross(rowW, rowX)),
+                math.dot(cameraNormal, math.cross(rowX, rowY)));
+            if (!IsFiniteDouble3(candidate))
+            {
+                return false;
+            }
+
+            double scale = math.max(
+                math.abs(candidate.x), math.max(math.abs(candidate.y), math.abs(candidate.z)));
+            if (scale <= 1.0e-30)
+            {
+                return false;
+            }
+
+            clipLine = candidate / scale;
+            return true;
+        }
+
+        /// <summary>
+        /// クリップ空間の直線を画面矩形へクリップし、可視区間の両端をGUI座標で返します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="TryGetClipGuiPoint"/>のNDC→GUI変換を直線の式へ代入した形です。
+        /// <c>(a,b)</c>が零になるのは、平面が像平面と平行で消失線が無限遠にある場合
+        /// （法線方向を真正面に見ている、または平行投影）で、このときは描きません。
+        /// </remarks>
+        internal static bool TryClipClipSpaceLineToRect(
+            Rect guiRect, double3 clipLine, out Vector2 guiA, out Vector2 guiB)
+        {
+            guiA = Vector2.zero;
+            guiB = Vector2.zero;
+            if (!IsFiniteDouble3(clipLine) || guiRect.width <= 0.0f || guiRect.height <= 0.0f ||
+                math.max(math.abs(clipLine.x), math.abs(clipLine.y)) <= 1.0e-9)
+            {
+                return false;
+            }
+
+            double a = 2.0 * clipLine.x / guiRect.width;
+            double b = -2.0 * clipLine.y / guiRect.height;
+            double c = clipLine.y + clipLine.z - clipLine.x - (a * guiRect.xMin) - (b * guiRect.yMin);
+            double lengthSquared = (a * a) + (b * b);
+            if (!double.IsFinite(lengthSquared) || lengthSquared <= 0.0 || !double.IsFinite(c))
+            {
+                return false;
+            }
+
+            var center = new double2(guiRect.center.x, guiRect.center.y);
+            double signedDistance = ((a * center.x) + (b * center.y) + c) / lengthSquared;
+            var origin = new double2(
+                center.x - (a * signedDistance), center.y - (b * signedDistance));
+            double length = Math.Sqrt(lengthSquared);
+            var direction = new double2(b / length, -a / length);
+            if (!TryClipParameterizedLineToRect(
+                    guiRect, origin, direction, double.NegativeInfinity, double.PositiveInfinity,
+                    out double enter, out double exit))
+            {
+                return false;
+            }
+
+            guiA = ToGuiPoint(origin + (direction * enter));
+            guiB = ToGuiPoint(origin + (direction * exit));
+            return IsFinite(guiA) && IsFinite(guiB) && (guiA - guiB).sqrMagnitude > 0.000001f;
         }
 
         private static bool TryGetCameraSpaceGuiPoint(

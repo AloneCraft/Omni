@@ -193,21 +193,22 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CalculateGridLodExponent()
         {
-            const float min = 8.0f;
+            const float min = 100.0f;
             {
                 //十分空いていれば間引かない
-                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(16.0f, min), Is.EqualTo(0));
-                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(8.0f, min), Is.EqualTo(0));
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(200.0f, min), Is.EqualTo(0));
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(100.0f, min), Is.EqualTo(0));
             }
             {
-                //間隔が半分になるごとに1段ずつ粗くなる（2の冪）
-                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(4.0f, min), Is.EqualTo(1));
-                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(2.0f, min), Is.EqualTo(2));
-                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(1.0f, min), Is.EqualTo(3));
+                //間隔が10分の1になるごとに1段ずつ粗くなる（10の冪）
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(50.0f, min), Is.EqualTo(1));
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(1.0f, min), Is.EqualTo(2));
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(0.5f, min), Is.EqualTo(3));
             }
             {
-                //2の冪の中間は切り上げ。8/3≒2.67 → log2≒1.42 → 2段
-                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(3.0f, min), Is.EqualTo(2));
+                //10の冪ちょうどでは切り上げが1段余分に働かない（log10の丸め誤差対策）
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(10.0f, min), Is.EqualTo(1));
+                Assert.That(OmniEditorSpatialBoundary.CalculateGridLodExponent(30.0f, min), Is.EqualTo(1));
             }
             {
                 //判定不能なら間引かず可視性を優先する
@@ -219,7 +220,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //極端に潰れても上限でクランプし、索引計算を溢れさせない
                 Assert.That(
-                    OmniEditorSpatialBoundary.CalculateGridLodExponent(float.Epsilon, min),
+                    OmniEditorSpatialBoundary.CalculateGridLodExponent(float.Epsilon, float.MaxValue),
                     Is.EqualTo(OmniEditorSpatialBoundary.MaximumGridLodExponent));
             }
         }
@@ -228,8 +229,8 @@ namespace Omni.Editor.Manager.Tests
         public void GetGridLineStride()
         {
             Assert.That(OmniEditorSpatialBoundary.GetGridLineStride(0), Is.EqualTo(1.0));
-            Assert.That(OmniEditorSpatialBoundary.GetGridLineStride(1), Is.EqualTo(2.0));
-            Assert.That(OmniEditorSpatialBoundary.GetGridLineStride(3), Is.EqualTo(8.0));
+            Assert.That(OmniEditorSpatialBoundary.GetGridLineStride(1), Is.EqualTo(10.0));
+            Assert.That(OmniEditorSpatialBoundary.GetGridLineStride(3), Is.EqualTo(1000.0));
             //intを溢れる段でも有限のまま
             Assert.That(
                 double.IsFinite(OmniEditorSpatialBoundary.GetGridLineStride(
@@ -237,76 +238,112 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void IsMajorGridLine()
+        public void GetGridAnchorIndex_LocksThePhaseToTheOrigin()
         {
             {
-                //間引き無し・8本ごとの主線
-                Assert.IsTrue(OmniEditorSpatialBoundary.IsMajorGridLine(0.0, 1.0, 8));
-                Assert.IsTrue(OmniEditorSpatialBoundary.IsMajorGridLine(16.0, 1.0, 8));
-                Assert.IsFalse(OmniEditorSpatialBoundary.IsMajorGridLine(4.0, 1.0, 8));
+                //中心はカメラ側の生索引ではなく、原点固定の格子へ寄る
+                Assert.That(OmniEditorSpatialBoundary.GetGridAnchorIndex(71.0, 10.0), Is.EqualTo(70.0));
+                Assert.That(OmniEditorSpatialBoundary.GetGridAnchorIndex(76.0, 10.0), Is.EqualTo(80.0));
+                Assert.That(OmniEditorSpatialBoundary.GetGridAnchorIndex(-71.0, 10.0), Is.EqualTo(-70.0));
             }
             {
-                //LODが上がっても主線は2の冪単位で整理される（stride=4なら32ごと）
-                Assert.IsTrue(OmniEditorSpatialBoundary.IsMajorGridLine(32.0, 4.0, 8));
-                Assert.IsFalse(OmniEditorSpatialBoundary.IsMajorGridLine(16.0, 4.0, 8));
+                //どこから見ても索引0（＝原点）が必ず格子へ含まれ、中心からのズレは半stride以内
+                double stride = OmniEditorSpatialBoundary.GetGridLineStride(3);
+                foreach (double center in new[] { 0.0, 1.0, -1.0, 12345.0, -98765.0 })
+                {
+                    double anchor = OmniEditorSpatialBoundary.GetGridAnchorIndex(center, stride);
+                    Assert.That(anchor % stride, Is.EqualTo(0.0));
+                    Assert.That(Math.Abs(anchor - center), Is.LessThanOrEqualTo(stride * 0.5));
+                }
             }
             {
-                //1以下なら全て主線として扱う
-                Assert.IsTrue(OmniEditorSpatialBoundary.IsMajorGridLine(3.0, 1.0, 1));
+                //異常値は原点へ倒す
+                Assert.That(OmniEditorSpatialBoundary.GetGridAnchorIndex(double.NaN, 10.0), Is.EqualTo(0.0));
+                Assert.That(OmniEditorSpatialBoundary.GetGridAnchorIndex(70.0, 0.0), Is.EqualTo(0.0));
             }
         }
 
         [Test]
-        public void CalculateIntermediateLineFade()
+        public void GetGridLevelIndexSpan_GrowsWithTheLevelSoLevelsNeverLeaveGaps()
         {
-            const float min = 8.0f;
-            const float width = 0.5f;
+            const double ratio = 2.0;
+            const double planeDistance = 100.0;
             {
-                //自分の間隔が十分あるうちは完全に見える
+                //10^k が見かけ間隔比に届かない階層では1本も許されない
                 Assert.That(
-                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(8.0f, min, width),
-                    Is.EqualTo(1.0f));
-                Assert.That(
-                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(20.0f, min, width),
-                    Is.EqualTo(1.0f));
+                    OmniEditorSpatialBoundary.GetGridLevelIndexSpan(ratio, planeDistance, 0),
+                    Is.EqualTo(0.0));
             }
             {
-                //min*(1-width)=4px まで下がると完全に消える
+                //|b/step| <= q*sqrt(10^k/r - 1)
                 Assert.That(
-                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(4.0f, min, width),
-                    Is.EqualTo(0.0f));
-                Assert.That(
-                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(1.0f, min, width),
-                    Is.EqualTo(0.0f));
+                    OmniEditorSpatialBoundary.GetGridLevelIndexSpan(ratio, planeDistance, 1),
+                    Is.EqualTo(planeDistance * Math.Sqrt(4.0)).Within(1.0e-9));
             }
             {
-                //その間は単調に減る（ちらつきの原因になる段差を作らない）
-                float mid = OmniEditorSpatialBoundary.CalculateIntermediateLineFade(6.0f, min, width);
-                Assert.That(mid, Is.GreaterThan(0.0f).And.LessThan(1.0f));
-                Assert.That(
-                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(7.0f, min, width),
-                    Is.GreaterThan(mid));
-            }
-            {
-                //fadeWidth=0 なら従来どおり境界で即座に消える
-                Assert.That(
-                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(7.9f, min, 0.0f),
-                    Is.EqualTo(0.0f));
-                Assert.That(
-                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(8.0f, min, 0.0f),
-                    Is.EqualTo(1.0f));
+                //階層について単調増加。粗い階層の線は必ず細かい階層のスパンより外まで届くので、
+                //「1段上の倍数を飛ばす」重複除去をしても取りこぼしが生じない
+                double previous = 0.0;
+                for (int level = 1; level <= 12; level++)
+                {
+                    double span = OmniEditorSpatialBoundary.GetGridLevelIndexSpan(
+                        ratio, planeDistance, level);
+                    Assert.That(span, Is.GreaterThan(previous));
+                    previous = span;
+                }
             }
             {
                 //異常値は描かない側へ倒す
                 Assert.That(
-                    OmniEditorSpatialBoundary.CalculateIntermediateLineFade(float.NaN, min, width),
-                    Is.EqualTo(0.0f));
+                    OmniEditorSpatialBoundary.GetGridLevelIndexSpan(0.0, planeDistance, 3),
+                    Is.EqualTo(0.0));
+                Assert.That(
+                    OmniEditorSpatialBoundary.GetGridLevelIndexSpan(ratio, 0.0, 3),
+                    Is.EqualTo(0.0));
+                Assert.That(
+                    OmniEditorSpatialBoundary.GetGridLevelIndexSpan(double.NaN, planeDistance, 3),
+                    Is.EqualTo(0.0));
             }
+        }
+
+        [Test]
+        public void IsGridDecadeMultiple()
+        {
+            {
+                //1段上の階層が既に描いている索引を見分ける
+                Assert.IsTrue(OmniEditorSpatialBoundary.IsGridDecadeMultiple(0.0, 10.0));
+                Assert.IsTrue(OmniEditorSpatialBoundary.IsGridDecadeMultiple(-30.0, 10.0));
+                Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(5.0, 10.0));
+            }
+            {
+                //10^kがdoubleに厳密収容できない桁でも、比で判定するので破綻しない
+                double coarseStride = Math.Pow(10.0, 25);
+                Assert.IsTrue(
+                    OmniEditorSpatialBoundary.IsGridDecadeMultiple(coarseStride * 7.0, coarseStride));
+                Assert.IsFalse(
+                    OmniEditorSpatialBoundary.IsGridDecadeMultiple(coarseStride * 0.3, coarseStride));
+            }
+            {
+                //異常値は「重複していない」側へ倒す（描く方を優先）
+                Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(double.NaN, 10.0));
+                Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(10.0, 0.0));
+            }
+        }
+
+        [Test]
+        public void GetGridMajorLevelStep()
+        {
+            //主線が最細階層から何段上か。GridMajorLineEveryは10の冪へ丸められている
+            Assert.That(OmniEditorSpatialBoundary.GetGridMajorLevelStep(1), Is.EqualTo(0));
+            Assert.That(OmniEditorSpatialBoundary.GetGridMajorLevelStep(10), Is.EqualTo(1));
+            Assert.That(OmniEditorSpatialBoundary.GetGridMajorLevelStep(100), Is.EqualTo(2));
+            Assert.That(OmniEditorSpatialBoundary.GetGridMajorLevelStep(0), Is.EqualTo(0));
         }
 
         [Test]
         public void GetGridLineIndex_ThinsSymmetricallyAndWidensCoverage()
         {
+            //中心には GetGridAnchorIndex でスナップ済みの索引が渡る前提。
             {
                 //間引き無しでは中心から1刻みで対称に並ぶ
                 Assert.That(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, 0, 1), Is.EqualTo(70.0));
@@ -318,17 +355,18 @@ namespace Omni.Editor.Manager.Tests
                 var indices = new List<double>();
                 for (int ordinal = -3; ordinal <= 3; ordinal++)
                 {
-                    indices.Add(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, ordinal, 4.0));
+                    indices.Add(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, ordinal, 10.0));
                 }
 
-                Assert.That(indices, Is.EqualTo(new[] { 58.0, 62.0, 66.0, 70.0, 74.0, 78.0, 82.0 }));
+                Assert.That(indices, Is.EqualTo(new[] { 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0 }));
             }
             {
-                //間引き幅が大きくても、1本だけ残らず等間隔で画面全体を覆う
+                //間引き幅が大きくても、1本だけ残らず等間隔で画面全体を覆う。
+                //中心が原点なら位相はそのまま原点固定になる
                 Assert.That(
-                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, 100, 256.0), Is.EqualTo(25600.0));
+                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, 100, 1000.0), Is.EqualTo(100000.0));
                 Assert.That(
-                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, -100, 256.0), Is.EqualTo(-25600.0));
+                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, -100, 1000.0), Is.EqualTo(-100000.0));
             }
         }
 
@@ -448,18 +486,20 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void GridMajorLineEvery_IsRoundedToPowerOfTwo()
+        public void GridMajorLineEvery_IsRoundedToPowerOfTen()
         {
-            //2進LODと噛み合わせるため、主線間隔は2の冪に丸める。
+            //10進LODと噛み合わせるため、主線間隔は10の冪に丸める。
             //噛み合わないとLODが上がるたびに主線位置がずれて格子が波打つ。
             OmniEditorSettings settings = OmniEditorSettings.instance;
             int previous = settings.GridMajorLineEvery;
             try
             {
                 settings.GridMajorLineEvery = 5;
-                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(8));
-                settings.GridMajorLineEvery = 8;
-                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(8));
+                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(10));
+                settings.GridMajorLineEvery = 10;
+                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(10));
+                settings.GridMajorLineEvery = 11;
+                Assert.That(settings.GridMajorLineEvery, Is.EqualTo(100));
                 settings.GridMajorLineEvery = 0;
                 Assert.That(settings.GridMajorLineEvery, Is.EqualTo(1));
             }
@@ -511,6 +551,170 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(float.IsFinite(clippedA.x), Is.True);
             Assert.That(float.IsFinite(clippedA.y), Is.True);
             Assert.That(float.IsFinite(clippedA.z), Is.True);
+        }
+
+        [Test]
+        public void PlaneVanishingLine_IsTheHorizonOfThePlane()
+        {
+            Matrix4x4 projection = Matrix4x4.Perspective(60.0f, 1.0f, 0.1f, 1000.0f);
+            var rect = new Rect(0.0f, 0.0f, 100.0f, 100.0f);
+            {
+                //水平に構えたカメラでは、XZ平面（法線Y）の消失線は画面中央の水平線になる
+                Assert.IsTrue(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
+                    projection, new double3(0.0, 1.0, 0.0), out double3 clipLine));
+                Assert.IsTrue(OmniEditorSpatialBoundary.TryClipClipSpaceLineToRect(
+                    rect, clipLine, out Vector2 a, out Vector2 b));
+                Assert.That(a.y, Is.EqualTo(50.0f).Within(0.001f));
+                Assert.That(b.y, Is.EqualTo(50.0f).Within(0.001f));
+                Assert.That(Math.Abs(a.x - b.x), Is.EqualTo(100.0f).Within(0.001f));
+            }
+            {
+                //平面の法線を正面に見る（face-on）と消失線は無限遠へ去り、画面には現れない
+                Assert.IsTrue(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
+                    projection, new double3(0.0, 0.0, 1.0), out double3 clipLine));
+                Assert.IsFalse(OmniEditorSpatialBoundary.TryClipClipSpaceLineToRect(
+                    rect, clipLine, out _, out _));
+            }
+            {
+                //平行投影に消失線は存在しない
+                Matrix4x4 ortho = Matrix4x4.Ortho(-1.0f, 1.0f, -1.0f, 1.0f, 0.1f, 1000.0f);
+                OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
+                    ortho, new double3(0.0, 1.0, 0.0), out double3 clipLine);
+                Assert.IsFalse(OmniEditorSpatialBoundary.TryClipClipSpaceLineToRect(
+                    rect, clipLine, out _, out _));
+            }
+            {
+                //異常値は描かない側へ倒す
+                Assert.IsFalse(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
+                    projection, double3.zero, out _));
+            }
+        }
+
+        [Test]
+        public void PlaneVanishingLine_PassesThroughTheVanishingPointsOfInPlaneDirections()
+        {
+            //傾いた平面でも、平面内の2方向の消失点が同じ直線上に載ることを直接確認する。
+            //消失点を個別に求めない実装が正しいことの根拠になる。
+            Matrix4x4 projection = Matrix4x4.Perspective(60.0f, 1.0f, 0.1f, 1000.0f);
+            var rect = new Rect(0.0f, 0.0f, 100.0f, 100.0f);
+
+            //消失線が画面内に収まり、かつ検証用2方向の消失点が有限になる（d.z≠0）法線を選ぶ
+            var normal = new double3(0.0, 2.0, 1.0);
+
+            Assert.IsTrue(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
+                projection, normal, out double3 clipLine));
+            Assert.IsTrue(OmniEditorSpatialBoundary.TryClipClipSpaceLineToRect(
+                rect, clipLine, out Vector2 a, out Vector2 b));
+
+            //n·d=0 を満たす平面内の2方向
+            Vector2 first = ProjectVanishingPoint(projection, rect, new double3(0.0, 1.0, -2.0));
+            Vector2 second = ProjectVanishingPoint(projection, rect, new double3(1.0, 1.0, -2.0));
+            Assert.That(Cross(b - a, first - a), Is.EqualTo(0.0f).Within(0.05f));
+            Assert.That(Cross(b - a, second - a), Is.EqualTo(0.0f).Within(0.05f));
+        }
+
+        /// <summary>方向ベクトル（無限遠点）をGUI座標の消失点へ投影します。</summary>
+        private static Vector2 ProjectVanishingPoint(
+            Matrix4x4 projection, Rect guiRect, double3 direction)
+        {
+            double x = (projection.m00 * direction.x) + (projection.m01 * direction.y) +
+                (projection.m02 * direction.z);
+            double y = (projection.m10 * direction.x) + (projection.m11 * direction.y) +
+                (projection.m12 * direction.z);
+            double w = (projection.m30 * direction.x) + (projection.m31 * direction.y) +
+                (projection.m32 * direction.z);
+            return new Vector2(
+                (float)(guiRect.xMin + (((x / w) + 1.0) * 0.5 * guiRect.width)),
+                (float)(guiRect.yMin + ((1.0 - (((y / w) + 1.0) * 0.5)) * guiRect.height)));
+        }
+
+        /// <summary>2Dの外積。0なら3点が同一直線上にあります。</summary>
+        private static float Cross(Vector2 left, Vector2 right)
+        {
+            return (left.x * right.y) - (left.y * right.x);
+        }
+
+        [Test]
+        public void GridLineHalfLengthIndex_NeverExceedsTheLevelRadius()
+        {
+            {
+                //(offset, halfLength) は常に半径 indexSpan の円周上（ピタゴラスの定理）に載る
+                foreach ((double indexSpan, double offset) in new (double, double)[]
+                    { (10.0, 0.0), (10.0, 6.0), (10.0, 10.0), (1000.0, 999.0), (0.5, 0.3) })
+                {
+                    double halfLength = OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(indexSpan, offset);
+                    double reconstructed = Math.Sqrt((offset * offset) + (halfLength * halfLength));
+                    Assert.That(reconstructed, Is.EqualTo(indexSpan).Within(1.0e-9));
+                }
+            }
+            {
+                //offsetが半径ちょうどなら長さ0（円のふちで打ち切り、線は事実上消える）
+                Assert.That(OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(10.0, 10.0), Is.EqualTo(0.0));
+            }
+            {
+                //異常値・前提破りは描かない側（0）へ倒す
+                Assert.That(OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(0.0, 0.0), Is.EqualTo(0.0));
+                Assert.That(OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(double.NaN, 0.0), Is.EqualTo(0.0));
+                Assert.That(OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(10.0, 11.0), Is.EqualTo(0.0));
+                Assert.That(OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(10.0, -11.0), Is.EqualTo(0.0));
+            }
+        }
+
+        [Test]
+        public void TryCreateBoundedCameraLocalLogicalLine_ReturnsSymmetricFinitePoints()
+        {
+            Assert.That(LogicalScalar.TryFromDouble(100.0, out LogicalScalar cameraX), Is.True);
+            var cameraPosition = new LogicalPosition3(new LogicalVector3(
+                cameraX, LogicalScalar.Zero, LogicalScalar.Zero));
+            Assert.That(LogicalScalar.TryFromDouble(5.0, out LogicalScalar halfLength), Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(7.0, out LogicalScalar coordinateValue), Is.True);
+
+            //directionAxis=0(X)。カメラX=100を中心に±5だけ前後対称に伸びる
+            bool created = OmniEditorSpatialBoundary.TryCreateBoundedCameraLocalLogicalLine(
+                cameraPosition, 0, 1, coordinateValue, 2, LogicalScalar.Zero, halfLength,
+                out LogicalPosition3 start, out LogicalPosition3 end);
+
+            Assert.That(created, Is.True);
+            Assert.That(start.Value.X.ToDouble(), Is.EqualTo(95.0).Within(1.0e-9));
+            Assert.That(end.Value.X.ToDouble(), Is.EqualTo(105.0).Within(1.0e-9));
+            Assert.That(start.Value.Y.ToDouble(), Is.EqualTo(7.0).Within(1.0e-9));
+            Assert.That(end.Value.Y.ToDouble(), Is.EqualTo(7.0).Within(1.0e-9));
+            Assert.That(start.Value.Z.ToDouble(), Is.EqualTo(0.0).Within(1.0e-9));
+            Assert.That(end.Value.Z.ToDouble(), Is.EqualTo(0.0).Within(1.0e-9));
+        }
+
+        [Test]
+        public void TryClipCameraSegmentToFrontHemisphere_MatchesTheFloatVersionBehavior()
+        {
+            {
+                //両端が背面に潜り込む線分はfalse（float版と同じ）
+                bool clipped = OmniEditorSpatialBoundary.TryClipCameraSegmentToFrontHemisphere(
+                    new double3(0.0, 0.0, 1.0), new double3(1.0, 0.0, 2.0), out _, out _);
+                Assert.That(clipped, Is.False);
+            }
+            {
+                //片方だけ背面に潜り込む場合はクリップして前面に留める
+                bool clipped = OmniEditorSpatialBoundary.TryClipCameraSegmentToFrontHemisphere(
+                    new double3(0.0, 0.0, 1.0), new double3(0.0, 0.0, -1.0),
+                    out double3 clippedA, out double3 clippedB);
+
+                Assert.That(clipped, Is.True);
+                Assert.That(clippedA.z, Is.LessThanOrEqualTo(-0.000099));
+                Assert.That(clippedB.z, Is.EqualTo(-1.0).Within(0.000001));
+                Assert.That(double.IsFinite(clippedA.x), Is.True);
+                Assert.That(double.IsFinite(clippedA.y), Is.True);
+                Assert.That(double.IsFinite(clippedA.z), Is.True);
+            }
+            {
+                //両端が前面なら変更せずそのまま返す
+                bool clipped = OmniEditorSpatialBoundary.TryClipCameraSegmentToFrontHemisphere(
+                    new double3(0.0, 0.0, -1.0), new double3(0.0, 0.0, -2.0),
+                    out double3 clippedA, out double3 clippedB);
+
+                Assert.That(clipped, Is.True);
+                Assert.That(clippedA, Is.EqualTo(new double3(0.0, 0.0, -1.0)));
+                Assert.That(clippedB, Is.EqualTo(new double3(0.0, 0.0, -2.0)));
+            }
         }
 
         [Test]
