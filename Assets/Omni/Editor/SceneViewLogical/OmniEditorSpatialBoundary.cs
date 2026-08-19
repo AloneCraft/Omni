@@ -93,6 +93,8 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly int BoundaryWarpLinearRId = Shader.PropertyToID("_WarpLinearR");
         private static readonly int BoundaryWarpLog2ViewScaleId =
             Shader.PropertyToID("_WarpLog2ViewScale");
+        private static readonly int BoundaryDepthVPId = Shader.PropertyToID("_DepthVP");
+        private static readonly Vector3[] BoundaryCornerBuffer = new Vector3[8];
         private static readonly List<double> RadialGraduationBuffer = new();
         private static readonly List<ScreenOccluder> ScreenOccluders = new();
         private static readonly List<LineInterval> LineIntervals = new();
@@ -1519,25 +1521,100 @@ namespace Omni.Editor.SceneViewLogical
             // ワープ中心は描画中のScene Viewカメラ自身です（「シーンビュー(対数)」は
             // RadialGlobalEditorAnchorをカメラ位置へ置くSelfCentered経路のため）。
             // 標準モードは恒等センチネルを渡してワープ無し＝素の実距離の深度にします。
-            material.SetVector(BoundaryWarpCamPosId, sceneView.camera.transform.position);
+            Camera camera = sceneView.camera;
+            material.SetVector(BoundaryWarpCamPosId, camera.transform.position);
             material.SetFloat(BoundaryWarpSId, (float)curve.RadialScale);
             material.SetFloat(BoundaryWarpModeId, radial ? (float)(int)curve.Mode : IdentityWarpMode);
             material.SetFloat(BoundaryWarpLinearRId, (float)curve.LinearRadius);
             material.SetFloat(BoundaryWarpLog2ViewScaleId, (float)curve.Log2ViewScale);
 
-            for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
-            {
-                Color faceColor = GetGridPlaneColor(state, BoundaryFaces[i, 4]);
-                faceColor.a = BoundaryFaceOpacity;
-                if (faceColor.a <= 0.0f)
-                {
-                    continue;
-                }
+            // 深度はシーンが既に書き込んだものと同じ符号化でなければ比較が成立しないので、
+            // far平面を広げる「前」の行列をシェーダーへ渡します。GL.GetGPUProjectionMatrixを
+            // 通すのは、reversed-Z等のプラットフォーム規約をTransformWorldToHClipと揃えるためです
+            // （第2引数のY反転はz成分に影響しないためfalseで構いません）。
+            material.SetMatrix(
+                BoundaryDepthVPId,
+                GL.GetGPUProjectionMatrix(camera.projectionMatrix, false) *
+                camera.worldToCameraMatrix);
 
-                material.SetColor(BoundaryColorId, faceColor);
-                material.SetPass(0);
-                Graphics.DrawMeshNow(mesh, Matrix4x4.identity, i);
+            // 立方体の隅はカメラから最大 √3×10000m ≈ 17.3km 離れるため、標準Scene Viewの
+            // far clip（10000m）のままでは角から順に奥行きクリップで欠け、立方体の外へ出ると
+            // 面が丸ごと消えます（辺はGUI座標＋クリップ面無視の投影なので残り、「線だけ見える」
+            // 状態になっていました）。頂点段のクリップだけを外すため、far平面を伸ばした投影を
+            // 積みます。x/w・y/wはfar平面に依存しないので、画面上の形は変わりません。
+            GL.PushMatrix();
+            GL.LoadProjectionMatrix(CreateBoundaryFaceProjection(camera));
+            try
+            {
+                for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
+                {
+                    Color faceColor = GetGridPlaneColor(state, BoundaryFaces[i, 4]);
+                    faceColor.a = BoundaryFaceOpacity;
+                    if (faceColor.a <= 0.0f)
+                    {
+                        continue;
+                    }
+
+                    material.SetColor(BoundaryColorId, faceColor);
+                    material.SetPass(0);
+                    Graphics.DrawMeshNow(mesh, Matrix4x4.identity, i);
+                }
             }
+            finally
+            {
+                GL.PopMatrix();
+            }
+        }
+
+        /// <summary>
+        /// 境界キューブの面を欠けさせないよう、far平面だけを立方体の最遠隅より外へ伸ばした
+        /// 投影行列を返します。既に足りていればカメラの投影行列をそのまま返します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="Camera.projectionMatrix"/>を作り直さず深度に関わる2要素だけを書き換えるのは、
+        /// 物理カメラのセンサーサイズ・Gate Fit・レンズシフトを落とさないためです。
+        /// <c>Matrix4x4.Perspective(camera.fieldOfView, ...)</c>で組み直すとそれらが失われます。
+        /// 行列はOpenGL規約（<c>Camera.projectionMatrix</c>と同じ）で、透視投影なら
+        /// <c>m22=-(f+n)/(f-n)</c>・<c>m23=-2fn/(f-n)</c>、平行投影なら
+        /// <c>m22=-2/(f-n)</c>・<c>m23=-(f+n)/(f-n)</c>がfar/nearを決めます。
+        /// </remarks>
+        private static Matrix4x4 CreateBoundaryFaceProjection(Camera camera)
+        {
+            Matrix4x4 projection = camera.projectionMatrix;
+            float near = camera.nearClipPlane;
+            float far = GetRequiredBoundaryFarClip(camera);
+            if (!float.IsFinite(far) || far <= camera.farClipPlane || far <= near)
+            {
+                return projection;
+            }
+
+            if (camera.orthographic)
+            {
+                projection.m22 = -2.0f / (far - near);
+                projection.m23 = -(far + near) / (far - near);
+            }
+            else
+            {
+                projection.m22 = -(far + near) / (far - near);
+                projection.m23 = -(2.0f * far * near) / (far - near);
+            }
+
+            return projection;
+        }
+
+        /// <summary>カメラから境界キューブの最も遠い隅までの距離に余裕を足して返します。</summary>
+        private static float GetRequiredBoundaryFarClip(Camera camera)
+        {
+            FillBoundaryCorners(BoundaryCornerBuffer);
+            Vector3 cameraPosition = camera.transform.position;
+            float maximumDistance = 0.0f;
+            for (int i = 0; i < BoundaryCornerBuffer.Length; i++)
+            {
+                maximumDistance = Mathf.Max(
+                    maximumDistance, Vector3.Distance(cameraPosition, BoundaryCornerBuffer[i]));
+            }
+
+            return (maximumDistance * 1.01f) + camera.nearClipPlane;
         }
 
         /// <summary>

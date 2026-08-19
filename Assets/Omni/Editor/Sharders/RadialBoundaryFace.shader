@@ -71,6 +71,14 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                 float _WarpMode;
                 float _WarpLinearR;
                 float _WarpLog2ViewScale;
+                // 深度専用のview-projection。頂点段が使う UNITY_MATRIX_VP とは別物です。
+                // 立方体の隅はカメラから最大 √3×10000m ≈ 17.3km 離れるため、標準Scene Viewの
+                // far clip（10000m）のままだと角から順に奥行きクリップで欠けます。CPU側は
+                // far平面だけを広げた投影行列をGL.LoadProjectionMatrixで積んで頂点段のクリップを
+                // 外しますが、深度は既に描かれたシーンと同じ符号化でなければ比較が成立しません。
+                // そこで深度計算だけは「広げる前」の行列をここへ渡して使います。
+                // 画面上の位置(x/w, y/w)はfar平面を動かしても変わらないので、形は変わりません。
+                float4x4 _DepthVP;
             CBUFFER_END
 
             struct Attributes
@@ -106,7 +114,10 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                     input.positionWS, _WarpCamPos.xyz, float3(0, 0, 0), _WarpS, _WarpMode,
                     _WarpLinearR, _WarpLog2ViewScale);
 
-                float4 warpedCS = TransformWorldToHClip(warpedWS);
+                // TransformWorldToHClip（＝UNITY_MATRIX_VP）ではなく_DepthVPを使います。
+                // 頂点段の行列はfar平面を広げてあるため、そちらで深度を作るとシーンの
+                // 深度バッファと符号化が食い違って前後関係が壊れます。
+                float4 warpedCS = mul(_DepthVP, float4(warpedWS, 1.0));
                 depth = warpedCS.z / warpedCS.w;
                 color = _Color;
             }
