@@ -117,6 +117,50 @@ namespace Omni.Editor.Manager.Tests
                 "巨大論理値をUnity Transformへ書き込んではいけません。");
         }
 
+        [Test]
+        public void LogicalTransform_ZeroScale_FailsResolutionInsteadOfClaimingSafe()
+        {
+            // ゼロスケールは固定小数点レイヤが「有効値」として意図的に通すため、以前は
+            // ゼロ行列の基底が PrecisionGuaranteed=true を名乗って解決成功していました。
+            // その結果 worldExtents=0 → min=max=(0,0,0) → 「安全域内」と誤判定され、
+            // 安全域外の巨大オブジェクトが中立化されたUnity Transform（原点・スケール1）の
+            // まま素の経路で描かれます（実機で「原点付近の極小球」として観測）。
+            GameObject target=this.CreateTransformOnly("Safety degenerate basis");
+            LogicalTransform logical=target.AddComponent<LogicalTransform>();
+            Assert.That(LogicalScalar.TryFromDouble(12287.5,out LogicalScalar farAway),Is.True);
+            logical.ExactLocalPosition=new LogicalVector3(
+                LogicalScalar.Zero,LogicalScalar.Zero,farAway);
+            logical.ExactLocalScale=new LogicalVector3(
+                LogicalScalar.Zero,LogicalScalar.Zero,LogicalScalar.Zero);
+
+            Assert.That(LogicalRenderPose.TryResolve(target.transform,out LogicalRenderPose _),
+                Is.False,
+                "ゼロ基底は解決失敗にしないと、安全域外の対象が「安全」と誤判定されます。");
+        }
+
+        [Test]
+        public void LogicalTransform_SingleAxisZeroScale_StillResolves()
+        {
+            // 1軸だけゼロ（意図的に潰したオブジェクト）は巻き添えにしてはいけません。
+            // 位置は正しく残るので安全域判定も正しく働きます。
+            GameObject target=this.CreateTransformOnly("Safety flattened");
+            LogicalTransform logical=target.AddComponent<LogicalTransform>();
+            Assert.That(LogicalScalar.TryFromDouble(12287.5,out LogicalScalar farAway),Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(2.0,out LogicalScalar two),Is.True);
+            logical.ExactLocalPosition=new LogicalVector3(
+                LogicalScalar.Zero,LogicalScalar.Zero,farAway);
+            logical.ExactLocalScale=new LogicalVector3(
+                two,LogicalScalar.Zero,two);
+
+            Assert.That(LogicalRenderPose.TryResolve(target.transform,out LogicalRenderPose pose),
+                Is.True);
+            LogicalPhysicalSafetyResult result=LogicalPhysicalSafety.Evaluate(
+                in pose,new Bounds(Vector3.zero,Vector3.one));
+
+            Assert.That(result.IsSafe,Is.False,
+                "潰れていても安全域外の位置なら、安全域外と判定されなければなりません。");
+        }
+
         private GameObject CreateTransformOnly(string name)
         {
             var target=new GameObject(name);

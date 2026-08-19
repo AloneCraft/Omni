@@ -255,6 +255,12 @@ namespace Omni.Converter
             }
 
             Undo.CollapseUndoOperations(group);
+
+            // マテリアルを差し替えたら必ず収集をやり直させます。sharedMaterials への代入は
+            // hierarchyChanged を起こさないため、これが無いと RadialGlobalRenderSystem の
+            // 「Radial / 非Radial」分類が古いまま固着します（詳細は RadialMaterialApplier
+            // .ApplyToScene のコメント参照）。
+            ScaleSpace.Render.RadialGlobalRenderSystem.MarkDirty();
             return result;
         }
 

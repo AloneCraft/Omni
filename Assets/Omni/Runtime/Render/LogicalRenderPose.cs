@@ -60,6 +60,17 @@ namespace Omni
             {
                 double3x3 basis=ToDouble(ownerBasis);
                 double3 offset=double3.zero;
+
+                // 未初期化のLogicalTransformを掴んだ場合はここで打ち切ります（詳細は
+                // IsDegenerateのdoc）。下のUnity Transformフォールバックへ落としては
+                // いけません。安全域外の対象はTransformが中立化されて原点・スケール1に
+                // なっているため、フォールバックすると結局「安全域内」と誤判定され、
+                // ゼロ基底を弾いた意味が無くなります。
+                if(IsDegenerate(basis))
+                {
+                    return false;
+                }
+
                 if(IsFinite(basis)&&TryAccumulateChildPose(
                     target,ownerTransform,0,ref offset,ref basis))
                 {
@@ -242,6 +253,39 @@ namespace Omni
         {
             return math.all(math.isfinite(value.c0))&&math.all(math.isfinite(value.c1))&&
                 math.all(math.isfinite(value.c2));
+        }
+
+        /// <summary>
+        /// 基底が完全なゼロ行列（3軸すべて長さ0）ならtrueです。未初期化のLogicalTransformを
+        /// 掴んだ印で、姿勢として使ってはいけません。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 固定小数点レイヤはゼロスケールを<b>有効値として意図的に許容</b>します
+        /// （<c>LogicalAffineMath.TryCreateBasis</c>はスケール0でもゼロ行列を返してtrue、
+        /// <c>TryDecomposeBasis</c>も特異基底をtrueで通す）。そのため未初期化の
+        /// LogicalTransform（<c>AddComponent</c>直後で<c>OnEnable</c>未達、または非アクティブで
+        /// <c>OnEnable</c>が来ない個体）を掴むと、ゼロ行列が「成功」として返ります。しかも
+        /// <c>TryFindLogicalOwner</c>は<c>enabled</c>も<c>activeInHierarchy</c>も見ないので、
+        /// 無効な祖先の値が子孫全部へ伝播します。
+        /// </para>
+        /// <para>
+        /// これを素通しすると<c>LogicalPhysicalSafety.Evaluate</c>が
+        /// <c>worldExtents = |basis|·extents = 0</c> から min=max=(0,0,0) を得て
+        /// <b>「安全域内」と誤判定</b>し、安全域外の巨大オブジェクトが中立化された
+        /// Unity Transform（原点・スケール1）のまま素の経路で描かれます（実機で
+        /// 「原点付近に極小の球」として観測）。
+        /// </para>
+        /// <para>
+        /// 判定を「3軸すべてゼロ」に限っているのは、1軸だけスケール0の<b>意図的に潰した
+        /// オブジェクト</b>を巻き添えにしないためです。そちらは位置が正しく残るので、
+        /// 安全域判定も正しく働きます。
+        /// </para>
+        /// </remarks>
+        internal static bool IsDegenerate(in double3x3 value)
+        {
+            return math.lengthsq(value.c0)<=0.0&&math.lengthsq(value.c1)<=0.0&&
+                math.lengthsq(value.c2)<=0.0;
         }
     }
 }

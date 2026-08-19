@@ -87,6 +87,11 @@ namespace Omni
         private static readonly Dictionary<Collider,ColliderRecord> s_ColliderRecords=new();
         private static readonly Dictionary<Renderer,LogicalPhysicalSafetyResult> s_LastResults=new();
         private static readonly HashSet<string> s_UnsupportedDescriptions=new();
+        /// <summary>
+        /// <see cref="WarnIfNeutralizedButJudgedSafe"/>で警告済みの対象です。毎フレーム出すと
+        /// Consoleが埋まるため、対象ごとに1回へ抑制します。
+        /// </summary>
+        private static readonly HashSet<Renderer> s_NeutralizedButSafeWarnings=new();
 
         /// <summary>現在カリング用Boundsを上書きしているRenderer数です。</summary>
         public static int ProxyCount
@@ -184,6 +189,7 @@ namespace Omni
             s_LastResults[source]=safetyResult;
             if(safetyResult.IsSafe)
             {
+                WarnIfNeutralizedButJudgedSafe(source,in pose,in safetyResult);
                 Restore(source);
                 renderTarget=source;
                 return true;
@@ -265,9 +271,18 @@ namespace Omni
             s_ColliderRecords.Clear();
             s_LastResults.Clear();
             s_UnsupportedDescriptions.Clear();
+            s_NeutralizedButSafeWarnings.Clear();
         }
 
         /// <summary>現在の収集対象から外れた元Rendererだけを復元します。</summary>
+        /// <remarks>
+        /// <see cref="s_LastResults"/> も同じ基準で捨てます。ここを掃除しないと、収集対象から
+        /// 外れて<see cref="TryPrepare"/>が呼ばれなくなったRendererの判定が残り続け、
+        /// Omni Debugパネルの「経路 / 理由 / 実距離」が<b>更新の止まった古い値を出し続けます</b>
+        /// （エントリが在る限り「判定待ち」にもならないので、画面からは止まっていることが
+        /// 分からない）。実際にこれで何度も誤った原因へ誘導されました。判定は毎フレーム
+        /// <see cref="TryPrepare"/>が作り直すので、捨てても次のフレームで復活します。
+        /// </remarks>
         public static void RestoreMissing(ISet<Renderer> activeSources)
         {
             var staleSources=new List<Renderer>();
@@ -288,6 +303,20 @@ namespace Omni
                     s_Records.Remove(source);
                 }
             }
+
+            var staleResults=new List<Renderer>();
+            foreach(Renderer source in s_LastResults.Keys)
+            {
+                if(source==null||activeSources==null||!activeSources.Contains(source))
+                {
+                    staleResults.Add(source);
+                }
+            }
+
+            for(int i=0;i<staleResults.Count;i++)
+            {
+                s_LastResults.Remove(staleResults[i]);
+            }
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -297,10 +326,50 @@ namespace Omni
             LogicalPhysicalSafety.ResetDefaults();
         }
 
+        /// <summary>
+        /// カリング用Bounds上書き（＝「描く」経路）のレコードを用意します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>未対応隔離からの復帰をここで必ず解除します。</b>ここへ到達した時点で
+        /// <see cref="TryPrepare"/> は既に「Materialは対応している」と判定して<b>描く</b>経路を
+        /// 選んでいるので、以前の<see cref="EnsureUnsupportedRecord"/>が付けた
+        /// <see cref="ProxyRecord.Unsupported"/>は過去の状態です。
+        /// </para>
+        /// <para>
+        /// 以前は既存レコードをそのまま返していたため、このフラグが<b>二度と降りませんでした</b>。
+        /// <see cref="IsSourceSuppressed"/>が真のままになり、
+        /// <c>RadialGlobalRenderSystem.RestoreCameraScopedVisibility</c>が
+        /// <c>forceRenderingOff</c>を戻さず、しかも追跡リストは無条件にクリアされ、
+        /// <c>HideLogicalRendererForCamera</c>は既に<c>forceRenderingOff</c>が真の対象を
+        /// 早期returnで飛ばすため再追跡もされません。結果、
+        /// <b>安全域外の対象（直径8192m以上の球など）が永久に消え、ピッキングパスからも
+        /// 外れて選択の輪郭すら出ない</b>状態になりました。マテリアルを正しく適用し直しても
+        /// 直らないのは、レコード側が古い判定を握り続けていたためです。
+        /// </para>
+        /// <para>
+        /// 安全域内へ戻った対象は<see cref="TryPrepare"/>が<see cref="Restore"/>を呼ぶので
+        /// レコードごと消えますが、安全域外に留まる対象はその経路を通りません。
+        /// つまりここが唯一の復帰点です。
+        /// </para>
+        /// </remarks>
         private static ProxyRecord EnsureBoundsRecord(Renderer source)
         {
             if(s_Records.TryGetValue(source,out ProxyRecord existing))
             {
+                if(existing.Unsupported)
+                {
+                    existing.Unsupported=false;
+                    source.forceRenderingOff=existing.SourceForceRenderingOff;
+
+                    // 診断文字列も一緒に落とします。残すとOmni Debugの
+                    // 「未対応Renderer／Material」が解消済みの対象を挙げ続け、
+                    // 原因調査を誤った方向へ誘導します。
+                    string prefix=source.name+": ";
+                    s_UnsupportedDescriptions.RemoveWhere(
+                        description=>description.StartsWith(prefix,System.StringComparison.Ordinal));
+                }
+
                 return existing;
             }
 
@@ -504,6 +573,54 @@ namespace Omni
             }
 
             return source.GetComponents<Collider>();
+        }
+
+        /// <summary>
+        /// 「Unity Transformは中立化されているのに、安全域判定は安全域内と言っている」という
+        /// 定義上あり得ない矛盾を検出して警告します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 中立化（<see cref="LogicalTransform.IsPoseNeutralizedForFiniteProxy"/>）は
+        /// 「安全域を超えたのでUnity Transformへ実値を書けない」という判断です。その対象を
+        /// 安全域<b>内</b>と判定するのは、姿勢の解決が壊れている（原点へ潰れている等）ことを
+        /// 意味します。こうなると<see cref="TryPrepare"/>は<see cref="Restore"/>を呼んで
+        /// カリングBoundsの上書きをやめるため、対象は中立化されたTransform（原点・スケール1）の
+        /// まま素の経路で描かれ、<b>原点付近の極小オブジェクトになって事実上見えなくなります</b>。
+        /// </para>
+        /// <para>
+        /// 2026-08に「直径8192m以上の球が対数Scene Viewで表示されない」という不具合を追った際、
+        /// この状態（Omni Debugの「Bounds上書き」が0のまま）に至っていながら、どの経路で
+        /// 消えているのかを特定できず何時間も費やしました。症状から経路を推測すると必ず外れます。
+        /// 次に同じことが起きたときに、この1行で経路を確定できるようにするための検知です。
+        /// </para>
+        /// <para>
+        /// 対象ごとに1回だけ警告します。毎フレーム出すとConsoleが埋まって使い物になりません。
+        /// </para>
+        /// </remarks>
+        private static void WarnIfNeutralizedButJudgedSafe(
+            Renderer source,in LogicalRenderPose pose,in LogicalPhysicalSafetyResult safetyResult)
+        {
+            LogicalTransform logical=source.GetComponentInParent<LogicalTransform>(true);
+            if(logical==null||!logical.IsPoseNeutralizedForFiniteProxy||
+                !s_NeutralizedButSafeWarnings.Add(source))
+            {
+                return;
+            }
+
+            pose.TryGetWorldPosition(out Unity.Mathematics.double3 worldPosition);
+            Debug.LogWarning(
+                $"[Omni] '{source.name}' はUnity Transformが中立化されている（＝安全域外と判断された）"+
+                "のに、安全域判定は「安全域内」を返しました。姿勢の解決が壊れています。"+
+                "この状態ではカリングBoundsが上書きされず、対象は原点付近の極小オブジェクトとして"+
+                "描かれ、事実上見えなくなります。\n"+
+                $"  解決した論理ワールド位置: {worldPosition}（PrecisionGuaranteed={pose.PrecisionGuaranteed}）\n"+
+                $"  判定AABB: min={safetyResult.Minimum} max={safetyResult.Maximum}\n"+
+                $"  安全域: ±{LogicalPhysicalSafety.Limit:G9}m / "+
+                $"LogicalGeneration={LogicalTransform.LogicalGeneration}\n"+
+                "  復旧するには、対象のLogicalTransformの値をInspectorで書き換える"+
+                "（世代番号が進みメモ化が失効します）か、シーンを開き直してください。",
+                source);
         }
 
         private static bool SupportsLogicalPoseMaterials(Material[] materials)

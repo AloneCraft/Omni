@@ -105,6 +105,45 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void TryPrepare_RecoversFromUnsupportedIsolation()
+        {
+            // 未対応隔離は一度立つと二度と降りず、安全域外の対象（直径8192m以上の球など）が
+            // 永久に消えてピッキングパスからも外れる、という回帰の固定です。
+            // マテリアルを正しく適用し直しても直らなかったのは、ProxyRecord側が
+            // Unsupported=true を握り続け、IsSourceSuppressed が真のままだったためです。
+            Renderer source=this.CreateSphere(
+                "Unsupported recovery",new Vector3(0.0f,0.0f,12289.5f),8192.0f);
+            Camera camera=this.CreateCamera("Recovery camera",Vector3.zero);
+            Material[] supported=source.sharedMaterials;
+
+            {
+                //まず対応マテリアルで「描く」経路に乗ることを確認（前提の確認）
+                Assert.That(this.TryPrepareTarget(source,camera,out Renderer _),Is.True);
+                Assert.That(LogicalRenderProxyRegistry.IsSourceSuppressed(source),Is.False);
+                Assert.That(source.forceRenderingOff,Is.False);
+            }
+            {
+                //マテリアルを未対応にすると隔離され、forceRenderingOffが立つ
+                source.sharedMaterials=new Material[0];
+                Assert.That(this.TryPrepareTarget(source,camera,out Renderer _),Is.False);
+                Assert.That(LogicalRenderProxyRegistry.IsSourceSuppressed(source),Is.True);
+                Assert.That(source.forceRenderingOff,Is.True);
+            }
+            {
+                //対応マテリアルへ戻したら隔離が解除され、再び描かれること。
+                //ここが本命。以前はEnsureBoundsRecordが既存レコードをそのまま返していたため、
+                //Unsupportedが永久に降りず、forceRenderingOffも戻りませんでした。
+                source.sharedMaterials=supported;
+                Assert.That(this.TryPrepareTarget(source,camera,out Renderer target),Is.True);
+                Assert.That(
+                    LogicalRenderProxyRegistry.IsSourceSuppressed(source),Is.False,
+                    "未対応隔離が解除されないと、RestoreCameraScopedVisibilityが"+
+                    "forceRenderingOffを戻さず対象が永久に消えます。");
+                AssertRendersSourceItself(source,target);
+            }
+        }
+
         /// <summary>
         /// 描画対象が元Renderer自身であり、抑制もされていないことを確認します。
         /// </summary>

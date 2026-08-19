@@ -113,6 +113,18 @@ namespace Omni.Converter
             if (rendererCount > 0 || terrainCount > 0)
             {
                 Undo.IncrementCurrentGroup();
+
+                // マテリアルを差し替えたら必ず収集をやり直させます。
+                // RadialGlobalRenderSystem は Renderer を「Radial / 非Radial」へ振り分けて
+                // s_Targets と s_LogicalNonRadialTargets を作りますが、その振り分けは
+                // s_Dirty が立っているときしか走りません。sharedMaterials への代入は
+                // hierarchyChanged を起こさないので、ここで明示的に立てないと
+                // 「Radial マテリアルを適用したのに非Radial として分類されたまま」になり、
+                // LogicalTransform 配下の対象は ApplyLogicalMaterialCompatibility に
+                // forceRenderingOff で消されたままになります（警告も対象ごとに1回きりなので
+                // 以後は無言で消え続けます）。
+                ScaleSpace.Render.RadialGlobalRenderSystem.MarkDirty();
+
                 Debug.Log(
                     $"[RadialApplier] 適用: Renderer {rendererCount}件, Terrain {terrainCount}件");
             }
@@ -164,6 +176,10 @@ namespace Omni.Converter
             }
 
             Undo.IncrementCurrentGroup();
+
+            // 戻す側も収集をやり直させます（理由は ApplyToScene 側のコメント参照）。
+            // 適用側だけ立てると、Radial→素へ戻したのに Radial として分類されたままになります。
+            ScaleSpace.Render.RadialGlobalRenderSystem.MarkDirty();
 
             Debug.Log(
                 $"[RadialApplier] 復元: Renderer {s_OriginalRenderers.Count}件, " +
