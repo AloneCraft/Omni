@@ -58,6 +58,21 @@ namespace Omni.Editor.SceneViewLogical
         /// 境界キューブの6面を、8隅（bit0=X, bit1=Y, bit2=Zで正側=1）の頂点indexで表します。
         /// 5列目は面の法線軸（0=X, 1=Y, 2=Z）で、<see cref="GetGridPlaneColor"/>の色選びに使います。
         /// </summary>
+        /// <summary>
+        /// 境界キューブの隣接する面同士が辺でわずかに重なるよう、面内2軸だけを外側へ広げる
+        /// マージンです（<see cref="ExpandBoundaryFaceVertex"/>参照）。
+        /// </summary>
+        /// <remarks>
+        /// 面ごとに独立した4頂点クアッドを別々の<c>Graphics.DrawMeshNow</c>で描いており、
+        /// 隣接する面の辺はどちらも同じ<see cref="FloatLimit"/>の頂点座標を参照するため
+        /// 理論上は隙間なく接するはずですが、実機ではグレージング角度（辺をほぼ真正面から
+        /// 見る角度）でカメラ距離に関係なく辺沿いに背景が透ける隙間（クラック）が確認されました
+        /// （立方体の内側からでも外側からでも発生）。複数の描画コールにまたがる、ちょうど
+        /// 幅ゼロで接する境界は、グレージング角度でのラスタライズ精度に対して頑健ではないため、
+        /// 面を辺のわずか外側まで重ねて隙間の余地を無くします。10000mの立方体に対して数m程度
+        /// なので見た目には影響しません。
+        /// </remarks>
+        private const float BoundaryFaceOverlapMargin = 5.0f;
         private static readonly int[,] BoundaryFaces =
         {
             { 0, 2, 6, 4, 0 }, // X- (YZ平面、X軸色)
@@ -94,6 +109,7 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly int BoundaryWarpLog2ViewScaleId =
             Shader.PropertyToID("_WarpLog2ViewScale");
         private static readonly int BoundaryDepthVPId = Shader.PropertyToID("_DepthVP");
+        private static readonly int BoundaryClipVPId = Shader.PropertyToID("_ClipVP");
         private static readonly Vector3[] BoundaryCornerBuffer = new Vector3[8];
         private static readonly List<double> RadialGraduationBuffer = new();
         private static readonly List<ScreenOccluder> ScreenOccluders = new();
@@ -1530,39 +1546,52 @@ namespace Omni.Editor.SceneViewLogical
 
             // 深度はシーンが既に書き込んだものと同じ符号化でなければ比較が成立しないので、
             // far平面を広げる「前」の行列をシェーダーへ渡します。GL.GetGPUProjectionMatrixを
-            // 通すのは、reversed-Z等のプラットフォーム規約をTransformWorldToHClipと揃えるためです
-            // （第2引数のY反転はz成分に影響しないためfalseで構いません）。
+            // 通すのは、reversed-Z等のプラットフォーム規約をTransformWorldToHClipと揃えるためです。
+            //
+            // 第2引数(renderIntoTexture)は固定falseにせずSystemInfo.graphicsUVStartsAtTopを渡します。
+            // URP自身はこれをCameraData.IsCameraProjectionMatrixFlipped()相当の
+            // 「graphicsUVStartsAtTop && オフスクリーンRTへ描画しているか」で決めており、
+            // Scene ViewはEditor内部で常にRT裏付けのGUIViewへ合成されるため後者は実質true固定、
+            // 残るプラットフォーム依存要素はgraphicsUVStartsAtTopだけです。ここは深度のz/wにしか
+            // 使わずY反転の影響を受けないため実害はありませんが、_ClipVP側と条件を揃えておきます。
             material.SetMatrix(
                 BoundaryDepthVPId,
-                GL.GetGPUProjectionMatrix(camera.projectionMatrix, false) *
+                GL.GetGPUProjectionMatrix(camera.projectionMatrix, SystemInfo.graphicsUVStartsAtTop) *
                 camera.worldToCameraMatrix);
 
             // 立方体の隅はカメラから最大 √3×10000m ≈ 17.3km 離れるため、標準Scene Viewの
-            // far clip（10000m）のままでは角から順に奥行きクリップで欠け、立方体の外へ出ると
+            // far clip（10000m）のままでは角から順に頂点段のクリップで欠け、立方体の外へ出ると
             // 面が丸ごと消えます（辺はGUI座標＋クリップ面無視の投影なので残り、「線だけ見える」
-            // 状態になっていました）。頂点段のクリップだけを外すため、far平面を伸ばした投影を
-            // 積みます。x/w・y/wはfar平面に依存しないので、画面上の形は変わりません。
-            GL.PushMatrix();
-            GL.LoadProjectionMatrix(CreateBoundaryFaceProjection(camera));
-            try
-            {
-                for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
-                {
-                    Color faceColor = GetGridPlaneColor(state, BoundaryFaces[i, 4]);
-                    faceColor.a = BoundaryFaceOpacity;
-                    if (faceColor.a <= 0.0f)
-                    {
-                        continue;
-                    }
+            // 状態になっていました）。頂点段のクリップだけを外すため、far平面を伸ばした投影から
+            // 作ったview-projectionを_ClipVPとして渡します。x/w・y/wはfar平面に依存しないので、
+            // 画面上の形は変わりません。
+            //
+            // GL.PushMatrix/GL.LoadProjectionMatrixでは効きません。URPのTransformWorldToHClipは
+            // unity_MatrixVPというSRPがカメラごとに設定するグローバル変数を参照しますが、
+            // GL.LoadProjectionMatrixが書き換えるのはglstate_matrix_projection（別変数）だけで、
+            // unity_MatrixVPには一切反映されないためです。
+            //
+            // 第2引数(renderIntoTexture)は_DepthVPと同じ理由でSystemInfo.graphicsUVStartsAtTopを
+            // 渡します。ここはXY成分がそのまま画面上の位置になるため、固定falseのままだと
+            // graphicsUVStartsAtTop=trueな環境（Windows/D3D等）でY行が反転せず、面だけが辺に対して
+            // 縦方向にズレて見える不具合になっていました（実機で確認済み）。
+            material.SetMatrix(
+                BoundaryClipVPId,
+                GL.GetGPUProjectionMatrix(CreateBoundaryFaceProjection(camera), SystemInfo.graphicsUVStartsAtTop) *
+                camera.worldToCameraMatrix);
 
-                    material.SetColor(BoundaryColorId, faceColor);
-                    material.SetPass(0);
-                    Graphics.DrawMeshNow(mesh, Matrix4x4.identity, i);
-                }
-            }
-            finally
+            for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
             {
-                GL.PopMatrix();
+                Color faceColor = GetGridPlaneColor(state, BoundaryFaces[i, 4]);
+                faceColor.a = BoundaryFaceOpacity;
+                if (faceColor.a <= 0.0f)
+                {
+                    continue;
+                }
+
+                material.SetColor(BoundaryColorId, faceColor);
+                material.SetPass(0);
+                Graphics.DrawMeshNow(mesh, Matrix4x4.identity, i);
             }
         }
 
@@ -1618,6 +1647,26 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
+        /// 面の法線軸以外の2軸だけを<see cref="BoundaryFaceOverlapMargin"/>分だけ中心から
+        /// さらに外側へ押し出します。法線軸はそのまま（面は自分の平面上にとどまる）なので、
+        /// 面自体が反対側へ突き出ることはなく、隣接面との境界だけがわずかに重なります。
+        /// </summary>
+        private static Vector3 ExpandBoundaryFaceVertex(Vector3 corner, int normalAxis)
+        {
+            for (int axis = 0; axis < 3; axis++)
+            {
+                if (axis == normalAxis)
+                {
+                    continue;
+                }
+
+                corner[axis] += Mathf.Sign(corner[axis]) * BoundaryFaceOverlapMargin;
+            }
+
+            return corner;
+        }
+
+        /// <summary>
         /// 境界キューブの6面を、面ごとのサブメッシュに分けた24頂点のメッシュとして返します。
         /// 色は面ごとに違うので、1回のDrawMeshNowでまとめず面単位で描き分けます。
         /// </summary>
@@ -1645,9 +1694,11 @@ namespace Omni.Editor.SceneViewLogical
             var vertices = new Vector3[faceCount * 4];
             for (int i = 0; i < faceCount; i++)
             {
+                int normalAxis = BoundaryFaces[i, 4];
                 for (int corner = 0; corner < 4; corner++)
                 {
-                    vertices[(i * 4) + corner] = corners[BoundaryFaces[i, corner]];
+                    vertices[(i * 4) + corner] =
+                        ExpandBoundaryFaceVertex(corners[BoundaryFaces[i, corner]], normalAxis);
                 }
             }
 
@@ -1661,9 +1712,10 @@ namespace Omni.Editor.SceneViewLogical
                     new[] { b, b + 1, b + 2, b, b + 2, b + 3 }, i);
             }
 
-            // Cull Offの単色描画なので法線・UVは不要です。バウンズだけは実サイズへ広げて、
-            // カメラが立方体の内側にいるときにカリングで消えないようにします。
-            s_BoundaryFaceMesh.bounds = new Bounds(Vector3.zero, Vector3.one * (FloatLimit * 2.0f));
+            // Cull Offの単色描画なので法線・UVは不要です。バウンズだけは実サイズ+重なりマージン分へ
+            // 広げて、カメラが立方体の内側にいるときにカリングで消えないようにします。
+            s_BoundaryFaceMesh.bounds = new Bounds(
+                Vector3.zero, Vector3.one * ((FloatLimit + BoundaryFaceOverlapMargin) * 2.0f));
             s_BoundaryFaceMeshLimit = FloatLimit;
             return s_BoundaryFaceMesh;
         }

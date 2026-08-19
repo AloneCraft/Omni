@@ -25,6 +25,15 @@
 // 標準（非対数）モードも同じ経路を通します。RadialWarp は mode < -0.5 を恒等センチネルとして
 // 素通しするため、_WarpMode に -1 を渡せばワープ無し＝素の実距離の深度になります。
 //
+// ── 頂点段のクリップ空間変換に _ClipVP を使う理由 ─────────────────────
+// 立方体の隅はカメラから最大 √3×10000m ≈ 17.3km 離れるため、標準Scene Viewの
+// far clip（10000m）のままでは頂点段のクリップで角から欠けます。C#側は far平面だけを
+// 広げた投影行列から作った view-projection を _ClipVP としてこのマテリアルへ渡し、
+// 頂点シェーダーはそれで positionCS を作ります。URPの TransformWorldToHClip は
+// unity_MatrixVP というSRPがカメラごとに設定するグローバル変数を参照しますが、これは
+// GL.LoadProjectionMatrix（glstate_matrix_projectionしか書き換えない）では上書きできない
+// ため、明示的な _ClipVP を使う必要があります。
+//
 // ── なぜ "RenderPipeline"="UniversalPipeline" タグを付けないか ─────────
 // ── なぜ _RadialGlobal_* グローバルを使わないか ─────────────────────
 // どちらも RadialWireDebug.shader と同じ理由です。Graphics.DrawMeshNow + material.SetPass(0)
@@ -79,6 +88,11 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                 // そこで深度計算だけは「広げる前」の行列をここへ渡して使います。
                 // 画面上の位置(x/w, y/w)はfar平面を動かしても変わらないので、形は変わりません。
                 float4x4 _DepthVP;
+                // 頂点段のクリップ空間変換専用のview-projection。far平面を立方体の最遠隅より
+                // 外へ伸ばしてあります。UNITY_MATRIX_VP(unity_MatrixVP)はSRPがカメラごとに
+                // 設定するグローバル変数で、GL.LoadProjectionMatrixでは上書きできないため、
+                // C#から明示的にこの行列を渡しています（_DepthVPと対になる仕組み）。
+                float4x4 _ClipVP;
             CBUFFER_END
 
             struct Attributes
@@ -98,7 +112,9 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                 // ここではワープしません。画面上の形を「辺がまっすぐな立方体」のまま保つためです。
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 output.positionWS = positionWS;
-                output.positionCS = TransformWorldToHClip(positionWS);
+                // TransformWorldToHClip(=unity_MatrixVP)ではなく_ClipVPを使います。理由は
+                // CBUFFER宣言部のコメント参照（far平面を広げた行列でないと角がクリップで欠けます）。
+                output.positionCS = mul(_ClipVP, float4(positionWS, 1.0));
                 return output;
             }
 
@@ -118,7 +134,15 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                 // 頂点段の行列はfar平面を広げてあるため、そちらで深度を作るとシーンの
                 // 深度バッファと符号化が食い違って前後関係が壊れます。
                 float4 warpedCS = mul(_DepthVP, float4(warpedWS, 1.0));
-                depth = warpedCS.z / warpedCS.w;
+
+                // _DepthVPは意図的に元のfar clip(シーンの深度符号化と同じ)のままなので、
+                // 境界キューブの隅(最大実距離約17320m)がその外側にある場合、depthが有効範囲
+                // [0,1]を超えることがあります。2面が接する辺をほぼ真正面(グレージング角度)から
+                // 見ると、この辺付近で奥行きの変化が急峻になり超過が最も起きやすく、範囲外の値が
+                // 背景(空)の深度既定値に対してZTest LEqualへ偶発的に失敗し、その部分だけ面が
+                // 描かれない隙間になっていました(実機で確認済み)。saturateで有効範囲へ丸め、
+                // 「有効範囲内で最も奥」として扱わせることでこれを防ぎます。
+                depth = saturate(warpedCS.z / warpedCS.w);
                 color = _Color;
             }
             ENDHLSL
