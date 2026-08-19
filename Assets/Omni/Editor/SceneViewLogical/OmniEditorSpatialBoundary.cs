@@ -45,6 +45,12 @@ namespace Omni.Editor.SceneViewLogical
         private const float OccludedOverlayAlpha = 0.5f;
         /// <summary>境界キューブの面の不透明度。グリッド線の強さ設定とは独立した固定値です。</summary>
         private const float BoundaryFaceOpacity = 0.25f;
+        /// <summary>
+        /// ワープ無しを示す恒等センチネルです。<c>RadialWarp.hlsl</c>は <c>mode &lt; -0.5</c> の
+        /// ときワールド座標を素通しするため、標準モードでもシェーダー側の分岐を増やさずに
+        /// 「素の実距離の深度」を得られます。
+        /// </summary>
+        private const float IdentityWarpMode = -1.0f;
 
         private static readonly float[] GridSteps = { 1.0f, 10.0f, 100.0f, 1000.0f };
         private static readonly List<Renderer> HiddenRenderers = new();
@@ -74,6 +80,19 @@ namespace Omni.Editor.SceneViewLogical
         };
         private static readonly Vector3[] GuiLineBuffer = new Vector3[2];
         private static readonly Vector3[] CircleBuffer = new Vector3[AxisEndpointSegments + 1];
+
+        // 境界キューブの面を3D immediate描画するための資源です（DrawBoundaryCubeFaces参照）。
+        private static Mesh s_BoundaryFaceMesh;
+        private static float s_BoundaryFaceMeshLimit;
+        private static Material s_BoundaryFaceMaterial;
+        private static bool s_BoundaryFaceShaderMissingLogged;
+        private static readonly int BoundaryColorId = Shader.PropertyToID("_Color");
+        private static readonly int BoundaryWarpCamPosId = Shader.PropertyToID("_WarpCamPos");
+        private static readonly int BoundaryWarpSId = Shader.PropertyToID("_WarpS");
+        private static readonly int BoundaryWarpModeId = Shader.PropertyToID("_WarpMode");
+        private static readonly int BoundaryWarpLinearRId = Shader.PropertyToID("_WarpLinearR");
+        private static readonly int BoundaryWarpLog2ViewScaleId =
+            Shader.PropertyToID("_WarpLog2ViewScale");
         private static readonly List<double> RadialGraduationBuffer = new();
         private static readonly List<ScreenOccluder> ScreenOccluders = new();
         private static readonly List<LineInterval> LineIntervals = new();
@@ -354,22 +373,22 @@ namespace Omni.Editor.SceneViewLogical
             BuildScreenOccluders(sceneView, guiRect, radial, radialCameraPosition, curve);
             LabelRects.Clear();
 
-            // 境界キューブの面・辺は実ワールド座標+Handles.zTestで描く「普通の」3D Handles
-            // 描画のため、Handles.BeginGUI()配下（2D画面座標を前提とする特別な解釈）より前に
-            // 呼ぶ必要があります。混在させるとBeginGUI配下ではワールド座標がGUI画素座標として
-            // 誤解釈されます。
-            DrawBoundaryCubeGeometry(state);
+            // 境界キューブの「面」だけは、GUI座標ではなく実ワールド座標の3D immediate描画です。
+            // フラグメントでワープ後深度をSV_Depthへ出し、GPUの深度テストにper-pixelで
+            // 前後関係を解かせます（DrawBoundaryCubeFacesのdoc参照）。Handles.BeginGUI()配下は
+            // 2D画面座標を前提とする特別な解釈なので、その外側で呼ぶ必要があります。
+            DrawBoundaryCubeFaces(sceneView, state, radial, curve);
 
             Handles.BeginGUI();
             try
             {
                 DrawFixedGrid(sceneView, state);
 
-                // 格子の後・原点3軸（DrawCoordinateAxes）の前に置きます。GUI座標へ落として
-                // 描くのでZテストが効かず、描いた順がそのまま前後関係になるため、原点3軸が
-                // 最上位に残る並びにします。
+                // 格子の後・境界キューブの辺（末尾でDrawCoordinateAxesを呼ぶ）の前に置きます。
+                // GUI座標へ落として描くのでZテストが効かず、描いた順がそのまま前後関係に
+                // なるため、原点3軸が最上位に残る並びにします。
                 DrawGridVanishingLines(sceneView, state);
-                DrawCoordinateAxes(sceneView, state);
+                DrawBoundaryCubeEdges(sceneView, state, radial, curve);
             }
             finally
             {
@@ -1397,9 +1416,7 @@ namespace Omni.Editor.SceneViewLogical
             else if (axis == 1) y = value;
             else z = value;
         }
-        /// <summary>
-        /// 安全域を示す境界キューブ（6面＋12辺）を描きます。
-        /// </summary>
+        /// <summary>8隅（bit0=X, bit1=Y, bit2=Zで正側=1）を素のワールド座標で埋めます。</summary>
         /// <remarks>
         /// 8隅は常に<see cref="FloatLimit"/>の素のワールド座標です。Radialモードのワープ
         /// （<see cref="TryMapLogicalPoint"/>）を通しません。ワープは頂点ごとにカメラからの
@@ -1409,60 +1426,238 @@ namespace Omni.Editor.SceneViewLogical
         /// 固定グリッド（<see cref="TryResolveGridCameraPosition"/>のdoc参照）と同じ方針で
         /// 標準・対数の両モードで同じ素の投影基準を使います。
         /// </remarks>
-        private static void DrawBoundaryCubeGeometry(OmniViewState state)
+        private static void FillBoundaryCorners(Vector3[] corners)
         {
-            var displayCorners = new Vector3[8];
-            for (int i = 0; i < displayCorners.Length; i++)
+            for (int i = 0; i < corners.Length; i++)
             {
-                displayCorners[i] = new Vector3(
+                corners[i] = new Vector3(
                     (i & 1) == 0 ? -FloatLimit : FloatLimit,
                     (i & 2) == 0 ? -FloatLimit : FloatLimit,
                     (i & 4) == 0 ? -FloatLimit : FloatLimit);
             }
+        }
 
-            // ±FloatLimit(既定10000m)はUnity標準Transform空間の精度が破綻しない安全域
-            // （LogicalPhysicalSafety.DefaultLimitと同じ）なので、GUI座標への手動投影・
-            // 手動クリップ・手動オクルージョンを経由せず、実ワールド座標のままHandlesへ渡し、
-            // Scene Viewの実際の深度バッファに対してGPUレベルで陰面消去・半透明合成させる。
-            CompareFunction previousZTest = Handles.zTest;
-            Color previousColor = Handles.color;
-            try
+        /// <summary>
+        /// 安全域を示す境界キューブの6面を、実ワールド座標の3D immediate描画で描きます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 面だけはGUI座標へ落とさず<c>Hidden/Omni/RadialBoundaryFace</c>で描きます。対数モード
+        /// では、シーン側のRadialマテリアルが深度バッファへ「ワープ後（圧縮後）距離」を書くのに
+        /// 対し、境界キューブは<see cref="FillBoundaryCorners"/>のとおり素の実距離のままなので、
+        /// そのまま深度比較すると単位が違って前後関係が壊れます（カメラが外なら面が消え、内なら
+        /// 球が面の色で着色される）。このシェーダーは頂点をワープせず形をまっすぐな立方体のまま
+        /// 保ちつつ、フラグメントでワープ後深度を<c>SV_Depth</c>へ出すので、深度だけがシーンと
+        /// 同じ単位に揃い、GPUの深度テストがper-pixelで正しく効きます。
+        /// </para>
+        /// <para>
+        /// CPU側のスクリーン空間オクルージョン（<see cref="ScreenOccluders"/>）は矩形＋単一深度の
+        /// 近似で、「球の部分だけ面を描かない」というper-pixelの処理ができません。面をそちらで
+        /// 扱ってはいけない理由がこれです。1pxの辺（<see cref="DrawBoundaryEdge"/>）は対象を
+        /// 着色しないので、従来どおりCPU側の減光で十分です。
+        /// </para>
+        /// </remarks>
+        private static void DrawBoundaryCubeFaces(
+            SceneView sceneView, OmniViewState state, bool radial, in RadialSettings curve)
+        {
+            Material material = GetBoundaryFaceMaterial();
+            Mesh mesh = GetBoundaryFaceMesh();
+            if (material == null || mesh == null)
             {
-                Handles.zTest = CompareFunction.LessEqual;
+                return;
+            }
 
-                for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
+            // ワープ中心は描画中のScene Viewカメラ自身です（「シーンビュー(対数)」は
+            // RadialGlobalEditorAnchorをカメラ位置へ置くSelfCentered経路のため）。
+            // 標準モードは恒等センチネルを渡してワープ無し＝素の実距離の深度にします。
+            material.SetVector(BoundaryWarpCamPosId, sceneView.camera.transform.position);
+            material.SetFloat(BoundaryWarpSId, (float)curve.RadialScale);
+            material.SetFloat(BoundaryWarpModeId, radial ? (float)(int)curve.Mode : IdentityWarpMode);
+            material.SetFloat(BoundaryWarpLinearRId, (float)curve.LinearRadius);
+            material.SetFloat(BoundaryWarpLog2ViewScaleId, (float)curve.Log2ViewScale);
+
+            for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
+            {
+                Color faceColor = GetGridPlaneColor(state, BoundaryFaces[i, 4]);
+                faceColor.a = BoundaryFaceOpacity;
+                if (faceColor.a <= 0.0f)
                 {
-                    int axis = BoundaryFaces[i, 4];
-                    Color faceColor = GetGridPlaneColor(state, axis);
-                    faceColor.a = BoundaryFaceOpacity;
-                    if (faceColor.a <= 0.0f)
+                    continue;
+                }
+
+                material.SetColor(BoundaryColorId, faceColor);
+                material.SetPass(0);
+                Graphics.DrawMeshNow(mesh, Matrix4x4.identity, i);
+            }
+        }
+
+        /// <summary>
+        /// 境界キューブの6面を、面ごとのサブメッシュに分けた24頂点のメッシュとして返します。
+        /// 色は面ごとに違うので、1回のDrawMeshNowでまとめず面単位で描き分けます。
+        /// </summary>
+        private static Mesh GetBoundaryFaceMesh()
+        {
+            if (s_BoundaryFaceMesh != null &&
+                Mathf.Approximately(s_BoundaryFaceMeshLimit, FloatLimit))
+            {
+                return s_BoundaryFaceMesh;
+            }
+
+            if (s_BoundaryFaceMesh == null)
+            {
+                s_BoundaryFaceMesh = new Mesh
+                {
+                    name = "Omni Boundary Faces",
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+            }
+
+            var corners = new Vector3[8];
+            FillBoundaryCorners(corners);
+
+            int faceCount = BoundaryFaces.GetLength(0);
+            var vertices = new Vector3[faceCount * 4];
+            for (int i = 0; i < faceCount; i++)
+            {
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    vertices[(i * 4) + corner] = corners[BoundaryFaces[i, corner]];
+                }
+            }
+
+            s_BoundaryFaceMesh.Clear();
+            s_BoundaryFaceMesh.subMeshCount = faceCount;
+            s_BoundaryFaceMesh.vertices = vertices;
+            for (int i = 0; i < faceCount; i++)
+            {
+                int b = i * 4;
+                s_BoundaryFaceMesh.SetTriangles(
+                    new[] { b, b + 1, b + 2, b, b + 2, b + 3 }, i);
+            }
+
+            // Cull Offの単色描画なので法線・UVは不要です。バウンズだけは実サイズへ広げて、
+            // カメラが立方体の内側にいるときにカリングで消えないようにします。
+            s_BoundaryFaceMesh.bounds = new Bounds(Vector3.zero, Vector3.one * (FloatLimit * 2.0f));
+            s_BoundaryFaceMeshLimit = FloatLimit;
+            return s_BoundaryFaceMesh;
+        }
+
+        private static Material GetBoundaryFaceMaterial()
+        {
+            if (s_BoundaryFaceMaterial != null)
+            {
+                return s_BoundaryFaceMaterial;
+            }
+
+            Shader shader = Shader.Find("Hidden/Omni/RadialBoundaryFace");
+            if (shader == null)
+            {
+                if (!s_BoundaryFaceShaderMissingLogged)
+                {
+                    // 毎フレーム出すとConsoleが埋まるので一度だけ知らせます。
+                    s_BoundaryFaceShaderMissingLogged = true;
+                    Debug.LogWarning(
+                        "[Omni] Hidden/Omni/RadialBoundaryFace シェーダーが見つかりません。" +
+                        "境界キューブの面表示はスキップされます。");
+                }
+
+                return null;
+            }
+
+            s_BoundaryFaceMaterial = new Material(shader)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            return s_BoundaryFaceMaterial;
+        }
+
+        /// <summary>
+        /// 境界キューブの12辺と原点3軸を描きます。辺は1pxのヘアラインで対象を着色しないため、
+        /// 面と違いGUI座標＋CPU側スクリーン空間オクルージョン（遮蔽されたら50%アルファ）の
+        /// ままで十分です。これは固定グリッド線と同じ慣習です。
+        /// </summary>
+        private static void DrawBoundaryCubeEdges(
+            SceneView sceneView, OmniViewState state, bool radial, in RadialSettings curve)
+        {
+            var corners = new Vector3[8];
+            FillBoundaryCorners(corners);
+
+            for (int i = 0; i < BoundaryEdges.GetLength(0); i++)
+            {
+                int varyingAxis = i / 4;
+                DrawBoundaryEdge(
+                    sceneView,
+                    corners[BoundaryEdges[i, 0]],
+                    corners[BoundaryEdges[i, 1]],
+                    GetBoundaryEdgeColor(state, varyingAxis),
+                    BoundaryLineWidth,
+                    radial,
+                    in curve);
+            }
+
+            DrawCoordinateAxes(sceneView, state);
+        }
+
+        /// <summary>
+        /// オクルージョン判定専用の深度を返します。対数モードでは、他のRadialオブジェクトの
+        /// オクルーダー深度（<see cref="TryBuildLogicalOccluder"/>）と同じ「ワープ後（圧縮後）
+        /// 距離」に揃えます。<paramref name="worldPoint"/>そのもの（見た目の位置）はワープ
+        /// しません。境界キューブの形状を歪ませないためです。ワープ計算が失敗した場合は
+        /// 素の深度へフォールバックします（隠しすぎない側に倒します）。
+        /// </summary>
+        internal static bool TryGetOcclusionDepth(
+            Camera camera, Rect guiRect, Vector3 worldPoint,
+            bool radial, in RadialSettings curve, out float depth)
+        {
+            if (radial)
+            {
+                Vector3 cameraPosition = camera.transform.position;
+                double3 relative = new double3(
+                    worldPoint.x - cameraPosition.x,
+                    worldPoint.y - cameraPosition.y,
+                    worldPoint.z - cameraPosition.z);
+                if (curve.TryMap(relative, out double3 mapped))
+                {
+                    Vector3 warped = cameraPosition +
+                        new Vector3((float)mapped.x, (float)mapped.y, (float)mapped.z);
+                    if (TryProjectWorldPoint(camera, guiRect, warped, out _, out depth))
                     {
-                        continue;
+                        return true;
                     }
-
-                    Handles.color = faceColor;
-                    Handles.DrawAAConvexPolygon(
-                        displayCorners[BoundaryFaces[i, 0]],
-                        displayCorners[BoundaryFaces[i, 1]],
-                        displayCorners[BoundaryFaces[i, 2]],
-                        displayCorners[BoundaryFaces[i, 3]]);
-                }
-
-                for (int i = 0; i < BoundaryEdges.GetLength(0); i++)
-                {
-                    int varyingAxis = i / 4;
-                    Handles.color = GetBoundaryEdgeColor(state, varyingAxis);
-                    Handles.DrawLine(
-                        displayCorners[BoundaryEdges[i, 0]],
-                        displayCorners[BoundaryEdges[i, 1]],
-                        BoundaryLineWidth);
                 }
             }
-            finally
+
+            return TryProjectWorldPoint(camera, guiRect, worldPoint, out _, out depth);
+        }
+
+        /// <summary>
+        /// 有限の境界キューブ辺を、実シーンのオクルーダーを考慮してScene Viewの画面座標へ
+        /// 投影します。位置（<paramref name="worldA"/>/<paramref name="worldB"/>そのもの）は
+        /// ワープしませんが、オクルージョン判定用の深度だけは<see cref="TryGetOcclusionDepth"/>
+        /// 経由で対数モードのワープに揃えます。
+        /// </summary>
+        private static void DrawBoundaryEdge(
+            SceneView sceneView,
+            Vector3 worldA,
+            Vector3 worldB,
+            Color color,
+            float width,
+            bool radial,
+            in RadialSettings curve)
+        {
+            Camera camera = sceneView.camera;
+            Rect guiRect = new Rect(0.0f, 0.0f, camera.pixelWidth, camera.pixelHeight);
+
+            if (!TryProjectWorldSegment(
+                    camera, guiRect, worldA, worldB, out Vector2 guiA, out Vector2 guiB, out _, out _))
             {
-                Handles.zTest = previousZTest;
-                Handles.color = previousColor;
+                return;
             }
+
+            TryGetOcclusionDepth(camera, guiRect, worldA, radial, in curve, out float depthA);
+            TryGetOcclusionDepth(camera, guiRect, worldB, radial, in curve, out float depthB);
+
+            DrawGuiSegment(guiRect, guiA, guiB, depthA, depthB, color, width, true);
         }
 
         /// <summary>

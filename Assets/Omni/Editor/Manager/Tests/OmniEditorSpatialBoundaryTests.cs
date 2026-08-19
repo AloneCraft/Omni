@@ -32,6 +32,98 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void TryGetOcclusionDepth_NonRadial_MatchesRawProjectedDepth()
+        {
+            var cameraObject = new GameObject("OcclusionDepthTestCamera");
+            try
+            {
+                Camera camera = cameraObject.AddComponent<Camera>();
+                camera.fieldOfView = 60.0f;
+                camera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
+                camera.transform.position = Vector3.zero;
+                camera.transform.rotation = Quaternion.identity;
+
+                var guiRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
+                var worldPoint = new Vector3(0.0f, 0.0f, 500.0f);
+                RadialSettings curve = RadialSettings.Default;
+
+                bool ok = OmniEditorSpatialBoundary.TryGetOcclusionDepth(
+                    camera, guiRect, worldPoint, false, in curve, out float depth);
+
+                Assert.That(ok, Is.True);
+                Assert.That(depth, Is.EqualTo(500.0f).Within(0.01f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(cameraObject);
+            }
+        }
+
+        [Test]
+        public void TryGetOcclusionDepth_Radial_MatchesRawDepthInsideLinearRadius()
+        {
+            //線形半径の内側はワープが恒等写像に近いため、素の深度とほぼ一致するはず
+            var cameraObject = new GameObject("OcclusionDepthRadialNearTestCamera");
+            try
+            {
+                Camera camera = cameraObject.AddComponent<Camera>();
+                camera.fieldOfView = 60.0f;
+                camera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
+                camera.transform.position = Vector3.zero;
+                camera.transform.rotation = Quaternion.identity;
+
+                var guiRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
+                var curve = new RadialSettings(
+                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 100.0);
+                var worldPoint = new Vector3(0.0f, 0.0f, 5.0f);
+
+                Assert.That(OmniEditorSpatialBoundary.TryGetOcclusionDepth(
+                    camera, guiRect, worldPoint, false, in curve, out float rawDepth), Is.True);
+                Assert.That(OmniEditorSpatialBoundary.TryGetOcclusionDepth(
+                    camera, guiRect, worldPoint, true, in curve, out float radialDepth), Is.True);
+
+                Assert.That(radialDepth, Is.EqualTo(rawDepth).Within(0.01f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(cameraObject);
+            }
+        }
+
+        [Test]
+        public void TryGetOcclusionDepth_Radial_CompressesDepthOutsideLinearRadius()
+        {
+            //線形半径の遥か外側では対数圧縮が効き、見かけの深度が実距離よりずっと小さくなる
+            var cameraObject = new GameObject("OcclusionDepthRadialFarTestCamera");
+            try
+            {
+                Camera camera = cameraObject.AddComponent<Camera>();
+                camera.fieldOfView = 60.0f;
+                camera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
+                camera.transform.position = Vector3.zero;
+                camera.transform.rotation = Quaternion.identity;
+
+                var guiRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
+                var curve = new RadialSettings(
+                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 10.0);
+                var worldPoint = new Vector3(0.0f, 0.0f, 10000.0f);
+
+                Assert.That(OmniEditorSpatialBoundary.TryGetOcclusionDepth(
+                    camera, guiRect, worldPoint, false, in curve, out float rawDepth), Is.True);
+                Assert.That(OmniEditorSpatialBoundary.TryGetOcclusionDepth(
+                    camera, guiRect, worldPoint, true, in curve, out float radialDepth), Is.True);
+
+                Assert.That(rawDepth, Is.EqualTo(10000.0f).Within(0.5f));
+                Assert.That(radialDepth, Is.LessThan(rawDepth * 0.1f),
+                    "対数圧縮域では見かけの深度が実距離よりずっと小さくなるはず");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(cameraObject);
+            }
+        }
+
+        [Test]
         public void BoundaryEdgeColor_AddsTheOtherTwoAxisColorsAndForcesOpaque()
         {
             var state = new OmniViewState();
