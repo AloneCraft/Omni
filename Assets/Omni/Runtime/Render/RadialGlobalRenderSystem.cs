@@ -39,6 +39,12 @@ namespace ScaleSpace.Render
         // SubShader タグ名。手書き Radial フォークが "ScaleSpaceRadial"="True" を付けて自己申告する。
         private const string RadialTag = "ScaleSpaceRadial";
 
+        // SubShader タグ名。TMP の SDF テキストのように「形を保つべき」手書きフォークが
+        // "ScaleSpaceRadialRigidAnchor"="True" を付けて自己申告する（RadialTMPSDF.shader 参照）。
+        // per-vertex ワープはSDFのAA/アウトライン尺度を壊すため、剛体アンカーが必須の
+        // シェーダーだけがこのタグを持つ。
+        private const string RigidAnchorTag = "ScaleSpaceRadialRigidAnchor";
+
         private static readonly int s_PosId   = Shader.PropertyToID("_RadialGlobal_CameraPos");
         private static readonly int s_PosLoId = Shader.PropertyToID("_RadialGlobal_CameraPosLo");
         private static readonly int s_ScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
@@ -425,6 +431,14 @@ namespace ScaleSpace.Render
         /// 手書き／パッチ済みシェーダーでは、CBUFFER 宣言が共有 include の
         /// <c>RadialInject.hlsl</c> 側にあるため再パッチ不要で有効になります。
         /// </para>
+        /// <para>
+        /// <b>一時的な指定です。</b>マテリアルの SubShader タグ
+        /// （<c>"ScaleSpaceRadialRigidAnchor" = "True"</c>、<c>RadialTMPSDF.shader</c> 参照）が
+        /// 唯一の真実であり、次回の <see cref="RefreshTargets"/>（Hierarchy 変更・シーン読込等で
+        /// dirty になったとき）でタグの有無どおりに上書きされます。恒常的に剛体アンカーへ
+        /// したい場合は、Renderer 単位でこのメソッドを呼ぶのではなく、マテリアルへタグを
+        /// 持つ手書きシェーダーを割り当ててください。このメソッドは診断・テスト用です。
+        /// </para>
         /// </remarks>
         public static void SetRigidAnchorWarp(Renderer renderer, bool rigid)
         {
@@ -617,6 +631,12 @@ namespace ScaleSpace.Render
             s_CollectedSources.Clear();
             s_PoseProviders.Clear();
             s_TerrainTargets.Clear();
+
+            // 非Radialの収集先もここで空にします。以前は全体teardown（DisableAll）でしか
+            // クリアしておらず、Hierarchy変更やシーン読込のたびに走るこの再収集で同じ
+            // Rendererが際限なく重複蓄積していました。
+            s_LogicalNonRadialTargets.Clear();
+            s_LogicalNonRadialTerrainTargets.Clear();
             s_UnityBounds = default;
             s_HasUnityBounds = false;
 
@@ -658,6 +678,17 @@ namespace ScaleSpace.Render
                     s_CollectedSources.Add(r);
                     RegisterPoseProvider(r);
                     EnableObjectMotionVectors(r);
+
+                    // タグを唯一の真実として同期する。SetRigidAnchorWarp による手動指定は
+                    // 次回の収集でタグ通りに上書きされるため、診断・テスト用の一時指定に留まる。
+                    if (UsesRigidAnchorShader(r))
+                    {
+                        s_RigidAnchor.Add(r);
+                    }
+                    else
+                    {
+                        s_RigidAnchor.Remove(r);
+                    }
                 }
                 else
                 {
@@ -879,6 +910,26 @@ namespace ScaleSpace.Render
             return false;
         }
 
+        /// <summary>
+        /// 指定Rendererが現在、剛体アンカーが必須のマテリアル（RigidAnchorTag自己申告）を
+        /// 使っているかどうかです。<see cref="RefreshTargets"/>が<see cref="s_RigidAnchor"/>を
+        /// このタグへ同期させるために参照します。
+        /// </summary>
+        internal static bool UsesRigidAnchorShader(Renderer renderer)
+        {
+            Material[] mats = renderer.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material m = mats[i];
+                if (m != null && IsRigidAnchorMaterial(m))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         // タグ認識方式のコア。シェーダー名の完全一致に依存しないため、新しい Radial
         // シェーダー（手書きフォークでも ShaderGraph でも）を足してもこの C# は無改修で済む
         // （＝直交）。判定は 2 系統:
@@ -906,6 +957,21 @@ namespace ScaleSpace.Render
             }
 
             return m.HasProperty(s_PosId);
+        }
+
+        // RigidAnchorTag はタグでのみ自己申告する（ShaderGraph の代替経路は無い。
+        // ShaderGraph は ScaleSpaceRadialObjectToWarpedWorld を経由しないため、
+        // どのみち剛体アンカー分岐へ到達できない）。
+        private static bool IsRigidAnchorMaterial(Material m)
+        {
+            if (m == null || m.shader == null)
+            {
+                return false;
+            }
+
+            return string.Equals(
+                m.GetTag(RigidAnchorTag, false, string.Empty), "True",
+                StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>明示的なCamera.Render経路でもカメラごとのRadial値を適用します。</summary>
@@ -1109,7 +1175,7 @@ namespace ScaleSpace.Render
                 RefreshTargets();
             }
 
-            ApplyLogicalMaterialCompatibility(identity,camera);
+            ApplyLogicalMaterialCompatibility(identity, camera);
 
             // グローバルは対象 Renderer の有無に関わらず必ず出します。
             // フルスクリーンパスや Renderer Feature は s_Targets に載らず、
@@ -1222,7 +1288,7 @@ namespace ScaleSpace.Render
             }
         }
 
-        private static void ApplyLogicalMaterialCompatibility(bool identity,Camera camera)
+        private static void ApplyLogicalMaterialCompatibility(bool identity, Camera camera)
         {
             if (identity)
             {
@@ -1241,13 +1307,71 @@ namespace ScaleSpace.Render
                     }
                 }
 
+                // 標準Scene Viewでは逆に「Radial対応マテリアル」の方を隠します。
+                // 対数Scene Viewが非対応マテリアルを隠すのと対称で、標準は標準マテリアルだけ、
+                // 対数は対数マテリアルだけを映すことで、どちらの経路で描かれているのかが
+                // 見た目で判別できるようにするためです。
+                //
+                // Scene Viewだけに限るのが要点です。identityはワープ無効・基準カメラ不在・
+                // 平行投影でも真になるため、ここでカメラ種別を見ないとGame Viewや実行時カメラで
+                // Radialマテリアルが軒並み消えます。
+                //
+                // 対象をLogicalTransform配下に絞るのも意図的です。LogicalTransformを持たない
+                // 対象はidentityワープが恒等写像そのものなので標準マテリアルと同じ絵になり、
+                // 隠しても診断上の意味がありません。
+                if (camera != null && camera.cameraType == CameraType.SceneView)
+                {
+                    for (int i = 0; i < s_Targets.Count; i++)
+                    {
+                        Renderer renderer = s_Targets[i];
+                        if (renderer == null ||
+                            renderer.GetComponentInParent<LogicalTransform>(true) == null)
+                        {
+                            continue;
+                        }
+
+                        // 有限描画プロキシ（カリング用Boundsをカメラ周りへ寄せた対象）は
+                        // ここでは触りません。OmniEditorSpatialBoundaryのEditor境界層が
+                        // 「この経路は描く仕組み」として毎フレームforceRenderingOffを
+                        // 解除しにくるため、隠しても層同士で奪い合いになるだけです。
+                        // それらは安全域外＝標準Scene Viewのfar clip(10000m)より遠いので、
+                        // 触らなくても奥行きクリップで見えません。
+                        if (LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer))
+                        {
+                            continue;
+                        }
+
+                        HideLogicalRendererForCamera(
+                            renderer,
+                            $"[Omni] '{renderer.name}' はRadial対応マテリアルのため" +
+                            "標準Scene Viewでは非表示です。対数Scene Viewへ切り替えてください。");
+                    }
+
+                    for (int i = 0; i < s_TerrainTargets.Count; i++)
+                    {
+                        Terrain terrain = s_TerrainTargets[i];
+                        if (terrain == null ||
+                            terrain.GetComponentInParent<LogicalTransform>(true) == null)
+                        {
+                            continue;
+                        }
+
+                        HideLogicalTerrainForCamera(
+                            terrain,
+                            $"[Omni] '{terrain.name}' はRadial対応Terrainマテリアルのため" +
+                            "標準Scene Viewでは非表示です。対数Scene Viewへ切り替えてください。");
+                    }
+                }
+
                 return;
             }
 
-            if(camera!=null&&camera.cameraType==CameraType.SceneView)
-            {
-                return;
-            }
+            // 以前はScene Viewカメラだけここで早期returnし、Radial非対応マテリアルの
+            // 非表示化・警告を素通ししていた。対数(Radial) Scene Viewで見えているのに
+            // 実はワープしていない（マテリアルが未対応のまま）というユーザーから見て
+            // 気付きようのない状態を生んでいたため、Game View/実行時カメラと同じ扱いへ揃える。
+            // 「カリング全オフ」（OmniCullingDebug.DisableCulling）はHideLogicalRendererForCamera
+            // 側で見ているので、Scene Viewでも従来通りいつでも強制全表示へ戻せる。
 
             // Radialタグ／旧CameraPosプロパティだけを持つ生成シェーダーは、ワープ自体は
             // できても新しいカメラ単位RadialTransformを解釈できません。Logical対象を
@@ -1286,12 +1410,31 @@ namespace ScaleSpace.Render
                     "RadialTransform未対応のためRadialカメラでは非表示です。");
             }
 
-            // 非Radial Materialは既存の物理Transform経路で描画を継続します。ここで
-            // forceRenderingOffにすると、生成直後でMaterial参照がまだ解決していない球まで
-            // Scene Viewから消え、原因の調査もできなくなります。Materialの生成・適用は
-            // Omni Managerで明示的に行う契約を維持し、自動書換えはしません。
+            // ここから下は「Radialシェーダーを一切使っていない」対象です。上の2ループは
+            // s_Targets／s_TerrainTargetsを見ますが、RefreshTargetsはRadialシェーダーを使う
+            // ものだけをそちらへ入れるため、URP/Litのような完全非対応マテリアルは
+            // s_LogicalNonRadial*側にしか現れません。上のループだけでは1件も拾えず、
+            // 「対数モードなのに素の位置で描かれ続ける」状態を検知できませんでした。
+            for (int i = 0; i < s_LogicalNonRadialTargets.Count; i++)
+            {
+                HideLogicalRendererForCamera(
+                    s_LogicalNonRadialTargets[i],
+                    s_LogicalNonRadialTargets[i] != null
+                        ? $"[Omni] '{s_LogicalNonRadialTargets[i].name}' はLogicalTransform配下ですが、" +
+                          "マテリアルがRadialに非対応のためRadialカメラでは非表示です。" +
+                          "Omni Managerの「マテリアル」「シェーダー」で生成・適用してください。"
+                        : string.Empty);
+            }
 
-            // Terrainも同じく非表示にせず、作者が明示適用するまで標準経路を保ちます。
+            for (int i = 0; i < s_LogicalNonRadialTerrainTargets.Count; i++)
+            {
+                HideLogicalTerrainForCamera(
+                    s_LogicalNonRadialTerrainTargets[i],
+                    s_LogicalNonRadialTerrainTargets[i] != null
+                        ? $"[Omni] '{s_LogicalNonRadialTerrainTargets[i].name}' はLogicalTransform配下ですが、" +
+                          "TerrainマテリアルがRadialに非対応のためRadialカメラでは非表示です。"
+                        : string.Empty);
+            }
         }
 
         private static void HideLogicalRendererForCamera(Renderer renderer, string message)

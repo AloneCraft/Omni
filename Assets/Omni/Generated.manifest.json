@@ -72,6 +72,13 @@
             "sourceName": ""
         },
         {
+            "path": "Assets/Omni/Generated/Bake/Scale.RadialBake.asset",
+            "guid": "fb894747877a1944daa923ded2a9aad9",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Omni/Generated/Bake/TerminalScene.RadialBake.asset",
             "guid": "2235e74888b74ab4c8beac5b8eb49018",
             "sourceGuid": "",

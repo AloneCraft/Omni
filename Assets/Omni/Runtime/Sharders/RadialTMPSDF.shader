@@ -108,6 +108,7 @@ Shader "Omni/RadialTMPSDF"
             "RenderType" = "Transparent"
             "IgnoreProjector" = "True"
             "ScaleSpaceRadial" = "True"
+            "ScaleSpaceRadialRigidAnchor" = "True"
         }
 
         Cull [_CullMode]

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Reflection;
 using NUnit.Framework;
+using Omni;
 using Omni.Core;
 using ScaleSpace;
 using ScaleSpace.Render;
@@ -303,6 +304,55 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void SphereLabelBillboard_UnderActiveSceneViewLogicalContext_StaysNearSphere()
+        {
+            // 回帰対象の疑い: Scale.unityの実測で、Scene Viewの仮想論理視点
+            // (SceneViewLogicalRenderContext.IsActive=true)が有効な間、直径に関わらずラベルが
+            // 一箇所(~16m相当)へ収束し、大きな球(4096m超)ではラベルが完全に不可視になる。
+            // Game View(IsActive=false)では同じ球列が正しく表示されるため、
+            // IsActive=trueの経路だけを直接叩いて球本体の位置とラベルの位置を比較する。
+            const int sphereCount = 13; // 初期直径1、倍率2で13個目の直径が4096になる。
+            (Transform sphere, MeshRenderer labelRenderer) = CreateLabeledSphereChain(sphereCount);
+
+            Component billboard = labelRenderer.GetComponent(FindBillboardType());
+            Assert.That(billboard, Is.Not.Null);
+            var provider = (ILogicalRenderPoseProvider)billboard;
+
+            m_CameraObject = new GameObject("Camera");
+            Camera camera = m_CameraObject.AddComponent<Camera>();
+            camera.transform.position = Vector3.zero;
+
+            Assert.IsTrue(LogicalRenderPose.TryResolve(sphere, out LogicalRenderPose spherePose),
+                "球本体の位置解決に失敗しました(テスト前提が崩れています)。");
+            Assert.IsTrue(spherePose.TryGetWorldPosition(out double3 sphereWorldPosition),
+                "球本体のワールド位置取得に失敗しました(テスト前提が崩れています)。");
+
+            LogicalPosition3 pivot = CreatePosition(
+                camera.transform.position.x, camera.transform.position.y, camera.transform.position.z);
+            var context = new SceneViewLogicalRenderContext(pivot, camera.transform.position, false);
+
+            Assert.IsTrue(
+                provider.TryGetLogicalRenderPose(camera, in context, out LogicalRenderPose labelPose),
+                "Scene View論理コンテキスト有効時にTryGetLogicalRenderPoseが失敗しました。");
+            Assert.IsTrue(labelPose.TryGetWorldPosition(out double3 labelWorldPosition),
+                "ラベルのワールド位置取得に失敗しました。");
+
+            double distance = math.distance(sphereWorldPosition, labelWorldPosition);
+            double diameter = sphere.lossyScale.x;
+            Assert.That(distance, Is.LessThan(diameter),
+                $"ラベルが球本体から{distance}m離れています(球の直径{diameter}m以内であるべき)。" +
+                $"sphere={sphereWorldPosition} label={labelWorldPosition}");
+        }
+
+        private static LogicalPosition3 CreatePosition(double x, double y, double z)
+        {
+            Assert.That(LogicalScalar.TryFromDouble(x, out LogicalScalar sx), Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(y, out LogicalScalar sy), Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(z, out LogicalScalar sz), Is.True);
+            return new LogicalPosition3(new LogicalVector3(sx, sy, sz));
+        }
+
+        [Test]
         public void RadialTransform_TryCreate_MatchesNaiveFloatDifference_WithoutLogicalTransform()
         {
             var cameraGo = new GameObject("Camera");
@@ -436,8 +486,15 @@ namespace Omni.Editor.Manager.Tests
             camera.orthographic = false;
             RadialCamera driver = m_CameraObject.AddComponent<RadialCamera>();
 
-            RadialGlobalRenderSystem.SetRigidAnchorWarp(renderer, true);
+            // RefreshTargets はタグ(ScaleSpaceRadialRigidAnchor)を唯一の真実として
+            // s_RigidAnchor を同期する。ここで使う Omni/RadialGlobalLit はそのタグを
+            // 持たないため、SetRigidAnchorWarp を先に呼んでも MarkDirty 後の
+            // RefreshTargets(=ApplyForCameraの1回目)で即座に外れてしまう。
+            // 先に収集だけ済ませ(dirtyを消化させ)、そのあとで手動指定してから
+            // (RefreshTargetsを再度走らせずに)書き込みだけを行う。
             RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            RadialGlobalRenderSystem.SetRigidAnchorWarp(renderer, true);
             RadialGlobalRenderSystem.ApplyForCamera(camera);
             return driver;
         }
@@ -466,6 +523,15 @@ namespace Omni.Editor.Manager.Tests
 
         private (Transform sphere, MeshRenderer labelRenderer) CreateLabeledSphere()
         {
+            return CreateLabeledSphereChain(1);
+        }
+
+        /// <summary>
+        /// LogicalCreateSphereで<paramref name="count"/>個の球列を生成し、
+        /// 最後(最大直径)の球とそのラベルを返します。Scale.unityの大直径球を模した検証用です。
+        /// </summary>
+        private (Transform sphere, MeshRenderer labelRenderer) CreateLabeledSphereChain(int count)
+        {
             Shader sphereShader = Shader.Find("Omni/RadialGlobalLit");
             Assert.That(sphereShader, Is.Not.Null, "Omni/RadialGlobalLitシェーダーが見つかりません。");
             m_SphereMaterial = new Material(sphereShader);
@@ -477,12 +543,21 @@ namespace Omni.Editor.Manager.Tests
                 throw new TypeLoadException("Assembly-CSharpにLogicalCreateSphereが見つかりません。");
             Component generator = m_Root.AddComponent(generatorType);
             SetField(generator, "Material", m_SphereMaterial);
-            SetField(generator, "Count", 1);
+            SetField(generator, "Count", count);
+            // Scale.unity(1_Origin+Logical+Radial:Black:Camera配下)と同じ初期直径1・倍率2に揃える。
+            // Generator既定値(直径2^-10始まり)のままだと、countを揃えても実際のシーンと
+            // 同じ直径域を再現できない。
+            Assert.That(LogicalScalar.TryParseExact("1", out LogicalScalar initialDiameter), Is.True);
+            Assert.That(LogicalScalar.TryParseExact("1", out LogicalScalar initialDistance), Is.True);
+            Assert.That(LogicalScalar.TryParseExact("2", out LogicalScalar growthRatio), Is.True);
+            SetField(generator, "InitialDiameter", (LogicalScalarField)initialDiameter);
+            SetField(generator, "InitialDistance", (LogicalScalarField)initialDistance);
+            SetField(generator, "GrowthRatio", (LogicalScalarField)growthRatio);
             SetField(generator, "Prefab", CreateSpherePrefab());
             m_Root.SetActive(true);
 
-            Assert.That(m_Root.transform.childCount, Is.EqualTo(1));
-            Transform sphere = m_Root.transform.GetChild(0);
+            Assert.That(m_Root.transform.childCount, Is.EqualTo(count));
+            Transform sphere = m_Root.transform.GetChild(count - 1);
 
             Component billboard = sphere.GetComponentInChildren(FindBillboardType(), true);
             Assert.That(billboard, Is.Not.Null, "ラベルが生成されていません。");

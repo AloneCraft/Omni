@@ -151,7 +151,10 @@ public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvi
             math.all(math.isfinite(billboardBasis.c2));
     }
 
-    private static bool TryNormalize(in double3 value,out double3 normalized)
+    // valueは値渡し(in不可)。呼び出し側にTryNormalize(x,out x)という自己代入形が複数あり、
+    // in(参照)のままだとoutパラメータの先頭代入がinの読み取り前に同じ実体を0で潰してしまう
+    // (実測: 常にfalseを返し続けていた不具合)。値渡しならこの別名化が起きない。
+    private static bool TryNormalize(double3 value,out double3 normalized)
     {
         normalized=double3.zero;
         double maximum=math.cmax(math.abs(value));

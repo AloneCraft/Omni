@@ -281,12 +281,23 @@ namespace Omni.Editor.SceneViewLogical
             }
         }
 
-        private static bool ShouldHideInSceneView(
+        /// <summary>
+        /// Scene Viewのこのフレームで、Editor境界としてこのTransformを隠すべきかを返します。
+        /// </summary>
+        /// <remarks>
+        /// 中立化された対象も安全域外として扱います。<see cref="IsPositionOutside"/>は
+        /// <c>transform.position</c>の値を見ますが、中立化済みのUnity Transformは
+        /// 0 / 1 のプレースホルダなので「安全域内」に見えてしまい、最も隠すべき対象が
+        /// 素通りしていました（標準レンダリングで安全域外の対象が原点へ集まって見える
+        /// 不具合の原因）。<see cref="ShouldLockGizmo"/>が同じ理由で既に
+        /// <see cref="IsPoseNeutralized"/>を見ているのと同じ対処です。
+        /// </remarks>
+        internal static bool ShouldHideInSceneView(
             Transform target, SceneViewWarpMode mode)
         {
             return target != null &&
                 !(mode == SceneViewWarpMode.Radial && HasLogicalOwner(target)) &&
-                IsPositionOutside(target);
+                (IsPositionOutside(target) || IsPoseNeutralized(target));
         }
 
         /// <summary>

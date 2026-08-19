@@ -1077,5 +1077,54 @@ namespace Omni.Editor.Manager.Tests
                 UnityEngine.Object.DestroyImmediate(target);
             }
         }
+
+        [Test]
+        public void ShouldHideInSceneView()
+        {
+            var target = new GameObject("Hide in scene view test");
+            try
+            {
+                LogicalTransform logical = target.AddComponent<LogicalTransform>();
+                {
+                    //安全域内は両モードで隠さないことのテスト
+                    logical.LogicalLocalPosition = new double3(1234.5, 0.0, 0.0);
+                    logical.SyncUnityTransform();
+
+                    Assert.That(
+                        OmniEditorSpatialBoundary.ShouldHideInSceneView(
+                            target.transform, SceneViewWarpMode.Unity),
+                        Is.False);
+                    Assert.That(
+                        OmniEditorSpatialBoundary.ShouldHideInSceneView(
+                            target.transform, SceneViewWarpMode.Radial),
+                        Is.False);
+                }
+                {
+                    //中立化された対象は標準モードで隠すことのテスト。
+                    //Unity Transformは0/1のプレースホルダになるため、IsPositionOutsideだけでは
+                    //「安全域内」に見えて素通りし、原点へ集まって描かれていた。
+                    target.transform.localPosition = Vector3.zero;
+                    logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
+                    logical.SyncUnityTransform();
+                    Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+
+                    Assert.That(
+                        OmniEditorSpatialBoundary.ShouldHideInSceneView(
+                            target.transform, SceneViewWarpMode.Unity),
+                        Is.True);
+
+                    //対数モードではRadial経路がMPB経由で正しい位置へ描くので隠さない
+                    //（非対応マテリアルはRadialGlobalRenderSystem側の互換性層が隠す）。
+                    Assert.That(
+                        OmniEditorSpatialBoundary.ShouldHideInSceneView(
+                            target.transform, SceneViewWarpMode.Radial),
+                        Is.False);
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
     }
 }
