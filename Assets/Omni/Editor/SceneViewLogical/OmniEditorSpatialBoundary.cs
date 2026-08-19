@@ -246,12 +246,30 @@ namespace Omni.Editor.SceneViewLogical
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer renderer = renderers[i];
+                if (renderer == null)
+                {
+                    continue;
+                }
 
                 // 安全域外のRendererはカリング用Boundsをカメラ周りへ上書きして描いています。
                 // ここで隠すと安全域外のコンテンツが丸ごと描かれなくなる（この経路は隠す仕組みでは
                 // なく描く仕組み）ので除外します。
-                if (renderer == null || renderer.forceRenderingOff ||
-                    LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer) ||
+                if (LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer))
+                {
+                    // 「描く」経路のはずなのに非表示が残っているなら、それは以前この層が
+                    // 復元し損ねて焼き付いたものです（RestoreHiddenRenderersのdoc参照）。
+                    // 毎フレームここで拾って直すので、一度嵌まっても自然に復帰します。
+                    // 未対応隔離（IsSourceSuppressed）だけは意図的な非表示なので触りません。
+                    if (renderer.forceRenderingOff &&
+                        !LogicalRenderProxyRegistry.IsSourceSuppressed(renderer))
+                    {
+                        renderer.forceRenderingOff = false;
+                    }
+
+                    continue;
+                }
+
+                if (renderer.forceRenderingOff ||
                     !ShouldHideInSceneView(renderer.transform, mode))
                 {
                     continue;
@@ -271,6 +289,31 @@ namespace Omni.Editor.SceneViewLogical
                 IsPositionOutside(target);
         }
 
+        /// <summary>
+        /// <see cref="ApplyCameraBoundary"/> がこのフレームで隠したRendererを必ず元へ戻します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>ここに「安全域外なら隠したままにする」例外を足さないでください。</b>
+        /// 以前は<c>LogicalRenderProxyRegistry.TryGetLastResult</c>が安全域外を返したRendererだけ
+        /// 復元をスキップしていました。ところが直後に<see cref="HiddenRenderers"/>を無条件で
+        /// 空にするため追跡が切れ、さらに<see cref="ApplyCameraBoundary"/>は
+        /// <c>forceRenderingOff</c>が既に真のRendererを<c>continue</c>で飛ばすので、
+        /// 二度と復元対象に戻りませんでした。この層に一度でも隠された安全域外の対象は、
+        /// 以後<b>永久に消え、選択の輪郭も出ない</b>状態になり得ます（直径8192m以上の球の
+        /// 不可視は別原因＝安全域判定自体が誤って「安全」をキャッシュしたまま更新されない
+        /// ケースで再現したため、こちらが直接の原因だったとは断定できていません。ただし
+        /// このRestoreHiddenRenderersの不変条件違反自体は独立した実バグです）。
+        /// </para>
+        /// <para>
+        /// そもそも安全域外の対象は「プロキシへ差し替えて隠す」のではなく、
+        /// カリング用Boundsをカメラ周りへ上書きして<b>元Rendererをそのまま描く</b>経路です
+        /// （<c>LogicalRenderProxyRegistry.TryPrepare</c>のdoc参照。あちらも
+        /// 「forceRenderingOffは立てない。立てるとピッキングパスからも消える」と明記）。
+        /// この層が持っているのは<see cref="HiddenRenderers"/>の中身＝フレーム毎の一時的な
+        /// 隠蔽だけなので、無条件に戻すのが正しい所有関係です。
+        /// </para>
+        /// </remarks>
         private static void RestoreHiddenRenderers()
         {
             for (int i = 0; i < HiddenRenderers.Count; i++)
@@ -278,12 +321,7 @@ namespace Omni.Editor.SceneViewLogical
                 Renderer renderer = HiddenRenderers[i];
                 if (renderer != null)
                 {
-                    bool keepHidden=LogicalRenderProxyRegistry.TryGetLastResult(
-                        renderer,out LogicalPhysicalSafetyResult safety)&&!safety.IsSafe;
-                    if(!keepHidden)
-                    {
-                        renderer.forceRenderingOff=false;
-                    }
+                    renderer.forceRenderingOff = false;
                 }
             }
 

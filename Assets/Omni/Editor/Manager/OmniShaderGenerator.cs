@@ -38,6 +38,15 @@ namespace Omni.Editor.Manager
                 return CopyShaderGraph(shaderPath);
             if (!shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase)) return null;
 
+            // Hidden/ の除外は入口で行います。以前は「SRP全生成」だけがこれを呼んでいたため、
+            // シェーダータブの「生成」「不足を生成」・Stale再生成・マテリアル生成経由から
+            // ポストプロセス等の内部シェーダーが素通りして変換されていました。実害として
+            // Hidden/Universal Render Pipeline/CameraMotionBlur の生成物へ ScenePickingPass が
+            // 注入され、シェーダースコープの HLSLINCLUDE にある #pragma fragment FragCMB が
+            // 追記パスへも継承されて「Did not find shader kernel 'FragCMB'」で常時エラーに
+            // なっていました。フルスクリーンのポストエフェクトにピッキングパスは無意味です。
+            if (IsHiddenShader(shaderPath)) return null;
+
             return GenerateWrapper(shaderPath);
         }
 
@@ -74,6 +83,10 @@ namespace Omni.Editor.Manager
             if (string.IsNullOrEmpty(shaderPath)) return false;
             if (Omni.Converter.RadialMaterialConverter.ShouldSkip(shaderPath)) return false;
             if (!shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase)) return false;
+
+            // Generate が生成しない対象を「要再生成」に数えると、一覧に永久に居座り
+            // 「不足を生成」を押すたびに何も起きない、という状態になります。
+            if (IsHiddenShader(shaderPath)) return false;
 
             string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(shaderPath);
 
