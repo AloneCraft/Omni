@@ -45,8 +45,6 @@ namespace Omni.Editor.SceneViewLogical
         private const float OccludedOverlayAlpha = 0.5f;
         /// <summary>境界キューブの面の不透明度。グリッド線の強さ設定とは独立した固定値です。</summary>
         private const float BoundaryFaceOpacity = 0.25f;
-        /// <summary>境界キューブの面クリップで「カメラ前方」とみなす最小深度です。</summary>
-        private const float FaceClipMinimumDepth = 0.01f;
 
         private static readonly float[] GridSteps = { 1.0f, 10.0f, 100.0f, 1000.0f };
         private static readonly List<Renderer> HiddenRenderers = new();
@@ -75,9 +73,6 @@ namespace Omni.Editor.SceneViewLogical
             { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 }, // Z方向に伸びる辺 → X面+Y面 → 黄
         };
         private static readonly Vector3[] GuiLineBuffer = new Vector3[2];
-        private static readonly List<Vector3> FaceCameraSpaceScratch = new(4);
-        private static readonly List<Vector3> FaceClippedCameraSpace = new(8);
-        private static readonly List<Vector3> FaceGuiPolygon = new(8);
         private static readonly Vector3[] CircleBuffer = new Vector3[AxisEndpointSegments + 1];
         private static readonly List<double> RadialGraduationBuffer = new();
         private static readonly List<ScreenOccluder> ScreenOccluders = new();
@@ -358,16 +353,23 @@ namespace Omni.Editor.SceneViewLogical
 
             BuildScreenOccluders(sceneView, guiRect, radial, radialCameraPosition, curve);
             LabelRects.Clear();
+
+            // 境界キューブの面・辺は実ワールド座標+Handles.zTestで描く「普通の」3D Handles
+            // 描画のため、Handles.BeginGUI()配下（2D画面座標を前提とする特別な解釈）より前に
+            // 呼ぶ必要があります。混在させるとBeginGUI配下ではワールド座標がGUI画素座標として
+            // 誤解釈されます。
+            DrawBoundaryCubeGeometry(state);
+
             Handles.BeginGUI();
             try
             {
                 DrawFixedGrid(sceneView, state);
 
-                // 格子の後・境界キューブ（末尾でDrawCoordinateAxesを呼ぶ）の前に置きます。
-                // GUI座標へ落として描くのでZテストが効かず、描いた順がそのまま前後関係に
-                // なるため、原点3軸が最上位に残る並びにします。
+                // 格子の後・原点3軸（DrawCoordinateAxes）の前に置きます。GUI座標へ落として
+                // 描くのでZテストが効かず、描いた順がそのまま前後関係になるため、原点3軸が
+                // 最上位に残る並びにします。
                 DrawGridVanishingLines(sceneView, state);
-                DrawBoundaryCube(sceneView, state);
+                DrawCoordinateAxes(sceneView, state);
             }
             finally
             {
@@ -1407,7 +1409,7 @@ namespace Omni.Editor.SceneViewLogical
         /// 固定グリッド（<see cref="TryResolveGridCameraPosition"/>のdoc参照）と同じ方針で
         /// 標準・対数の両モードで同じ素の投影基準を使います。
         /// </remarks>
-        private static void DrawBoundaryCube(SceneView sceneView, OmniViewState state)
+        private static void DrawBoundaryCubeGeometry(OmniViewState state)
         {
             var displayCorners = new Vector3[8];
             for (int i = 0; i < displayCorners.Length; i++)
@@ -1418,33 +1420,49 @@ namespace Omni.Editor.SceneViewLogical
                     (i & 4) == 0 ? -FloatLimit : FloatLimit);
             }
 
-            for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
+            // ±FloatLimit(既定10000m)はUnity標準Transform空間の精度が破綻しない安全域
+            // （LogicalPhysicalSafety.DefaultLimitと同じ）なので、GUI座標への手動投影・
+            // 手動クリップ・手動オクルージョンを経由せず、実ワールド座標のままHandlesへ渡し、
+            // Scene Viewの実際の深度バッファに対してGPUレベルで陰面消去・半透明合成させる。
+            CompareFunction previousZTest = Handles.zTest;
+            Color previousColor = Handles.color;
+            try
             {
-                int axis = BoundaryFaces[i, 4];
-                Color faceColor = GetGridPlaneColor(state, axis);
-                faceColor.a = BoundaryFaceOpacity;
-                DrawProjectedFace(
-                    sceneView,
-                    displayCorners[BoundaryFaces[i, 0]],
-                    displayCorners[BoundaryFaces[i, 1]],
-                    displayCorners[BoundaryFaces[i, 2]],
-                    displayCorners[BoundaryFaces[i, 3]],
-                    faceColor);
-            }
+                Handles.zTest = CompareFunction.LessEqual;
 
-            for (int i = 0; i < BoundaryEdges.GetLength(0); i++)
+                for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
+                {
+                    int axis = BoundaryFaces[i, 4];
+                    Color faceColor = GetGridPlaneColor(state, axis);
+                    faceColor.a = BoundaryFaceOpacity;
+                    if (faceColor.a <= 0.0f)
+                    {
+                        continue;
+                    }
+
+                    Handles.color = faceColor;
+                    Handles.DrawAAConvexPolygon(
+                        displayCorners[BoundaryFaces[i, 0]],
+                        displayCorners[BoundaryFaces[i, 1]],
+                        displayCorners[BoundaryFaces[i, 2]],
+                        displayCorners[BoundaryFaces[i, 3]]);
+                }
+
+                for (int i = 0; i < BoundaryEdges.GetLength(0); i++)
+                {
+                    int varyingAxis = i / 4;
+                    Handles.color = GetBoundaryEdgeColor(state, varyingAxis);
+                    Handles.DrawLine(
+                        displayCorners[BoundaryEdges[i, 0]],
+                        displayCorners[BoundaryEdges[i, 1]],
+                        BoundaryLineWidth);
+                }
+            }
+            finally
             {
-                int varyingAxis = i / 4;
-                DrawProjectedLine(
-                    sceneView,
-                    displayCorners[BoundaryEdges[i, 0]],
-                    displayCorners[BoundaryEdges[i, 1]],
-                    GetBoundaryEdgeColor(state, varyingAxis),
-                    BoundaryLineWidth,
-                    false);
+                Handles.zTest = previousZTest;
+                Handles.color = previousColor;
             }
-
-            DrawCoordinateAxes(sceneView, state);
         }
 
         /// <summary>
@@ -2558,108 +2576,6 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             DrawGuiSegment(guiRect, guiA, guiB, depthA, depthB, color, width, applyOcclusion);
-        }
-
-        /// <summary>
-        /// 有限の境界キューブの面を、半透明の凸多角形としてScene Viewの画面座標へ投影します。
-        /// </summary>
-        /// <remarks>
-        /// 4頂点をそのまま個別投影して1つでも失敗したら諦める、という単純な実装だと、
-        /// カメラの向き次第で4頂点の一部だけがカメラ背面に回り込むたびに面全体が消えて
-        /// しまいます（実機で「角度によってはカリングされて表示されない」と報告された
-        /// 不具合）。そこでカメラ空間へ変換した4頂点を<see cref="TryClipPolygonToFrontHemisphere"/>
-        /// でカメラ前方半空間へクリップしてから投影するため、視界に入っている部分は
-        /// どの角度からでも欠けずに描けます。
-        /// </remarks>
-        private static void DrawProjectedFace(
-            SceneView sceneView,
-            Vector3 worldA,
-            Vector3 worldB,
-            Vector3 worldC,
-            Vector3 worldD,
-            Color color)
-        {
-            if (color.a <= 0.0f)
-            {
-                return;
-            }
-
-            Camera camera = sceneView.camera;
-            Matrix4x4 worldToCamera = camera.worldToCameraMatrix;
-            FaceCameraSpaceScratch.Clear();
-            FaceCameraSpaceScratch.Add(worldToCamera.MultiplyPoint3x4(worldA));
-            FaceCameraSpaceScratch.Add(worldToCamera.MultiplyPoint3x4(worldB));
-            FaceCameraSpaceScratch.Add(worldToCamera.MultiplyPoint3x4(worldC));
-            FaceCameraSpaceScratch.Add(worldToCamera.MultiplyPoint3x4(worldD));
-
-            if (!TryClipPolygonToFrontHemisphere(FaceCameraSpaceScratch, FaceClippedCameraSpace))
-            {
-                return; // 4頂点すべてがカメラ背面。この面は視界に入っていません。
-            }
-
-            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
-            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
-            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
-            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
-            Rect guiRect = new Rect(0.0f, 0.0f, camera.pixelWidth, camera.pixelHeight);
-            Matrix4x4 projection = camera.projectionMatrix;
-            FaceGuiPolygon.Clear();
-            for (int i = 0; i < FaceClippedCameraSpace.Count; i++)
-            {
-                if (!TryProjectCameraSpacePointIgnoringClipPlanes(
-                        projection, guiRect, FaceClippedCameraSpace[i], out Vector2 gui))
-                {
-                    return; // クリップ済みなので通常起きないが、念のため
-                }
-
-                FaceGuiPolygon.Add(new Vector3(gui.x, gui.y, 0.0f));
-            }
-
-            Color previous = Handles.color;
-            Handles.color = color;
-            Handles.DrawAAConvexPolygon(FaceGuiPolygon.ToArray());
-            Handles.color = previous;
-        }
-
-        /// <summary>
-        /// カメラ空間の凸多角形を、深度が<see cref="FaceClipMinimumDepth"/>より大きい
-        /// （カメラ前方の）半空間へSutherland-Hodgman法でクリップします。
-        /// </summary>
-        /// <remarks>
-        /// 深度は<c>-点.z</c>です（このファイルの他の投影処理と同じ、カメラ空間で
-        /// カメラが-Z方向を向く規約）。入力4頂点に対し、クリップ後は3〜5頂点になり得ます。
-        /// </remarks>
-        internal static bool TryClipPolygonToFrontHemisphere(List<Vector3> input, List<Vector3> output)
-        {
-            output.Clear();
-            int count = input.Count;
-            if (count < 3)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < count; i++)
-            {
-                Vector3 current = input[i];
-                Vector3 previous = input[(i - 1 + count) % count];
-                bool currentInside = -current.z > FaceClipMinimumDepth;
-                bool previousInside = -previous.z > FaceClipMinimumDepth;
-
-                if (currentInside != previousInside)
-                {
-                    float depthPrevious = -previous.z;
-                    float depthCurrent = -current.z;
-                    float t = (FaceClipMinimumDepth - depthPrevious) / (depthCurrent - depthPrevious);
-                    output.Add(Vector3.Lerp(previous, current, t));
-                }
-
-                if (currentInside)
-                {
-                    output.Add(current);
-                }
-            }
-
-            return output.Count >= 3;
         }
 
         /// <summary>

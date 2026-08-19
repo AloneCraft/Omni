@@ -32,66 +32,6 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ClipPolygonToFrontHemisphere_KeepsFullyVisiblePolygonUnchanged()
-        {
-            var input = new List<Vector3>
-            {
-                new Vector3(-1.0f, -1.0f, -5.0f),
-                new Vector3(1.0f, -1.0f, -5.0f),
-                new Vector3(1.0f, 1.0f, -5.0f),
-                new Vector3(-1.0f, 1.0f, -5.0f),
-            };
-            var output = new List<Vector3>();
-
-            bool clipped = OmniEditorSpatialBoundary.TryClipPolygonToFrontHemisphere(input, output);
-
-            Assert.That(clipped, Is.True);
-            Assert.That(output.Count, Is.EqualTo(4));
-        }
-
-        [Test]
-        public void ClipPolygonToFrontHemisphere_RejectsFullyBehindPolygon()
-        {
-            //カメラ空間ではカメラが-Z方向を向くため、+Zは背面
-            var input = new List<Vector3>
-            {
-                new Vector3(-1.0f, -1.0f, 5.0f),
-                new Vector3(1.0f, -1.0f, 5.0f),
-                new Vector3(1.0f, 1.0f, 5.0f),
-                new Vector3(-1.0f, 1.0f, 5.0f),
-            };
-            var output = new List<Vector3>();
-
-            bool clipped = OmniEditorSpatialBoundary.TryClipPolygonToFrontHemisphere(input, output);
-
-            Assert.That(clipped, Is.False);
-        }
-
-        [Test]
-        public void ClipPolygonToFrontHemisphere_AddsIntersectionPointsWhenStraddlingTheCamera()
-        {
-            //4頂点のうち2つだけが前方。クリップ後は多角形の頂点数が増えるはず。
-            var input = new List<Vector3>
-            {
-                new Vector3(-1.0f, -1.0f, -5.0f),
-                new Vector3(1.0f, -1.0f, -5.0f),
-                new Vector3(1.0f, 1.0f, 5.0f),
-                new Vector3(-1.0f, 1.0f, 5.0f),
-            };
-            var output = new List<Vector3>();
-
-            bool clipped = OmniEditorSpatialBoundary.TryClipPolygonToFrontHemisphere(input, output);
-
-            Assert.That(clipped, Is.True);
-            Assert.That(output.Count, Is.GreaterThanOrEqualTo(3));
-            //クリップ後の全頂点が前方半空間に収まっていること
-            foreach (Vector3 point in output)
-            {
-                Assert.That(-point.z, Is.GreaterThanOrEqualTo(-0.001f));
-            }
-        }
-
-        [Test]
         public void BoundaryEdgeColor_AddsTheOtherTwoAxisColorsAndForcesOpaque()
         {
             var state = new OmniViewState();
