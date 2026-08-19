@@ -11,23 +11,62 @@ namespace Omni.Editor.Manager
         public string DisplayName => "シェーダー";
 
         private List<ShaderEntry> m_Entries = new();
-        private Vector2 m_ScrollPos;
         private Vector2 m_LogScrollPos;
         private string m_Log = "";
         private string m_SearchFilter = "";
         private bool m_ShowOnlyMissing;
         private int m_ScanScope; // 0=シーン使用中, 1=Assets全体
-        private int m_SelectedIndex = -1;
         private float m_LastRefreshTime;
         private EditorWindow m_HostWindow;
 
-        // 列幅（ドラッグで調整可能）
-        private float m_ColStatusWidth = 110f;
-        private float m_ColNameWidth = 220f;
-        private float m_ColRelPathWidth = 300f;
-        private float m_ColUsageWidth = 50f;
+        private OmniGridView<ShaderEntry> m_Grid;
 
-        public void OnEnable() { Refresh(); }
+        public void OnEnable()
+        {
+            m_Grid ??= BuildGrid();
+            Refresh();
+        }
+
+        private OmniGridView<ShaderEntry> BuildGrid()
+        {
+            var columns = new[]
+            {
+                OmniGridView<ShaderEntry>.Column("状態", 110f, minWidth: 90f),
+                OmniGridView<ShaderEntry>.Column("元シェーダー", 220f, minWidth: 100f),
+                OmniGridView<ShaderEntry>.Column("相対パス", 300f, minWidth: 150f, autoResize: true),
+                OmniGridView<ShaderEntry>.Column("使用数", 50f, minWidth: 50f, canResize: false),
+            };
+            var cellDrawers = new OmniGridView<ShaderEntry>.CellDrawer[]
+            {
+                DrawStatusCell,
+                DrawShaderNameCell,
+                DrawRelPathCell,
+                DrawUsageCell,
+            };
+
+            var grid = new OmniGridView<ShaderEntry>(columns, cellDrawers);
+            grid.ItemDoubleClicked += OnItemDoubleClicked;
+            return grid;
+        }
+
+        private void OnItemDoubleClicked(ShaderEntry entry)
+        {
+            // .shader → Property Editor,  .shadergraph/.hlsl → AssetDatabase.OpenAsset
+            bool srcIsSg = entry.SourcePath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
+            bool omniIsSg = entry.OmniPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
+            bool srcText = entry.SourcePath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) || srcIsSg;
+            bool omniText = entry.OmniPath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) || omniIsSg;
+
+            var srcObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(entry.SourcePath);
+            var omniObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(entry.OmniPath);
+            if (omniObj == null && !string.IsNullOrEmpty(entry.OmniPath))
+            {
+                // 未生成またはインポートエラー → ソースのみ開く
+                Debug.LogWarning($"[ShadersTab] Omni シェーダー未生成: {entry.OmniPath}");
+            }
+            OmniDockedInspector.OpenSideBySide(srcObj, omniObj, m_HostWindow, srcText, omniText);
+        }
+
         public void OnDisable() { }
         public void SetHostWindow(EditorWindow window) => m_HostWindow = window;
 
@@ -149,183 +188,108 @@ namespace Omni.Editor.Manager
             EditorGUILayout.LabelField(
                 $"シェーダー一覧 ({filtered.Count}/{m_Entries.Count})", EditorStyles.boldLabel);
 
-            // ヘッダー（ドラッグで列幅調整）
-            using (new EditorGUILayout.HorizontalScope(GUI.skin.box))
-            {
-                DrawResizableHeader("状態", ref m_ColStatusWidth);
-                DrawResizableHeader("元シェーダー", ref m_ColNameWidth);
-                DrawResizableHeader("相対パス", ref m_ColRelPathWidth);
-                DrawResizableHeader("使用数", ref m_ColUsageWidth);
-            }
-
-            m_ScrollPos = EditorGUILayout.BeginScrollView(m_ScrollPos, GUILayout.ExpandHeight(true));
-
-            for (int i = 0; i < filtered.Count; i++)
-            {
-                DrawRow(filtered[i], i);
-            }
-
-            EditorGUILayout.EndScrollView();
+            m_Grid.SetEntries(filtered);
+            m_Grid.DrawLayout();
         }
 
-        private void DrawResizableHeader(string label, ref float width)
+        // ── 列1: 状態（ステータス + 生成ボタン） ──
+        private void DrawStatusCell(Rect cellRect, ShaderEntry entry, int rowIndex)
         {
-            Rect headerRect = EditorGUILayout.GetControlRect(GUILayout.Width(width), GUILayout.Height(18f));
-            GUI.Label(headerRect, label, EditorStyles.boldLabel);
-
-            // 右端にドラッグハンドル
-            Rect handleRect = new(headerRect.xMax - 3f, headerRect.y, 6f, headerRect.height);
-            EditorGUI.DrawRect(new Rect(handleRect.x + 2f, handleRect.y, 1f, handleRect.height),
-                new Color(0.4f, 0.4f, 0.4f));
-            EditorGUIUtility.AddCursorRect(handleRect, MouseCursor.ResizeHorizontal);
-
-            int controlId = GUIUtility.GetControlID(FocusType.Passive);
-
-            switch (Event.current.GetTypeForControl(controlId))
-            {
-                case EventType.MouseDown:
-                    if (handleRect.Contains(Event.current.mousePosition))
-                    {
-                        GUIUtility.hotControl = controlId;
-                        Event.current.Use();
-                    }
-                    break;
-                case EventType.MouseDrag:
-                    if (GUIUtility.hotControl == controlId)
-                    {
-                        width = Mathf.Max(40f, width + Event.current.delta.x);
-                        Event.current.Use();
-                    }
-                    break;
-                case EventType.MouseUp:
-                    if (GUIUtility.hotControl == controlId)
-                    {
-                        GUIUtility.hotControl = 0;
-                        Event.current.Use();
-                    }
-                    break;
-            }
-        }
-
-        private void DrawRow(ShaderEntry entry, int index)
-        {
-            bool selected = index == m_SelectedIndex;
-            Color bg = selected ? new Color(0.25f, 0.45f, 0.70f)
-                : (index % 2 == 1 ? new Color(0.21f, 0.21f, 0.21f) : new Color(0.18f, 0.18f, 0.18f));
-
-            float rh = 16f;
-            var r = EditorGUILayout.BeginHorizontal(GUI.skin.box, GUILayout.Height(rh));
-            EditorGUI.DrawRect(r, bg);
-
-            if (Event.current.type == EventType.MouseDown && r.Contains(Event.current.mousePosition))
-            {
-                m_SelectedIndex = index;
-                m_HostWindow?.Repaint();
-
-                if (Event.current.clickCount >= 2)
-                {
-                    // .shader → Property Editor,  .shadergraph/.hlsl → AssetDatabase.OpenAsset
-                    bool srcIsSg = entry.SourcePath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
-                    bool omniIsSg = entry.OmniPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
-                    bool srcText = entry.SourcePath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) || srcIsSg;
-                    bool omniText = entry.OmniPath.EndsWith(".hlsl", StringComparison.OrdinalIgnoreCase) || omniIsSg;
-
-                    var srcObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(entry.SourcePath);
-                    var omniObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(entry.OmniPath);
-                    if (omniObj == null && !string.IsNullOrEmpty(entry.OmniPath))
-                    {
-                        // 未生成またはインポートエラー → ソースのみ開く
-                        Debug.LogWarning($"[ShadersTab] Omni シェーダー未生成: {entry.OmniPath}");
-                    }
-                    OmniDockedInspector.OpenSideBySide(srcObj, omniObj, m_HostWindow, srcText, omniText);
-                }
-            }
-
-            var cs = new GUIStyle(GUI.skin.label)
+            var labelStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = 14, alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(2, 2, 0, 0),
             };
-            var bs = new GUIStyle(GUI.skin.button)
+            var btnStyle = new GUIStyle(GUI.skin.button)
             {
                 fontSize = 12, padding = new RectOffset(2, 2, 0, 0),
             };
 
-            // ── 列1: 状態（ステータス + 生成ボタン） ──
-            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(m_ColStatusWidth), GUILayout.Height(rh)))
-            {
-                cs.normal.textColor = StatusColor(entry.Status);
-                EditorGUILayout.LabelField(StatusLabel(entry.Status), cs,
-                    GUILayout.Width(42f), GUILayout.Height(rh));
+            Rect statusRect = new(cellRect.x, cellRect.y, 42f, cellRect.height);
+            labelStyle.normal.textColor = StatusColor(entry.Status);
+            GUI.Label(statusRect, StatusLabel(entry.Status), labelStyle);
 
-                // 未生成・生成済・要再生成のいずれでも「生成」は同じ強制上書き動作です
-                // （Skipped だけは対象外）。要再生成の行にもボタンが必要なので条件で束ねます。
-                if (entry.Status != ShaderStatus.Skipped)
+            // 未生成・生成済・要再生成のいずれでも「生成」は同じ強制上書き動作です
+            // （Skipped だけは対象外）。要再生成の行にもボタンが必要なので条件で束ねます。
+            if (entry.Status != ShaderStatus.Skipped)
+            {
+                Rect buttonRect = new(cellRect.x + 44f, cellRect.y + 1f, 36f, cellRect.height - 2f);
+                if (GUI.Button(buttonRect, "生成", btnStyle))
                 {
-                    if (GUILayout.Button("生成", bs, GUILayout.Width(36f), GUILayout.Height(16f)))
-                    {
-                        m_SelectedIndex = index;
-                        string result = OmniShaderGenerator.Generate(entry.SourcePath);
-                        AppendLog(result != null
-                            ? $"生成: {entry.SourcePath} → {result}"
-                            : $"生成失敗: {entry.SourcePath}");
-                        Refresh();
-                    }
+                    m_Grid.SetSelection(new[] { rowIndex });
+                    string result = OmniShaderGenerator.Generate(entry.SourcePath);
+                    AppendLog(result != null
+                        ? $"生成: {entry.SourcePath} → {result}"
+                        : $"生成失敗: {entry.SourcePath}");
+                    Refresh();
                 }
             }
+        }
 
-            // ── 列2: 元シェーダー名（リンク） ──
-            var ls = new GUIStyle(EditorStyles.linkLabel)
+        // ── 列2: 元シェーダー名（リンク） ──
+        private void DrawShaderNameCell(Rect cellRect, ShaderEntry entry, int rowIndex)
+        {
+            var linkStyle = new GUIStyle(EditorStyles.linkLabel)
             {
                 fontSize = 14, alignment = TextAnchor.MiddleLeft,
                 padding = new RectOffset(2, 2, 0, 0),
             };
             string shaderName = Path.GetFileName(entry.SourcePath);
-            if (GUILayout.Button(shaderName, ls,
-                GUILayout.Width(m_ColNameWidth), GUILayout.Height(rh)))
+            if (GUI.Button(cellRect, shaderName, linkStyle))
             {
-                m_SelectedIndex = index;
+                m_Grid.SetSelection(new[] { rowIndex });
                 var obj = AssetDatabase.LoadAssetAtPath<Shader>(entry.SourcePath);
                 if (obj != null) PingObject(obj);
             }
+        }
 
-            // ── 列3: 相対パス（[元] [先] + パス） ──
-            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(m_ColRelPathWidth), GUILayout.Height(rh)))
+        // ── 列3: 相対パス（[元] [先] + パス） ──
+        private void DrawRelPathCell(Rect cellRect, ShaderEntry entry, int rowIndex)
+        {
+            var navBtnStyle = new GUIStyle(GUI.skin.button)
             {
-                var navBtnStyle = new GUIStyle(GUI.skin.button)
-                {
-                    fontSize = 12, padding = new RectOffset(1, 1, 0, 0),
-                };
+                fontSize = 12, padding = new RectOffset(1, 1, 0, 0),
+            };
+            var pathStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14, alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(2, 2, 0, 0),
+            };
+            pathStyle.normal.textColor = Color.white;
 
-                var srcObj = AssetDatabase.LoadAssetAtPath<Shader>(entry.SourcePath);
-                GUI.enabled = srcObj != null;
-                if (GUILayout.Button(new GUIContent("元", "元シェーダーを Project でハイライト"),
-                    navBtnStyle, GUILayout.Width(24f), GUILayout.Height(15f)))
-                {
-                    m_SelectedIndex = index;
-                    PingObject(srcObj);
-                }
-
-                var omniObj = AssetDatabase.LoadAssetAtPath<Shader>(entry.OmniPath);
-                GUI.enabled = omniObj != null;
-                if (GUILayout.Button(new GUIContent("先", "変換先シェーダーを Project でハイライト"),
-                    navBtnStyle, GUILayout.Width(24f), GUILayout.Height(15f)))
-                {
-                    m_SelectedIndex = index;
-                    PingObject(omniObj);
-                }
-                GUI.enabled = true;
-
-                cs.normal.textColor = Color.white;
-                EditorGUILayout.LabelField(entry.SourcePath, cs, GUILayout.Height(rh));
+            var srcObj = AssetDatabase.LoadAssetAtPath<Shader>(entry.SourcePath);
+            Rect sourceButtonRect = new(cellRect.x, cellRect.y + 1f, 24f, cellRect.height - 2f);
+            GUI.enabled = srcObj != null;
+            if (GUI.Button(sourceButtonRect, new GUIContent("元", "元シェーダーを Project でハイライト"), navBtnStyle))
+            {
+                m_Grid.SetSelection(new[] { rowIndex });
+                PingObject(srcObj);
             }
 
-            // ── 列4: 使用数 ──
-            cs.normal.textColor = Color.white;
-            EditorGUILayout.LabelField(entry.SceneUsageCount.ToString(), cs,
-                GUILayout.Width(m_ColUsageWidth), GUILayout.Height(rh));
+            var omniObj = AssetDatabase.LoadAssetAtPath<Shader>(entry.OmniPath);
+            Rect omniButtonRect = new(cellRect.x + 25f, cellRect.y + 1f, 24f, cellRect.height - 2f);
+            GUI.enabled = omniObj != null;
+            if (GUI.Button(omniButtonRect, new GUIContent("先", "変換先シェーダーを Project でハイライト"), navBtnStyle))
+            {
+                m_Grid.SetSelection(new[] { rowIndex });
+                PingObject(omniObj);
+            }
+            GUI.enabled = true;
 
-            EditorGUILayout.EndHorizontal();
+            Rect pathRect = new(cellRect.x + 50f, cellRect.y, Mathf.Max(0f, cellRect.width - 50f), cellRect.height);
+            GUI.Label(pathRect, entry.SourcePath, pathStyle);
+        }
+
+        // ── 列4: 使用数 ──
+        private void DrawUsageCell(Rect cellRect, ShaderEntry entry, int rowIndex)
+        {
+            var style = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14, alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(2, 2, 0, 0),
+            };
+            style.normal.textColor = Color.white;
+            GUI.Label(cellRect, entry.SceneUsageCount.ToString(), style);
         }
 
         private void ConvertAll()

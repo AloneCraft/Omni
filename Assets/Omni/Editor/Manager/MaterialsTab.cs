@@ -18,7 +18,6 @@ namespace Omni.Editor.Manager
 
         private List<MaterialEntry> m_MaterialEntries = new();
         private OmniSceneScanner.SceneSummary m_Summary;
-        private Vector2 m_MaterialScrollPos;
         private Vector2 m_LogScrollPos;
         private string m_Log = "";
         private string m_SearchFilter = "";
@@ -31,19 +30,38 @@ namespace Omni.Editor.Manager
         // 必ず false に戻り、UI から元へ戻せなくなる詰みが起きていました。
         // 状態は DrawDisplayModeBar が毎回シーンから数え直します。復活させないこと。
 
-        // 列幅
-        private float m_ColStatusWidth = 110f;
-        private float m_ColMaterialWidth = 180f;
-        private float m_ColRelPathWidth = 280f;
-        private float m_ColUsageWidth = 50f;
-        private int m_SelectedMaterialIndex = -1;
+        private OmniGridView<MaterialEntry> m_Grid;
         private EditorWindow m_HostWindow;
 
         public void SetHostWindow(EditorWindow window) => m_HostWindow = window;
 
         public void OnEnable()
         {
+            m_Grid ??= BuildGrid();
             Refresh();
+        }
+
+        private OmniGridView<MaterialEntry> BuildGrid()
+        {
+            var columns = new[]
+            {
+                OmniGridView<MaterialEntry>.Column("状態", 110f, minWidth: 90f),
+                OmniGridView<MaterialEntry>.Column("元マテリアル", 180f, minWidth: 100f),
+                OmniGridView<MaterialEntry>.Column("相対パス", 280f, minWidth: 150f, autoResize: true),
+                OmniGridView<MaterialEntry>.Column("使用数", 50f, minWidth: 50f, canResize: false),
+            };
+            var cellDrawers = new OmniGridView<MaterialEntry>.CellDrawer[]
+            {
+                DrawStatusCell,
+                DrawMaterialNameCell,
+                DrawRelPathCell,
+                DrawUsageCell,
+            };
+
+            var grid = new OmniGridView<MaterialEntry>(columns, cellDrawers);
+            grid.ItemDoubleClicked += entry =>
+                OmniDockedInspector.OpenSideBySide(entry.SourceMaterial, entry.OmniMaterial, m_HostWindow);
+            return grid;
         }
 
         public void OnDisable() { }
@@ -249,18 +267,6 @@ namespace Omni.Editor.Manager
                 $"マテリアル一覧 ({filtered.Count}/{m_MaterialEntries.Count})",
                 EditorStyles.boldLabel);
 
-            // ヘッダー（ドラッグで列幅調整）
-            using (new EditorGUILayout.HorizontalScope(GUI.skin.box))
-            {
-                DrawResizableHeader("状態", ref m_ColStatusWidth);
-                DrawResizableHeader("元マテリアル", ref m_ColMaterialWidth);
-                DrawResizableHeader("相対パス", ref m_ColRelPathWidth);
-                DrawResizableHeader("使用数", ref m_ColUsageWidth);
-            }
-
-            m_MaterialScrollPos = EditorGUILayout.BeginScrollView(
-                m_MaterialScrollPos, GUILayout.ExpandHeight(true));
-
             if (filtered.Count == 0)
             {
                 EditorGUILayout.LabelField(
@@ -269,51 +275,8 @@ namespace Omni.Editor.Manager
                         : "フィルターに一致するマテリアルがありません。");
             }
 
-            for (int i = 0; i < filtered.Count; i++)
-            {
-                DrawMaterialRow(filtered[i], i);
-            }
-
-            EditorGUILayout.EndScrollView();
-        }
-
-        private void DrawResizableHeader(string label, ref float width)
-        {
-            Rect headerRect = EditorGUILayout.GetControlRect(GUILayout.Width(width), GUILayout.Height(18f));
-            GUI.Label(headerRect, label, EditorStyles.boldLabel);
-
-            // 右端にドラッグハンドル（視覚的な縦線）
-            Rect handleRect = new(headerRect.xMax - 3f, headerRect.y, 6f, headerRect.height);
-            EditorGUI.DrawRect(new Rect(handleRect.x + 2f, handleRect.y, 1f, handleRect.height),
-                new Color(0.4f, 0.4f, 0.4f));
-            EditorGUIUtility.AddCursorRect(handleRect, MouseCursor.ResizeHorizontal);
-
-            int controlId = GUIUtility.GetControlID(FocusType.Passive);
-
-            switch (Event.current.GetTypeForControl(controlId))
-            {
-                case EventType.MouseDown:
-                    if (handleRect.Contains(Event.current.mousePosition))
-                    {
-                        GUIUtility.hotControl = controlId;
-                        Event.current.Use();
-                    }
-                    break;
-                case EventType.MouseDrag:
-                    if (GUIUtility.hotControl == controlId)
-                    {
-                        width = Mathf.Max(40f, width + Event.current.delta.x);
-                        Event.current.Use();
-                    }
-                    break;
-                case EventType.MouseUp:
-                    if (GUIUtility.hotControl == controlId)
-                    {
-                        GUIUtility.hotControl = 0;
-                        Event.current.Use();
-                    }
-                    break;
-            }
+            m_Grid.SetEntries(filtered);
+            m_Grid.DrawLayout();
         }
 
         /// <summary>
@@ -325,31 +288,10 @@ namespace Omni.Editor.Manager
             EditorGUIUtility.PingObject(target);
         }
 
-        private void DrawMaterialRow(MaterialEntry entry, int index)
+        // ── 列1: 状態（ステータス + 生成ボタン） ──
+        private void DrawStatusCell(Rect cellRect, MaterialEntry entry, int rowIndex)
         {
-            bool selected = index == m_SelectedMaterialIndex;
-            Color bgColor = selected ? new Color(0.25f, 0.45f, 0.70f)
-                : (index % 2 == 1 ? new Color(0.21f, 0.21f, 0.21f) : new Color(0.18f, 0.18f, 0.18f));
-
-            float rowHeight = 16f;
-            Rect rowRect = EditorGUILayout.BeginHorizontal(GUI.skin.box,
-                GUILayout.Height(rowHeight));
-            EditorGUI.DrawRect(rowRect, bgColor);
-
-            // クリックで行選択（即時再描画でラグをなくす）
-            // ダブルクリック: 元マテリアルと Omni マテリアルの両方を固定インスペクターで開く
-            if (Event.current.type == EventType.MouseDown && rowRect.Contains(Event.current.mousePosition))
-            {
-                m_SelectedMaterialIndex = index;
-                m_HostWindow?.Repaint();
-                if (Event.current.clickCount >= 2)
-                {
-                    OmniDockedInspector.OpenSideBySide(
-                        entry.SourceMaterial, entry.OmniMaterial, m_HostWindow);
-                }
-            }
-
-            var compactStyle = new GUIStyle(GUI.skin.label)
+            var labelStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = 14,
                 alignment = TextAnchor.MiddleLeft,
@@ -361,51 +303,51 @@ namespace Omni.Editor.Manager
                 padding = new RectOffset(2, 2, 0, 0),
             };
 
-            // ── 列1: 状態（ステータス + 生成ボタン） ──
-            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(m_ColStatusWidth), GUILayout.Height(rowHeight)))
-            {
-                Color statusColor = GetStatusColor(entry.Status);
-                compactStyle.normal.textColor = statusColor;
-                EditorGUILayout.LabelField(GetStatusLabel(entry.Status), compactStyle,
-                    GUILayout.Width(42f), GUILayout.Height(rowHeight));
+            Rect statusRect = new(cellRect.x, cellRect.y, 42f, cellRect.height);
+            labelStyle.normal.textColor = GetStatusColor(entry.Status);
+            GUI.Label(statusRect, GetStatusLabel(entry.Status), labelStyle);
 
-                if (entry.Status == MaterialStatus.NotGenerated || entry.Status == MaterialStatus.MissingOmni)
+            Rect buttonRect = new(cellRect.x + 44f, cellRect.y + 1f, 36f, cellRect.height - 2f);
+
+            if (entry.Status == MaterialStatus.NotGenerated || entry.Status == MaterialStatus.MissingOmni)
+            {
+                if (GUI.Button(buttonRect, "生成", btnStyle))
                 {
-                    if (GUILayout.Button("生成", btnStyle, GUILayout.Width(36f), GUILayout.Height(16f)))
+                    m_Grid.SetSelection(new[] { rowIndex });
+                    Material result = OmniMaterialGenerator.Generate(entry.SourceMaterial);
+                    RadialMaterialConverter.SaveGuidManifest();
+                    AppendLog(result != null
+                        ? $"生成: {entry.SourcePath} → {entry.OmniPath}"
+                        : $"生成失敗: {entry.SourcePath}");
+                    Refresh();
+                }
+            }
+            else if (entry.Status == MaterialStatus.Generated || entry.Status == MaterialStatus.UpToDate)
+            {
+                if (GUI.Button(buttonRect, "生成", btnStyle))
+                {
+                    m_Grid.SetSelection(new[] { rowIndex });
+                    if (!OmniManagerUserSettings.ShowConfirmDialogs ||
+                        EditorUtility.DisplayDialog("上書き生成",
+                            $"既存の Omni マテリアルを上書きします。\n{entry.OmniPath}", "実行", "キャンセル"))
                     {
-                        m_SelectedMaterialIndex = index;
-                        Material result = OmniMaterialGenerator.Generate(entry.SourceMaterial);
+                        OmniMaterialGenerator.Regenerate(entry.SourceMaterial);
                         RadialMaterialConverter.SaveGuidManifest();
-                        AppendLog(result != null
-                            ? $"生成: {entry.SourcePath} → {entry.OmniPath}"
-                            : $"生成失敗: {entry.SourcePath}");
+                        AppendLog($"生成: {entry.SourcePath}");
                         Refresh();
                     }
                 }
-                else if (entry.Status == MaterialStatus.Generated || entry.Status == MaterialStatus.UpToDate)
-                {
-                    if (GUILayout.Button("生成", btnStyle, GUILayout.Width(36f), GUILayout.Height(16f)))
-                    {
-                        m_SelectedMaterialIndex = index;
-                        if (!OmniManagerUserSettings.ShowConfirmDialogs ||
-                            EditorUtility.DisplayDialog("上書き生成",
-                                $"既存の Omni マテリアルを上書きします。\n{entry.OmniPath}", "実行", "キャンセル"))
-                        {
-                            OmniMaterialGenerator.Regenerate(entry.SourceMaterial);
-                            RadialMaterialConverter.SaveGuidManifest();
-                            AppendLog($"生成: {entry.SourcePath}");
-                            Refresh();
-                        }
-                    }
-                }
-                else if (entry.Status == MaterialStatus.UnsupportedShader)
-                {
-                    compactStyle.normal.textColor = Color.white;
-                    EditorGUILayout.LabelField("非対応", compactStyle, GUILayout.Width(44f));
-                }
             }
+            else if (entry.Status == MaterialStatus.UnsupportedShader)
+            {
+                labelStyle.normal.textColor = Color.white;
+                GUI.Label(buttonRect, "非対応", labelStyle);
+            }
+        }
 
-            // ── 列2: 元マテリアル名（リンク） ──
+        // ── 列2: 元マテリアル名（リンク） ──
+        private void DrawMaterialNameCell(Rect cellRect, MaterialEntry entry, int rowIndex)
+        {
             var linkStyle = new GUIStyle(EditorStyles.linkLabel)
             {
                 fontSize = 14,
@@ -414,51 +356,61 @@ namespace Omni.Editor.Manager
             };
             string matName = entry.SourceMaterial != null
                 ? entry.SourceMaterial.name : Path.GetFileName(entry.SourcePath);
-            if (GUILayout.Button(matName, linkStyle,
-                GUILayout.Width(m_ColMaterialWidth), GUILayout.Height(rowHeight)))
+            if (GUI.Button(cellRect, matName, linkStyle))
             {
-                m_SelectedMaterialIndex = index;
+                m_Grid.SetSelection(new[] { rowIndex });
+                PingObject(entry.SourceMaterial);
+            }
+        }
+
+        // ── 列3: 相対パス（[元] [先] + パス） ──
+        private void DrawRelPathCell(Rect cellRect, MaterialEntry entry, int rowIndex)
+        {
+            var navBtnStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 12,
+                padding = new RectOffset(1, 1, 0, 0),
+            };
+            var pathStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14,
+                alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(2, 2, 0, 0),
+            };
+            pathStyle.normal.textColor = Color.white;
+
+            Rect sourceButtonRect = new(cellRect.x, cellRect.y + 1f, 24f, cellRect.height - 2f);
+            GUI.enabled = entry.SourceMaterial != null;
+            if (GUI.Button(sourceButtonRect, new GUIContent("元", "元マテリアルを Project でハイライト"), navBtnStyle))
+            {
+                m_Grid.SetSelection(new[] { rowIndex });
                 PingObject(entry.SourceMaterial);
             }
 
-            // ── 列3: 相対パス（[元] [先] + パス） ──
-            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(m_ColRelPathWidth), GUILayout.Height(rowHeight)))
+            Rect omniButtonRect = new(cellRect.x + 25f, cellRect.y + 1f, 24f, cellRect.height - 2f);
+            GUI.enabled = entry.OmniMaterial != null;
+            if (GUI.Button(omniButtonRect, new GUIContent("先", "変換先マテリアルを Project でハイライト"), navBtnStyle))
             {
-                var navBtnStyle = new GUIStyle(GUI.skin.button)
-                {
-                    fontSize = 12,
-                    padding = new RectOffset(1, 1, 0, 0),
-                };
-
-                bool hasSource = entry.SourceMaterial != null;
-                GUI.enabled = hasSource;
-                if (GUILayout.Button(new GUIContent("元", "元マテリアルを Project でハイライト"),
-                    navBtnStyle, GUILayout.Width(24f), GUILayout.Height(15f)))
-                {
-                    m_SelectedMaterialIndex = index;
-                    PingObject(entry.SourceMaterial);
-                }
-
-                bool hasOmni = entry.OmniMaterial != null;
-                GUI.enabled = hasOmni;
-                if (GUILayout.Button(new GUIContent("先", "変換先マテリアルを Project でハイライト"),
-                    navBtnStyle, GUILayout.Width(24f), GUILayout.Height(15f)))
-                {
-                    m_SelectedMaterialIndex = index;
-                    PingObject(entry.OmniMaterial);
-                }
-                GUI.enabled = true;
-
-                compactStyle.normal.textColor = Color.white;
-                EditorGUILayout.LabelField(entry.SourcePath, compactStyle, GUILayout.Height(rowHeight));
+                m_Grid.SetSelection(new[] { rowIndex });
+                PingObject(entry.OmniMaterial);
             }
+            GUI.enabled = true;
 
-            // ── 列4: 使用数 ──
-            compactStyle.normal.textColor = Color.white;
-            EditorGUILayout.LabelField(entry.SceneUsageCount.ToString(), compactStyle,
-                GUILayout.Width(m_ColUsageWidth), GUILayout.Height(rowHeight));
+            Rect pathRect = new(cellRect.x + 50f, cellRect.y, Mathf.Max(0f, cellRect.width - 50f), cellRect.height);
+            GUI.Label(pathRect, entry.SourcePath, pathStyle);
+        }
 
-            EditorGUILayout.EndHorizontal();
+        // ── 列4: 使用数 ──
+        private void DrawUsageCell(Rect cellRect, MaterialEntry entry, int rowIndex)
+        {
+            var style = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14,
+                alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(2, 2, 0, 0),
+            };
+            style.normal.textColor = Color.white;
+            GUI.Label(cellRect, entry.SceneUsageCount.ToString(), style);
         }
 
         // ── 一括操作 ────────────────────────────────────────────
