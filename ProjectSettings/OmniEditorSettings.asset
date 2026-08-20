@@ -38,7 +38,9 @@ MonoBehaviour:
   m_NavigationApproachThreshold: 0.2
   m_NavigationApproachReleaseRatio: 0.9
   m_NavigationAnchorInterpolationSeconds: 0.25
-  m_NavigationSpeedStepRatio: 2
+  m_NavigationSpeedStepRatio: 4
+  m_NavigationApproachTargetSeconds: 10
+  m_NavigationApproachTargetResidualMetres: 1
   m_NavigationLookSensitivity: 0.15
   m_NavigationCandidateCycleSeconds: 0.6
   m_NavigationCandidateCyclePixels: 6

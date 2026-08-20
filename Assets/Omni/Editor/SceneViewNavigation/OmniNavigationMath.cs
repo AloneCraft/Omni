@@ -519,6 +519,62 @@ namespace Omni.Editor.SceneViewNavigation
             return delta;
         }
 
+        /// <summary>
+        /// 「接近開始時の距離を目標秒数で目標残り距離まで縮める」速度係数を求めます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <c>移動量 = Current × 係数 × 倍率 × dt</c>という既存の式（Currentは残り距離を
+        /// 毎フレーム即時反映する）に、固定の<c>NavigationSpeedRatio</c>の代わりにこの係数を
+        /// 使うと、<c>残り距離(t) = anchorDistance × exp(-係数×t)</c>という指数減衰になります。
+        /// <c>t = targetSeconds</c>で<c>残り距離 = targetResidual</c>ちょうどになるよう、
+        /// <c>係数 = ln(anchorDistance / targetResidual) / targetSeconds</c>を解きます。
+        /// </para>
+        /// <para>
+        /// <b>なぜ固定比率では駄目なのか。</b>固定比率だと同じ「1秒で何%縮むか」が
+        /// 開始距離によらず一定になるだけで、「何秒で目的の近さまで寄れるか」を利用者が
+        /// 予測できません。対数の性質上、開始距離が10mでも1000kmでも
+        /// <c>ln(anchorDistance)</c>の増え方はごく緩やかなので、この式なら開始距離が
+        /// 大きく違っても体感の到達時間はほぼ一定になります。
+        /// </para>
+        /// <para>
+        /// <c>anchorDistance</c>は呼び出し側が「接近開始時点で1回だけ固定した距離」を渡す
+        /// 契約です。毎フレームその場の残り距離を渡すと、係数も毎フレーム変わってしまい
+        /// 上記の保証が成立しません。
+        /// </para>
+        /// </remarks>
+        /// <param name="anchorDistance">接近開始時に固定した基準距離（論理メートル、正）。</param>
+        /// <param name="targetResidual">目標の残り距離（論理メートル、正）。</param>
+        /// <param name="targetSeconds">目標の到達秒数（正）。</param>
+        /// <param name="rate">求めた速度係数。失敗時は0。</param>
+        internal static bool TryResolveApproachRate(
+            double anchorDistance,double targetResidual,double targetSeconds,out double rate)
+        {
+            rate=0.0;
+            if(!double.IsFinite(anchorDistance)||anchorDistance<=0.0||
+                !double.IsFinite(targetResidual)||targetResidual<=0.0||
+                !double.IsFinite(targetSeconds)||targetSeconds<=0.0)
+            {
+                return false;
+            }
+
+            // 既に目標残り距離以下まで寄っている場合、対数が0以下になり係数が定義できません。
+            // 呼び出し側で固定比率へフォールバックしてもらいます。
+            if(anchorDistance<=targetResidual)
+            {
+                return false;
+            }
+
+            double candidate=Math.Log(anchorDistance/targetResidual)/targetSeconds;
+            if(!double.IsFinite(candidate)||candidate<=0.0)
+            {
+                return false;
+            }
+
+            rate=candidate;
+            return true;
+        }
+
         /// <summary>2つのベクトルのなす角の余弦を求めます。どちらかが零なら失敗します。</summary>
         private static bool TryGetCosine(in double3 a,in double3 b,out double cosine)
         {

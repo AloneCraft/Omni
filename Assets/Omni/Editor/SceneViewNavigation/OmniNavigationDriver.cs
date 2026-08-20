@@ -161,17 +161,41 @@ namespace Omni.Editor.SceneViewNavigation
         /// 行いません。何もない空間ではスケールが勝手に変わらないことが、この機能の
         /// 「同じ操作感」という目的そのものだからです。
         /// </para>
+        /// <para>
+        /// <b>接近アンカーもここで維持します。</b>アンカーが未設定ならHit距離をそのまま採用し、
+        /// 既存のアンカーを一定倍率（<see cref="ReanchorGrowthFactor"/>）を超えて上回った場合だけ
+        /// 再アンカーします。表面の凹凸等による小さな増減で毎フレーム再アンカーされると、
+        /// 「接近開始時点の距離を基準に一定秒数で寄り切る」という
+        /// <see cref="OmniNavigationMath.TryResolveApproachRate"/>の前提が壊れるためです。
+        /// </para>
         /// </remarks>
         private static void UpdateCurrentScale(
             SceneView sceneView, OmniViewState viewState, OmniNavigationState navigation)
         {
             bool hasHit = OmniSurfaceRaycast.TryRaycastCentre(sceneView, viewState, out SurfaceHit hit);
             navigation.SetHasCentreHit(hasHit);
-            if (hasHit)
+            if (!hasHit)
             {
-                navigation.SetCurrentFromSurface(hit.Distance);
+                return;
+            }
+
+            navigation.SetCurrentFromSurface(hit.Distance);
+
+            double anchor = navigation.ApproachAnchorDistance;
+            if (anchor <= 0.0 || hit.Distance > anchor * ReanchorGrowthFactor)
+            {
+                navigation.SetApproachAnchorDistance(hit.Distance);
             }
         }
+
+        /// <summary>
+        /// 接近アンカーを再設定する、Hit距離のアンカーに対する増加倍率です。
+        /// </summary>
+        /// <remarks>
+        /// 表面の凹凸で中央Rayの当たり点が前後するだけの小さな増加では再アンカーせず、
+        /// 別の遠い対象へ視点を切り替えたと判断できる大きな増加のときだけ再アンカーします。
+        /// </remarks>
+        private const double ReanchorGrowthFactor = 1.5;
 
         /// <summary>
         /// Z / C による速度倍率の段送りを処理します。
@@ -362,6 +386,7 @@ namespace Omni.Editor.SceneViewNavigation
 
             OmniEditorSettings settings = OmniEditorSettings.instance;
             double speedMultiplier = navigation.ResolveSpeedMultiplier(settings.NavigationSpeedStepRatio);
+            double speedRatio = ResolveEffectiveSpeedRatio(navigation, settings);
 
             if (!OmniNavigationMath.TryResolveScaledDirection(
                     worldDirection, double3.zero, false,
@@ -371,8 +396,32 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             return OmniNavigationMath.TryResolveFrameTranslation(
-                scaledDirection, settings.NavigationSpeedRatio, speedMultiplier,
+                scaledDirection, speedRatio, speedMultiplier,
                 1.0, navigation.FrameDeltaTime, out translation);
+        }
+
+        /// <summary>
+        /// 速度式の比率項を求めます。接近アンカーが有効ならそこから逆算した係数を、
+        /// 無ければ固定の<see cref="OmniEditorSettings.NavigationSpeedRatio"/>を使います。
+        /// </summary>
+        /// <remarks>
+        /// Z/Cの倍率（<see cref="OmniNavigationState.ResolveSpeedMultiplier"/>）はどちらの場合も
+        /// 別途そのまま乗算されるため、自動計算された基準速度に対する追加の手動調整として
+        /// 引き続き機能します。
+        /// </remarks>
+        private static double ResolveEffectiveSpeedRatio(
+            OmniNavigationState navigation, OmniEditorSettings settings)
+        {
+            if (OmniNavigationMath.TryResolveApproachRate(
+                    navigation.ApproachAnchorDistance,
+                    settings.NavigationApproachTargetResidualMetres,
+                    settings.NavigationApproachTargetSeconds,
+                    out double rate))
+            {
+                return rate;
+            }
+
+            return settings.NavigationSpeedRatio;
         }
 
         private static void Dispose()

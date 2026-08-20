@@ -83,6 +83,12 @@ namespace Omni.Editor.State
         private double m_NavigationSpeedStepRatio=4.0;
 
         [SerializeField]
+        private double m_NavigationApproachTargetSeconds=10.0;
+
+        [SerializeField]
+        private double m_NavigationApproachTargetResidualMetres=1.0;
+
+        [SerializeField]
         private double m_NavigationLookSensitivity=0.15;
 
         [SerializeField]
@@ -407,6 +413,31 @@ namespace Omni.Editor.State
         {
             get => ResolvePositive(this.m_NavigationSpeedStepRatio,4.0);
             set => this.SetPositive(ref this.m_NavigationSpeedStepRatio,value);
+        }
+
+        /// <summary>
+        /// 接近開始時の距離を基準に速度係数を自動計算するとき、目標とする到達秒数です。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="OmniNavigationMath.TryResolveApproachRate"/>の<c>targetSeconds</c>です。
+        /// 「開始距離によらず、この秒数でだいたい寄り切れる」という体感を作るための値です。
+        /// </remarks>
+        internal double NavigationApproachTargetSeconds
+        {
+            get => ResolvePositive(this.m_NavigationApproachTargetSeconds,10.0);
+            set => this.SetPositive(ref this.m_NavigationApproachTargetSeconds,value);
+        }
+
+        /// <summary>
+        /// 接近開始時の距離を基準に速度係数を自動計算するとき、目標とする残り距離（メートル）です。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="OmniNavigationMath.TryResolveApproachRate"/>の<c>targetResidual</c>です。
+        /// </remarks>
+        internal double NavigationApproachTargetResidualMetres
+        {
+            get => ResolvePositive(this.m_NavigationApproachTargetResidualMetres,1.0);
+            set => this.SetPositive(ref this.m_NavigationApproachTargetResidualMetres,value);
         }
 
         /// <summary>

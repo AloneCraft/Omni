@@ -55,6 +55,7 @@ namespace Omni.Editor.SceneViewNavigation
         private double m_LastAppliedSpeed;
         private double m_LastNativeLeakSpeed;
         private bool m_HasCentreHit;
+        private double m_ApproachAnchorDistance;
 
         /// <summary>WASD移動に使う生のNavigation Scale（論理メートル）です。</summary>
         internal double Current => this.m_Current;
@@ -152,6 +153,15 @@ namespace Omni.Editor.SceneViewNavigation
         /// </remarks>
         internal bool HasCentreHit => this.m_HasCentreHit;
 
+        /// <summary>
+        /// 接近開始時点に固定した基準距離（論理メートル）です。0はアンカー未設定を表します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="OmniNavigationMath.TryResolveApproachRate"/>の入力です。
+        /// 毎フレーム更新される<see cref="Current"/>とは異なり、接近が続く間は固定されます。
+        /// </remarks>
+        internal double ApproachAnchorDistance => this.m_ApproachAnchorDistance;
+
         /// <summary>重なり候補の順送りインデックスです。段階1では常に0です。</summary>
         internal int CandidateIndex
         {
@@ -223,6 +233,7 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_LastAppliedSpeed=0.0;
             this.m_LastNativeLeakSpeed=0.0;
             this.m_HasCentreHit=false;
+            this.m_ApproachAnchorDistance=0.0;
             this.m_Yaw=0.0;
             this.m_Pitch=0.0;
             this.EndFly();
@@ -262,6 +273,7 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_LastAppliedSpeed=0.0;
             this.m_LastNativeLeakSpeed=0.0;
             this.m_HasCentreHit=false;
+            this.m_ApproachAnchorDistance=0.0;
         }
 
         /// <summary>移動キーの押下状態を全て解除します。</summary>
@@ -499,6 +511,15 @@ namespace Omni.Editor.SceneViewNavigation
         internal void SetHasCentreHit(bool hasHit)
         {
             this.m_HasCentreHit=hasHit;
+        }
+
+        /// <summary>
+        /// <see cref="ApproachAnchorDistance"/>を更新します。<see cref="OmniNavigationDriver"/>専用です。
+        /// </summary>
+        internal void SetApproachAnchorDistance(double metres)
+        {
+            this.m_ApproachAnchorDistance=
+                double.IsFinite(metres)&&metres>0.0?metres:0.0;
         }
     }
 

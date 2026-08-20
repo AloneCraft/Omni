@@ -525,5 +525,80 @@ namespace Omni.Editor.Manager.Tests
                     Is.EqualTo(0.0).Within(Tolerance));
             }
         }
+
+        [Test]
+        public void TryResolveApproachRate()
+        {
+            {
+                //目標秒数ちょうどで目標残り距離まで縮む係数になっている
+                double anchor=1000.0;
+                double targetResidual=1.0;
+                double targetSeconds=10.0;
+                bool ok=OmniNavigationMath.TryResolveApproachRate(
+                    anchor,targetResidual,targetSeconds,out double rate);
+
+                Assert.That(ok,Is.True);
+                double remaining=anchor*System.Math.Exp(-rate*targetSeconds);
+                Assert.That(remaining,Is.EqualTo(targetResidual).Within(1e-6));
+            }
+
+            {
+                //開始距離が1000倍違っても、目標秒数はほぼ変わらない
+                //（対数の性質上ln(anchor)の増え方が緩やかなため）
+                bool okSmall=OmniNavigationMath.TryResolveApproachRate(
+                    100.0,1.0,10.0,out double rateSmall);
+                bool okLarge=OmniNavigationMath.TryResolveApproachRate(
+                    100000.0,1.0,10.0,out double rateLarge);
+
+                Assert.That(okSmall,Is.True);
+                Assert.That(okLarge,Is.True);
+                //係数自体は違うが、どちらも10秒でtargetResidualへ収束する
+                double remainingSmall=100.0*System.Math.Exp(-rateSmall*10.0);
+                double remainingLarge=100000.0*System.Math.Exp(-rateLarge*10.0);
+                Assert.That(remainingSmall,Is.EqualTo(1.0).Within(1e-6));
+                Assert.That(remainingLarge,Is.EqualTo(1.0).Within(1e-6));
+            }
+
+            {
+                //既に目標残り距離以下まで寄っている場合は失敗し、呼び出し側のフォールバックへ委ねる
+                bool ok=OmniNavigationMath.TryResolveApproachRate(
+                    1.0,1.0,10.0,out double rate);
+
+                Assert.That(ok,Is.False);
+                Assert.That(rate,Is.EqualTo(0.0));
+            }
+
+            {
+                //目標残り距離より近い
+                bool ok=OmniNavigationMath.TryResolveApproachRate(
+                    0.5,1.0,10.0,out double _);
+
+                Assert.That(ok,Is.False);
+            }
+
+            {
+                //非正・非有限の入力は失敗する
+                Assert.That(
+                    OmniNavigationMath.TryResolveApproachRate(0.0,1.0,10.0,out double _),
+                    Is.False);
+                Assert.That(
+                    OmniNavigationMath.TryResolveApproachRate(-100.0,1.0,10.0,out double _),
+                    Is.False);
+                Assert.That(
+                    OmniNavigationMath.TryResolveApproachRate(100.0,0.0,10.0,out double _),
+                    Is.False);
+                Assert.That(
+                    OmniNavigationMath.TryResolveApproachRate(100.0,1.0,0.0,out double _),
+                    Is.False);
+                Assert.That(
+                    OmniNavigationMath.TryResolveApproachRate(
+                        double.NaN,1.0,10.0,out double _),
+                    Is.False);
+                Assert.That(
+                    OmniNavigationMath.TryResolveApproachRate(
+                        double.PositiveInfinity,1.0,10.0,out double _),
+                    Is.False);
+            }
+        }
     }
 }
