@@ -389,6 +389,7 @@ namespace Omni.Editor.SceneViewLogical
             in double3 rotationOnlyDelta,
             in double3 ourTranslation)
         {
+            bool logging = OmniEditorSettings.instance.NavigationLogFlightTranslation;
             double3 combined = rotationOnlyDelta + ourTranslation;
             if (sceneView == null || !math.all(math.isfinite(combined)) ||
                 !TryGetState(sceneView, out ViewportState state) ||
@@ -400,14 +401,56 @@ namespace Omni.Editor.SceneViewLogical
                     new LogicalVector3(x, y, z),
                     out LogicalPosition3 moved))
             {
+                if (logging)
+                {
+                    Debug.Log(
+                        $"[Omni] TryApplyFlightTranslation 失敗（前段の関門）: "+
+                        $"sceneView={(sceneView!=null)}  combined={math.length(combined):G6}m  "+
+                        $"isFinite={math.all(math.isfinite(combined))}");
+                }
+
                 return false;
             }
 
-            state.LogicalPivot = moved;
-            ApplyLogicalViewportPhysicalState(
-                sceneView, state, GetPhysicalCameraOffset(sceneView));
+            if (logging)
+            {
+                double beforeDistance = DistanceFromOrigin(state.LogicalPivot);
+                state.LogicalPivot = moved;
+                double afterDistance = DistanceFromOrigin(state.LogicalPivot);
+                bool resolved = TryResolveNativeGizmoPivot(
+                    state.LogicalPivot, GetPhysicalCameraOffset(sceneView), out Vector3 resolvedPivot);
+                ApplyLogicalViewportPhysicalState(
+                    sceneView, state, GetPhysicalCameraOffset(sceneView));
+                Debug.Log(
+                    $"[Omni] TryApplyFlightTranslation: combined={math.length(combined):G6}m  "+
+                    $"LogicalPivot原点距離 {beforeDistance:G6}m → {afterDistance:G6}m  "+
+                    $"TryResolveNativeGizmoPivot={(resolved?$"成功({resolvedPivot})":"失敗（原点ピン留めへ）")}  "+
+                    $"sceneView.pivot後={sceneView.pivot}");
+            }
+            else
+            {
+                state.LogicalPivot = moved;
+                ApplyLogicalViewportPhysicalState(
+                    sceneView, state, GetPhysicalCameraOffset(sceneView));
+            }
+
             sceneView.Repaint();
             return true;
+        }
+
+        /// <summary>診断ログ用に、論理ピボットのFloat Originからの距離（メートル）を求めます。</summary>
+        private static double DistanceFromOrigin(in LogicalPosition3 logicalPivot)
+        {
+            if (!TryCreatePosition(LogicalFloatOrigin.Origin, out LogicalPosition3 origin) ||
+                !LogicalPosition3.TryDifference(logicalPivot, origin, out LogicalVector3 relative))
+            {
+                return double.NaN;
+            }
+
+            double x = relative.X.ToDouble();
+            double y = relative.Y.ToDouble();
+            double z = relative.Z.ToDouble();
+            return Math.Sqrt(x * x + y * y + z * z);
         }
 
         /// <summary>論理カメラ位置を固定したままFPS型の回転を適用します。</summary>

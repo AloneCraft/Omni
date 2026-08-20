@@ -70,12 +70,14 @@ namespace Omni.Editor.Overlay
             var selectedLabel=new Label();
             var countLabel=new Label();
             var rangeLabel=new Label();
+            var warpModeLabel=new Label();
             var breakdownLabel=new Label();
             var unsupportedLabel=new Label();
             var materialLabel=new Label(
                 "材質は自動生成しません。Omni Managerの「マテリアル」「シェーダー」で明示生成・適用します。\n「ベイク」は既存のNear/Mid/Far最適化です。");
             materialLabel.style.whiteSpace=WhiteSpace.Normal;
             breakdownLabel.style.whiteSpace=WhiteSpace.Normal;
+            warpModeLabel.style.whiteSpace=WhiteSpace.Normal;
             selectedLabel.style.whiteSpace=WhiteSpace.Normal;
             rangeLabel.style.whiteSpace=WhiteSpace.Normal;
             unsupportedLabel.style.whiteSpace=WhiteSpace.Normal;
@@ -87,6 +89,7 @@ namespace Omni.Editor.Overlay
             root.Add(selectedLabel);
             root.Add(countLabel);
             root.Add(rangeLabel);
+            root.Add(warpModeLabel);
             root.Add(breakdownLabel);
             root.Add(unsupportedLabel);
             root.Add(materialLabel);
@@ -133,6 +136,7 @@ namespace Omni.Editor.Overlay
 
                 countLabel.text=$"Bounds上書き: {LogicalRenderProxyRegistry.ProxyCount}  未対応: {LogicalRenderProxyRegistry.UnsupportedCount}";
                 rangeLabel.text=BuildCullingRange();
+                warpModeLabel.text=BuildWarpMode();
                 breakdownLabel.text=BuildHiddenBreakdown();
                 selectedLabel.text=BuildSelectedReason();
                 unsupportedLabel.text=BuildUnsupportedDescription();
@@ -143,6 +147,58 @@ namespace Omni.Editor.Overlay
             root.RegisterCallback<DetachFromPanelEvent>(_ => tick.Pause());
             root.RegisterCallback<AttachToPanelEvent>(_ => tick.Resume());
             return root;
+        }
+
+        /// <summary>
+        /// 直近フレームに実際へ適用されたワープ経路と、恒等（ワープなし）を選んだ理由です。
+        /// <para>
+        /// 「互換性非表示」が跳ね上がる原因はほぼ恒等分岐なので、非表示内訳のすぐ上に置き、
+        /// 原因と結果を並べて読めるようにしています。恒等分岐は
+        /// <c>RadialGlobalRenderSystem.ApplyLogicalMaterialCompatibility</c> が
+        /// LogicalTransform配下のRadial対応マテリアルを丸ごと隠すため、
+        /// 「大小を問わず全部消えた」という見え方になります。
+        /// </para>
+        /// </summary>
+        private static string BuildWarpMode()
+        {
+            SceneView sceneView=SceneView.lastActiveSceneView;
+            if(sceneView==null||sceneView.camera==null)
+            {
+                return "ワープ経路: Scene Viewなし";
+            }
+
+            if(!OmniCullingDebug.TryGetLastFrameWarpMode(
+                sceneView.camera,out OmniWarpMode mode))
+            {
+                return "ワープ経路: 記録なし（このカメラはまだ描画されていません）";
+            }
+
+            if(!mode.Identity)
+            {
+                return "ワープ経路: 対数（Radial）";
+            }
+
+            string reason;
+            if(!mode.WarpEnabled)
+            {
+                reason="ワープ一時停止中（WarpEnabled=false）。"+
+                    "UIから戻す手段は無く、ドメインリロードで復帰します";
+            }
+            else if(!mode.HasDriver)
+            {
+                reason="ワープ元ドライバ未解決（基準カメラが「シーンビュー(標準)」か、"+
+                    "選んだカメラに有効なRadialCameraが無い）";
+            }
+            else if(mode.Orthographic)
+            {
+                reason="平行投影";
+            }
+            else
+            {
+                reason="不明（3条件はいずれも成立していません）";
+            }
+
+            return "ワープ経路: 恒等（ワープなし）\n  原因: "+reason;
         }
 
         /// <summary>直近フレームに各層が非表示にした件数です。</summary>

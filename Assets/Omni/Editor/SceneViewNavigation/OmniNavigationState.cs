@@ -56,7 +56,8 @@ namespace Omni.Editor.SceneViewNavigation
         private double m_LastNativeLeakSpeed;
         private bool m_HasCentreHit;
         private string m_CentreHitTargetName;
-        private bool m_CentreHitIsApproximate;
+        private SurfaceHitKind m_CentreHitKind;
+        private int m_CentreHitCandidateCount;
         private double m_ApproachAnchorDistance;
 
         /// <summary>WASD移動に使う生のNavigation Scale（論理メートル）です。</summary>
@@ -167,14 +168,24 @@ namespace Omni.Editor.SceneViewNavigation
         internal string CentreHitTargetName => this.m_CentreHitTargetName;
 
         /// <summary>
-        /// 直前フレームのHitが論理AABBの近似で求められたかどうかです。
+        /// 直前フレームのHitが3段優先のどれで採用されたかです。
         /// </summary>
         /// <remarks>
-        /// 厳密な三角形交差ではなく近似へ落ちるのは、頂点数が予算を超えた場合、Meshを持たない
-        /// 対象の場合、比較モードの場合です。近似だと表面ではなく境界ボックスまでの距離になるため、
-        /// 値の妥当性を判断する材料として表示側で区別できるようにします。
+        /// 前面・背面・AABB近似のどれで拾われたかが分からないと、距離が想定外だったときに
+        /// 「見えていない内壁を掴んでいる」のか「厳密判定を掛けられていない」のかを
+        /// 切り分けられません。表示側で区別できるようにします。
         /// </remarks>
-        internal bool CentreHitIsApproximate => this.m_CentreHitIsApproximate;
+        internal SurfaceHitKind CentreHitKind => this.m_CentreHitKind;
+
+        /// <summary>
+        /// 直前フレームの判定で走査した候補の件数です。Hitが無ければ0です。
+        /// </summary>
+        /// <remarks>
+        /// 1件しか無ければ、意図した対象が優先順位で負けたのではなく、そもそも候補収集の
+        /// 段階で漏れていることが分かります。優先順位の問題と候補収集の問題を
+        /// 表示だけで切り分けるために持ちます。
+        /// </remarks>
+        internal int CentreHitCandidateCount => this.m_CentreHitCandidateCount;
 
         /// <summary>
         /// 接近開始時点に固定した基準距離（論理メートル）です。0はアンカー未設定を表します。
@@ -257,7 +268,8 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_LastNativeLeakSpeed=0.0;
             this.m_HasCentreHit=false;
             this.m_CentreHitTargetName=null;
-            this.m_CentreHitIsApproximate=false;
+            this.m_CentreHitKind=SurfaceHitKind.FrontFace;
+            this.m_CentreHitCandidateCount=0;
             this.m_ApproachAnchorDistance=0.0;
             this.m_Yaw=0.0;
             this.m_Pitch=0.0;
@@ -299,7 +311,8 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_LastNativeLeakSpeed=0.0;
             this.m_HasCentreHit=false;
             this.m_CentreHitTargetName=null;
-            this.m_CentreHitIsApproximate=false;
+            this.m_CentreHitKind=SurfaceHitKind.FrontFace;
+            this.m_CentreHitCandidateCount=0;
             this.m_ApproachAnchorDistance=0.0;
         }
 
@@ -536,21 +549,24 @@ namespace Omni.Editor.SceneViewNavigation
         /// 画面中央Rayの判定結果をまとめて更新します。<see cref="OmniNavigationDriver"/>専用です。
         /// </summary>
         /// <remarks>
-        /// Hit有無・対象名・近似フラグは同じ1回の判定から出る一組の値なので、まとめて渡します。
+        /// Hit有無・対象名・採用段・候補数は同じ1回の判定から出る一組の値なので、まとめて渡します。
         /// 個別のsetterへ分けると、一部だけ更新されて前フレームの対象名が残る経路が生まれます。
         /// </remarks>
-        internal void SetCentreHit(bool hasHit,string targetName,bool isApproximate)
+        internal void SetCentreHit(
+            bool hasHit,string targetName,SurfaceHitKind kind,int candidateCount)
         {
             this.m_HasCentreHit=hasHit;
             if(hasHit)
             {
                 this.m_CentreHitTargetName=targetName;
-                this.m_CentreHitIsApproximate=isApproximate;
+                this.m_CentreHitKind=kind;
+                this.m_CentreHitCandidateCount=candidateCount;
                 return;
             }
 
             this.m_CentreHitTargetName=null;
-            this.m_CentreHitIsApproximate=false;
+            this.m_CentreHitKind=SurfaceHitKind.FrontFace;
+            this.m_CentreHitCandidateCount=0;
         }
 
         /// <summary>

@@ -103,6 +103,12 @@ namespace Omni.Editor.State
         [SerializeField]
         private bool m_NavigationScientificNotationDefault;
 
+        [SerializeField]
+        private bool m_NavigationLogCentreRayCandidates;
+
+        [SerializeField]
+        private bool m_NavigationLogFlightTranslation;
+
         // Scale 固定小数点の構成。実際にコードへ効くのは ScalePrecision.Generated.cs の方で、
         // ここに持つのは「UI が編集中の値」。Apply を押して初めて生成・再コンパイルされる。
         // 保存しておかないと、再コンパイル後に UI が生成済みの値を復元できない。
@@ -502,6 +508,69 @@ namespace Omni.Editor.State
                 }
 
                 this.m_NavigationScientificNotationDefault=value;
+                this.Save(true);
+            }
+        }
+
+        /// <summary>
+        /// 画面中央Rayの候補リストをEditor.logへ出すかどうかです。既定は出しません。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Navigation Scaleが想定外の値になったとき、Overlayの1行だけでは
+        /// 「意図した対象が優先順位で負けた」のか「そもそも候補に入っていない」のかを
+        /// 区別できません。これを有効にすると、採用された対象が変わった瞬間に1回だけ、
+        /// 近い順の候補とそれぞれの距離が出ます。
+        /// </para>
+        /// <para>
+        /// 飛行中は毎フレーム判定が走るので、常時出すとログが溢れます。切り分けのときだけ
+        /// 有効にしてください。既定でfalseなのはそのためです。
+        /// </para>
+        /// </remarks>
+        internal bool NavigationLogCentreRayCandidates
+        {
+            get => this.m_NavigationLogCentreRayCandidates;
+            set
+            {
+                if(this.m_NavigationLogCentreRayCandidates==value)
+                {
+                    return;
+                }
+
+                this.m_NavigationLogCentreRayCandidates=value;
+                this.Save(true);
+            }
+        }
+
+        /// <summary>
+        /// 飛行中の並進適用をEditor.logへ出すかどうかです。既定は出しません。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 「計算された並進量は正しいのに論理位置がほとんど動かない」という不具合の切り分け用です。
+        /// <see cref="Omni.Editor.SceneViewNavigation.OmniNavigationDriver"/>が要求した並進量、
+        /// <c>SceneViewLogicalViewportController.TryApplyFlightTranslation</c>が適用前後に持つ
+        /// 論理ピボット、物理pivotへの反映が成功したか（<c>TryResolveNativeGizmoPivot</c>が
+        /// 失敗して原点ピン留めへ落ちていないか）、そして次フレーム入口での値を並べて出します。
+        /// どの段で戻されているかは実測でしか確定できないため、このログで1フレーム分の
+        /// 全経路を追えるようにしています。
+        /// </para>
+        /// <para>
+        /// 飛行中は毎フレーム走るので、常時出すとログが溢れます。切り分けのときだけ
+        /// 有効にしてください。既定でfalseなのはそのためです。
+        /// </para>
+        /// </remarks>
+        internal bool NavigationLogFlightTranslation
+        {
+            get => this.m_NavigationLogFlightTranslation;
+            set
+            {
+                if(this.m_NavigationLogFlightTranslation==value)
+                {
+                    return;
+                }
+
+                this.m_NavigationLogFlightTranslation=value;
                 this.Save(true);
             }
         }

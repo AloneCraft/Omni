@@ -203,6 +203,55 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void NoteWarpMode()
+        {
+            Camera camera=this.CreateCamera("Warp mode camera");
+            {
+                //恒等になった判断材料がフレーム確定後に読めることのテスト。
+                //3条件は描画後に読み直しても当時の値を復元できないため、
+                //決めた時点の記録だけが「なぜ恒等になったか」の根拠になる。
+                OmniCullingDebug.BeginFrame(40);
+                OmniCullingDebug.NoteWarpMode(camera,true,false,true,false);
+                OmniCullingDebug.BeginFrame(41);
+
+                Assert.That(
+                    OmniCullingDebug.TryGetLastFrameWarpMode(
+                        camera,out OmniWarpMode mode),Is.True);
+                Assert.That(mode.Identity,Is.True);
+                Assert.That(mode.WarpEnabled,Is.False);
+                Assert.That(mode.HasDriver,Is.True);
+                Assert.That(mode.Orthographic,Is.False);
+            }
+            {
+                //同一フレーム内は最後の適用が残ることのテスト（描画へ効くのも最後の適用）
+                OmniCullingDebug.NoteWarpMode(camera,true,true,false,false);
+                OmniCullingDebug.NoteWarpMode(camera,false,true,true,false);
+                OmniCullingDebug.BeginFrame(42);
+
+                Assert.That(
+                    OmniCullingDebug.TryGetLastFrameWarpMode(
+                        camera,out OmniWarpMode mode),Is.True);
+                Assert.That(mode.Identity,Is.False);
+                Assert.That(mode.HasDriver,Is.True);
+            }
+            {
+                //記録の無いフレームではfalseになることのテスト
+                OmniCullingDebug.BeginFrame(43);
+                Assert.That(
+                    OmniCullingDebug.TryGetLastFrameWarpMode(
+                        camera,out OmniWarpMode _),Is.False);
+            }
+            {
+                //nullカメラを渡しても記録されないことのテスト
+                OmniCullingDebug.NoteWarpMode(null,true,false,false,false);
+                OmniCullingDebug.BeginFrame(44);
+                Assert.That(
+                    OmniCullingDebug.TryGetLastFrameWarpMode(
+                        null,out OmniWarpMode _),Is.False);
+            }
+        }
+
+        [Test]
         public void GetLayerDisplayName()
         {
             {

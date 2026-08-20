@@ -304,5 +304,59 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(result.x,Is.EqualTo(102.0).Within(Tolerance));
             }
         }
+
+        [Test]
+        public void ToCameraRelativeDirection()
+        {
+            {
+                //基底は掛かるが、平行移動に相当するものが無いので原点基準のまま
+                double3x3 basis=new double3x3(
+                    new double3(2.0,0.0,0.0),
+                    new double3(0.0,2.0,0.0),
+                    new double3(0.0,0.0,2.0));
+
+                double3 result=OmniSurfaceRaycastMath.ToCameraRelativeDirection(
+                    basis,new Vector3(1.0f,0.0f,0.0f));
+
+                Assert.That(result.x,Is.EqualTo(2.0).Within(Tolerance));
+                Assert.That(result.y,Is.EqualTo(0.0).Within(Tolerance));
+                Assert.That(result.z,Is.EqualTo(0.0).Within(Tolerance));
+            }
+        }
+
+        [Test]
+        public void IsFrontFace()
+        {
+            double3 direction=new double3(0.0,0.0,1.0);
+
+            {
+                //法線がレイ方向と向かい合っている（外側から近づいている）なら前面
+                double3 normal=new double3(0.0,0.0,-1.0);
+
+                bool result=OmniSurfaceRaycastMath.IsFrontFace(direction,normal,normal,normal);
+
+                Assert.That(result,Is.True);
+            }
+
+            {
+                //法線がレイ方向と同じ側を向いている（内側から当たっている）なら背面
+                double3 normal=new double3(0.0,0.0,1.0);
+
+                bool result=OmniSurfaceRaycastMath.IsFrontFace(direction,normal,normal,normal);
+
+                Assert.That(result,Is.False);
+            }
+
+            {
+                //3頂点の法線がわずかに異なっていても合計方向で判定する（球面の1三角形を想定）
+                double3 na=new double3(-0.1,0.0,-1.0);
+                double3 nb=new double3(0.1,0.1,-1.0);
+                double3 nc=new double3(0.0,-0.1,-1.0);
+
+                bool result=OmniSurfaceRaycastMath.IsFrontFace(direction,na,nb,nc);
+
+                Assert.That(result,Is.True);
+            }
+        }
     }
 }

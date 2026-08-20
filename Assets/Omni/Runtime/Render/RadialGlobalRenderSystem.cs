@@ -1041,6 +1041,15 @@ namespace ScaleSpace.Render
             // 論理カーブを使います。ここで恒等化すると、対数側のCPU補助表示だけが残り、
             // GPU本体が標準座標のままカリングされて消えるためです。
             bool identity = !WarpEnabled || !source.HasDriver || camera.orthographic;
+
+            // 恒等を選んだ判断材料を「決めた時点で」記録します。3条件はどれも描画後に
+            // 読み直しても当時の値を復元できないため、Omni Debug Overlay は
+            // 「どの層が隠したか」は言えても「なぜ恒等になったか」を言えませんでした。
+            // 恒等分岐は ApplyLogicalMaterialCompatibility で Logical 配下の Radial 対象を
+            // 丸ごと隠すので、原因を1行で読めることが切り分けの前提になります。
+            OmniCullingDebug.NoteWarpMode(
+                camera, identity, WarpEnabled, source.HasDriver, camera.orthographic);
+
             if (!identity||logicalContext.IsActive)
             {
                 ApplySafeSortMode(camera);

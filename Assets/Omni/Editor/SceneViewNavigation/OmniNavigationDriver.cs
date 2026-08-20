@@ -173,7 +173,7 @@ namespace Omni.Editor.SceneViewNavigation
             SceneView sceneView, OmniViewState viewState, OmniNavigationState navigation)
         {
             bool hasHit = OmniSurfaceRaycast.TryRaycastCentre(sceneView, viewState, out SurfaceHit hit);
-            navigation.SetCentreHit(hasHit, hit.TargetName, hit.IsApproximate);
+            navigation.SetCentreHit(hasHit, hit.TargetName, hit.Kind, hit.CandidateCount);
             if (!hasHit)
             {
                 return;

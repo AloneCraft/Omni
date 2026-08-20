@@ -274,12 +274,30 @@ namespace Omni.Editor.Overlay
                     double multiplier = navigation.ResolveSpeedMultiplier(
                         OmniEditorSettings.instance.NavigationSpeedStepRatio);
                     // 距離の数字だけでは「計算が壊れている」のか「別の物に当たっている」のかを
-                    // 区別できないため、何を測っているかを併記します。近似は ~ で示します。
+                    // 区別できないため、何を測っているかを併記します。
+                    // [F]=前面 / [B]=背面（見えていない内壁）/ [~]=AABB近似 で採用段を示し、
+                    // 対象はHierarchyのフルパスで出します（球本体か子のTMPラベルかを区別するため）。
+                    // (cand N) は候補数で、1件なら優先順位ではなく候補収集側の問題だと分かります。
                     string target = string.Empty;
                     if (navigation.HasCentreHit && !string.IsNullOrEmpty(navigation.CentreHitTargetName))
                     {
-                        string approximate = navigation.CentreHitIsApproximate ? "~" : string.Empty;
-                        target = $"  [{approximate}{navigation.CentreHitTargetName}]";
+                        string kind;
+                        if (navigation.CentreHitKind == SurfaceHitKind.FrontFace)
+                        {
+                            kind = "F";
+                        }
+                        else if (navigation.CentreHitKind == SurfaceHitKind.BackFace)
+                        {
+                            kind = "B";
+                        }
+                        else
+                        {
+                            kind = "~";
+                        }
+
+                        target =
+                            $"  [{kind}] {navigation.CentreHitTargetName}" +
+                            $"  (cand {navigation.CentreHitCandidateCount})";
                     }
 
                     navigationSpeedLabel.text =

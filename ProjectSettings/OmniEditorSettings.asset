@@ -46,6 +46,8 @@ MonoBehaviour:
   m_NavigationCandidateCyclePixels: 6
   m_NavigationScientificNotation: 0
   m_NavigationScientificNotationDefault: 0
+  m_NavigationLogCentreRayCandidates: 1
+  m_NavigationLogFlightTranslation: 1
   m_ScaleTotalBits: 384
   m_ScaleFractionalBits: 173
   m_RequiredMaxDistance: 88000000000

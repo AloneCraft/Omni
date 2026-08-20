@@ -57,6 +57,38 @@ namespace Omni
     }
 
     /// <summary>
+    /// そのフレームにカメラへ適用したワープ経路と、恒等（ワープなし）を選んだ判断材料です。
+    /// <para>
+    /// 「互換性非表示」が跳ね上がるときの原因はほぼ恒等分岐ですが、恒等を選ぶ3条件
+    /// （ワープ全体の有効／ワープ元ドライバの解決／平行投影）はどれも描画後に読み直しても
+    /// 当時の値を復元できません。<see cref="OmniCullingDebug.NoteCullingMatrix"/> と同じ理由で、
+    /// <b>決めた時点で</b>記録します。
+    /// </para>
+    /// </summary>
+    public readonly struct OmniWarpMode
+    {
+        /// <summary>恒等（ワープなし）で描いた場合はtrueです。</summary>
+        public readonly bool Identity;
+
+        /// <summary>ワープ全体が有効だったかどうかです。</summary>
+        public readonly bool WarpEnabled;
+
+        /// <summary>このカメラのワープ元ドライバを解決できたかどうかです。</summary>
+        public readonly bool HasDriver;
+
+        /// <summary>描画カメラが平行投影だったかどうかです。</summary>
+        public readonly bool Orthographic;
+
+        internal OmniWarpMode(bool identity,bool warpEnabled,bool hasDriver,bool orthographic)
+        {
+            this.Identity=identity;
+            this.WarpEnabled=warpEnabled;
+            this.HasDriver=hasDriver;
+            this.Orthographic=orthographic;
+        }
+    }
+
+    /// <summary>
     /// Omni由来のカリングと非表示を一括でfail-openへ倒すデバッグスイッチと、
     /// 「どの層が何件消したか」「どのカリング行列と範囲を使ったか」のフレーム単位スナップショットです。
     /// <para>
@@ -97,6 +129,8 @@ namespace Omni
         private static readonly Dictionary<Camera,CullingMatrixRecord> s_LastFrameMatrices=new();
         private static readonly Dictionary<Camera,OmniCullingRange> s_PendingRanges=new();
         private static readonly Dictionary<Camera,OmniCullingRange> s_LastFrameRanges=new();
+        private static readonly Dictionary<Camera,OmniWarpMode> s_PendingWarpModes=new();
+        private static readonly Dictionary<Camera,OmniWarpMode> s_LastFrameWarpModes=new();
         private static readonly int[] s_PendingCounts=
             new int[Enum.GetValues(typeof(OmniHideLayer)).Length];
         private static readonly int[] s_LastFrameCounts=
@@ -133,10 +167,12 @@ namespace Omni
             CopyInto(s_PendingLayers,s_LastFrameLayers);
             CopyInto(s_PendingMatrices,s_LastFrameMatrices);
             CopyInto(s_PendingRanges,s_LastFrameRanges);
+            CopyInto(s_PendingWarpModes,s_LastFrameWarpModes);
             Array.Copy(s_PendingCounts,s_LastFrameCounts,s_PendingCounts.Length);
             s_PendingLayers.Clear();
             s_PendingMatrices.Clear();
             s_PendingRanges.Clear();
+            s_PendingWarpModes.Clear();
             Array.Clear(s_PendingCounts,0,s_PendingCounts.Length);
             s_PendingFrame=frame;
         }
@@ -182,6 +218,22 @@ namespace Omni
 
             s_PendingRanges[camera]=new OmniCullingRange(
                 renderNear,renderFar,cullNear,cullFar,unmapFailed);
+        }
+
+        /// <summary>
+        /// そのフレームにカメラへ適用したワープ経路と、その判断材料を記録します。
+        /// 恒等かどうかを決めた直後に呼んでください。
+        /// </summary>
+        public static void NoteWarpMode(
+            Camera camera,bool identity,bool warpEnabled,bool hasDriver,bool orthographic)
+        {
+            if(camera==null)
+            {
+                return;
+            }
+
+            s_PendingWarpModes[camera]=new OmniWarpMode(
+                identity,warpEnabled,hasDriver,orthographic);
         }
 
         /// <summary>直近に確定したフレームで、その層が非表示にした件数です。</summary>
@@ -233,6 +285,18 @@ namespace Omni
             }
 
             range=default;
+            return false;
+        }
+
+        /// <summary>直近に確定したフレームで、そのカメラへ適用したワープ経路を取得します。</summary>
+        public static bool TryGetLastFrameWarpMode(Camera camera,out OmniWarpMode mode)
+        {
+            if(camera!=null&&s_LastFrameWarpModes.TryGetValue(camera,out mode))
+            {
+                return true;
+            }
+
+            mode=default;
             return false;
         }
 
@@ -290,6 +354,8 @@ namespace Omni
             s_LastFrameMatrices.Clear();
             s_PendingRanges.Clear();
             s_LastFrameRanges.Clear();
+            s_PendingWarpModes.Clear();
+            s_LastFrameWarpModes.Clear();
             Array.Clear(s_PendingCounts,0,s_PendingCounts.Length);
             Array.Clear(s_LastFrameCounts,0,s_LastFrameCounts.Length);
             s_PendingFrame=-1;

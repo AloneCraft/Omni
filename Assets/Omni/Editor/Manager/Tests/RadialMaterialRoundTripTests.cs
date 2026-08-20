@@ -22,39 +22,67 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public class RadialMaterialRoundTripTests
     {
+        private readonly List<GameObject> m_Created = new List<GameObject>();
         private Scene m_Scene;
+        private bool m_OwnsScene;
         private bool m_WarpEnabledBackup;
+        private bool m_WarpEnabledCaptured;
 
         [SetUp]
         public void SetUp()
         {
+            // 退避は必ず SetUp の最初に行うこと。NUnit は SetUp が例外や早期 return で
+            // 抜けても TearDown を呼ぶため、退避より先に離脱すると m_WarpEnabledBackup が
+            // bool の既定値 false のまま TearDown へ渡り、
+            // RadialGlobalRenderSystem.WarpEnabled を false で潰してしまう。
+            // WarpEnabled は UI を持たずドメインリロードでしか true へ戻らない静的フラグなので、
+            // 一度潰れると Scene View が恒等（ワープなし）で描かれ続け、LogicalTransform 配下の
+            // 対象が丸ごと消える（互換性非表示）。実際にこの事故を起こしていた。
+            m_WarpEnabledBackup = RadialGlobalRenderSystem.WarpEnabled;
+            m_WarpEnabledCaptured = true;
+
             // EditorSceneManager.NewScene(..., Additive) は、現在アクティブなシーンが
             // 未保存の Untitled シーン（path == ""）だと例外を投げる（Unity 側の制約）。
-            // Editor で「新しいシーン」を開いたまま（一度も保存せず）テストを実行すると
-            // 全件が SetUp で失敗し、本来の検証内容と無関係な原因不明の失敗に見えてしまう。
-            // 実データを書き換えるわけではない環境要因なので、握りつぶさず Ignore で理由を示す。
+            // テストランナーは EditMode 実行中アクティブシーンを未保存の一時シーンへ
+            // 差し替えるため、この条件は実行のたびに必ず成立する。以前はここで Assert.Ignore
+            // していたが、それでは本フィクスチャが一度も実行されない状態が常態化していた。
+            // 未保存シーンは保存対象の実データではない（ランナーの一時シーン、または利用者が
+            // 保存していない作業シーン）ので、追加シーンを作らずそこへ直接テスト対象を作る。
+            // 作った GameObject は TearDown で必ず個別に破棄する。
             if (string.IsNullOrEmpty(SceneManager.GetActiveScene().path))
             {
-                Assert.Ignore(
-                    "現在アクティブなシーンが未保存の Untitled シーンです。" +
-                    "保存済みのシーンを1つ開いてからテストを実行してください " +
-                    "(Unity は Untitled シーンの上に追加シーンを作成できません)。");
+                m_Scene = SceneManager.GetActiveScene();
+                m_OwnsScene = false;
+                return;
             }
 
-            m_WarpEnabledBackup = RadialGlobalRenderSystem.WarpEnabled;
-
-            // 空のテスト用シーンを追加で開きます。既存の作業シーンを触らないため。
+            // 保存済みのシーンを開いている場合は、そのシーンを一切触らないよう
+            // 空のテスト用シーンを追加で開きます。
             m_Scene = EditorSceneManager.NewScene(
                 NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            m_OwnsScene = true;
         }
 
         [TearDown]
         public void TearDown()
         {
-            RadialGlobalRenderSystem.WarpEnabled = m_WarpEnabledBackup;
+            if (m_WarpEnabledCaptured)
+            {
+                RadialGlobalRenderSystem.WarpEnabled = m_WarpEnabledBackup;
+                m_WarpEnabledCaptured = false;
+            }
 
-            if (m_Scene.IsValid())
+            // 追加シーンを作らなかった場合はシーンを閉じられないので、個別に破棄する。
+            for (int i = 0; i < m_Created.Count; i++)
+            {
+                if (m_Created[i] != null)
+                    Object.DestroyImmediate(m_Created[i]);
+            }
+            m_Created.Clear();
+
+            if (m_OwnsScene && m_Scene.IsValid())
                 EditorSceneManager.CloseScene(m_Scene, removeScene: true);
+            m_OwnsScene = false;
         }
 
         private static string Identity(Object o)
@@ -86,6 +114,7 @@ namespace Omni.Editor.Manager.Tests
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
             SceneManager.MoveGameObjectToScene(go, m_Scene);
+            m_Created.Add(go);
             go.GetComponent<Renderer>().sharedMaterial = material;
             return go;
         }
@@ -226,6 +255,7 @@ namespace Omni.Editor.Manager.Tests
         {
             var go = new GameObject("OmniTest_Camera");
             SceneManager.MoveGameObjectToScene(go, m_Scene);
+            m_Created.Add(go);
             var camera = go.AddComponent<Camera>();
             go.AddComponent<RadialCamera>();
 

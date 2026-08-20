@@ -270,6 +270,46 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
+        /// オブジェクトローカルの向き（法線など）をカメラ相対の論理空間へ回します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="ToCameraRelative"/>と同じ基底を使いますが、平行移動（<c>relative</c>）は
+        /// 向きには効かないため加えません。
+        /// </remarks>
+        internal static double3 ToCameraRelativeDirection(in double3x3 basis,Vector3 localDirection)
+        {
+            double3 local=new double3(localDirection.x,localDirection.y,localDirection.z);
+            return math.mul(basis,local);
+        }
+
+        /// <summary>
+        /// 三角形の3頂点の法線から、Rayが表側（前面）から当たっているかを判定します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>巻き順ではなくMeshの法線を使います。</b>Möller–Trumbore法の判定式の符号から
+        /// 前面/背面を判定する方法もありますが、Unityの巻き順とカリングの向きの規約を
+        /// 確証なしに仮定すると符号を取り違えるリスクがあります。取り違えると
+        /// <see cref="OmniSurfaceRaycast"/>の前面優先ロジックが丸ごと逆転し、現状より
+        /// 悪化します。Meshの頂点法線はアーティスト側/インポート時に「表側」を指すよう
+        /// 確定済みのデータなので、巻き順の規約に依存せずに判定できます。
+        /// </para>
+        /// <para>
+        /// 3頂点の法線を平均するだけで十分です。1枚の三角形の3頂点が指す向きは
+        /// 通常ほぼ同じ半球内に収まるため、前面/背面の二値判定には厳密な補間は要りません。
+        /// </para>
+        /// </remarks>
+        /// <param name="direction">正規化済みのレイ方向。</param>
+        /// <param name="na">頂点aの法線（カメラ相対の論理空間）。</param>
+        /// <param name="nb">頂点bの法線（カメラ相対の論理空間）。</param>
+        /// <param name="nc">頂点cの法線（カメラ相対の論理空間）。</param>
+        internal static bool IsFrontFace(in double3 direction,in double3 na,in double3 nb,in double3 nc)
+        {
+            double3 sum=na+nb+nc;
+            return math.dot(sum,direction)<=0.0;
+        }
+
+        /// <summary>
         /// 三角形が退化しているとみなす、辺の大きさに対する行列式の相対閾値です。
         /// </summary>
         private const double ParallelEpsilon=1e-15;
