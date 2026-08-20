@@ -142,6 +142,8 @@ namespace Omni.Editor.SceneViewNavigation
                 ApplyFrameMovement(sceneView, navigation);
             }
 
+            OmniFlyCrosshair.Draw(sceneView, navigation);
+
             return true;
         }
 
@@ -163,7 +165,9 @@ namespace Omni.Editor.SceneViewNavigation
         private static void UpdateCurrentScale(
             SceneView sceneView, OmniViewState viewState, OmniNavigationState navigation)
         {
-            if (OmniSurfaceRaycast.TryRaycastCentre(sceneView, viewState, out SurfaceHit hit))
+            bool hasHit = OmniSurfaceRaycast.TryRaycastCentre(sceneView, viewState, out SurfaceHit hit);
+            navigation.SetHasCentreHit(hasHit);
+            if (hasHit)
             {
                 navigation.SetCurrentFromSurface(hit.Distance);
             }

@@ -54,6 +54,7 @@ namespace Omni.Editor.SceneViewNavigation
         private int m_CandidateIndex;
         private double m_LastAppliedSpeed;
         private double m_LastNativeLeakSpeed;
+        private bool m_HasCentreHit;
 
         /// <summary>WASD移動に使う生のNavigation Scale（論理メートル）です。</summary>
         internal double Current => this.m_Current;
@@ -141,6 +142,16 @@ namespace Omni.Editor.SceneViewNavigation
         /// </remarks>
         internal double LastNativeLeakSpeed => this.m_LastNativeLeakSpeed;
 
+        /// <summary>
+        /// 直前フレームの画面中央Rayが表面を捉えたかどうかです。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="OmniFlyCrosshair"/>がクロスヘアの見た目（Hit時は実線、Hit無しは薄い表示）を
+        /// 決めるために読みます。Currentの更新元と同じ判定結果を共有するため、
+        /// クロスヘア側で別途Rayを飛ばし直すことはしません。
+        /// </remarks>
+        internal bool HasCentreHit => this.m_HasCentreHit;
+
         /// <summary>重なり候補の順送りインデックスです。段階1では常に0です。</summary>
         internal int CandidateIndex
         {
@@ -211,6 +222,7 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_FrameDeltaTime=0.0;
             this.m_LastAppliedSpeed=0.0;
             this.m_LastNativeLeakSpeed=0.0;
+            this.m_HasCentreHit=false;
             this.m_Yaw=0.0;
             this.m_Pitch=0.0;
             this.EndFly();
@@ -249,6 +261,7 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_LookDeltaY=0.0;
             this.m_LastAppliedSpeed=0.0;
             this.m_LastNativeLeakSpeed=0.0;
+            this.m_HasCentreHit=false;
         }
 
         /// <summary>移動キーの押下状態を全て解除します。</summary>
@@ -478,6 +491,14 @@ namespace Omni.Editor.SceneViewNavigation
         {
             this.m_LastNativeLeakSpeed=
                 double.IsFinite(metresPerSecond)&&metresPerSecond>=0.0?metresPerSecond:0.0;
+        }
+
+        /// <summary>
+        /// <see cref="HasCentreHit"/>を更新します。<see cref="OmniNavigationDriver"/>専用です。
+        /// </summary>
+        internal void SetHasCentreHit(bool hasHit)
+        {
+            this.m_HasCentreHit=hasHit;
         }
     }
 

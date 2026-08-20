@@ -80,7 +80,7 @@ namespace Omni.Editor.State
         private double m_NavigationAnchorInterpolationSeconds=0.25;
 
         [SerializeField]
-        private double m_NavigationSpeedStepRatio=2.0;
+        private double m_NavigationSpeedStepRatio=4.0;
 
         [SerializeField]
         private double m_NavigationLookSensitivity=0.15;
@@ -395,10 +395,17 @@ namespace Omni.Editor.State
             set => this.SetPositive(ref this.m_NavigationAnchorInterpolationSeconds,value);
         }
 
-        /// <summary>Z/Cの1段階あたりの倍率です。</summary>
+        /// <summary>
+        /// Z/Cの1段階あたりの倍率です。
+        /// </summary>
+        /// <remarks>
+        /// 既定値4.0は、対象へ寄るほどCurrentが縮み移動量が遅くなる仕様（画面中央Rayの
+        /// 表面距離を毎フレーム即時反映するため）を、少ないC押下で補えるようにする調整です。
+        /// 実機確認で「寄るほどスピードが上げれない」という指摘を受け、2.0から引き上げました。
+        /// </remarks>
         internal double NavigationSpeedStepRatio
         {
-            get => ResolvePositive(this.m_NavigationSpeedStepRatio,2.0);
+            get => ResolvePositive(this.m_NavigationSpeedStepRatio,4.0);
             set => this.SetPositive(ref this.m_NavigationSpeedStepRatio,value);
         }
 
