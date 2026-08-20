@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Omni.Core;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using ScaleSpace.Render;
@@ -349,6 +350,62 @@ namespace Omni.Editor.SceneViewLogical
                 RestoreNativeGizmos(sceneView,state);
             }
 
+            sceneView.Repaint();
+            return true;
+        }
+
+        /// <summary>
+        /// Fly Navigation専用。論理ピボットの正本へ回転由来・並進由来の差分を加算し、
+        /// 物理ピボットを毎回組み直します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <see cref="TryTranslateLogicalCamera"/>との違いは書き戻し方式です。あちらの
+        /// 非仮想ビューポート分岐は<c>sceneView.pivot += delta</c>という「現在値への加算」で、
+        /// 呼び出し側が単発的にOmniパネルへ直接入力する用途（他に誰も同じフレームで
+        /// <c>sceneView.pivot</c>を動かさない前提）には正しく機能します。しかしFly Navigation中は
+        /// <c>duringSceneGui</c>が呼ばれる時点でUnity標準のFly処理が既に<c>sceneView.pivot</c>を
+        /// 動かしており、その値へ単純加算すると「Unity標準の並進ぶんを打ち消す補正」が
+        /// 仮想・非仮想で非対称になる不具合を生みます（仮想ビューポートは
+        /// <see cref="ApplyLogicalViewportPhysicalState"/>が<c>state.LogicalPivot</c>という
+        /// 保存済みの正本から毎回組み直すため、そもそも<c>sceneView.pivot</c>の現在値を
+        /// 一切参照しません。Fly中は標準の差分吸収を丸ごとスキップするので
+        /// <c>state.LogicalPivot</c>はUnityの並進を一度も吸収しておらず、打ち消すべき対象が
+        /// 存在しないのに補正項だけが乗ってしまいます）。
+        /// </para>
+        /// <para>
+        /// このメソッドは常に「正本から組み直す」方式（<see cref="ApplyLogicalViewportPhysicalState"/>）
+        /// へ一本化することで、仮想・非仮想を問わず同じ意味論にします。<c>sceneView.pivot</c>の
+        /// 現在値は呼び出し前・呼び出し後のいずれでも読みません。
+        /// </para>
+        /// </remarks>
+        /// <param name="rotationOnlyDelta">
+        /// 直前フレームからの回転変化だけがピボットへ与えたはずの量（論理メートル）。
+        /// Unity標準のFPS Lookをそのまま素通しするための項です。
+        /// </param>
+        /// <param name="ourTranslation">Navigation Scale基準で計算した独自の並進（論理メートル）。</param>
+        internal static bool TryApplyFlightTranslation(
+            SceneView sceneView,
+            in double3 rotationOnlyDelta,
+            in double3 ourTranslation)
+        {
+            double3 combined = rotationOnlyDelta + ourTranslation;
+            if (sceneView == null || !math.all(math.isfinite(combined)) ||
+                !TryGetState(sceneView, out ViewportState state) ||
+                !LogicalScalar.TryFromDouble(combined.x, out LogicalScalar x) ||
+                !LogicalScalar.TryFromDouble(combined.y, out LogicalScalar y) ||
+                !LogicalScalar.TryFromDouble(combined.z, out LogicalScalar z) ||
+                !LogicalPosition3.TryAdd(
+                    state.LogicalPivot,
+                    new LogicalVector3(x, y, z),
+                    out LogicalPosition3 moved))
+            {
+                return false;
+            }
+
+            state.LogicalPivot = moved;
+            ApplyLogicalViewportPhysicalState(
+                sceneView, state, GetPhysicalCameraOffset(sceneView));
             sceneView.Repaint();
             return true;
         }
@@ -707,7 +764,13 @@ namespace Omni.Editor.SceneViewLogical
             // 下のパン・オービット差分の積み上げからは除外します。
             bool synced = TrySyncViewToWarpCamera(sceneView, viewState, state, useVirtualViewport);
 
-            if (!synced)
+            // スケール非依存ナビゲーション（Fly Navigation）がUnity標準の並進を置き換えて
+            // ピボットを書いた場合は、以下の標準差分吸収を二重に適用しないようスキップします。
+            // 回転（FPS Look）はUnity標準のまま素通しするため、この判定に関わらず
+            // sceneView.rotationは既に正しい値です。
+            bool navigating = !synced && OmniNavigationDriver.TryDrive(sceneView, viewState);
+
+            if (!synced && !navigating)
             {
                 // Unityのパン・オービット・フライ操作で発生したfloat差分だけを固定小数点の
                 // 論理ピボットへ積み上げます。Scene Viewの既存ナビゲーション感を保ったまま、

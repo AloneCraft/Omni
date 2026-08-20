@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
@@ -68,6 +69,7 @@ namespace Omni.Editor.Overlay
         internal const string GridShowPlaneXZToggleName = "omni-grid-show-plane-xz";
         internal const string GridShowPlaneXYToggleName = "omni-grid-show-plane-xy";
         internal const string GridShowPlaneYZToggleName = "omni-grid-show-plane-yz";
+        internal const string NavigationSpeedLabelName = "omni-nav-speed";
 
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
@@ -177,6 +179,7 @@ namespace Omni.Editor.Overlay
 
             var unityLabel = new Label { name = "omni-coordinate-unity" };
             var originLabel = new Label { name = "omni-coordinate-origin" };
+            var navigationSpeedLabel = new Label { name = NavigationSpeedLabelName };
 
             var positionX = new DoubleField("X") { name = LogicalCoordinateXFieldName };
             var positionY = new DoubleField("Y") { name = LogicalCoordinateYFieldName };
@@ -224,6 +227,7 @@ namespace Omni.Editor.Overlay
 
             root.Add(unityLabel);
             root.Add(originLabel);
+            root.Add(navigationSpeedLabel);
             root.Add(logicalHeaderLabel);
             root.Add(logicalGroup);
 
@@ -255,6 +259,23 @@ namespace Omni.Editor.Overlay
                     new double3(unity.x, unity.y, unity.z));
                 unityLabel.text = $"Unity: ({unity.x:F2}, {unity.y:F2}, {unity.z:F2})";
                 originLabel.text = $"Origin: ({origin.x:F2}, {origin.y:F2}, {origin.z:F2})";
+
+                OmniNavigationState navigation = OmniViewStateRegistry.GetOrCreate(sceneView)?.Navigation;
+                if (navigation is { IsFlying: true })
+                {
+                    string applied = OmniLengthFormat.Format(
+                        navigation.LastAppliedSpeed, scientific: false);
+                    // 漏れが0でなければUnity標準の飛行を抑止できていません。その分だけ
+                    // 描画位置が論理位置より先行するので、切り分けられるよう併記します。
+                    string leak = navigation.LastNativeLeakSpeed > 0.0
+                        ? $"  Unity: +{OmniLengthFormat.Format(navigation.LastNativeLeakSpeed, scientific: false)}/s"
+                        : string.Empty;
+                    navigationSpeedLabel.text = $"Nav Speed: {applied}/s{leak}";
+                }
+                else
+                {
+                    navigationSpeedLabel.text = $"Nav Speed: {OmniLengthFormat.UnavailableText}";
+                }
                 if (!editing)
                 {
                     positionX.SetValueWithoutNotify(logical.x);

@@ -52,6 +52,8 @@ namespace Omni.Editor.SceneViewNavigation
         private double m_LastTime;
         private double m_FrameDeltaTime;
         private int m_CandidateIndex;
+        private double m_LastAppliedSpeed;
+        private double m_LastNativeLeakSpeed;
 
         /// <summary>WASD移動に使う生のNavigation Scale（論理メートル）です。</summary>
         internal double Current => this.m_Current;
@@ -115,6 +117,29 @@ namespace Omni.Editor.SceneViewNavigation
 
         /// <summary>Shift押下による一時加速が有効かどうかです。</summary>
         internal bool Boost => this.m_Boost;
+
+        /// <summary>
+        /// 直前フレームで実際に適用した独自並進の速さ（論理メートル毎秒）です。
+        /// </summary>
+        /// <remarks>
+        /// <c>Current × NavigationSpeedRatio</c>という理論値ではなく、
+        /// <see cref="SetLastAppliedSpeed"/>で渡された実測値です。Fly Navigation中でない、
+        /// または移動キーが押されていないフレームは0になります。理論値ではなく実測値を
+        /// Overlayへ出す理由は、実際の挙動が理論値からズレるバグ（Unity標準の並進が
+        /// 打ち消しきれず漏れる等）を利用者自身が目視で気づけるようにするためです。
+        /// </remarks>
+        internal double LastAppliedSpeed => this.m_LastAppliedSpeed;
+
+        /// <summary>
+        /// 直前フレームに漏れたUnity標準飛行の速さ（論理メートル毎秒）です。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="OmniNativeFlySuppressor"/>がUnity標準の飛行速度を0にできていれば0になります。
+        /// 0でない値が出るなら抑止が効いていない証拠で、その分だけ描画位置が論理位置より
+        /// 先行します（押している間は速く見えるのに離すと戻る、という症状になります）。
+        /// 推測で切り分けずに済むよう、Overlayへ出せる実測値として保持します。
+        /// </remarks>
+        internal double LastNativeLeakSpeed => this.m_LastNativeLeakSpeed;
 
         /// <summary>重なり候補の順送りインデックスです。段階1では常に0です。</summary>
         internal int CandidateIndex
@@ -184,6 +209,8 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_CandidateIndex=0;
             this.m_LastTime=0.0;
             this.m_FrameDeltaTime=0.0;
+            this.m_LastAppliedSpeed=0.0;
+            this.m_LastNativeLeakSpeed=0.0;
             this.m_Yaw=0.0;
             this.m_Pitch=0.0;
             this.EndFly();
@@ -220,6 +247,8 @@ namespace Omni.Editor.SceneViewNavigation
             this.ClearKeys();
             this.m_LookDeltaX=0.0;
             this.m_LookDeltaY=0.0;
+            this.m_LastAppliedSpeed=0.0;
+            this.m_LastNativeLeakSpeed=0.0;
         }
 
         /// <summary>移動キーの押下状態を全て解除します。</summary>
@@ -431,6 +460,24 @@ namespace Omni.Editor.SceneViewNavigation
         internal void ClearAnchor()
         {
             this.m_Anchor=SurfaceAnchor.None;
+        }
+
+        /// <summary>
+        /// <see cref="LastAppliedSpeed"/>を更新します。<see cref="OmniNavigationDriver"/>専用です。
+        /// </summary>
+        internal void SetLastAppliedSpeed(double metresPerSecond)
+        {
+            this.m_LastAppliedSpeed=
+                double.IsFinite(metresPerSecond)&&metresPerSecond>=0.0?metresPerSecond:0.0;
+        }
+
+        /// <summary>
+        /// <see cref="LastNativeLeakSpeed"/>を更新します。<see cref="OmniNavigationDriver"/>専用です。
+        /// </summary>
+        internal void SetLastNativeLeakSpeed(double metresPerSecond)
+        {
+            this.m_LastNativeLeakSpeed=
+                double.IsFinite(metresPerSecond)&&metresPerSecond>=0.0?metresPerSecond:0.0;
         }
     }
 
