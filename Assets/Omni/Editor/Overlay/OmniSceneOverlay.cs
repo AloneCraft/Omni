@@ -273,8 +273,17 @@ namespace Omni.Editor.Overlay
                     string scale = OmniLengthFormat.Format(navigation.Current, scientific: false);
                     double multiplier = navigation.ResolveSpeedMultiplier(
                         OmniEditorSettings.instance.NavigationSpeedStepRatio);
+                    // 距離の数字だけでは「計算が壊れている」のか「別の物に当たっている」のかを
+                    // 区別できないため、何を測っているかを併記します。近似は ~ で示します。
+                    string target = string.Empty;
+                    if (navigation.HasCentreHit && !string.IsNullOrEmpty(navigation.CentreHitTargetName))
+                    {
+                        string approximate = navigation.CentreHitIsApproximate ? "~" : string.Empty;
+                        target = $"  [{approximate}{navigation.CentreHitTargetName}]";
+                    }
+
                     navigationSpeedLabel.text =
-                        $"Nav {scale} ×{multiplier:G3} → {applied}/s{leak}";
+                        $"Nav {scale} ×{multiplier:G3} → {applied}/s{leak}{target}";
                 }
                 else
                 {

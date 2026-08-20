@@ -55,6 +55,8 @@ namespace Omni.Editor.SceneViewNavigation
         private double m_LastAppliedSpeed;
         private double m_LastNativeLeakSpeed;
         private bool m_HasCentreHit;
+        private string m_CentreHitTargetName;
+        private bool m_CentreHitIsApproximate;
         private double m_ApproachAnchorDistance;
 
         /// <summary>WASD移動に使う生のNavigation Scale（論理メートル）です。</summary>
@@ -154,6 +156,27 @@ namespace Omni.Editor.SceneViewNavigation
         internal bool HasCentreHit => this.m_HasCentreHit;
 
         /// <summary>
+        /// 直前フレームの画面中央Rayが捉えた対象の表示名です。Hitが無ければnullです。
+        /// </summary>
+        /// <remarks>
+        /// <b>診断のために出しています。</b>「Navigation Scaleが意図と違う値になっている」とき、
+        /// 距離の数字だけでは「計算が壊れている」のか「そもそも別の物に当たっている」のかを
+        /// 区別できません。対象名を1つ出すだけでこの切り分けが1フレームで済みます。
+        /// 仕様のAnchor Label（確定したAnchorの対象名を表示する）でも同じ値を使います。
+        /// </remarks>
+        internal string CentreHitTargetName => this.m_CentreHitTargetName;
+
+        /// <summary>
+        /// 直前フレームのHitが論理AABBの近似で求められたかどうかです。
+        /// </summary>
+        /// <remarks>
+        /// 厳密な三角形交差ではなく近似へ落ちるのは、頂点数が予算を超えた場合、Meshを持たない
+        /// 対象の場合、比較モードの場合です。近似だと表面ではなく境界ボックスまでの距離になるため、
+        /// 値の妥当性を判断する材料として表示側で区別できるようにします。
+        /// </remarks>
+        internal bool CentreHitIsApproximate => this.m_CentreHitIsApproximate;
+
+        /// <summary>
         /// 接近開始時点に固定した基準距離（論理メートル）です。0はアンカー未設定を表します。
         /// </summary>
         /// <remarks>
@@ -233,6 +256,8 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_LastAppliedSpeed=0.0;
             this.m_LastNativeLeakSpeed=0.0;
             this.m_HasCentreHit=false;
+            this.m_CentreHitTargetName=null;
+            this.m_CentreHitIsApproximate=false;
             this.m_ApproachAnchorDistance=0.0;
             this.m_Yaw=0.0;
             this.m_Pitch=0.0;
@@ -273,6 +298,8 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_LastAppliedSpeed=0.0;
             this.m_LastNativeLeakSpeed=0.0;
             this.m_HasCentreHit=false;
+            this.m_CentreHitTargetName=null;
+            this.m_CentreHitIsApproximate=false;
             this.m_ApproachAnchorDistance=0.0;
         }
 
@@ -506,11 +533,24 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
-        /// <see cref="HasCentreHit"/>を更新します。<see cref="OmniNavigationDriver"/>専用です。
+        /// 画面中央Rayの判定結果をまとめて更新します。<see cref="OmniNavigationDriver"/>専用です。
         /// </summary>
-        internal void SetHasCentreHit(bool hasHit)
+        /// <remarks>
+        /// Hit有無・対象名・近似フラグは同じ1回の判定から出る一組の値なので、まとめて渡します。
+        /// 個別のsetterへ分けると、一部だけ更新されて前フレームの対象名が残る経路が生まれます。
+        /// </remarks>
+        internal void SetCentreHit(bool hasHit,string targetName,bool isApproximate)
         {
             this.m_HasCentreHit=hasHit;
+            if(hasHit)
+            {
+                this.m_CentreHitTargetName=targetName;
+                this.m_CentreHitIsApproximate=isApproximate;
+                return;
+            }
+
+            this.m_CentreHitTargetName=null;
+            this.m_CentreHitIsApproximate=false;
         }
 
         /// <summary>
