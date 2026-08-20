@@ -57,13 +57,6 @@ namespace Omni.Editor.SceneViewLogical
 
         private const int MaxVerticesPerFrame = 150000;
 
-        /// <summary>
-        /// 選択中メッシュの頂点・三角形。<c>Mesh.vertices</c> は呼ぶたびに配列を確保するため、
-        /// Repaintのたびに読み直すとそのままGCの圧力になります。
-        /// </summary>
-        private static readonly Dictionary<Mesh, (Vector3[] Vertices, int[] Triangles)> MeshCache =
-            new();
-
         private static readonly HashSet<GameObject> VertexLimitWarned = new();
 
         private static readonly List<double3> Mapped = new();
@@ -553,15 +546,10 @@ namespace Omni.Editor.SceneViewLogical
                 return false;
             }
 
-            if (!MeshCache.TryGetValue(mesh, out var cached))
-            {
-                cached = (mesh.vertices, mesh.triangles);
-                MeshCache[mesh] = cached;
-            }
-
-            vertices = cached.Vertices;
-            triangles = cached.Triangles;
-            return vertices != null && triangles != null && triangles.Length >= 3;
+            // 頂点配列のキャッシュは OmniMeshDataCache へ集約しています。
+            // 同じメッシュを画面中央Ray（OmniSurfaceRaycast）も読むため、辞書を別に持つと
+            // 巨大な配列を二重に抱えることになります。
+            return OmniMeshDataCache.TryGetData(mesh, out vertices, out triangles);
         }
 
         private static void WarnOnceAboutVertexLimit(GameObject owner, int vertexCount)
@@ -580,8 +568,8 @@ namespace Omni.Editor.SceneViewLogical
 
         private static void ClearCaches()
         {
-            // 辺トポロジーは MeshSilhouetteEdgeCache が自分で同じ契機に捨てます。
-            MeshCache.Clear();
+            // 辺トポロジーは MeshSilhouetteEdgeCache が、頂点配列は OmniMeshDataCache が、
+            // それぞれ自分で同じ契機に捨てます。
             VertexLimitWarned.Clear();
         }
 

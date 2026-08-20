@@ -67,6 +67,15 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static readonly Dictionary<EntityId, FlightAnchor> s_Anchors = new();
 
+        /// <summary>
+        /// 現在押されている速度変更キーです。オートリピートで多段進むのを防ぎます。
+        /// </summary>
+        /// <remarks>
+        /// Scene View 単位ではなく静的に持ちます。物理的なキーボードは1つしかなく、
+        /// 押下状態はビューごとに分かれないためです。
+        /// </remarks>
+        private static KeyCode s_SpeedKeyHeld = KeyCode.None;
+
         static OmniNavigationDriver()
         {
             AssemblyReloadEvents.beforeAssemblyReload -= Dispose;
@@ -94,10 +103,14 @@ namespace Omni.Editor.SceneViewNavigation
             Event current = Event.current;
             EventType type = current != null ? current.type : EventType.Ignore;
 
+            // Orthographicは対象外です。OrthoSceneViewDriverがホイールで
+            // sceneView.pivotを加算しており（OrthoSceneViewDriver.cs:127）、飛行中は
+            // 標準の差分吸収を丸ごとスキップするため、その加算を取りこぼします。
+            // 直交投影のNavigation Scaleは別途扱います。
             bool perspectiveEligible =
                 sceneView.camera != null && !sceneView.camera.orthographic;
 
-            if (!OmniEditorSettings.instance.NavigationEnabled || !perspectiveEligible)
+            if (!perspectiveEligible || !OmniEditorSettings.instance.NavigationEnabled)
             {
                 if (navigation.IsFlying)
                 {
@@ -119,14 +132,102 @@ namespace Omni.Editor.SceneViewNavigation
             // 抑止を壊すため、一度書いて終わりにはできません。
             OmniNativeFlySuppressor.Suppress(sceneView);
 
+            UpdateSpeedStep(navigation, current, type);
+
             if (type == EventType.Layout)
             {
                 navigation.AdvanceFrameClock(
                     EditorApplication.timeSinceStartup, MaximumFrameDeltaSeconds);
+                UpdateCurrentScale(sceneView, viewState, navigation);
                 ApplyFrameMovement(sceneView, navigation);
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// 今フレームのNavigation Scaleを決めます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>Perspectiveは画面中央Rayが捉えた表面までの論理距離</b>を即時反映します。
+        /// 平滑化しません。小さい物体が一瞬中央に入った場合もCurrentの更新自体は遅らせない、
+        /// というのが仕様です（接近判定用の平滑化は<c>SmoothedLog</c>が別に持ちます）。
+        /// </para>
+        /// <para>
+        /// <b>Hitが無いときはCurrentを変更しません。</b>移動時間や移動距離による自動拡大も
+        /// 行いません。何もない空間ではスケールが勝手に変わらないことが、この機能の
+        /// 「同じ操作感」という目的そのものだからです。
+        /// </para>
+        /// </remarks>
+        private static void UpdateCurrentScale(
+            SceneView sceneView, OmniViewState viewState, OmniNavigationState navigation)
+        {
+            if (OmniSurfaceRaycast.TryRaycastCentre(sceneView, viewState, out SurfaceHit hit))
+            {
+                navigation.SetCurrentFromSurface(hit.Distance);
+            }
+        }
+
+        /// <summary>
+        /// Z / C による速度倍率の段送りを処理します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>Z / C は<c>Event</c>に届きます。</b>WASD と違いショートカットに割り当てられて
+        /// いないためです（WASD が届かない理由は<see cref="OmniSceneNavigationInputBridge"/>の
+        /// doc を参照）。届かない環境では倍率が変わらないだけで、他の挙動は壊れません。
+        /// </para>
+        /// <para>
+        /// <b>KeyDown だけを見て、1回につき1段だけ進めます。</b>OS のオートリピートは
+        /// <c>KeyDown</c> を連続で送ってくるので、押しっぱなしで倍率が走り続けないよう
+        /// <c>Event.current.keyCode</c> の立ち上がりを自前で覚えます。
+        /// </para>
+        /// <para>
+        /// <b>イベントは消費しません（<c>Use()</c>しません）。</b>Z / C に別のショートカットが
+        /// 割り当てられている可能性があり、こちらが横取りすると既存の操作を壊します。
+        /// 速度倍率は表示だけの副作用なので、共存させる方が安全です。
+        /// </para>
+        /// </remarks>
+        private static void UpdateSpeedStep(
+            OmniNavigationState navigation, Event current, EventType type)
+        {
+            if (current == null)
+            {
+                return;
+            }
+
+            if (type == EventType.KeyUp)
+            {
+                if (current.keyCode == KeyCode.C || current.keyCode == KeyCode.Z)
+                {
+                    s_SpeedKeyHeld = KeyCode.None;
+                }
+
+                return;
+            }
+
+            if (type != EventType.KeyDown)
+            {
+                return;
+            }
+
+            KeyCode key = current.keyCode;
+            if (key != KeyCode.C && key != KeyCode.Z)
+            {
+                return;
+            }
+
+            // オートリピートで同じキーが連続して届いても、離すまでは1段のままにします。
+            if (s_SpeedKeyHeld == key)
+            {
+                return;
+            }
+
+            s_SpeedKeyHeld = key;
+            navigation.AdvanceSpeedStep(
+                key == KeyCode.C, key == KeyCode.Z,
+                OmniEditorSettings.instance.NavigationSpeedStepRatio);
         }
 
         /// <summary>
@@ -168,6 +269,7 @@ namespace Omni.Editor.SceneViewNavigation
             // 抑止を掛けた当人が必ず戻します。OmniNavigationLifecycleのdocが明記するとおり、
             // 掴む側と離す側を別クラスへ分けると片方だけ呼ばれる経路が生まれます。
             OmniNativeFlySuppressor.Restore(sceneView);
+            s_SpeedKeyHeld = KeyCode.None;
             navigation.EndFly();
             s_Anchors.Remove(sceneView.GetEntityId());
         }
@@ -272,6 +374,7 @@ namespace Omni.Editor.SceneViewNavigation
         private static void Dispose()
         {
             OmniNativeFlySuppressor.RestoreAll();
+            s_SpeedKeyHeld = KeyCode.None;
             s_Anchors.Clear();
         }
     }

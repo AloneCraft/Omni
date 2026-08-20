@@ -270,11 +270,15 @@ namespace Omni.Editor.Overlay
                     string leak = navigation.LastNativeLeakSpeed > 0.0
                         ? $"  Unity: +{OmniLengthFormat.Format(navigation.LastNativeLeakSpeed, scientific: false)}/s"
                         : string.Empty;
-                    navigationSpeedLabel.text = $"Nav Speed: {applied}/s{leak}";
+                    string scale = OmniLengthFormat.Format(navigation.Current, scientific: false);
+                    double multiplier = navigation.ResolveSpeedMultiplier(
+                        OmniEditorSettings.instance.NavigationSpeedStepRatio);
+                    navigationSpeedLabel.text =
+                        $"Nav {scale} ×{multiplier:G3} → {applied}/s{leak}";
                 }
                 else
                 {
-                    navigationSpeedLabel.text = $"Nav Speed: {OmniLengthFormat.UnavailableText}";
+                    navigationSpeedLabel.text = $"Nav: {OmniLengthFormat.UnavailableText}";
                 }
                 if (!editing)
                 {
