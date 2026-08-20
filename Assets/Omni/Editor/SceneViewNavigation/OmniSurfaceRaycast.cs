@@ -166,7 +166,7 @@ namespace Omni.Editor.SceneViewNavigation
             // 近似であることを明示して返します。
             bool comparisonMode=viewState!=null&&viewState.ComparisonMode;
 
-            CollectCandidates(logicalCamera,direction);
+            CollectCandidates(sceneView,logicalCamera,direction);
             if(Candidates.Count==0)
             {
                 return false;
@@ -176,10 +176,23 @@ namespace Omni.Editor.SceneViewNavigation
             return TryResolveNearest(direction,comparisonMode,out hit);
         }
 
+        /// <remarks>
+        /// 姿勢の解決には<see cref="RadialGlobalRenderSystem.TryResolveLogicalRenderPose"/>を
+        /// 使います。<c>LogicalRenderPose.TryResolve</c>を直接呼ぶと
+        /// <see cref="ILogicalRenderPoseProvider"/>（球のTMPラベルを画面へ向けるビルボード等）を
+        /// 無視してしまい、実際に描画されている位置とは無関係な姿勢で交差判定することになります。
+        /// 安全域外の巨大な球ではUnity Transformが中立化されているため、この不一致が
+        /// カメラ直近（ナノメートル級）の見かけの候補を生み、Navigation Scaleを異常な極小値へ
+        /// 引きずり込む不具合として実機で確認されました。実際の描画と同じ経路を使うことで
+        /// 「見えているものに当たる」を保証します。
+        /// </remarks>
         private static void CollectCandidates(
-            in LogicalPosition3 logicalCamera,in double3 direction)
+            SceneView sceneView,in LogicalPosition3 logicalCamera,in double3 direction)
         {
             Candidates.Clear();
+
+            SceneViewLogicalRenderContext context=
+                SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
 
             IReadOnlyList<Renderer> targets=RadialGlobalRenderSystem.Targets;
             for(int i=0;i<targets.Count;i++)
@@ -195,13 +208,14 @@ namespace Omni.Editor.SceneViewNavigation
                     continue;
                 }
 
-                if(!RadialTransform.TryResolveCameraRelative(
-                        logicalCamera,target.transform,out double3 relative,
-                        out double3x3 basis,out bool _))
+                if(!RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
+                        target,sceneView.camera,in context,out LogicalRenderPose pose)||
+                    !pose.TryGetRelative(logicalCamera,out double3 relative))
                 {
                     continue;
                 }
 
+                double3x3 basis=pose.Basis;
                 if(!OmniSurfaceRaycastMath.TryTransformLocalBounds(
                         basis,relative,localBounds,out double3 minimum,out double3 maximum))
                 {
