@@ -83,6 +83,21 @@ namespace Omni.Editor.State
         private double m_NavigationSpeedStepRatio=4.0;
 
         [SerializeField]
+        private double m_NavigationConstantSpeedBase=1.0;
+
+        [SerializeField]
+        private double m_NavigationConstantSpeedRampSeconds=2.0;
+
+        [SerializeField]
+        private double m_NavigationScrollStepThreshold=3.0;
+
+        [SerializeField]
+        private int m_NavigationScrollStepMaxPerEvent=3;
+
+        [SerializeField]
+        private double m_NavigationCameraPivotFloatLimit=1000000.0;
+
+        [SerializeField]
         private double m_NavigationApproachTargetSeconds=10.0;
 
         [SerializeField]
@@ -108,6 +123,9 @@ namespace Omni.Editor.State
 
         [SerializeField]
         private bool m_NavigationLogFlightTranslation;
+
+        [SerializeField]
+        private bool m_NavigationLogViewportReconstruction;
 
         // Scale 固定小数点の構成。実際にコードへ効くのは ScalePrecision.Generated.cs の方で、
         // ここに持つのは「UI が編集中の値」。Apply を押して初めて生成・再コンパイルされる。
@@ -408,17 +426,94 @@ namespace Omni.Editor.State
         }
 
         /// <summary>
-        /// Z/Cの1段階あたりの倍率です。
+        /// ホイールの1段階あたりの倍率です。
         /// </summary>
         /// <remarks>
         /// 既定値4.0は、対象へ寄るほどCurrentが縮み移動量が遅くなる仕様（画面中央Rayの
-        /// 表面距離を毎フレーム即時反映するため）を、少ないC押下で補えるようにする調整です。
+        /// 表面距離を毎フレーム即時反映するため）を、少ないホイール操作で補えるようにする調整です。
         /// 実機確認で「寄るほどスピードが上げれない」という指摘を受け、2.0から引き上げました。
+        /// Hitが無いとき（<see cref="NavigationConstantSpeedBase"/>基準の定数速度モード）の
+        /// 段比率としても共用します。
         /// </remarks>
         internal double NavigationSpeedStepRatio
         {
             get => ResolvePositive(this.m_NavigationSpeedStepRatio,4.0);
             set => this.SetPositive(ref this.m_NavigationSpeedStepRatio,value);
+        }
+
+        /// <summary>
+        /// 画面中央Rayが何もHitしていないときに使う、定数速度モードの基準速度(m/s)です。
+        /// </summary>
+        /// <remarks>
+        /// ホイール段数0のときの目標速度で、<see cref="NavigationSpeedStepRatio"/>で
+        /// 対数的に増減します。安全域の外など「見ている対象が無い」方向へ飛ぶときの
+        /// 頼れる基準がCurrentに無いことへの対処です。
+        /// </remarks>
+        internal double NavigationConstantSpeedBase
+        {
+            get => ResolvePositive(this.m_NavigationConstantSpeedBase,1.0);
+            set => this.SetPositive(ref this.m_NavigationConstantSpeedBase,value);
+        }
+
+        /// <summary>
+        /// 定数速度モードで、目標速度へ到達するまでの秒数です。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="OmniNavigationMath.TryResolveRampedSpeed"/>の<c>rampSeconds</c>です。
+        /// 瞬時に切り替えず、この秒数で対数補間しながら目標速度へ近づけます。
+        /// </remarks>
+        internal double NavigationConstantSpeedRampSeconds
+        {
+            get => ResolvePositive(this.m_NavigationConstantSpeedRampSeconds,2.0);
+            set => this.SetPositive(ref this.m_NavigationConstantSpeedRampSeconds,value);
+        }
+
+        /// <summary>
+        /// ホイールの1ノッチとみなす<c>Event.delta.y</c>の累積量です。
+        /// </summary>
+        /// <remarks>
+        /// Windowsのマウスホイール1ノッチの目安値を既定にしていますが、デバイス・OSにより
+        /// 実際の値は変わり得るため未検証の初期値です。ホイール操作の感度が合わない場合は
+        /// この値を調整してください。
+        /// </remarks>
+        internal double NavigationScrollStepThreshold
+        {
+            get => ResolvePositive(this.m_NavigationScrollStepThreshold,3.0);
+            set => this.SetPositive(ref this.m_NavigationScrollStepThreshold,value);
+        }
+
+        /// <summary>
+        /// ホイールの1回のイベント（1回のスピン等）で進める段数の上限です。
+        /// </summary>
+        /// <remarks>
+        /// 段数そのものへの上限ではありません。マウスホイールの高速スピンやOS側のホイール加速で
+        /// 1イベントの<c>delta.y</c>が大きくまとまって届いても、定数速度モードの目標速度
+        /// （段数の指数）が1フレームで安全域を吹き飛ばすほど跳躍しないための歯止めです。
+        /// ホイールを繰り返し回せば段数はどこまでも上げられます。
+        /// </remarks>
+        internal int NavigationScrollStepMaxPerEvent
+        {
+            get => ResolvePositiveInt(this.m_NavigationScrollStepMaxPerEvent,3);
+            set => this.SetPositiveInt(ref this.m_NavigationScrollStepMaxPerEvent,value);
+        }
+
+        /// <summary>
+        /// Scene Viewカメラの物理ピボット（<c>sceneView.pivot</c>）が表現できるとみなす、
+        /// Origin相対のfloat32座標の限界(m)です。
+        /// </summary>
+        /// <remarks>
+        /// <c>Omni.Editor.SceneViewLogical.SceneViewLogicalViewportController.TryResolveNativeGizmoPivot</c>
+        /// が使います。<see cref="LogicalPhysicalSafety.Limit"/>（オブジェクトのfinite proxy切替・
+        /// 境界キューブ・グリッド用、既定10000）とは意図的に別の値です。メインのジオメトリ描画は
+        /// 固定小数点の正本から再構成されるためこの限界と無関係ですが、剛体アンカー対象と
+        /// グローバルシェーダー材質（ShaderGraph等）は物理ピボットから導出したカメラ位置を
+        /// 直接読むため、限界を超えると原点近くへ誤描画されます。既定1,000,000mはfloat32の
+        /// 絶対精度がこの桁でも1m未満に収まる範囲です。
+        /// </remarks>
+        internal double NavigationCameraPivotFloatLimit
+        {
+            get => ResolvePositive(this.m_NavigationCameraPivotFloatLimit,1000000.0);
+            set => this.SetPositive(ref this.m_NavigationCameraPivotFloatLimit,value);
         }
 
         /// <summary>
@@ -575,10 +670,55 @@ namespace Omni.Editor.State
             }
         }
 
+        /// <summary>
+        /// 通常のパン・オービット・見回し中の差分吸収・物理ピボット再構築をEditor.logへ
+        /// 出すかどうかです。既定は出しません。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 「回転しただけで論理位置が不連続に跳ぶ」という不具合の切り分け用です。
+        /// <c>SceneViewLogicalViewportController.OnSceneGui</c>の差分吸収
+        /// （<c>delta = currentPivot - state.LastUnityPivot</c>）が正本(<c>state.LogicalPivot</c>)を
+        /// どれだけ動かしたか、<c>useVirtualViewport</c>の値、<c>cameraDistance</c>、
+        /// <c>physicalCameraOffset</c>、<c>TryResolveNativeGizmoPivot</c>の成否を並べて出します。
+        /// 毎フレーム出すとログが溢れるため、<c>delta</c>のノルムが閾値を超えたフレームだけに
+        /// 絞っています。
+        /// </para>
+        /// <para>
+        /// 常時出すとログが溢れるため、切り分けのときだけ有効にしてください。
+        /// 既定でfalseなのはそのためです。
+        /// </para>
+        /// </remarks>
+        internal bool NavigationLogViewportReconstruction
+        {
+            get => this.m_NavigationLogViewportReconstruction;
+            set
+            {
+                if(this.m_NavigationLogViewportReconstruction==value)
+                {
+                    return;
+                }
+
+                this.m_NavigationLogViewportReconstruction=value;
+                this.Save(true);
+            }
+        }
+
         /// <summary>正で有限な値だけを通し、それ以外は既定値へ丸めます。</summary>
         private static double ResolvePositive(double value,double fallback)
         {
             if(!double.IsFinite(value)||value<=0.0)
+            {
+                return fallback;
+            }
+
+            return value;
+        }
+
+        /// <summary>正の値だけを通し、それ以外は既定値へ丸めます。</summary>
+        private static int ResolvePositiveInt(int value,int fallback)
+        {
+            if(value<=0)
             {
                 return fallback;
             }
@@ -600,6 +740,17 @@ namespace Omni.Editor.State
         private void SetPositive(ref double field,double value)
         {
             if(!double.IsFinite(value)||value<=0.0||field.Equals(value))
+            {
+                return;
+            }
+
+            field=value;
+            this.Save(true);
+        }
+
+        private void SetPositiveInt(ref int field,int value)
+        {
+            if(value<=0||field==value)
             {
                 return;
             }

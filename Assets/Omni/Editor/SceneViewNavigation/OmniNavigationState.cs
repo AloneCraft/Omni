@@ -59,6 +59,11 @@ namespace Omni.Editor.SceneViewNavigation
         private SurfaceHitKind m_CentreHitKind;
         private int m_CentreHitCandidateCount;
         private double m_ApproachAnchorDistance;
+        private double m_ScrollAccumulator;
+        private double m_RampedConstantSpeed;
+        private double m_RampStartSpeed;
+        private double m_RampElapsedSeconds;
+        private double m_RampTargetSpeed;
 
         /// <summary>WASD移動に使う生のNavigation Scale（論理メートル）です。</summary>
         internal double Current => this.m_Current;
@@ -78,7 +83,10 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>接近状態かどうかです。仕様上のEscape状態もこのフラグで表します。</summary>
         internal bool IsApproaching => this.m_IsApproaching;
 
-        /// <summary>Z/Cの段数です。上限・下限はありません。</summary>
+        /// <summary>
+        /// ホイールの段数です。上限・下限はありません。Hit中はCurrentへの倍率、
+        /// Hit無しのときは<see cref="RampedConstantSpeed"/>の目標速度の段として使われます。
+        /// </summary>
         internal int SpeedStep => this.m_SpeedStep;
 
         /// <summary>確定中の表面Anchorです。</summary>
@@ -196,6 +204,52 @@ namespace Omni.Editor.SceneViewNavigation
         /// </remarks>
         internal double ApproachAnchorDistance => this.m_ApproachAnchorDistance;
 
+        /// <summary>
+        /// Hitが無いときの定数速度モードで、現在対数補間中の実速度（m/s）です。
+        /// 0は未初期化（まだ定数速度モードに入っていない）を表します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="OmniNavigationMath.TryResolveRampedSpeed"/>の<c>currentSpeed</c>兼結果です。
+        /// Hit→Hit無しへ切り替わった直後は<see cref="LastAppliedSpeed"/>から初期化され、
+        /// 以降は毎フレーム目標速度（ホイール段数から求まる値）へ滑らかに近づきます。
+        /// </remarks>
+        internal double RampedConstantSpeed => this.m_RampedConstantSpeed;
+
+        /// <summary>
+        /// 今のランプが始まった瞬間の速度（m/s）です。ランプが続く間は不変です。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="OmniNavigationMath.TryResolveRampedSpeed"/>は「ランプ開始からの累積経過時間」
+        /// を受け取る単発の補間関数であり、毎フレームの結果を次フレームの入力へ使い回す
+        /// 再帰関数ではありません（そう呼ぶと対数誤差が指数関数的に減衰するだけになり、
+        /// 開始値と目標の比が大きいほど収束に際限なく時間がかかります）。開始値をここへ固定し、
+        /// 毎回この値と<see cref="RampElapsedSeconds"/>から単発で解決し直します。
+        /// </remarks>
+        internal double RampStartSpeed => this.m_RampStartSpeed;
+
+        /// <summary>今のランプが始まってからの累積経過時間（秒）です。</summary>
+        internal double RampElapsedSeconds => this.m_RampElapsedSeconds;
+
+        /// <summary>
+        /// 今のランプが目指している目標速度（m/s）です。前フレームからこの値が変われば
+        /// （ホイールで段数を変えた等）、呼び出し側は新しいランプとして開始値・経過時間を
+        /// リセットします。
+        /// </summary>
+        internal double RampTargetSpeed => this.m_RampTargetSpeed;
+
+        /// <summary>
+        /// ホイールの1ノッチに満たない<c>Event.delta.y</c>の端数蓄積です。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="OmniEditorSettings.NavigationScrollStepThreshold"/>を跨いだ分だけ
+        /// <see cref="AdvanceSpeedStep"/>を呼び、跨いだ分は呼び出し側が差し引きます。
+        /// </remarks>
+        internal double ScrollAccumulator
+        {
+            get => this.m_ScrollAccumulator;
+            set => this.m_ScrollAccumulator=value;
+        }
+
         /// <summary>重なり候補の順送りインデックスです。段階1では常に0です。</summary>
         internal int CandidateIndex
         {
@@ -215,7 +269,7 @@ namespace Omni.Editor.SceneViewNavigation
 
         internal bool MoveDown => this.m_MoveDown;
 
-        /// <summary>Z/Cの段数から実際の速度倍率を求めます。</summary>
+        /// <summary>ホイールの段数から実際の速度倍率を求めます。</summary>
         internal double ResolveSpeedMultiplier(double stepRatio)
         {
             return OmniNavigationMath.ResolveSpeedMultiplier(this.m_SpeedStep,stepRatio);
@@ -271,6 +325,11 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_CentreHitKind=SurfaceHitKind.FrontFace;
             this.m_CentreHitCandidateCount=0;
             this.m_ApproachAnchorDistance=0.0;
+            this.m_ScrollAccumulator=0.0;
+            this.m_RampedConstantSpeed=0.0;
+            this.m_RampStartSpeed=0.0;
+            this.m_RampElapsedSeconds=0.0;
+            this.m_RampTargetSpeed=0.0;
             this.m_Yaw=0.0;
             this.m_Pitch=0.0;
             this.EndFly();
@@ -314,6 +373,11 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_CentreHitKind=SurfaceHitKind.FrontFace;
             this.m_CentreHitCandidateCount=0;
             this.m_ApproachAnchorDistance=0.0;
+            this.m_ScrollAccumulator=0.0;
+            this.m_RampedConstantSpeed=0.0;
+            this.m_RampStartSpeed=0.0;
+            this.m_RampElapsedSeconds=0.0;
+            this.m_RampTargetSpeed=0.0;
         }
 
         /// <summary>移動キーの押下状態を全て解除します。</summary>
@@ -361,7 +425,7 @@ namespace Omni.Editor.SceneViewNavigation
             this.m_Boost=pressed;
         }
 
-        /// <summary>Z/Cの段数を1段進めます。</summary>
+        /// <summary>ホイールの段数を1段進めます。</summary>
         internal void AdvanceSpeedStep(bool faster,bool slower,double stepRatio)
         {
             this.m_SpeedStep=OmniNavigationMath.AdvanceSpeedStep(
@@ -576,6 +640,39 @@ namespace Omni.Editor.SceneViewNavigation
         {
             this.m_ApproachAnchorDistance=
                 double.IsFinite(metres)&&metres>0.0?metres:0.0;
+        }
+
+        /// <summary>
+        /// <see cref="RampedConstantSpeed"/>を更新します。<see cref="OmniNavigationDriver"/>専用です。
+        /// </summary>
+        internal void SetRampedConstantSpeed(double metresPerSecond)
+        {
+            if(double.IsFinite(metresPerSecond)&&metresPerSecond>0.0)
+            {
+                this.m_RampedConstantSpeed=metresPerSecond;
+            }
+            else
+            {
+                this.m_RampedConstantSpeed=0.0;
+            }
+        }
+
+        /// <summary>
+        /// <see cref="RampStartSpeed"/>・<see cref="RampElapsedSeconds"/>・
+        /// <see cref="RampTargetSpeed"/>をまとめて更新します。<see cref="OmniNavigationDriver"/>専用です。
+        /// </summary>
+        /// <remarks>
+        /// 3つは同じランプの状態を表す一組の値なので、個別のsetterへ分けません
+        /// （<see cref="SetCentreHit"/>と同じ理由）。
+        /// </remarks>
+        internal void SetRampState(double startSpeed,double elapsedSeconds,double targetSpeed)
+        {
+            this.m_RampStartSpeed=
+                double.IsFinite(startSpeed)&&startSpeed>0.0?startSpeed:0.0;
+            this.m_RampElapsedSeconds=
+                double.IsFinite(elapsedSeconds)&&elapsedSeconds>=0.0?elapsedSeconds:0.0;
+            this.m_RampTargetSpeed=
+                double.IsFinite(targetSpeed)&&targetSpeed>0.0?targetSpeed:0.0;
         }
     }
 

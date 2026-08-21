@@ -132,7 +132,6 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 //安全域外では中立化することのテスト
-                m_Root.transform.localPosition = Vector3.zero;
                 LogicalTransform logical = m_Root.GetComponent<LogicalTransform>();
                 logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
                 logical.SyncUnityTransform();

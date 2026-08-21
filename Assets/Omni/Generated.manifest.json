@@ -100,6 +100,13 @@
             "sourceName": "ParticlesUnlit"
         },
         {
+            "path": "Assets/Omni/Generated/Project/Samples/Universal Render Pipeline/17.5.0/URP Package Samples/CameraStacking/3D Skybox/Materials/Building.mat",
+            "guid": "47743f90c34572b41a892d066a29fffa",
+            "sourceGuid": "e3a93228db90c4c7dbd3b23103a258ca",
+            "sourceLocalId": 2100000,
+            "sourceName": "Building"
+        },
+        {
             "path": "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/0,Orange.mat",
             "guid": "9f1f14e9454fefa4eb10d6c53e256494",
             "sourceGuid": "c7a641bc668b86c4aa989430a67b857c",

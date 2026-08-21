@@ -19,6 +19,56 @@ namespace Omni.Editor.Manager.Tests
     /// </summary>
     public sealed class OmniEditorSpatialBoundaryTests
     {
+        private Color m_OriginalGridXAxisColor;
+        private Color m_OriginalGridYAxisColor;
+        private Color m_OriginalGridZAxisColor;
+        private float m_OriginalGridXAxisStrength;
+        private float m_OriginalGridYAxisStrength;
+        private float m_OriginalGridZAxisStrength;
+
+        /// <summary>
+        /// グリッド軸の色・強さはUnityの<c>SessionState</c>で永続化されるため、
+        /// <c>new OmniViewState()</c>してもプロセス生存中ずっと残る同じグローバルキーを読み書きする。
+        /// 退避せずに書き換えると、このテストクラスの実行が実機のScene Viewが読む「既定色」そのものを
+        /// 恒久的に上書きしてしまう（実機で確認済みの不具合）。
+        /// </summary>
+        /// <remarks>
+        /// 退避だけでは足りない。既に他の実行（別のテスト実行やライブのEditorセッション）で
+        /// SessionStateが汚染済みの場合、退避した値そのものが既定値ではなくなっているため、
+        /// 既定値に依存するテスト（<c>GridColors_MatchTheirPlanes</c>等）が汚染を引き継いで
+        /// 失敗し続ける。<b>各テストの開始時点でコード側の既定値へ強制してから</b>実行する。
+        /// </remarks>
+        [SetUp]
+        public void SetUp()
+        {
+            var probe = new OmniViewState();
+            m_OriginalGridXAxisColor = probe.GridXAxisColor;
+            m_OriginalGridYAxisColor = probe.GridYAxisColor;
+            m_OriginalGridZAxisColor = probe.GridZAxisColor;
+            m_OriginalGridXAxisStrength = probe.GridXAxisStrength;
+            m_OriginalGridYAxisStrength = probe.GridYAxisStrength;
+            m_OriginalGridZAxisStrength = probe.GridZAxisStrength;
+
+            probe.GridXAxisColor = OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0);
+            probe.GridYAxisColor = OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1);
+            probe.GridZAxisColor = OmniEditorSpatialBoundary.GetDefaultGridAxisColor(2);
+            probe.GridXAxisStrength = OmniEditorSpatialBoundary.DefaultGridStrength;
+            probe.GridYAxisStrength = OmniEditorSpatialBoundary.DefaultGridStrength;
+            probe.GridZAxisStrength = OmniEditorSpatialBoundary.DefaultGridStrength;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            var probe = new OmniViewState();
+            probe.GridXAxisColor = m_OriginalGridXAxisColor;
+            probe.GridYAxisColor = m_OriginalGridYAxisColor;
+            probe.GridZAxisColor = m_OriginalGridZAxisColor;
+            probe.GridXAxisStrength = m_OriginalGridXAxisStrength;
+            probe.GridYAxisStrength = m_OriginalGridYAxisStrength;
+            probe.GridZAxisStrength = m_OriginalGridZAxisStrength;
+        }
+
         [Test]
         public void BoundaryCube_ContainsAllSixFaces()
         {
@@ -1059,7 +1109,6 @@ namespace Omni.Editor.Manager.Tests
                     //中立化された対象はモードによらずロックすることのテスト。
                     //Unity Transformは0/1のプレースホルダになるため、値ベースの判定では
                     //「安全域内」に見えてしまい、最も守るべき対象が素通りしていた。
-                    target.transform.localPosition = Vector3.zero;
                     logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
                     logical.SyncUnityTransform();
                     Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
@@ -1103,7 +1152,6 @@ namespace Omni.Editor.Manager.Tests
                     //中立化された対象は標準モードで隠すことのテスト。
                     //Unity Transformは0/1のプレースホルダになるため、IsPositionOutsideだけでは
                     //「安全域内」に見えて素通りし、原点へ集まって描かれていた。
-                    target.transform.localPosition = Vector3.zero;
                     logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
                     logical.SyncUnityTransform();
                     Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
@@ -1124,6 +1172,59 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test]
+        public void ResolveTrueBoundaryCameraPosition()
+        {
+            var cameraObject = new GameObject("ResolveTrueBoundaryCameraPositionTestCamera");
+            try
+            {
+                Camera camera = cameraObject.AddComponent<Camera>();
+                camera.transform.position = new Vector3(1.0f, 2.0f, 3.0f);
+
+                {
+                    //標準モード(radial=false)ではcamera.transform.positionをそのまま返すテスト
+                    Vector3 result = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
+                        camera, false, in LogicalPosition3.Zero);
+
+                    Assert.That(result, Is.EqualTo(camera.transform.position));
+                }
+                {
+                    //対数モードでは固定小数点の正本から導出した値を使うテスト。
+                    //物理ピボットがピン留め(camera.transform.position≈原点)されていても、
+                    //安全域の外の真の位置が正しく反映されなければならない
+                    //(境界キューブが常にカメラの近くにあるように描かれていた不具合の
+                    //直接の回帰テスト)。
+                    Assert.That(LogicalScalar.TryFromDouble(179119.0, out LogicalScalar x), Is.True);
+                    Assert.That(LogicalScalar.TryFromDouble(-205335.0, out LogicalScalar y), Is.True);
+                    Assert.That(LogicalScalar.TryFromDouble(720514.0, out LogicalScalar z), Is.True);
+                    var farLogical = new LogicalPosition3(new LogicalVector3(x, y, z));
+
+                    Vector3 result = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
+                        camera, true, in farLogical);
+
+                    Assert.That(result.x, Is.EqualTo(179119.0f).Within(1.0f));
+                    Assert.That(result.y, Is.EqualTo(-205335.0f).Within(1.0f));
+                    Assert.That(result.z, Is.EqualTo(720514.0f).Within(1.0f));
+                }
+                {
+                    //floatで表現できないほど巨大な値では、例外を投げずcamera.transform.positionへ
+                    //安全にフォールバックするテスト
+                    Assert.That(LogicalScalar.TryFromDouble(1.0e40, out LogicalScalar hugeX), Is.True);
+                    var huge = new LogicalPosition3(
+                        new LogicalVector3(hugeX, LogicalScalar.Zero, LogicalScalar.Zero));
+
+                    Vector3 result = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
+                        camera, true, in huge);
+
+                    Assert.That(result, Is.EqualTo(camera.transform.position));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(cameraObject);
             }
         }
     }

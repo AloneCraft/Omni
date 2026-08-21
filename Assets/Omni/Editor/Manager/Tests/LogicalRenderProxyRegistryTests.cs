@@ -76,6 +76,37 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void TryPrepare_WidensCullingBoundsForNonZeroCullingAnchorOffset()
+        {
+            // カリング行列の頂点はcamera.transform.position + cullingAnchorOffsetにある
+            // （RadialGlobalRenderSystem.TryResolveLogicalSceneViewCullingOffset参照、
+            // 物理ピボットが原点へ固定されている間はこのoffsetが非ゼロになる）。箱の半径を
+            // 固定のままカメラ位置だけに中心を置くと、頂点が箱の外へはみ出し得る
+            // （実機で確認済みの不具合）。
+            Renderer source=this.CreateSphere(
+                "Bounds offset source",new Vector3(0.0f,0.0f,12289.5f),8192.0f);
+            Camera camera=this.CreateCamera("Offset camera",new Vector3(0.0f,0.0f,0.0f));
+            Assert.That(LogicalRenderPose.TryResolve(source.transform,out LogicalRenderPose pose),Is.True);
+
+            var cullingAnchorOffset=new Vector3(50.0f,0.0f,0.0f);
+            Assert.That(
+                LogicalRenderProxyRegistry.TryPrepare(
+                    source,camera,in pose,cullingAnchorOffset,
+                    out Renderer target,out LogicalPhysicalSafetyResult _),
+                Is.True);
+            AssertRendersSourceItself(source,target);
+
+            Bounds bounds=source.bounds;
+            Vector3 frustumApex=camera.transform.position+cullingAnchorOffset;
+            Assert.That(
+                bounds.Contains(frustumApex),Is.True,
+                "cullingAnchorOffsetぶん広げなければ、錐台の頂点が箱の外へ出ます。");
+            Assert.That(
+                bounds.extents.x,Is.GreaterThan(cullingAnchorOffset.x),
+                "半径がoffsetの大きさぶん広がっていません。");
+        }
+
+        [Test]
         public void TryGetProxyDiagnostics()
         {
             Renderer source=this.CreateSphere("Bounds diagnostics",new Vector3(0.0f,0.0f,12289.5f),8192.0f);

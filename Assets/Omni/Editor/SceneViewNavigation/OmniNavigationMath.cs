@@ -262,7 +262,7 @@ namespace Omni.Editor.SceneViewNavigation
         /// </remarks>
         /// <param name="scaledDirection"><see cref="TryResolveScaledDirection"/>の戻り値。</param>
         /// <param name="speedRatio">NavigationSpeedRatio。</param>
-        /// <param name="speedMultiplier">Z/Cによる倍率。</param>
+        /// <param name="speedMultiplier">ホイールによる倍率。</param>
         /// <param name="boost">Shift押下中の一時加速倍率。押していないときは1。</param>
         /// <param name="deltaTime">前フレームからの経過秒。</param>
         /// <param name="translation">論理メートル単位の移動量。</param>
@@ -290,7 +290,7 @@ namespace Omni.Editor.SceneViewNavigation
             return true;
         }
 
-        /// <summary>Z/Cの段数から速度倍率を求めます。</summary>
+        /// <summary>ホイールの段数から速度倍率を求めます。</summary>
         internal static double ResolveSpeedMultiplier(int step,double stepRatio)
         {
             double ratio=stepRatio;
@@ -303,11 +303,11 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
-        /// Z/Cの段数を1段だけ進めます。
+        /// ホイールの段数を1段だけ進めます。
         /// </summary>
         /// <remarks>
         /// 段数そのものに上限・下限は設けません。倍率が有限かつ正で表せなくなる段でだけ
-        /// 据え置きます。1回のKeyDownにつき1段という制約は入力層の責務で、ここでは扱いません。
+        /// 据え置きます。1ノッチにつき1段という制約は入力層の責務で、ここでは扱いません。
         /// </remarks>
         internal static int AdvanceSpeedStep(int step,bool faster,bool slower,double stepRatio)
         {
@@ -329,6 +329,68 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             return candidate;
+        }
+
+        /// <summary>
+        /// ホイールの蓄積値から、1回のイベントで進める段数（符号が向き）と、
+        /// 消費後の残り蓄積値を求めます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <paramref name="maxStepsPerEvent"/>で1回のイベントにつき進める段数を打ち切ります。
+        /// マウスホイールの高速スピンやOS側のホイール加速で<c>accumulator</c>が閾値の何十倍にも
+        /// なることがあり、上限が無いと段数（ひいては定数速度モードの目標速度）が1フレームで
+        /// 桁違いに跳ね上がります。上限に達した場合、端数は次のイベントへ持ち越さず0にします
+        /// （持ち越すと「速く回した分だけ後から遅れて反映される」という別の混乱を生むため）。
+        /// </para>
+        /// <para>
+        /// 段数そのものへの上限ではありません。呼び出し側が繰り返しこの関数を呼べば
+        /// （＝ホイールを繰り返し回せば）段数はどこまでも進められます。
+        /// </para>
+        /// </remarks>
+        /// <param name="accumulator">今回のイベント分を加算済みの蓄積値。</param>
+        /// <param name="threshold">1段とみなす蓄積量（正）。</param>
+        /// <param name="maxStepsPerEvent">1回のイベントで進める段数の上限（正）。</param>
+        /// <param name="remainingAccumulator">消費後に残す蓄積値。</param>
+        /// <returns>進める段数。正が加速方向、負が減速方向。</returns>
+        internal static int ResolveScrollSteps(
+            double accumulator,double threshold,int maxStepsPerEvent,
+            out double remainingAccumulator)
+        {
+            remainingAccumulator=accumulator;
+            if(!double.IsFinite(accumulator)||!double.IsFinite(threshold)||threshold<=0.0||
+                maxStepsPerEvent<=0)
+            {
+                return 0;
+            }
+
+            if(accumulator>=threshold)
+            {
+                int available=(int)Math.Floor(accumulator/threshold);
+                int steps=Math.Min(available,maxStepsPerEvent);
+                remainingAccumulator=accumulator-(steps*threshold);
+                if(steps>=maxStepsPerEvent)
+                {
+                    remainingAccumulator=0.0;
+                }
+
+                return steps;
+            }
+
+            if(accumulator<=-threshold)
+            {
+                int available=(int)Math.Floor(-accumulator/threshold);
+                int steps=Math.Min(available,maxStepsPerEvent);
+                remainingAccumulator=accumulator+(steps*threshold);
+                if(steps>=maxStepsPerEvent)
+                {
+                    remainingAccumulator=0.0;
+                }
+
+                return -steps;
+            }
+
+            return 0;
         }
 
         /// <summary>
@@ -572,6 +634,63 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             rate=candidate;
+            return true;
+        }
+
+        /// <summary>
+        /// 現在速度を、対数補間で目標速度へ近づけます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <c>currentSpeed × (targetSpeed/currentSpeed)^(deltaTime/rampSeconds)</c>という式で、
+        /// <c>rampSeconds</c>経過でちょうど目標速度へ到達します。<see cref="TryResolveApproachRate"/>
+        /// と同じ「目標秒数で対数補間する」発想ですが、あちらは距離を縮める方向専用（
+        /// <c>anchorDistance&gt;targetResidual</c>が前提）なのに対し、こちらは目標が現在値より
+        /// 大きい場合（加速）・小さい場合（減速）のどちらも同じ式でそのまま扱えます。
+        /// </para>
+        /// <para>
+        /// <c>deltaTime&gt;=rampSeconds</c>のときは指数部が1以上になり目標を通り過ぎるので、
+        /// その場合は目標値そのものを返します。
+        /// </para>
+        /// </remarks>
+        /// <param name="currentSpeed">現在速度（正）。</param>
+        /// <param name="targetSpeed">目標速度（正）。</param>
+        /// <param name="rampSeconds">目標到達までの秒数（正）。</param>
+        /// <param name="deltaTime">経過秒数（0以上）。</param>
+        /// <param name="rampedSpeed">求めた速度。失敗時は<paramref name="currentSpeed"/>。</param>
+        internal static bool TryResolveRampedSpeed(
+            double currentSpeed,double targetSpeed,double rampSeconds,double deltaTime,
+            out double rampedSpeed)
+        {
+            rampedSpeed=currentSpeed;
+            if(!double.IsFinite(currentSpeed)||currentSpeed<=0.0||
+                !double.IsFinite(targetSpeed)||targetSpeed<=0.0||
+                !double.IsFinite(rampSeconds)||rampSeconds<=0.0||
+                !double.IsFinite(deltaTime)||deltaTime<0.0)
+            {
+                return false;
+            }
+
+            if(currentSpeed==targetSpeed||deltaTime<=0.0)
+            {
+                rampedSpeed=currentSpeed;
+                return true;
+            }
+
+            double t=deltaTime/rampSeconds;
+            if(t>=1.0)
+            {
+                rampedSpeed=targetSpeed;
+                return true;
+            }
+
+            double candidate=currentSpeed*Math.Pow(targetSpeed/currentSpeed,t);
+            if(!double.IsFinite(candidate)||candidate<=0.0)
+            {
+                return false;
+            }
+
+            rampedSpeed=candidate;
             return true;
         }
 

@@ -263,40 +263,103 @@ namespace ScaleSpace.Render
         }
 
         /// <summary>
-        /// 現在収集されている全Radial対象が、Scene View用の高精度オブジェクト相対座標を
-        /// 解釈できるかを返します。未対応シェーダーが1つでもあれば仮想原点へ移行せず、
+        /// 現在収集されている「実際に描かれる」Radial対象が、Scene View用の高精度オブジェクト
+        /// 相対座標を解釈できるかを返します。未対応シェーダーが1つでもあれば仮想原点へ移行せず、
         /// 従来のfloat描画を維持します。
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>この経路で必ず隠される対象は拒否権を持ちません。</b>
+        /// <see cref="ApplyLogicalMaterialCompatibility"/>は、LogicalTransform配下で
+        /// <see cref="SupportsLogicalRadialMaterial"/>がfalseのRendererを
+        /// <see cref="Renderer.forceRenderingOff"/>で必ず隠します。仮想ビューポートを使うのは
+        /// 対数(Radial)・比較モードのScene View、つまりその隠蔽が働く非identity経路だけなので、
+        /// 隠される対象が誤配置されることは原理的にありません。
+        /// </para>
+        /// <para>
+        /// 以前はこの除外が無く、<b>一度も描かれない1個のRenderer</b>（実機では非Radialマテリアルの
+        /// <c>Cube</c>）が仮想ビューポート全体を拒否していました。その結果Scene Viewは
+        /// 安全域(<c>LogicalPhysicalSafety.Limit</c>)の外を表現する手段を失い、
+        /// 論理ピボットが安全域外へ出た瞬間に物理ピボットが原点へピン留めされて
+        /// 「飛行するとワールド原点が画面中央へ吸い寄せられ、いくら速度を上げても進まない」という
+        /// 症状になっていました（実機のEditor.logで確定済み）。
+        /// </para>
+        /// <para>
+        /// LogicalTransform配下<b>でない</b>未対応Rendererは素のfloat座標でそのまま描かれるため、
+        /// 従来どおり拒否権を持ちます。仮想原点へ移ると位置が破綻するのはこちらです。
+        /// </para>
+        /// </remarks>
         public static bool SupportsSceneViewLogicalViewport()
+        {
+            return !TryGetLogicalViewportVeto(out string _);
+        }
+
+        /// <summary>
+        /// 仮想ビューポートを拒否している対象があれば、その名前とともにtrueを返します。
+        /// 拒否理由をUIへ名指しで出すための診断APIです。
+        /// </summary>
+        /// <param name="reason">拒否理由。拒否が無い場合は<c>null</c>です。</param>
+        public static bool TryGetLogicalViewportVeto(out string reason)
         {
             EnsureTargetsCollected();
 
+            reason = null;
             if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0)
             {
-                return false;
+                reason = "Radial対象が1つもありません";
+                return true;
             }
 
             for (int i = 0; i < s_Targets.Count; i++)
             {
                 Renderer renderer = s_Targets[i];
-                if (renderer == null || !SupportsLogicalRadialMaterial(renderer.sharedMaterials))
+                if (renderer == null)
                 {
-                    return false;
+                    reason = "破棄済みのRendererが収集されています";
+                    return true;
                 }
+
+                if (SupportsLogicalRadialMaterial(renderer.sharedMaterials))
+                {
+                    continue;
+                }
+
+                // この経路で必ず隠される対象は、描かれない以上、誤配置しようがない。
+                if (renderer.GetComponentInParent<LogicalTransform>(true) != null)
+                {
+                    continue;
+                }
+
+                reason = $"'{renderer.name}' のマテリアルが高精度オブジェクト相対座標に未対応です";
+                return true;
             }
 
             for (int i = 0; i < s_TerrainTargets.Count; i++)
             {
                 Terrain terrain = s_TerrainTargets[i];
-                if (terrain == null || terrain.materialTemplate == null ||
-                    !terrain.materialTemplate.HasProperty(s_UseObjectRelativeId) ||
-                    !terrain.materialTemplate.HasProperty(s_UseRadialTransformId))
+                if (terrain == null)
                 {
-                    return false;
+                    reason = "破棄済みのTerrainが収集されています";
+                    return true;
                 }
+
+                if (terrain.materialTemplate != null &&
+                    terrain.materialTemplate.HasProperty(s_UseObjectRelativeId) &&
+                    terrain.materialTemplate.HasProperty(s_UseRadialTransformId))
+                {
+                    continue;
+                }
+
+                if (terrain.GetComponentInParent<LogicalTransform>(true) != null)
+                {
+                    continue;
+                }
+
+                reason = $"'{terrain.name}' のTerrainマテリアルが高精度オブジェクト相対座標に未対応です";
+                return true;
             }
 
-            return true;
+            return false;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -1174,9 +1237,15 @@ namespace ScaleSpace.Render
             // 非Radial（恒等ワープ）の通常Scene Viewでも、頂点は論理ピボット相対の
             // 局所座標として描かれる。一方でUnityのCPUカリングは遠方の絶対float Boundsを
             // 見るため、モードを問わず保守的なScene Viewカリングへ統一する。
+            // カメラ追従Bounds（安全域外Rendererのカリング用Bounds）が、論理Scene View広域錐台
+            // （上の`UpdateLogicalSceneViewCulling`）と同じ頂点を共有するための値です。
+            // 論理コンテキストが無ければ0のままで、既存の挙動（カメラ位置そのものが頂点）と
+            // 一致します（TryResolveLogicalSceneViewCullingOffsetのdoc参照）。
+            Vector3 cullingAnchorOffset = Vector3.zero;
             if (logicalContext.IsActive)
             {
                 UpdateLogicalSceneViewCulling(camera, in logicalContext);
+                TryResolveLogicalSceneViewCullingOffset(in logicalContext, out cullingAnchorOffset);
             }
 
             if (s_Dirty)
@@ -2465,8 +2534,87 @@ namespace ScaleSpace.Render
         }
 
         /// <summary>
-        /// カリング行列の上書きを解除し、Unity 標準の挙動へ戻します。
+        /// 論理Scene View広域錐台の頂点を、物理カメラ位置ぶんだけワールド原点側へ引き寄せる
+        /// 平行移動量です。<see cref="Matrix4x4.Translate"/>へそのまま渡します。
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>この平行移動の正しい値は<c>PhysicalPivot - renderPivot</c>です。</b>
+        /// <see cref="SceneViewLogicalRenderContext.TryGetLogicalCameraPosition"/>が返す
+        /// 「実際に描画される論理カメラ位置」は<c>LogicalPivot + (camera.transform.position -
+        /// PhysicalPivot)</c>であり、これをオブジェクトのfloat座標系
+        /// (<c>p = L - CurrentRenderOrigin</c>)で表すと
+        /// <c>C_p = renderPivot + (camPos - PhysicalPivot)</c>になります。
+        /// <c>camera.worldToCameraMatrix</c>は頂点が<c>camPos</c>であることを前提とするため、
+        /// 錐台の頂点をこの論理カメラ位置に一致させるには平行移動として
+        /// <c>PhysicalPivot - renderPivot</c>を渡す必要があります。
+        /// </para>
+        /// <para>
+        /// 以前は<c>-renderPivot</c>（<c>PhysicalPivot==0</c>のときだけ正しい値）を渡しており、
+        /// 通常時（物理ピボットが安全域内で表現できている間）は錐台の頂点が
+        /// <c>camPos + renderPivot</c>にズレていました。これによりカメラを中心とする
+        /// カリング用Bounds（<see cref="LogicalRenderProxyRegistry"/>）の内外判定が視点の
+        /// わずかな回転だけで反転し、対象が一斉に消えていました
+        /// （実機で確認済み。0.5度の回転で12個の球が同時に消える不具合）。
+        /// </para>
+        /// </remarks>
+        internal static bool TryResolveLogicalSceneViewCullingOffset(
+            in SceneViewLogicalRenderContext context, out Vector3 offset)
+        {
+            offset = Vector3.zero;
+            if (!context.IsActive)
+            {
+                return false;
+            }
+
+            // Rendererのfloat Boundsも論理ピボット基準へ平行移動してから判定する。
+            // 頂点シェーダーが描く仮想ローカル空間とカリング空間を一致させ、遠方の
+            // 絶対座標をScene Viewカメラ（物理原点）から直接見て誤除外しないようにする。
+            double3 logicalPivot = new(
+                context.LogicalPivot.Value.X.ToDouble(),
+                context.LogicalPivot.Value.Y.ToDouble(),
+                context.LogicalPivot.Value.Z.ToDouble());
+            double3 renderPivot = logicalPivot - LogicalFloatOriginRebaseSystem.CurrentRenderOrigin;
+            var renderPivotFloat = new Vector3(
+                (float)renderPivot.x, (float)renderPivot.y, (float)renderPivot.z);
+
+            // 定数速度モード（Hit無し時の飛行）は段数に上限が無いため、論理ピボットが
+            // floatの表現範囲（およそ3.4e38）を超えることがあり得る。素通りすると
+            // Matrix4x4.Translateが無限大を含む行列を作り、次のcamera.cullingMatrix代入が
+            // 毎フレーム"Assertion failed on expression: 'IsMatrixValid(matrix)'"を吐き続けたうえ、
+            // 代入に失敗した古い（現在位置を含まない）カリング行列が居座って何も描画されなくなる
+            // （実機で確認済みの不具合。「速度は変わるが視点の位置は変わらない」の症状と一致）。
+            if (!IsFinite(renderPivotFloat))
+            {
+                return false;
+            }
+
+            offset = context.PhysicalPivot - renderPivotFloat;
+            return IsFinite(offset);
+        }
+
+        /// <summary>
+        /// 論理Scene View広域錐台のカリング行列を組み立てます。
+        /// <see cref="TryResolveLogicalSceneViewCullingOffset"/>が失敗する場合（論理ピボットが
+        /// floatの表現範囲を超える等）は構築できず、呼び出し側はfail-openへ倒してください。
+        /// </summary>
+        internal static bool TryBuildLogicalSceneViewCullingMatrix(
+            Camera camera, in SceneViewLogicalRenderContext context, out Matrix4x4 cullingMatrix)
+        {
+            cullingMatrix = default;
+            if (camera == null ||
+                !TryResolveLogicalSceneViewCullingOffset(in context, out Vector3 offset))
+            {
+                return false;
+            }
+
+            Matrix4x4 worldToVirtualScene = Matrix4x4.Translate(offset);
+            cullingMatrix = Matrix4x4.Perspective(
+                179.0f, Mathf.Max(camera.aspect, 0.001f), 0.0001f, 1.0e15f) *
+                camera.worldToCameraMatrix * worldToVirtualScene;
+            return true;
+        }
+
         /// <summary>
         /// 仮想論理Scene Viewでは、CPUがfloat実座標のBoundsを使ってカリングすると
         /// 相対描画後に可視となる対象を落とし得ます。ほぼ全視野・十分なfarを持つ
@@ -2488,20 +2636,12 @@ namespace ScaleSpace.Render
                 return;
             }
 
-            // Rendererのfloat Boundsも論理ピボット基準へ平行移動してから判定する。
-            // 頂点シェーダーが描く仮想ローカル空間とカリング空間を一致させ、遠方の
-            // 絶対座標をScene Viewカメラ（物理原点）から直接見て誤除外しないようにする。
-            double3 logicalPivot = new(
-                context.LogicalPivot.Value.X.ToDouble(),
-                context.LogicalPivot.Value.Y.ToDouble(),
-                context.LogicalPivot.Value.Z.ToDouble());
-            double3 renderPivot = logicalPivot - LogicalFloatOriginRebaseSystem.CurrentRenderOrigin;
-            Matrix4x4 worldToVirtualScene = Matrix4x4.Translate(-new Vector3(
-                (float)renderPivot.x, (float)renderPivot.y, (float)renderPivot.z));
+            if (!TryBuildLogicalSceneViewCullingMatrix(camera, in context, out Matrix4x4 cullingMatrix))
+            {
+                ApplyFailOpenCullingMatrix(camera, null);
+                return;
+            }
 
-            Matrix4x4 cullingMatrix = Matrix4x4.Perspective(
-                179.0f, Mathf.Max(camera.aspect, 0.001f), 0.0001f, 1.0e15f) *
-                camera.worldToCameraMatrix * worldToVirtualScene;
             camera.cullingMatrix = cullingMatrix;
             s_CullingOverridden.Add(camera);
             s_LogicalSceneViewCullingOverridden.Add(camera);

@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.State;
 using ScaleSpace.Render;
 using Unity.Mathematics;
 using UnityEditor;
@@ -162,22 +163,30 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryResolveNativeGizmoPivot_UsesFloatLimitForPivotAndCamera()
         {
-            double3 safeLogical=LogicalFloatOrigin.UnityToLogical(new double3(9990.0,0.0,0.0));
+            // OmniEditorSettings.NavigationCameraPivotFloatLimitから動的に境界値を作る。
+            // OmniEditorSpatialBoundary.FloatLimit（オブジェクトのfinite proxy切替・境界キューブ・
+            // グリッド用）とは別の、この判定専用の閾値であるため、それと混同しないよう
+            // 数値をハードコードせずここから読む。
+            double limit=OmniEditorSettings.instance.NavigationCameraPivotFloatLimit;
+            double margin=Mathf.Max(10.0f,(float)(limit*0.001));
+
+            double3 safeLogical=LogicalFloatOrigin.UnityToLogical(
+                new double3(limit-margin,0.0,0.0));
             LogicalPosition3 safe=CreatePosition(
                 safeLogical.x,safeLogical.y,safeLogical.z);
             Assert.That(
                 SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
                     safe,new Vector3(5.0f,0.0f,0.0f),out Vector3 unityPivot),
                 Is.True);
-            Assert.That(unityPivot.x,Is.EqualTo(9990.0f).Within(0.01f));
+            Assert.That(unityPivot.x,Is.EqualTo((float)(limit-margin)).Within(0.01f));
 
             Assert.That(
                 SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
-                    safe,new Vector3(20.0f,0.0f,0.0f),out Vector3 _),
+                    safe,new Vector3((float)(margin*2.0),0.0f,0.0f),out Vector3 _),
                 Is.False,"ピボットが安全でもカメラ位置がFloatLimit外なら退避が必要です。");
 
             double3 unsafeLogical=LogicalFloatOrigin.UnityToLogical(
-                new double3(10001.0,0.0,0.0));
+                new double3(limit+margin,0.0,0.0));
             LogicalPosition3 unsafePivot=CreatePosition(
                 unsafeLogical.x,unsafeLogical.y,unsafeLogical.z);
             Assert.That(
@@ -199,10 +208,14 @@ namespace Omni.Editor.Manager.Tests
                 "ApplyLogicalViewportPhysicalState",BindingFlags.NonPublic|BindingFlags.Static);
             Assert.That(apply,Is.Not.Null);
 
+            // OmniEditorSettings.NavigationCameraPivotFloatLimitより確実に外側の値を動的に作る
+            // （TryResolveNativeGizmoPivot_UsesFloatLimitForPivotAndCameraと同じ理由）。
+            double outsideLimit=OmniEditorSettings.instance.NavigationCameraPivotFloatLimit*2.0;
+
             m_SceneView.drawGizmos=true;
             m_SecondSceneView.drawGizmos=true;
             SetLogicalPivotViaReflection(
-                m_SceneView,CreatePositionFromUnity(20000.0,0.0,0.0));
+                m_SceneView,CreatePositionFromUnity(outsideLimit,0.0,0.0));
             SetLogicalPivotViaReflection(
                 m_SecondSceneView,CreatePositionFromUnity(10.0,0.0,0.0));
             apply.Invoke(null,new[]{m_SceneView,firstState,(object)Vector3.zero});
@@ -215,6 +228,179 @@ namespace Omni.Editor.Manager.Tests
                 m_SceneView,CreatePositionFromUnity(10.0,0.0,0.0));
             apply.Invoke(null,new[]{m_SceneView,firstState,(object)Vector3.zero});
             Assert.That(m_SceneView.drawGizmos,Is.True);
+        }
+
+        [Test]
+        public void PinnedPivot_DoesNotFeedAbsoluteCoordinatesIntoTheLogicalPivot()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+            object state=GetViewportStateViaReflection(m_SceneView);
+
+            MethodInfo apply=typeof(SceneViewLogicalViewportController).GetMethod(
+                "ApplyLogicalViewportPhysicalState",BindingFlags.NonPublic|BindingFlags.Static);
+            Assert.That(apply,Is.Not.Null);
+
+            // 表現できない位置へ置いて、原点ピン留めを起こす。
+            double outsideLimit=
+                OmniEditorSettings.instance.NavigationCameraPivotFloatLimit*2.0;
+            SetLogicalPivotViaReflection(
+                m_SceneView,CreatePositionFromUnity(outsideLimit,0.0,0.0));
+            apply.Invoke(null,new[]{m_SceneView,state,(object)Vector3.zero});
+
+            FieldInfo pinnedField=state.GetType().GetField(
+                "PivotPinned",BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Public);
+            Assert.That(pinnedField,Is.Not.Null);
+            Assert.That(
+                (bool)pinnedField.GetValue(state),Is.True,
+                "表現できない位置ではピン留めされているはずです。");
+
+            FieldInfo lastPivotField=state.GetType().GetField(
+                "LastUnityPivot",BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Public);
+            Assert.That(lastPivotField,Is.Not.Null);
+            Assert.That(
+                (Vector3)lastPivotField.GetValue(state),Is.EqualTo(Vector3.zero),
+                "ピン留めはLastUnityPivotも0にします。これが次フレームの差分の嘘の基準になります。");
+
+            // ここが本題。Unityは次フレームでsceneView.pivotを0でない値へ書き戻す
+            // （FPS Lookはカメラ位置を固定したままピボットを動かすため）。その状態で
+            // 差分吸収が走っても、正本を動かしてはいけない。
+            FieldInfo pivotField=state.GetType().GetField(
+                "LogicalPivot",BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Public);
+            Assert.That(pivotField,Is.Not.Null);
+            var before=(LogicalPosition3)pivotField.GetValue(state);
+
+            m_SceneView.pivot=new Vector3(1234567.0f,-891011.0f,121314.0f);
+            InvokeOnSceneGui(m_SceneView);
+
+            var after=(LogicalPosition3)pivotField.GetValue(state);
+            Assert.That(
+                after.Value.X.ToDouble(),Is.EqualTo(before.Value.X.ToDouble()).Within(1e-6),
+                "ピン留め明けのpivotは差分ではなく絶対座標です。正本へ加算してはいけません。");
+            Assert.That(
+                after.Value.Y.ToDouble(),Is.EqualTo(before.Value.Y.ToDouble()).Within(1e-6));
+            Assert.That(
+                after.Value.Z.ToDouble(),Is.EqualTo(before.Value.Z.ToDouble()).Within(1e-6));
+        }
+
+        [Test]
+        public void PivotPinned_ResetsInNonVirtualViewportBranch()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+            object state=GetViewportStateViaReflection(m_SceneView);
+
+            MethodInfo apply=typeof(SceneViewLogicalViewportController).GetMethod(
+                "ApplyLogicalViewportPhysicalState",BindingFlags.NonPublic|BindingFlags.Static);
+            Assert.That(apply,Is.Not.Null);
+
+            FieldInfo pinnedField=state.GetType().GetField(
+                "PivotPinned",BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Public);
+            Assert.That(pinnedField,Is.Not.Null);
+
+            // 表現できない位置へ置いて、原点ピン留めを起こす（既存テストと同じ手順）。
+            double outsideLimit=OmniEditorSettings.instance.NavigationCameraPivotFloatLimit*2.0;
+            SetLogicalPivotViaReflection(
+                m_SceneView,CreatePositionFromUnity(outsideLimit,0.0,0.0));
+            apply.Invoke(null,new[]{m_SceneView,state,(object)Vector3.zero});
+            Assert.That(
+                (bool)pinnedField.GetValue(state),Is.True,
+                "前提: 表現できない位置ではピン留めされているはずです。");
+
+            // 非仮想ビューポート（Unity標準Scene Viewモード）へ切り替える。この分岐は
+            // sceneView.pivotを一切書き換えないため、ピン留めという概念自体が存在しない。
+            OmniViewState viewState=OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            viewState.SceneViewMode=SceneViewWarpMode.Unity;
+
+            // ネイティブ飛行（Unity標準RMB+WASD）が実際にpivotを動かした状況を模す。
+            m_SceneView.pivot=new Vector3(10f,20f,30f);
+            InvokeOnSceneGui(m_SceneView);
+
+            Assert.That(
+                (bool)pinnedField.GetValue(state),Is.False,
+                "非仮想ビューポート分岐を通ったら、PivotPinnedは必ず下ろされていなければなりません。" +
+                "ここが下りないと、以後の正本更新が凍結されたまま蓄積され、仮想ビューポートへ" +
+                "戻った瞬間に古い位置へスナップバックします（実機で確認済みの不具合）。");
+        }
+
+        [Test]
+        public void TryMoveLogicalCamera_UpdatesLogicalPivotInBothViewportModes()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+            object state = GetViewportStateViaReflection(m_SceneView);
+
+            // TryGetLogicalCameraPositionはsceneView.camera.transform.positionを読みますが、
+            // これはUnityの実描画サイクル（SetupCamera）でしかpivotから再計算されず、
+            // ヘッドレスなEditModeテストでは更新されません。そのため往復の検証は
+            // 正本(state.LogicalPivot)を直接リフレクションで読むことで行います。
+            FieldInfo pivotField = state.GetType().GetField(
+                "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            Assert.That(pivotField, Is.Not.Null);
+
+            // cameraDistanceを0でない値にする。0だと今回直した非対称
+            // （書き込みがcameraDistanceぶんのオフセットを含む）が見た目上そろってしまい、
+            // 回帰があっても素通りしてしまう。
+            m_SceneView.size = 10f;
+            Assert.That(m_SceneView.cameraDistance, Is.GreaterThan(0f));
+
+            Quaternion rotation = Quaternion.Euler(10f, 20f, 0f);
+            Vector3 pivotOffset = rotation * new Vector3(0f, 0f, m_SceneView.cameraDistance);
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+
+            {
+                //仮想ビューポート有効（対数Scene View）時。
+                viewState.SceneViewMode = SceneViewWarpMode.Radial;
+                var requested = new double3(123.0, 45.0, -67.0);
+
+                Assert.That(
+                    SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        m_SceneView, requested, rotation),
+                    Is.True);
+
+                var pivot = (LogicalPosition3)pivotField.GetValue(state);
+                Assert.That(
+                    pivot.Value.X.ToDouble(), Is.EqualTo(requested.x + pivotOffset.x).Within(1e-2));
+                Assert.That(
+                    pivot.Value.Y.ToDouble(), Is.EqualTo(requested.y + pivotOffset.y).Within(1e-2));
+                Assert.That(
+                    pivot.Value.Z.ToDouble(), Is.EqualTo(requested.z + pivotOffset.z).Within(1e-2));
+            }
+            {
+                //非仮想ビューポート（Unity標準Scene Viewモード）時。
+                //以前はこちらだけstate.LogicalPivotを更新し忘れており、入力した位置が
+                //どんな値でも正本へ反映されなかった（実機で確認済みの不具合。
+                //Omniオーバーレイの位置入力欄が常に元の値へ戻って見える原因だった）。
+                viewState.SceneViewMode = SceneViewWarpMode.Unity;
+                var requested = new double3(200.0, -30.0, 400.0);
+
+                Assert.That(
+                    SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        m_SceneView, requested, rotation),
+                    Is.True);
+
+                var pivot = (LogicalPosition3)pivotField.GetValue(state);
+                Assert.That(
+                    pivot.Value.X.ToDouble(), Is.EqualTo(requested.x + pivotOffset.x).Within(1e-2));
+                Assert.That(
+                    pivot.Value.Y.ToDouble(), Is.EqualTo(requested.y + pivotOffset.y).Within(1e-2));
+                Assert.That(
+                    pivot.Value.Z.ToDouble(), Is.EqualTo(requested.z + pivotOffset.z).Within(1e-2));
+            }
+        }
+
+        /// <summary>
+        /// <c>OnSceneGui</c>をリフレクションで1回呼びます。差分吸収はここにしかありません。
+        /// </summary>
+        private static void InvokeOnSceneGui(SceneView sceneView)
+        {
+            MethodInfo onSceneGui=typeof(SceneViewLogicalViewportController).GetMethod(
+                "OnSceneGui",BindingFlags.NonPublic|BindingFlags.Static);
+            Assert.That(onSceneGui,Is.Not.Null);
+            onSceneGui.Invoke(null,new object[]{sceneView});
         }
 
         private void CreateHiddenSceneView()

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
@@ -66,15 +67,6 @@ namespace Omni.Editor.SceneViewNavigation
         private const double MaximumFrameDeltaSeconds = 0.25;
 
         private static readonly Dictionary<EntityId, FlightAnchor> s_Anchors = new();
-
-        /// <summary>
-        /// 現在押されている速度変更キーです。オートリピートで多段進むのを防ぎます。
-        /// </summary>
-        /// <remarks>
-        /// Scene View 単位ではなく静的に持ちます。物理的なキーボードは1つしかなく、
-        /// 押下状態はビューごとに分かれないためです。
-        /// </remarks>
-        private static KeyCode s_SpeedKeyHeld = KeyCode.None;
 
         static OmniNavigationDriver()
         {
@@ -198,64 +190,70 @@ namespace Omni.Editor.SceneViewNavigation
         private const double ReanchorGrowthFactor = 1.5;
 
         /// <summary>
-        /// Z / C による速度倍率の段送りを処理します。
+        /// ホイールによる速度倍率の段送りを処理します。
         /// </summary>
         /// <remarks>
         /// <para>
-        /// <b>Z / C は<c>Event</c>に届きます。</b>WASD と違いショートカットに割り当てられて
-        /// いないためです（WASD が届かない理由は<see cref="OmniSceneNavigationInputBridge"/>の
-        /// doc を参照）。届かない環境では倍率が変わらないだけで、他の挙動は壊れません。
+        /// <b>以前はZ / Cキーでしたが、ホイールへ統一しました。</b>Z / Cは
+        /// イベントを消費しない実装だったため、それらのキーへ別のショートカット
+        /// （Pivot / Local切り替え等）を割り当てているユーザー環境では、押すたびに
+        /// 両方の副作用が同時に起きる衝突が実機で報告されました。ホイールなら
+        /// そうした汎用ショートカットと衝突しません。
         /// </para>
         /// <para>
-        /// <b>KeyDown だけを見て、1回につき1段だけ進めます。</b>OS のオートリピートは
-        /// <c>KeyDown</c> を連続で送ってくるので、押しっぱなしで倍率が走り続けないよう
-        /// <c>Event.current.keyCode</c> の立ち上がりを自前で覚えます。
+        /// <b>イベントを消費します（<c>Use()</c>します）。</b>Z / Cとは逆の判断です。
+        /// Unity標準のホイール処理（<c>SceneViewMotion.HandleScrollWheel</c>）は飛行中の
+        /// カメラ速度を変更するだけで、その値は<see cref="OmniNativeFlySuppressor.Suppress"/>が
+        /// 毎フレーム打ち消しているため、横取りしても既存操作を壊しません。
         /// </para>
         /// <para>
-        /// <b>イベントは消費しません（<c>Use()</c>しません）。</b>Z / C に別のショートカットが
-        /// 割り当てられている可能性があり、こちらが横取りすると既存の操作を壊します。
-        /// 速度倍率は表示だけの副作用なので、共存させる方が安全です。
+        /// <b>端数を<see cref="OmniNavigationState.ScrollAccumulator"/>へ蓄積します。</b>
+        /// マウスホイールは1ノッチが<c>delta.y</c>で複数単位（既定の閾値は
+        /// <see cref="OmniEditorSettings.NavigationScrollStepThreshold"/>）にまたがることが多く、
+        /// トラックパッド等は連続値を送ってくるため、閾値を跨いだ分だけ1段ずつ進めます。
+        /// </para>
+        /// <para>
+        /// <b>符号は<c>OrthoSceneViewDriver.HandleScrollWheel</c>の規約に倣います。</b>
+        /// 上スクロール（<c>delta.y&lt;0</c>）を「前進・加速」に対応させています。
+        /// </para>
+        /// <para>
+        /// <b>1回のイベントで進む段数には上限があります</b>
+        /// （<see cref="OmniEditorSettings.NavigationScrollStepMaxPerEvent"/>）。
+        /// マウスホイールの高速スピンやOS側のホイール加速で<c>delta.y</c>が大きくまとまって
+        /// 届くことがあり、上限が無いと1フレームで数十段進んでしまいます。定数速度モードは
+        /// 段数の指数で速度が決まるため、数十段の跳躍は1フレームの移動量が安全域を瞬時に
+        /// 超える桁になり、物理ピボットが原点へピン留めされたまま戻らなくなります
+        /// （実機で確認済みの不具合）。上限に達した分の端数は次のイベントへ持ち越さず捨てます
+        /// （持ち越すと「速く回した分だけ後から遅れて反映される」という別の混乱を生むため）。
+        /// 段数そのものへの上限ではなく、1回の入力イベントで進む量だけの制約です。
+        /// ホイールを繰り返し回せば段数はどこまでも上げられます（§18の仕様どおり）。
         /// </para>
         /// </remarks>
         private static void UpdateSpeedStep(
             OmniNavigationState navigation, Event current, EventType type)
         {
-            if (current == null)
+            if (current == null || type != EventType.ScrollWheel)
             {
                 return;
             }
 
-            if (type == EventType.KeyUp)
+            current.Use();
+
+            double threshold = OmniEditorSettings.instance.NavigationScrollStepThreshold;
+            double ratio = OmniEditorSettings.instance.NavigationSpeedStepRatio;
+            int maxStepsPerEvent = OmniEditorSettings.instance.NavigationScrollStepMaxPerEvent;
+
+            int steps = OmniNavigationMath.ResolveScrollSteps(
+                navigation.ScrollAccumulator - current.delta.y,
+                threshold, maxStepsPerEvent, out double remaining);
+            navigation.ScrollAccumulator = remaining;
+
+            bool faster = steps > 0;
+            bool slower = steps < 0;
+            for (int i = 0; i < Math.Abs(steps); i++)
             {
-                if (current.keyCode == KeyCode.C || current.keyCode == KeyCode.Z)
-                {
-                    s_SpeedKeyHeld = KeyCode.None;
-                }
-
-                return;
+                navigation.AdvanceSpeedStep(faster, slower, ratio);
             }
-
-            if (type != EventType.KeyDown)
-            {
-                return;
-            }
-
-            KeyCode key = current.keyCode;
-            if (key != KeyCode.C && key != KeyCode.Z)
-            {
-                return;
-            }
-
-            // オートリピートで同じキーが連続して届いても、離すまでは1段のままにします。
-            if (s_SpeedKeyHeld == key)
-            {
-                return;
-            }
-
-            s_SpeedKeyHeld = key;
-            navigation.AdvanceSpeedStep(
-                key == KeyCode.C, key == KeyCode.Z,
-                OmniEditorSettings.instance.NavigationSpeedStepRatio);
         }
 
         /// <summary>
@@ -297,7 +295,6 @@ namespace Omni.Editor.SceneViewNavigation
             // 抑止を掛けた当人が必ず戻します。OmniNavigationLifecycleのdocが明記するとおり、
             // 掴む側と離す側を別クラスへ分けると片方だけ呼ばれる経路が生まれます。
             OmniNativeFlySuppressor.Restore(sceneView);
-            s_SpeedKeyHeld = KeyCode.None;
             navigation.EndFly();
             s_Anchors.Remove(sceneView.GetEntityId());
         }
@@ -384,6 +381,22 @@ namespace Omni.Editor.SceneViewNavigation
             double3 worldDirection = new double3(
                 worldDirectionUnity.x, worldDirectionUnity.y, worldDirectionUnity.z);
 
+            if (navigation.HasCentreHit)
+            {
+                return TryComputeCurrentBasedTranslation(navigation, worldDirection, out translation);
+            }
+
+            return TryComputeConstantSpeedTranslation(navigation, worldDirection, out translation);
+        }
+
+        /// <summary>
+        /// 画面中央RayがHitしているときの並進です。Current（表面距離）基準で、従来どおりです。
+        /// </summary>
+        private static bool TryComputeCurrentBasedTranslation(
+            OmniNavigationState navigation, in double3 worldDirection, out double3 translation)
+        {
+            translation = double3.zero;
+
             OmniEditorSettings settings = OmniEditorSettings.instance;
             double speedMultiplier = navigation.ResolveSpeedMultiplier(settings.NavigationSpeedStepRatio);
             double speedRatio = ResolveEffectiveSpeedRatio(navigation, settings);
@@ -401,12 +414,98 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
+        /// 画面中央RayがHitしていないときの並進です。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 見ている対象が無いため、Current・接近アンカー・<see cref="ResolveEffectiveSpeedRatio"/>は
+        /// 一切参照しません。代わりにホイール段数から求めた目標速度
+        /// （<see cref="OmniEditorSettings.NavigationConstantSpeedBase"/>×倍率）へ、
+        /// <see cref="OmniNavigationMath.TryResolveRampedSpeed"/>で対数補間しながら近づけます。
+        /// </para>
+        /// <para>
+        /// <b><see cref="OmniNavigationMath.TryResolveRampedSpeed"/>は単発の補間関数です。</b>
+        /// 引数の<c>deltaTime</c>は「ランプ開始からの累積経過時間」であり、毎フレームの結果を
+        /// 次フレームの入力へ使い回す再帰関数ではありません（そう呼ぶと対数誤差が指数関数的に
+        /// 減衰するだけになり、開始値と目標の比が大きいほど収束に際限なく時間がかかる不具合に
+        /// なります。実機で「何もない方向へ動かそうとすると1cm/secに張り付く」として確認済み）。
+        /// 開始値(<see cref="OmniNavigationState.RampStartSpeed"/>)と経過時間
+        /// (<see cref="OmniNavigationState.RampElapsedSeconds"/>)を状態へ固定し、毎回この2つと
+        /// 目標値から単発で解決し直します。
+        /// </para>
+        /// <para>
+        /// <b>新しいランプの開始条件は2つ。</b>目標速度が前フレームから変わった（ホイールで
+        /// 段数を変えた）、またはまだランプしていない（<see cref="OmniNavigationState.RampedConstantSpeed"/>
+        /// が0）。前者は現在のランプ済み速度から、後者は直前の実速度
+        /// （<see cref="OmniNavigationState.LastAppliedSpeed"/>）から繋げます。どちらも無ければ
+        /// 目標速度へ直接合わせます（繋げる先が無いため）。
+        /// </para>
+        /// </remarks>
+        private static bool TryComputeConstantSpeedTranslation(
+            OmniNavigationState navigation, in double3 worldDirection, out double3 translation)
+        {
+            translation = double3.zero;
+
+            OmniEditorSettings settings = OmniEditorSettings.instance;
+            double multiplier = navigation.ResolveSpeedMultiplier(settings.NavigationSpeedStepRatio);
+            double targetSpeed = settings.NavigationConstantSpeedBase * multiplier;
+            if (!double.IsFinite(targetSpeed) || targetSpeed <= 0.0)
+            {
+                return false;
+            }
+
+            double startSpeed = navigation.RampStartSpeed;
+            double elapsedSeconds = navigation.RampElapsedSeconds;
+            bool isNewRamp = navigation.RampedConstantSpeed <= 0.0 ||
+                targetSpeed != navigation.RampTargetSpeed;
+            if (isNewRamp)
+            {
+                if (navigation.RampedConstantSpeed > 0.0)
+                {
+                    startSpeed = navigation.RampedConstantSpeed;
+                }
+                else if (navigation.LastAppliedSpeed > 0.0)
+                {
+                    startSpeed = navigation.LastAppliedSpeed;
+                }
+                else
+                {
+                    startSpeed = targetSpeed;
+                }
+
+                elapsedSeconds = 0.0;
+            }
+
+            elapsedSeconds += navigation.FrameDeltaTime;
+
+            if (!OmniNavigationMath.TryResolveRampedSpeed(
+                    startSpeed, targetSpeed, settings.NavigationConstantSpeedRampSeconds,
+                    elapsedSeconds, out double rampedSpeed))
+            {
+                rampedSpeed = targetSpeed;
+            }
+
+            navigation.SetRampState(startSpeed, elapsedSeconds, targetSpeed);
+            navigation.SetRampedConstantSpeed(rampedSpeed);
+
+            if (!OmniNavigationMath.TryResolveScaledDirection(
+                    worldDirection, double3.zero, false,
+                    rampedSpeed, rampedSpeed, out double3 scaledDirection))
+            {
+                return false;
+            }
+
+            return OmniNavigationMath.TryResolveFrameTranslation(
+                scaledDirection, 1.0, 1.0, 1.0, navigation.FrameDeltaTime, out translation);
+        }
+
+        /// <summary>
         /// 速度式の比率項を求めます。接近アンカーが有効ならそこから逆算した係数を、
         /// 無ければ固定の<see cref="OmniEditorSettings.NavigationSpeedRatio"/>を使います。
         /// </summary>
         /// <remarks>
-        /// Z/Cの倍率（<see cref="OmniNavigationState.ResolveSpeedMultiplier"/>）はどちらの場合も
-        /// 別途そのまま乗算されるため、自動計算された基準速度に対する追加の手動調整として
+        /// ホイールの倍率（<see cref="OmniNavigationState.ResolveSpeedMultiplier"/>）はどちらの
+        /// 場合も別途そのまま乗算されるため、自動計算された基準速度に対する追加の手動調整として
         /// 引き続き機能します。
         /// </remarks>
         private static double ResolveEffectiveSpeedRatio(
@@ -427,7 +526,6 @@ namespace Omni.Editor.SceneViewNavigation
         private static void Dispose()
         {
             OmniNativeFlySuppressor.RestoreAll();
-            s_SpeedKeyHeld = KeyCode.None;
             s_Anchors.Clear();
         }
     }

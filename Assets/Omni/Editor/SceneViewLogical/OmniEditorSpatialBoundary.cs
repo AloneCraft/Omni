@@ -444,7 +444,7 @@ namespace Omni.Editor.SceneViewLogical
             // フラグメントでワープ後深度をSV_Depthへ出し、GPUの深度テストにper-pixelで
             // 前後関係を解かせます（DrawBoundaryCubeFacesのdoc参照）。Handles.BeginGUI()配下は
             // 2D画面座標を前提とする特別な解釈なので、その外側で呼ぶ必要があります。
-            DrawBoundaryCubeFaces(sceneView, state, radial, curve);
+            DrawBoundaryCubeFaces(sceneView, state, radial, curve, in radialCameraPosition);
 
             Handles.BeginGUI();
             try
@@ -1525,7 +1525,8 @@ namespace Omni.Editor.SceneViewLogical
         /// </para>
         /// </remarks>
         private static void DrawBoundaryCubeFaces(
-            SceneView sceneView, OmniViewState state, bool radial, in RadialSettings curve)
+            SceneView sceneView, OmniViewState state, bool radial, in RadialSettings curve,
+            in LogicalPosition3 radialCameraPosition)
         {
             Material material = GetBoundaryFaceMaterial();
             Mesh mesh = GetBoundaryFaceMesh();
@@ -1538,7 +1539,18 @@ namespace Omni.Editor.SceneViewLogical
             // RadialGlobalEditorAnchorをカメラ位置へ置くSelfCentered経路のため）。
             // 標準モードは恒等センチネルを渡してワープ無し＝素の実距離の深度にします。
             Camera camera = sceneView.camera;
-            material.SetVector(BoundaryWarpCamPosId, camera.transform.position);
+
+            // ピン留め中も正しい位置に描けるようにする理由はResolveTrueBoundaryCameraPositionの
+            // doc参照。Matrix4x4.TRS(...).inverseで真の位置基準のworldToCameraを組み直す形は
+            // RadialObserverCulling.BuildBoxCullingMatrixと同じ（前方=-Zへの反転が必要な理由も
+            // 同メソッドのコメント参照）。
+            Vector3 truePosition = ResolveTrueBoundaryCameraPosition(camera, radial, in radialCameraPosition);
+
+            Matrix4x4 worldToCamera =
+                Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
+                Matrix4x4.TRS(truePosition, camera.transform.rotation, Vector3.one).inverse;
+
+            material.SetVector(BoundaryWarpCamPosId, truePosition);
             material.SetFloat(BoundaryWarpSId, (float)curve.RadialScale);
             material.SetFloat(BoundaryWarpModeId, radial ? (float)(int)curve.Mode : IdentityWarpMode);
             material.SetFloat(BoundaryWarpLinearRId, (float)curve.LinearRadius);
@@ -1557,7 +1569,7 @@ namespace Omni.Editor.SceneViewLogical
             material.SetMatrix(
                 BoundaryDepthVPId,
                 GL.GetGPUProjectionMatrix(camera.projectionMatrix, SystemInfo.graphicsUVStartsAtTop) *
-                camera.worldToCameraMatrix);
+                worldToCamera);
 
             // 立方体の隅はカメラから最大 √3×10000m ≈ 17.3km 離れるため、標準Scene Viewの
             // far clip（10000m）のままでは角から順に頂点段のクリップで欠け、立方体の外へ出ると
@@ -1577,8 +1589,9 @@ namespace Omni.Editor.SceneViewLogical
             // 縦方向にズレて見える不具合になっていました（実機で確認済み）。
             material.SetMatrix(
                 BoundaryClipVPId,
-                GL.GetGPUProjectionMatrix(CreateBoundaryFaceProjection(camera), SystemInfo.graphicsUVStartsAtTop) *
-                camera.worldToCameraMatrix);
+                GL.GetGPUProjectionMatrix(
+                    CreateBoundaryFaceProjection(camera, truePosition), SystemInfo.graphicsUVStartsAtTop) *
+                worldToCamera);
 
             for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
             {
@@ -1596,6 +1609,45 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
+        /// 境界キューブ描画で使う「真の」カメラ位置を求めます。
+        /// </summary>
+        /// <remarks>
+        /// 物理ピボットが原点付近へピン留めされている間、<c>camera.transform.position</c>は
+        /// 実際の論理位置と無関係な仮の値になります。境界キューブは絶対原点±安全域に固定された
+        /// 頂点で描くため、これをそのまま使うと「安全域の外にいるのに、境界キューブは常に
+        /// カメラのすぐ近くにある」ように描かれます（安全域の外にいるのに安全域の内側が
+        /// 表示される不具合。実機で確認済み）。グリッド・ラベル描画
+        /// (<see cref="TryTransformCameraRelativePoint"/>)が既にそうしているのと同じく、
+        /// 固定小数点の正本(<paramref name="radialCameraPosition"/>、呼び出し元で解決済み)から
+        /// 導出した値を優先する。標準モード、または値がfloatで表現できない場合は
+        /// <c>camera.transform.position</c>へフォールバックする（後者は安全側の妥協であり、
+        /// 表現できないほど遠い位置では境界キューブの正確さより例外を出さないことを優先する）。
+        /// </remarks>
+        internal static Vector3 ResolveTrueBoundaryCameraPosition(
+            Camera camera, bool radial, in LogicalPosition3 radialCameraPosition)
+        {
+            Vector3 truePosition = camera.transform.position;
+            if (!radial)
+            {
+                return truePosition;
+            }
+
+            double3 renderRelative = new double3(
+                radialCameraPosition.Value.X.ToDouble(),
+                radialCameraPosition.Value.Y.ToDouble(),
+                radialCameraPosition.Value.Z.ToDouble()) -
+                LogicalFloatOriginRebaseSystem.CurrentRenderOrigin;
+            var candidate = new Vector3(
+                (float)renderRelative.x, (float)renderRelative.y, (float)renderRelative.z);
+            if (IsFinite(candidate))
+            {
+                truePosition = candidate;
+            }
+
+            return truePosition;
+        }
+
+        /// <summary>
         /// 境界キューブの面を欠けさせないよう、far平面だけを立方体の最遠隅より外へ伸ばした
         /// 投影行列を返します。既に足りていればカメラの投影行列をそのまま返します。
         /// </summary>
@@ -1607,11 +1659,11 @@ namespace Omni.Editor.SceneViewLogical
         /// <c>m22=-(f+n)/(f-n)</c>・<c>m23=-2fn/(f-n)</c>、平行投影なら
         /// <c>m22=-2/(f-n)</c>・<c>m23=-(f+n)/(f-n)</c>がfar/nearを決めます。
         /// </remarks>
-        private static Matrix4x4 CreateBoundaryFaceProjection(Camera camera)
+        private static Matrix4x4 CreateBoundaryFaceProjection(Camera camera, Vector3 truePosition)
         {
             Matrix4x4 projection = camera.projectionMatrix;
             float near = camera.nearClipPlane;
-            float far = GetRequiredBoundaryFarClip(camera);
+            float far = GetRequiredBoundaryFarClip(camera, truePosition);
             if (!float.IsFinite(far) || far <= camera.farClipPlane || far <= near)
             {
                 return projection;
@@ -1631,16 +1683,18 @@ namespace Omni.Editor.SceneViewLogical
             return projection;
         }
 
-        /// <summary>カメラから境界キューブの最も遠い隅までの距離に余裕を足して返します。</summary>
-        private static float GetRequiredBoundaryFarClip(Camera camera)
+        /// <summary>
+        /// 真のカメラ位置(<paramref name="truePosition"/>、ピン留めの影響を受けない)から
+        /// 境界キューブの最も遠い隅までの距離に余裕を足して返します。
+        /// </summary>
+        private static float GetRequiredBoundaryFarClip(Camera camera, Vector3 truePosition)
         {
             FillBoundaryCorners(BoundaryCornerBuffer);
-            Vector3 cameraPosition = camera.transform.position;
             float maximumDistance = 0.0f;
             for (int i = 0; i < BoundaryCornerBuffer.Length; i++)
             {
                 maximumDistance = Mathf.Max(
-                    maximumDistance, Vector3.Distance(cameraPosition, BoundaryCornerBuffer[i]));
+                    maximumDistance, Vector3.Distance(truePosition, BoundaryCornerBuffer[i]));
             }
 
             return (maximumDistance * 1.01f) + camera.nearClipPlane;

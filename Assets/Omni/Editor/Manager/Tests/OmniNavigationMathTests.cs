@@ -356,6 +356,61 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ResolveScrollSteps()
+        {
+            {
+                //閾値未満は0段、蓄積値もそのまま
+                int steps=OmniNavigationMath.ResolveScrollSteps(2.9,3.0,3,out double remaining);
+                Assert.That(steps,Is.EqualTo(0));
+                Assert.That(remaining,Is.EqualTo(2.9));
+            }
+            {
+                //閾値をちょうど1回分だけ跨いだら1段、端数は残す
+                int steps=OmniNavigationMath.ResolveScrollSteps(4.0,3.0,3,out double remaining);
+                Assert.That(steps,Is.EqualTo(1));
+                Assert.That(remaining,Is.EqualTo(1.0).Within(1e-9));
+            }
+            {
+                //マイナス方向も対称に扱う
+                int steps=OmniNavigationMath.ResolveScrollSteps(-4.0,3.0,3,out double remaining);
+                Assert.That(steps,Is.EqualTo(-1));
+                Assert.That(remaining,Is.EqualTo(-1.0).Within(1e-9));
+            }
+            {
+                //上限に達しない範囲では、跨いだ回数ぶんそのまま進む
+                int steps=OmniNavigationMath.ResolveScrollSteps(7.0,3.0,3,out double remaining);
+                Assert.That(steps,Is.EqualTo(2));
+                Assert.That(remaining,Is.EqualTo(1.0).Within(1e-9));
+            }
+            {
+                //高速スピンで閾値の何十倍もの蓄積値が来ても、1イベントで進む段数は上限で頭打ち。
+                //端数は次のイベントへ持ち越さず0にする（実機で確認済みの暴走の再発防止）。
+                int steps=OmniNavigationMath.ResolveScrollSteps(180.0,3.0,3,out double remaining);
+                Assert.That(steps,Is.EqualTo(3));
+                Assert.That(remaining,Is.EqualTo(0.0));
+            }
+            {
+                //ちょうど上限段数ぶんだけ来た場合も、端数(0)はそのまま
+                int steps=OmniNavigationMath.ResolveScrollSteps(9.0,3.0,3,out double remaining);
+                Assert.That(steps,Is.EqualTo(3));
+                Assert.That(remaining,Is.EqualTo(0.0));
+            }
+            {
+                //非正・非有限の閾値や上限は0段を返し、蓄積値も変えない
+                Assert.That(
+                    OmniNavigationMath.ResolveScrollSteps(10.0,0.0,3,out double r1),Is.EqualTo(0));
+                Assert.That(r1,Is.EqualTo(10.0));
+                Assert.That(
+                    OmniNavigationMath.ResolveScrollSteps(10.0,3.0,0,out double r2),Is.EqualTo(0));
+                Assert.That(r2,Is.EqualTo(10.0));
+                Assert.That(
+                    OmniNavigationMath.ResolveScrollSteps(
+                        double.NaN,3.0,3,out double r3),Is.EqualTo(0));
+                Assert.That(r3,Is.EqualTo(double.NaN));
+            }
+        }
+
+        [Test]
         public void ResolveLocalMoveDirection()
         {
             {
@@ -597,6 +652,89 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(
                     OmniNavigationMath.TryResolveApproachRate(
                         double.PositiveInfinity,1.0,10.0,out double _),
+                    Is.False);
+            }
+        }
+
+        [Test]
+        public void TryResolveRampedSpeed()
+        {
+            {
+                //rampSeconds経過でちょうど目標速度へ到達する
+                bool ok=OmniNavigationMath.TryResolveRampedSpeed(
+                    1.0,100.0,2.0,2.0,out double rampedSpeed);
+
+                Assert.That(ok,Is.True);
+                Assert.That(rampedSpeed,Is.EqualTo(100.0).Within(1e-9));
+            }
+
+            {
+                //目標が現在値より大きい（加速）・小さい（減速）のどちらも同じ式で扱える
+                bool okUp=OmniNavigationMath.TryResolveRampedSpeed(
+                    1.0,100.0,10.0,5.0,out double rampedUp);
+                bool okDown=OmniNavigationMath.TryResolveRampedSpeed(
+                    100.0,1.0,10.0,5.0,out double rampedDown);
+
+                Assert.That(okUp,Is.True);
+                Assert.That(okDown,Is.True);
+                //半分の時間なので、対数中間（幾何平均）まで進む
+                Assert.That(rampedUp,Is.EqualTo(10.0).Within(1e-6));
+                Assert.That(rampedDown,Is.EqualTo(10.0).Within(1e-6));
+            }
+
+            {
+                //現在値と目標値が同じ、または経過時間0では変化しない
+                bool okSame=OmniNavigationMath.TryResolveRampedSpeed(
+                    5.0,5.0,2.0,1.0,out double rampedSame);
+                bool okNoTime=OmniNavigationMath.TryResolveRampedSpeed(
+                    5.0,50.0,2.0,0.0,out double rampedNoTime);
+
+                Assert.That(okSame,Is.True);
+                Assert.That(rampedSame,Is.EqualTo(5.0).Within(1e-9));
+                Assert.That(okNoTime,Is.True);
+                Assert.That(rampedNoTime,Is.EqualTo(5.0).Within(1e-9));
+            }
+
+            {
+                //経過時間がrampSecondsを超えても目標を通り過ぎず、目標値そのものを返す
+                bool ok=OmniNavigationMath.TryResolveRampedSpeed(
+                    1.0,10.0,2.0,100.0,out double rampedSpeed);
+
+                Assert.That(ok,Is.True);
+                Assert.That(rampedSpeed,Is.EqualTo(10.0).Within(1e-9));
+            }
+
+            {
+                //非正・非有限の入力は失敗し、currentSpeedをそのまま返す
+                Assert.That(
+                    OmniNavigationMath.TryResolveRampedSpeed(
+                        0.0,10.0,2.0,1.0,out double rampedZero),
+                    Is.False);
+                Assert.That(rampedZero,Is.EqualTo(0.0));
+
+                Assert.That(
+                    OmniNavigationMath.TryResolveRampedSpeed(
+                        -1.0,10.0,2.0,1.0,out double _),
+                    Is.False);
+                Assert.That(
+                    OmniNavigationMath.TryResolveRampedSpeed(
+                        1.0,0.0,2.0,1.0,out double _),
+                    Is.False);
+                Assert.That(
+                    OmniNavigationMath.TryResolveRampedSpeed(
+                        1.0,10.0,0.0,1.0,out double _),
+                    Is.False);
+                Assert.That(
+                    OmniNavigationMath.TryResolveRampedSpeed(
+                        1.0,10.0,2.0,-1.0,out double _),
+                    Is.False);
+                Assert.That(
+                    OmniNavigationMath.TryResolveRampedSpeed(
+                        double.NaN,10.0,2.0,1.0,out double _),
+                    Is.False);
+                Assert.That(
+                    OmniNavigationMath.TryResolveRampedSpeed(
+                        1.0,double.PositiveInfinity,2.0,1.0,out double _),
                     Is.False);
             }
         }

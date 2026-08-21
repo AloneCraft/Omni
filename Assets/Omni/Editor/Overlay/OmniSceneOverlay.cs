@@ -70,6 +70,7 @@ namespace Omni.Editor.Overlay
         internal const string GridShowPlaneXYToggleName = "omni-grid-show-plane-xy";
         internal const string GridShowPlaneYZToggleName = "omni-grid-show-plane-yz";
         internal const string NavigationSpeedLabelName = "omni-nav-speed";
+        internal const string PrecisionWarningLabelName = "omni-precision-warning";
 
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
@@ -179,6 +180,9 @@ namespace Omni.Editor.Overlay
 
             var unityLabel = new Label { name = "omni-coordinate-unity" };
             var originLabel = new Label { name = "omni-coordinate-origin" };
+            var precisionLabel = new Label { name = PrecisionWarningLabelName };
+            precisionLabel.style.whiteSpace = WhiteSpace.Normal;
+            precisionLabel.style.color = new Color(1.0f, 0.72f, 0.25f);
             var navigationSpeedLabel = new Label { name = NavigationSpeedLabelName };
 
             var positionX = new DoubleField("X") { name = LogicalCoordinateXFieldName };
@@ -227,23 +231,29 @@ namespace Omni.Editor.Overlay
 
             root.Add(unityLabel);
             root.Add(originLabel);
+            root.Add(precisionLabel);
             root.Add(navigationSpeedLabel);
             root.Add(logicalHeaderLabel);
             root.Add(logicalGroup);
 
             // 編集中に定期更新で入力が上書きされると打ち直しになるため、
-            // いずれかのフィールドにフォーカスがある間は同期を止める。
-            bool editing = false;
+            // いずれかのフィールドが実際にフォーカスを持っている間は同期を止める。
+            // 以前は単一のboolを値変更コールバックが明示的にfalseへ戻す実装だったが、
+            // UIElementsのイベント順序（FocusOut(X)→FocusIn(Y)→Blur(X)→ChangeEvent(X)）では
+            // Tabで次の欄へ移った直後に必ずfalseへ戻ってしまい、Yがフォーカスを
+            // 保持したままでも定期更新に上書きされていた（実機で確認済みの不具合）。
+            // 実際にフォーカスを持つフィールドの集合から都度判定する。
+            var focusedFields = new HashSet<VisualElement>();
             foreach (VisualElement field in positionFields)
             {
-                field.RegisterCallback<FocusInEvent>(_ => editing = true);
-                field.RegisterCallback<FocusOutEvent>(_ => editing = false);
+                field.RegisterCallback<FocusInEvent>(_ => focusedFields.Add(field));
+                field.RegisterCallback<FocusOutEvent>(_ => focusedFields.Remove(field));
             }
 
             foreach (VisualElement field in rotationFields)
             {
-                field.RegisterCallback<FocusInEvent>(_ => editing = true);
-                field.RegisterCallback<FocusOutEvent>(_ => editing = false);
+                field.RegisterCallback<FocusInEvent>(_ => focusedFields.Add(field));
+                field.RegisterCallback<FocusOutEvent>(_ => focusedFields.Remove(field));
             }
 
             void Refresh()
@@ -255,10 +265,30 @@ namespace Omni.Editor.Overlay
 
                 Vector3 unity = sceneView.camera.transform.position;
                 double3 origin = LogicalFloatOrigin.Origin;
-                double3 logical = LogicalFloatOrigin.UnityToLogical(
-                    new double3(unity.x, unity.y, unity.z));
+
+                // 論理位置は必ず正本（ViewportState.LogicalPivot）から出します。
+                // 以前はここで物理カメラのTransformを読んでいましたが、論理位置が安全域の外へ
+                // 出ると物理ピボットは原点へピン留めされるため、正本が遥か彼方にあっても
+                // 「もっともらしい小さな値」が表示され、利用者が迷子になったことに気付けませんでした
+                // （実機で論理2.3e29mに対し物理(1067,334,-586)が表示されていた）。
+                double3 logical;
+                if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                        sceneView, out LogicalPosition3 logicalCamera))
+                {
+                    logical = new double3(
+                        logicalCamera.Value.X.ToDouble(),
+                        logicalCamera.Value.Y.ToDouble(),
+                        logicalCamera.Value.Z.ToDouble());
+                }
+                else
+                {
+                    logical = LogicalFloatOrigin.UnityToLogical(
+                        new double3(unity.x, unity.y, unity.z));
+                }
+
                 unityLabel.text = $"Unity: ({unity.x:F2}, {unity.y:F2}, {unity.z:F2})";
                 originLabel.text = $"Origin: ({origin.x:F2}, {origin.y:F2}, {origin.z:F2})";
+                precisionLabel.text = BuildPrecisionWarning(sceneView);
 
                 OmniNavigationState navigation = OmniViewStateRegistry.GetOrCreate(sceneView)?.Navigation;
                 if (navigation is { IsFlying: true })
@@ -270,17 +300,17 @@ namespace Omni.Editor.Overlay
                     string leak = navigation.LastNativeLeakSpeed > 0.0
                         ? $"  Unity: +{OmniLengthFormat.Format(navigation.LastNativeLeakSpeed, scientific: false)}/s"
                         : string.Empty;
-                    string scale = OmniLengthFormat.Format(navigation.Current, scientific: false);
                     double multiplier = navigation.ResolveSpeedMultiplier(
                         OmniEditorSettings.instance.NavigationSpeedStepRatio);
-                    // 距離の数字だけでは「計算が壊れている」のか「別の物に当たっている」のかを
-                    // 区別できないため、何を測っているかを併記します。
-                    // [F]=前面 / [B]=背面（見えていない内壁）/ [~]=AABB近似 で採用段を示し、
-                    // 対象はHierarchyのフルパスで出します（球本体か子のTMPラベルかを区別するため）。
-                    // (cand N) は候補数で、1件なら優先順位ではなく候補収集側の問題だと分かります。
-                    string target = string.Empty;
+
                     if (navigation.HasCentreHit && !string.IsNullOrEmpty(navigation.CentreHitTargetName))
                     {
+                        string scale = OmniLengthFormat.Format(navigation.Current, scientific: false);
+                        // 距離の数字だけでは「計算が壊れている」のか「別の物に当たっている」のかを
+                        // 区別できないため、何を測っているかを併記します。
+                        // [F]=前面 / [B]=背面（見えていない内壁）/ [~]=AABB近似 で採用段を示し、
+                        // 対象はHierarchyのフルパスで出します（球本体か子のTMPラベルかを区別するため）。
+                        // (cand N) は候補数で、1件なら優先順位ではなく候補収集側の問題だと分かります。
                         string kind;
                         if (navigation.CentreHitKind == SurfaceHitKind.FrontFace)
                         {
@@ -295,19 +325,30 @@ namespace Omni.Editor.Overlay
                             kind = "~";
                         }
 
-                        target =
+                        string target =
                             $"  [{kind}] {navigation.CentreHitTargetName}" +
                             $"  (cand {navigation.CentreHitCandidateCount})";
-                    }
 
-                    navigationSpeedLabel.text =
-                        $"Nav {scale} ×{multiplier:G3} → {applied}/s{leak}{target}";
+                        navigationSpeedLabel.text =
+                            $"Nav {scale} ×{multiplier:G3} → {applied}/s{leak}{target}";
+                    }
+                    else
+                    {
+                        // 何もHitしていないときはCurrentに頼れないため、ホイールで直接指定した
+                        // 対数目盛りの定数速度（RampedConstantSpeed）を表示します。安全域の外など
+                        // 見ている対象が無い方向へ飛ぶための速度基準です。
+                        string constantScale = OmniLengthFormat.Format(
+                            navigation.RampedConstantSpeed, scientific: false);
+
+                        navigationSpeedLabel.text =
+                            $"Nav [定数速度] {constantScale} ×{multiplier:G3} → {applied}/s{leak}";
+                    }
                 }
                 else
                 {
                     navigationSpeedLabel.text = $"Nav: {OmniLengthFormat.UnavailableText}";
                 }
-                if (!editing)
+                if (focusedFields.Count == 0)
                 {
                     positionX.SetValueWithoutNotify(logical.x);
                     positionY.SetValueWithoutNotify(logical.y);
@@ -329,9 +370,18 @@ namespace Omni.Editor.Overlay
             EventCallback<ChangeEvent<double>> onPositionChanged = _ =>
             {
                 var target = new double3(positionX.value, positionY.value, positionZ.value);
-                SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                bool moved = SceneViewLogicalViewportController.TryMoveLogicalCamera(
                     sceneView, target, sceneView.rotation);
-                editing = false;
+                if (!moved)
+                {
+                    precisionLabel.text =
+                        "⚠ 位置を移動できませんでした（非有限な値、または論理座標の表現範囲を" +
+                        "超えています）。";
+                    Debug.LogWarning(
+                        $"[Omni] TryMoveLogicalCamera に失敗しました。" +
+                        $"target=({target.x:G6}, {target.y:G6}, {target.z:G6})");
+                }
+
                 EditorApplication.delayCall += Refresh;
             };
             positionX.RegisterValueChangedCallback(onPositionChanged);
@@ -341,6 +391,7 @@ namespace Omni.Editor.Overlay
             EventCallback<ChangeEvent<float>> onRotationChanged = _ =>
             {
                 var euler = new Vector3(rotationX.value, rotationY.value, rotationZ.value);
+                bool moved = false;
                 if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                         sceneView, out LogicalPosition3 currentPosition))
                 {
@@ -348,11 +399,18 @@ namespace Omni.Editor.Overlay
                         currentPosition.Value.X.ToDouble(),
                         currentPosition.Value.Y.ToDouble(),
                         currentPosition.Value.Z.ToDouble());
-                    SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    moved = SceneViewLogicalViewportController.TryMoveLogicalCamera(
                         sceneView, currentLogical, Quaternion.Euler(euler));
                 }
 
-                editing = false;
+                if (!moved)
+                {
+                    precisionLabel.text =
+                        "⚠ 向きを変更できませんでした（非有限な値、または論理座標の表現範囲を" +
+                        "超えています）。";
+                    Debug.LogWarning($"[Omni] 回転変更でTryMoveLogicalCameraに失敗しました。euler={euler}");
+                }
+
                 EditorApplication.delayCall += Refresh;
             };
             rotationX.RegisterValueChangedCallback(onRotationChanged);
@@ -392,6 +450,55 @@ namespace Omni.Editor.Overlay
             {
                 input.style.unityTextAlign = TextAnchor.MiddleRight;
             }
+        }
+
+        /// <summary>
+        /// 現在の論理位置が「正しく描ける状態か」を1行で返します。問題が無ければ空文字です。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 2つの別々の理由を、どちらも利用者の言葉で名指しします。
+        /// </para>
+        /// <list type="number">
+        /// <item><description>
+        /// <b>高精度ビューポートが使えない</b> —
+        /// <see cref="RadialGlobalRenderSystem.TryGetLogicalViewportVeto"/>が拒否している対象を
+        /// 名指しします。この状態では安全域の外を正しく描けません。実機では「非Radialマテリアルの
+        /// Cube 1個」が原因でしたが、それを突き止めるのにログの実測が必要でした。
+        /// 二度と推測させないため、UIが直接名前を出します。
+        /// </description></item>
+        /// <item><description>
+        /// <b>論理位置がfloatで表現できない</b> — 安全域の外にいるという事実そのものです。
+        /// 位置は制限しません（そこへ行けること自体は仕様）。ただし対数(Radial) Scene View
+        /// 以外では正しく描けないことを明示します。
+        /// </description></item>
+        /// </list>
+        /// </remarks>
+        private static string BuildPrecisionWarning(SceneView sceneView)
+        {
+            if (sceneView == null || sceneView.camera == null)
+            {
+                return string.Empty;
+            }
+
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+            bool wantsLogicalViewport =
+                state != null && !sceneView.camera.orthographic &&
+                (state.ComparisonMode || state.SceneViewMode == SceneViewWarpMode.Radial);
+
+            if (wantsLogicalViewport &&
+                RadialGlobalRenderSystem.TryGetLogicalViewportVeto(out string veto))
+            {
+                return $"⚠ 高精度ビューポートが無効です（{veto}）。安全域の外は正しく描けません。";
+            }
+
+            if (!SceneViewLogicalViewportController.IsLogicalPositionRepresentable(sceneView))
+            {
+                return "⚠ この位置はfloatで表現できません（安全域の外）。" +
+                    "対数(Radial) Scene Viewでのみ正しく表示されます。";
+            }
+
+            return string.Empty;
         }
 
         /// <summary>

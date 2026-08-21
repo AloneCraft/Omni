@@ -39,6 +39,11 @@ MonoBehaviour:
   m_NavigationApproachReleaseRatio: 0.9
   m_NavigationAnchorInterpolationSeconds: 0.25
   m_NavigationSpeedStepRatio: 4
+  m_NavigationConstantSpeedBase: 1
+  m_NavigationConstantSpeedRampSeconds: 2
+  m_NavigationScrollStepThreshold: 3
+  m_NavigationScrollStepMaxPerEvent: 3
+  m_NavigationCameraPivotFloatLimit: 1000000
   m_NavigationApproachTargetSeconds: 10
   m_NavigationApproachTargetResidualMetres: 1
   m_NavigationLookSensitivity: 0.15
@@ -48,6 +53,7 @@ MonoBehaviour:
   m_NavigationScientificNotationDefault: 0
   m_NavigationLogCentreRayCandidates: 1
   m_NavigationLogFlightTranslation: 1
+  m_NavigationLogViewportReconstruction: 1
   m_ScaleTotalBits: 384
   m_ScaleFractionalBits: 173
   m_RequiredMaxDistance: 88000000000

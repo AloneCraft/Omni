@@ -52,6 +52,7 @@ namespace Omni
             internal bool SourceForceRenderingOff;
             internal bool BoundsOverridden;
             internal Vector3 AppliedWorldCenter;
+            internal Vector3 AppliedWorldExtent;
             internal int LastSynchronizedFrame=-1;
         }
 
@@ -158,6 +159,27 @@ namespace Omni
             Renderer source,Camera camera,in LogicalRenderPose pose,
             out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult)
         {
+            return TryPrepare(source,camera,in pose,Vector3.zero,out renderTarget,out safetyResult);
+        }
+
+        /// <summary>
+        /// <paramref name="cullingAnchorOffset"/>を受け取るオーバーロードです。
+        /// </summary>
+        /// <remarks>
+        /// カメラ追従Bounds（安全域外対象のカリング用Bounds）は「カメラを中心にした箱へ
+        /// 差し替えて必ず描画機会を得られるようにする」ものですが、判定に使われる
+        /// カリング行列の頂点は<c>camera.transform.position</c>そのものではなく
+        /// <c>camera.transform.position + cullingAnchorOffset</c>（論理Scene View広域錐台の
+        /// 頂点、<see cref="RadialGlobalRenderSystem.TryResolveLogicalSceneViewCullingOffset"/>
+        /// 参照）です。<paramref name="cullingAnchorOffset"/>を無視して箱の
+        /// 中心をカメラ位置だけに置くと、物理ピボットが原点へ固定されている間
+        /// （安全域の外）は箱が頂点まで届かず、視点の向きだけで内外判定が反転します
+        /// （実機で確認済みの不具合）。箱の半径をこのオフセットぶんだけ広げることで、頂点を常に内側へ含めます。
+        /// </remarks>
+        public static bool TryPrepare(
+            Renderer source,Camera camera,in LogicalRenderPose pose,Vector3 cullingAnchorOffset,
+            out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult)
+        {
             renderTarget=source;
             safetyResult=default;
             if(source==null||camera==null)
@@ -220,7 +242,7 @@ namespace Omni
             ProxyRecord record=EnsureBoundsRecord(source);
             if(record!=null)
             {
-                SynchronizeCullingBounds(record,camera);
+                SynchronizeCullingBounds(record,camera,cullingAnchorOffset);
             }
 
             renderTarget=source;
@@ -411,13 +433,24 @@ namespace Omni
         /// 元Rendererのカリング用Boundsを、描画カメラを包む有限の箱へ同期します。
         /// </summary>
         /// <remarks>
+        /// <para>
         /// 安全域外の対象は、Unityから見たAABBが実際に描かれる場所と無関係です（頂点シェーダーが
         /// MPBの仮数＋指数から真の位置を再構成するため）。そのままではCPU錐台カリングが意味を
         /// 持たないので、カメラを中心にした箱へ差し替えて必ず描画機会を得られるようにします。
         /// <see cref="Renderer.localBounds"/> はローカル空間なので、親に残る変換を
         /// <see cref="Transform.InverseTransformPoint"/> で吸収します。
+        /// </para>
+        /// <para>
+        /// <b>箱の半径は<paramref name="cullingAnchorOffset"/>ぶんだけ広げます。</b>
+        /// 判定に使われるカリング行列の頂点は<c>camera.transform.position</c>そのものではなく
+        /// <c>camera.transform.position + cullingAnchorOffset</c>です（物理ピボットが原点へ
+        /// 固定されている間、両者は一致しません）。半径を固定のまま中心をカメラへ置くだけでは、
+        /// 頂点が箱の外にはみ出し得るため、視点の向きだけで内外判定が反転していました
+        /// （実機で確認済みの不具合）。
+        /// </para>
         /// </remarks>
-        private static bool SynchronizeCullingBounds(ProxyRecord record,Camera camera)
+        private static bool SynchronizeCullingBounds(
+            ProxyRecord record,Camera camera,Vector3 cullingAnchorOffset)
         {
             if(record.Source is not MeshRenderer meshRenderer)
             {
@@ -425,7 +458,7 @@ namespace Omni
             }
 
             Vector3 cameraPosition=camera.transform.position;
-            if(!IsFinite(cameraPosition))
+            if(!IsFinite(cameraPosition)||!IsFinite(cullingAnchorOffset))
             {
                 return false;
             }
@@ -434,13 +467,17 @@ namespace Omni
             // 有効な範囲へ丸めます。ここまで離れるとカメラへの追従精度より
             // 「有効なBoundsを渡し続けること」が優先です。
             Vector3 boundsCenter=ClampToCullingBoundsRange(cameraPosition);
+            Vector3 worldExtent=ResolveWorldExtent(cullingAnchorOffset);
 
             // カメラがResyncDistance以内にとどまっている間は書き直しません。判定は必ず
             // ワールド単位で行います。ローカル距離としきい値を比べると、lossyScaleが大きい対象で
             // 「ローカルで2」が「ワールドで数千m」を意味し、カメラが動いてもBoundsが更新されず
-            // 置き去りになって対象が錐台から外れます。
+            // 置き去りになって対象が錐台から外れます。中心だけでなく、必要な半径
+            // （cullingAnchorOffsetの大きさ次第で変わる）も同じ許容幅で比較します。
             if(record.BoundsOverridden&&
                 (record.AppliedWorldCenter-boundsCenter).sqrMagnitude<=
+                    CullingBoundsResyncDistance*CullingBoundsResyncDistance&&
+                (record.AppliedWorldExtent-worldExtent).sqrMagnitude<=
                     CullingBoundsResyncDistance*CullingBoundsResyncDistance)
             {
                 record.LastSynchronizedFrame=Time.renderedFrameCount;
@@ -449,7 +486,7 @@ namespace Omni
 
             Transform target=meshRenderer.transform;
             Vector3 localCenter=target.InverseTransformPoint(boundsCenter);
-            Vector3 localExtents=ResolveLocalExtents(target);
+            Vector3 localExtents=ResolveLocalExtents(target,worldExtent);
             if(!IsFinite(localCenter)||!IsFinite(localExtents))
             {
                 return false;
@@ -457,9 +494,23 @@ namespace Omni
 
             meshRenderer.localBounds=new Bounds(localCenter,localExtents*2.0f);
             record.AppliedWorldCenter=boundsCenter;
+            record.AppliedWorldExtent=worldExtent;
             record.BoundsOverridden=true;
             record.LastSynchronizedFrame=Time.renderedFrameCount;
             return true;
+        }
+
+        /// <summary>
+        /// カメラ追従Boundsのワールド半径を、軸ごとに<paramref name="cullingAnchorOffset"/>の
+        /// 絶対値ぶんだけ広げて返します。錐台の頂点（camera.transform.position +
+        /// cullingAnchorOffset）を箱が常に内側へ含むための最小限の広げ方です。
+        /// </summary>
+        private static Vector3 ResolveWorldExtent(Vector3 cullingAnchorOffset)
+        {
+            return new Vector3(
+                CullingBoundsWorldExtent+Mathf.Abs(cullingAnchorOffset.x),
+                CullingBoundsWorldExtent+Mathf.Abs(cullingAnchorOffset.y),
+                CullingBoundsWorldExtent+Mathf.Abs(cullingAnchorOffset.z));
         }
 
         /// <summary>
@@ -484,26 +535,26 @@ namespace Omni
         }
 
         /// <summary>
-        /// ワールド半径<see cref="CullingBoundsWorldExtent"/>に相当するローカル半径を返します。
+        /// ワールド半径<paramref name="worldExtent"/>に相当するローカル半径を返します。
         /// </summary>
-        private static Vector3 ResolveLocalExtents(Transform target)
+        private static Vector3 ResolveLocalExtents(Transform target,Vector3 worldExtent)
         {
             Vector3 lossyScale=target.lossyScale;
             return new Vector3(
-                ResolveLocalExtent(lossyScale.x),
-                ResolveLocalExtent(lossyScale.y),
-                ResolveLocalExtent(lossyScale.z));
+                ResolveLocalExtent(lossyScale.x,worldExtent.x),
+                ResolveLocalExtent(lossyScale.y,worldExtent.y),
+                ResolveLocalExtent(lossyScale.z,worldExtent.z));
         }
 
-        private static float ResolveLocalExtent(float scale)
+        private static float ResolveLocalExtent(float scale,float worldExtent)
         {
             float magnitude=Mathf.Abs(scale);
             if(!float.IsFinite(magnitude)||magnitude<1.0e-6f)
             {
-                return CullingBoundsWorldExtent;
+                return worldExtent;
             }
 
-            return CullingBoundsWorldExtent/magnitude;
+            return worldExtent/magnitude;
         }
 
         /// <summary>
