@@ -89,6 +89,39 @@ namespace Omni
     }
 
     /// <summary>
+    /// そのフレームにカメラの目（<see cref="Camera.worldToCameraMatrix"/>）をワープ中心基準へ
+    /// 上書きしたかどうかと、その判断材料です。
+    /// <para>
+    /// 自己中心モードでこの上書きが誤って適用されると、目とワープ中心が別々の座標系で解決されて
+    /// 食い違い、本来ゼロであるべき相対位置が非ゼロになって画面が変形します。この構造体は
+    /// 「目とワープ中心の距離」を1行で読めるようにし、変形が残ったときに「まだ乖離があるのか」
+    /// 「乖離0なのに崩れているのか（別の既知問題）」を推測せず切り分けるためのものです。
+    /// <see cref="OmniCullingDebug.NoteCullingMatrix"/>と同じ理由で、<b>適用した時点で</b>記録します。
+    /// </para>
+    /// </summary>
+    public readonly struct OmniEyeOverride
+    {
+        /// <summary>目の位置をワープ後の値へ上書きした場合はtrueです。</summary>
+        public readonly bool Applied;
+
+        /// <summary>ワープ中心（driverの物理位置）です。</summary>
+        public readonly Vector3 WarpCenter;
+
+        /// <summary>上書き後（または上書きしなかった場合はカメラの物理位置）の目の位置です。</summary>
+        public readonly Vector3 EyeRenderPosition;
+
+        /// <summary>目とワープ中心の距離です。</summary>
+        public float Distance => Vector3.Distance(WarpCenter,EyeRenderPosition);
+
+        internal OmniEyeOverride(bool applied,Vector3 warpCenter,Vector3 eyeRenderPosition)
+        {
+            this.Applied=applied;
+            this.WarpCenter=warpCenter;
+            this.EyeRenderPosition=eyeRenderPosition;
+        }
+    }
+
+    /// <summary>
     /// Omni由来のカリングと非表示を一括でfail-openへ倒すデバッグスイッチと、
     /// 「どの層が何件消したか」「どのカリング行列と範囲を使ったか」のフレーム単位スナップショットです。
     /// <para>
@@ -131,6 +164,8 @@ namespace Omni
         private static readonly Dictionary<Camera,OmniCullingRange> s_LastFrameRanges=new();
         private static readonly Dictionary<Camera,OmniWarpMode> s_PendingWarpModes=new();
         private static readonly Dictionary<Camera,OmniWarpMode> s_LastFrameWarpModes=new();
+        private static readonly Dictionary<Camera,OmniEyeOverride> s_PendingEyeOverrides=new();
+        private static readonly Dictionary<Camera,OmniEyeOverride> s_LastFrameEyeOverrides=new();
         private static readonly int[] s_PendingCounts=
             new int[Enum.GetValues(typeof(OmniHideLayer)).Length];
         private static readonly int[] s_LastFrameCounts=
@@ -168,11 +203,13 @@ namespace Omni
             CopyInto(s_PendingMatrices,s_LastFrameMatrices);
             CopyInto(s_PendingRanges,s_LastFrameRanges);
             CopyInto(s_PendingWarpModes,s_LastFrameWarpModes);
+            CopyInto(s_PendingEyeOverrides,s_LastFrameEyeOverrides);
             Array.Copy(s_PendingCounts,s_LastFrameCounts,s_PendingCounts.Length);
             s_PendingLayers.Clear();
             s_PendingMatrices.Clear();
             s_PendingRanges.Clear();
             s_PendingWarpModes.Clear();
+            s_PendingEyeOverrides.Clear();
             Array.Clear(s_PendingCounts,0,s_PendingCounts.Length);
             s_PendingFrame=frame;
         }
@@ -234,6 +271,21 @@ namespace Omni
 
             s_PendingWarpModes[camera]=new OmniWarpMode(
                 identity,warpEnabled,hasDriver,orthographic);
+        }
+
+        /// <summary>
+        /// そのフレームにカメラの目をワープ中心基準へ上書きしたかどうかと、その判断材料を記録します。
+        /// 上書きの適否を決めた直後に呼んでください。
+        /// </summary>
+        public static void NoteEyeOverride(
+            Camera camera,bool applied,Vector3 warpCenter,Vector3 eyeRenderPosition)
+        {
+            if(camera==null)
+            {
+                return;
+            }
+
+            s_PendingEyeOverrides[camera]=new OmniEyeOverride(applied,warpCenter,eyeRenderPosition);
         }
 
         /// <summary>直近に確定したフレームで、その層が非表示にした件数です。</summary>
@@ -300,6 +352,18 @@ namespace Omni
             return false;
         }
 
+        /// <summary>直近に確定したフレームで、そのカメラの目の上書き状況を取得します。</summary>
+        public static bool TryGetLastFrameEyeOverride(Camera camera,out OmniEyeOverride value)
+        {
+            if(camera!=null&&s_LastFrameEyeOverrides.TryGetValue(camera,out value))
+            {
+                return true;
+            }
+
+            value=default;
+            return false;
+        }
+
         /// <summary>蓄積中（確定前）のフレームでその層が非表示にした件数です。テストから使います。</summary>
         internal static int GetPendingCount(OmniHideLayer layer)
         {
@@ -356,6 +420,8 @@ namespace Omni
             s_LastFrameRanges.Clear();
             s_PendingWarpModes.Clear();
             s_LastFrameWarpModes.Clear();
+            s_PendingEyeOverrides.Clear();
+            s_LastFrameEyeOverrides.Clear();
             Array.Clear(s_PendingCounts,0,s_PendingCounts.Length);
             Array.Clear(s_LastFrameCounts,0,s_LastFrameCounts.Length);
             s_PendingFrame=-1;

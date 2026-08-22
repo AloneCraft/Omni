@@ -1,0 +1,650 @@
+using System;
+using System.Collections.Generic;
+using Omni;
+using Omni.Core;
+using Omni.Editor.SceneViewLogical;
+using Omni.Editor.State;
+using ScaleSpace.Render;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Editor.Diagnostics
+{
+    /// <summary>不変条件の識別子です。</summary>
+    internal enum OmniInvariantId
+    {
+        /// <summary>素の変換経路のとき、正本と物理ピボットが1:1で一致していること。</summary>
+        PivotMirror,
+
+        /// <summary>自己中心モードでは、目の位置がワープ中心と一致していること。</summary>
+        EyeEqualsWarpCenter,
+
+        /// <summary>上書き中のカリング用Boundsの中心が、描画カメラへ追従していること。</summary>
+        CullingBoundsFollowsCamera,
+
+        /// <summary>純回転（カメラ位置が動かない見回し）で、論理カメラ位置が動かないこと。</summary>
+        LogicalCameraRotationInvariant,
+
+        /// <summary><c>cameraDistance</c>が表現限界の範囲内にクランプされていること。</summary>
+        CameraDistanceClamped,
+
+        /// <summary><c>LogicalTransform</c>がTransformの唯一の書き手であること。</summary>
+        ConflictingWriter,
+    }
+
+    /// <summary>不変条件を評価した結果です。</summary>
+    internal readonly struct OmniInvariantResult
+    {
+        /// <summary>評価できて、かつ破れていない場合はtrueです。</summary>
+        public readonly bool Ok;
+
+        /// <summary>
+        /// そのフレームでは評価しなかった場合はtrueです（飛行中・描画前など）。
+        /// <see cref="Ok"/>とは独立で、スキップは破れとして数えません。
+        /// </summary>
+        public readonly bool Skipped;
+
+        /// <summary>スキップ理由、または破れの内訳です。</summary>
+        public readonly string Detail;
+
+        private OmniInvariantResult(bool ok, bool skipped, string detail)
+        {
+            this.Ok = ok;
+            this.Skipped = skipped;
+            this.Detail = detail;
+        }
+
+        /// <summary>破れていない結果を作ります。</summary>
+        public static OmniInvariantResult Pass()
+        {
+            return new OmniInvariantResult(true, false, string.Empty);
+        }
+
+        /// <summary>そのフレームは評価しなかったことを表す結果を作ります。</summary>
+        public static OmniInvariantResult Skip(string reason)
+        {
+            return new OmniInvariantResult(true, true, reason);
+        }
+
+        /// <summary>破れた結果を作ります。</summary>
+        public static OmniInvariantResult Fail(string detail)
+        {
+            return new OmniInvariantResult(false, false, detail);
+        }
+    }
+
+    /// <summary>破れを初めて検出したときの状態を丸ごと保存したものです。</summary>
+    internal readonly struct OmniInvariantViolation
+    {
+        /// <summary>これまでに破れを検出した累計回数です。</summary>
+        public readonly int Count;
+
+        /// <summary>初めて破れたフレーム番号です。</summary>
+        public readonly int FirstFrame;
+
+        /// <summary>初めて破れたときの内訳です。</summary>
+        public readonly string FirstDetail;
+
+        /// <summary>初めて破れたときの周辺状態（論理座標・経路・cameraDistance等）です。</summary>
+        public readonly string FirstContext;
+
+        internal OmniInvariantViolation(
+            int count, int firstFrame, string firstDetail, string firstContext)
+        {
+            this.Count = count;
+            this.FirstFrame = firstFrame;
+            this.FirstDetail = firstDetail;
+            this.FirstContext = firstContext;
+        }
+
+        /// <summary>累計回数だけを1つ進めた同じ記録を返します。</summary>
+        internal OmniInvariantViolation Increment()
+        {
+            return new OmniInvariantViolation(
+                this.Count + 1, this.FirstFrame, this.FirstDetail, this.FirstContext);
+        }
+    }
+
+    /// <summary>
+    /// このプロジェクトで繰り返し発生してきた不具合を、Scene Viewの毎フレーム監視で検出します。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>破れた瞬間の状態をラッチして離さないことが、この機構の存在理由です。</b>
+    /// Omni Debugオーバーレイは「今このフレームの値」しか表示しないため、
+    /// 「RMBドラッグ中だけ症状が出て、マウスを離すと消えて二度と再現しない」種類の不具合を
+    /// 原理的に捕まえられませんでした（実機で確認済み）。ここでは種類ごとに
+    /// <b>初回のスナップショットと累計回数</b>だけを保持し、オーバーレイから読ませます。
+    /// 直近Nフレームの履歴を持たないのは、まず「起きたかどうか」と「そのときの値」が
+    /// 分かれば経路を確定できるためです。
+    /// </para>
+    /// <para>
+    /// <b>Consoleへは種類ごとに初回の1件しか出しません。</b>毎フレーム出すとConsoleが埋まり、
+    /// 本当に見たいエラーが流れます（実機でテスト由来のエラーが999件積み上がり、
+    /// シーンの不具合と誤認した経緯があります）。2回目以降の件数はオーバーレイで読んでください。
+    /// </para>
+    /// <para>
+    /// <b>意図的に不変条件が緩む区間はスキップします。</b>ネイティブ飛行中
+    /// （<see cref="SceneViewLogicalViewportController.IsNativeFlying"/>）は
+    /// 物理ピボットの再構築自体を止めてUnity純正のFPS Lookへ委ねる設計なので、
+    /// そこで座標の一致を要求すると警告が出っぱなしになります。
+    /// </para>
+    /// <para>
+    /// <see cref="SceneView.duringSceneGui"/>を自前で購読せず
+    /// <see cref="OmniEditorSpatialBoundary"/>から呼ばれるのは、静的コンストラクタの
+    /// 初期化順に依存して呼び出し順が不定になるのを避けるためです（同ファイルの
+    /// <c>OmniSelectionOutline</c>・<c>OrthoLogGridRenderer</c>と同じ判断）。
+    /// </para>
+    /// </remarks>
+    internal static class OmniInvariantMonitor
+    {
+        /// <summary>
+        /// カリング用Boundsの中心がカメラから離れていてよい距離です。
+        /// </summary>
+        /// <remarks>
+        /// <c>LogicalRenderProxyRegistry</c>は2mのヒステリシスを持ち、その範囲内では
+        /// Boundsを書き直しません。したがって中心はカメラから最大2m程度は正常に遅れます。
+        /// 誤検出を避けるため、その2倍を許容します。
+        /// </remarks>
+        private const float CullingBoundsFollowToleranceMetres = 4.0f;
+
+        /// <summary>
+        /// 純回転の判定で「カメラは動いていない」とみなす移動量です。
+        /// </summary>
+        private const float StationaryCameraToleranceMetres = 0.001f;
+
+        /// <summary>論理カメラ位置が動いたとみなす距離です。</summary>
+        private const double LogicalCameraDriftToleranceMetres = 1.0;
+
+        /// <summary>正本と物理ピボットが一致しているとみなす距離です。</summary>
+        private const double PivotMirrorToleranceMetres = 1.0;
+
+        private static readonly Dictionary<OmniInvariantId, OmniInvariantViolation> Violations = new();
+        private static readonly Dictionary<OmniInvariantId, OmniInvariantResult> LastResults = new();
+        private static readonly HashSet<OmniInvariantId> Logged = new();
+
+        private static Quaternion s_PreviousRotation = Quaternion.identity;
+        private static Vector3 s_PreviousCameraPosition;
+        private static LogicalPosition3 s_PreviousLogicalCameraPosition;
+        private static bool s_HasPreviousFrame;
+
+        /// <summary>不変条件の総数です。</summary>
+        internal static int InvariantCount => Enum.GetValues(typeof(OmniInvariantId)).Length;
+
+        /// <summary>
+        /// Scene Viewの描画後に1回呼びます。
+        /// <see cref="EventType.Repaint"/>以外では何もしません。
+        /// </summary>
+        internal static void Evaluate(SceneView sceneView)
+        {
+            if (sceneView == null || sceneView.camera == null ||
+                Event.current == null || Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            if (viewState == null)
+            {
+                return;
+            }
+
+            bool flying = SceneViewLogicalViewportController.IsNativeFlying(sceneView);
+            string context = BuildContext(sceneView, viewState, flying);
+
+            Record(OmniInvariantId.PivotMirror, EvaluatePivotMirror(sceneView, flying), context);
+            Record(
+                OmniInvariantId.EyeEqualsWarpCenter,
+                EvaluateEyeEqualsWarpCenter(sceneView, viewState), context);
+            Record(
+                OmniInvariantId.CullingBoundsFollowsCamera,
+                EvaluateCullingBoundsFollowsCamera(sceneView), context);
+            Record(
+                OmniInvariantId.LogicalCameraRotationInvariant,
+                EvaluateLogicalCameraRotationInvariant(sceneView, flying), context);
+            Record(
+                OmniInvariantId.CameraDistanceClamped,
+                EvaluateCameraDistanceClamped(sceneView), context);
+            Record(OmniInvariantId.ConflictingWriter, EvaluateConflictingWriter(), context);
+
+            CapturePreviousFrame(sceneView);
+        }
+
+        /// <summary>直近の評価結果を取得します。</summary>
+        internal static bool TryGetLastResult(OmniInvariantId id, out OmniInvariantResult result)
+        {
+            return LastResults.TryGetValue(id, out result);
+        }
+
+        /// <summary>ラッチされている破れの記録を取得します。</summary>
+        internal static bool TryGetViolation(OmniInvariantId id, out OmniInvariantViolation violation)
+        {
+            return Violations.TryGetValue(id, out violation);
+        }
+
+        /// <summary>ラッチされている破れの種類数です。</summary>
+        internal static int ViolationKindCount => Violations.Count;
+
+        /// <summary>不変条件の日本語表示名です。</summary>
+        internal static string GetDisplayName(OmniInvariantId id)
+        {
+            switch (id)
+            {
+                case OmniInvariantId.PivotMirror:
+                {
+                    return "座標一致";
+                }
+                case OmniInvariantId.EyeEqualsWarpCenter:
+                {
+                    return "目＝ワープ中心";
+                }
+                case OmniInvariantId.CullingBoundsFollowsCamera:
+                {
+                    return "カリングBounds追従";
+                }
+                case OmniInvariantId.LogicalCameraRotationInvariant:
+                {
+                    return "回転不変";
+                }
+                case OmniInvariantId.CameraDistanceClamped:
+                {
+                    return "cameraDistance上限";
+                }
+                case OmniInvariantId.ConflictingWriter:
+                {
+                    return "唯一の書き手";
+                }
+                default:
+                {
+                    return id.ToString();
+                }
+            }
+        }
+
+        /// <summary>ラッチした破れと、初回ログの抑制状態を消去します。</summary>
+        internal static void Clear()
+        {
+            Violations.Clear();
+            LastResults.Clear();
+            Logged.Clear();
+            s_HasPreviousFrame = false;
+        }
+
+        /// <summary>
+        /// 評価結果を反映します。破れていれば初回だけ全状態をラッチし、以降は件数を進めます。
+        /// </summary>
+        internal static void Record(OmniInvariantId id, OmniInvariantResult result, string context)
+        {
+            LastResults[id] = result;
+            if (result.Ok)
+            {
+                return;
+            }
+
+            if (Violations.TryGetValue(id, out OmniInvariantViolation existing))
+            {
+                Violations[id] = existing.Increment();
+                return;
+            }
+
+            Violations[id] = new OmniInvariantViolation(
+                1, Time.renderedFrameCount, result.Detail, context);
+
+            // 種類ごとに初回の1件だけ出します（このクラスのdoc参照）。
+            if (OmniEditorSettings.instance.LogInvariantViolations && Logged.Add(id))
+            {
+                Debug.LogWarning(
+                    $"[Omni] 不変条件の破れ「{GetDisplayName(id)}」を検出しました。\n" +
+                    $"  {result.Detail}\n  {context}\n" +
+                    "  以降の件数はOmni Debugオーバーレイの「不変条件」欄で確認してください。");
+            }
+        }
+
+        /// <summary>
+        /// 素の変換経路のとき、正本と物理ピボットが1:1で一致していることを確認します。
+        /// </summary>
+        /// <remarks>
+        /// 一致を要求できるのは<c>PivotWritePath.Native</c>のときだけです。
+        /// <c>ObserverWarped</c>は対数圧縮後の値、<c>PinnedToOrigin</c>は原点固定なので、
+        /// どちらも定義上一致しません。
+        /// </remarks>
+        private static OmniInvariantResult EvaluatePivotMirror(SceneView sceneView, bool flying)
+        {
+            if (flying)
+            {
+                return OmniInvariantResult.Skip("飛行中は再構築を止めるためスキップ");
+            }
+
+            if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    sceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+            {
+                return OmniInvariantResult.Skip("状態なし");
+            }
+
+            if (snapshot.PivotWritePath !=
+                SceneViewLogicalViewportController.PivotWritePath.Native)
+            {
+                return OmniInvariantResult.Skip($"経路={snapshot.PivotWritePath}のためスキップ");
+            }
+
+            if (!TryGetLogicalPivotMinusOrigin(snapshot.LogicalPivot, out double3 expected))
+            {
+                return OmniInvariantResult.Skip("正本を実数へ写せません");
+            }
+
+            return EvaluatePivotMirrorValues(expected, sceneView.pivot);
+        }
+
+        /// <summary>
+        /// 素の変換経路のとき、正本(Origin相対)と物理ピボットが一致するかを値だけで判定します。
+        /// </summary>
+        internal static OmniInvariantResult EvaluatePivotMirrorValues(
+            double3 logicalPivotMinusOrigin, Vector3 pivot)
+        {
+            double dx = logicalPivotMinusOrigin.x - pivot.x;
+            double dy = logicalPivotMinusOrigin.y - pivot.y;
+            double dz = logicalPivotMinusOrigin.z - pivot.z;
+            double distance = math.length(new double3(dx, dy, dz));
+            if (!double.IsFinite(distance) || distance > PivotMirrorToleranceMetres)
+            {
+                return OmniInvariantResult.Fail(
+                    $"素の変換経路なのに正本と物理ピボットが{distance:G4}mズレています" +
+                    $"（正本-Origin={logicalPivotMinusOrigin.x:G8},{logicalPivotMinusOrigin.y:G8}," +
+                    $"{logicalPivotMinusOrigin.z:G8} / pivot={pivot}）");
+            }
+
+            return OmniInvariantResult.Pass();
+        }
+
+        /// <summary>
+        /// 自己中心モードでは、目の位置がワープ中心と一致していることを確認します。
+        /// </summary>
+        /// <remarks>
+        /// 自己中心モードは「目＝ワープ中心」が定義そのものです。ここがズレると、
+        /// 対数ワープが方向を保存しなくなり、画面のシルエットが変形します（実機で確認済み）。
+        /// 基準カメラ(Observer)モードでは目とワープ中心が離れているのが正常なので評価しません。
+        /// </remarks>
+        private static OmniInvariantResult EvaluateEyeEqualsWarpCenter(
+            SceneView sceneView, OmniViewState viewState)
+        {
+            if (viewState.UseGameCameraAsWarpCenter)
+            {
+                return OmniInvariantResult.Skip("基準カメラモードでは目≠中心が正常");
+            }
+
+            if (!OmniCullingDebug.TryGetLastFrameWarpMode(
+                    sceneView.camera, out OmniWarpMode warpMode))
+            {
+                return OmniInvariantResult.Skip("まだ描画されていません");
+            }
+
+            if (warpMode.Identity)
+            {
+                return OmniInvariantResult.Skip("恒等（ワープなし）");
+            }
+
+            if (!OmniCullingDebug.TryGetLastFrameEyeOverride(
+                    sceneView.camera, out OmniEyeOverride eyeOverride) ||
+                !eyeOverride.Applied)
+            {
+                return OmniInvariantResult.Pass();
+            }
+
+            return OmniInvariantResult.Fail(
+                $"自己中心モードなのに目の上書きが適用され、目−中心が{eyeOverride.Distance:G4}m離れています" +
+                $"（中心={eyeOverride.WarpCenter} / 目={eyeOverride.EyeRenderPosition}）");
+        }
+
+        /// <summary>
+        /// 上書き中のカリング用Boundsの中心が、描画カメラへ追従していることを確認します。
+        /// </summary>
+        /// <remarks>
+        /// カメラ追従Boundsは「必ず描画機会を得られるようにする」ためのものなので、
+        /// 中心がカメラから離れると、視点の向きだけで対象が錐台の内外を行き来します
+        /// （実機で確認済み。0.5度の回転で12個の球が同時に消える不具合）。
+        /// <b>上書きしていないときの<c>CullingBoundsCenter</c>は<c>Vector3.zero</c>です</b>
+        /// （<c>LogicalRenderProxyRegistry.TryGetProxyDiagnostics</c>）。先に
+        /// <c>BoundsOverridden</c>を見ないと、原点がそのまま巨大なズレとして誤検出されます。
+        /// </remarks>
+        private static OmniInvariantResult EvaluateCullingBoundsFollowsCamera(SceneView sceneView)
+        {
+            GameObject[] selected = Selection.gameObjects;
+            if (selected == null || selected.Length == 0)
+            {
+                return OmniInvariantResult.Skip("選択対象なし");
+            }
+
+            Vector3 cameraPosition = sceneView.camera.transform.position;
+            for (int i = 0; i < selected.Length; i++)
+            {
+                if (selected[i] == null ||
+                    !selected[i].TryGetComponent(out Renderer renderer))
+                {
+                    continue;
+                }
+
+                if (!LogicalRenderProxyRegistry.TryGetProxyDiagnostics(
+                        renderer, out LogicalRenderProxyDiagnostics diagnostics))
+                {
+                    continue;
+                }
+
+                OmniInvariantResult result = EvaluateCullingBoundsFollow(
+                    diagnostics.BoundsOverridden, diagnostics.CullingBoundsCenter,
+                    cameraPosition, selected[i].name);
+                if (!result.Ok)
+                {
+                    return result;
+                }
+            }
+
+            return OmniInvariantResult.Pass();
+        }
+
+        /// <summary>
+        /// カリング用Boundsの中心がカメラへ追従しているかを、値だけで判定します。
+        /// </summary>
+        /// <remarks>
+        /// <b><paramref name="boundsOverridden"/>がfalseのとき
+        /// <paramref name="cullingBoundsCenter"/>は<c>Vector3.zero</c>です</b>
+        /// （<c>LogicalRenderProxyRegistry.TryGetProxyDiagnostics</c>の仕様）。
+        /// ここを先に見ないと、原点がそのまま巨大なズレとして誤検出されます。
+        /// </remarks>
+        internal static OmniInvariantResult EvaluateCullingBoundsFollow(
+            bool boundsOverridden, Vector3 cullingBoundsCenter, Vector3 cameraPosition,
+            string targetName)
+        {
+            if (!boundsOverridden)
+            {
+                return OmniInvariantResult.Pass();
+            }
+
+            float distance = Vector3.Distance(cullingBoundsCenter, cameraPosition);
+            if (!float.IsFinite(distance) || distance > CullingBoundsFollowToleranceMetres)
+            {
+                return OmniInvariantResult.Fail(
+                    $"'{targetName}'のカリングBounds中心がカメラから{distance:G4}m離れています" +
+                    $"（中心={cullingBoundsCenter} / カメラ={cameraPosition}）");
+            }
+
+            return OmniInvariantResult.Pass();
+        }
+
+        /// <summary>
+        /// 純回転（カメラ位置が動かない見回し）で、論理カメラ位置が動かないことを確認します。
+        /// </summary>
+        /// <remarks>
+        /// Unity純正の見回し(FPS Look)はカメラ位置を固定したままpivotを振ります。したがって
+        /// 論理カメラ位置は不変でなければなりません。ここが破れると、視点を振っただけで
+        /// 正本が実際の移動と無関係な方向へ押し出されます（実機で確認済み）。
+        /// オービットはカメラ位置自体が動くため、この条件の対象外です。
+        /// </remarks>
+        private static OmniInvariantResult EvaluateLogicalCameraRotationInvariant(
+            SceneView sceneView, bool flying)
+        {
+            if (!s_HasPreviousFrame)
+            {
+                return OmniInvariantResult.Skip("前フレームなし");
+            }
+
+            Vector3 cameraPosition = sceneView.camera.transform.position;
+            if (Vector3.Distance(cameraPosition, s_PreviousCameraPosition) >
+                StationaryCameraToleranceMetres)
+            {
+                return OmniInvariantResult.Skip("カメラが移動中（純回転ではない）");
+            }
+
+            if (Quaternion.Angle(sceneView.rotation, s_PreviousRotation) <= 0.0f)
+            {
+                return OmniInvariantResult.Skip("回転していません");
+            }
+
+            if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 current) ||
+                !LogicalPosition3.TryDifference(
+                    current, s_PreviousLogicalCameraPosition, out LogicalVector3 difference))
+            {
+                return OmniInvariantResult.Skip("論理カメラ位置を取得できません");
+            }
+
+            double moved = math.length(new double3(
+                difference.X.ToDouble(), difference.Y.ToDouble(), difference.Z.ToDouble()));
+            if (!double.IsFinite(moved) || moved > LogicalCameraDriftToleranceMetres)
+            {
+                string suffix = flying ? "（飛行中）" : "（オービット/見回し）";
+                return OmniInvariantResult.Fail(
+                    $"カメラ位置が動いていないのに論理カメラ位置が{moved:G4}m動きました{suffix}");
+            }
+
+            return OmniInvariantResult.Pass();
+        }
+
+        /// <summary>
+        /// <c>cameraDistance</c>が表現限界の範囲内にクランプされていることを確認します。
+        /// </summary>
+        /// <remarks>
+        /// <c>cameraDistance</c>は論理位置とは無関係なズーム設定由来の値ですが、
+        /// 物理ピボットの表現可否判定に直接効きます。青天井に伸びると、論理位置が
+        /// どれだけ安全でも表現不能と判定され、原点ピン留めの連鎖に入ります
+        /// （実機で9.9e8まで育った記録があります）。
+        /// </remarks>
+        private static OmniInvariantResult EvaluateCameraDistanceClamped(SceneView sceneView)
+        {
+            if (!SceneViewLogicalViewportController.UsesVirtualViewport(sceneView))
+            {
+                return OmniInvariantResult.Skip("仮想ビューポート無効");
+            }
+
+            double limit =
+                SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(sceneView) *
+                SceneViewLogicalViewportController.CameraDistanceLimitRatio *
+                SceneViewLogicalViewportController.CameraDistanceLimitTolerance;
+            return EvaluateCameraDistanceValue(sceneView.cameraDistance, limit);
+        }
+
+        /// <summary><c>cameraDistance</c>が上限内かを値だけで判定します。</summary>
+        internal static OmniInvariantResult EvaluateCameraDistanceValue(float distance, double limit)
+        {
+            if (!float.IsFinite(distance) || distance > limit)
+            {
+                return OmniInvariantResult.Fail(
+                    $"cameraDistanceが上限を超えています（{distance:G6} > {limit:G6}）");
+            }
+
+            return OmniInvariantResult.Pass();
+        }
+
+        /// <summary>
+        /// <c>LogicalTransform</c>がTransformの唯一の書き手であることを確認します。
+        /// </summary>
+        /// <remarks>
+        /// 全件走査は毎フレームには重いため、選択中の対象だけを見ます。
+        /// 判定そのものは<c>LogicalTransform</c>側のウォッチドッグが既に行っており、
+        /// ここはその結果をオーバーレイへ集約するだけです。
+        /// </remarks>
+        private static OmniInvariantResult EvaluateConflictingWriter()
+        {
+            GameObject[] selected = Selection.gameObjects;
+            if (selected == null || selected.Length == 0)
+            {
+                return OmniInvariantResult.Skip("選択対象なし");
+            }
+
+            for (int i = 0; i < selected.Length; i++)
+            {
+                if (selected[i] == null ||
+                    !selected[i].TryGetComponent(out LogicalTransform logical))
+                {
+                    continue;
+                }
+
+                if (logical.HasDetectedConflictingWriter)
+                {
+                    return OmniInvariantResult.Fail(
+                        $"'{selected[i].name}'のTransformがSyncUnityTransform以外の経路で" +
+                        "書き換えられました");
+                }
+            }
+
+            return OmniInvariantResult.Pass();
+        }
+
+        /// <summary>破れをラッチするときに一緒に残す周辺状態です。</summary>
+        private static string BuildContext(
+            SceneView sceneView, OmniViewState viewState, bool flying)
+        {
+            string logical = "Logical=取得失敗";
+            if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 logicalCamera))
+            {
+                logical =
+                    $"Logical=({logicalCamera.Value.X.ToDouble():G10}, " +
+                    $"{logicalCamera.Value.Y.ToDouble():G10}, " +
+                    $"{logicalCamera.Value.Z.ToDouble():G10})";
+            }
+
+            string path = "経路=不明";
+            if (SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    sceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+            {
+                path = $"経路={snapshot.PivotWritePath}" +
+                    (snapshot.PivotPinned ? "(ピン留め中)" : string.Empty);
+            }
+
+            string centre = viewState.UseGameCameraAsWarpCenter ? "基準カメラ" : "自己中心";
+            return
+                $"{logical} / Unity={sceneView.camera.transform.position} / {path} / {centre} / " +
+                $"cameraDistance={sceneView.cameraDistance:G6} / " +
+                $"飛行中={flying} / frame={Time.renderedFrameCount}";
+        }
+
+        /// <summary>次フレームの純回転判定に使う基準を取り直します。</summary>
+        private static void CapturePreviousFrame(SceneView sceneView)
+        {
+            s_PreviousRotation = sceneView.rotation;
+            s_PreviousCameraPosition = sceneView.camera.transform.position;
+            s_HasPreviousFrame = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                sceneView, out s_PreviousLogicalCameraPosition);
+        }
+
+        /// <summary>正本をFloat Origin相対の実数へ写します。</summary>
+        private static bool TryGetLogicalPivotMinusOrigin(
+            in LogicalPosition3 logicalPivot, out double3 value)
+        {
+            value = double3.zero;
+            double x = logicalPivot.Value.X.ToDouble();
+            double y = logicalPivot.Value.Y.ToDouble();
+            double z = logicalPivot.Value.Z.ToDouble();
+            if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z))
+            {
+                return false;
+            }
+
+            value = new double3(x, y, z) - LogicalFloatOrigin.Origin;
+            return true;
+        }
+    }
+}

@@ -32,6 +32,7 @@ MonoBehaviour:
   m_RadialLogicalFarClip: 1e+30
   m_CameraPivotFloatLimit: 1000000
   m_LogViewportReconstruction: 1
+  m_LogInvariantViolations: 1
   m_ScaleTotalBits: 384
   m_ScaleFractionalBits: 173
   m_RequiredMaxDistance: 88000000000

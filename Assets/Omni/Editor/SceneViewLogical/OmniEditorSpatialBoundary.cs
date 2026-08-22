@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
+using Omni.Editor.Diagnostics;
 using Omni.Editor.Overlay;
 using Omni.Editor.State;
 using Omni.Editor.SceneViewRadial;
@@ -442,6 +443,12 @@ namespace Omni.Editor.SceneViewLogical
                 GUI.Box(rect, LockContent);
                 Handles.EndGUI();
             }
+
+            // 不変条件の監視は「描画結果の観測」なので、この Scene View の全描画が
+            // 終わってから最後に呼びます。監視自身がduringSceneGuiを購読しないのは、
+            // 静的コンストラクタの初期化順で呼び出し順が不定になるのを避けるためです
+            // （OmniSelectionOutline・OrthoLogGridRendererと同じ判断）。
+            OmniInvariantMonitor.Evaluate(sceneView);
         }
 
         private static void DrawBoundaryGrid(

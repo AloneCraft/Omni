@@ -9,12 +9,17 @@ namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
     /// <see cref="RadialGlobalRenderSystem"/>が基準カメラ(Observer)モードで描画カメラ自身の
-    /// 「真の」目の位置を解決する経路（<c>TryResolveTrueEyeRenderPosition</c>）の回帰テストです。
+    /// 「真の」目の位置を解決する経路（<c>ShouldOverrideEyeForWarpCenter</c>・
+    /// <c>TryResolveTrueEyeRenderPosition</c>）の回帰テストです。
     /// </summary>
     /// <remarks>
     /// 回帰対象のバグ: オブジェクトは基準カメラRの論理位置を中心にワープして配置される一方、
     /// Unity標準のworldToCameraMatrixは描画カメラ自身の物理Transformのままだったため、
     /// 物理ピボットがピン留めされた瞬間に食い違い、画面が実際にテレポートして見えていた。
+    /// この修正の後、自己中心モード（Scene View自身が中心）のdriverは隠しアンカーGameObjectで
+    /// camera.transformとは別インスタンスのため、参照等価性だけのガードでは自己中心モードでも
+    /// 目の上書きが誤って適用され、画面が変形する別の不具合が見つかった
+    /// （<see cref="ShouldOverrideEyeForWarpCenter"/>の回帰テストで検証する）。
     /// </remarks>
     [TestFixture]
     public sealed class RadialGlobalRenderSystemObserverEyeTests
@@ -33,6 +38,51 @@ namespace Omni.Editor.Manager.Tests
             }
 
             m_CreatedObjects.Clear();
+        }
+
+        [Test]
+        public void ShouldOverrideEyeForWarpCenter()
+        {
+            {
+                //自己中心(Scene View自身が中心)は、driverが別インスタンス(隠しアンカー相当)でも
+                //上書きしないことのテスト
+                RadialCamera driver = CreateDriver(new Vector3(1f, 2f, 3f), linearRadius: 10f);
+                GameObject eyeObject = CreateEye(new Vector3(4f, 5f, 6f));
+                RadialWarpSource source = RadialWarpSource.SelfCentered(driver, applyShellCulling: true);
+
+                bool result = RadialGlobalRenderSystem.ShouldOverrideEyeForWarpCenter(
+                    in source, eyeObject.GetComponent<Camera>());
+
+                Assert.That(result, Is.False);
+            }
+            {
+                //Owner(driver自身が描画カメラ)は上書きしないことのテスト
+                RadialCamera driver = CreateDriver(new Vector3(1f, 2f, 3f), linearRadius: 10f);
+                RadialWarpSource source = RadialWarpSource.Owner(driver);
+
+                bool result = RadialGlobalRenderSystem.ShouldOverrideEyeForWarpCenter(
+                    in source, driver.GetComponent<Camera>());
+
+                Assert.That(result, Is.False);
+            }
+            {
+                //基準カメラ(Observer)、driverが別カメラなら上書きすることのテスト
+                RadialCamera driver = CreateDriver(new Vector3(1f, 2f, 3f), linearRadius: 10f);
+                GameObject eyeObject = CreateEye(new Vector3(4f, 5f, 6f));
+                RadialWarpSource source = RadialWarpSource.Observer(driver);
+
+                bool result = RadialGlobalRenderSystem.ShouldOverrideEyeForWarpCenter(
+                    in source, eyeObject.GetComponent<Camera>());
+
+                Assert.That(result, Is.True);
+            }
+            {
+                //driverが無ければ上書きしないことのテスト
+                bool result = RadialGlobalRenderSystem.ShouldOverrideEyeForWarpCenter(
+                    in RadialWarpSource.None, CreateEye(Vector3.zero).GetComponent<Camera>());
+
+                Assert.That(result, Is.False);
+            }
         }
 
         [Test]

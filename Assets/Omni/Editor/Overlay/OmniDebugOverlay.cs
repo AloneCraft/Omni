@@ -1,4 +1,5 @@
 using System;
+using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
@@ -24,6 +25,9 @@ namespace Omni.Editor.Overlay
 
         /// <summary>全表示トグルのUI要素名です。テストから引くために公開しています。</summary>
         internal const string DisableCullingToggleName="omni-debug-disable-culling";
+
+        /// <summary>不変条件クリアボタンのUI要素名です。テストから引くために公開しています。</summary>
+        internal const string InvariantClearButtonName="omni-debug-invariant-clear";
 
         private static readonly Plane[] s_FrustumPlanes=new Plane[6];
 
@@ -71,6 +75,14 @@ namespace Omni.Editor.Overlay
             var countLabel=new Label();
             var rangeLabel=new Label();
             var warpModeLabel=new Label();
+            var eyeOverrideLabel=new Label();
+            var invariantLabel=new Label();
+            var invariantClearButton=new Button
+            {
+                name=InvariantClearButtonName,
+                text="不変条件の記録をクリア",
+                tooltip="ラッチした破れの記録と、初回ログの抑制状態を消去します。",
+            };
             var breakdownLabel=new Label();
             var unsupportedLabel=new Label();
             var materialLabel=new Label(
@@ -78,9 +90,11 @@ namespace Omni.Editor.Overlay
             materialLabel.style.whiteSpace=WhiteSpace.Normal;
             breakdownLabel.style.whiteSpace=WhiteSpace.Normal;
             warpModeLabel.style.whiteSpace=WhiteSpace.Normal;
+            eyeOverrideLabel.style.whiteSpace=WhiteSpace.Normal;
             selectedLabel.style.whiteSpace=WhiteSpace.Normal;
             rangeLabel.style.whiteSpace=WhiteSpace.Normal;
             unsupportedLabel.style.whiteSpace=WhiteSpace.Normal;
+            invariantLabel.style.whiteSpace=WhiteSpace.Normal;
 
             root.Add(modeField);
             root.Add(limitField);
@@ -90,6 +104,9 @@ namespace Omni.Editor.Overlay
             root.Add(countLabel);
             root.Add(rangeLabel);
             root.Add(warpModeLabel);
+            root.Add(eyeOverrideLabel);
+            root.Add(invariantLabel);
+            root.Add(invariantClearButton);
             root.Add(breakdownLabel);
             root.Add(unsupportedLabel);
             root.Add(materialLabel);
@@ -137,10 +154,18 @@ namespace Omni.Editor.Overlay
                 countLabel.text=$"Bounds上書き: {LogicalRenderProxyRegistry.ProxyCount}  未対応: {LogicalRenderProxyRegistry.UnsupportedCount}";
                 rangeLabel.text=BuildCullingRange();
                 warpModeLabel.text=BuildWarpMode();
+                eyeOverrideLabel.text=BuildEyeOverride();
+                invariantLabel.text=BuildInvariants();
                 breakdownLabel.text=BuildHiddenBreakdown();
                 selectedLabel.text=BuildSelectedReason();
                 unsupportedLabel.text=BuildUnsupportedDescription();
             }
+
+            invariantClearButton.clicked += () =>
+            {
+                OmniInvariantMonitor.Clear();
+                Refresh();
+            };
 
             Refresh();
             IVisualElementScheduledItem tick=root.schedule.Execute(Refresh).Every(250);
@@ -199,6 +224,90 @@ namespace Omni.Editor.Overlay
             }
 
             return "ワープ経路: 恒等（ワープなし）\n  原因: "+reason;
+        }
+
+        /// <summary>
+        /// 直近フレームに目（<c>camera.worldToCameraMatrix</c>）をワープ中心基準へ上書きしたかどうかと、
+        /// 上書き後の目とワープ中心の距離です。
+        /// <para>
+        /// 自己中心（シーンビュー(対数)）・自身がドライバのときは常に「なし」になるはずです。
+        /// もし変形が残っているのにこの行が0mを示していれば、原因は目の上書きではなく
+        /// 別の既知問題（per-vertexワープの異方性によるfolding）です。
+        /// </para>
+        /// </summary>
+        private static string BuildEyeOverride()
+        {
+            SceneView sceneView=SceneView.lastActiveSceneView;
+            if(sceneView==null||sceneView.camera==null)
+            {
+                return "目の上書き: Scene Viewなし";
+            }
+
+            if(!OmniCullingDebug.TryGetLastFrameEyeOverride(
+                sceneView.camera,out OmniEyeOverride eyeOverride))
+            {
+                return "目の上書き: 記録なし（このカメラはまだ描画されていません）";
+            }
+
+            if(!eyeOverride.Applied)
+            {
+                return "目の上書き: なし（目＝ワープ中心）";
+            }
+
+            float distance=eyeOverride.Distance;
+            string warning=distance>0.001f?"  ⚠ この距離だけシルエットが変形します":string.Empty;
+            return $"目の上書き: 適用中 / 目−中心 = {distance:G4}m"+warning;
+        }
+
+        /// <summary>
+        /// <see cref="OmniInvariantMonitor"/>が検出した不変条件の破れです。
+        /// </summary>
+        /// <remarks>
+        /// <b>破れは初回のスナップショットごとラッチされるため、ここは「今このフレームの値」
+        /// ではありません。</b>「RMBドラッグ中だけ症状が出て、離すと消えて二度と再現しない」
+        /// 種類の不具合を捕まえるのがこの欄の存在理由です（実機で確認済み）。
+        /// </remarks>
+        private static string BuildInvariants()
+        {
+            var builder=new System.Text.StringBuilder();
+            int kinds=OmniInvariantMonitor.ViolationKindCount;
+            if(kinds<=0)
+            {
+                builder.Append("不変条件: 破れなし");
+            }
+            else
+            {
+                builder.Append($"不変条件: ⚠ 破れ {kinds}種類");
+            }
+
+            foreach(OmniInvariantId id in Enum.GetValues(typeof(OmniInvariantId)))
+            {
+                string name=OmniInvariantMonitor.GetDisplayName(id);
+                if(OmniInvariantMonitor.TryGetViolation(id,out OmniInvariantViolation violation))
+                {
+                    builder.Append($"\n  ⚠ {name}: {violation.Count}回");
+                    builder.Append($"\n     初回 frame={violation.FirstFrame} / {violation.FirstDetail}");
+                    builder.Append($"\n     {violation.FirstContext}");
+                    continue;
+                }
+
+                if(!OmniInvariantMonitor.TryGetLastResult(id,out OmniInvariantResult result))
+                {
+                    builder.Append($"\n  ・{name}: 未評価");
+                    continue;
+                }
+
+                if(result.Skipped)
+                {
+                    builder.Append($"\n  ・{name}: OK（{result.Detail}）");
+                }
+                else
+                {
+                    builder.Append($"\n  ・{name}: OK");
+                }
+            }
+
+            return builder.ToString();
         }
 
         /// <summary>直近フレームに各層が非表示にした件数です。</summary>

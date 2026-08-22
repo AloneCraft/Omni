@@ -1165,18 +1165,31 @@ namespace ScaleSpace.Render
                 // のままだと、Rとは無関係な基準になる。物理ピボットがピン留めされた瞬間に
                 // 食い違い、画面が実際にテレポートして見える不具合を、目の位置もRを中心とした
                 // 同じワープ規則で再構成することで解消する（TryResolveTrueEyeRenderPositionの
-                // doc参照）。Owner/自己中心（driver自身が描画カメラ）ではdriver==cameraなので
-                // 相対位置が常に0になり、この上書きは実質no-op（無条件でRestoreへ倒れて安全）。
-                if (driver != null && driver.transform != camera.transform &&
+                // doc参照）。
+                //
+                // 自己中心（Scene View自身が中心）とOwner（Gameカメラ自身がドライバ）は、
+                // 目＝ワープ中心が定義そのものなので上書きしてはいけない
+                // （ShouldOverrideEyeForWarpCenterのdoc参照）。自己中心のdriverは隠しアンカー
+                // GameObjectで、camera.transformとは別インスタンスのため、参照等価性
+                // （driver.transform != camera.transform）だけでは正しく除外できない
+                // （実機で確認済み: 自己中心モードでドラッグ中に画面が変形する不具合）。
+                bool applyEyeOverride = false;
+                Vector3 eyeRenderPosition = camera.transform.position;
+                if (ShouldOverrideEyeForWarpCenter(in source, camera) &&
                     TryResolveTrueEyeRenderPosition(
-                        camera, driver, in logicalContext, out Vector3 eyeRenderPosition))
+                        camera, driver, in logicalContext, out eyeRenderPosition))
                 {
                     ApplyWorldToCameraOverride(camera, eyeRenderPosition);
+                    applyEyeOverride = true;
                 }
                 else
                 {
                     RestoreWorldToCameraOverride(camera);
                 }
+
+                OmniCullingDebug.NoteEyeOverride(
+                    camera, applyEyeOverride, driver != null ? driver.transform.position : Vector3.zero,
+                    eyeRenderPosition);
 
                 // cullingMatrix は camera.cullingMatrix でカメラごとにスコープされるため、
                 // ワープ中心が描画中カメラ自身の位置と一致してさえいれば上書きしてよい。
@@ -1328,7 +1341,8 @@ namespace ScaleSpace.Render
                 if(!TryResolveLogicalRenderPose(
                     r,camera,in logicalContext,out LogicalRenderPose pose)||
                     !LogicalRenderProxyRegistry.TryPrepare(
-                        r,camera,in pose,out Renderer renderTarget,out LogicalPhysicalSafetyResult _))
+                        r,camera,in pose,cullingAnchorOffset,
+                        out Renderer renderTarget,out LogicalPhysicalSafetyResult _))
                 {
                     continue;
                 }
@@ -2907,6 +2921,31 @@ namespace ScaleSpace.Render
             }
         }
 
+        /// <summary>目の位置をワープ後の値へ上書きすべきカメラかどうかを返します。</summary>
+        /// <remarks>
+        /// 自己中心（Scene View自身が中心）とOwner（Gameカメラ自身がドライバ）は、目＝ワープ中心が
+        /// 定義そのものなので上書きしてはいけません。上書きすると、目とワープ中心が別々の座標系
+        /// （目は<see cref="SceneViewLogicalRenderContext.TryGetLogicalCameraPosition"/>の
+        /// 仮想論理ピボット系、driverは<see cref="LogicalRenderPose.TryResolve"/>のFloat Origin系）
+        /// で解決されて食い違い、本来ゼロであるべき相対位置が非ゼロになって画面が変形します
+        /// （実機で確認済み: 自己中心モードでドラッグ中に変形が出る不具合）。
+        /// <para>
+        /// 自己中心モードのdriverは隠しアンカーGameObject（<c>RadialGlobalEditorAnchor</c>、
+        /// 毎フレーム位置だけを描画カメラへ同期する別インスタンス）なので、
+        /// <c>driver.transform != camera.transform</c>という参照等価性だけでは正しく除外できません。
+        /// <see cref="RadialWarpSource.IsSelfCentered"/>で意味そのものを判定します。
+        /// </para>
+        /// </remarks>
+        internal static bool ShouldOverrideEyeForWarpCenter(in RadialWarpSource source, Camera camera)
+        {
+            if (camera == null || source.Driver == null || source.IsSelfCentered)
+            {
+                return false;
+            }
+
+            return source.Driver.transform != camera.transform;
+        }
+
         /// <summary>
         /// 基準カメラ(Observer)モードで、描画カメラ自身の「真の」論理位置を、
         /// 基準カメラRを中心とした対数ワープ後の位置として解決します。
@@ -2920,6 +2959,7 @@ namespace ScaleSpace.Render
         /// <see cref="ApplyWorldToCameraOverride"/>経由で<see cref="Camera.worldToCameraMatrix"/>
         /// を組み直す際の「目」として使い、Rを中心にオブジェクトと同じ規則でワープするため、
         /// 描画カメラ自身がRからどれだけ離れていても常に有限な値になります。
+        /// 呼び出し前に<see cref="ShouldOverrideEyeForWarpCenter"/>で対象かどうかを確認してください。
         /// </para>
         /// <para>
         /// 描画カメラの真の論理位置は、Scene Viewなら<paramref name="logicalContext"/>

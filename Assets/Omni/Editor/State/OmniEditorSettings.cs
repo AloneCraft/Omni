@@ -63,6 +63,9 @@ namespace Omni.Editor.State
         [FormerlySerializedAs("m_NavigationLogViewportReconstruction")]
         private bool m_LogViewportReconstruction;
 
+        [SerializeField]
+        private bool m_LogInvariantViolations=true;
+
         // Scale 固定小数点の構成。実際にコードへ効くのは ScalePrecision.Generated.cs の方で、
         // ここに持つのは「UI が編集中の値」。Apply を押して初めて生成・再コンパイルされる。
         // 保存しておかないと、再コンパイル後に UI が生成済みの値を復元できない。
@@ -323,6 +326,31 @@ namespace Omni.Editor.State
                 }
 
                 this.m_LogViewportReconstruction=value;
+                this.Save(true);
+            }
+        }
+
+        /// <summary>
+        /// 不変条件の破れ（<c>OmniInvariantMonitor</c>）を検出したとき、Editor.logへ
+        /// 出すかどうかです。既定で出します。
+        /// </summary>
+        /// <remarks>
+        /// <b>種類ごとに初回の1件だけ</b>出します（<c>OmniInvariantMonitor</c>参照）。
+        /// 毎フレーム出すとConsoleが埋まり、本当に見たいエラーが流れてしまうためです
+        /// （実機でテスト由来のエラーが999件積み上がり、シーンの不具合と誤認した経緯があります）。
+        /// 2回目以降の件数はOmni Debugオーバーレイの「不変条件」欄で読んでください。
+        /// </remarks>
+        internal bool LogInvariantViolations
+        {
+            get => this.m_LogInvariantViolations;
+            set
+            {
+                if(this.m_LogInvariantViolations==value)
+                {
+                    return;
+                }
+
+                this.m_LogInvariantViolations=value;
                 this.Save(true);
             }
         }

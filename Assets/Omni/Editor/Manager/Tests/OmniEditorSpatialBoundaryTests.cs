@@ -293,7 +293,7 @@ namespace Omni.Editor.Manager.Tests
 
                     bool ok = SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
                         state, null, in SceneViewLogicalRenderContext.None, in nearPivot,
-                        out Vector3 unityPivot);
+                        Vector3.zero, out Vector3 unityPivot);
 
                     Assert.That(ok, Is.True);
                     Assert.That(unityPivot.x, Is.EqualTo(150.0f).Within(0.5f));
@@ -311,7 +311,7 @@ namespace Omni.Editor.Manager.Tests
 
                     bool ok = SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
                         state, null, in SceneViewLogicalRenderContext.None, in farPivot,
-                        out Vector3 unityPivot);
+                        Vector3.zero, out Vector3 unityPivot);
 
                     Assert.That(ok, Is.True);
                     Assert.That(float.IsFinite(unityPivot.x), Is.True);
@@ -329,7 +329,7 @@ namespace Omni.Editor.Manager.Tests
 
                     bool ok = SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
                         selfCenteredState, null, in SceneViewLogicalRenderContext.None,
-                        in LogicalPosition3.Zero, out Vector3 _);
+                        in LogicalPosition3.Zero, Vector3.zero, out Vector3 _);
 
                     Assert.That(ok, Is.False);
                 }

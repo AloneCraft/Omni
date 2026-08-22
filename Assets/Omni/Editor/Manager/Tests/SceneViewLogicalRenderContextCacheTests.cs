@@ -329,12 +329,16 @@ namespace Omni.Editor.Manager.Tests
         /// <summary>
         /// <see cref="SceneView.mouseOverWindow"/>はOSのマウス位置に基づく値でEditModeテストから
         /// 直接偽装できないため、<c>OnSceneGui</c>を通さず<c>AbsorbViewportDelta</c>を明示的な
-        /// <c>isNativeFlying=true</c>で直接呼びます。この相殺はFPS Look中（
-        /// <c>isNativeFlying=true</c>）だけ意味を持つため、それ以外（オービット・角度入力欄からの
-        /// 明示的な回転設定）では検証しません（<c>RotationChangeWithoutFlying_...</c>参照）。
+        /// <c>isNativeFlying=true</c>で直接呼びます。
         /// </summary>
+        /// <remarks>
+        /// 以前は「飛行中の純回転で正本(LogicalPivot)自体が動かないこと」を検証していたが、
+        /// これは誤った不変条件だった。正しい不変条件は「論理カメラ位置(LogicalPivot - P、
+        /// Pはrotationとcameradistanceから決まるFPS Lookのオフセット)が動かないこと」であり、
+        /// LogicalPivot自体はPの変化分だけ正しく動く（AbsorbViewportDeltaのdoc参照）。
+        /// </remarks>
         [Test]
-        public void RotationOnlySwing_DoesNotFeedIntoTheLogicalPivotWhileFlying()
+        public void LogicalCameraPosition_IsInvariantUnderRotationWhileFlying()
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
@@ -343,25 +347,20 @@ namespace Omni.Editor.Manager.Tests
 
             MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
                 "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+            MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
+                "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
             Assert.That(absorb, Is.Not.Null);
+            Assert.That(apply, Is.Not.Null);
 
             System.Type stateType = state.GetType();
             FieldInfo pivotField = stateType.GetField(
                 "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
             FieldInfo lastUnityPivotField = stateType.GetField(
                 "LastUnityPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
-            FieldInfo rotationField = stateType.GetField(
-                "Rotation", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
-            FieldInfo distanceField = stateType.GetField(
-                "Distance", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
             Assert.That(pivotField, Is.Not.Null);
             Assert.That(lastUnityPivotField, Is.Not.Null);
-            Assert.That(rotationField, Is.Not.Null);
-            Assert.That(distanceField, Is.Not.Null);
 
-            // 安全域内の位置・大きなcameraDistanceにし、直前フレームの基準
-            // (Rotation/Distance/LastUnityPivot)をすべて現在値へ揃える。
-            SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(0.0, 0.0, 0.0));
+            // 安全域内の位置・大きなcameraDistanceにする。
             m_SceneView.size = 100000f;
             float cameraDistance = m_SceneView.cameraDistance;
             Assert.That(cameraDistance, Is.GreaterThan(1000f), "前提: cameraDistanceが十分大きいこと。");
@@ -371,11 +370,17 @@ namespace Omni.Editor.Manager.Tests
             Vector3 oldPivot = cameraPos + oldRotation * new Vector3(0f, 0f, cameraDistance);
             m_SceneView.rotation = oldRotation;
             m_SceneView.pivot = oldPivot;
+            // state.LogicalPivotは、いま実際にsceneView.pivotが指している値と対応させておく
+            // （通常の運用どおり）。差分吸収の検証には絶対値の対応が必要なため、以前のテスト
+            // のように(0,0,0)へ切り離しては、末尾のテレポート再現チェックが意味を持たない。
+            SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(oldPivot.x, oldPivot.y, oldPivot.z));
             lastUnityPivotField.SetValue(state, oldPivot);
-            rotationField.SetValue(state, oldRotation);
-            distanceField.SetValue(state, cameraDistance);
 
-            var before = (LogicalPosition3)pivotField.GetValue(state);
+            var logicalBefore = (LogicalPosition3)pivotField.GetValue(state);
+            Vector3 pOld = SceneViewCameraSyncMath.ComputePivotOffset(oldRotation, cameraDistance);
+            Assert.That(
+                TryComputeLogicalCameraPosition(logicalBefore, pOld, out LogicalPosition3 camBefore),
+                Is.True);
 
             // FPS Lookが実際に行う再計算(pivot = cameraPos + rotation*forward*cameraDistance)を
             // 模す。カメラ位置は変えず、回転だけ変える。isNativeFlying=trueを明示的に渡す。
@@ -386,14 +391,29 @@ namespace Omni.Editor.Manager.Tests
 
             absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
 
-            var after = (LogicalPosition3)pivotField.GetValue(state);
-            Assert.That(LogicalPosition3.TryDifference(after, before, out LogicalVector3 diff), Is.True);
+            var logicalAfter = (LogicalPosition3)pivotField.GetValue(state);
+            Vector3 pNew = SceneViewCameraSyncMath.ComputePivotOffset(newRotation, cameraDistance);
+            Assert.That(
+                TryComputeLogicalCameraPosition(logicalAfter, pNew, out LogicalPosition3 camAfter),
+                Is.True);
+
+            Assert.That(
+                LogicalPosition3.TryDifference(camAfter, camBefore, out LogicalVector3 diff), Is.True);
             double movedMetres = math.length(new double3(
                 diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
             Assert.That(
                 movedMetres, Is.LessThan(0.01),
-                "飛行中は、回転だけでピボットがスイングしても正本はほぼ動いてはいけません" +
-                $"（実測: {movedMetres}m動きました）。");
+                "飛行中の純回転（カメラ位置は固定）では、論理カメラ位置(LogicalPivot - P)は" +
+                $"ほぼ動いてはいけません（実測: {movedMetres}m動きました）。");
+
+            // 飛行が終わったフレームで物理ピボットを再構築しても、飛行中の見た目位置から
+            // 視点がテレポートしないことを確認する（RMBを離した瞬間に視点が飛ぶ不具合の
+            // 直接の回帰テスト）。
+            apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero });
+            Assert.That(
+                Vector3.Distance(m_SceneView.pivot, newPivot), Is.LessThan(0.1f),
+                "飛行終了時の物理ピボット再構築で視点がテレポートしてはいけません" +
+                $"（再構築後={m_SceneView.pivot}、期待値={newPivot}）。");
         }
 
         [Test]
@@ -413,20 +433,10 @@ namespace Omni.Editor.Manager.Tests
                 "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
             FieldInfo lastUnityPivotField = stateType.GetField(
                 "LastUnityPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
-            FieldInfo rotationField = stateType.GetField(
-                "Rotation", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
-            FieldInfo distanceField = stateType.GetField(
-                "Distance", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
             Assert.That(pivotField, Is.Not.Null);
             Assert.That(lastUnityPivotField, Is.Not.Null);
-            Assert.That(rotationField, Is.Not.Null);
-            Assert.That(distanceField, Is.Not.Null);
 
             // 安全域内の位置・大きなcameraDistanceにし、直前フレームの基準を現在値へ揃える。
-            // ただしstate.Rotationは意図的に「古い」値のまま残す
-            // （TryMoveLogicalCameraがOnSceneGuiの末尾を経由せずpivot・正本だけをその場で
-            // 更新し、state.Rotation/Distanceの更新は次のOnSceneGuiまで遅れる、という
-            // 実際の不具合状況を再現するため）。
             SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(0.0, 0.0, 0.0));
             m_SceneView.size = 100000f;
             float cameraDistance = m_SceneView.cameraDistance;
@@ -437,13 +447,11 @@ namespace Omni.Editor.Manager.Tests
             m_SceneView.rotation = oldRotation;
             m_SceneView.pivot = fixedCameraLookAt;
             lastUnityPivotField.SetValue(state, fixedCameraLookAt);
-            rotationField.SetValue(state, oldRotation);
-            distanceField.SetValue(state, cameraDistance);
 
             var before = (LogicalPosition3)pivotField.GetValue(state);
 
             // オービット・角度入力欄からの明示的な回転設定を模す。pivot自体は動かさず、
-            // 回転だけを変える（state.Rotationは古いまま、isNativeFlying=falseで呼ぶ）。
+            // 回転だけを変える（isNativeFlying=falseで呼ぶ）。
             Quaternion newRotation = Quaternion.Euler(0f, 5f, 0f);
             m_SceneView.rotation = newRotation;
 
@@ -456,7 +464,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 movedMetres, Is.LessThan(0.01),
                 "飛行中でないなら、pivotが動いていないのに回転だけを変えても正本は動いてはいけません" +
-                $"（実測: {movedMetres}m動きました。架空のrotationOnlyDelta相殺による回帰）。");
+                $"（実測: {movedMetres}m動きました）。");
         }
 
         /// <summary>
@@ -671,6 +679,426 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// <see cref="SceneViewLogicalViewportController.TryReconstructObserverModeLogicalPivot"/>が
+        /// <see cref="SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot"/>の
+        /// 厳密な逆写像であることを確認します。
+        /// </summary>
+        [Test]
+        public void TryReconstructObserverModeLogicalPivot_IsInverseOfTryResolveObserverModeGizmoPivot()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            var referenceObject = new GameObject("Observer Unmap Test Reference Camera");
+            try
+            {
+                Camera referenceCamera = referenceObject.AddComponent<Camera>();
+                referenceObject.AddComponent<RadialCamera>();
+                referenceObject.transform.position = new Vector3(100f, 200f, 300f);
+
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                viewState.UseGameCameraAsWarpCenter = true;
+                viewState.WarpCameraOverride = referenceCamera;
+
+                LogicalPosition3 original = CreatePositionFromUnity(
+                    100.0 + 5_000_000.0, 200.0, 300.0);
+                SceneViewLogicalRenderContext context =
+                    SceneViewLogicalViewportController.GetLastRenderedContext(m_SceneView.camera);
+
+                // cameraDistance相当の非ゼロオフセットを使う。0のままだと
+                // カメラ位置基準への変更（見回し不変のための修正）を素通りしてしまう。
+                var physicalCameraOffset = new Vector3(0f, 0f, -42f);
+
+                Assert.That(
+                    SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
+                        viewState, m_SceneView, context, original, physicalCameraOffset,
+                        out Vector3 physicalPivot),
+                    Is.True);
+
+                Assert.That(
+                    SceneViewLogicalViewportController.TryReconstructObserverModeLogicalPivot(
+                        viewState, m_SceneView, context, physicalPivot, physicalCameraOffset,
+                        out LogicalPosition3 recovered),
+                    Is.True);
+
+                // 許容誤差はベクトル全体の大きさ(≈5,000,000m)基準で決める。Y/Zはoriginal自体は
+                // 小さい値だが、圧縮は「方向＋全体の大きさ」を経由するため、丸め誤差はどの成分にも
+                // 全体の大きさに比例して現れる（RadialSettingsTests.TryMap_TryUnmap_RoundTripsが
+                // 使う相対許容誤差 d*1e-6 と同じ考え方）。
+                double tolerance = System.Math.Max(1.0, System.Math.Abs(original.Value.X.ToDouble()) * 1e-5);
+                Assert.That(
+                    recovered.Value.X.ToDouble(), Is.EqualTo(original.Value.X.ToDouble()).Within(tolerance),
+                    "TryUnmapはTryMapの厳密な逆写像であるべきです。");
+                Assert.That(
+                    recovered.Value.Y.ToDouble(), Is.EqualTo(original.Value.Y.ToDouble()).Within(tolerance));
+                Assert.That(
+                    recovered.Value.Z.ToDouble(), Is.EqualTo(original.Value.Z.ToDouble()).Within(tolerance));
+            }
+            finally
+            {
+                Object.DestroyImmediate(referenceObject);
+            }
+        }
+
+        /// <summary>
+        /// 基準カメラ(Observer)モードで安全域を超えた位置にいるとき、ネイティブ飛行(RMB+WASD)の
+        /// 物理ピボット移動が、生の1:1加算ではなく<c>RadialSettings.TryUnmap</c>経由の
+        /// 論理メートルとして正本へ反映されることを確認します。
+        /// </summary>
+        /// <remarks>
+        /// 回帰対象: 対数圧縮の深い位置（論理距離が安全域の5倍）では、圧縮曲線の微分が
+        /// 極端に小さくなるため、物理座標での1m相当の移動は論理座標では遥かに大きい移動に
+        /// 対応します。修正前の実装（生差分をそのまま論理メートルとして加算）だと、この
+        /// テストの<c>movedMetres</c>は1m程度にしかならず、実機で報告された「WASDで動いても
+        /// 見た目もLogicalもほぼ変わらない」不具合を再現します。
+        /// </remarks>
+        [Test]
+        public void ObserverWarped_AbsorbsFlightDeltaThroughUnmapInsteadOfRawAddition()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            var referenceObject = new GameObject("ObserverWarped Absorb Test Reference Camera");
+            try
+            {
+                Camera referenceCamera = referenceObject.AddComponent<Camera>();
+                RadialCamera driverComponent = referenceObject.AddComponent<RadialCamera>();
+
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                viewState.UseGameCameraAsWarpCenter = true;
+                viewState.WarpCameraOverride = referenceCamera;
+
+                object state = GetViewportStateViaReflection(m_SceneView);
+                double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
+                LogicalPosition3 before = CreatePositionFromUnity(limit * 5.0, 0.0, 0.0);
+                SetLogicalPivotViaReflection(m_SceneView, before);
+
+                MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
+                Assert.That(apply, Is.Not.Null);
+                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero });
+
+                FieldInfo pathField = state.GetType().GetField(
+                    "PivotWritePath", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                Assert.That(pathField, Is.Not.Null);
+                Assert.That(
+                    pathField.GetValue(state).ToString(), Is.EqualTo("ObserverWarped"),
+                    "前提: 安全域を大きく超えた位置では基準カメラ圧縮経路が使われるはずです。");
+
+                Vector3 warpedPivotBefore = m_SceneView.pivot;
+
+                // WASD 1フレーム分の物理移動を模す（圧縮後の座標系での移動）。
+                var movement = new Vector3(1f, 0f, 0f);
+                m_SceneView.pivot = warpedPivotBefore + movement;
+
+                MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+                Assert.That(absorb, Is.Not.Null);
+                absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
+
+                FieldInfo pivotField = state.GetType().GetField(
+                    "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                var actual = (LogicalPosition3)pivotField.GetValue(state);
+
+                // 独立に「正しい」期待値を計算する（TryReconstructObserverModeLogicalPivot自体は
+                // 使わず、RadialSettings.TryUnmapを直接呼ぶ）。
+                RadialSettings curve = RadialSettings.FromDriver(driverComponent);
+                Vector3 mappedAfter = warpedPivotBefore + movement - referenceCamera.transform.position;
+                Assert.That(
+                    curve.TryUnmap(
+                        new double3(mappedAfter.x, mappedAfter.y, mappedAfter.z), out double3 relativeAfter),
+                    Is.True);
+                LogicalPosition3 referenceLogical = CreatePositionFromUnity(
+                    referenceCamera.transform.position.x,
+                    referenceCamera.transform.position.y,
+                    referenceCamera.transform.position.z);
+                Assert.That(LogicalScalar.TryFromDouble(relativeAfter.x, out LogicalScalar rx), Is.True);
+                Assert.That(LogicalScalar.TryFromDouble(relativeAfter.y, out LogicalScalar ry), Is.True);
+                Assert.That(LogicalScalar.TryFromDouble(relativeAfter.z, out LogicalScalar rz), Is.True);
+                Assert.That(
+                    LogicalPosition3.TryAdd(
+                        referenceLogical, new LogicalVector3(rx, ry, rz), out LogicalPosition3 expected),
+                    Is.True);
+
+                double toleranceX = System.Math.Max(1.0, System.Math.Abs(expected.Value.X.ToDouble()) * 1e-5);
+                Assert.That(
+                    actual.Value.X.ToDouble(), Is.EqualTo(expected.Value.X.ToDouble()).Within(toleranceX),
+                    "ObserverWarped経路では、生の物理差分ではなくTryUnmap経由の論理メートルが" +
+                    "正本へ加算されなければなりません。");
+
+                double movedMetres = actual.Value.X.ToDouble() - before.Value.X.ToDouble();
+                Assert.That(
+                    System.Math.Abs(movedMetres), Is.GreaterThan(100.0),
+                    "この深さの対数圧縮域では、物理1m相当の移動は論理座標で遥かに大きい移動に" +
+                    "対応するはずです。100m未満なら生の1:1加算のまま（回帰）である疑いがあります" +
+                    $"（実測: {movedMetres}m）。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(referenceObject);
+            }
+        }
+
+        /// <summary>
+        /// ObserverWarped経路の再構成が、複数フレームに分けて動かしても誤差を蓄積しない
+        /// （＝差分の蓄積ではなく毎フレーム独立な再構成であることの確認）。
+        /// </summary>
+        [Test]
+        public void ObserverWarped_ReconstructionDoesNotAccumulateErrorAcrossMultipleFlightFrames()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            var referenceObject = new GameObject("ObserverWarped MultiFrame Test Reference Camera");
+            try
+            {
+                Camera referenceCamera = referenceObject.AddComponent<Camera>();
+                referenceObject.AddComponent<RadialCamera>();
+
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                viewState.UseGameCameraAsWarpCenter = true;
+                viewState.WarpCameraOverride = referenceCamera;
+
+                object state = GetViewportStateViaReflection(m_SceneView);
+                double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
+                LogicalPosition3 before = CreatePositionFromUnity(limit * 5.0, 0.0, 0.0);
+                SetLogicalPivotViaReflection(m_SceneView, before);
+
+                MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
+                MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+                Assert.That(apply, Is.Not.Null);
+                Assert.That(absorb, Is.Not.Null);
+
+                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero });
+
+                // 3フレームに分けて物理ピボットを動かす（飛行中を模す）。
+                for (int i = 0; i < 3; i++)
+                {
+                    m_SceneView.pivot += new Vector3(0.3f, 0f, 0f);
+                    absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
+                }
+
+                FieldInfo pivotField = state.GetType().GetField(
+                    "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                var afterThreeFrames = (LogicalPosition3)pivotField.GetValue(state);
+
+                // 同じ最終pivotを1回だけ逆写像した結果と比較する。中間フレームの回数に
+                // 依存しないなら（＝誤差が蓄積しないなら）両者はほぼ一致するはずである。
+                SceneViewLogicalRenderContext context =
+                    SceneViewLogicalViewportController.GetLastRenderedContext(m_SceneView.camera);
+                Assert.That(
+                    SceneViewLogicalViewportController.TryReconstructObserverModeLogicalPivot(
+                        viewState, m_SceneView, context, m_SceneView.pivot, Vector3.zero,
+                        out LogicalPosition3 expectedFromSinglePass),
+                    Is.True);
+
+                double toleranceX = System.Math.Max(
+                    1.0, System.Math.Abs(expectedFromSinglePass.Value.X.ToDouble()) * 1e-6);
+                Assert.That(
+                    afterThreeFrames.Value.X.ToDouble(),
+                    Is.EqualTo(expectedFromSinglePass.Value.X.ToDouble()).Within(toleranceX),
+                    "複数フレームに分けた再構成は、同じ最終pivotを1回で逆写像した結果と" +
+                    "一致しなければなりません（誤差が蓄積してはいけません）。");
+
+                double movedMetres = afterThreeFrames.Value.X.ToDouble() - before.Value.X.ToDouble();
+                Assert.That(
+                    System.Math.Abs(movedMetres), Is.GreaterThan(100.0),
+                    "3フレーム分の移動後、正本が凍結したまま（デッドロック）であってはいけません" +
+                    $"（実測: {movedMetres}m）。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(referenceObject);
+            }
+        }
+
+        /// <summary>
+        /// 基準カメラR自身が動いても、sceneView.pivot自体が不変なら、正本(LogicalPivot)は
+        /// Rの移動によって変えてはいけないことを確認します（振動回帰の直接テスト）。
+        /// </summary>
+        /// <remarks>
+        /// 当初はこのテストの逆（Rが動けば正本も追従すべき）を検証していたが、これは
+        /// 「LogicalPivotは固定小数点の正本であり、ユーザーが実際にカメラを動かしたときだけ
+        /// 変わるべき」という設計原則と矛盾していた。振動修正（AbsorbViewportDeltaの
+        /// delta!=Vector3.zeroガード）はこの矛盾を解消する形で正しく機能しており、
+        /// Rの移動への追従は表示側の順写像（TryResolveObserverModeGizmoPivot、常に現在のRを
+        /// 使う）が別途担う。この分離を直接確認する。
+        /// </remarks>
+        [Test]
+        public void ObserverWarped_LogicalPivotIsStableWhenOnlyReferenceCameraMovesWithoutPivotChange()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            var referenceObject = new GameObject("ObserverWarped MovingR Test Reference Camera");
+            try
+            {
+                Camera referenceCamera = referenceObject.AddComponent<Camera>();
+                referenceObject.AddComponent<RadialCamera>();
+
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                viewState.UseGameCameraAsWarpCenter = true;
+                viewState.WarpCameraOverride = referenceCamera;
+
+                object state = GetViewportStateViaReflection(m_SceneView);
+                double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
+                SetLogicalPivotViaReflection(
+                    m_SceneView, CreatePositionFromUnity(limit * 5.0, 0.0, 0.0));
+
+                MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
+                MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+                Assert.That(apply, Is.Not.Null);
+                Assert.That(absorb, Is.Not.Null);
+
+                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero });
+
+                FieldInfo pivotField = state.GetType().GetField(
+                    "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                var before = (LogicalPosition3)pivotField.GetValue(state);
+                Vector3 pivotBeforeRMoved = m_SceneView.pivot;
+
+                // sceneView.pivotは動かさず、基準カメラR自身だけを動かす。
+                referenceCamera.transform.position += new Vector3(100f, 0f, 0f);
+                absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
+
+                var after = (LogicalPosition3)pivotField.GetValue(state);
+
+                double toleranceX = System.Math.Max(1.0, System.Math.Abs(before.Value.X.ToDouble()) * 1e-6);
+                Assert.That(
+                    after.Value.X.ToDouble(), Is.EqualTo(before.Value.X.ToDouble()).Within(toleranceX),
+                    "sceneView.pivotが不変なら、Rだけが動いても正本(LogicalPivot)は" +
+                    "変わってはいけません（正本はユーザーが実際にカメラを動かしたときだけ変わる" +
+                    "固定小数点の正本であり、Rの移動への追従は表示側の順写像が別途担います）。");
+
+                // 表示側（順写像）は正本を変えなくても常に現在のRを使って計算し直されるため、
+                // Rが動いた後は元のRを基準にした物理ピボットとは異なる値を返すはずである
+                // （見た目がRの移動へ追従することの確認）。
+                SceneViewLogicalRenderContext context =
+                    SceneViewLogicalViewportController.GetLastRenderedContext(m_SceneView.camera);
+                Assert.That(
+                    SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
+                        viewState, m_SceneView, context, after, Vector3.zero, out Vector3 pivotAfterRMoved),
+                    Is.True);
+                Assert.That(
+                    Vector3.Distance(pivotAfterRMoved, pivotBeforeRMoved), Is.GreaterThan(1.0f),
+                    "正本(LogicalPivot)を変えなくても、Rが動けば次の順写像で表示側の物理ピボットは" +
+                    "Rの新しい位置へ追従して変わるはずです。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(referenceObject);
+            }
+        }
+
+        /// <summary>
+        /// 基準カメラ(Observer)モードでも、Unity標準の見回し(FPS Look)中はカメラ位置が固定される
+        /// という公式の意味論どおり、論理カメラ位置(LogicalPivot + physicalCameraOffset)が
+        /// 見回しの間不変であることを確認します。
+        /// </summary>
+        /// <remarks>
+        /// 回帰対象: pivot自身を対数圧縮の基準にしていると、FPS Look中にpivotが
+        /// <c>rotation*forward*cameraDistance</c>ぶん振れるため、見回しただけで圧縮後の値が
+        /// 非線形に暴れる（またはオーバーフローして正本が据え置かれる）。カメラ位置
+        /// （<c>pivot + physicalCameraOffset</c>）を基準にすることで、Native経路と同じ
+        /// 「見回しでは論理カメラ位置が動かない」という不変条件を保つ。
+        /// </remarks>
+        [Test]
+        public void ObserverWarped_LogicalCameraPositionIsInvariantUnderRotationWhileFlying()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            var referenceObject = new GameObject("ObserverWarped Rotation Invariance Test Reference Camera");
+            try
+            {
+                Camera referenceCamera = referenceObject.AddComponent<Camera>();
+                referenceObject.AddComponent<RadialCamera>();
+
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                viewState.UseGameCameraAsWarpCenter = true;
+                viewState.WarpCameraOverride = referenceCamera;
+
+                object state = GetViewportStateViaReflection(m_SceneView);
+                double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
+                SetLogicalPivotViaReflection(
+                    m_SceneView, CreatePositionFromUnity(limit * 5.0, 0.0, 0.0));
+
+                MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
+                MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+                Assert.That(apply, Is.Not.Null);
+                Assert.That(absorb, Is.Not.Null);
+
+                // カメラ位置(見回し中も固定)を模した、cameraDistance相当のオフセットで基準を作る。
+                var offsetBefore = new Vector3(0f, 0f, -50f);
+                apply.Invoke(null, new object[] { m_SceneView, state, offsetBefore });
+
+                FieldInfo pathField = state.GetType().GetField(
+                    "PivotWritePath", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                Assert.That(
+                    pathField.GetValue(state).ToString(), Is.EqualTo("ObserverWarped"),
+                    "前提: 安全域を大きく超えた位置では基準カメラ圧縮経路が使われるはずです。");
+
+                FieldInfo pivotField = state.GetType().GetField(
+                    "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                var logicalBefore = (LogicalPosition3)pivotField.GetValue(state);
+
+                Vector3 pivotBefore = m_SceneView.pivot;
+                // GetPhysicalCameraOffsetの定義(cameraPos - pivot)どおりカメラ位置を逆算する。
+                Vector3 cameraPositionFixed = pivotBefore + offsetBefore;
+
+                // FPS Lookが実際に行う再計算を模す。カメラ位置(cameraPositionFixed)は変えず、
+                // オフセット(＝回転)だけを変える。
+                var offsetAfter = new Vector3(30f, -20f, -40f);
+                Vector3 pivotAfter = cameraPositionFixed - offsetAfter;
+                m_SceneView.pivot = pivotAfter;
+
+                absorb.Invoke(null, new object[] { m_SceneView, state, true, offsetAfter, true });
+
+                var logicalAfter = (LogicalPosition3)pivotField.GetValue(state);
+
+                // 「論理カメラ位置」(LogicalPivot + オフセット)で比較する。LogicalPivot自体は
+                // オフセットの変化分だけ動くのが正しい(Native経路のAbsorbViewportDeltaと同じ仕様)。
+                Assert.That(
+                    AddVector3ToLogicalPosition(logicalBefore, offsetBefore, out LogicalPosition3 camBefore),
+                    Is.True);
+                Assert.That(
+                    AddVector3ToLogicalPosition(logicalAfter, offsetAfter, out LogicalPosition3 camAfter),
+                    Is.True);
+
+                Assert.That(
+                    LogicalPosition3.TryDifference(camAfter, camBefore, out LogicalVector3 diff), Is.True);
+                double movedMetres = math.length(new double3(
+                    diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+
+                // 許容誤差は論理距離(≈5,000,000m)基準のTryMap/TryUnmap往復精度（
+                // RadialSettingsTests.TryMap_TryUnmap_RoundTripsの相対許容誤差 d*1e-6 と同じ考え方）
+                // を上回る値にする。壊れた実装なら見回しの向きでオーダー違いに暴れるため、
+                // この許容誤差でも十分に検出できる。
+                double tolerance = System.Math.Max(10.0, logicalBefore.Value.X.ToDouble() * 1e-5);
+                Assert.That(
+                    movedMetres, Is.LessThan(tolerance),
+                    "FPS Look中はカメラ位置が固定されるため、回転(オフセット)だけが変わっても" +
+                    "論理カメラ位置は動いてはいけません（見回しで正本が暴れる不具合の回帰テスト。" +
+                    $"実測: {movedMetres}m）。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(referenceObject);
+            }
+        }
+
+        /// <summary>
         /// <c>OnSceneGui</c>をリフレクションで1回呼びます。差分吸収はここにしかありません。
         /// </summary>
         private static void InvokeOnSceneGui(SceneView sceneView)
@@ -756,6 +1184,43 @@ namespace Omni.Editor.Manager.Tests
         {
             double3 logical=LogicalFloatOrigin.UnityToLogical(new double3(x,y,z));
             return CreatePosition(logical.x,logical.y,logical.z);
+        }
+
+        /// <summary>
+        /// <c>logicalPivot - pivotOffset</c>（論理カメラ位置）を計算します。
+        /// <see cref="SceneViewLogicalViewportController"/>内部の<c>TryAddUnityDelta</c>と
+        /// 同じ式ですが、privateなためテスト側で直接組み立てます。
+        /// </summary>
+        private static bool TryComputeLogicalCameraPosition(
+            LogicalPosition3 logicalPivot, Vector3 pivotOffset, out LogicalPosition3 result)
+        {
+            result = LogicalPosition3.Zero;
+            if (!LogicalScalar.TryFromDouble(-pivotOffset.x, out LogicalScalar x) ||
+                !LogicalScalar.TryFromDouble(-pivotOffset.y, out LogicalScalar y) ||
+                !LogicalScalar.TryFromDouble(-pivotOffset.z, out LogicalScalar z))
+            {
+                return false;
+            }
+
+            return LogicalPosition3.TryAdd(logicalPivot, new LogicalVector3(x, y, z), out result);
+        }
+
+        /// <summary>
+        /// <c>position + delta</c>を計算します。<c>SceneViewLogicalViewportController</c>内部の
+        /// <c>TryAddUnityDelta</c>と同じ式ですが、privateなためテスト側で直接組み立てます。
+        /// </summary>
+        private static bool AddVector3ToLogicalPosition(
+            LogicalPosition3 position, Vector3 delta, out LogicalPosition3 result)
+        {
+            result = LogicalPosition3.Zero;
+            if (!LogicalScalar.TryFromDouble(delta.x, out LogicalScalar x) ||
+                !LogicalScalar.TryFromDouble(delta.y, out LogicalScalar y) ||
+                !LogicalScalar.TryFromDouble(delta.z, out LogicalScalar z))
+            {
+                return false;
+            }
+
+            return LogicalPosition3.TryAdd(position, new LogicalVector3(x, y, z), out result);
         }
     }
 }
