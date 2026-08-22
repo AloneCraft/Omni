@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using Omni;
 using Omni.Core;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using ScaleSpace.Render;
@@ -584,6 +585,74 @@ namespace Omni.Editor.SceneViewLogical
             return true;
         }
 
+        /// <summary>
+        /// <see cref="Omni.Editor.SceneViewNavigation.OmniApproachDriver"/>専用です。
+        /// 正本(<c>LogicalPivot</c>)を指定した論理位置へ直接置き換え、現在の回転を保ったまま
+        /// 距離だけ<paramref name="physicalSize"/>で更新します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="FocusSelection"/>と同じ2分岐（仮想ビューポート有効/無効）を踏襲します。
+        /// 仮想ビューポート中はUnityのカメラモデル<c>eye = pivot - rotation*forward*cameraDistance</c>
+        /// により、回転を変えずにpivotを対象へ置くだけで、カメラは自動的に「現在向いている方角から
+        /// 見て対象を中心に据えた位置」へ収まります（新しいLookRotation計算は不要）。
+        /// </remarks>
+        internal static bool TryRecenterLogicalPivot(
+            SceneView sceneView, in LogicalPosition3 logicalPivot, float physicalSize)
+        {
+            if (sceneView == null || !float.IsFinite(physicalSize) || physicalSize <= 0f ||
+                !TryGetState(sceneView, out ViewportState state))
+            {
+                return false;
+            }
+
+            if (UsesVirtualViewport(sceneView))
+            {
+                state.LogicalPivot = logicalPivot;
+                sceneView.LookAt(
+                    Vector3.zero, sceneView.rotation, physicalSize, sceneView.orthographic, false);
+
+                // 要求されたphysicalSize（≒接近先までの実距離）がcameraDistanceの安全域
+                // （ResolveCameraPivotFloatLimit×CameraDistanceLimitRatio）を超えていると、
+                // 直後のApplyLogicalViewportPhysicalStateがTryResolveNativeGizmoPivotの
+                // cameraPosition側チェックで失敗し、原点へ一瞬ピン留めされてしまう
+                // （通常フレームではSyncClippingPlanes経由で毎フレームClampCameraDistanceが
+                // 走るためすぐ治るが、この呼び出しの直後にApplyLogicalViewportPhysicalStateへ
+                // 進む前にここで先に縮めておかないと、この1フレームだけ本当にピン留めが
+                // 発生する。巨大スケールの対象へホイールで最初に寄り始めた瞬間の
+                // 「安全域のテレポート」不具合の直接の原因だったため、ここで先に呼ぶ）。
+                ClampCameraDistance(sceneView);
+
+                ApplyLogicalViewportPhysicalState(
+                    sceneView, state, GetPhysicalCameraOffset(sceneView));
+            }
+            else
+            {
+                if (!TryCreatePosition(LogicalFloatOrigin.Origin, out LogicalPosition3 origin) ||
+                    !LogicalPosition3.TryDifference(logicalPivot, origin, out LogicalVector3 relative))
+                {
+                    return false;
+                }
+
+                var unityPivot = new Vector3(
+                    (float)relative.X.ToDouble(),
+                    (float)relative.Y.ToDouble(),
+                    (float)relative.Z.ToDouble());
+                if (!IsFinite(unityPivot))
+                {
+                    return false;
+                }
+
+                state.LogicalPivot = logicalPivot;
+                sceneView.pivot = unityPivot;
+                sceneView.size = physicalSize;
+                RestoreNativeGizmos(sceneView, state);
+            }
+
+            CaptureViewBasis(sceneView, state);
+            sceneView.Repaint();
+            return true;
+        }
+
         /// <summary>診断ログ用に、論理ピボットのFloat Originからの距離（メートル）を求めます。</summary>
         private static double DistanceFromOrigin(in LogicalPosition3 logicalPivot)
         {
@@ -855,6 +924,7 @@ namespace Omni.Editor.SceneViewLogical
         /// 対数モードでScene View自身が中心のとき、実カメラのNear/Farに使う固定値です。
         /// </summary>
         /// <remarks>
+        /// <para>
         /// View Scale (M) = Camera.nearClipPlane / RadialCamera.nearClip なので、実カメラの
         /// Near Clipが変わるだけでMが動いてしまいます。Unity Dynamic Clippingに任せると
         /// シーン内容やカメラ距離で毎フレーム変わり得るため、対数モードでは固定値へ揃えて
@@ -862,8 +932,18 @@ namespace Omni.Editor.SceneViewLogical
         /// （<see cref="OmniEditorSettings.RadialLogicalNearClip"/>/
         /// <see cref="OmniEditorSettings.RadialLogicalFarClip"/>）であり、
         /// この実カメラ側の値そのものはOmniオーバーレイに出しません。
+        /// </para>
+        /// <para>
+        /// <b>厳密な2の冪(2^-7)にしています。</b>0.01は2進小数として割り切れず、
+        /// <see cref="RadialCamera.EffectiveLog2ViewScale"/>（GPUへ渡すMの対数）の計算に
+        /// 丸め誤差を持ち込みます。<see cref="OmniEditorSettings.RadialLogicalNearClip"/>の
+        /// 既定値は元々<c>LogicalPrecisionValidation.Resolution</c>由来の厳密な2の冪
+        /// （分子側）なので、こちら（分母側）も2の冪へ揃えることで、Mの対数を
+        /// <c>Omni.Core.LogicalPrecisionValidation.TryGetExactLog2</c>経由で厳密な整数として
+        /// 求められます。0.01に近い値としてこれを選びました（0.0078125 = 2^-7）。
+        /// </para>
         /// </remarks>
-        private const float RadialFixedCameraNearClip = 0.01f;
+        private const float RadialFixedCameraNearClip = 0.0078125f;
 
         /// <summary>
         /// 対数モードで実カメラへ固定する Far Clip です。
@@ -1066,7 +1146,18 @@ namespace Omni.Editor.SceneViewLogical
             // 下のパン・オービット差分の積み上げからは除外します。
             bool synced = TrySyncViewToWarpCamera(sceneView, viewState, state, useVirtualViewport);
 
-            if (!synced)
+            // ホイール単独の接近・後退（Scene View独自ナビゲーション）。飛行中・平行投影は
+            // 内部でno-opになります。
+            OmniApproachDriver.HandleSceneGui(sceneView, viewState);
+
+            // 自由飛行(RMB+WASD)がこのフレームの並進を正本へ直接書いた場合は、以下の標準の
+            // 差分吸収をスキップします。飛行中はAbsorbViewportDelta自体を呼ばないことで、
+            // ViewportState.PivotJustResetの唯一の読み手が飛行中は一度も動かなくなり、
+            // 「表現不能な間ずっと差分を捨て続けて正本が二度と動かせなくなる」という
+            // デッドロックが構造的に起きなくなります（詳細はOmniFreeFlightDriverのdoc参照）。
+            bool navigating = !synced && OmniFreeFlightDriver.TryDrive(sceneView, viewState);
+
+            if (!synced && !navigating)
             {
                 AbsorbViewportDelta(
                     sceneView,state,useVirtualViewport,physicalCameraOffset,

@@ -66,6 +66,30 @@ namespace Omni.Editor.State
         [SerializeField]
         private bool m_LogInvariantViolations=true;
 
+        // ── Scene View独自ナビゲーション（OmniFreeFlightDriver／OmniApproachDriver） ──────
+
+        [SerializeField]
+        private double m_FlightSpeedBase=10.0;
+
+        [SerializeField]
+        private double m_FlightSpeedStepRatio=2.0;
+
+        [SerializeField]
+        private double m_FlightMaxFrameDeltaSeconds=0.25;
+
+        // 1/(1-0.30) 。ホイール1ノッチで残り距離の30%を詰める、というユーザー確定仕様の逆算値。
+        [SerializeField]
+        private double m_ApproachStepRatio=1.0/0.7;
+
+        [SerializeField]
+        private double m_ApproachMinimumSurfaceDistance=1e-6;
+
+        [SerializeField]
+        private double m_NavigationScrollStepThreshold=1.0;
+
+        [SerializeField]
+        private int m_NavigationScrollStepMaxPerEvent=8;
+
         // Scale 固定小数点の構成。実際にコードへ効くのは ScalePrecision.Generated.cs の方で、
         // ここに持つのは「UI が編集中の値」。Apply を押して初めて生成・再コンパイルされる。
         // 保存しておかないと、再コンパイル後に UI が生成済みの値を復元できない。
@@ -210,6 +234,11 @@ namespace Omni.Editor.State
         }
 
         /// <summary>標準モードのScene ViewカメラのNear Clipです。</summary>
+        /// <remarks>
+        /// 2の冪でない値を設定するとConsoleへ警告します（<see cref="WarnIfNearClipNotPowerOfTwo"/>
+        /// 参照）。強制はしません（標準モードは対数モードのMの計算に関与しないため、
+        /// 2の冪でなくても描画は破綻しません）。
+        /// </remarks>
         internal float StandardSceneViewNearClip
         {
             get => this.m_StandardSceneViewNearClip;
@@ -221,6 +250,7 @@ namespace Omni.Editor.State
                 }
 
                 this.m_StandardSceneViewNearClip=value;
+                WarnIfNearClipNotPowerOfTwo(nameof(StandardSceneViewNearClip), value);
                 this.Save(true);
             }
         }
@@ -242,6 +272,12 @@ namespace Omni.Editor.State
         }
 
         /// <summary>対数モードでScene View自身が中心のときの論理Near Clipです。</summary>
+        /// <remarks>
+        /// 2の冪でない値を設定するとConsoleへ警告します（<see cref="WarnIfNearClipNotPowerOfTwo"/>
+        /// 参照）。この値は<c>RadialCamera.nearClip</c>（View Scale Mの分母）に直結するため、
+        /// 2の冪でないと<see cref="RadialCamera.EffectiveLog2ViewScale"/>（GPUへ渡すMの対数）が
+        /// 超越関数の近似（丸め誤差あり）に落ちます。強制はせず警告のみに留めます。
+        /// </remarks>
         internal double RadialLogicalNearClip
         {
             get => this.m_RadialLogicalNearClip;
@@ -253,6 +289,7 @@ namespace Omni.Editor.State
                 }
 
                 this.m_RadialLogicalNearClip=value;
+                WarnIfNearClipNotPowerOfTwo(nameof(RadialLogicalNearClip), value);
                 this.Save(true);
             }
         }
@@ -353,6 +390,111 @@ namespace Omni.Editor.State
                 this.m_LogInvariantViolations=value;
                 this.Save(true);
             }
+        }
+
+        // ── Scene View独自ナビゲーション ──────────────────────────────
+
+        /// <summary>自由飛行(RMB+WASD)の、速度段0のときの速度（m/s）です。</summary>
+        /// <remarks>
+        /// 距離・Hit判定には一切依存しません。「速度が勝手に変わること自体」が
+        /// 旧仕様への最大の不満だったため、完全手動（RMB+ホイールの段数だけ）で決めます。
+        /// </remarks>
+        internal double FlightSpeedBase
+        {
+            get => ResolvePositive(this.m_FlightSpeedBase,10.0);
+            set => this.SetPositive(ref this.m_FlightSpeedBase,value);
+        }
+
+        /// <summary>自由飛行の速度、1段あたりの倍率です。段数に上限・下限はありません。</summary>
+        internal double FlightSpeedStepRatio
+        {
+            get => ResolvePositive(this.m_FlightSpeedStepRatio,2.0);
+            set => this.SetPositive(ref this.m_FlightSpeedStepRatio,value);
+        }
+
+        /// <summary>
+        /// 自由飛行の1フレームあたりの経過秒の上限です。Domain Reload明けやウィンドウ
+        /// 非アクティブからの復帰で経過秒が異常に大きくなることを防ぎます。
+        /// </summary>
+        internal double FlightMaxFrameDeltaSeconds
+        {
+            get => ResolvePositive(this.m_FlightMaxFrameDeltaSeconds,0.25);
+            set => this.SetPositive(ref this.m_FlightMaxFrameDeltaSeconds,value);
+        }
+
+        /// <summary>
+        /// ホイール接近・後退の、1ノッチあたりの距離比率です。
+        /// <c>newDistance = distance × ApproachStepRatio^(-n)</c>。
+        /// </summary>
+        /// <remarks>
+        /// 既定値<c>1/0.7≒1.4286</c>は「1ノッチで残り距離の30%を詰める」というユーザー確定仕様の
+        /// 逆算値です。1より大きい値である必要があります（1だと距離が変化しません）。
+        /// </remarks>
+        internal double ApproachStepRatio
+        {
+            get
+            {
+                double value = ResolvePositive(this.m_ApproachStepRatio,1.0/0.7);
+                if (value.Equals(1.0))
+                {
+                    return 1.0/0.7;
+                }
+
+                return value;
+            }
+            set => this.SetPositive(ref this.m_ApproachStepRatio,value);
+        }
+
+        /// <summary>ホイール接近の表面残り距離の下限です。符号破綻を防ぎます。</summary>
+        internal double ApproachMinimumSurfaceDistance
+        {
+            get => ResolvePositive(this.m_ApproachMinimumSurfaceDistance,1e-6);
+            set => this.SetPositive(ref this.m_ApproachMinimumSurfaceDistance,value);
+        }
+
+        /// <summary>
+        /// ホイールの<c>delta.y</c>が何単位で1段とみなされるかです。
+        /// 接近(<see cref="ApproachStepRatio"/>)・自由飛行の速度段の両方で共用します
+        /// （どちらも「ホイールが何ノッチ動いたか」という同じ物理量のため）。
+        /// </summary>
+        internal double NavigationScrollStepThreshold
+        {
+            get => ResolvePositive(this.m_NavigationScrollStepThreshold,1.0);
+            set => this.SetPositive(ref this.m_NavigationScrollStepThreshold,value);
+        }
+
+        /// <summary>
+        /// 1回のホイールイベントで進める段数の上限です（段数そのものの上限ではありません）。
+        /// マウスホイールの高速スピンやOS側のホイール加速で1フレームに桁違いの段数が
+        /// 進むのを防ぎます。
+        /// </summary>
+        internal int NavigationScrollStepMaxPerEvent
+        {
+            get => ResolvePositiveInt(this.m_NavigationScrollStepMaxPerEvent,8);
+            set => this.SetPositiveInt(ref this.m_NavigationScrollStepMaxPerEvent,value);
+        }
+
+        /// <summary>
+        /// Near Clip設定が厳密な2の冪でなければConsoleへ警告します（強制はしません）。
+        /// </summary>
+        /// <remarks>
+        /// <c>View Scale (M) = Camera.nearClipPlane / RadialCamera.nearClip</c>の対数
+        /// （<see cref="RadialCamera.EffectiveLog2ViewScale"/>）は、両辺が厳密な2の冪のときだけ
+        /// <c>Omni.Core.LogicalPrecisionValidation.TryGetExactLog2</c>経由で丸め誤差なしに
+        /// 求まります。0.01のような値は2進小数として割り切れず、超越関数の近似
+        /// （<c>Math.Log(value)*(1/Math.Log(2))</c>）へ落ちて微小な丸め誤差を持ち込みます。
+        /// </remarks>
+        private static void WarnIfNearClipNotPowerOfTwo(string settingName, double value)
+        {
+            if (LogicalPrecisionValidation.TryGetExactLog2(value, out double _))
+            {
+                return;
+            }
+
+            Debug.LogWarning(
+                $"[Omni] {settingName}={value}は厳密な2の冪ではありません。" +
+                "View Scale(M)の対数計算が超越関数の近似（丸め誤差あり）に落ちます。" +
+                "2^-n形式の値（例: 0.0078125 = 2^-7）を推奨します。");
         }
 
         /// <summary>正で有限な値だけを通し、それ以外は既定値へ丸めます。</summary>

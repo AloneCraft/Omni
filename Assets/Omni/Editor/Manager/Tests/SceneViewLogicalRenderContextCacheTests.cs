@@ -1099,6 +1099,278 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// <see cref="SceneViewLogicalViewportController.TryRecenterLogicalPivot"/>が
+        /// 正本を対象へ直接置き換え、現在の回転を保ったまま距離だけ更新することを確認します。
+        /// </summary>
+        [Test]
+        public void TryRecenterLogicalPivot_SetsPivotToFocusAndKeepsRotation()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            // 自己中心(Radial)モードは既定なので、UseGameCameraAsWarpCenterは設定しない。
+            Quaternion rotationBefore = Quaternion.Euler(12f, 34f, 0f);
+            m_SceneView.rotation = rotationBefore;
+
+            // 最大級の球（約2.5e7m規模）を模した、原点から遠く離れた対象。
+            LogicalPosition3 focus = CreatePositionFromUnity(1.0e7, 2.0e7, -3.0e7);
+
+            bool ok = SceneViewLogicalViewportController.TryRecenterLogicalPivot(
+                m_SceneView, focus, 12.5f);
+
+            Assert.That(ok, Is.True);
+            Assert.That(m_SceneView.rotation, Is.EqualTo(rotationBefore),
+                "再センタリングは回転を変えてはいけません（Unityのカメラモデルeye=pivot-" +
+                "rotation*forward*cameraDistanceにより、pivotを対象へ置くだけで自動的に" +
+                "対象を中心に据えた位置へ収まるはずです）。");
+
+            object state = GetViewportStateViaReflection(m_SceneView);
+            var pivotField = state.GetType().GetField(
+                "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            var logicalPivot = (LogicalPosition3)pivotField.GetValue(state);
+
+            Assert.That(
+                LogicalPosition3.TryDifference(logicalPivot, focus, out LogicalVector3 diff),
+                Is.True);
+            double driftMetres = math.length(new double3(
+                diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+            Assert.That(
+                driftMetres, Is.LessThan(1.0),
+                "正本(LogicalPivot)は対象の論理位置と厳密に一致しなければなりません" +
+                $"（実測ズレ: {driftMetres}m）。");
+        }
+
+        /// <summary>
+        /// 最大級の球（約2.5e7m、安全域1,000,000mの外）にオービット中心を合わせた状態で
+        /// ホイール接近の複数ノッチを模して繰り返し再センタリングしても、物理ピボットが
+        /// 振動域（float32のulpが粗くなる1e7規模）へ飛ばず、正本(LogicalPivot)が対象の
+        /// 論理位置と厳密に一致し続けることを確認します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 対象自体が安全域(<see cref="OmniEditorSettings.CameraPivotFloatLimit"/>、既定
+        /// 1,000,000m)の外にあるため、<c>state.LogicalPivot</c>をその対象へ厳密に一致させる
+        /// （＝再センタリング）と、物理ピボットは<b>意図的に</b>原点へピン留めされます。
+        /// これはこのアーキテクチャの設計どおりの状態であり、メインのジオメトリ描画は
+        /// ピン留めとは無関係に固定小数点の正本から再構成されるため、ピン留め自体は不具合では
+        /// ありません。この回帰テストが検証するのは「ピン留めが起きないこと」ではなく、
+        /// **ピン留め中もUnity座標(物理ピボット)がfloat32の振動域(概ね1e7m)へ飛ばないこと**
+        /// （＝原点付近の小さい値に固定され続けること）と、**正本が対象からズレないこと**です。
+        /// </para>
+        /// <para>
+        /// 本セッションの発端になった実機不具合（原点距離1.72e7mでRMB+Sすると振動する）は、
+        /// 飛行中に再構築が止まりUnity純正のfloatピボットが無防備に伸び続けたことが原因でした。
+        /// 独自飛行・接近ドライバはどちらも再構築(ApplyLogicalViewportPhysicalState)を
+        /// 毎回走らせるため、その伸び続ける経路自体が構造的に存在しません。
+        /// </para>
+        /// </remarks>
+        [Test]
+        public void TryRecenterLogicalPivot_RepeatedApproachAcrossHugeScaleRangeDoesNotVibrate()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            LogicalPosition3 focus = CreatePositionFromUnity(2.5e7, 0.0, 0.0);
+            double distance = 2.5e7;
+
+            for (int notch = 0; notch < 48; notch++)
+            {
+                distance *= 0.7;
+                var newSize = (float)System.Math.Max(distance, 1e-3);
+
+                bool ok = SceneViewLogicalViewportController.TryRecenterLogicalPivot(
+                    m_SceneView, focus, newSize);
+                Assert.That(ok, Is.True, $"ノッチ{notch}で再センタリングが失敗しました。");
+
+                // 物理ピボット(Unity座標)がfloat32のulpが粗くなる領域(概ね1e7m超)へ
+                // 一度も入らないこと。対象自体が安全域の外にある間は原点へピン留めされる
+                // （＝ゼロに近い、安全な小さい値になる）ため、この上限には常に収まるはずである。
+                Assert.That(
+                    m_SceneView.pivot.magnitude, Is.LessThan(1.0e7),
+                    $"ノッチ{notch}で物理ピボットが振動域まで伸びました: {m_SceneView.pivot}");
+
+                // 正本(LogicalPivot)は、物理ピボットがピン留めされているかどうかに関わらず、
+                // 対象の論理位置と厳密に一致し続けなければならない。
+                object state = GetViewportStateViaReflection(m_SceneView);
+                var pivotField = state.GetType().GetField(
+                    "LogicalPivot",
+                    BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                var logicalPivot = (LogicalPosition3)pivotField.GetValue(state);
+                Assert.That(
+                    LogicalPosition3.TryDifference(logicalPivot, focus, out LogicalVector3 diff),
+                    Is.True);
+                double driftMetres = math.length(new double3(
+                    diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+                Assert.That(
+                    driftMetres, Is.LessThan(1.0),
+                    $"ノッチ{notch}で正本が対象からズレました（実測: {driftMetres}m）。");
+            }
+
+            Assert.That(distance, Is.LessThan(1.0),
+                "48ノッチ後、最小級(1m未満)まで到達しているはずです。");
+        }
+
+        /// <summary>
+        /// 対象が安全域(既定1,000,000m)の内側にある間は、繰り返し再センタリングしても
+        /// 一度もピン留めされず、Unity座標(物理ピボット)とLogical座標(正本)が
+        /// どちらも矛盾なく対象への接近を反映し続けることを確認します。
+        /// </summary>
+        /// <remarks>
+        /// 「Logical座標だけが動く／Unity座標だけが動く」という乖離が起きないことの
+        /// 直接の回帰テストです。安全域の内側では表現不能になる理由が無いため、
+        /// 毎ノッチ<c>IsLogicalPositionRepresentable</c>がtrueのまま、かつ物理ピボットが
+        /// 対象(Origin基準)と整合した値であり続けるはずです。
+        /// </remarks>
+        [Test]
+        public void TryRecenterLogicalPivot_WithinSafeZoneNeverPinsAndTracksBothCoordinates()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            LogicalPosition3 focus = CreatePositionFromUnity(500000.0, 0.0, 0.0);
+            double distance = 200000.0;
+
+            for (int notch = 0; notch < 20; notch++)
+            {
+                distance *= 0.7;
+                var newSize = (float)System.Math.Max(distance, 1e-3);
+
+                bool ok = SceneViewLogicalViewportController.TryRecenterLogicalPivot(
+                    m_SceneView, focus, newSize);
+                Assert.That(ok, Is.True, $"ノッチ{notch}で再センタリングが失敗しました。");
+
+                Assert.That(
+                    SceneViewLogicalViewportController.IsLogicalPositionRepresentable(m_SceneView),
+                    Is.True,
+                    $"ノッチ{notch}で安全域の内側にもかかわらずピン留めされました。");
+
+                // Unity座標(物理ピボット)は対象(500000, 0, 0)へ収束しているはずである
+                // （Origin=0前提。cameraDistanceが縮むほどpivotはfocusへ近づく）。
+                Assert.That(
+                    m_SceneView.pivot.x, Is.EqualTo(500000.0f).Within(1.0f),
+                    $"ノッチ{notch}でUnity座標が対象と一致しません: {m_SceneView.pivot}");
+            }
+        }
+
+        /// <summary>
+        /// 本セッションの発端になった実機不具合そのものの回帰テストです。原点距離約1.72e7m
+        /// （安全域1,000,000mの17倍）から、毎フレームわずかな並進を続けても、物理ピボットが
+        /// float32のulpが粗くなる領域(概ね1e7m超)へ一度も入らないことを確認します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="SceneViewLogicalViewportController.TryTranslateLogicalCamera"/>は
+        /// <see cref="OmniFreeFlightDriver.ApplyFrameMovement"/>が毎フレーム呼ぶのと同じAPIです。
+        /// 独自飛行は「移動量が0でも必ず呼ぶ」ことで再構築(ApplyLogicalViewportPhysicalState)を
+        /// 毎フレーム走らせるため、物理ピボットは常に安全域（表現可能な限り）か、
+        /// 表現不能なら原点付近へピン留めされたままになり、Unity純正のFPS Lookが無防備に
+        /// 生み出していた1240万規模の暴走（float32 ulp≈1mでの量子化振動）が構造的に
+        /// 起こり得ないことを確認します。
+        /// </remarks>
+        [Test]
+        public void TryTranslateLogicalCamera_RepeatedFlightFromReportedVibrationPositionDoesNotVibrate()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            // 実機で報告された座標そのもの（原点距離1.72327E+07m）。
+            SetLogicalPivotViaReflection(
+                m_SceneView, CreatePositionFromUnity(1.2466300e7, -1.890358e6, 1.1746700e7));
+
+            for (int frame = 0; frame < 60; frame++)
+            {
+                // WASD相当の小さな並進（毎フレーム約1m、実際のRMB+WASD飛行と同程度の規模）。
+                var translation = new double3(1.0, 0.0, -0.5);
+
+                bool ok = SceneViewLogicalViewportController.TryTranslateLogicalCamera(
+                    m_SceneView, translation);
+                Assert.That(ok, Is.True, $"フレーム{frame}で並進の適用が失敗しました。");
+
+                Assert.That(
+                    m_SceneView.pivot.magnitude, Is.LessThan(1.0e7),
+                    $"フレーム{frame}で物理ピボットが振動域まで伸びました: {m_SceneView.pivot}" +
+                    "（Unity純正FPS Lookのfloat32量子化振動と同じ症状が再現しています）。");
+            }
+        }
+
+        /// <summary>
+        /// 基準カメラ(Observer)モードでも、ホイール接近の再センタリングが変形なく機能する
+        /// ことを確認します（カメラ基準の切り替えで変形が起きないことの回帰テスト）。
+        /// </summary>
+        [Test]
+        public void TryRecenterLogicalPivot_WorksWithObserverModeReferenceCamera()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            var referenceObject = new GameObject("TryRecenterLogicalPivot Observer Reference Camera");
+            try
+            {
+                Camera referenceCamera = referenceObject.AddComponent<Camera>();
+                referenceObject.AddComponent<RadialCamera>();
+
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                viewState.UseGameCameraAsWarpCenter = true;
+                viewState.WarpCameraOverride = referenceCamera;
+
+                LogicalPosition3 focus = CreatePositionFromUnity(300.0, 0.0, 0.0);
+
+                bool ok = SceneViewLogicalViewportController.TryRecenterLogicalPivot(
+                    m_SceneView, focus, 5.0f);
+
+                Assert.That(ok, Is.True,
+                    "基準カメラ(Observer)モードでも再センタリングは失敗してはいけません。");
+
+                object state = GetViewportStateViaReflection(m_SceneView);
+                var pivotField = state.GetType().GetField(
+                    "LogicalPivot",
+                    BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                var logicalPivot = (LogicalPosition3)pivotField.GetValue(state);
+                Assert.That(
+                    LogicalPosition3.TryDifference(logicalPivot, focus, out LogicalVector3 diff),
+                    Is.True);
+                double driftMetres = math.length(new double3(
+                    diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+                Assert.That(
+                    driftMetres, Is.LessThan(1.0),
+                    $"基準カメラモードでも正本は対象と一致しなければなりません（実測: {driftMetres}m）。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(referenceObject);
+            }
+        }
+
+        /// <summary>
+        /// 非仮想ビューポート（標準モード）では、<c>Vector3.zero</c>ではなく対象の
+        /// 実Unity座標へpivotを直接置き換えることを確認します（仮想ビューポート用の
+        /// プレースホルダパターンを誤って標準モードへ適用しないことの回帰テスト）。
+        /// </summary>
+        [Test]
+        public void TryRecenterLogicalPivot_NonVirtualViewportSetsRealUnityPosition()
+        {
+            CreateHiddenSceneView();
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            viewState.SceneViewMode = SceneViewWarpMode.Unity;
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            LogicalPosition3 focus = CreatePositionFromUnity(123.0, 45.0, -67.0);
+
+            bool ok = SceneViewLogicalViewportController.TryRecenterLogicalPivot(
+                m_SceneView, focus, 10.0f);
+
+            Assert.That(ok, Is.True);
+            Assert.That(m_SceneView.pivot.x, Is.EqualTo(123.0f).Within(1e-3f));
+            Assert.That(m_SceneView.pivot.y, Is.EqualTo(45.0f).Within(1e-3f));
+            Assert.That(m_SceneView.pivot.z, Is.EqualTo(-67.0f).Within(1e-3f));
+            Assert.That(m_SceneView.size, Is.EqualTo(10.0f).Within(1e-3f));
+        }
+
+        /// <summary>
         /// <c>OnSceneGui</c>をリフレクションで1回呼びます。差分吸収はここにしかありません。
         /// </summary>
         private static void InvokeOnSceneGui(SceneView sceneView)

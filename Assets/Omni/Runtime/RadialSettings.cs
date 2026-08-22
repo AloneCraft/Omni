@@ -115,7 +115,18 @@ namespace Omni
         /// （F=173なら M≈1.2e52）になり得るため、GPUへ渡す際やMそのものをfloat化すると
         /// オーバーフローし得る場面では、Mそのものではなく必ずこちらを使ってください。
         /// </summary>
-        public double Log2ViewScale => Math.Log(this.ViewScale) * InverseNaturalLogOfTwo;
+        public double Log2ViewScale
+        {
+            get
+            {
+                if (LogicalPrecisionValidation.TryGetExactLog2(this.ViewScale, out double exact))
+                {
+                    return exact;
+                }
+
+                return Math.Log(this.ViewScale) * InverseNaturalLogOfTwo;
+            }
+        }
 
         /// <summary>
         /// 論理 Far Clip 距離です。常に正で有限な値を返します。

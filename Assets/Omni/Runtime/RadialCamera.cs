@@ -212,7 +212,15 @@ namespace ScaleSpace
             return !double.IsNaN(value) && !double.IsInfinity(value) && value > 0.0;
         }
 
-        private static double Log2(double value) => Math.Log(value) * InverseNaturalLogOfTwo;
+        private static double Log2(double value)
+        {
+            if (LogicalPrecisionValidation.TryGetExactLog2(value, out double exact))
+            {
+                return exact;
+            }
+
+            return Math.Log(value) * InverseNaturalLogOfTwo;
+        }
 
         /// <summary>
         /// 旧 <c>nearClipScale</c> ベースのシリアライズ値を、論理 Near/Far へ一度だけ変換します。

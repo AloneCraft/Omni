@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
@@ -69,6 +70,7 @@ namespace Omni.Editor.Overlay
         internal const string GridShowPlaneXYToggleName = "omni-grid-show-plane-xy";
         internal const string GridShowPlaneYZToggleName = "omni-grid-show-plane-yz";
         internal const string PrecisionWarningLabelName = "omni-precision-warning";
+        internal const string NavigationStatusLabelName = "omni-navigation-status";
 
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
@@ -183,6 +185,9 @@ namespace Omni.Editor.Overlay
             precisionLabel.style.whiteSpace = WhiteSpace.Normal;
             precisionLabel.style.color = new Color(1.0f, 0.72f, 0.25f);
 
+            var navigationLabel = new Label { name = NavigationStatusLabelName };
+            navigationLabel.style.whiteSpace = WhiteSpace.Normal;
+
             var positionX = new DoubleField("X") { name = LogicalCoordinateXFieldName };
             var positionY = new DoubleField("Y") { name = LogicalCoordinateYFieldName };
             var positionZ = new DoubleField("Z") { name = LogicalCoordinateZFieldName };
@@ -230,6 +235,7 @@ namespace Omni.Editor.Overlay
             root.Add(unityLabel);
             root.Add(originLabel);
             root.Add(precisionLabel);
+            root.Add(navigationLabel);
             root.Add(logicalHeaderLabel);
             root.Add(logicalGroup);
 
@@ -292,6 +298,7 @@ namespace Omni.Editor.Overlay
                 unityLabel.text = $"Unity: ({unity.x:F2}, {unity.y:F2}, {unity.z:F2}){pinnedNote}";
                 originLabel.text = $"Origin: ({origin.x:F2}, {origin.y:F2}, {origin.z:F2})";
                 precisionLabel.text = BuildPrecisionWarning(sceneView);
+                navigationLabel.text = BuildNavigationStatus(sceneView);
 
                 if (focusedFields.Count == 0)
                 {
@@ -444,6 +451,53 @@ namespace Omni.Editor.Overlay
             }
 
             return string.Empty;
+        }
+
+        /// <summary>
+        /// 「今何を基準に動いているか読めない」への回答です。ホイール接近の基準
+        /// （選択中の対象、または無選択ならpivot）と、RMB+WASDでの飛行速度を1行で示します。
+        /// </summary>
+        private static string BuildNavigationStatus(SceneView sceneView)
+        {
+            if (sceneView == null || sceneView.camera == null || sceneView.camera.orthographic)
+            {
+                return string.Empty;
+            }
+
+            OmniEditorSettings settings = OmniEditorSettings.instance;
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+            double speed = settings.FlightSpeedBase;
+            if (state != null)
+            {
+                speed *= OmniNavigationMath.ResolveSpeedMultiplier(
+                    state.FlightSpeedStep, settings.FlightSpeedStepRatio);
+            }
+
+            string speedText = OmniLengthFormat.Format(speed, false) + "/s";
+
+            bool hasFocus = OmniApproachDriver.TryResolveApproachFocus(
+                Selection.activeGameObject, out LogicalPosition3 focus, out double radius);
+            if (!hasFocus ||
+                !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 eye) ||
+                !LogicalPosition3.TryDifference(focus, eye, out LogicalVector3 toFocus))
+            {
+                return $"Nav: pivotまで {OmniLengthFormat.Format(sceneView.cameraDistance, false)} ｜ " +
+                    $"飛行速度 {speedText}";
+            }
+
+            double x = toFocus.X.ToDouble();
+            double y = toFocus.Y.ToDouble();
+            double z = toFocus.Z.ToDouble();
+            double surfaceDistance = Math.Sqrt(x * x + y * y + z * z) - radius;
+            string focusName = "pivot";
+            if (Selection.activeGameObject != null)
+            {
+                focusName = Selection.activeGameObject.name;
+            }
+
+            return $"Nav: {focusName} 表面まで {OmniLengthFormat.Format(surfaceDistance, false)} ｜ " +
+                $"飛行速度 {speedText}";
         }
 
         /// <summary>

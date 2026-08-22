@@ -193,7 +193,7 @@ namespace Omni.Editor.Diagnostics
             bool flying = SceneViewLogicalViewportController.IsNativeFlying(sceneView);
             string context = BuildContext(sceneView, viewState, flying);
 
-            Record(OmniInvariantId.PivotMirror, EvaluatePivotMirror(sceneView, flying), context);
+            Record(OmniInvariantId.PivotMirror, EvaluatePivotMirror(sceneView), context);
             Record(
                 OmniInvariantId.EyeEqualsWarpCenter,
                 EvaluateEyeEqualsWarpCenter(sceneView, viewState), context);
@@ -309,13 +309,13 @@ namespace Omni.Editor.Diagnostics
         /// <c>ObserverWarped</c>は対数圧縮後の値、<c>PinnedToOrigin</c>は原点固定なので、
         /// どちらも定義上一致しません。
         /// </remarks>
-        private static OmniInvariantResult EvaluatePivotMirror(SceneView sceneView, bool flying)
+        private static OmniInvariantResult EvaluatePivotMirror(SceneView sceneView)
         {
-            if (flying)
-            {
-                return OmniInvariantResult.Skip("飛行中は再構築を止めるためスキップ");
-            }
-
+            // 以前は飛行中を一律スキップしていたが、Scene View独自飛行
+            // （OmniFreeFlightDriver）の導入で、飛行中もApplyLogicalViewportPhysicalStateが
+            // 毎フレーム走るようになったため、この不変条件は飛行中も検査して問題ない。
+            // 直後のPivotWritePath!=Nativeチェックが、Unity純正飛行だけが起きている
+            // （ObserverWarped/PinnedToOrigin経路の）フレームを引き続き正しく除外する。
             if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
                     sceneView,
                     out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))

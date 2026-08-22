@@ -162,5 +162,47 @@ namespace Omni.Core
             long bits = ((long)(exponent + 1023)) << 52;
             return BitConverter.Int64BitsToDouble(bits);
         }
+
+        /// <summary>
+        /// <paramref name="value"/>が正の有限な2の冪（正規化数）であれば、
+        /// その厳密なlog2をout引数へ返します。<see cref="PowerOfTwo"/>の逆変換です。
+        /// </summary>
+        /// <remarks>
+        /// <c>Math.Log(value,2)</c>や<c>Math.Log(value)*(1/Math.Log(2))</c>は超越関数の
+        /// 近似なので、べき乗ちょうどの入力でも1ビットずれることがあります
+        /// （<see cref="LogicalPrecisionRequirement"/>が同じ理由でIEEE754の指数部から
+        /// 直接求めているのと同じ問題です）。仮数部がすべて0（＝厳密に2の冪）のときだけ
+        /// IEEE754の指数部からビット単位で厳密な整数を返し、それ以外はfalseを返して
+        /// 呼び出し側に近似計算へフォールバックさせます。
+        /// <c>RadialCamera</c>・<c>RadialSettings</c>（同一Runtimeアセンブリ）に加え、
+        /// <c>OmniEditorSettings</c>（Editorアセンブリ、Near Clip設定の2の冪警告）からも
+        /// 呼ぶため、RuntimeとEditorの間に<c>InternalsVisibleTo</c>が無いことを踏まえて
+        /// publicにしています。
+        /// </remarks>
+        public static bool TryGetExactLog2(double value, out double exactLog2)
+        {
+            exactLog2 = 0.0;
+            if (!(value > 0.0) || double.IsNaN(value) || double.IsInfinity(value))
+            {
+                return false;
+            }
+
+            long bits = BitConverter.DoubleToInt64Bits(value);
+            if ((bits & 0xFFFFFFFFFFFFFL) != 0L)
+            {
+                // 仮数部が0でない＝厳密な2の冪ではない。近似計算へ委ねる。
+                return false;
+            }
+
+            int biasedExponent = (int)((bits >> 52) & 0x7FFL);
+            if (biasedExponent == 0)
+            {
+                // 非正規化数。ここでは厳密な2の冪として扱わない。
+                return false;
+            }
+
+            exactLog2 = biasedExponent - 1023;
+            return true;
+        }
     }
 }

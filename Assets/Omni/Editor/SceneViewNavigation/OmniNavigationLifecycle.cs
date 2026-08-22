@@ -1,0 +1,106 @@
+using Omni.Editor.State;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+
+namespace Omni.Editor.SceneViewNavigation
+{
+    /// <summary>
+    /// Scene Viewごとの飛行・接近の一時状態を、シーン／プレハブステージ／Play Modeの
+    /// 切替時にリセットします。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Domain Reload・再コンパイルとScene Viewを閉じた場合は既存の仕組みが無償で満たします
+    /// （<c>OmniViewStateRegistry</c>が<c>AssemblyReloadEvents.beforeAssemblyReload</c>で
+    /// <c>ClearTransientStates</c>を呼び<c>OmniViewState</c>ごと破棄、閉じたScene Viewは
+    /// 弱参照で回収されます）。ここではScene切替・Prefab Stage切替・Play Mode出入りだけを扱います。
+    /// </para>
+    /// <para>
+    /// <b>ここではイベントの引き取り状態に触れません。</b>飛行中に抑止した
+    /// Unity標準の速度は、抑止した当人（<see cref="OmniFreeFlightDriver"/>）が
+    /// <c>beforeAssemblyReload</c>／<c>EditorApplication.quitting</c>で自ら復元します。
+    /// 掴む側と離す側を別のクラスへ分けると、片方だけが呼ばれる経路が生まれます。
+    /// </para>
+    /// </remarks>
+    [InitializeOnLoad]
+    internal static class OmniNavigationLifecycle
+    {
+        static OmniNavigationLifecycle()
+        {
+            // Domain Reloadのたびに静的コンストラクタが走るので、必ず解除してから購読します。
+            // OmniViewStateRegistryと同じ作法です。
+            EditorSceneManager.sceneOpened -= OnSceneOpened;
+            EditorSceneManager.sceneOpened += OnSceneOpened;
+            EditorSceneManager.sceneClosed -= OnSceneClosed;
+            EditorSceneManager.sceneClosed += OnSceneClosed;
+            EditorSceneManager.newSceneCreated -= OnNewSceneCreated;
+            EditorSceneManager.newSceneCreated += OnNewSceneCreated;
+            EditorSceneManager.activeSceneChangedInEditMode -= OnActiveSceneChanged;
+            EditorSceneManager.activeSceneChangedInEditMode += OnActiveSceneChanged;
+            PrefabStage.prefabStageOpened -= OnPrefabStageChanged;
+            PrefabStage.prefabStageOpened += OnPrefabStageChanged;
+            PrefabStage.prefabStageClosing -= OnPrefabStageChanged;
+            PrefabStage.prefabStageClosing += OnPrefabStageChanged;
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
+
+        /// <summary>開いている全Scene Viewの飛行・接近の一時状態を初期値へ戻します。</summary>
+        internal static void ResetAll()
+        {
+            foreach (SceneView sceneView in SceneView.sceneViews)
+            {
+                if (sceneView == null)
+                {
+                    continue;
+                }
+
+                OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+                if (state == null)
+                {
+                    continue;
+                }
+
+                state.FlightSpeedStep = 0;
+                state.FlightScrollAccumulator = 0.0;
+                state.FlightLastFrameTime = 0.0;
+                state.FlightWasFlying = false;
+                state.ApproachScrollAccumulator = 0.0;
+            }
+        }
+
+        private static void OnSceneOpened(
+            UnityEngine.SceneManagement.Scene scene, OpenSceneMode mode)
+        {
+            ResetAll();
+        }
+
+        private static void OnSceneClosed(UnityEngine.SceneManagement.Scene scene)
+        {
+            ResetAll();
+        }
+
+        private static void OnNewSceneCreated(
+            UnityEngine.SceneManagement.Scene scene, NewSceneSetup setup, NewSceneMode mode)
+        {
+            ResetAll();
+        }
+
+        private static void OnActiveSceneChanged(
+            UnityEngine.SceneManagement.Scene previous,
+            UnityEngine.SceneManagement.Scene next)
+        {
+            ResetAll();
+        }
+
+        private static void OnPrefabStageChanged(PrefabStage stage)
+        {
+            ResetAll();
+        }
+
+        private static void OnPlayModeStateChanged(PlayModeStateChange change)
+        {
+            ResetAll();
+        }
+    }
+}

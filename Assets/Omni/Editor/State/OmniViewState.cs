@@ -468,5 +468,57 @@ namespace Omni.Editor.State
             m_RequiresRepaint = true;
             Changed?.Invoke();
         }
+
+        // ── Scene View独自飛行（OmniFreeFlightDriver／OmniApproachDriver）の一時状態 ──────
+        // Navigation自体はスケール非依存ナビゲーション機能の一部だが、値そのものは
+        // Undo/Redo・SessionState永続化・Changed通知のいずれも対象にしない
+        // （OrthoWarpDepthOffset等と同じ、毎フレーム更新される内部専用値のパターン）。
+
+        private int m_FlightSpeedStep;
+        private double m_FlightScrollAccumulator;
+        private double m_FlightLastFrameTime;
+        private bool m_FlightWasFlying;
+        private double m_ApproachScrollAccumulator;
+
+        /// <summary>
+        /// 自由飛行(RMB+WASD)の速度段です。RMB+ホイールで変更します。
+        /// §18「速度倍率はRMBを離した後も保持する」の仕様どおり、飛行終了では
+        /// リセットしません（<see cref="OmniNavigationLifecycle.ResetAll"/>でのみ初期化されます）。
+        /// </summary>
+        internal int FlightSpeedStep
+        {
+            get => m_FlightSpeedStep;
+            set => m_FlightSpeedStep = value;
+        }
+
+        /// <summary>飛行中のホイール入力の端数蓄積です。</summary>
+        internal double FlightScrollAccumulator
+        {
+            get => m_FlightScrollAccumulator;
+            set => m_FlightScrollAccumulator = value;
+        }
+
+        /// <summary>飛行中に最後に観測した<c>EditorApplication.timeSinceStartup</c>です。</summary>
+        internal double FlightLastFrameTime
+        {
+            get => m_FlightLastFrameTime;
+            set => m_FlightLastFrameTime = value;
+        }
+
+        /// <summary>
+        /// 直前のフレームで飛行中だったかどうかです。飛行の開始・終了の遷移検出に使います。
+        /// </summary>
+        internal bool FlightWasFlying
+        {
+            get => m_FlightWasFlying;
+            set => m_FlightWasFlying = value;
+        }
+
+        /// <summary>非飛行中（ホイール単独の接近・後退）のホイール入力の端数蓄積です。</summary>
+        internal double ApproachScrollAccumulator
+        {
+            get => m_ApproachScrollAccumulator;
+            set => m_ApproachScrollAccumulator = value;
+        }
     }
 }
