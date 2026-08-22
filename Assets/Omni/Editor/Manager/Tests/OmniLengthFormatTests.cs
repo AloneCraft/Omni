@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Threading;
 using NUnit.Framework;
-using Omni.Editor.SceneViewNavigation;
+using Omni.Editor.Overlay;
 
 namespace Omni.Editor.Manager.Tests
 {

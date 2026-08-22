@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using Unity.Mathematics;
+using UnityEditor;
 using UnityEngine;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewRadial;
@@ -79,98 +80,6 @@ namespace Omni.Editor.Manager.Tests
         public void BoundaryCube_ContainsAllTwelveEdges()
         {
             Assert.That(OmniEditorSpatialBoundary.BoundaryEdgeCount, Is.EqualTo(12));
-        }
-
-        [Test]
-        public void TryGetOcclusionDepth_NonRadial_MatchesRawProjectedDepth()
-        {
-            var cameraObject = new GameObject("OcclusionDepthTestCamera");
-            try
-            {
-                Camera camera = cameraObject.AddComponent<Camera>();
-                camera.fieldOfView = 60.0f;
-                camera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
-                camera.transform.position = Vector3.zero;
-                camera.transform.rotation = Quaternion.identity;
-
-                var guiRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
-                var worldPoint = new Vector3(0.0f, 0.0f, 500.0f);
-                RadialSettings curve = RadialSettings.Default;
-
-                bool ok = OmniEditorSpatialBoundary.TryGetOcclusionDepth(
-                    camera, guiRect, worldPoint, false, in curve, out float depth);
-
-                Assert.That(ok, Is.True);
-                Assert.That(depth, Is.EqualTo(500.0f).Within(0.01f));
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(cameraObject);
-            }
-        }
-
-        [Test]
-        public void TryGetOcclusionDepth_Radial_MatchesRawDepthInsideLinearRadius()
-        {
-            //線形半径の内側はワープが恒等写像に近いため、素の深度とほぼ一致するはず
-            var cameraObject = new GameObject("OcclusionDepthRadialNearTestCamera");
-            try
-            {
-                Camera camera = cameraObject.AddComponent<Camera>();
-                camera.fieldOfView = 60.0f;
-                camera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
-                camera.transform.position = Vector3.zero;
-                camera.transform.rotation = Quaternion.identity;
-
-                var guiRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
-                var curve = new RadialSettings(
-                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 100.0);
-                var worldPoint = new Vector3(0.0f, 0.0f, 5.0f);
-
-                Assert.That(OmniEditorSpatialBoundary.TryGetOcclusionDepth(
-                    camera, guiRect, worldPoint, false, in curve, out float rawDepth), Is.True);
-                Assert.That(OmniEditorSpatialBoundary.TryGetOcclusionDepth(
-                    camera, guiRect, worldPoint, true, in curve, out float radialDepth), Is.True);
-
-                Assert.That(radialDepth, Is.EqualTo(rawDepth).Within(0.01f));
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(cameraObject);
-            }
-        }
-
-        [Test]
-        public void TryGetOcclusionDepth_Radial_CompressesDepthOutsideLinearRadius()
-        {
-            //線形半径の遥か外側では対数圧縮が効き、見かけの深度が実距離よりずっと小さくなる
-            var cameraObject = new GameObject("OcclusionDepthRadialFarTestCamera");
-            try
-            {
-                Camera camera = cameraObject.AddComponent<Camera>();
-                camera.fieldOfView = 60.0f;
-                camera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
-                camera.transform.position = Vector3.zero;
-                camera.transform.rotation = Quaternion.identity;
-
-                var guiRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
-                var curve = new RadialSettings(
-                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 10.0);
-                var worldPoint = new Vector3(0.0f, 0.0f, 10000.0f);
-
-                Assert.That(OmniEditorSpatialBoundary.TryGetOcclusionDepth(
-                    camera, guiRect, worldPoint, false, in curve, out float rawDepth), Is.True);
-                Assert.That(OmniEditorSpatialBoundary.TryGetOcclusionDepth(
-                    camera, guiRect, worldPoint, true, in curve, out float radialDepth), Is.True);
-
-                Assert.That(rawDepth, Is.EqualTo(10000.0f).Within(0.5f));
-                Assert.That(radialDepth, Is.LessThan(rawDepth * 0.1f),
-                    "対数圧縮域では見かけの深度が実距離よりずっと小さくなるはず");
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(cameraObject);
-            }
         }
 
         [Test]
@@ -353,6 +262,77 @@ namespace Omni.Editor.Manager.Tests
                         out LogicalPosition3 logicalCenter),
                     Is.True);
                 Assert.That(logicalCenter.Value.X.ToDouble(),Is.EqualTo(200.0).Within(1.0e-4));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        [Test]
+        public void TryResolveObserverModeGizmoPivot()
+        {
+            GameObject gameObject = new GameObject("Observer Mode Gizmo Pivot Test Camera");
+            try
+            {
+                Camera camera = gameObject.AddComponent<Camera>();
+                RadialCamera driver = gameObject.AddComponent<RadialCamera>();
+                gameObject.transform.position = new Vector3(100f, 200f, 300f);
+                driver.linearRadius = 1000.0f;
+
+                OmniViewState state = new OmniViewState();
+                state.UseGameCameraAsWarpCenter = true;
+                state.WarpCameraOverride = camera;
+
+                {
+                    //Rの近く(線形域)では、素の相対位置をそのまま足したものに近似するテスト
+                    Assert.That(LogicalScalar.TryFromDouble(150.0, out LogicalScalar nearX), Is.True);
+                    Assert.That(LogicalScalar.TryFromDouble(200.0, out LogicalScalar nearY), Is.True);
+                    Assert.That(LogicalScalar.TryFromDouble(300.0, out LogicalScalar nearZ), Is.True);
+                    var nearPivot = new LogicalPosition3(new LogicalVector3(nearX, nearY, nearZ));
+
+                    bool ok = SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
+                        state, null, in SceneViewLogicalRenderContext.None, in nearPivot,
+                        out Vector3 unityPivot);
+
+                    Assert.That(ok, Is.True);
+                    Assert.That(unityPivot.x, Is.EqualTo(150.0f).Within(0.5f));
+                    Assert.That(unityPivot.y, Is.EqualTo(200.0f).Within(0.5f));
+                    Assert.That(unityPivot.z, Is.EqualTo(300.0f).Within(0.5f));
+                }
+                {
+                    //Rから遥か遠く(対数圧縮域、1,000,000mを超える)でも、必ず有限な値を返す
+                    //テスト(ピン留めが不要になることの直接の回帰テスト)
+                    Assert.That(
+                        LogicalScalar.TryFromDouble(100.0 + 5_000_000.0, out LogicalScalar farX), Is.True);
+                    Assert.That(LogicalScalar.TryFromDouble(200.0, out LogicalScalar farY), Is.True);
+                    Assert.That(LogicalScalar.TryFromDouble(300.0, out LogicalScalar farZ), Is.True);
+                    var farPivot = new LogicalPosition3(new LogicalVector3(farX, farY, farZ));
+
+                    bool ok = SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
+                        state, null, in SceneViewLogicalRenderContext.None, in farPivot,
+                        out Vector3 unityPivot);
+
+                    Assert.That(ok, Is.True);
+                    Assert.That(float.IsFinite(unityPivot.x), Is.True);
+                    Assert.That(float.IsFinite(unityPivot.y), Is.True);
+                    Assert.That(float.IsFinite(unityPivot.z), Is.True);
+                    Assert.That(
+                        Mathf.Abs(unityPivot.x - camera.transform.position.x), Is.LessThan(5_000_000f),
+                        "対数圧縮域では、素の相対位置(500万m)よりずっと小さい値になるはず");
+                }
+                {
+                    //自己中心モード(基準カメラ未選択)では、常にfalseを返し、既存経路への
+                    //フォールスルーを許すテスト
+                    var selfCenteredState = new OmniViewState();
+                    selfCenteredState.UseGameCameraAsWarpCenter = false;
+
+                    bool ok = SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
+                        selfCenteredState, null, in SceneViewLogicalRenderContext.None,
+                        in LogicalPosition3.Zero, out Vector3 _);
+
+                    Assert.That(ok, Is.False);
+                }
             }
             finally
             {
@@ -1106,9 +1086,10 @@ namespace Omni.Editor.Manager.Tests
                         Is.False);
                 }
                 {
-                    //中立化された対象はモードによらずロックすることのテスト。
-                    //Unity Transformは0/1のプレースホルダになるため、値ベースの判定では
-                    //「安全域内」に見えてしまい、最も守るべき対象が素通りしていた。
+                    //安全域外の対象はモードによらずロックすることのテスト。
+                    //Unity Transformには精度を落とした実値（またはプレースホルダ）が入るため、
+                    //値ベースの判定では「安全域内」に見えかねず、最も守るべき対象が
+                    //素通りしないよう、フラグで判定する。
                     logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
                     logical.SyncUnityTransform();
                     Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
@@ -1149,12 +1130,32 @@ namespace Omni.Editor.Manager.Tests
                         Is.False);
                 }
                 {
-                    //中立化された対象は標準モードで隠すことのテスト。
-                    //Unity Transformは0/1のプレースホルダになるため、IsPositionOutsideだけでは
-                    //「安全域内」に見えて素通りし、原点へ集まって描かれていた。
+                    //安全域外だがUnityネイティブが表現できる範囲内の対象は、標準モードでも
+                    //隠さないことのテスト。Transformには精度を落とした実値が書かれているため、
+                    //標準Scene Viewでもおよそ正しい位置に描ける。IsPositionOutsideの生値判定を
+                    //素通りさせるのが目的であり、これは意図した挙動（回帰ではない）。
                     logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
                     logical.SyncUnityTransform();
                     Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+                    Assert.That(logical.IsUnityTransformPlaceholder, Is.False);
+
+                    Assert.That(
+                        OmniEditorSpatialBoundary.ShouldHideInSceneView(
+                            target.transform, SceneViewWarpMode.Unity),
+                        Is.False);
+                    Assert.That(
+                        OmniEditorSpatialBoundary.ShouldHideInSceneView(
+                            target.transform, SceneViewWarpMode.Radial),
+                        Is.False);
+                }
+                {
+                    //Unityネイティブが実際に破綻する限界を超えプレースホルダ(0/1)になった対象は
+                    //標準モードで隠すことのテスト。Unity Transformは0/1のプレースホルダになるため、
+                    //IsPositionOutsideだけでは「安全域内」に見えて素通りし、
+                    //原点へ集まって描かれてしまう。
+                    logical.LogicalLocalPosition = new double3(5.0e19, 0.0, 0.0);
+                    logical.SyncUnityTransform();
+                    Assert.That(logical.IsUnityTransformPlaceholder, Is.True);
 
                     Assert.That(
                         OmniEditorSpatialBoundary.ShouldHideInSceneView(
@@ -1225,6 +1226,84 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 UnityEngine.Object.DestroyImmediate(cameraObject);
+            }
+        }
+
+        [Test]
+        public void ResolveTrueGridCameraPosition()
+        {
+            var sceneView = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                {
+                    //対数モードでは、sceneViewを一切参照せずradialCameraPositionをそのまま
+                    //返すテスト（境界キューブの面と同じく、正本を優先する）
+                    Assert.That(LogicalScalar.TryFromDouble(179119.0, out LogicalScalar x), Is.True);
+                    Assert.That(LogicalScalar.TryFromDouble(-205335.0, out LogicalScalar y), Is.True);
+                    Assert.That(LogicalScalar.TryFromDouble(720514.0, out LogicalScalar z), Is.True);
+                    var farLogical = new LogicalPosition3(new LogicalVector3(x, y, z));
+
+                    bool ok = OmniEditorSpatialBoundary.ResolveTrueGridCameraPosition(
+                        null, true, in farLogical, out LogicalPosition3 result);
+
+                    Assert.That(ok, Is.True);
+                    Assert.That(result.Value.X.ToDouble(), Is.EqualTo(179119.0).Within(1.0));
+                    Assert.That(result.Value.Y.ToDouble(), Is.EqualTo(-205335.0).Within(1.0));
+                    Assert.That(result.Value.Z.ToDouble(), Is.EqualTo(720514.0).Within(1.0));
+                }
+                {
+                    //標準モードでは、TryResolveGridCameraPosition(物理Transform基準)へ
+                    //委譲するテスト
+                    bool ok = OmniEditorSpatialBoundary.ResolveTrueGridCameraPosition(
+                        sceneView, false, in LogicalPosition3.Zero, out LogicalPosition3 result);
+                    Assert.That(ok, Is.True);
+
+                    Assert.That(
+                        OmniEditorSpatialBoundary.TryResolveGridCameraPosition(
+                            sceneView, out LogicalPosition3 expected),
+                        Is.True);
+                    Assert.That(
+                        result.Value.X.ToDouble(), Is.EqualTo(expected.Value.X.ToDouble()).Within(1e-6));
+                    Assert.That(
+                        result.Value.Y.ToDouble(), Is.EqualTo(expected.Value.Y.ToDouble()).Within(1e-6));
+                    Assert.That(
+                        result.Value.Z.ToDouble(), Is.EqualTo(expected.Value.Z.ToDouble()).Within(1e-6));
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sceneView);
+            }
+        }
+
+        [Test]
+        public void WarpBoundaryCorner()
+        {
+            {
+                //線形半径の内側はワープが恒等写像に近いため、隅の位置はほぼそのまま返るテスト
+                var truePosition = Vector3.zero;
+                var curve = new RadialSettings(
+                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 100.0);
+                var corner = new Vector3(0.0f, 0.0f, 5.0f);
+
+                Vector3 warped = OmniEditorSpatialBoundary.WarpBoundaryCorner(corner, truePosition, in curve);
+
+                Assert.That(warped.z, Is.EqualTo(corner.z).Within(0.1f));
+            }
+            {
+                //線形半径の遥か外側では対数圧縮が効き、ワープ後の距離が実距離よりずっと
+                //小さくなるテスト。truePositionを原点以外にして、相対位置基準であることも確認する
+                var truePosition = new Vector3(1.0f, 2.0f, 3.0f);
+                var curve = new RadialSettings(
+                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 10.0);
+                var corner = truePosition + new Vector3(0.0f, 0.0f, 10000.0f);
+
+                Vector3 warped = OmniEditorSpatialBoundary.WarpBoundaryCorner(corner, truePosition, in curve);
+
+                float rawDistance = Vector3.Distance(truePosition, corner);
+                float warpedDistance = Vector3.Distance(truePosition, warped);
+                Assert.That(warpedDistance, Is.LessThan(rawDistance * 0.1f),
+                    "対数圧縮域ではワープ後の距離が実距離よりずっと小さくなるはず");
             }
         }
     }

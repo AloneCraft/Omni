@@ -30,30 +30,8 @@ MonoBehaviour:
   m_StandardSceneViewFarClip: 10000
   m_RadialLogicalNearClip: 8.352389719038111e-53
   m_RadialLogicalFarClip: 1e+30
-  m_NavigationEnabled: 1
-  m_NavigationDefaultScale: 1
-  m_NavigationSpeedRatio: 1
-  m_NavigationBoostMultiplier: 4
-  m_NavigationSmoothingAlpha: 0.2
-  m_NavigationApproachThreshold: 0.2
-  m_NavigationApproachReleaseRatio: 0.9
-  m_NavigationAnchorInterpolationSeconds: 0.25
-  m_NavigationSpeedStepRatio: 4
-  m_NavigationConstantSpeedBase: 1
-  m_NavigationConstantSpeedRampSeconds: 2
-  m_NavigationScrollStepThreshold: 3
-  m_NavigationScrollStepMaxPerEvent: 3
-  m_NavigationCameraPivotFloatLimit: 1000000
-  m_NavigationApproachTargetSeconds: 10
-  m_NavigationApproachTargetResidualMetres: 1
-  m_NavigationLookSensitivity: 0.15
-  m_NavigationCandidateCycleSeconds: 0.6
-  m_NavigationCandidateCyclePixels: 6
-  m_NavigationScientificNotation: 0
-  m_NavigationScientificNotationDefault: 0
-  m_NavigationLogCentreRayCandidates: 1
-  m_NavigationLogFlightTranslation: 1
-  m_NavigationLogViewportReconstruction: 1
+  m_CameraPivotFloatLimit: 1000000
+  m_LogViewportReconstruction: 1
   m_ScaleTotalBits: 384
   m_ScaleFractionalBits: 173
   m_RequiredMaxDistance: 88000000000

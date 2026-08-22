@@ -3,6 +3,7 @@ using Omni.Core;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Omni.Editor.State
 {
@@ -49,83 +50,18 @@ namespace Omni.Editor.State
         [SerializeField]
         private double m_RadialLogicalFarClip=RadialSettings.DefaultLogicalFarClip;
 
-        // ── Scene Viewスケール非依存ナビゲーション ──────────────────────
-        // Scene Viewごとに変える値ではなく「一度決めたら触らない」チューニング値なので、
-        // オーバーレイではなくプロジェクト設定側へ置く（固定グリッドの2進LOD調整値と同じ判断）。
-        // Current・Previous・速度倍率そのものはScene Viewごとの一時状態で、
-        // Omni.Editor.SceneViewNavigation.OmniNavigationState が持つ。
+        // ── Scene View 物理ピボットの表現限界 ──────────────────────
+        // 元は「スケール非依存ナビゲーション」機能の一部だったが、Scene Viewのモード
+        // （標準/対数）に依存する一般的な設定として独立させた
+        // （SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit参照）。
 
         [SerializeField]
-        private bool m_NavigationEnabled=true;
+        [FormerlySerializedAs("m_NavigationCameraPivotFloatLimit")]
+        private double m_CameraPivotFloatLimit=1000000.0;
 
         [SerializeField]
-        private double m_NavigationDefaultScale=1.0;
-
-        [SerializeField]
-        private double m_NavigationSpeedRatio=1.0;
-
-        [SerializeField]
-        private double m_NavigationBoostMultiplier=4.0;
-
-        [SerializeField]
-        private double m_NavigationSmoothingAlpha=0.2;
-
-        [SerializeField]
-        private double m_NavigationApproachThreshold=0.2;
-
-        [SerializeField]
-        private double m_NavigationApproachReleaseRatio=0.9;
-
-        [SerializeField]
-        private double m_NavigationAnchorInterpolationSeconds=0.25;
-
-        [SerializeField]
-        private double m_NavigationSpeedStepRatio=4.0;
-
-        [SerializeField]
-        private double m_NavigationConstantSpeedBase=1.0;
-
-        [SerializeField]
-        private double m_NavigationConstantSpeedRampSeconds=2.0;
-
-        [SerializeField]
-        private double m_NavigationScrollStepThreshold=3.0;
-
-        [SerializeField]
-        private int m_NavigationScrollStepMaxPerEvent=3;
-
-        [SerializeField]
-        private double m_NavigationCameraPivotFloatLimit=1000000.0;
-
-        [SerializeField]
-        private double m_NavigationApproachTargetSeconds=10.0;
-
-        [SerializeField]
-        private double m_NavigationApproachTargetResidualMetres=1.0;
-
-        [SerializeField]
-        private double m_NavigationLookSensitivity=0.15;
-
-        [SerializeField]
-        private double m_NavigationCandidateCycleSeconds=0.6;
-
-        [SerializeField]
-        private double m_NavigationCandidateCyclePixels=6.0;
-
-        [SerializeField]
-        private bool m_NavigationScientificNotation;
-
-        [SerializeField]
-        private bool m_NavigationScientificNotationDefault;
-
-        [SerializeField]
-        private bool m_NavigationLogCentreRayCandidates;
-
-        [SerializeField]
-        private bool m_NavigationLogFlightTranslation;
-
-        [SerializeField]
-        private bool m_NavigationLogViewportReconstruction;
+        [FormerlySerializedAs("m_NavigationLogViewportReconstruction")]
+        private bool m_LogViewportReconstruction;
 
         // Scale 固定小数点の構成。実際にコードへ効くのは ScalePrecision.Generated.cs の方で、
         // ここに持つのは「UI が編集中の値」。Apply を押して初めて生成・再コンパイルされる。
@@ -334,172 +270,13 @@ namespace Omni.Editor.State
             }
         }
 
-        // ── Scene Viewスケール非依存ナビゲーション ──────────────────────
+        // ── Scene View 物理ピボットの表現限界 ──────────────────────
 
         /// <summary>
-        /// スケール非依存ナビゲーション（右クリック飛行とFフォーカス）を使うかどうかです。
-        /// </summary>
-        /// <remarks>
-        /// オフの間は入力イベントを一切消費しないため、右クリック飛行・WASD・Q/E・Shift・
-        /// Z・C・Ctrl・F がすべてUnity標準の挙動へ戻ります。Unity標準と見比べて切り分けるための
-        /// 逃げ道であり、この機能が原因で操作できなくなったときに残る唯一の復帰手段です。
-        /// </remarks>
-        internal bool NavigationEnabled
-        {
-            get => this.m_NavigationEnabled;
-            set
-            {
-                if(this.m_NavigationEnabled==value)
-                {
-                    return;
-                }
-
-                this.m_NavigationEnabled=value;
-                this.Save(true);
-            }
-        }
-
-        /// <summary>
-        /// Scene Viewを新規作成・リセットしたときの初期Navigation Scale（論理メートル）です。
-        /// </summary>
-        /// <remarks>
-        /// 既に開いているScene ViewのCurrentは即時変更しません。この値が読まれるのは
-        /// <c>OmniNavigationState.Reset</c>のときだけです。
-        /// </remarks>
-        internal double NavigationDefaultScale
-        {
-            get => ResolvePositive(this.m_NavigationDefaultScale,1.0);
-            set => this.SetPositive(ref this.m_NavigationDefaultScale,value);
-        }
-
-        /// <summary>Navigation Scale 1 に対する移動速度（m/s）の比です。</summary>
-        internal double NavigationSpeedRatio
-        {
-            get => ResolvePositive(this.m_NavigationSpeedRatio,1.0);
-            set => this.SetPositive(ref this.m_NavigationSpeedRatio,value);
-        }
-
-        /// <summary>Shiftを押している間だけ掛かる一時加速の倍率です。</summary>
-        internal double NavigationBoostMultiplier
-        {
-            get => ResolvePositive(this.m_NavigationBoostMultiplier,4.0);
-            set => this.SetPositive(ref this.m_NavigationBoostMultiplier,value);
-        }
-
-        /// <summary>
-        /// 平滑化スケールの対数EMA係数です。0で据え置き、1で即時一致します。
-        /// </summary>
-        /// <remarks>
-        /// Currentは即時更新され、この平滑化値は接近・離脱の判定にだけ使われます。
-        /// 移動速度へ直接は使いません。
-        /// </remarks>
-        internal double NavigationSmoothingAlpha
-        {
-            get => ResolveUnitInterval(this.m_NavigationSmoothingAlpha,0.2);
-            set => this.SetUnitInterval(ref this.m_NavigationSmoothingAlpha,value);
-        }
-
-        /// <summary>接近開始と判定する、移動方向と表面法線の内向き成分のしきい値です。</summary>
-        internal double NavigationApproachThreshold
-        {
-            get => ResolveUnitInterval(this.m_NavigationApproachThreshold,0.2);
-            set => this.SetUnitInterval(ref this.m_NavigationApproachThreshold,value);
-        }
-
-        /// <summary>
-        /// 接近状態を解除する、Previousに対する平滑化スケールの回復率です。
-        /// </summary>
-        /// <remarks>
-        /// 外向き入力が一瞬発生しただけでは解除しません。この率まで戻って初めて解除します。
-        /// </remarks>
-        internal double NavigationApproachReleaseRatio
-        {
-            get => ResolveUnitInterval(this.m_NavigationApproachReleaseRatio,0.9);
-            set => this.SetUnitInterval(ref this.m_NavigationApproachReleaseRatio,value);
-        }
-
-        /// <summary>Surface Anchorへ入るときの、対数空間での補間時間（秒）です。</summary>
-        internal double NavigationAnchorInterpolationSeconds
-        {
-            get => ResolvePositive(this.m_NavigationAnchorInterpolationSeconds,0.25);
-            set => this.SetPositive(ref this.m_NavigationAnchorInterpolationSeconds,value);
-        }
-
-        /// <summary>
-        /// ホイールの1段階あたりの倍率です。
-        /// </summary>
-        /// <remarks>
-        /// 既定値4.0は、対象へ寄るほどCurrentが縮み移動量が遅くなる仕様（画面中央Rayの
-        /// 表面距離を毎フレーム即時反映するため）を、少ないホイール操作で補えるようにする調整です。
-        /// 実機確認で「寄るほどスピードが上げれない」という指摘を受け、2.0から引き上げました。
-        /// Hitが無いとき（<see cref="NavigationConstantSpeedBase"/>基準の定数速度モード）の
-        /// 段比率としても共用します。
-        /// </remarks>
-        internal double NavigationSpeedStepRatio
-        {
-            get => ResolvePositive(this.m_NavigationSpeedStepRatio,4.0);
-            set => this.SetPositive(ref this.m_NavigationSpeedStepRatio,value);
-        }
-
-        /// <summary>
-        /// 画面中央Rayが何もHitしていないときに使う、定数速度モードの基準速度(m/s)です。
-        /// </summary>
-        /// <remarks>
-        /// ホイール段数0のときの目標速度で、<see cref="NavigationSpeedStepRatio"/>で
-        /// 対数的に増減します。安全域の外など「見ている対象が無い」方向へ飛ぶときの
-        /// 頼れる基準がCurrentに無いことへの対処です。
-        /// </remarks>
-        internal double NavigationConstantSpeedBase
-        {
-            get => ResolvePositive(this.m_NavigationConstantSpeedBase,1.0);
-            set => this.SetPositive(ref this.m_NavigationConstantSpeedBase,value);
-        }
-
-        /// <summary>
-        /// 定数速度モードで、目標速度へ到達するまでの秒数です。
-        /// </summary>
-        /// <remarks>
-        /// <see cref="OmniNavigationMath.TryResolveRampedSpeed"/>の<c>rampSeconds</c>です。
-        /// 瞬時に切り替えず、この秒数で対数補間しながら目標速度へ近づけます。
-        /// </remarks>
-        internal double NavigationConstantSpeedRampSeconds
-        {
-            get => ResolvePositive(this.m_NavigationConstantSpeedRampSeconds,2.0);
-            set => this.SetPositive(ref this.m_NavigationConstantSpeedRampSeconds,value);
-        }
-
-        /// <summary>
-        /// ホイールの1ノッチとみなす<c>Event.delta.y</c>の累積量です。
-        /// </summary>
-        /// <remarks>
-        /// Windowsのマウスホイール1ノッチの目安値を既定にしていますが、デバイス・OSにより
-        /// 実際の値は変わり得るため未検証の初期値です。ホイール操作の感度が合わない場合は
-        /// この値を調整してください。
-        /// </remarks>
-        internal double NavigationScrollStepThreshold
-        {
-            get => ResolvePositive(this.m_NavigationScrollStepThreshold,3.0);
-            set => this.SetPositive(ref this.m_NavigationScrollStepThreshold,value);
-        }
-
-        /// <summary>
-        /// ホイールの1回のイベント（1回のスピン等）で進める段数の上限です。
-        /// </summary>
-        /// <remarks>
-        /// 段数そのものへの上限ではありません。マウスホイールの高速スピンやOS側のホイール加速で
-        /// 1イベントの<c>delta.y</c>が大きくまとまって届いても、定数速度モードの目標速度
-        /// （段数の指数）が1フレームで安全域を吹き飛ばすほど跳躍しないための歯止めです。
-        /// ホイールを繰り返し回せば段数はどこまでも上げられます。
-        /// </remarks>
-        internal int NavigationScrollStepMaxPerEvent
-        {
-            get => ResolvePositiveInt(this.m_NavigationScrollStepMaxPerEvent,3);
-            set => this.SetPositiveInt(ref this.m_NavigationScrollStepMaxPerEvent,value);
-        }
-
-        /// <summary>
-        /// Scene Viewカメラの物理ピボット（<c>sceneView.pivot</c>）が表現できるとみなす、
-        /// Origin相対のfloat32座標の限界(m)です。
+        /// Scene Viewの物理ピボット・カメラ位置の表現限界（メートル）です。
+        /// 対数(Radial)モードで使います。標準(Unity)モードは
+        /// <see cref="OmniEditorSpatialBoundary.FloatLimit"/>を使います
+        /// （<c>SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit</c>参照）。
         /// </summary>
         /// <remarks>
         /// <c>Omni.Editor.SceneViewLogical.SceneViewLogicalViewportController.TryResolveNativeGizmoPivot</c>
@@ -510,164 +287,10 @@ namespace Omni.Editor.State
         /// 直接読むため、限界を超えると原点近くへ誤描画されます。既定1,000,000mはfloat32の
         /// 絶対精度がこの桁でも1m未満に収まる範囲です。
         /// </remarks>
-        internal double NavigationCameraPivotFloatLimit
+        internal double CameraPivotFloatLimit
         {
-            get => ResolvePositive(this.m_NavigationCameraPivotFloatLimit,1000000.0);
-            set => this.SetPositive(ref this.m_NavigationCameraPivotFloatLimit,value);
-        }
-
-        /// <summary>
-        /// 接近開始時の距離を基準に速度係数を自動計算するとき、目標とする到達秒数です。
-        /// </summary>
-        /// <remarks>
-        /// <see cref="OmniNavigationMath.TryResolveApproachRate"/>の<c>targetSeconds</c>です。
-        /// 「開始距離によらず、この秒数でだいたい寄り切れる」という体感を作るための値です。
-        /// </remarks>
-        internal double NavigationApproachTargetSeconds
-        {
-            get => ResolvePositive(this.m_NavigationApproachTargetSeconds,10.0);
-            set => this.SetPositive(ref this.m_NavigationApproachTargetSeconds,value);
-        }
-
-        /// <summary>
-        /// 接近開始時の距離を基準に速度係数を自動計算するとき、目標とする残り距離（メートル）です。
-        /// </summary>
-        /// <remarks>
-        /// <see cref="OmniNavigationMath.TryResolveApproachRate"/>の<c>targetResidual</c>です。
-        /// </remarks>
-        internal double NavigationApproachTargetResidualMetres
-        {
-            get => ResolvePositive(this.m_NavigationApproachTargetResidualMetres,1.0);
-            set => this.SetPositive(ref this.m_NavigationApproachTargetResidualMetres,value);
-        }
-
-        /// <summary>
-        /// 視点回転の感度（度／ピクセル）です。
-        /// </summary>
-        /// <remarks>
-        /// Navigation Scaleには依存させません。どのスケールでも同じマウス移動量で同じ角度だけ
-        /// 回るのが、この機能の目的そのものだからです。
-        /// </remarks>
-        internal double NavigationLookSensitivity
-        {
-            get => ResolvePositive(this.m_NavigationLookSensitivity,0.15);
-            set => this.SetPositive(ref this.m_NavigationLookSensitivity,value);
-        }
-
-        /// <summary>重なり候補の順送りを継続とみなす最大の間隔（秒）です。</summary>
-        internal double NavigationCandidateCycleSeconds
-        {
-            get => ResolvePositive(this.m_NavigationCandidateCycleSeconds,0.6);
-            set => this.SetPositive(ref this.m_NavigationCandidateCycleSeconds,value);
-        }
-
-        /// <summary>重なり候補の順送りを継続とみなす最大の移動距離（ピクセル）です。</summary>
-        internal double NavigationCandidateCyclePixels
-        {
-            get => ResolvePositive(this.m_NavigationCandidateCyclePixels,6.0);
-            set => this.SetPositive(ref this.m_NavigationCandidateCyclePixels,value);
-        }
-
-        /// <summary>
-        /// 現在の科学表記の状態です。Overlay全体へ即時反映します。
-        /// </summary>
-        /// <remarks>
-        /// 表示状態そのものをProject Settingsへ保存するのは、Overlayで切り替えた結果を
-        /// Editorを閉じても覚えておくためです。新規Scene Viewの初期値は
-        /// <see cref="NavigationScientificNotationDefault"/>が持ちます。
-        /// </remarks>
-        internal bool NavigationScientificNotation
-        {
-            get => this.m_NavigationScientificNotation;
-            set
-            {
-                if(this.m_NavigationScientificNotation==value)
-                {
-                    return;
-                }
-
-                this.m_NavigationScientificNotation=value;
-                this.Save(true);
-            }
-        }
-
-        /// <summary>Scene Viewをリセットまたは新規作成したときの科学表記の初期状態です。</summary>
-        internal bool NavigationScientificNotationDefault
-        {
-            get => this.m_NavigationScientificNotationDefault;
-            set
-            {
-                if(this.m_NavigationScientificNotationDefault==value)
-                {
-                    return;
-                }
-
-                this.m_NavigationScientificNotationDefault=value;
-                this.Save(true);
-            }
-        }
-
-        /// <summary>
-        /// 画面中央Rayの候補リストをEditor.logへ出すかどうかです。既定は出しません。
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// Navigation Scaleが想定外の値になったとき、Overlayの1行だけでは
-        /// 「意図した対象が優先順位で負けた」のか「そもそも候補に入っていない」のかを
-        /// 区別できません。これを有効にすると、採用された対象が変わった瞬間に1回だけ、
-        /// 近い順の候補とそれぞれの距離が出ます。
-        /// </para>
-        /// <para>
-        /// 飛行中は毎フレーム判定が走るので、常時出すとログが溢れます。切り分けのときだけ
-        /// 有効にしてください。既定でfalseなのはそのためです。
-        /// </para>
-        /// </remarks>
-        internal bool NavigationLogCentreRayCandidates
-        {
-            get => this.m_NavigationLogCentreRayCandidates;
-            set
-            {
-                if(this.m_NavigationLogCentreRayCandidates==value)
-                {
-                    return;
-                }
-
-                this.m_NavigationLogCentreRayCandidates=value;
-                this.Save(true);
-            }
-        }
-
-        /// <summary>
-        /// 飛行中の並進適用をEditor.logへ出すかどうかです。既定は出しません。
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// 「計算された並進量は正しいのに論理位置がほとんど動かない」という不具合の切り分け用です。
-        /// <see cref="Omni.Editor.SceneViewNavigation.OmniNavigationDriver"/>が要求した並進量、
-        /// <c>SceneViewLogicalViewportController.TryApplyFlightTranslation</c>が適用前後に持つ
-        /// 論理ピボット、物理pivotへの反映が成功したか（<c>TryResolveNativeGizmoPivot</c>が
-        /// 失敗して原点ピン留めへ落ちていないか）、そして次フレーム入口での値を並べて出します。
-        /// どの段で戻されているかは実測でしか確定できないため、このログで1フレーム分の
-        /// 全経路を追えるようにしています。
-        /// </para>
-        /// <para>
-        /// 飛行中は毎フレーム走るので、常時出すとログが溢れます。切り分けのときだけ
-        /// 有効にしてください。既定でfalseなのはそのためです。
-        /// </para>
-        /// </remarks>
-        internal bool NavigationLogFlightTranslation
-        {
-            get => this.m_NavigationLogFlightTranslation;
-            set
-            {
-                if(this.m_NavigationLogFlightTranslation==value)
-                {
-                    return;
-                }
-
-                this.m_NavigationLogFlightTranslation=value;
-                this.Save(true);
-            }
+            get => ResolvePositive(this.m_CameraPivotFloatLimit,1000000.0);
+            set => this.SetPositive(ref this.m_CameraPivotFloatLimit,value);
         }
 
         /// <summary>
@@ -689,17 +312,17 @@ namespace Omni.Editor.State
         /// 既定でfalseなのはそのためです。
         /// </para>
         /// </remarks>
-        internal bool NavigationLogViewportReconstruction
+        internal bool LogViewportReconstruction
         {
-            get => this.m_NavigationLogViewportReconstruction;
+            get => this.m_LogViewportReconstruction;
             set
             {
-                if(this.m_NavigationLogViewportReconstruction==value)
+                if(this.m_LogViewportReconstruction==value)
                 {
                     return;
                 }
 
-                this.m_NavigationLogViewportReconstruction=value;
+                this.m_LogViewportReconstruction=value;
                 this.Save(true);
             }
         }

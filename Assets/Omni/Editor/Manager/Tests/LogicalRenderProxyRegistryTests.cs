@@ -88,7 +88,9 @@ namespace Omni.Editor.Manager.Tests
             Camera camera=this.CreateCamera("Offset camera",new Vector3(0.0f,0.0f,0.0f));
             Assert.That(LogicalRenderPose.TryResolve(source.transform,out LogicalRenderPose pose),Is.True);
 
-            var cullingAnchorOffset=new Vector3(50.0f,0.0f,0.0f);
+            // 軸ごとに大きさが全く異なる（非等方な）オフセット。物理ピボットが原点へ
+            // 固定されたときの実測値（3軸が3桁近く異なる）を模している。
+            var cullingAnchorOffset=new Vector3(50.0f,180.0f,600.0f);
             Assert.That(
                 LogicalRenderProxyRegistry.TryPrepare(
                     source,camera,in pose,cullingAnchorOffset,
@@ -104,6 +106,42 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 bounds.extents.x,Is.GreaterThan(cullingAnchorOffset.x),
                 "半径がoffsetの大きさぶん広がっていません。");
+            Assert.That(
+                bounds.extents.y,Is.EqualTo(bounds.extents.x).Within(0.01f),
+                "非等方に広げると、対象がワールド回転を持つ場合に錐台頂点を含み損ねます" +
+                "（3軸とも等方に広げる必要があります）。");
+            Assert.That(
+                bounds.extents.z,Is.EqualTo(bounds.extents.x).Within(0.01f));
+        }
+
+        [Test]
+        public void TryPrepare_IsotropicWideningCoversFrustumApexForRotatedTargets()
+        {
+            // 実機で確認された不具合の再現。対象がワールド回転を持つ場合（LogicalCreateSphere
+            // 系列の球は親Rootのtilt（約19°）をワールド回転として引き継ぐ）、非等方に広げた
+            // Boundsは回転後のワールドAABBが軸によって錐台頂点を含み損ねる。
+            // 45度回転・X軸だけ極端に大きいoffsetという明確な組み合わせで確認する
+            // （回転により X と Y の要求量が混ざり合うため、非等方な広げ方なら
+            // cos45*(1,000,008+8)≈707,017 <> 1,000,000 で確実に含み損ねていたはずの値）。
+            Renderer source=this.CreateSphere(
+                "Rotated offset source",new Vector3(0.0f,0.0f,12289.5f),8192.0f);
+            source.transform.rotation=Quaternion.Euler(0.0f,0.0f,45.0f);
+            Camera camera=this.CreateCamera("Rotated offset camera",new Vector3(0.0f,0.0f,0.0f));
+            Assert.That(LogicalRenderPose.TryResolve(source.transform,out LogicalRenderPose pose),Is.True);
+
+            var cullingAnchorOffset=new Vector3(1_000_000.0f,0.0f,0.0f);
+            Assert.That(
+                LogicalRenderProxyRegistry.TryPrepare(
+                    source,camera,in pose,cullingAnchorOffset,
+                    out Renderer _,out LogicalPhysicalSafetyResult _),
+                Is.True);
+
+            Bounds bounds=source.bounds;
+            Vector3 frustumApex=camera.transform.position+cullingAnchorOffset;
+            Assert.That(
+                bounds.Contains(frustumApex),Is.True,
+                "対象が回転している場合でも錐台頂点を含み損ねてはいけません" +
+                "（非等方な広げ方だとこの回転・オフセットの組み合わせで確実に含み損ねます）。");
         }
 
         [Test]
@@ -172,6 +210,42 @@ namespace Omni.Editor.Manager.Tests
                     "未対応隔離が解除されないと、RestoreCameraScopedVisibilityが"+
                     "forceRenderingOffを戻さず対象が永久に消えます。");
                 AssertRendersSourceItself(source,target);
+            }
+        }
+
+        [Test]
+        public void ResolveLocalExtent()
+        {
+            System.Reflection.MethodInfo method=typeof(LogicalRenderProxyRegistry).GetMethod(
+                "ResolveLocalExtent",
+                System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+            Assert.That(method,Is.Not.Null,"LogicalRenderProxyRegistry.ResolveLocalExtentが見つかりません。");
+
+            {
+                //通常のlossyScaleでは、これまでどおりworldExtent/scaleを返すことのテスト
+                var result=(float)method.Invoke(null,new object[]{8192.0f,8.0f});
+                Assert.That(result,Is.EqualTo(8.0f/8192.0f).Within(1.0e-6f));
+            }
+            {
+                // LogicalTransformが安全域外で精度を落とした実値をUnity Transformへ書くように
+                // なったことで、scaleが真にゼロに近い対象がこの経路へ到達し得るようになりました
+                // （以前は中立化により常に1でした）。0を返すと非有限（無限大）になるため、
+                // 下限でクランプして有限な値を返すことのテスト。
+                var result=(float)method.Invoke(null,new object[]{0.0f,8.0f});
+                Assert.That(float.IsFinite(result),Is.True);
+                Assert.That(result,Is.EqualTo(8.0f/1.0e-6f).Within(1.0f));
+            }
+            {
+                //極小scale(1e-9)でも、以前のように「worldExtentをそのまま返す」
+                //（実際のワールド半径がnaメートル級まで潰れる）のではなく、
+                //下限1e-6でクランプして除算することのテスト。
+                var result=(float)method.Invoke(null,new object[]{1.0e-9f,8.0f});
+                Assert.That(result,Is.EqualTo(8.0f/1.0e-6f).Within(1.0f));
+            }
+            {
+                //非有限なscaleでは、従来どおりworldExtentをそのまま返すことのテスト
+                var result=(float)method.Invoke(null,new object[]{float.NaN,8.0f});
+                Assert.That(result,Is.EqualTo(8.0f));
             }
         }
 

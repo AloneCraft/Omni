@@ -194,12 +194,27 @@ namespace Omni.Editor.SceneViewLogical
             return IsPositionOutside(target.transform) || IsScaleOutside(target.transform);
         }
 
-        /// <summary>有限描画プロキシのためにUnity Transformが中立化されている対象かを返します。</summary>
+        /// <summary>
+        /// 安全域外のためUnity Transformが論理姿勢の正本ではない（プレースホルダ、または
+        /// 精度を落とした写しのいずれか）対象かを返します。
+        /// </summary>
         internal static bool IsPoseNeutralized(Transform target)
         {
             return target != null &&
                 target.TryGetComponent(out LogicalTransform logical) &&
                 logical.IsPoseNeutralizedForFiniteProxy;
+        }
+
+        /// <summary>
+        /// world姿勢が表現不能なため、Unity Transformが実際に中立値（0/1）の
+        /// プレースホルダのままの対象かを返します。<see cref="IsPoseNeutralized"/>と異なり、
+        /// 安全域は超えているが精度を落とした実値が書かれている対象はfalseになります。
+        /// </summary>
+        internal static bool IsTransformPlaceholder(Transform target)
+        {
+            return target != null &&
+                target.TryGetComponent(out LogicalTransform logical) &&
+                logical.IsUnityTransformPlaceholder;
         }
 
         internal static bool IsPositionOutside(Transform transform)
@@ -303,19 +318,38 @@ namespace Omni.Editor.SceneViewLogical
         /// Scene Viewのこのフレームで、Editor境界としてこのTransformを隠すべきかを返します。
         /// </summary>
         /// <remarks>
-        /// 中立化された対象も安全域外として扱います。<see cref="IsPositionOutside"/>は
-        /// <c>transform.position</c>の値を見ますが、中立化済みのUnity Transformは
-        /// 0 / 1 のプレースホルダなので「安全域内」に見えてしまい、最も隠すべき対象が
-        /// 素通りしていました（標準レンダリングで安全域外の対象が原点へ集まって見える
-        /// 不具合の原因）。<see cref="ShouldLockGizmo"/>が同じ理由で既に
-        /// <see cref="IsPoseNeutralized"/>を見ているのと同じ対処です。
+        /// <para>
+        /// <b>このTransform自身がLogicalTransformの正本を持つ場合は、そのTransformの値ではなく
+        /// プレースホルダか否かだけで判定します。</b><see cref="IsPositionOutside"/>／
+        /// <see cref="IsScaleOutside"/>は<c>transform.position</c>／<c>lossyScale</c>の生値を
+        /// 見ますが、安全域外のLogicalTransformが書く値は「表現不能なプレースホルダ(0/1)」
+        /// または「安全域(<see cref="LogicalPhysicalSafety.Limit"/>)は超えるが精度を落とした
+        /// 実値」のいずれかです。後者を生値のまま<see cref="IsPositionOutside"/>等へ通すと、
+        /// 実値が入っているにもかかわらず「安全域外だから」という理由だけで隠されてしまい、
+        /// 実値を書くようにした目的（標準Scene Viewでもおよそ正しい位置に描く）が
+        /// 達成できません。プレースホルダのままの対象だけを隠します。
+        /// </para>
+        /// <para>
+        /// このTransform自身にLogicalTransformが無い場合（素のTransform、または
+        /// LogicalTransform配下の子孫Transform）は、従来どおり生値で判定します。
+        /// 子孫のワールド値はUnity自身の階層合成で祖先の実値／プレースホルダを反映済みのため、
+        /// 生値の判定で正しく動作します。
+        /// </para>
         /// </remarks>
         internal static bool ShouldHideInSceneView(
             Transform target, SceneViewWarpMode mode)
         {
-            return target != null &&
-                !(mode == SceneViewWarpMode.Radial && HasLogicalOwner(target)) &&
-                (IsPositionOutside(target) || IsPoseNeutralized(target));
+            if (target == null || (mode == SceneViewWarpMode.Radial && HasLogicalOwner(target)))
+            {
+                return false;
+            }
+
+            if (target.TryGetComponent<LogicalTransform>(out _))
+            {
+                return IsTransformPlaceholder(target);
+            }
+
+            return IsPositionOutside(target) || IsScaleOutside(target);
         }
 
         /// <summary>
@@ -449,13 +483,13 @@ namespace Omni.Editor.SceneViewLogical
             Handles.BeginGUI();
             try
             {
-                DrawFixedGrid(sceneView, state);
+                DrawFixedGrid(sceneView, state, radial, in radialCameraPosition);
 
                 // 格子の後・境界キューブの辺（末尾でDrawCoordinateAxesを呼ぶ）の前に置きます。
                 // GUI座標へ落として描くのでZテストが効かず、描いた順がそのまま前後関係に
                 // なるため、原点3軸が最上位に残る並びにします。
                 DrawGridVanishingLines(sceneView, state);
-                DrawBoundaryCubeEdges(sceneView, state, radial, curve);
+                DrawBoundaryCubeEdges(sceneView, state, radial, curve, in radialCameraPosition);
             }
             finally
             {
@@ -488,11 +522,13 @@ namespace Omni.Editor.SceneViewLogical
         /// <remarks>
         /// 3平面それぞれに対し、その平面上を走る2方向の線族を描きます。色は
         /// <b>線の向きではなく平面（固定軸）</b>で決めるため、XZ=Y軸色 / XY=Z軸色 /
-        /// YZ=X軸色 になります。
+        /// YZ=X軸色 になります。カメラ基準は<see cref="ResolveTrueGridCameraPosition"/>参照
+        /// （境界キューブの面と同じ「正本優先」ルール）。
         /// </remarks>
-        private static void DrawFixedGrid(SceneView sceneView, OmniViewState state)
+        private static void DrawFixedGrid(
+            SceneView sceneView, OmniViewState state, bool radial, in LogicalPosition3 radialCameraPosition)
         {
-            if (!TryResolveGridCameraPosition(sceneView, out LogicalPosition3 cameraPosition) ||
+            if (!ResolveTrueGridCameraPosition(sceneView, radial, in radialCameraPosition, out LogicalPosition3 cameraPosition) ||
                 !TryGetGridBaseScale(state?.GridScaleExponent ?? 0, out LogicalScalar baseScale) ||
                 !TryGetGridLimit(out LogicalScalar limit, out LogicalScalar negativeLimit))
             {
@@ -1545,10 +1581,7 @@ namespace Omni.Editor.SceneViewLogical
             // RadialObserverCulling.BuildBoxCullingMatrixと同じ（前方=-Zへの反転が必要な理由も
             // 同メソッドのコメント参照）。
             Vector3 truePosition = ResolveTrueBoundaryCameraPosition(camera, radial, in radialCameraPosition);
-
-            Matrix4x4 worldToCamera =
-                Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
-                Matrix4x4.TRS(truePosition, camera.transform.rotation, Vector3.one).inverse;
+            Matrix4x4 worldToCamera = BuildTrueWorldToCameraMatrix(truePosition, camera.transform.rotation);
 
             material.SetVector(BoundaryWarpCamPosId, truePosition);
             material.SetFloat(BoundaryWarpSId, (float)curve.RadialScale);
@@ -1590,7 +1623,8 @@ namespace Omni.Editor.SceneViewLogical
             material.SetMatrix(
                 BoundaryClipVPId,
                 GL.GetGPUProjectionMatrix(
-                    CreateBoundaryFaceProjection(camera, truePosition), SystemInfo.graphicsUVStartsAtTop) *
+                    CreateBoundaryFaceProjection(camera, truePosition, radial, in curve),
+                    SystemInfo.graphicsUVStartsAtTop) *
                 worldToCamera);
 
             for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
@@ -1648,6 +1682,37 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
+        /// 真のカメラ位置(<paramref name="truePosition"/>)を原点とするworldToCamera行列を
+        /// 組みます（境界キューブの面・辺で共通、<see cref="RadialObserverCulling.BuildBoxCullingMatrix"/>
+        /// と同じ式。前方=-Zへの反転が必要な理由も同メソッドのコメント参照）。
+        /// </summary>
+        private static Matrix4x4 BuildTrueWorldToCameraMatrix(Vector3 truePosition, Quaternion rotation)
+        {
+            return Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
+                Matrix4x4.TRS(truePosition, rotation, Vector3.one).inverse;
+        }
+
+        /// <summary>
+        /// 境界キューブの隅を、面（シェーダー頂点段）と同じ規則でワープします。実際に
+        /// ワープされるオブジェクトと同じ見かけの位置になるようにするためです。
+        /// </summary>
+        /// <remarks>
+        /// ワープに失敗した場合は元の位置のまま返します（隠しすぎない側に倒す方針。
+        /// かつての<c>TryGetOcclusionDepth</c>と同じフォールバック方針）。
+        /// </remarks>
+        internal static Vector3 WarpBoundaryCorner(Vector3 corner, Vector3 truePosition, in RadialSettings curve)
+        {
+            double3 relative = new double3(
+                corner.x - truePosition.x, corner.y - truePosition.y, corner.z - truePosition.z);
+            if (curve.TryMap(relative, out double3 mapped))
+            {
+                return truePosition + new Vector3((float)mapped.x, (float)mapped.y, (float)mapped.z);
+            }
+
+            return corner;
+        }
+
+        /// <summary>
         /// 境界キューブの面を欠けさせないよう、far平面だけを立方体の最遠隅より外へ伸ばした
         /// 投影行列を返します。既に足りていればカメラの投影行列をそのまま返します。
         /// </summary>
@@ -1659,11 +1724,12 @@ namespace Omni.Editor.SceneViewLogical
         /// <c>m22=-(f+n)/(f-n)</c>・<c>m23=-2fn/(f-n)</c>、平行投影なら
         /// <c>m22=-2/(f-n)</c>・<c>m23=-(f+n)/(f-n)</c>がfar/nearを決めます。
         /// </remarks>
-        private static Matrix4x4 CreateBoundaryFaceProjection(Camera camera, Vector3 truePosition)
+        private static Matrix4x4 CreateBoundaryFaceProjection(
+            Camera camera, Vector3 truePosition, bool radial, in RadialSettings curve)
         {
             Matrix4x4 projection = camera.projectionMatrix;
             float near = camera.nearClipPlane;
-            float far = GetRequiredBoundaryFarClip(camera, truePosition);
+            float far = GetRequiredBoundaryFarClip(camera, truePosition, radial, in curve);
             if (!float.IsFinite(far) || far <= camera.farClipPlane || far <= near)
             {
                 return projection;
@@ -1687,14 +1753,23 @@ namespace Omni.Editor.SceneViewLogical
         /// 真のカメラ位置(<paramref name="truePosition"/>、ピン留めの影響を受けない)から
         /// 境界キューブの最も遠い隅までの距離に余裕を足して返します。
         /// </summary>
-        private static float GetRequiredBoundaryFarClip(Camera camera, Vector3 truePosition)
+        /// <remarks>
+        /// 対数モードでは頂点シェーダーが8隅をワープしてから<c>_ClipVP</c>を適用するため、
+        /// ここでも<see cref="WarpBoundaryCorner"/>でワープした後の隅で距離を測ります
+        /// （ワープ後は通常大幅に近くなりますが、退化ケースでも安全側を保つため実測します）。
+        /// 標準モードは無変換のまま（<see cref="ResolveTrueBoundaryCameraPosition"/>と同じ分岐）。
+        /// </remarks>
+        private static float GetRequiredBoundaryFarClip(
+            Camera camera, Vector3 truePosition, bool radial, in RadialSettings curve)
         {
             FillBoundaryCorners(BoundaryCornerBuffer);
             float maximumDistance = 0.0f;
             for (int i = 0; i < BoundaryCornerBuffer.Length; i++)
             {
-                maximumDistance = Mathf.Max(
-                    maximumDistance, Vector3.Distance(truePosition, BoundaryCornerBuffer[i]));
+                Vector3 corner = radial
+                    ? WarpBoundaryCorner(BoundaryCornerBuffer[i], truePosition, in curve)
+                    : BoundaryCornerBuffer[i];
+                maximumDistance = Mathf.Max(maximumDistance, Vector3.Distance(truePosition, corner));
             }
 
             return (maximumDistance * 1.01f) + camera.nearClipPlane;
@@ -1806,11 +1881,17 @@ namespace Omni.Editor.SceneViewLogical
         /// <summary>
         /// 境界キューブの12辺と原点3軸を描きます。辺は1pxのヘアラインで対象を着色しないため、
         /// 面と違いGUI座標＋CPU側スクリーン空間オクルージョン（遮蔽されたら50%アルファ）の
-        /// ままで十分です。これは固定グリッド線と同じ慣習です。
+        /// ままで十分です。これは固定グリッド線と同じ慣習です。カメラ基準・ワープは面と
+        /// 同じ規則（<see cref="ResolveTrueBoundaryCameraPosition"/>/<see cref="WarpBoundaryCorner"/>参照）。
         /// </summary>
         private static void DrawBoundaryCubeEdges(
-            SceneView sceneView, OmniViewState state, bool radial, in RadialSettings curve)
+            SceneView sceneView, OmniViewState state, bool radial, in RadialSettings curve,
+            in LogicalPosition3 radialCameraPosition)
         {
+            Camera camera = sceneView.camera;
+            Vector3 truePosition = ResolveTrueBoundaryCameraPosition(camera, radial, in radialCameraPosition);
+            Matrix4x4 worldToCamera = BuildTrueWorldToCameraMatrix(truePosition, camera.transform.rotation);
+
             var corners = new Vector3[8];
             FillBoundaryCorners(corners);
 
@@ -1824,49 +1905,20 @@ namespace Omni.Editor.SceneViewLogical
                     GetBoundaryEdgeColor(state, varyingAxis),
                     BoundaryLineWidth,
                     radial,
-                    in curve);
+                    in curve,
+                    truePosition,
+                    worldToCamera);
             }
 
-            DrawCoordinateAxes(sceneView, state);
-        }
-
-        /// <summary>
-        /// オクルージョン判定専用の深度を返します。対数モードでは、他のRadialオブジェクトの
-        /// オクルーダー深度（<see cref="TryBuildLogicalOccluder"/>）と同じ「ワープ後（圧縮後）
-        /// 距離」に揃えます。<paramref name="worldPoint"/>そのもの（見た目の位置）はワープ
-        /// しません。境界キューブの形状を歪ませないためです。ワープ計算が失敗した場合は
-        /// 素の深度へフォールバックします（隠しすぎない側に倒します）。
-        /// </summary>
-        internal static bool TryGetOcclusionDepth(
-            Camera camera, Rect guiRect, Vector3 worldPoint,
-            bool radial, in RadialSettings curve, out float depth)
-        {
-            if (radial)
-            {
-                Vector3 cameraPosition = camera.transform.position;
-                double3 relative = new double3(
-                    worldPoint.x - cameraPosition.x,
-                    worldPoint.y - cameraPosition.y,
-                    worldPoint.z - cameraPosition.z);
-                if (curve.TryMap(relative, out double3 mapped))
-                {
-                    Vector3 warped = cameraPosition +
-                        new Vector3((float)mapped.x, (float)mapped.y, (float)mapped.z);
-                    if (TryProjectWorldPoint(camera, guiRect, warped, out _, out depth))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return TryProjectWorldPoint(camera, guiRect, worldPoint, out _, out depth);
+            DrawCoordinateAxes(sceneView, state, radial, in radialCameraPosition);
         }
 
         /// <summary>
         /// 有限の境界キューブ辺を、実シーンのオクルーダーを考慮してScene Viewの画面座標へ
-        /// 投影します。位置（<paramref name="worldA"/>/<paramref name="worldB"/>そのもの）は
-        /// ワープしませんが、オクルージョン判定用の深度だけは<see cref="TryGetOcclusionDepth"/>
-        /// 経由で対数モードのワープに揃えます。
+        /// 投影します。対数モードでは<see cref="WarpBoundaryCorner"/>で隅そのものをワープしてから
+        /// 投影するため、実際にワープされるオブジェクトと同じ見かけの位置・大きさになります
+        /// （面と同じ規則）。描画点そのものが既にワープ済みなので、投影から得られる深度が
+        /// そのまま正しいオクルージョン深度になります（かつての深度専用ワープは不要になった）。
         /// </summary>
         private static void DrawBoundaryEdge(
             SceneView sceneView,
@@ -1875,19 +1927,39 @@ namespace Omni.Editor.SceneViewLogical
             Color color,
             float width,
             bool radial,
-            in RadialSettings curve)
+            in RadialSettings curve,
+            Vector3 truePosition,
+            Matrix4x4 worldToCamera)
         {
             Camera camera = sceneView.camera;
             Rect guiRect = new Rect(0.0f, 0.0f, camera.pixelWidth, camera.pixelHeight);
 
-            if (!TryProjectWorldSegment(
-                    camera, guiRect, worldA, worldB, out Vector2 guiA, out Vector2 guiB, out _, out _))
+            if (radial)
+            {
+                worldA = WarpBoundaryCorner(worldA, truePosition, in curve);
+                worldB = WarpBoundaryCorner(worldB, truePosition, in curve);
+            }
+
+            if (!TryClipSegmentToFrontHemisphere(worldToCamera, worldA, worldB, out worldA, out worldB))
             {
                 return;
             }
 
-            TryGetOcclusionDepth(camera, guiRect, worldA, radial, in curve, out float depthA);
-            TryGetOcclusionDepth(camera, guiRect, worldB, radial, in curve, out float depthB);
+            float depthA = -worldToCamera.MultiplyPoint3x4(worldA).z;
+            float depthB = -worldToCamera.MultiplyPoint3x4(worldB).z;
+            if (!float.IsFinite(depthA) || !float.IsFinite(depthB) ||
+                depthA <= 0.0001f || depthB <= 0.0001f)
+            {
+                return;
+            }
+
+            if (!TryProjectPointIgnoringClipPlanes(
+                    worldToCamera, camera.projectionMatrix, guiRect, worldA, out Vector2 guiA) ||
+                !TryProjectPointIgnoringClipPlanes(
+                    worldToCamera, camera.projectionMatrix, guiRect, worldB, out Vector2 guiB))
+            {
+                return;
+            }
 
             DrawGuiSegment(guiRect, guiA, guiB, depthA, depthB, color, width, true);
         }
@@ -2160,10 +2232,14 @@ namespace Omni.Editor.SceneViewLogical
             return true;
         }
 
-        /// <summary>標準・対数の両方で同じ論理直線としてXYZ軸と主格子ラベルを描きます。</summary>
-        private static void DrawCoordinateAxes(SceneView sceneView, OmniViewState state)
+        /// <summary>
+        /// 標準・対数の両方で同じ論理直線としてXYZ軸と主格子ラベルを描きます。
+        /// カメラ基準は<see cref="ResolveTrueGridCameraPosition"/>参照。
+        /// </summary>
+        private static void DrawCoordinateAxes(
+            SceneView sceneView, OmniViewState state, bool radial, in LogicalPosition3 radialCameraPosition)
         {
-            if (!TryResolveGridCameraPosition(sceneView, out LogicalPosition3 cameraPosition) ||
+            if (!ResolveTrueGridCameraPosition(sceneView, radial, in radialCameraPosition, out LogicalPosition3 cameraPosition) ||
                 !TryGetGridLimit(out LogicalScalar limit, out LogicalScalar negativeLimit) ||
                 !TryGetGridBaseScale(state?.GridScaleExponent ?? 0, out LogicalScalar baseScale))
             {
@@ -2296,6 +2372,32 @@ namespace Omni.Editor.SceneViewLogical
             cameraPosition = LogicalPosition3.Zero;
             return sceneView != null && sceneView.camera != null &&
                 TryCreateGridCameraPosition(sceneView.camera.transform.position, out cameraPosition);
+        }
+
+        /// <summary>
+        /// グリッド・座標軸専用の「真の」カメラ位置を求めます。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="ResolveTrueBoundaryCameraPosition"/>のLogicalPosition3版・同じ規則です。
+        /// 物理ピボットが原点付近へピン留めされている間、<see cref="TryResolveGridCameraPosition"/>
+        /// （物理Transform基準）は実際の論理位置と無関係な値になります。境界キューブの面は
+        /// 既に<paramref name="radialCameraPosition"/>（固定小数点の正本から導出済み）を基準に
+        /// 描かれているため、グリッド・座標軸だけ物理基準のままだと、同じ画面に「面はここ、
+        /// グリッド・軸は別の場所」という分裂した表示になります（実機で確認済みの不具合）。
+        /// 対数(Radial)モードでは正本を優先し、標準モードまたは対数が使えない場合だけ
+        /// 物理Transform基準へフォールバックします。
+        /// </remarks>
+        internal static bool ResolveTrueGridCameraPosition(
+            SceneView sceneView, bool radial, in LogicalPosition3 radialCameraPosition,
+            out LogicalPosition3 cameraPosition)
+        {
+            if (radial)
+            {
+                cameraPosition = radialCameraPosition;
+                return true;
+            }
+
+            return TryResolveGridCameraPosition(sceneView, out cameraPosition);
         }
 
         /// <summary>

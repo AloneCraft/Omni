@@ -163,11 +163,11 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryResolveNativeGizmoPivot_UsesFloatLimitForPivotAndCamera()
         {
-            // OmniEditorSettings.NavigationCameraPivotFloatLimitから動的に境界値を作る。
+            // OmniEditorSettings.CameraPivotFloatLimitから動的に境界値を作る。
             // OmniEditorSpatialBoundary.FloatLimit（オブジェクトのfinite proxy切替・境界キューブ・
             // グリッド用）とは別の、この判定専用の閾値であるため、それと混同しないよう
             // 数値をハードコードせずここから読む。
-            double limit=OmniEditorSettings.instance.NavigationCameraPivotFloatLimit;
+            double limit=OmniEditorSettings.instance.CameraPivotFloatLimit;
             double margin=Mathf.Max(10.0f,(float)(limit*0.001));
 
             double3 safeLogical=LogicalFloatOrigin.UnityToLogical(
@@ -176,13 +176,13 @@ namespace Omni.Editor.Manager.Tests
                 safeLogical.x,safeLogical.y,safeLogical.z);
             Assert.That(
                 SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
-                    safe,new Vector3(5.0f,0.0f,0.0f),out Vector3 unityPivot),
+                    safe,new Vector3(5.0f,0.0f,0.0f),limit,out Vector3 unityPivot),
                 Is.True);
             Assert.That(unityPivot.x,Is.EqualTo((float)(limit-margin)).Within(0.01f));
 
             Assert.That(
                 SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
-                    safe,new Vector3((float)(margin*2.0),0.0f,0.0f),out Vector3 _),
+                    safe,new Vector3((float)(margin*2.0),0.0f,0.0f),limit,out Vector3 _),
                 Is.False,"ピボットが安全でもカメラ位置がFloatLimit外なら退避が必要です。");
 
             double3 unsafeLogical=LogicalFloatOrigin.UnityToLogical(
@@ -191,7 +191,7 @@ namespace Omni.Editor.Manager.Tests
                 unsafeLogical.x,unsafeLogical.y,unsafeLogical.z);
             Assert.That(
                 SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
-                    unsafePivot,Vector3.zero,out Vector3 _),
+                    unsafePivot,Vector3.zero,limit,out Vector3 _),
                 Is.False);
         }
 
@@ -208,9 +208,9 @@ namespace Omni.Editor.Manager.Tests
                 "ApplyLogicalViewportPhysicalState",BindingFlags.NonPublic|BindingFlags.Static);
             Assert.That(apply,Is.Not.Null);
 
-            // OmniEditorSettings.NavigationCameraPivotFloatLimitより確実に外側の値を動的に作る
+            // OmniEditorSettings.CameraPivotFloatLimitより確実に外側の値を動的に作る
             // （TryResolveNativeGizmoPivot_UsesFloatLimitForPivotAndCameraと同じ理由）。
-            double outsideLimit=OmniEditorSettings.instance.NavigationCameraPivotFloatLimit*2.0;
+            double outsideLimit=OmniEditorSettings.instance.CameraPivotFloatLimit*2.0;
 
             m_SceneView.drawGizmos=true;
             m_SecondSceneView.drawGizmos=true;
@@ -244,7 +244,7 @@ namespace Omni.Editor.Manager.Tests
 
             // 表現できない位置へ置いて、原点ピン留めを起こす。
             double outsideLimit=
-                OmniEditorSettings.instance.NavigationCameraPivotFloatLimit*2.0;
+                OmniEditorSettings.instance.CameraPivotFloatLimit*2.0;
             SetLogicalPivotViaReflection(
                 m_SceneView,CreatePositionFromUnity(outsideLimit,0.0,0.0));
             apply.Invoke(null,new[]{m_SceneView,state,(object)Vector3.zero});
@@ -301,7 +301,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(pinnedField,Is.Not.Null);
 
             // 表現できない位置へ置いて、原点ピン留めを起こす（既存テストと同じ手順）。
-            double outsideLimit=OmniEditorSettings.instance.NavigationCameraPivotFloatLimit*2.0;
+            double outsideLimit=OmniEditorSettings.instance.CameraPivotFloatLimit*2.0;
             SetLogicalPivotViaReflection(
                 m_SceneView,CreatePositionFromUnity(outsideLimit,0.0,0.0));
             apply.Invoke(null,new[]{m_SceneView,state,(object)Vector3.zero});
@@ -323,6 +323,127 @@ namespace Omni.Editor.Manager.Tests
                 "非仮想ビューポート分岐を通ったら、PivotPinnedは必ず下ろされていなければなりません。" +
                 "ここが下りないと、以後の正本更新が凍結されたまま蓄積され、仮想ビューポートへ" +
                 "戻った瞬間に古い位置へスナップバックします（実機で確認済みの不具合）。");
+        }
+
+        [Test]
+        public void RotationOnlySwing_DoesNotFeedIntoTheLogicalPivot()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+            object state = GetViewportStateViaReflection(m_SceneView);
+
+            System.Type stateType = state.GetType();
+            FieldInfo pivotField = stateType.GetField(
+                "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            FieldInfo lastUnityPivotField = stateType.GetField(
+                "LastUnityPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            FieldInfo rotationField = stateType.GetField(
+                "Rotation", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            FieldInfo distanceField = stateType.GetField(
+                "Distance", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            Assert.That(pivotField, Is.Not.Null);
+            Assert.That(lastUnityPivotField, Is.Not.Null);
+            Assert.That(rotationField, Is.Not.Null);
+            Assert.That(distanceField, Is.Not.Null);
+
+            // 安全域内の位置・大きなcameraDistanceにし、直前フレームの基準
+            // (Rotation/Distance/LastUnityPivot)をすべて現在値へ揃える。
+            SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(0.0, 0.0, 0.0));
+            m_SceneView.size = 100000f;
+            float cameraDistance = m_SceneView.cameraDistance;
+            Assert.That(cameraDistance, Is.GreaterThan(1000f), "前提: cameraDistanceが十分大きいこと。");
+
+            Quaternion oldRotation = Quaternion.identity;
+            Vector3 cameraPos = new Vector3(10f, 20f, 30f);
+            Vector3 oldPivot = cameraPos + oldRotation * new Vector3(0f, 0f, cameraDistance);
+            m_SceneView.rotation = oldRotation;
+            m_SceneView.pivot = oldPivot;
+            lastUnityPivotField.SetValue(state, oldPivot);
+            rotationField.SetValue(state, oldRotation);
+            distanceField.SetValue(state, cameraDistance);
+
+            var before = (LogicalPosition3)pivotField.GetValue(state);
+
+            // FPS Lookが実際に行う再計算(pivot = cameraPos + rotation*forward*cameraDistance)を
+            // 模す。カメラ位置は変えず、回転だけ変える。
+            Quaternion newRotation = Quaternion.Euler(0f, 5f, 0f);
+            Vector3 newPivot = cameraPos + newRotation * new Vector3(0f, 0f, cameraDistance);
+            m_SceneView.rotation = newRotation;
+            m_SceneView.pivot = newPivot;
+
+            InvokeOnSceneGui(m_SceneView);
+
+            var after = (LogicalPosition3)pivotField.GetValue(state);
+            Assert.That(LogicalPosition3.TryDifference(after, before, out LogicalVector3 diff), Is.True);
+            double movedMetres = math.length(new double3(
+                diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+            Assert.That(
+                movedMetres, Is.LessThan(0.01),
+                "回転だけでピボットがスイングしても、正本はほぼ動いてはいけません" +
+                $"（実測: {movedMetres}m動きました）。");
+        }
+
+        /// <summary>
+        /// <see cref="SceneView.mouseOverWindow"/>はOSのマウス位置に基づく値でEditModeテストから
+        /// 直接偽装できないため、<c>OnSceneGui</c>を通さず<c>AbsorbViewportDelta</c>を明示的な
+        /// <c>isNativeFlying=true</c>で直接呼びます（<c>AbsorbViewportDelta</c>のdoc参照）。
+        /// </summary>
+        [Test]
+        public void NativeFlying_AccumulatesTranslationAcrossMultipleFramesWithoutDeadlock()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+            object state = GetViewportStateViaReflection(m_SceneView);
+
+            MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
+                "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
+            MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(apply, Is.Not.Null);
+            Assert.That(absorb, Is.Not.Null);
+
+            // 表現できない位置へ置いて、原点ピン留めを起こす（既存テストと同じ手順）。
+            double outsideLimit = OmniEditorSettings.instance.CameraPivotFloatLimit * 2.0;
+            SetLogicalPivotViaReflection(
+                m_SceneView, CreatePositionFromUnity(outsideLimit, 0.0, 0.0));
+            apply.Invoke(null, new[] { m_SceneView, state, (object)Vector3.zero });
+
+            FieldInfo pivotField = state.GetType().GetField(
+                "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            Assert.That(pivotField, Is.Not.Null);
+            var frozen = (LogicalPosition3)pivotField.GetValue(state);
+
+            // フレーム1: ピン留め直後にネイティブ飛行(isNativeFlying=true)が実際にpivotを
+            // 動かした状況を模す。再構築による絶対座標のジャンプ(0→100)は破棄されるはずである。
+            m_SceneView.pivot = new Vector3(100f, 0f, 0f);
+            absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
+            var afterFrame1 = (LogicalPosition3)pivotField.GetValue(state);
+            Assert.That(
+                LogicalPosition3.TryDifference(afterFrame1, frozen, out LogicalVector3 frame1Diff),
+                Is.True);
+            Assert.That(
+                frame1Diff.X.ToDouble(), Is.EqualTo(0.0).Within(1e-3),
+                "ピン留め直後の1フレーム目は、再構築による絶対座標のジャンプを破棄しなければ" +
+                "なりません。");
+
+            // フレーム2・3: 飛行中の実際の並進(各+50m)は、デッドロックせず正本へ蓄積される
+            // はずである。
+            m_SceneView.pivot += new Vector3(50f, 0f, 0f);
+            absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
+            m_SceneView.pivot += new Vector3(50f, 0f, 0f);
+            absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
+            var afterFrame3 = (LogicalPosition3)pivotField.GetValue(state);
+
+            Assert.That(
+                LogicalPosition3.TryDifference(afterFrame3, frozen, out LogicalVector3 totalDiff),
+                Is.True);
+            Assert.That(
+                totalDiff.X.ToDouble(), Is.EqualTo(100.0).Within(1e-3),
+                "飛行中はフレーム2以降の並進(合計100m)がそのまま正本へ蓄積されなければ" +
+                "なりません。デッドロックすると1フレーム目以降ずっと0のまま凍結します" +
+                $"（実測: {totalDiff.X.ToDouble()}m）。");
         }
 
         [Test]

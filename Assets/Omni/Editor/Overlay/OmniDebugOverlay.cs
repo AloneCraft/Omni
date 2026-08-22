@@ -25,9 +25,6 @@ namespace Omni.Editor.Overlay
         /// <summary>全表示トグルのUI要素名です。テストから引くために公開しています。</summary>
         internal const string DisableCullingToggleName="omni-debug-disable-culling";
 
-        /// <summary>ナビゲーション無効化トグルのUI要素名です。テストから引くために公開しています。</summary>
-        internal const string DisableNavigationToggleName="omni-debug-disable-navigation";
-
         private static readonly Plane[] s_FrustumPlanes=new Plane[6];
 
         static OmniDebugOverlay()
@@ -70,22 +67,6 @@ namespace Omni.Editor.Overlay
                 "カリング全オフ中：本来の見え方ではありません");
             disableCullingWarning.style.color=new Color(1.0f,0.55f,0.2f);
             disableCullingWarning.style.whiteSpace=WhiteSpace.Normal;
-            var disableNavigationToggle=new Toggle("ナビゲーション無効化（Unity標準へ戻す）")
-            {
-                name=DisableNavigationToggleName,
-                value=!OmniEditorSettings.instance.NavigationEnabled,
-                tooltip="ONでスケール非依存ナビゲーションを完全に止め、Scene Viewの操作を\n"+
-                    "Unity標準へ戻します。右クリック飛行・WASD・Q/E・Shift・Ctrl・F・ホイール速度が\n"+
-                    "すべてUnity標準の挙動になり、入力イベントを一切消費しません。\n"+
-                    "Unity標準と見比べて回帰を切り分けるための逃げ道です。\n"+
-                    "Scene Viewカメラのズーム上限と、物理ピボットの表現限界の拡張も同時に止めます。\n\n"+
-                    "セッション限定ではありません。Project Settingsへ保存され、\n"+
-                    "OFFへ戻すまで無効のままです。",
-            };
-            var disableNavigationWarning=new Label(
-                "ナビゲーション無効化中：Unity標準の操作です");
-            disableNavigationWarning.style.color=new Color(1.0f,0.55f,0.2f);
-            disableNavigationWarning.style.whiteSpace=WhiteSpace.Normal;
             var selectedLabel=new Label();
             var countLabel=new Label();
             var rangeLabel=new Label();
@@ -105,8 +86,6 @@ namespace Omni.Editor.Overlay
             root.Add(limitField);
             root.Add(disableCullingToggle);
             root.Add(disableCullingWarning);
-            root.Add(disableNavigationToggle);
-            root.Add(disableNavigationWarning);
             root.Add(selectedLabel);
             root.Add(countLabel);
             root.Add(rangeLabel);
@@ -140,12 +119,6 @@ namespace Omni.Editor.Overlay
                 OmniCullingDebug.DisableCulling=change.newValue;
                 ApplySettings();
             });
-            disableNavigationToggle.RegisterValueChangedCallback(change =>
-            {
-                // トグルは「無効化」なので、設定側の意味とは反転します。
-                OmniEditorSettings.instance.NavigationEnabled=!change.newValue;
-                ApplySettings();
-            });
 
             void Refresh()
             {
@@ -159,17 +132,6 @@ namespace Omni.Editor.Overlay
                 else
                 {
                     disableCullingWarning.style.display=DisplayStyle.None;
-                }
-
-                bool navigationDisabled=!OmniEditorSettings.instance.NavigationEnabled;
-                disableNavigationToggle.SetValueWithoutNotify(navigationDisabled);
-                if(navigationDisabled)
-                {
-                    disableNavigationWarning.style.display=DisplayStyle.Flex;
-                }
-                else
-                {
-                    disableNavigationWarning.style.display=DisplayStyle.None;
                 }
 
                 countLabel.text=$"Bounds上書き: {LogicalRenderProxyRegistry.ProxyCount}  未対応: {LogicalRenderProxyRegistry.UnsupportedCount}";

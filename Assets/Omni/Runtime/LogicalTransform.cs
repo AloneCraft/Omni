@@ -141,12 +141,19 @@ namespace Omni
         // 安全域クランプの警告も 1 インスタンスにつき 1 度だけ出します。
         private bool m_EngineSafetyClampWarningShown;
 
-        // 直近の SyncUnityTransform が、Unity Transform へ中立値（localPosition=0 / localScale=1）を
-        // 書き込んだかどうかです。この状態のローカル値はプレースホルダであり、論理値の正本では
-        // ないため、CaptureFromTransform で取り込んではいけません（取り込むと真の姿勢が消えます）。
+        // 安全域(LogicalPhysicalSafety.Limit)を超えたためUnity Transformが論理値の正本ではなく
+        // なっている（精度を落とした写しか、表現不能なプレースホルダのいずれか）かどうかです。
+        // どちらの場合も CaptureFromTransform で取り込んではいけません（取り込むと真の姿勢が
+        // 消えるか、精度が落ちた値で正本を上書きしてしまいます）。
         private bool m_PoseNeutralizedForFiniteProxy;
 
-        // 中立化された Transform への外部書き込みを検出した警告も 1 度だけ出します。
+        // 上記のうち、実際にUnity Transformへ中立値（localPosition=0 / localScale=1）の
+        // プレースホルダを書き込んだ（＝world姿勢がWorldPoseNativeLimitを超えて表現不能だった）
+        // かどうかです。m_PoseNeutralizedForFiniteProxyがtrueでもこちらがfalseなら、
+        // Transformには精度を落とした実値が入っています。
+        private bool m_TransformIsPlaceholder;
+
+        // 正本ではない Transform への外部書き込みを検出した警告も 1 度だけ出します。
         private bool m_NeutralizedPoseWriteWarningShown;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -159,6 +166,13 @@ namespace Omni
         private Quaternion m_LastWrittenRotation;
         private Vector3 m_LastWrittenScale;
         private bool m_OtherWriterWarningShown;
+
+        /// <summary>
+        /// <see cref="CheckSingleWriterInvariant"/>が、このインスタンスについて
+        /// 単一書き手の不変条件違反を検出済みならtrueです。Inspector等の診断表示から、
+        /// Consoleを見ずにこの状態を確認できるようにするためのものです。
+        /// </summary>
+        public bool HasDetectedConflictingWriter => m_OtherWriterWarningShown;
 #endif
 
         /// <summary>
@@ -790,16 +804,28 @@ namespace Omni
                 return;
             }
 
+            double worldPoseMagnitude=ResolveWorldPoseMagnitude();
             bool requiresProxy=!IsWithinPhysicalSafety(localPosition)||
                 !IsWithinPhysicalSafety(localScale)||
-                RequiresFiniteProxyForWorldPose();
+                worldPoseMagnitude>LogicalPhysicalSafety.Limit;
             m_PoseNeutralizedForFiniteProxy=requiresProxy;
+            m_TransformIsPlaceholder=false;
             if(requiresProxy)
             {
-                // 固定小数点の論理姿勢は変更せず、Unityネイティブへ渡すTransformだけを
-                // 有限な代理値へ固定します。実際の中心・回転・ScaleはMPBからGPUへ渡します。
-                localPosition=Vector3.zero;
-                localScale=Vector3.one;
+                // 安全域(LogicalPhysicalSafety.Limit)を超えた対象は、ドラッグ取り込み(Update)や
+                // ギズモ操作からは引き続き保護します（Transformは論理姿勢の正本ではないため）。
+                // ただしUnityネイティブが実際に破綻する限界(WorldPoseNativeLimit)までは、
+                // 固定小数点の論理姿勢は変更せず、Unityネイティブへ渡すTransformだけへ
+                // 精度を落とした実値を書き、標準Scene Viewでもおよそ正しい位置に描けるようにします。
+                // それを超える場合だけ、実際の中心・回転・ScaleがMPBからGPUへ渡ることを前提に、
+                // 有限な代理値（プレースホルダ）へ固定します。
+                if(worldPoseMagnitude>WorldPoseNativeLimit)
+                {
+                    localPosition=Vector3.zero;
+                    localScale=Vector3.one;
+                    m_TransformIsPlaceholder=true;
+                }
+
                 RadialGlobalRenderSystem.MarkDirty();
             }
 
@@ -830,15 +856,30 @@ namespace Omni
         }
 
         /// <summary>
-        /// 直近の<see cref="SyncUnityTransform()"/>が、有限描画プロキシのためにUnity Transformへ
-        /// 中立値（<c>localPosition=0</c> / <c>localScale=1</c>）を書き込んだ状態ならtrueです。
+        /// 直近の<see cref="SyncUnityTransform()"/>が、安全域(<see cref="LogicalPhysicalSafety.Limit"/>)を
+        /// 超えたためUnity Transformを論理姿勢の正本として扱えない状態にした場合にtrueです。
         /// <para>
-        /// この状態では Unity Transform の値は論理姿勢を表しません。位置しきい値の判定や
+        /// この状態では Unity Transform の値は精度を落とした写しか、表現不能なプレースホルダの
+        /// いずれかであり、どちらの場合も論理姿勢の正本ではありません。位置しきい値の判定や
         /// ギズモのロック可否は、Transform の値ではなくこのプロパティで判断してください
-        /// （中立化された対象は <c>position=0</c> なので、値で見ると「安全域内」に見えてしまいます）。
+        /// （プレースホルダの場合は <c>position=0</c> なので、値で見ると「安全域内」に
+        /// 見えてしまいます）。実際にプレースホルダが書かれたかどうかは
+        /// <see cref="IsUnityTransformPlaceholder"/>で区別してください。
         /// </para>
         /// </summary>
         public bool IsPoseNeutralizedForFiniteProxy => m_PoseNeutralizedForFiniteProxy;
+
+        /// <summary>
+        /// 直近の<see cref="SyncUnityTransform()"/>が、world姿勢が<see cref="WorldPoseNativeLimit"/>を
+        /// 超えて表現不能だったため、Unity Transformへ中立値
+        /// （<c>localPosition=0</c> / <c>localScale=1</c>）のプレースホルダを書き込んだ状態ならtrueです。
+        /// <para>
+        /// <see cref="IsPoseNeutralizedForFiniteProxy"/>がtrueでもこちらがfalseの場合、
+        /// Transformには安全域(<see cref="LogicalPhysicalSafety.Limit"/>)は超えているものの
+        /// <see cref="WorldPoseNativeLimit"/>には収まる、精度を落とした実値が入っています。
+        /// </para>
+        /// </summary>
+        public bool IsUnityTransformPlaceholder => m_TransformIsPlaceholder;
 
         private static bool IsWithinPhysicalSafety(Vector3 value)
         {
@@ -847,29 +888,37 @@ namespace Omni
                 Mathf.Abs(value.x)<=limit&&Mathf.Abs(value.y)<=limit&&Mathf.Abs(value.z)<=limit;
         }
 
+        // Unity ネイティブがworldAABBの構築で実際に破綻する限界(≈1.8e19)より十分手前の値です。
+        // RadialGlobalRenderSystem.MaxSafeSortComponent・RadialObserverCulling.MaxCullingExtent・
+        // LogicalRenderProxyRegistry.MaxCullingBoundsCenterMagnitudeが同じ理由から
+        // 同じ1e18を採用しているのに揃えます。EngineSafetyClampMagnitude(1e6)はカメラ至近の
+        // 対象に対する精度の指標であってネイティブの限界ではないため、ここでは使いません。
+        private const double WorldPoseNativeLimit=1.0e18;
+
         /// <summary>
-        /// 親階層を含む論理ワールド姿勢が巨大なら、局所値だけが小さくてもUnity Transformへ
-        /// 書き込みません。Unityは描画前にworldAABBを組み立てるため、Materialの対応判定より
-        /// 前にInvalid worldAABBを出すのを防ぎます。
+        /// 親階層を含む論理ワールド姿勢の最大成分（位置とbasis各列の絶対値の最大）を返します。
+        /// 姿勢が解決できない場合は<see cref="double.PositiveInfinity"/>を返します。
         /// </summary>
-        private bool RequiresFiniteProxyForWorldPose()
+        /// <remarks>
+        /// Unityは描画前にworldAABBを組み立てるため、局所値だけが小さくてもこの値が大きい対象は
+        /// Materialの対応判定より前にInvalid worldAABBを出し得ます。<see cref="SyncUnityTransform()"/>
+        /// はこの値を2つの独立したしきい値（<see cref="LogicalPhysicalSafety.Limit"/>と
+        /// <see cref="WorldPoseNativeLimit"/>）と比較して使うため、解決は1回だけ行います。
+        /// </remarks>
+        private double ResolveWorldPoseMagnitude()
         {
             if(!LogicalRenderPose.TryResolve(this.transform,out LogicalRenderPose pose)||
                 !pose.TryGetWorldPosition(out double3 position)||
                 !LogicalRenderPose.IsFinite(pose.Basis))
             {
-                return true;
+                return double.PositiveInfinity;
             }
 
-            double limit=LogicalPhysicalSafety.Limit;
-            if(math.any(math.abs(position)>new double3(limit)))
-            {
-                return true;
-            }
-
-            return math.cmax(math.abs(pose.Basis.c0))>limit||
-                math.cmax(math.abs(pose.Basis.c1))>limit||
-                math.cmax(math.abs(pose.Basis.c2))>limit;
+            double magnitude=math.cmax(math.abs(position));
+            magnitude=math.max(magnitude,math.cmax(math.abs(pose.Basis.c0)));
+            magnitude=math.max(magnitude,math.cmax(math.abs(pose.Basis.c1)));
+            magnitude=math.max(magnitude,math.cmax(math.abs(pose.Basis.c2)));
+            return magnitude;
         }
 
         /// <summary>
@@ -2133,16 +2182,17 @@ namespace Omni
                 return;
             }
 
-            // 中立化されている間は、Unity Transformのローカル値は有限描画プロキシ用の
-            // プレースホルダ（0 / 1）であって論理姿勢ではありません。取り込むと真の姿勢が
-            // 失われるため、取り込まずに論理値から書き戻して外部の変更を打ち消します。
+            // 安全域外にある間は、Unity Transformのローカル値は論理姿勢の正本ではありません
+            // （プレースホルダ、または精度を落とした写しのいずれか）。取り込むと真の姿勢が
+            // 消えるか精度が落ちた値で正本を上書きしてしまうため、取り込まずに論理値から
+            // 書き戻して外部の変更を打ち消します。
             if (m_PoseNeutralizedForFiniteProxy)
             {
                 if (!m_NeutralizedPoseWriteWarningShown)
                 {
                     m_NeutralizedPoseWriteWarningShown = true;
                     Debug.LogWarning(
-                        $"[Omni] '{name}' は安全域外のためUnity Transformを中立化しています。" +
+                        $"[Omni] '{name}' は安全域外のためUnity Transformは論理姿勢の正本ではありません。" +
                         "この状態のTransformを直接動かしても論理姿勢へは反映されません。" +
                         "位置・回転・スケールはInspectorのLogical Transformで編集してください。",
                         this);

@@ -57,6 +57,38 @@ namespace Omni.Editor
             DrawPosition(logicalTransform);
             DrawRotation(logicalTransform);
             DrawScale(logicalTransform);
+            DrawTransformSyncStatus(logicalTransform);
+        }
+
+        /// <summary>
+        /// Unity Transformへの同期状態を補足します。安全域内では何も表示しません
+        /// （大半の対象がここに該当するため、正常時に毎回表示すると煩雑になります）。
+        /// </summary>
+        private static void DrawTransformSyncStatus(LogicalTransform logicalTransform)
+        {
+            if (logicalTransform.HasDetectedConflictingWriter)
+            {
+                EditorGUILayout.HelpBox(
+                    "Transform: 論理値と食い違っています（他の書き手を検出）。" +
+                    "Consoleのエラーを確認してください。",
+                    MessageType.Error);
+                return;
+            }
+
+            if (logicalTransform.IsUnityTransformPlaceholder)
+            {
+                EditorGUILayout.HelpBox(
+                    "Transform: 安全域外かつ表現不能のため、プレースホルダ（位置0・スケール1）です。",
+                    MessageType.Warning);
+                return;
+            }
+
+            if (logicalTransform.IsPoseNeutralizedForFiniteProxy)
+            {
+                EditorGUILayout.HelpBox(
+                    "Transform: 安全域外のため、精度を落とした実値が入っています。",
+                    MessageType.Info);
+            }
         }
 
         private void DrawMultiEdit()

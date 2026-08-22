@@ -131,12 +131,25 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(m_Root.transform.localPosition.x, Is.EqualTo(1234.5f).Within(0.01f));
             }
             {
-                //安全域外では中立化することのテスト
+                //安全域外だがUnityネイティブが表現できる範囲内では、正本ではない扱いに
+                //なりつつも、プレースホルダ(0/1)ではなく精度を落とした実値が書かれることのテスト。
                 LogicalTransform logical = m_Root.GetComponent<LogicalTransform>();
                 logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
                 logical.SyncUnityTransform();
 
                 Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+                Assert.That(logical.IsUnityTransformPlaceholder, Is.False);
+                Assert.That(m_Root.transform.localPosition.x, Is.EqualTo(12289.5f).Within(0.01f));
+            }
+            {
+                //Unityネイティブが実際に破綻する限界を超える場合だけ、プレースホルダ(0/1)が
+                //書かれることのテスト。
+                LogicalTransform logical = m_Root.GetComponent<LogicalTransform>();
+                logical.LogicalLocalPosition = new double3(5.0e19, 0.0, 0.0);
+                logical.SyncUnityTransform();
+
+                Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+                Assert.That(logical.IsUnityTransformPlaceholder, Is.True);
                 Assert.That(m_Root.transform.localPosition, Is.EqualTo(Vector3.zero));
             }
         }
@@ -164,21 +177,41 @@ namespace Omni.Editor.Manager.Tests
                     "祖先の移動で子の論理姿勢が書き換わってはいけません。");
             }
             {
-                //中立化された対象のTransformを外部から書き換えても、論理姿勢が保持され
-                //書き戻されることのテスト。中立値(0/1)を取り込むと真の姿勢が消えるため。
+                //プレースホルダ(0/1)になった対象のTransformを外部から書き換えても、
+                //論理姿勢が保持され書き戻されることのテスト。中立値(0/1)を取り込むと
+                //真の姿勢が消えるため。
                 Object.DestroyImmediate(m_Root);
-                m_Root = new GameObject("Neutralized write");
+                m_Root = new GameObject("Placeholder write");
+                LogicalTransform logical = m_Root.AddComponent<LogicalTransform>();
+                logical.LogicalLocalPosition = new double3(5.0e19, 0.0, 0.0);
+                logical.SyncUnityTransform();
+                Assert.That(logical.IsUnityTransformPlaceholder, Is.True);
+
+                m_Root.transform.localPosition = new Vector3(5f, 6f, 7f);
+                InvokeUpdate(logical);
+
+                Assert.That(logical.LogicalLocalPosition, Is.EqualTo(new double3(5.0e19, 0.0, 0.0)),
+                    "プレースホルダのTransformの値を論理姿勢へ取り込んではいけません。");
+                Assert.That(m_Root.transform.localPosition, Is.EqualTo(Vector3.zero),
+                    "外部の書き換えは論理値から書き戻して打ち消すべきです。");
+            }
+            {
+                //安全域外だが精度を落とした実値が書かれている対象のTransformを外部から
+                //書き換えても、論理姿勢が保持され実値へ書き戻されることのテスト
+                //（実値であってもドラッグ取り込みを許すと固定小数点の正本が壊れるため）。
+                Object.DestroyImmediate(m_Root);
+                m_Root = new GameObject("Real value write");
                 LogicalTransform logical = m_Root.AddComponent<LogicalTransform>();
                 logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
                 logical.SyncUnityTransform();
-                Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+                Assert.That(logical.IsUnityTransformPlaceholder, Is.False);
 
                 m_Root.transform.localPosition = new Vector3(5f, 6f, 7f);
                 InvokeUpdate(logical);
 
                 Assert.That(logical.LogicalLocalPosition, Is.EqualTo(new double3(12289.5, 0.0, 0.0)),
-                    "中立化されたTransformの値を論理姿勢へ取り込んではいけません。");
-                Assert.That(m_Root.transform.localPosition, Is.EqualTo(Vector3.zero),
+                    "精度を落とした実値のTransformの値を論理姿勢へ取り込んではいけません。");
+                Assert.That(m_Root.transform.localPosition.x, Is.EqualTo(12289.5f).Within(0.01f),
                     "外部の書き換えは論理値から書き戻して打ち消すべきです。");
             }
         }

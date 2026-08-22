@@ -148,6 +148,24 @@ namespace Omni.Editor.Manager.Tests
                 SceneViewWarpMode.Unity, new[] { m_Target }), Is.False);
         }
 
+        [Test]
+        public void LogicalLabelVisibility_HidesOutsidePhysicalSafetyLimit()
+        {
+            Camera camera = CreateTestCamera();
+            double limit = LogicalPhysicalSafety.Limit;
+            var visible = new SceneViewLogicalRenderContext(
+                CreatePosition(limit * 0.5, 0.0, 0.0), Vector3.zero, false);
+            var hidden = new SceneViewLogicalRenderContext(
+                CreatePosition(limit * 2.0, 0.0, 0.0), Vector3.zero, false);
+
+            Assert.That(
+                RadialGlobalRenderSystem.IsLogicalLabelViewportStable(camera, in visible), Is.True,
+                "物理安全域内の論理Scene ViewではTMPラベルを表示できる必要があります。");
+            Assert.That(
+                RadialGlobalRenderSystem.IsLogicalLabelViewportStable(camera, in hidden), Is.False,
+                "物理安全域外では画面を覆うTMPラベルを抑制する必要があります。");
+        }
+
         private Camera CreateTestCamera()
         {
             m_CameraObject = new GameObject("Logical Scene View Culling Test Camera");

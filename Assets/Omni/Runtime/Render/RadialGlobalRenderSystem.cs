@@ -79,6 +79,8 @@ namespace ScaleSpace.Render
             Shader.PropertyToID("_RadialGlobal_RigidAnchorWS");
         private static readonly int s_RigidAnchorLog2ScaleId =
             Shader.PropertyToID("_RadialGlobal_RigidAnchorLog2Scale");
+        private static readonly int s_LabelVisibleId =
+            Shader.PropertyToID("_RadialGlobal_LabelVisible");
 
         // ── カメラごとの前フレームのワープ中心（MotionVectors パス用） ──────────
         // STP/TAA などの時間的手法は「前フレームで画面のどこに居たか」を必要とします。
@@ -1255,6 +1257,11 @@ namespace ScaleSpace.Render
 
             ApplyLogicalMaterialCompatibility(identity, camera);
 
+            // TMPラベルは剛体アンカーで形を保ちますが、論理カメラがUnityの物理安全域を
+            // 大きく外れると注釈の投影が画面全体を覆うことがあります。カメラ単位のMPB
+            // フラグでラベルだけを抑制し、球本体や他のRadial Rendererは描画し続けます。
+            bool rigidLabelsVisible = IsLogicalLabelViewportStable(camera, in logicalContext);
+
             // グローバルは対象 Renderer の有無に関わらず必ず出します。
             // フルスクリーンパスや Renderer Feature は s_Targets に載らず、
             // plain global 経路（RadialInject.hlsl）からしか値を受け取れません。
@@ -1327,6 +1334,9 @@ namespace ScaleSpace.Render
                         s_Block,camera,source,in logicalContext,in pose,identity,
                         s_RigidAnchor.Contains(r), warpCenter);
                 }
+                WriteLabelVisibility(
+                    s_Block,
+                    !s_RigidAnchor.Contains(r) || rigidLabelsVisible);
                 renderTarget.SetPropertyBlock(s_Block);
             }
 
@@ -2143,6 +2153,65 @@ namespace ScaleSpace.Render
             // ここで毎回0を書かないと、前フレーム/前カメラで立てたフラグがMPBに居座り、
             // 剛体指定を外したはずのRendererが剛体のまま描かれます。
             block.SetFloat(s_UseRigidAnchorId, 0.0f);
+            block.SetFloat(s_LabelVisibleId, 1.0f);
+        }
+
+        /// <summary>
+        /// 論理Scene ViewでTMPラベルを表示できるカメラ状態かを判定します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// ラベルは注釈であり、球本体の遠景表示とは異なります。論理カメラが
+        /// <see cref="LogicalPhysicalSafety.Limit"/>の外へ出ると、Unityの物理Scene View
+        /// 位置は原点へピン留めされ、剛体アンカー後のラベル矩形を安定して読めません。
+        /// その状態ではラベルだけを隠し、論理座標の移動・球本体の描画は維持します。
+        /// </para>
+        /// <para>
+        /// 通常のGameカメラ、または論理コンテキストを使わないScene Viewでは常に表示可です。
+        /// </para>
+        /// </remarks>
+        /// <param name="camera">判定対象カメラ。nullなら表示不可です。</param>
+        /// <param name="context">カメラへ供給されている論理Scene Viewコンテキスト。</param>
+        /// <returns>ラベルを描画可能ならtrueです。</returns>
+        internal static bool IsLogicalLabelViewportStable(
+            Camera camera, in SceneViewLogicalRenderContext context)
+        {
+            if (!context.IsActive)
+            {
+                return true;
+            }
+
+            if (camera == null ||
+                !context.TryGetLogicalCameraPosition(
+                    camera.transform, out LogicalPosition3 logicalCameraPosition))
+            {
+                return false;
+            }
+
+            double3 value = new double3(
+                logicalCameraPosition.Value.X.ToDouble(),
+                logicalCameraPosition.Value.Y.ToDouble(),
+                logicalCameraPosition.Value.Z.ToDouble());
+            if (!math.all(math.isfinite(value)))
+            {
+                return false;
+            }
+
+            double limit = LogicalPhysicalSafety.Limit;
+            if (!double.IsFinite(limit) || limit <= 0.0)
+            {
+                return false;
+            }
+
+            return math.cmax(math.abs(value)) <= limit;
+        }
+
+        /// <summary>カメラ単位のTMPラベル表示フラグをMPBへ書き込みます。</summary>
+        /// <param name="block">対象RendererのMPB。nullなら何もしません。</param>
+        /// <param name="visible">ラベルを表示するかどうか。</param>
+        private static void WriteLabelVisibility(MaterialPropertyBlock block, bool visible)
+        {
+            block?.SetFloat(s_LabelVisibleId, visible ? 1.0f : 0.0f);
         }
 
         /// <summary>
@@ -2231,6 +2300,7 @@ namespace ScaleSpace.Render
         {
             block?.SetFloat(s_UseRadialTransformId, 0.0f);
             block?.SetFloat(s_UseRigidAnchorId, 0.0f);
+            block?.SetFloat(s_LabelVisibleId, 1.0f);
         }
         private static bool SupportsLogicalRadialMaterial(Material[] materials)
         {

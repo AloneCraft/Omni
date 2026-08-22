@@ -304,6 +304,20 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void RadialTMPSDF_UsesCameraScopedLabelVisibility()
+        {
+            string text = ReadProjectFile(TmpSdfPath);
+            StringAssert.Contains("_RadialGlobal_LabelVisible", text,
+                "論理Scene Viewの安全域外でTMPラベルだけを抑制するプロパティがありません。");
+            StringAssert.Contains("clip(_RadialGlobal_LabelVisible - 0.5)", text,
+                "TMPラベルの表示フラグがForwardパスで参照されていません。");
+
+            string picking = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl");
+            StringAssert.Contains("clip(_RadialGlobal_LabelVisible - 0.5)", picking,
+                "非表示ラベルがScene ViewのPickingへ残らないようPickingパスも同じ判定を使う必要があります。");
+        }
+
+        [Test]
         public void SphereLabelBillboard_UnderActiveSceneViewLogicalContext_StaysNearSphere()
         {
             // 回帰対象の疑い: Scale.unityの実測で、Scene Viewの仮想論理視点

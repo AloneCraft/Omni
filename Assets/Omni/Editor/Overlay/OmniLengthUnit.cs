@@ -1,4 +1,4 @@
-namespace Omni.Editor.SceneViewNavigation
+namespace Omni.Editor.Overlay
 {
     /// <summary>
     /// Navigation Scaleの表示・入力に使う長さの単位です。

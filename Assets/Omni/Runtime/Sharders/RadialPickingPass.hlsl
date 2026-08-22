@@ -46,11 +46,17 @@ OmniPickingVaryings OmniPickingVert(OmniPickingAttributes input)
 
 half4 OmniPickingSelectionFrag(OmniPickingVaryings input) : SV_Target
 {
+#ifdef SCALESPACE_RADIAL_TMP_LABEL_VISIBILITY
+    clip(_RadialGlobal_LabelVisible - 0.5);
+#endif
     return float4(_ObjectId, _PassValue, 1, 1);
 }
 
 half4 OmniPickingPickFrag(OmniPickingVaryings input) : SV_Target
 {
+#ifdef SCALESPACE_RADIAL_TMP_LABEL_VISIBILITY
+    clip(_RadialGlobal_LabelVisible - 0.5);
+#endif
     return _SelectionID;
 }
 

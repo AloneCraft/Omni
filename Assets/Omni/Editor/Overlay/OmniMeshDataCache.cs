@@ -14,12 +14,10 @@ namespace Omni.Editor.Overlay
     /// あるいは飛行中の毎フレーム読み直すと、そのままGCの圧力になります。
     /// </para>
     /// <para>
-    /// <b>なぜ1か所へ集約するのか。</b>同じ配列を欲しがる利用者が複数あります。
-    /// Scene Viewの自前選択輪郭（<c>OmniSelectionOutline</c>）と、
-    /// スケール非依存ナビゲーションの画面中央Ray（<c>OmniSurfaceRaycast</c>）です。
-    /// 別々に辞書を持つと同じメッシュの巨大な配列を二重に抱えることになるため、
-    /// 辺トポロジーを集約している<see cref="MeshSilhouetteEdgeCache"/>と同じ理由・同じ形で
-    /// ここへ集約します。
+    /// <b>なぜ1か所へ集約するのか。</b>Scene Viewの自前選択輪郭（<c>OmniSelectionOutline</c>）が
+    /// 同じ配列を欲しがるため、辞書を別に持つと同じメッシュの巨大な配列を二重に抱えることに
+    /// なります。辺トポロジーを集約している<see cref="MeshSilhouetteEdgeCache"/>と
+    /// 同じ理由・同じ形でここへ集約します。
     /// </para>
     /// <para>
     /// <b>破棄の契機。</b>Domain Reload・Play Modeの出入り・Sceneの切り替えで捨てます。

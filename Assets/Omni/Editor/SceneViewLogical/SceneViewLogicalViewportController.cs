@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using Omni;
 using Omni.Core;
-using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using ScaleSpace.Render;
@@ -51,6 +51,17 @@ namespace Omni.Editor.SceneViewLogical
             /// ピン留めが続くという正のフィードバックになります（実機で確認済みの不具合）。
             /// このフラグが立っている間は差分を採用せず、基準だけ取り直します。
             /// <para>
+            /// <b>ネイティブ飛行中（<see cref="IsNativeFlying"/>）は、この再構築自体を
+            /// 毎フレーム行いません。</b>飛行中に毎フレーム<c>sceneView.pivot</c>を強制すると、
+            /// Unity自身のFPS Look（同じく毎フレームpivotを書き換える）と綱引きになります。
+            /// 具体的には、ピン留めのたびに「直後の1フレームだけ破棄」のはずの
+            /// <see cref="PivotJustReset"/>が飛行が続く限り毎フレーム再発し続け、
+            /// 正本を二度と動かせなくなる永久デッドロックになります（実機で確認済み。詳細は
+            /// <see cref="PivotJustReset"/>参照）。飛行中はUnityのfloatピボットを自由に動かせるよう
+            /// 委ね、正本への差分吸収（回転オフセット分離込み）だけを続けます。飛行が終わった
+            /// フレームで初めて再構築（ピン留め判定含む）が走ります。
+            /// </para>
+            /// <para>
             /// <b>非仮想ビューポート（<c>useVirtualViewport==false</c>）の分岐でも必ず下ろします。</b>
             /// この分岐は<c>sceneView.pivot</c>を一切書き換えないため、ピン留めという概念自体が
             /// 存在しません。ここで下ろさないと、仮想ビューポートが一時的に無効化された間に
@@ -61,6 +72,29 @@ namespace Omni.Editor.SceneViewLogical
             /// </para>
             /// </remarks>
             internal bool PivotPinned;
+
+            /// <summary>
+            /// 直前のフレームで<see cref="ApplyLogicalViewportPhysicalState"/>が表現不能と判定し、
+            /// <c>sceneView.pivot</c>を原点へピン留めしたばかりかどうかです。
+            /// </summary>
+            /// <remarks>
+            /// <see cref="PivotPinned"/>とは別に持ちます。<see cref="PivotPinned"/>は
+            /// 「今まさにピン留め中か」という継続的な状態（ピン留めが続く限りtrueのまま）で、
+            /// ギズモ抑止等に使います。一方こちらは「直後の1フレームだけ差分を破棄すべきか」という
+            /// 単発の合図です。差分吸収側は読んだら即座にfalseへ消費します。
+            /// <para>
+            /// <b>この「1回だけ」という前提は、ネイティブ飛行中に再構築自体を止めていることで
+            /// 初めて成立します。</b>もし飛行中も毎フレーム<see cref="ApplyLogicalViewportPhysicalState"/>を
+            /// 呼び続けると、正本が表現不能である限り毎フレームこのフラグが再び立ち、
+            /// 「1回だけ破棄」のつもりが「破棄され続ける」に変わって、正本を二度と動かせなくなります
+            /// （実機で確認済みの不具合。安全域を一度超えると、引き返す方向へ飛んでもLogicalPivotが
+            /// 凍結したままになり、見た目上はUnityのネイティブ飛行がピボットを動かし、この機能が
+            /// 毎フレーム0へ強制的に書き戻す綱引きになる）。飛行が終わったフレームで初めて
+            /// <see cref="ApplyLogicalViewportPhysicalState"/>が呼ばれ、そのときに1回だけ立ち、
+            /// 次のフレームで1回だけ消費されます。
+            /// </para>
+            /// </remarks>
+            internal bool PivotJustReset;
 
             /// <summary>
             /// 直近のGPU描画（<see cref="ResolveRenderContext"/>のGPU描画経路からの呼び出し）で
@@ -312,7 +346,7 @@ namespace Omni.Editor.SceneViewLogical
                 RestoreNativeGizmos(sceneView, state);
             }
 
-            if (OmniEditorSettings.instance.NavigationLogViewportReconstruction)
+            if (OmniEditorSettings.instance.LogViewportReconstruction)
             {
                 LogMoveLogicalCamera(sceneView, logicalCameraPosition, useVirtualViewport);
             }
@@ -322,7 +356,7 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// <see cref="OmniEditorSettings.NavigationLogViewportReconstruction"/>用の診断ログです。
+        /// <see cref="OmniEditorSettings.LogViewportReconstruction"/>用の診断ログです。
         /// 要求した論理カメラ位置と、直後に<see cref="TryGetLogicalCameraPosition"/>で読み直した
         /// 実際の値を並べます。両者が一致しないなら、読み書きの非対称が再発しています。
         /// </summary>
@@ -355,12 +389,28 @@ namespace Omni.Editor.SceneViewLogical
         /// ピン留めします。仮想ビューポートが有効ならそれで正しく描けますが、無効なら
         /// 「ワールド原点が画面中央へ吸い寄せられ、飛行しても進まない」状態になります。
         /// その事実をUIから読めるようにするための診断用APIです。
+        /// <see cref="TryResolveObserverModeGizmoPivot"/>も確認します。基準カメラ(Observer)
+        /// モードではこちらが成功する限りピン留めは起きないため、ここで見ないと
+        /// 実際には解消したピン留め警告を出し続けてしまいます。
         /// </remarks>
         internal static bool IsLogicalPositionRepresentable(SceneView sceneView)
         {
-            return sceneView != null && TryGetState(sceneView, out ViewportState state) &&
-                TryResolveNativeGizmoPivot(
-                    state.LogicalPivot, GetPhysicalCameraOffset(sceneView), out Vector3 _);
+            if (sceneView == null || !TryGetState(sceneView, out ViewportState state))
+            {
+                return false;
+            }
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            if (TryResolveObserverModeGizmoPivot(
+                    viewState, sceneView, GetLastRenderedContext(sceneView.camera),
+                    state.LogicalPivot, out Vector3 _))
+            {
+                return true;
+            }
+
+            return TryResolveNativeGizmoPivot(
+                state.LogicalPivot, GetPhysicalCameraOffset(sceneView),
+                ResolveCameraPivotFloatLimit(sceneView), out Vector3 _);
         }
 
         /// <summary>指定Scene Viewの実カメラ位置を固定小数点の論理座標で返します。</summary>
@@ -428,136 +478,6 @@ namespace Omni.Editor.SceneViewLogical
             return true;
         }
 
-        /// <summary>
-        /// Fly Navigation専用。論理ピボットの正本へ回転由来・並進由来の差分を加算し、
-        /// 物理ピボットを毎回組み直します。
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// <see cref="TryTranslateLogicalCamera"/>との違いは書き戻し方式です。あちらの
-        /// 非仮想ビューポート分岐は<c>sceneView.pivot += delta</c>という「現在値への加算」で、
-        /// 呼び出し側が単発的にOmniパネルへ直接入力する用途（他に誰も同じフレームで
-        /// <c>sceneView.pivot</c>を動かさない前提）には正しく機能します。しかしFly Navigation中は
-        /// <c>duringSceneGui</c>が呼ばれる時点でUnity標準のFly処理が既に<c>sceneView.pivot</c>を
-        /// 動かしており、その値へ単純加算すると「Unity標準の並進ぶんを打ち消す補正」が
-        /// 仮想・非仮想で非対称になる不具合を生みます（仮想ビューポートは
-        /// <see cref="ApplyLogicalViewportPhysicalState"/>が<c>state.LogicalPivot</c>という
-        /// 保存済みの正本から毎回組み直すため、そもそも<c>sceneView.pivot</c>の現在値を
-        /// 一切参照しません。Fly中は標準の差分吸収を丸ごとスキップするので
-        /// <c>state.LogicalPivot</c>はUnityの並進を一度も吸収しておらず、打ち消すべき対象が
-        /// 存在しないのに補正項だけが乗ってしまいます）。
-        /// </para>
-        /// <para>
-        /// このメソッドは常に「正本から組み直す」方式（<see cref="ApplyLogicalViewportPhysicalState"/>）
-        /// へ一本化することで、仮想・非仮想を問わず同じ意味論にします。<c>sceneView.pivot</c>の
-        /// 現在値は呼び出し前・呼び出し後のいずれでも読みません。
-        /// </para>
-        /// </remarks>
-        /// <param name="rotationOnlyDelta">
-        /// 直前フレームからの回転変化だけがピボットへ与えたはずの量（論理メートル）。
-        /// Unity標準のFPS Lookをそのまま素通しするための項です。
-        /// </param>
-        /// <param name="ourTranslation">Navigation Scale基準で計算した独自の並進（論理メートル）。</param>
-        internal static bool TryApplyFlightTranslation(
-            SceneView sceneView,
-            in double3 rotationOnlyDelta,
-            in double3 ourTranslation)
-        {
-            bool logging = OmniEditorSettings.instance.NavigationLogFlightTranslation;
-            double3 combined = rotationOnlyDelta + ourTranslation;
-            if (sceneView == null || !math.all(math.isfinite(combined)) ||
-                !TryGetState(sceneView, out ViewportState state) ||
-                !LogicalScalar.TryFromDouble(combined.x, out LogicalScalar x) ||
-                !LogicalScalar.TryFromDouble(combined.y, out LogicalScalar y) ||
-                !LogicalScalar.TryFromDouble(combined.z, out LogicalScalar z) ||
-                !LogicalPosition3.TryAdd(
-                    state.LogicalPivot,
-                    new LogicalVector3(x, y, z),
-                    out LogicalPosition3 moved))
-            {
-                if (logging)
-                {
-                    Debug.Log(
-                        $"[Omni] TryApplyFlightTranslation 失敗（前段の関門）: "+
-                        $"sceneView={(sceneView!=null)}  combined={math.length(combined):G6}m  "+
-                        $"isFinite={math.all(math.isfinite(combined))}");
-                }
-
-                return false;
-            }
-
-            double beforeDistance = logging ? DistanceFromOrigin(state.LogicalPivot) : 0.0;
-            state.LogicalPivot = moved;
-            ApplyFlightPivot(sceneView, state, combined);
-
-            if (logging)
-            {
-                double afterDistance = DistanceFromOrigin(state.LogicalPivot);
-                bool resolved = TryResolveNativeGizmoPivot(
-                    state.LogicalPivot, GetPhysicalCameraOffset(sceneView), out Vector3 resolvedPivot);
-                Debug.Log(
-                    $"[Omni] TryApplyFlightTranslation: combined={math.length(combined):G6}m  "+
-                    $"LogicalPivot原点距離 {beforeDistance:G6}m → {afterDistance:G6}m  "+
-                    $"TryResolveNativeGizmoPivot={(resolved?$"成功({resolvedPivot})":"失敗（原点ピン留めへ）")}  "+
-                    $"sceneView.pivot後={sceneView.pivot}");
-            }
-
-            sceneView.Repaint();
-            return true;
-        }
-
-        /// <summary>
-        /// 飛行中の物理ピボットを更新します。所有者を他の経路と揃えるのが要点です。
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// <b>仮想ビューポートが有効なとき</b>は正本（<c>state.LogicalPivot</c>）が権威です。
-        /// 正本が安全域の外へ出れば物理ピボットは原点へピン留めされますが、
-        /// それで<b>正しい</b>のです。世界は描画コンテキストが運ぶ正本を基準にシェーダー側で描かれます。
-        /// </para>
-        /// <para>
-        /// <b>仮想ビューポートが無効なとき</b>は物理ピボットが権威です。
-        /// <c>OnSceneGui</c>の非飛行経路（パン・オービット）がそう扱っているためです。
-        /// ここだけが正本から組み直していたため、両者が乖離しても誰も直さず、
-        /// 実機では正本2.3e29mに対し物理ピボット(1067, 334, -586)という状態へ陥りました。
-        /// その状態で飛行すると毎フレーム原点へピン留めされ、
-        /// 「ワールド原点が画面中央へ吸い寄せられ、いくら速度を上げても進まない」になります。
-        /// 並進を<c>sceneView.pivot</c>へ直接適用し、正本をその結果から再導出すれば、
-        /// 乖離は原理的に起きません（安全域の外へも従来どおりUnityのfloatが許す限り進めます）。
-        /// </para>
-        /// </remarks>
-        private static void ApplyFlightPivot(
-            SceneView sceneView, ViewportState state, in double3 combined)
-        {
-            if (UsesVirtualViewport(sceneView))
-            {
-                ApplyLogicalViewportPhysicalState(
-                    sceneView, state, GetPhysicalCameraOffset(sceneView));
-                return;
-            }
-
-            var physicalDelta = new Vector3(
-                (float)combined.x, (float)combined.y, (float)combined.z);
-            if (!IsFinite(physicalDelta))
-            {
-                return;
-            }
-
-            sceneView.pivot += physicalDelta;
-            state.LastUnityPivot = sceneView.pivot;
-
-            // 正本を物理ピボットから再導出し、乖離を残さない。
-            Vector3 pivot = sceneView.pivot;
-            if (TryCreatePosition(
-                    LogicalFloatOrigin.UnityToLogical(new double3(pivot.x, pivot.y, pivot.z)),
-                    out LogicalPosition3 derived))
-            {
-                state.LogicalPivot = derived;
-            }
-
-            RestoreNativeGizmos(sceneView, state);
-        }
-
         /// <summary>診断ログ用に、論理ピボットのFloat Originからの距離（メートル）を求めます。</summary>
         private static double DistanceFromOrigin(in LogicalPosition3 logicalPivot)
         {
@@ -574,19 +494,20 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// <see cref="OmniEditorSettings.NavigationLogViewportReconstruction"/>用の診断ログです。
+        /// <see cref="OmniEditorSettings.LogViewportReconstruction"/>用の診断ログです。
         /// 「回転しただけで論理位置が不連続に跳ぶ」不具合の切り分けのため、差分吸収前後の
         /// 論理ピボット原点距離と、その場で試算した<see cref="TryResolveNativeGizmoPivot"/>の
         /// 成否を1行にまとめます。<c>state.LogicalPivot</c>は呼び出し側で既に加算後の値へ
         /// 更新済みの前提です。
         /// </summary>
-        private static void LogViewportReconstruction(
+        private static void LogViewportReconstructionJump(
             SceneView sceneView, ViewportState state, Vector3 delta, Vector3 currentPivot,
             Vector3 physicalCameraOffset, bool useVirtualViewport, double beforeDistance)
         {
             double afterDistance = DistanceFromOrigin(state.LogicalPivot);
             bool resolved = TryResolveNativeGizmoPivot(
-                state.LogicalPivot, physicalCameraOffset, out Vector3 resolvedPivot);
+                state.LogicalPivot, physicalCameraOffset,
+                ResolveCameraPivotFloatLimit(sceneView), out Vector3 resolvedPivot);
             string resolvedText;
             if (resolved)
             {
@@ -869,7 +790,7 @@ namespace Omni.Editor.SceneViewLogical
         private const float ClippingPlaneEpsilon = 0.0001f;
 
         /// <summary>
-        /// <see cref="OmniEditorSettings.NavigationLogViewportReconstruction"/>診断ログを出す
+        /// <see cref="OmniEditorSettings.LogViewportReconstruction"/>診断ログを出す
         /// <c>delta</c>のノルムの閾値です。通常のオービット・見回しで1フレームに生じる微小な
         /// float差分は無視し、不連続な跳びだけを拾います。
         /// </summary>
@@ -877,7 +798,7 @@ namespace Omni.Editor.SceneViewLogical
 
         /// <summary>
         /// <c>cameraDistance</c>の上限を、
-        /// <see cref="OmniEditorSettings.NavigationCameraPivotFloatLimit"/>に対する比率で定めます。
+        /// <see cref="ResolveCameraPivotFloatLimit"/>に対する比率で定めます。
         /// </summary>
         /// <remarks>
         /// <see cref="TryResolveNativeGizmoPivot"/>は論理ピボットとカメラ位置の両方を同じ限界で
@@ -958,9 +879,8 @@ namespace Omni.Editor.SceneViewLogical
         /// <b>論理ピボットがどれだけ安全でも、ズームアウトしすぎているだけで表現不能と判定されます。</b>
         /// </para>
         /// <para>
-        /// 飛行していない間のホイールはUnity標準のズームへ素通しする仕様（
-        /// <c>OmniNavigationDriver.TryDrive</c>は<c>IsFlying</c>でないと早期returnするため）なので、
-        /// ホイールを回し続けると<c>size</c>は乗算で青天井に増えます。実機では9.9e8まで育ち、
+        /// Unity標準のホイール操作はズームへ素通しするため、ホイールを回し続けると
+        /// <c>size</c>は乗算で青天井に増え得ます。実機では9.9e8まで育ち、
         /// 表現不能→原点ピン留め→回転で正本が押し出される、という連鎖の引き金になっていました。
         /// </para>
         /// <para>
@@ -974,15 +894,8 @@ namespace Omni.Editor.SceneViewLogical
         /// </remarks>
         private static void ClampCameraDistance(SceneView sceneView)
         {
-            // ナビゲーションを無効化しているあいだは、この機能が持ち込んだ挙動を全て止めます。
-            // Unity標準と見比べて回帰を切り分けるための逃げ道なので、ズーム制限も外します。
-            if (!OmniEditorSettings.instance.NavigationEnabled)
-            {
-                return;
-            }
-
             float maximum = (float)(
-                OmniEditorSettings.instance.NavigationCameraPivotFloatLimit *
+                ResolveCameraPivotFloatLimit(sceneView) *
                 CameraDistanceLimitRatio);
             if (!(maximum > 0f))
             {
@@ -1071,61 +984,11 @@ namespace Omni.Editor.SceneViewLogical
             // 下のパン・オービット差分の積み上げからは除外します。
             bool synced = TrySyncViewToWarpCamera(sceneView, viewState, state, useVirtualViewport);
 
-            // スケール非依存ナビゲーション（Fly Navigation）がUnity標準の並進を置き換えて
-            // ピボットを書いた場合は、以下の標準差分吸収を二重に適用しないようスキップします。
-            // 回転（FPS Look）はUnity標準のまま素通しするため、この判定に関わらず
-            // sceneView.rotationは既に正しい値です。
-            bool navigating = !synced && OmniNavigationDriver.TryDrive(sceneView, viewState);
-
-            if (!synced && !navigating)
+            if (!synced)
             {
-                // Unityのパン・オービット・フライ操作で発生したfloat差分だけを固定小数点の
-                // 論理ピボットへ積み上げます。Scene Viewの既存ナビゲーション感を保ったまま、
-                // 次の高精度描画経路が参照する位置正本を失わないための入口です。
-                Vector3 currentPivot = sceneView.pivot;
-                Vector3 delta = currentPivot - state.LastUnityPivot;
-
-                // 直前のフレームで原点へピン留めしていたなら、LastUnityPivotは0であって
-                // 「前フレームのユーザー操作の結果」ではありません。差分の基準として嘘なので
-                // 採用せず、基準だけ取り直します（ViewportState.PivotPinnedのdoc参照）。
-                // ここを通さないと、回転しているだけで絶対座標が正本へ加算され続けます。
-                if (state.PivotPinned)
-                {
-                    delta = Vector3.zero;
-                    state.LastUnityPivot = currentPivot;
-                }
-
-                bool logViewportJump =
-                    OmniEditorSettings.instance.NavigationLogViewportReconstruction &&
-                    delta.magnitude >= ViewportReconstructionLogThreshold;
-                double beforeDistance = logViewportJump
-                    ? DistanceFromOrigin(state.LogicalPivot)
-                    : 0.0;
-
-                if (delta != Vector3.zero &&
-                    TryAddUnityDelta(state.LogicalPivot, delta, out LogicalPosition3 moved))
-                {
-                    state.LogicalPivot = moved;
-                }
-
-                if (logViewportJump)
-                {
-                    LogViewportReconstruction(
-                        sceneView, state, delta, currentPivot, physicalCameraOffset,
-                        useVirtualViewport, beforeDistance);
-                }
-
-                if (useVirtualViewport)
-                {
-                    ApplyLogicalViewportPhysicalState(
-                        sceneView,state,physicalCameraOffset);
-                }
-                else
-                {
-                    state.LastUnityPivot = currentPivot;
-                    state.PivotPinned=false;
-                    RestoreNativeGizmos(sceneView,state);
-                }
+                AbsorbViewportDelta(
+                    sceneView,state,useVirtualViewport,physicalCameraOffset,
+                    IsNativeFlying(sceneView));
             }
 
             state.Rotation = sceneView.rotation;
@@ -1141,15 +1004,16 @@ namespace Omni.Editor.SceneViewLogical
         /// LogicalPivotをUnity標準Gizmoへ渡せる安全な物理ピボットへ変換します。
         /// </summary>
         /// <remarks>
-        /// 判定には<see cref="OmniEditorSettings.NavigationCameraPivotFloatLimit"/>を使います。
-        /// <see cref="OmniEditorSpatialBoundary.FloatLimit"/>（オブジェクトのfinite proxy切替・
-        /// 境界キューブ・グリッド用）とは意図的に別の値です。メインのジオメトリ描画は
-        /// 固定小数点の正本から再構成されるためこの限界と無関係ですが、剛体アンカー対象と
-        /// グローバルシェーダー材質は物理ピボットから導出したカメラ位置を直接読むため、
-        /// より広い範囲まで物理表現を保つ意味があります。
+        /// <paramref name="limit"/>は呼び出し側が<see cref="ResolveCameraPivotFloatLimit"/>で
+        /// Scene Viewのモードから解決して渡します。<see cref="OmniEditorSpatialBoundary.FloatLimit"/>
+        /// （オブジェクトのfinite proxy切替・境界キューブ・グリッド用）とは意図的に別の値です。
+        /// メインのジオメトリ描画は固定小数点の正本から再構成されるためこの限界と無関係ですが、
+        /// 剛体アンカー対象とグローバルシェーダー材質は物理ピボットから導出したカメラ位置を
+        /// 直接読むため、対数(Radial)モードではより広い範囲まで物理表現を保つ意味があります。
         /// </remarks>
         internal static bool TryResolveNativeGizmoPivot(
-            in LogicalPosition3 logicalPivot,Vector3 physicalCameraOffset,out Vector3 unityPivot)
+            in LogicalPosition3 logicalPivot,Vector3 physicalCameraOffset,double limit,
+            out Vector3 unityPivot)
         {
             unityPivot=Vector3.zero;
             if (!IsFinite(physicalCameraOffset)||
@@ -1163,13 +1027,6 @@ namespace Omni.Editor.SceneViewLogical
             double x=relative.X.ToDouble();
             double y=relative.Y.ToDouble();
             double z=relative.Z.ToDouble();
-            // ナビゲーション無効時は、この機能を入れる前と同じ限界（オブジェクトの安全域と
-            // 同じ値）へ戻します。回帰の切り分けで「拡張前」を再現できるようにするためです。
-            double limit=OmniEditorSpatialBoundary.FloatLimit;
-            if (OmniEditorSettings.instance.NavigationEnabled)
-            {
-                limit=OmniEditorSettings.instance.NavigationCameraPivotFloatLimit;
-            }
 
             if (!double.IsFinite(x)||!double.IsFinite(y)||!double.IsFinite(z)||
                 Math.Abs(x)>limit||Math.Abs(y)>limit||Math.Abs(z)>limit)
@@ -1179,7 +1036,7 @@ namespace Omni.Editor.SceneViewLogical
 
             unityPivot=new Vector3((float)x,(float)y,(float)z);
             Vector3 cameraPosition=unityPivot+physicalCameraOffset;
-            return IsWithinFloatLimit(cameraPosition);
+            return IsWithinFloatLimit(cameraPosition,(float)limit);
         }
 
         private static Vector3 GetPhysicalCameraOffset(SceneView sceneView)
@@ -1192,14 +1049,24 @@ namespace Omni.Editor.SceneViewLogical
             return sceneView.camera.transform.position-sceneView.pivot;
         }
 
-        private static bool IsWithinFloatLimit(Vector3 value)
+        /// <summary>
+        /// 物理ピボット・カメラ位置の表現限界を、Scene Viewのモードから解決します。
+        /// </summary>
+        /// <remarks>
+        /// 対数(Radial)モード（<see cref="UsesVirtualViewport(SceneView)"/>が真）は
+        /// <see cref="OmniEditorSettings.CameraPivotFloatLimit"/>（既定1,000,000m）、
+        /// 標準(Unity)モードは<see cref="OmniEditorSpatialBoundary.FloatLimit"/>（既定10,000m、
+        /// オブジェクトの安全域と同じ値）を使います。
+        /// </remarks>
+        private static double ResolveCameraPivotFloatLimit(SceneView sceneView)
         {
-            float limit=OmniEditorSpatialBoundary.FloatLimit;
-            if (OmniEditorSettings.instance.NavigationEnabled)
-            {
-                limit=(float)OmniEditorSettings.instance.NavigationCameraPivotFloatLimit;
-            }
+            return UsesVirtualViewport(sceneView)
+                ? OmniEditorSettings.instance.CameraPivotFloatLimit
+                : OmniEditorSpatialBoundary.FloatLimit;
+        }
 
+        private static bool IsWithinFloatLimit(Vector3 value,float limit)
+        {
             return IsFinite(value)&&Mathf.Abs(value.x)<=limit&&
                 Mathf.Abs(value.y)<=limit&&Mathf.Abs(value.z)<=limit;
         }
@@ -1208,7 +1075,8 @@ namespace Omni.Editor.SceneViewLogical
             SceneView sceneView,ViewportState state,Vector3 physicalCameraOffset)
         {
             if (TryResolveNativeGizmoPivot(
-                    state.LogicalPivot,physicalCameraOffset,out Vector3 unityPivot))
+                    state.LogicalPivot,physicalCameraOffset,
+                    ResolveCameraPivotFloatLimit(sceneView),out Vector3 unityPivot))
             {
                 sceneView.pivot=unityPivot;
                 state.LastUnityPivot=unityPivot;
@@ -1217,10 +1085,93 @@ namespace Omni.Editor.SceneViewLogical
                 return;
             }
 
+            // 素の変換が失敗した（安全域を超えて表現不能な）ときだけ、基準カメラ(Observer)
+            // モードならワープ後の位置を試す。ここを素の変換より先に試すと、通常距離
+            // （曲線の線形域を出た直後、既定設定ならわずか10ユニット超）でも毎フレーム
+            // Rへ向かって圧縮された位置へ強制的に再構成されてしまい、基準カメラを
+            // 切り替えただけで見た目が飛ぶ回帰を起こす（実機で確認済み）。
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            if (TryResolveObserverModeGizmoPivot(
+                    viewState, sceneView, GetLastRenderedContext(sceneView.camera),
+                    state.LogicalPivot, out Vector3 observerPivot))
+            {
+                sceneView.pivot=observerPivot;
+                state.LastUnityPivot=observerPivot;
+                state.PivotPinned=false;
+                RestoreNativeGizmos(sceneView,state);
+                return;
+            }
+
             sceneView.pivot=Vector3.zero;
             state.LastUnityPivot=Vector3.zero;
             state.PivotPinned=true;
+            state.PivotJustReset=true;
             SuppressNativeGizmos(sceneView,state);
+        }
+
+        /// <summary>
+        /// 基準カメラ(Observer)モードで、Scene Viewカメラ自身の物理ピボットを、
+        /// 実描画のオブジェクト配置と同じ規則（基準カメラRからの相対位置を対数ワープで
+        /// 圧縮する）で再構成します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 自己中心モードでは、実描画（<see cref="RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform"/>の
+        /// <c>IsSelfCentered</c>分岐）がカメラ自身を中心にワープするため、物理ピボットが
+        /// 原点付近へピン留めされても、実描画側の中心（<c>RadialGlobalEditorAnchor</c>、
+        /// 毎フレームcamera.transform.positionへ同期）と一致し続け、食い違いません
+        /// （既存の<see cref="TryResolveNativeGizmoPivot"/>経路で問題ありません）。
+        /// </para>
+        /// <para>
+        /// しかし基準カメラ(Observer)モードでは、実描画は基準カメラR自身の論理位置を中心に
+        /// ワープする一方、Scene Viewカメラ自身の物理ピボットはUnity標準のfloat変換
+        /// （<see cref="TryResolveNativeGizmoPivot"/>）のままだと、Rとは無関係に原点へ
+        /// ピン留めされ得ます。その瞬間、「コンテンツはRを中心に正しい位置にあるのに、
+        /// 目だけが無関係な原点付近へ飛ぶ」という食い違いが生じ、3D画面が実際にテレポート
+        /// して見えます（実機で確認済みの不具合）。
+        /// </para>
+        /// <para>
+        /// この関数は、Scene Viewカメラ自身もRを中心とした同じワープ曲線で再構成することで
+        /// この食い違いを解消します。<see cref="RadialSettings.TryMap"/>は実距離がどれだけ
+        /// 大きくても有界な値を返すため、Rが有限で表現可能な位置にある限りこの経路は
+        /// 常に成功し、原点ピン留めが不要になります。Rに近い範囲（曲線の線形域）では
+        /// 素の変換とほぼ同じ値になるため、通常距離での見た目には影響しません。
+        /// </para>
+        /// <para>
+        /// 自己中心モード（基準カメラが選ばれていない）では<see cref="LogicalWarpCameraSelection.Resolve"/>が
+        /// <c>null</c>を返すため、この関数は即座に<c>false</c>を返し、呼び出し側は既存の
+        /// <see cref="TryResolveNativeGizmoPivot"/>経路へフォールスルーします。
+        /// </para>
+        /// </remarks>
+        internal static bool TryResolveObserverModeGizmoPivot(
+            OmniViewState viewState, SceneView sceneView, in SceneViewLogicalRenderContext context,
+            in LogicalPosition3 logicalPivot, out Vector3 unityPivot)
+        {
+            unityPivot = Vector3.zero;
+            Camera referenceCamera = LogicalWarpCameraSelection.Resolve(viewState);
+            if (referenceCamera == null)
+            {
+                return false;
+            }
+
+            if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                    viewState, sceneView, in context, out LogicalPosition3 referenceLogical) ||
+                !LogicalPosition3.TryDifference(logicalPivot, referenceLogical, out LogicalVector3 relative))
+            {
+                return false;
+            }
+
+            var relativeDouble = new double3(
+                relative.X.ToDouble(), relative.Y.ToDouble(), relative.Z.ToDouble());
+            RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
+            if (!curve.TryMap(relativeDouble, out double3 mapped))
+            {
+                return false;
+            }
+
+            unityPivot = referenceCamera.transform.position +
+                new Vector3((float)mapped.x, (float)mapped.y, (float)mapped.z);
+            return IsFinite(unityPivot);
         }
 
         private static void SuppressNativeGizmos(SceneView sceneView,ViewportState state)
@@ -1287,7 +1238,8 @@ namespace Omni.Editor.SceneViewLogical
                     if (UsesVirtualViewport(candidate)&&
                         TryGetState(candidate,out ViewportState state)&&
                         !TryResolveNativeGizmoPivot(
-                            state.LogicalPivot,GetPhysicalCameraOffset(candidate),out Vector3 _))
+                            state.LogicalPivot,GetPhysicalCameraOffset(candidate),
+                            ResolveCameraPivotFloatLimit(candidate),out Vector3 _))
                     {
                         suppressDefaultTransformTools=true;
                     }
@@ -1482,6 +1434,128 @@ namespace Omni.Editor.SceneViewLogical
                 (viewState.ComparisonMode ||
                  viewState.SceneViewMode == SceneViewWarpMode.Radial) &&
                 RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport();
+        }
+
+        /// <summary>
+        /// Unity標準のFPS Look（RMBを押しての見回し・WASD飛行）がこのSceneViewで
+        /// 今まさに行われているかどうかです。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="ApplyLogicalViewportPhysicalState"/>による物理ピボットの再構築
+        /// （表現不能ならピン留め）を、飛行中だけ止めるためのゲートです
+        /// （<see cref="ViewportState.PivotPinned"/>参照）。飛行中はUnity自身が
+        /// <c>sceneView.pivot</c>を毎フレーム書き換え続けるため、こちら側も毎フレーム
+        /// 強制すると綱引きになります。ナビゲーション機能が持っていた速度・方向の計算は
+        /// 一切含まない、純粋な「今は割り込まない」判定だけです。
+        /// <see cref="SceneView.mouseOverWindow"/>はOSのマウス位置に基づく値でEditModeテストから
+        /// 直接偽装できないため、この判定自体のテストは無く、<see cref="ReconcileVirtualViewport"/>
+        /// が<paramref name="sceneView"/>ではなく明示的な<c>bool</c>を受け取る形で切り離してあります。
+        /// </remarks>
+        private static bool IsNativeFlying(SceneView sceneView)
+        {
+            return Tools.viewTool == ViewTool.FPS && SceneView.mouseOverWindow == sceneView;
+        }
+
+        /// <summary>
+        /// Unityのパン・オービット・フライ操作で発生したfloat差分だけを固定小数点の
+        /// 論理ピボットへ積み上げ、必要なら物理ピボットを再構築します。
+        /// </summary>
+        /// <remarks>
+        /// <paramref name="isNativeFlying"/>を明示的な<c>bool</c>として受け取ります
+        /// （<see cref="IsNativeFlying"/>を内部で呼ばないのが要点）。
+        /// <see cref="SceneView.mouseOverWindow"/>はOSのマウス位置に基づく値でEditModeテストから
+        /// 直接偽装できないため、この境界で切り離すことで複数フレームにわたる差分蓄積の
+        /// 回帰テストが可能になります（<see cref="ResolveCameraPivotFloatLimit"/>が
+        /// <c>limit</c>を明示的に受け取るのと同じ理由・同じ形）。
+        /// </remarks>
+        private static void AbsorbViewportDelta(
+            SceneView sceneView,ViewportState state,bool useVirtualViewport,
+            Vector3 physicalCameraOffset,bool isNativeFlying)
+        {
+            Vector3 currentPivot = sceneView.pivot;
+
+            // FPS Look（RMB中の見回し・飛行）はカメラ位置を固定したままピボットを
+            // 「カメラ位置 + rotation*forward*cameraDistance」へ毎フレーム再計算します。
+            // このスイングを並進として正本へ混ぜないよう、回転由来の変化分だけを
+            // 差し引きます（かつてOmniNavigationDriverが飛行時だけ行っていた分離と同じ式。
+            // cameraDistanceが大きいほどスイングも大きくなり、視点を振っただけで正本が
+            // 実際の移動と無関係な方向へ押し出されます）。
+            Vector3 rotationOnlyDelta =
+                SceneViewCameraSyncMath.ComputePivotOffset(sceneView.rotation, sceneView.cameraDistance) -
+                SceneViewCameraSyncMath.ComputePivotOffset(state.Rotation, state.Distance);
+            Vector3 delta = (currentPivot - state.LastUnityPivot) - rotationOnlyDelta;
+
+            // 直前のフレームで原点へピン留めしたばかりなら、LastUnityPivotは0であって
+            // 「前フレームのユーザー操作の結果」ではありません。差分の基準として嘘なので
+            // 採用せず、基準だけ取り直します（ViewportState.PivotJustResetのdoc参照）。
+            // PivotPinnedではなくPivotJustResetを使うのが要点です。PivotPinnedは表現不能な
+            // 間ずっとtrueのままなので、それを条件にすると差分が永久に破棄され続け、
+            // 正本を二度と動かせなくなります（実機で確認済み）。読んだら即座に消費し、
+            // 次のフレーム以降は通常どおり差分を積み上げます。
+            bool justReset = state.PivotJustReset;
+            state.PivotJustReset = false;
+            if (justReset)
+            {
+                delta = Vector3.zero;
+                state.LastUnityPivot = currentPivot;
+            }
+
+            bool logViewportJump =
+                OmniEditorSettings.instance.LogViewportReconstruction &&
+                delta.magnitude >= ViewportReconstructionLogThreshold;
+            double beforeDistance = logViewportJump
+                ? DistanceFromOrigin(state.LogicalPivot)
+                : 0.0;
+
+            if (delta != Vector3.zero &&
+                TryAddUnityDelta(state.LogicalPivot, delta, out LogicalPosition3 moved))
+            {
+                state.LogicalPivot = moved;
+            }
+
+            if (logViewportJump)
+            {
+                LogViewportReconstructionJump(
+                    sceneView, state, delta, currentPivot, physicalCameraOffset,
+                    useVirtualViewport, beforeDistance);
+            }
+
+            if (useVirtualViewport)
+            {
+                ReconcileVirtualViewport(sceneView,state,physicalCameraOffset,isNativeFlying);
+            }
+            else
+            {
+                state.LastUnityPivot = currentPivot;
+                state.PivotPinned=false;
+                RestoreNativeGizmos(sceneView,state);
+            }
+        }
+
+        /// <summary>
+        /// 仮想ビューポートが有効な間の物理ピボット再構築を行います。
+        /// </summary>
+        /// <remarks>
+        /// <paramref name="isNativeFlying"/>を明示的な<c>bool</c>として受け取ります
+        /// （<see cref="IsNativeFlying"/>を内部で呼ばないのが要点）。飛行中は
+        /// <see cref="ApplyLogicalViewportPhysicalState"/>（表現不能ならピン留めして
+        /// <c>sceneView.pivot</c>を強制的に0へ書き戻す）自体を止め、Unity自身のfloatピボットを
+        /// 自由に動かせるよう委ねます。飛行中も毎フレーム強制すると、「1回だけ破棄」のはずの
+        /// <see cref="ViewportState.PivotJustReset"/>が飛行が続く限り再発し続け、正本を二度と
+        /// 動かせない永久デッドロックになります（<see cref="ViewportState.PivotPinned"/>参照、
+        /// 実機で確認済み）。飛行が終わったフレームで初めて再構築が走ります。
+        /// </remarks>
+        private static void ReconcileVirtualViewport(
+            SceneView sceneView,ViewportState state,Vector3 physicalCameraOffset,bool isNativeFlying)
+        {
+            if (!isNativeFlying)
+            {
+                ApplyLogicalViewportPhysicalState(sceneView,state,physicalCameraOffset);
+            }
+            else
+            {
+                state.LastUnityPivot = sceneView.pivot;
+            }
         }
 
     /// <summary>

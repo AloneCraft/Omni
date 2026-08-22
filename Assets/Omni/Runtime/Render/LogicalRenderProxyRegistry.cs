@@ -501,16 +501,36 @@ namespace Omni
         }
 
         /// <summary>
-        /// カメラ追従Boundsのワールド半径を、軸ごとに<paramref name="cullingAnchorOffset"/>の
+        /// カメラ追従Boundsのワールド半径を、<paramref name="cullingAnchorOffset"/>の
         /// 絶対値ぶんだけ広げて返します。錐台の頂点（camera.transform.position +
-        /// cullingAnchorOffset）を箱が常に内側へ含むための最小限の広げ方です。
+        /// cullingAnchorOffset）を箱が常に内側へ含むための広げ方です。
         /// </summary>
+        /// <remarks>
+        /// <b>3軸とも同じ値（等方）で返します。</b>以前は軸ごとに独立した値
+        /// （<c>CullingBoundsWorldExtent+Mathf.Abs(cullingAnchorOffset.axis)</c>）を返していましたが、
+        /// 対象がワールド回転を持つ場合（<c>LogicalCreateSphere</c>系列の球は親Rootの
+        /// tilt（約19°）をワールド回転として引き継ぐ）、非等方なworld半径を軸ごと独立に
+        /// <see cref="ResolveLocalExtents"/>で<c>lossyScale</c>により逆算してローカルBoundsを
+        /// 作ると、回転後のワールドAABBが軸によって要求半径を下回り得ます（実機で確認済み。
+        /// 物理ピボットが原点へ固定され<c>cullingAnchorOffset</c>が大きくかつ非等方になる
+        /// 場面で、視点をわずかに回転させるだけで対象が消えていました）。
+        /// <para>
+        /// TRS合成順序（Scale→Rotate→Translate）で考えると、ローカル半径<c>E</c>を
+        /// スケールしたのちワールド軸<c>j</c>へ回転行列<c>R</c>で投影した結果は
+        /// <c>Σ_i |R[j,i]|・(E_i・scale_i)</c>になります。スケール後の値が<b>等方</b>
+        /// （全軸で同じ）なら、直交行列の各行の絶対値和が1以上という性質
+        /// （<c>Σ_i|R[j,i]|≥1</c>、L1ノルム≥L2ノルム=1）により、どの回転でもワールド半径は
+        /// 要求値以上になることが数学的に保証されます。非等方だとこの保証が成り立ちません。
+        /// 等方なworld半径を渡せば、<see cref="ResolveLocalExtents"/>側は軸ごと独立の除算のままで
+        /// この保証を満たせるため、そちらは変更していません。
+        /// </para>
+        /// </remarks>
         private static Vector3 ResolveWorldExtent(Vector3 cullingAnchorOffset)
         {
-            return new Vector3(
-                CullingBoundsWorldExtent+Mathf.Abs(cullingAnchorOffset.x),
-                CullingBoundsWorldExtent+Mathf.Abs(cullingAnchorOffset.y),
-                CullingBoundsWorldExtent+Mathf.Abs(cullingAnchorOffset.z));
+            float extent=CullingBoundsWorldExtent+Mathf.Max(
+                Mathf.Abs(cullingAnchorOffset.x),
+                Mathf.Max(Mathf.Abs(cullingAnchorOffset.y),Mathf.Abs(cullingAnchorOffset.z)));
+            return new Vector3(extent,extent,extent);
         }
 
         /// <summary>
@@ -546,15 +566,23 @@ namespace Omni
                 ResolveLocalExtent(lossyScale.z,worldExtent.z));
         }
 
+        // lossyScaleがこの値未満の軸は、除算すると極端に巨大なローカル半径になり得ます。
+        // LogicalTransformが安全域外で精度を落とした実値をUnity Transformへ書くようになった
+        // ことで、scaleが真にゼロに近い対象がこの経路へ到達し得るようになりました（以前は
+        // 中立化により常に1でした）。除算をやめてworldExtentをそのまま返すと、実際の
+        // lossyScaleを掛け戻したときのワールド半径が意図よりnaメートル級まで潰れてしまうため、
+        // 下限でクランプして除算します（誤差は残りますが、桁で見て意図した大きさへ近づきます）。
+        private const float MinimumUsableLossyScale=1.0e-6f;
+
         private static float ResolveLocalExtent(float scale,float worldExtent)
         {
             float magnitude=Mathf.Abs(scale);
-            if(!float.IsFinite(magnitude)||magnitude<1.0e-6f)
+            if(!float.IsFinite(magnitude))
             {
                 return worldExtent;
             }
 
-            return worldExtent/magnitude;
+            return worldExtent/Mathf.Max(magnitude,MinimumUsableLossyScale);
         }
 
         /// <summary>

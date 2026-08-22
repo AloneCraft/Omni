@@ -32,15 +32,25 @@ namespace Omni.Editor
 
         private bool m_IsLogicalTransformObject;
 
+        // 単一選択のときだけ、診断表示(ResolveLogicalManagedDetail)のために保持します。
+        // 複数選択時は対象ごとに状態が異なり得るため、診断は出しません。
+        private LogicalTransform m_LogicalTransform;
+
         private void OnEnable()
         {
             m_IsLogicalTransformObject = false;
+            m_LogicalTransform = null;
 
             foreach (Object t in targets)
             {
-                if (t is Component c && c.TryGetComponent<LogicalTransform>(out _))
+                if (t is Component c && c.TryGetComponent(out LogicalTransform logical))
                 {
                     m_IsLogicalTransformObject = true;
+                    if (targets.Length == 1)
+                    {
+                        m_LogicalTransform = logical;
+                    }
+
                     break;
                 }
             }
@@ -58,8 +68,41 @@ namespace Omni.Editor
 
             EditorGUILayout.HelpBox(
                 "この Transform は LogicalTransform によって管理されています。\n" +
-                "位置・回転・スケールは LogicalTransform コンポーネントで編集してください。",
+                "位置・回転・スケールは LogicalTransform コンポーネントで編集してください。" +
+                ResolveLogicalManagedDetail(),
                 MessageType.Info);
+        }
+
+        /// <summary>
+        /// 安全域外の対象で、上に表示された値が「精度を落とした実値」か
+        /// 「表現不能なプレースホルダ」か「論理値と食い違っているバグ」かを、
+        /// Consoleを見なくても分かるよう1行で補足します。
+        /// </summary>
+        private string ResolveLogicalManagedDetail()
+        {
+            if (m_LogicalTransform == null)
+            {
+                return string.Empty;
+            }
+
+            if (m_LogicalTransform.HasDetectedConflictingWriter)
+            {
+                return "\n\n⚠ Transformが論理値と食い違っています（他の書き手を検出）。" +
+                    "Consoleのエラーを確認してください。";
+            }
+
+            if (m_LogicalTransform.IsUnityTransformPlaceholder)
+            {
+                return "\n\nこの対象は安全域外かつUnity Transformでは表現できないため、" +
+                    "上記の値はプレースホルダ（0 / 1）であり実際の位置・スケールではありません。";
+            }
+
+            if (m_LogicalTransform.IsPoseNeutralizedForFiniteProxy)
+            {
+                return "\n\nこの対象は安全域外のため、上記の値は精度を落とした実値です。";
+            }
+
+            return string.Empty;
         }
 
         /// <summary>

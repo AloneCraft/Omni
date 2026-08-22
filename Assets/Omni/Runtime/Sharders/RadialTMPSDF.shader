@@ -97,6 +97,7 @@ Shader "Omni/RadialTMPSDF"
         [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
         [HideInInspector] _RadialGlobal_RigidAnchorWS("_RadialGlobal_RigidAnchorWS", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RigidAnchorLog2Scale("_RadialGlobal_RigidAnchorLog2Scale", Float) = 0
+        [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1
     }
 
     SubShader
@@ -152,6 +153,8 @@ Shader "Omni/RadialTMPSDF"
                 float _Sharpness;
                 float _VertexOffsetX;
                 float _VertexOffsetY;
+                // 論理Scene Viewの安全域外でTMPラベルだけをカメラ単位に抑制します。
+                float _RadialGlobal_LabelVisible;
             CBUFFER_END
 
             // ── TEXCOORD0 が float4 でなければならない理由 ──
@@ -255,6 +258,7 @@ Shader "Omni/RadialTMPSDF"
 
             half4 PixShader(Varyings input) : SV_Target
             {
+                clip(_RadialGlobal_LabelVisible - 0.5);
                 half d = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).a * input.param.x;
                 half4 c = input.faceColor * saturate(d - input.param.w);
 
@@ -295,6 +299,10 @@ Shader "Omni/RadialTMPSDF"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            CBUFFER_START(RadialTMPLabelVisibility)
+                float _RadialGlobal_LabelVisible;
+            CBUFFER_END
+            #define SCALESPACE_RADIAL_TMP_LABEL_VISIBILITY
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
@@ -316,6 +324,10 @@ Shader "Omni/RadialTMPSDF"
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            CBUFFER_START(RadialTMPLabelVisibility)
+                float _RadialGlobal_LabelVisible;
+            CBUFFER_END
+            #define SCALESPACE_RADIAL_TMP_LABEL_VISIBILITY
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL

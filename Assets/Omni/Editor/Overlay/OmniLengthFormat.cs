@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace Omni.Editor.SceneViewNavigation
+namespace Omni.Editor.Overlay
 {
     /// <summary>
     /// Navigation Scaleの表示文字列と入力文字列を相互変換します。

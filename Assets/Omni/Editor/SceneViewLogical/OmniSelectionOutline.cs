@@ -547,8 +547,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             // 頂点配列のキャッシュは OmniMeshDataCache へ集約しています。
-            // 同じメッシュを画面中央Ray（OmniSurfaceRaycast）も読むため、辞書を別に持つと
-            // 巨大な配列を二重に抱えることになります。法線はこの用途では使いません。
+            // 法線はこの用途では使いません。
             return OmniMeshDataCache.TryGetData(mesh, out vertices, out triangles, out _);
         }
 

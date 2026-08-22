@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
-using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
@@ -69,7 +68,6 @@ namespace Omni.Editor.Overlay
         internal const string GridShowPlaneXZToggleName = "omni-grid-show-plane-xz";
         internal const string GridShowPlaneXYToggleName = "omni-grid-show-plane-xy";
         internal const string GridShowPlaneYZToggleName = "omni-grid-show-plane-yz";
-        internal const string NavigationSpeedLabelName = "omni-nav-speed";
         internal const string PrecisionWarningLabelName = "omni-precision-warning";
 
         /// <summary>
@@ -129,7 +127,8 @@ namespace Omni.Editor.Overlay
                 root.Add(BuildCoordinateContent(ownerSceneView));
             }
 
-            VisualElement perspectiveRoot = BuildPerspectiveContent(controller, state, out Action refreshPerspective);
+            VisualElement perspectiveRoot = BuildPerspectiveContent(
+                controller, state, ownerSceneView, out Action refreshPerspective);
             VisualElement orthographicRoot = BuildOrthographicContent(controller, state);
 
             root.Add(perspectiveRoot);
@@ -183,7 +182,6 @@ namespace Omni.Editor.Overlay
             var precisionLabel = new Label { name = PrecisionWarningLabelName };
             precisionLabel.style.whiteSpace = WhiteSpace.Normal;
             precisionLabel.style.color = new Color(1.0f, 0.72f, 0.25f);
-            var navigationSpeedLabel = new Label { name = NavigationSpeedLabelName };
 
             var positionX = new DoubleField("X") { name = LogicalCoordinateXFieldName };
             var positionY = new DoubleField("Y") { name = LogicalCoordinateYFieldName };
@@ -232,7 +230,6 @@ namespace Omni.Editor.Overlay
             root.Add(unityLabel);
             root.Add(originLabel);
             root.Add(precisionLabel);
-            root.Add(navigationSpeedLabel);
             root.Add(logicalHeaderLabel);
             root.Add(logicalGroup);
 
@@ -286,68 +283,16 @@ namespace Omni.Editor.Overlay
                         new double3(unity.x, unity.y, unity.z));
                 }
 
-                unityLabel.text = $"Unity: ({unity.x:F2}, {unity.y:F2}, {unity.z:F2})";
+                // 安全域外でピン留めされている間、Unity座標は原点近傍の値になり、
+                // すぐ下のLogical座標（正本）とかけ離れて見える。これは表示バグではなく
+                // 設計どおりの状態（実位置は正本のLogicalが保持し、標準の描画は正しく行えない）
+                // だが、注記なしでは矛盾に見えるため、Unity座標の行へ直接明示する。
+                bool pinned = !SceneViewLogicalViewportController.IsLogicalPositionRepresentable(sceneView);
+                string pinnedNote = pinned ? "  ⚠ ピン留め中（実位置はLogicalを参照）" : string.Empty;
+                unityLabel.text = $"Unity: ({unity.x:F2}, {unity.y:F2}, {unity.z:F2}){pinnedNote}";
                 originLabel.text = $"Origin: ({origin.x:F2}, {origin.y:F2}, {origin.z:F2})";
                 precisionLabel.text = BuildPrecisionWarning(sceneView);
 
-                OmniNavigationState navigation = OmniViewStateRegistry.GetOrCreate(sceneView)?.Navigation;
-                if (navigation is { IsFlying: true })
-                {
-                    string applied = OmniLengthFormat.Format(
-                        navigation.LastAppliedSpeed, scientific: false);
-                    // 漏れが0でなければUnity標準の飛行を抑止できていません。その分だけ
-                    // 描画位置が論理位置より先行するので、切り分けられるよう併記します。
-                    string leak = navigation.LastNativeLeakSpeed > 0.0
-                        ? $"  Unity: +{OmniLengthFormat.Format(navigation.LastNativeLeakSpeed, scientific: false)}/s"
-                        : string.Empty;
-                    double multiplier = navigation.ResolveSpeedMultiplier(
-                        OmniEditorSettings.instance.NavigationSpeedStepRatio);
-
-                    if (navigation.HasCentreHit && !string.IsNullOrEmpty(navigation.CentreHitTargetName))
-                    {
-                        string scale = OmniLengthFormat.Format(navigation.Current, scientific: false);
-                        // 距離の数字だけでは「計算が壊れている」のか「別の物に当たっている」のかを
-                        // 区別できないため、何を測っているかを併記します。
-                        // [F]=前面 / [B]=背面（見えていない内壁）/ [~]=AABB近似 で採用段を示し、
-                        // 対象はHierarchyのフルパスで出します（球本体か子のTMPラベルかを区別するため）。
-                        // (cand N) は候補数で、1件なら優先順位ではなく候補収集側の問題だと分かります。
-                        string kind;
-                        if (navigation.CentreHitKind == SurfaceHitKind.FrontFace)
-                        {
-                            kind = "F";
-                        }
-                        else if (navigation.CentreHitKind == SurfaceHitKind.BackFace)
-                        {
-                            kind = "B";
-                        }
-                        else
-                        {
-                            kind = "~";
-                        }
-
-                        string target =
-                            $"  [{kind}] {navigation.CentreHitTargetName}" +
-                            $"  (cand {navigation.CentreHitCandidateCount})";
-
-                        navigationSpeedLabel.text =
-                            $"Nav {scale} ×{multiplier:G3} → {applied}/s{leak}{target}";
-                    }
-                    else
-                    {
-                        // 何もHitしていないときはCurrentに頼れないため、ホイールで直接指定した
-                        // 対数目盛りの定数速度（RampedConstantSpeed）を表示します。安全域の外など
-                        // 見ている対象が無い方向へ飛ぶための速度基準です。
-                        string constantScale = OmniLengthFormat.Format(
-                            navigation.RampedConstantSpeed, scientific: false);
-
-                        navigationSpeedLabel.text =
-                            $"Nav [定数速度] {constantScale} ×{multiplier:G3} → {applied}/s{leak}";
-                    }
-                }
-                else
-                {
-                    navigationSpeedLabel.text = $"Nav: {OmniLengthFormat.UnavailableText}";
-                }
                 if (focusedFields.Count == 0)
                 {
                     positionX.SetValueWithoutNotify(logical.x);
@@ -502,6 +447,52 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
+        /// 対数(Radial)から標準(Unity)へ切り替える瞬間、現在位置が標準モードの安全域
+        /// （<see cref="OmniEditorSpatialBoundary.FloatLimit"/>、既定10,000m）を超えていれば
+        /// 1回だけ確認し、希望すれば論理原点へ戻します。
+        /// </summary>
+        /// <remarks>
+        /// 常時監視してダイアログを出す設計にはしません。<c>duringSceneGui</c>中に
+        /// <see cref="EditorUtility.DisplayDialog"/>を呼ぶと毎フレーム発火してEditorが
+        /// 操作不能になります。モード切替という明確なユーザー操作の瞬間だけに限定することで、
+        /// 1回だけ確実に出せます。
+        /// </remarks>
+        private static void ConfirmSwitchToStandardMode(SceneView sceneView)
+        {
+            if (sceneView == null ||
+                !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 logicalCamera))
+            {
+                return;
+            }
+
+            double3 logical = new double3(
+                logicalCamera.Value.X.ToDouble(),
+                logicalCamera.Value.Y.ToDouble(),
+                logicalCamera.Value.Z.ToDouble());
+            if (!math.all(math.isfinite(logical)) ||
+                math.cmax(math.abs(logical)) <= OmniEditorSpatialBoundary.FloatLimit)
+            {
+                return;
+            }
+
+            bool returnToOrigin = EditorUtility.DisplayDialog(
+                "標準(Unity) Scene Viewへ切り替え",
+                "現在の論理位置は標準モードの安全域（±" +
+                $"{OmniEditorSpatialBoundary.FloatLimit:G4}m）を超えています。\n" +
+                "このまま切り替えると、物理ピボットが原点へ固定されます。\n\n" +
+                "論理原点(0, 0, 0)へ戻りますか？",
+                "論理原点へ戻る",
+                "このまま切り替える");
+
+            if (returnToOrigin)
+            {
+                SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    sceneView, double3.zero, sceneView.rotation);
+            }
+        }
+
+        /// <summary>
         /// Perspective（Radial）用のコンテンツ一式を構築します。
         /// </summary>
         /// <param name="refresh">
@@ -509,7 +500,8 @@ namespace Omni.Editor.Overlay
         /// 呼ばれます。
         /// </param>
         private static VisualElement BuildPerspectiveContent(
-            OmniSceneOverlayController controller, OmniViewState state, out Action refresh)
+            OmniSceneOverlayController controller, OmniViewState state,
+            SceneView ownerSceneView, out Action refresh)
         {
             var root = new VisualElement
             {
@@ -733,6 +725,12 @@ namespace Omni.Editor.Overlay
                         i == selected,
                         () =>
                         {
+                            if (i == 0 && !state.UseGameCameraAsWarpCenter &&
+                                state.SceneViewMode == SceneViewWarpMode.Radial)
+                            {
+                                ConfirmSwitchToStandardMode(ownerSceneView);
+                            }
+
                             controller.SetWarpCamera(useGameCamera, target, sceneMode);
                             UpdateSceneViewRadialVisibility();
                         });

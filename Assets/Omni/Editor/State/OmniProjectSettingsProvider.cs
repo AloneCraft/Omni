@@ -79,10 +79,26 @@ namespace Omni.Editor.State
             DrawRequirementCalculator(settings);
 
             EditorGUILayout.Space();
+            DrawCameraPivotSection(settings);
+
+            EditorGUILayout.Space();
             DrawApplyRow(settings);
 
             EditorGUILayout.Space();
             DrawEditModeOriginSection(settings);
+        }
+
+        private static void DrawCameraPivotSection(OmniEditorSettings settings)
+        {
+            EditorGUILayout.LabelField("Scene View 物理ピボット", EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox(
+                "対数(Radial) Scene Viewで、物理ピボットをUnity floatとして表現できる限界です。" +
+                "移動距離の上限ではなく、これを超えると物理ピボットが原点へ固定されます。",
+                MessageType.Info);
+
+            settings.CameraPivotFloatLimit = EditorGUILayout.DoubleField(
+                new GUIContent("Unity物理座標の安全域 (m)", "対数(Radial)モードでの限界です。標準モードは常に10,000mです。"),
+                settings.CameraPivotFloatLimit);
         }
 
         /// <summary>
