@@ -9,11 +9,10 @@ namespace Omni.Editor.State
     /// </summary>
     public sealed class OmniViewState
     {
-        private bool m_SyncViewToCamera;
         private bool m_UseGameCameraAsWarpCenter;
         private UnityEngine.Camera m_WarpCameraOverride;
         private bool m_RequiresRepaint;
-        private bool m_PendingLevelReset;
+        private bool m_PendingViewSync;
 
         internal OmniViewState()
         {
@@ -23,24 +22,23 @@ namespace Omni.Editor.State
         /// <summary>状態が変更されたときに発生します。</summary>
         public event Action Changed;
 
-        /// <summary>Scene ViewをWarpカメラ位置に継続追従させるかどうかです。</summary>
-        public bool SyncViewToCamera
-        {
-            get => m_SyncViewToCamera;
-            set => SetValue(ref m_SyncViewToCamera, value);
-        }
-
         /// <summary>
-        /// 次のScene View描画時に、姿勢からYaw以外（ピッチ・ロール）を取り除いて
-        /// 水平へ戻すことを要求する一回限りのフラグです。<see cref="SyncViewToCamera"/>を
-        /// 外した直後、同期中に貼り付けていたWarpカメラの回転が傾いたまま残るのを
-        /// 直すために使います。UIの変更通知（<see cref="Changed"/>）とは無関係な
-        /// 内部シグナルなので、あえて<see cref="SetValue{T}"/>を経由しません。
+        /// 次のScene View描画時に、基準カメラへ視点を1回だけ合わせることを要求する
+        /// 一回限りのフラグです。「基準カメラに視点を合わせる」ボタンを押すと立ちます。
         /// </summary>
-        internal bool PendingLevelReset
+        /// <remarks>
+        /// 以前は持続的なトグル（かつての<c>SyncViewToCamera</c>）でしたが、ONの間は
+        /// 毎フレーム基準カメラの回転を強制代入し続けるため、手動オービットや
+        /// Omniオーバーレイの角度入力欄からの回転設定が1リペイントで無言で
+        /// 元へ戻される不具合がありました（実機で確認済み）。単発の要求へ変えることで、
+        /// 合わせた直後から手動操作を自由に受け付けられるようにします。
+        /// UIの変更通知（<see cref="Changed"/>）とは無関係な内部シグナルなので、
+        /// あえて<see cref="SetValue{T}"/>を経由しません。
+        /// </remarks>
+        internal bool PendingViewSync
         {
-            get => m_PendingLevelReset;
-            set => m_PendingLevelReset = value;
+            get => m_PendingViewSync;
+            set => m_PendingViewSync = value;
         }
 
         /// <summary>

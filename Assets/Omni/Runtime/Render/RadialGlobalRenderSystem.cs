@@ -580,17 +580,25 @@ namespace ScaleSpace.Render
                 var projectionSnapshot = new List<Camera>(s_ProjectionOverridden);
                 foreach (Camera cam in projectionSnapshot) RestoreFarClipOverride(cam);
             }
+
+            if (s_WorldToCameraOverridden.Count > 0)
+            {
+                var worldToCameraSnapshot = new List<Camera>(s_WorldToCameraOverridden);
+                foreach (Camera cam in worldToCameraSnapshot) RestoreWorldToCameraOverride(cam);
+            }
         }
 
         /// <summary>
-        /// 指定カメラの <see cref="Camera.cullingMatrix"/> / <see cref="Camera.projectionMatrix"/> の
-        /// 上書きを復元します。上書きされていなければ何もしません（no-op）。
+        /// 指定カメラの <see cref="Camera.cullingMatrix"/> / <see cref="Camera.projectionMatrix"/> /
+        /// <see cref="Camera.worldToCameraMatrix"/> の上書きを復元します。
+        /// 上書きされていなければ何もしません（no-op）。
         /// </summary>
         public static void RestoreCameraOverrides(Camera camera)
         {
             if (camera == null) return;
             RestoreCullingMatrix(camera);
             RestoreFarClipOverride(camera);
+            RestoreWorldToCameraOverride(camera);
         }
 
         private static void EnsureSubscribed()
@@ -1137,6 +1145,10 @@ namespace ScaleSpace.Render
                     RestoreFarClipOverride(camera);
                 }
 
+                // 恒等（自己中心・自身がドライバ・ワープ無効）では目の上書きは不要。
+                // Observer分岐から抜けた場合に備えて必ず復元する。
+                RestoreWorldToCameraOverride(camera);
+
                 // ClearAll は forceRenderingOff = false しか書かない fail-open な操作です。
                 // シェルカリング権限を持たないカメラも含め、ここは常に呼びます。呼ぶのをやめる
                 // だけだと、最後に true を書かれた Renderer が消えたまま永久に残ります。
@@ -1147,6 +1159,24 @@ namespace ScaleSpace.Render
             else
             {
                 RadialCamera driver = source.Driver;
+
+                // 基準カメラ(Observer)モードでは、オブジェクトはRの論理位置を中心にワープして
+                // 配置される一方、Unity標準のworldToCameraMatrixは描画カメラ自身の物理Transform
+                // のままだと、Rとは無関係な基準になる。物理ピボットがピン留めされた瞬間に
+                // 食い違い、画面が実際にテレポートして見える不具合を、目の位置もRを中心とした
+                // 同じワープ規則で再構成することで解消する（TryResolveTrueEyeRenderPositionの
+                // doc参照）。Owner/自己中心（driver自身が描画カメラ）ではdriver==cameraなので
+                // 相対位置が常に0になり、この上書きは実質no-op（無条件でRestoreへ倒れて安全）。
+                if (driver != null && driver.transform != camera.transform &&
+                    TryResolveTrueEyeRenderPosition(
+                        camera, driver, in logicalContext, out Vector3 eyeRenderPosition))
+                {
+                    ApplyWorldToCameraOverride(camera, eyeRenderPosition);
+                }
+                else
+                {
+                    RestoreWorldToCameraOverride(camera);
+                }
 
                 // cullingMatrix は camera.cullingMatrix でカメラごとにスコープされるため、
                 // ワープ中心が描画中カメラ自身の位置と一致してさえいれば上書きしてよい。
@@ -2388,6 +2418,12 @@ namespace ScaleSpace.Render
         // シーンをdirty化せずに毎フレーム安全に書き換えられる。
         private static readonly HashSet<Camera> s_ProjectionOverridden = new();
 
+        // 実ビュー行列(worldToCameraMatrix)を上書きしたカメラ。ApplyWorldToCameraOverride/
+        // RestoreWorldToCameraOverride参照。基準カメラ(Observer)モードで、描画カメラ自身の
+        // 目の位置をワープ後の位置へ揃えるための上書き。cullingMatrix/projectionMatrixと
+        // 同じく非シリアライズのランタイム専用プロパティ。
+        private static readonly HashSet<Camera> s_WorldToCameraOverridden = new();
+
         // s_UnityBoundsのカバー範囲に対する上乗せ（キャッシュの陳腐化・丸め誤差を吸収する）。
         private const float FarClipMarginFactor = 1.05f;
 
@@ -2668,6 +2704,17 @@ namespace ScaleSpace.Render
         /// <see cref="TryResolveLogicalSceneViewCullingOffset"/>が失敗する場合（論理ピボットが
         /// floatの表現範囲を超える等）は構築できず、呼び出し側はfail-openへ倒してください。
         /// </summary>
+        /// <remarks>
+        /// カメラ自身の<see cref="Camera.worldToCameraMatrix"/>ではなく、
+        /// <see cref="BuildPhysicalWorldToCameraMatrix"/>で物理Transformから明示的に
+        /// 組み直した行列を使います。基準カメラ(Observer)モードでは
+        /// <c>ApplyWorldToCameraOverride</c>が<c>camera.worldToCameraMatrix</c>を
+        /// ワープ後の目の位置へ上書きするため、そのまま読むと<see cref="TryResolveLogicalSceneViewCullingOffset"/>
+        /// が前提とする「頂点=camPos（物理Transform）」という式と食い違い、錐台の頂点が
+        /// ズレます。カメラ追従Bounds（<see cref="LogicalRenderProxyRegistry.SynchronizeCullingBounds"/>）
+        /// はこのズレ分を見込んでいないため、視点をわずかに回すだけで対象が一斉に消えます
+        /// （実機で確認済み、以前の「0.5度の回転で12個の球が同時に消える」不具合と同一原因）。
+        /// </remarks>
         internal static bool TryBuildLogicalSceneViewCullingMatrix(
             Camera camera, in SceneViewLogicalRenderContext context, out Matrix4x4 cullingMatrix)
         {
@@ -2681,8 +2728,25 @@ namespace ScaleSpace.Render
             Matrix4x4 worldToVirtualScene = Matrix4x4.Translate(offset);
             cullingMatrix = Matrix4x4.Perspective(
                 179.0f, Mathf.Max(camera.aspect, 0.001f), 0.0001f, 1.0e15f) *
-                camera.worldToCameraMatrix * worldToVirtualScene;
+                BuildPhysicalWorldToCameraMatrix(camera) * worldToVirtualScene;
             return true;
+        }
+
+        /// <summary>
+        /// カメラの物理Transformから、<see cref="Camera.worldToCameraMatrix"/>が上書きされて
+        /// いない場合と厳密に等しいworldToCamera行列を明示的に組み立てます。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="BuildTrueWorldToCameraMatrix"/>と同じ式（Matrix4x4.Scale(1,1,-1) *
+        /// Matrix4x4.TRS(位置,回転,1).inverse、<see cref="RadialObserverCulling.BuildBoxCullingMatrix"/>と
+        /// 同一）ですが、こちらは常に<c>camera.transform.position</c>（物理、上書きの影響を
+        /// 受けない）を使います。カリング判定のように「上書き前提が崩れると困る」箇所専用です。
+        /// </remarks>
+        internal static Matrix4x4 BuildPhysicalWorldToCameraMatrix(Camera camera)
+        {
+            return Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
+                Matrix4x4.TRS(
+                    camera.transform.position, camera.transform.rotation, Vector3.one).inverse;
         }
 
         /// <summary>
@@ -2840,6 +2904,96 @@ namespace ScaleSpace.Render
             if (camera != null)
             {
                 camera.ResetProjectionMatrix();
+            }
+        }
+
+        /// <summary>
+        /// 基準カメラ(Observer)モードで、描画カメラ自身の「真の」論理位置を、
+        /// 基準カメラRを中心とした対数ワープ後の位置として解決します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// オブジェクトはRの論理位置を中心にワープして配置されるのに対し、Unity標準の
+        /// <see cref="Camera.worldToCameraMatrix"/>は描画カメラ自身の物理Transformのまま
+        /// （Rとは無関係）なので、物理ピボットがピン留めされた瞬間に食い違い、画面が
+        /// 実際にテレポートして見えます（実機で確認済みの不具合）。この関数が返す位置は、
+        /// <see cref="ApplyWorldToCameraOverride"/>経由で<see cref="Camera.worldToCameraMatrix"/>
+        /// を組み直す際の「目」として使い、Rを中心にオブジェクトと同じ規則でワープするため、
+        /// 描画カメラ自身がRからどれだけ離れていても常に有限な値になります。
+        /// </para>
+        /// <para>
+        /// 描画カメラの真の論理位置は、Scene Viewなら<paramref name="logicalContext"/>
+        /// （固定小数点の正本から導出済み、物理ピボットのピン留めの影響を受けない）を、
+        /// それ以外の一般のカメラなら<see cref="LogicalRenderPose.TryResolve"/>
+        /// （<see cref="TryCreateCameraScopedRadialTransform"/>の最終フォールバックと
+        /// 同じ経路）を使って解決します。Scene View専用の処置ではありません。
+        /// </para>
+        /// </remarks>
+        internal static bool TryResolveTrueEyeRenderPosition(
+            Camera camera, RadialCamera driver, in SceneViewLogicalRenderContext logicalContext,
+            out Vector3 eyeRenderPosition)
+        {
+            eyeRenderPosition = Vector3.zero;
+
+            LogicalPosition3 eyeLogical;
+            if (logicalContext.IsActive)
+            {
+                if (!logicalContext.TryGetLogicalCameraPosition(camera.transform, out eyeLogical))
+                {
+                    return false;
+                }
+            }
+            else if (!LogicalRenderPose.TryResolve(camera.transform, out LogicalRenderPose cameraPose) ||
+                     !cameraPose.TryGetLogicalPosition(out eyeLogical))
+            {
+                return false;
+            }
+
+            if (!LogicalRenderPose.TryResolve(driver.transform, out LogicalRenderPose driverPose) ||
+                !driverPose.TryGetLogicalPosition(out LogicalPosition3 driverLogical) ||
+                !LogicalPosition3.TryDifference(eyeLogical, driverLogical, out LogicalVector3 relative))
+            {
+                return false;
+            }
+
+            var relativeDouble = new double3(
+                relative.X.ToDouble(), relative.Y.ToDouble(), relative.Z.ToDouble());
+            RadialSettings curve = RadialSettings.FromDriver(driver);
+            if (!curve.TryMap(relativeDouble, out double3 mapped))
+            {
+                return false;
+            }
+
+            eyeRenderPosition = driver.transform.position +
+                new Vector3((float)mapped.x, (float)mapped.y, (float)mapped.z);
+            return IsFinite(eyeRenderPosition);
+        }
+
+        /// <summary>
+        /// <see cref="Camera.worldToCameraMatrix"/>を、<paramref name="eyeRenderPosition"/>を
+        /// 目とした行列で上書きします。回転はカメラ自身のTransform（ピン留めの影響を受けない）
+        /// をそのまま使います。式は<see cref="RadialObserverCulling.BuildBoxCullingMatrix"/>や
+        /// 境界キューブ修正の<c>BuildTrueWorldToCameraMatrix</c>と同じです。
+        /// </summary>
+        private static void ApplyWorldToCameraOverride(Camera camera, Vector3 eyeRenderPosition)
+        {
+            camera.worldToCameraMatrix =
+                Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
+                Matrix4x4.TRS(eyeRenderPosition, camera.transform.rotation, Vector3.one).inverse;
+            s_WorldToCameraOverridden.Add(camera);
+        }
+
+        /// <summary>実ビュー行列の上書きを解除し、Unity標準の自動計算へ戻します。</summary>
+        private static void RestoreWorldToCameraOverride(Camera camera)
+        {
+            if (!s_WorldToCameraOverridden.Remove(camera))
+            {
+                return;
+            }
+
+            if (camera != null)
+            {
+                camera.ResetWorldToCameraMatrix();
             }
         }
 

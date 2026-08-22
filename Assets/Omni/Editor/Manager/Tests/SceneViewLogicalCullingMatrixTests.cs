@@ -148,6 +148,65 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// 基準カメラ(Observer)モードの<c>ApplyWorldToCameraOverride</c>が
+        /// <c>camera.worldToCameraMatrix</c>を上書きしても、カリング行列が影響を
+        /// 受けないことの回帰テストです。
+        /// </summary>
+        /// <remarks>
+        /// 以前は<c>camera.worldToCameraMatrix</c>を直接読んでいたため、Observerモードの
+        /// 目の位置上書きと同時に成立すると、錐台の頂点が意図した論理カメラ位置から
+        /// ズレていました。カメラ追従Boundsはこのズレ分を見込んでいないため、視点を
+        /// わずかに回すだけで対象が一斉に消える不具合になります（実機で確認済み）。
+        /// </remarks>
+        [Test]
+        public void TryBuildLogicalSceneViewCullingMatrix_IgnoresWorldToCameraMatrixOverride()
+        {
+            m_CameraObject = new GameObject("Ignores WorldToCameraMatrix Override Test Camera");
+            Camera camera = m_CameraObject.AddComponent<Camera>();
+            camera.fieldOfView = 60.0f;
+            camera.nearClipPlane = 0.01f;
+            camera.farClipPlane = 1000.0f;
+
+            var physicalPivot = new Vector3(-787.73f, 4314.06f, 1757.06f);
+            LogicalPosition3 logicalPivot = CreatePositionFromUnity(physicalPivot);
+            var context = new SceneViewLogicalRenderContext(logicalPivot, physicalPivot, false);
+
+            camera.transform.position = physicalPivot + new Vector3(0.0f, 0.0f, -42.4f);
+            camera.transform.rotation = Quaternion.Euler(20.7670f, 8.1837f, 0.0f);
+
+            Assert.That(
+                RadialGlobalRenderSystem.TryBuildLogicalSceneViewCullingMatrix(
+                    camera, in context, out Matrix4x4 beforeOverride),
+                Is.True);
+
+            // 基準カメラ(Observer)モードのApplyWorldToCameraOverrideを模す。頂点を
+            // まったく無関係な位置へ動かす行列で上書きする。
+            camera.worldToCameraMatrix =
+                Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
+                Matrix4x4.TRS(
+                    new Vector3(999999f, -999999f, 12345f), Quaternion.Euler(1f, 2f, 3f),
+                    Vector3.one).inverse;
+
+            Assert.That(
+                RadialGlobalRenderSystem.TryBuildLogicalSceneViewCullingMatrix(
+                    camera, in context, out Matrix4x4 afterOverride),
+                Is.True);
+
+            for (int row = 0; row < 4; row++)
+            {
+                for (int col = 0; col < 4; col++)
+                {
+                    Assert.That(
+                        afterOverride[row, col], Is.EqualTo(beforeOverride[row, col]).Within(1e-4f),
+                        "worldToCameraMatrixの上書き後も、カリング行列は物理Transform基準の" +
+                        $"ままでなければなりません（要素[{row},{col}]）。");
+                }
+            }
+
+            camera.ResetWorldToCameraMatrix();
+        }
+
         private static LogicalPosition3 CreatePositionFromUnity(Vector3 unityPosition)
         {
             Assert.That(LogicalScalar.TryFromDouble(unityPosition.x, out LogicalScalar x), Is.True);

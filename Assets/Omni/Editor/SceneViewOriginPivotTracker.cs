@@ -1,5 +1,6 @@
 using System.Collections;
 using Omni;
+using Omni.Editor.SceneViewLogical;
 using UnityEditor;
 using UnityEngine;
 
@@ -33,6 +34,12 @@ namespace Omni.Editor
                 if (views[i] is SceneView sceneView)
                 {
                     sceneView.pivot += delta;
+
+                    // pivotを動かしただけでは、次のAbsorbViewportDeltaがこの移動をユーザー操作と
+                    // 誤認し、リベース量を正本へもう一度加算してしまいます（実機で確認済みの
+                    // 不具合。NotifyOriginShiftedのdoc参照）。
+                    SceneViewLogicalViewportController.NotifyOriginShifted(sceneView, delta);
+
                     sceneView.Repaint();
                 }
             }

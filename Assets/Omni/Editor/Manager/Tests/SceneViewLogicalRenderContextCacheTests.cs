@@ -5,6 +5,7 @@ using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
+using ScaleSpace;
 using ScaleSpace.Render;
 using Unity.Mathematics;
 using UnityEditor;
@@ -325,13 +326,24 @@ namespace Omni.Editor.Manager.Tests
                 "戻った瞬間に古い位置へスナップバックします（実機で確認済みの不具合）。");
         }
 
+        /// <summary>
+        /// <see cref="SceneView.mouseOverWindow"/>はOSのマウス位置に基づく値でEditModeテストから
+        /// 直接偽装できないため、<c>OnSceneGui</c>を通さず<c>AbsorbViewportDelta</c>を明示的な
+        /// <c>isNativeFlying=true</c>で直接呼びます。この相殺はFPS Look中（
+        /// <c>isNativeFlying=true</c>）だけ意味を持つため、それ以外（オービット・角度入力欄からの
+        /// 明示的な回転設定）では検証しません（<c>RotationChangeWithoutFlying_...</c>参照）。
+        /// </summary>
         [Test]
-        public void RotationOnlySwing_DoesNotFeedIntoTheLogicalPivot()
+        public void RotationOnlySwing_DoesNotFeedIntoTheLogicalPivotWhileFlying()
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
             SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
             object state = GetViewportStateViaReflection(m_SceneView);
+
+            MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(absorb, Is.Not.Null);
 
             System.Type stateType = state.GetType();
             FieldInfo pivotField = stateType.GetField(
@@ -366,13 +378,13 @@ namespace Omni.Editor.Manager.Tests
             var before = (LogicalPosition3)pivotField.GetValue(state);
 
             // FPS Lookが実際に行う再計算(pivot = cameraPos + rotation*forward*cameraDistance)を
-            // 模す。カメラ位置は変えず、回転だけ変える。
+            // 模す。カメラ位置は変えず、回転だけ変える。isNativeFlying=trueを明示的に渡す。
             Quaternion newRotation = Quaternion.Euler(0f, 5f, 0f);
             Vector3 newPivot = cameraPos + newRotation * new Vector3(0f, 0f, cameraDistance);
             m_SceneView.rotation = newRotation;
             m_SceneView.pivot = newPivot;
 
-            InvokeOnSceneGui(m_SceneView);
+            absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
 
             var after = (LogicalPosition3)pivotField.GetValue(state);
             Assert.That(LogicalPosition3.TryDifference(after, before, out LogicalVector3 diff), Is.True);
@@ -380,8 +392,71 @@ namespace Omni.Editor.Manager.Tests
                 diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
             Assert.That(
                 movedMetres, Is.LessThan(0.01),
-                "回転だけでピボットがスイングしても、正本はほぼ動いてはいけません" +
+                "飛行中は、回転だけでピボットがスイングしても正本はほぼ動いてはいけません" +
                 $"（実測: {movedMetres}m動きました）。");
+        }
+
+        [Test]
+        public void RotationChangeWithoutFlying_DoesNotFeedIntoTheLogicalPivot()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+            object state = GetViewportStateViaReflection(m_SceneView);
+
+            MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(absorb, Is.Not.Null);
+
+            System.Type stateType = state.GetType();
+            FieldInfo pivotField = stateType.GetField(
+                "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            FieldInfo lastUnityPivotField = stateType.GetField(
+                "LastUnityPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            FieldInfo rotationField = stateType.GetField(
+                "Rotation", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            FieldInfo distanceField = stateType.GetField(
+                "Distance", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            Assert.That(pivotField, Is.Not.Null);
+            Assert.That(lastUnityPivotField, Is.Not.Null);
+            Assert.That(rotationField, Is.Not.Null);
+            Assert.That(distanceField, Is.Not.Null);
+
+            // 安全域内の位置・大きなcameraDistanceにし、直前フレームの基準を現在値へ揃える。
+            // ただしstate.Rotationは意図的に「古い」値のまま残す
+            // （TryMoveLogicalCameraがOnSceneGuiの末尾を経由せずpivot・正本だけをその場で
+            // 更新し、state.Rotation/Distanceの更新は次のOnSceneGuiまで遅れる、という
+            // 実際の不具合状況を再現するため）。
+            SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(0.0, 0.0, 0.0));
+            m_SceneView.size = 100000f;
+            float cameraDistance = m_SceneView.cameraDistance;
+            Assert.That(cameraDistance, Is.GreaterThan(1000f), "前提: cameraDistanceが十分大きいこと。");
+
+            Quaternion oldRotation = Quaternion.identity;
+            Vector3 fixedCameraLookAt = new Vector3(10f, 20f, 30f);
+            m_SceneView.rotation = oldRotation;
+            m_SceneView.pivot = fixedCameraLookAt;
+            lastUnityPivotField.SetValue(state, fixedCameraLookAt);
+            rotationField.SetValue(state, oldRotation);
+            distanceField.SetValue(state, cameraDistance);
+
+            var before = (LogicalPosition3)pivotField.GetValue(state);
+
+            // オービット・角度入力欄からの明示的な回転設定を模す。pivot自体は動かさず、
+            // 回転だけを変える（state.Rotationは古いまま、isNativeFlying=falseで呼ぶ）。
+            Quaternion newRotation = Quaternion.Euler(0f, 5f, 0f);
+            m_SceneView.rotation = newRotation;
+
+            absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, false });
+
+            var after = (LogicalPosition3)pivotField.GetValue(state);
+            Assert.That(LogicalPosition3.TryDifference(after, before, out LogicalVector3 diff), Is.True);
+            double movedMetres = math.length(new double3(
+                diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+            Assert.That(
+                movedMetres, Is.LessThan(0.01),
+                "飛行中でないなら、pivotが動いていないのに回転だけを変えても正本は動いてはいけません" +
+                $"（実測: {movedMetres}m動きました。架空のrotationOnlyDelta相殺による回帰）。");
         }
 
         /// <summary>
@@ -444,6 +519,88 @@ namespace Omni.Editor.Manager.Tests
                 "飛行中はフレーム2以降の並進(合計100m)がそのまま正本へ蓄積されなければ" +
                 "なりません。デッドロックすると1フレーム目以降ずっと0のまま凍結します" +
                 $"（実測: {totalDiff.X.ToDouble()}m）。");
+        }
+
+        [Test]
+        public void NotifyOriginShifted_PreventsNextFrameFromDoubleApplyingTheRebase()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+            object state = GetViewportStateViaReflection(m_SceneView);
+
+            FieldInfo pivotField = state.GetType().GetField(
+                "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            Assert.That(pivotField, Is.Not.Null);
+
+            // 直前フレームの基準(LastUnityPivot)を現在値へ揃える。
+            SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(100.0, 0.0, 0.0));
+            m_SceneView.pivot = new Vector3(100f, 0f, 0f);
+            InvokeOnSceneGui(m_SceneView);
+
+            var before = (LogicalPosition3)pivotField.GetValue(state);
+
+            // SceneViewOriginPivotTracker.OnRootsShiftedと同じ順序を模す:
+            // pivotを動かしてからNotifyOriginShiftedを呼ぶ。
+            var delta = new Vector3(50f, 0f, 0f);
+            m_SceneView.pivot += delta;
+            SceneViewLogicalViewportController.NotifyOriginShifted(m_SceneView, delta);
+
+            InvokeOnSceneGui(m_SceneView);
+
+            var after = (LogicalPosition3)pivotField.GetValue(state);
+            Assert.That(LogicalPosition3.TryDifference(after, before, out LogicalVector3 diff), Is.True);
+            double movedMetres = math.length(new double3(
+                diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+            Assert.That(
+                movedMetres, Is.LessThan(0.01),
+                "Float Originのリベースはこの通知で吸収されるべきで、次のAbsorbViewportDeltaが" +
+                $"それを二重適用してはいけません（実測: {movedMetres}m動きました）。");
+        }
+
+        [Test]
+        public void PendingViewSync_IsConsumedExactlyOnce()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            var referenceObject = new GameObject("PendingViewSync Test Reference Camera");
+            try
+            {
+                Camera referenceCamera = referenceObject.AddComponent<Camera>();
+                referenceObject.AddComponent<RadialCamera>();
+                referenceObject.transform.position = new Vector3(10f, 20f, 30f);
+                referenceObject.transform.rotation = Quaternion.Euler(5f, 15f, 0f);
+
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                viewState.UseGameCameraAsWarpCenter = true;
+                viewState.WarpCameraOverride = referenceCamera;
+                viewState.PendingViewSync = true;
+
+                InvokeOnSceneGui(m_SceneView);
+
+                Assert.That(
+                    viewState.PendingViewSync, Is.False, "1回読んだら即座に消費されるはずです。");
+                Assert.That(
+                    m_SceneView.rotation, Is.EqualTo(referenceCamera.transform.rotation),
+                    "1フレーム目は基準カメラの回転へ合わせるはずです。");
+
+                // 2フレーム目: 手動オービットと同じ状況(回転を変える)を模す。
+                // 同期は既に消費済みなので、上書きされずそのまま残るはずである。
+                Quaternion manualRotation = Quaternion.Euler(45f, 90f, 0f);
+                m_SceneView.rotation = manualRotation;
+                InvokeOnSceneGui(m_SceneView);
+
+                Assert.That(
+                    m_SceneView.rotation, Is.EqualTo(manualRotation),
+                    "同期済み後の手動回転は、無言で基準カメラへ戻されてはいけません" +
+                    "（かつての持続的なSyncViewToCameraトグルが持っていた不具合の回帰テスト）。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(referenceObject);
+            }
         }
 
         [Test]

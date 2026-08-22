@@ -567,12 +567,14 @@ namespace Omni.Editor.Overlay
                     "Property Editor ウィンドウで開閉します。Hierarchy の選択は変わりません。\n" +
                     "ウィンドウを手で閉じると、このチェックも自動で外れます。",
             };
-            var syncToggle = new Toggle("基準カメラに視点を合わせる")
+            var syncButton = new Button
             {
                 name = SyncToggleName,
-                value = state.SyncViewToCamera,
-                tooltip = "Scene Viewの位置・向き・垂直画角を基準カメラへ合わせ続けます。\n" +
-                    "有効な間はScene Viewのナビゲーション操作が毎フレーム上書きされます。\n" +
+                text = "基準カメラに視点を合わせる",
+                tooltip = "Scene Viewの位置・向き・垂直画角を、押した瞬間だけ基準カメラへ\n" +
+                    "合わせます。合わせた後は通常どおり手動で操作できます\n" +
+                    "（持続的な同期にすると、手動オービットや角度入力欄からの回転設定が\n" +
+                    "毎フレーム上書きされて無言で戻ってしまうため、単発の操作にしています）。\n" +
                     "基準カメラが分割画面の一部を使う場合、Scene Viewウィンドウとは\n" +
                     "アスペクト比が異なるため、水平方向の見え方までは一致しません\n" +
                     "（垂直方向が一致します）。基準カメラがOrthographicのときは\n" +
@@ -753,7 +755,7 @@ namespace Omni.Editor.Overlay
 
                 bool showCameraBasisControls = state.UseGameCameraAsWarpCenter;
                 SetControlVisible(showRadialDriverToggle, showCameraBasisControls);
-                SetControlVisible(syncToggle, showCameraBasisControls);
+                SetControlVisible(syncButton, showCameraBasisControls);
                 SetControlVisible(standardDisplayModeField, showCameraBasisControls);
                 SetControlVisible(radialDisplayModeField, showCameraBasisControls);
                 SetControlVisible(connectionWireToggle, showCameraBasisControls);
@@ -780,7 +782,7 @@ namespace Omni.Editor.Overlay
             root.Add(warpCameraRow);
             root.Add(radialStatusLabel);
             root.Add(showRadialDriverToggle);
-            root.Add(syncToggle);
+            root.Add(syncButton);
             root.Add(standardDisplayModeField);
             root.Add(radialDisplayModeField);
             root.Add(connectionWireToggle);
@@ -806,7 +808,6 @@ namespace Omni.Editor.Overlay
                 try
                 {
                     UpdateSceneViewRadialVisibility();
-                    syncToggle.SetValueWithoutNotify(state.SyncViewToCamera);
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
@@ -837,13 +838,7 @@ namespace Omni.Editor.Overlay
                 OmniInspectorTargets.SetPropertyEditorOpen(
                     OmniInspectorTargets.ResolveActiveRadialDriver(state),
                     change.newValue));
-            syncToggle.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetSyncViewToCamera(change.newValue);
-                }
-            });
+            syncButton.clicked += () => controller.RequestViewSync();
             standardDisplayModeField.RegisterValueChangedCallback(change =>
             {
                 if (!isRefreshing)

@@ -44,19 +44,20 @@ namespace Omni.Editor.Overlay
             }
         }
 
-        internal void SetSyncViewToCamera(bool value)
+        /// <summary>
+        /// 「基準カメラに視点を合わせる」を1回だけ要求します。
+        /// </summary>
+        /// <remarks>
+        /// 以前は持続的なトグルでしたが、ONの間毎フレーム基準カメラの回転を強制代入し
+        /// 続けるため、手動オービットや角度入力欄からの回転設定が1リペイントで無言で
+        /// 元へ戻される不具合がありました（実機で確認済み。<c>TrySyncViewToWarpCamera</c>の
+        /// doc参照）。単発の要求にすることで、合わせた直後から手動操作を自由に受け付けます。
+        /// </remarks>
+        internal void RequestViewSync()
         {
             if (m_IsDisposed) return;
 
-            if (State.SyncViewToCamera && !value)
-            {
-                // 同期中はWarpカメラの回転（傾き得る）をそのまま貼り付けていたため、
-                // 外した直後のScene Viewはその傾きを引き継いだままになる。
-                // 次の描画でYaw以外を取り除いて水平へ戻す。
-                State.PendingLevelReset = true;
-            }
-
-            State.SyncViewToCamera = value;
+            State.PendingViewSync = true;
         }
 
         internal void SetOrthoLogGridEnabled(bool value)
