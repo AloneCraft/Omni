@@ -90,7 +90,7 @@ namespace Omni.Editor.Overlay
         {
             if (containerWindow is not SceneView sceneView)
             {
-                return new Label("Omni Navigator: Scene View is unavailable.");
+                return new SelectableLabel("Omni Navigator: Scene View is unavailable.");
             }
 
             return CreateContent(sceneView, () => sceneView.Repaint());
@@ -167,13 +167,13 @@ namespace Omni.Editor.Overlay
             };
             root.style.marginBottom = 4.0f;
 
-            var unityLabel = new Label { name = "omni-coordinate-unity" };
-            var originLabel = new Label { name = "omni-coordinate-origin" };
-            var precisionLabel = new Label { name = PrecisionWarningLabelName };
+            var unityLabel = new SelectableLabel { name = "omni-coordinate-unity" };
+            var originLabel = new SelectableLabel { name = "omni-coordinate-origin" };
+            var precisionLabel = new SelectableLabel { name = PrecisionWarningLabelName };
             precisionLabel.style.whiteSpace = WhiteSpace.Normal;
             precisionLabel.style.color = new Color(1.0f, 0.72f, 0.25f);
 
-            var navigationLabel = new Label { name = NavigationStatusLabelName };
+            var navigationLabel = new SelectableLabel { name = NavigationStatusLabelName };
             navigationLabel.style.whiteSpace = WhiteSpace.Normal;
 
             var positionX = new DoubleField("X") { name = LogicalCoordinateXFieldName };
@@ -203,18 +203,18 @@ namespace Omni.Editor.Overlay
             }
 
             var positionRow = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            positionRow.Add(new Label("位置") { style = { minWidth = 30.0f } });
+            positionRow.Add(new SelectableLabel("位置") { style = { minWidth = 30.0f } });
             positionRow.Add(positionX);
             positionRow.Add(positionY);
             positionRow.Add(positionZ);
 
             var rotationRow = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            rotationRow.Add(new Label("角度") { style = { minWidth = 30.0f } });
+            rotationRow.Add(new SelectableLabel("角度") { style = { minWidth = 30.0f } });
             rotationRow.Add(rotationX);
             rotationRow.Add(rotationY);
             rotationRow.Add(rotationZ);
 
-            var logicalHeaderLabel = new Label("Logical:");
+            var logicalHeaderLabel = new SelectableLabel("Logical:");
             var logicalGroup = new VisualElement();
             logicalGroup.style.marginLeft = 8.0f;
             logicalGroup.Add(positionRow);
@@ -579,7 +579,7 @@ namespace Omni.Editor.Overlay
                     alignItems = Align.Center,
                 },
             };
-            var warpCameraLabel = new Label("基準カメラ")
+            var warpCameraLabel = new SelectableLabel("基準カメラ")
             {
                 style =
                 {
@@ -590,7 +590,7 @@ namespace Omni.Editor.Overlay
             warpCameraButton.style.flexGrow = 1.0f;
             warpCameraRow.Add(warpCameraLabel);
             warpCameraRow.Add(warpCameraButton);
-            var radialStatusLabel = new Label
+            var radialStatusLabel = new SelectableLabel
             {
                 name = RadialStatusLabelName,
                 style =
@@ -642,7 +642,7 @@ namespace Omni.Editor.Overlay
                 value = state.ConnectionWireEnabled,
                 tooltip = "ONで、Standard側とRadial側の頂点同士を接続線で表示します。"
             };
-            var comparisonUnavailableLabel = new Label
+            var comparisonUnavailableLabel = new SelectableLabel
             {
                 name = ComparisonUnavailableLabelName,
                 text = "",

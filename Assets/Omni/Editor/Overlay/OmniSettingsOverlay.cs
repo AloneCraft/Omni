@@ -84,7 +84,7 @@ namespace Omni.Editor.Overlay
         {
             if (containerWindow is not SceneView sceneView)
             {
-                return new Label("Omni Settings: Scene View is unavailable.");
+                return new SelectableLabel("Omni Settings: Scene View is unavailable.");
             }
 
             return CreateContent(sceneView, () => sceneView.Repaint());
@@ -167,7 +167,7 @@ namespace Omni.Editor.Overlay
                     "有限描画プロキシは維持します（隠す仕組みではなく描く仕組みのため）。\n" +
                     "セッション限定です。Editorを再起動すると必ずOFFへ戻ります。",
             };
-            var disableCullingWarning = new Label("カリング全オフ中：本来の見え方ではありません");
+            var disableCullingWarning = new SelectableLabel("カリング全オフ中：本来の見え方ではありません");
             disableCullingWarning.style.color = new Color(1.0f, 0.55f, 0.2f);
             disableCullingWarning.style.whiteSpace = WhiteSpace.Normal;
 
@@ -224,7 +224,7 @@ namespace Omni.Editor.Overlay
         /// </summary>
         private static Action BuildClippingPlanesSection(VisualElement root, OmniViewState state)
         {
-            var header = new Label("Clipping Planes（論理）")
+            var header = new SelectableLabel("Clipping Planes（論理）")
             {
                 tooltip = RadialCameraEditor.k_ClippingPlanes.tooltip,
             };
@@ -242,11 +242,11 @@ namespace Omni.Editor.Overlay
                 tooltip = RadialCameraEditor.k_FarClip.tooltip,
                 isDelayed = true,
             };
-            var referenceLabel = new Label
+            var referenceLabel = new SelectableLabel
             {
                 style = { whiteSpace = WhiteSpace.Normal, fontSize = 10.0f },
             };
-            var warningLabel = new Label { name = NearClipWarningLabelName };
+            var warningLabel = new SelectableLabel { name = NearClipWarningLabelName };
             warningLabel.style.whiteSpace = WhiteSpace.Normal;
             warningLabel.style.color = new Color(1.0f, 0.72f, 0.25f);
 
@@ -326,7 +326,7 @@ namespace Omni.Editor.Overlay
         private static Action BuildGridSection(
             VisualElement root, OmniSceneOverlayController controller, OmniViewState state)
         {
-            var header = new Label("グリッド") { style = { unityFontStyleAndWeight = FontStyle.Bold } };
+            var header = new SelectableLabel("グリッド") { style = { unityFontStyleAndWeight = FontStyle.Bold } };
 
             var gridFollowsCameraToggle = new Toggle("グリッドをカメラ追従")
             {
@@ -524,7 +524,7 @@ namespace Omni.Editor.Overlay
         /// </summary>
         private static Action BuildNavigationSection(VisualElement root)
         {
-            var header = new Label("Scene View 独自ナビゲーション")
+            var header = new SelectableLabel("Scene View 独自ナビゲーション")
             {
                 style = { unityFontStyleAndWeight = FontStyle.Bold },
             };

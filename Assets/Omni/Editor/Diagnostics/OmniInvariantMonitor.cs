@@ -349,9 +349,9 @@ namespace Omni.Editor.Diagnostics
             if (!double.IsFinite(distance) || distance > PivotMirrorToleranceMetres)
             {
                 return OmniInvariantResult.Fail(
-                    $"素の変換経路なのに正本と物理ピボットが{distance:G4}mズレています" +
-                    $"（正本-Origin={logicalPivotMinusOrigin.x:G8},{logicalPivotMinusOrigin.y:G8}," +
-                    $"{logicalPivotMinusOrigin.z:G8} / pivot={pivot}）");
+                    $"正本と物理ピボットが{distance:G4}mズレています\n" +
+                    $"正本-Origin=({logicalPivotMinusOrigin.x:G4},{logicalPivotMinusOrigin.y:G4}," +
+                    $"{logicalPivotMinusOrigin.z:G4})\npivot={pivot}");
             }
 
             return OmniInvariantResult.Pass();
@@ -392,8 +392,8 @@ namespace Omni.Editor.Diagnostics
             }
 
             return OmniInvariantResult.Fail(
-                $"自己中心モードなのに目の上書きが適用され、目−中心が{eyeOverride.Distance:G4}m離れています" +
-                $"（中心={eyeOverride.WarpCenter} / 目={eyeOverride.EyeRenderPosition}）");
+                $"目の上書きで目−中心が{eyeOverride.Distance:G4}m離れています\n" +
+                $"中心={eyeOverride.WarpCenter}\n目={eyeOverride.EyeRenderPosition}");
         }
 
         /// <summary>
@@ -464,8 +464,8 @@ namespace Omni.Editor.Diagnostics
             if (!float.IsFinite(distance) || distance > CullingBoundsFollowToleranceMetres)
             {
                 return OmniInvariantResult.Fail(
-                    $"'{targetName}'のカリングBounds中心がカメラから{distance:G4}m離れています" +
-                    $"（中心={cullingBoundsCenter} / カメラ={cameraPosition}）");
+                    $"'{targetName}'のBounds中心がカメラから{distance:G4}m離れています\n" +
+                    $"中心={cullingBoundsCenter}\nカメラ={cameraPosition}");
             }
 
             return OmniInvariantResult.Pass();
@@ -594,17 +594,17 @@ namespace Omni.Editor.Diagnostics
         private static string BuildContext(
             SceneView sceneView, OmniViewState viewState, bool flying)
         {
-            string logical = "Logical=取得失敗";
+            string logical = "Logical取得失敗";
             if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                     sceneView, out LogicalPosition3 logicalCamera))
             {
                 logical =
-                    $"Logical=({logicalCamera.Value.X.ToDouble():G10}, " +
-                    $"{logicalCamera.Value.Y.ToDouble():G10}, " +
-                    $"{logicalCamera.Value.Z.ToDouble():G10})";
+                    $"Logical=({logicalCamera.Value.X.ToDouble():G4}, " +
+                    $"{logicalCamera.Value.Y.ToDouble():G4}, " +
+                    $"{logicalCamera.Value.Z.ToDouble():G4})";
             }
 
-            string path = "経路=不明";
+            string path = "経路不明";
             if (SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
                     sceneView,
                     out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
@@ -615,9 +615,10 @@ namespace Omni.Editor.Diagnostics
 
             string centre = viewState.UseGameCameraAsWarpCenter ? "基準カメラ" : "自己中心";
             return
-                $"{logical} / Unity={sceneView.camera.transform.position} / {path} / {centre} / " +
-                $"cameraDistance={sceneView.cameraDistance:G6} / " +
-                $"飛行中={flying} / frame={Time.renderedFrameCount}";
+                $"{logical}\n" +
+                $"Unity={sceneView.camera.transform.position}\n" +
+                $"{path} / {centre}\n" +
+                $"cameraDistance={sceneView.cameraDistance:G4} / 飛行中={flying} / frame={Time.renderedFrameCount}";
         }
 
         /// <summary>次フレームの純回転判定に使う基準を取り直します。</summary>

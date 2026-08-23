@@ -105,7 +105,7 @@ namespace Omni.Editor.Manager.Tests
                 VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
 
                 var nearField = root.Q<DoubleField>(OmniSettingsOverlay.RadialNearClipFieldName);
-                var warning = root.Q<Label>(OmniSettingsOverlay.NearClipWarningLabelName);
+                var warning = root.Q<SelectableLabel>(OmniSettingsOverlay.NearClipWarningLabelName);
 
                 Assert.That(nearField.enabledSelf, Is.True);
                 Assert.That(warning.style.display.value, Is.EqualTo(DisplayStyle.Flex));
@@ -115,7 +115,7 @@ namespace Omni.Editor.Manager.Tests
                 OmniEditorSettings.instance.RadialLogicalNearClip = 0.0078125; // 2^-7
                 VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
 
-                var warning = root.Q<Label>(OmniSettingsOverlay.NearClipWarningLabelName);
+                var warning = root.Q<SelectableLabel>(OmniSettingsOverlay.NearClipWarningLabelName);
 
                 Assert.That(warning.style.display.value, Is.EqualTo(DisplayStyle.None));
             }

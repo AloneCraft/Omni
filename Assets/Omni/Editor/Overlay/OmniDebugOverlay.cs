@@ -28,6 +28,7 @@ namespace Omni.Editor.Overlay
         {
             var root=new VisualElement();
             root.style.minWidth=260.0f;
+            root.style.maxWidth=340.0f;
             root.style.paddingTop=4.0f;
             root.style.paddingRight=4.0f;
             root.style.paddingBottom=4.0f;
@@ -41,21 +42,21 @@ namespace Omni.Editor.Overlay
             var scrollView=new ScrollView(ScrollViewMode.Vertical){ style={ maxHeight=420.0f } };
             root.Add(scrollView);
 
-            var selectedLabel=new Label();
-            var countLabel=new Label();
-            var rangeLabel=new Label();
-            var warpModeLabel=new Label();
-            var eyeOverrideLabel=new Label();
-            var invariantLabel=new Label();
+            var selectedLabel=new SelectableLabel();
+            var countLabel=new SelectableLabel();
+            var rangeLabel=new SelectableLabel();
+            var warpModeLabel=new SelectableLabel();
+            var eyeOverrideLabel=new SelectableLabel();
+            var invariantLabel=new SelectableLabel();
             var invariantClearButton=new Button
             {
                 name=InvariantClearButtonName,
                 text="不変条件の記録をクリア",
                 tooltip="ラッチした破れの記録と、初回ログの抑制状態を消去します。",
             };
-            var breakdownLabel=new Label();
-            var unsupportedLabel=new Label();
-            var materialLabel=new Label(
+            var breakdownLabel=new SelectableLabel();
+            var unsupportedLabel=new SelectableLabel();
+            var materialLabel=new SelectableLabel(
                 "材質は自動生成しません。Omni Managerの「マテリアル」「シェーダー」で明示生成・適用します。\n「ベイク」は既存のNear/Mid/Far最適化です。");
             materialLabel.style.whiteSpace=WhiteSpace.Normal;
             breakdownLabel.style.whiteSpace=WhiteSpace.Normal;
@@ -134,13 +135,11 @@ namespace Omni.Editor.Overlay
             string reason;
             if(!mode.WarpEnabled)
             {
-                reason="ワープ一時停止中（WarpEnabled=false）。"+
-                    "UIから戻す手段は無く、ドメインリロードで復帰します";
+                reason="ワープ一時停止中（WarpEnabled=false、ドメインリロードで復帰）";
             }
             else if(!mode.HasDriver)
             {
-                reason="ワープ元ドライバ未解決（基準カメラが「シーンビュー(標準)」か、"+
-                    "選んだカメラに有効なRadialCameraが無い）";
+                reason="ワープ元ドライバ未解決（基準カメラ未設定 or RadialCamera無し）";
             }
             else if(mode.Orthographic)
             {
