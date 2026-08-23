@@ -1,4 +1,5 @@
 using Omni.Core;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -77,9 +78,9 @@ namespace Omni.Editor
             else
             {
                 EditorGUILayout.HelpBox(
-                    "Continuous モードでは Max Local Range は使われません" +
-                    "（毎フレーム Anchor Grid Size のグリッド点へ追従するため、" +
-                    "距離の閾値という概念がありません）。",
+                    OmniL10n.Tr(
+                        "Max Local Range is not used in Continuous mode (since it follows the Anchor " +
+                        "Grid Size grid point every frame, there is no concept of a distance threshold)."),
                     MessageType.None);
             }
 
@@ -107,16 +108,19 @@ namespace Omni.Editor
             // fp32の仮数は24bitなので、|x| ∈ [2^e, 2^(e+1)) での1ulpは2^(e-23)。
             double epsilon = maxLocalRange * System.Math.Pow(2.0, -23.0);
             EditorGUILayout.HelpBox(
-                $"Max Local Range = {maxLocalRange:g4} の境界での最悪位置誤差 " +
-                $"ε ≒ {epsilon:g3} Unity単位。\n" +
-                "Anchor Grid Size は q ≤ 2×Max Local Range（収束条件）かつ " +
-                "q ≥ 0.125（無損失条件の目安）を満たす必要があります。",
+                OmniL10n.Tr(
+                    "Worst-case position error ε ≈ {0:g3} Unity units at the Max Local Range = {1:g4} " +
+                    "boundary.\n" +
+                    "Anchor Grid Size must satisfy q ≤ 2×Max Local Range (convergence condition) and " +
+                    "q ≥ 0.125 (rule of thumb for the lossless condition).",
+                    epsilon, maxLocalRange),
                 MessageType.Info);
 
             if (anchorGridSize > 2.0 * maxLocalRange || (anchorGridSize > 0.0 && anchorGridSize < 0.125))
             {
                 EditorGUILayout.HelpBox(
-                    "現在の値はこの制約を外れています。詳細はコンソールの警告を確認してください。",
+                    OmniL10n.Tr(
+                        "The current value is outside this constraint. Check the Console warning for details."),
                     MessageType.Warning);
             }
         }
@@ -132,7 +136,7 @@ namespace Omni.Editor
             }
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("実行中の状態（検証用）", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(OmniL10n.Tr("Runtime State (Verification)"), EditorStyles.boldLabel);
 
             double3 origin = LogicalFloatOrigin.Origin;
             EditorGUILayout.LabelField("Origin", origin.ToString());
@@ -145,7 +149,8 @@ namespace Omni.Editor
                 double maxComponent = math.max(
                     math.abs((double)position.x),
                     math.max(math.abs((double)position.y), math.abs((double)position.z)));
-                EditorGUILayout.LabelField("Focusのローカルオフセット最大成分", maxComponent.ToString("g6"));
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Focus's Max Local Offset Component"), maxComponent.ToString("g6"));
             }
         }
     }

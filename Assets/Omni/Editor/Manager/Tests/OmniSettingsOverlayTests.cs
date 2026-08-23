@@ -2,6 +2,7 @@ using NUnit.Framework;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
+using Omni.Localization;
 using Omni;
 using UnityEditor;
 using UnityEditor.UIElements;
@@ -21,10 +22,16 @@ namespace Omni.Editor.Manager.Tests
         private double m_OriginalFarClip;
         private double m_OriginalApproachStepRatio;
         private bool m_OriginalTrackballOrbitEnabled;
+        private string m_PreviousLocale;
 
         [SetUp]
         public void SetUp()
         {
+            // ラベル文言はTr()経由でロケール依存になったため、実行環境のEditor言語に
+            // 関わらず結果が安定するよう、テスト中は明示的に英語へ固定する。
+            m_PreviousLocale = OmniL10n.CurrentLocale;
+            OmniL10n.SetLocale("en");
+
             m_SceneView = ScriptableObject.CreateInstance<SceneView>();
             m_OriginalNearClip = OmniEditorSettings.instance.RadialLogicalNearClip;
             m_OriginalFarClip = OmniEditorSettings.instance.RadialLogicalFarClip;
@@ -43,6 +50,8 @@ namespace Omni.Editor.Manager.Tests
             {
                 UnityEngine.Object.DestroyImmediate(m_SceneView);
             }
+
+            OmniL10n.SetLocale(m_PreviousLocale);
         }
 
         [Test]
@@ -86,7 +95,7 @@ namespace Omni.Editor.Manager.Tests
             VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
             var dropdown = root.Q<DropdownField>(OmniSettingsOverlay.ApproachShrinkFieldName);
 
-            Assert.That(dropdown.value, Is.EqualTo("30%詰める（既定）"));
+            Assert.That(dropdown.value, Is.EqualTo("Reduce by 30% (default)"));
         }
 
         [Test]
@@ -95,7 +104,7 @@ namespace Omni.Editor.Manager.Tests
             // UI Toolkitの変更イベントはPanel未接続のテストでは発火しないため（GridSectionの
             // リセットボタンテストと同じ制約）、往復ロジックを直接検証する。実際のコールバック
             // (OmniSettingsOverlay.cs内)はこの関数をそのまま呼ぶだけの薄いラッパー。
-            bool ok = OmniSettingsOverlay.TryResolveApproachStepRatioFromLabel("50%詰める", out double ratio);
+            bool ok = OmniSettingsOverlay.TryResolveApproachStepRatioFromLabel("Reduce by 50%", out double ratio);
 
             Assert.That(ok, Is.True);
             Assert.That(ratio, Is.EqualTo(2.0).Within(1e-9));
@@ -167,7 +176,7 @@ namespace Omni.Editor.Manager.Tests
             var resetButton = root.Q<Button>(OmniSettingsOverlay.GridResetButtonName);
 
             Assert.That(resetButton, Is.Not.Null);
-            Assert.That(resetButton.text, Is.EqualTo("グリッドを既定へ戻す"));
+            Assert.That(resetButton.text, Is.EqualTo("Reset Grid to Defaults"));
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(m_SceneView);
             var controller = new OmniSceneOverlayController(m_SceneView, () => { });

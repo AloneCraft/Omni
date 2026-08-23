@@ -2,6 +2,7 @@ using System.Reflection;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
+using Omni.Localization;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -28,6 +29,14 @@ namespace Omni.Editor.Manager.Tests
                 "UpdateLogicalSceneViewCulling", BindingFlags.NonPublic | BindingFlags.Static);
 
         private GameObject m_CameraObject;
+        private string m_PreviousLocale;
+
+        [SetUp]
+        public void SetUp()
+        {
+            m_PreviousLocale = OmniL10n.CurrentLocale;
+            OmniL10n.SetLocale("en");
+        }
 
         [TearDown]
         public void TearDown()
@@ -38,6 +47,7 @@ namespace Omni.Editor.Manager.Tests
             }
 
             OmniCullingDebug.ResetDefaults();
+            OmniL10n.SetLocale(m_PreviousLocale);
         }
 
         [Test]
@@ -66,7 +76,7 @@ namespace Omni.Editor.Manager.Tests
                         camera, out Matrix4x4 recorded, out string source),
                     Is.True);
                 Assert.That(
-                    source, Is.EqualTo("全表示（fail-open）"),
+                    source, Is.EqualTo("Show all (fail-open)"),
                     "floatの表現範囲を超えた論理ピボットではfail-openへ倒すはずです。");
                 Assert.That(
                     IsFinite(recorded), Is.True,
@@ -88,7 +98,7 @@ namespace Omni.Editor.Manager.Tests
                     OmniCullingDebug.TryGetLastFrameCullingMatrix(
                         camera, out Matrix4x4 recorded, out string source),
                     Is.True);
-                Assert.That(source, Is.EqualTo("論理Scene View広域錐台"));
+                Assert.That(source, Is.EqualTo("Logical Scene View wide frustum"));
                 Assert.That(IsFinite(recorded), Is.True);
             }
         }

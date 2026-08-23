@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Omni;
 using Omni.Core;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -308,7 +309,7 @@ namespace Omni
             reason = null;
             if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0)
             {
-                reason = "Radial対象が1つもありません";
+                reason = OmniL10n.Tr("There are no Radial targets");
                 return true;
             }
 
@@ -317,7 +318,7 @@ namespace Omni
                 Renderer renderer = s_Targets[i];
                 if (renderer == null)
                 {
-                    reason = "破棄済みのRendererが収集されています";
+                    reason = OmniL10n.Tr("A destroyed Renderer was collected");
                     return true;
                 }
 
@@ -332,7 +333,7 @@ namespace Omni
                     continue;
                 }
 
-                reason = $"'{renderer.name}' のマテリアルが高精度オブジェクト相対座標に未対応です";
+                reason = OmniL10n.Tr("'{0}''s material does not support high-precision object-relative coordinates", renderer.name);
                 return true;
             }
 
@@ -341,7 +342,7 @@ namespace Omni
                 Terrain terrain = s_TerrainTargets[i];
                 if (terrain == null)
                 {
-                    reason = "破棄済みのTerrainが収集されています";
+                    reason = OmniL10n.Tr("A destroyed Terrain was collected");
                     return true;
                 }
 
@@ -357,7 +358,7 @@ namespace Omni
                     continue;
                 }
 
-                reason = $"'{terrain.name}' のTerrainマテリアルが高精度オブジェクト相対座標に未対応です";
+                reason = OmniL10n.Tr("'{0}''s Terrain material does not support high-precision object-relative coordinates", terrain.name);
                 return true;
             }
 
@@ -930,11 +931,12 @@ namespace Omni
 
             s_OcclusionWarningShown = true;
             Debug.LogWarning(
-                "[ScaleSpace] GPU オクルージョンカリングが有効ですが、Radial ワープとは併用できません。" +
-                "カリングは実座標の境界ボックスで判定する一方、深度バッファはワープ後の値のため、" +
-                "linearRadius の外側にある物が『隠れている』と誤判定されて消えます" +
-                "（近づくと突然現れる症状）。" +
-                $"URP アセット \"{urp.name}\" の GPU オクルージョンカリングを無効にしてください。",
+                OmniL10n.Tr(
+                    "[ScaleSpace] GPU occlusion culling is enabled, but it cannot be used together with " +
+                    "Radial warping. Culling is judged against real-coordinate bounding boxes, while the " +
+                    "depth buffer holds post-warp values, so objects outside linearRadius are misjudged as " +
+                    "\"hidden\" and disappear (they suddenly appear when you get closer). " +
+                    "Disable GPU occlusion culling on the URP asset \"{0}\".", urp.name),
                 urp);
         }
 
@@ -1369,8 +1371,9 @@ namespace Omni
                     ClearRadialTransformParameters(s_Block);
                     WarnCompatibilityOnce(
                         r,
-                        $"[Omni] '{r.name}' はworld-spaceの{r.GetType().Name}です。" +
-                        "RadialTransformには専用頂点変換が必要なため、通常float経路へフォールバックします。");
+                        OmniL10n.Tr(
+                            "[Omni] '{0}' is a world-space {1}. RadialTransform requires dedicated vertex " +
+                            "transformation, so this falls back to the normal float path.", r.name, r.GetType().Name));
                 }
                 else
                 {
@@ -1414,8 +1417,9 @@ namespace Omni
                     t.drawTreesAndFoliage = false;
                     WarnCompatibilityOnce(
                         t,
-                        $"[Omni] '{t.name}' のTerrain surfaceはRadial表示しますが、" +
-                        "tree/detailは専用変換未対応のためこのカメラでは非表示です。");
+                        OmniL10n.Tr(
+                            "[Omni] '{0}''s Terrain surface renders in Radial mode, but tree/detail lacks " +
+                            "dedicated transform support, so they are hidden on this camera.", t.name));
                 }
             }
         }
@@ -1432,9 +1436,10 @@ namespace Omni
                         WarnCompatibilityOnce(
                             renderer,
                             renderer != null
-                                ? $"[Omni] '{renderer.name}' はLogicalTransform配下ですが非Radialマテリアルです。" +
-                                  "標準CameraではPlay開始時のTransformスナップショットを表示し、" +
-                                  "RuntimeのLogical移動には追従しません。"
+                                ? OmniL10n.Tr(
+                                    "[Omni] '{0}' is under a LogicalTransform but uses a non-Radial material. " +
+                                    "The standard Camera shows the Transform snapshot from when Play started, " +
+                                    "and does not follow Logical movement at runtime.", renderer.name)
                                 : string.Empty);
                     }
                 }
@@ -1475,8 +1480,9 @@ namespace Omni
 
                         HideLogicalRendererForCamera(
                             renderer,
-                            $"[Omni] '{renderer.name}' はRadial対応マテリアルのため" +
-                            "標準Scene Viewでは非表示です。対数Scene Viewへ切り替えてください。");
+                            OmniL10n.Tr(
+                                "[Omni] '{0}' uses a Radial-compatible material, so it is hidden in the " +
+                                "standard Scene View. Switch to the logarithmic (Radial) Scene View.", renderer.name));
                     }
 
                     for (int i = 0; i < s_TerrainTargets.Count; i++)
@@ -1490,8 +1496,9 @@ namespace Omni
 
                         HideLogicalTerrainForCamera(
                             terrain,
-                            $"[Omni] '{terrain.name}' はRadial対応Terrainマテリアルのため" +
-                            "標準Scene Viewでは非表示です。対数Scene Viewへ切り替えてください。");
+                            OmniL10n.Tr(
+                                "[Omni] '{0}' uses a Radial-compatible Terrain material, so it is hidden in " +
+                                "the standard Scene View. Switch to the logarithmic (Radial) Scene View.", terrain.name));
                     }
                 }
 
@@ -1521,9 +1528,10 @@ namespace Omni
 
                 HideLogicalRendererForCamera(
                     renderer,
-                    $"[Omni] '{renderer.name}' はLogicalTransform配下ですが、" +
-                    "マテリアルがRadialTransform未対応のためRadialカメラでは非表示です。" +
-                    "_RadialGlobal_UseRadialTransform対応シェーダーへ変更してください。");
+                    OmniL10n.Tr(
+                        "[Omni] '{0}' is under a LogicalTransform, but its material does not support " +
+                        "RadialTransform, so it is hidden on the Radial camera. Change it to a shader that " +
+                        "supports _RadialGlobal_UseRadialTransform.", renderer.name));
             }
 
             for (int i = 0; i < s_TerrainTargets.Count; i++)
@@ -1538,8 +1546,9 @@ namespace Omni
 
                 HideLogicalTerrainForCamera(
                     terrain,
-                    $"[Omni] '{terrain.name}' はLogicalTransform配下ですが、Terrainマテリアルが" +
-                    "RadialTransform未対応のためRadialカメラでは非表示です。");
+                    OmniL10n.Tr(
+                        "[Omni] '{0}' is under a LogicalTransform, but its Terrain material does not " +
+                        "support RadialTransform, so it is hidden on the Radial camera.", terrain.name));
             }
 
             // ここから下は「Radialシェーダーを一切使っていない」対象です。上の2ループは
@@ -1552,9 +1561,10 @@ namespace Omni
                 HideLogicalRendererForCamera(
                     s_LogicalNonRadialTargets[i],
                     s_LogicalNonRadialTargets[i] != null
-                        ? $"[Omni] '{s_LogicalNonRadialTargets[i].name}' はLogicalTransform配下ですが、" +
-                          "マテリアルがRadialに非対応のためRadialカメラでは非表示です。" +
-                          "Omni Managerの「マテリアル」「シェーダー」で生成・適用してください。"
+                        ? OmniL10n.Tr(
+                            "[Omni] '{0}' is under a LogicalTransform, but its material does not support " +
+                            "Radial, so it is hidden on the Radial camera. Generate and apply one via Omni " +
+                            "Manager's \"Materials\"/\"Shaders\" tabs.", s_LogicalNonRadialTargets[i].name)
                         : string.Empty);
             }
 
@@ -1563,8 +1573,9 @@ namespace Omni
                 HideLogicalTerrainForCamera(
                     s_LogicalNonRadialTerrainTargets[i],
                     s_LogicalNonRadialTerrainTargets[i] != null
-                        ? $"[Omni] '{s_LogicalNonRadialTerrainTargets[i].name}' はLogicalTransform配下ですが、" +
-                          "TerrainマテリアルがRadialに非対応のためRadialカメラでは非表示です。"
+                        ? OmniL10n.Tr(
+                            "[Omni] '{0}' is under a LogicalTransform, but its Terrain material does not " +
+                            "support Radial, so it is hidden on the Radial camera.", s_LogicalNonRadialTerrainTargets[i].name)
                         : string.Empty);
             }
         }
@@ -2414,11 +2425,11 @@ namespace Omni
         }
 
         // OmniCullingDebugへ渡すカリング行列の出所です。Omni Debug Overlayがそのまま表示します。
-        private const string RadialCullingMatrixSource = "第1層（実距離錐台）";
-        private const string ObserverCullingMatrixSource = "Observer保守ボリューム";
-        private const string LogicalSceneViewCullingMatrixSource = "論理Scene View広域錐台";
-        private const string FailOpenCullingMatrixSource = "全表示（fail-open）";
-        private const string StandardCullingMatrixSource = "Unity標準";
+        private static string RadialCullingMatrixSource => OmniL10n.Tr("Layer 1 (real-distance frustum)");
+        private static string ObserverCullingMatrixSource => OmniL10n.Tr("Observer conservative volume");
+        private static string LogicalSceneViewCullingMatrixSource => OmniL10n.Tr("Logical Scene View wide frustum");
+        private static string FailOpenCullingMatrixSource => OmniL10n.Tr("Show all (fail-open)");
+        private static string StandardCullingMatrixSource => OmniL10n.Tr("Unity standard");
 
         // カリング行列を上書きしたカメラ。ドライバが外れたときに元へ戻すために覚えておきます。
         private static readonly HashSet<Camera> s_CullingOverridden = new();

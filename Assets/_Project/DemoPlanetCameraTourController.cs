@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Omni.Localization;
 using Unity.Cinemachine;
 using UnityEngine;
 
@@ -33,9 +34,10 @@ namespace Omni
             }
 
             Debug.Log(
-                $"[DemoPlanetCameraTourController] Planet Camera Tourを開始しました。" +
-                $" カメラ数: {m_Cameras.Length}, Hold: {m_HoldSeconds:0.##}秒," +
-                $" Blend: {m_BlendSeconds:0.##}秒, Loop: {m_Loop}",
+                OmniL10n.Tr(
+                    "[DemoPlanetCameraTourController] Started the Planet Camera Tour. Cameras: {0}, " +
+                    "Hold: {1:0.##}s, Blend: {2:0.##}s, Loop: {3}",
+                    m_Cameras.Length, m_HoldSeconds, m_BlendSeconds, m_Loop),
                 gameObject);
         }
 
@@ -92,7 +94,7 @@ namespace Omni
             if (m_Planet == null)
             {
                 Debug.LogError(
-                    "[DemoPlanetCameraTourController] Planetが見つかりません。",
+                    OmniL10n.Tr("[DemoPlanetCameraTourController] Planet was not found."),
                     gameObject);
                 return false;
             }
@@ -100,7 +102,7 @@ namespace Omni
             if (m_Brain == null)
             {
                 Debug.LogError(
-                    "[DemoPlanetCameraTourController] CinemachineBrainが見つかりません。",
+                    OmniL10n.Tr("[DemoPlanetCameraTourController] CinemachineBrain was not found."),
                     gameObject);
                 return false;
             }
@@ -146,8 +148,9 @@ namespace Omni
                 if (candidates.Length != 1)
                 {
                     Debug.LogError(
-                        $"[DemoPlanetCameraTourController] Sun '{target.name}' の" +
-                        $"CinemachineCamera数が不正です。検出数: {candidates.Length}, 必要数: 1",
+                        OmniL10n.Tr(
+                            "[DemoPlanetCameraTourController] The CinemachineCamera count on Sun '{0}' " +
+                            "is invalid. Found: {1}, Required: 1", target.name, candidates.Length),
                         target.gameObject);
                     cameras = Array.Empty<CinemachineVirtualCameraBase>();
                     return false;
@@ -165,7 +168,7 @@ namespace Omni
             if (collectedCameras.Count == 0)
             {
                 Debug.LogError(
-                    "[DemoPlanetCameraTourController] Planet直下のSunにCinemachineCameraがありません。",
+                    OmniL10n.Tr("[DemoPlanetCameraTourController] No Sun directly under Planet has a CinemachineCamera."),
                     m_Planet.gameObject);
                 cameras = Array.Empty<CinemachineVirtualCameraBase>();
                 return false;
@@ -227,9 +230,10 @@ namespace Omni
                 target.up.sqrMagnitude > 0.0001f ? target.up : Vector3.up);
 
             Debug.LogWarning(
-                $"[DemoPlanetCameraTourController] '{camera.Name}' が '{target.name}' の" +
-                $"メッシュ内部にあったため、カメラを外側へ移動しました。" +
-                $" distance={distance:0.##}, required={minimumDistance:0.##}",
+                OmniL10n.Tr(
+                    "[DemoPlanetCameraTourController] '{0}' was inside '{1}''s mesh, so the camera was " +
+                    "moved outside. distance={2:0.##}, required={3:0.##}",
+                    camera.Name, target.name, distance, minimumDistance),
                 camera.gameObject);
         }
 
@@ -259,8 +263,9 @@ namespace Omni
             }
 
             Debug.Log(
-                $"[DemoPlanetCameraTourController] カメラ切替: {m_Cameras[cameraIndex].Name}, " +
-                $"index={cameraIndex}, blend={useBlend}",
+                OmniL10n.Tr(
+                    "[DemoPlanetCameraTourController] Camera switch: {0}, index={1}, blend={2}",
+                    m_Cameras[cameraIndex].Name, cameraIndex, useBlend),
                 gameObject);
         }
 

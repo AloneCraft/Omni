@@ -1,4 +1,5 @@
 using System;
+using Omni.Localization;
 using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -49,20 +50,20 @@ namespace Omni.Editor
             GameObject planet = GameObject.Find("Planet");
             if (planet == null)
             {
-                throw new InvalidOperationException("Demo.unity に Planet GameObjectが見つかりません。");
+                throw new InvalidOperationException(OmniL10n.Tr("No Planet GameObject was found in Demo.unity."));
             }
 
             Camera mainCamera = FindMainCamera();
             if (mainCamera == null)
             {
-                throw new InvalidOperationException("Demo.unity に Main Cameraが見つかりません。");
+                throw new InvalidOperationException(OmniL10n.Tr("No Main Camera was found in Demo.unity."));
             }
 
             Transform[] targets = GetDirectChildren(planet.transform);
             if (targets.Length == 0)
             {
                 throw new InvalidOperationException(
-                    "Planetに注視対象となる直下の子オブジェクトがありません。");
+                    OmniL10n.Tr("Planet has no direct child objects to use as look-at targets."));
             }
 
             CinemachineVirtualCameraBase[] cameras = CollectSunCameras(targets);
@@ -91,8 +92,10 @@ namespace Omni.Editor
             EditorSceneManager.SaveScene(scene);
 
             Debug.Log(
-                $"[DemoPlanetCameraTourBuilder] Planet Camera Tour Controllerを生成しました。" +
-                $"対象数: {targets.Length}, カメラ数: {cameras.Length}, シーン: {scene.path}",
+                OmniL10n.Tr(
+                    "[DemoPlanetCameraTourBuilder] Created the Planet Camera Tour Controller. " +
+                    "Targets: {0}, Cameras: {1}, Scene: {2}",
+                    targets.Length, cameras.Length, scene.path),
                 tourRoot);
         }
 
@@ -132,9 +135,9 @@ namespace Omni.Editor
 
                 if (candidates.Length != 1)
                 {
-                    throw new InvalidOperationException(
-                        $"Planet直下の'{target.name}'にあるCinemachineCamera数が不正です。" +
-                        $"検出数: {candidates.Length}, 必要数: 1");
+                    throw new InvalidOperationException(OmniL10n.Tr(
+                        "The CinemachineCamera count on '{0}' directly under Planet is invalid. " +
+                        "Found: {1}, Required: 1", target.name, candidates.Length));
                 }
 
                 cameras[i] = candidates[0];
@@ -157,7 +160,7 @@ namespace Omni.Editor
             if (planetProperty == null || brainProperty == null)
             {
                 throw new InvalidOperationException(
-                    "DemoPlanetCameraTourControllerの配線用SerializedFieldが見つかりません。");
+                    OmniL10n.Tr("The SerializedFields for wiring up DemoPlanetCameraTourController were not found."));
             }
 
             planetProperty.objectReferenceValue = planet;

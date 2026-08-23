@@ -1,6 +1,7 @@
 using System;
 using Omni;
 using Omni.Core;
+using Omni.Localization;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -326,7 +327,7 @@ namespace Omni
                 return;
             }
 
-            Debug.Log($"[Omni] '{name}' からCameraが削除されたため、RadialCameraも削除しました。", gameObject);
+            Debug.Log(OmniL10n.Tr("[Omni] Camera was removed from '{0}', so RadialCamera was also removed.", name), gameObject);
             DestroyImmediate(this);
         }
 #endif

@@ -5,6 +5,7 @@ using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Omni;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -761,7 +762,7 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            Undo.RecordObjects(GetUndoTargets(targets), "Omni: 対数側ギズモで移動");
+            Undo.RecordObjects(GetUndoTargets(targets), OmniL10n.Tr("Omni: Move via Logarithmic-Side Gizmo"));
             for (int i = 0; i < targets.Length; i++)
             {
                 if (targets[i] == null)
@@ -923,7 +924,7 @@ namespace Omni.Editor.Overlay
             // 代入すると姿勢が飛びます。ハンドルが生んだ回転の差分だけを適用します。
             Quaternion delta = rotated * Quaternion.Inverse(handleRotation);
 
-            Undo.RecordObjects(GetUndoTargets(targets), "Omni: 対数側ギズモで回転");
+            Undo.RecordObjects(GetUndoTargets(targets), OmniL10n.Tr("Omni: Rotate via Logarithmic-Side Gizmo"));
             bool hasLogicalDelta =
                 TryCreateLogicalQuaternion(delta, out LogicalQuaternion logicalDelta);
             for (int i = 0; i < targets.Length; i++)
@@ -989,7 +990,7 @@ namespace Omni.Editor.Overlay
 
             Vector3 ratio = ComputeScaleRatio(s_DragStartReferenceScale, scaled);
 
-            Undo.RecordObjects(GetUndoTargets(targets), "Omni: 対数側ギズモでスケール");
+            Undo.RecordObjects(GetUndoTargets(targets), OmniL10n.Tr("Omni: Scale via Logarithmic-Side Gizmo"));
             bool hasLogicalRatio =
                 TryCreateLogicalVector(new double3(ratio.x, ratio.y, ratio.z), out LogicalVector3 exactRatio);
             for (int i = 0; i < targets.Length; i++)
@@ -2242,9 +2243,11 @@ namespace Omni.Editor.Overlay
             }
 
             Debug.LogWarning(
-                $"[Omni] '{owner.name}' は頂点数 {vertexCount} が上限 {MaxVerticesPerObject} を" +
-                "超えるため、Standard/Radial 比較表示の対象から除外しました" +
-                "（毎フレームCPUワープするとエディタが固まるため）。",
+                OmniL10n.Tr(
+                    "[Omni] '{0}' has {1} vertices, exceeding the limit of {2}, so it was excluded from " +
+                    "the Standard/Radial comparison display (CPU-warping it every frame would freeze the " +
+                    "Editor).",
+                    owner.name, vertexCount, MaxVerticesPerObject),
                 owner);
         }
 
@@ -2673,9 +2676,9 @@ namespace Omni.Editor.Overlay
             Shader shader = Shader.Find("Hidden/Omni/RadialWireDebug");
             if (shader == null)
             {
-                Debug.LogWarning(
-                    "[Omni] Hidden/Omni/RadialWireDebug シェーダーが見つかりません。" +
-                    "Radial側のWireframe表示はスキップされます。");
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[Omni] Shader Hidden/Omni/RadialWireDebug was not found. The Radial-side " +
+                    "Wireframe display will be skipped."));
                 return null;
             }
 
@@ -2706,9 +2709,9 @@ namespace Omni.Editor.Overlay
             Shader shader = Shader.Find("Hidden/Omni/RadialConnectionWireDebug");
             if (shader == null)
             {
-                Debug.LogWarning(
-                    "[Omni] Hidden/Omni/RadialConnectionWireDebug シェーダーが見つかりません。" +
-                    "Connection Wire はスキップされます。");
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[Omni] Shader Hidden/Omni/RadialConnectionWireDebug was not found. Connection " +
+                    "Wire will be skipped."));
                 return null;
             }
 
@@ -3139,7 +3142,7 @@ namespace Omni.Editor.Overlay
         /// 無関係なオブジェクトを巻き添えにしないためです。
         /// </para>
         /// </remarks>
-        [MenuItem("Tools/Omni/Scene View の隠蔽を全て解除")]
+        [MenuItem("Tools/Omni/Clear All Scene View Hiding")]
         private static void ForceShowAllHiddenTargets()
         {
             int shown = 0;
@@ -3174,9 +3177,10 @@ namespace Omni.Editor.Overlay
             s_SceneViewHidden.Clear();
             SceneView.RepaintAll();
 
-            Debug.Log(
-                $"[Omni] Scene View の隠蔽を解除しました（対象 {shown} 件）。" +
-                "これでも表示されない場合は、Scene View 可視性ツールバーの Show All を試してください。");
+            Debug.Log(OmniL10n.Tr(
+                "[Omni] Cleared Scene View hiding ({0} target(s)). " +
+                "If this still doesn't show them, try Show All in the Scene View visibility toolbar.",
+                shown));
         }
 
         // ── プロキシを Game View から隠す ─────────────────────────────────

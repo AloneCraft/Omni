@@ -1,4 +1,5 @@
 　using System;
+using Omni.Localization;
 
 namespace Omni.Core
 {
@@ -47,17 +48,17 @@ namespace Omni.Core
         {
             if (!IsSupportedTotalBits(totalBits))
             {
-                message =
-                    $"総ビット数 {totalBits} は使えません。" +
-                    $"64の倍数（{string.Join(" / ", SupportedTotalBits)}）から選んでください。";
+                message = OmniL10n.Tr(
+                    "Total bit count {0} is not usable. Choose one of the multiples of 64 ({1}).",
+                    totalBits, string.Join(" / ", SupportedTotalBits));
                 return LogicalPrecisionSeverity.Error;
             }
 
             if (fractionalBits < 0 || fractionalBits > totalBits - 1)
             {
-                message =
-                    $"小数部ビット数は 0 ? {totalBits - 1} の範囲で指定してください" +
-                    "（最上位1ビットは符号ビットです）。";
+                message = OmniL10n.Tr(
+                    "Fractional bit count must be in the range 0 to {0} (the top bit is the sign bit).",
+                    totalBits - 1);
                 return LogicalPrecisionSeverity.Error;
             }
 
@@ -65,19 +66,19 @@ namespace Omni.Core
             // 2.0 = 2^(F+1) が符号ビットに達すると作れず、0.5 = 2^(F-1) は F=0 で消える。
             if (fractionalBits > totalBits - 3)
             {
-                message =
-                    $"小数部が多すぎます（整数部が {totalBits - 1 - fractionalBits} ビット）。" +
-                    "逆数・除算・クォータニオン正規化に必要な定数 2.0 を表現できないため、" +
-                    "これらの演算はすべて失敗します。" +
-                    $"小数部は {totalBits - 3} 以下にしてください。";
+                message = OmniL10n.Tr(
+                    "Too many fractional bits (integer part is {0} bits). The constant 2.0 needed for " +
+                    "reciprocal, division, and quaternion normalization cannot be represented, so all of " +
+                    "these operations will fail. Use {1} or fewer fractional bits.",
+                    totalBits - 1 - fractionalBits, totalBits - 3);
                 return LogicalPrecisionSeverity.Error;
             }
 
             if (fractionalBits < 1)
             {
-                message =
-                    "小数部が 0 ビットです。定数 0.5 を表現できないため、" +
-                    "逆数・除算・クォータニオン正規化はすべて失敗します。";
+                message = OmniL10n.Tr(
+                    "Fractional bit count is 0. The constant 0.5 cannot be represented, so reciprocal, " +
+                    "division, and quaternion normalization will all fail.");
                 return LogicalPrecisionSeverity.Error;
             }
 
@@ -85,27 +86,29 @@ namespace Omni.Core
 
             if (integerBits < RecommendedMinimumIntegerBits)
             {
-                message =
-                    $"整数部 {integerBits} ビットでは、表現できる座標が " +
-                    $"±{FormatMetres(MaxMagnitude(totalBits, fractionalBits))} しかありません。" +
-                    "これを超える座標は保持できず、既存シーンの移行でも変換に失敗します。" +
-                    $"小数部を {totalBits - 1 - RecommendedMinimumIntegerBits} 以下にしてください。";
+                message = OmniL10n.Tr(
+                    "With {0} integer bits, the representable coordinate range is only ±{1}. Coordinates " +
+                    "beyond this cannot be stored, and migrating existing scenes will also fail to convert. " +
+                    "Use {2} or fewer fractional bits.",
+                    integerBits, FormatMetres(MaxMagnitude(totalBits, fractionalBits)),
+                    totalBits - 1 - RecommendedMinimumIntegerBits);
                 return LogicalPrecisionSeverity.Warning;
             }
 
             if (fractionalBits < RecommendedMinimumFractionalBits)
             {
-                message =
-                    $"小数部 {fractionalBits} ビットでは分解能が " +
-                    $"{FormatMetres(Resolution(fractionalBits))} しかありません。" +
-                    "描画位置の量子化が見える可能性があります。";
+                message = OmniL10n.Tr(
+                    "With {0} fractional bits, the resolution is only {1}. Quantization of render positions " +
+                    "may become visible.",
+                    fractionalBits, FormatMetres(Resolution(fractionalBits)));
                 return LogicalPrecisionSeverity.Warning;
             }
 
-            message =
-                $"範囲 ±{FormatMetres(MaxMagnitude(totalBits, fractionalBits))} / " +
-                $"分解能 {FormatMetres(Resolution(fractionalBits))} / " +
-                $"回転分解能 {Resolution(totalBits - 2):G3} rad 相当";
+            message = OmniL10n.Tr(
+                "Range ±{0} / Resolution {1} / Rotation resolution ≈ {2} rad",
+                FormatMetres(MaxMagnitude(totalBits, fractionalBits)),
+                FormatMetres(Resolution(fractionalBits)),
+                Resolution(totalBits - 2).ToString("G3", System.Globalization.CultureInfo.InvariantCulture));
             return LogicalPrecisionSeverity.Valid;
         }
 
@@ -135,7 +138,7 @@ namespace Omni.Core
         {
             if (double.IsInfinity(value) || value == 0.0)
             {
-                return "表示範囲外";
+                return OmniL10n.Tr("Out of display range");
             }
 
             return $"{value:G4} m";

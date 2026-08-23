@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.Rendering;
 using UnityEngine;
@@ -85,18 +86,18 @@ namespace Omni.Editor.SceneViewOrtho
             }
             catch (Exception ex)
             {
-                Debug.LogWarning(
-                    "[Omni] Orthographicシーンプレビュー用シェーダーの生成中に例外が発生しました。" +
-                    $"ワープ後コピーの描画はスキップされます: {ex.Message}");
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[Omni] An exception occurred while generating the Orthographic scene preview " +
+                    "shader. The post-warp copy will not be rendered: {0}", ex.Message));
                 return null;
             }
 
             if (shader == null)
             {
-                Debug.LogWarning(
-                    "[Omni] Orthographicシーンプレビュー用シェーダーの生成に失敗しました" +
-                    "（ShaderUtil.CreateShaderAssetがnullを返しました）。ワープ後コピーの" +
-                    "描画はスキップされます。");
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[Omni] Failed to generate the Orthographic scene preview shader " +
+                    "(ShaderUtil.CreateShaderAsset returned null). The post-warp copy will not be " +
+                    "rendered."));
                 return null;
             }
 
@@ -115,9 +116,9 @@ namespace Omni.Editor.SceneViewOrtho
         private static void LogCompileErrors(Shader shader)
         {
             var sb = new StringBuilder();
-            sb.AppendLine(
-                "[Omni] Orthographicシーンプレビュー用シェーダーのコンパイルに失敗しました。" +
-                "ワープ後コピーの描画はスキップされます。");
+            sb.AppendLine(OmniL10n.Tr(
+                "[Omni] Failed to compile the Orthographic scene preview shader. The post-warp copy " +
+                "will not be rendered."));
 
             ShaderMessage[] messages = ShaderUtil.GetShaderMessages(shader);
             for (int i = 0; i < messages.Length; i++)

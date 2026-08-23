@@ -5,6 +5,7 @@ using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
+using Omni.Localization;
 using Omni;
 using UnityEditor;
 using UnityEditor.UIElements;
@@ -90,7 +91,7 @@ namespace Omni.Editor.Overlay
         {
             if (containerWindow is not SceneView sceneView)
             {
-                return new SelectableLabel("Omni Navigator: Scene View is unavailable.");
+                return new SelectableLabel(OmniL10n.Tr("Omni Navigator: Scene View is unavailable."));
             }
 
             return CreateContent(sceneView, () => sceneView.Repaint());
@@ -180,8 +181,9 @@ namespace Omni.Editor.Overlay
             var positionY = new DoubleField("Y") { name = LogicalCoordinateYFieldName };
             var positionZ = new DoubleField("Z") { name = LogicalCoordinateZFieldName };
             DoubleField[] positionFields = { positionX, positionY, positionZ };
-            string positionTooltip = "Scene ViewカメラのLogical座標です。\n" +
-                "値を入力してEnterを押すと、その位置へカメラを移動します。";
+            string positionTooltip = OmniL10n.Tr(
+                "The logical position of the Scene View camera.\n" +
+                "Enter a value and press Enter to move the camera to that position.");
             foreach (DoubleField field in positionFields)
             {
                 field.isDelayed = true;
@@ -193,8 +195,9 @@ namespace Omni.Editor.Overlay
             var rotationY = new FloatField("Y") { name = RotationYFieldName };
             var rotationZ = new FloatField("Z") { name = RotationZFieldName };
             FloatField[] rotationFields = { rotationX, rotationY, rotationZ };
-            string rotationTooltip = "Scene Viewカメラの向き（オイラー角、度）です。\n" +
-                "値を入力してEnterを押すと、位置を保ったまま向きを変えます。";
+            string rotationTooltip = OmniL10n.Tr(
+                "The orientation of the Scene View camera (Euler angles, in degrees).\n" +
+                "Enter a value and press Enter to change the orientation while keeping the position.");
             foreach (FloatField field in rotationFields)
             {
                 field.isDelayed = true;
@@ -203,13 +206,13 @@ namespace Omni.Editor.Overlay
             }
 
             var positionRow = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            positionRow.Add(new SelectableLabel("位置") { style = { minWidth = 30.0f } });
+            positionRow.Add(new SelectableLabel(OmniL10n.Tr("Position")) { style = { minWidth = 30.0f } });
             positionRow.Add(positionX);
             positionRow.Add(positionY);
             positionRow.Add(positionZ);
 
             var rotationRow = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            rotationRow.Add(new SelectableLabel("角度") { style = { minWidth = 30.0f } });
+            rotationRow.Add(new SelectableLabel(OmniL10n.Tr("Angle")) { style = { minWidth = 30.0f } });
             rotationRow.Add(rotationX);
             rotationRow.Add(rotationY);
             rotationRow.Add(rotationZ);
@@ -282,7 +285,9 @@ namespace Omni.Editor.Overlay
                 // 設計どおりの状態（実位置は正本のLogicalが保持し、標準の描画は正しく行えない）
                 // だが、注記なしでは矛盾に見えるため、Unity座標の行へ直接明示する。
                 bool pinned = !SceneViewLogicalViewportController.IsLogicalPositionRepresentable(sceneView);
-                string pinnedNote = pinned ? "  ⚠ ピン留め中（実位置はLogicalを参照）" : string.Empty;
+                string pinnedNote = pinned
+                    ? OmniL10n.Tr("  ⚠ Pinned (actual position is tracked via Logical)")
+                    : string.Empty;
                 unityLabel.text = $"Unity: ({unity.x:F2}, {unity.y:F2}, {unity.z:F2}){pinnedNote}";
                 originLabel.text = $"Origin: ({origin.x:F2}, {origin.y:F2}, {origin.z:F2})";
                 precisionLabel.text = BuildPrecisionWarning(sceneView);
@@ -314,12 +319,12 @@ namespace Omni.Editor.Overlay
                     sceneView, target, sceneView.rotation);
                 if (!moved)
                 {
-                    precisionLabel.text =
-                        "⚠ 位置を移動できませんでした（非有限な値、または論理座標の表現範囲を" +
-                        "超えています）。";
-                    Debug.LogWarning(
-                        $"[Omni] TryMoveLogicalCamera に失敗しました。" +
-                        $"target=({target.x:G6}, {target.y:G6}, {target.z:G6})");
+                    precisionLabel.text = OmniL10n.Tr(
+                        "⚠ Could not move the position (the value is non-finite, or outside the " +
+                        "representable range of logical coordinates).");
+                    Debug.LogWarning(OmniL10n.Tr(
+                        "[Omni] TryMoveLogicalCamera failed. target=({0:G6}, {1:G6}, {2:G6})",
+                        target.x, target.y, target.z));
                 }
 
                 EditorApplication.delayCall += Refresh;
@@ -345,10 +350,11 @@ namespace Omni.Editor.Overlay
 
                 if (!moved)
                 {
-                    precisionLabel.text =
-                        "⚠ 向きを変更できませんでした（非有限な値、または論理座標の表現範囲を" +
-                        "超えています）。";
-                    Debug.LogWarning($"[Omni] 回転変更でTryMoveLogicalCameraに失敗しました。euler={euler}");
+                    precisionLabel.text = OmniL10n.Tr(
+                        "⚠ Could not change the orientation (the value is non-finite, or outside the " +
+                        "representable range of logical coordinates).");
+                    Debug.LogWarning(OmniL10n.Tr(
+                        "[Omni] TryMoveLogicalCamera failed while changing rotation. euler={0}", euler));
                 }
 
                 EditorApplication.delayCall += Refresh;
@@ -429,13 +435,16 @@ namespace Omni.Editor.Overlay
             if (wantsLogicalViewport &&
                 RadialGlobalRenderSystem.TryGetLogicalViewportVeto(out string veto))
             {
-                return $"⚠ 高精度ビューポートが無効です（{veto}）。実座標圏（視点）の外は正しく描けません。";
+                return OmniL10n.Tr(
+                    "⚠ The high-precision viewport is disabled ({0}). Outside the real-space extent " +
+                    "(viewpoint), rendering will be incorrect.", veto);
             }
 
             if (!SceneViewLogicalViewportController.IsLogicalPositionRepresentable(sceneView))
             {
-                return "⚠ この位置はfloatで表現できません（実座標圏（視点）の外）。" +
-                    "対数(Radial) Scene Viewでのみ正しく表示されます。";
+                return OmniL10n.Tr(
+                    "⚠ This position cannot be represented as a float (outside the real-space extent " +
+                    "(viewpoint)). It is only rendered correctly in the logarithmic (Radial) Scene View.");
             }
 
             return string.Empty;
@@ -470,8 +479,9 @@ namespace Omni.Editor.Overlay
                     sceneView, out LogicalPosition3 eye) ||
                 !LogicalPosition3.TryDifference(focus, eye, out LogicalVector3 toFocus))
             {
-                return $"Nav: pivotまで {OmniLengthFormat.Format(sceneView.cameraDistance, false)} ｜ " +
-                    $"飛行速度 {speedText}";
+                return OmniL10n.Tr(
+                    "Nav: {0} to pivot ｜ flight speed {1}",
+                    OmniLengthFormat.Format(sceneView.cameraDistance, false), speedText);
             }
 
             double x = toFocus.X.ToDouble();
@@ -484,8 +494,9 @@ namespace Omni.Editor.Overlay
                 focusName = Selection.activeGameObject.name;
             }
 
-            return $"Nav: {focusName} 表面まで {OmniLengthFormat.Format(surfaceDistance, false)} ｜ " +
-                $"飛行速度 {speedText}";
+            return OmniL10n.Tr(
+                "Nav: {0} to {1}'s surface ｜ flight speed {2}",
+                OmniLengthFormat.Format(surfaceDistance, false), focusName, speedText);
         }
 
         /// <summary>
@@ -519,13 +530,15 @@ namespace Omni.Editor.Overlay
             }
 
             bool returnToOrigin = EditorUtility.DisplayDialog(
-                "標準(Unity) Scene Viewへ切り替え",
-                "現在の論理位置は標準モードの実座標圏（視点）（±" +
-                $"{OmniEditorSpatialBoundary.FloatLimit:G4}m）を超えています。\n" +
-                "このまま切り替えると、物理ピボットが原点へ固定されます。\n\n" +
-                "論理原点(0, 0, 0)へ戻りますか？",
-                "論理原点へ戻る",
-                "このまま切り替える");
+                OmniL10n.Tr("Switch to Standard (Unity) Scene View"),
+                OmniL10n.Tr(
+                    "The current logical position exceeds standard mode's real-space extent " +
+                    "(viewpoint) (±{0:G4}m).\n" +
+                    "Switching now will pin the physical pivot to the origin.\n\n" +
+                    "Return to the logical origin (0, 0, 0)?",
+                    OmniEditorSpatialBoundary.FloatLimit),
+                OmniL10n.Tr("Return to Logical Origin"),
+                OmniL10n.Tr("Switch Anyway"));
 
             if (returnToOrigin)
             {
@@ -556,13 +569,14 @@ namespace Omni.Editor.Overlay
             var warpCameraButton = new Button
             {
                 name = WarpCameraFieldName,
-                tooltip =
-                    "何を中心に対数ワープするかを選びます。\n\n" +
-                    "シーンビュー(標準) = このScene Viewカメラ自身が中心だが、ワープしない" +
-                    "（標準のUnity描画）。\n\n" +
-                    "シーンビュー(対数) = このScene Viewカメラ自身が中心で対数ワープする。\n\n" +
-                    "カメラ名 = そのカメラを中心にワープ。番号はゲームビューが実際に描画に使う" +
-                    "優先順位（depth降順）です。",
+                tooltip = OmniL10n.Tr(
+                    "Choose what the logarithmic warp is centered on.\n\n" +
+                    "Scene View (Standard) = centered on this Scene View camera itself, but does not " +
+                    "warp (standard Unity rendering).\n\n" +
+                    "Scene View (Radial) = centered on this Scene View camera itself and warps " +
+                    "logarithmically.\n\n" +
+                    "Camera name = warp centered on that camera. The number is the priority order " +
+                    "(descending depth) the Game View actually uses for rendering."),
                 style =
                 {
                     unityTextAlign = TextAnchor.MiddleLeft,
@@ -579,7 +593,7 @@ namespace Omni.Editor.Overlay
                     alignItems = Align.Center,
                 },
             };
-            var warpCameraLabel = new SelectableLabel("基準カメラ")
+            var warpCameraLabel = new SelectableLabel(OmniL10n.Tr("Reference Camera"))
             {
                 style =
                 {
@@ -602,45 +616,52 @@ namespace Omni.Editor.Overlay
                     fontSize = 10.0f,
                 },
             };
-            var showRadialDriverToggle = new Toggle("RadialCamera を表示")
+            var showRadialDriverToggle = new Toggle(OmniL10n.Tr("Show RadialCamera"))
             {
                 name = ShowRadialDriverToggleName,
-                tooltip = "基準カメラの RadialCamera を、その対象にロックされた " +
-                    "Property Editor ウィンドウで開閉します。Hierarchy の選択は変わりません。\n" +
-                    "ウィンドウを手で閉じると、このチェックも自動で外れます。",
+                tooltip = OmniL10n.Tr(
+                    "Opens or closes the reference camera's RadialCamera in a Property Editor " +
+                    "window locked to that target. The Hierarchy selection does not change.\n" +
+                    "Closing the window by hand also unchecks this automatically."),
             };
             var syncButton = new Button
             {
                 name = SyncToggleName,
-                text = "基準カメラに視点を合わせる",
-                tooltip = "Scene Viewの位置・向き・垂直画角を、押した瞬間だけ基準カメラへ\n" +
-                    "合わせます。合わせた後は通常どおり手動で操作できます\n" +
-                    "（持続的な同期にすると、手動オービットや角度入力欄からの回転設定が\n" +
-                    "毎フレーム上書きされて無言で戻ってしまうため、単発の操作にしています）。\n" +
-                    "基準カメラが分割画面の一部を使う場合、Scene Viewウィンドウとは\n" +
-                    "アスペクト比が異なるため、水平方向の見え方までは一致しません\n" +
-                    "（垂直方向が一致します）。基準カメラがOrthographicのときは\n" +
-                    "位置と向きだけを合わせ、画角は同期しません。",
+                text = OmniL10n.Tr("Align View to Reference Camera"),
+                tooltip = OmniL10n.Tr(
+                    "Aligns the Scene View's position, orientation, and vertical field of view to " +
+                    "the reference camera only at the moment you press this. After aligning, you can " +
+                    "keep operating manually as usual\n" +
+                    "(a persistent sync would silently overwrite manual orbit or angle-field rotation " +
+                    "input every frame, so this is a one-shot action instead).\n" +
+                    "If the reference camera uses part of a split screen, the aspect ratio differs from " +
+                    "the Scene View window, so the horizontal framing will not match exactly\n" +
+                    "(the vertical framing does match). When the reference camera is Orthographic, only " +
+                    "the position and orientation are aligned; the field of view is not synced."),
             };
 
             // ── Standard / Radial 比較表示 ──
-            var standardDisplayModeField = new EnumField("標準", state.StandardDisplayMode)
+            var standardDisplayModeField = new EnumField(OmniL10n.Tr("Standard"), state.StandardDisplayMode)
             {
                 name = StandardDisplayModeFieldName,
-                tooltip = "変換前（ワープを一切適用しない位置）の表示方式です。\n" +
-                    "None=非表示、Wireframe=ワイヤーフレーム、Shading=シェーディング済みプロキシメッシュ。"
+                tooltip = OmniL10n.Tr(
+                    "The display mode for the pre-transform position (before any warp is applied).\n" +
+                    "None=hidden, Wireframe=wireframe, Shading=shaded proxy mesh.")
             };
-            var radialDisplayModeField = new EnumField("対数", state.RadialDisplayMode)
+            var radialDisplayModeField = new EnumField(OmniL10n.Tr("Radial"), state.RadialDisplayMode)
             {
                 name = RadialDisplayModeFieldName,
-                tooltip = "変換後（実際にワープを適用した見た目）の表示方式です。\n" +
-                    "None=非表示、Wireframe=ワイヤーフレーム、Shading=シェーディング済みプロキシメッシュ。"
+                tooltip = OmniL10n.Tr(
+                    "The display mode for the post-transform appearance (with the warp actually applied).\n" +
+                    "None=hidden, Wireframe=wireframe, Shading=shaded proxy mesh.")
             };
-            var connectionWireToggle = new Toggle("ワープ接続線")
+            var connectionWireToggle = new Toggle(OmniL10n.Tr("Warp Connection Lines"))
             {
                 name = ConnectionWireToggleName,
                 value = state.ConnectionWireEnabled,
-                tooltip = "ONで、Standard側とRadial側の頂点同士を接続線で表示します。"
+                tooltip = OmniL10n.Tr(
+                    "When ON, draws connecting lines between corresponding vertices on the Standard " +
+                    "and Radial sides.")
             };
             var comparisonUnavailableLabel = new SelectableLabel
             {
@@ -666,7 +687,7 @@ namespace Omni.Editor.Overlay
 
                 warpCameraButton.text = index >= 0
                     ? warpCameraChoices[index]
-                    : $"{resolved.name}（一覧外）";
+                    : OmniL10n.Tr("{0} (not in list)", resolved.name);
             }
 
             void ShowWarpCameraMenu()
@@ -850,21 +871,24 @@ namespace Omni.Editor.Overlay
                 name = "omni-orthographic-root"
             };
 
-            var logGridToggle = new Toggle("対数グリッド")
+            var logGridToggle = new Toggle(OmniL10n.Tr("Logarithmic Grid"))
             {
                 name = OrthoLogGridToggleName,
                 value = state.OrthoLogGridEnabled,
-                tooltip = "画面中央50%を無歪みの矩形として、その外側を対数圧縮したグリッドを" +
-                    "表示します。ONの間、シーン内の全オブジェクトも同じ投影でワープ表示されます。"
+                tooltip = OmniL10n.Tr(
+                    "Displays a grid where the center 50% of the screen is an undistorted rectangle " +
+                    "and the outside is logarithmically compressed. While ON, every object in the " +
+                    "scene is also warped with the same projection.")
             };
             logGridToggle.RegisterValueChangedCallback(change =>
                 controller.SetOrthoLogGridEnabled(change.newValue));
 
-            var dataTypeField = new EnumField("データ型", state.OrthoLogGridDataType)
+            var dataTypeField = new EnumField(OmniL10n.Tr("Data Type"), state.OrthoLogGridDataType)
             {
                 name = OrthoLogGridDataTypeFieldName,
-                tooltip = "画面端が対応するデータ型の最大値・最小値です。\n" +
-                    "float = float.MaxValue、Logic = Omni.Core.LogicalScalarの最大値。"
+                tooltip = OmniL10n.Tr(
+                    "The minimum/maximum value of the data type the screen edge corresponds to.\n" +
+                    "float = float.MaxValue, Logic = the maximum value of Omni.Core.LogicalScalar.")
             };
             dataTypeField.RegisterValueChangedCallback(change =>
                 controller.SetOrthoLogGridDataType((OrthoLogGridDataType)change.newValue));
@@ -899,8 +923,8 @@ namespace Omni.Editor.Overlay
             {
                 if (priority == null)
                 {
-                    return "中心 = ゲームカメラ\n"
-                        + "⚠ 有効な Game カメラが見つかりません（描画は変わりません）";
+                    return OmniL10n.Tr("Center = Game Camera") + "\n"
+                        + OmniL10n.Tr("⚠ No valid Game camera was found (rendering is unchanged)");
                 }
 
                 bool hasEnabledDriver =
@@ -908,20 +932,21 @@ namespace Omni.Editor.Overlay
                     activeDriver.enabled;
                 if (!hasEnabledDriver)
                 {
-                    return $"中心 = {priority.name}（depth {priority.depth:G4}）\n"
-                        + "⚠ RadialCamera がありません（描画は変わりません）";
+                    return OmniL10n.Tr("Center = {0} (depth {1:G4})", priority.name, priority.depth) + "\n"
+                        + OmniL10n.Tr("⚠ No RadialCamera (rendering is unchanged)");
                 }
 
-                return $"中心 = {priority.name}（depth {priority.depth:G4}）\n"
+                return OmniL10n.Tr("Center = {0} (depth {1:G4})", priority.name, priority.depth) + "\n"
                     + FormatCurveLine(RadialSettings.FromDriver(activeDriver));
             }
 
             if (state != null && state.SceneViewMode == SceneViewWarpMode.Unity)
             {
-                return "中心 = このScene Viewカメラ\n標準描画（ワープなし）";
+                return OmniL10n.Tr("Center = this Scene View camera") + "\n"
+                    + OmniL10n.Tr("Standard rendering (no warp)");
             }
 
-            return "中心 = このScene Viewカメラ\n"
+            return OmniL10n.Tr("Center = this Scene View camera") + "\n"
                 + FormatCurveLine(LogicalWarpCameraSelection.ResolveSceneViewCurve(state));
         }
 
@@ -959,27 +984,31 @@ namespace Omni.Editor.Overlay
 
             if (LogicalWarpCameraSelection.Resolve(state) == null)
             {
-                return "⚠ 有効な RadialCamera を持つ基準カメラが見つからないため、比較表示は描画されません。";
+                return OmniL10n.Tr(
+                    "⚠ Comparison display is not rendered because no reference camera with a valid " +
+                    "RadialCamera was found.");
             }
 
             if (RadialGlobalRenderSystem.Targets.Count == 0 &&
                 RadialGlobalRenderSystem.TerrainTargets.Count == 0)
             {
-                return "⚠ このシーンに Radial マテリアルの対象がありません。" +
-                    "Omni Manager で放射マテリアルを適用してください。";
+                return OmniL10n.Tr(
+                    "⚠ This scene has no targets with a Radial material. Apply a radial material in " +
+                    "Omni Manager.");
             }
 
             if (LogicalLinearReferenceMeshRenderer.StatsValid &&
                 LogicalLinearReferenceMeshRenderer.CandidateCount == 0)
             {
-                return "比較対象が画面内にありません（すべて視錐台の外です）。";
+                return OmniL10n.Tr("No comparison targets are on screen (all are outside the view frustum).");
             }
 
             if (LogicalLinearReferenceMeshRenderer.StatsValid &&
                 LogicalLinearReferenceMeshRenderer.SkippedCount > 0)
             {
-                return $"負荷上限のため {LogicalLinearReferenceMeshRenderer.SkippedCount} 件を描画していません" +
-                    "（近いものから順に描いています）。";
+                return OmniL10n.Tr(
+                    "{0} items are not rendered due to the load limit (drawn nearest-first).",
+                    LogicalLinearReferenceMeshRenderer.SkippedCount);
             }
 
             return string.Empty;

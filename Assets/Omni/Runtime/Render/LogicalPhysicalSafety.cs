@@ -1,5 +1,6 @@
 using System;
 using Omni.Core;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -93,7 +94,7 @@ namespace Omni
                 !LogicalRenderPose.IsFinite(pose.Basis))
             {
                 return new LogicalPhysicalSafetyResult(
-                    false,"論理姿勢またはMesh Boundsが非有限です",double3.zero,double3.zero);
+                    false,OmniL10n.Tr("The logical pose or Mesh Bounds is not finite"),double3.zero,double3.zero);
             }
 
             double3 physicalCenter;
@@ -119,13 +120,13 @@ namespace Omni
             if(!math.all(math.isfinite(minimum))||!math.all(math.isfinite(maximum)))
             {
                 return new LogicalPhysicalSafetyResult(
-                    false,"変換後AABBが非有限です",minimum,maximum);
+                    false,OmniL10n.Tr("The transformed AABB is not finite"),minimum,maximum);
             }
 
             if(s_Mode==LogicalPhysicalSafetyMode.ForceProxy)
             {
                 return new LogicalPhysicalSafetyResult(
-                    false,"Omni Debugによりプロキシを強制しています",minimum,maximum);
+                    false,OmniL10n.Tr("The proxy is forced by Omni Debug"),minimum,maximum);
             }
 
             double limit=s_Limit;
@@ -134,11 +135,11 @@ namespace Omni
             string reason;
             if(safe)
             {
-                reason="全AABBが物理安全域内です";
+                reason=OmniL10n.Tr("The entire AABB is within the physical safety range");
             }
             else
             {
-                reason=$"全AABBが±{s_Limit:G9}mを越えています";
+                reason=OmniL10n.Tr("The entire AABB exceeds ±{0:G9}m",s_Limit);
             }
 
             return new LogicalPhysicalSafetyResult(safe,reason,minimum,maximum);

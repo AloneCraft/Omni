@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -49,7 +50,7 @@ namespace Omni.Editor.SceneViewNavigation
         private static bool s_Resolved;
         private static PropertyInfo s_CurrentInputVector;
         private static PropertyInfo s_Moving;
-        private static string s_Diagnostic="未解決";
+        private static string s_Diagnostic=OmniL10n.Tr("unresolved");
 
         /// <summary>Unityの移動入力を読み取れるかどうかです。</summary>
         internal static bool IsAvailable
@@ -106,7 +107,7 @@ namespace Omni.Editor.SceneViewNavigation
                 // Unity側の実装が変わって例外を投げるようになった場合は、以後読まない。
                 s_CurrentInputVector=null;
                 s_Moving=null;
-                s_Diagnostic="currentInputVectorの取得で例外が発生したため無効化しました";
+                s_Diagnostic=OmniL10n.Tr("Disabled because getting currentInputVector threw an exception");
             }
 
             return false;
@@ -154,7 +155,8 @@ namespace Omni.Editor.SceneViewNavigation
 
             if(type==null)
             {
-                s_Diagnostic=SimpleTypeName+"型が見つかりません（Unity標準の飛行に委ねます）";
+                s_Diagnostic=OmniL10n.Tr(
+                    "Type {0} was not found (deferring to Unity's standard flight).", SimpleTypeName);
                 return;
             }
 
@@ -164,11 +166,11 @@ namespace Omni.Editor.SceneViewNavigation
             if(s_CurrentInputVector==null||s_CurrentInputVector.PropertyType!=typeof(Vector3))
             {
                 s_CurrentInputVector=null;
-                s_Diagnostic=type.FullName+".currentInputVector(Vector3)が見つかりません";
+                s_Diagnostic=OmniL10n.Tr("{0}.currentInputVector(Vector3) was not found", type.FullName);
                 return;
             }
 
-            s_Diagnostic=type.FullName+"から読み取ります";
+            s_Diagnostic=OmniL10n.Tr("Reading from {0}", type.FullName);
         }
 
         /// <summary>

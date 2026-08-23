@@ -6,6 +6,7 @@ using Omni.Core;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -408,7 +409,7 @@ namespace Omni.Editor.SceneViewLogical
         private static void LogMoveLogicalCamera(
             SceneView sceneView, double3 requested, bool useVirtualViewport)
         {
-            string actualText = "取得失敗";
+            string actualText = OmniL10n.Tr("failed to retrieve");
             if (TryGetLogicalCameraPosition(sceneView, out LogicalPosition3 actual))
             {
                 actualText =
@@ -416,10 +417,11 @@ namespace Omni.Editor.SceneViewLogical
                     $"{actual.Value.Z.ToDouble():G6})";
             }
 
-            Debug.Log(
-                $"[Omni] TryMoveLogicalCamera: 要求=({requested.x:G6}, {requested.y:G6}, " +
-                $"{requested.z:G6})  読み直し={actualText}  useVirtualViewport={useVirtualViewport}  " +
-                $"cameraDistance={sceneView.cameraDistance:G6}  sceneView.pivot後={sceneView.pivot}");
+            Debug.Log(OmniL10n.Tr(
+                "[Omni] TryMoveLogicalCamera: requested=({0:G6}, {1:G6}, {2:G6})  reread={3}  " +
+                "useVirtualViewport={4}  cameraDistance={5:G6}  sceneView.pivot after={6}",
+                requested.x, requested.y, requested.z, actualText, useVirtualViewport,
+                sceneView.cameraDistance, sceneView.pivot));
         }
 
         /// <summary>指定Scene Viewの精度保証状態を返します。</summary>
@@ -978,22 +980,24 @@ namespace Omni.Editor.SceneViewLogical
             if (resolved)
             {
                 Vector3 cameraPosition = resolvedPivot + physicalCameraOffset;
-                resolvedText = $"成功(cameraPosition={cameraPosition})";
+                resolvedText = OmniL10n.Tr("succeeded(cameraPosition={0})", cameraPosition);
             }
             else
             {
-                resolvedText = "失敗（原点ピン留めへ）";
+                resolvedText = OmniL10n.Tr("failed (pinning to origin)");
             }
 
             Vector3 rotationEuler = sceneView.rotation.eulerAngles;
-            Debug.Log(
-                $"[Omni] Viewport再構築: |delta|={delta.magnitude:G6}  delta={delta}\n"+
-                $"  currentPivot={currentPivot}  lastUnityPivot={state.LastUnityPivot}\n"+
-                $"  useVirtualViewport={useVirtualViewport}  cameraDistance={sceneView.cameraDistance:G6}  "+
-                $"rotation={rotationEuler}\n"+
-                $"  LogicalPivot原点距離: 加算前={beforeDistance:G6}m → 加算後={afterDistance:G6}m\n"+
-                $"  physicalCameraOffset={physicalCameraOffset}  |offset|={physicalCameraOffset.magnitude:G6}\n"+
-                $"  TryResolveNativeGizmoPivot={resolvedText}");
+            Debug.Log(OmniL10n.Tr(
+                "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}\n" +
+                "  currentPivot={2}  lastUnityPivot={3}\n" +
+                "  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n" +
+                "  LogicalPivot distance from origin: before={7:G6}m → after={8:G6}m\n" +
+                "  physicalCameraOffset={9}  |offset|={10:G6}\n" +
+                "  TryResolveNativeGizmoPivot={11}",
+                delta.magnitude, delta, currentPivot, state.LastUnityPivot, useVirtualViewport,
+                sceneView.cameraDistance, rotationEuler, beforeDistance, afterDistance,
+                physicalCameraOffset, physicalCameraOffset.magnitude, resolvedText));
         }
 
         /// <summary>
@@ -2456,7 +2460,7 @@ namespace Omni.Editor.SceneViewLogical
             Handles.BeginGUI();
             GUI.Label(
                 new Rect(12f, 34f, 360f, 24f),
-                "Scene View: floatフォールバック（精度保証外）",
+                OmniL10n.Tr("Scene View: float fallback (precision not guaranteed)"),
                 EditorStyles.helpBox);
             Handles.EndGUI();
         }

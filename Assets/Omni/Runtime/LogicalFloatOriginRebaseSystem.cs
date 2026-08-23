@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Omni.Core;
 using Omni;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -335,14 +336,14 @@ namespace Omni
             // E1: アセットや切り離されたオブジェクト
             if (root == null || !root.scene.IsValid())
             {
-                skipReason = "シーンに属していません";
+                skipReason = OmniL10n.Tr("Does not belong to a scene");
                 return false;
             }
 
             // E2: エディタ用の足場（ギズモの補助オブジェクト等）
             if ((root.hideFlags & HideFlags.DontSave) != 0)
             {
-                skipReason = "HideFlags.DontSave（エディタ用の一時オブジェクト）";
+                skipReason = OmniL10n.Tr("HideFlags.DontSave (an editor-only temporary object)");
                 return false;
             }
 
@@ -350,7 +351,7 @@ namespace Omni
             // E3: Prefab Stage で編集中のオブジェクトには触らない
             if (UnityEditor.SceneManagement.PrefabStageUtility.GetPrefabStage(root) != null)
             {
-                skipReason = "Prefab Stage で編集中";
+                skipReason = OmniL10n.Tr("Being edited in Prefab Stage");
                 return false;
             }
 #endif
@@ -358,14 +359,14 @@ namespace Omni
             // E4: 明示的な opt-out
             if (root.TryGetComponent<LogicalFloatOriginIgnore>(out _))
             {
-                skipReason = $"{nameof(LogicalFloatOriginIgnore)} が付いています";
+                skipReason = OmniL10n.Tr("Has {0}", nameof(LogicalFloatOriginIgnore));
                 return false;
             }
 
             // E5: LogicalTransform は論理値から再導出するので、シフトすると二重に動く
             if (root.TryGetComponent<LogicalTransform>(out _))
             {
-                skipReason = $"{nameof(LogicalTransform)} が自力で再導出します";
+                skipReason = OmniL10n.Tr("{0} re-derives it on its own", nameof(LogicalTransform));
                 return false;
             }
 
@@ -373,7 +374,7 @@ namespace Omni
             if (root.TryGetComponent(out Canvas canvas) &&
                 canvas.renderMode != RenderMode.WorldSpace)
             {
-                skipReason = "画面空間の Canvas（ワールドに属さない）";
+                skipReason = OmniL10n.Tr("A screen-space Canvas (does not belong to the world)");
                 return false;
             }
 
@@ -458,12 +459,13 @@ namespace Omni
             if (!IsFinite(delta))
             {
                 Debug.LogError(
-                    "[Omni] Float Origin のシフト量がfloatの表現範囲を超えたため、" +
-                    "シーンルートのシフトを中止しました（シーンルートの破壊を防ぐため）。" +
-                    $"shift(logical)={shift}, 計算されたdelta={delta}。" +
-                    "1回のOriginジャンプが極端に大きい場合は、影響を受けたくないルートへ" +
-                    $"{nameof(LogicalFloatOriginIgnore)} を付けて除外するか、" +
-                    "段階的にOriginを近づけてから最終位置へ合わせてください。");
+                    OmniL10n.Tr(
+                        "[Omni] The Float Origin shift amount exceeded float's representable range, so " +
+                        "the scene root shift was aborted (to prevent destroying scene roots). " +
+                        "shift(logical)={0}, computed delta={1}. If a single Origin jump is this large, " +
+                        "either attach {2} to roots you don't want affected to exclude them, or bring the " +
+                        "Origin closer in stages before reaching the final position.",
+                        shift, delta, nameof(LogicalFloatOriginIgnore)));
                 return false;
             }
 
@@ -482,11 +484,13 @@ namespace Omni
                 if (!IsFinite(root.position + delta))
                 {
                     Debug.LogError(
-                        $"[Omni] '{root.name}' の位置がシフト後にfloatの表現範囲を超えるため、" +
-                        "シーンルート一括シフトを中止しました（シーンルートの破壊を防ぐため）。" +
-                        $"delta={delta}。1回のOriginジャンプが極端に大きい場合は、影響を受けたくない" +
-                        $"ルートへ{nameof(LogicalFloatOriginIgnore)}を付けて除外するか、段階的に" +
-                        "Originを近づけてから最終位置へ合わせてください。",
+                        OmniL10n.Tr(
+                            "[Omni] '{0}''s position would exceed float's representable range after the " +
+                            "shift, so the bulk scene root shift was aborted (to prevent destroying scene " +
+                            "roots). delta={1}. If a single Origin jump is this large, either attach {2} " +
+                            "to roots you don't want affected to exclude them, or bring the Origin closer " +
+                            "in stages before reaching the final position.",
+                            root.name, delta, nameof(LogicalFloatOriginIgnore)),
                         root);
                     return false;
                 }
@@ -592,10 +596,12 @@ namespace Omni
             LogicalFloatOrigin.Suspended = true;
 
             Debug.LogError(
-                $"[Omni] Float Origin の追従対象 '{focus.name}'（ルート: '{root.name}'）が" +
-                "シフト対象に含まれていないため、リベースを停止しました。" +
-                $"このまま続けると世界だけが動き続けて飛び去ります。理由: {reason}。" +
-                "追従対象をシフト対象のルート配下へ置くか、LogicalTransform を付けてください。",
+                OmniL10n.Tr(
+                    "[Omni] Float Origin's follow target '{0}' (root: '{1}') is not included in the " +
+                    "shift targets, so rebasing was stopped. Continuing as-is would make only the world " +
+                    "keep moving away. Reason: {2}. Place the follow target under a shift-target root, or " +
+                    "attach LogicalTransform.",
+                    focus.name, root.name, reason),
                 focus);
             return false;
         }

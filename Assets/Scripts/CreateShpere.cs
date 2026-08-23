@@ -1,5 +1,6 @@
 using Omni.Core;
 using Omni;
+using Omni.Localization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -41,13 +42,13 @@ public abstract class CreateSphere<TState>
     {
         if (root == null)
         {
-            reason = "RootのTransformがありません。";
+            reason = OmniL10n.Tr("The Root Transform is missing.");
             return false;
         }
 
         if (m_Prefab == null)
         {
-            reason = "Prefabが設定されていません。";
+            reason = OmniL10n.Tr("Prefab is not set.");
             return false;
         }
 
@@ -65,16 +66,16 @@ public abstract class CreateSphere<TState>
 
         if (!TryCreateInitialState(out TState state))
         {
-            reason = "Sphere列の初期値を作成できませんでした。";
+            reason = OmniL10n.Tr("Could not create the initial values for the Sphere row.");
             return false;
         }
 
         for (int index = 0; index < safeCount; index++)
         {
             Transform child = index < root.childCount ? root.GetChild(index) : CreateSphereChild(root);
-            if (!TryApplyState(child, in state, out string displayName))
+            if (!TryApplyState(child, in state, out string displayName, out string labelText))
             {
-                reason = $"{index}番目のSphereへ生成状態を適用できませんでした。";
+                reason = OmniL10n.Tr("Could not apply the generation state to Sphere #{0}.", index);
                 return false;
             }
 
@@ -89,7 +90,7 @@ public abstract class CreateSphere<TState>
                 renderer.sharedMaterial = ResolveRadialMaterialIfAvailable(material);
             }
 
-            EnsureLabel(child, displayName);
+            EnsureLabel(child, labelText);
 
             if (index + 1 < safeCount)
             {
@@ -97,7 +98,7 @@ public abstract class CreateSphere<TState>
                 // 次状態は別変数で受けてから更新します。
                 if (!TryAdvance(in state, out TState nextState))
                 {
-                    reason = $"{index + 1}番目のSphereの生成値が表現範囲を超えました。";
+                    reason = OmniL10n.Tr("Sphere #{0}'s generated value exceeded the representable range.", index + 1);
                     return false;
                 }
 
@@ -119,8 +120,13 @@ public abstract class CreateSphere<TState>
     /// <summary>最初のSphereの生成状態を作成します。</summary>
     protected abstract bool TryCreateInitialState(out TState state);
 
-    /// <summary>現在の生成状態をSphereへ設定し、Hierarchy表示名を返します。</summary>
-    protected abstract bool TryApplyState(Transform child, in TState state, out string displayName);
+    /// <summary>
+    /// 現在の生成状態をSphereへ設定し、Hierarchy表示名(<paramref name="displayName"/>)と
+    /// 3Dラベル文字列(<paramref name="labelText"/>)を返します。前者は識別用、後者は表示用で、
+    /// 互いに文字列パースで導出しないよう別々に組み立てます。
+    /// </summary>
+    protected abstract bool TryApplyState(
+        Transform child, in TState state, out string displayName, out string labelText);
 
     /// <summary>次のSphere用の直径・中心距離を計算します。</summary>
     protected abstract bool TryAdvance(in TState state, out TState nextState);
@@ -214,7 +220,7 @@ public abstract class CreateSphere<TState>
     /// <c>_ZTestMode</c> を <c>Always</c> にすることで実現しており、これもPrefab側の設定です。
     /// </para>
     /// </remarks>
-    private void EnsureLabel(Transform sphere, string displayName)
+    private void EnsureLabel(Transform sphere, string labelText)
     {
         TextMeshPro label = sphere.GetComponentInChildren<TextMeshPro>(true);
         if (label == null)
@@ -248,10 +254,7 @@ public abstract class CreateSphere<TState>
             RadialGlobalRenderSystem.SetRigidAnchorWarp(labelRenderer, true);
         }
 
-        // カンマ区切りの表示名（"直径Xm,距離Ym"）から漢字を除いて2行に割ります。
-        // Hierarchy上の名前(displayName、child.name)には漢字を残したまま、
-        // 3Dラベルの表示だけを簡略化します。
-        label.text = displayName.Replace("直径", string.Empty).Replace("距離", string.Empty).Replace(",", "\n");
+        label.text = labelText;
 
         // TextMeshPro は通常「次にカメラが描画する直前」にジオメトリを生成しますが、
         // Editor の編集中(Play していない状態)ではその契機が保証されません。生成直後に

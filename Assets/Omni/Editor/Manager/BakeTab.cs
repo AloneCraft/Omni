@@ -1,4 +1,5 @@
 using Omni.Bake;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -10,7 +11,7 @@ namespace Omni.Editor.Manager
     /// </summary>
     public sealed class BakeTab : IOmniManagerTab
     {
-        public string DisplayName => "ベイク";
+        public string DisplayName => OmniL10n.Tr("Bake");
 
         private EditorWindow m_HostWindow;
         private Vector2 m_LogScrollPos;
@@ -34,14 +35,24 @@ namespace Omni.Editor.Manager
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                if (GUILayout.Button("現在のシーンをベイク", EditorStyles.toolbarButton, GUILayout.Width(140f)))
+                string bakeActiveLabel = OmniL10n.Tr("Bake Active Scene");
+                if (GUILayout.Button(bakeActiveLabel, EditorStyles.toolbarButton,
+                        GUILayout.Width(ToolbarButtonWidth(bakeActiveLabel))))
                     BakeActiveScene();
 
-                if (GUILayout.Button("ロード済み全シーンをベイク", EditorStyles.toolbarButton, GUILayout.Width(170f)))
+                string bakeAllLabel = OmniL10n.Tr("Bake All Loaded Scenes");
+                if (GUILayout.Button(bakeAllLabel, EditorStyles.toolbarButton,
+                        GUILayout.Width(ToolbarButtonWidth(bakeAllLabel))))
                     BakeAllLoadedScenes();
 
                 GUILayout.FlexibleSpace();
             }
+        }
+
+        private static float ToolbarButtonWidth(string label)
+        {
+            float width = EditorStyles.toolbarButton.CalcSize(new GUIContent(label)).x;
+            return Mathf.Max(40f, width + 8f);
         }
 
         private void BakeActiveScene()
@@ -49,28 +60,30 @@ namespace Omni.Editor.Manager
             Scene scene = SceneManager.GetActiveScene();
             RadialBakeData data = RadialBaker.BakeScene(scene);
             AppendLog(data != null
-                ? $"ベイク完了: {scene.name} → {AssetDatabase.GetAssetPath(data)}"
-                : $"ベイク失敗: {scene.name}（有効な RadialCamera が見つかりません）");
+                ? OmniL10n.Tr("Bake complete: {0} → {1}", scene.name, AssetDatabase.GetAssetPath(data))
+                : OmniL10n.Tr("Bake failed: {0} (no valid RadialCamera found)", scene.name));
             Refresh();
         }
 
         private void BakeAllLoadedScenes()
         {
             int count = RadialBaker.BakeAllLoadedScenes();
-            AppendLog($"{count} シーンをベイクしました（ロード済みのみ。未ロードのシーンは対象外）。");
+            AppendLog(OmniL10n.Tr(
+                "Baked {0} scene(s) (loaded scenes only; unloaded scenes are excluded).", count));
             Refresh();
         }
 
         private void DrawActiveSceneStatus()
         {
-            EditorGUILayout.LabelField("現在のシーン", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(OmniL10n.Tr("Active Scene"), EditorStyles.boldLabel);
 
             Scene scene = SceneManager.GetActiveScene();
             RadialBakeBinding binding = FindBinding(scene);
 
             if (binding == null || binding.Data == null)
             {
-                EditorGUILayout.HelpBox($"「{scene.name}」はまだベイクされていません。", MessageType.Info);
+                EditorGUILayout.HelpBox(
+                    OmniL10n.Tr("\"{0}\" has not been baked yet.", scene.name), MessageType.Info);
                 return;
             }
 
@@ -89,18 +102,22 @@ namespace Omni.Editor.Manager
                 maxBoxProjectionError = Mathf.Max(maxBoxProjectionError, entry.BoxProjectionError);
             }
 
-            EditorGUILayout.LabelField($"対象Renderer数: {data.Entries.Length}" +
-                $"（NearField: {near} / MidField: {mid} / FarField: {far}）");
-            EditorGUILayout.LabelField($"遠景グループ数: {data.Groups.Length}（グループ化済み: {grouped}件）");
+            EditorGUILayout.LabelField(OmniL10n.Tr(
+                "Target Renderer count: {0} (NearField: {1} / MidField: {2} / FarField: {3})",
+                data.Entries.Length, near, mid, far));
+            EditorGUILayout.LabelField(OmniL10n.Tr(
+                "Far-field group count: {0} (grouped: {1})", data.Groups.Length, grouped));
             EditorGUILayout.LabelField(
-                "反射プローブ誤差の最大見積り（診断用。PBRライティングとは独立した推定値）: " +
-                $"{maxBoxProjectionError:G4}");
-            EditorGUILayout.LabelField($"ベイク時のワープ設定: {data.BakedSettings}");
+                OmniL10n.Tr(
+                    "Max estimated reflection probe error (diagnostic; independent of PBR lighting): {0:G4}",
+                    maxBoxProjectionError));
+            EditorGUILayout.LabelField(OmniL10n.Tr("Warp settings at bake time: {0}", data.BakedSettings));
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("アセット", AssetDatabase.GetAssetPath(data));
-                if (GUILayout.Button("選択", GUILayout.Width(50f)))
+                EditorGUILayout.LabelField(OmniL10n.Tr("Asset"), AssetDatabase.GetAssetPath(data));
+                string selectLabel = OmniL10n.Tr("Select");
+                if (GUILayout.Button(selectLabel, GUILayout.Width(ToolbarButtonWidth(selectLabel))))
                     EditorGUIUtility.PingObject(data);
             }
         }
@@ -119,14 +136,16 @@ namespace Omni.Editor.Manager
         private void DrawLog()
         {
             if (string.IsNullOrEmpty(m_Log)) return;
-            EditorGUILayout.LabelField("ログ", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(OmniL10n.Tr("Log"), EditorStyles.boldLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
                 m_LogScrollPos = EditorGUILayout.BeginScrollView(
                     m_LogScrollPos, GUI.skin.box, GUILayout.Height(80f));
                 EditorGUILayout.LabelField(m_Log, EditorStyles.wordWrappedLabel);
                 EditorGUILayout.EndScrollView();
-                if (GUILayout.Button("クリア", GUILayout.Width(50f), GUILayout.Height(80f)))
+                string clearLabel = OmniL10n.Tr("Clear");
+                if (GUILayout.Button(clearLabel,
+                        GUILayout.Width(ToolbarButtonWidth(clearLabel)), GUILayout.Height(80f)))
                     m_Log = "";
             }
         }

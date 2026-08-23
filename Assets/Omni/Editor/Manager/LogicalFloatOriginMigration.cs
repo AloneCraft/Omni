@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using Omni;
+using Omni.Localization;
 using Unity.Cinemachine;
 using Unity.Mathematics;
 using UnityEditor;
@@ -44,16 +45,18 @@ namespace Omni.Editor.Manager
 
             if (relevant.Count == 0)
             {
-                Debug.Log("[Omni] Logical Float Origin: 移行が必要な構成は見つかりませんでした。");
+                Debug.Log(OmniL10n.Tr(
+                    "[Omni] Logical Float Origin: No configuration requiring migration was found."));
                 EditorUtility.DisplayDialog(
                     "Logical Float Origin Migration",
-                    "移行が必要な構成は見つかりませんでした。",
+                    OmniL10n.Tr("No configuration requiring migration was found."),
                     "OK");
                 return;
             }
 
             var sb = new StringBuilder();
-            sb.AppendLine($"[Omni] Logical Float Origin: {relevant.Count}件の関連する問題が見つかりました。");
+            sb.AppendLine(OmniL10n.Tr(
+                "[Omni] Logical Float Origin: Found {0} related issue(s).", relevant.Count));
             foreach (OmniIssue issue in relevant)
             {
                 sb.AppendLine($"  [{issue.SeverityLabel}] {issue.Description} → {issue.RecommendedFix}");
@@ -62,8 +65,10 @@ namespace Omni.Editor.Manager
             Debug.LogWarning(sb.ToString());
             EditorUtility.DisplayDialog(
                 "Logical Float Origin Migration",
-                $"{relevant.Count}件の問題が見つかりました。詳細はコンソールを確認してください。\n" +
-                "Tools > Omni > Migrate Logical Float Origin で移行できます。",
+                OmniL10n.Tr(
+                    "Found {0} issue(s). See the Console for details.\n" +
+                    "You can migrate with Tools > Omni > Migrate Logical Float Origin.",
+                    relevant.Count),
                 "OK");
         }
 
@@ -75,15 +80,17 @@ namespace Omni.Editor.Manager
             {
                 EditorUtility.DisplayDialog(
                     "Logical Float Origin Migration",
-                    "Camera と CinemachineBrain を一意に持つ GameObject が見つかりませんでした" +
-                    "（0個または複数）。実カメラを一意に決められないため、移行を中止しました。" +
-                    "手動でカメラ構成を整理してから再実行してください。",
+                    OmniL10n.Tr(
+                        "Could not find a GameObject with exactly one Camera and CinemachineBrain " +
+                        "(found zero or multiple). Migration was aborted because the real camera " +
+                        "cannot be determined uniquely. Please clean up the camera configuration " +
+                        "manually and run again."),
                     "OK");
                 return;
             }
 
             int undoGroup = Undo.GetCurrentGroup();
-            Undo.SetCurrentGroupName("Omni: Logical Float Origin 移行");
+            Undo.SetCurrentGroupName(OmniL10n.Tr("Omni: Logical Float Origin Migration"));
 
             int removedLogicalCameras = RemoveAllLogicalCameras();
             int strippedLogicalTransforms = StripLogicalTransformFromCameras();
@@ -106,15 +113,16 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            Debug.Log(
-                "[Omni] Logical Float Origin 移行が完了しました。" +
-                $"LogicalCamera除去: {removedLogicalCameras}件、" +
-                $"カメラからのLogicalTransform除去: {strippedLogicalTransforms}件、" +
-                $"Focus所有者('{owner.name}')からIgnore除去: {removedIgnoreFromOwner}、" +
-                $"Focus統合: {movedFocus}、RadialCamera統合: {movedRadialCamera}、" +
-                $"空になった参照オブジェクトの削除: {deletedEmptyObjects}件。" +
-                "変更内容をHierarchyで確認し、問題なければシーンを保存してください" +
-                "（このツールはシーンを自動保存しません）。");
+            Debug.Log(OmniL10n.Tr(
+                "[Omni] Logical Float Origin migration complete. " +
+                "LogicalCamera removed: {0}, LogicalTransform removed from cameras: {1}, " +
+                "Ignore removed from Focus owner ('{2}'): {3}, " +
+                "Focus consolidated: {4}, RadialCamera consolidated: {5}, " +
+                "empty reference objects deleted: {6}. " +
+                "Review the changes in the Hierarchy and save the scene if everything looks correct " +
+                "(this tool does not save the scene automatically).",
+                removedLogicalCameras, strippedLogicalTransforms, owner.name, removedIgnoreFromOwner,
+                movedFocus, movedRadialCamera, deletedEmptyObjects));
         }
 
         /// <summary>
@@ -177,9 +185,11 @@ namespace Omni.Editor.Manager
                 if (math.any(lt.LogicalLocalPosition != double3.zero))
                 {
                     Debug.LogWarning(
-                        $"[Omni] '{go.name}' の LogicalTransform は論理値が(0,0,0)ではありませんでした" +
-                        $"（{lt.LogicalLocalPosition}）。移行後はカメラの実Unity位置がそのまま使われるため、" +
-                        "この論理値は失われます。",
+                        OmniL10n.Tr(
+                            "[Omni] '{0}'s LogicalTransform had a non-(0,0,0) logical value ({1}). " +
+                            "After migration the camera's real Unity position is used as-is, so this " +
+                            "logical value will be lost.",
+                            go.name, lt.LogicalLocalPosition),
                         go);
                 }
 
@@ -239,7 +249,8 @@ namespace Omni.Editor.Manager
                 if (focus == null || focus.gameObject == owner) continue;
 
                 Debug.LogWarning(
-                    $"[Omni] 重複した FloatOriginFocus を '{focus.gameObject.name}' から削除しました。",
+                    OmniL10n.Tr(
+                        "[Omni] Removed a duplicate FloatOriginFocus from '{0}'.", focus.gameObject.name),
                     focus.gameObject);
                 moveSources.Add(focus.gameObject);
                 Undo.DestroyObjectImmediate(focus);
@@ -309,7 +320,7 @@ namespace Omni.Editor.Manager
                     continue;
                 }
 
-                Debug.Log($"[Omni] 空になった参照用オブジェクト '{go.name}' を削除しました。", go);
+                Debug.Log(OmniL10n.Tr("[Omni] Deleted the now-empty reference object '{0}'.", go.name), go);
                 Undo.DestroyObjectImmediate(go);
                 deleted++;
             }

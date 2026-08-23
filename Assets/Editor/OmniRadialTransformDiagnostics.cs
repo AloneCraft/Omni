@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using Omni;
 using Omni.Core;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -25,8 +26,8 @@ using UnityEngine;
 /// </remarks>
 public static class OmniRadialTransformDiagnostics
 {
-    private const string MenuPath = "Omni/Debug/選択中Rendererのワープ状態をダンプ";
-    private const string Missing = "<なし>";
+    private const string MenuPath = "Omni/Debug/Dump Warp State of Selected Renderer(s)";
+    private static string Missing => OmniL10n.Tr("<none>");
 
     [MenuItem(MenuPath)]
     private static void Dump()
@@ -34,12 +35,12 @@ public static class OmniRadialTransformDiagnostics
         GameObject[] selection = Selection.gameObjects;
         if (selection.Length == 0)
         {
-            Debug.LogWarning("[OmniDiag] Rendererを含むGameObjectを1つ以上選択してから実行してください。");
+            Debug.LogWarning(OmniL10n.Tr("[OmniDiag] Select one or more GameObjects with a Renderer before running this."));
             return;
         }
 
         var report = new StringBuilder();
-        report.AppendLine("=== [OmniDiag] Radialワープ状態ダンプ 開始 ===");
+        report.AppendLine(OmniL10n.Tr("=== [OmniDiag] Radial warp state dump: start ==="));
         DumpEnvironment(report);
 
         for (int i = 0; i < selection.Length; i++)
@@ -47,14 +48,14 @@ public static class OmniRadialTransformDiagnostics
             var renderer = selection[i].GetComponent<Renderer>();
             if (renderer == null)
             {
-                report.AppendLine($"[Skip] '{selection[i].name}' にRendererコンポーネントがありません。");
+                report.AppendLine(OmniL10n.Tr("[Skip] '{0}' has no Renderer component.", selection[i].name));
                 continue;
             }
 
             DumpRenderer(report, renderer);
         }
 
-        report.AppendLine("=== [OmniDiag] Radialワープ状態ダンプ 終了 ===");
+        report.AppendLine(OmniL10n.Tr("=== [OmniDiag] Radial warp state dump: end ==="));
         Debug.Log(report.ToString());
     }
 
@@ -68,7 +69,7 @@ public static class OmniRadialTransformDiagnostics
         SceneView sceneView = SceneView.lastActiveSceneView;
         if (sceneView == null || sceneView.camera == null)
         {
-            report.AppendLine("[Env] アクティブなSceneViewカメラが見つかりません。");
+            report.AppendLine(OmniL10n.Tr("[Env] No active SceneView camera was found."));
             return;
         }
 
@@ -82,9 +83,9 @@ public static class OmniRadialTransformDiagnostics
         report.AppendLine(
             $"[Env] RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport()=" +
             $"{RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport()}");
-        report.AppendLine(
-            $"[Env] Targets総数={RadialGlobalRenderSystem.Targets.Count} " +
-            $"TerrainTargets総数={RadialGlobalRenderSystem.TerrainTargets.Count}");
+        report.AppendLine(OmniL10n.Tr(
+            "[Env] Targets total={0} TerrainTargets total={1}",
+            RadialGlobalRenderSystem.Targets.Count, RadialGlobalRenderSystem.TerrainTargets.Count));
     }
 
     private static void DumpRenderer(StringBuilder report, Renderer renderer)
@@ -100,16 +101,16 @@ public static class OmniRadialTransformDiagnostics
             $"isVisible={renderer.isVisible} enabled={renderer.enabled} bounds={renderer.bounds}");
 
         var logicalTransform = t.GetComponentInParent<LogicalTransform>(true);
-        report.AppendLine(
-            $"[{name}] LogicalTransform配下={logicalTransform != null} " +
-            $"owner={(logicalTransform != null ? GetPath(logicalTransform.transform) : Missing)}");
+        report.AppendLine(OmniL10n.Tr(
+            "[{0}] under LogicalTransform={1} owner={2}",
+            name, logicalTransform != null, logicalTransform != null ? GetPath(logicalTransform.transform) : Missing));
         if (logicalTransform != null)
         {
             bool worldOk = logicalTransform.TryGetWorldLogicalAffine(
                 out LogicalPosition3 worldPos, out LogicalMatrix3x3 _);
-            report.AppendLine(
-                $"[{name}] LogicalTransform.TryGetWorldLogicalAffine 成功={worldOk} " +
-                $"worldPos={(worldOk ? DescribeLogicalPosition(worldPos) : Missing)}");
+            report.AppendLine(OmniL10n.Tr(
+                "[{0}] LogicalTransform.TryGetWorldLogicalAffine succeeded={1} worldPos={2}",
+                name, worldOk, worldOk ? DescribeLogicalPosition(worldPos) : Missing));
         }
 
         Material mat = renderer.sharedMaterial;
@@ -128,10 +129,9 @@ public static class OmniRadialTransformDiagnostics
             }
         }
 
-        report.AppendLine(
-            $"[{name}] s_Targetsに含まれる={inTargets} " +
-            $"IsWarpExcluded={RadialGlobalRenderSystem.IsWarpExcluded(renderer)} " +
-            $"IsRigidAnchorWarp={RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer)}");
+        report.AppendLine(OmniL10n.Tr(
+            "[{0}] contained in s_Targets={1} IsWarpExcluded={2} IsRigidAnchorWarp={3}",
+            name, inTargets, RadialGlobalRenderSystem.IsWarpExcluded(renderer), RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer)));
 
         var block = new MaterialPropertyBlock();
         renderer.GetPropertyBlock(block);
@@ -176,15 +176,16 @@ public static class OmniRadialTransformDiagnostics
         SceneView sceneView = SceneView.lastActiveSceneView;
         if (sceneView == null || sceneView.camera == null)
         {
-            report.AppendLine($"[{renderer.name}] SceneViewカメラが無いためTryCreate再現をスキップします。");
+            report.AppendLine(OmniL10n.Tr(
+                "[{0}] Skipping the TryCreate replay because there is no SceneView camera.", renderer.name));
             return;
         }
 
         Transform radialCenter = sceneView.camera.transform;
         bool created = Omni.RadialTransform.TryCreate(
             radialCenter, target, out Omni.RadialTransform result);
-        report.AppendLine(
-            $"[{renderer.name}] RadialTransform.TryCreate(SceneViewCamera基準) 成功={created}");
+        report.AppendLine(OmniL10n.Tr(
+            "[{0}] RadialTransform.TryCreate(relative to SceneViewCamera) succeeded={1}", renderer.name, created));
         if (created)
         {
             report.AppendLine(
@@ -200,9 +201,9 @@ public static class OmniRadialTransformDiagnostics
             "TryResolveFloatOriginCenter", BindingFlags.NonPublic | BindingFlags.Static);
         if (resolveAnchor == null || resolveFloatOriginCenter == null)
         {
-            report.AppendLine(
-                $"[{renderer.name}] 内部メソッドをリフレクションで取得できませんでした" +
-                "（RadialTransformのシグネチャが変わった可能性があります）。");
+            report.AppendLine(OmniL10n.Tr(
+                "[{0}] Could not get the internal methods via reflection " +
+                "(RadialTransform's signature may have changed).", renderer.name));
             return;
         }
 
@@ -211,19 +212,20 @@ public static class OmniRadialTransformDiagnostics
         bool floatOriginResolved = (bool)resolveFloatOriginCenter.Invoke(
             null, new object[] { radialCenter.position, null });
 
-        report.AppendLine(
-            $"[{renderer.name}]   ①target側TryResolveLogicalAnchor={targetResolved} " +
-            $"①center側TryResolveLogicalAnchor={centerResolved} " +
-            $"②TryResolveFloatOriginCenter={floatOriginResolved}");
+        report.AppendLine(OmniL10n.Tr(
+            "[{0}]   ①target-side TryResolveLogicalAnchor={1} " +
+            "①center-side TryResolveLogicalAnchor={2} " +
+            "②TryResolveFloatOriginCenter={3}",
+            renderer.name, targetResolved, centerResolved, floatOriginResolved));
 
         string branch = !targetResolved
-            ? "③floatフォールバック（targetがLogicalTransformを解決できない）"
+            ? OmniL10n.Tr("③float fallback (target could not resolve a LogicalTransform)")
             : targetResolved && centerResolved
-                ? "①LogicalAnchor同士（center側もLogicalTransformを解決できた）"
+                ? OmniL10n.Tr("①LogicalAnchor-to-LogicalAnchor (the center side also resolved a LogicalTransform)")
                 : targetResolved && floatOriginResolved
-                    ? "②FloatOrigin中心（centerはLogicalTransformを持たないため代用）"
-                    : "③floatフォールバック（①②とも失敗し、TransformObjectToWorld基準へ落ちる）";
-        report.AppendLine($"[{renderer.name}]   → 推定経路: {branch}");
+                    ? OmniL10n.Tr("②FloatOrigin center (center has no LogicalTransform, used as a substitute)")
+                    : OmniL10n.Tr("③float fallback (both ① and ② failed, falling back to TransformObjectToWorld)");
+        report.AppendLine(OmniL10n.Tr("[{0}]   → Estimated path: {1}", renderer.name, branch));
     }
 
     private static string DescribeLogicalPosition(in LogicalPosition3 position)
@@ -236,7 +238,7 @@ public static class OmniRadialTransformDiagnostics
     {
         if (!block.HasFloat(property))
         {
-            return "<未設定>";
+            return OmniL10n.Tr("<not set>");
         }
         return block.GetFloat(property).ToString("R");
     }
@@ -245,7 +247,7 @@ public static class OmniRadialTransformDiagnostics
     {
         if (!block.HasVector(property))
         {
-            return "<未設定>";
+            return OmniL10n.Tr("<not set>");
         }
         return block.GetVector(property).ToString("G6");
     }

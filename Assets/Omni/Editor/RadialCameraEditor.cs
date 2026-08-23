@@ -1,6 +1,7 @@
 using System;
 using Omni;
 using Omni.Core;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -38,46 +39,51 @@ namespace Omni.Editor
         private SerializedProperty m_FarClip;
         private SerializedProperty m_AutoRadialScale;
 
-        private static readonly GUIContent k_Mode = new GUIContent(
+        // GUIContentはTr()結果を含むためstatic readonlyにせず、参照のたびに組み立てる
+        // プロパティにする（固定キャッシュすると言語切替に追随しない）。
+        private static GUIContent k_Mode => OmniL10n.TrContent(
             "Mode",
-            "距離を描画空間へ変換する方式を選択します。");
+            "Selects how distance is converted into render space.");
 
-        private static readonly GUIContent k_OctaveStep = new GUIContent(
+        private static GUIContent k_OctaveStep => OmniL10n.TrContent(
             "Octave Step (S)",
-            "論理距離が2倍になるごとに、描画空間上で追加される距離です。" +
-            "大きいほど遠景の圧縮が弱く、小さいほど強くなります。");
+            "The distance added in render space each time the logical distance doubles. Larger " +
+            "values compress distant scenery less; smaller values compress it more.");
 
-        private static readonly GUIContent k_LinearRadius = new GUIContent(
+        private static GUIContent k_LinearRadius => OmniL10n.TrContent(
             "Linear Radius (R)",
-            "通常の線形距離として描画する半径です。この距離を超えると対数圧縮が始まります。");
+            "The radius rendered as ordinary linear distance. Logarithmic compression begins beyond this distance.");
 
-        private static readonly GUIContent k_AutoRadialScale = new GUIContent(
+        private static GUIContent k_AutoRadialScale => OmniL10n.TrContent(
             "Auto Radial Scale",
-            "Linear RadiusからOctave Stepを自動計算し、線形領域と対数領域を滑らかにつなぎます。");
+            "Automatically computes Octave Step from Linear Radius, smoothly joining the linear and " +
+            "logarithmic regions.");
 
         /// <summary>
         /// Omni Settingsオーバーレイの「Clipping Planes（論理）」UIと文言を共有します。
         /// 同じ概念（論理Near/Far）に別の説明文を書かないため、可視性をinternalへ上げています。
         /// </summary>
-        internal static readonly GUIContent k_ClippingPlanes = new GUIContent(
+        internal static GUIContent k_ClippingPlanes => OmniL10n.TrContent(
             "Clipping Planes",
-            "描く論理距離の範囲です。単位は論理メートルで、Camera の Clipping Planes（描画空間）とは別物です。");
+            "The range of logical distance that is rendered. The unit is logical meters; this is " +
+            "separate from the Camera's Clipping Planes (render space).");
 
-        internal static readonly GUIContent k_NearClip = new GUIContent(
+        internal static GUIContent k_NearClip => OmniL10n.TrContent(
             "Near",
-            "Camera の Near Clip 面が表す論理距離です。小さいほど近傍が拡大されます" +
-            "（View Scale M = Camera の Near Clip Plane ÷ この値）。");
+            "The logical distance represented by the Camera's Near Clip plane. Smaller values " +
+            "magnify nearby objects more (View Scale M = Camera's Near Clip Plane ÷ this value).");
 
-        internal static readonly GUIContent k_FarClip = new GUIContent(
+        internal static GUIContent k_FarClip => OmniL10n.TrContent(
             "Far",
-            "描画する論理距離の上限です。ここより遠い対象はカリングされます。" +
-            "対数圧縮は無限遠を有限の描画距離へ畳むため、上限を置かないと" +
-            "「どこまで見えるか」が誰も指定していない内部値で決まってしまいます。");
+            "The upper bound of the logical distance that is rendered. Targets beyond this are " +
+            "culled. Because logarithmic compression folds infinity into a finite render distance, " +
+            "without an upper bound \"how far can you see\" would be decided by an internal value " +
+            "nobody specified.");
 
-        private static readonly GUIContent k_DerivedOctaveStep = new GUIContent(
-            "Octave Step (S) — 導出値",
-            "Auto Radial Scale が有効なので S = R × ln2 で導出されています。" +
-            "直接指定したい場合は Auto Radial Scale を外してください。");
+        private static GUIContent k_DerivedOctaveStep => OmniL10n.TrContent(
+            "Octave Step (S) — Derived",
+            "Auto Radial Scale is enabled, so this is derived as S = R × ln2. To specify it directly, " +
+            "turn off Auto Radial Scale.");
 
         private void OnEnable()
         {
@@ -104,7 +110,7 @@ namespace Omni.Editor
                 // モードが混在していると「どれが有効か」を一意に決められません。
                 // 隠すと編集不能に見えるので、この場合だけ全部出します。
                 EditorGUILayout.HelpBox(
-                    "選択中のオブジェクトでモードが異なります。全項目を表示しています。",
+                    OmniL10n.Tr("The selected objects have different modes. Showing all fields."),
                     MessageType.None);
                 DrawAllFields();
             }
@@ -126,23 +132,25 @@ namespace Omni.Editor
         {
             string text = mode switch
             {
-                RadialMode.ThresholdLinearLog =>
-                    "Linear Radius以内は通常の線形距離で描画し、それより遠い距離だけを対数圧縮します。\n\n" +
+                RadialMode.ThresholdLinearLog => OmniL10n.Tr(
+                    "Within Linear Radius, distance is rendered as ordinary linear distance; only " +
+                    "distance beyond it is logarithmically compressed.\n\n" +
                     "d × M ≤ R : d' = d × M\n" +
                     "d × M > R : d' = R + S × log2(d × M / R)\n\n" +
-                    "Rは線形領域の半径、Sは距離が2倍になるごとに割り当てる描画空間の幅、" +
-                    "Mは曲線へ渡す前の論理距離に掛かる倍率（View Scale）です。" +
-                    "S・Rは描画単位なので、線形域の論理的な広さは R / M となりMに追従します。",
-                RadialMode.SmoothLinearLog =>
-                    "原点付近から滑らかに対数圧縮します。\n\n" +
+                    "R is the radius of the linear region, S is the width of render space allocated " +
+                    "each time distance doubles, and M is the multiplier (View Scale) applied to the " +
+                    "logical distance before it reaches the curve. Since S and R are in render units, " +
+                    "the logical extent of the linear region is R / M and tracks M."),
+                RadialMode.SmoothLinearLog => OmniL10n.Tr(
+                    "Compresses logarithmically, smoothly, from near the origin.\n\n" +
                     "d' = S × log2(1 + d × M / S)\n\n" +
-                    "明確な境界を持たず、近距離ではほぼ線形、遠距離では対数圧縮になります。" +
-                    "Sは描画単位なので、ほぼ線形とみなせる論理距離は S / M となりMに追従します。",
+                    "There is no sharp boundary: it is nearly linear at short distances and " +
+                    "logarithmically compressed at long distances. Since S is in render units, the " +
+                    "logical distance still considered nearly linear is S / M and tracks M."),
                 // RadialMode の全メンバーを上のケースで網羅している。ここに来るのは
                 // シリアライズ済みの古い/無効な列挙値のみ（例: 過去に存在した Linear モードや
                 // PureLogモード。PureLogはd&lt;Sで符号反転する不具合のため削除済み）。
-                _ =>
-                    "未知のモード値です。Mode を選び直してください。",
+                _ => OmniL10n.Tr("Unknown mode value. Please choose Mode again."),
             };
             EditorGUILayout.HelpBox(text, MessageType.None);
         }
@@ -154,7 +162,7 @@ namespace Omni.Editor
                 EditorGUILayout.PropertyField(m_LinearRadius, k_LinearRadius);
                 if (!m_LinearRadius.hasMultipleDifferentValues)
                 {
-                    DrawMiniHint("この半径までは通常の距離関係を保ちます。");
+                    DrawMiniHint(OmniL10n.Tr("Ordinary distance relationships hold up to this radius."));
                 }
                 WarnIfNotPositive(m_LinearRadius, "Linear Radius");
 
@@ -164,9 +172,11 @@ namespace Omni.Editor
                 if (m_AutoRadialScale.boolValue && !m_AutoRadialScale.hasMultipleDifferentValues)
                 {
                     EditorGUILayout.HelpBox(
-                        "有効にすると、次の式でOctave Stepを計算します。\n\n" +
-                        "S = R × ln(2)\n\n" +
-                        "この値により、Linear Radiusの境界で線形領域と対数領域の傾きが一致します。",
+                        OmniL10n.Tr(
+                            "When enabled, Octave Step is computed with the following formula.\n\n" +
+                            "S = R × ln(2)\n\n" +
+                            "This value makes the slope of the linear and logarithmic regions match " +
+                            "at the Linear Radius boundary."),
                         MessageType.None);
 
                     // 導出値なので編集はさせませんが、実際に効いている S は見せます。
@@ -183,15 +193,17 @@ namespace Omni.Editor
                     if (!m_AutoRadialScale.hasMultipleDifferentValues)
                     {
                         EditorGUILayout.HelpBox(
-                            "無効にするとOctave Stepを手動指定できます。遠景の圧縮率を独立して調整できますが、" +
-                            "境界に見た目の折れが生じる可能性があります。",
+                            OmniL10n.Tr(
+                                "When disabled, you can specify Octave Step manually. This lets you " +
+                                "adjust the far-scenery compression ratio independently, but may " +
+                                "produce a visible kink at the boundary."),
                             MessageType.None);
                     }
 
                     EditorGUILayout.PropertyField(m_OctaveStep, k_OctaveStep);
                     if (!m_OctaveStep.hasMultipleDifferentValues)
                     {
-                        DrawMiniHint("距離が2倍になるたびに使用する描画空間の幅です。");
+                        DrawMiniHint(OmniL10n.Tr("The width of render space used each time distance doubles."));
                     }
                     WarnIfNotPositive(m_OctaveStep, "Octave Step");
                 }
@@ -203,7 +215,7 @@ namespace Omni.Editor
             EditorGUILayout.PropertyField(m_OctaveStep, k_OctaveStep);
             if (!m_OctaveStep.hasMultipleDifferentValues)
             {
-                DrawMiniHint("距離が2倍になるたびに使用する描画空間の幅です。");
+                DrawMiniHint(OmniL10n.Tr("The width of render space used each time distance doubles."));
             }
             WarnIfNotPositive(m_OctaveStep, "Octave Step");
         }
@@ -273,7 +285,9 @@ namespace Omni.Editor
             }
 
             EditorGUILayout.HelpBox(
-                "Far は Near より大きくしてください。現在の設定では描画される論理距離の範囲が空です。",
+                OmniL10n.Tr(
+                    "Far must be greater than Near. With the current settings, the rendered logical " +
+                    "distance range is empty."),
                 MessageType.Warning);
         }
 
@@ -292,12 +306,12 @@ namespace Omni.Editor
             var camera = driver.GetComponent<Camera>();
             RadialSettings settings = RadialSettings.FromDriver(driver);
 
-            EditorGUILayout.LabelField("診断情報", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(OmniL10n.Tr("Diagnostics"), EditorStyles.boldLabel);
             using (new EditorGUI.DisabledScope(true))
             {
                 EditorGUILayout.LabelField("Fractional Bits", LogicalPrecision.FractionalBits.ToString());
                 EditorGUILayout.LabelField(
-                    "Minimum Fixed-Point Unit",
+                    OmniL10n.Tr("Minimum Fixed-Point Unit"),
                     FormatMeters(Math.Pow(2.0, -LogicalPrecision.FractionalBits)));
 
                 // View Scale は無次元の倍率なので、メートル表記にはしません。
@@ -305,29 +319,33 @@ namespace Omni.Editor
                 EditorGUILayout.LabelField("log2(View Scale)", driver.EffectiveLog2ViewScale.ToString("0.######"));
 
                 EditorGUILayout.LabelField(
-                    "Camera Near Clip", camera != null ? FormatMeters(camera.nearClipPlane) : "-");
+                    OmniL10n.Tr("Camera Near Clip"), camera != null ? FormatMeters(camera.nearClipPlane) : "-");
                 EditorGUILayout.LabelField(
-                    "Camera Far Clip", camera != null ? FormatMeters(camera.farClipPlane) : "-");
+                    OmniL10n.Tr("Camera Far Clip"), camera != null ? FormatMeters(camera.farClipPlane) : "-");
 
                 // Camera の実クリップ面が論理距離で何mに当たるかです。ここが設定した
                 // Near / Far と食い違っていると、設定より手前で切れます。
                 DrawUnmappedDistance(settings, camera, camera != null ? camera.nearClipPlane : 0f,
-                    "Camera Near Clip の論理距離");
+                    OmniL10n.Tr("Logical Distance of Camera Near Clip"));
                 DrawUnmappedDistance(settings, camera, camera != null ? camera.farClipPlane : 0f,
-                    "Camera Far Clip の論理距離");
+                    OmniL10n.Tr("Logical Distance of Camera Far Clip"));
 
                 if (Omni.RadialGlobalRenderSystem.TryGetRadialFarRequirement(
                         driver, out float requiredRenderFar))
                 {
-                    EditorGUILayout.LabelField("Far に必要な描画 Far", FormatMeters(requiredRenderFar));
+                    EditorGUILayout.LabelField(
+                        OmniL10n.Tr("Render Far Required for Far"), FormatMeters(requiredRenderFar));
                 }
                 else
                 {
-                    EditorGUILayout.LabelField("Far に必要な描画 Far", "-（この設定では写像できません）");
+                    EditorGUILayout.LabelField(
+                        OmniL10n.Tr("Render Far Required for Far"),
+                        OmniL10n.Tr("- (cannot be mapped with this configuration)"));
                 }
 
-                EditorGUILayout.LabelField("Linear-to-Log 遷移距離 S", FormatMeters(driver.EffectiveRadialScale));
-                EditorGUILayout.ObjectField("使用中の Camera", camera, typeof(Camera), true);
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Linear-to-Log Transition Distance S"), FormatMeters(driver.EffectiveRadialScale));
+                EditorGUILayout.ObjectField(OmniL10n.Tr("Active Camera"), camera, typeof(Camera), true);
             }
         }
 
@@ -340,7 +358,7 @@ namespace Omni.Editor
                 return;
             }
 
-            EditorGUILayout.LabelField(label, "-（この設定では逆写像できません）");
+            EditorGUILayout.LabelField(label, OmniL10n.Tr("- (cannot be unmapped with this configuration)"));
         }
 
         private static void DrawMiniHint(string text)
@@ -356,7 +374,9 @@ namespace Omni.Editor
             }
 
             EditorGUILayout.HelpBox(
-                $"{label} が0以下です。正の値でなければ写像が成立しません（既定値へ丸められて描画されます）。",
+                OmniL10n.Tr(
+                    "{0} is 0 or less. The mapping is not valid unless the value is positive (it will " +
+                    "be rounded to the default value for rendering).", label),
                 MessageType.Warning);
         }
 
@@ -376,7 +396,9 @@ namespace Omni.Editor
             }
 
             EditorGUILayout.HelpBox(
-                $"{label} が0以下です。正の値でなければ写像が成立しません（既定値へ丸められて描画されます）。",
+                OmniL10n.Tr(
+                    "{0} is 0 or less. The mapping is not valid unless the value is positive (it will " +
+                    "be rounded to the default value for rendering).", label),
                 MessageType.Warning);
         }
 

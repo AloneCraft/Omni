@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Omni.Localization;
 using UnityEngine;
 
 namespace Omni
@@ -376,30 +377,30 @@ namespace Omni
             return s_PendingCounts[index];
         }
 
-        /// <summary>層の日本語表示名です。</summary>
+        /// <summary>層のローカライズ済み表示名です。</summary>
         public static string GetLayerDisplayName(OmniHideLayer layer)
         {
             switch(layer)
             {
                 case OmniHideLayer.ShellCulling:
                 {
-                    return "シェルカリング";
+                    return OmniL10n.Tr("Shell Culling");
                 }
                 case OmniHideLayer.EditorBoundary:
                 {
-                    return "Editor境界";
+                    return OmniL10n.Tr("Editor Boundary");
                 }
                 case OmniHideLayer.MaterialCompatibility:
                 {
-                    return "互換性非表示";
+                    return OmniL10n.Tr("Compatibility Hidden");
                 }
                 case OmniHideLayer.FiniteProxy:
                 {
-                    return "有限プロキシ";
+                    return OmniL10n.Tr("Finite Proxy");
                 }
                 case OmniHideLayer.Unsupported:
                 {
-                    return "未対応隔離";
+                    return OmniL10n.Tr("Unsupported Isolation");
                 }
                 default:
                 {

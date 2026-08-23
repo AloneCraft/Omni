@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Omni.Core;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -18,28 +19,32 @@ namespace Omni.Editor.State
     /// </summary>
     internal static class OmniProjectSettingsProvider
     {
-        /// <summary>最大距離の目安。数値欄へ流し込むための選択肢です。</summary>
-        private static readonly (string Label, double Metres)[] DistanceLandmarks =
+        /// <summary>
+        /// 最大距離の目安。数値欄へ流し込むための選択肢です。
+        /// OmniL10n.Trの結果を含むためstatic readonlyにせず、描画のたびに組み立てます
+        /// （固定キャッシュすると言語切替に追随しません）。
+        /// </summary>
+        private static (string Label, double Metres)[] DistanceLandmarks => new[]
         {
-            ("観測可能な宇宙の直径", LogicalPrecisionRequirement.ObservableUniverseDiameter),
-            ("銀河系の直径", 1.0e21),
-            ("太陽系（海王星軌道）", 9.0e12),
-            ("地球の直径", 1.3e7),
-            ("街区", 1.0e3),
+            (OmniL10n.Tr("Diameter of the observable universe"), LogicalPrecisionRequirement.ObservableUniverseDiameter),
+            (OmniL10n.Tr("Diameter of the Milky Way"), 1.0e21),
+            (OmniL10n.Tr("Solar System (Neptune's orbit)"), 9.0e12),
+            (OmniL10n.Tr("Diameter of Earth"), 1.3e7),
+            (OmniL10n.Tr("A city block"), 1.0e3),
         };
 
         /// <summary>最小分解能の目安。</summary>
-        private static readonly (string Label, double Metres)[] ResolutionLandmarks =
+        private static (string Label, double Metres)[] ResolutionLandmarks => new[]
         {
-            ("プランク長", LogicalPrecisionRequirement.PlanckLength),
-            ("原子核", 1.0e-15),
-            ("原子", 1.0e-10),
-            ("ナノメートル", 1.0e-9),
-            ("ミリメートル", 1.0e-3),
+            (OmniL10n.Tr("Planck length"), LogicalPrecisionRequirement.PlanckLength),
+            (OmniL10n.Tr("Atomic nucleus"), 1.0e-15),
+            (OmniL10n.Tr("Atom"), 1.0e-10),
+            (OmniL10n.Tr("Nanometre"), 1.0e-9),
+            (OmniL10n.Tr("Millimetre"), 1.0e-3),
         };
 
-        private static readonly GUIContent TotalBitsLabel =
-            new("Total Bits", "Scale 型全体のビット数（符号ビットを含む）。64の倍数のみ。");
+        private static GUIContent TotalBitsLabel => OmniL10n.TrContent(
+            "Total Bits", "Total bit count of the Scale type (including the sign bit). Multiples of 64 only.");
 
         // ── ビット割り当てバーのドラッグ用状態 ──────────────────────────
         private static int s_BarControlId;
@@ -61,10 +66,13 @@ namespace Omni.Editor.State
             {
                 label = "Omni",
                 guiHandler = _ => DrawGui(),
+                // 英語の語彙は常時、現在ロケールの訳語はTr()経由で追加する（同じ語ならHashSetが重複排除する）。
                 keywords = new HashSet<string>
                 {
-                    "Omni", "Fixed Point", "Precision",
-                    "固定小数点", "精度", "ビット", "小数点", "分解能", "範囲",
+                    "Omni", "Fixed Point", "Precision", "Bits", "Decimal point", "Resolution", "Range", "Language",
+                    OmniL10n.Tr("Fixed Point"), OmniL10n.Tr("Precision"), OmniL10n.Tr("Bits"),
+                    OmniL10n.Tr("Decimal point"), OmniL10n.Tr("Resolution"), OmniL10n.Tr("Range"),
+                    OmniL10n.Tr("Language"),
                 },
             };
         }
@@ -73,6 +81,9 @@ namespace Omni.Editor.State
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
 
+            DrawLanguageSection(settings);
+
+            EditorGUILayout.Space();
             DrawBitFields(settings);
 
             EditorGUILayout.Space();
@@ -88,16 +99,53 @@ namespace Omni.Editor.State
             DrawEditModeOriginSection(settings);
         }
 
+        /// <summary>
+        /// Omni独自UIの表示言語です。「自動」はUnity Editorの言語設定に追従します。
+        /// 選択肢は<see cref="OmniL10n.AvailableLocales"/>（"en"は常時、他は.poの存在から）です。
+        /// </summary>
+        private static void DrawLanguageSection(OmniEditorSettings settings)
+        {
+            EditorGUILayout.LabelField(OmniL10n.Tr("Language"), EditorStyles.boldLabel);
+
+            IReadOnlyList<string> locales = OmniL10n.AvailableLocales;
+            var options = new string[locales.Count + 1];
+            options[0] = OmniL10n.Tr("Auto ({0})", OmniL10n.NativeLanguageName(OmniL10n.CurrentLocale));
+            for (int i = 0; i < locales.Count; i++)
+            {
+                options[i + 1] = OmniL10n.NativeLanguageName(locales[i]);
+            }
+
+            int currentIndex = string.IsNullOrEmpty(settings.UiLanguage)
+                ? 0
+                : System.Math.Max(0, System.Array.IndexOf(
+                    locales as string[] ?? locales.ToArray(), settings.UiLanguage) + 1);
+
+            int newIndex = EditorGUILayout.Popup(
+                OmniL10n.TrContent(
+                    "Display Language",
+                    "The display language for Omni's own UI. \"Auto\" follows the Unity Editor language setting."),
+                currentIndex, options);
+
+            if (newIndex != currentIndex)
+            {
+                settings.UiLanguage = newIndex == 0 ? string.Empty : locales[newIndex - 1];
+            }
+        }
+
         private static void DrawCameraPivotSection(OmniEditorSettings settings)
         {
-            EditorGUILayout.LabelField("Scene View 物理ピボット", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(OmniL10n.Tr("Scene View Physical Pivot"), EditorStyles.boldLabel);
             EditorGUILayout.HelpBox(
-                "対数(Radial) Scene Viewで、物理ピボットをUnity floatとして表現できる限界です。" +
-                "移動距離の上限ではなく、これを超えると物理ピボットが原点へ固定されます。",
+                OmniL10n.Tr(
+                    "In the logarithmic (Radial) Scene View, this is the limit of what the physical pivot " +
+                    "can represent as a Unity float. It is not a limit on travel distance; beyond it the " +
+                    "physical pivot is pinned to the origin."),
                 MessageType.Info);
 
             settings.CameraPivotFloatLimit = EditorGUILayout.DoubleField(
-                new GUIContent("実座標圏（視点） (m)", "対数(Radial)モードでの限界です。標準モードは常に10,000mです。"),
+                OmniL10n.TrContent(
+                    "Real-space extent (viewpoint) (m)",
+                    "The limit in logarithmic (Radial) mode. Standard mode is always 10,000m."),
                 settings.CameraPivotFloatLimit);
         }
 
@@ -116,25 +164,30 @@ namespace Omni.Editor.State
         /// </summary>
         private static void DrawEditModeOriginSection(OmniEditorSettings settings)
         {
-            EditorGUILayout.LabelField("Edit Mode Origin リベース（現在無効）", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(
+                OmniL10n.Tr("Edit Mode Origin Rebase (currently disabled)"), EditorStyles.boldLabel);
 
             EditorGUILayout.HelpBox(
-                "Edit ModeのFloat Originリベースは恒久的に無効です。遠方座標での編集精度は" +
-                "Scene Viewごとの固定小数点ピボットが（オブジェクトを動かさずに）解決しています。\n\n" +
-                "有効化するには「保存・アセンブリリロード・Play Mode突入・Editor終了の4境界で" +
-                "Originを0へ戻す」処理の実装が必要ですが、それは未実装です。無いまま有効化すると、" +
-                "Origin非ゼロのまま保存されたシーンから正しい実座標を復元できなくなります。\n\n" +
-                "以下の値は将来の実装に備えて残してあります。",
+                OmniL10n.Tr(
+                    "Edit Mode's Float Origin rebase is permanently disabled. Editing precision at " +
+                    "far coordinates is already solved by the per-Scene-View fixed-point pivot (without " +
+                    "moving objects).\n\n" +
+                    "Enabling it would require implementing \"reset Origin to 0 at the four boundaries of " +
+                    "save, assembly reload, entering Play Mode, and Editor exit,\" which is not implemented. " +
+                    "Without that, scenes saved with a non-zero Origin can no longer recover correct " +
+                    "real-space coordinates.\n\n" +
+                    "The values below are kept for a future implementation."),
                 MessageType.Info);
 
             using (new EditorGUI.DisabledScope(true))
             {
                 settings.EditModeOriginMaxLocalRange = EditorGUILayout.DoubleField(
-                    new GUIContent("Max Local Range", "この距離を超えるとリベースが実行されます。"),
+                    OmniL10n.TrContent("Max Local Range", "Rebase runs once this distance is exceeded."),
                     settings.EditModeOriginMaxLocalRange);
 
                 settings.EditModeOriginAnchorGridSize = EditorGUILayout.DoubleField(
-                    new GUIContent("Anchor Grid Size", "リベース時のグリッドスナップサイズ（論理単位）。"),
+                    OmniL10n.TrContent(
+                        "Anchor Grid Size", "The grid snap size (in logical units) used when rebasing."),
                     settings.EditModeOriginAnchorGridSize);
             }
         }
@@ -149,14 +202,17 @@ namespace Omni.Editor.State
         {
             int integerBits = settings.ScaleTotalBits - 1 - settings.ScaleFractionalBits;
 
-            // ラベルとドロップダウンを横並び。ラベル幅は最大文字数に揃える。
-            const float labelWidth = 80f;
-            // ドロップダウンは最大の選択肢文字数（日本語は全角なのでおよそ2倍）に合わせる。
+            string maxDistanceLabel = OmniL10n.Tr("Max distance to handle");
+            string minResolutionLabel = OmniL10n.Tr("Minimum resolution");
+
+            // ラベルとドロップダウンを横並び。ラベル幅は実測した最大文字数に揃える
+            // （固定pxだと言語によって文字幅が大きく変わり、切れたり余ったりする）。
+            float labelWidth = MaxPopupWidth(new[] { maxDistanceLabel, minResolutionLabel });
             string[] distNames = DistanceLandmarks
-                .Select(l => $"{l.Label}（{Metres(l.Metres)}）")
+                .Select(l => OmniL10n.Tr("{0} ({1})", l.Label, Metres(l.Metres)))
                 .ToArray();
             string[] resNames = ResolutionLandmarks
-                .Select(l => $"{l.Label}（{Metres(l.Metres)}）")
+                .Select(l => OmniL10n.Tr("{0} ({1})", l.Label, Metres(l.Metres)))
                 .ToArray();
 
             float maxDistWidth = MaxPopupWidth(distNames);
@@ -167,7 +223,7 @@ namespace Omni.Editor.State
                 LogicalPrecisionRequirement.RequiredIntegerBits);
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("扱う最大距離", GUILayout.Width(labelWidth));
+                EditorGUILayout.LabelField(maxDistanceLabel, GUILayout.Width(labelWidth));
                 int newDistIndex = EditorGUILayout.Popup(distIndex, distNames, GUILayout.Width(popupWidth));
                 if (newDistIndex != distIndex)
                 {
@@ -188,7 +244,7 @@ namespace Omni.Editor.State
                 LogicalPrecisionRequirement.RequiredFractionalBits);
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("最小分解能", GUILayout.Width(labelWidth));
+                EditorGUILayout.LabelField(minResolutionLabel, GUILayout.Width(labelWidth));
                 int newResIndex = EditorGUILayout.Popup(resIndex, resNames, GUILayout.Width(popupWidth));
                 if (newResIndex != resIndex)
                 {
@@ -250,7 +306,7 @@ namespace Omni.Editor.State
         /// </summary>
         private static void DrawBitFields(OmniEditorSettings settings)
         {
-            EditorGUILayout.LabelField("Logicalの固定小数の精度", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(OmniL10n.Tr("Logical Fixed-Point Precision"), EditorStyles.boldLabel);
 
             int totalBits = settings.ScaleTotalBits;
             int fractionalBits = settings.ScaleFractionalBits;
@@ -422,8 +478,10 @@ namespace Omni.Editor.State
                 GUI.Label(new Rect(tipRect.x - 1, tipRect.y - 1, tipRect.width + 2, tipRect.height + 2),
                     "", EditorStyles.helpBox);
                 GUI.Label(tipRect,
-                    $"範囲 ±{Metres(LogicalPrecisionValidation.MaxMagnitude(totalBits, fractionalBits))}\n" +
-                    $"分解能 {Metres(LogicalPrecisionValidation.Resolution(fractionalBits))}",
+                    OmniL10n.Tr(
+                        "Range ±{0}\nResolution {1}",
+                        Metres(LogicalPrecisionValidation.MaxMagnitude(totalBits, fractionalBits)),
+                        Metres(LogicalPrecisionValidation.Resolution(fractionalBits))),
                     EditorStyles.miniLabel);
             }
 
@@ -432,7 +490,7 @@ namespace Omni.Editor.State
                 Rect tipRect = new(evt.mousePosition.x - 140f, evt.mousePosition.y - 22f, 140f, 22f);
                 GUI.Label(new Rect(tipRect.x - 1, tipRect.y - 1, tipRect.width + 2, tipRect.height + 2),
                     "", EditorStyles.helpBox);
-                GUI.Label(tipRect, "ドラッグで総ビット数\n64bit 単位", EditorStyles.miniLabel);
+                GUI.Label(tipRect, OmniL10n.Tr("Drag for total bits\n64-bit steps"), EditorStyles.miniLabel);
             }
         }
 
@@ -534,7 +592,8 @@ namespace Omni.Editor.State
             if (hasPendingChange)
             {
                 EditorGUILayout.HelpBox(
-                    "この構成はまだ保存されていません。保存するとコードが生成され再コンパイルが走ります。",
+                    OmniL10n.Tr(
+                        "This configuration has not been saved yet. Saving generates code and triggers a recompile."),
                     MessageType.Warning);
             }
 
@@ -543,7 +602,7 @@ namespace Omni.Editor.State
                 using (new EditorGUI.DisabledScope(
                            !hasPendingChange || severity == LogicalPrecisionSeverity.Error))
                 {
-                    if (GUILayout.Button("保存", GUILayout.Width(60f)))
+                    if (GUILayout.Button(OmniL10n.Tr("Save"), GUILayout.Width(80f)))
                     {
                         LogicalPrecisionApplier.Apply(
                             settings.ScaleTotalBits, settings.ScaleFractionalBits, interactive: true);
@@ -552,7 +611,7 @@ namespace Omni.Editor.State
 
                 using (new EditorGUI.DisabledScope(!hasPendingChange))
                 {
-                    if (GUILayout.Button("取り消し", GUILayout.Width(60f)))
+                    if (GUILayout.Button(OmniL10n.Tr("Revert"), GUILayout.Width(80f)))
                     {
                         settings.ResetLogicalPrecisionToCompiled();
                     }
@@ -566,9 +625,10 @@ namespace Omni.Editor.State
                 normal = { textColor = Color.white },
             };
             EditorGUILayout.LabelField(
-                "既存シーンの座標はシーンを開いたときに新しい構成へ自動変換されます。" +
-                "変換を資産へ焼き込んで確定させるには " +
-                "Tools > Omni > Migrate Logical Precision In All Assets を実行してください。",
+                OmniL10n.Tr(
+                    "Coordinates in existing scenes are automatically converted to the new configuration " +
+                    "when the scene is opened. To bake the conversion into the assets and finalize it, run " +
+                    "Tools > Omni > Migrate Logical Precision In All Assets."),
                 footnoteStyle,
                 GUILayout.Height(30f));
         }
@@ -580,7 +640,7 @@ namespace Omni.Editor.State
         {
             if (double.IsNaN(value) || double.IsInfinity(value))
             {
-                return "表示範囲外";
+                return OmniL10n.Tr("Out of display range");
             }
 
             double magnitude = System.Math.Abs(value);

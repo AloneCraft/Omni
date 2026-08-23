@@ -4,6 +4,7 @@ using System.Text;
 using Omni;
 using Omni.Bake;
 using Omni.Core;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -20,6 +21,31 @@ namespace Omni.Editor.Manager
     /// 保存しません（カメラは毎フレーム動くため、保存してもカメラが動いた瞬間に無効になります）。
     /// </para>
     /// </summary>
+    /// <summary>
+    /// <see cref="RadialBaker.IsBakeStale"/>が返す陳腐化理由の分類です。
+    /// 表示文言（多言語対応）とは切り離し、呼び出し側が文字列内容に依存せず分岐できるようにします。
+    /// </summary>
+    public enum RadialBakeStaleReason
+    {
+        /// <summary>陳腐化していません。</summary>
+        None,
+
+        /// <summary>ベイクデータが存在しません。</summary>
+        MissingBakeData,
+
+        /// <summary>現在の RadialCamera 設定とベイク時の設定が一致しません。</summary>
+        SettingsMismatch,
+
+        /// <summary>ベイク後にシーンの内容が変更されています。</summary>
+        ContentChanged,
+
+        /// <summary>RadialBakeBinding とベイクデータの件数が一致しません。</summary>
+        BindingCountMismatch,
+
+        /// <summary>RadialBakeBinding に Renderer 参照の欠落があります。</summary>
+        MissingRendererReference,
+    }
+
     public static class RadialBaker
     {
         /// <summary>遠景分類の閾値係数k。MinDistance &gt; k * characteristicScale を FarField とみなします。</summary>
@@ -38,7 +64,8 @@ namespace Omni.Editor.Manager
             RadialBakeData data = BakeScene(scene);
             if (data != null)
             {
-                Debug.Log($"[RadialBaker] ベイク完了: {scene.name} → {AssetDatabase.GetAssetPath(data)}");
+                Debug.Log(OmniL10n.Tr(
+                    "[RadialBaker] Bake complete: {0} → {1}", scene.name, AssetDatabase.GetAssetPath(data)));
             }
         }
 
@@ -46,7 +73,7 @@ namespace Omni.Editor.Manager
         public static void BakeAllLoadedScenesMenuItem()
         {
             int count = BakeAllLoadedScenes();
-            Debug.Log($"[RadialBaker] {count} シーンをベイクしました。");
+            Debug.Log(OmniL10n.Tr("[RadialBaker] Baked {0} scene(s).", count));
         }
 
         /// <summary>
@@ -81,22 +108,23 @@ namespace Omni.Editor.Manager
                 // EnsureBinding が EditorSceneManager.MarkSceneDirty 等の Play Mode 中に
                 // 使用禁止な API を呼ぶため、そのまま進めると InvalidOperationException で落ちる。
                 // Play Mode 中の変更はどのみち終了時に破棄されるためベイクする意味も無い。
-                Debug.LogWarning(
-                    $"[RadialBaker] Play Mode 中はベイクできません。スキップします: {scene.name}");
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[RadialBaker] Cannot bake during Play Mode. Skipping: {0}", scene.name));
                 return null;
             }
 
             if (!scene.IsValid() || !scene.isLoaded)
             {
-                Debug.LogWarning($"[RadialBaker] シーンが無効かロードされていません: {scene.path}");
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[RadialBaker] Scene is invalid or not loaded: {0}", scene.path));
                 return null;
             }
 
             RadialCamera driver = FindRadialCameraInScene(scene);
             if (driver == null)
             {
-                Debug.LogWarning(
-                    $"[RadialBaker] シーン内に有効な RadialCamera が見つかりません。ベイクをスキップします: {scene.name}");
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[RadialBaker] No valid RadialCamera found in the scene. Skipping bake: {0}", scene.name));
                 return null;
             }
 
@@ -401,12 +429,19 @@ namespace Omni.Editor.Manager
         /// </summary>
         /// <param name="scene">判定対象のシーン。</param>
         /// <param name="driver">現在の設定を持つ RadialCamera。</param>
+        /// <param name="reasonCode">
+        /// 無効・陳腐化している場合はその分類。呼び出し側はこれで分岐し、<paramref name="reason"/>の
+        /// 文字列内容には依存しないでください（表示文言はローカライズ対象で変わり得ます）。
+        /// </param>
         /// <param name="reason">
-        /// 無効・陳腐化している場合はその理由（人間向け、日本語）。有効なら null。
+        /// 無効・陳腐化している場合はその理由（人間向け表示専用）。有効なら null。
         /// </param>
         /// <returns>再ベイクが必要なら true。</returns>
-        public static bool IsBakeStale(Scene scene, RadialCamera driver, out string reason)
+        public static bool IsBakeStale(
+            Scene scene, RadialCamera driver,
+            out RadialBakeStaleReason reasonCode, out string reason)
         {
+            reasonCode = RadialBakeStaleReason.None;
             reason = null;
             if (driver == null) return false;
 
@@ -420,7 +455,8 @@ namespace Omni.Editor.Manager
 
             if (binding == null || binding.Data == null)
             {
-                reason = "ベイクデータがありません。";
+                reasonCode = RadialBakeStaleReason.MissingBakeData;
+                reason = OmniL10n.Tr("No bake data.");
                 return true;
             }
 
@@ -429,20 +465,24 @@ namespace Omni.Editor.Manager
             RadialSettings currentSettings = RadialSettings.FromDriver(driver);
             if (!currentSettings.Equals(data.BakedSettings))
             {
-                reason = "現在の RadialCamera 設定と一致しません。";
+                reasonCode = RadialBakeStaleReason.SettingsMismatch;
+                reason = OmniL10n.Tr("Does not match the current RadialCamera settings.");
                 return true;
             }
 
             string currentHash = ComputeCurrentSceneContentHash(scene);
             if (currentHash != data.SceneContentHash)
             {
-                reason = "シーンの内容がベイク後に変更されています（Renderer追加/移動/Mesh変更等）。";
+                reasonCode = RadialBakeStaleReason.ContentChanged;
+                reason = OmniL10n.Tr(
+                    "The scene's content has changed since baking (Renderer added/moved, Mesh changed, etc.).");
                 return true;
             }
 
             if (binding.RendererCount != data.Entries.Length)
             {
-                reason = "RadialBakeBinding とベイクデータの件数が一致しません。";
+                reasonCode = RadialBakeStaleReason.BindingCountMismatch;
+                reason = OmniL10n.Tr("The RadialBakeBinding and bake data counts do not match.");
                 return true;
             }
 
@@ -450,7 +490,8 @@ namespace Omni.Editor.Manager
             {
                 if (binding.GetRenderer(i) == null)
                 {
-                    reason = "RadialBakeBinding に Renderer 参照の欠落があります。";
+                    reasonCode = RadialBakeStaleReason.MissingRendererReference;
+                    reason = OmniL10n.Tr("The RadialBakeBinding is missing a Renderer reference.");
                     return true;
                 }
             }

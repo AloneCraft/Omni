@@ -1,5 +1,6 @@
 using System;
 using Omni.Core;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -48,8 +49,9 @@ namespace Omni.Editor
             if (logicalTransform.IsInForbiddenHierarchyPlacement())
             {
                 EditorGUILayout.HelpBox(
-                    "階層が不正です（LogicalTransform → 通常Transform → LogicalTransformの再開）。" +
-                    "詳細はConsoleのエラーを確認してください。",
+                    OmniL10n.Tr(
+                        "Invalid hierarchy (LogicalTransform → ordinary Transform → LogicalTransform " +
+                        "resumes). Check the Console error for details."),
                     MessageType.Error);
                 EditorGUILayout.Space();
             }
@@ -69,8 +71,9 @@ namespace Omni.Editor
             if (logicalTransform.HasDetectedConflictingWriter)
             {
                 EditorGUILayout.HelpBox(
-                    "Transform: 論理値と食い違っています（他の書き手を検出）。" +
-                    "Consoleのエラーを確認してください。",
+                    OmniL10n.Tr(
+                        "Transform: diverges from the logical value (another writer was detected). " +
+                        "Check the Console error."),
                     MessageType.Error);
                 return;
             }
@@ -78,7 +81,9 @@ namespace Omni.Editor
             if (logicalTransform.IsUnityTransformPlaceholder)
             {
                 EditorGUILayout.HelpBox(
-                    "Transform: 実座標圏（物体）外かつ表現不能のため、プレースホルダ（位置0・スケール1）です。",
+                    OmniL10n.Tr(
+                        "Transform: outside the real-space extent (object) and unrepresentable, so " +
+                        "this is a placeholder (position 0, scale 1)."),
                     MessageType.Warning);
                 return;
             }
@@ -86,7 +91,9 @@ namespace Omni.Editor
             if (logicalTransform.IsPoseNeutralizedForFiniteProxy)
             {
                 EditorGUILayout.HelpBox(
-                    "Transform: 実座標圏（物体）外のため、精度を落とした実値が入っています。",
+                    OmniL10n.Tr(
+                        "Transform: outside the real-space extent (object), so this holds a reduced-" +
+                        "precision real value."),
                     MessageType.Info);
             }
         }
@@ -390,7 +397,8 @@ namespace Omni.Editor
             var linkButtonStyle = new GUIStyle(GUI.skin.button) { padding = new RectOffset(1, 1, 1, 1) };
             GUIContent linkIcon = EditorGUIUtility.IconContent(
                 linked ? "LockIcon-On" : "LockIcon",
-                "ONの間、いずれかの軸を変更すると他の軸にも同じ倍率が適用されます");
+                OmniL10n.Tr(
+                    "While ON, changing any one axis applies the same multiplier to the other axes"));
             if (GUI.Button(linkButtonRect, linkIcon, linkButtonStyle))
             {
                 linked = !linked;

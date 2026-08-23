@@ -1,5 +1,6 @@
 using System;
 using Omni.Core;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -59,10 +60,10 @@ namespace Omni
             if (m_AnchorGridSize > 2.0 * m_MaxLocalRange)
             {
                 Debug.LogWarning(
-                    $"[Omni] '{name}' の{nameof(m_AnchorGridSize)}({m_AnchorGridSize})が" +
-                    $"2×{nameof(m_MaxLocalRange)}({2.0 * m_MaxLocalRange})を超えています。" +
-                    "1回のリベースで閾値の外側へ着地し、次のフレームで即座に再リベースが" +
-                    "発生する可能性があります。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}''s {1}({2}) exceeds 2×{3}({4}). A single rebase may land outside " +
+                        "the threshold, potentially triggering another rebase immediately on the next frame.",
+                        name, nameof(m_AnchorGridSize), m_AnchorGridSize, nameof(m_MaxLocalRange), 2.0 * m_MaxLocalRange),
                     this);
             }
 
@@ -71,9 +72,11 @@ namespace Omni
             if (m_AnchorGridSize > 0.0 && m_AnchorGridSize < 0.125)
             {
                 Debug.LogWarning(
-                    $"[Omni] '{name}' の{nameof(m_AnchorGridSize)}({m_AnchorGridSize})が小さすぎます。" +
-                    "端数がdouble→floatキャストで丸め落ちて、" +
-                    "「量子の倍数だけシフトすれば厳密に戻る」という前提が崩れる可能性があります。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}''s {1}({2}) is too small. The fraction may be rounded away by the " +
+                        "double→float cast, potentially breaking the assumption that \"shifting by a " +
+                        "multiple of the quantum returns exactly.\"",
+                        name, nameof(m_AnchorGridSize), m_AnchorGridSize),
                     this);
             }
         }
@@ -91,9 +94,10 @@ namespace Omni
             if (s_ActiveInstance != null && s_ActiveInstance != this)
             {
                 Debug.LogError(
-                    $"[Omni] '{name}' がFloat Origin Focus（{GetType().Name}）を有効化しましたが、" +
-                    $"既に '{s_ActiveInstance.name}'（{s_ActiveInstance.GetType().Name}）が有効です。" +
-                    "有効なインスタンスは全ロード済みシーンで1つだけである必要があります。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}' enabled a Float Origin Focus ({1}), but '{2}' ({3}) is already " +
+                        "enabled. There must be exactly one enabled instance across all loaded scenes.",
+                        name, GetType().Name, s_ActiveInstance.name, s_ActiveInstance.GetType().Name),
                     this);
             }
 

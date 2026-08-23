@@ -1,0 +1,2179 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ja\n"
+
+msgid "Total bit count {0} is not usable. Choose one of the multiples of 64 ({1})."
+msgstr "総ビット数 {0} は使えません。64の倍数（{1}）から選んでください。"
+
+msgid "Fractional bit count must be in the range 0 to {0} (the top bit is the sign bit)."
+msgstr "小数部ビット数は 0 ? {0} の範囲で指定してください（最上位1ビットは符号ビットです）。"
+
+msgid "Too many fractional bits (integer part is {0} bits). The constant 2.0 needed for reciprocal, division, and quaternion normalization cannot be represented, so all of these operations will fail. Use {1} or fewer fractional bits."
+msgstr "小数部が多すぎます（整数部が {0} ビット）。逆数・除算・クォータニオン正規化に必要な定数 2.0 を表現できないため、これらの演算はすべて失敗します。小数部は {1} 以下にしてください。"
+
+msgid "Fractional bit count is 0. The constant 0.5 cannot be represented, so reciprocal, division, and quaternion normalization will all fail."
+msgstr "小数部が 0 ビットです。定数 0.5 を表現できないため、逆数・除算・クォータニオン正規化はすべて失敗します。"
+
+msgid "With {0} integer bits, the representable coordinate range is only ±{1}. Coordinates beyond this cannot be stored, and migrating existing scenes will also fail to convert. Use {2} or fewer fractional bits."
+msgstr "整数部 {0} ビットでは、表現できる座標が ±{1} しかありません。これを超える座標は保持できず、既存シーンの移行でも変換に失敗します。小数部を {2} 以下にしてください。"
+
+msgid "With {0} fractional bits, the resolution is only {1}. Quantization of render positions may become visible."
+msgstr "小数部 {0} ビットでは分解能が {1} しかありません。描画位置の量子化が見える可能性があります。"
+
+msgid "Range ±{0} / Resolution {1} / Rotation resolution ≈ {2} rad"
+msgstr "範囲 ±{0} / 分解能 {1} / 回転分解能 {2} rad 相当"
+
+msgid "Out of display range"
+msgstr "表示範囲外"
+
+msgid "Coordinate match"
+msgstr "座標一致"
+
+msgid "Eye = warp center"
+msgstr "目＝ワープ中心"
+
+msgid "Culling bounds follow"
+msgstr "カリングBounds追従"
+
+msgid "Rotation invariant"
+msgstr "回転不変"
+
+msgid "cameraDistance limit"
+msgstr "cameraDistance上限"
+
+msgid "Sole writer"
+msgstr "唯一の書き手"
+
+msgid "[Omni] Detected an invariant violation \"{0}\".\n  {1}\n  {2}\n  See the \"Invariants\" section of the Omni Debug overlay for the running count."
+msgstr "[Omni] 不変条件の破れ「{0}」を検出しました。\n  {1}\n  {2}\n  以降の件数はOmni Debugオーバーレイの「不変条件」欄で確認してください。"
+
+msgid "No state"
+msgstr "状態なし"
+
+msgid "Skipped because path={0}"
+msgstr "経路={0}のためスキップ"
+
+msgid "Cannot map the source of truth to real numbers"
+msgstr "正本を実数へ写せません"
+
+msgid "Source of truth and physical pivot are off by {0:G4}m\nSource-Origin=({1:G4},{2:G4},{3:G4})\npivot={4}"
+msgstr "正本と物理ピボットが{0:G4}mズレています\n正本-Origin=({1:G4},{2:G4},{3:G4})\npivot={4}"
+
+msgid "Eye != center is normal in reference-camera mode"
+msgstr "基準カメラモードでは目≠中心が正常"
+
+msgid "Not rendered yet"
+msgstr "まだ描画されていません"
+
+msgid "Identity (no warp)"
+msgstr "恒等（ワープなし）"
+
+msgid "Eye override put the eye {0:G4}m from the center\nCenter={1}\nEye={2}"
+msgstr "目の上書きで目−中心が{0:G4}m離れています\n中心={1}\n目={2}"
+
+msgid "Nothing selected"
+msgstr "選択対象なし"
+
+msgid "Bounds center of '{0}' is {1:G4}m from the camera\nCenter={2}\nCamera={3}"
+msgstr "'{0}'のBounds中心がカメラから{1:G4}m離れています\n中心={2}\nカメラ={3}"
+
+msgid "No previous frame"
+msgstr "前フレームなし"
+
+msgid "Camera is moving (not a pure rotation)"
+msgstr "カメラが移動中（純回転ではない）"
+
+msgid "Not rotating"
+msgstr "回転していません"
+
+msgid "Cannot get the logical camera position"
+msgstr "論理カメラ位置を取得できません"
+
+msgid "(flying)"
+msgstr "（飛行中）"
+
+msgid "(orbit/look-around)"
+msgstr "（オービット/見回し）"
+
+msgid "The logical camera position moved {0:G4}m even though the camera position did not {1}"
+msgstr "カメラ位置が動いていないのに論理カメラ位置が{0:G4}m動きました{1}"
+
+msgid "Virtual viewport disabled"
+msgstr "仮想ビューポート無効"
+
+msgid "cameraDistance exceeds the limit ({0:G6} > {1:G6})"
+msgstr "cameraDistanceが上限を超えています（{0:G6} > {1:G6}）"
+
+msgid "The Transform of '{0}' was written through a path other than SyncUnityTransform"
+msgstr "'{0}'のTransformがSyncUnityTransform以外の経路で書き換えられました"
+
+msgid "Unknown path"
+msgstr "経路不明"
+
+msgid "path={0}"
+msgstr "経路={0}"
+
+msgid "(pinned)"
+msgstr "(ピン留め中)"
+
+msgid "reference camera"
+msgstr "基準カメラ"
+
+msgid "self-centered"
+msgstr "自己中心"
+
+msgid "{0}\nUnity={1}\n{2} / {3}\ncameraDistance={4:G4} / flying={5} / frame={6}"
+msgstr "{0}\nUnity={1}\n{2} / {3}\ncameraDistance={4:G4} / 飛行中={5} / frame={6}"
+
+msgid "Diameter of the observable universe"
+msgstr "観測可能な宇宙の直径"
+
+msgid "Diameter of the Milky Way"
+msgstr "銀河系の直径"
+
+msgid "Solar System (Neptune's orbit)"
+msgstr "太陽系（海王星軌道）"
+
+msgid "Diameter of Earth"
+msgstr "地球の直径"
+
+msgid "A city block"
+msgstr "街区"
+
+msgid "Planck length"
+msgstr "プランク長"
+
+msgid "Atomic nucleus"
+msgstr "原子核"
+
+msgid "Atom"
+msgstr "原子"
+
+msgid "Nanometre"
+msgstr "ナノメートル"
+
+msgid "Millimetre"
+msgstr "ミリメートル"
+
+msgid "Total bit count of the Scale type (including the sign bit). Multiples of 64 only."
+msgstr "Scale 型全体のビット数（符号ビットを含む）。64の倍数のみ。"
+
+msgid "Fixed Point"
+msgstr "固定小数点"
+
+msgid "Precision"
+msgstr "精度"
+
+msgid "Bits"
+msgstr "ビット"
+
+msgid "Decimal point"
+msgstr "小数点"
+
+msgid "Resolution"
+msgstr "分解能"
+
+msgid "Range"
+msgstr "範囲"
+
+msgid "Language"
+msgstr "言語"
+
+msgid "Auto ({0})"
+msgstr "自動（{0}）"
+
+msgid "Display Language"
+msgstr "表示言語"
+
+msgid "The display language for Omni's own UI. \"Auto\" follows the Unity Editor language setting."
+msgstr "Omni独自UIの表示言語です。「自動」はUnity Editorの言語設定に追従します。"
+
+msgid "Scene View Physical Pivot"
+msgstr "Scene View 物理ピボット"
+
+msgid "In the logarithmic (Radial) Scene View, this is the limit of what the physical pivot can represent as a Unity float. It is not a limit on travel distance; beyond it the physical pivot is pinned to the origin."
+msgstr "対数(Radial) Scene Viewで、物理ピボットをUnity floatとして表現できる限界です。移動距離の上限ではなく、これを超えると物理ピボットが原点へ固定されます。"
+
+msgid "Real-space extent (viewpoint) (m)"
+msgstr "実座標圏（視点） (m)"
+
+msgid "The limit in logarithmic (Radial) mode. Standard mode is always 10,000m."
+msgstr "対数(Radial)モードでの限界です。標準モードは常に10,000mです。"
+
+msgid "Edit Mode Origin Rebase (currently disabled)"
+msgstr "Edit Mode Origin リベース（現在無効）"
+
+msgid "Edit Mode's Float Origin rebase is permanently disabled. Editing precision at far coordinates is already solved by the per-Scene-View fixed-point pivot (without moving objects).\n\nEnabling it would require implementing \"reset Origin to 0 at the four boundaries of save, assembly reload, entering Play Mode, and Editor exit,\" which is not implemented. Without that, scenes saved with a non-zero Origin can no longer recover correct real-space coordinates.\n\nThe values below are kept for a future implementation."
+msgstr "Edit ModeのFloat Originリベースは恒久的に無効です。遠方座標での編集精度はScene Viewごとの固定小数点ピボットが（オブジェクトを動かさずに）解決しています。\n\n有効化するには「保存・アセンブリリロード・Play Mode突入・Editor終了の4境界でOriginを0へ戻す」処理の実装が必要ですが、それは未実装です。無いまま有効化すると、Origin非ゼロのまま保存されたシーンから正しい実座標を復元できなくなります。\n\n以下の値は将来の実装に備えて残してあります。"
+
+msgid "Rebase runs once this distance is exceeded."
+msgstr "この距離を超えるとリベースが実行されます。"
+
+msgid "The grid snap size (in logical units) used when rebasing."
+msgstr "リベース時のグリッドスナップサイズ（論理単位）。"
+
+msgid "Max distance to handle"
+msgstr "扱う最大距離"
+
+msgid "Minimum resolution"
+msgstr "最小分解能"
+
+msgid "{0} ({1})"
+msgstr "{0}（{1}）"
+
+msgid "Logical Fixed-Point Precision"
+msgstr "Logicalの固定小数の精度"
+
+msgid "Range ±{0}\nResolution {1}"
+msgstr "範囲 ±{0}\n分解能 {1}"
+
+msgid "Drag for total bits\n64-bit steps"
+msgstr "ドラッグで総ビット数\n64bit 単位"
+
+msgid "This configuration has not been saved yet. Saving generates code and triggers a recompile."
+msgstr "この構成はまだ保存されていません。保存するとコードが生成され再コンパイルが走ります。"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Revert"
+msgstr "取り消し"
+
+msgid "Coordinates in existing scenes are automatically converted to the new configuration when the scene is opened. To bake the conversion into the assets and finalize it, run Tools > Omni > Migrate Logical Precision In All Assets."
+msgstr "既存シーンの座標はシーンを開いたときに新しい構成へ自動変換されます。変換を資産へ焼き込んで確定させるには Tools > Omni > Migrate Logical Precision In All Assets を実行してください。"
+
+msgid "Omni Navigator: Scene View is unavailable."
+msgstr "Omni Navigator: Scene View が利用できません。"
+
+msgid "The logical position of the Scene View camera.\nEnter a value and press Enter to move the camera to that position."
+msgstr "Scene ViewカメラのLogical座標です。\n値を入力してEnterを押すと、その位置へカメラを移動します。"
+
+msgid "The orientation of the Scene View camera (Euler angles, in degrees).\nEnter a value and press Enter to change the orientation while keeping the position."
+msgstr "Scene Viewカメラの向き（オイラー角、度）です。\n値を入力してEnterを押すと、位置を保ったまま向きを変えます。"
+
+msgid "Position"
+msgstr "位置"
+
+msgid "Angle"
+msgstr "角度"
+
+msgid "  ⚠ Pinned (actual position is tracked via Logical)"
+msgstr "  ⚠ ピン留め中（実位置はLogicalを参照）"
+
+msgid "⚠ Could not move the position (the value is non-finite, or outside the representable range of logical coordinates)."
+msgstr "⚠ 位置を移動できませんでした（非有限な値、または論理座標の表現範囲を超えています）。"
+
+msgid "[Omni] TryMoveLogicalCamera failed. target=({0:G6}, {1:G6}, {2:G6})"
+msgstr "[Omni] TryMoveLogicalCamera に失敗しました。target=({0:G6}, {1:G6}, {2:G6})"
+
+msgid "⚠ Could not change the orientation (the value is non-finite, or outside the representable range of logical coordinates)."
+msgstr "⚠ 向きを変更できませんでした（非有限な値、または論理座標の表現範囲を超えています）。"
+
+msgid "[Omni] TryMoveLogicalCamera failed while changing rotation. euler={0}"
+msgstr "[Omni] 回転変更でTryMoveLogicalCameraに失敗しました。euler={0}"
+
+msgid "⚠ The high-precision viewport is disabled ({0}). Outside the real-space extent (viewpoint), rendering will be incorrect."
+msgstr "⚠ 高精度ビューポートが無効です（{0}）。実座標圏（視点）の外は正しく描けません。"
+
+msgid "⚠ This position cannot be represented as a float (outside the real-space extent (viewpoint)). It is only rendered correctly in the logarithmic (Radial) Scene View."
+msgstr "⚠ この位置はfloatで表現できません（実座標圏（視点）の外）。対数(Radial) Scene Viewでのみ正しく表示されます。"
+
+msgid "Nav: {0} to pivot ｜ flight speed {1}"
+msgstr "Nav: pivotまで {0} ｜ 飛行速度 {1}"
+
+msgid "Nav: {0} to {1}'s surface ｜ flight speed {2}"
+msgstr "Nav: {1} 表面まで {0} ｜ 飛行速度 {2}"
+
+msgid "Switch to Standard (Unity) Scene View"
+msgstr "標準(Unity) Scene Viewへ切り替え"
+
+msgid "The current logical position exceeds standard mode's real-space extent (viewpoint) (±{0:G4}m).\nSwitching now will pin the physical pivot to the origin.\n\nReturn to the logical origin (0, 0, 0)?"
+msgstr "現在の論理位置は標準モードの実座標圏（視点）（±{0:G4}m）を超えています。\nこのまま切り替えると、物理ピボットが原点へ固定されます。\n\n論理原点(0, 0, 0)へ戻りますか？"
+
+msgid "Return to Logical Origin"
+msgstr "論理原点へ戻る"
+
+msgid "Switch Anyway"
+msgstr "このまま切り替える"
+
+msgid "Choose what the logarithmic warp is centered on.\n\nScene View (Standard) = centered on this Scene View camera itself, but does not warp (standard Unity rendering).\n\nScene View (Radial) = centered on this Scene View camera itself and warps logarithmically.\n\nCamera name = warp centered on that camera. The number is the priority order (descending depth) the Game View actually uses for rendering."
+msgstr "何を中心に対数ワープするかを選びます。\n\nシーンビュー(標準) = このScene Viewカメラ自身が中心だが、ワープしない（標準のUnity描画）。\n\nシーンビュー(対数) = このScene Viewカメラ自身が中心で対数ワープする。\n\nカメラ名 = そのカメラを中心にワープ。番号はゲームビューが実際に描画に使う優先順位（depth降順）です。"
+
+msgid "Reference Camera"
+msgstr "基準カメラ"
+
+msgid "Show RadialCamera"
+msgstr "RadialCamera を表示"
+
+msgid "Opens or closes the reference camera's RadialCamera in a Property Editor window locked to that target. The Hierarchy selection does not change.\nClosing the window by hand also unchecks this automatically."
+msgstr "基準カメラの RadialCamera を、その対象にロックされた Property Editor ウィンドウで開閉します。Hierarchy の選択は変わりません。\nウィンドウを手で閉じると、このチェックも自動で外れます。"
+
+msgid "Align View to Reference Camera"
+msgstr "基準カメラに視点を合わせる"
+
+msgid "Aligns the Scene View's position, orientation, and vertical field of view to the reference camera only at the moment you press this. After aligning, you can keep operating manually as usual\n(a persistent sync would silently overwrite manual orbit or angle-field rotation input every frame, so this is a one-shot action instead).\nIf the reference camera uses part of a split screen, the aspect ratio differs from the Scene View window, so the horizontal framing will not match exactly\n(the vertical framing does match). When the reference camera is Orthographic, only the position and orientation are aligned; the field of view is not synced."
+msgstr "Scene Viewの位置・向き・垂直画角を、押した瞬間だけ基準カメラへ\n合わせます。合わせた後は通常どおり手動で操作できます\n（持続的な同期にすると、手動オービットや角度入力欄からの回転設定が\n毎フレーム上書きされて無言で戻ってしまうため、単発の操作にしています）。\n基準カメラが分割画面の一部を使う場合、Scene Viewウィンドウとは\nアスペクト比が異なるため、水平方向の見え方までは一致しません\n（垂直方向が一致します）。基準カメラがOrthographicのときは\n位置と向きだけを合わせ、画角は同期しません。"
+
+msgid "Standard"
+msgstr "標準"
+
+msgid "The display mode for the pre-transform position (before any warp is applied).\nNone=hidden, Wireframe=wireframe, Shading=shaded proxy mesh."
+msgstr "変換前（ワープを一切適用しない位置）の表示方式です。\nNone=非表示、Wireframe=ワイヤーフレーム、Shading=シェーディング済みプロキシメッシュ。"
+
+msgid "Radial"
+msgstr "対数"
+
+msgid "The display mode for the post-transform appearance (with the warp actually applied).\nNone=hidden, Wireframe=wireframe, Shading=shaded proxy mesh."
+msgstr "変換後（実際にワープを適用した見た目）の表示方式です。\nNone=非表示、Wireframe=ワイヤーフレーム、Shading=シェーディング済みプロキシメッシュ。"
+
+msgid "Warp Connection Lines"
+msgstr "ワープ接続線"
+
+msgid "When ON, draws connecting lines between corresponding vertices on the Standard and Radial sides."
+msgstr "ONで、Standard側とRadial側の頂点同士を接続線で表示します。"
+
+msgid "{0} (not in list)"
+msgstr "{0}（一覧外）"
+
+msgid "Logarithmic Grid"
+msgstr "対数グリッド"
+
+msgid "Displays a grid where the center 50% of the screen is an undistorted rectangle and the outside is logarithmically compressed. While ON, every object in the scene is also warped with the same projection."
+msgstr "画面中央50%を無歪みの矩形として、その外側を対数圧縮したグリッドを表示します。ONの間、シーン内の全オブジェクトも同じ投影でワープ表示されます。"
+
+msgid "Data Type"
+msgstr "データ型"
+
+msgid "The minimum/maximum value of the data type the screen edge corresponds to.\nfloat = float.MaxValue, Logic = the maximum value of Omni.Core.LogicalScalar."
+msgstr "画面端が対応するデータ型の最大値・最小値です。\nfloat = float.MaxValue、Logic = Omni.Core.LogicalScalarの最大値。"
+
+msgid "Center = Game Camera"
+msgstr "中心 = ゲームカメラ"
+
+msgid "⚠ No valid Game camera was found (rendering is unchanged)"
+msgstr "⚠ 有効な Game カメラが見つかりません（描画は変わりません）"
+
+msgid "Center = {0} (depth {1:G4})"
+msgstr "中心 = {0}（depth {1:G4}）"
+
+msgid "⚠ No RadialCamera (rendering is unchanged)"
+msgstr "⚠ RadialCamera がありません（描画は変わりません）"
+
+msgid "Center = this Scene View camera"
+msgstr "中心 = このScene Viewカメラ"
+
+msgid "Standard rendering (no warp)"
+msgstr "標準描画（ワープなし）"
+
+msgid "⚠ Comparison display is not rendered because no reference camera with a valid RadialCamera was found."
+msgstr "⚠ 有効な RadialCamera を持つ基準カメラが見つからないため、比較表示は描画されません。"
+
+msgid "⚠ This scene has no targets with a Radial material. Apply a radial material in Omni Manager."
+msgstr "⚠ このシーンに Radial マテリアルの対象がありません。Omni Manager で放射マテリアルを適用してください。"
+
+msgid "No comparison targets are on screen (all are outside the view frustum)."
+msgstr "比較対象が画面内にありません（すべて視錐台の外です）。"
+
+msgid "{0} items are not rendered due to the load limit (drawn nearest-first)."
+msgstr "負荷上限のため {0} 件を描画していません（近いものから順に描いています）。"
+
+msgid "Omni Settings: Scene View is unavailable."
+msgstr "Omni Settings: Scene View が利用できません。"
+
+msgid "Reduce by 10%"
+msgstr "10%詰める"
+
+msgid "Reduce by 20%"
+msgstr "20%詰める"
+
+msgid "Reduce by 30% (default)"
+msgstr "30%詰める（既定）"
+
+msgid "Reduce by 50%"
+msgstr "50%詰める"
+
+msgid "Reduce by 70%"
+msgstr "70%詰める"
+
+msgid "Render Path"
+msgstr "描画経路"
+
+msgid "Auto uses the original Renderer only for targets whose full AABB is within the real-space extent (object). Always Proxy uses the bounded-render proxy even within the real-space extent (object)."
+msgstr "Autoは全AABBが実座標圏（物体）内の対象だけ元Rendererを使います。常にプロキシは実座標圏（物体）内も有限描画プロキシを使います。"
+
+msgid "Real-Space Extent (Object) (m)"
+msgstr "実座標圏（物体） (m)"
+
+msgid "The ± threshold for the full AABB, including the mesh asset bounds. There is no hysteresis.\nThis is separate from the camera physical pivot limit (real-space extent (viewpoint)) in logarithmic (Radial)/reference-camera mode."
+msgstr "MeshアセットBoundsを含む全AABBの±しきい値です。ヒステリシスはありません。\n対数(Radial)/基準カメラモードのカメラ物理ピボット上限（実座標圏（視点））とは別の値です。"
+
+msgid "Disable All Culling (Show Everything)"
+msgstr "カリング全オフ（全表示）"
+
+msgid "When ON, forces all Omni-originated culling and hiding to fail open, showing everything.\nThis covers shell culling, cullingMatrix, Editor bounds, and compatibility hiding.\nThe bounded-render proxy is kept (it is a drawing mechanism, not a hiding mechanism).\nThis is session-only. It always resets to OFF when the Editor restarts."
+msgstr "ONでOmni由来のカリングと非表示を全てfail-openへ倒し、すべて表示します。\nシェルカリング、cullingMatrix、Editor境界、互換性非表示が対象です。\n有限描画プロキシは維持します（隠す仕組みではなく描く仕組みのため）。\nセッション限定です。Editorを再起動すると必ずOFFへ戻ります。"
+
+msgid "All culling disabled: this is not the normal appearance"
+msgstr "カリング全オフ中：本来の見え方ではありません"
+
+msgid "Clipping Planes (Logical)"
+msgstr "Clipping Planes（論理）"
+
+msgid "Supplied by the reference camera '{0}'. To edit it, open that camera's Inspector."
+msgstr "基準カメラ「{0}」が供給しています。編集するにはこのカメラのInspectorを開いてください。"
+
+msgid "No valid RadialCamera was found on the reference camera."
+msgstr "基準カメラに有効なRadialCameraが見つかりません。"
+
+msgid "⚠ Near is not a power of two. Rounding error will enter the View Scale logarithm calculation."
+msgstr "⚠ Nearが2の冪ではありません。View Scaleの対数計算に丸め誤差が乗ります。"
+
+msgid "Grid"
+msgstr "グリッド"
+
+msgid "Grid Follows Camera"
+msgstr "グリッドをカメラ追従"
+
+msgid "When OFF, the grid's three planes are fixed at the origin (X=0/Y=0/Z=0).\nWhen ON, the three planes snap to the camera position's grid step and follow it.\nThe grid stays on screen even far from the origin."
+msgstr "OFFで、格子の3平面を原点(X=0/Y=0/Z=0)に固定します。\nONで、3平面をカメラ位置の格子刻みへスナップして追従させます。\n原点から遠く離れても画面に格子が残ります。"
+
+msgid "Grid Base (10^n m)"
+msgstr "グリッド基準 (10^n m)"
+
+msgid "Specifies the base size of one grid cell as 10 to the n (a lower bound, not an override).\nFrom here it is thinned out by powers of 10 (10/100/1000x...) according to the apparent on-screen spacing."
+msgstr "格子1マスの基準サイズを10のnで指定します（下限であって上書きではありません）。\nここから画面上の見かけ間隔に応じて10の冪（10/100/1000…倍）で間引きます。"
+
+msgid "Show YZ Plane"
+msgstr "YZ平面を表示"
+
+msgid "The grid for the plane where X is constant (normal is the X axis). Drawn in the X-axis color."
+msgstr "X=一定の平面（法線がX軸）の格子です。X軸色で描きます。"
+
+msgid "Show XZ Plane"
+msgstr "XZ平面を表示"
+
+msgid "The grid for the plane where Y is constant (normal is the Y axis). Drawn in the Y-axis color."
+msgstr "Y=一定の平面（法線がY軸）の格子です。Y軸色で描きます。"
+
+msgid "Show XY Plane"
+msgstr "XY平面を表示"
+
+msgid "The grid for the plane where Z is constant (normal is the Z axis). Drawn in the Z-axis color."
+msgstr "Z=一定の平面（法線がZ軸）の格子です。Z軸色で描きます。"
+
+msgid "YZ Plane Grid Color (X Axis)"
+msgstr "YZ平面グリッド色 (X軸)"
+
+msgid "The grid color for the YZ plane. Its normal is the X axis, so it uses the X-axis color."
+msgstr "YZ平面の格子色です。平面の法線がX軸なのでX軸色を使います。"
+
+msgid "XZ Plane Grid Color (Y Axis)"
+msgstr "XZ平面グリッド色 (Y軸)"
+
+msgid "The grid color for the XZ plane. Its normal is the Y axis, so it uses the Y-axis color."
+msgstr "XZ平面の格子色です。平面の法線がY軸なのでY軸色を使います。"
+
+msgid "XY Plane Grid Color (Z Axis)"
+msgstr "XY平面グリッド色 (Z軸)"
+
+msgid "The grid color for the XY plane. Its normal is the Z axis, so it uses the Z-axis color."
+msgstr "XY平面の格子色です。平面の法線がZ軸なのでZ軸色を使います。"
+
+msgid "YZ Plane Grid Strength"
+msgstr "YZ平面グリッド強さ"
+
+msgid "The opacity of the YZ plane's major lines. Minor lines are this multiplied by the minor-line ratio."
+msgstr "YZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
+
+msgid "XZ Plane Grid Strength"
+msgstr "XZ平面グリッド強さ"
+
+msgid "The opacity of the XZ plane's major lines. Minor lines are this multiplied by the minor-line ratio."
+msgstr "XZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
+
+msgid "XY Plane Grid Strength"
+msgstr "XY平面グリッド強さ"
+
+msgid "The opacity of the XY plane's major lines. Minor lines are this multiplied by the minor-line ratio."
+msgstr "XY平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
+
+msgid "Reset Grid to Defaults"
+msgstr "グリッドを既定へ戻す"
+
+msgid "Resets the plane visibility, colors, and strengths all to their defaults."
+msgstr "平面の表示・色・強さを全て既定値へ戻します。"
+
+msgid "Scene View Custom Navigation"
+msgstr "Scene View 独自ナビゲーション"
+
+msgid "Free flight (RMB+WASD) speed is fully manual. It does not depend on distance or target. The wheel alone approaches/retreats from the selected target (or pivot if nothing is selected), proportional to the remaining distance to its surface."
+msgstr "自由飛行(RMB+WASD)の速度は完全手動です。距離や対象には依存しません。ホイール単独は選択中の対象（無選択ならpivot）へ、表面までの残り距離に比例して接近・後退します。"
+
+msgid "Base Speed"
+msgstr "基準速度"
+
+msgid "The free-flight speed at speed step 0 (m/s)."
+msgstr "速度段0のときの自由飛行速度です (m/s)。"
+
+msgid "Flight Speed Step Ratio"
+msgstr "飛行速度の段比率"
+
+msgid "The multiplier per step of RMB+wheel. There is no limit to the number of steps."
+msgstr "RMB+ホイール1段あたりの倍率です。段数に上限はありません。"
+
+msgid "Approach Shrink Ratio"
+msgstr "接近の縮小率"
+
+msgid "The fraction the remaining distance shrinks to per wheel notch. The default is reduce by 30% (70% remains)."
+msgstr "ホイール1ノッチで残り距離が縮む先の割合です。既定は30%詰める（70%残る）。"
+
+msgid "Wheel Sensitivity"
+msgstr "ホイール感度"
+
+msgid "Advances one step each time the wheel's delta.y crosses this value."
+msgstr "ホイールのdelta.yがこの値を跨ぐたびに1段進みます。"
+
+msgid "Handles Alt+left-drag as a full Blender-style Trackball Orbit."
+msgstr "Alt+左ドラッグをBlender風の完全Trackball Orbitで処理します。"
+
+msgid "Max Steps Per Event"
+msgstr "1回で進む段数の上限"
+
+msgid "Prevents a wildly disproportionate number of steps from advancing in a single frame during a fast wheel spin."
+msgstr "ホイールの高速スピンで1フレームに桁違いの段数が進むのを防ぎます。"
+
+msgid "Materials"
+msgstr "マテリアル"
+
+msgid "Status"
+msgstr "状態"
+
+msgid "Source Material"
+msgstr "元マテリアル"
+
+msgid "Relative Path"
+msgstr "相対パス"
+
+msgid "Usage"
+msgstr "使用数"
+
+msgid "Rescan"
+msgstr "再スキャン"
+
+msgid "Generate"
+msgstr "生成"
+
+msgid "Generate Missing"
+msgstr "不足を生成"
+
+msgid "Validate"
+msgstr "検証"
+
+msgid "Settings"
+msgstr "設定"
+
+msgid "Used in Scene"
+msgstr "シーン使用中"
+
+msgid "All Assets"
+msgstr "Assets全体"
+
+msgid "Not Converted Only"
+msgstr "未変換のみ"
+
+msgid "Detected a runtime instance being rendered. Rescan after the Scene view's redraws have settled down."
+msgstr "描画中のランタイムインスタンスを検出しました。Scene ビューの再描画が落ち着いてから再スキャンしてください。"
+
+msgid "Material:"
+msgstr "マテリアル:"
+
+msgid "Revert to Original ({0})"
+msgstr "元に戻す ({0})"
+
+msgid "Reverts generated materials in the scene back to the original materials."
+msgstr "シーン内の生成マテリアルを元のマテリアルへ戻します。"
+
+msgid "Apply Radial ({0})"
+msgstr "放射を適用 ({0})"
+
+msgid "Replaces materials with the already-generated Radial materials."
+msgstr "生成済みの Radial マテリアルへ差し替えます。"
+
+msgid "{0} slots could not resolve their source material.\nTools/Omni/Manifest/Backfill Source Ids (when the manifest has an entry but the reverse lookup is empty),\nor Tools/Omni/Manifest/Restore Orphaned Sources (when the source material was deleted) may\nresolve this. Which applies is shown in each slot's reason."
+msgstr "元マテリアルを解決できないスロットが {0} 件あります。\nTools/Omni/Manifest/Backfill Source Ids（マニフェストにエントリはあるが逆引きが空の場合）、\nまたは Tools/Omni/Manifest/Restore Orphaned Sources（元マテリアルが削除された場合）で\n解決できることがあります。どちらが該当するかは各スロットの理由に出ます。"
+
+msgid "Restored original materials:"
+msgstr "元のマテリアルへ復元:"
+
+msgid "Applied radial materials: {0} Renderers, {1} Terrains"
+msgstr "放射マテリアル適用: Renderer {0}件, Terrain {1}件"
+
+msgid "Scene Summary"
+msgstr "シーン概要"
+
+msgid "Scene"
+msgstr "シーン"
+
+msgid "Omni-Ready"
+msgstr "Omni 対応済"
+
+msgid "Has Omni Version"
+msgstr "Omni 版あり"
+
+msgid "Cameras"
+msgstr "カメラ"
+
+msgid "Material List ({0}/{1})"
+msgstr "マテリアル一覧 ({0}/{1})"
+
+msgid "No materials found. Press \"Rescan\"."
+msgstr "マテリアルが見つかりません。「再スキャン」を押してください。"
+
+msgid "No materials match the filter."
+msgstr "フィルターに一致するマテリアルがありません。"
+
+msgid "Generated: {0} → {1}"
+msgstr "生成: {0} → {1}"
+
+msgid "Generation failed: {0}"
+msgstr "生成失敗: {0}"
+
+msgid "Overwrite Generate"
+msgstr "上書き生成"
+
+msgid "This will overwrite the existing Omni material.\n{0}"
+msgstr "既存の Omni マテリアルを上書きします。\n{0}"
+
+msgid "Run"
+msgstr "実行"
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "Generated: {0}"
+msgstr "生成: {0}"
+
+msgid "N/A"
+msgstr "非対応"
+
+msgid "S"
+msgstr "元"
+
+msgid "Highlights the source material in the Project window."
+msgstr "元マテリアルを Project でハイライト"
+
+msgid "D"
+msgstr "先"
+
+msgid "Highlights the converted material in the Project window."
+msgstr "変換先マテリアルを Project でハイライト"
+
+msgid "Conversion failed: {0}"
+msgstr "変換失敗: {0}"
+
+msgid "Done: {0} materials, {1} skipped"
+msgstr "完了: マテリアル {0}件, スキップ {1}件"
+
+msgid "No materials need generating."
+msgstr "生成が必要なマテリアルはありません。"
+
+msgid "Finished generating missing materials: {0}/{1}"
+msgstr "不足分生成完了: {0}/{1}"
+
+msgid "Validation result:"
+msgstr "検証結果:"
+
+msgid "Omni Validation"
+msgstr "Omni 検証"
+
+msgid "Done"
+msgstr "生成済"
+
+msgid "Latest"
+msgstr "最新"
+
+msgid "None"
+msgstr "未生成"
+
+msgid "Changed"
+msgstr "元変更"
+
+msgid "Edited"
+msgstr "編集中"
+
+msgid "No Src"
+msgstr "元なし"
+
+msgid "No Omni"
+msgstr "Omniなし"
+
+msgid "Conflict"
+msgstr "競合"
+
+msgid "Skip"
+msgstr "スキップ"
+
+msgid "Log"
+msgstr "ログ"
+
+msgid "Clear"
+msgstr "クリア"
+
+msgid "Shaders"
+msgstr "シェーダー"
+
+msgid "Source Shader"
+msgstr "元シェーダー"
+
+msgid "[ShadersTab] Omni shader not generated: {0}"
+msgstr "[ShadersTab] Omni シェーダー未生成: {0}"
+
+msgid "Generate All SRP"
+msgstr "SRP全生成"
+
+msgid "Converts every shader bundled with SRP packages such as URP (excluding internal Hidden/ shaders) to Radial-compatible versions in one batch. Having them all ready in advance avoids missed generation (magenta shaders) when materials are later added to the scene."
+msgstr "URP等のSRPパッケージが持つシェーダーを、内部用(Hidden/)を除いてまとめてRadial対応版へ変換します。あらかじめ全部揃えておくと、シーンにマテリアルを足したときの生成漏れ（マゼンタ化）が起きません。"
+
+msgid "Total"
+msgstr "総数"
+
+msgid "Hand-Written"
+msgstr "手書き"
+
+msgid "Not Generated"
+msgstr "未生成"
+
+msgid "Needs Regeneration"
+msgstr "要再生成"
+
+msgid "Skipped"
+msgstr "スキップ"
+
+msgid "Shader List ({0}/{1})"
+msgstr "シェーダー一覧 ({0}/{1})"
+
+msgid "Highlights the source shader in the Project window."
+msgstr "元シェーダーを Project でハイライト"
+
+msgid "Highlights the converted shader in the Project window."
+msgstr "変換先シェーダーを Project でハイライト"
+
+msgid "Done: {0}/{1} items"
+msgstr "完了: {0}/{1} 件"
+
+msgid "Generate All SRP: generated {0}, skipped {1} (Hidden etc.), failed {2}"
+msgstr "SRP全生成: 生成 {0}件, Hidden等スキップ {1}件, 失敗 {2}件"
+
+msgid "  Failed: {0}"
+msgstr "  失敗: {0}"
+
+msgid "Compile errors in generated shaders: 0"
+msgstr "生成シェーダーのコンパイルエラー: 0件"
+
+msgid "⚠ {0} compile errors in generated shaders (see Console for details)"
+msgstr "⚠ 生成シェーダーのコンパイルエラー {0}件（詳細はConsole）"
+
+msgid "Finished generating missing shaders: {0}"
+msgstr "不足分生成完了: {0}件"
+
+msgid "No shaders need generating."
+msgstr "生成が必要なシェーダーはありません。"
+
+msgid "Stale"
+msgstr "要再生成"
+
+msgid "Selects how distance is converted into render space."
+msgstr "距離を描画空間へ変換する方式を選択します。"
+
+msgid "The distance added in render space each time the logical distance doubles. Larger values compress distant scenery less; smaller values compress it more."
+msgstr "論理距離が2倍になるごとに、描画空間上で追加される距離です。大きいほど遠景の圧縮が弱く、小さいほど強くなります。"
+
+msgid "The radius rendered as ordinary linear distance. Logarithmic compression begins beyond this distance."
+msgstr "通常の線形距離として描画する半径です。この距離を超えると対数圧縮が始まります。"
+
+msgid "Automatically computes Octave Step from Linear Radius, smoothly joining the linear and logarithmic regions."
+msgstr "Linear RadiusからOctave Stepを自動計算し、線形領域と対数領域を滑らかにつなぎます。"
+
+msgid "The range of logical distance that is rendered. The unit is logical meters; this is separate from the Camera's Clipping Planes (render space)."
+msgstr "描く論理距離の範囲です。単位は論理メートルで、Camera の Clipping Planes（描画空間）とは別物です。"
+
+msgid "The logical distance represented by the Camera's Near Clip plane. Smaller values magnify nearby objects more (View Scale M = Camera's Near Clip Plane ÷ this value)."
+msgstr "Camera の Near Clip 面が表す論理距離です。小さいほど近傍が拡大されます（View Scale M = Camera の Near Clip Plane ÷ この値）。"
+
+msgid "The upper bound of the logical distance that is rendered. Targets beyond this are culled. Because logarithmic compression folds infinity into a finite render distance, without an upper bound \"how far can you see\" would be decided by an internal value nobody specified."
+msgstr "描画する論理距離の上限です。ここより遠い対象はカリングされます。対数圧縮は無限遠を有限の描画距離へ畳むため、上限を置かないと「どこまで見えるか」が誰も指定していない内部値で決まってしまいます。"
+
+msgid "Octave Step (S) — Derived"
+msgstr "Octave Step (S) — 導出値"
+
+msgid "Auto Radial Scale is enabled, so this is derived as S = R × ln2. To specify it directly, turn off Auto Radial Scale."
+msgstr "Auto Radial Scale が有効なので S = R × ln2 で導出されています。直接指定したい場合は Auto Radial Scale を外してください。"
+
+msgid "The selected objects have different modes. Showing all fields."
+msgstr "選択中のオブジェクトでモードが異なります。全項目を表示しています。"
+
+msgid "Within Linear Radius, distance is rendered as ordinary linear distance; only distance beyond it is logarithmically compressed.\n\nd × M ≤ R : d' = d × M\nd × M > R : d' = R + S × log2(d × M / R)\n\nR is the radius of the linear region, S is the width of render space allocated each time distance doubles, and M is the multiplier (View Scale) applied to the logical distance before it reaches the curve. Since S and R are in render units, the logical extent of the linear region is R / M and tracks M."
+msgstr "Linear Radius以内は通常の線形距離で描画し、それより遠い距離だけを対数圧縮します。\n\nd × M ≤ R : d' = d × M\nd × M > R : d' = R + S × log2(d × M / R)\n\nRは線形領域の半径、Sは距離が2倍になるごとに割り当てる描画空間の幅、Mは曲線へ渡す前の論理距離に掛かる倍率（View Scale）です。S・Rは描画単位なので、線形域の論理的な広さは R / M となりMに追従します。"
+
+msgid "Compresses logarithmically, smoothly, from near the origin.\n\nd' = S × log2(1 + d × M / S)\n\nThere is no sharp boundary: it is nearly linear at short distances and logarithmically compressed at long distances. Since S is in render units, the logical distance still considered nearly linear is S / M and tracks M."
+msgstr "原点付近から滑らかに対数圧縮します。\n\nd' = S × log2(1 + d × M / S)\n\n明確な境界を持たず、近距離ではほぼ線形、遠距離では対数圧縮になります。Sは描画単位なので、ほぼ線形とみなせる論理距離は S / M となりMに追従します。"
+
+msgid "Unknown mode value. Please choose Mode again."
+msgstr "未知のモード値です。Mode を選び直してください。"
+
+msgid "Ordinary distance relationships hold up to this radius."
+msgstr "この半径までは通常の距離関係を保ちます。"
+
+msgid "When enabled, Octave Step is computed with the following formula.\n\nS = R × ln(2)\n\nThis value makes the slope of the linear and logarithmic regions match at the Linear Radius boundary."
+msgstr "有効にすると、次の式でOctave Stepを計算します。\n\nS = R × ln(2)\n\nこの値により、Linear Radiusの境界で線形領域と対数領域の傾きが一致します。"
+
+msgid "When disabled, you can specify Octave Step manually. This lets you adjust the far-scenery compression ratio independently, but may produce a visible kink at the boundary."
+msgstr "無効にするとOctave Stepを手動指定できます。遠景の圧縮率を独立して調整できますが、境界に見た目の折れが生じる可能性があります。"
+
+msgid "The width of render space used each time distance doubles."
+msgstr "距離が2倍になるたびに使用する描画空間の幅です。"
+
+msgid "{0} is 0 or less. The mapping is not valid unless the value is positive (it will be rounded to the default value for rendering)."
+msgstr "{0} が0以下です。正の値でなければ写像が成立しません（既定値へ丸められて描画されます）。"
+
+msgid "Far must be greater than Near. With the current settings, the rendered logical distance range is empty."
+msgstr "Far は Near より大きくしてください。現在の設定では描画される論理距離の範囲が空です。"
+
+msgid "Diagnostics"
+msgstr "診断情報"
+
+msgid "Logical Distance of Camera Near Clip"
+msgstr "Camera Near Clip の論理距離"
+
+msgid "Logical Distance of Camera Far Clip"
+msgstr "Camera Far Clip の論理距離"
+
+msgid "Render Far Required for Far"
+msgstr "Far に必要な描画 Far"
+
+msgid "- (cannot be mapped with this configuration)"
+msgstr "-（この設定では写像できません）"
+
+msgid "Linear-to-Log Transition Distance S"
+msgstr "Linear-to-Log 遷移距離 S"
+
+msgid "Active Camera"
+msgstr "使用中の Camera"
+
+msgid "- (cannot be unmapped with this configuration)"
+msgstr "-（この設定では逆写像できません）"
+
+msgid "[OmniValidator] No issues found."
+msgstr "[OmniValidator] 問題は見つかりませんでした。"
+
+msgid "[OmniValidator] {0} issue(s) ({1} auto-fixable)"
+msgstr "[OmniValidator] {0}件の問題（うち自動修復可能: {1}件）"
+
+msgid "No active Omni Camera (RadialCamera component) in the scene."
+msgstr "シーン内にアクティブな Omni Camera (RadialCamera コンポーネント) がありません。"
+
+msgid "Add a RadialCamera component to MainCamera."
+msgstr "MainCamera に RadialCamera コンポーネントを追加してください。"
+
+msgid "{0} cameras have the MainCamera tag."
+msgstr "MainCamera タグが {0} 個のカメラに付いています。"
+
+msgid "Only one camera should have the MainCamera tag."
+msgstr "MainCamera タグは1つのカメラだけに付けてください。"
+
+msgid "No camera has the MainCamera tag."
+msgstr "MainCamera タグが付いたカメラがありません。"
+
+msgid "Set the MainCamera tag on one camera."
+msgstr "1つのカメラに MainCamera タグを設定してください。"
+
+msgid "Broken material reference (GUID with no asset): {0}[{1}]"
+msgstr "壊れたマテリアル参照（実体の無いGUID）: {0}[{1}]"
+
+msgid "Tools > Omni > Repair Dangling Materials can restore the prefab's default value."
+msgstr "Tools > Omni > Repair Dangling Materials でプレハブのデフォルト値に戻せます。"
+
+msgid "Please reassign the material."
+msgstr "マテリアルを再設定してください。"
+
+msgid "Generated material not in the manifest: {0}"
+msgstr "マニフェストに無い生成マテリアル: {0}"
+
+msgid "Tools > Omni > Manifest > Restore Orphaned Sources can restore {0}."
+msgstr "Tools > Omni > Manifest > Restore Orphaned Sources で {0} を復元できます。"
+
+msgid "(Re-)bake it in the \"Bake\" tab of Window > Omni > Omni Manager."
+msgstr "Window > Omni > Omni Manager の「ベイク」タブで（再）ベイクしてください。"
+
+msgid "Scene \"{0}\" uses RadialCamera but has no bake data."
+msgstr "シーン「{0}」は RadialCamera を使用していますが、ベイクデータがありません。"
+
+msgid "Bake for scene \"{0}\" is invalid: {1}"
+msgstr "シーン「{0}」のベイクが無効です: {1}"
+
+msgid "Logical Precision configuration is invalid: {0}"
+msgstr "Logical Precision 設定が無効です: {0}"
+
+msgid "Fix the configuration in Project Settings > Omni."
+msgstr "Project Settings > Omni で設定を修正してください。"
+
+msgid "Review the configuration in Project Settings > Omni."
+msgstr "Project Settings > Omni で設定を確認してください。"
+
+msgid "'{0}' has both LogicalTransform and FloatOriginFocus."
+msgstr "'{0}' に LogicalTransform と FloatOriginFocus が同居しています。"
+
+msgid "Put only FloatOriginFocus on the real camera; do not add LogicalTransform."
+msgstr "実カメラにはFloatOriginFocusだけを付け、LogicalTransformは付けないでください。"
+
+msgid "'{0}' has both LogicalTransform and CinemachineBrain/vcam. Both try to become the Transform's writer, so they conflict."
+msgstr "'{0}' に LogicalTransform と CinemachineBrain/vcam が同居しています。どちらもTransformの書き手になろうとするため競合します。"
+
+msgid "'{0}' has both LogicalTransform and CharacterController. Both try to become the Transform's writer, so they conflict."
+msgstr "'{0}' に LogicalTransform と CharacterController が同居しています。どちらもTransformの書き手になろうとするため競合します。"
+
+msgid "Remove LogicalTransform, or move CharacterController to a separate GameObject."
+msgstr "LogicalTransformを外すか、CharacterControllerを別GameObjectへ移してください。"
+
+msgid "'{0}' has both LogicalTransform and a non-kinematic Rigidbody. Both the physics engine and LogicalTransform try to become the Transform's writer, so they conflict."
+msgstr "'{0}' に LogicalTransform と 非kinematicな Rigidbody が同居しています。物理エンジンとLogicalTransformの両方がTransformの書き手になろうとするため競合します。"
+
+msgid "Make the Rigidbody kinematic, or remove LogicalTransform."
+msgstr "Rigidbodyをkinematicにするか、LogicalTransformを外してください。"
+
+msgid "'{0}' has both LogicalTransform and LogicalFloatOriginIgnore (redundant)."
+msgstr "'{0}' に LogicalTransform と LogicalFloatOriginIgnore が同居しています（冗長）。"
+
+msgid "A root with LogicalTransform is automatically excluded from shifting, so LogicalFloatOriginIgnore is unnecessary."
+msgstr "LogicalTransformを持つルートは自動的にシフト対象から除外されるため、LogicalFloatOriginIgnoreは不要です。"
+
+msgid "'{0}' is in a forbidden hierarchy placement (LogicalTransform → ordinary Transform → LogicalTransform resumes). The local transform of the Transform in between drops out of the logical composition, so the logical value and the render position diverge."
+msgstr "'{0}' は禁止された階層配置です（LogicalTransform → 通常Transform → LogicalTransformの再開）。間のTransformのローカル変換が論理合成から抜け落ち、論理値と描画位置がズレます。"
+
+msgid "Make the target a direct child of the nearest LogicalTransform, or add LogicalTransform to the Transform(s) in between as well."
+msgstr "対象を直近のLogicalTransformの直接の子にするか、間のTransformにもLogicalTransformを付けてください。"
+
+msgid "No active object has a Float Origin Focus (FloatOriginFocus/LogicalOriginFocus). Float Origin rebasing will not occur."
+msgstr "Float Origin Focus（FloatOriginFocus/LogicalOriginFocus）を持つ有効なオブジェクトがありません。Float Originのリベースが発生しません。"
+
+msgid "Add FloatOriginFocus or LogicalOriginFocus to the camera that actually renders (or the player rig carrying it)."
+msgstr "実際に描画するカメラ（またはそれを載せたプレイヤーリグ）にFloatOriginFocusまたはLogicalOriginFocusを付けてください。"
+
+msgid "{0} Float Origin Focus objects are active (there must be exactly one)."
+msgstr "Float Origin Focus が {0} 個有効です（1つだけである必要があります）。"
+
+msgid "Disable or remove all but one."
+msgstr "1つを除いて無効化または削除してください。"
+
+msgid "The Focus on '{0}' also has LogicalFloatOriginIgnore. A Focus must always be a shift target."
+msgstr "'{0}' のFocusに LogicalFloatOriginIgnore が同居しています。Focusは必ずシフト対象である必要があります。"
+
+msgid "Remove LogicalFloatOriginIgnore (leaving it will stop rebasing)."
+msgstr "LogicalFloatOriginIgnoreを外してください（付けたままだとリベースが停止します）。"
+
+msgid "{0} deprecated LogicalCamera component(s) remain."
+msgstr "廃止済みの LogicalCamera が {0} 個残っています。"
+
+msgid "Migrate with Tools > Omni > Validate Logical Float Origin Migration."
+msgstr "Tools > Omni > Validate Logical Float Origin Migration で移行してください。"
+
+msgid "No bake data."
+msgstr "ベイクデータがありません。"
+
+msgid "Does not match the current RadialCamera settings."
+msgstr "現在の RadialCamera 設定と一致しません。"
+
+msgid "The scene's content has changed since baking (Renderer added/moved, Mesh changed, etc.)."
+msgstr "シーンの内容がベイク後に変更されています（Renderer追加/移動/Mesh変更等）。"
+
+msgid "The RadialBakeBinding and bake data counts do not match."
+msgstr "RadialBakeBinding とベイクデータの件数が一致しません。"
+
+msgid "The RadialBakeBinding is missing a Renderer reference."
+msgstr "RadialBakeBinding に Renderer 参照の欠落があります。"
+
+msgid "[RadialBaker] Bake complete: {0} → {1}"
+msgstr "[RadialBaker] ベイク完了: {0} → {1}"
+
+msgid "[RadialBaker] Baked {0} scene(s)."
+msgstr "[RadialBaker] {0} シーンをベイクしました。"
+
+msgid "[RadialBaker] Cannot bake during Play Mode. Skipping: {0}"
+msgstr "[RadialBaker] Play Mode 中はベイクできません。スキップします: {0}"
+
+msgid "[RadialBaker] Scene is invalid or not loaded: {0}"
+msgstr "[RadialBaker] シーンが無効かロードされていません: {0}"
+
+msgid "[RadialBaker] No valid RadialCamera found in the scene. Skipping bake: {0}"
+msgstr "[RadialBaker] シーン内に有効な RadialCamera が見つかりません。ベイクをスキップします: {0}"
+
+msgid "Clear Invariant Records"
+msgstr "不変条件の記録をクリア"
+
+msgid "Clears the latched violation records and the first-log suppression state."
+msgstr "ラッチした破れの記録と、初回ログの抑制状態を消去します。"
+
+msgid "Materials are not generated automatically. Generate and apply them explicitly in Omni Manager's \"Materials\"/\"Shaders\" tabs.\n\"Bake\" is the existing Near/Mid/Far optimization."
+msgstr "材質は自動生成しません。Omni Managerの「マテリアル」「シェーダー」で明示生成・適用します。\n「ベイク」は既存のNear/Mid/Far最適化です。"
+
+msgid "Bounds overrides: {0}  Unsupported: {1}"
+msgstr "Bounds上書き: {0}  未対応: {1}"
+
+msgid "Warp path: no Scene View"
+msgstr "ワープ経路: Scene Viewなし"
+
+msgid "Warp path: no record (this camera has not rendered yet)"
+msgstr "ワープ経路: 記録なし（このカメラはまだ描画されていません）"
+
+msgid "Warp path: logarithmic (Radial)"
+msgstr "ワープ経路: 対数（Radial）"
+
+msgid "Warp temporarily paused (WarpEnabled=false, restored on domain reload)"
+msgstr "ワープ一時停止中（WarpEnabled=false、ドメインリロードで復帰）"
+
+msgid "Warp source driver unresolved (no reference camera set, or no RadialCamera)"
+msgstr "ワープ元ドライバ未解決（基準カメラ未設定 or RadialCamera無し）"
+
+msgid "Orthographic projection"
+msgstr "平行投影"
+
+msgid "Unknown (none of the 3 conditions hold)"
+msgstr "不明（3条件はいずれも成立していません）"
+
+msgid "Warp path: identity (no warp)\n  Cause: {0}"
+msgstr "ワープ経路: 恒等（ワープなし）\n  原因: {0}"
+
+msgid "Eye override: no Scene View"
+msgstr "目の上書き: Scene Viewなし"
+
+msgid "Eye override: no record (this camera has not rendered yet)"
+msgstr "目の上書き: 記録なし（このカメラはまだ描画されていません）"
+
+msgid "Eye override: none (eye = warp center)"
+msgstr "目の上書き: なし（目＝ワープ中心）"
+
+msgid "  ⚠ The silhouette is deformed by this distance"
+msgstr "  ⚠ この距離だけシルエットが変形します"
+
+msgid "Eye override: active / eye-center = {0:G4}m"
+msgstr "目の上書き: 適用中 / 目−中心 = {0:G4}m"
+
+msgid "Trackball Orbit: not observed"
+msgstr "Trackball Orbit: 未観測"
+
+msgid "Trackball Orbit: {0} / target={1}\n  start ({2:G4}, {3:G4}, {4:G4})\n  current ({5:G4}, {6:G4}, {7:G4})\n  axis ({8:G4}, {9:G4}, {10:G4}) / angle {11:G4}°\n  Logical Pivot ({12:G6}, {13:G6}, {14:G6})\n  Target ({15:G6}, {16:G6}, {17:G6})\n  GUI center ({18:G4}, {19:G4}) target ({20:G4}, {21:G4}) current ({22:G4}, {23:G4}) error {24:G4}px\n  Pivot Distance {25:G6}m"
+msgstr "Trackball Orbit: {0} / target={1}\n  start ({2:G4}, {3:G4}, {4:G4})\n  current ({5:G4}, {6:G4}, {7:G4})\n  axis ({8:G4}, {9:G4}, {10:G4}) / angle {11:G4}°\n  Logical Pivot ({12:G6}, {13:G6}, {14:G6})\n  Target ({15:G6}, {16:G6}, {17:G6})\n  GUI center ({18:G4}, {19:G4}) target ({20:G4}, {21:G4}) current ({22:G4}, {23:G4}) error {24:G4}px\n  Pivot Distance {25:G6}m"
+
+msgid "Invariants: no violations"
+msgstr "不変条件: 破れなし"
+
+msgid "Invariants: ⚠ {0} kind(s) violated"
+msgstr "不変条件: ⚠ 破れ {0}種類"
+
+msgid "\n  ⚠ {0}: {1}x"
+msgstr "\n  ⚠ {0}: {1}回"
+
+msgid "\n     first frame={0} / {1}"
+msgstr "\n     初回 frame={0} / {1}"
+
+msgid "\n  ・{0}: not evaluated"
+msgstr "\n  ・{0}: 未評価"
+
+msgid "\n  ・{0}: OK ({1})"
+msgstr "\n  ・{0}: OK（{1}）"
+
+msgid "Hidden this frame:"
+msgstr "直近フレームの非表示:"
+
+msgid "Hidden this frame: none"
+msgstr "直近フレームの非表示: なし"
+
+msgid "Selected: none"
+msgstr "選択対象: なし"
+
+msgid "pending"
+msgstr "判定待ち"
+
+msgid "Original Renderer"
+msgstr "元Renderer"
+
+msgid "Original Renderer (culling bounds overridden)"
+msgstr "元Renderer（カリングBounds上書き）"
+
+msgid "Selected: {0}\nNo Renderer"
+msgstr "選択対象: {0}\nRendererなし"
+
+msgid "Selected: {0}\nPath: {1}"
+msgstr "選択対象: {0}\n経路: {1}"
+
+msgid "\nReason: {0}"
+msgstr "\n理由: {0}"
+
+msgid "\nHidden layer: {0}"
+msgstr "\n非表示層: {0}"
+
+msgid "\nHidden layer: none"
+msgstr "\n非表示層: なし"
+
+msgid "\nFrustum test: {0}"
+msgstr "\n錐台判定: {0}"
+
+msgid "Culling Bounds: quarantined as unsupported (not rendered)"
+msgstr "カリングBounds: 未対応として隔離中（描画されません）"
+
+msgid "Culling Bounds: not overridden (within real-space extent (object), so left as Unity standard)"
+msgstr "カリングBounds: 上書きなし（実座標圏（物体）内なのでUnity標準のまま）"
+
+msgid "Sync: this frame"
+msgstr "同期: 今フレーム"
+
+msgid "Sync: {0} frame(s) ago (stalled)"
+msgstr "同期: {0}フレーム前（止まっています）"
+
+msgid "position unknown"
+msgstr "位置不明"
+
+msgid "{0:G4}m from the camera"
+msgstr "カメラから {0:G4}m"
+
+msgid "Culling Bounds: overridden\n  {0} / center is {1}"
+msgstr "カリングBounds: 上書き中\n  {0} / 中心は{1}"
+
+msgid "Real distance: no Scene View"
+msgstr "実距離: Scene Viewなし"
+
+msgid "Real distance: pending"
+msgstr "実距離: 判定待ち"
+
+msgid "Real distance: cannot determine (non-finite)"
+msgstr "実距離: 判定不能（非有限）"
+
+msgid "Real distance: {0:G6}m (render depth unknown)"
+msgstr "実距離: {0:G6}m（描画深度は不明）"
+
+msgid "Real distance: {0:G6}m (cannot map to render depth)"
+msgstr "実距離: {0:G6}m（描画深度へ写せません）"
+
+msgid "Real distance: {0:G6}m (render depth {1:G6})"
+msgstr "実距離: {0:G6}m（描画深度 {1:G6}）"
+
+msgid "Culling range: no Scene View"
+msgstr "カリング範囲: Scene Viewなし"
+
+msgid "Culling range: layer 1 is unused"
+msgstr "カリング範囲: 第1層は未使用"
+
+msgid "Culling range: render near {0:G4} / far {1:G4}\n  → real distance {2:G4} to {3:G4}"
+msgstr "カリング範囲: 描画 near {0:G4} / far {1:G4}\n  → 実距離 {2:G4} 〜 {3:G4}"
+
+msgid "\n  Inverse mapping failed; effectively falling back to no culling"
+msgstr "\n  逆写像に失敗し、実質カリング無しへ倒しています"
+
+msgid "no Scene View"
+msgstr "Scene Viewなし"
+
+msgid "not applicable (already hidden via forceRenderingOff)"
+msgstr "判定対象外（forceRenderingOffで既に非表示）"
+
+msgid "no record (this camera has not rendered yet)"
+msgstr "記録なし（このカメラはまだ描画されていません）"
+
+msgid "cannot determine (Bounds is non-finite) / source: {0}"
+msgstr "判定不能（Boundsが非有限） / 出所: {0}"
+
+msgid "inside (not culled by this culling matrix) / source: {0}"
+msgstr "内（このカリング行列では落ちていない） / 出所: {0}"
+
+msgid "outside (outside this culling matrix) / source: {0}"
+msgstr "外（このカリング行列の外にいる） / 出所: {0}"
+
+msgid "Unsupported Renderer/Material: none"
+msgstr "未対応Renderer／Material: なし"
+
+msgid "Unsupported Renderer/Material:"
+msgstr "未対応Renderer／Material:"
+
+msgid "Critical"
+msgstr "重大"
+
+msgid "Error"
+msgstr "エラー"
+
+msgid "Warning"
+msgstr "警告"
+
+msgid "Information"
+msgstr "情報"
+
+msgid "Standard Rendering"
+msgstr "標準レンダリング"
+
+msgid "Logarithmic Rendering"
+msgstr "対数レンダリング"
+
+msgid "Cannot switch during Play Mode"
+msgstr "Play中は切替できません"
+
+msgid "During Play Mode, Radial-target materials are temporarily replaced with runtime clones, so the material scan results cannot be trusted. The switch controls are also disabled because any change would be discarded when Play Mode ends. You can check the correct selection state after exiting Play Mode."
+msgstr "Playモード中はRadial対象のマテリアルがランタイムクローンに一時的に差し替わるため、マテリアルの走査結果を信用できません。切替操作もPlay終了時に破棄されるため無効化しています。正しい選択状態はPlayを終了すると確認できます。"
+
+msgid "Some slots could not resolve their source material."
+msgstr "元マテリアルを解決できないスロットがあります。"
+
+msgid "Tools/Omni/Manifest/Backfill Source Ids (entries with an empty reverse lookup) or"
+msgstr "Tools/Omni/Manifest/Backfill Source Ids（逆引きが空のエントリ）または"
+
+msgid "Tools/Omni/Manifest/Restore Orphaned Sources (generated assets whose source was deleted)"
+msgstr "Tools/Omni/Manifest/Restore Orphaned Sources（元が削除された生成物）で"
+
+msgid "may resolve this. The reason below tells you which one applies."
+msgstr "解決できる場合があります。下の理由でどちらが該当するか分かります。"
+
+msgid "… {0} more"
+msgstr "… 他 {0} 件"
+
+msgid "⚠ {0} unresolved"
+msgstr "⚠ 未解決 {0} 件"
+
+msgid "Cameras {0}/{1} ・ Materials {2}/{3}"
+msgstr "カメラ {0}/{1} ・ マテリアル {2}/{3}"
+
+msgid " ({0} camera(s) disabled)"
+msgstr "（無効化カメラ {0} 台あり）"
+
+msgid "Bake"
+msgstr "ベイク"
+
+msgid "Bake Active Scene"
+msgstr "現在のシーンをベイク"
+
+msgid "Bake All Loaded Scenes"
+msgstr "ロード済み全シーンをベイク"
+
+msgid "Bake complete: {0} → {1}"
+msgstr "ベイク完了: {0} → {1}"
+
+msgid "Bake failed: {0} (no valid RadialCamera found)"
+msgstr "ベイク失敗: {0}（有効な RadialCamera が見つかりません）"
+
+msgid "Baked {0} scene(s) (loaded scenes only; unloaded scenes are excluded)."
+msgstr "{0} シーンをベイクしました（ロード済みのみ。未ロードのシーンは対象外）。"
+
+msgid "Active Scene"
+msgstr "現在のシーン"
+
+msgid "\"{0}\" has not been baked yet."
+msgstr "「{0}」はまだベイクされていません。"
+
+msgid "Target Renderer count: {0} (NearField: {1} / MidField: {2} / FarField: {3})"
+msgstr "対象Renderer数: {0}（NearField: {1} / MidField: {2} / FarField: {3}）"
+
+msgid "Far-field group count: {0} (grouped: {1})"
+msgstr "遠景グループ数: {0}（グループ化済み: {1}件）"
+
+msgid "Max estimated reflection probe error (diagnostic; independent of PBR lighting): {0:G4}"
+msgstr "反射プローブ誤差の最大見積り（診断用。PBRライティングとは独立した推定値）: {0:G4}"
+
+msgid "Warp settings at bake time: {0}"
+msgstr "ベイク時のワープ設定: {0}"
+
+msgid "Asset"
+msgstr "アセット"
+
+msgid "Select"
+msgstr "選択"
+
+msgid "Add RadialCamera"
+msgstr "RadialCamera を追加"
+
+msgid "{0} camera(s) have no RadialCamera. Add it?\n\n{1}\n\nChoosing \"No\" leaves these cameras without adding one, keeping them in Unity rendering, and proceeds only with the remaining steps (material conversion/application, etc.) (useful for comparison)."
+msgstr "{0} 台のカメラに RadialCamera がありません。追加しますか？\n\n{1}\n\n「いいえ」を選ぶと、これらのカメラには追加せず Unity レンダリングのままにして、残りの処理（マテリアル変換・適用等）だけ進めます（比較用途向け）。"
+
+msgid "Yes"
+msgstr "はい"
+
+msgid "No"
+msgstr "いいえ"
+
+msgid "[RadialSwitch] Switch aborted because adding cameras was canceled."
+msgstr "[RadialSwitch] カメラ追加がキャンセルされたため、切替を中止しました。"
+
+msgid "Omni: Switch to Radial Rendering"
+msgstr "Omni: Radial レンダリングへ切替"
+
+msgid "[RadialSwitch] Switched to Radial rendering: cameras added {0}, enabled {1}, materials generated {2} (failed {3}), applied Renderer {4} / Terrain {5}"
+msgstr "[RadialSwitch] Radial レンダリングへ切替: カメラ追加 {0}件, 有効化 {1}件, マテリアル生成 {2}件（失敗 {3}件）, 適用 Renderer {4}件 / Terrain {5}件"
+
+msgid "[RadialSwitch] Skipped the shader regeneration check because Play Mode is active."
+msgstr "[RadialSwitch] Play Mode 中のためシェーダー再生成確認をスキップしました。"
+
+msgid "The following generated shaders are stale (the generation template has been updated):"
+msgstr "以下の生成シェーダーが古い状態です（生成テンプレート側が更新されています）:"
+
+msgid "Regenerate them? (Leaving them stale can cause click selection in the Scene view or the post-warp appearance to diverge from the implementation.)"
+msgstr "再生成しますか？（古いままだと、シーンビューでのクリック選択やワープ後の見た目が実装と食い違うことがあります）"
+
+msgid "Regenerate Shaders"
+msgstr "シェーダー再生成"
+
+msgid "Regenerate"
+msgstr "再生成する"
+
+msgid "[RadialSwitch] Skipped shader regeneration."
+msgstr "[RadialSwitch] シェーダー再生成をスキップしました。"
+
+msgid "[RadialSwitch] Shader regeneration: {0}/{1}"
+msgstr "[RadialSwitch] シェーダー再生成: {0}/{1}件"
+
+msgid "[RadialSwitch] Skipped the bake check because Play Mode is active."
+msgstr "[RadialSwitch] Play Mode 中のためベイク確認をスキップしました。"
+
+msgid "[RadialSwitch] Bake needed: {0}: {1}"
+msgstr "[RadialSwitch] ベイクが必要: {0}: {1}"
+
+msgid "[RadialSwitch] Bake complete: {0}"
+msgstr "[RadialSwitch] ベイク完了: {0}"
+
+msgid "[RadialSwitch] Bake failed: {0} (no valid RadialCamera found)"
+msgstr "[RadialSwitch] ベイク失敗: {0}（有効な RadialCamera が見つかりません）"
+
+msgid "Omni: Switch to Unity Rendering"
+msgstr "Omni: Unity レンダリングへ切替"
+
+msgid " (converged in {0} passes)"
+msgstr "（{0}パスで収束）"
+
+msgid " (did not converge after {0} passes. {1} Renderer(s) still remain. Please run again.)"
+msgstr "（{0}パス経過後も未収束。Renderer {1}件がまだ残っています。もう一度実行してください）"
+
+msgid "[RadialSwitch] Switched to Unity rendering: RadialCamera disabled {0}, "
+msgstr "[RadialSwitch] Unity レンダリングへ切替: RadialCamera 無効化 {0}件, "
+
+msgid "[RadialSwitch] Detected a case where a prefab instance's material slot is None while the prefab itself is not None. Please check before saving:"
+msgstr "[RadialSwitch] プレハブインスタンスのマテリアルスロットが None なのに、プレハブ側は非 None のケースを検出しました。保存前に確認してください:"
+
+msgid "  … {0} more"
+msgstr "  … 他 {0} 台"
+
+msgid "[Omni] Logical Float Origin: No configuration requiring migration was found."
+msgstr "[Omni] Logical Float Origin: 移行が必要な構成は見つかりませんでした。"
+
+msgid "No configuration requiring migration was found."
+msgstr "移行が必要な構成は見つかりませんでした。"
+
+msgid "[Omni] Logical Float Origin: Found {0} related issue(s)."
+msgstr "[Omni] Logical Float Origin: {0}件の関連する問題が見つかりました。"
+
+msgid "Found {0} issue(s). See the Console for details.\nYou can migrate with Tools > Omni > Migrate Logical Float Origin."
+msgstr "{0}件の問題が見つかりました。詳細はコンソールを確認してください。\nTools > Omni > Migrate Logical Float Origin で移行できます。"
+
+msgid "Could not find a GameObject with exactly one Camera and CinemachineBrain (found zero or multiple). Migration was aborted because the real camera cannot be determined uniquely. Please clean up the camera configuration manually and run again."
+msgstr "Camera と CinemachineBrain を一意に持つ GameObject が見つかりませんでした（0個または複数）。実カメラを一意に決められないため、移行を中止しました。手動でカメラ構成を整理してから再実行してください。"
+
+msgid "Omni: Logical Float Origin Migration"
+msgstr "Omni: Logical Float Origin 移行"
+
+msgid "[Omni] Logical Float Origin migration complete. LogicalCamera removed: {0}, LogicalTransform removed from cameras: {1}, Ignore removed from Focus owner ('{2}'): {3}, Focus consolidated: {4}, RadialCamera consolidated: {5}, empty reference objects deleted: {6}. Review the changes in the Hierarchy and save the scene if everything looks correct (this tool does not save the scene automatically)."
+msgstr "[Omni] Logical Float Origin 移行が完了しました。LogicalCamera除去: {0}件、カメラからのLogicalTransform除去: {1}件、Focus所有者('{2}')からIgnore除去: {3}、Focus統合: {4}、RadialCamera統合: {5}、空になった参照オブジェクトの削除: {6}件。変更内容をHierarchyで確認し、問題なければシーンを保存してください（このツールはシーンを自動保存しません）。"
+
+msgid "[Omni] '{0}'s LogicalTransform had a non-(0,0,0) logical value ({1}). After migration the camera's real Unity position is used as-is, so this logical value will be lost."
+msgstr "[Omni] '{0}' の LogicalTransform は論理値が(0,0,0)ではありませんでした（{1}）。移行後はカメラの実Unity位置がそのまま使われるため、この論理値は失われます。"
+
+msgid "[Omni] Removed a duplicate FloatOriginFocus from '{0}'."
+msgstr "[Omni] 重複した FloatOriginFocus を '{0}' から削除しました。"
+
+msgid "[Omni] Deleted the now-empty reference object '{0}'."
+msgstr "[Omni] 空になった参照用オブジェクト '{0}' を削除しました。"
+
+msgid "Omni: Move via Logarithmic-Side Gizmo"
+msgstr "Omni: 対数側ギズモで移動"
+
+msgid "Omni: Rotate via Logarithmic-Side Gizmo"
+msgstr "Omni: 対数側ギズモで回転"
+
+msgid "Omni: Scale via Logarithmic-Side Gizmo"
+msgstr "Omni: 対数側ギズモでスケール"
+
+msgid "[Omni] '{0}' has {1} vertices, exceeding the limit of {2}, so it was excluded from the Standard/Radial comparison display (CPU-warping it every frame would freeze the Editor)."
+msgstr "[Omni] '{0}' は頂点数 {1} が上限 {2} を超えるため、Standard/Radial 比較表示の対象から除外しました（毎フレームCPUワープするとエディタが固まるため）。"
+
+msgid "[Omni] Shader Hidden/Omni/RadialWireDebug was not found. The Radial-side Wireframe display will be skipped."
+msgstr "[Omni] Hidden/Omni/RadialWireDebug シェーダーが見つかりません。Radial側のWireframe表示はスキップされます。"
+
+msgid "[Omni] Shader Hidden/Omni/RadialConnectionWireDebug was not found. Connection Wire will be skipped."
+msgstr "[Omni] Hidden/Omni/RadialConnectionWireDebug シェーダーが見つかりません。Connection Wire はスキップされます。"
+
+msgid "[Omni] Cleared Scene View hiding ({0} target(s)). If this still doesn't show them, try Show All in the Scene View visibility toolbar."
+msgstr "[Omni] Scene View の隠蔽を解除しました（対象 {0} 件）。これでも表示されない場合は、Scene View 可視性ツールバーの Show All を試してください。"
+
+msgid "{0} position {1}: {2}"
+msgstr "{0} 位置 {1}: {2}"
+
+msgid "A #define / #undef of the hijack target already exists (e.g. SCALESPACE_RADIAL_REDIRECT_CLIP in RadialInject.hlsl). Not injecting to avoid double-warping."
+msgstr "乗っ取り対象の #define / #undef が既にあります（例: RadialInject.hlsl の SCALESPACE_RADIAL_REDIRECT_CLIP）。二重ワープを避けるため注入しません。"
+
+msgid "Unresolvable #include: {0}"
+msgstr "解決できない #include: {0}"
+
+msgid "(unknown)"
+msgstr "(不明)"
+
+msgid "No #include unconditionally establishing {0} was found before the hijack target's call site."
+msgstr "{0} を無条件に確定させる #include が、乗っ取り対象の呼び出しより前に見つかりませんでした。"
+
+msgid "Writes its own clip transform (using {0}). The macro-hijack approach can't reach it, so it needs to be rewritten via TransformObjectToHClip or hand-forked."
+msgstr "クリップ変換を自前で書いています（{0} を使用）。マクロ乗っ取り方式では届かないため、TransformObjectToHClip 経由へ書き換えるか手書きフォークが必要です。"
+
+msgid "There is no call to any hijack target (GetVertexPositionInputs / TransformObjectToHClip / TransformWorldToHClip)."
+msgstr "乗っ取り対象（GetVertexPositionInputs / TransformObjectToHClip / TransformWorldToHClip）の呼び出しが 1 つもありません。"
+
+msgid "Max Local Range is not used in Continuous mode (since it follows the Anchor Grid Size grid point every frame, there is no concept of a distance threshold)."
+msgstr "Continuous モードでは Max Local Range は使われません（毎フレーム Anchor Grid Size のグリッド点へ追従するため、距離の閾値という概念がありません）。"
+
+msgid "Worst-case position error ε ≈ {0:g3} Unity units at the Max Local Range = {1:g4} boundary.\nAnchor Grid Size must satisfy q ≤ 2×Max Local Range (convergence condition) and q ≥ 0.125 (rule of thumb for the lossless condition)."
+msgstr "Max Local Range = {1:g4} の境界での最悪位置誤差 ε ≒ {0:g3} Unity単位。\nAnchor Grid Size は q ≤ 2×Max Local Range（収束条件）かつ q ≥ 0.125（無損失条件の目安）を満たす必要があります。"
+
+msgid "The current value is outside this constraint. Check the Console warning for details."
+msgstr "現在の値はこの制約を外れています。詳細はコンソールの警告を確認してください。"
+
+msgid "Runtime State (Verification)"
+msgstr "実行中の状態（検証用）"
+
+msgid "Focus's Max Local Offset Component"
+msgstr "Focusのローカルオフセット最大成分"
+
+msgid "failed to retrieve"
+msgstr "取得失敗"
+
+msgid "[Omni] TryMoveLogicalCamera: requested=({0:G6}, {1:G6}, {2:G6})  reread={3}  useVirtualViewport={4}  cameraDistance={5:G6}  sceneView.pivot after={6}"
+msgstr "[Omni] TryMoveLogicalCamera: 要求=({0:G6}, {1:G6}, {2:G6})  読み直し={3}  useVirtualViewport={4}  cameraDistance={5:G6}  sceneView.pivot後={6}"
+
+msgid "succeeded(cameraPosition={0})"
+msgstr "成功(cameraPosition={0})"
+
+msgid "failed (pinning to origin)"
+msgstr "失敗（原点ピン留めへ）"
+
+msgid "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}\n  currentPivot={2}  lastUnityPivot={3}\n  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n  LogicalPivot distance from origin: before={7:G6}m → after={8:G6}m\n  physicalCameraOffset={9}  |offset|={10:G6}\n  TryResolveNativeGizmoPivot={11}"
+msgstr "[Omni] Viewport再構築: |delta|={0:G6}  delta={1}\n  currentPivot={2}  lastUnityPivot={3}\n  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n  LogicalPivot原点距離: 加算前={7:G6}m → 加算後={8:G6}m\n  physicalCameraOffset={9}  |offset|={10:G6}\n  TryResolveNativeGizmoPivot={11}"
+
+msgid "Scene View: float fallback (precision not guaranteed)"
+msgstr "Scene View: floatフォールバック（精度保証外）"
+
+msgid "unresolved"
+msgstr "未解決"
+
+msgid "An exception occurred while reading the field: {0}"
+msgstr "フィールドの読み取りで例外が発生しました: {0}"
+
+msgid "An exception occurred while writing the field: {0}"
+msgstr "フィールドの書き込みで例外が発生しました: {0}"
+
+msgid "Type SceneView.{0} was not found (deferring to Unity's standard flight)."
+msgstr "SceneView.{0}型が見つかりません（Unity標準の飛行に委ねます）"
+
+msgid "{0} is a value type, so field writes are not reflected."
+msgstr "{0}が値型のため、フィールド書き込みが反映されません"
+
+msgid "Could not resolve the full set of speed fields on {0} (one of m_Speed/m_SpeedNormalized/m_SpeedMin/m_SpeedMax is missing)."
+msgstr "{0}の速度フィールド一式を解決できません（m_Speed/m_SpeedNormalized/m_SpeedMin/m_SpeedMaxのいずれかが不在）"
+
+msgid "Suppressing by setting {0}.m_Speed to 0."
+msgstr "{0}.m_Speedを0にして抑止します"
+
+msgid "Invalid hierarchy (LogicalTransform → ordinary Transform → LogicalTransform resumes). Check the Console error for details."
+msgstr "階層が不正です（LogicalTransform → 通常Transform → LogicalTransformの再開）。詳細はConsoleのエラーを確認してください。"
+
+msgid "Transform: diverges from the logical value (another writer was detected). Check the Console error."
+msgstr "Transform: 論理値と食い違っています（他の書き手を検出）。Consoleのエラーを確認してください。"
+
+msgid "Transform: outside the real-space extent (object) and unrepresentable, so this is a placeholder (position 0, scale 1)."
+msgstr "Transform: 実座標圏（物体）外かつ表現不能のため、プレースホルダ（位置0・スケール1）です。"
+
+msgid "Transform: outside the real-space extent (object), so this holds a reduced-precision real value."
+msgstr "Transform: 実座標圏（物体）外のため、精度を落とした実値が入っています。"
+
+msgid "While ON, changing any one axis applies the same multiplier to the other axes"
+msgstr "ONの間、いずれかの軸を変更すると他の軸にも同じ倍率が適用されます"
+
+msgid "This Transform is managed by LogicalTransform.\nEdit position/rotation/scale in the LogicalTransform component."
+msgstr "この Transform は LogicalTransform によって管理されています。\n位置・回転・スケールは LogicalTransform コンポーネントで編集してください。"
+
+msgid "\n\n⚠ The Transform diverges from the logical value (another writer was detected). Check the Console error."
+msgstr "\n\n⚠ Transformが論理値と食い違っています（他の書き手を検出）。Consoleのエラーを確認してください。"
+
+msgid "\n\nThis target is outside the real-space extent (object) and cannot be represented by a Unity Transform, so the values above are a placeholder (0 / 1), not the actual position/scale."
+msgstr "\n\nこの対象は実座標圏（物体）外かつUnity Transformでは表現できないため、上記の値はプレースホルダ（0 / 1）であり実際の位置・スケールではありません。"
+
+msgid "\n\nThis target is outside the real-space extent (object), so the values above are a reduced-precision real value."
+msgstr "\n\nこの対象は実座標圏（物体）外のため、上記の値は精度を落とした実値です。"
+
+msgid "[Omni] An exception occurred while generating the Orthographic scene preview shader. The post-warp copy will not be rendered: {0}"
+msgstr "[Omni] Orthographicシーンプレビュー用シェーダーの生成中に例外が発生しました。ワープ後コピーの描画はスキップされます: {0}"
+
+msgid "[Omni] Failed to generate the Orthographic scene preview shader (ShaderUtil.CreateShaderAsset returned null). The post-warp copy will not be rendered."
+msgstr "[Omni] Orthographicシーンプレビュー用シェーダーの生成に失敗しました（ShaderUtil.CreateShaderAssetがnullを返しました）。ワープ後コピーの描画はスキップされます。"
+
+msgid "[Omni] Failed to compile the Orthographic scene preview shader. The post-warp copy will not be rendered."
+msgstr "[Omni] Orthographicシーンプレビュー用シェーダーのコンパイルに失敗しました。ワープ後コピーの描画はスキップされます。"
+
+msgid "No generated output."
+msgstr "生成物がありません"
+
+msgid "Does not match the patcher's current output (the generation template has been updated)."
+msgstr "パッチャの現在の出力と一致しません（生成テンプレート側が更新されています）"
+
+msgid "Could not inspect the generated output: {0}"
+msgstr "生成物を検査できませんでした: {0}"
+
+msgid "[OmniShaderGen] ShaderGraph copy failed: {0}\n{1}"
+msgstr "[OmniShaderGen] ShaderGraph コピー失敗: {0}\n{1}"
+
+msgid "[OmniShaderGen] Wrapper generation failed: {0}\n{1}"
+msgstr "[OmniShaderGen] ラッパー生成失敗: {0}\n{1}"
+
+msgid "  → See the comment at the top of OmniShaderPatcher for guidance."
+msgstr "  → 対処の指針は OmniShaderPatcher の冒頭コメントを参照してください。"
+
+msgid "[OmniShaderGen] {0}: has places that reference another shader by name. Since the referenced shader is not part of the duplication, those will render un-warped."
+msgstr "[OmniShaderGen] {0}: 別シェーダーを名前で参照している箇所があります。参照先は複製の対象外なので、そこは未ワープで描画されます。"
+
+msgid "[OmniShaderErrorChecker] No compile errors in generated shaders."
+msgstr "[OmniShaderErrorChecker] 生成シェーダーにコンパイルエラーはありません。"
+
+msgid "[OmniShaderErrorChecker] {0} shader compile error(s)"
+msgstr "[OmniShaderErrorChecker] {0} 件のシェーダーコンパイルエラー"
+
+msgid "Could not load as a shader (import failed)"
+msgstr "シェーダーとして読み込めません（インポート失敗）"
+
+msgid "Has a compile error (no detailed message)"
+msgstr "コンパイルエラーあり（詳細メッセージなし）"
+
+msgid "Compile error in generated shader: {0}"
+msgstr "生成シェーダーのコンパイルエラー: {0}"
+
+msgid "Regenerate it in Omni Manager's \"Shaders\" tab. If that doesn't resolve it, the source shader's structure may differ from what is expected."
+msgstr "Omni Manager「シェーダー」タブで再生成してください。解消しない場合は元シェーダーの構造が想定と異なる可能性があります。"
+
+msgid "unresolved"
+msgstr "未解決"
+
+msgid "Disabled because getting currentInputVector threw an exception"
+msgstr "currentInputVectorの取得で例外が発生したため無効化しました"
+
+msgid "Type {0} was not found (deferring to Unity's standard flight)."
+msgstr "{0}型が見つかりません（Unity標準の飛行に委ねます）"
+
+msgid "{0}.currentInputVector(Vector3) was not found"
+msgstr "{0}.currentInputVector(Vector3)が見つかりません"
+
+msgid "Reading from {0}"
+msgstr "{0}から読み取ります"
+
+msgid "[Omni] Regenerated the Logical precision generated code ({0} bit / {1} bit fractional)."
+msgstr "[Omni] Logical 精度の生成コードを再生成しました ({0} bit / 小数部 {1} bit)。"
+
+msgid "Outside the ±10000m edit boundary. Editable in the Inspector."
+msgstr "±10000m編集境界外。Inspectorでは編集できます。"
+
+msgid "[Omni] Shader Hidden/Omni/RadialBoundaryFace was not found. The boundary cube's face display will be skipped."
+msgstr "[Omni] Hidden/Omni/RadialBoundaryFace シェーダーが見つかりません。境界キューブの面表示はスキップされます。"
+
+msgid "[Omni] '{0}' has {1} vertices, exceeding the limit of {2}, so it was excluded from the selection outline display (CPU-warping it every frame would freeze the Editor)."
+msgstr "[Omni] '{0}' は頂点数 {1} が上限 {2} を超えるため、選択輪郭の描画対象から除外しました（毎フレームCPUワープするとエディタが固まるため）。"
+
+msgid "[Omni] {0}={1} is not an exact power of two. The View Scale(M) logarithm calculation will fall back to a transcendental-function approximation (with rounding error). A value of the form 2^-n (e.g. 0.0078125 = 2^-7) is recommended."
+msgstr "[Omni] {0}={1}は厳密な2の冪ではありません。View Scale(M)の対数計算が超越関数の近似（丸め誤差あり）に落ちます。2^-n形式の値（例: 0.0078125 = 2^-7）を推奨します。"
+
+msgid "{0}: not an asset material ({1})"
+msgstr "{0}: アセットではないマテリアル（{1}）"
+
+msgid "A Prefab is open. Close it before running (running while it is open would rewrite the prefab asset itself)."
+msgstr "Prefab を開いています。閉じてから実行してください（開いたまま実行するとプレハブアセット本体が書き換わります）。"
+
+msgid "{0} references a material that is not an asset ({1}). Aborted because it may be holding a runtime instance currently being rendered. Retry after Scene view repainting has settled down."
+msgstr "{0} がアセットではないマテリアル（{1}）を参照しています。描画中のランタイムインスタンスを掴んでいる可能性があるため中止しました。Scene ビューの再描画が落ち着いてから再実行してください。"
+
+msgid "Omni: Restore Original Materials"
+msgstr "Omni: 元のマテリアルへ復元"
+
+msgid "{0}[{1}] (the prefab side is {2})"
+msgstr "{0}[{1}]（プレハブ側は {2}）"
+
+msgid "  Slot[{0}]: expected '{1}' (path: {2}), but it was detected as None when re-read immediately after writing."
+msgstr "  スロット[{0}]: 期待値 '{1}' (path: {2}) だったが、書き込み直後の読み直しで None として検出されました。"
+
+msgid "[RadialSelfHeal] {0}: On Renderer '{1}', detected material slots that should have been written now showing as None immediately after writing, and self-healed by writing back the intended values.\n{2}[Investigation needed] It has been confirmed that ApplyToScene()/Revert()'s own logic has no branch that writes null — on resolution failure it only keeps the existing value. In the past, a call to PrefabUtility.RevertPropertyOverride was diagnosed as the cause of the same symptom (sibling instances of a multi-level nested prefab being caught in the crossfire) and was removed, but the same symptom has recurred through a different path. Please investigate whether this Renderer is a multi-level nested PrefabInstance (whether it has sibling instances sharing the same source prefab), or whether Unity's own prefab override recording mechanism could be the cause. Once the root cause is identified and fixed, and it is confirmed that this warning stops appearing for a sufficient period, this self-verification/self-healing code (RadialMaterialApplier.cs / RadialSceneMaterialState.VerifyAndHealMaterialSlots and its call sites) may be deleted."
+msgstr "[RadialSelfHeal] {0}: Renderer '{1}' で、書き込んだはずのマテリアルスロットが直後に None化しているのを検出し、意図した値へ書き戻して自己修復しました。\n{2}【調査依頼】ApplyToScene()/Revert()自身のロジックは解決失敗時に既存の値を保持するだけでnullを書き込む分岐が無いことを確認済みです。過去にPrefabUtility.RevertPropertyOverride呼び出しが同じ症状（多段ネストしたプレハブの兄弟インスタンス巻き添え）の原因と診断されて削除されましたが、同じ症状が別経路で再発しています。このRendererが多段ネストしたPrefabInstance（同じソースプレハブを共有する兄弟インスタンスの有無）に該当しないか、Unity側のプレハブオーバーライド記録機構が原因である可能性を調査してください。根本原因が特定・修正され、十分な期間この警告が出なくなったことを確認できたら、この自己検証・自己修復コード（RadialMaterialApplier.cs / RadialSceneMaterialState.VerifyAndHealMaterialSlots とその呼び出し）は削除して構いません。"
+
+msgid "Aborted: {0}"
+msgstr "中止しました: {0}"
+
+msgid "Renderer: {0} / Terrain: {1} / Slots: {2}"
+msgstr "Renderer {0}件 / Terrain {1}件 / スロット {2}件"
+
+msgid "Unresolved slots: {0}"
+msgstr "解決できないスロット {0}件:"
+
+msgid "  ... and {0} more"
+msgstr "  … 他 {0} 件"
+
+msgid "[RadialApplier] Not applying while a Prefab is open. Applying while it is open would rewrite the prefab asset itself."
+msgstr "[RadialApplier] Prefab を開いている間は適用しません。開いたまま実行するとプレハブアセット本体が書き換わります。"
+
+msgid "[RadialApplier] Applied: Renderer {0}, Terrain {1}"
+msgstr "[RadialApplier] 適用: Renderer {0}件, Terrain {1}件"
+
+msgid "[RadialApplier] No replacement targets were found."
+msgstr "[RadialApplier] 差し替え対象が見つかりませんでした。"
+
+msgid "[RadialApplier] Reverted: Renderer {0}, Terrain {1}"
+msgstr "[RadialApplier] 復元: Renderer {0}件, Terrain {1}件"
+
+msgid "[RadialApplier] Reverted: {0}"
+msgstr "[RadialApplier] 復元: {0}"
+
+msgid "❌ No converted version: {0}[{1}] = {2} (Shader: {3})"
+msgstr "❌ 変換版なし: {0}[{1}] = {2} (Shader: {3})"
+
+msgid "✅ Replaceable: {0}"
+msgstr "✅ 差し替え可能: {0}"
+
+msgid "❌ Missing converted version: {0}"
+msgstr "❌ 変換版が不足: {0}"
+
+msgid "ℹ️ No material: {0}"
+msgstr "ℹ️ マテリアルなし: {0}"
+
+msgid "→ Convert via Tools > Omni > Converter > Convert All Materials."
+msgstr "→ Tools > Omni > Converter > Convert All Materials で変換してください。"
+
+msgid "[RadialApplier] MainCamera was not found."
+msgstr "[RadialApplier] MainCamera が見つかりません。"
+
+msgid "ShaderGraph: {0}/{1} converted\nMaterial:   {2}/{3} converted\n\n→ Next, apply to the scene via Tools > Omni > Converter > Apply Radial to Scene."
+msgstr "ShaderGraph: {0}/{1} 変換\nMaterial:   {2}/{3} 変換\n\n→ 次に Tools > Omni > Converter > Apply Radial to Scene でシーンに適用してください。"
+
+msgid "Renderer: {0}\nTerrain: {1}\n\nConfirmed RadialCamera is present on MainCamera."
+msgstr "Renderer: {0}件\nTerrain: {1}件\n\nRadialCamera を MainCamera に確認しました。"
+
+msgid "Restore Original Materials"
+msgstr "元のマテリアルへ復元"
+
+msgid "No Radial materials are applied in this scene."
+msgstr "このシーンに Radial マテリアルは適用されていません。"
+
+msgid "Run this?"
+msgstr "実行しますか？"
+
+msgid "Run"
+msgstr "実行"
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "The material is null."
+msgstr "マテリアルが null です。"
+
+msgid "This is not an asset material ({0}). It may be holding a runtime instance currently being rendered."
+msgstr "アセットではないマテリアルです（{0}）。描画中のランタイムインスタンスを掴んでいる可能性があります。"
+
+msgid "Cannot resolve the original material: {0}\n        There is no manifest entry, and the original asset was not found (the original material may have been deleted/renamed).\n        Tools/Omni/Manifest/Restore Orphaned Sources may be able to restore it (Backfill Source Ids only targets generated items that already have an entry, so it won't help)."
+msgstr "元マテリアルを解決できません: {0}\n        マニフェストにエントリがなく、元アセットも見つかりません（元マテリアルが削除/リネームされた可能性）。\n        Tools/Omni/Manifest/Restore Orphaned Sources で復元できる場合があります（Backfill Source Ids はエントリのある生成物だけが対象なので効きません）。"
+
+msgid "Cannot resolve the original material: {0}\n        Running Tools/Omni/Manifest/Backfill Source Ids may resolve this."
+msgstr "元マテリアルを解決できません: {0}\n        Tools/Omni/Manifest/Backfill Source Ids を実行すると解決できる場合があります。"
+
+msgid "This is not a generated-item path."
+msgstr "生成物のパスではありません。"
+
+msgid "The original asset cannot be recreated because this is not under Generated/Project/ (Packages/ is not writable, and User/ contains shader-generated items)."
+msgstr "Generated/Project/ 配下ではないため、元アセットを作り直せません（Packages/ は書き込み不可、User/ はシェーダー生成物）。"
+
+msgid "This is a sub-material embedded in a container (.fbx, etc.), so recreating it as a standalone .mat will not restore the original reference."
+msgstr "コンテナ（.fbx 等）へ埋め込まれたサブマテリアルなので、独立した .mat として作り直しても元の参照は戻りません。"
+
+msgid "[OmniManifest] Reverse-lookup backfill: added {0} / already recorded {1} / unresolved {2}"
+msgstr "[OmniManifest] 逆引きバックフィル: 追加 {0}件 / 記録済み {1}件 / 未解決 {2}件"
+
+msgid "Unresolved (regenerating the material individually will usually fill this in through the normal path):"
+msgstr "未解決（該当マテリアルを個別に「生成」し直せば通常の経路で埋まります）:"
+
+msgid "[OmniManifest] There are no generated materials missing from the manifest (orphans)."
+msgstr "[OmniManifest] マニフェストに無い生成マテリアル（孤児）はありません。"
+
+msgid "There are {0} generated materials missing from the manifest."
+msgstr "マニフェストに無い生成マテリアルが {0} 件あります。"
+
+msgid "The original materials will be newly created for the following {0}:"
+msgstr "以下の {0} 件について、元マテリアルを新規作成します:"
+
+msgid "  - {0}"
+msgstr "  ・{0}"
+
+msgid "There is nothing that can be restored."
+msgstr "復元できるものはありません。"
+
+msgid "{0} not restorable (see Console for details)"
+msgstr "復元対象外 {0} 件（詳細はコンソール）"
+
+msgid "Restore"
+msgstr "復元する"
+
+msgid "[OmniManifest] Cancelled restoring original materials."
+msgstr "[OmniManifest] 元マテリアルの復元をキャンセルしました。"
+
+msgid "[OmniManifest] Restore original materials: succeeded {0} / failed {1}"
+msgstr "[OmniManifest] 元マテリアルの復元: 成功 {0}件 / 失敗 {1}件"
+
+msgid "The original asset exists ({0}). Regenerating the corresponding material will record it."
+msgstr "元アセットは存在します（{0}）。該当マテリアルを生成し直せば記録されます。"
+
+msgid "The generated material could not be loaded."
+msgstr "生成マテリアルを読み込めません。"
+
+msgid "The original material was created, but recording the reverse lookup to the generated item failed."
+msgstr "元マテリアルは作成しましたが、生成物への逆引き記録に失敗しました。"
+
+msgid "The generated material's shader was not found."
+msgstr "生成マテリアルのシェーダーが見つかりません。"
+
+msgid "Could not get the generated shader's path."
+msgstr "生成シェーダーのパスを取得できません。"
+
+msgid "Cannot resolve the original shader for the generated shader ({0}). Run Tools/Omni/Manifest/Backfill Source Ids first."
+msgstr "生成シェーダー（{0}）の元シェーダーを解決できません。先に Tools/Omni/Manifest/Backfill Source Ids を実行してください。"
+
+msgid "[OmniManifest] Orphans not eligible for restore: {0}"
+msgstr "[OmniManifest] 復元対象外の孤児 {0}件:"
+
+msgid "[RadialConverter] Failed to duplicate the material: {0} -> {1}\n{2}"
+msgstr "[RadialConverter] マテリアルの複製に失敗: {0} → {1}\n{2}"
+
+msgid "[RadialConverter] Radial shader not yet generated: {0} -> copied as the original shader"
+msgstr "[RadialConverter] 放射シェーダー未生成: {0} → 元シェーダーのままコピー"
+
+msgid "[RadialConverter] ShaderGraph conversion failed: {0}\n{1}"
+msgstr "[RadialConverter] ShaderGraph 変換失敗: {0}\n{1}"
+
+msgid "⏭️ Skipped (under Assets/Omni/)"
+msgstr "⏭️ スキップ（Assets/Omni/ 配下）"
+
+msgid "[OmniGuidManifest] Failed to load the manifest. Treating it as empty: {0}"
+msgstr "[OmniGuidManifest] マニフェスト読込に失敗しました。空として扱います: {0}"
+
+msgid "{0}: Open {1} before running this."
+msgstr "{0}: {1} を開いてから実行してください。"
+
+msgid "{0}: Replaced {1} CreateShpere(s) with concrete generators."
+msgstr "{0}: {1}個のCreateShpereを具体生成器へ置換しました。"
+
+msgid "Specify a valid, loaded Scene."
+msgstr "ロード済みの有効なSceneを指定してください。"
+
+msgid "Replace CreateSphere with Concrete Generator"
+msgstr "CreateSphereを具体生成器へ置換"
+
+msgid "Disable Legacy CreateShpere"
+msgstr "旧CreateShpereを停止"
+
+msgid "Restore Legacy CreateShpere"
+msgstr "旧CreateShpereを復帰"
+
+msgid "{0}: Verification of the replacement with a concrete generator failed. expectedCount={1}, actualCount={2}, logical={3}, concrete={4}, settingsApplied={5}"
+msgstr "{0}: 具体生成器への置換検証に失敗しました。 expectedCount={1}, actualCount={2}, logical={3}, concrete={4}, settingsApplied={5}"
+
+msgid "{0}: Removed {1} Missing CreateShpere slot(s)."
+msgstr "{0}: Missing CreateShpereスロットを{1}個除去しました。"
+
+msgid "Remove Missing CreateShpere"
+msgstr "Missing CreateShpereを除去"
+
+msgid "Migrate CreateSphere Settings"
+msgstr "CreateSphere設定を移行"
+
+msgid "Failed to move the CreateShpere compatibility script: {0}"
+msgstr "CreateShpere互換スクリプトの移動に失敗しました: {0}"
+
+msgid "Moved the CreateShpere compatibility script to CreateShpere.cs while keeping its GUID."
+msgstr "CreateShpere互換スクリプトをGUIDを保持したままCreateShpere.csへ移動しました。"
+
+msgid "CameraCombinationVerification: Migrated {0} CreateShpere(s) to concrete generators."
+msgstr "CameraCombinationVerification: {0}個のCreateShpereを具体生成器へ移行しました。"
+
+msgid "{0}: {1} was not found. Run \"Rebuild Sphere.prefab\" first."
+msgstr "{0}: {1} が見つかりません。先に「Sphere.prefabを作り直す」を実行してください。"
+
+msgid "{0}: Assigned the Prefab to {1} generator(s) and unified Count={2}, and removed {3} legacy Root(s)."
+msgstr "{0}: 生成器{1}個へPrefabを割り当ててCount={2}に統一し、レガシーRootを{3}個削除しました。"
+
+msgid "Migrate to Sphere.prefab"
+msgstr "Sphere.prefab方式へ移行"
+
+msgid "{0}: The Prefab or Count field was not found."
+msgstr "{0}: PrefabまたはCountフィールドが見つかりません。"
+
+msgid "Migrate Sphere Generation Settings"
+msgstr "Sphere生成設定を移行"
+
+msgid "{0}: Rebuilt {1}."
+msgstr "{0}: {1} を作り直しました。"
+
+msgid "The font was not found: {0}"
+msgstr "フォントが見つかりません: {0}"
+
+msgid "The Radial-compatible material for the label was not found: {0}"
+msgstr "ラベル用のRadial対応マテリアルが見つかりません: {0}"
+
+msgid "The default sphere material was not found: {0}"
+msgstr "球の既定マテリアルが見つかりません: {0}"
+
+msgid "Failed to save the Prefab: {0}"
+msgstr "Prefabの保存に失敗しました: {0}"
+
+msgid "<none>"
+msgstr "<なし>"
+
+msgid "[OmniDiag] Select one or more GameObjects with a Renderer before running this."
+msgstr "[OmniDiag] Rendererを含むGameObjectを1つ以上選択してから実行してください。"
+
+msgid "=== [OmniDiag] Radial warp state dump: start ==="
+msgstr "=== [OmniDiag] Radialワープ状態ダンプ 開始 ==="
+
+msgid "[Skip] '{0}' has no Renderer component."
+msgstr "[Skip] '{0}' にRendererコンポーネントがありません。"
+
+msgid "=== [OmniDiag] Radial warp state dump: end ==="
+msgstr "=== [OmniDiag] Radialワープ状態ダンプ 終了 ==="
+
+msgid "[Env] No active SceneView camera was found."
+msgstr "[Env] アクティブなSceneViewカメラが見つかりません。"
+
+msgid "[Env] Targets total={0} TerrainTargets total={1}"
+msgstr "[Env] Targets総数={0} TerrainTargets総数={1}"
+
+msgid "[{0}] under LogicalTransform={1} owner={2}"
+msgstr "[{0}] LogicalTransform配下={1} owner={2}"
+
+msgid "[{0}] LogicalTransform.TryGetWorldLogicalAffine succeeded={1} worldPos={2}"
+msgstr "[{0}] LogicalTransform.TryGetWorldLogicalAffine 成功={1} worldPos={2}"
+
+msgid "[{0}] contained in s_Targets={1} IsWarpExcluded={2} IsRigidAnchorWarp={3}"
+msgstr "[{0}] s_Targetsに含まれる={1} IsWarpExcluded={2} IsRigidAnchorWarp={3}"
+
+msgid "[{0}] Skipping the TryCreate replay because there is no SceneView camera."
+msgstr "[{0}] SceneViewカメラが無いためTryCreate再現をスキップします。"
+
+msgid "[{0}] RadialTransform.TryCreate(relative to SceneViewCamera) succeeded={1}"
+msgstr "[{0}] RadialTransform.TryCreate(SceneViewCamera基準) 成功={1}"
+
+msgid "[{0}] Could not get the internal methods via reflection (RadialTransform's signature may have changed)."
+msgstr "[{0}] 内部メソッドをリフレクションで取得できませんでした（RadialTransformのシグネチャが変わった可能性があります）。"
+
+msgid "[{0}]   ①target-side TryResolveLogicalAnchor={1} ①center-side TryResolveLogicalAnchor={2} ②TryResolveFloatOriginCenter={3}"
+msgstr "[{0}]   ①target側TryResolveLogicalAnchor={1} ①center側TryResolveLogicalAnchor={2} ②TryResolveFloatOriginCenter={3}"
+
+msgid "③float fallback (target could not resolve a LogicalTransform)"
+msgstr "③floatフォールバック（targetがLogicalTransformを解決できない）"
+
+msgid "①LogicalAnchor-to-LogicalAnchor (the center side also resolved a LogicalTransform)"
+msgstr "①LogicalAnchor同士（center側もLogicalTransformを解決できた）"
+
+msgid "②FloatOrigin center (center has no LogicalTransform, used as a substitute)"
+msgstr "②FloatOrigin中心（centerはLogicalTransformを持たないため代用）"
+
+msgid "③float fallback (both ① and ② failed, falling back to TransformObjectToWorld)"
+msgstr "③floatフォールバック（①②とも失敗し、TransformObjectToWorld基準へ落ちる）"
+
+msgid "[{0}]   → Estimated path: {1}"
+msgstr "[{0}]   → 推定経路: {1}"
+
+msgid "<not set>"
+msgstr "<未設定>"
+
+msgid "No Planet GameObject was found in Demo.unity."
+msgstr "Demo.unity に Planet GameObjectが見つかりません。"
+
+msgid "No Main Camera was found in Demo.unity."
+msgstr "Demo.unity に Main Cameraが見つかりません。"
+
+msgid "Planet has no direct child objects to use as look-at targets."
+msgstr "Planetに注視対象となる直下の子オブジェクトがありません。"
+
+msgid "[DemoPlanetCameraTourBuilder] Created the Planet Camera Tour Controller. Targets: {0}, Cameras: {1}, Scene: {2}"
+msgstr "[DemoPlanetCameraTourBuilder] Planet Camera Tour Controllerを生成しました。対象数: {0}, カメラ数: {1}, シーン: {2}"
+
+msgid "The CinemachineCamera count on '{0}' directly under Planet is invalid. Found: {1}, Required: 1"
+msgstr "Planet直下の'{0}'にあるCinemachineCamera数が不正です。検出数: {1}, 必要数: 1"
+
+msgid "The SerializedFields for wiring up DemoPlanetCameraTourController were not found."
+msgstr "DemoPlanetCameraTourControllerの配線用SerializedFieldが見つかりません。"
+
+msgid "There are no Radial targets"
+msgstr "Radial対象が1つもありません"
+
+msgid "A destroyed Renderer was collected"
+msgstr "破棄済みのRendererが収集されています"
+
+msgid "'{0}''s material does not support high-precision object-relative coordinates"
+msgstr "'{0}' のマテリアルが高精度オブジェクト相対座標に未対応です"
+
+msgid "A destroyed Terrain was collected"
+msgstr "破棄済みのTerrainが収集されています"
+
+msgid "'{0}''s Terrain material does not support high-precision object-relative coordinates"
+msgstr "'{0}' のTerrainマテリアルが高精度オブジェクト相対座標に未対応です"
+
+msgid "[ScaleSpace] GPU occlusion culling is enabled, but it cannot be used together with Radial warping. Culling is judged against real-coordinate bounding boxes, while the depth buffer holds post-warp values, so objects outside linearRadius are misjudged as \"hidden\" and disappear (they suddenly appear when you get closer). Disable GPU occlusion culling on the URP asset \"{0}\"."
+msgstr "[ScaleSpace] GPU オクルージョンカリングが有効ですが、Radial ワープとは併用できません。カリングは実座標の境界ボックスで判定する一方、深度バッファはワープ後の値のため、linearRadius の外側にある物が『隠れている』と誤判定されて消えます（近づくと突然現れる症状）。URP アセット \"{0}\" の GPU オクルージョンカリングを無効にしてください。"
+
+msgid "[Omni] '{0}' is a world-space {1}. RadialTransform requires dedicated vertex transformation, so this falls back to the normal float path."
+msgstr "[Omni] '{0}' はworld-spaceの{1}です。RadialTransformには専用頂点変換が必要なため、通常float経路へフォールバックします。"
+
+msgid "[Omni] '{0}''s Terrain surface renders in Radial mode, but tree/detail lacks dedicated transform support, so they are hidden on this camera."
+msgstr "[Omni] '{0}' のTerrain surfaceはRadial表示しますが、tree/detailは専用変換未対応のためこのカメラでは非表示です。"
+
+msgid "[Omni] '{0}' is under a LogicalTransform but uses a non-Radial material. The standard Camera shows the Transform snapshot from when Play started, and does not follow Logical movement at runtime."
+msgstr "[Omni] '{0}' はLogicalTransform配下ですが非Radialマテリアルです。標準CameraではPlay開始時のTransformスナップショットを表示し、RuntimeのLogical移動には追従しません。"
+
+msgid "[Omni] '{0}' uses a Radial-compatible material, so it is hidden in the standard Scene View. Switch to the logarithmic (Radial) Scene View."
+msgstr "[Omni] '{0}' はRadial対応マテリアルのため標準Scene Viewでは非表示です。対数Scene Viewへ切り替えてください。"
+
+msgid "[Omni] '{0}' uses a Radial-compatible Terrain material, so it is hidden in the standard Scene View. Switch to the logarithmic (Radial) Scene View."
+msgstr "[Omni] '{0}' はRadial対応Terrainマテリアルのため標準Scene Viewでは非表示です。対数Scene Viewへ切り替えてください。"
+
+msgid "[Omni] '{0}' is under a LogicalTransform, but its material does not support RadialTransform, so it is hidden on the Radial camera. Change it to a shader that supports _RadialGlobal_UseRadialTransform."
+msgstr "[Omni] '{0}' はLogicalTransform配下ですが、マテリアルがRadialTransform未対応のためRadialカメラでは非表示です。_RadialGlobal_UseRadialTransform対応シェーダーへ変更してください。"
+
+msgid "[Omni] '{0}' is under a LogicalTransform, but its Terrain material does not support RadialTransform, so it is hidden on the Radial camera."
+msgstr "[Omni] '{0}' はLogicalTransform配下ですが、TerrainマテリアルがRadialTransform未対応のためRadialカメラでは非表示です。"
+
+msgid "[Omni] '{0}' is under a LogicalTransform, but its material does not support Radial, so it is hidden on the Radial camera. Generate and apply one via Omni Manager's \"Materials\"/\"Shaders\" tabs."
+msgstr "[Omni] '{0}' はLogicalTransform配下ですが、マテリアルがRadialに非対応のためRadialカメラでは非表示です。Omni Managerの「マテリアル」「シェーダー」で生成・適用してください。"
+
+msgid "[Omni] '{0}' is under a LogicalTransform, but its Terrain material does not support Radial, so it is hidden on the Radial camera."
+msgstr "[Omni] '{0}' はLogicalTransform配下ですが、TerrainマテリアルがRadialに非対応のためRadialカメラでは非表示です。"
+
+msgid "Layer 1 (real-distance frustum)"
+msgstr "第1層（実距離錐台）"
+
+msgid "Observer conservative volume"
+msgstr "Observer保守ボリューム"
+
+msgid "Logical Scene View wide frustum"
+msgstr "論理Scene View広域錐台"
+
+msgid "Show all (fail-open)"
+msgstr "全表示（fail-open）"
+
+msgid "Unity standard"
+msgstr "Unity標準"
+
+msgid "[Omni] '{0}''s render position exceeded the safety range (±{1:e0}; at this magnitude, 1 float ulp is about 6cm) and was clamped. Either Float Origin rebasing is not working, or it is extremely far from the Focus."
+msgstr "[Omni] '{0}' の描画位置が安全域（±{1:e0}、この大きさでのfloat 1ulpは約6cm）を超えたためクランプしました。Float Originのリベースが機能していないか、Focusから極端に離れています。"
+
+msgid "[Omni] '{0}''s Transform was modified through a path other than {1}. LogicalTransform must be the sole writer of the Transform. Check for co-existing Cinemachine, physics, or other scripts."
+msgstr "[Omni] '{0}' のTransformが{1}以外の経路で書き換えられました。LogicalTransformはTransformの唯一の書き手である必要があります。Cinemachine・物理・他のスクリプトとの同居を確認してください。"
+
+msgid "[Omni] '{0}' has both LogicalTransform and {1}. Both try to become the writer of the Transform, so they conflict. Attach only FloatOriginFocus to the actual camera, and do not attach LogicalTransform."
+msgstr "[Omni] '{0}' にLogicalTransformと{1}が同居しています。どちらもTransformの書き手になろうとするため競合します。実カメラ側にはFloatOriginFocusだけを付け、LogicalTransformは付けないでください。"
+
+msgid "[Omni] '{0}' has both LogicalTransform and CharacterController. Both try to become the writer of the Transform, so they conflict."
+msgstr "[Omni] '{0}' にLogicalTransformとCharacterControllerが同居しています。どちらもTransformの書き手になろうとするため競合します。"
+
+msgid "[Omni] '{0}' has both LogicalTransform and a non-kinematic Rigidbody. Both the physics engine and LogicalTransform try to become the writer of the Transform, so they conflict."
+msgstr "[Omni] '{0}' にLogicalTransformと非kinematicなRigidbodyが同居しています。物理エンジンとLogicalTransformの両方がTransformの書き手になろうとするため競合します。"
+
+msgid "[Omni]: '{0}' is in a forbidden Hierarchy placement (LogicalTransform → normal Transform → LogicalTransform resumed). Do not resume LogicalTransform across a normal Transform."
+msgstr "[Omni]: '{0}' は禁止されたHierarchy配置です（LogicalTransform → 通常Transform → LogicalTransformの再開）。通常TransformをまたいでLogicalTransformを再開しないでください。"
+
+msgid "[Omni] '{0}''s {1} was removed without going through the official Detach API, and the logical value was outside float range, so the Transform was clamped to a finite ±float.MaxValue."
+msgstr "[Omni] '{0}' の{1}が正規Detach APIを介さず削除され、論理値がfloat範囲外だったためTransformを有限な±float.MaxValueへクランプしました。"
+
+msgid "The parent object has no LogicalTransform.\nAttach LogicalTransform up to the root?"
+msgstr "親オブジェクトにLogicalTransformがありません。\nルートまでLogicalTransformをアタッチしますか？"
+
+msgid "OK (Add)"
+msgstr "OK（追加する）"
+
+msgid "[Omni] '{0}''s saved bit width {1} is invalid. Since the coordinates cannot be converted, the value and its stamp are left unchanged."
+msgstr "[Omni] '{0}' の保存済みビット幅 {1} が不正です。座標を変換できないため、値も刻印もそのままにします。"
+
+msgid "[Omni] '{0}''s value cannot be represented in Q{1}.{2} ({3}bit, range ±2^{1}). It has not been converted, to protect the value. This object is currently unable to read its logical value. Either increase the integer bits in Project Settings > Omni, or revert to the original configuration ({4}bit / {5}bit fractional). Do not save in this state."
+msgstr "[Omni] '{0}' の値は Q{1}.{2}（{3}bit、範囲 ±2^{1}）では表現できません。値を保護するため変換していません。このオブジェクトは論理値を読めない状態です。Project Settings > Omni で整数部を増やすか、元の構成（{4}bit / 小数部 {5}）へ戻してください。この状態のまま保存しないでください。"
+
+msgid "[Omni] '{0}' is outside the real-coordinate sphere (object), so the Unity Transform is not the source of truth for the logical pose. Moving this Transform directly will not be reflected in the logical pose. Edit position, rotation, and scale via the Inspector's Logical Transform."
+msgstr "[Omni] '{0}' は実座標圏（物体）外のためUnity Transformは論理姿勢の正本ではありません。この状態のTransformを直接動かしても論理姿勢へは反映されません。位置・回転・スケールはInspectorのLogical Transformで編集してください。"
+
+msgid "Does not belong to a scene"
+msgstr "シーンに属していません"
+
+msgid "HideFlags.DontSave (an editor-only temporary object)"
+msgstr "HideFlags.DontSave（エディタ用の一時オブジェクト）"
+
+msgid "Being edited in Prefab Stage"
+msgstr "Prefab Stage で編集中"
+
+msgid "Has {0}"
+msgstr "{0} が付いています"
+
+msgid "{0} re-derives it on its own"
+msgstr "{0} が自力で再導出します"
+
+msgid "A screen-space Canvas (does not belong to the world)"
+msgstr "画面空間の Canvas（ワールドに属さない）"
+
+msgid "[Omni] The Float Origin shift amount exceeded float's representable range, so the scene root shift was aborted (to prevent destroying scene roots). shift(logical)={0}, computed delta={1}. If a single Origin jump is this large, either attach {2} to roots you don't want affected to exclude them, or bring the Origin closer in stages before reaching the final position."
+msgstr "[Omni] Float Origin のシフト量がfloatの表現範囲を超えたため、シーンルートのシフトを中止しました（シーンルートの破壊を防ぐため）。shift(logical)={0}, 計算されたdelta={1}。1回のOriginジャンプが極端に大きい場合は、影響を受けたくないルートへ{2} を付けて除外するか、段階的にOriginを近づけてから最終位置へ合わせてください。"
+
+msgid "[Omni] '{0}''s position would exceed float's representable range after the shift, so the bulk scene root shift was aborted (to prevent destroying scene roots). delta={1}. If a single Origin jump is this large, either attach {2} to roots you don't want affected to exclude them, or bring the Origin closer in stages before reaching the final position."
+msgstr "[Omni] '{0}' の位置がシフト後にfloatの表現範囲を超えるため、シーンルート一括シフトを中止しました（シーンルートの破壊を防ぐため）。delta={1}。1回のOriginジャンプが極端に大きい場合は、影響を受けたくないルートへ{2}を付けて除外するか、段階的にOriginを近づけてから最終位置へ合わせてください。"
+
+msgid "[Omni] Float Origin's follow target '{0}' (root: '{1}') is not included in the shift targets, so rebasing was stopped. Continuing as-is would make only the world keep moving away. Reason: {2}. Place the follow target under a shift-target root, or attach LogicalTransform."
+msgstr "[Omni] Float Origin の追従対象 '{0}'（ルート: '{1}'）がシフト対象に含まれていないため、リベースを停止しました。このまま続けると世界だけが動き続けて飛び去ります。理由: {2}。追従対象をシフト対象のルート配下へ置くか、LogicalTransform を付けてください。"
+
+msgid "{0} does not support the finite render proxy"
+msgstr "{0}は有限描画プロキシ未対応です"
+
+msgid "The material does not support RadialTransform. Generate one explicitly via Omni Manager's Materials/Shaders."
+msgstr "MaterialがRadialTransform未対応です。Omni Managerのマテリアル／シェーダーで明示生成してください"
+
+msgid "[Omni] '{0}''s Unity Transform is neutralized (meaning it was judged to be outside the real-coordinate sphere (object)), yet the real-coordinate sphere (object) check returned \"inside the real-coordinate sphere (object)\". Pose resolution is broken. In this state the culling Bounds are not overridden, and the target is drawn as a tiny object near the origin, effectively invisible.\n  Resolved logical world position: {1} (PrecisionGuaranteed={2})\n  Evaluated AABB: min={3} max={4}\n  Real-coordinate sphere (object): ±{5:G9}m / LogicalGeneration={6}\n  To recover, either rewrite the target's LogicalTransform values in the Inspector (this advances the generation number and invalidates memoization), or reopen the scene."
+msgstr "[Omni] '{0}' はUnity Transformが中立化されている（＝実座標圏（物体）外と判断された）のに、実座標圏（物体）判定は「実座標圏（物体）内」を返しました。姿勢の解決が壊れています。この状態ではカリングBoundsが上書きされず、対象は原点付近の極小オブジェクトとして描かれ、事実上見えなくなります。\n  解決した論理ワールド位置: {1}（PrecisionGuaranteed={2}）\n  判定AABB: min={3} max={4}\n  実座標圏（物体）: ±{5:G9}m / LogicalGeneration={6}\n  復旧するには、対象のLogicalTransformの値をInspectorで書き換える（世代番号が進みメモ化が失効します）か、シーンを開き直してください。"
+
+msgid "[Omni] '{0}''s {1}({2}) exceeds 2×{3}({4}). A single rebase may land outside the threshold, potentially triggering another rebase immediately on the next frame."
+msgstr "[Omni] '{0}' の{1}({2})が2×{3}({4})を超えています。1回のリベースで閾値の外側へ着地し、次のフレームで即座に再リベースが発生する可能性があります。"
+
+msgid "[Omni] '{0}''s {1}({2}) is too small. The fraction may be rounded away by the double→float cast, potentially breaking the assumption that \"shifting by a multiple of the quantum returns exactly.\""
+msgstr "[Omni] '{0}' の{1}({2})が小さすぎます。端数がdouble→floatキャストで丸め落ちて、「量子の倍数だけシフトすれば厳密に戻る」という前提が崩れる可能性があります。"
+
+msgid "[Omni] '{0}' enabled a Float Origin Focus ({1}), but '{2}' ({3}) is already enabled. There must be exactly one enabled instance across all loaded scenes."
+msgstr "[Omni] '{0}' がFloat Origin Focus（{1}）を有効化しましたが、既に '{2}'（{3}）が有効です。有効なインスタンスは全ロード済みシーンで1つだけである必要があります。"
+
+msgid "(unknown)"
+msgstr "(不明)"
+
+msgid "LogicalTransform's hierarchy is invalid: a plain Transform sits between \"{0}\" and its ancestor LogicalTransform \"{1}\".\nThe local transform of the Transform(s) in between drops out of the logical composition, so the logical value and the render position drift apart.\nFix: make \"{0}\" a direct child of \"{1}\", or attach LogicalTransform to the Transform(s) in between as well."
+msgstr "LogicalTransform の階層が不正です: \"{0}\" と祖先の LogicalTransform \"{1}\" の間に素の Transform が挟まっています。\n間の Transform のローカル変換が論理合成から抜け落ちるため、論理値と描画位置がズレます。\n対処: \"{0}\" を \"{1}\" の直接の子にするか、間の Transform にも LogicalTransform を付けてください。"
+
+msgid "The logical pose or Mesh Bounds is not finite"
+msgstr "論理姿勢またはMesh Boundsが非有限です"
+
+msgid "The transformed AABB is not finite"
+msgstr "変換後AABBが非有限です"
+
+msgid "The proxy is forced by Omni Debug"
+msgstr "Omni Debugによりプロキシを強制しています"
+
+msgid "The entire AABB is within the physical safety range"
+msgstr "全AABBが物理安全域内です"
+
+msgid "The entire AABB exceeds ±{0:G9}m"
+msgstr "全AABBが±{0:G9}mを越えています"
+
+msgid "Shell Culling"
+msgstr "シェルカリング"
+
+msgid "Editor Boundary"
+msgstr "Editor境界"
+
+msgid "Compatibility Hidden"
+msgstr "互換性非表示"
+
+msgid "Finite Proxy"
+msgstr "有限プロキシ"
+
+msgid "Unsupported Isolation"
+msgstr "未対応隔離"
+
+msgid "[Omni] '{0}' has both {1} and {2}. This combination creates a circular reference and breaks. If you want to move this object with {2}, use {3} instead."
+msgstr "[Omni] '{0}' に{1}と{2}が同居しています。この組み合わせは循環参照になり破綻します。{2}でこのオブジェクトを動かしたい場合は、代わりに{3}を使ってください。"
+
+msgid "A Camera component is required.\nAdd a Camera?"
+msgstr "Cameraコンポーネントが必要です。\nCameraを追加しますか？"
+
+msgid "[Omni] '{0}''s {1} has no effect. Since the Float Origin shift is done per scene root, attach this component to the root GameObject as well."
+msgstr "[Omni] '{0}' の {1} は効果がありません。Float Origin のシフトはシーンルート単位で行うため、このコンポーネントもルートの GameObject に付けてください。"
+
+msgid "[Omni] Camera was removed from '{0}', so RadialCamera was also removed."
+msgstr "[Omni] '{0}' からCameraが削除されたため、RadialCameraも削除しました。"
+
+msgid "RadialGlobalWarpSourceRegistry.Register: applyShellCulling also requires applyCullingMatrixOverride. Correcting it."
+msgstr "RadialGlobalWarpSourceRegistry.Register: applyShellCulling には applyCullingMatrixOverride も必要です。矯正します。"
+
+msgid "[CubeTourCameraController] '{0}''s Targets contain a destroyed reference. It could not be found via name resolution through m_TargetsRoot either, so please reconfigure it in the Inspector."
+msgstr "[CubeTourCameraController] '{0}' のTargetsに破棄済みの参照が含まれています。m_TargetsRootによる名前解決でも見つからないため、Inspectorで再設定してください。"
+
+msgid "[DemoPlanetCameraTourPlayback] Started playing the Planet Camera Tour. Timeline length: {0:0.##}s, Loop: {1}"
+msgstr "[DemoPlanetCameraTourPlayback] Planet Camera Tourの再生を開始しました。 Timeline長: {0:0.##}秒, Loop: {1}"
+
+msgid "[DemoPlanetCameraTourPlayback] Still not in a playing state even after PlayableDirector.Play(). Check the PlayableDirector's enabled state, the Timeline, and the CinemachineBrain binding."
+msgstr "[DemoPlanetCameraTourPlayback] PlayableDirector.Play()後も再生状態になりません。PlayableDirectorの有効状態、Timeline、CinemachineBrain bindingを確認してください。"
+
+msgid "[DemoPlanetCameraTourPlayback] Could not resolve the shot reference. Shot: {0}, ExposedReference valid: {1}"
+msgstr "[DemoPlanetCameraTourPlayback] ショット参照を解決できません。 Shot: {0}, ExposedReference有効: {1}"
+
+msgid "[DemoPlanetCameraTourPlayback] Repaired {0} CinemachineCamera reference(s) at runtime. Reloading the scene will also use the saved references."
+msgstr "[DemoPlanetCameraTourPlayback] 実行時にCinemachineCamera参照を{0}件修復しました。シーンを再読み込みすると保存済み参照も使用されます。"
+
+msgid "[DemoPlanetCameraTourPlayback] PlayableDirector was not found."
+msgstr "[DemoPlanetCameraTourPlayback] PlayableDirectorが見つかりません。"
+
+msgid "[DemoPlanetCameraTourPlayback] No TimelineAsset is assigned to the PlayableDirector."
+msgstr "[DemoPlanetCameraTourPlayback] PlayableDirectorにTimelineAssetが割り当てられていません。"
+
+msgid "[DemoPlanetCameraTourPlayback] The PlayableAsset is not a TimelineAsset: {0}"
+msgstr "[DemoPlanetCameraTourPlayback] PlayableAssetがTimelineAssetではありません: {0}"
+
+msgid "[DemoPlanetCameraTourPlayback] The Timeline has no CinemachineTrack."
+msgstr "[DemoPlanetCameraTourPlayback] TimelineにCinemachineTrackがありません。"
+
+msgid "[DemoPlanetCameraTourPlayback] No CinemachineBrain is bound to the CinemachineTrack."
+msgstr "[DemoPlanetCameraTourPlayback] CinemachineTrackにCinemachineBrainがbindingされていません。"
+
+msgid "[DemoPlanetCameraTourController] Started the Planet Camera Tour. Cameras: {0}, Hold: {1:0.##}s, Blend: {2:0.##}s, Loop: {3}"
+msgstr "[DemoPlanetCameraTourController] Planet Camera Tourを開始しました。 カメラ数: {0}, Hold: {1:0.##}秒, Blend: {2:0.##}秒, Loop: {3}"
+
+msgid "[DemoPlanetCameraTourController] Planet was not found."
+msgstr "[DemoPlanetCameraTourController] Planetが見つかりません。"
+
+msgid "[DemoPlanetCameraTourController] CinemachineBrain was not found."
+msgstr "[DemoPlanetCameraTourController] CinemachineBrainが見つかりません。"
+
+msgid "[DemoPlanetCameraTourController] The CinemachineCamera count on Sun '{0}' is invalid. Found: {1}, Required: 1"
+msgstr "[DemoPlanetCameraTourController] Sun '{0}' のCinemachineCamera数が不正です。検出数: {1}, 必要数: 1"
+
+msgid "[DemoPlanetCameraTourController] No Sun directly under Planet has a CinemachineCamera."
+msgstr "[DemoPlanetCameraTourController] Planet直下のSunにCinemachineCameraがありません。"
+
+msgid "[DemoPlanetCameraTourController] '{0}' was inside '{1}''s mesh, so the camera was moved outside. distance={2:0.##}, required={3:0.##}"
+msgstr "[DemoPlanetCameraTourController] '{0}' が '{1}' のメッシュ内部にあったため、カメラを外側へ移動しました。 distance={2:0.##}, required={3:0.##}"
+
+msgid "[DemoPlanetCameraTourController] Camera switch: {0}, index={1}, blend={2}"
+msgstr "[DemoPlanetCameraTourController] カメラ切替: {0}, index={1}, blend={2}"
+
+msgid "The Root Transform is missing."
+msgstr "RootのTransformがありません。"
+
+msgid "Prefab is not set."
+msgstr "Prefabが設定されていません。"
+
+msgid "Could not create the initial values for the Sphere row."
+msgstr "Sphere列の初期値を作成できませんでした。"
+
+msgid "Could not apply the generation state to Sphere #{0}."
+msgstr "{0}番目のSphereへ生成状態を適用できませんでした。"
+
+msgid "Sphere #{0}'s generated value exceeded the representable range."
+msgstr "{0}番目のSphereの生成値が表現範囲を超えました。"
+
+msgid "Cannot generate with FloatCreateSphere because Root has a LogicalTransform."
+msgstr "RootにLogicalTransformがあるため、FloatCreateSphereでは生成できません。"
+
+msgid "Cannot generate with FloatCreateSphere because a managed child Sphere has a LogicalTransform."
+msgstr "管理対象の子SphereがLogicalTransformを持つため、FloatCreateSphereでは生成できません。"
+
+msgid "LogicalCreateSphere requires Root to have a LogicalTransform."
+msgstr "LogicalCreateSphereにはRootのLogicalTransformが必要です。"

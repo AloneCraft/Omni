@@ -1,3 +1,4 @@
+using Omni.Localization;
 using UnityEngine;
 
 namespace Omni
@@ -29,9 +30,10 @@ namespace Omni
             if (transform.parent != null)
             {
                 Debug.LogWarning(
-                    $"[Omni] '{name}' の {nameof(LogicalFloatOriginIgnore)} は効果がありません。" +
-                    "Float Origin のシフトはシーンルート単位で行うため、" +
-                    "このコンポーネントもルートの GameObject に付けてください。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}''s {1} has no effect. Since the Float Origin shift is done per scene " +
+                        "root, attach this component to the root GameObject as well.",
+                        name, nameof(LogicalFloatOriginIgnore)),
                     this);
             }
         }

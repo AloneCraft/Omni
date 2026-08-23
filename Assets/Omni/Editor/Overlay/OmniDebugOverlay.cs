@@ -6,6 +6,7 @@ using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Omni;
 using Omni.Core;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.Overlays;
@@ -54,13 +55,17 @@ namespace Omni.Editor.Overlay
             var invariantClearButton=new Button
             {
                 name=InvariantClearButtonName,
-                text="不変条件の記録をクリア",
-                tooltip="ラッチした破れの記録と、初回ログの抑制状態を消去します。",
+                text=OmniL10n.Tr("Clear Invariant Records"),
+                tooltip=OmniL10n.Tr(
+                    "Clears the latched violation records and the first-log suppression state."),
             };
             var breakdownLabel=new SelectableLabel();
             var unsupportedLabel=new SelectableLabel();
             var materialLabel=new SelectableLabel(
-                "材質は自動生成しません。Omni Managerの「マテリアル」「シェーダー」で明示生成・適用します。\n「ベイク」は既存のNear/Mid/Far最適化です。");
+                OmniL10n.Tr(
+                    "Materials are not generated automatically. Generate and apply them explicitly in " +
+                    "Omni Manager's \"Materials\"/\"Shaders\" tabs.\n\"Bake\" is the existing Near/Mid/Far " +
+                    "optimization."));
             materialLabel.style.whiteSpace=WhiteSpace.Normal;
             breakdownLabel.style.whiteSpace=WhiteSpace.Normal;
             warpModeLabel.style.whiteSpace=WhiteSpace.Normal;
@@ -85,7 +90,9 @@ namespace Omni.Editor.Overlay
 
             void Refresh()
             {
-                countLabel.text=$"Bounds上書き: {LogicalRenderProxyRegistry.ProxyCount}  未対応: {LogicalRenderProxyRegistry.UnsupportedCount}";
+                countLabel.text=OmniL10n.Tr(
+                    "Bounds overrides: {0}  Unsupported: {1}",
+                    LogicalRenderProxyRegistry.ProxyCount, LogicalRenderProxyRegistry.UnsupportedCount);
                 rangeLabel.text=BuildCullingRange();
                 warpModeLabel.text=BuildWarpMode();
                 eyeOverrideLabel.text=BuildEyeOverride();
@@ -124,39 +131,40 @@ namespace Omni.Editor.Overlay
             SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView==null||sceneView.camera==null)
             {
-                return "ワープ経路: Scene Viewなし";
+                return OmniL10n.Tr("Warp path: no Scene View");
             }
 
             if(!OmniCullingDebug.TryGetLastFrameWarpMode(
                 sceneView.camera,out OmniWarpMode mode))
             {
-                return "ワープ経路: 記録なし（このカメラはまだ描画されていません）";
+                return OmniL10n.Tr("Warp path: no record (this camera has not rendered yet)");
             }
 
             if(!mode.Identity)
             {
-                return "ワープ経路: 対数（Radial）";
+                return OmniL10n.Tr("Warp path: logarithmic (Radial)");
             }
 
             string reason;
             if(!mode.WarpEnabled)
             {
-                reason="ワープ一時停止中（WarpEnabled=false、ドメインリロードで復帰）";
+                reason=OmniL10n.Tr("Warp temporarily paused (WarpEnabled=false, restored on domain reload)");
             }
             else if(!mode.HasDriver)
             {
-                reason="ワープ元ドライバ未解決（基準カメラ未設定 or RadialCamera無し）";
+                reason=OmniL10n.Tr(
+                    "Warp source driver unresolved (no reference camera set, or no RadialCamera)");
             }
             else if(mode.Orthographic)
             {
-                reason="平行投影";
+                reason=OmniL10n.Tr("Orthographic projection");
             }
             else
             {
-                reason="不明（3条件はいずれも成立していません）";
+                reason=OmniL10n.Tr("Unknown (none of the 3 conditions hold)");
             }
 
-            return "ワープ経路: 恒等（ワープなし）\n  原因: "+reason;
+            return OmniL10n.Tr("Warp path: identity (no warp)\n  Cause: {0}", reason);
         }
 
         /// <summary>
@@ -173,23 +181,25 @@ namespace Omni.Editor.Overlay
             SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView==null||sceneView.camera==null)
             {
-                return "目の上書き: Scene Viewなし";
+                return OmniL10n.Tr("Eye override: no Scene View");
             }
 
             if(!OmniCullingDebug.TryGetLastFrameEyeOverride(
                 sceneView.camera,out OmniEyeOverride eyeOverride))
             {
-                return "目の上書き: 記録なし（このカメラはまだ描画されていません）";
+                return OmniL10n.Tr("Eye override: no record (this camera has not rendered yet)");
             }
 
             if(!eyeOverride.Applied)
             {
-                return "目の上書き: なし（目＝ワープ中心）";
+                return OmniL10n.Tr("Eye override: none (eye = warp center)");
             }
 
             float distance=eyeOverride.Distance;
-            string warning=distance>0.001f?"  ⚠ この距離だけシルエットが変形します":string.Empty;
-            return $"目の上書き: 適用中 / 目−中心 = {distance:G4}m"+warning;
+            string warning=distance>0.001f
+                ?OmniL10n.Tr("  ⚠ The silhouette is deformed by this distance")
+                :string.Empty;
+            return OmniL10n.Tr("Eye override: active / eye-center = {0:G4}m", distance)+warning;
         }
 
         /// <summary>直近のTrackball Orbit入力と、Orbit中に固定した論理ピボットを返します。</summary>
@@ -199,7 +209,7 @@ namespace Omni.Editor.Overlay
             if (!OmniTrackballOrbitDriver.TryGetDiagnostics(
                     sceneView, out TrackballOrbitDiagnostics diagnostics))
             {
-                return "Trackball Orbit: 未観測";
+                return OmniL10n.Tr("Trackball Orbit: not observed");
             }
 
             Vector3 start = diagnostics.StartVector;
@@ -210,14 +220,24 @@ namespace Omni.Editor.Overlay
             Vector2 center = diagnostics.ScreenCenter;
             Vector2 targetGui = diagnostics.TargetGuiPosition;
             Vector2 currentGui = diagnostics.CurrentTargetGuiPosition;
-            return $"Trackball Orbit: {diagnostics.Phase} / target={diagnostics.TargetMode}" +
-                $"\n  start ({start.x:G4}, {start.y:G4}, {start.z:G4})" +
-                $"\n  current ({current.x:G4}, {current.y:G4}, {current.z:G4})" +
-                $"\n  axis ({axis.x:G4}, {axis.y:G4}, {axis.z:G4}) / angle {diagnostics.AngleDegrees:G4}°" +
-                $"\n  Logical Pivot ({pivot.Value.X.ToDouble():G6}, {pivot.Value.Y.ToDouble():G6}, {pivot.Value.Z.ToDouble():G6})" +
-                $"\n  Target ({target.Value.X.ToDouble():G6}, {target.Value.Y.ToDouble():G6}, {target.Value.Z.ToDouble():G6})" +
-                $"\n  GUI center ({center.x:G4}, {center.y:G4}) target ({targetGui.x:G4}, {targetGui.y:G4}) current ({currentGui.x:G4}, {currentGui.y:G4}) error {diagnostics.TargetScreenErrorPixels:G4}px" +
-                $"\n  Pivot Distance {diagnostics.PivotDistance:G6}m";
+            return OmniL10n.Tr(
+                "Trackball Orbit: {0} / target={1}" +
+                "\n  start ({2:G4}, {3:G4}, {4:G4})" +
+                "\n  current ({5:G4}, {6:G4}, {7:G4})" +
+                "\n  axis ({8:G4}, {9:G4}, {10:G4}) / angle {11:G4}°" +
+                "\n  Logical Pivot ({12:G6}, {13:G6}, {14:G6})" +
+                "\n  Target ({15:G6}, {16:G6}, {17:G6})" +
+                "\n  GUI center ({18:G4}, {19:G4}) target ({20:G4}, {21:G4}) current ({22:G4}, {23:G4}) error {24:G4}px" +
+                "\n  Pivot Distance {25:G6}m",
+                diagnostics.Phase, diagnostics.TargetMode,
+                start.x, start.y, start.z,
+                current.x, current.y, current.z,
+                axis.x, axis.y, axis.z, diagnostics.AngleDegrees,
+                pivot.Value.X.ToDouble(), pivot.Value.Y.ToDouble(), pivot.Value.Z.ToDouble(),
+                target.Value.X.ToDouble(), target.Value.Y.ToDouble(), target.Value.Z.ToDouble(),
+                center.x, center.y, targetGui.x, targetGui.y, currentGui.x, currentGui.y,
+                diagnostics.TargetScreenErrorPixels,
+                diagnostics.PivotDistance);
         }
         /// <summary>
         /// <see cref="OmniInvariantMonitor"/>が検出した不変条件の破れです。
@@ -233,11 +253,11 @@ namespace Omni.Editor.Overlay
             int kinds=OmniInvariantMonitor.ViolationKindCount;
             if(kinds<=0)
             {
-                builder.Append("不変条件: 破れなし");
+                builder.Append(OmniL10n.Tr("Invariants: no violations"));
             }
             else
             {
-                builder.Append($"不変条件: ⚠ 破れ {kinds}種類");
+                builder.Append(OmniL10n.Tr("Invariants: ⚠ {0} kind(s) violated", kinds));
             }
 
             foreach(OmniInvariantId id in Enum.GetValues(typeof(OmniInvariantId)))
@@ -245,25 +265,26 @@ namespace Omni.Editor.Overlay
                 string name=OmniInvariantMonitor.GetDisplayName(id);
                 if(OmniInvariantMonitor.TryGetViolation(id,out OmniInvariantViolation violation))
                 {
-                    builder.Append($"\n  ⚠ {name}: {violation.Count}回");
-                    builder.Append($"\n     初回 frame={violation.FirstFrame} / {violation.FirstDetail}");
+                    builder.Append(OmniL10n.Tr("\n  ⚠ {0}: {1}x", name, violation.Count));
+                    builder.Append(OmniL10n.Tr(
+                        "\n     first frame={0} / {1}", violation.FirstFrame, violation.FirstDetail));
                     builder.Append($"\n     {violation.FirstContext}");
                     continue;
                 }
 
                 if(!OmniInvariantMonitor.TryGetLastResult(id,out OmniInvariantResult result))
                 {
-                    builder.Append($"\n  ・{name}: 未評価");
+                    builder.Append(OmniL10n.Tr("\n  ・{0}: not evaluated", name));
                     continue;
                 }
 
                 if(result.Skipped)
                 {
-                    builder.Append($"\n  ・{name}: OK（{result.Detail}）");
+                    builder.Append(OmniL10n.Tr("\n  ・{0}: OK ({1})", name, result.Detail));
                 }
                 else
                 {
-                    builder.Append($"\n  ・{name}: OK");
+                    builder.Append(OmniL10n.Tr("\n  ・{0}: OK", name));
                 }
             }
 
@@ -273,7 +294,7 @@ namespace Omni.Editor.Overlay
         /// <summary>直近フレームに各層が非表示にした件数です。</summary>
         private static string BuildHiddenBreakdown()
         {
-            var builder=new System.Text.StringBuilder("直近フレームの非表示:");
+            var builder=new System.Text.StringBuilder(OmniL10n.Tr("Hidden this frame:"));
             int total=0;
             for(int i=0;i<OmniCullingDebug.LayerCount;i++)
             {
@@ -285,7 +306,7 @@ namespace Omni.Editor.Overlay
 
             if(total==0)
             {
-                return "直近フレームの非表示: なし";
+                return OmniL10n.Tr("Hidden this frame: none");
             }
 
             return builder.ToString();
@@ -296,12 +317,12 @@ namespace Omni.Editor.Overlay
             GameObject selected=Selection.activeGameObject;
             if(selected==null)
             {
-                return "選択対象: なし";
+                return OmniL10n.Tr("Selected: none");
             }
 
             Renderer[] renderers=selected.GetComponentsInChildren<Renderer>(true);
             Renderer target=null;
-            string route="判定待ち";
+            string route=OmniL10n.Tr("pending");
             string reason=string.Empty;
             for(int i=0;i<renderers.Length;i++)
             {
@@ -317,11 +338,11 @@ namespace Omni.Editor.Overlay
                     target=renderers[i];
                     if(result.IsSafe)
                     {
-                        route="元Renderer";
+                        route=OmniL10n.Tr("Original Renderer");
                     }
                     else
                     {
-                        route="元Renderer（カリングBounds上書き）";
+                        route=OmniL10n.Tr("Original Renderer (culling bounds overridden)");
                     }
 
                     reason=result.Reason;
@@ -331,25 +352,26 @@ namespace Omni.Editor.Overlay
 
             if(target==null)
             {
-                return $"選択対象: {selected.name}\nRendererなし";
+                return OmniL10n.Tr("Selected: {0}\nNo Renderer", selected.name);
             }
 
-            var builder=new System.Text.StringBuilder($"選択対象: {target.name}\n経路: {route}");
+            var builder=new System.Text.StringBuilder(
+                OmniL10n.Tr("Selected: {0}\nPath: {1}", target.name, route));
             if(!string.IsNullOrEmpty(reason))
             {
-                builder.Append($"\n理由: {reason}");
+                builder.Append(OmniL10n.Tr("\nReason: {0}", reason));
             }
 
             if(OmniCullingDebug.TryGetLastFrameLayer(target,out OmniHideLayer layer))
             {
-                builder.Append($"\n非表示層: {OmniCullingDebug.GetLayerDisplayName(layer)}");
+                builder.Append(OmniL10n.Tr("\nHidden layer: {0}", OmniCullingDebug.GetLayerDisplayName(layer)));
             }
             else
             {
-                builder.Append("\n非表示層: なし");
+                builder.Append(OmniL10n.Tr("\nHidden layer: none"));
             }
 
-            builder.Append($"\n錐台判定: {DescribeCullingVolumeTest(target)}");
+            builder.Append(OmniL10n.Tr("\nFrustum test: {0}", DescribeCullingVolumeTest(target)));
             builder.Append($"\n{DescribeSelectedDistance(target)}");
             if(LogicalRenderProxyRegistry.TryGetProxyDiagnostics(
                 target,out LogicalRenderProxyDiagnostics proxy))
@@ -368,35 +390,38 @@ namespace Omni.Editor.Overlay
         {
             if(proxy.Unsupported)
             {
-                return "カリングBounds: 未対応として隔離中（描画されません）";
+                return OmniL10n.Tr("Culling Bounds: quarantined as unsupported (not rendered)");
             }
 
             if(!proxy.BoundsOverridden)
             {
-                return "カリングBounds: 上書きなし（実座標圏（物体）内なのでUnity標準のまま）";
+                return OmniL10n.Tr(
+                    "Culling Bounds: not overridden (within real-space extent (object), so left as " +
+                    "Unity standard)");
             }
 
             int currentFrame=Time.renderedFrameCount;
             string sync;
             if(proxy.LastSynchronizedFrame>=currentFrame-1)
             {
-                sync="同期: 今フレーム";
+                sync=OmniL10n.Tr("Sync: this frame");
             }
             else
             {
-                sync=$"同期: {currentFrame-proxy.LastSynchronizedFrame}フレーム前（止まっています）";
+                sync=OmniL10n.Tr(
+                    "Sync: {0} frame(s) ago (stalled)", currentFrame-proxy.LastSynchronizedFrame);
             }
 
-            string position="位置不明";
+            string position=OmniL10n.Tr("position unknown");
             SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView!=null&&sceneView.camera!=null)
             {
                 float distance=Vector3.Distance(
                     proxy.CullingBoundsCenter,sceneView.camera.transform.position);
-                position=$"カメラから {distance:G4}m";
+                position=OmniL10n.Tr("{0:G4}m from the camera", distance);
             }
 
-            return $"カリングBounds: 上書き中\n  {sync} / 中心は{position}";
+            return OmniL10n.Tr("Culling Bounds: overridden\n  {0} / center is {1}", sync, position);
         }
 
         /// <summary>
@@ -409,7 +434,7 @@ namespace Omni.Editor.Overlay
             SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView==null||sceneView.camera==null)
             {
-                return "実距離: Scene Viewなし";
+                return OmniL10n.Tr("Real distance: no Scene View");
             }
 
             // 有限プロキシ判定で既に計算済みの物理AABB（Float Originを差し引いた値）を再利用します。
@@ -417,7 +442,7 @@ namespace Omni.Editor.Overlay
             if(!LogicalRenderProxyRegistry.TryGetLastResult(
                 renderer,out LogicalPhysicalSafetyResult result))
             {
-                return "実距離: 判定待ち";
+                return OmniL10n.Tr("Real distance: pending");
             }
 
             double3 center=(result.Minimum+result.Maximum)*0.5;
@@ -428,22 +453,22 @@ namespace Omni.Editor.Overlay
             double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
             if(!double.IsFinite(distance))
             {
-                return "実距離: 判定不能（非有限）";
+                return OmniL10n.Tr("Real distance: cannot determine (non-finite)");
             }
 
             OmniViewState state=OmniViewStateRegistry.GetOrCreate(sceneView);
             if(state==null)
             {
-                return $"実距離: {distance:G6}m（描画深度は不明）";
+                return OmniL10n.Tr("Real distance: {0:G6}m (render depth unknown)", distance);
             }
 
             RadialSettings settings=LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
             if(!settings.TryMapDistance(distance,out double depth))
             {
-                return $"実距離: {distance:G6}m（描画深度へ写せません）";
+                return OmniL10n.Tr("Real distance: {0:G6}m (cannot map to render depth)", distance);
             }
 
-            return $"実距離: {distance:G6}m（描画深度 {depth:G6}）";
+            return OmniL10n.Tr("Real distance: {0:G6}m (render depth {1:G6})", distance, depth);
         }
 
         /// <summary>
@@ -459,21 +484,22 @@ namespace Omni.Editor.Overlay
             SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView==null||sceneView.camera==null)
             {
-                return "カリング範囲: Scene Viewなし";
+                return OmniL10n.Tr("Culling range: no Scene View");
             }
 
             if(!OmniCullingDebug.TryGetLastFrameCullingRange(
                 sceneView.camera,out OmniCullingRange range))
             {
-                return "カリング範囲: 第1層は未使用";
+                return OmniL10n.Tr("Culling range: layer 1 is unused");
             }
 
-            string text=
-                $"カリング範囲: 描画 near {range.RenderNear:G4} / far {range.RenderFar:G4}"+
-                $"\n  → 実距離 {range.CullNear:G4} 〜 {range.CullFar:G4}";
+            string text=OmniL10n.Tr(
+                "Culling range: render near {0:G4} / far {1:G4}\n  → real distance {2:G4} to {3:G4}",
+                range.RenderNear, range.RenderFar, range.CullNear, range.CullFar);
             if(range.UnmapFailed)
             {
-                text+="\n  逆写像に失敗し、実質カリング無しへ倒しています";
+                text+=OmniL10n.Tr(
+                    "\n  Inverse mapping failed; effectively falling back to no culling");
             }
 
             return text;
@@ -494,33 +520,33 @@ namespace Omni.Editor.Overlay
             SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView==null||sceneView.camera==null)
             {
-                return "Scene Viewなし";
+                return OmniL10n.Tr("no Scene View");
             }
 
             if(renderer.forceRenderingOff)
             {
-                return "判定対象外（forceRenderingOffで既に非表示）";
+                return OmniL10n.Tr("not applicable (already hidden via forceRenderingOff)");
             }
 
             if(!OmniCullingDebug.TryGetLastFrameCullingMatrix(
                 sceneView.camera,out Matrix4x4 cullingMatrix,out string source))
             {
-                return "記録なし（このカメラはまだ描画されていません）";
+                return OmniL10n.Tr("no record (this camera has not rendered yet)");
             }
 
             Bounds bounds=renderer.bounds;
             if(!IsFinite(bounds.center)||!IsFinite(bounds.extents))
             {
-                return $"判定不能（Boundsが非有限） / 出所: {source}";
+                return OmniL10n.Tr("cannot determine (Bounds is non-finite) / source: {0}", source);
             }
 
             GeometryUtility.CalculateFrustumPlanes(cullingMatrix,s_FrustumPlanes);
             if(GeometryUtility.TestPlanesAABB(s_FrustumPlanes,bounds))
             {
-                return $"内（このカリング行列では落ちていない） / 出所: {source}";
+                return OmniL10n.Tr("inside (not culled by this culling matrix) / source: {0}", source);
             }
 
-            return $"外（このカリング行列の外にいる） / 出所: {source}";
+            return OmniL10n.Tr("outside (outside this culling matrix) / source: {0}", source);
         }
 
         private static bool IsFinite(Vector3 value)
@@ -532,10 +558,10 @@ namespace Omni.Editor.Overlay
         {
             if(LogicalRenderProxyRegistry.UnsupportedDescriptions.Count==0)
             {
-                return "未対応Renderer／Material: なし";
+                return OmniL10n.Tr("Unsupported Renderer/Material: none");
             }
 
-            return "未対応Renderer／Material:\n"+
+            return OmniL10n.Tr("Unsupported Renderer/Material:")+"\n"+
                 string.Join("\n",LogicalRenderProxyRegistry.UnsupportedDescriptions);
         }
     }

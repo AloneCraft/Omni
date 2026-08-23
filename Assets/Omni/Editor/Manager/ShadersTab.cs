@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -8,7 +9,7 @@ namespace Omni.Editor.Manager
 {
     public sealed class ShadersTab : IOmniManagerTab
     {
-        public string DisplayName => "シェーダー";
+        public string DisplayName => OmniL10n.Tr("Shaders");
 
         private List<ShaderEntry> m_Entries = new();
         private Vector2 m_LogScrollPos;
@@ -31,10 +32,10 @@ namespace Omni.Editor.Manager
         {
             var columns = new[]
             {
-                OmniGridView<ShaderEntry>.Column("状態", 110f, minWidth: 90f),
-                OmniGridView<ShaderEntry>.Column("元シェーダー", 220f, minWidth: 100f),
-                OmniGridView<ShaderEntry>.Column("相対パス", 300f, minWidth: 150f, autoResize: true),
-                OmniGridView<ShaderEntry>.Column("使用数", 50f, minWidth: 50f, canResize: false),
+                OmniGridView<ShaderEntry>.Column(OmniL10n.Tr("Status"), 130f, minWidth: 110f),
+                OmniGridView<ShaderEntry>.Column(OmniL10n.Tr("Source Shader"), 220f, minWidth: 100f),
+                OmniGridView<ShaderEntry>.Column(OmniL10n.Tr("Relative Path"), 300f, minWidth: 150f, autoResize: true),
+                OmniGridView<ShaderEntry>.Column(OmniL10n.Tr("Usage"), 50f, minWidth: 50f, canResize: false),
             };
             var cellDrawers = new OmniGridView<ShaderEntry>.CellDrawer[]
             {
@@ -62,7 +63,7 @@ namespace Omni.Editor.Manager
             if (omniObj == null && !string.IsNullOrEmpty(entry.OmniPath))
             {
                 // 未生成またはインポートエラー → ソースのみ開く
-                Debug.LogWarning($"[ShadersTab] Omni シェーダー未生成: {entry.OmniPath}");
+                Debug.LogWarning(OmniL10n.Tr("[ShadersTab] Omni shader not generated: {0}", entry.OmniPath));
             }
             OmniDockedInspector.OpenSideBySide(srcObj, omniObj, m_HostWindow, srcText, omniText);
         }
@@ -94,30 +95,42 @@ namespace Omni.Editor.Manager
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                if (GUILayout.Button("再スキャン", EditorStyles.toolbarButton, GUILayout.Width(56f)))
+                string rescanLabel = OmniL10n.Tr("Rescan");
+                if (GUILayout.Button(rescanLabel, EditorStyles.toolbarButton,
+                        GUILayout.Width(ToolbarButtonWidth(rescanLabel))))
                     Refresh();
 
-                if (GUILayout.Button("生成", EditorStyles.toolbarButton, GUILayout.Width(40f)))
+                string generateLabel = OmniL10n.Tr("Generate");
+                if (GUILayout.Button(generateLabel, EditorStyles.toolbarButton,
+                        GUILayout.Width(ToolbarButtonWidth(generateLabel))))
                     ConvertAll();
 
-                if (GUILayout.Button("不足を生成", EditorStyles.toolbarButton, GUILayout.Width(64f)))
+                string generateMissingLabel = OmniL10n.Tr("Generate Missing");
+                if (GUILayout.Button(generateMissingLabel, EditorStyles.toolbarButton,
+                        GUILayout.Width(ToolbarButtonWidth(generateMissingLabel))))
                     GenerateMissing();
 
+                string generateAllSrpLabel = OmniL10n.Tr("Generate All SRP");
                 if (GUILayout.Button(
-                        new GUIContent("SRP全生成",
-                            "URP等のSRPパッケージが持つシェーダーを、内部用(Hidden/)を除いて" +
-                            "まとめてRadial対応版へ変換します。あらかじめ全部揃えておくと、" +
-                            "シーンにマテリアルを足したときの生成漏れ（マゼンタ化）が起きません。"),
-                        EditorStyles.toolbarButton, GUILayout.Width(70f)))
+                        new GUIContent(generateAllSrpLabel,
+                            OmniL10n.Tr(
+                                "Converts every shader bundled with SRP packages such as URP (excluding " +
+                                "internal Hidden/ shaders) to Radial-compatible versions in one batch. " +
+                                "Having them all ready in advance avoids missed generation (magenta " +
+                                "shaders) when materials are later added to the scene.")),
+                        EditorStyles.toolbarButton, GUILayout.Width(ToolbarButtonWidth(generateAllSrpLabel))))
                 {
                     GenerateAllSrpShaders();
                 }
 
+                string usedInSceneLabel = OmniL10n.Tr("Used in Scene");
+                string allAssetsLabel = OmniL10n.Tr("All Assets");
                 int newScope = OmniGUI.RadioGroup(m_ScanScope,
-                    ("シーン使用中", 90f), ("Assets全体", 76f));
+                    (usedInSceneLabel, ToolbarButtonWidth(usedInSceneLabel) + 14f),
+                    (allAssetsLabel, ToolbarButtonWidth(allAssetsLabel) + 14f));
                 if (newScope != m_ScanScope) { m_ScanScope = newScope; Refresh(); }
 
-                m_ShowOnlyMissing = GUILayout.Toggle(m_ShowOnlyMissing, "未変換のみ");
+                m_ShowOnlyMissing = GUILayout.Toggle(m_ShowOnlyMissing, OmniL10n.Tr("Not Converted Only"));
 
                 GUILayout.FlexibleSpace();
 
@@ -126,11 +139,21 @@ namespace Omni.Editor.Manager
             }
         }
 
+        /// <summary>
+        /// ツールバーボタンの実測幅です。固定pxだと言語によって文字幅が大きく変わり、
+        /// 日本語基準の値では英語表示で余りすぎ、逆に英語基準では日本語表示で切れます。
+        /// </summary>
+        private static float ToolbarButtonWidth(string label)
+        {
+            float width = EditorStyles.toolbarButton.CalcSize(new GUIContent(label)).x;
+            return Mathf.Max(40f, width + 8f);
+        }
+
         // ── シェーダーサマリー ──────────────────────────────────
 
         private void DrawShaderSummary()
         {
-            EditorGUILayout.LabelField("シーン概要", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(OmniL10n.Tr("Scene Summary"), EditorStyles.boldLabel);
 
             int total = m_Entries.Count;
             int handWritten = 0, shaderGraph = 0;
@@ -147,29 +170,32 @@ namespace Omni.Editor.Manager
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                DrawSummaryItem("総数", $"{total}", Color.white);
-                DrawSummaryItem("手書き", $"{handWritten}", Color.white);
+                DrawSummaryItem(OmniL10n.Tr("Total"), $"{total}", Color.white);
+                DrawSummaryItem(OmniL10n.Tr("Hand-Written"), $"{handWritten}", Color.white);
                 DrawSummaryItem("ShaderGraph", $"{shaderGraph}", Color.white);
             }
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                DrawSummaryItem("生成済",
+                DrawSummaryItem(OmniL10n.Tr("Generated"),
                     $"{generated}",
                     generated == total && total > 0 ? Color.green : Color.yellow);
-                DrawSummaryItem("未生成", $"{notGenerated}", Color.white);
-                DrawSummaryItem("要再生成", $"{stale}",
+                DrawSummaryItem(OmniL10n.Tr("Not Generated"), $"{notGenerated}", Color.white);
+                DrawSummaryItem(OmniL10n.Tr("Needs Regeneration"), $"{stale}",
                     stale > 0 ? new Color(0.95f, 0.45f, 0.2f) : Color.white);
-                DrawSummaryItem("スキップ",
+                DrawSummaryItem(OmniL10n.Tr("Skipped"),
                     $"{total - generated - notGenerated - stale}", Color.white);
             }
         }
 
         private static void DrawSummaryItem(string label, string value, Color color)
         {
-            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(160f)))
+            // ラベル幅は実測する。固定80pxは日本語基準の値で、英語ラベル
+            // （"Needs Regeneration"等）では文字が切れる。
+            float labelWidth = EditorStyles.label.CalcSize(new GUIContent(label)).x + 4f;
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(labelWidth + 80f)))
             {
-                EditorGUILayout.LabelField(label, GUILayout.Width(80f));
+                EditorGUILayout.LabelField(label, GUILayout.Width(labelWidth));
                 var style = new GUIStyle(GUI.skin.label);
                 style.normal.textColor = color;
                 EditorGUILayout.LabelField(value, style);
@@ -186,7 +212,7 @@ namespace Omni.Editor.Manager
         {
             var filtered = GetFiltered();
             EditorGUILayout.LabelField(
-                $"シェーダー一覧 ({filtered.Count}/{m_Entries.Count})", EditorStyles.boldLabel);
+                OmniL10n.Tr("Shader List ({0}/{1})", filtered.Count, m_Entries.Count), EditorStyles.boldLabel);
 
             m_Grid.SetEntries(filtered);
             m_Grid.DrawLayout();
@@ -205,7 +231,7 @@ namespace Omni.Editor.Manager
                 fontSize = 12, padding = new RectOffset(2, 2, 0, 0),
             };
 
-            Rect statusRect = new(cellRect.x, cellRect.y, 42f, cellRect.height);
+            Rect statusRect = new(cellRect.x, cellRect.y, 62f, cellRect.height);
             labelStyle.normal.textColor = StatusColor(entry.Status);
             GUI.Label(statusRect, StatusLabel(entry.Status), labelStyle);
 
@@ -213,14 +239,14 @@ namespace Omni.Editor.Manager
             // （Skipped だけは対象外）。要再生成の行にもボタンが必要なので条件で束ねます。
             if (entry.Status != ShaderStatus.Skipped)
             {
-                Rect buttonRect = new(cellRect.x + 44f, cellRect.y + 1f, 36f, cellRect.height - 2f);
-                if (GUI.Button(buttonRect, "生成", btnStyle))
+                Rect buttonRect = new(cellRect.x + 64f, cellRect.y + 1f, 44f, cellRect.height - 2f);
+                if (GUI.Button(buttonRect, OmniL10n.Tr("Generate"), btnStyle))
                 {
                     m_Grid.SetSelection(new[] { rowIndex });
                     string result = OmniShaderGenerator.Generate(entry.SourcePath);
                     AppendLog(result != null
-                        ? $"生成: {entry.SourcePath} → {result}"
-                        : $"生成失敗: {entry.SourcePath}");
+                        ? OmniL10n.Tr("Generated: {0} → {1}", entry.SourcePath, result)
+                        : OmniL10n.Tr("Generation failed: {0}", entry.SourcePath));
                     Refresh();
                 }
             }
@@ -260,7 +286,8 @@ namespace Omni.Editor.Manager
             var srcObj = AssetDatabase.LoadAssetAtPath<Shader>(entry.SourcePath);
             Rect sourceButtonRect = new(cellRect.x, cellRect.y + 1f, 24f, cellRect.height - 2f);
             GUI.enabled = srcObj != null;
-            if (GUI.Button(sourceButtonRect, new GUIContent("元", "元シェーダーを Project でハイライト"), navBtnStyle))
+            if (GUI.Button(sourceButtonRect,
+                    OmniL10n.TrContent("S", "Highlights the source shader in the Project window."), navBtnStyle))
             {
                 m_Grid.SetSelection(new[] { rowIndex });
                 PingObject(srcObj);
@@ -269,7 +296,8 @@ namespace Omni.Editor.Manager
             var omniObj = AssetDatabase.LoadAssetAtPath<Shader>(entry.OmniPath);
             Rect omniButtonRect = new(cellRect.x + 25f, cellRect.y + 1f, 24f, cellRect.height - 2f);
             GUI.enabled = omniObj != null;
-            if (GUI.Button(omniButtonRect, new GUIContent("先", "変換先シェーダーを Project でハイライト"), navBtnStyle))
+            if (GUI.Button(omniButtonRect,
+                    OmniL10n.TrContent("D", "Highlights the converted shader in the Project window."), navBtnStyle))
             {
                 m_Grid.SetSelection(new[] { rowIndex });
                 PingObject(omniObj);
@@ -320,7 +348,7 @@ namespace Omni.Editor.Manager
                 AssetDatabase.StopAssetEditing();
             }
             AssetDatabase.Refresh();
-            AppendLog($"完了: {count}/{m_Entries.Count} 件");
+            AppendLog(OmniL10n.Tr("Done: {0}/{1} items", count, m_Entries.Count));
             Refresh();
         }
 
@@ -329,18 +357,21 @@ namespace Omni.Editor.Manager
             (int generated, int skipped, List<string> failed) =
                 OmniSrpShaderBatchGenerator.GenerateAll();
 
-            AppendLog($"SRP全生成: 生成 {generated}件, Hidden等スキップ {skipped}件, 失敗 {failed.Count}件");
+            AppendLog(OmniL10n.Tr(
+                "Generate All SRP: generated {0}, skipped {1} (Hidden etc.), failed {2}",
+                generated, skipped, failed.Count));
             for (int i = 0; i < failed.Count; i++)
-                AppendLog("  失敗: " + failed[i]);
+                AppendLog(OmniL10n.Tr("  Failed: {0}", failed[i]));
 
             List<OmniShaderErrorChecker.ShaderError> errors = OmniShaderErrorChecker.CollectErrors();
             if (errors.Count == 0)
             {
-                AppendLog("生成シェーダーのコンパイルエラー: 0件");
+                AppendLog(OmniL10n.Tr("Compile errors in generated shaders: 0"));
             }
             else
             {
-                AppendLog($"⚠ 生成シェーダーのコンパイルエラー {errors.Count}件（詳細はConsole）");
+                AppendLog(OmniL10n.Tr(
+                    "⚠ {0} compile errors in generated shaders (see Console for details)", errors.Count));
                 OmniShaderErrorChecker.RunAndLog();
             }
 
@@ -365,7 +396,9 @@ namespace Omni.Editor.Manager
                 AssetDatabase.StopAssetEditing();
             }
             AssetDatabase.Refresh();
-            AppendLog(count > 0 ? $"不足分生成完了: {count}件" : "生成が必要なシェーダーはありません。");
+            AppendLog(count > 0
+                ? OmniL10n.Tr("Finished generating missing shaders: {0}", count)
+                : OmniL10n.Tr("No shaders need generating."));
             Refresh();
         }
 
@@ -384,12 +417,14 @@ namespace Omni.Editor.Manager
             return result;
         }
 
+        // 状態セル(62px)に収まる短い表示名です。日本語の2〜4文字と幅を揃えるため、
+        // 英語では意図的に短縮語を使います。
         private static string StatusLabel(ShaderStatus s) => s switch
         {
-            ShaderStatus.Generated => "生成済",
-            ShaderStatus.NotGenerated => "未生成",
-            ShaderStatus.Stale => "要再生成",
-            _ => "スキップ",
+            ShaderStatus.Generated => OmniL10n.Tr("Done"),
+            ShaderStatus.NotGenerated => OmniL10n.Tr("None"),
+            ShaderStatus.Stale => OmniL10n.Tr("Stale"),
+            _ => OmniL10n.Tr("Skip"),
         };
 
         private static Color StatusColor(ShaderStatus s) => s switch
@@ -410,21 +445,23 @@ namespace Omni.Editor.Manager
 
         private static string KindLabel(ShaderKind k) => k switch
         {
-            ShaderKind.HandWritten => "手書き",
+            ShaderKind.HandWritten => OmniL10n.Tr("Hand-Written"),
             ShaderKind.ShaderGraph => "ShaderGraph",
         };
 
         private void DrawLog()
         {
             if (string.IsNullOrEmpty(m_Log)) return;
-            EditorGUILayout.LabelField("ログ", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(OmniL10n.Tr("Log"), EditorStyles.boldLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
                 m_LogScrollPos = EditorGUILayout.BeginScrollView(
                     m_LogScrollPos, GUI.skin.box, GUILayout.Height(80f));
                 EditorGUILayout.LabelField(m_Log, EditorStyles.wordWrappedLabel);
                 EditorGUILayout.EndScrollView();
-                if (GUILayout.Button("クリア", GUILayout.Width(50f), GUILayout.Height(80f)))
+                string clearLabel = OmniL10n.Tr("Clear");
+                if (GUILayout.Button(clearLabel,
+                        GUILayout.Width(ToolbarButtonWidth(clearLabel)), GUILayout.Height(80f)))
                     m_Log = "";
             }
         }

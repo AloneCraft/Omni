@@ -1,5 +1,6 @@
 using Omni;
 using Omni.Core;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -75,7 +76,7 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
         {
             if (!root.TryGetComponent(out LogicalTransform _))
             {
-                reason = "LogicalCreateSphereにはRootのLogicalTransformが必要です。";
+                reason = OmniL10n.Tr("LogicalCreateSphere requires Root to have a LogicalTransform.");
                 return false;
             }
 
@@ -91,9 +92,11 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
                 AssignState(m_InitialDiameter, m_InitialDistance, out state);
         }
 
-        protected override bool TryApplyState(Transform child, in State state, out string displayName)
+        protected override bool TryApplyState(
+            Transform child, in State state, out string displayName, out string labelText)
         {
             displayName = null;
+            labelText = null;
             if (child == null || state.Diameter.IsZero || state.Diameter.IsNegative || state.Distance.IsNegative)
             {
                 return false;
@@ -111,6 +114,7 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
                 new LogicalVector3(state.Diameter, state.Diameter, state.Diameter);
             logicalTransform.SyncUnityTransform();
             displayName = $"直径{state.Diameter.ToExactString()}m,距離{state.Distance.ToExactString()}m";
+            labelText = $"{state.Diameter.ToExactString()}m\n{state.Distance.ToExactString()}m";
             return true;
         }
 

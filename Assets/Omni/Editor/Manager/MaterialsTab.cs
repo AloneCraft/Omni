@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Omni.Converter;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -12,7 +13,7 @@ namespace Omni.Editor.Manager
     /// </summary>
     public sealed class MaterialsTab : IOmniManagerTab
     {
-        public string DisplayName => "マテリアル";
+        public string DisplayName => OmniL10n.Tr("Materials");
 
         // ── 状態 ────────────────────────────────────────────────
 
@@ -45,10 +46,10 @@ namespace Omni.Editor.Manager
         {
             var columns = new[]
             {
-                OmniGridView<MaterialEntry>.Column("状態", 110f, minWidth: 90f),
-                OmniGridView<MaterialEntry>.Column("元マテリアル", 180f, minWidth: 100f),
-                OmniGridView<MaterialEntry>.Column("相対パス", 280f, minWidth: 150f, autoResize: true),
-                OmniGridView<MaterialEntry>.Column("使用数", 50f, minWidth: 50f, canResize: false),
+                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Status"), 130f, minWidth: 110f),
+                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Source Material"), 180f, minWidth: 100f),
+                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Relative Path"), 280f, minWidth: 150f, autoResize: true),
+                OmniGridView<MaterialEntry>.Column(OmniL10n.Tr("Usage"), 50f, minWidth: 50f, canResize: false),
             };
             var cellDrawers = new OmniGridView<MaterialEntry>.CellDrawer[]
             {
@@ -100,36 +101,59 @@ namespace Omni.Editor.Manager
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                if (GUILayout.Button("再スキャン", EditorStyles.toolbarButton, GUILayout.Width(56f)))
+                string rescanLabel = OmniL10n.Tr("Rescan");
+                if (GUILayout.Button(rescanLabel, EditorStyles.toolbarButton,
+                        GUILayout.Width(ToolbarButtonWidth(rescanLabel))))
                     Refresh();
 
-                if (GUILayout.Button("生成", EditorStyles.toolbarButton, GUILayout.Width(40f)))
+                string generateLabel = OmniL10n.Tr("Generate");
+                if (GUILayout.Button(generateLabel, EditorStyles.toolbarButton,
+                        GUILayout.Width(ToolbarButtonWidth(generateLabel))))
                     ConvertAllMaterials();
 
-                if (GUILayout.Button("不足を生成", EditorStyles.toolbarButton, GUILayout.Width(64f)))
+                string generateMissingLabel = OmniL10n.Tr("Generate Missing");
+                if (GUILayout.Button(generateMissingLabel, EditorStyles.toolbarButton,
+                        GUILayout.Width(ToolbarButtonWidth(generateMissingLabel))))
                     GenerateMissing();
 
-                if (GUILayout.Button("検証", EditorStyles.toolbarButton, GUILayout.Width(40f)))
+                string validateLabel = OmniL10n.Tr("Validate");
+                if (GUILayout.Button(validateLabel, EditorStyles.toolbarButton,
+                        GUILayout.Width(ToolbarButtonWidth(validateLabel))))
                     ValidateScene();
 
-                if (GUILayout.Button("設定", EditorStyles.toolbarButton, GUILayout.Width(40f)))
+                string settingsLabel = OmniL10n.Tr("Settings");
+                if (GUILayout.Button(settingsLabel, EditorStyles.toolbarButton,
+                        GUILayout.Width(ToolbarButtonWidth(settingsLabel))))
                     SettingsService.OpenProjectSettings("Project/Omni");
 
+                string usedInSceneLabel = OmniL10n.Tr("Used in Scene");
+                string allAssetsLabel = OmniL10n.Tr("All Assets");
                 int newScope = OmniGUI.RadioGroup(m_ScanScope,
-                    ("シーン使用中", 90f), ("Assets全体", 76f));
+                    (usedInSceneLabel, ToolbarButtonWidth(usedInSceneLabel) + 14f),
+                    (allAssetsLabel, ToolbarButtonWidth(allAssetsLabel) + 14f));
                 if (newScope != m_ScanScope)
                 {
                     m_ScanScope = newScope;
                     Refresh();
                 }
 
-                m_ShowOnlyMissing = GUILayout.Toggle(m_ShowOnlyMissing, "未変換のみ");
+                m_ShowOnlyMissing = GUILayout.Toggle(m_ShowOnlyMissing, OmniL10n.Tr("Not Converted Only"));
 
                 GUILayout.FlexibleSpace();
 
                 m_SearchFilter = EditorGUILayout.TextField(m_SearchFilter, EditorStyles.toolbarSearchField,
                     GUILayout.Width(100f));
             }
+        }
+
+        /// <summary>
+        /// ツールバーボタンの実測幅です。固定pxだと言語によって文字幅が大きく変わり、
+        /// 日本語基準の値では英語表示で余りすぎ、逆に英語基準では日本語表示で切れます。
+        /// </summary>
+        private static float ToolbarButtonWidth(string label)
+        {
+            float width = EditorStyles.toolbarButton.CalcSize(new GUIContent(label)).x;
+            return Mathf.Max(40f, width + 8f);
         }
 
         // ── 表示切替 ────────────────────────────────────────────
@@ -158,21 +182,23 @@ namespace Omni.Editor.Manager
             if (state.Unreliable)
             {
                 EditorGUILayout.HelpBox(
-                    "描画中のランタイムインスタンスを検出しました。Scene ビューの再描画が" +
-                    "落ち着いてから再スキャンしてください。",
+                    OmniL10n.Tr(
+                        "Detected a runtime instance being rendered. Rescan after the Scene view's " +
+                        "redraws have settled down."),
                     MessageType.Warning);
             }
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("マテリアル:", GUILayout.Width(70f));
+                EditorGUILayout.LabelField(OmniL10n.Tr("Material:"), GUILayout.Width(70f));
 
                 using (new EditorGUI.DisabledScope(state.RevertibleSlots == 0 || state.Unreliable))
                 {
+                    string revertLabel = OmniL10n.Tr("Revert to Original ({0})", state.RevertibleSlots);
                     if (GUILayout.Button(
-                            new GUIContent($"元に戻す ({state.RevertibleSlots})",
-                                "シーン内の生成マテリアルを元のマテリアルへ戻します。"),
-                            EditorStyles.toolbarButton, GUILayout.Width(96f)))
+                            new GUIContent(revertLabel,
+                                OmniL10n.Tr("Reverts generated materials in the scene back to the original materials.")),
+                            EditorStyles.toolbarButton, GUILayout.Width(ToolbarButtonWidth(revertLabel))))
                     {
                         RevertToOriginal();
                     }
@@ -180,10 +206,11 @@ namespace Omni.Editor.Manager
 
                 using (new EditorGUI.DisabledScope(state.ApplicableSlots == 0 || state.Unreliable))
                 {
+                    string applyLabel = OmniL10n.Tr("Apply Radial ({0})", state.ApplicableSlots);
                     if (GUILayout.Button(
-                            new GUIContent($"放射を適用 ({state.ApplicableSlots})",
-                                "生成済みの Radial マテリアルへ差し替えます。"),
-                            EditorStyles.toolbarButton, GUILayout.Width(106f)))
+                            new GUIContent(applyLabel,
+                                OmniL10n.Tr("Replaces materials with the already-generated Radial materials.")),
+                            EditorStyles.toolbarButton, GUILayout.Width(ToolbarButtonWidth(applyLabel))))
                     {
                         ApplyRadial();
                     }
@@ -195,10 +222,14 @@ namespace Omni.Editor.Manager
             if (state.Unresolved != null && state.Unresolved.Count > 0)
             {
                 EditorGUILayout.HelpBox(
-                    $"元マテリアルを解決できないスロットが {state.Unresolved.Count} 件あります。\n" +
-                    "Tools/Omni/Manifest/Backfill Source Ids（マニフェストにエントリはあるが逆引きが空の場合）、\n" +
-                    "または Tools/Omni/Manifest/Restore Orphaned Sources（元マテリアルが削除された場合）で\n" +
-                    "解決できることがあります。どちらが該当するかは各スロットの理由に出ます。",
+                    OmniL10n.Tr(
+                        "{0} slots could not resolve their source material.\n" +
+                        "Tools/Omni/Manifest/Backfill Source Ids (when the manifest has an entry but the " +
+                        "reverse lookup is empty),\n" +
+                        "or Tools/Omni/Manifest/Restore Orphaned Sources (when the source material was " +
+                        "deleted) may\n" +
+                        "resolve this. Which applies is shown in each slot's reason.",
+                        state.Unresolved.Count),
                     MessageType.Warning);
             }
         }
@@ -208,7 +239,8 @@ namespace Omni.Editor.Manager
             RadialSceneMaterialState.RevertResult result =
                 RadialSceneMaterialState.Revert(dryRun: false);
 
-            AppendLog("元のマテリアルへ復元:\n" + RadialSceneMaterialState.Describe(in result));
+            AppendLog(OmniL10n.Tr("Restored original materials:") + "\n" +
+                RadialSceneMaterialState.Describe(in result));
             Refresh();
         }
 
@@ -217,7 +249,7 @@ namespace Omni.Editor.Manager
             if (!OmniMaterialReplacer.SaveSceneIfUserWantsTo()) return;
 
             (int r, int t) = OmniMaterialReplacer.ApplyToScene();
-            AppendLog($"放射マテリアル適用: Renderer {r}件, Terrain {t}件");
+            AppendLog(OmniL10n.Tr("Applied radial materials: {0} Renderers, {1} Terrains", r, t));
             Refresh();
         }
 
@@ -225,22 +257,22 @@ namespace Omni.Editor.Manager
 
         private void DrawSceneSummary()
         {
-            EditorGUILayout.LabelField("シーン概要", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(OmniL10n.Tr("Scene Summary"), EditorStyles.boldLabel);
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                DrawSummaryItem("シーン", m_Summary.SceneName, Color.white);
+                DrawSummaryItem(OmniL10n.Tr("Scene"), m_Summary.SceneName, Color.white);
                 DrawSummaryItem("Renderer", $"{m_Summary.TotalRenderers}", Color.white);
-                DrawSummaryItem("Omni 対応済",
+                DrawSummaryItem(OmniL10n.Tr("Omni-Ready"),
                     $"{m_Summary.OmniRenderers}",
                     m_Summary.OmniRenderers == m_Summary.TotalRenderers ? Color.green : Color.yellow);
             }
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                DrawSummaryItem("マテリアル", $"{m_Summary.TotalMaterials}", Color.white);
-                DrawSummaryItem("Omni 版あり", $"{m_Summary.OmniMaterials}", Color.white);
-                DrawSummaryItem("カメラ", $"{m_Summary.TotalCameras}", Color.white);
+                DrawSummaryItem(OmniL10n.Tr("Materials"), $"{m_Summary.TotalMaterials}", Color.white);
+                DrawSummaryItem(OmniL10n.Tr("Has Omni Version"), $"{m_Summary.OmniMaterials}", Color.white);
+                DrawSummaryItem(OmniL10n.Tr("Cameras"), $"{m_Summary.TotalCameras}", Color.white);
                 DrawSummaryItem("Omni Camera",
                     $"{m_Summary.OmniCameras}",
                     m_Summary.OmniCameras > 0 ? Color.green : Color.yellow);
@@ -249,9 +281,12 @@ namespace Omni.Editor.Manager
 
         private static void DrawSummaryItem(string label, string value, Color color)
         {
-            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(160f)))
+            // ラベル幅は実測する。固定80pxは日本語基準の値で、英語ラベル
+            // （"Has Omni Version"等）では文字が切れる。
+            float labelWidth = EditorStyles.label.CalcSize(new GUIContent(label)).x + 4f;
+            using (new EditorGUILayout.HorizontalScope(GUILayout.Width(labelWidth + 80f)))
             {
-                EditorGUILayout.LabelField(label, GUILayout.Width(80f));
+                EditorGUILayout.LabelField(label, GUILayout.Width(labelWidth));
                 var style = new GUIStyle(GUI.skin.label);
                 style.normal.textColor = color;
                 EditorGUILayout.LabelField(value, style);
@@ -264,15 +299,15 @@ namespace Omni.Editor.Manager
         {
             var filtered = GetFilteredEntries();
             EditorGUILayout.LabelField(
-                $"マテリアル一覧 ({filtered.Count}/{m_MaterialEntries.Count})",
+                OmniL10n.Tr("Material List ({0}/{1})", filtered.Count, m_MaterialEntries.Count),
                 EditorStyles.boldLabel);
 
             if (filtered.Count == 0)
             {
                 EditorGUILayout.LabelField(
                     m_MaterialEntries.Count == 0
-                        ? "マテリアルが見つかりません。「再スキャン」を押してください。"
-                        : "フィルターに一致するマテリアルがありません。");
+                        ? OmniL10n.Tr("No materials found. Press \"Rescan\".")
+                        : OmniL10n.Tr("No materials match the filter."));
             }
 
             m_Grid.SetEntries(filtered);
@@ -303,37 +338,38 @@ namespace Omni.Editor.Manager
                 padding = new RectOffset(2, 2, 0, 0),
             };
 
-            Rect statusRect = new(cellRect.x, cellRect.y, 42f, cellRect.height);
+            Rect statusRect = new(cellRect.x, cellRect.y, 62f, cellRect.height);
             labelStyle.normal.textColor = GetStatusColor(entry.Status);
             GUI.Label(statusRect, GetStatusLabel(entry.Status), labelStyle);
 
-            Rect buttonRect = new(cellRect.x + 44f, cellRect.y + 1f, 36f, cellRect.height - 2f);
+            Rect buttonRect = new(cellRect.x + 64f, cellRect.y + 1f, 44f, cellRect.height - 2f);
 
             if (entry.Status == MaterialStatus.NotGenerated || entry.Status == MaterialStatus.MissingOmni)
             {
-                if (GUI.Button(buttonRect, "生成", btnStyle))
+                if (GUI.Button(buttonRect, OmniL10n.Tr("Generate"), btnStyle))
                 {
                     m_Grid.SetSelection(new[] { rowIndex });
                     Material result = OmniMaterialGenerator.Generate(entry.SourceMaterial);
                     RadialMaterialConverter.SaveGuidManifest();
                     AppendLog(result != null
-                        ? $"生成: {entry.SourcePath} → {entry.OmniPath}"
-                        : $"生成失敗: {entry.SourcePath}");
+                        ? OmniL10n.Tr("Generated: {0} → {1}", entry.SourcePath, entry.OmniPath)
+                        : OmniL10n.Tr("Generation failed: {0}", entry.SourcePath));
                     Refresh();
                 }
             }
             else if (entry.Status == MaterialStatus.Generated || entry.Status == MaterialStatus.UpToDate)
             {
-                if (GUI.Button(buttonRect, "生成", btnStyle))
+                if (GUI.Button(buttonRect, OmniL10n.Tr("Generate"), btnStyle))
                 {
                     m_Grid.SetSelection(new[] { rowIndex });
                     if (!OmniManagerUserSettings.ShowConfirmDialogs ||
-                        EditorUtility.DisplayDialog("上書き生成",
-                            $"既存の Omni マテリアルを上書きします。\n{entry.OmniPath}", "実行", "キャンセル"))
+                        EditorUtility.DisplayDialog(OmniL10n.Tr("Overwrite Generate"),
+                            OmniL10n.Tr("This will overwrite the existing Omni material.\n{0}", entry.OmniPath),
+                            OmniL10n.Tr("Run"), OmniL10n.Tr("Cancel")))
                     {
                         OmniMaterialGenerator.Regenerate(entry.SourceMaterial);
                         RadialMaterialConverter.SaveGuidManifest();
-                        AppendLog($"生成: {entry.SourcePath}");
+                        AppendLog(OmniL10n.Tr("Generated: {0}", entry.SourcePath));
                         Refresh();
                     }
                 }
@@ -341,7 +377,7 @@ namespace Omni.Editor.Manager
             else if (entry.Status == MaterialStatus.UnsupportedShader)
             {
                 labelStyle.normal.textColor = Color.white;
-                GUI.Label(buttonRect, "非対応", labelStyle);
+                GUI.Label(buttonRect, OmniL10n.Tr("N/A"), labelStyle);
             }
         }
 
@@ -381,7 +417,8 @@ namespace Omni.Editor.Manager
 
             Rect sourceButtonRect = new(cellRect.x, cellRect.y + 1f, 24f, cellRect.height - 2f);
             GUI.enabled = entry.SourceMaterial != null;
-            if (GUI.Button(sourceButtonRect, new GUIContent("元", "元マテリアルを Project でハイライト"), navBtnStyle))
+            if (GUI.Button(sourceButtonRect,
+                    OmniL10n.TrContent("S", "Highlights the source material in the Project window."), navBtnStyle))
             {
                 m_Grid.SetSelection(new[] { rowIndex });
                 PingObject(entry.SourceMaterial);
@@ -389,7 +426,8 @@ namespace Omni.Editor.Manager
 
             Rect omniButtonRect = new(cellRect.x + 25f, cellRect.y + 1f, 24f, cellRect.height - 2f);
             GUI.enabled = entry.OmniMaterial != null;
-            if (GUI.Button(omniButtonRect, new GUIContent("先", "変換先マテリアルを Project でハイライト"), navBtnStyle))
+            if (GUI.Button(omniButtonRect,
+                    OmniL10n.TrContent("D", "Highlights the converted material in the Project window."), navBtnStyle))
             {
                 m_Grid.SetSelection(new[] { rowIndex });
                 PingObject(entry.OmniMaterial);
@@ -451,7 +489,7 @@ namespace Omni.Editor.Manager
                     if (result != null)
                         matConverted++;
                     else
-                        AppendLog($"変換失敗: {entry.SourcePath}");
+                        AppendLog(OmniL10n.Tr("Conversion failed: {0}", entry.SourcePath));
                 }
             }
             finally
@@ -465,7 +503,7 @@ namespace Omni.Editor.Manager
             RadialMaterialConverter.SaveGuidManifest();
 
             AssetDatabase.Refresh();
-            AppendLog($"完了: マテリアル {matConverted}件, スキップ {matSkipped}件");
+            AppendLog(OmniL10n.Tr("Done: {0} materials, {1} skipped", matConverted, matSkipped));
             Refresh();
         }
 
@@ -476,7 +514,7 @@ namespace Omni.Editor.Manager
 
             if (missing.Count == 0)
             {
-                AppendLog("生成が必要なマテリアルはありません。");
+                AppendLog(OmniL10n.Tr("No materials need generating."));
                 return;
             }
 
@@ -490,7 +528,7 @@ namespace Omni.Editor.Manager
                     if (result != null)
                     {
                         count++;
-                        AppendLog($"生成: {missing[i].SourcePath}");
+                        AppendLog(OmniL10n.Tr("Generated: {0}", missing[i].SourcePath));
                     }
                 }
             }
@@ -502,16 +540,16 @@ namespace Omni.Editor.Manager
             RadialMaterialConverter.SaveGuidManifest();
 
             AssetDatabase.Refresh();
-            AppendLog($"不足分生成完了: {count}/{missing.Count}");
+            AppendLog(OmniL10n.Tr("Finished generating missing materials: {0}/{1}", count, missing.Count));
             Refresh();
         }
 
         private void ValidateScene()
         {
             string report = OmniMaterialReplacer.Validate();
-            AppendLog("検証結果:\n" + report);
+            AppendLog(OmniL10n.Tr("Validation result:") + "\n" + report);
             Debug.Log(report);
-            EditorUtility.DisplayDialog("Omni 検証", report, "OK");
+            EditorUtility.DisplayDialog(OmniL10n.Tr("Omni Validation"), report, "OK");
         }
 
         // ── ヘルパー ────────────────────────────────────────────
@@ -564,21 +602,25 @@ namespace Omni.Editor.Manager
             }
         }
 
+        /// <summary>
+        /// 状態セル(62px)に収まる短い表示名です。日本語の2〜4文字と幅を揃えるため、
+        /// 英語では意図的に短縮語を使います（詳細はGetStatusColorの色分けと列全体で読めます）。
+        /// </summary>
         private static string GetStatusLabel(MaterialStatus status)
         {
             switch (status)
             {
-                case MaterialStatus.Generated: return "生成済";
-                case MaterialStatus.UpToDate: return "最新";
-                case MaterialStatus.NotGenerated: return "未生成";
-                case MaterialStatus.SourceChanged: return "元変更";
-                case MaterialStatus.UserModified: return "編集中";
-                case MaterialStatus.MissingSource: return "元なし";
-                case MaterialStatus.MissingOmni: return "Omniなし";
-                case MaterialStatus.UnsupportedShader: return "非対応";
-                case MaterialStatus.Conflict: return "競合";
-                case MaterialStatus.Skipped: return "スキップ";
-                default: return "不明";
+                case MaterialStatus.Generated: return OmniL10n.Tr("Done");
+                case MaterialStatus.UpToDate: return OmniL10n.Tr("Latest");
+                case MaterialStatus.NotGenerated: return OmniL10n.Tr("None");
+                case MaterialStatus.SourceChanged: return OmniL10n.Tr("Changed");
+                case MaterialStatus.UserModified: return OmniL10n.Tr("Edited");
+                case MaterialStatus.MissingSource: return OmniL10n.Tr("No Src");
+                case MaterialStatus.MissingOmni: return OmniL10n.Tr("No Omni");
+                case MaterialStatus.UnsupportedShader: return OmniL10n.Tr("N/A");
+                case MaterialStatus.Conflict: return OmniL10n.Tr("Conflict");
+                case MaterialStatus.Skipped: return OmniL10n.Tr("Skip");
+                default: return "?";
             }
         }
 
@@ -586,7 +628,7 @@ namespace Omni.Editor.Manager
         {
             if (string.IsNullOrEmpty(m_Log)) return;
 
-            EditorGUILayout.LabelField("ログ", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(OmniL10n.Tr("Log"), EditorStyles.boldLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
                 m_LogScrollPos = EditorGUILayout.BeginScrollView(
@@ -594,7 +636,9 @@ namespace Omni.Editor.Manager
                 EditorGUILayout.LabelField(m_Log, EditorStyles.wordWrappedLabel);
                 EditorGUILayout.EndScrollView();
 
-                if (GUILayout.Button("クリア", GUILayout.Width(50f), GUILayout.Height(100f)))
+                string clearLabel = OmniL10n.Tr("Clear");
+                if (GUILayout.Button(clearLabel,
+                        GUILayout.Width(ToolbarButtonWidth(clearLabel)), GUILayout.Height(100f)))
                 {
                     m_Log = "";
                 }

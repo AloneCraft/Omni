@@ -1,3 +1,4 @@
+using Omni.Localization;
 using UnityEngine;
 
 namespace Omni
@@ -115,15 +116,17 @@ namespace Omni
             LogicalTransform logicalTransform,
             LogicalTransform offendingAncestor)
         {
-            string self = logicalTransform != null ? logicalTransform.name : "(不明)";
-            string ancestor = offendingAncestor != null ? offendingAncestor.name : "(不明)";
+            string self = logicalTransform != null ? logicalTransform.name : OmniL10n.Tr("(unknown)");
+            string ancestor = offendingAncestor != null ? offendingAncestor.name : OmniL10n.Tr("(unknown)");
 
-            return
-                $"LogicalTransform の階層が不正です: \"{self}\" と祖先の LogicalTransform \"{ancestor}\" の間に " +
-                "素の Transform が挟まっています。\n" +
-                "間の Transform のローカル変換が論理合成から抜け落ちるため、論理値と描画位置がズレます。\n" +
-                $"対処: \"{self}\" を \"{ancestor}\" の直接の子にするか、間の Transform にも " +
-                "LogicalTransform を付けてください。";
+            return OmniL10n.Tr(
+                "LogicalTransform's hierarchy is invalid: a plain Transform sits between \"{0}\" and its " +
+                "ancestor LogicalTransform \"{1}\".\n" +
+                "The local transform of the Transform(s) in between drops out of the logical composition, " +
+                "so the logical value and the render position drift apart.\n" +
+                "Fix: make \"{0}\" a direct child of \"{1}\", or attach LogicalTransform to the " +
+                "Transform(s) in between as well.",
+                self, ancestor);
         }
     }
 }

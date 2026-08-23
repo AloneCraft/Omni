@@ -4,6 +4,7 @@ using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -225,34 +226,34 @@ namespace Omni.Editor.Diagnostics
         /// <summary>ラッチされている破れの種類数です。</summary>
         internal static int ViolationKindCount => Violations.Count;
 
-        /// <summary>不変条件の日本語表示名です。</summary>
+        /// <summary>不変条件の表示名です。</summary>
         internal static string GetDisplayName(OmniInvariantId id)
         {
             switch (id)
             {
                 case OmniInvariantId.PivotMirror:
                 {
-                    return "座標一致";
+                    return OmniL10n.Tr("Coordinate match");
                 }
                 case OmniInvariantId.EyeEqualsWarpCenter:
                 {
-                    return "目＝ワープ中心";
+                    return OmniL10n.Tr("Eye = warp center");
                 }
                 case OmniInvariantId.CullingBoundsFollowsCamera:
                 {
-                    return "カリングBounds追従";
+                    return OmniL10n.Tr("Culling bounds follow");
                 }
                 case OmniInvariantId.LogicalCameraRotationInvariant:
                 {
-                    return "回転不変";
+                    return OmniL10n.Tr("Rotation invariant");
                 }
                 case OmniInvariantId.CameraDistanceClamped:
                 {
-                    return "cameraDistance上限";
+                    return OmniL10n.Tr("cameraDistance limit");
                 }
                 case OmniInvariantId.ConflictingWriter:
                 {
-                    return "唯一の書き手";
+                    return OmniL10n.Tr("Sole writer");
                 }
                 default:
                 {
@@ -293,10 +294,10 @@ namespace Omni.Editor.Diagnostics
             // 種類ごとに初回の1件だけ出します（このクラスのdoc参照）。
             if (OmniEditorSettings.instance.LogInvariantViolations && Logged.Add(id))
             {
-                Debug.LogWarning(
-                    $"[Omni] 不変条件の破れ「{GetDisplayName(id)}」を検出しました。\n" +
-                    $"  {result.Detail}\n  {context}\n" +
-                    "  以降の件数はOmni Debugオーバーレイの「不変条件」欄で確認してください。");
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[Omni] Detected an invariant violation \"{0}\".\n  {1}\n  {2}\n" +
+                    "  See the \"Invariants\" section of the Omni Debug overlay for the running count.",
+                    GetDisplayName(id), result.Detail, context));
             }
         }
 
@@ -319,18 +320,19 @@ namespace Omni.Editor.Diagnostics
                     sceneView,
                     out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
             {
-                return OmniInvariantResult.Skip("状態なし");
+                return OmniInvariantResult.Skip(OmniL10n.Tr("No state"));
             }
 
             if (snapshot.PivotWritePath !=
                 SceneViewLogicalViewportController.PivotWritePath.Native)
             {
-                return OmniInvariantResult.Skip($"経路={snapshot.PivotWritePath}のためスキップ");
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Skipped because path={0}", snapshot.PivotWritePath));
             }
 
             if (!TryGetLogicalPivotMinusOrigin(snapshot.LogicalPivot, out double3 expected))
             {
-                return OmniInvariantResult.Skip("正本を実数へ写せません");
+                return OmniInvariantResult.Skip(OmniL10n.Tr("Cannot map the source of truth to real numbers"));
             }
 
             return EvaluatePivotMirrorValues(expected, sceneView.pivot);
@@ -348,10 +350,11 @@ namespace Omni.Editor.Diagnostics
             double distance = math.length(new double3(dx, dy, dz));
             if (!double.IsFinite(distance) || distance > PivotMirrorToleranceMetres)
             {
-                return OmniInvariantResult.Fail(
-                    $"正本と物理ピボットが{distance:G4}mズレています\n" +
-                    $"正本-Origin=({logicalPivotMinusOrigin.x:G4},{logicalPivotMinusOrigin.y:G4}," +
-                    $"{logicalPivotMinusOrigin.z:G4})\npivot={pivot}");
+                return OmniInvariantResult.Fail(OmniL10n.Tr(
+                    "Source of truth and physical pivot are off by {0:G4}m\n" +
+                    "Source-Origin=({1:G4},{2:G4},{3:G4})\npivot={4}",
+                    distance, logicalPivotMinusOrigin.x, logicalPivotMinusOrigin.y,
+                    logicalPivotMinusOrigin.z, pivot));
             }
 
             return OmniInvariantResult.Pass();
@@ -370,18 +373,19 @@ namespace Omni.Editor.Diagnostics
         {
             if (viewState.UseGameCameraAsWarpCenter)
             {
-                return OmniInvariantResult.Skip("基準カメラモードでは目≠中心が正常");
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Eye != center is normal in reference-camera mode"));
             }
 
             if (!OmniCullingDebug.TryGetLastFrameWarpMode(
                     sceneView.camera, out OmniWarpMode warpMode))
             {
-                return OmniInvariantResult.Skip("まだ描画されていません");
+                return OmniInvariantResult.Skip(OmniL10n.Tr("Not rendered yet"));
             }
 
             if (warpMode.Identity)
             {
-                return OmniInvariantResult.Skip("恒等（ワープなし）");
+                return OmniInvariantResult.Skip(OmniL10n.Tr("Identity (no warp)"));
             }
 
             if (!OmniCullingDebug.TryGetLastFrameEyeOverride(
@@ -391,9 +395,9 @@ namespace Omni.Editor.Diagnostics
                 return OmniInvariantResult.Pass();
             }
 
-            return OmniInvariantResult.Fail(
-                $"目の上書きで目−中心が{eyeOverride.Distance:G4}m離れています\n" +
-                $"中心={eyeOverride.WarpCenter}\n目={eyeOverride.EyeRenderPosition}");
+            return OmniInvariantResult.Fail(OmniL10n.Tr(
+                "Eye override put the eye {0:G4}m from the center\nCenter={1}\nEye={2}",
+                eyeOverride.Distance, eyeOverride.WarpCenter, eyeOverride.EyeRenderPosition));
         }
 
         /// <summary>
@@ -412,7 +416,7 @@ namespace Omni.Editor.Diagnostics
             GameObject[] selected = Selection.gameObjects;
             if (selected == null || selected.Length == 0)
             {
-                return OmniInvariantResult.Skip("選択対象なし");
+                return OmniInvariantResult.Skip(OmniL10n.Tr("Nothing selected"));
             }
 
             Vector3 cameraPosition = sceneView.camera.transform.position;
@@ -463,9 +467,9 @@ namespace Omni.Editor.Diagnostics
             float distance = Vector3.Distance(cullingBoundsCenter, cameraPosition);
             if (!float.IsFinite(distance) || distance > CullingBoundsFollowToleranceMetres)
             {
-                return OmniInvariantResult.Fail(
-                    $"'{targetName}'のBounds中心がカメラから{distance:G4}m離れています\n" +
-                    $"中心={cullingBoundsCenter}\nカメラ={cameraPosition}");
+                return OmniInvariantResult.Fail(OmniL10n.Tr(
+                    "Bounds center of '{0}' is {1:G4}m from the camera\nCenter={2}\nCamera={3}",
+                    targetName, distance, cullingBoundsCenter, cameraPosition));
             }
 
             return OmniInvariantResult.Pass();
@@ -485,19 +489,19 @@ namespace Omni.Editor.Diagnostics
         {
             if (!s_HasPreviousFrame)
             {
-                return OmniInvariantResult.Skip("前フレームなし");
+                return OmniInvariantResult.Skip(OmniL10n.Tr("No previous frame"));
             }
 
             Vector3 cameraPosition = sceneView.camera.transform.position;
             if (Vector3.Distance(cameraPosition, s_PreviousCameraPosition) >
                 StationaryCameraToleranceMetres)
             {
-                return OmniInvariantResult.Skip("カメラが移動中（純回転ではない）");
+                return OmniInvariantResult.Skip(OmniL10n.Tr("Camera is moving (not a pure rotation)"));
             }
 
             if (Quaternion.Angle(sceneView.rotation, s_PreviousRotation) <= 0.0f)
             {
-                return OmniInvariantResult.Skip("回転していません");
+                return OmniInvariantResult.Skip(OmniL10n.Tr("Not rotating"));
             }
 
             if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
@@ -505,16 +509,19 @@ namespace Omni.Editor.Diagnostics
                 !LogicalPosition3.TryDifference(
                     current, s_PreviousLogicalCameraPosition, out LogicalVector3 difference))
             {
-                return OmniInvariantResult.Skip("論理カメラ位置を取得できません");
+                return OmniInvariantResult.Skip(OmniL10n.Tr("Cannot get the logical camera position"));
             }
 
             double moved = math.length(new double3(
                 difference.X.ToDouble(), difference.Y.ToDouble(), difference.Z.ToDouble()));
             if (!double.IsFinite(moved) || moved > LogicalCameraDriftToleranceMetres)
             {
-                string suffix = flying ? "（飛行中）" : "（オービット/見回し）";
-                return OmniInvariantResult.Fail(
-                    $"カメラ位置が動いていないのに論理カメラ位置が{moved:G4}m動きました{suffix}");
+                string suffix = flying
+                    ? OmniL10n.Tr("(flying)")
+                    : OmniL10n.Tr("(orbit/look-around)");
+                return OmniInvariantResult.Fail(OmniL10n.Tr(
+                    "The logical camera position moved {0:G4}m even though the camera position did not {1}",
+                    moved, suffix));
             }
 
             return OmniInvariantResult.Pass();
@@ -533,7 +540,7 @@ namespace Omni.Editor.Diagnostics
         {
             if (!SceneViewLogicalViewportController.UsesVirtualViewport(sceneView))
             {
-                return OmniInvariantResult.Skip("仮想ビューポート無効");
+                return OmniInvariantResult.Skip(OmniL10n.Tr("Virtual viewport disabled"));
             }
 
             double limit =
@@ -548,8 +555,8 @@ namespace Omni.Editor.Diagnostics
         {
             if (!float.IsFinite(distance) || distance > limit)
             {
-                return OmniInvariantResult.Fail(
-                    $"cameraDistanceが上限を超えています（{distance:G6} > {limit:G6}）");
+                return OmniInvariantResult.Fail(OmniL10n.Tr(
+                    "cameraDistance exceeds the limit ({0:G6} > {1:G6})", distance, limit));
             }
 
             return OmniInvariantResult.Pass();
@@ -568,7 +575,7 @@ namespace Omni.Editor.Diagnostics
             GameObject[] selected = Selection.gameObjects;
             if (selected == null || selected.Length == 0)
             {
-                return OmniInvariantResult.Skip("選択対象なし");
+                return OmniInvariantResult.Skip(OmniL10n.Tr("Nothing selected"));
             }
 
             for (int i = 0; i < selected.Length; i++)
@@ -581,9 +588,9 @@ namespace Omni.Editor.Diagnostics
 
                 if (logical.HasDetectedConflictingWriter)
                 {
-                    return OmniInvariantResult.Fail(
-                        $"'{selected[i].name}'のTransformがSyncUnityTransform以外の経路で" +
-                        "書き換えられました");
+                    return OmniInvariantResult.Fail(OmniL10n.Tr(
+                        "The Transform of '{0}' was written through a path other than SyncUnityTransform",
+                        selected[i].name));
                 }
             }
 
@@ -594,31 +601,32 @@ namespace Omni.Editor.Diagnostics
         private static string BuildContext(
             SceneView sceneView, OmniViewState viewState, bool flying)
         {
-            string logical = "Logical取得失敗";
+            string logical = OmniL10n.Tr("Failed to get Logical");
             if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                     sceneView, out LogicalPosition3 logicalCamera))
             {
-                logical =
-                    $"Logical=({logicalCamera.Value.X.ToDouble():G4}, " +
-                    $"{logicalCamera.Value.Y.ToDouble():G4}, " +
-                    $"{logicalCamera.Value.Z.ToDouble():G4})";
+                logical = OmniL10n.Tr(
+                    "Logical=({0:G4}, {1:G4}, {2:G4})",
+                    logicalCamera.Value.X.ToDouble(), logicalCamera.Value.Y.ToDouble(),
+                    logicalCamera.Value.Z.ToDouble());
             }
 
-            string path = "経路不明";
+            string path = OmniL10n.Tr("Unknown path");
             if (SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
                     sceneView,
                     out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
             {
-                path = $"経路={snapshot.PivotWritePath}" +
-                    (snapshot.PivotPinned ? "(ピン留め中)" : string.Empty);
+                path = OmniL10n.Tr("path={0}", snapshot.PivotWritePath) +
+                    (snapshot.PivotPinned ? OmniL10n.Tr("(pinned)") : string.Empty);
             }
 
-            string centre = viewState.UseGameCameraAsWarpCenter ? "基準カメラ" : "自己中心";
-            return
-                $"{logical}\n" +
-                $"Unity={sceneView.camera.transform.position}\n" +
-                $"{path} / {centre}\n" +
-                $"cameraDistance={sceneView.cameraDistance:G4} / 飛行中={flying} / frame={Time.renderedFrameCount}";
+            string centre = viewState.UseGameCameraAsWarpCenter
+                ? OmniL10n.Tr("reference camera")
+                : OmniL10n.Tr("self-centered");
+            return OmniL10n.Tr(
+                "{0}\nUnity={1}\n{2} / {3}\ncameraDistance={4:G4} / flying={5} / frame={6}",
+                logical, sceneView.camera.transform.position, path, centre,
+                sceneView.cameraDistance, flying, Time.renderedFrameCount);
         }
 
         /// <summary>次フレームの純回転判定に使う基準を取り直します。</summary>

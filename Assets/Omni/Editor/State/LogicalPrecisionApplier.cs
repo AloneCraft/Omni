@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using Omni.Core;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.Compilation;
 using UnityEditor.SceneManagement;
@@ -101,13 +102,13 @@ namespace Omni.Editor.State
         /// 生成器を直したときに、コミット済みの生成物を追随させるための入口です
         /// （<c>-executeMethod</c> からも呼べます）。
         /// </summary>
-        [MenuItem("Tools/Omni/Regenerate Logical Precision Code (一時的)")]
+        [MenuItem("Tools/Omni/Regenerate Logical Precision Code (Temporary)")]
         internal static void RegenerateFromCompiledConfig()
         {
             ImportAndCompile(LogicalPrecision.TotalBits, LogicalPrecision.FractionalBits);
-            Debug.Log(
-                "[Omni] Logical 精度の生成コードを再生成しました " +
-                $"({LogicalPrecision.TotalBits} bit / 小数部 {LogicalPrecision.FractionalBits} bit)。");
+            Debug.Log(OmniL10n.Tr(
+                "[Omni] Regenerated the Logical precision generated code ({0} bit / {1} bit fractional).",
+                LogicalPrecision.TotalBits, LogicalPrecision.FractionalBits));
         }
 
         /// <summary>
@@ -119,9 +120,9 @@ namespace Omni.Editor.State
         public static void WriteGeneratedFilesFromCompiledConfig()
         {
             WriteGeneratedFiles(LogicalPrecision.TotalBits, LogicalPrecision.FractionalBits);
-            Debug.Log(
-                "[Omni] Logical 精度の生成コードを再生成しました " +
-                $"({LogicalPrecision.TotalBits} bit / 小数部 {LogicalPrecision.FractionalBits} bit)。");
+            Debug.Log(OmniL10n.Tr(
+                "[Omni] Regenerated the Logical precision generated code ({0} bit / {1} bit fractional).",
+                LogicalPrecision.TotalBits, LogicalPrecision.FractionalBits));
         }
 
         private static void WriteIfChanged(string assetPath, string content)

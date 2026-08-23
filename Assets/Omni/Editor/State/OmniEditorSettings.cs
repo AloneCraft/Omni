@@ -1,5 +1,6 @@
 using Omni;
 using Omni.Core;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -17,6 +18,12 @@ namespace Omni.Editor.State
     internal sealed class OmniEditorSettings :
         ScriptableSingleton<OmniEditorSettings>
     {
+        // 表示言語。空文字は「自動(Unity Editorの言語に追従)」を意味する。
+        // OmniL10n.AvailableLocalesが返すロケールコード("ja"/"en"等)をそのまま持つ。
+        // enumにしないのは、新しい言語の追加が.poファイルを置くだけで済むようにするため。
+        [SerializeField]
+        private string m_UiLanguage = string.Empty;
+
         [SerializeField]
         private ScaleProjectionMode m_DefaultProjectionMode =
             ScaleProjectionMode.Linear;
@@ -129,6 +136,27 @@ namespace Omni.Editor.State
 
         [SerializeField]
         private float m_GridMinorLineOpacity = 0.45f;
+
+        /// <summary>
+        /// UI表示言語です。空文字は「自動」（Unity Editorの言語に追従）を意味します。
+        /// <see cref="Omni.Localization.OmniL10n.AvailableLocales"/>が返すロケールコードのいずれかです。
+        /// </summary>
+        internal string UiLanguage
+        {
+            get => m_UiLanguage;
+            set
+            {
+                string normalized = value ?? string.Empty;
+                if (m_UiLanguage == normalized)
+                {
+                    return;
+                }
+
+                m_UiLanguage = normalized;
+                Save(true);
+                OmniL10n.SetLocale(m_UiLanguage);
+            }
+        }
 
         /// <summary>Edit Mode リベースの許容最大距離（Unity 単位）。<see cref="OriginFocus"/>と同じ意味です。</summary>
         internal double EditModeOriginMaxLocalRange
@@ -510,10 +538,11 @@ namespace Omni.Editor.State
                 return;
             }
 
-            Debug.LogWarning(
-                $"[Omni] {settingName}={value}は厳密な2の冪ではありません。" +
-                "View Scale(M)の対数計算が超越関数の近似（丸め誤差あり）に落ちます。" +
-                "2^-n形式の値（例: 0.0078125 = 2^-7）を推奨します。");
+            Debug.LogWarning(OmniL10n.Tr(
+                "[Omni] {0}={1} is not an exact power of two. The View Scale(M) logarithm calculation " +
+                "will fall back to a transcendental-function approximation (with rounding error). A " +
+                "value of the form 2^-n (e.g. 0.0078125 = 2^-7) is recommended.",
+                settingName, value));
         }
 
         /// <summary>正で有限な値だけを通し、それ以外は既定値へ丸めます。</summary>

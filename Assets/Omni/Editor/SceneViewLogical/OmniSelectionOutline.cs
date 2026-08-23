@@ -5,6 +5,7 @@ using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Omni;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -558,9 +559,10 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             Debug.LogWarning(
-                $"[Omni] '{owner.name}' は頂点数 {vertexCount} が上限 {MaxVerticesPerObject} を" +
-                "超えるため、選択輪郭の描画対象から除外しました" +
-                "（毎フレームCPUワープするとエディタが固まるため）。",
+                OmniL10n.Tr(
+                    "[Omni] '{0}' has {1} vertices, exceeding the limit of {2}, so it was excluded from " +
+                    "the selection outline display (CPU-warping it every frame would freeze the Editor).",
+                    owner.name, vertexCount, MaxVerticesPerObject),
                 owner);
         }
 

@@ -1,3 +1,4 @@
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -67,8 +68,9 @@ namespace Omni.Editor
             DrawPositionRotationScale(editable: false);
 
             EditorGUILayout.HelpBox(
-                "この Transform は LogicalTransform によって管理されています。\n" +
-                "位置・回転・スケールは LogicalTransform コンポーネントで編集してください。" +
+                OmniL10n.Tr(
+                    "This Transform is managed by LogicalTransform.\n" +
+                    "Edit position/rotation/scale in the LogicalTransform component.") +
                 ResolveLogicalManagedDetail(),
                 MessageType.Info);
         }
@@ -87,19 +89,24 @@ namespace Omni.Editor
 
             if (m_LogicalTransform.HasDetectedConflictingWriter)
             {
-                return "\n\n⚠ Transformが論理値と食い違っています（他の書き手を検出）。" +
-                    "Consoleのエラーを確認してください。";
+                return OmniL10n.Tr(
+                    "\n\n⚠ The Transform diverges from the logical value (another writer was " +
+                    "detected). Check the Console error.");
             }
 
             if (m_LogicalTransform.IsUnityTransformPlaceholder)
             {
-                return "\n\nこの対象は実座標圏（物体）外かつUnity Transformでは表現できないため、" +
-                    "上記の値はプレースホルダ（0 / 1）であり実際の位置・スケールではありません。";
+                return OmniL10n.Tr(
+                    "\n\nThis target is outside the real-space extent (object) and cannot be " +
+                    "represented by a Unity Transform, so the values above are a placeholder (0 / 1), " +
+                    "not the actual position/scale.");
             }
 
             if (m_LogicalTransform.IsPoseNeutralizedForFiniteProxy)
             {
-                return "\n\nこの対象は実座標圏（物体）外のため、上記の値は精度を落とした実値です。";
+                return OmniL10n.Tr(
+                    "\n\nThis target is outside the real-space extent (object), so the values above " +
+                    "are a reduced-precision real value.");
             }
 
             return string.Empty;

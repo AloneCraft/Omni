@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -142,7 +143,7 @@ namespace Omni.Converter
                     }
                     catch (Exception ex)
                     {
-                        Debug.LogError($"[RadialConverter] マテリアルの複製に失敗: {srcPath} → {dstPath}\n{ex}");
+                        Debug.LogError(OmniL10n.Tr("[RadialConverter] Failed to duplicate the material: {0} -> {1}\n{2}", srcPath, dstPath, ex));
                         return null;
                     }
 
@@ -172,7 +173,7 @@ namespace Omni.Converter
             {
                 // 放射シェーダーがまだ生成されていない → 元のままコピー
                 // シェーダー生成後に再生成すれば自動で差し替わる
-                Debug.Log($"[RadialConverter] 放射シェーダー未生成: {material.shader?.name} → 元シェーダーのままコピー");
+                Debug.Log(OmniL10n.Tr("[RadialConverter] Radial shader not yet generated: {0} -> copied as the original shader", material.shader?.name));
             }
 
             // LitShader 等の ShaderGUI は、どのテクスチャスロットが埋まっているかに応じて
@@ -264,7 +265,7 @@ namespace Omni.Converter
                     try { File.Delete(fullDstPath); } catch { /* ignore */ }
                 }
 
-                Debug.LogError($"[RadialConverter] ShaderGraph 変換失敗: {shaderGraphPath}\n{ex}");
+                Debug.LogError(OmniL10n.Tr("[RadialConverter] ShaderGraph conversion failed: {0}\n{1}", shaderGraphPath, ex));
                 return null;
             }
         }
@@ -519,7 +520,7 @@ namespace Omni.Converter
                 string status;
                 if (ShouldSkip(path))
                 {
-                    status = "⏭️ スキップ（Assets/Omni/ 配下）";
+                    status = OmniL10n.Tr("⏭️ Skipped (under Assets/Omni/)");
                 }
                 else
                 {

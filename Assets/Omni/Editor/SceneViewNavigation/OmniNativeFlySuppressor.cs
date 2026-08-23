@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -69,7 +70,7 @@ namespace Omni.Editor.SceneViewNavigation
         private static FieldInfo s_SpeedNormalized;
         private static FieldInfo s_SpeedMin;
         private static FieldInfo s_SpeedMax;
-        private static string s_Diagnostic = "未解決";
+        private static string s_Diagnostic = OmniL10n.Tr("unresolved");
 
         static OmniNativeFlySuppressor()
         {
@@ -227,7 +228,7 @@ namespace Omni.Editor.SceneViewNavigation
             }
             catch (Exception exception)
             {
-                Disable("フィールドの読み取りで例外が発生しました: " + exception.Message);
+                Disable(OmniL10n.Tr("An exception occurred while reading the field: {0}", exception.Message));
             }
 
             return false;
@@ -246,7 +247,7 @@ namespace Omni.Editor.SceneViewNavigation
             }
             catch (Exception exception)
             {
-                Disable("フィールドの書き込みで例外が発生しました: " + exception.Message);
+                Disable(OmniL10n.Tr("An exception occurred while writing the field: {0}", exception.Message));
             }
         }
 
@@ -276,15 +277,17 @@ namespace Omni.Editor.SceneViewNavigation
                 CameraSettingsTypeName, BindingFlags.Public | BindingFlags.NonPublic);
             if (type == null)
             {
-                s_Diagnostic = "SceneView." + CameraSettingsTypeName +
-                    "型が見つかりません（Unity標準の飛行に委ねます）";
+                s_Diagnostic = OmniL10n.Tr(
+                    "Type SceneView.{0} was not found (deferring to Unity's standard flight).",
+                    CameraSettingsTypeName);
                 return;
             }
 
             if (type.IsValueType)
             {
                 // 値型ならsceneView.cameraSettingsが返すのはコピーで、書き込んでも反映されません。
-                s_Diagnostic = type.FullName + "が値型のため、フィールド書き込みが反映されません";
+                s_Diagnostic = OmniL10n.Tr(
+                    "{0} is a value type, so field writes are not reflected.", type.FullName);
                 return;
             }
 
@@ -298,12 +301,14 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 // 復元に必要なフィールドが1つでも欠けるなら、抑止そのものを行いません。
                 // 戻せない抑止は、Scene Viewが恒久的に飛べなくなる不具合そのものだからです。
-                Disable(type.FullName + "の速度フィールド一式を解決できません" +
-                    "（m_Speed/m_SpeedNormalized/m_SpeedMin/m_SpeedMaxのいずれかが不在）");
+                Disable(OmniL10n.Tr(
+                    "Could not resolve the full set of speed fields on {0} " +
+                    "(one of m_Speed/m_SpeedNormalized/m_SpeedMin/m_SpeedMax is missing).",
+                    type.FullName));
                 return;
             }
 
-            s_Diagnostic = type.FullName + ".m_Speedを0にして抑止します";
+            s_Diagnostic = OmniL10n.Tr("Suppressing by setting {0}.m_Speed to 0.", type.FullName);
         }
 
         private static FieldInfo ResolveFloatField(Type type, string name)

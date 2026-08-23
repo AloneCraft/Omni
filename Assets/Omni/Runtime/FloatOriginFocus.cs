@@ -1,4 +1,5 @@
 using Omni.Core;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -25,10 +26,10 @@ namespace Omni
             if (TryGetComponent<LogicalTransform>(out _))
             {
                 Debug.LogError(
-                    $"[Omni] '{name}' に{nameof(FloatOriginFocus)}と{nameof(LogicalTransform)}が" +
-                    "同居しています。この組み合わせは循環参照になり破綻します。" +
-                    $"{nameof(LogicalTransform)}でこのオブジェクトを動かしたい場合は、" +
-                    $"代わりに{nameof(LogicalOriginFocus)}を使ってください。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}' has both {1} and {2}. This combination creates a circular " +
+                        "reference and breaks. If you want to move this object with {2}, use {3} instead.",
+                        name, nameof(FloatOriginFocus), nameof(LogicalTransform), nameof(LogicalOriginFocus)),
                     this);
             }
         }

@@ -1,3 +1,4 @@
+using Omni.Localization;
 using UnityEngine;
 
 /// <summary>
@@ -72,7 +73,7 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
         {
             if (root.TryGetComponent(out Omni.LogicalTransform _))
             {
-                reason = "RootにLogicalTransformがあるため、FloatCreateSphereでは生成できません。";
+                reason = OmniL10n.Tr("Cannot generate with FloatCreateSphere because Root has a LogicalTransform.");
                 return false;
             }
 
@@ -80,7 +81,7 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
             {
                 if (root.GetChild(index).TryGetComponent(out Omni.LogicalTransform _))
                 {
-                    reason = "管理対象の子SphereがLogicalTransformを持つため、FloatCreateSphereでは生成できません。";
+                    reason = OmniL10n.Tr("Cannot generate with FloatCreateSphere because a managed child Sphere has a LogicalTransform.");
                     return false;
                 }
             }
@@ -97,9 +98,11 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
                 state.Diameter > 0f && state.Distance >= 0f;
         }
 
-        protected override bool TryApplyState(Transform child, in State state, out string displayName)
+        protected override bool TryApplyState(
+            Transform child, in State state, out string displayName, out string labelText)
         {
             displayName = null;
+            labelText = null;
             if (child == null || float.IsNaN(state.Diameter) || float.IsInfinity(state.Diameter) ||
                 float.IsNaN(state.Distance) || float.IsInfinity(state.Distance) || state.Diameter <= 0f)
             {
@@ -110,6 +113,7 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
             child.localRotation = Quaternion.identity;
             child.localScale = Vector3.one * state.Diameter;
             displayName = $"直径{state.Diameter}m,距離{state.Distance}m";
+            labelText = $"{state.Diameter}m\n{state.Distance}m";
             return true;
         }
 

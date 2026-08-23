@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.IO;
+using Omni.Localization;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -30,7 +31,7 @@ using UnityEngine.Rendering;
 /// </remarks>
 public static class SphereLabelPrefabBuilder
 {
-    private const string MenuPath = "Omni/Migration/CameraCombinationVerification/Sphere.prefabを作り直す";
+    private const string MenuPath = "Omni/Migration/CameraCombinationVerification/Rebuild Sphere.prefab";
     private const string PrefabPath = "Assets/Scenes/CameraCombinationVerification/Sphere.prefab";
     private const string FontPath =
         "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
@@ -46,7 +47,7 @@ public static class SphereLabelPrefabBuilder
     {
         if (Build(out string reason))
         {
-            Debug.Log($"{MenuPath}: {PrefabPath} を作り直しました。");
+            Debug.Log(OmniL10n.Tr("{0}: Rebuilt {1}.", MenuPath, PrefabPath));
             return;
         }
 
@@ -59,21 +60,21 @@ public static class SphereLabelPrefabBuilder
         TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
         if (font == null)
         {
-            reason = $"フォントが見つかりません: {FontPath}";
+            reason = OmniL10n.Tr("The font was not found: {0}", FontPath);
             return false;
         }
 
         Material labelMaterial = AssetDatabase.LoadAssetAtPath<Material>(RadialTmpMaterialPath);
         if (labelMaterial == null)
         {
-            reason = $"ラベル用のRadial対応マテリアルが見つかりません: {RadialTmpMaterialPath}";
+            reason = OmniL10n.Tr("The Radial-compatible material for the label was not found: {0}", RadialTmpMaterialPath);
             return false;
         }
 
         Material sphereMaterial = AssetDatabase.LoadAssetAtPath<Material>(DefaultSphereMaterialPath);
         if (sphereMaterial == null)
         {
-            reason = $"球の既定マテリアルが見つかりません: {DefaultSphereMaterialPath}";
+            reason = OmniL10n.Tr("The default sphere material was not found: {0}", DefaultSphereMaterialPath);
             return false;
         }
 
@@ -94,7 +95,7 @@ public static class SphereLabelPrefabBuilder
             PrefabUtility.SaveAsPrefabAsset(sphere, PrefabPath, out bool saved);
             if (!saved)
             {
-                reason = $"Prefabの保存に失敗しました: {PrefabPath}";
+                reason = OmniL10n.Tr("Failed to save the Prefab: {0}", PrefabPath);
                 return false;
             }
         }

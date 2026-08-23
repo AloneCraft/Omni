@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using Omni.Editor.Manager.Hlsl;
 using Omni.Editor.Manager.ShaderLab;
+using Omni.Localization;
 
 namespace Omni.Editor.Manager.Radial
 {
@@ -242,7 +243,8 @@ namespace Omni.Editor.Manager.Radial
                     SubShaderIndex = -1,
                     PassLabel = "(shader)",
                     Outcome = InjectionOutcome.FailedParse,
-                    Detail = $"{error} 位置 {errorOffset}: {Excerpt(source, errorOffset)}",
+                    Detail = OmniL10n.Tr(
+                        "{0} position {1}: {2}", error, errorOffset, Excerpt(source, errorOffset)),
                 });
                 return result;
             }
@@ -594,8 +596,10 @@ namespace Omni.Editor.Manager.Radial
             if (redefinesHook)
             {
                 result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.ConflictingHookRedefinition,
-                    "乗っ取り対象の #define / #undef が既にあります（例: RadialInject.hlsl の " +
-                    "SCALESPACE_RADIAL_REDIRECT_CLIP）。二重ワープを避けるため注入しません。"));
+                    OmniL10n.Tr(
+                        "A #define / #undef of the hijack target already exists (e.g. " +
+                        "SCALESPACE_RADIAL_REDIRECT_CLIP in RadialInject.hlsl). Not injecting to avoid " +
+                        "double-warping.")));
                 return;
             }
 
@@ -649,13 +653,14 @@ namespace Omni.Editor.Manager.Radial
                 {
                     result.Diagnostics.Add(Diag(sub, pass,
                         InjectionOutcome.FailedIncompleteIncludeGraph,
-                        "解決できない #include: " + (unresolvedSample ?? "(不明)")));
+                        OmniL10n.Tr("Unresolvable #include: {0}", unresolvedSample ?? OmniL10n.Tr("(unknown)"))));
                 }
                 else
                 {
                     result.Diagnostics.Add(Diag(sub, pass, InjectionOutcome.FailedNoGuardReached,
-                        $"{profile.GuardMacro} を無条件に確定させる #include が、" +
-                        "乗っ取り対象の呼び出しより前に見つかりませんでした。"));
+                        OmniL10n.Tr(
+                            "No #include unconditionally establishing {0} was found before the hijack " +
+                            "target's call site.", profile.GuardMacro)));
                 }
                 return;
             }
@@ -835,12 +840,15 @@ namespace Omni.Editor.Manager.Radial
             {
                 if (body.IndexOf(m, StringComparison.Ordinal) >= 0)
                 {
-                    return $"クリップ変換を自前で書いています（{m} を使用）。マクロ乗っ取り方式では " +
-                           "届かないため、TransformObjectToHClip 経由へ書き換えるか手書きフォークが必要です。";
+                    return OmniL10n.Tr(
+                        "Writes its own clip transform (using {0}). The macro-hijack approach can't " +
+                        "reach it, so it needs to be rewritten via TransformObjectToHClip or hand-forked.",
+                        m);
                 }
             }
-            return "乗っ取り対象（GetVertexPositionInputs / TransformObjectToHClip / " +
-                   "TransformWorldToHClip）の呼び出しが 1 つもありません。";
+            return OmniL10n.Tr(
+                "There is no call to any hijack target (GetVertexPositionInputs / " +
+                "TransformObjectToHClip / TransformWorldToHClip).");
         }
 
         // ── 到達できない参照の報告 ──────────────────────────────────

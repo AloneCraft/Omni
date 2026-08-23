@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.Rendering;
 using UnityEngine;
@@ -46,12 +47,14 @@ namespace Omni.Editor.Manager
             List<ShaderError> errors = CollectErrors();
             if (errors.Count == 0)
             {
-                Debug.Log("[OmniShaderErrorChecker] 生成シェーダーにコンパイルエラーはありません。");
+                Debug.Log(OmniL10n.Tr(
+                    "[OmniShaderErrorChecker] No compile errors in generated shaders."));
                 return;
             }
 
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"[OmniShaderErrorChecker] {errors.Count} 件のシェーダーコンパイルエラー");
+            sb.AppendLine(OmniL10n.Tr(
+                "[OmniShaderErrorChecker] {0} shader compile error(s)", errors.Count));
             foreach (ShaderError e in errors)
             {
                 sb.AppendLine("  " + e);
@@ -76,7 +79,8 @@ namespace Omni.Editor.Manager
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
                 if (shader == null)
                 {
-                    errors.Add(new ShaderError(path, "シェーダーとして読み込めません（インポート失敗）", 0));
+                    errors.Add(new ShaderError(
+                        path, OmniL10n.Tr("Could not load as a shader (import failed)"), 0));
                     continue;
                 }
 
@@ -96,7 +100,8 @@ namespace Omni.Editor.Manager
 
                 if (!added)
                 {
-                    errors.Add(new ShaderError(path, "コンパイルエラーあり（詳細メッセージなし）", 0));
+                    errors.Add(new ShaderError(
+                        path, OmniL10n.Tr("Has a compile error (no detailed message)"), 0));
                 }
             }
 
@@ -115,10 +120,10 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Error,
                     Category = IssueCategory.Shader,
-                    Description = $"生成シェーダーのコンパイルエラー: {error}",
-                    RecommendedFix =
-                        "Omni Manager「シェーダー」タブで再生成してください。" +
-                        "解消しない場合は元シェーダーの構造が想定と異なる可能性があります。",
+                    Description = OmniL10n.Tr("Compile error in generated shader: {0}", error),
+                    RecommendedFix = OmniL10n.Tr(
+                        "Regenerate it in Omni Manager's \"Shaders\" tab. If that doesn't resolve it, " +
+                        "the source shader's structure may differ from what is expected."),
                     TargetAssetPath = error.AssetPath,
                     IsFixable = false,
                 });

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -56,7 +57,7 @@ namespace Omni.Converter
             reason = null;
             if (generated == null)
             {
-                reason = "マテリアルが null です。";
+                reason = OmniL10n.Tr("The material is null.");
                 return null;
             }
 
@@ -67,8 +68,9 @@ namespace Omni.Converter
                 // アセットではないマテリアル。RadialGlobalRenderSystem が描画中に差し込む
                 // "(Omni Runtime)" クローンがこれに当たります。ここへ来た時点で
                 // フェンスが壊れているので、スキップではなく明示的に報告します。
-                reason = $"アセットではないマテリアルです（{generated.name}）。" +
-                         "描画中のランタイムインスタンスを掴んでいる可能性があります。";
+                reason = OmniL10n.Tr(
+                    "This is not an asset material ({0}). " +
+                    "It may be holding a runtime instance currently being rendered.", generated.name);
                 return null;
             }
 
@@ -93,16 +95,19 @@ namespace Omni.Converter
             // 繰り返させることになります（100件の未解決で実際に踏んだ経緯）。
             if (!OmniGuidManifest.HasEntry(generatedPath))
             {
-                reason = $"元マテリアルを解決できません: {generatedPath}\n" +
-                         "        マニフェストにエントリがなく、元アセットも見つかりません" +
-                         "（元マテリアルが削除/リネームされた可能性）。\n" +
-                         "        Tools/Omni/Manifest/Restore Orphaned Sources で復元できる場合があります" +
-                         "（Backfill Source Ids はエントリのある生成物だけが対象なので効きません）。";
+                reason = OmniL10n.Tr(
+                    "Cannot resolve the original material: {0}\n" +
+                    "        There is no manifest entry, and the original asset was not found " +
+                    "(the original material may have been deleted/renamed).\n" +
+                    "        Tools/Omni/Manifest/Restore Orphaned Sources may be able to restore it " +
+                    "(Backfill Source Ids only targets generated items that already have an entry, so it won't help).",
+                    generatedPath);
                 return null;
             }
 
-            reason = $"元マテリアルを解決できません: {generatedPath}\n" +
-                     "        Tools/Omni/Manifest/Backfill Source Ids を実行すると解決できる場合があります。";
+            reason = OmniL10n.Tr(
+                "Cannot resolve the original material: {0}\n" +
+                "        Running Tools/Omni/Manifest/Backfill Source Ids may resolve this.", generatedPath);
             return null;
         }
 
@@ -130,15 +135,16 @@ namespace Omni.Converter
 
             if (string.IsNullOrEmpty(generatedPath) || !IsGeneratedPath(generatedPath))
             {
-                reason = "生成物のパスではありません。";
+                reason = OmniL10n.Tr("This is not a generated-item path.");
                 return false;
             }
 
             const string projectPrefix = GeneratedRoot + "Project/";
             if (!generatedPath.StartsWith(projectPrefix, StringComparison.OrdinalIgnoreCase))
             {
-                reason = "Generated/Project/ 配下ではないため、元アセットを作り直せません" +
-                         "（Packages/ は書き込み不可、User/ はシェーダー生成物）。";
+                reason = OmniL10n.Tr(
+                    "The original asset cannot be recreated because this is not under Generated/Project/ " +
+                    "(Packages/ is not writable, and User/ contains shader-generated items).");
                 return false;
             }
 
@@ -148,8 +154,9 @@ namespace Omni.Converter
             if (!string.IsNullOrEmpty(directoryName) &&
                 directoryName.EndsWith(EmbeddedSuffix, StringComparison.OrdinalIgnoreCase))
             {
-                reason = "コンテナ（.fbx 等）へ埋め込まれたサブマテリアルなので、" +
-                         "独立した .mat として作り直しても元の参照は戻りません。";
+                reason = OmniL10n.Tr(
+                    "This is a sub-material embedded in a container (.fbx, etc.), so recreating it as a " +
+                    "standalone .mat will not restore the original reference.");
                 return false;
             }
 
@@ -307,12 +314,15 @@ namespace Omni.Converter
             OmniGuidManifest.SaveIfDirty();
 
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"[OmniManifest] 逆引きバックフィル: 追加 {filled}件 / 記録済み {alreadyHad}件 / 未解決 {failed}件");
+            sb.AppendLine(OmniL10n.Tr(
+                "[OmniManifest] Reverse-lookup backfill: added {0} / already recorded {1} / unresolved {2}",
+                filled, alreadyHad, failed));
             if (unresolved.Count > 0)
             {
-                sb.AppendLine("未解決（該当マテリアルを個別に「生成」し直せば通常の経路で埋まります）:");
+                sb.AppendLine(OmniL10n.Tr(
+                    "Unresolved (regenerating the material individually will usually fill this in through the normal path):"));
                 for (int i = 0; i < unresolved.Count && i < 40; i++) sb.AppendLine("  " + unresolved[i]);
-                if (unresolved.Count > 40) sb.AppendLine($"  … 他 {unresolved.Count - 40} 件");
+                if (unresolved.Count > 40) sb.AppendLine(OmniL10n.Tr("  ... and {0} more", unresolved.Count - 40));
             }
 
             if (failed > 0) Debug.LogWarning(sb.ToString());

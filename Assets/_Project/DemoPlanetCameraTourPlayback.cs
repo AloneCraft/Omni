@@ -1,4 +1,5 @@
 using System;
+using Omni.Localization;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.Playables;
@@ -37,15 +38,19 @@ namespace Omni
             Invoke(nameof(LogRuntimeState), 6.0f);
 
             Debug.Log(
-                $"[DemoPlanetCameraTourPlayback] Planet Camera Tourの再生を開始しました。" +
-                $" Timeline長: {m_Director.duration:0.##}秒, Loop: {m_Director.extrapolationMode == DirectorWrapMode.Loop}",
+                OmniL10n.Tr(
+                    "[DemoPlanetCameraTourPlayback] Started playing the Planet Camera Tour. " +
+                    "Timeline length: {0:0.##}s, Loop: {1}",
+                    m_Director.duration, m_Director.extrapolationMode == DirectorWrapMode.Loop),
                 gameObject);
 
             if (!m_Director.playableGraph.IsPlaying())
             {
                 Debug.LogError(
-                    "[DemoPlanetCameraTourPlayback] PlayableDirector.Play()後も再生状態になりません。" +
-                    "PlayableDirectorの有効状態、Timeline、CinemachineBrain bindingを確認してください。",
+                    OmniL10n.Tr(
+                        "[DemoPlanetCameraTourPlayback] Still not in a playing state even after " +
+                        "PlayableDirector.Play(). Check the PlayableDirector's enabled state, the " +
+                        "Timeline, and the CinemachineBrain binding."),
                     gameObject);
             }
         }
@@ -148,8 +153,9 @@ namespace Omni
                     if (virtualCamera == null)
                     {
                         Debug.LogError(
-                            $"[DemoPlanetCameraTourPlayback] ショット参照を解決できません。" +
-                            $" Shot: {shot.DisplayName}, ExposedReference有効: {idValid}",
+                            OmniL10n.Tr(
+                                "[DemoPlanetCameraTourPlayback] Could not resolve the shot reference. " +
+                                "Shot: {0}, ExposedReference valid: {1}", shot.DisplayName, idValid),
                             director);
                         continue;
                     }
@@ -162,8 +168,9 @@ namespace Omni
             if (repairedCount > 0)
             {
                 Debug.LogWarning(
-                    $"[DemoPlanetCameraTourPlayback] 実行時にCinemachineCamera参照を{repairedCount}件修復しました。" +
-                    "シーンを再読み込みすると保存済み参照も使用されます。",
+                    OmniL10n.Tr(
+                        "[DemoPlanetCameraTourPlayback] Repaired {0} CinemachineCamera reference(s) at " +
+                        "runtime. Reloading the scene will also use the saved references.", repairedCount),
                     director);
             }
         }
@@ -192,7 +199,7 @@ namespace Omni
             if (director == null)
             {
                 Debug.LogError(
-                    "[DemoPlanetCameraTourPlayback] PlayableDirectorが見つかりません。",
+                    OmniL10n.Tr("[DemoPlanetCameraTourPlayback] PlayableDirector was not found."),
                     gameObject);
                 return false;
             }
@@ -200,7 +207,7 @@ namespace Omni
             if (director.playableAsset == null)
             {
                 Debug.LogError(
-                    "[DemoPlanetCameraTourPlayback] PlayableDirectorにTimelineAssetが割り当てられていません。",
+                    OmniL10n.Tr("[DemoPlanetCameraTourPlayback] No TimelineAsset is assigned to the PlayableDirector."),
                     director);
                 return false;
             }
@@ -208,8 +215,9 @@ namespace Omni
             if (!(director.playableAsset is TimelineAsset timeline))
             {
                 Debug.LogError(
-                    $"[DemoPlanetCameraTourPlayback] PlayableAssetがTimelineAssetではありません: " +
-                    $"{director.playableAsset.GetType().Name}",
+                    OmniL10n.Tr(
+                        "[DemoPlanetCameraTourPlayback] The PlayableAsset is not a TimelineAsset: {0}",
+                        director.playableAsset.GetType().Name),
                     director);
                 return false;
             }
@@ -233,7 +241,7 @@ namespace Omni
             if (!hasCinemachineTrack)
             {
                 Debug.LogError(
-                    "[DemoPlanetCameraTourPlayback] TimelineにCinemachineTrackがありません。",
+                    OmniL10n.Tr("[DemoPlanetCameraTourPlayback] The Timeline has no CinemachineTrack."),
                     director);
                 return false;
             }
@@ -241,7 +249,7 @@ namespace Omni
             if (!hasBrainBinding)
             {
                 Debug.LogError(
-                    "[DemoPlanetCameraTourPlayback] CinemachineTrackにCinemachineBrainがbindingされていません。",
+                    OmniL10n.Tr("[DemoPlanetCameraTourPlayback] No CinemachineBrain is bound to the CinemachineTrack."),
                     director);
                 return false;
             }

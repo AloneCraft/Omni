@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Omni.Core;
 using Omni;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -958,9 +959,11 @@ namespace Omni
             {
                 m_EngineSafetyClampWarningShown = true;
                 Debug.LogWarning(
-                    $"[Omni] '{name}' の描画位置が安全域（±{EngineSafetyClampMagnitude:e0}、" +
-                    "この大きさでのfloat 1ulpは約6cm）を超えたためクランプしました。" +
-                    "Float Originのリベースが機能していないか、Focusから極端に離れています。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}''s render position exceeded the safety range (±{1:e0}; at this " +
+                        "magnitude, 1 float ulp is about 6cm) and was clamped. Either Float Origin " +
+                        "rebasing is not working, or it is extremely far from the Focus.",
+                        name, EngineSafetyClampMagnitude),
                     this);
             }
 
@@ -1015,9 +1018,11 @@ namespace Omni
             {
                 m_OtherWriterWarningShown = true;
                 Debug.LogError(
-                    $"[Omni] '{name}' のTransformが{nameof(SyncUnityTransform)}以外の経路で" +
-                    "書き換えられました。LogicalTransformはTransformの唯一の書き手である必要が" +
-                    "あります。Cinemachine・物理・他のスクリプトとの同居を確認してください。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}''s Transform was modified through a path other than {1}. " +
+                        "LogicalTransform must be the sole writer of the Transform. Check for " +
+                        "co-existing Cinemachine, physics, or other scripts.",
+                        name, nameof(SyncUnityTransform)),
                     this);
             }
         }
@@ -1416,9 +1421,11 @@ namespace Omni
                 if (GetComponent(componentName) != null)
                 {
                     Debug.LogError(
-                        $"[Omni] '{name}' にLogicalTransformと{componentName}が同居しています。" +
-                        "どちらもTransformの書き手になろうとするため競合します。" +
-                        "実カメラ側にはFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
+                        OmniL10n.Tr(
+                            "[Omni] '{0}' has both LogicalTransform and {1}. Both try to become the " +
+                            "writer of the Transform, so they conflict. Attach only FloatOriginFocus to " +
+                            "the actual camera, and do not attach LogicalTransform.",
+                            name, componentName),
                         this);
                 }
             }
@@ -1426,16 +1433,19 @@ namespace Omni
             if (TryGetComponent<CharacterController>(out _))
             {
                 Debug.LogError(
-                    $"[Omni] '{name}' にLogicalTransformとCharacterControllerが同居しています。" +
-                    "どちらもTransformの書き手になろうとするため競合します。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}' has both LogicalTransform and CharacterController. Both try to " +
+                        "become the writer of the Transform, so they conflict.", name),
                     this);
             }
 
             if (TryGetComponent(out Rigidbody rigidbody) && !rigidbody.isKinematic)
             {
                 Debug.LogError(
-                    $"[Omni] '{name}' にLogicalTransformと非kinematicなRigidbodyが同居しています。" +
-                    "物理エンジンとLogicalTransformの両方がTransformの書き手になろうとするため競合します。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}' has both LogicalTransform and a non-kinematic Rigidbody. Both the " +
+                        "physics engine and LogicalTransform try to become the writer of the Transform, " +
+                        "so they conflict.", name),
                     this);
             }
         }
@@ -1486,9 +1496,10 @@ namespace Omni
             if (IsInForbiddenHierarchyPlacement())
             {
                 Debug.LogWarning(
-                    $"[Omni]: '{name}' は禁止されたHierarchy配置です" +
-                    "（LogicalTransform → 通常Transform → LogicalTransformの再開）。" +
-                    "通常TransformをまたいでLogicalTransformを再開しないでください。",
+                    OmniL10n.Tr(
+                        "[Omni]: '{0}' is in a forbidden Hierarchy placement " +
+                        "(LogicalTransform → normal Transform → LogicalTransform resumed). " +
+                        "Do not resume LogicalTransform across a normal Transform.", name),
                     this);
             }
 
@@ -1592,8 +1603,10 @@ namespace Omni
             if (pending.WasClamped)
             {
                 Debug.LogError(
-                    $"[Omni] '{pending.ObjectName}' の{nameof(LogicalTransform)}が正規Detach APIを介さず削除され、" +
-                    "論理値がfloat範囲外だったためTransformを有限な±float.MaxValueへクランプしました。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}''s {1} was removed without going through the official Detach API, " +
+                        "and the logical value was outside float range, so the Transform was clamped to " +
+                        "a finite ±float.MaxValue.", pending.ObjectName, nameof(LogicalTransform)),
                     pending.Owner);
             }
         }
@@ -1662,10 +1675,11 @@ namespace Omni
 
                 bool attach = UnityEditor.EditorUtility.DisplayDialog(
                     "LogicalTransform",
-                    "親オブジェクトにLogicalTransformがありません。\n" +
-                    "ルートまでLogicalTransformをアタッチしますか？",
-                    "OK（追加する）",
-                    "キャンセル");
+                    OmniL10n.Tr(
+                        "The parent object has no LogicalTransform.\n" +
+                        "Attach LogicalTransform up to the root?"),
+                    OmniL10n.Tr("OK (Add)"),
+                    OmniL10n.Tr("Cancel"));
                 if (attach)
                 {
                     AttachLogicalTransformToAncestors(transform);
@@ -1811,8 +1825,9 @@ namespace Omni
             if (!LogicalPrecisionMigration.IsValidWidth(m_SerializedTotalBits))
             {
                 Debug.LogError(
-                    $"[Omni] '{name}' の保存済みビット幅 {m_SerializedTotalBits} が不正です。" +
-                    "座標を変換できないため、値も刻印もそのままにします。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}''s saved bit width {1} is invalid. Since the coordinates cannot be " +
+                        "converted, the value and its stamp are left unchanged.", name, m_SerializedTotalBits),
                     this);
                 return;
             }
@@ -1834,13 +1849,14 @@ namespace Omni
                 !TryConvertRotation(m_ExactRotationW, sourceTotalBits, out ulong[] rotationW))
             {
                 Debug.LogError(
-                    $"[Omni] '{name}' の値は Q{LogicalPrecision.IntegerBits}." +
-                    $"{LogicalPrecision.FractionalBits}（{LogicalPrecision.TotalBits}bit、範囲 ±2^{LogicalPrecision.IntegerBits}）" +
-                    "では表現できません。値を保護するため変換していません。" +
-                    "このオブジェクトは論理値を読めない状態です。" +
-                    "Project Settings > Omni で整数部を増やすか、" +
-                    $"元の構成（{sourceTotalBits}bit / 小数部 {sourceFractionalBits}）へ戻してください。" +
-                    "この状態のまま保存しないでください。",
+                    OmniL10n.Tr(
+                        "[Omni] '{0}''s value cannot be represented in Q{1}.{2} ({3}bit, range ±2^{1}). " +
+                        "It has not been converted, to protect the value. This object is currently unable " +
+                        "to read its logical value. Either increase the integer bits in Project Settings > " +
+                        "Omni, or revert to the original configuration ({4}bit / {5}bit fractional). " +
+                        "Do not save in this state.",
+                        name, LogicalPrecision.IntegerBits, LogicalPrecision.FractionalBits,
+                        LogicalPrecision.TotalBits, sourceTotalBits, sourceFractionalBits),
                     this);
                 return;
             }
@@ -2192,9 +2208,11 @@ namespace Omni
                 {
                     m_NeutralizedPoseWriteWarningShown = true;
                     Debug.LogWarning(
-                        $"[Omni] '{name}' は実座標圏（物体）外のためUnity Transformは論理姿勢の正本ではありません。" +
-                        "この状態のTransformを直接動かしても論理姿勢へは反映されません。" +
-                        "位置・回転・スケールはInspectorのLogical Transformで編集してください。",
+                        OmniL10n.Tr(
+                            "[Omni] '{0}' is outside the real-coordinate sphere (object), so the Unity " +
+                            "Transform is not the source of truth for the logical pose. Moving this " +
+                            "Transform directly will not be reflected in the logical pose. Edit position, " +
+                            "rotation, and scale via the Inspector's Logical Transform.", name),
                         this);
                 }
 

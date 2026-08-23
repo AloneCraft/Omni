@@ -3,6 +3,7 @@ using Omni;
 using Omni.Bake;
 using Omni.Converter;
 using Omni.Core;
+using Omni.Localization;
 using Unity.Cinemachine;
 using UnityEditor;
 using UnityEngine;
@@ -42,13 +43,14 @@ namespace Omni.Editor.Manager
             List<OmniIssue> issues = ValidateAll();
             if (issues.Count == 0)
             {
-                Debug.Log("[OmniValidator] 問題は見つかりませんでした。");
+                Debug.Log(OmniL10n.Tr("[OmniValidator] No issues found."));
                 return;
             }
 
             int fixable = issues.FindAll(i => i.IsFixable).Count;
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"[OmniValidator] {issues.Count}件の問題（うち自動修復可能: {fixable}件）");
+            sb.AppendLine(OmniL10n.Tr(
+                "[OmniValidator] {0} issue(s) ({1} auto-fixable)", issues.Count, fixable));
             foreach (OmniIssue issue in issues)
             {
                 sb.AppendLine($"  [{issue.SeverityLabel}/{issue.Category}] {issue.Description} → {issue.RecommendedFix}");
@@ -79,8 +81,9 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Warning,
                     Category = IssueCategory.Camera,
-                    Description = "シーン内にアクティブな Omni Camera (RadialCamera コンポーネント) がありません。",
-                    RecommendedFix = "MainCamera に RadialCamera コンポーネントを追加してください。",
+                    Description = OmniL10n.Tr(
+                        "No active Omni Camera (RadialCamera component) in the scene."),
+                    RecommendedFix = OmniL10n.Tr("Add a RadialCamera component to MainCamera."),
                     IsFixable = true,
                 });
             }
@@ -91,8 +94,8 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Warning,
                     Category = IssueCategory.Camera,
-                    Description = $"MainCamera タグが {mainCameraCount} 個のカメラに付いています。",
-                    RecommendedFix = "MainCamera タグは1つのカメラだけに付けてください。",
+                    Description = OmniL10n.Tr("{0} cameras have the MainCamera tag.", mainCameraCount),
+                    RecommendedFix = OmniL10n.Tr("Only one camera should have the MainCamera tag."),
                     IsFixable = false,
                 });
             }
@@ -103,8 +106,8 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Warning,
                     Category = IssueCategory.Camera,
-                    Description = "MainCamera タグが付いたカメラがありません。",
-                    RecommendedFix = "1つのカメラに MainCamera タグを設定してください。",
+                    Description = OmniL10n.Tr("No camera has the MainCamera tag."),
+                    RecommendedFix = OmniL10n.Tr("Set the MainCamera tag on one camera."),
                     IsFixable = false,
                 });
             }
@@ -137,11 +140,14 @@ namespace Omni.Editor.Manager
                         Severity = IssueSeverity.Warning,
                         Category = IssueCategory.Material,
                         Description = isDanglingPrefabOverride
-                            ? $"壊れたマテリアル参照（実体の無いGUID）: {GetHierarchyPath(renderer.transform)}[{j}]"
+                            ? OmniL10n.Tr(
+                                "Broken material reference (GUID with no asset): {0}[{1}]",
+                                GetHierarchyPath(renderer.transform), j)
                             : $"Missing Material: {GetHierarchyPath(renderer.transform)}[{j}]",
                         RecommendedFix = isDanglingPrefabOverride
-                            ? "Tools > Omni > Repair Dangling Materials でプレハブのデフォルト値に戻せます。"
-                            : "マテリアルを再設定してください。",
+                            ? OmniL10n.Tr(
+                                "Tools > Omni > Repair Dangling Materials can restore the prefab's default value.")
+                            : OmniL10n.Tr("Please reassign the material."),
                         TargetAssetPath = AssetDatabase.GetAssetPath(renderer.gameObject),
                         TargetObjectId = GlobalObjectId.GetGlobalObjectIdSlow(renderer),
                         IsFixable = isDanglingPrefabOverride,
@@ -173,9 +179,12 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Warning,
                     Category = IssueCategory.Material,
-                    Description = $"マニフェストに無い生成マテリアル: {plan.GeneratedPath}",
+                    Description = OmniL10n.Tr(
+                        "Generated material not in the manifest: {0}", plan.GeneratedPath),
                     RecommendedFix = plan.CanRestore
-                        ? $"Tools > Omni > Manifest > Restore Orphaned Sources で {plan.SourcePath} を復元できます。"
+                        ? OmniL10n.Tr(
+                            "Tools > Omni > Manifest > Restore Orphaned Sources can restore {0}.",
+                            plan.SourcePath)
                         : plan.Blocker,
                     TargetAssetPath = plan.GeneratedPath,
                     IsFixable = false,
@@ -215,7 +224,8 @@ namespace Omni.Editor.Manager
                 return;
 
             Scene scene = SceneManager.GetActiveScene();
-            const string bakeTabHint = "Window > Omni > Omni Manager の「ベイク」タブで（再）ベイクしてください。";
+            string bakeTabHint = OmniL10n.Tr(
+                "(Re-)bake it in the \"Bake\" tab of Window > Omni > Omni Manager.");
 
             RadialBakeBinding binding = null;
             GameObject[] roots = scene.GetRootGameObjects();
@@ -231,7 +241,8 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Warning,
                     Category = IssueCategory.Scene,
-                    Description = $"シーン「{scene.name}」は RadialCamera を使用していますが、ベイクデータがありません。",
+                    Description = OmniL10n.Tr(
+                        "Scene \"{0}\" uses RadialCamera but has no bake data.", scene.name),
                     RecommendedFix = bakeTabHint,
                     IsFixable = true,
                 });
@@ -242,15 +253,16 @@ namespace Omni.Editor.Manager
             // 集約されています。RadialRenderingSwitch の「都度確認ダイアログ」も同じ判定を
             // 使うため、ここで独自にロジックを持つと 2 箇所が食い違う事故のもとになります。
             // ここでは Warning/Error の重大度の粒度だけ分けるため、severity 別に再判定します。
-            if (RadialBaker.IsBakeStale(scene, activeDriver, out string staleReason))
+            if (RadialBaker.IsBakeStale(scene, activeDriver, out RadialBakeStaleReason staleCode, out string staleReason))
             {
-                bool isBindingCountError = staleReason.Contains("件数が一致しません") ||
-                                           staleReason.Contains("Renderer 参照の欠落");
+                bool isBindingCountError = staleCode == RadialBakeStaleReason.BindingCountMismatch ||
+                                           staleCode == RadialBakeStaleReason.MissingRendererReference;
                 issues.Add(new OmniIssue
                 {
                     Severity = isBindingCountError ? IssueSeverity.Error : IssueSeverity.Warning,
                     Category = IssueCategory.Scene,
-                    Description = $"シーン「{scene.name}」のベイクが無効です: {staleReason}",
+                    Description = OmniL10n.Tr(
+                        "Bake for scene \"{0}\" is invalid: {1}", scene.name, staleReason),
                     RecommendedFix = bakeTabHint,
                     IsFixable = true,
                 });
@@ -271,8 +283,8 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Error,
                     Category = IssueCategory.Settings,
-                    Description = $"Logical Precision 設定が無効です: {message}",
-                    RecommendedFix = "Project Settings > Omni で設定を修正してください。",
+                    Description = OmniL10n.Tr("Logical Precision configuration is invalid: {0}", message),
+                    RecommendedFix = OmniL10n.Tr("Fix the configuration in Project Settings > Omni."),
                     IsFixable = false,
                 });
             }
@@ -283,7 +295,7 @@ namespace Omni.Editor.Manager
                     Severity = IssueSeverity.Warning,
                     Category = IssueCategory.Settings,
                     Description = $"Logical Precision: {message}",
-                    RecommendedFix = "Project Settings > Omni で設定を確認してください。",
+                    RecommendedFix = OmniL10n.Tr("Review the configuration in Project Settings > Omni."),
                     IsFixable = false,
                 });
             }
@@ -311,8 +323,10 @@ namespace Omni.Editor.Manager
                     {
                         Severity = IssueSeverity.Critical,
                         Category = IssueCategory.Scene,
-                        Description = $"'{path}' に LogicalTransform と FloatOriginFocus が同居しています。",
-                        RecommendedFix = "実カメラにはFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
+                        Description = OmniL10n.Tr(
+                            "'{0}' has both LogicalTransform and FloatOriginFocus.", path),
+                        RecommendedFix = OmniL10n.Tr(
+                            "Put only FloatOriginFocus on the real camera; do not add LogicalTransform."),
                         TargetObjectId = id,
                         IsFixable = false,
                     });
@@ -325,9 +339,11 @@ namespace Omni.Editor.Manager
                     {
                         Severity = IssueSeverity.Critical,
                         Category = IssueCategory.Scene,
-                        Description = $"'{path}' に LogicalTransform と CinemachineBrain/vcam が同居しています。" +
-                            "どちらもTransformの書き手になろうとするため競合します。",
-                        RecommendedFix = "実カメラにはFloatOriginFocusだけを付け、LogicalTransformは付けないでください。",
+                        Description = OmniL10n.Tr(
+                            "'{0}' has both LogicalTransform and CinemachineBrain/vcam. Both try to become " +
+                            "the Transform's writer, so they conflict.", path),
+                        RecommendedFix = OmniL10n.Tr(
+                            "Put only FloatOriginFocus on the real camera; do not add LogicalTransform."),
                         TargetObjectId = id,
                         IsFixable = false,
                     });
@@ -339,9 +355,11 @@ namespace Omni.Editor.Manager
                     {
                         Severity = IssueSeverity.Critical,
                         Category = IssueCategory.Scene,
-                        Description = $"'{path}' に LogicalTransform と CharacterController が同居しています。" +
-                            "どちらもTransformの書き手になろうとするため競合します。",
-                        RecommendedFix = "LogicalTransformを外すか、CharacterControllerを別GameObjectへ移してください。",
+                        Description = OmniL10n.Tr(
+                            "'{0}' has both LogicalTransform and CharacterController. Both try to become " +
+                            "the Transform's writer, so they conflict.", path),
+                        RecommendedFix = OmniL10n.Tr(
+                            "Remove LogicalTransform, or move CharacterController to a separate GameObject."),
                         TargetObjectId = id,
                         IsFixable = false,
                     });
@@ -353,9 +371,12 @@ namespace Omni.Editor.Manager
                     {
                         Severity = IssueSeverity.Critical,
                         Category = IssueCategory.Scene,
-                        Description = $"'{path}' に LogicalTransform と 非kinematicな Rigidbody が同居しています。" +
-                            "物理エンジンとLogicalTransformの両方がTransformの書き手になろうとするため競合します。",
-                        RecommendedFix = "Rigidbodyをkinematicにするか、LogicalTransformを外してください。",
+                        Description = OmniL10n.Tr(
+                            "'{0}' has both LogicalTransform and a non-kinematic Rigidbody. Both the " +
+                            "physics engine and LogicalTransform try to become the Transform's writer, " +
+                            "so they conflict.", path),
+                        RecommendedFix = OmniL10n.Tr(
+                            "Make the Rigidbody kinematic, or remove LogicalTransform."),
                         TargetObjectId = id,
                         IsFixable = false,
                     });
@@ -367,9 +388,11 @@ namespace Omni.Editor.Manager
                     {
                         Severity = IssueSeverity.Warning,
                         Category = IssueCategory.Scene,
-                        Description = $"'{path}' に LogicalTransform と LogicalFloatOriginIgnore が同居しています（冗長）。",
-                        RecommendedFix = "LogicalTransformを持つルートは自動的にシフト対象から除外されるため、" +
-                            "LogicalFloatOriginIgnoreは不要です。",
+                        Description = OmniL10n.Tr(
+                            "'{0}' has both LogicalTransform and LogicalFloatOriginIgnore (redundant).", path),
+                        RecommendedFix = OmniL10n.Tr(
+                            "A root with LogicalTransform is automatically excluded from shifting, so " +
+                            "LogicalFloatOriginIgnore is unnecessary."),
                         TargetObjectId = id,
                         IsFixable = false,
                     });
@@ -381,11 +404,14 @@ namespace Omni.Editor.Manager
                     {
                         Severity = IssueSeverity.Critical,
                         Category = IssueCategory.Scene,
-                        Description = $"'{path}' は禁止された階層配置です（LogicalTransform → 通常Transform → " +
-                            "LogicalTransformの再開）。間のTransformのローカル変換が論理合成から抜け落ち、" +
-                            "論理値と描画位置がズレます。",
-                        RecommendedFix = "対象を直近のLogicalTransformの直接の子にするか、" +
-                            "間のTransformにもLogicalTransformを付けてください。",
+                        Description = OmniL10n.Tr(
+                            "'{0}' is in a forbidden hierarchy placement (LogicalTransform → ordinary " +
+                            "Transform → LogicalTransform resumes). The local transform of the Transform " +
+                            "in between drops out of the logical composition, so the logical value and " +
+                            "the render position diverge.", path),
+                        RecommendedFix = OmniL10n.Tr(
+                            "Make the target a direct child of the nearest LogicalTransform, or add " +
+                            "LogicalTransform to the Transform(s) in between as well."),
                         TargetObjectId = id,
                         IsFixable = false,
                     });
@@ -401,10 +427,12 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Warning,
                     Category = IssueCategory.Scene,
-                    Description = "Float Origin Focus（FloatOriginFocus/LogicalOriginFocus）を持つ有効な" +
-                        "オブジェクトがありません。Float Originのリベースが発生しません。",
-                    RecommendedFix = "実際に描画するカメラ（またはそれを載せたプレイヤーリグ）に" +
-                        "FloatOriginFocusまたはLogicalOriginFocusを付けてください。",
+                    Description = OmniL10n.Tr(
+                        "No active object has a Float Origin Focus (FloatOriginFocus/LogicalOriginFocus). " +
+                        "Float Origin rebasing will not occur."),
+                    RecommendedFix = OmniL10n.Tr(
+                        "Add FloatOriginFocus or LogicalOriginFocus to the camera that actually renders " +
+                        "(or the player rig carrying it)."),
                     IsFixable = false,
                 });
             }
@@ -414,8 +442,10 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Error,
                     Category = IssueCategory.Scene,
-                    Description = $"Float Origin Focus が {focuses.Length} 個有効です（1つだけである必要があります）。",
-                    RecommendedFix = "1つを除いて無効化または削除してください。",
+                    Description = OmniL10n.Tr(
+                        "{0} Float Origin Focus objects are active (there must be exactly one).",
+                        focuses.Length),
+                    RecommendedFix = OmniL10n.Tr("Disable or remove all but one."),
                     IsFixable = false,
                 });
             }
@@ -429,9 +459,11 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Critical,
                     Category = IssueCategory.Scene,
-                    Description = $"'{GetHierarchyPath(focus.transform)}' のFocusに LogicalFloatOriginIgnore が" +
-                        "同居しています。Focusは必ずシフト対象である必要があります。",
-                    RecommendedFix = "LogicalFloatOriginIgnoreを外してください（付けたままだとリベースが停止します）。",
+                    Description = OmniL10n.Tr(
+                        "The Focus on '{0}' also has LogicalFloatOriginIgnore. A Focus must always be a " +
+                        "shift target.", GetHierarchyPath(focus.transform)),
+                    RecommendedFix = OmniL10n.Tr(
+                        "Remove LogicalFloatOriginIgnore (leaving it will stop rebasing)."),
                     TargetObjectId = GlobalObjectId.GetGlobalObjectIdSlow(focus),
                     IsFixable = false,
                 });
@@ -444,8 +476,10 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Warning,
                     Category = IssueCategory.Scene,
-                    Description = $"廃止済みの LogicalCamera が {legacyLogicalCameras.Length} 個残っています。",
-                    RecommendedFix = "Tools > Omni > Validate Logical Float Origin Migration で移行してください。",
+                    Description = OmniL10n.Tr(
+                        "{0} deprecated LogicalCamera component(s) remain.", legacyLogicalCameras.Length),
+                    RecommendedFix = OmniL10n.Tr(
+                        "Migrate with Tools > Omni > Validate Logical Float Origin Migration."),
                     IsFixable = false,
                 });
             }

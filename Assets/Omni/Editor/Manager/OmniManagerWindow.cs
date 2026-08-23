@@ -1,3 +1,4 @@
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -61,6 +62,15 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
+        /// ラジオボタンの実測幅です。固定pxだと言語によって文字幅が大きく変わり、
+        /// 日本語基準の値では英語表示（"Logarithmic Rendering"等）で切れます。
+        /// </summary>
+        private static float RadioButtonWidth(string label)
+        {
+            return EditorStyles.radioButton.CalcSize(new GUIContent(label)).x + 4f;
+        }
+
+        /// <summary>
         /// 「標準レンダリング / 対数レンダリング」の統合スイッチです。マテリアル・シェーダー・
         /// ベイク・カメラへの RadialCamera 付与は、どのタブを見ているかに関わらず常に切り替え可能で
         /// あるべき横断的な操作のため、タブの外（常時表示）に置いています。
@@ -81,18 +91,20 @@ namespace Omni.Editor.Manager
 
                 using (new EditorGUI.DisabledScope(Application.isPlaying))
                 {
+                    string standardLabel = OmniL10n.Tr("Standard Rendering");
                     bool newUnity = GUILayout.Toggle(
-                        state.IsFullyUnity, "標準レンダリング", EditorStyles.radioButton,
-                        GUILayout.Width(120f));
+                        state.IsFullyUnity, standardLabel, EditorStyles.radioButton,
+                        GUILayout.Width(RadioButtonWidth(standardLabel)));
                     if (newUnity && !state.IsFullyUnity)
                     {
                         RadialRenderingSwitch.SwitchToUnity();
                         RefreshAllTabs();
                     }
 
+                    string radialLabel = OmniL10n.Tr("Logarithmic Rendering");
                     bool newRadial = GUILayout.Toggle(
-                        state.IsFullyRadial, "対数レンダリング", EditorStyles.radioButton,
-                        GUILayout.Width(130f));
+                        state.IsFullyRadial, radialLabel, EditorStyles.radioButton,
+                        GUILayout.Width(RadioButtonWidth(radialLabel)));
                     if (newRadial && !state.IsFullyRadial)
                     {
                         RadialRenderingSwitch.SwitchToRadial();
@@ -132,11 +144,12 @@ namespace Omni.Editor.Manager
 
             GUILayout.Space(8f);
 
-            var content = new GUIContent(
-                "Play中は切替できません",
-                "Playモード中はRadial対象のマテリアルがランタイムクローンに一時的に差し替わるため、" +
-                "マテリアルの走査結果を信用できません。切替操作もPlay終了時に破棄されるため無効化して" +
-                "います。正しい選択状態はPlayを終了すると確認できます。");
+            var content = OmniL10n.TrContent(
+                "Cannot switch during Play Mode",
+                "During Play Mode, Radial-target materials are temporarily replaced with runtime " +
+                "clones, so the material scan results cannot be trusted. The switch controls are also " +
+                "disabled because any change would be discarded when Play Mode ends. You can check the " +
+                "correct selection state after exiting Play Mode.");
             var style = new GUIStyle(EditorStyles.miniLabel)
             {
                 normal = { textColor = new Color(0.6f, 0.6f, 0.6f) },
@@ -163,15 +176,22 @@ namespace Omni.Editor.Manager
 
             int shown = Mathf.Min(10, unresolved.Count);
             var detail = new System.Text.StringBuilder();
-            detail.AppendLine("元マテリアルを解決できないスロットがあります。");
-            detail.AppendLine("Tools/Omni/Manifest/Backfill Source Ids（逆引きが空のエントリ）または");
-            detail.AppendLine("Tools/Omni/Manifest/Restore Orphaned Sources（元が削除された生成物）で");
-            detail.AppendLine("解決できる場合があります。下の理由でどちらが該当するか分かります。");
+            detail.AppendLine(OmniL10n.Tr("Some slots could not resolve their source material."));
+            detail.AppendLine(OmniL10n.Tr(
+                "Tools/Omni/Manifest/Backfill Source Ids (entries with an empty reverse lookup) or"));
+            detail.AppendLine(OmniL10n.Tr(
+                "Tools/Omni/Manifest/Restore Orphaned Sources (generated assets whose source was deleted)"));
+            detail.AppendLine(OmniL10n.Tr(
+                "may resolve this. The reason below tells you which one applies."));
             detail.AppendLine();
             for (int i = 0; i < shown; i++) detail.AppendLine(unresolved[i]);
-            if (unresolved.Count > shown) detail.AppendLine($"… 他 {unresolved.Count - shown} 件");
+            if (unresolved.Count > shown)
+            {
+                detail.AppendLine(OmniL10n.Tr("… {0} more", unresolved.Count - shown));
+            }
 
-            var content = new GUIContent($"⚠ 未解決 {unresolved.Count} 件", detail.ToString());
+            var content = new GUIContent(
+                OmniL10n.Tr("⚠ {0} unresolved", unresolved.Count), detail.ToString());
             var style = new GUIStyle(EditorStyles.miniLabel)
             {
                 normal = { textColor = new Color(0.85f, 0.55f, 0.1f) },
@@ -182,12 +202,14 @@ namespace Omni.Editor.Manager
         private static string DescribeState(in RadialRenderingSwitch.State state)
         {
             int camerasWithRadial = state.CamerasWithRadialEnabled + state.CamerasWithRadialDisabled;
-            return $"カメラ {state.CamerasWithRadialEnabled}/{state.CamerasTotal} ・ " +
-                   $"マテリアル {state.Materials.AppliedSlots}" +
-                   $"/{state.Materials.AppliedSlots + state.Materials.ApplicableSlots}" +
-                   (camerasWithRadial != state.CamerasWithRadialEnabled
-                       ? $"（無効化カメラ {state.CamerasWithRadialDisabled} 台あり）"
-                       : "");
+            return OmniL10n.Tr(
+                "Cameras {0}/{1} ・ Materials {2}/{3}",
+                state.CamerasWithRadialEnabled, state.CamerasTotal,
+                state.Materials.AppliedSlots,
+                state.Materials.AppliedSlots + state.Materials.ApplicableSlots) +
+                (camerasWithRadial != state.CamerasWithRadialEnabled
+                    ? OmniL10n.Tr(" ({0} camera(s) disabled)", state.CamerasWithRadialDisabled)
+                    : "");
         }
 
         private void RefreshAllTabs()

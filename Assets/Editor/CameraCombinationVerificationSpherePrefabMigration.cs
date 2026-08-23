@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -30,7 +31,7 @@ public static class CameraCombinationVerificationSpherePrefabMigration
     internal const int UnifiedCount = 50;
 
     private const string MenuPath =
-        "Omni/Migration/CameraCombinationVerification/Prefab方式へ移行し50個へ統一";
+        "Omni/Migration/CameraCombinationVerification/Migrate to Prefab and Unify to 50";
 
     /// <summary>親を持たない旧世代の生成Rootに付いていた名前です。これだけを削除対象にします。</summary>
     private const string LegacyRootName = "CreateShpere Root";
@@ -41,23 +42,22 @@ public static class CameraCombinationVerificationSpherePrefabMigration
         Scene scene = SceneManager.GetActiveScene();
         if (!string.Equals(scene.path, TargetScenePath, StringComparison.Ordinal))
         {
-            Debug.LogError($"{MenuPath}: {TargetScenePath} を開いてから実行してください。");
+            Debug.LogError(OmniL10n.Tr("{0}: Open {1} before running this.", MenuPath, TargetScenePath));
             return;
         }
 
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(SpherePrefabPath);
         if (prefab == null)
         {
-            Debug.LogError(
-                $"{MenuPath}: {SpherePrefabPath} が見つかりません。" +
-                "先に「Sphere.prefabを作り直す」を実行してください。");
+            Debug.LogError(OmniL10n.Tr(
+                "{0}: {1} was not found. Run \"Rebuild Sphere.prefab\" first.", MenuPath, SpherePrefabPath));
             return;
         }
 
         (int migrated, int removed) = Migrate(scene, prefab, true);
-        Debug.Log(
-            $"{MenuPath}: 生成器{migrated}個へPrefabを割り当ててCount={UnifiedCount}に統一し、" +
-            $"レガシーRootを{removed}個削除しました。");
+        Debug.Log(OmniL10n.Tr(
+            "{0}: Assigned the Prefab to {1} generator(s) and unified Count={2}, " +
+            "and removed {3} legacy Root(s).", MenuPath, migrated, UnifiedCount, removed));
     }
 
     [MenuItem(MenuPath, true)]
@@ -74,7 +74,7 @@ public static class CameraCombinationVerificationSpherePrefabMigration
     {
         if (!scene.IsValid() || !scene.isLoaded)
         {
-            throw new ArgumentException("ロード済みの有効なSceneを指定してください。", nameof(scene));
+            throw new ArgumentException(OmniL10n.Tr("Specify a valid, loaded Scene."), nameof(scene));
         }
 
         if (prefab == null)
@@ -84,7 +84,7 @@ public static class CameraCombinationVerificationSpherePrefabMigration
 
         List<CreateSphereBehaviour> generators = CollectGenerators(scene);
 
-        Undo.SetCurrentGroupName("Sphere.prefab方式へ移行");
+        Undo.SetCurrentGroupName(OmniL10n.Tr("Migrate to Sphere.prefab"));
         int undoGroup = Undo.GetCurrentGroup();
         int migrated = 0;
         int removed = 0;
@@ -161,12 +161,12 @@ public static class CameraCombinationVerificationSpherePrefabMigration
         if (prefabProperty == null || countProperty == null)
         {
             Debug.LogError(
-                $"{generator.gameObject.name}: PrefabまたはCountフィールドが見つかりません。",
+                OmniL10n.Tr("{0}: The Prefab or Count field was not found.", generator.gameObject.name),
                 generator);
             return false;
         }
 
-        Undo.RecordObject(generator, "Sphere生成設定を移行");
+        Undo.RecordObject(generator, OmniL10n.Tr("Migrate Sphere Generation Settings"));
         generator.enabled = false;
         prefabProperty.objectReferenceValue = prefab;
         countProperty.intValue = UnifiedCount;

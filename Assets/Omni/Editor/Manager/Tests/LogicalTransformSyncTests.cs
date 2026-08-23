@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -13,6 +14,14 @@ namespace Omni.Editor.Manager.Tests
     public sealed class LogicalTransformSyncTests
     {
         private GameObject m_Target;
+        private string m_PreviousLocale;
+
+        [SetUp]
+        public void SetUp()
+        {
+            m_PreviousLocale = OmniL10n.CurrentLocale;
+            OmniL10n.SetLocale("en");
+        }
 
         [TearDown]
         public void TearDown()
@@ -21,6 +30,8 @@ namespace Omni.Editor.Manager.Tests
             {
                 Object.DestroyImmediate(m_Target);
             }
+
+            OmniL10n.SetLocale(m_PreviousLocale);
         }
 
         [Test]
@@ -70,7 +81,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(logical.HasDetectedConflictingWriter, Is.False);
 
                 m_Target.transform.localPosition = new Vector3(1.0f, 2.0f, 3.0f);
-                LogAssert.Expect(LogType.Error, new Regex("Transformが.*書き換えられました"));
+                LogAssert.Expect(LogType.Error, new Regex("Transform was modified through a path other than.*"));
                 logical.SyncUnityTransform();
 
                 Assert.That(logical.HasDetectedConflictingWriter, Is.True);

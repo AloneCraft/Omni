@@ -1,3 +1,4 @@
+using Omni.Localization;
 using UnityEditor;
 
 namespace Omni.Editor.Manager
@@ -43,11 +44,11 @@ namespace Omni.Editor.Manager
             {
                 switch (Severity)
                 {
-                    case IssueSeverity.Critical: return "重大";
-                    case IssueSeverity.Error: return "エラー";
-                    case IssueSeverity.Warning: return "警告";
-                    case IssueSeverity.Information: return "情報";
-                    default: return "不明";
+                    case IssueSeverity.Critical: return OmniL10n.Tr("Critical");
+                    case IssueSeverity.Error: return OmniL10n.Tr("Error");
+                    case IssueSeverity.Warning: return OmniL10n.Tr("Warning");
+                    case IssueSeverity.Information: return OmniL10n.Tr("Information");
+                    default: return OmniL10n.Tr("Unknown");
                 }
             }
         }

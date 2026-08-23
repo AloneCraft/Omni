@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Omni;
+using Omni.Localization;
 using TMPro;
 using UnityEngine;
 
@@ -200,7 +201,7 @@ namespace Omni
                 }
 
                 safetyResult=new LogicalPhysicalSafetyResult(
-                    false,$"{source.GetType().Name}は有限描画プロキシ未対応です",
+                    false,OmniL10n.Tr("{0} does not support the finite render proxy",source.GetType().Name),
                     safetyResult.Minimum,safetyResult.Maximum);
                 s_LastResults[source]=safetyResult;
                 EnsureUnsupportedRecord(source,safetyResult.Reason);
@@ -220,7 +221,7 @@ namespace Omni
             if(!SupportsLogicalPoseMaterials(source.sharedMaterials))
             {
                 safetyResult=new LogicalPhysicalSafetyResult(
-                    false,"MaterialがRadialTransform未対応です。Omni Managerのマテリアル／シェーダーで明示生成してください",
+                    false,OmniL10n.Tr("The material does not support RadialTransform. Generate one explicitly via Omni Manager's Materials/Shaders."),
                     safetyResult.Minimum,safetyResult.Maximum);
                 s_LastResults[source]=safetyResult;
                 EnsureUnsupportedRecord(source,safetyResult.Reason);
@@ -689,16 +690,19 @@ namespace Omni
 
             pose.TryGetWorldPosition(out Unity.Mathematics.double3 worldPosition);
             Debug.LogWarning(
-                $"[Omni] '{source.name}' はUnity Transformが中立化されている（＝実座標圏（物体）外と判断された）"+
-                "のに、実座標圏（物体）判定は「実座標圏（物体）内」を返しました。姿勢の解決が壊れています。"+
-                "この状態ではカリングBoundsが上書きされず、対象は原点付近の極小オブジェクトとして"+
-                "描かれ、事実上見えなくなります。\n"+
-                $"  解決した論理ワールド位置: {worldPosition}（PrecisionGuaranteed={pose.PrecisionGuaranteed}）\n"+
-                $"  判定AABB: min={safetyResult.Minimum} max={safetyResult.Maximum}\n"+
-                $"  実座標圏（物体）: ±{LogicalPhysicalSafety.Limit:G9}m / "+
-                $"LogicalGeneration={LogicalTransform.LogicalGeneration}\n"+
-                "  復旧するには、対象のLogicalTransformの値をInspectorで書き換える"+
-                "（世代番号が進みメモ化が失効します）か、シーンを開き直してください。",
+                OmniL10n.Tr(
+                    "[Omni] '{0}''s Unity Transform is neutralized (meaning it was judged to be outside " +
+                    "the real-coordinate sphere (object)), yet the real-coordinate sphere (object) check " +
+                    "returned \"inside the real-coordinate sphere (object)\". Pose resolution is broken. " +
+                    "In this state the culling Bounds are not overridden, and the target is drawn as a " +
+                    "tiny object near the origin, effectively invisible.\n" +
+                    "  Resolved logical world position: {1} (PrecisionGuaranteed={2})\n" +
+                    "  Evaluated AABB: min={3} max={4}\n" +
+                    "  Real-coordinate sphere (object): ±{5:G9}m / LogicalGeneration={6}\n" +
+                    "  To recover, either rewrite the target's LogicalTransform values in the Inspector " +
+                    "(this advances the generation number and invalidates memoization), or reopen the scene.",
+                    source.name, worldPosition, pose.PrecisionGuaranteed, safetyResult.Minimum,
+                    safetyResult.Maximum, LogicalPhysicalSafety.Limit, LogicalTransform.LogicalGeneration),
                 source);
         }
 

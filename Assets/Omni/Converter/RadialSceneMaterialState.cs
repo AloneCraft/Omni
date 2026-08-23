@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -111,7 +112,7 @@ namespace Omni.Converter
                 // 描画中のランタイムインスタンスを掴んでいます。この状態で書き込むと
                 // 非永続オブジェクトの参照がシーンに残るので、走査結果自体を信用しません。
                 state.Unreliable = true;
-                state.Unresolved.Add($"{label}: アセットではないマテリアル（{mat.name}）");
+                state.Unresolved.Add(OmniL10n.Tr("{0}: not an asset material ({1})", label, mat.name));
                 return;
             }
 
@@ -156,9 +157,9 @@ namespace Omni.Converter
             if (IsPrefabStageOpen())
             {
                 result.Aborted = true;
-                result.AbortReason =
-                    "Prefab を開いています。閉じてから実行してください" +
-                    "（開いたまま実行するとプレハブアセット本体が書き換わります）。";
+                result.AbortReason = OmniL10n.Tr(
+                    "A Prefab is open. Close it before running " +
+                    "(running while it is open would rewrite the prefab asset itself).");
                 return result;
             }
 
@@ -185,10 +186,10 @@ namespace Omni.Converter
                         // ランタイムインスタンスを掴んでいます。ここへ来た時点で
                         // 描画との排他が壊れているので、スキップではなく全体を中止します。
                         result.Aborted = true;
-                        result.AbortReason =
-                            $"{r.name} がアセットではないマテリアル（{mats[i].name}）を参照しています。" +
-                            "描画中のランタイムインスタンスを掴んでいる可能性があるため中止しました。" +
-                            "Scene ビューの再描画が落ち着いてから再実行してください。";
+                        result.AbortReason = OmniL10n.Tr(
+                            "{0} references a material that is not an asset ({1}). " +
+                            "Aborted because it may be holding a runtime instance currently being rendered. " +
+                            "Retry after Scene view repainting has settled down.", r.name, mats[i].name);
                         return result;
                     }
 
@@ -236,11 +237,11 @@ namespace Omni.Converter
             if (dryRun) return result;
 
             int group = Undo.GetCurrentGroup();
-            Undo.SetCurrentGroupName("Omni: 元のマテリアルへ復元");
+            Undo.SetCurrentGroupName(OmniL10n.Tr("Omni: Restore Original Materials"));
 
             foreach ((Renderer r, Material[] restored) in plan)
             {
-                Undo.RecordObject(r, "Omni: 元のマテリアルへ復元");
+                Undo.RecordObject(r, OmniL10n.Tr("Omni: Restore Original Materials"));
                 r.sharedMaterials = restored;
                 EditorUtility.SetDirty(r);
             }
@@ -249,7 +250,7 @@ namespace Omni.Converter
 
             foreach ((Terrain t, Material restored) in terrainPlan)
             {
-                Undo.RecordObject(t, "Omni: 元のマテリアルへ復元");
+                Undo.RecordObject(t, OmniL10n.Tr("Omni: Restore Original Materials"));
                 t.materialTemplate = restored;
                 EditorUtility.SetDirty(t);
             }
@@ -302,7 +303,7 @@ namespace Omni.Converter
                 for (int i = 0; i < count; i++)
                 {
                     if (mine[i] == null && theirs[i] != null)
-                        broken.Add($"{r.name}[{i}]（プレハブ側は {theirs[i].name}）");
+                        broken.Add(OmniL10n.Tr("{0}[{1}] (the prefab side is {2})", r.name, i, theirs[i].name));
                 }
             }
 
@@ -346,10 +347,10 @@ namespace Omni.Converter
                 {
                     if (intended[i] != null && actual[i] == null)
                     {
-                        mismatches.AppendLine(
-                            $"  スロット[{i}]: 期待値 '{intended[i].name}' " +
-                            $"(path: {AssetDatabase.GetAssetPath(intended[i])}) だったが、" +
-                            "書き込み直後の読み直しで None として検出されました。");
+                        mismatches.AppendLine(OmniL10n.Tr(
+                            "  Slot[{0}]: expected '{1}' (path: {2}), but it was detected as None " +
+                            "when re-read immediately after writing.",
+                            i, intended[i].name, AssetDatabase.GetAssetPath(intended[i])));
                     }
                 }
 
@@ -359,20 +360,24 @@ namespace Omni.Converter
                 EditorUtility.SetDirty(renderer);
 
                 Debug.LogError(
-                    $"[RadialSelfHeal] {context}: Renderer '{renderer.name}' で、" +
-                    "書き込んだはずのマテリアルスロットが直後に None化しているのを検出し、" +
-                    "意図した値へ書き戻して自己修復しました。\n" +
-                    mismatches +
-                    "【調査依頼】ApplyToScene()/Revert()自身のロジックは解決失敗時に既存の値を保持する" +
-                    "だけでnullを書き込む分岐が無いことを確認済みです。過去に" +
-                    "PrefabUtility.RevertPropertyOverride呼び出しが同じ症状" +
-                    "（多段ネストしたプレハブの兄弟インスタンス巻き添え）の原因と診断されて削除されましたが、" +
-                    "同じ症状が別経路で再発しています。このRendererが多段ネストしたPrefabInstance" +
-                    "（同じソースプレハブを共有する兄弟インスタンスの有無）に該当しないか、" +
-                    "Unity側のプレハブオーバーライド記録機構が原因である可能性を調査してください。" +
-                    "根本原因が特定・修正され、十分な期間この警告が出なくなったことを確認できたら、" +
-                    "この自己検証・自己修復コード（RadialMaterialApplier.cs / " +
-                    "RadialSceneMaterialState.VerifyAndHealMaterialSlots とその呼び出し）は削除して構いません。",
+                    OmniL10n.Tr(
+                        "[RadialSelfHeal] {0}: On Renderer '{1}', detected material slots that should have " +
+                        "been written now showing as None immediately after writing, and self-healed by " +
+                        "writing back the intended values.\n{2}" +
+                        "[Investigation needed] It has been confirmed that ApplyToScene()/Revert()'s own " +
+                        "logic has no branch that writes null — on resolution failure it only keeps the " +
+                        "existing value. In the past, a call to PrefabUtility.RevertPropertyOverride was " +
+                        "diagnosed as the cause of the same symptom (sibling instances of a multi-level " +
+                        "nested prefab being caught in the crossfire) and was removed, but the same symptom " +
+                        "has recurred through a different path. Please investigate whether this Renderer is " +
+                        "a multi-level nested PrefabInstance (whether it has sibling instances sharing the " +
+                        "same source prefab), or whether Unity's own prefab override recording mechanism " +
+                        "could be the cause. Once the root cause is identified and fixed, and it is " +
+                        "confirmed that this warning stops appearing for a sufficient period, this " +
+                        "self-verification/self-healing code (RadialMaterialApplier.cs / " +
+                        "RadialSceneMaterialState.VerifyAndHealMaterialSlots and its call sites) may be " +
+                        "deleted.",
+                        context, renderer.name, mismatches),
                     renderer);
             }
         }
@@ -383,18 +388,18 @@ namespace Omni.Converter
             var sb = new StringBuilder();
             if (r.Aborted)
             {
-                sb.AppendLine("中止しました: " + r.AbortReason);
+                sb.AppendLine(OmniL10n.Tr("Aborted: {0}", r.AbortReason));
                 return sb.ToString();
             }
 
-            sb.AppendLine($"Renderer {r.Renderers}件 / Terrain {r.Terrains}件 / スロット {r.Slots}件");
+            sb.AppendLine(OmniL10n.Tr("Renderer: {0} / Terrain: {1} / Slots: {2}", r.Renderers, r.Terrains, r.Slots));
             if (r.Unresolved != null && r.Unresolved.Count > 0)
             {
-                sb.AppendLine($"解決できないスロット {r.Unresolved.Count}件:");
+                sb.AppendLine(OmniL10n.Tr("Unresolved slots: {0}", r.Unresolved.Count));
                 for (int i = 0; i < r.Unresolved.Count && i < 20; i++)
                     sb.AppendLine("  " + r.Unresolved[i]);
                 if (r.Unresolved.Count > 20)
-                    sb.AppendLine($"  … 他 {r.Unresolved.Count - 20} 件");
+                    sb.AppendLine(OmniL10n.Tr("  ... and {0} more", r.Unresolved.Count - 20));
             }
             return sb.ToString();
         }

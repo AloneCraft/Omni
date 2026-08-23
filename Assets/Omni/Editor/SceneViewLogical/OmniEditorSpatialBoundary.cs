@@ -6,6 +6,7 @@ using Omni.Editor.Overlay;
 using Omni.Editor.State;
 using Omni.Editor.SceneViewRadial;
 using Omni;
+using Omni.Localization;
 using UnityEditor;
 using Unity.Mathematics;
 using UnityEngine;
@@ -117,8 +118,9 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly List<LineInterval> LineIntervalScratch = new();
         private static readonly List<LineInterval> OccludedLineIntervals = new();
         private static readonly List<Rect> LabelRects = new();
-        private static readonly GUIContent LockContent =
-            EditorGUIUtility.IconContent("LockIcon-On", "±10000m編集境界外。Inspectorでは編集できます。");
+        private static GUIContent LockContent =>
+            EditorGUIUtility.IconContent(
+                "LockIcon-On", OmniL10n.Tr("Outside the ±10000m edit boundary. Editable in the Inspector."));
         private static GUIStyle s_MeterLabelStyle;
         private static readonly Vector2[] LabelOutlineOffsets =
         {
@@ -1869,9 +1871,9 @@ namespace Omni.Editor.SceneViewLogical
                 {
                     // 毎フレーム出すとConsoleが埋まるので一度だけ知らせます。
                     s_BoundaryFaceShaderMissingLogged = true;
-                    Debug.LogWarning(
-                        "[Omni] Hidden/Omni/RadialBoundaryFace シェーダーが見つかりません。" +
-                        "境界キューブの面表示はスキップされます。");
+                    Debug.LogWarning(OmniL10n.Tr(
+                        "[Omni] Shader Hidden/Omni/RadialBoundaryFace was not found. The boundary " +
+                        "cube's face display will be skipped."));
                 }
 
                 return null;

@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using Omni.Editor.Manager.Radial;
 using Omni.Editor.Manager.ShaderLab;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -95,7 +96,7 @@ namespace Omni.Editor.Manager
                 string dstFull = Path.GetFullPath(dstPath);
                 if (!File.Exists(dstFull))
                 {
-                    reason = "生成物がありません";
+                    reason = OmniL10n.Tr("No generated output.");
                     return true;
                 }
 
@@ -104,13 +105,14 @@ namespace Omni.Editor.Manager
 
                 if (IsGeneratedTextUpToDate(dstFull, result.Text)) return false;
 
-                reason = "パッチャの現在の出力と一致しません（生成テンプレート側が更新されています）";
+                reason = OmniL10n.Tr(
+                    "Does not match the patcher's current output (the generation template has been updated).");
                 return true;
             }
             catch (Exception ex)
             {
                 // 読めない・壊れている場合は「作り直すべき」に倒します。
-                reason = $"生成物を検査できませんでした: {ex.GetType().Name}";
+                reason = OmniL10n.Tr("Could not inspect the generated output: {0}", ex.GetType().Name);
                 return true;
             }
         }
@@ -174,7 +176,7 @@ namespace Omni.Editor.Manager
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[OmniShaderGen] ShaderGraph コピー失敗: {srcPath}\n{ex}");
+                Debug.LogError(OmniL10n.Tr("[OmniShaderGen] ShaderGraph copy failed: {0}\n{1}", srcPath, ex));
                 return null;
             }
         }
@@ -202,7 +204,7 @@ namespace Omni.Editor.Manager
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[OmniShaderGen] ラッパー生成失敗: {srcPath}\n{ex}");
+                Debug.LogError(OmniL10n.Tr("[OmniShaderGen] Wrapper generation failed: {0}\n{1}", srcPath, ex));
                 return null;
             }
         }
@@ -245,7 +247,8 @@ namespace Omni.Editor.Manager
                 var sb = new StringBuilder();
                 sb.AppendLine($"[OmniShaderGen] {srcPath}");
                 foreach (OmniShaderPatcher.PassDiagnostic d in noteworthy) sb.AppendLine("  " + d);
-                sb.Append("  → 対処の指針は OmniShaderPatcher の冒頭コメントを参照してください。");
+                sb.Append(OmniL10n.Tr(
+                    "  → See the comment at the top of OmniShaderPatcher for guidance."));
 
                 if (anyError) Debug.LogError(sb.ToString());
                 else Debug.LogWarning(sb.ToString());
@@ -256,8 +259,10 @@ namespace Omni.Editor.Manager
                 // 直せない構造なので Info に留めます。知らずに「なぜか一部だけ
                 // ワープしない」と悩むのを防ぐのが目的です。
                 var sb = new StringBuilder();
-                sb.AppendLine($"[OmniShaderGen] {srcPath}: 別シェーダーを名前で参照している箇所があります。" +
-                              "参照先は複製の対象外なので、そこは未ワープで描画されます。");
+                sb.AppendLine(OmniL10n.Tr(
+                    "[OmniShaderGen] {0}: has places that reference another shader by name. Since the " +
+                    "referenced shader is not part of the duplication, those will render un-warped.",
+                    srcPath));
                 foreach (string r in result.UnreachableReferences) sb.AppendLine("  " + r);
                 Debug.Log(sb.ToString());
             }

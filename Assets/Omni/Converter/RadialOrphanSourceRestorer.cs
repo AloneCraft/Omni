@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -68,7 +69,7 @@ namespace Omni.Converter
             List<Plan> plans = CollectPlans();
             if (plans.Count == 0)
             {
-                Debug.Log("[OmniManifest] マニフェストに無い生成マテリアル（孤児）はありません。");
+                Debug.Log(OmniL10n.Tr("[OmniManifest] There are no generated materials missing from the manifest (orphans)."));
                 return;
             }
 
@@ -87,30 +88,31 @@ namespace Omni.Converter
             }
 
             var sb = new StringBuilder();
-            sb.AppendLine($"マニフェストに無い生成マテリアルが {plans.Count} 件あります。");
+            sb.AppendLine(OmniL10n.Tr("There are {0} generated materials missing from the manifest.", plans.Count));
             sb.AppendLine();
             if (restorable.Count > 0)
             {
-                sb.AppendLine($"以下の {restorable.Count} 件について、元マテリアルを新規作成します:");
+                sb.AppendLine(OmniL10n.Tr(
+                    "The original materials will be newly created for the following {0}:", restorable.Count));
                 for (int i = 0; i < restorable.Count && i < 20; i++)
                 {
-                    sb.AppendLine($"  ・{restorable[i].SourcePath}");
+                    sb.AppendLine(OmniL10n.Tr("  - {0}", restorable[i].SourcePath));
                 }
 
                 if (restorable.Count > 20)
                 {
-                    sb.AppendLine($"  … 他 {restorable.Count - 20} 件");
+                    sb.AppendLine(OmniL10n.Tr("  ... and {0} more", restorable.Count - 20));
                 }
             }
             else
             {
-                sb.AppendLine("復元できるものはありません。");
+                sb.AppendLine(OmniL10n.Tr("There is nothing that can be restored."));
             }
 
             if (blocked.Count > 0)
             {
                 sb.AppendLine();
-                sb.AppendLine($"復元対象外 {blocked.Count} 件（詳細はコンソール）");
+                sb.AppendLine(OmniL10n.Tr("{0} not restorable (see Console for details)", blocked.Count));
             }
 
             LogBlocked(blocked);
@@ -121,9 +123,10 @@ namespace Omni.Converter
                 return;
             }
 
-            if (!EditorUtility.DisplayDialog("元マテリアルの復元", sb.ToString(), "復元する", "キャンセル"))
+            if (!EditorUtility.DisplayDialog(OmniL10n.Tr("Restore Original Materials"), sb.ToString(),
+                    OmniL10n.Tr("Restore"), OmniL10n.Tr("Cancel")))
             {
-                Debug.Log("[OmniManifest] 元マテリアルの復元をキャンセルしました。");
+                Debug.Log(OmniL10n.Tr("[OmniManifest] Cancelled restoring original materials."));
                 return;
             }
 
@@ -153,7 +156,8 @@ namespace Omni.Converter
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
 
             var result = new StringBuilder();
-            result.AppendLine($"[OmniManifest] 元マテリアルの復元: 成功 {restored}件 / 失敗 {failures.Count}件");
+            result.AppendLine(OmniL10n.Tr(
+                "[OmniManifest] Restore original materials: succeeded {0} / failed {1}", restored, failures.Count));
             foreach (string failure in failures)
             {
                 result.AppendLine("  " + failure);
@@ -196,7 +200,9 @@ namespace Omni.Converter
                 {
                     // 元は残っている。エントリが無いだけなので、通常の生成経路で記録し直せます。
                     plans.Add(new Plan(path, null,
-                        $"元アセットは存在します（{sourcePath}）。該当マテリアルを生成し直せば記録されます。"));
+                        OmniL10n.Tr(
+                            "The original asset exists ({0}). Regenerating the corresponding material will record it.",
+                            sourcePath)));
                     continue;
                 }
 
@@ -214,7 +220,7 @@ namespace Omni.Converter
             var generated = AssetDatabase.LoadAssetAtPath<Material>(plan.GeneratedPath);
             if (generated == null)
             {
-                failure = "生成マテリアルを読み込めません。";
+                failure = OmniL10n.Tr("The generated material could not be loaded.");
                 return false;
             }
 
@@ -248,7 +254,8 @@ namespace Omni.Converter
             // ここを自前の RecordGuid で済ませてはいけません）。
             if (RadialMaterialConverter.ConvertMaterial(restoredMaterial) == null)
             {
-                failure = "元マテリアルは作成しましたが、生成物への逆引き記録に失敗しました。";
+                failure = OmniL10n.Tr(
+                    "The original material was created, but recording the reverse lookup to the generated item failed.");
                 return false;
             }
 
@@ -267,14 +274,14 @@ namespace Omni.Converter
             Shader shader = generated.shader;
             if (shader == null)
             {
-                reason = "生成マテリアルのシェーダーが見つかりません。";
+                reason = OmniL10n.Tr("The generated material's shader was not found.");
                 return false;
             }
 
             string shaderPath = AssetDatabase.GetAssetPath(shader);
             if (string.IsNullOrEmpty(shaderPath))
             {
-                reason = "生成シェーダーのパスを取得できません。";
+                reason = OmniL10n.Tr("Could not get the generated shader's path.");
                 return false;
             }
 
@@ -284,8 +291,9 @@ namespace Omni.Converter
                 return true;
             }
 
-            reason = $"生成シェーダー（{shaderPath}）の元シェーダーを解決できません。" +
-                     "先に Tools/Omni/Manifest/Backfill Source Ids を実行してください。";
+            reason = OmniL10n.Tr(
+                "Cannot resolve the original shader for the generated shader ({0}). " +
+                "Run Tools/Omni/Manifest/Backfill Source Ids first.", shaderPath);
             return false;
         }
 
@@ -297,7 +305,7 @@ namespace Omni.Converter
             }
 
             var sb = new StringBuilder();
-            sb.AppendLine($"[OmniManifest] 復元対象外の孤児 {blocked.Count}件:");
+            sb.AppendLine(OmniL10n.Tr("[OmniManifest] Orphans not eligible for restore: {0}", blocked.Count));
             foreach (Plan plan in blocked)
             {
                 sb.AppendLine($"  {plan.GeneratedPath}: {plan.Blocker}");

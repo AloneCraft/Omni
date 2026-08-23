@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Omni.Localization;
 using UnityEngine;
 
 namespace Omni
@@ -59,7 +60,9 @@ namespace Omni
             if (applyShellCulling && !applyCullingMatrixOverride)
             {
                 Debug.LogWarning(
-                    "RadialGlobalWarpSourceRegistry.Register: applyShellCulling には applyCullingMatrixOverride も必要です。矯正します。");
+                    OmniL10n.Tr(
+                        "RadialGlobalWarpSourceRegistry.Register: applyShellCulling also requires " +
+                        "applyCullingMatrixOverride. Correcting it."));
                 applyShellCulling = false;
             }
 

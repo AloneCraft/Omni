@@ -3,6 +3,7 @@ using System.Text;
 using Omni.Bake;
 using Omni.Converter;
 using Omni;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -122,16 +123,20 @@ namespace Omni.Editor.Manager
             {
                 string list = DescribeCameras(missing);
                 int choice = EditorUtility.DisplayDialogComplex(
-                    "RadialCamera を追加",
-                    $"{missing.Count} 台のカメラに RadialCamera がありません。追加しますか？\n\n{list}\n\n" +
-                    "「いいえ」を選ぶと、これらのカメラには追加せず Unity レンダリングのままにして、" +
-                    "残りの処理（マテリアル変換・適用等）だけ進めます（比較用途向け）。",
-                    "はい", "キャンセル", "いいえ");
+                    OmniL10n.Tr("Add RadialCamera"),
+                    OmniL10n.Tr(
+                        "{0} camera(s) have no RadialCamera. Add it?\n\n{1}\n\n" +
+                        "Choosing \"No\" leaves these cameras without adding one, keeping them in Unity " +
+                        "rendering, and proceeds only with the remaining steps (material conversion/" +
+                        "application, etc.) (useful for comparison).",
+                        missing.Count, list),
+                    OmniL10n.Tr("Yes"), OmniL10n.Tr("Cancel"), OmniL10n.Tr("No"));
 
                 switch (choice)
                 {
                     case 1: // キャンセル
-                        Debug.Log("[RadialSwitch] カメラ追加がキャンセルされたため、切替を中止しました。");
+                        Debug.Log(OmniL10n.Tr(
+                            "[RadialSwitch] Switch aborted because adding cameras was canceled."));
                         return;
                     case 2: // いいえ：追加せず、比較用にRadialCameraなしのまま残す
                         missing.Clear();
@@ -141,7 +146,7 @@ namespace Omni.Editor.Manager
             }
 
             int undoGroup = Undo.GetCurrentGroup();
-            Undo.SetCurrentGroupName("Omni: Radial レンダリングへ切替");
+            Undo.SetCurrentGroupName(OmniL10n.Tr("Omni: Switch to Radial Rendering"));
 
             OmniCameraScanner.AddRadialCameraComponents(missing);
             OmniCameraScanner.EnableRadialCameraComponents(disabled);
@@ -169,10 +174,11 @@ namespace Omni.Editor.Manager
 
             BakeStaleScenes();
 
-            Debug.Log("[RadialSwitch] Radial レンダリングへ切替: " +
-                $"カメラ追加 {missing.Count}件, 有効化 {disabled.Count}件, " +
-                $"マテリアル生成 {generated}件（失敗 {failed}件）, " +
-                $"適用 Renderer {appliedRenderers}件 / Terrain {appliedTerrains}件");
+            Debug.Log(OmniL10n.Tr(
+                "[RadialSwitch] Switched to Radial rendering: " +
+                "cameras added {0}, enabled {1}, materials generated {2} (failed {3}), " +
+                "applied Renderer {4} / Terrain {5}",
+                missing.Count, disabled.Count, generated, failed, appliedRenderers, appliedTerrains));
         }
 
         /// <summary>
@@ -269,7 +275,8 @@ namespace Omni.Editor.Manager
             if (Application.isPlaying)
             {
                 // Play Mode 中の生成はアセット変更を伴うため行いません（ベイク側と同じ判断）。
-                Debug.Log("[RadialSwitch] Play Mode 中のためシェーダー再生成確認をスキップしました。");
+                Debug.Log(OmniL10n.Tr(
+                    "[RadialSwitch] Skipped the shader regeneration check because Play Mode is active."));
                 return;
             }
 
@@ -285,16 +292,20 @@ namespace Omni.Editor.Manager
             if (stale.Count == 0) return;
 
             var sb = new StringBuilder();
-            sb.AppendLine("以下の生成シェーダーが古い状態です（生成テンプレート側が更新されています）:");
+            sb.AppendLine(OmniL10n.Tr(
+                "The following generated shaders are stale (the generation template has been updated):"));
             foreach ((string sourcePath, string reason) in stale)
                 sb.AppendLine($"  ・{sourcePath}: {reason}");
             sb.AppendLine();
-            sb.Append("再生成しますか？（古いままだと、シーンビューでのクリック選択や" +
-                      "ワープ後の見た目が実装と食い違うことがあります）");
+            sb.Append(OmniL10n.Tr(
+                "Regenerate them? (Leaving them stale can cause click selection in the Scene view or " +
+                "the post-warp appearance to diverge from the implementation.)"));
 
-            if (!EditorUtility.DisplayDialog("シェーダー再生成", sb.ToString(), "再生成する", "スキップ"))
+            if (!EditorUtility.DisplayDialog(
+                    OmniL10n.Tr("Regenerate Shaders"), sb.ToString(),
+                    OmniL10n.Tr("Regenerate"), OmniL10n.Tr("Skip")))
             {
-                Debug.Log("[RadialSwitch] シェーダー再生成をスキップしました。");
+                Debug.Log(OmniL10n.Tr("[RadialSwitch] Skipped shader regeneration."));
                 return;
             }
 
@@ -313,7 +324,8 @@ namespace Omni.Editor.Manager
             }
 
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
-            Debug.Log($"[RadialSwitch] シェーダー再生成: {regenerated}/{stale.Count}件");
+            Debug.Log(OmniL10n.Tr(
+                "[RadialSwitch] Shader regeneration: {0}/{1}", regenerated, stale.Count));
         }
 
         /// <summary>
@@ -337,7 +349,8 @@ namespace Omni.Editor.Manager
                 // RadialBaker.BakeScene 自体も Play Mode 中は何もしないが、ここで先に抜けておく。
                 // Play Mode の変更は終了時に破棄されるためベイクしても無意味な上、ダイアログで
                 // 「ベイクする」を選んでも実際には何も起きない、という混乱を避けるため。
-                Debug.Log("[RadialSwitch] Play Mode 中のためベイク確認をスキップしました。");
+                Debug.Log(OmniL10n.Tr(
+                    "[RadialSwitch] Skipped the bake check because Play Mode is active."));
                 return;
             }
 
@@ -352,21 +365,22 @@ namespace Omni.Editor.Manager
                 Scene scene = cam.gameObject.scene;
                 if (!scene.IsValid() || !seen.Add(scene)) continue;
 
-                if (RadialBaker.IsBakeStale(scene, rc, out string reason))
+                if (RadialBaker.IsBakeStale(scene, rc, out RadialBakeStaleReason _, out string reason))
                     staleScenes.Add((scene, reason));
             }
 
             if (staleScenes.Count == 0) return;
 
             foreach ((Scene scene, string reason) in staleScenes)
-                Debug.Log($"[RadialSwitch] ベイクが必要: {scene.name}: {reason}");
+                Debug.Log(OmniL10n.Tr("[RadialSwitch] Bake needed: {0}: {1}", scene.name, reason));
 
             foreach ((Scene scene, string _) in staleScenes)
             {
                 RadialBakeData data = RadialBaker.BakeScene(scene);
                 Debug.Log(data != null
-                    ? $"[RadialSwitch] ベイク完了: {scene.name}"
-                    : $"[RadialSwitch] ベイク失敗: {scene.name}（有効な RadialCamera が見つかりません）");
+                    ? OmniL10n.Tr("[RadialSwitch] Bake complete: {0}", scene.name)
+                    : OmniL10n.Tr(
+                        "[RadialSwitch] Bake failed: {0} (no valid RadialCamera found)", scene.name));
             }
         }
 
@@ -395,7 +409,7 @@ namespace Omni.Editor.Manager
             }
 
             int undoGroup = Undo.GetCurrentGroup();
-            Undo.SetCurrentGroupName("Omni: Unity レンダリングへ切替");
+            Undo.SetCurrentGroupName(OmniL10n.Tr("Omni: Switch to Unity Rendering"));
 
             OmniCameraScanner.DisableRadialCameraComponents(present);
 
@@ -448,12 +462,16 @@ namespace Omni.Editor.Manager
                 AbortReason = result.AbortReason,
             };
 
-            string passInfo = passes > 1 ? $"（{passes}パスで収束）" : "";
+            string passInfo = passes > 1 ? OmniL10n.Tr(" (converged in {0} passes)", passes) : "";
             if (didNotConverge)
-                passInfo = $"（{MaxPasses}パス経過後も未収束。Renderer {result.Renderers}件がまだ残っています。もう一度実行してください）";
+            {
+                passInfo = OmniL10n.Tr(
+                    " (did not converge after {0} passes. {1} Renderer(s) still remain. Please run again.)",
+                    MaxPasses, result.Renderers);
+            }
 
-            string message = "[RadialSwitch] Unity レンダリングへ切替: " +
-                $"RadialCamera 無効化 {present.Count}件, " +
+            string message = OmniL10n.Tr(
+                "[RadialSwitch] Switched to Unity rendering: RadialCamera disabled {0}, ", present.Count) +
                 RadialSceneMaterialState.Describe(in totalResult) + passInfo;
 
             if (totalResult.Aborted || unresolved.Count > 0 || didNotConverge)
@@ -479,9 +497,9 @@ namespace Omni.Editor.Manager
             }
 
             var sb = new StringBuilder();
-            sb.AppendLine(
-                "[RadialSwitch] プレハブインスタンスのマテリアルスロットが None なのに、" +
-                "プレハブ側は非 None のケースを検出しました。保存前に確認してください:");
+            sb.AppendLine(OmniL10n.Tr(
+                "[RadialSwitch] Detected a case where a prefab instance's material slot is None while " +
+                "the prefab itself is not None. Please check before saving:"));
             foreach (string slot in brokenSlots)
                 sb.AppendLine("  " + slot);
             Debug.LogError(sb.ToString());
@@ -493,7 +511,7 @@ namespace Omni.Editor.Manager
             int shown = 0;
             foreach (Camera c in cameras)
             {
-                if (shown >= 10) { sb.Append($"  … 他 {cameras.Count - shown} 台"); break; }
+                if (shown >= 10) { sb.Append(OmniL10n.Tr("  … {0} more", cameras.Count - shown)); break; }
                 sb.AppendLine("  ・" + c.name);
                 shown++;
             }

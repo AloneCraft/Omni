@@ -4,6 +4,7 @@ using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
+using Omni.Localization;
 using Omni;
 using UnityEditor;
 using UnityEditor.UIElements;
@@ -62,13 +63,13 @@ namespace Omni.Editor.Overlay
         /// （1未満）で、保存値<see cref="OmniEditorSettings.ApproachStepRatio"/>（「何倍にするか」の
         /// 逆数、1を超える）とは<c>ApproachStepRatio = 1.0 / RemainingFraction</c>で変換します。
         /// </summary>
-        private static readonly (string Label, double RemainingFraction)[] ApproachShrinkPresets =
+        private static (string Label, double RemainingFraction)[] ApproachShrinkPresets => new[]
         {
-            ("10%詰める", 0.9),
-            ("20%詰める", 0.8),
-            ("30%詰める（既定）", 0.7),
-            ("50%詰める", 0.5),
-            ("70%詰める", 0.3),
+            (OmniL10n.Tr("Reduce by 10%"), 0.9),
+            (OmniL10n.Tr("Reduce by 20%"), 0.8),
+            (OmniL10n.Tr("Reduce by 30% (default)"), 0.7),
+            (OmniL10n.Tr("Reduce by 50%"), 0.5),
+            (OmniL10n.Tr("Reduce by 70%"), 0.3),
         };
 
         static OmniSettingsOverlay()
@@ -85,7 +86,7 @@ namespace Omni.Editor.Overlay
         {
             if (containerWindow is not SceneView sceneView)
             {
-                return new SelectableLabel("Omni Settings: Scene View is unavailable.");
+                return new SelectableLabel(OmniL10n.Tr("Omni Settings: Scene View is unavailable."));
             }
 
             return CreateContent(sceneView, () => sceneView.Repaint());
@@ -146,29 +147,39 @@ namespace Omni.Editor.Overlay
         /// </summary>
         private static Action BuildRenderPathSection(VisualElement root)
         {
-            var modeField = new EnumField("描画経路", LogicalPhysicalSafety.Mode)
+            var modeField = new EnumField(OmniL10n.Tr("Render Path"), LogicalPhysicalSafety.Mode)
             {
                 name = RenderPathFieldName,
-                tooltip = "Autoは全AABBが実座標圏（物体）内の対象だけ元Rendererを使います。" +
-                    "常にプロキシは実座標圏（物体）内も有限描画プロキシを使います。",
+                tooltip = OmniL10n.Tr(
+                    "Auto uses the original Renderer only for targets whose full AABB is within the " +
+                    "real-space extent (object). Always Proxy uses the bounded-render proxy even " +
+                    "within the real-space extent (object)."),
             };
-            var limitField = new FloatField("実座標圏（物体） (m)")
+            var limitField = new FloatField(OmniL10n.Tr("Real-Space Extent (Object) (m)"))
             {
                 name = PhysicalSafetyLimitFieldName,
                 value = LogicalPhysicalSafety.Limit,
-                tooltip = "MeshアセットBoundsを含む全AABBの±しきい値です。ヒステリシスはありません。\n" +
-                    "対数(Radial)/基準カメラモードのカメラ物理ピボット上限（実座標圏（視点））とは別の値です。",
+                tooltip = OmniL10n.Tr(
+                    "The ± threshold for the full AABB, including the mesh asset bounds. There is no " +
+                    "hysteresis.\n" +
+                    "This is separate from the camera physical pivot limit (real-space extent " +
+                    "(viewpoint)) in logarithmic (Radial)/reference-camera mode."),
             };
-            var disableCullingToggle = new Toggle("カリング全オフ（全表示）")
+            var disableCullingToggle = new Toggle(OmniL10n.Tr("Disable All Culling (Show Everything)"))
             {
                 name = DisableCullingToggleName,
                 value = OmniCullingDebug.DisableCulling,
-                tooltip = "ONでOmni由来のカリングと非表示を全てfail-openへ倒し、すべて表示します。\n" +
-                    "シェルカリング、cullingMatrix、Editor境界、互換性非表示が対象です。\n" +
-                    "有限描画プロキシは維持します（隠す仕組みではなく描く仕組みのため）。\n" +
-                    "セッション限定です。Editorを再起動すると必ずOFFへ戻ります。",
+                tooltip = OmniL10n.Tr(
+                    "When ON, forces all Omni-originated culling and hiding to fail open, showing " +
+                    "everything.\n" +
+                    "This covers shell culling, cullingMatrix, Editor bounds, and compatibility " +
+                    "hiding.\n" +
+                    "The bounded-render proxy is kept (it is a drawing mechanism, not a hiding " +
+                    "mechanism).\n" +
+                    "This is session-only. It always resets to OFF when the Editor restarts."),
             };
-            var disableCullingWarning = new SelectableLabel("カリング全オフ中：本来の見え方ではありません");
+            var disableCullingWarning = new SelectableLabel(
+                OmniL10n.Tr("All culling disabled: this is not the normal appearance"));
             disableCullingWarning.style.color = new Color(1.0f, 0.55f, 0.2f);
             disableCullingWarning.style.whiteSpace = WhiteSpace.Normal;
 
@@ -225,7 +236,7 @@ namespace Omni.Editor.Overlay
         /// </summary>
         private static Action BuildClippingPlanesSection(VisualElement root, OmniViewState state)
         {
-            var header = new SelectableLabel("Clipping Planes（論理）")
+            var header = new SelectableLabel(OmniL10n.Tr("Clipping Planes (Logical)"))
             {
                 tooltip = RadialCameraEditor.k_ClippingPlanes.tooltip,
             };
@@ -288,16 +299,16 @@ namespace Omni.Editor.Overlay
                 {
                     near = referenceDriver.nearClip;
                     far = referenceDriver.farClip;
-                    referenceLabel.text =
-                        $"基準カメラ「{referenceDriver.name}」が供給しています。" +
-                        "編集するにはこのカメラのInspectorを開いてください。";
+                    referenceLabel.text = OmniL10n.Tr(
+                        "Supplied by the reference camera '{0}'. To edit it, open that camera's Inspector.",
+                        referenceDriver.name);
                 }
                 else
                 {
                     near = OmniEditorSettings.instance.RadialLogicalNearClip;
                     far = OmniEditorSettings.instance.RadialLogicalFarClip;
                     referenceLabel.text = readOnly
-                        ? "基準カメラに有効なRadialCameraが見つかりません。"
+                        ? OmniL10n.Tr("No valid RadialCamera was found on the reference camera.")
                         : string.Empty;
                 }
 
@@ -306,8 +317,9 @@ namespace Omni.Editor.Overlay
 
                 if (!readOnly && !LogicalPrecisionValidation.TryGetExactLog2(near, out double _))
                 {
-                    warningLabel.text =
-                        "⚠ Nearが2の冪ではありません。View Scaleの対数計算に丸め誤差が乗ります。";
+                    warningLabel.text = OmniL10n.Tr(
+                        "⚠ Near is not a power of two. Rounding error will enter the View Scale " +
+                        "logarithm calculation.");
                     warningLabel.style.display = DisplayStyle.Flex;
                 }
                 else
@@ -327,90 +339,104 @@ namespace Omni.Editor.Overlay
         private static Action BuildGridSection(
             VisualElement root, OmniSceneOverlayController controller, OmniViewState state)
         {
-            var header = new SelectableLabel("グリッド") { style = { unityFontStyleAndWeight = FontStyle.Bold } };
+            var header = new SelectableLabel(OmniL10n.Tr("Grid"))
+                { style = { unityFontStyleAndWeight = FontStyle.Bold } };
 
-            var gridFollowsCameraToggle = new Toggle("グリッドをカメラ追従")
+            var gridFollowsCameraToggle = new Toggle(OmniL10n.Tr("Grid Follows Camera"))
             {
                 name = GridFollowsCameraToggleName,
                 value = state.GridFollowsCamera,
-                tooltip = "OFFで、格子の3平面を原点(X=0/Y=0/Z=0)に固定します。\n" +
-                    "ONで、3平面をカメラ位置の格子刻みへスナップして追従させます。\n" +
-                    "原点から遠く離れても画面に格子が残ります。"
+                tooltip = OmniL10n.Tr(
+                    "When OFF, the grid's three planes are fixed at the origin (X=0/Y=0/Z=0).\n" +
+                    "When ON, the three planes snap to the camera position's grid step and follow it.\n" +
+                    "The grid stays on screen even far from the origin.")
             };
             int maximumGridScaleExponent = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
-            var gridScaleField = new SliderInt("グリッド基準 (10^n m)", -4, maximumGridScaleExponent)
+            var gridScaleField = new SliderInt(OmniL10n.Tr("Grid Base (10^n m)"), -4, maximumGridScaleExponent)
             {
                 name = GridScaleFieldName,
                 value = Mathf.Clamp(state.GridScaleExponent, -4, maximumGridScaleExponent),
                 showInputField = true,
-                tooltip = "格子1マスの基準サイズを10のnで指定します（下限であって上書きではありません）。\n" +
-                    "ここから画面上の見かけ間隔に応じて10の冪（10/100/1000…倍）で間引きます。"
+                tooltip = OmniL10n.Tr(
+                    "Specifies the base size of one grid cell as 10 to the n (a lower bound, not an " +
+                    "override).\n" +
+                    "From here it is thinned out by powers of 10 (10/100/1000x...) according to the " +
+                    "apparent on-screen spacing.")
             };
-            var gridShowPlaneYZToggle = new Toggle("YZ平面を表示")
+            var gridShowPlaneYZToggle = new Toggle(OmniL10n.Tr("Show YZ Plane"))
             {
                 name = GridShowPlaneYZToggleName,
                 value = state.GridShowPlaneYZ,
-                tooltip = "X=一定の平面（法線がX軸）の格子です。X軸色で描きます。"
+                tooltip = OmniL10n.Tr(
+                    "The grid for the plane where X is constant (normal is the X axis). Drawn in the X-axis color.")
             };
-            var gridShowPlaneXZToggle = new Toggle("XZ平面を表示")
+            var gridShowPlaneXZToggle = new Toggle(OmniL10n.Tr("Show XZ Plane"))
             {
                 name = GridShowPlaneXZToggleName,
                 value = state.GridShowPlaneXZ,
-                tooltip = "Y=一定の平面（法線がY軸）の格子です。Y軸色で描きます。"
+                tooltip = OmniL10n.Tr(
+                    "The grid for the plane where Y is constant (normal is the Y axis). Drawn in the Y-axis color.")
             };
-            var gridShowPlaneXYToggle = new Toggle("XY平面を表示")
+            var gridShowPlaneXYToggle = new Toggle(OmniL10n.Tr("Show XY Plane"))
             {
                 name = GridShowPlaneXYToggleName,
                 value = state.GridShowPlaneXY,
-                tooltip = "Z=一定の平面（法線がZ軸）の格子です。Z軸色で描きます。"
+                tooltip = OmniL10n.Tr(
+                    "The grid for the plane where Z is constant (normal is the Z axis). Drawn in the Z-axis color.")
             };
-            var gridXAxisColorField = new ColorField("YZ平面グリッド色 (X軸)")
+            var gridXAxisColorField = new ColorField(OmniL10n.Tr("YZ Plane Grid Color (X Axis)"))
             {
                 name = GridXAxisColorFieldName,
                 value = state.GridXAxisColor,
                 showEyeDropper = true,
-                tooltip = "YZ平面の格子色です。平面の法線がX軸なのでX軸色を使います。"
+                tooltip = OmniL10n.Tr(
+                    "The grid color for the YZ plane. Its normal is the X axis, so it uses the X-axis color.")
             };
-            var gridYAxisColorField = new ColorField("XZ平面グリッド色 (Y軸)")
+            var gridYAxisColorField = new ColorField(OmniL10n.Tr("XZ Plane Grid Color (Y Axis)"))
             {
                 name = GridYAxisColorFieldName,
                 value = state.GridYAxisColor,
                 showEyeDropper = true,
-                tooltip = "XZ平面の格子色です。平面の法線がY軸なのでY軸色を使います。"
+                tooltip = OmniL10n.Tr(
+                    "The grid color for the XZ plane. Its normal is the Y axis, so it uses the Y-axis color.")
             };
-            var gridZAxisColorField = new ColorField("XY平面グリッド色 (Z軸)")
+            var gridZAxisColorField = new ColorField(OmniL10n.Tr("XY Plane Grid Color (Z Axis)"))
             {
                 name = GridZAxisColorFieldName,
                 value = state.GridZAxisColor,
                 showEyeDropper = true,
-                tooltip = "XY平面の格子色です。平面の法線がZ軸なのでZ軸色を使います。"
+                tooltip = OmniL10n.Tr(
+                    "The grid color for the XY plane. Its normal is the Z axis, so it uses the Z-axis color.")
             };
-            var gridXAxisStrengthField = new Slider("YZ平面グリッド強さ", 0.0f, 1.0f)
+            var gridXAxisStrengthField = new Slider(OmniL10n.Tr("YZ Plane Grid Strength"), 0.0f, 1.0f)
             {
                 name = GridXAxisStrengthFieldName,
                 value = state.GridXAxisStrength,
                 showInputField = true,
-                tooltip = "YZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
+                tooltip = OmniL10n.Tr(
+                    "The opacity of the YZ plane's major lines. Minor lines are this multiplied by the minor-line ratio.")
             };
-            var gridYAxisStrengthField = new Slider("XZ平面グリッド強さ", 0.0f, 1.0f)
+            var gridYAxisStrengthField = new Slider(OmniL10n.Tr("XZ Plane Grid Strength"), 0.0f, 1.0f)
             {
                 name = GridYAxisStrengthFieldName,
                 value = state.GridYAxisStrength,
                 showInputField = true,
-                tooltip = "XZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
+                tooltip = OmniL10n.Tr(
+                    "The opacity of the XZ plane's major lines. Minor lines are this multiplied by the minor-line ratio.")
             };
-            var gridZAxisStrengthField = new Slider("XY平面グリッド強さ", 0.0f, 1.0f)
+            var gridZAxisStrengthField = new Slider(OmniL10n.Tr("XY Plane Grid Strength"), 0.0f, 1.0f)
             {
                 name = GridZAxisStrengthFieldName,
                 value = state.GridZAxisStrength,
                 showInputField = true,
-                tooltip = "XY平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
+                tooltip = OmniL10n.Tr(
+                    "The opacity of the XY plane's major lines. Minor lines are this multiplied by the minor-line ratio.")
             };
             var resetButton = new Button
             {
                 name = GridResetButtonName,
-                text = "グリッドを既定へ戻す",
-                tooltip = "平面の表示・色・強さを全て既定値へ戻します。",
+                text = OmniL10n.Tr("Reset Grid to Defaults"),
+                tooltip = OmniL10n.Tr("Resets the plane visibility, colors, and strengths all to their defaults."),
             };
 
             root.Add(header);
@@ -525,26 +551,28 @@ namespace Omni.Editor.Overlay
         /// </summary>
         private static Action BuildNavigationSection(VisualElement root)
         {
-            var header = new SelectableLabel("Scene View 独自ナビゲーション")
+            var header = new SelectableLabel(OmniL10n.Tr("Scene View Custom Navigation"))
             {
                 style = { unityFontStyleAndWeight = FontStyle.Bold },
             };
             var helpBox = new HelpBox(
-                "自由飛行(RMB+WASD)の速度は完全手動です。距離や対象には依存しません。" +
-                "ホイール単独は選択中の対象（無選択ならpivot）へ、表面までの残り距離に" +
-                "比例して接近・後退します。",
+                OmniL10n.Tr(
+                    "Free flight (RMB+WASD) speed is fully manual. It does not depend on distance or " +
+                    "target. The wheel alone approaches/retreats from the selected target (or pivot if " +
+                    "nothing is selected), proportional to the remaining distance to its surface."),
                 HelpBoxMessageType.Info);
 
-            var flightSpeedBaseField = new DoubleField("基準速度")
+            var flightSpeedBaseField = new DoubleField(OmniL10n.Tr("Base Speed"))
             {
                 name = FlightSpeedBaseFieldName,
-                tooltip = "速度段0のときの自由飛行速度です (m/s)。",
+                tooltip = OmniL10n.Tr("The free-flight speed at speed step 0 (m/s)."),
                 isDelayed = true,
             };
-            var flightSpeedStepRatioField = new DoubleField("飛行速度の段比率")
+            var flightSpeedStepRatioField = new DoubleField(OmniL10n.Tr("Flight Speed Step Ratio"))
             {
                 name = FlightSpeedStepRatioFieldName,
-                tooltip = "RMB+ホイール1段あたりの倍率です。段数に上限はありません。",
+                tooltip = OmniL10n.Tr(
+                    "The multiplier per step of RMB+wheel. There is no limit to the number of steps."),
                 isDelayed = true,
             };
             var approachShrinkLabels = new List<string>(ApproachShrinkPresets.Length);
@@ -553,26 +581,32 @@ namespace Omni.Editor.Overlay
                 approachShrinkLabels.Add(ApproachShrinkPresets[i].Label);
             }
 
-            var approachShrinkField = new DropdownField("接近の縮小率", approachShrinkLabels, 0)
+            var approachShrinkField = new DropdownField(OmniL10n.Tr("Approach Shrink Ratio"), approachShrinkLabels, 0)
             {
                 name = ApproachShrinkFieldName,
-                tooltip = "ホイール1ノッチで残り距離が縮む先の割合です。既定は30%詰める（70%残る）。",
+                tooltip = OmniL10n.Tr(
+                    "The fraction the remaining distance shrinks to per wheel notch. The default is " +
+                    "reduce by 30% (70% remains)."),
             };
-            var scrollThresholdField = new DoubleField("ホイール感度")
+            var scrollThresholdField = new DoubleField(OmniL10n.Tr("Wheel Sensitivity"))
             {
                 name = NavigationScrollStepThresholdFieldName,
-                tooltip = "ホイールのdelta.yがこの値を跨ぐたびに1段進みます。",
+                tooltip = OmniL10n.Tr(
+                    "Advances one step each time the wheel's delta.y crosses this value."),
                 isDelayed = true,
             };
             var trackballOrbitToggle = new Toggle("Trackball Orbit")
             {
                 name = TrackballOrbitToggleName,
-                tooltip = "Alt+左ドラッグをBlender風の完全Trackball Orbitで処理します。",
+                tooltip = OmniL10n.Tr(
+                    "Handles Alt+left-drag as a full Blender-style Trackball Orbit."),
             };
-            var scrollMaxPerEventField = new IntegerField("1回で進む段数の上限")
+            var scrollMaxPerEventField = new IntegerField(OmniL10n.Tr("Max Steps Per Event"))
             {
                 name = NavigationScrollStepMaxPerEventFieldName,
-                tooltip = "ホイールの高速スピンで1フレームに桁違いの段数が進むのを防ぎます。",
+                tooltip = OmniL10n.Tr(
+                    "Prevents a wildly disproportionate number of steps from advancing in a single " +
+                    "frame during a fast wheel spin."),
                 isDelayed = true,
             };
 

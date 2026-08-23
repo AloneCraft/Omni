@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Omni.Editor.Diagnostics;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -16,9 +17,15 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class OmniInvariantMonitorTests
     {
+        private string m_PreviousLocale;
+
         [SetUp]
         public void SetUp()
         {
+            // Detailの文言はTr()経由でロケール依存になったため、実行環境のEditor言語に
+            // 関わらず結果が安定するよう、テスト中は明示的に英語へ固定します。
+            m_PreviousLocale = OmniL10n.CurrentLocale;
+            OmniL10n.SetLocale("en");
             OmniInvariantMonitor.Clear();
         }
 
@@ -27,6 +34,7 @@ namespace Omni.Editor.Manager.Tests
         {
             // 記録は静的なので、次のテストへ持ち越さないよう必ず消します。
             OmniInvariantMonitor.Clear();
+            OmniL10n.SetLocale(m_PreviousLocale);
         }
 
         [Test]
@@ -187,7 +195,7 @@ namespace Omni.Editor.Manager.Tests
                     new double3(1.0e6, 0.0, 0.0), Vector3.zero);
 
                 Assert.That(result.Ok, Is.False);
-                Assert.That(result.Detail, Does.Contain("ズレています"));
+                Assert.That(result.Detail, Does.Contain("off by"));
             }
         }
 
@@ -207,7 +215,7 @@ namespace Omni.Editor.Manager.Tests
                     OmniInvariantMonitor.EvaluateCameraDistanceValue(9.9e8f, 250000.0);
 
                 Assert.That(result.Ok, Is.False);
-                Assert.That(result.Detail, Does.Contain("上限を超えています"));
+                Assert.That(result.Detail, Does.Contain("exceeds the limit"));
             }
             {
                 //非有限も破れとして検出することのテスト

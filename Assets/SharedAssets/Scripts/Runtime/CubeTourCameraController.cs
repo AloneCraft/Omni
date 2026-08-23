@@ -1,5 +1,6 @@
 using Omni;
 using Omni.Core;
+using Omni.Localization;
 using Unity.Cinemachine;
 using Unity.Mathematics;
 using UnityEngine;
@@ -157,8 +158,10 @@ public sealed class CubeTourCameraController : MonoBehaviour
             {
                 m_MissingTargetWarned = true;
                 Debug.LogWarning(
-                    $"[CubeTourCameraController] '{name}' のTargetsに破棄済みの参照が含まれています。" +
-                    "m_TargetsRootによる名前解決でも見つからないため、Inspectorで再設定してください。",
+                    OmniL10n.Tr(
+                        "[CubeTourCameraController] '{0}''s Targets contain a destroyed reference. It " +
+                        "could not be found via name resolution through m_TargetsRoot either, so please " +
+                        "reconfigure it in the Inspector.", name),
                     this);
             }
             return;

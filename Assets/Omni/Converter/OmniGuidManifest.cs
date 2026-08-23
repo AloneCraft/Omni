@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -88,7 +89,7 @@ namespace Omni.Converter
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[OmniGuidManifest] マニフェスト読込に失敗しました。空として扱います: {ex.Message}");
+                Debug.LogWarning(OmniL10n.Tr("[OmniGuidManifest] Failed to load the manifest. Treating it as empty: {0}", ex.Message));
             }
         }
 

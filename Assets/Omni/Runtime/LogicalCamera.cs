@@ -1,6 +1,7 @@
 using System;
 using Omni.Core;
 using Omni;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -204,9 +205,9 @@ namespace Omni
                     {
                         bool addCamera = UnityEditor.EditorUtility.DisplayDialog(
                             "LogicalCamera",
-                            "Cameraコンポーネントが必要です。\nCameraを追加しますか？",
-                            "OK（追加する）",
-                            "キャンセル");
+                            OmniL10n.Tr("A Camera component is required.\nAdd a Camera?"),
+                            OmniL10n.Tr("OK (Add)"),
+                            OmniL10n.Tr("Cancel"));
                         if (this != null)
                         {
                             if (addCamera)

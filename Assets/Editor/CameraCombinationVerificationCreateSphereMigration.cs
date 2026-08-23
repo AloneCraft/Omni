@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Omni;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -17,7 +18,7 @@ using UnityEngine.SceneManagement;
 public static class CameraCombinationVerificationCreateSphereMigration
 {
     internal const string TargetScenePath = "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
-    private const string MenuPath = "Omni/Migration/CameraCombinationVerification/CreateSphereを具体生成器へ置換";
+    private const string MenuPath = "Omni/Migration/CameraCombinationVerification/Replace CreateShpere with Concrete Generator";
     private const string LegacyCreateShpereGuid = "b738487b18aa0ec4a83792f12de38ffe";
 
     [MenuItem(MenuPath + " %#m")]
@@ -26,12 +27,12 @@ public static class CameraCombinationVerificationCreateSphereMigration
         Scene scene = SceneManager.GetActiveScene();
         if (!string.Equals(scene.path, TargetScenePath, StringComparison.Ordinal))
         {
-            Debug.LogError($"{MenuPath}: {TargetScenePath} を開いてから実行してください。");
+            Debug.LogError(OmniL10n.Tr("{0}: Open {1} before running this.", MenuPath, TargetScenePath));
             return;
         }
 
         int migrated = MigrateScene(scene, true);
-        Debug.Log($"{MenuPath}: {migrated}個のCreateShpereを具体生成器へ置換しました。");
+        Debug.Log(OmniL10n.Tr("{0}: Replaced {1} CreateShpere(s) with concrete generators.", MenuPath, migrated));
     }
 
     [MenuItem(MenuPath, true)]
@@ -47,14 +48,14 @@ public static class CameraCombinationVerificationCreateSphereMigration
     {
         if (!scene.IsValid() || !scene.isLoaded)
         {
-            throw new ArgumentException("ロード済みの有効なSceneを指定してください。", nameof(scene));
+            throw new ArgumentException(OmniL10n.Tr("Specify a valid, loaded Scene."), nameof(scene));
         }
 
         CreateShpere[] legacyGenerators = scene.GetRootGameObjects()
             .SelectMany(root => root.GetComponentsInChildren<CreateShpere>(true))
             .ToArray();
 
-        Undo.SetCurrentGroupName("CreateSphereを具体生成器へ置換");
+        Undo.SetCurrentGroupName(OmniL10n.Tr("Replace CreateSphere with Concrete Generator"));
         int undoGroup = Undo.GetCurrentGroup();
         int migrated = 0;
         try
@@ -162,7 +163,7 @@ public static class CameraCombinationVerificationCreateSphereMigration
 
         if (legacy != null)
         {
-            Undo.RecordObject(legacy, "旧CreateShpereを停止");
+            Undo.RecordObject(legacy, OmniL10n.Tr("Disable Legacy CreateShpere"));
             legacy.enabled = false;
         }
 
@@ -182,14 +183,15 @@ public static class CameraCombinationVerificationCreateSphereMigration
         {
             if (legacy != null)
             {
-                Undo.RecordObject(legacy, "旧CreateShpereを復帰");
+                Undo.RecordObject(legacy, OmniL10n.Tr("Restore Legacy CreateShpere"));
                 legacy.enabled = true;
             }
 
             Debug.LogError(
-                $"{root.name}: 具体生成器への置換検証に失敗しました。" +
-                $" expectedCount={count}, actualCount={root.transform.childCount}, " +
-                $"logical={isLogical}, concrete={concrete.GetType().Name}, settingsApplied={settingsApplied}",
+                OmniL10n.Tr(
+                    "{0}: Verification of the replacement with a concrete generator failed." +
+                    " expectedCount={1}, actualCount={2}, logical={3}, concrete={4}, settingsApplied={5}",
+                    root.name, count, root.transform.childCount, isLogical, concrete.GetType().Name, settingsApplied),
                 root);
             return false;
         }
@@ -203,7 +205,7 @@ public static class CameraCombinationVerificationCreateSphereMigration
             // シーン内の旧CreateShpereレコードで特定した1要素だけを除去します。
             // null判定で他コンポーネントを推測することはしません。
             int removedMissingScripts = RemoveLegacyComponentReference(root);
-            Debug.Log($"{root.name}: Missing CreateShpereスロットを{removedMissingScripts}個除去しました。", root);
+            Debug.Log(OmniL10n.Tr("{0}: Removed {1} Missing CreateShpere slot(s).", root.name, removedMissingScripts), root);
         }
 
         EditorUtility.SetDirty(root);
@@ -230,7 +232,7 @@ public static class CameraCombinationVerificationCreateSphereMigration
             return 0;
         }
 
-        Undo.RegisterCompleteObjectUndo(root, "Missing CreateShpereを除去");
+        Undo.RegisterCompleteObjectUndo(root, OmniL10n.Tr("Remove Missing CreateShpere"));
         int sizeBeforeDelete = components.arraySize;
         components.DeleteArrayElementAtIndex(settings.ComponentIndex);
         if (components.arraySize == sizeBeforeDelete)
@@ -253,7 +255,7 @@ public static class CameraCombinationVerificationCreateSphereMigration
             return false;
         }
 
-        Undo.RecordObject(concrete, "CreateSphere設定を移行");
+        Undo.RecordObject(concrete, OmniL10n.Tr("Migrate CreateSphere Settings"));
         concrete.enabled = false;
         materialProperty.objectReferenceValue = material;
         countProperty.intValue = count;
@@ -417,12 +419,12 @@ internal static class CameraCombinationVerificationCreateSphereMigrationBootstra
         string error = AssetDatabase.MoveAsset(oldPath, newPath);
         if (!string.IsNullOrEmpty(error))
         {
-            Debug.LogError($"CreateShpere互換スクリプトの移動に失敗しました: {error}");
+            Debug.LogError(OmniL10n.Tr("Failed to move the CreateShpere compatibility script: {0}", error));
             return false;
         }
 
         AssetDatabase.SaveAssets();
-        Debug.Log("CreateShpere互換スクリプトをGUIDを保持したままCreateShpere.csへ移動しました。");
+        Debug.Log(OmniL10n.Tr("Moved the CreateShpere compatibility script to CreateShpere.cs while keeping its GUID."));
         return true;
     }
 
@@ -438,7 +440,7 @@ internal static class CameraCombinationVerificationCreateSphereMigrationBootstra
         int migrated = CameraCombinationVerificationCreateSphereMigration.MigrateScene(scene, true);
         if (migrated > 0)
         {
-            Debug.Log($"CameraCombinationVerification: {migrated}個のCreateShpereを具体生成器へ移行しました。");
+            Debug.Log(OmniL10n.Tr("CameraCombinationVerification: Migrated {0} CreateShpere(s) to concrete generators.", migrated));
         }
     }
 }
