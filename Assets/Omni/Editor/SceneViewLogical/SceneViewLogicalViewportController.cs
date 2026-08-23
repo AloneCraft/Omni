@@ -1121,7 +1121,16 @@ namespace Omni.Editor.SceneViewLogical
 
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
 
-            RefreshRadialSelectionGuards();
+            // MouseDown等のサブイベントのたびにTools.hiddenを再アサートすると、Unity内部の
+            // シーンビューのクリック解決（ピッキング）と競合し、選択中の対象とは別の対象を
+            // クリックしても選択が切り替わらなくなる（実機で確認済みの不具合）。選択変更自体は
+            // Selection.selectionChangedの専用購読が即座に拾うため、ここはLayoutだけに絞っても
+            // 反応の遅れは生じない。
+            if (Event.current == null || Event.current.type == EventType.Layout)
+            {
+                RefreshRadialSelectionGuards();
+            }
+
             SyncClippingPlanes(sceneView, viewState);
             // 仮想Scene View中は、通常／Radialを問わずグローバルOriginを動かさない。
             // OriginFocusがグローバルリベースすると、論理ピボットと表示対象の基準が

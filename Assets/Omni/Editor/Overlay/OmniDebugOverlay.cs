@@ -33,6 +33,14 @@ namespace Omni.Editor.Overlay
             root.style.paddingBottom=4.0f;
             root.style.paddingLeft=4.0f;
 
+            // 選択対象の詳細（BuildSelectedReason）は未選択時1行から選択時最大7行まで伸び、
+            // 高さ制限が無いとパネル全体がScene Viewの3Dビューを覆うまで拡張してしまう。
+            // Overlayの矩形はマウスイベントを消費するため、覆われた範囲は3Dピッキングに
+            // クリックが届かなくなる（実機で確認済みの不具合）。ScrollViewでラップし、
+            // どれだけ内容が増えてもパネルの高さを一定以下に抑える。
+            var scrollView=new ScrollView(ScrollViewMode.Vertical){ style={ maxHeight=420.0f } };
+            root.Add(scrollView);
+
             var selectedLabel=new Label();
             var countLabel=new Label();
             var rangeLabel=new Label();
@@ -58,16 +66,16 @@ namespace Omni.Editor.Overlay
             unsupportedLabel.style.whiteSpace=WhiteSpace.Normal;
             invariantLabel.style.whiteSpace=WhiteSpace.Normal;
 
-            root.Add(selectedLabel);
-            root.Add(countLabel);
-            root.Add(rangeLabel);
-            root.Add(warpModeLabel);
-            root.Add(eyeOverrideLabel);
-            root.Add(invariantLabel);
-            root.Add(invariantClearButton);
-            root.Add(breakdownLabel);
-            root.Add(unsupportedLabel);
-            root.Add(materialLabel);
+            scrollView.Add(selectedLabel);
+            scrollView.Add(countLabel);
+            scrollView.Add(rangeLabel);
+            scrollView.Add(warpModeLabel);
+            scrollView.Add(eyeOverrideLabel);
+            scrollView.Add(invariantLabel);
+            scrollView.Add(invariantClearButton);
+            scrollView.Add(breakdownLabel);
+            scrollView.Add(unsupportedLabel);
+            scrollView.Add(materialLabel);
 
             void Refresh()
             {
