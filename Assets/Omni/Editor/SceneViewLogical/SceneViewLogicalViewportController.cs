@@ -2298,6 +2298,26 @@ namespace Omni.Editor.SceneViewLogical
         /// には依存しないため、巨大な論理スケールでも精度が崩れません。
         /// 同一対象へのFキー連打だけ遠距離・近距離を交互に切り替えます。
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>要求した距離が<c>cameraDistance</c>の安全上限を超える場合、超過分を
+        /// <see cref="ViewportState.LogicalPivot"/>へ逃がします。</b>
+        /// <see cref="ClampCameraDistance"/>が毎フレーム<c>cameraDistance</c>を
+        /// <see cref="ResolveCameraPivotFloatLimit"/>×<see cref="CameraDistanceLimitRatio"/>
+        /// （既定250,000m）へ強制的に縮めるため、それを超える<c>newSize</c>をそのまま
+        /// <see cref="SceneView.LookAt(Vector3, Quaternion, float, bool, bool)"/>へ渡すと、
+        /// クランプ後の距離が対象の半径を下回り<b>カメラが対象の内部へめり込みます</b>
+        /// （実機で確認済み。半径262,144mの球で「表面まで-12.1km」＝262,144-250,000と一致）。
+        /// </para>
+        /// <para>
+        /// Unityのカメラモデル<c>eye = pivot - rotation*forward*cameraDistance</c>により、
+        /// <c>cameraDistance</c>を安全上限に抑えても<c>pivot</c>側へ超過分を乗せれば
+        /// <b>目の実際の位置＝画面上の見え方は変わりません</b>。内部表現だけが
+        /// float32の安全域（<c>cameraDistance</c>）と固定小数点（<c>LogicalPivot</c>）へ
+        /// 分離されます。<see cref="Omni.Editor.SceneViewNavigation.OmniApproachDriver"/>の
+        /// ホイール接近が既に確立している手法をそのまま流用しています。
+        /// </para>
+        /// </remarks>
         private static bool FrameLogicalTransform(
             SceneView sceneView, ViewportState state, GameObject selected, float diameter)
         {
@@ -2309,7 +2329,51 @@ namespace Omni.Editor.SceneViewLogical
             bool sameTarget = state.LastFramedTarget == selected;
             bool useNear = sameTarget && !state.NearFrameApplied;
             float radius = diameter * 0.5f;
-            float newSize = radius * (useNear ? NearFrameMargin : FarFrameMargin);
+            float margin = FarFrameMargin;
+            if (useNear)
+            {
+                margin = NearFrameMargin;
+            }
+
+            float desiredSize = radius * margin;
+            float newSize = desiredSize;
+
+            double oldCameraDistance = sceneView.cameraDistance;
+            float oldSize = sceneView.size;
+            if (double.IsFinite(oldCameraDistance) && oldCameraDistance > 0.0 &&
+                float.IsFinite(oldSize) && oldSize > 0f)
+            {
+                // sizeとcameraDistanceはfovだけで決まる線形関係なので、現在の比から
+                // desiredSizeが要求する実距離を逆算できる（cameraDistanceは読み取り専用の
+                // 導出値で、直接は書けないため）。
+                double unitsPerSize = oldCameraDistance / oldSize;
+                double desiredTotalDistance = desiredSize * unitsPerSize;
+                double safeCeiling =
+                    ResolveCameraPivotFloatLimit(sceneView) * CameraDistanceLimitRatio;
+
+                OmniNavigationMath.ResolveCappedApproachDistance(
+                    desiredTotalDistance, safeCeiling,
+                    out double cappedTotalDistance, out double pivotExcess);
+
+                var cappedSize = (float)(cappedTotalDistance / unitsPerSize);
+                if (float.IsFinite(cappedSize) && cappedSize > 0f)
+                {
+                    newSize = cappedSize;
+                    if (pivotExcess > 0.0)
+                    {
+                        Vector3 viewBackward = sceneView.rotation * Vector3.back;
+                        var offset = new double3(
+                            (double)viewBackward.x * pivotExcess,
+                            (double)viewBackward.y * pivotExcess,
+                            (double)viewBackward.z * pivotExcess);
+                        if (TryAddLogicalDelta(
+                                state.LogicalPivot, offset, out LogicalPosition3 offsetPivot))
+                        {
+                            state.LogicalPivot = offsetPivot;
+                        }
+                    }
+                }
+            }
 
             sceneView.LookAt(Vector3.zero, sceneView.rotation, newSize, sceneView.orthographic, false);
 

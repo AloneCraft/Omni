@@ -442,5 +442,88 @@ namespace Omni.Editor.Manager.Tests
                 "通常距離ではpivotを押し出してはいけません（オービット中心が対象からずれます）。");
             Assert.That(cappedTotalDistance, Is.EqualTo(newTotalDistance).Within(1e-12));
         }
+
+        /// <summary>
+        /// Hierarchyダブルクリック・Fキーのフレーミング
+        /// （<c>SceneViewLogicalViewportController.FrameLogicalTransform</c>）が、
+        /// 巨大な対象で<c>cameraDistance</c>の安全上限を超える距離を要求したときの合成を
+        /// 検証します。
+        /// </summary>
+        /// <remarks>
+        /// <c>FrameLogicalTransform</c>自体は<c>ViewportState</c>（privateな入れ子クラス）を
+        /// 引数に取るためテストから直接呼べず、またヘッドレスなEditModeでは
+        /// <c>UsesVirtualViewport</c>がfalseになり安全上限が実機（250,000m）と異なるため、
+        /// ライブなSceneViewを使う統合テストは成立しません（本セッションで実測済み）。
+        /// ここでは駆動側と同じ順序で純関数を合成し、実機の報告値をそのまま入力します。
+        /// </remarks>
+        [Test]
+        public void FrameCeilingComposition_MatchesReportedHugeSphereCase()
+        {
+            // 実機の報告値: 直径524,288m（半径262,144m）の球をHierarchyでダブルクリックすると
+            // 「表面まで -12.1 km」＝カメラが対象の内部へめり込んでいた。
+            const double radius = 262144.0;
+            const double farFrameMargin = 1.2;
+            const double safeCeiling = 250000.0;
+
+            // FrameLogicalTransformはsize基準で計算するが、size:cameraDistanceは
+            // fovだけで決まる線形関係なので、比が1のケースで代表させる。
+            double desiredTotalDistance = radius * farFrameMargin;
+
+            OmniNavigationMath.ResolveCappedApproachDistance(
+                desiredTotalDistance, safeCeiling,
+                out double cappedTotalDistance, out double pivotExcess);
+
+            {
+                //修正前は、この要求距離がそのままLookAtへ渡り、直後にClampCameraDistanceが
+                //250,000mへ潰していた。その結果cameraDistanceが半径を下回り内部へめり込む
+                Assert.That(desiredTotalDistance, Is.GreaterThan(safeCeiling));
+                Assert.That(safeCeiling, Is.LessThan(radius),
+                    "この対象では、上限まで潰されたcameraDistanceが半径を下回る（＝めり込む）。");
+            }
+            {
+                //安全上限で切り分けられ、cameraDistanceは上限ちょうどに収まること
+                Assert.That(cappedTotalDistance, Is.EqualTo(safeCeiling).Within(1e-9));
+            }
+            {
+                //超過分はLogicalPivot（固定小数点）へ逃がされ、合計は望んだ距離と厳密に一致する。
+                //＝目の実際の位置は変わらず、画面上の見え方は意図どおりのまま
+                Assert.That(pivotExcess, Is.EqualTo(desiredTotalDistance - safeCeiling).Within(1e-9));
+                Assert.That(
+                    cappedTotalDistance + pivotExcess,
+                    Is.EqualTo(desiredTotalDistance).Within(1e-9),
+                    "cameraDistance分とpivot押し出し分の合計が、望んだ合計距離と一致していません。");
+            }
+            {
+                //押し出し後の実効距離が半径を上回る＝対象の外側に居ること（本不具合の解消そのもの）
+                Assert.That(
+                    cappedTotalDistance + pivotExcess, Is.GreaterThan(radius),
+                    "実効距離が半径以下のままです（対象の内部にめり込んでいます）。");
+            }
+        }
+
+        /// <summary>
+        /// 半径が安全上限を下回る通常の対象では、フレーミングが従来どおり
+        /// pivotを押し出さないことを確認します（今回の修正が「必要なときしか効かない」ことの回帰）。
+        /// </summary>
+        [Test]
+        public void FrameCeilingComposition_SmallSphereIsUnaffected()
+        {
+            // 1つ手前の球: 直径262,144m（半径131,072m）。報告でも正しくフレーミングできていた。
+            const double radius = 131072.0;
+            const double farFrameMargin = 1.2;
+            const double safeCeiling = 250000.0;
+
+            double desiredTotalDistance = radius * farFrameMargin;
+
+            OmniNavigationMath.ResolveCappedApproachDistance(
+                desiredTotalDistance, safeCeiling,
+                out double cappedTotalDistance, out double pivotExcess);
+
+            Assert.That(desiredTotalDistance, Is.LessThan(safeCeiling),
+                "この対象では要求距離が安全上限を超えないため、切り分けは起きてはいけません。");
+            Assert.That(pivotExcess, Is.EqualTo(0.0),
+                "上限内ではpivotを押し出してはいけません（オービット中心が対象からずれます）。");
+            Assert.That(cappedTotalDistance, Is.EqualTo(desiredTotalDistance).Within(1e-12));
+        }
     }
 }
