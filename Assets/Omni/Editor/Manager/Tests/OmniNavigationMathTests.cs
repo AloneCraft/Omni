@@ -180,10 +180,52 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(newDistance, Is.GreaterThan(1.0e6));
             }
             {
-                //残り距離が0または負でも、下限へ丸められ符号が破綻しないことのテスト
-                //（下限に達している状態でさらに寄ろうとしても、結果は下限未満にはならない）
+                //内側（currentDistance<=0）で近づく方向(steps>=0)は無効になることのテスト
+                //（これ以上近づく先が無いため。対象の内部へ自由飛行で貫通したときに、
+                //ホイールがどちらへ回しても反応しなくなっていた実機不具合の直接の回帰）
                 bool ok = OmniNavigationMath.TryResolveApproachDistance(
-                    -5.0, 1, 1.0 / 0.7, 1e-6, out double newDistance);
+                    -5.0, 1, 1.0 / 0.7, 1e-6, out double _);
+
+                Assert.That(ok, Is.False);
+            }
+            {
+                //内側で後退方向(steps<0)は、めり込み深さを外側と同じ比率で縮めることのテスト
+                bool ok = OmniNavigationMath.TryResolveApproachDistance(
+                    -100.0, -1, 1.0 / 0.7, 1e-6, out double newDistance);
+
+                Assert.That(ok, Is.True);
+                //depth=100が1ノッチで70(=30%縮む)になり、まだ内側なので符号は負のまま
+                Assert.That(newDistance, Is.EqualTo(-70.0).Within(1e-9));
+            }
+            {
+                //内側から後退を繰り返すと、めり込み深さがminimumを下回った時点で
+                //表面を通過したとみなし外側(+minimum)へ切り替わることのテスト
+                //（実機で報告された「274kmめり込んだ状態」と同程度の桁の回帰）
+                double distance = -274000.0;
+                bool crossedToOutside = false;
+                for (int i = 0; i < 200 && !crossedToOutside; i++)
+                {
+                    bool ok = OmniNavigationMath.TryResolveApproachDistance(
+                        distance, -1, 1.0 / 0.7, 1e-6, out double next);
+                    Assert.That(ok, Is.True);
+
+                    //後退を繰り返すほど、中心からの距離(=distance+radius相当)は
+                    //単調に増える、すなわちnextはdistanceより大きい(0に近い、または正)
+                    Assert.That(next, Is.GreaterThan(distance));
+
+                    distance = next;
+                    crossedToOutside = distance > 0.0;
+                }
+
+                Assert.That(crossedToOutside, Is.True,
+                    "既定の後退ノッチ数の範囲内で表面の外側へ抜け出せませんでした。");
+                Assert.That(distance, Is.EqualTo(1e-6).Within(1e-12));
+            }
+            {
+                //境界値: ちょうど表面(currentDistance=0)から後退すると、
+                //即座に外側(+minimum)へ切り替わることのテスト
+                bool ok = OmniNavigationMath.TryResolveApproachDistance(
+                    0.0, -1, 1.0 / 0.7, 1e-6, out double newDistance);
 
                 Assert.That(ok, Is.True);
                 Assert.That(newDistance, Is.EqualTo(1e-6).Within(1e-12));
@@ -205,6 +247,200 @@ namespace Omni.Editor.Manager.Tests
 
                 Assert.That(ok, Is.False);
             }
+        }
+
+        [Test]
+        public void ResolveCappedApproachDistance()
+        {
+            {
+                //上限以下ならそのまま通り、超過分は0であることのテスト
+                OmniNavigationMath.ResolveCappedApproachDistance(
+                    100.0, 250000.0, out double cappedTotalDistance, out double pivotExcess);
+
+                Assert.That(cappedTotalDistance, Is.EqualTo(100.0).Within(1e-9));
+                Assert.That(pivotExcess, Is.EqualTo(0.0));
+            }
+            {
+                //上限ちょうどでも超過分は0であることのテスト（境界値、上限自体は許容する）
+                OmniNavigationMath.ResolveCappedApproachDistance(
+                    250000.0, 250000.0, out double cappedTotalDistance, out double pivotExcess);
+
+                Assert.That(cappedTotalDistance, Is.EqualTo(250000.0).Within(1e-9));
+                Assert.That(pivotExcess, Is.EqualTo(0.0));
+            }
+            {
+                //上限を超えると、cameraDistance側は上限で頭打ちになり、
+                //超過分が正しく分離されることのテスト
+                //（実機で報告された「実距離250,000mで後退が効かない」の直接の回帰）
+                OmniNavigationMath.ResolveCappedApproachDistance(
+                    369215.5, 250000.0, out double cappedTotalDistance, out double pivotExcess);
+
+                Assert.That(cappedTotalDistance, Is.EqualTo(250000.0).Within(1e-9));
+                Assert.That(pivotExcess, Is.EqualTo(119215.5).Within(1e-6));
+            }
+            {
+                //非有限・非正な入力では超過分を0に据え置き、安全側に倒れることのテスト
+                OmniNavigationMath.ResolveCappedApproachDistance(
+                    double.NaN, 250000.0, out double cappedTotalDistance1, out double pivotExcess1);
+                OmniNavigationMath.ResolveCappedApproachDistance(
+                    100.0, -1.0, out double cappedTotalDistance2, out double pivotExcess2);
+                OmniNavigationMath.ResolveCappedApproachDistance(
+                    -100.0, 250000.0, out double cappedTotalDistance3, out double pivotExcess3);
+
+                Assert.That(pivotExcess1, Is.EqualTo(0.0));
+                Assert.That(pivotExcess2, Is.EqualTo(0.0));
+                Assert.That(pivotExcess3, Is.EqualTo(0.0));
+                Assert.That(double.IsNaN(cappedTotalDistance1), Is.True);
+                Assert.That(cappedTotalDistance2, Is.EqualTo(100.0));
+                Assert.That(cappedTotalDistance3, Is.EqualTo(-100.0));
+            }
+        }
+
+        [Test]
+        public void ResolveCameraDistancePrecisionCeiling()
+        {
+            {
+                //実機で報告されたケース（半径131,072mの球の表面1.07mm、1ノッチ0.46mm）で、
+                //上限が現在のcameraDistance(131,072m)を大きく下回ることのテスト。
+                //これが効かないと移動量がfloat32のulp(15.6mm)に飲まれてホイールが効かなくなる。
+                double ceiling = OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(0.00046);
+
+                Assert.That(ceiling, Is.LessThan(131072.0));
+                Assert.That(ceiling, Is.GreaterThan(0.0));
+            }
+            {
+                //通常の対象・通常距離（10m先から1ノッチ4.3m）では上限が十分大きく、
+                //実質無制限（＝従来と同じ経路）になることのテスト
+                double ceiling = OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(4.286);
+
+                Assert.That(ceiling, Is.GreaterThan(100000.0));
+            }
+            {
+                //返す上限のulpが、移動量に対して確実に細かいことのテスト（この関数の存在理由）
+                double step = 0.00046;
+                double ceiling = OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(step);
+                double ulpAtCeiling = ceiling / 8388608.0;
+
+                Assert.That(ulpAtCeiling * OmniNavigationMath.PrecisionStepUlpMargin,
+                    Is.EqualTo(step).Within(step * 1e-9),
+                    "上限におけるulpが、移動量のPrecisionStepUlpMargin分の1になっていません。");
+                Assert.That(ulpAtCeiling, Is.LessThan(step));
+            }
+            {
+                //移動量が0または非有限なら上限なし(PositiveInfinity)を返すことのテスト
+                Assert.That(
+                    OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(0.0),
+                    Is.EqualTo(double.PositiveInfinity));
+                Assert.That(
+                    OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(double.NaN),
+                    Is.EqualTo(double.PositiveInfinity));
+                Assert.That(
+                    OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(-1.0),
+                    Is.EqualTo(double.PositiveInfinity));
+            }
+        }
+
+        /// <summary>
+        /// <c>OmniApproachDriver.ApplyApproachStep</c>が行う「安全上限と精度上限の合成」を、
+        /// 実機で報告された数値でそのまま再現します。
+        /// </summary>
+        /// <remarks>
+        /// ライブなScene Viewを使う統合テストではこの状況を作れません
+        /// （ヘッドレスなEditModeでは<c>camera.transform.position</c>が実描画サイクル抜きには
+        /// 更新されず、目がpivotの位置に留まるため、「表面すれすれ」を再現できない。
+        /// 本セッションで確認済みの制約）。ここでは駆動側と同じ順序で2つの純関数を合成し、
+        /// 判断そのものを検証します。
+        /// </remarks>
+        [Test]
+        public void ApproachCeilingComposition_MatchesReportedHugeSurfaceCase()
+        {
+            // 実機の報告値: 半径131,072mの球の表面から1.07mm。
+            const double radius = 131072.0;
+            const double currentSurfaceDistance = 0.00107;
+            const double ratio = 1.0 / 0.7;
+            const double minimum = 1e-6;
+
+            // 自己中心(Radial)モードの安全上限（CameraPivotFloatLimit 1,000,000 × 0.25）。
+            const double safeCeiling = 250000.0;
+
+            Assert.That(
+                OmniNavigationMath.TryResolveApproachDistance(
+                    currentSurfaceDistance, -1, ratio, minimum, out double newSurfaceDistance),
+                Is.True);
+
+            double newTotalDistance = newSurfaceDistance + radius;
+            double stepMagnitude = System.Math.Abs(newSurfaceDistance - currentSurfaceDistance);
+            double precisionCeiling =
+                OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(stepMagnitude);
+            double ceiling = System.Math.Min(safeCeiling, precisionCeiling);
+
+            OmniNavigationMath.ResolveCappedApproachDistance(
+                newTotalDistance, ceiling,
+                out double cappedTotalDistance, out double pivotExcess);
+
+            {
+                //1ノッチの移動量が、修正前のcameraDistance(131,072m)のfloat32刻み(15.6mm)より
+                //ずっと小さい——これが「ホイールが効かない」ことの数値的な正体
+                Assert.That(stepMagnitude, Is.EqualTo(0.00046).Within(1e-5));
+                Assert.That(stepMagnitude, Is.LessThan(radius / 8388608.0));
+            }
+            {
+                //精度上限が安全上限より厳しく効き、cameraDistanceが大幅に抑えられること
+                Assert.That(precisionCeiling, Is.LessThan(safeCeiling));
+                Assert.That(cappedTotalDistance, Is.EqualTo(precisionCeiling).Within(1e-9));
+                Assert.That(cappedTotalDistance, Is.LessThan(radius * 0.01));
+            }
+            {
+                //抑えたぶんはLogicalPivot（固定小数点、精度無限）へ逃がされること。
+                //合計は望んだ距離と厳密に一致していなければならない。
+                Assert.That(pivotExcess, Is.GreaterThan(radius * 0.9));
+                Assert.That(
+                    cappedTotalDistance + pivotExcess,
+                    Is.EqualTo(newTotalDistance).Within(1e-6),
+                    "cameraDistance分とpivot押し出し分の合計が、望んだ合計距離と一致していません。");
+            }
+            {
+                //抑えた後のcameraDistanceなら、1ノッチの移動量がfloat32で確実に表現できること
+                double ulpAfter = cappedTotalDistance / 8388608.0;
+                Assert.That(
+                    ulpAfter, Is.LessThan(stepMagnitude),
+                    "抑えた後もulpが移動量より粗いままです（修正になっていません）。");
+            }
+        }
+
+        /// <summary>
+        /// 通常サイズの対象・通常距離では、精度上限が効かず従来とまったく同じ経路になることを
+        /// 確認します（今回の修正が「必要なときしか効かない」ことの回帰テスト）。
+        /// </summary>
+        [Test]
+        public void ApproachCeilingComposition_NormalDistanceIsUnaffected()
+        {
+            const double radius = 0.5;
+            const double currentSurfaceDistance = 9.5;
+            const double ratio = 1.0 / 0.7;
+            const double minimum = 1e-6;
+            const double safeCeiling = 250000.0;
+
+            Assert.That(
+                OmniNavigationMath.TryResolveApproachDistance(
+                    currentSurfaceDistance, -1, ratio, minimum, out double newSurfaceDistance),
+                Is.True);
+
+            double newTotalDistance = newSurfaceDistance + radius;
+            double stepMagnitude = System.Math.Abs(newSurfaceDistance - currentSurfaceDistance);
+            double precisionCeiling =
+                OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(stepMagnitude);
+            double ceiling = System.Math.Min(safeCeiling, precisionCeiling);
+
+            OmniNavigationMath.ResolveCappedApproachDistance(
+                newTotalDistance, ceiling,
+                out double cappedTotalDistance, out double pivotExcess);
+
+            Assert.That(precisionCeiling, Is.GreaterThan(newTotalDistance),
+                "通常距離では精度上限が望んだ距離を超えており、効いてはいけません。");
+            Assert.That(pivotExcess, Is.EqualTo(0.0),
+                "通常距離ではpivotを押し出してはいけません（オービット中心が対象からずれます）。");
+            Assert.That(cappedTotalDistance, Is.EqualTo(newTotalDistance).Within(1e-12));
         }
     }
 }

@@ -30,8 +30,25 @@ namespace Omni.Editor.SceneViewNavigation
     /// （Fキー・Frame Selectedのホイールによる連続版）。
     /// </para>
     /// <para>
-    /// <b>無選択時はpivotを動かさず距離だけ変えます。</b>再センタリングする対象が無いため、
-    /// 現在の<c>sceneView.cameraDistance</c>をそのまま基準距離として使います。
+    /// <b>無選択時は、cameraDistanceの安全上限に達するまではpivotを動かさず距離だけ変えます。</b>
+    /// 再センタリングする対象が無いため、現在の<c>sceneView.cameraDistance</c>をそのまま
+    /// 基準距離として使います。
+    /// </para>
+    /// <para>
+    /// <b>対象の内側にいる場合の挙動（後退で抜け出す・近づく方向は無効）は、
+    /// このクラスではなく<see cref="OmniNavigationMath.TryResolveApproachDistance"/>側の
+    /// 対称モデルに委ねています。</b>ここでは<c>currentDistance</c>（中心距離−半径、
+    /// 負なら内側）をそのまま渡すだけで、符号による分岐は一切持ちません。
+    /// </para>
+    /// <para>
+    /// <b>後退でcameraDistanceの安全上限を超える場合、超過分をLogicalPivotへ逃がします。</b>
+    /// <c>SceneViewLogicalViewportController.ClampCameraDistance</c>が毎フレーム
+    /// <c>cameraDistance</c>を上限付近へ強制的に書き戻すため、超過分を<c>sceneView.size</c>へ
+    /// そのまま反映すると次フレームで打ち消され、後退が見た目上まったく効かなくなります
+    /// （実機で確認済みの不具合）。<see cref="OmniNavigationMath.ResolveCappedApproachDistance"/>で
+    /// 超過分を分離し、視線後方（<c>rotation*Vector3.back</c>）へその分だけ
+    /// <c>LogicalPivot</c>を押し出すことで、<c>cameraDistance</c>自体は安全な範囲に
+    /// 留めたまま実際の目の位置（論理距離）は上限なく後退できます。
     /// </para>
     /// </remarks>
     internal static class OmniApproachDriver
@@ -79,13 +96,19 @@ namespace Omni.Editor.SceneViewNavigation
             ApplyApproachStep(sceneView, steps);
         }
 
-        private static void ApplyApproachStep(SceneView sceneView, int steps)
+        internal static void ApplyApproachStep(SceneView sceneView, int steps)
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
             bool hasFocus = TryResolveApproachFocus(
                 Selection.activeGameObject, out LogicalPosition3 focus, out double radius);
 
             double currentDistance;
+            // focusからeyeへ向かう単位ベクトル。pivotを視線後方へ押し出すときの向きに使う。
+            // sceneView.rotation*Vector3.back はカメラが対象を正面に捉えているときしか
+            // 正しくないため（対象を選び直した直後などは画面中心から外れている）、
+            // 実際の論理位置から求める。正面に捉えているときは両者は一致する。
+            Vector3 focusToEye = Vector3.zero;
+            bool hasFocusToEye = false;
             if (hasFocus)
             {
                 if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
@@ -95,7 +118,17 @@ namespace Omni.Editor.SceneViewNavigation
                     return;
                 }
 
-                currentDistance = Magnitude(toFocus) - radius;
+                double centreDistance = Magnitude(toFocus);
+                currentDistance = centreDistance - radius;
+
+                if (centreDistance > 0.0)
+                {
+                    focusToEye = new Vector3(
+                        (float)(-toFocus.X.ToDouble() / centreDistance),
+                        (float)(-toFocus.Y.ToDouble() / centreDistance),
+                        (float)(-toFocus.Z.ToDouble() / centreDistance));
+                    hasFocusToEye = IsFinite(focusToEye) && focusToEye != Vector3.zero;
+                }
             }
             else
             {
@@ -119,7 +152,28 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             double newTotalDistance = newSurfaceDistance + radius;
-            double scale = newTotalDistance / oldCameraDistance;
+
+            // cameraDistanceの安全上限（SceneViewLogicalViewportController.ClampCameraDistanceが
+            // 毎フレーム強制する上限と同じ式）を超える後退は、sceneView.sizeへそのまま反映しても
+            // 次フレームに書き戻されて無効化される（実機で確認済みの不具合）。超過分は
+            // LogicalPivotを視線後方へ押し出すことで表現する。
+            double safeCeiling =
+                SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(sceneView) *
+                SceneViewLogicalViewportController.CameraDistanceLimitRatio;
+
+            // 巨大な対象の表面すれすれでは、1ノッチの移動量がcameraDistance(float32)のulpを
+            // 下回り、sceneView.sizeへ書いても丸めで完全に消える（実機で確認済みの不具合。
+            // 半径131,072mの球の表面1.07mmで、移動量0.46mmに対しulpが15.6mm）。安全上限とは
+            // 別に精度上限も掛け、小さい方を採用する。こちらも超過分はLogicalPivotへ逃がす。
+            double stepMagnitude = System.Math.Abs(newSurfaceDistance - currentDistance);
+            double precisionCeiling =
+                OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(stepMagnitude);
+            double ceiling = System.Math.Min(safeCeiling, precisionCeiling);
+
+            OmniNavigationMath.ResolveCappedApproachDistance(
+                newTotalDistance, ceiling, out double cappedTotalDistance, out double pivotExcess);
+
+            double scale = cappedTotalDistance / oldCameraDistance;
             if (!double.IsFinite(scale) || scale <= 0.0)
             {
                 return;
@@ -133,13 +187,59 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (hasFocus)
             {
+                LogicalPosition3 recenterPivot = focus;
+                if (pivotExcess > 0.0)
+                {
+                    Vector3 viewBackward = sceneView.rotation * Vector3.back;
+                    if (hasFocusToEye)
+                    {
+                        viewBackward = focusToEye;
+                    }
+
+                    if (!TryOffsetLogicalPosition(
+                            focus, viewBackward, pivotExcess, out recenterPivot))
+                    {
+                        return;
+                    }
+                }
+
                 SceneViewLogicalViewportController.TryRecenterLogicalPivot(
-                    sceneView, focus, newSize);
+                    sceneView, recenterPivot, newSize);
             }
             else
             {
                 sceneView.size = newSize;
+                if (pivotExcess > 0.0)
+                {
+                    Vector3 viewBackward = sceneView.rotation * Vector3.back;
+                    var logicalDelta = new double3(
+                        (double)viewBackward.x * pivotExcess,
+                        (double)viewBackward.y * pivotExcess,
+                        (double)viewBackward.z * pivotExcess);
+                    SceneViewLogicalViewportController.TryTranslateLogicalCamera(
+                        sceneView, logicalDelta);
+                }
             }
+        }
+
+        /// <summary>
+        /// <paramref name="direction"/>×<paramref name="magnitude"/>ぶんの論理オフセットを
+        /// <paramref name="position"/>へ加算します。<paramref name="magnitude"/>はdoubleのまま
+        /// 扱うため、<c>cameraDistance</c>の安全上限を大きく超える後退量でも精度を落としません。
+        /// </summary>
+        private static bool TryOffsetLogicalPosition(
+            in LogicalPosition3 position, Vector3 direction, double magnitude,
+            out LogicalPosition3 result)
+        {
+            result = LogicalPosition3.Zero;
+            if (!LogicalScalar.TryFromDouble(direction.x * magnitude, out LogicalScalar x) ||
+                !LogicalScalar.TryFromDouble(direction.y * magnitude, out LogicalScalar y) ||
+                !LogicalScalar.TryFromDouble(direction.z * magnitude, out LogicalScalar z))
+            {
+                return false;
+            }
+
+            return LogicalPosition3.TryAdd(position, new LogicalVector3(x, y, z), out result);
         }
 
         /// <summary>
@@ -199,6 +299,11 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             return false;
+        }
+
+        private static bool IsFinite(Vector3 value)
+        {
+            return float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
         }
 
         /// <summary>診断ログ等では使わない、この駆動専用の単純な大きさ計算です。</summary>
