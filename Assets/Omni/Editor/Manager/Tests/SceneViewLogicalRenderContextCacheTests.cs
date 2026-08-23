@@ -217,15 +217,15 @@ namespace Omni.Editor.Manager.Tests
                 m_SceneView,CreatePositionFromUnity(outsideLimit,0.0,0.0));
             SetLogicalPivotViaReflection(
                 m_SecondSceneView,CreatePositionFromUnity(10.0,0.0,0.0));
-            apply.Invoke(null,new[]{m_SceneView,firstState,(object)Vector3.zero});
-            apply.Invoke(null,new[]{m_SecondSceneView,secondState,(object)Vector3.zero});
+            apply.Invoke(null,new[]{m_SceneView,firstState,(object)Vector3.zero,false});
+            apply.Invoke(null,new[]{m_SecondSceneView,secondState,(object)Vector3.zero,false});
 
             Assert.That(m_SceneView.drawGizmos,Is.False);
             Assert.That(m_SecondSceneView.drawGizmos,Is.True);
 
             SetLogicalPivotViaReflection(
                 m_SceneView,CreatePositionFromUnity(10.0,0.0,0.0));
-            apply.Invoke(null,new[]{m_SceneView,firstState,(object)Vector3.zero});
+            apply.Invoke(null,new[]{m_SceneView,firstState,(object)Vector3.zero,false});
             Assert.That(m_SceneView.drawGizmos,Is.True);
         }
 
@@ -246,7 +246,7 @@ namespace Omni.Editor.Manager.Tests
                 OmniEditorSettings.instance.CameraPivotFloatLimit*2.0;
             SetLogicalPivotViaReflection(
                 m_SceneView,CreatePositionFromUnity(outsideLimit,0.0,0.0));
-            apply.Invoke(null,new[]{m_SceneView,state,(object)Vector3.zero});
+            apply.Invoke(null,new[]{m_SceneView,state,(object)Vector3.zero,false});
 
             FieldInfo pinnedField=state.GetType().GetField(
                 "PivotPinned",BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Public);
@@ -303,7 +303,7 @@ namespace Omni.Editor.Manager.Tests
             double outsideLimit=OmniEditorSettings.instance.CameraPivotFloatLimit*2.0;
             SetLogicalPivotViaReflection(
                 m_SceneView,CreatePositionFromUnity(outsideLimit,0.0,0.0));
-            apply.Invoke(null,new[]{m_SceneView,state,(object)Vector3.zero});
+            apply.Invoke(null,new[]{m_SceneView,state,(object)Vector3.zero,false});
             Assert.That(
                 (bool)pinnedField.GetValue(state),Is.True,
                 "前提: 表現できない位置ではピン留めされているはずです。");
@@ -407,7 +407,7 @@ namespace Omni.Editor.Manager.Tests
             // 飛行が終わったフレームで物理ピボットを再構築しても、飛行中の見た目位置から
             // 視点がテレポートしないことを確認する（RMBを離した瞬間に視点が飛ぶ不具合の
             // 直接の回帰テスト）。
-            apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero });
+            apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero, false });
             Assert.That(
                 Vector3.Distance(m_SceneView.pivot, newPivot), Is.LessThan(0.1f),
                 "飛行終了時の物理ピボット再構築で視点がテレポートしてはいけません" +
@@ -489,7 +489,7 @@ namespace Omni.Editor.Manager.Tests
             double outsideLimit = OmniEditorSettings.instance.CameraPivotFloatLimit * 2.0;
             SetLogicalPivotViaReflection(
                 m_SceneView, CreatePositionFromUnity(outsideLimit, 0.0, 0.0));
-            apply.Invoke(null, new[] { m_SceneView, state, (object)Vector3.zero });
+            apply.Invoke(null, new[] { m_SceneView, state, (object)Vector3.zero, false });
 
             FieldInfo pivotField = state.GetType().GetField(
                 "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
@@ -776,7 +776,7 @@ namespace Omni.Editor.Manager.Tests
                 MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
                     "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
                 Assert.That(apply, Is.Not.Null);
-                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero });
+                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero, false });
 
                 FieldInfo pathField = state.GetType().GetField(
                     "PivotWritePath", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
@@ -872,7 +872,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(apply, Is.Not.Null);
                 Assert.That(absorb, Is.Not.Null);
 
-                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero });
+                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero, false });
 
                 // 3フレームに分けて物理ピボットを動かす（飛行中を模す）。
                 for (int i = 0; i < 3; i++)
@@ -956,7 +956,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(apply, Is.Not.Null);
                 Assert.That(absorb, Is.Not.Null);
 
-                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero });
+                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero, false });
 
                 FieldInfo pivotField = state.GetType().GetField(
                     "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
@@ -1039,7 +1039,7 @@ namespace Omni.Editor.Manager.Tests
 
                 // カメラ位置(見回し中も固定)を模した、cameraDistance相当のオフセットで基準を作る。
                 var offsetBefore = new Vector3(0f, 0f, -50f);
-                apply.Invoke(null, new object[] { m_SceneView, state, offsetBefore });
+                apply.Invoke(null, new object[] { m_SceneView, state, offsetBefore, false });
 
                 FieldInfo pathField = state.GetType().GetField(
                     "PivotWritePath", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
