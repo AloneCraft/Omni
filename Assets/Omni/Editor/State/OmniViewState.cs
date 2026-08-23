@@ -1,6 +1,10 @@
 using System;
+using Omni;
+using Omni.Core;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.SceneViewNavigation;
 using UnityEditor;
+using UnityEngine;
 
 namespace Omni.Editor.State
 {
@@ -475,6 +479,29 @@ namespace Omni.Editor.State
         private double m_FlightLastFrameTime;
         private bool m_FlightWasFlying;
         private double m_ApproachScrollAccumulator;
+        // ── Trackball Orbit（OmniTrackballOrbitDriver）の一時状態 ──────
+        // 回転中の正本は開始時の対象論理座標・カメラ位置・Quaternionです。ここで保持する値は
+        // Undo/Redo・SessionState永続化・Changed通知の対象にしません。
+        private TrackballOrbitPhase m_TrackballOrbitPhase;
+        private int m_TrackballOrbitControlId;
+        private Vector2 m_TrackballOrbitStartMousePosition;
+        private Quaternion m_TrackballOrbitStartCameraRotation = Quaternion.identity;
+        private LogicalPosition3 m_TrackballOrbitStartLogicalPivot = LogicalPosition3.Zero;
+        private LogicalPosition3 m_TrackballOrbitStartLogicalCameraPosition = LogicalPosition3.Zero;
+        private LogicalPosition3 m_TrackballOrbitTargetLogicalPosition = LogicalPosition3.Zero;
+        private Vector3 m_TrackballOrbitStartCameraPhysicalPosition;
+        private Vector3 m_TrackballOrbitStartTargetPhysicalPosition;
+        private Vector2 m_TrackballOrbitScreenCenter;
+        private Vector2 m_TrackballOrbitTargetGuiPosition;
+        private Vector2 m_TrackballOrbitCurrentTargetGuiPosition;
+        private float m_TrackballOrbitTargetScreenErrorPixels;
+        private TrackballOrbitTargetMode m_TrackballOrbitTargetMode;
+        private float m_TrackballOrbitStartPivotDistance;
+        private Vector3 m_TrackballOrbitStartVector;
+        private Vector3 m_TrackballOrbitCurrentVector;
+        private Vector3 m_TrackballOrbitAxis;
+        private float m_TrackballOrbitAngleDegrees;
+        private bool m_TrackballOrbitHasDiagnostics;
 
         /// <summary>
         /// 自由飛行(RMB+WASD)の速度段です。RMB+ホイールで変更します。
@@ -515,6 +542,121 @@ namespace Omni.Editor.State
         {
             get => m_ApproachScrollAccumulator;
             set => m_ApproachScrollAccumulator = value;
+        }
+
+        /// <summary>Trackball Orbitの現在の入力状態です。</summary>
+        internal TrackballOrbitPhase TrackballOrbitPhase
+        {
+            get => m_TrackballOrbitPhase;
+            set => m_TrackballOrbitPhase = value;
+        }
+
+        /// <summary>Trackball Orbitが保持するGUI制御IDです。</summary>
+        internal int TrackballOrbitControlId
+        {
+            get => m_TrackballOrbitControlId;
+            set => m_TrackballOrbitControlId = value;
+        }
+
+        /// <summary>Orbit開始時の3DビューポートGUI座標です。</summary>
+        internal Vector2 TrackballOrbitStartMousePosition
+        {
+            get => m_TrackballOrbitStartMousePosition;
+            set => m_TrackballOrbitStartMousePosition = value;
+        }
+
+        /// <summary>Orbit開始時のScene View回転です。</summary>
+        internal Quaternion TrackballOrbitStartCameraRotation
+        {
+            get => m_TrackballOrbitStartCameraRotation;
+            set => m_TrackballOrbitStartCameraRotation = value;
+        }
+
+        /// <summary>Orbit開始時の高精度LogicalPivotです。</summary>
+        internal LogicalPosition3 TrackballOrbitStartLogicalPivot
+        {
+            get => m_TrackballOrbitStartLogicalPivot;
+            set => m_TrackballOrbitStartLogicalPivot = value;
+        }
+
+        internal LogicalPosition3 TrackballOrbitStartLogicalCameraPosition { get => m_TrackballOrbitStartLogicalCameraPosition; set => m_TrackballOrbitStartLogicalCameraPosition = value; }
+
+        internal LogicalPosition3 TrackballOrbitTargetLogicalPosition { get => m_TrackballOrbitTargetLogicalPosition; set => m_TrackballOrbitTargetLogicalPosition = value; }
+
+        internal Vector3 TrackballOrbitStartCameraPhysicalPosition { get => m_TrackballOrbitStartCameraPhysicalPosition; set => m_TrackballOrbitStartCameraPhysicalPosition = value; }
+
+        internal Vector3 TrackballOrbitStartTargetPhysicalPosition { get => m_TrackballOrbitStartTargetPhysicalPosition; set => m_TrackballOrbitStartTargetPhysicalPosition = value; }
+
+        internal Vector2 TrackballOrbitScreenCenter { get => m_TrackballOrbitScreenCenter; set => m_TrackballOrbitScreenCenter = value; }
+
+        internal Vector2 TrackballOrbitTargetGuiPosition { get => m_TrackballOrbitTargetGuiPosition; set => m_TrackballOrbitTargetGuiPosition = value; }
+
+        internal Vector2 TrackballOrbitCurrentTargetGuiPosition { get => m_TrackballOrbitCurrentTargetGuiPosition; set => m_TrackballOrbitCurrentTargetGuiPosition = value; }
+
+        internal float TrackballOrbitTargetScreenErrorPixels { get => m_TrackballOrbitTargetScreenErrorPixels; set => m_TrackballOrbitTargetScreenErrorPixels = value; }
+
+        internal TrackballOrbitTargetMode TrackballOrbitTargetMode { get => m_TrackballOrbitTargetMode; set => m_TrackballOrbitTargetMode = value; }
+
+        /// <summary>Orbit開始時のPivot Distanceです。</summary>
+        internal float TrackballOrbitStartPivotDistance
+        {
+            get => m_TrackballOrbitStartPivotDistance;
+            set => m_TrackballOrbitStartPivotDistance = value;
+        }
+
+        /// <summary>Orbit開始時の仮想球ベクトルです。</summary>
+        internal Vector3 TrackballOrbitStartVector
+        {
+            get => m_TrackballOrbitStartVector;
+            set => m_TrackballOrbitStartVector = value;
+        }
+
+        /// <summary>直近イベントの仮想球ベクトルです。</summary>
+        internal Vector3 TrackballOrbitCurrentVector
+        {
+            get => m_TrackballOrbitCurrentVector;
+            set => m_TrackballOrbitCurrentVector = value;
+        }
+
+        /// <summary>直近イベントで得た回転軸です。</summary>
+        internal Vector3 TrackballOrbitAxis
+        {
+            get => m_TrackballOrbitAxis;
+            set => m_TrackballOrbitAxis = value;
+        }
+
+        /// <summary>直近イベントで得た回転角（度）です。</summary>
+        internal float TrackballOrbitAngleDegrees
+        {
+            get => m_TrackballOrbitAngleDegrees;
+            set => m_TrackballOrbitAngleDegrees = value;
+        }
+
+        /// <summary>デバッグ表示用のTrackball値が一度でも生成されたかどうかです。</summary>
+        internal bool TrackballOrbitHasDiagnostics
+        {
+            get => m_TrackballOrbitHasDiagnostics;
+            set => m_TrackballOrbitHasDiagnostics = value;
+        }
+
+        /// <summary>直近のTrackball値を診断スナップショットへ変換します。</summary>
+        internal TrackballOrbitDiagnostics GetTrackballOrbitDiagnostics()
+        {
+            return new TrackballOrbitDiagnostics(
+                m_TrackballOrbitPhase,
+                m_TrackballOrbitStartVector,
+                m_TrackballOrbitCurrentVector,
+                m_TrackballOrbitAxis,
+                m_TrackballOrbitAngleDegrees,
+                in m_TrackballOrbitStartLogicalPivot,
+                in m_TrackballOrbitTargetLogicalPosition,
+                m_TrackballOrbitScreenCenter,
+                m_TrackballOrbitTargetGuiPosition,
+                m_TrackballOrbitCurrentTargetGuiPosition,
+                m_TrackballOrbitTargetScreenErrorPixels,
+                m_TrackballOrbitTargetMode,
+                m_TrackballOrbitStartPivotDistance,
+                m_TrackballOrbitHasDiagnostics);
         }
     }
 }

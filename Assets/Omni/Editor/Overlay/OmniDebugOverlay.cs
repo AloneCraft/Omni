@@ -1,9 +1,11 @@
 using System;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Omni;
+using Omni.Core;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.Overlays;
@@ -47,6 +49,7 @@ namespace Omni.Editor.Overlay
             var rangeLabel=new SelectableLabel();
             var warpModeLabel=new SelectableLabel();
             var eyeOverrideLabel=new SelectableLabel();
+            var trackballLabel=new SelectableLabel();
             var invariantLabel=new SelectableLabel();
             var invariantClearButton=new Button
             {
@@ -62,6 +65,7 @@ namespace Omni.Editor.Overlay
             breakdownLabel.style.whiteSpace=WhiteSpace.Normal;
             warpModeLabel.style.whiteSpace=WhiteSpace.Normal;
             eyeOverrideLabel.style.whiteSpace=WhiteSpace.Normal;
+            trackballLabel.style.whiteSpace=WhiteSpace.Normal;
             selectedLabel.style.whiteSpace=WhiteSpace.Normal;
             rangeLabel.style.whiteSpace=WhiteSpace.Normal;
             unsupportedLabel.style.whiteSpace=WhiteSpace.Normal;
@@ -72,6 +76,7 @@ namespace Omni.Editor.Overlay
             scrollView.Add(rangeLabel);
             scrollView.Add(warpModeLabel);
             scrollView.Add(eyeOverrideLabel);
+            scrollView.Add(trackballLabel);
             scrollView.Add(invariantLabel);
             scrollView.Add(invariantClearButton);
             scrollView.Add(breakdownLabel);
@@ -84,6 +89,7 @@ namespace Omni.Editor.Overlay
                 rangeLabel.text=BuildCullingRange();
                 warpModeLabel.text=BuildWarpMode();
                 eyeOverrideLabel.text=BuildEyeOverride();
+                trackballLabel.text=BuildTrackballOrbit();
                 invariantLabel.text=BuildInvariants();
                 breakdownLabel.text=BuildHiddenBreakdown();
                 selectedLabel.text=BuildSelectedReason();
@@ -186,6 +192,33 @@ namespace Omni.Editor.Overlay
             return $"目の上書き: 適用中 / 目−中心 = {distance:G4}m"+warning;
         }
 
+        /// <summary>直近のTrackball Orbit入力と、Orbit中に固定した論理ピボットを返します。</summary>
+        private static string BuildTrackballOrbit()
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (!OmniTrackballOrbitDriver.TryGetDiagnostics(
+                    sceneView, out TrackballOrbitDiagnostics diagnostics))
+            {
+                return "Trackball Orbit: 未観測";
+            }
+
+            Vector3 start = diagnostics.StartVector;
+            Vector3 current = diagnostics.CurrentVector;
+            Vector3 axis = diagnostics.Axis;
+            LogicalPosition3 pivot = diagnostics.LogicalPivot;
+            LogicalPosition3 target = diagnostics.TargetLogicalPosition;
+            Vector2 center = diagnostics.ScreenCenter;
+            Vector2 targetGui = diagnostics.TargetGuiPosition;
+            Vector2 currentGui = diagnostics.CurrentTargetGuiPosition;
+            return $"Trackball Orbit: {diagnostics.Phase} / target={diagnostics.TargetMode}" +
+                $"\n  start ({start.x:G4}, {start.y:G4}, {start.z:G4})" +
+                $"\n  current ({current.x:G4}, {current.y:G4}, {current.z:G4})" +
+                $"\n  axis ({axis.x:G4}, {axis.y:G4}, {axis.z:G4}) / angle {diagnostics.AngleDegrees:G4}°" +
+                $"\n  Logical Pivot ({pivot.Value.X.ToDouble():G6}, {pivot.Value.Y.ToDouble():G6}, {pivot.Value.Z.ToDouble():G6})" +
+                $"\n  Target ({target.Value.X.ToDouble():G6}, {target.Value.Y.ToDouble():G6}, {target.Value.Z.ToDouble():G6})" +
+                $"\n  GUI center ({center.x:G4}, {center.y:G4}) target ({targetGui.x:G4}, {targetGui.y:G4}) current ({currentGui.x:G4}, {currentGui.y:G4}) error {diagnostics.TargetScreenErrorPixels:G4}px" +
+                $"\n  Pivot Distance {diagnostics.PivotDistance:G6}m";
+        }
         /// <summary>
         /// <see cref="OmniInvariantMonitor"/>が検出した不変条件の破れです。
         /// </summary>

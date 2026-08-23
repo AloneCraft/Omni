@@ -20,6 +20,7 @@ namespace Omni.Editor.Manager.Tests
         private double m_OriginalNearClip;
         private double m_OriginalFarClip;
         private double m_OriginalApproachStepRatio;
+        private bool m_OriginalTrackballOrbitEnabled;
 
         [SetUp]
         public void SetUp()
@@ -28,6 +29,7 @@ namespace Omni.Editor.Manager.Tests
             m_OriginalNearClip = OmniEditorSettings.instance.RadialLogicalNearClip;
             m_OriginalFarClip = OmniEditorSettings.instance.RadialLogicalFarClip;
             m_OriginalApproachStepRatio = OmniEditorSettings.instance.ApproachStepRatio;
+            m_OriginalTrackballOrbitEnabled = OmniEditorSettings.instance.TrackballOrbitEnabled;
         }
 
         [TearDown]
@@ -36,6 +38,7 @@ namespace Omni.Editor.Manager.Tests
             OmniEditorSettings.instance.RadialLogicalNearClip = m_OriginalNearClip;
             OmniEditorSettings.instance.RadialLogicalFarClip = m_OriginalFarClip;
             OmniEditorSettings.instance.ApproachStepRatio = m_OriginalApproachStepRatio;
+            OmniEditorSettings.instance.TrackballOrbitEnabled = m_OriginalTrackballOrbitEnabled;
             if (m_SceneView != null)
             {
                 UnityEngine.Object.DestroyImmediate(m_SceneView);
@@ -71,6 +74,8 @@ namespace Omni.Editor.Manager.Tests
                 root.Q<DoubleField>(OmniSettingsOverlay.NavigationScrollStepThresholdFieldName), Is.Not.Null);
             Assert.That(
                 root.Q<IntegerField>(OmniSettingsOverlay.NavigationScrollStepMaxPerEventFieldName), Is.Not.Null);
+            Assert.That(
+                root.Q<Toggle>(OmniSettingsOverlay.TrackballOrbitToggleName), Is.Not.Null);
         }
 
         [Test]

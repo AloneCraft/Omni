@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 
 namespace Omni.Editor.SceneViewNavigation
 {
@@ -340,5 +341,140 @@ namespace Omni.Editor.SceneViewNavigation
 
             return ceiling;
         }
+        /// <summary>
+        /// Scene ViewのGUI座標を、画面に内接する仮想Trackball上の単位ベクトルへ写像します。
+        /// </summary>
+        /// <remarks>
+        /// 座標は3Dビューポート左上原点のGUI座標です。短辺の半分を半径にするため、
+        /// 横長・縦長のScene Viewでも仮想球は真円になります。球の内側は球面、外側は
+        /// Shoemake系のhyperbolic sheetへ連続的につなぎます。
+        /// </remarks>
+        /// <param name="mousePosition">3Dビューポート内のGUI座標（px）。</param>
+        /// <param name="viewportWidth">3Dビューポート幅（px）。正である必要があります。</param>
+        /// <param name="viewportHeight">3Dビューポート高さ（px）。正である必要があります。</param>
+        /// <param name="vector">Trackball上の正規化済みベクトル。</param>
+        /// <returns>入力が有限で、ビューポートサイズが有効ならtrue。</returns>
+        internal static bool TryProjectTrackballPoint(
+            Vector2 mousePosition, float viewportWidth, float viewportHeight, out Vector3 vector)
+        {
+            return TryProjectTrackballPoint(
+                mousePosition, new Vector2(viewportWidth * 0.5f, viewportHeight * 0.5f),
+                viewportWidth, viewportHeight, out vector);
+        }
+
+        /// <summary>指定したGUI中心を原点とする仮想Trackballへ写像します。</summary>
+        internal static bool TryProjectTrackballPoint(
+            Vector2 mousePosition, Vector2 center,
+            float viewportWidth, float viewportHeight, out Vector3 vector)
+        {
+            vector = Vector3.forward;
+            if (!IsFinite(mousePosition) || !float.IsFinite(viewportWidth) ||
+                !float.IsFinite(viewportHeight) || !IsFinite(center) ||
+                viewportWidth <= 0.0f || viewportHeight <= 0.0f)
+            {
+                return false;
+            }
+
+            float radius = 0.5f * Mathf.Min(viewportWidth, viewportHeight);
+            if (!float.IsFinite(radius) || radius <= 0.0f)
+            {
+                return false;
+            }
+
+            float x = (mousePosition.x - center.x) / radius;
+            float y = (center.y - mousePosition.y) / radius;
+            float distanceSquared = x * x + y * y;
+            if (!float.IsFinite(distanceSquared))
+            {
+                return false;
+            }
+
+            float z;
+            if (distanceSquared <= 0.5f)
+            {
+                z = Mathf.Sqrt(Mathf.Max(0.0f, 1.0f - distanceSquared));
+            }
+            else
+            {
+                // 境界(distanceSquared=0.5)で球面側と同じz=1/sqrt(2)になり、
+                // 画面端へ出ても回転速度が急変しません。
+                z = 0.5f / Mathf.Sqrt(distanceSquared);
+            }
+
+            Vector3 projected = new Vector3(x, y, z);
+            float magnitude = projected.magnitude;
+            if (!float.IsFinite(magnitude) || magnitude <= Mathf.Epsilon)
+            {
+                return false;
+            }
+
+            vector = projected / magnitude;
+            return IsFinite(vector);
+        }
+
+        /// <summary>
+        /// 2つのTrackballベクトル間の最短回転を、診断用の軸・角度とともに求めます。
+        /// </summary>
+        /// <param name="from">ドラッグ開始時の正規化済みTrackballベクトル。</param>
+        /// <param name="to">現在位置の正規化済みTrackballベクトル。</param>
+        /// <param name="deltaRotation">fromをtoへ運ぶ回転。</param>
+        /// <param name="axis">回転軸。回転がない場合はzeroです。</param>
+        /// <param name="angleDegrees">回転角（度）。</param>
+        /// <returns>両ベクトルが有限かつ非零ならtrue。</returns>
+        internal static bool TryBuildTrackballRotation(
+            Vector3 from, Vector3 to, out Quaternion deltaRotation,
+            out Vector3 axis, out float angleDegrees)
+        {
+            deltaRotation = Quaternion.identity;
+            axis = Vector3.zero;
+            angleDegrees = 0.0f;
+            float fromMagnitudeSquared = from.sqrMagnitude;
+            float toMagnitudeSquared = to.sqrMagnitude;
+            if (!IsFinite(from) || !IsFinite(to) ||
+                !float.IsFinite(fromMagnitudeSquared) || !float.IsFinite(toMagnitudeSquared) ||
+                fromMagnitudeSquared <= Mathf.Epsilon || toMagnitudeSquared <= Mathf.Epsilon)
+            {
+                return false;
+            }
+
+            from.Normalize();
+            to.Normalize();
+            if (!IsFinite(from) || !IsFinite(to))
+            {
+                return false;
+            }
+
+            float dot = Mathf.Clamp(Vector3.Dot(from, to), -1.0f, 1.0f);
+            Vector3 cross = Vector3.Cross(from, to);
+            float crossMagnitude = cross.magnitude;
+
+            if (crossMagnitude > 1e-6f)
+            {
+                axis = cross / crossMagnitude;
+                angleDegrees = Mathf.Acos(dot) * Mathf.Rad2Deg;
+                deltaRotation = Quaternion.AngleAxis(angleDegrees, axis);
+                return true;
+            }
+
+            // 同一点では恒等回転、正反対ではfromと直交する決定的な軸を選びます。
+            if (dot >= 0.0f)
+            {
+                return true;
+            }
+
+            Vector3 reference = Mathf.Abs(from.x) <= Mathf.Abs(from.y)
+                ? (Mathf.Abs(from.x) <= Mathf.Abs(from.z) ? Vector3.right : Vector3.forward)
+                : (Mathf.Abs(from.y) <= Mathf.Abs(from.z) ? Vector3.up : Vector3.forward);
+            axis = Vector3.Cross(from, reference).normalized;
+            angleDegrees = 180.0f;
+            deltaRotation = Quaternion.AngleAxis(angleDegrees, axis);
+            return true;
+        }
+
+        private static bool IsFinite(Vector2 value) =>
+            float.IsFinite(value.x) && float.IsFinite(value.y);
+
+        private static bool IsFinite(Vector3 value) =>
+            float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
     }
 }

@@ -537,6 +537,298 @@ namespace Omni.Editor.SceneViewLogical
                 state.LogicalPivot, physicalOffset, out logicalCameraPosition);
         }
 
+        internal static bool TryResolveTrackballTarget(
+            SceneView sceneView, in LogicalPosition3 fallback,
+            out LogicalPosition3 target, out Vector2 guiPosition,
+            out Vector3 physicalPosition, out TrackballOrbitTargetMode mode)
+        {
+            target = fallback;
+            guiPosition = Vector2.zero;
+            physicalPosition = Vector3.zero;
+            mode = TrackballOrbitTargetMode.LogicalPivotFallback;
+            if (sceneView?.camera == null)
+            {
+                return false;
+            }
+
+            GameObject selected = Selection.activeGameObject;
+            if (selected != null &&
+                LogicalRenderPose.TryResolve(selected.transform, out LogicalRenderPose pose) &&
+                pose.TryGetLogicalPosition(out LogicalPosition3 candidate) &&
+                TryResolveTrackballDisplayPosition(sceneView, candidate, out Vector3 candidatePhysical) &&
+                TryProjectTrackballTarget(sceneView.camera, candidatePhysical, out Vector2 candidateGui))
+            {
+                target = candidate;
+                guiPosition = candidateGui;
+                physicalPosition = candidatePhysical;
+                mode = TrackballOrbitTargetMode.ActiveSelection;
+                return true;
+            }
+
+            guiPosition = new Vector2(sceneView.camera.pixelWidth * 0.5f,
+                sceneView.camera.pixelHeight * 0.5f);
+            physicalPosition = sceneView.pivot;
+            return IsFinite(guiPosition) && IsFinite(physicalPosition);
+        }
+
+        internal static bool TryGetTrackballLogicalCameraPosition(
+            SceneView sceneView, out LogicalPosition3 logicalCameraPosition)
+        {
+            logicalCameraPosition = LogicalPosition3.Zero;
+            if (sceneView?.camera == null || !TryGetState(sceneView, out ViewportState state))
+            {
+                return false;
+            }
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            if (UsesVirtualViewport(sceneView))
+            {
+                SceneViewLogicalRenderContext context = GetLastRenderedContext(sceneView.camera);
+                if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                        viewState, sceneView, in context, out LogicalPosition3 center))
+                {
+                    return false;
+                }
+
+                Camera reference = LogicalWarpCameraSelection.Resolve(viewState);
+                if (reference == null)
+                {
+                    logicalCameraPosition = center;
+                    return true;
+                }
+
+                Vector3 mappedFloat = sceneView.camera.transform.position - reference.transform.position;
+                if (!IsFinite(mappedFloat))
+                {
+                    return false;
+                }
+
+                RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
+                if (!curve.TryUnmap(
+                        new double3(mappedFloat.x, mappedFloat.y, mappedFloat.z),
+                        out double3 relative))
+                {
+                    return false;
+                }
+
+                return TryAddLogicalDelta(center, relative, out logicalCameraPosition);
+            }
+
+            return TryGetLogicalCameraPosition(sceneView, out logicalCameraPosition);
+        }
+
+        internal static bool TryApplyTrackballOrbitAroundTarget(
+            SceneView sceneView, TrackballOrbitTargetMode targetMode,
+            in LogicalPosition3 targetLogicalPosition,
+            in LogicalPosition3 startLogicalCameraPosition,
+            Vector3 startCameraPhysicalPosition, Vector3 startTargetPhysicalPosition,
+            Quaternion startRotation, float pivotDistance, Quaternion rotation)
+        {
+            if (sceneView?.camera == null || !TryGetState(sceneView, out ViewportState state) ||
+                !IsFinite(startCameraPhysicalPosition) || !IsFinite(startTargetPhysicalPosition) ||
+                !IsFinite(startRotation) || !IsFinite(rotation) ||
+                !float.IsFinite(pivotDistance) || pivotDistance < 0.0f)
+            {
+                return false;
+            }
+
+            LogicalPosition3 logicalCameraPosition;
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            Camera observer = LogicalWarpCameraSelection.Resolve(viewState);
+            bool observerWarped = targetMode == TrackballOrbitTargetMode.ActiveSelection &&
+                UsesVirtualViewport(sceneView) && observer != null;
+
+            if (observerWarped)
+            {
+                if (!TryResolveTrackballDisplayPosition(
+                        sceneView, targetLogicalPosition, out Vector3 currentTargetPhysical))
+                {
+                    return false;
+                }
+
+                Quaternion worldDelta = rotation * Quaternion.Inverse(startRotation);
+                Vector3 desiredTargetToCamera = worldDelta *
+                    (startTargetPhysicalPosition - startCameraPhysicalPosition);
+                Vector3 desiredCameraPhysical = currentTargetPhysical - desiredTargetToCamera;
+                if (!TryUnmapTrackballCameraPosition(
+                        sceneView, desiredCameraPhysical, out logicalCameraPosition))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                if (!LogicalPosition3.TryDifference(
+                        startLogicalCameraPosition, targetLogicalPosition,
+                        out LogicalVector3 logicalRelative))
+                {
+                    return false;
+                }
+
+                double3 rotated = RotateDoubleVector(
+                    rotation * Quaternion.Inverse(startRotation),
+                    new double3(logicalRelative.X.ToDouble(), logicalRelative.Y.ToDouble(), logicalRelative.Z.ToDouble()));
+                if (!math.all(math.isfinite(rotated)) ||
+                    !TryAddLogicalDelta(targetLogicalPosition, rotated, out logicalCameraPosition))
+                {
+                    return false;
+                }
+            }
+
+            Vector3 physicalCameraOffset = -SceneViewCameraSyncMath.ComputePivotOffset(
+                rotation, pivotDistance);
+            if (!IsFinite(physicalCameraOffset) ||
+                !TryAddUnityDelta(logicalCameraPosition, -physicalCameraOffset,
+                    out LogicalPosition3 logicalPivot))
+            {
+                return false;
+            }
+
+            state.LogicalPivot = logicalPivot;
+            sceneView.rotation = rotation;
+            ApplyLogicalViewportPhysicalState(
+                sceneView, state, physicalCameraOffset, observerWarped);
+            CaptureViewBasis(sceneView, state);
+            sceneView.Repaint();
+            return true;
+        }
+
+        internal static bool TryResolveTrackballDisplayPosition(
+            SceneView sceneView, in LogicalPosition3 logicalPosition, out Vector3 physicalPosition)
+        {
+            physicalPosition = Vector3.zero;
+            if (sceneView?.camera == null)
+            {
+                return false;
+            }
+
+            if (!UsesVirtualViewport(sceneView))
+            {
+                if (!TryCreatePosition(LogicalFloatOrigin.Origin, out LogicalPosition3 origin) ||
+                    !LogicalPosition3.TryDifference(logicalPosition, origin, out LogicalVector3 linearRelative))
+                {
+                    return false;
+                }
+
+                double3 unity = new double3(linearRelative.X.ToDouble(), linearRelative.Y.ToDouble(), linearRelative.Z.ToDouble());
+                if (!math.all(math.isfinite(unity)) || math.any(math.abs(unity) > new double3(float.MaxValue)))
+                {
+                    return false;
+                }
+
+                physicalPosition = new Vector3((float)unity.x, (float)unity.y, (float)unity.z);
+                return IsFinite(physicalPosition);
+            }
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            SceneViewLogicalRenderContext context = GetLastRenderedContext(sceneView.camera);
+            if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                    viewState, sceneView, in context, out LogicalPosition3 center) ||
+                !LogicalPosition3.TryDifference(logicalPosition, center, out LogicalVector3 radialRelative))
+            {
+                return false;
+            }
+
+            RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
+            double3 relativeDouble = new double3(
+                radialRelative.X.ToDouble(), radialRelative.Y.ToDouble(), radialRelative.Z.ToDouble());
+            if (!curve.TryMap(relativeDouble, out double3 mapped) || !math.all(math.isfinite(mapped)))
+            {
+                return false;
+            }
+
+            Camera reference = LogicalWarpCameraSelection.Resolve(viewState);
+            Vector3 warpCenter = reference != null
+                ? reference.transform.position
+                : RadialGlobalEditorAnchor.Current != null
+                    ? RadialGlobalEditorAnchor.Current.transform.position
+                    : sceneView.camera.transform.position;
+            physicalPosition = warpCenter + new Vector3((float)mapped.x, (float)mapped.y, (float)mapped.z);
+            return IsFinite(physicalPosition);
+        }
+
+        private static bool TryProjectTrackballTarget(
+            Camera camera, Vector3 physicalPosition, out Vector2 guiPosition)
+        {
+            guiPosition = Vector2.zero;
+            if (camera == null || !IsFinite(physicalPosition) || camera.WorldToViewportPoint(physicalPosition).z <= 0.0f)
+            {
+                return false;
+            }
+
+            guiPosition = HandleUtility.WorldToGUIPoint(physicalPosition);
+            return IsFinite(guiPosition);
+        }
+
+        private static bool TryUnmapTrackballCameraPosition(
+            SceneView sceneView, Vector3 physicalCameraPosition,
+            out LogicalPosition3 logicalCameraPosition)
+        {
+            logicalCameraPosition = LogicalPosition3.Zero;
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            Camera reference = LogicalWarpCameraSelection.Resolve(viewState);
+            if (reference == null)
+            {
+                return false;
+            }
+
+            SceneViewLogicalRenderContext context = GetLastRenderedContext(sceneView.camera);
+            if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                    viewState, sceneView, in context, out LogicalPosition3 center) ||
+                !IsFinite(physicalCameraPosition - reference.transform.position))
+            {
+                return false;
+            }
+
+            Vector3 mappedFloat = physicalCameraPosition - reference.transform.position;
+            RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
+            if (!curve.TryUnmap(
+                    new double3(mappedFloat.x, mappedFloat.y, mappedFloat.z),
+                    out double3 relative))
+            {
+                return false;
+            }
+
+            return TryAddLogicalDelta(center, relative, out logicalCameraPosition);
+        }
+
+        private static double3 RotateDoubleVector(Quaternion rotation, double3 value)
+        {
+            double3 q = new double3(rotation.x, rotation.y, rotation.z);
+            double3 t = 2.0 * math.cross(q, value);
+            return value + rotation.w * t + math.cross(q, t);
+        }
+        /// <summary>
+        /// Trackball Orbitの開始時に固定したLogicalPivotと、指定Quaternionから、
+        /// Scene Viewの物理表示だけを再構築します。
+        /// </summary>
+        /// <param name="sceneView">更新対象のScene View。</param>
+        /// <param name="logicalPivot">Orbit開始時から不変に保つ高精度LogicalPivot。</param>
+        /// <param name="pivotDistance">Orbit開始時のScene Viewカメラ距離（非負のUnity単位）。</param>
+        /// <param name="rotation">開始姿勢へ左から適用するTrackball回転後の姿勢。</param>
+        /// <returns>状態と距離が有効で、物理表示を反映できた場合はtrue。</returns>
+        internal static bool TryApplyTrackballOrbitPose(
+            SceneView sceneView, in LogicalPosition3 logicalPivot,
+            float pivotDistance, Quaternion rotation)
+        {
+            if (sceneView == null || sceneView.camera == null ||
+                !TryGetState(sceneView, out ViewportState state) ||
+                !IsFinite(rotation) || !float.IsFinite(pivotDistance) || pivotDistance < 0.0f)
+            {
+                return false;
+            }
+
+            // 正本は開始時の値を毎フレームそのまま再代入します。Unity側float pivotの
+            // 変化を逆算してLogicalPivotへ積む経路には入りません。
+            state.LogicalPivot = logicalPivot;
+            sceneView.rotation = rotation;
+            Vector3 physicalCameraOffset = -SceneViewCameraSyncMath.ComputePivotOffset(
+                rotation, pivotDistance);
+            ApplyLogicalViewportPhysicalState(sceneView, state, physicalCameraOffset);
+            CaptureViewBasis(sceneView, state);
+            sceneView.Repaint();
+            return true;
+        }
         /// <summary>
         /// Scene Viewカメラだけを論理差分だけ平行移動します。ゲーム側TransformやOriginは変更しません。
         /// </summary>
@@ -1154,6 +1446,14 @@ namespace Omni.Editor.SceneViewLogical
             // 下のパン・オービット差分の積み上げからは除外します。
             bool synced = TrySyncViewToWarpCamera(sceneView, viewState, state, useVirtualViewport);
 
+            // Trackball Orbitが入力を引き取ったフレームは、Unity標準Orbitが更新する
+            // sceneView.pivotの差分をLogicalPivotへ吸収しないよう、そのまま終了します。
+            bool trackballNavigating = !synced &&
+                OmniTrackballOrbitDriver.TryHandleSceneGui(sceneView, viewState);
+            if (trackballNavigating)
+            {
+                return;
+            }
             // ホイール単独の接近・後退（Scene View独自ナビゲーション）。飛行中・平行投影は
             // 内部でno-opになります。
             OmniApproachDriver.HandleSceneGui(sceneView, viewState);
@@ -1250,9 +1550,10 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         private static void ApplyLogicalViewportPhysicalState(
-            SceneView sceneView,ViewportState state,Vector3 physicalCameraOffset)
+            SceneView sceneView,ViewportState state,Vector3 physicalCameraOffset,
+            bool preferObserverWarped = false)
         {
-            if (TryResolveNativeGizmoPivot(
+            if (!preferObserverWarped && TryResolveNativeGizmoPivot(
                     state.LogicalPivot,physicalCameraOffset,
                     ResolveCameraPivotFloatLimit(sceneView),out Vector3 unityPivot))
             {
@@ -2034,6 +2335,8 @@ namespace Omni.Editor.SceneViewLogical
 
         private static bool IsFinite(Vector3 value) =>
             IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
+        private static bool IsFinite(Quaternion value) =>
+            IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z) && IsFinite(value.w);
 
         private static bool IsFinite(float value) =>
             !float.IsNaN(value) && !float.IsInfinity(value);

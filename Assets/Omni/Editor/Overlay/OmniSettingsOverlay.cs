@@ -55,6 +55,7 @@ namespace Omni.Editor.Overlay
         internal const string ApproachShrinkFieldName = "omni-settings-nav-approach-shrink";
         internal const string NavigationScrollStepThresholdFieldName = "omni-settings-nav-scroll-step-threshold";
         internal const string NavigationScrollStepMaxPerEventFieldName = "omni-settings-nav-scroll-step-max-per-event";
+        internal const string TrackballOrbitToggleName = "omni-settings-nav-trackball-orbit";
 
         /// <summary>
         /// 「接近の縮小率」ドロップダウンのプリセットです。値は「1ノッチで残り距離が縮む先の割合」
@@ -563,6 +564,11 @@ namespace Omni.Editor.Overlay
                 tooltip = "ホイールのdelta.yがこの値を跨ぐたびに1段進みます。",
                 isDelayed = true,
             };
+            var trackballOrbitToggle = new Toggle("Trackball Orbit")
+            {
+                name = TrackballOrbitToggleName,
+                tooltip = "Alt+左ドラッグをBlender風の完全Trackball Orbitで処理します。",
+            };
             var scrollMaxPerEventField = new IntegerField("1回で進む段数の上限")
             {
                 name = NavigationScrollStepMaxPerEventFieldName,
@@ -577,6 +583,7 @@ namespace Omni.Editor.Overlay
             root.Add(approachShrinkField);
             root.Add(scrollThresholdField);
             root.Add(scrollMaxPerEventField);
+            root.Add(trackballOrbitToggle);
 
             flightSpeedBaseField.RegisterValueChangedCallback(change =>
             {
@@ -607,6 +614,11 @@ namespace Omni.Editor.Overlay
                 OmniEditorSettings.instance.NavigationScrollStepMaxPerEvent = change.newValue;
                 Refresh();
             });
+            trackballOrbitToggle.RegisterValueChangedCallback(change =>
+            {
+                OmniEditorSettings.instance.TrackballOrbitEnabled = change.newValue;
+                Refresh();
+            });
 
             void Refresh()
             {
@@ -618,6 +630,7 @@ namespace Omni.Editor.Overlay
                     ResolveApproachShrinkLabel(settings.ApproachStepRatio));
                 scrollThresholdField.SetValueWithoutNotify(settings.NavigationScrollStepThreshold);
                 scrollMaxPerEventField.SetValueWithoutNotify(settings.NavigationScrollStepMaxPerEvent);
+                trackballOrbitToggle.SetValueWithoutNotify(settings.TrackballOrbitEnabled);
             }
 
             return Refresh;

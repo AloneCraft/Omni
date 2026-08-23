@@ -40,6 +40,7 @@ MonoBehaviour:
   m_ApproachMinimumSurfaceDistance: 0.000001
   m_NavigationScrollStepThreshold: 1
   m_NavigationScrollStepMaxPerEvent: 8
+  m_TrackballOrbitEnabled: 1
   m_ScaleTotalBits: 384
   m_ScaleFractionalBits: 173
   m_RequiredMaxDistance: 88000000000

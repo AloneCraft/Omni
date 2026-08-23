@@ -5,7 +5,7 @@ using UnityEditor.SceneManagement;
 namespace Omni.Editor.SceneViewNavigation
 {
     /// <summary>
-    /// Scene Viewごとの飛行・接近の一時状態を、シーン／プレハブステージ／Play Modeの
+    /// Scene Viewごとの飛行・接近・Trackball Orbitの一時状態を、シーン／プレハブステージ／Play Modeの
     /// 切替時にリセットします。
     /// </summary>
     /// <remarks>
@@ -45,9 +45,11 @@ namespace Omni.Editor.SceneViewNavigation
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
         }
 
-        /// <summary>開いている全Scene Viewの飛行・接近の一時状態を初期値へ戻します。</summary>
+        /// <summary>開いている全Scene Viewの飛行・接近・Trackball Orbitの一時状態を初期値へ戻します。</summary>
         internal static void ResetAll()
         {
+            OmniTrackballOrbitDriver.ResetAll();
+
             foreach (SceneView sceneView in SceneView.sceneViews)
             {
                 if (sceneView == null)

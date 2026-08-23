@@ -89,6 +89,8 @@ namespace Omni.Editor.State
 
         [SerializeField]
         private int m_NavigationScrollStepMaxPerEvent=8;
+        [SerializeField]
+        private bool m_TrackballOrbitEnabled=true;
 
         // Scale 固定小数点の構成。実際にコードへ効くのは ScalePrecision.Generated.cs の方で、
         // ここに持つのは「UI が編集中の値」。Apply を押して初めて生成・再コンパイルされる。
@@ -471,6 +473,24 @@ namespace Omni.Editor.State
         {
             get => ResolvePositiveInt(this.m_NavigationScrollStepMaxPerEvent,8);
             set => this.SetPositiveInt(ref this.m_NavigationScrollStepMaxPerEvent,value);
+        }
+        /// <summary>
+        /// Scene ViewのAlt+左ドラッグをBlender風Trackball Orbitへ置き換えるかどうかです。
+        /// falseのときはUnity標準Orbitへイベントを委譲します。
+        /// </summary>
+        internal bool TrackballOrbitEnabled
+        {
+            get => this.m_TrackballOrbitEnabled;
+            set
+            {
+                if (this.m_TrackballOrbitEnabled == value)
+                {
+                    return;
+                }
+
+                this.m_TrackballOrbitEnabled = value;
+                this.Save(true);
+            }
         }
 
         /// <summary>
