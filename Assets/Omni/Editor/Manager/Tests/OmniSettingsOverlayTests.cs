@@ -19,6 +19,7 @@ namespace Omni.Editor.Manager.Tests
         private SceneView m_SceneView;
         private double m_OriginalNearClip;
         private double m_OriginalFarClip;
+        private double m_OriginalApproachStepRatio;
 
         [SetUp]
         public void SetUp()
@@ -26,6 +27,7 @@ namespace Omni.Editor.Manager.Tests
             m_SceneView = ScriptableObject.CreateInstance<SceneView>();
             m_OriginalNearClip = OmniEditorSettings.instance.RadialLogicalNearClip;
             m_OriginalFarClip = OmniEditorSettings.instance.RadialLogicalFarClip;
+            m_OriginalApproachStepRatio = OmniEditorSettings.instance.ApproachStepRatio;
         }
 
         [TearDown]
@@ -33,6 +35,7 @@ namespace Omni.Editor.Manager.Tests
         {
             OmniEditorSettings.instance.RadialLogicalNearClip = m_OriginalNearClip;
             OmniEditorSettings.instance.RadialLogicalFarClip = m_OriginalFarClip;
+            OmniEditorSettings.instance.ApproachStepRatio = m_OriginalApproachStepRatio;
             if (m_SceneView != null)
             {
                 UnityEngine.Object.DestroyImmediate(m_SceneView);
@@ -61,6 +64,36 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(root.Q<Slider>(OmniSettingsOverlay.GridYAxisStrengthFieldName), Is.Not.Null);
             Assert.That(root.Q<Slider>(OmniSettingsOverlay.GridZAxisStrengthFieldName), Is.Not.Null);
             Assert.That(root.Q<Button>(OmniSettingsOverlay.GridResetButtonName), Is.Not.Null);
+            Assert.That(root.Q<DoubleField>(OmniSettingsOverlay.FlightSpeedBaseFieldName), Is.Not.Null);
+            Assert.That(root.Q<DoubleField>(OmniSettingsOverlay.FlightSpeedStepRatioFieldName), Is.Not.Null);
+            Assert.That(root.Q<DropdownField>(OmniSettingsOverlay.ApproachShrinkFieldName), Is.Not.Null);
+            Assert.That(
+                root.Q<DoubleField>(OmniSettingsOverlay.NavigationScrollStepThresholdFieldName), Is.Not.Null);
+            Assert.That(
+                root.Q<IntegerField>(OmniSettingsOverlay.NavigationScrollStepMaxPerEventFieldName), Is.Not.Null);
+        }
+
+        [Test]
+        public void NavigationSection_ApproachShrinkDropdownDefaultsToCurrentValue()
+        {
+            OmniEditorSettings.instance.ApproachStepRatio = 1.0 / 0.7;
+
+            VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
+            var dropdown = root.Q<DropdownField>(OmniSettingsOverlay.ApproachShrinkFieldName);
+
+            Assert.That(dropdown.value, Is.EqualTo("30%詰める（既定）"));
+        }
+
+        [Test]
+        public void NavigationSection_SelectingApproachShrinkPresetUpdatesSetting()
+        {
+            // UI Toolkitの変更イベントはPanel未接続のテストでは発火しないため（GridSectionの
+            // リセットボタンテストと同じ制約）、往復ロジックを直接検証する。実際のコールバック
+            // (OmniSettingsOverlay.cs内)はこの関数をそのまま呼ぶだけの薄いラッパー。
+            bool ok = OmniSettingsOverlay.TryResolveApproachStepRatioFromLabel("50%詰める", out double ratio);
+
+            Assert.That(ok, Is.True);
+            Assert.That(ratio, Is.EqualTo(2.0).Within(1e-9));
         }
 
         [Test]

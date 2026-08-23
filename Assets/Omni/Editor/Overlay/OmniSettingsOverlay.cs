@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewRadial;
@@ -49,6 +50,26 @@ namespace Omni.Editor.Overlay
         internal const string GridShowPlaneYZToggleName = "omni-settings-grid-show-plane-yz";
         internal const string GridResetButtonName = "omni-settings-grid-reset";
 
+        internal const string FlightSpeedBaseFieldName = "omni-settings-nav-flight-speed-base";
+        internal const string FlightSpeedStepRatioFieldName = "omni-settings-nav-flight-speed-step-ratio";
+        internal const string ApproachShrinkFieldName = "omni-settings-nav-approach-shrink";
+        internal const string NavigationScrollStepThresholdFieldName = "omni-settings-nav-scroll-step-threshold";
+        internal const string NavigationScrollStepMaxPerEventFieldName = "omni-settings-nav-scroll-step-max-per-event";
+
+        /// <summary>
+        /// 「接近の縮小率」ドロップダウンのプリセットです。値は「1ノッチで残り距離が縮む先の割合」
+        /// （1未満）で、保存値<see cref="OmniEditorSettings.ApproachStepRatio"/>（「何倍にするか」の
+        /// 逆数、1を超える）とは<c>ApproachStepRatio = 1.0 / RemainingFraction</c>で変換します。
+        /// </summary>
+        private static readonly (string Label, double RemainingFraction)[] ApproachShrinkPresets =
+        {
+            ("10%詰める", 0.9),
+            ("20%詰める", 0.8),
+            ("30%詰める（既定）", 0.7),
+            ("50%詰める", 0.5),
+            ("70%詰める", 0.3),
+        };
+
         static OmniSettingsOverlay()
         {
             LogicalPhysicalSafety.Mode = (LogicalPhysicalSafetyMode)SessionState.GetInt(
@@ -84,12 +105,14 @@ namespace Omni.Editor.Overlay
             Action refreshRenderPath = BuildRenderPathSection(root);
             Action refreshClipping = BuildClippingPlanesSection(root, state);
             Action refreshGrid = BuildGridSection(root, controller, state);
+            Action refreshNavigation = BuildNavigationSection(root);
 
             void RefreshAll()
             {
                 refreshRenderPath();
                 refreshClipping();
                 refreshGrid();
+                refreshNavigation();
             }
 
             RefreshAll();
@@ -491,6 +514,154 @@ namespace Omni.Editor.Overlay
             };
 
             return Refresh;
+        }
+
+        /// <summary>
+        /// Scene View独自ナビゲーション（自由飛行・ホイール接近）の速度設定5項目です。
+        /// 以前はProject Settingsにありましたが、Overlay再編成の方針（たまにしか触らない設定は
+        /// Omni Settingsへ）に合わせてこちらへ移しました。数式・保存値の意味は変えず、
+        /// 「接近の縮小率」のみUIをドロップダウンへ変更しています。
+        /// </summary>
+        private static Action BuildNavigationSection(VisualElement root)
+        {
+            var header = new Label("Scene View 独自ナビゲーション")
+            {
+                style = { unityFontStyleAndWeight = FontStyle.Bold },
+            };
+            var helpBox = new HelpBox(
+                "自由飛行(RMB+WASD)の速度は完全手動です。距離や対象には依存しません。" +
+                "ホイール単独は選択中の対象（無選択ならpivot）へ、表面までの残り距離に" +
+                "比例して接近・後退します。",
+                HelpBoxMessageType.Info);
+
+            var flightSpeedBaseField = new DoubleField("基準速度")
+            {
+                name = FlightSpeedBaseFieldName,
+                tooltip = "速度段0のときの自由飛行速度です (m/s)。",
+                isDelayed = true,
+            };
+            var flightSpeedStepRatioField = new DoubleField("飛行速度の段比率")
+            {
+                name = FlightSpeedStepRatioFieldName,
+                tooltip = "RMB+ホイール1段あたりの倍率です。段数に上限はありません。",
+                isDelayed = true,
+            };
+            var approachShrinkLabels = new List<string>(ApproachShrinkPresets.Length);
+            for (int i = 0; i < ApproachShrinkPresets.Length; i++)
+            {
+                approachShrinkLabels.Add(ApproachShrinkPresets[i].Label);
+            }
+
+            var approachShrinkField = new DropdownField("接近の縮小率", approachShrinkLabels, 0)
+            {
+                name = ApproachShrinkFieldName,
+                tooltip = "ホイール1ノッチで残り距離が縮む先の割合です。既定は30%詰める（70%残る）。",
+            };
+            var scrollThresholdField = new DoubleField("ホイール感度")
+            {
+                name = NavigationScrollStepThresholdFieldName,
+                tooltip = "ホイールのdelta.yがこの値を跨ぐたびに1段進みます。",
+                isDelayed = true,
+            };
+            var scrollMaxPerEventField = new IntegerField("1回で進む段数の上限")
+            {
+                name = NavigationScrollStepMaxPerEventFieldName,
+                tooltip = "ホイールの高速スピンで1フレームに桁違いの段数が進むのを防ぎます。",
+                isDelayed = true,
+            };
+
+            root.Add(header);
+            root.Add(helpBox);
+            root.Add(flightSpeedBaseField);
+            root.Add(flightSpeedStepRatioField);
+            root.Add(approachShrinkField);
+            root.Add(scrollThresholdField);
+            root.Add(scrollMaxPerEventField);
+
+            flightSpeedBaseField.RegisterValueChangedCallback(change =>
+            {
+                OmniEditorSettings.instance.FlightSpeedBase = change.newValue;
+                Refresh();
+            });
+            flightSpeedStepRatioField.RegisterValueChangedCallback(change =>
+            {
+                OmniEditorSettings.instance.FlightSpeedStepRatio = change.newValue;
+                Refresh();
+            });
+            approachShrinkField.RegisterValueChangedCallback(change =>
+            {
+                if (TryResolveApproachStepRatioFromLabel(change.newValue, out double ratio))
+                {
+                    OmniEditorSettings.instance.ApproachStepRatio = ratio;
+                }
+
+                Refresh();
+            });
+            scrollThresholdField.RegisterValueChangedCallback(change =>
+            {
+                OmniEditorSettings.instance.NavigationScrollStepThreshold = change.newValue;
+                Refresh();
+            });
+            scrollMaxPerEventField.RegisterValueChangedCallback(change =>
+            {
+                OmniEditorSettings.instance.NavigationScrollStepMaxPerEvent = change.newValue;
+                Refresh();
+            });
+
+            void Refresh()
+            {
+                OmniEditorSettings settings = OmniEditorSettings.instance;
+                flightSpeedBaseField.SetValueWithoutNotify(settings.FlightSpeedBase);
+                flightSpeedStepRatioField.SetValueWithoutNotify(settings.FlightSpeedStepRatio);
+
+                approachShrinkField.SetValueWithoutNotify(
+                    ResolveApproachShrinkLabel(settings.ApproachStepRatio));
+                scrollThresholdField.SetValueWithoutNotify(settings.NavigationScrollStepThreshold);
+                scrollMaxPerEventField.SetValueWithoutNotify(settings.NavigationScrollStepMaxPerEvent);
+            }
+
+            return Refresh;
+        }
+
+        /// <summary>
+        /// ドロップダウンのラベルから、保存すべき<see cref="OmniEditorSettings.ApproachStepRatio"/>
+        /// （「1ノッチで残り距離を何倍にするか」の逆数、1を超える）を求めます。
+        /// UI Toolkitの変更イベントはPanel未接続のテストでは発火しないため、往復ロジックを
+        /// ここへ切り出してリフレクション無しでテストできるようにしています。
+        /// </summary>
+        internal static bool TryResolveApproachStepRatioFromLabel(string label, out double approachStepRatio)
+        {
+            approachStepRatio = 0.0;
+            int index = System.Array.FindIndex(ApproachShrinkPresets, preset => preset.Label == label);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            approachStepRatio = 1.0 / ApproachShrinkPresets[index].RemainingFraction;
+            return true;
+        }
+
+        /// <summary>
+        /// 保存済みの<see cref="OmniEditorSettings.ApproachStepRatio"/>から、最も近いプリセットの
+        /// ラベルを求めます（現在値に最も近い選択肢を出す、というProjectSettingsと同種のパターン）。
+        /// </summary>
+        internal static string ResolveApproachShrinkLabel(double approachStepRatio)
+        {
+            double remainingFraction = 1.0 / approachStepRatio;
+            int bestIndex = 0;
+            double bestDiff = double.MaxValue;
+            for (int i = 0; i < ApproachShrinkPresets.Length; i++)
+            {
+                double diff = System.Math.Abs(ApproachShrinkPresets[i].RemainingFraction - remainingFraction);
+                if (diff < bestDiff)
+                {
+                    bestDiff = diff;
+                    bestIndex = i;
+                }
+            }
+
+            return ApproachShrinkPresets[bestIndex].Label;
         }
     }
 }

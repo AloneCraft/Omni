@@ -82,9 +82,6 @@ namespace Omni.Editor.State
             DrawCameraPivotSection(settings);
 
             EditorGUILayout.Space();
-            DrawFlightSection(settings);
-
-            EditorGUILayout.Space();
             DrawApplyRow(settings);
 
             EditorGUILayout.Space();
@@ -102,37 +99,6 @@ namespace Omni.Editor.State
             settings.CameraPivotFloatLimit = EditorGUILayout.DoubleField(
                 new GUIContent("実座標圏（視点） (m)", "対数(Radial)モードでの限界です。標準モードは常に10,000mです。"),
                 settings.CameraPivotFloatLimit);
-        }
-
-        /// <summary>Scene View独自ナビゲーション（自由飛行・ホイール接近）の速度設定です。</summary>
-        private static void DrawFlightSection(OmniEditorSettings settings)
-        {
-            EditorGUILayout.LabelField("Scene View 独自ナビゲーション", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox(
-                "自由飛行(RMB+WASD)の速度は完全手動です。距離や対象には依存しません。" +
-                "ホイール単独は選択中の対象（無選択ならpivot）へ、表面までの残り距離に" +
-                "比例して接近・後退します。",
-                MessageType.Info);
-
-            settings.FlightSpeedBase = EditorGUILayout.DoubleField(
-                new GUIContent("飛行速度の基準 (m/s)", "速度段0のときの自由飛行速度です。"),
-                settings.FlightSpeedBase);
-
-            settings.FlightSpeedStepRatio = EditorGUILayout.DoubleField(
-                new GUIContent("飛行速度の段比率", "RMB+ホイール1段あたりの倍率です。段数に上限はありません。"),
-                settings.FlightSpeedStepRatio);
-
-            settings.ApproachStepRatio = EditorGUILayout.DoubleField(
-                new GUIContent("接近の距離比率", "ホイール1ノッチで残り距離を何倍にするかです。既定は1/0.7（30%詰める）。"),
-                settings.ApproachStepRatio);
-
-            settings.NavigationScrollStepThreshold = EditorGUILayout.DoubleField(
-                new GUIContent("ホイール感度", "ホイールのdelta.yがこの値を跨ぐたびに1段進みます。"),
-                settings.NavigationScrollStepThreshold);
-
-            settings.NavigationScrollStepMaxPerEvent = EditorGUILayout.IntField(
-                new GUIContent("1回で進む段数の上限", "ホイールの高速スピンで1フレームに桁違いの段数が進むのを防ぎます。"),
-                settings.NavigationScrollStepMaxPerEvent);
         }
 
         /// <summary>
