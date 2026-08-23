@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
 using Omni;
-using ScaleSpace;
 using Unity.Cinemachine;
 using Unity.Mathematics;
 using UnityEditor;

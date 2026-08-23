@@ -1,7 +1,7 @@
 using System;
 using System.Reflection;
 using NUnit.Framework;
-using ScaleSpace;
+using Omni;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests

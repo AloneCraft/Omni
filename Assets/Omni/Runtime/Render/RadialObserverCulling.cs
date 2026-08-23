@@ -2,7 +2,7 @@ using System;
 using Omni;
 using UnityEngine;
 
-namespace ScaleSpace.Render
+namespace Omni
 {
     /// <summary>
     /// 描画カメラとワープ中心カメラが異なるObserver経路向けに、

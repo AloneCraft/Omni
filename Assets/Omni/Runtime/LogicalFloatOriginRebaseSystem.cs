@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
-using ScaleSpace.Render;
+using Omni;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;

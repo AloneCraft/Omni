@@ -3,7 +3,6 @@ using Omni;
 using Omni.Bake;
 using Omni.Converter;
 using Omni.Core;
-using ScaleSpace;
 using Unity.Cinemachine;
 using UnityEditor;
 using UnityEngine;

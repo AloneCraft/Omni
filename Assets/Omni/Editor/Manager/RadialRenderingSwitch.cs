@@ -2,8 +2,7 @@ using System.Collections.Generic;
 using System.Text;
 using Omni.Bake;
 using Omni.Converter;
-using ScaleSpace;
-using ScaleSpace.Render;
+using Omni;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -66,7 +65,7 @@ namespace Omni.Editor.Manager
             /// Unity/Radial のどちらも選択状態にならない詰みになっていました。
             /// <para>
             /// <c>Materials.Unreliable</c> が立っているときは false を返します。Playモード中は
-            /// <see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/> がRadial変換済みマテリアルを
+            /// <see cref="Omni.RadialGlobalRenderSystem"/> がRadial変換済みマテリアルを
             /// 元Materialごとに共有するランタイムクローン（アセットではない）へ差し替えるため、
             /// <see cref="RadialSceneMaterialState.Scan"/> がそれらを「Unresolved」として数え、
             /// <c>AppliedSlots</c> が実態に反して0まで落ちます。ここでガードしないと、

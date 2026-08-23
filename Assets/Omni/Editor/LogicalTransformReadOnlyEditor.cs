@@ -93,13 +93,13 @@ namespace Omni.Editor
 
             if (m_LogicalTransform.IsUnityTransformPlaceholder)
             {
-                return "\n\nこの対象は安全域外かつUnity Transformでは表現できないため、" +
+                return "\n\nこの対象は実座標圏（物体）外かつUnity Transformでは表現できないため、" +
                     "上記の値はプレースホルダ（0 / 1）であり実際の位置・スケールではありません。";
             }
 
             if (m_LogicalTransform.IsPoseNeutralizedForFiniteProxy)
             {
-                return "\n\nこの対象は安全域外のため、上記の値は精度を落とした実値です。";
+                return "\n\nこの対象は実座標圏（物体）外のため、上記の値は精度を落とした実値です。";
             }
 
             return string.Empty;

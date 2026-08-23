@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Reflection;
 using Omni;
-using ScaleSpace;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;

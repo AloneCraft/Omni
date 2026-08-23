@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
-using ScaleSpace;
+using Omni;
 using UnityEditor;
 using UnityEngine;
 

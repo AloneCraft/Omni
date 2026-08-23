@@ -1,6 +1,5 @@
 using Omni;
 using Omni.Core;
-using ScaleSpace.Render;
 using Unity.Mathematics;
 using UnityEngine;
 

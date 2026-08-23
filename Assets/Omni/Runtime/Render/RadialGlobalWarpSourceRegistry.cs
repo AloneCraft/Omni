@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace ScaleSpace.Render
+namespace Omni
 {
     /// <summary>
     /// 「どのカメラを描画するか」と「どこを中心にワープするか」を分離するための

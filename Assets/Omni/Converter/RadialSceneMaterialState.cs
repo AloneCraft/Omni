@@ -260,7 +260,7 @@ namespace Omni.Converter
             // hierarchyChanged を起こさないため、これが無いと RadialGlobalRenderSystem の
             // 「Radial / 非Radial」分類が古いまま固着します（詳細は RadialMaterialApplier
             // .ApplyToScene のコメント参照）。
-            ScaleSpace.Render.RadialGlobalRenderSystem.MarkDirty();
+            Omni.RadialGlobalRenderSystem.MarkDirty();
             return result;
         }
 

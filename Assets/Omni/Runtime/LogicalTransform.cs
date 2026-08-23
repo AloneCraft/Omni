@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
-using ScaleSpace.Render;
+using Omni;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -2192,7 +2192,7 @@ namespace Omni
                 {
                     m_NeutralizedPoseWriteWarningShown = true;
                     Debug.LogWarning(
-                        $"[Omni] '{name}' は安全域外のためUnity Transformは論理姿勢の正本ではありません。" +
+                        $"[Omni] '{name}' は実座標圏（物体）外のためUnity Transformは論理姿勢の正本ではありません。" +
                         "この状態のTransformを直接動かしても論理姿勢へは反映されません。" +
                         "位置・回転・スケールはInspectorのLogical Transformで編集してください。",
                         this);

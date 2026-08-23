@@ -1,7 +1,7 @@
 using NUnit.Framework;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
-using ScaleSpace.Render;
+using Omni;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests

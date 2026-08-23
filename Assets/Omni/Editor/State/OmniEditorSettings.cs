@@ -215,8 +215,7 @@ namespace Omni.Editor.State
         }
 
         /// <summary>
-        /// シーンに<see cref="ScaleSpaceSceneViewRadialConfig"/>が無いときに使う
-        /// SceneView Radialのカーブ設定です。
+        /// シーン固有のSceneView Radial設定が無いときに使う既定のカーブ設定です。
         /// </summary>
         internal RadialSettings DefaultRadialSettings
         {

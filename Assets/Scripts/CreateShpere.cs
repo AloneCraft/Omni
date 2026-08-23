@@ -1,5 +1,5 @@
 using Omni.Core;
-using ScaleSpace.Render;
+using Omni;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -148,7 +148,7 @@ public abstract class CreateSphere<TState>
     /// <para>
     /// このメソッドが無いと、Sphere再生成のたびに（本メソッドを経由せず）Inspectorで指定した
     /// 生の（非Radial）Materialがそのまま書き戻され、以前「放射を適用」で行った変換が
-    /// 巻き戻ります。<see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/>は
+    /// 巻き戻ります。<see cref="Omni.RadialGlobalRenderSystem"/>は
     /// LogicalTransform配下で非Radialマテリアルを検出すると、Radialカメラでの描画時に
     /// そのRendererを一時的に非表示にする安全機構を持つため（誤った位置に描かれるより
     /// 消える方が安全という設計）、症状としては「対数レンダリングに切り替えると

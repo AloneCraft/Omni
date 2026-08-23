@@ -114,7 +114,7 @@ namespace Omni.Editor.Manager
         /// Play モード中はラジオボタンを無効化していることと、その理由を説明します。
         /// </summary>
         /// <remarks>
-        /// Play中は <see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/> の
+        /// Play中は <see cref="Omni.RadialGlobalRenderSystem"/> の
         /// EnsureRuntimeMaterialInstances がRadial対象のマテリアルをランタイムクローン
         /// （アセットではない）へ差し替えるため、<c>RadialSceneMaterialState.Scan</c> の
         /// 走査結果が実態を反映しません（Materials.Unreliable）。この状態のまま

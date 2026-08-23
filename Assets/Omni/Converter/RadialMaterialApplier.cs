@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
-using ScaleSpace;
+using Omni;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -123,7 +123,7 @@ namespace Omni.Converter
                 // LogicalTransform 配下の対象は ApplyLogicalMaterialCompatibility に
                 // forceRenderingOff で消されたままになります（警告も対象ごとに1回きりなので
                 // 以後は無言で消え続けます）。
-                ScaleSpace.Render.RadialGlobalRenderSystem.MarkDirty();
+                Omni.RadialGlobalRenderSystem.MarkDirty();
 
                 Debug.Log(
                     $"[RadialApplier] 適用: Renderer {rendererCount}件, Terrain {terrainCount}件");
@@ -179,7 +179,7 @@ namespace Omni.Converter
 
             // 戻す側も収集をやり直させます（理由は ApplyToScene 側のコメント参照）。
             // 適用側だけ立てると、Radial→素へ戻したのに Radial として分類されたままになります。
-            ScaleSpace.Render.RadialGlobalRenderSystem.MarkDirty();
+            Omni.RadialGlobalRenderSystem.MarkDirty();
 
             Debug.Log(
                 $"[RadialApplier] 復元: Renderer {s_OriginalRenderers.Count}件, " +

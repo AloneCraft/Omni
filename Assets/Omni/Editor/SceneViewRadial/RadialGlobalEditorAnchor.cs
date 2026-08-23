@@ -1,6 +1,5 @@
 using Omni;
 using Omni.Editor.State;
-using ScaleSpace;
 using UnityEditor;
 using UnityEngine;
 
@@ -8,7 +7,7 @@ namespace Omni.Editor.SceneViewRadial
 {
     /// <summary>
     /// GPU頂点ワープの中心をSceneViewカメラへ移すための隠しプロキシです。
-    /// <see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/> は
+    /// <see cref="Omni.RadialGlobalRenderSystem"/> は
     /// <see cref="RadialCamera"/> の transform.position をワープ中心として読むため、
     /// SceneViewカメラに追従するダミーのGameObjectを1つだけ用意し、そこへドライバを載せます。
     /// <para>

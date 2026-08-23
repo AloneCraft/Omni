@@ -6,7 +6,6 @@ using Omni.Core;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
-using ScaleSpace.Render;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -746,7 +745,7 @@ namespace Omni.Editor.SceneViewLogical
         /// </para>
         /// <para>
         /// <c>LogicalPivot</c> は視点ではなく注視点です
-        /// (<see cref="ScaleSpace.Render.SceneViewLogicalRenderContext.TryGetLogicalCameraPosition"/>が
+        /// (<see cref="Omni.SceneViewLogicalRenderContext.TryGetLogicalCameraPosition"/>が
         /// <c>LogicalPivot + (カメラ位置 - 物理ピボット)</c> を返すため)。したがって視点を
         /// 基準カメラへ一致させるには <c>cameraDistance</c> 分だけ前方へ押し戻す必要があります。
         /// </para>

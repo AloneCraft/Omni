@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-namespace ScaleSpace.Render
+namespace Omni
 {
     /// <summary>
     /// RadialGlobal 対数ワープ用パラメータ（_RadialGlobal_*）を、カメラごとに
@@ -380,7 +380,7 @@ namespace ScaleSpace.Render
 
         /// <summary>
         /// <c>RadialWarp.hlsl</c> の恒等センチネル（<c>SCALESPACE_RADIAL_MODE_IDENTITY</c>）です。
-        /// <see cref="ScaleSpace.RadialMode"/> には入れません —— 列挙値は
+        /// <see cref="Omni.RadialMode"/> には入れません —— 列挙値は
         /// <c>RadialCamera.mode</c> としてシーンにシリアライズされるため、Identity が
         /// 保存されると「原因不明でワープしないシーン」が生まれます。
         /// 配布する <see cref="WarpParameters.Mode"/> にだけ現れる値です。

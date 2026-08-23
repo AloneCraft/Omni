@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Omni.Editor.State
 {
     /// <summary>
-    /// Project Settings > ScaleSpace のページです。
+    /// Project Settings > Omni のページです。
     /// Scale 固定小数点の精度構成（総ビット数・小数点位置）をここで決めます。
     /// <para>
     /// 「整数部と小数部を何ビットにするか」を直接聞くと、その数字が実際にどんな世界を
@@ -100,7 +100,7 @@ namespace Omni.Editor.State
                 MessageType.Info);
 
             settings.CameraPivotFloatLimit = EditorGUILayout.DoubleField(
-                new GUIContent("Unity物理座標の安全域 (m)", "対数(Radial)モードでの限界です。標準モードは常に10,000mです。"),
+                new GUIContent("実座標圏（視点） (m)", "対数(Radial)モードでの限界です。標準モードは常に10,000mです。"),
                 settings.CameraPivotFloatLimit);
         }
 

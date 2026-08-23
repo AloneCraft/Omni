@@ -10,8 +10,6 @@ using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
-using ScaleSpace;
-using ScaleSpace.Render;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -110,9 +108,12 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(edgeColor.a, Is.EqualTo(1.0f), "辺は常に不透明");
             }
             {
-                //Z方向に伸びる辺(varyingAxis=2)はX面+Y面の境界。既定色(赤+緑)なら黄。
+                //Z方向に伸びる辺(varyingAxis=2)はX面+Y面の境界
                 Color edgeColor = OmniEditorSpatialBoundary.GetBoundaryEdgeColor(state, 2);
-                Assert.That(edgeColor, Is.EqualTo(new Color(1.0f, 1.0f, 0.0f, 1.0f)));
+                Assert.That(edgeColor.r, Is.EqualTo(Mathf.Clamp01(xColor.r + yColor.r)).Within(0.0001f));
+                Assert.That(edgeColor.g, Is.EqualTo(Mathf.Clamp01(xColor.g + yColor.g)).Within(0.0001f));
+                Assert.That(edgeColor.b, Is.EqualTo(Mathf.Clamp01(xColor.b + yColor.b)).Within(0.0001f));
+                Assert.That(edgeColor.a, Is.EqualTo(1.0f), "辺は常に不透明");
             }
         }
 
@@ -126,30 +127,30 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void GridColors_MatchTheirPlanes()
         {
+            Color expectedX = new Color(255.0f / 255.0f, 127.0f / 255.0f, 127.0f / 255.0f, 1.0f);
+            Color expectedY = new Color(95.0f / 255.0f, 191.0f / 255.0f, 95.0f / 255.0f, 1.0f);
+            Color expectedZ = new Color(127.0f / 255.0f, 127.0f / 255.0f, 255.0f / 255.0f, 1.0f);
             {
-                //軸色そのものはUnity慣習どおり
-                Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0),
-                    Is.EqualTo(Color.red));
-                Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1),
-                    Is.EqualTo(Color.green));
-                Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(2),
-                    Is.EqualTo(new Color(0.0f, 0.45f, 1.0f, 1.0f)));
-                Assert.That(OmniEditorSpatialBoundary.DefaultGridStrength, Is.EqualTo(0.22f));
+                //軸色そのものは彩度を落としたR/G/B配色（強さ1.0でも主張しすぎないための組み合わせ）
+                Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0), Is.EqualTo(expectedX));
+                Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1), Is.EqualTo(expectedY));
+                Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(2), Is.EqualTo(expectedZ));
+                Assert.That(OmniEditorSpatialBoundary.DefaultGridStrength, Is.EqualTo(1.0f));
             }
             {
                 //平面色は「線の向き」ではなく「平面の法線＝固定軸」で決まる。
-                //YZ(法線X)=赤 / XZ(法線Y)=緑 / XY(法線Z)=青。
+                //YZ(法線X) / XZ(法線Y) / XY(法線Z)。
                 var state = new OmniViewState();
                 state.GridXAxisStrength = 1.0f;
                 state.GridYAxisStrength = 1.0f;
                 state.GridZAxisStrength = 1.0f;
 
                 Assert.That(OmniEditorSpatialBoundary.GetGridPlaneColor(state, 0),
-                    Is.EqualTo(new Color(1.0f, 0.0f, 0.0f, 1.0f)), "YZ平面はX軸色");
+                    Is.EqualTo(expectedX), "YZ平面はX軸色");
                 Assert.That(OmniEditorSpatialBoundary.GetGridPlaneColor(state, 1),
-                    Is.EqualTo(new Color(0.0f, 1.0f, 0.0f, 1.0f)), "XZ平面はY軸色");
+                    Is.EqualTo(expectedY), "XZ平面はY軸色");
                 Assert.That(OmniEditorSpatialBoundary.GetGridPlaneColor(state, 2),
-                    Is.EqualTo(new Color(0.0f, 0.45f, 1.0f, 1.0f)), "XY平面はZ軸色");
+                    Is.EqualTo(expectedZ), "XY平面はZ軸色");
             }
         }
 
@@ -186,9 +187,10 @@ namespace Omni.Editor.Manager.Tests
             Color x = OmniEditorSpatialBoundary.GetGridAxisColor(state, 0);
             Color y = OmniEditorSpatialBoundary.GetGridAxisColor(state, 1);
 
+            Color defaultY = OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1);
             Assert.That(x, Is.EqualTo(new Color(0.2f, 0.3f, 0.4f, 0.65f)));
             Assert.That(y.a, Is.EqualTo(0.15f));
-            Assert.That(y, Is.EqualTo(new Color(0.0f, 1.0f, 0.0f, 0.15f)));
+            Assert.That(y, Is.EqualTo(new Color(defaultY.r, defaultY.g, defaultY.b, 0.15f)));
         }
 
         [Test]
@@ -343,7 +345,14 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void Overlay_RegistersOnlyOneSharedGridScaleField()
         {
-            Assert.That(OmniSceneOverlay.GridScaleFieldName, Is.EqualTo("omni-grid-scale"));
+            // グリッド設定はOmni Settingsオーバーレイへ移設済み。Omni Navigator
+            // （旧OmniSceneOverlay）にはグリッド関連のフィールド名が一切残っていないことを確認する。
+            Assert.That(OmniSettingsOverlay.GridScaleFieldName, Is.EqualTo("omni-settings-grid-scale"));
+            Assert.That(typeof(OmniSceneOverlay).GetField(
+                "GridScaleFieldName",
+                System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic), Is.Null);
             Assert.That(typeof(OmniSceneOverlay).GetField(
                 "StandardGridScaleFieldName",
                 System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic), Is.Null);

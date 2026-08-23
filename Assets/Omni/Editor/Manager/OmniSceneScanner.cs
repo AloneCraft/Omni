@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using ScaleSpace;
+using Omni;
 using Omni.Core;
 using UnityEditor;
 using UnityEngine;

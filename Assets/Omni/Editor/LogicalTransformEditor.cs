@@ -78,7 +78,7 @@ namespace Omni.Editor
             if (logicalTransform.IsUnityTransformPlaceholder)
             {
                 EditorGUILayout.HelpBox(
-                    "Transform: 安全域外かつ表現不能のため、プレースホルダ（位置0・スケール1）です。",
+                    "Transform: 実座標圏（物体）外かつ表現不能のため、プレースホルダ（位置0・スケール1）です。",
                     MessageType.Warning);
                 return;
             }
@@ -86,7 +86,7 @@ namespace Omni.Editor
             if (logicalTransform.IsPoseNeutralizedForFiniteProxy)
             {
                 EditorGUILayout.HelpBox(
-                    "Transform: 安全域外のため、精度を落とした実値が入っています。",
+                    "Transform: 実座標圏（物体）外のため、精度を落とした実値が入っています。",
                     MessageType.Info);
             }
         }

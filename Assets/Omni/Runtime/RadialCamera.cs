@@ -4,7 +4,7 @@ using Omni.Core;
 using UnityEngine;
 using UnityEngine.Serialization;
 
-namespace ScaleSpace
+namespace Omni
 {
     // 値は RadialWarp.hlsl の SCALESPACE_RADIAL_MODE_* と一致させること。
     // 既存シーンのシリアライズ値を保つため、新しいモードは必ず末尾へ追加する。
@@ -18,7 +18,7 @@ namespace ScaleSpace
 
     /// <summary>
     /// カメラに付与し、RadialGlobal 対数ワープのパラメータを保持するデータホルダです。
-    /// 実際の適用は <see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/> が
+    /// 実際の適用は <see cref="Omni.RadialGlobalRenderSystem"/> が
     /// beginCameraRendering でカメラごとに、登録済み Renderer の MaterialPropertyBlock へ
     /// 書き込みます（旧: 本コンポーネントが Shader.SetGlobal* でグローバル設定）。
     /// グローバルは SRP Batcher（UnityPerMaterial CBUFFER）に無視され、かつ複数カメラで

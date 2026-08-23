@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using ScaleSpace;
+using Omni;
 using UnityEngine;
 
 namespace Omni.Editor.SceneViewRadial

@@ -1,6 +1,6 @@
 using NUnit.Framework;
 using Omni.Core;
-using ScaleSpace.Render;
+using Omni;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests

@@ -4,7 +4,6 @@ using Omni;
 using Omni.Core;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewLogical;
-using ScaleSpace;
 using Unity.Mathematics;
 using UnityEngine;
 

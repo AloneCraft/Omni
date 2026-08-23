@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
-using ScaleSpace.Render;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests

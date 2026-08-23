@@ -1,7 +1,6 @@
 using System;
 using Omni;
 using Omni.Core;
-using ScaleSpace;
 using UnityEditor;
 using UnityEngine;
 
@@ -56,16 +55,20 @@ namespace Omni.Editor
             "Auto Radial Scale",
             "Linear RadiusからOctave Stepを自動計算し、線形領域と対数領域を滑らかにつなぎます。");
 
-        private static readonly GUIContent k_ClippingPlanes = new GUIContent(
+        /// <summary>
+        /// Omni Settingsオーバーレイの「Clipping Planes（論理）」UIと文言を共有します。
+        /// 同じ概念（論理Near/Far）に別の説明文を書かないため、可視性をinternalへ上げています。
+        /// </summary>
+        internal static readonly GUIContent k_ClippingPlanes = new GUIContent(
             "Clipping Planes",
             "描く論理距離の範囲です。単位は論理メートルで、Camera の Clipping Planes（描画空間）とは別物です。");
 
-        private static readonly GUIContent k_NearClip = new GUIContent(
+        internal static readonly GUIContent k_NearClip = new GUIContent(
             "Near",
             "Camera の Near Clip 面が表す論理距離です。小さいほど近傍が拡大されます" +
             "（View Scale M = Camera の Near Clip Plane ÷ この値）。");
 
-        private static readonly GUIContent k_FarClip = new GUIContent(
+        internal static readonly GUIContent k_FarClip = new GUIContent(
             "Far",
             "描画する論理距離の上限です。ここより遠い対象はカリングされます。" +
             "対数圧縮は無限遠を有限の描画距離へ畳むため、上限を置かないと" +
@@ -313,7 +316,7 @@ namespace Omni.Editor
                 DrawUnmappedDistance(settings, camera, camera != null ? camera.farClipPlane : 0f,
                     "Camera Far Clip の論理距離");
 
-                if (ScaleSpace.Render.RadialGlobalRenderSystem.TryGetRadialFarRequirement(
+                if (Omni.RadialGlobalRenderSystem.TryGetRadialFarRequirement(
                         driver, out float requiredRenderFar))
                 {
                     EditorGUILayout.LabelField("Far に必要な描画 Far", FormatMeters(requiredRenderFar));

@@ -5,8 +5,6 @@ using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
-using ScaleSpace;
-using ScaleSpace.Render;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;

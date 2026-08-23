@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using ScaleSpace.Render;
+using Omni;
 using TMPro;
 using UnityEngine;
 
@@ -689,13 +689,13 @@ namespace Omni
 
             pose.TryGetWorldPosition(out Unity.Mathematics.double3 worldPosition);
             Debug.LogWarning(
-                $"[Omni] '{source.name}' はUnity Transformが中立化されている（＝安全域外と判断された）"+
-                "のに、安全域判定は「安全域内」を返しました。姿勢の解決が壊れています。"+
+                $"[Omni] '{source.name}' はUnity Transformが中立化されている（＝実座標圏（物体）外と判断された）"+
+                "のに、実座標圏（物体）判定は「実座標圏（物体）内」を返しました。姿勢の解決が壊れています。"+
                 "この状態ではカリングBoundsが上書きされず、対象は原点付近の極小オブジェクトとして"+
                 "描かれ、事実上見えなくなります。\n"+
                 $"  解決した論理ワールド位置: {worldPosition}（PrecisionGuaranteed={pose.PrecisionGuaranteed}）\n"+
                 $"  判定AABB: min={safetyResult.Minimum} max={safetyResult.Maximum}\n"+
-                $"  安全域: ±{LogicalPhysicalSafety.Limit:G9}m / "+
+                $"  実座標圏（物体）: ±{LogicalPhysicalSafety.Limit:G9}m / "+
                 $"LogicalGeneration={LogicalTransform.LogicalGeneration}\n"+
                 "  復旧するには、対象のLogicalTransformの値をInspectorで書き換える"+
                 "（世代番号が進みメモ化が失効します）か、シーンを開き直してください。",

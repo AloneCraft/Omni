@@ -2,7 +2,6 @@ using System.Reflection;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
-using ScaleSpace.Render;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests

@@ -5,7 +5,7 @@ using Omni.Core;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace ScaleSpace.Render
+namespace Omni
 {
     /// <summary>
     /// ベイク済みの実空間外接球（<see cref="RadialBakeEntry"/>）を使い、near/far方向の

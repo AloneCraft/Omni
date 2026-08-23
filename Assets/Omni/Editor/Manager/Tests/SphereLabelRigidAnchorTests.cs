@@ -4,8 +4,6 @@ using System.Reflection;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
-using ScaleSpace;
-using ScaleSpace.Render;
 using TMPro;
 using Unity.Mathematics;
 using UnityEditor;

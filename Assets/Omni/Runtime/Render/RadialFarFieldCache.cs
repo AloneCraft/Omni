@@ -3,7 +3,7 @@ using Omni.Bake;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace ScaleSpace.Render
+namespace Omni
 {
     /// <summary>
     /// 遠景（<see cref="RadialBakeEntry.FarFieldGroup"/> が割り当てられた静的Renderer群）の

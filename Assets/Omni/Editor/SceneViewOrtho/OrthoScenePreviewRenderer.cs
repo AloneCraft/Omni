@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Omni.Editor.State;
 using Omni.Core;
-using ScaleSpace.Render;
+using Omni;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;

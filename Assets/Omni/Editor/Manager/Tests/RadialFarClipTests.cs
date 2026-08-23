@@ -2,8 +2,6 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
 using Omni.Editor.SceneViewLogical;
-using ScaleSpace;
-using ScaleSpace.Render;
 using UnityEngine;
 using UnityEngine.Rendering;
 

@@ -3,7 +3,7 @@ using Omni.Core;
 using Unity.Mathematics;
 using UnityEngine;
 
-namespace ScaleSpace.Render
+namespace Omni
 {
     /// <summary>
     /// 1台のScene Viewが描画中に使う仮想論理視点です。

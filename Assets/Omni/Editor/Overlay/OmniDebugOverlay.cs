@@ -3,7 +3,7 @@ using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
-using ScaleSpace.Render;
+using Omni;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.Overlays;
@@ -16,29 +16,13 @@ namespace Omni.Editor.Overlay
     /// 有限描画プロキシの状態をScene View単位で確認・上書きする、セッション限定の診断Overlayです。
     /// </summary>
     [UnityEditor.Overlays.OverlayAttribute(
-        typeof(SceneView),"Omni.DebugOverlay","Omni Debug",true)]
+        typeof(SceneView),"Omni.DebugOverlay","Omni Debug",false)]
     public sealed class OmniDebugOverlay : UnityEditor.Overlays.Overlay
     {
-        private const string ModeKey="Omni.Debug.ProxyMode";
-        private const string LimitKey="Omni.Debug.ProxyLimit";
-        private const string DisableCullingKey="Omni.Debug.DisableCulling";
-
-        /// <summary>全表示トグルのUI要素名です。テストから引くために公開しています。</summary>
-        internal const string DisableCullingToggleName="omni-debug-disable-culling";
-
         /// <summary>不変条件クリアボタンのUI要素名です。テストから引くために公開しています。</summary>
         internal const string InvariantClearButtonName="omni-debug-invariant-clear";
 
         private static readonly Plane[] s_FrustumPlanes=new Plane[6];
-
-        static OmniDebugOverlay()
-        {
-            LogicalPhysicalSafety.Mode=(LogicalPhysicalSafetyMode)SessionState.GetInt(
-                ModeKey,(int)LogicalPhysicalSafetyMode.Auto);
-            LogicalPhysicalSafety.Limit=SessionState.GetFloat(
-                LimitKey,LogicalPhysicalSafety.DefaultLimit);
-            OmniCullingDebug.DisableCulling=SessionState.GetBool(DisableCullingKey,false);
-        }
 
         public override VisualElement CreatePanelContent()
         {
@@ -49,28 +33,6 @@ namespace Omni.Editor.Overlay
             root.style.paddingBottom=4.0f;
             root.style.paddingLeft=4.0f;
 
-            var modeField=new EnumField("描画経路",LogicalPhysicalSafety.Mode)
-            {
-                tooltip="Autoは全AABBが安全域内の対象だけ元Rendererを使います。常にプロキシは安全域内も有限描画プロキシを使います。",
-            };
-            var limitField=new FloatField("安全域 (m)")
-            {
-                value=LogicalPhysicalSafety.Limit,
-                tooltip="MeshアセットBoundsを含む全AABBの±しきい値です。ヒステリシスはありません。",
-            };
-            var disableCullingToggle=new Toggle("カリング全オフ（全表示）")
-            {
-                name=DisableCullingToggleName,
-                value=OmniCullingDebug.DisableCulling,
-                tooltip="ONでOmni由来のカリングと非表示を全てfail-openへ倒し、すべて表示します。\n"+
-                    "シェルカリング、cullingMatrix、Editor境界、互換性非表示が対象です。\n"+
-                    "有限描画プロキシは維持します（隠す仕組みではなく描く仕組みのため）。\n"+
-                    "セッション限定です。Editorを再起動すると必ずOFFへ戻ります。",
-            };
-            var disableCullingWarning=new Label(
-                "カリング全オフ中：本来の見え方ではありません");
-            disableCullingWarning.style.color=new Color(1.0f,0.55f,0.2f);
-            disableCullingWarning.style.whiteSpace=WhiteSpace.Normal;
             var selectedLabel=new Label();
             var countLabel=new Label();
             var rangeLabel=new Label();
@@ -96,10 +58,6 @@ namespace Omni.Editor.Overlay
             unsupportedLabel.style.whiteSpace=WhiteSpace.Normal;
             invariantLabel.style.whiteSpace=WhiteSpace.Normal;
 
-            root.Add(modeField);
-            root.Add(limitField);
-            root.Add(disableCullingToggle);
-            root.Add(disableCullingWarning);
             root.Add(selectedLabel);
             root.Add(countLabel);
             root.Add(rangeLabel);
@@ -111,46 +69,8 @@ namespace Omni.Editor.Overlay
             root.Add(unsupportedLabel);
             root.Add(materialLabel);
 
-            void ApplySettings()
-            {
-                SessionState.SetInt(ModeKey,(int)LogicalPhysicalSafety.Mode);
-                SessionState.SetFloat(LimitKey,LogicalPhysicalSafety.Limit);
-                SessionState.SetBool(DisableCullingKey,OmniCullingDebug.DisableCulling);
-                RadialGlobalRenderSystem.MarkDirty();
-                SceneView.RepaintAll();
-            }
-
-            modeField.RegisterValueChangedCallback(change =>
-            {
-                LogicalPhysicalSafety.Mode=(LogicalPhysicalSafetyMode)change.newValue;
-                ApplySettings();
-            });
-            limitField.RegisterValueChangedCallback(change =>
-            {
-                LogicalPhysicalSafety.Limit=change.newValue;
-                limitField.SetValueWithoutNotify(LogicalPhysicalSafety.Limit);
-                ApplySettings();
-            });
-            disableCullingToggle.RegisterValueChangedCallback(change =>
-            {
-                OmniCullingDebug.DisableCulling=change.newValue;
-                ApplySettings();
-            });
-
             void Refresh()
             {
-                modeField.SetValueWithoutNotify(LogicalPhysicalSafety.Mode);
-                limitField.SetValueWithoutNotify(LogicalPhysicalSafety.Limit);
-                disableCullingToggle.SetValueWithoutNotify(OmniCullingDebug.DisableCulling);
-                if(OmniCullingDebug.DisableCulling)
-                {
-                    disableCullingWarning.style.display=DisplayStyle.Flex;
-                }
-                else
-                {
-                    disableCullingWarning.style.display=DisplayStyle.None;
-                }
-
                 countLabel.text=$"Bounds上書き: {LogicalRenderProxyRegistry.ProxyCount}  未対応: {LogicalRenderProxyRegistry.UnsupportedCount}";
                 rangeLabel.text=BuildCullingRange();
                 warpModeLabel.text=BuildWarpMode();
@@ -413,7 +333,7 @@ namespace Omni.Editor.Overlay
 
             if(!proxy.BoundsOverridden)
             {
-                return "カリングBounds: 上書きなし（安全域内なのでUnity標準のまま）";
+                return "カリングBounds: 上書きなし（実座標圏（物体）内なのでUnity標準のまま）";
             }
 
             int currentFrame=Time.renderedFrameCount;

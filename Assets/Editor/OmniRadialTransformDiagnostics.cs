@@ -3,7 +3,6 @@ using System.Reflection;
 using System.Text;
 using Omni;
 using Omni.Core;
-using ScaleSpace.Render;
 using UnityEditor;
 using UnityEngine;
 

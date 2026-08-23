@@ -5,8 +5,7 @@ using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
-using ScaleSpace;
-using ScaleSpace.Render;
+using Omni;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -38,7 +37,7 @@ namespace Omni.Editor.Overlay
     [UnityEditor.Overlays.OverlayAttribute(
         typeof(SceneView),
         "Omni.SceneOverlay",
-        "Omni",
+        "Omni Navigator",
         true)]
     public sealed class OmniSceneOverlay : UnityEditor.Overlays.Overlay
     {
@@ -58,17 +57,6 @@ namespace Omni.Editor.Overlay
         internal const string RotationXFieldName = "omni-coordinate-rotation-x";
         internal const string RotationYFieldName = "omni-coordinate-rotation-y";
         internal const string RotationZFieldName = "omni-coordinate-rotation-z";
-        internal const string GridFollowsCameraToggleName = "omni-grid-follows-camera";
-        internal const string GridScaleFieldName = "omni-grid-scale";
-        internal const string GridXAxisColorFieldName = "omni-grid-x-axis-color";
-        internal const string GridYAxisColorFieldName = "omni-grid-y-axis-color";
-        internal const string GridZAxisColorFieldName = "omni-grid-z-axis-color";
-        internal const string GridXAxisStrengthFieldName = "omni-grid-x-axis-strength";
-        internal const string GridYAxisStrengthFieldName = "omni-grid-y-axis-strength";
-        internal const string GridZAxisStrengthFieldName = "omni-grid-z-axis-strength";
-        internal const string GridShowPlaneXZToggleName = "omni-grid-show-plane-xz";
-        internal const string GridShowPlaneXYToggleName = "omni-grid-show-plane-xy";
-        internal const string GridShowPlaneYZToggleName = "omni-grid-show-plane-yz";
         internal const string PrecisionWarningLabelName = "omni-precision-warning";
         internal const string NavigationStatusLabelName = "omni-navigation-status";
 
@@ -102,7 +90,7 @@ namespace Omni.Editor.Overlay
         {
             if (containerWindow is not SceneView sceneView)
             {
-                return new Label("Omni: Scene View is unavailable.");
+                return new Label("Omni Navigator: Scene View is unavailable.");
             }
 
             return CreateContent(sceneView, () => sceneView.Repaint());
@@ -441,12 +429,12 @@ namespace Omni.Editor.Overlay
             if (wantsLogicalViewport &&
                 RadialGlobalRenderSystem.TryGetLogicalViewportVeto(out string veto))
             {
-                return $"⚠ 高精度ビューポートが無効です（{veto}）。安全域の外は正しく描けません。";
+                return $"⚠ 高精度ビューポートが無効です（{veto}）。実座標圏（視点）の外は正しく描けません。";
             }
 
             if (!SceneViewLogicalViewportController.IsLogicalPositionRepresentable(sceneView))
             {
-                return "⚠ この位置はfloatで表現できません（安全域の外）。" +
+                return "⚠ この位置はfloatで表現できません（実座標圏（視点）の外）。" +
                     "対数(Radial) Scene Viewでのみ正しく表示されます。";
             }
 
@@ -532,7 +520,7 @@ namespace Omni.Editor.Overlay
 
             bool returnToOrigin = EditorUtility.DisplayDialog(
                 "標準(Unity) Scene Viewへ切り替え",
-                "現在の論理位置は標準モードの安全域（±" +
+                "現在の論理位置は標準モードの実座標圏（視点）（±" +
                 $"{OmniEditorSpatialBoundary.FloatLimit:G4}m）を超えています。\n" +
                 "このまま切り替えると、物理ピボットが原点へ固定されます。\n\n" +
                 "論理原点(0, 0, 0)へ戻りますか？",
@@ -654,86 +642,6 @@ namespace Omni.Editor.Overlay
                 value = state.ConnectionWireEnabled,
                 tooltip = "ONで、Standard側とRadial側の頂点同士を接続線で表示します。"
             };
-            var gridFollowsCameraToggle = new Toggle("グリッドをカメラ追従")
-            {
-                name = GridFollowsCameraToggleName,
-                value = state.GridFollowsCamera,
-                tooltip = "OFFで、格子の3平面を原点(X=0/Y=0/Z=0)に固定します。\n" +
-                    "ONで、3平面をカメラ位置の格子刻みへスナップして追従させます。\n" +
-                    "原点から遠く離れても画面に格子が残ります。"
-            };
-            int maximumGridScaleExponent = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
-            var gridScaleField = new SliderInt(
-                "グリッド基準 (10^n m)",
-                -4,
-                maximumGridScaleExponent)
-            {
-                name = GridScaleFieldName,
-                value = Mathf.Clamp(state.GridScaleExponent, -4, maximumGridScaleExponent),
-                showInputField = true,
-                tooltip = "標準・対数で共有する基準の格子間隔です。\n" +
-                    "ここから画面上の見かけ間隔に応じて2の冪（1/2/4/8…倍）で間引きます。"
-            };
-            var gridShowPlaneYZToggle = new Toggle("YZ平面を表示")
-            {
-                name = GridShowPlaneYZToggleName,
-                value = state.GridShowPlaneYZ,
-                tooltip = "X=一定の平面（法線がX軸）の格子です。X軸色で描きます。"
-            };
-            var gridShowPlaneXZToggle = new Toggle("XZ平面を表示")
-            {
-                name = GridShowPlaneXZToggleName,
-                value = state.GridShowPlaneXZ,
-                tooltip = "Y=一定の平面（法線がY軸）の格子です。Y軸色で描きます。"
-            };
-            var gridShowPlaneXYToggle = new Toggle("XY平面を表示")
-            {
-                name = GridShowPlaneXYToggleName,
-                value = state.GridShowPlaneXY,
-                tooltip = "Z=一定の平面（法線がZ軸）の格子です。Z軸色で描きます。"
-            };
-            var gridXAxisColorField = new ColorField("YZ平面グリッド色 (X軸)")
-            {
-                name = GridXAxisColorFieldName,
-                value = state.GridXAxisColor,
-                showEyeDropper = true,
-                tooltip = "YZ平面の格子色です。平面の法線がX軸なのでX軸色を使います。"
-            };
-            var gridYAxisColorField = new ColorField("XZ平面グリッド色 (Y軸)")
-            {
-                name = GridYAxisColorFieldName,
-                value = state.GridYAxisColor,
-                showEyeDropper = true,
-                tooltip = "XZ平面の格子色です。平面の法線がY軸なのでY軸色を使います。"
-            };
-            var gridZAxisColorField = new ColorField("XY平面グリッド色 (Z軸)")
-            {
-                name = GridZAxisColorFieldName,
-                value = state.GridZAxisColor,
-                showEyeDropper = true,
-                tooltip = "XY平面の格子色です。平面の法線がZ軸なのでZ軸色を使います。"
-            };
-            var gridXAxisStrengthField = new Slider("YZ平面グリッド強さ", 0.0f, 1.0f)
-            {
-                name = GridXAxisStrengthFieldName,
-                value = state.GridXAxisStrength,
-                showInputField = true,
-                tooltip = "YZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
-            };
-            var gridYAxisStrengthField = new Slider("XZ平面グリッド強さ", 0.0f, 1.0f)
-            {
-                name = GridYAxisStrengthFieldName,
-                value = state.GridYAxisStrength,
-                showInputField = true,
-                tooltip = "XZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
-            };
-            var gridZAxisStrengthField = new Slider("XY平面グリッド強さ", 0.0f, 1.0f)
-            {
-                name = GridZAxisStrengthFieldName,
-                value = state.GridZAxisStrength,
-                showInputField = true,
-                tooltip = "XY平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
-            };
             var comparisonUnavailableLabel = new Label
             {
                 name = ComparisonUnavailableLabelName,
@@ -840,17 +748,6 @@ namespace Omni.Editor.Overlay
             root.Add(standardDisplayModeField);
             root.Add(radialDisplayModeField);
             root.Add(connectionWireToggle);
-            root.Add(gridFollowsCameraToggle);
-            root.Add(gridScaleField);
-            root.Add(gridShowPlaneYZToggle);
-            root.Add(gridShowPlaneXZToggle);
-            root.Add(gridShowPlaneXYToggle);
-            root.Add(gridXAxisColorField);
-            root.Add(gridYAxisColorField);
-            root.Add(gridZAxisColorField);
-            root.Add(gridXAxisStrengthField);
-            root.Add(gridYAxisStrengthField);
-            root.Add(gridZAxisStrengthField);
             root.Add(comparisonUnavailableLabel);
 
             bool isRefreshing = false;
@@ -865,19 +762,6 @@ namespace Omni.Editor.Overlay
                     standardDisplayModeField.SetValueWithoutNotify(state.StandardDisplayMode);
                     radialDisplayModeField.SetValueWithoutNotify(state.RadialDisplayMode);
                     connectionWireToggle.SetValueWithoutNotify(state.ConnectionWireEnabled);
-                    gridFollowsCameraToggle.SetValueWithoutNotify(state.GridFollowsCamera);
-                    int gridMaximum = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
-                    gridScaleField.highValue = gridMaximum;
-                    gridScaleField.SetValueWithoutNotify(Mathf.Clamp(state.GridScaleExponent, -4, gridMaximum));
-                    gridShowPlaneYZToggle.SetValueWithoutNotify(state.GridShowPlaneYZ);
-                    gridShowPlaneXZToggle.SetValueWithoutNotify(state.GridShowPlaneXZ);
-                    gridShowPlaneXYToggle.SetValueWithoutNotify(state.GridShowPlaneXY);
-                    gridXAxisColorField.SetValueWithoutNotify(state.GridXAxisColor);
-                    gridYAxisColorField.SetValueWithoutNotify(state.GridYAxisColor);
-                    gridZAxisColorField.SetValueWithoutNotify(state.GridZAxisColor);
-                    gridXAxisStrengthField.SetValueWithoutNotify(state.GridXAxisStrength);
-                    gridYAxisStrengthField.SetValueWithoutNotify(state.GridYAxisStrength);
-                    gridZAxisStrengthField.SetValueWithoutNotify(state.GridZAxisStrength);
                 }
                 finally
                 {
@@ -912,83 +796,6 @@ namespace Omni.Editor.Overlay
                 if (!isRefreshing)
                 {
                     controller.SetConnectionWireEnabled(change.newValue);
-                }
-            });
-            gridFollowsCameraToggle.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridFollowsCamera(change.newValue);
-                }
-            });
-            gridScaleField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridScaleExponent(change.newValue);
-                }
-            });
-            gridShowPlaneYZToggle.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridShowPlaneYZ(change.newValue);
-                }
-            });
-            gridShowPlaneXZToggle.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridShowPlaneXZ(change.newValue);
-                }
-            });
-            gridShowPlaneXYToggle.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridShowPlaneXY(change.newValue);
-                }
-            });
-            gridXAxisColorField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridXAxisColor(change.newValue);
-                }
-            });
-            gridYAxisColorField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridYAxisColor(change.newValue);
-                }
-            });
-            gridZAxisColorField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridZAxisColor(change.newValue);
-                }
-            });
-            gridXAxisStrengthField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridXAxisStrength(change.newValue);
-                }
-            });
-            gridYAxisStrengthField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridYAxisStrength(change.newValue);
-                }
-            });
-            gridZAxisStrengthField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing)
-                {
-                    controller.SetGridZAxisStrength(change.newValue);
                 }
             });
 

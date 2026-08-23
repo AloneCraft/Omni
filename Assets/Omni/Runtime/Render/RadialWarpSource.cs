@@ -1,4 +1,4 @@
-namespace ScaleSpace.Render
+namespace Omni
 {
     /// <summary>
     /// あるカメラのワープ元（<see cref="RadialCamera"/>）と、それを適用してよい範囲を

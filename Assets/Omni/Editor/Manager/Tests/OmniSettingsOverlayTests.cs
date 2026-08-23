@@ -1,0 +1,159 @@
+using NUnit.Framework;
+using Omni.Editor.Overlay;
+using Omni.Editor.SceneViewLogical;
+using Omni.Editor.State;
+using Omni;
+using UnityEditor;
+using UnityEditor.UIElements;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Omni.Editor.Manager.Tests
+{
+    /// <summary>
+    /// <see cref="OmniSettingsOverlay"/>（描画経路・実座標圏（物体）・カリング全オフ・
+    /// Clipping Planes（論理）・グリッド11個をまとめた設定Overlay）の回帰テストです。
+    /// </summary>
+    public sealed class OmniSettingsOverlayTests
+    {
+        private SceneView m_SceneView;
+        private double m_OriginalNearClip;
+        private double m_OriginalFarClip;
+
+        [SetUp]
+        public void SetUp()
+        {
+            m_SceneView = ScriptableObject.CreateInstance<SceneView>();
+            m_OriginalNearClip = OmniEditorSettings.instance.RadialLogicalNearClip;
+            m_OriginalFarClip = OmniEditorSettings.instance.RadialLogicalFarClip;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            OmniEditorSettings.instance.RadialLogicalNearClip = m_OriginalNearClip;
+            OmniEditorSettings.instance.RadialLogicalFarClip = m_OriginalFarClip;
+            if (m_SceneView != null)
+            {
+                UnityEngine.Object.DestroyImmediate(m_SceneView);
+            }
+        }
+
+        [Test]
+        public void CreateContent_BuildsExpectedNamedElements()
+        {
+            VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
+
+            Assert.That(root.Q<EnumField>(OmniSettingsOverlay.RenderPathFieldName), Is.Not.Null);
+            Assert.That(root.Q<FloatField>(OmniSettingsOverlay.PhysicalSafetyLimitFieldName), Is.Not.Null);
+            Assert.That(root.Q<Toggle>(OmniSettingsOverlay.DisableCullingToggleName), Is.Not.Null);
+            Assert.That(root.Q<DoubleField>(OmniSettingsOverlay.RadialNearClipFieldName), Is.Not.Null);
+            Assert.That(root.Q<DoubleField>(OmniSettingsOverlay.RadialFarClipFieldName), Is.Not.Null);
+            Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridFollowsCameraToggleName), Is.Not.Null);
+            Assert.That(root.Q<SliderInt>(OmniSettingsOverlay.GridScaleFieldName), Is.Not.Null);
+            Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridShowPlaneYZToggleName), Is.Not.Null);
+            Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridShowPlaneXZToggleName), Is.Not.Null);
+            Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridShowPlaneXYToggleName), Is.Not.Null);
+            Assert.That(root.Q<ColorField>(OmniSettingsOverlay.GridXAxisColorFieldName), Is.Not.Null);
+            Assert.That(root.Q<ColorField>(OmniSettingsOverlay.GridYAxisColorFieldName), Is.Not.Null);
+            Assert.That(root.Q<ColorField>(OmniSettingsOverlay.GridZAxisColorFieldName), Is.Not.Null);
+            Assert.That(root.Q<Slider>(OmniSettingsOverlay.GridXAxisStrengthFieldName), Is.Not.Null);
+            Assert.That(root.Q<Slider>(OmniSettingsOverlay.GridYAxisStrengthFieldName), Is.Not.Null);
+            Assert.That(root.Q<Slider>(OmniSettingsOverlay.GridZAxisStrengthFieldName), Is.Not.Null);
+            Assert.That(root.Q<Button>(OmniSettingsOverlay.GridResetButtonName), Is.Not.Null);
+        }
+
+        [Test]
+        public void CreateContent_ClippingPlanes()
+        {
+            {
+                //自己中心モードでは編集可能で、2の冪でないNearに警告が出ることのテスト
+                OmniEditorSettings.instance.RadialLogicalNearClip = 0.01;
+                VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
+
+                var nearField = root.Q<DoubleField>(OmniSettingsOverlay.RadialNearClipFieldName);
+                var warning = root.Q<Label>(OmniSettingsOverlay.NearClipWarningLabelName);
+
+                Assert.That(nearField.enabledSelf, Is.True);
+                Assert.That(warning.style.display.value, Is.EqualTo(DisplayStyle.Flex));
+            }
+            {
+                //2の冪ちょうどのNearでは警告が出ないことのテスト
+                OmniEditorSettings.instance.RadialLogicalNearClip = 0.0078125; // 2^-7
+                VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
+
+                var warning = root.Q<Label>(OmniSettingsOverlay.NearClipWarningLabelName);
+
+                Assert.That(warning.style.display.value, Is.EqualTo(DisplayStyle.None));
+            }
+            {
+                //基準カメラ(Observer)モードでは読み取り専用になり、供給元カメラの値が出ることのテスト
+                var cameraObject = new GameObject("Observer Reference Camera");
+                try
+                {
+                    Camera camera = cameraObject.AddComponent<Camera>();
+                    RadialCamera driver = cameraObject.AddComponent<RadialCamera>();
+                    driver.nearClip = 0.5;
+                    driver.farClip = 999.0;
+
+                    OmniViewState state = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                    state.UseGameCameraAsWarpCenter = true;
+                    state.WarpCameraOverride = camera;
+
+                    VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
+                    var nearField = root.Q<DoubleField>(OmniSettingsOverlay.RadialNearClipFieldName);
+                    var farField = root.Q<DoubleField>(OmniSettingsOverlay.RadialFarClipFieldName);
+
+                    Assert.That(nearField.enabledSelf, Is.False);
+                    Assert.That(nearField.value, Is.EqualTo(0.5).Within(1e-9));
+                    Assert.That(farField.value, Is.EqualTo(999.0).Within(1e-9));
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(cameraObject);
+                    OmniViewState resetState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                    resetState.UseGameCameraAsWarpCenter = false;
+                    resetState.WarpCameraOverride = null;
+                }
+            }
+        }
+
+        [Test]
+        public void GridSection_ResetButtonIsWiredToDefaults()
+        {
+            // クリック自体（PointerDown/Upの一連のイベント）はPanelへアタッチしないと
+            // 正しく発火しないため、ここではボタンの存在と、実際にボタンが書き戻す先である
+            // OmniEditorSpatialBoundaryの既定値が正しいことを確認する。往復自体は
+            // OmniSceneOverlayControllerのSetGrid*経由（既存の設定往復と同じ経路）。
+            VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
+            var resetButton = root.Q<Button>(OmniSettingsOverlay.GridResetButtonName);
+
+            Assert.That(resetButton, Is.Not.Null);
+            Assert.That(resetButton.text, Is.EqualTo("グリッドを既定へ戻す"));
+
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            var controller = new OmniSceneOverlayController(m_SceneView, () => { });
+            Color originalColor = state.GridXAxisColor;
+            float originalStrength = state.GridXAxisStrength;
+            try
+            {
+                state.GridXAxisColor = Color.black;
+                state.GridXAxisStrength = 0.1f;
+
+                controller.SetGridXAxisColor(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0));
+                controller.SetGridXAxisStrength(OmniEditorSpatialBoundary.DefaultGridStrength);
+
+                Assert.That(state.GridXAxisColor,
+                    Is.EqualTo(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0)));
+                Assert.That(state.GridXAxisStrength,
+                    Is.EqualTo(OmniEditorSpatialBoundary.DefaultGridStrength));
+            }
+            finally
+            {
+                controller.SetGridXAxisColor(originalColor);
+                controller.SetGridXAxisStrength(originalStrength);
+                controller.Dispose();
+            }
+        }
+    }
+}

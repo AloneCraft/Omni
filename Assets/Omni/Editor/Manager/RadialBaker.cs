@@ -4,8 +4,6 @@ using System.Text;
 using Omni;
 using Omni.Bake;
 using Omni.Core;
-using ScaleSpace;
-using ScaleSpace.Render;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;

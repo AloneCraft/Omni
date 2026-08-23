@@ -2,8 +2,7 @@ using System.Collections;
 using Omni.Editor.State;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.Overlay;
-using ScaleSpace;
-using ScaleSpace.Render;
+using Omni;
 using UnityEditor;
 using UnityEngine;
 

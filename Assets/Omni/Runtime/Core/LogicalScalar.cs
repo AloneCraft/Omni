@@ -8,7 +8,7 @@ namespace Omni.Core
     /// <see cref="LogicalPrecision.FractionalBits"/>で、数値 = SignedRawInteger / 2^FractionalBits、
     /// 範囲は概ね ±2^<see cref="LogicalPrecision.IntegerBits"/> です
     /// （既定は 256 ビットの Q127.128 で、範囲 ±1.7e38・分解能 2^-128）。
-    /// 構成は Project Settings > ScaleSpace で変更できます。ScaleSpaceの論理Position/Scaleで使う
+    /// 構成は Project Settings > Omni で変更できます。Omniの論理Position/Scaleで使う
     /// 共通Scalar型です（PositionとScaleの意味自体は<see cref="LogicalPosition3"/>と
     /// <see cref="LogicalFactor3"/>で分離します）。
     /// Silent Wraparound / Silent Clampは行わず、Overflowが起き得る演算はすべてTry APIです。

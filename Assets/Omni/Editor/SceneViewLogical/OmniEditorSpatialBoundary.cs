@@ -5,8 +5,7 @@ using Omni.Editor.Diagnostics;
 using Omni.Editor.Overlay;
 using Omni.Editor.State;
 using Omni.Editor.SceneViewRadial;
-using ScaleSpace;
-using ScaleSpace.Render;
+using Omni;
 using UnityEditor;
 using Unity.Mathematics;
 using UnityEngine;
@@ -2335,15 +2334,20 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>グリッド線の既定色を、線が平行な軸ごとに返します。</summary>
+        /// <remarks>
+        /// R(255,127,127)/G(95,191,95)/B(127,127,255)という彩度を落とした配色は、
+        /// <see cref="DefaultGridStrength"/>が1.0（主線が完全不透明）でも主張しすぎないための
+        /// 組み合わせです。<see cref="OmniViewState"/>側の既定値もここを唯一の正本として参照します。
+        /// </remarks>
         internal static Color GetDefaultGridAxisColor(int axis) => axis switch
         {
-            0 => Color.red,
-            1 => Color.green,
-            _ => new Color(0.0f, 0.45f, 1.0f, 1.0f),
+            0 => new Color(255.0f / 255.0f, 127.0f / 255.0f, 127.0f / 255.0f, 1.0f),
+            1 => new Color(95.0f / 255.0f, 191.0f / 255.0f, 95.0f / 255.0f, 1.0f),
+            _ => new Color(127.0f / 255.0f, 127.0f / 255.0f, 255.0f / 255.0f, 1.0f),
         };
 
         /// <summary>グリッド線の既定の不透明度です。</summary>
-        internal const float DefaultGridStrength = 0.22f;
+        internal const float DefaultGridStrength = 1.0f;
 
         /// <summary>状態から、指定方向のグリッド描画色（アルファ反映済み）を作ります。</summary>
         internal static Color GetGridAxisColor(OmniViewState state, int axis)

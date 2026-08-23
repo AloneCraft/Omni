@@ -1,5 +1,5 @@
 using System;
-using ScaleSpace;
+using Omni;
 using Omni.Core;
 using Unity.Mathematics;
 using UnityEngine;
@@ -267,7 +267,7 @@ namespace Omni
 
         /// <summary>
         /// 描画距離を論理距離へスカラーで逆写像します。<see cref="TryUnmap"/>と同じカーブを
-        /// +X方向の1点を通して評価します。<see cref="ScaleSpace.Render.RadialGlobalRenderSystem"/>の
+        /// +X方向の1点を通して評価します。<see cref="Omni.RadialGlobalRenderSystem"/>の
         /// カリング錐台near/far逆写像と、Inspectorの「Logical Near Clip」表示が共有します。
         /// </summary>
         /// <param name="mappedDistance">非負で有限な描画距離。</param>

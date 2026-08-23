@@ -1,4 +1,5 @@
 using System;
+using Omni.Editor.SceneViewLogical;
 using UnityEditor;
 
 namespace Omni.Editor.State
@@ -194,26 +195,21 @@ namespace Omni.Editor.State
         private const string GridYAxisStrengthSessionKey = "Omni.GridYAxisStrength";
         private const string GridZAxisStrengthSessionKey = "Omni.GridZAxisStrength";
 
-        private static readonly UnityEngine.Color DefaultGridXAxisColor =
-            new UnityEngine.Color(1.0f, 0.0f, 0.0f, 1.0f);
-        private static readonly UnityEngine.Color DefaultGridYAxisColor =
-            new UnityEngine.Color(0.0f, 1.0f, 0.0f, 1.0f);
-        private static readonly UnityEngine.Color DefaultGridZAxisColor =
-            new UnityEngine.Color(0.0f, 0.45f, 1.0f, 1.0f);
-        private const float DefaultGridStrength = 0.22f;
-
+        // 既定値の正本は OmniEditorSpatialBoundary.GetDefaultGridAxisColor / DefaultGridStrength。
+        // ここで別に定数を持つと、両者が食い違う（実際に本セッション中に発生した）恐れがあるため、
+        // 唯一の正本を参照する。
         private UnityEngine.Color m_GridXAxisColor = ReadColor(
-            GridXAxisColorSessionKey, DefaultGridXAxisColor);
+            GridXAxisColorSessionKey, OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0));
         private UnityEngine.Color m_GridYAxisColor = ReadColor(
-            GridYAxisColorSessionKey, DefaultGridYAxisColor);
+            GridYAxisColorSessionKey, OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1));
         private UnityEngine.Color m_GridZAxisColor = ReadColor(
-            GridZAxisColorSessionKey, DefaultGridZAxisColor);
+            GridZAxisColorSessionKey, OmniEditorSpatialBoundary.GetDefaultGridAxisColor(2));
         private float m_GridXAxisStrength = SessionState.GetFloat(
-            GridXAxisStrengthSessionKey, DefaultGridStrength);
+            GridXAxisStrengthSessionKey, OmniEditorSpatialBoundary.DefaultGridStrength);
         private float m_GridYAxisStrength = SessionState.GetFloat(
-            GridYAxisStrengthSessionKey, DefaultGridStrength);
+            GridYAxisStrengthSessionKey, OmniEditorSpatialBoundary.DefaultGridStrength);
         private float m_GridZAxisStrength = SessionState.GetFloat(
-            GridZAxisStrengthSessionKey, DefaultGridStrength);
+            GridZAxisStrengthSessionKey, OmniEditorSpatialBoundary.DefaultGridStrength);
 
         /// <summary>グリッド上でX方向に平行な線の色です。アルファは強さとは別に保持します。</summary>
         public UnityEngine.Color GridXAxisColor
