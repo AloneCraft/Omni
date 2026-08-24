@@ -478,6 +478,7 @@ namespace Omni.Editor.State
         private double m_FlightScrollAccumulator;
         private double m_FlightLastFrameTime;
         private bool m_FlightWasFlying;
+        private bool m_NativeFlySuppressed;
         private double m_ApproachScrollAccumulator;
         // ── Trackball Orbit（OmniTrackballOrbitDriver）の一時状態 ──────
         // 回転中の正本は開始時の対象論理座標・カメラ位置・Quaternionです。ここで保持する値は
@@ -533,6 +534,23 @@ namespace Omni.Editor.State
         {
             get => m_FlightWasFlying;
             set => m_FlightWasFlying = value;
+        }
+
+        /// <summary>
+        /// このScene Viewについて、Unity純正の飛行速度を現在抑止しているかどうかです。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="FlightWasFlying"/>（マウスがこのScene View上にあるかまで見る）とは
+        /// 意図的に別の寿命で管理します。抑止の生死は<c>UnityEditor.Tools.viewTool</c>
+        /// （一度RMBフライトを使うとアイドルでも<c>ViewTool.FPS</c>のまま固定される）だけで
+        /// 決めないと、マウスがScene View外へ出た瞬間に抑止が解除され、Unity純正のFPS分岐が
+        /// 入力なしにpivotへ書き込み続けます（実機で確認済みの不具合。
+        /// <see cref="OmniFreeFlightDriver"/>参照）。
+        /// </remarks>
+        internal bool NativeFlySuppressed
+        {
+            get => m_NativeFlySuppressed;
+            set => m_NativeFlySuppressed = value;
         }
 
         /// <summary>非飛行中（ホイール単独の接近・後退）のホイール入力の端数蓄積です。</summary>

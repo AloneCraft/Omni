@@ -184,19 +184,6 @@ namespace Omni.Editor.Diagnostics
         /// <summary>入力が無いフレームで許容する回転量です。</summary>
         private const float InputlessRotationToleranceDegrees = 0.01f;
 
-        /// <summary>
-        /// 1フレームの論理カメラ移動量の上界を、旋回半径の何倍とみなすかです。
-        /// </summary>
-        /// <remarks>
-        /// 正当なナビゲーション（オービット・パン・接近）の1フレームの移動量は、
-        /// カメラからピボットまでの論理距離の数倍を超えません（180度反転しても2倍）。
-        /// テレポートはこれを桁で超えるため、比で見ればスケールに依らず検出できます。
-        /// </remarks>
-        private const double CameraMoveBoundRatio = 8.0;
-
-        /// <summary>旋回半径が極小のときに使う、移動量上界の下限（m）です。</summary>
-        private const double CameraMoveBoundFloorMetres = 1.0;
-
         private static readonly Dictionary<OmniInvariantId, OmniInvariantViolation> Violations = new();
         private static readonly Dictionary<OmniInvariantId, OmniInvariantResult> LastResults = new();
         private static readonly HashSet<OmniInvariantId> Logged = new();
@@ -906,22 +893,20 @@ namespace Omni.Editor.Diagnostics
             return EvaluateCameraMoveBoundedValues(moved, radius, sceneView.cameraDistance);
         }
 
-        /// <summary>1フレームの移動量が上界内かを、値だけで判定します。</summary>
+        /// <summary>
+        /// 1フレームの移動量が上界内かを、値だけで判定します。
+        /// </summary>
+        /// <remarks>
+        /// 上界の式は<see cref="SceneViewLogicalViewportController.ResolveCameraMoveBoundMetres"/>
+        /// と共有します（正当なナビゲーションの1フレームの移動量は、カメラからピボットまでの
+        /// 論理距離の数倍を超えないという同じ前提）。同じAbsorbViewportDeltaが検出だけでなく
+        /// 実際の棄却にもこの式を使うため、2箇所で式が食い違わないようこちらへ一本化しました。
+        /// </remarks>
         internal static OmniInvariantResult EvaluateCameraMoveBoundedValues(
             double movedMetres, double orbitRadiusMetres, double cameraDistance)
         {
-            double scale = CameraMoveBoundFloorMetres;
-            if (double.IsFinite(orbitRadiusMetres) && orbitRadiusMetres > scale)
-            {
-                scale = orbitRadiusMetres;
-            }
-
-            if (double.IsFinite(cameraDistance) && cameraDistance > scale)
-            {
-                scale = cameraDistance;
-            }
-
-            double bound = scale * CameraMoveBoundRatio;
+            double bound = SceneViewLogicalViewportController.ResolveCameraMoveBoundMetres(
+                orbitRadiusMetres, cameraDistance);
             if (!double.IsFinite(movedMetres) || movedMetres > bound)
             {
                 return OmniInvariantResult.Fail(

@@ -67,6 +67,34 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
+            // Native速度の抑止は、マウス位置とは無関係にTools.viewToolだけで生死を決めます。
+            // Tools.viewToolは一度でもRMBフライトを使うと、以後アイドルでも
+            // ViewTool.FPSのまま固定されるUnityの既知の挙動です（Panと同型、
+            // unity-scene-view-pan-internalsの調査でPanについては確認済み）。
+            //
+            // 以前は下のwantsFly（マウスがこのScene View上にあるかまで見る）で抑止の生死も
+            // 一緒に決めていました。マウスがHierarchy等Scene View外へ出ただけでwantsFlyが
+            // falseへ倒れ、抑止解除(Restore)が呼ばれてUnity純正の速度が非ゼロへ戻る一方、
+            // Tools.viewToolはFPSのまま残るため、Unity純正のFPS分岐がユーザー入力なしに
+            // pivotへ書き込み続け、固定小数点の正本が1フレームごとに数百万m規模で
+            // 暴走していました（実機で確認済み。Stable without input/Move within bound
+            // 不変条件が検出していた不具合の直接原因）。
+            //
+            // 毎フレーム掛け直すのも同じ理由です。SceneViewMotion.HandleScrollWheel
+            // （飛行中のホイール）とSceneViewCameraWindow.Draw（カメラ設定ポップアップ）が
+            // set_speedを呼んで抑止を壊すため、一度書いて終わりにはできません。
+            bool viewToolIsFly = Tools.viewTool == ViewTool.FPS;
+            if (viewToolIsFly)
+            {
+                OmniNativeFlySuppressor.Suppress(sceneView);
+                viewState.NativeFlySuppressed = true;
+            }
+            else if (viewState.NativeFlySuppressed)
+            {
+                OmniNativeFlySuppressor.Restore(sceneView);
+                viewState.NativeFlySuppressed = false;
+            }
+
             // Orthographicは対象外です。OrthoSceneViewDriverがホイールでsceneView.pivotを
             // 加算しており、飛行中は標準の差分吸収を丸ごとスキップするため、その加算を
             // 取りこぼします。直交投影は別途扱います。
@@ -75,31 +103,26 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 if (viewState.FlightWasFlying)
                 {
-                    EndFlight(sceneView, viewState);
+                    EndFlight(viewState);
                 }
 
                 return false;
             }
 
-            bool wantsFly = Tools.viewTool == ViewTool.FPS && SceneView.mouseOverWindow == sceneView;
+            bool wantsFly = viewToolIsFly && SceneView.mouseOverWindow == sceneView;
             if (wantsFly && !viewState.FlightWasFlying)
             {
-                BeginFlight(sceneView, viewState);
+                BeginFlight(viewState);
             }
             else if (!wantsFly && viewState.FlightWasFlying)
             {
-                EndFlight(sceneView, viewState);
+                EndFlight(viewState);
             }
 
             if (!wantsFly)
             {
                 return false;
             }
-
-            // 毎フレーム掛け直します。SceneViewMotion.HandleScrollWheel（飛行中のホイール）と
-            // SceneViewCameraWindow.Draw（カメラ設定ポップアップ）がset_speedを呼んで
-            // 抑止を壊すため、一度書いて終わりにはできません。
-            OmniNativeFlySuppressor.Suppress(sceneView);
 
             Event current = Event.current;
             EventType type = current != null ? current.type : EventType.Ignore;
@@ -117,18 +140,19 @@ namespace Omni.Editor.SceneViewNavigation
             return true;
         }
 
-        private static void BeginFlight(SceneView sceneView, OmniViewState viewState)
+        private static void BeginFlight(OmniViewState viewState)
         {
             viewState.FlightWasFlying = true;
             viewState.FlightLastFrameTime = EditorApplication.timeSinceStartup;
-            OmniNativeFlySuppressor.Suppress(sceneView);
         }
 
-        private static void EndFlight(SceneView sceneView, OmniViewState viewState)
+        /// <summary>
+        /// Omniによる並進の適用だけを終了します。Native速度の抑止解除はここでは行いません
+        /// （<see cref="TryDrive"/>冒頭の<c>viewToolIsFly</c>ブロックが、<c>Tools.viewTool</c>
+        /// が<c>ViewTool.FPS</c>でなくなったときだけ独立して行います）。
+        /// </summary>
+        private static void EndFlight(OmniViewState viewState)
         {
-            // 抑止を掛けた当人が必ず戻します。掛ける側と戻す側を別クラスへ分けると、
-            // 片方だけが呼ばれる経路が生まれます（OmniNavigationLifecycleのdoc参照）。
-            OmniNativeFlySuppressor.Restore(sceneView);
             viewState.FlightWasFlying = false;
         }
 

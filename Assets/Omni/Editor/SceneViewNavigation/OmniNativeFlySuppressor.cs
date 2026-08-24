@@ -131,6 +131,21 @@ namespace Omni.Editor.SceneViewNavigation
             RestoreSettings(settings);
         }
 
+        /// <summary>
+        /// このScene ViewのUnity純正飛行速度(<c>cameraSettings.speed</c>)を診断用に読みます。
+        /// </summary>
+        /// <remarks>
+        /// 抑止漏れ（マウスがScene View外へ出た瞬間に<see cref="Restore"/>が呼ばれ、
+        /// <c>Tools.viewTool</c>がまだ<c>ViewTool.FPS</c>のまま残っている状況）を実機で
+        /// 切り分けるための読み取り専用API です。書き込みは行いません。
+        /// </remarks>
+        internal static bool TryReadCurrentSpeed(SceneView sceneView, out float speed)
+        {
+            speed = 0.0f;
+            return TryGetCameraSettings(sceneView, out object settings) &&
+                TryReadFloat(s_Speed, settings, out speed);
+        }
+
         /// <summary>開いている全Scene Viewの飛行速度を戻します。</summary>
         internal static void RestoreAll()
         {

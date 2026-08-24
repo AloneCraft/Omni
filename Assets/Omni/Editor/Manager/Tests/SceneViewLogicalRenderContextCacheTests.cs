@@ -533,6 +533,88 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// 実機で観測した暴走（<c>OmniFreeFlightDriver</c>のNative速度抑止漏れにより、
+        /// Unity純正のFPS分岐が入力なしにpivotへ書き込み続けた事例）の直接の回帰テストです。
+        /// 旋回半径・cameraDistanceがどちらも小さいのに、桁で大きすぎるdeltaが来た場合、
+        /// <c>AbsorbViewportDelta</c>の安全弁（<see cref="SceneViewLogicalViewportController.
+        /// ResolveCameraMoveBoundMetres"/>）がそれを棄却し、正本を汚染してはいけません。
+        /// </summary>
+        [Test]
+        public void RunawayDelta_IsRejectedAndDoesNotCorruptTheLogicalPivot()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+            object state = GetViewportStateViaReflection(m_SceneView);
+
+            MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(absorb, Is.Not.Null);
+
+            System.Type stateType = state.GetType();
+            FieldInfo pivotField = stateType.GetField(
+                "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            FieldInfo lastUnityPivotField = stateType.GetField(
+                "LastUnityPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            Assert.That(pivotField, Is.Not.Null);
+            Assert.That(lastUnityPivotField, Is.Not.Null);
+
+            // 実機の報告値と同条件（cameraDistanceが小さい＝旋回半径も小さい）にする。
+            SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(0.0, 0.0, 0.0));
+            m_SceneView.size = 1f;
+            float cameraDistance = m_SceneView.cameraDistance;
+            Assert.That(
+                cameraDistance, Is.LessThan(10f),
+                "前提: cameraDistanceが小さいこと（実機の報告値と同条件）。");
+
+            m_SceneView.rotation = Quaternion.identity;
+            m_SceneView.pivot = Vector3.zero;
+            lastUnityPivotField.SetValue(state, Vector3.zero);
+
+            var before = (LogicalPosition3)pivotField.GetValue(state);
+
+            {
+                // 実機で観測した暴走delta(約300万m)そのもの（Logs/Editor.logの実測値）。
+                var runaway = new Vector3(2_809_532f, -1_008_643f, 495_396f);
+                m_SceneView.pivot = runaway;
+
+                absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, false });
+
+                var after = (LogicalPosition3)pivotField.GetValue(state);
+                Assert.That(
+                    LogicalPosition3.TryDifference(after, before, out LogicalVector3 diff), Is.True);
+                double movedMetres = math.length(new double3(
+                    diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+                Assert.That(
+                    movedMetres, Is.LessThan(0.01),
+                    "旋回半径・cameraDistanceに対して桁で大きすぎるdeltaは棄却され、正本を" +
+                    $"汚染してはいけません（実測: {movedMetres}m動きました）。");
+            }
+            {
+                // 妥当な大きさのdelta（上界の範囲内）は、棄却されず従来どおり適用される。
+                lastUnityPivotField.SetValue(state, m_SceneView.pivot);
+                var beforePlausible = (LogicalPosition3)pivotField.GetValue(state);
+
+                Vector3 plausible = m_SceneView.pivot + new Vector3(3f, 0f, 0f);
+                m_SceneView.pivot = plausible;
+
+                absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, false });
+
+                var afterPlausible = (LogicalPosition3)pivotField.GetValue(state);
+                Assert.That(
+                    LogicalPosition3.TryDifference(
+                        afterPlausible, beforePlausible, out LogicalVector3 diffPlausible),
+                    Is.True);
+                double movedPlausibleMetres = math.length(new double3(
+                    diffPlausible.X.ToDouble(), diffPlausible.Y.ToDouble(), diffPlausible.Z.ToDouble()));
+                Assert.That(
+                    movedPlausibleMetres, Is.EqualTo(3.0).Within(0.01),
+                    "安全弁が妥当な大きさの移動まで誤って棄却してはいけません" +
+                    $"（実測: {movedPlausibleMetres}m動きました）。");
+            }
+        }
+
+        /// <summary>
         /// <see cref="SceneView.mouseOverWindow"/>はOSのマウス位置に基づく値でEditModeテストから
         /// 直接偽装できないため、<c>OnSceneGui</c>を通さず<c>AbsorbViewportDelta</c>を明示的な
         /// <c>isNativeFlying=true</c>で直接呼びます（<c>AbsorbViewportDelta</c>のdoc参照）。

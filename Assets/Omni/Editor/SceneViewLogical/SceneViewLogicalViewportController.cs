@@ -898,7 +898,8 @@ namespace Omni.Editor.SceneViewLogical
         /// </summary>
         private static void LogViewportReconstructionJump(
             SceneView sceneView, ViewportState state, Vector3 delta, Vector3 currentPivot,
-            Vector3 physicalCameraOffset, bool useVirtualViewport, double beforeDistance)
+            Vector3 physicalCameraOffset, bool useVirtualViewport, double beforeDistance,
+            double moveBoundMetres, bool deltaRejected)
         {
             double afterDistance = DistanceFromOrigin(state.LogicalPivot);
             bool resolved = TryResolveNativeGizmoPivot(
@@ -915,9 +916,13 @@ namespace Omni.Editor.SceneViewLogical
                 resolvedText = OmniL10n.Tr("failed (pinning to origin)");
             }
 
+            string rejectedText = deltaRejected
+                ? OmniL10n.Tr("REJECTED (exceeds bound, not applied)")
+                : OmniL10n.Tr("applied");
+
             Vector3 rotationEuler = sceneView.rotation.eulerAngles;
-            Debug.Log(OmniL10n.Tr(
-                "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}\n" +
+            string message = OmniL10n.Tr(
+                "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}  bound={12:G6}  {13}\n" +
                 "  currentPivot={2}  lastUnityPivot={3}\n" +
                 "  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n" +
                 "  LogicalPivot distance from origin: before={7:G6}m → after={8:G6}m\n" +
@@ -925,8 +930,66 @@ namespace Omni.Editor.SceneViewLogical
                 "  TryResolveNativeGizmoPivot={11}",
                 delta.magnitude, delta, currentPivot, state.LastUnityPivot, useVirtualViewport,
                 sceneView.cameraDistance, rotationEuler, beforeDistance, afterDistance,
-                physicalCameraOffset, physicalCameraOffset.magnitude, resolvedText));
+                physicalCameraOffset, physicalCameraOffset.magnitude, resolvedText,
+                moveBoundMetres, rejectedText);
+
+            // 棄却（暴走deltaを防いだ）は、通常のジャンプ診断（Debug.Log、opt-in設定に依存）とは
+            // 区別してDebug.LogWarningで出します。opt-inの有無に関わらず常に出す価値がある
+            // イベントのため（呼び出し側がlogViewportJumpをdeltaRejectedでORして呼びます）。
+            if (deltaRejected)
+            {
+                Debug.LogWarning(message);
+            }
+            else
+            {
+                Debug.Log(message);
+            }
         }
+
+        /// <summary>
+        /// 1フレームの論理カメラ移動量の妥当な上界を、旋回半径・cameraDistanceから求めます。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 元は<c>OmniInvariantMonitor.EvaluateCameraMoveBoundedValues</c>が検出専用に
+        /// 使っていた式です。テレポートを「結果」ではなく「この入力量では起こり得ない変化」として
+        /// 捉えるため、上界を絶対スケールではなく旋回半径（カメラ⇔ピボットの論理距離）との比で
+        /// 取ります。<see cref="AbsorbViewportDelta"/>がこの上界を実際の棄却にも使うため、
+        /// 検出と棄却で式が食い違わないようこちらへ一本化しました。
+        /// </para>
+        /// <para>
+        /// Omni自身が駆動する自由飛行・Trackball Orbit・ホイール接近はいずれも
+        /// <see cref="AbsorbViewportDelta"/>自体を経由しない別経路（正本を直接書き換えてから
+        /// 物理ピボットを再構築する）なので、この上界の対象にはなりません（無制限の速度設計を
+        /// 妨げません）。ここで棄却されるのは、Unity純正のパン・オービット・フライが
+        /// <c>sceneView.pivot</c>へ生成する差分だけです。
+        /// </para>
+        /// </remarks>
+        internal static double ResolveCameraMoveBoundMetres(
+            double orbitRadiusMetres, double cameraDistance)
+        {
+            double scale = CameraMoveBoundFloorMetres;
+            if (double.IsFinite(orbitRadiusMetres) && orbitRadiusMetres > scale)
+            {
+                scale = orbitRadiusMetres;
+            }
+
+            if (double.IsFinite(cameraDistance) && cameraDistance > scale)
+            {
+                scale = cameraDistance;
+            }
+
+            return scale * CameraMoveBoundRatio;
+        }
+
+        /// <summary><see cref="ResolveCameraMoveBoundMetres"/>が使う比率です。</summary>
+        internal const double CameraMoveBoundRatio = 8.0;
+
+        /// <summary>
+        /// <see cref="ResolveCameraMoveBoundMetres"/>の床値(m)です。旋回半径・cameraDistanceが
+        /// どちらも小さいときに上界が0近くまで縮まないよう下支えします。
+        /// </summary>
+        internal const double CameraMoveBoundFloorMetres = 1.0;
 
         /// <summary>
         /// Scene Viewの論理／比較表示中にOrigin Focusを局所Originへ切り替えます。
@@ -2246,13 +2309,6 @@ namespace Omni.Editor.SceneViewLogical
                 RecordViewBasis(state, currentPivot, physicalCameraOffset);
             }
 
-            bool logViewportJump =
-                OmniEditorSettings.instance.LogViewportReconstruction &&
-                delta.magnitude >= ViewportReconstructionLogThreshold;
-            double beforeDistance = logViewportJump
-                ? DistanceFromOrigin(state.LogicalPivot)
-                : 0.0;
-
             // ObserverWarped経路で書かれた物理ピボットは対数圧縮後の値であり、Unity単位の
             // 1:1写しではない。生のdeltaをそのまま論理メートルへ加算すると（TryAddUnityDelta）、
             // Rから遠いほど加算量が実際の論理移動量よりオーダーで小さくなり、見た目が凍結する
@@ -2330,7 +2386,35 @@ namespace Omni.Editor.SceneViewLogical
                 // （飛行終了時、またはこの後のReconcileVirtualViewport内）に経路が再判定される。
             }
 
-            if (!absorbedAsObserverWarped && delta != Vector3.zero &&
+            // 1フレームの移動量に妥当な上限を設けます。Unity純正のパン・オービットが
+            // 生成するdeltaは通常この範囲に収まりますが、Native速度の抑止漏れ等でUnity内部の
+            // 残留状態が暴走すると、入力が無いフレームでも数百万m規模のdeltaが来ることが
+            // 実機で確認されています（OmniFreeFlightDriver参照）。上界は
+            // OmniInvariantMonitor.EvaluateCameraMoveBoundedValuesが検出専用に使っているのと
+            // 同じ式（ResolveCameraMoveBoundMetres）を、ここでは実際に棄却するために使います。
+            //
+            // ObserverWarped分岐は対象外です（上のブロックが既に独自の局所倍率で扱っており、
+            // 生のdelta.magnitudeをそのまま論理メートルとして比較する前提がそもそも成立しません）。
+            // isNativeFlying中も対象外です。飛行速度には意図的に上限を設けない設計
+            // （「速度段階には上限・下限を設けない」）で、1フレームの移動量がcameraDistance比の
+            // 定数倍を超えることは正当にあり得ます（NativeFlying_AccumulatesTranslation...の
+            // 回帰テストが、飛行中の正当な大きい並進が棄却されないことを検証しています）。
+            // このバックストップは、Native速度の抑止漏れという特定の原因（isNativeFlying=falseの
+            // 間にUnity純正が生成するdelta）にだけ効けば十分です。
+            double moveBoundMetres = ResolveCameraMoveBoundMetres(
+                physicalCameraOffset.magnitude, sceneView.cameraDistance);
+            bool deltaRejected = !isNativeFlying && !absorbedAsObserverWarped &&
+                delta != Vector3.zero &&
+                double.IsFinite(moveBoundMetres) && delta.magnitude > moveBoundMetres;
+
+            bool logViewportJump = deltaRejected ||
+                (OmniEditorSettings.instance.LogViewportReconstruction &&
+                 delta.magnitude >= ViewportReconstructionLogThreshold);
+            double beforeDistance = logViewportJump
+                ? DistanceFromOrigin(state.LogicalPivot)
+                : 0.0;
+
+            if (!absorbedAsObserverWarped && delta != Vector3.zero && !deltaRejected &&
                 TryAddUnityDelta(state.LogicalPivot, delta, out LogicalPosition3 moved))
             {
                 state.LogicalPivot = moved;
@@ -2340,7 +2424,7 @@ namespace Omni.Editor.SceneViewLogical
             {
                 LogViewportReconstructionJump(
                     sceneView, state, delta, currentPivot, physicalCameraOffset,
-                    useVirtualViewport, beforeDistance);
+                    useVirtualViewport, beforeDistance, moveBoundMetres, deltaRejected);
             }
 
             if (useVirtualViewport)
