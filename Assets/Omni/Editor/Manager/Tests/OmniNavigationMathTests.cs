@@ -141,6 +141,45 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ResolveAutoFlightSpeed()
+        {
+            {
+                //距離÷目標秒数がそのまま基準速度になることのテスト。
+                //実測相当のケース: 1.16e6mの対象を10秒で詰めるなら116,000 m/s。
+                double result = OmniNavigationMath.ResolveAutoFlightSpeed(1.16e6, 10.0, 10.0);
+
+                Assert.That(result, Is.EqualTo(116000.0).Within(1.0));
+            }
+            {
+                //距離が0（対象の内部）ならフォールバック値を返すことのテスト
+                double result = OmniNavigationMath.ResolveAutoFlightSpeed(0.0, 10.0, 10.0);
+
+                Assert.That(result, Is.EqualTo(10.0));
+            }
+            {
+                //距離が負（対象の内部にめり込んでいる）でもフォールバック値を返すことのテスト
+                double result = OmniNavigationMath.ResolveAutoFlightSpeed(-5.0, 10.0, 10.0);
+
+                Assert.That(result, Is.EqualTo(10.0));
+            }
+            {
+                //目標秒数が非有限・非正ならフォールバック値を返すことのテスト
+                Assert.That(
+                    OmniNavigationMath.ResolveAutoFlightSpeed(1000.0, 0.0, 10.0), Is.EqualTo(10.0));
+                Assert.That(
+                    OmniNavigationMath.ResolveAutoFlightSpeed(1000.0, double.NaN, 10.0),
+                    Is.EqualTo(10.0));
+            }
+            {
+                //距離が非有限ならフォールバック値を返すことのテスト
+                double result = OmniNavigationMath.ResolveAutoFlightSpeed(
+                    double.PositiveInfinity, 10.0, 10.0);
+
+                Assert.That(result, Is.EqualTo(10.0));
+            }
+        }
+
+        [Test]
         public void TryResolveApproachDistance()
         {
             {

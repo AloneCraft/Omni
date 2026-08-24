@@ -1,4 +1,5 @@
 using System;
+using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using Unity.Mathematics;
@@ -201,8 +202,7 @@ namespace Omni.Editor.SceneViewNavigation
             double3 translation = double3.zero;
             if (OmniSceneNavigationInputBridge.TryGetInputVector(out Vector3 localDirectionUnity))
             {
-                double speed = settings.FlightSpeedBase * OmniNavigationMath.ResolveSpeedMultiplier(
-                    viewState.FlightSpeedStep, settings.FlightSpeedStepRatio);
+                double speed = ResolveFlightSpeed(sceneView, viewState);
                 translation = ComputeFlightTranslation(
                     localDirectionUnity, sceneView.rotation, speed, deltaTime);
             }
@@ -210,6 +210,53 @@ namespace Omni.Editor.SceneViewNavigation
             // 移動量が0でも必ず呼びます。ApplyLogicalViewportPhysicalStateを毎フレーム
             // 走らせることが、この設計の核心（物理ピボットをfloat32の安全域に留め続ける）です。
             SceneViewLogicalViewportController.TryTranslateLogicalCamera(sceneView, translation);
+        }
+
+        /// <summary>
+        /// 現在の自由飛行速度(m/s)を求めます。選択対象があれば表面までの論理距離から、
+        /// なければ<c>sceneView.cameraDistance</c>から自動的に基準速度を決め
+        /// （<see cref="OmniNavigationMath.ResolveAutoFlightSpeed"/>）、RMB+ホイールの段
+        /// （<see cref="OmniViewState.FlightSpeedStep"/>）でさらに追加調整します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="OmniSceneOverlay"/>のNav表示も同じ値を出すため、この関数だけを呼びます
+        /// （speedの計算式を2箇所に重複させないため）。
+        /// </remarks>
+        internal static double ResolveFlightSpeed(SceneView sceneView, OmniViewState viewState)
+        {
+            OmniEditorSettings settings = OmniEditorSettings.instance;
+            double referenceDistance = ResolveSpeedReferenceDistance(sceneView);
+            double baseSpeed = OmniNavigationMath.ResolveAutoFlightSpeed(
+                referenceDistance, settings.FlightAutoSpeedSeconds, settings.FlightSpeedBase);
+
+            return baseSpeed * OmniNavigationMath.ResolveSpeedMultiplier(
+                viewState.FlightSpeedStep, settings.FlightSpeedStepRatio);
+        }
+
+        /// <summary>
+        /// 基準速度の算出に使う距離です。選択対象があれば表面までの論理距離
+        /// （<see cref="OmniApproachDriver.TryResolveApproachFocus"/>と同じ規約）、
+        /// なければ<c>sceneView.cameraDistance</c>を使います
+        /// （<see cref="OmniApproachDriver"/>が無選択時にcameraDistanceを基準距離として
+        /// 使うのと同じ規約に揃えています）。
+        /// </summary>
+        private static double ResolveSpeedReferenceDistance(SceneView sceneView)
+        {
+            if (OmniApproachDriver.TryResolveApproachFocus(
+                    Selection.activeGameObject, out LogicalPosition3 focus, out double radius) &&
+                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 eye) &&
+                LogicalPosition3.TryDifference(focus, eye, out LogicalVector3 toFocus))
+            {
+                double centreDistance = math.length(new double3(
+                    toFocus.X.ToDouble(), toFocus.Y.ToDouble(), toFocus.Z.ToDouble()));
+                if (double.IsFinite(centreDistance))
+                {
+                    return Math.Max(centreDistance - radius, 0.0);
+                }
+            }
+
+            return sceneView.cameraDistance;
         }
 
         /// <summary>

@@ -82,6 +82,9 @@ namespace Omni.Editor.State
         private double m_FlightSpeedStepRatio=2.0;
 
         [SerializeField]
+        private double m_FlightAutoSpeedSeconds=10.0;
+
+        [SerializeField]
         private double m_FlightMaxFrameDeltaSeconds=0.25;
 
         // 1/(1-0.30) 。ホイール1ノッチで残り距離の30%を詰める、というユーザー確定仕様の逆算値。
@@ -423,10 +426,14 @@ namespace Omni.Editor.State
 
         // ── Scene View独自ナビゲーション ──────────────────────────────
 
-        /// <summary>自由飛行(RMB+WASD)の、速度段0のときの速度（m/s）です。</summary>
+        /// <summary>
+        /// 自由飛行(RMB+WASD)の速度段0の基準速度（m/s）が求まらないときのフォールバック値です。
+        /// </summary>
         /// <remarks>
-        /// 距離・Hit判定には一切依存しません。「速度が勝手に変わること自体」が
-        /// 旧仕様への最大の不満だったため、完全手動（RMB+ホイールの段数だけ）で決めます。
+        /// 通常この値が使われることはありません。基準速度は<see cref="FlightAutoSpeedSeconds"/>
+        /// のとおり選択対象までの距離（未選択時はcameraDistance）から毎フレーム自動的に決まり、
+        /// その距離が0または非有限（対象の内部にいる等）のときだけ、この値へ倒れます
+        /// （<see cref="Omni.Editor.SceneViewNavigation.OmniNavigationMath.ResolveAutoFlightSpeed"/>参照）。
         /// </remarks>
         internal double FlightSpeedBase
         {
@@ -439,6 +446,21 @@ namespace Omni.Editor.State
         {
             get => ResolvePositive(this.m_FlightSpeedStepRatio,2.0);
             set => this.SetPositive(ref this.m_FlightSpeedStepRatio,value);
+        }
+
+        /// <summary>
+        /// 自由飛行の基準速度を、選択対象の表面までの論理距離から自動で決めるための目標秒数です。
+        /// </summary>
+        /// <remarks>
+        /// 基準速度(速度段0) = 対象までの距離 ÷ この秒数、という単純なETA基準です。
+        /// 対象を選び直すたびに、その距離だけおおよそこの秒数で詰められる速さへ自動的に
+        /// 合います。既定10秒は<see cref="Omni.Editor.SceneViewNavigation.OmniApproachDriver"/>
+        /// のホイール接近が想定する体感（1ノッチ30%・数十ノッチで全域踏破）と揃えた値です。
+        /// </remarks>
+        internal double FlightAutoSpeedSeconds
+        {
+            get => ResolvePositive(this.m_FlightAutoSpeedSeconds,10.0);
+            set => this.SetPositive(ref this.m_FlightAutoSpeedSeconds,value);
         }
 
         /// <summary>

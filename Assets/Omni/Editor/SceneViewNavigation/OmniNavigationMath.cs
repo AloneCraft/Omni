@@ -154,6 +154,37 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
+        /// 選択対象（または基準点）までの距離から、自由飛行の速度段0での基準速度(m/s)を求めます。
+        /// </summary>
+        /// <remarks>
+        /// <c>referenceDistanceMetres / targetSeconds</c>という単純なETA基準です。
+        /// 「その距離を継続してだいたい<paramref name="targetSeconds"/>秒で詰められる速さ」を
+        /// 基準速度とすることで、対象を選び直すたびにシーンのスケールへ自動で合います
+        /// （実機で確認済みの不具合: 固定の基準速度だと、シーン全体を覆うために
+        /// ホイールを何十段も回す必要があった）。距離が0または非有限（対象内部、
+        /// 未選択で距離が求まらない等）のときは<paramref name="fallbackSpeed"/>
+        /// （<see cref="Omni.Editor.State.OmniEditorSettings.FlightSpeedBase"/>）へ倒れます。
+        /// RMB+ホイールの段数（<see cref="ResolveSpeedMultiplier"/>）は、この基準速度への
+        /// 追加の倍率として引き続き効きます。
+        /// </remarks>
+        internal static double ResolveAutoFlightSpeed(
+            double referenceDistanceMetres, double targetSeconds, double fallbackSpeed)
+        {
+            if(!double.IsFinite(targetSeconds)||targetSeconds<=0.0)
+            {
+                return fallbackSpeed;
+            }
+
+            double speed=referenceDistanceMetres/targetSeconds;
+            if(!double.IsFinite(speed)||speed<=0.0)
+            {
+                return fallbackSpeed;
+            }
+
+            return speed;
+        }
+
+        /// <summary>
         /// ホイール接近・後退後の新しい距離を求めます。
         /// </summary>
         /// <remarks>

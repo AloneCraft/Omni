@@ -76,6 +76,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(root.Q<Slider>(OmniSettingsOverlay.GridYAxisStrengthFieldName), Is.Not.Null);
             Assert.That(root.Q<Slider>(OmniSettingsOverlay.GridZAxisStrengthFieldName), Is.Not.Null);
             Assert.That(root.Q<Button>(OmniSettingsOverlay.GridResetButtonName), Is.Not.Null);
+            Assert.That(
+                root.Q<DoubleField>(OmniSettingsOverlay.FlightAutoSpeedSecondsFieldName), Is.Not.Null);
             Assert.That(root.Q<DoubleField>(OmniSettingsOverlay.FlightSpeedBaseFieldName), Is.Not.Null);
             Assert.That(root.Q<DoubleField>(OmniSettingsOverlay.FlightSpeedStepRatioFieldName), Is.Not.Null);
             Assert.That(root.Q<DropdownField>(OmniSettingsOverlay.ApproachShrinkFieldName), Is.Not.Null);

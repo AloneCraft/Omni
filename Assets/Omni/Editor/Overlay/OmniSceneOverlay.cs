@@ -461,13 +461,15 @@ namespace Omni.Editor.Overlay
                 return string.Empty;
             }
 
-            OmniEditorSettings settings = OmniEditorSettings.instance;
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
-            double speed = settings.FlightSpeedBase;
+            double speed;
             if (state != null)
             {
-                speed *= OmniNavigationMath.ResolveSpeedMultiplier(
-                    state.FlightSpeedStep, settings.FlightSpeedStepRatio);
+                speed = OmniFreeFlightDriver.ResolveFlightSpeed(sceneView, state);
+            }
+            else
+            {
+                speed = OmniEditorSettings.instance.FlightSpeedBase;
             }
 
             string speedText = OmniLengthFormat.Format(speed, false) + "/s";

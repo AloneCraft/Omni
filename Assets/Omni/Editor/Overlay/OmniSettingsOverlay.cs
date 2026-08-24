@@ -52,6 +52,7 @@ namespace Omni.Editor.Overlay
         internal const string GridResetButtonName = "omni-settings-grid-reset";
 
         internal const string FlightSpeedBaseFieldName = "omni-settings-nav-flight-speed-base";
+        internal const string FlightAutoSpeedSecondsFieldName = "omni-settings-nav-flight-auto-speed-seconds";
         internal const string FlightSpeedStepRatioFieldName = "omni-settings-nav-flight-speed-step-ratio";
         internal const string ApproachShrinkFieldName = "omni-settings-nav-approach-shrink";
         internal const string NavigationScrollStepThresholdFieldName = "omni-settings-nav-scroll-step-threshold";
@@ -557,15 +558,28 @@ namespace Omni.Editor.Overlay
             };
             var helpBox = new HelpBox(
                 OmniL10n.Tr(
-                    "Free flight (RMB+WASD) speed is fully manual. It does not depend on distance or " +
-                    "target. The wheel alone approaches/retreats from the selected target (or pivot if " +
-                    "nothing is selected), proportional to the remaining distance to its surface."),
+                    "Free flight (RMB+WASD) speed at step 0 is derived automatically from the " +
+                    "distance to the selected target's surface (or to the pivot if nothing is " +
+                    "selected), so it scales with the object you are approaching. RMB+wheel adjusts " +
+                    "an additional multiplier on top of that. The wheel alone (without RMB) " +
+                    "approaches/retreats from the selected target, proportional to the remaining " +
+                    "distance to its surface."),
                 HelpBoxMessageType.Info);
 
-            var flightSpeedBaseField = new DoubleField(OmniL10n.Tr("Base Speed"))
+            var flightAutoSpeedSecondsField = new DoubleField(OmniL10n.Tr("Auto Speed Target Seconds"))
+            {
+                name = FlightAutoSpeedSecondsFieldName,
+                tooltip = OmniL10n.Tr(
+                    "Base speed (step 0) is set so the distance to the selected target's surface " +
+                    "(or to the pivot) is covered in about this many seconds."),
+                isDelayed = true,
+            };
+            var flightSpeedBaseField = new DoubleField(OmniL10n.Tr("Fallback Speed"))
             {
                 name = FlightSpeedBaseFieldName,
-                tooltip = OmniL10n.Tr("The free-flight speed at speed step 0 (m/s)."),
+                tooltip = OmniL10n.Tr(
+                    "Used only when the automatic base speed cannot be determined (e.g. inside the " +
+                    "target). Rarely relevant in normal use."),
                 isDelayed = true,
             };
             var flightSpeedStepRatioField = new DoubleField(OmniL10n.Tr("Flight Speed Step Ratio"))
@@ -612,6 +626,7 @@ namespace Omni.Editor.Overlay
 
             root.Add(header);
             root.Add(helpBox);
+            root.Add(flightAutoSpeedSecondsField);
             root.Add(flightSpeedBaseField);
             root.Add(flightSpeedStepRatioField);
             root.Add(approachShrinkField);
@@ -619,6 +634,11 @@ namespace Omni.Editor.Overlay
             root.Add(scrollMaxPerEventField);
             root.Add(trackballOrbitToggle);
 
+            flightAutoSpeedSecondsField.RegisterValueChangedCallback(change =>
+            {
+                OmniEditorSettings.instance.FlightAutoSpeedSeconds = change.newValue;
+                Refresh();
+            });
             flightSpeedBaseField.RegisterValueChangedCallback(change =>
             {
                 OmniEditorSettings.instance.FlightSpeedBase = change.newValue;
@@ -657,6 +677,7 @@ namespace Omni.Editor.Overlay
             void Refresh()
             {
                 OmniEditorSettings settings = OmniEditorSettings.instance;
+                flightAutoSpeedSecondsField.SetValueWithoutNotify(settings.FlightAutoSpeedSeconds);
                 flightSpeedBaseField.SetValueWithoutNotify(settings.FlightSpeedBase);
                 flightSpeedStepRatioField.SetValueWithoutNotify(settings.FlightSpeedStepRatio);
 

@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5d008ea87de90a24a917985904b35abd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Omni.Editor::ScaleSpace.Editor.State.ScaleSpaceEditorSettings
+  m_UiLanguage: 
   m_DefaultProjectionMode: 0
   m_DefaultEditorAnchor:
     x: 0
@@ -35,6 +36,7 @@ MonoBehaviour:
   m_LogInvariantViolations: 1
   m_FlightSpeedBase: 10
   m_FlightSpeedStepRatio: 2
+  m_FlightAutoSpeedSeconds: 10
   m_FlightMaxFrameDeltaSeconds: 0.25
   m_ApproachStepRatio: 1.4285714285714286
   m_ApproachMinimumSurfaceDistance: 0.000001
