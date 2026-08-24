@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.SceneViewRadial;
+using Omni.Editor.State;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -54,6 +57,8 @@ namespace Omni.Editor.Diagnostics
         private static LogicalPosition3 s_RestorePosition;
         private static Quaternion s_RestoreRotation;
         private static bool s_HasRestorePosition;
+        private static bool s_RestoreObserverMode;
+        private static bool s_HasRestoreObserverMode;
 
         /// <summary>検証を開始します。完了時に<paramref name="onComplete"/>を呼びます。</summary>
         public static void Run(string scenario, Action<bool, string> onComplete)
@@ -78,6 +83,7 @@ namespace Omni.Editor.Diagnostics
             Steps.Clear();
             Report.Clear();
 
+            s_HasRestoreObserverMode = false;
             s_HasRestorePosition = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                 sceneView, out s_RestorePosition);
             s_RestoreRotation = sceneView.rotation;
@@ -123,6 +129,11 @@ namespace Omni.Editor.Diagnostics
                     BuildAbsorbCross();
                     break;
                 }
+                case "observer-absorb":
+                {
+                    BuildObserverAbsorb();
+                    break;
+                }
                 case "all":
                 {
                     BuildIdle();
@@ -130,13 +141,14 @@ namespace Omni.Editor.Diagnostics
                     BuildOrbitBoundary();
                     BuildTeleportSweep();
                     BuildAbsorbCross();
+                    BuildObserverAbsorb();
                     break;
                 }
                 default:
                 {
                     throw new InvalidOperationException(
-                        $"Unknown scenario '{scenario}'. Use idle | far-idle | " +
-                        "orbit-boundary | teleport-sweep | absorb-cross | all.");
+                        $"Unknown scenario '{scenario}'. Use idle | far-idle | orbit-boundary | " +
+                        "teleport-sweep | absorb-cross | observer-absorb | all.");
                 }
             }
         }
@@ -397,12 +409,169 @@ namespace Omni.Editor.Diagnostics
             });
         }
 
+        /// <summary>
+        /// 基準カメラ(Observer)モードで、pivotの差分が正本へ正しく積まれるかを検証します。
+        /// </summary>
+        /// <remarks>
+        /// このモードの逆写像は<c>RadialSettings.TryUnmap</c>を経由します。順写像との往復は
+        /// 厳密な恒等写像ではなく相対誤差<c>d×1e-6</c>を持つため（対数距離500万m規模で数m）、
+        /// 差分吸収の閉ループで誤差が累積しないかがここでの関心事です。
+        /// 適切な基準カメラがシーンに無い場合はスキップします。
+        /// </remarks>
+        private static void BuildObserverAbsorb()
+        {
+            AddHeader("[observer-absorb] 基準カメラモードで pivot の差分を積む");
+
+            const float panStep = 50.0f;
+            var problems = new List<string>();
+            var paths = new List<string>();
+            bool enabled = false;
+            double before = 0.0;
+
+            double limit = SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(s_SceneView);
+
+            // ObserverWarpedは「素の変換(Native)が失敗したとき」にだけ選ばれる経路なので、
+            // 表現可否の境界より外へ出ておかないとこの経路を一度も通りません。
+            Steps.Add(new Step { Act = () => MoveTo(limit * 1.5) });
+
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);
+                    if (state == null)
+                    {
+                        return;
+                    }
+
+                    s_RestoreObserverMode = state.UseGameCameraAsWarpCenter;
+                    s_HasRestoreObserverMode = true;
+                    state.UseGameCameraAsWarpCenter = true;
+                    enabled = LogicalWarpCameraSelection.Resolve(state) != null;
+                    if (!enabled)
+                    {
+                        state.UseGameCameraAsWarpCenter = s_RestoreObserverMode;
+                    }
+                },
+            });
+
+            for (int i = 0; i < 12; i++)
+            {
+                Steps.Add(new Step
+                {
+                    Act = () =>
+                    {
+                        if (!enabled)
+                        {
+                            return;
+                        }
+
+                        if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                                s_SceneView, out LogicalPosition3 current))
+                        {
+                            before = Magnitude(current);
+                        }
+
+                        s_SceneView.pivot += new Vector3(panStep, 0.0f, 0.0f);
+                    },
+                    Sample = () =>
+                    {
+                        if (!enabled)
+                        {
+                            return;
+                        }
+
+                        paths.Add(DescribePath());
+                        if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                                s_SceneView, out LogicalPosition3 actual))
+                        {
+                            problems.Add("読み取り不可");
+                            return;
+                        }
+
+                        double moved = Magnitude(actual) - before;
+
+                        // 対数圧縮された空間でのpanなので、論理移動量はpanStepと一致せず、
+                        // 距離に比例して大きくなるのが正しい挙動です。したがって絶対値の
+                        // しきい値では判定できません（以前ここを panStep*1000 という絶対値に
+                        // していたため、正しい線形化まで失敗と報告していました）。
+                        //
+                        // 見るべきは「圧縮空間の差分が、その地点の局所倍率で割り戻されているか」
+                        // だけです。期待値は本番の関数を呼ばず、カーブの数値微分から独立に
+                        // 組み立てます（同じ関数で突き合わせると恒真になるため）。
+                        // 素朴な逆写像（不具合時の実装）はこの期待値の10桁以上上を返すので、
+                        // この比較がそのまま回帰テストになります。
+                        if (!double.IsFinite(moved))
+                        {
+                            problems.Add($"経路={paths[paths.Count - 1]} 論理移動量が非有限");
+                            return;
+                        }
+
+                        if (!TryPredictObserverRadialDelta(panStep, before, out double predicted))
+                        {
+                            problems.Add($"経路={paths[paths.Count - 1]} 期待値を求められない");
+                            return;
+                        }
+
+                        double ratio = Math.Abs(moved) / predicted;
+                        if (!double.IsFinite(ratio) || ratio > ObserverDeltaToleranceRatio ||
+                            ratio < 1.0 / ObserverDeltaToleranceRatio)
+                        {
+                            problems.Add(
+                                $"経路={paths[paths.Count - 1]} 論理移動量={moved:G6} " +
+                                $"期待={predicted:G6} 比={ratio:G4}");
+                        }
+                    },
+                });
+            }
+
+            Steps.Add(new Step
+            {
+                Sample = () =>
+                {
+                    if (!enabled)
+                    {
+                        Report.AppendLine(
+                            "  SKIP: 有効な基準カメラがシーンに見つかりませんでした。");
+                        return;
+                    }
+
+                    var distinct = new HashSet<string>(paths);
+                    Report.AppendLine($"  経路: {string.Join(", ", distinct)}");
+                    if (problems.Count == 0)
+                    {
+                        Report.AppendLine(
+                            "  PASS: 基準カメラモードでも差分が有界のまま積まれました。");
+                        return;
+                    }
+
+                    s_Failed = true;
+                    Report.AppendLine($"  FAIL: 桁が飛んだ点が {problems.Count} 件。");
+                    for (int i = 0; i < problems.Count && i < 8; i++)
+                    {
+                        Report.AppendLine($"    {problems[i]}");
+                    }
+                },
+            });
+        }
+
         private static void AppendRestoreStep()
         {
             Steps.Add(new Step
             {
                 Act = () =>
                 {
+                    if (s_HasRestoreObserverMode)
+                    {
+                        OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);
+                        if (state != null)
+                        {
+                            state.UseGameCameraAsWarpCenter = s_RestoreObserverMode;
+                        }
+
+                        s_HasRestoreObserverMode = false;
+                    }
+
                     if (!s_HasRestorePosition)
                     {
                         return;
@@ -462,6 +631,13 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>原点から指定距離だけ+X方向へ論理カメラを移動します。</summary>
+        /// <summary>
+        /// 圧縮空間の差分吸収で許容する、期待値からの倍率の幅です。局所倍率は現在位置での
+        /// 一次近似なので厳密には一致しません。素朴な逆写像との差は10桁以上あるため、
+        /// この幅でも回帰は確実に捕まえられます。
+        /// </summary>
+        private const double ObserverDeltaToleranceRatio = 4.0;
+
         private static void MoveTo(double distance)
         {
             SceneViewLogicalViewportController.TryMoveLogicalCamera(
@@ -513,6 +689,45 @@ namespace Omni.Editor.Diagnostics
                     $"    {OmniInvariantMonitor.GetDisplayName(id)} x{violation.Count}: " +
                     violation.FirstDetail.Replace(Environment.NewLine, " ").Replace("\n", " "));
             }
+        }
+
+        /// <summary>
+        /// 圧縮空間での<paramref name="panStep"/>の移動が、放射方向の局所倍率で割り戻された
+        /// ときに論理空間で何メートルになるかを、カーブの数値微分から独立に求めます。
+        /// </summary>
+        /// <remarks>
+        /// 本番の<c>TryResolveObserverModeLogicalDelta</c>を呼ぶと「自分自身と一致するか」を
+        /// 見るだけの恒真な検査になるため、ここでは<see cref="RadialSettings.TryMapDistance"/>
+        /// だけを使って期待値を組み立てます。
+        /// </remarks>
+        private static bool TryPredictObserverRadialDelta(
+            double panStep, double distance, out double predicted)
+        {
+            predicted = 0.0;
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);
+            if (state == null || !double.IsFinite(distance) || distance <= 0.0)
+            {
+                return false;
+            }
+
+            RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state);
+            double h = Math.Max(distance * 1.0e-4, 1.0e-6);
+            double lower = Math.Max(distance - h, 0.0);
+            double upper = distance + h;
+            if (!curve.TryMapDistance(lower, out double mappedLower) ||
+                !curve.TryMapDistance(upper, out double mappedUpper))
+            {
+                return false;
+            }
+
+            double slope = (mappedUpper - mappedLower) / (upper - lower);
+            if (!double.IsFinite(slope) || slope <= 0.0)
+            {
+                return false;
+            }
+
+            predicted = panStep / slope;
+            return double.IsFinite(predicted) && predicted > 0.0;
         }
 
         private static double Magnitude(in LogicalPosition3 position)

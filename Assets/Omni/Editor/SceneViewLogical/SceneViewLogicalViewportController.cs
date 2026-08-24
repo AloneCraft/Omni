@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using Omni;
 using Omni.Core;
+using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
@@ -52,6 +53,18 @@ namespace Omni.Editor.SceneViewLogical
         {
             internal LogicalPosition3 LogicalPivot;
             internal Vector3 LastUnityPivot;
+
+            /// <summary>
+            /// <see cref="LastUnityPivot"/>を書いたときの<c>physicalCameraOffset</c>です。
+            /// </summary>
+            /// <remarks>
+            /// <b>この2つは必ず同時に書きます</b>（<see cref="RecordViewBasis"/>）。片方だけ更新すると、
+            /// 次の差分吸収が「pivotの変化」と「オフセットの変化」を分離できなくなります。
+            /// Unity純正のFPS Lookはカメラ位置を固定したままpivotを
+            /// <c>カメラ位置 + rotation*forward*cameraDistance</c>へ振り回すため、この分離が無いと
+            /// 見回しただけの<c>pivot</c>の揺れを実際の移動として吸収してしまいます。
+            /// </remarks>
+            internal Vector3 LastPhysicalCameraOffset;
 
             /// <summary>
             /// <see cref="LastUnityPivot"/>を最後に書いた経路です。<see cref="PivotWritePath"/>のdoc参照。
@@ -1040,7 +1053,22 @@ namespace Omni.Editor.SceneViewLogical
         /// </remarks>
         private static void CaptureViewBasis(SceneView sceneView, ViewportState state)
         {
-            state.LastUnityPivot = sceneView.pivot;
+            RecordViewBasis(state, sceneView.pivot, GetPhysicalCameraOffset(sceneView));
+        }
+
+        /// <summary>
+        /// 「最後に書いた物理ピボット」と「そのときのカメラオフセット」を同時に記録します。
+        /// </summary>
+        /// <remarks>
+        /// 片方だけ書ける経路を残さないため、<see cref="ViewportState.LastUnityPivot"/>への
+        /// 書き込みは全てここを通します。<see cref="ViewportState.LastPhysicalCameraOffset"/>の
+        /// doc参照。
+        /// </remarks>
+        private static void RecordViewBasis(
+            ViewportState state, Vector3 pivot, Vector3 physicalCameraOffset)
+        {
+            state.LastUnityPivot = pivot;
+            state.LastPhysicalCameraOffset = physicalCameraOffset;
         }
 
         /// <summary>
@@ -1569,7 +1597,7 @@ namespace Omni.Editor.SceneViewLogical
                     ResolveCameraPivotFloatLimit(sceneView),out Vector3 unityPivot))
             {
                 sceneView.pivot=unityPivot;
-                state.LastUnityPivot=unityPivot;
+                RecordViewBasis(state,unityPivot,physicalCameraOffset);
                 state.PivotPinned=false;
                 state.PivotWritePath=PivotWritePath.Native;
                 RestoreNativeGizmos(sceneView,state);
@@ -1587,7 +1615,7 @@ namespace Omni.Editor.SceneViewLogical
                     state.LogicalPivot, physicalCameraOffset, out Vector3 observerPivot))
             {
                 sceneView.pivot=observerPivot;
-                state.LastUnityPivot=observerPivot;
+                RecordViewBasis(state,observerPivot,physicalCameraOffset);
                 state.PivotPinned=false;
                 state.PivotWritePath=PivotWritePath.ObserverWarped;
                 RestoreNativeGizmos(sceneView,state);
@@ -1595,7 +1623,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             sceneView.pivot=Vector3.zero;
-            state.LastUnityPivot=Vector3.zero;
+            RecordViewBasis(state,Vector3.zero,physicalCameraOffset);
 
             // ピン留めへ「入った瞬間」だけ合図を立てます。ここを無条件にすると、
             // ピン留めが続く限り毎フレーム立て直すことになり、消費側
@@ -1702,6 +1730,15 @@ namespace Omni.Editor.SceneViewLogical
         /// </summary>
         /// <remarks>
         /// <para>
+        /// <b>ユーザー操作の差分を吸収する用途で使ってはいけません。</b>ここは
+        /// <b>自分が書いた</b>物理ピボットを読み戻すための厳密な逆写像であり、Unity純正の
+        /// Panなどが圧縮空間へ足した差分を含む値を入れると、逆写像（指数関数）がその差分ごと
+        /// 増幅し、1手ごとに桁が飛びます（実測: S=1のカーブで50mのPanが1.7e21→1.9e36→2.1e51 m）。
+        /// 差分の吸収には<see cref="TryResolveObserverModeLogicalDelta"/>（向き＋局所倍率）を
+        /// 使ってください。現在この関数の呼び出し元は、順写像との対称性を固定する
+        /// EditModeテストだけです。
+        /// </para>
+        /// <para>
         /// <b>差分ではなく、常に<paramref name="physicalPivot"/>1つから丸ごと再構成します。</b>
         /// ObserverWarped経路の物理ピボットはUnity単位の1:1写しではなく、「基準カメラRからの
         /// 相対論理位置を<see cref="RadialSettings.TryMap"/>で対数圧縮した値」です。前フレームからの
@@ -1770,6 +1807,90 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             return TryAddUnityDelta(logicalCameraPosition, -physicalCameraOffset, out logicalPivot);
+        }
+
+        /// <summary>
+        /// 圧縮空間(ObserverWarped)での物理ピボットの差分を、局所倍率で割り戻して
+        /// 論理空間の移動量へ変換します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>圧縮空間の差分をそのまま逆写像してはいけません。</b>対数ワープの逆写像は
+        /// 指数関数なので、圧縮空間での小さな移動が論理空間では桁違いの距離になります。
+        /// 実測では<c>S=1</c>のカーブで50mのPanが 1.7e21 → 1.9e36 → 2.1e51 m と
+        /// 1手ごとに約10^15倍へ発散しました
+        /// （<c>verify-sceneview:observer-absorb</c>で自動再現）。以前この経路は
+        /// 物理ピボット全体を<c>TryUnmap</c>で逆写像していたため、Unity純正のPanが
+        /// 圧縮空間へ足した生の差分がそのまま指数関数に入っていました。
+        /// </para>
+        /// <para>
+        /// 対処は<see cref="LogicalLinearReferenceMeshRenderer"/>の対数側ギズモが
+        /// 同じ問題に対して既に採っている方法をそのまま使います——移動量の<b>向きだけ</b>を
+        /// 論理空間の移動方向として使い、長さはその方向の局所倍率
+        /// （放射方向は<c>f'(d)</c>、接線方向は<c>f(d)/d</c>）で割り戻します。
+        /// 結果は現在位置での一次近似になり、指数的な増幅が起きません。
+        /// </para>
+        /// </remarks>
+        private static bool TryResolveObserverModeLogicalDelta(
+            OmniViewState viewState, SceneView sceneView,
+            in SceneViewLogicalRenderContext context,
+            in LogicalPosition3 currentLogicalPivot, Vector3 delta, out double3 logicalDelta)
+        {
+            logicalDelta = double3.zero;
+            if (!IsFinite(delta) || delta == Vector3.zero)
+            {
+                return false;
+            }
+
+            if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                    viewState, sceneView, in context, out LogicalPosition3 referenceLogical) ||
+                !LogicalPosition3.TryDifference(
+                    currentLogicalPivot, referenceLogical, out LogicalVector3 relative))
+            {
+                return false;
+            }
+
+            var relativeDouble = new double3(
+                relative.X.ToDouble(), relative.Y.ToDouble(), relative.Z.ToDouble());
+            double distance = math.length(relativeDouble);
+            if (!double.IsFinite(distance))
+            {
+                return false;
+            }
+
+            RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
+            if (!LogicalLinearReferenceMeshRenderer.TryResolveLocalScale(
+                    curve, distance, out double radialScale, out double tangentialScale))
+            {
+                return false;
+            }
+
+            var axis = new double3(delta.x, delta.y, delta.z);
+            double deltaLength = math.length(axis);
+            if (!double.IsFinite(deltaLength) || deltaLength <= 0.0)
+            {
+                return false;
+            }
+
+            axis /= deltaLength;
+
+            // ワープ中心のごく近傍では放射方向が定まらず、写像も等方に近いので接線倍率だけを使う。
+            double localScale = tangentialScale;
+            if (distance > 0.0)
+            {
+                double3 radialDirection = relativeDouble / distance;
+                double cosine = math.dot(axis, radialDirection);
+                double cosineSquared = cosine * cosine;
+                localScale = radialScale * cosineSquared + tangentialScale * (1.0 - cosineSquared);
+            }
+
+            if (!double.IsFinite(localScale) || localScale <= 0.0)
+            {
+                return false;
+            }
+
+            logicalDelta = axis * (deltaLength / localScale);
+            return math.all(math.isfinite(logicalDelta));
         }
 
         private static void SuppressNativeGizmos(SceneView sceneView,ViewportState state)
@@ -2011,7 +2132,8 @@ namespace Omni.Editor.SceneViewLogical
                     state.LogicalPivot = LogicalPosition3.Zero;
                 }
 
-                state.LastUnityPivot = sceneView.pivot;
+                RecordViewBasis(
+                    state, sceneView.pivot, GetPhysicalCameraOffset(sceneView));
                 state.Initialized = true;
             }
 
@@ -2037,6 +2159,9 @@ namespace Omni.Editor.SceneViewLogical
                 return;
             }
 
+            // ここだけはRecordViewBasisを通しません。Float Originのリベースでは物理ピボットも
+            // カメラ位置も同じdeltaだけ動くため、その差である
+            // LastPhysicalCameraOffsetは変わらないのが正しい値です。
             state.LastUnityPivot += delta;
         }
 
@@ -2130,7 +2255,7 @@ namespace Omni.Editor.SceneViewLogical
             if (justReset)
             {
                 delta = Vector3.zero;
-                state.LastUnityPivot = currentPivot;
+                RecordViewBasis(state, currentPivot, physicalCameraOffset);
             }
 
             bool logViewportJump =
@@ -2167,11 +2292,50 @@ namespace Omni.Editor.SceneViewLogical
             {
                 absorbedAsObserverWarped = true;
                 OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
-                if (TryReconstructObserverModeLogicalPivot(
-                        viewState, sceneView, GetLastRenderedContext(sceneView.camera),
-                        currentPivot, physicalCameraOffset, out LogicalPosition3 reconstructed))
+
+                // pivotの生差分には2つの別種の変化が混ざっています。これを分けずに扱うと、
+                // どちらかを必ず壊します。
+                //
+                //   (a) 実際のカメラの移動（Pan等）。圧縮空間の量なので、その地点の局所倍率で
+                //       割り戻してから論理メートルとして積みます。以前はここで物理ピボット全体を
+                //       TryUnmapで逆写像しており、逆写像が指数関数であるために生差分がそのまま
+                //       指数へ入って1手ごとに桁が飛んでいました（実測: S=1のカーブで50mのPanが
+                //       1.7e21 → 1.9e36 → 2.1e51 m。verify-sceneview:observer-absorbで再現）。
+                //       割り戻しの形は、同じ問題に対して対数側ギズモが既に採っているものと同一です。
+                //
+                //   (b) カメラオフセットの変化（見回し）。Unity純正のFPS Lookはカメラ位置を
+                //       固定したままpivotを振り回すため、pivotは動いてもカメラは動いていません。
+                //       論理カメラ位置は LogicalPivot + physicalCameraOffset として読まれるので
+                //       （TryGetLogicalCameraPosition）、これを見回しで不変に保つには、正本を
+                //       オフセットの変化分だけ逆向きに1:1で動かす必要があります。ここを局所倍率で
+                //       割ると、見回しただけで正本が飛びます。
+                //
+                // 合成: ΔLogicalPivot = (カメラの圧縮空間移動 / 局所倍率) − Δオフセット
+                Vector3 lastCamera = state.LastUnityPivot + state.LastPhysicalCameraOffset;
+                Vector3 cameraDelta = (currentPivot + physicalCameraOffset) - lastCamera;
+                Vector3 offsetDelta = physicalCameraOffset - state.LastPhysicalCameraOffset;
+
+                bool observerResolved = IsFinite(cameraDelta) && IsFinite(offsetDelta);
+                var observerDelta = new double3(-offsetDelta.x, -offsetDelta.y, -offsetDelta.z);
+                if (observerResolved && cameraDelta != Vector3.zero)
                 {
-                    state.LogicalPivot = reconstructed;
+                    if (TryResolveObserverModeLogicalDelta(
+                            viewState, sceneView, GetLastRenderedContext(sceneView.camera),
+                            state.LogicalPivot, cameraDelta, out double3 movementDelta))
+                    {
+                        observerDelta += movementDelta;
+                    }
+                    else
+                    {
+                        observerResolved = false;
+                    }
+                }
+
+                if (observerResolved &&
+                    TryAddLogicalDelta(
+                        state.LogicalPivot, observerDelta, out LogicalPosition3 observerMoved))
+                {
+                    state.LogicalPivot = observerMoved;
                 }
                 // 失敗時（基準カメラが破棄された等）は正本を動かさず据え置く。生差分を誤った
                 // 単位で加算するより安全。次にApplyLogicalViewportPhysicalStateが走ったとき
@@ -2197,7 +2361,7 @@ namespace Omni.Editor.SceneViewLogical
             }
             else
             {
-                state.LastUnityPivot = currentPivot;
+                RecordViewBasis(state, currentPivot, physicalCameraOffset);
                 state.PivotPinned=false;
                 RestoreNativeGizmos(sceneView,state);
             }
@@ -2225,7 +2389,7 @@ namespace Omni.Editor.SceneViewLogical
             }
             else
             {
-                state.LastUnityPivot = sceneView.pivot;
+                RecordViewBasis(state, sceneView.pivot, physicalCameraOffset);
             }
         }
 

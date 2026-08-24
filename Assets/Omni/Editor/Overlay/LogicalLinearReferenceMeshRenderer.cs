@@ -797,7 +797,7 @@ namespace Omni.Editor.Overlay
         /// <see cref="RadialSettings.TryMapDistance"/>の中央差分で数値微分します。
         /// どちらもViewScale（M）を含む値なので単位が揃います。
         /// </remarks>
-        private static bool TryResolveLocalScale(
+        internal static bool TryResolveLocalScale(
             in RadialSettings curve, double distance,
             out double radialScale, out double tangentialScale)
         {

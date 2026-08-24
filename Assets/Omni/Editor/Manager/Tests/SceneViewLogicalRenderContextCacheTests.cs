@@ -808,18 +808,27 @@ namespace Omni.Editor.Manager.Tests
 
         /// <summary>
         /// 基準カメラ(Observer)モードで安全域を超えた位置にいるとき、ネイティブ飛行(RMB+WASD)の
-        /// 物理ピボット移動が、生の1:1加算ではなく<c>RadialSettings.TryUnmap</c>経由の
+        /// 物理ピボット移動が、生の1:1加算ではなく<b>その地点の局所倍率で割り戻した</b>
         /// 論理メートルとして正本へ反映されることを確認します。
         /// </summary>
         /// <remarks>
-        /// 回帰対象: 対数圧縮の深い位置（論理距離が安全域の5倍）では、圧縮曲線の微分が
-        /// 極端に小さくなるため、物理座標での1m相当の移動は論理座標では遥かに大きい移動に
-        /// 対応します。修正前の実装（生差分をそのまま論理メートルとして加算）だと、この
-        /// テストの<c>movedMetres</c>は1m程度にしかならず、実機で報告された「WASDで動いても
-        /// 見た目もLogicalもほぼ変わらない」不具合を再現します。
+        /// <para>
+        /// 回帰対象は2方向あります。<b>下側</b>: 対数圧縮の深い位置（論理距離が安全域の5倍）では
+        /// 圧縮曲線の微分が極端に小さいため、物理1m相当の移動は論理座標では遥かに大きい移動に
+        /// 対応します。生差分をそのまま論理メートルとして加算する実装だと<c>movedMetres</c>は
+        /// 1m程度にしかならず、「WASDで動いても見た目もLogicalもほぼ変わらない」不具合になります。
+        /// </para>
+        /// <para>
+        /// <b>上側</b>: 逆に、物理ピボット全体を<c>RadialSettings.TryUnmap</c>で逆写像すると、
+        /// 逆写像が指数関数であるために圧縮空間の差分がそのまま指数へ入り、1手ごとに桁が飛びます
+        /// （実機の<c>verify-sceneview:observer-absorb</c>で 1.7e21 → 1.9e36 → 2.1e51 m を観測）。
+        /// このテストは以前その厳密な逆写像を期待値にしていましたが、契約は
+        /// <b>現在位置での一次近似（局所倍率での割り戻し）</b>へ変わりました。期待値は本番の
+        /// 関数を呼ばず、カーブの数値微分から独立に組み立てます。
+        /// </para>
         /// </remarks>
         [Test]
-        public void ObserverWarped_AbsorbsFlightDeltaThroughUnmapInsteadOfRawAddition()
+        public void ObserverWarped_AbsorbsFlightDeltaThroughLocalScaleInsteadOfRawAddition()
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
@@ -867,33 +876,33 @@ namespace Omni.Editor.Manager.Tests
                     "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
                 var actual = (LogicalPosition3)pivotField.GetValue(state);
 
-                // 独立に「正しい」期待値を計算する（TryReconstructObserverModeLogicalPivot自体は
-                // 使わず、RadialSettings.TryUnmapを直接呼ぶ）。
+                // 期待値は本番の関数を一切呼ばず、カーブの数値微分だけから独立に組み立てる
+                // （同じ関数で突き合わせると恒真な検査になるため）。
+                // 圧縮空間で movement だけ動いたなら、論理移動量は movement / f'(d) になる。
                 RadialSettings curve = RadialSettings.FromDriver(driverComponent);
-                Vector3 mappedAfter = warpedPivotBefore + movement - referenceCamera.transform.position;
+                double distanceBefore = before.Value.X.ToDouble() -
+                    referenceCamera.transform.position.x;
+                double h = System.Math.Max(System.Math.Abs(distanceBefore) * 1.0e-4, 1.0e-6);
                 Assert.That(
-                    curve.TryUnmap(
-                        new double3(mappedAfter.x, mappedAfter.y, mappedAfter.z), out double3 relativeAfter),
+                    curve.TryMapDistance(System.Math.Max(distanceBefore - h, 0.0), out double mappedLower),
                     Is.True);
-                LogicalPosition3 referenceLogical = CreatePositionFromUnity(
-                    referenceCamera.transform.position.x,
-                    referenceCamera.transform.position.y,
-                    referenceCamera.transform.position.z);
-                Assert.That(LogicalScalar.TryFromDouble(relativeAfter.x, out LogicalScalar rx), Is.True);
-                Assert.That(LogicalScalar.TryFromDouble(relativeAfter.y, out LogicalScalar ry), Is.True);
-                Assert.That(LogicalScalar.TryFromDouble(relativeAfter.z, out LogicalScalar rz), Is.True);
                 Assert.That(
-                    LogicalPosition3.TryAdd(
-                        referenceLogical, new LogicalVector3(rx, ry, rz), out LogicalPosition3 expected),
-                    Is.True);
+                    curve.TryMapDistance(distanceBefore + h, out double mappedUpper), Is.True);
+                double slope = (mappedUpper - mappedLower) /
+                    (distanceBefore + h - System.Math.Max(distanceBefore - h, 0.0));
+                Assert.That(slope, Is.GreaterThan(0.0));
 
-                double toleranceX = System.Math.Max(1.0, System.Math.Abs(expected.Value.X.ToDouble()) * 1e-5);
-                Assert.That(
-                    actual.Value.X.ToDouble(), Is.EqualTo(expected.Value.X.ToDouble()).Within(toleranceX),
-                    "ObserverWarped経路では、生の物理差分ではなくTryUnmap経由の論理メートルが" +
-                    "正本へ加算されなければなりません。");
-
+                double expectedMoved = movement.x / slope;
                 double movedMetres = actual.Value.X.ToDouble() - before.Value.X.ToDouble();
+
+                // 局所倍率は現在位置での一次近似なので厳密には一致しない。素朴な逆写像との差は
+                // 10桁以上あるため、この幅でも「厳密な逆写像へ戻す」回帰は確実に捕まえられる。
+                Assert.That(
+                    movedMetres, Is.EqualTo(expectedMoved).Within(System.Math.Abs(expectedMoved) * 0.25),
+                    "ObserverWarped経路では、圧縮空間の差分をその地点の局所倍率で割り戻した" +
+                    $"論理メートルが正本へ加算されなければなりません（期待 {expectedMoved}m）。" +
+                    "桁で外れているなら、物理ピボット全体をTryUnmapで逆写像する実装へ" +
+                    "戻っている疑いがあります。");
                 Assert.That(
                     System.Math.Abs(movedMetres), Is.GreaterThan(100.0),
                     "この深さの対数圧縮域では、物理1m相当の移動は論理座標で遥かに大きい移動に" +
@@ -907,11 +916,22 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// ObserverWarped経路の再構成が、複数フレームに分けて動かしても誤差を蓄積しない
-        /// （＝差分の蓄積ではなく毎フレーム独立な再構成であることの確認）。
+        /// ObserverWarped経路の吸収が、同じ移動量を何フレームに分けても実質同じ結果になる
+        /// （＝経路依存で発散しない）ことを確認します。
         /// </summary>
+        /// <remarks>
+        /// 圧縮空間の差分をその地点の局所倍率で割り戻すのは<b>現在位置での一次近似</b>なので、
+        /// 分割回数によって厳密には一致しません（分けるほど各段の基準距離が伸び、わずかに
+        /// 大きく出ます）。ここで捕まえたいのはその数%のズレではなく、<b>桁が変わること</b>です。
+        /// 物理ピボット全体を<c>TryUnmap</c>で逆写像していた頃は逆写像が指数関数だったため、
+        /// 同じ総移動量でも分割の仕方で結果が桁で変わりました。
+        /// <para>
+        /// 期待値を式で書かず「同じ移動量を1回でやった結果」と突き合わせるので、
+        /// 実装の数式そのものではなく<b>経路非依存性</b>という性質を直接検証できます。
+        /// </para>
+        /// </remarks>
         [Test]
-        public void ObserverWarped_ReconstructionDoesNotAccumulateErrorAcrossMultipleFlightFrames()
+        public void ObserverWarped_AbsorbIsIndependentOfHowTheMovementIsSplitAcrossFrames()
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
@@ -939,38 +959,40 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(apply, Is.Not.Null);
                 Assert.That(absorb, Is.Not.Null);
 
-                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero, false });
+                FieldInfo pivotField = state.GetType().GetField(
+                    "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
 
                 // 3フレームに分けて物理ピボットを動かす（飛行中を模す）。
+                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero, false });
                 for (int i = 0; i < 3; i++)
                 {
                     m_SceneView.pivot += new Vector3(0.3f, 0f, 0f);
                     absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
                 }
 
-                FieldInfo pivotField = state.GetType().GetField(
-                    "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
                 var afterThreeFrames = (LogicalPosition3)pivotField.GetValue(state);
 
-                // 同じ最終pivotを1回だけ逆写像した結果と比較する。中間フレームの回数に
-                // 依存しないなら（＝誤差が蓄積しないなら）両者はほぼ一致するはずである。
-                SceneViewLogicalRenderContext context =
-                    SceneViewLogicalViewportController.GetLastRenderedContext(m_SceneView.camera);
-                Assert.That(
-                    SceneViewLogicalViewportController.TryReconstructObserverModeLogicalPivot(
-                        viewState, m_SceneView, context, m_SceneView.pivot, Vector3.zero,
-                        out LogicalPosition3 expectedFromSinglePass),
-                    Is.True);
+                // 同じ総移動量(0.9)を1フレームで動かした場合と比べる。同じ開始状態から
+                // やり直すため、正本を戻してから順写像を呼び直す。
+                SetLogicalPivotViaReflection(m_SceneView, before);
+                apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero, false });
+                m_SceneView.pivot += new Vector3(0.9f, 0f, 0f);
+                absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
 
-                double toleranceX = System.Math.Max(
-                    1.0, System.Math.Abs(expectedFromSinglePass.Value.X.ToDouble()) * 1e-6);
-                Assert.That(
-                    afterThreeFrames.Value.X.ToDouble(),
-                    Is.EqualTo(expectedFromSinglePass.Value.X.ToDouble()).Within(toleranceX),
-                    "複数フレームに分けた再構成は、同じ最終pivotを1回で逆写像した結果と" +
-                    "一致しなければなりません（誤差が蓄積してはいけません）。");
+                var afterSingleFrame = (LogicalPosition3)pivotField.GetValue(state);
 
-                double movedMetres = afterThreeFrames.Value.X.ToDouble() - before.Value.X.ToDouble();
+                double splitMoved = afterThreeFrames.Value.X.ToDouble() - before.Value.X.ToDouble();
+                double singleMoved = afterSingleFrame.Value.X.ToDouble() - before.Value.X.ToDouble();
+                Assert.That(System.Math.Abs(singleMoved), Is.GreaterThan(0.0));
+
+                Assert.That(
+                    splitMoved,
+                    Is.EqualTo(singleMoved).Within(System.Math.Abs(singleMoved) * 0.25),
+                    "同じ総移動量なら、何フレームに分けても実質同じ結果にならなければなりません" +
+                    $"（3分割={splitMoved}m / 1回={singleMoved}m）。桁で外れているなら、" +
+                    "圧縮空間の差分を指数関数（TryUnmap）へ通す実装へ戻っている疑いがあります。");
+
+                double movedMetres = splitMoved;
                 Assert.That(
                     System.Math.Abs(movedMetres), Is.GreaterThan(100.0),
                     "3フレーム分の移動後、正本が凍結したまま（デッドロック）であってはいけません" +
