@@ -586,6 +586,24 @@ namespace Omni.Editor.SceneViewLogical
                     return true;
                 }
 
+                // 逆写像を掛けてよいのは、その値が実際に圧縮空間にあるときだけです。
+                // 経路がObserverWarpedのときだけ camera.transform.position は
+                // 「基準カメラRからの相対位置をTryMapで圧縮した値」になります。Nativeの間は
+                // 素の線形値なので、そこへTryUnmapを掛けるのは単位の取り違えです。
+                //
+                // 実測: 基準カメラモードの通常距離(原点から1000m、経路=Native)でAlt+ドラッグすると、
+                // 線形の約2500を圧縮値とみなして 2^2490 を計算し、非有限になってTryUnmapがfalseを
+                // 返していました。その結果 BeginOrbit が失敗し、Trackball Orbitが黙って起動せず
+                // Unity標準Orbitへ落ちていました（verify-sceneview:trackball-orbitで再現）。
+                //
+                // 同じ「圧縮空間の値でないものを逆写像へ入れる」誤りは AbsorbViewportDelta にも
+                // あり、コミット34edc35で解消しています。
+                if (!TryGetState(sceneView, out ViewportState pathState) ||
+                    pathState.PivotWritePath != PivotWritePath.ObserverWarped)
+                {
+                    return TryGetLogicalCameraPosition(sceneView, out logicalCameraPosition);
+                }
+
                 Vector3 mappedFloat = sceneView.camera.transform.position - reference.transform.position;
                 if (!IsFinite(mappedFloat))
                 {

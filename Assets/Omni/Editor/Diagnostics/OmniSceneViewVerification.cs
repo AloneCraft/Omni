@@ -5,6 +5,7 @@ using System.Text;
 using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Unity.Mathematics;
@@ -54,19 +55,30 @@ namespace Omni.Editor.Diagnostics
         private static int s_Index;
         private static int s_Settle;
         private static bool s_Failed;
+        private static bool s_Running;
         private static LogicalPosition3 s_RestorePosition;
         private static Quaternion s_RestoreRotation;
         private static bool s_HasRestorePosition;
         private static bool s_RestoreObserverMode;
         private static bool s_HasRestoreObserverMode;
+        private static GameObject s_RestoreSelection;
+        private static bool s_HasRestoreSelection;
+        private static GameObject s_TempTarget;
 
         /// <summary>検証を開始します。完了時に<paramref name="onComplete"/>を呼びます。</summary>
         public static void Run(string scenario, Action<bool, string> onComplete)
         {
-            if (s_OnComplete != null)
+            // 実行中かどうかは「Tickが購読されているか」で判定します。s_OnCompleteだけを見ると、
+            // 準備中に例外が出てTickを購読しないまま抜けたときに、以後ずっと「実行中」と
+            // report され続けます（実際に踏みました。未知のシナリオ名を投げただけで
+            // ハーネスがドメインリロードまで復帰不能になりました）。
+            if (s_Running)
             {
                 throw new InvalidOperationException("Scene View verification is already running.");
             }
+
+            s_OnComplete = null;
+            Steps.Clear();
 
             SceneView sceneView = SceneView.lastActiveSceneView;
             if (sceneView == null || sceneView.camera == null)
@@ -84,6 +96,8 @@ namespace Omni.Editor.Diagnostics
             Report.Clear();
 
             s_HasRestoreObserverMode = false;
+            s_HasRestoreSelection = false;
+            s_TempTarget = null;
             s_HasRestorePosition = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                 sceneView, out s_RestorePosition);
             s_RestoreRotation = sceneView.rotation;
@@ -94,9 +108,22 @@ namespace Omni.Editor.Diagnostics
                 $"limit={SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(sceneView):G6} " +
                 $"cameraDistance={sceneView.cameraDistance:G6}");
 
-            BuildScenario(scenario);
-            AppendRestoreStep();
+            try
+            {
+                BuildScenario(scenario);
+                AppendRestoreStep();
+            }
+            catch
+            {
+                // 準備で失敗したらこの実行は無かったことにします。ここで状態を残すと
+                // 次以降の要求がすべて「実行中」で弾かれます。
+                s_OnComplete = null;
+                s_SceneView = null;
+                Steps.Clear();
+                throw;
+            }
 
+            s_Running = true;
             EditorApplication.update += Tick;
         }
 
@@ -134,6 +161,18 @@ namespace Omni.Editor.Diagnostics
                     BuildObserverAbsorb();
                     break;
                 }
+                case "trackball-orbit":
+                {
+                    BuildTrackballOrbit(TrackballOrbitNearDistanceMetres);
+                    break;
+                }
+                case "trackball-orbit-far":
+                {
+                    BuildTrackballOrbit(
+                        SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
+                            s_SceneView) * 1.5);
+                    break;
+                }
                 case "all":
                 {
                     BuildIdle();
@@ -142,13 +181,18 @@ namespace Omni.Editor.Diagnostics
                     BuildTeleportSweep();
                     BuildAbsorbCross();
                     BuildObserverAbsorb();
+                    BuildTrackballOrbit(TrackballOrbitNearDistanceMetres);
+                    BuildTrackballOrbit(
+                        SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
+                            s_SceneView) * 1.5);
                     break;
                 }
                 default:
                 {
                     throw new InvalidOperationException(
                         $"Unknown scenario '{scenario}'. Use idle | far-idle | orbit-boundary | " +
-                        "teleport-sweep | absorb-cross | observer-absorb | all.");
+                        "teleport-sweep | absorb-cross | observer-absorb | trackball-orbit | " +
+                        "trackball-orbit-far | all.");
                 }
             }
         }
@@ -555,6 +599,316 @@ namespace Omni.Editor.Diagnostics
             });
         }
 
+        /// <summary>
+        /// Trackball Orbitを線形域で検証するときの開始距離です。
+        /// </summary>
+        /// <remarks>
+        /// 対数カーブの線形域に確実に収まる距離を選びます。ここを前のシナリオ任せにすると
+        /// 実行順で結果が変わります（単独実行と all 実行で別の値が出るのを実際に踏みました）。
+        /// </remarks>
+        private const double TrackballOrbitNearDistanceMetres = 1000.0;
+
+        /// <summary>
+        /// 合成したマウスイベントをScene Viewへ送り、消費されたかどうかを返します。
+        /// </summary>
+        /// <remarks>
+        /// <c>EditorWindow.SendEvent</c>はそのウィンドウのOnGUIを同期的に1パス走らせるので、
+        /// <c>duringSceneGui</c>（＝Omniの入力ハンドラ）まで届きます。これが無いと
+        /// Alt+左ドラッグを要する経路を自動検証する手段がありませんでした。
+        /// </remarks>
+        private static bool SendMouse(
+            EventType type, int button, Vector2 position, Vector2 delta, EventModifiers modifiers)
+        {
+            if (s_SceneView == null)
+            {
+                return false;
+            }
+
+            var synthetic = new Event
+            {
+                type = type,
+                button = button,
+                mousePosition = position,
+                delta = delta,
+                modifiers = modifiers,
+            };
+            return s_SceneView.SendEvent(synthetic);
+        }
+
+        /// <summary>合成イベントがどう扱われたかを1項目にまとめます。</summary>
+        private static string DescribeSend(string label, bool used, int hotControlAfter)
+        {
+            return $"{label}:used={used},hot={hotControlAfter}";
+        }
+
+        /// <summary>Scene Viewの3Dビューポート中心のGUI座標を返します。</summary>
+        private static Vector2 ViewportCentre()
+        {
+            if (s_SceneView == null || s_SceneView.camera == null)
+            {
+                return Vector2.zero;
+            }
+
+            return new Vector2(
+                s_SceneView.camera.pixelWidth * 0.5f,
+                s_SceneView.camera.pixelHeight * 0.5f);
+        }
+
+        /// <summary>Trackball Orbitドライバの現在の状態を返します。</summary>
+        private static string DescribeTrackballPhase()
+        {
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);
+            if (state == null)
+            {
+                return "none";
+            }
+
+            return state.TrackballOrbitPhase.ToString();
+        }
+
+        /// <summary>
+        /// Trackballが実際に使う対象までの、カメラからの論理距離を返します。
+        /// </summary>
+        /// <remarks>
+        /// 対象の解決はドライバと同じ<c>TryResolveTrackballTarget</c>を使い、
+        /// 検証側で別の基準を作らないようにします。
+        /// </remarks>
+        private static bool TryResolveOrbitDistance(out double distance)
+        {
+            distance = 0.0;
+            if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    s_SceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) ||
+                !SceneViewLogicalViewportController.TryResolveTrackballTarget(
+                    s_SceneView, in snapshot.LogicalPivot, out LogicalPosition3 target,
+                    out Vector2 _, out Vector3 _, out TrackballOrbitTargetMode _) ||
+                !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    s_SceneView, out LogicalPosition3 camera) ||
+                !LogicalPosition3.TryDifference(camera, target, out LogicalVector3 relative))
+            {
+                return false;
+            }
+
+            distance = math.length(new double3(
+                relative.X.ToDouble(), relative.Y.ToDouble(), relative.Z.ToDouble()));
+            return double.IsFinite(distance);
+        }
+
+        /// <summary>
+        /// Alt+左ドラッグでTrackball Orbitを実際に駆動し、経路の固定(I5)と
+        /// 論理距離の保存(I4)を観測します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Phase Eの不変条件監査がI4とI5をFAILと判定しましたが、いずれも実機のAlt+ドラッグでしか
+        /// 再現できず、当時のハーネスにはマウスイベントを生成する手段がありませんでした。
+        /// <b>「実行時に検証する手段がリポジトリに存在しない」こと自体が所見だった</b>ので、
+        /// まずその手段を作ってから判定します。
+        /// </para>
+        /// <para>
+        /// <b>ドラッグは1ステップ内で連続して送ります。</b>ステップを分けて間にRepaintを挟むと、
+        /// その描画パスで<c>OmniTrackballOrbitDriver</c>の「hotControlを他に奪われたら通常経路へ
+        /// 返す」ガードが働いて<c>EndOrbit</c>してしまい、2回目以降のMouseDragがドライバへ
+        /// 届きません（実測で確認）。
+        /// </para>
+        /// <para>
+        /// ドライバが実際に掴んだかどうかを必ず確認します。Unity標準Orbitが処理しただけでも
+        /// 「経路は不変・距離も不変」という同じ出力になるため、これが無いと沈黙をPASSと
+        /// 読むことになります。
+        /// </para>
+        /// </remarks>
+        private static void BuildTrackballOrbit(double distanceFromOrigin)
+        {
+            // ワープ中心から十分離れた位置でも掃きます。監査が予測したI4の破れは対数域でのみ
+            // 現れるため、線形域だけを見て「PASS」と報告すると、落ちようのないテストで
+            // 安全を主張することになります。
+            bool far = distanceFromOrigin > TrackballOrbitNearDistanceMetres;
+            double start = far ? distanceFromOrigin : TrackballOrbitNearDistanceMetres;
+            AddHeader(
+                far
+                    ? $"[trackball-orbit-far] 原点距離 {start:G3} m でAlt+左ドラッグを駆動する"
+                    : $"[trackball-orbit] 原点距離 {start:G3} m でAlt+左ドラッグを駆動する");
+
+            var paths = new List<string>();
+            var distances = new List<double>();
+            var phases = new List<string>();
+            var sends = new List<string>();
+            bool enabled = false;
+            bool restoreTrackball = true;
+
+            Steps.Add(new Step { Act = () => MoveTo(start) });
+
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);
+                    if (state == null)
+                    {
+                        return;
+                    }
+
+                    restoreTrackball = OmniEditorSettings.instance.TrackballOrbitEnabled;
+                    OmniEditorSettings.instance.TrackballOrbitEnabled = true;
+
+                    // 対象はシーンの中身に依存させたくないので一時オブジェクトを作ります。
+                    // HideAndDontSaveなのでシーンをdirtyにしません。論理座標で置くのが要点で、
+                    // 素のUnity Transformだけで置くと遠方では対象の論理位置が原点付近になり、
+                    // TryResolveTrackballTargetがpivotフォールバックへ落ちて、I4が壊れると
+                    // 予測されたActiveSelection分岐を一度も通らないまま「PASS」になります。
+                    s_RestoreSelection = Selection.activeGameObject;
+                    s_HasRestoreSelection = true;
+                    s_TempTarget = new GameObject("[Omni] Verification Orbit Target")
+                    {
+                        hideFlags = HideFlags.HideAndDontSave,
+                    };
+
+                    var logical = s_TempTarget.AddComponent<LogicalTransform>();
+                    if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                            s_SceneView, out LogicalPosition3 cameraLogical))
+                    {
+                        Vector3 forward = s_SceneView.camera.transform.forward;
+                        logical.LogicalLocalPosition =
+                            ToDouble3(cameraLogical) +
+                            (new double3(forward.x, forward.y, forward.z) * 50.0);
+                        logical.SyncUnityTransform();
+                    }
+
+                    Selection.activeGameObject = s_TempTarget;
+
+                    s_RestoreObserverMode = state.UseGameCameraAsWarpCenter;
+                    s_HasRestoreObserverMode = true;
+                    state.UseGameCameraAsWarpCenter = true;
+                    enabled = LogicalWarpCameraSelection.Resolve(state) != null;
+                    if (!enabled)
+                    {
+                        state.UseGameCameraAsWarpCenter = s_RestoreObserverMode;
+                    }
+                },
+            });
+
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    if (!enabled)
+                    {
+                        return;
+                    }
+
+                    // IMGUIのイベント処理はウィンドウのGUIコンテキスト上で動くため、
+                    // 先にフォーカスを通します。
+                    s_SceneView.Focus();
+                    Vector2 cursor = ViewportCentre();
+
+                    bool downUsed = SendMouse(
+                        EventType.MouseDown, 0, cursor, Vector2.zero, EventModifiers.Alt);
+                    sends.Add(DescribeSend("down", downUsed, GUIUtility.hotControl));
+                    RecordOrbitSample(paths, phases, distances);
+
+                    for (int i = 0; i < 6; i++)
+                    {
+                        var step = new Vector2(12.0f, 4.0f);
+                        cursor += step;
+                        bool dragUsed = SendMouse(
+                            EventType.MouseDrag, 0, cursor, step, EventModifiers.Alt);
+                        sends.Add(DescribeSend("drag", dragUsed, GUIUtility.hotControl));
+                        RecordOrbitSample(paths, phases, distances);
+                    }
+
+                    bool upUsed = SendMouse(
+                        EventType.MouseUp, 0, cursor, Vector2.zero, EventModifiers.Alt);
+                    sends.Add(DescribeSend("up", upUsed, GUIUtility.hotControl));
+                    RecordOrbitSample(paths, phases, distances);
+
+                    OmniEditorSettings.instance.TrackballOrbitEnabled = restoreTrackball;
+                },
+            });
+
+            Steps.Add(new Step
+            {
+                Sample = () =>
+                {
+                    if (!enabled)
+                    {
+                        Report.AppendLine(
+                            "  SKIP: このシナリオでは有効な基準カメラを解決できませんでした。");
+                        return;
+                    }
+
+                    Report.AppendLine($"  経路: {string.Join(", ", paths)}");
+                    Report.AppendLine($"  Trackballの状態: {string.Join(", ", phases)}");
+                    Report.AppendLine($"  合成イベント: {string.Join(" ", sends)}");
+
+                    // ドライバが一度も掴んでいないなら、この結果はTrackballについて何も
+                    // 言えていません。Unity標準Orbitが処理しただけでも同じ出力になります。
+                    if (!phases.Exists(phase => phase != "Idle"))
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL: Trackball Orbitドライバが一度も入力を掴みませんでした。" +
+                            "この結果はTrackballの検証になっていません。");
+                        return;
+                    }
+
+                    if (distances.Count >= 2)
+                    {
+                        double first = distances[0];
+                        double last = distances[distances.Count - 1];
+                        double ratio = first > 0.0 ? last / first : double.NaN;
+                        Report.AppendLine(
+                            $"  カメラ⇔対象の論理距離: 開始={first:G6}m 終了={last:G6}m 比={ratio:G4}");
+
+                        // オービットは対象を中心に回す操作なので論理距離は保存されるべきです。
+                        // 見たいのは数%の誤差ではなく、桁で変わっていないかどうかです。
+                        if (!double.IsFinite(ratio) || ratio > 1.25 || ratio < 0.8)
+                        {
+                            s_Failed = true;
+                            Report.AppendLine(
+                                "  FAIL(I4): オービット中にカメラ⇔対象の論理距離が" +
+                                "保存されていません。");
+                        }
+                        else
+                        {
+                            Report.AppendLine(
+                                "  PASS(I4): カメラ⇔対象の論理距離は保存されました。");
+                        }
+                    }
+                    else
+                    {
+                        s_Failed = true;
+                        Report.AppendLine("  FAIL: 論理距離を一度も観測できませんでした。");
+                    }
+
+                    var distinct = new HashSet<string>(paths);
+                    if (distinct.Count <= 1)
+                    {
+                        Report.AppendLine(
+                            $"  PASS(I5): ドラッグ中を通して経路は {paths[0]} のままでした。");
+                    }
+                    else
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL(I5): ドラッグ中に経路が変化しました。順写像と逆写像が" +
+                            "別の空間を見る瞬間があり、テレポートの原因になります。");
+                    }
+                },
+            });
+        }
+
+        /// <summary>オービット1手ぶんの観測値を記録します。</summary>
+        private static void RecordOrbitSample(
+            List<string> paths, List<string> phases, List<double> distances)
+        {
+            paths.Add(DescribePath());
+            phases.Add(DescribeTrackballPhase());
+            if (TryResolveOrbitDistance(out double distance))
+            {
+                distances.Add(distance);
+            }
+        }
+
         private static void AppendRestoreStep()
         {
             Steps.Add(new Step
@@ -570,6 +924,18 @@ namespace Omni.Editor.Diagnostics
                         }
 
                         s_HasRestoreObserverMode = false;
+                    }
+
+                    if (s_HasRestoreSelection)
+                    {
+                        Selection.activeGameObject = s_RestoreSelection;
+                        s_HasRestoreSelection = false;
+                    }
+
+                    if (s_TempTarget != null)
+                    {
+                        UnityEngine.Object.DestroyImmediate(s_TempTarget);
+                        s_TempTarget = null;
                     }
 
                     if (!s_HasRestorePosition)
@@ -623,6 +989,7 @@ namespace Omni.Editor.Diagnostics
         private static void Finish(bool succeeded, string body)
         {
             EditorApplication.update -= Tick;
+            s_Running = false;
             Action<bool, string> callback = s_OnComplete;
             s_OnComplete = null;
             s_SceneView = null;
