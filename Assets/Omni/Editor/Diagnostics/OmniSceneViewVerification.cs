@@ -64,6 +64,8 @@ namespace Omni.Editor.Diagnostics
         private static GameObject s_RestoreSelection;
         private static bool s_HasRestoreSelection;
         private static GameObject s_TempTarget;
+        private static float s_RestoreSize;
+        private static bool s_HasRestoreSize;
 
         /// <summary>検証を開始します。完了時に<paramref name="onComplete"/>を呼びます。</summary>
         public static void Run(string scenario, Action<bool, string> onComplete)
@@ -98,6 +100,13 @@ namespace Omni.Editor.Diagnostics
             s_HasRestoreObserverMode = false;
             s_HasRestoreSelection = false;
             s_TempTarget = null;
+
+            // sceneView.size（＝cameraDistanceの素）は、これまで退避していませんでした。
+            // そのためClampCameraDistanceが効いたシナリオの後、次の実行が別のズーム状態から
+            // 始まり、見かけの大きさの測定が比較できなくなります（実測で cameraDistance が
+            // 2500 と 250000 の2通りになるのを踏みました）。
+            s_RestoreSize = sceneView.size;
+            s_HasRestoreSize = true;
             s_HasRestorePosition = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                 sceneView, out s_RestorePosition);
             s_RestoreRotation = sceneView.rotation;
@@ -691,13 +700,50 @@ namespace Omni.Editor.Diagnostics
         private static bool TryResolveOrbitDistance(out double distance)
         {
             distance = 0.0;
+            return TryResolveOrbitSample(out distance, out Vector2 _);
+        }
+
+        /// <summary>
+        /// カメラ⇔対象の論理距離と、対象の画面上の位置を同時に観測します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>論理カメラ位置は<c>TryGetTrackballLogicalCameraPosition</c>で取ります。</b>
+        /// これは現在の物理状態を直読みして基準カメラ相対に逆写像するので、正本ベースの
+        /// <c>TryGetLogicalCameraPosition</c>と違い、まだ差分が吸収されていないフレームでも
+        /// 現在の見た目と一致します。
+        /// </para>
+        /// <para>
+        /// <b>単位が混ざっているわけではありません（当初そう診断したが誤りだった）。</b>
+        /// 順写像<c>TryResolveObserverModeGizmoPivot</c>は圧縮するのがpivotではなく<b>目</b>で、
+        /// <c>pivot = ワープ後の目 − physicalCameraOffset</c>と書きます。したがってUnityの
+        /// カメラモデルと噛み合って<c>camera.transform.position − sceneView.pivot</c>は恒等的に
+        /// <c>−rotation*forward*cameraDistance</c>になり、pivotの値は式から消えます。
+        /// どちらの読み取りも構造的には健全です。
+        /// </para>
+        /// <para>
+        /// <b>実際に測定を壊していたのはタイミングです。</b>観測を<c>Act</c>の内側で同期取得すると、
+        /// サンプルの間に描画も<c>camera.transform.position</c>の再同期も走らないため、
+        /// 投影行列は前回描画のまま、物理カメラ位置は古いままになります。測定は必ず
+        /// <c>Sample</c>で行ってください。
+        /// </para>
+        /// <para>
+        /// 画面上の位置はドライバと同じ<c>TryResolveTrackballTarget</c>から取ります。
+        /// オービット中に対象が画面上でどれだけ滑るかを測るためのもので、
+        /// 「論理距離を採るか画面固定を採るか」というトレードオフを数値で比べられるようにします。
+        /// </para>
+        /// </remarks>
+        private static bool TryResolveOrbitSample(out double distance, out Vector2 targetGui)
+        {
+            distance = 0.0;
+            targetGui = Vector2.zero;
             if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
                     s_SceneView,
                     out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) ||
                 !SceneViewLogicalViewportController.TryResolveTrackballTarget(
                     s_SceneView, in snapshot.LogicalPivot, out LogicalPosition3 target,
-                    out Vector2 _, out Vector3 _, out TrackballOrbitTargetMode _) ||
-                !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    out targetGui, out Vector3 _, out TrackballOrbitTargetMode _) ||
+                !SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(
                     s_SceneView, out LogicalPosition3 camera) ||
                 !LogicalPosition3.TryDifference(camera, target, out LogicalVector3 relative))
             {
@@ -710,8 +756,174 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
-        /// Alt+左ドラッグでTrackball Orbitを実際に駆動し、経路の固定(I5)と
-        /// 論理距離の保存(I4)を観測します。
+        /// Trackball Orbitを駆動する検証で使う、探針の半径です（論理メートル）。
+        /// </summary>
+        /// <remarks>
+        /// 対象までの論理距離の1/5程度にします。小さすぎると画面上で量子化に潰れ、
+        /// 大きすぎると遠近で歪んで「見かけの大きさ」の指標として鈍ります。
+        /// </remarks>
+        private const double OrbitProbeRadiusMetres = 10.0;
+
+        /// <summary>
+        /// Trackball Orbitの検証で固定するScene Viewのズーム（<c>sceneView.size</c>）です。
+        /// </summary>
+        /// <remarks>
+        /// 対象を50m前に置くので、それが画面に十分収まる大きさにします。ここを前の実行から
+        /// 引き継ぐと<c>cameraDistance</c>が変わり、見かけの大きさの測定が比較できません。
+        /// </remarks>
+        private const float TrackballOrbitViewSizeMetres = 60.0f;
+
+        /// <summary>
+        /// 見かけの大きさとして意味を持つ最小のピクセル数です。
+        /// </summary>
+        /// <remarks>
+        /// これを下回るなら対象が画面外か投影が退化しています。その状態で比を取っても
+        /// 意味が無いので、判定せず失敗させます（「測れていない」を成功と読ませないため）。
+        /// </remarks>
+        private const double MinimumApparentSizePixels = 4.0;
+
+        /// <summary>
+        /// 論理位置を、実際に描かれる画面座標へ写します。
+        /// </summary>
+        /// <remarks>
+        /// <c>TryResolveTrackballDisplayPosition</c>がワープ後の描画位置を返し、
+        /// <c>Camera.WorldToScreenPoint</c>がそれを画面へ落とします。基準カメラモードでは
+        /// <c>worldToCameraMatrix</c>がワープ後の目へ上書きされたまま残るため
+        /// （<c>RadialGlobalRenderSystem</c>の<c>OnEndCameraRendering</c>は<c>cullingMatrix</c>と
+        /// far clipは戻すが<c>worldToCameraMatrix</c>は戻さない）、実際に描かれる位置を反映します。
+        /// </remarks>
+        private static bool TryProjectLogicalPoint(in LogicalPosition3 logical, out Vector2 screen)
+        {
+            screen = Vector2.zero;
+            if (s_SceneView == null || s_SceneView.camera == null ||
+                !SceneViewLogicalViewportController.TryResolveTrackballDisplayPosition(
+                    s_SceneView, in logical, out Vector3 physical))
+            {
+                return false;
+            }
+
+            Vector3 point = s_SceneView.camera.WorldToScreenPoint(physical);
+            if (!float.IsFinite(point.x) || !float.IsFinite(point.y) || !float.IsFinite(point.z) ||
+                point.z <= 0.0f)
+            {
+                // カメラの後方、または投影が退化しています。
+                return false;
+            }
+
+            screen = new Vector2(point.x, point.y);
+            return true;
+        }
+
+        /// <summary>論理位置へ論理メートルの差分を足します。</summary>
+        private static bool TryOffsetLogical(
+            in LogicalPosition3 origin, double3 delta, out LogicalPosition3 result)
+        {
+            result = LogicalPosition3.Zero;
+            if (!LogicalScalar.TryFromDouble(delta.x, out LogicalScalar x) ||
+                !LogicalScalar.TryFromDouble(delta.y, out LogicalScalar y) ||
+                !LogicalScalar.TryFromDouble(delta.z, out LogicalScalar z))
+            {
+                return false;
+            }
+
+            return LogicalPosition3.TryAdd(origin, new LogicalVector3(x, y, z), out result);
+        }
+
+        /// <summary>
+        /// 対象の「見かけの大きさ」を、描画結果だけから測ります。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// カメラ⇔対象の距離が変われば見かけの大きさは必ず変わります。これはレンダリング結果
+        /// だけで決まるので、<b>論理座標の読み取り関数に一切依存しません</b>。読み取りが
+        /// 信用できるかどうかを争っている場面で、争いの外側にある基準として使えます。
+        /// </para>
+        /// <para>
+        /// 対象の論理位置を中心に半径<paramref name="radiusMetres"/>の6点(±X/±Y/±Z)を置き、
+        /// 画面へ投影した点群の<b>重心まわりRMS半径</b>を返します。
+        /// </para>
+        /// <para>
+        /// <b>最大ペア間距離ではなくRMSを使うのは、向きに厳密に不変だからです。</b>
+        /// 八面体の最大ペア間距離は視線が軸方向なら2r、対角方向なら1.633rと、
+        /// 向きだけで最大18%変わります。オービットはまさに向きを変える操作なので、
+        /// それでは距離の変化と見分けが付きません。一方RMSは、法線nの平面への投影で
+        /// <c>Σ|P_proj|² = Σ(r² − (P·n)²) = 6r² − 2r²(nx²+ny²+nz²) = 4r²</c> となり、
+        /// nに依存しません（点群の対称性による）。
+        /// </para>
+        /// <para>
+        /// <b>必ずステップの<c>Sample</c>から呼びます。</b><c>Act</c>の内側から呼ぶと、その間に
+        /// 描画もカメラTransformの再同期も走らないため投影行列が前回描画のままになり、何度
+        /// 呼んでも同じ値が返ります（実際にそれで「画面移動0px」という無意味な観測を得ました）。
+        /// </para>
+        /// </remarks>
+        private static bool TryMeasureApparentSize(
+            in LogicalPosition3 target, double radiusMetres,
+            out double rmsRadiusPixels, out Vector2 centreScreen)
+        {
+            rmsRadiusPixels = 0.0;
+            centreScreen = Vector2.zero;
+            if (!double.IsFinite(radiusMetres) || radiusMetres <= 0.0 ||
+                !TryProjectLogicalPoint(in target, out centreScreen))
+            {
+                return false;
+            }
+
+            var offsets = new double3[]
+            {
+                new double3(radiusMetres, 0.0, 0.0),
+                new double3(-radiusMetres, 0.0, 0.0),
+                new double3(0.0, radiusMetres, 0.0),
+                new double3(0.0, -radiusMetres, 0.0),
+                new double3(0.0, 0.0, radiusMetres),
+                new double3(0.0, 0.0, -radiusMetres),
+            };
+
+            var probes = new Vector2[offsets.Length];
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                if (!TryOffsetLogical(in target, offsets[i], out LogicalPosition3 probe) ||
+                    !TryProjectLogicalPoint(in probe, out probes[i]))
+                {
+                    // 1点でも落ちたら推定値を捏造せず失敗させます。
+                    return false;
+                }
+            }
+
+            var centroid = Vector2.zero;
+            for (int i = 0; i < probes.Length; i++)
+            {
+                centroid += probes[i];
+            }
+
+            centroid /= probes.Length;
+
+            double sumOfSquares = 0.0;
+            for (int i = 0; i < probes.Length; i++)
+            {
+                double dx = probes[i].x - centroid.x;
+                double dy = probes[i].y - centroid.y;
+                sumOfSquares += (dx * dx) + (dy * dy);
+            }
+
+            rmsRadiusPixels = Math.Sqrt(sumOfSquares / probes.Length);
+            return double.IsFinite(rmsRadiusPixels);
+        }
+
+        /// <summary>ドライバが実際にオービットする対象の論理位置を返します。</summary>
+        private static bool TryResolveOrbitTarget(out LogicalPosition3 target)
+        {
+            target = LogicalPosition3.Zero;
+            return SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    s_SceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) &&
+                SceneViewLogicalViewportController.TryResolveTrackballTarget(
+                    s_SceneView, in snapshot.LogicalPivot, out target,
+                    out Vector2 _, out Vector3 _, out TrackballOrbitTargetMode _);
+        }
+
+        /// <summary>
+        /// Alt+左ドラッグでTrackball Orbitを実際に駆動し、対象の見かけの大きさから
+        /// カメラ⇔対象の距離が保たれるか(I4)と、経路が固定されるか(I5)を観測します。
         /// </summary>
         /// <remarks>
         /// <para>
@@ -727,6 +939,14 @@ namespace Omni.Editor.Diagnostics
         /// 届きません（実測で確認）。
         /// </para>
         /// <para>
+        /// <b>測定は必ずステップの<c>Sample</c>で行います。</b><c>Tick</c>は
+        /// <c>Act</c> → <c>Repaint()</c>×3 → <c>Sample</c> の順で回るため、<c>Sample</c>の時点では
+        /// 描画とカメラTransformの再同期が済んでいます。以前は<c>Act</c>の内側で観測しており、
+        /// 同期送信の間に描画が走らないせいで投影行列も<c>camera.transform.position</c>も
+        /// 更新されず、<b>3つの測定値がすべて無意味になっていました</b>
+        /// （画面移動が常に0px、論理距離が読み取り関数ごとに桁で食い違う、など）。
+        /// </para>
+        /// <para>
         /// ドライバが実際に掴んだかどうかを必ず確認します。Unity標準Orbitが処理しただけでも
         /// 「経路は不変・距離も不変」という同じ出力になるため、これが無いと沈黙をPASSと
         /// 読むことになります。
@@ -737,6 +957,9 @@ namespace Omni.Editor.Diagnostics
             // ワープ中心から十分離れた位置でも掃きます。監査が予測したI4の破れは対数域でのみ
             // 現れるため、線形域だけを見て「PASS」と報告すると、落ちようのないテストで
             // 安全を主張することになります。
+            //
+            // 開始位置は必ずここで決め直します。前のシナリオが残した位置を引き継ぐと
+            // 実行順で結果が変わり、単独実行と all 実行で別の値が出ます（実際に踏みました）。
             bool far = distanceFromOrigin > TrackballOrbitNearDistanceMetres;
             double start = far ? distanceFromOrigin : TrackballOrbitNearDistanceMetres;
             AddHeader(
@@ -745,13 +968,34 @@ namespace Omni.Editor.Diagnostics
                     : $"[trackball-orbit] 原点距離 {start:G3} m でAlt+左ドラッグを駆動する");
 
             var paths = new List<string>();
-            var distances = new List<double>();
             var phases = new List<string>();
             var sends = new List<string>();
             bool enabled = false;
             bool restoreTrackball = true;
+            bool hasBefore = false;
+            bool hasAfter = false;
+            double beforeSize = 0.0;
+            double afterSize = 0.0;
+            double beforeDistance = double.NaN;
+            double afterDistance = double.NaN;
+            float beforeCameraDistance = 0.0f;
+            float afterCameraDistance = 0.0f;
+            Vector2 beforeCentre = Vector2.zero;
+            Vector2 afterCentre = Vector2.zero;
+            LogicalPosition3 targetLogical = LogicalPosition3.Zero;
+            Quaternion startRotation = Quaternion.identity;
+            double rotationDegrees = 0.0;
 
-            Steps.Add(new Step { Act = () => MoveTo(start) });
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    // ズームも決め打ちします。cameraDistance が変わると見かけの大きさも
+                    // 変わるため、これを前の実行から引き継ぐと測定が交絡します。
+                    s_SceneView.size = TrackballOrbitViewSizeMetres;
+                    MoveTo(start);
+                },
+            });
 
             Steps.Add(new Step
             {
@@ -800,6 +1044,22 @@ namespace Omni.Editor.Diagnostics
                         state.UseGameCameraAsWarpCenter = s_RestoreObserverMode;
                     }
                 },
+                Sample = () =>
+                {
+                    // ここは描画が3回走ったあとなので、投影行列もカメラTransformも最新です。
+                    if (!enabled)
+                    {
+                        return;
+                    }
+
+                    startRotation = s_SceneView.rotation;
+                    beforeCameraDistance = s_SceneView.cameraDistance;
+                    hasBefore = TryResolveOrbitTarget(out targetLogical) &&
+                        TryMeasureApparentSize(
+                            in targetLogical, OrbitProbeRadiusMetres,
+                            out beforeSize, out beforeCentre);
+                    TryResolveOrbitDistance(out beforeDistance);
+                },
             });
 
             Steps.Add(new Step
@@ -819,7 +1079,7 @@ namespace Omni.Editor.Diagnostics
                     bool downUsed = SendMouse(
                         EventType.MouseDown, 0, cursor, Vector2.zero, EventModifiers.Alt);
                     sends.Add(DescribeSend("down", downUsed, GUIUtility.hotControl));
-                    RecordOrbitSample(paths, phases, distances);
+                    RecordOrbitState(paths, phases);
 
                     for (int i = 0; i < 6; i++)
                     {
@@ -828,15 +1088,28 @@ namespace Omni.Editor.Diagnostics
                         bool dragUsed = SendMouse(
                             EventType.MouseDrag, 0, cursor, step, EventModifiers.Alt);
                         sends.Add(DescribeSend("drag", dragUsed, GUIUtility.hotControl));
-                        RecordOrbitSample(paths, phases, distances);
+                        RecordOrbitState(paths, phases);
                     }
 
                     bool upUsed = SendMouse(
                         EventType.MouseUp, 0, cursor, Vector2.zero, EventModifiers.Alt);
                     sends.Add(DescribeSend("up", upUsed, GUIUtility.hotControl));
-                    RecordOrbitSample(paths, phases, distances);
+                    RecordOrbitState(paths, phases);
 
                     OmniEditorSettings.instance.TrackballOrbitEnabled = restoreTrackball;
+                },
+                Sample = () =>
+                {
+                    if (!enabled)
+                    {
+                        return;
+                    }
+
+                    rotationDegrees = Quaternion.Angle(startRotation, s_SceneView.rotation);
+                    afterCameraDistance = s_SceneView.cameraDistance;
+                    hasAfter = TryMeasureApparentSize(
+                        in targetLogical, OrbitProbeRadiusMetres, out afterSize, out afterCentre);
+                    TryResolveOrbitDistance(out afterDistance);
                 },
             });
 
@@ -854,6 +1127,7 @@ namespace Omni.Editor.Diagnostics
                     Report.AppendLine($"  経路: {string.Join(", ", paths)}");
                     Report.AppendLine($"  Trackballの状態: {string.Join(", ", phases)}");
                     Report.AppendLine($"  合成イベント: {string.Join(" ", sends)}");
+                    Report.AppendLine($"  回転量: {rotationDegrees:G4}度");
 
                     // ドライバが一度も掴んでいないなら、この結果はTrackballについて何も
                     // 言えていません。Unity標準Orbitが処理しただけでも同じ出力になります。
@@ -866,33 +1140,70 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    if (distances.Count >= 2)
+                    if (rotationDegrees <= 0.5)
                     {
-                        double first = distances[0];
-                        double last = distances[distances.Count - 1];
-                        double ratio = first > 0.0 ? last / first : double.NaN;
+                        s_Failed = true;
                         Report.AppendLine(
-                            $"  カメラ⇔対象の論理距離: 開始={first:G6}m 終了={last:G6}m 比={ratio:G4}");
+                            "  FAIL: 一度も回転していません。オービットの検証になっていません。");
+                        return;
+                    }
 
-                        // オービットは対象を中心に回す操作なので論理距離は保存されるべきです。
-                        // 見たいのは数%の誤差ではなく、桁で変わっていないかどうかです。
-                        if (!double.IsFinite(ratio) || ratio > 1.25 || ratio < 0.8)
-                        {
-                            s_Failed = true;
-                            Report.AppendLine(
-                                "  FAIL(I4): オービット中にカメラ⇔対象の論理距離が" +
-                                "保存されていません。");
-                        }
-                        else
-                        {
-                            Report.AppendLine(
-                                "  PASS(I4): カメラ⇔対象の論理距離は保存されました。");
-                        }
+                    if (!hasBefore || !hasAfter)
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL: 見かけの大きさを測れませんでした" +
+                            "（対象が画面外か、投影が退化しています）。");
+                        return;
+                    }
+
+                    if (beforeSize < MinimumApparentSizePixels ||
+                        afterSize < MinimumApparentSizePixels)
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            $"  FAIL: 見かけの大きさが小さすぎて判定できません" +
+                            $"（前={beforeSize:G4}px 後={afterSize:G4}px）。");
+                        return;
+                    }
+
+                    // 距離がk倍になれば見かけの大きさは1/k倍になるので、前/後がそのまま
+                    // 実効的な距離の比になります。
+                    double distanceRatio = beforeSize / afterSize;
+                    double screenDrift = (afterCentre - beforeCentre).magnitude;
+                    Report.AppendLine(
+                        $"  見かけの大きさ(RMS半径): 前={beforeSize:G4}px 後={afterSize:G4}px " +
+                        $"→ 実効的な距離の比={distanceRatio:G4}");
+                    Report.AppendLine($"  対象の画面上のズレ: {screenDrift:G4}px");
+                    Report.AppendLine(
+                        $"  cameraDistance: 前={beforeCameraDistance:G6} 後={afterCameraDistance:G6}");
+
+                    // cameraDistance が動いていたら見かけの大きさの変化はそれで説明が付いて
+                    // しまい、オービットの性質を測ったことになりません。制御変数として確認します。
+                    if (!Mathf.Approximately(beforeCameraDistance, afterCameraDistance))
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL: オービット中に cameraDistance が変化しました。" +
+                            "見かけの大きさの変化がオービットによるものか判別できません。");
+                        return;
+                    }
+                    Report.AppendLine(
+                        $"  参考(論理距離の読み取り): 前={beforeDistance:G6}m 後={afterDistance:G6}m");
+
+                    if (!double.IsFinite(distanceRatio) ||
+                        distanceRatio > 1.05 || distanceRatio < 0.95)
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL(I4): オービット中にカメラ⇔対象の距離が保存されていません" +
+                            "（見かけの大きさが変わりました）。");
                     }
                     else
                     {
-                        s_Failed = true;
-                        Report.AppendLine("  FAIL: 論理距離を一度も観測できませんでした。");
+                        Report.AppendLine(
+                            "  PASS(I4): カメラ⇔対象の距離は保存されました" +
+                            "（見かけの大きさが変わりません）。");
                     }
 
                     var distinct = new HashSet<string>(paths);
@@ -1127,15 +1438,20 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>オービット1手ぶんの観測値を記録します。</summary>
-        private static void RecordOrbitSample(
-            List<string> paths, List<string> phases, List<double> distances)
+        /// <summary>
+        /// オービット1手ぶんの、<b>描画に依存しない</b>状態だけを記録します。
+        /// </summary>
+        /// <remarks>
+        /// これは<c>Act</c>の内側から同期的に呼ばれます。<c>PivotWritePath</c>と
+        /// <c>TrackballOrbitPhase</c>はどちらもその場の状態なので同期取得で正しく読めますが、
+        /// <b>投影やカメラ位置に依存する量をここで測ってはいけません</b>——サンプルの間に描画が
+        /// 走らないため、前回描画時の行列とカメラ位置のまま固定された値が返ります。
+        /// 距離や画面座標の測定はステップの<c>Sample</c>で行ってください。
+        /// </remarks>
+        private static void RecordOrbitState(List<string> paths, List<string> phases)
         {
             paths.Add(DescribePath());
             phases.Add(DescribeTrackballPhase());
-            if (TryResolveOrbitDistance(out double distance))
-            {
-                distances.Add(distance);
-            }
         }
 
         private static void AppendRestoreStep()
@@ -1153,6 +1469,12 @@ namespace Omni.Editor.Diagnostics
                         }
 
                         s_HasRestoreObserverMode = false;
+                    }
+
+                    if (s_HasRestoreSize)
+                    {
+                        s_SceneView.size = s_RestoreSize;
+                        s_HasRestoreSize = false;
                     }
 
                     if (s_HasRestoreSelection)
