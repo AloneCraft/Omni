@@ -1,0 +1,532 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using Omni.Core;
+using Omni.Editor.SceneViewLogical;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Editor.Diagnostics
+{
+    /// <summary>
+    /// <b>実際のScene Viewを駆動して</b>ナビゲーションの不変条件を検証します。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// EditModeテストでは検証しきれない領域を埋めるためのものです。ヘッドレスに生成した
+    /// <see cref="SceneView"/>は<see cref="SceneViewLogicalViewportController.UsesVirtualViewport(SceneView)"/>
+    /// がfalseになり、安全上限が実機の250,000mではなく2,500mになるうえ、
+    /// <c>camera.transform.position</c>がUnityの実描画サイクル抜きには更新されません
+    /// （本プロジェクトで繰り返し踏んだ制約）。ここでは生きているScene Viewをそのまま使い、
+    /// 描画サイクルを回しながら観測します。
+    /// </para>
+    /// <para>
+    /// <b>テレポートの判定は「要求した論理位置」と「読み直した論理位置」の差</b>で行います。
+    /// 症状の言葉（飛ぶ・戻る）ではなく、入出力の不一致という検証可能な形へ落としています。
+    /// </para>
+    /// <para>
+    /// 検証の前後でScene Viewの視点は元へ戻します。
+    /// </para>
+    /// </remarks>
+    public static class OmniSceneViewVerification
+    {
+        /// <summary>1手順ごとに描画サイクルを回すフレーム数です。</summary>
+        private const int SettleFrames = 3;
+
+        /// <summary>要求と読み直しの差をテレポートとみなす、要求距離に対する比率です。</summary>
+        private const double TeleportRelativeTolerance = 1.0e-3;
+
+        private sealed class Step
+        {
+            internal Action Act;
+            internal Action Sample;
+        }
+
+        private static readonly List<Step> Steps = new();
+        private static readonly StringBuilder Report = new();
+        private static Action<bool, string> s_OnComplete;
+        private static SceneView s_SceneView;
+        private static int s_Index;
+        private static int s_Settle;
+        private static bool s_Failed;
+        private static LogicalPosition3 s_RestorePosition;
+        private static Quaternion s_RestoreRotation;
+        private static bool s_HasRestorePosition;
+
+        /// <summary>検証を開始します。完了時に<paramref name="onComplete"/>を呼びます。</summary>
+        public static void Run(string scenario, Action<bool, string> onComplete)
+        {
+            if (s_OnComplete != null)
+            {
+                throw new InvalidOperationException("Scene View verification is already running.");
+            }
+
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null || sceneView.camera == null)
+            {
+                throw new InvalidOperationException(
+                    "No active Scene View. Open one and give it focus once.");
+            }
+
+            s_SceneView = sceneView;
+            s_OnComplete = onComplete;
+            s_Index = 0;
+            s_Settle = 0;
+            s_Failed = false;
+            Steps.Clear();
+            Report.Clear();
+
+            s_HasRestorePosition = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                sceneView, out s_RestorePosition);
+            s_RestoreRotation = sceneView.rotation;
+
+            Report.AppendLine(
+                $"scenario={scenario} virtualViewport=" +
+                $"{SceneViewLogicalViewportController.UsesVirtualViewport(sceneView)} " +
+                $"limit={SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(sceneView):G6} " +
+                $"cameraDistance={sceneView.cameraDistance:G6}");
+
+            BuildScenario(scenario);
+            AppendRestoreStep();
+
+            EditorApplication.update += Tick;
+        }
+
+        private static void BuildScenario(string scenario)
+        {
+            switch (scenario)
+            {
+                case "idle":
+                {
+                    BuildIdle();
+                    break;
+                }
+                case "far-idle":
+                {
+                    BuildFarIdle();
+                    break;
+                }
+                case "orbit-boundary":
+                {
+                    BuildOrbitBoundary();
+                    break;
+                }
+                case "teleport-sweep":
+                {
+                    BuildTeleportSweep();
+                    break;
+                }
+                case "absorb-cross":
+                {
+                    BuildAbsorbCross();
+                    break;
+                }
+                case "all":
+                {
+                    BuildIdle();
+                    BuildFarIdle();
+                    BuildOrbitBoundary();
+                    BuildTeleportSweep();
+                    BuildAbsorbCross();
+                    break;
+                }
+                default:
+                {
+                    throw new InvalidOperationException(
+                        $"Unknown scenario '{scenario}'. Use idle | far-idle | " +
+                        "orbit-boundary | teleport-sweep | absorb-cross | all.");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 入力せずに待つだけの区間です。ここで論理カメラ位置が動けば、
+        /// 「入力していないのに動く」というRC-1の署名そのものになります。
+        /// </summary>
+        private static void BuildIdle()
+        {
+            AddHeader("[idle] 現在位置で静止");
+            Steps.Add(new Step { Act = () => OmniInvariantMonitor.Clear() });
+            for (int i = 0; i < 8; i++)
+            {
+                Steps.Add(new Step());
+            }
+
+            Steps.Add(new Step { Sample = () => SampleViolations("idle") });
+        }
+
+        /// <summary>
+        /// floatのulpが約1mになる規模（実機で振動が報告された1.2e7m）で静止します。
+        /// 検出器が機能していれば、ここでは<c>InputlessCameraStability</c>が発火するはずです。
+        /// </summary>
+        private static void BuildFarIdle()
+        {
+            const double distance = 1.2e7;
+            AddHeader($"[far-idle] 原点距離 {distance:G3} m で静止");
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    MoveTo(distance);
+                    OmniInvariantMonitor.Clear();
+                },
+            });
+            for (int i = 0; i < 8; i++)
+            {
+                Steps.Add(new Step());
+            }
+
+            Steps.Add(new Step { Sample = () => SampleViolations("far-idle") });
+        }
+
+        /// <summary>
+        /// 表現可否の境界付近で、カメラの向きだけを一周させます。Phase 3で回転依存を
+        /// 取り除いたため、<c>PivotWritePath</c>は一度も変化しないはずです。
+        /// </summary>
+        private static void BuildOrbitBoundary()
+        {
+            double limit = SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(s_SceneView);
+            double distance = limit * 0.7;
+            AddHeader($"[orbit-boundary] 原点距離 {distance:G6} m でカメラを一周");
+
+            var paths = new List<string>();
+            Steps.Add(new Step { Act = () => MoveTo(distance) });
+
+            for (int degrees = 0; degrees < 360; degrees += 30)
+            {
+                float yaw = degrees;
+                Steps.Add(new Step
+                {
+                    Act = () => SetRotation(Quaternion.Euler(15.0f, yaw, 0.0f)),
+                    Sample = () => paths.Add(DescribePath()),
+                });
+            }
+
+            Steps.Add(new Step
+            {
+                Sample = () =>
+                {
+                    var distinct = new HashSet<string>(paths);
+                    Report.AppendLine($"  経路の観測値: {string.Join(", ", paths)}");
+                    if (distinct.Count <= 1)
+                    {
+                        Report.AppendLine("  PASS: カメラの向きを一周しても経路は一定でした。");
+                        return;
+                    }
+
+                    s_Failed = true;
+                    Report.AppendLine(
+                        $"  FAIL: カメラの向きだけで経路が {distinct.Count} 種類に変化しました " +
+                        "（閾値が回転に依存しています）。");
+                },
+            });
+        }
+
+        /// <summary>
+        /// 論理距離を段階的に上げながら、要求した位置へ実際に到達できるかを見ます。
+        /// </summary>
+        /// <remarks>
+        /// <b>Phase 5の受け入れテストです。</b>順写像と逆写像が食い違う瞬間に、
+        /// 要求した論理位置と読み直した論理位置がずれます。閾値をまたぐ範囲を
+        /// 端から端まで掃くことで、そのずれを再現性のある形で捕まえます。
+        /// </remarks>
+        private static void BuildTeleportSweep()
+        {
+            double limit = SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(s_SceneView);
+            AddHeader($"[teleport-sweep] 原点距離 {limit * 0.4:G6} → {limit * 1.6:G6} m を掃引");
+
+            var jumps = new List<string>();
+            var paths = new List<string>();
+
+            for (int i = 0; i <= 20; i++)
+            {
+                double distance = limit * (0.4 + 0.06 * i);
+                Steps.Add(new Step
+                {
+                    Act = () => MoveTo(distance),
+                    Sample = () =>
+                    {
+                        paths.Add(DescribePath());
+                        if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                                s_SceneView, out LogicalPosition3 actual))
+                        {
+                            jumps.Add($"{distance:G6}:読み取り不可");
+                            return;
+                        }
+
+                        double actualDistance = Magnitude(actual);
+                        double error = Math.Abs(actualDistance - distance);
+                        double tolerance = Math.Max(1.0, distance * TeleportRelativeTolerance);
+                        if (error > tolerance)
+                        {
+                            jumps.Add(
+                                $"要求={distance:G6} 実際={actualDistance:G6} 差={error:G4}");
+                        }
+                    },
+                });
+            }
+
+            Steps.Add(new Step
+            {
+                Sample = () =>
+                {
+                    var distinct = new List<string>();
+                    string previous = null;
+                    for (int i = 0; i < paths.Count; i++)
+                    {
+                        if (paths[i] != previous)
+                        {
+                            distinct.Add($"[{i}]{paths[i]}");
+                            previous = paths[i];
+                        }
+                    }
+
+                    Report.AppendLine($"  経路の遷移: {string.Join(" → ", distinct)}");
+                    if (jumps.Count == 0)
+                    {
+                        Report.AppendLine(
+                            "  PASS: 掃引した全ての距離で、要求した論理位置へ到達しました。");
+                        return;
+                    }
+
+                    s_Failed = true;
+                    Report.AppendLine($"  FAIL: 要求と実際が食い違った点が {jumps.Count} 件あります。");
+                    for (int i = 0; i < jumps.Count && i < 8; i++)
+                    {
+                        Report.AppendLine($"    {jumps[i]}");
+                    }
+                },
+            });
+        }
+
+        /// <summary>
+        /// Unityが<c>sceneView.pivot</c>を書いたときの差分吸収を、表現可否の境界を
+        /// またぎながら検証します。
+        /// </summary>
+        /// <remarks>
+        /// <b>根本原因RC-2（順写像と逆写像の食い違い）の直接の検証です。</b>
+        /// <see cref="BuildTeleportSweep"/>は<c>TryMoveLogicalCamera</c>（順方向）しか
+        /// 通らないため、逆方向の<c>AbsorbViewportDelta</c>を一度も動かしません。
+        /// ここではUnity純正のPan/オービットが行うのと同じ「pivotを直接動かす」操作を
+        /// 模し、その差分が正本へ正しく積まれるかを見ます。
+        /// </remarks>
+        private static void BuildAbsorbCross()
+        {
+            double limit = SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(s_SceneView);
+            const float panStep = 500.0f;
+            AddHeader(
+                $"[absorb-cross] 境界({limit:G6} m)をまたぎながら pivot を {panStep} m ずつ動かす");
+
+            var losses = new List<string>();
+            var paths = new List<string>();
+            double before = 0.0;
+
+            // 境界の手前から、pan相当の移動を繰り返して境界を越える。
+            Steps.Add(new Step { Act = () => MoveTo(limit * 0.995) });
+
+            for (int i = 0; i < 24; i++)
+            {
+                Steps.Add(new Step
+                {
+                    Act = () =>
+                    {
+                        if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                                s_SceneView, out LogicalPosition3 current))
+                        {
+                            before = Magnitude(current);
+                        }
+
+                        // Unity純正のDoViewTool/Panがやるのと同じ、生のpivot書き込み。
+                        s_SceneView.pivot += new Vector3(panStep, 0.0f, 0.0f);
+                    },
+                    Sample = () =>
+                    {
+                        paths.Add(DescribePath());
+                        if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                                s_SceneView, out LogicalPosition3 actual))
+                        {
+                            losses.Add("読み取り不可");
+                            return;
+                        }
+
+                        double moved = Magnitude(actual) - before;
+
+                        // 期待は panStep 前後。0なら入力が捨てられ、桁違いなら誤った空間で
+                        // 解釈されている（＝テレポート）。
+                        if (Math.Abs(moved - panStep) > panStep * 0.5)
+                        {
+                            losses.Add(
+                                $"経路={paths[paths.Count - 1]} 期待={panStep:G4} 実際={moved:G4}");
+                        }
+                    },
+                });
+            }
+
+            Steps.Add(new Step
+            {
+                Sample = () =>
+                {
+                    var distinct = new List<string>();
+                    string previous = null;
+                    for (int i = 0; i < paths.Count; i++)
+                    {
+                        if (paths[i] != previous)
+                        {
+                            distinct.Add($"[{i}]{paths[i]}");
+                            previous = paths[i];
+                        }
+                    }
+
+                    Report.AppendLine($"  経路の遷移: {string.Join(" → ", distinct)}");
+                    if (losses.Count == 0)
+                    {
+                        Report.AppendLine(
+                            "  PASS: 境界をまたいでも、pivotの差分が正本へ正しく積まれました。");
+                        return;
+                    }
+
+                    s_Failed = true;
+                    Report.AppendLine($"  FAIL: 差分が正しく積まれなかった点が {losses.Count} 件。");
+                    for (int i = 0; i < losses.Count && i < 8; i++)
+                    {
+                        Report.AppendLine($"    {losses[i]}");
+                    }
+                },
+            });
+        }
+
+        private static void AppendRestoreStep()
+        {
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    if (!s_HasRestorePosition)
+                    {
+                        return;
+                    }
+
+                    SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        s_SceneView, ToDouble3(s_RestorePosition), s_RestoreRotation);
+                },
+            });
+        }
+
+        private static void AddHeader(string text)
+        {
+            Steps.Add(new Step { Sample = () => Report.AppendLine(text) });
+        }
+
+        private static void Tick()
+        {
+            if (s_SceneView == null)
+            {
+                Finish(false, "Scene View was closed during verification.");
+                return;
+            }
+
+            if (s_Index >= Steps.Count)
+            {
+                Finish(!s_Failed, Report.ToString());
+                return;
+            }
+
+            Step step = Steps[s_Index];
+            if (s_Settle == 0)
+            {
+                step.Act?.Invoke();
+            }
+
+            s_SceneView.Repaint();
+            s_Settle++;
+            if (s_Settle <= SettleFrames)
+            {
+                return;
+            }
+
+            step.Sample?.Invoke();
+            s_Settle = 0;
+            s_Index++;
+        }
+
+        private static void Finish(bool succeeded, string body)
+        {
+            EditorApplication.update -= Tick;
+            Action<bool, string> callback = s_OnComplete;
+            s_OnComplete = null;
+            s_SceneView = null;
+            Steps.Clear();
+            callback?.Invoke(succeeded, body);
+        }
+
+        /// <summary>原点から指定距離だけ+X方向へ論理カメラを移動します。</summary>
+        private static void MoveTo(double distance)
+        {
+            SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                s_SceneView, new double3(distance, 0.0, 0.0), s_SceneView.rotation);
+        }
+
+        private static void SetRotation(Quaternion rotation)
+        {
+            if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    s_SceneView, out LogicalPosition3 current))
+            {
+                return;
+            }
+
+            SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                s_SceneView, ToDouble3(current), rotation);
+        }
+
+        private static string DescribePath()
+        {
+            if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    s_SceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+            {
+                return "none";
+            }
+
+            return snapshot.PivotWritePath.ToString();
+        }
+
+        private static void SampleViolations(string label)
+        {
+            int kinds = OmniInvariantMonitor.ViolationKindCount;
+            if (kinds <= 0)
+            {
+                Report.AppendLine($"  {label}: 不変条件の破れなし");
+                return;
+            }
+
+            Report.AppendLine($"  {label}: 破れ {kinds} 種類");
+            foreach (OmniInvariantId id in Enum.GetValues(typeof(OmniInvariantId)))
+            {
+                if (!OmniInvariantMonitor.TryGetViolation(id, out OmniInvariantViolation violation))
+                {
+                    continue;
+                }
+
+                Report.AppendLine(
+                    $"    {OmniInvariantMonitor.GetDisplayName(id)} x{violation.Count}: " +
+                    violation.FirstDetail.Replace(Environment.NewLine, " ").Replace("\n", " "));
+            }
+        }
+
+        private static double Magnitude(in LogicalPosition3 position)
+        {
+            double3 value = ToDouble3(position) - LogicalFloatOrigin.Origin;
+            return math.length(value);
+        }
+
+        private static double3 ToDouble3(in LogicalPosition3 position)
+        {
+            return new double3(
+                position.Value.X.ToDouble(),
+                position.Value.Y.ToDouble(),
+                position.Value.Z.ToDouble());
+        }
+    }
+}

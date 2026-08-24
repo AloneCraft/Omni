@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using Omni.Editor.Diagnostics;
 using Omni.Editor.Manager;
 using UnityEditor;
 using UnityEditor.TestTools.TestRunner.Api;
@@ -66,6 +67,12 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command.StartsWith("verify-sceneview", StringComparison.Ordinal))
+            {
+                StartSceneViewVerification(id, command);
+                return;
+            }
+
             string result = command switch
             {
                 "refresh" => Refresh(),
@@ -116,6 +123,23 @@ public static class OmniOpenEditorAutomation
         }
 
         return "Generated shader compile errors=0";
+    }
+
+    /// <summary>
+    /// 生きているScene Viewを駆動して、ナビゲーションの不変条件を検証します。
+    /// 書式: verify-sceneview[:シナリオ名]（既定は all）。
+    /// </summary>
+    private static void StartSceneViewVerification(string requestId, string command)
+    {
+        string scenario = "all";
+        int separator = command.IndexOf(':');
+        if (separator >= 0 && separator + 1 < command.Length)
+        {
+            scenario = command.Substring(separator + 1).Trim();
+        }
+
+        OmniSceneViewVerification.Run(
+            scenario, (succeeded, body) => WriteResponse(requestId, succeeded, body));
     }
 
     private static void StartEditModeTests(string requestId)
