@@ -175,6 +175,11 @@ namespace Omni.Editor.Diagnostics
                     BuildTrackballOrbit(TrackballOrbitNearDistanceMetres);
                     break;
                 }
+                case "trackball-boundary":
+                {
+                    BuildTrackballOrbitBoundary();
+                    break;
+                }
                 case "trackball-reversible-near":
                 {
                     BuildTrackballReversibility(TrackballOrbitNearDistanceMetres);
@@ -206,6 +211,7 @@ namespace Omni.Editor.Diagnostics
                     BuildTrackballOrbit(
                         SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
                             s_SceneView) * 1.5);
+                    BuildTrackballOrbitBoundary();
                     BuildTrackballReversibility(
                         SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
                             s_SceneView) * 1.5);
@@ -216,7 +222,8 @@ namespace Omni.Editor.Diagnostics
                     throw new InvalidOperationException(
                         $"Unknown scenario '{scenario}'. Use idle | far-idle | orbit-boundary | " +
                         "teleport-sweep | absorb-cross | observer-absorb | trackball-orbit | " +
-                        "trackball-orbit-far | trackball-reversible | all.");
+                        "trackball-orbit-far | trackball-boundary | trackball-reversible | " +
+                        "all.");
                 }
             }
         }
@@ -785,6 +792,17 @@ namespace Omni.Editor.Diagnostics
         /// 引き継ぐと<c>cameraDistance</c>が変わり、見かけの大きさの測定が比較できません。
         /// </remarks>
         private const float TrackballOrbitViewSizeMetres = 60.0f;
+
+        /// <summary>
+        /// 境界をまたぐシナリオで、ドラッグ開始時に残す境界までの余裕です（論理メートル）。
+        /// </summary>
+        /// <remarks>
+        /// <b>この値は実測で追い込みます。</b>当初はオービットでカメラが50m級動くと見積もって
+        /// 20m内側から始めましたが、実測すると余裕は110mのまま、ドラッグ中の変動は約2mでした
+        /// （対象の周りを回る動きは、原点から見るとほとんど接線方向で、半径方向の成分は小さい）。
+        /// 見積もりではなく、実際の余裕を読んでから位置を補正します。
+        /// </remarks>
+        private const double BoundaryTargetMarginMetres = 0.5;
 
         /// <summary>
         /// 見かけの大きさとして意味を持つ最小のピクセル数です。
@@ -1481,6 +1499,319 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>オービット1手ぶんの観測値を記録します。</summary>
+        /// <summary>
+        /// 表現可否の境界をまたぐ位置でAlt+左ドラッグし、ドラッグ中に経路が変わらないか(I5)を
+        /// 検証します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <c>trackball-orbit</c> と <c>trackball-orbit-far</c> はどちらも境界から遠い位置で
+        /// 回しているだけなので、<b>I5がPASSしてもそれは「境界をまたがなかった」ことしか
+        /// 意味しません</b>。監査が挙げたもう一つの破れ方——ドラッグの最中に
+        /// <c>|LogicalPivot| + cameraDistance</c> が <c>limit</c> を越えて
+        /// <c>TryResolveNativeGizmoPivot</c> が失敗し始め、経路が Native から切り替わる——を
+        /// 踏むにはここへ来る必要があります。
+        /// </para>
+        /// <para>
+        /// 経路が変わる瞬間は RC-2（順写像と逆写像が別イベントの経路を見る1イベントの遅れ）が
+        /// 顕在化する瞬間そのもので、ユーザーには視点のテレポートとして見えます。
+        /// </para>
+        /// <para>
+        /// <b>本当に境界をまたいだかを必ず確認します。</b>またいでいないのに「経路は不変だった」と
+        /// 報告するのは、落ちようのないテストで安全を主張することになります。境界までの余裕
+        /// （<c>limit − (|LogicalPivot| + cameraDistance)</c>）をドラッグの前後で記録し、
+        /// 符号が変わっていなければ判定せず失敗させます。
+        /// </para>
+        /// </remarks>
+        private static void BuildTrackballOrbitBoundary()
+        {
+            AddHeader("[trackball-boundary] 表現可否の境界をまたぐ位置でAlt+左ドラッグする");
+
+            var paths = new List<string>();
+            var phases = new List<string>();
+            var margins = new List<double>();
+            bool enabled = false;
+            bool restoreTrackball = true;
+            bool hasBefore = false;
+            bool hasAfter = false;
+            double beforeSize = 0.0;
+            double afterSize = 0.0;
+            Vector2 beforeCentre = Vector2.zero;
+            Vector2 afterCentre = Vector2.zero;
+            LogicalPosition3 targetLogical = LogicalPosition3.Zero;
+
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    s_SceneView.size = TrackballOrbitViewSizeMetres;
+
+                    // 判定は |LogicalPivot| + |offset| > limit（三角不等式の上界）なので、
+                    // カメラをちょうどその内側へ置きます。オービットは対象(50m先)の周りを
+                    // 回るのでカメラは最大50m級動き、その分で境界をまたげます。
+                    double limit = SceneViewLogicalViewportController
+                        .ResolveCameraPivotFloatLimit(s_SceneView);
+                    MoveTo(limit - s_SceneView.cameraDistance);
+                },
+            });
+
+            // 余裕を実測して位置を補正します。|LogicalPivot| は カメラ位置 + offset なので、
+            // 向きによって見積もりから100m級ずれます。2回回して追い込みます。
+            for (int i = 0; i < 2; i++)
+            {
+                Steps.Add(new Step
+                {
+                    Act = () =>
+                    {
+                        if (!TryResolveBoundaryMargin(out double margin) ||
+                            !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                                s_SceneView, out LogicalPosition3 cameraLogical))
+                        {
+                            return;
+                        }
+
+                        double current = Magnitude(cameraLogical);
+                        double corrected = current + (margin - BoundaryTargetMarginMetres);
+                        if (double.IsFinite(corrected) && corrected > 0.0)
+                        {
+                            MoveTo(corrected);
+                        }
+                    },
+                });
+            }
+
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);
+                    if (state == null)
+                    {
+                        return;
+                    }
+
+                    restoreTrackball = OmniEditorSettings.instance.TrackballOrbitEnabled;
+                    OmniEditorSettings.instance.TrackballOrbitEnabled = true;
+
+                    s_RestoreSelection = Selection.activeGameObject;
+                    s_HasRestoreSelection = true;
+                    s_TempTarget = new GameObject("[Omni] Verification Orbit Target")
+                    {
+                        hideFlags = HideFlags.HideAndDontSave,
+                    };
+
+                    var logical = s_TempTarget.AddComponent<LogicalTransform>();
+                    if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                            s_SceneView, out LogicalPosition3 cameraLogical))
+                    {
+                        Vector3 forward = s_SceneView.camera.transform.forward;
+                        logical.LogicalLocalPosition =
+                            ToDouble3(cameraLogical) +
+                            (new double3(forward.x, forward.y, forward.z) * 50.0);
+                        logical.SyncUnityTransform();
+                    }
+
+                    Selection.activeGameObject = s_TempTarget;
+
+                    s_RestoreObserverMode = state.UseGameCameraAsWarpCenter;
+                    s_HasRestoreObserverMode = true;
+                    state.UseGameCameraAsWarpCenter = true;
+                    enabled = LogicalWarpCameraSelection.Resolve(state) != null;
+                    if (!enabled)
+                    {
+                        state.UseGameCameraAsWarpCenter = s_RestoreObserverMode;
+                    }
+                },
+                Sample = () =>
+                {
+                    if (!enabled)
+                    {
+                        return;
+                    }
+
+                    if (TryResolveBoundaryMargin(out double margin))
+                    {
+                        margins.Add(margin);
+                    }
+
+                    hasBefore = TryResolveOrbitTarget(out targetLogical) &&
+                        TryMeasureApparentSize(
+                            in targetLogical, OrbitProbeRadiusFineMetres,
+                            out beforeSize, out beforeCentre);
+                },
+            });
+
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    if (!enabled)
+                    {
+                        return;
+                    }
+
+                    s_SceneView.Focus();
+                    Vector2 cursor = ViewportCentre();
+                    SendMouse(EventType.MouseDown, 0, cursor, Vector2.zero, EventModifiers.Alt);
+                    RecordOrbitState(paths, phases);
+
+                    for (int i = 0; i < 10; i++)
+                    {
+                        var step = new Vector2(24.0f, 8.0f);
+                        cursor += step;
+                        SendMouse(EventType.MouseDrag, 0, cursor, step, EventModifiers.Alt);
+                        RecordOrbitState(paths, phases);
+                        if (TryResolveBoundaryMargin(out double margin))
+                        {
+                            margins.Add(margin);
+                        }
+                    }
+
+                    SendMouse(EventType.MouseUp, 0, cursor, Vector2.zero, EventModifiers.Alt);
+                    RecordOrbitState(paths, phases);
+                    OmniEditorSettings.instance.TrackballOrbitEnabled = restoreTrackball;
+                },
+                Sample = () =>
+                {
+                    if (!enabled)
+                    {
+                        return;
+                    }
+
+                    if (TryResolveBoundaryMargin(out double margin))
+                    {
+                        margins.Add(margin);
+                    }
+
+                    hasAfter = TryMeasureApparentSize(
+                        in targetLogical, OrbitProbeRadiusFineMetres,
+                        out afterSize, out afterCentre);
+                },
+            });
+
+            Steps.Add(new Step
+            {
+                Sample = () =>
+                {
+                    if (!enabled)
+                    {
+                        Report.AppendLine(
+                            "  SKIP: このシナリオでは有効な基準カメラを解決できませんでした。");
+                        return;
+                    }
+
+                    Report.AppendLine($"  経路: {string.Join(", ", paths)}");
+                    Report.AppendLine($"  Trackballの状態: {string.Join(", ", phases)}");
+
+                    if (!phases.Exists(phase => phase != "Idle"))
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL: Trackball Orbitドライバが一度も入力を掴みませんでした。");
+                        return;
+                    }
+
+                    if (margins.Count < 2)
+                    {
+                        s_Failed = true;
+                        Report.AppendLine("  FAIL: 境界までの余裕を観測できませんでした。");
+                        return;
+                    }
+
+                    double minMargin = double.PositiveInfinity;
+                    double maxMargin = double.NegativeInfinity;
+                    foreach (double margin in margins)
+                    {
+                        minMargin = Math.Min(minMargin, margin);
+                        maxMargin = Math.Max(maxMargin, margin);
+                    }
+
+                    Report.AppendLine(
+                        $"  境界までの余裕: 最小={minMargin:G6}m 最大={maxMargin:G6}m " +
+                        $"(負なら表現不能側)");
+
+                    // 本当にまたいだかを確認します。またいでいないなら、このシナリオは
+                    // I5について何も言えていません。
+                    if (minMargin > 0.0 || maxMargin < 0.0)
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL: ドラッグ中に境界をまたぎませんでした。" +
+                            "この結果はI5の検証になっていません（開始位置を調整してください）。");
+                        return;
+                    }
+
+                    // 経路が変わること自体より、絵が壊れるかどうかが実害の所在です。
+                    // ドラッグ中は AbsorbViewportDelta が走らない（ドライバが早期returnさせる）ので、
+                    // 順写像と逆写像の食い違いはこの区間では起きません。残る問いは
+                    // 「経路が切り替わった瞬間に見た目が飛ぶか」です。
+                    if (hasBefore && hasAfter &&
+                        beforeSize >= MinimumApparentSizePixels &&
+                        afterSize >= MinimumApparentSizePixels)
+                    {
+                        double ratio = beforeSize / afterSize;
+                        double drift = (afterCentre - beforeCentre).magnitude;
+                        Report.AppendLine(
+                            $"  見かけの大きさ(RMS半径 r={OrbitProbeRadiusFineMetres:G3}m): " +
+                            $"前={beforeSize:G4}px 後={afterSize:G4}px → 比={ratio:G4}");
+                        Report.AppendLine($"  対象の画面上のズレ: {drift:G4}px");
+                    }
+                    else
+                    {
+                        Report.AppendLine(
+                            "  注意: 見かけの大きさを測れませんでした（絵の健全性は未確認）。");
+                    }
+
+                    var distinct = new HashSet<string>(paths);
+                    if (distinct.Count <= 1)
+                    {
+                        Report.AppendLine(
+                            $"  PASS(I5): 境界をまたいでも経路は {paths[0]} のままでした。");
+                    }
+                    else
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            $"  FAIL(I5): ドラッグ中に経路が変化しました（{string.Join(" → ", distinct)}）。" +
+                            "順写像と逆写像が別の空間を見る瞬間があり、テレポートの原因になります。");
+                    }
+                },
+            });
+        }
+
+        /// <summary>
+        /// 表現可否の境界までの余裕を返します（負なら表現不能側）。
+        /// </summary>
+        /// <remarks>
+        /// <c>TryResolveNativeGizmoPivot</c> が使う判定と同じ量
+        /// <c>limit − (|LogicalPivot − Origin| + cameraDistance)</c> です。
+        /// これを見ることで「本当に境界をまたいだのか」を確認できます。
+        /// </remarks>
+        private static bool TryResolveBoundaryMargin(out double margin)
+        {
+            margin = 0.0;
+            if (s_SceneView == null || s_SceneView.camera == null ||
+                !SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    s_SceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+            {
+                return false;
+            }
+
+            double limit = SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
+                s_SceneView);
+            double pivotMagnitude = Magnitude(snapshot.LogicalPivot);
+            double offsetMagnitude = s_SceneView.cameraDistance;
+            if (!double.IsFinite(limit) || !double.IsFinite(pivotMagnitude) ||
+                !double.IsFinite(offsetMagnitude))
+            {
+                return false;
+            }
+
+            margin = limit - (pivotMagnitude + offsetMagnitude);
+            return double.IsFinite(margin);
+        }
+
         /// <summary>
         /// オービット1手ぶんの、<b>描画に依存しない</b>状態だけを記録します。
         /// </summary>
