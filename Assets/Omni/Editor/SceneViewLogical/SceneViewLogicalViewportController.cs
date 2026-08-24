@@ -642,8 +642,25 @@ namespace Omni.Editor.SceneViewLogical
             LogicalPosition3 logicalCameraPosition;
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
             Camera observer = LogicalWarpCameraSelection.Resolve(viewState);
+
+            // ワープ空間で軌道を組んでよいのは、物理座標が実際に圧縮空間にあるときだけです。
+            // すなわち直近の書き込み経路が ObserverWarped のときに限られます。
+            //
+            // 以前はモード（基準カメラ選択 + 仮想ビューポート）だけで判定していました。しかし
+            // 経路が Native の間、sceneView.pivot も camera.transform.position も素の線形値なので、
+            // この分岐に入ると TryUnmapTrackballCameraPosition が線形値を対数逆写像へ通します。
+            // S=1 のカーブでは 2^数千 になって非有限を返し、TryApplyTrackballOrbitAroundTarget が
+            // false を返すため、ドライバは入力を消費しているのに**オービットが何も起きません**。
+            // 実測: 原点距離1000m・基準カメラモードでAlt+ドラッグしても回転量は0度でした
+            // （verify-sceneview:trackball-reversible-near で再現）。
+            //
+            // 経路で判定すれば、線形域では論理空間で回す else 分岐に入り、論理距離が構成上
+            // そのまま保存されます（I4）。同じ「圧縮空間の値でないものを逆写像へ入れる」誤りは
+            // AbsorbViewportDelta（34edc35）と TryGetTrackballLogicalCameraPosition（4e87aae）でも
+            // 直しており、これが3件目です。
             bool observerWarped = targetMode == TrackballOrbitTargetMode.ActiveSelection &&
-                UsesVirtualViewport(sceneView) && observer != null;
+                UsesVirtualViewport(sceneView) && observer != null &&
+                state.PivotWritePath == PivotWritePath.ObserverWarped;
 
             if (observerWarped)
             {

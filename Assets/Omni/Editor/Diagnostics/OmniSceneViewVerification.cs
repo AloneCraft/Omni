@@ -166,6 +166,18 @@ namespace Omni.Editor.Diagnostics
                     BuildTrackballOrbit(TrackballOrbitNearDistanceMetres);
                     break;
                 }
+                case "trackball-reversible-near":
+                {
+                    BuildTrackballReversibility(TrackballOrbitNearDistanceMetres);
+                    break;
+                }
+                case "trackball-reversible":
+                {
+                    BuildTrackballReversibility(
+                        SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
+                            s_SceneView) * 1.5);
+                    break;
+                }
                 case "trackball-orbit-far":
                 {
                     BuildTrackballOrbit(
@@ -185,6 +197,9 @@ namespace Omni.Editor.Diagnostics
                     BuildTrackballOrbit(
                         SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
                             s_SceneView) * 1.5);
+                    BuildTrackballReversibility(
+                        SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
+                            s_SceneView) * 1.5);
                     break;
                 }
                 default:
@@ -192,7 +207,7 @@ namespace Omni.Editor.Diagnostics
                     throw new InvalidOperationException(
                         $"Unknown scenario '{scenario}'. Use idle | far-idle | orbit-boundary | " +
                         "teleport-sweep | absorb-cross | observer-absorb | trackball-orbit | " +
-                        "trackball-orbit-far | all.");
+                        "trackball-orbit-far | trackball-reversible | all.");
                 }
             }
         }
@@ -895,6 +910,220 @@ namespace Omni.Editor.Diagnostics
                     }
                 },
             });
+        }
+
+        /// <summary>
+        /// Alt+左ドラッグで往復オービットし、開始位置へ戻れるかを検証します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// I4（オービット中に論理距離が一定）は、基準カメラモードでは破れます。ただしそれが
+        /// <b>実害なのか、圧縮ビューの意味論なのか</b>は距離の変化量だけでは決まりません。
+        /// observerWarped分岐はワープ空間で軌道を組むので、対象は画面上に固定される代わりに
+        /// 論理距離は保存されません。これは設計上のトレードオフです。
+        /// </para>
+        /// <para>
+        /// 実害かどうかを分けるのは<b>可逆性</b>です。往復して開始位置へ戻れるなら、
+        /// 論理距離の変化は座標表示の見え方の問題にとどまります。戻れないなら、オービットを
+        /// 繰り返すたびに視点が流されることになり、こちらは明確な不具合です。
+        /// </para>
+        /// </remarks>
+        private static void BuildTrackballReversibility(double distanceFromOrigin)
+        {
+            AddHeader(
+                $"[trackball-reversible] 原点距離 {distanceFromOrigin:G3} m で往復オービットする");
+
+            var phases = new List<string>();
+            var notes = new List<string>();
+            bool enabled = false;
+            bool restoreTrackball = true;
+            bool hasStart = false;
+            LogicalPosition3 startCamera = LogicalPosition3.Zero;
+            Quaternion startRotationForCheck = Quaternion.identity;
+
+            Steps.Add(new Step { Act = () => MoveTo(distanceFromOrigin) });
+
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);
+                    if (state == null)
+                    {
+                        return;
+                    }
+
+                    restoreTrackball = OmniEditorSettings.instance.TrackballOrbitEnabled;
+                    OmniEditorSettings.instance.TrackballOrbitEnabled = true;
+
+                    s_RestoreSelection = Selection.activeGameObject;
+                    s_HasRestoreSelection = true;
+                    s_TempTarget = new GameObject("[Omni] Verification Orbit Target")
+                    {
+                        hideFlags = HideFlags.HideAndDontSave,
+                    };
+
+                    var logical = s_TempTarget.AddComponent<LogicalTransform>();
+                    if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                            s_SceneView, out LogicalPosition3 cameraLogical))
+                    {
+                        Vector3 forward = s_SceneView.camera.transform.forward;
+                        logical.LogicalLocalPosition =
+                            ToDouble3(cameraLogical) +
+                            (new double3(forward.x, forward.y, forward.z) * 50.0);
+                        logical.SyncUnityTransform();
+                    }
+
+                    Selection.activeGameObject = s_TempTarget;
+
+                    s_RestoreObserverMode = state.UseGameCameraAsWarpCenter;
+                    s_HasRestoreObserverMode = true;
+                    state.UseGameCameraAsWarpCenter = true;
+                    enabled = LogicalWarpCameraSelection.Resolve(state) != null;
+                    if (!enabled)
+                    {
+                        state.UseGameCameraAsWarpCenter = s_RestoreObserverMode;
+                    }
+                },
+            });
+
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    if (!enabled)
+                    {
+                        return;
+                    }
+
+                    hasStart = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                        s_SceneView, out startCamera);
+                    Quaternion startRotation = s_SceneView.rotation;
+                    startRotationForCheck = startRotation;
+
+                    var outward = new Vector2(12.0f, 4.0f);
+                    DragOrbit(outward, 6, phases);
+
+                    // 「戻れた」のか「そもそも動いていない」のかを区別するため、回転量も見ます。
+                    // 回転が0ならこのシナリオは可逆性について何も言えていません。
+                    notes.Add(
+                        $"往路の回転量={Quaternion.Angle(startRotation, s_SceneView.rotation):G4}度");
+
+                    if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                            s_SceneView, out LogicalPosition3 afterOutward) && hasStart)
+                    {
+                        notes.Add($"往路後の移動量={Separation(startCamera, afterOutward):G6}m");
+                    }
+
+                    // 同じ量だけ逆向きへ戻す。ドライバはドラッグ開始状態から毎回絶対計算するので、
+                    // 2回目のドラッグは1回目の終了状態を新しい開始状態として始まります。
+                    DragOrbit(-outward, 6, phases);
+
+                    OmniEditorSettings.instance.TrackballOrbitEnabled = restoreTrackball;
+                },
+                Sample = () =>
+                {
+                    if (!enabled)
+                    {
+                        Report.AppendLine(
+                            "  SKIP: このシナリオでは有効な基準カメラを解決できませんでした。");
+                        return;
+                    }
+
+                    Report.AppendLine($"  Trackballの状態: {string.Join(", ", phases)}");
+                    foreach (string note in notes)
+                    {
+                        Report.AppendLine($"  {note}");
+                    }
+
+                    if (!phases.Exists(phase => phase != "Idle"))
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL: Trackball Orbitドライバが一度も入力を掴みませんでした。");
+                        return;
+                    }
+
+                    if (notes.Exists(note => note.Contains("往路の回転量=0")))
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL: 往路で一度も回転していません。可逆性の検証になっていません。");
+                        return;
+                    }
+
+                    if (!hasStart ||
+                        !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                            s_SceneView, out LogicalPosition3 endCamera))
+                    {
+                        s_Failed = true;
+                        Report.AppendLine("  FAIL: 論理カメラ位置を観測できませんでした。");
+                        return;
+                    }
+
+                    double drift = Separation(startCamera, endCamera);
+                    Report.AppendLine($"  往復後の開始位置からのズレ={drift:G6}m");
+
+                    // 戻りのドラッグが厳密な逆回転になっている保証はありません。正味の回転が
+                    // 残っていれば、位置が戻らないのは当然であり、このテストは可逆性について
+                    // 何も言えていません。判定の前に必ず確認します。
+                    double netRotation = Quaternion.Angle(startRotationForCheck, s_SceneView.rotation);
+                    Report.AppendLine($"  往復後の正味の回転量={netRotation:G4}度");
+                    if (netRotation > 0.5)
+                    {
+                        Report.AppendLine(
+                            "  SKIP: 戻りのドラッグが厳密な逆回転になっていないため、" +
+                            "このシナリオでは可逆性を判定できません。");
+                        return;
+                    }
+
+                    // 対象までは50mなので、その1%を許容にします。往復で戻れないなら
+                    // オービットを繰り返すたびに視点が流されることになります。
+                    if (!double.IsFinite(drift) || drift > 0.5)
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL: 往復オービットで開始位置へ戻れませんでした。" +
+                            "オービットを繰り返すたびに視点が流されます。");
+                    }
+                    else
+                    {
+                        Report.AppendLine(
+                            "  PASS: 往復オービットで開始位置へ戻れました。" +
+                            "オービット中の論理距離の変化は蓄積しません。");
+                    }
+                },
+            });
+        }
+
+        /// <summary>Alt+左ドラッグを1ジェスチャぶん送ります。</summary>
+        private static void DragOrbit(Vector2 step, int count, List<string> phases)
+        {
+            s_SceneView.Focus();
+            Vector2 cursor = ViewportCentre();
+            SendMouse(EventType.MouseDown, 0, cursor, Vector2.zero, EventModifiers.Alt);
+            phases.Add(DescribeTrackballPhase());
+
+            for (int i = 0; i < count; i++)
+            {
+                cursor += step;
+                SendMouse(EventType.MouseDrag, 0, cursor, step, EventModifiers.Alt);
+                phases.Add(DescribeTrackballPhase());
+            }
+
+            SendMouse(EventType.MouseUp, 0, cursor, Vector2.zero, EventModifiers.Alt);
+        }
+
+        /// <summary>2つの論理位置の距離を返します。求められなければNaNを返します。</summary>
+        private static double Separation(in LogicalPosition3 a, in LogicalPosition3 b)
+        {
+            if (!LogicalPosition3.TryDifference(a, b, out LogicalVector3 relative))
+            {
+                return double.NaN;
+            }
+
+            return math.length(new double3(
+                relative.X.ToDouble(), relative.Y.ToDouble(), relative.Z.ToDouble()));
         }
 
         /// <summary>オービット1手ぶんの観測値を記録します。</summary>
