@@ -489,14 +489,11 @@ namespace Omni.Editor.State
         private LogicalPosition3 m_TrackballOrbitStartLogicalPivot = LogicalPosition3.Zero;
         private LogicalPosition3 m_TrackballOrbitStartLogicalCameraPosition = LogicalPosition3.Zero;
         private LogicalPosition3 m_TrackballOrbitTargetLogicalPosition = LogicalPosition3.Zero;
-        private Vector3 m_TrackballOrbitStartCameraPhysicalPosition;
-        private Vector3 m_TrackballOrbitStartTargetPhysicalPosition;
         private Vector2 m_TrackballOrbitScreenCenter;
         private Vector2 m_TrackballOrbitTargetGuiPosition;
         private Vector2 m_TrackballOrbitCurrentTargetGuiPosition;
         private float m_TrackballOrbitTargetScreenErrorPixels;
         private TrackballOrbitTargetMode m_TrackballOrbitTargetMode;
-        private bool m_TrackballOrbitUsesWarpedSpace;
         private float m_TrackballOrbitStartPivotDistance;
         private Vector3 m_TrackballOrbitStartVector;
         private Vector3 m_TrackballOrbitCurrentVector;
@@ -584,9 +581,7 @@ namespace Omni.Editor.State
 
         internal LogicalPosition3 TrackballOrbitTargetLogicalPosition { get => m_TrackballOrbitTargetLogicalPosition; set => m_TrackballOrbitTargetLogicalPosition = value; }
 
-        internal Vector3 TrackballOrbitStartCameraPhysicalPosition { get => m_TrackballOrbitStartCameraPhysicalPosition; set => m_TrackballOrbitStartCameraPhysicalPosition = value; }
 
-        internal Vector3 TrackballOrbitStartTargetPhysicalPosition { get => m_TrackballOrbitStartTargetPhysicalPosition; set => m_TrackballOrbitStartTargetPhysicalPosition = value; }
 
         internal Vector2 TrackballOrbitScreenCenter { get => m_TrackballOrbitScreenCenter; set => m_TrackballOrbitScreenCenter = value; }
 
@@ -598,24 +593,6 @@ namespace Omni.Editor.State
 
         internal TrackballOrbitTargetMode TrackballOrbitTargetMode { get => m_TrackballOrbitTargetMode; set => m_TrackballOrbitTargetMode = value; }
 
-        /// <summary>
-        /// このドラッグの軌道を、ワープ(圧縮)空間で組むかどうかです。
-        /// </summary>
-        /// <remarks>
-        /// <b>ドラッグ開始時に決めて、その間は変えません。</b>開始値
-        /// （<see cref="TrackballOrbitStartCameraPhysicalPosition"/>と
-        /// <see cref="TrackballOrbitStartTargetPhysicalPosition"/>）は、開始時点の経路が定める
-        /// 空間で捕捉されています。途中で空間の判定だけが変わると、その開始値を別の空間の量として
-        /// 扱うことになり、線形の値をワープ空間の量として回す（またはその逆）という
-        /// 単位の取り違えが起きます。
-        /// <para>
-        /// 実測: 表現可否の境界（<c>|LogicalPivot| + cameraDistance &gt; limit</c>）を
-        /// ドラッグ中にまたぐと、経路が Native から ObserverWarped へ切り替わります
-        /// （<c>verify-sceneview:trackball-boundary</c> で再現）。判定を毎フレームやり直していると、
-        /// その瞬間に軌道の組み立て方が変わってしまいます。
-        /// </para>
-        /// </remarks>
-        internal bool TrackballOrbitUsesWarpedSpace { get => m_TrackballOrbitUsesWarpedSpace; set => m_TrackballOrbitUsesWarpedSpace = value; }
 
         /// <summary>Orbit開始時のPivot Distanceです。</summary>
         internal float TrackballOrbitStartPivotDistance

@@ -625,96 +625,61 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// Trackball Orbitの軌道を、ワープ(圧縮)空間で組むべきかどうかを返します。
+        /// 対象を中心にカメラを回し、結果を正本へ書きます。
         /// </summary>
         /// <remarks>
         /// <para>
-        /// ワープ空間で組んでよいのは、物理座標が実際に圧縮空間にあるときだけです。
-        /// すなわち直近の書き込み経路が<see cref="PivotWritePath.ObserverWarped"/>のときに
-        /// 限られます。経路が<see cref="PivotWritePath.Native"/>の間、<c>sceneView.pivot</c>も
-        /// <c>camera.transform.position</c>も素の線形値なので、そこへ対数逆写像を掛けると
-        /// <c>S=1</c>のカーブでは2^数千になって非有限を返し、オービットが黙って何も起きません
-        /// （実測: 原点距離1000mで回転量0度）。
+        /// <b>回転は必ず論理空間（384bit固定小数点）で行います。</b>対象からカメラへの論理ベクトルを
+        /// そのまま回して足し戻すので、<b>カメラ⇔対象の論理距離は構成上そのまま保存されます</b>（I4）。
         /// </para>
         /// <para>
-        /// <b>この述語はドラッグ開始時に1回だけ評価し、結果を
-        /// <c>OmniViewState.TrackballOrbitUsesWarpedSpace</c>へ固定します。</b>
-        /// 毎フレーム評価すると、表現可否の境界をまたいだ瞬間に軌道の組み立て方が変わり、
-        /// 開始値を別の空間の量として扱うことになります。
+        /// 以前はもう一つ、ワープ(圧縮)空間で軌道を組む分岐がありました。そちらは対象を画面上へ
+        /// ほぼ完全に張り付かせる代わりに、論理位置が大きくずれます。同一条件のA/B測定
+        /// （原点距離1.5e6m、回転12.82度、<c>verify-sceneview:trackball-ab</c>）で
+        /// 差がはっきり出ました。
+        /// <list type="bullet">
+        /// <item>ワープ空間: 画面ズレ0.92px。ただし論理距離が 49.90m → 125.4m（2.5倍）</item>
+        /// <item>論理空間: 論理距離 49.90m → 50.15m（0.5%）。ただし画面ズレ130px</item>
+        /// </list>
+        /// 放射写像は対象周りの回転と可換でないため両立しません。<b>論理空間を採りました。</b>
+        /// 位置が2.5倍ずれるのは正本が壊れることであり、以後のナビゲーション・座標表示・保存の
+        /// すべてに波及します。画面のずれは見た目の不便にとどまります。加えて、遠方ほど
+        /// 固定小数点の厳密さが要る場面で、わざわざfloatのワープ空間へ落とす理由がありません
+        /// （原点距離1.5e6m・S=1では、ワープ空間の放射方向は50mを約25段でしか刻めません）。
+        /// </para>
+        /// <para>
+        /// 分岐が無くなったことで、ドラッグ中に<c>PivotWritePath</c>が切り替わっても
+        /// 軌道の組み立て方は変わりません。経路の切り替わりが軌道へ波及する経路が消えています。
         /// </para>
         /// </remarks>
-        internal static bool ShouldOrbitInWarpedSpace(
-            SceneView sceneView, TrackballOrbitTargetMode targetMode)
-        {
-            if (targetMode != TrackballOrbitTargetMode.ActiveSelection ||
-                !UsesVirtualViewport(sceneView) ||
-                !TryGetState(sceneView, out ViewportState state) ||
-                state.PivotWritePath != PivotWritePath.ObserverWarped)
-            {
-                return false;
-            }
-
-            return LogicalWarpCameraSelection.Resolve(
-                OmniViewStateRegistry.GetOrCreate(sceneView)) != null;
-        }
-
         internal static bool TryApplyTrackballOrbitAroundTarget(
             SceneView sceneView, TrackballOrbitTargetMode targetMode,
             in LogicalPosition3 targetLogicalPosition,
             in LogicalPosition3 startLogicalCameraPosition,
-            Vector3 startCameraPhysicalPosition, Vector3 startTargetPhysicalPosition,
             Quaternion startRotation, float pivotDistance, Quaternion rotation)
         {
             if (sceneView?.camera == null || !TryGetState(sceneView, out ViewportState state) ||
-                !IsFinite(startCameraPhysicalPosition) || !IsFinite(startTargetPhysicalPosition) ||
                 !IsFinite(startRotation) || !IsFinite(rotation) ||
                 !float.IsFinite(pivotDistance) || pivotDistance < 0.0f)
             {
                 return false;
             }
 
-            LogicalPosition3 logicalCameraPosition;
-            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
-
-            // 空間の判定はドラッグ開始時に固定した値を使います（doc参照）。毎フレーム
-            // やり直すと、境界をまたいだ瞬間に開始値と別の空間で軌道を組むことになります。
-            bool observerWarped = viewState != null && viewState.TrackballOrbitUsesWarpedSpace;
-
-            if (observerWarped)
+            if (!LogicalPosition3.TryDifference(
+                    startLogicalCameraPosition, targetLogicalPosition,
+                    out LogicalVector3 logicalRelative))
             {
-                if (!TryResolveTrackballDisplayPosition(
-                        sceneView, targetLogicalPosition, out Vector3 currentTargetPhysical))
-                {
-                    return false;
-                }
-
-                Quaternion worldDelta = rotation * Quaternion.Inverse(startRotation);
-                Vector3 desiredTargetToCamera = worldDelta *
-                    (startTargetPhysicalPosition - startCameraPhysicalPosition);
-                Vector3 desiredCameraPhysical = currentTargetPhysical - desiredTargetToCamera;
-                if (!TryUnmapTrackballCameraPosition(
-                        sceneView, desiredCameraPhysical, out logicalCameraPosition))
-                {
-                    return false;
-                }
+                return false;
             }
-            else
-            {
-                if (!LogicalPosition3.TryDifference(
-                        startLogicalCameraPosition, targetLogicalPosition,
-                        out LogicalVector3 logicalRelative))
-                {
-                    return false;
-                }
 
-                double3 rotated = RotateDoubleVector(
-                    rotation * Quaternion.Inverse(startRotation),
-                    new double3(logicalRelative.X.ToDouble(), logicalRelative.Y.ToDouble(), logicalRelative.Z.ToDouble()));
-                if (!math.all(math.isfinite(rotated)) ||
-                    !TryAddLogicalDelta(targetLogicalPosition, rotated, out logicalCameraPosition))
-                {
-                    return false;
-                }
+            double3 rotated = RotateDoubleVector(
+                rotation * Quaternion.Inverse(startRotation),
+                new double3(logicalRelative.X.ToDouble(), logicalRelative.Y.ToDouble(), logicalRelative.Z.ToDouble()));
+            if (!math.all(math.isfinite(rotated)) ||
+                !TryAddLogicalDelta(
+                    targetLogicalPosition, rotated, out LogicalPosition3 logicalCameraPosition))
+            {
+                return false;
             }
 
             Vector3 physicalCameraOffset = -SceneViewCameraSyncMath.ComputePivotOffset(
@@ -728,7 +693,9 @@ namespace Omni.Editor.SceneViewLogical
 
             state.LogicalPivot = logicalPivot;
             sceneView.rotation = rotation;
-            CommitCameraState(sceneView, state, physicalCameraOffset, observerWarped);
+            // 書き込み経路は表現可否で決まる通常の判定に任せます。軌道は常に論理空間で
+            // 組むので、経路が何であれ軌道の計算は変わりません。
+            CommitCameraState(sceneView, state, physicalCameraOffset);
             return true;
         }
 
@@ -797,38 +764,6 @@ namespace Omni.Editor.SceneViewLogical
 
             guiPosition = HandleUtility.WorldToGUIPoint(physicalPosition);
             return IsFinite(guiPosition);
-        }
-
-        private static bool TryUnmapTrackballCameraPosition(
-            SceneView sceneView, Vector3 physicalCameraPosition,
-            out LogicalPosition3 logicalCameraPosition)
-        {
-            logicalCameraPosition = LogicalPosition3.Zero;
-            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
-            Camera reference = LogicalWarpCameraSelection.Resolve(viewState);
-            if (reference == null)
-            {
-                return false;
-            }
-
-            SceneViewLogicalRenderContext context = GetLastRenderedContext(sceneView.camera);
-            if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
-                    viewState, sceneView, in context, out LogicalPosition3 center) ||
-                !IsFinite(physicalCameraPosition - reference.transform.position))
-            {
-                return false;
-            }
-
-            Vector3 mappedFloat = physicalCameraPosition - reference.transform.position;
-            RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
-            if (!curve.TryUnmap(
-                    new double3(mappedFloat.x, mappedFloat.y, mappedFloat.z),
-                    out double3 relative))
-            {
-                return false;
-            }
-
-            return TryAddLogicalDelta(center, relative, out logicalCameraPosition);
         }
 
         private static double3 RotateDoubleVector(Quaternion rotation, double3 value)

@@ -204,19 +204,11 @@ namespace Omni.Editor.SceneViewNavigation
             state.TrackballOrbitStartLogicalPivot = snapshot.LogicalPivot;
             state.TrackballOrbitStartLogicalCameraPosition = startCameraLogical;
             state.TrackballOrbitTargetLogicalPosition = targetLogical;
-            state.TrackballOrbitStartCameraPhysicalPosition = sceneView.camera.transform.position;
-            state.TrackballOrbitStartTargetPhysicalPosition = targetPhysical;
             state.TrackballOrbitScreenCenter = screenCenter;
             state.TrackballOrbitTargetGuiPosition = targetGui;
             state.TrackballOrbitCurrentTargetGuiPosition = targetGui;
             state.TrackballOrbitTargetScreenErrorPixels = 0.0f;
             state.TrackballOrbitTargetMode = targetMode;
-
-            // 軌道をどの空間で組むかは、ここで決めて以後変えません。開始値は今この瞬間の
-            // 空間で捕捉しているので、途中で判定をやり直すと意味が食い違います。
-            state.TrackballOrbitUsesWarpedSpace =
-                SceneViewLogicalViewportController.ShouldOrbitInWarpedSpace(
-                    sceneView, targetMode);
             state.TrackballOrbitStartPivotDistance = pivotDistance;
             state.TrackballOrbitStartVector = startVector;
             state.TrackballOrbitCurrentVector = startVector;
@@ -256,8 +248,6 @@ namespace Omni.Editor.SceneViewNavigation
                     sceneView, state.TrackballOrbitTargetMode,
                     in targetLogical,
                     in startCameraLogical,
-                    state.TrackballOrbitStartCameraPhysicalPosition,
-                    state.TrackballOrbitStartTargetPhysicalPosition,
                     state.TrackballOrbitStartCameraRotation,
                     state.TrackballOrbitStartPivotDistance, rotation))
             {
