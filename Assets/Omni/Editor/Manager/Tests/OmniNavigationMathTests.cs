@@ -297,6 +297,35 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ResolveFloat32Ulp()
+        {
+            {
+                //刻み幅が値の大きさに比例することのテスト。float32の仮数は2^23段なので
+                //1e11mでは約1.2e4m、つまりこの規模では数km単位でしか表せない
+                double ulp=OmniNavigationMath.ResolveFloat32Ulp(1.0e11);
+
+                Assert.That(ulp, Is.EqualTo(1.0e11/8388608.0).Within(1.0e-6));
+                Assert.That(ulp, Is.GreaterThan(1.0e4));
+            }
+            {
+                //通常の距離では1m未満に収まることのテスト。監視の許容(1m)の方が
+                //支配的になり、従来の判定がそのまま維持される
+                double ulp=OmniNavigationMath.ResolveFloat32Ulp(1000.0);
+
+                Assert.That(ulp, Is.LessThan(1.0));
+            }
+            {
+                //非有限・非正では0を返し、比較の下限として無害に振る舞うことのテスト
+                Assert.That(OmniNavigationMath.ResolveFloat32Ulp(0.0), Is.EqualTo(0.0));
+                Assert.That(OmniNavigationMath.ResolveFloat32Ulp(-1.0), Is.EqualTo(0.0));
+                Assert.That(OmniNavigationMath.ResolveFloat32Ulp(double.NaN), Is.EqualTo(0.0));
+                Assert.That(
+                    OmniNavigationMath.ResolveFloat32Ulp(double.PositiveInfinity),
+                    Is.EqualTo(0.0));
+            }
+        }
+
+        [Test]
         public void ResolveCameraDistancePrecisionCeiling()
         {
             {

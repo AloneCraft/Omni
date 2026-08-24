@@ -326,6 +326,31 @@ namespace Omni.Editor.SceneViewNavigation
         /// <c>cameraDistance</c>の上限。<paramref name="stepMagnitude"/>が0または非有限なら
         /// <see cref="double.PositiveInfinity"/>（＝上限なし）を返します。
         /// </returns>
+        /// <summary>
+        /// 指定した大きさの値をfloat32で表したときの刻み幅（ulp）を返します。
+        /// </summary>
+        /// <remarks>
+        /// float32の仮数は<see cref="Float32MantissaSteps"/>段なので、刻み幅は値の大きさに
+        /// 比例します。「この大きさではそもそも何メートル単位でしか表せないのか」を、
+        /// 精度を要求する側が知るために使います。非有限・非正の入力では0を返します
+        /// （比較の下限として扱えるようにするため）。
+        /// </remarks>
+        internal static double ResolveFloat32Ulp(double magnitude)
+        {
+            if(!double.IsFinite(magnitude)||!(magnitude>0.0))
+            {
+                return 0.0;
+            }
+
+            double ulp=magnitude/Float32MantissaSteps;
+            if(!double.IsFinite(ulp)||!(ulp>0.0))
+            {
+                return 0.0;
+            }
+
+            return ulp;
+        }
+
         internal static double ResolveCameraDistancePrecisionCeiling(double stepMagnitude)
         {
             if(!double.IsFinite(stepMagnitude)||!(stepMagnitude>0.0))

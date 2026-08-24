@@ -198,6 +198,34 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(result.Ok, Is.False);
                 Assert.That(result.Detail, Does.Contain("off by"));
             }
+            {
+                //原点ピン留め経路の期待値（ゼロ）に対して、pivotが原点にいなければ
+                //破れとして検出することのテスト。「ピン留めのつもりなのにpivotが原点にない」は
+                //Unity純正との綱引きが起きている状態そのもので、Pan入力が永久に失われる
+                //不具合（9cb90ba）はまさにその状態だった
+                OmniInvariantResult result = OmniInvariantMonitor.EvaluatePivotMirrorValues(
+                    double3.zero, new Vector3(5.0f, 0.0f, 0.0f));
+
+                Assert.That(result.Ok, Is.False);
+            }
+            {
+                //floatの量子化そのものは破れにしないことのテスト。
+                //1e11mではfloatの刻み幅が約1.2e4mあるため、固定1mの許容では
+                //「書き込みは忠実なのに破れとして報告される」ことになる（Phase EのI7）
+                OmniInvariantResult result = OmniInvariantMonitor.EvaluatePivotMirrorValues(
+                    new double3(1.0e11, 0.0, 0.0), new Vector3((float)1.0e11, 0.0f, 0.0f));
+
+                Assert.That(result.Ok, Is.True);
+            }
+            {
+                //同じ大きさでも、floatの刻み幅を大きく超えるズレは検出することのテスト。
+                //許容を緩めた結果として検出力が失われていないことの確認
+                OmniInvariantResult result = OmniInvariantMonitor.EvaluatePivotMirrorValues(
+                    new double3(1.0e11, 0.0, 0.0),
+                    new Vector3((float)(1.0e11 + 1.0e6), 0.0f, 0.0f));
+
+                Assert.That(result.Ok, Is.False);
+            }
         }
 
         [Test]

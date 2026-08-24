@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using Omni.Localization;
 using Unity.Mathematics;
@@ -421,12 +422,36 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
-        /// 素の変換経路のとき、正本と物理ピボットが1:1で一致していることを確認します。
+        /// 物理ピボットが、正本からその経路の順写像で導ける値になっていることを確認します。
         /// </summary>
         /// <remarks>
-        /// 一致を要求できるのは<c>PivotWritePath.Native</c>のときだけです。
-        /// <c>ObserverWarped</c>は対数圧縮後の値、<c>PinnedToOrigin</c>は原点固定なので、
-        /// どちらも定義上一致しません。
+        /// <para>
+        /// 以前はここで<c>PivotWritePath != Native</c>を一律スキップしていました。しかし
+        /// <b>テレポートが実際に起きるのは ObserverWarped と PinnedToOrigin の領域</b>であり、
+        /// 主要な位置検査がちょうどそこで無効化されていました（設計監査のSC-3）。実機でも
+        /// 原点距離1.2e7mの<c>far-idle</c>で「座標一致(経路=PinnedToOriginのためスキップ)」が
+        /// 観測され、「破れなし」の表示がその領域について何も言えていないことが確認されています。
+        /// </para>
+        /// <para>
+        /// 3経路はいずれも「正本から物理ピボットを作る順写像」そのものなので、経路ごとに
+        /// <b>その順写像と突き合わせれば</b>スキップする必要がありません。特例の寄せ集めではなく、
+        /// 「物理ピボットは正本の忠実な写像である」という1つの規則を経路ごとに具体化した形です。
+        /// <list type="bullet">
+        /// <item>Native: <c>pivot == 正本 − Origin</c></item>
+        /// <item>ObserverWarped: <c>pivot == TryResolveObserverModeGizmoPivot(正本)</c></item>
+        /// <item>PinnedToOrigin: <c>pivot == Vector3.zero</c></item>
+        /// </list>
+        /// PinnedToOriginの検査には実績上の価値があります。「ピン留めのつもりなのに pivot が
+        /// 原点にない」はUnity純正との綱引きが起きている状態そのもので、Pan入力が永久に
+        /// 失われる不具合（コミット9cb90ba）はまさにその状態でした。
+        /// </para>
+        /// <para>
+        /// <b>未吸収の差分があるフレームは除外します。</b><c>sceneView.pivot</c>が
+        /// <c>LastUnityPivot</c>と異なるなら、我々が書いたあとUnity側が動かしていて、まだ
+        /// <c>AbsorbViewportDelta</c>が整合させていません。その瞬間にこの不変条件の成立を
+        /// 期待するのは誤りです。これは監視を甘くするための除外ではなく、
+        /// 消費側が見ているのと同じ差分の有無をそのまま条件にしています。
+        /// </para>
         /// </remarks>
         private static OmniInvariantResult EvaluatePivotMirror(SceneView sceneView)
         {
@@ -442,16 +467,58 @@ namespace Omni.Editor.Diagnostics
                 return OmniInvariantResult.Skip(OmniL10n.Tr("No state"));
             }
 
-            if (snapshot.PivotWritePath !=
-                SceneViewLogicalViewportController.PivotWritePath.Native)
+            // 我々が書いたあとUnityが動かしていて、まだ吸収していないフレームは対象外。
+            // 消費側(AbsorbViewportDelta)が見ているのと同じ差分をそのまま条件にする。
+            if (sceneView.pivot != snapshot.LastUnityPivot)
             {
                 return OmniInvariantResult.Skip(
-                    OmniL10n.Tr("Skipped because path={0}", snapshot.PivotWritePath));
+                    OmniL10n.Tr("Pending unabsorbed pivot delta"));
             }
 
-            if (!TryGetLogicalPivotMinusOrigin(snapshot.LogicalPivot, out double3 expected))
+            double3 expected;
+            switch (snapshot.PivotWritePath)
             {
-                return OmniInvariantResult.Skip(OmniL10n.Tr("Cannot map the source of truth to real numbers"));
+                case SceneViewLogicalViewportController.PivotWritePath.Native:
+                {
+                    if (!TryGetLogicalPivotMinusOrigin(snapshot.LogicalPivot, out expected))
+                    {
+                        return OmniInvariantResult.Skip(
+                            OmniL10n.Tr("Cannot map the source of truth to real numbers"));
+                    }
+
+                    break;
+                }
+
+                case SceneViewLogicalViewportController.PivotWritePath.ObserverWarped:
+                {
+                    OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+                    if (viewState == null ||
+                        !SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
+                            viewState, sceneView,
+                            SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera),
+                            snapshot.LogicalPivot,
+                            SceneViewLogicalViewportController.GetPhysicalCameraOffset(sceneView),
+                            out Vector3 observerPivot))
+                    {
+                        return OmniInvariantResult.Skip(
+                            OmniL10n.Tr("Cannot reproduce the observer-mode forward map"));
+                    }
+
+                    expected = new double3(observerPivot.x, observerPivot.y, observerPivot.z);
+                    break;
+                }
+
+                case SceneViewLogicalViewportController.PivotWritePath.PinnedToOrigin:
+                {
+                    expected = double3.zero;
+                    break;
+                }
+
+                default:
+                {
+                    return OmniInvariantResult.Skip(
+                        OmniL10n.Tr("The pivot has not been written yet"));
+                }
             }
 
             return EvaluatePivotMirrorValues(expected, sceneView.pivot);
@@ -467,13 +534,22 @@ namespace Omni.Editor.Diagnostics
             double dy = logicalPivotMinusOrigin.y - pivot.y;
             double dz = logicalPivotMinusOrigin.z - pivot.z;
             double distance = math.length(new double3(dx, dy, dz));
-            if (!double.IsFinite(distance) || distance > PivotMirrorToleranceMetres)
+
+            // 許容はfloat32が実際に表せる刻み幅まで緩めます。物理ピボットはfloatなので、
+            // その大きさでのulpより細かい一致を要求するのは原理的に不可能です。固定1mのままだと
+            // 大きな座標で「書き込みは忠実なのに破れとして報告される」ことになり、監視が
+            // 信用されなくなります（Phase EのI7がこれをFAILとして挙げました）。
+            // 逆に、ulpを超えるズレは「floatのせいではない」ので確実に拾えます。
+            double tolerance = Math.Max(
+                PivotMirrorToleranceMetres,
+                OmniNavigationMath.ResolveFloat32Ulp(math.length(logicalPivotMinusOrigin)));
+            if (!double.IsFinite(distance) || distance > tolerance)
             {
                 return OmniInvariantResult.Fail(OmniL10n.Tr(
-                    "Source of truth and physical pivot are off by {0:G4}m\n" +
+                    "Source of truth and physical pivot are off by {0:G4}m (tolerance {5:G4}m)\n" +
                     "Source-Origin=({1:G4},{2:G4},{3:G4})\npivot={4}",
                     distance, logicalPivotMinusOrigin.x, logicalPivotMinusOrigin.y,
-                    logicalPivotMinusOrigin.z, pivot));
+                    logicalPivotMinusOrigin.z, pivot, tolerance));
             }
 
             return OmniInvariantResult.Pass();
