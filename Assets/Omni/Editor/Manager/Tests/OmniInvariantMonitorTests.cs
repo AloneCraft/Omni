@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Omni.Editor.Diagnostics;
+using Omni.Editor.SceneViewLogical;
 using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
@@ -223,6 +224,120 @@ namespace Omni.Editor.Manager.Tests
                     OmniInvariantMonitor.EvaluateCameraDistanceValue(float.NaN, 250000.0);
 
                 Assert.That(result.Ok, Is.False);
+            }
+        }
+
+        [Test]
+        public void EvaluateInputlessStabilityValues()
+        {
+            {
+                //入力が無く、位置も回転も動いていなければ破れないことのテスト
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(0.0f, 0.0);
+
+                Assert.That(result.Ok, Is.True);
+            }
+            {
+                //入力が無いのに論理カメラ位置が動いたら破れとして検出することのテスト。
+                //実機で観測された「1.2e7m規模でfloatのulpが約1mになり、回転しただけで
+                //正本が押し出される」不具合の直接の検出条件。
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(0.0f, 1.0);
+
+                Assert.That(result.Ok, Is.False);
+                Assert.That(result.Detail, Does.Contain("with no input"));
+            }
+            {
+                //入力が無いのに回転が変わったら破れとして検出することのテスト
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(1.0f, 0.0);
+
+                Assert.That(result.Ok, Is.False);
+            }
+            {
+                //非有限も破れとして検出することのテスト
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(0.0f, double.NaN);
+
+                Assert.That(result.Ok, Is.False);
+            }
+        }
+
+        [Test]
+        public void EvaluateCameraMoveBoundedValues()
+        {
+            {
+                //旋回半径に対して妥当な移動量は破れないことのテスト（180度反転でも2倍）
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(2000.0, 1000.0, 1000.0);
+
+                Assert.That(result.Ok, Is.True);
+            }
+            {
+                //上界を桁で超える移動＝テレポートを検出することのテスト。
+                //実機の報告値（安全域250,000mからの原点ピン留め）に相当する。
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
+                        250000.0, 1000.0, 1000.0);
+
+                Assert.That(result.Ok, Is.False);
+                Assert.That(result.Detail, Does.Contain("in one frame"));
+            }
+            {
+                //判定がスケールに依らないことのテスト。半径を1000倍すれば
+                //同じ比の移動量は同じく許容されなければならない。
+                OmniInvariantResult small =
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(2.0, 1.0, 1.0);
+                OmniInvariantResult large =
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(2.0e6, 1.0e6, 1.0e6);
+
+                Assert.That(small.Ok, Is.True);
+                Assert.That(large.Ok, Is.True);
+            }
+            {
+                //旋回半径が0でも下限で守られ、微小な移動で誤検出しないことのテスト
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(0.5, 0.0, 0.0);
+
+                Assert.That(result.Ok, Is.True);
+            }
+        }
+
+        [Test]
+        public void EvaluatePivotPathStableValues()
+        {
+            {
+                //経路が変わっていなければ破れないことのテスト
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluatePivotPathStableValues(
+                        true,
+                        SceneViewLogicalViewportController.PivotWritePath.Native,
+                        SceneViewLogicalViewportController.PivotWritePath.Native);
+
+                Assert.That(result.Ok, Is.True);
+            }
+            {
+                //ドラッグ中の経路切り替えを破れとして検出することのテスト。
+                //順写像と逆写像が食い違う瞬間そのもので、テレポートの直接の前兆。
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluatePivotPathStableValues(
+                        true,
+                        SceneViewLogicalViewportController.PivotWritePath.Native,
+                        SceneViewLogicalViewportController.PivotWritePath.PinnedToOrigin);
+
+                Assert.That(result.Ok, Is.False);
+                Assert.That(result.Detail, Does.Contain("mid-drag"));
+            }
+            {
+                //操作していないときの切り替えは正常な状態遷移なので破れとしないことのテスト
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluatePivotPathStableValues(
+                        false,
+                        SceneViewLogicalViewportController.PivotWritePath.Native,
+                        SceneViewLogicalViewportController.PivotWritePath.PinnedToOrigin);
+
+                Assert.That(result.Ok, Is.True);
+                Assert.That(result.Skipped, Is.True);
             }
         }
 

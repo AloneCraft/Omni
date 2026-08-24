@@ -31,6 +31,15 @@ namespace Omni.Editor.Diagnostics
 
         /// <summary><c>LogicalTransform</c>がTransformの唯一の書き手であること。</summary>
         ConflictingWriter,
+
+        /// <summary>入力イベントが無いフレームでは、論理カメラ位置と回転が変化しないこと。</summary>
+        InputlessCameraStability,
+
+        /// <summary>1フレームの論理カメラ移動量が、旋回半径から導かれる上界を超えないこと。</summary>
+        CameraMoveBounded,
+
+        /// <summary>ドラッグ中に物理ピボットの書き込み経路が切り替わらないこと。</summary>
+        PivotPathStableDuringDrag,
     }
 
     /// <summary>不変条件を評価した結果です。</summary>
@@ -160,6 +169,33 @@ namespace Omni.Editor.Diagnostics
         /// <summary>正本と物理ピボットが一致しているとみなす距離です。</summary>
         private const double PivotMirrorToleranceMetres = 1.0;
 
+        /// <summary>
+        /// 入力が無いフレームで許容する論理カメラの移動量です。
+        /// </summary>
+        /// <remarks>
+        /// 通常の距離ではfloatのノイズはこれを大きく下回ります。一方、巨大座標
+        /// （1.2e7m規模でfloatのulpが約1m）では<b>意図的に発火します</b>。そこで動くこと自体が
+        /// 「正本をUnityと共有するfloat変数から差分で再構成している」という設計上の問題の
+        /// 現れであり、隠さず検出するのがこの不変条件の目的です。
+        /// </remarks>
+        private const double InputlessDriftToleranceMetres = 0.05;
+
+        /// <summary>入力が無いフレームで許容する回転量です。</summary>
+        private const float InputlessRotationToleranceDegrees = 0.01f;
+
+        /// <summary>
+        /// 1フレームの論理カメラ移動量の上界を、旋回半径の何倍とみなすかです。
+        /// </summary>
+        /// <remarks>
+        /// 正当なナビゲーション（オービット・パン・接近）の1フレームの移動量は、
+        /// カメラからピボットまでの論理距離の数倍を超えません（180度反転しても2倍）。
+        /// テレポートはこれを桁で超えるため、比で見ればスケールに依らず検出できます。
+        /// </remarks>
+        private const double CameraMoveBoundRatio = 8.0;
+
+        /// <summary>旋回半径が極小のときに使う、移動量上界の下限（m）です。</summary>
+        private const double CameraMoveBoundFloorMetres = 1.0;
+
         private static readonly Dictionary<OmniInvariantId, OmniInvariantViolation> Violations = new();
         private static readonly Dictionary<OmniInvariantId, OmniInvariantResult> LastResults = new();
         private static readonly HashSet<OmniInvariantId> Logged = new();
@@ -168,6 +204,15 @@ namespace Omni.Editor.Diagnostics
         private static Vector3 s_PreviousCameraPosition;
         private static LogicalPosition3 s_PreviousLogicalCameraPosition;
         private static bool s_HasPreviousFrame;
+
+        /// <summary>直前の評価から今回までの間に、入力イベントが1つでも届いたかどうかです。</summary>
+        private static bool s_InputSincePreviousFrame;
+
+        /// <summary>マウスボタンを押したままの操作（ドラッグ）の最中かどうかです。</summary>
+        private static bool s_Dragging;
+
+        private static SceneViewLogicalViewportController.PivotWritePath s_PreviousPivotWritePath;
+        private static bool s_HasPreviousPivotWritePath;
 
         /// <summary>不変条件の総数です。</summary>
         internal static int InvariantCount => Enum.GetValues(typeof(OmniInvariantId)).Length;
@@ -178,8 +223,16 @@ namespace Omni.Editor.Diagnostics
         /// </summary>
         internal static void Evaluate(SceneView sceneView)
         {
-            if (sceneView == null || sceneView.camera == null ||
-                Event.current == null || Event.current.type != EventType.Repaint)
+            if (sceneView == null || sceneView.camera == null || Event.current == null)
+            {
+                return;
+            }
+
+            // 入力の有無はRepaint以外のイベントでしか分からないため、Repaintゲートより手前で
+            // 観測します。この関数はduringSceneGuiから全イベント種別で呼ばれます。
+            NoteEvent(Event.current);
+
+            if (Event.current.type != EventType.Repaint)
             {
                 return;
             }
@@ -207,8 +260,59 @@ namespace Omni.Editor.Diagnostics
                 OmniInvariantId.CameraDistanceClamped,
                 EvaluateCameraDistanceClamped(sceneView), context);
             Record(OmniInvariantId.ConflictingWriter, EvaluateConflictingWriter(), context);
+            Record(
+                OmniInvariantId.InputlessCameraStability,
+                EvaluateInputlessCameraStability(sceneView, flying), context);
+            Record(
+                OmniInvariantId.CameraMoveBounded,
+                EvaluateCameraMoveBounded(sceneView, flying), context);
+            Record(
+                OmniInvariantId.PivotPathStableDuringDrag,
+                EvaluatePivotPathStableDuringDrag(sceneView), context);
 
             CapturePreviousFrame(sceneView);
+        }
+
+        /// <summary>
+        /// 入力イベントの有無とドラッグ状態を観測します。Repaint以外でも呼ばれます。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="EventType.Used"/>も入力として数えます。ナビゲーション駆動が
+        /// <c>Event.Use()</c>で消費した後のイベントは、後続の<c>duringSceneGui</c>購読者へは
+        /// <c>Used</c>として届くためです。ここで見落とすと「入力が無いのに動いた」という
+        /// 誤検出になります。
+        /// </remarks>
+        private static void NoteEvent(Event current)
+        {
+            switch (current.type)
+            {
+                case EventType.MouseDown:
+                {
+                    s_InputSincePreviousFrame = true;
+                    s_Dragging = true;
+                    break;
+                }
+                case EventType.MouseDrag:
+                {
+                    s_InputSincePreviousFrame = true;
+                    s_Dragging = true;
+                    break;
+                }
+                case EventType.MouseUp:
+                {
+                    s_InputSincePreviousFrame = true;
+                    s_Dragging = false;
+                    break;
+                }
+                case EventType.ScrollWheel:
+                case EventType.KeyDown:
+                case EventType.KeyUp:
+                case EventType.Used:
+                {
+                    s_InputSincePreviousFrame = true;
+                    break;
+                }
+            }
         }
 
         /// <summary>直近の評価結果を取得します。</summary>
@@ -255,6 +359,18 @@ namespace Omni.Editor.Diagnostics
                 {
                     return OmniL10n.Tr("Sole writer");
                 }
+                case OmniInvariantId.InputlessCameraStability:
+                {
+                    return OmniL10n.Tr("Stable without input");
+                }
+                case OmniInvariantId.CameraMoveBounded:
+                {
+                    return OmniL10n.Tr("Move within bound");
+                }
+                case OmniInvariantId.PivotPathStableDuringDrag:
+                {
+                    return OmniL10n.Tr("Path stable while dragging");
+                }
                 default:
                 {
                     return id.ToString();
@@ -269,6 +385,9 @@ namespace Omni.Editor.Diagnostics
             LastResults.Clear();
             Logged.Clear();
             s_HasPreviousFrame = false;
+            s_HasPreviousPivotWritePath = false;
+            s_InputSincePreviousFrame = false;
+            s_Dragging = false;
         }
 
         /// <summary>
@@ -597,6 +716,195 @@ namespace Omni.Editor.Diagnostics
             return OmniInvariantResult.Pass();
         }
 
+        /// <summary>
+        /// 入力イベントが無いフレームでは、論理カメラ位置と回転が変化しないことを確認します。
+        /// </summary>
+        /// <remarks>
+        /// 「入力していないのに位置が変わる」「静止しているのに振動する」という症状を直接捉えます。
+        /// 自由飛行中はスキップします。WASDの入力は<c>Event</c>として届かず
+        /// （<c>SceneNavigationInput</c>経由）、入力が無いように見えてカメラが正当に動くためです。
+        /// </remarks>
+        private static OmniInvariantResult EvaluateInputlessCameraStability(
+            SceneView sceneView, bool flying)
+        {
+            if (!s_HasPreviousFrame)
+            {
+                return OmniInvariantResult.Skip(OmniL10n.Tr("No previous frame"));
+            }
+
+            if (flying)
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Flying (WASD does not arrive as events)"));
+            }
+
+            if (s_InputSincePreviousFrame)
+            {
+                return OmniInvariantResult.Skip(OmniL10n.Tr("Input arrived this frame"));
+            }
+
+            float rotationDelta = Quaternion.Angle(sceneView.rotation, s_PreviousRotation);
+
+            double moved = 0.0;
+            if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 current) &&
+                LogicalPosition3.TryDifference(
+                    current, s_PreviousLogicalCameraPosition, out LogicalVector3 difference))
+            {
+                moved = math.length(new double3(
+                    difference.X.ToDouble(), difference.Y.ToDouble(), difference.Z.ToDouble()));
+            }
+
+            return EvaluateInputlessStabilityValues(rotationDelta, moved);
+        }
+
+        /// <summary>入力が無いフレームの安定性を、値だけで判定します。</summary>
+        internal static OmniInvariantResult EvaluateInputlessStabilityValues(
+            float rotationDeltaDegrees, double movedMetres)
+        {
+            if (!float.IsFinite(rotationDeltaDegrees) ||
+                rotationDeltaDegrees > InputlessRotationToleranceDegrees)
+            {
+                return OmniInvariantResult.Fail(
+                    OmniL10n.Tr(
+                        "Rotation changed by {0:G4}° with no input",
+                        rotationDeltaDegrees));
+            }
+
+            if (!double.IsFinite(movedMetres) || movedMetres > InputlessDriftToleranceMetres)
+            {
+                return OmniInvariantResult.Fail(
+                    OmniL10n.Tr(
+                        "Logical camera moved {0:G4}m with no input", movedMetres));
+            }
+
+            return OmniInvariantResult.Pass();
+        }
+
+        /// <summary>
+        /// 1フレームの論理カメラ移動量が、旋回半径から導かれる上界を超えないことを確認します。
+        /// </summary>
+        /// <remarks>
+        /// テレポートを「結果」ではなく「この入力量では起こり得ない変化」として検出するための
+        /// 不変条件です。上界を旋回半径（カメラ⇔ピボットの論理距離）との比で取るため、
+        /// 絶対スケールに依存せず、どの<c>PivotWritePath</c>でも同じ規則で判定できます。
+        /// 自由飛行中はスキップします（速度段に上限が無いのが設計上の仕様のため）。
+        /// </remarks>
+        private static OmniInvariantResult EvaluateCameraMoveBounded(
+            SceneView sceneView, bool flying)
+        {
+            if (!s_HasPreviousFrame)
+            {
+                return OmniInvariantResult.Skip(OmniL10n.Tr("No previous frame"));
+            }
+
+            if (flying)
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Flying (speed is unbounded by design)"));
+            }
+
+            if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 current) ||
+                !LogicalPosition3.TryDifference(
+                    current, s_PreviousLogicalCameraPosition, out LogicalVector3 difference))
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Cannot read the logical camera position"));
+            }
+
+            double moved = math.length(new double3(
+                difference.X.ToDouble(), difference.Y.ToDouble(), difference.Z.ToDouble()));
+
+            double radius = 0.0;
+            if (SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    sceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) &&
+                LogicalPosition3.TryDifference(
+                    current, snapshot.LogicalPivot, out LogicalVector3 toPivot))
+            {
+                radius = math.length(new double3(
+                    toPivot.X.ToDouble(), toPivot.Y.ToDouble(), toPivot.Z.ToDouble()));
+            }
+
+            return EvaluateCameraMoveBoundedValues(moved, radius, sceneView.cameraDistance);
+        }
+
+        /// <summary>1フレームの移動量が上界内かを、値だけで判定します。</summary>
+        internal static OmniInvariantResult EvaluateCameraMoveBoundedValues(
+            double movedMetres, double orbitRadiusMetres, double cameraDistance)
+        {
+            double scale = CameraMoveBoundFloorMetres;
+            if (double.IsFinite(orbitRadiusMetres) && orbitRadiusMetres > scale)
+            {
+                scale = orbitRadiusMetres;
+            }
+
+            if (double.IsFinite(cameraDistance) && cameraDistance > scale)
+            {
+                scale = cameraDistance;
+            }
+
+            double bound = scale * CameraMoveBoundRatio;
+            if (!double.IsFinite(movedMetres) || movedMetres > bound)
+            {
+                return OmniInvariantResult.Fail(
+                    OmniL10n.Tr(
+                        "Logical camera moved {0:G4}m in one frame (bound {1:G4}m)",
+                        movedMetres, bound));
+            }
+
+            return OmniInvariantResult.Pass();
+        }
+
+        /// <summary>
+        /// ドラッグ中に物理ピボットの書き込み経路が切り替わらないことを確認します。
+        /// </summary>
+        /// <remarks>
+        /// <c>PivotWritePath</c>の切り替えは、順写像と逆写像が食い違う瞬間そのものです。
+        /// 操作していないときの切り替えは正常な状態遷移なので破れとしません。
+        /// ドラッグの最中に切り替わった場合だけ、テレポートの直接の前兆として記録します。
+        /// </remarks>
+        private static OmniInvariantResult EvaluatePivotPathStableDuringDrag(SceneView sceneView)
+        {
+            if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    sceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+            {
+                return OmniInvariantResult.Skip(OmniL10n.Tr("No state"));
+            }
+
+            if (!s_HasPreviousPivotWritePath)
+            {
+                return OmniInvariantResult.Skip(OmniL10n.Tr("No previous frame"));
+            }
+
+            return EvaluatePivotPathStableValues(
+                s_Dragging, s_PreviousPivotWritePath, snapshot.PivotWritePath);
+        }
+
+        /// <summary>ドラッグ中の経路の安定性を、値だけで判定します。</summary>
+        internal static OmniInvariantResult EvaluatePivotPathStableValues(
+            bool dragging,
+            SceneViewLogicalViewportController.PivotWritePath previous,
+            SceneViewLogicalViewportController.PivotWritePath current)
+        {
+            if (previous == current)
+            {
+                return OmniInvariantResult.Pass();
+            }
+
+            if (!dragging)
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Path changed while idle: {0} → {1}", previous, current));
+            }
+
+            return OmniInvariantResult.Fail(
+                OmniL10n.Tr(
+                    "Path switched mid-drag: {0} → {1}", previous, current));
+        }
+
         /// <summary>破れをラッチするときに一緒に残す周辺状態です。</summary>
         private static string BuildContext(
             SceneView sceneView, OmniViewState viewState, bool flying)
@@ -629,13 +937,25 @@ namespace Omni.Editor.Diagnostics
                 sceneView.cameraDistance, flying, Time.renderedFrameCount);
         }
 
-        /// <summary>次フレームの純回転判定に使う基準を取り直します。</summary>
+        /// <summary>次フレームの比較に使う基準を取り直します。</summary>
         private static void CapturePreviousFrame(SceneView sceneView)
         {
             s_PreviousRotation = sceneView.rotation;
             s_PreviousCameraPosition = sceneView.camera.transform.position;
             s_HasPreviousFrame = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                 sceneView, out s_PreviousLogicalCameraPosition);
+
+            s_HasPreviousPivotWritePath =
+                SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    sceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot);
+            if (s_HasPreviousPivotWritePath)
+            {
+                s_PreviousPivotWritePath = snapshot.PivotWritePath;
+            }
+
+            // 入力の有無は「前回の評価から今回まで」の区間で見るため、評価し終えた時点で倒します。
+            s_InputSincePreviousFrame = false;
         }
 
         /// <summary>正本をFloat Origin相対の実数へ写します。</summary>
