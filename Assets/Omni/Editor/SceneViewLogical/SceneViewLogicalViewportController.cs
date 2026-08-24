@@ -1452,7 +1452,21 @@ namespace Omni.Editor.SceneViewLogical
             // デッドロックが構造的に起きなくなります（詳細はOmniFreeFlightDriverのdoc参照）。
             bool navigating = !synced && OmniFreeFlightDriver.TryDrive(sceneView, viewState);
 
-            if (!synced && !navigating)
+            // 正本の積算は1フレームに1回だけ行います。duringSceneGuiはLayout/Repaint/
+            // MouseDrag/MouseMoveなどで1フレームに3〜5回呼ばれ、以前はそのたびに
+            // 「正本→物理ピボット」（ApplyLogicalViewportPhysicalState）と
+            // 「物理ピボット→正本」（差分吸収）の往復を繰り返していました。この往復は
+            // 厳密な恒等写像ではない（ObserverWarped経路のTryMap/TryUnmapは対数距離
+            // 500万m規模で数mの誤差を持ち、物理ピボット自体もfloat）ため、
+            // 呼ばれた回数がそのまま誤差の累積回数になっていました。
+            //
+            // Layoutは毎フレーム必ず来るので入力を取りこぼしません。Layout以降に
+            // Unityが動かしたピボットは、次のLayoutでまとめて1回だけ吸収されます。
+            // その間の描画も正しく行われます——ResolveRenderContextが
+            // 「まだ吸収していない差分」(sceneView.pivot - LastUnityPivot)を自分で
+            // 足して描画用の論理ピボットを作るためです。
+            if (!synced && !navigating &&
+                (current == null || current.type == EventType.Layout))
             {
                 AbsorbViewportDelta(
                     sceneView,state,useVirtualViewport,physicalCameraOffset,
