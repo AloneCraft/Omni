@@ -1596,8 +1596,20 @@ namespace Omni.Editor.SceneViewLogical
 
             sceneView.pivot=Vector3.zero;
             state.LastUnityPivot=Vector3.zero;
+
+            // ピン留めへ「入った瞬間」だけ合図を立てます。ここを無条件にすると、
+            // ピン留めが続く限り毎フレーム立て直すことになり、消費側
+            // （AbsorbViewportDelta）が毎フレーム差分を捨て続けます。消費側のdocが
+            // 「読んだら即座に消費し、次のフレーム以降は通常どおり差分を積み上げます」と
+            // 書いている設計意図が、それでは成立しません。実際、ピン留め中はUnity純正の
+            // Panが永久に効かなくなっていました（verify-sceneview:absorb-crossで
+            // 24回中22回の入力が失われることを自動再現済み）。
+            if (!state.PivotPinned)
+            {
+                state.PivotJustReset=true;
+            }
+
             state.PivotPinned=true;
-            state.PivotJustReset=true;
             state.PivotWritePath=PivotWritePath.PinnedToOrigin;
             SuppressNativeGizmos(sceneView,state);
         }
