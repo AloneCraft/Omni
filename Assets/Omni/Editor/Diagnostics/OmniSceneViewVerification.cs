@@ -175,6 +175,11 @@ namespace Omni.Editor.Diagnostics
                     BuildTrackballOrbit(TrackballOrbitNearDistanceMetres);
                     break;
                 }
+                case "trackball-ab":
+                {
+                    BuildTrackballBranchComparison();
+                    break;
+                }
                 case "trackball-boundary":
                 {
                     BuildTrackballOrbitBoundary();
@@ -222,8 +227,8 @@ namespace Omni.Editor.Diagnostics
                     throw new InvalidOperationException(
                         $"Unknown scenario '{scenario}'. Use idle | far-idle | orbit-boundary | " +
                         "teleport-sweep | absorb-cross | observer-absorb | trackball-orbit | " +
-                        "trackball-orbit-far | trackball-boundary | trackball-reversible | " +
-                        "all.");
+                        "trackball-orbit-far | trackball-boundary | trackball-ab | " +
+                        "trackball-reversible | all.");
                 }
             }
         }
@@ -1499,6 +1504,258 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>オービット1手ぶんの観測値を記録します。</summary>
+        /// <summary>
+        /// 同一の位置・同一のドラッグで、軌道を組む2つの空間をA/B比較します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 「ワープ空間で回す方が対象が画面に留まる」という比較を以前
+        /// 11.6px 対 77px という数字で行いましたが、あれは<b>距離も回転量も違うシナリオ同士の
+        /// 比較</b>（1.5e6m/5.74度 と 1e3m/6.63度）で、公平ではありませんでした。
+        /// </para>
+        /// <para>
+        /// ここでは同じ位置から同じカーソル軌跡でドラッグし、
+        /// <c>OmniViewState.TrackballOrbitUsesWarpedSpace</c> だけを切り替えて比べます。
+        /// 経路が <c>ObserverWarped</c> の位置で行うので、<b>どちらの分岐も入力値が有効</b>です
+        /// （論理分岐は <c>startLogicalCameraPosition</c> と <c>targetLogicalPosition</c> しか
+        /// 使わないので経路によらず成立し、ワープ分岐はこの経路でこそ物理値が圧縮空間にあります）。
+        /// </para>
+        /// <para>
+        /// 見たいのは精度と画面安定性のトレードオフです。ワープ空間での回転は float32 上の演算で、
+        /// この距離では放射方向の分解能が 50m あたり約25段（2m刻み）しかありません。
+        /// 論理空間での回転は384bit固定小数点なので厳密です。その代わり、放射写像は対象周りの
+        /// 回転と可換でないため、画面上で対象が滑る可能性があります。
+        /// </para>
+        /// </remarks>
+        private static void BuildTrackballBranchComparison()
+        {
+            double start = SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
+                s_SceneView) * 1.5;
+            AddHeader(
+                $"[trackball-ab] 原点距離 {start:G3} m で、軌道を組む空間をA/B比較する");
+
+            bool enabled = false;
+            bool restoreTrackball = true;
+            bool hasAnchor = false;
+            LogicalPosition3 anchorCamera = LogicalPosition3.Zero;
+            Quaternion anchorRotation = Quaternion.identity;
+            LogicalPosition3 targetLogical = LogicalPosition3.Zero;
+            var lines = new List<string>();
+
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    s_SceneView.size = TrackballOrbitViewSizeMetres;
+                    MoveTo(start);
+                },
+            });
+
+            Steps.Add(new Step
+            {
+                Act = () =>
+                {
+                    OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);
+                    if (state == null)
+                    {
+                        return;
+                    }
+
+                    restoreTrackball = OmniEditorSettings.instance.TrackballOrbitEnabled;
+                    OmniEditorSettings.instance.TrackballOrbitEnabled = true;
+
+                    s_RestoreSelection = Selection.activeGameObject;
+                    s_HasRestoreSelection = true;
+                    s_TempTarget = new GameObject("[Omni] Verification Orbit Target")
+                    {
+                        hideFlags = HideFlags.HideAndDontSave,
+                    };
+
+                    var logical = s_TempTarget.AddComponent<LogicalTransform>();
+                    if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                            s_SceneView, out LogicalPosition3 cameraLogical))
+                    {
+                        Vector3 forward = s_SceneView.camera.transform.forward;
+                        logical.LogicalLocalPosition =
+                            ToDouble3(cameraLogical) +
+                            (new double3(forward.x, forward.y, forward.z) * 50.0);
+                        logical.SyncUnityTransform();
+                    }
+
+                    Selection.activeGameObject = s_TempTarget;
+
+                    s_RestoreObserverMode = state.UseGameCameraAsWarpCenter;
+                    s_HasRestoreObserverMode = true;
+                    state.UseGameCameraAsWarpCenter = true;
+                    enabled = LogicalWarpCameraSelection.Resolve(state) != null;
+                    if (!enabled)
+                    {
+                        state.UseGameCameraAsWarpCenter = s_RestoreObserverMode;
+                    }
+                },
+                Sample = () =>
+                {
+                    if (!enabled)
+                    {
+                        return;
+                    }
+
+                    // 2回のドラッグを同じ状態から始めるため、開始状態を控えます。
+                    hasAnchor =
+                        SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                            s_SceneView, out anchorCamera) &&
+                        TryResolveOrbitTarget(out targetLogical);
+                    anchorRotation = s_SceneView.rotation;
+                },
+            });
+
+            void AppendRun(bool useWarpedSpace, string label)
+            {
+                double beforeSize = 0.0;
+                double afterSize = 0.0;
+                Vector2 beforeCentre = Vector2.zero;
+                Vector2 afterCentre = Vector2.zero;
+                double beforeLogical = double.NaN;
+                double afterLogical = double.NaN;
+                double rotation = 0.0;
+                bool ok = false;
+
+                Steps.Add(new Step
+                {
+                    Act = () =>
+                    {
+                        if (!enabled || !hasAnchor)
+                        {
+                            return;
+                        }
+
+                        // 前の回の結果を持ち越さないよう、毎回同じ開始状態へ戻します。
+                        SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                            s_SceneView, ToDouble3(anchorCamera), anchorRotation);
+                    },
+                    Sample = () =>
+                    {
+                        if (!enabled || !hasAnchor)
+                        {
+                            return;
+                        }
+
+                        ok = TryMeasureApparentSize(
+                            in targetLogical, OrbitProbeRadiusFineMetres,
+                            out beforeSize, out beforeCentre);
+                        TryResolveOrbitDistance(out beforeLogical);
+                    },
+                });
+
+                Steps.Add(new Step
+                {
+                    Act = () =>
+                    {
+                        if (!enabled || !hasAnchor)
+                        {
+                            return;
+                        }
+
+                        Quaternion beganWith = s_SceneView.rotation;
+                        s_SceneView.Focus();
+                        Vector2 cursor = ViewportCentre();
+                        SendMouse(
+                            EventType.MouseDown, 0, cursor, Vector2.zero, EventModifiers.Alt);
+
+                        // BeginOrbit が決めた空間をここで上書きします。これが A/B の唯一の差です。
+                        OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);
+                        if (state != null)
+                        {
+                            state.TrackballOrbitUsesWarpedSpace = useWarpedSpace;
+                        }
+
+                        for (int i = 0; i < 6; i++)
+                        {
+                            var step = new Vector2(12.0f, 4.0f);
+                            cursor += step;
+                            SendMouse(
+                                EventType.MouseDrag, 0, cursor, step, EventModifiers.Alt);
+                            if (state != null)
+                            {
+                                state.TrackballOrbitUsesWarpedSpace = useWarpedSpace;
+                            }
+                        }
+
+                        SendMouse(
+                            EventType.MouseUp, 0, cursor, Vector2.zero, EventModifiers.Alt);
+                        rotation = Quaternion.Angle(beganWith, s_SceneView.rotation);
+                    },
+                    Sample = () =>
+                    {
+                        if (!enabled || !hasAnchor)
+                        {
+                            return;
+                        }
+
+                        ok = ok && TryMeasureApparentSize(
+                            in targetLogical, OrbitProbeRadiusFineMetres,
+                            out afterSize, out afterCentre);
+                        TryResolveOrbitDistance(out afterLogical);
+
+                        if (!ok || beforeSize < MinimumApparentSizePixels ||
+                            afterSize < MinimumApparentSizePixels)
+                        {
+                            lines.Add($"  {label}: 測定できませんでした");
+                            return;
+                        }
+
+                        double sizeRatio = beforeSize / afterSize;
+                        double drift = (afterCentre - beforeCentre).magnitude;
+                        lines.Add(
+                            $"  {label}: 回転={rotation:G4}度 " +
+                            $"距離比={sizeRatio:G4} 画面ズレ={drift:G4}px " +
+                            $"論理距離 {beforeLogical:G6}m → {afterLogical:G6}m");
+                    },
+                });
+            }
+
+            AppendRun(true, "ワープ空間で回す");
+            AppendRun(false, "論理空間で回す");
+
+            Steps.Add(new Step
+            {
+                Sample = () =>
+                {
+                    if (!enabled)
+                    {
+                        Report.AppendLine(
+                            "  SKIP: このシナリオでは有効な基準カメラを解決できませんでした。");
+                        return;
+                    }
+
+                    OmniEditorSettings.instance.TrackballOrbitEnabled = restoreTrackball;
+
+                    if (!hasAnchor)
+                    {
+                        s_Failed = true;
+                        Report.AppendLine("  FAIL: 開始状態を控えられませんでした。");
+                        return;
+                    }
+
+                    foreach (string line in lines)
+                    {
+                        Report.AppendLine(line);
+                    }
+
+                    if (lines.Count < 2)
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL: 2つの分岐を比較できませんでした。");
+                        return;
+                    }
+
+                    Report.AppendLine(
+                        "  （比較のみ。合否ではなく、精度と画面安定性のトレードオフを見る）");
+                },
+            });
+        }
+
         /// <summary>
         /// 表現可否の境界をまたぐ位置でAlt+左ドラッグし、ドラッグ中に経路が変わらないか(I5)を
         /// 検証します。
