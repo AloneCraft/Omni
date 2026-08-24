@@ -204,15 +204,6 @@ namespace Omni.Editor.Manager.Radial
             internal readonly List<PassDiagnostic> Diagnostics = new List<PassDiagnostic>();
             /// <summary>別シェーダーを名前で参照していて、変換が届かない箇所。</summary>
             internal readonly List<string> UnreachableReferences = new List<string>();
-
-            internal bool HasErrors
-            {
-                get
-                {
-                    foreach (PassDiagnostic d in Diagnostics) if (d.IsError) return true;
-                    return false;
-                }
-            }
         }
 
         // ── 入口 ────────────────────────────────────────────────────

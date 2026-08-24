@@ -20,9 +20,6 @@ namespace Omni.Core
         /// <summary>ゼロ値です。</summary>
         public static readonly LogicalWideInt Zero = default;
 
-        /// <summary>表現可能な最大値（2^(WideBits-1) - 1）です。</summary>
-        public static readonly LogicalWideInt MaxValue = BuildMaxValue();
-
         /// <summary>表現可能な最小値（-2^(WideBits-1)）です。</summary>
         public static readonly LogicalWideInt MinValue = BuildMinValue();
 
@@ -404,14 +401,6 @@ namespace Omni.Core
 
         /// <summary>2つの値が異なる場合はtrueです。</summary>
         public static bool operator !=(LogicalWideInt left, LogicalWideInt right) => !left.Equals(right);
-
-        private static LogicalWideInt BuildMaxValue()
-        {
-            Span<ulong> limbs = stackalloc ulong[LogicalPrecision.WideLimbCount];
-            limbs.Fill(ulong.MaxValue);
-            limbs[LogicalPrecision.WideLimbCount - 1] = ulong.MaxValue >> 1;
-            return new LogicalWideInt(limbs);
-        }
 
         private static LogicalWideInt BuildMinValue()
         {

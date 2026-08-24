@@ -22,7 +22,10 @@ namespace Omni
     {
         /// <summary>結果の分類です。</summary>
         public readonly LogicalDetachStatus Status;
-        /// <summary>失敗理由または完了内容です。</summary>
+        /// <summary>
+        /// 診断用の補足メッセージです。呼び出し元は現状すべて<see cref="string.Empty"/>を渡しており
+        /// （分類の判定は<see cref="Status"/>で行うため）、常に空文字になります。
+        /// </summary>
         public readonly string Message;
 
         /// <summary>結果を構築します。</summary>
@@ -31,8 +34,5 @@ namespace Omni
             Status = status;
             Message = message ?? string.Empty;
         }
-
-        /// <summary>Detachが完了した場合はtrueです。</summary>
-        public bool Succeeded => Status == LogicalDetachStatus.Success;
     }
 }

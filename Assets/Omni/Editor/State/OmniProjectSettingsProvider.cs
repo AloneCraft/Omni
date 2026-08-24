@@ -43,12 +43,6 @@ namespace Omni.Editor.State
             (OmniL10n.Tr("Millimetre"), 1.0e-3),
         };
 
-        private static GUIContent TotalBitsLabel => OmniL10n.TrContent(
-            "Total Bits", "Total bit count of the Scale type (including the sign bit). Multiples of 64 only.");
-
-        // ── ビット割り当てバーのドラッグ用状態 ──────────────────────────
-        private static int s_BarControlId;
-
         // ── バーの色 ──────────────────────────────────────────────────
         private static readonly Color SignBitColor = new(0.38f, 0.38f, 0.38f);
         private static readonly Color IntegerBitColor_Dark  = new(0.27f, 0.51f, 0.78f);
@@ -650,14 +644,5 @@ namespace Omni.Editor.State
             return $"{text} m";
         }
 
-        private static MessageType ToMessageType(LogicalPrecisionSeverity severity)
-        {
-            switch (severity)
-            {
-                case LogicalPrecisionSeverity.Error: return MessageType.Error;
-                case LogicalPrecisionSeverity.Warning: return MessageType.Warning;
-                default: return MessageType.Info;
-            }
-        }
     }
 }

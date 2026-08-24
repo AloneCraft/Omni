@@ -12,23 +12,9 @@ namespace Omni.Editor.Manager
 
         // ── UI ───────────────────────────────────────────────
 
-        private const string KeyRowSize = Prefix + "RowSize";
-        private const string KeyShowDetails = Prefix + "ShowDetails";
         private const string KeyAutoRefresh = Prefix + "AutoRefresh";
         private const string KeyRefreshInterval = Prefix + "RefreshInterval";
         private const string KeyShowConfirmDialogs = Prefix + "ShowConfirmDialogs";
-
-        public static float RowSize
-        {
-            get => EditorPrefs.GetFloat(KeyRowSize, 22f);
-            set => EditorPrefs.SetFloat(KeyRowSize, value);
-        }
-
-        public static bool ShowDetails
-        {
-            get => EditorPrefs.GetBool(KeyShowDetails, true);
-            set => EditorPrefs.SetBool(KeyShowDetails, value);
-        }
 
         public static bool AutoRefresh
         {
@@ -46,16 +32,6 @@ namespace Omni.Editor.Manager
         {
             get => EditorPrefs.GetBool(KeyShowConfirmDialogs, true);
             set => EditorPrefs.SetBool(KeyShowConfirmDialogs, value);
-        }
-
-        // ── 無視された問題の管理 ─────────────────────────────
-
-        private const string KeyIgnoredIssues = Prefix + "IgnoredIssues";
-
-        public static string IgnoredIssues
-        {
-            get => EditorPrefs.GetString(KeyIgnoredIssues, "");
-            set => EditorPrefs.SetString(KeyIgnoredIssues, value);
         }
     }
 }

@@ -35,12 +35,6 @@ namespace Omni.Core
             LogicalScalar.Zero, LogicalScalar.One, LogicalScalar.Zero,
             LogicalScalar.Zero, LogicalScalar.Zero, LogicalScalar.One);
 
-        /// <summary>全成分がゼロの行列（特異）です。</summary>
-        public static readonly LogicalMatrix3x3 Zero = new LogicalMatrix3x3(
-            LogicalScalar.Zero, LogicalScalar.Zero, LogicalScalar.Zero,
-            LogicalScalar.Zero, LogicalScalar.Zero, LogicalScalar.Zero,
-            LogicalScalar.Zero, LogicalScalar.Zero, LogicalScalar.Zero);
-
         /// <summary>
         /// 9つの成分（行優先）から構築します。
         /// </summary>

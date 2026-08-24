@@ -16,12 +16,10 @@ namespace Omni.Editor.State
     {
         private bool m_UseGameCameraAsWarpCenter;
         private UnityEngine.Camera m_WarpCameraOverride;
-        private bool m_RequiresRepaint;
         private bool m_PendingViewSync;
 
         internal OmniViewState()
         {
-            m_RequiresRepaint = true;
         }
 
         /// <summary>状態が変更されたときに発生します。</summary>
@@ -403,14 +401,6 @@ namespace Omni.Editor.State
             }
         }
 
-        /// <summary>再描画要求を消費します。</summary>
-        public bool ConsumeRepaintRequest()
-        {
-            bool requiresRepaint = m_RequiresRepaint;
-            m_RequiresRepaint = false;
-            return requiresRepaint;
-        }
-
         private void SetValue<T>(ref T field, T value)
         {
             if (Equals(field, value))
@@ -465,7 +455,6 @@ namespace Omni.Editor.State
 
         private void NotifyChanged()
         {
-            m_RequiresRepaint = true;
             Changed?.Invoke();
         }
 
@@ -670,8 +659,7 @@ namespace Omni.Editor.State
                 m_TrackballOrbitCurrentTargetGuiPosition,
                 m_TrackballOrbitTargetScreenErrorPixels,
                 m_TrackballOrbitTargetMode,
-                m_TrackballOrbitStartPivotDistance,
-                m_TrackballOrbitHasDiagnostics);
+                m_TrackballOrbitStartPivotDistance);
         }
     }
 }

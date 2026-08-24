@@ -26,13 +26,12 @@ namespace Omni.Editor.Manager
     /// </para>
     /// <para>
     /// <b>LogicalTransform / Float Origin 系はここでは扱いません。</b>
-    /// 調査の結果、"LogicalTransform" はこのプロジェクトに一切存在せず、origin offset 関連
-    /// （<see cref="RadialGlobalRenderSystem.NotifyOriginShift"/>）も未移植の Float Origin
-    /// システム（ScaleSpace 側の ScaleFloatOrigin 等）に依存する未使用コードのみです。
-    /// 将来 Float Origin が移植されたら、<see cref="SwitchToRadial"/> の末尾・
-    /// <see cref="SwitchToUnity"/> の末尾に統合を検討してください
-    /// （原点シフトは Radial ワープが有効なときにだけ意味を持つ副作用の後始末なので、
-    /// このクラスの切替タイミングと自然に噛み合うはずです）。
+    /// <see cref="LogicalTransform"/> と Float Origin リベース
+    /// （<see cref="LogicalFloatOriginRebaseSystem"/>）はどちらも実在し、稼働中です。
+    /// リベース発生時の <see cref="RadialGlobalRenderSystem.NotifyOriginShift"/> 通知は
+    /// <see cref="LogicalFloatOriginRebaseSystem"/> 自身が直接呼ぶため、Radial/Unity どちらの
+    /// レンダリングを選んでいても自動的に処理されます。この切替クラスの操作タイミングとは
+    /// 独立した経路のため、ここでの統合は不要です。
     /// </para>
     /// </summary>
     public static class RadialRenderingSwitch

@@ -26,18 +26,14 @@ namespace Omni
         /// <summary>固定小数点のLogicalTransformを起点に解決できた場合はtrueです。</summary>
         public readonly bool PrecisionGuaranteed;
 
-        /// <summary>この姿勢の解決元です。診断表示以外では座標の正本に使いません。</summary>
-        public readonly Transform Source;
-
         private LogicalRenderPose(
             in LogicalPosition3 anchorPosition,in double3 anchorOffset,
-            in double3x3 basis,bool precisionGuaranteed,Transform source)
+            in double3x3 basis,bool precisionGuaranteed)
         {
             this.AnchorPosition=anchorPosition;
             this.AnchorOffset=anchorOffset;
             this.Basis=basis;
             this.PrecisionGuaranteed=precisionGuaranteed;
-            this.Source=source;
         }
 
         /// <summary>
@@ -74,7 +70,7 @@ namespace Omni
                 if(IsFinite(basis)&&TryAccumulateChildPose(
                     target,ownerTransform,0,ref offset,ref basis))
                 {
-                    pose=new LogicalRenderPose(ownerPosition,offset,basis,true,target);
+                    pose=new LogicalRenderPose(ownerPosition,offset,basis,true);
                     return true;
                 }
             }
@@ -89,7 +85,7 @@ namespace Omni
                 return false;
             }
 
-            pose=new LogicalRenderPose(position,double3.zero,worldBasis,false,target);
+            pose=new LogicalRenderPose(position,double3.zero,worldBasis,false);
             return true;
         }
 
@@ -125,7 +121,7 @@ namespace Omni
         /// SphereLabelBillboard等のカメラ単位姿勢をTransformへ書き戻さず表現するために使います。
         /// </summary>
         public bool TryCreateWorldDerived(
-            in double3 worldOffset,in double3x3 worldBasis,Transform source,
+            in double3 worldOffset,in double3x3 worldBasis,
             out LogicalRenderPose pose)
         {
             pose=default;
@@ -136,7 +132,7 @@ namespace Omni
             }
 
             pose=new LogicalRenderPose(
-                this.AnchorPosition,offset,worldBasis,this.PrecisionGuaranteed,source);
+                this.AnchorPosition,offset,worldBasis,this.PrecisionGuaranteed);
             return true;
         }
 

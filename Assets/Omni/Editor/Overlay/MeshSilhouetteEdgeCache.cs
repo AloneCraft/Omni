@@ -23,16 +23,9 @@ namespace Omni.Editor.Overlay
     /// メッシュの辺トポロジー（どの辺をどの三角形が共有しているか）をメッシュ単位でキャッシュします。
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// 比較表示のシルエット輪郭（<see cref="LogicalLinearReferenceMeshRenderer"/>）と、
-    /// Scene View の自前選択輪郭（<c>OmniSelectionOutline</c>）の 2 か所から使います。
-    /// 辺の同一視規則と非多様体メッシュの扱いが食い違うと、同じメッシュで輪郭の本数が
-    /// 場所によって変わるため、構築はここ 1 か所へ集約します。
-    /// </para>
-    /// <para>
-    /// 表裏判定と線分詰めは共有しません。比較表示は 3D ワールド座標で <c>Handles.DrawLines</c>
-    /// へ渡し、自前選択輪郭はカメラ相対 double から GUI 座標へ落とすため、扱う空間が違います。
-    /// </para>
+    /// Scene View の自前選択輪郭（<c>OmniSelectionOutline</c>）から使います。
+    /// 比較表示（<see cref="LogicalLinearReferenceMeshRenderer"/>）は頂点位置での溶接が必要で
+    /// 辺の同一視規則が異なるため、こちらへは集約せず独自のシルエット辺構造を別に持ちます。
     /// </remarks>
     [InitializeOnLoad]
     internal static class MeshSilhouetteEdgeCache

@@ -17,30 +17,6 @@ namespace Omni.Core
         private static readonly double LogDoubleMinimum = Math.Log(double.Epsilon);
 
         /// <summary>
-        /// Tries to calculate the render-space unit size for a Scale Level.
-        /// </summary>
-        /// <param name="scaleLevel">The base-two exponent used by the linear projection.</param>
-        /// <param name="unitSize">The resulting positive finite unit size, or zero on failure.</param>
-        /// <returns><see langword="true"/> when the result is representable as a positive finite double.</returns>
-        public static bool TryGetUnitSize(double scaleLevel, out double unitSize)
-        {
-            unitSize = 0.0;
-            if (!IsFinite(scaleLevel) || scaleLevel < -1074.0)
-            {
-                return false;
-            }
-
-            double candidate = Math.Pow(2.0, scaleLevel);
-            if (!IsFinite(candidate) || candidate <= 0.0)
-            {
-                return false;
-            }
-
-            unitSize = candidate;
-            return true;
-        }
-
-        /// <summary>
         /// Tries to transform a logical world position into camera-relative space.
         /// </summary>
         /// <remarks>
@@ -87,93 +63,6 @@ namespace Omni.Core
             }
 
             cameraSpace = candidate;
-            return true;
-        }
-
-        /// <summary>
-        /// Tries to transform a logical world position into camera-relative space using Scale fixed-point
-        /// arithmetic throughout (position subtraction + quaternion rotation), narrowing to
-        /// double3 only at the very end. This is the Phase 4 high-precision counterpart to
-        /// <see cref="TryToCameraSpace"/>: when the object and camera logical positions are both
-        /// extremely large (beyond what double's ~15-17 significant digits can subtract
-        /// accurately), this preserves precision through the subtraction and rotation steps that
-        /// the double-based overload cannot. The rotation convention matches
-        /// <see cref="TryToCameraSpace"/> exactly: cameraSpace = inverse(cameraRotation) rotate
-        /// (objectPosition - cameraPosition).
-        /// </summary>
-        /// <param name="objectLogicalPosition">The object's logical world position.</param>
-        /// <param name="cameraLogicalPosition">The camera's logical world position.</param>
-        /// <param name="cameraLogicalRotation">The camera's logical world rotation; must already be a valid unit LogicalQuaternion.</param>
-        /// <param name="cameraSpace">The camera-relative position, narrowed to double3, or zero on failure.</param>
-        /// <returns><see langword="true"/> when every input and output is finite/representable.</returns>
-        public static bool TryToCameraSpaceExact(
-            in LogicalPosition3 objectLogicalPosition,
-            in LogicalPosition3 cameraLogicalPosition,
-            in LogicalQuaternion cameraLogicalRotation,
-            out double3 cameraSpace)
-        {
-            cameraSpace = double3.zero;
-
-            if (!LogicalVector3.TrySubtract(
-                    objectLogicalPosition.Value, cameraLogicalPosition.Value, out LogicalVector3 relative))
-            {
-                return false;
-            }
-
-            if (!LogicalQuaternion.TryConjugate(cameraLogicalRotation, out LogicalQuaternion inverseCameraRotation))
-            {
-                return false;
-            }
-
-            if (!LogicalQuaternion.TryRotate(inverseCameraRotation, relative, out LogicalVector3 rotated))
-            {
-                return false;
-            }
-
-            var candidate = new double3(rotated.X.ToDouble(), rotated.Y.ToDouble(), rotated.Z.ToDouble());
-            if (!IsFinite(candidate))
-            {
-                return false;
-            }
-
-            cameraSpace = candidate;
-            return true;
-        }
-
-        /// <summary>
-        /// Tries to linearly project a camera-relative position and physical scale.
-        /// </summary>
-        /// <param name="cameraSpace">A logical position already expressed relative to the camera.</param>
-        /// <param name="physicalScale">The object's logical physical scale.</param>
-        /// <param name="scaleLevel">The base-two Scale Level.</param>
-        /// <param name="renderPosition">The projected render position, or zero on failure.</param>
-        /// <param name="renderScale">The projected render scale, or zero on failure.</param>
-        /// <returns><see langword="true"/> when all inputs and outputs are finite.</returns>
-        public static bool TryProjectLinear(
-            double3 cameraSpace,
-            double physicalScale,
-            double scaleLevel,
-            out double3 renderPosition,
-            out double renderScale)
-        {
-            renderPosition = double3.zero;
-            renderScale = 0.0;
-            if (!IsFinite(cameraSpace) ||
-                !IsFinite(physicalScale) ||
-                !TryGetUnitSize(scaleLevel, out double unitSize))
-            {
-                return false;
-            }
-
-            double3 positionCandidate = cameraSpace / unitSize;
-            double scaleCandidate = physicalScale / unitSize;
-            if (!IsFinite(positionCandidate) || !IsFinite(scaleCandidate))
-            {
-                return false;
-            }
-
-            renderPosition = positionCandidate;
-            renderScale = scaleCandidate;
             return true;
         }
 
@@ -333,9 +222,9 @@ namespace Omni.Core
         /// <summary>
         /// Tries to apply the HybridLinearLog mapping: linear for d &lt;= R, logarithmic beyond R.
         /// For d &lt;= R, MapDistance = d. For d &gt; R, MapDistance = R + O * log2(d / R).
-        /// This is position-continuous at d = R but not derivative-continuous (see
-        /// ScaleSpace_Plan Section D / I-2: whether to add a Transition Band around the
-        /// boundary is an open design question, not decided here).
+        /// This is position-continuous at d = R but not derivative-continuous. Whether to add a
+        /// Transition Band around the boundary to smooth the derivative is an open design
+        /// question, not decided here.
         /// <para>
         /// View Scale (M) is intentionally not a parameter here: it is applied by the caller
         /// (<see cref="Omni.RadialSettings"/>) as a uniform multiplier on the
@@ -488,110 +377,6 @@ namespace Omni.Core
             }
 
             relativePosition = candidate;
-            return true;
-        }
-
-        /// <summary>
-        /// Tries to compute the Canonical Unity Transform for a logical world pose: a
-        /// Camera-independent approximation, based at the logical origin, for a shared Unity
-        /// Transform (e.g. for plain Transform descendants, physics, or audio) that must not be
-        /// synchronized back into the logical values (see ScaleSpace_Plan Section 4.10: "常時逆同期は禁止").
-        /// Uses the same live <see cref="TryMapRadialLogarithmic"/> curve with an independent
-        /// canonicalViewScale that is not tied to any particular ScaleCamera.
-        /// <para>
-        /// Approximation (deliberate, matches the live render path): like
-        /// <c>ScaleGpuObjectData</c>/<c>ScaleSpaceTransforms.hlsl</c>, this applies a single isotropic
-        /// scale factor ? MapDistance(d) / d, the tangential-direction ratio ? and leaves rotation
-        /// unchanged, rather than separately applying the Jacobian's radial-direction derivative
-        /// (d(MapDistance)/dd). A fully anisotropic Basis would generally require decomposing a
-        /// general 3x3 matrix (which can include Shear once the object's local axes are not aligned
-        /// with the radial direction) into Unity's simple TRS; that decomposition is not attempted
-        /// here and is left as a documented, open refinement (ScaleSpace_Plan Section E).
-        /// Composing pure rotation with uniform Scale, as <see cref="ScaleSpace.ScaleTransform"/>
-        /// already does at every level, cannot itself introduce Shear or non-uniform Scale, so this
-        /// approximation is exact except for the deliberately-omitted radial/tangential Jacobian
-        /// asymmetry.
-        /// </para>
-        /// </summary>
-        /// <param name="worldPosition">The logical world position.</param>
-        /// <param name="worldRotation">The logical world rotation; normalized before use.</param>
-        /// <param name="worldScale">The logical world uniform scale.</param>
-        /// <param name="canonicalViewScale">The positive finite radial scale (S) for the canonical mapping.</param>
-        /// <param name="canonicalPosition">The computed Canonical Unity position, or zero on failure.</param>
-        /// <param name="canonicalRotation">The computed Canonical Unity rotation (equal to the normalized worldRotation), or identity on failure.</param>
-        /// <param name="canonicalScale">The computed Canonical Unity uniform scale, or zero on failure.</param>
-        /// <returns><see langword="true"/> when every input and output is finite.</returns>
-        public static bool TryComputeCanonicalUnityTransform(
-            double3 worldPosition,
-            quaternion worldRotation,
-            double worldScale,
-            double canonicalViewScale,
-            out double3 canonicalPosition,
-            out quaternion canonicalRotation,
-            out double canonicalScale)
-        {
-            canonicalPosition = double3.zero;
-            canonicalRotation = quaternion.identity;
-            canonicalScale = 0.0;
-
-            if (!IsFinite(worldPosition) ||
-                !IsFinite(worldScale) || worldScale <= 0.0 ||
-                !IsFinite(canonicalViewScale) || canonicalViewScale <= 0.0 ||
-                !TryGetInverseNormalizedQuaternion(worldRotation, out double4 inverseNormalizedRotation))
-            {
-                return false;
-            }
-
-            if (!TryGetScaledMagnitude(worldPosition, out double maximumComponent, out double scaledMagnitude))
-            {
-                return false;
-            }
-
-            double tangentialScaleFactor;
-            if (maximumComponent == 0.0)
-            {
-                canonicalPosition = double3.zero;
-                // d→0でのMapDistance(d)/dの解析的極限。S*log2(1+d/S)/d → 1/ln2 (d→0)。
-                tangentialScaleFactor = InverseNaturalLogOfTwo;
-            }
-            else
-            {
-                if (!TryMapRadialLogarithmic(worldPosition, canonicalViewScale, out double3 mapped))
-                {
-                    return false;
-                }
-
-                double d = maximumComponent * scaledMagnitude;
-                double mappedDistance = Math.Sqrt((mapped.x * mapped.x) + (mapped.y * mapped.y) + (mapped.z * mapped.z));
-                tangentialScaleFactor = mappedDistance / d;
-                canonicalPosition = mapped;
-            }
-
-            if (!IsFinite(tangentialScaleFactor) || tangentialScaleFactor <= 0.0)
-            {
-                return false;
-            }
-
-            double candidateScale = worldScale * tangentialScaleFactor;
-            if (!IsFinite(candidateScale) || candidateScale <= 0.0)
-            {
-                return false;
-            }
-
-            // 前方（非反転）の正規化回転を、既存の逆正規化ヘルパーの結果を再反転して得る
-            // （新しい並行の正規化実装を増やさず、既存のテスト済みロジックを再利用するため）。
-            var normalizedRotation = new quaternion(
-                (float)(-inverseNormalizedRotation.x),
-                (float)(-inverseNormalizedRotation.y),
-                (float)(-inverseNormalizedRotation.z),
-                (float)inverseNormalizedRotation.w);
-            if (!IsFinite(normalizedRotation.value))
-            {
-                return false;
-            }
-
-            canonicalRotation = normalizedRotation;
-            canonicalScale = candidateScale;
             return true;
         }
 

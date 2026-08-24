@@ -106,16 +106,6 @@ namespace Omni.Editor.Manager.Hlsl
             _fullscreenMarkers = fullscreenMarkers ?? new string[0];
         }
 
-        /// <summary>キャッシュを捨てます。アセットが変わったときに呼びます。</summary>
-        internal void Invalidate()
-        {
-            _cache.Clear();
-            _inProgress.Clear();
-            Unresolved.Clear();
-            _nodes = 0;
-            _chars = 0;
-        }
-
         /// <summary>1 本の <c>#include</c> が指す先の事実を求めます。</summary>
         internal FileFacts FactsForInclude(string rawPath, string includingFileDir)
         {

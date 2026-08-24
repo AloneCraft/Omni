@@ -294,13 +294,9 @@ namespace Omni.Editor.Overlay
         private static int s_DragSnapshotControl = -1;
 
         // ── 打ち切りの集計（オーバーレイの「なぜ描かれないか」表示用）────────
-        private static int s_DrawnCount;
         private static int s_CandidateCount;
         private static int s_SkippedCount;
         private static bool s_StatsValid;
-
-        /// <summary>直近の SceneGUI で描いた対象数です。</summary>
-        internal static int DrawnCount => s_DrawnCount;
 
         /// <summary>直近の SceneGUI で画面内にあった対象数です。</summary>
         internal static int CandidateCount => s_CandidateCount;
@@ -1861,7 +1857,6 @@ namespace Omni.Editor.Overlay
             // なるようにするためです。
             s_Candidates.Sort(static (a, b) => a.SqrDistance.CompareTo(b.SqrDistance));
 
-            int drawnTargets = 0;
             int drawnVertices = 0;
             s_SkippedCount = 0;
 
@@ -1879,14 +1874,13 @@ namespace Omni.Editor.Overlay
 
                 if (!TryDrawTarget(
                         target, warpCenter, curve, state, connectorColor,
-                        ref linesDrawn, ref drawnTargets, ref drawnVertices))
+                        ref linesDrawn, ref drawnVertices))
                 {
                     s_SkippedCount += s_Candidates.Count - i;
                     break;
                 }
             }
 
-            s_DrawnCount = drawnTargets;
             s_CandidateCount = s_Candidates.Count;
             s_StatsValid = true;
             s_Candidates.Clear();
@@ -2017,7 +2011,6 @@ namespace Omni.Editor.Overlay
             OmniViewState state,
             Color connectorColor,
             ref int linesDrawn,
-            ref int drawnTargets,
             ref int drawnVertices)
         {
             // MaxVerticesPerObject / MaxVerticesPerFrame は**CPU頂点処理の予算**です。
@@ -2063,7 +2056,6 @@ namespace Omni.Editor.Overlay
                 target, state, isSelected, needsVertexData, warpCenter, curve, connectorColor,
                 ref linesDrawn);
 
-            drawnTargets++;
             drawnVertices += localVertices.Length;
             return true;
         }

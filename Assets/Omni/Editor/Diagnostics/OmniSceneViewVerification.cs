@@ -704,14 +704,8 @@ namespace Omni.Editor.Diagnostics
         /// 対象の解決はドライバと同じ<c>TryResolveTrackballTarget</c>を使い、
         /// 検証側で別の基準を作らないようにします。
         /// </remarks>
-        private static bool TryResolveOrbitDistance(out double distance)
-        {
-            distance = 0.0;
-            return TryResolveOrbitSample(out distance, out Vector2 _);
-        }
-
         /// <summary>
-        /// カメラ⇔対象の論理距離と、対象の画面上の位置を同時に観測します。
+        /// カメラ⇔対象の論理距離を観測します。
         /// </summary>
         /// <remarks>
         /// <para>
@@ -734,22 +728,16 @@ namespace Omni.Editor.Diagnostics
         /// 投影行列は前回描画のまま、物理カメラ位置は古いままになります。測定は必ず
         /// <c>Sample</c>で行ってください。
         /// </para>
-        /// <para>
-        /// 画面上の位置はドライバと同じ<c>TryResolveTrackballTarget</c>から取ります。
-        /// オービット中に対象が画面上でどれだけ滑るかを測るためのもので、
-        /// 「論理距離を採るか画面固定を採るか」というトレードオフを数値で比べられるようにします。
-        /// </para>
         /// </remarks>
-        private static bool TryResolveOrbitSample(out double distance, out Vector2 targetGui)
+        private static bool TryResolveOrbitDistance(out double distance)
         {
             distance = 0.0;
-            targetGui = Vector2.zero;
             if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
                     s_SceneView,
                     out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) ||
                 !SceneViewLogicalViewportController.TryResolveTrackballTarget(
                     s_SceneView, in snapshot.LogicalPivot, out LogicalPosition3 target,
-                    out targetGui, out Vector3 _, out TrackballOrbitTargetMode _) ||
+                    out Vector2 _, out Vector3 _, out TrackballOrbitTargetMode _) ||
                 !SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(
                     s_SceneView, out LogicalPosition3 camera) ||
                 !LogicalPosition3.TryDifference(camera, target, out LogicalVector3 relative))
@@ -1512,7 +1500,6 @@ namespace Omni.Editor.Diagnostics
                 relative.X.ToDouble(), relative.Y.ToDouble(), relative.Z.ToDouble()));
         }
 
-        /// <summary>オービット1手ぶんの観測値を記録します。</summary>
         /// <summary>
         /// 表現可否の境界をまたぐ位置でAlt+左ドラッグし、ドラッグ中に経路が変わらないか(I5)を
         /// 検証します。
@@ -1936,7 +1923,6 @@ namespace Omni.Editor.Diagnostics
             callback?.Invoke(succeeded, body);
         }
 
-        /// <summary>原点から指定距離だけ+X方向へ論理カメラを移動します。</summary>
         /// <summary>
         /// 圧縮空間の差分吸収で許容する、期待値からの倍率の幅です。局所倍率は現在位置での
         /// 一次近似なので厳密には一致しません。素朴な逆写像との差は10桁以上あるため、
@@ -1944,6 +1930,7 @@ namespace Omni.Editor.Diagnostics
         /// </summary>
         private const double ObserverDeltaToleranceRatio = 4.0;
 
+        /// <summary>原点から指定距離だけ+X方向へ論理カメラを移動します。</summary>
         private static void MoveTo(double distance)
         {
             SceneViewLogicalViewportController.TryMoveLogicalCamera(

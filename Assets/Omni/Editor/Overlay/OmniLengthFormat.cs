@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Omni.Editor.Overlay
 {
     /// <summary>
-    /// Navigation Scaleの表示文字列と入力文字列を相互変換します。
+    /// 長さの表示文字列と入力文字列を相互変換します。
     /// </summary>
     /// <remarks>
     /// <para>

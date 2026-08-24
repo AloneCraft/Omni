@@ -13,15 +13,6 @@ using UnityEngine.SceneManagement;
 namespace Omni.Editor.Manager
 {
     /// <summary>
-    /// Radial ワープのカメラ非依存な静的データ（<see cref="RadialBakeData"/>）を生成する
-    /// Editor ツールです。運用感は Unity の Lightmap ベイクに準じます
-    /// （明示実行 → ディスクへアセット保存 → シーン/ワープ設定の変更で再ベイクが要る）。
-    /// <para>
-    /// ここでベイクするのはカメラ非依存の静的な材料だけです。ワープ後の座標そのものは
-    /// 保存しません（カメラは毎フレーム動くため、保存してもカメラが動いた瞬間に無効になります）。
-    /// </para>
-    /// </summary>
-    /// <summary>
     /// <see cref="RadialBaker.IsBakeStale"/>が返す陳腐化理由の分類です。
     /// 表示文言（多言語対応）とは切り離し、呼び出し側が文字列内容に依存せず分岐できるようにします。
     /// </summary>
@@ -46,6 +37,15 @@ namespace Omni.Editor.Manager
         MissingRendererReference,
     }
 
+    /// <summary>
+    /// Radial ワープのカメラ非依存な静的データ（<see cref="RadialBakeData"/>）を生成する
+    /// Editor ツールです。運用感は Unity の Lightmap ベイクに準じます
+    /// （明示実行 → ディスクへアセット保存 → シーン/ワープ設定の変更で再ベイクが要る）。
+    /// <para>
+    /// ここでベイクするのはカメラ非依存の静的な材料だけです。ワープ後の座標そのものは
+    /// 保存しません（カメラは毎フレーム動くため、保存してもカメラが動いた瞬間に無効になります）。
+    /// </para>
+    /// </summary>
     public static class RadialBaker
     {
         /// <summary>遠景分類の閾値係数k。MinDistance &gt; k * characteristicScale を FarField とみなします。</summary>

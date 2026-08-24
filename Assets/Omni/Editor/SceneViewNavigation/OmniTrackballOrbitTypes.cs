@@ -9,7 +9,6 @@ namespace Omni.Editor.SceneViewNavigation
         Idle,
         OrbitBegin,
         OrbitDragging,
-        OrbitEnd,
     }
 
     internal enum TrackballOrbitTargetMode
@@ -33,7 +32,6 @@ namespace Omni.Editor.SceneViewNavigation
         internal readonly float TargetScreenErrorPixels;
         internal readonly TrackballOrbitTargetMode TargetMode;
         internal readonly float PivotDistance;
-        internal readonly bool HasValue;
 
         internal TrackballOrbitDiagnostics(
             TrackballOrbitPhase phase,
@@ -48,8 +46,7 @@ namespace Omni.Editor.SceneViewNavigation
             Vector2 currentTargetGuiPosition,
             float targetScreenErrorPixels,
             TrackballOrbitTargetMode targetMode,
-            float pivotDistance,
-            bool hasValue)
+            float pivotDistance)
         {
             Phase = phase;
             StartVector = startVector;
@@ -64,7 +61,6 @@ namespace Omni.Editor.SceneViewNavigation
             TargetScreenErrorPixels = targetScreenErrorPixels;
             TargetMode = targetMode;
             PivotDistance = pivotDistance;
-            HasValue = hasValue;
         }
     }
 }

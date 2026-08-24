@@ -5,11 +5,11 @@ namespace Omni
 {
     /// <summary>
     /// 同じGameObjectの<see cref="LogicalTransform"/>の論理値（正本）を直接見て
-    /// Float Originを自動リベースします。<see cref="LogicalFloatMove"/>のような
-    /// Logical系のツールでこのオブジェクト自身を動かしたい場合に使います。
+    /// Float Originを自動リベースします。論理座標を直接操作するツールで
+    /// このオブジェクト自身を動かしたい場合に使います。
     /// <para>
     /// <see cref="LogicalTransform"/>が書く<c>transform.position</c>を経由せず、
-    /// <see cref="LogicalTransform.TryGetWorldLogical"/>で論理値をそのまま読むため、
+    /// <see cref="LogicalTransform.TryGetWorldLogicalTrs"/>で論理値をそのまま読むため、
     /// 「自分が書いた結果を読み返してOriginを動かす」循環が起きません
     /// （<see cref="FloatOriginFocus"/>との違いはこの1点だけです）。
     /// </para>

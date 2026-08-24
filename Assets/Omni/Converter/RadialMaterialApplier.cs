@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using Omni;
 using Omni.Localization;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -19,10 +18,6 @@ namespace Omni.Converter
     public static class RadialMaterialApplier
     {
 
-        // 差し替え前のオリジナルマテリアルを記録（Undo 用）
-        private static readonly Dictionary<Object, Material[]> s_OriginalRenderers = new();
-        private static readonly Dictionary<Terrain, Material> s_OriginalTerrains = new();
-
         /// <summary>
         /// 現在アクティブなシーンの全 Renderer と Terrain のマテリアルを
         /// Omni 変換版に差し替えます。
@@ -30,9 +25,6 @@ namespace Omni.Converter
         /// <returns>差し替えた Renderer 数と Terrain 数。</returns>
         public static (int renderers, int terrains) ApplyToScene()
         {
-            s_OriginalRenderers.Clear();
-            s_OriginalTerrains.Clear();
-
             int rendererCount = 0;
             int terrainCount = 0;
 
@@ -81,7 +73,6 @@ namespace Omni.Converter
 
                 if (hasChange)
                 {
-                    s_OriginalRenderers[r] = (Material[])originals.Clone();
                     Undo.RecordObject(r, "Apply Radial Materials");
                     r.sharedMaterials = replacements;
                     EditorUtility.SetDirty(r);
@@ -103,7 +94,6 @@ namespace Omni.Converter
                 Material radial = ResolveRadialMaterial(orig);
                 if (radial != null && radial != orig)
                 {
-                    s_OriginalTerrains[t] = orig;
                     Undo.RecordObject(t, "Apply Radial Terrain Material");
                     t.materialTemplate = radial;
                     EditorUtility.SetDirty(t);
@@ -135,59 +125,6 @@ namespace Omni.Converter
             }
 
             return (rendererCount, terrainCount);
-        }
-
-        /// <summary>
-        /// 最後に <see cref="ApplyToScene"/> で差し替えたマテリアルを元に戻します。
-        /// </summary>
-        /// <summary>
-        /// <b>非推奨。</b><see cref="ForceRevert"/> を使ってください。
-        /// <para>
-        /// 旧実装はメモリ上の static キャッシュだけを根拠にしており、ドメインリロード後は
-        /// 「何もせずに成功したふりをする」動作でした。呼び出し元が黙って半分だけ戻った
-        /// シーンを保存してしまうため、確実な経路へ委譲します。
-        /// </para>
-        /// </summary>
-        [Obsolete("Use ForceRevert() instead. This one depends on a static cache and " +
-                  "cannot restore anything after a domain reload.", error: false)]
-        public static void RevertFromCache()
-        {
-            // Renderer
-            foreach (KeyValuePair<Object, Material[]> kv in s_OriginalRenderers)
-            {
-                Renderer r = kv.Key as Renderer;
-                if (r != null)
-                {
-                    Undo.RecordObject(r, "Revert Radial Materials");
-                    r.sharedMaterials = kv.Value;
-                    EditorUtility.SetDirty(r);
-                }
-            }
-
-            // Terrain
-            foreach (KeyValuePair<Terrain, Material> kv in s_OriginalTerrains)
-            {
-                Terrain t = kv.Key;
-                if (t != null)
-                {
-                    Undo.RecordObject(t, "Revert Radial Terrain Material");
-                    t.materialTemplate = kv.Value;
-                    EditorUtility.SetDirty(t);
-                }
-            }
-
-            Undo.IncrementCurrentGroup();
-
-            // 戻す側も収集をやり直させます（理由は ApplyToScene 側のコメント参照）。
-            // 適用側だけ立てると、Radial→素へ戻したのに Radial として分類されたままになります。
-            Omni.RadialGlobalRenderSystem.MarkDirty();
-
-            Debug.Log(OmniL10n.Tr(
-                "[RadialApplier] Reverted: Renderer {0}, Terrain {1}",
-                s_OriginalRenderers.Count, s_OriginalTerrains.Count));
-
-            s_OriginalRenderers.Clear();
-            s_OriginalTerrains.Clear();
         }
 
         /// <summary>
@@ -356,70 +293,6 @@ namespace Omni.Converter
 
         // ── Menu Items ──────────────────────────────────────────
 
-        [MenuItem("Tools/Omni/Converter/Scan Scene Materials (Temporary)")]
-        private static void MenuScan()
-        {
-            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
-            string folder = $"Assets/Scenes/{scene.name}";
-            var materials = RadialMaterialConverter.ScanMaterials(folder);
-            string report = RadialMaterialConverter.GenerateReport(materials);
-            Debug.Log(report);
-            EditorUtility.DisplayDialog("Radial Scan", report, "OK");
-        }
-
-        [MenuItem("Tools/Omni/Converter/Convert All Materials (Temporary)")]
-        private static void MenuConvertAll()
-        {
-            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
-            string folder = $"Assets/Scenes/{scene.name}";
-
-            // 1. ShaderGraph を先に変換
-            List<string> sgPaths = RadialMaterialConverter.ScanShaderGraphs(folder);
-            int sgConverted = 0;
-            for (int i = 0; i < sgPaths.Count; i++)
-            {
-                string result = RadialMaterialConverter.ConvertShaderGraph(sgPaths[i]);
-                if (result != null) sgConverted++;
-            }
-
-            // 2. マテリアルを変換
-            var materials = RadialMaterialConverter.ScanMaterials(folder);
-            int matConverted = 0;
-            for (int i = 0; i < materials.Count; i++)
-            {
-                Material result = RadialMaterialConverter.ConvertMaterial(materials[i]);
-                if (result != null) matConverted++;
-            }
-
-            RadialMaterialConverter.SaveGuidManifest();
-            AssetDatabase.Refresh();
-            EditorUtility.DisplayDialog(
-                "Convert Complete",
-                OmniL10n.Tr(
-                    "ShaderGraph: {0}/{1} converted\n" +
-                    "Material:   {2}/{3} converted\n\n" +
-                    "→ Next, apply to the scene via Tools > Omni > Converter > Apply Radial to Scene.",
-                    sgConverted, sgPaths.Count, matConverted, materials.Count),
-                "OK");
-        }
-
-        [MenuItem("Tools/Omni/Converter/Apply Radial to Scene (Temporary)")]
-        private static void MenuApplyToScene()
-        {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-            {
-                return;
-            }
-
-            (int r, int t) = ApplyToScene();
-            EnsureRadialCameraOnMain();
-
-            EditorUtility.DisplayDialog(
-                "Apply Complete",
-                OmniL10n.Tr("Renderer: {0}\nTerrain: {1}\n\nConfirmed RadialCamera is present on MainCamera.", r, t),
-                "OK");
-        }
-
         /// <summary>
         /// UI の状態に一切依存しない復元コマンドです。
         /// <para>
@@ -468,14 +341,6 @@ namespace Omni.Converter
                 Debug.Log("[RadialRevert] " + message);
 
             EditorUtility.DisplayDialog(OmniL10n.Tr("Restore Original Materials"), message, "OK");
-        }
-
-        [MenuItem("Tools/Omni/Converter/Validate Scene (Temporary)")]
-        private static void MenuValidate()
-        {
-            string report = Validate();
-            Debug.Log(report);
-            EditorUtility.DisplayDialog("Radial Validation", report, "OK");
         }
     }
 }

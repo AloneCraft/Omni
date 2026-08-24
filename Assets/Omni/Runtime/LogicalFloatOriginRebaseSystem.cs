@@ -27,8 +27,10 @@ namespace Omni
     /// <item>
     /// <term><see cref="LogicalTransform"/></term>
     /// <description>
-    /// 固定小数点の論理値が正本なので、シフトではなく<b>再導出</b>します
-    /// （<c>SyncUnityTransform</c> が <c>論理値 - Origin</c> を書きます）。
+    /// 固定小数点の論理値が正本なので、ここでは<b>何もしません</b>。その Unity Transform は
+    /// Origin非依存のfloat実座標スナップショット（<c>SyncUnityTransform</c>が書くのは
+    /// <b>ローカル</b>論理値そのもので、Origin減算は行いません）で、Runtime描画は
+    /// Logical/RadialTransformを直接使うため、Origin変更で同期し直す必要がありません。
     /// </description>
     /// </item>
     /// </list>
@@ -85,9 +87,10 @@ namespace Omni
         /// <see cref="LogicalFloatOrigin.Origin"/>、それ以外（通常のEdit Mode）は
         /// <see cref="double3.zero"/> を返します。
         /// <para>
-        /// <see cref="LogicalTransform.SyncUnityTransform"/> が書き込むUnity座標と、それを読む
-        /// 全ての箇所（GPUワープ中心の解決等）が同じ値を参照するための単一の真実の情報源です。
-        /// 以前はこの三項式が呼び出し側ごとに個別に書かれており（<c>LogicalTransform.RenderOrigin</c>
+        /// このガードを読む必要がある全ての箇所（GPUワープ中心の解決等）が同じ値を参照するための
+        /// 単一の真実の情報源です。<see cref="LogicalTransform.SyncUnityTransform"/>が書く
+        /// Unity座標はローカル論理値そのもの（Origin減算なし）なので、こちらは読みません。
+        /// 以前はこの三項式が呼び出し側ごとに個別に書かれており（旧<c>LogicalTransform.RenderOrigin</c>
         /// と <c>RadialGlobalRenderSystem.ResolveWarpCenterHiLo</c>）、後者がガードを持たないまま
         /// 無条件で <see cref="LogicalFloatOrigin.Origin"/> を減算していたため、Edit Modeで
         /// <c>Origin</c> が非ゼロのまま残っている間、Wireframe表示（<c>transform.position</c>を
@@ -324,8 +327,8 @@ namespace Omni
         /// <summary>
         /// このルートを Float Origin のシフト対象にすべきかを判定します。
         /// <para>
-        /// 純粋関数として切り出しているのは、Play Mode に入らずに
-        /// 除外規則そのものを単体テストできるようにするためです。
+        /// Play Mode の副作用（実際のシフト実行）から除外規則そのものを切り離すため、
+        /// 純粋関数として独立させています。
         /// </para>
         /// </summary>
         /// <param name="root">判定するシーンルートの GameObject。</param>

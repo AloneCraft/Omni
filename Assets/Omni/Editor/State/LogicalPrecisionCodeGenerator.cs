@@ -114,7 +114,8 @@ namespace Omni.Core
                 structName: "LogicalIntRaw",
                 limbPrefix: "Limb",
                 limbCount: limbCount,
-                totalBits: totalBits);
+                totalBits: totalBits,
+                includeCopyTo: true);
 
             builder.Append('\n');
 
@@ -123,7 +124,10 @@ namespace Omni.Core
                 structName: "LogicalWideInt",
                 limbPrefix: "WLimb",
                 limbCount: wideLimbCount,
-                totalBits: totalBits * 2);
+                totalBits: totalBits * 2,
+                // LogicalWideIntのCopyToは呼び出し元ゼロ（LogicalIntRaw版だけがLogicalWideInt.cs内の
+                // FromSignedProductからmagnitudeLeft/magnitudeRight.CopyToとして呼ばれる）。
+                includeCopyTo: false);
 
             builder.Append(@"}
 ");
@@ -131,7 +135,8 @@ namespace Omni.Core
         }
 
         private static void AppendStruct(
-            StringBuilder builder, string structName, string limbPrefix, int limbCount, int totalBits)
+            StringBuilder builder, string structName, string limbPrefix, int limbCount, int totalBits,
+            bool includeCopyTo)
         {
             builder.Append("    public readonly partial struct ").Append(structName).Append(@"
     {
@@ -189,19 +194,26 @@ namespace Omni.Core
             builder.Append(@"                default: return 0UL;
             }
         }
+");
 
+            if (includeCopyTo)
+            {
+                builder.Append(@"
         /// <summary>下位limbから順にスパンへ書き出します。</summary>
         public void CopyTo(Span<ulong> destination)
         {
 ");
-            for (int i = 0; i < limbCount; i++)
-            {
-                builder.Append("            destination[").Append(i).Append("] = ")
-                    .Append(limbPrefix).Append(i).Append(";\n");
+                for (int i = 0; i < limbCount; i++)
+                {
+                    builder.Append("            destination[").Append(i).Append("] = ")
+                        .Append(limbPrefix).Append(i).Append(";\n");
+                }
+
+                builder.Append(@"        }
+");
             }
 
-            builder.Append(@"        }
-
+            builder.Append(@"
         /// <inheritdoc/>
         public bool Equals(").Append(structName).Append(@" other)
         {

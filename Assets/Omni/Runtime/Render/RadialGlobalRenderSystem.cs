@@ -33,10 +33,6 @@ namespace Omni
     /// </summary>
     public static class RadialGlobalRenderSystem
     {
-        // 旧: 収集の完全名一致キー。現在は IsRadialMaterial のタグ/プロパティ判定へ移行済み。
-        // s_RadialShader の Shader.Find フォールバック用に名前は残す。
-        private const string RadialShaderName = "ScaleSpace/RadialGlobal";
-
         // SubShader タグ名。手書き Radial フォークが "ScaleSpaceRadial"="True" を付けて自己申告する。
         private const string RadialTag = "ScaleSpaceRadial";
 
@@ -187,7 +183,6 @@ namespace Omni
         // SRP Batcher / GPU Instancing のバッチ判定（Material インスタンス単位）を
         // 必要以上に分断してしまう。
         private static readonly Dictionary<Material, Material> s_RuntimeMaterialInstanceCache = new();
-        private static Shader s_RadialShader;
         private static MaterialPropertyBlock s_Block;
         private static bool s_Subscribed;
         private static bool s_Dirty = true;
@@ -722,11 +717,6 @@ namespace Omni
             // 剛体アンカー指定も同じ理由で掃除します。ラベルは球を再生成するたびに
             // 作り直されるため、放置すると Count を変えるたびに集合が無制限に増えます。
             s_RigidAnchor.RemoveWhere(static r => r == null);
-
-            if (s_RadialShader == null)
-            {
-                s_RadialShader = Shader.Find(RadialShaderName);
-            }
 
             Renderer[] renderers =
                 UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
@@ -1846,21 +1836,6 @@ namespace Omni
         }
 
         /// <summary>
-        /// UnityのRendererソートで距離計算がオーバーフローする巨大Transformだけ、
-        /// 描画中カメラを中心とした有限な代理Boundsへ切り替えます。
-        /// </summary>
-        /// <remarks>
-        /// 頂点位置はMaterialPropertyBlockのRadialTransformからGPUへ渡すため、
-        /// このBoundsはCPUカリングとソートだけに使われ、球本体の論理位置・大きさは変えません。
-        /// </remarks>
-        private static void ApplyCameraScopedSortBounds(
-            Camera camera,in RadialWarpSource source,
-            in SceneViewLogicalRenderContext logicalContext,Renderer renderer)
-        {
-            // 元Renderer.boundsは上書きしません。有限描画プロキシがCullingを担当します。
-        }
-
-        /// <summary>
         /// 巨大な論理Renderer用に、Unityネイティブのソート距離が有限となる代理Boundsを作ります。
         /// 通常のfloat安全域に収まるRendererではfalseを返し、標準Boundsを維持します。
         /// </summary>
@@ -1915,25 +1890,6 @@ namespace Omni
                 safeCenter,Vector3.one*(MaxFarClipPlane*2.0f));
             return IsFinite(safeBounds.center)&&IsFinite(safeBounds.extents)&&
                 float.IsFinite(safeBounds.extents.sqrMagnitude);
-        }
-
-        private static bool TryGetLocalMeshBounds(Renderer renderer,out Bounds localBounds)
-        {
-            localBounds=default;
-            if (renderer is MeshRenderer&&renderer.TryGetComponent(out MeshFilter filter)&&
-                filter.sharedMesh!=null)
-            {
-                localBounds=filter.sharedMesh.bounds;
-                return true;
-            }
-
-            if (renderer is SkinnedMeshRenderer skinned&&skinned.sharedMesh!=null)
-            {
-                localBounds=skinned.sharedMesh.bounds;
-                return true;
-            }
-
-            return false;
         }
 
         private static void RestoreCameraScopedBounds()
@@ -2412,16 +2368,6 @@ namespace Omni
             Shader.SetGlobalFloat(s_LinearR, parameters.LinearRadius);
             Shader.SetGlobalVector(s_PrevPosId, parameters.PrevCameraPos);
             Shader.SetGlobalFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
-
-            // RadialInject.hlslのplain global経路にも、同じカメラ値を公開する。
-
-            // 旧ラッパー互換: 専用名を読むShaderGraphにも同じ値を公開する。
-
-
-
-
-
-
         }
 
         // OmniCullingDebugへ渡すカリング行列の出所です。Omni Debug Overlayがそのまま表示します。
@@ -2736,7 +2682,7 @@ namespace Omni
         /// <c>ApplyWorldToCameraOverride</c>が<c>camera.worldToCameraMatrix</c>を
         /// ワープ後の目の位置へ上書きするため、そのまま読むと<see cref="TryResolveLogicalSceneViewCullingOffset"/>
         /// が前提とする「頂点=camPos（物理Transform）」という式と食い違い、錐台の頂点が
-        /// ズレます。カメラ追従Bounds（<see cref="LogicalRenderProxyRegistry.SynchronizeCullingBounds"/>）
+        /// ズレます。カメラ追従Bounds（<c>LogicalRenderProxyRegistry.SynchronizeCullingBounds</c>）
         /// はこのズレ分を見込んでいないため、視点をわずかに回すだけで対象が一斉に消えます
         /// （実機で確認済み、以前の「0.5度の回転で12個の球が同時に消える」不具合と同一原因）。
         /// </remarks>
@@ -2762,7 +2708,8 @@ namespace Omni
         /// いない場合と厳密に等しいworldToCamera行列を明示的に組み立てます。
         /// </summary>
         /// <remarks>
-        /// <see cref="BuildTrueWorldToCameraMatrix"/>と同じ式（Matrix4x4.Scale(1,1,-1) *
+        /// 境界キューブ修正の<c>BuildTrueWorldToCameraMatrix</c>（別アセンブリ）と同じ式
+        /// （Matrix4x4.Scale(1,1,-1) *
         /// Matrix4x4.TRS(位置,回転,1).inverse、<see cref="RadialObserverCulling.BuildBoxCullingMatrix"/>と
         /// 同一）ですが、こちらは常に<c>camera.transform.position</c>（物理、上書きの影響を
         /// 受けない）を使います。カリング判定のように「上書き前提が崩れると困る」箇所専用です。

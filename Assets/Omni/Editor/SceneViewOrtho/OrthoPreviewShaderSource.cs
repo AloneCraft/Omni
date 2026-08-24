@@ -18,9 +18,6 @@ namespace Omni.Editor.SceneViewOrtho
     /// </summary>
     internal static class OrthoPreviewShaderSource
     {
-        /// <summary>生成されるShaderの名前（<c>Shader.Find</c>では検索しない。動的生成のみ）。</summary>
-        internal const string ShaderName = "Hidden/Omni/OrthoScenePreview";
-
         internal const string Source = @"
 Shader ""Hidden/Omni/OrthoScenePreview""
 {

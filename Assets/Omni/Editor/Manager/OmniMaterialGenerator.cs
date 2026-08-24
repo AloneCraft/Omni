@@ -26,15 +26,6 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 指定パスの ShaderGraph から Omni 版を生成します。
-        /// </summary>
-        /// <returns>生成されたアセットパス。失敗時は null。</returns>
-        public static string GenerateShaderGraph(string shaderGraphPath)
-        {
-            return OmniShaderGenerator.Generate(shaderGraphPath);
-        }
-
-        /// <summary>
         /// 既に Omni 版が存在するかどうかを返します。
         /// </summary>
         public static bool Exists(Material source)

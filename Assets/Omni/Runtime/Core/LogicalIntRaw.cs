@@ -157,44 +157,6 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 算術右シフト（符号保持）を行います。shiftAmountは負値なら無変換、
-        /// <see cref="LogicalPrecision.TotalBits"/>以上なら符号で埋め尽くした値
-        /// （0または全ビット1）を返します。
-        /// </summary>
-        /// <param name="value">シフトする値。</param>
-        /// <param name="shiftAmount">シフトするビット数。</param>
-        /// <returns>シフト後の値。</returns>
-        public static LogicalIntRaw ShiftRightArithmetic(in LogicalIntRaw value, int shiftAmount)
-        {
-            if (shiftAmount <= 0)
-            {
-                return value;
-            }
-
-            ulong fill = value.IsNegative ? ulong.MaxValue : 0UL;
-            Span<ulong> shifted = stackalloc ulong[LogicalPrecision.LimbCount];
-
-            if (shiftAmount >= LogicalPrecision.TotalBits)
-            {
-                shifted.Fill(fill);
-                return new LogicalIntRaw(shifted);
-            }
-
-            int limbShift = shiftAmount / 64;
-            int bitShift = shiftAmount % 64;
-
-            for (int i = 0; i < LogicalPrecision.LimbCount; i++)
-            {
-                // 上位側からはみ出した位置は符号ビットで埋める（算術シフトの定義）。
-                ulong low = LimbOrFill(value, i + limbShift, fill);
-                ulong high = LimbOrFill(value, i + limbShift + 1, fill);
-                shifted[i] = bitShift == 0 ? low : (low >> bitShift) | (high << (64 - bitShift));
-            }
-
-            return new LogicalIntRaw(shifted);
-        }
-
-        /// <summary>
         /// 生のビットパターンに対して2の補数の符号反転（全ビット反転+1）を
         /// mod 2^<see cref="LogicalPrecision.TotalBits"/>で行います。
         /// MinValueに対しては自己反転（同じビットパターンに戻る）となり、これは
@@ -262,18 +224,6 @@ namespace Omni.Core
         /// <summary>2つの値が異なる場合はtrueです。</summary>
         public static bool operator !=(LogicalIntRaw left, LogicalIntRaw right) => !left.Equals(right);
 
-        /// <summary>左辺が小さい場合はtrueです。</summary>
-        public static bool operator <(LogicalIntRaw left, LogicalIntRaw right) => left.CompareTo(right) < 0;
-
-        /// <summary>左辺が大きい場合はtrueです。</summary>
-        public static bool operator >(LogicalIntRaw left, LogicalIntRaw right) => left.CompareTo(right) > 0;
-
-        /// <summary>左辺が同じか小さい場合はtrueです。</summary>
-        public static bool operator <=(LogicalIntRaw left, LogicalIntRaw right) => left.CompareTo(right) <= 0;
-
-        /// <summary>左辺が同じか大きい場合はtrueです。</summary>
-        public static bool operator >=(LogicalIntRaw left, LogicalIntRaw right) => left.CompareTo(right) >= 0;
-
         /// <summary>
         /// left + right + carryIn を destination へ書き込みます（結果は mod 2^TotalBits）。
         /// </summary>
@@ -285,15 +235,6 @@ namespace Omni.Core
             {
                 destination[i] = AddWithCarry(left.GetLimb(i), right.GetLimb(i), carry, out carry);
             }
-        }
-
-        /// <summary>
-        /// 範囲内なら該当limb、範囲外なら<paramref name="fill"/>を返します。
-        /// 算術シフトで上位側の「無限に続く符号ビット」を表現するために使います。
-        /// </summary>
-        private static ulong LimbOrFill(in LogicalIntRaw value, int index, ulong fill)
-        {
-            return index < LogicalPrecision.LimbCount ? value.GetLimb(index) : fill;
         }
 
         private static LogicalIntRaw BuildOne()

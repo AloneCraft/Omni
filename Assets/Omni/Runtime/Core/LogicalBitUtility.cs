@@ -105,7 +105,7 @@ namespace Omni.Core
 
         /// <summary>
         /// 指定したビット位置のみが立った正のべき乗2を<see cref="LogicalIntRaw"/>として構築します。
-        /// 有効範囲は 0 ? <see cref="LogicalPrecision.TotalBits"/>-2 です
+        /// 有効範囲は 0 〜 <see cref="LogicalPrecision.TotalBits"/>-2 です
         /// （最上位ビットは符号ビットのため除外）。
         /// </summary>
         public static bool TryBuildPositivePowerOfTwoRaw(int bitPosition, out LogicalIntRaw result)
@@ -154,7 +154,7 @@ namespace Omni.Core
         /// <summary>
         /// 2^exponentをdoubleのIEEE754ビットパターンを直接構築して厳密に計算します
         /// （Math.Powは超越関数近似のため整数べき乗2でもビット単位で厳密とは限りません）。
-        /// exponentはdoubleの正規化数の指数範囲（-1022?1023）に収まる前提で、
+        /// exponentはdoubleの正規化数の指数範囲（-1022〜1023）に収まる前提で、
         /// <see cref="LogicalPrecision.TotalBits"/>が1024を超えない限りこの条件は満たされます。
         /// </summary>
         public static double PowerOfTwo(int exponent)
@@ -167,7 +167,7 @@ namespace Omni.Core
 
         /// <summary>
         /// 符号なし絶対値の最上位セットビット位置
-        /// （0 ? <see cref="LogicalPrecision.TotalBits"/>-1）を返します。
+        /// （0 〜 <see cref="LogicalPrecision.TotalBits"/>-1）を返します。
         /// magnitudeがゼロの場合は0を返します。
         /// </summary>
         public static int HighestSetBitPosition(in LogicalIntRaw magnitude)

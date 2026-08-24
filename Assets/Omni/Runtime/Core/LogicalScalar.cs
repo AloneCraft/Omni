@@ -6,11 +6,10 @@ namespace Omni.Core
     /// 位置・スケール用の固定小数点数（符号付き2の補数）です。
     /// 総ビット数は<see cref="LogicalPrecision.TotalBits"/>、小数部は
     /// <see cref="LogicalPrecision.FractionalBits"/>で、数値 = SignedRawInteger / 2^FractionalBits、
-    /// 範囲は概ね ±2^<see cref="LogicalPrecision.IntegerBits"/> です
-    /// （既定は 256 ビットの Q127.128 で、範囲 ±1.7e38・分解能 2^-128）。
+    /// 範囲は概ね ±2^<see cref="LogicalPrecision.IntegerBits"/> です。
     /// 構成は Project Settings > Omni で変更できます。Omniの論理Position/Scaleで使う
-    /// 共通Scalar型です（PositionとScaleの意味自体は<see cref="LogicalPosition3"/>と
-    /// <see cref="LogicalFactor3"/>で分離します）。
+    /// 共通Scalar型です（Position用途の意味の分離は<see cref="LogicalPosition3"/>で行い、
+    /// Scaleはこの型を直接3成分（<see cref="LogicalVector3"/>）で使います）。
     /// Silent Wraparound / Silent Clampは行わず、Overflowが起き得る演算はすべてTry APIです。
     /// </summary>
     public readonly struct LogicalScalar : IEquatable<LogicalScalar>, IComparable<LogicalScalar>
@@ -130,7 +129,7 @@ namespace Omni.Core
 
         /// <summary>
         /// 乗算を試みます。LogicalWideIntアキュムレータで厳密な積を計算してから
-        /// 最近接偶数丸めで128ビット右シフトし、表現範囲を超える場合は失敗します。
+        /// 最近接偶数丸めで<see cref="FractionalBits"/>ビット右シフトし、表現範囲を超える場合は失敗します。
         /// </summary>
         public static bool TryMultiply(in LogicalScalar left, in LogicalScalar right, out LogicalScalar result)
         {
@@ -190,7 +189,7 @@ namespace Omni.Core
             }
 
             int highestBit = LogicalBitUtility.HighestSetBitPosition(magnitudeRaw);
-            // magnitude値 ? 2^(highestBit-F)（Rawの小数点位置がbitFであるため。F=FractionalBits）。
+            // magnitude値 ≈ 2^(highestBit-F)（Rawの小数点位置がbitFであるため。F=FractionalBits）。
             // 逆数の概算 y0 = 2^(F-highestBit) をRaw表現で構築する:
             //   y0の値 = 2^(F-highestBit) なので y0.Raw = y0の値 * 2^F = 2^(2F-highestBit)。
             int y0BitPosition = (2 * FractionalBits) - highestBit;
@@ -306,9 +305,79 @@ namespace Omni.Core
         }
 
         /// <summary>
+        /// 平方根を試みます。sqrt(x) = x * rsqrt(x) として<see cref="TryReciprocalSqrt"/>の
+        /// 結果を使います。valueがゼロまたは負の場合は失敗します（sqrt(0)=0を有効値として
+        /// 扱いたい呼び出し元は、この関数を呼ぶ前にIsZeroを検査してください）。
+        /// </summary>
+        public static bool TrySqrt(in LogicalScalar value, out LogicalScalar result)
+        {
+            result = Zero;
+            if (value.IsZero || value.IsNegative || !IsDivisionSupported)
+            {
+                return false;
+            }
+
+            if (!TryReciprocalSqrt(value, out LogicalScalar rsqrt))
+            {
+                return false;
+            }
+
+            return TryMultiply(value, rsqrt, out result);
+        }
+
+        /// <summary>
+        /// 2の冪を掛ける（<paramref name="exponent"/>が負なら割る）ことを試みます。
+        /// 固定小数点の生表現はRaw（整数）と2^FractionalBitsの積なので、2の冪を掛ける操作は
+        /// Rawのビットシフトであり、Math.Powのような超越関数近似を経由しない厳密な操作です
+        /// （2進指数分離の実装で使うためのビルディングブロックです）。
+        /// exponentが正で表現範囲を超える場合は失敗します。exponentが負で結果が分解能
+        /// （2^-FractionalBits）を下回る場合は、非正規化数と同じ方針でゼロへ丸められます。
+        /// </summary>
+        public static bool TryScaleByPowerOfTwo(in LogicalScalar value, int exponent, out LogicalScalar result)
+        {
+            result = Zero;
+            if (value.IsZero)
+            {
+                return true;
+            }
+
+            // value.Rawをmagnitude+符号へ手動で分解してから掛け合わせると、MinValueが
+            // 唯一表現できる自己反転ビットパターン（|Raw|=2^(TotalBits-1)、正のLogicalIntRawとしては
+            // 表現不可）を経由する結果（ちょうどMinValueへ戻る場合）でTryRoundToScaleIntの
+            // オーバーフロー検査に誤って弾かれる（実装時に検出したバグ）。value.Rawをそのまま
+            // FromSignedProductへ渡せば、符号の追跡と難所（MinValueの自己反転）の両方を
+            // 既存のFromSignedProduct/TryRoundToScaleInt自身の符号処理へ委ねられる。
+            LogicalIntRaw shiftedRaw;
+            if (exponent >= 0)
+            {
+                if (!LogicalBitUtility.TryBuildPositivePowerOfTwoRaw(exponent, out LogicalIntRaw powerRaw))
+                {
+                    return false;
+                }
+
+                LogicalWideInt product = LogicalWideInt.FromSignedProduct(value.Raw, powerRaw);
+                if (!LogicalWideInt.TryRoundToScaleInt(product, 0, out shiftedRaw))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                LogicalWideInt wide = LogicalWideInt.FromSignedProduct(value.Raw, LogicalIntRaw.One);
+                if (!LogicalWideInt.TryRoundToScaleInt(wide, -exponent, out shiftedRaw))
+                {
+                    return false;
+                }
+            }
+
+            result = new LogicalScalar(shiftedRaw);
+            return true;
+        }
+
+        /// <summary>
         /// doubleからの変換を試みます。NaN/Infinity、または表現範囲外の値は失敗します。
-        /// 非正規化数（|value| &lt; 2^-1074）はLogicalScalarの分解能(2^-128)より
-        /// はるかに小さいためゼロへ丸められます。
+        /// 非正規化数（|value| &lt; 2^-1074）はLogicalScalarの分解能
+        /// （2^-<see cref="FractionalBits"/>）よりはるかに小さいためゼロへ丸められます。
         /// </summary>
         public static bool TryFromDouble(double value, out LogicalScalar result)
         {
@@ -341,7 +410,7 @@ namespace Omni.Core
             int unbiasedExponent = biasedExponent - 1023;
 
             // value = significand * 2^(unbiasedExponent-52)
-            // raw   = value * 2^128 = significand * 2^(unbiasedExponent-52+128)
+            // raw   = value * 2^FractionalBits = significand * 2^(unbiasedExponent-52+FractionalBits)
             int shift = unbiasedExponent - 52 + FractionalBits;
 
             if (!TryShiftSignificandToRaw(significand, shift, out LogicalIntRaw magnitudeRaw))
@@ -388,7 +457,7 @@ namespace Omni.Core
             LogicalIntRaw magnitude;
             if (Raw.Equals(LogicalIntRaw.MinValue))
             {
-                magnitude = LogicalIntRaw.MinValue; // 自己反転の性質により絶対値2^255相当のビットパターンそのもの
+                magnitude = LogicalIntRaw.MinValue; // 自己反転の性質により絶対値2^(TotalBits-1)相当のビットパターンそのもの
             }
             else if (negative)
             {
@@ -432,18 +501,19 @@ namespace Omni.Core
         /// <summary>
         /// Newton-Raphson反復の回数を小数部ビット数から決めます。
         /// <para>
-        /// <paramref name="countAtDefaultFractionalBits"/> は既定の小数部128ビットでの実績値で、
-        /// そこから線形に伸縮させます。加えて理論下限（F + log2(F) + 余裕）を必ず上回らせます。
-        /// 反復回数を既定設定で変えないのは、収束後の1ULP振動が反復回数の偶奇で
-        /// 現れうるためです（既定設定での結果はビット単位で従来と一致させます）。
+        /// <paramref name="countAtDefaultFractionalBits"/> は基準点となる小数部128ビットでの
+        /// 実績値で、そこから線形に伸縮させます。加えて理論下限（F + log2(F) + 余裕）を
+        /// 必ず上回らせます。この基準点(128)は現在の既定<see cref="FractionalBits"/>（173）とは
+        /// 一致しません——反復回数を基準点で変えないのは、収束後の1ULP振動が反復回数の偶奇で
+        /// 現れうるためです（基準点(128)そのものでの結果はビット単位で従来と一致させます）。
         /// </para>
         /// </summary>
         private static int IterationCount(int countAtDefaultFractionalBits)
         {
-            const int defaultFractionalBits = 128;
+            const int anchorFractionalBits = 128;
 
             int f = Math.Max(FractionalBits, 1);
-            int scaled = (f * countAtDefaultFractionalBits) / defaultFractionalBits;
+            int scaled = (f * countAtDefaultFractionalBits) / anchorFractionalBits;
 
             int log2F = 0;
             while ((1 << (log2F + 1)) <= f)

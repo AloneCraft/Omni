@@ -1,4 +1,4 @@
-　using System;
+using System;
 using Omni.Localization;
 
 namespace Omni.Core
@@ -27,7 +27,7 @@ namespace Omni.Core
 
         /// <summary>
         /// 小数部が少なすぎると分解能が実用に足りないため警告する下限です。
-        /// 2^-32 m ? 0.23 nm で、可視光の波長より細かい程度。
+        /// 2^-32 m ≈ 0.23 nm で、可視光の波長より細かい程度。
         /// </summary>
         public const int RecommendedMinimumFractionalBits = 32;
 

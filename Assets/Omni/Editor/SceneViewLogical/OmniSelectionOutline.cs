@@ -547,8 +547,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             // 頂点配列のキャッシュは OmniMeshDataCache へ集約しています。
-            // 法線はこの用途では使いません。
-            return OmniMeshDataCache.TryGetData(mesh, out vertices, out triangles, out _);
+            return OmniMeshDataCache.TryGetData(mesh, out vertices, out triangles);
         }
 
         private static void WarnOnceAboutVertexLimit(GameObject owner, int vertexCount)

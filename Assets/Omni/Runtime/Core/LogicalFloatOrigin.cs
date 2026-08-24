@@ -361,26 +361,6 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// Origin を <see cref="double3.zero"/> にリセットします。
-        /// 全 Unity Transform 位置が論理値と一致する状態に戻ります。
-        /// </summary>
-        public static void Reset()
-        {
-            SetOrigin(double3.zero);
-        }
-
-        /// <summary>
-        /// OriginChanged イベントを発火せずに Origin をリセットします。
-        /// シーン読み込み時にカメラ再配置をスキップするために使用します。
-        /// </summary>
-        internal static void ResetSilent()
-        {
-            PreviousOrigin = Origin;
-            Origin = double3.zero;
-            Revision++;
-        }
-
-        /// <summary>
         /// 直前の<see cref="SetOrigin"/>を取り消します。<see cref="OriginChanged"/>のハンドラが
         /// ルートのシフトを拒否した場合に使います。Originだけ動いてシーンルートが動かない状態を
         /// 残すと、論理オブジェクトと素のオブジェクトの間で世界が分裂するため、

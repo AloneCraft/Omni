@@ -5,12 +5,12 @@ using UnityEngine;
 namespace Omni.Editor.Overlay
 {
     /// <summary>
-    /// メッシュの頂点・三角形・法線配列をメッシュ単位でキャッシュします。
+    /// メッシュの頂点・三角形配列をメッシュ単位でキャッシュします。
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>なぜキャッシュが要るのか。</b><see cref="Mesh.vertices"/>・<see cref="Mesh.triangles"/>・
-    /// <see cref="Mesh.normals"/>は呼ぶたびに新しい配列を確保して返します。Repaintのたび、
+    /// <b>なぜキャッシュが要るのか。</b><see cref="Mesh.vertices"/>・<see cref="Mesh.triangles"/>は
+    /// 呼ぶたびに新しい配列を確保して返します。Repaintのたび、
     /// あるいは飛行中の毎フレーム読み直すと、そのままGCの圧力になります。
     /// </para>
     /// <para>
@@ -28,7 +28,7 @@ namespace Omni.Editor.Overlay
     /// </remarks>
     internal static class OmniMeshDataCache
     {
-        private static readonly Dictionary<Mesh,(Vector3[] Vertices,int[] Triangles,Vector3[] Normals)> Entries=new();
+        private static readonly Dictionary<Mesh,(Vector3[] Vertices,int[] Triangles)> Entries=new();
 
         static OmniMeshDataCache()
         {
@@ -42,33 +42,31 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// メッシュの頂点・三角形・法線を返します。取得できないメッシュではfalseを返します。
+        /// メッシュの頂点・三角形を返します。取得できないメッシュではfalseを返します。
         /// </summary>
         /// <remarks>
         /// 返す配列はキャッシュの実体です。<b>呼び出し側で書き換えないでください。</b>
         /// 防御的コピーを返すとキャッシュの意味が無くなるため、あえて共有しています。
         /// </remarks>
         internal static bool TryGetData(
-            Mesh mesh,out Vector3[] vertices,out int[] triangles,out Vector3[] normals)
+            Mesh mesh,out Vector3[] vertices,out int[] triangles)
         {
             vertices=null;
             triangles=null;
-            normals=null;
             if(mesh==null||mesh.vertexCount==0)
             {
                 return false;
             }
 
             if(!Entries.TryGetValue(
-                    mesh,out (Vector3[] Vertices,int[] Triangles,Vector3[] Normals) cached))
+                    mesh,out (Vector3[] Vertices,int[] Triangles) cached))
             {
-                cached=(mesh.vertices,mesh.triangles,mesh.normals);
+                cached=(mesh.vertices,mesh.triangles);
                 Entries[mesh]=cached;
             }
 
             vertices=cached.Vertices;
             triangles=cached.Triangles;
-            normals=cached.Normals;
             return vertices!=null&&triangles!=null&&triangles.Length>=3;
         }
 

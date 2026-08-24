@@ -101,13 +101,6 @@ namespace Omni.Editor.SceneViewOrtho
         {
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
 
-            // 診断用（ScaleView_Plan L-3節）: Ctrl+ホイールが効かない不具合の原因切り分け。
-            // LogWarningなのはConsoleのInfoフィルタがOFFでも見えるようにするため。
-            // 原因確定後にこの行は削除する。
-            Debug.LogWarning(
-                $"[Omni] ScrollWheel enter: OrthoLogGridEnabled={state.OrthoLogGridEnabled}, " +
-                $"control={evt.control}, command={evt.command}, modifiers={evt.modifiers}, delta={evt.delta}");
-
             if (!state.OrthoLogGridEnabled)
             {
                 return;

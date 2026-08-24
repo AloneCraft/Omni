@@ -20,62 +20,6 @@ namespace Omni.Core
         public const double PlanckLength = 1.616255e-35;
 
         /// <summary>
-        /// 要件を満たす構成を導出します。
-        /// </summary>
-        /// <param name="maxDistance">扱いたい最大距離（m）。正の有限値。</param>
-        /// <param name="minResolution">欲しい最小分解能（m）。正の有限値。</param>
-        /// <param name="totalBits">導出された総ビット数。</param>
-        /// <param name="fractionalBits">導出された小数部ビット数。</param>
-        /// <returns>
-        /// 対応している総ビット数の範囲で要件を満たせる場合はtrue。
-        /// 要件が大きすぎて最大幅でも足りない場合はfalse（その場合も最大幅での
-        /// 最善の配分を返すので、どれだけ足りないかを提示できます）。
-        /// </returns>
-        public static bool TryDerive(
-            double maxDistance, double minResolution, out int totalBits, out int fractionalBits)
-        {
-            totalBits = 0;
-            fractionalBits = 0;
-
-            if (!IsUsable(maxDistance) || !IsUsable(minResolution))
-            {
-                return false;
-            }
-
-            int requiredIntegerBits = RequiredIntegerBits(maxDistance);
-            int requiredFractionalBits = RequiredFractionalBits(minResolution);
-
-            // 符号ビットの分を足したものが最低限必要な幅。
-            int requiredTotalBits = 1 + requiredIntegerBits + requiredFractionalBits;
-
-            int[] supported = LogicalPrecisionValidation.SupportedTotalBits;
-            int chosen = supported[supported.Length - 1];
-            bool satisfied = false;
-            for (int i = 0; i < supported.Length; i++)
-            {
-                if (supported[i] >= requiredTotalBits)
-                {
-                    chosen = supported[i];
-                    satisfied = true;
-                    break;
-                }
-            }
-
-            totalBits = chosen;
-
-            // 余ったビットは上下へ均等に配る。端数は整数部（範囲）へ寄せる。
-            // 分解能はすでに要件を満たしているので、余りは扱える広さに回した方が使い勝手がある。
-            int slack = chosen - requiredTotalBits;
-            fractionalBits = satisfied
-                ? requiredFractionalBits + (slack / 2)
-                : chosen - 1 - requiredIntegerBits;
-
-            // 除算の正規化に必要な定数が作れる範囲へ収める。
-            fractionalBits = Math.Max(1, Math.Min(fractionalBits, chosen - 3));
-            return satisfied;
-        }
-
-        /// <summary>
         /// <paramref name="maxDistance"/> を表現するのに必要な整数部ビット数
         /// （2^n が maxDistance 以上になる最小の n）です。
         /// </summary>
@@ -102,26 +46,6 @@ namespace Omni.Core
 
             // m = 2^e * (1+f), 0<=f<1 のとき ceil(-log2(m)) は常に -e になる。
             return Math.Max(-FloorLog2(minResolution), 0);
-        }
-
-        /// <summary>
-        /// <paramref name="integerBits"/> ビットの整数部で表現できる距離の目安（2^integerBits m）です。
-        /// <see cref="RequiredIntegerBits"/> の逆変換で、UI で距離とビット数を相互に
-        /// 入力できるようにするために用意します（ビット欄を編集したら距離欄をこれで更新する）。
-        /// 負の値は 0 として扱います。
-        /// </summary>
-        public static double MetresForIntegerBits(int integerBits)
-        {
-            return LogicalPrecisionValidation.PowerOfTwo(Math.Max(integerBits, 0));
-        }
-
-        /// <summary>
-        /// <paramref name="fractionalBits"/> ビットの小数部で得られる分解能の目安（2^-fractionalBits m）です。
-        /// <see cref="RequiredFractionalBits"/> の逆変換です。負の値は 0 として扱います。
-        /// </summary>
-        public static double MetresForFractionalBits(int fractionalBits)
-        {
-            return LogicalPrecisionValidation.PowerOfTwo(-Math.Max(fractionalBits, 0));
         }
 
         private static bool IsUsable(double value)

@@ -36,7 +36,7 @@ namespace Omni.Editor.SceneViewNavigation
     /// <para>
     /// <b>リフレクションを使う理由と安全策。</b><c>SceneNavigationInput</c>は internal 型ですが
     /// メンバーは public なので到達できます。型が見つからない場合は
-    /// <see cref="IsAvailable"/>がfalseを返すだけで例外を投げません。呼び出し側は
+    /// <see cref="TryGetInputVector"/>がfalseを返すだけで例外を投げません。呼び出し側は
     /// その場合にUnity標準の飛行へ委ねてください。同じ「見つからなければ何もしない」形は
     /// <c>SceneViewLogicalViewportController</c>が<c>AnnotationUtility.showSelectionOutline</c>で
     /// 既に採っています。
@@ -49,28 +49,7 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static bool s_Resolved;
         private static PropertyInfo s_CurrentInputVector;
-        private static PropertyInfo s_Moving;
         private static string s_Diagnostic=OmniL10n.Tr("unresolved");
-
-        /// <summary>Unityの移動入力を読み取れるかどうかです。</summary>
-        internal static bool IsAvailable
-        {
-            get
-            {
-                EnsureResolved();
-                return s_CurrentInputVector!=null;
-            }
-        }
-
-        /// <summary>解決結果の説明です。Overlayや診断ログに出します。</summary>
-        internal static string Diagnostic
-        {
-            get
-            {
-                EnsureResolved();
-                return s_Diagnostic;
-            }
-        }
 
         /// <summary>
         /// 現在の移動入力ベクトルを返します。
@@ -106,33 +85,7 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 // Unity側の実装が変わって例外を投げるようになった場合は、以後読まない。
                 s_CurrentInputVector=null;
-                s_Moving=null;
                 s_Diagnostic=OmniL10n.Tr("Disabled because getting currentInputVector threw an exception");
-            }
-
-            return false;
-        }
-
-        /// <summary>いずれかの移動キーが押されているかどうかです。</summary>
-        internal static bool IsMoving()
-        {
-            EnsureResolved();
-            if(s_Moving==null)
-            {
-                return TryGetInputVector(out Vector3 vector)&&vector.sqrMagnitude>0.0f;
-            }
-
-            try
-            {
-                object value=s_Moving.GetValue(null);
-                if(value is bool moving)
-                {
-                    return moving;
-                }
-            }
-            catch(TargetInvocationException)
-            {
-                s_Moving=null;
             }
 
             return false;
@@ -162,7 +115,6 @@ namespace Omni.Editor.SceneViewNavigation
 
             s_CurrentInputVector=type.GetProperty(
                 "currentInputVector",BindingFlags.Public|BindingFlags.Static);
-            s_Moving=type.GetProperty("moving",BindingFlags.Public|BindingFlags.Static);
             if(s_CurrentInputVector==null||s_CurrentInputVector.PropertyType!=typeof(Vector3))
             {
                 s_CurrentInputVector=null;

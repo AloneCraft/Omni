@@ -3,9 +3,9 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// <see cref="LogicalScalar"/>を3成分持つ共通数学Vectorです。ScaleSpaceの論理
-    /// Position/Scaleの基礎になります（用途の意味自体は<see cref="LogicalPosition3"/>と
-    /// <see cref="LogicalFactor3"/>で分離します）。
+    /// <see cref="LogicalScalar"/>を3成分持つ共通数学Vectorです。Omniの論理
+    /// Position/Scaleの基礎になります（Position用途の意味の分離は<see cref="LogicalPosition3"/>で
+    /// 行い、Scaleはこの型を直接使います）。
     /// </summary>
     public readonly struct LogicalVector3 : IEquatable<LogicalVector3>
     {
@@ -67,17 +67,6 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>成分ごとの積（Scale合成などに使用）を試みます。</summary>
-        public static bool TryMultiplyComponents(in LogicalVector3 left, in LogicalVector3 right, out LogicalVector3 result)
-        {
-            result = Zero;
-            if (!LogicalScalar.TryMultiply(left.X, right.X, out LogicalScalar x)) return false;
-            if (!LogicalScalar.TryMultiply(left.Y, right.Y, out LogicalScalar y)) return false;
-            if (!LogicalScalar.TryMultiply(left.Z, right.Z, out LogicalScalar z)) return false;
-            result = new LogicalVector3(x, y, z);
-            return true;
-        }
-
         /// <summary>スカラー倍を試みます。</summary>
         public static bool TryScale(in LogicalVector3 value, in LogicalScalar scalar, out LogicalVector3 result)
         {
@@ -86,6 +75,81 @@ namespace Omni.Core
             if (!LogicalScalar.TryMultiply(value.Y, scalar, out LogicalScalar y)) return false;
             if (!LogicalScalar.TryMultiply(value.Z, scalar, out LogicalScalar z)) return false;
             result = new LogicalVector3(x, y, z);
+            return true;
+        }
+
+        /// <summary>
+        /// 内積を試みます。3つの積をLogicalWideIntアキュムレータで合成してから
+        /// 一度だけLogicalScalarへ丸めます（個々の積を先に丸めてから合成する誤差の
+        /// 蓄積を避けるため。厳密なGram-Schmidt直交化等に使用）。
+        /// </summary>
+        public static bool TryDot(in LogicalVector3 left, in LogicalVector3 right, out LogicalScalar result)
+        {
+            return TrySumOfThreeProducts(
+                left.X, right.X,
+                left.Y, right.Y,
+                left.Z, right.Z,
+                out result);
+        }
+
+        /// <summary>
+        /// 外積を試みます。各成分は2項の差（積2つ）で、LogicalWideIntアキュムレータで
+        /// 合成してから一度だけLogicalScalarへ丸めます（厳密なGram-Schmidt直交化等に使用）。
+        /// </summary>
+        public static bool TryCross(in LogicalVector3 left, in LogicalVector3 right, out LogicalVector3 result)
+        {
+            result = Zero;
+            if (!TryDifferenceOfProducts(left.Y, right.Z, left.Z, right.Y, out LogicalScalar x)) return false;
+            if (!TryDifferenceOfProducts(left.Z, right.X, left.X, right.Z, out LogicalScalar y)) return false;
+            if (!TryDifferenceOfProducts(left.X, right.Y, left.Y, right.X, out LogicalScalar z)) return false;
+
+            result = new LogicalVector3(x, y, z);
+            return true;
+        }
+
+        /// <summary>(a1*b1 + a2*b2 + a3*b3)をLogicalWideIntで合成してから一度だけ丸めます。</summary>
+        private static bool TrySumOfThreeProducts(
+            in LogicalScalar a1, in LogicalScalar b1,
+            in LogicalScalar a2, in LogicalScalar b2,
+            in LogicalScalar a3, in LogicalScalar b3,
+            out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            LogicalWideInt p1 = LogicalWideInt.FromSignedProduct(a1.Raw, b1.Raw);
+            LogicalWideInt p2 = LogicalWideInt.FromSignedProduct(a2.Raw, b2.Raw);
+            LogicalWideInt p3 = LogicalWideInt.FromSignedProduct(a3.Raw, b3.Raw);
+
+            if (!LogicalWideInt.TryAdd(p1, p2, out LogicalWideInt sum12)) return false;
+            if (!LogicalWideInt.TryAdd(sum12, p3, out LogicalWideInt sum123)) return false;
+
+            if (!LogicalWideInt.TryRoundToScaleInt(sum123, LogicalScalar.FractionalBits, out LogicalIntRaw rounded))
+            {
+                return false;
+            }
+
+            result = new LogicalScalar(rounded);
+            return true;
+        }
+
+        /// <summary>(a1*b1 - a2*b2)をLogicalWideIntで合成してから一度だけ丸めます。</summary>
+        private static bool TryDifferenceOfProducts(
+            in LogicalScalar a1, in LogicalScalar b1, in LogicalScalar a2, in LogicalScalar b2,
+            out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            LogicalWideInt p1 = LogicalWideInt.FromSignedProduct(a1.Raw, b1.Raw);
+            LogicalWideInt p2 = LogicalWideInt.FromSignedProduct(a2.Raw, b2.Raw);
+            if (!LogicalWideInt.TrySubtract(p1, p2, out LogicalWideInt difference))
+            {
+                return false;
+            }
+
+            if (!LogicalWideInt.TryRoundToScaleInt(difference, LogicalScalar.FractionalBits, out LogicalIntRaw rounded))
+            {
+                return false;
+            }
+
+            result = new LogicalScalar(rounded);
             return true;
         }
 

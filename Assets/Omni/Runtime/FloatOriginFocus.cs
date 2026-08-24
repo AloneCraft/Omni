@@ -12,7 +12,7 @@ namespace Omni
     /// <see cref="LogicalTransform"/>とは同居できません。同居すると、
     /// このコンポーネントが読む<c>transform.position</c>自体を<see cref="LogicalTransform"/>が
     /// 書いているという循環（自分が書いた結果を読み返してOriginを動かす）が生じ、破綻します。
-    /// カメラを<see cref="LogicalTransform"/>で（<c>LogicalFloatMove</c>等を使って）動かしたい場合は、
+    /// カメラを<see cref="LogicalTransform"/>の論理値経由で動かしたい場合は、
     /// 代わりに<see cref="LogicalOriginFocus"/>を使ってください。
     /// </para>
     /// </summary>

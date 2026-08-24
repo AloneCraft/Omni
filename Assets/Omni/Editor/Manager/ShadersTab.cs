@@ -443,12 +443,6 @@ namespace Omni.Editor.Manager
         private static bool NeedsGeneration(ShaderStatus s) =>
             s == ShaderStatus.NotGenerated || s == ShaderStatus.Stale;
 
-        private static string KindLabel(ShaderKind k) => k switch
-        {
-            ShaderKind.HandWritten => OmniL10n.Tr("Hand-Written"),
-            ShaderKind.ShaderGraph => "ShaderGraph",
-        };
-
         private void DrawLog()
         {
             if (string.IsNullOrEmpty(m_Log)) return;

@@ -146,43 +146,6 @@ namespace Omni
             return TryEncode(relative,pose.Basis,pose.PrecisionGuaranteed,out result);
         }
 
-        /// <summary>
-        /// 高精度なLogical中心から見た対象の相対中心とobject-to-logical基底を解決します。
-        /// GPU本体とEditor輪郭が同じ座標系を使うための共通経路です。
-        /// </summary>
-        public static bool TryResolveCameraRelative(
-            in LogicalPosition3 logicalCenter,Transform target,out double3 relative,
-            out double3x3 basis,out bool precisionGuaranteed)
-        {
-            relative=double3.zero;
-            basis=double3x3.identity;
-            precisionGuaranteed=false;
-            if (target==null)
-            {
-                return false;
-            }
-
-            if(LogicalRenderPose.TryResolve(target,out LogicalRenderPose pose)&&
-                pose.TryGetRelative(logicalCenter,out relative))
-            {
-                basis=pose.Basis;
-                precisionGuaranteed=pose.PrecisionGuaranteed;
-                return math.all(math.isfinite(relative))&&IsFinite(basis);
-            }
-
-            if (!TryResolveFloatOriginCenter(
-                    target.position,out LogicalPosition3 floatOriginTarget)||
-                !LogicalPosition3.TryDifference(
-                    floatOriginTarget,logicalCenter,out LogicalVector3 exactDifference))
-            {
-                return false;
-            }
-
-            relative=ToDouble(exactDifference);
-            basis=CreateWorldBasis(target);
-            return math.all(math.isfinite(relative))&&IsFinite(basis);
-        }
-
         private readonly struct LogicalAnchor
         {
             internal readonly LogicalPosition3 Position;

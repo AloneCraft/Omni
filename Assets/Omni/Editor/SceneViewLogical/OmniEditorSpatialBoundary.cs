@@ -36,10 +36,7 @@ namespace Omni.Editor.SceneViewLogical
         /// 0だと平面が完全にedge-onになり距離モデルが発散するため、そこだけを防ぎます。
         /// </summary>
         private const double MinimumGridPlaneDistanceInSteps = 0.5;
-        private const float CoarseGridStep = 1000.0f;
-        internal const float AxisLabelStep = 1000.0f;
         private const float AxisLineWidth = 2.0f;
-        private const float GridLineWidth = 1.0f;
         private const float BoundaryLineWidth = 1.0f;
         private const float AxisEndpointRadiusPixels = 5.0f;
         private const int AxisEndpointSegments = 16;
@@ -53,7 +50,6 @@ namespace Omni.Editor.SceneViewLogical
         /// </summary>
         private const float IdentityWarpMode = -1.0f;
 
-        private static readonly float[] GridSteps = { 1.0f, 10.0f, 100.0f, 1000.0f };
         private static readonly List<Renderer> HiddenRenderers = new();
         /// <summary>
         /// 境界キューブの6面を、8隅（bit0=X, bit1=Y, bit2=Zで正側=1）の頂点indexで表します。
@@ -112,7 +108,6 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly int BoundaryDepthVPId = Shader.PropertyToID("_DepthVP");
         private static readonly int BoundaryClipVPId = Shader.PropertyToID("_ClipVP");
         private static readonly Vector3[] BoundaryCornerBuffer = new Vector3[8];
-        private static readonly List<double> RadialGraduationBuffer = new();
         private static readonly List<ScreenOccluder> ScreenOccluders = new();
         private static readonly List<LineInterval> LineIntervals = new();
         private static readonly List<LineInterval> LineIntervalScratch = new();
@@ -1973,41 +1968,6 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// 3D線分をScene Viewの画面座標へ投影します。
-        /// Near/Far Clip Planeによる判定は行わず、カメラ背面だけを安全に除外します。
-        /// </summary>
-        private static bool TryProjectSegmentIgnoringClipPlanes(
-            Camera camera,
-            Rect guiRect,
-            Vector3 worldA,
-            Vector3 worldB,
-            out Vector2 guiA,
-            out Vector2 guiB)
-        {
-            guiA = Vector2.zero;
-            guiB = Vector2.zero;
-            if (camera == null ||
-                !TryClipSegmentToFrontHemisphere(
-                    camera.worldToCameraMatrix, worldA, worldB, out worldA, out worldB))
-            {
-                return false;
-            }
-
-            return TryProjectPointIgnoringClipPlanes(
-                       camera.worldToCameraMatrix,
-                       camera.projectionMatrix,
-                       guiRect,
-                       worldA,
-                       out guiA) &&
-                   TryProjectPointIgnoringClipPlanes(
-                       camera.worldToCameraMatrix,
-                       camera.projectionMatrix,
-                       guiRect,
-                       worldB,
-                       out guiB);
-        }
-
-        /// <summary>
         /// ワールド・ビュー行列と投影行列からGUI座標を求めます。
         /// 同次座標wだけを確認し、Near/Far Clip Planeのz範囲は確認しません。
         /// </summary>
@@ -2194,38 +2154,6 @@ namespace Omni.Editor.SceneViewLogical
             return true;
         }
 
-        private static void DrawMappedLine(
-            SceneView sceneView,
-            in SceneViewLogicalRenderContext context,
-            in RadialSettings curve,
-            bool radial,
-            Vector3 logicalA,
-            Vector3 logicalB,
-            Color color,
-            float width)
-        {
-            if (!radial)
-            {
-                DrawProjectedInfiniteLine(sceneView, logicalA, logicalB, color, width, true);
-                return;
-            }
-
-            if (!TryResolveRadialCameraPosition(
-                    sceneView,null,context,out LogicalPosition3 cameraPosition) ||
-                !TryCreateLogicalPosition(logicalA, out LogicalPosition3 start) ||
-                !TryCreateLogicalPosition(logicalB, out LogicalPosition3 end))
-            {
-                return;
-            }
-
-            DrawRadialLogicalLine(sceneView, cameraPosition, curve, start, end, color, width);
-        }
-
-        private static bool TryCreateLogicalPosition(Vector3 value, out LogicalPosition3 position)
-        {
-            return TryCreateLogicalPosition(new double3(value.x, value.y, value.z), out position);
-        }
-
         private static bool TryCreateLogicalPosition(double3 value, out LogicalPosition3 position)
         {
             position = LogicalPosition3.Zero;
@@ -2305,34 +2233,6 @@ namespace Omni.Editor.SceneViewLogical
         private static void DrawLogicalAxisEndpoint(SceneView sceneView, in LogicalPosition3 cameraPosition, in LogicalPosition3 logical, Color color)
         {
             if (TryProjectLogicalPoint(sceneView, cameraPosition, logical, out Vector2 gui, out float depth)) DrawHollowCircle(gui, depth, color);
-        }
-        private static void DrawRadialLogicalLine(
-            SceneView sceneView,
-            in LogicalPosition3 cameraPosition,
-            in RadialSettings curve,
-            in LogicalPosition3 start,
-            in LogicalPosition3 end,
-            Color color,
-            float width)
-        {
-            if (!TryMapLogicalPoint(start, cameraPosition, sceneView.camera.transform.position, curve, out Vector3 mappedStart) ||
-                !TryMapLogicalPoint(end, cameraPosition, sceneView.camera.transform.position, curve, out Vector3 mappedEnd))
-            {
-                return;
-            }
-
-            DrawProjectedInfiniteLine(sceneView, mappedStart, mappedEnd, color, width, true);
-        }
-
-        private static void DrawRadialLabel(
-            SceneView sceneView,
-            in LogicalPosition3 cameraPosition,
-            in RadialSettings curve,
-            in LogicalPosition3 logicalPoint,
-            string text,
-            Color color)
-        {
-            DrawProjectedLogicalLabel(sceneView, cameraPosition, curve, logicalPoint, text, color);
         }
 
         /// <summary>グリッド線の既定色を、線が平行な軸ごとに返します。</summary>
@@ -3087,40 +2987,6 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// Scene Viewの軸・格子用に、ワールド直線を画面端まで伸ばして描画します。
-        /// 有限端点は目盛りと○マーカーにだけ使い、線そのものの可視範囲には使いません。
-        /// </summary>
-        private static void DrawProjectedInfiniteLine(
-            SceneView sceneView,
-            Vector3 worldA,
-            Vector3 worldB,
-            Color color,
-            float width,
-            bool applyOcclusion)
-        {
-            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
-            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
-            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
-            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
-            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
-            if (!TryProjectInfiniteLineIgnoringClipPlanes(
-                    sceneView.camera.worldToCameraMatrix,
-                    sceneView.camera.projectionMatrix,
-                    guiRect,
-                    worldA,
-                    worldB,
-                    out Vector2 guiA,
-                    out Vector2 guiB,
-                    out float depthA,
-                    out float depthB))
-            {
-                return;
-            }
-
-            DrawGuiSegment(guiRect, guiA, guiB, depthA, depthB, color, width, applyOcclusion);
-        }
-
-        /// <summary>
         /// 境界キューブの辺の色を返します。辺が伸びる軸（<paramref name="varyingAxis"/>）
         /// 以外の2軸の面色を加算し、不透明（アルファ1.0）にします。既定の軸色（赤/緑/青）
         /// なら、X方向の辺=緑+青=シアン、Y方向の辺=赤+青=マゼンタ、Z方向の辺=赤+緑=黄、
@@ -3137,60 +3003,6 @@ namespace Omni.Editor.SceneViewLogical
                 Mathf.Clamp01(colorA.g + colorB.g),
                 Mathf.Clamp01(colorA.b + colorB.b),
                 1.0f);
-        }
-
-        /// <summary>
-        /// 有限の境界キューブ辺をScene Viewの画面座標へ投影します。
-        /// </summary>
-        private static void DrawProjectedLine(
-            SceneView sceneView,
-            Vector3 worldA,
-            Vector3 worldB,
-            Color color,
-            float width,
-            bool applyOcclusion)
-        {
-            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
-            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
-            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
-            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
-            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
-            if (!TryProjectWorldSegment(
-                    sceneView.camera, guiRect, worldA, worldB,
-                    out Vector2 guiA, out Vector2 guiB, out float depthA, out float depthB))
-            {
-                return;
-            }
-
-            DrawGuiSegment(guiRect, guiA, guiB, depthA, depthB, color, width, applyOcclusion);
-        }
-
-        /// <summary>
-        /// 境界キューブの辺（有限線分）をカメラ前方半空間へクリップしてから投影します。
-        /// 片方の頂点だけがカメラ背面でも、面のクリップと同様に正しく扱えます。
-        /// </summary>
-        private static bool TryProjectWorldSegment(
-            Camera camera,
-            Rect guiRect,
-            Vector3 worldA,
-            Vector3 worldB,
-            out Vector2 guiA,
-            out Vector2 guiB,
-            out float depthA,
-            out float depthB)
-        {
-            guiA = Vector2.zero;
-            guiB = Vector2.zero;
-            depthA = 0.0f;
-            depthB = 0.0f;
-            if (camera == null || !TryClipSegmentToFrontHemisphere(
-                    camera.worldToCameraMatrix, worldA, worldB, out worldA, out worldB))
-            {
-                return false;
-            }
-
-            return TryProjectWorldPoint(camera, guiRect, worldA, out guiA, out depthA) &&
-                TryProjectWorldPoint(camera, guiRect, worldB, out guiB, out depthB);
         }
 
         private static void DrawGuiSegment(
@@ -3371,36 +3183,6 @@ namespace Omni.Editor.SceneViewLogical
                     camera.worldToCameraMatrix, camera.projectionMatrix, guiRect, world, out gui);
         }
 
-        private static void DrawProjectedLabel(SceneView sceneView, Vector3 world, string text, Color color)
-        {
-            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
-            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
-            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
-            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
-            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
-            if (TryProjectWorldPoint(sceneView.camera, guiRect, world, out Vector2 gui, out float depth))
-            {
-                DrawGuiLabel(guiRect, gui, depth, text, color);
-            }
-        }
-
-        private static void DrawProjectedLogicalLabel(
-            SceneView sceneView,
-            in LogicalPosition3 cameraPosition,
-            in RadialSettings curve,
-            in LogicalPosition3 logicalPoint,
-            string text,
-            Color color)
-        {
-            if (!TryMapLogicalPoint(
-                    logicalPoint, cameraPosition, sceneView.camera.transform.position, curve, out Vector3 world))
-            {
-                return;
-            }
-
-            DrawProjectedLabel(sceneView, world, text, color);
-        }
-
         private static void DrawGuiLabel(Rect guiRect, Vector2 position, float depth, string text, Color color)
         {
             s_MeterLabelStyle ??= new GUIStyle(EditorStyles.miniLabel)
@@ -3458,54 +3240,6 @@ namespace Omni.Editor.SceneViewLogical
             return false;
         }
 
-        private static void DrawAxis(SceneView sceneView, Vector3 start, Vector3 end, Color color)
-        {
-            DrawProjectedInfiniteLine(sceneView, start, end, color, AxisLineWidth, true);
-            DrawAxisEndpoint(sceneView, start, color);
-            DrawAxisEndpoint(sceneView, end, color);
-        }
-
-        private static void DrawRadialAxis(
-            SceneView sceneView,
-            in LogicalPosition3 cameraPosition,
-            in RadialSettings curve,
-            in LogicalPosition3 start,
-            in LogicalPosition3 end,
-            Color color)
-        {
-            DrawRadialLogicalLine(sceneView, cameraPosition, curve, start, end, color, AxisLineWidth);
-            DrawRadialAxisEndpoint(sceneView, cameraPosition, curve, start, color);
-            DrawRadialAxisEndpoint(sceneView, cameraPosition, curve, end, color);
-        }
-
-        private static void DrawAxisEndpoint(SceneView sceneView, Vector3 world, Color color)
-        {
-            // sceneView.position はツールバー込みのウィンドウ全体矩形。Handles.BeginGUI()配下の
-            // GUI空間・Event.mousePosition・HandleUtility.WorldToGUIPointはツールバー抜きの
-            // 3Dビューポートだけを指すため、そちらに合わせてcamera.pixelWidth/pixelHeightを使う
-            // （OrthoLogGridRenderer.cs・OrthoIdentityRegionHandle.csの既存挙動と同じ空間）。
-            Rect guiRect = new Rect(0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
-            if (TryProjectWorldPoint(sceneView.camera, guiRect, world, out Vector2 gui, out float depth))
-            {
-                DrawHollowCircle(gui, depth, color);
-            }
-        }
-
-        private static void DrawRadialAxisEndpoint(
-            SceneView sceneView,
-            in LogicalPosition3 cameraPosition,
-            in RadialSettings curve,
-            in LogicalPosition3 logical,
-            Color color)
-        {
-            if (!TryMapLogicalPoint(logical, cameraPosition, sceneView.camera.transform.position, curve, out Vector3 world))
-            {
-                return;
-            }
-
-            DrawAxisEndpoint(sceneView, world, color);
-        }
-
         private static void DrawHollowCircle(Vector2 center, float depth, Color color)
         {
             Color previous = Handles.color;
@@ -3519,57 +3253,6 @@ namespace Omni.Editor.SceneViewLogical
             Handles.DrawAAPolyLine(AxisLineWidth, CircleBuffer);
             Handles.color = previous;
         }
-
-        private static void DrawStandardAxisLabels(SceneView sceneView)
-        {
-            for (int axis = 0; axis < 3; axis++)
-            {
-                for (float value = -FloatLimit; value <= FloatLimit; value += AxisLabelStep)
-                {
-                    DrawStandardAxisLabel(sceneView, axis, value);
-                }
-
-                DrawStandardAxisLabel(sceneView, axis, -FloatLimit);
-                DrawStandardAxisLabel(sceneView, axis, FloatLimit);
-            }
-        }
-
-        private static void DrawStandardAxisLabel(SceneView sceneView, int axis, float value)
-        {
-            if (float.IsFinite(value) && Mathf.Abs(value) <= FloatLimit)
-            {
-                DrawProjectedLabel(sceneView, CreateAxisPoint(axis, value), FormatAxisLabel(value), GetAxisColor(axis));
-            }
-        }
-
-        private static void DrawRadialAxisLabels(
-            SceneView sceneView,
-            in LogicalPosition3 cameraPosition,
-            in RadialSettings curve)
-        {
-            double limit = LogicalLimit.ToDouble();
-            for (int axis = 0; axis < 3; axis++)
-            {
-                for (double value = -FloatLimit; value <= FloatLimit; value += AxisLabelStep)
-                {
-                    if (Math.Abs(value) > limit || !LogicalScalar.TryFromDouble(value, out LogicalScalar scalar))
-                    {
-                        continue;
-                    }
-
-                    DrawProjectedLogicalLabel(
-                        sceneView, cameraPosition, curve,
-                        CreateLogicalAxisPoint(axis, scalar), FormatAxisLabel(value), GetAxisColor(axis));
-                }
-            }
-        }
-
-        private static Vector3 CreateAxisPoint(int axis, float value) => axis switch
-        {
-            0 => new Vector3(value, 0.0f, 0.0f),
-            1 => new Vector3(0.0f, value, 0.0f),
-            _ => new Vector3(0.0f, 0.0f, value),
-        };
 
         private static LogicalPosition3 CreateLogicalAxisPoint(int axis, in LogicalScalar value) => axis switch
         {
@@ -3801,29 +3484,6 @@ namespace Omni.Editor.SceneViewLogical
             rect.yMax += 1.0f;
             occluder = new ScreenOccluder(rect, centerDepth);
             return true;
-        }
-
-        private static bool TryMapPoint(
-            Vector3 logicalPoint,
-            in LogicalPosition3 cameraPosition,
-            Vector3 physicalCameraPosition,
-            in RadialSettings curve,
-            out Vector3 mapped)
-        {
-            mapped = Vector3.zero;
-            if (!LogicalScalar.TryFromDouble(logicalPoint.x, out LogicalScalar x) ||
-                !LogicalScalar.TryFromDouble(logicalPoint.y, out LogicalScalar y) ||
-                !LogicalScalar.TryFromDouble(logicalPoint.z, out LogicalScalar z))
-            {
-                return false;
-            }
-
-            return TryMapLogicalPoint(
-                new LogicalPosition3(new LogicalVector3(x, y, z)),
-                cameraPosition,
-                physicalCameraPosition,
-                curve,
-                out mapped);
         }
 
         /// <summary>

@@ -72,7 +72,7 @@ public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvi
         }
 
         return spherePose.TryCreateWorldDerived(
-            surfaceOffset,billboardBasis,this.transform,out pose);
+            surfaceOffset,billboardBasis,out pose);
     }
 
     private void RegisterRenderer()

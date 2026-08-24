@@ -1,18 +1,12 @@
 namespace Omni.Editor.Overlay
 {
     /// <summary>
-    /// Navigation Scaleの表示・入力に使う長さの単位です。
+    /// <see cref="OmniLengthFormat"/>が表示・入力に使う長さの単位です。
     /// </summary>
     /// <remarks>
-    /// <para>
     /// 列挙の順序は「短い順」です。<see cref="OmniLengthFormat.ResolveAutoUnit"/>が
     /// この順序に依存して自動単位を選ぶため、値の間に新しい単位を挿し込むときは
-    /// 必ず大きさの順を保ってください。
-    /// </para>
-    /// <para>
-    /// シリアライズ対象ではないため明示的な数値は振っていません。Scene Viewごとの
-    /// 一時状態としてのみ保持され、Domain Reloadで破棄されます。
-    /// </para>
+    /// 必ず大きさの順を保ってください。シリアライズ対象ではないため明示的な数値は振っていません。
     /// </remarks>
     internal enum OmniLengthUnit
     {

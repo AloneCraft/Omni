@@ -87,8 +87,10 @@ namespace Omni.Editor.Manager.Hlsl
         /// <summary><c>#if</c> 行の先頭から <c>#endif</c> 行の末尾まで。</summary>
         internal TextSpan FullSpan;
         /// <summary>
-        /// 各分岐の中括弧の深さが揃っているか。揃っていない場合、書き換えルールは
-        /// この領域全体を不透明として扱わなければなりません（安全側フェイルクローズ）。
+        /// 各分岐の中括弧の深さが揃っているか。将来の拡張点として型だけ用意した予約フィールドで、
+        /// 現状は初期値 true のまま運用され、これを読んで分岐する書き換えルールはありません。
+        /// 中括弧の深さが食い違う病的なソースは、現状 <see cref="HlslDocument.Malformed"/> による
+        /// 領域全体の不透明化に頼ります（<see cref="HlslIslandParser"/> のクラス doc 参照）。
         /// </summary>
         internal bool BraceBalanced = true;
         /// <summary><c>#endif</c> が見つからずファイル末尾まで読んだ（壊れたソース）。</summary>

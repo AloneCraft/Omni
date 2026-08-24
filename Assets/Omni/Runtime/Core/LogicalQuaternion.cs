@@ -3,9 +3,9 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// <see cref="LogicalRotationScalar"/>(Q1.254)を4成分(X,Y,Z,W)持つ高精度Quaternionです。
+    /// <see cref="LogicalRotationScalar"/>を4成分(X,Y,Z,W)持つ高精度Quaternionです。
     /// 乗算・正規化・Position回転はいずれもLogicalWideIntアキュムレータで全項を合成してから
-    /// 一度だけ丸め、途中で個々の積を先にQ1.254へ戻すことはしません（複数項の丸め誤差の
+    /// 一度だけ丸め、途中で個々の積を先に丸めて戻すことはしません（複数項の丸め誤差の
     /// 蓄積を避けるため）。論理Positionの回転でも、途中でdouble/Unity Quaternion/Matrix4x4へ
     /// 変換しません。
     /// </summary>
@@ -37,7 +37,7 @@ namespace Omni.Core
 
         /// <summary>
         /// Hamilton積（result = left * right）を試みます。各成分は4項の和で、
-        /// LogicalWideIntアキュムレータで全項を合成してから一度だけQ1.254へ丸めます。
+        /// LogicalWideIntアキュムレータで全項を合成してから一度だけ丸めます。
         /// </summary>
         public static bool TryMultiply(in LogicalQuaternion left, in LogicalQuaternion right, out LogicalQuaternion result)
         {

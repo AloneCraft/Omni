@@ -36,7 +36,6 @@ namespace Omni.Editor.Manager
         public string TargetAssetPath;
         public GlobalObjectId TargetObjectId;
         public bool IsFixable;
-        public bool IsIgnored;
 
         public string SeverityLabel
         {

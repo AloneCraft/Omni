@@ -165,23 +165,6 @@ namespace Omni.Core
             }
         }
 
-        /// <summary>下位limbから順にスパンへ書き出します。</summary>
-        public void CopyTo(Span<ulong> destination)
-        {
-            destination[0] = WLimb0;
-            destination[1] = WLimb1;
-            destination[2] = WLimb2;
-            destination[3] = WLimb3;
-            destination[4] = WLimb4;
-            destination[5] = WLimb5;
-            destination[6] = WLimb6;
-            destination[7] = WLimb7;
-            destination[8] = WLimb8;
-            destination[9] = WLimb9;
-            destination[10] = WLimb10;
-            destination[11] = WLimb11;
-        }
-
         /// <inheritdoc/>
         public bool Equals(LogicalWideInt other)
         {

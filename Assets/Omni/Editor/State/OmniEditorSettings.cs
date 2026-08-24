@@ -589,17 +589,6 @@ namespace Omni.Editor.State
             return value;
         }
 
-        /// <summary>0より大きく1以下の値だけを通し、それ以外は既定値へ丸めます。</summary>
-        private static double ResolveUnitInterval(double value,double fallback)
-        {
-            if(!double.IsFinite(value)||value<=0.0||value>1.0)
-            {
-                return fallback;
-            }
-
-            return value;
-        }
-
         private void SetPositive(ref double field,double value)
         {
             if(!double.IsFinite(value)||value<=0.0||field.Equals(value))
@@ -614,17 +603,6 @@ namespace Omni.Editor.State
         private void SetPositiveInt(ref int field,int value)
         {
             if(value<=0||field==value)
-            {
-                return;
-            }
-
-            field=value;
-            this.Save(true);
-        }
-
-        private void SetUnitInterval(ref double field,double value)
-        {
-            if(!double.IsFinite(value)||value<=0.0||value>1.0||field.Equals(value))
             {
                 return;
             }
@@ -671,38 +649,6 @@ namespace Omni.Editor.State
             }
         }
 
-        /// <summary>扱いたい最大距離（m）。ビット配分を導出する電卓の入力です。</summary>
-        internal double RequiredMaxDistance
-        {
-            get => m_RequiredMaxDistance;
-            set
-            {
-                if (m_RequiredMaxDistance.Equals(value))
-                {
-                    return;
-                }
-
-                m_RequiredMaxDistance = value;
-                Save(true);
-            }
-        }
-
-        /// <summary>欲しい最小分解能（m）。ビット配分を導出する電卓の入力です。</summary>
-        internal double RequiredMinResolution
-        {
-            get => m_RequiredMinResolution;
-            set
-            {
-                if (m_RequiredMinResolution.Equals(value))
-                {
-                    return;
-                }
-
-                m_RequiredMinResolution = value;
-                Save(true);
-            }
-        }
-
         /// <summary>
         /// 編集中の値を、実際にコンパイルされている構成へ戻します。
         /// 再コンパイル後に UI と生成済みコードがずれないようにするために使います。
@@ -714,22 +660,5 @@ namespace Omni.Editor.State
             Save(true);
         }
 
-        internal OmniViewDefaults GetDefaults()
-        {
-            if (!OmniViewValidation.IsValid(m_DefaultProjectionMode) ||
-                !OmniViewValidation.IsFinite(m_DefaultEditorAnchor) ||
-                !OmniViewValidation.IsValidEditorUnitSize(
-                    m_DefaultEditorUnitSize))
-            {
-                return OmniViewDefaults.SafeDefaults;
-            }
-
-            return new OmniViewDefaults(
-                m_DefaultProjectionMode,
-                m_DefaultEditorAnchor,
-                m_DefaultEditorUnitSize,
-                m_DefaultLogicalBounds,
-                m_DefaultDistortionGuides);
-        }
     }
 }

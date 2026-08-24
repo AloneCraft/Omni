@@ -411,10 +411,6 @@ namespace Omni.Editor.SceneViewLogical
                 sceneView.cameraDistance, sceneView.pivot));
         }
 
-        /// <summary>指定Scene Viewの精度保証状態を返します。</summary>
-        internal static bool IsPrecisionGuaranteed(SceneView sceneView) =>
-            TryGetState(sceneView, out ViewportState state) && state.PrecisionGuaranteed;
-
         /// <summary>
         /// 現在の論理ピボットが、Unity標準のfloatピボットとして表現できるかを返します。
         /// </summary>
@@ -773,35 +769,6 @@ namespace Omni.Editor.SceneViewLogical
             return value + rotation.w * t + math.cross(q, t);
         }
         /// <summary>
-        /// Trackball Orbitの開始時に固定したLogicalPivotと、指定Quaternionから、
-        /// Scene Viewの物理表示だけを再構築します。
-        /// </summary>
-        /// <param name="sceneView">更新対象のScene View。</param>
-        /// <param name="logicalPivot">Orbit開始時から不変に保つ高精度LogicalPivot。</param>
-        /// <param name="pivotDistance">Orbit開始時のScene Viewカメラ距離（非負のUnity単位）。</param>
-        /// <param name="rotation">開始姿勢へ左から適用するTrackball回転後の姿勢。</param>
-        /// <returns>状態と距離が有効で、物理表示を反映できた場合はtrue。</returns>
-        internal static bool TryApplyTrackballOrbitPose(
-            SceneView sceneView, in LogicalPosition3 logicalPivot,
-            float pivotDistance, Quaternion rotation)
-        {
-            if (sceneView == null || sceneView.camera == null ||
-                !TryGetState(sceneView, out ViewportState state) ||
-                !IsFinite(rotation) || !float.IsFinite(pivotDistance) || pivotDistance < 0.0f)
-            {
-                return false;
-            }
-
-            // 正本は開始時の値を毎フレームそのまま再代入します。Unity側float pivotの
-            // 変化を逆算してLogicalPivotへ積む経路には入りません。
-            state.LogicalPivot = logicalPivot;
-            sceneView.rotation = rotation;
-            Vector3 physicalCameraOffset = -SceneViewCameraSyncMath.ComputePivotOffset(
-                rotation, pivotDistance);
-            CommitCameraState(sceneView, state, physicalCameraOffset);
-            return true;
-        }
-        /// <summary>
         /// Scene Viewカメラだけを論理差分だけ平行移動します。ゲーム側TransformやOriginは変更しません。
         /// </summary>
         internal static bool TryTranslateLogicalCamera(
@@ -1131,7 +1098,7 @@ namespace Omni.Editor.SceneViewLogical
         /// 呼び出し元は「新しい正本を決める」ところまでを行い、その反映はここへ委ねます。
         /// 以前は<see cref="FocusSelection"/>・<see cref="TryMoveLogicalCamera"/>・
         /// <see cref="TryTranslateLogicalCamera"/>・<see cref="TryRecenterLogicalPivot"/>・
-        /// <see cref="TryApplyTrackballOrbitPose"/>がそれぞれ独自にこの手順を実装しており、
+        /// <see cref="TryApplyTrackballOrbitAroundTarget"/>がそれぞれ独自にこの手順を実装しており、
         /// <c>ClampCameraDistance</c>・<c>CaptureViewBasis</c>・<c>RestoreNativeGizmos</c>の
         /// どれを呼ぶかが経路ごとに食い違っていました。新しいナビゲーション機能を足すたびに
         /// 手順を思い出す必要があり、<b>同じ種類の不具合を作り込める構造そのもの</b>でした。

@@ -8,8 +8,8 @@ namespace Omni.Bake
     /// シーンGUID → <see cref="RadialBakeData"/> の対応表です。プロジェクトに1つ。
     /// <para>
     /// <c>Assets/Omni/Resources/</c> 配下に置き、ランタイムから <see cref="Resources.Load"/> で
-    /// 引けるようにします（<c>OmniManagerSettings</c> と同じく <c>[CreateAssetMenu]</c> は使わず、
-    /// 固定パスでロード/生成する既存の慣習に合わせます）。
+    /// 引けるようにします（<c>[CreateAssetMenu]</c> は使わず、固定パスでロード/生成する
+    /// 既存の慣習に合わせます）。
     /// </para>
     /// <para>
     /// シーンを開かずにベイク状態を検証したい（<c>OmniValidator</c> の要件）ため、
@@ -113,7 +113,6 @@ namespace Omni.Bake
 
         /// <summary>
         /// Editor専用: アセットが無ければ生成し、あればロードして返します。
-        /// <c>OmniManagerSettings.GetOrCreate</c> と同じ固定パスパターンです。
         /// </summary>
         public static RadialBakeRegistry GetOrCreateForEditor()
         {

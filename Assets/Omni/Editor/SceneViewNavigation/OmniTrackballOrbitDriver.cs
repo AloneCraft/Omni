@@ -275,7 +275,6 @@ namespace Omni.Editor.SceneViewNavigation
                 return;
             }
 
-            state.TrackballOrbitPhase = TrackballOrbitPhase.OrbitEnd;
             if (state.TrackballOrbitControlId > 0 &&
                 GUIUtility.hotControl == state.TrackballOrbitControlId)
             {

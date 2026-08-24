@@ -55,8 +55,8 @@ namespace Omni.Editor.SceneViewNavigation
     /// <para>
     /// <b>リフレクションの作法。</b><see cref="OmniSceneNavigationInputBridge"/>の完成形を
     /// そのまま踏襲します。1回だけ遅延解決し、型が見つからなければ例外を投げずに
-    /// <see cref="IsAvailable"/>がfalseを返すだけにします。その場合はUnity標準の飛行がそのまま
-    /// 効いてしまいますが、静かに壊れるよりは<see cref="Diagnostic"/>で理由を示せる方が
+    /// <see cref="Suppress"/>・<see cref="Restore"/>が黙って何もしないだけにします。その場合は
+    /// Unity標準の飛行がそのまま効いてしまいますが、静かに壊れるよりは理由を残せる方が
     /// 切り分けやすいためです。
     /// </para>
     /// </remarks>
@@ -78,26 +78,6 @@ namespace Omni.Editor.SceneViewNavigation
             // Domain Reloadのたびに走るので、再コンパイルやPlay Mode入りで自動的に治ります。
             EditorApplication.delayCall -= HealLeakedSuppression;
             EditorApplication.delayCall += HealLeakedSuppression;
-        }
-
-        /// <summary>Unity標準飛行の抑止が可能かどうかです。</summary>
-        internal static bool IsAvailable
-        {
-            get
-            {
-                EnsureResolved();
-                return s_Speed != null;
-            }
-        }
-
-        /// <summary>解決結果の説明です。Overlayや診断ログに出します。</summary>
-        internal static string Diagnostic
-        {
-            get
-            {
-                EnsureResolved();
-                return s_Diagnostic;
-            }
         }
 
         /// <summary>
@@ -129,21 +109,6 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             RestoreSettings(settings);
-        }
-
-        /// <summary>
-        /// このScene ViewのUnity純正飛行速度(<c>cameraSettings.speed</c>)を診断用に読みます。
-        /// </summary>
-        /// <remarks>
-        /// 抑止漏れ（マウスがScene View外へ出た瞬間に<see cref="Restore"/>が呼ばれ、
-        /// <c>Tools.viewTool</c>がまだ<c>ViewTool.FPS</c>のまま残っている状況）を実機で
-        /// 切り分けるための読み取り専用API です。書き込みは行いません。
-        /// </remarks>
-        internal static bool TryReadCurrentSpeed(SceneView sceneView, out float speed)
-        {
-            speed = 0.0f;
-            return TryGetCameraSettings(sceneView, out object settings) &&
-                TryReadFloat(s_Speed, settings, out speed);
         }
 
         /// <summary>開いている全Scene Viewの飛行速度を戻します。</summary>

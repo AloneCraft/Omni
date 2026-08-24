@@ -3,8 +3,9 @@ using System;
 namespace Omni.Core
 {
     /// <summary>
-    /// 論理Position用途の<see cref="LogicalVector3"/>ラッパーです。意味を
-    /// <see cref="LogicalFactor3"/>と分離するために独立した型として定義します。
+    /// 論理Position用途の<see cref="LogicalVector3"/>ラッパーです。Position専用の意味を持たせ、
+    /// 単なる差分・方向ベクトルとしての<see cref="LogicalVector3"/>と区別するために
+    /// 独立した型として定義します。
     /// </summary>
     public readonly struct LogicalPosition3 : IEquatable<LogicalPosition3>
     {

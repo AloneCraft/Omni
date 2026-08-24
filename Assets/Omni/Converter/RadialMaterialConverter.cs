@@ -271,85 +271,6 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// ShaderGraph JSON に <c>_RadialGlobal_*</c> プロパティを注入します。
-        /// </summary>
-        private static string InjectRadialProperties(string json)
-        {
-            // ShaderGraph の JSON 構造:
-            // "m_Properties": [ { "m_Name": "...", ... }, ... ]
-            // 末尾の "m_Properties": [ の直後に Radial プロパティを追加する
-
-            const string propertiesKey = "\"m_Properties\"";
-            string radialProperties = @"
-        {
-            ""m_Name"": ""_RadialGlobal_CameraPos"",
-            ""m_DisplayName"": ""_RadialGlobal_CameraPos"",
-            ""m_Type"": ""UnityEngine.Vector4"",
-            ""m_DefaultValue"": ""(0,0,0,0)"",
-            ""m_Hidden"": true
-        },
-        {
-            ""m_Name"": ""_RadialGlobal_RadialScale"",
-            ""m_DisplayName"": ""_RadialGlobal_RadialScale"",
-            ""m_Type"": ""UnityEngine.Float"",
-            ""m_DefaultValue"": ""1"",
-            ""m_Hidden"": true
-        },
-        {
-            ""m_Name"": ""_RadialGlobal_Mode"",
-            ""m_DisplayName"": ""_RadialGlobal_Mode"",
-            ""m_Type"": ""UnityEngine.Float"",
-            ""m_DefaultValue"": ""2"",
-            ""m_Hidden"": true
-        },
-        {
-            ""m_Name"": ""_RadialGlobal_NearClip"",
-            ""m_DisplayName"": ""_RadialGlobal_NearClip"",
-            ""m_Type"": ""UnityEngine.Float"",
-            ""m_DefaultValue"": ""0.01"",
-            ""m_Hidden"": true
-        },
-        {
-            ""m_Name"": ""_RadialGlobal_LinearRadius"",
-            ""m_DisplayName"": ""_RadialGlobal_LinearRadius"",
-            ""m_Type"": ""UnityEngine.Float"",
-            ""m_DefaultValue"": ""10"",
-            ""m_Hidden"": true
-        },
-        {
-            ""m_Name"": ""_RadialGlobal_Log2ViewScale"",
-            ""m_DisplayName"": ""_RadialGlobal_Log2ViewScale"",
-            ""m_Type"": ""UnityEngine.Float"",
-            ""m_DefaultValue"": ""0"",
-            ""m_Hidden"": true
-        },
-        {
-            ""m_Name"": ""_RadialGlobal_PrevCameraPos"",
-            ""m_DisplayName"": ""_RadialGlobal_PrevCameraPos"",
-            ""m_Type"": ""UnityEngine.Vector4"",
-            ""m_DefaultValue"": ""(0,0,0,0)"",
-            ""m_Hidden"": true
-        },";
-
-            // "m_Properties": [ の後ろにプロパティを挿入
-            int idx = json.IndexOf(propertiesKey, StringComparison.Ordinal);
-            if (idx < 0)
-            {
-                return json;
-            }
-
-            // 配列の開始 '[' を探す
-            int bracketIdx = json.IndexOf('[', idx);
-            if (bracketIdx < 0)
-            {
-                return json;
-            }
-
-            // '[' の直後に Radial プロパティを追加
-            return json.Insert(bracketIdx + 1, radialProperties);
-        }
-
-        /// <summary>
         /// マテリアルのシェーダーに対応する Radial 版シェーダーを解決します。
         /// <para>
         /// 解決は<b>元アセットパス由来の一意な出力先</b>（<see cref="GetOmniOutputPath"/>）のみで行います。
@@ -502,39 +423,5 @@ namespace Omni.Converter
             }
         }
 
-        /// <summary>
-        /// マテリアルレポートを生成します。
-        /// </summary>
-        public static string GenerateReport(IReadOnlyList<Material> materials)
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine($"=== Radial Material Scan Report ({materials.Count} materials) ===");
-            sb.AppendLine();
-
-            for (int i = 0; i < materials.Count; i++)
-            {
-                Material m = materials[i];
-                string path = AssetDatabase.GetAssetPath(m);
-                string shaderName = m.shader != null ? m.shader.name : "(null)";
-
-                string status;
-                if (ShouldSkip(path))
-                {
-                    status = OmniL10n.Tr("⏭️ Skipped (under Assets/Omni/)");
-                }
-                else
-                {
-                    // 全シェーダーが変換可能（URP標準/ShaderGraph/カスタム）
-                    status = $"✅ → {GetOmniOutputPath(path)}";
-                }
-
-                sb.AppendLine($"{i + 1}. {path}");
-                sb.AppendLine($"   Shader: {shaderName}");
-                sb.AppendLine($"   Convert: {status}");
-                sb.AppendLine();
-            }
-
-            return sb.ToString();
-        }
     }
 }

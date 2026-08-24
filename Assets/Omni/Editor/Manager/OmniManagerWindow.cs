@@ -15,7 +15,6 @@ namespace Omni.Editor.Manager
     {
         private IOmniManagerTab[] m_Tabs;
         private int m_SelectedTabIndex;
-        private Vector2 m_TabScrollPos;
 
         [MenuItem("Window/Omni/Omni Manager")]
         public static void Open()
