@@ -195,6 +195,73 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void TryResolveNativeGizmoPivot_IsIndependentOfCameraOrientation()
+        {
+            // 論理位置を固定したまま、カメラの向き（＝physicalCameraOffsetの向き）だけを
+            // 一周させても、表現可否が変わらないことを確認する。以前は合成後の実際の
+            // カメラ位置で判定しており、pivotとoffsetが同方向か逆方向かで結果が反転した。
+            // 「操作途中で突然カメラ角度が大きく変化する」症状の直接の回帰テスト。
+            double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
+
+            // 判定の境界に十分近い距離を選ぶ。ここが境界から遠いと、向きを変えても
+            // どの向きでも通ってしまい、回帰テストとして意味を持たない。
+            var cameraDistance = (float)(limit * 0.2);
+            double pivotMagnitude = limit * 0.7;
+
+            double3 logical = LogicalFloatOrigin.UnityToLogical(
+                new double3(pivotMagnitude, 0.0, 0.0));
+            LogicalPosition3 pivot = CreatePosition(logical.x, logical.y, logical.z);
+
+            bool? expected = null;
+            for (int degrees = 0; degrees < 360; degrees += 15)
+            {
+                Vector3 offset = Quaternion.Euler(0.0f, degrees, 0.0f) *
+                    new Vector3(cameraDistance, 0.0f, 0.0f);
+
+                bool resolved = SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
+                    pivot, offset, limit, out Vector3 _);
+
+                if (expected == null)
+                {
+                    expected = resolved;
+                    continue;
+                }
+
+                Assert.That(
+                    resolved, Is.EqualTo(expected.Value),
+                    $"カメラの向き{degrees}度で表現可否が反転しました。" +
+                    "閾値がカメラの回転に依存しています。");
+            }
+        }
+
+        [Test]
+        public void TryResolveNativeGizmoPivot_IsIndependentOfPivotDirection()
+        {
+            // 原点からの距離が同じなら、軸方向でも対角方向でも同じ結果になることを確認する。
+            // 以前は成分ごとの判定（立方体）だったため、対角方向は軸方向の√3倍まで通っていた。
+            double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
+            double magnitude = limit * 0.9;
+            double diagonal = magnitude / System.Math.Sqrt(3.0);
+
+            double3 axisLogical = LogicalFloatOrigin.UnityToLogical(
+                new double3(magnitude, 0.0, 0.0));
+            double3 diagonalLogical = LogicalFloatOrigin.UnityToLogical(
+                new double3(diagonal, diagonal, diagonal));
+
+            bool axisResolved = SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
+                CreatePosition(axisLogical.x, axisLogical.y, axisLogical.z),
+                Vector3.zero, limit, out Vector3 _);
+            bool diagonalResolved = SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
+                CreatePosition(diagonalLogical.x, diagonalLogical.y, diagonalLogical.z),
+                Vector3.zero, limit, out Vector3 _);
+
+            Assert.That(axisResolved, Is.True);
+            Assert.That(
+                diagonalResolved, Is.EqualTo(axisResolved),
+                "同じ距離でも方向によって表現可否が変わっています。判定が立方体のままです。");
+        }
+
+        [Test]
         public void NativeGizmoVisibility_IsIndependentPerSceneViewAndRestores()
         {
             CreateHiddenSceneView();

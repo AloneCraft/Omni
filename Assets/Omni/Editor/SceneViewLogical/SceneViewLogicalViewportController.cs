@@ -1493,15 +1493,31 @@ namespace Omni.Editor.SceneViewLogical
             double y=relative.Y.ToDouble();
             double z=relative.Z.ToDouble();
 
-            if (!double.IsFinite(x)||!double.IsFinite(y)||!double.IsFinite(z)||
-                Math.Abs(x)>limit||Math.Abs(y)>limit||Math.Abs(z)>limit)
+            if (!double.IsFinite(x)||!double.IsFinite(y)||!double.IsFinite(z))
+            {
+                return false;
+            }
+
+            // 大きさで判定します。以前は成分ごと（|x|,|y|,|z|それぞれがlimit以下）で見ており、
+            // 同じ距離でも方向によって実効しきい値が最大√3倍変わっていました。
+            double pivotMagnitude=Math.Sqrt(x*x+y*y+z*z);
+
+            // カメラ位置(pivot + offset)もfloatで安全でなければ、Unity純正のギズモ・
+            // オービット・ピッキングの計算が壊れます。ただしphysicalCameraOffsetは
+            // 大きさがcameraDistance、向きはカメラと一緒に回転するため、合成後の実際の
+            // 位置で判定すると「論理位置は同じなのに、カメラを回しただけで表現可否が
+            // 反転する」ことになります（実機で確認済み。ドラッグ中に視点が飛ぶ症状の
+            // 直接の原因）。三角不等式の上界 |pivot| + |offset| で判定して回転から
+            // 独立させます。実際の|cameraPosition|は必ずこれ以下なので安全側です。
+            double offsetMagnitude=physicalCameraOffset.magnitude;
+            if (!double.IsFinite(pivotMagnitude)||!double.IsFinite(offsetMagnitude)||
+                pivotMagnitude+offsetMagnitude>limit)
             {
                 return false;
             }
 
             unityPivot=new Vector3((float)x,(float)y,(float)z);
-            Vector3 cameraPosition=unityPivot+physicalCameraOffset;
-            return IsWithinFloatLimit(cameraPosition,(float)limit);
+            return true;
         }
 
         internal static Vector3 GetPhysicalCameraOffset(SceneView sceneView)
@@ -1528,12 +1544,6 @@ namespace Omni.Editor.SceneViewLogical
             return UsesVirtualViewport(sceneView)
                 ? OmniEditorSettings.instance.CameraPivotFloatLimit
                 : OmniEditorSpatialBoundary.FloatLimit;
-        }
-
-        private static bool IsWithinFloatLimit(Vector3 value,float limit)
-        {
-            return IsFinite(value)&&Mathf.Abs(value.x)<=limit&&
-                Mathf.Abs(value.y)<=limit&&Mathf.Abs(value.z)<=limit;
         }
 
         private static void ApplyLogicalViewportPhysicalState(
