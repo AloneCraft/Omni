@@ -668,16 +668,67 @@ namespace Omni.Editor.Diagnostics
             return snapshot.PivotWritePath.ToString();
         }
 
+        /// <summary>
+        /// 監視器がラッチした不変条件の破れを報告し、<b>シナリオを失敗させます</b>。
+        /// </summary>
+        /// <remarks>
+        /// 以前ここは<see cref="Report"/>へ文字列を足すだけで<c>s_Failed</c>を立てていませんでした。
+        /// そのため、判定がこの関数しか無いシナリオ（idle / far-idle）は<b>破れがラッチされていても
+        /// 必ずPASSを返していました</b>。「全シナリオPASS」が不変条件の成立を意味しない、という
+        /// 検証系そのものの欠陥だったため、破れを検出したら失敗させる形へ直しています。
+        /// </remarks>
         private static void SampleViolations(string label)
         {
             int kinds = OmniInvariantMonitor.ViolationKindCount;
             if (kinds <= 0)
             {
-                Report.AppendLine($"  {label}: 不変条件の破れなし");
+                // 「破れなし」だけでは、実際に評価して通ったのか、そもそも評価されなかったのかを
+                // 区別できません。監視器はイベント種別や飛行中かどうかでSkipするため、
+                // 沈黙は「安全」ではなく「見ていない」を意味しうるからです。実際に評価が
+                // 走った件数を併記して、この報告が何を根拠にしているかを読めるようにします。
+                int evaluated = 0;
+                int skipped = 0;
+                var skipReasons = new List<string>();
+                foreach (OmniInvariantId id in Enum.GetValues(typeof(OmniInvariantId)))
+                {
+                    if (!OmniInvariantMonitor.TryGetLastResult(id, out OmniInvariantResult result))
+                    {
+                        continue;
+                    }
+
+                    if (result.Skipped)
+                    {
+                        skipped++;
+                        skipReasons.Add($"{OmniInvariantMonitor.GetDisplayName(id)}({result.Detail})");
+                        continue;
+                    }
+
+                    evaluated++;
+                }
+
+                Report.AppendLine(
+                    $"  {label}: 不変条件の破れなし（実評価 {evaluated} 件 / スキップ {skipped} 件 / " +
+                    $"全 {OmniInvariantMonitor.InvariantCount} 件）");
+                if (skipReasons.Count > 0)
+                {
+                    Report.AppendLine($"    スキップ: {string.Join(", ", skipReasons)}");
+                }
+
+                if (evaluated <= 0)
+                {
+                    // 1件も評価されていないなら、このシナリオは不変条件について何も言えていません。
+                    // 「破れなし」を成功として報告するのは誤りなので失敗させます。
+                    s_Failed = true;
+                    Report.AppendLine(
+                        "    FAIL: 評価された不変条件が1件もありません。監視器が動いていないか、" +
+                        "全条件がスキップされています。このシナリオの結果は根拠になりません。");
+                }
+
                 return;
             }
 
-            Report.AppendLine($"  {label}: 破れ {kinds} 種類");
+            s_Failed = true;
+            Report.AppendLine($"  {label}: FAIL 破れ {kinds} 種類");
             foreach (OmniInvariantId id in Enum.GetValues(typeof(OmniInvariantId)))
             {
                 if (!OmniInvariantMonitor.TryGetViolation(id, out OmniInvariantViolation violation))
