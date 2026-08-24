@@ -765,6 +765,19 @@ namespace Omni.Editor.Diagnostics
         private const double OrbitProbeRadiusMetres = 10.0;
 
         /// <summary>
+        /// 見かけの大きさを測るときの、細い方の探針半径です（論理メートル）。
+        /// </summary>
+        /// <remarks>
+        /// <b>2つの半径で測って突き合わせるための片割れです。</b>RMS半径の向き不変性は
+        /// 正射影に近い前提で成り立ちます。探針半径rが対象までの距離dに対して無視できないと
+        /// （<c>OrbitProbeRadiusMetres</c>では r/d = 0.2）、回転で手前と奥の探針が入れ替わるたびに
+        /// 遠近法の効果で数%動き、それを距離の変化と見分けられません。r/d = 0.04 の細い探針なら
+        /// 遠近法の寄与は0.2%程度に落ちるので、<b>2つの比が一致すれば実際の距離変化、
+        /// 食い違えば遠近法の交絡</b>と判定できます。
+        /// </remarks>
+        private const double OrbitProbeRadiusFineMetres = 2.0;
+
+        /// <summary>
         /// Trackball Orbitの検証で固定するScene Viewのズーム（<c>sceneView.size</c>）です。
         /// </summary>
         /// <remarks>
@@ -976,6 +989,10 @@ namespace Omni.Editor.Diagnostics
             bool hasAfter = false;
             double beforeSize = 0.0;
             double afterSize = 0.0;
+            double beforeFine = 0.0;
+            double afterFine = 0.0;
+            bool hasBeforeFine = false;
+            bool hasAfterFine = false;
             double beforeDistance = double.NaN;
             double afterDistance = double.NaN;
             float beforeCameraDistance = 0.0f;
@@ -1058,6 +1075,9 @@ namespace Omni.Editor.Diagnostics
                         TryMeasureApparentSize(
                             in targetLogical, OrbitProbeRadiusMetres,
                             out beforeSize, out beforeCentre);
+                    hasBeforeFine = hasBefore && TryMeasureApparentSize(
+                        in targetLogical, OrbitProbeRadiusFineMetres,
+                        out beforeFine, out Vector2 _);
                     TryResolveOrbitDistance(out beforeDistance);
                 },
             });
@@ -1109,6 +1129,9 @@ namespace Omni.Editor.Diagnostics
                     afterCameraDistance = s_SceneView.cameraDistance;
                     hasAfter = TryMeasureApparentSize(
                         in targetLogical, OrbitProbeRadiusMetres, out afterSize, out afterCentre);
+                    hasAfterFine = hasAfter && TryMeasureApparentSize(
+                        in targetLogical, OrbitProbeRadiusFineMetres,
+                        out afterFine, out Vector2 _);
                     TryResolveOrbitDistance(out afterDistance);
                 },
             });
@@ -1169,11 +1192,31 @@ namespace Omni.Editor.Diagnostics
 
                     // 距離がk倍になれば見かけの大きさは1/k倍になるので、前/後がそのまま
                     // 実効的な距離の比になります。
-                    double distanceRatio = beforeSize / afterSize;
+                    double coarseRatio = beforeSize / afterSize;
                     double screenDrift = (afterCentre - beforeCentre).magnitude;
                     Report.AppendLine(
-                        $"  見かけの大きさ(RMS半径): 前={beforeSize:G4}px 後={afterSize:G4}px " +
-                        $"→ 実効的な距離の比={distanceRatio:G4}");
+                        $"  RMS半径(r={OrbitProbeRadiusMetres:G3}m): " +
+                        $"前={beforeSize:G4}px 後={afterSize:G4}px → 比={coarseRatio:G4}");
+
+                    if (!hasBeforeFine || !hasAfterFine ||
+                        beforeFine < MinimumApparentSizePixels ||
+                        afterFine < MinimumApparentSizePixels)
+                    {
+                        s_Failed = true;
+                        Report.AppendLine(
+                            "  FAIL: 細い探針で測れませんでした。遠近法の交絡を切り分けられません。");
+                        return;
+                    }
+
+                    double distanceRatio = beforeFine / afterFine;
+                    Report.AppendLine(
+                        $"  RMS半径(r={OrbitProbeRadiusFineMetres:G3}m): " +
+                        $"前={beforeFine:G4}px 後={afterFine:G4}px → 比={distanceRatio:G4}");
+
+                    // 2つの半径で比が食い違うなら、その差は距離ではなく遠近法から来ています。
+                    // 判定には遠近法の寄与が小さい細い方を使い、食い違いの量も報告します。
+                    double probeGap = Math.Abs(coarseRatio - distanceRatio);
+                    Report.AppendLine($"  探針半径による比の差={probeGap:G3}（遠近法の寄与）");
                     Report.AppendLine($"  対象の画面上のズレ: {screenDrift:G4}px");
                     Report.AppendLine(
                         $"  cameraDistance: 前={beforeCameraDistance:G6} 後={afterCameraDistance:G6}");
