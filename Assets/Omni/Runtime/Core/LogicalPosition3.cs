@@ -1,4 +1,5 @@
 using System;
+using Unity.Mathematics;
 
 namespace Omni.Core
 {
@@ -22,6 +23,34 @@ namespace Omni.Core
         {
             Value = value;
         }
+
+        /// <summary>
+        /// doubleの3成分へ変換します（各成分は53bit仮数へ丸められます）。
+        /// Unity境界（Unity.Mathematics API・GUI表示等）へ渡す直前だけで使ってください。
+        /// </summary>
+        public double3 ToDouble3() => Value.ToDouble3();
+
+        /// <summary>
+        /// doubleの3成分から厳密変換を試みます（doubleの53bit仮数の中では無損失）。
+        /// </summary>
+        public static bool TryFromDouble3(double3 value, out LogicalPosition3 result)
+        {
+            result = Zero;
+            if (!LogicalVector3.TryFromDouble3(value, out LogicalVector3 vector))
+            {
+                return false;
+            }
+
+            result = new LogicalPosition3(vector);
+            return true;
+        }
+
+        /// <summary>
+        /// <see cref="LogicalScalar.ToExactString"/>で任意精度の10進文字列へ変換します。
+        /// <see cref="object.ToString"/>はdoubleを経由して丸めるため、フル精度の表示・診断には
+        /// こちらを使ってください。
+        /// </summary>
+        public string ToExactString() => Value.ToExactString();
 
         /// <summary>オフセットを加えた位置を試みます。</summary>
         public static bool TryAdd(in LogicalPosition3 position, in LogicalVector3 offset, out LogicalPosition3 result)

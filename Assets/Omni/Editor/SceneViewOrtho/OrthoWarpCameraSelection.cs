@@ -117,17 +117,8 @@ namespace Omni.Editor.SceneViewOrtho
             }
 
             Vector3 physicalOrigin=ResolveWarpOrigin(sceneViewCamera,state);
-            double3 logical=LogicalFloatOrigin.UnityToLogical(new double3(
-                physicalOrigin.x,physicalOrigin.y,physicalOrigin.z));
-            if(!LogicalScalar.TryFromDouble(logical.x,out LogicalScalar x)||
-                !LogicalScalar.TryFromDouble(logical.y,out LogicalScalar y)||
-                !LogicalScalar.TryFromDouble(logical.z,out LogicalScalar z))
-            {
-                return false;
-            }
-
-            logicalOrigin=new LogicalPosition3(new LogicalVector3(x,y,z));
-            return true;
+            return LogicalFloatOrigin.TryUnityToLogical(
+                new double3(physicalOrigin.x,physicalOrigin.y,physicalOrigin.z),out logicalOrigin);
         }
     }
 }

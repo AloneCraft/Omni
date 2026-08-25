@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using Omni.Core;
-using Unity.Mathematics;
 
 namespace Omni
 {
@@ -14,7 +13,7 @@ namespace Omni
     /// </summary>
     public static class ComparisonLocalOriginRegistry
     {
-        private static readonly Dictionary<OriginFocus, double3> LocalOrigins = new();
+        private static readonly Dictionary<OriginFocus, LogicalPosition3> LocalOrigins = new();
 
         /// <summary>比較用の局所Originを開始します。</summary>
         public static void Activate(OriginFocus focus)
@@ -48,7 +47,7 @@ namespace Omni
         /// <summary>
         /// Focusを局所Originへ反映します。登録されていないFocusはfalseを返します。
         /// </summary>
-        public static bool TryUpdate(OriginFocus focus, double3 logicalFocus)
+        public static bool TryUpdate(OriginFocus focus, in LogicalPosition3 logicalFocus)
         {
             if (focus == null || !LocalOrigins.ContainsKey(focus))
             {
@@ -60,7 +59,7 @@ namespace Omni
         }
 
         /// <summary>登録済みFocusの局所Originを取得します。</summary>
-        public static bool TryGet(OriginFocus focus, out double3 origin) =>
+        public static bool TryGet(OriginFocus focus, out LogicalPosition3 origin) =>
             LocalOrigins.TryGetValue(focus, out origin);
     }
 }

@@ -76,10 +76,10 @@ namespace Omni
             }
 
             Vector3 worldPosition=target.position;
-            double3 logicalPosition=LogicalFloatOrigin.Origin+new double3(
-                worldPosition.x,worldPosition.y,worldPosition.z);
             double3x3 worldBasis=CreateWorldBasis(target);
-            if(!TryCreatePosition(logicalPosition,out LogicalPosition3 position)||
+            if(!LogicalFloatOrigin.TryUnityToLogical(
+                    new double3(worldPosition.x,worldPosition.y,worldPosition.z),
+                    out LogicalPosition3 position)||
                 !IsFinite(worldBasis))
             {
                 return false;
@@ -202,19 +202,6 @@ namespace Omni
                 new double3(rotationBasis.c0.x,rotationBasis.c0.y,rotationBasis.c0.z)*scale.x,
                 new double3(rotationBasis.c1.x,rotationBasis.c1.y,rotationBasis.c1.z)*scale.y,
                 new double3(rotationBasis.c2.x,rotationBasis.c2.y,rotationBasis.c2.z)*scale.z);
-        }
-
-        private static bool TryCreatePosition(
-            in double3 value,out LogicalPosition3 position)
-        {
-            position=LogicalPosition3.Zero;
-            if(!TryCreateVector(value,out LogicalVector3 vector))
-            {
-                return false;
-            }
-
-            position=new LogicalPosition3(vector);
-            return true;
         }
 
         private static bool TryCreateVector(in double3 value,out LogicalVector3 vector)

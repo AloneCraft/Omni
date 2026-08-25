@@ -1669,16 +1669,17 @@ namespace Omni.Editor.SceneViewLogical
                 return truePosition;
             }
 
-            double3 renderRelative = new double3(
-                radialCameraPosition.Value.X.ToDouble(),
-                radialCameraPosition.Value.Y.ToDouble(),
-                radialCameraPosition.Value.Z.ToDouble()) -
-                LogicalFloatOriginRebaseSystem.CurrentRenderOrigin;
-            var candidate = new Vector3(
-                (float)renderRelative.x, (float)renderRelative.y, (float)renderRelative.z);
-            if (IsFinite(candidate))
+            if (LogicalPosition3.TryDifference(
+                    radialCameraPosition, LogicalFloatOriginRebaseSystem.CurrentRenderOrigin,
+                    out LogicalVector3 renderRelativeVector))
             {
-                truePosition = candidate;
+                double3 renderRelative = renderRelativeVector.ToDouble3();
+                var candidate = new Vector3(
+                    (float)renderRelative.x, (float)renderRelative.y, (float)renderRelative.z);
+                if (IsFinite(candidate))
+                {
+                    truePosition = candidate;
+                }
             }
 
             return truePosition;
@@ -2154,20 +2155,6 @@ namespace Omni.Editor.SceneViewLogical
             return true;
         }
 
-        private static bool TryCreateLogicalPosition(double3 value, out LogicalPosition3 position)
-        {
-            position = LogicalPosition3.Zero;
-            if (!LogicalScalar.TryFromDouble(value.x, out LogicalScalar x) ||
-                !LogicalScalar.TryFromDouble(value.y, out LogicalScalar y) ||
-                !LogicalScalar.TryFromDouble(value.z, out LogicalScalar z))
-            {
-                return false;
-            }
-
-            position = new LogicalPosition3(new LogicalVector3(x, y, z));
-            return true;
-        }
-
         /// <summary>
         /// 標準・対数の両方で同じ論理直線としてXYZ軸と主格子ラベルを描きます。
         /// カメラ基準は<see cref="ResolveTrueGridCameraPosition"/>参照。
@@ -2320,9 +2307,8 @@ namespace Omni.Editor.SceneViewLogical
         internal static bool TryCreateGridCameraPosition(
             Vector3 unityPosition, out LogicalPosition3 cameraPosition)
         {
-            return TryCreateLogicalPosition(
-                LogicalFloatOrigin.UnityToLogical(new double3(
-                    unityPosition.x, unityPosition.y, unityPosition.z)),
+            return LogicalFloatOrigin.TryUnityToLogical(
+                new double3(unityPosition.x, unityPosition.y, unityPosition.z),
                 out cameraPosition);
         }
         internal static bool TryResolveRadialCameraPosition(

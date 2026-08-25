@@ -98,8 +98,8 @@ namespace Omni
         /// ワープし、Shading側だけが実際のカメラ視錐台の外へ飛ぶ回帰が起きていました。
         /// </para>
         /// </summary>
-        public static double3 CurrentRenderOrigin =>
-            IsRenderOriginArmed ? LogicalFloatOrigin.Origin : double3.zero;
+        public static LogicalPosition3 CurrentRenderOrigin =>
+            IsRenderOriginArmed ? LogicalFloatOrigin.Origin : LogicalPosition3.Zero;
 
         /// <summary>
         /// Play中、またはEdit Modeでリベースが武装されている間だけtrueです。
@@ -425,7 +425,12 @@ namespace Omni
 
             // 除外規則（LogicalFloatOriginIgnore が付いている、ルート自身が LogicalTransform
             // を持つ、等）に該当しないシーンルートは常にシフトします。
-            double3 shift = LogicalFloatOrigin.LastShift;
+            if (!LogicalFloatOrigin.TryGetLastShift(out LogicalVector3 shiftVector))
+            {
+                return;
+            }
+
+            double3 shift = shiftVector.ToDouble3();
             if (math.any(shift != double3.zero) && !ShiftRoots(shift))
             {
                 // ShiftRootsが拒否したのにOriginだけ動いた状態を残すと世界が分裂するため、

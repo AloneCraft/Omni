@@ -100,11 +100,11 @@ namespace Omni
             double3 physicalCenter;
             if(pose.PrecisionGuaranteed)
             {
-                physicalCenter=logicalCenter-LogicalFloatOriginRebaseSystem.CurrentRenderOrigin;
+                physicalCenter=logicalCenter-LogicalFloatOriginRebaseSystem.CurrentRenderOrigin.ToDouble3();
             }
             else
             {
-                physicalCenter=logicalCenter-LogicalFloatOrigin.Origin;
+                physicalCenter=logicalCenter-LogicalFloatOrigin.Origin.ToDouble3();
             }
 
             double3 localCenter=new double3(

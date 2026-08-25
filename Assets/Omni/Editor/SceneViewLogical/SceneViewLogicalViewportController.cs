@@ -283,8 +283,8 @@ namespace Omni.Editor.SceneViewLogical
             state.PrecisionGuaranteed = false;
             state.FloatFallbackActive = false;
             if (TryResolveFloatFocus(selected, out Vector3 focusUnity, out Bounds bounds, out bool hasBounds) &&
-                TryCreatePosition(LogicalFloatOrigin.UnityToLogical(
-                    new double3(focusUnity.x, focusUnity.y, focusUnity.z)),
+                LogicalFloatOrigin.TryUnityToLogical(
+                    new double3(focusUnity.x, focusUnity.y, focusUnity.z),
                     out LogicalPosition3 floatLogicalPosition))
             {
                 state.LogicalPivot = floatLogicalPosition;
@@ -351,8 +351,8 @@ namespace Omni.Editor.SceneViewLogical
                 // 非仮想ではUnity座標をそのまま物理ピボットへ書くため、floatで表現できない
                 // 要求はここで断ります（呼び出し元はfalseを見てユーザーへ理由を出します）。
                 // 書き込み自体はCommitCameraStateが正本から導出して行います。
-                double3 unity = LogicalFloatOrigin.LogicalToUnity(logicalCameraPosition);
-                if (!double.IsFinite(unity.x) || !double.IsFinite(unity.y) || !double.IsFinite(unity.z) ||
+                if (!LogicalFloatOrigin.TryLogicalToUnity(cameraPositionLogical, out double3 unity) ||
+                    !double.IsFinite(unity.x) || !double.IsFinite(unity.y) || !double.IsFinite(unity.z) ||
                     math.abs(unity.x) > float.MaxValue || math.abs(unity.y) > float.MaxValue ||
                     math.abs(unity.z) > float.MaxValue)
                 {
@@ -706,8 +706,7 @@ namespace Omni.Editor.SceneViewLogical
 
             if (!UsesVirtualViewport(sceneView))
             {
-                if (!TryCreatePosition(LogicalFloatOrigin.Origin, out LogicalPosition3 origin) ||
-                    !LogicalPosition3.TryDifference(logicalPosition, origin, out LogicalVector3 linearRelative))
+                if (!LogicalPosition3.TryDifference(logicalPosition, LogicalFloatOrigin.Origin, out LogicalVector3 linearRelative))
                 {
                     return false;
                 }
@@ -844,8 +843,7 @@ namespace Omni.Editor.SceneViewLogical
         /// <summary>診断ログ用に、論理ピボットのFloat Originからの距離（メートル）を求めます。</summary>
         private static double DistanceFromOrigin(in LogicalPosition3 logicalPivot)
         {
-            if (!TryCreatePosition(LogicalFloatOrigin.Origin, out LogicalPosition3 origin) ||
-                !LogicalPosition3.TryDifference(logicalPivot, origin, out LogicalVector3 relative))
+            if (!LogicalPosition3.TryDifference(logicalPivot, LogicalFloatOrigin.Origin, out LogicalVector3 relative))
             {
                 return double.NaN;
             }
@@ -1150,8 +1148,7 @@ namespace Omni.Editor.SceneViewLogical
             in LogicalPosition3 logicalPivot, out Vector3 unityPivot)
         {
             unityPivot = Vector3.zero;
-            if (!TryCreatePosition(LogicalFloatOrigin.Origin, out LogicalPosition3 origin) ||
-                !LogicalPosition3.TryDifference(logicalPivot, origin, out LogicalVector3 relative))
+            if (!LogicalPosition3.TryDifference(logicalPivot, LogicalFloatOrigin.Origin, out LogicalVector3 relative))
             {
                 return false;
             }
@@ -1185,9 +1182,8 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             Vector3 position = warpCamera.transform.position;
-            if (!TryCreatePosition(
-                    LogicalFloatOrigin.UnityToLogical(new double3(position.x, position.y, position.z)),
-                    out LogicalPosition3 fromFloat))
+            if (!LogicalFloatOrigin.TryUnityToLogical(
+                    new double3(position.x, position.y, position.z), out LogicalPosition3 fromFloat))
             {
                 return false;
             }
@@ -1542,9 +1538,8 @@ namespace Omni.Editor.SceneViewLogical
         {
             unityPivot=Vector3.zero;
             if (!IsFinite(physicalCameraOffset)||
-                !TryCreatePosition(LogicalFloatOrigin.Origin,out LogicalPosition3 logicalOrigin)||
                 !LogicalPosition3.TryDifference(
-                    logicalPivot,logicalOrigin,out LogicalVector3 relative))
+                    logicalPivot,LogicalFloatOrigin.Origin,out LogicalVector3 relative))
             {
                 return false;
             }
@@ -2143,9 +2138,8 @@ namespace Omni.Editor.SceneViewLogical
             if (!state.Initialized)
             {
                 Vector3 unityPivot = sceneView.pivot;
-                double3 logical = LogicalFloatOrigin.UnityToLogical(
-                    new double3(unityPivot.x, unityPivot.y, unityPivot.z));
-                if (!TryCreatePosition(logical, out state.LogicalPivot))
+                if (!LogicalFloatOrigin.TryUnityToLogical(
+                        new double3(unityPivot.x, unityPivot.y, unityPivot.z), out state.LogicalPivot))
                 {
                     state.LogicalPivot = LogicalPosition3.Zero;
                 }

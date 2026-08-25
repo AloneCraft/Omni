@@ -1024,16 +1024,13 @@ namespace Omni.Editor.Diagnostics
             in LogicalPosition3 logicalPivot, out double3 value)
         {
             value = double3.zero;
-            double x = logicalPivot.Value.X.ToDouble();
-            double y = logicalPivot.Value.Y.ToDouble();
-            double z = logicalPivot.Value.Z.ToDouble();
-            if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z))
+            if (!LogicalPosition3.TryDifference(logicalPivot, LogicalFloatOrigin.Origin, out LogicalVector3 relative))
             {
                 return false;
             }
 
-            value = new double3(x, y, z) - LogicalFloatOrigin.Origin;
-            return true;
+            value = relative.ToDouble3();
+            return math.all(math.isfinite(value));
         }
     }
 }

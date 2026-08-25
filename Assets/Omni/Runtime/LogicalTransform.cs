@@ -19,9 +19,16 @@ namespace Omni
     /// 内部の論理値は固定小数点（<see cref="LogicalPrecision"/>で構成を確認可能。
     /// Project Settings &gt; Omni で変更可）で保持し、
     /// 親子合成（<see cref="TryGetWorldLogicalExact"/>/<see cref="SetWorldLogicalExact"/>）は
-    /// 途中でdoubleへ変換せず固定小数点のまま行います。公開APIの型（double3/quaternion/double）は
-    /// 既存呼び出し元（ScaleProjectionMath、Editor操作、既存テスト）との
-    /// 互換性のため維持し、その境界でだけ固定小数点⇔double変換を行います。
+    /// 途中でdoubleへ変換せず固定小数点のまま行います。
+    /// <para>
+    /// <b>公開APIには正本の完全精度を保つExact系（<see cref="ExactLocalPosition"/>・
+    /// <see cref="ExactLocalRotation"/>・<see cref="ExactLocalScale"/>・
+    /// <see cref="TryGetWorldLogicalExactTrs"/>・<see cref="SetWorldLogicalExact"/>等）と、
+    /// doubleやfloat32へ丸めて返す損失APIの2系統があります。</b>
+    /// 損失APIは<c>[Obsolete]</c>を付けたうえで残していますが、これは非推奨のまま維持する
+    /// 意図的な判断です——唯一の残存呼び出し元である<c>Assets/Scenes/Galaxy/</c>（作業中の
+    /// 別機能）の移行が済むまでの猶予であり、新規コードはExact系だけを使ってください。
+    /// </para>
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
@@ -236,6 +243,12 @@ namespace Omni
         /// 非有限値、またはLogicalScalarの表現範囲を超える値を
         /// 設定した場合は無視し、直前の有効値を保持します。
         /// </summary>
+        /// <remarks>
+        /// <b>これは正本(<see cref="ExactPosition"/>)のdouble(53bit仮数)への損失ビューです。</b>
+        /// 完全精度が必要な場合は<see cref="ExactLocalPosition"/>を使ってください。
+        /// </remarks>
+        [Obsolete("Use ExactLocalPosition instead. This double3 view loses precision beyond " +
+            "the 53-bit double mantissa.")]
         public double3 LogicalLocalPosition
         {
             get
@@ -265,6 +278,14 @@ namespace Omni
         /// 論理ローカル回転を取得または設定します。
         /// 設定値は正規化して保持し、ゼロ長や非有限値は無視します。
         /// </summary>
+        /// <remarks>
+        /// <b>これは正本(<see cref="ExactRotation"/>、Q1.382)のfloat32(24bit仮数)への
+        /// 損失ビューです。</b>回転の正本は位置よりさらに高精度（分解能約2⁻³⁸²）なのに対し、
+        /// このプロパティはUnityの<see cref="quaternion"/>型が持つfloat精度（24bit仮数）まで
+        /// 落とします。完全精度が必要な場合は<see cref="ExactLocalRotation"/>を使ってください。
+        /// </remarks>
+        [Obsolete("Use ExactLocalRotation instead. This quaternion view loses precision to " +
+            "float32's 24-bit mantissa (the exact store keeps ~382 fractional bits).")]
         public quaternion LogicalLocalRotation
         {
             get
@@ -296,6 +317,12 @@ namespace Omni
         /// 符号とゼロを保持する論理ローカルXYZ Scaleです。
         /// 非有限値またはLogicalScalarの表現範囲外の値は無視します。
         /// </summary>
+        /// <remarks>
+        /// <b>これは正本(<see cref="ExactScale"/>)のdouble(53bit仮数)への損失ビューです。</b>
+        /// 完全精度が必要な場合は<see cref="ExactLocalScale"/>を使ってください。
+        /// </remarks>
+        [Obsolete("Use ExactLocalScale instead. This double3 view loses precision beyond " +
+            "the 53-bit double mantissa.")]
         public double3 LogicalLocalScale
         {
             get
@@ -323,7 +350,7 @@ namespace Omni
         /// <remarks>
         /// <c>ulong</c>です。<c>int</c>だと約21億回の変更で符号付きオーバーフローにより
         /// 巻き戻り、巻き戻った先の値をたまたま持っていたインスタンスの
-        /// <see cref="m_WorldCacheGeneration"/>が偽の一致を起こして、
+        /// <see cref="m_WorldCoreCacheGeneration"/>が偽の一致を起こして、
         /// 全インスタンスが同時に古いワールド変換を有効として返しかねません（実機では未確認、
         /// コードレビューで発見）。<c>ulong</c>なら毎フレーム複数回更新しても実務上到達しません。
         /// </remarks>
@@ -339,17 +366,28 @@ namespace Omni
         /// </summary>
         private static ulong s_HierarchyGeneration;
 
-        // メモ化したワールド変換。s_LogicalGeneration と一致する間だけ有効です。
+        // メモ化したワールド変換のうち、位置・回転・基底（Scaleは含まない）。
+        // s_LogicalGeneration と一致する間だけ有効です。基底からScaleを取り出す
+        // 厳密分解（TryDecomposeBasisExact、Gram-Schmidt）には一切依存しないため、
+        // Scaleを必要としない読み取り（TryGetWorldLogicalAffine等、毎フレーム描画から
+        // 呼ばれる経路を含む）はこちらだけで完結し、分解の成否に描画可否が左右されません。
         // ulongには「未計算」を表すセンチネル値が無いため、専用のboolフラグで持ちます
         // （0や特定の巨大値をセンチネルにすると、世代番号がちょうどその値になった
         // 瞬間に誤ヒットする恐れがあるため）。
-        private bool m_HasWorldCache;
-        private ulong m_WorldCacheGeneration;
-        private bool m_WorldCacheSucceeded;
-        private LogicalPosition3 m_WorldCachePosition;
-        private LogicalQuaternion m_WorldCacheRotation;
-        private LogicalVector3 m_WorldCacheScale;
-        private LogicalMatrix3x3 m_WorldCacheBasis;
+        private bool m_HasWorldCoreCache;
+        private ulong m_WorldCoreCacheGeneration;
+        private bool m_WorldCoreCacheSucceeded;
+        private LogicalPosition3 m_WorldCoreCachePosition;
+        private LogicalQuaternion m_WorldCoreCacheRotation;
+        private LogicalMatrix3x3 m_WorldCoreCacheBasis;
+
+        // メモ化したワールドScale。呼び出し側が実際にScaleを要求したときだけ、
+        // 上記の基底を厳密分解して求めます。祖先へは再帰しません
+        // （祖先の寄与は上記の基底へ既に合成済みのため）。
+        private bool m_HasWorldScaleCache;
+        private ulong m_WorldScaleCacheGeneration;
+        private bool m_WorldScaleCacheSucceeded;
+        private LogicalVector3 m_WorldScaleCacheValue;
 
         // メモ化した論理親。s_HierarchyGeneration と一致する間だけ有効です。
         private bool m_HasParentCache;
@@ -500,6 +538,13 @@ namespace Omni
         /// <summary>
         /// 論理親を考慮したワールド論理値を計算します。
         /// </summary>
+        /// <remarks>
+        /// <b>これはdouble3/quaternionへの損失ビューです。</b>
+        /// 完全精度が必要な場合は<see cref="TryGetWorldLogicalExactTrs"/>を使ってください。
+        /// </remarks>
+        [Obsolete("Use TryGetWorldLogicalExactTrs instead. This double3/quaternion overload " +
+            "loses precision (position to double's 53-bit mantissa, rotation to float32's 24-bit " +
+            "mantissa).")]
         public bool TryGetWorldLogicalTrs(
             out double3 worldPosition,
             out quaternion worldRotation,
@@ -569,14 +614,21 @@ namespace Omni
             out LogicalPosition3 worldPosition,
             out LogicalMatrix3x3 worldBasis)
         {
-            return TryGetWorldLogicalExactInternal(
-                0, out worldPosition, out LogicalQuaternion _,
-                out LogicalVector3 _, out worldBasis);
+            return TryGetWorldLogicalCoreInternal(
+                0, out worldPosition, out LogicalQuaternion _, out worldBasis);
         }
 
         /// <summary>
         /// ワールド論理値を、論理親を考慮してローカル論理値へ変換して設定します。
         /// </summary>
+        /// <remarks>
+        /// <b>入力のdouble3/quaternionの精度が上限になります。</b>
+        /// 完全精度が必要な場合は<see cref="SetWorldLogicalExact"/>を使ってください。
+        /// 本メソッドは内部で<see cref="SetWorldLogicalExact"/>へ委譲するだけの薄いラッパーです。
+        /// </remarks>
+        [Obsolete("Use SetWorldLogicalExact instead. This double3/quaternion overload caps " +
+            "precision at the input's (position to double's 53-bit mantissa, rotation to " +
+            "float32's 24-bit mantissa).")]
         public bool SetWorldLogical(
             double3 worldPosition,
             quaternion worldRotation,
@@ -636,11 +688,10 @@ namespace Omni
                 return true;
             }
 
-            if (!parent.TryGetWorldLogicalExactInternal(
+            if (!parent.TryGetWorldLogicalCoreInternal(
                     0,
                     out LogicalPosition3 parentPosition,
                     out LogicalQuaternion parentRotation,
-                    out LogicalVector3 _,
                     out LogicalMatrix3x3 parentBasis) ||
                 !parentBasis.TryInverse(out LogicalMatrix3x3 inverseParentBasis))
             {
@@ -653,7 +704,7 @@ namespace Omni
                 !LogicalQuaternion.TryMultiply(inverseParentRotation, worldRotationFixed, out LogicalQuaternion localRotationFixed) ||
                 !LogicalMatrix3x3.TryMultiply(
                     inverseParentBasis, worldBasis, out LogicalMatrix3x3 localBasis) ||
-                !LogicalAffineMath.TryDecomposeBasis(
+                !LogicalAffineMath.TryDecomposeBasisExact(
                     localBasis, localRotationFixed, out localRotationFixed, out LogicalVector3 localScaleFixed))
             {
                 return false;
@@ -885,25 +936,6 @@ namespace Omni
             return magnitude;
         }
 
-        /// <summary>
-        /// 論理ワールド姿勢を、指定したワープ中心を基準にRadial（対数）ワープして
-        /// Unity Transformへ書き出します。SceneViewカメラ自身をワープ中心にする
-        /// Editorの編集モードで使用します。
-        /// <para>
-        /// 現在このメソッドを呼ぶ経路はありませんが、削除せず<c>internal</c>で残しています。
-        /// 安全域（±1e6程度、この規模でfloat 1ulpは約6cm）を超える領域をどう描画するかという
-        /// 未解決の問題に対し、「CPU側でRadial投影してからUnity Transformへ書く」という
-        /// 将来の対応案の土台となる想定です。
-        /// </para>
-        /// </summary>
-        /// <param name="anchorWorld">ワープ中心の論理ワールド位置。</param>
-        /// <param name="settings">ワープカーブの設定。</param>
-        internal bool SyncUnityTransformRadial(double3 anchorWorld, in RadialSettings settings)
-        {
-            // Radial表示座標はカメラごとの一時RadialTransformであり、永続Transformへは書きません。
-            return false;
-        }
-
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>
         /// 前回<see cref="SyncUnityTransform"/>が書いた姿勢と現在のTransformを比較します。
@@ -953,19 +985,21 @@ namespace Omni
             out Vector3 scale,
             out bool wasClamped)
         {
-            double3 logicalPosition = LogicalLocalPosition;
-            double3 logicalScale = LogicalLocalScale;
+            // 正本(ExactLocal*)からこのメソッド内だけでUnity境界(float)へ narrow します。
+            // LogicalLocalPosition等のdouble/float版プロパティは経由しません。
+            LogicalVector3 logicalPosition = ExactLocalPosition;
+            LogicalVector3 logicalScale = ExactLocalScale;
             position = Vector3.zero;
             rotation = Quaternion.identity;
             scale = Vector3.one;
             wasClamped = false;
 
-            if (!TryConvertToFloat(logicalPosition.x, clampToFinite, ref wasClamped, out float px) ||
-                !TryConvertToFloat(logicalPosition.y, clampToFinite, ref wasClamped, out float py) ||
-                !TryConvertToFloat(logicalPosition.z, clampToFinite, ref wasClamped, out float pz) ||
-                !TryConvertToFloat(logicalScale.x, clampToFinite, ref wasClamped, out float sx) ||
-                !TryConvertToFloat(logicalScale.y, clampToFinite, ref wasClamped, out float sy) ||
-                !TryConvertToFloat(logicalScale.z, clampToFinite, ref wasClamped, out float sz))
+            if (!TryConvertToFloat(logicalPosition.X.ToDouble(), clampToFinite, ref wasClamped, out float px) ||
+                !TryConvertToFloat(logicalPosition.Y.ToDouble(), clampToFinite, ref wasClamped, out float py) ||
+                !TryConvertToFloat(logicalPosition.Z.ToDouble(), clampToFinite, ref wasClamped, out float pz) ||
+                !TryConvertToFloat(logicalScale.X.ToDouble(), clampToFinite, ref wasClamped, out float sx) ||
+                !TryConvertToFloat(logicalScale.Y.ToDouble(), clampToFinite, ref wasClamped, out float sy) ||
+                !TryConvertToFloat(logicalScale.Z.ToDouble(), clampToFinite, ref wasClamped, out float sz))
             {
                 return false;
             }
@@ -973,13 +1007,18 @@ namespace Omni
             position = new Vector3(px, py, pz);
             scale = new Vector3(sx, sy, sz);
 
-            quaternion logicalRotation = LogicalLocalRotation;
-            rotation = IsFinite(logicalRotation.value)
+            LogicalQuaternion logicalRotation = ExactLocalRotation;
+            var rotationValue = new double4(
+                logicalRotation.X.ToDouble(),
+                logicalRotation.Y.ToDouble(),
+                logicalRotation.Z.ToDouble(),
+                logicalRotation.W.ToDouble());
+            rotation = IsFinite(rotationValue)
                 ? new Quaternion(
-                    logicalRotation.value.x,
-                    logicalRotation.value.y,
-                    logicalRotation.value.z,
-                    logicalRotation.value.w)
+                    (float)rotationValue.x,
+                    (float)rotationValue.y,
+                    (float)rotationValue.z,
+                    (float)rotationValue.w)
                 : Quaternion.identity;
             return IsFinite(position) && IsFinite(scale);
         }
@@ -1090,15 +1129,18 @@ namespace Omni
         private readonly struct DirectChildSnapshot
         {
             internal readonly LogicalTransform Child;
-            internal readonly double3 Position;
-            internal readonly quaternion Rotation;
-            internal readonly double3 Scale;
+            internal readonly LogicalPosition3 Position;
+            internal readonly LogicalQuaternion Rotation;
+            internal readonly LogicalVector3 Scale;
             internal readonly LogicalVector3 LocalPosition;
             internal readonly LogicalQuaternion LocalRotation;
             internal readonly LogicalVector3 LocalScale;
 
             internal DirectChildSnapshot(
-                LogicalTransform child, double3 position, quaternion rotation, double3 scale)
+                LogicalTransform child,
+                in LogicalPosition3 position,
+                in LogicalQuaternion rotation,
+                in LogicalVector3 scale)
             {
                 Child = child;
                 Position = position;
@@ -1120,8 +1162,10 @@ namespace Omni
                     continue;
                 }
 
-                if (!child.TryGetWorldLogicalTrs(
-                        out double3 position, out quaternion rotation, out double3 scale))
+                if (!child.TryGetWorldLogicalExactTrs(
+                        out LogicalPosition3 position,
+                        out LogicalQuaternion rotation,
+                        out LogicalVector3 scale))
                 {
                     snapshots = Array.Empty<DirectChildSnapshot>();
                     return false;
@@ -1159,7 +1203,7 @@ namespace Omni
                     snapshot.Child.transform.SetParent(newParent, false);
                 }
                 NotifyCollectionsChanged();
-                if (!snapshot.Child.SetWorldLogical(
+                if (!snapshot.Child.SetWorldLogicalExact(
                         snapshot.Position, snapshot.Rotation, snapshot.Scale))
                 {
                     RollbackPromotedChildren(promoted);
@@ -1789,9 +1833,35 @@ namespace Omni
             out LogicalVector3 worldScale,
             out LogicalMatrix3x3 worldBasis)
         {
+            worldScale = LogicalVector3.One;
+            if (!TryGetWorldLogicalCoreInternal(
+                    depth, out worldPosition, out worldRotation, out worldBasis))
+            {
+                return false;
+            }
+
+            return TryGetWorldLogicalScaleInternal(worldBasis, worldRotation, out worldScale);
+        }
+
+        /// <summary>
+        /// 論理親を考慮したワールド位置・回転・基底を、Scaleの分解を一切行わずに計算します。
+        /// </summary>
+        /// <remarks>
+        /// 基底からScaleを取り出す厳密分解（<see cref="LogicalAffineMath.TryDecomposeBasisExact"/>、
+        /// Gram-Schmidt）が必要なのはScaleを実際に要求する呼び出し側だけなので、階層をさかのぼる
+        /// 再帰も含めてこのメソッドは分解を一切経由しません。祖先のいずれかでScale分解が
+        /// 失敗しうる状態でも、位置・回転・基底だけを必要とする読み取り
+        /// （<see cref="TryGetWorldLogicalAffine"/>など、毎フレーム描画から呼ばれる経路を含む）は
+        /// 道連れにされません。
+        /// </remarks>
+        private bool TryGetWorldLogicalCoreInternal(
+            int depth,
+            out LogicalPosition3 worldPosition,
+            out LogicalQuaternion worldRotation,
+            out LogicalMatrix3x3 worldBasis)
+        {
             worldPosition = LogicalPosition3.Zero;
             worldRotation = LogicalQuaternion.Identity;
-            worldScale = LogicalVector3.One;
             worldBasis = LogicalMatrix3x3.Identity;
             if (depth > MaxHierarchyDepth)
             {
@@ -1799,38 +1869,65 @@ namespace Omni
             }
 
             // 論理値が誰も変えていなければ前回の合成結果をそのまま返す。
-            if (m_HasWorldCache && m_WorldCacheGeneration == s_LogicalGeneration)
+            if (m_HasWorldCoreCache && m_WorldCoreCacheGeneration == s_LogicalGeneration)
             {
-                worldPosition = m_WorldCachePosition;
-                worldRotation = m_WorldCacheRotation;
-                worldScale = m_WorldCacheScale;
-                worldBasis = m_WorldCacheBasis;
-                return m_WorldCacheSucceeded;
+                worldPosition = m_WorldCoreCachePosition;
+                worldRotation = m_WorldCoreCacheRotation;
+                worldBasis = m_WorldCoreCacheBasis;
+                return m_WorldCoreCacheSucceeded;
             }
 
-            bool succeeded = ComputeWorldLogicalExact(
-                depth, out worldPosition, out worldRotation, out worldScale, out worldBasis);
+            bool succeeded = ComputeWorldLogicalCore(
+                depth, out worldPosition, out worldRotation, out worldBasis);
 
-            m_WorldCacheGeneration = s_LogicalGeneration;
-            m_HasWorldCache = true;
-            m_WorldCacheSucceeded = succeeded;
-            m_WorldCachePosition = worldPosition;
-            m_WorldCacheRotation = worldRotation;
-            m_WorldCacheScale = worldScale;
-            m_WorldCacheBasis = worldBasis;
+            m_WorldCoreCacheGeneration = s_LogicalGeneration;
+            m_HasWorldCoreCache = true;
+            m_WorldCoreCacheSucceeded = succeeded;
+            m_WorldCoreCachePosition = worldPosition;
+            m_WorldCoreCacheRotation = worldRotation;
+            m_WorldCoreCacheBasis = worldBasis;
             return succeeded;
         }
 
-        private bool ComputeWorldLogicalExact(
+        /// <summary>
+        /// 自身のワールド基底からScale（符号付きXYZ）を厳密に抽出します。
+        /// </summary>
+        /// <remarks>
+        /// 祖先へは再帰しません。祖先の寄与は<see cref="TryGetWorldLogicalCoreInternal"/>が
+        /// 既に合成済みのworldBasis/worldRotationへ織り込み済みのため、分解はこのオブジェクト
+        /// 自身について1回行えば足ります。
+        /// </remarks>
+        private bool TryGetWorldLogicalScaleInternal(
+            in LogicalMatrix3x3 worldBasis,
+            in LogicalQuaternion worldRotation,
+            out LogicalVector3 worldScale)
+        {
+            worldScale = LogicalVector3.One;
+
+            if (m_HasWorldScaleCache && m_WorldScaleCacheGeneration == s_LogicalGeneration)
+            {
+                worldScale = m_WorldScaleCacheValue;
+                return m_WorldScaleCacheSucceeded;
+            }
+
+            bool succeeded = LogicalAffineMath.TryDecomposeBasisExact(
+                worldBasis, worldRotation, out LogicalQuaternion _, out worldScale);
+
+            m_WorldScaleCacheGeneration = s_LogicalGeneration;
+            m_HasWorldScaleCache = true;
+            m_WorldScaleCacheSucceeded = succeeded;
+            m_WorldScaleCacheValue = worldScale;
+            return succeeded;
+        }
+
+        private bool ComputeWorldLogicalCore(
             int depth,
             out LogicalPosition3 worldPosition,
             out LogicalQuaternion worldRotation,
-            out LogicalVector3 worldScale,
             out LogicalMatrix3x3 worldBasis)
         {
             worldPosition = LogicalPosition3.Zero;
             worldRotation = LogicalQuaternion.Identity;
-            worldScale = LogicalVector3.One;
             worldBasis = LogicalMatrix3x3.Identity;
 
             LogicalPosition3 localPosition = ExactPosition;
@@ -1847,16 +1944,14 @@ namespace Omni
             {
                 worldPosition = localPosition;
                 worldRotation = localRotation;
-                worldScale = localScale;
                 worldBasis = localBasis;
                 return true;
             }
 
-            if (!parent.TryGetWorldLogicalExactInternal(
+            if (!parent.TryGetWorldLogicalCoreInternal(
                     depth + 1,
                     out LogicalPosition3 parentPosition,
                     out LogicalQuaternion parentRotation,
-                    out LogicalVector3 _,
                     out LogicalMatrix3x3 parentBasis))
             {
                 return false;
@@ -1866,9 +1961,7 @@ namespace Omni
                 !LogicalMatrix3x3.TryMultiplyVector(
                     parentBasis, localPosition.Value, out LogicalVector3 transformedLocal) ||
                 !LogicalPosition3.TryAdd(parentPosition, transformedLocal, out worldPosition) ||
-                !LogicalMatrix3x3.TryMultiply(parentBasis, localBasis, out worldBasis) ||
-                !LogicalAffineMath.TryDecomposeBasis(
-                    worldBasis, worldRotation, out LogicalQuaternion _, out worldScale))
+                !LogicalMatrix3x3.TryMultiply(parentBasis, localBasis, out worldBasis))
             {
                 return false;
             }

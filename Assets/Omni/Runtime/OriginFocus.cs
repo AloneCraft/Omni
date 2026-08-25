@@ -39,9 +39,9 @@ namespace Omni
         private static OriginFocus s_ActiveInstance;
 
         /// <summary>
-        /// 今フレームの論理注視位置を返します。読み先はサブクラスごとに異なります。
+        /// 今フレームの論理注視位置を試みます。読み先はサブクラスごとに異なります。
         /// </summary>
-        protected abstract double3 ResolveLogicalFocus();
+        protected abstract bool TryResolveLogicalFocusExact(out LogicalPosition3 logicalFocus);
 
         protected virtual void OnValidate()
         {
@@ -86,7 +86,7 @@ namespace Omni
             // CameraCombinationVerification の比較モードでは、各カメラのFocusを局所Originへ
             // 隔離する。ここでグローバルFocusを奪うと、並列カメラのTransformが一斉に
             // 再同期されてしまうためです。
-            if (ComparisonLocalOriginRegistry.TryGet(this, out double3 _))
+            if (ComparisonLocalOriginRegistry.TryGet(this, out LogicalPosition3 _))
             {
                 return;
             }
@@ -120,7 +120,11 @@ namespace Omni
 
         private void LateUpdate()
         {
-            double3 logicalFocus = ResolveLogicalFocus();
+            if (!TryResolveLogicalFocusExact(out LogicalPosition3 logicalFocus))
+            {
+                return;
+            }
+
             if (ComparisonLocalOriginRegistry.TryUpdate(this, logicalFocus))
             {
                 return;
@@ -160,7 +164,7 @@ namespace Omni
         /// Focus だけ離れ続けるデッドロックになるためです（強制上限）。
         /// </para>
         /// </summary>
-        private bool ShouldDeferForBlend(double3 logicalFocus)
+        private bool ShouldDeferForBlend(in LogicalPosition3 logicalFocus)
         {
             Func<bool> suppressed = LogicalFloatOriginRebaseSystem.RebaseSuppressed;
             if (suppressed == null || !suppressed())
@@ -168,8 +172,13 @@ namespace Omni
                 return false;
             }
 
-            double3 local = logicalFocus - LogicalFloatOrigin.Origin;
-            double maxComponent = math.max(math.abs(local.x), math.max(math.abs(local.y), math.abs(local.z)));
+            if (!LogicalPosition3.TryDifference(logicalFocus, LogicalFloatOrigin.Origin, out LogicalVector3 local))
+            {
+                return false;
+            }
+
+            double3 localDouble = local.ToDouble3();
+            double maxComponent = math.max(math.abs(localDouble.x), math.max(math.abs(localDouble.y), math.abs(localDouble.z)));
             return maxComponent <= m_MaxLocalRange * 2.0;
         }
 
@@ -182,7 +191,11 @@ namespace Omni
         /// </summary>
         public void RebaseNow()
         {
-            double3 logicalFocus = ResolveLogicalFocus();
+            if (!TryResolveLogicalFocusExact(out LogicalPosition3 logicalFocus))
+            {
+                return;
+            }
+
             if (ComparisonLocalOriginRegistry.TryUpdate(this, logicalFocus))
             {
                 return;
@@ -190,22 +203,36 @@ namespace Omni
 
             LogicalFloatOriginRebaseSystem.Focus = transform;
 
-            double3 newOrigin;
+            // Originからの差分は固定小数点のまま求めます（両者が銀河スケールの巨大な絶対値でも
+            // 減算だけは無損失にするため）。グリッドスナップ・量子化は、この小さいことが
+            // 保証された差分に対してdoubleで行います（UpdateOriginContinuousと同じ理由）。
+            if (!LogicalPosition3.TryDifference(logicalFocus, LogicalFloatOrigin.Origin, out LogicalVector3 diffVector))
+            {
+                return;
+            }
+
+            double3 diff = diffVector.ToDouble3();
+            double3 delta;
             if (m_AnchorGridSize > 0.0)
             {
-                newOrigin = new double3(
-                    System.Math.Round(logicalFocus.x / m_AnchorGridSize) * m_AnchorGridSize,
-                    System.Math.Round(logicalFocus.y / m_AnchorGridSize) * m_AnchorGridSize,
-                    System.Math.Round(logicalFocus.z / m_AnchorGridSize) * m_AnchorGridSize);
+                delta = new double3(
+                    System.Math.Round(diff.x / m_AnchorGridSize) * m_AnchorGridSize,
+                    System.Math.Round(diff.y / m_AnchorGridSize) * m_AnchorGridSize,
+                    System.Math.Round(diff.z / m_AnchorGridSize) * m_AnchorGridSize);
             }
             else
             {
-                newOrigin = logicalFocus;
+                delta = diff;
             }
 
             // LateUpdate() と同じ理由で差分側を量子化します。
-            newOrigin = LogicalFloatOrigin.Origin + LogicalFloatOrigin.QuantizeShift(
-                newOrigin - LogicalFloatOrigin.Origin, m_AnchorGridSize);
+            delta = LogicalFloatOrigin.QuantizeShift(delta, m_AnchorGridSize);
+
+            if (!LogicalVector3.TryFromDouble3(delta, out LogicalVector3 deltaVector) ||
+                !LogicalPosition3.TryAdd(LogicalFloatOrigin.Origin, deltaVector, out LogicalPosition3 newOrigin))
+            {
+                return;
+            }
 
             // 世界の追従（LogicalTransform の再導出を含む）は
             // LogicalFloatOriginRebaseSystem が OriginChanged を受けて行います。

@@ -1,6 +1,5 @@
 using Omni;
 using Omni.Core;
-using Unity.Mathematics;
 using UnityEngine;
 
 public class CameraOriginOverlay:MonoBehaviour{
@@ -18,9 +17,9 @@ public class CameraOriginOverlay:MonoBehaviour{
             "\norigin: "+LogicalFloatOrigin.Origin;
 
         if(this.logicalTransform!=null&&
-            this.logicalTransform.TryGetWorldLogicalTrs(
-                out double3 world,out quaternion _,out double3 _)){
-            text+="\nlogical: "+world;
+            this.logicalTransform.TryGetWorldLogicalExactTrs(
+                out LogicalPosition3 world,out LogicalQuaternion _,out LogicalVector3 _)){
+            text+="\nlogical: "+world.ToExactString();
         }
 
         Rect labelRect;

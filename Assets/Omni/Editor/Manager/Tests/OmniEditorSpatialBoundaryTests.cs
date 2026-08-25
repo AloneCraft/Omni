@@ -1087,7 +1087,7 @@ namespace Omni.Editor.Manager.Tests
                 LogicalTransform logical = target.AddComponent<LogicalTransform>();
                 {
                     //安全域内はロックしないことのテスト
-                    logical.LogicalLocalPosition = new double3(1234.5, 0.0, 0.0);
+                    logical.ExactLocalPosition = Vector(1234.5, 0.0, 0.0);
                     logical.SyncUnityTransform();
 
                     Assert.That(
@@ -1099,7 +1099,7 @@ namespace Omni.Editor.Manager.Tests
                     //Unity Transformには精度を落とした実値（またはプレースホルダ）が入るため、
                     //値ベースの判定では「安全域内」に見えかねず、最も守るべき対象が
                     //素通りしないよう、フラグで判定する。
-                    logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
+                    logical.ExactLocalPosition = Vector(12289.5, 0.0, 0.0);
                     logical.SyncUnityTransform();
                     Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
 
@@ -1126,7 +1126,7 @@ namespace Omni.Editor.Manager.Tests
                 LogicalTransform logical = target.AddComponent<LogicalTransform>();
                 {
                     //安全域内は両モードで隠さないことのテスト
-                    logical.LogicalLocalPosition = new double3(1234.5, 0.0, 0.0);
+                    logical.ExactLocalPosition = Vector(1234.5, 0.0, 0.0);
                     logical.SyncUnityTransform();
 
                     Assert.That(
@@ -1143,7 +1143,7 @@ namespace Omni.Editor.Manager.Tests
                     //隠さないことのテスト。Transformには精度を落とした実値が書かれているため、
                     //標準Scene Viewでもおよそ正しい位置に描ける。IsPositionOutsideの生値判定を
                     //素通りさせるのが目的であり、これは意図した挙動（回帰ではない）。
-                    logical.LogicalLocalPosition = new double3(12289.5, 0.0, 0.0);
+                    logical.ExactLocalPosition = Vector(12289.5, 0.0, 0.0);
                     logical.SyncUnityTransform();
                     Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
                     Assert.That(logical.IsUnityTransformPlaceholder, Is.False);
@@ -1162,7 +1162,7 @@ namespace Omni.Editor.Manager.Tests
                     //標準モードで隠すことのテスト。Unity Transformは0/1のプレースホルダになるため、
                     //IsPositionOutsideだけでは「安全域内」に見えて素通りし、
                     //原点へ集まって描かれてしまう。
-                    logical.LogicalLocalPosition = new double3(5.0e19, 0.0, 0.0);
+                    logical.ExactLocalPosition = Vector(5.0e19, 0.0, 0.0);
                     logical.SyncUnityTransform();
                     Assert.That(logical.IsUnityTransformPlaceholder, Is.True);
 
@@ -1314,6 +1314,14 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(warpedDistance, Is.LessThan(rawDistance * 0.1f),
                     "対数圧縮域ではワープ後の距離が実距離よりずっと小さくなるはず");
             }
+        }
+
+        private static LogicalVector3 Vector(double x, double y, double z)
+        {
+            Assert.That(LogicalScalar.TryFromDouble(x, out LogicalScalar sx), Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(y, out LogicalScalar sy), Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(z, out LogicalScalar sz), Is.True);
+            return new LogicalVector3(sx, sy, sz);
         }
     }
 }

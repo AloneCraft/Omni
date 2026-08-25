@@ -138,8 +138,8 @@ namespace Omni.Editor
             EditorGUILayout.Space();
             EditorGUILayout.LabelField(OmniL10n.Tr("Runtime State (Verification)"), EditorStyles.boldLabel);
 
-            double3 origin = LogicalFloatOrigin.Origin;
-            EditorGUILayout.LabelField("Origin", origin.ToString());
+            LogicalPosition3 origin = LogicalFloatOrigin.Origin;
+            EditorGUILayout.LabelField("Origin", origin.ToExactString());
             EditorGUILayout.LabelField("Revision", LogicalFloatOrigin.Revision.ToString());
 
             if (targets.Length == 1)

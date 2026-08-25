@@ -181,8 +181,8 @@ namespace Omni.Editor.Manager.Tests
             target.transform.rotation=Quaternion.Euler(10.0f,25.0f,40.0f);
             target.transform.localScale=new Vector3(2.0f,3.0f,4.0f);
 
-            double3 logical=LogicalFloatOrigin.UnityToLogical(new double3(20.0,5.0,-1.0));
-            LogicalPosition3 cameraPosition=CreatePosition(logical.x,logical.y,logical.z);
+            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
+                new double3(20.0,5.0,-1.0),out LogicalPosition3 cameraPosition),Is.True);
             Vector3[] vertices={new Vector3(0.25f,-0.5f,0.75f)};
 
             Assert.That(
@@ -504,9 +504,13 @@ namespace Omni.Editor.Manager.Tests
             m_CreatedObjects.Add(gameObject);
 
             LogicalTransform logical = gameObject.AddComponent<LogicalTransform>();
+            Assert.That(LogicalVector3.TryFromDouble3(worldPosition, out LogicalVector3 position), Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(uniformScale, out LogicalScalar scale), Is.True);
             Assert.That(
-                logical.SetWorldLogical(
-                    worldPosition, quaternion.identity, new double3(uniformScale)),
+                logical.SetWorldLogicalExact(
+                    new LogicalPosition3(position),
+                    LogicalQuaternion.Identity,
+                    new LogicalVector3(scale, scale, scale)),
                 Is.True);
             return gameObject;
         }

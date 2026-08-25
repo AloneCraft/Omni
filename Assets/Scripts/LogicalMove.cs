@@ -1,4 +1,5 @@
 using Omni;
+using Omni.Core;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -9,7 +10,7 @@ public class LogicalMove:MonoBehaviour{
 
     private float elapsed;
     private LogicalTransform logicalTransform;
-    private double3 basePosition;
+    private LogicalVector3 basePosition;
 
     private void OnEnable(){
         this.logicalTransform=this.GetComponent<LogicalTransform>();
@@ -18,8 +19,14 @@ public class LogicalMove:MonoBehaviour{
             return;
         }
 
-        this.basePosition=this.logicalTransform.LogicalLocalPosition;
-        this.logicalTransform.LogicalLocalPosition=this.basePosition+this.RotateOffset(this.from);
+        // 正本(ExactLocalPosition)を一度だけ読み、以後はこの値からのみ再計算する。
+        // double/float版プロパティを経由すると読んだ瞬間に正本が53bit(位置)・
+        // float32(回転)へ切り捨てられ、有効になった直後に永久劣化する。
+        this.basePosition=this.logicalTransform.ExactLocalPosition;
+        if(this.TryComputePosition(this.from,out LogicalVector3 startPosition)){
+            this.logicalTransform.ExactLocalPosition=startPosition;
+        }
+
         this.logicalTransform.SyncUnityTransform();
     }
 
@@ -29,13 +36,30 @@ public class LogicalMove:MonoBehaviour{
         }
 
         this.elapsed+=Time.deltaTime;
-        float t=this.second>0?Mathf.PingPong(this.elapsed,this.second)/this.second:0;
-        this.logicalTransform.LogicalLocalPosition=this.basePosition+this.RotateOffset(Vector3.Lerp(this.from,this.to,t));
+        float t;
+        if(this.second>0){
+            t=Mathf.PingPong(this.elapsed,this.second)/this.second;
+        }else{
+            t=0;
+        }
+
+        if(this.TryComputePosition(Vector3.Lerp(this.from,this.to,t),out LogicalVector3 position)){
+            this.logicalTransform.ExactLocalPosition=position;
+        }
+
         this.logicalTransform.SyncUnityTransform();
     }
 
-    private double3 RotateOffset(Vector3 v){
-        float3 rotated=math.mul(this.logicalTransform.LogicalLocalRotation,new float3(v.x,v.y,v.z));
-        return new double3(rotated.x,rotated.y,rotated.z);
+    private bool TryComputePosition(Vector3 offset,out LogicalVector3 result){
+        result=this.basePosition;
+        if(!LogicalVector3.TryFromDouble3(new double3(offset.x,offset.y,offset.z),out LogicalVector3 offsetExact)){
+            return false;
+        }
+
+        if(!LogicalQuaternion.TryRotate(this.logicalTransform.ExactLocalRotation,offsetExact,out LogicalVector3 rotatedOffset)){
+            return false;
+        }
+
+        return LogicalVector3.TryAdd(this.basePosition,rotatedOffset,out result);
     }
 }

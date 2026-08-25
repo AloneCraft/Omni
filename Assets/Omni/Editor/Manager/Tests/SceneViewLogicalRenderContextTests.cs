@@ -45,10 +45,10 @@ namespace Omni.Editor.Manager.Tests
         {
             m_Target = new GameObject("Logical Render Target");
             LogicalTransform transform = m_Target.AddComponent<LogicalTransform>();
-            Assert.That(transform.SetWorldLogical(
-                new double3(1_000_000_000_000.25, 2.0, -4.0),
-                quaternion.identity,
-                new double3(1.0)), Is.True);
+            Assert.That(transform.SetWorldLogicalExact(
+                CreatePosition(1_000_000_000_000.25, 2.0, -4.0),
+                LogicalQuaternion.Identity,
+                LogicalVector3.One), Is.True);
 
             LogicalPosition3 pivot = CreatePosition(1_000_000_000_000.0, 0.0, 0.0);
             var context = new SceneViewLogicalRenderContext(pivot, Vector3.zero, false);
@@ -80,7 +80,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ComparisonLocalOrigin_LogicalFocusDoesNotMoveGlobalOrigin()
         {
-            double3 originBefore = LogicalFloatOrigin.Origin;
+            LogicalPosition3 originBefore = LogicalFloatOrigin.Origin;
             m_FocusObject = new GameObject("Comparison Logical Focus");
             m_FocusObject.SetActive(false);
             LogicalTransform logicalTransform = m_FocusObject.AddComponent<LogicalTransform>();
@@ -88,17 +88,17 @@ namespace Omni.Editor.Manager.Tests
 
             ComparisonLocalOriginRegistry.Activate(focus);
             m_FocusObject.SetActive(true);
-            Assert.That(logicalTransform.SetWorldLogical(
-                new double3(5_000_000.0, 0.0, 0.0),
-                quaternion.identity,
-                new double3(1.0)), Is.True);
+            Assert.That(logicalTransform.SetWorldLogicalExact(
+                CreatePosition(5_000_000.0, 0.0, 0.0),
+                LogicalQuaternion.Identity,
+                LogicalVector3.One), Is.True);
             focus.RebaseNow();
 
             Assert.That(LogicalFloatOrigin.Origin, Is.EqualTo(originBefore));
             Assert.That(ComparisonLocalOriginRegistry.TryUpdate(
-                focus, new double3(5_000_000.0, 0.0, 0.0)), Is.True);
-            Assert.That(ComparisonLocalOriginRegistry.TryGet(focus, out double3 localOrigin), Is.True);
-            Assert.That(localOrigin.x, Is.EqualTo(5_000_000.0).Within(1e-6));
+                focus, CreatePosition(5_000_000.0, 0.0, 0.0)), Is.True);
+            Assert.That(ComparisonLocalOriginRegistry.TryGet(focus, out LogicalPosition3 localOrigin), Is.True);
+            Assert.That(localOrigin.Value.X.ToDouble(), Is.EqualTo(5_000_000.0).Within(1e-6));
         }
 
         [Test]

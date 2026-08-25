@@ -169,10 +169,8 @@ namespace Omni.Editor.Manager.Tests
             double limit=OmniEditorSettings.instance.CameraPivotFloatLimit;
             double margin=Mathf.Max(10.0f,(float)(limit*0.001));
 
-            double3 safeLogical=LogicalFloatOrigin.UnityToLogical(
-                new double3(limit-margin,0.0,0.0));
-            LogicalPosition3 safe=CreatePosition(
-                safeLogical.x,safeLogical.y,safeLogical.z);
+            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
+                new double3(limit-margin,0.0,0.0),out LogicalPosition3 safe),Is.True);
             Assert.That(
                 SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
                     safe,new Vector3(5.0f,0.0f,0.0f),limit,out Vector3 unityPivot),
@@ -184,10 +182,8 @@ namespace Omni.Editor.Manager.Tests
                     safe,new Vector3((float)(margin*2.0),0.0f,0.0f),limit,out Vector3 _),
                 Is.False,"ピボットが安全でもカメラ位置がFloatLimit外なら退避が必要です。");
 
-            double3 unsafeLogical=LogicalFloatOrigin.UnityToLogical(
-                new double3(limit+margin,0.0,0.0));
-            LogicalPosition3 unsafePivot=CreatePosition(
-                unsafeLogical.x,unsafeLogical.y,unsafeLogical.z);
+            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
+                new double3(limit+margin,0.0,0.0),out LogicalPosition3 unsafePivot),Is.True);
             Assert.That(
                 SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
                     unsafePivot,Vector3.zero,limit,out Vector3 _),
@@ -208,9 +204,8 @@ namespace Omni.Editor.Manager.Tests
             var cameraDistance = (float)(limit * 0.2);
             double pivotMagnitude = limit * 0.7;
 
-            double3 logical = LogicalFloatOrigin.UnityToLogical(
-                new double3(pivotMagnitude, 0.0, 0.0));
-            LogicalPosition3 pivot = CreatePosition(logical.x, logical.y, logical.z);
+            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
+                new double3(pivotMagnitude, 0.0, 0.0), out LogicalPosition3 pivot), Is.True);
 
             bool? expected = null;
             for (int degrees = 0; degrees < 360; degrees += 15)
@@ -243,17 +238,15 @@ namespace Omni.Editor.Manager.Tests
             double magnitude = limit * 0.9;
             double diagonal = magnitude / System.Math.Sqrt(3.0);
 
-            double3 axisLogical = LogicalFloatOrigin.UnityToLogical(
-                new double3(magnitude, 0.0, 0.0));
-            double3 diagonalLogical = LogicalFloatOrigin.UnityToLogical(
-                new double3(diagonal, diagonal, diagonal));
+            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
+                new double3(magnitude, 0.0, 0.0), out LogicalPosition3 axisPosition), Is.True);
+            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
+                new double3(diagonal, diagonal, diagonal), out LogicalPosition3 diagonalPosition), Is.True);
 
             bool axisResolved = SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
-                CreatePosition(axisLogical.x, axisLogical.y, axisLogical.z),
-                Vector3.zero, limit, out Vector3 _);
+                axisPosition, Vector3.zero, limit, out Vector3 _);
             bool diagonalResolved = SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
-                CreatePosition(diagonalLogical.x, diagonalLogical.y, diagonalLogical.z),
-                Vector3.zero, limit, out Vector3 _);
+                diagonalPosition, Vector3.zero, limit, out Vector3 _);
 
             Assert.That(axisResolved, Is.True);
             Assert.That(
@@ -1623,8 +1616,9 @@ namespace Omni.Editor.Manager.Tests
 
         private static LogicalPosition3 CreatePositionFromUnity(double x,double y,double z)
         {
-            double3 logical=LogicalFloatOrigin.UnityToLogical(new double3(x,y,z));
-            return CreatePosition(logical.x,logical.y,logical.z);
+            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
+                new double3(x,y,z),out LogicalPosition3 logical),Is.True);
+            return logical;
         }
 
         /// <summary>

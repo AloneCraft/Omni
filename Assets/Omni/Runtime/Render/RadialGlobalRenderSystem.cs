@@ -2647,11 +2647,16 @@ namespace Omni
             // Rendererのfloat Boundsも論理ピボット基準へ平行移動してから判定する。
             // 頂点シェーダーが描く仮想ローカル空間とカリング空間を一致させ、遠方の
             // 絶対座標をScene Viewカメラ（物理原点）から直接見て誤除外しないようにする。
-            double3 logicalPivot = new(
-                context.LogicalPivot.Value.X.ToDouble(),
-                context.LogicalPivot.Value.Y.ToDouble(),
-                context.LogicalPivot.Value.Z.ToDouble());
-            double3 renderPivot = logicalPivot - LogicalFloatOriginRebaseSystem.CurrentRenderOrigin;
+            // 減算は固定小数点のまま行う（両者が銀河スケールの巨大な絶対値でも、
+            // 実際の描画に使う差分自体は小さいため無損失）。
+            if (!LogicalPosition3.TryDifference(
+                    context.LogicalPivot, LogicalFloatOriginRebaseSystem.CurrentRenderOrigin,
+                    out LogicalVector3 renderPivotVector))
+            {
+                return false;
+            }
+
+            double3 renderPivot = renderPivotVector.ToDouble3();
             var renderPivotFloat = new Vector3(
                 (float)renderPivot.x, (float)renderPivot.y, (float)renderPivot.z);
 

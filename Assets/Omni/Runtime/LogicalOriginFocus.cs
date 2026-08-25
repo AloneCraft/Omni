@@ -1,4 +1,4 @@
-using Unity.Mathematics;
+using Omni.Core;
 using UnityEngine;
 
 namespace Omni
@@ -9,9 +9,9 @@ namespace Omni
     /// このオブジェクト自身を動かしたい場合に使います。
     /// <para>
     /// <see cref="LogicalTransform"/>が書く<c>transform.position</c>を経由せず、
-    /// <see cref="LogicalTransform.TryGetWorldLogicalTrs"/>で論理値をそのまま読むため、
-    /// 「自分が書いた結果を読み返してOriginを動かす」循環が起きません
-    /// （<see cref="FloatOriginFocus"/>との違いはこの1点だけです）。
+    /// <see cref="LogicalTransform.TryGetWorldLogicalExactTrs"/>で論理値をそのまま
+    /// 固定小数点のまま読むため、「自分が書いた結果を読み返してOriginを動かす」循環が
+    /// 起きません（<see cref="FloatOriginFocus"/>との違いはこの1点だけです）。
     /// </para>
     /// </summary>
     [RequireComponent(typeof(LogicalTransform))]
@@ -26,13 +26,16 @@ namespace Omni
             base.OnEnable();
         }
 
-        protected override double3 ResolveLogicalFocus()
+        protected override bool TryResolveLogicalFocusExact(out LogicalPosition3 logicalFocus)
         {
-            return m_LogicalTransform != null &&
-                m_LogicalTransform.TryGetWorldLogicalTrs(
-                    out double3 world, out quaternion _, out double3 _)
-                ? world
-                : double3.zero;
+            logicalFocus = LogicalPosition3.Zero;
+            if (m_LogicalTransform == null)
+            {
+                return false;
+            }
+
+            return m_LogicalTransform.TryGetWorldLogicalExactTrs(
+                out logicalFocus, out LogicalQuaternion _, out LogicalVector3 _);
         }
     }
 }

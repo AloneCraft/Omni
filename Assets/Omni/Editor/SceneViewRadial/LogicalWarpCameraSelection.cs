@@ -211,9 +211,8 @@ namespace Omni.Editor.SceneViewRadial
                 }
 
                 Vector3 unityPosition=selected.transform.position;
-                return TryCreateLogicalPosition(
-                    LogicalFloatOrigin.UnityToLogical(new double3(
-                        unityPosition.x,unityPosition.y,unityPosition.z)),out center);
+                return LogicalFloatOrigin.TryUnityToLogical(
+                    new double3(unityPosition.x,unityPosition.y,unityPosition.z),out center);
             }
 
             if(sceneView==null||sceneView.camera==null)
@@ -228,9 +227,8 @@ namespace Omni.Editor.SceneViewRadial
             }
 
             Vector3 fallback=sceneView.camera.transform.position;
-            return TryCreateLogicalPosition(
-                LogicalFloatOrigin.UnityToLogical(new double3(
-                    fallback.x,fallback.y,fallback.z)),out center);
+            return LogicalFloatOrigin.TryUnityToLogical(
+                new double3(fallback.x,fallback.y,fallback.z),out center);
         }
 
         /// <summary>Scene Viewの実効Radialカーブを基準カメラと同じ設定で返します。</summary>
@@ -254,21 +252,6 @@ namespace Omni.Editor.SceneViewRadial
             }
 
             return ResolveSceneViewCurve(state);
-        }
-
-        private static bool TryCreateLogicalPosition(
-            double3 value,out LogicalPosition3 position)
-        {
-            position=LogicalPosition3.Zero;
-            if(!LogicalScalar.TryFromDouble(value.x,out LogicalScalar x)||
-                !LogicalScalar.TryFromDouble(value.y,out LogicalScalar y)||
-                !LogicalScalar.TryFromDouble(value.z,out LogicalScalar z))
-            {
-                return false;
-            }
-
-            position=new LogicalPosition3(new LogicalVector3(x,y,z));
-            return true;
         }
 
         /// <summary>現在の選択に対応する、<see cref="BuildChoices"/>が返した並びの中の添字を返します。</summary>

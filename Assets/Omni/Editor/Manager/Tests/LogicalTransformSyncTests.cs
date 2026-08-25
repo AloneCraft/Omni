@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Omni.Core;
 using Omni.Localization;
-using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -42,8 +42,8 @@ namespace Omni.Editor.Manager.Tests
                 //実値が書かれることのテスト。
                 m_Target = new GameObject("Sync real value");
                 LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
-                logical.LogicalLocalPosition = new double3(123456.5, 0.0, 0.0);
-                logical.LogicalLocalScale = new double3(654321.5, 1.0, 1.0);
+                logical.ExactLocalPosition = Vector(123456.5, 0.0, 0.0);
+                logical.ExactLocalScale = Vector(654321.5, 1.0, 1.0);
                 logical.SyncUnityTransform();
 
                 Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
@@ -57,7 +57,7 @@ namespace Omni.Editor.Manager.Tests
                 Object.DestroyImmediate(m_Target);
                 m_Target = new GameObject("Sync placeholder");
                 LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
-                logical.LogicalLocalPosition = new double3(2.0e18, 0.0, 0.0);
+                logical.ExactLocalPosition = Vector(2.0e18, 0.0, 0.0);
                 logical.SyncUnityTransform();
 
                 Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
@@ -76,7 +76,7 @@ namespace Omni.Editor.Manager.Tests
                 //単一書き手の不変条件（正本はLogicalTransformだけ）は変わらないことの確認。
                 m_Target = new GameObject("Conflicting writer on real value");
                 LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
-                logical.LogicalLocalPosition = new double3(123456.5, 0.0, 0.0);
+                logical.ExactLocalPosition = Vector(123456.5, 0.0, 0.0);
                 logical.SyncUnityTransform();
                 Assert.That(logical.HasDetectedConflictingWriter, Is.False);
 
@@ -94,13 +94,21 @@ namespace Omni.Editor.Manager.Tests
                 Object.DestroyImmediate(m_Target);
                 m_Target = new GameObject("No conflict");
                 LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
-                logical.LogicalLocalPosition = new double3(10.0, 0.0, 0.0);
+                logical.ExactLocalPosition = Vector(10.0, 0.0, 0.0);
                 logical.SyncUnityTransform();
-                logical.LogicalLocalPosition = new double3(20.0, 0.0, 0.0);
+                logical.ExactLocalPosition = Vector(20.0, 0.0, 0.0);
                 logical.SyncUnityTransform();
 
                 Assert.That(logical.HasDetectedConflictingWriter, Is.False);
             }
+        }
+
+        private static LogicalVector3 Vector(double x, double y, double z)
+        {
+            Assert.That(LogicalScalar.TryFromDouble(x, out LogicalScalar sx), Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(y, out LogicalScalar sy), Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(z, out LogicalScalar sz), Is.True);
+            return new LogicalVector3(sx, sy, sz);
         }
     }
 }

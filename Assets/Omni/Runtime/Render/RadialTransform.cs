@@ -253,23 +253,9 @@ namespace Omni
         private static bool TryResolveFloatOriginCenter(
             Vector3 physicalCenter, out LogicalPosition3 logicalCenter)
         {
-            logicalCenter = LogicalPosition3.Zero;
-            double3 origin = LogicalFloatOrigin.Origin;
-            if (!LogicalScalar.TryFromDouble(origin.x, out LogicalScalar ox) ||
-                !LogicalScalar.TryFromDouble(origin.y, out LogicalScalar oy) ||
-                !LogicalScalar.TryFromDouble(origin.z, out LogicalScalar oz) ||
-                !LogicalScalar.TryFromDouble(physicalCenter.x, out LogicalScalar px) ||
-                !LogicalScalar.TryFromDouble(physicalCenter.y, out LogicalScalar py) ||
-                !LogicalScalar.TryFromDouble(physicalCenter.z, out LogicalScalar pz) ||
-                !LogicalScalar.TryAdd(ox, px, out LogicalScalar x) ||
-                !LogicalScalar.TryAdd(oy, py, out LogicalScalar y) ||
-                !LogicalScalar.TryAdd(oz, pz, out LogicalScalar z))
-            {
-                return false;
-            }
-
-            logicalCenter = new LogicalPosition3(new LogicalVector3(x, y, z));
-            return true;
+            return LogicalFloatOrigin.TryUnityToLogical(
+                new double3(physicalCenter.x, physicalCenter.y, physicalCenter.z),
+                out logicalCenter);
         }
 
         private static bool TryEncode(

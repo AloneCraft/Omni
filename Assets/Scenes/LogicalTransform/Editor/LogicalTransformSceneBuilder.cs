@@ -95,7 +95,14 @@ namespace Omni.Editor.Samples
                 // （このビルダーが作る親はLogicalTransformを持たないため必ず該当する）。
                 var logicalTransform = cube.AddComponent<LogicalTransform>();
                 cube.transform.SetParent(root.transform, false);
+
+                // ここだけ意図的にdoubleのまま（[Obsolete]なLogicalLocalPositionを使用）。
+                // FloatTransformSceneBuilder（float版）と同一入力を流し込む比較専用シーンで、
+                // TestPointsの値はfloat.MaxValue/MinValue/0.0のみ——float→doubleは常に無損失
+                // なので、ExactLocalPositionへ切り替えても精度差は生まれない。
+#pragma warning disable CS0618
                 logicalTransform.LogicalLocalPosition = position;
+#pragma warning restore CS0618
 
                 cubes[i] = cube.transform;
             }

@@ -36,6 +36,23 @@ namespace Omni.Core
         }
 
         /// <summary>
+        /// doubleの4成分(X,Y,Z,W)から厳密変換を試みます。正規化はしません
+        /// （UnityEngine.Quaternion/Unity.Mathematics.quaternionいずれの成分を渡しても
+        /// 使えるよう、この型自体はUnity側の型に依存させていません）。
+        /// </summary>
+        public static bool TryFromDouble4(
+            double x, double y, double z, double w, out LogicalQuaternion result)
+        {
+            result = Identity;
+            if (!LogicalRotationScalar.TryFromDouble(x, out LogicalRotationScalar rx)) return false;
+            if (!LogicalRotationScalar.TryFromDouble(y, out LogicalRotationScalar ry)) return false;
+            if (!LogicalRotationScalar.TryFromDouble(z, out LogicalRotationScalar rz)) return false;
+            if (!LogicalRotationScalar.TryFromDouble(w, out LogicalRotationScalar rw)) return false;
+            result = new LogicalQuaternion(rx, ry, rz, rw);
+            return true;
+        }
+
+        /// <summary>
         /// Hamilton積（result = left * right）を試みます。各成分は4項の和で、
         /// LogicalWideIntアキュムレータで全項を合成してから一度だけ丸めます。
         /// </summary>

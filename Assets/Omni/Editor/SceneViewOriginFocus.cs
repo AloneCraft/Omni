@@ -57,8 +57,11 @@ namespace Omni.Editor
             }
 
             Vector3 unityPos = sceneView.camera.transform.position;
-            double3 logicalFocus = LogicalFloatOrigin.UnityToLogical(
-                new double3(unityPos.x, unityPos.y, unityPos.z));
+            if (!LogicalFloatOrigin.TryUnityToLogical(
+                    new double3(unityPos.x, unityPos.y, unityPos.z), out LogicalPosition3 logicalFocus))
+            {
+                return;
+            }
 
             OmniEditorSettings settings = OmniEditorSettings.instance;
             double maxLocalRange = settings.EditModeOriginMaxLocalRange;

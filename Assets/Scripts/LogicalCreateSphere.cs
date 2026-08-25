@@ -1,7 +1,6 @@
 using Omni;
 using Omni.Core;
 using Omni.Localization;
-using Unity.Mathematics;
 using UnityEngine;
 
 /// <summary>
@@ -150,8 +149,12 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
             Vector3 tangentDirection = new(0f, Mathf.Sin(theta), Mathf.Cos(theta));
             Vector3 targetDirection = new(0f, 0f, Mathf.Cos(theta));
             Quaternion rotation = Quaternion.FromToRotation(tangentDirection, targetDirection);
-            logicalTransform.LogicalLocalRotation = new quaternion(
-                rotation.x, rotation.y, rotation.z, rotation.w);
+            if (LogicalQuaternion.TryFromDouble4(
+                    rotation.x, rotation.y, rotation.z, rotation.w, out LogicalQuaternion exactRotation))
+            {
+                logicalTransform.ExactLocalRotation = exactRotation;
+            }
+
             logicalTransform.SyncUnityTransform();
         }
 

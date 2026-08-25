@@ -258,7 +258,7 @@ namespace Omni.Editor.Overlay
                 }
 
                 Vector3 unity = sceneView.camera.transform.position;
-                double3 origin = LogicalFloatOrigin.Origin;
+                double3 origin = LogicalFloatOrigin.Origin.ToDouble3();
 
                 // 論理位置は必ず正本（ViewportState.LogicalPivot）から出します。
                 // 以前はここで物理カメラのTransformを読んでいましたが、論理位置が安全域の外へ
@@ -274,10 +274,14 @@ namespace Omni.Editor.Overlay
                         logicalCamera.Value.Y.ToDouble(),
                         logicalCamera.Value.Z.ToDouble());
                 }
+                else if (LogicalFloatOrigin.TryUnityToLogical(
+                        new double3(unity.x, unity.y, unity.z), out LogicalPosition3 fallback))
+                {
+                    logical = fallback.ToDouble3();
+                }
                 else
                 {
-                    logical = LogicalFloatOrigin.UnityToLogical(
-                        new double3(unity.x, unity.y, unity.z));
+                    logical = double3.zero;
                 }
 
                 // 安全域外でピン留めされている間、Unity座標は原点近傍の値になり、

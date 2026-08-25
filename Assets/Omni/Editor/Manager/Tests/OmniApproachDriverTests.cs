@@ -67,8 +67,8 @@ namespace Omni.Editor.Manager.Tests
                 //半径として返すことのテスト
                 m_Target = new GameObject("Approach focus with LogicalTransform");
                 LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
-                logical.LogicalLocalPosition = new double3(1.0e10, 2.0e10, 3.0e10);
-                logical.LogicalLocalScale = new double3(8.0, 8.0, 8.0);
+                logical.ExactLocalPosition = Vector(1.0e10, 2.0e10, 3.0e10);
+                logical.ExactLocalScale = Vector(8.0, 8.0, 8.0);
 
                 bool ok = OmniApproachDriver.TryResolveApproachFocus(
                     m_Target, out LogicalPosition3 focus, out double radius);
@@ -149,8 +149,8 @@ namespace Omni.Editor.Manager.Tests
 
             m_Target = new GameObject("ApplyApproachStep ceiling test target");
             LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
-            logical.LogicalLocalPosition = new double3(0.0, 0.0, 1000.0);
-            logical.LogicalLocalScale = new double3(1.0, 1.0, 1.0);
+            logical.ExactLocalPosition = Vector(0.0, 0.0, 1000.0);
+            logical.ExactLocalScale = Vector(1.0, 1.0, 1.0);
             Selection.activeGameObject = m_Target;
 
             LogicalPosition3 focus = CreatePositionFromUnity(0.0, 0.0, 1000.0);
@@ -229,8 +229,8 @@ namespace Omni.Editor.Manager.Tests
 
             m_Target = new GameObject("ApplyApproachStep normal distance test target");
             LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
-            logical.LogicalLocalPosition = new double3(0.0, 0.0, 10.0);
-            logical.LogicalLocalScale = new double3(1.0, 1.0, 1.0);
+            logical.ExactLocalPosition = Vector(0.0, 0.0, 10.0);
+            logical.ExactLocalScale = Vector(1.0, 1.0, 1.0);
             Selection.activeGameObject = m_Target;
 
             LogicalPosition3 focus = CreatePositionFromUnity(0.0, 0.0, 10.0);
@@ -280,13 +280,19 @@ namespace Omni.Editor.Manager.Tests
                 "自前で用意したRadialレンダラーでもSupportsSceneViewLogicalViewportがfalseでした。");
         }
 
+        private static LogicalVector3 Vector(double x, double y, double z)
+        {
+            Assert.That(LogicalScalar.TryFromDouble(x, out LogicalScalar sx), Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(y, out LogicalScalar sy), Is.True);
+            Assert.That(LogicalScalar.TryFromDouble(z, out LogicalScalar sz), Is.True);
+            return new LogicalVector3(sx, sy, sz);
+        }
+
         private static LogicalPosition3 CreatePositionFromUnity(double x, double y, double z)
         {
-            double3 logical = LogicalFloatOrigin.UnityToLogical(new double3(x, y, z));
-            Assert.That(LogicalScalar.TryFromDouble(logical.x, out LogicalScalar sx), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(logical.y, out LogicalScalar sy), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(logical.z, out LogicalScalar sz), Is.True);
-            return new LogicalPosition3(new LogicalVector3(sx, sy, sz));
+            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
+                new double3(x, y, z), out LogicalPosition3 logical), Is.True);
+            return logical;
         }
     }
 }

@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Text;
 using Omni;
+using Omni.Core;
 using Omni.Localization;
 using Unity.Cinemachine;
-using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEditorInternal;
@@ -182,14 +182,14 @@ namespace Omni.Editor.Manager
                 bool isCameraLike = go.GetComponent<Camera>() != null || go.GetComponent<CinemachineBrain>() != null;
                 if (!isCameraLike) continue;
 
-                if (math.any(lt.LogicalLocalPosition != double3.zero))
+                if (lt.ExactLocalPosition != LogicalVector3.Zero)
                 {
                     Debug.LogWarning(
                         OmniL10n.Tr(
                             "[Omni] '{0}'s LogicalTransform had a non-(0,0,0) logical value ({1}). " +
                             "After migration the camera's real Unity position is used as-is, so this " +
                             "logical value will be lost.",
-                            go.name, lt.LogicalLocalPosition),
+                            go.name, lt.ExactLocalPosition.ToExactString()),
                         go);
                 }
 

@@ -74,12 +74,14 @@ namespace Omni
                 // LogicalTransformが無い対象は、既にfloatへ丸められた位置からの互換経路です。
                 // 形状はローカル頂点のまま保てますが、失われた原点の下位ビットは復元できません。
                 Vector3 position = target.position;
-                double3 logical = LogicalFloatOrigin.UnityToLogical(
-                    new double3(position.x, position.y, position.z));
-                relative = logical - new double3(
-                    LogicalPivot.Value.X.ToDouble(),
-                    LogicalPivot.Value.Y.ToDouble(),
-                    LogicalPivot.Value.Z.ToDouble());
+                if (!LogicalFloatOrigin.TryUnityToLogical(
+                        new double3(position.x, position.y, position.z), out LogicalPosition3 logical) ||
+                    !LogicalPosition3.TryDifference(logical, LogicalPivot, out LogicalVector3 relativeVector))
+                {
+                    return false;
+                }
+
+                relative = relativeVector.ToDouble3();
             }
 
             if (!math.all(math.isfinite(relative)))

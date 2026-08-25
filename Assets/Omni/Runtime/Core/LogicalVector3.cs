@@ -1,4 +1,5 @@
 using System;
+using Unity.Mathematics;
 
 namespace Omni.Core
 {
@@ -32,6 +33,29 @@ namespace Omni.Core
             X = x;
             Y = y;
             Z = z;
+        }
+
+        /// <summary>
+        /// doubleの3成分へ変換します（各成分は53bit仮数へ丸められます）。
+        /// Unity境界（Unity.Mathematics API・GUI表示等）へ渡す直前だけで使ってください。
+        /// </summary>
+        public double3 ToDouble3()
+        {
+            return new double3(X.ToDouble(), Y.ToDouble(), Z.ToDouble());
+        }
+
+        /// <summary>
+        /// doubleの3成分から厳密変換を試みます。<see cref="LogicalScalar.TryFromDouble"/>を
+        /// 3回適用するだけの薄いラッパーです（doubleの53bit仮数の中では無損失）。
+        /// </summary>
+        public static bool TryFromDouble3(double3 value, out LogicalVector3 result)
+        {
+            result = Zero;
+            if (!LogicalScalar.TryFromDouble(value.x, out LogicalScalar x)) return false;
+            if (!LogicalScalar.TryFromDouble(value.y, out LogicalScalar y)) return false;
+            if (!LogicalScalar.TryFromDouble(value.z, out LogicalScalar z)) return false;
+            result = new LogicalVector3(x, y, z);
+            return true;
         }
 
         /// <summary>加算を試みます。いずれかの成分がオーバーフローすると失敗します。</summary>
@@ -107,6 +131,53 @@ namespace Omni.Core
             return true;
         }
 
+        /// <summary>長さの2乗を試みます（<see cref="TryDot"/>(value, value)と同じです）。</summary>
+        public static bool TrySqrLength(in LogicalVector3 value, out LogicalScalar result)
+        {
+            return TryDot(value, value, out result);
+        }
+
+        /// <summary>
+        /// 長さを試みます。<see cref="LogicalScalar.TrySqrt"/>を使うため、長さの2乗が
+        /// 4の冪でない場合はビット単位の厳密性を保証しません（丸め誤差は量子数個以内）。
+        /// </summary>
+        public static bool TryLength(in LogicalVector3 value, out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            if (!TrySqrLength(value, out LogicalScalar sqrLength))
+            {
+                return false;
+            }
+
+            if (sqrLength.IsZero)
+            {
+                result = LogicalScalar.Zero;
+                return true;
+            }
+
+            return LogicalScalar.TrySqrt(sqrLength, out result);
+        }
+
+        /// <summary>
+        /// 単位長へ正規化を試みます。ゼロベクトルでは失敗します。
+        /// </summary>
+        public static bool TryNormalize(in LogicalVector3 value, out LogicalVector3 result)
+        {
+            result = Zero;
+            if (!TrySqrLength(value, out LogicalScalar sqrLength) || sqrLength.IsZero)
+            {
+                return false;
+            }
+
+            if (!LogicalScalar.TrySqrt(sqrLength, out LogicalScalar length) ||
+                !LogicalScalar.TryReciprocal(length, out LogicalScalar invLength))
+            {
+                return false;
+            }
+
+            return TryScale(value, invLength, out result);
+        }
+
         /// <summary>(a1*b1 + a2*b2 + a3*b3)をLogicalWideIntで合成してから一度だけ丸めます。</summary>
         private static bool TrySumOfThreeProducts(
             in LogicalScalar a1, in LogicalScalar b1,
@@ -151,6 +222,16 @@ namespace Omni.Core
 
             result = new LogicalScalar(rounded);
             return true;
+        }
+
+        /// <summary>
+        /// 各成分を<see cref="LogicalScalar.ToExactString"/>で任意精度の10進文字列へ変換します。
+        /// <see cref="object.ToString"/>はdoubleを経由して丸めるため、フル精度の表示・診断には
+        /// こちらを使ってください。
+        /// </summary>
+        public string ToExactString()
+        {
+            return $"({X.ToExactString()}, {Y.ToExactString()}, {Z.ToExactString()})";
         }
 
         /// <inheritdoc/>

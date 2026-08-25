@@ -1050,9 +1050,12 @@ namespace Omni.Editor.Diagnostics
                             s_SceneView, out LogicalPosition3 cameraLogical))
                     {
                         Vector3 forward = s_SceneView.camera.transform.forward;
-                        logical.LogicalLocalPosition =
-                            ToDouble3(cameraLogical) +
-                            (new double3(forward.x, forward.y, forward.z) * 50.0);
+                        if (TryOffsetLogicalPositionExact(
+                                cameraLogical, forward, 50.0, out LogicalVector3 targetPosition))
+                        {
+                            logical.ExactLocalPosition = targetPosition;
+                        }
+
                         logical.SyncUnityTransform();
                     }
 
@@ -1342,9 +1345,12 @@ namespace Omni.Editor.Diagnostics
                             s_SceneView, out LogicalPosition3 cameraLogical))
                     {
                         Vector3 forward = s_SceneView.camera.transform.forward;
-                        logical.LogicalLocalPosition =
-                            ToDouble3(cameraLogical) +
-                            (new double3(forward.x, forward.y, forward.z) * 50.0);
+                        if (TryOffsetLogicalPositionExact(
+                                cameraLogical, forward, 50.0, out LogicalVector3 targetPosition))
+                        {
+                            logical.ExactLocalPosition = targetPosition;
+                        }
+
                         logical.SyncUnityTransform();
                     }
 
@@ -1606,9 +1612,12 @@ namespace Omni.Editor.Diagnostics
                             s_SceneView, out LogicalPosition3 cameraLogical))
                     {
                         Vector3 forward = s_SceneView.camera.transform.forward;
-                        logical.LogicalLocalPosition =
-                            ToDouble3(cameraLogical) +
-                            (new double3(forward.x, forward.y, forward.z) * 50.0);
+                        if (TryOffsetLogicalPositionExact(
+                                cameraLogical, forward, 50.0, out LogicalVector3 targetPosition))
+                        {
+                            logical.ExactLocalPosition = targetPosition;
+                        }
+
                         logical.SyncUnityTransform();
                     }
 
@@ -1870,7 +1879,7 @@ namespace Omni.Editor.Diagnostics
                     }
 
                     SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                        s_SceneView, ToDouble3(s_RestorePosition), s_RestoreRotation);
+                        s_SceneView, s_RestorePosition.ToDouble3(), s_RestoreRotation);
                 },
             });
         }
@@ -1946,7 +1955,7 @@ namespace Omni.Editor.Diagnostics
             }
 
             SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                s_SceneView, ToDouble3(current), rotation);
+                s_SceneView, current.ToDouble3(), rotation);
         }
 
         private static string DescribePath()
@@ -2076,16 +2085,32 @@ namespace Omni.Editor.Diagnostics
 
         private static double Magnitude(in LogicalPosition3 position)
         {
-            double3 value = ToDouble3(position) - LogicalFloatOrigin.Origin;
-            return math.length(value);
+            if (!LogicalPosition3.TryDifference(position, LogicalFloatOrigin.Origin, out LogicalVector3 relative))
+            {
+                return double.NaN;
+            }
+
+            return math.length(relative.ToDouble3());
         }
 
-        private static double3 ToDouble3(in LogicalPosition3 position)
+        /// <summary>
+        /// 論理位置へ、Unity方向ベクトル(float)をスカラー倍したオフセットを厳密に加算します。
+        /// 途中でdoubleへ落とさないため、cameraLogicalが安全域外の巨大な値でも
+        /// オフセット自体は正しく反映されます。
+        /// </summary>
+        private static bool TryOffsetLogicalPositionExact(
+            in LogicalPosition3 origin, Vector3 direction, double distance, out LogicalVector3 result)
         {
-            return new double3(
-                position.Value.X.ToDouble(),
-                position.Value.Y.ToDouble(),
-                position.Value.Z.ToDouble());
+            result = origin.Value;
+            if (!LogicalVector3.TryFromDouble3(
+                    new double3(direction.x, direction.y, direction.z), out LogicalVector3 directionExact) ||
+                !LogicalScalar.TryFromDouble(distance, out LogicalScalar distanceExact) ||
+                !LogicalVector3.TryScale(directionExact, distanceExact, out LogicalVector3 offset))
+            {
+                return false;
+            }
+
+            return LogicalVector3.TryAdd(origin.Value, offset, out result);
         }
     }
 }

@@ -34,10 +34,10 @@ namespace Omni
             }
         }
 
-        protected override double3 ResolveLogicalFocus()
+        protected override bool TryResolveLogicalFocusExact(out LogicalPosition3 logicalFocus)
         {
             Vector3 pos = transform.position;
-            return LogicalFloatOrigin.UnityToLogical(new double3(pos.x, pos.y, pos.z));
+            return LogicalFloatOrigin.TryUnityToLogical(new double3(pos.x, pos.y, pos.z), out logicalFocus);
         }
     }
 }

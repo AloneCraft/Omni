@@ -36,7 +36,7 @@ using UnityEngine;
 /// </para>
 /// <para>
 /// ターゲットが <see cref="LogicalTransform"/> を持つ場合(LogicalTransform.unity)は、
-/// 論理位置(double3)から距離・向きを求めます。素のTransformの場合(FloatTransform.unity)は
+/// 固定小数点の論理位置から距離・向きを求めます。素のTransformの場合(FloatTransform.unity)は
 /// <see cref="Transform.position"/> から求めます。値がfloatの精度で破綻し得るのは
 /// このシーンが実演したい内容そのものです。
 /// </para>
@@ -363,17 +363,23 @@ public sealed class CubeTourCameraController : MonoBehaviour
     /// Unity位置に<see cref="LogicalFloatOrigin.Origin"/>を足して論理空間へ揃えます
     /// （2点の差を取ればOriginは相殺されるため、Originが非ゼロでも正しく動きます）。
     /// </summary>
-    private static double3 GetWorldLogicalPosition(Transform target)
+    private static LogicalPosition3 GetWorldLogicalPosition(Transform target)
     {
         if (target.TryGetComponent(out LogicalTransform logical) &&
-            logical.TryGetWorldLogicalTrs(
-                out double3 world, out quaternion _, out double3 _))
+            logical.TryGetWorldLogicalExactTrs(
+                out LogicalPosition3 world, out LogicalQuaternion _, out LogicalVector3 _))
         {
             return world;
         }
 
         Vector3 unity = target.position;
-        return LogicalFloatOrigin.UnityToLogical(new double3(unity.x, unity.y, unity.z));
+        if (!LogicalFloatOrigin.TryUnityToLogical(
+                new double3(unity.x, unity.y, unity.z), out LogicalPosition3 result))
+        {
+            return LogicalPosition3.Zero;
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -383,19 +389,25 @@ public sealed class CubeTourCameraController : MonoBehaviour
     /// </summary>
     private void GetOrbitParameters(Transform target, out float distance, out Vector3 direction)
     {
-        double3 targetPos = GetWorldLogicalPosition(target);
-        double3 trackerPos = GetWorldLogicalPosition(m_FocusTracker);
-        double3 offset = targetPos - trackerPos;
-        double length = math.length(offset);
-        distance = (float)length;
-        if (length > 0.0)
+        distance = 0f;
+        direction = Vector3.back;
+
+        LogicalPosition3 targetPos = GetWorldLogicalPosition(target);
+        LogicalPosition3 trackerPos = GetWorldLogicalPosition(m_FocusTracker);
+        if (!LogicalPosition3.TryDifference(targetPos, trackerPos, out LogicalVector3 offset) ||
+            !LogicalVector3.TryLength(offset, out LogicalScalar length))
         {
-            double3 normalized = offset / length;
-            direction = new Vector3((float)normalized.x, (float)normalized.y, (float)normalized.z);
+            return;
         }
-        else
+
+        double lengthValue = length.ToDouble();
+        distance = (float)lengthValue;
+        if (lengthValue > 0.0 && LogicalVector3.TryNormalize(offset, out LogicalVector3 normalized))
         {
-            direction = Vector3.back;
+            direction = new Vector3(
+                (float)normalized.X.ToDouble(),
+                (float)normalized.Y.ToDouble(),
+                (float)normalized.Z.ToDouble());
         }
     }
 
