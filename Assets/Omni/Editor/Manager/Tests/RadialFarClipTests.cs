@@ -262,44 +262,28 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// <see cref="UpdateCullingMatrix"/> と同じ手順でカリング錐台の平面を作ります。
+        /// production と同一のカリング錐台の平面を作ります。
         /// </summary>
-        /// <remarks>
-        /// RenderSystem 側の <c>UpdateCullingMatrix</c> は private かつ描画ループ前提なので、
-        /// ここでは同じ入力（RadialSettings の逆写像と論理 Far のクランプ）から錐台を組み直します。
-        /// 式がずれると回帰を検出できなくなるため、変更時は両方を揃えてください。
-        /// </remarks>
         private static Plane[] BuildCullingPlanes(RadialCamera driver)
         {
             return GeometryUtility.CalculateFrustumPlanes(BuildCullingMatrix(driver));
         }
 
         /// <summary>
-        /// <see cref="RadialGlobalRenderSystem.UpdateCullingMatrix"/> と同じ式でカリング行列を
-        /// 組み立てます（float32 安全上限のクランプも含む）。
+        /// production と同一のカリング行列を取得します。
         /// </summary>
+        /// <remarks>
+        /// 以前ここには <c>UpdateCullingMatrix</c> の式を書き写した複製がありました。複製は
+        /// production 側を直したときに静かにズレ、回帰を検出できなくなります
+        /// （実際、論理 Near Clip の導入で near の決め方が変わりました）。現在は
+        /// <see cref="RadialGlobalRenderSystem.BuildRadialCullingMatrix"/> を直接呼ぶので、
+        /// 式は 1 箇所にしかありません。
+        /// </remarks>
         private static Matrix4x4 BuildCullingMatrix(RadialCamera driver)
         {
-            const double maxCullingFarClip = 1.0e18; // RadialGlobalRenderSystem.MaxCullingFarClip と同じ値
-
             Camera camera = driver.GetComponent<Camera>();
-            RadialSettings settings = RadialSettings.FromDriver(driver);
-            double logicalFar = settings.LogicalFarClip;
-
-            double cullNear;
-            double cullFar;
-            if (!settings.TryUnmapDistance(camera.nearClipPlane, out cullNear) ||
-                !settings.TryUnmapDistance(camera.farClipPlane, out cullFar))
-            {
-                cullNear = 1.0e-9;
-                cullFar = logicalFar;
-            }
-
-            cullNear = System.Math.Clamp(cullNear, 1.0e-9, 1.0e9);
-            cullFar = System.Math.Clamp(cullFar, cullNear * 1.001, System.Math.Min(logicalFar, maxCullingFarClip));
-
-            return Matrix4x4.Perspective(camera.fieldOfView, camera.aspect, (float)cullNear, (float)cullFar) *
-                camera.worldToCameraMatrix;
+            return RadialGlobalRenderSystem.BuildRadialCullingMatrix(
+                camera, driver, out double _, out double _, out bool _);
         }
 
         private RadialCamera CreateDriver(double logicalFarClip)

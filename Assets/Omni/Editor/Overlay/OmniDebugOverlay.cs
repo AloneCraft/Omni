@@ -48,6 +48,7 @@ namespace Omni.Editor.Overlay
             var selectedLabel=new SelectableLabel();
             var countLabel=new SelectableLabel();
             var rangeLabel=new SelectableLabel();
+            var nearClipLabel=new SelectableLabel();
             var warpModeLabel=new SelectableLabel();
             var eyeOverrideLabel=new SelectableLabel();
             var trackballLabel=new SelectableLabel();
@@ -73,12 +74,14 @@ namespace Omni.Editor.Overlay
             trackballLabel.style.whiteSpace=WhiteSpace.Normal;
             selectedLabel.style.whiteSpace=WhiteSpace.Normal;
             rangeLabel.style.whiteSpace=WhiteSpace.Normal;
+            nearClipLabel.style.whiteSpace=WhiteSpace.Normal;
             unsupportedLabel.style.whiteSpace=WhiteSpace.Normal;
             invariantLabel.style.whiteSpace=WhiteSpace.Normal;
 
             scrollView.Add(selectedLabel);
             scrollView.Add(countLabel);
             scrollView.Add(rangeLabel);
+            scrollView.Add(nearClipLabel);
             scrollView.Add(warpModeLabel);
             scrollView.Add(eyeOverrideLabel);
             scrollView.Add(trackballLabel);
@@ -94,6 +97,7 @@ namespace Omni.Editor.Overlay
                     "Bounds overrides: {0}  Unsupported: {1}",
                     LogicalRenderProxyRegistry.ProxyCount, LogicalRenderProxyRegistry.UnsupportedCount);
                 rangeLabel.text=BuildCullingRange();
+                nearClipLabel.text=BuildLogicalNearClip();
                 warpModeLabel.text=BuildWarpMode();
                 eyeOverrideLabel.text=BuildEyeOverride();
                 trackballLabel.text=BuildTrackballOrbit();
@@ -469,6 +473,60 @@ namespace Omni.Editor.Overlay
             }
 
             return OmniL10n.Tr("Real distance: {0:G6}m (render depth {1:G6})", distance, depth);
+        }
+
+        /// <summary>
+        /// 直近フレームに実際へ適用された論理 Near Clip を数値で返します。
+        /// <para>
+        /// 論理 Near（設定値）と、実際に投影行列へ入った描画空間 near は<b>別次元の値</b>です。
+        /// 片方をもう片方だと思い込むと「設定した距離で切れない」という原因不明の症状になります。
+        /// ここでは両方に加えて「厳密な平面か」「除外がカリング由来かクリップ由来か」を並べ、
+        /// 推測ではなく実値で切り分けられるようにします。
+        /// </para>
+        /// </summary>
+        private static string BuildLogicalNearClip()
+        {
+            SceneView sceneView=SceneView.lastActiveSceneView;
+            if(sceneView==null||sceneView.camera==null)
+            {
+                return OmniL10n.Tr("Logical Near Clip: no Scene View");
+            }
+
+            Camera camera=sceneView.camera;
+            if(!OmniCullingDebug.TryGetLastFrameLogicalNearClip(
+                camera,out OmniLogicalNearClip nearClip)||!nearClip.Resolved)
+            {
+                return OmniL10n.Tr(
+                    "Logical Near Clip: not applied (camera id {0})",camera.GetEntityId());
+            }
+
+            string projection=nearClip.Orthographic
+                ? OmniL10n.Tr("orthographic")
+                : OmniL10n.Tr("perspective");
+            string regime=nearClip.ExactPlane
+                ? OmniL10n.Tr("exact plane")
+                : OmniL10n.Tr("conservative (never over-clips)");
+
+            string text=OmniL10n.Tr(
+                "Logical Near Clip: {0:G6}m ({1}, {2})\n"+
+                "  camera id {3}  render near {4:G6} (Camera Near {5:G6})  corner cos {6:G4}",
+                nearClip.LogicalNear,projection,regime,camera.GetEntityId(),
+                nearClip.RenderNear,nearClip.CameraNear,nearClip.CosMinAngle);
+
+            if(!nearClip.ExactPlane&&nearClip.CenterUnderClipRatio>0.0)
+            {
+                text+=OmniL10n.Tr(
+                    "\n  center under-clip {0:G4}% (geometry slightly nearer than Near stays " +
+                    "visible at the screen center)",
+                    nearClip.CenterUnderClipRatio*100.0);
+            }
+
+            // 「消えた原因」の切り分け用。Near 手前は CPU カリング（Renderer 単位）と
+            // ハードウェア Near 平面（ピクセル単位の部分クリップ）の 2 経路で落ちます。
+            text+=OmniL10n.Tr(
+                "\n  removal path: fully-in-front Renderers -> CPU culling / crossing meshes -> " +
+                "hardware near plane (partial)");
+            return text;
         }
 
         /// <summary>

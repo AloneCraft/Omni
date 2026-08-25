@@ -40,6 +40,7 @@ Shader ""Hidden/Omni/OrthoScenePreview""
         _OrthoWarp_ObjectBasisRow0(""Object Basis Row 0"", Vector) = (1, 0, 0, 0)
         _OrthoWarp_ObjectBasisRow1(""Object Basis Row 1"", Vector) = (0, 1, 0, 0)
         _OrthoWarp_ObjectBasisRow2(""Object Basis Row 2"", Vector) = (0, 0, 1, 0)
+        _OrthoWarp_LogicalNear(""Logical Near Clip"", Float) = 0
     }
 
     SubShader
@@ -78,6 +79,7 @@ Shader ""Hidden/Omni/OrthoScenePreview""
                 float _OrthoWarp_SmaxX;
                 float _OrthoWarp_SmaxY;
                 float _OrthoWarp_SmaxZ;
+                float _OrthoWarp_LogicalNear;
                 float4 _MainTex_ST;
                 half4 _Color;
             CBUFFER_END
@@ -95,6 +97,9 @@ Shader ""Hidden/Omni/OrthoScenePreview""
             {
                 float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
+                // 圧縮前の論理 view depth から論理 Near を引いた符号付き距離。
+                // 負の側がクリップ対象。ワープ後の座標や深度から逆算はしない。
+                float logicalNearDistance : TEXCOORD1;
             };
 
             // ScaleView_Plan A-1/A-2節のBounded(q)。q<=1で恒等、q>1でsmaxへ漸近する
@@ -179,6 +184,25 @@ Shader ""Hidden/Omni/OrthoScenePreview""
                     +(_OrthoWarp_CamForward.xyz*(warpedZ*_OrthoWarp_Dz));
             }
 
+            // 論理 Near 平面までの符号付き距離です。負ならカメラ前方の Near より手前で、
+            // クリップ対象になります。
+            //
+            // 使うのは「圧縮前の」カメラ相対論理ベクトル（仮数＋2進指数）で、
+            // 前方成分を取るだけです。ワープ後の座標や深度バッファ値からの逆算はしません
+            // （逆写像は指数関数なので fp32 の丸めが増幅されます）。平行投影なので画角が無く、
+            // 画面中央でも四隅でも同一の平面になります。
+            //
+            // 指数は float の正規化数の範囲へクランプします。上に振り切れた場合、
+            // 前方なら「十分遠い」= 可視、後方なら「十分手前」= クリップという正しい側へ
+            // 飽和します。下に振り切れた場合は 0 に潰れ、-Near となってクリップされます
+            // （＝カメラ位置そのもの）。
+            float OrthoLogicalNearDistance(float3 relativeMantissa,float relativeExponent)
+            {
+                float forwardMantissa=dot(relativeMantissa,_OrthoWarp_CamForward.xyz);
+                float scale=exp2(clamp(relativeExponent,-125.0,125.0));
+                return (forwardMantissa*scale)-_OrthoWarp_LogicalNear;
+            }
+
             Varyings OrthoPreviewVertex(Attributes input)
             {
                 Varyings output;
@@ -199,11 +223,16 @@ Shader ""Hidden/Omni/OrthoScenePreview""
                 float3 warpedWS=OrthoWarpRelativeExponent(relativeMantissa,relativeExponent);
                 output.positionCS=TransformWorldToHClip(warpedWS);
                 output.uv = TRANSFORM_TEX(input.uv, _MainTex);
+                output.logicalNearDistance=OrthoLogicalNearDistance(
+                    relativeMantissa,relativeExponent);
                 return output;
             }
 
             half4 OrthoPreviewFragment(Varyings input) : SV_TARGET
             {
+                // 論理 Near 平面での部分クリップ。Renderer 単位で消すのではなくピクセル単位で
+                // 落とすため、平面を横切るメッシュは切断されたように部分描画されます。
+                clip(input.logicalNearDistance);
                 half4 texColor = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 return texColor * _Color;
             }

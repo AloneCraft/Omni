@@ -169,7 +169,7 @@ namespace Omni
         private static readonly HashSet<Renderer> s_RigidAnchor = new HashSet<Renderer>();
 
         // Radialマテリアルを使っていない（＝Unityレンダリング設定の）Renderer/Terrainの実座標
-        // バウンズです。UpdateFarClipOverrideが、実距離のUnityコンテンツをGPUのFarClipで
+        // バウンズです。UpdateClipPlaneOverrideが、実距離のUnityコンテンツをGPUのFarClipで
         // 誤ってクリップしないための必要距離を求めるのに使います。RefreshTargets()と同じ
         // タイミング（dirty時のみ）で再集計します。
         private static Bounds s_UnityBounds;
@@ -574,7 +574,7 @@ namespace Omni
             if (s_ProjectionOverridden.Count > 0)
             {
                 var projectionSnapshot = new List<Camera>(s_ProjectionOverridden);
-                foreach (Camera cam in projectionSnapshot) RestoreFarClipOverride(cam);
+                foreach (Camera cam in projectionSnapshot) RestoreClipPlaneOverride(cam);
             }
 
             if (s_WorldToCameraOverridden.Count > 0)
@@ -593,7 +593,7 @@ namespace Omni
         {
             if (camera == null) return;
             RestoreCullingMatrix(camera);
-            RestoreFarClipOverride(camera);
+            RestoreClipPlaneOverride(camera);
             RestoreWorldToCameraOverride(camera);
         }
 
@@ -863,7 +863,7 @@ namespace Omni
 
         /// <summary>
         /// Radialマテリアルを使っていないコンテンツの実座標バウンズへ、指定バウンズを合算します。
-        /// <see cref="UpdateFarClipOverride"/>がカメラの実Far Clip Planeを必要な分だけ拡張する際の
+        /// <see cref="UpdateClipPlaneOverride"/>がカメラの実Far Clip Planeを必要な分だけ拡張する際の
         /// 「どこまで拡張すれば足りるか」の根拠になります。
         /// </summary>
         private static void EncapsulateUnityBounds(Bounds bounds)
@@ -1128,13 +1128,25 @@ namespace Omni
                     // 「シーンビュー(標準)」や平行投影でも全表示にします。恒等ワープでも
                     // 論理ピボット相対で描かれる対象があり、標準カリングは実座標を見るためです。
                     ApplyFailOpenCullingMatrix(camera, source.Driver);
-                    UpdateFarClipOverride(camera, source.Driver);
+                    UpdateClipPlaneOverride(camera, source.Driver);
                 }
                 else
                 {
                     RestoreCullingMatrix(camera);
                     NoteStandardCullingMatrix(camera);
-                    RestoreFarClipOverride(camera);
+
+                    // 平行投影は放射ワープが恒等なので、描画座標＝実座標です。写像を挟まない分
+                    // 論理 Near 平面をそのまま投影行列の near にでき、中央も四隅も厳密に一致します。
+                    // それ以外の恒等（ワープ無効・ドライバ未解決）は従来どおり復元します。
+                    if (camera.orthographic&&WarpEnabled&&source.HasDriver)
+                    {
+                        UpdateOrthographicNearClipOverride(camera, source.Driver);
+                    }
+                    else
+                    {
+                        NoteUnresolvedNearClip(camera, camera.orthographic);
+                        RestoreClipPlaneOverride(camera);
+                    }
                 }
 
                 // 恒等（自己中心・自身がドライバ・ワープ無効）では目の上書きは不要。
@@ -1202,7 +1214,7 @@ namespace Omni
                 if (source.ApplyCullingMatrixOverride && centersAligned)
                 {
                     UpdateCullingMatrix(camera, driver);
-                    UpdateFarClipOverride(camera,driver);
+                    UpdateClipPlaneOverride(camera,driver);
                 }
                 else if (source.ApplyConservativeObserverCulling)
                 {
@@ -1211,7 +1223,7 @@ namespace Omni
                     if (centersAligned)
                     {
                         UpdateCullingMatrix(camera, driver);
-                        UpdateFarClipOverride(camera,driver);
+                        UpdateClipPlaneOverride(camera,driver);
                     }
                     else
                     {
@@ -1219,14 +1231,14 @@ namespace Omni
                             camera,
                             driver,
                             source.IncludeUnwarpedCullingVolume);
-                        RestoreFarClipOverride(camera);
+                        RestoreClipPlaneOverride(camera);
                     }
                 }
                 else
                 {
                     RestoreCullingMatrix(camera);
 
-                    RestoreFarClipOverride(camera);
+                    RestoreClipPlaneOverride(camera);
                 }
 
 
@@ -1790,7 +1802,7 @@ namespace Omni
 
             if (camera != null && camera.cameraType == CameraType.SceneView)
             {
-                RestoreFarClipOverride(camera);
+                RestoreClipPlaneOverride(camera);
             }
 
             if (!Application.isPlaying)
@@ -2384,7 +2396,7 @@ namespace Omni
         // Unity標準の選択アウトラインへ安全なカリング状態を渡すために追跡します。
         private static readonly HashSet<Camera> s_LogicalSceneViewCullingOverridden = new();
 
-        // 実投影行列(projectionMatrix)を上書きしたカメラ。UpdateFarClipOverride/RestoreFarClipOverride
+        // 実投影行列(projectionMatrix)を上書きしたカメラ。UpdateClipPlaneOverride/RestoreClipPlaneOverride
         // 参照。cullingMatrixと同じく非シリアライズのランタイム専用プロパティなので、
         // シーンをdirty化せずに毎フレーム安全に書き換えられる。
         private static readonly HashSet<Camera> s_ProjectionOverridden = new();
@@ -2398,7 +2410,7 @@ namespace Omni
         // s_UnityBoundsのカバー範囲に対する上乗せ（キャッシュの陳腐化・丸め誤差を吸収する）。
         private const float FarClipMarginFactor = 1.05f;
 
-        // UpdateFarClipOverrideが拡張できるFar Clip Planeの絶対上限。深度バッファ精度が
+        // UpdateClipPlaneOverrideが拡張できるFar Clip Planeの絶対上限。深度バッファ精度が
         // 壊れない範囲に留めるための最終防波堤（放射カーブの理論上限である1e12は使わない）。
         private const float MaxFarClipPlane = 1_000_000f;
 
@@ -2410,6 +2422,11 @@ namespace Omni
         // cullingMatrixへ渡す物理FarのUnityソート安全上限です。巨大Rendererはワープ後の
         // 代理Boundsを使うため、この値は論理Farを制限しません。
         private const double MaxCullingFarClip=1.0e18;
+
+        // cullingMatrixへ渡す物理Farの下限です。論理Nearが極小（ナノ以下）のとき
+        // cullNear*1.001 だけでは far が 0 に潰れて錐台が退化するため、独立した床を置きます。
+        // カリングの far を大きめに取るのは常に安全側（落とす対象が減るだけ）です。
+        private const double MinimumCullingFarClip=1.0e-6;
 
         /// <summary>
         /// カリング専用の錐台を、ワープ後ではなく<b>実距離</b>の範囲で与えます。
@@ -2437,9 +2454,11 @@ namespace Omni
         /// （<c>d &lt;= unmap(far)</c> なら <c>z &lt;= d &lt;= unmap(far)</c> で必ず残る）。</item>
         /// <item>near側: <c>unmap(near)</c> をそのまま使うと、画面周辺（theta が大きい）の物体で
         /// <c>z &lt; unmap(near)</c> でも <c>d &gt;= unmap(near)</c> になり得るため、可視のはずの
-        /// 物体を誤って除外し得る。<see cref="CullingNearSafetyFactor"/> で錐台対角の半画角の
-        /// cos を掛けて縮めることで、この誤カリングを原理的に防ぐ（保守側に倒すぶん、
-        /// near境界ぎりぎりの物体をわずかに長く残すことはあるが、可視物を消すことはない）。</item>
+        /// 物体を誤って除外し得る。そこで near には逆写像を使わず、論理 Near Clip
+        /// （<see cref="RadialCamera.nearClip"/>）そのものを
+        /// <see cref="LogicalNearClipMath.ConservativeCullingNear"/> 経由で入れる。可視点は必ず
+        /// <c>d &gt;= z &gt;= N</c> を満たすので、これは定義上いかなる可視物も消さない
+        /// （near境界ぎりぎりの物体をわずかに長く残すことはある）。</item>
         /// </list>
         /// </para>
         /// </summary>
@@ -2555,34 +2574,8 @@ namespace Omni
                 return;
             }
 
-            RadialSettings settings = RadialSettings.FromDriver(driver);
-            double logicalFar=settings.LogicalFarClip;
-
-            bool unmapFailed=false;
-            if (!settings.TryUnmapDistance(camera.nearClipPlane, out double cullNear) ||
-                !settings.TryUnmapDistance(camera.farClipPlane, out double cullFar))
-            {
-                // 逆写像できない設定では、取りこぼしを避けるため
-                // 実質カリング無しの広い錐台にします。
-                cullNear = 1.0e-9;
-                cullFar=logicalFar;
-                unmapFailed=true;
-            }
-            else
-            {
-                // Z深度と放射距離のズレを吸収する安全側補正（near側のみ。理由は上記参照）。
-                cullNear *= CullingNearSafetyFactor(camera);
-            }
-
-            // 極端な値で錐台が退化しないようクランプします。
-            cullNear = System.Math.Clamp(cullNear, 1.0e-9, 1.0e9);
-            cullFar=System.Math.Clamp(
-                cullFar,cullNear*1.001,System.Math.Min(logicalFar,MaxCullingFarClip));
-
-            Matrix4x4 cullingMatrix =
-                Matrix4x4.Perspective(
-                    camera.fieldOfView, camera.aspect, (float)cullNear, (float)cullFar) *
-                camera.worldToCameraMatrix;
+            Matrix4x4 cullingMatrix = BuildRadialCullingMatrix(
+                camera, driver, out double cullNear, out double cullFar, out bool unmapFailed);
             camera.cullingMatrix = cullingMatrix;
 
             s_CullingOverridden.Add(camera);
@@ -2596,18 +2589,58 @@ namespace Omni
         }
 
         /// <summary>
-        /// 錐台の対角半画角のコサインです。<see cref="UpdateCullingMatrix"/> が near側の
-        /// 逆写像距離にこれを掛け、画面中心以外（Z深度 &lt; 放射距離となる位置）でも
-        /// 「ワープ後に可視のはずの物体」を誤って near カリングしないようにします。
+        /// Radial カリング錐台の行列を組み立てます。<see cref="UpdateCullingMatrix"/> と
+        /// 回帰テストが共有する唯一の入口です。
         /// </summary>
-        private static double CullingNearSafetyFactor(Camera camera)
+        /// <remarks>
+        /// <para>
+        /// <b>near は論理 Near Clip そのものが正本です。</b>この行列は「実（論理）座標空間」で
+        /// 組まれるため、その near 平面はそのまま論理 Near 平面になります。可視点は必ず
+        /// <c>d &gt;= d·cosθ &gt;= N</c> を満たすので、N をそのまま入れれば保守的であることが
+        /// 定義から保証されます（逆写像を挟む必要がありません）。
+        /// </para>
+        /// <para>
+        /// 以前はここで <c>unmap(camera.nearClipPlane) × cos(対角半画角)</c> と逆写像経由で
+        /// 再導出していましたが、(1) 論理 Near という正本があるのに近似を挟んでいた、
+        /// (2) 逆写像失敗時に <c>1.0e-9</c> というハードコードへ落ちていた、
+        /// (3) <c>Clamp</c> の下限 <c>1.0e-9</c> が 1nm 未満の論理 Near を<b>切り上げて</b>いた、
+        /// という3点があり、特に (3) はナノ用途で直接「手前が消える」不具合になっていました。
+        /// </para>
+        /// <para>
+        /// テストが式を書き写す（＝production と静かにズレる）ことを避けるため、
+        /// クランプまで含めてここに閉じ込めています。
+        /// </para>
+        /// </remarks>
+        internal static Matrix4x4 BuildRadialCullingMatrix(
+            Camera camera, RadialCamera driver,
+            out double cullNear, out double cullFar, out bool unmapFailed)
         {
-            double halfVerticalFov = camera.fieldOfView * 0.5 * System.Math.PI / 180.0;
-            double tanVertical = System.Math.Tan(halfVerticalFov);
-            double tanHorizontal = tanVertical * camera.aspect;
-            double halfDiagonalFov = System.Math.Atan(
-                System.Math.Sqrt(tanVertical * tanVertical + tanHorizontal * tanHorizontal));
-            return System.Math.Cos(halfDiagonalFov);
+            RadialSettings settings = RadialSettings.FromDriver(driver);
+            double logicalFar=settings.LogicalFarClip;
+
+            cullNear=LogicalNearClipMath.ConservativeCullingNear(
+                driver!=null?driver.EffectiveNearClip:RadialCamera.DefaultNearClip);
+
+            unmapFailed=false;
+            if (!settings.TryUnmapDistance(camera.farClipPlane, out cullFar))
+            {
+                // 逆写像できない設定では、取りこぼしを避けるため
+                // 実質カリング無しの広い錐台にします。
+                cullFar=logicalFar;
+                unmapFailed=true;
+            }
+
+            // far 側だけを、退化しない範囲へ収めます。near 側はこの時点で
+            // 「N 以下（＝落とす対象が増えない側）」であることが保証されているので触りません。
+            // 下限と上限が交差しても Math.Clamp が例外を投げないよう、上限を下限で押し上げます。
+            double farLower=System.Math.Max(cullNear*1.001,MinimumCullingFarClip);
+            double farUpper=System.Math.Max(
+                farLower,System.Math.Min(logicalFar,MaxCullingFarClip));
+            cullFar=System.Math.Clamp(cullFar,farLower,farUpper);
+
+            return Matrix4x4.Perspective(
+                    camera.fieldOfView, camera.aspect, (float)cullNear, (float)cullFar) *
+                camera.worldToCameraMatrix;
         }
 
         /// <summary>
@@ -2778,8 +2811,19 @@ namespace Omni
         }
 
         /// <summary>
-        /// 実距離の非Radialコンテンツがワープ後の描画クリップ範囲外に落ちないよう、カメラの実GPU投影行列
-        /// （<see cref="Camera.projectionMatrix"/>）だけをfar方向に必要な分だけ拡張します。
+        /// カメラの実GPU投影行列（<see cref="Camera.projectionMatrix"/>）だけを、near/far の両方向へ
+        /// 必要な分だけ差し替えます。
+        /// <para>
+        /// <b>far 側</b>: 実距離の非Radialコンテンツがワープ後の描画クリップ範囲外に落ちないよう拡張します。
+        /// </para>
+        /// <para>
+        /// <b>near 側</b>: 論理 Near 平面（<see cref="RadialCamera.nearClip"/>）より奥の点を、
+        /// ハードウェア Near が画面端・四隅で先に切らない安全な値へ差し替えます
+        /// （<see cref="ResolvePerspectiveSafeRenderNear"/>）。中央方向の <c>map(N)</c> だけを使うと
+        /// 四隅で過剰クリップになるため、視錐台の対角で評価した解析解を使います。
+        /// 恒等領域では Camera の値と解析的に一致するので、その場合は<b>何も上書きしません</b>
+        /// （既存シーンの見え方を1ビットも動かさないため）。
+        /// </para>
         /// <para>
         /// <see cref="UpdateCullingMatrix"/> はCPU側カリングテストの範囲だけを実距離基準へ広げますが、
         /// GPU側の実際のクリップ空間near/farは<see cref="Camera.nearClipPlane"/>/<see cref="Camera.farClipPlane"/>
@@ -2795,11 +2839,11 @@ namespace Omni
         /// 表示値も変化しません。<see cref="Camera.ResetProjectionMatrix()"/>でUnity標準の自動計算へ戻せます。
         /// </para>
         /// </summary>
-        private static void UpdateFarClipOverride(Camera camera,RadialCamera driver)
+        private static void UpdateClipPlaneOverride(Camera camera,RadialCamera driver)
         {
             if (camera.orthographic)
             {
-                RestoreFarClipOverride(camera);
+                UpdateOrthographicNearClipOverride(camera,driver);
                 return;
             }
 
@@ -2820,28 +2864,164 @@ namespace Omni
                 neededFar=Mathf.Max(neededFar,radialNeededFar);
             }
 
-            if (neededFar<=0f||float.IsNaN(neededFar)||float.IsInfinity(neededFar))
+            float far = camera.farClipPlane;
+            float newFar = far;
+            if (neededFar>0f&&!float.IsNaN(neededFar)&&!float.IsInfinity(neededFar))
             {
-                RestoreFarClipOverride(camera);
-                return;
+                // 先にneededFarを上限でクランプしてから現在値とのMaxを取る。逆順（現在値とneededFarの
+                // Maxを先に取ってから上限でクランプ）だと、作者が意図的にMaxFarClipPlaneより大きい
+                // far clip plane値を設定していた場合にそれを誤って縮めてしまう。
+                newFar = Mathf.Max(far, Mathf.Min(neededFar, MaxFarClipPlane));
             }
 
-            float far = camera.farClipPlane;
+            float newNear = ResolvePerspectiveSafeRenderNear(camera,driver);
 
-            // 先にneededFarを上限でクランプしてから現在値とのMaxを取る。逆順（現在値とneededFarの
-            // Maxを先に取ってから上限でクランプ）だと、作者が意図的にMaxFarClipPlaneより大きい
-            // far clip plane値を設定していた場合にそれを誤って縮めてしまう。
-            float newFar = Mathf.Max(far, Mathf.Min(neededFar, MaxFarClipPlane));
-
-            if (newFar <= far)
+            if (newNear==camera.nearClipPlane&&newFar<=far)
             {
-                // 対象が既存のfar clip plane内に収まっている。拡張不要。
-                RestoreFarClipOverride(camera);
+                // near も far も既定の投影行列で足りている。上書きしない。
+                RestoreClipPlaneOverride(camera);
                 return;
             }
 
             camera.projectionMatrix =
-                Matrix4x4.Perspective(camera.fieldOfView, camera.aspect, camera.nearClipPlane, newFar);
+                Matrix4x4.Perspective(camera.fieldOfView, camera.aspect, newNear, newFar);
+            s_ProjectionOverridden.Add(camera);
+        }
+
+        /// <summary>
+        /// 透視投影で、論理 Near 平面より奥の点をハードウェア Near が先に切らない
+        /// 描画空間 near を返します。決められない場合は Camera の値をそのまま返します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>恒等領域では Camera の値をそのまま返します。</b>
+        /// <see cref="LogicalNearClipMath.IsExactPlaneRegime"/> が true のとき、解析的には
+        /// <c>safeRenderNear == camera.nearClipPlane</c> ですが、実際に計算すると
+        /// <c>(N/cosθ)·M·cosθ</c> の丸めで 1〜2ulp ずれます。そのずれで投影行列を毎フレーム
+        /// 上書きすると、既存シーンの見え方に理由のない差分が入り、「変更していないのに
+        /// 変わった」という最悪の回帰になります。定理が同値を保証している以上、
+        /// ここでは計算値ではなく Camera の値を採用します。
+        /// </para>
+        /// <para>
+        /// 非恒等領域（SmoothLinearLog、または恒等半径が Near 近傍を覆えていない構成）では
+        /// 解析解を使います。<see cref="RadialCamera.nearClip"/> が示す論理距離と実際の
+        /// クリップ位置が食い違っている状態の是正なので、<b>見え方は変わります</b>
+        /// （手前がわずかに切られる方向）。
+        /// </para>
+        /// </remarks>
+        private static float ResolvePerspectiveSafeRenderNear(Camera camera,RadialCamera driver)
+        {
+            float fallback = camera.nearClipPlane;
+            if (driver==null||!driver.enabled)
+            {
+                NoteUnresolvedNearClip(camera,orthographic:false);
+                return fallback;
+            }
+
+            if (!LogicalNearClipMath.TryGetPerspectiveCosMinAngle(
+                    camera.fieldOfView,camera.aspect,out double cosMinAngle))
+            {
+                NoteUnresolvedNearClip(camera,orthographic:false);
+                return fallback;
+            }
+
+            RadialSettings settings = RadialSettings.FromDriver(driver);
+            double logicalNear = driver.EffectiveNearClip;
+            if (LogicalNearClipMath.IsExactPlaneRegime(in settings,logicalNear,cosMinAngle))
+            {
+                OmniCullingDebug.NoteLogicalNearClip(
+                    camera,resolved:true,exactPlane:true,orthographic:false,logicalNear,
+                    fallback,fallback,cosMinAngle,centerUnderClipRatio:0.0);
+                return fallback;
+            }
+
+            if (!LogicalNearClipMath.TryGetSafeRenderNear(
+                    in settings,logicalNear,cosMinAngle,out double safeRenderNear))
+            {
+                NoteUnresolvedNearClip(camera,orthographic:false);
+                return fallback;
+            }
+
+            var candidate=(float)safeRenderNear;
+            if (!(candidate>0f)||float.IsNaN(candidate)||float.IsInfinity(candidate))
+            {
+                NoteUnresolvedNearClip(camera,orthographic:false);
+                return fallback;
+            }
+
+            // 厳密でない構成でだけ、過小クリップ量を測ります（厳密なら定義上0で、
+            // 測るために写像を往復させる意味がありません）。
+            if (!LogicalNearClipMath.TryGetCenterUnderClipRatio(
+                    in settings,logicalNear,cosMinAngle,out double underClipRatio))
+            {
+                underClipRatio=0.0;
+            }
+
+            OmniCullingDebug.NoteLogicalNearClip(
+                camera,resolved:true,exactPlane:false,orthographic:false,logicalNear,
+                candidate,camera.nearClipPlane,cosMinAngle,underClipRatio);
+            return candidate;
+        }
+
+        /// <summary>論理 Near Clip を解決できなかったことを記録します。</summary>
+        private static void NoteUnresolvedNearClip(Camera camera,bool orthographic)
+        {
+            OmniCullingDebug.NoteLogicalNearClip(
+                camera,resolved:false,exactPlane:false,orthographic,logicalNear:0.0,
+                renderNear:camera!=null?camera.nearClipPlane:0.0,
+                cameraNear:camera!=null?camera.nearClipPlane:0.0,
+                cosMinAngle:0.0,centerUnderClipRatio:0.0);
+        }
+
+        /// <summary>
+        /// 平行投影カメラへ論理 Near 平面を適用します。
+        /// </summary>
+        /// <remarks>
+        /// 平行投影では放射ワープが恒等（<c>identity</c> 分岐）なので、描画座標＝実座標です。
+        /// したがって論理 Near 平面はそのまま投影行列の near になります。写像を挟まないため
+        /// 中央も四隅も厳密に同一平面で、安全 near の補正も要りません。
+        /// <para>
+        /// <see cref="Camera.nearClipPlane"/> 自体は書き換えません（Inspector 表示を動かさない）。
+        /// 上書きの管理は透視側と同じ <c>s_ProjectionOverridden</c> です。
+        /// </para>
+        /// </remarks>
+        private static void UpdateOrthographicNearClipOverride(Camera camera,RadialCamera driver)
+        {
+            if (driver==null||!driver.enabled||camera.usePhysicalProperties)
+            {
+                NoteUnresolvedNearClip(camera,orthographic:true);
+                RestoreClipPlaneOverride(camera);
+                return;
+            }
+
+            double logicalNear = driver.EffectiveNearClip;
+            var near=(float)logicalNear;
+            float far = camera.farClipPlane;
+            float halfHeight = camera.orthographicSize;
+            float halfWidth = halfHeight*camera.aspect;
+            if (!(near>0f)||float.IsNaN(near)||float.IsInfinity(near)||
+                !(far>near)||!(halfHeight>0f)||!(halfWidth>0f))
+            {
+                NoteUnresolvedNearClip(camera,orthographic:true);
+                RestoreClipPlaneOverride(camera);
+                return;
+            }
+
+            // 平行投影は写像を挟まないので、四隅でも中央でも同じ平面です。
+            LogicalNearClipMath.TryGetOrthographicCosMinAngle(
+                logicalNear,halfHeight,camera.aspect,out double cosMinAngle);
+            OmniCullingDebug.NoteLogicalNearClip(
+                camera,resolved:true,exactPlane:true,orthographic:true,logicalNear,
+                near,camera.nearClipPlane,cosMinAngle,centerUnderClipRatio:0.0);
+
+            if (near==camera.nearClipPlane)
+            {
+                RestoreClipPlaneOverride(camera);
+                return;
+            }
+
+            camera.projectionMatrix =
+                Matrix4x4.Ortho(-halfWidth,halfWidth,-halfHeight,halfHeight,near,far);
             s_ProjectionOverridden.Add(camera);
         }
 
@@ -2871,7 +3051,7 @@ namespace Omni
         }
 
         /// <summary>実投影行列の拡張を解除し、Unity標準の自動計算へ戻します。</summary>
-        private static void RestoreFarClipOverride(Camera camera)
+        private static void RestoreClipPlaneOverride(Camera camera)
         {
             if (!s_ProjectionOverridden.Remove(camera))
             {

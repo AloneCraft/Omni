@@ -58,6 +58,57 @@ namespace Omni
     }
 
     /// <summary>
+    /// そのフレームにカメラへ適用した論理 Near Clip の実値と、その決め方です。
+    /// <para>
+    /// 「手前が切れすぎる／切れなさすぎる」の切り分けには、論理 Near（設定値）だけでなく
+    /// <b>実際に投影行列へ入った描画空間 near</b> と、それが厳密な平面だったのか保守的な
+    /// 近似だったのかが要ります。<see cref="OmniCullingDebug.NoteCullingMatrix"/> と同じ理由で、
+    /// 描画後に <see cref="Camera.projectionMatrix"/> を読み直しても復元できない情報
+    /// （恒等領域だったので<b>上書きしなかった</b>、など）を含むため、<b>決めた時点で</b>記録します。
+    /// </para>
+    /// </summary>
+    public readonly struct OmniLogicalNearClip
+    {
+        /// <summary>論理 Near Clip の解決に成功した場合は true です。</summary>
+        public readonly bool Resolved;
+
+        /// <summary>ハードウェア Near 平面が論理 Near 平面と厳密に一致する構成なら true です。</summary>
+        public readonly bool ExactPlane;
+
+        /// <summary>平行投影として解決した場合は true です。</summary>
+        public readonly bool Orthographic;
+
+        /// <summary>設定された論理 Near 距離（論理メートル）です。</summary>
+        public readonly double LogicalNear;
+
+        /// <summary>実際に投影行列へ入れた描画空間 near です。</summary>
+        public readonly double RenderNear;
+
+        /// <summary><see cref="Camera.nearClipPlane"/> の値です。</summary>
+        public readonly double CameraNear;
+
+        /// <summary>安全 near の評価に使った、視錐台対角方向のコサインです。</summary>
+        public readonly double CosMinAngle;
+
+        /// <summary>画面中央での過小クリップ率です。厳密な構成では 0 です。</summary>
+        public readonly double CenterUnderClipRatio;
+
+        internal OmniLogicalNearClip(
+            bool resolved,bool exactPlane,bool orthographic,double logicalNear,
+            double renderNear,double cameraNear,double cosMinAngle,double centerUnderClipRatio)
+        {
+            this.Resolved=resolved;
+            this.ExactPlane=exactPlane;
+            this.Orthographic=orthographic;
+            this.LogicalNear=logicalNear;
+            this.RenderNear=renderNear;
+            this.CameraNear=cameraNear;
+            this.CosMinAngle=cosMinAngle;
+            this.CenterUnderClipRatio=centerUnderClipRatio;
+        }
+    }
+
+    /// <summary>
     /// そのフレームにカメラへ適用したワープ経路と、恒等（ワープなし）を選んだ判断材料です。
     /// <para>
     /// 「互換性非表示」が跳ね上がるときの原因はほぼ恒等分岐ですが、恒等を選ぶ3条件
@@ -167,6 +218,8 @@ namespace Omni
         private static readonly Dictionary<Camera,OmniWarpMode> s_LastFrameWarpModes=new();
         private static readonly Dictionary<Camera,OmniEyeOverride> s_PendingEyeOverrides=new();
         private static readonly Dictionary<Camera,OmniEyeOverride> s_LastFrameEyeOverrides=new();
+        private static readonly Dictionary<Camera,OmniLogicalNearClip> s_PendingNearClips=new();
+        private static readonly Dictionary<Camera,OmniLogicalNearClip> s_LastFrameNearClips=new();
         private static readonly int[] s_PendingCounts=
             new int[Enum.GetValues(typeof(OmniHideLayer)).Length];
         private static readonly int[] s_LastFrameCounts=
@@ -205,12 +258,14 @@ namespace Omni
             CopyInto(s_PendingRanges,s_LastFrameRanges);
             CopyInto(s_PendingWarpModes,s_LastFrameWarpModes);
             CopyInto(s_PendingEyeOverrides,s_LastFrameEyeOverrides);
+            CopyInto(s_PendingNearClips,s_LastFrameNearClips);
             Array.Copy(s_PendingCounts,s_LastFrameCounts,s_PendingCounts.Length);
             s_PendingLayers.Clear();
             s_PendingMatrices.Clear();
             s_PendingRanges.Clear();
             s_PendingWarpModes.Clear();
             s_PendingEyeOverrides.Clear();
+            s_PendingNearClips.Clear();
             Array.Clear(s_PendingCounts,0,s_PendingCounts.Length);
             s_PendingFrame=frame;
         }
@@ -289,6 +344,24 @@ namespace Omni
             s_PendingEyeOverrides[camera]=new OmniEyeOverride(applied,warpCenter,eyeRenderPosition);
         }
 
+        /// <summary>
+        /// そのフレームにカメラへ適用した論理 Near Clip の実値を記録します。
+        /// near を決めた直後に呼んでください。
+        /// </summary>
+        public static void NoteLogicalNearClip(
+            Camera camera,bool resolved,bool exactPlane,bool orthographic,double logicalNear,
+            double renderNear,double cameraNear,double cosMinAngle,double centerUnderClipRatio)
+        {
+            if(camera==null)
+            {
+                return;
+            }
+
+            s_PendingNearClips[camera]=new OmniLogicalNearClip(
+                resolved,exactPlane,orthographic,logicalNear,
+                renderNear,cameraNear,cosMinAngle,centerUnderClipRatio);
+        }
+
         /// <summary>直近に確定したフレームで、その層が非表示にした件数です。</summary>
         public static int GetLastFrameCount(OmniHideLayer layer)
         {
@@ -365,6 +438,33 @@ namespace Omni
             return false;
         }
 
+        /// <summary>直近に確定したフレームで、そのカメラへ適用した論理 Near Clip を取得します。</summary>
+        public static bool TryGetLastFrameLogicalNearClip(Camera camera,out OmniLogicalNearClip value)
+        {
+            if(camera!=null&&s_LastFrameNearClips.TryGetValue(camera,out value))
+            {
+                return true;
+            }
+
+            value=default;
+            return false;
+        }
+
+        /// <summary>
+        /// 蓄積中（確定前）のフレームで、そのカメラへ適用した論理 Near Clip を取得します。
+        /// フレーム境界を跨がずに検証したいテストから使います。
+        /// </summary>
+        internal static bool TryGetPendingLogicalNearClip(Camera camera,out OmniLogicalNearClip value)
+        {
+            if(camera!=null&&s_PendingNearClips.TryGetValue(camera,out value))
+            {
+                return true;
+            }
+
+            value=default;
+            return false;
+        }
+
         /// <summary>蓄積中（確定前）のフレームでその層が非表示にした件数です。テストから使います。</summary>
         internal static int GetPendingCount(OmniHideLayer layer)
         {
@@ -423,6 +523,8 @@ namespace Omni
             s_LastFrameWarpModes.Clear();
             s_PendingEyeOverrides.Clear();
             s_LastFrameEyeOverrides.Clear();
+            s_PendingNearClips.Clear();
+            s_LastFrameNearClips.Clear();
             Array.Clear(s_PendingCounts,0,s_PendingCounts.Length);
             Array.Clear(s_LastFrameCounts,0,s_LastFrameCounts.Length);
             s_PendingFrame=-1;

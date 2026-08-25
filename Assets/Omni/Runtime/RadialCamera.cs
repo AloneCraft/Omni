@@ -86,8 +86,25 @@ namespace Omni
         /// <c>RadialWarp.hlsl</c> の <c>RadialWarp</c> 本体コメントを参照してください。
         /// </para>
         /// <para>
-        /// これは<b>距離スケールの基準値</b>であって、実際のクリッピング面ではありません。
-        /// 実クリッピングは Unity の投影行列が担います。
+        /// <b>この値は論理 Near 平面そのものです。</b>判定は放射距離ではなく、論理カメラ前方に
+        /// 垂直な平面で行います:
+        /// <code>
+        /// logicalViewDepth = dot(P - C, F)
+        /// 可視条件         = logicalViewDepth &gt;= nearClip
+        /// </code>
+        /// 実際のクリップを行うのは Unity の投影行列ですが、それは「別物が切っている」という
+        /// 意味ではありません。放射写像は方向を厳密に保存するため、<b>可視 Near 近傍で写像が
+        /// 線形（恒等領域）である限り</b>、ハードウェア Near 平面はこの論理平面と厳密に一致します
+        /// （<see cref="LogicalNearClipMath"/> の恒等領域定理）。
+        /// <see cref="RadialMode.ThresholdLinearLog"/> で
+        /// <c>Camera.nearClipPlane / cosθ_min &lt;= linearRadius</c> を満たす構成がそれに当たります。
+        /// </para>
+        /// <para>
+        /// 満たさない構成（<see cref="RadialMode.SmoothLinearLog"/>、または恒等半径が Near 近傍を
+        /// 覆えていない設定）では、単一の平面では表現できないため
+        /// <see cref="LogicalNearClipMath.TryGetSafeRenderNear"/> が返す「四隅で過剰クリップしない」
+        /// 値へ倒します。この場合、画面中央のクリップ位置がこの値よりわずかに手前へずれます
+        /// （量は Inspector の Center Under-clip に出ます）。
         /// </para>
         /// </summary>
         public double nearClip = DefaultNearClip;

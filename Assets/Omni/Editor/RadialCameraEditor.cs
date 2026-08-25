@@ -250,6 +250,8 @@ namespace Omni.Editor
                 return;
             }
 
+            WarnIfLogicalNearClipNotExact();
+
             EditorGUILayout.Space();
             DrawViewScaleDiagnostics();
         }
@@ -330,6 +332,8 @@ namespace Omni.Editor
                 DrawUnmappedDistance(settings, camera, camera != null ? camera.farClipPlane : 0f,
                     OmniL10n.Tr("Logical Distance of Camera Far Clip"));
 
+                DrawLogicalNearClipDiagnostics(driver, camera, in settings);
+
                 if (Omni.RadialGlobalRenderSystem.TryGetRadialFarRequirement(
                         driver, out float requiredRenderFar))
                 {
@@ -347,6 +351,155 @@ namespace Omni.Editor
                     OmniL10n.Tr("Linear-to-Log Transition Distance S"), FormatMeters(driver.EffectiveRadialScale));
                 EditorGUILayout.ObjectField(OmniL10n.Tr("Active Camera"), camera, typeof(Camera), true);
             }
+        }
+
+        /// <summary>
+        /// 論理 Near 平面が実際にどう実現されているかを表示します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <c>Camera.nearClipPlane</c> は<b>描画空間</b>の距離で、<see cref="RadialCamera.nearClip"/> は
+        /// <b>論理空間</b>の距離です。両者は M で結ばれた別次元の値なので、片方をもう片方だと
+        /// 誤解すると「設定した距離で切れない」という原因不明の症状になります。ここでは
+        /// 「実際に投影行列へ入る near」と「それが厳密な平面か」を並べて出し、
+        /// 推測せずに読めるようにします。
+        /// </para>
+        /// <para>
+        /// Clip Regime が Conservative のとき、過剰クリップは起きませんが画面中央でわずかに
+        /// 過小クリップ（＝ Near より手前が残る）します。その量が Center Under-clip です。
+        /// </para>
+        /// </remarks>
+        private void DrawLogicalNearClipDiagnostics(
+            RadialCamera driver, Camera camera, in RadialSettings settings)
+        {
+            if (m_NearClip.hasMultipleDifferentValues)
+            {
+                return;
+            }
+
+            double logicalNear = driver.EffectiveNearClip;
+            bool orthographic = camera != null && camera.orthographic;
+            bool resolved = false;
+            double cosMinAngle = 0.0;
+            if (camera != null)
+            {
+                if (orthographic)
+                {
+                    resolved = LogicalNearClipMath.TryGetOrthographicCosMinAngle(
+                        logicalNear, camera.orthographicSize, camera.aspect, out cosMinAngle);
+                }
+                else
+                {
+                    resolved = LogicalNearClipMath.TryGetPerspectiveCosMinAngle(
+                        camera.fieldOfView, camera.aspect, out cosMinAngle);
+                }
+            }
+
+            if (!resolved)
+            {
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Logical Near Clip Plane"),
+                    OmniL10n.Tr("- (cannot be resolved with this configuration)"));
+                return;
+            }
+
+            // 平行投影は放射ワープを通らないので、写像の非線形性そのものが存在せず常に厳密です。
+            bool exact = orthographic ||
+                LogicalNearClipMath.IsExactPlaneRegime(in settings, logicalNear, cosMinAngle);
+
+            double renderNear;
+            if (orthographic)
+            {
+                renderNear = logicalNear;
+            }
+            else if (exact)
+            {
+                renderNear = camera.nearClipPlane;
+            }
+            else if (!LogicalNearClipMath.TryGetSafeRenderNear(
+                         in settings, logicalNear, cosMinAngle, out renderNear))
+            {
+                renderNear = camera.nearClipPlane;
+            }
+
+            EditorGUILayout.LabelField(
+                OmniL10n.Tr("Logical Near Clip Plane"), FormatMeters(logicalNear));
+            EditorGUILayout.LabelField(
+                OmniL10n.Tr("Safe Render Near (internal)"), FormatMeters(renderNear));
+            EditorGUILayout.LabelField(
+                OmniL10n.Tr("Clip Regime"),
+                exact ? OmniL10n.Tr("Exact") : OmniL10n.Tr("Conservative"));
+            EditorGUILayout.LabelField(
+                OmniL10n.Tr("Frustum Corner cos"), cosMinAngle.ToString("0.######"));
+
+            if (exact)
+            {
+                return;
+            }
+
+            if (LogicalNearClipMath.TryGetCenterUnderClipRatio(
+                    in settings, logicalNear, cosMinAngle, out double underClipRatio))
+            {
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Center Under-clip"), (underClipRatio * 100.0).ToString("0.####") + "%");
+            }
+        }
+
+        /// <summary>
+        /// 論理 Near 平面が厳密にならない構成のとき、その理由を名指しで警告します。
+        /// </summary>
+        /// <remarks>
+        /// 「切れ方が仕様と違う」ときに原因が2つ（モードか恒等半径か）しかないので、
+        /// どちらなのかをここで確定させます。強制はせず、警告に留めます。
+        /// </remarks>
+        private void WarnIfLogicalNearClipNotExact()
+        {
+            var driver = target as RadialCamera;
+            if (driver == null || m_NearClip.hasMultipleDifferentValues)
+            {
+                return;
+            }
+
+            var camera = driver.GetComponent<Camera>();
+            if (camera == null || camera.orthographic)
+            {
+                return;
+            }
+
+            if (!LogicalNearClipMath.TryGetPerspectiveCosMinAngle(
+                    camera.fieldOfView, camera.aspect, out double cosMinAngle))
+            {
+                return;
+            }
+
+            RadialSettings settings = RadialSettings.FromDriver(driver);
+            double logicalNear = driver.EffectiveNearClip;
+            if (LogicalNearClipMath.IsExactPlaneRegime(in settings, logicalNear, cosMinAngle))
+            {
+                return;
+            }
+
+            if (settings.Mode != RadialMode.ThresholdLinearLog)
+            {
+                EditorGUILayout.HelpBox(
+                    OmniL10n.Tr(
+                        "SmoothLinearLog compresses even the closest range, so the logical Near " +
+                        "plane cannot be represented exactly by a single hardware near plane. " +
+                        "Rendering never over-clips, but the screen center keeps a little geometry " +
+                        "closer than Near (see Center Under-clip). Switch to ThresholdLinearLog " +
+                        "for an exact logical Near plane."),
+                    MessageType.Info);
+                return;
+            }
+
+            EditorGUILayout.HelpBox(
+                OmniL10n.Tr(
+                    "Linear Radius is too small for the near region: the logical Near plane " +
+                    "reaches into the logarithmic range at the frustum corners. Rendering never " +
+                    "over-clips, but the plane is approximated. Increase Linear Radius to at " +
+                    "least {0} (render units) for an exact logical Near plane.",
+                    ((float)(camera.nearClipPlane / cosMinAngle)).ToString("0.######")),
+                MessageType.Info);
         }
 
         private static void DrawUnmappedDistance(

@@ -38,6 +38,7 @@ namespace Omni.Editor.SceneViewOrtho
         private static readonly int SmaxXId = Shader.PropertyToID("_OrthoWarp_SmaxX");
         private static readonly int SmaxYId = Shader.PropertyToID("_OrthoWarp_SmaxY");
         private static readonly int SmaxZId = Shader.PropertyToID("_OrthoWarp_SmaxZ");
+        private static readonly int LogicalNearId = Shader.PropertyToID("_OrthoWarp_LogicalNear");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
         private static readonly int ObjectRelativeId=Shader.PropertyToID("_OrthoWarp_ObjectRelative");
@@ -157,6 +158,14 @@ namespace Omni.Editor.SceneViewOrtho
             material.SetFloat(SmaxXId, (float)settings.SmaxCurveX);
             material.SetFloat(SmaxYId, (float)settings.SmaxCurveY);
             material.SetFloat(SmaxZId, (float)settings.SmaxCurveZ);
+
+            // 論理 Near Clip。平行投影では放射ワープを通さないため、シェーダー側は
+            // 圧縮前のカメラ相対論理ベクトルの前方成分をそのまま使って平面クリップできます
+            // （四隅の過剰クリップ補正が要らない唯一の経路）。float の表現域を下回る極小値は
+            // 0 へ潰れますが、その場合の意味は「カメラ位置そのものより手前だけを切る」で
+            // 正しい側です。
+            material.SetFloat(
+                LogicalNearId,(float)OmniEditorSettings.instance.RadialLogicalNearClip);
 
             for (int i = s_Targets.Count - 1; i >= 0; i--)
             {

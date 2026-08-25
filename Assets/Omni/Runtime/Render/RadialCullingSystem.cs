@@ -64,8 +64,16 @@ namespace Omni
 
             RadialSettings settings = RadialSettings.FromDriver(driver);
             Vector3 camPos = camera.transform.position;
-            float near = camera.nearClipPlane;
             float far = camera.farClipPlane;
+
+            // near側は論理 Near Clip そのものが正本です。外接球の最遠点までの放射距離 dMax が
+            // N を下回るなら、球上の任意の点 p について dot(p-C,F) <= |p-C| <= dMax < N なので、
+            // 論理 Near 平面でも必ず全部クリップされます（＝厳密かつ保守的）。
+            // 以前は描画空間の camera.nearClipPlane と map(dMax) を比べていましたが、これは
+            // 「論理 Near がいくつか」ではなく「ハードウェア near がどこか」を見ており、
+            // 非恒等領域で論理 Near と一致しませんでした。
+            double logicalNear =
+                LogicalNearClipMath.ConservativeCullingNear(driver.EffectiveNearClip);
 
             for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
             {
@@ -101,7 +109,7 @@ namespace Omni
 
                     bool culled =
                         (settings.TryMapDistance(dMin, out double mappedMin) && mappedMin > far) ||
-                        (settings.TryMapDistance(dMax, out double mappedMax) && mappedMax < near);
+                        dMax < logicalNear;
 
                     renderer.forceRenderingOff = culled;
                     if (culled)
