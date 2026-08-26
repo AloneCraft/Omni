@@ -29,6 +29,25 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void TryGetSquaredRange_PointInsideAabb_ReturnsRawSquares()
+        {
+            LogicalAabb bounds = Bounds(
+                Position("0", "0", "0"), Vector("3", "4", "0"));
+            LogicalScalar five = Scalar("5");
+            LogicalWideInt expectedMaximum =
+                LogicalWideInt.FromSignedProduct(five.Raw, five.Raw);
+
+            Assert.That(
+                RadialDistanceBounds.TryGetSquaredRange(
+                    Position("0", "0", "0"), bounds,
+                    out LogicalWideInt minimumSquared,
+                    out LogicalWideInt maximumSquared),
+                Is.True);
+            Assert.That(minimumSquared, Is.EqualTo(LogicalWideInt.Zero));
+            Assert.That(maximumSquared, Is.EqualTo(expectedMaximum));
+        }
+
+        [Test]
         public void TryGetRangeFromRegion_UsesLogicalAabbIntervalBounds()
         {
             LogicalAabb cameraRegion = Bounds(
@@ -76,6 +95,23 @@ namespace Omni.Editor.Manager.Tests
                 RadialDistanceBounds.TryGetRange(
                     LogicalPosition3.Zero, bounds,
                     out LogicalScalar _, out LogicalScalar _),
+                Is.False);
+        }
+
+        [Test]
+        public void TryGetSquaredRange_Overflow_ReturnsFalseForFailOpenCaller()
+        {
+            Assert.That(
+                LogicalAabb.TryCreate(
+                    Position(LogicalScalar.MaxValue, LogicalScalar.Zero, LogicalScalar.Zero),
+                    new LogicalVector3(LogicalScalar.One, LogicalScalar.Zero, LogicalScalar.Zero),
+                    out LogicalAabb bounds),
+                Is.True);
+
+            Assert.That(
+                RadialDistanceBounds.TryGetSquaredRange(
+                    LogicalPosition3.Zero, bounds,
+                    out LogicalWideInt _, out LogicalWideInt _),
                 Is.False);
         }
 

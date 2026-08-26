@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Omni;
 using Omni.Core;
+using Omni.Diagnostics;
 using Omni.Localization;
 using Unity.Mathematics;
 using UnityEngine;
@@ -634,6 +635,9 @@ namespace Omni
         {
             RestoreCameraScopedBounds();
             s_Dirty = false;
+            // 対象・Bindingの対応が変わったフレームは、旧Renderer→group逆引きを使わない。
+            // 次の配布で各groupの初回値を全Rendererへ改めて届ける。
+            RadialFarFieldCache.ClearAll();
             s_Targets.Clear();
             s_CollectedSources.Clear();
             s_PoseProviders.Clear();
@@ -1007,10 +1011,34 @@ namespace Omni
 
         private static void OnCameraPreCull(Camera camera)
         {
+            if (!ShouldUseCameraPreCullFallback(
+                    GraphicsSettings.currentRenderPipeline != null))
+            {
+                return;
+            }
+
             OnBeginCameraRendering(default, camera);
         }
 
+        /// <summary>
+        /// SRPではbeginCameraRenderingだけがカメラ準備の正本です。Built-in Render Pipelineだけは
+        /// 互換用のonPreCull経路を使います。
+        /// </summary>
+        internal static bool ShouldUseCameraPreCullFallback(bool hasScriptableRenderPipeline)
+        {
+            return !hasScriptableRenderPipeline;
+        }
+
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
+        {
+            using (OmniPerformanceMarkers.RadialCameraPreparation.Auto())
+            {
+                OnBeginCameraRenderingCore(context, camera);
+            }
+        }
+
+        private static void OnBeginCameraRenderingCore(
+            ScriptableRenderContext context, Camera camera)
         {
             // 「どの層が何件消したか」の集計をフレーム境界で確定させます。Preview/Reflection
             // カメラで早期returnする前に呼ぶことで、描画されるフレームでは必ず1回通ります。
@@ -1219,6 +1247,13 @@ namespace Omni
 
             ApplyLogicalMaterialCompatibility(identity, camera);
 
+            // Scene Viewの論理文脈と相対frame符号化失敗は、通常カメラ用のMPBと互換ではない。
+            // これらの経路ではキャッシュを使わず、次に通常経路へ戻るときも必ず再配布する。
+            if (logicalContext.IsActive || !hasCameraRelativeFrame)
+            {
+                RadialFarFieldCache.InvalidateAll();
+            }
+
             // TMPラベルは剛体アンカーで形を保ちますが、論理カメラがUnityの物理安全域を
             // 大きく外れると注釈の投影が画面全体を覆うことがあります。カメラ単位のMPB
             // フラグでラベルだけを抑制し、球本体や他のRadial Rendererは描画し続けます。
@@ -1227,7 +1262,10 @@ namespace Omni
             // グローバルは対象 Renderer の有無に関わらず必ず出します。
             // フルスクリーンパスや Renderer Feature は s_Targets に載らず、
             // plain global 経路（RadialInject.hlsl）からしか値を受け取れません。
-            WriteGlobalWarpParameters(in parameters);
+            using (OmniPerformanceMarkers.RadialGlobalBindings.Auto())
+            {
+                WriteGlobalWarpParameters(in parameters);
+            }
 
             if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0)
             {
@@ -1257,28 +1295,23 @@ namespace Omni
                 }
 
                 EnsureRuntimeMaterialInstances(r);
+                // Logical姿勢の合成と有限Bounds準備より先に、完全に配布済みの遠景だけを止める。
+                // 既にProxyを使っている対象はカメラ追従Boundsを更新する必要があるため省略しない。
+                bool canUseFarFieldCache =
+                    !logicalContext.IsActive && hasCameraRelativeFrame && hasLogicalCacheCenter;
+                if (canUseFarFieldCache &&
+                    !LogicalRenderProxyRegistry.IsCullingBoundsOverridden(r) &&
+                    RadialFarFieldCache.ShouldSkipUpdate(
+                        r, in logicalCacheCenter, camera, source.Driver, curveKey))
+                {
+                    continue;
+                }
+
                 if(!TryResolveLogicalRenderPose(
                     r,camera,in logicalContext,out LogicalRenderPose pose)||
                     !LogicalRenderProxyRegistry.TryPrepare(
                         r,camera,in pose,cullingAnchorOffset,
                         out Renderer renderTarget,out LogicalPhysicalSafetyResult _))
-                {
-                    continue;
-                }
-
-                // 安全域外の対象は、TryPrepareがカリング用Boundsをカメラ周りへ上書きしている。
-                // 描画対象は常に元Renderer自身なので、ここでの分岐は遠景キャッシュの可否だけ。
-                bool usesProxy=LogicalRenderProxyRegistry.IsCullingBoundsOverridden(r);
-
-                // 遠景キャッシュ: ベイクで「カメラが無効化半径δmax動くまで結果はほぼ不変」と
-                // 判定された静的Rendererは、まだδmax以内ならMPB更新そのものを省略する。
-                // カメラ・基準カメラ・カーブ形状もキーに含めないと、基準カメラの切替や
-                // ワープ一時停止・パラメータ変更が遠景にだけ届かず画面が割れます
-                // （identity分岐ではsource.Driverがnullになりますが、恒等ワープの配布元は
-                // カメラごとに単一なのでnull同士の比較で正しく機能します）。
-                if (!usesProxy && !logicalContext.IsActive && hasLogicalCacheCenter &&
-                    RadialFarFieldCache.ShouldSkipUpdate(
-                        r, in logicalCacheCenter, camera, source.Driver, curveKey))
                 {
                     continue;
                 }
@@ -1304,6 +1337,10 @@ namespace Omni
                     s_Block,
                     !s_RigidAnchor.Contains(r) || rigidLabelsVisible);
                 renderTarget.SetPropertyBlock(s_Block);
+                if (canUseFarFieldCache)
+                {
+                    RadialFarFieldCache.MarkApplied(r);
+                }
             }
 
             // 元Material単位で共有しているランタイムインスタンスへ、Rendererの数によらず
@@ -1737,7 +1774,10 @@ namespace Omni
                 {
                     if(!LogicalRenderProxyRegistry.IsSourceSuppressed(renderer))
                     {
-                        renderer.forceRenderingOff=false;
+                        if(renderer.forceRenderingOff)
+                        {
+                            renderer.forceRenderingOff=false;
+                        }
                     }
                 }
             }

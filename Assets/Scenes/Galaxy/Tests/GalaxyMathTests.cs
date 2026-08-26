@@ -1,6 +1,9 @@
+using System;
+using System.Reflection;
 using NUnit.Framework;
 using Omni.Core;
 using UnityEngine;
+using Omni.Galaxy.Editor;
 
 namespace Omni.Galaxy.Tests{
     /// <summary>
@@ -146,6 +149,61 @@ namespace Omni.Galaxy.Tests{
                 Assert.AreEqual(0.0f,Omni.Galaxy.GalaxyMath.FadeAlpha(0.0f,0.0f,1.0f,1.0f),1e-6f);
             }
         }
+        [Test,Category("EditMode")]public void GalaxyStillCapture_RestoresRawRotationAfterCaptureEvaluation(){
+            var target=new GameObject("GalaxyStillCaptureRawPoseTest");
+            try{
+                LogicalTransform logical=target.AddComponent<LogicalTransform>();
+                logical.LocalPosition=new LogicalVector3(FromFloat(123.25f),FromFloat(-45.5f),FromFloat(0.125f));
+                logical.LocalRotation=QuaternionToLogical(Quaternion.Euler(17.0f,-31.0f,9.0f));
+                logical.LocalScale=new LogicalVector3(FromFloat(1.25f),FromFloat(0.75f),FromFloat(2.5f));
+                logical.SyncUnityTransform();
+
+                // 浮動小数の再正規化で失われやすい最下位bitを、既存の正規化済みrawへ加えます。
+                // スコープがLocalRotation setterで戻す実装だと、このbitは保持できません。
+                ulong[] rotationX=GetSerializedRaw(logical,"m_RotationX");
+                rotationX[0]^=1UL;
+                ulong[] beforePositionX=CloneRaw(logical,"m_PositionX");
+                ulong[] beforeRotationX=CloneRaw(logical,"m_RotationX");
+                ulong[] beforeScaleX=CloneRaw(logical,"m_ScaleX");
+
+                Assert.IsTrue(target.activeSelf);
+                using(GalaxyStillCapture.CaptureLogicalPosesForTesting(logical)){
+                    logical.LocalPosition=new LogicalVector3(FromFloat(-900.0f),FromFloat(800.0f),FromFloat(-700.0f));
+                    logical.LocalRotation=QuaternionToLogical(Quaternion.Euler(-70.0f,45.0f,120.0f));
+                    logical.LocalScale=new LogicalVector3(FromFloat(3.0f),FromFloat(4.0f),FromFloat(5.0f));
+                    logical.SyncUnityTransform();
+                    target.SetActive(false);
+                }
+
+                CollectionAssert.AreEqual(beforePositionX,GetSerializedRaw(logical,"m_PositionX"));
+                CollectionAssert.AreEqual(beforeRotationX,GetSerializedRaw(logical,"m_RotationX"));
+                CollectionAssert.AreEqual(beforeScaleX,GetSerializedRaw(logical,"m_ScaleX"));
+                Assert.IsTrue(target.activeSelf);
+            }finally{
+                UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        private static LogicalQuaternion QuaternionToLogical(Quaternion value){
+            Assert.IsTrue(LogicalQuaternion.TryFromFloat4(value.x,value.y,value.z,value.w,out LogicalQuaternion result));
+            return result;
+        }
+
+        private static ulong[] CloneRaw(LogicalTransform logical,string fieldName){
+            ulong[] raw=GetSerializedRaw(logical,fieldName);
+            var copy=new ulong[raw.Length];
+            Array.Copy(raw,copy,raw.Length);
+            return copy;
+        }
+
+        private static ulong[] GetSerializedRaw(LogicalTransform logical,string fieldName){
+            FieldInfo field=typeof(LogicalTransform).GetField(fieldName,BindingFlags.Instance|BindingFlags.NonPublic);
+            Assert.IsNotNull(field,$"raw field was not found: {fieldName}");
+            ulong[] raw=field.GetValue(logical) as ulong[];
+            Assert.IsNotNull(raw,$"raw field was null: {fieldName}");
+            return raw;
+        }
+
         private static LogicalScalar FromFloat(float value){
             Assert.IsTrue(LogicalScalar.TryFromFloat(value,out LogicalScalar result));
             return result;

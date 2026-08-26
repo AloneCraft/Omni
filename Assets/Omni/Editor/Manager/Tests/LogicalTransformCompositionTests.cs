@@ -1,3 +1,4 @@
+using System.Reflection;
 using NUnit.Framework;
 using Omni.Core;
 using UnityEngine;
@@ -106,7 +107,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(parentRotationAfter, Is.EqualTo(parentRotationBefore));
             Assert.That(parentScaleAfter, Is.EqualTo(parentScaleBefore));
 
-            //キャッシュ経由(2回目、s_LogicalGenerationが変化していないためメモ化パスを通る)の
+            //キャッシュ経由（2回目、自身のlocal revisionと親world revisionが変化していないため
+            //メモ化パスを通る）の
             //読み出しも同じくビット単位で一致すること。
             Assert.That(child.TryGetWorldLogicalTrs(
                     out LogicalPosition3 readPositionAgain,
@@ -118,10 +120,208 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(readScaleAgain, Is.EqualTo(readScale));
         }
 
-        private static LogicalScalar MakeScalar(string value)
-        {
-            Assert.That(LogicalScalar.TryParse(value, out LogicalScalar result), Is.True);
+        [Test]
+        public void RawLimbCopy_ReusesDestinationAndPreservesBits(){
+            // LogicalIntRawはUnityのSerializeField配列へ直接書き戻せる必要があります。
+            // この経路で毎回配列を作ると、Galaxyの毎フレーム更新がGCを発生させるため、
+            // 同じ配列を再利用しつつrawビット列が変わらないことを確認します。
+            Assert.That(LogicalScalar.TryParse("-12345678901234567890",out LogicalScalar source),Is.True);
+            var destination=new ulong[LogicalPrecision.LimbCount];
+
+            Assert.That(source.Raw.TryCopyTo(destination),Is.True);
+            Assert.That(LogicalIntRaw.FromLimbArray(destination),Is.EqualTo(source.Raw));
+            Assert.That(source.Raw.TryCopyTo(null),Is.False);
+            Assert.That(source.Raw.TryCopyTo(new ulong[LogicalPrecision.LimbCount-1]),Is.False);
+        }
+
+        [Test]
+        public void LocalSetters_ReuseSerializedRawArraysAndPreserveValues(){
+            // 実行中のLocal TRS更新では、Unityシリアライズ用limb配列を置き換えずに
+            // rawビットを上書きします。配列参照が同じであることは、setter内の
+            // ulong[]確保を回避できている直接の証拠です。
+            this.m_Root=new GameObject("Logical raw array reuse");
+            LogicalTransform logical=this.m_Root.AddComponent<LogicalTransform>();
+
+            LogicalVector3 firstPosition=Vector("1","2","3");
+            LogicalQuaternion firstRotation=RotationX180();
+            LogicalVector3 firstScale=Vector("2","4","8");
+            logical.LocalPosition=firstPosition;
+            logical.LocalRotation=firstRotation;
+            logical.LocalScale=firstScale;
+
+            ulong[] positionX=GetSerializedRawArray(logical,"m_PositionX");
+            ulong[] rotationW=GetSerializedRawArray(logical,"m_RotationW");
+            ulong[] scaleZ=GetSerializedRawArray(logical,"m_ScaleZ");
+
+            LogicalVector3 secondPosition=Vector("-11","22","-33");
+            LogicalQuaternion secondRotation=LogicalQuaternion.Identity;
+            LogicalVector3 secondScale=Vector("16","8","4");
+            logical.LocalPosition=secondPosition;
+            logical.LocalRotation=secondRotation;
+            logical.LocalScale=secondScale;
+
+            Assert.That(object.ReferenceEquals(positionX,GetSerializedRawArray(logical,"m_PositionX")),Is.True);
+            Assert.That(object.ReferenceEquals(rotationW,GetSerializedRawArray(logical,"m_RotationW")),Is.True);
+            Assert.That(object.ReferenceEquals(scaleZ,GetSerializedRawArray(logical,"m_ScaleZ")),Is.True);
+            Assert.That(LogicalIntRaw.FromLimbArray(positionX),Is.EqualTo(secondPosition.X.Raw));
+            Assert.That(LogicalIntRaw.FromLimbArray(rotationW),Is.EqualTo(secondRotation.W.Raw));
+            Assert.That(LogicalIntRaw.FromLimbArray(scaleZ),Is.EqualTo(secondScale.Z.Raw));
+        }
+
+        [Test]
+        public void WorldCache_UnrelatedTreeChangeDoesNotRecompute(){
+            // 兄弟でも祖先でもないツリーの変更は、この子のワールドTRSへ影響しません。
+            // 全体世代番号に依存するとここでも再合成されるため、ワールドrevisionが
+            // 維持されることを検証します。
+            this.m_Root=new GameObject("Cached tree root");
+            LogicalTransform parent=this.m_Root.AddComponent<LogicalTransform>();
+            parent.LocalPosition=Vector("10","0","0");
+
+            var childObject=new GameObject("Cached tree child");
+            childObject.transform.SetParent(this.m_Root.transform,false);
+            LogicalTransform child=childObject.AddComponent<LogicalTransform>();
+            child.LocalPosition=Vector("3","0","0");
+
+            Assert.That(child.TryGetWorldLogicalTrs(
+                    out LogicalPosition3 worldBefore,
+                    out LogicalQuaternion _,
+                    out LogicalVector3 _),Is.True);
+            ulong revisionBefore=GetWorldCoreRevision(child);
+
+            var unrelatedObject=new GameObject("Unrelated logical tree");
+            try{
+                LogicalTransform unrelated=unrelatedObject.AddComponent<LogicalTransform>();
+                unrelated.LocalPosition=Vector("999","0","0");
+
+                Assert.That(child.TryGetWorldLogicalTrs(
+                        out LogicalPosition3 worldAfter,
+                        out LogicalQuaternion _,
+                        out LogicalVector3 _),Is.True);
+                Assert.That(worldAfter,Is.EqualTo(worldBefore));
+                Assert.That(GetWorldCoreRevision(child),Is.EqualTo(revisionBefore));
+            }finally{
+                Object.DestroyImmediate(unrelatedObject);
+            }
+        }
+
+        [Test]
+        public void WorldCache_ParentChangeRecomputesChildAndMaintainsTrs(){
+            // 親のworld revisionは子キャッシュの依存関係です。親の位置・回転・Scaleを
+            // 合成した基本TRSが正しく、親の更新後にだけ子を再合成することを確認します。
+            this.m_Root=new GameObject("Revision parent");
+            LogicalTransform parent=this.m_Root.AddComponent<LogicalTransform>();
+            parent.LocalPosition=Vector("10","20","30");
+            parent.LocalRotation=RotationZ180();
+            parent.LocalScale=Vector("2","4","8");
+
+            var childObject=new GameObject("Revision child");
+            childObject.transform.SetParent(this.m_Root.transform,false);
+            LogicalTransform child=childObject.AddComponent<LogicalTransform>();
+            child.LocalPosition=Vector("1","2","3");
+            child.LocalRotation=LogicalQuaternion.Identity;
+            child.LocalScale=LogicalVector3.One;
+
+            Assert.That(child.TryGetWorldLogicalTrs(
+                    out LogicalPosition3 firstPosition,
+                    out LogicalQuaternion firstRotation,
+                    out LogicalVector3 firstScale),Is.True);
+            Assert.That(firstPosition.Value,Is.EqualTo(Vector("8","12","54")));
+            Assert.That(firstRotation,Is.EqualTo(RotationZ180()));
+            Assert.That(firstScale,Is.EqualTo(Vector("2","4","8")));
+            ulong revisionBefore=GetWorldCoreRevision(child);
+
+            parent.LocalPosition=Vector("20","30","40");
+
+            Assert.That(child.TryGetWorldLogicalTrs(
+                    out LogicalPosition3 secondPosition,
+                    out LogicalQuaternion secondRotation,
+                    out LogicalVector3 secondScale),Is.True);
+            Assert.That(secondPosition.Value,Is.EqualTo(Vector("18","22","64")));
+            Assert.That(secondRotation,Is.EqualTo(RotationZ180()));
+            Assert.That(secondScale,Is.EqualTo(Vector("2","4","8")));
+            Assert.That(GetWorldCoreRevision(child),Is.GreaterThan(revisionBefore));
+        }
+
+        [Test]
+        public void WorldCache_FailureResultTracksParentRevision(){
+            // 親位置と子位置の加算を意図的にoverflowさせ、失敗結果もworld cacheとして
+            // 保持されることを確認します。同じ失敗を再照会してもrevisionは増えず、
+            // 親を正常値へ戻した時だけ子が再合成されなければなりません。
+            this.m_Root=new GameObject("Failure cache parent");
+            LogicalTransform parent=this.m_Root.AddComponent<LogicalTransform>();
+
+            var childObject=new GameObject("Failure cache child");
+            childObject.transform.SetParent(this.m_Root.transform,false);
+            LogicalTransform child=childObject.AddComponent<LogicalTransform>();
+            child.LocalPosition=Vector("1","0","0");
+
+            Assert.That(child.TryGetWorldLogicalAffine(
+                    out LogicalPosition3 _,
+                    out LogicalMatrix3x3 _),Is.True);
+            ulong successRevision=GetWorldCoreRevision(child);
+
+            parent.LocalPosition=new LogicalVector3(
+                LogicalScalar.MaxValue,LogicalScalar.Zero,LogicalScalar.Zero);
+
+            Assert.That(child.TryGetWorldLogicalAffine(
+                    out LogicalPosition3 _,
+                    out LogicalMatrix3x3 _),Is.False);
+            ulong failureRevision=GetWorldCoreRevision(child);
+            Assert.That(failureRevision,Is.GreaterThan(successRevision));
+
+            Assert.That(child.TryGetWorldLogicalAffine(
+                    out LogicalPosition3 _,
+                    out LogicalMatrix3x3 _),Is.False);
+            Assert.That(GetWorldCoreRevision(child),Is.EqualTo(failureRevision));
+
+            parent.LocalPosition=LogicalVector3.Zero;
+
+            Assert.That(child.TryGetWorldLogicalAffine(
+                    out LogicalPosition3 recoveredPosition,
+                    out LogicalMatrix3x3 _),Is.True);
+            Assert.That(recoveredPosition.Value,Is.EqualTo(Vector("1","0","0")));
+            Assert.That(GetWorldCoreRevision(child),Is.GreaterThan(failureRevision));
+        }
+
+        private static LogicalScalar MakeScalar(string value){
+            Assert.That(LogicalScalar.TryParse(value,out LogicalScalar result),Is.True);
             return result;
+        }
+
+        private static LogicalVector3 Vector(string x,string y,string z){
+            return new LogicalVector3(MakeScalar(x),MakeScalar(y),MakeScalar(z));
+        }
+
+        private static LogicalQuaternion RotationX180(){
+            return new LogicalQuaternion(
+                LogicalRotationScalar.One,
+                LogicalRotationScalar.Zero,
+                LogicalRotationScalar.Zero,
+                LogicalRotationScalar.Zero);
+        }
+
+        private static LogicalQuaternion RotationZ180(){
+            return new LogicalQuaternion(
+                LogicalRotationScalar.Zero,
+                LogicalRotationScalar.Zero,
+                LogicalRotationScalar.One,
+                LogicalRotationScalar.Zero);
+        }
+
+        private static ulong[] GetSerializedRawArray(LogicalTransform logical,string fieldName){
+            FieldInfo field=typeof(LogicalTransform).GetField(
+                fieldName,
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field,Is.Not.Null,$"シリアライズraw字段が見つかりません: {fieldName}");
+            return (ulong[])field.GetValue(logical);
+        }
+
+        private static ulong GetWorldCoreRevision(LogicalTransform logical){
+            FieldInfo field=typeof(LogicalTransform).GetField(
+                "m_WorldCoreRevision",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field,Is.Not.Null,"局所world revisionが見つかりません。");
+            return (ulong)field.GetValue(logical);
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using Omni.Core;
+using Omni.Diagnostics;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -105,6 +106,16 @@ namespace Omni
         /// LogicalTransformの通常Transform子もLogical演算で親子合成します。
         /// </summary>
         public static bool TryResolve(
+            Transform target,
+            out LogicalRenderPose pose)
+        {
+            using(OmniPerformanceMarkers.LogicalRenderPose.Auto())
+            {
+                return TryResolveCore(target,out pose);
+            }
+        }
+
+        private static bool TryResolveCore(
             Transform target,
             out LogicalRenderPose pose)
         {

@@ -17,7 +17,6 @@ namespace Omni.Converter
     {
         private const string WARP_NODE_GUID = "6e2e3a1bc1263e542af0686d40fdbe2e";
         private const string FUNCTION_NAME = "RadialKeepObjectPosition";
-        private const string LEGACY_FUNCTION_NAME = "RadialWarpToObject";
 
         private sealed class PropertyDefinition
         {
@@ -67,14 +66,6 @@ namespace Omni.Converter
         {
             "EyeRelative", "EyeRelativeExponent", "S", "Mode", "LinearR", "Log2ViewScale", "ViewRow0", "ViewRow1", "ViewRow2"
         };
-
-        private static readonly string[] RETIRED_PROPERTY_NAMES =
-        {
-            "_RadialGlobal_CameraPos", "_RadialGlobal_CameraPosLo", "_RadialGlobal_PrevCameraPos",
-            "_RadialGlobal_ObjectRelativeHi", "_RadialGlobal_ObjectRelativeLo", "_RadialGlobal_UseObjectRelative",
-            "_RadialGlobal_RigidAnchorWS", "_RadialGlobal_RigidAnchorLog2Scale", "_RadialGlobal_NearClip"
-        };
-
         private static string NewGuid() => Guid.NewGuid().ToString("N");
 
         private static string[] NewGuids(int count)
@@ -85,7 +76,7 @@ namespace Omni.Converter
         }
 
         /// <summary>
-        /// 変換先のShaderGraphへ現在のRadial schemaを注入します。旧schemaがあれば、
+        /// 変換先のShaderGraphへ現在のRadial schemaを注入します。既存の注入があれば、
         /// 注入器が所有するproperty/node/edgeだけを置き換えます。
         /// </summary>
         public static void InjectRadialWarp(string shaderGraphPath)
@@ -440,28 +431,24 @@ namespace Omni.Converter
                 + Regex.Escape(positionBlockId) + "\"";
             return Regex.IsMatch(edge, pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline);
         }
+
         private static bool IsCurrentSchema(List<JsonObject> objects)
         {
             int currentFunctionCount = 0;
-            int legacyFunctionCount = 0;
             var present = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 1; i < objects.Count; i++)
             {
                 string json = objects[i].json;
                 if (IsCurrentFunction(json)) currentFunctionCount++;
-                else if (IsOwnedFunction(json)) legacyFunctionCount++;
                 string referenceName = ReadStringField(json, "m_DefaultReferenceName");
                 if (!string.IsNullOrEmpty(referenceName)) present.Add(referenceName);
             }
 
-            if (currentFunctionCount != 1 || legacyFunctionCount != 0) return false;
+            if (currentFunctionCount != 1) return false;
             for (int i = 0; i < CURRENT_PROPERTIES.Length; i++)
                 if (!present.Contains(CURRENT_PROPERTIES[i].ReferenceName)) return false;
-            for (int i = 0; i < RETIRED_PROPERTY_NAMES.Length; i++)
-                if (present.Contains(RETIRED_PROPERTY_NAMES[i])) return false;
             return true;
         }
-
         private static bool HasOwnedInjection(List<JsonObject> objects)
         {
             for (int i = 1; i < objects.Count; i++)
@@ -482,10 +469,7 @@ namespace Omni.Converter
 
         private static bool IsOwnedFunction(string json)
         {
-            return HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.CustomFunctionNode") &&
-                HasFieldValue(json, "m_FunctionSource", WARP_NODE_GUID) &&
-                (HasFieldValue(json, "m_FunctionName", FUNCTION_NAME) ||
-                 HasFieldValue(json, "m_FunctionName", LEGACY_FUNCTION_NAME));
+            return IsCurrentFunction(json);
         }
 
         private static bool IsOwnedReference(string referenceName)
@@ -493,13 +477,10 @@ namespace Omni.Converter
             if (string.IsNullOrEmpty(referenceName)) return false;
             for (int i = 0; i < CURRENT_PROPERTIES.Length; i++)
                 if (string.Equals(referenceName, CURRENT_PROPERTIES[i].ReferenceName, StringComparison.Ordinal)) return true;
-            for (int i = 0; i < RETIRED_PROPERTY_NAMES.Length; i++)
-                if (string.Equals(referenceName, RETIRED_PROPERTY_NAMES[i], StringComparison.Ordinal)) return true;
             return false;
         }
-
         /// <summary>
-        /// 旧/currentの注入器が所有するproperty、PropertyNode、CFN、そこだけに使われたPositionNodeを除去します。
+        /// 注入器が所有するproperty、PropertyNode、CFN、そこだけに使われたPositionNodeを除去します。
         /// 名前が似ているだけのユーザーnodeは、rootのedge所有関係が確認できない限り残します。
         /// </summary>
         private static void StripOwnedInjection(List<JsonObject> objects, ref string rootJson)

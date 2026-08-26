@@ -25,22 +25,6 @@ namespace Omni.Converter
     public static class RadialMaterialConverter
     {
         private const string OmniOutputRoot = "Assets/Omni";
-        // Shader差し替え後もUnityは未知の保存済み値を残すため、絶対world座標契約の
-        // プロパティをcamera-relative版の材質へ持ち込ませない。
-        private static readonly HashSet<string> RetiredRadialPropertyNames =
-            new HashSet<string>(StringComparer.Ordinal)
-            {
-                "_RadialGlobal_CameraPos",
-                "_RadialGlobal_CameraPosLo",
-                "_RadialGlobal_PrevCameraPos",
-                "_RadialGlobal_ObjectRelativeHi",
-                "_RadialGlobal_ObjectRelativeLo",
-                "_RadialGlobal_UseObjectRelative",
-                "_RadialGlobal_RigidAnchorWS",
-                "_RadialGlobal_RigidAnchorLog2Scale",
-                "_RadialGlobal_NearClip",
-            };
-
         /// <summary>
         /// 指定フォルダ配下の全マテリアルを列挙します（<c>Assets/Omni/</c> 配下は除外）。
         /// </summary>
@@ -198,59 +182,11 @@ namespace Omni.Converter
             // そのまま転写すれば、インスペクターを一度も開かなくても正しい見た目
             // （マテリアルプレビュー含む）になる。
             radialMat.shaderKeywords = material.shaderKeywords;
-            PruneRetiredRadialProperties(radialMat);
 
             EditorUtility.SetDirty(radialMat);
             AssetDatabase.SaveAssetIfDirty(radialMat);
 
             return radialMat;
-        }
-
-        /// <summary>
-        /// 廃止済みabsolute-world Radial schemaの保存値を除去します。
-        /// <see cref="Material.CopyPropertiesFromMaterial"/> は未知の値も保持するため、
-        /// Shaderを差し替えるだけでは旧値が残ります。
-        /// </summary>
-        private static void PruneRetiredRadialProperties(Material material)
-        {
-            if (material == null) return;
-
-            var serialized = new SerializedObject(material);
-            SerializedProperty savedProperties = serialized.FindProperty("m_SavedProperties");
-            if (savedProperties == null) return;
-
-            int removed = 0;
-            removed += PruneNamedProperties(savedProperties.FindPropertyRelative("m_TexEnvs"));
-            removed += PruneNamedProperties(savedProperties.FindPropertyRelative("m_Ints"));
-            removed += PruneNamedProperties(savedProperties.FindPropertyRelative("m_Floats"));
-            removed += PruneNamedProperties(savedProperties.FindPropertyRelative("m_Colors"));
-
-            if (removed <= 0) return;
-
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-            EditorUtility.SetDirty(material);
-        }
-
-        private static int PruneNamedProperties(SerializedProperty properties)
-        {
-            if (properties == null || !properties.isArray) return 0;
-
-            int removed = 0;
-            for (int i = properties.arraySize - 1; i >= 0; i--)
-            {
-                SerializedProperty entry = properties.GetArrayElementAtIndex(i);
-                SerializedProperty name = entry.FindPropertyRelative("first");
-                if (name == null || name.propertyType != SerializedPropertyType.String ||
-                    !RetiredRadialPropertyNames.Contains(name.stringValue))
-                {
-                    continue;
-                }
-
-                properties.DeleteArrayElementAtIndex(i);
-                removed++;
-            }
-
-            return removed;
         }
         /// <summary>
         /// 指定 ShaderGraph を複製し、<c>_RadialGlobal_*</c> プロパティを注入します。

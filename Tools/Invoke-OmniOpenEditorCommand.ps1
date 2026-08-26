@@ -1,7 +1,6 @@
 param(
-    # 引数を取らない固定コマンドに加えて、'verify-sceneview[:シナリオ]' や
-    # 'verify-galaxy[:プリセット[:時刻,...]]' のようにコロン区切りの引数を伴う形も受け付けます。
-    # ValidateSet は完全一致しか許さないため、ここでは ValidateScript で前方一致を許しています。
+    # Accept fixed commands plus colon-delimited command arguments.
+    # ValidateSet only accepts exact matches, so ValidateScript allows approved prefixes.
     [Parameter(Mandatory = $true)]
     [ValidateScript({
         $fixed = @(
@@ -15,11 +14,60 @@ param(
             'rebuild-galaxy-spheres',
             'rebuild-galaxy-shows',
             'rebake-logical-radial',
-            'migrate-radial-material-schema',
             'exit-playmode',
             'editor-state',
             'galaxy-diagnose',
             'galaxy-scale-probe')
+        $commandText = [string]$_
+        $profilerPrefix = 'export-profiler:'
+        if ($commandText.StartsWith($profilerPrefix, [System.StringComparison]::Ordinal)) {
+            # Preserve the drive separator after the command delimiter.
+            $capturePath = $commandText.Substring($profilerPrefix.Length).Trim()
+            if ([string]::IsNullOrWhiteSpace($capturePath)) {
+                throw "export-profiler requires an absolute .data path."
+            }
+
+            $isDriveAbsolute = $capturePath -match '^[A-Za-z]:[\\/]'
+            $isUncAbsolute = $capturePath -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+            if (-not ($isDriveAbsolute -or $isUncAbsolute)) {
+                throw "export-profiler requires an absolute .data path."
+            }
+
+            if (-not [string]::Equals(
+                [System.IO.Path]::GetExtension($capturePath),
+                '.data',
+                [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "export-profiler requires a Unity Profiler .data file."
+            }
+
+            if (-not (Test-Path -LiteralPath $capturePath -PathType Leaf)) {
+                throw "Profiler capture was not found: $capturePath"
+            }
+
+            return $true
+        }
+        if ($_ -eq 'export-profiler') {
+            throw "export-profiler requires an absolute .data path."
+        }
+        $performancePrefix = 'build-performance:'
+        if ($_.StartsWith($performancePrefix, [System.StringComparison]::Ordinal)) {
+            $isGalaxy = [string]::Equals(
+                $_,
+                'build-performance:Galaxy',
+                [System.StringComparison]::Ordinal)
+            $isScale = [string]::Equals(
+                $_,
+                'build-performance:Scale',
+                [System.StringComparison]::Ordinal)
+            if ($isGalaxy -or $isScale) {
+                return $true
+            }
+
+            throw "build-performance requires Galaxy or Scale."
+        }
+        if ($_ -eq 'build-performance') {
+            throw "build-performance requires Galaxy or Scale."
+        }
         $prefixes = @('verify-sceneview', 'verify-galaxy', 'play-galaxy')
         if ($fixed -contains $_) { return $true }
         foreach ($prefix in $prefixes) {

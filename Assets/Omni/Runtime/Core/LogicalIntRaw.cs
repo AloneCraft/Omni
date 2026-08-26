@@ -65,6 +65,28 @@ namespace Omni.Core
         }
 
         /// <summary>
+        /// 既存のUnityシリアライズ用limb配列へ、このrawビット列を割り当てなしで書き込みます。
+        /// 配列がnullまたは現行の固定小数点幅と異なる場合は、破損データを部分的に
+        /// 書き換えないようfalseを返します。
+        /// </summary>
+        /// <param name="destination">
+        /// 書き込み先のLimb0順配列。nullや要素数不一致は受け付けません。
+        /// LogicalTransformが実行中に同じ配列を再利用してraw値を保存する用途です。
+        /// </param>
+        /// <returns>全limbを書き込めた場合はtrue。</returns>
+        public bool TryCopyTo(ulong[] destination){
+            if(destination==null||destination.Length!=LogicalPrecision.LimbCount){
+                return false;
+            }
+
+            for(int i=0;i<destination.Length;i++){
+                destination[i]=this.GetLimb(i);
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Limb0順のulong配列から復元します。
         /// nullまたは要素数が<see cref="LogicalPrecision.LimbCount"/>でない場合はゼロを返します
         /// （破損したシリアライズデータに対する安全側フォールバック）。

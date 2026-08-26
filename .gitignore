@@ -111,3 +111,6 @@ InitTestScene*.unity*
 
 # Omni diagnostic probe output (Temp/ gets cleared by Unity itself, so probes write here instead)
 /ProbeOutput/
+
+# Unity Profiler binary captures can be large and contain runtime diagnostic data.
+/[Pp]rofiler[Cc]aptures/

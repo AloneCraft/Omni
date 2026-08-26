@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
+using Omni.Diagnostics;
 
 using UnityEngine;
 
@@ -227,6 +228,7 @@ namespace Omni.Galaxy{
                 return;
             }
 
+            using(OmniPerformanceMarkers.GalaxyBodyRegistry.Auto())
             for(int i=0;i<this.m_Bindings.Length;i++){
                 LogicalTransform body=this.m_Bindings[i].Body;
                 if(body==null){

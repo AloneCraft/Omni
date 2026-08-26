@@ -57,12 +57,33 @@ namespace Omni
             /// </para>
             /// </summary>
             public int CachedCurveKey;
+
+            public LogicalWideInt InvalidationDistanceSquared;
+
+            // 同じグループをRendererごとに照会しても、カメラ移動の二乗比較は一度だけ行う。
+            public LogicalPosition3 LastCheckedCameraPosition;
+            public bool HasLastCheckedCameraPosition;
+            public bool LastCheckWithinInvalidation;
+
+            // グループ更新とRenderer個別の適用済み状態を分離する。
+            // PendingRendererCountが残る間は、同じグループの全Rendererへ必ず配布する。
+            public int Revision;
+            public int PendingRendererCount;
+        }
+
+        private struct RendererState
+        {
+            public int AppliedRevision;
+            public Matrix4x4 AppliedLocalToWorld;
+            public bool HasAppliedLocalToWorld;
         }
 
         // シーン単位の「Renderer → 所属FarFieldGroupのインデックス」逆引きです。
         private static readonly Dictionary<Scene, Dictionary<Renderer, int>> s_RendererToGroup = new();
         private static readonly Dictionary<Scene, RadialFarFieldGroup[]> s_SceneGroups = new();
         private static readonly Dictionary<Scene, GroupState[]> s_GroupStates = new();
+        private static readonly Dictionary<Scene, Dictionary<Renderer, RendererState>> s_RendererStates = new();
+        private static readonly Dictionary<Scene, int[]> s_GroupMemberCounts = new();
         private static readonly HashSet<Scene> s_IndexedScenes = new();
 
         /// <summary>
@@ -97,11 +118,21 @@ namespace Omni
                 !map.TryGetValue(renderer, out int groupIndex) ||
                 !s_GroupStates.TryGetValue(scene, out GroupState[] states) ||
                 !s_SceneGroups.TryGetValue(scene, out RadialFarFieldGroup[] groups) ||
+                !s_GroupMemberCounts.TryGetValue(scene, out int[] groupMemberCounts) ||
+                !s_RendererStates.TryGetValue(scene, out Dictionary<Renderer, RendererState> rendererStates) ||
                 groupIndex < 0 || groupIndex >= states.Length || groupIndex >= groups.Length ||
+                groupIndex >= groupMemberCounts.Length ||
                 !groups[groupIndex].TryGetLogicalInvalidationDistance(
                     out LogicalScalar invalidationDistance))
             {
                 // データ欠落・旧asset・距離復元失敗は更新を省略しない（fail-open）。
+                return false;
+            }
+
+            if (invalidationDistance.IsNegative ||
+                !RadialDistanceBounds.TryGetSquaredLength(
+                    invalidationDistance, out LogicalWideInt invalidationDistanceSquared))
+            {
                 return false;
             }
 
@@ -113,30 +144,141 @@ namespace Omni
             if (state.HasCachedPosition &&
                 ReferenceEquals(state.CachedCamera, camera) &&
                 ReferenceEquals(state.CachedDriver, driver) &&
-                state.CachedCurveKey == curveKey)
+                state.CachedCurveKey == curveKey &&
+                state.InvalidationDistanceSquared == invalidationDistanceSquared)
             {
-                if (!LogicalPosition3.TryDifference(
-                        cameraPosition, state.CachedCameraPosition,
-                        out LogicalVector3 movement) ||
-                    !LogicalVector3.TryLength(movement, out LogicalScalar moved))
+                // 同一グループの初回配布が途中なら、移動量に関わらず残りのRendererへ配布する。
+                if (state.PendingRendererCount > 0)
                 {
-                    // overflow等では既存値を更新せず、今フレームも次フレームも再配布する。
                     return false;
                 }
 
-                if (moved <= invalidationDistance)
-                    return true; // 同一カメラ・同一基準カメラ・同一カーブ・Logical無効化距離内
+                if (!state.HasLastCheckedCameraPosition ||
+                    state.LastCheckedCameraPosition != cameraPosition)
+                {
+                    state.LastCheckedCameraPosition = cameraPosition;
+                    state.HasLastCheckedCameraPosition = true;
+                    if (!LogicalPosition3.TryDifference(
+                            cameraPosition, state.CachedCameraPosition,
+                            out LogicalVector3 movement) ||
+                        !RadialDistanceBounds.TryGetSquaredLength(
+                            movement, out LogicalWideInt movementSquared) ||
+                        !RadialDistanceBounds.TryCompareNonNegativeSquared(
+                            movementSquared, invalidationDistanceSquared, out int comparison))
+                    {
+                        // overflow等はこのカメラ位置での省略を禁止し、可視側の更新を続ける。
+                        state.LastCheckWithinInvalidation = false;
+                        states[groupIndex] = state;
+                        return false;
+                    }
+
+                    state.LastCheckWithinInvalidation = comparison <= 0;
+                    states[groupIndex] = state;
+                }
+
+                if (!state.LastCheckWithinInvalidation)
+                {
+                    BeginGroupUpdate(
+                        states, groupIndex, groupMemberCounts[groupIndex],
+                        in cameraPosition, camera, driver, curveKey,
+                        in invalidationDistanceSquared);
+                    return false;
+                }
+
+                // 実体Transformが変わったRendererは、同じグループ内でも単独で再配布する。
+                return IsRendererAppliedForCurrentRevision(
+                    renderer, rendererStates, in state);
             }
 
-            states[groupIndex] = new GroupState
+            BeginGroupUpdate(
+                states, groupIndex, groupMemberCounts[groupIndex],
+                in cameraPosition, camera, driver, curveKey,
+                in invalidationDistanceSquared);
+            return false;
+        }
+
+        /// <summary>
+        /// MPBを実際に書き込んだRendererを記録します。<see cref="ShouldSkipUpdate"/>とは別に呼ぶことで、
+        /// グループ更新の初回値が一部のRendererだけへ届く問題を防ぎます。
+        /// </summary>
+        public static void MarkApplied(Renderer renderer)
+        {
+            if (renderer == null)
             {
-                CachedCameraPosition = cameraPosition,
-                HasCachedPosition = true,
-                CachedCamera = camera,
-                CachedDriver = driver,
-                CachedCurveKey = curveKey,
-            };
-            return false; // 条件を満たさない（または初回） → 今フレームは再計算する
+                return;
+            }
+
+            Scene scene = renderer.gameObject.scene;
+            EnsureIndex(scene);
+            if (!s_RendererToGroup.TryGetValue(scene, out Dictionary<Renderer, int> map) ||
+                !map.TryGetValue(renderer, out int groupIndex) ||
+                !s_GroupStates.TryGetValue(scene, out GroupState[] states) ||
+                !s_RendererStates.TryGetValue(scene, out Dictionary<Renderer, RendererState> rendererStates) ||
+                groupIndex < 0 || groupIndex >= states.Length)
+            {
+                return;
+            }
+
+            GroupState groupState = states[groupIndex];
+            if (groupState.Revision == 0)
+            {
+                return;
+            }
+
+            rendererStates.TryGetValue(renderer, out RendererState rendererState);
+            bool firstApplyForRevision =
+                rendererState.AppliedRevision != groupState.Revision;
+            rendererState.AppliedRevision = groupState.Revision;
+            rendererState.AppliedLocalToWorld = renderer.localToWorldMatrix;
+            rendererState.HasAppliedLocalToWorld = true;
+            rendererStates[renderer] = rendererState;
+
+            if (firstApplyForRevision && groupState.PendingRendererCount > 0)
+            {
+                groupState.PendingRendererCount--;
+                states[groupIndex] = groupState;
+            }
+        }
+
+        private static bool IsRendererAppliedForCurrentRevision(
+            Renderer renderer,
+            Dictionary<Renderer, RendererState> rendererStates,
+            in GroupState groupState)
+        {
+            return rendererStates.TryGetValue(renderer, out RendererState rendererState) &&
+                rendererState.HasAppliedLocalToWorld &&
+                rendererState.AppliedRevision == groupState.Revision &&
+                rendererState.AppliedLocalToWorld.Equals(renderer.localToWorldMatrix);
+        }
+
+        private static void BeginGroupUpdate(
+            GroupState[] states,
+            int groupIndex,
+            int groupMemberCount,
+            in LogicalPosition3 cameraPosition,
+            Camera camera,
+            RadialCamera driver,
+            int curveKey,
+            in LogicalWideInt invalidationDistanceSquared)
+        {
+            GroupState state = states[groupIndex];
+            state.CachedCameraPosition = cameraPosition;
+            state.HasCachedPosition = true;
+            state.CachedCamera = camera;
+            state.CachedDriver = driver;
+            state.CachedCurveKey = curveKey;
+            state.InvalidationDistanceSquared = invalidationDistanceSquared;
+            state.LastCheckedCameraPosition = default;
+            state.HasLastCheckedCameraPosition = false;
+            state.LastCheckWithinInvalidation = false;
+            state.Revision = NextRevision(state.Revision);
+            state.PendingRendererCount = groupMemberCount;
+            states[groupIndex] = state;
+        }
+
+        private static int NextRevision(int revision)
+        {
+            return revision == int.MaxValue ? 1 : revision + 1;
         }
 
         /// <summary>
@@ -168,7 +310,14 @@ namespace Omni
             foreach (GroupState[] states in s_GroupStates.Values)
             {
                 for (int i = 0; i < states.Length; i++)
-                    states[i].HasCachedPosition = false;
+                {
+                    GroupState state = states[i];
+                    state.HasCachedPosition = false;
+                    state.HasLastCheckedCameraPosition = false;
+                    state.LastCheckWithinInvalidation = false;
+                    state.PendingRendererCount = 0;
+                    states[i] = state;
+                }
             }
         }
 
@@ -178,6 +327,8 @@ namespace Omni
             s_RendererToGroup.Clear();
             s_SceneGroups.Clear();
             s_GroupStates.Clear();
+            s_RendererStates.Clear();
+            s_GroupMemberCounts.Clear();
             s_IndexedScenes.Clear();
         }
 
@@ -192,6 +343,9 @@ namespace Omni
                 return;
 
             RadialBakeData data = binding.Data;
+            if (data == null)
+                return;
+
             RadialBakeEntry[] entries = data.Entries;
             RadialFarFieldGroup[] groups = data.Groups;
             int count = Mathf.Min(entries.Length, binding.RendererCount);
@@ -199,6 +353,9 @@ namespace Omni
             var map = new Dictionary<Renderer, int>();
             for (int i = 0; i < count; i++)
             {
+                if (!entries[i].IsStatic)
+                    continue;
+
                 int groupIndex = entries[i].FarFieldGroup;
                 if (groupIndex < 0 || groupIndex >= groups.Length ||
                     !groups[groupIndex].TryGetLogicalInvalidationDistance(out LogicalScalar _))
@@ -211,9 +368,17 @@ namespace Omni
                     map[renderer] = groupIndex;
             }
 
+            int[] groupMemberCounts = new int[groups.Length];
+            foreach (int groupIndex in map.Values)
+            {
+                groupMemberCounts[groupIndex]++;
+            }
+
             s_RendererToGroup[scene] = map;
             s_SceneGroups[scene] = groups;
             s_GroupStates[scene] = new GroupState[groups.Length];
+            s_RendererStates[scene] = new Dictionary<Renderer, RendererState>();
+            s_GroupMemberCounts[scene] = groupMemberCounts;
         }
     }
 }

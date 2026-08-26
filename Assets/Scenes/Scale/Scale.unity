@@ -959,7 +959,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 427759255}
-  - component: {fileID: 427759254}
   - component: {fileID: 427759252}
   - component: {fileID: 427759251}
   - component: {fileID: 609467028}
@@ -1128,18 +1127,6 @@ MonoBehaviour:
   m_ScaleX: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
   m_ScaleY: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
   m_ScaleZ: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
---- !u!114 &427759254
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 427759247}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0338dd1b05125af4d99fad5921cab8ca, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::CameraOriginOverlay
 --- !u!4 &427759255
 Transform:
   m_ObjectHideFlags: 0
@@ -3355,7 +3342,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1011893461}
-  - component: {fileID: 1011893467}
   - component: {fileID: 1011893465}
   - component: {fileID: 1011893464}
   - component: {fileID: 1011893463}
@@ -3520,18 +3506,6 @@ MonoBehaviour:
   m_ScaleX: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
   m_ScaleY: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
   m_ScaleZ: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
---- !u!114 &1011893467
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1011893460}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0338dd1b05125af4d99fad5921cab8ca, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::CameraOriginOverlay
 --- !u!1 &1034649423
 GameObject:
   m_ObjectHideFlags: 0
@@ -5966,7 +5940,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1950035319}
-  - component: {fileID: 1950035318}
   - component: {fileID: 1950035316}
   - component: {fileID: 1950035315}
   - component: {fileID: 1950035314}
@@ -6115,18 +6088,6 @@ MonoBehaviour:
   m_ScaleX: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
   m_ScaleY: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
   m_ScaleZ: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
---- !u!114 &1950035318
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1950035312}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0338dd1b05125af4d99fad5921cab8ca, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::CameraOriginOverlay
 --- !u!4 &1950035319
 Transform:
   m_ObjectHideFlags: 0

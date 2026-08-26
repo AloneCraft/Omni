@@ -8,6 +8,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
 
 namespace Omni.Galaxy.Editor{
     /// <summary>
@@ -62,7 +63,8 @@ namespace Omni.Galaxy.Editor{
                 throw new InvalidOperationException("シーンにMainCameraタグのカメラが見つかりません。");
             }
 
-            director.SetShow(show);
+            GalaxyShowDefinition previousShow=director.Show;
+            LogicalPoseScope logicalPoseScope=LogicalPoseScope.CaptureActiveScene();
             Directory.CreateDirectory(OutputFolder);
 
             var captured=new List<string>();
@@ -75,6 +77,7 @@ namespace Omni.Galaxy.Editor{
             bool previousDisableCulling=OmniCullingDebug.DisableCulling;
 
             try{
+                director.SetShow(show);
                 OmniCullingDebug.DisableCulling=disableCulling;
                 renderTexture=new RenderTexture(CaptureWidth,CaptureHeight,24,RenderTextureFormat.ARGB32){
                     antiAliasing=1,
@@ -104,6 +107,10 @@ namespace Omni.Galaxy.Editor{
                 }
             }finally{
                 OmniCullingDebug.DisableCulling=previousDisableCulling;
+                // Evaluateはカメラと有効な島の天体へfloat由来の回転を設定します。
+                // 保存済みSceneのraw limbを変えないよう、撮影前の正本を先に戻します。
+                director.SetShow(previousShow);
+                logicalPoseScope.Dispose();
                 RenderTexture.active=previousActive;
                 camera.targetTexture=previousTarget;
                 canvasState.Exit();
@@ -122,6 +129,111 @@ namespace Omni.Galaxy.Editor{
             builder.AppendLine($"Galaxy stills: preset={preset}, captured={captured.Count}, folder={OutputFolder}");
             builder.Append(report);
             return builder.ToString().TrimEnd();
+        }
+
+        /// <summary>
+        /// Edit Mode回帰テスト用に、指定したLogicalTransformのrawローカル姿勢を退避します。
+        /// 実運用の撮影では<see cref="LogicalPoseScope.CaptureActiveScene"/>を使用します。
+        /// </summary>
+        internal static LogicalPoseScope CaptureLogicalPosesForTesting(params LogicalTransform[] transforms){
+            return LogicalPoseScope.Capture(transforms);
+        }
+
+        /// <summary>
+        /// 静止画撮影前のLogical姿勢をraw limbのまま退避し、終了時に復元します。
+        /// </summary>
+        internal sealed class LogicalPoseScope:IDisposable{
+            private readonly Entry[] m_Entries;
+            private bool m_Disposed;
+
+            private LogicalPoseScope(Entry[] entries){
+                this.m_Entries=entries;
+            }
+
+            /// <summary>アクティブシーンの有効・無効を問わない全LogicalTransformを退避します。</summary>
+            internal static LogicalPoseScope CaptureActiveScene(){
+                Scene activeScene=SceneManager.GetActiveScene();
+                LogicalTransform[] all=UnityEngine.Object.FindObjectsByType<LogicalTransform>(FindObjectsInactive.Include);
+                var sceneTransforms=new List<LogicalTransform>(all.Length);
+                for(int i=0;i<all.Length;i++){
+                    LogicalTransform logical=all[i];
+                    if(logical!=null&&logical.gameObject.scene==activeScene){
+                        sceneTransforms.Add(logical);
+                    }
+                }
+
+                return Capture(sceneTransforms);
+            }
+
+            /// <summary>指定されたLogicalTransform群をraw limbのまま退避します。</summary>
+            internal static LogicalPoseScope Capture(IEnumerable<LogicalTransform> transforms){
+                var entries=new List<Entry>();
+                var seen=new HashSet<LogicalTransform>();
+                if(transforms!=null){
+                    foreach(LogicalTransform logical in transforms){
+                        if(logical!=null&&seen.Add(logical)){
+                            entries.Add(new Entry(logical,logical.CaptureRawLocalPose(),logical.gameObject.activeSelf));
+                        }
+                    }
+                }
+
+                // 親から同期しないと、子のworld安全判定が撮影中の親姿勢を見てしまいます。
+                entries.Sort(Entry.CompareHierarchyDepth);
+                return new LogicalPoseScope(entries.ToArray());
+            }
+
+            /// <summary>退避したrawローカル姿勢と有効状態を一度だけ復元します。</summary>
+            public void Dispose(){
+                if(this.m_Disposed){
+                    return;
+                }
+
+                this.m_Disposed=true;
+                for(int i=0;i<this.m_Entries.Length;i++){
+                    this.m_Entries[i].RestorePose();
+                }
+
+                for(int i=0;i<this.m_Entries.Length;i++){
+                    this.m_Entries[i].RestoreActiveState();
+                }
+            }
+
+            private readonly struct Entry{
+                private readonly LogicalTransform m_Transform;
+                private readonly LogicalTransform.RawLocalPose m_Pose;
+                private readonly bool m_ActiveSelf;
+
+                internal Entry(LogicalTransform transform,in LogicalTransform.RawLocalPose pose,bool activeSelf){
+                    this.m_Transform=transform;
+                    this.m_Pose=pose;
+                    this.m_ActiveSelf=activeSelf;
+                }
+
+                internal static int CompareHierarchyDepth(Entry left,Entry right){
+                    return GetHierarchyDepth(left.m_Transform).CompareTo(GetHierarchyDepth(right.m_Transform));
+                }
+
+                internal void RestorePose(){
+                    if(this.m_Transform!=null){
+                        this.m_Transform.RestoreRawLocalPose(this.m_Pose);
+                    }
+                }
+
+                internal void RestoreActiveState(){
+                    if(this.m_Transform!=null&&this.m_Transform.gameObject.activeSelf!=this.m_ActiveSelf){
+                        this.m_Transform.gameObject.SetActive(this.m_ActiveSelf);
+                    }
+                }
+
+                private static int GetHierarchyDepth(LogicalTransform logical){
+                    int depth=0;
+                    for(Transform current=logical!=null?logical.transform.parent:null;current!=null;current=current.parent){
+                        depth++;
+                    }
+
+                    return depth;
+                }
+            }
         }
 
         /// <summary>

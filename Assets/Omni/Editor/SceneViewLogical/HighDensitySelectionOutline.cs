@@ -21,7 +21,7 @@ namespace Omni.Editor.SceneViewLogical
     [InitializeOnLoad]
     internal static class HighDensitySelectionOutline
     {
-        private const int ExactVertexLimit = 20000;
+        private const int DirectOutlineVertexLimit = 20000;
         private const int SmallLodVertexLimit = 1024;
         private const int MediumLodVertexLimit = 2048;
         private const int LargeLodVertexLimit = 4096;
@@ -122,7 +122,7 @@ namespace Omni.Editor.SceneViewLogical
             if (filter == null || !filter.gameObject.activeInHierarchy ||
                 !filter.TryGetComponent(out Renderer renderer) || !renderer.enabled ||
                 renderer.forceRenderingOff || filter.sharedMesh == null ||
-                filter.sharedMesh.vertexCount <= ExactVertexLimit)
+                filter.sharedMesh.vertexCount <= DirectOutlineVertexLimit)
             {
                 return;
             }

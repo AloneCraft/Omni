@@ -37,6 +37,71 @@ namespace Omni.Core
         }
 
         /// <summary>
+        /// Logicalカメラ位置からLogical AABBまでの最小・最大放射距離の二乗をrawのまま返します。
+        /// 通常のShell cullingはこの値を比較し、平方根とBigIntegerを境界ケースだけへ遅延します。
+        /// </summary>
+        /// <returns>二乗和を表現できる場合はtrue。失敗時は呼び出し側が可視側へ倒します。</returns>
+        internal static bool TryGetSquaredRange(
+            in LogicalPosition3 cameraPosition,
+            in LogicalAabb bounds,
+            out LogicalWideInt minimumDistanceSquared,
+            out LogicalWideInt maximumDistanceSquared)
+        {
+            minimumDistanceSquared = LogicalWideInt.Zero;
+            maximumDistanceSquared = LogicalWideInt.Zero;
+            if (!bounds.TryGetMinimum(out LogicalPosition3 minimum) ||
+                !bounds.TryGetMaximum(out LogicalPosition3 maximum) ||
+                !TryPointToIntervalRange(
+                    cameraPosition.Value.X, minimum.Value.X, maximum.Value.X,
+                    out LogicalScalar minimumX, out LogicalScalar maximumX) ||
+                !TryPointToIntervalRange(
+                    cameraPosition.Value.Y, minimum.Value.Y, maximum.Value.Y,
+                    out LogicalScalar minimumY, out LogicalScalar maximumY) ||
+                !TryPointToIntervalRange(
+                    cameraPosition.Value.Z, minimum.Value.Z, maximum.Value.Z,
+                    out LogicalScalar minimumZ, out LogicalScalar maximumZ) ||
+                !TryGetSquaredLength(
+                    new LogicalVector3(minimumX, minimumY, minimumZ), out minimumDistanceSquared) ||
+                !TryGetSquaredLength(
+                    new LogicalVector3(maximumX, maximumY, maximumZ), out maximumDistanceSquared))
+            {
+                minimumDistanceSquared = LogicalWideInt.Zero;
+                maximumDistanceSquared = LogicalWideInt.Zero;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 非負のraw二乗値を符号なしとして比較します。符号付きoverflowが混入した場合は判定不能としてfalseを返します。
+        /// </summary>
+        internal static bool TryCompareNonNegativeSquared(
+            in LogicalWideInt left, in LogicalWideInt right, out int comparison)
+        {
+            comparison = 0;
+            if (left.IsNegative || right.IsNegative)
+            {
+                return false;
+            }
+
+            for (int index = LogicalPrecision.WideLimbCount - 1; index >= 0; index--)
+            {
+                ulong leftLimb = left.GetLimb(index);
+                ulong rightLimb = right.GetLimb(index);
+                if (leftLimb == rightLimb)
+                {
+                    continue;
+                }
+
+                comparison = leftLimb < rightLimb ? -1 : 1;
+                return true;
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Logicalカメラ可動領域からLogical AABBまでの放射距離範囲を返します。
         /// 可動領域内のどのカメラ位置からも成り立つ保守的な範囲で、ベイク時の距離帯分類に使います。
         /// </summary>
@@ -140,6 +205,7 @@ namespace Omni.Core
             out LogicalScalar result)
         {
             result = LogicalScalar.Zero;
+
             LogicalWideInt xSquared = LogicalWideInt.FromSignedProduct(vector.X.Raw, vector.X.Raw);
             LogicalWideInt ySquared = LogicalWideInt.FromSignedProduct(vector.Y.Raw, vector.Y.Raw);
             LogicalWideInt zSquared = LogicalWideInt.FromSignedProduct(vector.Z.Raw, vector.Z.Raw);
@@ -150,6 +216,42 @@ namespace Omni.Core
             }
 
             return TryGetCeilingSquareRoot(squaredLength, out result);
+        }
+
+        /// <summary>
+        /// Logicalベクトルの長さ二乗をraw積の和として返します。固定小数点への丸めを挟まないため、
+        /// Shell cullingの閾値比較にそのまま使えます。
+        /// </summary>
+        internal static bool TryGetSquaredLength(
+            in LogicalVector3 vector, out LogicalWideInt squaredLength)
+        {
+            squaredLength = LogicalWideInt.Zero;
+            LogicalWideInt xSquared = LogicalWideInt.FromSignedProduct(vector.X.Raw, vector.X.Raw);
+            LogicalWideInt ySquared = LogicalWideInt.FromSignedProduct(vector.Y.Raw, vector.Y.Raw);
+            LogicalWideInt zSquared = LogicalWideInt.FromSignedProduct(vector.Z.Raw, vector.Z.Raw);
+            if (!LogicalWideInt.TryAdd(xSquared, ySquared, out LogicalWideInt sumXY) ||
+                !LogicalWideInt.TryAdd(sumXY, zSquared, out squaredLength) ||
+                squaredLength.IsNegative)
+            {
+                squaredLength = LogicalWideInt.Zero;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>Logicalスカラーの二乗をraw積として返します。</summary>
+        internal static bool TryGetSquaredLength(
+            in LogicalScalar value, out LogicalWideInt squaredLength)
+        {
+            squaredLength = LogicalWideInt.FromSignedProduct(value.Raw, value.Raw);
+            if (squaredLength.IsNegative)
+            {
+                squaredLength = LogicalWideInt.Zero;
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>

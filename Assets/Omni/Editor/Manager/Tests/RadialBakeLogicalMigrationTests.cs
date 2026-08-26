@@ -36,12 +36,14 @@ namespace Omni.Editor.Manager.Tests
             m_DisableCullingSaved = OmniCullingDebug.DisableCulling;
             OmniCullingDebug.DisableCulling = false;
             RadialCullingSystem.ClearAll();
+            RadialFarFieldCache.ClearAll();
         }
 
         [TearDown]
         public void TearDown()
         {
             RadialCullingSystem.ClearAll();
+            RadialFarFieldCache.ClearAll();
             OmniCullingDebug.DisableCulling = this.m_DisableCullingSaved;
 
             for (int i = this.m_CreatedObjects.Count - 1; i >= 0; i--)
@@ -188,6 +190,87 @@ namespace Omni.Editor.Manager.Tests
         }
 
 
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void CameraPreCullFallback_UsesOnlyBuiltInPath(
+            bool hasScriptableRenderPipeline, bool expected)
+        {
+            Assert.That(
+                RadialGlobalRenderSystem.ShouldUseCameraPreCullFallback(
+                    hasScriptableRenderPipeline),
+                Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void FarFieldCache_FirstGroupPopulation_DoesNotSkipSecondRenderer()
+        {
+            (Camera camera, RadialCamera driver) = CreateCameraAndDriver();
+            Renderer first = CreateRenderer("Far Field First Renderer");
+            Renderer second = CreateRenderer("Far Field Second Renderer");
+            CreateFarFieldCacheBinding(SceneManager.GetActiveScene(), first, second);
+
+            LogicalPosition3 cameraPosition = LogicalPosition3.Zero;
+            int curveKey = RadialFarFieldCache.MakeCurveKey(1f, 0f, 10f, 0f);
+
+            Assert.That(
+                RadialFarFieldCache.ShouldSkipUpdate(
+                    first, in cameraPosition, camera, driver, curveKey),
+                Is.False,
+                "The first renderer in a group must receive the initial packet.");
+            RadialFarFieldCache.MarkApplied(first);
+
+            Assert.That(
+                RadialFarFieldCache.ShouldSkipUpdate(
+                    second, in cameraPosition, camera, driver, curveKey),
+                Is.False,
+                "The second renderer must not be skipped before its own initial packet is applied.");
+            RadialFarFieldCache.MarkApplied(second);
+
+            Assert.That(
+                RadialFarFieldCache.ShouldSkipUpdate(
+                    first, in cameraPosition, camera, driver, curveKey),
+                Is.True);
+            Assert.That(
+                RadialFarFieldCache.ShouldSkipUpdate(
+                    second, in cameraPosition, camera, driver, curveKey),
+                Is.True);
+        }
+
+        [Test]
+        public void FarFieldCache_ChangedRendererTransform_DoesNotSkipItsPacket()
+        {
+            (Camera camera, RadialCamera driver) = CreateCameraAndDriver();
+            Renderer first = CreateRenderer("Far Field Changed Renderer");
+            Renderer second = CreateRenderer("Far Field Stable Renderer");
+            CreateFarFieldCacheBinding(SceneManager.GetActiveScene(), first, second);
+
+            LogicalPosition3 cameraPosition = LogicalPosition3.Zero;
+            int curveKey = RadialFarFieldCache.MakeCurveKey(1f, 0f, 10f, 0f);
+            Assert.That(
+                RadialFarFieldCache.ShouldSkipUpdate(
+                    first, in cameraPosition, camera, driver, curveKey),
+                Is.False);
+            RadialFarFieldCache.MarkApplied(first);
+            Assert.That(
+                RadialFarFieldCache.ShouldSkipUpdate(
+                    second, in cameraPosition, camera, driver, curveKey),
+                Is.False);
+            RadialFarFieldCache.MarkApplied(second);
+
+            first.transform.position = Vector3.right;
+
+            Assert.That(
+                RadialFarFieldCache.ShouldSkipUpdate(
+                    first, in cameraPosition, camera, driver, curveKey),
+                Is.False,
+                "A renderer whose physical transform changed must receive a new packet.");
+            RadialFarFieldCache.MarkApplied(first);
+            Assert.That(
+                RadialFarFieldCache.ShouldSkipUpdate(
+                    first, in cameraPosition, camera, driver, curveKey),
+                Is.True);
+        }
+
         private GameObject CreateGameObject(string name, Scene scene)
         {
             GameObject gameObject = new(name);
@@ -225,6 +308,42 @@ namespace Omni.Editor.Manager.Tests
             HashSet<Renderer> managed = field.GetValue(null) as HashSet<Renderer>;
             Assert.That(managed, Is.Not.Null);
             return managed;
+        }
+
+        private void CreateFarFieldCacheBinding(
+            Scene scene, Renderer first, Renderer second)
+        {
+            GameObject host = CreateGameObject("Far Field Cache Binding", scene);
+            RadialBakeBinding binding = host.AddComponent<RadialBakeBinding>();
+            RadialBakeData data = ScriptableObject.CreateInstance<RadialBakeData>();
+            m_CreatedObjects.Add(data);
+
+            Assert.That(
+                LogicalAabb.TryCreate(
+                    LogicalPosition3.Zero, LogicalVector3.Zero, out LogicalAabb cameraRegion),
+                Is.True);
+
+            data.SetData(
+                string.Empty,
+                RadialSettings.Default,
+                cameraRegion,
+                hasLogicalCameraRegion: false,
+                string.Empty,
+                new[]
+                {
+                    new RadialBakeEntry { IsStatic = true, FarFieldGroup = 0 },
+                    new RadialBakeEntry { IsStatic = true, FarFieldGroup = 0 },
+                },
+                new[]
+                {
+                    new RadialFarFieldGroup
+                    {
+                        HasLogicalInvalidationDistance = true,
+                        InvalidationDistance = Scalar("10"),
+                        EntryIndices = new[] { 0, 1 },
+                    },
+                });
+            binding.SetData(data, new[] { first, second });
         }
 
         private static bool InvokeAreCullingCentersAligned(Camera camera, RadialCamera driver)

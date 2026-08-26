@@ -5,6 +5,7 @@ using System.Text;
 using System.Xml;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.Manager;
+using Omni.Editor.Performance;
 using UnityEditor;
 using UnityEditor.TestTools.TestRunner.Api;
 using UnityEngine;
@@ -21,8 +22,13 @@ public static class OmniOpenEditorAutomation
     private static readonly string PendingTestRequestPath;
     private static readonly string TestResultsPath;
     private static readonly string ProjectTestResultsPath;
+    private static readonly string ProfilerExportDirectoryPath;
     private const string ActiveTestRequestIdSessionStateKey =
         "OmniOpenEditorAutomation.ActiveTestRequestId";
+    private const string ExportProfilerCommandName = "export-profiler";
+    private const string ExportProfilerCommandPrefix = ExportProfilerCommandName + ":";
+    private const string BuildPerformanceCommandName = "build-performance";
+    private const string BuildPerformanceCommandPrefix = BuildPerformanceCommandName + ":";
     private static double s_NextPoll;
     private static string s_ActiveTestRequestId;
     private static TestRunnerApi s_TestRunnerApi;
@@ -37,9 +43,27 @@ public static class OmniOpenEditorAutomation
         PendingTestRequestPath = Path.Combine(DirectoryPath, "active-test-request.txt");
         TestResultsPath = Path.Combine(DirectoryPath, "TestResults.xml");
         ProjectTestResultsPath = Path.Combine(projectRoot, "TestResults.xml");
+        ProfilerExportDirectoryPath = Path.Combine(projectRoot, "Temp", "OmniPerformance");
         Directory.CreateDirectory(DirectoryPath);
+        ReleaseExternallyClearedPendingTestRequest();
         RestorePendingTestRunAfterDomainReload();
         EditorApplication.update += Poll;
+    }
+
+    /// <summary>
+    /// 外部復旧で一時要求ファイルだけを消した場合、domain reload後に残る
+    /// SessionStateのIDでTest Runnerを永久待機しないよう解放します。
+    /// 通常の実行中テストは必ず一時要求ファイルを保持するため影響しません。
+    /// </summary>
+    private static void ReleaseExternallyClearedPendingTestRequest()
+    {
+        if (File.Exists(PendingTestRequestPath))
+        {
+            return;
+        }
+
+        s_ActiveTestRequestId = null;
+        SessionState.SetString(ActiveTestRequestIdSessionStateKey, string.Empty);
     }
 
     private static void Poll()
@@ -51,8 +75,7 @@ public static class OmniOpenEditorAutomation
 
         s_NextPoll = EditorApplication.timeSinceStartup + 0.25;
         TryCompleteEditModeTestsFromResultFile();
-        if (!File.Exists(RequestPath) || EditorApplication.isCompiling ||
-            EditorApplication.isUpdating)
+        if (!File.Exists(RequestPath) || EditorApplication.isCompiling)
         {
             return;
         }
@@ -61,7 +84,6 @@ public static class OmniOpenEditorAutomation
         try
         {
             request = File.ReadAllText(RequestPath, Encoding.UTF8).Trim();
-            File.Delete(RequestPath);
         }
         catch (IOException)
         {
@@ -71,8 +93,38 @@ public static class OmniOpenEditorAutomation
         string[] parts = request.Split(new[] { '|' }, 2);
         string id = parts.Length > 0 ? parts[0] : "unknown";
         string command = parts.Length > 1 ? parts[1] : string.Empty;
+
+        // 更新処理中は資産変更を伴う要求を受理しない一方、状態照会だけは残します。
+        // これにより Test Runner や AssetDatabase が長時間更新中になった場合でも、
+        // 外部自動化側が原因を切り分けられます。
+        if (EditorApplication.isUpdating && command != "editor-state")
+        {
+            return;
+        }
+
         try
         {
+            File.Delete(RequestPath);
+        }
+        catch (IOException)
+        {
+            return;
+        }
+        try
+        {
+            if (command == ExportProfilerCommandName ||
+                command.StartsWith(ExportProfilerCommandPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, ExportProfilerCapture(command));
+                return;
+            }
+            if (command == BuildPerformanceCommandName ||
+                command.StartsWith(BuildPerformanceCommandPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, BuildPerformancePlayer(command));
+                return;
+            }
+
             if (command == "run-editmode-tests")
             {
                 StartEditModeTests(id, new[] { "Omni.Manager.Tests" });
@@ -113,7 +165,6 @@ public static class OmniOpenEditorAutomation
                 "rebuild-galaxy-spheres" => RebuildGalaxySpheres(),
                 "rebuild-galaxy-shows" => RebuildGalaxyShows(),
                 "rebake-logical-radial" => RadialBaker.RebakeLogicalRadialData(),
-                "migrate-radial-material-schema" => RunRadialMaterialSchemaMigration(),
             "exit-playmode" => ExitPlayMode(),
             "editor-state" => ReportEditorState(),
             "galaxy-diagnose" => Omni.Galaxy.Editor.GalaxyDiagnostics.Describe(),
@@ -192,48 +243,135 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// Omni.Manager の一回限り移行器を、Assembly-CSharp-Editor との直接参照を作らずに呼び出します。
-    /// この境界は移行器とともに削除します。
+    /// 起動中Editor IPCからProfiler .dataを読み取り専用で集計し、プロジェクト固有の
+    /// Temp/OmniPerformanceへJSON/CSVを出力します。
     /// </summary>
-    private static string RunRadialMaterialSchemaMigration()
+    private static string ExportProfilerCapture(string command)
     {
-        const string migrationTypeName = "Omni.Editor.Manager.RadialMaterialSchemaMigration";
-        Type migrationType = null;
-        foreach (System.Reflection.Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+        string capturePath = GetProfilerCapturePath(command);
+        string summaryPath = OmniProfilerCaptureExporter.ExportCapture(
+            capturePath, ProfilerExportDirectoryPath);
+        return $"Profiler capture exported: {summaryPath}";
+    }
+
+    /// <summary>
+    /// コロンを先頭の命令区切りとして一度だけ消費します。WindowsのG:などのドライブ区切りは
+    /// 文字列分割しないため、絶対パスをそのままProfiler exporterへ渡せます。
+    /// </summary>
+    /// <param name="command">export-profiler:&lt;絶対dataパス&gt;形式のIPCコマンド。</param>
+    /// <returns>存在を確認済みの.data絶対パス。</returns>
+    private static string GetProfilerCapturePath(string command)
+    {
+        if (!command.StartsWith(ExportProfilerCommandPrefix, StringComparison.Ordinal))
         {
-            migrationType = assembly.GetType(migrationTypeName, throwOnError: false);
-            if (migrationType != null)
-            {
-                break;
-            }
+            throw new ArgumentException(
+                "export-profilerには export-profiler:<.dataの絶対パス> を指定してください。",
+                nameof(command));
         }
 
-        if (migrationType == null)
+        string capturePath = command.Substring(ExportProfilerCommandPrefix.Length).Trim();
+        if (string.IsNullOrWhiteSpace(capturePath))
         {
-            throw new InvalidOperationException(
-                $"一回限りのRadial material schema移行器が見つかりません: {migrationTypeName}");
+            throw new ArgumentException(
+                "export-profilerには読み込む.dataの絶対パスを指定してください。",
+                nameof(command));
         }
 
-        System.Reflection.MethodInfo run = migrationType.GetMethod(
-            "Run",
-            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-        if (run == null || run.ReturnType != typeof(string))
+        if (!IsAbsoluteProfilerCapturePath(capturePath))
         {
-            throw new InvalidOperationException(
-                "一回限りのRadial material schema移行器の公開Run()が見つかりません。");
+            throw new ArgumentException(
+                "export-profilerには読み込む.dataの絶対パスを指定してください。",
+                nameof(command));
         }
 
-        try
+        if (!string.Equals(
+            Path.GetExtension(capturePath), ".data", StringComparison.OrdinalIgnoreCase))
         {
-            return (string)run.Invoke(null, null);
+            throw new ArgumentException(
+                "export-profilerにはUnity Profilerの.dataを指定してください。",
+                nameof(command));
         }
-        catch (System.Reflection.TargetInvocationException exception)
-            when (exception.InnerException != null)
+
+        string fullCapturePath = Path.GetFullPath(capturePath);
+        if (!File.Exists(fullCapturePath))
         {
-            throw new InvalidOperationException(
-                "Radial material schema移行器の安全ガードが失敗しました。",
-                exception.InnerException);
+            throw new FileNotFoundException(
+                "Profiler captureが見つかりません。", fullCapturePath);
         }
+
+        return fullCapturePath;
+    }
+
+    /// <summary>
+    /// Build Settingsを変更せず、許可済みのGalaxyまたはScaleだけで性能計測Playerを生成します。
+    /// Builderが返すIL2CPP未導入などの例外は、IPC応答へそのまま返します。
+    /// </summary>
+    /// <param name="command">build-performance:Galaxyまたはbuild-performance:Scale。</param>
+    /// <returns>生成済み実行ファイルの絶対パス。</returns>
+    private static string BuildPerformancePlayer(string command)
+    {
+        string sceneName = GetPerformanceBenchmarkSceneName(command);
+        return Omni.Editor.Performance.OmniPerformancePlayerBuilder.BuildForScene(
+            sceneName, null);
+    }
+
+    /// <summary>
+    /// 性能計測Playerに許可するシーン名を厳密に解決し、不正入力をビルド開始前に拒否します。
+    /// </summary>
+    /// <param name="command">IPCから渡された完全な性能計測コマンド。</param>
+    /// <returns>Builderへ渡す正規化済みのGalaxyまたはScale。</returns>
+    private static string GetPerformanceBenchmarkSceneName(string command)
+    {
+        if (!command.StartsWith(BuildPerformanceCommandPrefix, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "build-performanceにはGalaxyまたはScaleを指定してください。",
+                nameof(command));
+        }
+
+        string sceneName = command.Substring(BuildPerformanceCommandPrefix.Length);
+        if (string.Equals(sceneName, "Galaxy", StringComparison.Ordinal))
+        {
+            return "Galaxy";
+        }
+
+        if (string.Equals(sceneName, "Scale", StringComparison.Ordinal))
+        {
+            return "Scale";
+        }
+
+        throw new ArgumentException(
+            "build-performanceにはGalaxyまたはScaleを指定してください。",
+            nameof(command));
+    }
+
+    /// <summary>
+    /// Windowsで相対パスやドライブ相対のC:を拒否し、ドライブ完全修飾またはUNCだけを通します。
+    /// </summary>
+    private static bool IsAbsoluteProfilerCapturePath(string path)
+    {
+        if (path.Length >= 3 &&
+            IsAsciiLetter(path[0]) &&
+            path[1] == ':' &&
+            IsDirectorySeparator(path[2]))
+        {
+            return true;
+        }
+
+        return path.Length >= 2 &&
+            IsDirectorySeparator(path[0]) &&
+            IsDirectorySeparator(path[1]);
+    }
+
+    private static bool IsAsciiLetter(char value)
+    {
+        return value >= 'A' && value <= 'Z' ||
+            value >= 'a' && value <= 'z';
+    }
+
+    private static bool IsDirectorySeparator(char value)
+    {
+        return value == '\\' || value == '/';
     }
 
     /// <summary>

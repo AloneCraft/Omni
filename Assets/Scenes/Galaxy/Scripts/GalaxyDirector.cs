@@ -1,5 +1,6 @@
 using System;
 using Omni.Core;
+using Omni.Diagnostics;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -151,7 +152,9 @@ namespace Omni.Galaxy{
                 }
             }
 
-            this.Evaluate(this.m_Time);
+            using(OmniPerformanceMarkers.GalaxyDirector.Auto()){
+                this.Evaluate(this.m_Time);
+            }
         }
 
         /// <summary>

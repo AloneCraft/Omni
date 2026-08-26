@@ -121,7 +121,6 @@ namespace Omni.Editor.Samples
             camera.depth = depth;
             camera.clearFlags = CameraClearFlags.SolidColor;
             cameraObject.AddComponent<AudioListener>();
-            cameraObject.AddComponent<CameraOriginOverlay>();
 
             if (useLogical)
             {

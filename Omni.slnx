@@ -4,8 +4,8 @@
   <Project Path="Radial.Runtime.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
-  <Project Path="Omni.Galaxy.Editor.csproj" />
   <Project Path="Omni.Manager.csproj" />
+  <Project Path="Omni.Galaxy.Editor.csproj" />
   <Project Path="Omni.Converter.csproj" />
   <Project Path="Omni.Galaxy.Tests.csproj" />
   <Project Path="Omni.Galaxy.Runtime.csproj" />

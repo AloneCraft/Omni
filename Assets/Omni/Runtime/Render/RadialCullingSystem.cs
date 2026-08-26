@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Omni;
 using Omni.Bake;
 using Omni.Core;
+using Omni.Diagnostics;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -42,6 +43,31 @@ namespace Omni
     public static class RadialCullingSystem
     {
         private static readonly HashSet<Renderer> s_ManagedRenderers = new();
+        private static readonly HashSet<Renderer> s_EvaluatedRenderers = new();
+        private static readonly List<Renderer> s_StaleRenderers = new();
+
+        private readonly struct SquaredShellThresholds
+        {
+            public readonly LogicalWideInt NearSquared;
+            public readonly bool HasFar;
+            public readonly LogicalWideInt FarVisibleSquared;
+            public readonly LogicalWideInt FarCulledSquared;
+
+            public SquaredShellThresholds(
+                in LogicalWideInt nearSquared,
+                bool hasFar,
+                in LogicalWideInt farVisibleSquared,
+                in LogicalWideInt farCulledSquared)
+            {
+                NearSquared = nearSquared;
+                HasFar = hasFar;
+                FarVisibleSquared = farVisibleSquared;
+                FarCulledSquared = farCulledSquared;
+            }
+        }
+
+        // 1カメラにつき一度だけ行う閾値の絞り込み回数です。Rendererごとの平方根より十分安価です。
+        private const int FarThresholdRefinementIterations = 40;
 
         /// <summary>
         /// 指定カメラについて、ベイク済み静的Entryの near/far 厳密シェル判定を適用します。
@@ -50,21 +76,32 @@ namespace Omni
         /// </summary>
         public static void ApplyShellCulling(Camera camera, RadialCamera driver)
         {
+            using (OmniPerformanceMarkers.RadialCulling.Auto())
+            {
+                ApplyShellCullingCore(camera, driver);
+            }
+        }
+
+        private static void ApplyShellCullingCore(Camera camera, RadialCamera driver)
+        {
             if (camera == null || driver == null)
                 return;
 
-            // 前フレームのBinding消滅、Entry数縮小、静的フラグ変更で残ったtrueを、
-            // 当フレームの判定前に必ず解除する。以降で確定できたEntryだけを再登録するため、
-            // 不明状態は常に可視となるfail-openを保てる。
-            ClearAll();
+            // 最後に未評価の旧Rendererだけを解除する。先頭で全解除すると、同じカリング結果でも
+            // false→trueのネイティブ書き込みを毎カメラ繰り返してしまう。
+            s_EvaluatedRenderers.Clear();
 
             if (camera.orthographic)
+            {
+                ClearAll();
                 return;
+            }
 
             // 全表示モードは fail-open 側へ倒す。呼び出し側でも同じ判定をしているが、
             // この API は権限を持つ他の経路からも呼ばれ得るのでここでも閉じる。
             if (OmniCullingDebug.DisableCulling)
             {
+                ClearAll();
                 return;
             }
 
@@ -87,12 +124,20 @@ namespace Omni
             // 非恒等領域で論理 Near と一致しませんでした。
             LogicalScalar logicalNear =
                 LogicalNearClipMath.ConservativeCullingNear(driver.EffectiveNearClip);
+            bool canUseSquaredShellThresholds =
+                TryCreateSquaredShellThresholds(
+                    in settings, far, in logicalNear, out SquaredShellThresholds thresholds);
 
             for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
             {
                 Scene scene = SceneManager.GetSceneAt(sceneIndex);
                 if (!RadialBakeLookup.TryFindBinding(scene, out RadialBakeBinding binding))
                     continue;
+
+                if (binding.Data == null)
+                {
+                    continue;
+                }
 
                 RadialBakeEntry[] entries = binding.Data.Entries;
                 int count = Mathf.Min(entries.Length, binding.RendererCount);
@@ -113,36 +158,351 @@ namespace Omni
                     // このEntryは古い参照のまま残り続ける）。
                     if (!RadialGlobalRenderSystem.UsesRadialShader(renderer))
                     {
-                        renderer.forceRenderingOff = false;
+                        SetForceRenderingOff(renderer, false);
                         continue;
                     }
 
-                    if (!entries[i].TryGetLogicalBounds(out LogicalAabb logicalBounds) ||
-                        !RadialDistanceBounds.TryGetRange(
-                            cameraPosition, logicalBounds,
-                            out LogicalScalar minimumDistance,
-                            out LogicalScalar maximumDistance))
+                    if (!entries[i].TryGetLogicalBounds(out LogicalAabb logicalBounds))
                     {
-                        // overflow、欠落、または距離算出失敗は可視へ倒す。古いtrueを残さないことが重要。
-                        renderer.forceRenderingOff = false;
-                        s_ManagedRenderers.Add(renderer);
+                        RegisterFailOpen(renderer);
                         continue;
                     }
 
-                    // farClipPlaneだけは投影行列/GPU境界のfloatです。Logical→floatの狭小化は
-                    // 曲線の写像結果に限り、逆写像や距離比較はLogicalへ戻しません。
-                    bool farCulled =
-                        float.IsFinite(far) && far >= 0f &&
-                        settings.TryMapDistance(minimumDistance, out float mappedMinimum) &&
-                        mappedMinimum > far;
-                    bool nearCulled = maximumDistance < logicalNear;
-                    bool culled = farCulled || nearCulled;
+                    bool culled = false;
+                    bool classified =
+                        canUseSquaredShellThresholds &&
+                        RadialDistanceBounds.TryGetSquaredRange(
+                            cameraPosition, logicalBounds,
+                            out LogicalWideInt minimumDistanceSquared,
+                            out LogicalWideInt maximumDistanceSquared) &&
+                        TryClassifySquaredShell(
+                            in thresholds,
+                            in minimumDistanceSquared,
+                            in maximumDistanceSquared,
+                            out culled);
+                    if (!classified &&
+                        !TryClassifyMappedShell(
+                            in settings, far, in logicalNear,
+                            in cameraPosition, in logicalBounds, out culled))
+                    {
+                        // 境界、overflow、または逆写像失敗は可視へ倒す。
+                        RegisterFailOpen(renderer);
+                        continue;
+                    }
 
-                    renderer.forceRenderingOff = culled;
+                    SetForceRenderingOff(renderer, culled);
                     if (culled)
                         OmniCullingDebug.NoteHidden(renderer, OmniHideLayer.ShellCulling);
+                    s_EvaluatedRenderers.Add(renderer);
                     s_ManagedRenderers.Add(renderer);
                 }
+            }
+
+            ClearStaleManagedRenderers();
+        }
+
+        private static bool TryCreateSquaredShellThresholds(
+            in RadialSettings settings,
+            float far,
+            in LogicalScalar logicalNear,
+            out SquaredShellThresholds thresholds)
+        {
+            thresholds = default;
+            if (logicalNear.IsNegative ||
+                !RadialDistanceBounds.TryGetSquaredLength(
+                    logicalNear, out LogicalWideInt nearSquared))
+            {
+                return false;
+            }
+
+            if (!float.IsFinite(far) || far < 0f)
+            {
+                thresholds = new SquaredShellThresholds(
+                    in nearSquared, false,
+                    LogicalWideInt.Zero, LogicalWideInt.Zero);
+                return true;
+            }
+
+            if (!TryBuildFarLogicalThresholds(
+                    in settings, far,
+                    out LogicalScalar farVisible,
+                    out LogicalScalar farCulled) ||
+                !RadialDistanceBounds.TryGetSquaredLength(
+                    farVisible, out LogicalWideInt farVisibleSquared) ||
+                !RadialDistanceBounds.TryGetSquaredLength(
+                    farCulled, out LogicalWideInt farCulledSquared))
+            {
+                return false;
+            }
+
+            thresholds = new SquaredShellThresholds(
+                in nearSquared, true,
+                in farVisibleSquared, in farCulledSquared);
+            return true;
+        }
+
+        private static bool TryBuildFarLogicalThresholds(
+            in RadialSettings settings,
+            float far,
+            out LogicalScalar visibleThreshold,
+            out LogicalScalar culledThreshold)
+        {
+            visibleThreshold = LogicalScalar.Zero;
+            culledThreshold = LogicalScalar.Zero;
+            if (!settings.TryUnmapDistance(far, out LogicalScalar seed) ||
+                !settings.TryMapDistance(seed, out float mappedSeed))
+            {
+                return false;
+            }
+
+            if (mappedSeed <= far)
+            {
+                visibleThreshold = seed;
+                if (!TryFindMappedGreaterThan(
+                        in settings, far, in visibleThreshold, out culledThreshold))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                culledThreshold = seed;
+                if (!TryFindMappedAtMost(
+                        in settings, far, in culledThreshold, out visibleThreshold))
+                {
+                    return false;
+                }
+            }
+
+            for (int iteration = 0;
+                 iteration < FarThresholdRefinementIterations;
+                 iteration++)
+            {
+                if (!TryGetMidpoint(
+                        in visibleThreshold, in culledThreshold,
+                        out LogicalScalar midpoint))
+                {
+                    break;
+                }
+
+                if (!settings.TryMapDistance(midpoint, out float mappedMidpoint))
+                {
+                    return false;
+                }
+
+                if (mappedMidpoint <= far)
+                {
+                    visibleThreshold = midpoint;
+                }
+                else
+                {
+                    culledThreshold = midpoint;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool TryFindMappedGreaterThan(
+            in RadialSettings settings,
+            float far,
+            in LogicalScalar start,
+            out LogicalScalar result)
+        {
+            LogicalScalar candidate = start.IsZero ? LogicalScalar.One : start;
+            for (int iteration = 0; iteration < LogicalPrecision.TotalBits; iteration++)
+            {
+                if (!settings.TryMapDistance(candidate, out float mappedDistance))
+                {
+                    result = LogicalScalar.Zero;
+                    return false;
+                }
+
+                if (mappedDistance > far)
+                {
+                    result = candidate;
+                    return true;
+                }
+
+                if (!LogicalScalar.TryScaleByPowerOfTwo(candidate, 1, out candidate))
+                {
+                    result = LogicalScalar.Zero;
+                    return false;
+                }
+            }
+
+            result = LogicalScalar.Zero;
+            return false;
+        }
+
+        private static bool TryFindMappedAtMost(
+            in RadialSettings settings,
+            float far,
+            in LogicalScalar start,
+            out LogicalScalar result)
+        {
+            LogicalScalar candidate = start;
+            for (int iteration = 0; iteration < LogicalPrecision.TotalBits; iteration++)
+            {
+                if (!LogicalScalar.TryScaleByPowerOfTwo(candidate, -1, out candidate) ||
+                    !settings.TryMapDistance(candidate, out float mappedDistance))
+                {
+                    result = LogicalScalar.Zero;
+                    return false;
+                }
+
+                if (mappedDistance <= far)
+                {
+                    result = candidate;
+                    return true;
+                }
+            }
+
+            result = LogicalScalar.Zero;
+            return false;
+        }
+
+        private static bool TryGetMidpoint(
+            in LogicalScalar lower,
+            in LogicalScalar upper,
+            out LogicalScalar midpoint)
+        {
+            midpoint = LogicalScalar.Zero;
+            if (lower >= upper ||
+                !LogicalScalar.TrySubtract(upper, lower, out LogicalScalar span) ||
+                !LogicalScalar.TryScaleByPowerOfTwo(span, -1, out LogicalScalar halfSpan) ||
+                halfSpan.IsZero ||
+                !LogicalScalar.TryAdd(lower, halfSpan, out midpoint) ||
+                midpoint <= lower || midpoint >= upper)
+            {
+                midpoint = LogicalScalar.Zero;
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool TryClassifySquaredShell(
+            in SquaredShellThresholds thresholds,
+            in LogicalWideInt minimumDistanceSquared,
+            in LogicalWideInt maximumDistanceSquared,
+            out bool culled)
+        {
+            culled = false;
+            if (!RadialDistanceBounds.TryCompareNonNegativeSquared(
+                    maximumDistanceSquared, thresholds.NearSquared,
+                    out int nearComparison))
+            {
+                return false;
+            }
+
+            if (nearComparison < 0)
+            {
+                culled = true;
+                return true;
+            }
+
+            if (!thresholds.HasFar)
+            {
+                return true;
+            }
+
+            if (!RadialDistanceBounds.TryCompareNonNegativeSquared(
+                    minimumDistanceSquared, thresholds.FarVisibleSquared,
+                    out int visibleComparison))
+            {
+                return false;
+            }
+
+            if (visibleComparison <= 0)
+            {
+                return true;
+            }
+
+            if (!RadialDistanceBounds.TryCompareNonNegativeSquared(
+                    minimumDistanceSquared, thresholds.FarCulledSquared,
+                    out int culledComparison))
+            {
+                return false;
+            }
+
+            if (culledComparison > 0)
+            {
+                culled = true;
+                return true;
+            }
+
+            // 浮動小数点の逆写像境界を跨ぐ帯域だけ、従来の正確経路で確定する。
+            return false;
+        }
+
+        private static bool TryClassifyMappedShell(
+            in RadialSettings settings,
+            float far,
+            in LogicalScalar logicalNear,
+            in LogicalPosition3 cameraPosition,
+            in LogicalAabb logicalBounds,
+            out bool culled)
+        {
+            culled = false;
+            if (!RadialDistanceBounds.TryGetRange(
+                    cameraPosition, logicalBounds,
+                    out LogicalScalar minimumDistance,
+                    out LogicalScalar maximumDistance))
+            {
+                return false;
+            }
+
+            bool hasFar = float.IsFinite(far) && far >= 0f;
+            bool farCulled = false;
+            if (hasFar)
+            {
+                if (!settings.TryMapDistance(minimumDistance, out float mappedMinimum))
+                {
+                    return false;
+                }
+
+                farCulled = mappedMinimum > far;
+            }
+
+            culled = farCulled || maximumDistance < logicalNear;
+            return true;
+        }
+
+        private static void RegisterFailOpen(Renderer renderer)
+        {
+            SetForceRenderingOff(renderer, false);
+            s_EvaluatedRenderers.Add(renderer);
+            s_ManagedRenderers.Add(renderer);
+        }
+
+        private static void ClearStaleManagedRenderers()
+        {
+            s_StaleRenderers.Clear();
+            foreach (Renderer renderer in s_ManagedRenderers)
+            {
+                if (renderer == null || !s_EvaluatedRenderers.Contains(renderer))
+                {
+                    s_StaleRenderers.Add(renderer);
+                }
+            }
+
+            for (int i = 0; i < s_StaleRenderers.Count; i++)
+            {
+                Renderer renderer = s_StaleRenderers[i];
+                SetForceRenderingOff(renderer, false);
+                s_ManagedRenderers.Remove(renderer);
+            }
+
+            s_StaleRenderers.Clear();
+            s_EvaluatedRenderers.Clear();
+        }
+
+        private static void SetForceRenderingOff(Renderer renderer, bool forceRenderingOff)
+        {
+            if (renderer != null && renderer.forceRenderingOff != forceRenderingOff)
+            {
+                renderer.forceRenderingOff = forceRenderingOff;
             }
         }
 
@@ -154,10 +514,11 @@ namespace Omni
         {
             foreach (Renderer r in s_ManagedRenderers)
             {
-                if (r != null)
-                    r.forceRenderingOff = false;
+                SetForceRenderingOff(r, false);
             }
             s_ManagedRenderers.Clear();
+            s_EvaluatedRenderers.Clear();
+            s_StaleRenderers.Clear();
         }
     }
 }

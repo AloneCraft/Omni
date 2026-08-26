@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Omni.Core;
 using Omni;
+using Omni.Diagnostics;
 using Omni.Localization;
 using UnityEngine;
 
@@ -196,15 +197,19 @@ namespace Omni
         private static ulong s_HierarchyGeneration;
 
         // メモ化したワールド変換のうち、位置・回転・基底（Scaleは含まない）。
-        // s_LogicalGeneration と一致する間だけ有効です。基底からScaleを取り出す
+        // 自身のローカルrevisionと、論理親のworld revisionが一致する間だけ有効です。
+        // これにより無関係なツリーの更新で、全LogicalTransformを再合成しません。基底からScaleを取り出す
         // 厳密分解（TryDecomposeBasis、Gram-Schmidt）には一切依存しないため、
         // Scaleを必要としない読み取り（TryGetWorldLogicalAffine等、毎フレーム描画から
         // 呼ばれる経路を含む）はこちらだけで完結し、分解の成否に描画可否が左右されません。
-        // ulongには「未計算」を表すセンチネル値が無いため、専用のboolフラグで持ちます
-        // （0や特定の巨大値をセンチネルにすると、世代番号がちょうどその値になった
-        // 瞬間に誤ヒットする恐れがあるため）。
+        // ulongには「未計算」を表すセンチネル値が無いため、専用のboolフラグで持ちます。
+        // LogicalGenerationは既存の診断値として維持し、キャッシュの正当性には使いません。
+        private ulong m_LocalRevision;
+        private ulong m_WorldCoreRevision;
         private bool m_HasWorldCoreCache;
-        private ulong m_WorldCoreCacheGeneration;
+        private ulong m_WorldCoreCacheLocalRevision;
+        private LogicalTransform m_WorldCoreCacheParent;
+        private ulong m_WorldCoreCacheParentRevision;
         private bool m_WorldCoreCacheSucceeded;
         private LogicalPosition3 m_WorldCoreCachePosition;
         private LogicalQuaternion m_WorldCoreCacheRotation;
@@ -214,7 +219,7 @@ namespace Omni
         // 上記の基底を厳密分解して求めます。祖先へは再帰しません
         // （祖先の寄与は上記の基底へ既に合成済みのため）。
         private bool m_HasWorldScaleCache;
-        private ulong m_WorldScaleCacheGeneration;
+        private ulong m_WorldScaleCacheCoreRevision;
         private bool m_WorldScaleCacheSucceeded;
         private LogicalVector3 m_WorldScaleCacheValue;
 
@@ -224,16 +229,19 @@ namespace Omni
         private LogicalTransform m_CachedLogicalParent;
 
         /// <summary>
-        /// 論理値の変更を全インスタンスのメモ化へ知らせます。
+        /// 自身のローカル論理値が変わったことを記録します。
+        /// 子は次回のワールド読み取りで親のworld revisionを比較して再計算するため、
+        /// 無関係なツリーのキャッシュまで失効させる必要はありません。
         /// </summary>
-        private static void InvalidateLogicalCaches()
-        {
+        private void InvalidateLogicalCaches(){
+            this.m_LocalRevision++;
             s_LogicalGeneration++;
         }
 
         /// <summary>
-        /// 階層の変更を知らせます。論理値のメモ化も巻き添えで失効させます
-        /// （親が変われば自分のワールド変換も変わるため）。
+        /// 階層の変更を知らせます。論理親の解決キャッシュを全体で失効させ、
+        /// LogicalGenerationも既存の診断値として進めます。world cacheの正当性は
+        /// 親参照と親world revisionの比較で判定します。
         /// </summary>
         private static void InvalidateHierarchyCaches()
         {
@@ -265,6 +273,29 @@ namespace Omni
                 this);
         }
 
+        /// <summary>
+        /// UnityのSerializeFieldが保持するraw limb配列を、必要な場合だけ生成して更新します。
+        /// 実行時の通常経路では既存配列へ書き込むため、Local TRS更新で配列割り当てを発生させません。
+        /// </summary>
+        private static bool CopySerializedRaw(
+            ref ulong[] destination,
+            in LogicalIntRaw source){
+            if(destination==null||destination.Length!=LogicalPrecision.LimbCount){
+                destination=new ulong[LogicalPrecision.LimbCount];
+                source.TryCopyTo(destination);
+                return true;
+            }
+
+            for(int i=0;i<destination.Length;i++){
+                if(destination[i]!=source.GetLimb(i)){
+                    source.TryCopyTo(destination);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private LogicalPosition3 Position
         {
             get
@@ -279,10 +310,13 @@ namespace Omni
             }
             set
             {
-                m_PositionX = value.Value.X.Raw.ToLimbArray();
-                m_PositionY = value.Value.Y.Raw.ToLimbArray();
-                m_PositionZ = value.Value.Z.Raw.ToLimbArray();
-                InvalidateLogicalCaches();
+                LogicalVector3 position=value.Value;
+                bool changed=CopySerializedRaw(ref this.m_PositionX,position.X.Raw);
+                changed|=CopySerializedRaw(ref this.m_PositionY,position.Y.Raw);
+                changed|=CopySerializedRaw(ref this.m_PositionZ,position.Z.Raw);
+                if(changed){
+                    this.InvalidateLogicalCaches();
+                }
             }
         }
 
@@ -302,11 +336,13 @@ namespace Omni
             }
             set
             {
-                m_RotationX = value.X.Raw.ToLimbArray();
-                m_RotationY = value.Y.Raw.ToLimbArray();
-                m_RotationZ = value.Z.Raw.ToLimbArray();
-                m_RotationW = value.W.Raw.ToLimbArray();
-                InvalidateLogicalCaches();
+                bool changed=CopySerializedRaw(ref this.m_RotationX,value.X.Raw);
+                changed|=CopySerializedRaw(ref this.m_RotationY,value.Y.Raw);
+                changed|=CopySerializedRaw(ref this.m_RotationZ,value.Z.Raw);
+                changed|=CopySerializedRaw(ref this.m_RotationW,value.W.Raw);
+                if(changed){
+                    this.InvalidateLogicalCaches();
+                }
             }
         }
 
@@ -324,10 +360,12 @@ namespace Omni
             }
             set
             {
-                m_ScaleX = value.X.Raw.ToLimbArray();
-                m_ScaleY = value.Y.Raw.ToLimbArray();
-                m_ScaleZ = value.Z.Raw.ToLimbArray();
-                InvalidateLogicalCaches();
+                bool changed=CopySerializedRaw(ref this.m_ScaleX,value.X.Raw);
+                changed|=CopySerializedRaw(ref this.m_ScaleY,value.Y.Raw);
+                changed|=CopySerializedRaw(ref this.m_ScaleZ,value.Z.Raw);
+                if(changed){
+                    this.InvalidateLogicalCaches();
+                }
             }
         }
 
@@ -361,6 +399,65 @@ namespace Omni
         {
             get => Scale;
             set => Scale = value;
+        }
+
+        /// <summary>
+        /// ローカル論理姿勢をraw limbのまま保持する、Editor限定用途の退避値です。
+        /// <para>
+        /// 静止画撮影のように一時的な評価が複数回走る処理は、回転をfloatへ出して
+        /// 再正規化すると保存済みrawの最下位bitを変え得ます。この値は正規化も
+        /// float変換もせず、撮影前の正本をそのまま戻すために使います。
+        /// </para>
+        /// </summary>
+        internal readonly struct RawLocalPose
+        {
+            internal readonly LogicalVector3 Position;
+            internal readonly LogicalQuaternion Rotation;
+            internal readonly LogicalVector3 Scale;
+
+            internal RawLocalPose(
+                in LogicalVector3 position,
+                in LogicalQuaternion rotation,
+                in LogicalVector3 scale)
+            {
+                Position = position;
+                Rotation = rotation;
+                Scale = scale;
+            }
+        }
+
+        /// <summary>
+        /// 現在のローカル論理姿勢をraw limbのまま退避します。
+        /// GalaxyのEdit Mode静止画撮影が、撮影前のSceneデータを失わないために使用します。
+        /// </summary>
+        internal RawLocalPose CaptureRawLocalPose()
+        {
+            return new RawLocalPose(Position.Value, Rotation, Scale);
+        }
+
+        /// <summary>
+        /// raw limbを正規化・float変換せずにローカル論理姿勢へ戻します。
+        /// GalaxyのEdit Mode静止画撮影後、撮影前のSceneデータを完全に復元するために使用します。
+        /// </summary>
+        internal void RestoreRawLocalPose(in RawLocalPose pose)
+        {
+            bool changed = CopySerializedRaw(ref m_PositionX, pose.Position.X.Raw);
+            changed |= CopySerializedRaw(ref m_PositionY, pose.Position.Y.Raw);
+            changed |= CopySerializedRaw(ref m_PositionZ, pose.Position.Z.Raw);
+            changed |= CopySerializedRaw(ref m_RotationX, pose.Rotation.X.Raw);
+            changed |= CopySerializedRaw(ref m_RotationY, pose.Rotation.Y.Raw);
+            changed |= CopySerializedRaw(ref m_RotationZ, pose.Rotation.Z.Raw);
+            changed |= CopySerializedRaw(ref m_RotationW, pose.Rotation.W.Raw);
+            changed |= CopySerializedRaw(ref m_ScaleX, pose.Scale.X.Raw);
+            changed |= CopySerializedRaw(ref m_ScaleY, pose.Scale.Y.Raw);
+            changed |= CopySerializedRaw(ref m_ScaleZ, pose.Scale.Z.Raw);
+            if (changed)
+            {
+                InvalidateLogicalCaches();
+            }
+
+            // 撮影中に書いた有限proxyも、復元後の正本から同期し直します。
+            SyncUnityTransform(checkInvariant: false);
         }
 
         /// <summary>
@@ -557,8 +654,25 @@ namespace Omni
             }
 
             bool requiresProxy = !IsWithinPhysicalSafety(localPosition) ||
-                !IsWithinPhysicalSafety(localScale) || !IsWorldPoseWithinPhysicalSafety();
-            bool requiresPlaceholder = wasClamped || !IsWorldPoseWithinNativeLimit();
+                !IsWithinPhysicalSafety(localScale);
+            bool requiresPlaceholder=wasClamped;
+            if(!requiresProxy||!requiresPlaceholder)
+            {
+                // 親子合成を一度だけ解決し、二つの安全上限の判定で同じワールド姿勢を再利用します。
+                bool hasWorldPose=TryGetWorldLogicalAffine(
+                    out LogicalPosition3 worldPosition,out LogicalMatrix3x3 worldBasis);
+                if(!requiresProxy)
+                {
+                    requiresProxy=!hasWorldPose||
+                        !IsWorldPoseWithinPhysicalSafety(worldPosition,worldBasis);
+                }
+
+                if(!requiresPlaceholder)
+                {
+                    requiresPlaceholder=!hasWorldPose||
+                        !IsWorldPoseWithinNativeLimit(worldPosition,worldBasis);
+                }
+            }
             m_PoseNeutralizedForFiniteProxy = requiresProxy;
             m_TransformIsPlaceholder = requiresPlaceholder;
             if (requiresPlaceholder)
@@ -642,6 +756,12 @@ namespace Omni
             return IsWorldPoseWithinLimit(LogicalPhysicalSafety.Limit);
         }
 
+        private static bool IsWorldPoseWithinPhysicalSafety(
+            in LogicalPosition3 position,in LogicalMatrix3x3 basis)
+        {
+            return IsWorldPoseWithinLimit(position,basis,LogicalPhysicalSafety.Limit);
+        }
+
         /// <summary>
         /// Logicalワールド姿勢が指定した有限上限へ収まるかをLogical比較だけで判定します。
         /// </summary>
@@ -650,22 +770,43 @@ namespace Omni
             return IsWorldPoseWithinLimit(WorldPoseNativeLimit);
         }
 
+        private static bool IsWorldPoseWithinNativeLimit(
+            in LogicalPosition3 position,in LogicalMatrix3x3 basis)
+        {
+            return IsWorldPoseWithinLimit(position,basis,WorldPoseNativeLimit);
+        }
+
         private bool IsWorldPoseWithinLimit(float limitValue)
         {
-            if (!TryGetWorldLogicalAffine(out LogicalPosition3 position, out LogicalMatrix3x3 basis) ||
-                !LogicalScalar.TryFromFloat(limitValue, out LogicalScalar limit))
+            if(!TryGetWorldLogicalAffine(
+                    out LogicalPosition3 position,out LogicalMatrix3x3 basis))
             {
                 return false;
             }
 
-            return IsWithinLogicalSafety(position.Value.X, limit) &&
-                IsWithinLogicalSafety(position.Value.Y, limit) &&
-                IsWithinLogicalSafety(position.Value.Z, limit) &&
-                IsWithinLogicalSafety(basis.M00, limit) && IsWithinLogicalSafety(basis.M01, limit) &&
-                IsWithinLogicalSafety(basis.M02, limit) && IsWithinLogicalSafety(basis.M10, limit) &&
-                IsWithinLogicalSafety(basis.M11, limit) && IsWithinLogicalSafety(basis.M12, limit) &&
-                IsWithinLogicalSafety(basis.M20, limit) && IsWithinLogicalSafety(basis.M21, limit) &&
-                IsWithinLogicalSafety(basis.M22, limit);
+            return IsWorldPoseWithinLimit(position,basis,limitValue);
+        }
+
+        /// <summary>
+        /// 解決済みのLogicalワールド姿勢を指定上限と比較します。解決の失敗は呼び出し側で
+        /// 安全側へ倒すため、このメソッドではLogical比較だけを行います。
+        /// </summary>
+        private static bool IsWorldPoseWithinLimit(
+            in LogicalPosition3 position,in LogicalMatrix3x3 basis,float limitValue)
+        {
+            if(!LogicalScalar.TryFromFloat(limitValue,out LogicalScalar limit))
+            {
+                return false;
+            }
+
+            return IsWithinLogicalSafety(position.Value.X,limit)&&
+                IsWithinLogicalSafety(position.Value.Y,limit)&&
+                IsWithinLogicalSafety(position.Value.Z,limit)&&
+                IsWithinLogicalSafety(basis.M00,limit)&&IsWithinLogicalSafety(basis.M01,limit)&&
+                IsWithinLogicalSafety(basis.M02,limit)&&IsWithinLogicalSafety(basis.M10,limit)&&
+                IsWithinLogicalSafety(basis.M11,limit)&&IsWithinLogicalSafety(basis.M12,limit)&&
+                IsWithinLogicalSafety(basis.M20,limit)&&IsWithinLogicalSafety(basis.M21,limit)&&
+                IsWithinLogicalSafety(basis.M22,limit);
         }
 
         private static bool IsWithinLogicalSafety(in LogicalScalar value, in LogicalScalar limit)
@@ -1404,35 +1545,69 @@ namespace Omni
             int depth,
             out LogicalPosition3 worldPosition,
             out LogicalQuaternion worldRotation,
-            out LogicalMatrix3x3 worldBasis)
-        {
-            worldPosition = LogicalPosition3.Zero;
-            worldRotation = LogicalQuaternion.Identity;
-            worldBasis = LogicalMatrix3x3.Identity;
-            if (depth > MaxHierarchyDepth)
-            {
-                return false;
+            out LogicalMatrix3x3 worldBasis){
+            using(OmniPerformanceMarkers.LogicalTransformWorld.Auto()){
+                worldPosition=LogicalPosition3.Zero;
+                worldRotation=LogicalQuaternion.Identity;
+                worldBasis=LogicalMatrix3x3.Identity;
+                if(depth>MaxHierarchyDepth){
+                    return false;
+                }
+
+                // 先に親を最新のworld revisionへ進めます。これにより、子は全体世代番号ではなく
+                // 自身のローカル値と直接の親だけを依存先として、正確かつ局所的に再計算できます。
+                LogicalTransform resolvedParent=this.GetLogicalParent();
+                LogicalTransform parent;
+                if(resolvedParent!=null){
+                    parent=resolvedParent;
+                }else{
+                    parent=null;
+                }
+
+                LogicalPosition3 parentPosition=LogicalPosition3.Zero;
+                LogicalQuaternion parentRotation=LogicalQuaternion.Identity;
+                LogicalMatrix3x3 parentBasis=LogicalMatrix3x3.Identity;
+                bool parentSucceeded=true;
+                ulong parentWorldRevision=0UL;
+                if(parent!=null){
+                    parentSucceeded=parent.TryGetWorldLogicalCoreInternal(
+                        depth+1,
+                        out parentPosition,
+                        out parentRotation,
+                        out parentBasis);
+                    parentWorldRevision=parent.m_WorldCoreRevision;
+                }
+
+                if(this.m_HasWorldCoreCache&&
+                    this.m_WorldCoreCacheLocalRevision==this.m_LocalRevision&&
+                    object.ReferenceEquals(this.m_WorldCoreCacheParent,parent)&&
+                    this.m_WorldCoreCacheParentRevision==parentWorldRevision){
+                    worldPosition=this.m_WorldCoreCachePosition;
+                    worldRotation=this.m_WorldCoreCacheRotation;
+                    worldBasis=this.m_WorldCoreCacheBasis;
+                    return this.m_WorldCoreCacheSucceeded;
+                }
+
+                bool succeeded=parentSucceeded&&this.ComputeWorldLogicalCore(
+                    parent,
+                    parentPosition,
+                    parentRotation,
+                    parentBasis,
+                    out worldPosition,
+                    out worldRotation,
+                    out worldBasis);
+
+                this.m_WorldCoreCacheLocalRevision=this.m_LocalRevision;
+                this.m_WorldCoreCacheParent=parent;
+                this.m_WorldCoreCacheParentRevision=parentWorldRevision;
+                this.m_HasWorldCoreCache=true;
+                this.m_WorldCoreCacheSucceeded=succeeded;
+                this.m_WorldCoreCachePosition=worldPosition;
+                this.m_WorldCoreCacheRotation=worldRotation;
+                this.m_WorldCoreCacheBasis=worldBasis;
+                this.m_WorldCoreRevision++;
+                return succeeded;
             }
-
-            // 論理値が誰も変えていなければ前回の合成結果をそのまま返す。
-            if (m_HasWorldCoreCache && m_WorldCoreCacheGeneration == s_LogicalGeneration)
-            {
-                worldPosition = m_WorldCoreCachePosition;
-                worldRotation = m_WorldCoreCacheRotation;
-                worldBasis = m_WorldCoreCacheBasis;
-                return m_WorldCoreCacheSucceeded;
-            }
-
-            bool succeeded = ComputeWorldLogicalCore(
-                depth, out worldPosition, out worldRotation, out worldBasis);
-
-            m_WorldCoreCacheGeneration = s_LogicalGeneration;
-            m_HasWorldCoreCache = true;
-            m_WorldCoreCacheSucceeded = succeeded;
-            m_WorldCoreCachePosition = worldPosition;
-            m_WorldCoreCacheRotation = worldRotation;
-            m_WorldCoreCacheBasis = worldBasis;
-            return succeeded;
         }
 
         /// <summary>
@@ -1446,69 +1621,56 @@ namespace Omni
         private bool TryGetWorldLogicalScaleInternal(
             in LogicalMatrix3x3 worldBasis,
             in LogicalQuaternion worldRotation,
-            out LogicalVector3 worldScale)
-        {
-            worldScale = LogicalVector3.One;
+            out LogicalVector3 worldScale){
+            worldScale=LogicalVector3.One;
 
-            if (m_HasWorldScaleCache && m_WorldScaleCacheGeneration == s_LogicalGeneration)
-            {
-                worldScale = m_WorldScaleCacheValue;
-                return m_WorldScaleCacheSucceeded;
+            if(this.m_HasWorldScaleCache&&this.m_WorldScaleCacheCoreRevision==this.m_WorldCoreRevision){
+                worldScale=this.m_WorldScaleCacheValue;
+                return this.m_WorldScaleCacheSucceeded;
             }
 
-            bool succeeded = LogicalAffineMath.TryDecomposeBasis(
-                worldBasis, worldRotation, out LogicalQuaternion _, out worldScale);
+            bool succeeded=LogicalAffineMath.TryDecomposeBasis(
+                worldBasis,worldRotation,out LogicalQuaternion _,out worldScale);
 
-            m_WorldScaleCacheGeneration = s_LogicalGeneration;
-            m_HasWorldScaleCache = true;
-            m_WorldScaleCacheSucceeded = succeeded;
-            m_WorldScaleCacheValue = worldScale;
+            this.m_WorldScaleCacheCoreRevision=this.m_WorldCoreRevision;
+            this.m_HasWorldScaleCache=true;
+            this.m_WorldScaleCacheSucceeded=succeeded;
+            this.m_WorldScaleCacheValue=worldScale;
             return succeeded;
         }
 
         private bool ComputeWorldLogicalCore(
-            int depth,
+            LogicalTransform parent,
+            in LogicalPosition3 parentPosition,
+            in LogicalQuaternion parentRotation,
+            in LogicalMatrix3x3 parentBasis,
             out LogicalPosition3 worldPosition,
             out LogicalQuaternion worldRotation,
-            out LogicalMatrix3x3 worldBasis)
-        {
-            worldPosition = LogicalPosition3.Zero;
-            worldRotation = LogicalQuaternion.Identity;
-            worldBasis = LogicalMatrix3x3.Identity;
+            out LogicalMatrix3x3 worldBasis){
+            worldPosition=LogicalPosition3.Zero;
+            worldRotation=LogicalQuaternion.Identity;
+            worldBasis=LogicalMatrix3x3.Identity;
 
-            LogicalPosition3 localPosition = Position;
-            LogicalQuaternion localRotation = Rotation;
-            LogicalVector3 localScale = Scale;
-            if (!LogicalAffineMath.TryCreateBasis(
-                    localRotation, localScale, out LogicalMatrix3x3 localBasis))
-            {
+            LogicalPosition3 localPosition=this.Position;
+            LogicalQuaternion localRotation=this.Rotation;
+            LogicalVector3 localScale=this.Scale;
+            if(!LogicalAffineMath.TryCreateBasis(
+                    localRotation,localScale,out LogicalMatrix3x3 localBasis)){
                 return false;
             }
 
-            LogicalTransform parent = GetLogicalParent();
-            if (parent == null)
-            {
-                worldPosition = localPosition;
-                worldRotation = localRotation;
-                worldBasis = localBasis;
+            if(parent==null){
+                worldPosition=localPosition;
+                worldRotation=localRotation;
+                worldBasis=localBasis;
                 return true;
             }
 
-            if (!parent.TryGetWorldLogicalCoreInternal(
-                    depth + 1,
-                    out LogicalPosition3 parentPosition,
-                    out LogicalQuaternion parentRotation,
-                    out LogicalMatrix3x3 parentBasis))
-            {
-                return false;
-            }
-
-            if (!LogicalQuaternion.TryMultiply(parentRotation, localRotation, out worldRotation) ||
+            if(!LogicalQuaternion.TryMultiply(parentRotation,localRotation,out worldRotation)||
                 !LogicalMatrix3x3.TryMultiplyVector(
-                    parentBasis, localPosition.Value, out LogicalVector3 transformedLocal) ||
-                !LogicalPosition3.TryAdd(parentPosition, transformedLocal, out worldPosition) ||
-                !LogicalMatrix3x3.TryMultiply(parentBasis, localBasis, out worldBasis))
-            {
+                    parentBasis,localPosition.Value,out LogicalVector3 transformedLocal)||
+                !LogicalPosition3.TryAdd(parentPosition,transformedLocal,out worldPosition)||
+                !LogicalMatrix3x3.TryMultiply(parentBasis,localBasis,out worldBasis)){
                 return false;
             }
 

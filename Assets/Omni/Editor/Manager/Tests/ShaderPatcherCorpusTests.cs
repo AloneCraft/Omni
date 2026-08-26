@@ -34,14 +34,6 @@ namespace Omni.Editor.Manager.Tests
             "_RadialGlobal_RadialTransformNormalRow0", "_RadialGlobal_RadialTransformNormalRow1", "_RadialGlobal_RadialTransformNormalRow2",
             "_RadialGlobal_UseRigidAnchor", "_RadialGlobal_LabelVisible"
         };
-
-        private static readonly string[] RetiredRadialSchemaProperties =
-        {
-            "_RadialGlobal_CameraPos", "_RadialGlobal_CameraPosLo", "_RadialGlobal_PrevCameraPos",
-            "_RadialGlobal_ObjectRelativeHi", "_RadialGlobal_ObjectRelativeLo", "_RadialGlobal_UseObjectRelative",
-            "_RadialGlobal_RigidAnchorWS", "_RadialGlobal_RigidAnchorLog2Scale", "_RadialGlobal_NearClip"
-        };
-
         /// <summary>
         /// 「シェーダー → 注入されたパス数」の期待値。
         /// <para>
@@ -182,9 +174,11 @@ namespace Omni.Editor.Manager.Tests
         {
             const string sourcePath =
                 "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
-            string directPath = Path.GetFullPath(sourcePath);
-            Assert.IsFalse(File.Exists(directPath),
-                "回帰ケースはプロジェクト直下のPackages物理パスを経由してはいけません: " + directPath);
+            // Packages/ が物理リンクかPackageCache解決かは環境で異なります。
+            // ハッシュ名を推測せず、常にResolverが返す実体だけを検証します。
+            string resolvedPath = Converter.UnityAssetPathResolver.GetFullPath(sourcePath);
+            Assert.IsTrue(File.Exists(resolvedPath),
+                "Package ShaderGraphの実体をPackage Manager経由で解決できません: " + resolvedPath);
 
             string generatedPath = Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath);
 
@@ -398,10 +392,10 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// URPの手書きShaderへは、camera-relativeの現行schemaだけが宣言されることを確認します。
+        /// URPの手書きShaderへ、camera-relativeの現行schemaが宣言されることを確認します。
         /// </summary>
         [Test]
-        public void Patcher_DeclaresCurrentCameraRelativeSchema_WithoutRetiredProperties()
+        public void Patcher_DeclaresCurrentCameraRelativeSchema()
         {
             const string path = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
             string source = ReadSource(path);
@@ -412,8 +406,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.Greater(result.InjectedCount, 0);
             foreach (string property in CurrentRadialSchemaProperties)
                 StringAssert.Contains(property + "(", result.Text, property + " が宣言されていません");
-            foreach (string property in RetiredRadialSchemaProperties)
-                StringAssert.DoesNotContain(property + "(", result.Text, property + " が残っています");
             StringAssert.Contains(
                 "_RadialGlobal_ViewRow2(\"_RadialGlobal_ViewRow2\", Vector) = (0, 0, -1, 0)",
                 result.Text, "ViewRow2のC# view座標既定値がZ反転と一致しません");
@@ -442,43 +434,21 @@ namespace Omni.Editor.Manager.Tests
             Assert.AreEqual(0, Count(result.Text, standard),
                 "Litの注入済みMotionVectors passにURP標準helperが残っています");
         }
-
         /// <summary>
-        /// 旧注入済みGraphは、注入器が所有するJSON要素だけを現行schemaへ置換し、2回目は不変です。
+        /// 現行schemaの生成ShaderGraphを再注入しても、内容が変化しないことを確認します。
         /// </summary>
         [Test]
-        public void ShaderGraphInjector_UpgradesOwnedLegacySchema_AndIsIdempotent()
+        public void ShaderGraphInjector_CurrentGeneratedGraph_IsIdempotent()
         {
-            string path = Path.Combine(Path.GetTempPath(), "OmniShaderGraphInjector-" + Guid.NewGuid().ToString("N") + ".shadergraph");
-            try
-            {
-                File.WriteAllText(path, BuildLegacyShaderGraphFixture());
-                Omni.Converter.OmniShaderGraphInjector.InjectRadialWarp(path);
-                string first = File.ReadAllText(path);
+            const string generatedPath =
+                "Assets/Omni/Generated/User/Scenes/Garden/Shaders/VegetationSSS_Graph.shadergraph";
+            string fullPath = Path.GetFullPath(generatedPath);
+            Assert.IsTrue(File.Exists(fullPath), generatedPath + " が見つかりません");
 
-                foreach (string property in CurrentRadialSchemaProperties)
-                    StringAssert.Contains("\"m_DefaultReferenceName\":\"" + property + "\"", first, property);
-                foreach (string property in RetiredRadialSchemaProperties)
-                    StringAssert.DoesNotContain("\"m_DefaultReferenceName\":\"" + property + "\"", first, property);
-                Assert.AreEqual(1, Count(first, "\"m_FunctionName\":\"RadialKeepObjectPosition\""));
-                StringAssert.DoesNotContain("\"m_FunctionName\":\"RadialWarpToObject\"", first);
-                StringAssert.Contains("\"m_DisplayName\":\"PositionOS\"", first,
-                    "CFN入力はObject座標でなければなりません");
-                StringAssert.DoesNotContain("PositionWS", first,
-                    "ShaderGraph経路にAbsolute World座標入力を残してはいけません");
-                StringAssert.DoesNotContain("\"m_Space\":4", first,
-                    "注入器がAbsolute World座標のPositionNode/slotを生成しています");
-                StringAssert.Contains("\"z\":-1.0,\"w\":0.0", first,
-                    "ViewRow2のGraph既定値がC# view座標のZ反転と一致しません");
-                StringAssert.Contains("\"m_SlotId\":10", first, "現行CFNのOutスロットがありません");
-
-                Omni.Converter.OmniShaderGraphInjector.InjectRadialWarp(path);
-                Assert.AreEqual(first, File.ReadAllText(path), "現行schemaの再注入でGraphが変化しています");
-            }
-            finally
-            {
-                if (File.Exists(path)) File.Delete(path);
-            }
+            string before = File.ReadAllText(fullPath);
+            Omni.Converter.OmniShaderGraphInjector.InjectRadialWarp(generatedPath);
+            Assert.AreEqual(before, File.ReadAllText(fullPath),
+                "現行schemaの再注入でShaderGraphが変化しています");
         }
         /// <summary>
         /// <b>ディスク上の生成物</b>が、現在のパッチャの出力と一致していることを確認します。
@@ -625,19 +595,6 @@ namespace Omni.Editor.Manager.Tests
                 graph,
                 entryPoint + " がObject座標を維持する現行Custom Functionを注入していません");
         }
-        private static string BuildLegacyShaderGraphFixture()
-        {
-            return string.Join("\n\n", new[]
-            {
-                "{\"m_ObjectId\":\"root\",\"m_Properties\":[{\"m_Id\":\"legacy-property\"}],\"m_Nodes\":[{\"m_Id\":\"legacy-property-node\"},{\"m_Id\":\"legacy-cfn\"},{\"m_Id\":\"position-block\"}],\"m_ChildObjectList\":[{\"m_Id\":\"legacy-property\"}],\"m_Edges\":[{\"m_OutputSlot\":{\"m_Node\":{\"m_Id\":\"legacy-cfn\"},\"m_SlotId\":7},\"m_InputSlot\":{\"m_Node\":{\"m_Id\":\"position-block\"},\"m_SlotId\":0}}]}",
-                "{\"m_Type\":\"UnityEditor.ShaderGraph.Internal.Vector4ShaderProperty\",\"m_ObjectId\":\"legacy-property\",\"m_DefaultReferenceName\":\"_RadialGlobal_CameraPos\"}",
-                "{\"m_Type\":\"UnityEditor.ShaderGraph.PropertyNode\",\"m_ObjectId\":\"legacy-property-node\",\"m_Slots\":[{\"m_Id\":\"legacy-property-slot\"}],\"m_Property\":{\"m_Id\":\"legacy-property\"}}",
-                "{\"m_ObjectId\":\"legacy-property-slot\",\"m_Id\":0}",
-                "{\"m_Type\":\"UnityEditor.ShaderGraph.CustomFunctionNode\",\"m_ObjectId\":\"legacy-cfn\",\"m_Slots\":[{\"m_Id\":\"legacy-cfn-slot\"}],\"m_FunctionName\":\"RadialWarpToObject\",\"m_FunctionSource\":\"6e2e3a1bc1263e542af0686d40fdbe2e\"}",
-                "{\"m_Type\":\"UnityEditor.ShaderGraph.BlockNode\",\"m_ObjectId\":\"position-block\",\"m_SerializedDescriptor\":\"VertexDescription.Position\",\"m_Slots\":[{\"m_Id\":\"position-slot\"}]}",
-                "{\"m_ObjectId\":\"position-slot\",\"m_Id\":0}"
-            });
-        }
         private static Dictionary<string, string> LoadExpectedDivergence(string goldenRoot)
         {
             var map = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -705,15 +662,6 @@ namespace Omni.Editor.Manager.Tests
                     if (line.IndexOf(property + "(", StringComparison.Ordinal) < 0) continue;
                     schemaLine = true;
                     break;
-                }
-                if (!schemaLine)
-                {
-                    foreach (string property in RetiredRadialSchemaProperties)
-                    {
-                        if (line.IndexOf(property + "(", StringComparison.Ordinal) < 0) continue;
-                        schemaLine = true;
-                        break;
-                    }
                 }
 
                 if (schemaLine) continue;
