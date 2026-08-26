@@ -1710,25 +1710,19 @@ namespace Omni
             RestoreCameraScopedVisibility();
             RestoreSafeSortMode(camera);
 
-            // 通常のRadialワープ（cullingMatrix / projectionMatrix の上書き）は、次に
-            // OnBeginCameraRenderingが発火するまで上書きされたままになる設計です。Game
-            // ビュー等は次の描画までの間に何もこの値を読まないため実害がありませんが、
-            // Scene Viewカメラは違います——選択アウトラインの描画や、マウス移動・
-            // オーバーレイ配置等のGUIViewイベント処理が、次の描画を待たずに同じフレーム内で
-            // camera.projectionMatrix を使って画面座標を再計算するため、上書きされた
-            // ワープ後の投影行列のままだと巨大LogicalTransform選択時のフラスタム外エラーや
-            // "Screen position out of view frustum"（GUIView:ProcessEvent）が発生します。
-            // Scene Viewカメラに限り、描画完了時点で必ず標準状態へ戻します
+            // 通常のRadialワープ（cullingMatrix / projectionMatrix の上書き）は、描画中だけ
+            // 有効であるべきです。Game Viewでも描画直後にUnity EditorのGUI・Input Systemが
+            // camera.projectionMatrixを使って画面座標やマウスレイを再計算するため、上書き状態を
+            // 次の描画まで残すとCameraのnear/farプロパティと投影行列が食い違います。
+            // GUIViewの画面端処理でフラスタム外警告が発生します。
+            // 描画完了時点で、全カメラの実投影行列を標準状態へ戻します。
             // （次のOnBeginCameraRenderingで改めて上書きされるため、描画結果自体は変わりません）。
             if(camera!=null&&s_LogicalSceneViewCullingOverridden.Contains(camera))
             {
                 RestoreCullingMatrix(camera);
             }
 
-            if (camera != null && camera.cameraType == CameraType.SceneView)
-            {
-                RestoreClipPlaneOverride(camera);
-            }
+            RestoreClipPlaneOverride(camera);
 
             if (!Application.isPlaying)
                 RestoreRuntimeMaterialInstances();

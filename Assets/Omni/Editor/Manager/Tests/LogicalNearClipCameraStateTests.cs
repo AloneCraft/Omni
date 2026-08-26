@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
@@ -197,6 +198,30 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// Gameカメラの描画終了後にも、Radial用投影行列を残さないことをテストします。
+        /// </summary>
+        /// <remarks>
+        /// 再生中のGame Viewは描画直後にGUI・Input Systemのマウス処理が走り、
+        /// Camera.farClipPlaneとprojectionMatrixを同じフレーム内で参照します。復元を
+        /// Scene Viewだけに限定すると、Game Viewの画面端レイ生成で警告が発生します。
+        /// </remarks>
+        [Test]
+        public void EndCameraRendering_RestoresGameCameraProjection()
+        {
+            RadialCamera driver = CreateDriver(
+                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+            Camera camera = driver.GetComponent<Camera>();
+            Matrix4x4 standardProjection = camera.projectionMatrix;
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(camera.projectionMatrix, Is.Not.EqualTo(standardProjection));
+
+            InvokeEndCameraRendering(camera);
+
+            Assert.That(camera.projectionMatrix, Is.EqualTo(standardProjection));
+        }
+
+        /// <summary>
         /// Perspective と Orthographic を切り替えても状態が残らないことのテストです。
         /// </summary>
         /// <remarks>
@@ -388,6 +413,18 @@ namespace Omni.Editor.Manager.Tests
                 Is.True,
                 $"LogicalScalarへ変換できません: {text}");
             return value;
+        }
+
+        /// <summary>描画終了コールバックをテストから呼び出します。</summary>
+        private static void InvokeEndCameraRendering(Camera camera)
+        {
+            MethodInfo method = typeof(RadialGlobalRenderSystem).GetMethod(
+                "OnEndCameraRendering", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            method.Invoke(null, new object[]
+            {
+                default(UnityEngine.Rendering.ScriptableRenderContext), camera,
+            });
         }
 
         /// <summary>Logical計算を終えた値を行列入力用floatへ変換します。</summary>
