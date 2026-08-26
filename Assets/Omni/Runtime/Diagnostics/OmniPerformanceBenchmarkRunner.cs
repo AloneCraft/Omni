@@ -50,7 +50,14 @@ namespace Omni.Diagnostics{
         private ProfilerRecorder m_RadialGlobalBindingsRecorder;
         private ProfilerRecorder m_GalaxyDirectorRecorder;
         private ProfilerRecorder m_GalaxyBodyRegistryRecorder;
-
+        private ProfilerRecorder m_GalaxyDirectorApplyCameraRecorder;
+        private ProfilerRecorder m_GalaxyDirectorApplyCameraResolveTargetRecorder;
+        private ProfilerRecorder m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder;
+        private ProfilerRecorder m_GalaxyDirectorApplyCameraSyncTransformRecorder;
+        private ProfilerRecorder m_GalaxyDirectorApplyCameraApplyKeyLightRecorder;
+        private ProfilerRecorder m_GalaxyDirectorApplySpinRecorder;
+        private ProfilerRecorder m_GalaxyDirectorApplySpinResolveRotationRecorder;
+        private ProfilerRecorder m_GalaxyDirectorApplySpinSyncTransformRecorder;
         /// <summary>
         /// Player起動時に一度だけコマンドラインを確認し、有効な場合だけ計測用GameObjectを生成します。
         /// </summary>
@@ -222,6 +229,14 @@ namespace Omni.Diagnostics{
                 OmniPerformanceMarkers.GalaxyDirector);
             this.m_GalaxyBodyRegistryRecorder=ProfilerRecorder.StartNew(
                 OmniPerformanceMarkers.GalaxyBodyRegistry);
+            this.m_GalaxyDirectorApplyCameraRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCamera);
+            this.m_GalaxyDirectorApplyCameraResolveTargetRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraResolveTarget);
+            this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildLogicalPose);
+            this.m_GalaxyDirectorApplyCameraSyncTransformRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraSyncTransform);
+            this.m_GalaxyDirectorApplyCameraApplyKeyLightRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraApplyKeyLight);
+            this.m_GalaxyDirectorApplySpinRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpin);
+            this.m_GalaxyDirectorApplySpinResolveRotationRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpinResolveRotation);
+            this.m_GalaxyDirectorApplySpinSyncTransformRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpinSyncTransform);
             this.m_RecordersStarted=true;
         }
 
@@ -235,7 +250,14 @@ namespace Omni.Diagnostics{
                 radialGlobalBindingsNanoseconds=ReadRecorderValue(this.m_RadialGlobalBindingsRecorder),
                 galaxyDirectorNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorRecorder),
                 galaxyBodyRegistryNanoseconds=ReadRecorderValue(this.m_GalaxyBodyRegistryRecorder),
-            };
+                galaxyDirectorApplyCameraNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplyCameraRecorder),
+                galaxyDirectorApplyCameraResolveTargetNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplyCameraResolveTargetRecorder),
+                galaxyDirectorApplyCameraBuildLogicalPoseNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder),
+                galaxyDirectorApplyCameraSyncTransformNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplyCameraSyncTransformRecorder),
+                galaxyDirectorApplyCameraApplyKeyLightNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplyCameraApplyKeyLightRecorder),
+                galaxyDirectorApplySpinNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplySpinRecorder),
+                galaxyDirectorApplySpinResolveRotationNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplySpinResolveRotationRecorder),
+                galaxyDirectorApplySpinSyncTransformNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplySpinSyncTransformRecorder),            };
             if(!this.m_FrameTimingFeatureEnabled){
                 return frame;
             }
@@ -290,6 +312,7 @@ namespace Omni.Diagnostics{
                 this.m_Frames,true);
             BenchmarkTimingStatistics gpuFrameTiming=BuildFrameTimingStatistics(
                 this.m_Frames,false);
+            BenchmarkMarkerStatistics[] galaxyInternalMarkerStatistics=BuildGalaxyInternalMarkerStatistics(this.m_Frames);
             bool hasRequiredFrameTiming=this.m_FrameTimingFeatureEnabled&&
                 frameTimingSampleCount==this.m_Frames.Count&&
                 cpuFrameTiming.sampleCount==this.m_Frames.Count&&
@@ -328,7 +351,7 @@ namespace Omni.Diagnostics{
                 hasExpectedScreenResolution,
                 hasExpectedVSync);
             BenchmarkReport report=new BenchmarkReport{
-                schemaVersion=2,
+                schemaVersion=3,
                 generatedUtc=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture),
                 unityVersion=Application.unityVersion,
                 productName=Application.productName,
@@ -359,6 +382,7 @@ namespace Omni.Diagnostics{
                 recorderStatuses=recorderStatuses,
                 postWarmupCpuFrameTiming=cpuFrameTiming,
                 postWarmupGpuFrameTiming=gpuFrameTiming,
+                galaxyInternalMarkerStatistics=galaxyInternalMarkerStatistics,
                 gateP95LimitMs=GateP95LimitMs,
                 gateMaximumLimitMs=GateMaximumLimitMs,
                 gatePassed=gatePassed,
@@ -369,6 +393,32 @@ namespace Omni.Diagnostics{
             };
             File.WriteAllText(outputPath,JsonUtility.ToJson(report,true),new UTF8Encoding(false));
             return outputPath;
+        }
+        private static BenchmarkMarkerStatistics[] BuildGalaxyInternalMarkerStatistics(IReadOnlyList<BenchmarkFrame>frames){
+            return new[]{
+                BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera",frames,static frame=>frame.galaxyDirectorApplyCameraNanoseconds),
+                BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.ResolveTarget",frames,static frame=>frame.galaxyDirectorApplyCameraResolveTargetNanoseconds),
+                BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.BuildLogicalPose",frames,static frame=>frame.galaxyDirectorApplyCameraBuildLogicalPoseNanoseconds),
+                BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.SyncTransform",frames,static frame=>frame.galaxyDirectorApplyCameraSyncTransformNanoseconds),
+                BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera.ApplyKeyLight",frames,static frame=>frame.galaxyDirectorApplyCameraApplyKeyLightNanoseconds),
+                BuildMarkerStatistics("Omni.Galaxy.Director.ApplySpin",frames,static frame=>frame.galaxyDirectorApplySpinNanoseconds),
+                BuildMarkerStatistics("Omni.Galaxy.Director.ApplySpin.ResolveRotation",frames,static frame=>frame.galaxyDirectorApplySpinResolveRotationNanoseconds),
+                BuildMarkerStatistics("Omni.Galaxy.Director.ApplySpin.SyncTransform",frames,static frame=>frame.galaxyDirectorApplySpinSyncTransformNanoseconds),
+            };
+        }
+
+        private static BenchmarkMarkerStatistics BuildMarkerStatistics(string markerName,IReadOnlyList<BenchmarkFrame>frames,Func<BenchmarkFrame,long>selector){
+            List<float> values=new List<float>(frames.Count);
+            for(int index=0;index<frames.Count;index++){
+                long nanoseconds=selector(frames[index]);
+                if(nanoseconds>0){ values.Add(nanoseconds/1000000.0f); }
+            }
+            values.Sort();
+            if(values.Count==0){ return new BenchmarkMarkerStatistics{markerName=markerName}; }
+            int p95Index=Mathf.Clamp(Mathf.CeilToInt(values.Count*0.95f)-1,0,values.Count-1);
+            float total=0.0f;
+            for(int index=0;index<values.Count;index++){ total+=values[index]; }
+            return new BenchmarkMarkerStatistics{markerName=markerName,hasData=true,sampleCount=values.Count,meanMs=total/values.Count,p95Ms=values[p95Index],maximumMs=values[values.Count-1]};
         }
         private static int CountFrameTimingSamples(IReadOnlyList<BenchmarkFrame>frames){
             int count=0;
@@ -475,7 +525,14 @@ namespace Omni.Diagnostics{
                 CreateRecorderStatus(
                     "Omni.Galaxy.BodyRegistry",
                     this.m_GalaxyBodyRegistryRecorder),
-            };
+                CreateRecorderStatus("Omni.Galaxy.Director.ApplyCamera",this.m_GalaxyDirectorApplyCameraRecorder),
+                CreateRecorderStatus("Omni.Galaxy.Director.ApplyCamera.ResolveTarget",this.m_GalaxyDirectorApplyCameraResolveTargetRecorder),
+                CreateRecorderStatus("Omni.Galaxy.Director.ApplyCamera.BuildLogicalPose",this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder),
+                CreateRecorderStatus("Omni.Galaxy.Director.ApplyCamera.SyncTransform",this.m_GalaxyDirectorApplyCameraSyncTransformRecorder),
+                CreateRecorderStatus("Omni.Galaxy.Director.ApplyCamera.ApplyKeyLight",this.m_GalaxyDirectorApplyCameraApplyKeyLightRecorder),
+                CreateRecorderStatus("Omni.Galaxy.Director.ApplySpin",this.m_GalaxyDirectorApplySpinRecorder),
+                CreateRecorderStatus("Omni.Galaxy.Director.ApplySpin.ResolveRotation",this.m_GalaxyDirectorApplySpinResolveRotationRecorder),
+                CreateRecorderStatus("Omni.Galaxy.Director.ApplySpin.SyncTransform",this.m_GalaxyDirectorApplySpinSyncTransformRecorder),            };
         }
 
         private static RecorderStatus CreateRecorderStatus(
@@ -557,6 +614,14 @@ namespace Omni.Diagnostics{
             this.m_RadialGlobalBindingsRecorder.Dispose();
             this.m_GalaxyDirectorRecorder.Dispose();
             this.m_GalaxyBodyRegistryRecorder.Dispose();
+            this.m_GalaxyDirectorApplyCameraRecorder.Dispose();
+            this.m_GalaxyDirectorApplyCameraResolveTargetRecorder.Dispose();
+            this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder.Dispose();
+            this.m_GalaxyDirectorApplyCameraSyncTransformRecorder.Dispose();
+            this.m_GalaxyDirectorApplyCameraApplyKeyLightRecorder.Dispose();
+            this.m_GalaxyDirectorApplySpinRecorder.Dispose();
+            this.m_GalaxyDirectorApplySpinResolveRotationRecorder.Dispose();
+            this.m_GalaxyDirectorApplySpinSyncTransformRecorder.Dispose();
             this.m_RecordersStarted=false;
         }
 
@@ -644,6 +709,15 @@ namespace Omni.Diagnostics{
         }
 
         [Serializable]
+        private struct BenchmarkMarkerStatistics{
+            public string markerName;
+            public bool hasData;
+            public int sampleCount;
+            public float meanMs;
+            public float p95Ms;
+            public float maximumMs;
+        }
+        [Serializable]
         private struct BenchmarkTimingStatistics{
             public bool hasData;
             public int sampleCount;
@@ -683,6 +757,7 @@ namespace Omni.Diagnostics{
             public RecorderStatus[] recorderStatuses;
             public BenchmarkTimingStatistics postWarmupCpuFrameTiming;
             public BenchmarkTimingStatistics postWarmupGpuFrameTiming;
+            public BenchmarkMarkerStatistics[] galaxyInternalMarkerStatistics;
             public float gateP95LimitMs;
             public float gateMaximumLimitMs;
             public bool gatePassed;
@@ -709,6 +784,14 @@ namespace Omni.Diagnostics{
             public long radialGlobalBindingsNanoseconds;
             public long galaxyDirectorNanoseconds;
             public long galaxyBodyRegistryNanoseconds;
+            public long galaxyDirectorApplyCameraNanoseconds;
+            public long galaxyDirectorApplyCameraResolveTargetNanoseconds;
+            public long galaxyDirectorApplyCameraBuildLogicalPoseNanoseconds;
+            public long galaxyDirectorApplyCameraSyncTransformNanoseconds;
+            public long galaxyDirectorApplyCameraApplyKeyLightNanoseconds;
+            public long galaxyDirectorApplySpinNanoseconds;
+            public long galaxyDirectorApplySpinResolveRotationNanoseconds;
+            public long galaxyDirectorApplySpinSyncTransformNanoseconds;
         }
     }
 }

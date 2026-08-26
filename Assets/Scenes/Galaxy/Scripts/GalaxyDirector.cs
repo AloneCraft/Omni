@@ -201,62 +201,71 @@ namespace Omni.Galaxy{
         /// ショット定義と経過比率から、カメラの論理位置・回転・画角を決めます。
         /// </summary>
         private void ApplyCamera(in GalaxyShot shot,float normalized){
-            if(this.m_CameraLogicalTransform==null){
-                return;
-            }
+            using(OmniPerformanceMarkers.GalaxyDirectorApplyCamera.Auto()){
+                if(this.m_CameraLogicalTransform==null){
+                    return;
+                }
 
-            if(!this.m_Bodies.TryGetBodyWorldPosition(shot.TargetIsland,shot.TargetBody,out LogicalPosition3 targetPosition,out GalaxyBodyInfo info)){
-                return;
-            }
+                LogicalPosition3 targetPosition;
+                GalaxyBodyInfo info;
+                using(OmniPerformanceMarkers.GalaxyDirectorApplyCameraResolveTarget.Auto()){
+                    if(!this.m_Bodies.TryGetBodyWorldPosition(shot.TargetIsland,shot.TargetBody,out targetPosition,out info)){
+                        return;
+                    }
+                }
 
-            float eased=shot.ApplyEase(normalized);
-            LogicalScalar startRadii=MaxLogical(shot.StartDistanceRadii,MinimumDistanceRadii);
-            LogicalScalar endRadii=MaxLogical(shot.EndDistanceRadii,MinimumDistanceRadii);
-            if(!LogicalScalar.TryMultiply(info.RadiusMeters,startRadii,out LogicalScalar startDistance)||
-                !LogicalScalar.TryMultiply(info.RadiusMeters,endRadii,out LogicalScalar endDistance)||
-                !GalaxyMath.TryLerpDistanceLog2(startDistance,endDistance,eased,out LogicalScalar distance)){
-                return;
-            }
+                float eased;
+                LogicalPosition3 cameraPosition;
+                LogicalVector3 direction;
+                using(OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildLogicalPose.Auto()){
+                    eased=shot.ApplyEase(normalized);
+                    LogicalScalar startRadii=MaxLogical(shot.StartDistanceRadii,MinimumDistanceRadii);
+                    LogicalScalar endRadii=MaxLogical(shot.EndDistanceRadii,MinimumDistanceRadii);
+                    if(!LogicalScalar.TryMultiply(info.RadiusMeters,startRadii,out LogicalScalar startDistance)||
+                        !LogicalScalar.TryMultiply(info.RadiusMeters,endRadii,out LogicalScalar endDistance)||
+                        !GalaxyMath.TryLerpDistanceLog2(startDistance,endDistance,eased,out LogicalScalar distance)){
+                        return;
+                    }
 
-            // 角度とFOVはfloat境界ですが、方向は生成直後にLogical化して以後の距離・位置計算に使います。
-            float yaw=GalaxyMath.LerpAngleDegrees(shot.StartYawDegrees,shot.EndYawDegrees,eased);
-            float pitch=Mathf.Lerp(shot.StartPitchDegrees,shot.EndPitchDegrees,eased);
-            if(!GalaxyMath.TryDirectionFromYawPitch(yaw,pitch,out LogicalVector3 direction)){
-                return;
-            }
+                    float yaw=GalaxyMath.LerpAngleDegrees(shot.StartYawDegrees,shot.EndYawDegrees,eased);
+                    float pitch=Mathf.Lerp(shot.StartPitchDegrees,shot.EndPitchDegrees,eased);
+                    if(!GalaxyMath.TryDirectionFromYawPitch(yaw,pitch,out direction)){
+                        return;
+                    }
 
-            // 注視点・カメラ位置は、absolute float座標へ戻さずLogical位置とLogical差分のまま組み立てます。
-            if(!LogicalVector3.TryScale(shot.LookOffsetRadii,info.RadiusMeters,out LogicalVector3 lookOffset)||
-                !LogicalPosition3.TryAdd(targetPosition,lookOffset,out LogicalPosition3 lookAt)||
-                !LogicalVector3.TryScale(direction,distance,out LogicalVector3 cameraOffset)||
-                !LogicalPosition3.TryAdd(lookAt,cameraOffset,out LogicalPosition3 cameraPosition)){
-                return;
-            }
+                    if(!LogicalVector3.TryScale(shot.LookOffsetRadii,info.RadiusMeters,out LogicalVector3 lookOffset)||
+                        !LogicalPosition3.TryAdd(targetPosition,lookOffset,out LogicalPosition3 lookAt)||
+                        !LogicalVector3.TryScale(direction,distance,out LogicalVector3 cameraOffset)||
+                        !LogicalPosition3.TryAdd(lookAt,cameraOffset,out cameraPosition)){
+                        return;
+                    }
+                }
 
-            this.m_CameraLogicalTransform.LocalPosition=cameraPosition.Value;
+                using(OmniPerformanceMarkers.GalaxyDirectorApplyCameraSyncTransform.Auto()){
+                    this.m_CameraLogicalTransform.LocalPosition=cameraPosition.Value;
+                    if(!direction.TryToFloat3(out float3 unityDirectionFloat)){
+                        return;
+                    }
 
-            // Unity QuaternionはLogical回転を設定するための描画境界でのみ作ります。
-            if(!direction.TryToFloat3(out float3 unityDirectionFloat)){
-                return;
-            }
+                    Vector3 unityDirection=new Vector3(unityDirectionFloat.x,unityDirectionFloat.y,unityDirectionFloat.z);
+                    if(unityDirection.sqrMagnitude>1e-12f){
+                        Quaternion unityRotation=Quaternion.LookRotation(-unityDirection,Vector3.up);
+                        if(LogicalQuaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out LogicalQuaternion logicalRotation)){
+                            this.m_CameraLogicalTransform.LocalRotation=logicalRotation;
+                        }
+                    }
 
-            var unityDirection=new Vector3(unityDirectionFloat.x,unityDirectionFloat.y,unityDirectionFloat.z);
-            if(unityDirection.sqrMagnitude>1e-12f){
-                Quaternion unityRotation=Quaternion.LookRotation(-unityDirection,Vector3.up);
-                if(LogicalQuaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out LogicalQuaternion logicalRotation)){
-                    this.m_CameraLogicalTransform.LocalRotation=logicalRotation;
+                    this.m_CameraLogicalTransform.SyncUnityTransform();
+                    if(this.m_Camera!=null){
+                        this.m_Camera.fieldOfView=Mathf.Lerp(shot.StartFieldOfView,shot.EndFieldOfView,eased);
+                    }
+                }
+
+                using(OmniPerformanceMarkers.GalaxyDirectorApplyCameraApplyKeyLight.Auto()){
+                    this.ApplyKeyLight();
                 }
             }
-
-            this.m_CameraLogicalTransform.SyncUnityTransform();
-
-            if(this.m_Camera!=null){
-                this.m_Camera.fieldOfView=Mathf.Lerp(shot.StartFieldOfView,shot.EndFieldOfView,eased);
-            }
-
-            this.ApplyKeyLight();
         }
-
         private static LogicalScalar MaxLogical(in LogicalScalar left,in LogicalScalar right){
             return left>=right?left:right;
         }

@@ -224,37 +224,33 @@ namespace Omni.Galaxy{
         /// </summary>
         /// <param name="timeSeconds">デモ開始からの経過秒。</param>
         public void ApplySpin(double timeSeconds){
-            if(this.m_Bindings==null){
-                return;
-            }
-
-            using(OmniPerformanceMarkers.GalaxyBodyRegistry.Auto())
-            for(int i=0;i<this.m_Bindings.Length;i++){
-                LogicalTransform body=this.m_Bindings[i].Body;
-                if(body==null){
-                    continue;
+            using(OmniPerformanceMarkers.GalaxyDirectorApplySpin.Auto()){
+                if(this.m_Bindings==null){
+                    return;
                 }
 
-                // 表示していない島の天体は姿勢を更新しません。無効なGameObjectの
-                // LogicalTransformは初期化されておらず、姿勢の解決に失敗するためです。
-                if(!body.gameObject.activeInHierarchy){
-                    continue;
-                }
+                for(int i=0;i<this.m_Bindings.Length;i++){
+                    GalaxyBodyBinding binding=this.m_Bindings[i];
+                    LogicalTransform body=binding.Body;
+                    GalaxyBodyInfo info;
+                    Quaternion unityRotation;
+                    using(OmniPerformanceMarkers.GalaxyDirectorApplySpinResolveRotation.Auto()){
+                        if(body==null||!body.gameObject.activeInHierarchy||!GalaxyBodyCatalog.TryGet(binding.BodyKey,out info)){
+                            continue;
+                        }
 
-                if(!GalaxyBodyCatalog.TryGet(this.m_Bindings[i].BodyKey,out GalaxyBodyInfo info)){
-                    continue;
-                }
+                        float spinDegrees=(float)(timeSeconds*info.SpinDegreesPerSecond%360.0);
+                        Quaternion tilt=Quaternion.AngleAxis(info.AxialTiltDegrees,Vector3.forward);
+                        Quaternion spin=Quaternion.AngleAxis(spinDegrees,Vector3.up);
+                        unityRotation=tilt*spin;
+                    }
 
-                // 傾斜はZ軸回りに固定で与え、そのローカルY軸まわりに自転させます。
-                // 合成順を「傾斜→自転」にすることで、傾いた軸のまま回ります。
-                // 時刻×角速度はdoubleの時刻計算として評価し、角度だけをUnity回転生成の境界へ渡します。
-                float spinDegrees=(float)(timeSeconds*info.SpinDegreesPerSecond%360.0);
-                Quaternion tilt=Quaternion.AngleAxis(info.AxialTiltDegrees,Vector3.forward);
-                Quaternion spin=Quaternion.AngleAxis(spinDegrees,Vector3.up);
-                Quaternion unityRotation=tilt*spin;
-                if(LogicalQuaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out LogicalQuaternion logicalRotation)){
-                    body.LocalRotation=logicalRotation;
-                    body.SyncUnityTransform();
+                    using(OmniPerformanceMarkers.GalaxyDirectorApplySpinSyncTransform.Auto()){
+                        if(LogicalQuaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out LogicalQuaternion logicalRotation)){
+                            body.LocalRotation=logicalRotation;
+                            body.SyncUnityTransform();
+                        }
+                    }
                 }
             }
         }

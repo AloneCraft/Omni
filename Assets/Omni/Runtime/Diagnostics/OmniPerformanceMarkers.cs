@@ -44,6 +44,31 @@ namespace Omni.Diagnostics{
         /// </summary>
         public static readonly ProfilerMarker GalaxyDirector=
             new ProfilerMarker("Omni.Galaxy.Director");
+        /// <summary>GalaxyのApplyCamera全体を計測します。</summary>
+        public static readonly ProfilerMarker GalaxyDirectorApplyCamera=
+            new ProfilerMarker("Omni.Galaxy.Director.ApplyCamera");
+        /// <summary>対象天体のLogical位置解決を計測します。</summary>
+        public static readonly ProfilerMarker GalaxyDirectorApplyCameraResolveTarget=
+            new ProfilerMarker("Omni.Galaxy.Director.ApplyCamera.ResolveTarget");
+        /// <summary>カメラLogical姿勢の構築を計測します。</summary>
+        public static readonly ProfilerMarker GalaxyDirectorApplyCameraBuildLogicalPose=
+            new ProfilerMarker("Omni.Galaxy.Director.ApplyCamera.BuildLogicalPose");
+        /// <summary>カメラTransform同期を計測します。</summary>
+        public static readonly ProfilerMarker GalaxyDirectorApplyCameraSyncTransform=
+            new ProfilerMarker("Omni.Galaxy.Director.ApplyCamera.SyncTransform");
+        /// <summary>主光源姿勢更新を計測します。</summary>
+        public static readonly ProfilerMarker GalaxyDirectorApplyCameraApplyKeyLight=
+            new ProfilerMarker("Omni.Galaxy.Director.ApplyCamera.ApplyKeyLight");
+
+        /// <summary>ApplySpin全体を計測します。</summary>
+        public static readonly ProfilerMarker GalaxyDirectorApplySpin=
+            new ProfilerMarker("Omni.Galaxy.Director.ApplySpin");
+        /// <summary>天体自転姿勢の解決を計測します。</summary>
+        public static readonly ProfilerMarker GalaxyDirectorApplySpinResolveRotation=
+            new ProfilerMarker("Omni.Galaxy.Director.ApplySpin.ResolveRotation");
+        /// <summary>天体Transform同期を計測します。</summary>
+        public static readonly ProfilerMarker GalaxyDirectorApplySpinSyncTransform=
+            new ProfilerMarker("Omni.Galaxy.Director.ApplySpin.SyncTransform");
 
         /// <summary>
         /// Galaxy Body Registryの登録・探索・状態同期を計測します。

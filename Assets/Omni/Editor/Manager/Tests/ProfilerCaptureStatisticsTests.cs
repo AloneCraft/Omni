@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using Omni.Diagnostics;
+using Unity.Profiling;
 using Omni.Editor.Performance;
 
 namespace Omni.Editor.Manager.Tests{
@@ -170,6 +172,32 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(runtime.MeanMs,Is.EqualTo(3.5));
         }
 
+        /// <summary>
+        /// Galaxyの内部計測マーカーがProfilerRecorderへ登録でき、計測値を生成できることを確認します。
+        /// </summary>
+        [Test]
+        public void GalaxyDirectorInternalMarkers_RegisterAndRecordSamples(){
+            ProfilerMarker[] markers={
+                OmniPerformanceMarkers.GalaxyDirectorApplyCamera,
+                OmniPerformanceMarkers.GalaxyDirectorApplyCameraResolveTarget,
+                OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildLogicalPose,
+                OmniPerformanceMarkers.GalaxyDirectorApplyCameraSyncTransform,
+                OmniPerformanceMarkers.GalaxyDirectorApplyCameraApplyKeyLight,
+                OmniPerformanceMarkers.GalaxyDirectorApplySpin,
+                OmniPerformanceMarkers.GalaxyDirectorApplySpinResolveRotation,
+                OmniPerformanceMarkers.GalaxyDirectorApplySpinSyncTransform,
+            };
+
+            for(int index=0;index<markers.Length;index++){
+                using(ProfilerRecorder recorder=ProfilerRecorder.StartNew(markers[index])){
+                    using(markers[index].Auto()){
+                    }
+
+                    Assert.That(recorder.Valid,Is.True);
+                    Assert.That(recorder.LastValue,Is.GreaterThanOrEqualTo(0));
+                }
+            }
+        }
         private static bool ContainsMarker(
             IReadOnlyList<ProfilerMarkerStatistics> markers,string name){
             for(int index=0;index<markers.Count;index++){
