@@ -45,7 +45,7 @@ namespace Omni.Editor.SceneViewNavigation
     /// <c>SceneViewLogicalViewportController.ClampCameraDistance</c>が毎フレーム
     /// <c>cameraDistance</c>を上限付近へ強制的に書き戻すため、超過分を<c>sceneView.size</c>へ
     /// そのまま反映すると次フレームで打ち消され、後退が見た目上まったく効かなくなります
-    /// （実機で確認済みの不具合）。<see cref="OmniNavigationMath.ResolveCappedApproachDistance"/>で
+    /// （実機で確認済みの不具合）。<see cref="OmniNavigationMath.TryResolveCappedApproachDistance"/>で
     /// 超過分を分離し、視線後方（<c>rotation*Vector3.back</c>）へその分だけ
     /// <c>LogicalPivot</c>を押し出すことで、<c>cameraDistance</c>自体は安全な範囲に
     /// 留めたまま実際の目の位置（論理距離）は上限なく後退できます。
@@ -100,87 +100,88 @@ namespace Omni.Editor.SceneViewNavigation
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
             bool hasFocus = TryResolveApproachFocus(
-                Selection.activeGameObject, out LogicalPosition3 focus, out double radius);
+                Selection.activeGameObject, out LogicalPosition3 focus, out LogicalScalar radius);
 
-            double currentDistance;
-            // focusからeyeへ向かう単位ベクトル。pivotを視線後方へ押し出すときの向きに使う。
-            // sceneView.rotation*Vector3.back はカメラが対象を正面に捉えているときしか
-            // 正しくないため（対象を選び直した直後などは画面中心から外れている）、
-            // 実際の論理位置から求める。正面に捉えているときは両者は一致する。
-            Vector3 focusToEye = Vector3.zero;
+            LogicalScalar currentDistance;
+            LogicalVector3 focusToEye = LogicalVector3.Zero;
             bool hasFocusToEye = false;
             if (hasFocus)
             {
                 if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                         sceneView, out LogicalPosition3 eye) ||
-                    !LogicalPosition3.TryDifference(focus, eye, out LogicalVector3 toFocus))
+                    !LogicalPosition3.TryDifference(focus, eye, out LogicalVector3 toFocus) ||
+                    !LogicalVector3.TryLength(toFocus, out LogicalScalar centreDistance) ||
+                    !LogicalScalar.TrySubtract(centreDistance, radius, out currentDistance))
                 {
                     return;
                 }
 
-                double centreDistance = Magnitude(toFocus);
-                currentDistance = centreDistance - radius;
-
-                if (centreDistance > 0.0)
-                {
-                    focusToEye = new Vector3(
-                        (float)(-toFocus.X.ToDouble() / centreDistance),
-                        (float)(-toFocus.Y.ToDouble() / centreDistance),
-                        (float)(-toFocus.Z.ToDouble() / centreDistance));
-                    hasFocusToEye = IsFinite(focusToEye) && focusToEye != Vector3.zero;
-                }
+                hasFocusToEye = centreDistance > LogicalScalar.Zero &&
+                    LogicalVector3.TryNegate(toFocus, out LogicalVector3 towardEye) &&
+                    LogicalVector3.TryNormalize(towardEye, out focusToEye);
             }
             else
             {
-                currentDistance = sceneView.cameraDistance;
-                radius = 0.0;
+                if (!LogicalScalar.TryFromFloat(
+                        sceneView.cameraDistance, out currentDistance))
+                {
+                    return;
+                }
+
+                radius = LogicalScalar.Zero;
             }
 
-            if (!OmniNavigationMath.TryResolveApproachDistance(
+            // Inspectorの距離値はLogical正本から直接受け取り、以降もLogical演算に留めます。
+            LogicalScalar minimum = settings.ApproachMinimumSurfaceDistance;
+            if (!(minimum > LogicalScalar.Zero) ||
+                !OmniNavigationMath.TryResolveApproachDistance(
                     currentDistance, steps, settings.ApproachStepRatio,
-                    settings.ApproachMinimumSurfaceDistance, out double newSurfaceDistance))
+                    minimum, out LogicalScalar newSurfaceDistance) ||
+                !LogicalScalar.TryFromFloat(
+                    sceneView.cameraDistance, out LogicalScalar oldCameraDistance))
             {
                 return;
             }
 
-            double oldCameraDistance = sceneView.cameraDistance;
             float oldSize = sceneView.size;
-            if (!double.IsFinite(oldCameraDistance) || !(oldCameraDistance > 0.0) ||
-                !float.IsFinite(oldSize) || !(oldSize > 0f))
+            if (!(oldCameraDistance > LogicalScalar.Zero) ||
+                !float.IsFinite(oldSize) || !(oldSize > 0f) ||
+                !LogicalScalar.TryAdd(
+                    newSurfaceDistance, radius, out LogicalScalar newTotalDistance) ||
+                !LogicalScalar.TrySubtract(
+                    newSurfaceDistance, currentDistance, out LogicalScalar stepDelta) ||
+                !TryAbsolute(stepDelta, out LogicalScalar stepMagnitude))
             {
                 return;
             }
 
-            double newTotalDistance = newSurfaceDistance + radius;
-
-            // cameraDistanceの安全上限（SceneViewLogicalViewportController.ClampCameraDistanceが
-            // 毎フレーム強制する上限と同じ式）を超える後退は、sceneView.sizeへそのまま反映しても
-            // 次フレームに書き戻されて無効化される（実機で確認済みの不具合）。超過分は
-            // LogicalPivotを視線後方へ押し出すことで表現する。
-            double safeCeiling =
+            float safeCeilingFloat =
                 SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(sceneView) *
                 SceneViewLogicalViewportController.CameraDistanceLimitRatio;
-
-            // 巨大な対象の表面すれすれでは、1ノッチの移動量がcameraDistance(float32)のulpを
-            // 下回り、sceneView.sizeへ書いても丸めで完全に消える（実機で確認済みの不具合。
-            // 半径131,072mの球の表面1.07mmで、移動量0.46mmに対しulpが15.6mm）。安全上限とは
-            // 別に精度上限も掛け、小さい方を採用する。こちらも超過分はLogicalPivotへ逃がす。
-            double stepMagnitude = System.Math.Abs(newSurfaceDistance - currentDistance);
-            double precisionCeiling =
-                OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(stepMagnitude);
-            double ceiling = System.Math.Min(safeCeiling, precisionCeiling);
-
-            OmniNavigationMath.ResolveCappedApproachDistance(
-                newTotalDistance, ceiling, out double cappedTotalDistance, out double pivotExcess);
-
-            double scale = cappedTotalDistance / oldCameraDistance;
-            if (!double.IsFinite(scale) || scale <= 0.0)
+            if (!LogicalScalar.TryFromFloat(
+                    safeCeilingFloat, out LogicalScalar safeCeiling))
             {
                 return;
             }
 
-            var newSize = (float)(oldSize * scale);
-            if (!float.IsFinite(newSize) || newSize <= 0f)
+            LogicalScalar precisionCeiling =
+                OmniNavigationMath.ResolveCameraDistancePrecisionCeiling(stepMagnitude);
+            LogicalScalar ceiling = safeCeiling < precisionCeiling
+                ? safeCeiling
+                : precisionCeiling;
+            if (!OmniNavigationMath.TryResolveCappedApproachDistance(
+                    newTotalDistance, ceiling,
+                    out LogicalScalar cappedTotalDistance,
+                    out LogicalScalar pivotExcess) ||
+                !LogicalScalar.TryDivide(
+                    cappedTotalDistance, oldCameraDistance, out LogicalScalar logicalScale) ||
+                !logicalScale.TryToFloat(out float scale))
+            {
+                return;
+            }
+
+            float newSize = oldSize * scale;
+            if (!float.IsFinite(newSize) || !(newSize > 0f))
             {
                 return;
             }
@@ -188,16 +189,13 @@ namespace Omni.Editor.SceneViewNavigation
             if (hasFocus)
             {
                 LogicalPosition3 recenterPivot = focus;
-                if (pivotExcess > 0.0)
+                if (pivotExcess > LogicalScalar.Zero)
                 {
-                    Vector3 viewBackward = sceneView.rotation * Vector3.back;
-                    if (hasFocusToEye)
-                    {
-                        viewBackward = focusToEye;
-                    }
-
-                    if (!TryOffsetLogicalPosition(
-                            focus, viewBackward, pivotExcess, out recenterPivot))
+                    if (!TryResolveViewBackward(
+                            sceneView, hasFocusToEye, focusToEye,
+                            out LogicalVector3 focusViewBackward) ||
+                        !TryOffsetLogicalPosition(
+                            focus, focusViewBackward, pivotExcess, out recenterPivot))
                     {
                         return;
                     }
@@ -205,114 +203,124 @@ namespace Omni.Editor.SceneViewNavigation
 
                 SceneViewLogicalViewportController.TryRecenterLogicalPivot(
                     sceneView, recenterPivot, newSize);
+                return;
             }
-            else
+
+            sceneView.size = newSize;
+            if (pivotExcess > LogicalScalar.Zero &&
+                TryResolveViewBackward(
+                    sceneView, false, LogicalVector3.Zero,
+                    out LogicalVector3 cameraViewBackward) &&
+                LogicalVector3.TryScale(
+                    cameraViewBackward, pivotExcess, out LogicalVector3 logicalDelta))
             {
-                sceneView.size = newSize;
-                if (pivotExcess > 0.0)
-                {
-                    Vector3 viewBackward = sceneView.rotation * Vector3.back;
-                    var logicalDelta = new double3(
-                        (double)viewBackward.x * pivotExcess,
-                        (double)viewBackward.y * pivotExcess,
-                        (double)viewBackward.z * pivotExcess);
-                    SceneViewLogicalViewportController.TryTranslateLogicalCamera(
-                        sceneView, logicalDelta);
-                }
+                SceneViewLogicalViewportController.TryTranslateLogicalCamera(
+                    sceneView, logicalDelta);
             }
         }
 
         /// <summary>
-        /// <paramref name="direction"/>×<paramref name="magnitude"/>ぶんの論理オフセットを
-        /// <paramref name="position"/>へ加算します。<paramref name="magnitude"/>はdoubleのまま
-        /// 扱うため、<c>cameraDistance</c>の安全上限を大きく超える後退量でも精度を落としません。
+        /// 方向と大きさから論理オフセットを作り、指定した論理位置へ加算します。
         /// </summary>
         private static bool TryOffsetLogicalPosition(
-            in LogicalPosition3 position, Vector3 direction, double magnitude,
+            in LogicalPosition3 position,
+            in LogicalVector3 direction,
+            in LogicalScalar magnitude,
             out LogicalPosition3 result)
         {
             result = LogicalPosition3.Zero;
-            if (!LogicalScalar.TryFromDouble(direction.x * magnitude, out LogicalScalar x) ||
-                !LogicalScalar.TryFromDouble(direction.y * magnitude, out LogicalScalar y) ||
-                !LogicalScalar.TryFromDouble(direction.z * magnitude, out LogicalScalar z))
-            {
-                return false;
-            }
-
-            return LogicalPosition3.TryAdd(position, new LogicalVector3(x, y, z), out result);
+            return LogicalVector3.TryScale(
+                    direction, magnitude, out LogicalVector3 offset) &&
+                LogicalPosition3.TryAdd(position, offset, out result);
         }
 
         /// <summary>
-        /// 選択対象から、接近の基準となる論理位置と半径を解決します。
+        /// Unity回転からの方向だけをfloat境界で取得し、Logical単位ベクトルへ変換します。
         /// </summary>
-        /// <remarks>
-        /// <see cref="LogicalTransform"/>を持つ対象は<c>TryGetWorldLogicalExact</c>の合成
-        /// スケールをそのまま半径（÷2）として使います（<see cref="SceneViewLogicalViewportController"/>の
-        /// <c>FocusSelection</c>が<c>diameter</c>として使っているのと同じ規約）。持たない対象は
-        /// <see cref="Renderer"/>のローカルBoundsを<see cref="LogicalRenderPose.Basis"/>で
-        /// ワールド換算した対角長を半径の近似として使います（Rayを使わない、旧仕様最大の
-        /// 複雑さを避けるための簡略化）。
-        /// </remarks>
+        private static bool TryResolveViewBackward(
+            SceneView sceneView,
+            bool hasFocusToEye,
+            in LogicalVector3 focusToEye,
+            out LogicalVector3 result)
+        {
+            result = LogicalVector3.Zero;
+            if (hasFocusToEye)
+            {
+                result = focusToEye;
+                return true;
+            }
+
+            Vector3 physicalBackward = sceneView.rotation * Vector3.back;
+            return LogicalVector3.TryFromFloat3(
+                    new float3(
+                        physicalBackward.x,
+                        physicalBackward.y,
+                        physicalBackward.z),
+                    out LogicalVector3 logicalBackward) &&
+                LogicalVector3.TryNormalize(logicalBackward, out result);
+        }
+
+        /// <summary>
+        /// 選択対象から、接近の基準となる論理位置と論理半径を解決します。
+        /// </summary>
         internal static bool TryResolveApproachFocus(
-            GameObject selected, out LogicalPosition3 focus, out double radius)
+            GameObject selected,
+            out LogicalPosition3 focus,
+            out LogicalScalar radius)
         {
             focus = LogicalPosition3.Zero;
-            radius = 0.0;
+            radius = LogicalScalar.Zero;
             if (selected == null)
             {
                 return false;
             }
 
             if (selected.TryGetComponent(out LogicalTransform logicalTransform) &&
-                logicalTransform.TryGetWorldLogicalExact(
+                logicalTransform.TryGetWorldLogical(
                     out LogicalPosition3 logicalPosition, out LogicalQuaternion _,
-                    out LogicalScalar scale))
+                    out LogicalScalar scale) &&
+                TryAbsolute(scale, out LogicalScalar absoluteScale) &&
+                LogicalScalar.TryScaleByPowerOfTwo(
+                    absoluteScale, -1, out LogicalScalar logicalRadius))
             {
-                double candidateRadius = System.Math.Abs(scale.ToDouble()) * 0.5;
-                if (!double.IsFinite(candidateRadius))
-                {
-                    return false;
-                }
-
                 focus = logicalPosition;
-                radius = candidateRadius;
+                radius = logicalRadius;
                 return true;
             }
 
             if (selected.TryGetComponent(out Renderer renderer) &&
                 LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose pose) &&
                 pose.TryGetLogicalPosition(out LogicalPosition3 renderPosition) &&
-                LogicalRenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds localBounds))
+                LogicalRenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds localBounds) &&
+                LogicalVector3.TryFromFloat3(
+                    new float3(
+                        localBounds.extents.x,
+                        localBounds.extents.y,
+                        localBounds.extents.z),
+                    out LogicalVector3 localExtents) &&
+                LogicalMatrix3x3.TryMultiplyVector(
+                    pose.Basis, localExtents, out LogicalVector3 worldExtent) &&
+                LogicalVector3.TryLength(worldExtent, out LogicalScalar rendererRadius))
             {
-                var localExtents = new double3(
-                    localBounds.extents.x, localBounds.extents.y, localBounds.extents.z);
-                double3 worldExtent = math.mul(pose.Basis, localExtents);
-                double candidateRadius = math.length(worldExtent);
-                if (!double.IsFinite(candidateRadius))
-                {
-                    return false;
-                }
-
                 focus = renderPosition;
-                radius = candidateRadius;
+                radius = rendererRadius;
                 return true;
             }
 
             return false;
         }
 
-        private static bool IsFinite(Vector3 value)
+        private static bool TryAbsolute(
+            in LogicalScalar value,
+            out LogicalScalar result)
         {
-            return float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
-        }
+            if (!value.IsNegative)
+            {
+                result = value;
+                return true;
+            }
 
-        /// <summary>診断ログ等では使わない、この駆動専用の単純な大きさ計算です。</summary>
-        private static double Magnitude(in LogicalVector3 vector)
-        {
-            double x = vector.X.ToDouble();
-            double y = vector.Y.ToDouble();
-            double z = vector.Z.ToDouble();
-            return System.Math.Sqrt(x * x + y * y + z * z);
+            return LogicalScalar.TryNegate(value, out result);
         }
     }
 }

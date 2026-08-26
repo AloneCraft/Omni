@@ -31,8 +31,8 @@ namespace Omni.Editor.Manager.Tests
 
             LogicalTransform logical = m_Root.AddComponent<LogicalTransform>();
 
-            Assert.That(logical.ExactLocalPosition, Is.EqualTo(Vector(12.5, -3.25, 7.75)));
-            Assert.That(logical.ExactLocalScale, Is.EqualTo(Vector(-2.0, 0.0, 4.0)));
+            Assert.That(logical.LocalPosition, Is.EqualTo(Vector("12.5", "-3.25", "7.75")));
+            Assert.That(logical.LocalScale, Is.EqualTo(Vector("-2", "0", "4")));
         }
 
         [Test]
@@ -40,18 +40,18 @@ namespace Omni.Editor.Manager.Tests
         {
             m_Root = new GameObject("Logical parent");
             LogicalTransform parent = m_Root.AddComponent<LogicalTransform>();
-            parent.ExactLocalRotation = Rotation(quaternion.EulerXYZ(math.radians(new float3(0f, 0f, 45f))));
-            parent.ExactLocalScale = Vector(2.0, 1.0, 1.0);
+            parent.LocalRotation = Rotation(quaternion.EulerXYZ(math.radians(new float3(0f, 0f, 45f))));
+            parent.LocalScale = Vector("2", "1", "1");
 
             var childObject = new GameObject("Logical child");
             childObject.transform.SetParent(m_Root.transform, false);
             LogicalTransform child = childObject.AddComponent<LogicalTransform>();
-            child.ExactLocalRotation = Rotation(quaternion.EulerXYZ(math.radians(new float3(0f, 30f, 0f))));
-            child.ExactLocalScale = Vector(1.0, 3.0, -1.0);
+            child.LocalRotation = Rotation(quaternion.EulerXYZ(math.radians(new float3(0f, 30f, 0f))));
+            child.LocalScale = Vector("1", "3", "-1");
 
             Assert.That(child.TryGetWorldLogicalAffine(out _, out LogicalMatrix3x3 basis), Is.True);
             Assert.That(basis, Is.Not.EqualTo(LogicalMatrix3x3.Identity));
-            Assert.That(child.TryGetWorldLogicalExactTrs(out _, out _, out LogicalVector3 _), Is.True);
+            Assert.That(child.TryGetWorldLogicalTrs(out _, out _, out LogicalVector3 _), Is.True);
         }
 
         [Test]
@@ -59,8 +59,8 @@ namespace Omni.Editor.Manager.Tests
         {
             m_Root = new GameObject("Detach test");
             LogicalTransform logical = m_Root.AddComponent<LogicalTransform>();
-            logical.ExactLocalPosition = Vector(1_000_000.25, -2.5, 3.0);
-            logical.ExactLocalScale = Vector(-2.0, 0.0, 4.0);
+            logical.LocalPosition = Vector("1000000.25", "-2.5", "3");
+            logical.LocalScale = Vector("-2", "0", "4");
 
             bool detached = logical.TryDetach(out LogicalDetachResult result);
 
@@ -75,10 +75,10 @@ namespace Omni.Editor.Manager.Tests
         {
             m_Root = new GameObject("Detach overflow test");
             LogicalTransform logical = m_Root.AddComponent<LogicalTransform>();
-            Assert.That(LogicalScalar.TryParseExact(
+            Assert.That(LogicalScalar.TryParse(
                 "100000000000000000000000000000000000000000000000000",
                 out LogicalScalar huge), Is.True);
-            logical.ExactLocalPosition = new LogicalVector3(huge, LogicalScalar.Zero, LogicalScalar.Zero);
+            logical.LocalPosition = new LogicalVector3(huge, LogicalScalar.Zero, LogicalScalar.Zero);
 
             bool detached = logical.TryDetach(out LogicalDetachResult result);
 
@@ -95,15 +95,15 @@ namespace Omni.Editor.Manager.Tests
 
             var targetObject = new GameObject("Radial target");
             LogicalTransform target = targetObject.AddComponent<LogicalTransform>();
-            Assert.That(LogicalScalar.TryParseExact(
+            Assert.That(LogicalScalar.TryParse(
                 "100000000000000000000000000000000000000000000000000",
                 out LogicalScalar position), Is.True);
-            Assert.That(LogicalScalar.TryParseExact(
+            Assert.That(LogicalScalar.TryParse(
                 "10000000000000000000000000000000000000000",
                 out LogicalScalar scale), Is.True);
-            target.ExactLocalPosition =
+            target.LocalPosition =
                 new LogicalVector3(position, LogicalScalar.Zero, LogicalScalar.Zero);
-            target.ExactLocalScale = new LogicalVector3(scale, scale, scale);
+            target.LocalScale = new LogicalVector3(scale, scale, scale);
 
             Assert.That(
                 RadialTransform.TryCreate(m_Root.transform, targetObject.transform, out RadialTransform radial),
@@ -117,12 +117,11 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryDetach_PromotesChildWorldPoseWithoutRoundingToDouble()
+        public void TryDetach_PromotesChildWorldPoseWithoutLossyConversion()
         {
             //TryDetachが子を昇格させる経路(TryCaptureDirectLogicalChildren→
-            //TryPromoteDirectLogicalChildren)は、以前はTryGetWorldLogicalTrs(double3)/
-            //SetWorldLogical(double3)という損失APIを経由しており、doubleの53bit仮数を
-            //超える子のワールド位置が黙って丸められていた。この回帰テストはその修正の
+            //TryPromoteDirectLogicalChildren)は、以前は損失する数値APIを経由しており、
+            //高精度の子ワールド位置が黙って丸められていた。この回帰テストはその修正の
             //直接証拠で、整数は2進で厳密に表現できるため丸めの余地なく往復を証明できる。
             m_Root = new GameObject("Detach parent with child");
             LogicalTransform parent = m_Root.AddComponent<LogicalTransform>();
@@ -133,10 +132,10 @@ namespace Omni.Editor.Manager.Tests
 
             const string text =
                 "123456789012345678901234567890123456789012345678901234567890";
-            Assert.That(LogicalScalar.TryParseExact(text, out LogicalScalar hugeX), Is.True);
-            child.ExactLocalPosition = new LogicalVector3(hugeX, LogicalScalar.Zero, LogicalScalar.Zero);
+            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar hugeX), Is.True);
+            child.LocalPosition = new LogicalVector3(hugeX, LogicalScalar.Zero, LogicalScalar.Zero);
 
-            Assert.That(child.TryGetWorldLogicalExactTrs(
+            Assert.That(child.TryGetWorldLogicalTrs(
                     out LogicalPosition3 worldPositionBefore,
                     out LogicalQuaternion _,
                     out LogicalVector3 _),
@@ -145,7 +144,7 @@ namespace Omni.Editor.Manager.Tests
             bool detached = parent.TryDetach(out LogicalDetachResult result);
 
             Assert.That(detached, Is.True, result.Message);
-            Assert.That(child.TryGetWorldLogicalExactTrs(
+            Assert.That(child.TryGetWorldLogicalTrs(
                     out LogicalPosition3 worldPositionAfter,
                     out LogicalQuaternion _,
                     out LogicalVector3 _),
@@ -162,7 +161,7 @@ namespace Omni.Editor.Manager.Tests
                 //安全域内では中立化しないことのテスト
                 m_Root = new GameObject("Neutralize inside");
                 LogicalTransform logical = m_Root.AddComponent<LogicalTransform>();
-                logical.ExactLocalPosition = Vector(1234.5, 0.0, 0.0);
+                logical.LocalPosition = Vector("1234.5", "0", "0");
                 logical.SyncUnityTransform();
 
                 Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.False);
@@ -172,7 +171,7 @@ namespace Omni.Editor.Manager.Tests
                 //安全域外だがUnityネイティブが表現できる範囲内では、正本ではない扱いに
                 //なりつつも、プレースホルダ(0/1)ではなく精度を落とした実値が書かれることのテスト。
                 LogicalTransform logical = m_Root.GetComponent<LogicalTransform>();
-                logical.ExactLocalPosition = Vector(12289.5, 0.0, 0.0);
+                logical.LocalPosition = Vector("12289.5", "0", "0");
                 logical.SyncUnityTransform();
 
                 Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
@@ -183,7 +182,7 @@ namespace Omni.Editor.Manager.Tests
                 //Unityネイティブが実際に破綻する限界を超える場合だけ、プレースホルダ(0/1)が
                 //書かれることのテスト。
                 LogicalTransform logical = m_Root.GetComponent<LogicalTransform>();
-                logical.ExactLocalPosition = Vector(5.0e19, 0.0, 0.0);
+                logical.LocalPosition = Vector("5e19", "0", "0");
                 logical.SyncUnityTransform();
 
                 Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
@@ -205,13 +204,13 @@ namespace Omni.Editor.Manager.Tests
                 var childObject = new GameObject("Ancestor move child");
                 childObject.transform.SetParent(m_Root.transform, false);
                 LogicalTransform child = childObject.AddComponent<LogicalTransform>();
-                child.ExactLocalPosition = Vector(3.0, 0.0, 0.0);
+                child.LocalPosition = Vector("3", "0", "0");
                 child.SyncUnityTransform();
 
                 m_Root.transform.position = new Vector3(500f, 250f, 125f);
                 InvokeUpdate(child);
 
-                Assert.That(child.ExactLocalPosition, Is.EqualTo(Vector(3.0, 0.0, 0.0)),
+                Assert.That(child.LocalPosition, Is.EqualTo(Vector("3", "0", "0")),
                     "祖先の移動で子の論理姿勢が書き換わってはいけません。");
             }
             {
@@ -221,14 +220,14 @@ namespace Omni.Editor.Manager.Tests
                 Object.DestroyImmediate(m_Root);
                 m_Root = new GameObject("Placeholder write");
                 LogicalTransform logical = m_Root.AddComponent<LogicalTransform>();
-                logical.ExactLocalPosition = Vector(5.0e19, 0.0, 0.0);
+                logical.LocalPosition = Vector("5e19", "0", "0");
                 logical.SyncUnityTransform();
                 Assert.That(logical.IsUnityTransformPlaceholder, Is.True);
 
                 m_Root.transform.localPosition = new Vector3(5f, 6f, 7f);
                 InvokeUpdate(logical);
 
-                Assert.That(logical.ExactLocalPosition, Is.EqualTo(Vector(5.0e19, 0.0, 0.0)),
+                Assert.That(logical.LocalPosition, Is.EqualTo(Vector("5e19", "0", "0")),
                     "プレースホルダのTransformの値を論理姿勢へ取り込んではいけません。");
                 Assert.That(m_Root.transform.localPosition, Is.EqualTo(Vector3.zero),
                     "外部の書き換えは論理値から書き戻して打ち消すべきです。");
@@ -240,14 +239,14 @@ namespace Omni.Editor.Manager.Tests
                 Object.DestroyImmediate(m_Root);
                 m_Root = new GameObject("Real value write");
                 LogicalTransform logical = m_Root.AddComponent<LogicalTransform>();
-                logical.ExactLocalPosition = Vector(12289.5, 0.0, 0.0);
+                logical.LocalPosition = Vector("12289.5", "0", "0");
                 logical.SyncUnityTransform();
                 Assert.That(logical.IsUnityTransformPlaceholder, Is.False);
 
                 m_Root.transform.localPosition = new Vector3(5f, 6f, 7f);
                 InvokeUpdate(logical);
 
-                Assert.That(logical.ExactLocalPosition, Is.EqualTo(Vector(12289.5, 0.0, 0.0)),
+                Assert.That(logical.LocalPosition, Is.EqualTo(Vector("12289.5", "0", "0")),
                     "精度を落とした実値のTransformの値を論理姿勢へ取り込んではいけません。");
                 Assert.That(m_Root.transform.localPosition.x, Is.EqualTo(12289.5f).Within(0.01f),
                     "外部の書き換えは論理値から書き戻して打ち消すべきです。");
@@ -264,17 +263,21 @@ namespace Omni.Editor.Manager.Tests
             update.Invoke(logical, null);
         }
 
-        private static LogicalVector3 Vector(double x, double y, double z)
+        private static LogicalVector3 Vector(string x, string y, string z)
         {
-            Assert.That(LogicalScalar.TryFromDouble(x, out LogicalScalar sx), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(y, out LogicalScalar sy), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(z, out LogicalScalar sz), Is.True);
-            return new LogicalVector3(sx, sy, sz);
+            return new LogicalVector3(Parse(x), Parse(y), Parse(z));
+        }
+
+        private static LogicalScalar Parse(string text)
+        {
+            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar result), Is.True,
+                $"LogicalScalarとして解析できません: {text}");
+            return result;
         }
 
         private static LogicalQuaternion Rotation(quaternion value)
         {
-            Assert.That(LogicalQuaternion.TryFromDouble4(
+            Assert.That(LogicalQuaternion.TryFromFloat4(
                     value.value.x, value.value.y, value.value.z, value.value.w,
                     out LogicalQuaternion result),
                 Is.True);

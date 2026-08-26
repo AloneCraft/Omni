@@ -80,12 +80,15 @@ Shader "Hidden/Omni/RadialWireDebug"
             {
                 Varyings output;
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                // このデバッグ表示はhi/lo分割の対象外（camPosLo=0固定）。近距離の比較表示用途のため、
-                // RadialGlobalRenderSystemが持つOrigin遠方カメラ向けの精度改善は不要です。
-                positionWS = RadialWarp(
-                    positionWS, _WarpCamPos.xyz, float3(0, 0, 0), _WarpS, _WarpMode,
-                    _WarpLinearR, _WarpLog2ViewScale);
-                output.positionCS = TransformWorldToHClip(positionWS);
+                // immediate-mode の既存float入力は exponent=0 の相対mantissaとして使います。
+                // mappedRelative を絶対world座標へ復元せず、既存VPを点（中心）とベクトル
+                // （写像後の相対値）に分けて適用します。
+                float3 relative = positionWS - _WarpCamPos.xyz;
+                float3 mappedRelative = RadialMapRelativeExponent(
+                    relative, 0.0f, _WarpS, _WarpMode, _WarpLinearR, _WarpLog2ViewScale);
+                output.positionCS =
+                    mul(UNITY_MATRIX_VP, float4(_WarpCamPos.xyz, 1.0f)) +
+                    mul(UNITY_MATRIX_VP, float4(mappedRelative, 0.0f));
                 return output;
             }
 

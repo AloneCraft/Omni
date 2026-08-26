@@ -3,12 +3,15 @@ Shader "Omni/RadialStencilOnly"
     Properties
     {
         _Color("Color", Color) = (1,1,1,1)
-        [HideInInspector] _RadialGlobal_CameraPos("_RadialGlobal_CameraPos", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_CameraPosLo("_RadialGlobal_CameraPosLo", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
         [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
         [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
+        [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0
+        [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow1("_RadialGlobal_ViewRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow2("_RadialGlobal_ViewRow2", Vector) = (0, 0, -1, 0)
         [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
         [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
@@ -19,8 +22,6 @@ Shader "Omni/RadialStencilOnly"
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
         [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
-        [HideInInspector] _RadialGlobal_RigidAnchorWS("_RadialGlobal_RigidAnchorWS", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RigidAnchorLog2Scale("_RadialGlobal_RigidAnchorLog2Scale", Float) = 0
     }
 
     SubShader
@@ -67,9 +68,10 @@ Shader "Omni/RadialStencilOnly"
             Varyings RadialStencilVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS =
-                    ScaleSpaceRadialObjectToWarpedWorld(input.positionOS.xyz);
-                output.positionCS = TransformWorldToHClip(positionWS);
+                output.positionCS = ScaleSpaceRadialUsesLogicalTransform()
+                    ? ScaleSpaceRadialCameraRelativeToHClip(
+                        ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz))
+                    : TransformObjectToHClip(input.positionOS.xyz);
                 return output;
             }
 

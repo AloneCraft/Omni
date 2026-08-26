@@ -27,7 +27,7 @@ namespace Omni.Editor.Manager
             ValidateMaterials(issues);
             ValidateProjectSettings(issues);
             ValidateRadialBake(issues);
-            ValidateFloatOrigin(issues);
+            ValidateLogicalTransformConfiguration(issues);
             OmniShaderErrorChecker.AppendIssues(issues);
             return issues;
         }
@@ -302,10 +302,9 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// 「1つのTransformには書き手が1人だけ」「Focusは全ロード済みシーンで1つだけ」という、
-        /// Logical / Float Origin の構成規則を検査します。
+        /// LogicalTransformのTransform writer競合と階層構成規則を検査します。
         /// </summary>
-        private static void ValidateFloatOrigin(List<OmniIssue> issues)
+        private static void ValidateLogicalTransformConfiguration(List<OmniIssue> issues)
         {
             LogicalTransform[] logicalTransforms = Object.FindObjectsByType<LogicalTransform>();
             for (int i = 0; i < logicalTransforms.Length; i++)
@@ -317,20 +316,6 @@ namespace Omni.Editor.Manager
                 string path = GetHierarchyPath(lt.transform);
                 GlobalObjectId id = GlobalObjectId.GetGlobalObjectIdSlow(lt);
 
-                if (go.TryGetComponent<FloatOriginFocus>(out _))
-                {
-                    issues.Add(new OmniIssue
-                    {
-                        Severity = IssueSeverity.Critical,
-                        Category = IssueCategory.Scene,
-                        Description = OmniL10n.Tr(
-                            "'{0}' has both LogicalTransform and FloatOriginFocus.", path),
-                        RecommendedFix = OmniL10n.Tr(
-                            "Put only FloatOriginFocus on the real camera; do not add LogicalTransform."),
-                        TargetObjectId = id,
-                        IsFixable = false,
-                    });
-                }
 
                 if (go.GetComponent<CinemachineBrain>() != null ||
                     go.GetComponent<CinemachineVirtualCameraBase>() != null)
@@ -343,7 +328,7 @@ namespace Omni.Editor.Manager
                             "'{0}' has both LogicalTransform and CinemachineBrain/vcam. Both try to become " +
                             "the Transform's writer, so they conflict.", path),
                         RecommendedFix = OmniL10n.Tr(
-                            "Put only FloatOriginFocus on the real camera; do not add LogicalTransform."),
+                            "Do not put LogicalTransform on a camera controlled by Cinemachine."),
                         TargetObjectId = id,
                         IsFixable = false,
                     });
@@ -382,21 +367,6 @@ namespace Omni.Editor.Manager
                     });
                 }
 
-                if (go.TryGetComponent<LogicalFloatOriginIgnore>(out _))
-                {
-                    issues.Add(new OmniIssue
-                    {
-                        Severity = IssueSeverity.Warning,
-                        Category = IssueCategory.Scene,
-                        Description = OmniL10n.Tr(
-                            "'{0}' has both LogicalTransform and LogicalFloatOriginIgnore (redundant).", path),
-                        RecommendedFix = OmniL10n.Tr(
-                            "A root with LogicalTransform is automatically excluded from shifting, so " +
-                            "LogicalFloatOriginIgnore is unnecessary."),
-                        TargetObjectId = id,
-                        IsFixable = false,
-                    });
-                }
 
                 if (lt.IsInForbiddenHierarchyPlacement())
                 {
@@ -418,71 +388,6 @@ namespace Omni.Editor.Manager
                 }
             }
 
-            // 共通基底OriginFocusで探すことで、Transform版(FloatOriginFocus)と
-            // LogicalTransform版(LogicalOriginFocus)のどちらも1つとして数える。
-            OriginFocus[] focuses = Object.FindObjectsByType<OriginFocus>();
-            if (focuses.Length == 0)
-            {
-                issues.Add(new OmniIssue
-                {
-                    Severity = IssueSeverity.Warning,
-                    Category = IssueCategory.Scene,
-                    Description = OmniL10n.Tr(
-                        "No active object has a Float Origin Focus (FloatOriginFocus/LogicalOriginFocus). " +
-                        "Float Origin rebasing will not occur."),
-                    RecommendedFix = OmniL10n.Tr(
-                        "Add FloatOriginFocus or LogicalOriginFocus to the camera that actually renders " +
-                        "(or the player rig carrying it)."),
-                    IsFixable = false,
-                });
-            }
-            else if (focuses.Length > 1)
-            {
-                issues.Add(new OmniIssue
-                {
-                    Severity = IssueSeverity.Error,
-                    Category = IssueCategory.Scene,
-                    Description = OmniL10n.Tr(
-                        "{0} Float Origin Focus objects are active (there must be exactly one).",
-                        focuses.Length),
-                    RecommendedFix = OmniL10n.Tr("Disable or remove all but one."),
-                    IsFixable = false,
-                });
-            }
-
-            for (int i = 0; i < focuses.Length; i++)
-            {
-                OriginFocus focus = focuses[i];
-                if (focus == null || !focus.TryGetComponent<LogicalFloatOriginIgnore>(out _)) continue;
-
-                issues.Add(new OmniIssue
-                {
-                    Severity = IssueSeverity.Critical,
-                    Category = IssueCategory.Scene,
-                    Description = OmniL10n.Tr(
-                        "The Focus on '{0}' also has LogicalFloatOriginIgnore. A Focus must always be a " +
-                        "shift target.", GetHierarchyPath(focus.transform)),
-                    RecommendedFix = OmniL10n.Tr(
-                        "Remove LogicalFloatOriginIgnore (leaving it will stop rebasing)."),
-                    TargetObjectId = GlobalObjectId.GetGlobalObjectIdSlow(focus),
-                    IsFixable = false,
-                });
-            }
-
-            LogicalCamera[] legacyLogicalCameras = Object.FindObjectsByType<LogicalCamera>();
-            if (legacyLogicalCameras.Length > 0)
-            {
-                issues.Add(new OmniIssue
-                {
-                    Severity = IssueSeverity.Warning,
-                    Category = IssueCategory.Scene,
-                    Description = OmniL10n.Tr(
-                        "{0} deprecated LogicalCamera component(s) remain.", legacyLogicalCameras.Length),
-                    RecommendedFix = OmniL10n.Tr(
-                        "Migrate with Tools > Omni > Validate Logical Float Origin Migration."),
-                    IsFixable = false,
-                });
-            }
         }
     }
 }

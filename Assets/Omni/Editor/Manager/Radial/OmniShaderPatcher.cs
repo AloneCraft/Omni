@@ -122,16 +122,15 @@ namespace Omni.Editor.Manager.Radial
     internal static class OmniShaderPatcher
     {
         private const string RadialProperties = @"
-        [HideInInspector] _RadialGlobal_CameraPos(""_RadialGlobal_CameraPos"", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_CameraPosLo(""_RadialGlobal_CameraPosLo"", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_EyeRelative(""_RadialGlobal_EyeRelative"", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_EyeRelativeExponent(""_RadialGlobal_EyeRelativeExponent"", Float) = 0
+        [HideInInspector] _RadialGlobal_ViewRow0(""_RadialGlobal_ViewRow0"", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow1(""_RadialGlobal_ViewRow1"", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow2(""_RadialGlobal_ViewRow2"", Vector) = (0, 0, -1, 0)
         [HideInInspector] _RadialGlobal_RadialScale(""_RadialGlobal_RadialScale"", Float) = 1
         [HideInInspector] _RadialGlobal_Mode(""_RadialGlobal_Mode"", Float) = 2
         [HideInInspector] _RadialGlobal_LinearRadius(""_RadialGlobal_LinearRadius"", Float) = 10
-        [HideInInspector] _RadialGlobal_Log2ViewScale(""_RadialGlobal_Log2ViewScale"", Float) = 0
-        [HideInInspector] _RadialGlobal_PrevCameraPos(""_RadialGlobal_PrevCameraPos"", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_UseObjectRelative(""_RadialGlobal_UseObjectRelative"", Float) = 0
-        [HideInInspector] _RadialGlobal_ObjectRelativeHi(""_RadialGlobal_ObjectRelativeHi"", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_ObjectRelativeLo(""_RadialGlobal_ObjectRelativeLo"", Vector) = (0, 0, 0, 0)";
+        [HideInInspector] _RadialGlobal_Log2ViewScale(""_RadialGlobal_Log2ViewScale"", Float) = 0";
 
         private const string RadialTransformProperties = @"
         [HideInInspector] _RadialGlobal_UseRadialTransform(""_RadialGlobal_UseRadialTransform"", Float) = 0
@@ -144,11 +143,14 @@ namespace Omni.Editor.Manager.Radial
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow1(""_RadialGlobal_RadialTransformNormalRow1"", Vector) = (0, 1, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow2(""_RadialGlobal_RadialTransformNormalRow2"", Vector) = (0, 0, 1, 0)
         [HideInInspector] _RadialGlobal_UseRigidAnchor(""_RadialGlobal_UseRigidAnchor"", Float) = 0
-        [HideInInspector] _RadialGlobal_RigidAnchorWS(""_RadialGlobal_RigidAnchorWS"", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RigidAnchorLog2Scale(""_RadialGlobal_RigidAnchorLog2Scale"", Float) = 0";
+        [HideInInspector] _RadialGlobal_LabelVisible(""_RadialGlobal_LabelVisible"", Float) = 1";
 
         internal const string RadialTagName = "ScaleSpaceRadial";
         private const string RadialTag = "\"" + RadialTagName + "\" = \"True\"";
+        private const string UrpObjectMotionVectorsInclude =
+            "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl";
+        private const string RadialObjectMotionVectorsInclude =
+            "Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl";
 
         // ── 結果 ────────────────────────────────────────────────────
 
@@ -172,6 +174,7 @@ namespace Omni.Editor.Manager.Radial
         internal sealed class PassDiagnostic
         {
             internal int SubShaderIndex;
+            internal int PassIndex;
             internal string PassLabel;
             internal string LightMode;
             internal InjectionOutcome Outcome;
@@ -250,6 +253,7 @@ namespace Omni.Editor.Manager.Radial
             AddRelativeIncludeEdits(source, doc, sourceDir, fs, edits);
             AddPassFileForkEdits(source, doc, sourceDir, fs, profile, edits);
             AddVertexHookEdits(source, doc, sourceDir, graph, profile, edits, result);
+            AddInjectedMotionVectorIncludeEdits(source, doc, sourceDir, fs, edits, result);
             AddPropertiesEdit(doc, edits, result.InjectedCount > 0);
             AddScenePickingPassEdits(doc, profile, edits, result);
 
@@ -443,6 +447,66 @@ namespace Omni.Editor.Manager.Radial
             }
         }
 
+        /// <summary>
+        /// 実際にRadial頂点フックを注入したMotionVectors/XRMotionVectors Passだけ、URP標準の
+        /// ObjectMotionVectors.hlslをcamera-relative対応helperへ差し替えます。Shadow/Metaや
+        /// 非URP、未注入passには触れません。
+        /// </summary>
+        private static void AddInjectedMotionVectorIncludeEdits(
+            string source, ShaderLabDocument doc, string sourceDir, IShaderFileSystem fs,
+            List<Edit> edits, PatchResult result)
+        {
+            foreach (SubShaderNode sub in doc.Shader.SubShaders)
+            {
+                foreach (PassNode pass in sub.Passes)
+                {
+                    string lightMode = pass.LightMode?.Trim();
+                    if (!string.Equals(lightMode, "MotionVectors", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(lightMode, "XRMotionVectors", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!HasInjectedPass(result, sub.Index, pass.Index)) continue;
+
+                    foreach (ProgramNode program in pass.Programs)
+                    {
+                        HlslScanResult scan = HlslDirectiveScanner.Scan(
+                            source, program.Body.Start, program.Body.End, null, EmptySymbols);
+                        foreach (HlslInclude inc in scan.Includes)
+                        {
+                            string logical;
+                            if (inc.RawPath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) ||
+                                inc.RawPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase))
+                            {
+                                logical = HlslIncludeResolver.Normalize(inc.RawPath);
+                            }
+                            else
+                            {
+                                IncludeKind kind = HlslIncludeResolver.Resolve(inc.RawPath, sourceDir, fs, out logical);
+                                if (kind != IncludeKind.Relative) continue;
+                            }
+
+                            if (!string.Equals(logical, UrpObjectMotionVectorsInclude,
+                                StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            int q = source.IndexOf('"', inc.LineStart);
+                            if (q < 0 || q >= inc.LineEnd) continue;
+                            int q2 = source.IndexOf('"', q + 1);
+                            if (q2 < 0 || q2 >= inc.LineEnd) continue;
+                            edits.Add(Edit.Replace(q + 1, q2, RadialObjectMotionVectorsInclude));
+                        }
+                    }
+                }
+            }
+        }
+
+        private static bool HasInjectedPass(PatchResult result, int subShaderIndex, int passIndex)
+        {
+            foreach (PassDiagnostic diagnostic in result.Diagnostics)
+                if (diagnostic.Outcome == InjectionOutcome.Injected &&
+                    diagnostic.SubShaderIndex == subShaderIndex && diagnostic.PassIndex == passIndex)
+                    return true;
+            return false;
+        }
         // ── パッチ 5: 頂点フック ────────────────────────────────────
 
         private sealed class Elem
@@ -922,6 +986,7 @@ namespace Omni.Editor.Manager.Radial
                                            string detail = null) => new PassDiagnostic
         {
             SubShaderIndex = sub.Index,
+            PassIndex = pass.Index,
             PassLabel = pass.Label,
             LightMode = pass.LightMode,
             Outcome = outcome,

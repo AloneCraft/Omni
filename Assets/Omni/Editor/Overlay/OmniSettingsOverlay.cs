@@ -55,6 +55,8 @@ namespace Omni.Editor.Overlay
         internal const string FlightAutoSpeedSecondsFieldName = "omni-settings-nav-flight-auto-speed-seconds";
         internal const string FlightSpeedStepRatioFieldName = "omni-settings-nav-flight-speed-step-ratio";
         internal const string ApproachShrinkFieldName = "omni-settings-nav-approach-shrink";
+        internal const string ApproachMinimumSurfaceDistanceFieldName =
+            "omni-settings-nav-approach-minimum-surface-distance";
         internal const string NavigationScrollStepThresholdFieldName = "omni-settings-nav-scroll-step-threshold";
         internal const string NavigationScrollStepMaxPerEventFieldName = "omni-settings-nav-scroll-step-max-per-event";
         internal const string TrackballOrbitToggleName = "omni-settings-nav-trackball-orbit";
@@ -64,13 +66,13 @@ namespace Omni.Editor.Overlay
         /// （1未満）で、保存値<see cref="OmniEditorSettings.ApproachStepRatio"/>（「何倍にするか」の
         /// 逆数、1を超える）とは<c>ApproachStepRatio = 1.0 / RemainingFraction</c>で変換します。
         /// </summary>
-        private static (string Label, double RemainingFraction)[] ApproachShrinkPresets => new[]
+        private static (string Label, float RemainingFraction)[] ApproachShrinkPresets => new[]
         {
-            (OmniL10n.Tr("Reduce by 10%"), 0.9),
-            (OmniL10n.Tr("Reduce by 20%"), 0.8),
-            (OmniL10n.Tr("Reduce by 30% (default)"), 0.7),
-            (OmniL10n.Tr("Reduce by 50%"), 0.5),
-            (OmniL10n.Tr("Reduce by 70%"), 0.3),
+            (OmniL10n.Tr("Reduce by 10%"), 0.9f),
+            (OmniL10n.Tr("Reduce by 20%"), 0.8f),
+            (OmniL10n.Tr("Reduce by 30% (default)"), 0.7f),
+            (OmniL10n.Tr("Reduce by 50%"), 0.5f),
+            (OmniL10n.Tr("Reduce by 70%"), 0.3f),
         };
 
         static OmniSettingsOverlay()
@@ -243,13 +245,15 @@ namespace Omni.Editor.Overlay
             };
             header.style.unityFontStyleAndWeight = FontStyle.Bold;
 
-            var nearField = new DoubleField(RadialCameraEditor.k_NearClip.text)
+            // Logical距離はdoubleへ落とすと巨大・極小値を保持できないため、
+            // 任意精度の10進文字列として編集します。
+            var nearField = new TextField(RadialCameraEditor.k_NearClip.text)
             {
                 name = RadialNearClipFieldName,
                 tooltip = RadialCameraEditor.k_NearClip.tooltip,
                 isDelayed = true,
             };
-            var farField = new DoubleField(RadialCameraEditor.k_FarClip.text)
+            var farField = new TextField(RadialCameraEditor.k_FarClip.text)
             {
                 name = RadialFarClipFieldName,
                 tooltip = RadialCameraEditor.k_FarClip.tooltip,
@@ -271,12 +275,14 @@ namespace Omni.Editor.Overlay
 
             nearField.RegisterValueChangedCallback(change =>
             {
-                OmniEditorSettings.instance.RadialLogicalNearClip = change.newValue;
+                OmniEditorSettings.instance.TrySetRadialLogicalNearClipFromString(
+                    change.newValue);
                 Refresh();
             });
             farField.RegisterValueChangedCallback(change =>
             {
-                OmniEditorSettings.instance.RadialLogicalFarClip = change.newValue;
+                OmniEditorSettings.instance.TrySetRadialLogicalFarClipFromString(
+                    change.newValue);
                 Refresh();
             });
 
@@ -294,12 +300,12 @@ namespace Omni.Editor.Overlay
                 nearField.SetEnabled(!readOnly);
                 farField.SetEnabled(!readOnly);
 
-                double near;
-                double far;
+                LogicalScalar near;
+                LogicalScalar far;
                 if (readOnly && referenceDriver != null)
                 {
-                    near = referenceDriver.nearClip;
-                    far = referenceDriver.farClip;
+                    near = referenceDriver.EffectiveNearClip;
+                    far = referenceDriver.EffectiveFarClip;
                     referenceLabel.text = OmniL10n.Tr(
                         "Supplied by the reference camera '{0}'. To edit it, open that camera's Inspector.",
                         referenceDriver.name);
@@ -313,10 +319,12 @@ namespace Omni.Editor.Overlay
                         : string.Empty;
                 }
 
-                nearField.SetValueWithoutNotify(near);
-                farField.SetValueWithoutNotify(far);
+                nearField.SetValueWithoutNotify(near.ToString());
+                farField.SetValueWithoutNotify(far.ToString());
 
-                if (!readOnly && !LogicalPrecisionValidation.TryGetExactLog2(near, out double _))
+                if (!readOnly &&
+                    !LogicalPrecisionValidation.TryGetPowerOfTwoExponent(
+                        near, out _))
                 {
                     warningLabel.text = OmniL10n.Tr(
                         "⚠ Near is not a power of two. Rounding error will enter the View Scale " +
@@ -574,7 +582,8 @@ namespace Omni.Editor.Overlay
                     "(or to the pivot) is covered in about this many seconds."),
                 isDelayed = true,
             };
-            var flightSpeedBaseField = new DoubleField(OmniL10n.Tr("Fallback Speed"))
+            // Logical速度はdoubleへ狭小化せず、任意精度10進文字列として編集します。
+            var flightSpeedBaseField = new TextField(OmniL10n.Tr("Fallback Speed"))
             {
                 name = FlightSpeedBaseFieldName,
                 tooltip = OmniL10n.Tr(
@@ -582,7 +591,7 @@ namespace Omni.Editor.Overlay
                     "target). Rarely relevant in normal use."),
                 isDelayed = true,
             };
-            var flightSpeedStepRatioField = new DoubleField(OmniL10n.Tr("Flight Speed Step Ratio"))
+            var flightSpeedStepRatioField = new FloatField(OmniL10n.Tr("Flight Speed Step Ratio"))
             {
                 name = FlightSpeedStepRatioFieldName,
                 tooltip = OmniL10n.Tr(
@@ -602,7 +611,16 @@ namespace Omni.Editor.Overlay
                     "The fraction the remaining distance shrinks to per wheel notch. The default is " +
                     "reduce by 30% (70% remains)."),
             };
-            var scrollThresholdField = new DoubleField(OmniL10n.Tr("Wheel Sensitivity"))
+            var approachMinimumSurfaceDistanceField = new TextField(
+                OmniL10n.Tr("Approach Minimum Surface Distance (m)"))
+            {
+                name = ApproachMinimumSurfaceDistanceFieldName,
+                tooltip = OmniL10n.Tr(
+                    "The positive Logical lower bound for the remaining surface distance during " +
+                    "wheel approach."),
+                isDelayed = true,
+            };
+            var scrollThresholdField = new FloatField(OmniL10n.Tr("Wheel Sensitivity"))
             {
                 name = NavigationScrollStepThresholdFieldName,
                 tooltip = OmniL10n.Tr(
@@ -630,6 +648,7 @@ namespace Omni.Editor.Overlay
             root.Add(flightSpeedBaseField);
             root.Add(flightSpeedStepRatioField);
             root.Add(approachShrinkField);
+            root.Add(approachMinimumSurfaceDistanceField);
             root.Add(scrollThresholdField);
             root.Add(scrollMaxPerEventField);
             root.Add(trackballOrbitToggle);
@@ -641,7 +660,7 @@ namespace Omni.Editor.Overlay
             });
             flightSpeedBaseField.RegisterValueChangedCallback(change =>
             {
-                OmniEditorSettings.instance.FlightSpeedBase = change.newValue;
+                OmniEditorSettings.instance.TrySetFlightSpeedBaseFromString(change.newValue);
                 Refresh();
             });
             flightSpeedStepRatioField.RegisterValueChangedCallback(change =>
@@ -651,11 +670,17 @@ namespace Omni.Editor.Overlay
             });
             approachShrinkField.RegisterValueChangedCallback(change =>
             {
-                if (TryResolveApproachStepRatioFromLabel(change.newValue, out double ratio))
+                if (TryResolveApproachStepRatioFromLabel(change.newValue, out float ratio))
                 {
                     OmniEditorSettings.instance.ApproachStepRatio = ratio;
                 }
 
+                Refresh();
+            });
+            approachMinimumSurfaceDistanceField.RegisterValueChangedCallback(change =>
+            {
+                OmniEditorSettings.instance.TrySetApproachMinimumSurfaceDistanceFromString(
+                    change.newValue);
                 Refresh();
             });
             scrollThresholdField.RegisterValueChangedCallback(change =>
@@ -678,11 +703,13 @@ namespace Omni.Editor.Overlay
             {
                 OmniEditorSettings settings = OmniEditorSettings.instance;
                 flightAutoSpeedSecondsField.SetValueWithoutNotify(settings.FlightAutoSpeedSeconds);
-                flightSpeedBaseField.SetValueWithoutNotify(settings.FlightSpeedBase);
+                flightSpeedBaseField.SetValueWithoutNotify(settings.FlightSpeedBase.ToString());
                 flightSpeedStepRatioField.SetValueWithoutNotify(settings.FlightSpeedStepRatio);
 
                 approachShrinkField.SetValueWithoutNotify(
                     ResolveApproachShrinkLabel(settings.ApproachStepRatio));
+                approachMinimumSurfaceDistanceField.SetValueWithoutNotify(
+                    settings.ApproachMinimumSurfaceDistance.ToString());
                 scrollThresholdField.SetValueWithoutNotify(settings.NavigationScrollStepThreshold);
                 scrollMaxPerEventField.SetValueWithoutNotify(settings.NavigationScrollStepMaxPerEvent);
                 trackballOrbitToggle.SetValueWithoutNotify(settings.TrackballOrbitEnabled);
@@ -697,16 +724,16 @@ namespace Omni.Editor.Overlay
         /// UI Toolkitの変更イベントはPanel未接続のテストでは発火しないため、往復ロジックを
         /// ここへ切り出してリフレクション無しでテストできるようにしています。
         /// </summary>
-        internal static bool TryResolveApproachStepRatioFromLabel(string label, out double approachStepRatio)
+        internal static bool TryResolveApproachStepRatioFromLabel(string label, out float approachStepRatio)
         {
-            approachStepRatio = 0.0;
+            approachStepRatio = 0f;
             int index = System.Array.FindIndex(ApproachShrinkPresets, preset => preset.Label == label);
             if (index < 0)
             {
                 return false;
             }
 
-            approachStepRatio = 1.0 / ApproachShrinkPresets[index].RemainingFraction;
+            approachStepRatio = 1f / ApproachShrinkPresets[index].RemainingFraction;
             return true;
         }
 
@@ -714,14 +741,14 @@ namespace Omni.Editor.Overlay
         /// 保存済みの<see cref="OmniEditorSettings.ApproachStepRatio"/>から、最も近いプリセットの
         /// ラベルを求めます（現在値に最も近い選択肢を出す、というProjectSettingsと同種のパターン）。
         /// </summary>
-        internal static string ResolveApproachShrinkLabel(double approachStepRatio)
+        internal static string ResolveApproachShrinkLabel(float approachStepRatio)
         {
-            double remainingFraction = 1.0 / approachStepRatio;
+            float remainingFraction = 1f / approachStepRatio;
             int bestIndex = 0;
-            double bestDiff = double.MaxValue;
+            float bestDiff = float.MaxValue;
             for (int i = 0; i < ApproachShrinkPresets.Length; i++)
             {
-                double diff = System.Math.Abs(ApproachShrinkPresets[i].RemainingFraction - remainingFraction);
+                float diff = Mathf.Abs(ApproachShrinkPresets[i].RemainingFraction - remainingFraction);
                 if (diff < bestDiff)
                 {
                     bestDiff = diff;

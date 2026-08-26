@@ -4,18 +4,161 @@ namespace Omni.Core
 {
     /// <summary>
     /// <see cref="LogicalScalar"/>と<see cref="LogicalRotationScalar"/>が共有する、
-    /// 生のビット操作ヘルパーです（doubleとの相互変換で使う配置・丸め・最上位ビット検索）。
+    /// 生のビット操作ヘルパーです（floatとの相互変換で使う配置・丸め・最上位ビット検索）。
     /// 両型は小数部ビット数が異なるだけで同じ<see cref="LogicalPrecision.TotalBits"/>ビット
     /// 2の補数レイアウトを使うため、ここに丸め処理を一本化してビット操作のバグ面を減らします。
     /// </summary>
     internal static class LogicalBitUtility
     {
         /// <summary>
-        /// IEEE754倍精度の53ビット有効数字（暗黙の先頭1込み）を、非負のシフト量だけ
-        /// 左へ配置した符号なし<see cref="LogicalPrecision.TotalBits"/>ビット絶対値を試みます。
-        /// 符号ビット（最上位limbのbit63）まで到達する場合は失敗します。
+        /// IEEE 754単精度値のビット列を固定小数点の生値へ無損失で変換します。
+        /// 非有限値、範囲外、または現在の分解能で表現できない値は失敗します。
         /// </summary>
-        public static bool TryPlaceLeftShifted(ulong significand, int shift, out LogicalIntRaw result)
+        public static bool TryFromFloat(float value, int fractionalBits, out LogicalIntRaw result)
+        {
+            result = LogicalIntRaw.Zero;
+
+            int bits = BitConverter.SingleToInt32Bits(value);
+            bool isNegative = (bits & int.MinValue) != 0;
+            int exponentBits = (bits >> 23) & 0xff;
+            ulong fractionBits = (uint)bits & 0x007fffffU;
+            if (exponentBits == 0xff)
+            {
+                return false;
+            }
+
+            if (exponentBits == 0 && fractionBits == 0UL)
+            {
+                return true;
+            }
+
+            ulong significand;
+            int binaryExponent;
+            if (exponentBits == 0)
+            {
+                significand = fractionBits;
+                binaryExponent = -149;
+            }
+            else
+            {
+                significand = 0x00800000UL | fractionBits;
+                binaryExponent = exponentBits - 127 - 23;
+            }
+
+            int shift = binaryExponent + fractionalBits;
+            LogicalIntRaw magnitude;
+            bool placed;
+            if (shift >= 0)
+            {
+                placed = TryPlaceLeftShifted(significand, shift, isNegative, out magnitude);
+            }
+            else
+            {
+                placed = TryShiftRightWithoutLoss(significand, -shift, out magnitude);
+            }
+
+            if (!placed)
+            {
+                return false;
+            }
+
+            if (magnitude.IsZero)
+            {
+                return true;
+            }
+
+            if (!isNegative)
+            {
+                result = magnitude;
+                return true;
+            }
+
+            if (magnitude == LogicalIntRaw.MinValue)
+            {
+                result = LogicalIntRaw.MinValue;
+                return true;
+            }
+
+            return LogicalIntRaw.TryNegate(magnitude, out result);
+        }
+
+        /// <summary>
+        /// 固定小数点の生値を有限なIEEE 754単精度値へ変換します。
+        /// 有効桁から外れるビットは最近接偶数へ丸め、有限範囲を超える場合は失敗します。
+        /// </summary>
+        public static bool TryToFloat(
+            in LogicalIntRaw raw, int fractionalBits, out float result)
+        {
+            result = 0f;
+            if (raw.IsZero)
+            {
+                return true;
+            }
+
+            bool isNegative = raw.IsNegative;
+            LogicalIntRaw magnitude = raw;
+            if (isNegative)
+            {
+                magnitude = LogicalIntRaw.NegateWrapped(raw);
+            }
+            int highestBit = HighestSetBitPosition(magnitude);
+            int unbiasedExponent = highestBit - fractionalBits;
+
+            uint floatBits;
+            if (unbiasedExponent >= -126)
+            {
+                int rightShift = highestBit - 23;
+                ulong significand = RoundMagnitudeToUInt64(magnitude, rightShift);
+                if (significand == (1UL << 24))
+                {
+                    significand >>= 1;
+                    unbiasedExponent++;
+                }
+
+                if (unbiasedExponent > 127)
+                {
+                    return false;
+                }
+
+                uint exponentBits = (uint)(unbiasedExponent + 127);
+                floatBits = (exponentBits << 23) |
+                            ((uint)significand & 0x007fffffU);
+            }
+            else
+            {
+                int rightShift = fractionalBits - 149;
+                ulong significand = RoundMagnitudeToUInt64(magnitude, rightShift);
+                if (significand == 0UL)
+                {
+                    return true;
+                }
+
+                if (significand >= (1UL << 23))
+                {
+                    floatBits = 0x00800000U;
+                }
+                else
+                {
+                    floatBits = (uint)significand;
+                }
+            }
+
+            if (isNegative)
+            {
+                floatBits |= 0x80000000U;
+            }
+
+            result = BitConverter.Int32BitsToSingle(unchecked((int)floatBits));
+            return true;
+        }
+
+        /// <summary>
+        /// 符号なし有効数字を、非負のシフト量だけ
+        /// 左へ配置した符号なし<see cref="LogicalPrecision.TotalBits"/>ビット絶対値を試みます。
+        /// 符号ビット（最上位limbのbit63）まで到達する場合は、負の最小値を構築するときだけ許可します。
+        /// </summary>
+        public static bool TryPlaceLeftShifted(
+            ulong significand, int shift, bool allowMinValue, out LogicalIntRaw result)
         {
             result = LogicalIntRaw.Zero;
             if (shift < 0)
@@ -38,9 +181,8 @@ namespace Omni.Core
 
             var placed = new LogicalIntRaw(limbs);
 
-            // 符号ビットまで到達した場合は符号なし絶対値として表現できないため
-            // オーバーフロー扱いにする。
-            if (placed.IsNegative)
+            // 符号ビットまで到達した絶対値は、負の最小値を構築する場合だけ許可する。
+            if (placed.IsNegative && (!allowMinValue || placed != LogicalIntRaw.MinValue))
             {
                 return false;
             }
@@ -69,36 +211,27 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>
-        /// 53ビット有効数字を右へ最近接偶数丸めでシフトします
-        /// （53ビット未満へシフトし切ると常にゼロへ丸められます）。
-        /// <para>
-        /// 入力がdoubleの53ビット有効数字である前提なので単一limbで完結し、
-        /// <see cref="LogicalPrecision.TotalBits"/>には依存しません。
-        /// </para>
-        /// </summary>
-        public static bool TryShiftRightRoundToNearestEven(
+        private static bool TryShiftRightWithoutLoss(
             ulong significand, int rightShift, out LogicalIntRaw result)
         {
+            result = LogicalIntRaw.Zero;
             if (rightShift >= 64)
             {
-                result = LogicalIntRaw.Zero;
-                return true;
+                return significand == 0UL;
             }
 
-            ulong truncated = significand >> rightShift;
-            ulong remainderMask = rightShift == 0 ? 0UL : (1UL << rightShift) - 1UL;
-            ulong remainder = significand & remainderMask;
-            ulong halfway = rightShift == 0 ? 0UL : 1UL << (rightShift - 1);
-
-            ulong rounded = truncated;
-            if (remainder > halfway || (remainder == halfway && (truncated & 1UL) == 1UL))
+            ulong discardedMask = 0UL;
+            if (rightShift > 0)
             {
-                rounded = truncated + 1UL;
+                discardedMask = (1UL << rightShift) - 1UL;
+            }
+            if ((significand & discardedMask) != 0UL)
+            {
+                return false;
             }
 
             Span<ulong> limbs = stackalloc ulong[LogicalPrecision.LimbCount];
-            limbs[0] = rounded;
+            limbs[0] = significand >> rightShift;
             result = new LogicalIntRaw(limbs);
             return true;
         }
@@ -125,45 +258,73 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// <see cref="LogicalPrecision.TotalBits"/>ビット2の補数値の符号なし絶対値をdoubleへ変換します。
-        /// 32ビットずつ分割して合成することでulongからdoubleへの直接キャストによる精度欠落を避け、
-        /// べき乗2の重みは<see cref="ExactPowerOfTwo"/>で厳密に計算します
-        /// （Math.Powは指数関数近似のため整数べき乗2でもビット単位で厳密とは限らず、
-        /// 桁の大きい重みで誤差が生じるため使いません）。
+        /// 符号なし絶対値を指定ビット数だけ右へずらし、最近接偶数で丸めた下位64ビットを返します。
+        /// 負のシフトは左シフトとして扱います。
         /// </summary>
-        public static double MagnitudeToDouble(in LogicalIntRaw magnitude)
+        private static ulong RoundMagnitudeToUInt64(
+            in LogicalIntRaw magnitude, int rightShift)
         {
-            double total = 0.0;
-            for (int i = 0; i < LogicalPrecision.LimbCount; i++)
+            if (rightShift <= 0)
             {
-                total += LimbToDouble(magnitude.GetLimb(i), i);
+                return magnitude.GetLimb(0) << -rightShift;
             }
 
-            return total;
+            int limbIndex = rightShift / 64;
+            int bitIndex = rightShift % 64;
+            ulong truncated = magnitude.GetLimb(limbIndex) >> bitIndex;
+            if (bitIndex != 0)
+            {
+                truncated |= magnitude.GetLimb(limbIndex + 1) << (64 - bitIndex);
+            }
+
+            bool halfwayBit = IsBitSet(magnitude, rightShift - 1);
+            bool hasLowerBits = HasAnySetBitBelow(magnitude, rightShift - 1);
+            if (halfwayBit && (hasLowerBits || (truncated & 1UL) != 0UL))
+            {
+                truncated++;
+            }
+
+            return truncated;
         }
 
-        private static double LimbToDouble(ulong limb, int limbIndex)
+        private static bool IsBitSet(in LogicalIntRaw value, int bitPosition)
         {
-            double low = (uint)limb;
-            double high = limb >> 32;
-            double lowWeight = ExactPowerOfTwo(32 * (2 * limbIndex));
-            double highWeight = ExactPowerOfTwo(32 * (2 * limbIndex + 1));
-            return (low * lowWeight) + (high * highWeight);
+            if (bitPosition < 0 || bitPosition >= LogicalPrecision.TotalBits)
+            {
+                return false;
+            }
+
+            int limbIndex = bitPosition / 64;
+            int bitIndex = bitPosition % 64;
+            return (value.GetLimb(limbIndex) & (1UL << bitIndex)) != 0UL;
         }
 
-        /// <summary>
-        /// 2^exponentをdoubleのIEEE754ビットパターンを直接構築して厳密に計算します
-        /// （Math.Powは超越関数近似のため整数べき乗2でもビット単位で厳密とは限りません）。
-        /// exponentはdoubleの正規化数の指数範囲（-1022〜1023）に収まる前提で、
-        /// <see cref="LogicalPrecision.TotalBits"/>が1024を超えない限りこの条件は満たされます。
-        /// </summary>
-        public static double PowerOfTwo(int exponent)
+        private static bool HasAnySetBitBelow(
+            in LogicalIntRaw value, int bitPositionExclusive)
         {
-            long bits = ((long)(exponent + 1023)) << 52;
-            return BitConverter.Int64BitsToDouble(bits);
-        }
+            if (bitPositionExclusive <= 0)
+            {
+                return false;
+            }
 
-        private static double ExactPowerOfTwo(int exponent) => PowerOfTwo(exponent);
+            int fullLimbs = bitPositionExclusive / 64;
+            for (int i = 0; i < fullLimbs; i++)
+            {
+                if (value.GetLimb(i) != 0UL)
+                {
+                    return true;
+                }
+            }
+
+            int remainingBits = bitPositionExclusive % 64;
+            if (remainingBits == 0)
+            {
+                return false;
+            }
+
+            ulong mask = (1UL << remainingBits) - 1UL;
+            return (value.GetLimb(fullLimbs) & mask) != 0UL;
+        }
 
         /// <summary>
         /// 符号なし絶対値の最上位セットビット位置

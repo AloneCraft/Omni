@@ -26,6 +26,7 @@ namespace Omni.Editor.Manager
         /// HDRP など他の SRP を入れたときに自然に対象へ入るようにするためです。
         /// </summary>
         private const string SrpPackagePrefix = "Packages/com.unity.render-pipelines.";
+        private const string GeneratedUserRoot = "Assets/Omni/Generated/User/";
 
         [MenuItem("Tools/Omni/Generate All SRP Shaders")]
         public static void RunAndLog()
@@ -49,7 +50,15 @@ namespace Omni.Editor.Manager
         /// <returns>生成数・スキップ数・失敗したソースパス一覧。</returns>
         public static (int generated, int skipped, List<string> failed) GenerateAll()
         {
+            int removedObsoleteHelpers = RemoveUnreferencedGeneratedCopiesOfExcludedHelpers();
+            if (removedObsoleteHelpers > 0)
+            {
+                Debug.Log($"[OmniSrpShaderBatch] 誤生成helperを {removedObsoleteHelpers} 件削除しました。");
+            }
+
             List<string> targets = CollectTargets(out int skipped);
+            targets.AddRange(CollectShaderGraphRegenerationTargets());
+            targets.Sort(StringComparer.Ordinal);
             var failed = new List<string>();
             int generated = 0;
 
@@ -145,6 +154,163 @@ namespace Omni.Editor.Manager
             return targets;
         }
 
+        /// <summary>
+        /// 既に生成物を持つプロジェクト内 ShaderGraph のソースパスを集めます。
+        /// <para>
+        /// ShaderGraph は JSON アセットであり、ShaderLab本文を前提とする
+        /// <see cref="CollectTargets"/> には混ぜません。生成方式が変わった際にだけ、
+        /// 既存の生成物へ現行の注入器を再適用するための独立した収集経路です。
+        /// </para>
+        /// </summary>
+        /// <returns>現在の生成物を持つプロジェクト ShaderGraph のソースパス。</returns>
+        internal static List<string> CollectShaderGraphRegenerationTargets()
+        {
+            var targets = new List<string>();
+
+            foreach (string guid in AssetDatabase.FindAssets("t:Shader", new[] { "Assets" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (Omni.Converter.RadialMaterialConverter.ShouldSkip(path))
+                    continue;
+                if (IsTestAsset(path))
+                    continue;
+
+                string generated = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(path);
+                if (File.Exists(Path.GetFullPath(generated)))
+                    targets.Add(path);
+            }
+
+            targets.Sort(StringComparer.Ordinal);
+            return targets;
+        }
+
+        /// <summary>
+        /// 現在は変換対象外である手書き Omni helper から、過去の生成器が誤って作成した
+        /// 未参照コピーだけを集めます。出力パスだけでは削除せず、元アセットの存在と
+        /// <see cref="Omni.Converter.RadialMaterialConverter.ShouldSkip"/> の両方を確認します。
+        /// </summary>
+        internal static List<string> CollectUnreferencedGeneratedCopiesOfExcludedHelpers()
+        {
+            var paths = new List<string>();
+            string generatedUserFolder = GeneratedUserRoot.TrimEnd('/');
+            if (!AssetDatabase.IsValidFolder(generatedUserFolder))
+            {
+                return paths;
+            }
+
+            foreach (string guid in AssetDatabase.FindAssets("t:Shader", new[] { generatedUserFolder }))
+            {
+                string generatedPath = AssetDatabase.GUIDToAssetPath(guid);
+                if (IsUnreferencedGeneratedCopyOfExcludedHelper(generatedPath))
+                {
+                    paths.Add(generatedPath);
+                }
+            }
+
+            paths.Sort(StringComparer.Ordinal);
+            return paths;
+        }
+
+        /// <summary>
+        /// 指定した生成シェーダーが、存在する変換対象外 helper の未参照コピーかを返します。
+        /// 参照中なら削除せず、通常のコンパイル検査対象として残します。
+        /// </summary>
+        internal static bool IsUnreferencedGeneratedCopyOfExcludedHelper(string generatedPath)
+        {
+            return TryGetExcludedHelperSourcePath(generatedPath, out _) &&
+                !IsShaderReferencedByAnyMaterial(generatedPath);
+        }
+
+        /// <summary>
+        /// 生成先パスが手書き helper の誤生成コピーに対応するかを、元アセットの実在と
+        /// 変換対象外判定で確認します。出力ファイルの有無は呼び出し側が確認します。
+        /// </summary>
+        internal static bool TryGetExcludedHelperSourcePath(string generatedPath, out string sourcePath)
+        {
+            sourcePath = null;
+            if (string.IsNullOrEmpty(generatedPath))
+            {
+                return false;
+            }
+
+            string normalizedGeneratedPath = generatedPath.Replace('\\', '/');
+            if (!normalizedGeneratedPath.StartsWith(GeneratedUserRoot, StringComparison.OrdinalIgnoreCase) ||
+                !normalizedGeneratedPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            string candidate = "Assets/" + normalizedGeneratedPath.Substring(GeneratedUserRoot.Length);
+            if (!Omni.Converter.RadialMaterialConverter.ShouldSkip(candidate) ||
+                AssetDatabase.LoadMainAssetAtPath(candidate) == null)
+            {
+                return false;
+            }
+
+            sourcePath = candidate;
+            return true;
+        }
+
+        /// <summary>
+        /// 誤生成コピーのうち、現在のマテリアルから参照されないものだけを削除します。
+        /// 削除直前にも同じ条件を再確認し、途中で参照が追加されたコピーを消しません。
+        /// </summary>
+        private static int RemoveUnreferencedGeneratedCopiesOfExcludedHelpers()
+        {
+            int removed = 0;
+            foreach (string generatedPath in CollectUnreferencedGeneratedCopiesOfExcludedHelpers())
+            {
+                if (!IsUnreferencedGeneratedCopyOfExcludedHelper(generatedPath))
+                {
+                    continue;
+                }
+
+                if (AssetDatabase.DeleteAsset(generatedPath))
+                {
+                    removed++;
+                }
+                else
+                {
+                    Debug.LogWarning(
+                        "[OmniSrpShaderBatch] 誤生成helperの削除に失敗しました: " + generatedPath);
+                }
+            }
+
+            return removed;
+        }
+
+        /// <summary>
+        /// 生成シェーダーを直接参照するマテリアルがあるかを返します。ShaderGraph の
+        /// Preview Material も含め、参照が1件でもあれば安全側で削除しません。
+        /// </summary>
+        private static bool IsShaderReferencedByAnyMaterial(string shaderPath)
+        {
+            string normalizedShaderPath = shaderPath.Replace('\\', '/');
+            foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets" }))
+            {
+                string materialPath = AssetDatabase.GUIDToAssetPath(guid);
+                UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(materialPath);
+                for (int i = 0; i < assets.Length; i++)
+                {
+                    if (!(assets[i] is Material material) || material.shader == null)
+                    {
+                        continue;
+                    }
+
+                    string materialShaderPath = AssetDatabase.GetAssetPath(material.shader);
+                    if (string.Equals(
+                            materialShaderPath?.Replace('\\', '/'), normalizedShaderPath,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
         /// <summary>
         /// プロジェクト内のマテリアルが実際に参照しているシェーダーのパスを集めます。
         /// <para>

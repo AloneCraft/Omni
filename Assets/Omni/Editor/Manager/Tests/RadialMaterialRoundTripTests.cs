@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using Omni.Converter;
 using Omni;
@@ -136,7 +137,37 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ApplyThenRevert_RestoresExactSameReferences()
+        public void ConvertMaterial_RemovesRetiredAbsoluteWorldRadialValues()
+        {
+            const string sourcePath = "Assets/Scenes/Galaxy/Materials/GalaxyEarth.mat";
+            Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
+            Assert.That(source, Is.Not.Null,
+                "Galaxy Earth source material is required for this migration regression.");
+
+            Material generated = RadialMaterialConverter.ConvertMaterial(source);
+            Assert.That(generated, Is.Not.Null);
+
+            string generatedPath = AssetDatabase.GetAssetPath(generated);
+            string yaml = File.ReadAllText(Path.GetFullPath(generatedPath));
+            foreach (string retired in new[]
+            {
+                "_RadialGlobal_CameraPos",
+                "_RadialGlobal_CameraPosLo",
+                "_RadialGlobal_PrevCameraPos",
+                "_RadialGlobal_ObjectRelativeHi",
+                "_RadialGlobal_ObjectRelativeLo",
+                "_RadialGlobal_UseObjectRelative",
+                "_RadialGlobal_RigidAnchorWS",
+                "_RadialGlobal_RigidAnchorLog2Scale",
+                "_RadialGlobal_NearClip",
+            })
+            {
+                StringAssert.DoesNotContain(retired, yaml,
+                    retired + " remained in the generated material.");
+            }
+        }
+        [Test]
+        public void ApplyThenRevert_RestoresOriginalReferences()
         {
             Material source = FindConvertibleMaterial();
             if (source == null)

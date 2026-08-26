@@ -7,8 +7,8 @@ namespace Omni
 {
     /// <summary>
     /// 1台のScene Viewが描画中に使う仮想論理視点です。
-    /// Editor側がカメラ単位で供給し、Runtimeの描画処理はUnityのグローバルFloat Originを
-    /// 動かさずにオブジェクト相対座標を作ります。
+    /// Editor側がカメラ単位で供給し、Runtimeの描画処理はLogicalPivotを正本として
+    /// オブジェクト相対座標を作ります。
     /// </summary>
     public readonly struct SceneViewLogicalRenderContext
     {
@@ -58,40 +58,23 @@ namespace Omni
                 return false;
             }
 
-            double3 relative;
-            if (target.TryGetComponent(out LogicalTransform logicalTransform) &&
-                logicalTransform.TryGetWorldLogicalExact(
-                    out LogicalPosition3 logicalPosition,
-                    out LogicalQuaternion _, out LogicalScalar _) &&
-                LogicalPosition3.TryDifference(logicalPosition, LogicalPivot, out LogicalVector3 exactDifference))
-            {
-                relative = new double3(
-                    exactDifference.X.ToDouble(), exactDifference.Y.ToDouble(), exactDifference.Z.ToDouble());
-                precisionGuaranteed = true;
-            }
-            else
-            {
-                // LogicalTransformが無い対象は、既にfloatへ丸められた位置からの互換経路です。
-                // 形状はローカル頂点のまま保てますが、失われた原点の下位ビットは復元できません。
-                Vector3 position = target.position;
-                if (!LogicalFloatOrigin.TryUnityToLogical(
-                        new double3(position.x, position.y, position.z), out LogicalPosition3 logical) ||
-                    !LogicalPosition3.TryDifference(logical, LogicalPivot, out LogicalVector3 relativeVector))
-                {
-                    return false;
-                }
-
-                relative = relativeVector.ToDouble3();
-            }
-
-            if (!math.all(math.isfinite(relative)))
+            if (!LogicalRenderPose.TryResolve(
+                    target, out LogicalRenderPose pose) ||
+                !pose.TryGetRelative(
+                    LogicalPivot, out LogicalVector3 relative) ||
+                !relative.TryToFloat3(out float3 high) ||
+                !LogicalVector3.TryFromFloat3(
+                    high, out LogicalVector3 highLogical) ||
+                !LogicalVector3.TrySubtract(
+                    relative, highLogical, out LogicalVector3 residual) ||
+                !residual.TryToFloat3(out float3 low))
             {
                 return false;
             }
 
-            relativeHi = new Vector3((float)relative.x, (float)relative.y, (float)relative.z);
-            double3 residual = relative - new double3(relativeHi.x, relativeHi.y, relativeHi.z);
-            relativeLo = new Vector3((float)residual.x, (float)residual.y, (float)residual.z);
+            precisionGuaranteed = pose.PrecisionGuaranteed;
+            relativeHi = new Vector3(high.x, high.y, high.z);
+            relativeLo = new Vector3(low.x, low.y, low.z);
             return IsFinite(relativeHi) && IsFinite(relativeLo);
         }
 
@@ -108,15 +91,15 @@ namespace Omni
             }
 
             Vector3 offset = cameraTransform.position - PhysicalPivot;
-            if (!LogicalScalar.TryFromDouble(offset.x, out LogicalScalar x) ||
-                !LogicalScalar.TryFromDouble(offset.y, out LogicalScalar y) ||
-                !LogicalScalar.TryFromDouble(offset.z, out LogicalScalar z))
+            if (!LogicalVector3.TryFromFloat3(
+                    new float3(offset.x, offset.y, offset.z),
+                    out LogicalVector3 logicalOffset))
             {
                 return false;
             }
 
             return LogicalPosition3.TryAdd(
-                LogicalPivot, new LogicalVector3(x, y, z), out logicalCameraPosition);
+                LogicalPivot, logicalOffset, out logicalCameraPosition);
         }
 
         private static bool IsFinite(Vector3 value) =>

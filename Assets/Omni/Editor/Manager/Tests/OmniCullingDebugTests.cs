@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
+using Omni.Core;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -178,21 +179,21 @@ namespace Omni.Editor.Manager.Tests
             {
                 //描画near/farと逆写像した実距離が対で読めることのテスト
                 OmniCullingDebug.BeginFrame(30);
-                OmniCullingDebug.NoteCullingRange(camera,0.3,1000.0,0.19,1.0e18,false);
+                OmniCullingDebug.NoteCullingRange(camera,0.3f,1000f,0.19f,1.0e18f,false);
                 OmniCullingDebug.BeginFrame(31);
 
                 Assert.That(
                     OmniCullingDebug.TryGetLastFrameCullingRange(
                         camera,out OmniCullingRange range),Is.True);
-                Assert.That(range.RenderNear,Is.EqualTo(0.3).Within(1.0e-9));
-                Assert.That(range.RenderFar,Is.EqualTo(1000.0).Within(1.0e-9));
-                Assert.That(range.CullNear,Is.EqualTo(0.19).Within(1.0e-9));
-                Assert.That(range.CullFar,Is.EqualTo(1.0e18).Within(1.0));
+                Assert.That(range.RenderNear,Is.EqualTo(0.3f));
+                Assert.That(range.RenderFar,Is.EqualTo(1000f));
+                Assert.That(range.CullNear,Is.EqualTo(0.19f));
+                Assert.That(range.CullFar,Is.EqualTo(1.0e18f));
                 Assert.That(range.UnmapFailed,Is.False);
             }
             {
                 //逆写像失敗の事実が残ることのテスト（この場合カリングは原因ではない）
-                OmniCullingDebug.NoteCullingRange(camera,137.0,1.0e9,1.0e-9,1.0e30,true);
+                OmniCullingDebug.NoteCullingRange(camera,137f,1.0e9f,1.0e-9f,1.0e30f,true);
                 OmniCullingDebug.BeginFrame(32);
 
                 Assert.That(
@@ -200,6 +201,31 @@ namespace Omni.Editor.Manager.Tests
                         camera,out OmniCullingRange range),Is.True);
                 Assert.That(range.UnmapFailed,Is.True);
             }
+        }
+
+        [Test]
+        public void NoteLogicalNearClip_PreservesLogicalValueOutsideFloatRange()
+        {
+            Camera camera=this.CreateCamera("Logical near camera");
+            Assert.That(
+                LogicalScalar.TryParse("1e40",out LogicalScalar logicalNear),
+                Is.True);
+
+            OmniCullingDebug.BeginFrame(35);
+            OmniCullingDebug.NoteLogicalNearClip(
+                camera,resolved:true,hardwarePlaneMatchesLogical:false,
+                orthographic:false,logicalNear,
+                renderNear:3.5f,cameraNear:0.1f,
+                cosMinAngle:0.75f,centerUnderClipRatio:0.125f);
+            OmniCullingDebug.BeginFrame(36);
+
+            Assert.That(
+                OmniCullingDebug.TryGetLastFrameLogicalNearClip(
+                    camera,out OmniLogicalNearClip record),
+                Is.True);
+            Assert.That(record.LogicalNear,Is.EqualTo(logicalNear));
+            Assert.That(record.RenderNear,Is.EqualTo(3.5f));
+            Assert.That(record.CenterUnderClipRatio,Is.EqualTo(0.125f));
         }
 
         [Test]

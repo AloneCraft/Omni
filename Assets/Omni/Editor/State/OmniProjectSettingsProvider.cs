@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Omni.Core;
 using Omni.Localization;
 using UnityEditor;
@@ -24,23 +25,23 @@ namespace Omni.Editor.State
         /// OmniL10n.Trの結果を含むためstatic readonlyにせず、描画のたびに組み立てます
         /// （固定キャッシュすると言語切替に追随しません）。
         /// </summary>
-        private static (string Label, double Metres)[] DistanceLandmarks => new[]
+        private static (string Label, DecimalMagnitude Metres)[] DistanceLandmarks => new[]
         {
             (OmniL10n.Tr("Diameter of the observable universe"), LogicalPrecisionRequirement.ObservableUniverseDiameter),
-            (OmniL10n.Tr("Diameter of the Milky Way"), 1.0e21),
-            (OmniL10n.Tr("Solar System (Neptune's orbit)"), 9.0e12),
-            (OmniL10n.Tr("Diameter of Earth"), 1.3e7),
-            (OmniL10n.Tr("A city block"), 1.0e3),
+            (OmniL10n.Tr("Diameter of the Milky Way"), new DecimalMagnitude(BigInteger.One, 21)),
+            (OmniL10n.Tr("Solar System (Neptune's orbit)"), new DecimalMagnitude(new BigInteger(9), 12)),
+            (OmniL10n.Tr("Diameter of Earth"), new DecimalMagnitude(new BigInteger(13), 6)),
+            (OmniL10n.Tr("A city block"), new DecimalMagnitude(BigInteger.One, 3)),
         };
 
         /// <summary>最小分解能の目安。</summary>
-        private static (string Label, double Metres)[] ResolutionLandmarks => new[]
+        private static (string Label, DecimalMagnitude Metres)[] ResolutionLandmarks => new[]
         {
             (OmniL10n.Tr("Planck length"), LogicalPrecisionRequirement.PlanckLength),
-            (OmniL10n.Tr("Atomic nucleus"), 1.0e-15),
-            (OmniL10n.Tr("Atom"), 1.0e-10),
-            (OmniL10n.Tr("Nanometre"), 1.0e-9),
-            (OmniL10n.Tr("Millimetre"), 1.0e-3),
+            (OmniL10n.Tr("Atomic nucleus"), new DecimalMagnitude(BigInteger.One, -15)),
+            (OmniL10n.Tr("Atom"), new DecimalMagnitude(BigInteger.One, -10)),
+            (OmniL10n.Tr("Nanometre"), new DecimalMagnitude(BigInteger.One, -9)),
+            (OmniL10n.Tr("Millimetre"), new DecimalMagnitude(BigInteger.One, -3)),
         };
 
         // ── バーの色 ──────────────────────────────────────────────────
@@ -90,7 +91,6 @@ namespace Omni.Editor.State
             DrawApplyRow(settings);
 
             EditorGUILayout.Space();
-            DrawEditModeOriginSection(settings);
         }
 
         /// <summary>
@@ -136,54 +136,11 @@ namespace Omni.Editor.State
                     "physical pivot is pinned to the origin."),
                 MessageType.Info);
 
-            settings.CameraPivotFloatLimit = EditorGUILayout.DoubleField(
+            settings.CameraPivotFloatLimit = EditorGUILayout.FloatField(
                 OmniL10n.TrContent(
                     "Real-space extent (viewpoint) (m)",
                     "The limit in logarithmic (Radial) mode. Standard mode is always 10,000m."),
                 settings.CameraPivotFloatLimit);
-        }
-
-        /// <summary>
-        /// Edit Mode での Float Origin リベースの閾値です。
-        /// <para>
-        /// この機能は現在<b>恒久的に無効</b>です（<see cref="Omni.Editor.EditModeOriginGuard"/>参照）。
-        /// Edit Mode の遠方精度問題は Scene View ごとの固定小数点ピボットが既に解決しており、
-        /// Originリベースは目的が重複するためです。以前ここにあった「Edit Mode でも有効にする」
-        /// トグルは、Guardが値を読まないため何も起こらない<b>未配線の設定</b>だったので削除しました。
-        /// </para>
-        /// <para>
-        /// 値自体は<see cref="Omni.Editor.SceneViewOriginFocus"/>が参照しており、将来Edit Mode
-        /// リベースを正しく実装する場合に必要になるため残しています。
-        /// </para>
-        /// </summary>
-        private static void DrawEditModeOriginSection(OmniEditorSettings settings)
-        {
-            EditorGUILayout.LabelField(
-                OmniL10n.Tr("Edit Mode Origin Rebase (currently disabled)"), EditorStyles.boldLabel);
-
-            EditorGUILayout.HelpBox(
-                OmniL10n.Tr(
-                    "Edit Mode's Float Origin rebase is permanently disabled. Editing precision at " +
-                    "far coordinates is already solved by the per-Scene-View fixed-point pivot (without " +
-                    "moving objects).\n\n" +
-                    "Enabling it would require implementing \"reset Origin to 0 at the four boundaries of " +
-                    "save, assembly reload, entering Play Mode, and Editor exit,\" which is not implemented. " +
-                    "Without that, scenes saved with a non-zero Origin can no longer recover correct " +
-                    "real-space coordinates.\n\n" +
-                    "The values below are kept for a future implementation."),
-                MessageType.Info);
-
-            using (new EditorGUI.DisabledScope(true))
-            {
-                settings.EditModeOriginMaxLocalRange = EditorGUILayout.DoubleField(
-                    OmniL10n.TrContent("Max Local Range", "Rebase runs once this distance is exceeded."),
-                    settings.EditModeOriginMaxLocalRange);
-
-                settings.EditModeOriginAnchorGridSize = EditorGUILayout.DoubleField(
-                    OmniL10n.TrContent(
-                        "Anchor Grid Size", "The grid snap size (in logical units) used when rebasing."),
-                    settings.EditModeOriginAnchorGridSize);
-            }
         }
 
         /// <summary>
@@ -221,7 +178,7 @@ namespace Omni.Editor.State
                 int newDistIndex = EditorGUILayout.Popup(distIndex, distNames, GUILayout.Width(popupWidth));
                 if (newDistIndex != distIndex)
                 {
-                    double dist = DistanceLandmarks[newDistIndex].Metres;
+                    DecimalMagnitude dist = DistanceLandmarks[newDistIndex].Metres;
                     int reqIntBits = LogicalPrecisionRequirement.RequiredIntegerBits(dist);
                     int newTotalBits = ClampTotalBits(reqIntBits + 1 + settings.ScaleFractionalBits);
                     while (newTotalBits - 1 - settings.ScaleFractionalBits < reqIntBits &&
@@ -242,7 +199,7 @@ namespace Omni.Editor.State
                 int newResIndex = EditorGUILayout.Popup(resIndex, resNames, GUILayout.Width(popupWidth));
                 if (newResIndex != resIndex)
                 {
-                    double res = ResolutionLandmarks[newResIndex].Metres;
+                    DecimalMagnitude res = ResolutionLandmarks[newResIndex].Metres;
                     int reqFracBits = LogicalPrecisionRequirement.RequiredFractionalBits(res);
                     int newTotalBits = ClampTotalBits(reqFracBits + 1 + integerBits);
                     while (newTotalBits - 1 - integerBits < reqFracBits && newTotalBits < 512)
@@ -274,15 +231,15 @@ namespace Omni.Editor.State
         /// </summary>
         private static int BestLandmarkIndex(
             int currentBits,
-            (string Label, double Metres)[] landmarks,
-            System.Func<double, int> metresToBits)
+            (string Label, DecimalMagnitude Metres)[] landmarks,
+            System.Func<DecimalMagnitude, int> metresToBits)
         {
             int best = 0;
-            double bestDiff = double.MaxValue;
+            int bestDiff = int.MaxValue;
             for (int i = 0; i < landmarks.Length; i++)
             {
                 int bitsForLandmark = metresToBits(landmarks[i].Metres);
-                double diff = System.Math.Abs(bitsForLandmark - currentBits);
+                int diff = System.Math.Abs(bitsForLandmark - currentBits);
                 if (diff < bestDiff)
                 {
                     bestDiff = diff;
@@ -474,8 +431,8 @@ namespace Omni.Editor.State
                 GUI.Label(tipRect,
                     OmniL10n.Tr(
                         "Range ±{0}\nResolution {1}",
-                        Metres(LogicalPrecisionValidation.MaxMagnitude(totalBits, fractionalBits)),
-                        Metres(LogicalPrecisionValidation.Resolution(fractionalBits))),
+                        LogicalPrecisionValidation.FormatMaxMagnitudeMetres(totalBits, fractionalBits),
+                        LogicalPrecisionValidation.FormatResolutionMetres(fractionalBits)),
                     EditorStyles.miniLabel);
             }
 
@@ -620,28 +577,19 @@ namespace Omni.Editor.State
             };
             EditorGUILayout.LabelField(
                 OmniL10n.Tr(
-                    "Coordinates in existing scenes are automatically converted to the new configuration " +
-                    "when the scene is opened. To bake the conversion into the assets and finalize it, run " +
-                    "Tools > Omni > Migrate Logical Precision In All Assets."),
+                    "Logical raw limb data is interpreted only by the compiled precision configuration. " +
+                    "Changing that configuration does not migrate existing scene data. Restore the saved " +
+                    "configuration before opening or editing those assets."),
                 footnoteStyle,
-                GUILayout.Height(30f));
+                GUILayout.Height(45f));
         }
 
         /// <summary>
-        /// 62 桁におよぶ値を扱うため、大きさに応じて指数表記へ切り替えます。
+        /// 10進mantissaと指数をそのまま使い、doubleの範囲外も正確に表示します。
         /// </summary>
-        private static string Metres(double value)
+        private static string Metres(DecimalMagnitude value)
         {
-            if (double.IsNaN(value) || double.IsInfinity(value))
-            {
-                return OmniL10n.Tr("Out of display range");
-            }
-
-            double magnitude = System.Math.Abs(value);
-            string text = magnitude != 0.0 && (magnitude < 1.0e-3 || magnitude >= 1.0e6)
-                ? value.ToString("G4", System.Globalization.CultureInfo.InvariantCulture)
-                : value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
-            return $"{text} m";
+            return value + " m";
         }
 
     }

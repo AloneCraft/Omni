@@ -4,6 +4,7 @@ using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using Omni.Localization;
 using Omni;
+using Omni.Core;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -18,9 +19,9 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniSettingsOverlayTests
     {
         private SceneView m_SceneView;
-        private double m_OriginalNearClip;
-        private double m_OriginalFarClip;
-        private double m_OriginalApproachStepRatio;
+        private LogicalScalar m_OriginalNearClip;
+        private LogicalScalar m_OriginalFarClip;
+        private float m_OriginalApproachStepRatio;
         private bool m_OriginalTrackballOrbitEnabled;
         private string m_PreviousLocale;
 
@@ -62,8 +63,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(root.Q<EnumField>(OmniSettingsOverlay.RenderPathFieldName), Is.Not.Null);
             Assert.That(root.Q<FloatField>(OmniSettingsOverlay.PhysicalSafetyLimitFieldName), Is.Not.Null);
             Assert.That(root.Q<Toggle>(OmniSettingsOverlay.DisableCullingToggleName), Is.Not.Null);
-            Assert.That(root.Q<DoubleField>(OmniSettingsOverlay.RadialNearClipFieldName), Is.Not.Null);
-            Assert.That(root.Q<DoubleField>(OmniSettingsOverlay.RadialFarClipFieldName), Is.Not.Null);
+            Assert.That(root.Q<TextField>(OmniSettingsOverlay.RadialNearClipFieldName), Is.Not.Null);
+            Assert.That(root.Q<TextField>(OmniSettingsOverlay.RadialFarClipFieldName), Is.Not.Null);
             Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridFollowsCameraToggleName), Is.Not.Null);
             Assert.That(root.Q<SliderInt>(OmniSettingsOverlay.GridScaleFieldName), Is.Not.Null);
             Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridShowPlaneYZToggleName), Is.Not.Null);
@@ -78,11 +79,13 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(root.Q<Button>(OmniSettingsOverlay.GridResetButtonName), Is.Not.Null);
             Assert.That(
                 root.Q<DoubleField>(OmniSettingsOverlay.FlightAutoSpeedSecondsFieldName), Is.Not.Null);
-            Assert.That(root.Q<DoubleField>(OmniSettingsOverlay.FlightSpeedBaseFieldName), Is.Not.Null);
-            Assert.That(root.Q<DoubleField>(OmniSettingsOverlay.FlightSpeedStepRatioFieldName), Is.Not.Null);
+            Assert.That(root.Q<TextField>(OmniSettingsOverlay.FlightSpeedBaseFieldName), Is.Not.Null);
+            Assert.That(root.Q<FloatField>(OmniSettingsOverlay.FlightSpeedStepRatioFieldName), Is.Not.Null);
             Assert.That(root.Q<DropdownField>(OmniSettingsOverlay.ApproachShrinkFieldName), Is.Not.Null);
             Assert.That(
-                root.Q<DoubleField>(OmniSettingsOverlay.NavigationScrollStepThresholdFieldName), Is.Not.Null);
+                root.Q<TextField>(OmniSettingsOverlay.ApproachMinimumSurfaceDistanceFieldName), Is.Not.Null);
+            Assert.That(
+                root.Q<FloatField>(OmniSettingsOverlay.NavigationScrollStepThresholdFieldName), Is.Not.Null);
             Assert.That(
                 root.Q<IntegerField>(OmniSettingsOverlay.NavigationScrollStepMaxPerEventFieldName), Is.Not.Null);
             Assert.That(
@@ -92,7 +95,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void NavigationSection_ApproachShrinkDropdownDefaultsToCurrentValue()
         {
-            OmniEditorSettings.instance.ApproachStepRatio = 1.0 / 0.7;
+            OmniEditorSettings.instance.ApproachStepRatio = 1f / 0.7f;
 
             VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
             var dropdown = root.Q<DropdownField>(OmniSettingsOverlay.ApproachShrinkFieldName);
@@ -106,10 +109,10 @@ namespace Omni.Editor.Manager.Tests
             // UI Toolkitの変更イベントはPanel未接続のテストでは発火しないため（GridSectionの
             // リセットボタンテストと同じ制約）、往復ロジックを直接検証する。実際のコールバック
             // (OmniSettingsOverlay.cs内)はこの関数をそのまま呼ぶだけの薄いラッパー。
-            bool ok = OmniSettingsOverlay.TryResolveApproachStepRatioFromLabel("Reduce by 50%", out double ratio);
+            bool ok = OmniSettingsOverlay.TryResolveApproachStepRatioFromLabel("Reduce by 50%", out float ratio);
 
             Assert.That(ok, Is.True);
-            Assert.That(ratio, Is.EqualTo(2.0).Within(1e-9));
+            Assert.That(ratio, Is.EqualTo(2f).Within(1e-6f));
         }
 
         [Test]
@@ -117,10 +120,10 @@ namespace Omni.Editor.Manager.Tests
         {
             {
                 //自己中心モードでは編集可能で、2の冪でないNearに警告が出ることのテスト
-                OmniEditorSettings.instance.RadialLogicalNearClip = 0.01;
+                OmniEditorSettings.instance.RadialLogicalNearClip = Logical("0.01");
                 VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
 
-                var nearField = root.Q<DoubleField>(OmniSettingsOverlay.RadialNearClipFieldName);
+                var nearField = root.Q<TextField>(OmniSettingsOverlay.RadialNearClipFieldName);
                 var warning = root.Q<SelectableLabel>(OmniSettingsOverlay.NearClipWarningLabelName);
 
                 Assert.That(nearField.enabledSelf, Is.True);
@@ -128,7 +131,8 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 //2の冪ちょうどのNearでは警告が出ないことのテスト
-                OmniEditorSettings.instance.RadialLogicalNearClip = 0.0078125; // 2^-7
+                OmniEditorSettings.instance.RadialLogicalNearClip =
+                    Logical("0.0078125"); // 2^-7
                 VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
 
                 var warning = root.Q<SelectableLabel>(OmniSettingsOverlay.NearClipWarningLabelName);
@@ -142,20 +146,20 @@ namespace Omni.Editor.Manager.Tests
                 {
                     Camera camera = cameraObject.AddComponent<Camera>();
                     RadialCamera driver = cameraObject.AddComponent<RadialCamera>();
-                    driver.nearClip = 0.5;
-                    driver.farClip = 999.0;
+                    driver.nearClip = Logical("0.5");
+                    driver.farClip = Logical("999");
 
                     OmniViewState state = OmniViewStateRegistry.GetOrCreate(m_SceneView);
                     state.UseGameCameraAsWarpCenter = true;
                     state.WarpCameraOverride = camera;
 
                     VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
-                    var nearField = root.Q<DoubleField>(OmniSettingsOverlay.RadialNearClipFieldName);
-                    var farField = root.Q<DoubleField>(OmniSettingsOverlay.RadialFarClipFieldName);
+                    var nearField = root.Q<TextField>(OmniSettingsOverlay.RadialNearClipFieldName);
+                    var farField = root.Q<TextField>(OmniSettingsOverlay.RadialFarClipFieldName);
 
                     Assert.That(nearField.enabledSelf, Is.False);
-                    Assert.That(nearField.value, Is.EqualTo(0.5).Within(1e-9));
-                    Assert.That(farField.value, Is.EqualTo(999.0).Within(1e-9));
+                    Assert.That(nearField.value, Is.EqualTo("0.5"));
+                    Assert.That(farField.value, Is.EqualTo("999"));
                 }
                 finally
                 {
@@ -203,6 +207,14 @@ namespace Omni.Editor.Manager.Tests
                 controller.SetGridXAxisStrength(originalStrength);
                 controller.Dispose();
             }
+        }
+
+        private static LogicalScalar Logical(string text)
+        {
+            Assert.That(
+                LogicalScalar.TryParse(text, out LogicalScalar value),
+                Is.True);
+            return value;
         }
     }
 }

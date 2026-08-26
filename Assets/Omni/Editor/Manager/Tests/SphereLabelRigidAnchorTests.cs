@@ -5,7 +5,6 @@ using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using TMPro;
-using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
 
@@ -34,6 +33,12 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Omni/Runtime/Sharders/RadialTMPSDF_LiberationSans.mat";
         private const string InjectPath = "Assets/Omni/Runtime/Sharders/RadialInject.hlsl";
         private const string TmpSdfPath = "Assets/Omni/Runtime/Sharders/RadialTMPSDF.shader";
+        private const string LegacyRigidAnchorPositionProperty =
+            "_RadialGlobal_Rigid" + "AnchorWS";
+        private const string LegacyRigidAnchorScaleProperty =
+            "_RadialGlobal_Rigid" + "AnchorLog2Scale";
+        private const string LegacyCpuAnchorRestoreMethod =
+            "TryRestoreLogical" + "Vector";
 
         private GameObject m_Root;
         private GameObject m_CameraObject;
@@ -104,69 +109,51 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void WriteRigidAnchorParameters()
+        public void WritesRigidAnchorPacket()
         {
-            {
-                //アンカー(positionOS=0)が per-vertex ワープと同じ点になるテスト
-                MeshRenderer renderer = CreateWarpTarget(new Vector3(0f, 0f, 1000f), 100f);
-                RadialCamera driver = ApplyRigidAnchor(renderer);
+            MeshRenderer renderer = CreateWarpTarget(new Vector3(0f, 0f, 1000f), 100f);
+            ApplyRigidAnchor(renderer);
 
-                MaterialPropertyBlock block = ReadBlock(renderer);
-                Assert.That(block.GetFloat("_RadialGlobal_UseRigidAnchor"), Is.EqualTo(1f),
-                    "剛体アンカーのフラグが立っていません。");
+            MaterialPropertyBlock block = ReadBlock(renderer);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRigidAnchor"), Is.EqualTo(1f),
+                "剛体アンカーのGPUサブモードが有効になっていません。");
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(1f),
+                "剛体アンカーにはLogical RadialTransform packetが必要です。");
 
-                Vector3 relative = m_TargetObject.transform.position - driver.transform.position;
-                RadialSettings settings = RadialSettings.FromDriver(driver);
-                Assert.IsTrue(settings.TryMap(
-                    new double3(relative.x, relative.y, relative.z), out double3 mapped));
-
-                Vector3 expected = driver.transform.position +
-                    new Vector3((float)mapped.x, (float)mapped.y, (float)mapped.z);
-                AssertApproximately(EvaluateRigidAnchor(block, Vector3.zero), expected,
-                    "剛体アンカーが per-vertex ワープの写像点と一致していません。");
-            }
-            {
-                //圧縮が実際に効いていること(テスト前提)のテスト
-                MaterialPropertyBlock block = ReadBlock(m_TargetObject.GetComponent<MeshRenderer>());
-                float log2Scale = block.GetFloat("_RadialGlobal_RigidAnchorLog2Scale");
-                Assert.Less(log2Scale, -1f,
-                    "この距離で圧縮が効いていません。テストの前提が崩れています。");
-            }
+            Vector4 relative = block.GetVector("_RadialGlobal_RadialTransformRelative");
+            Vector4 exponents = block.GetVector("_RadialGlobal_RadialTransformExponents");
+            Assert.That(float.IsFinite(relative.x) && float.IsFinite(relative.y) &&
+                float.IsFinite(relative.z) && float.IsFinite(exponents.x) &&
+                float.IsFinite(exponents.y), Is.True,
+                "剛体アンカー用の相対mantissa/exponent packetが有限ではありません。");
+            Assert.That(block.HasVector(LegacyRigidAnchorPositionProperty), Is.False,
+                "CPUが絶対anchor座標をMPBへ書き戻してはいけません。");
+            Assert.That(block.HasFloat(LegacyRigidAnchorScaleProperty), Is.False,
+                "CPUが局所倍率をMPBへ先計算してはいけません。");
         }
 
         [Test]
-        public void RigidAnchorIsRigid()
+        public void RigidAnchor_UsesGpuRelativeCenterAndTangentialScale()
         {
-            //局所オフセット±dがアンカー対称になるテスト。per-vertexワープは対数が凹関数なので
-            //非対称になり、それを下で明示的に確認することでこのテストが空振りしないようにする。
-            MeshRenderer renderer = CreateWarpTarget(new Vector3(0f, 0f, 1000f), 100f);
-            RadialCamera driver = ApplyRigidAnchor(renderer);
+            string inject = ReadProjectFile(InjectPath);
+            StringAssert.Contains("ScaleSpaceRadialRigidObjectMappedRelative", inject,
+                "剛体アンカーのcamera-relative GPU経路がありません。");
+            StringAssert.Contains("RadialSampleRelativeExponent(", inject,
+                "中心のRadial写像をGPUで評価する入口がありません。");
+            StringAssert.Contains("center.log2TangentialScale", inject,
+                "剛体アンカーの局所倍率がGPU中心の接線倍率から導かれていません。");
+            StringAssert.DoesNotContain(LegacyRigidAnchorPositionProperty, inject,
+                "絶対anchor座標をGPU契約へ戻してはいけません。");
+            StringAssert.DoesNotContain(LegacyRigidAnchorScaleProperty, inject,
+                "CPU供給の局所倍率をGPU契約へ戻してはいけません。");
 
-            MaterialPropertyBlock block = ReadBlock(renderer);
-            var offsetOS = new Vector3(0f, 0f, 0.5f);
-            Vector3 anchor = EvaluateRigidAnchor(block, Vector3.zero);
-            Vector3 plus = EvaluateRigidAnchor(block, offsetOS);
-            Vector3 minus = EvaluateRigidAnchor(block, -offsetOS);
-
-            AssertApproximately((plus + minus) * 0.5f, anchor,
-                "剛体アンカーが対称になっていません。局所形状が非線形に歪んでいます。");
-
-            {
-                //前提確認: 同じ2点を per-vertex ワープすると非対称になる
-                Vector3 relative = m_TargetObject.transform.position - driver.transform.position;
-                Vector3 offsetWS = m_TargetObject.transform.TransformVector(offsetOS);
-                RadialSettings settings = RadialSettings.FromDriver(driver);
-                Assert.IsTrue(TryMapVector(settings, relative + offsetWS, out Vector3 vertexPlus));
-                Assert.IsTrue(TryMapVector(settings, relative - offsetWS, out Vector3 vertexMinus));
-                Assert.IsTrue(TryMapVector(settings, relative, out Vector3 vertexCenter));
-
-                float asymmetry = Vector3.Distance((vertexPlus + vertexMinus) * 0.5f, vertexCenter);
-                Assert.Greater(asymmetry, 1.0e-4f,
-                    "per-vertexワープが対称になっています。この距離では剛体化の効果が測れず、" +
-                    "上のアサートが常に通ってしまいます。");
-            }
+            string renderSystem = ReadProjectFile(
+                "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs");
+            StringAssert.DoesNotContain(LegacyCpuAnchorRestoreMethod, renderSystem,
+                "C#が剛体anchorのLogical座標を絶対floatへ復元してはいけません。");
+            StringAssert.DoesNotContain("TryProject(", renderSystem,
+                "C#が剛体anchorのRadial写像を先計算してはいけません。");
         }
-
         [Test]
         public void ClearRadialTransformParameters()
         {
@@ -190,6 +177,11 @@ namespace Omni.Editor.Manager.Tests
             //回帰対象のバグ: ラベルをワープ対象から除外すると、剛体パラメータを書く経路自体が
             //走らず、ラベルだけ実座標に取り残されて球の裏に隠れる。
             (Transform sphere, MeshRenderer labelRenderer) = CreateLabeledSphere();
+
+            Assert.That(
+                labelRenderer.gameObject.hideFlags & HideFlags.DontSaveInEditor,
+                Is.EqualTo(HideFlags.DontSaveInEditor),
+                "再生成可能な実ラベルがDontSaveInEditorである前提が崩れています。");
 
             RadialGlobalRenderSystem.MarkDirty();
             RadialGlobalRenderSystem.EnsureTargetsCollected();
@@ -221,41 +213,30 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void RadialInject_RigidAnchorBranchPrecedesRadialTransform()
+        public void RadialInject_RigidAnchorStaysInCameraRelativePath()
         {
-            //剛体分岐はUseRadialTransform分岐より前に置くこと。後ろに置くと、
-            //RadialTransformが有効なとき(＝通常のカメラ相対経路)に剛体分岐へ到達しない。
             string text = ReadProjectFile(InjectPath);
-
-            int functionIndex = text.IndexOf(
-                "ScaleSpaceRadialObjectToWarpedWorld", StringComparison.Ordinal);
-            Assert.Greater(functionIndex, -1, "ScaleSpaceRadialObjectToWarpedWorldが見つかりません。");
-
-            int rigidIndex = text.IndexOf(
-                "_RadialGlobal_UseRigidAnchor > 0.5f", functionIndex, StringComparison.Ordinal);
-            int radialTransformIndex = text.IndexOf(
-                "_RadialGlobal_UseRadialTransform > 0.5f", functionIndex, StringComparison.Ordinal);
-
-            Assert.Greater(rigidIndex, -1, "剛体アンカーの分岐がありません。");
-            Assert.Greater(radialTransformIndex, -1, "RadialTransformの分岐がありません。");
-            Assert.Less(rigidIndex, radialTransformIndex,
-                "剛体アンカーの分岐がRadialTransformの分岐より後ろにあります。");
+            StringAssert.Contains("ScaleSpaceRadialObjectToCameraRelative", text,
+                "objectMapped-eyeMappedを使うcamera-relative出口がありません。");
+            StringAssert.Contains("ScaleSpaceRadialObjectMappedRelative(positionOS) -", text,
+                "objectとeyeの写像差分を絶対worldへ戻さずに引いていません。");
+            StringAssert.Contains("ScaleSpaceRadialRigidObjectMappedRelative(positionOS)", text,
+                "剛体アンカーが同じcamera-relative出口へ接続されていません。");
         }
-
         [Test]
         public void RadialInject_ExposesLocalScaleForSdf()
         {
-            //SDFテキストのように画面上のピクセル尺度を自前で計算するシェーダーへ、
-            //剛体アンカーが幾何へ掛けた倍率を渡す唯一の入口。
+            // SDFテキストのように画面上のピクセル尺度を自前で計算するシェーダーへ、
+            // GPUが中心の接線倍率から導いた剛体アンカー尺度を渡す唯一の入口。
             string text = ReadProjectFile(InjectPath);
 
             StringAssert.Contains("float ScaleSpaceRadialLocalScale()", text,
                 "局所倍率を返すヘルパがありません。");
-            StringAssert.Contains("exp2(clamp(_RadialGlobal_RigidAnchorLog2Scale", text,
-                "局所倍率がlog2から復元されていません。倍率そのものを渡すと巨大なView Scaleで" +
-                "Infinityになります。");
+            StringAssert.Contains("RadialDifferentialScale(center.log2TangentialScale)", text,
+                "局所倍率がGPU中心の接線log2倍率から復元されていません。");
+            StringAssert.DoesNotContain(LegacyRigidAnchorScaleProperty, text,
+                "旧CPU供給倍率を参照してはいけません。");
         }
-
         [Test]
         public void RadialTMPSDF_CompensatesSdfScaleForRigidAnchor()
         {
@@ -336,7 +317,7 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.IsTrue(LogicalRenderPose.TryResolve(sphere, out LogicalRenderPose spherePose),
                 "球本体の位置解決に失敗しました(テスト前提が崩れています)。");
-            Assert.IsTrue(spherePose.TryGetWorldPosition(out double3 sphereWorldPosition),
+            Assert.IsTrue(spherePose.TryGetWorldPosition(out LogicalPosition3 sphereWorldPosition),
                 "球本体のワールド位置取得に失敗しました(テスト前提が崩れています)。");
 
             LogicalPosition3 pivot = CreatePosition(
@@ -346,21 +327,22 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsTrue(
                 provider.TryGetLogicalRenderPose(camera, in context, out LogicalRenderPose labelPose),
                 "Scene View論理コンテキスト有効時にTryGetLogicalRenderPoseが失敗しました。");
-            Assert.IsTrue(labelPose.TryGetWorldPosition(out double3 labelWorldPosition),
+            Assert.IsTrue(labelPose.TryGetWorldPosition(out LogicalPosition3 labelWorldPosition),
                 "ラベルのワールド位置取得に失敗しました。");
-
-            double distance = math.distance(sphereWorldPosition, labelWorldPosition);
-            double diameter = sphere.lossyScale.x;
-            Assert.That(distance, Is.LessThan(diameter),
+            Assert.IsTrue(LogicalPosition3.TryDifference(
+                sphereWorldPosition, labelWorldPosition, out LogicalVector3 sphereToLabel));
+            Assert.IsTrue(LogicalVector3.TryLength(sphereToLabel, out LogicalScalar distance));
+            Assert.IsTrue(LogicalScalar.TryFromFloat(sphere.lossyScale.x, out LogicalScalar diameter));
+            Assert.IsTrue(distance < diameter,
                 $"ラベルが球本体から{distance}m離れています(球の直径{diameter}m以内であるべき)。" +
                 $"sphere={sphereWorldPosition} label={labelWorldPosition}");
         }
 
-        private static LogicalPosition3 CreatePosition(double x, double y, double z)
+        private static LogicalPosition3 CreatePosition(float x, float y, float z)
         {
-            Assert.That(LogicalScalar.TryFromDouble(x, out LogicalScalar sx), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(y, out LogicalScalar sy), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(z, out LogicalScalar sz), Is.True);
+            Assert.That(LogicalScalar.TryFromFloat(x, out LogicalScalar sx), Is.True);
+            Assert.That(LogicalScalar.TryFromFloat(y, out LogicalScalar sy), Is.True);
+            Assert.That(LogicalScalar.TryFromFloat(z, out LogicalScalar sz), Is.True);
             return new LogicalPosition3(new LogicalVector3(sx, sy, sz));
         }
 
@@ -402,10 +384,12 @@ namespace Omni.Editor.Manager.Tests
                 // カメラのUnity Transform.positionは、float表現可能な1e11の最近似値そのものにする
                 // (演算による丸めを避けるため)。球側の論理距離はそこから正確に+10した値。
                 float hugeFloat = 1.0e11f;
-                double sphereLogicalZ = (double)hugeFloat + 10.0;
-                Assert.IsTrue(LogicalScalar.TryFromDouble(sphereLogicalZ, out LogicalScalar hugeDistance));
+                Assert.IsTrue(LogicalScalar.TryFromFloat(hugeFloat, out LogicalScalar cameraLogicalZ));
+                Assert.IsTrue(LogicalScalar.TryFromFloat(10f, out LogicalScalar intendedOffset));
+                Assert.IsTrue(LogicalScalar.TryAdd(
+                    cameraLogicalZ, intendedOffset, out LogicalScalar hugeDistance));
 
-                logical.ExactLocalPosition = new LogicalVector3(
+                logical.LocalPosition = new LogicalVector3(
                     LogicalScalar.Zero, LogicalScalar.Zero, hugeDistance);
                 logical.SyncUnityTransform();
 
@@ -416,13 +400,15 @@ namespace Omni.Editor.Manager.Tests
                 Assert.IsTrue(result.PrecisionGuaranteed);
 
                 Vector3 relative = DecodeRelativePosition(result);
-                double expectedRelativeZ = sphereLogicalZ - (double)hugeFloat; // 理論値、10に極めて近い
+                Assert.IsTrue(LogicalScalar.TrySubtract(
+                    hugeDistance, cameraLogicalZ, out LogicalScalar expectedRelativeZ));
+                Assert.IsTrue(expectedRelativeZ.TryToFloat(out float expectedRelativeZFloat));
 
-                Assert.That(relative.z, Is.EqualTo(expectedRelativeZ).Within(1e-3),
+                Assert.That(relative.z, Is.EqualTo(expectedRelativeZFloat).Within(1e-3f),
                     "LogicalTransform経由の相対位置が理論値から外れています。");
 
                 float naiveZ = sphereRootGo.transform.position.z - cameraGo.transform.position.z;
-                Assert.That(Math.Abs(naiveZ - expectedRelativeZ), Is.GreaterThan(1.0),
+                Assert.That(Mathf.Abs(naiveZ - expectedRelativeZFloat), Is.GreaterThan(1f),
                     "この回帰テストの前提(ナイーブなfloat減算が不正確であること)が崩れています。");
             }
             finally
@@ -430,48 +416,6 @@ namespace Omni.Editor.Manager.Tests
                 UnityEngine.Object.DestroyImmediate(cameraGo);
                 UnityEngine.Object.DestroyImmediate(sphereRootGo);
             }
-        }
-
-        /// <summary>
-        /// RadialInject.hlsl の剛体アンカー分岐と同じ式をCPUで評価します。
-        /// シェーダーをEditModeテストから走らせられないため、MPBへ実際に書かれた値を使って
-        /// 式そのものを二重に持ちます。式を変えるときは両方を揃えてください。
-        /// </summary>
-        private static Vector3 EvaluateRigidAnchor(MaterialPropertyBlock block, Vector3 positionOS)
-        {
-            Vector4 row0 = block.GetVector("_RadialGlobal_RadialTransformBasisRow0");
-            Vector4 row1 = block.GetVector("_RadialGlobal_RadialTransformBasisRow1");
-            Vector4 row2 = block.GetVector("_RadialGlobal_RadialTransformBasisRow2");
-            var mantissa = new Vector3(
-                Vector3.Dot(new Vector3(row0.x, row0.y, row0.z), positionOS),
-                Vector3.Dot(new Vector3(row1.x, row1.y, row1.z), positionOS),
-                Vector3.Dot(new Vector3(row2.x, row2.y, row2.z), positionOS));
-
-            float basisExponent = block.GetVector("_RadialGlobal_RadialTransformExponents").y;
-            float log2Scale = block.GetFloat("_RadialGlobal_RigidAnchorLog2Scale");
-            float exponent = Mathf.Clamp(basisExponent + log2Scale, -126f, 126f);
-
-            Vector4 anchor = block.GetVector("_RadialGlobal_RigidAnchorWS");
-            return new Vector3(anchor.x, anchor.y, anchor.z) + mantissa * Mathf.Pow(2f, exponent);
-        }
-
-        private static bool TryMapVector(in RadialSettings settings, Vector3 relative, out Vector3 mapped)
-        {
-            mapped = Vector3.zero;
-            if (!settings.TryMap(new double3(relative.x, relative.y, relative.z), out double3 value))
-            {
-                return false;
-            }
-
-            mapped = new Vector3((float)value.x, (float)value.y, (float)value.z);
-            return true;
-        }
-
-        private static void AssertApproximately(Vector3 actual, Vector3 expected, string message)
-        {
-            float tolerance = Mathf.Max(expected.magnitude * 1e-4f, 1e-4f);
-            Assert.That(Vector3.Distance(actual, expected), Is.LessThan(tolerance),
-                $"{message} actual={actual} expected={expected}");
         }
 
         /// <summary>ワープ対象になる MeshRenderer を1つ作ります。</summary>
@@ -528,9 +472,9 @@ namespace Omni.Editor.Manager.Tests
         private static Vector3 DecodeRelativePosition(Omni.RadialTransform result)
         {
             Vector3 mantissa = result.RelativePositionMantissa;
-            double scale = Math.Pow(2.0, result.RelativePositionExponent);
+            float scale = Mathf.Pow(2f, result.RelativePositionExponent);
             return new Vector3(
-                (float)(mantissa.x * scale), (float)(mantissa.y * scale), (float)(mantissa.z * scale));
+                mantissa.x * scale, mantissa.y * scale, mantissa.z * scale);
         }
 
         private (Transform sphere, MeshRenderer labelRenderer) CreateLabeledSphere()
@@ -559,9 +503,9 @@ namespace Omni.Editor.Manager.Tests
             // Scale.unity(1_Origin+Logical+Radial:Black:Camera配下)と同じ初期直径1・倍率2に揃える。
             // Generator既定値(直径2^-10始まり)のままだと、countを揃えても実際のシーンと
             // 同じ直径域を再現できない。
-            Assert.That(LogicalScalar.TryParseExact("1", out LogicalScalar initialDiameter), Is.True);
-            Assert.That(LogicalScalar.TryParseExact("1", out LogicalScalar initialDistance), Is.True);
-            Assert.That(LogicalScalar.TryParseExact("2", out LogicalScalar growthRatio), Is.True);
+            Assert.That(LogicalScalar.TryParse("1", out LogicalScalar initialDiameter), Is.True);
+            Assert.That(LogicalScalar.TryParse("1", out LogicalScalar initialDistance), Is.True);
+            Assert.That(LogicalScalar.TryParse("2", out LogicalScalar growthRatio), Is.True);
             SetField(generator, "InitialDiameter", (LogicalScalarField)initialDiameter);
             SetField(generator, "InitialDistance", (LogicalScalarField)initialDistance);
             SetField(generator, "GrowthRatio", (LogicalScalarField)growthRatio);

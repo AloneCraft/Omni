@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
-using Unity.Mathematics;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -43,7 +42,7 @@ namespace Omni.Editor.Manager.Tests
                 in pose,new Bounds(Vector3.zero,Vector3.one*2.0f));
 
             Assert.That(result.IsSafe,Is.True,result.Reason);
-            Assert.That(result.Maximum.x,Is.EqualTo(9999.0).Within(1.0e-6));
+            Assert.That(result.Maximum.x,Is.EqualTo(9999.0f).Within(1.0e-6f));
             Assert.That(target.GetComponent<LogicalTransform>(),Is.Null);
         }
 
@@ -75,7 +74,16 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(result.IsSafe,Is.False,
                 "回転した非一様Scaleの全AABBが安全域外へ出ることを見落としています。");
-            Assert.That(result.Maximum.x,Is.GreaterThan(LogicalPhysicalSafety.Limit));
+            Assert.That(
+                result.LogicalBounds.TryGetMaximum(
+                    out LogicalPosition3 maximum),
+                Is.True);
+            Assert.That(
+                LogicalScalar.TryFromFloat(
+                    LogicalPhysicalSafety.Limit,
+                    out LogicalScalar limit),
+                Is.True);
+            Assert.That(maximum.Value.X,Is.GreaterThan(limit));
         }
 
         [Test]
@@ -94,16 +102,16 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void LogicalTransform_HugePosition_KeepsExactPoseAndUsesProxyPath()
+        public void LogicalTransform_HugePosition_KeepsLogicalPoseAndUsesProxyPath()
         {
             GameObject target=this.CreateTransformOnly("Safety logical huge");
             LogicalTransform logical=target.AddComponent<LogicalTransform>();
-            Assert.That(LogicalScalar.TryParseExact(
+            Assert.That(LogicalScalar.TryParse(
                 "950737950171172051122527404033.5",out LogicalScalar huge),Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(2.0,out LogicalScalar two),Is.True);
-            logical.ExactLocalPosition=new LogicalVector3(
+            Assert.That(LogicalScalar.TryFromFloat(2.0f,out LogicalScalar two),Is.True);
+            logical.LocalPosition=new LogicalVector3(
                 huge,LogicalScalar.Zero,LogicalScalar.Zero);
-            logical.ExactLocalScale=new LogicalVector3(
+            logical.LocalScale=new LogicalVector3(
                 two,two,two);
 
             Assert.That(LogicalRenderPose.TryResolve(target.transform,out LogicalRenderPose pose),Is.True);
@@ -112,7 +120,7 @@ namespace Omni.Editor.Manager.Tests
                 in pose,new Bounds(Vector3.zero,Vector3.one));
 
             Assert.That(result.IsSafe,Is.False);
-            Assert.That(math.all(math.isfinite(result.Minimum)),Is.True);
+            Assert.That(result.LogicalBounds.Center.Value.X,Is.EqualTo(huge));
             Assert.That(float.IsFinite(target.transform.position.x),Is.True,
                 "巨大論理値をUnity Transformへ書き込んではいけません。");
         }
@@ -127,10 +135,10 @@ namespace Omni.Editor.Manager.Tests
             // まま素の経路で描かれます（実機で「原点付近の極小球」として観測）。
             GameObject target=this.CreateTransformOnly("Safety degenerate basis");
             LogicalTransform logical=target.AddComponent<LogicalTransform>();
-            Assert.That(LogicalScalar.TryFromDouble(12287.5,out LogicalScalar farAway),Is.True);
-            logical.ExactLocalPosition=new LogicalVector3(
+            Assert.That(LogicalScalar.TryFromFloat(12287.5f,out LogicalScalar farAway),Is.True);
+            logical.LocalPosition=new LogicalVector3(
                 LogicalScalar.Zero,LogicalScalar.Zero,farAway);
-            logical.ExactLocalScale=new LogicalVector3(
+            logical.LocalScale=new LogicalVector3(
                 LogicalScalar.Zero,LogicalScalar.Zero,LogicalScalar.Zero);
 
             Assert.That(LogicalRenderPose.TryResolve(target.transform,out LogicalRenderPose _),
@@ -145,11 +153,11 @@ namespace Omni.Editor.Manager.Tests
             // 位置は正しく残るので安全域判定も正しく働きます。
             GameObject target=this.CreateTransformOnly("Safety flattened");
             LogicalTransform logical=target.AddComponent<LogicalTransform>();
-            Assert.That(LogicalScalar.TryFromDouble(12287.5,out LogicalScalar farAway),Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(2.0,out LogicalScalar two),Is.True);
-            logical.ExactLocalPosition=new LogicalVector3(
+            Assert.That(LogicalScalar.TryFromFloat(12287.5f,out LogicalScalar farAway),Is.True);
+            Assert.That(LogicalScalar.TryFromFloat(2.0f,out LogicalScalar two),Is.True);
+            logical.LocalPosition=new LogicalVector3(
                 LogicalScalar.Zero,LogicalScalar.Zero,farAway);
-            logical.ExactLocalScale=new LogicalVector3(
+            logical.LocalScale=new LogicalVector3(
                 two,LogicalScalar.Zero,two);
 
             Assert.That(LogicalRenderPose.TryResolve(target.transform,out LogicalRenderPose pose),

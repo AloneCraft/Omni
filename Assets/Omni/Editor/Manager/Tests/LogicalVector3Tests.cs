@@ -12,24 +12,25 @@ namespace Omni.Editor.Manager.Tests
     public sealed class LogicalVector3Tests
     {
         [Test]
-        public void ToDouble3()
+        public void TryToFloat3()
         {
-            Assert.That(Vector(1.5,-2.25,3.0).ToDouble3(),Is.EqualTo(new double3(1.5,-2.25,3.0)));
+            Assert.That(Vector(1.5f,-2.25f,3f).TryToFloat3(out float3 result),Is.True);
+            Assert.That(result,Is.EqualTo(new float3(1.5f,-2.25f,3f)));
         }
 
         [Test]
-        public void TryFromDouble3()
+        public void TryFromFloat3()
         {
             {
                 //有限値は往復する
-                Assert.That(LogicalVector3.TryFromDouble3(
-                    new double3(1.5,-2.25,3.0),out LogicalVector3 result),Is.True);
-                Assert.That(result,Is.EqualTo(Vector(1.5,-2.25,3.0)));
+                Assert.That(LogicalVector3.TryFromFloat3(
+                    new float3(1.5f,-2.25f,3f),out LogicalVector3 result),Is.True);
+                Assert.That(result,Is.EqualTo(Vector(1.5f,-2.25f,3f)));
             }
             {
                 //非有限値は失敗する
-                Assert.That(LogicalVector3.TryFromDouble3(
-                    new double3(double.NaN,0.0,0.0),out LogicalVector3 _),Is.False);
+                Assert.That(LogicalVector3.TryFromFloat3(
+                    new float3(float.NaN,0f,0f),out LogicalVector3 _),Is.False);
             }
         }
 
@@ -44,14 +45,14 @@ namespace Omni.Editor.Manager.Tests
             {
                 //同じ単位ベクトル同士の内積は1
                 Assert.That(LogicalVector3.TryDot(UnitX(),UnitX(),out LogicalScalar result),Is.True);
-                Assert.That(LogicalScalar.TryFromDouble(1.0,out LogicalScalar one),Is.True);
+                Assert.That(LogicalScalar.TryFromFloat(1f,out LogicalScalar one),Is.True);
                 Assert.That(result,Is.EqualTo(one));
             }
             {
                 //成分ごとの積の和になっていることを確認する：(2,3,4)・(5,6,7)=2*5+3*6+4*7=56
                 Assert.That(LogicalVector3.TryDot(
-                    Vector(2.0,3.0,4.0),Vector(5.0,6.0,7.0),out LogicalScalar result),Is.True);
-                Assert.That(LogicalScalar.TryFromDouble(56.0,out LogicalScalar expected),Is.True);
+                    Vector(2f,3f,4f),Vector(5f,6f,7f),out LogicalScalar result),Is.True);
+                Assert.That(LogicalScalar.TryFromFloat(56f,out LogicalScalar expected),Is.True);
                 Assert.That(result,Is.EqualTo(expected));
             }
         }
@@ -73,7 +74,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //自身との外積はゼロベクトル
                 Assert.That(LogicalVector3.TryCross(
-                    Vector(2.0,3.0,4.0),Vector(2.0,3.0,4.0),out LogicalVector3 result),Is.True);
+                    Vector(2f,3f,4f),Vector(2f,3f,4f),out LogicalVector3 result),Is.True);
                 Assert.That(result,Is.EqualTo(LogicalVector3.Zero));
             }
         }
@@ -82,9 +83,9 @@ namespace Omni.Editor.Manager.Tests
         public void TrySqrLength()
         {
             //TryDot(value,value)と同じ値になる
-            Assert.That(LogicalVector3.TrySqrLength(Vector(2.0,3.0,4.0),out LogicalScalar result),Is.True);
+            Assert.That(LogicalVector3.TrySqrLength(Vector(2f,3f,4f),out LogicalScalar result),Is.True);
             Assert.That(LogicalVector3.TryDot(
-                Vector(2.0,3.0,4.0),Vector(2.0,3.0,4.0),out LogicalScalar expected),Is.True);
+                Vector(2f,3f,4f),Vector(2f,3f,4f),out LogicalScalar expected),Is.True);
             Assert.That(result,Is.EqualTo(expected));
         }
 
@@ -93,8 +94,8 @@ namespace Omni.Editor.Manager.Tests
         {
             {
                 //長さの2乗が4の冪（16）なので厳密に4へ戻る
-                Assert.That(LogicalVector3.TryLength(Vector(0.0,0.0,4.0),out LogicalScalar result),Is.True);
-                Assert.That(LogicalScalar.TryFromDouble(4.0,out LogicalScalar expected),Is.True);
+                Assert.That(LogicalVector3.TryLength(Vector(0f,0f,4f),out LogicalScalar result),Is.True);
+                Assert.That(LogicalScalar.TryFromFloat(4f,out LogicalScalar expected),Is.True);
                 Assert.That(result,Is.EqualTo(expected));
             }
             {
@@ -104,12 +105,11 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 //完全平方数でない場合は、二乗すると量子数個以内で元の値へ戻る
-                Assert.That(LogicalVector3.TryLength(Vector(1.0,1.0,1.0),out LogicalScalar length),Is.True);
+                Assert.That(LogicalVector3.TryLength(Vector(1f,1f,1f),out LogicalScalar length),Is.True);
                 Assert.That(LogicalScalar.TryMultiply(length,length,out LogicalScalar squared),Is.True);
-                Assert.That(LogicalScalar.TryFromDouble(3.0,out LogicalScalar three),Is.True);
+                Assert.That(LogicalScalar.TryFromFloat(3f,out LogicalScalar three),Is.True);
                 Assert.That(LogicalScalar.TrySubtract(squared,three,out LogicalScalar diff),Is.True);
-                LogicalScalar oneQuantum=new LogicalScalar(LogicalIntRaw.One);
-                Assert.That(System.Math.Abs(diff.ToDouble()),Is.LessThan(oneQuantum.ToDouble()*4.0));
+                AssertMagnitudeLessThanPowerOfTwoQuanta(diff,2);
             }
         }
 
@@ -118,7 +118,7 @@ namespace Omni.Editor.Manager.Tests
         {
             {
                 //軸に沿ったベクトルは厳密に単位ベクトルへ戻る
-                Assert.That(LogicalVector3.TryNormalize(Vector(0.0,0.0,4.0),out LogicalVector3 result),Is.True);
+                Assert.That(LogicalVector3.TryNormalize(Vector(0f,0f,4f),out LogicalVector3 result),Is.True);
                 Assert.That(result,Is.EqualTo(UnitZ()));
             }
             {
@@ -127,30 +127,44 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 //一般のベクトルは、正規化後の長さの2乗が1に量子数個以内で一致する
-                Assert.That(LogicalVector3.TryNormalize(Vector(2.0,3.0,4.0),out LogicalVector3 normalized),Is.True);
+                Assert.That(LogicalVector3.TryNormalize(Vector(2f,3f,4f),out LogicalVector3 normalized),Is.True);
                 Assert.That(LogicalVector3.TrySqrLength(normalized,out LogicalScalar sqrLength),Is.True);
                 Assert.That(LogicalScalar.TrySubtract(sqrLength,LogicalScalar.One,out LogicalScalar diff),Is.True);
-                LogicalScalar oneQuantum=new LogicalScalar(LogicalIntRaw.One);
-                Assert.That(System.Math.Abs(diff.ToDouble()),Is.LessThan(oneQuantum.ToDouble()*16.0));
+                AssertMagnitudeLessThanPowerOfTwoQuanta(diff,4);
             }
         }
 
         [Test]
-        public void ToExactString()
+        public void ToString()
         {
-            Assert.That(Vector(1.5,-2.0,0.0).ToExactString(),Is.EqualTo("(1.5, -2, 0)"));
+            Assert.That(Vector(1.5f,-2f,0f).ToString(),Is.EqualTo("(1.5, -2, 0)"));
         }
 
-        private static LogicalVector3 UnitX()=>Vector(1.0,0.0,0.0);
-        private static LogicalVector3 UnitY()=>Vector(0.0,1.0,0.0);
-        private static LogicalVector3 UnitZ()=>Vector(0.0,0.0,1.0);
+        private static LogicalVector3 UnitX()=>Vector(1f,0f,0f);
+        private static LogicalVector3 UnitY()=>Vector(0f,1f,0f);
+        private static LogicalVector3 UnitZ()=>Vector(0f,0f,1f);
 
-        private static LogicalVector3 Vector(double x,double y,double z)
+        private static LogicalVector3 Vector(float x,float y,float z)
         {
-            Assert.That(LogicalScalar.TryFromDouble(x,out LogicalScalar sx),Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(y,out LogicalScalar sy),Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(z,out LogicalScalar sz),Is.True);
+            Assert.That(LogicalScalar.TryFromFloat(x,out LogicalScalar sx),Is.True);
+            Assert.That(LogicalScalar.TryFromFloat(y,out LogicalScalar sy),Is.True);
+            Assert.That(LogicalScalar.TryFromFloat(z,out LogicalScalar sz),Is.True);
             return new LogicalVector3(sx,sy,sz);
+        }
+
+        private static void AssertMagnitudeLessThanPowerOfTwoQuanta(
+            LogicalScalar value,int exponent)
+        {
+            LogicalScalar magnitude=value;
+            if(value.IsNegative)
+            {
+                Assert.That(LogicalScalar.TryNegate(value,out magnitude),Is.True);
+            }
+
+            LogicalScalar oneQuantum=new LogicalScalar(LogicalIntRaw.One);
+            Assert.That(LogicalScalar.TryScaleByPowerOfTwo(
+                oneQuantum,exponent,out LogicalScalar tolerance),Is.True);
+            Assert.That(magnitude,Is.LessThan(tolerance));
         }
     }
 }

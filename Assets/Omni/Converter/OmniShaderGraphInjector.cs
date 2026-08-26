@@ -1,0 +1,714 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEngine;
+using System.Text.RegularExpressions;
+
+namespace Omni.Converter
+{
+    /// <summary>
+    /// .shadergraph ファイルに <c>RadialKeepObjectPosition</c> Custom Function Node と
+    /// camera-relative <c>_RadialGlobal_*</c> schemaを所有範囲内で自動注入・更新します。
+    /// VertexDescription はObject座標を保持したままにし、Absolute World → Object の
+    /// float round-trip をGraph経路へ作りません。
+    /// </summary>
+    public static class OmniShaderGraphInjector
+    {
+        private const string WARP_NODE_GUID = "6e2e3a1bc1263e542af0686d40fdbe2e";
+        private const string FUNCTION_NAME = "RadialKeepObjectPosition";
+        private const string LEGACY_FUNCTION_NAME = "RadialWarpToObject";
+
+        private sealed class PropertyDefinition
+        {
+            internal readonly string Name;
+            internal readonly string ReferenceName;
+            internal readonly bool IsVector;
+            internal readonly string DefaultValue;
+
+            internal PropertyDefinition(string name, string referenceName, bool isVector, string defaultValue)
+            {
+                Name = name;
+                ReferenceName = referenceName;
+                IsVector = isVector;
+                DefaultValue = defaultValue;
+            }
+        }
+
+        // ここが ShaderGraph Blackboard の正本です。CFNに未接続のper-object packetも
+        // HLSL hook が直接読むため、property declaration 自体を必ず生成します。
+        private static readonly PropertyDefinition[] CURRENT_PROPERTIES =
+        {
+            new PropertyDefinition("RadialGlobal_EyeRelative", "_RadialGlobal_EyeRelative", true, "{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_EyeRelativeExponent", "_RadialGlobal_EyeRelativeExponent", false, "0.0"),
+            new PropertyDefinition("RadialGlobal_ViewRow0", "_RadialGlobal_ViewRow0", true, "{\"x\":1.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_ViewRow1", "_RadialGlobal_ViewRow1", true, "{\"x\":0.0,\"y\":1.0,\"z\":0.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_ViewRow2", "_RadialGlobal_ViewRow2", true, "{\"x\":0.0,\"y\":0.0,\"z\":-1.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_RadialScale", "_RadialGlobal_RadialScale", false, "1.0"),
+            new PropertyDefinition("RadialGlobal_Mode", "_RadialGlobal_Mode", false, "2.0"),
+            new PropertyDefinition("RadialGlobal_LinearRadius", "_RadialGlobal_LinearRadius", false, "10.0"),
+            new PropertyDefinition("RadialGlobal_Log2ViewScale", "_RadialGlobal_Log2ViewScale", false, "0.0"),
+            new PropertyDefinition("RadialGlobal_UseRadialTransform", "_RadialGlobal_UseRadialTransform", false, "0.0"),
+            new PropertyDefinition("RadialGlobal_RadialTransformRelative", "_RadialGlobal_RadialTransformRelative", true, "{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_RadialTransformExponents", "_RadialGlobal_RadialTransformExponents", true, "{\"x\":0.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_RadialTransformBasisRow0", "_RadialGlobal_RadialTransformBasisRow0", true, "{\"x\":1.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_RadialTransformBasisRow1", "_RadialGlobal_RadialTransformBasisRow1", true, "{\"x\":0.0,\"y\":1.0,\"z\":0.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_RadialTransformBasisRow2", "_RadialGlobal_RadialTransformBasisRow2", true, "{\"x\":0.0,\"y\":0.0,\"z\":1.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_RadialTransformNormalRow0", "_RadialGlobal_RadialTransformNormalRow0", true, "{\"x\":1.0,\"y\":0.0,\"z\":0.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_RadialTransformNormalRow1", "_RadialGlobal_RadialTransformNormalRow1", true, "{\"x\":0.0,\"y\":1.0,\"z\":0.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_RadialTransformNormalRow2", "_RadialGlobal_RadialTransformNormalRow2", true, "{\"x\":0.0,\"y\":0.0,\"z\":1.0,\"w\":0.0}"),
+            new PropertyDefinition("RadialGlobal_UseRigidAnchor", "_RadialGlobal_UseRigidAnchor", false, "0.0"),
+            new PropertyDefinition("RadialGlobal_LabelVisible", "_RadialGlobal_LabelVisible", false, "1.0"),
+        };
+
+        // PositionOS + 下記9入力 + Out の11スロット。絶対World座標はGraphを通しません。
+        private static readonly int[] CONNECTED_PROPERTY_INDICES = { 0, 1, 5, 6, 7, 8, 2, 3, 4 };
+        private static readonly string[] CONNECTED_INPUT_NAMES =
+        {
+            "EyeRelative", "EyeRelativeExponent", "S", "Mode", "LinearR", "Log2ViewScale", "ViewRow0", "ViewRow1", "ViewRow2"
+        };
+
+        private static readonly string[] RETIRED_PROPERTY_NAMES =
+        {
+            "_RadialGlobal_CameraPos", "_RadialGlobal_CameraPosLo", "_RadialGlobal_PrevCameraPos",
+            "_RadialGlobal_ObjectRelativeHi", "_RadialGlobal_ObjectRelativeLo", "_RadialGlobal_UseObjectRelative",
+            "_RadialGlobal_RigidAnchorWS", "_RadialGlobal_RigidAnchorLog2Scale", "_RadialGlobal_NearClip"
+        };
+
+        private static string NewGuid() => Guid.NewGuid().ToString("N");
+
+        private static string[] NewGuids(int count)
+        {
+            var ids = new string[count];
+            for (int i = 0; i < count; i++) ids[i] = NewGuid();
+            return ids;
+        }
+
+        /// <summary>
+        /// 変換先のShaderGraphへ現在のRadial schemaを注入します。旧schemaがあれば、
+        /// 注入器が所有するproperty/node/edgeだけを置き換えます。
+        /// </summary>
+        public static void InjectRadialWarp(string shaderGraphPath)
+        {
+            if (string.IsNullOrEmpty(shaderGraphPath)) return;
+
+            string fullPath = Path.GetFullPath(shaderGraphPath);
+            if (!File.Exists(fullPath))
+            {
+                Debug.LogWarning($"[ShaderGraphInjector] ファイルが見つかりません: {shaderGraphPath}");
+                return;
+            }
+
+            string text = File.ReadAllText(fullPath);
+            List<JsonObject> objects = ParseObjects(text);
+            if (objects.Count == 0) return;
+            if (IsCurrentSchema(objects))
+            {
+                Debug.Log($"[ShaderGraphInjector] 現行schema: {shaderGraphPath}");
+                return;
+            }
+
+            string posBlockId = FindPositionBlockId(objects);
+            if (string.IsNullOrEmpty(posBlockId))
+            {
+                Debug.LogWarning($"[ShaderGraphInjector] VertexDescription.Position ブロックなし: {shaderGraphPath}");
+                return;
+            }
+
+            string rootJson = objects[0].json;
+            bool upgrading = HasOwnedInjection(objects);
+            if (upgrading)
+            {
+                StripOwnedInjection(objects, ref rootJson);
+                if (HasPositionInputEdges(rootJson, posBlockId))
+                {
+                    Debug.LogWarning($"[ShaderGraphInjector] 所有外のPosition入力があるため更新を見送りました: {shaderGraphPath}");
+                    return;
+                }
+            }
+            else
+            {
+                // 新規注入時だけ、VertexDescription.Positionへの既存入力をCFN出力へ置換します。
+                rootJson = RemovePositionInputEdges(rootJson, posBlockId);
+            }
+
+            int posBlockSlot = FindFirstSlotNumber(objects, posBlockId);
+            var d = new Ids();
+            var newObjs = new List<string>();
+
+            for (int i = 0; i < CURRENT_PROPERTIES.Length; i++)
+            {
+                PropertyDefinition property = CURRENT_PROPERTIES[i];
+                newObjs.Add(property.IsVector
+                    ? BuildVector4Property(property, d.propertyIds[i])
+                    : BuildFloatProperty(property, d.propertyIds[i]));
+            }
+
+            for (int i = 0; i < CONNECTED_PROPERTY_INDICES.Length; i++)
+            {
+                PropertyDefinition property = CURRENT_PROPERTIES[CONNECTED_PROPERTY_INDICES[i]];
+                newObjs.Add(property.IsVector
+                    ? BuildVector3OutputSlot(d.connectedPropSlots[i])
+                    : BuildVector1OutputSlot(d.connectedPropSlots[i]));
+                newObjs.Add(BuildPropertyNode(d.connectedPropNodes[i],
+                    d.propertyIds[CONNECTED_PROPERTY_INDICES[i]], d.connectedPropSlots[i]));
+            }
+
+            string posOutSlotId = NewGuid();
+            newObjs.Add(BuildPositionOutputSlot(posOutSlotId));
+            newObjs.Add(BuildPositionNode(d.posNode, posOutSlotId));
+
+            string[] cfnSlots = NewGuids(11);
+            newObjs.Add(BuildVector3InputSlot(cfnSlots[0], 0, "PositionOS"));
+            for (int i = 0; i < CONNECTED_PROPERTY_INDICES.Length; i++)
+            {
+                PropertyDefinition property = CURRENT_PROPERTIES[CONNECTED_PROPERTY_INDICES[i]];
+                newObjs.Add(property.IsVector
+                    ? BuildVector3InputSlot(cfnSlots[i + 1], i + 1, CONNECTED_INPUT_NAMES[i])
+                    : BuildFloatInputSlot(cfnSlots[i + 1], i + 1, CONNECTED_INPUT_NAMES[i]));
+            }
+            newObjs.Add(BuildVector3OutputSlot(cfnSlots[10], 10, "Out"));
+            newObjs.Add(BuildCFNNode(d.cfnNode, cfnSlots));
+
+            var allNodeIds = new List<string>(CONNECTED_PROPERTY_INDICES.Length + 2);
+            for (int i = 0; i < d.connectedPropNodes.Length; i++) allNodeIds.Add(d.connectedPropNodes[i]);
+            allNodeIds.Add(d.posNode);
+            allNodeIds.Add(d.cfnNode);
+            rootJson = InjectIdRefs(rootJson, "\"m_Properties\"", d.propertyIds);
+            rootJson = InjectIdRefs(rootJson, "\"m_Nodes\"", allNodeIds.ToArray());
+            rootJson = InjectIdRefs(rootJson, "\"m_ChildObjectList\"", d.propertyIds);
+
+            var edges = new StringBuilder();
+            AddEdge(edges, d.posNode, 0, d.cfnNode, 0);
+            for (int i = 0; i < d.connectedPropNodes.Length; i++)
+                AddEdge(edges, d.connectedPropNodes[i], 0, d.cfnNode, i + 1);
+            AddEdge(edges, d.cfnNode, 10, posBlockId, posBlockSlot);
+            rootJson = InjectEdges(rootJson, edges.ToString());
+
+            WriteGraph(fullPath, rootJson, objects, newObjs);
+            Debug.Log($"[ShaderGraphInjector] 注入完了: {shaderGraphPath}");
+        }
+
+        // ── ID セット ─────────────────────────────────────────
+
+        private class Ids
+        {
+            public string[] propertyIds = NewGuids(CURRENT_PROPERTIES.Length);
+            public string[] connectedPropSlots = NewGuids(CONNECTED_PROPERTY_INDICES.Length);
+            public string[] connectedPropNodes = NewGuids(CONNECTED_PROPERTY_INDICES.Length);
+            public string posNode = NewGuid();
+            public string cfnNode = NewGuid();
+        }
+
+        // ── JSON パース ───────────────────────────────────────
+
+        private class JsonObject { public string json; }
+
+        private static List<JsonObject> ParseObjects(string text)
+        {
+            var result = new List<JsonObject>();
+            int i = 0;
+            while (i < text.Length)
+            {
+                while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+                if (i >= text.Length || text[i] != '{') break;
+
+                int start = i;
+                int depth = 0;
+                bool inString = false;
+                while (i < text.Length)
+                {
+                    char c = text[i];
+                    if (inString) { if (c == '\\') i++; else if (c == '"') inString = false; }
+                    else { if (c == '"') inString = true; else if (c == '{') depth++; else if (c == '}') { depth--; if (depth == 0) { i++; break; } } }
+                    i++;
+                }
+                result.Add(new JsonObject { json = text.Substring(start, i - start) });
+            }
+            return result;
+        }
+
+        // ── Position ブロック検索 ─────────────────────────────
+
+        private static string FindPositionBlockId(List<JsonObject> objects)
+        {
+            for (int i = 0; i < objects.Count; i++)
+            {
+                string json = objects[i].json;
+                if (!HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.BlockNode") ||
+                    !HasFieldValue(json, "m_SerializedDescriptor", "VertexDescription.Position"))
+                {
+                    continue;
+                }
+
+                return ReadStringField(json, "m_ObjectId");
+            }
+
+            return null;
+        }
+
+
+        // ── プロパティオブジェクト ────────────────────────────
+
+        private static string BuildFloatProperty(PropertyDefinition property, string objectId)
+        {
+            string guid = Guid.NewGuid().ToString();
+            return $"{{\"m_SGVersion\":1,\"m_Type\":\"UnityEditor.ShaderGraph.Internal.Vector1ShaderProperty\",\"m_ObjectId\":\"{objectId}\",\"m_Guid\":{{\"m_GuidSerialized\":\"{guid}\"}},\"promotedFromAssetID\":\"\",\"promotedFromCategoryName\":\"\",\"promotedOrdering\":-1,\"m_Name\":\"{property.Name}\",\"m_DefaultRefNameVersion\":1,\"m_RefNameGeneratedByDisplayName\":\"{property.Name}\",\"m_DefaultReferenceName\":\"{property.ReferenceName}\",\"m_OverrideReferenceName\":\"\",\"m_GeneratePropertyBlock\":true,\"m_UseCustomSlotLabel\":false,\"m_CustomSlotLabel\":\"\",\"m_DismissedVersion\":0,\"m_Precision\":0,\"overrideHLSLDeclaration\":false,\"hlslDeclarationOverride\":0,\"hideConnector\":false,\"m_Hidden\":false,\"m_PerRendererData\":false,\"m_customAttributes\":[],\"m_Value\":{property.DefaultValue},\"m_FloatType\":0,\"m_LiteralFloatMode\":false,\"m_RangeValues\":{{\"x\":0.0,\"y\":1.0}},\"m_SliderType\":0,\"m_SliderPower\":3.0,\"m_EnumType\":0,\"m_CSharpEnumString\":\"\",\"m_EnumNames\":[\"Default\"],\"m_EnumValues\":[0]}}";
+        }
+
+        private static string BuildVector4Property(PropertyDefinition property, string objectId)
+        {
+            string guid = Guid.NewGuid().ToString();
+            return $"{{\"m_SGVersion\":1,\"m_Type\":\"UnityEditor.ShaderGraph.Internal.Vector4ShaderProperty\",\"m_ObjectId\":\"{objectId}\",\"m_Guid\":{{\"m_GuidSerialized\":\"{guid}\"}},\"promotedFromAssetID\":\"\",\"promotedFromCategoryName\":\"\",\"promotedOrdering\":-1,\"m_Name\":\"{property.Name}\",\"m_DefaultRefNameVersion\":1,\"m_RefNameGeneratedByDisplayName\":\"{property.Name}\",\"m_DefaultReferenceName\":\"{property.ReferenceName}\",\"m_OverrideReferenceName\":\"\",\"m_GeneratePropertyBlock\":true,\"m_UseCustomSlotLabel\":false,\"m_CustomSlotLabel\":\"\",\"m_DismissedVersion\":0,\"m_Precision\":0,\"overrideHLSLDeclaration\":false,\"hlslDeclarationOverride\":0,\"hideConnector\":false,\"m_Hidden\":false,\"m_PerRendererData\":false,\"m_customAttributes\":[],\"m_Value\":{property.DefaultValue},\"m_DefaultValue\":{property.DefaultValue}}}";
+        }
+
+        // ── スロット ──────────────────────────────────────────
+
+        private static string BuildVector1OutputSlot(string id)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector1MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":0,\"m_DisplayName\":\"Out\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"Out\",\"m_StageCapability\":3,\"m_CustomBinding\":\"\",\"m_Value\":0.0,\"m_DefaultValue\":0.0,\"m_Labels\":[],\"m_LiteralMode\":false}}";
+
+        private static string BuildVector3OutputSlot(string id, int slotId = 0, string name = "Out")
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector3MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":3,\"m_CustomBinding\":\"\",\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
+
+        private static string BuildVector3InputSlot(string id, int slotId, string name)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector3MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":0,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":3,\"m_CustomBinding\":\"\",\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
+
+        private static string BuildFloatInputSlot(string id, int slotId, string name)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector1MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":0,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":3,\"m_CustomBinding\":\"\",\"m_Value\":0.0,\"m_DefaultValue\":0.0,\"m_Labels\":[],\"m_LiteralMode\":false}}";
+
+        private static string BuildPositionOutputSlot(string id)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.PositionMaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":0,\"m_DisplayName\":\"Position\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_ShaderOutputName\":\"Position\",\"m_StageCapability\":2,\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
+
+        // ── ノード ────────────────────────────────────────────
+
+        private static string BuildPropertyNode(string nodeId, string propId, string slotId)
+            => $"{{\"m_SGVersion\":1,\"m_Type\":\"UnityEditor.ShaderGraph.PropertyNode\",\"m_ObjectId\":\"{nodeId}\",\"m_Group\":{{\"m_Id\":\"\"}},\"m_Name\":\"Property\",\"m_DrawState\":{{\"m_Expanded\":true,\"m_Position\":{{\"serializedVersion\":\"2\",\"x\":-1600.0,\"y\":-600.0,\"width\":200.0,\"height\":34.0}}}},\"m_Slots\":[{{\"m_Id\":\"{slotId}\"}}],\"synonyms\":[],\"m_Precision\":0,\"m_PreviewExpanded\":true,\"m_DismissedVersion\":0,\"m_PreviewMode\":2,\"m_CustomColors\":{{\"m_SerializableColors\":[]}},\"m_Property\":{{\"m_Id\":\"{propId}\"}}}}";
+
+        private static string BuildPositionNode(string nodeId, string slotId)
+            => $"{{\"m_SGVersion\":1,\"m_Type\":\"UnityEditor.ShaderGraph.PositionNode\",\"m_ObjectId\":\"{nodeId}\",\"m_Group\":{{\"m_Id\":\"\"}},\"m_Name\":\"Position\",\"m_DrawState\":{{\"m_Expanded\":true,\"m_Position\":{{\"serializedVersion\":\"2\",\"x\":-800.0,\"y\":-200.0,\"width\":200.0,\"height\":314.0}}}},\"m_Slots\":[{{\"m_Id\":\"{slotId}\"}}],\"synonyms\":[\"location\"],\"m_Precision\":1,\"m_PreviewExpanded\":true,\"m_DismissedVersion\":0,\"m_PreviewMode\":2,\"m_CustomColors\":{{\"m_SerializableColors\":[]}},\"m_Space\":0,\"m_PositionSource\":0}}";
+
+        private static string BuildCFNNode(string nodeId, string[] slotIds)
+        {
+            string slots = string.Join(", ", System.Array.ConvertAll(slotIds, s => $"{{\"m_Id\":\"{s}\"}}"));
+            return $"{{\"m_SGVersion\":1,\"m_Type\":\"UnityEditor.ShaderGraph.CustomFunctionNode\",\"m_ObjectId\":\"{nodeId}\",\"m_Group\":{{\"m_Id\":\"\"}},\"m_Name\":\"{FUNCTION_NAME} (Custom Function)\",\"m_DrawState\":{{\"m_Expanded\":true,\"m_Position\":{{\"serializedVersion\":\"2\",\"x\":-400.0,\"y\":-200.0,\"width\":269.0,\"height\":238.0}}}},\"m_Slots\":[{slots}],\"synonyms\":[\"code\",\"HLSL\"],\"m_Precision\":1,\"m_PreviewExpanded\":false,\"m_DismissedVersion\":0,\"m_PreviewMode\":0,\"m_CustomColors\":{{\"m_SerializableColors\":[]}},\"m_SourceType\":0,\"m_FunctionName\":\"{FUNCTION_NAME}\",\"m_FunctionSource\":\"{WARP_NODE_GUID}\",\"m_FunctionSourceUsePragmas\":true,\"m_FunctionBody\":\"Enter function body here...\"}}";
+        }
+
+        // ── 配列更新 ──────────────────────────────────────────
+
+        private static string InjectIdRefs(string json, string arrayKey, string[] ids)
+        {
+            int keyIdx = json.IndexOf(arrayKey, StringComparison.Ordinal);
+            if (keyIdx < 0) return json;
+            int bracket = json.IndexOf('[', keyIdx);
+            if (bracket < 0) return json;
+
+            string after = json.Substring(bracket + 1).TrimStart();
+            bool hasExisting = after.Length > 0 && after[0] != ']';
+            var sb = new StringBuilder();
+            for (int i = 0; i < ids.Length; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append($"{{\"m_Id\":\"{ids[i]}\"}}");
+            }
+
+            if (hasExisting) sb.Append(',');
+            return json.Insert(bracket + 1, sb.ToString());
+        }
+
+
+        // ── エッジ ────────────────────────────────────────────
+
+        private static void AddEdge(StringBuilder sb, string fromNode, int fromSlot, string toNode, int toSlot)
+        {
+            if (sb.Length > 0) sb.Append(',');
+            sb.Append($"{{\"m_OutputSlot\":{{\"m_Node\":{{\"m_Id\":\"{fromNode}\"}},\"m_SlotId\":{fromSlot}}},\"m_InputSlot\":{{\"m_Node\":{{\"m_Id\":\"{toNode}\"}},\"m_SlotId\":{toSlot}}}}}");
+        }
+
+        private static string InjectEdges(string rootJson, string edgesJson)
+        {
+            int keyIdx = rootJson.IndexOf("\"m_Edges\"", StringComparison.Ordinal);
+            if (keyIdx < 0) return rootJson;
+            int bracket = rootJson.IndexOf('[', keyIdx);
+            if (bracket < 0) return rootJson;
+
+            string after = rootJson.Substring(bracket + 1).TrimStart();
+            bool hasExisting = after.Length > 0 && after[0] != ']';
+            // 既存要素の後ろへ追加する。[,{...}] になる先頭カンマは不正。
+            string insertion = hasExisting ? edgesJson + "," : edgesJson;
+            return rootJson.Insert(bracket + 1, insertion);
+        }
+
+
+
+
+        private static string InjectEdges(
+            string rootJson, string edgesJson, string positionBlockId)
+        {
+            string filteredRoot = RemovePositionInputEdges(rootJson, positionBlockId);
+            return InjectEdges(filteredRoot, edgesJson);
+        }
+
+        private static string RemovePositionInputEdges(string rootJson, string positionBlockId)
+        {
+            int keyIdx = rootJson.IndexOf("\"m_Edges\"", StringComparison.Ordinal);
+            if (keyIdx < 0) return rootJson;
+            int open = rootJson.IndexOf('[', keyIdx);
+            if (open < 0) return rootJson;
+            int close = FindMatchingArrayEnd(rootJson, open);
+            if (close < 0) return rootJson;
+
+            string arrayText = rootJson.Substring(open + 1, close - open - 1);
+            var kept = new List<string>();
+            foreach (string edge in ParseArrayObjects(arrayText))
+            {
+                if (!IsPositionInputEdge(edge, positionBlockId))
+                    kept.Add(edge);
+            }
+
+            string replacement = kept.Count == 0
+                ? string.Empty
+                : "\n" + string.Join(",\n", kept) + "\n";
+            return rootJson.Substring(0, open + 1) + replacement + rootJson.Substring(close);
+        }
+
+        private static int FindMatchingArrayEnd(string text, int open)
+        {
+            int depth = 0;
+            bool inString = false;
+            bool escaped = false;
+            for (int i = open; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (inString)
+                {
+                    if (escaped) escaped = false;
+                    else if (c == '\\') escaped = true;
+                    else if (c == '"') inString = false;
+                    continue;
+                }
+
+                if (c == '"') inString = true;
+                else if (c == '[') depth++;
+                else if (c == ']' && --depth == 0) return i;
+            }
+            return -1;
+        }
+
+        private static IEnumerable<string> ParseArrayObjects(string arrayText)
+        {
+            int start = -1;
+            int depth = 0;
+            bool inString = false;
+            bool escaped = false;
+            for (int i = 0; i < arrayText.Length; i++)
+            {
+                char c = arrayText[i];
+                if (inString)
+                {
+                    if (escaped) escaped = false;
+                    else if (c == '\\') escaped = true;
+                    else if (c == '"') inString = false;
+                    continue;
+                }
+
+                if (c == '"')
+                {
+                    inString = true;
+                    continue;
+                }
+
+                if (c == '{')
+                {
+                    if (depth == 0) start = i;
+                    depth++;
+                }
+                else if (c == '}' && depth > 0)
+                {
+                    depth--;
+                    if (depth == 0 && start >= 0)
+                    {
+                        yield return arrayText.Substring(start, i - start + 1);
+                        start = -1;
+                    }
+                }
+            }
+        }
+
+        private static bool IsPositionInputEdge(string edge, string positionBlockId)
+        {
+            string pattern = "\"m_InputSlot\"\\s*:\\s*\\{.*?\"m_Node\"\\s*:\\s*\\{\\s*\"m_Id\"\\s*:\\s*\""
+                + Regex.Escape(positionBlockId) + "\"";
+            return Regex.IsMatch(edge, pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline);
+        }
+        private static bool IsCurrentSchema(List<JsonObject> objects)
+        {
+            int currentFunctionCount = 0;
+            int legacyFunctionCount = 0;
+            var present = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 1; i < objects.Count; i++)
+            {
+                string json = objects[i].json;
+                if (IsCurrentFunction(json)) currentFunctionCount++;
+                else if (IsOwnedFunction(json)) legacyFunctionCount++;
+                string referenceName = ReadStringField(json, "m_DefaultReferenceName");
+                if (!string.IsNullOrEmpty(referenceName)) present.Add(referenceName);
+            }
+
+            if (currentFunctionCount != 1 || legacyFunctionCount != 0) return false;
+            for (int i = 0; i < CURRENT_PROPERTIES.Length; i++)
+                if (!present.Contains(CURRENT_PROPERTIES[i].ReferenceName)) return false;
+            for (int i = 0; i < RETIRED_PROPERTY_NAMES.Length; i++)
+                if (present.Contains(RETIRED_PROPERTY_NAMES[i])) return false;
+            return true;
+        }
+
+        private static bool HasOwnedInjection(List<JsonObject> objects)
+        {
+            for (int i = 1; i < objects.Count; i++)
+            {
+                string json = objects[i].json;
+                if (IsOwnedFunction(json)) return true;
+                if (IsOwnedReference(ReadStringField(json, "m_DefaultReferenceName"))) return true;
+            }
+            return false;
+        }
+
+        private static bool IsCurrentFunction(string json)
+        {
+            return HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.CustomFunctionNode") &&
+                HasFieldValue(json, "m_FunctionName", FUNCTION_NAME) &&
+                HasFieldValue(json, "m_FunctionSource", WARP_NODE_GUID);
+        }
+
+        private static bool IsOwnedFunction(string json)
+        {
+            return HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.CustomFunctionNode") &&
+                HasFieldValue(json, "m_FunctionSource", WARP_NODE_GUID) &&
+                (HasFieldValue(json, "m_FunctionName", FUNCTION_NAME) ||
+                 HasFieldValue(json, "m_FunctionName", LEGACY_FUNCTION_NAME));
+        }
+
+        private static bool IsOwnedReference(string referenceName)
+        {
+            if (string.IsNullOrEmpty(referenceName)) return false;
+            for (int i = 0; i < CURRENT_PROPERTIES.Length; i++)
+                if (string.Equals(referenceName, CURRENT_PROPERTIES[i].ReferenceName, StringComparison.Ordinal)) return true;
+            for (int i = 0; i < RETIRED_PROPERTY_NAMES.Length; i++)
+                if (string.Equals(referenceName, RETIRED_PROPERTY_NAMES[i], StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// 旧/currentの注入器が所有するproperty、PropertyNode、CFN、そこだけに使われたPositionNodeを除去します。
+        /// 名前が似ているだけのユーザーnodeは、rootのedge所有関係が確認できない限り残します。
+        /// </summary>
+        private static void StripOwnedInjection(List<JsonObject> objects, ref string rootJson)
+        {
+            var objectById = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+            var removedObjects = new HashSet<string>(StringComparer.Ordinal);
+            var removedNodes = new HashSet<string>(StringComparer.Ordinal);
+            var ownedProperties = new HashSet<string>(StringComparer.Ordinal);
+
+            for (int i = 1; i < objects.Count; i++)
+            {
+                string id = ReadStringField(objects[i].json, "m_ObjectId");
+                if (!string.IsNullOrEmpty(id)) objectById[id] = objects[i];
+                if (IsOwnedReference(ReadStringField(objects[i].json, "m_DefaultReferenceName")))
+                {
+                    ownedProperties.Add(id);
+                    removedObjects.Add(id);
+                }
+            }
+
+            for (int i = 1; i < objects.Count; i++)
+            {
+                string json = objects[i].json;
+                string id = ReadStringField(json, "m_ObjectId");
+                if (string.IsNullOrEmpty(id)) continue;
+                if (IsOwnedFunction(json))
+                {
+                    CollectNode(id, json, removedObjects, removedNodes);
+                    continue;
+                }
+
+                if (HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.PropertyNode") &&
+                    ownedProperties.Contains(ReadNestedId(json, "m_Property")))
+                {
+                    CollectNode(id, json, removedObjects, removedNodes);
+                }
+            }
+
+            // PositionOS用の自動PositionNodeだけを、全出力が削除対象CFNへ向く場合に限り除去します。
+            foreach (string edge in GetArrayObjects(rootJson, "m_Edges"))
+            {
+                string inputNode = GetEdgeNodeId(edge, "m_InputSlot");
+                if (!removedNodes.Contains(inputNode) || GetEdgeSlotId(edge, "m_InputSlot") != 0) continue;
+                string outputNode = GetEdgeNodeId(edge, "m_OutputSlot");
+                if (string.IsNullOrEmpty(outputNode) || !objectById.TryGetValue(outputNode, out JsonObject source)) continue;
+                if (!HasFieldValue(source.json, "m_Type", "UnityEditor.ShaderGraph.PositionNode")) continue;
+                if (NodeOutputsOnlyToRemovedNodes(rootJson, outputNode, removedNodes))
+                    CollectNode(outputNode, source.json, removedObjects, removedNodes);
+            }
+
+            rootJson = FilterRootArray(rootJson, "m_Properties", entry => !removedObjects.Contains(ReadStringField(entry, "m_Id")));
+            rootJson = FilterRootArray(rootJson, "m_Nodes", entry => !removedObjects.Contains(ReadStringField(entry, "m_Id")));
+            rootJson = FilterRootArray(rootJson, "m_ChildObjectList", entry => !removedObjects.Contains(ReadStringField(entry, "m_Id")));
+            rootJson = FilterRootArray(rootJson, "m_Edges", edge =>
+                !removedNodes.Contains(GetEdgeNodeId(edge, "m_OutputSlot")) &&
+                !removedNodes.Contains(GetEdgeNodeId(edge, "m_InputSlot")));
+
+            objects.RemoveAll(o =>
+            {
+                string id = ReadStringField(o.json, "m_ObjectId");
+                return !string.IsNullOrEmpty(id) && removedObjects.Contains(id);
+            });
+        }
+
+        private static void CollectNode(
+            string nodeId, string nodeJson, HashSet<string> removedObjects, HashSet<string> removedNodes)
+        {
+            removedObjects.Add(nodeId);
+            removedNodes.Add(nodeId);
+            foreach (string slot in GetArrayObjects(nodeJson, "m_Slots"))
+            {
+                string slotId = ReadStringField(slot, "m_Id");
+                if (!string.IsNullOrEmpty(slotId)) removedObjects.Add(slotId);
+            }
+        }
+
+        private static bool NodeOutputsOnlyToRemovedNodes(
+            string rootJson, string nodeId, HashSet<string> removedNodes)
+        {
+            bool hasOutput = false;
+            foreach (string edge in GetArrayObjects(rootJson, "m_Edges"))
+            {
+                if (!string.Equals(GetEdgeNodeId(edge, "m_OutputSlot"), nodeId, StringComparison.Ordinal)) continue;
+                hasOutput = true;
+                if (!removedNodes.Contains(GetEdgeNodeId(edge, "m_InputSlot"))) return false;
+            }
+            return hasOutput;
+        }
+        private static bool HasFieldValue(string json, string field, string value)
+        {
+            string pattern = "\"" + Regex.Escape(field) +
+                "\"\\s*:\\s*\"" + Regex.Escape(value) + "\"";
+            return Regex.IsMatch(json, pattern, RegexOptions.CultureInvariant);
+        }
+
+        private static string ReadStringField(string json, string field)
+        {
+            string pattern = "\"" + Regex.Escape(field) + "\"\\s*:\\s*\"([^\"]*)\"";
+            Match match = Regex.Match(json, pattern, RegexOptions.CultureInvariant);
+            return match.Success ? match.Groups[1].Value : null;
+        }
+
+        private static List<string> GetArrayObjects(string json, string arrayName)
+        {
+            int keyIndex = json.IndexOf("\"" + arrayName + "\"", StringComparison.Ordinal);
+            if (keyIndex < 0) return new List<string>();
+            int open = json.IndexOf('[', keyIndex);
+            if (open < 0) return new List<string>();
+            int close = FindMatchingArrayEnd(json, open);
+            if (close < 0) return new List<string>();
+            return new List<string>(ParseArrayObjects(json.Substring(open + 1, close - open - 1)));
+        }
+
+        private static string FilterRootArray(string rootJson, string arrayName, Func<string, bool> keep)
+        {
+            int keyIndex = rootJson.IndexOf("\"" + arrayName + "\"", StringComparison.Ordinal);
+            if (keyIndex < 0) return rootJson;
+            int open = rootJson.IndexOf('[', keyIndex);
+            if (open < 0) return rootJson;
+            int close = FindMatchingArrayEnd(rootJson, open);
+            if (close < 0) return rootJson;
+
+            var kept = new List<string>();
+            foreach (string entry in ParseArrayObjects(rootJson.Substring(open + 1, close - open - 1)))
+                if (keep(entry)) kept.Add(entry);
+            string replacement = kept.Count == 0 ? string.Empty : "\n" + string.Join(",\n", kept) + "\n";
+            return rootJson.Substring(0, open + 1) + replacement + rootJson.Substring(close);
+        }
+
+        private static bool HasPositionInputEdges(string rootJson, string positionBlockId)
+        {
+            foreach (string edge in GetArrayObjects(rootJson, "m_Edges"))
+                if (IsPositionInputEdge(edge, positionBlockId)) return true;
+            return false;
+        }
+
+        private static string GetEdgeNodeId(string edge, string edgeEndName)
+        {
+            string pattern = "\"" + Regex.Escape(edgeEndName) +
+                "\"\\s*:\\s*\\{.*?\"m_Node\"\\s*:\\s*\\{\\s*\"m_Id\"\\s*:\\s*\"([^\"]*)\"";
+            Match match = Regex.Match(edge, pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline);
+            return match.Success ? match.Groups[1].Value : null;
+        }
+
+        private static int GetEdgeSlotId(string edge, string edgeEndName)
+        {
+            string pattern = "\"" + Regex.Escape(edgeEndName) +
+                "\"\\s*:\\s*\\{.*?\"m_SlotId\"\\s*:\\s*(-?\\d+)";
+            Match match = Regex.Match(edge, pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline);
+            return match.Success && int.TryParse(match.Groups[1].Value, out int value) ? value : -1;
+        }
+
+        private static string ReadNestedId(string json, string fieldName)
+        {
+            string pattern = "\"" + Regex.Escape(fieldName) +
+                "\"\\s*:\\s*\\{\\s*\"m_Id\"\\s*:\\s*\"([^\"]*)\"";
+            Match match = Regex.Match(json, pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline);
+            return match.Success ? match.Groups[1].Value : null;
+        }
+        private static int FindFirstSlotNumber(List<JsonObject> objects, string nodeId)
+        {
+            for (int i = 0; i < objects.Count; i++)
+            {
+                string json = objects[i].json;
+                if (!HasFieldValue(json, "m_ObjectId", nodeId)) continue;
+
+                Match slotRef = Regex.Match(
+                    json,
+                    "\"m_Slots\"\\s*:\\s*\\[\\s*\\{\\s*\"m_Id\"\\s*:\\s*\"([^\"]+)\"",
+                    RegexOptions.CultureInvariant);
+                if (!slotRef.Success) return 0;
+
+                for (int j = 0; j < objects.Count; j++)
+                {
+                    string slotJson = objects[j].json;
+                    if (!HasFieldValue(slotJson, "m_ObjectId", slotRef.Groups[1].Value))
+                        continue;
+
+                    Match id = Regex.Match(
+                        slotJson,
+                        "\"m_Id\"\\s*:\\s*(-?\\d+)",
+                        RegexOptions.CultureInvariant);
+                    return id.Success && int.TryParse(id.Groups[1].Value, out int number)
+                        ? number
+                        : 0;
+                }
+
+                return 0;
+            }
+
+            return 0;
+        }
+
+        private static void WriteGraph(
+            string fullPath, string rootJson, List<JsonObject> objects, List<string> newObjects)
+        {
+            var sb = new StringBuilder();
+            sb.Append(rootJson).Append("\n\n");
+            for (int i = 1; i < objects.Count; i++)
+                sb.Append(objects[i].json).Append("\n\n");
+            if (newObjects != null)
+            {
+                for (int i = 0; i < newObjects.Count; i++)
+                    sb.Append(newObjects[i]).Append("\n\n");
+            }
+
+            File.WriteAllText(fullPath, sb.ToString(), new UTF8Encoding(false));
+        }
+
+
+    }
+}

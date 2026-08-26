@@ -6,7 +6,7 @@ namespace Omni.Core
     /// <see cref="LogicalRotationScalar"/>を4成分(X,Y,Z,W)持つ高精度Quaternionです。
     /// 乗算・正規化・Position回転はいずれもLogicalWideIntアキュムレータで全項を合成してから
     /// 一度だけ丸め、途中で個々の積を先に丸めて戻すことはしません（複数項の丸め誤差の
-    /// 蓄積を避けるため）。論理Positionの回転でも、途中でdouble/Unity Quaternion/Matrix4x4へ
+    /// 蓄積を避けるため）。論理Positionの回転でも、途中でUnity Quaternion/Matrix4x4へ
     /// 変換しません。
     /// </summary>
     public readonly struct LogicalQuaternion : IEquatable<LogicalQuaternion>
@@ -36,20 +36,40 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// doubleの4成分(X,Y,Z,W)から厳密変換を試みます。正規化はしません
+        /// IEEE 754単精度の4成分(X,Y,Z,W)から変換を試みます。正規化はしません
         /// （UnityEngine.Quaternion/Unity.Mathematics.quaternionいずれの成分を渡しても
         /// 使えるよう、この型自体はUnity側の型に依存させていません）。
         /// </summary>
-        public static bool TryFromDouble4(
-            double x, double y, double z, double w, out LogicalQuaternion result)
+        public static bool TryFromFloat4(
+            float x, float y, float z, float w, out LogicalQuaternion result)
         {
             result = Identity;
-            if (!LogicalRotationScalar.TryFromDouble(x, out LogicalRotationScalar rx)) return false;
-            if (!LogicalRotationScalar.TryFromDouble(y, out LogicalRotationScalar ry)) return false;
-            if (!LogicalRotationScalar.TryFromDouble(z, out LogicalRotationScalar rz)) return false;
-            if (!LogicalRotationScalar.TryFromDouble(w, out LogicalRotationScalar rw)) return false;
+            if (!LogicalRotationScalar.TryFromFloat(x, out LogicalRotationScalar rx) ||
+                !LogicalRotationScalar.TryFromFloat(y, out LogicalRotationScalar ry) ||
+                !LogicalRotationScalar.TryFromFloat(z, out LogicalRotationScalar rz) ||
+                !LogicalRotationScalar.TryFromFloat(w, out LogicalRotationScalar rw))
+            {
+                return false;
+            }
+
             result = new LogicalQuaternion(rx, ry, rz, rw);
             return true;
+        }
+
+        /// <summary>
+        /// Unity描画境界向けの単精度4成分への変換を試みます。
+        /// </summary>
+        public bool TryToFloat4(
+            out float x, out float y, out float z, out float w)
+        {
+            x = 0f;
+            y = 0f;
+            z = 0f;
+            w = 1f;
+            return X.TryToFloat(out x) &&
+                   Y.TryToFloat(out y) &&
+                   Z.TryToFloat(out z) &&
+                   W.TryToFloat(out w);
         }
 
         /// <summary>
@@ -157,7 +177,7 @@ namespace Omni.Core
         /// 前提です。正規化はこのメソッドの責務ではありません）。
         /// 効率化されたQuaternion回転式 t = 2*cross(q.xyz, v)、v' = v + q.w*t + cross(q.xyz, t)
         /// を使い、各項をLogicalWideIntアキュムレータで合成してから一度だけLogicalScalarへ丸めます。
-        /// 途中でdouble・Unity Quaternion・Matrix4x4への変換は一切行いません。
+        /// 途中でUnity Quaternion・Matrix4x4への変換は一切行いません。
         /// </summary>
         public static bool TryRotate(in LogicalQuaternion rotation, in LogicalVector3 vector, out LogicalVector3 result)
         {
@@ -190,6 +210,12 @@ namespace Omni.Core
 
             result = new LogicalVector3(resultX, resultY, resultZ);
             return true;
+        }
+
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            return $"({X}, {Y}, {Z}, {W})";
         }
 
         /// <inheritdoc/>

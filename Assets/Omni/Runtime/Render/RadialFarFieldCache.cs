@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Omni.Bake;
+using Omni.Core;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -13,7 +14,7 @@ namespace Omni
     /// カメラが δ 動いたときの写像距離の変化は概ね <c>S・δ/(d・ln2)</c>、角度の変化は概ね <c>δ/d</c> です。
     /// 十分遠い対象ではワープ後の描画はカメラ移動に対してほぼ不変になるため、<c>RadialBaker</c> が
     /// ベイク時に許容角度誤差εから求めた無効化半径
-    /// <c>δmax = ε・dMin</c>（<see cref="RadialFarFieldGroup.InvalidationRadius"/>）の範囲内であれば、
+    /// <c>δmax = ε・dMin</c>（<see cref="RadialFarFieldGroup.InvalidationDistance"/>）の範囲内であれば、
     /// 前回書き込んだMPB値をそのまま使い回してよいとみなします。
     /// </para>
     /// <para>
@@ -25,7 +26,7 @@ namespace Omni
     {
         private struct GroupState
         {
-            public Vector3 CachedCameraPosition;
+            public LogicalPosition3 CachedCameraPosition;
             public bool HasCachedPosition;
 
             /// <summary>
@@ -80,7 +81,10 @@ namespace Omni
         /// 変わったことを検出するために要ります。
         /// </param>
         public static bool ShouldSkipUpdate(
-            Renderer renderer, Vector3 cameraPosition, Camera camera, RadialCamera driver,
+            Renderer renderer,
+            in LogicalPosition3 cameraPosition,
+            Camera camera,
+            RadialCamera driver,
             int curveKey)
         {
             if (renderer == null)
@@ -90,13 +94,17 @@ namespace Omni
             EnsureIndex(scene);
 
             if (!s_RendererToGroup.TryGetValue(scene, out Dictionary<Renderer, int> map) ||
-                !map.TryGetValue(renderer, out int groupIndex))
+                !map.TryGetValue(renderer, out int groupIndex) ||
+                !s_GroupStates.TryGetValue(scene, out GroupState[] states) ||
+                !s_SceneGroups.TryGetValue(scene, out RadialFarFieldGroup[] groups) ||
+                groupIndex < 0 || groupIndex >= states.Length || groupIndex >= groups.Length ||
+                !groups[groupIndex].TryGetLogicalInvalidationDistance(
+                    out LogicalScalar invalidationDistance))
             {
+                // データ欠落・旧asset・距離復元失敗は更新を省略しない（fail-open）。
                 return false;
             }
 
-            GroupState[] states = s_GroupStates[scene];
-            RadialFarFieldGroup[] groups = s_SceneGroups[scene];
             GroupState state = states[groupIndex];
 
             // 「位置が δmax 以内」だけでは足りません。カメラが替わった場合
@@ -107,9 +115,17 @@ namespace Omni
                 ReferenceEquals(state.CachedDriver, driver) &&
                 state.CachedCurveKey == curveKey)
             {
-                float moved = Vector3.Distance(state.CachedCameraPosition, cameraPosition);
-                if (moved <= groups[groupIndex].InvalidationRadius)
-                    return true; // 同一カメラ・同一基準カメラ・同一カーブ・無効化半径内 → 前回のMPB値のままでよい
+                if (!LogicalPosition3.TryDifference(
+                        cameraPosition, state.CachedCameraPosition,
+                        out LogicalVector3 movement) ||
+                    !LogicalVector3.TryLength(movement, out LogicalScalar moved))
+                {
+                    // overflow等では既存値を更新せず、今フレームも次フレームも再配布する。
+                    return false;
+                }
+
+                if (moved <= invalidationDistance)
+                    return true; // 同一カメラ・同一基準カメラ・同一カーブ・Logical無効化距離内
             }
 
             states[groupIndex] = new GroupState
@@ -184,8 +200,11 @@ namespace Omni
             for (int i = 0; i < count; i++)
             {
                 int groupIndex = entries[i].FarFieldGroup;
-                if (groupIndex < 0 || groupIndex >= groups.Length)
+                if (groupIndex < 0 || groupIndex >= groups.Length ||
+                    !groups[groupIndex].TryGetLogicalInvalidationDistance(out LogicalScalar _))
+                {
                     continue;
+                }
 
                 Renderer renderer = binding.GetRenderer(i);
                 if (renderer != null)

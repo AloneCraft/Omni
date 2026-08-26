@@ -1,27 +1,22 @@
 using System;
 using System.Globalization;
+using System.Text;
+using Omni.Core;
 
 namespace Omni.Editor.Overlay
 {
     /// <summary>
-    /// 長さの表示文字列と入力文字列を相互変換します。
+    /// 長さの表示文字列と入力文字列をLogicalScalarで相互変換します。
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>なぜ新規に作るのか。</b>このプロジェクトには単位付きの長さフォーマッタが存在せず、
-    /// <c>G4</c>／<c>G6</c>／<c>G9</c>／<c>G17</c>のインライン書式が各所に散っているだけです
-    /// （<c>LogicalPrecisionValidation.FormatMetres</c>、<c>OmniEditorSpatialBoundary.FormatAxisLabel</c>等）。
-    /// それらは「精度を落とさない／落とす」という別の目的を持つので置き換え対象ではありません。
+    /// Scene Viewの巨大座標・速度表示は、位置と距離の正本である<see cref="LogicalScalar"/>を
+    /// 単位選択・除算・丸めまで維持します。Unity GUIへ渡すのは最終的な文字列だけです。
     /// </para>
     /// <para>
-    /// <b><c>G3</c>を使わない理由。</b><c>1000.0.ToString("G3")</c>は<c>"1E+03"</c>になり、
-    /// 「有効数字3桁の読みやすい表記」という目的を満たしません。桁数を自分で決めて
-    /// <c>F{n}</c>を組み立てます。
-    /// </para>
-    /// <para>
-    /// <b>カルチャ。</b>数値の解析と整形では必ず<see cref="CultureInfo.InvariantCulture"/>を
-    /// 明示します。日本語ロケールの既定書式では小数点がカンマになる環境があり、
-    /// 過去に生成物が<c>0,01</c>になる不具合を踏んでいます。
+    /// 数値の解析と整形はカルチャに依存しません。<see cref="LogicalScalar.TryParse"/>は
+    /// 固定小数点・科学表記を10進文字列から直接解析し、出力も<see cref="LogicalScalar.ToString"/>
+    /// のInvariantな10進表記を基に組み立てます。
     /// </para>
     /// </remarks>
     internal static class OmniLengthFormat
@@ -32,14 +27,31 @@ namespace Omni.Editor.Overlay
         /// <summary>値を表示できないときに出す記号です。</summary>
         internal const string UnavailableText="—";
 
+        private static readonly LogicalScalar MetresPerNanometre=
+            CreateLogicalConstant("1e-9");
+
+        private static readonly LogicalScalar MetresPerMicrometre=
+            CreateLogicalConstant("1e-6");
+
+        private static readonly LogicalScalar MetresPerMillimetre=
+            CreateLogicalConstant("1e-3");
+
+        private static readonly LogicalScalar MetresPerCentimetre=
+            CreateLogicalConstant("1e-2");
+
+        private static readonly LogicalScalar MetresPerKilometre=
+            CreateLogicalConstant("1e3");
         /// <summary>天文単位の定義値（m）。</summary>
-        private const double MetresPerAstronomicalUnit=1.495978707e11;
+        private static readonly LogicalScalar MetresPerAstronomicalUnit=
+            CreateLogicalConstant("149597870700");
 
         /// <summary>光年の定義値（m）。ユリウス年 31 557 600 s × 光速 299 792 458 m/s。</summary>
-        private const double MetresPerLightYear=9.4607304725808e15;
+        private static readonly LogicalScalar MetresPerLightYear=
+            CreateLogicalConstant("9460730472580800");
 
-        /// <summary>パーセクの定義値（m）。(648000/π) au。</summary>
-        private const double MetresPerParsec=3.0856775814913673e16;
+        /// <summary>パーセクの表示定義値（m）。(648000/π) au の既存表示精度です。</summary>
+        private static readonly LogicalScalar MetresPerParsec=
+            CreateLogicalConstant("30856775814913673");
 
         /// <summary>短い順に並べた全単位です。自動単位の選択がこの順序に依存します。</summary>
         private static readonly OmniLengthUnit[] AscendingUnits=
@@ -78,21 +90,41 @@ namespace Omni.Editor.Overlay
             ("m",OmniLengthUnit.Metre),
         };
 
-        /// <summary>1単位あたりのメートル数を返します。</summary>
-        internal static double ToMetres(OmniLengthUnit unit)
+        /// <summary>丸め済みの有効数字列と10進指数です。</summary>
+        private readonly struct SignificantDecimal
+        {
+            /// <summary>符号です。</summary>
+            internal readonly bool IsNegative;
+
+            /// <summary>常に指定した有効数字桁数を持つ、先頭ゼロなしの数字列です。</summary>
+            internal readonly string Digits;
+
+            /// <summary>先頭桁の10進指数です。</summary>
+            internal readonly int Exponent;
+
+            internal SignificantDecimal(bool isNegative,string digits,int exponent)
+            {
+                IsNegative=isNegative;
+                Digits=digits;
+                Exponent=exponent;
+            }
+        }
+
+        /// <summary>1単位あたりのメートル数をLogicalScalarで返します。</summary>
+        internal static LogicalScalar ToMetres(OmniLengthUnit unit)
         {
             switch(unit)
             {
                 case OmniLengthUnit.Nanometre:
-                    return 1.0e-9;
+                    return MetresPerNanometre;
                 case OmniLengthUnit.Micrometre:
-                    return 1.0e-6;
+                    return MetresPerMicrometre;
                 case OmniLengthUnit.Millimetre:
-                    return 1.0e-3;
+                    return MetresPerMillimetre;
                 case OmniLengthUnit.Centimetre:
-                    return 1.0e-2;
+                    return MetresPerCentimetre;
                 case OmniLengthUnit.Kilometre:
-                    return 1.0e3;
+                    return MetresPerKilometre;
                 case OmniLengthUnit.AstronomicalUnit:
                     return MetresPerAstronomicalUnit;
                 case OmniLengthUnit.LightYear:
@@ -100,7 +132,7 @@ namespace Omni.Editor.Overlay
                 case OmniLengthUnit.Parsec:
                     return MetresPerParsec;
                 default:
-                    return 1.0;
+                    return LogicalScalar.One;
             }
         }
 
@@ -130,22 +162,21 @@ namespace Omni.Editor.Overlay
             }
         }
 
-        /// <summary>
-        /// 値の大きさから読みやすい単位を選びます。
-        /// </summary>
+        /// <summary>値の大きさから読みやすい単位を選びます。</summary>
         /// <remarks>
         /// 「その単位で表したとき1以上になる最大の単位」を選びます。したがって
         /// 1000 m はちょうど km へ、999 m は m のままになります。ナノメートル未満は
         /// それ以上小さい単位が無いのでナノメートルに留めます。
         /// </remarks>
-        internal static OmniLengthUnit ResolveAutoUnit(double metres)
+        internal static OmniLengthUnit ResolveAutoUnit(in LogicalScalar metres)
         {
-            if(!double.IsFinite(metres))
+            if(!TryGetMagnitude(metres,out LogicalScalar magnitude))
             {
-                return OmniLengthUnit.Metre;
+                // MinValueだけは正の絶対値を同じ型に保持できません。全単位より大きいので、
+                // 自動選択としては最大単位へ倒します。
+                return OmniLengthUnit.Parsec;
             }
 
-            double magnitude=Math.Abs(metres);
             for(int i=AscendingUnits.Length-1;i>=0;i--)
             {
                 if(magnitude>=ToMetres(AscendingUnits[i]))
@@ -160,36 +191,33 @@ namespace Omni.Editor.Overlay
         /// <summary>自動単位で整形します。</summary>
         /// <param name="metres">論理メートル。</param>
         /// <param name="scientific">科学表記にするか。trueなら単位はメートルへ統一します。</param>
-        internal static string Format(double metres,bool scientific)
+        internal static string Format(in LogicalScalar metres,bool scientific)
         {
-            if(!double.IsFinite(metres))
-            {
-                return UnavailableText;
-            }
-
             if(scientific)
             {
                 return FormatScientific(metres);
             }
 
-            if(metres==0.0)
+            if(metres.IsZero)
             {
                 return "0 "+GetSuffix(OmniLengthUnit.Metre);
             }
 
             OmniLengthUnit unit=ResolveAutoUnit(metres);
+            if(!TryScaleToUnit(metres,unit,out LogicalScalar scaled)||
+                !TryRoundToSignificant(
+                    scaled,DefaultSignificantDigits,out SignificantDecimal _,out LogicalScalar rounded))
+            {
+                return UnavailableText;
+            }
 
             // 丸めで1つ上の単位へ届く値は、そちらへ繰り上げます。999.7 m を丸めずに
             // 整形すると "1000 m"（整数部4桁）になり、有効数字3桁という契約を破ります。
-            //
-            // 逆に「メートルのまま丸めてから単位を選ぶ」方式は採れません。ちょうど1光年
-            // （9.4607304725808e15 m）を先に3桁へ丸めると9.46e15になり、光年の定義値を
-            // わずかに下回って天文単位へ落ち、"63236 au" と表示されてしまいます。
-            // 単位を先に決め、丸めた結果が次の単位へ届いたときだけ繰り上げる、が正しい順序です。
-            double scaled=metres/ToMetres(unit);
-            double rounded=RoundToSignificant(scaled,DefaultSignificantDigits);
             if(TryGetLargerUnit(unit,out OmniLengthUnit larger)&&
-                Math.Abs(rounded)*ToMetres(unit)>=ToMetres(larger))
+                TryGetMagnitude(rounded,out LogicalScalar roundedMagnitude)&&
+                LogicalScalar.TryMultiply(
+                    roundedMagnitude,ToMetres(unit),out LogicalScalar roundedMetres)&&
+                roundedMetres>=ToMetres(larger))
             {
                 unit=larger;
             }
@@ -219,58 +247,26 @@ namespace Omni.Editor.Overlay
         /// メートル基準の科学表記にします。仕様上、科学表記は距離の基本単位をメートルへ
         /// 統一するためです。
         /// </remarks>
-        internal static string Format(double metres,OmniLengthUnit unit,bool scientific)
+        internal static string Format(in LogicalScalar metres,OmniLengthUnit unit,bool scientific)
         {
-            if(!double.IsFinite(metres))
-            {
-                return UnavailableText;
-            }
-
             if(scientific)
             {
                 return FormatScientific(metres);
             }
 
-            if(metres==0.0)
+            if(metres.IsZero)
             {
                 return "0 "+GetSuffix(unit);
             }
 
-            double scaled=metres/ToMetres(unit);
-            if(!double.IsFinite(scaled))
+            if(!TryScaleToUnit(metres,unit,out LogicalScalar scaled))
             {
                 return UnavailableText;
             }
 
-            return FormatSignificant(scaled,DefaultSignificantDigits)+" "+GetSuffix(unit);
+            string text=FormatSignificant(scaled,DefaultSignificantDigits);
+            return text==UnavailableText ? UnavailableText : text+" "+GetSuffix(unit);
         }
-
-        /// <summary>
-        /// 固定小数点表記で有効数字3桁を保てる範囲の下限です。
-        /// </summary>
-        /// <remarks>
-        /// これを下回ると先頭の0が増え続け、<c>F15</c>の頭打ちに当たって
-        /// <c>"0.000000000000000"</c>のように値そのものが消えます。
-        /// </remarks>
-        private const double FixedPointLowerBound=1.0e-3;
-
-        /// <summary>
-        /// 固定小数点表記で有効数字3桁を保てる範囲の上限です。
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// これ以上では整数部が4桁を超え、<c>F0</c>が有効数字を超える桁まで書き出します。
-        /// 1e28 m を最大単位のパーセクで表すと 3.24e11 pc になり、そのままでは
-        /// <c>"324077928944 pc"</c>（12桁）になります。
-        /// </para>
-        /// <para>
-        /// 単位の一覧には km と au の間に8桁、au と ly の間に約4.8桁の空きがあるため、
-        /// 自動単位を選んでもこの範囲へ収まらない値が必ず残ります。そこは単位を保ったまま
-        /// 指数表記へ落とします（例: <c>"3.24e11 pc"</c>）。全体を科学表記へ切り替える
-        /// 設定とは別で、そちらは単位をメートルへ統一します。
-        /// </para>
-        /// </remarks>
-        private const double FixedPointUpperBound=1.0e3;
 
         /// <summary>
         /// 入力文字列を論理メートルへ解析します。
@@ -281,7 +277,7 @@ namespace Omni.Editor.Overlay
         /// 「表示が 1.00 km のときに 100 と入力したら 100 km」という仕様のための引数です。
         /// </para>
         /// <para>
-        /// <b>0・負数・非有限・解析不能はすべて拒否します。</b>この解析器の用途は
+        /// <b>0・負数・解析不能・表現範囲外はすべて拒否します。</b>この解析器の用途は
         /// Navigation Scaleの手入力だけで、Navigation Scaleは正の値でなければ
         /// 移動量が定義できないためです。汎用の数値パーサとして流用しないでください。
         /// </para>
@@ -291,9 +287,9 @@ namespace Omni.Editor.Overlay
         /// <param name="metres">解析できた論理メートル。</param>
         /// <param name="usedUnit">実際に解釈へ使った単位。次回の引き継ぎ元になります。</param>
         internal static bool TryParse(
-            string text,OmniLengthUnit fallbackUnit,out double metres,out OmniLengthUnit usedUnit)
+            string text,OmniLengthUnit fallbackUnit,out LogicalScalar metres,out OmniLengthUnit usedUnit)
         {
-            metres=0.0;
+            metres=LogicalScalar.Zero;
             usedUnit=fallbackUnit;
             if(string.IsNullOrWhiteSpace(text))
             {
@@ -323,27 +319,11 @@ namespace Omni.Editor.Overlay
             }
 
             numberPart=numberPart.Trim();
-            if(numberPart.Length==0)
-            {
-                return false;
-            }
-
-            if(!double.TryParse(
-                    numberPart,
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out double value))
-            {
-                return false;
-            }
-
-            if(!double.IsFinite(value)||value<=0.0)
-            {
-                return false;
-            }
-
-            double candidateMetres=value*ToMetres(unit);
-            if(!double.IsFinite(candidateMetres)||candidateMetres<=0.0)
+            if(numberPart.Length==0||
+                !LogicalScalar.TryParse(numberPart,out LogicalScalar value)||
+                value.IsZero||value.IsNegative||
+                !LogicalScalar.TryMultiply(value,ToMetres(unit),out LogicalScalar candidateMetres)||
+                candidateMetres.IsZero||candidateMetres.IsNegative)
             {
                 return false;
             }
@@ -354,140 +334,206 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>メートル基準の科学表記へ整形します。</summary>
-        private static string FormatScientific(double metres)
+        private static string FormatScientific(in LogicalScalar metres)
         {
-            if(metres==0.0)
+            if(metres.IsZero)
             {
                 return "0 m";
             }
 
-            string text=FormatMantissaExponent(metres,DefaultSignificantDigits);
-            if(text==UnavailableText)
+            if(!TryRoundToSignificant(
+                    metres,DefaultSignificantDigits,out SignificantDecimal rounded,out LogicalScalar _))
             {
                 return UnavailableText;
             }
 
-            return text+" m";
+            return FormatMantissaExponent(rounded)+" m";
         }
 
-        /// <summary>仮数と指数へ分けて整形します。仮数は常に [1,10) に収めます。</summary>
-        private static string FormatMantissaExponent(double value,int significantDigits)
+        /// <summary>指定した有効数字桁数で整形します。固定小数点で表せない大きさは指数表記へ落とします。</summary>
+        private static string FormatSignificant(in LogicalScalar value,int significantDigits)
         {
-            int exponent=(int)Math.Floor(Math.Log10(Math.Abs(value)));
-            double mantissa=value/Math.Pow(10.0,exponent);
-            if(!double.IsFinite(mantissa))
+            if(value.IsZero)
+            {
+                return "0";
+            }
+
+            if(!TryRoundToSignificant(
+                    value,significantDigits,out SignificantDecimal rounded,out LogicalScalar _))
             {
                 return UnavailableText;
             }
 
-            mantissa=RoundToSignificant(mantissa,significantDigits);
-
-            // 9.999… は丸めで 10.0 になります。仮数を [1,10) に保つため桁を繰り上げます。
-            if(Math.Abs(mantissa)>=10.0)
+            // 固定小数点は [1e-3, 1e3) だけに限定します。これを外れると有効数字3桁を
+            // 保つ小数桁数が読みづらくなるため、単位を保ったまま指数表記へ落とします。
+            if(rounded.Exponent<-3||rounded.Exponent>=3)
             {
-                mantissa/=10.0;
-                exponent++;
+                return FormatMantissaExponent(rounded);
             }
 
-            string mantissaText=mantissa.ToString(
-                "F"+(significantDigits-1).ToString(CultureInfo.InvariantCulture),
-                CultureInfo.InvariantCulture);
-            return mantissaText+"e"+exponent.ToString(CultureInfo.InvariantCulture);
+            return FormatFixed(rounded);
         }
 
-        /// <summary>
-        /// 指定した有効数字桁数で整形します。固定小数点で表せない大きさは指数表記へ落とします。
-        /// </summary>
-        /// <remarks>
-        /// 小数点以下の桁数は<b>丸めた後の値</b>から決めます。丸める前の値で決めると、
-        /// 0.9997 が「指数-1 → 小数3桁」と判定されて<c>"1.000"</c>（有効数字4桁）になります。
-        /// </remarks>
-        private static string FormatSignificant(double value,int significantDigits)
+        /// <summary>LogicalScalarの10進文字列を指定有効数字へ、0から離れる方向に丸めます。</summary>
+        private static bool TryRoundToSignificant(
+            in LogicalScalar value,
+            int significantDigits,
+            out SignificantDecimal rounded,
+            out LogicalScalar roundedValue)
         {
-            if(value==0.0)
+            rounded=default;
+            roundedValue=LogicalScalar.Zero;
+            if(value.IsZero||significantDigits<=0||
+                !TryExtractSignificantDigits(
+                    value,out bool isNegative,out string sourceDigits,out int exponent))
             {
-                return "0";
+                return false;
             }
 
-            double rounded=RoundToSignificant(value,significantDigits);
-            if(!double.IsFinite(rounded)||rounded==0.0)
+            string digits=sourceDigits.Length>significantDigits
+                ? sourceDigits.Substring(0,significantDigits)
+                : sourceDigits.PadRight(significantDigits,'0');
+            if(sourceDigits.Length>significantDigits&&sourceDigits[significantDigits]>='5')
             {
-                return "0";
+                digits=IncrementDecimalDigits(digits);
+                if(digits.Length>significantDigits)
+                {
+                    digits="1"+new string('0',significantDigits-1);
+                    exponent++;
+                }
             }
 
-            double magnitude=Math.Abs(rounded);
-            if(magnitude<FixedPointLowerBound||magnitude>=FixedPointUpperBound)
-            {
-                return FormatMantissaExponent(rounded,significantDigits);
-            }
-
-            int decimals=ResolveDecimals(rounded,significantDigits);
-            return rounded.ToString(
-                "F"+decimals.ToString(CultureInfo.InvariantCulture),
-                CultureInfo.InvariantCulture);
+            rounded=new SignificantDecimal(isNegative,digits,exponent);
+            return LogicalScalar.TryParse(
+                FormatMantissaExponent(rounded),out roundedValue);
         }
 
-        /// <summary>指定した有効数字桁数へ丸めた値を返します。</summary>
-        /// <remarks>
-        /// 係数は常に「値との積がおよそ10^(桁数-1)」になるよう選ぶので、桁が極端でも
-        /// 積そのものは溢れません。ただし係数自体が有限でない領域（非正規化数の近傍）
-        /// では丸めを諦めて元の値を返します。
-        /// </remarks>
-        private static double RoundToSignificant(double value,int significantDigits)
+        /// <summary>全精度のLogicalScalar文字列から先頭有効数字列と10進指数を取り出します。</summary>
+        private static bool TryExtractSignificantDigits(
+            in LogicalScalar value,out bool isNegative,out string digits,out int exponent)
         {
-            if(value==0.0||!double.IsFinite(value))
+            isNegative=value.IsNegative;
+            digits=string.Empty;
+            exponent=0;
+            string text=value.ToString();
+            int start=isNegative ? 1 : 0;
+            if(start>=text.Length)
             {
-                return value;
+                return false;
             }
 
-            int exponent=(int)Math.Floor(Math.Log10(Math.Abs(value)));
-            double factor=Math.Pow(10.0,significantDigits-1-exponent);
-            if(!double.IsFinite(factor)||factor==0.0)
+            int decimalPoint=text.IndexOf('.',start);
+            int integerDigitCount=(decimalPoint<0 ? text.Length : decimalPoint)-start;
+            var allDigits=new StringBuilder(text.Length-start);
+            for(int i=start;i<text.Length;i++)
             {
-                return value;
+                char character=text[i];
+                if(character>='0'&&character<='9')
+                {
+                    allDigits.Append(character);
+                }
+                else if(character!='.')
+                {
+                    return false;
+                }
             }
 
-            double scaled=value*factor;
-            if(!double.IsFinite(scaled))
+            int firstNonZero=0;
+            while(firstNonZero<allDigits.Length&&allDigits[firstNonZero]=='0')
             {
-                return value;
+                firstNonZero++;
             }
 
-            double rounded=Math.Round(scaled,MidpointRounding.AwayFromZero)/factor;
-            if(!double.IsFinite(rounded))
+            if(firstNonZero>=allDigits.Length)
             {
-                return value;
+                return false;
             }
 
-            return rounded;
+            digits=allDigits.ToString(firstNonZero,allDigits.Length-firstNonZero);
+            exponent=integerDigitCount-1-firstNonZero;
+            return true;
         }
 
-        /// <summary>有効数字桁数を満たすために必要な小数点以下の桁数を返します。</summary>
-        private static int ResolveDecimals(double value,int significantDigits)
+        /// <summary>正の10進数字列へ1を加算します。</summary>
+        private static string IncrementDecimalDigits(string digits)
         {
-            int exponent=(int)Math.Floor(Math.Log10(Math.Abs(value)));
-            int decimals=significantDigits-1-exponent;
-            if(decimals<0)
+            char[] buffer=digits.ToCharArray();
+            for(int i=buffer.Length-1;i>=0;i--)
             {
-                return 0;
+                if(buffer[i]<'9')
+                {
+                    buffer[i]++;
+                    return new string(buffer);
+                }
+
+                buffer[i]='0';
             }
 
-            // "F16"以上は倍精度が保持できる情報を超えるので頭打ちにします。
-            if(decimals>15)
-            {
-                return 15;
-            }
-
-            return decimals;
+            return "1"+new string('0',digits.Length);
         }
 
-        /// <summary>
-        /// 全角の数字・記号・空白を半角へ直します。
-        /// </summary>
+        /// <summary>丸め済みの有効数字を科学表記へ整形します。</summary>
+        private static string FormatMantissaExponent(in SignificantDecimal value)
+        {
+            string sign=value.IsNegative ? "-" : string.Empty;
+            return sign+value.Digits[0]+"."+value.Digits.Substring(1)+"e"+
+                value.Exponent.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>丸め済みの有効数字を固定小数点表記へ整形します。</summary>
+        private static string FormatFixed(in SignificantDecimal value)
+        {
+            int decimals=value.Digits.Length-1-value.Exponent;
+            int integerDigits=value.Digits.Length-decimals;
+            string sign=value.IsNegative ? "-" : string.Empty;
+            if(integerDigits<=0)
+            {
+                return sign+"0."+new string('0',-integerDigits)+value.Digits;
+            }
+
+            if(integerDigits>=value.Digits.Length)
+            {
+                return sign+value.Digits+new string('0',integerDigits-value.Digits.Length);
+            }
+
+            return sign+value.Digits.Substring(0,integerDigits)+"."+
+                value.Digits.Substring(integerDigits);
+        }
+
+        /// <summary>単位で除算した論理値を返します。</summary>
+        private static bool TryScaleToUnit(
+            in LogicalScalar metres,OmniLengthUnit unit,out LogicalScalar scaled)
+        {
+            return LogicalScalar.TryDivide(metres,ToMetres(unit),out scaled);
+        }
+
+        /// <summary>符号を除いた大きさを返します。MinValueの絶対値だけは失敗します。</summary>
+        private static bool TryGetMagnitude(in LogicalScalar value,out LogicalScalar magnitude)
+        {
+            if(!value.IsNegative)
+            {
+                magnitude=value;
+                return true;
+            }
+
+            return LogicalScalar.TryNegate(value,out magnitude);
+        }
+
+        /// <summary>不変10進文字列から単位定数を構築します。</summary>
+        private static LogicalScalar CreateLogicalConstant(string text)
+        {
+            if(!LogicalScalar.TryParse(text,out LogicalScalar value))
+            {
+                throw new InvalidOperationException("OmniLengthFormat の単位定数を構築できません: "+text);
+            }
+
+            return value;
+        }
+
+        /// <summary>全角の数字・記号・空白を半角へ直します。</summary>
         /// <remarks>
-        /// 日本語IMEがオンのまま入力すると全角で確定されることがあり、そのままでは
-        /// <see cref="double.TryParse"/>が失敗します。入力欄で拒否されるより、
-        /// 読み替えて受け入れる方が実用的です。
+        /// 日本語IMEがオンのまま入力すると全角で確定されることがあります。入力欄で拒否せず、
+        /// <see cref="LogicalScalar.TryParse"/>へ渡せる不変10進文字列へ読み替えます。
         /// </remarks>
         private static string NormalizeWideCharacters(string text)
         {

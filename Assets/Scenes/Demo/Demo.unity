@@ -326,15 +326,14 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::ScaleSpace.RadialCamera
+  m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
   mode: 0
   octaveStep: 1
   linearRadius: 2
-  nearClipScale: 0.01
-  viewScaleMode: 0
-  targetRenderSizeMode: 0
-  targetRenderMetersPerQuantum: 1
-  nearClipMultiplier: 10
+  nearClip:
+    m_Limbs: 0000000000000000000000000000C898BB16B7D100000000000000000000000000000000000000000000000000000000
+  farClip:
+    m_Limbs: 0000000000000000000000000000000000000000000000000048BD9DCE089A93E5930100000000000000000000000000
   autoRadialScale: 1
 --- !u!114 &450753646
 MonoBehaviour:
@@ -1595,15 +1594,14 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::ScaleSpace.RadialCamera
+  m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
   mode: 2
   octaveStep: 1
   linearRadius: 2
-  nearClipScale: 1
-  viewScaleMode: 0
-  targetRenderSizeMode: 0
-  targetRenderMetersPerQuantum: 1
-  nearClipMultiplier: 10
+  nearClip:
+    m_Limbs: 000000000000000000000000000000000000A09999090000000000000000000000000000000000000000000000000000
+  farClip:
+    m_Limbs: 0000000000000000000000000000000000000000000000000048BD9DCE089A93E5930100000000000000000000000000
   autoRadialScale: 1
 --- !u!1 &2010158711
 GameObject:

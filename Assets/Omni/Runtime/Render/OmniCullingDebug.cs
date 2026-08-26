@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Omni.Core;
 using Omni.Localization;
 using UnityEngine;
 
@@ -32,22 +33,22 @@ namespace Omni
     public readonly struct OmniCullingRange
     {
         /// <summary>カメラの描画near clipです。</summary>
-        public readonly double RenderNear;
+        public readonly float RenderNear;
 
         /// <summary>カメラの描画far clipです。</summary>
-        public readonly double RenderFar;
+        public readonly float RenderFar;
 
         /// <summary>カリングに使った実距離の下限です。</summary>
-        public readonly double CullNear;
+        public readonly float CullNear;
 
         /// <summary>カリングに使った実距離の上限です。</summary>
-        public readonly double CullFar;
+        public readonly float CullFar;
 
         /// <summary>逆写像に失敗して実質カリング無しの範囲へ倒した場合はtrueです。</summary>
         public readonly bool UnmapFailed;
 
         internal OmniCullingRange(
-            double renderNear,double renderFar,double cullNear,double cullFar,bool unmapFailed)
+            float renderNear,float renderFar,float cullNear,float cullFar,bool unmapFailed)
         {
             this.RenderNear=renderNear;
             this.RenderFar=renderFar;
@@ -73,32 +74,33 @@ namespace Omni
         public readonly bool Resolved;
 
         /// <summary>ハードウェア Near 平面が論理 Near 平面と厳密に一致する構成なら true です。</summary>
-        public readonly bool ExactPlane;
+        public readonly bool HardwarePlaneMatchesLogical;
 
         /// <summary>平行投影として解決した場合は true です。</summary>
         public readonly bool Orthographic;
 
         /// <summary>設定された論理 Near 距離（論理メートル）です。</summary>
-        public readonly double LogicalNear;
+        public readonly LogicalScalar LogicalNear;
 
         /// <summary>実際に投影行列へ入れた描画空間 near です。</summary>
-        public readonly double RenderNear;
+        public readonly float RenderNear;
 
         /// <summary><see cref="Camera.nearClipPlane"/> の値です。</summary>
-        public readonly double CameraNear;
+        public readonly float CameraNear;
 
         /// <summary>安全 near の評価に使った、視錐台対角方向のコサインです。</summary>
-        public readonly double CosMinAngle;
+        public readonly float CosMinAngle;
 
         /// <summary>画面中央での過小クリップ率です。厳密な構成では 0 です。</summary>
-        public readonly double CenterUnderClipRatio;
+        public readonly float CenterUnderClipRatio;
 
         internal OmniLogicalNearClip(
-            bool resolved,bool exactPlane,bool orthographic,double logicalNear,
-            double renderNear,double cameraNear,double cosMinAngle,double centerUnderClipRatio)
+            bool resolved,bool hardwarePlaneMatchesLogical,bool orthographic,
+            in LogicalScalar logicalNear,float renderNear,float cameraNear,
+            float cosMinAngle,float centerUnderClipRatio)
         {
             this.Resolved=resolved;
-            this.ExactPlane=exactPlane;
+            this.HardwarePlaneMatchesLogical=hardwarePlaneMatchesLogical;
             this.Orthographic=orthographic;
             this.LogicalNear=logicalNear;
             this.RenderNear=renderNear;
@@ -301,8 +303,8 @@ namespace Omni
 
         /// <summary>第1層が実際に使ったカリング範囲を記録します。</summary>
         public static void NoteCullingRange(
-            Camera camera,double renderNear,double renderFar,
-            double cullNear,double cullFar,bool unmapFailed)
+            Camera camera,float renderNear,float renderFar,
+            float cullNear,float cullFar,bool unmapFailed)
         {
             if(camera==null)
             {
@@ -349,8 +351,9 @@ namespace Omni
         /// near を決めた直後に呼んでください。
         /// </summary>
         public static void NoteLogicalNearClip(
-            Camera camera,bool resolved,bool exactPlane,bool orthographic,double logicalNear,
-            double renderNear,double cameraNear,double cosMinAngle,double centerUnderClipRatio)
+            Camera camera,bool resolved,bool hardwarePlaneMatchesLogical,bool orthographic,
+            in LogicalScalar logicalNear,float renderNear,float cameraNear,
+            float cosMinAngle,float centerUnderClipRatio)
         {
             if(camera==null)
             {
@@ -358,7 +361,7 @@ namespace Omni
             }
 
             s_PendingNearClips[camera]=new OmniLogicalNearClip(
-                resolved,exactPlane,orthographic,logicalNear,
+                resolved,hardwarePlaneMatchesLogical,orthographic,in logicalNear,
                 renderNear,cameraNear,cosMinAngle,centerUnderClipRatio);
         }
 

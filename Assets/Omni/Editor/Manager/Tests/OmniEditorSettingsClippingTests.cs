@@ -50,12 +50,10 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 // 対数モードの論理Near/Far。
-                double near = OmniEditorSettings.instance.RadialLogicalNearClip;
-                double far = OmniEditorSettings.instance.RadialLogicalFarClip;
-                Assert.That(near, Is.GreaterThan(0.0));
-                Assert.That(double.IsFinite(near), Is.True);
+                LogicalScalar near = OmniEditorSettings.instance.RadialLogicalNearClip;
+                LogicalScalar far = OmniEditorSettings.instance.RadialLogicalFarClip;
+                Assert.That(near, Is.GreaterThan(LogicalScalar.Zero));
                 Assert.That(far, Is.GreaterThan(near));
-                Assert.That(double.IsFinite(far), Is.True);
             }
         }
 
@@ -70,11 +68,10 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void FixedPointQuantum_IsAUsableLogicalNearClip()
         {
-            double quantum = LogicalPrecisionValidation.Resolution(LogicalPrecision.FractionalBits);
+            LogicalScalar quantum = LogicalPrecisionValidation.CurrentResolution;
 
-            Assert.That(quantum, Is.GreaterThan(0.0));
-            Assert.That(double.IsFinite(quantum), Is.True);
-            Assert.That(quantum, Is.LessThan(1.0e-50));
+            Assert.That(quantum, Is.EqualTo(new LogicalScalar(LogicalIntRaw.One)));
+            Assert.That(quantum, Is.GreaterThan(LogicalScalar.Zero));
             Assert.That(quantum, Is.LessThan(RadialSettings.DefaultLogicalFarClip));
         }
 
@@ -111,15 +108,15 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void RadialLogicalNearClip_RoundTripsExtremeValues()
         {
-            // quantum級（8.35e-53）の精度を保ったまま往復できること。SessionState.GetFloat/SetFloat
-            // 経由（OmniViewStateの一部フィールドが使う方式）だとfloat32へ丸まり意味を失うため、
-            // OmniEditorSettings（SerializeField double）を正本にした設計そのものを固定する。
-            double original = OmniEditorSettings.instance.RadialLogicalNearClip;
+            // 現在の固定小数点量子をdoubleへ落とさず、raw limbのまま往復できること。
+            LogicalScalar original = OmniEditorSettings.instance.RadialLogicalNearClip;
             try
             {
-                double extreme = LogicalPrecisionValidation.Resolution(LogicalPrecision.FractionalBits);
+                LogicalScalar extreme = LogicalPrecisionValidation.CurrentResolution;
                 OmniEditorSettings.instance.RadialLogicalNearClip = extreme;
-                Assert.That(OmniEditorSettings.instance.RadialLogicalNearClip, Is.EqualTo(extreme));
+                Assert.That(
+                    OmniEditorSettings.instance.RadialLogicalNearClip,
+                    Is.EqualTo(extreme));
             }
             finally
             {
@@ -130,11 +127,14 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void RadialLogicalFarClip_RoundTrips()
         {
-            double original = OmniEditorSettings.instance.RadialLogicalFarClip;
+            LogicalScalar original = OmniEditorSettings.instance.RadialLogicalFarClip;
+            LogicalScalar expected = Logical("1e20");
             try
             {
-                OmniEditorSettings.instance.RadialLogicalFarClip = 1.0e20;
-                Assert.That(OmniEditorSettings.instance.RadialLogicalFarClip, Is.EqualTo(1.0e20));
+                OmniEditorSettings.instance.RadialLogicalFarClip = expected;
+                Assert.That(
+                    OmniEditorSettings.instance.RadialLogicalFarClip,
+                    Is.EqualTo(expected));
             }
             finally
             {
@@ -148,7 +148,8 @@ namespace Omni.Editor.Manager.Tests
             // GridMinorLineThickness等の既存プロパティと同じく、同じ値を再設定しても
             // 例外なく完了すること（Saveの過剰呼び出しを避ける等価チェックの経路を通す）。
             float originalNear = OmniEditorSettings.instance.StandardSceneViewNearClip;
-            double originalLogicalFar = OmniEditorSettings.instance.RadialLogicalFarClip;
+            LogicalScalar originalLogicalFar =
+                OmniEditorSettings.instance.RadialLogicalFarClip;
             try
             {
                 OmniEditorSettings.instance.StandardSceneViewNearClip = originalNear;
@@ -163,6 +164,116 @@ namespace Omni.Editor.Manager.Tests
                 OmniEditorSettings.instance.StandardSceneViewNearClip = originalNear;
                 OmniEditorSettings.instance.RadialLogicalFarClip = originalLogicalFar;
             }
+        }
+
+        [Test]
+        public void SpatialSettings_KeepLogicalValuesAndTextInput()
+        {
+            OmniEditorSettings settings = OmniEditorSettings.instance;
+            LogicalPosition3 originalAnchor = settings.DefaultEditorAnchor;
+            LogicalScalar originalUnitSize = settings.DefaultEditorUnitSize;
+            LogicalScalar originalFlightSpeed = settings.FlightSpeedBase;
+            LogicalScalar originalApproachMinimum = settings.ApproachMinimumSurfaceDistance;
+            try
+            {
+                var expectedAnchor = new LogicalPosition3(new LogicalVector3(
+                    Logical("1e20"),
+                    Logical("-2.5e-10"),
+                    Logical("123.125")));
+                LogicalScalar expectedUnitSize = Logical("0.125");
+                LogicalScalar expectedFlightSpeed = Logical("1.25e20");
+                LogicalScalar expectedApproachMinimum = Logical("2.5e-12");
+
+                settings.DefaultEditorAnchor = expectedAnchor;
+                settings.DefaultEditorUnitSize = expectedUnitSize;
+                Assert.That(settings.TrySetFlightSpeedBaseFromString("1.25e20"), Is.True);
+                Assert.That(
+                    settings.TrySetApproachMinimumSurfaceDistanceFromString("2.5e-12"),
+                    Is.True);
+
+                Assert.That(settings.DefaultEditorAnchor, Is.EqualTo(expectedAnchor));
+                Assert.That(settings.DefaultEditorUnitSize, Is.EqualTo(expectedUnitSize));
+                Assert.That(settings.FlightSpeedBase, Is.EqualTo(expectedFlightSpeed));
+                Assert.That(
+                    settings.ApproachMinimumSurfaceDistance,
+                    Is.EqualTo(expectedApproachMinimum));
+
+                Assert.That(settings.TrySetFlightSpeedBaseFromString("-1"), Is.False);
+                Assert.That(
+                    settings.TrySetApproachMinimumSurfaceDistanceFromString("not-a-number"),
+                    Is.False);
+                Assert.That(settings.FlightSpeedBase, Is.EqualTo(expectedFlightSpeed));
+                Assert.That(
+                    settings.ApproachMinimumSurfaceDistance,
+                    Is.EqualTo(expectedApproachMinimum));
+            }
+            finally
+            {
+                settings.DefaultEditorAnchor = originalAnchor;
+                settings.DefaultEditorUnitSize = originalUnitSize;
+                settings.FlightSpeedBase = originalFlightSpeed;
+                settings.ApproachMinimumSurfaceDistance = originalApproachMinimum;
+            }
+        }
+
+        [Test]
+        public void LogicalClipTextSetters_RoundTripScientificNotation()
+        {
+            OmniEditorSettings settings = OmniEditorSettings.instance;
+            LogicalScalar originalNear = settings.RadialLogicalNearClip;
+            LogicalScalar originalFar = settings.RadialLogicalFarClip;
+            try
+            {
+                Assert.That(settings.TrySetRadialLogicalNearClipFromString("7.8125e-3"), Is.True);
+                Assert.That(settings.TrySetRadialLogicalFarClipFromString("1e20"), Is.True);
+                Assert.That(settings.RadialLogicalNearClip, Is.EqualTo(Logical("0.0078125")));
+                Assert.That(settings.RadialLogicalFarClip, Is.EqualTo(Logical("1e20")));
+
+                Assert.That(settings.TrySetRadialLogicalNearClipFromString("0"), Is.False);
+                Assert.That(settings.TrySetRadialLogicalFarClipFromString("invalid"), Is.False);
+            }
+            finally
+            {
+                settings.RadialLogicalNearClip = originalNear;
+                settings.RadialLogicalFarClip = originalFar;
+            }
+        }
+
+        [Test]
+        public void PhysicalAndInputSettings_UseFloatValues()
+        {
+            OmniEditorSettings settings = OmniEditorSettings.instance;
+            float originalPivotLimit = settings.CameraPivotFloatLimit;
+            float originalFlightRatio = settings.FlightSpeedStepRatio;
+            float originalApproachRatio = settings.ApproachStepRatio;
+            float originalScrollThreshold = settings.NavigationScrollStepThreshold;
+            try
+            {
+                settings.CameraPivotFloatLimit = 250000f;
+                settings.FlightSpeedStepRatio = 1.5f;
+                settings.ApproachStepRatio = 1.25f;
+                settings.NavigationScrollStepThreshold = 2f;
+
+                Assert.That(settings.CameraPivotFloatLimit, Is.EqualTo(250000f));
+                Assert.That(settings.FlightSpeedStepRatio, Is.EqualTo(1.5f));
+                Assert.That(settings.ApproachStepRatio, Is.EqualTo(1.25f));
+                Assert.That(settings.NavigationScrollStepThreshold, Is.EqualTo(2f));
+            }
+            finally
+            {
+                settings.CameraPivotFloatLimit = originalPivotLimit;
+                settings.FlightSpeedStepRatio = originalFlightRatio;
+                settings.ApproachStepRatio = originalApproachRatio;
+                settings.NavigationScrollStepThreshold = originalScrollThreshold;
+            }
+        }
+
+        private static LogicalScalar Logical(string text)
+        {
+            Assert.That(
+                LogicalScalar.TryParse(text, out LogicalScalar value),
+                Is.True);
+            return value;
         }
     }
 }

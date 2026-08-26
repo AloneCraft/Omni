@@ -1,0 +1,27 @@
+{
+    "name": "Omni.Galaxy.Tests",
+    "rootNamespace": "Omni.Galaxy.Tests",
+    "references": [
+        "Omni.Galaxy.Runtime",
+        "Omni.Galaxy.Editor",
+        "Radial.Runtime",
+        "Unity.Mathematics",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

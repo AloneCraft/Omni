@@ -14,13 +14,13 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
 {
     [SerializeField] private Material Material;
     [SerializeField] private int Count = 20;
-    [SerializeField] private LogicalScalarField InitialDiameter = LogicalScalarField.FromExactString("0.0009765625");
-    [SerializeField] private LogicalScalarField InitialDistance = LogicalScalarField.FromExactString("3");
-    [SerializeField] private LogicalScalarField GrowthRatio = LogicalScalarField.FromExactString("2");
+    [SerializeField] private LogicalScalarField InitialDiameter = LogicalScalarField.FromString("0.0009765625");
+    [SerializeField] private LogicalScalarField InitialDistance = LogicalScalarField.FromString("3");
+    [SerializeField] private LogicalScalarField GrowthRatio = LogicalScalarField.FromString("2");
 
     // 0ならGrowthRatioに関わらず隣接する球が接触します。1にすると前の球の直径1個分の
     // すき間が空きます。
-    [SerializeField] private LogicalScalarField Gap = LogicalScalarField.FromExactString("0");
+    [SerializeField] private LogicalScalarField Gap = LogicalScalarField.FromString("0");
 
     // 各Sphereとして生成するPrefabです。
     [SerializeField] private GameObject Prefab;
@@ -106,14 +106,14 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
                 logicalTransform = child.gameObject.AddComponent<LogicalTransform>();
             }
 
-            logicalTransform.ExactLocalPosition = new LogicalVector3(
+            logicalTransform.LocalPosition = new LogicalVector3(
                 LogicalScalar.Zero, LogicalScalar.Zero, state.Distance);
-            logicalTransform.ExactLocalRotation = LogicalQuaternion.Identity;
-            logicalTransform.ExactLocalScale =
+            logicalTransform.LocalRotation = LogicalQuaternion.Identity;
+            logicalTransform.LocalScale =
                 new LogicalVector3(state.Diameter, state.Diameter, state.Diameter);
             logicalTransform.SyncUnityTransform();
-            displayName = $"直径{state.Diameter.ToExactString()}m,距離{state.Distance.ToExactString()}m";
-            labelText = $"{state.Diameter.ToExactString()}m\n{state.Distance.ToExactString()}m";
+            displayName = $"直径{state.Diameter.ToString()}m,距離{state.Distance.ToString()}m";
+            labelText = $"{state.Diameter.ToString()}m\n{state.Distance.ToString()}m";
             return true;
         }
 
@@ -124,7 +124,7 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
             // (1+GrowthRatio)/2 は隣接する球が接触する(surface-to-surface gap=0)ための
             // 距離増分係数です。m_Gapはこれに上乗せする追加のすき間(前の球の直径に対する倍率)です。
             return LogicalScalar.TryAdd(LogicalScalar.One, m_GrowthRatio, out LogicalScalar onePlusGrowth) &&
-                LogicalScalar.TryParseExact("0.5", out LogicalScalar half) &&
+                LogicalScalar.TryParse("0.5", out LogicalScalar half) &&
                 LogicalScalar.TryMultiply(onePlusGrowth, half, out LogicalScalar contactFactor) &&
                 LogicalScalar.TryAdd(contactFactor, m_Gap, out LogicalScalar distanceFactor) &&
                 LogicalScalar.TryMultiply(state.Diameter, distanceFactor, out LogicalScalar advance) &&
@@ -143,23 +143,26 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
 
             // Transformへ先に書くとLogicalTransformの単一書き手不変条件を破るため、
             // 共通式から回転を求めてLogicalTransformだけへ設定します。
-            float growthRatio = (float)m_GrowthRatio.ToDouble();
+            if (!m_GrowthRatio.TryToFloat(out float growthRatio))
+            {
+                return;
+            }
             float limitRatio = Mathf.Clamp((growthRatio - 1f) / (growthRatio + 1f), -1f, 1f);
             float theta = Mathf.Asin(limitRatio);
             Vector3 tangentDirection = new(0f, Mathf.Sin(theta), Mathf.Cos(theta));
             Vector3 targetDirection = new(0f, 0f, Mathf.Cos(theta));
             Quaternion rotation = Quaternion.FromToRotation(tangentDirection, targetDirection);
-            if (LogicalQuaternion.TryFromDouble4(
-                    rotation.x, rotation.y, rotation.z, rotation.w, out LogicalQuaternion exactRotation))
+            if (LogicalQuaternion.TryFromFloat4(
+                    rotation.x, rotation.y, rotation.z, rotation.w, out LogicalQuaternion logicalRotation))
             {
-                logicalTransform.ExactLocalRotation = exactRotation;
+                logicalTransform.LocalRotation = logicalRotation;
             }
 
             logicalTransform.SyncUnityTransform();
         }
 
         private static LogicalScalar ParseDefault(string text) =>
-            LogicalScalar.TryParseExact(text, out LogicalScalar value)
+            LogicalScalar.TryParse(text, out LogicalScalar value)
                 ? value
                 : LogicalScalar.Zero;
 

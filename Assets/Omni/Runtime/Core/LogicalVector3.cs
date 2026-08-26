@@ -36,24 +36,37 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// doubleの3成分へ変換します（各成分は53bit仮数へ丸められます）。
-        /// Unity境界（Unity.Mathematics API・GUI表示等）へ渡す直前だけで使ってください。
+        /// Unity描画境界向けの単精度3成分への変換を試みます。
+        /// いずれかの成分が有限な単精度範囲を超える場合は失敗します。
         /// </summary>
-        public double3 ToDouble3()
+        public bool TryToFloat3(out float3 result)
         {
-            return new double3(X.ToDouble(), Y.ToDouble(), Z.ToDouble());
+            result = default;
+            if (!X.TryToFloat(out float x) ||
+                !Y.TryToFloat(out float y) ||
+                !Z.TryToFloat(out float z))
+            {
+                return false;
+            }
+
+            result = new float3(x, y, z);
+            return true;
         }
 
         /// <summary>
-        /// doubleの3成分から厳密変換を試みます。<see cref="LogicalScalar.TryFromDouble"/>を
-        /// 3回適用するだけの薄いラッパーです（doubleの53bit仮数の中では無損失）。
+        /// IEEE 754単精度3成分からの変換を試みます。
+        /// 各成分の有限ビット列を固定小数点へ無損失で変換します。
         /// </summary>
-        public static bool TryFromDouble3(double3 value, out LogicalVector3 result)
+        public static bool TryFromFloat3(float3 value, out LogicalVector3 result)
         {
             result = Zero;
-            if (!LogicalScalar.TryFromDouble(value.x, out LogicalScalar x)) return false;
-            if (!LogicalScalar.TryFromDouble(value.y, out LogicalScalar y)) return false;
-            if (!LogicalScalar.TryFromDouble(value.z, out LogicalScalar z)) return false;
+            if (!LogicalScalar.TryFromFloat(value.x, out LogicalScalar x) ||
+                !LogicalScalar.TryFromFloat(value.y, out LogicalScalar y) ||
+                !LogicalScalar.TryFromFloat(value.z, out LogicalScalar z))
+            {
+                return false;
+            }
+
             result = new LogicalVector3(x, y, z);
             return true;
         }
@@ -224,14 +237,10 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>
-        /// 各成分を<see cref="LogicalScalar.ToExactString"/>で任意精度の10進文字列へ変換します。
-        /// <see cref="object.ToString"/>はdoubleを経由して丸めるため、フル精度の表示・診断には
-        /// こちらを使ってください。
-        /// </summary>
-        public string ToExactString()
+        /// <inheritdoc/>
+        public override string ToString()
         {
-            return $"({X.ToExactString()}, {Y.ToExactString()}, {Z.ToExactString()})";
+            return $"({X}, {Y}, {Z})";
         }
 
         /// <inheritdoc/>

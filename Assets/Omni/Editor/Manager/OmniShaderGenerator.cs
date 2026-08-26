@@ -169,8 +169,9 @@ namespace Omni.Editor.Manager
             EnsureDir(dstPath);
             try
             {
-                File.Copy(Path.GetFullPath(srcPath), Path.GetFullPath(dstPath), overwrite: true);
-                OmniShaderGraphInjector.InjectRadialWarp(dstPath);
+                string fullSrcPath = Omni.Converter.UnityAssetPathResolver.GetFullPath(srcPath);
+                File.Copy(fullSrcPath, Path.GetFullPath(dstPath), overwrite: true);
+                Omni.Converter.OmniShaderGraphInjector.InjectRadialWarp(dstPath);
                 AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
                 return dstPath;
             }

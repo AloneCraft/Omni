@@ -55,7 +55,7 @@ namespace Omni.Editor.Manager.Tests
         // ── Phase 1 の関門 ──────────────────────────────────────────
 
         [Test]
-        public void Parser_RoundTripsWholeCorpus_ByteExactly()
+        public void Parser_RoundTripsWholeCorpus_PreservesEveryByte()
         {
             var failures = new List<string>();
             int parsed = 0;

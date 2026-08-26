@@ -259,3 +259,6 @@ Assets/Omni/Runtime/Sharders/
 
 ゴールデンは `Assets/Omni/Editor/Manager/Tests/Goldens/` にあります。
 **旧方式のコードは削除済みなので、これが移行前の挙動を示す唯一の記録です。**
+
+`TMP_SDF-Mobile.shader` はビルトイン方言であり、旧TMP本文を保持するlegacy golden比較ではなく、
+`NotUrpPass=1`・注入数0・相対includeを正規化したCGPROGRAM本文の一致で保護する。旧goldenは移行前記録として保持する。

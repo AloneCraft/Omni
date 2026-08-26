@@ -1,88 +1,268 @@
 using System;
+using System.Globalization;
+using System.Numerics;
 
 namespace Omni.Core
 {
     /// <summary>
+    /// 正の10進値を「整数mantissa × 10^decimalExponent」で保持します。
+    /// </summary>
+    /// <remarks>
+    /// Project Settings の距離・分解能はdoubleへ変換せず、この型の整数比として評価します。
+    /// そのためdoubleの指数範囲外でも、必要bit数と表示用の科学表記を失いません。
+    /// </remarks>
+    public readonly struct DecimalMagnitude : IEquatable<DecimalMagnitude>
+    {
+        /// <summary>正の10進mantissaです。</summary>
+        public BigInteger Mantissa { get; }
+
+        /// <summary>10を底とする指数です。</summary>
+        public int DecimalExponent { get; }
+
+        /// <summary>正の有効値ならtrueです。</summary>
+        public bool IsPositive => Mantissa.Sign > 0;
+
+        /// <summary>正の10進mantissaと指数から値を構築します。</summary>
+        public DecimalMagnitude(BigInteger mantissa, int decimalExponent)
+        {
+            if (mantissa.Sign <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(mantissa), "Decimal magnitude mantissa must be positive.");
+            }
+
+            // 同じ値を常に同じ組へ正規化し、ランドマーク比較と表示を決定的にします。
+            while (decimalExponent < int.MaxValue && mantissa % 10 == 0)
+            {
+                mantissa /= 10;
+                decimalExponent++;
+            }
+
+            Mantissa = mantissa;
+            DecimalExponent = decimalExponent;
+        }
+
+        /// <summary>指定した有効数字へ最近接偶数丸めした科学表記を返します。</summary>
+        public string ToScientificString(int significantDigits)
+        {
+            if (significantDigits < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(significantDigits));
+            }
+
+            if (!IsPositive)
+            {
+                return "0";
+            }
+
+            string digits = Mantissa.ToString(CultureInfo.InvariantCulture);
+            long scientificExponent = (long)DecimalExponent + digits.Length - 1L;
+            BigInteger rounded = Mantissa;
+            if (digits.Length > significantDigits)
+            {
+                BigInteger divisor = BigInteger.Pow(10, digits.Length - significantDigits);
+                rounded = BigInteger.DivRem(Mantissa, divisor, out BigInteger remainder);
+                int midpointComparison = (remainder << 1).CompareTo(divisor);
+                if (midpointComparison > 0 ||
+                    (midpointComparison == 0 && !rounded.IsEven))
+                {
+                    rounded += BigInteger.One;
+                }
+
+                if (rounded.ToString(CultureInfo.InvariantCulture).Length > significantDigits)
+                {
+                    rounded /= 10;
+                    scientificExponent++;
+                }
+            }
+
+            string significantText = rounded.ToString(CultureInfo.InvariantCulture);
+            string fraction = significantText.Length > 1
+                ? significantText.Substring(1).TrimEnd('0')
+                : string.Empty;
+            string mantissaText = fraction.Length > 0
+                ? significantText[0] + "." + fraction
+                : significantText[0].ToString();
+            return mantissaText + "e" +
+                scientificExponent.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <inheritdoc/>
+        public bool Equals(DecimalMagnitude other)
+        {
+            return Mantissa.Equals(other.Mantissa) &&
+                DecimalExponent == other.DecimalExponent;
+        }
+
+        /// <inheritdoc/>
+        public override bool Equals(object obj)
+        {
+            return obj is DecimalMagnitude other && Equals(other);
+        }
+
+        /// <inheritdoc/>
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(Mantissa, DecimalExponent);
+        }
+
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!IsPositive)
+            {
+                return "0";
+            }
+
+            string digits = Mantissa.ToString(CultureInfo.InvariantCulture);
+            long scientificExponent = (long)DecimalExponent + digits.Length - 1L;
+            string fraction = digits.Length > 1 ? digits.Substring(1) : string.Empty;
+            string mantissaText = fraction.Length > 0
+                ? digits[0] + "." + fraction
+                : digits[0].ToString();
+            return mantissaText + "e" +
+                scientificExponent.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>2の整数冪を10進mantissaと指数へ厳密変換します。</summary>
+        internal static DecimalMagnitude FromPowerOfTwo(int binaryExponent)
+        {
+            if (binaryExponent >= 0)
+            {
+                return new DecimalMagnitude(BigInteger.One << binaryExponent, 0);
+            }
+
+            if (binaryExponent == int.MinValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(binaryExponent));
+            }
+
+            int denominatorPower = -binaryExponent;
+            // 2^-n = 5^n × 10^-n。除算や浮動小数点を経由しない有限10進表現です。
+            return new DecimalMagnitude(
+                BigInteger.Pow(5, denominatorPower), binaryExponent);
+        }
+    }
+
+    /// <summary>
     /// 「扱いたい最大距離」と「欲しい最小分解能」から、必要なビットの配分を導出します。
-    /// <para>
-    /// 設定画面が「整数部と小数部を何ビットにするか」を直接聞くと、127:128 のような
-    /// 数字の意味がわからないまま入力することになり、128bit で小数部125（＝範囲 ±4 m）
-    /// のような実用にならない構成を選べてしまいます。作りたい世界の大きさから逆算すれば、
-    /// そもそもその種の入力が起きません。
-    /// </para>
     /// </summary>
     public static class LogicalPrecisionRequirement
     {
-        /// <summary>観測可能な宇宙の直径（m）。</summary>
-        public const double ObservableUniverseDiameter = 8.8e26;
+        /// <summary>観測可能な宇宙の直径（8.8e26 m）。</summary>
+        public static readonly DecimalMagnitude ObservableUniverseDiameter =
+            new DecimalMagnitude(new BigInteger(88), 25);
 
-        /// <summary>プランク長（m）。物理的に意味のある最小長さ。</summary>
-        public const double PlanckLength = 1.616255e-35;
+        /// <summary>プランク長（1.616255e-35 m）。</summary>
+        public static readonly DecimalMagnitude PlanckLength =
+            new DecimalMagnitude(new BigInteger(1_616_255), -41);
 
-        /// <summary>
-        /// <paramref name="maxDistance"/> を表現するのに必要な整数部ビット数
-        /// （2^n が maxDistance 以上になる最小の n）です。
-        /// </summary>
-        public static int RequiredIntegerBits(double maxDistance)
+        /// <summary>maxDistanceを表現できる最小の整数部ビット数です。</summary>
+        public static int RequiredIntegerBits(DecimalMagnitude maxDistance)
         {
-            if (!IsUsable(maxDistance))
+            if (!maxDistance.IsPositive)
             {
                 return 0;
             }
 
-            return Math.Max(CeilLog2(maxDistance), 0);
+            ToPositiveRational(maxDistance, out BigInteger numerator, out BigInteger denominator);
+            int floor = FloorLog2(numerator, denominator, out bool isPowerOfTwo);
+            long ceiling = isPowerOfTwo ? floor : (long)floor + 1L;
+            return ClampRequiredBits(ceiling);
         }
 
-        /// <summary>
-        /// <paramref name="minResolution"/> 以下の刻みを得るのに必要な小数部ビット数
-        /// （2^-n が minResolution 以下になる最小の n）です。
-        /// </summary>
-        public static int RequiredFractionalBits(double minResolution)
+        /// <summary>minResolution以下の刻みを得る最小の小数部ビット数です。</summary>
+        public static int RequiredFractionalBits(DecimalMagnitude minResolution)
         {
-            if (!IsUsable(minResolution))
+            if (!minResolution.IsPositive)
             {
                 return 0;
             }
 
-            // m = 2^e * (1+f), 0<=f<1 のとき ceil(-log2(m)) は常に -e になる。
-            return Math.Max(-FloorLog2(minResolution), 0);
+            ToPositiveRational(minResolution, out BigInteger numerator, out BigInteger denominator);
+            int floor = FloorLog2(numerator, denominator, out _);
+            return ClampRequiredBits(-(long)floor);
         }
 
-        private static bool IsUsable(double value)
+        private static void ToPositiveRational(
+            DecimalMagnitude value,
+            out BigInteger numerator,
+            out BigInteger denominator)
         {
-            return value > 0.0 && !double.IsNaN(value) && !double.IsInfinity(value);
-        }
-
-        /// <summary>
-        /// 2^n が value 以上になる最小の n です。
-        /// <c>Math.Log(value, 2)</c> は超越関数の近似なので、べき乗ちょうどの入力で
-        /// 1ビットずれることがあります。IEEE754 の指数部から直接求めます。
-        /// </summary>
-        private static int CeilLog2(double value)
-        {
-            int exponent = FloorLog2(value);
-            return IsPowerOfTwo(value) ? exponent : exponent + 1;
-        }
-
-        /// <summary>2^n が value 以下になる最大の n（value の2進指数）です。</summary>
-        private static int FloorLog2(double value)
-        {
-            long bits = BitConverter.DoubleToInt64Bits(value);
-            int biasedExponent = (int)((bits >> 52) & 0x7FFL);
-            if (biasedExponent == 0)
+            numerator = value.Mantissa;
+            denominator = BigInteger.One;
+            if (value.DecimalExponent >= 0)
             {
-                // 非正規化数。ここで扱う長さスケールとしては 2^-1022 未満であり、
-                // どの構成でも表現できないので下限で飽和させる。
-                return -1022;
+                numerator *= BigInteger.Pow(10, value.DecimalExponent);
+                return;
             }
 
-            return biasedExponent - 1023;
+            if (value.DecimalExponent == int.MinValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            denominator = BigInteger.Pow(10, -value.DecimalExponent);
         }
 
-        private static bool IsPowerOfTwo(double value)
+        /// <summary>正の整数比numerator/denominatorのfloor(log2)を厳密に返します。</summary>
+        private static int FloorLog2(
+            BigInteger numerator,
+            BigInteger denominator,
+            out bool isPowerOfTwo)
         {
-            long bits = BitConverter.DoubleToInt64Bits(value);
-            return (bits & 0xFFFFFFFFFFFFFL) == 0L;
+            int candidate = BitLength(numerator) - BitLength(denominator);
+            int comparison = CompareRatioToPowerOfTwo(
+                numerator, denominator, candidate);
+            if (comparison < 0)
+            {
+                candidate--;
+                comparison = CompareRatioToPowerOfTwo(
+                    numerator, denominator, candidate);
+            }
+
+            isPowerOfTwo = comparison == 0;
+            return candidate;
+        }
+
+        private static int CompareRatioToPowerOfTwo(
+            BigInteger numerator,
+            BigInteger denominator,
+            int binaryExponent)
+        {
+            return binaryExponent >= 0
+                ? numerator.CompareTo(denominator << binaryExponent)
+                : (numerator << -binaryExponent).CompareTo(denominator);
+        }
+
+        private static int BitLength(BigInteger value)
+        {
+            byte[] bytes = value.ToByteArray();
+            int lastIndex = bytes.Length - 1;
+            while (lastIndex > 0 && bytes[lastIndex] == 0)
+            {
+                lastIndex--;
+            }
+
+            int highByteBits = 0;
+            byte highByte = bytes[lastIndex];
+            while (highByte != 0)
+            {
+                highByteBits++;
+                highByte >>= 1;
+            }
+
+            return (lastIndex * 8) + highByteBits;
+        }
+
+        private static int ClampRequiredBits(long value)
+        {
+            if (value <= 0L)
+            {
+                return 0;
+            }
+
+            return value >= int.MaxValue ? int.MaxValue : (int)value;
         }
     }
 }

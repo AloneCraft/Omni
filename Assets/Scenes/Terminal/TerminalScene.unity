@@ -9407,15 +9407,14 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::ScaleSpace.RadialCamera
+  m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
   mode: 2
   octaveStep: 1
   linearRadius: 10
-  nearClipScale: 1
-  viewScaleMode: 0
-  targetRenderSizeMode: 0
-  targetRenderMetersPerQuantum: 0.1
-  nearClipMultiplier: 10
+  nearClip:
+    m_Limbs: 000000000000000000000000000000000000A09999090000000000000000000000000000000000000000000000000000
+  farClip:
+    m_Limbs: 0000000000000000000000000000000000000000000000000048BD9DCE089A93E5930100000000000000000000000000
   autoRadialScale: 1
 --- !u!23 &708831224 stripped
 MeshRenderer:
@@ -12384,21 +12383,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 2307673875293584181, guid: 8e5bed6b8dcfed240a38affefd9c58f6, type: 3}
   m_PrefabInstance: {fileID: 2760477044720773439}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &973091794
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 973091787}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b1f4f358de32e5b478d16a931c71fba9, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::Omni.LogicalFloatOriginComponent
-  m_Mode: 0
-  m_MaxLocalRange: 1
-  m_AnchorGridSize: 1
 --- !u!1001 &975289737
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -26341,15 +26325,14 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::ScaleSpace.RadialCamera
+  m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
   mode: 0
   octaveStep: 1
   linearRadius: 20
-  nearClipScale: 1
-  viewScaleMode: 0
-  targetRenderSizeMode: 0
-  targetRenderMetersPerQuantum: 0.1
-  nearClipMultiplier: 10
+  nearClip:
+    m_Limbs: 000000000000000000000000000000000000A09999090000000000000000000000000000000000000000000000000000
+  farClip:
+    m_Limbs: 0000000000000000000000000000000000000000000000000048BD9DCE089A93E5930100000000000000000000000000
   autoRadialScale: 1
 --- !u!23 &2111439487 stripped
 MeshRenderer:
@@ -29075,9 +29058,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 7019485897165914679, guid: 8e5bed6b8dcfed240a38affefd9c58f6, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2108066751}
-    - targetCorrespondingSourceObject: {fileID: 2307673875293584181, guid: 8e5bed6b8dcfed240a38affefd9c58f6, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 973091794}
     - targetCorrespondingSourceObject: {fileID: 2760477045267651031, guid: 8e5bed6b8dcfed240a38affefd9c58f6, type: 3}
       insertIndex: -1
       addedObject: {fileID: 706162340}

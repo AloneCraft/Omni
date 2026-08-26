@@ -328,7 +328,7 @@ public sealed class CreateShpere : CreateSphereBehaviour
         m_LogicalGenerator.SetPrefab(Prefab);
         m_FloatGenerator.SetGap(Gap);
         m_LogicalGenerator.SetGap(
-            LogicalScalar.TryFromDouble(Gap, out LogicalScalar logicalGap) ? logicalGap : LogicalScalar.Zero);
+            LogicalScalar.TryFromFloat(Gap, out LogicalScalar logicalGap) ? logicalGap : LogicalScalar.Zero);
         return TryGetComponent(out Omni.LogicalTransform _)
             ? m_LogicalGenerator.Regenerate(transform, Material, Count, out reason)
             : m_FloatGenerator.Regenerate(transform, Material, Count, out reason);

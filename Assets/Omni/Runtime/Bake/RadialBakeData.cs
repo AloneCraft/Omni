@@ -1,19 +1,21 @@
 using System;
+using Omni;
+using Omni.Core;
 using UnityEngine;
 
 namespace Omni.Bake
 {
     /// <summary>
-    /// カメラ非依存の静的な事前計算結果です。カメラ位置と組み合わせる前の材料のみを持ち、
+    /// カメラ非依存の静的な事前計算結果です。空間値はすべてLogicalで保持し、
     /// ワープ後の座標そのものは保存しません（保存してもカメラが動いた瞬間に無効になるため）。
-    /// シーンごとに1つ、Editor で明示的にベイクしてディスクへ保存します
-    /// （運用感は Unity の Lightmap ベイクに準じ、シーン/ワープ設定の変更時は再ベイクが要る）。
+    /// シーンごとに1つ、Editorで明示的にベイクしてディスクへ保存します。
     /// </summary>
     public sealed class RadialBakeData : ScriptableObject
     {
         [SerializeField] private string m_SceneGuid;
         [SerializeField] private Omni.RadialSettings m_BakedSettings;
-        [SerializeField] private Bounds m_CameraRegion;
+        [SerializeField] private bool m_HasLogicalCameraRegion;
+        [SerializeField] private RadialLogicalAabb m_CameraRegion;
         [SerializeField] private string m_SceneContentHash;
         [SerializeField] private RadialBakeEntry[] m_Entries = Array.Empty<RadialBakeEntry>();
         [SerializeField] private RadialFarFieldGroup[] m_Groups = Array.Empty<RadialFarFieldGroup>();
@@ -24,43 +26,136 @@ namespace Omni.Bake
         /// <summary>ベイク時点でのワープ設定です。RadialCameraの現在値と比較して陳腐化を検出します。</summary>
         public Omni.RadialSettings BakedSettings => m_BakedSettings;
 
-        /// <summary>ベイク時に想定したカメラ可動範囲（入力）です。</summary>
-        public Bounds CameraRegion => m_CameraRegion;
+        /// <summary>ベイク時に想定したLogicalカメラ可動領域を返します。</summary>
+        public bool TryGetCameraRegion(out LogicalAabb cameraRegion)
+        {
+            cameraRegion = default;
+            return m_HasLogicalCameraRegion &&
+                m_CameraRegion.TryGetValue(out cameraRegion);
+        }
 
         /// <summary>ベイク時のシーン内容（Renderer構成・Transform・Mesh）のハッシュです。</summary>
         public string SceneContentHash => m_SceneContentHash;
 
-        /// <summary>Rendererごとのベイク結果です。並びは対応する RadialBakeBinding の配列と一致します。</summary>
+        /// <summary>Rendererごとのベイク結果です。並びは対応するRadialBakeBindingの配列と一致します。</summary>
         public RadialBakeEntry[] Entries => m_Entries;
 
         /// <summary>空間的に近接する静的遠景Rendererのグループです。</summary>
         public RadialFarFieldGroup[] Groups => m_Groups;
 
-        /// <summary>ベイク結果を設定します。RadialBaker からのみ呼ばれる想定です。</summary>
+        /// <summary>ベイク結果を設定します。RadialBakerからのみ呼ばれる想定です。</summary>
         public void SetData(
             string sceneGuid,
             Omni.RadialSettings bakedSettings,
-            Bounds cameraRegion,
+            in LogicalAabb cameraRegion,
+            bool hasLogicalCameraRegion,
             string sceneContentHash,
             RadialBakeEntry[] entries,
             RadialFarFieldGroup[] groups)
         {
             m_SceneGuid = sceneGuid;
             m_BakedSettings = bakedSettings;
-            m_CameraRegion = cameraRegion;
+            m_HasLogicalCameraRegion = hasLogicalCameraRegion;
+            m_CameraRegion = hasLogicalCameraRegion
+                ? RadialLogicalAabb.From(cameraRegion)
+                : default;
             m_SceneContentHash = sceneContentHash;
             m_Entries = entries ?? Array.Empty<RadialBakeEntry>();
             m_Groups = groups ?? Array.Empty<RadialFarFieldGroup>();
         }
     }
 
+    /// <summary>Logical位置をUnityシリアライザで保持するためのラッパーです。</summary>
+    [Serializable]
+    public struct RadialLogicalPosition3
+    {
+        [SerializeField] private bool m_HasValue;
+        [SerializeField] private LogicalScalarField m_X;
+        [SerializeField] private LogicalScalarField m_Y;
+        [SerializeField] private LogicalScalarField m_Z;
+
+        public bool HasValue => m_HasValue;
+
+        public static RadialLogicalPosition3 From(in LogicalPosition3 value) => new RadialLogicalPosition3
+        {
+            m_HasValue = true,
+            m_X = value.Value.X,
+            m_Y = value.Value.Y,
+            m_Z = value.Value.Z,
+        };
+
+        public bool TryGetValue(out LogicalPosition3 value)
+        {
+            value = LogicalPosition3.Zero;
+            if (!m_HasValue)
+                return false;
+
+            value = new LogicalPosition3(new LogicalVector3(m_X, m_Y, m_Z));
+            return true;
+        }
+    }
+
+    /// <summary>Logical差分ベクトルをUnityシリアライザで保持するためのラッパーです。</summary>
+    [Serializable]
+    public struct RadialLogicalVector3
+    {
+        [SerializeField] private bool m_HasValue;
+        [SerializeField] private LogicalScalarField m_X;
+        [SerializeField] private LogicalScalarField m_Y;
+        [SerializeField] private LogicalScalarField m_Z;
+
+        public bool HasValue => m_HasValue;
+
+        public static RadialLogicalVector3 From(in LogicalVector3 value) => new RadialLogicalVector3
+        {
+            m_HasValue = true,
+            m_X = value.X,
+            m_Y = value.Y,
+            m_Z = value.Z,
+        };
+
+        public bool TryGetValue(out LogicalVector3 value)
+        {
+            value = LogicalVector3.Zero;
+            if (!m_HasValue)
+                return false;
+
+            value = new LogicalVector3(m_X, m_Y, m_Z);
+            return true;
+        }
+    }
+
+    /// <summary>Logical AABBをUnityシリアライザで保持するためのラッパーです。</summary>
+    [Serializable]
+    public struct RadialLogicalAabb
+    {
+        [SerializeField] private RadialLogicalPosition3 m_Center;
+        [SerializeField] private RadialLogicalVector3 m_Extents;
+
+        public bool HasValue => m_Center.HasValue && m_Extents.HasValue;
+
+        public static RadialLogicalAabb From(in LogicalAabb value) => new RadialLogicalAabb
+        {
+            m_Center = RadialLogicalPosition3.From(value.Center),
+            m_Extents = RadialLogicalVector3.From(value.Extents),
+        };
+
+        public bool TryGetValue(out LogicalAabb value)
+        {
+            value = default;
+            return m_Center.TryGetValue(out LogicalPosition3 center) &&
+                m_Extents.TryGetValue(out LogicalVector3 extents) &&
+                LogicalAabb.TryCreate(center, extents, out value);
+        }
+    }
+
     /// <summary>距離帯の分類です。</summary>
     public enum RadialBakeTier : byte
     {
-        /// <summary>常に linearRadius 内（ThresholdLinearLog では恒等写像）。</summary>
+        /// <summary>常にlinearRadius内（ThresholdLinearLogでは恒等写像）。</summary>
         NearField,
 
-        /// <summary>NearField と FarField の中間帯。</summary>
+        /// <summary>NearFieldとFarFieldの中間帯。</summary>
         MidField,
 
         /// <summary>遠景キャッシュ（RadialFarFieldCache）の対象になりうる帯。</summary>
@@ -71,49 +166,87 @@ namespace Omni.Bake
     [Serializable]
     public struct RadialBakeEntry
     {
-        /// <summary>実空間での外接球中心（ワールド座標）。</summary>
-        public Vector3 CenterWS;
+        /// <summary>実空間の権威値であるLogicalワールドAABBです。</summary>
+        public RadialLogicalAabb LogicalBounds;
 
-        /// <summary>実空間での外接球半径。</summary>
-        public float Radius;
+        /// <summary>
+        /// ベイク時に得たLogicalな保守半径です。LogicalBoundsが権威値であり、
+        /// この値は診断および移行内容確認向けにだけ保持します。
+        /// </summary>
+        public LogicalScalarField BoundingRadius;
 
-        /// <summary>ベイク時の CameraRegion 内のどの点から見ても保証される最小放射距離。</summary>
-        public float MinDistanceFromRegion;
+        /// <summary>CameraRegion内のどの点から見ても保証される最小放射距離です。</summary>
+        public LogicalScalarField MinimumDistanceFromCameraRegion;
 
-        /// <summary>ベイク時の CameraRegion 内のどの点から見ても保証される最大放射距離。</summary>
-        public float MaxDistanceFromRegion;
+        /// <summary>CameraRegion内のどの点から見ても保証される最大放射距離です。</summary>
+        public LogicalScalarField MaximumDistanceFromCameraRegion;
+
+        /// <summary>距離レンジのLogical演算が成功した場合にtrueです。falseはfail-openです。</summary>
+        public bool HasLogicalDistanceRange;
 
         /// <summary>距離帯の分類。</summary>
         public RadialBakeTier Tier;
 
-        /// <summary>GameObject.isStatic ベースの静的判定。</summary>
+        /// <summary>GameObject.isStaticベースの静的判定。</summary>
         public bool IsStatic;
 
         /// <summary>
-        /// 反射プローブのボックス投影がワープ後座標を使った場合に生じ得た誤差の見積り
-        /// （描画単位。MaxDistanceFromRegion での mapped(d)-d）。診断・検証用の情報値であり、
-        /// ランタイムの PBR ライティング座標そのものを変更する値ではありません。
+        /// 反射プローブのボックス投影がワープ後座標を使った場合に生じ得た誤差の見積りです。
+        /// 描画境界の診断情報であり、空間正本ではありません。
         /// </summary>
         public float BoxProjectionError;
 
         /// <summary>所属する遠景グループ（<see cref="RadialBakeData.Groups"/>）のインデックス。無所属は-1。</summary>
         public int FarFieldGroup;
+
+        /// <summary>権威値のLogical AABBを取得します。</summary>
+        public bool TryGetLogicalBounds(out LogicalAabb bounds) =>
+            LogicalBounds.TryGetValue(out bounds);
+
+        /// <summary>ベイク済みのLogical距離範囲を取得します。</summary>
+        public bool TryGetLogicalDistanceRange(
+            out LogicalScalar minimumDistance,
+            out LogicalScalar maximumDistance)
+        {
+            minimumDistance = LogicalScalar.Zero;
+            maximumDistance = LogicalScalar.Zero;
+            if (!HasLogicalDistanceRange)
+                return false;
+
+            minimumDistance = MinimumDistanceFromCameraRegion;
+            maximumDistance = MaximumDistanceFromCameraRegion;
+            return true;
+        }
     }
 
     /// <summary>空間的に近接する静的遠景Rendererのグループです。</summary>
     [Serializable]
     public struct RadialFarFieldGroup
     {
-        /// <summary>グループの代表中心（実空間、メンバー中心の平均）。</summary>
-        public Vector3 CenterWS;
+        /// <summary>グループの代表中心（実空間のLogicalワールド座標）です。</summary>
+        public RadialLogicalPosition3 RepresentativeCenter;
 
-        /// <summary>グループ内エントリの最小放射距離（CameraRegionから見た値）。</summary>
-        public float MinDistance;
+        /// <summary>グループ内エントリの最小放射距離（CameraRegionから見たLogical値）です。</summary>
+        public LogicalScalarField MinimumDistanceFromCameraRegion;
 
-        /// <summary>カメラがこの距離だけ動くまで、ワープ結果のキャッシュを再利用してよい半径（δmax）。</summary>
-        public float InvalidationRadius;
+        /// <summary>カメラがこのLogical距離だけ動くまでキャッシュを再利用してよい閾値です。</summary>
+        public LogicalScalarField InvalidationDistance;
 
-        /// <summary>このグループに属する <see cref="RadialBakeData.Entries"/> へのインデックス列。</summary>
+        /// <summary>無効化距離のLogical演算が成功した場合にtrueです。falseは更新を省略しません。</summary>
+        public bool HasLogicalInvalidationDistance;
+
+        /// <summary>このグループに属する<see cref="RadialBakeData.Entries"/>へのインデックス列です。</summary>
         public int[] EntryIndices;
+
+        /// <summary>キャッシュ再利用に使うLogical無効化距離を取得します。</summary>
+        public bool TryGetLogicalInvalidationDistance(out LogicalScalar distance)
+        {
+            distance = LogicalScalar.Zero;
+            if (!HasLogicalInvalidationDistance)
+                return false;
+
+            distance = InvalidationDistance;
+            return true;
+        }
     }
 }

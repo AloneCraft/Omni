@@ -24,19 +24,17 @@ namespace Omni.Core
             Value = value;
         }
 
-        /// <summary>
-        /// doubleの3成分へ変換します（各成分は53bit仮数へ丸められます）。
-        /// Unity境界（Unity.Mathematics API・GUI表示等）へ渡す直前だけで使ってください。
-        /// </summary>
-        public double3 ToDouble3() => Value.ToDouble3();
+        /// <summary>Unity描画境界向けの単精度3成分への変換を試みます。</summary>
+        public bool TryToFloat3(out float3 result)
+        {
+            return Value.TryToFloat3(out result);
+        }
 
-        /// <summary>
-        /// doubleの3成分から厳密変換を試みます（doubleの53bit仮数の中では無損失）。
-        /// </summary>
-        public static bool TryFromDouble3(double3 value, out LogicalPosition3 result)
+        /// <summary>IEEE 754単精度3成分からの変換を試みます。</summary>
+        public static bool TryFromFloat3(float3 value, out LogicalPosition3 result)
         {
             result = Zero;
-            if (!LogicalVector3.TryFromDouble3(value, out LogicalVector3 vector))
+            if (!LogicalVector3.TryFromFloat3(value, out LogicalVector3 vector))
             {
                 return false;
             }
@@ -45,12 +43,11 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>
-        /// <see cref="LogicalScalar.ToExactString"/>で任意精度の10進文字列へ変換します。
-        /// <see cref="object.ToString"/>はdoubleを経由して丸めるため、フル精度の表示・診断には
-        /// こちらを使ってください。
-        /// </summary>
-        public string ToExactString() => Value.ToExactString();
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            return Value.ToString();
+        }
 
         /// <summary>オフセットを加えた位置を試みます。</summary>
         public static bool TryAdd(in LogicalPosition3 position, in LogicalVector3 offset, out LogicalPosition3 result)

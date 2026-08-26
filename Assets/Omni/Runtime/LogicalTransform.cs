@@ -3,34 +3,15 @@ using System.Collections.Generic;
 using Omni.Core;
 using Omni;
 using Omni.Localization;
-using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.Serialization;
 
 namespace Omni
 {
     /// <summary>
-    /// Omniの論理変換を保持するRuntimeコンポーネントです。
-    /// 論理値（位置・回転・符号付きXYZ Scale）を正本とし、
-    /// Unity Transformは通常Unity座標のlossyスナップショットとして扱います。
-    /// 通常更新でUnity Transformから論理値を読み戻すことはありません。
-    /// 論理親子関係は transform.parent の LogicalTransform から自動解決します。
-    ///
-    /// 内部の論理値は固定小数点（<see cref="LogicalPrecision"/>で構成を確認可能。
-    /// Project Settings &gt; Omni で変更可）で保持し、
-    /// 親子合成（<see cref="TryGetWorldLogicalExact"/>/<see cref="SetWorldLogicalExact"/>）は
-    /// 途中でdoubleへ変換せず固定小数点のまま行います。
-    /// <para>
-    /// <b>公開APIには正本の完全精度を保つExact系（<see cref="ExactLocalPosition"/>・
-    /// <see cref="ExactLocalRotation"/>・<see cref="ExactLocalScale"/>・
-    /// <see cref="TryGetWorldLogicalExactTrs"/>・<see cref="SetWorldLogicalExact"/>等）と、
-    /// doubleやfloat32へ丸めて返す損失APIの2系統があります。</b>
-    /// 損失APIは<c>[Obsolete]</c>を付けたうえで残していますが、これは非推奨のまま維持する
-    /// 意図的な判断です——唯一の残存呼び出し元である<c>Assets/Scenes/Galaxy/</c>（作業中の
-    /// 別機能）の移行が済むまでの猶予であり、新規コードはExact系だけを使ってください。
-    /// </para>
-    /// </summary>
-    [ExecuteAlways]
+    /// Logical位置・回転・符号付きXYZ Scaleを固定小数点で保持するRuntimeコンポーネントです。
+    /// Unity Transformは描画・編集境界の有限プロキシであり、空間の正本にはなりません。
+    /// 親子合成、Bounds、距離判定はすべてLogical型で行います。
+    /// </summary>    [ExecuteAlways]
     [DisallowMultipleComponent]
     [AddComponentMenu("Omni/Logical Transform")]
     public sealed class LogicalTransform : MonoBehaviour, ISceneViewLogicalPositionProvider,
@@ -42,73 +23,37 @@ namespace Omni
         private const int MaxHierarchyDepth = 256;
 
         /// <summary>
+        /// UnityのTransformへ直接書き出せるワールド姿勢の上限です。
+        /// <para>
+        /// <see cref="LogicalPhysicalSafety.Limit"/>は、Unityの通常カリング・編集空間を
+        /// 正本として扱える範囲であって、有限floatを保持できるかどうかの上限ではありません。
+        /// 安全域を超えてもここに収まる間は、論理値をfloatへ狭小化した実値を維持します。
+        /// </para>
+        /// </summary>
+        private const float WorldPoseNativeLimit = 1.0e18f;
+
+        /// <summary>
         /// Unity Transformへ書き出す座標の安全域です。この大きさでのfloat 1ulpは約6cmで、
         /// RadialWarp.hlslが引用する誤差許容量と同じ値です。つまりこれは余裕を持った
         /// 安全マージンではなく、描画がまともに成立する限界そのものです。通常運用で
-        /// ここへ到達するのはFloat Originのリベースが機能していないときだけなので、
+        /// ここへ到達するのはcamera-relative Radialのリベースが機能していないときだけなので、
         /// クランプが発動したら（インスタンスにつき1回だけ）警告します。
         /// </summary>
 
         // 論理値（正本）。LogicalScalar/LogicalRotationScalarの生の2の補数表現
         // （Limb0..Limb3順）をulong[4]配列としてシリアライズする
         // （個別ulongフィールドではなく配列にまとめ、フィールド数の爆発を避ける）。
-        [FormerlySerializedAs("m_FixedPositionX")]
-        [FormerlySerializedAs("m_LargePositionX")]
-        [SerializeField] private ulong[] m_ExactPositionX = new ulong[LogicalPrecision.LimbCount];
-        [FormerlySerializedAs("m_FixedPositionY")]
-        [FormerlySerializedAs("m_LargePositionY")]
-        [SerializeField] private ulong[] m_ExactPositionY = new ulong[LogicalPrecision.LimbCount];
-        [FormerlySerializedAs("m_FixedPositionZ")]
-        [FormerlySerializedAs("m_LargePositionZ")]
-        [SerializeField] private ulong[] m_ExactPositionZ = new ulong[LogicalPrecision.LimbCount];
-        [FormerlySerializedAs("m_FixedRotationX")]
-        [FormerlySerializedAs("m_LargeRotationX")]
-        [SerializeField] private ulong[] m_ExactRotationX = new ulong[LogicalPrecision.LimbCount];
-        [FormerlySerializedAs("m_FixedRotationY")]
-        [FormerlySerializedAs("m_LargeRotationY")]
-        [SerializeField] private ulong[] m_ExactRotationY = new ulong[LogicalPrecision.LimbCount];
-        [FormerlySerializedAs("m_FixedRotationZ")]
-        [FormerlySerializedAs("m_LargeRotationZ")]
-        [SerializeField] private ulong[] m_ExactRotationZ = new ulong[LogicalPrecision.LimbCount];
-        [FormerlySerializedAs("m_FixedRotationW")]
-        [FormerlySerializedAs("m_LargeRotationW")]
-        [SerializeField] private ulong[] m_ExactRotationW = new ulong[LogicalPrecision.LimbCount];
-        [FormerlySerializedAs("m_FixedScale")]
-        [FormerlySerializedAs("m_LargeScale")]
-        // 旧Uniform Scaleの保存欄。Schema 2への一度きりの移行入力としてだけ保持します。
-        [SerializeField, HideInInspector]
-        private ulong[] m_ExactUniformScale = new ulong[LogicalPrecision.LimbCount];
-
-        [SerializeField] private ulong[] m_ExactScaleX = new ulong[LogicalPrecision.LimbCount];
-        [SerializeField] private ulong[] m_ExactScaleY = new ulong[LogicalPrecision.LimbCount];
-        [SerializeField] private ulong[] m_ExactScaleZ = new ulong[LogicalPrecision.LimbCount];
-
-        // Schema 1以前はUniform Scale、Schema 2以降は符号付きXYZ Scaleです。
-        [SerializeField] private int m_SerializedSchemaVersion;
-        private const int CurrentSchemaVersion = 2;
-
-        // 上のlimb配列を保存したときのビット構成。Project Settings で構成を変えたとき、
-        // 同じビット列が別の数値を意味してしまうのを防ぐための刻印。
-        [SerializeField] private int m_SerializedTotalBits = 256;
-        [SerializeField] private int m_SerializedFractionalBits = 128;
-
-        // 固定小数点フィールドへ一度でも移行済みであればtrue。falseの間はOnEnable/OnValidateで
-        // 下の旧フィールドから自動移行する（既存シーンのシリアライズ済みdouble値を破壊しないため）。
-        [FormerlySerializedAs("m_HasFixed256Data")]
-        [FormerlySerializedAs("m_HasLargeData")]
-        [SerializeField] private bool m_HasExactData;
-
-        // レガシー（Phase 0以前）の論理値。固定小数点への一度きりの自動移行の入力としてのみ使い、
-        // m_HasExactData=true になった後は参照しない。既存シーンのマイグレーション用に保持する。
-        [SerializeField] private double m_LogicalLocalPositionX;
-        [SerializeField] private double m_LogicalLocalPositionY;
-        [SerializeField] private double m_LogicalLocalPositionZ;
-        [SerializeField] private float m_LogicalLocalRotationX;
-        [SerializeField] private float m_LogicalLocalRotationY;
-        [SerializeField] private float m_LogicalLocalRotationZ;
-        [SerializeField] private float m_LogicalLocalRotationW = 1.0f;
-        [SerializeField] private double m_UniformScale = 1.0;
-
+        // 論理値の正本です。各成分は固定小数点raw limbをそのまま保存します。
+        [SerializeField] private ulong[] m_PositionX = new ulong[LogicalPrecision.LimbCount];
+        [SerializeField] private ulong[] m_PositionY = new ulong[LogicalPrecision.LimbCount];
+        [SerializeField] private ulong[] m_PositionZ = new ulong[LogicalPrecision.LimbCount];
+        [SerializeField] private ulong[] m_RotationX = new ulong[LogicalPrecision.LimbCount];
+        [SerializeField] private ulong[] m_RotationY = new ulong[LogicalPrecision.LimbCount];
+        [SerializeField] private ulong[] m_RotationZ = new ulong[LogicalPrecision.LimbCount];
+        [SerializeField] private ulong[] m_RotationW = new ulong[LogicalPrecision.LimbCount];
+        [SerializeField] private ulong[] m_ScaleX = new ulong[LogicalPrecision.LimbCount];
+        [SerializeField] private ulong[] m_ScaleY = new ulong[LogicalPrecision.LimbCount];
+        [SerializeField] private ulong[] m_ScaleZ = new ulong[LogicalPrecision.LimbCount];
         // AddComponentで新規生成された個体と、Scene/Prefabから復元された個体を区別します。
         [NonSerialized] private bool m_WasDeserialized;
         [NonSerialized] private bool m_DetachPrepared;
@@ -145,8 +90,8 @@ namespace Omni
         // 不正階層の警告は 1 インスタンスにつき 1 度だけ出します（毎フレーム出さないため）。
         private bool m_HierarchyWarningShown;
 
-        // limb配列の長さ不一致（MigrateLogicalPrecisionIfNeededが未実行、またはビット幅の
-        // 刻印とデータが食い違っている状態）の警告も 1 インスタンスにつき 1 度だけ出します。
+        // limb配列の長さ不一致（保存時と現在のビット幅が食い違う状態）の警告も
+        // 1 インスタンスにつき 1 度だけ出します。
         private bool m_LimbLengthWarningShown;
 
 
@@ -157,7 +102,7 @@ namespace Omni
         private bool m_PoseNeutralizedForFiniteProxy;
 
         // 上記のうち、実際にUnity Transformへ中立値（localPosition=0 / localScale=1）の
-        // プレースホルダを書き込んだ（＝world姿勢がWorldPoseNativeLimitを超えて表現不能だった）
+        // Unity安全域外のため有限プレースホルダを書き込んだ
         // かどうかです。m_PoseNeutralizedForFiniteProxyがtrueでもこちらがfalseなら、
         // Transformには精度を落とした実値が入っています。
         private bool m_TransformIsPlaceholder;
@@ -238,122 +183,6 @@ namespace Omni
                 this);
         }
 
-        /// <summary>
-        /// 論理ローカル位置を取得または設定します。
-        /// 非有限値、またはLogicalScalarの表現範囲を超える値を
-        /// 設定した場合は無視し、直前の有効値を保持します。
-        /// </summary>
-        /// <remarks>
-        /// <b>これは正本(<see cref="ExactPosition"/>)のdouble(53bit仮数)への損失ビューです。</b>
-        /// 完全精度が必要な場合は<see cref="ExactLocalPosition"/>を使ってください。
-        /// </remarks>
-        [Obsolete("Use ExactLocalPosition instead. This double3 view loses precision beyond " +
-            "the 53-bit double mantissa.")]
-        public double3 LogicalLocalPosition
-        {
-            get
-            {
-                LogicalVector3 position = ExactPosition.Value;
-                return new double3(position.X.ToDouble(), position.Y.ToDouble(), position.Z.ToDouble());
-            }
-            set
-            {
-                if (!IsFinite(value))
-                {
-                    return;
-                }
-
-                if (!LogicalScalar.TryFromDouble(value.x, out LogicalScalar x) ||
-                    !LogicalScalar.TryFromDouble(value.y, out LogicalScalar y) ||
-                    !LogicalScalar.TryFromDouble(value.z, out LogicalScalar z))
-                {
-                    return;
-                }
-
-                ExactPosition = new LogicalPosition3(new LogicalVector3(x, y, z));
-            }
-        }
-
-        /// <summary>
-        /// 論理ローカル回転を取得または設定します。
-        /// 設定値は正規化して保持し、ゼロ長や非有限値は無視します。
-        /// </summary>
-        /// <remarks>
-        /// <b>これは正本(<see cref="ExactRotation"/>、Q1.382)のfloat32(24bit仮数)への
-        /// 損失ビューです。</b>回転の正本は位置よりさらに高精度（分解能約2⁻³⁸²）なのに対し、
-        /// このプロパティはUnityの<see cref="quaternion"/>型が持つfloat精度（24bit仮数）まで
-        /// 落とします。完全精度が必要な場合は<see cref="ExactLocalRotation"/>を使ってください。
-        /// </remarks>
-        [Obsolete("Use ExactLocalRotation instead. This quaternion view loses precision to " +
-            "float32's 24-bit mantissa (the exact store keeps ~382 fractional bits).")]
-        public quaternion LogicalLocalRotation
-        {
-            get
-            {
-                LogicalQuaternion rotation = ExactRotation;
-                return new quaternion(
-                    (float)rotation.X.ToDouble(),
-                    (float)rotation.Y.ToDouble(),
-                    (float)rotation.Z.ToDouble(),
-                    (float)rotation.W.ToDouble());
-            }
-            set
-            {
-                if (!TryNormalize(value, out quaternion normalized))
-                {
-                    return;
-                }
-
-                if (!TryLogicalQuaternionFromNormalizedQuaternion(normalized, out LogicalQuaternion fixedRotation))
-                {
-                    return;
-                }
-
-                ExactRotation = fixedRotation;
-            }
-        }
-
-        /// <summary>
-        /// 符号とゼロを保持する論理ローカルXYZ Scaleです。
-        /// 非有限値またはLogicalScalarの表現範囲外の値は無視します。
-        /// </summary>
-        /// <remarks>
-        /// <b>これは正本(<see cref="ExactScale"/>)のdouble(53bit仮数)への損失ビューです。</b>
-        /// 完全精度が必要な場合は<see cref="ExactLocalScale"/>を使ってください。
-        /// </remarks>
-        [Obsolete("Use ExactLocalScale instead. This double3 view loses precision beyond " +
-            "the 53-bit double mantissa.")]
-        public double3 LogicalLocalScale
-        {
-            get
-            {
-                LogicalVector3 scale = ExactScale;
-                return new double3(scale.X.ToDouble(), scale.Y.ToDouble(), scale.Z.ToDouble());
-            }
-            set
-            {
-                if (!IsFinite(value) ||
-                    !LogicalScalar.TryFromDouble(value.x, out LogicalScalar x) ||
-                    !LogicalScalar.TryFromDouble(value.y, out LogicalScalar y) ||
-                    !LogicalScalar.TryFromDouble(value.z, out LogicalScalar z))
-                {
-                    return;
-                }
-
-                ExactScale = new LogicalVector3(x, y, z);
-            }
-        }
-
-        /// <summary>
-        /// 論理値がどこかで書き換わるたびに進む世代番号です。
-        /// </summary>
-        /// <remarks>
-        /// <c>ulong</c>です。<c>int</c>だと約21億回の変更で符号付きオーバーフローにより
-        /// 巻き戻り、巻き戻った先の値をたまたま持っていたインスタンスの
-        /// <see cref="m_WorldCoreCacheGeneration"/>が偽の一致を起こして、
-        /// 全インスタンスが同時に古いワールド変換を有効として返しかねません（実機では未確認、
-        /// コードレビューで発見）。<c>ulong</c>なら毎フレーム複数回更新しても実務上到達しません。
-        /// </remarks>
         private static ulong s_LogicalGeneration;
 
         /// <summary>
@@ -368,7 +197,7 @@ namespace Omni
 
         // メモ化したワールド変換のうち、位置・回転・基底（Scaleは含まない）。
         // s_LogicalGeneration と一致する間だけ有効です。基底からScaleを取り出す
-        // 厳密分解（TryDecomposeBasisExact、Gram-Schmidt）には一切依存しないため、
+        // 厳密分解（TryDecomposeBasis、Gram-Schmidt）には一切依存しないため、
         // Scaleを必要としない読み取り（TryGetWorldLogicalAffine等、毎フレーム描画から
         // 呼ばれる経路を含む）はこちらだけで完結し、分解の成否に描画可否が左右されません。
         // ulongには「未計算」を表すセンチネル値が無いため、専用のboolフラグで持ちます
@@ -430,163 +259,121 @@ namespace Omni
             Debug.LogWarning(
                 OmniL10n.Tr(
                     "[Omni] '{0}''s '{1}' has {2} limbs but the current configuration expects {3}. " +
-                    "It was read as zero. This usually means MigrateLogicalPrecisionIfNeeded has not " +
-                    "run yet, or the stamped bit width does not match the saved data.",
+                    "It was read as zero because incompatible raw limb data is not converted. Verify " +
+                    "that the saved asset and current bit width use the same configuration.",
                     name, fieldName, limbs.Length, LogicalPrecision.LimbCount),
                 this);
         }
 
-        private LogicalPosition3 ExactPosition
+        private LogicalPosition3 Position
         {
             get
             {
-                WarnIfLimbLengthMismatch(nameof(m_ExactPositionX), m_ExactPositionX);
-                WarnIfLimbLengthMismatch(nameof(m_ExactPositionY), m_ExactPositionY);
-                WarnIfLimbLengthMismatch(nameof(m_ExactPositionZ), m_ExactPositionZ);
+                WarnIfLimbLengthMismatch(nameof(m_PositionX), m_PositionX);
+                WarnIfLimbLengthMismatch(nameof(m_PositionY), m_PositionY);
+                WarnIfLimbLengthMismatch(nameof(m_PositionZ), m_PositionZ);
                 return new LogicalPosition3(new LogicalVector3(
-                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_ExactPositionX)),
-                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_ExactPositionY)),
-                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_ExactPositionZ))));
+                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_PositionX)),
+                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_PositionY)),
+                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_PositionZ))));
             }
             set
             {
-                m_ExactPositionX = value.Value.X.Raw.ToLimbArray();
-                m_ExactPositionY = value.Value.Y.Raw.ToLimbArray();
-                m_ExactPositionZ = value.Value.Z.Raw.ToLimbArray();
+                m_PositionX = value.Value.X.Raw.ToLimbArray();
+                m_PositionY = value.Value.Y.Raw.ToLimbArray();
+                m_PositionZ = value.Value.Z.Raw.ToLimbArray();
                 InvalidateLogicalCaches();
             }
         }
 
-        private LogicalQuaternion ExactRotation
+        private LogicalQuaternion Rotation
         {
             get
             {
-                WarnIfLimbLengthMismatch(nameof(m_ExactRotationX), m_ExactRotationX);
-                WarnIfLimbLengthMismatch(nameof(m_ExactRotationY), m_ExactRotationY);
-                WarnIfLimbLengthMismatch(nameof(m_ExactRotationZ), m_ExactRotationZ);
-                WarnIfLimbLengthMismatch(nameof(m_ExactRotationW), m_ExactRotationW);
+                WarnIfLimbLengthMismatch(nameof(m_RotationX), m_RotationX);
+                WarnIfLimbLengthMismatch(nameof(m_RotationY), m_RotationY);
+                WarnIfLimbLengthMismatch(nameof(m_RotationZ), m_RotationZ);
+                WarnIfLimbLengthMismatch(nameof(m_RotationW), m_RotationW);
                 return new LogicalQuaternion(
-                    new LogicalRotationScalar(LogicalIntRaw.FromLimbArray(m_ExactRotationX)),
-                    new LogicalRotationScalar(LogicalIntRaw.FromLimbArray(m_ExactRotationY)),
-                    new LogicalRotationScalar(LogicalIntRaw.FromLimbArray(m_ExactRotationZ)),
-                    new LogicalRotationScalar(LogicalIntRaw.FromLimbArray(m_ExactRotationW)));
+                    new LogicalRotationScalar(LogicalIntRaw.FromLimbArray(m_RotationX)),
+                    new LogicalRotationScalar(LogicalIntRaw.FromLimbArray(m_RotationY)),
+                    new LogicalRotationScalar(LogicalIntRaw.FromLimbArray(m_RotationZ)),
+                    new LogicalRotationScalar(LogicalIntRaw.FromLimbArray(m_RotationW)));
             }
             set
             {
-                m_ExactRotationX = value.X.Raw.ToLimbArray();
-                m_ExactRotationY = value.Y.Raw.ToLimbArray();
-                m_ExactRotationZ = value.Z.Raw.ToLimbArray();
-                m_ExactRotationW = value.W.Raw.ToLimbArray();
+                m_RotationX = value.X.Raw.ToLimbArray();
+                m_RotationY = value.Y.Raw.ToLimbArray();
+                m_RotationZ = value.Z.Raw.ToLimbArray();
+                m_RotationW = value.W.Raw.ToLimbArray();
                 InvalidateLogicalCaches();
             }
         }
 
-        private LogicalVector3 ExactScale
+        private LogicalVector3 Scale
         {
             get
             {
-                WarnIfLimbLengthMismatch(nameof(m_ExactScaleX), m_ExactScaleX);
-                WarnIfLimbLengthMismatch(nameof(m_ExactScaleY), m_ExactScaleY);
-                WarnIfLimbLengthMismatch(nameof(m_ExactScaleZ), m_ExactScaleZ);
+                WarnIfLimbLengthMismatch(nameof(m_ScaleX), m_ScaleX);
+                WarnIfLimbLengthMismatch(nameof(m_ScaleY), m_ScaleY);
+                WarnIfLimbLengthMismatch(nameof(m_ScaleZ), m_ScaleZ);
                 return new LogicalVector3(
-                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_ExactScaleX)),
-                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_ExactScaleY)),
-                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_ExactScaleZ)));
+                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_ScaleX)),
+                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_ScaleY)),
+                    new LogicalScalar(LogicalIntRaw.FromLimbArray(m_ScaleZ)));
             }
             set
             {
-                m_ExactScaleX = value.X.Raw.ToLimbArray();
-                m_ExactScaleY = value.Y.Raw.ToLimbArray();
-                m_ExactScaleZ = value.Z.Raw.ToLimbArray();
+                m_ScaleX = value.X.Raw.ToLimbArray();
+                m_ScaleY = value.Y.Raw.ToLimbArray();
+                m_ScaleZ = value.Z.Raw.ToLimbArray();
                 InvalidateLogicalCaches();
             }
         }
 
         /// <summary>
-        /// 論理ローカル位置を、doubleへ変換せず固定小数点のまま取得・設定します。
-        /// <see cref="LogicalLocalPosition"/>(double3)はこのプロジェクト設定のフル精度
-        /// （既定を超える構成では17桁を超え得ます）を経由できないため、Inspector等で
-        /// フル精度の編集・表示が必要な場合はこちらを使います。
+        /// 論理ローカル位置を、浮動小数へ変換せず固定小数点のまま取得・設定します。
+        /// <see cref="LocalPosition"/> 自体が固定小数点の正本です。旧floatビューは存在せず、
+        /// Inspector等でもこのAPIを使ってフル精度で編集・表示します。
         /// </summary>
-        public LogicalVector3 ExactLocalPosition
+        public LogicalVector3 LocalPosition
         {
-            get => ExactPosition.Value;
-            set => ExactPosition = new LogicalPosition3(value);
+            get => Position.Value;
+            set => Position = new LogicalPosition3(value);
         }
 
         /// <summary>
-        /// 論理ローカル回転を、doubleへ変換せず固定小数点のまま取得・設定します。
+        /// 論理ローカル回転を、浮動小数へ変換せず固定小数点のまま取得・設定します。
         /// 設定値は正規化して保持します。
         /// </summary>
-        public LogicalQuaternion ExactLocalRotation
+        public LogicalQuaternion LocalRotation
         {
-            get => ExactRotation;
-            set => ExactRotation = LogicalQuaternion.TryNormalize(value, out LogicalQuaternion normalized)
+            get => Rotation;
+            set => Rotation = LogicalQuaternion.TryNormalize(value, out LogicalQuaternion normalized)
                 ? normalized
                 : LogicalQuaternion.Identity;
         }
 
         /// <summary>
-        /// 符号付きXYZ Scaleを、doubleへ変換せず固定小数点のまま取得・設定します。
+        /// 符号付きXYZ Scaleを、浮動小数へ変換せず固定小数点のまま取得・設定します。
         /// </summary>
-        public LogicalVector3 ExactLocalScale
+        public LogicalVector3 LocalScale
         {
-            get => ExactScale;
-            set => ExactScale = value;
+            get => Scale;
+            set => Scale = value;
         }
 
         /// <summary>
-        /// 論理親を考慮したワールド論理値を計算します。
-        /// </summary>
-        /// <remarks>
-        /// <b>これはdouble3/quaternionへの損失ビューです。</b>
-        /// 完全精度が必要な場合は<see cref="TryGetWorldLogicalExactTrs"/>を使ってください。
-        /// </remarks>
-        [Obsolete("Use TryGetWorldLogicalExactTrs instead. This double3/quaternion overload " +
-            "loses precision (position to double's 53-bit mantissa, rotation to float32's 24-bit " +
-            "mantissa).")]
-        public bool TryGetWorldLogicalTrs(
-            out double3 worldPosition,
-            out quaternion worldRotation,
-            out double3 worldScale)
-        {
-            worldPosition = double3.zero;
-            worldRotation = quaternion.identity;
-            worldScale = new double3(1.0);
-
-            if (!TryGetWorldLogicalExactInternal(
-                    0,
-                    out LogicalPosition3 fixedPosition,
-                    out LogicalQuaternion fixedRotation,
-                    out LogicalVector3 fixedScale,
-                    out LogicalMatrix3x3 _))
-            {
-                return false;
-            }
-
-            worldPosition = new double3(
-                fixedPosition.Value.X.ToDouble(),
-                fixedPosition.Value.Y.ToDouble(),
-                fixedPosition.Value.Z.ToDouble());
-            worldRotation = LogicalAffineMath.ToQuaternion(fixedRotation);
-            worldScale = new double3(
-                fixedScale.X.ToDouble(), fixedScale.Y.ToDouble(), fixedScale.Z.ToDouble());
-
-            return IsFinite(worldPosition) && IsFinite(worldScale) &&
-                math.all(math.isfinite(worldRotation.value));
-        }
-
-        /// <summary>
-        /// 論理親を考慮したワールド論理値を、固定小数点のまま（doubleへ変換せず）取得します。
+        /// 論理親を考慮したワールド論理値を、固定小数点のまま（浮動小数へ変換せず）取得します。
         /// カメラ相対差の計算を固定小数点精度のまま行うために使います。
         /// </summary>
-        public bool TryGetWorldLogicalExact(
+        public bool TryGetWorldLogical(
             out LogicalPosition3 worldPosition,
             out LogicalQuaternion worldRotation,
             out LogicalScalar worldScale)
         {
             worldScale = LogicalScalar.One;
-            if (!TryGetWorldLogicalExactTrs(
+            if (!TryGetWorldLogicalTrs(
                     out worldPosition, out worldRotation, out LogicalVector3 scale))
             {
                 return false;
@@ -597,12 +384,12 @@ namespace Omni
         }
 
         /// <summary>符号付きXYZ Scaleを含むワールド論理TRSを固定小数点のまま返します。</summary>
-        public bool TryGetWorldLogicalExactTrs(
+        public bool TryGetWorldLogicalTrs(
             out LogicalPosition3 worldPosition,
             out LogicalQuaternion worldRotation,
             out LogicalVector3 worldScale)
         {
-            return TryGetWorldLogicalExactInternal(
+            return TryGetWorldLogicalTrsInternal(
                 0, out worldPosition, out worldRotation,
                 out worldScale, out LogicalMatrix3x3 _);
         }
@@ -619,50 +406,10 @@ namespace Omni
         }
 
         /// <summary>
-        /// ワールド論理値を、論理親を考慮してローカル論理値へ変換して設定します。
-        /// </summary>
-        /// <remarks>
-        /// <b>入力のdouble3/quaternionの精度が上限になります。</b>
-        /// 完全精度が必要な場合は<see cref="SetWorldLogicalExact"/>を使ってください。
-        /// 本メソッドは内部で<see cref="SetWorldLogicalExact"/>へ委譲するだけの薄いラッパーです。
-        /// </remarks>
-        [Obsolete("Use SetWorldLogicalExact instead. This double3/quaternion overload caps " +
-            "precision at the input's (position to double's 53-bit mantissa, rotation to " +
-            "float32's 24-bit mantissa).")]
-        public bool SetWorldLogical(
-            double3 worldPosition,
-            quaternion worldRotation,
-            double3 worldScale)
-        {
-            if (!IsFinite(worldPosition) ||
-                !IsFinite(worldScale) ||
-                !TryNormalize(worldRotation, out quaternion worldRotationNormalized))
-            {
-                return false;
-            }
-
-            if (!LogicalScalar.TryFromDouble(worldPosition.x, out LogicalScalar wx) ||
-                !LogicalScalar.TryFromDouble(worldPosition.y, out LogicalScalar wy) ||
-                !LogicalScalar.TryFromDouble(worldPosition.z, out LogicalScalar wz) ||
-                !LogicalScalar.TryFromDouble(worldScale.x, out LogicalScalar wsx) ||
-                !LogicalScalar.TryFromDouble(worldScale.y, out LogicalScalar wsy) ||
-                !LogicalScalar.TryFromDouble(worldScale.z, out LogicalScalar wsz) ||
-                !TryLogicalQuaternionFromNormalizedQuaternion(worldRotationNormalized, out LogicalQuaternion worldRotationFixed))
-            {
-                return false;
-            }
-
-            var worldPositionFixed = new LogicalPosition3(new LogicalVector3(wx, wy, wz));
-            var worldScaleFixed = new LogicalVector3(wsx, wsy, wsz);
-            return SetWorldLogicalExact(
-                worldPositionFixed, worldRotationFixed, worldScaleFixed);
-        }
-
-        /// <summary>
         /// ワールド論理TRSを固定小数点のまま設定します。
         /// 親のゼロScaleなどで逆変換できない場合は何も変更せず失敗します。
         /// </summary>
-        public bool SetWorldLogicalExact(
+        public bool SetWorldLogical(
             in LogicalPosition3 worldPositionFixed,
             in LogicalQuaternion worldRotation,
             in LogicalVector3 worldScaleFixed)
@@ -682,9 +429,9 @@ namespace Omni
             LogicalTransform parent = GetLogicalParent();
             if (parent == null)
             {
-                ExactPosition = worldPositionFixed;
-                ExactRotation = worldRotationFixed;
-                ExactScale = worldScaleFixed;
+                Position = worldPositionFixed;
+                Rotation = worldRotationFixed;
+                Scale = worldScaleFixed;
                 return true;
             }
 
@@ -704,23 +451,23 @@ namespace Omni
                 !LogicalQuaternion.TryMultiply(inverseParentRotation, worldRotationFixed, out LogicalQuaternion localRotationFixed) ||
                 !LogicalMatrix3x3.TryMultiply(
                     inverseParentBasis, worldBasis, out LogicalMatrix3x3 localBasis) ||
-                !LogicalAffineMath.TryDecomposeBasisExact(
+                !LogicalAffineMath.TryDecomposeBasis(
                     localBasis, localRotationFixed, out localRotationFixed, out LogicalVector3 localScaleFixed))
             {
                 return false;
             }
 
-            ExactPosition = new LogicalPosition3(localPositionVec);
-            ExactRotation = localRotationFixed;
-            ExactScale = localScaleFixed;
+            Position = new LogicalPosition3(localPositionVec);
+            Rotation = localRotationFixed;
+            Scale = localScaleFixed;
             return true;
         }
 
         /// <summary>
         /// 固定小数点のワールド差分をローカル論理位置へ変換して加算します。
-        /// 巨大な絶対位置をdoubleへ出さないため、Radialギズモの微小移動に使用します。
+        /// 巨大な絶対位置を浮動小数へ出さないため、Radialギズモの微小移動に使用します。
         /// </summary>
-        public bool TranslateWorldLogicalExact(in LogicalVector3 worldDelta)
+        public bool TranslateWorldLogical(in LogicalVector3 worldDelta)
         {
             LogicalVector3 localDelta = worldDelta;
             LogicalTransform parent = GetLogicalParent();
@@ -737,12 +484,12 @@ namespace Omni
             }
 
             if (!LogicalVector3.TryAdd(
-                    ExactPosition.Value, localDelta, out LogicalVector3 moved))
+                    Position.Value, localDelta, out LogicalVector3 moved))
             {
                 return false;
             }
 
-            ExactPosition = new LogicalPosition3(moved);
+            Position = new LogicalPosition3(moved);
             return true;
         }
 
@@ -760,37 +507,27 @@ namespace Omni
             Vector3 position = source.localPosition;
             Vector3 scale = source.localScale;
             Quaternion rotation = source.localRotation;
-            var localRotation = new quaternion(
-                rotation.x,
-                rotation.y,
-                rotation.z,
-                rotation.w);
-
-            if (!LogicalScalar.TryFromDouble(position.x, out LogicalScalar px) ||
-                !LogicalScalar.TryFromDouble(position.y, out LogicalScalar py) ||
-                !LogicalScalar.TryFromDouble(position.z, out LogicalScalar pz) ||
-                !LogicalScalar.TryFromDouble(scale.x, out LogicalScalar sx) ||
-                !LogicalScalar.TryFromDouble(scale.y, out LogicalScalar sy) ||
-                !LogicalScalar.TryFromDouble(scale.z, out LogicalScalar sz) ||
-                !TryNormalize(localRotation, out quaternion normalized) ||
-                !TryLogicalQuaternionFromNormalizedQuaternion(
-                    normalized, out LogicalQuaternion exactRotation))
+            if (!LogicalScalar.TryFromFloat(position.x, out LogicalScalar px) ||
+                !LogicalScalar.TryFromFloat(position.y, out LogicalScalar py) ||
+                !LogicalScalar.TryFromFloat(position.z, out LogicalScalar pz) ||
+                !LogicalScalar.TryFromFloat(scale.x, out LogicalScalar sx) ||
+                !LogicalScalar.TryFromFloat(scale.y, out LogicalScalar sy) ||
+                !LogicalScalar.TryFromFloat(scale.z, out LogicalScalar sz) ||
+                !TryNormalize(rotation, out Quaternion normalized) ||
+                !TryLogicalQuaternionFromNormalizedQuaternion(normalized, out LogicalQuaternion logicalRotation))
             {
                 return false;
             }
 
-            ExactPosition = new LogicalPosition3(new LogicalVector3(px, py, pz));
-            ExactRotation = exactRotation;
-            ExactScale = new LogicalVector3(sx, sy, sz);
-            m_HasExactData = true;
-            m_SerializedSchemaVersion = CurrentSchemaVersion;
-            StampCurrentLogicalPrecision();
+            Position = new LogicalPosition3(new LogicalVector3(px, py, pz));
+            Rotation = logicalRotation;
+            Scale = new LogicalVector3(sx, sy, sz);
             return true;
         }
 
         /// <summary>
-        /// ローカル論理姿勢（<see cref="LogicalLocalPosition"/>・<see cref="LogicalLocalScale"/>、
-        /// Float Originの減算は行いません——ローカル値はそもそもOrigin非依存です）をUnity
+        /// ローカル論理姿勢（<see cref="LocalPosition"/>・<see cref="LocalScale"/>、
+        /// camera-relative Radialの減算は行いません——ローカル値はそもそもOrigin非依存です）をUnity
         /// Transformへ書き出します。安全域（<see cref="LogicalPhysicalSafety.Limit"/>）を超える
         /// 対象は、Unityネイティブが破綻する限界（<see cref="WorldPoseNativeLimit"/>）までは
         /// 精度を落とした実値を、それを超える場合は有限な代理値（プレースホルダ）を書きます。
@@ -814,36 +551,29 @@ namespace Omni
                     out Vector3 localPosition,
                     out Quaternion localRotation,
                     out Vector3 localScale,
-                    out bool _))
+                    out bool wasClamped))
             {
                 return;
             }
 
-            double worldPoseMagnitude=ResolveWorldPoseMagnitude();
-            bool requiresProxy=!IsWithinPhysicalSafety(localPosition)||
-                !IsWithinPhysicalSafety(localScale)||
-                worldPoseMagnitude>LogicalPhysicalSafety.Limit;
-            m_PoseNeutralizedForFiniteProxy=requiresProxy;
-            m_TransformIsPlaceholder=false;
-            if(requiresProxy)
+            bool requiresProxy = !IsWithinPhysicalSafety(localPosition) ||
+                !IsWithinPhysicalSafety(localScale) || !IsWorldPoseWithinPhysicalSafety();
+            bool requiresPlaceholder = wasClamped || !IsWorldPoseWithinNativeLimit();
+            m_PoseNeutralizedForFiniteProxy = requiresProxy;
+            m_TransformIsPlaceholder = requiresPlaceholder;
+            if (requiresPlaceholder)
             {
-                // 安全域(LogicalPhysicalSafety.Limit)を超えた対象は、ドラッグ取り込み(Update)や
-                // ギズモ操作からは引き続き保護します（Transformは論理姿勢の正本ではないため）。
-                // ただしUnityネイティブが実際に破綻する限界(WorldPoseNativeLimit)までは、
-                // 固定小数点の論理姿勢は変更せず、Unityネイティブへ渡すTransformだけへ
-                // 精度を落とした実値を書き、標準Scene Viewでもおよそ正しい位置に描けるようにします。
-                // それを超える場合だけ、実際の中心・回転・ScaleがMPBからGPUへ渡ることを前提に、
-                // 有限な代理値（プレースホルダ）へ固定します。
-                if(worldPoseMagnitude>WorldPoseNativeLimit)
-                {
-                    localPosition=Vector3.zero;
-                    localScale=Vector3.one;
-                    m_TransformIsPlaceholder=true;
-                }
-
-                RadialGlobalRenderSystem.MarkDirty();
+                // Unity Transformが有限な姿勢すら保てない場合だけ、中立の有限代理値を使います。
+                // 物理安全域を超えただけの対象は、上のrequiresProxyで正本から外しつつ、
+                // ここではfloatへ狭小化した実値を維持します。
+                localPosition = Vector3.zero;
+                localScale = Vector3.one;
             }
 
+            if (requiresProxy)
+            {
+                RadialGlobalRenderSystem.MarkDirty();
+            }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (checkInvariant)
             {
@@ -903,37 +633,44 @@ namespace Omni
                 Mathf.Abs(value.x)<=limit&&Mathf.Abs(value.y)<=limit&&Mathf.Abs(value.z)<=limit;
         }
 
-        // Unity ネイティブがworldAABBの構築で実際に破綻する限界(≈1.8e19)より十分手前の値です。
-        // RadialGlobalRenderSystem.MaxSafeSortComponent・RadialObserverCulling.MaxCullingExtent・
-        // LogicalRenderProxyRegistry.MaxCullingBoundsCenterMagnitudeが同じ理由から
-        // 同じ1e18を採用しているのに揃えます。カメラ至近の対象に対する描画精度の指標(1e6)は
-        // ネイティブの限界ではないため、ここでは使いません。
-        private const double WorldPoseNativeLimit=1.0e18;
+        /// <summary>
+        /// Unityの通常Transformへ置ける範囲かをLogical値だけで判定します。
+        /// 解決不能や境界不明は安全側として有限プロキシへ倒します。
+        /// </summary>
+        private bool IsWorldPoseWithinPhysicalSafety()
+        {
+            return IsWorldPoseWithinLimit(LogicalPhysicalSafety.Limit);
+        }
 
         /// <summary>
-        /// 親階層を含む論理ワールド姿勢の最大成分（位置とbasis各列の絶対値の最大）を返します。
-        /// 姿勢が解決できない場合は<see cref="double.PositiveInfinity"/>を返します。
+        /// Logicalワールド姿勢が指定した有限上限へ収まるかをLogical比較だけで判定します。
         /// </summary>
-        /// <remarks>
-        /// Unityは描画前にworldAABBを組み立てるため、局所値だけが小さくてもこの値が大きい対象は
-        /// Materialの対応判定より前にInvalid worldAABBを出し得ます。<see cref="SyncUnityTransform()"/>
-        /// はこの値を2つの独立したしきい値（<see cref="LogicalPhysicalSafety.Limit"/>と
-        /// <see cref="WorldPoseNativeLimit"/>）と比較して使うため、解決は1回だけ行います。
-        /// </remarks>
-        private double ResolveWorldPoseMagnitude()
+        private bool IsWorldPoseWithinNativeLimit()
         {
-            if(!LogicalRenderPose.TryResolve(this.transform,out LogicalRenderPose pose)||
-                !pose.TryGetWorldPosition(out double3 position)||
-                !LogicalRenderPose.IsFinite(pose.Basis))
+            return IsWorldPoseWithinLimit(WorldPoseNativeLimit);
+        }
+
+        private bool IsWorldPoseWithinLimit(float limitValue)
+        {
+            if (!TryGetWorldLogicalAffine(out LogicalPosition3 position, out LogicalMatrix3x3 basis) ||
+                !LogicalScalar.TryFromFloat(limitValue, out LogicalScalar limit))
             {
-                return double.PositiveInfinity;
+                return false;
             }
 
-            double magnitude=math.cmax(math.abs(position));
-            magnitude=math.max(magnitude,math.cmax(math.abs(pose.Basis.c0)));
-            magnitude=math.max(magnitude,math.cmax(math.abs(pose.Basis.c1)));
-            magnitude=math.max(magnitude,math.cmax(math.abs(pose.Basis.c2)));
-            return magnitude;
+            return IsWithinLogicalSafety(position.Value.X, limit) &&
+                IsWithinLogicalSafety(position.Value.Y, limit) &&
+                IsWithinLogicalSafety(position.Value.Z, limit) &&
+                IsWithinLogicalSafety(basis.M00, limit) && IsWithinLogicalSafety(basis.M01, limit) &&
+                IsWithinLogicalSafety(basis.M02, limit) && IsWithinLogicalSafety(basis.M10, limit) &&
+                IsWithinLogicalSafety(basis.M11, limit) && IsWithinLogicalSafety(basis.M12, limit) &&
+                IsWithinLogicalSafety(basis.M20, limit) && IsWithinLogicalSafety(basis.M21, limit) &&
+                IsWithinLogicalSafety(basis.M22, limit);
+        }
+
+        private static bool IsWithinLogicalSafety(in LogicalScalar value, in LogicalScalar limit)
+        {
+            return Absolute(value) <= limit;
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -985,21 +722,21 @@ namespace Omni
             out Vector3 scale,
             out bool wasClamped)
         {
-            // 正本(ExactLocal*)からこのメソッド内だけでUnity境界(float)へ narrow します。
-            // LogicalLocalPosition等のdouble/float版プロパティは経由しません。
-            LogicalVector3 logicalPosition = ExactLocalPosition;
-            LogicalVector3 logicalScale = ExactLocalScale;
+            // 正本(Local*)からこのメソッド内だけでUnity境界(float)へ狭小化します。
+            // 狭小化はこのUnity境界だけで行い、旧floatビューは使用しません。
+            LogicalVector3 logicalPosition = LocalPosition;
+            LogicalVector3 logicalScale = LocalScale;
             position = Vector3.zero;
             rotation = Quaternion.identity;
             scale = Vector3.one;
             wasClamped = false;
 
-            if (!TryConvertToFloat(logicalPosition.X.ToDouble(), clampToFinite, ref wasClamped, out float px) ||
-                !TryConvertToFloat(logicalPosition.Y.ToDouble(), clampToFinite, ref wasClamped, out float py) ||
-                !TryConvertToFloat(logicalPosition.Z.ToDouble(), clampToFinite, ref wasClamped, out float pz) ||
-                !TryConvertToFloat(logicalScale.X.ToDouble(), clampToFinite, ref wasClamped, out float sx) ||
-                !TryConvertToFloat(logicalScale.Y.ToDouble(), clampToFinite, ref wasClamped, out float sy) ||
-                !TryConvertToFloat(logicalScale.Z.ToDouble(), clampToFinite, ref wasClamped, out float sz))
+            if (!TryConvertToFloat(logicalPosition.X, clampToFinite, ref wasClamped, out float px) ||
+                !TryConvertToFloat(logicalPosition.Y, clampToFinite, ref wasClamped, out float py) ||
+                !TryConvertToFloat(logicalPosition.Z, clampToFinite, ref wasClamped, out float pz) ||
+                !TryConvertToFloat(logicalScale.X, clampToFinite, ref wasClamped, out float sx) ||
+                !TryConvertToFloat(logicalScale.Y, clampToFinite, ref wasClamped, out float sy) ||
+                !TryConvertToFloat(logicalScale.Z, clampToFinite, ref wasClamped, out float sz))
             {
                 return false;
             }
@@ -1007,19 +744,14 @@ namespace Omni
             position = new Vector3(px, py, pz);
             scale = new Vector3(sx, sy, sz);
 
-            LogicalQuaternion logicalRotation = ExactLocalRotation;
-            var rotationValue = new double4(
-                logicalRotation.X.ToDouble(),
-                logicalRotation.Y.ToDouble(),
-                logicalRotation.Z.ToDouble(),
-                logicalRotation.W.ToDouble());
-            rotation = IsFinite(rotationValue)
-                ? new Quaternion(
-                    (float)rotationValue.x,
-                    (float)rotationValue.y,
-                    (float)rotationValue.z,
-                    (float)rotationValue.w)
-                : Quaternion.identity;
+            LogicalQuaternion logicalRotation = LocalRotation;
+            if (!logicalRotation.X.TryToFloat(out float rx) || !logicalRotation.Y.TryToFloat(out float ry) ||
+                !logicalRotation.Z.TryToFloat(out float rz) || !logicalRotation.W.TryToFloat(out float rw))
+            {
+                return false;
+            }
+
+            rotation = new Quaternion(rx, ry, rz, rw);
             return IsFinite(position) && IsFinite(scale);
         }
 
@@ -1146,9 +878,9 @@ namespace Omni
                 Position = position;
                 Rotation = rotation;
                 Scale = scale;
-                LocalPosition = child.ExactLocalPosition;
-                LocalRotation = child.ExactLocalRotation;
-                LocalScale = child.ExactLocalScale;
+                LocalPosition = child.LocalPosition;
+                LocalRotation = child.LocalRotation;
+                LocalScale = child.LocalScale;
             }
         }
 
@@ -1162,7 +894,7 @@ namespace Omni
                     continue;
                 }
 
-                if (!child.TryGetWorldLogicalExactTrs(
+                if (!child.TryGetWorldLogicalTrs(
                         out LogicalPosition3 position,
                         out LogicalQuaternion rotation,
                         out LogicalVector3 scale))
@@ -1203,7 +935,7 @@ namespace Omni
                     snapshot.Child.transform.SetParent(newParent, false);
                 }
                 NotifyCollectionsChanged();
-                if (!snapshot.Child.SetWorldLogicalExact(
+                if (!snapshot.Child.SetWorldLogical(
                         snapshot.Position, snapshot.Rotation, snapshot.Scale))
                 {
                     RollbackPromotedChildren(promoted);
@@ -1235,21 +967,18 @@ namespace Omni
             }
 
             snapshot.Child.transform.SetParent(transform, false);
-            snapshot.Child.ExactLocalPosition = snapshot.LocalPosition;
-            snapshot.Child.ExactLocalRotation = snapshot.LocalRotation;
-            snapshot.Child.ExactLocalScale = snapshot.LocalScale;
+            snapshot.Child.LocalPosition = snapshot.LocalPosition;
+            snapshot.Child.LocalRotation = snapshot.LocalRotation;
+            snapshot.Child.LocalScale = snapshot.LocalScale;
             snapshot.Child.SyncUnityTransform();
             NotifyCollectionsChanged();
         }
 
         private void InitializeFromTransform()
         {
-            ExactPosition = LogicalPosition3.Zero;
-            ExactRotation = LogicalQuaternion.Identity;
-            ExactScale = LogicalVector3.One;
-            m_HasExactData = true;
-            m_SerializedSchemaVersion = CurrentSchemaVersion;
-            StampCurrentLogicalPrecision();
+            Position = LogicalPosition3.Zero;
+            Rotation = LogicalQuaternion.Identity;
+            Scale = LogicalVector3.One;
             CaptureFromTransform(transform);
         }
 
@@ -1266,21 +995,13 @@ namespace Omni
 
         private void OnEnable()
         {
-            if (!m_WasDeserialized && !m_HasExactData)
+            if (!m_WasDeserialized)
             {
                 InitializeFromTransform();
             }
             else
             {
-                MigrateLegacyFieldsIfNeeded();
-
-                // ビット幅の移行(MigrateLogicalPrecisionIfNeeded)を、スキーマの移行
-                // (MigrateScaleSchemaIfNeeded)より先に行います。逆順だと、後者が
-                // 現在のビット幅で書いたm_ExactScaleX/Y/Zを、前者が「まだ旧ビット幅のはず」と
-                // 誤認して変換を試み、長さ不一致で失敗し、位置・回転を含む移行全体が
-                // 無言で中止されます（実機では未確認、コードレビューで発見）。
-                MigrateLogicalPrecisionIfNeeded();
-                MigrateScaleSchemaIfNeeded();
+                SanitizeSerializedValues();
             }
 
             NotifyCollectionsChanged();
@@ -1345,8 +1066,8 @@ namespace Omni
                     Debug.LogError(
                         OmniL10n.Tr(
                             "[Omni] '{0}' has both LogicalTransform and {1}. Both try to become the " +
-                            "writer of the Transform, so they conflict. Attach only FloatOriginFocus to " +
-                            "the actual camera, and do not attach LogicalTransform.",
+                            "writer of the Transform, so they conflict. Do not attach LogicalTransform " +
+                            "to a camera whose Transform is written by {1}.",
                             name, componentName),
                         this);
                 }
@@ -1375,7 +1096,7 @@ namespace Omni
         private void OnDisable()
         {
             // 無効化されると再導出の起点が変わります（起点が無効なら
-            // LogicalFloatOriginRebaseSystem は配下へ降りて代わりの起点を探します）。
+            // RadialGlobalRenderSystem は配下へ降りて代わりの起点を探します）。
             NotifyCollectionsChanged();
         }
 
@@ -1400,7 +1121,7 @@ namespace Omni
             // 階層キャッシュもここで失効させます。
             InvalidateHierarchyCaches();
 
-            LogicalFloatOriginRebaseSystem.MarkDirty();
+            RadialGlobalRenderSystem.MarkDirty();
         }
 
         private void OnValidate()
@@ -1410,10 +1131,6 @@ namespace Omni
             // 「Undo したのに描画が戻らない」という無言の不具合になります。
             InvalidateLogicalCaches();
 
-            MigrateLegacyFieldsIfNeeded();
-            // 順序の理由はOnEnable側の同じ並びのコメントを参照。
-            MigrateLogicalPrecisionIfNeeded();
-            MigrateScaleSchemaIfNeeded();
             SanitizeSerializedValues();
 
             if (IsInForbiddenHierarchyPlacement())
@@ -1544,23 +1261,11 @@ namespace Omni
 
         private void Reset()
         {
-            ExactPosition = LogicalPosition3.Zero;
-            ExactRotation = LogicalQuaternion.Identity;
-            ExactScale = LogicalVector3.One;
-            m_ExactUniformScale = LogicalScalar.One.Raw.ToLimbArray();
-            m_HasExactData = true;
-            m_SerializedSchemaVersion = CurrentSchemaVersion;
-            StampCurrentLogicalPrecision();
+            Position = LogicalPosition3.Zero;
+            Rotation = LogicalQuaternion.Identity;
+            Scale = LogicalVector3.One;
 
-            // レガシー旧フィールドも一貫した既定値にしておく
-            // （m_HasExactData=trueのため移行ロジックからは参照されない）。
-            m_LogicalLocalPositionX = 0.0;
-            m_LogicalLocalPositionY = 0.0;
-            m_LogicalLocalPositionZ = 0.0;
-            StoreLegacyRotation(quaternion.identity);
-            m_UniformScale = 1.0;
-
-            // Transformの現在値を論理値の初期値としてコピーする
+            // Transformの現在値をLogical正本の初期値としてコピーする。
             CaptureFromTransform(transform);
 
 #if UNITY_EDITOR
@@ -1650,168 +1355,9 @@ namespace Omni
             }
         }
 
-        /// <summary>
-        /// レガシー（Phase 0以前）のdouble/floatフィールドから固定小数点表現へ一度だけ移行します。
-        /// </summary>
-        private void MigrateLegacyFieldsIfNeeded()
-        {
-            if (m_HasExactData)
-            {
-                return;
-            }
-
-            double posX = IsFinite(m_LogicalLocalPositionX) ? m_LogicalLocalPositionX : 0.0;
-            double posY = IsFinite(m_LogicalLocalPositionY) ? m_LogicalLocalPositionY : 0.0;
-            double posZ = IsFinite(m_LogicalLocalPositionZ) ? m_LogicalLocalPositionZ : 0.0;
-
-            LogicalScalar x = LogicalScalar.TryFromDouble(posX, out LogicalScalar fx) ? fx : LogicalScalar.Zero;
-            LogicalScalar y = LogicalScalar.TryFromDouble(posY, out LogicalScalar fy) ? fy : LogicalScalar.Zero;
-            LogicalScalar z = LogicalScalar.TryFromDouble(posZ, out LogicalScalar fz) ? fz : LogicalScalar.Zero;
-            ExactPosition = new LogicalPosition3(new LogicalVector3(x, y, z));
-
-            var legacyRotation = new quaternion(
-                m_LogicalLocalRotationX, m_LogicalLocalRotationY, m_LogicalLocalRotationZ, m_LogicalLocalRotationW);
-            ExactRotation = TryNormalize(legacyRotation, out quaternion normalizedLegacyRotation) &&
-                             TryLogicalQuaternionFromNormalizedQuaternion(normalizedLegacyRotation, out LogicalQuaternion migratedRotation)
-                ? migratedRotation
-                : LogicalQuaternion.Identity;
-
-            double scale = IsFinite(m_UniformScale) && m_UniformScale > 0.0 ? m_UniformScale : 1.0;
-            LogicalScalar migratedScale =
-                LogicalScalar.TryFromDouble(scale, out LogicalScalar fScale) &&
-                !fScale.IsZero && !fScale.IsNegative
-                    ? fScale
-                    : LogicalScalar.One;
-            ExactScale = new LogicalVector3(migratedScale, migratedScale, migratedScale);
-            m_ExactUniformScale = migratedScale.Raw.ToLimbArray();
-
-            m_HasExactData = true;
-            m_SerializedSchemaVersion = CurrentSchemaVersion;
-
-            // 旧double値から作り直した値は必ず現在の構成なので、刻印も現在に揃える。
-            StampCurrentLogicalPrecision();
-        }
-
-        /// <summary>旧Uniform Scaleを符号付きXYZ Scaleへ一度だけ複製します。</summary>
-        private void MigrateScaleSchemaIfNeeded()
-        {
-            if (m_SerializedSchemaVersion >= CurrentSchemaVersion)
-            {
-                return;
-            }
-
-            LogicalScalar uniform =
-                m_ExactUniformScale != null &&
-                m_ExactUniformScale.Length == LogicalPrecision.LimbCount
-                    ? new LogicalScalar(LogicalIntRaw.FromLimbArray(m_ExactUniformScale))
-                    : LogicalScalar.One;
-            if (uniform.IsZero && IsFinite(m_UniformScale) && m_UniformScale > 0.0 &&
-                LogicalScalar.TryFromDouble(m_UniformScale, out LogicalScalar legacyUniform))
-            {
-                uniform = legacyUniform;
-            }
-
-            ExactScale = new LogicalVector3(uniform, uniform, uniform);
-            m_SerializedSchemaVersion = CurrentSchemaVersion;
-        }
-
-        /// <summary>
-        /// 保存時のビット構成が現在の <see cref="LogicalPrecision"/> と違う場合、
-        /// 数値として等価な新しいビット列へ読み替えます。
-        /// </summary>
-        private void MigrateLogicalPrecisionIfNeeded()
-        {
-            if (m_SerializedTotalBits == LogicalPrecision.TotalBits &&
-                m_SerializedFractionalBits == LogicalPrecision.FractionalBits)
-            {
-                return;
-            }
-
-            if (!LogicalPrecisionMigration.IsValidWidth(m_SerializedTotalBits))
-            {
-                Debug.LogError(
-                    OmniL10n.Tr(
-                        "[Omni] '{0}''s saved bit width {1} is invalid. Since the coordinates cannot be " +
-                        "converted, the value and its stamp are left unchanged.", name, m_SerializedTotalBits),
-                    this);
-                return;
-            }
-
-            int sourceTotalBits = m_SerializedTotalBits;
-            int sourceFractionalBits = m_SerializedFractionalBits;
-
-            // 全部そろって初めて書き戻す。途中でひとつでも失敗したら何も変えない。
-            // m_ExactUniformScaleも含めます。MigrateScaleSchemaIfNeededがこの直後に読むため、
-            // ここで変換し損ねると「旧ビット幅の値を現在のビット幅として誤読し、
-            // レガシーUniform Scaleが黙ってLogicalScalar.Oneへ落ちる」という
-            // 別の無言の不具合を作ってしまいます。
-            if (!TryConvertScalar(m_ExactPositionX, sourceTotalBits, sourceFractionalBits, out ulong[] positionX) ||
-                !TryConvertScalar(m_ExactPositionY, sourceTotalBits, sourceFractionalBits, out ulong[] positionY) ||
-                !TryConvertScalar(m_ExactPositionZ, sourceTotalBits, sourceFractionalBits, out ulong[] positionZ) ||
-                !TryConvertScalar(m_ExactScaleX, sourceTotalBits, sourceFractionalBits, out ulong[] scaleX) ||
-                !TryConvertScalar(m_ExactScaleY, sourceTotalBits, sourceFractionalBits, out ulong[] scaleY) ||
-                !TryConvertScalar(m_ExactScaleZ, sourceTotalBits, sourceFractionalBits, out ulong[] scaleZ) ||
-                !TryConvertScalar(
-                    m_ExactUniformScale, sourceTotalBits, sourceFractionalBits, out ulong[] uniformScale) ||
-                // 回転の小数点位置は総ビット数から導出されるので、位置・スケールとは別経路。
-                !TryConvertRotation(m_ExactRotationX, sourceTotalBits, out ulong[] rotationX) ||
-                !TryConvertRotation(m_ExactRotationY, sourceTotalBits, out ulong[] rotationY) ||
-                !TryConvertRotation(m_ExactRotationZ, sourceTotalBits, out ulong[] rotationZ) ||
-                !TryConvertRotation(m_ExactRotationW, sourceTotalBits, out ulong[] rotationW))
-            {
-                Debug.LogError(
-                    OmniL10n.Tr(
-                        "[Omni] '{0}''s value cannot be represented in Q{1}.{2} ({3}bit, range ±2^{1}). " +
-                        "It has not been converted, to protect the value. This object is currently unable " +
-                        "to read its logical value. Either increase the integer bits in Project Settings > " +
-                        "Omni, or revert to the original configuration ({4}bit / {5}bit fractional). " +
-                        "Do not save in this state.",
-                        name, LogicalPrecision.IntegerBits, LogicalPrecision.FractionalBits,
-                        LogicalPrecision.TotalBits, sourceTotalBits, sourceFractionalBits),
-                    this);
-                return;
-            }
-
-            m_ExactPositionX = positionX;
-            m_ExactPositionY = positionY;
-            m_ExactPositionZ = positionZ;
-            m_ExactScaleX = scaleX;
-            m_ExactScaleY = scaleY;
-            m_ExactScaleZ = scaleZ;
-            m_ExactUniformScale = uniformScale;
-            m_ExactRotationX = rotationX;
-            m_ExactRotationY = rotationY;
-            m_ExactRotationZ = rotationZ;
-            m_ExactRotationW = rotationW;
-
-            // プロパティ経由ではなく limb 配列を直接差し替えたので、明示的に失効させます。
-            InvalidateLogicalCaches();
-
-            StampCurrentLogicalPrecision();
-        }
-
-        private static bool TryConvertScalar(
-            ulong[] limbs, int sourceTotalBits, int sourceFractionalBits, out ulong[] converted)
-        {
-            return LogicalPrecisionMigration.TryConvertScalar(
-                limbs, sourceTotalBits, sourceFractionalBits, out converted);
-        }
-
-        private static bool TryConvertRotation(
-            ulong[] limbs, int sourceTotalBits, out ulong[] converted)
-        {
-            return LogicalPrecisionMigration.TryConvertRotation(limbs, sourceTotalBits, out converted);
-        }
-
-        private void StampCurrentLogicalPrecision()
-        {
-            m_SerializedTotalBits = LogicalPrecision.TotalBits;
-            m_SerializedFractionalBits = LogicalPrecision.FractionalBits;
-        }
-
         private void SanitizeSerializedValues()
         {
-            LogicalQuaternion rotation = ExactRotation;
+            LogicalQuaternion rotation = Rotation;
             LogicalQuaternion sanitized =
                 LogicalQuaternion.TryNormalize(rotation, out LogicalQuaternion normalizedRotation)
                     ? normalizedRotation
@@ -1822,11 +1368,11 @@ namespace Omni
             // 無意味に置き換えてしまいます。
             if (!sanitized.Equals(rotation))
             {
-                ExactRotation = sanitized;
+                Rotation = sanitized;
             }
         }
 
-        private bool TryGetWorldLogicalExactInternal(
+        private bool TryGetWorldLogicalTrsInternal(
             int depth,
             out LogicalPosition3 worldPosition,
             out LogicalQuaternion worldRotation,
@@ -1847,7 +1393,7 @@ namespace Omni
         /// 論理親を考慮したワールド位置・回転・基底を、Scaleの分解を一切行わずに計算します。
         /// </summary>
         /// <remarks>
-        /// 基底からScaleを取り出す厳密分解（<see cref="LogicalAffineMath.TryDecomposeBasisExact"/>、
+        /// 基底からScaleを取り出す厳密分解（<see cref="LogicalAffineMath.TryDecomposeBasis"/>、
         /// Gram-Schmidt）が必要なのはScaleを実際に要求する呼び出し側だけなので、階層をさかのぼる
         /// 再帰も含めてこのメソッドは分解を一切経由しません。祖先のいずれかでScale分解が
         /// 失敗しうる状態でも、位置・回転・基底だけを必要とする読み取り
@@ -1910,7 +1456,7 @@ namespace Omni
                 return m_WorldScaleCacheSucceeded;
             }
 
-            bool succeeded = LogicalAffineMath.TryDecomposeBasisExact(
+            bool succeeded = LogicalAffineMath.TryDecomposeBasis(
                 worldBasis, worldRotation, out LogicalQuaternion _, out worldScale);
 
             m_WorldScaleCacheGeneration = s_LogicalGeneration;
@@ -1930,9 +1476,9 @@ namespace Omni
             worldRotation = LogicalQuaternion.Identity;
             worldBasis = LogicalMatrix3x3.Identity;
 
-            LogicalPosition3 localPosition = ExactPosition;
-            LogicalQuaternion localRotation = ExactRotation;
-            LogicalVector3 localScale = ExactScale;
+            LogicalPosition3 localPosition = Position;
+            LogicalQuaternion localRotation = Rotation;
+            LogicalVector3 localScale = Scale;
             if (!LogicalAffineMath.TryCreateBasis(
                     localRotation, localScale, out LogicalMatrix3x3 localBasis))
             {
@@ -1969,77 +1515,33 @@ namespace Omni
             return true;
         }
 
-        private void StoreLegacyRotation(quaternion value)
-        {
-            m_LogicalLocalRotationX = value.value.x;
-            m_LogicalLocalRotationY = value.value.y;
-            m_LogicalLocalRotationZ = value.value.z;
-            m_LogicalLocalRotationW = value.value.w;
-        }
-
-        /// <summary>
-        /// 既に正規化済みの（float精度）quaternionをLogicalQuaternionへ変換し、
-        /// 固定小数点側でも正規化します（double/float段階の正規化誤差を吸収するため）。
-        /// </summary>
-        private static bool TryLogicalQuaternionFromNormalizedQuaternion(quaternion normalized, out LogicalQuaternion result)
+        /// <summary>Unityのfloat回転をLogical正本へ無損失に取り込みます。</summary>
+        private static bool TryLogicalQuaternionFromNormalizedQuaternion(Quaternion normalized, out LogicalQuaternion result)
         {
             result = LogicalQuaternion.Identity;
-            if (!LogicalRotationScalar.TryFromDouble(normalized.value.x, out LogicalRotationScalar x) ||
-                !LogicalRotationScalar.TryFromDouble(normalized.value.y, out LogicalRotationScalar y) ||
-                !LogicalRotationScalar.TryFromDouble(normalized.value.z, out LogicalRotationScalar z) ||
-                !LogicalRotationScalar.TryFromDouble(normalized.value.w, out LogicalRotationScalar w))
+            if (!LogicalRotationScalar.TryFromFloat(normalized.x, out LogicalRotationScalar x) || !LogicalRotationScalar.TryFromFloat(normalized.y, out LogicalRotationScalar y) ||
+                !LogicalRotationScalar.TryFromFloat(normalized.z, out LogicalRotationScalar z) || !LogicalRotationScalar.TryFromFloat(normalized.w, out LogicalRotationScalar w))
             {
                 return false;
             }
 
-            var raw = new LogicalQuaternion(x, y, z, w);
-            return LogicalQuaternion.TryNormalize(raw, out result);
+            return LogicalQuaternion.TryNormalize(new LogicalQuaternion(x, y, z, w), out result);
         }
 
-        private static bool TryNormalize(quaternion value, out quaternion normalized)
+        /// <summary>有限かつ正規化可能なUnity回転だけを受け入れます。</summary>
+        private static bool TryNormalize(Quaternion value, out Quaternion normalized)
         {
-            normalized = quaternion.identity;
-            if (!TryNormalizeToDouble4(value, out double4 result))
+            normalized = Quaternion.identity;
+            float squaredLength = value.x * value.x + value.y * value.y + value.z * value.z + value.w * value.w;
+            if (!float.IsFinite(value.x) || !float.IsFinite(value.y) || !float.IsFinite(value.z) || !float.IsFinite(value.w) ||
+                !float.IsFinite(squaredLength) || squaredLength <= 0.0f)
             {
                 return false;
             }
 
-            normalized = new quaternion(
-                (float)result.x,
-                (float)result.y,
-                (float)result.z,
-                (float)result.w);
-            return IsFinite(normalized.value);
+            normalized = Quaternion.Normalize(value);
+            return float.IsFinite(normalized.x) && float.IsFinite(normalized.y) && float.IsFinite(normalized.z) && float.IsFinite(normalized.w);
         }
-
-        private static bool TryNormalizeToDouble4(quaternion value, out double4 normalized)
-        {
-            normalized = new double4(0.0, 0.0, 0.0, 1.0);
-            float4 components = value.value;
-            if (!IsFinite(components))
-            {
-                return false;
-            }
-
-            double x = components.x;
-            double y = components.y;
-            double z = components.z;
-            double w = components.w;
-            double lengthSquared = (x * x) + (y * y) + (z * z) + (w * w);
-            if (!IsFinite(lengthSquared) || lengthSquared <= 0.0)
-            {
-                return false;
-            }
-
-            double inverseLength = 1.0 / Math.Sqrt(lengthSquared);
-            normalized = new double4(
-                x * inverseLength,
-                y * inverseLength,
-                z * inverseLength,
-                w * inverseLength);
-            return IsFinite(normalized);
-        }
-
         private static LogicalScalar MaxAbsolute(LogicalScalar left, LogicalScalar right)
         {
             LogicalScalar absLeft = Absolute(left);
@@ -2059,39 +1561,23 @@ namespace Omni
                 : LogicalScalar.MaxValue;
         }
 
-        private static bool TryConvertToFloat(
-            double value, bool clampToFinite, ref bool wasClamped, out float result)
+        /// <summary>Logical値をUnity/GPU境界のfloatへ狭小化します。</summary>
+        private static bool TryConvertToFloat(in LogicalScalar value, bool clampToFinite, ref bool wasClamped, out float result)
         {
+            if (value.TryToFloat(out result))
+            {
+                return true;
+            }
+
             result = 0.0f;
-            if (!IsFinite(value))
+            if (!clampToFinite)
             {
                 return false;
             }
 
-            if (value > float.MaxValue || value < -float.MaxValue)
-            {
-                if (!clampToFinite)
-                {
-                    return false;
-                }
-
-                result = value < 0.0 ? -float.MaxValue : float.MaxValue;
-                wasClamped = true;
-                return true;
-            }
-
-            result = (float)value;
-            return !float.IsNaN(result) && !float.IsInfinity(result);
-        }
-
-        private static bool IsFinite(double value)
-        {
-            return !double.IsNaN(value) && !double.IsInfinity(value);
-        }
-
-        private static bool IsFinite(double3 value)
-        {
-            return IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
+            result = value.IsNegative ? -float.MaxValue : float.MaxValue;
+            wasClamped = true;
+            return true;
         }
 
         private static bool IsFinite(Vector3 value)
@@ -2102,23 +1588,6 @@ namespace Omni
                 !float.IsNaN(value.z) && !float.IsInfinity(value.z);
         }
 
-        private static bool IsFinite(double4 value)
-        {
-            return
-                IsFinite(value.x) &&
-                IsFinite(value.y) &&
-                IsFinite(value.z) &&
-                IsFinite(value.w);
-        }
-
-        private static bool IsFinite(float4 value)
-        {
-            return
-                !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
-                !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
-                !float.IsNaN(value.z) && !float.IsInfinity(value.z) &&
-                !float.IsNaN(value.w) && !float.IsInfinity(value.w);
-        }
 
         /// <summary>
         /// Edit ModeでScene Viewのドラッグ等によりTransformが直接動かされた場合、

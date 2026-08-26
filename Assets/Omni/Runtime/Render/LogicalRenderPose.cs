@@ -5,270 +5,421 @@ using UnityEngine;
 
 namespace Omni
 {
-    /// <summary>
-    /// LogicalTransformまたは通常Transformから解決した、描画専用の論理ワールド姿勢です。
-    /// CameraCombinationVerificationを含むScene ViewとPlay Modeの双方で、GPU本体、
-    /// 選択輪郭、有限描画プロキシが同じ中心と基底を参照します。
-    /// </summary>
-    public readonly struct LogicalRenderPose
+    /// <summary>Logicalワールド軸に沿ったAABBです。</summary>
+    public readonly struct LogicalAabb : IEquatable<LogicalAabb>
     {
-        private const int MaximumHierarchyDepth=256;
+        /// <summary>AABBのLogicalワールド中心です。</summary>
+        public readonly LogicalPosition3 Center;
 
-        /// <summary>固定小数点で保持する論理ワールド原点です。</summary>
-        public readonly LogicalPosition3 AnchorPosition;
+        /// <summary>非負のLogicalワールド半径です。</summary>
+        public readonly LogicalVector3 Extents;
 
-        /// <summary>通常Transform子のローカル移動を合成した、原点からのdouble残差です。</summary>
-        public readonly double3 AnchorOffset;
-
-        /// <summary>回転、非一様Scale、Shearを含むobject-to-logical基底です。</summary>
-        public readonly double3x3 Basis;
-
-        /// <summary>固定小数点のLogicalTransformを起点に解決できた場合はtrueです。</summary>
-        public readonly bool PrecisionGuaranteed;
-
-        private LogicalRenderPose(
-            in LogicalPosition3 anchorPosition,in double3 anchorOffset,
-            in double3x3 basis,bool precisionGuaranteed)
+        private LogicalAabb(
+            in LogicalPosition3 center,
+            in LogicalVector3 extents)
         {
-            this.AnchorPosition=anchorPosition;
-            this.AnchorOffset=anchorOffset;
-            this.Basis=basis;
-            this.PrecisionGuaranteed=precisionGuaranteed;
+            Center = center;
+            Extents = extents;
         }
 
-        /// <summary>
-        /// 指定Transformの論理ワールド姿勢を解決します。LogicalTransformの通常Transform子も、
-        /// 論理親の固定小数点基底へ子のローカルTRSを順に合成します。
-        /// </summary>
-        /// <param name="target">解決対象。nullの場合は失敗します。</param>
-        /// <param name="pose">解決した論理描画姿勢です。</param>
-        public static bool TryResolve(Transform target,out LogicalRenderPose pose)
+        /// <summary>中心と非負ExtentsからAABBを生成します。</summary>
+        public static bool TryCreate(
+            in LogicalPosition3 center,
+            in LogicalVector3 extents,
+            out LogicalAabb bounds)
         {
-            pose=default;
-            if(target==null)
+            bounds = default;
+            if (extents.X < LogicalScalar.Zero ||
+                extents.Y < LogicalScalar.Zero ||
+                extents.Z < LogicalScalar.Zero)
             {
                 return false;
             }
 
-            if(TryFindLogicalOwner(target,out LogicalTransform owner,out Transform ownerTransform)&&
-                owner.TryGetWorldLogicalAffine(
-                    out LogicalPosition3 ownerPosition,out LogicalMatrix3x3 ownerBasis))
-            {
-                double3x3 basis=ToDouble(ownerBasis);
-                double3 offset=double3.zero;
+            bounds = new LogicalAabb(center, extents);
+            return true;
+        }
 
-                // 未初期化のLogicalTransformを掴んだ場合はここで打ち切ります（詳細は
-                // IsDegenerateのdoc）。下のUnity Transformフォールバックへ落としては
-                // いけません。安全域外の対象はTransformが中立化されて原点・スケール1に
-                // なっているため、フォールバックすると結局「安全域内」と誤判定され、
-                // ゼロ基底を弾いた意味が無くなります。
-                if(IsDegenerate(basis))
+        /// <summary>AABBのLogical最小座標を返します。</summary>
+        public bool TryGetMinimum(out LogicalPosition3 minimum)
+        {
+            minimum = LogicalPosition3.Zero;
+            return LogicalVector3.TryNegate(Extents, out LogicalVector3 negative) &&
+                LogicalPosition3.TryAdd(Center, negative, out minimum);
+        }
+
+        /// <summary>AABBのLogical最大座標を返します。</summary>
+        public bool TryGetMaximum(out LogicalPosition3 maximum)
+        {
+            return LogicalPosition3.TryAdd(Center, Extents, out maximum);
+        }
+
+        /// <inheritdoc />
+        public bool Equals(LogicalAabb other)
+        {
+            return Center.Equals(other.Center) && Extents.Equals(other.Extents);
+        }
+
+        /// <inheritdoc />
+        public override bool Equals(object obj)
+        {
+            return obj is LogicalAabb other && Equals(other);
+        }
+
+        /// <inheritdoc />
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(Center, Extents);
+        }
+    }
+
+    /// <summary>
+    /// LogicalTransformまたは通常Transformから解決する描画用Logicalワールド姿勢です。
+    /// PositionとBasisだけを空間値の正本とし、浮動小数の残差は保持しません。
+    /// </summary>
+    public readonly struct LogicalRenderPose
+    {
+        private const int MaximumHierarchyDepth = 256;
+
+        /// <summary>Logicalワールド位置です。</summary>
+        public readonly LogicalPosition3 Position;
+
+        /// <summary>回転、非一様Scale、Shearを含むobject-to-logical基底です。</summary>
+        public readonly LogicalMatrix3x3 Basis;
+
+        /// <summary>LogicalTransformを起点に解決できた場合はtrueです。</summary>
+        public readonly bool PrecisionGuaranteed;
+
+        private LogicalRenderPose(
+            in LogicalPosition3 position,
+            in LogicalMatrix3x3 basis,
+            bool precisionGuaranteed)
+        {
+            Position = position;
+            Basis = basis;
+            PrecisionGuaranteed = precisionGuaranteed;
+        }
+
+        /// <summary>
+        /// 指定TransformのLogicalワールド姿勢を解決します。
+        /// LogicalTransformの通常Transform子もLogical演算で親子合成します。
+        /// </summary>
+        public static bool TryResolve(
+            Transform target,
+            out LogicalRenderPose pose)
+        {
+            pose = default;
+            if (target == null)
+            {
+                return false;
+            }
+
+            if (TryFindLogicalOwner(
+                    target, out LogicalTransform owner, out Transform ownerTransform) &&
+                owner.TryGetWorldLogicalAffine(
+                    out LogicalPosition3 ownerPosition,
+                    out LogicalMatrix3x3 ownerBasis))
+            {
+                if (IsDegenerate(ownerBasis))
                 {
                     return false;
                 }
 
-                if(IsFinite(basis)&&TryAccumulateChildPose(
-                    target,ownerTransform,0,ref offset,ref basis))
+                LogicalPosition3 position = ownerPosition;
+                LogicalMatrix3x3 basis = ownerBasis;
+                if (TryAccumulateChildPose(
+                        target, ownerTransform, 0, ref position, ref basis))
                 {
-                    pose=new LogicalRenderPose(ownerPosition,offset,basis,true);
+                    pose = new LogicalRenderPose(position, basis, true);
                     return true;
                 }
             }
 
-            Vector3 worldPosition=target.position;
-            double3x3 worldBasis=CreateWorldBasis(target);
-            if(!LogicalFloatOrigin.TryUnityToLogical(
-                    new double3(worldPosition.x,worldPosition.y,worldPosition.z),
-                    out LogicalPosition3 position)||
-                !IsFinite(worldBasis))
+            Vector3 worldPosition = target.position;
+            if (!LogicalPosition3.TryFromFloat3(
+                    new float3(worldPosition.x, worldPosition.y, worldPosition.z),
+                    out LogicalPosition3 fallbackPosition) ||
+                !TryCreateWorldBasis(target, out LogicalMatrix3x3 fallbackBasis) ||
+                IsDegenerate(fallbackBasis))
             {
                 return false;
             }
 
-            pose=new LogicalRenderPose(position,double3.zero,worldBasis,false);
+            pose = new LogicalRenderPose(
+                fallbackPosition, fallbackBasis, false);
             return true;
         }
 
-        /// <summary>指定論理中心から見た相対中心を、固定小数点減算後にdouble化します。</summary>
-        public bool TryGetRelative(
-            in LogicalPosition3 logicalCenter,out double3 relative)
+        /// <summary>Logical値から描画姿勢を生成します。</summary>
+        public static bool TryCreate(
+            in LogicalPosition3 position,
+            in LogicalMatrix3x3 basis,
+            bool precisionGuaranteed,
+            out LogicalRenderPose pose)
         {
-            relative=double3.zero;
-            if(!LogicalPosition3.TryDifference(
-                this.AnchorPosition,logicalCenter,out LogicalVector3 exactDifference))
+            pose = default;
+            if (IsDegenerate(basis))
             {
                 return false;
             }
 
-            relative=ToDouble(exactDifference)+this.AnchorOffset;
-            return math.all(math.isfinite(relative));
+            pose = new LogicalRenderPose(
+                position, basis, precisionGuaranteed);
+            return true;
         }
 
-        /// <summary>double残差を固定小数点へ戻し、この姿勢の論理ワールド原点を返します。</summary>
+        /// <summary>指定Logical中心から見た相対中心をLogicalVector3で返します。</summary>
+        public bool TryGetRelative(
+            in LogicalPosition3 logicalCenter,
+            out LogicalVector3 relative)
+        {
+            return LogicalPosition3.TryDifference(
+                Position, logicalCenter, out relative);
+        }
+
+        /// <summary>Logicalワールド位置を返します。</summary>
+        public bool TryGetWorldPosition(out LogicalPosition3 position)
+        {
+            position = Position;
+            return true;
+        }
+
+        /// <summary>既存の呼び出し側向けにLogicalワールド位置を返します。</summary>
         public bool TryGetLogicalPosition(out LogicalPosition3 position)
         {
-            position=this.AnchorPosition;
-            if(!TryCreateVector(this.AnchorOffset,out LogicalVector3 offset))
+            return TryGetWorldPosition(out position);
+        }
+
+        /// <summary>Logicalワールドoffsetとbasisを持つ派生姿勢を生成します。</summary>
+        public bool TryCreateWorldDerived(
+            in LogicalVector3 worldOffset,
+            in LogicalMatrix3x3 worldBasis,
+            out LogicalRenderPose pose)
+        {
+            pose = default;
+            if (IsDegenerate(worldBasis) ||
+                !LogicalPosition3.TryAdd(
+                    Position, worldOffset, out LogicalPosition3 position))
             {
                 return false;
             }
 
-            return LogicalPosition3.TryAdd(this.AnchorPosition,offset,out position);
+            pose = new LogicalRenderPose(
+                position, worldBasis, PrecisionGuaranteed);
+            return true;
         }
 
         /// <summary>
-        /// この姿勢を親として、ワールド論理オフセットとワールド基底を持つ派生姿勢を作ります。
-        /// SphereLabelBillboard等のカメラ単位姿勢をTransformへ書き戻さず表現するために使います。
+        /// RendererのローカルBoundsをLogicalワールドAABBへ変換します。
+        /// 下流のカリングはこのLogical値を権威値として保持できます。
         /// </summary>
-        public bool TryCreateWorldDerived(
-            in double3 worldOffset,in double3x3 worldBasis,
-            out LogicalRenderPose pose)
+        public bool TryGetWorldAabb(
+            in Bounds localBounds,
+            out LogicalAabb worldBounds)
         {
-            pose=default;
-            double3 offset=this.AnchorOffset+worldOffset;
-            if(!math.all(math.isfinite(offset))||!IsFinite(worldBasis))
+            worldBounds = default;
+            Vector3 localCenterValue = localBounds.center;
+            Vector3 localExtentsValue = localBounds.extents;
+            if (!LogicalVector3.TryFromFloat3(
+                    new float3(
+                        localCenterValue.x,
+                        localCenterValue.y,
+                        localCenterValue.z),
+                    out LogicalVector3 localCenter) ||
+                !LogicalVector3.TryFromFloat3(
+                    new float3(
+                        localExtentsValue.x,
+                        localExtentsValue.y,
+                        localExtentsValue.z),
+                    out LogicalVector3 localExtents) ||
+                !LogicalMatrix3x3.TryMultiplyVector(
+                    Basis, localCenter, out LogicalVector3 centerOffset) ||
+                !LogicalPosition3.TryAdd(
+                    Position, centerOffset, out LogicalPosition3 worldCenter) ||
+                !TryAbsolute(Basis, out LogicalMatrix3x3 absoluteBasis) ||
+                !LogicalMatrix3x3.TryMultiplyVector(
+                    absoluteBasis, localExtents, out LogicalVector3 worldExtents))
             {
                 return false;
             }
 
-            pose=new LogicalRenderPose(
-                this.AnchorPosition,offset,worldBasis,this.PrecisionGuaranteed);
-            return true;
-        }
-
-        /// <summary>論理ワールド原点をdoubleへ変換します。安全域判定と診断表示用です。</summary>
-        public bool TryGetWorldPosition(out double3 position)
-        {
-            position=ToDouble(this.AnchorPosition.Value)+this.AnchorOffset;
-            return math.all(math.isfinite(position));
+            return LogicalAabb.TryCreate(
+                worldCenter, worldExtents, out worldBounds);
         }
 
         private static bool TryFindLogicalOwner(
-            Transform target,out LogicalTransform owner,out Transform ownerTransform)
+            Transform target,
+            out LogicalTransform owner,
+            out Transform ownerTransform)
         {
-            owner=null;
-            ownerTransform=target;
-            while(ownerTransform!=null)
+            owner = null;
+            ownerTransform = target;
+            while (ownerTransform != null)
             {
-                if(ownerTransform.TryGetComponent(out owner))
+                if (ownerTransform.TryGetComponent(out owner))
                 {
                     return true;
                 }
 
-                ownerTransform=ownerTransform.parent;
+                ownerTransform = ownerTransform.parent;
             }
 
             return false;
         }
 
         private static bool TryAccumulateChildPose(
-            Transform current,Transform owner,int depth,ref double3 offset,ref double3x3 basis)
+            Transform current,
+            Transform owner,
+            int depth,
+            ref LogicalPosition3 position,
+            ref LogicalMatrix3x3 basis)
         {
-            if(current==owner)
+            if (current == owner)
             {
                 return true;
             }
 
-            if(current==null||current.parent==null||depth>MaximumHierarchyDepth||
-                !TryAccumulateChildPose(current.parent,owner,depth+1,ref offset,ref basis))
+            if (current == null ||
+                current.parent == null ||
+                depth > MaximumHierarchyDepth ||
+                !TryAccumulateChildPose(
+                    current.parent,
+                    owner,
+                    depth + 1,
+                    ref position,
+                    ref basis))
             {
                 return false;
             }
 
-            Vector3 localPosition=current.localPosition;
-            offset+=math.mul(basis,new double3(
-                localPosition.x,localPosition.y,localPosition.z));
-            basis=math.mul(basis,CreateLocalBasis(current));
-            return math.all(math.isfinite(offset))&&IsFinite(basis);
-        }
-
-        private static double3x3 CreateWorldBasis(Transform target)
-        {
-            Matrix4x4 matrix=target.localToWorldMatrix;
-            return new double3x3(
-                new double3(matrix.m00,matrix.m10,matrix.m20),
-                new double3(matrix.m01,matrix.m11,matrix.m21),
-                new double3(matrix.m02,matrix.m12,matrix.m22));
-        }
-
-        private static double3x3 CreateLocalBasis(Transform target)
-        {
-            Quaternion rotation=target.localRotation;
-            Vector3 scale=target.localScale;
-            var quaternionValue=new quaternion(
-                rotation.x,rotation.y,rotation.z,rotation.w);
-            var rotationBasis=new float3x3(quaternionValue);
-            return new double3x3(
-                new double3(rotationBasis.c0.x,rotationBasis.c0.y,rotationBasis.c0.z)*scale.x,
-                new double3(rotationBasis.c1.x,rotationBasis.c1.y,rotationBasis.c1.z)*scale.y,
-                new double3(rotationBasis.c2.x,rotationBasis.c2.y,rotationBasis.c2.z)*scale.z);
-        }
-
-        private static bool TryCreateVector(in double3 value,out LogicalVector3 vector)
-        {
-            vector=LogicalVector3.Zero;
-            if(!math.all(math.isfinite(value))||
-                !LogicalScalar.TryFromDouble(value.x,out LogicalScalar x)||
-                !LogicalScalar.TryFromDouble(value.y,out LogicalScalar y)||
-                !LogicalScalar.TryFromDouble(value.z,out LogicalScalar z))
+            Vector3 localPositionValue = current.localPosition;
+            if (!LogicalVector3.TryFromFloat3(
+                    new float3(
+                        localPositionValue.x,
+                        localPositionValue.y,
+                        localPositionValue.z),
+                    out LogicalVector3 localPosition) ||
+                !LogicalMatrix3x3.TryMultiplyVector(
+                    basis, localPosition, out LogicalVector3 worldOffset) ||
+                !LogicalPosition3.TryAdd(
+                    position, worldOffset, out LogicalPosition3 accumulatedPosition) ||
+                !TryCreateLocalBasis(
+                    current, out LogicalMatrix3x3 localBasis) ||
+                !LogicalMatrix3x3.TryMultiply(
+                    basis, localBasis, out LogicalMatrix3x3 accumulatedBasis))
             {
                 return false;
             }
 
-            vector=new LogicalVector3(x,y,z);
+            // in引数とout引数へ同じ変数を渡すと、outの初期化時に親の値を失います。
+            // 親子姿勢は必ず中間値で合成してから、最後に現在値へ反映します。
+            position = accumulatedPosition;
+            basis = accumulatedBasis;
             return true;
         }
 
-        internal static double3x3 ToDouble(in LogicalMatrix3x3 value)
+        private static bool TryCreateLocalBasis(
+            Transform target,
+            out LogicalMatrix3x3 basis)
         {
-            return new double3x3(
-                new double3(value.M00.ToDouble(),value.M10.ToDouble(),value.M20.ToDouble()),
-                new double3(value.M01.ToDouble(),value.M11.ToDouble(),value.M21.ToDouble()),
-                new double3(value.M02.ToDouble(),value.M12.ToDouble(),value.M22.ToDouble()));
+            basis = LogicalMatrix3x3.Identity;
+            Quaternion rotation = target.localRotation;
+            Vector3 scale = target.localScale;
+            if (!LogicalQuaternion.TryFromFloat4(
+                    rotation.x,
+                    rotation.y,
+                    rotation.z,
+                    rotation.w,
+                    out LogicalQuaternion logicalRotation) ||
+                !LogicalQuaternion.TryNormalize(
+                    logicalRotation, out logicalRotation) ||
+                !LogicalVector3.TryFromFloat3(
+                    new float3(scale.x, scale.y, scale.z),
+                    out LogicalVector3 logicalScale))
+            {
+                return false;
+            }
+
+            return LogicalAffineMath.TryCreateBasis(
+                logicalRotation, logicalScale, out basis);
         }
 
-        internal static double3 ToDouble(in LogicalVector3 value)
+        private static bool TryCreateWorldBasis(
+            Transform target,
+            out LogicalMatrix3x3 basis)
         {
-            return new double3(value.X.ToDouble(),value.Y.ToDouble(),value.Z.ToDouble());
+            basis = LogicalMatrix3x3.Identity;
+            Matrix4x4 matrix = target.localToWorldMatrix;
+            if (!LogicalScalar.TryFromFloat(matrix.m00, out LogicalScalar m00) ||
+                !LogicalScalar.TryFromFloat(matrix.m01, out LogicalScalar m01) ||
+                !LogicalScalar.TryFromFloat(matrix.m02, out LogicalScalar m02) ||
+                !LogicalScalar.TryFromFloat(matrix.m10, out LogicalScalar m10) ||
+                !LogicalScalar.TryFromFloat(matrix.m11, out LogicalScalar m11) ||
+                !LogicalScalar.TryFromFloat(matrix.m12, out LogicalScalar m12) ||
+                !LogicalScalar.TryFromFloat(matrix.m20, out LogicalScalar m20) ||
+                !LogicalScalar.TryFromFloat(matrix.m21, out LogicalScalar m21) ||
+                !LogicalScalar.TryFromFloat(matrix.m22, out LogicalScalar m22))
+            {
+                return false;
+            }
+
+            basis = new LogicalMatrix3x3(
+                m00, m01, m02,
+                m10, m11, m12,
+                m20, m21, m22);
+            return true;
         }
 
-        internal static bool IsFinite(in double3x3 value)
+        private static bool TryAbsolute(
+            in LogicalMatrix3x3 value,
+            out LogicalMatrix3x3 absolute)
         {
-            return math.all(math.isfinite(value.c0))&&math.all(math.isfinite(value.c1))&&
-                math.all(math.isfinite(value.c2));
+            absolute = LogicalMatrix3x3.Identity;
+            if (!TryAbsolute(value.M00, out LogicalScalar m00) ||
+                !TryAbsolute(value.M01, out LogicalScalar m01) ||
+                !TryAbsolute(value.M02, out LogicalScalar m02) ||
+                !TryAbsolute(value.M10, out LogicalScalar m10) ||
+                !TryAbsolute(value.M11, out LogicalScalar m11) ||
+                !TryAbsolute(value.M12, out LogicalScalar m12) ||
+                !TryAbsolute(value.M20, out LogicalScalar m20) ||
+                !TryAbsolute(value.M21, out LogicalScalar m21) ||
+                !TryAbsolute(value.M22, out LogicalScalar m22))
+            {
+                return false;
+            }
+
+            absolute = new LogicalMatrix3x3(
+                m00, m01, m02,
+                m10, m11, m12,
+                m20, m21, m22);
+            return true;
         }
 
-        /// <summary>
-        /// 基底が完全なゼロ行列（3軸すべて長さ0）ならtrueです。未初期化のLogicalTransformを
-        /// 掴んだ印で、姿勢として使ってはいけません。
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// 固定小数点レイヤはゼロスケールを<b>有効値として意図的に許容</b>します
-        /// （<c>LogicalAffineMath.TryCreateBasis</c>はスケール0でもゼロ行列を返してtrue、
-        /// <c>TryDecomposeBasis</c>も特異基底をtrueで通す）。そのため未初期化の
-        /// LogicalTransform（<c>AddComponent</c>直後で<c>OnEnable</c>未達、または非アクティブで
-        /// <c>OnEnable</c>が来ない個体）を掴むと、ゼロ行列が「成功」として返ります。しかも
-        /// <c>TryFindLogicalOwner</c>は<c>enabled</c>も<c>activeInHierarchy</c>も見ないので、
-        /// 無効な祖先の値が子孫全部へ伝播します。
-        /// </para>
-        /// <para>
-        /// これを素通しすると<c>LogicalPhysicalSafety.Evaluate</c>が
-        /// <c>worldExtents = |basis|·extents = 0</c> から min=max=(0,0,0) を得て
-        /// <b>「安全域内」と誤判定</b>し、安全域外の巨大オブジェクトが中立化された
-        /// Unity Transform（原点・スケール1）のまま素の経路で描かれます（実機で
-        /// 「原点付近に極小の球」として観測）。
-        /// </para>
-        /// <para>
-        /// 判定を「3軸すべてゼロ」に限っているのは、1軸だけスケール0の<b>意図的に潰した
-        /// オブジェクト</b>を巻き添えにしないためです。そちらは位置が正しく残るので、
-        /// 安全域判定も正しく働きます。
-        /// </para>
-        /// </remarks>
-        internal static bool IsDegenerate(in double3x3 value)
+        private static bool TryAbsolute(
+            in LogicalScalar value,
+            out LogicalScalar absolute)
         {
-            return math.lengthsq(value.c0)<=0.0&&math.lengthsq(value.c1)<=0.0&&
-                math.lengthsq(value.c2)<=0.0;
+            if (!value.IsNegative)
+            {
+                absolute = value;
+                return true;
+            }
+
+            return LogicalScalar.TryNegate(value, out absolute);
+        }
+
+        /// <summary>3軸すべてがゼロの未初期化基底ならtrueです。</summary>
+        internal static bool IsDegenerate(in LogicalMatrix3x3 value)
+        {
+            return value.M00.IsZero &&
+                value.M10.IsZero &&
+                value.M20.IsZero &&
+                value.M01.IsZero &&
+                value.M11.IsZero &&
+                value.M21.IsZero &&
+                value.M02.IsZero &&
+                value.M12.IsZero &&
+                value.M22.IsZero;
         }
     }
 }

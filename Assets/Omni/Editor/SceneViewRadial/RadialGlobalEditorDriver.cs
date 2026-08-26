@@ -44,9 +44,6 @@ namespace Omni.Editor.SceneViewRadial
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
             if (state == null) return RadialWarpSource.None;
 
-            SceneViewLogicalViewportController.SynchronizeComparisonOrigins(state.ComparisonMode ||
-                state.SceneViewMode == SceneViewWarpMode.Radial);
-
             if (state.ComparisonMode)
             {
                 // 基準カメラの RadialCamera を返します。Scene View比較ではRadial Shadingの

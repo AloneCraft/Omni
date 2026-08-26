@@ -1,11 +1,33 @@
 param(
+    # 引数を取らない固定コマンドに加えて、'verify-sceneview[:シナリオ]' や
+    # 'verify-galaxy[:プリセット[:時刻,...]]' のようにコロン区切りの引数を伴う形も受け付けます。
+    # ValidateSet は完全一致しか許さないため、ここでは ValidateScript で前方一致を許しています。
     [Parameter(Mandatory = $true)]
-    [ValidateSet(
-        'refresh',
-        'migrate-logical-transform',
-        'run-editmode-tests',
-        'generate-radial-shaders',
-        'check-generated-shader-errors')]
+    [ValidateScript({
+        $fixed = @(
+            'refresh',
+            'sync-csharp-project',
+            'run-editmode-tests',
+            'run-galaxy-tests',
+            'generate-radial-shaders',
+            'check-generated-shader-errors',
+            'build-galaxy-scene',
+            'rebuild-galaxy-spheres',
+            'rebuild-galaxy-shows',
+            'rebake-logical-radial',
+            'migrate-radial-material-schema',
+            'exit-playmode',
+            'editor-state',
+            'galaxy-diagnose',
+            'galaxy-scale-probe')
+        $prefixes = @('verify-sceneview', 'verify-galaxy', 'play-galaxy')
+        if ($fixed -contains $_) { return $true }
+        foreach ($prefix in $prefixes) {
+            if ($_ -eq $prefix -or $_.StartsWith("${prefix}:")) { return $true }
+        }
+
+        throw "Unknown command: $_"
+    })]
     [string]$Command,
 
     [int]$TimeoutSeconds = 180

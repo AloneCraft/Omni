@@ -11,13 +11,12 @@ using UnityEngine.SceneManagement;
 namespace Omni.Editor.Samples
 {
     /// <summary>
-    /// FloatTransform.unity と同じ9箇所へ、今度は <see cref="LogicalTransform"/> の
-    /// 論理座標としてCubeを配置する比較用デモシーンです。
+    /// 軸上・対角・原点の9箇所へ <see cref="LogicalTransform"/> を持つCubeを
+    /// 論理座標として配置するデモシーンです。
     /// <para>
-    /// メインカメラには <see cref="RadialCamera"/> / <see cref="FloatOriginFocus"/> を
-    /// 付与します（<see cref="LogicalTransform"/>は付けません。CinemachineBrainと同居すると
-    /// Transformの書き手が競合するため）。各Cubeの実Transformは常に原点近傍へ補正されるため、
-    /// float.MaxValue級の論理座標間を破綻なく巡回できます。
+    /// メインカメラは <see cref="RadialCamera"/> を使い、巨大Logical座標の差分を
+    /// camera-relativeに描画します。<see cref="LogicalTransform"/>はCinemachineBrainと
+    /// Transformの書き手が競合するためカメラ自体には付けません。
     /// </para>
     /// </summary>
     internal static class LogicalTransformSceneBuilder
@@ -27,19 +26,19 @@ namespace Omni.Editor.Samples
 
         /// <summary>
         /// 9箇所のテスト座標です（軸上6点＋対角2点＋原点）。
-        /// FloatTransformSceneBuilder.TestPoints と必ず同じ配置にしてください（比較対象のため）。
+        /// 全軸と対角方向の巨大Logical座標を網羅するため、配置順を固定しています。
         /// </summary>
-        internal static (string Name, double3 Position)[] TestPoints => new (string, double3)[]
+        internal static (string Name, LogicalPosition3 Position)[] TestPoints => new (string, LogicalPosition3)[]
         {
-            ("Axis_PlusX", new double3(float.MaxValue, 0.0, 0.0)),
-            ("Axis_MinusX", new double3(float.MinValue, 0.0, 0.0)),
-            ("Axis_PlusY", new double3(0.0, float.MaxValue, 0.0)),
-            ("Axis_MinusY", new double3(0.0, float.MinValue, 0.0)),
-            ("Axis_PlusZ", new double3(0.0, 0.0, float.MaxValue)),
-            ("Axis_MinusZ", new double3(0.0, 0.0, float.MinValue)),
-            ("Diagonal_Max", new double3(float.MaxValue, float.MaxValue, float.MaxValue)),
-            ("Diagonal_Min", new double3(float.MinValue, float.MinValue, float.MinValue)),
-            ("Origin", new double3(0.0, 0.0, 0.0)),
+            ("Axis_PlusX", CreatePosition(float.MaxValue, 0.0f, 0.0f)),
+            ("Axis_MinusX", CreatePosition(float.MinValue, 0.0f, 0.0f)),
+            ("Axis_PlusY", CreatePosition(0.0f, float.MaxValue, 0.0f)),
+            ("Axis_MinusY", CreatePosition(0.0f, float.MinValue, 0.0f)),
+            ("Axis_PlusZ", CreatePosition(0.0f, 0.0f, float.MaxValue)),
+            ("Axis_MinusZ", CreatePosition(0.0f, 0.0f, float.MinValue)),
+            ("Diagonal_Max", CreatePosition(float.MaxValue, float.MaxValue, float.MaxValue)),
+            ("Diagonal_Min", CreatePosition(float.MinValue, float.MinValue, float.MinValue)),
+            ("Origin", LogicalPosition3.Zero),
         };
 
         [MenuItem("Tools/Omni/Build LogicalTransform Demo Scene")]
@@ -80,13 +79,13 @@ namespace Omni.Editor.Samples
 
         private static Transform[] CreateCubes()
         {
-            (string Name, double3 Position)[] points = TestPoints;
+            (string Name, LogicalPosition3 Position)[] points = TestPoints;
             var root = new GameObject("Cubes (LogicalTransform)");
             var cubes = new Transform[points.Length];
 
             for (int i = 0; i < points.Length; i++)
             {
-                (string name, double3 position) = points[i];
+                (string name, LogicalPosition3 position) = points[i];
                 GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 cube.name = name;
 
@@ -96,13 +95,7 @@ namespace Omni.Editor.Samples
                 var logicalTransform = cube.AddComponent<LogicalTransform>();
                 cube.transform.SetParent(root.transform, false);
 
-                // ここだけ意図的にdoubleのまま（[Obsolete]なLogicalLocalPositionを使用）。
-                // FloatTransformSceneBuilder（float版）と同一入力を流し込む比較専用シーンで、
-                // TestPointsの値はfloat.MaxValue/MinValue/0.0のみ——float→doubleは常に無損失
-                // なので、ExactLocalPositionへ切り替えても精度差は生まれない。
-#pragma warning disable CS0618
-                logicalTransform.LogicalLocalPosition = position;
-#pragma warning restore CS0618
+                logicalTransform.LocalPosition = position.Value;
 
                 cubes[i] = cube.transform;
             }
@@ -110,13 +103,25 @@ namespace Omni.Editor.Samples
             return cubes;
         }
 
+        /// <summary>
+        /// Unityの単精度入力をビット列を保ったLogical位置へ移します。
+        /// このビルダーでは比較対象のfloat極値だけを境界入力として受け取り、以後は論理座標を正本にします。
+        /// </summary>
+        private static LogicalPosition3 CreatePosition(float x, float y, float z)
+        {
+            if (!LogicalPosition3.TryFromFloat3(new float3(x, y, z), out LogicalPosition3 position))
+            {
+                throw new InvalidOperationException("テスト用の単精度座標をLogical座標へ変換できません。");
+            }
+
+            return position;
+        }
+
         private static void CreateCameraRig(Transform[] cubes)
         {
-            // Main Camera に Camera / CinemachineBrain / RadialCamera / LogicalFloatOriginFocus を
-            // 直接付けます。LogicalTransformは付けません（CinemachineBrainと同居すると、
-            // どちらもTransformの書き手になろうとして位置がハンチングするため）。
-            // カメラの高精度化は、LogicalTransformではなくOrigin(倍精度) + 原点近傍に保たれた
-            // Unity Transform(単精度)の組み合わせで実現されます。
+            // Main CameraにはCamera / CinemachineBrain / RadialCameraを直接付けます。
+            // LogicalTransformはCinemachineBrainとTransformの書き手が競合するため付けません。
+            // 巨大座標はRadial描画でLogical差分のままcamera-relativeに扱います。
             var cameraObject = new GameObject("Main Camera");
             cameraObject.tag = "MainCamera";
             cameraObject.AddComponent<Camera>();
@@ -124,12 +129,6 @@ namespace Omni.Editor.Samples
             cameraObject.AddComponent<CinemachineBrain>();
             cameraObject.AddComponent<RadialCamera>();
 
-            // 9点は互いにfloatの表現範囲を超えて離れているため、巨大なOriginジャンプで
-            // シフト量がfloatの表現範囲を超える場合がありますが、これは
-            // LogicalFloatOriginRebaseSystem.ShiftRoots 側の IsFinite(delta) ガードがシフトそのもの
-            // を中止して防ぎます（このシーンで過去に実際に踏んだ、シーンルートの位置がInfinityへ
-            // 壊れる不具合の再発防止策です）。
-            cameraObject.AddComponent<FloatOriginFocus>();
 
             // カメラが実際に追従する中継Transform。LogicalTransformを持たせ、巡回スクリプトが
             // ターゲット間を論理座標で滑らかに補間できるようにします。

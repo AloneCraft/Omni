@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
@@ -78,6 +79,22 @@ namespace Omni.Editor.Manager.Tests
         public void BoundaryCube_ContainsAllTwelveEdges()
         {
             Assert.That(OmniEditorSpatialBoundary.BoundaryEdgeCount, Is.EqualTo(12));
+        }
+
+        /// <summary>
+        /// 境界面は廃止済みの絶対world RadialWarpではなく、仮数/指数の相対写像だけを使う。
+        /// </summary>
+        [Test]
+        public void BoundaryFaceShader_UsesCameraRelativeRadialMapWithoutRetiredWarpFunction()
+        {
+            const string path = "Assets/Omni/Editor/Sharders/RadialBoundaryFace.shader";
+            string source = File.ReadAllText(Path.GetFullPath(path));
+
+            StringAssert.Contains("RadialMapRelativeExponent(", source);
+            StringAssert.Contains("EncodeBoundaryRelative(", source);
+            StringAssert.Contains("ProjectBoundaryCameraRelative(", source);
+            StringAssert.DoesNotContain("RadialWarp(", source);
+            StringAssert.DoesNotContain("float3 warpedWS", source);
         }
 
         [Test]
@@ -199,9 +216,9 @@ namespace Omni.Editor.Manager.Tests
             int maximum = OmniEditorSpatialBoundary.GetMaximumGridScaleExponent();
             Assert.That(maximum, Is.GreaterThanOrEqualTo(-4));
             Assert.That(OmniEditorSpatialBoundary.TryGetGridBaseScale(-4, out LogicalScalar minimum), Is.True);
-            Assert.That(minimum.ToDouble(), Is.EqualTo(0.0001).Within(1.0e-12));
+            Assert.That(minimum, Is.EqualTo(Scalar("0.0001")));
             Assert.That(OmniEditorSpatialBoundary.TryGetGridBaseScale(maximum, out LogicalScalar maximumScale), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(1000.0, out LogicalScalar thousand), Is.True);
+            LogicalScalar thousand = Scalar("1000");
             Assert.That(LogicalScalar.TryMultiply(maximumScale, thousand, out _), Is.True);
         }
 
@@ -234,7 +251,7 @@ namespace Omni.Editor.Manager.Tests
                 RadialCamera driver=gameObject.AddComponent<RadialCamera>();
                 gameObject.transform.position=new Vector3(100f,200f,300f);
                 driver.linearRadius=37f;
-                driver.farClip=12345.0;
+                driver.farClip=Scalar("12345");
 
                 OmniViewState state=new OmniViewState();
                 state.UseGameCameraAsWarpCenter=true;
@@ -245,17 +262,17 @@ namespace Omni.Editor.Manager.Tests
                         state,null,in SceneViewLogicalRenderContext.None,
                         out LogicalPosition3 floatCenter),
                     Is.True);
-                Assert.That(floatCenter.Value.X.ToDouble(),Is.EqualTo(100.0).Within(1.0e-4));
-                Assert.That(floatCenter.Value.Y.ToDouble(),Is.EqualTo(200.0).Within(1.0e-4));
-                Assert.That(floatCenter.Value.Z.ToDouble(),Is.EqualTo(300.0).Within(1.0e-4));
+                Assert.That(floatCenter.Value.X,Is.EqualTo(Scalar("100")));
+                Assert.That(floatCenter.Value.Y,Is.EqualTo(Scalar("200")));
+                Assert.That(floatCenter.Value.Z,Is.EqualTo(Scalar("300")));
 
                 RadialSettings curve=LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state);
                 Assert.That(curve.LinearRadius,Is.EqualTo(37f));
-                Assert.That(curve.LogicalFarClip,Is.EqualTo(12345.0));
+                Assert.That(curve.LogicalFarClip,Is.EqualTo(Scalar("12345")));
 
                 LogicalTransform logical=gameObject.AddComponent<LogicalTransform>();
-                Assert.That(LogicalScalar.TryFromDouble(200.0,out LogicalScalar logicalX),Is.True);
-                logical.ExactLocalPosition=new LogicalVector3(
+                LogicalScalar logicalX = Scalar("200");
+                logical.LocalPosition=new LogicalVector3(
                     logicalX,LogicalScalar.Zero,LogicalScalar.Zero);
 
                 Assert.That(
@@ -263,7 +280,7 @@ namespace Omni.Editor.Manager.Tests
                         state,null,in SceneViewLogicalRenderContext.None,
                         out LogicalPosition3 logicalCenter),
                     Is.True);
-                Assert.That(logicalCenter.Value.X.ToDouble(),Is.EqualTo(200.0).Within(1.0e-4));
+                Assert.That(logicalCenter.Value.X,Is.EqualTo(Scalar("200")));
             }
             finally
             {
@@ -288,9 +305,9 @@ namespace Omni.Editor.Manager.Tests
 
                 {
                     //Rの近く(線形域)では、素の相対位置をそのまま足したものに近似するテスト
-                    Assert.That(LogicalScalar.TryFromDouble(150.0, out LogicalScalar nearX), Is.True);
-                    Assert.That(LogicalScalar.TryFromDouble(200.0, out LogicalScalar nearY), Is.True);
-                    Assert.That(LogicalScalar.TryFromDouble(300.0, out LogicalScalar nearZ), Is.True);
+                    LogicalScalar nearX = Scalar("150");
+                    LogicalScalar nearY = Scalar("200");
+                    LogicalScalar nearZ = Scalar("300");
                     var nearPivot = new LogicalPosition3(new LogicalVector3(nearX, nearY, nearZ));
 
                     bool ok = SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
@@ -305,10 +322,9 @@ namespace Omni.Editor.Manager.Tests
                 {
                     //Rから遥か遠く(対数圧縮域、1,000,000mを超える)でも、必ず有限な値を返す
                     //テスト(ピン留めが不要になることの直接の回帰テスト)
-                    Assert.That(
-                        LogicalScalar.TryFromDouble(100.0 + 5_000_000.0, out LogicalScalar farX), Is.True);
-                    Assert.That(LogicalScalar.TryFromDouble(200.0, out LogicalScalar farY), Is.True);
-                    Assert.That(LogicalScalar.TryFromDouble(300.0, out LogicalScalar farZ), Is.True);
+                    LogicalScalar farX = Scalar("5000100");
+                    LogicalScalar farY = Scalar("200");
+                    LogicalScalar farZ = Scalar("300");
                     var farPivot = new LogicalPosition3(new LogicalVector3(farX, farY, farZ));
 
                     bool ok = SceneViewLogicalViewportController.TryResolveObserverModeGizmoPivot(
@@ -397,172 +413,183 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void GetGridLineStride()
+        public void TryGetGridLineStride_ReturnsLogicalPowersOfTen()
         {
-            Assert.That(OmniEditorSpatialBoundary.GetGridLineStride(0), Is.EqualTo(1.0));
-            Assert.That(OmniEditorSpatialBoundary.GetGridLineStride(1), Is.EqualTo(10.0));
-            Assert.That(OmniEditorSpatialBoundary.GetGridLineStride(3), Is.EqualTo(1000.0));
-            //intを溢れる段でも有限のまま
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(0, out LogicalScalar stride0), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(1, out LogicalScalar stride1), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(3, out LogicalScalar stride3), Is.True);
+            Assert.That(stride0, Is.EqualTo(Scalar("1")));
+            Assert.That(stride1, Is.EqualTo(Scalar("10")));
+            Assert.That(stride3, Is.EqualTo(Scalar("1000")));
+
             Assert.That(
-                double.IsFinite(OmniEditorSpatialBoundary.GetGridLineStride(
-                    OmniEditorSpatialBoundary.MaximumGridLodExponent)), Is.True);
+                OmniEditorSpatialBoundary.TryGetGridLineStride(
+                    OmniEditorSpatialBoundary.MaximumGridLodExponent, out LogicalScalar maximumStride),
+                Is.True);
+            Assert.That(maximumStride.IsZero, Is.False);
+            Assert.That(maximumStride.IsNegative, Is.False);
         }
 
         [Test]
-        public void GetGridAnchorIndex_LocksThePhaseToTheOrigin()
+        public void TryGetGridAnchorIndex_LocksThePhaseToTheOrigin()
         {
+            LogicalScalar stride = Scalar("10");
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridAnchorIndex(
+                    Scalar("71"), stride, out LogicalScalar firstAnchor),
+                Is.True);
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridAnchorIndex(
+                    Scalar("76"), stride, out LogicalScalar secondAnchor),
+                Is.True);
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridAnchorIndex(
+                    Scalar("-71"), stride, out LogicalScalar negativeAnchor),
+                Is.True);
+            Assert.That(firstAnchor, Is.EqualTo(Scalar("70")));
+            Assert.That(secondAnchor, Is.EqualTo(Scalar("80")));
+            Assert.That(negativeAnchor, Is.EqualTo(Scalar("-70")));
+
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(3, out LogicalScalar largeStride), Is.True);
+            foreach (string centerText in new[] { "0", "1", "-1", "12345", "-98765" })
             {
-                //中心はカメラ側の生索引ではなく、原点固定の格子へ寄る
-                Assert.That(OmniEditorSpatialBoundary.GetGridAnchorIndex(71.0, 10.0), Is.EqualTo(70.0));
-                Assert.That(OmniEditorSpatialBoundary.GetGridAnchorIndex(76.0, 10.0), Is.EqualTo(80.0));
-                Assert.That(OmniEditorSpatialBoundary.GetGridAnchorIndex(-71.0, 10.0), Is.EqualTo(-70.0));
+                LogicalScalar center = Scalar(centerText);
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryGetGridAnchorIndex(center, largeStride, out LogicalScalar anchor),
+                    Is.True);
+                Assert.That(OmniEditorSpatialBoundary.IsGridDecadeMultiple(anchor, largeStride), Is.True);
+                Assert.That(LogicalScalar.TrySubtract(anchor, center, out LogicalScalar difference), Is.True);
+                Assert.That(Absolute(difference) <= Scalar("500"), Is.True);
             }
-            {
-                //どこから見ても索引0（＝原点）が必ず格子へ含まれ、中心からのズレは半stride以内
-                double stride = OmniEditorSpatialBoundary.GetGridLineStride(3);
-                foreach (double center in new[] { 0.0, 1.0, -1.0, 12345.0, -98765.0 })
-                {
-                    double anchor = OmniEditorSpatialBoundary.GetGridAnchorIndex(center, stride);
-                    Assert.That(anchor % stride, Is.EqualTo(0.0));
-                    Assert.That(Math.Abs(anchor - center), Is.LessThanOrEqualTo(stride * 0.5));
-                }
-            }
-            {
-                //異常値は原点へ倒す
-                Assert.That(OmniEditorSpatialBoundary.GetGridAnchorIndex(double.NaN, 10.0), Is.EqualTo(0.0));
-                Assert.That(OmniEditorSpatialBoundary.GetGridAnchorIndex(70.0, 0.0), Is.EqualTo(0.0));
-            }
+
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridAnchorIndex(Scalar("70"), LogicalScalar.Zero, out _),
+                Is.False);
         }
 
         [Test]
-        public void GetGridLevelIndexSpan_GrowsWithTheLevelSoLevelsNeverLeaveGaps()
+        public void TryGetGridLevelIndexSpan_GrowsWithTheLevelSoLevelsNeverLeaveGaps()
         {
-            const double ratio = 2.0;
-            const double planeDistance = 100.0;
+            const float ratio = 2.0f;
+            LogicalScalar planeDistance = Scalar("100");
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
+                    ratio, planeDistance, 0, out _),
+                Is.False);
+
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
+                    ratio, planeDistance, 1, out LogicalScalar firstSpan),
+                Is.True);
+            Assert.That(firstSpan, Is.EqualTo(Scalar("200")));
+
+            LogicalScalar previous = LogicalScalar.Zero;
+            for (int level = 1; level <= 12; level++)
             {
-                //10^k が見かけ間隔比に届かない階層では1本も許されない
                 Assert.That(
-                    OmniEditorSpatialBoundary.GetGridLevelIndexSpan(ratio, planeDistance, 0),
-                    Is.EqualTo(0.0));
+                    OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
+                        ratio, planeDistance, level, out LogicalScalar span),
+                    Is.True);
+                Assert.That(span > previous, Is.True);
+                previous = span;
             }
-            {
-                //|b/step| <= q*sqrt(10^k/r - 1)
-                Assert.That(
-                    OmniEditorSpatialBoundary.GetGridLevelIndexSpan(ratio, planeDistance, 1),
-                    Is.EqualTo(planeDistance * Math.Sqrt(4.0)).Within(1.0e-9));
-            }
-            {
-                //階層について単調増加。粗い階層の線は必ず細かい階層のスパンより外まで届くので、
-                //「1段上の倍数を飛ばす」重複除去をしても取りこぼしが生じない
-                double previous = 0.0;
-                for (int level = 1; level <= 12; level++)
-                {
-                    double span = OmniEditorSpatialBoundary.GetGridLevelIndexSpan(
-                        ratio, planeDistance, level);
-                    Assert.That(span, Is.GreaterThan(previous));
-                    previous = span;
-                }
-            }
-            {
-                //異常値は描かない側へ倒す
-                Assert.That(
-                    OmniEditorSpatialBoundary.GetGridLevelIndexSpan(0.0, planeDistance, 3),
-                    Is.EqualTo(0.0));
-                Assert.That(
-                    OmniEditorSpatialBoundary.GetGridLevelIndexSpan(ratio, 0.0, 3),
-                    Is.EqualTo(0.0));
-                Assert.That(
-                    OmniEditorSpatialBoundary.GetGridLevelIndexSpan(double.NaN, planeDistance, 3),
-                    Is.EqualTo(0.0));
-            }
+
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
+                    0.0f, planeDistance, 3, out _),
+                Is.False);
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
+                    ratio, LogicalScalar.Zero, 3, out _),
+                Is.False);
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
+                    float.NaN, planeDistance, 3, out _),
+                Is.False);
         }
 
         [Test]
         public void TryFindFinestGridLevel_FallsBackWhenEveryLevelIsNumericallyBroken()
         {
-            {
-                //通常ケース: 最初のstartLevelで既に描ける(spacingRatio<1なら10^0で足りる)
-                bool found = OmniEditorSpatialBoundary.TryFindFinestGridLevel(
-                    0.5, 100.0, 0, out int finestLevel);
-                Assert.That(found, Is.True);
-                Assert.That(finestLevel, Is.EqualTo(0));
-            }
-            {
-                //startLevelでは描けず、粗い階層まで探して見つかるケース
-                bool found = OmniEditorSpatialBoundary.TryFindFinestGridLevel(
-                    1.0e7, 100.0, 0, out int finestLevel);
-                Assert.That(found, Is.True);
-                Assert.That(finestLevel, Is.GreaterThan(0));
-            }
-            {
-                //視点を右へ回すと突然グリッドが全消えする不具合の再現条件:
-                //spacingRatioが極端に大きく、MaximumGridLodExponentまで探しても1本も許されない
-                //(=代表ペア1組だけの近似が実質破綻したケース)
-                bool found = OmniEditorSpatialBoundary.TryFindFinestGridLevel(
-                    1.0e60, 100.0, 0, out int finestLevel);
-                Assert.That(found, Is.False);
-                Assert.That(finestLevel, Is.EqualTo(OmniEditorSpatialBoundary.MaximumGridLodExponent));
-            }
-            {
-                //planeDistanceInStepsが不正なら常に破綻する
-                bool found = OmniEditorSpatialBoundary.TryFindFinestGridLevel(
-                    2.0, 0.0, 0, out int _);
-                Assert.That(found, Is.False);
-            }
+            LogicalScalar planeDistance = Scalar("100");
+            Assert.That(
+                OmniEditorSpatialBoundary.TryFindFinestGridLevel(
+                    0.5f, planeDistance, 0, out int immediateLevel),
+                Is.True);
+            Assert.That(immediateLevel, Is.EqualTo(0));
+
+            Assert.That(
+                OmniEditorSpatialBoundary.TryFindFinestGridLevel(
+                    1.0e7f, planeDistance, 0, out int delayedLevel),
+                Is.True);
+            Assert.That(delayedLevel, Is.GreaterThan(0));
+
+            Assert.That(
+                OmniEditorSpatialBoundary.TryFindFinestGridLevel(
+                    float.PositiveInfinity, planeDistance, 0, out int invalidLevel),
+                Is.False);
+            Assert.That(invalidLevel, Is.EqualTo(OmniEditorSpatialBoundary.MaximumGridLodExponent));
+
+            Assert.That(
+                OmniEditorSpatialBoundary.TryFindFinestGridLevel(
+                    2.0f, LogicalScalar.Zero, 0, out _),
+                Is.False);
         }
 
         [Test]
-        public void IsGridDecadeMultiple()
+        public void IsGridDecadeMultiple_UsesLogicalIntegerIndices()
         {
-            {
-                //1段上の階層が既に描いている索引を見分ける
-                Assert.IsTrue(OmniEditorSpatialBoundary.IsGridDecadeMultiple(0.0, 10.0));
-                Assert.IsTrue(OmniEditorSpatialBoundary.IsGridDecadeMultiple(-30.0, 10.0));
-                Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(5.0, 10.0));
-            }
-            {
-                //10^kがdoubleに厳密収容できない桁でも、比で判定するので破綻しない
-                double coarseStride = Math.Pow(10.0, 25);
-                Assert.IsTrue(
-                    OmniEditorSpatialBoundary.IsGridDecadeMultiple(coarseStride * 7.0, coarseStride));
-                Assert.IsFalse(
-                    OmniEditorSpatialBoundary.IsGridDecadeMultiple(coarseStride * 0.3, coarseStride));
-            }
-            {
-                //異常値は「重複していない」側へ倒す（描く方を優先）
-                Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(double.NaN, 10.0));
-                Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(10.0, 0.0));
-            }
+            LogicalScalar ten = Scalar("10");
+            Assert.IsTrue(OmniEditorSpatialBoundary.IsGridDecadeMultiple(LogicalScalar.Zero, ten));
+            Assert.IsTrue(OmniEditorSpatialBoundary.IsGridDecadeMultiple(Scalar("-30"), ten));
+            Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(Scalar("5"), ten));
+
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineStride(25, out LogicalScalar coarseStride), Is.True);
+            Assert.That(LogicalScalar.TryMultiply(coarseStride, Scalar("7"), out LogicalScalar multiple), Is.True);
+            Assert.That(LogicalScalar.TryMultiply(coarseStride, Scalar("0.3"), out LogicalScalar nonMultiple), Is.True);
+            Assert.IsTrue(OmniEditorSpatialBoundary.IsGridDecadeMultiple(multiple, coarseStride));
+            Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(nonMultiple, coarseStride));
+            Assert.IsFalse(OmniEditorSpatialBoundary.IsGridDecadeMultiple(ten, LogicalScalar.Zero));
         }
 
         [Test]
-        public void GetGridLineIndex_ThinsSymmetricallyAndWidensCoverage()
+        public void TryGetGridLineIndex_ThinsSymmetricallyAndWidensCoverage()
         {
-            //中心には GetGridAnchorIndex でスナップ済みの索引が渡る前提。
-            {
-                //間引き無しでは中心から1刻みで対称に並ぶ
-                Assert.That(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, 0, 1), Is.EqualTo(70.0));
-                Assert.That(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, 3, 1), Is.EqualTo(73.0));
-                Assert.That(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, -3, 1), Is.EqualTo(67.0));
-            }
-            {
-                //間引き幅は刻みに掛かるため、線の本数を保ったまま被覆範囲が広がる
-                var indices = new List<double>();
-                for (int ordinal = -3; ordinal <= 3; ordinal++)
-                {
-                    indices.Add(OmniEditorSpatialBoundary.GetGridLineIndex(70.0, ordinal, 10.0));
-                }
+            LogicalScalar center = Scalar("70");
+            LogicalScalar unitStride = Scalar("1");
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineIndex(center, 0, unitStride, out LogicalScalar centerLine), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineIndex(center, 3, unitStride, out LogicalScalar positiveLine), Is.True);
+            Assert.That(OmniEditorSpatialBoundary.TryGetGridLineIndex(center, -3, unitStride, out LogicalScalar negativeLine), Is.True);
+            Assert.That(centerLine, Is.EqualTo(Scalar("70")));
+            Assert.That(positiveLine, Is.EqualTo(Scalar("73")));
+            Assert.That(negativeLine, Is.EqualTo(Scalar("67")));
 
-                Assert.That(indices, Is.EqualTo(new[] { 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0 }));
-            }
+            LogicalScalar thinnedStride = Scalar("10");
+            var indices = new List<LogicalScalar>();
+            for (int ordinal = -3; ordinal <= 3; ordinal++)
             {
-                //間引き幅が大きくても、1本だけ残らず等間隔で画面全体を覆う。
-                //中心が原点なら位相はそのまま原点固定になる
                 Assert.That(
-                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, 100, 1000.0), Is.EqualTo(100000.0));
-                Assert.That(
-                    OmniEditorSpatialBoundary.GetGridLineIndex(0.0, -100, 1000.0), Is.EqualTo(-100000.0));
+                    OmniEditorSpatialBoundary.TryGetGridLineIndex(
+                        center, ordinal, thinnedStride, out LogicalScalar index),
+                    Is.True);
+                indices.Add(index);
             }
+
+            CollectionAssert.AreEqual(
+                new[] { Scalar("40"), Scalar("50"), Scalar("60"), Scalar("70"), Scalar("80"), Scalar("90"), Scalar("100") },
+                indices);
+
+            LogicalScalar wideStride = Scalar("1000");
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLineIndex(
+                    LogicalScalar.Zero, 100, wideStride, out LogicalScalar farPositive),
+                Is.True);
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLineIndex(
+                    LogicalScalar.Zero, -100, wideStride, out LogicalScalar farNegative),
+                Is.True);
+            Assert.That(farPositive, Is.EqualTo(Scalar("100000")));
+            Assert.That(farNegative, Is.EqualTo(Scalar("-100000")));
         }
 
         [Test]
@@ -570,59 +597,50 @@ namespace Omni.Editor.Manager.Tests
         {
             var rect = new Rect(0.0f, 0.0f, 100.0f, 100.0f);
             {
-                //矩形内を起点にした半直線は、進行方向の辺まで伸びる
                 bool clipped = OmniEditorSpatialBoundary.TryClipParameterizedLineToRect(
-                    rect, new double2(50.0, 50.0), new double2(1.0, 0.0),
-                    0.0, double.PositiveInfinity, out double enter, out double exit);
-
+                    rect, new Vector2(50.0f, 50.0f), Vector2.right,
+                    0.0f, float.PositiveInfinity, out float enter, out float exit);
                 Assert.That(clipped, Is.True);
-                Assert.That(enter, Is.EqualTo(0.0).Within(1.0e-9));
-                Assert.That(exit, Is.EqualTo(50.0).Within(1.0e-9));
+                Assert.That(enter, Is.EqualTo(0.0f).Within(0.000001f));
+                Assert.That(exit, Is.EqualTo(50.0f).Within(0.000001f));
             }
             {
-                //端点を持たない直線でも、矩形と交わる区間が有限値として求まる
                 bool clipped = OmniEditorSpatialBoundary.TryClipParameterizedLineToRect(
-                    rect, new double2(50.0, 50.0), new double2(0.0, 1.0),
-                    double.NegativeInfinity, double.PositiveInfinity, out double enter, out double exit);
-
+                    rect, new Vector2(50.0f, 50.0f), Vector2.up,
+                    float.NegativeInfinity, float.PositiveInfinity, out float enter, out float exit);
                 Assert.That(clipped, Is.True);
-                Assert.That(enter, Is.EqualTo(-50.0).Within(1.0e-9));
-                Assert.That(exit, Is.EqualTo(50.0).Within(1.0e-9));
+                Assert.That(enter, Is.EqualTo(-50.0f).Within(0.000001f));
+                Assert.That(exit, Is.EqualTo(50.0f).Within(0.000001f));
             }
             {
-                //矩形から外れる向きの半直線は描画対象にならない
                 bool clipped = OmniEditorSpatialBoundary.TryClipParameterizedLineToRect(
-                    rect, new double2(-10.0, 50.0), new double2(-1.0, 0.0),
-                    0.0, double.PositiveInfinity, out _, out _);
-
+                    rect, new Vector2(-10.0f, 50.0f), Vector2.left,
+                    0.0f, float.PositiveInfinity, out _, out _);
                 Assert.That(clipped, Is.False);
             }
         }
-
         [Test]
         public void AnalyticBasePixelSpacing_DoesNotDependOnCameraRotation()
         {
-            //要求1の核心: グリッドの見た目はカメラの位置だけで決まるべきで、回転で
-            //変わってはいけない。basePixelSpacingはprojectionMatrix.m11とpixelHeightだけで
-            //決まり、どちらもカメラの向きを参照しないため、回転しても同じ値になるはずである。
             var testCamera = new GameObject("AnalyticBasePixelSpacingTestCamera").AddComponent<Camera>();
             try
             {
                 testCamera.fieldOfView = 60.0f;
                 testCamera.orthographic = false;
                 testCamera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
+                LogicalScalar planeDistance = Scalar("250");
 
                 testCamera.transform.rotation = Quaternion.identity;
                 bool measuredA = OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
-                    testCamera, 250.0, out float spacingA);
+                    testCamera, planeDistance, out float spacingA);
 
                 testCamera.transform.rotation = Quaternion.Euler(2.14f, 339.2f, -1.64f);
                 bool measuredB = OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
-                    testCamera, 250.0, out float spacingB);
+                    testCamera, planeDistance, out float spacingB);
 
                 testCamera.transform.rotation = Quaternion.Euler(0.0f, 331.0f, 0.0f);
                 bool measuredC = OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
-                    testCamera, 250.0, out float spacingC);
+                    testCamera, planeDistance, out float spacingC);
 
                 Assert.That(measuredA, Is.True);
                 Assert.That(measuredB, Is.True);
@@ -639,7 +657,6 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void AnalyticBasePixelSpacing_GrowsAsThePlaneGetsCloser()
         {
-            //距離が半分になれば見かけ間隔は2倍になる（透視投影の基本性質）。
             var testCamera = new GameObject("AnalyticBasePixelSpacingDistanceTestCamera").AddComponent<Camera>();
             try
             {
@@ -648,9 +665,9 @@ namespace Omni.Editor.Manager.Tests
                 testCamera.pixelRect = new Rect(0.0f, 0.0f, 800.0f, 600.0f);
 
                 bool measuredFar = OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
-                    testCamera, 200.0, out float spacingFar);
+                    testCamera, Scalar("200"), out float spacingFar);
                 bool measuredNear = OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
-                    testCamera, 100.0, out float spacingNear);
+                    testCamera, Scalar("100"), out float spacingNear);
 
                 Assert.That(measuredFar, Is.True);
                 Assert.That(measuredNear, Is.True);
@@ -663,7 +680,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void AnalyticBasePixelSpacing_RejectsInvalidInput()
+        public void AnalyticBasePixelSpacing_RejectsInvalidLogicalDistance()
         {
             var testCamera = new GameObject("AnalyticBasePixelSpacingInvalidTestCamera").AddComponent<Camera>();
             try
@@ -673,23 +690,22 @@ namespace Omni.Editor.Manager.Tests
 
                 Assert.That(
                     OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
-                        null, 100.0, out float _),
+                        null, Scalar("100"), out _),
                     Is.False, "カメラ無しは拒否する");
                 Assert.That(
                     OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
-                        testCamera, 0.0, out float _),
+                        testCamera, LogicalScalar.Zero, out _),
                     Is.False, "距離0は拒否する");
                 Assert.That(
                     OmniEditorSpatialBoundary.TryGetAnalyticBasePixelSpacing(
-                        testCamera, double.NaN, out float _),
-                    Is.False, "非有限な距離は拒否する");
+                        testCamera, Scalar("-1"), out _),
+                    Is.False, "負の論理距離は拒否する");
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(testCamera.gameObject);
             }
         }
-
         [Test]
         public void GridCameraPosition_UsesOnlyTheSceneViewPhysicalPosition()
         {
@@ -699,9 +715,10 @@ namespace Omni.Editor.Manager.Tests
                 unityPosition, out LogicalPosition3 logicalPosition);
 
             Assert.That(converted, Is.True);
-            Assert.That(double.IsFinite(logicalPosition.Value.X.ToDouble()), Is.True);
-            Assert.That(double.IsFinite(logicalPosition.Value.Y.ToDouble()), Is.True);
-            Assert.That(double.IsFinite(logicalPosition.Value.Z.ToDouble()), Is.True);
+            Assert.That(logicalPosition.TryToFloat3(out float3 renderPosition), Is.True);
+            Assert.That(renderPosition.x, Is.EqualTo(unityPosition.x));
+            Assert.That(renderPosition.y, Is.EqualTo(unityPosition.y));
+            Assert.That(renderPosition.z, Is.EqualTo(unityPosition.z));
         }
 
         [Test]
@@ -721,7 +738,7 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(created, Is.True);
             Assert.That(LogicalPosition3.TryDifference(end, start, out LogicalVector3 difference), Is.True);
-            Assert.That(Math.Abs(difference.X.ToDouble()), Is.EqualTo(1.0).Within(1.0e-12));
+            Assert.That(Absolute(difference.X), Is.EqualTo(LogicalScalar.One));
         }
         [Test]
         public void LogicalLimit_EqualsLogicalScalarMaximum()
@@ -730,7 +747,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryMapLogicalPoint_OppositeLogicalLimitsAndHugeViewScale_RemainsFinite()
+        public void TryMapLogicalPoint_OppositeLogicalLimitsAndHugeViewScale_FailsAtFloatBoundary()
         {
             Assert.That(LogicalScalar.TryNegate(
                 OmniEditorSpatialBoundary.LogicalLimit, out LogicalScalar negativeLimit), Is.True);
@@ -746,15 +763,13 @@ namespace Omni.Editor.Manager.Tests
                 RadialMode.ThresholdLinearLog,
                 RadialSettings.DefaultRadialScale,
                 RadialSettings.DefaultLinearRadius,
-                1.0e40);
+                float.MaxValue / (RadialSettings.DefaultRadialScale * 2.0f));
 
             bool mapped = OmniEditorSpatialBoundary.TryMapLogicalPoint(
                 point, camera, Vector3.zero, curve, out Vector3 result);
 
-            Assert.That(mapped, Is.True);
-            Assert.That(float.IsFinite(result.x), Is.True);
-            Assert.That(float.IsFinite(result.y), Is.True);
-            Assert.That(float.IsFinite(result.z), Is.True);
+            Assert.That(mapped, Is.False);
+            Assert.That(result, Is.EqualTo(Vector3.zero));
         }
 
         [Test]
@@ -779,74 +794,59 @@ namespace Omni.Editor.Manager.Tests
         {
             Matrix4x4 projection = Matrix4x4.Perspective(60.0f, 1.0f, 0.1f, 1000.0f);
             var rect = new Rect(0.0f, 0.0f, 100.0f, 100.0f);
-            {
-                //水平に構えたカメラでは、XZ平面（法線Y）の消失線は画面中央の水平線になる
-                Assert.IsTrue(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
-                    projection, new double3(0.0, 1.0, 0.0), out double3 clipLine));
-                Assert.IsTrue(OmniEditorSpatialBoundary.TryClipClipSpaceLineToRect(
-                    rect, clipLine, out Vector2 a, out Vector2 b));
-                Assert.That(a.y, Is.EqualTo(50.0f).Within(0.001f));
-                Assert.That(b.y, Is.EqualTo(50.0f).Within(0.001f));
-                Assert.That(Math.Abs(a.x - b.x), Is.EqualTo(100.0f).Within(0.001f));
-            }
-            {
-                //平面の法線を正面に見る（face-on）と消失線は無限遠へ去り、画面には現れない
-                Assert.IsTrue(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
-                    projection, new double3(0.0, 0.0, 1.0), out double3 clipLine));
-                Assert.IsFalse(OmniEditorSpatialBoundary.TryClipClipSpaceLineToRect(
-                    rect, clipLine, out _, out _));
-            }
-            {
-                //平行投影に消失線は存在しない
-                Matrix4x4 ortho = Matrix4x4.Ortho(-1.0f, 1.0f, -1.0f, 1.0f, 0.1f, 1000.0f);
-                OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
-                    ortho, new double3(0.0, 1.0, 0.0), out double3 clipLine);
-                Assert.IsFalse(OmniEditorSpatialBoundary.TryClipClipSpaceLineToRect(
-                    rect, clipLine, out _, out _));
-            }
-            {
-                //異常値は描かない側へ倒す
-                Assert.IsFalse(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
-                    projection, double3.zero, out _));
-            }
+            Assert.IsTrue(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
+                projection, Vector3.up, out Vector3 horizontalLine));
+            Assert.IsTrue(OmniEditorSpatialBoundary.TryClipClipSpaceLineToRect(
+                rect, horizontalLine, out Vector2 horizontalA, out Vector2 horizontalB));
+            Assert.That(horizontalA.y, Is.EqualTo(50.0f).Within(0.001f));
+            Assert.That(horizontalB.y, Is.EqualTo(50.0f).Within(0.001f));
+            Assert.That(Mathf.Abs(horizontalA.x - horizontalB.x), Is.EqualTo(100.0f).Within(0.001f));
+
+            Assert.IsTrue(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
+                projection, Vector3.forward, out Vector3 faceOnLine));
+            Assert.IsFalse(OmniEditorSpatialBoundary.TryClipClipSpaceLineToRect(
+                rect, faceOnLine, out _, out _));
+
+            Matrix4x4 ortho = Matrix4x4.Ortho(-1.0f, 1.0f, -1.0f, 1.0f, 0.1f, 1000.0f);
+            // 平行投影には有限な消失線が存在しないため、GUI境界へ渡さず失敗として扱う。
+            Assert.IsFalse(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
+                ortho, Vector3.up, out _));
+            Assert.IsFalse(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
+                projection, Vector3.zero, out _));
         }
 
         [Test]
         public void PlaneVanishingLine_PassesThroughTheVanishingPointsOfInPlaneDirections()
         {
-            //傾いた平面でも、平面内の2方向の消失点が同じ直線上に載ることを直接確認する。
-            //消失点を個別に求めない実装が正しいことの根拠になる。
             Matrix4x4 projection = Matrix4x4.Perspective(60.0f, 1.0f, 0.1f, 1000.0f);
             var rect = new Rect(0.0f, 0.0f, 100.0f, 100.0f);
-
-            //消失線が画面内に収まり、かつ検証用2方向の消失点が有限になる（d.z≠0）法線を選ぶ
-            var normal = new double3(0.0, 2.0, 1.0);
+            Vector3 normal = new Vector3(0.0f, 2.0f, 1.0f);
 
             Assert.IsTrue(OmniEditorSpatialBoundary.TryGetPlaneVanishingClipLine(
-                projection, normal, out double3 clipLine));
+                projection, normal, out Vector3 clipLine));
             Assert.IsTrue(OmniEditorSpatialBoundary.TryClipClipSpaceLineToRect(
                 rect, clipLine, out Vector2 a, out Vector2 b));
 
-            //n·d=0 を満たす平面内の2方向
-            Vector2 first = ProjectVanishingPoint(projection, rect, new double3(0.0, 1.0, -2.0));
-            Vector2 second = ProjectVanishingPoint(projection, rect, new double3(1.0, 1.0, -2.0));
+            Vector2 first = ProjectVanishingPoint(projection, rect, new Vector3(0.0f, 1.0f, -2.0f));
+            Vector2 second = ProjectVanishingPoint(projection, rect, new Vector3(1.0f, 1.0f, -2.0f));
             Assert.That(Cross(b - a, first - a), Is.EqualTo(0.0f).Within(0.05f));
             Assert.That(Cross(b - a, second - a), Is.EqualTo(0.0f).Within(0.05f));
         }
 
         /// <summary>方向ベクトル（無限遠点）をGUI座標の消失点へ投影します。</summary>
         private static Vector2 ProjectVanishingPoint(
-            Matrix4x4 projection, Rect guiRect, double3 direction)
+            Matrix4x4 projection, Rect guiRect, Vector3 direction)
         {
-            double x = (projection.m00 * direction.x) + (projection.m01 * direction.y) +
+            float x = (projection.m00 * direction.x) + (projection.m01 * direction.y) +
                 (projection.m02 * direction.z);
-            double y = (projection.m10 * direction.x) + (projection.m11 * direction.y) +
+            float y = (projection.m10 * direction.x) + (projection.m11 * direction.y) +
                 (projection.m12 * direction.z);
-            double w = (projection.m30 * direction.x) + (projection.m31 * direction.y) +
+            float w = (projection.m30 * direction.x) + (projection.m31 * direction.y) +
                 (projection.m32 * direction.z);
+            Assert.That(Mathf.Abs(w), Is.GreaterThan(0.000001f));
             return new Vector2(
-                (float)(guiRect.xMin + (((x / w) + 1.0) * 0.5 * guiRect.width)),
-                (float)(guiRect.yMin + ((1.0 - (((y / w) + 1.0) * 0.5)) * guiRect.height)));
+                guiRect.xMin + (((x / w) + 1.0f) * 0.5f * guiRect.width),
+                guiRect.yMin + ((1.0f - (((y / w) + 1.0f) * 0.5f)) * guiRect.height));
         }
 
         /// <summary>2Dの外積。0なら3点が同一直線上にあります。</summary>
@@ -856,88 +856,89 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void GridLineHalfLengthIndex_NeverExceedsTheLevelRadius()
+        public void TryGetGridLineHalfLengthIndex_NeverExceedsTheLevelRadius()
         {
+            foreach ((string spanText, string offsetText) in new[]
+                { ("10", "0"), ("10", "6"), ("10", "10"), ("1000", "999"), ("0.5", "0.3") })
             {
-                //(offset, halfLength) は常に半径 indexSpan の円周上（ピタゴラスの定理）に載る
-                foreach ((double indexSpan, double offset) in new (double, double)[]
-                    { (10.0, 0.0), (10.0, 6.0), (10.0, 10.0), (1000.0, 999.0), (0.5, 0.3) })
-                {
-                    double halfLength = OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(indexSpan, offset);
-                    double reconstructed = Math.Sqrt((offset * offset) + (halfLength * halfLength));
-                    Assert.That(reconstructed, Is.EqualTo(indexSpan).Within(1.0e-9));
-                }
+                LogicalScalar span = Scalar(spanText);
+                LogicalScalar offset = Scalar(offsetText);
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
+                        span, offset, out LogicalScalar halfLength),
+                    Is.True);
+                Assert.That(halfLength.IsNegative, Is.False);
+                Assert.That(halfLength <= span, Is.True);
             }
-            {
-                //offsetが半径ちょうどなら長さ0（円のふちで打ち切り、線は事実上消える）
-                Assert.That(OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(10.0, 10.0), Is.EqualTo(0.0));
-            }
-            {
-                //異常値・前提破りは描かない側（0）へ倒す
-                Assert.That(OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(0.0, 0.0), Is.EqualTo(0.0));
-                Assert.That(OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(double.NaN, 0.0), Is.EqualTo(0.0));
-                Assert.That(OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(10.0, 11.0), Is.EqualTo(0.0));
-                Assert.That(OmniEditorSpatialBoundary.GetGridLineHalfLengthIndex(10.0, -11.0), Is.EqualTo(0.0));
-            }
+
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
+                    Scalar("10"), Scalar("10"), out LogicalScalar rimLength),
+                Is.True);
+            Assert.That(rimLength, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
+                    LogicalScalar.Zero, LogicalScalar.Zero, out _),
+                Is.False);
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
+                    Scalar("10"), Scalar("11"), out _),
+                Is.False);
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
+                    Scalar("10"), Scalar("-11"), out _),
+                Is.False);
         }
 
         [Test]
         public void TryCreateBoundedCameraLocalLogicalLine_ReturnsSymmetricFinitePoints()
         {
-            Assert.That(LogicalScalar.TryFromDouble(100.0, out LogicalScalar cameraX), Is.True);
+            LogicalScalar cameraX = Scalar("100");
             var cameraPosition = new LogicalPosition3(new LogicalVector3(
                 cameraX, LogicalScalar.Zero, LogicalScalar.Zero));
-            Assert.That(LogicalScalar.TryFromDouble(5.0, out LogicalScalar halfLength), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(7.0, out LogicalScalar coordinateValue), Is.True);
+            LogicalScalar halfLength = Scalar("5");
+            LogicalScalar coordinateValue = Scalar("7");
 
-            //directionAxis=0(X)。カメラX=100を中心に±5だけ前後対称に伸びる
             bool created = OmniEditorSpatialBoundary.TryCreateBoundedCameraLocalLogicalLine(
                 cameraPosition, 0, 1, coordinateValue, 2, LogicalScalar.Zero, halfLength,
                 out LogicalPosition3 start, out LogicalPosition3 end);
 
             Assert.That(created, Is.True);
-            Assert.That(start.Value.X.ToDouble(), Is.EqualTo(95.0).Within(1.0e-9));
-            Assert.That(end.Value.X.ToDouble(), Is.EqualTo(105.0).Within(1.0e-9));
-            Assert.That(start.Value.Y.ToDouble(), Is.EqualTo(7.0).Within(1.0e-9));
-            Assert.That(end.Value.Y.ToDouble(), Is.EqualTo(7.0).Within(1.0e-9));
-            Assert.That(start.Value.Z.ToDouble(), Is.EqualTo(0.0).Within(1.0e-9));
-            Assert.That(end.Value.Z.ToDouble(), Is.EqualTo(0.0).Within(1.0e-9));
+            Assert.That(start.Value.X, Is.EqualTo(Scalar("95")));
+            Assert.That(end.Value.X, Is.EqualTo(Scalar("105")));
+            Assert.That(start.Value.Y, Is.EqualTo(Scalar("7")));
+            Assert.That(end.Value.Y, Is.EqualTo(Scalar("7")));
+            Assert.That(start.Value.Z, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(end.Value.Z, Is.EqualTo(LogicalScalar.Zero));
         }
 
         [Test]
-        public void TryClipCameraSegmentToFrontHemisphere_MatchesTheFloatVersionBehavior()
+        public void TryClipCameraSegmentToFrontHemisphere_UsesFloatGuiBoundary()
         {
-            {
-                //両端が背面に潜り込む線分はfalse（float版と同じ）
-                bool clipped = OmniEditorSpatialBoundary.TryClipCameraSegmentToFrontHemisphere(
-                    new double3(0.0, 0.0, 1.0), new double3(1.0, 0.0, 2.0), out _, out _);
-                Assert.That(clipped, Is.False);
-            }
-            {
-                //片方だけ背面に潜り込む場合はクリップして前面に留める
-                bool clipped = OmniEditorSpatialBoundary.TryClipCameraSegmentToFrontHemisphere(
-                    new double3(0.0, 0.0, 1.0), new double3(0.0, 0.0, -1.0),
-                    out double3 clippedA, out double3 clippedB);
+            Assert.That(
+                OmniEditorSpatialBoundary.TryClipCameraSegmentToFrontHemisphere(
+                    new Vector3(0.0f, 0.0f, 1.0f), new Vector3(1.0f, 0.0f, 2.0f), out _, out _),
+                Is.False);
 
-                Assert.That(clipped, Is.True);
-                Assert.That(clippedA.z, Is.LessThanOrEqualTo(-0.000099));
-                Assert.That(clippedB.z, Is.EqualTo(-1.0).Within(0.000001));
-                Assert.That(double.IsFinite(clippedA.x), Is.True);
-                Assert.That(double.IsFinite(clippedA.y), Is.True);
-                Assert.That(double.IsFinite(clippedA.z), Is.True);
-            }
-            {
-                //両端が前面なら変更せずそのまま返す
-                bool clipped = OmniEditorSpatialBoundary.TryClipCameraSegmentToFrontHemisphere(
-                    new double3(0.0, 0.0, -1.0), new double3(0.0, 0.0, -2.0),
-                    out double3 clippedA, out double3 clippedB);
+            Assert.That(
+                OmniEditorSpatialBoundary.TryClipCameraSegmentToFrontHemisphere(
+                    new Vector3(0.0f, 0.0f, 1.0f), new Vector3(0.0f, 0.0f, -1.0f),
+                    out Vector3 clippedA, out Vector3 clippedB),
+                Is.True);
+            Assert.That(clippedA.z, Is.LessThanOrEqualTo(-0.000099f));
+            Assert.That(clippedB.z, Is.EqualTo(-1.0f).Within(0.000001f));
+            Assert.That(float.IsFinite(clippedA.x), Is.True);
+            Assert.That(float.IsFinite(clippedA.y), Is.True);
+            Assert.That(float.IsFinite(clippedA.z), Is.True);
 
-                Assert.That(clipped, Is.True);
-                Assert.That(clippedA, Is.EqualTo(new double3(0.0, 0.0, -1.0)));
-                Assert.That(clippedB, Is.EqualTo(new double3(0.0, 0.0, -2.0)));
-            }
+            Assert.That(
+                OmniEditorSpatialBoundary.TryClipCameraSegmentToFrontHemisphere(
+                    new Vector3(0.0f, 0.0f, -1.0f), new Vector3(0.0f, 0.0f, -2.0f),
+                    out clippedA, out clippedB),
+                Is.True);
+            Assert.That(clippedA, Is.EqualTo(new Vector3(0.0f, 0.0f, -1.0f)));
+            Assert.That(clippedB, Is.EqualTo(new Vector3(0.0f, 0.0f, -2.0f)));
         }
-
         [Test]
         public void ClipSegmentToFrontHemisphere_BehindCamera_ReturnsFalse()
         {
@@ -1087,7 +1088,7 @@ namespace Omni.Editor.Manager.Tests
                 LogicalTransform logical = target.AddComponent<LogicalTransform>();
                 {
                     //安全域内はロックしないことのテスト
-                    logical.ExactLocalPosition = Vector(1234.5, 0.0, 0.0);
+                    logical.LocalPosition = Vector("1234.5", "0", "0");
                     logical.SyncUnityTransform();
 
                     Assert.That(
@@ -1099,7 +1100,7 @@ namespace Omni.Editor.Manager.Tests
                     //Unity Transformには精度を落とした実値（またはプレースホルダ）が入るため、
                     //値ベースの判定では「安全域内」に見えかねず、最も守るべき対象が
                     //素通りしないよう、フラグで判定する。
-                    logical.ExactLocalPosition = Vector(12289.5, 0.0, 0.0);
+                    logical.LocalPosition = Vector("12289.5", "0", "0");
                     logical.SyncUnityTransform();
                     Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
 
@@ -1126,7 +1127,7 @@ namespace Omni.Editor.Manager.Tests
                 LogicalTransform logical = target.AddComponent<LogicalTransform>();
                 {
                     //安全域内は両モードで隠さないことのテスト
-                    logical.ExactLocalPosition = Vector(1234.5, 0.0, 0.0);
+                    logical.LocalPosition = Vector("1234.5", "0", "0");
                     logical.SyncUnityTransform();
 
                     Assert.That(
@@ -1139,11 +1140,10 @@ namespace Omni.Editor.Manager.Tests
                         Is.False);
                 }
                 {
-                    //安全域外だがUnityネイティブが表現できる範囲内の対象は、標準モードでも
-                    //隠さないことのテスト。Transformには精度を落とした実値が書かれているため、
-                    //標準Scene Viewでもおよそ正しい位置に描ける。IsPositionOutsideの生値判定を
-                    //素通りさせるのが目的であり、これは意図した挙動（回帰ではない）。
-                    logical.ExactLocalPosition = Vector(12289.5, 0.0, 0.0);
+                    //物理安全域を超えてもUnityの有限範囲には収まるため、Transformには
+                    //精度を落とした実値が残ります。これはプレースホルダではないので
+                    //標準Scene Viewでも隠しません。
+                    logical.LocalPosition = Vector("12289.5", "0", "0");
                     logical.SyncUnityTransform();
                     Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
                     Assert.That(logical.IsUnityTransformPlaceholder, Is.False);
@@ -1162,7 +1162,7 @@ namespace Omni.Editor.Manager.Tests
                     //標準モードで隠すことのテスト。Unity Transformは0/1のプレースホルダになるため、
                     //IsPositionOutsideだけでは「安全域内」に見えて素通りし、
                     //原点へ集まって描かれてしまう。
-                    logical.ExactLocalPosition = Vector(5.0e19, 0.0, 0.0);
+                    logical.LocalPosition = Vector("5e19", "0", "0");
                     logical.SyncUnityTransform();
                     Assert.That(logical.IsUnityTransformPlaceholder, Is.True);
 
@@ -1194,43 +1194,26 @@ namespace Omni.Editor.Manager.Tests
                 Camera camera = cameraObject.AddComponent<Camera>();
                 camera.transform.position = new Vector3(1.0f, 2.0f, 3.0f);
 
-                {
-                    //標準モード(radial=false)ではcamera.transform.positionをそのまま返すテスト
-                    Vector3 result = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
-                        camera, false, in LogicalPosition3.Zero);
+                Vector3 unityResult = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
+                    camera, false, in LogicalPosition3.Zero);
+                Assert.That(unityResult, Is.EqualTo(camera.transform.position));
 
-                    Assert.That(result, Is.EqualTo(camera.transform.position));
-                }
-                {
-                    //対数モードでは固定小数点の正本から導出した値を使うテスト。
-                    //物理ピボットがピン留め(camera.transform.position≈原点)されていても、
-                    //安全域の外の真の位置が正しく反映されなければならない
-                    //(境界キューブが常にカメラの近くにあるように描かれていた不具合の
-                    //直接の回帰テスト)。
-                    Assert.That(LogicalScalar.TryFromDouble(179119.0, out LogicalScalar x), Is.True);
-                    Assert.That(LogicalScalar.TryFromDouble(-205335.0, out LogicalScalar y), Is.True);
-                    Assert.That(LogicalScalar.TryFromDouble(720514.0, out LogicalScalar z), Is.True);
-                    var farLogical = new LogicalPosition3(new LogicalVector3(x, y, z));
+                LogicalScalar x = Scalar("179119");
+                LogicalScalar y = Scalar("-205335");
+                LogicalScalar z = Scalar("720514");
+                var farLogical = new LogicalPosition3(new LogicalVector3(x, y, z));
+                Vector3 radialResult = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
+                    camera, true, in farLogical);
+                Assert.That(radialResult.x, Is.EqualTo(179119.0f).Within(1.0f));
+                Assert.That(radialResult.y, Is.EqualTo(-205335.0f).Within(1.0f));
+                Assert.That(radialResult.z, Is.EqualTo(720514.0f).Within(1.0f));
 
-                    Vector3 result = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
-                        camera, true, in farLogical);
-
-                    Assert.That(result.x, Is.EqualTo(179119.0f).Within(1.0f));
-                    Assert.That(result.y, Is.EqualTo(-205335.0f).Within(1.0f));
-                    Assert.That(result.z, Is.EqualTo(720514.0f).Within(1.0f));
-                }
-                {
-                    //floatで表現できないほど巨大な値では、例外を投げずcamera.transform.positionへ
-                    //安全にフォールバックするテスト
-                    Assert.That(LogicalScalar.TryFromDouble(1.0e40, out LogicalScalar hugeX), Is.True);
-                    var huge = new LogicalPosition3(
-                        new LogicalVector3(hugeX, LogicalScalar.Zero, LogicalScalar.Zero));
-
-                    Vector3 result = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
-                        camera, true, in huge);
-
-                    Assert.That(result, Is.EqualTo(camera.transform.position));
-                }
+                LogicalScalar hugeX = Scalar("1e40");
+                var huge = new LogicalPosition3(
+                    new LogicalVector3(hugeX, LogicalScalar.Zero, LogicalScalar.Zero));
+                Vector3 fallbackResult = OmniEditorSpatialBoundary.ResolveTrueBoundaryCameraPosition(
+                    camera, true, in huge);
+                Assert.That(fallbackResult, Is.EqualTo(camera.transform.position));
             }
             finally
             {
@@ -1244,47 +1227,34 @@ namespace Omni.Editor.Manager.Tests
             var sceneView = ScriptableObject.CreateInstance<SceneView>();
             try
             {
-                {
-                    //対数モードでは、sceneViewを一切参照せずradialCameraPositionをそのまま
-                    //返すテスト（境界キューブの面と同じく、正本を優先する）
-                    Assert.That(LogicalScalar.TryFromDouble(179119.0, out LogicalScalar x), Is.True);
-                    Assert.That(LogicalScalar.TryFromDouble(-205335.0, out LogicalScalar y), Is.True);
-                    Assert.That(LogicalScalar.TryFromDouble(720514.0, out LogicalScalar z), Is.True);
-                    var farLogical = new LogicalPosition3(new LogicalVector3(x, y, z));
+                LogicalScalar x = Scalar("179119");
+                LogicalScalar y = Scalar("-205335");
+                LogicalScalar z = Scalar("720514");
+                var farLogical = new LogicalPosition3(new LogicalVector3(x, y, z));
 
-                    bool ok = OmniEditorSpatialBoundary.ResolveTrueGridCameraPosition(
-                        null, true, in farLogical, out LogicalPosition3 result);
+                Assert.That(
+                    OmniEditorSpatialBoundary.ResolveTrueGridCameraPosition(
+                        null, true, in farLogical, out LogicalPosition3 radialResult),
+                    Is.True);
+                Assert.That(radialResult.Value.X, Is.EqualTo(x));
+                Assert.That(radialResult.Value.Y, Is.EqualTo(y));
+                Assert.That(radialResult.Value.Z, Is.EqualTo(z));
 
-                    Assert.That(ok, Is.True);
-                    Assert.That(result.Value.X.ToDouble(), Is.EqualTo(179119.0).Within(1.0));
-                    Assert.That(result.Value.Y.ToDouble(), Is.EqualTo(-205335.0).Within(1.0));
-                    Assert.That(result.Value.Z.ToDouble(), Is.EqualTo(720514.0).Within(1.0));
-                }
-                {
-                    //標準モードでは、TryResolveGridCameraPosition(物理Transform基準)へ
-                    //委譲するテスト
-                    bool ok = OmniEditorSpatialBoundary.ResolveTrueGridCameraPosition(
-                        sceneView, false, in LogicalPosition3.Zero, out LogicalPosition3 result);
-                    Assert.That(ok, Is.True);
-
-                    Assert.That(
-                        OmniEditorSpatialBoundary.TryResolveGridCameraPosition(
-                            sceneView, out LogicalPosition3 expected),
-                        Is.True);
-                    Assert.That(
-                        result.Value.X.ToDouble(), Is.EqualTo(expected.Value.X.ToDouble()).Within(1e-6));
-                    Assert.That(
-                        result.Value.Y.ToDouble(), Is.EqualTo(expected.Value.Y.ToDouble()).Within(1e-6));
-                    Assert.That(
-                        result.Value.Z.ToDouble(), Is.EqualTo(expected.Value.Z.ToDouble()).Within(1e-6));
-                }
+                Assert.That(
+                    OmniEditorSpatialBoundary.ResolveTrueGridCameraPosition(
+                        sceneView, false, in LogicalPosition3.Zero, out LogicalPosition3 unityResult),
+                    Is.True);
+                Assert.That(
+                    OmniEditorSpatialBoundary.TryResolveGridCameraPosition(
+                        sceneView, out LogicalPosition3 expected),
+                    Is.True);
+                Assert.That(unityResult, Is.EqualTo(expected));
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(sceneView);
             }
         }
-
         [Test]
         public void WarpBoundaryCorner()
         {
@@ -1292,7 +1262,7 @@ namespace Omni.Editor.Manager.Tests
                 //線形半径の内側はワープが恒等写像に近いため、隅の位置はほぼそのまま返るテスト
                 var truePosition = Vector3.zero;
                 var curve = new RadialSettings(
-                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 100.0);
+                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 100.0f);
                 var corner = new Vector3(0.0f, 0.0f, 5.0f);
 
                 Vector3 warped = OmniEditorSpatialBoundary.WarpBoundaryCorner(corner, truePosition, in curve);
@@ -1304,7 +1274,7 @@ namespace Omni.Editor.Manager.Tests
                 //小さくなるテスト。truePositionを原点以外にして、相対位置基準であることも確認する
                 var truePosition = new Vector3(1.0f, 2.0f, 3.0f);
                 var curve = new RadialSettings(
-                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 10.0);
+                    RadialMode.ThresholdLinearLog, RadialSettings.DefaultRadialScale, 10.0f);
                 var corner = truePosition + new Vector3(0.0f, 0.0f, 10000.0f);
 
                 Vector3 warped = OmniEditorSpatialBoundary.WarpBoundaryCorner(corner, truePosition, in curve);
@@ -1316,12 +1286,26 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private static LogicalVector3 Vector(double x, double y, double z)
+        private static LogicalScalar Scalar(string text)
         {
-            Assert.That(LogicalScalar.TryFromDouble(x, out LogicalScalar sx), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(y, out LogicalScalar sy), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(z, out LogicalScalar sz), Is.True);
-            return new LogicalVector3(sx, sy, sz);
+            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar value), Is.True, text);
+            return value;
+        }
+
+        private static LogicalScalar Absolute(in LogicalScalar value)
+        {
+            if (!value.IsNegative)
+            {
+                return value;
+            }
+
+            Assert.That(LogicalScalar.TryNegate(value, out LogicalScalar result), Is.True);
+            return result;
+        }
+
+        private static LogicalVector3 Vector(string x, string y, string z)
+        {
+            return new LogicalVector3(Scalar(x), Scalar(y), Scalar(z));
         }
     }
 }

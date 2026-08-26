@@ -49,11 +49,11 @@ namespace Omni.Editor.Overlay
         {
             public Vector3 Position;
             public Quaternion Rotation;
-            public Vector3 LocalScale;
+            public Vector3 UnityLocalScale;
             public LogicalTransform Logical;
-            public LogicalVector3 LogicalLocalPosition;
-            public LogicalQuaternion LogicalLocalRotation;
-            public LogicalVector3 LogicalLocalScale;
+            public LogicalVector3 StartLocalPosition;
+            public LogicalQuaternion StartLocalRotation;
+            public LogicalVector3 StartLocalScale;
             public LogicalPosition3 LogicalWorldPosition;
             public LogicalQuaternion LogicalWorldRotation;
             public LogicalVector3 LogicalWorldScale;
@@ -174,7 +174,7 @@ namespace Omni.Editor.Overlay
 
         // 覚えるのは頂点座標と三角形だけです。UV・法線・接線は一切要りません。Shading は
         // 元 Mesh をそのままプロキシの MeshFilter へ差すので Mesh 側の属性を使いますし、
-        // ここの配列は選択中オブジェクトの補助輪郭と接続線（CPU 側の倍精度ワープ）にしか
+        // ここの配列は選択中オブジェクトの補助輪郭と接続線（CPU 側のLogicalワープ）にしか
         // 使われないためです。
         private static readonly Dictionary<Mesh, (Vector3[] Vertices, int[] Triangles)>
             s_MeshCache = new();
@@ -283,7 +283,7 @@ namespace Omni.Editor.Overlay
         private static DragPose[] s_DragStartPoses;
         private static Transform[] s_DragSnapshotTargets;
         private static Vector3 s_DragStartPivot;
-        private static double3 s_DragStartPivotRelative;
+        private static LogicalVector3 s_DragStartPivotRelative;
 
         // ドラッグ開始時のワープ後ピボット。移動ハンドルへはドラッグ中この凍結値を渡します
         // （DrawRadialMoveHandle の remarks 参照）。
@@ -512,9 +512,8 @@ namespace Omni.Editor.Overlay
         /// </para>
         /// <para>
         /// <see cref="RadialSettings.TryMap"/> と <see cref="RadialSettings.TryUnmap"/> は
-        /// モード分岐も View Scale の扱いも対称で、どちらも倍精度なので往復して破綻しません
-        /// （<c>RadialVertexHooks.hlsl</c> にある「逆写像を避ける」注記は GPU の fp32 についての
-        /// 話で、この経路には当てはまりません）。写像域外で <c>TryUnmap</c> が false のときは
+        /// モード分岐も View Scale の扱いも対称で、CPU側はLogical入力から描画用floatへ写像します。
+        /// 写像域外で <c>TryUnmap</c> が false のときは
         /// <b>何も書きません</b>。壊れた座標を Transform へ入れると、そのオブジェクトが二度と
         /// 画面へ戻らなくなります。
         /// </para>
@@ -574,14 +573,16 @@ namespace Omni.Editor.Overlay
             // ピボットは Unity が pivotMode（Pivot／Center）を反映して返す実座標をそのまま使います。
             // 自前で重心を計算すると標準側ギズモと位置がズレます。
             Vector3 pivot = Tools.handlePosition;
-            double3 logicalPivotRelative = ToDouble3(pivot - warpCenter);
+            LogicalVector3 logicalPivotRelative;
             if (TryResolveLogicalGizmoPivot(
                     state,sceneView,targets,warpCenter,curve,out Vector3 logicalWarpedPivot,
-                    out double3 exactPivotRelative))
+                    out LogicalVector3 resolvedPivotRelative))
             {
-                logicalPivotRelative = exactPivotRelative;
+                logicalPivotRelative = resolvedPivotRelative;
             }
-            else if (!curve.TryMap(logicalPivotRelative, out double3 mappedPivot))
+            else if (!LogicalVector3.TryFromFloat3(
+                         ToFloat3(pivot - warpCenter), out logicalPivotRelative) ||
+                     !curve.TryMap(logicalPivotRelative, out float3 mappedPivot))
             {
                 return;
             }
@@ -632,8 +633,8 @@ namespace Omni.Editor.Overlay
         /// <c>SceneViewLogicalViewportController</c>の仮想ビューポート機構が、Repaint以外の
         /// あらゆるイベント（MouseDown/MouseDrag等）でも<c>sceneView.pivot</c>を固定小数点の
         /// 正本から再計算し直すため、1回のドラッグ操作の最中でもカメラ位置が微妙にズレ得ます。
-        /// GPUが実際に描画で使う基準点（<c>_RadialGlobal_CameraPos</c>）は直近のRepaintでだけ
-        /// 更新されるこのアンカーGameObjectの位置なので、ここを基準にすればドラッグ全体を通じて
+        /// GPUが実際に描画で使うcamera frameは直近のRepaintでだけ更新されるこのアンカー
+        /// GameObjectの位置を基準にするため、ここを基準にすればドラッグ全体を通じて
         /// 不変な値になり、表示位置とドラッグ結果の逆変換が食い違いません。
         /// </para>
         /// <para>
@@ -694,12 +695,12 @@ namespace Omni.Editor.Overlay
         /// 動かした点を素朴に逆写像すると、方向が回転したうえ距離が指数的に増幅され、
         /// ドラッグした軸と無関係な方向へオブジェクトが飛びます（実機で確認済みの不具合）。
         /// 代わりに、ハンドルが返した移動量の<b>向きだけ</b>を論理空間の移動方向として使い、
-        /// 長さだけをその方向の局所倍率（<see cref="TryResolveLocalScale"/>）で割り戻します。
+        /// 長さだけをその方向の局所倍率（<see cref="TryResolveLogicalDelta"/>）で割り戻します。
         /// これにより軸拘束は厳密に保たれ、移動量はドラッグ開始位置での一次近似になります。
         /// </para>
         /// </remarks>
         private static void DrawRadialMoveHandle(
-            Transform[] targets, Vector3 pivot, double3 pivotRelative,
+            Transform[] targets, Vector3 pivot, in LogicalVector3 pivotRelative,
             Vector3 warpedPivot,
             Quaternion handleRotation, in RadialSettings curve)
         {
@@ -727,33 +728,9 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            double distance = math.length(s_DragStartPivotRelative);
-            if (!double.IsFinite(distance) || distance <= 0.0)
-            {
-                return;
-            }
-
-            double3 direction = s_DragStartPivotRelative / distance;
-            double3 axis = ToDouble3(warpedDelta.normalized);
-            double cosSquared = math.dot(axis, direction);
-            cosSquared *= cosSquared;
-
-            if (!TryResolveLocalScale(
-                    curve, distance, out double radialScale, out double tangentialScale))
-            {
-                return;
-            }
-
-            double localScale =
-                radialScale * cosSquared + tangentialScale * (1.0 - cosSquared);
-            if (!double.IsFinite(localScale) || localScale <= 0.0)
-            {
-                return;
-            }
-
-            double magnitude = warpedDelta.magnitude / localScale;
-            double3 logicalDelta = axis * magnitude;
-            if (!math.all(math.isfinite(logicalDelta)))
+            if (!TryResolveLogicalDelta(
+                    curve, s_DragStartPivotRelative, warpedDelta,
+                    out LogicalVector3 logicalDelta))
             {
                 return;
             }
@@ -767,56 +744,185 @@ namespace Omni.Editor.Overlay
                 }
 
                 DragPose start = s_DragStartPoses[i];
-                if (start.Logical != null &&
-                    TryCreateLogicalVector(logicalDelta, out LogicalVector3 exactDelta))
+                if (start.Logical != null)
                 {
-                    start.Logical.ExactLocalPosition = start.LogicalLocalPosition;
-                    start.Logical.ExactLocalRotation = start.LogicalLocalRotation;
-                    start.Logical.ExactLocalScale = start.LogicalLocalScale;
-                    start.Logical.TranslateWorldLogicalExact(exactDelta);
+                    start.Logical.LocalPosition = start.StartLocalPosition;
+                    start.Logical.LocalRotation = start.StartLocalRotation;
+                    start.Logical.LocalScale = start.StartLocalScale;
+                    start.Logical.TranslateWorldLogical(logicalDelta);
                     start.Logical.SyncUnityTransform();
                 }
-                else
+                else if (logicalDelta.TryToFloat3(out float3 unityDelta))
                 {
-                    targets[i].position = start.Position + ToVector3(logicalDelta);
+                    targets[i].position = start.Position + ToVector3(unityDelta);
                 }
             }
         }
 
         /// <summary>
-        /// ワープ中心から距離<paramref name="distance"/>における、放射方向・接線方向それぞれの
-        /// 局所倍率（描画距離の変化 / 論理距離の変化）を返します。
+        /// 描画空間の移動量を、現在位置での局所倍率によりLogical差分へ戻します。
         /// </summary>
         /// <remarks>
-        /// 接線方向は弦の傾き<c>f(d)/d</c>そのものなので<see cref="RadialSettings.TryGetScaleFactor"/>
-        /// を直接使えます。放射方向は接線の傾き<c>f'(d)</c>で、専用APIが無いため
-        /// <see cref="RadialSettings.TryMapDistance"/>の中央差分で数値微分します。
-        /// どちらもViewScale（M）を含む値なので単位が揃います。
+        /// 局所倍率はlog2で保持します。宇宙距離では実倍率がfloatの最小値より小さくなるため、
+        /// 実倍率を作って除算すると0除算になります。描画差分のlog2から倍率のlog2を引き、
+        /// 得られた論理距離を直接<see cref="LogicalScalar"/>へ構築します。
         /// </remarks>
-        internal static bool TryResolveLocalScale(
-            in RadialSettings curve, double distance,
-            out double radialScale, out double tangentialScale)
+        internal static bool TryResolveLogicalDelta(
+            in RadialSettings curve,
+            in LogicalVector3 radialRelative,
+            Vector3 mappedDelta,
+            out LogicalVector3 logicalDelta)
         {
-            radialScale = 0.0;
-            tangentialScale = 0.0;
-            if (!curve.TryGetScaleFactor(distance, out tangentialScale) ||
-                !double.IsFinite(tangentialScale) || tangentialScale <= 0.0)
+            logicalDelta = LogicalVector3.Zero;
+            if (!math.all(math.isfinite(ToFloat3(mappedDelta))))
             {
                 return false;
             }
 
-            double h = Math.Max(distance * 1.0e-4, 1.0e-6);
-            double lower = Math.Max(distance - h, 0.0);
-            double upper = distance + h;
-            if (!curve.TryMapDistance(lower, out double mappedLower) ||
-                !curve.TryMapDistance(upper, out double mappedUpper) ||
-                upper <= lower)
+            float mappedLength = mappedDelta.magnitude;
+            if (mappedLength <= 0.0f)
+            {
+                return true;
+            }
+
+            float3 axis = ToFloat3(mappedDelta / mappedLength);
+            if (!math.all(math.isfinite(axis)) ||
+                !LogicalVector3.TryLength(radialRelative, out LogicalScalar distance))
             {
                 return false;
             }
 
-            radialScale = (mappedUpper - mappedLower) / (upper - lower);
-            return double.IsFinite(radialScale) && radialScale > 0.0;
+            float cosineSquared = 0.0f;
+            if (!distance.IsZero)
+            {
+                if (!LogicalVector3.TryNormalize(
+                        radialRelative, out LogicalVector3 logicalDirection) ||
+                    !logicalDirection.TryToFloat3(out float3 radialDirection))
+                {
+                    return false;
+                }
+
+                float cosine = math.dot(axis, radialDirection);
+                cosineSquared = math.saturate(cosine * cosine);
+            }
+
+            if (!TryResolveLocalLog2Scale(
+                    curve, distance, cosineSquared, out float localLog2Scale))
+            {
+                return false;
+            }
+
+            float logicalLengthLog2 = Mathf.Log(mappedLength, 2.0f) - localLog2Scale;
+            return TryCreatePositiveLogicalFromLog2(
+                       logicalLengthLog2, out LogicalScalar logicalLength) &&
+                   LogicalVector3.TryFromFloat3(axis, out LogicalVector3 logicalAxis) &&
+                   LogicalVector3.TryScale(logicalAxis, logicalLength, out logicalDelta);
+        }
+
+        /// <summary>指定方向の局所倍率をlog2で返します。</summary>
+        private static bool TryResolveLocalLog2Scale(
+            in RadialSettings curve,
+            in LogicalScalar distance,
+            float cosineSquared,
+            out float localLog2Scale)
+        {
+            const float log2NaturalLogOfTwo = -0.5287664f;
+
+            localLog2Scale = 0.0f;
+            if (distance.IsZero)
+            {
+                localLog2Scale = curve.Log2ViewScale;
+                if (curve.Mode == RadialMode.SmoothLinearLog)
+                {
+                    localLog2Scale -= log2NaturalLogOfTwo;
+                }
+
+                return float.IsFinite(localLog2Scale);
+            }
+
+            if (!curve.TryGetLog2Scale(distance, out float tangentialLog2Scale) ||
+                !curve.TryMapDistance(distance, out float mappedDistance) ||
+                !(mappedDistance > 0.0f))
+            {
+                return false;
+            }
+
+            float logicalLog2Distance =
+                Mathf.Log(mappedDistance, 2.0f) - tangentialLog2Scale;
+            float radialLog2Scale;
+            if (curve.Mode == RadialMode.ThresholdLinearLog)
+            {
+                if (!curve.TryUnmapDistance(
+                        curve.LinearRadius, out LogicalScalar logicalLinearBoundary))
+                {
+                    return false;
+                }
+
+                radialLog2Scale = distance <= logicalLinearBoundary
+                    ? curve.Log2ViewScale
+                    : Mathf.Log(curve.RadialScale, 2.0f) -
+                      logicalLog2Distance - log2NaturalLogOfTwo;
+            }
+            else
+            {
+                float log2CurveInput = logicalLog2Distance + curve.Log2ViewScale -
+                    Mathf.Log(curve.RadialScale, 2.0f);
+                radialLog2Scale = curve.Log2ViewScale - log2NaturalLogOfTwo -
+                    Log2OnePlusPowerOfTwo(log2CurveInput);
+            }
+
+            cosineSquared = math.saturate(cosineSquared);
+            if (cosineSquared <= 0.0f)
+            {
+                localLog2Scale = tangentialLog2Scale;
+            }
+            else if (cosineSquared >= 1.0f)
+            {
+                localLog2Scale = radialLog2Scale;
+            }
+            else
+            {
+                float radialTerm = radialLog2Scale + Mathf.Log(cosineSquared, 2.0f);
+                float tangentialTerm = tangentialLog2Scale +
+                    Mathf.Log(1.0f - cosineSquared, 2.0f);
+                float larger = Mathf.Max(radialTerm, tangentialTerm);
+                float smaller = Mathf.Min(radialTerm, tangentialTerm);
+                localLog2Scale = larger + Log2OnePlusPowerOfTwo(smaller - larger);
+            }
+
+            return float.IsFinite(localLog2Scale);
+        }
+
+        private static float Log2OnePlusPowerOfTwo(float exponent)
+        {
+            if (exponent >= 0.0f)
+            {
+                return exponent + Mathf.Log(1.0f + Mathf.Pow(2.0f, -exponent), 2.0f);
+            }
+
+            return Mathf.Log(1.0f + Mathf.Pow(2.0f, exponent), 2.0f);
+        }
+
+        private static bool TryCreatePositiveLogicalFromLog2(
+            float log2Value, out LogicalScalar value)
+        {
+            value = LogicalScalar.Zero;
+            if (!float.IsFinite(log2Value))
+            {
+                return false;
+            }
+
+            float exponentFloor = Mathf.Floor(log2Value);
+            if (exponentFloor < int.MinValue || exponentFloor > int.MaxValue)
+            {
+                return false;
+            }
+
+            int exponent = (int)exponentFloor;
+            float mantissa = Mathf.Pow(2.0f, log2Value - exponentFloor);
+            return LogicalScalar.TryFromFloat(mantissa, out LogicalScalar logicalMantissa) &&
+                LogicalScalar.TryScaleByPowerOfTwo(logicalMantissa, exponent, out value) &&
+                !value.IsZero;
         }
 
         private static bool TryResolveLogicalGizmoPivot(
@@ -826,16 +932,16 @@ namespace Omni.Editor.Overlay
             Vector3 warpCenter,
             in RadialSettings curve,
             out Vector3 warpedPivot,
-            out double3 relative)
+            out LogicalVector3 relative)
         {
             warpedPivot = Vector3.zero;
-            relative = double3.zero;
+            relative = LogicalVector3.Zero;
             Transform active = Selection.activeTransform != null
                 ? Selection.activeTransform
                 : targets[0];
             if (sceneView == null || active == null ||
                 !active.TryGetComponent(out LogicalTransform logical) ||
-                !logical.TryGetWorldLogicalExact(
+                !logical.TryGetWorldLogical(
                     out LogicalPosition3 objectPosition,
                     out LogicalQuaternion _,
                     out LogicalScalar _))
@@ -853,11 +959,8 @@ namespace Omni.Editor.Overlay
                 return false;
             }
 
-            relative = new double3(
-                difference.X.ToDouble(),
-                difference.Y.ToDouble(),
-                difference.Z.ToDouble());
-            if (!curve.TryMap(relative, out double3 mapped))
+            relative = difference;
+            if (!curve.TryMap(relative, out float3 mapped))
             {
                 return false;
             }
@@ -886,18 +989,9 @@ namespace Omni.Editor.Overlay
         }
 
         private static bool TryCreateLogicalVector(
-            in double3 value, out LogicalVector3 logical)
+            in float3 value, out LogicalVector3 logical)
         {
-            logical = LogicalVector3.Zero;
-            if (!LogicalScalar.TryFromDouble(value.x, out LogicalScalar x) ||
-                !LogicalScalar.TryFromDouble(value.y, out LogicalScalar y) ||
-                !LogicalScalar.TryFromDouble(value.z, out LogicalScalar z))
-            {
-                return false;
-            }
-
-            logical = new LogicalVector3(x, y, z);
-            return true;
+            return LogicalVector3.TryFromFloat3(value, out logical);
         }
 
         private static void DrawRadialRotateHandle(
@@ -947,7 +1041,7 @@ namespace Omni.Editor.Overlay
                         logicalDelta,
                         start.LogicalWorldRotation,
                         out LogicalQuaternion rotatedLogical) &&
-                    start.Logical.SetWorldLogicalExact(
+                    start.Logical.SetWorldLogical(
                         rotatedPosition,
                         rotatedLogical,
                         start.LogicalWorldScale))
@@ -988,7 +1082,7 @@ namespace Omni.Editor.Overlay
 
             Undo.RecordObjects(GetUndoTargets(targets), OmniL10n.Tr("Omni: Scale via Logarithmic-Side Gizmo"));
             bool hasLogicalRatio =
-                TryCreateLogicalVector(new double3(ratio.x, ratio.y, ratio.z), out LogicalVector3 exactRatio);
+                TryCreateLogicalVector(ToFloat3(ratio), out LogicalVector3 logicalRatio);
             for (int i = 0; i < targets.Length; i++)
             {
                 if (targets[i] == null)
@@ -1000,9 +1094,9 @@ namespace Omni.Editor.Overlay
                 if (start.Logical != null && hasLogicalRatio &&
                     s_HasDragStartLogicalPivot &&
                     TryScaleLogicalPose(
-                        in start, in exactRatio, out LogicalPosition3 scaledPosition,
+                        in start, in logicalRatio, out LogicalPosition3 scaledPosition,
                         out LogicalVector3 scaledWorldScale) &&
-                    start.Logical.SetWorldLogicalExact(
+                    start.Logical.SetWorldLogical(
                         scaledPosition,
                         start.LogicalWorldRotation,
                         scaledWorldScale))
@@ -1011,7 +1105,7 @@ namespace Omni.Editor.Overlay
                     continue;
                 }
 
-                targets[i].localScale = Vector3.Scale(start.LocalScale, ratio);
+                targets[i].localScale = Vector3.Scale(start.UnityLocalScale, ratio);
 
                 Vector3 offset = start.Position - s_DragStartPivot;
                 targets[i].position = s_DragStartPivot + Vector3.Scale(offset, ratio);
@@ -1048,7 +1142,7 @@ namespace Omni.Editor.Overlay
         /// </para>
         /// </remarks>
         private static bool EnsureDragSnapshot(
-            Transform[] targets, Vector3 pivot, double3? pivotRelative = null,
+            Transform[] targets, Vector3 pivot, LogicalVector3? pivotRelative = null,
             Vector3? warpedPivot = null)
         {
             if (s_DragStartPoses != null &&
@@ -1062,14 +1156,22 @@ namespace Omni.Editor.Overlay
             s_DragSnapshotControl = GUIUtility.hotControl;
             s_DragSnapshotTargets = targets;
             s_DragStartPivot = pivot;
-            s_DragStartPivotRelative =
-                pivotRelative ?? ToDouble3(pivot);
+            if (pivotRelative.HasValue)
+            {
+                s_DragStartPivotRelative = pivotRelative.Value;
+            }
+            else if (!LogicalVector3.TryFromFloat3(
+                         ToFloat3(pivot), out s_DragStartPivotRelative))
+            {
+                return false;
+            }
+
             s_DragStartWarpedPivot = warpedPivot ?? pivot;
             s_HasDragStartLogicalPivot = false;
             Transform active = Selection.activeTransform;
             if (active != null &&
                 active.TryGetComponent(out LogicalTransform activeLogical) &&
-                activeLogical.TryGetWorldLogicalExactTrs(
+                activeLogical.TryGetWorldLogicalTrs(
                     out s_DragStartLogicalPivot,
                     out LogicalQuaternion _,
                     out LogicalVector3 _))
@@ -1090,15 +1192,15 @@ namespace Omni.Editor.Overlay
                 {
                     Position = t.position,
                     Rotation = t.rotation,
-                    LocalScale = t.localScale,
+                    UnityLocalScale = t.localScale,
                 };
                 if (t.TryGetComponent(out LogicalTransform logical))
                 {
                     s_DragStartPoses[i].Logical = logical;
-                    s_DragStartPoses[i].LogicalLocalPosition = logical.ExactLocalPosition;
-                    s_DragStartPoses[i].LogicalLocalRotation = logical.ExactLocalRotation;
-                    s_DragStartPoses[i].LogicalLocalScale = logical.ExactLocalScale;
-                    logical.TryGetWorldLogicalExactTrs(
+                    s_DragStartPoses[i].StartLocalPosition = logical.LocalPosition;
+                    s_DragStartPoses[i].StartLocalRotation = logical.LocalRotation;
+                    s_DragStartPoses[i].StartLocalScale = logical.LocalScale;
+                    logical.TryGetWorldLogicalTrs(
                         out s_DragStartPoses[i].LogicalWorldPosition,
                         out s_DragStartPoses[i].LogicalWorldRotation,
                         out s_DragStartPoses[i].LogicalWorldScale);
@@ -1146,13 +1248,13 @@ namespace Omni.Editor.Overlay
             Quaternion value, out LogicalQuaternion logical)
         {
             logical = LogicalQuaternion.Identity;
-            if (!LogicalRotationScalar.TryFromDouble(
+            if (!LogicalRotationScalar.TryFromFloat(
                     value.x, out LogicalRotationScalar x) ||
-                !LogicalRotationScalar.TryFromDouble(
+                !LogicalRotationScalar.TryFromFloat(
                     value.y, out LogicalRotationScalar y) ||
-                !LogicalRotationScalar.TryFromDouble(
+                !LogicalRotationScalar.TryFromFloat(
                     value.z, out LogicalRotationScalar z) ||
-                !LogicalRotationScalar.TryFromDouble(
+                !LogicalRotationScalar.TryFromFloat(
                     value.w, out LogicalRotationScalar w))
             {
                 return false;
@@ -1180,10 +1282,10 @@ namespace Omni.Editor.Overlay
             return true;
         }
 
-        private static double3 ToDouble3(Vector3 value) => new(value.x, value.y, value.z);
+        private static float3 ToFloat3(Vector3 value) => new(value.x, value.y, value.z);
 
-        private static Vector3 ToVector3(double3 value) =>
-            new((float)value.x, (float)value.y, (float)value.z);
+        private static Vector3 ToVector3(float3 value) =>
+            new(value.x, value.y, value.z);
 
         /// <summary>
         /// 比較表示中のクリック選択・矩形ドラッグ選択・選択解除をまとめて引き受けます。
@@ -1469,7 +1571,9 @@ namespace Omni.Editor.Overlay
 
                 if (warped)
                 {
-                    if (!curve.TryMap(ToDouble3(world - warpCenter), out double3 mapped))
+                    if (!LogicalVector3.TryFromFloat3(
+                            ToFloat3(world - warpCenter), out LogicalVector3 relative) ||
+                        !curve.TryMap(relative, out float3 mapped))
                     {
                         continue;
                     }
@@ -1943,22 +2047,15 @@ namespace Omni.Editor.Overlay
                 return false;
             }
 
-            double3 center=(safety.Minimum+safety.Maximum)*0.5;
-            double3 extents=(safety.Maximum-safety.Minimum)*0.5;
-            if(!math.all(math.isfinite(center))||!math.all(math.isfinite(extents))||
-                center.x<float.MinValue||center.x>float.MaxValue||
-                center.y<float.MinValue||center.y>float.MaxValue||
-                center.z<float.MinValue||center.z>float.MaxValue||
-                extents.x<float.MinValue||extents.x>float.MaxValue||
-                extents.y<float.MinValue||extents.y>float.MaxValue||
-                extents.z<float.MinValue||extents.z>float.MaxValue)
+            float3 center=(safety.Minimum+safety.Maximum)*0.5f;
+            float3 extents=(safety.Maximum-safety.Minimum)*0.5f;
+            if(!math.all(math.isfinite(center))||!math.all(math.isfinite(extents)))
             {
                 return false;
             }
 
             bounds=new Bounds(
-                new Vector3((float)center.x,(float)center.y,(float)center.z),
-                new Vector3((float)(extents.x*2.0),(float)(extents.y*2.0),(float)(extents.z*2.0)));
+                ToVector3(center),ToVector3(extents*2.0f));
             return true;
         }
 
@@ -1976,22 +2073,30 @@ namespace Omni.Editor.Overlay
             in RadialSettings curve,
             out Bounds warped)
         {
-            var relative = new double3(
+            var relative = new float3(
                 source.center.x - warpCenter.x,
                 source.center.y - warpCenter.y,
                 source.center.z - warpCenter.z);
 
-            if (!curve.TryProject(relative, out double3 mapped, out double scaleFactor))
+            if (!LogicalVector3.TryFromFloat3(relative, out LogicalVector3 logicalRelative) ||
+                !curve.TryProject(logicalRelative, out float3 mapped, out float log2Scale))
             {
                 warped = default;
                 return false;
             }
 
-            Vector3 center = warpCenter + new Vector3(
-                (float)mapped.x, (float)mapped.y, (float)mapped.z);
+            Vector3 center = warpCenter + ToVector3(mapped);
 
-            float diameter = source.extents.magnitude * (float)scaleFactor * 2.0f;
-            if (float.IsNaN(diameter) || float.IsInfinity(diameter) || diameter <= 0.0f)
+            float sourceDiameter = source.extents.magnitude * 2.0f;
+            if (!(sourceDiameter > 0.0f))
+            {
+                warped = default;
+                return false;
+            }
+
+            float diameter = Mathf.Pow(
+                2.0f, Mathf.Log(sourceDiameter, 2.0f) + log2Scale);
+            if (!float.IsFinite(diameter) || diameter <= 0.0f)
             {
                 warped = default;
                 return false;
@@ -2036,7 +2141,7 @@ namespace Omni.Editor.Overlay
 
             bool isSelected = s_SelectedObjects.Contains(target.Owner);
 
-            // CPU側の頂点ワープ（FillVertexPairs、倍精度のcurve.TryMap）が必要なのは、選択中
+            // CPU側の頂点ワープ（FillVertexPairs、Logical入力のcurve.TryMap）が必要なのは、選択中
             // オブジェクトのShading輪郭表示だけです。Wireframe表示（DrawWireframeGpu）と
             // Connection Wire（DrawConnectionWiresGpu）は元メッシュ・GPU頂点シェーダー側で
             // ワープするため、CPU側の頂点処理は不要です。
@@ -2264,13 +2369,15 @@ namespace Omni.Editor.Overlay
                 Vector3 world = localToWorld.MultiplyPoint3x4(localVertices[i]);
                 Vector3 relative = world - warpCenter;
 
-                bool valid = curve.TryMap(
-                    new double3(relative.x, relative.y, relative.z), out double3 mapped);
+                float3 mapped=float3.zero;
+                bool valid = LogicalVector3.TryFromFloat3(
+                        ToFloat3(relative), out LogicalVector3 logicalRelative) &&
+                    curve.TryMap(logicalRelative, out mapped);
 
                 s_ValidBuffer.Add(valid);
                 s_StandardWorldBuffer.Add(valid ? world : Vector3.zero);
                 s_RadialWorldBuffer.Add(valid
-                    ? warpCenter + new Vector3((float)mapped.x, (float)mapped.y, (float)mapped.z)
+                    ? warpCenter + ToVector3(mapped)
                     : Vector3.zero);
             }
         }
@@ -2343,7 +2450,7 @@ namespace Omni.Editor.Overlay
                     // です。ここでGraphics.DrawMeshNowを足すとURPのライト定数が束縛されないまま
                     // Litパスを走らせることになり、必ず真っ黒になります。
                     //
-                    // 選択中オブジェクトの輪郭線だけはCPU計算済みの頂点（Radialは倍精度ワープ
+                    // 選択中オブジェクトの輪郭線だけはCPU計算済みの頂点（RadialはLogicalワープ
                     // 込み）を使います。Shading本体はGPUで描くため、頂点バッファは
                     // この補助輪郭線にだけ必要です。
                     //
@@ -2388,7 +2495,7 @@ namespace Omni.Editor.Overlay
         /// シルエット（外形）の辺だけを描きます。
         /// </summary>
         /// <remarks>
-        /// 表裏の判定は、渡された<b>その側のワールド座標</b>で行います。Radial 側には倍精度
+        /// 表裏の判定は、渡された<b>その側のワールド座標</b>で行います。Radial 側にはLogical
         /// ワープ済みの座標が入っているため、画面に出ている形の輪郭がそのまま得られます
         /// （ワープ前の形で判定すると、圧縮された見た目と輪郭が食い違います）。
         /// </remarks>
@@ -2564,7 +2671,7 @@ namespace Omni.Editor.Overlay
         /// </summary>
         /// <remarks>
         /// <para>
-        /// 以前は CPU で頂点ごとに倍精度のワープを計算し、その結果でプロキシメッシュを
+        /// 以前は CPU で頂点ごとにワープを計算し、その結果でプロキシメッシュを
         /// 構築してから描いていました。これは対象数が多いシーンで、通常の GPU ワープ描画
         /// （オブジェクトごとに軽量な MaterialPropertyBlock 書き込みだけで済む）と比べて
         /// 桁違いに重く、フレームレート低下の直接の原因でした。
@@ -2600,10 +2707,10 @@ namespace Omni.Editor.Overlay
             if (side == MeshSide.Radial)
             {
                 material.SetVector(WarpCamPosId, warpCenter);
-                material.SetFloat(WarpSId, (float)curve.RadialScale);
+                material.SetFloat(WarpSId, curve.RadialScale);
                 material.SetFloat(WarpModeId, (float)(int)curve.Mode);
-                material.SetFloat(WarpLinearRId, (float)curve.LinearRadius);
-                material.SetFloat(WarpLog2ViewScaleId, (float)curve.Log2ViewScale);
+                material.SetFloat(WarpLinearRId, curve.LinearRadius);
+                material.SetFloat(WarpLog2ViewScaleId, curve.Log2ViewScale);
             }
 
             bool previousWireframe = GL.wireframe;
@@ -2779,10 +2886,10 @@ namespace Omni.Editor.Overlay
             material.SetMatrix(ObjectToWorldId, target.LocalToWorld);
             material.SetColor(ColorId, connectorColor);
             material.SetVector(WarpCamPosId, warpCenter);
-            material.SetFloat(WarpSId, (float)curve.RadialScale);
+            material.SetFloat(WarpSId, curve.RadialScale);
             material.SetFloat(WarpModeId, (float)(int)curve.Mode);
-            material.SetFloat(WarpLinearRId, (float)curve.LinearRadius);
-            material.SetFloat(WarpLog2ViewScaleId, (float)curve.Log2ViewScale);
+            material.SetFloat(WarpLinearRId, curve.LinearRadius);
+            material.SetFloat(WarpLog2ViewScaleId, curve.Log2ViewScale);
 
             material.SetPass(0);
             // 頂点バッファは複製しない。頂点数を2倍にするだけで、シェーダー側が偶奇で

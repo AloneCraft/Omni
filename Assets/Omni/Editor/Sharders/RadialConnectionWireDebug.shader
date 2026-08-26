@@ -102,13 +102,20 @@ Shader "Hidden/Omni/RadialConnectionWireDebug"
 
                 if (isRadial)
                 {
-                    // このデバッグ表示はhi/lo分割の対象外（camPosLo=0固定）。RadialWireDebug.shader参照。
-                    positionWS = RadialWarp(
-                        positionWS, _WarpCamPos.xyz, float3(0, 0, 0), _WarpS, _WarpMode,
-                        _WarpLinearR, _WarpLog2ViewScale);
+                    // immediate-mode の既存float入力は exponent=0 の相対mantissaとして使います。
+                    // Radial端点だけは、写像後の相対値を絶対worldへ戻さず、既存VPを
+                    // 中心点と相対ベクトルへ分解してクリップ空間へ送ります。
+                    float3 relative = positionWS - _WarpCamPos.xyz;
+                    float3 mappedRelative = RadialMapRelativeExponent(
+                        relative, 0.0f, _WarpS, _WarpMode, _WarpLinearR, _WarpLog2ViewScale);
+                    output.positionCS =
+                        mul(UNITY_MATRIX_VP, float4(_WarpCamPos.xyz, 1.0f)) +
+                        mul(UNITY_MATRIX_VP, float4(mappedRelative, 0.0f));
                 }
-
-                output.positionCS = TransformWorldToHClip(positionWS);
+                else
+                {
+                    output.positionCS = TransformWorldToHClip(positionWS);
+                }
                 return output;
             }
 

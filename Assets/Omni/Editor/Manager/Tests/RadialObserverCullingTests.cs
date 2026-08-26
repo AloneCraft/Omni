@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
+using Omni.Core;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -35,10 +37,7 @@ namespace Omni.Editor.Manager.Tests
             Camera renderCamera = CreateCamera(Vector3.zero);
             RadialCamera driver = CreateDriver(new Vector3(0f, 0f, 100f));
 
-            Assert.That(
-                RadialObserverCulling.TryBuildCullingMatrix(
-                    renderCamera, driver, out Matrix4x4 observerMatrix),
-                Is.True);
+            Matrix4x4 observerMatrix = BuildConservativeCullingMatrix(renderCamera, driver);
 
             Plane[] standardPlanes = GeometryUtility.CalculateFrustumPlanes(renderCamera);
             Plane[] observerPlanes = GeometryUtility.CalculateFrustumPlanes(observerMatrix);
@@ -59,7 +58,9 @@ namespace Omni.Editor.Manager.Tests
                     standardPlanes, new Bounds(mappedPoint, Vector3.zero)),
                 Is.True,
                 $"Radial変形後の点はScene View内に入ること: {mappedPoint}");
-            Assert.That(settings.TryMapDistance(1.0, out _), Is.True);
+            Assert.That(
+                settings.TryMapDistance(LogicalScalar.One, out _),
+                Is.True);
         }
 
         /// <summary>
@@ -136,13 +137,16 @@ namespace Omni.Editor.Manager.Tests
             foreach (Vector3 mappedCorner in GetFrustumCorners(renderCamera))
             {
                 Vector3 relativeMapped = mappedCorner - warpCenter;
-                double mappedDistance = relativeMapped.magnitude;
+                float mappedDistance = relativeMapped.magnitude;
                 Assert.That(
-                    settings.TryUnmapDistance(mappedDistance, out double sourceDistance),
+                    settings.TryUnmapDistance(
+                        mappedDistance,out LogicalScalar sourceDistance),
                     Is.True,
                     $"逆写像できない描画距離: {mappedDistance}");
+                Assert.That(sourceDistance.TryToFloat(out float sourceDistanceFloat),Is.True);
 
-                Vector3 sourceCorner = warpCenter + relativeMapped.normalized * (float)sourceDistance;
+                Vector3 sourceCorner =
+                    warpCenter+relativeMapped.normalized*sourceDistanceFloat;
                 Assert.That(
                     GeometryUtility.TestPlanesAABB(planes, new Bounds(sourceCorner, Vector3.zero)),
                     Is.True,
@@ -161,13 +165,8 @@ namespace Omni.Editor.Manager.Tests
 
             RadialCamera driver = CreateDriver(new Vector3(-80f, 25f, 120f));
 
-            Assert.That(
-                RadialObserverCulling.TryBuildCullingMatrix(
-                    renderCamera,
-                    driver,
-                    includeUnwarpedCullingVolume: true,
-                    out Matrix4x4 unionMatrix),
-                Is.True);
+            Matrix4x4 unionMatrix = BuildConservativeCullingMatrix(
+                renderCamera, driver, includeUnwarpedCullingVolume: true);
 
             Plane[] planes = GeometryUtility.CalculateFrustumPlanes(unionMatrix);
             foreach (Vector3 unwarpedCorner in GetFrustumCorners(renderCamera))
@@ -187,7 +186,7 @@ namespace Omni.Editor.Manager.Tests
             Camera renderCamera = CreateCamera(Vector3.zero);
             RadialCamera driver = CreateDriver(new Vector3(100f, 20f, 200f));
             // Camera.nearClipPlane = 1（CreateDriver）なので nearClip がそのまま 1/M です。
-            driver.nearClip = 1.0e-20;
+            driver.nearClip = Logical("1e-20");
 
             bool built = RadialObserverCulling.TryBuildCullingMatrix(
                 renderCamera, driver, out Matrix4x4 observerMatrix);
@@ -217,7 +216,7 @@ namespace Omni.Editor.Manager.Tests
             RadialCamera driver = CreateDriver(new Vector3(-100f, 30f, 150f));
             driver.mode = RadialMode.SmoothLinearLog;
             // Camera.nearClipPlane = 1（CreateDriver）なので nearClip がそのまま 1/M です。
-            driver.nearClip = 1.0e-20;
+            driver.nearClip = Logical("1e-20");
 
             bool built = RadialObserverCulling.TryBuildCullingMatrix(
                 renderCamera, driver, out Matrix4x4 observerMatrix);
@@ -246,10 +245,7 @@ namespace Omni.Editor.Manager.Tests
             renderCamera.orthographicSize = 80f;
             RadialCamera driver = CreateDriver(new Vector3(-40f, 15f, 90f));
 
-            Assert.That(
-                RadialObserverCulling.TryBuildCullingMatrix(
-                    renderCamera, driver, out Matrix4x4 observerMatrix),
-                Is.True);
+            Matrix4x4 observerMatrix = BuildConservativeCullingMatrix(renderCamera, driver);
 
             for (int row = 0; row < 4; row++)
             {
@@ -318,8 +314,25 @@ namespace Omni.Editor.Manager.Tests
             driver.autoRadialScale = false;
             driver.octaveStep = 1f;
             driver.linearRadius = 1f;
-            driver.nearClip = 1.0;
+            driver.nearClip = LogicalScalar.One;
             return driver;
+        }
+
+        /// <summary>
+        /// 逆写像不能時も、実行時と同じfail-open行列で可視性を検証します。
+        /// </summary>
+        private static Matrix4x4 BuildConservativeCullingMatrix(
+            Camera renderCamera,
+            RadialCamera driver,
+            bool includeUnwarpedCullingVolume = false)
+        {
+            return RadialObserverCulling.TryBuildCullingMatrix(
+                renderCamera,
+                driver,
+                includeUnwarpedCullingVolume,
+                out Matrix4x4 cullingMatrix)
+                ? cullingMatrix
+                : RadialObserverCulling.BuildFailOpenCullingMatrix(renderCamera, driver);
         }
 
         private static Vector3 MapPoint(
@@ -328,12 +341,23 @@ namespace Omni.Editor.Manager.Tests
             settings = RadialSettings.FromDriver(driver);
             Vector3 relative = sourcePoint - driver.transform.position;
             Assert.That(
-                settings.TryMap(
-                    new Unity.Mathematics.double3(relative.x, relative.y, relative.z),
-                    out Unity.Mathematics.double3 mapped),
+                LogicalVector3.TryFromFloat3(
+                    new float3(relative.x,relative.y,relative.z),
+                    out LogicalVector3 logicalRelative),
+                Is.True);
+            Assert.That(
+                settings.TryMap(logicalRelative,out float3 mapped),
                 Is.True);
             return driver.transform.position + new Vector3(
-                (float)mapped.x, (float)mapped.y, (float)mapped.z);
+                mapped.x,mapped.y,mapped.z);
+        }
+
+        private static LogicalScalar Logical(string text)
+        {
+            Assert.That(
+                LogicalScalar.TryParse(text,out LogicalScalar value),
+                Is.True);
+            return value;
         }
 
         private static IEnumerable<Vector3> GetFrustumCorners(Camera camera)

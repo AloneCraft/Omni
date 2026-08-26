@@ -1,5 +1,4 @@
 #if UNITY_EDITOR
-using System.Reflection;
 using System.Text;
 using Omni;
 using Omni.Core;
@@ -18,10 +17,9 @@ using UnityEngine;
 /// 収集状態・<see cref="LogicalTransform"/>の位置解決結果を並べて比較できます。
 /// </para>
 /// <para>
-/// 最重要なのは<c>_RadialGlobal_UseRadialTransform</c>です。これが0のまま描画されている
-/// Rendererは、<see cref="Omni.RadialTransform.TryCreate(Transform,Transform,out Omni.RadialTransform)"/>
-/// のfloatフォールバック（<c>TransformObjectToWorld</c>基準）へ落ちており、
-/// LogicalTransformが保持する実位置とは無関係な座標で描かれています。
+/// 最重要なのは<c>_RadialGlobal_UseRadialTransform</c>です。これが0のRendererは
+/// LogicalなRadial packetを受け取れなかったため、意図的にUnityのnative非ワープ経路へ
+/// 縮退しています。絶対float座標へ戻すフォールバックはありません。
 /// </para>
 /// </remarks>
 public static class OmniRadialTransformDiagnostics
@@ -62,9 +60,6 @@ public static class OmniRadialTransformDiagnostics
     private static void DumpEnvironment(StringBuilder report)
     {
         report.AppendLine($"[Env] Application.isPlaying={Application.isPlaying}");
-        report.AppendLine(
-            $"[Env] LogicalFloatOrigin.Origin={LogicalFloatOrigin.Origin} " +
-            $"Revision={LogicalFloatOrigin.Revision} Suspended={LogicalFloatOrigin.Suspended}");
 
         SceneView sceneView = SceneView.lastActiveSceneView;
         if (sceneView == null || sceneView.camera == null)
@@ -138,19 +133,20 @@ public static class OmniRadialTransformDiagnostics
         report.AppendLine($"[{name}] PropertyBlock isEmpty={block.isEmpty}");
         report.AppendLine(
             $"[{name}]   UseRadialTransform={DescribeBlockFloat(block, "_RadialGlobal_UseRadialTransform")} " +
-            $"UseRigidAnchor={DescribeBlockFloat(block, "_RadialGlobal_UseRigidAnchor")} " +
-            $"UseObjectRelative={DescribeBlockFloat(block, "_RadialGlobal_UseObjectRelative")}");
+            $"UseRigidAnchor={DescribeBlockFloat(block, "_RadialGlobal_UseRigidAnchor")}");
         report.AppendLine(
             $"[{name}]   RadialTransformRelative={DescribeBlockVector(block, "_RadialGlobal_RadialTransformRelative")} " +
             $"RadialTransformExponents={DescribeBlockVector(block, "_RadialGlobal_RadialTransformExponents")}");
         report.AppendLine(
-            $"[{name}]   BasisRow0={DescribeBlockVector(block, "_RadialGlobal_RadialTransformBasisRow0")}");
+            $"[{name}]   BasisRow0={DescribeBlockVector(block, "_RadialGlobal_RadialTransformBasisRow0")} " +
+            $"NormalRow0={DescribeBlockVector(block, "_RadialGlobal_RadialTransformNormalRow0")}");
         report.AppendLine(
-            $"[{name}]   ObjectRelativeHi={DescribeBlockVector(block, "_RadialGlobal_ObjectRelativeHi")} " +
-            $"ObjectRelativeLo={DescribeBlockVector(block, "_RadialGlobal_ObjectRelativeLo")}");
+            $"[{name}]   EyeRelative={DescribeBlockVector(block, "_RadialGlobal_EyeRelative")} " +
+            $"EyeRelativeExponent={DescribeBlockFloat(block, "_RadialGlobal_EyeRelativeExponent")}");
         report.AppendLine(
-            $"[{name}]   CameraPos={DescribeBlockVector(block, "_RadialGlobal_CameraPos")} " +
-            $"CameraPosLo={DescribeBlockVector(block, "_RadialGlobal_CameraPosLo")}");
+            $"[{name}]   ViewRow0={DescribeBlockVector(block, "_RadialGlobal_ViewRow0")} " +
+            $"ViewRow1={DescribeBlockVector(block, "_RadialGlobal_ViewRow1")} " +
+            $"ViewRow2={DescribeBlockVector(block, "_RadialGlobal_ViewRow2")}");
         report.AppendLine(
             $"[{name}]   Mode={DescribeBlockFloat(block, "_RadialGlobal_Mode")} " +
             $"RadialScale={DescribeBlockFloat(block, "_RadialGlobal_RadialScale")} " +
@@ -162,14 +158,12 @@ public static class OmniRadialTransformDiagnostics
 
     /// <summary>
     /// <see cref="Omni.RadialTransform.TryCreate(Transform,Transform,out Omni.RadialTransform)"/>を
-    /// SceneViewカメラのTransformを基準中心として再現し、内部でどの分岐（LogicalAnchor同士 /
-    /// FloatOrigin中心 / floatフォールバック）を通ったかを切り分けます。
+    /// SceneViewカメラのTransformを基準中心として再現し、camera-relativeなLogical描画姿勢を
+    /// 構成できるか確認します。
     /// </summary>
     /// <remarks>
-    /// 実際のワープ中心（隠しSceneView用アンカーや基準カメラのRadialCamera）はLogicalTransformを
-    /// 持たない点でSceneViewカメラ自身と等価なので、代用として問題ありません。
-    /// <see cref="Omni.RadialTransform"/>の分岐選択ロジック自体は<c>private static</c>のため、
-    /// リフレクションで直接呼び出して切り分けます（診断専用・一時的な用途）。
+    /// 実際のワープ中心はSceneViewカメラと同じLogical基準で解決されます。
+    /// 診断では生成済みのmantissa/exponentだけを表示し、旧座標系への復元は行いません。
     /// </remarks>
     private static void DumpTryCreateReplay(StringBuilder report, Renderer renderer, Transform target)
     {
@@ -194,44 +188,14 @@ public static class OmniRadialTransformDiagnostics
                 $"PrecisionGuaranteed={result.PrecisionGuaranteed}");
         }
 
-        System.Type type = typeof(Omni.RadialTransform);
-        MethodInfo resolveAnchor = type.GetMethod(
-            "TryResolveLogicalAnchor", BindingFlags.NonPublic | BindingFlags.Static);
-        MethodInfo resolveFloatOriginCenter = type.GetMethod(
-            "TryResolveFloatOriginCenter", BindingFlags.NonPublic | BindingFlags.Static);
-        if (resolveAnchor == null || resolveFloatOriginCenter == null)
-        {
-            report.AppendLine(OmniL10n.Tr(
-                "[{0}] Could not get the internal methods via reflection " +
-                "(RadialTransform's signature may have changed).", renderer.name));
-            return;
-        }
-
-        bool targetResolved = (bool)resolveAnchor.Invoke(null, new object[] { target, null });
-        bool centerResolved = (bool)resolveAnchor.Invoke(null, new object[] { radialCenter, null });
-        bool floatOriginResolved = (bool)resolveFloatOriginCenter.Invoke(
-            null, new object[] { radialCenter.position, null });
-
         report.AppendLine(OmniL10n.Tr(
-            "[{0}]   ①target-side TryResolveLogicalAnchor={1} " +
-            "①center-side TryResolveLogicalAnchor={2} " +
-            "②TryResolveFloatOriginCenter={3}",
-            renderer.name, targetResolved, centerResolved, floatOriginResolved));
-
-        string branch = !targetResolved
-            ? OmniL10n.Tr("③float fallback (target could not resolve a LogicalTransform)")
-            : targetResolved && centerResolved
-                ? OmniL10n.Tr("①LogicalAnchor-to-LogicalAnchor (the center side also resolved a LogicalTransform)")
-                : targetResolved && floatOriginResolved
-                    ? OmniL10n.Tr("②FloatOrigin center (center has no LogicalTransform, used as a substitute)")
-                    : OmniL10n.Tr("③float fallback (both ① and ② failed, falling back to TransformObjectToWorld)");
-        report.AppendLine(OmniL10n.Tr("[{0}]   → Estimated path: {1}", renderer.name, branch));
+            "[{0}]   camera-relative Logical pose is encoded without an absolute float world position.",
+            renderer.name));
     }
 
     private static string DescribeLogicalPosition(in LogicalPosition3 position)
     {
-        return $"({position.Value.X.ToDouble():G17}, " +
-            $"{position.Value.Y.ToDouble():G17}, {position.Value.Z.ToDouble():G17})";
+        return position.ToString();
     }
 
     private static string DescribeBlockFloat(MaterialPropertyBlock block, string property)

@@ -1,0 +1,243 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b3403677b7bd9fa4f9c281373b38a753, type: 3}
+  m_Name: GalaxyShow_Standard
+  m_EditorClassIdentifier: Omni.Galaxy.Runtime::Omni.Galaxy.GalaxyShowDefinition
+  m_DisplayName: Standard 75s
+  m_Shots:
+  - TargetBody: Earth
+    TargetIsland: Pair_MoonEarth
+    DurationSeconds: 5
+    m_StartDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000000000200100000000000000000000000000000000000000000000000000
+    m_EndDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000006666860000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiX:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiY:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiZ:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    StartYawDegrees: -30
+    EndYawDegrees: 8
+    StartPitchDegrees: 14
+    EndPitchDegrees: 4
+    StartFieldOfView: 52
+    EndFieldOfView: 46
+    Ease: 1
+    EaseSharpness: 6
+    ConstantSpeedEdgeFraction: 0
+    TitleText: TRUE SCALE
+    CaptionMain: 
+    CaptionSub: Our solar system, at real proportions
+    CaptionFadeIn: 0.8
+    CaptionFadeOut: 0.8
+    SoundCue: 2
+  - TargetBody: Earth
+    TargetIsland: Pair_MoonEarth
+    DurationSeconds: 9
+    m_StartDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000000000c00000000000000000000000000000000000000000000000000000
+    m_EndDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000809999590000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiX:
+      m_Limbs: 000000000000000000000000000000000000606666eeffffffffffffffffffffffffffffffffffffffffffffffffffff
+    m_LookOffsetRadiiY:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiZ:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    StartYawDegrees: -38
+    EndYawDegrees: 18
+    StartPitchDegrees: 10
+    EndPitchDegrees: -4
+    StartFieldOfView: 48
+    EndFieldOfView: 44
+    Ease: 2
+    EaseSharpness: 5
+    ConstantSpeedEdgeFraction: 0.18
+    TitleText: 
+    CaptionMain: Earth is 3.7x wider than Moon
+    CaptionSub: 'Moon: 3,475 km across'
+    CaptionFadeIn: 0.6
+    CaptionFadeOut: 0.6
+    SoundCue: 1
+  - TargetBody: Jupiter
+    TargetIsland: Pair_EarthJupiter
+    DurationSeconds: 12
+    m_StartDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000
+    m_EndDistanceRadii:
+      m_Limbs: 00000000000000000000000000000000000000cdcc4c0000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiX:
+      m_Limbs: 000000000000000000000000000000000000606666eeffffffffffffffffffffffffffffffffffffffffffffffffffff
+    m_LookOffsetRadiiY:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiZ:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    StartYawDegrees: -38
+    EndYawDegrees: 18
+    StartPitchDegrees: 10
+    EndPitchDegrees: -4
+    StartFieldOfView: 48
+    EndFieldOfView: 44
+    Ease: 2
+    EaseSharpness: 5
+    ConstantSpeedEdgeFraction: 0.18
+    TitleText: 
+    CaptionMain: Jupiter is 11x wider than Earth
+    CaptionSub: 'Jupiter: 139,820 km across'
+    CaptionFadeIn: 0.6
+    CaptionFadeOut: 0.6
+    SoundCue: 1
+  - TargetBody: Saturn
+    TargetIsland: Pair_EarthSaturn
+    DurationSeconds: 14
+    m_StartDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000000000c00000000000000000000000000000000000000000000000000000
+    m_EndDistanceRadii:
+      m_Limbs: 00000000000000000000000000000000000000cdcc6c0000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiX:
+      m_Limbs: 000000000000000000000000000000000000000000f0ffffffffffffffffffffffffffffffffffffffffffffffffffff
+    m_LookOffsetRadiiY:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiZ:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    StartYawDegrees: -70
+    EndYawDegrees: 25
+    StartPitchDegrees: 2
+    EndPitchDegrees: 22
+    StartFieldOfView: 46
+    EndFieldOfView: 42
+    Ease: 2
+    EaseSharpness: 4
+    ConstantSpeedEdgeFraction: 0.2
+    TitleText: 
+    CaptionMain: Saturn is 9.1x wider than Earth
+    CaptionSub: Its rings span over 270,000 km
+    CaptionFadeIn: 0.6
+    CaptionFadeOut: 0.6
+    SoundCue: 1
+  - TargetBody: Sun
+    TargetIsland: Pair_EarthSun
+    DurationSeconds: 12
+    m_StartDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000809999790000000000000000000000000000000000000000000000000000
+    m_EndDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiX:
+      m_Limbs: 000000000000000000000000000000000000606666eeffffffffffffffffffffffffffffffffffffffffffffffffffff
+    m_LookOffsetRadiiY:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiZ:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    StartYawDegrees: -38
+    EndYawDegrees: 18
+    StartPitchDegrees: 10
+    EndPitchDegrees: -4
+    StartFieldOfView: 48
+    EndFieldOfView: 44
+    Ease: 2
+    EaseSharpness: 5
+    ConstantSpeedEdgeFraction: 0.18
+    TitleText: 
+    CaptionMain: Sun is 109.3x wider than Earth
+    CaptionSub: 'Sun: 1,392,700 km across'
+    CaptionFadeIn: 0.6
+    CaptionFadeOut: 0.6
+    SoundCue: 2
+  - TargetBody: Earth
+    TargetIsland: Distance_EarthMoon
+    DurationSeconds: 12
+    m_StartDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000
+    m_EndDistanceRadii:
+      m_Limbs: 0da3f55550dbfa7f65f6841144b618532428d36141170500000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiX:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiY:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiZ:
+      m_Limbs: c0bb31f83d3eb137f2fc434cf2666a38ac5691d55fc50300000000000000000000000000000000000000000000000000
+    StartYawDegrees: -90
+    EndYawDegrees: -90
+    StartPitchDegrees: 6
+    EndPitchDegrees: 16
+    StartFieldOfView: 46
+    EndFieldOfView: 52
+    Ease: 1
+    EaseSharpness: 5
+    ConstantSpeedEdgeFraction: 0
+    TitleText: 
+    CaptionMain: 384,400 km apart
+    CaptionSub: Earth and Moon at true distance
+    CaptionFadeIn: 0.8
+    CaptionFadeOut: 0.8
+    SoundCue: 3
+  - TargetBody: Sun
+    TargetIsland: Lineup
+    DurationSeconds: 7
+    m_StartDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000000000600000000000000000000000000000000000000000000000000000
+    m_EndDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000000000a00100000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiX:
+      m_Limbs: 000000000000000000000000000000000000c0ccccdcffffffffffffffffffffffffffffffffffffffffffffffffffff
+    m_LookOffsetRadiiY:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiZ:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    StartYawDegrees: -60
+    EndYawDegrees: -88
+    StartPitchDegrees: 6
+    EndPitchDegrees: 13
+    StartFieldOfView: 44
+    EndFieldOfView: 54
+    Ease: 1
+    EaseSharpness: 5
+    ConstantSpeedEdgeFraction: 0
+    TitleText: 
+    CaptionMain: From Moon to Sun, real sizes, one scene
+    CaptionSub: No tricks. No fake scaling.
+    CaptionFadeIn: 0.8
+    CaptionFadeOut: 0.8
+    SoundCue: 2
+  - TargetBody: Earth
+    TargetIsland: Lineup
+    DurationSeconds: 4
+    m_StartDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000000000000500000000000000000000000000000000000000000000000000
+    m_EndDistanceRadii:
+      m_Limbs: 000000000000000000000000000000000000000000800600000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiX:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiY:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    m_LookOffsetRadiiZ:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    StartYawDegrees: 6
+    EndYawDegrees: -6
+    StartPitchDegrees: 8
+    EndPitchDegrees: 12
+    StartFieldOfView: 48
+    EndFieldOfView: 50
+    Ease: 1
+    EaseSharpness: 3
+    ConstantSpeedEdgeFraction: 0
+    TitleText: Explore scale with Omni
+    CaptionMain: 
+    CaptionSub: Logarithmic rendering for Unity
+    CaptionFadeIn: 0.6
+    CaptionFadeOut: 1
+    SoundCue: 2
+  m_BackgroundMusic: {fileID: 0}
+  m_MusicVolume: 0.7
+  m_MusicFadeOutSeconds: 3

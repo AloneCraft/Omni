@@ -10,7 +10,6 @@ using UnityEngine;
 [ExecuteAlways]
 public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvider
 {
-    private const double MinimumDirectionLength=1.0e-24;
     private MeshRenderer m_LabelRenderer;
 
     private void OnEnable()
@@ -39,40 +38,37 @@ public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvi
     /// 球面アンカー、カメラ向き回転、親球の累積Scaleをカメラ単位の論理姿勢として返します。
     /// </summary>
     public bool TryGetLogicalRenderPose(
-        Camera camera,in SceneViewLogicalRenderContext context,out LogicalRenderPose pose)
+        Camera camera, in SceneViewLogicalRenderContext context, out LogicalRenderPose pose)
     {
-        pose=default;
-        Transform parent=this.transform.parent;
-        if(camera==null||parent==null||
-            !LogicalRenderPose.TryResolve(parent,out LogicalRenderPose spherePose)||
-            !TryGetLogicalCameraPosition(camera,in context,out LogicalPosition3 cameraPosition)||
-            !spherePose.TryGetRelative(cameraPosition,out double3 sphereFromCamera)||
-            !TryNormalize(-sphereFromCamera,out double3 directionToCamera))
-        {
-            return false;
-        }
-
-        double determinant=math.determinant(spherePose.Basis);
-        if(!double.IsFinite(determinant)||math.abs(determinant)<1.0e-300)
-        {
-            return false;
-        }
-
-        double3 localDirection=math.mul(math.inverse(spherePose.Basis),directionToCamera);
-        if(!TryNormalize(localDirection,out localDirection))
-        {
-            return false;
-        }
-
-        double3 surfaceOffset=math.mul(spherePose.Basis,localDirection*0.5);
-        if(!TryCreateBillboardBasis(
-            directionToCamera,camera.transform.up,in spherePose.Basis,out double3x3 billboardBasis))
+        pose = default;
+        Transform parent = this.transform.parent;
+        if (camera == null ||
+            parent == null ||
+            !LogicalRenderPose.TryResolve(parent, out LogicalRenderPose spherePose) ||
+            !TryGetLogicalCameraPosition(camera, in context, out LogicalPosition3 cameraPosition) ||
+            !spherePose.TryGetRelative(cameraPosition, out LogicalVector3 sphereFromCamera) ||
+            !LogicalVector3.TryNegate(sphereFromCamera, out LogicalVector3 directionToCamera) ||
+            !LogicalVector3.TryNormalize(
+                directionToCamera, out LogicalVector3 normalizedDirectionToCamera) ||
+            !spherePose.Basis.TryInverse(out LogicalMatrix3x3 inverseSphereBasis) ||
+            !LogicalMatrix3x3.TryMultiplyVector(
+                inverseSphereBasis, normalizedDirectionToCamera, out LogicalVector3 localDirection) ||
+            !LogicalVector3.TryNormalize(
+                localDirection, out LogicalVector3 normalizedLocalDirection) ||
+            !LogicalScalar.TryFromFloat(0.5f, out LogicalScalar half) ||
+            !LogicalVector3.TryScale(
+                normalizedLocalDirection, half, out LogicalVector3 halfLocalDirection) ||
+            !LogicalMatrix3x3.TryMultiplyVector(
+                spherePose.Basis, halfLocalDirection, out LogicalVector3 surfaceOffset) ||
+            !TryCreateBillboardBasis(
+                normalizedDirectionToCamera, camera.transform.up, spherePose.Basis,
+                out LogicalMatrix3x3 billboardBasis))
         {
             return false;
         }
 
         return spherePose.TryCreateWorldDerived(
-            surfaceOffset,billboardBasis,out pose);
+            surfaceOffset, billboardBasis, out pose);
     }
 
     private void RegisterRenderer()
@@ -109,67 +105,88 @@ public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvi
     }
 
     private static bool TryCreateBillboardBasis(
-        in double3 directionToCamera,Vector3 cameraUp,in double3x3 parentBasis,
-        out double3x3 billboardBasis)
+        in LogicalVector3 directionToCamera,
+        Vector3 cameraUp,
+        in LogicalMatrix3x3 parentBasis,
+        out LogicalMatrix3x3 billboardBasis)
     {
-        billboardBasis=double3x3.identity;
-        double3 forward=-directionToCamera;
-        double3 up=new double3(cameraUp.x,cameraUp.y,cameraUp.z);
-        up-=forward*math.dot(up,forward);
-        if(!TryNormalize(up,out up))
+        billboardBasis = LogicalMatrix3x3.Identity;
+        if (!LogicalVector3.TryNegate(directionToCamera, out LogicalVector3 forward) ||
+            !LogicalVector3.TryFromFloat3(
+                new float3(cameraUp.x, cameraUp.y, cameraUp.z), out LogicalVector3 cameraUpLogical) ||
+            !TryRejectForwardComponent(cameraUpLogical, forward, out LogicalVector3 rejectedUp))
         {
-            double3 fallback=new double3(0.0,1.0,0.0);
-            if(math.abs(forward.y)>0.9)
+            return false;
+        }
+
+        LogicalVector3 up;
+        if (!LogicalVector3.TryNormalize(rejectedUp, out up))
+        {
+            LogicalVector3 fallback = new LogicalVector3(
+                LogicalScalar.Zero, LogicalScalar.One, LogicalScalar.Zero);
+            if (!LogicalScalar.TryFromFloat(0.9f, out LogicalScalar verticalThreshold) ||
+                !LogicalScalar.TryNegate(verticalThreshold, out LogicalScalar negativeVerticalThreshold))
             {
-                fallback=new double3(1.0,0.0,0.0);
+                return false;
             }
 
-            up=fallback-forward*math.dot(fallback,forward);
-            if(!TryNormalize(up,out up))
+            if (forward.Y > verticalThreshold || forward.Y < negativeVerticalThreshold)
+            {
+                fallback = new LogicalVector3(
+                    LogicalScalar.One, LogicalScalar.Zero, LogicalScalar.Zero);
+            }
+
+            if (!TryRejectForwardComponent(
+                    fallback, forward, out LogicalVector3 fallbackRejectedUp) ||
+                !LogicalVector3.TryNormalize(fallbackRejectedUp, out up))
             {
                 return false;
             }
         }
 
-        if(!TryNormalize(math.cross(up,forward),out double3 right))
+        if (!LogicalVector3.TryCross(up, forward, out LogicalVector3 right) ||
+            !LogicalVector3.TryNormalize(right, out LogicalVector3 normalizedRight) ||
+            !LogicalVector3.TryCross(
+                forward, normalizedRight, out LogicalVector3 orthogonalUp))
         {
             return false;
         }
 
-        up=math.cross(forward,right);
-        double3 scale=new double3(
-            math.length(parentBasis.c0),math.length(parentBasis.c1),math.length(parentBasis.c2));
-        if(!math.all(math.isfinite(scale)))
+        LogicalVector3 parentX = new LogicalVector3(
+            parentBasis.M00, parentBasis.M10, parentBasis.M20);
+        LogicalVector3 parentY = new LogicalVector3(
+            parentBasis.M01, parentBasis.M11, parentBasis.M21);
+        LogicalVector3 parentZ = new LogicalVector3(
+            parentBasis.M02, parentBasis.M12, parentBasis.M22);
+        if (!LogicalVector3.TryLength(parentX, out LogicalScalar scaleX) ||
+            !LogicalVector3.TryLength(parentY, out LogicalScalar scaleY) ||
+            !LogicalVector3.TryLength(parentZ, out LogicalScalar scaleZ) ||
+            !LogicalVector3.TryScale(normalizedRight, scaleX, out LogicalVector3 rightColumn) ||
+            !LogicalVector3.TryScale(orthogonalUp, scaleY, out LogicalVector3 upColumn) ||
+            !LogicalVector3.TryScale(forward, scaleZ, out LogicalVector3 forwardColumn))
         {
             return false;
         }
 
-        billboardBasis=new double3x3(right*scale.x,up*scale.y,forward*scale.z);
-        return math.all(math.isfinite(billboardBasis.c0))&&
-            math.all(math.isfinite(billboardBasis.c1))&&
-            math.all(math.isfinite(billboardBasis.c2));
+        billboardBasis = new LogicalMatrix3x3(
+            rightColumn.X, upColumn.X, forwardColumn.X,
+            rightColumn.Y, upColumn.Y, forwardColumn.Y,
+            rightColumn.Z, upColumn.Z, forwardColumn.Z);
+        return true;
     }
 
-    // valueは値渡し(in不可)。呼び出し側にTryNormalize(x,out x)という自己代入形が複数あり、
-    // in(参照)のままだとoutパラメータの先頭代入がinの読み取り前に同じ実体を0で潰してしまう
-    // (実測: 常にfalseを返し続けていた不具合)。値渡しならこの別名化が起きない。
-    private static bool TryNormalize(double3 value,out double3 normalized)
+    /// <summary>
+    /// <paramref name="value"/>から<paramref name="forward"/>方向の射影を引きます。
+    /// Unityカメラのupをラベル用のLogical直交基底へ持ち込むときに使います。
+    /// </summary>
+    private static bool TryRejectForwardComponent(
+        in LogicalVector3 value,
+        in LogicalVector3 forward,
+        out LogicalVector3 result)
     {
-        normalized=double3.zero;
-        double maximum=math.cmax(math.abs(value));
-        if(!double.IsFinite(maximum)||maximum<=MinimumDirectionLength)
-        {
-            return false;
-        }
-
-        double3 scaled=value/maximum;
-        double length=math.length(scaled);
-        if(!double.IsFinite(length)||length<=0.0)
-        {
-            return false;
-        }
-
-        normalized=scaled/length;
-        return math.all(math.isfinite(normalized));
+        result = LogicalVector3.Zero;
+        return LogicalVector3.TryDot(value, forward, out LogicalScalar projection) &&
+            LogicalVector3.TryScale(forward, projection, out LogicalVector3 forwardComponent) &&
+            LogicalVector3.TrySubtract(value, forwardComponent, out result);
     }
 }

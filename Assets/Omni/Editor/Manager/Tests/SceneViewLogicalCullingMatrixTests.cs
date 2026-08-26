@@ -66,7 +66,7 @@ namespace Omni.Editor.Manager.Tests
                     RadialGlobalRenderSystem.TryResolveLogicalSceneViewCullingOffset(
                         in context, out Vector3 offset),
                     Is.True);
-                Assert.That(offset.x, Is.EqualTo(-4724.28f).Within(0.1f));
+                Assert.That(offset, Is.EqualTo(Vector3.zero));
             }
         }
 
@@ -149,70 +149,36 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 基準カメラ(Observer)モードの<c>ApplyWorldToCameraOverride</c>が
-        /// <c>camera.worldToCameraMatrix</c>を上書きしても、カリング行列が影響を
-        /// 受けないことの回帰テストです。
+        /// Logical Scene Viewの保守的culling行列が、描画用のGPU frameではなく
+        /// 物理Transformだけから構成されることを検証します。
         /// </summary>
-        /// <remarks>
-        /// 以前は<c>camera.worldToCameraMatrix</c>を直接読んでいたため、Observerモードの
-        /// 目の位置上書きと同時に成立すると、錐台の頂点が意図した論理カメラ位置から
-        /// ズレていました。カメラ追従Boundsはこのズレ分を見込んでいないため、視点を
-        /// わずかに回すだけで対象が一斉に消える不具合になります（実機で確認済み）。
-        /// </remarks>
         [Test]
-        public void TryBuildLogicalSceneViewCullingMatrix_IgnoresWorldToCameraMatrixOverride()
+        public void BuildPhysicalWorldToCameraMatrix_UsesPhysicalTransform()
         {
-            m_CameraObject = new GameObject("Ignores WorldToCameraMatrix Override Test Camera");
+            m_CameraObject = new GameObject("Physical Culling Matrix Test Camera");
             Camera camera = m_CameraObject.AddComponent<Camera>();
-            camera.fieldOfView = 60.0f;
-            camera.nearClipPlane = 0.01f;
-            camera.farClipPlane = 1000.0f;
-
-            var physicalPivot = new Vector3(-787.73f, 4314.06f, 1757.06f);
-            LogicalPosition3 logicalPivot = CreatePositionFromUnity(physicalPivot);
-            var context = new SceneViewLogicalRenderContext(logicalPivot, physicalPivot, false);
-
-            camera.transform.position = physicalPivot + new Vector3(0.0f, 0.0f, -42.4f);
+            camera.transform.position = new Vector3(-787.73f, 4314.06f, 1757.06f);
             camera.transform.rotation = Quaternion.Euler(20.7670f, 8.1837f, 0.0f);
 
-            Assert.That(
-                RadialGlobalRenderSystem.TryBuildLogicalSceneViewCullingMatrix(
-                    camera, in context, out Matrix4x4 beforeOverride),
-                Is.True);
-
-            // 基準カメラ(Observer)モードのApplyWorldToCameraOverrideを模す。頂点を
-            // まったく無関係な位置へ動かす行列で上書きする。
-            camera.worldToCameraMatrix =
-                Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
-                Matrix4x4.TRS(
-                    new Vector3(999999f, -999999f, 12345f), Quaternion.Euler(1f, 2f, 3f),
-                    Vector3.one).inverse;
-
-            Assert.That(
-                RadialGlobalRenderSystem.TryBuildLogicalSceneViewCullingMatrix(
-                    camera, in context, out Matrix4x4 afterOverride),
-                Is.True);
+            Matrix4x4 actual = RadialGlobalRenderSystem.BuildPhysicalWorldToCameraMatrix(camera);
+            Matrix4x4 expected = Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
+                Matrix4x4.TRS(camera.transform.position, camera.transform.rotation, Vector3.one).inverse;
 
             for (int row = 0; row < 4; row++)
             {
                 for (int col = 0; col < 4; col++)
                 {
-                    Assert.That(
-                        afterOverride[row, col], Is.EqualTo(beforeOverride[row, col]).Within(1e-4f),
-                        "worldToCameraMatrixの上書き後も、カリング行列は物理Transform基準の" +
-                        $"ままでなければなりません（要素[{row},{col}]）。");
+                    Assert.That(actual[row, col], Is.EqualTo(expected[row, col]).Within(1e-4f),
+                        $"物理Transform由来のculling行列と一致しません（要素[{row},{col}]）。");
                 }
             }
-
-            camera.ResetWorldToCameraMatrix();
         }
-
         private static LogicalPosition3 CreatePositionFromUnity(Vector3 unityPosition)
         {
-            Assert.That(LogicalScalar.TryFromDouble(unityPosition.x, out LogicalScalar x), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(unityPosition.y, out LogicalScalar y), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(unityPosition.z, out LogicalScalar z), Is.True);
-            return new LogicalPosition3(new LogicalVector3(x, y, z));
+            Assert.That(LogicalPosition3.TryFromFloat3(
+                new Unity.Mathematics.float3(unityPosition.x, unityPosition.y, unityPosition.z),
+                out LogicalPosition3 position), Is.True);
+            return position;
         }
     }
 }

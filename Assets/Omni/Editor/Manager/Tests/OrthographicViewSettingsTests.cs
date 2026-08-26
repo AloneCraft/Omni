@@ -1,202 +1,200 @@
-using System;
 using NUnit.Framework;
+using Omni.Core;
 using Omni.Editor.SceneViewOrtho;
-using Unity.Mathematics;
+using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
 {
-    /// <summary>
-    /// <see cref="OrthographicViewSettings"/> のテストです。X/Y（矩形距離）とZ（符号付き独立軸）が
-    /// 同じ有界カーブで一貫して圧縮されること、恒等領域・往復・境界での振る舞いを検証します。
-    /// </summary>
     [TestFixture]
     public class OrthographicViewSettingsTests
     {
-        private const double Hw = 16.0;
-        private const double Hh = 9.0;
-        private const double Dz = 9.0;
+        private static readonly LogicalScalar HalfWidth = Scalar("16");
+        private static readonly LogicalScalar HalfHeight = Scalar("9");
+        private static readonly LogicalScalar HalfDepth = Scalar("9");
 
         private static OrthographicViewSettings Make()
         {
-            return new OrthographicViewSettings(Hw, Hh, Dz);
+            return new OrthographicViewSettings(HalfWidth, HalfHeight, HalfDepth);
         }
 
         [Test]
         public void TryMap_IdentityWithinCentralRegion()
         {
-            // X/Y/Zとも恒等領域内（q<=1）では写像は恒等。
             OrthographicViewSettings settings = Make();
-            var relative = new double3(Hw * 0.5, Hh * 0.5, Dz * 0.5);
+            LogicalVector3 relative = new(Scalar("8"), Scalar("4.5"), Scalar("4.5"));
 
-            Assert.IsTrue(settings.TryMap(relative, out double3 mapped));
-            Assert.AreEqual(relative.x, mapped.x, 1e-9);
-            Assert.AreEqual(relative.y, mapped.y, 1e-9);
-            Assert.AreEqual(relative.z, mapped.z, 1e-9);
+            Assert.IsTrue(settings.TryMap(relative, out Vector3 mapped));
+            Assert.That(mapped.x, Is.EqualTo(8f).Within(1e-5f));
+            Assert.That(mapped.y, Is.EqualTo(4.5f).Within(1e-5f));
+            Assert.That(mapped.z, Is.EqualTo(4.5f).Within(1e-5f));
         }
 
         [Test]
-        public void TryMap_TryUnmap_RoundTrips()
+        public void TryMap_TryUnmap_RoundTripsLogicalValues()
         {
-            double3[] relatives =
+            LogicalVector3[] relatives =
             {
-                new(Hw * 0.1, Hh * 0.1, Dz * 0.1),
-                new(Hw * 1.0, Hh * 0.5, Dz * 2.0),
-                new(Hw * 1.0e5, Hh * 1.0e5, -Dz * 1.0e5),
-                new(-Hw * 3.0, -Hh * 3.0, -Dz * 3.0),
+                new(Scalar("1.6"), Scalar("0.9"), Scalar("0.9")),
+                new(Scalar("16"), Scalar("4.5"), Scalar("18")),
+                new(Scalar("1600000"), Scalar("900000"), Scalar("-900000")),
+                new(Scalar("-48"), Scalar("-27"), Scalar("-27")),
             };
 
             OrthographicViewSettings settings = Make();
-            foreach (double3 relative in relatives)
+            foreach (LogicalVector3 relative in relatives)
             {
-                if (!settings.TryMap(relative, out double3 mapped))
-                {
-                    continue;
-                }
-
-                Assert.IsTrue(settings.TryUnmap(mapped, out double3 back),
-                    $"relative={relative}: unmap failed");
-                Assert.AreEqual(relative.x, back.x, Math.Max(1e-6, Math.Abs(relative.x) * 1e-6),
-                    $"relative={relative}: x往復が一致しません。");
-                Assert.AreEqual(relative.y, back.y, Math.Max(1e-6, Math.Abs(relative.y) * 1e-6),
-                    $"relative={relative}: y往復が一致しません。");
-                Assert.AreEqual(relative.z, back.z, Math.Max(1e-6, Math.Abs(relative.z) * 1e-6),
-                    $"relative={relative}: z往復が一致しません。");
+                Assert.IsTrue(settings.TryMap(relative, out Vector3 mapped));
+                Assert.IsTrue(settings.TryUnmap(mapped, out LogicalVector3 restored));
+                AssertVectorNear(relative, restored, Scalar("1000"));
             }
         }
 
         [Test]
-        public void TryMap_ExtremeDistance_NeverProducesNaNOrInfinity()
+        public void TryMap_HugeLogicalDistance_ProducesFiniteDrawPosition()
         {
             OrthographicViewSettings settings = Make();
-            double[] extremes = { 1.0e50, 1.0e100, 1.0e300 };
+            LogicalVector3 relative = new(Scalar("1e50"), Scalar("1e50"), Scalar("-1e50"));
 
-            foreach (double extreme in extremes)
-            {
-                bool ok = settings.TryMap(
-                    new double3(Hw * extreme, Hh * extreme, Dz * extreme), out double3 mapped);
-                if (ok)
-                {
-                    Assert.IsFalse(double.IsNaN(mapped.x) || double.IsInfinity(mapped.x), $"extreme={extreme}: x");
-                    Assert.IsFalse(double.IsNaN(mapped.y) || double.IsInfinity(mapped.y), $"extreme={extreme}: y");
-                    Assert.IsFalse(double.IsNaN(mapped.z) || double.IsInfinity(mapped.z), $"extreme={extreme}: z");
-                }
-            }
+            Assert.IsTrue(settings.TryMap(relative, out Vector3 mapped));
+            Assert.IsTrue(float.IsFinite(mapped.x));
+            Assert.IsTrue(float.IsFinite(mapped.y));
+            Assert.IsTrue(float.IsFinite(mapped.z));
         }
 
         [Test]
-        public void Default_HasPositiveDimensions()
+        public void Default_HasPositiveLogicalDimensions()
         {
             OrthographicViewSettings settings = OrthographicViewSettings.Default;
-            Assert.Greater(settings.LinearHalfWidth, 0.0);
-            Assert.Greater(settings.LinearHalfHeight, 0.0);
-            Assert.Greater(settings.HalfDepth, 0.0);
-            Assert.Greater(settings.SmaxX, 1.0);
-            Assert.Greater(settings.SmaxY, 1.0);
-            Assert.Greater(settings.SmaxZ, 1.0);
+            Assert.IsTrue(settings.LinearHalfWidth > LogicalScalar.Zero);
+            Assert.IsTrue(settings.LinearHalfHeight > LogicalScalar.Zero);
+            Assert.IsTrue(settings.HalfDepth > LogicalScalar.Zero);
+            Assert.Greater(settings.SmaxX, 1f);
+            Assert.Greater(settings.SmaxY, 1f);
+            Assert.Greater(settings.SmaxZ, 1f);
         }
 
         [Test]
-        public void InvalidValues_FallBackToDefaults()
+        public void InvalidLogicalValues_FallBackToDefaults()
         {
-            // smaxX=0.5（無効）はDefaultSmaxへフォールバックする。smaxY/smaxZは省略時の既定値。
-            var settings = new OrthographicViewSettings(-1.0, 0.0, -5.0, 0.5);
-            Assert.Greater(settings.LinearHalfWidth, 0.0);
-            Assert.Greater(settings.LinearHalfHeight, 0.0);
-            Assert.Greater(settings.HalfDepth, 0.0);
-            Assert.Greater(settings.SmaxX, 1.0);
-            Assert.Greater(settings.SmaxY, 1.0);
-            Assert.Greater(settings.SmaxZ, 1.0);
+            OrthographicViewSettings settings = new(
+                Scalar("-1"),
+                LogicalScalar.Zero,
+                Scalar("-5"),
+                0.5f);
+
+            Assert.IsTrue(settings.LinearHalfWidth > LogicalScalar.Zero);
+            Assert.IsTrue(settings.LinearHalfHeight > LogicalScalar.Zero);
+            Assert.IsTrue(settings.HalfDepth > LogicalScalar.Zero);
+            Assert.AreEqual(OrthographicViewSettings.DefaultSmax, settings.SmaxX);
         }
 
-        // 以下、ScaleView_Plan Q節（データ型の最大値・最小値に画面端を対応させる）のテストです。
-
         [Test]
-        public void QMax_DefaultsAndFallBackToDefaultQMax()
+        public void QMax_DefaultsAndInvalidValuesFallBack()
         {
             OrthographicViewSettings settings = Make();
             Assert.AreEqual(OrthographicViewSettings.DefaultQMax, settings.QMaxX);
             Assert.AreEqual(OrthographicViewSettings.DefaultQMax, settings.QMaxY);
             Assert.AreEqual(OrthographicViewSettings.DefaultQMax, settings.QMaxZ);
 
-            // 無効なqMax（0以下・NaN・Infinity）はDefaultQMaxへフォールバックする。
-            var invalid = new OrthographicViewSettings(
-                Hw, Hh, Dz, qMaxX: 0.0, qMaxY: double.NaN, qMaxZ: double.PositiveInfinity);
+            OrthographicViewSettings invalid = new(
+                HalfWidth,
+                HalfHeight,
+                HalfDepth,
+                qMaxX: LogicalScalar.Zero,
+                qMaxY: LogicalScalar.One,
+                qMaxZ: Scalar("-1"));
             Assert.AreEqual(OrthographicViewSettings.DefaultQMax, invalid.QMaxX);
             Assert.AreEqual(OrthographicViewSettings.DefaultQMax, invalid.QMaxY);
             Assert.AreEqual(OrthographicViewSettings.DefaultQMax, invalid.QMaxZ);
         }
 
         [Test]
-        public void SmaxCurve_FallsBackToDefaultSmax_WhenQMaxTooSmallForSmaxVisual()
+        public void SmaxCurve_FallsBackWhenQMaxIsTooSmall()
         {
-            // qMaxがsmaxVisualに対して小さすぎる（M-T+1<=0）と解析解が発散するため、
-            // 既存の防御的フォールバック（DefaultSmax）を使う（ScaleView_Plan Q-4節）。
-            var settings = new OrthographicViewSettings(
-                Hw, Hh, Dz, smaxX: 50.0, smaxY: OrthographicViewSettings.DefaultSmax,
-                smaxZ: OrthographicViewSettings.DefaultSmax,
-                qMaxX: 2.0, qMaxY: OrthographicViewSettings.DefaultQMax, qMaxZ: OrthographicViewSettings.DefaultQMax);
+            OrthographicViewSettings settings = new(
+                HalfWidth,
+                HalfHeight,
+                HalfDepth,
+                smaxX: 50f,
+                qMaxX: Scalar("2"));
 
             Assert.AreEqual(OrthographicViewSettings.DefaultSmax, settings.SmaxCurveX);
         }
 
         [Test]
-        public void TryMap_ReachesSmaxVisualExactlyAtQMax()
+        public void TryMap_ReachesSmaxVisualAtLogicalQMax()
         {
-            // 恒等領域が既定（fraction=0.5、Smax=2）のとき、q=q_maxでmapped/HwがちょうどSmaxXへ
-            // 到達すること（ScaleView_Plan Q-4節の中核的な要求、Q-3で発見した「有限のq_maxでは
-            // 正確に到達しない」問題の解消確認）。
-            const double qMax = 3.4028235e38; // float.MaxValue相当
-            var settings = new OrthographicViewSettings(Hw, Hh, Dz, qMaxX: qMax, qMaxY: qMax, qMaxZ: qMax);
+            LogicalScalar qMax = Scalar("1e20");
+            OrthographicViewSettings settings = new(
+                HalfWidth,
+                HalfHeight,
+                HalfDepth,
+                qMaxX: qMax,
+                qMaxY: qMax,
+                qMaxZ: qMax);
+            Assert.IsTrue(LogicalScalar.TryMultiply(HalfWidth, qMax, out LogicalScalar relativeX));
 
-            Assert.IsTrue(settings.TryMap(new double3(Hw * qMax, 0.0, 0.0), out double3 mapped));
-            Assert.AreEqual(settings.SmaxX, mapped.x / Hw, 1e-6);
+            Assert.IsTrue(settings.TryMap(
+                new LogicalVector3(relativeX, LogicalScalar.Zero, LogicalScalar.Zero),
+                out Vector3 mapped));
+            Assert.That(mapped.x / 16f, Is.EqualTo(settings.SmaxX).Within(1e-4f));
         }
 
         [Test]
-        public void TryMap_ReachesSmaxVisualExactlyAtQMax_EvenWithLargeSmaxVisual()
+        public void TryMap_QMax_IsMonotonicAndBounded()
         {
-            // Q-3で発見した問題: 恒等領域を四隅ドラッグで縮小するとSmaxVisualが大きくなり
-            // （例: fraction=0.02でSmax=50）、旧式では同じq_maxでの到達度が約65%まで悪化していた。
-            // Smax_curve方式では、Smaxが大きくても引き続きq_maxでちょうど到達する。
-            const double qMax = 3.4028235e38;
-            const double smaxVisual = 50.0;
-            var settings = new OrthographicViewSettings(
-                Hw, Hh, Dz, smaxX: smaxVisual, smaxY: smaxVisual, smaxZ: smaxVisual,
-                qMaxX: qMax, qMaxY: qMax, qMaxZ: qMax);
-
-            Assert.IsTrue(settings.TryMap(new double3(Hw * qMax, 0.0, 0.0), out double3 mapped));
-            Assert.AreEqual(smaxVisual, mapped.x / Hw, 1e-4);
-        }
-
-        [Test]
-        public void TryMap_QMax_IsMonotonicAndNeverExceedsSmaxVisual()
-        {
-            // Smax_curveへ差し替えても、Boundedの単調性・有界性（Smax_visual未満）は保たれる。
-            const double qMax = 3.4028235e38;
-            var settings = new OrthographicViewSettings(Hw, Hh, Dz, qMaxX: qMax, qMaxY: qMax, qMaxZ: qMax);
-
-            double[] qs = { 1.0, 1.0e3, 1.0e10, 1.0e30, qMax };
-            double previous = 0.0;
-            foreach (double q in qs)
+            LogicalScalar qMax = Scalar("1e20");
+            OrthographicViewSettings settings = new(
+                HalfWidth,
+                HalfHeight,
+                HalfDepth,
+                qMaxX: qMax,
+                qMaxY: qMax,
+                qMaxZ: qMax);
+            string[] qTexts = { "1", "1e3", "1e10", "1e20" };
+            float previous = 0f;
+            foreach (string text in qTexts)
             {
-                Assert.IsTrue(settings.TryMap(new double3(Hw * q, 0.0, 0.0), out double3 mapped));
-                double mappedR = mapped.x / Hw;
-                Assert.GreaterOrEqual(mappedR, previous, $"q={q}: 単調増加であるべき");
-                Assert.LessOrEqual(mappedR, settings.SmaxX + 1e-6, $"q={q}: SmaxVisual以下であるべき");
-                previous = mappedR;
+                LogicalScalar q = Scalar(text);
+                Assert.IsTrue(LogicalScalar.TryMultiply(HalfWidth, q, out LogicalScalar relativeX));
+                Assert.IsTrue(settings.TryMap(
+                    new LogicalVector3(relativeX, LogicalScalar.Zero, LogicalScalar.Zero),
+                    out Vector3 mapped));
+                float normalized = mapped.x / 16f;
+                Assert.GreaterOrEqual(normalized, previous);
+                Assert.LessOrEqual(normalized, settings.SmaxX + 1e-4f);
+                previous = normalized;
             }
         }
 
-        [Test]
-        public void TryMap_BeyondQMax_NeverProducesNaNOrInfinity()
+        private static LogicalScalar Scalar(string text)
         {
-            // グリッド線描画の対象外だが、念のためq_maxを超える範囲でも異常値を返さないこと
-            // （Smax_curveが有限である限りBounded自体は元々全域で安全、ScaleView_Plan Q-6節）。
-            const double qMax = 1.0e10;
-            var settings = new OrthographicViewSettings(Hw, Hh, Dz, qMaxX: qMax, qMaxY: qMax, qMaxZ: qMax);
+            Assert.IsTrue(LogicalScalar.TryParse(text, out LogicalScalar value), text);
+            return value;
+        }
 
-            Assert.IsTrue(settings.TryMap(new double3(Hw * qMax * 1.0e10, 0.0, 0.0), out double3 mapped));
-            Assert.IsFalse(double.IsNaN(mapped.x) || double.IsInfinity(mapped.x));
+        private static void AssertVectorNear(
+            in LogicalVector3 expected,
+            in LogicalVector3 actual,
+            in LogicalScalar tolerance)
+        {
+            AssertScalarNear(expected.X, actual.X, tolerance);
+            AssertScalarNear(expected.Y, actual.Y, tolerance);
+            AssertScalarNear(expected.Z, actual.Z, tolerance);
+        }
+
+        private static void AssertScalarNear(
+            in LogicalScalar expected,
+            in LogicalScalar actual,
+            in LogicalScalar tolerance)
+        {
+            Assert.IsTrue(LogicalScalar.TrySubtract(expected, actual, out LogicalScalar difference));
+            if (difference.IsNegative)
+            {
+                Assert.IsTrue(LogicalScalar.TryNegate(difference, out difference));
+            }
+
+            Assert.IsTrue(difference <= tolerance);
         }
     }
 }

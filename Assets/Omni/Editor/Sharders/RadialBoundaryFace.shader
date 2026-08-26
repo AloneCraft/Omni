@@ -10,7 +10,8 @@
 //
 // CPU側のスクリーン空間オクルージョン（矩形＋単一深度）では「球の部分だけ面を描かない」という
 // per-pixel の処理ができないため、この問題は原理的に解けません。フラグメント段で、そのピクセルの
-// （補間前の）ワールド座標へ RadialWarp を適用し、ワープ後座標をクリップ空間へ落とした深度を
+// （補間前の）境界中心相対座標を仮数/指数へ符号化してRadial写像し、camera-relativeのまま
+// クリップ空間へ落とした深度を
 // SV_Depth として出力します。これで深度だけがシーン側（Radialマテリアル）と同じ単位に揃い、
 // GPUの深度テストが per-pixel で正しく効きます。この部分は頂点段のワープ有無に関わらず不変です。
 //
@@ -19,7 +20,7 @@
 // 出力した深度で行われます。それがまさにここで欲しい挙動です。
 //
 // ── 見た目: 頂点段でもワープする ────────────────────────────────────
-// 頂点段でも同じ RadialWarp を適用し、8隅をワープした位置で positionCS を作ります。これにより
+// 頂点段でも同じRadial相対写像を適用し、8隅をワープした位置で positionCS を作ります。これにより
 // 境界キューブは実際にワープされる他のオブジェクトと同じ見かけの位置・大きさで描かれます
 // （カメラが安全域から遠く離れるほど、実距離のままの立方体は視角的に縮んで見えなくなるため）。
 // 8隅だけをワープし辺はGPUが線形補間するため、面は本来の（各点で個別にワープした）曲面に対する
@@ -28,7 +29,7 @@
 // （フラグメント段）は補間前の実距離positionWSから毎ピクセル正確に再計算するため、この近似の
 // 影響を受けません。
 //
-// 標準（非対数）モードも同じ経路を通します。RadialWarp は mode < -0.5 を恒等センチネルとして
+// 標準（非対数）モードも同じ経路を通します。RadialMapRelativeExponent は mode < -0.5 を恒等センチネルとして
 // 素通しするため、_WarpMode に -1 を渡せば頂点・深度とも無変換（素の実距離）のままになります。
 //
 // ── 頂点段のクリップ空間変換に _ClipVP を使う理由 ─────────────────────
@@ -109,26 +110,77 @@ Shader "Hidden/Omni/RadialBoundaryFace"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float3 positionWS : TEXCOORD0;
+                // 境界中心からの未写像相対座標。絶対worldへ戻してはいけません。
+                float3 positionRelativeToCenter : TEXCOORD0;
             };
+
+            // Immediate-modeの境界メッシュは有限float座標なので、ここだけで仮数/指数を組みます。
+            // 本体RendererのLogical raw値をfloat絶対座標へ復元する経路ではありません。
+            void EncodeBoundaryRelative(
+                float3 relative,
+                out float3 mantissa,
+                out float exponent)
+            {
+                float maximum = max(abs(relative.x), max(abs(relative.y), abs(relative.z)));
+                if (maximum <= 0.0f)
+                {
+                    mantissa = float3(0.0f, 0.0f, 0.0f);
+                    exponent = 0.0f;
+                    return;
+                }
+
+                exponent = clamp(floor(log2(maximum)), -126.0f, 126.0f);
+                mantissa = relative * exp2(-exponent);
+            }
+
+            float3 MapBoundaryCameraRelative(float3 relative)
+            {
+                float3 mantissa;
+                float exponent;
+                EncodeBoundaryRelative(relative, mantissa, exponent);
+                return RadialMapRelativeExponent(
+                    mantissa,
+                    exponent,
+                    _WarpS,
+                    _WarpMode,
+                    _WarpLinearR,
+                    _WarpLog2ViewScale);
+            }
+
+            // _ClipVP/_DepthVP はcamera位置を含む既存Immediate-mode行列です。絶対の
+            // camPos + mappedを作らず、camera原点の同次項と相対ベクトルの線形項を別々に
+            // 加算して、現在のcamera-relative Radial契約を保ったまま既存の遠方clip設定を使います。
+            float4 ProjectBoundaryCameraRelative(
+                float3 cameraRelative,
+                float4x4 viewProjection)
+            {
+                float4 cameraOriginClip = mul(
+                    viewProjection,
+                    float4(_WarpCamPos.xyz, 1.0f));
+                float4 relativeClip = mul(
+                    viewProjection,
+                    float4(cameraRelative, 0.0f));
+                return cameraOriginClip + relativeClip;
+            }
 
             Varyings RadialBoundaryFaceVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                // フラグメント段の深度計算は補間前のこの実距離positionWSから毎ピクセル
-                // 再計算するため、ここは無変換のまま渡します（ファイル冒頭コメント参照）。
-                output.positionWS = positionWS;
+                // DrawMeshNowはidentity matrixで境界メッシュを描くため、Object座標は
+                // 境界中心（Logical origin）基準です。ここでだけ現在のImmediate-mode
+                // camera位置との差を取り、以後はcamera-relative値だけを渡します。
+                float3 positionRelativeToCenter = input.positionOS.xyz - _WarpCamPos.xyz;
+                // フラグメント段の深度計算は補間前のこの相対座標から毎ピクセル
+                // 再計算するため、ここは未写像のまま渡します（ファイル冒頭コメント参照）。
+                output.positionRelativeToCenter = positionRelativeToCenter;
 
                 // 見た目の位置・大きさは頂点段でワープします。実際にワープされる他の
                 // オブジェクトと同じ規則（8隅だけをワープしGPUが辺を線形補間する近似）です。
-                float3 warpedWS = RadialWarp(
-                    positionWS, _WarpCamPos.xyz, float3(0, 0, 0), _WarpS, _WarpMode,
-                    _WarpLinearR, _WarpLog2ViewScale);
+                float3 mappedRelative = MapBoundaryCameraRelative(positionRelativeToCenter);
 
                 // TransformWorldToHClip(=unity_MatrixVP)ではなく_ClipVPを使います。理由は
                 // CBUFFER宣言部のコメント参照（far平面を広げた行列でないと角がクリップで欠けます）。
-                output.positionCS = mul(_ClipVP, float4(warpedWS, 1.0));
+                output.positionCS = ProjectBoundaryCameraRelative(mappedRelative, _ClipVP);
                 return output;
             }
 
@@ -137,17 +189,14 @@ Shader "Hidden/Omni/RadialBoundaryFace"
                 out half4 color : SV_Target,
                 out float depth : SV_Depth)
             {
-                // 境界キューブは Origin 近傍の固定参照物で、camPos は描画中の Scene View カメラ
-                // 自身です。hi/lo 分割の対象外なので camPosLo は 0 固定で構いません
-                // （RadialWarp.hlsl 124-131行のコメント参照）。
-                float3 warpedWS = RadialWarp(
-                    input.positionWS, _WarpCamPos.xyz, float3(0, 0, 0), _WarpS, _WarpMode,
-                    _WarpLinearR, _WarpLog2ViewScale);
+                // 境界キューブはLogical origin近傍の固定参照物です。補間前の相対座標を
+                // 毎ピクセルで同じRadial相対写像へ通すことで、シーン側と深度単位を揃えます。
+                float3 mappedRelative = MapBoundaryCameraRelative(input.positionRelativeToCenter);
 
                 // TransformWorldToHClip（＝UNITY_MATRIX_VP）ではなく_DepthVPを使います。
                 // 頂点段の行列はfar平面を広げてあるため、そちらで深度を作るとシーンの
                 // 深度バッファと符号化が食い違って前後関係が壊れます。
-                float4 warpedCS = mul(_DepthVP, float4(warpedWS, 1.0));
+                float4 warpedCS = ProjectBoundaryCameraRelative(mappedRelative, _DepthVP);
 
                 // _DepthVPは意図的に元のfar clip(シーンの深度符号化と同じ)のままなので、
                 // 境界キューブの隅(最大実距離約17320m)がその外側にある場合、depthが有効範囲

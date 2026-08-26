@@ -19,12 +19,12 @@ public class LogicalMove:MonoBehaviour{
             return;
         }
 
-        // 正本(ExactLocalPosition)を一度だけ読み、以後はこの値からのみ再計算する。
-        // double/float版プロパティを経由すると読んだ瞬間に正本が53bit(位置)・
-        // float32(回転)へ切り捨てられ、有効になった直後に永久劣化する。
-        this.basePosition=this.logicalTransform.ExactLocalPosition;
+        // 正本(LocalPosition)を一度だけ読み、以後はこの値からのみ再計算する。
+        // 旧来の狭小化ビューを経由すると、読み出した時点で位置・回転の正本が
+        // Unity/GPU境界の精度へ切り捨てられ、有効になった直後に永久劣化する。
+        this.basePosition=this.logicalTransform.LocalPosition;
         if(this.TryComputePosition(this.from,out LogicalVector3 startPosition)){
-            this.logicalTransform.ExactLocalPosition=startPosition;
+            this.logicalTransform.LocalPosition=startPosition;
         }
 
         this.logicalTransform.SyncUnityTransform();
@@ -44,7 +44,7 @@ public class LogicalMove:MonoBehaviour{
         }
 
         if(this.TryComputePosition(Vector3.Lerp(this.from,this.to,t),out LogicalVector3 position)){
-            this.logicalTransform.ExactLocalPosition=position;
+            this.logicalTransform.LocalPosition=position;
         }
 
         this.logicalTransform.SyncUnityTransform();
@@ -52,11 +52,11 @@ public class LogicalMove:MonoBehaviour{
 
     private bool TryComputePosition(Vector3 offset,out LogicalVector3 result){
         result=this.basePosition;
-        if(!LogicalVector3.TryFromDouble3(new double3(offset.x,offset.y,offset.z),out LogicalVector3 offsetExact)){
+        if(!LogicalVector3.TryFromFloat3(new float3(offset.x, offset.y, offset.z), out LogicalVector3 logicalOffset)){
             return false;
         }
 
-        if(!LogicalQuaternion.TryRotate(this.logicalTransform.ExactLocalRotation,offsetExact,out LogicalVector3 rotatedOffset)){
+        if(!LogicalQuaternion.TryRotate(this.logicalTransform.LocalRotation,logicalOffset,out LogicalVector3 rotatedOffset)){
             return false;
         }
 

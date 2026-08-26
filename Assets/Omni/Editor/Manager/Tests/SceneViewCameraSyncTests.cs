@@ -80,10 +80,9 @@ namespace Omni.Editor.Manager.Tests
 
                 Vector3 pivot = SceneViewCameraSyncMath.ComputePivot(cameraPosition, rotation, distance);
 
-                Assert.That(LogicalScalar.TryFromDouble(pivot.x, out LogicalScalar x), Is.True);
-                Assert.That(LogicalScalar.TryFromDouble(pivot.y, out LogicalScalar y), Is.True);
-                Assert.That(LogicalScalar.TryFromDouble(pivot.z, out LogicalScalar z), Is.True);
-                var logicalPivot = new LogicalPosition3(new LogicalVector3(x, y, z));
+                Assert.That(LogicalPosition3.TryFromFloat3(
+                    new Unity.Mathematics.float3(pivot.x, pivot.y, pivot.z),
+                    out LogicalPosition3 logicalPivot), Is.True);
 
                 var context = new SceneViewLogicalRenderContext(logicalPivot, Vector3.zero, true);
 
@@ -98,9 +97,10 @@ namespace Omni.Editor.Manager.Tests
                             cameraObject.transform, out LogicalPosition3 resolved),
                         Is.True);
 
-                    Assert.That(resolved.Value.X.ToDouble(), Is.EqualTo(cameraPosition.x).Within(1e-3));
-                    Assert.That(resolved.Value.Y.ToDouble(), Is.EqualTo(cameraPosition.y).Within(1e-3));
-                    Assert.That(resolved.Value.Z.ToDouble(), Is.EqualTo(cameraPosition.z).Within(1e-3));
+                    Assert.That(resolved.TryToFloat3(out Unity.Mathematics.float3 resolvedFloat), Is.True);
+                    Assert.That(resolvedFloat.x, Is.EqualTo(cameraPosition.x).Within(1e-3f));
+                    Assert.That(resolvedFloat.y, Is.EqualTo(cameraPosition.y).Within(1e-3f));
+                    Assert.That(resolvedFloat.z, Is.EqualTo(cameraPosition.z).Within(1e-3f));
                 }
                 finally
                 {

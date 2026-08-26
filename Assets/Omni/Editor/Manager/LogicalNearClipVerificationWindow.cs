@@ -1,6 +1,6 @@
-using System;
 using System.Collections.Generic;
 using Omni;
+using Omni.Core;
 using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
@@ -44,24 +44,25 @@ namespace Omni.Editor.Manager
         /// <summary>画面端プローブを画面内へ収めるための内側寄せ率です。</summary>
         private const float ScreenInset = 0.8f;
 
-        private static readonly (string Label, double Value)[] Presets =
+        /// <summary>LogicalScalarへ直接変換できる、カルチャ非依存の論理 Near プリセットです。</summary>
+        private static readonly (string Label, string Value)[] Presets =
         {
-            ("1 m", 1.0),
-            ("1 mm", 1.0e-3),
-            ("1 um", 1.0e-6),
-            ("100 nm", 1.0e-7),
-            ("10 nm", 1.0e-8),
-            ("1 nm", 1.0e-9),
+            ("1 m", "1"),
+            ("1 mm", "1e-3"),
+            ("1 um", "1e-6"),
+            ("100 nm", "1e-7"),
+            ("10 nm", "1e-8"),
+            ("1 nm", "1e-9"),
         };
 
         /// <summary>論理 view depth を N の何倍にするかの並びです。手前・境界・奥を覆います。</summary>
-        private static readonly (string Label, double Ratio, Color Color)[] DepthSteps =
+        private static readonly (string Label, float Ratio, Color Color)[] DepthSteps =
         {
-            ("0.5N", 0.5, new Color(1.0f, 0.25f, 0.25f)),
-            ("N-eps", 1.0 - 1.0e-3, new Color(1.0f, 0.6f, 0.2f)),
-            ("N+eps", 1.0 + 1.0e-3, new Color(0.4f, 1.0f, 0.4f)),
-            ("2N", 2.0, new Color(0.4f, 0.8f, 1.0f)),
-            ("10N", 10.0, new Color(0.8f, 0.6f, 1.0f)),
+            ("0.5N", 0.5f, new Color(1.0f, 0.25f, 0.25f)),
+            ("N-eps", 1.0f - 1.0e-3f, new Color(1.0f, 0.6f, 0.2f)),
+            ("N+eps", 1.0f + 1.0e-3f, new Color(0.4f, 1.0f, 0.4f)),
+            ("2N", 2.0f, new Color(0.4f, 0.8f, 1.0f)),
+            ("10N", 10.0f, new Color(0.8f, 0.6f, 1.0f)),
         };
 
         private RadialCamera m_Driver;
@@ -127,19 +128,27 @@ namespace Omni.Editor.Manager
                         continue;
                     }
 
+                    if (!LogicalScalar.TryParse(Presets[i].Value, out LogicalScalar preset))
+                    {
+                        continue;
+                    }
+
                     Undo.RecordObject(this.m_Driver, "Set Logical Near Clip");
-                    this.m_Driver.nearClip = Presets[i].Value;
+                    this.m_Driver.nearClip = preset;
                     EditorUtility.SetDirty(this.m_Driver);
                     this.Rebuild();
                 }
             }
 
-            double current = this.m_Driver.EffectiveNearClip;
-            double edited = EditorGUILayout.DoubleField(OmniL10n.Tr("Logical Near Clip"), current);
-            if (!edited.Equals(current))
+            LogicalScalar current = this.m_Driver.EffectiveNearClip;
+            string currentText = current.ToString();
+            string editedText = EditorGUILayout.DelayedTextField(
+                OmniL10n.Tr("Logical Near Clip"), currentText);
+            if (editedText != currentText &&
+                LogicalScalar.TryParse(editedText, out LogicalScalar logicalNearValue))
             {
                 Undo.RecordObject(this.m_Driver, "Set Logical Near Clip");
-                this.m_Driver.nearClip = edited;
+                this.m_Driver.nearClip = logicalNearValue;
                 EditorUtility.SetDirty(this.m_Driver);
                 this.Rebuild();
             }
@@ -165,12 +174,12 @@ namespace Omni.Editor.Manager
         {
             EditorGUILayout.LabelField(OmniL10n.Tr("Diagnostics"), EditorStyles.boldLabel);
 
-            double logicalNear = this.m_Driver.EffectiveNearClip;
+            LogicalScalar logicalNear = this.m_Driver.EffectiveNearClip;
             RadialSettings settings = RadialSettings.FromDriver(this.m_Driver);
-            bool resolved = TryResolveCosMinAngle(camera, logicalNear, out double cosMinAngle);
-            bool exact = camera.orthographic ||
+            bool resolved = TryResolveCosMinAngle(camera, in logicalNear, out float cosMinAngle);
+            bool hardwarePlaneMatchesLogical = camera.orthographic ||
                 (resolved &&
-                    LogicalNearClipMath.IsExactPlaneRegime(in settings, logicalNear, cosMinAngle));
+                    LogicalNearClipMath.IsLinearNearPlaneRegime(in settings, in logicalNear, cosMinAngle));
 
             using (new EditorGUI.DisabledScope(true))
             {
@@ -182,11 +191,11 @@ namespace Omni.Editor.Manager
                     OmniL10n.Tr("Camera Near Clip (render space)"), FormatMeters(camera.nearClipPlane));
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr("Render-space Near In Use"),
-                    FormatMeters(this.ResolveRenderNear(camera, in settings, logicalNear, cosMinAngle, exact, resolved)));
+                    FormatMeters(this.ResolveRenderNear(camera, in settings, in logicalNear, cosMinAngle, hardwarePlaneMatchesLogical, resolved)));
                 EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Clip Method"), DescribeClipMethod(camera, exact, resolved));
+                    OmniL10n.Tr("Clip Method"), DescribeClipMethod(camera, hardwarePlaneMatchesLogical, resolved));
                 EditorGUILayout.LabelField(
-                    OmniL10n.Tr("Region At Near"), DescribeRegion(in settings, logicalNear, camera));
+                    OmniL10n.Tr("Region At Near"), DescribeRegion(in settings, in logicalNear, camera));
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr("Clip Enabled"),
                     this.m_Driver.enabled && RadialGlobalRenderSystem.WarpEnabled
@@ -197,13 +206,13 @@ namespace Omni.Editor.Manager
                     OmniL10n.Tr(
                         "fully-in-front Renderers: CPU culling / crossing meshes: hardware near plane"));
 
-                if (!exact && resolved &&
+                if (!hardwarePlaneMatchesLogical && resolved &&
                     LogicalNearClipMath.TryGetCenterUnderClipRatio(
-                        in settings, logicalNear, cosMinAngle, out double underClip))
+                        in settings, in logicalNear, cosMinAngle, out float underClip))
                 {
                     EditorGUILayout.LabelField(
                         OmniL10n.Tr("Center Under-clip"),
-                        (underClip * 100.0).ToString("0.####") + "%");
+                        (underClip * 100f).ToString("0.####") + "%");
                 }
             }
 
@@ -212,9 +221,11 @@ namespace Omni.Editor.Manager
             {
                 EditorGUILayout.HelpBox(
                     OmniL10n.Tr(
-                        "Last rendered frame: logical Near {0:G6} m, render near {1:G6}, {2}.",
-                        record.LogicalNear, record.RenderNear,
-                        record.ExactPlane ? OmniL10n.Tr("exact plane") : OmniL10n.Tr("conservative")),
+                        "Last rendered frame: logical Near {0} m, render near {1:G6}, {2}.",
+                        record.LogicalNear.ToString(), record.RenderNear,
+                        record.HardwarePlaneMatchesLogical
+                            ? OmniL10n.Tr("plane matches logical boundary")
+                            : OmniL10n.Tr("conservative")),
                     MessageType.None);
             }
         }
@@ -225,7 +236,7 @@ namespace Omni.Editor.Manager
             EditorGUILayout.HelpBox(
                 OmniL10n.Tr(
                     "Probes are placed at the render-space image of each logical view depth, so what " +
-                    "you see is exactly what the spec predicts. Green (N+eps) must be visible " +
+                    "you see follows the specification. Green (N+eps) must be visible " +
                     "everywhere including the four corners; orange (N-eps) and red (0.5N) must not."),
                 MessageType.Info);
 
@@ -256,32 +267,32 @@ namespace Omni.Editor.Manager
                 EditorGUILayout.HelpBox(
                     OmniL10n.Tr(
                         "Orthographic uses identity warp, so probe positions equal logical positions " +
-                        "and the near plane is exact by construction."),
+                        "and the near plane matches the logical boundary by construction."),
                     MessageType.None);
             }
         }
 
-        private double ResolveRenderNear(
-            Camera camera, in RadialSettings settings, double logicalNear,
-            double cosMinAngle, bool exact, bool resolved)
+        private float ResolveRenderNear(
+            Camera camera, in RadialSettings settings, in LogicalScalar logicalNear,
+            float cosMinAngle, bool hardwarePlaneMatchesLogical, bool resolved)
         {
             if (camera.orthographic)
             {
-                return logicalNear;
+                return logicalNear.TryToFloat(out float near) ? near : 0f;
             }
 
-            if (exact || !resolved)
+            if (hardwarePlaneMatchesLogical || !resolved)
             {
                 return camera.nearClipPlane;
             }
 
             return LogicalNearClipMath.TryGetSafeRenderNear(
-                in settings, logicalNear, cosMinAngle, out double safeRenderNear)
+                in settings, in logicalNear, cosMinAngle, out float safeRenderNear)
                 ? safeRenderNear
                 : camera.nearClipPlane;
         }
 
-        private static string DescribeClipMethod(Camera camera, bool exact, bool resolved)
+        private static string DescribeClipMethod(Camera camera, bool hardwarePlaneMatchesLogical, bool resolved)
         {
             if (!resolved)
             {
@@ -290,11 +301,11 @@ namespace Omni.Editor.Manager
 
             if (camera.orthographic)
             {
-                return OmniL10n.Tr("Orthographic projection near (exact, identity warp)");
+                return OmniL10n.Tr("Orthographic projection near (matches logical near, identity warp)");
             }
 
-            return exact
-                ? OmniL10n.Tr("Hardware near plane (exact: near region is inside the identity range)")
+            return hardwarePlaneMatchesLogical
+                ? OmniL10n.Tr("Hardware near plane (matches logical near inside the identity range)")
                 : OmniL10n.Tr("Hardware near plane at safe render near (conservative, never over-clips)");
         }
 
@@ -302,7 +313,7 @@ namespace Omni.Editor.Manager
         /// 論理 Near 近傍が写像の線形域と対数域のどちらに入っているかを返します。
         /// </summary>
         private static string DescribeRegion(
-            in RadialSettings settings, double logicalNear, Camera camera)
+            in RadialSettings settings, in LogicalScalar logicalNear, Camera camera)
         {
             if (camera.orthographic)
             {
@@ -314,19 +325,20 @@ namespace Omni.Editor.Manager
                 return OmniL10n.Tr("logarithmic (SmoothLinearLog has no identity range)");
             }
 
-            double scaled = settings.ViewScale * logicalNear;
-            return scaled <= settings.LinearRadius
+            // 画面中央（cosMinAngle=1）が線形域に入っているかどうかで判定する。
+            // 四隅まで含めた保証は「Clip Method」側（hardwarePlaneMatchesLogical）が担う。
+            return LogicalNearClipMath.IsLinearNearPlaneRegime(in settings, in logicalNear, 1f)
                 ? OmniL10n.Tr("linear (identity)")
                 : OmniL10n.Tr("logarithmic");
         }
 
         private static bool TryResolveCosMinAngle(
-            Camera camera, double logicalNear, out double cosMinAngle)
+            Camera camera, in LogicalScalar logicalNear, out float cosMinAngle)
         {
             if (camera.orthographic)
             {
                 return LogicalNearClipMath.TryGetOrthographicCosMinAngle(
-                    logicalNear, camera.orthographicSize, camera.aspect, out cosMinAngle);
+                    in logicalNear, camera.orthographicSize, camera.aspect, out cosMinAngle);
             }
 
             return LogicalNearClipMath.TryGetPerspectiveCosMinAngle(
@@ -347,7 +359,7 @@ namespace Omni.Editor.Manager
             }
 
             RadialSettings settings = RadialSettings.FromDriver(this.m_Driver);
-            double logicalNear = this.m_Driver.EffectiveNearClip;
+            LogicalScalar logicalNear = this.m_Driver.EffectiveNearClip;
 
             var root = new GameObject(RootName) { hideFlags = HideFlags.DontSave };
             root.transform.SetPositionAndRotation(
@@ -357,46 +369,49 @@ namespace Omni.Editor.Manager
             {
                 for (int i = 0; i < DepthSteps.Length; i++)
                 {
-                    (string label, double ratio, Color color) = DepthSteps[i];
-                    this.CreateProbe(
-                        root, camera, in settings, direction,
-                        logicalNear * ratio, label, color);
+                    (string label, float ratio, Color color) = DepthSteps[i];
+                    if (LogicalScalar.TryFromFloat(ratio, out LogicalScalar logicalRatio) &&
+                        LogicalScalar.TryMultiply(
+                            in logicalNear, in logicalRatio, out LogicalScalar logicalViewDepth))
+                    {
+                        this.CreateProbe(
+                            root, camera, in settings, direction,
+                            in logicalViewDepth, label, color);
+                    }
                 }
             }
 
-            this.CreateCrossingTriangle(root, camera, in settings, logicalNear);
-            this.CreateCrossingCube(root, camera, in settings, logicalNear);
+            this.CreateCrossingTriangle(root, camera, in settings, in logicalNear);
+            this.CreateCrossingCube(root, camera, in settings, in logicalNear);
 
             Selection.activeGameObject = root;
         }
 
         private void CreateProbe(
             GameObject root, Camera camera, in RadialSettings settings,
-            Vector3 localDirection, double logicalViewDepth, string label, Color color)
+            Vector3 localDirection, in LogicalScalar logicalViewDepth, string label, Color color)
         {
             Vector3 normalizedLocal = localDirection.normalized;
-            double cosAngle = normalizedLocal.z;
-            if (!(cosAngle > 0.0) || !(logicalViewDepth > 0.0))
+            float cosAngle = normalizedLocal.z;
+            if (!(cosAngle > 0f) || !(logicalViewDepth > LogicalScalar.Zero))
             {
                 return;
             }
 
             // 前方成分が logicalViewDepth になる論理距離。放射距離ではないことが要点。
-            double logicalDistance = camera.orthographic
-                ? logicalViewDepth
-                : logicalViewDepth / cosAngle;
-
-            double mappedDistance;
+            LogicalScalar logicalDistance;
             if (camera.orthographic)
             {
-                mappedDistance = logicalDistance;
+                logicalDistance = logicalViewDepth;
             }
-            else if (!settings.TryMapDistance(logicalDistance, out mappedDistance))
+            else if (!LogicalScalar.TryFromFloat(cosAngle, out LogicalScalar logicalCosAngle) ||
+                !LogicalScalar.TryDivide(
+                    in logicalViewDepth, in logicalCosAngle, out logicalDistance))
             {
                 return;
             }
 
-            if (!IsUsable(mappedDistance))
+            if (!TryGetRenderDistance(camera, in settings, in logicalDistance, out float mappedDistance))
             {
                 return;
             }
@@ -414,13 +429,13 @@ namespace Omni.Editor.Manager
                 probe.transform.localPosition = new Vector3(
                     normalizedLocal.x / Mathf.Max(normalizedLocal.z, 1.0e-6f) * halfHeight * camera.aspect * ScreenInset,
                     normalizedLocal.y / Mathf.Max(normalizedLocal.z, 1.0e-6f) * halfHeight * ScreenInset,
-                    (float)mappedDistance);
+                    mappedDistance);
                 probe.transform.localScale = Vector3.one * (halfHeight * ProbeSizeRatio * 2f);
             }
             else
             {
-                probe.transform.localPosition = normalizedLocal * (float)mappedDistance;
-                probe.transform.localScale = Vector3.one * (float)(mappedDistance * ProbeSizeRatio);
+                probe.transform.localPosition = normalizedLocal * mappedDistance;
+                probe.transform.localScale = Vector3.one * (mappedDistance * ProbeSizeRatio);
             }
 
             probe.transform.localRotation = Quaternion.identity;
@@ -431,20 +446,20 @@ namespace Omni.Editor.Manager
         /// 論理 Near 平面を斜めに横切る大きな三角形です。部分クリップの確認に使います。
         /// </summary>
         private void CreateCrossingTriangle(
-            GameObject root, Camera camera, in RadialSettings settings, double logicalNear)
+            GameObject root, Camera camera, in RadialSettings settings, in LogicalScalar logicalNear)
         {
-            if (!TryGetRenderDistance(camera, in settings, logicalNear, out double mappedNear))
+            if (!TryGetRenderDistance(camera, in settings, in logicalNear, out float mappedNear))
             {
                 return;
             }
 
             var mesh = new Mesh { name = "Omni Near Crossing Triangle", hideFlags = HideFlags.DontSave };
-            var span = (float)(mappedNear * 2.5);
+            float span = mappedNear * 2.5f;
             mesh.vertices = new[]
             {
-                new Vector3(-span, -span * 0.6f, (float)(mappedNear * 0.4)),
-                new Vector3(span, -span * 0.6f, (float)(mappedNear * 0.4)),
-                new Vector3(0f, span * 0.6f, (float)(mappedNear * 2.2)),
+                new Vector3(-span, -span * 0.6f, mappedNear * 0.4f),
+                new Vector3(span, -span * 0.6f, mappedNear * 0.4f),
+                new Vector3(0f, span * 0.6f, mappedNear * 2.2f),
             };
             mesh.triangles = new[] { 0, 1, 2 };
             mesh.RecalculateBounds();
@@ -458,9 +473,9 @@ namespace Omni.Editor.Manager
 
         /// <summary>論理 Near 平面を跨ぐ立方体です。部分クリップの断面を確認します。</summary>
         private void CreateCrossingCube(
-            GameObject root, Camera camera, in RadialSettings settings, double logicalNear)
+            GameObject root, Camera camera, in RadialSettings settings, in LogicalScalar logicalNear)
         {
-            if (!TryGetRenderDistance(camera, in settings, logicalNear, out double mappedNear))
+            if (!TryGetRenderDistance(camera, in settings, in logicalNear, out float mappedNear))
             {
                 return;
             }
@@ -470,27 +485,26 @@ namespace Omni.Editor.Manager
             cube.hideFlags = HideFlags.DontSave;
             DestroyImmediate(cube.GetComponent<Collider>());
             cube.transform.SetParent(root.transform, false);
-            cube.transform.localPosition = new Vector3(0f, 0f, (float)mappedNear);
-            cube.transform.localScale = Vector3.one * (float)(mappedNear * 0.9);
+            cube.transform.localPosition = new Vector3(0f, 0f, mappedNear);
+            cube.transform.localScale = Vector3.one * (mappedNear * 0.9f);
             cube.transform.localRotation = Quaternion.Euler(25f, 35f, 0f);
             ApplyMaterial(cube, new Color(0.6f, 1f, 0.9f));
         }
 
         private static bool TryGetRenderDistance(
-            Camera camera, in RadialSettings settings, double logicalDistance, out double mapped)
+            Camera camera, in RadialSettings settings, in LogicalScalar logicalDistance, out float mapped)
         {
             if (camera.orthographic)
             {
-                mapped = logicalDistance;
-                return IsUsable(mapped);
+                return logicalDistance.TryToFloat(out mapped) && IsUsable(mapped);
             }
 
-            return settings.TryMapDistance(logicalDistance, out mapped) && IsUsable(mapped);
+            return settings.TryMapDistance(in logicalDistance, out mapped) && IsUsable(mapped);
         }
 
-        private static bool IsUsable(double value)
+        private static bool IsUsable(float value)
         {
-            return !double.IsNaN(value) && !double.IsInfinity(value) && value > 0.0 && value < 1.0e15;
+            return !float.IsNaN(value) && !float.IsInfinity(value) && value > 0f && value < 1.0e15f;
         }
 
         private static void ApplyMaterial(GameObject target, Color color)
@@ -555,15 +569,20 @@ namespace Omni.Editor.Manager
             return FindAnyObjectByType<RadialCamera>();
         }
 
-        private static string FormatMeters(double meters)
+        private static string FormatMeters(in LogicalScalar meters)
         {
-            if (double.IsNaN(meters) || double.IsInfinity(meters))
+            return meters.ToString() + "m";
+        }
+
+        private static string FormatMeters(float meters)
+        {
+            if (float.IsNaN(meters) || float.IsInfinity(meters))
             {
                 return "-";
             }
 
-            double absolute = Math.Abs(meters);
-            if (absolute != 0.0 && (absolute < 1.0e-4 || absolute >= 1.0e6))
+            float absolute = Mathf.Abs(meters);
+            if (absolute != 0f && (absolute < 1.0e-4f || absolute >= 1.0e6f))
             {
                 return meters.ToString("0.####e+0") + "m";
             }

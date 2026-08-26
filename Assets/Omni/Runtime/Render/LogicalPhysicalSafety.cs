@@ -1,4 +1,3 @@
-using System;
 using Omni.Core;
 using Omni.Localization;
 using Unity.Mathematics;
@@ -25,17 +24,25 @@ namespace Omni
         /// <summary>診断表示用の判定理由です。</summary>
         public readonly string Reason;
 
-        /// <summary>Float Originを差し引いた物理AABB最小値です。</summary>
-        public readonly double3 Minimum;
+        /// <summary>LogicalワールドAABBです。安全域外でも失われない正本です。</summary>
+        public readonly LogicalAabb LogicalBounds;
 
-        /// <summary>Float Originを差し引いた物理AABB最大値です。</summary>
-        public readonly double3 Maximum;
+        /// <summary>安全域内AABBのfloat描画空間最小値です。</summary>
+        public readonly float3 Minimum;
+
+        /// <summary>安全域内AABBのfloat描画空間最大値です。</summary>
+        public readonly float3 Maximum;
 
         internal LogicalPhysicalSafetyResult(
-            bool isSafe,string reason,in double3 minimum,in double3 maximum)
+            bool isSafe,
+            string reason,
+            in LogicalAabb logicalBounds,
+            in float3 minimum,
+            in float3 maximum)
         {
             this.IsSafe=isSafe;
             this.Reason=reason;
+            this.LogicalBounds=logicalBounds;
             this.Minimum=minimum;
             this.Maximum=maximum;
         }
@@ -89,49 +96,56 @@ namespace Omni
         public static LogicalPhysicalSafetyResult Evaluate(
             in LogicalRenderPose pose,in Bounds localBounds)
         {
-            if(!pose.TryGetWorldPosition(out double3 logicalCenter)||
-                !IsFinite(localBounds.center)||!IsFinite(localBounds.extents)||
-                !LogicalRenderPose.IsFinite(pose.Basis))
+            if(!IsFinite(localBounds.center)||!IsFinite(localBounds.extents)||
+                !pose.TryGetWorldAabb(localBounds,out LogicalAabb logicalBounds)||
+                !logicalBounds.TryGetMinimum(out LogicalPosition3 logicalMinimum)||
+                !logicalBounds.TryGetMaximum(out LogicalPosition3 logicalMaximum))
             {
                 return new LogicalPhysicalSafetyResult(
-                    false,OmniL10n.Tr("The logical pose or Mesh Bounds is not finite"),double3.zero,double3.zero);
+                    false,
+                    OmniL10n.Tr("The logical pose or Mesh Bounds cannot be represented"),
+                    default,
+                    float3.zero,
+                    float3.zero);
             }
 
-            double3 physicalCenter;
-            if(pose.PrecisionGuaranteed)
-            {
-                physicalCenter=logicalCenter-LogicalFloatOriginRebaseSystem.CurrentRenderOrigin.ToDouble3();
-            }
-            else
-            {
-                physicalCenter=logicalCenter-LogicalFloatOrigin.Origin.ToDouble3();
-            }
-
-            double3 localCenter=new double3(
-                localBounds.center.x,localBounds.center.y,localBounds.center.z);
-            double3 localExtents=new double3(
-                localBounds.extents.x,localBounds.extents.y,localBounds.extents.z);
-            double3 worldCenter=physicalCenter+math.mul(pose.Basis,localCenter);
-            double3x3 absoluteBasis=new double3x3(
-                math.abs(pose.Basis.c0),math.abs(pose.Basis.c1),math.abs(pose.Basis.c2));
-            double3 worldExtents=math.mul(absoluteBasis,localExtents);
-            double3 minimum=worldCenter-worldExtents;
-            double3 maximum=worldCenter+worldExtents;
-            if(!math.all(math.isfinite(minimum))||!math.all(math.isfinite(maximum)))
+            if(!LogicalScalar.TryFromFloat(s_Limit,out LogicalScalar logicalLimit)||
+                !LogicalScalar.TryNegate(logicalLimit,out LogicalScalar negativeLimit))
             {
                 return new LogicalPhysicalSafetyResult(
-                    false,OmniL10n.Tr("The transformed AABB is not finite"),minimum,maximum);
+                    false,
+                    OmniL10n.Tr("The physical safety range cannot be represented"),
+                    logicalBounds,
+                    float3.zero,
+                    float3.zero);
             }
 
             if(s_Mode==LogicalPhysicalSafetyMode.ForceProxy)
             {
                 return new LogicalPhysicalSafetyResult(
-                    false,OmniL10n.Tr("The proxy is forced by Omni Debug"),minimum,maximum);
+                    false,
+                    OmniL10n.Tr("The proxy is forced by Omni Debug"),
+                    logicalBounds,
+                    float3.zero,
+                    float3.zero);
             }
 
-            double limit=s_Limit;
-            bool safe=math.all(minimum>=new double3(-limit))&&
-                math.all(maximum<=new double3(limit));
+            bool safe=
+                logicalMinimum.Value.X>=negativeLimit&&
+                logicalMinimum.Value.Y>=negativeLimit&&
+                logicalMinimum.Value.Z>=negativeLimit&&
+                logicalMaximum.Value.X<=logicalLimit&&
+                logicalMaximum.Value.Y<=logicalLimit&&
+                logicalMaximum.Value.Z<=logicalLimit;
+            float3 minimum=float3.zero;
+            float3 maximum=float3.zero;
+            if(safe&&
+                (!logicalMinimum.TryToFloat3(out minimum)||
+                 !logicalMaximum.TryToFloat3(out maximum)))
+            {
+                safe=false;
+            }
+
             string reason;
             if(safe)
             {
@@ -142,7 +156,8 @@ namespace Omni
                 reason=OmniL10n.Tr("The entire AABB exceeds ±{0:G9}m",s_Limit);
             }
 
-            return new LogicalPhysicalSafetyResult(safe,reason,minimum,maximum);
+            return new LogicalPhysicalSafetyResult(
+                safe,reason,logicalBounds,minimum,maximum);
         }
 
         private static bool IsFinite(Vector3 value)

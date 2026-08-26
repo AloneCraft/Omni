@@ -7,9 +7,9 @@ using UnityEngine;
 
 /// <summary>
 /// 複数のターゲットを順番に巡回するカメラツアーです。
-/// FloatTransform.unity / LogicalTransform.unity の巨大座標テストで、
-/// 同一の演出を「素のTransform」と「LogicalTransform + Float Origin」の
-/// 両方で比較するために使います。
+/// 巨大座標のデモSceneで、LogicalTransformを持つ対象と素のTransform対象を
+/// 同じ巡回演出で扱うために使います。
+///
 /// <para>
 /// <see cref="m_FocusTracker"/> はカメラ(Cinemachine の Follow/LookAt)が常に注視する
 /// 固定の視点で、位置は動かしません。巡回するのはカメラ側で、現在のターゲットから
@@ -35,10 +35,10 @@ using UnityEngine;
 /// Asin/Atan2だけの分岐のない閉形式にしています。
 /// </para>
 /// <para>
-/// ターゲットが <see cref="LogicalTransform"/> を持つ場合(LogicalTransform.unity)は、
-/// 固定小数点の論理位置から距離・向きを求めます。素のTransformの場合(FloatTransform.unity)は
-/// <see cref="Transform.position"/> から求めます。値がfloatの精度で破綻し得るのは
-/// このシーンが実演したい内容そのものです。
+/// ターゲットが <see cref="LogicalTransform"/> を持つ場合は、固定小数点の論理位置から
+/// 距離・向きを求めます。素のTransformの場合は <see cref="Transform.position"/> を境界入力として
+/// 扱います。巨大座標での挙動差を確認するため、両経路を同じ巡回演出で使います。
+///
 /// </para>
 /// </summary>
 [RequireComponent(typeof(CinemachineCamera))]
@@ -360,21 +360,20 @@ public sealed class CubeTourCameraController : MonoBehaviour
 
     /// <summary>
     /// 対象のワールド論理位置を返します。<see cref="LogicalTransform"/>を持たない相手は
-    /// Unity位置に<see cref="LogicalFloatOrigin.Origin"/>を足して論理空間へ揃えます
-    /// （2点の差を取ればOriginは相殺されるため、Originが非ゼロでも正しく動きます）。
+    /// Unityの単精度位置をLogicalへ無損失に取り込みます。
     /// </summary>
     private static LogicalPosition3 GetWorldLogicalPosition(Transform target)
     {
         if (target.TryGetComponent(out LogicalTransform logical) &&
-            logical.TryGetWorldLogicalExactTrs(
+            logical.TryGetWorldLogicalTrs(
                 out LogicalPosition3 world, out LogicalQuaternion _, out LogicalVector3 _))
         {
             return world;
         }
 
         Vector3 unity = target.position;
-        if (!LogicalFloatOrigin.TryUnityToLogical(
-                new double3(unity.x, unity.y, unity.z), out LogicalPosition3 result))
+        if (!LogicalPosition3.TryFromFloat3(
+                new float3(unity.x, unity.y, unity.z), out LogicalPosition3 result))
         {
             return LogicalPosition3.Zero;
         }
@@ -400,14 +399,19 @@ public sealed class CubeTourCameraController : MonoBehaviour
             return;
         }
 
-        double lengthValue = length.ToDouble();
-        distance = (float)lengthValue;
-        if (lengthValue > 0.0 && LogicalVector3.TryNormalize(offset, out LogicalVector3 normalized))
+        if (!length.TryToFloat(out distance))
+        {
+            return;
+        }
+
+        if (distance > 0f &&
+            LogicalVector3.TryNormalize(offset, out LogicalVector3 normalized) &&
+            normalized.TryToFloat3(out float3 normalizedFloat))
         {
             direction = new Vector3(
-                (float)normalized.X.ToDouble(),
-                (float)normalized.Y.ToDouble(),
-                (float)normalized.Z.ToDouble());
+                normalizedFloat.x,
+                normalizedFloat.y,
+                normalizedFloat.z);
         }
     }
 

@@ -1,4 +1,5 @@
 using System;
+using Omni.Core;
 using UnityEngine;
 
 namespace Omni.Editor.SceneViewNavigation
@@ -14,49 +15,32 @@ namespace Omni.Editor.SceneViewNavigation
     internal static class OmniNavigationMath
     {
         /// <summary>倍率が壊れているときに使う既定の1段階比です。</summary>
-        internal const double DefaultSpeedStepRatio=2.0;
+        internal const float DefaultSpeedStepRatio = 2f;
 
-        /// <summary>ホイールの段数から速度倍率を求めます。</summary>
-        internal static double ResolveSpeedMultiplier(int step,double stepRatio)
+        /// <summary>ホイールの段数から、float境界で使う無次元の速度倍率を求めます。</summary>
+        internal static float ResolveSpeedMultiplier(int step, float stepRatio)
         {
-            double ratio=stepRatio;
-            if(!double.IsFinite(ratio)||ratio<=0.0||ratio==1.0)
+            float ratio = stepRatio;
+            if (!float.IsFinite(ratio) || ratio <= 0f || ratio == 1f)
             {
-                ratio=DefaultSpeedStepRatio;
+                ratio = DefaultSpeedStepRatio;
             }
 
-            return Math.Pow(ratio,step);
+            return Mathf.Pow(ratio, step);
         }
 
-        /// <summary>
-        /// ホイールの段数を1段だけ進めます。
-        /// </summary>
-        /// <remarks>
-        /// 段数そのものに上限・下限は設けません。倍率が有限かつ正で表せなくなる段でだけ
-        /// 据え置きます。1ノッチにつき1段という制約は入力層の責務で、ここでは扱いません。
-        /// </remarks>
-        internal static int AdvanceSpeedStep(int step,bool faster,bool slower,double stepRatio)
+        /// <summary>ホイールの段数を1段だけ進めます。</summary>
+        internal static int AdvanceSpeedStep(int step, bool faster, bool slower, float stepRatio)
         {
-            if(faster==slower)
+            if (faster == slower)
             {
                 return step;
             }
 
-            int candidate=step-1;
-            if(faster)
-            {
-                candidate=step+1;
-            }
-
-            double multiplier=ResolveSpeedMultiplier(candidate,stepRatio);
-            if(!double.IsFinite(multiplier)||multiplier<=0.0)
-            {
-                return step;
-            }
-
-            return candidate;
+            int candidate = faster ? step + 1 : step - 1;
+            float multiplier = ResolveSpeedMultiplier(candidate, stepRatio);
+            return float.IsFinite(multiplier) && multiplier > 0f ? candidate : step;
         }
-
         /// <summary>
         /// ホイールの蓄積値から、1回のイベントで進める段数（符号が向き）と、
         /// 消費後の残り蓄積値を求めます。
@@ -157,245 +141,169 @@ namespace Omni.Editor.SceneViewNavigation
         /// 選択対象（または基準点）までの距離から、自由飛行の速度段0での基準速度(m/s)を求めます。
         /// </summary>
         /// <remarks>
-        /// <c>referenceDistanceMetres / targetSeconds</c>という単純なETA基準です。
-        /// 「その距離を継続してだいたい<paramref name="targetSeconds"/>秒で詰められる速さ」を
-        /// 基準速度とすることで、対象を選び直すたびにシーンのスケールへ自動で合います
-        /// （実機で確認済みの不具合: 固定の基準速度だと、シーン全体を覆うために
-        /// ホイールを何十段も回す必要があった）。距離が0または非有限（対象内部、
-        /// 未選択で距離が求まらない等）のときは<paramref name="fallbackSpeed"/>
-        /// （<see cref="Omni.Editor.State.OmniEditorSettings.FlightSpeedBase"/>）へ倒れます。
-        /// RMB+ホイールの段数（<see cref="ResolveSpeedMultiplier"/>）は、この基準速度への
-        /// 追加の倍率として引き続き効きます。
+        /// 距離と速度はLogicalのまま計算し、秒数だけは時刻入力としてdoubleを許容します。
         /// </remarks>
-        internal static double ResolveAutoFlightSpeed(
-            double referenceDistanceMetres, double targetSeconds, double fallbackSpeed)
+        internal static LogicalScalar ResolveAutoFlightSpeed(
+            in LogicalScalar referenceDistanceMetres,
+            double targetSeconds,
+            in LogicalScalar fallbackSpeed)
         {
-            if(!double.IsFinite(targetSeconds)||targetSeconds<=0.0)
-            {
-                return fallbackSpeed;
-            }
-
-            double speed=referenceDistanceMetres/targetSeconds;
-            if(!double.IsFinite(speed)||speed<=0.0)
+            if (!(referenceDistanceMetres > LogicalScalar.Zero) ||
+                !double.IsFinite(targetSeconds) || !(targetSeconds > 0d) ||
+                !LogicalScalar.TryFromFloat((float)targetSeconds, out LogicalScalar logicalSeconds) ||
+                !(logicalSeconds > LogicalScalar.Zero) ||
+                !LogicalScalar.TryDivide(
+                    referenceDistanceMetres, logicalSeconds, out LogicalScalar speed) ||
+                !(speed > LogicalScalar.Zero))
             {
                 return fallbackSpeed;
             }
 
             return speed;
         }
-
         /// <summary>
-        /// ホイール接近・後退後の新しい距離を求めます。
+        /// ホイール接近・後退後の新しい表面距離をLogicalのまま求めます。
         /// </summary>
-        /// <remarks>
-        /// <para>
-        /// <b>外側（<paramref name="currentDistance"/>が正）</b>:
-        /// <c>newDistance = currentDistance × ratio^(-steps)</c>という閉形式です。
-        /// <paramref name="steps"/>が正（寄る）なら距離は縮み、負（離れる）なら距離は
-        /// 際限なく伸びます。1ノッチで残り距離の何%を詰めるかは<paramref name="ratio"/>
-        /// （<c>ratio = 1/(1-削減率)</c>）で決まります。開始距離に関わらず同じノッチ数で
-        /// 同じ割合だけ寄れるため、極端なスケール差（対数的に何十桁も離れた対象）でも
-        /// 一定のノッチ数で踏破できます。0または負の残り距離は<paramref name="minimum"/>へ
-        /// 丸めます（行き過ぎて0や負にならないための床）。
-        /// </para>
-        /// <para>
-        /// <b>内側（<paramref name="currentDistance"/>が0以下）</b>: 対象の内部に
-        /// めり込んでいる状態です（自由飛行で巨大な対象を貫通すると起こり得ます、
-        /// 実機で確認済み）。外側の式をそのまま使うと、めり込み量の符号・大きさを
-        /// 無視して常に<paramref name="minimum"/>付近へ潰れてしまい、ホイールを
-        /// どちらへ回しても結果が変わらなくなる不具合になります（実機で確認済み）。
-        /// ここでは外側と対称に、<c>depth = -currentDistance</c>（めり込み量）を
-        /// 後退方向（<paramref name="steps"/>が負）でのみ同じ<paramref name="ratio"/>で
-        /// 縮め、表面へ戻します。近づく方向（<paramref name="steps"/>が0以上）は
-        /// これ以上近づく先が無いため無効（<see langword="false"/>を返します）。
-        /// <c>depth</c>が<paramref name="minimum"/>以下まで縮んだら表面を通過したと
-        /// みなし、外側（<c>+minimum</c>）へ切り替えます。
-        /// </para>
-        /// </remarks>
-        /// <param name="currentDistance">
-        /// 現在の表面までの残り距離（論理メートル）。負なら対象の内部にいることを表します。
-        /// </param>
-        /// <param name="steps">符号付きノッチ数。正で接近、負で後退。</param>
-        /// <param name="ratio">1ノッチあたりの距離比率。1より大きい値。</param>
-        /// <param name="minimum">残り距離の下限（正）。符号破綻を防ぎます。</param>
-        /// <param name="newDistance">求めた新しい残り距離。内側から抜けきっていなければ負です。</param>
+        /// <param name="currentDistance">現在の表面までの残り距離（論理メートル）。負なら対象内部です。</param>
+        /// <param name="steps">符号付きノッチ数。正で接近、負で後退です。</param>
+        /// <param name="ratio">Inspectorから入る1ノッチあたりの無次元距離比率です。</param>
+        /// <param name="minimum">表面外側として維持する最小の論理距離です。</param>
+        /// <param name="newDistance">求めた論理表面距離です。</param>
         internal static bool TryResolveApproachDistance(
-            double currentDistance,int steps,double ratio,double minimum,
-            out double newDistance)
+            in LogicalScalar currentDistance,
+            int steps,
+            float ratio,
+            in LogicalScalar minimum,
+            out LogicalScalar newDistance)
         {
-            newDistance=0.0;
-            if(!double.IsFinite(currentDistance)||!double.IsFinite(ratio)||ratio<=0.0||
-                ratio==1.0||!double.IsFinite(minimum)||minimum<=0.0)
+            newDistance = LogicalScalar.Zero;
+            if (!float.IsFinite(ratio) || ratio <= 0f || ratio == 1f ||
+                !(minimum > LogicalScalar.Zero) ||
+                !LogicalScalar.TryFromFloat(ratio, out LogicalScalar logicalRatio))
             {
                 return false;
             }
 
-            if(currentDistance<=0.0)
+            if (currentDistance <= LogicalScalar.Zero)
             {
-                if(steps>=0)
+                if (steps >= 0 ||
+                    !LogicalScalar.TryNegate(currentDistance, out LogicalScalar depth) ||
+                    !TryPower(logicalRatio, steps, out LogicalScalar factor) ||
+                    !LogicalScalar.TryMultiply(depth, factor, out LogicalScalar newDepth))
                 {
                     return false;
                 }
 
-                double depth=-currentDistance;
-                double newDepth=depth*Math.Pow(ratio,steps);
-                if(!double.IsFinite(newDepth))
+                if (newDepth > minimum)
                 {
-                    return false;
+                    return LogicalScalar.TryNegate(newDepth, out newDistance);
                 }
 
-                newDistance=newDepth>minimum?-newDepth:minimum;
+                newDistance = minimum;
                 return true;
             }
 
-            double clampedCurrent=currentDistance;
-            if(!(clampedCurrent>minimum))
-            {
-                clampedCurrent=minimum;
-            }
-
-            double candidate=clampedCurrent*Math.Pow(ratio,-steps);
-            if(!double.IsFinite(candidate))
+            LogicalScalar clampedCurrent = currentDistance > minimum ? currentDistance : minimum;
+            if (!TryPower(logicalRatio, -(long)steps, out LogicalScalar scale) ||
+                !LogicalScalar.TryMultiply(clampedCurrent, scale, out LogicalScalar candidate))
             {
                 return false;
             }
 
-            if(!(candidate>minimum))
-            {
-                candidate=minimum;
-            }
-
-            newDistance=candidate;
+            newDistance = candidate > minimum ? candidate : minimum;
             return true;
         }
-
         /// <summary>
-        /// 望んだ合計距離が<c>cameraDistance</c>の安全上限を超える場合、超過分を分離します。
+        /// 望んだ合計距離が<c>cameraDistance</c>の安全上限を超える場合、超過分をLogicalで分離します。
         /// </summary>
-        /// <remarks>
-        /// <para>
-        /// Unityのカメラモデル恒等式<c>eye = pivot - rotation*forward*cameraDistance</c>を
-        /// 前提にしています。<c>cameraDistance</c>側には<paramref name="safeCeiling"/>以下だけを
-        /// 残し、超過分（<paramref name="pivotExcess"/>）は呼び出し側が<c>LogicalPivot</c>を
-        /// 視線後方へ押し出すことで表現してください。こうすると<c>cameraDistance</c>自体は
-        /// float精度上安全な範囲に留まったまま、実際の目の位置（論理距離）は上限なく後退できます。
-        /// </para>
-        /// <para>
-        /// <c>SceneViewLogicalViewportController.ClampCameraDistance</c>が毎フレーム
-        /// <c>cameraDistance</c>を<paramref name="safeCeiling"/>付近へ強制的に書き戻すため、
-        /// この分離を行わずに<c>sceneView.size</c>だけへ反映すると、上限に達した瞬間から
-        /// ホイール後退が見た目上まったく効かなくなります（実機で確認済みの不具合）。
-        /// </para>
-        /// </remarks>
-        /// <param name="desiredTotalDistance">中心からの望ましい合計距離（論理メートル、正）。</param>
-        /// <param name="safeCeiling"><c>cameraDistance</c>として安全に表現できる上限（正）。</param>
-        /// <param name="cappedTotalDistance">
-        /// <c>cameraDistance</c>（ひいては<c>sceneView.size</c>）へそのまま反映してよい距離。
-        /// </param>
-        /// <param name="pivotExcess">
-        /// <c>LogicalPivot</c>を視線後方へ押し出すべき残りの距離（0以上）。
-        /// </param>
-        internal static void ResolveCappedApproachDistance(
-            double desiredTotalDistance,double safeCeiling,
-            out double cappedTotalDistance,out double pivotExcess)
+        internal static bool TryResolveCappedApproachDistance(
+            in LogicalScalar desiredTotalDistance,
+            in LogicalScalar safeCeiling,
+            out LogicalScalar cappedTotalDistance,
+            out LogicalScalar pivotExcess)
         {
-            cappedTotalDistance=desiredTotalDistance;
-            pivotExcess=0.0;
-
-            if(!double.IsFinite(desiredTotalDistance)||!(desiredTotalDistance>0.0)||
-                !double.IsFinite(safeCeiling)||!(safeCeiling>0.0)||
-                desiredTotalDistance<=safeCeiling)
+            cappedTotalDistance = desiredTotalDistance;
+            pivotExcess = LogicalScalar.Zero;
+            if (!(desiredTotalDistance > LogicalScalar.Zero) ||
+                !(safeCeiling > LogicalScalar.Zero))
             {
-                return;
+                return false;
             }
 
-            cappedTotalDistance=safeCeiling;
-            pivotExcess=desiredTotalDistance-safeCeiling;
-        }
-
-        /// <summary>float32の仮数部が刻める段数（<c>2^23</c>）です。ulpは値をこの数で割った値になります。</summary>
-        private const double Float32MantissaSteps=8388608.0;
-
-        /// <summary>
-        /// 1ノッチの移動量が、そのときの<c>cameraDistance</c>のulpの何倍以上あるべきかです。
-        /// </summary>
-        /// <remarks>
-        /// 256は「1ノッチの移動を約0.4%の誤差で表現できる」ことを意味します。大きくするほど
-        /// 移動量の精度は上がりますが、その分<c>cameraDistance</c>（＝オービット半径）が
-        /// 小さく抑えられ、至近距離でのオービット中心がよりカメラ寄りになります。
-        /// </remarks>
-        internal const double PrecisionStepUlpMargin=256.0;
-
-        /// <summary>
-        /// 指定した大きさの値をfloat32で表したときの刻み幅（ulp）を返します。
-        /// </summary>
-        /// <remarks>
-        /// float32の仮数は<see cref="Float32MantissaSteps"/>段なので、刻み幅は値の大きさに
-        /// 比例します。「この大きさではそもそも何メートル単位でしか表せないのか」を、
-        /// 精度を要求する側が知るために使います。非有限・非正の入力では0を返します
-        /// （比較の下限として扱えるようにするため）。
-        /// </remarks>
-        internal static double ResolveFloat32Ulp(double magnitude)
-        {
-            if(!double.IsFinite(magnitude)||!(magnitude>0.0))
+            if (desiredTotalDistance <= safeCeiling)
             {
-                return 0.0;
+                return true;
             }
 
-            double ulp=magnitude/Float32MantissaSteps;
-            if(!double.IsFinite(ulp)||!(ulp>0.0))
-            {
-                return 0.0;
-            }
-
-            return ulp;
+            cappedTotalDistance = safeCeiling;
+            return LogicalScalar.TrySubtract(
+                desiredTotalDistance, safeCeiling, out pivotExcess);
         }
 
         /// <summary>
-        /// float32の<c>cameraDistance</c>で1ノッチの移動量を確実に表現できる、
-        /// <c>cameraDistance</c>の上限を返します。
+        /// float32の<c>cameraDistance</c>で1ノッチの移動量を確実に表現できる上限を、
+        /// Logical値として返します。
         /// </summary>
         /// <remarks>
-        /// <para>
-        /// <c>sceneView.size</c>（ひいては<c>cameraDistance</c>）はfloat32なので、値が大きいほど
-        /// 刻み幅（ulp）が粗くなります。巨大な対象の表面すれすれにいると「1ノッチの移動量」が
-        /// 「そのときのcameraDistanceのulp」を下回り、書き込んでも丸めで完全に消えて
-        /// ホイールが効かなくなります（実機で確認済みの不具合。半径131,072mの球の表面1.07mmでは、
-        /// 移動量0.46mmに対しulpが15.6mmで34倍粗かった）。
-        /// </para>
-        /// <para>
-        /// float32の相対分解能は<c>2^-23</c>なので<c>ulp(C) ≒ C ÷ 2^23</c>です。移動量が最低
-        /// <see cref="PrecisionStepUlpMargin"/>個ぶんのulpになる上限として
-        /// <c>C = stepMagnitude × 2^23 ÷ PrecisionStepUlpMargin</c>を返します。呼び出し側は
-        /// これと安全上限の小さい方を<see cref="ResolveCappedApproachDistance"/>へ渡し、
-        /// 超過分を<c>LogicalPivot</c>（固定小数点、精度無限）へ逃がしてください。
-        /// </para>
-        /// <para>
-        /// <b>この上限は必要なときしか効きません。</b>通常の対象・通常距離では
-        /// <paramref name="stepMagnitude"/>が距離に対して十分大きく、返す上限が望んだ距離を
-        /// はるかに超えるため、<see cref="ResolveCappedApproachDistance"/>は超過分0を返し、
-        /// 従来とまったく同じ経路になります。
-        /// </para>
+        /// <c>C = stepMagnitude × 2^23 ÷ 2^8 = stepMagnitude × 2^15</c>なので、
+        /// 浮動小数演算を使わず2進シフトだけで求められます。上限なしは
+        /// <see cref="LogicalScalar.MaxValue"/>で表します。
         /// </remarks>
-        /// <param name="stepMagnitude">1ノッチで動かしたい距離の絶対値（論理メートル）。</param>
-        /// <returns>
-        /// <c>cameraDistance</c>の上限。<paramref name="stepMagnitude"/>が0または非有限なら
-        /// <see cref="double.PositiveInfinity"/>（＝上限なし）を返します。
-        /// </returns>
-        internal static double ResolveCameraDistancePrecisionCeiling(double stepMagnitude)
+        internal static LogicalScalar ResolveCameraDistancePrecisionCeiling(
+            in LogicalScalar stepMagnitude)
         {
-            if(!double.IsFinite(stepMagnitude)||!(stepMagnitude>0.0))
+            if (!(stepMagnitude > LogicalScalar.Zero) ||
+                !LogicalScalar.TryScaleByPowerOfTwo(
+                    stepMagnitude, 15, out LogicalScalar ceiling) ||
+                !(ceiling > LogicalScalar.Zero))
             {
-                return double.PositiveInfinity;
-            }
-
-            double ceiling=stepMagnitude*Float32MantissaSteps/PrecisionStepUlpMargin;
-            if(!double.IsFinite(ceiling)||!(ceiling>0.0))
-            {
-                return double.PositiveInfinity;
+                return LogicalScalar.MaxValue;
             }
 
             return ceiling;
+        }
+
+        private static bool TryPower(
+            in LogicalScalar value,
+            long exponent,
+            out LogicalScalar result)
+        {
+            result = LogicalScalar.One;
+            if (!(value > LogicalScalar.Zero))
+            {
+                return false;
+            }
+
+            LogicalScalar factor = value;
+            long remaining = exponent;
+            if (remaining < 0)
+            {
+                if (!LogicalScalar.TryDivide(
+                        LogicalScalar.One, value, out factor))
+                {
+                    return false;
+                }
+
+                remaining = -remaining;
+            }
+
+            while (remaining != 0)
+            {
+                if ((remaining & 1L) != 0L &&
+                    !LogicalScalar.TryMultiply(result, factor, out result))
+                {
+                    return false;
+                }
+
+                remaining >>= 1;
+                if (remaining != 0 &&
+                    !LogicalScalar.TryMultiply(factor, factor, out factor))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
         /// <summary>
         /// Scene ViewのGUI座標を、画面に内接する仮想Trackball上の単位ベクトルへ写像します。

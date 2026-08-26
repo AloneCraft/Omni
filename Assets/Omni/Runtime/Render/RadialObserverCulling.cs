@@ -1,5 +1,6 @@
 using System;
 using Omni;
+using Omni.Core;
 using UnityEngine;
 
 namespace Omni
@@ -93,12 +94,12 @@ namespace Omni
             }
 
             if (!TryComputeFrustumBoundingSphere(
-                    renderCamera, out Vector3 sphereCenter, out double sphereRadius))
+                    renderCamera, out Vector3 sphereCenter, out float sphereRadius))
             {
                 return false;
             }
 
-            double distDriverToSphere = SafeDistance(sphereCenter, warpCenter);
+            float distDriverToSphere = SafeDistance(sphereCenter, warpCenter);
             if (!IsFinite(distDriverToSphere))
             {
                 return false;
@@ -106,46 +107,51 @@ namespace Omni
 
             // 三角不等式による安全な上限（上のremarks参照）。F内の任意の点のdriverからの
             // 実距離は、これを超えません。
-            double maxRealDistanceInFrustum = distDriverToSphere + sphereRadius;
+            float maxRealDistanceInFrustum = distDriverToSphere + sphereRadius;
             if (!IsFinite(maxRealDistanceInFrustum))
             {
                 return false;
             }
 
-            double maximumSourceDistance = 0.0;
+            LogicalScalar maximumSourceDistance = LogicalScalar.Zero;
 
             if (includeUnwarpedCullingVolume)
             {
                 // ワープ前の実座標がそのままF内に現れる可能性（Standard=Shadingプロキシ等）。
-                maximumSourceDistance = Math.Max(maximumSourceDistance, maxRealDistanceInFrustum);
+                if (!LogicalScalar.TryFromFloat(
+                        maxRealDistanceInFrustum, out maximumSourceDistance))
+                {
+                    return false;
+                }
             }
 
             // ワープ後にF内へ現れうる実距離の上限。maxRealDistanceInFrustumを「安全側に
             // 見積もったワープ後距離」とみなし、逆写像で実距離へ戻します。
-            if (maxRealDistanceInFrustum > 0.0)
+            if (maxRealDistanceInFrustum > 0.0f)
             {
                 if (!RadialSettings.FromDriver(driver).TryUnmapDistance(
-                        maxRealDistanceInFrustum, out double unmappedMax) ||
-                    !IsFinite(unmappedMax) || unmappedMax < 0.0)
+                        maxRealDistanceInFrustum, out LogicalScalar unmappedMaximum) ||
+                    unmappedMaximum.IsNegative)
                 {
                     return false;
                 }
 
-                maximumSourceDistance = Math.Max(maximumSourceDistance, unmappedMax);
-            }
-
-            if (!IsFinite(maximumSourceDistance))
-            {
-                return false;
+                if (unmappedMaximum > maximumSourceDistance)
+                    maximumSourceDistance = unmappedMaximum;
             }
 
             // 到達距離の上限は論理 Far Clip です。MaxCullingExtent はその上に重ねる
             // float32 の安全上限で、意図を表す値ではありません（定数のコメント参照）。
-            double logicalFar = RadialSettings.FromDriver(driver).LogicalFarClip;
-            double extentCandidate = Math.Max(
-                MinimumCullingExtent,
-                Math.Min(maximumSourceDistance, logicalFar) * SafetyMarginFactor);
-            float extent = (float)Math.Min(extentCandidate, MaxCullingExtent);
+            LogicalScalar logicalFar = RadialSettings.FromDriver(driver).LogicalFarClip;
+            LogicalScalar extentLogical = maximumSourceDistance < logicalFar
+                ? maximumSourceDistance
+                : logicalFar;
+            float extent = extentLogical.TryToFloat(out float finiteExtent)
+                ? Mathf.Clamp(
+                    finiteExtent * SafetyMarginFactor,
+                    MinimumCullingExtent,
+                    MaxCullingExtent)
+                : MaxCullingExtent;
             if (!IsFinite(extent) || extent < MinimumCullingExtent)
             {
                 return false;
@@ -198,7 +204,7 @@ namespace Omni
         /// </para>
         /// </remarks>
         private static bool TryComputeFrustumBoundingSphere(
-            Camera renderCamera, out Vector3 center, out double radius)
+            Camera renderCamera, out Vector3 center, out float radius)
         {
             center = default;
             radius = default;
@@ -242,10 +248,10 @@ namespace Omni
 
             center = sum / corners.Length;
 
-            double maxDistance = 0.0;
+            float maxDistance = 0.0f;
             for (int i = 0; i < corners.Length; i++)
             {
-                double distance = SafeDistance(corners[i], center);
+                float distance = SafeDistance(corners[i], center);
                 if (distance > maxDistance)
                 {
                     maxDistance = distance;
@@ -343,21 +349,21 @@ namespace Omni
             return culling;
         }
 
-        private static double SafeDistance(Vector3 a, Vector3 b)
+        private static float SafeDistance(Vector3 a, Vector3 b)
         {
-            double x = a.x - b.x;
-            double y = a.y - b.y;
-            double z = a.z - b.z;
-            double maximum = Math.Max(Math.Abs(x), Math.Max(Math.Abs(y), Math.Abs(z)));
-            if (maximum == 0.0)
+            float x = a.x - b.x;
+            float y = a.y - b.y;
+            float z = a.z - b.z;
+            float maximum = Mathf.Max(Mathf.Abs(x), Mathf.Max(Mathf.Abs(y), Mathf.Abs(z)));
+            if (maximum == 0.0f)
             {
-                return 0.0;
+                return 0.0f;
             }
 
             x /= maximum;
             y /= maximum;
             z /= maximum;
-            return maximum * Math.Sqrt((x * x) + (y * y) + (z * z));
+            return maximum * Mathf.Sqrt((x * x) + (y * y) + (z * z));
         }
 
         private static bool IsFinite(Matrix4x4 matrix)
@@ -386,9 +392,5 @@ namespace Omni
             return !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
-        private static bool IsFinite(double value)
-        {
-            return !double.IsNaN(value) && !double.IsInfinity(value);
-        }
     }
 }

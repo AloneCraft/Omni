@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
+using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -20,7 +21,7 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class RadialFarClipTests
     {
-        private const double LinearRadius = 10.0;
+        private const float LinearRadius = 10.0f;
 
         private readonly List<GameObject> m_CreatedObjects = new();
 
@@ -43,13 +44,15 @@ namespace Omni.Editor.Manager.Tests
         {
             // 論理 1e5 m にある対象が、Far の設定次第で残る／落ちることを固定します。
             //
-            // far/near は float32 の分解能に収まる範囲を選んでいます。極端な比では far 平面が
-            // 退化して「far では何も落ちない」状態になるためです
-            // （FarPlane_DegeneratesAtExtremeFarToNearRatio を参照）。
-            var target = new Bounds(new Vector3(0f, 0f, 1.0e5f), Vector3.one * 1.0e3f);
+            // far/near はfloat32の分解能に収まる範囲を選んでいます。極端な比では透視行列を
+            // 作らず、有限な広域fail-openへ切り替えます
+            // （FarPlane_ExtremeFarToNearRatio_UsesFiniteFailOpenVolume を参照）。
+            var target = new Bounds(
+                RenderPosition("0", "0", "1e5"),
+                Vector3.one * RenderDistance("1e3"));
 
             {
-                RadialCamera driver = CreateDriver(logicalFarClip: 1.0e6);
+                RadialCamera driver = CreateDriver(Logical("1e6"));
                 Plane[] planes = BuildCullingPlanes(driver);
                 Assert.That(
                     GeometryUtility.TestPlanesAABB(planes, target),
@@ -57,7 +60,7 @@ namespace Omni.Editor.Manager.Tests
                     "Far=1e6 なのに論理1e5mの対象がカリングされています。");
             }
             {
-                RadialCamera driver = CreateDriver(logicalFarClip: 1.0e4);
+                RadialCamera driver = CreateDriver(Logical("1e4"));
                 Plane[] planes = BuildCullingPlanes(driver);
                 Assert.That(
                     GeometryUtility.TestPlanesAABB(planes, target),
@@ -67,7 +70,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// far/near が極端だとカリング錐台の far 平面が float32 で退化することを記録します。
+        /// far/near が極端でも、退化する透視行列を作らず有限なfail-open行列へ切り替えることを記録します。
         /// </summary>
         /// <remarks>
         /// <para>
@@ -77,47 +80,60 @@ namespace Omni.Editor.Manager.Tests
         /// z成分が <c>-1 - (-1) = 0</c> となり法線が消えます。
         /// </para>
         /// <para>
-        /// つまり「Far を大きくすれば遠方が見える」は常に成り立ちますが、
-        /// 「Far を小さくすれば必ず落ちる」は far/near がおおよそ 1e7 以内のときだけです。
-        /// この非対称を知らずに Far を絞っても効かない、という調査の袋小路を避けるために
-        /// 期待値として固定しておきます。
+        /// そのため現在は、比が安全範囲を超えた時点で透視行列を作らず、有限な広域ボックスへ
+        /// fail-openします。古い実装のようにfar平面が偶発的に消えることへ依存してはいけません。
         /// </para>
         /// </remarks>
         [Test]
-        public void FarPlane_DegeneratesAtExtremeFarToNearRatio()
+        public void FarPlane_ExtremeFarToNearRatio_UsesFiniteFailOpenVolume()
         {
-            var farAway = new Bounds(new Vector3(0f, 0f, 1.0e20f), Vector3.one * 1.0e18f);
-            RadialCamera driver = CreateDriver(logicalFarClip: 1.0e12);
+            var insideFailOpenVolume = new Bounds(
+                RenderPosition("0", "0", "1e17"),
+                Vector3.one * RenderDistance("1e15"));
+            RadialCamera driver = CreateDriver(Logical("1e12"));
+            Camera camera = driver.GetComponent<Camera>();
 
+            Matrix4x4 cullingMatrix = RadialGlobalRenderSystem.BuildRadialCullingMatrix(
+                camera, driver, out float cullNear, out float cullFar, out bool failOpen);
+
+            Assert.That(failOpen, Is.True);
             Assert.That(
-                GeometryUtility.TestPlanesAABB(BuildCullingPlanes(driver), farAway),
+                RadialGlobalRenderSystem.IsCullingPerspectiveRatioSafe(cullNear, cullFar),
+                Is.False);
+            AssertFinite(cullingMatrix);
+            Assert.That(
+                GeometryUtility.TestPlanesAABB(
+                    GeometryUtility.CalculateFrustumPlanes(cullingMatrix), insideFailOpenVolume),
                 Is.True,
-                "far/near が極端なのに far 平面が機能しています。前提が変わったのでコメントを更新してください。");
+                "極端なfar/near比では、退化した透視行列ではなく有限な広域fail-openボリュームを使います。");
         }
 
         [Test]
         public void TryGetRadialFarRequirement_MatchesMappedLogicalFar()
         {
-            RadialCamera driver = CreateDriver(logicalFarClip: 1.0e30);
+            RadialCamera driver = CreateDriver(Logical("1e30"));
             RadialSettings settings = RadialSettings.FromDriver(driver);
 
-            Assert.That(settings.TryMapDistance(settings.LogicalFarClip, out double mappedFar), Is.True);
+            Assert.That(
+                settings.TryMapDistance(
+                    settings.LogicalFarClip,out float mappedFar),
+                Is.True);
             Assert.That(
                 RadialGlobalRenderSystem.TryGetRadialFarRequirement(driver, out float neededFar),
                 Is.True);
 
             // 要求値は「論理 Far を写した描画距離」以上でなければ、設定した Far まで届きません。
-            Assert.That((double)neededFar, Is.GreaterThanOrEqualTo(mappedFar));
+            Assert.That(neededFar, Is.GreaterThanOrEqualTo(mappedFar));
 
             // S=10 / R=10 / M=1 なら 10 + 10*log2(1e29) ≈ 973。深度が壊れる桁ではありません。
-            Assert.That((double)neededFar, Is.LessThan(2000.0));
+            Assert.That(neededFar, Is.LessThan(2000.0f));
         }
 
         [Test]
         public void TryGetRadialFarRequirement_GrowsWithLogicalFar()
         {
-            RadialCamera near = CreateDriver(logicalFarClip: 1.0e12);
-            RadialCamera far = CreateDriver(logicalFarClip: 1.0e30);
+            RadialCamera near = CreateDriver(Logical("1e12"));
+            RadialCamera far = CreateDriver(Logical("1e30"));
 
             Assert.That(RadialGlobalRenderSystem.TryGetRadialFarRequirement(near, out float nearNeeded), Is.True);
             Assert.That(RadialGlobalRenderSystem.TryGetRadialFarRequirement(far, out float farNeeded), Is.True);
@@ -128,7 +144,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void TryGetRadialFarRequirement_DisabledDriver_ReturnsFalse()
         {
-            RadialCamera driver = CreateDriver(logicalFarClip: 1.0e30);
+            RadialCamera driver = CreateDriver(Logical("1e30"));
             driver.enabled = false;
 
             Assert.That(
@@ -140,8 +156,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CameraScopedRadialTransform_UsesWarpSourceDriverWhenSceneViewDiffers()
         {
-            RadialCamera driver=this.CreateDriver(logicalFarClip:1.0e30);
-            driver.transform.position=new Vector3(100f,0f,0f);
+            RadialCamera driver=this.CreateDriver(Logical("1e30"));
+            driver.transform.position=RenderPosition("100","0","0");
 
             GameObject sceneCameraObject=new GameObject("Scene View Camera");
             this.m_CreatedObjects.Add(sceneCameraObject);
@@ -150,7 +166,7 @@ namespace Omni.Editor.Manager.Tests
 
             GameObject target=new GameObject("Radial Target");
             this.m_CreatedObjects.Add(target);
-            target.transform.position=new Vector3(125f,0f,0f);
+            target.transform.position=RenderPosition("125","0","0");
 
             Assert.That(
                 RadialGlobalRenderSystem.TryCreateCameraScopedRadialTransform(
@@ -159,20 +175,24 @@ namespace Omni.Editor.Manager.Tests
                     out RadialTransform radialTransform),
                 Is.True);
 
-            double positionScale=System.Math.Pow(2.0,radialTransform.RelativePositionExponent);
-            double relativeX=radialTransform.RelativePositionMantissa.x*positionScale;
-            Assert.That(relativeX,Is.EqualTo(25.0).Within(1.0e-4));
+            float positionScale=Mathf.Pow(
+                2.0f,radialTransform.RelativePositionExponent);
+            float relativeX=
+                radialTransform.RelativePositionMantissa.x*positionScale;
+            Assert.That(
+                relativeX,
+                Is.EqualTo(RenderDistance("25")).Within(1.0e-4f));
         }
 
         [Test]
         public void TryBuildSafeSortBounds_HugeRenderer_ReturnsFiniteCameraCenteredBounds()
         {
-            RadialCamera driver=this.CreateDriver(logicalFarClip:1.0e30);
+            RadialCamera driver=this.CreateDriver(Logical("1e30"));
             GameObject target=GameObject.CreatePrimitive(PrimitiveType.Sphere);
             target.name="Huge Yellow Sphere";
             this.m_CreatedObjects.Add(target);
-            target.transform.position = new Vector3(0f,0f,9.5073795e29f);
-            target.transform.localScale = Vector3.one*6.338253e29f;
+            target.transform.position = RenderPosition("0","0","9.5073795e29");
+            target.transform.localScale = Vector3.one*RenderDistance("6.338253e29");
 
             Assert.That(
                 RadialTransform.TryCreate(driver.transform,target.transform,out RadialTransform radialTransform),
@@ -191,8 +211,8 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(float.IsFinite(safeBounds.extents.z),Is.True);
             Assert.That(safeBounds.extents.sqrMagnitude,Is.LessThan(float.MaxValue));
 
-            target.transform.position = new Vector3(0f,0f,100f);
-            target.transform.localScale = Vector3.one*10f;
+            target.transform.position = RenderPosition("0","0","100");
+            target.transform.localScale = Vector3.one*RenderDistance("10");
             Assert.That(
                 RadialTransform.TryCreate(driver.transform,target.transform,out radialTransform),
                 Is.True);
@@ -206,7 +226,7 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void SafeSortMode_RestoresCameraSettings()
         {
-            RadialCamera driver=this.CreateDriver(logicalFarClip:1.0e30);
+            RadialCamera driver=this.CreateDriver(Logical("1e30"));
             Camera camera=driver.GetComponent<Camera>();
             camera.opaqueSortMode=OpaqueSortMode.FrontToBack;
             camera.transparencySortMode=TransparencySortMode.Perspective;
@@ -244,10 +264,12 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void LogicalFarClip_AtLogicalScalarMaxValueScale_CullingMatrixStaysFinite()
         {
-            double extremeFar = Omni.Core.LogicalScalar.MaxValue.ToDouble();
-            Assert.That(extremeFar, Is.GreaterThan(3.4e38), "前提が変わりました。テストの意図を見直してください。");
+            Assert.That(
+                LogicalScalar.MaxValue.TryToFloat(out _),
+                Is.False,
+                "前提が変わりました。テストの意図を見直してください。");
 
-            RadialCamera driver = CreateDriver(logicalFarClip: extremeFar);
+            RadialCamera driver = CreateDriver(LogicalScalar.MaxValue);
             Matrix4x4 cullingMatrix = BuildCullingMatrix(driver);
 
             for (int row = 0; row < 4; row++)
@@ -283,10 +305,10 @@ namespace Omni.Editor.Manager.Tests
         {
             Camera camera = driver.GetComponent<Camera>();
             return RadialGlobalRenderSystem.BuildRadialCullingMatrix(
-                camera, driver, out double _, out double _, out bool _);
+                camera, driver, out float _, out float _, out bool _);
         }
 
-        private RadialCamera CreateDriver(double logicalFarClip)
+        private RadialCamera CreateDriver(LogicalScalar logicalFarClip)
         {
             var gameObject = new GameObject("RadialFarClipTests Driver");
             m_CreatedObjects.Add(gameObject);
@@ -303,12 +325,51 @@ namespace Omni.Editor.Manager.Tests
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
             driver.mode = RadialMode.ThresholdLinearLog;
             driver.autoRadialScale = true;
-            driver.linearRadius = (float)LinearRadius;
+            driver.linearRadius = LinearRadius;
 
             // M=1 にしておくと、論理距離と描画距離の関係がカーブだけで決まって読みやすくなります。
-            driver.nearClip = camera.nearClipPlane;
+            driver.nearClip = Logical("0.3");
             driver.farClip = logicalFarClip;
             return driver;
+        }
+
+        private static LogicalScalar Logical(string text)
+        {
+            Assert.That(
+                LogicalScalar.TryParse(text,out LogicalScalar value),
+                Is.True);
+            return value;
+        }
+
+        /// <summary>Logical計算後の空間値をUnity描画空間のfloatへ変換します。</summary>
+        private static float RenderDistance(string text)
+        {
+            LogicalScalar logicalDistance = Logical(text);
+            Assert.That(logicalDistance.TryToFloat(out float renderDistance), Is.True);
+            return renderDistance;
+        }
+
+        /// <summary>Logical入力からUnity描画空間の位置を構築します。</summary>
+        private static Vector3 RenderPosition(string x, string y, string z)
+        {
+            return new Vector3(
+                RenderDistance(x),
+                RenderDistance(y),
+                RenderDistance(z));
+        }
+
+        /// <summary>カリング行列がNaN/Infinityを含まないことを確認します。</summary>
+        private static void AssertFinite(Matrix4x4 matrix)
+        {
+            for (int row = 0; row < 4; row++)
+            {
+                for (int column = 0; column < 4; column++)
+                {
+                    float value = matrix[row, column];
+                    Assert.That(float.IsNaN(value), Is.False, $"[{row}, {column}] がNaNです。");
+                    Assert.That(float.IsInfinity(value), Is.False, $"[{row}, {column}] がInfinityです。");
+                }
+            }
         }
     }
 }

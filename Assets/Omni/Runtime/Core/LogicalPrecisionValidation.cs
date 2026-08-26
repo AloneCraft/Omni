@@ -17,7 +17,7 @@ namespace Omni.Core
     }
 
     /// <summary>
-    /// Scale 固定小数点の構成（総ビット数・小数点位置）が成立するかを判定します。
+    /// Logical固定小数点の構成（総ビット数・小数点位置）が成立するかを判定します。
     /// Project Settings の UI と、構成を変えたときの回帰テストの双方から使います。
     /// </summary>
     public static class LogicalPrecisionValidation
@@ -37,14 +37,15 @@ namespace Omni.Core
         /// </summary>
         public const int RecommendedMinimumIntegerBits = 16;
 
-        /// <summary>
-        /// 構成を検証します。
-        /// </summary>
-        /// <param name="totalBits">符号を含む総ビット数。</param>
-        /// <param name="fractionalBits">位置・スケール用スカラーの小数部ビット数。</param>
-        /// <param name="message">利用者へ見せる説明。問題が無ければ構成の要約。</param>
-        /// <returns>問題の重さ。</returns>
-        public static LogicalPrecisionSeverity Validate(int totalBits, int fractionalBits, out string message)
+        /// <summary>現在コンパイル済みのLogicalScalarで表現できる最小の正値です。</summary>
+        public static LogicalScalar CurrentResolution =>
+            new LogicalScalar(LogicalIntRaw.One);
+
+        /// <summary>構成を検証します。</summary>
+        public static LogicalPrecisionSeverity Validate(
+            int totalBits,
+            int fractionalBits,
+            out string message)
         {
             if (!IsSupportedTotalBits(totalBits))
             {
@@ -63,7 +64,6 @@ namespace Omni.Core
             }
 
             // Newton-Raphson の逆数・逆平方根は定数 2.0 / 1.5 / 0.5 を必要とする。
-            // 2.0 = 2^(F+1) が符号ビットに達すると作れず、0.5 = 2^(F-1) は F=0 で消える。
             if (fractionalBits > totalBits - 3)
             {
                 message = OmniL10n.Tr(
@@ -83,14 +83,13 @@ namespace Omni.Core
             }
 
             int integerBits = totalBits - 1 - fractionalBits;
-
             if (integerBits < RecommendedMinimumIntegerBits)
             {
                 message = OmniL10n.Tr(
                     "With {0} integer bits, the representable coordinate range is only ±{1}. Coordinates " +
                     "beyond this cannot be stored, and migrating existing scenes will also fail to convert. " +
                     "Use {2} or fewer fractional bits.",
-                    integerBits, FormatMetres(MaxMagnitude(totalBits, fractionalBits)),
+                    integerBits, FormatMaxMagnitudeMetres(totalBits, fractionalBits),
                     totalBits - 1 - RecommendedMinimumIntegerBits);
                 return LogicalPrecisionSeverity.Warning;
             }
@@ -100,15 +99,15 @@ namespace Omni.Core
                 message = OmniL10n.Tr(
                     "With {0} fractional bits, the resolution is only {1}. Quantization of render positions " +
                     "may become visible.",
-                    fractionalBits, FormatMetres(Resolution(fractionalBits)));
+                    fractionalBits, FormatResolutionMetres(fractionalBits));
                 return LogicalPrecisionSeverity.Warning;
             }
 
             message = OmniL10n.Tr(
                 "Range ±{0} / Resolution {1} / Rotation resolution ≈ {2} rad",
-                FormatMetres(MaxMagnitude(totalBits, fractionalBits)),
-                FormatMetres(Resolution(fractionalBits)),
-                Resolution(totalBits - 2).ToString("G3", System.Globalization.CultureInfo.InvariantCulture));
+                FormatMaxMagnitudeMetres(totalBits, fractionalBits),
+                FormatResolutionMetres(fractionalBits),
+                Resolution(totalBits - 2).ToScientificString(3));
             return LogicalPrecisionSeverity.Valid;
         }
 
@@ -118,94 +117,92 @@ namespace Omni.Core
             return Array.IndexOf(SupportedTotalBits, totalBits) >= 0;
         }
 
-        /// <summary>表現できる絶対値の上限の概算（2^(totalBits-1-fractionalBits)）です。</summary>
-        public static double MaxMagnitude(int totalBits, int fractionalBits)
+        /// <summary>表現できる絶対値の上限2^(totalBits-1-fractionalBits)です。</summary>
+        public static DecimalMagnitude MaxMagnitude(int totalBits, int fractionalBits)
         {
-            return PowerOfTwo(totalBits - 1 - fractionalBits);
+            long exponent = (long)totalBits - 1L - fractionalBits;
+            if (exponent < int.MinValue || exponent > int.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(totalBits));
+            }
+
+            return DecimalMagnitude.FromPowerOfTwo((int)exponent);
         }
 
-        /// <summary>分解能（2^-fractionalBits）です。</summary>
-        public static double Resolution(int fractionalBits)
+        /// <summary>指定した小数部bit数の分解能2^-fractionalBitsです。</summary>
+        public static DecimalMagnitude Resolution(int fractionalBits)
         {
-            return PowerOfTwo(-fractionalBits);
+            long exponent = -(long)fractionalBits;
+            if (exponent < int.MinValue || exponent > int.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(fractionalBits));
+            }
+
+            return DecimalMagnitude.FromPowerOfTwo((int)exponent);
+        }
+
+        /// <summary>表現範囲をdoubleへ落とさず、4桁の科学表記で返します。</summary>
+        public static string FormatMaxMagnitudeMetres(int totalBits, int fractionalBits)
+        {
+            return FormatMetres(MaxMagnitude(totalBits, fractionalBits));
+        }
+
+        /// <summary>分解能をdoubleへ落とさず、4桁の科学表記で返します。</summary>
+        public static string FormatResolutionMetres(int fractionalBits)
+        {
+            return FormatMetres(Resolution(fractionalBits));
         }
 
         /// <summary>
-        /// doubleの指数範囲を超えるビット数でも表示できるよう、
-        /// 範囲外は無限大ではなく 10 のべき乗表記の文字列にします。
+        /// 正のLogical値が厳密な2の冪なら、その2進指数を返します。
         /// </summary>
-        private static string FormatMetres(double value)
+        public static bool TryGetPowerOfTwoExponent(
+            in LogicalScalar value,
+            out int binaryExponent)
         {
-            if (double.IsInfinity(value) || value == 0.0)
-            {
-                return OmniL10n.Tr("Out of display range");
-            }
-
-            return $"{value:G4} m";
-        }
-
-        /// <summary>
-        /// <see cref="LogicalPrecisionRequirement"/>（Project Settings のbit⇔距離相互入力）
-        /// からも使うため internal にしてあります。
-        /// </summary>
-        internal static double PowerOfTwo(int exponent)
-        {
-            // doubleの正規化数の指数範囲を外れる構成（総ビット数1024超など）は
-            // 現状のドロップダウンでは選べないが、念のため飽和させる。
-            if (exponent > 1023)
-            {
-                return double.PositiveInfinity;
-            }
-
-            if (exponent < -1022)
-            {
-                return 0.0;
-            }
-
-            long bits = ((long)(exponent + 1023)) << 52;
-            return BitConverter.Int64BitsToDouble(bits);
-        }
-
-        /// <summary>
-        /// <paramref name="value"/>が正の有限な2の冪（正規化数）であれば、
-        /// その厳密なlog2をout引数へ返します。<see cref="PowerOfTwo"/>の逆変換です。
-        /// </summary>
-        /// <remarks>
-        /// <c>Math.Log(value,2)</c>や<c>Math.Log(value)*(1/Math.Log(2))</c>は超越関数の
-        /// 近似なので、べき乗ちょうどの入力でも1ビットずれることがあります
-        /// （<see cref="LogicalPrecisionRequirement"/>が同じ理由でIEEE754の指数部から
-        /// 直接求めているのと同じ問題です）。仮数部がすべて0（＝厳密に2の冪）のときだけ
-        /// IEEE754の指数部からビット単位で厳密な整数を返し、それ以外はfalseを返して
-        /// 呼び出し側に近似計算へフォールバックさせます。
-        /// <c>RadialCamera</c>・<c>RadialSettings</c>（同一Runtimeアセンブリ）に加え、
-        /// <c>OmniEditorSettings</c>（Editorアセンブリ、Near Clip設定の2の冪警告）からも
-        /// 呼ぶため、RuntimeとEditorの間に<c>InternalsVisibleTo</c>が無いことを踏まえて
-        /// publicにしています。
-        /// </remarks>
-        public static bool TryGetExactLog2(double value, out double exactLog2)
-        {
-            exactLog2 = 0.0;
-            if (!(value > 0.0) || double.IsNaN(value) || double.IsInfinity(value))
+            binaryExponent = 0;
+            if (value <= LogicalScalar.Zero)
             {
                 return false;
             }
 
-            long bits = BitConverter.DoubleToInt64Bits(value);
-            if ((bits & 0xFFFFFFFFFFFFFL) != 0L)
+            ulong[] limbs = value.Raw.ToLimbArray();
+            int setBitPosition = -1;
+            for (int limbIndex = 0; limbIndex < limbs.Length; limbIndex++)
             {
-                // 仮数部が0でない＝厳密な2の冪ではない。近似計算へ委ねる。
+                ulong limb = limbs[limbIndex];
+                if (limb == 0UL)
+                {
+                    continue;
+                }
+
+                if (setBitPosition >= 0 || (limb & (limb - 1UL)) != 0UL)
+                {
+                    return false;
+                }
+
+                int bitInLimb = 0;
+                while ((limb & 1UL) == 0UL)
+                {
+                    limb >>= 1;
+                    bitInLimb++;
+                }
+
+                setBitPosition = (limbIndex * 64) + bitInLimb;
+            }
+
+            if (setBitPosition < 0)
+            {
                 return false;
             }
 
-            int biasedExponent = (int)((bits >> 52) & 0x7FFL);
-            if (biasedExponent == 0)
-            {
-                // 非正規化数。ここでは厳密な2の冪として扱わない。
-                return false;
-            }
-
-            exactLog2 = biasedExponent - 1023;
+            binaryExponent = setBitPosition - LogicalScalar.FractionalBits;
             return true;
+        }
+
+        private static string FormatMetres(DecimalMagnitude value)
+        {
+            return value.ToScientificString(4) + " m";
         }
     }
 }

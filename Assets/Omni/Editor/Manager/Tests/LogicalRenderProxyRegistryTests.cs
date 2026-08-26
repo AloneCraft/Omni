@@ -13,6 +13,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class LogicalRenderProxyRegistryTests
     {
         private readonly List<GameObject> m_CreatedObjects=new();
+        private readonly List<Material> m_CreatedMaterials=new();
 
         [TearDown]
         public void TearDown()
@@ -29,6 +30,15 @@ namespace Omni.Editor.Manager.Tests
             }
 
             this.m_CreatedObjects.Clear();
+            for(int i=this.m_CreatedMaterials.Count-1;i>=0;i--)
+            {
+                if(this.m_CreatedMaterials[i]!=null)
+                {
+                    Object.DestroyImmediate(this.m_CreatedMaterials[i]);
+                }
+            }
+
+            this.m_CreatedMaterials.Clear();
         }
 
         [Test]
@@ -298,7 +308,19 @@ namespace Omni.Editor.Manager.Tests
             this.m_CreatedObjects.Add(target);
             target.transform.position=position;
             target.transform.localScale=new Vector3(scale,scale,scale);
-            return target.GetComponent<MeshRenderer>();
+            MeshRenderer renderer=target.GetComponent<MeshRenderer>();
+            Shader shader=Shader.Find("Omni/RadialGlobalLit");
+            Assert.That(shader,Is.Not.Null,"Radial対応Shaderが見つかりません。");
+            var material=new Material(shader)
+            {
+                name="LogicalRenderProxyRegistryTests Radial Material",
+            };
+            Assert.That(
+                material.HasProperty("_RadialGlobal_UseRadialTransform"),Is.True,
+                "有限ProxyのBounds上書きはRadialTransform対応Materialだけに適用されます。");
+            this.m_CreatedMaterials.Add(material);
+            renderer.sharedMaterial=material;
+            return renderer;
         }
 
         private Camera CreateCamera(string name,Vector3 position)

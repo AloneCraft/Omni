@@ -1,8 +1,8 @@
 using NUnit.Framework;
+using Omni.Core;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewLogical;
 using Omni.Localization;
-using Unity.Mathematics;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -186,14 +186,14 @@ namespace Omni.Editor.Manager.Tests
             {
                 //一致していれば破れないことのテスト
                 OmniInvariantResult result = OmniInvariantMonitor.EvaluatePivotMirrorValues(
-                    new double3(1234.5, -67.0, 890.0), new Vector3(1234.5f, -67.0f, 890.0f));
+                    Position("1234.5", "-67", "890"), new Vector3(1234.5f, -67.0f, 890.0f));
 
                 Assert.That(result.Ok, Is.True);
             }
             {
                 //ズレていれば破れとして検出することのテスト
                 OmniInvariantResult result = OmniInvariantMonitor.EvaluatePivotMirrorValues(
-                    new double3(1.0e6, 0.0, 0.0), Vector3.zero);
+                    Position("1e6", "0", "0"), Vector3.zero);
 
                 Assert.That(result.Ok, Is.False);
                 Assert.That(result.Detail, Does.Contain("off by"));
@@ -204,7 +204,7 @@ namespace Omni.Editor.Manager.Tests
                 //Unity純正との綱引きが起きている状態そのもので、Pan入力が永久に失われる
                 //不具合（9cb90ba）はまさにその状態だった
                 OmniInvariantResult result = OmniInvariantMonitor.EvaluatePivotMirrorValues(
-                    double3.zero, new Vector3(5.0f, 0.0f, 0.0f));
+                    LogicalPosition3.Zero, new Vector3(5.0f, 0.0f, 0.0f));
 
                 Assert.That(result.Ok, Is.False);
             }
@@ -213,7 +213,7 @@ namespace Omni.Editor.Manager.Tests
                 //1e11mではfloatの刻み幅が約1.2e4mあるため、固定1mの許容では
                 //「書き込みは忠実なのに破れとして報告される」ことになる（Phase EのI7）
                 OmniInvariantResult result = OmniInvariantMonitor.EvaluatePivotMirrorValues(
-                    new double3(1.0e11, 0.0, 0.0), new Vector3((float)1.0e11, 0.0f, 0.0f));
+                    Position("1e11", "0", "0"), new Vector3(1.0e11f, 0.0f, 0.0f));
 
                 Assert.That(result.Ok, Is.True);
             }
@@ -221,8 +221,8 @@ namespace Omni.Editor.Manager.Tests
                 //同じ大きさでも、floatの刻み幅を大きく超えるズレは検出することのテスト。
                 //許容を緩めた結果として検出力が失われていないことの確認
                 OmniInvariantResult result = OmniInvariantMonitor.EvaluatePivotMirrorValues(
-                    new double3(1.0e11, 0.0, 0.0),
-                    new Vector3((float)(1.0e11 + 1.0e6), 0.0f, 0.0f));
+                    Position("1e11", "0", "0"),
+                    new Vector3(1.00001e11f, 0.0f, 0.0f));
 
                 Assert.That(result.Ok, Is.False);
             }
@@ -234,14 +234,14 @@ namespace Omni.Editor.Manager.Tests
             {
                 //上限内なら破れないことのテスト
                 OmniInvariantResult result =
-                    OmniInvariantMonitor.EvaluateCameraDistanceValue(1000.0f, 250000.0);
+                    OmniInvariantMonitor.EvaluateCameraDistanceValue(1000.0f, 250000.0f);
 
                 Assert.That(result.Ok, Is.True);
             }
             {
                 //実機で観測した規模（9.9e8）は破れとして検出することのテスト
                 OmniInvariantResult result =
-                    OmniInvariantMonitor.EvaluateCameraDistanceValue(9.9e8f, 250000.0);
+                    OmniInvariantMonitor.EvaluateCameraDistanceValue(9.9e8f, 250000.0f);
 
                 Assert.That(result.Ok, Is.False);
                 Assert.That(result.Detail, Does.Contain("exceeds the limit"));
@@ -249,7 +249,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //非有限も破れとして検出することのテスト
                 OmniInvariantResult result =
-                    OmniInvariantMonitor.EvaluateCameraDistanceValue(float.NaN, 250000.0);
+                    OmniInvariantMonitor.EvaluateCameraDistanceValue(float.NaN, 250000.0f);
 
                 Assert.That(result.Ok, Is.False);
             }
@@ -261,7 +261,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //入力が無く、位置も回転も動いていなければ破れないことのテスト
                 OmniInvariantResult result =
-                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(0.0f, 0.0);
+                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(0.0f, Scalar("0"));
 
                 Assert.That(result.Ok, Is.True);
             }
@@ -270,7 +270,7 @@ namespace Omni.Editor.Manager.Tests
                 //実機で観測された「1.2e7m規模でfloatのulpが約1mになり、回転しただけで
                 //正本が押し出される」不具合の直接の検出条件。
                 OmniInvariantResult result =
-                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(0.0f, 1.0);
+                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(0.0f, Scalar("1"));
 
                 Assert.That(result.Ok, Is.False);
                 Assert.That(result.Detail, Does.Contain("with no input"));
@@ -278,14 +278,14 @@ namespace Omni.Editor.Manager.Tests
             {
                 //入力が無いのに回転が変わったら破れとして検出することのテスト
                 OmniInvariantResult result =
-                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(1.0f, 0.0);
+                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(1.0f, Scalar("0"));
 
                 Assert.That(result.Ok, Is.False);
             }
             {
-                //非有限も破れとして検出することのテスト
+                //距離が負なら破れとして検出することのテスト
                 OmniInvariantResult result =
-                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(0.0f, double.NaN);
+                    OmniInvariantMonitor.EvaluateInputlessStabilityValues(0.0f, Scalar("-1"));
 
                 Assert.That(result.Ok, Is.False);
             }
@@ -297,7 +297,8 @@ namespace Omni.Editor.Manager.Tests
             {
                 //旋回半径に対して妥当な移動量は破れないことのテスト（180度反転でも2倍）
                 OmniInvariantResult result =
-                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(2000.0, 1000.0, 1000.0);
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
+                        Scalar("2000"), Scalar("1000"), Scalar("1000"));
 
                 Assert.That(result.Ok, Is.True);
             }
@@ -306,7 +307,7 @@ namespace Omni.Editor.Manager.Tests
                 //実機の報告値（安全域250,000mからの原点ピン留め）に相当する。
                 OmniInvariantResult result =
                     OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
-                        250000.0, 1000.0, 1000.0);
+                        Scalar("250000"), Scalar("1000"), Scalar("1000"));
 
                 Assert.That(result.Ok, Is.False);
                 Assert.That(result.Detail, Does.Contain("in one frame"));
@@ -315,9 +316,11 @@ namespace Omni.Editor.Manager.Tests
                 //判定がスケールに依らないことのテスト。半径を1000倍すれば
                 //同じ比の移動量は同じく許容されなければならない。
                 OmniInvariantResult small =
-                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(2.0, 1.0, 1.0);
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
+                        Scalar("2"), Scalar("1"), Scalar("1"));
                 OmniInvariantResult large =
-                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(2.0e6, 1.0e6, 1.0e6);
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
+                        Scalar("2e6"), Scalar("1e6"), Scalar("1e6"));
 
                 Assert.That(small.Ok, Is.True);
                 Assert.That(large.Ok, Is.True);
@@ -325,7 +328,8 @@ namespace Omni.Editor.Manager.Tests
             {
                 //旋回半径が0でも下限で守られ、微小な移動で誤検出しないことのテスト
                 OmniInvariantResult result =
-                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(0.5, 0.0, 0.0);
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
+                        Scalar("0.5"), Scalar("0"), Scalar("0"));
 
                 Assert.That(result.Ok, Is.True);
             }
@@ -383,6 +387,21 @@ namespace Omni.Editor.Manager.Tests
                     name, Is.Not.EqualTo(id.ToString()),
                     $"{id}に日本語の表示名が割り当てられていません。");
             }
+        }
+
+        private static LogicalScalar Scalar(string text)
+        {
+            Assert.That(
+                LogicalScalar.TryParse(text, out LogicalScalar value),
+                Is.True,
+                text);
+            return value;
+        }
+
+        private static LogicalPosition3 Position(string x, string y, string z)
+        {
+            return new LogicalPosition3(
+                new LogicalVector3(Scalar(x), Scalar(y), Scalar(z)));
         }
     }
 }

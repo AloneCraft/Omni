@@ -1,119 +1,65 @@
-// ShaderGraph 経路の入口です。OmniShaderGraphInjector が、複製した .shadergraph へ
-// このファイルを指す Custom Function ノード（File モード、関数名 "RadialWarpToObject"）と
-// _RadialGlobal_* プロパティ 6 個を差し込みます。
-//
-// RadialWarpToObject_float/_half の NearClip 引数は、PureLogモード削除後は本体で一切
-// 使いません（関数の中身自体、位置を変えないダミー実装のため元から不使用）。それでも
-// シグネチャからは削除できません。既に注入済みの .shadergraph アセットは、この関数の
-// 旧シグネチャ（8スロット）がノードのポート定義としてJSONへ焼き込まれており、
-// OmniShaderGraphInjectorは「注入済みなら再注入しない」ため、Regenerate Allを実行しても
-// 更新されません。シグネチャを変えると、既存の全アセットでポート数不一致のコンパイル
-// エラーになります（実際に発生した既知の事故）。将来的に一括で直すなら、注入済み
-// アセット全件を「未注入」に戻してから再注入する移行処理が別途必要です。
-//
-// ── なぜ「頂点を動かす」のをやめたか ────────────────────────────────
-// ここではオブジェクト空間の頂点位置そのものを変更しません。RadialVertexHooks.hlsl が
-// positionWS / positionVS / positionCS をワープ後座標で統一し、PBR ライティングと表示位置を
-// 同じ空間で評価します。手書き .shader 経路とも同じ契約ですが、ShaderGraph の
-// TransformWorldToHClip は positionWS が既にワープ済みなので素通しにします。
-//
-// ── include 位置が正しいことの根拠 ──────────────────────────────────
-// Custom Function（File モード）の include は URP の ShaderPass.template の
-// $splice(GraphIncludes) へ出ます。テンプレート上の順序は
-//     $splice(PreGraphIncludes)   ← ここに Core.hlsl（ガードが立つ）
-//     $splice(GraphProperties)    ← ここに _RadialGlobal_* が宣言される
-//     $splice(GraphIncludes)      ← ★このファイル
-//     $splice(PostGraphIncludes)  ← ここに Varyings.hlsl（乗っ取り対象を呼ぶ）
-// なので「Core.hlsl の後・プロパティ宣言の後・呼び出しの前」という要件を満たします。
+// ShaderGraph 経路の入口です。Blackboardが宣言した新Radial packetを使い、
+// RadialVertexHooksと同じcamera-relative投影へ接続します。
 #ifndef SCALESPACE_RADIAL_WARP_NODE_INCLUDED
 #define SCALESPACE_RADIAL_WARP_NODE_INCLUDED
 
-#include "Assets/Omni/Runtime/Sharders/RadialWarp.hlsl"
-
-// ShadowCaster / Meta はカメラ相対ワープを適用してはいけないパスです。
-// ShaderGraph は Custom Function の include を全パスへ一律に吐くため、
-// 生成側では位置を選べません。ここで自分から降ります。
-#if defined(SHADERPASS) && (SHADERPASS == SHADERPASS_SHADOWCASTER || SHADERPASS == SHADERPASS_META)
-    #define SCALESPACE_RADIAL_SKIP_WARP 1
+// ShadowCaster / Meta は非warpです。Graph include は全passへ出るため先に止めます。
+#if defined(SHADERPASS) && \
+    (SHADERPASS == SHADERPASS_SHADOWCASTER || SHADERPASS == SHADERPASS_META)
     #define OMNI_RADIAL_HOOKS_DISABLED
-#else
-    #define SCALESPACE_RADIAL_SKIP_WARP 0
 #endif
 
-// ── ノード関数 ──────────────────────────────────────────────────────
-// VertexDescription.Position へ繋がりますが、<b>位置は変えません</b>。
-// 入力は AbsoluteWorld 空間の Position なので、オブジェクト空間へ戻すだけです
-// （そのまま返すと世界座標が物体座標として解釈され、形が壊れます）。
-// パラメータは互換のために残しています（グラフ側の配線とプロパティ宣言を維持するため。
-// プロパティが「未使用」になると ShaderGraph が宣言を落とし、下の乗っ取りが参照できなくなります）。
-void RadialWarpToObject_float(
-    float3 PositionWS, float3 CamPos, float S, float Mode, float NearClip, float LinearR,
-    float Log2ViewScale, out float3 Out)
+// ShaderGraph は同名Blackboard propertyをUnityPerMaterialへ宣言済みです。
+// RadialInjectの専用CBUFFERを作らず、その宣言を直接使います。
+#define SCALESPACE_RADIAL_SHADERGRAPH_PROPERTIES 1
+#include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+
+// VertexDescription.Position用の互換Custom Functionです。実際のRadial変換は
+// RadialVertexHooksがpositionWS/VS/CSを一括で作るため、Object空間の頂点をそのまま保持します。
+// Absolute World floatを経由してOSへ戻すと巨大Logical座標で頂点精度が壊れるため、座標変換はしません。
+// 11スロットはBlackboard propertyの宣言を維持するために残します。
+void RadialKeepObjectPosition_float(
+    float3 PositionOS,
+    float3 EyeRelative,
+    float EyeRelativeExponent,
+    float S,
+    float Mode,
+    float LinearR,
+    float Log2ViewScale,
+    float3 ViewRow0,
+    float3 ViewRow1,
+    float3 ViewRow2,
+    out float3 Out)
 {
-    Out = TransformWorldToObject(PositionWS);
+    float keepProperties =
+        EyeRelative.x + EyeRelativeExponent + S + Mode + LinearR +
+        Log2ViewScale + ViewRow0.x + ViewRow1.y + ViewRow2.z;
+    Out = PositionOS + keepProperties * 0.0f;
 }
 
-void RadialWarpToObject_half(
-    half3 PositionWS, half3 CamPos, half S, half Mode, half NearClip, half LinearR,
-    half Log2ViewScale, out half3 Out)
+void RadialKeepObjectPosition_half(
+    half3 PositionOS,
+    half3 EyeRelative,
+    half EyeRelativeExponent,
+    half S,
+    half Mode,
+    half LinearR,
+    half Log2ViewScale,
+    half3 ViewRow0,
+    half3 ViewRow1,
+    half3 ViewRow2,
+    out half3 Out)
 {
-    Out = (half3)TransformWorldToObject((float3)PositionWS);
+    half keepProperties =
+        EyeRelative.x + EyeRelativeExponent + S + Mode + LinearR +
+        Log2ViewScale + ViewRow0.x + ViewRow1.y + ViewRow2.z;
+    Out = PositionOS +
+        keepProperties * (half)0.0;
 }
-
-// ── 手書きグラフ用（world → world）────────────────────────────────
-// 「地形の起伏だけ別途ワープしたい」のような独自用途向けに残してあります。
-// 自動注入では使いません。これを使うグラフでは、下の乗っ取りと合わせて
-// 二重にワープしないよう気をつけてください。
-// CamPosLoは受け取りません（手書きグラフ用の互換シグネチャを保つため）。
-// このエントリ経由では常にcamPosLo=0として呼ぶため、hi/lo分割によるOrigin遠方
-// カメラ向けの精度改善（RadialWarp.hlslのdoc参照）は適用されません。
-void RadialWarp_float(
-    float3 PositionWS, float3 CamPos, float S, float Mode, float LinearR,
-    float Log2ViewScale, out float3 Out)
-{
-#if SCALESPACE_RADIAL_SKIP_WARP
-    Out = PositionWS;
-#else
-    Out = RadialWarp(PositionWS, CamPos, float3(0, 0, 0), S, Mode, LinearR, Log2ViewScale);
-#endif
-}
-
-void RadialWarp_half(
-    half3 PositionWS, half3 CamPos, half S, half Mode, half LinearR,
-    half Log2ViewScale, out half3 Out)
-{
-#if SCALESPACE_RADIAL_SKIP_WARP
-    Out = PositionWS;
-#else
-    Out = (half3)RadialWarp((float3)PositionWS, (float3)CamPos, float3(0, 0, 0), (float)S, (float)Mode,
-        (float)LinearR, (float)Log2ViewScale);
-#endif
-}
-
-// ── 後方互換（旧名）──
-void RadialWarpVertex_float(
-    float3 worldPos, float3 camPos, float  S, float  mode,
-    float  linearR, float  log2ViewScale, out float3 warpedPos)
-{
-    RadialWarp_float(worldPos, camPos, S, mode, linearR, log2ViewScale, warpedPos);
-}
-
-// ── マクロ乗っ取り ──────────────────────────────────────────────────
-// ワープのパラメータは ShaderGraph が宣言した Blackboard プロパティから取ります。
-// 手書き経路のように RadialInject.hlsl で plain global を宣言してはいけません
-// （ShaderGraph 側が同名を UnityPerMaterial に宣言済みなので二重定義になります）。
-//
-// 既知の制約: _RadialGlobal_CameraPosLo（RadialWarp.hlsl参照）は OmniShaderGraphInjector が
-// Blackboard プロパティとして注入していないため、ここでは常に camPosLo=0 で呼びます。
-// 「基準カメラ」に別カメラを選ぶ等でワープ中心が Origin から離れたカメラになる場合の
-// 精度改善は、手書き/パッチ済みシェーダー経路（RadialInject.hlsl）にのみ適用されます。
-#define OMNI_RADIAL_WARP_WORLD(worldPos) \
-    RadialWarp((worldPos), _RadialGlobal_CameraPos.xyz, float3(0, 0, 0), _RadialGlobal_RadialScale, \
-        _RadialGlobal_Mode, _RadialGlobal_LinearRadius, \
-        _RadialGlobal_Log2ViewScale)
 
 #define OMNI_RADIAL_SHADERGRAPH_PATH 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
 #undef OMNI_RADIAL_SHADERGRAPH_PATH
+#undef SCALESPACE_RADIAL_SHADERGRAPH_PROPERTIES
 
 #endif // SCALESPACE_RADIAL_WARP_NODE_INCLUDED

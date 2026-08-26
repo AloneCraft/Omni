@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
+using Omni.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -51,9 +52,6 @@ namespace Omni.Editor.Manager.Tests
         private const float CameraNear = 0.3f;
         private const float CameraFar = 1000f;
         private const float LinearRadius = 10f;
-
-        /// <summary>境界判定に使う相対 epsilon です。float の丸めでは埋まらない幅を選びます。</summary>
-        private const double RelativeEpsilon = 1.0e-3;
 
         /// <summary>可視と判定する最小ピクセル数です。1 ピクセルの偶然を弾きます。</summary>
         private const int MinimumVisiblePixels = 4;
@@ -119,7 +117,7 @@ namespace Omni.Editor.Manager.Tests
         {
             RequireGraphicsDevice();
 
-            const double logicalNear = 0.5;
+            LogicalScalar logicalNear = Logical("0.5");
             RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
             RadialSettings settings = RadialSettings.FromDriver(driver);
             Camera camera = driver.GetComponent<Camera>();
@@ -128,7 +126,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //完全に手前（N の半分）は描画されない。
                 Assert.That(
-                    RenderVisiblePixels(camera, settings, direction, logicalNear * 0.5),
+                    RenderVisiblePixels(camera, settings, direction, Scale(logicalNear, "0.5")),
                     Is.LessThan(MinimumVisiblePixels),
                     "Near より手前の対象が描画されています");
             }
@@ -136,7 +134,7 @@ namespace Omni.Editor.Manager.Tests
                 //N-eps も描画されない（恒等領域なので厳密）。
                 Assert.That(
                     RenderVisiblePixels(
-                        camera, settings, direction, logicalNear * (1.0 - RelativeEpsilon)),
+                        camera, settings, direction, BelowBoundary(logicalNear)),
                     Is.LessThan(MinimumVisiblePixels),
                     "N-eps の対象が描画されています");
             }
@@ -144,14 +142,14 @@ namespace Omni.Editor.Manager.Tests
                 //N+eps は描画される。
                 Assert.That(
                     RenderVisiblePixels(
-                        camera, settings, direction, logicalNear * (1.0 + RelativeEpsilon)),
+                        camera, settings, direction, AboveBoundary(logicalNear)),
                     Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
                     "N+eps の対象が描画されていません");
             }
             {
                 //完全に奥は当然描画される。
                 Assert.That(
-                    RenderVisiblePixels(camera, settings, direction, logicalNear * 4.0),
+                    RenderVisiblePixels(camera, settings, direction, Scale(logicalNear, "4")),
                     Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
                     "Near より奥の対象が描画されていません");
             }
@@ -169,7 +167,7 @@ namespace Omni.Editor.Manager.Tests
         {
             RequireGraphicsDevice();
 
-            const double logicalNear = 0.5;
+            LogicalScalar logicalNear = Logical("0.5");
             RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
             RadialSettings settings = RadialSettings.FromDriver(driver);
             Camera camera = driver.GetComponent<Camera>();
@@ -178,13 +176,13 @@ namespace Omni.Editor.Manager.Tests
             {
                 Assert.That(
                     RenderVisiblePixels(
-                        camera, settings, direction, logicalNear * (1.0 - RelativeEpsilon)),
+                        camera, settings, direction, BelowBoundary(logicalNear)),
                     Is.LessThan(MinimumVisiblePixels),
                     $"方向 {direction}: N-eps が描画されています（境界が画面位置に依存しています）");
 
                 Assert.That(
                     RenderVisiblePixels(
-                        camera, settings, direction, logicalNear * (1.0 + RelativeEpsilon)),
+                        camera, settings, direction, AboveBoundary(logicalNear)),
                     Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
                     $"方向 {direction}: N+eps が描画されていません（四隅の過剰クリップ）");
             }
@@ -200,12 +198,12 @@ namespace Omni.Editor.Manager.Tests
         /// 小さいため、本来残るべき四隅のジオメトリが切られます。このテストはその実装で失敗します。
         /// </remarks>
         [Test]
-        public void NoCornerOverClipOutsideTheExactRegime()
+        public void ConservativeNear_DoesNotOverClipCorners()
         {
             RequireGraphicsDevice();
 
-            const double logicalNear = 0.5;
-            foreach (RadialCamera driver in CreateNonExactDrivers(logicalNear))
+            LogicalScalar logicalNear = Logical("0.5");
+            foreach (RadialCamera driver in CreateConservativeNearDrivers(logicalNear))
             {
                 RadialSettings settings = RadialSettings.FromDriver(driver);
                 Camera camera = driver.GetComponent<Camera>();
@@ -214,7 +212,7 @@ namespace Omni.Editor.Manager.Tests
                 {
                     Assert.That(
                         RenderVisiblePixels(
-                            camera, settings, direction, logicalNear * (1.0 + RelativeEpsilon)),
+                            camera, settings, direction, AboveBoundary(logicalNear)),
                         Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
                         $"{settings} 方向 {direction}: Near より奥の対象が切られています（過剰クリップ）");
                 }
@@ -222,7 +220,7 @@ namespace Omni.Editor.Manager.Tests
                 //過剰クリップしない代わりに過小クリップは許されるが、
                 //「N の 1/4」のように明らかに手前の対象までは残してはいけない。
                 Assert.That(
-                    RenderVisiblePixels(camera, settings, Vector3.forward, logicalNear * 0.25),
+                    RenderVisiblePixels(camera, settings, Vector3.forward, Scale(logicalNear, "0.25")),
                     Is.LessThan(MinimumVisiblePixels),
                     $"{settings}: N の 1/4 の対象まで描画されています");
             }
@@ -251,7 +249,7 @@ namespace Omni.Editor.Manager.Tests
         {
             RequireGraphicsDevice();
 
-            const double logicalNear = 0.5;
+            LogicalScalar logicalNear = Logical("0.5");
             RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
             Camera camera = driver.GetComponent<Camera>();
 
@@ -292,7 +290,7 @@ namespace Omni.Editor.Manager.Tests
         {
             RequireGraphicsDevice();
 
-            const double logicalNear = 0.5;
+            LogicalScalar logicalNear = Logical("0.5");
             RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
             Camera camera = driver.GetComponent<Camera>();
             camera.orthographic = true;
@@ -307,14 +305,14 @@ namespace Omni.Editor.Manager.Tests
 
                 GameObject quad = CreateQuad("OrthoProbe", size: 0.15f);
                 quad.transform.position =
-                    offset + new Vector3(0f, 0f, (float)(logicalNear * (1.0 - RelativeEpsilon)));
+                    offset + new Vector3(0f, 0f, RenderDistance(BelowBoundary(logicalNear)));
                 Assert.That(
                     CountVisiblePixels(camera, quad),
                     Is.LessThan(MinimumVisiblePixels),
                     $"lateral={lateral}: N-eps が描画されています");
 
                 quad.transform.position =
-                    offset + new Vector3(0f, 0f, (float)(logicalNear * (1.0 + RelativeEpsilon)));
+                    offset + new Vector3(0f, 0f, RenderDistance(AboveBoundary(logicalNear)));
                 Assert.That(
                     CountVisiblePixels(camera, quad),
                     Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
@@ -333,7 +331,7 @@ namespace Omni.Editor.Manager.Tests
         {
             RequireGraphicsDevice();
 
-            const double logicalNear = 0.5;
+            LogicalScalar logicalNear = Logical("0.5");
             RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
             RadialSettings settings = RadialSettings.FromDriver(driver);
             Camera camera = driver.GetComponent<Camera>();
@@ -350,12 +348,12 @@ namespace Omni.Editor.Manager.Tests
 
                 Assert.That(
                     RenderVisiblePixels(
-                        camera, settings, Vector3.forward, logicalNear * (1.0 - RelativeEpsilon)),
+                        camera, settings, Vector3.forward, BelowBoundary(logicalNear)),
                     Is.LessThan(MinimumVisiblePixels),
                     $"pose {position}/{rotation.eulerAngles}: N-eps が描画されています");
                 Assert.That(
                     RenderVisiblePixels(
-                        camera, settings, Vector3.forward, logicalNear * (1.0 + RelativeEpsilon)),
+                        camera, settings, Vector3.forward, AboveBoundary(logicalNear)),
                     Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
                     $"pose {position}/{rotation.eulerAngles}: N+eps が描画されていません");
             }
@@ -369,7 +367,7 @@ namespace Omni.Editor.Manager.Tests
         {
             RequireGraphicsDevice();
 
-            const double logicalNear = 0.5;
+            LogicalScalar logicalNear = Logical("0.5");
             RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
             RadialSettings settings = RadialSettings.FromDriver(driver);
             Camera camera = driver.GetComponent<Camera>();
@@ -382,13 +380,13 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 RenderVisiblePixels(
-                    camera, settings, Vector3.forward, logicalNear * 0.3, RotateAndScale),
+                    camera, settings, Vector3.forward, Scale(logicalNear, "0.3"), RotateAndScale),
                 Is.LessThan(MinimumVisiblePixels),
                 "回転・拡縮した対象が Near より手前で描画されています");
 
             Assert.That(
                 RenderVisiblePixels(
-                    camera, settings, Vector3.forward, logicalNear * 3.0, RotateAndScale),
+                    camera, settings, Vector3.forward, Scale(logicalNear, "3"), RotateAndScale),
                 Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
                 "回転・拡縮した対象が Near より奥で描画されていません");
         }
@@ -405,13 +403,15 @@ namespace Omni.Editor.Manager.Tests
         {
             RequireGraphicsDevice();
 
-            RadialCamera nearDriver = CreateDriver(0.2, LinearRadius, RadialMode.ThresholdLinearLog);
-            RadialCamera farDriver = CreateDriver(2.0, LinearRadius, RadialMode.ThresholdLinearLog);
+            RadialCamera nearDriver = CreateDriver(
+                Logical("0.2"), LinearRadius, RadialMode.ThresholdLinearLog);
+            RadialCamera farDriver = CreateDriver(
+                Logical("2"), LinearRadius, RadialMode.ThresholdLinearLog);
             RadialSettings nearSettings = RadialSettings.FromDriver(nearDriver);
             RadialSettings farSettings = RadialSettings.FromDriver(farDriver);
             Camera nearCamera = nearDriver.GetComponent<Camera>();
             Camera farCamera = farDriver.GetComponent<Camera>();
-            const double sharedLogicalDepth = 1.0;
+            LogicalScalar sharedLogicalDepth = LogicalScalar.One;
 
             Assert.That(
                 RenderVisiblePixels(nearCamera, nearSettings, Vector3.forward, sharedLogicalDepth),
@@ -444,8 +444,9 @@ namespace Omni.Editor.Manager.Tests
         {
             RequireGraphicsDevice();
 
-            foreach (double logicalNear in new[] { 1.0e-6, 1.0e-7, 1.0e-8, 1.0e-9 })
+            foreach (string logicalNearText in new[] { "1e-6", "1e-7", "1e-8", "1e-9" })
             {
+                LogicalScalar logicalNear = Logical(logicalNearText);
                 RadialCamera driver =
                     CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
                 RadialSettings settings = RadialSettings.FromDriver(driver);
@@ -453,23 +454,23 @@ namespace Omni.Editor.Manager.Tests
 
                 Assert.That(
                     RenderVisiblePixels(
-                        camera, settings, Vector3.forward, logicalNear * (1.0 - RelativeEpsilon)),
+                        camera, settings, Vector3.forward, BelowBoundary(logicalNear)),
                     Is.LessThan(MinimumVisiblePixels),
-                    $"N={logicalNear}: N-eps が描画されています");
+                    $"N={logicalNearText}: N-eps が描画されています");
                 Assert.That(
                     RenderVisiblePixels(
-                        camera, settings, Vector3.forward, logicalNear * (1.0 + RelativeEpsilon)),
+                        camera, settings, Vector3.forward, AboveBoundary(logicalNear)),
                     Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
-                    $"N={logicalNear}: N+eps が描画されていません");
+                    $"N={logicalNearText}: N+eps が描画されていません");
 
                 //四隅でも同じ境界であること（ナノでも画面端の扱いが変わらないことの確認）。
                 foreach (Vector3 direction in ScreenSampleDirections(camera))
                 {
                     Assert.That(
                         RenderVisiblePixels(
-                            camera, settings, direction, logicalNear * (1.0 + RelativeEpsilon)),
+                            camera, settings, direction, AboveBoundary(logicalNear)),
                         Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
-                        $"N={logicalNear} 方向 {direction}: N+eps が描画されていません");
+                        $"N={logicalNearText} 方向 {direction}: N+eps が描画されていません");
                 }
             }
         }
@@ -486,7 +487,7 @@ namespace Omni.Editor.Manager.Tests
         {
             RequireGraphicsDevice();
 
-            const double logicalNear = 0.5;
+            LogicalScalar logicalNear = Logical("0.5");
             RadialCamera driver = CreateDriver(logicalNear, LinearRadius, RadialMode.ThresholdLinearLog);
             RadialSettings settings = RadialSettings.FromDriver(driver);
             Camera camera = driver.GetComponent<Camera>();
@@ -509,14 +510,14 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(
                     RenderVisiblePixels(
                         camera, settings, Vector3.forward,
-                        logicalNear * (1.0 - RelativeEpsilon), ConfigureSurface),
+                        BelowBoundary(logicalNear), ConfigureSurface),
                     Is.LessThan(MinimumVisiblePixels),
                     $"transparent={transparent}: N-eps が描画されています");
 
                 Assert.That(
                     RenderVisiblePixels(
                         camera, settings, Vector3.forward,
-                        logicalNear * (1.0 + RelativeEpsilon), ConfigureSurface),
+                        AboveBoundary(logicalNear), ConfigureSurface),
                     Is.GreaterThanOrEqualTo(MinimumVisiblePixels),
                     $"transparent={transparent}: N+eps が描画されていません");
             }
@@ -530,7 +531,8 @@ namespace Omni.Editor.Manager.Tests
         {
             RequireGraphicsDevice();
 
-            RadialCamera driver = CreateDriver(0.5, 0.05f, RadialMode.ThresholdLinearLog);
+            RadialCamera driver = CreateDriver(
+                Logical("0.5"), 0.05f, RadialMode.ThresholdLinearLog);
             Camera camera = driver.GetComponent<Camera>();
             Matrix4x4 standardProjection = camera.projectionMatrix;
 
@@ -565,24 +567,32 @@ namespace Omni.Editor.Manager.Tests
         /// </remarks>
         private int RenderVisiblePixels(
             Camera camera, in RadialSettings settings, Vector3 localDirection,
-            double logicalViewDepth, Action<Transform> configure = null)
+            in LogicalScalar logicalViewDepth, Action<Transform> configure = null)
         {
             Vector3 normalizedLocal = localDirection.normalized;
-            double cosAngle = normalizedLocal.z;
-            Assert.That(cosAngle, Is.GreaterThan(0.0), "前方半空間の方向を指定してください");
+            float cosAngle = normalizedLocal.z;
+            Assert.That(cosAngle, Is.GreaterThan(0f), "前方半空間の方向を指定してください");
 
-            double logicalDistance = logicalViewDepth / cosAngle;
             Assert.That(
-                settings.TryMapDistance(logicalDistance, out double mappedDistance),
+                LogicalScalar.TryFromFloat(cosAngle, out LogicalScalar logicalCosAngle),
+                Is.True,
+                $"方向余弦 {cosAngle} をLogicalScalarへ変換できません");
+            Assert.That(
+                LogicalScalar.TryDivide(
+                    logicalViewDepth, logicalCosAngle, out LogicalScalar logicalDistance),
+                Is.True,
+                $"方向余弦 {cosAngle} から論理距離を構築できません");
+            Assert.That(
+                settings.TryMapDistance(logicalDistance, out float mappedDistance),
                 Is.True,
                 $"論理距離 {logicalDistance} を写像できません");
 
             Vector3 direction = camera.transform.TransformDirection(normalizedLocal);
-            Vector3 renderPosition = camera.transform.position + (direction * (float)mappedDistance);
+            Vector3 renderPosition = camera.transform.position + (direction * mappedDistance);
 
             // 板の大きさは、写像後の距離に比例させて画面上でおおよそ一定の見かけにします
             // （ナノスケールでも数ピクセル以上を確保するため）。
-            var probeSize = (float)(mappedDistance * 0.08);
+            float probeSize = mappedDistance * 0.08f;
             GameObject quad = CreateQuad("Probe", probeSize);
             quad.transform.position = renderPosition;
             quad.transform.rotation = camera.transform.rotation;
@@ -689,7 +699,8 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
-        private RadialCamera CreateDriver(double logicalNear, float linearRadius, RadialMode mode)
+        private RadialCamera CreateDriver(
+            in LogicalScalar logicalNear, float linearRadius, RadialMode mode)
         {
             var gameObject = new GameObject("LogicalNearClipRenderTests Camera");
             m_CreatedObjects.Add(gameObject);
@@ -719,10 +730,59 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>恒等領域に収まらない 2 種類の構成（原因が別経路）です。</summary>
-        private IEnumerable<RadialCamera> CreateNonExactDrivers(double logicalNear)
+        private IEnumerable<RadialCamera> CreateConservativeNearDrivers(
+            LogicalScalar logicalNear)
         {
             yield return CreateDriver(logicalNear, LinearRadius, RadialMode.SmoothLinearLog);
             yield return CreateDriver(logicalNear, 0.05f, RadialMode.ThresholdLinearLog);
+        }
+
+        /// <summary>文字列表現から空間値を丸めずに構築します。</summary>
+        private static LogicalScalar Logical(string text)
+        {
+            Assert.That(
+                LogicalScalar.TryParse(text, out LogicalScalar value),
+                Is.True,
+                $"LogicalScalarへ変換できません: {text}");
+            return value;
+        }
+
+        /// <summary>論理距離へ指定倍率をLogical演算で適用します。</summary>
+        private static LogicalScalar Scale(in LogicalScalar value, string factorText)
+        {
+            LogicalScalar factor = Logical(factorText);
+            Assert.That(
+                LogicalScalar.TryMultiply(value, factor, out LogicalScalar scaled),
+                Is.True,
+                $"LogicalScalarの乗算に失敗しました: {value} * {factorText}");
+            return scaled;
+        }
+
+        /// <summary>論理境界より相対0.1%だけ手前の値を返します。</summary>
+        private static LogicalScalar BelowBoundary(in LogicalScalar boundary)
+        {
+            LogicalScalar delta = Scale(boundary, "0.001");
+            Assert.That(
+                LogicalScalar.TrySubtract(boundary, delta, out LogicalScalar below),
+                Is.True);
+            return below;
+        }
+
+        /// <summary>論理境界より相対0.1%だけ奥の値を返します。</summary>
+        private static LogicalScalar AboveBoundary(in LogicalScalar boundary)
+        {
+            LogicalScalar delta = Scale(boundary, "0.001");
+            Assert.That(
+                LogicalScalar.TryAdd(boundary, delta, out LogicalScalar above),
+                Is.True);
+            return above;
+        }
+
+        /// <summary>Logical計算を終えた値を描画空間floatへ変換します。</summary>
+        private static float RenderDistance(in LogicalScalar logicalDistance)
+        {
+            Assert.That(logicalDistance.TryToFloat(out float renderDistance), Is.True);
+            return renderDistance;
         }
 
         private GameObject CreateQuad(string name, float size)

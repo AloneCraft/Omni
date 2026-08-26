@@ -81525,10 +81525,14 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 41cd70b0a3a89f0478a433ea0eb50bfc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Radial.Runtime::ScaleSpace.RadialCamera
+  m_EditorClassIdentifier: Radial.Runtime::Omni.RadialCamera
   mode: 2
   octaveStep: 1
   linearRadius: 1
+  nearClip:
+    m_Limbs: 9A9999999999999999999999999999999999999999090000000000000000000000000000000000000000000000000000
+  farClip:
+    m_Limbs: 0000000000000000000000000000000000000000000000000048BD9DCE089A93E5930100000000000000000000000000
   viewScale: 1
   autoViewScale: 0
   quantumSize: 0.1

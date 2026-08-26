@@ -14,41 +14,45 @@ MonoBehaviour:
   m_EditorClassIdentifier: Omni.Editor::ScaleSpace.Editor.State.ScaleSpaceEditorSettings
   m_UiLanguage: 
   m_DefaultProjectionMode: 0
-  m_DefaultEditorAnchor:
-    x: 0
-    y: 0
-    z: 0
-  m_DefaultEditorUnitSize: 1
+  m_DefaultLogicalEditorAnchorX:
+    m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  m_DefaultLogicalEditorAnchorY:
+    m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  m_DefaultLogicalEditorAnchorZ:
+    m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  m_DefaultLogicalEditorUnitSize:
+    m_Limbs: 000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000
   m_DefaultLogicalBounds: 0
   m_DefaultDistortionGuides: 0
   m_DefaultRadialSettings:
     m_Mode: 2
     m_RadialScale: 10
     m_LinearRadius: 10
-    m_ViewScale: 1
-    m_LogicalFarClip: 1e+30
+    m_Log2ViewScale: 0
+    m_LogicalFarClip:
+      m_Limbs: 000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
   m_StandardSceneViewNearClip: 0.01
   m_StandardSceneViewFarClip: 10000
-  m_RadialLogicalNearClip: 8.352389719038111e-53
-  m_RadialLogicalFarClip: 1e+30
-  m_CameraPivotFloatLimit: 1000000
+  m_RadialLogicalNearClip:
+    m_Limbs: 010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  m_RadialLogicalFarClip:
+    m_Limbs: 0000000000000000000000000000000000000000000000000048bd9dce089a93e5930100000000000000000000000000
+  m_PhysicalCameraPivotFloatLimit: 1000000
   m_LogViewportReconstruction: 1
   m_LogInvariantViolations: 1
-  m_FlightSpeedBase: 10
-  m_FlightSpeedStepRatio: 2
+  m_LogicalFlightSpeedBase:
+    m_Limbs: 000000000000000000000000000000000000000000400100000000000000000000000000000000000000000000000000
+  m_FlightSpeedStepMultiplier: 2
   m_FlightAutoSpeedSeconds: 10
   m_FlightMaxFrameDeltaSeconds: 0.25
-  m_ApproachStepRatio: 1.4285714285714286
-  m_ApproachMinimumSurfaceDistance: 0.000001
-  m_NavigationScrollStepThreshold: 1
+  m_ApproachStepMultiplier: 1.4285715
+  m_LogicalApproachMinimumSurfaceDistance:
+    m_Limbs: 60915f3fc4060b2769fe98d6a6b1bd16f4de180200000000000000000000000000000000000000000000000000000000
+  m_NavigationScrollInputThreshold: 1
   m_NavigationScrollStepMaxPerEvent: 8
   m_TrackballOrbitEnabled: 1
   m_ScaleTotalBits: 384
   m_ScaleFractionalBits: 173
-  m_RequiredMaxDistance: 88000000000
-  m_RequiredMinResolution: 1.616255e-35
-  m_EditModeOriginMaxLocalRange: 1
-  m_EditModeOriginAnchorGridSize: 1
   m_GridMinPixelSpacing: 8
   m_GridMinorLineThickness: 1
   m_GridMinorLineOpacity: 0.45

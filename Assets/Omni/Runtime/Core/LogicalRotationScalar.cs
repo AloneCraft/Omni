@@ -16,9 +16,6 @@ namespace Omni.Core
         /// <summary>小数部のビット数です。</summary>
         public const int FractionalBits = LogicalPrecision.RotationFractionalBits;
 
-        /// <summary>2^FractionalBits。Raw と実数値の換算係数です。</summary>
-        private static readonly double TwoPowFractionalBits = LogicalBitUtility.PowerOfTwo(FractionalBits);
-
         /// <summary>この値の生の<see cref="LogicalPrecision.TotalBits"/>ビット2の補数表現です。</summary>
         public readonly LogicalIntRaw Raw;
 
@@ -230,104 +227,30 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// doubleからの変換を試みます。NaN/Infinity、または表現範囲外(|value|&gt;=2)の値は失敗します。
+        /// IEEE 754単精度値からの変換を試みます。
+        /// 非有限値、表現範囲外、または現在の分解能で無損失に表せない値は失敗します。
         /// </summary>
-        public static bool TryFromDouble(double value, out LogicalRotationScalar result)
+        public static bool TryFromFloat(
+            float value, out LogicalRotationScalar result)
         {
             result = Zero;
-            if (double.IsNaN(value) || double.IsInfinity(value))
+            if (!LogicalBitUtility.TryFromFloat(
+                    value, FractionalBits, out LogicalIntRaw raw))
             {
                 return false;
             }
 
-            if (value == 0.0)
-            {
-                return true;
-            }
-
-            bool negative = value < 0.0;
-            double magnitude = Math.Abs(value);
-
-            long bits = BitConverter.DoubleToInt64Bits(magnitude);
-            int biasedExponent = (int)((bits >> 52) & 0x7FFL);
-            long mantissaBits = bits & 0xFFFFFFFFFFFFFL;
-
-            if (biasedExponent == 0)
-            {
-                result = Zero;
-                return true;
-            }
-
-            ulong significand = 0x10000000000000UL | (ulong)mantissaBits;
-            int unbiasedExponent = biasedExponent - 1023;
-
-            // value = significand * 2^(unbiasedExponent-52)
-            // raw   = value * 2^FractionalBits = significand * 2^(unbiasedExponent-52+FractionalBits)
-            int shift = unbiasedExponent - 52 + FractionalBits;
-
-            LogicalIntRaw magnitudeRaw;
-            bool placed = shift >= 0
-                ? LogicalBitUtility.TryPlaceLeftShifted(significand, shift, out magnitudeRaw)
-                : LogicalBitUtility.TryShiftRightRoundToNearestEven(significand, -shift, out magnitudeRaw);
-
-            if (!placed)
-            {
-                return false;
-            }
-
-            if (negative)
-            {
-                if (magnitudeRaw.Equals(LogicalIntRaw.MinValue))
-                {
-                    result = new LogicalRotationScalar(LogicalIntRaw.MinValue);
-                    return true;
-                }
-
-                if (!LogicalIntRaw.TryNegate(magnitudeRaw, out LogicalIntRaw negatedRaw))
-                {
-                    return false;
-                }
-
-                result = new LogicalRotationScalar(negatedRaw);
-            }
-            else
-            {
-                if (magnitudeRaw.IsNegative)
-                {
-                    return false;
-                }
-
-                result = new LogicalRotationScalar(magnitudeRaw);
-            }
-
+            result = new LogicalRotationScalar(raw);
             return true;
         }
 
         /// <summary>
-        /// doubleへ変換します。32ビットずつ分割して合成することで、ulongからdoubleへの
-        /// 直接キャストによる精度欠落を避けます。
+        /// 有限なIEEE 754単精度値への変換を試みます。
+        /// 必要な丸めは最近接偶数で行います。
         /// </summary>
-        public double ToDouble()
+        public bool TryToFloat(out float result)
         {
-            bool negative = Raw.IsNegative;
-            LogicalIntRaw magnitude;
-            if (Raw.Equals(LogicalIntRaw.MinValue))
-            {
-                magnitude = LogicalIntRaw.MinValue;
-            }
-            else if (negative)
-            {
-                LogicalIntRaw.TryNegate(Raw, out magnitude);
-            }
-            else
-            {
-                magnitude = Raw;
-            }
-
-            double magnitudeAsDouble = LogicalBitUtility.MagnitudeToDouble(magnitude);
-
-            double scaled = magnitudeAsDouble / TwoPowFractionalBits;
-            return negative ? -scaled : scaled;
+            return LogicalBitUtility.TryToFloat(Raw, FractionalBits, out result);
         }
 
         /// <summary>
@@ -354,7 +277,10 @@ namespace Omni.Core
         public override int GetHashCode() => Raw.GetHashCode();
 
         /// <inheritdoc/>
-        public override string ToString() => ToDouble().ToString("G17");
+        public override string ToString()
+        {
+            return LogicalScalar.FormatInvariant(Raw, FractionalBits);
+        }
 
         /// <summary>2つの値が等しい場合はtrueです。</summary>
         public static bool operator ==(LogicalRotationScalar left, LogicalRotationScalar right) => left.Equals(right);

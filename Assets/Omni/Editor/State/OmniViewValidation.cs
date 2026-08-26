@@ -1,5 +1,4 @@
 using Omni.Core;
-using Unity.Mathematics;
 
 namespace Omni.Editor.State
 {
@@ -13,22 +12,10 @@ namespace Omni.Editor.State
             return System.Enum.IsDefined(typeof(ScaleProjectionMode), value);
         }
 
-        internal static bool IsFinite(double value)
+        /// <summary>論理Editor単位長として使える正値かを検証します。</summary>
+        internal static bool IsValidEditorUnitSize(in LogicalScalar value)
         {
-            return !double.IsNaN(value) && !double.IsInfinity(value);
-        }
-
-        internal static bool IsFinite(double3 value)
-        {
-            return
-                IsFinite(value.x) &&
-                IsFinite(value.y) &&
-                IsFinite(value.z);
-        }
-
-        internal static bool IsValidEditorUnitSize(double value)
-        {
-            return IsFinite(value) && value > 0.0;
+            return value > LogicalScalar.Zero;
         }
     }
 }

@@ -54,8 +54,26 @@ namespace Omni.Editor.Manager
         /// <summary>遠景キャッシュの許容角度誤差ε（ラジアン）。既定値は60°FOV/1080p相当の画素サイズ目安です。</summary>
         public const float DefaultAngularTolerance = 1.0e-3f;
 
-        /// <summary>遠景グループ化の空間的近接半径（ワールド単位）。</summary>
-        public const float DefaultFarFieldGroupingRadius = 100f;
+        /// <summary>遠景グループ化の空間的近接半径（Logicalワールド単位）。</summary>
+        private static readonly LogicalScalar DefaultFarFieldGroupingRadius =
+            LogicalScalarField.FromString("100");
+
+        /// <summary>遠景キャッシュの無効化距離に課すLogical下限です。</summary>
+        private static readonly LogicalScalar MinimumInvalidationDistance =
+            LogicalScalarField.FromString("0.01");
+
+        // LogicalTransformを正本とするSceneのうち、今回のスキーマ再ベイク対象です。
+        // Scene生成はしない。BindingのないSceneはasset schemaのみ移行するか、明示skipする。
+        private static readonly string[] LogicalMigrationScenePaths =
+        {
+            "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity",
+            "Assets/Scenes/Galaxy/Galaxy.unity",
+            "Assets/Scenes/Galaxy/ScaleProbe.unity",
+            "Assets/Scenes/LogicalOriginalTransform/LogicalOriginalTransform.unity",
+            "Assets/Scenes/LogicalRadialTransform/LogicalRadialTransform.unity",
+            "Assets/Scenes/LogicalTransform/LogicalTransform.unity",
+            "Assets/Scenes/Scale/Scale.unity",
+        };
 
         [MenuItem("Tools/Omni/Bake Radial Data (Active Scene)")]
         public static void BakeActiveSceneMenuItem()
@@ -74,6 +92,85 @@ namespace Omni.Editor.Manager
         {
             int count = BakeAllLoadedScenes();
             Debug.Log(OmniL10n.Tr("[RadialBaker] Baked {0} scene(s).", count));
+        }
+
+        [MenuItem("Tools/Omni/Rebake Logical Radial Data (No Scene Save)")]
+        public static void RebakeLogicalRadialDataMenuItem()
+        {
+            Debug.Log(RebakeLogicalRadialData());
+        }
+
+        /// <summary>
+        /// Logical移行対象7 Sceneを明示的に走査し、既存Bindingがそのまま使える4 Sceneだけを
+        /// 再ベイクします。BindingがないSceneに新規コンポーネントを追加したり、Sceneを保存したりは
+        /// しません。既存Bake assetだけがある場合はデータをfail-openの新スキーマへ再シリアライズします。
+        /// </summary>
+        /// <remarks>
+        /// 特にCameraCombinationVerificationは利用者のdirty差分を保護するため、Bindingを自動追加しません。
+        /// Binding追加とScene保存は明示承認を要する別作業です。
+        /// </remarks>
+        public static string RebakeLogicalRadialData()
+        {
+            if (Application.isPlaying)
+            {
+                return "[RadialBaker] rebake-logical-radial skipped: Play Mode is active.";
+            }
+
+            var rebaked = new List<string>();
+            var schemaMigrated = new List<string>();
+            var skipped = new List<string>();
+            foreach (string scenePath in LogicalMigrationScenePaths)
+            {
+                bool openedByCommand = !TryGetLoadedScene(scenePath, out Scene scene);
+                if (openedByCommand)
+                {
+                    if (AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath) == null)
+                    {
+                        skipped.Add($"{scenePath} (scene missing)");
+                        continue;
+                    }
+
+                    scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+                }
+
+                try
+                {
+                    if (TryGetCompatibleExistingBinding(scene, out string compatibilityReason))
+                    {
+                        RadialBakeData data = BakeScene(scene);
+                        if (data != null)
+                        {
+                            rebaked.Add(scene.name);
+                        }
+                        else
+                        {
+                            skipped.Add($"{scene.name} (bake returned no data)");
+                        }
+                    }
+                    else if (TryMigrateExistingBakeAssetSchemaOnly(scene, out string migrationReason))
+                    {
+                        schemaMigrated.Add($"{scene.name} ({migrationReason})");
+                    }
+                    else
+                    {
+                        skipped.Add($"{scene.name} ({compatibilityReason})");
+                    }
+                }
+                finally
+                {
+                    if (openedByCommand)
+                    {
+                        // この経路ではEnsureBindingが既存一致ならSceneをdirty化しない。
+                        // 万一dirtyになっていても保存せず閉じるため、Scene本体の変更は残さない。
+                        EditorSceneManager.CloseScene(scene, true);
+                    }
+                }
+            }
+
+            return "[RadialBaker] rebake-logical-radial: rebaked=" +
+                string.Join(", ", rebaked) + "; schema-only=" +
+                string.Join(", ", schemaMigrated) + "; skipped=" +
+                string.Join(", ", skipped) + ".";
         }
 
         /// <summary>
@@ -101,7 +198,7 @@ namespace Omni.Editor.Manager
         /// シーン内に有効な <see cref="RadialCamera"/> が1つも無い場合はベイクせず null を返します
         /// （ワープ設定が定まらないため）。
         /// </summary>
-        public static RadialBakeData BakeScene(Scene scene, Bounds? cameraRegion = null)
+        public static RadialBakeData BakeScene(Scene scene, LogicalAabb? cameraRegion = null)
         {
             if (Application.isPlaying)
             {
@@ -134,17 +231,33 @@ namespace Omni.Editor.Manager
             renderers.Sort((a, b) =>
                 string.CompareOrdinal(GetHierarchyPath(a.transform), GetHierarchyPath(b.transform)));
 
-            Bounds region = cameraRegion ?? ComputeSceneRegion(renderers);
+            LogicalAabb region;
+            bool hasLogicalCameraRegion;
+            if (cameraRegion.HasValue)
+            {
+                region = cameraRegion.Value;
+                hasLogicalCameraRegion = true;
+            }
+            else
+            {
+                hasLogicalCameraRegion = TryComputeSceneRegion(renderers, out region);
+                if (!hasLogicalCameraRegion &&
+                    !LogicalAabb.TryCreate(
+                        LogicalPosition3.Zero, LogicalVector3.Zero, out region))
+                {
+                    return null;
+                }
+            }
 
-            RadialBakeEntry[] entries = BuildEntries(renderers, settings, region);
-            RadialFarFieldGroup[] groups =
-                BuildFarFieldGroups(entries, DefaultFarFieldGroupingRadius, DefaultAngularTolerance);
+            RadialBakeEntry[] entries = BuildEntries(
+                renderers, settings, region, hasLogicalCameraRegion);
+            RadialFarFieldGroup[] groups = BuildFarFieldGroups(entries);
 
             string sceneGuid = AssetDatabase.AssetPathToGUID(scene.path);
             string contentHash = ComputeSceneContentHash(renderers);
 
             RadialBakeData data = LoadOrCreateBakeAsset(scene);
-            data.SetData(sceneGuid, settings, region, contentHash, entries, groups);
+            data.SetData(sceneGuid, settings, region, hasLogicalCameraRegion, contentHash, entries, groups);
             EditorUtility.SetDirty(data);
 
             EnsureBinding(scene, data, renderers);
@@ -153,54 +266,127 @@ namespace Omni.Editor.Manager
             registry.SetData(sceneGuid, data);
             EditorUtility.SetDirty(registry);
 
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(data);
+            AssetDatabase.SaveAssetIfDirty(registry);
             return data;
         }
 
         // ── エントリ構築 ──────────────────────────────────
 
         private static RadialBakeEntry[] BuildEntries(
-            List<Renderer> renderers, RadialSettings settings, Bounds region)
+            List<Renderer> renderers,
+            RadialSettings settings,
+            in LogicalAabb cameraRegion,
+            bool hasLogicalCameraRegion)
         {
-            float characteristicScale = Mathf.Max((float)settings.LinearRadius, (float)settings.RadialScale);
-            float farFieldThreshold = DefaultFarFieldFactor * characteristicScale;
-            float identityRadius = (float)settings.IdentityRadius;
+            LogicalScalar identityRadius = LogicalScalar.Zero;
+            LogicalScalar farFieldThreshold = LogicalScalar.Zero;
+            bool hasClassificationThresholds = hasLogicalCameraRegion &&
+                TryGetClassificationThresholds(
+                    settings, out identityRadius, out farFieldThreshold);
 
             var entries = new RadialBakeEntry[renderers.Count];
             for (int i = 0; i < renderers.Count; i++)
             {
-                Renderer r = renderers[i];
-                Bounds b = r.bounds;
-                float radius = b.extents.magnitude;
-
-                RadialDistanceBounds.GetRangeFromRegion(region, b.center, radius, out float dMin, out float dMax);
-
-                RadialBakeTier tier;
-                if (dMin <= identityRadius)
-                    tier = RadialBakeTier.NearField;
-                else if (dMin <= farFieldThreshold)
-                    tier = RadialBakeTier.MidField;
-                else
-                    tier = RadialBakeTier.FarField;
-
-                float boxProjectionError = 0f;
-                if (settings.TryMapDistance(dMax, out double mappedMax))
-                    boxProjectionError = Mathf.Abs((float)mappedMax - dMax);
-
-                entries[i] = new RadialBakeEntry
+                Renderer renderer = renderers[i];
+                var entry = new RadialBakeEntry
                 {
-                    CenterWS = b.center,
-                    Radius = radius,
-                    MinDistanceFromRegion = dMin,
-                    MaxDistanceFromRegion = dMax,
-                    Tier = tier,
-                    IsStatic = r.gameObject.isStatic,
-                    BoxProjectionError = boxProjectionError,
+                    Tier = RadialBakeTier.NearField,
+                    IsStatic = renderer != null && renderer.gameObject.isStatic,
+                    BoxProjectionError = 0f,
                     FarFieldGroup = -1,
                 };
+
+                // Renderer.localBounds はUnity側のメッシュ境界入力です。この境界を受け取った直後に
+                // Logical姿勢でLogical AABBへ変換し、以降の位置・距離・サイズ演算にはfloatを使いません。
+                if (!TryGetRendererLogicalBounds(renderer, out LogicalAabb logicalBounds) ||
+                    !LogicalVector3.TryLength(logicalBounds.Extents, out LogicalScalar boundingRadius))
+                {
+                    // Boundsの復元や長さが失敗した対象は、shell culling / far cacheの根拠にしない。
+                    // 呼び出し側はこの欠落を可視・毎フレーム更新側として扱う（fail-open）。
+                    entries[i] = entry;
+                    continue;
+                }
+
+                entry.LogicalBounds = RadialLogicalAabb.From(logicalBounds);
+                entry.BoundingRadius = boundingRadius;
+
+                if (!hasLogicalCameraRegion ||
+                    !RadialDistanceBounds.TryGetRangeFromRegion(
+                        cameraRegion, logicalBounds,
+                        out LogicalScalar minimumDistance,
+                        out LogicalScalar maximumDistance))
+                {
+                    entries[i] = entry;
+                    continue;
+                }
+
+                entry.MinimumDistanceFromCameraRegion = minimumDistance;
+                entry.MaximumDistanceFromCameraRegion = maximumDistance;
+                entry.HasLogicalDistanceRange = true;
+                entry.BoxProjectionError = EstimateBoxProjectionError(settings, maximumDistance);
+
+                if (hasClassificationThresholds)
+                {
+                    entry.Tier = minimumDistance <= identityRadius
+                        ? RadialBakeTier.NearField
+                        : minimumDistance <= farFieldThreshold
+                            ? RadialBakeTier.MidField
+                            : RadialBakeTier.FarField;
+                }
+
+                entries[i] = entry;
             }
 
             return entries;
+        }
+
+        private static bool TryGetClassificationThresholds(
+            in RadialSettings settings,
+            out LogicalScalar identityRadius,
+            out LogicalScalar farFieldThreshold)
+        {
+            identityRadius = LogicalScalar.Zero;
+            farFieldThreshold = LogicalScalar.Zero;
+            if (!LogicalScalar.TryFromFloat(settings.IdentityRadius, out identityRadius) ||
+                !LogicalScalar.TryFromFloat(settings.LinearRadius, out LogicalScalar linearRadius) ||
+                !LogicalScalar.TryFromFloat(settings.RadialScale, out LogicalScalar radialScale) ||
+                !LogicalScalar.TryFromFloat(DefaultFarFieldFactor, out LogicalScalar factor))
+            {
+                return false;
+            }
+
+            LogicalScalar characteristicScale = linearRadius >= radialScale
+                ? linearRadius
+                : radialScale;
+            return LogicalScalar.TryMultiply(
+                factor, characteristicScale, out farFieldThreshold);
+        }
+
+        private static bool TryGetRendererLogicalBounds(
+            Renderer renderer,
+            out LogicalAabb bounds)
+        {
+            bounds = default;
+            return renderer != null &&
+                LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose pose) &&
+                pose.TryGetWorldAabb(renderer.localBounds, out bounds);
+        }
+
+        private static float EstimateBoxProjectionError(
+            in RadialSettings settings,
+            in LogicalScalar maximumDistance)
+        {
+            // これはManager GUI用の診断値だけです。Logical距離をfloatへ狭小化できない巨大ケースは
+            // 推定不能としてゼロを返し、カリングやベイク分類の判定には一切使いません。
+            if (!settings.TryMapDistance(maximumDistance, out float mappedDistance) ||
+                !maximumDistance.TryToFloat(out float sourceDistance))
+            {
+                return 0f;
+            }
+
+            float error = Mathf.Abs(mappedDistance - sourceDistance);
+            return float.IsFinite(error) ? error : 0f;
         }
 
         // ── 収集 ──────────────────────────────────────────
@@ -236,15 +422,83 @@ namespace Omni.Editor.Manager
             return result;
         }
 
-        private static Bounds ComputeSceneRegion(List<Renderer> renderers)
+        private static bool TryComputeSceneRegion(
+            IReadOnlyList<Renderer> renderers,
+            out LogicalAabb region)
         {
-            if (renderers.Count == 0)
-                return new Bounds(Vector3.zero, Vector3.one);
+            region = default;
+            bool hasRegion = false;
+            for (int i = 0; i < renderers.Count; i++)
+            {
+                if (!TryGetRendererLogicalBounds(renderers[i], out LogicalAabb rendererBounds))
+                {
+                    // 1つでもLogical境界を構築できない対象がある場合、合成Regionは完全ではない。
+                    // 推測した領域で距離帯を分類すると遠景キャッシュの誤再利用を招くため、失敗を返す。
+                    return false;
+                }
 
-            Bounds region = renderers[0].bounds;
-            for (int i = 1; i < renderers.Count; i++)
-                region.Encapsulate(renderers[i].bounds);
-            return region;
+                if (!hasRegion)
+                {
+                    region = rendererBounds;
+                    hasRegion = true;
+                }
+                else if (!TryEncapsulate(region, rendererBounds, out region))
+                {
+                    return false;
+                }
+            }
+
+            return hasRegion || LogicalAabb.TryCreate(
+                LogicalPosition3.Zero, LogicalVector3.Zero, out region);
+        }
+
+        private static bool TryEncapsulate(
+            in LogicalAabb left,
+            in LogicalAabb right,
+            out LogicalAabb result)
+        {
+            result = default;
+            if (!left.TryGetMinimum(out LogicalPosition3 leftMinimum) ||
+                !left.TryGetMaximum(out LogicalPosition3 leftMaximum) ||
+                !right.TryGetMinimum(out LogicalPosition3 rightMinimum) ||
+                !right.TryGetMaximum(out LogicalPosition3 rightMaximum))
+            {
+                return false;
+            }
+
+            var minimum = new LogicalPosition3(new LogicalVector3(
+                leftMinimum.Value.X <= rightMinimum.Value.X ? leftMinimum.Value.X : rightMinimum.Value.X,
+                leftMinimum.Value.Y <= rightMinimum.Value.Y ? leftMinimum.Value.Y : rightMinimum.Value.Y,
+                leftMinimum.Value.Z <= rightMinimum.Value.Z ? leftMinimum.Value.Z : rightMinimum.Value.Z));
+            var maximum = new LogicalPosition3(new LogicalVector3(
+                leftMaximum.Value.X >= rightMaximum.Value.X ? leftMaximum.Value.X : rightMaximum.Value.X,
+                leftMaximum.Value.Y >= rightMaximum.Value.Y ? leftMaximum.Value.Y : rightMaximum.Value.Y,
+                leftMaximum.Value.Z >= rightMaximum.Value.Z ? leftMaximum.Value.Z : rightMaximum.Value.Z));
+
+            if (!LogicalPosition3.TryDifference(maximum, minimum, out LogicalVector3 size) ||
+                !TryHalve(size, out LogicalVector3 extents) ||
+                !LogicalPosition3.TryAdd(minimum, extents, out LogicalPosition3 center))
+            {
+                return false;
+            }
+
+            return LogicalAabb.TryCreate(center, extents, out result);
+        }
+
+        private static bool TryHalve(
+            in LogicalVector3 value,
+            out LogicalVector3 result)
+        {
+            result = LogicalVector3.Zero;
+            if (!LogicalScalar.TryScaleByPowerOfTwo(value.X, -1, out LogicalScalar x) ||
+                !LogicalScalar.TryScaleByPowerOfTwo(value.Y, -1, out LogicalScalar y) ||
+                !LogicalScalar.TryScaleByPowerOfTwo(value.Z, -1, out LogicalScalar z))
+            {
+                return false;
+            }
+
+            result = new LogicalVector3(x, y, z);
+            return true;
         }
 
         // ── 遠景グルーピング ──────────────────────────────
@@ -254,14 +508,25 @@ namespace Omni.Editor.Manager
         /// 空間分割構造を使わない単純な O(n^2) 法ですが、「常に遠い背景」は通常シーン内の
         /// ごく一部にしか該当しないため、実用上はこれで十分です。
         /// </summary>
-        private static RadialFarFieldGroup[] BuildFarFieldGroups(
-            RadialBakeEntry[] entries, float groupingRadius, float angularTolerance)
+        private static RadialFarFieldGroup[] BuildFarFieldGroups(RadialBakeEntry[] entries)
         {
+            // 空間半径と距離閾値はLogicalで比較する。角度εだけは角度契約のfloat入力なので、
+            // この境界で一度だけLogicalScalarへ変換して距離との積もLogicalで求める。
+            if (!LogicalScalar.TryFromFloat(DefaultAngularTolerance, out LogicalScalar angularTolerance))
+            {
+                return System.Array.Empty<RadialFarFieldGroup>();
+            }
+
             var candidateIndices = new List<int>();
             for (int i = 0; i < entries.Length; i++)
             {
-                if (entries[i].Tier == RadialBakeTier.FarField && entries[i].IsStatic)
+                if (entries[i].Tier == RadialBakeTier.FarField &&
+                    entries[i].IsStatic &&
+                    entries[i].HasLogicalDistanceRange &&
+                    entries[i].TryGetLogicalBounds(out LogicalAabb _))
+                {
                     candidateIndices.Add(i);
+                }
             }
 
             var groups = new List<RadialFarFieldGroup>();
@@ -269,41 +534,82 @@ namespace Omni.Editor.Manager
 
             for (int i = 0; i < candidateIndices.Count; i++)
             {
-                if (assigned[i])
+                if (assigned[i] ||
+                    !entries[candidateIndices[i]].TryGetLogicalBounds(out LogicalAabb seedBounds))
+                {
                     continue;
+                }
 
                 var memberEntryIndices = new List<int> { candidateIndices[i] };
                 assigned[i] = true;
-                Vector3 seedCenter = entries[candidateIndices[i]].CenterWS;
+                LogicalPosition3 seedCenter = seedBounds.Center;
 
                 for (int j = i + 1; j < candidateIndices.Count; j++)
                 {
-                    if (assigned[j])
+                    if (assigned[j] ||
+                        !entries[candidateIndices[j]].TryGetLogicalBounds(out LogicalAabb candidateBounds) ||
+                        !LogicalPosition3.TryDifference(
+                            candidateBounds.Center, seedCenter, out LogicalVector3 separation) ||
+                        !LogicalVector3.TryLength(separation, out LogicalScalar distance))
+                    {
                         continue;
+                    }
 
-                    if (Vector3.Distance(seedCenter, entries[candidateIndices[j]].CenterWS) <= groupingRadius)
+                    if (distance <= DefaultFarFieldGroupingRadius)
                     {
                         memberEntryIndices.Add(candidateIndices[j]);
                         assigned[j] = true;
                     }
                 }
 
-                Vector3 sum = Vector3.zero;
-                float minDistance = float.MaxValue;
+                bool hasMinimumDistance = false;
+                LogicalScalar minimumDistance = LogicalScalar.Zero;
+                bool hasCompleteRange = true;
                 foreach (int entryIndex in memberEntryIndices)
                 {
-                    sum += entries[entryIndex].CenterWS;
-                    minDistance = Mathf.Min(minDistance, entries[entryIndex].MinDistanceFromRegion);
-                    entries[entryIndex].FarFieldGroup = groups.Count;
+                    if (!entries[entryIndex].TryGetLogicalDistanceRange(
+                            out LogicalScalar entryMinimum, out LogicalScalar _))
+                    {
+                        hasCompleteRange = false;
+                        break;
+                    }
+
+                    if (!hasMinimumDistance || entryMinimum < minimumDistance)
+                    {
+                        minimumDistance = entryMinimum;
+                        hasMinimumDistance = true;
+                    }
                 }
 
+                if (!hasCompleteRange || !hasMinimumDistance ||
+                    !LogicalScalar.TryMultiply(
+                        angularTolerance, minimumDistance, out LogicalScalar invalidationDistance))
+                {
+                    // 範囲演算・乗算の失敗はキャッシュを作らない。各Rendererは毎フレーム更新される。
+                    continue;
+                }
+
+                if (invalidationDistance < MinimumInvalidationDistance)
+                {
+                    invalidationDistance = MinimumInvalidationDistance;
+                }
+
+                int groupIndex = groups.Count;
                 groups.Add(new RadialFarFieldGroup
                 {
-                    CenterWS = sum / memberEntryIndices.Count,
-                    MinDistance = minDistance,
-                    InvalidationRadius = Mathf.Max(0.01f, angularTolerance * minDistance),
+                    // 平均中心を絶対座標で合成する必要はない。キャッシュ判定は無効化距離だけを使うため、
+                    // Logicalのまま保持できる種中心を代表値にする。
+                    RepresentativeCenter = RadialLogicalPosition3.From(seedCenter),
+                    MinimumDistanceFromCameraRegion = minimumDistance,
+                    InvalidationDistance = invalidationDistance,
+                    HasLogicalInvalidationDistance = true,
                     EntryIndices = memberEntryIndices.ToArray(),
                 });
+
+                foreach (int entryIndex in memberEntryIndices)
+                {
+                    entries[entryIndex].FarFieldGroup = groupIndex;
+                }
             }
 
             return groups.ToArray();
@@ -325,16 +631,14 @@ namespace Omni.Editor.Manager
         }
 
         /// <summary>
-        /// シーン内容の陳腐化検出用ハッシュです。Renderer の階層パス・位置・スケール・静的フラグ・
+        /// シーン内容の陳腐化検出用ハッシュです。Renderer の階層パス・Logical姿勢・静的フラグ・
         /// メッシュ名を、階層パスで安定ソートした順に連結して計算します
         /// （FindObjectsByType は順序を保証しないため、ハッシュ計算前に必ずソートすること）。
         /// <para>
-        /// 位置・スケールは <c>transform.position</c>／<c>lossyScale</c>（親階層を辿った行列合成の
-        /// 結果）を使います。合成の浮動小数点演算順序はシーンのシリアライズ/デシリアライズを挟むと
-        /// 変わり得るため、"R"（完全精度）で文字列化すると最下位ビットだけ違う値が別内容として
-        /// 検出され、ベイク直後に保存→再読込しただけで「内容が変更された」と誤検知していました。
-        /// "G6"（有効数字6桁、float32の有効桁数7より一段粗い）に丸めることで、この種の丸め誤差を
-        /// 吸収しつつ、意味のある移動・変形は引き続き検出します。
+        /// 位置・基底は <see cref="LogicalRenderPose"/> のLogical正本を全精度・Invariantな文字列で
+        /// 記録します。これにより巨大座標でUnity Transformのfloatプロキシが同値に潰れても、
+        /// 論理的に異なる移動・変形を見逃しません。Logical姿勢を解決できない対象は明示sentinelを
+        /// 記録し、floatフォールバックを混ぜずに再ベイクが必要な状態として扱います。
         /// </para>
         /// </summary>
         private static string ComputeSceneContentHash(List<Renderer> renderers)
@@ -344,18 +648,29 @@ namespace Omni.Editor.Manager
             foreach (Renderer r in renderers)
             {
                 sb.Append(GetHierarchyPath(r.transform)).Append(';');
-                Vector3 p = r.transform.position;
-                sb.Append(p.x.ToString("G6")).Append(',').Append(p.y.ToString("G6")).Append(',')
-                    .Append(p.z.ToString("G6")).Append(';');
-                Vector3 s = r.transform.lossyScale;
-                sb.Append(s.x.ToString("G6")).Append(',').Append(s.y.ToString("G6")).Append(',')
-                    .Append(s.z.ToString("G6")).Append(';');
+                if (LogicalRenderPose.TryResolve(r.transform, out LogicalRenderPose pose))
+                {
+                    AppendLogicalPoseHash(sb, in pose);
+                }
+                else
+                {
+                    sb.Append("logical-pose-unresolved;");
+                }
                 sb.Append(r.gameObject.isStatic).Append(';');
                 MeshFilter mf = r.GetComponent<MeshFilter>();
                 Mesh mesh = mf != null ? mf.sharedMesh : null;
                 sb.Append(mesh != null ? mesh.name : "none").Append('|');
             }
             return Hash128.Compute(sb.ToString()).ToString();
+        }
+
+        private static void AppendLogicalPoseHash(StringBuilder sb, in LogicalRenderPose pose)
+        {
+            LogicalMatrix3x3 basis = pose.Basis;
+            sb.Append(pose.Position).Append(';')
+                .Append(basis.M00).Append(',').Append(basis.M01).Append(',').Append(basis.M02).Append(',')
+                .Append(basis.M10).Append(',').Append(basis.M11).Append(',').Append(basis.M12).Append(',')
+                .Append(basis.M20).Append(',').Append(basis.M21).Append(',').Append(basis.M22).Append(';');
         }
 
         private static string GetHierarchyPath(Transform t)
@@ -398,13 +713,7 @@ namespace Omni.Editor.Manager
 
         private static void EnsureBinding(Scene scene, RadialBakeData data, List<Renderer> renderers)
         {
-            RadialBakeBinding binding = null;
-            foreach (GameObject root in scene.GetRootGameObjects())
-            {
-                binding = root.GetComponentInChildren<RadialBakeBinding>(true);
-                if (binding != null)
-                    break;
-            }
+            RadialBakeBinding binding = FindExistingBinding(scene);
 
             if (binding == null)
             {
@@ -413,9 +722,111 @@ namespace Omni.Editor.Manager
                 binding = host.AddComponent<RadialBakeBinding>();
             }
 
+            if (BindingMatches(binding, data, renderers))
+            {
+                return;
+            }
+
             binding.SetData(data, renderers.ToArray());
             EditorUtility.SetDirty(binding);
             EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        private static bool TryGetLoadedScene(string scenePath, out Scene scene)
+        {
+            scene = default;
+            for (int index = 0; index < SceneManager.sceneCount; index++)
+            {
+                Scene candidate = SceneManager.GetSceneAt(index);
+                if (candidate.isLoaded && candidate.path == scenePath)
+                {
+                    scene = candidate;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TryGetCompatibleExistingBinding(Scene scene, out string reason)
+        {
+            reason = string.Empty;
+            RadialBakeData data = AssetDatabase.LoadAssetAtPath<RadialBakeData>(GetBakeAssetPath(scene));
+            if (data == null)
+            {
+                reason = "Bake asset missing";
+                return false;
+            }
+
+            RadialBakeBinding binding = FindExistingBinding(scene);
+            if (binding == null)
+            {
+                reason = "RadialBakeBinding missing";
+                return false;
+            }
+
+            List<Renderer> renderers = CollectSceneTargets(scene);
+            renderers.Sort((left, right) =>
+                string.CompareOrdinal(GetHierarchyPath(left.transform), GetHierarchyPath(right.transform)));
+            if (!BindingMatches(binding, data, renderers))
+            {
+                reason = "existing binding does not match current renderers";
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool TryMigrateExistingBakeAssetSchemaOnly(Scene scene, out string reason)
+        {
+            reason = string.Empty;
+            string path = GetBakeAssetPath(scene);
+            RadialBakeData data = AssetDatabase.LoadAssetAtPath<RadialBakeData>(path);
+            if (data == null)
+            {
+                reason = "Bake asset missing";
+                return false;
+            }
+
+            EditorUtility.SetDirty(data);
+            AssetDatabase.ForceReserializeAssets(new[] { path });
+            reason = "existing asset reserialized without changing the scene";
+            return true;
+        }
+
+        private static RadialBakeBinding FindExistingBinding(Scene scene)
+        {
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                RadialBakeBinding binding = root.GetComponentInChildren<RadialBakeBinding>(true);
+                if (binding != null)
+                {
+                    return binding;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool BindingMatches(
+            RadialBakeBinding binding,
+            RadialBakeData data,
+            IReadOnlyList<Renderer> renderers)
+        {
+            if (binding == null || binding.Data != data || binding.RendererCount != renderers.Count)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < renderers.Count; index++)
+            {
+                if (binding.GetRenderer(index) != renderers[index])
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // ── 陳腐化判定（共通化）──────────────────────────────────────

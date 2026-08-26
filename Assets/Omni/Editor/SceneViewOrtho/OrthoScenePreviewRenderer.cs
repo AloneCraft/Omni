@@ -130,10 +130,14 @@ namespace Omni.Editor.SceneViewOrtho
             Camera camera = sceneView.camera;
             Transform camT = camera.transform;
             OrthographicViewSettings settings = OrthoWarpCameraSelection.ResolveSceneViewSettings(camera, state);
+            if (!settings.TryGetRenderExtents(out Vector3 renderExtents))
+            {
+                return;
+            }
 
             Vector3 physicalWarpOrigin=OrthoWarpCameraSelection.ResolveWarpOrigin(camera,state);
             if(!OrthoWarpCameraSelection.TryResolveLogicalWarpOrigin(
-                    camera,state,out LogicalPosition3 logicalWarpOrigin))
+                    sceneView,state,out LogicalPosition3 logicalWarpOrigin))
             {
                 return;
             }
@@ -147,25 +151,30 @@ namespace Omni.Editor.SceneViewOrtho
             material.SetVector(CamRightId, camT.right);
             material.SetVector(CamUpId, camT.up);
             material.SetVector(CamForwardId, camT.forward);
-            material.SetFloat(HwId, (float)settings.LinearHalfWidth);
-            material.SetFloat(HhId, (float)settings.LinearHalfHeight);
-            material.SetFloat(DzId, (float)settings.HalfDepth);
+            material.SetFloat(HwId, renderExtents.x);
+            material.SetFloat(HhId, renderExtents.y);
+            material.SetFloat(DzId, renderExtents.z);
 
             // シェーダーのOrthoBoundedへ渡す_OrthoWarp_SmaxX/Y/Zは、画面上の到達点（SmaxX/Y/Z）
             // ではなく、選択データ型のq_maxでちょうどそこへ到達するよう再チューニングした
             // 内部パラメータ（Smax_curve、ScaleView_Plan Q-4節）。CPU側のOrthographicViewSettings.
             // TryMapと同じ値を渡すことで、グリッド・オブジェクト双方の到達点を一致させる。
-            material.SetFloat(SmaxXId, (float)settings.SmaxCurveX);
-            material.SetFloat(SmaxYId, (float)settings.SmaxCurveY);
-            material.SetFloat(SmaxZId, (float)settings.SmaxCurveZ);
+            material.SetFloat(SmaxXId, settings.SmaxCurveX);
+            material.SetFloat(SmaxYId, settings.SmaxCurveY);
+            material.SetFloat(SmaxZId, settings.SmaxCurveZ);
 
             // 論理 Near Clip。平行投影では放射ワープを通さないため、シェーダー側は
             // 圧縮前のカメラ相対論理ベクトルの前方成分をそのまま使って平面クリップできます
             // （四隅の過剰クリップ補正が要らない唯一の経路）。float の表現域を下回る極小値は
             // 0 へ潰れますが、その場合の意味は「カメラ位置そのものより手前だけを切る」で
             // 正しい側です。
+            LogicalScalar logicalNear =
+                OmniEditorSettings.instance.RadialLogicalNearClip;
             material.SetFloat(
-                LogicalNearId,(float)OmniEditorSettings.instance.RadialLogicalNearClip);
+                LogicalNearId,
+                logicalNear.TryToFloat(out float shaderNear)
+                    ? shaderNear
+                    : 0f);
 
             for (int i = s_Targets.Count - 1; i >= 0; i--)
             {

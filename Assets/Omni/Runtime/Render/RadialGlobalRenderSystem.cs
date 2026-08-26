@@ -42,16 +42,18 @@ namespace Omni
         // シェーダーだけがこのタグを持つ。
         private const string RigidAnchorTag = "ScaleSpaceRadialRigidAnchor";
 
-        private static readonly int s_PosId   = Shader.PropertyToID("_RadialGlobal_CameraPos");
-        private static readonly int s_PosLoId = Shader.PropertyToID("_RadialGlobal_CameraPosLo");
+        // カメラの位置はGPUへ絶対floatとして渡さない。各RendererのLogical相対姿勢と、
+        // このcamera-relative frameだけで、objectMapped - eyeMapped を投影する。
         private static readonly int s_ScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
-        private static readonly int s_ModeId  = Shader.PropertyToID("_RadialGlobal_Mode");
+        private static readonly int s_ModeId = Shader.PropertyToID("_RadialGlobal_Mode");
         private static readonly int s_LinearR = Shader.PropertyToID("_RadialGlobal_LinearRadius");
-        private static readonly int s_PrevPosId = Shader.PropertyToID("_RadialGlobal_PrevCameraPos");
         private static readonly int s_Log2ViewScaleId = Shader.PropertyToID("_RadialGlobal_Log2ViewScale");
-        private static readonly int s_ObjectRelativeHiId = Shader.PropertyToID("_RadialGlobal_ObjectRelativeHi");
-        private static readonly int s_ObjectRelativeLoId = Shader.PropertyToID("_RadialGlobal_ObjectRelativeLo");
-        private static readonly int s_UseObjectRelativeId = Shader.PropertyToID("_RadialGlobal_UseObjectRelative");
+        private static readonly int s_EyeRelativeId = Shader.PropertyToID("_RadialGlobal_EyeRelative");
+        private static readonly int s_EyeRelativeExponentId =
+            Shader.PropertyToID("_RadialGlobal_EyeRelativeExponent");
+        private static readonly int s_ViewRow0Id = Shader.PropertyToID("_RadialGlobal_ViewRow0");
+        private static readonly int s_ViewRow1Id = Shader.PropertyToID("_RadialGlobal_ViewRow1");
+        private static readonly int s_ViewRow2Id = Shader.PropertyToID("_RadialGlobal_ViewRow2");
         private static readonly int s_UseRadialTransformId =
             Shader.PropertyToID("_RadialGlobal_UseRadialTransform");
         private static readonly int s_RadialTransformRelativeId =
@@ -72,26 +74,8 @@ namespace Omni
             Shader.PropertyToID("_RadialGlobal_RadialTransformNormalRow2");
         private static readonly int s_UseRigidAnchorId =
             Shader.PropertyToID("_RadialGlobal_UseRigidAnchor");
-        private static readonly int s_RigidAnchorWSId =
-            Shader.PropertyToID("_RadialGlobal_RigidAnchorWS");
-        private static readonly int s_RigidAnchorLog2ScaleId =
-            Shader.PropertyToID("_RadialGlobal_RigidAnchorLog2Scale");
         private static readonly int s_LabelVisibleId =
             Shader.PropertyToID("_RadialGlobal_LabelVisible");
-
-        // ── カメラごとの前フレームのワープ中心（MotionVectors パス用） ──────────
-        // STP/TAA などの時間的手法は「前フレームで画面のどこに居たか」を必要とします。
-        // ワープ中心が動くと同じワールド点でも画面位置が変わるため、前フレームの中心を
-        // 覚えておき、シェーダー側が前フレーム位置を同じカーブで写像できるようにします。
-        private struct CameraMotionState
-        {
-            public Vector3 PrevPosition; // 前フレームのワープ中心
-            public Vector3 Position;     // 今フレームのワープ中心
-            public int Frame;
-        }
-
-        private static readonly Dictionary<Camera, CameraMotionState> s_CameraMotion = new();
-
         private readonly struct CameraSortState
         {
             internal readonly OpaqueSortMode OpaqueSortMode;
@@ -107,46 +91,6 @@ namespace Omni
         }
 
         private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
-
-        /// <summary>
-        /// Float Origin のリベースで世界が平行移動したことを通知します。
-        /// <para>
-        /// このキャッシュは前フレームのワープ中心を<b>生の Unity ワールド座標</b>で
-        /// 持っています。リベースでは世界とカメラが同時に <c>delta</c> だけ動きますが、
-        /// キャッシュ内の前フレーム値だけが取り残されるため、そのフレームだけ
-        /// 「カメラが <c>maxLocalRange</c> 級の距離を瞬間移動した」ように見え、
-        /// STP/TAA が画面全体を1フレームにじませます（1km 進むごとに1回）。
-        /// 保持している座標を同じ量だけずらして辻褄を合わせます。
-        /// </para>
-        /// </summary>
-        /// <param name="delta">世界が動いた量（Unity ワールド単位）。</param>
-        public static void NotifyOriginShift(Vector3 delta)
-        {
-            if (s_CameraMotion.Count == 0 || delta == Vector3.zero)
-            {
-                return;
-            }
-
-            s_MotionKeyBuffer.Clear();
-            foreach (Camera key in s_CameraMotion.Keys)
-            {
-                s_MotionKeyBuffer.Add(key);
-            }
-
-            for (int i = 0; i < s_MotionKeyBuffer.Count; i++)
-            {
-                Camera key = s_MotionKeyBuffer[i];
-                CameraMotionState state = s_CameraMotion[key];
-                state.PrevPosition += delta;
-                state.Position += delta;
-                s_CameraMotion[key] = state;
-            }
-
-            s_MotionKeyBuffer.Clear();
-        }
-
-        // Dictionary を列挙しながら書き換えられないため、キーを退避するバッファです。
-        private static readonly List<Camera> s_MotionKeyBuffer = new();
 
         private static readonly List<Renderer> s_Targets = new List<Renderer>();
         private static readonly HashSet<Renderer> s_CollectedSources=new();
@@ -213,7 +157,7 @@ namespace Omni
 
         /// <summary>
         /// Editorの仮想論理Scene View状態を描画カメラへ供給します。Runtimeはこの値を
-        /// 読み取るだけで、グローバルFloat OriginやScene Viewの選択状態を変更しません。
+        /// 読み取るだけで、Scene Viewの選択状態を変更しません。
         /// </summary>
         public static Func<Camera, SceneViewLogicalRenderContext> SceneViewLogicalContextProvider;
 
@@ -342,7 +286,6 @@ namespace Omni
                 }
 
                 if (terrain.materialTemplate != null &&
-                    terrain.materialTemplate.HasProperty(s_UseObjectRelativeId) &&
                     terrain.materialTemplate.HasProperty(s_UseRadialTransformId))
                 {
                     continue;
@@ -577,16 +520,12 @@ namespace Omni
                 foreach (Camera cam in projectionSnapshot) RestoreClipPlaneOverride(cam);
             }
 
-            if (s_WorldToCameraOverridden.Count > 0)
-            {
-                var worldToCameraSnapshot = new List<Camera>(s_WorldToCameraOverridden);
-                foreach (Camera cam in worldToCameraSnapshot) RestoreWorldToCameraOverride(cam);
-            }
+
         }
 
         /// <summary>
-        /// 指定カメラの <see cref="Camera.cullingMatrix"/> / <see cref="Camera.projectionMatrix"/> /
-        /// <see cref="Camera.worldToCameraMatrix"/> の上書きを復元します。
+        /// 指定カメラの <see cref="Camera.cullingMatrix"/> / <see cref="Camera.projectionMatrix"/> の
+        /// 上書きを復元します。
         /// 上書きされていなければ何もしません（no-op）。
         /// </summary>
         public static void RestoreCameraOverrides(Camera camera)
@@ -594,7 +533,6 @@ namespace Omni
             if (camera == null) return;
             RestoreCullingMatrix(camera);
             RestoreClipPlaneOverride(camera);
-            RestoreWorldToCameraOverride(camera);
         }
 
         private static void EnsureSubscribed()
@@ -764,6 +702,25 @@ namespace Omni
                 }
             }
 
+            // SphereLabelBillboard が生成する TMP ラベルは、再生成可能な派生データとして
+            // DontSaveInEditor を持ちます。FindObjectsByType はそのような隠し Scene Object を
+            // 返さないため、既に剛体アンカーとして登録済みのものだけをここで補完する。
+            // 通常走査に載る Renderer は上でタグ同期済みなので、この経路は通常の手動指定の
+            // 意味を変えず、走査外のラベルだけを描画対象へ戻します。
+            foreach (Renderer r in s_RigidAnchor)
+            {
+                if (r == null || s_WarpExcluded.Contains(r) ||
+                    !UsesRadialShader(r) || s_Targets.Contains(r))
+                {
+                    continue;
+                }
+
+                s_Targets.Add(r);
+                s_CollectedSources.Add(r);
+                RegisterPoseProvider(r);
+                EnableObjectMotionVectors(r);
+            }
+
             LogicalRenderProxyRegistry.RestoreMissing(s_CollectedSources);
 
             // Terrain は Renderer 派生ではないので上の走査には掛からない（別途収集する）。
@@ -850,11 +807,11 @@ namespace Omni
                 return;
             }
 
-            double3 center=(safety.Minimum+safety.Maximum)*0.5;
-            double3 size=safety.Maximum-safety.Minimum;
+            float3 center=(safety.Minimum+safety.Maximum)*0.5f;
+            float3 size=safety.Maximum-safety.Minimum;
             var bounds=new Bounds(
-                new Vector3((float)center.x,(float)center.y,(float)center.z),
-                new Vector3((float)size.x,(float)size.y,(float)size.z));
+                new Vector3(center.x,center.y,center.z),
+                new Vector3(size.x,size.y,size.z));
             if(IsFinite(bounds.center)&&IsFinite(bounds.extents))
             {
                 EncapsulateUnityBounds(bounds);
@@ -1000,7 +957,7 @@ namespace Omni
         // （＝直交）。判定は 2 系統:
         //   (1) 手書き .shader: SubShader タグ "ScaleSpaceRadial"="True"
         //       （GetTag 第2引数 false = 継承を辿らない。未設定時は既定値 "" を返す）
-        //   (2) ShaderGraph: タグを付けにくいので、公開した _RadialGlobal_CameraPos の有無で判定
+        //   (2) ShaderGraph: タグを付けにくいので、公開したRadialTransform契約プロパティの有無で判定
         //
         // ★ 比較は必ず大文字小文字を無視すること。Unity はシェーダータグの「値」を小文字化
         //    して保持するため、.shader に "True" と書いても GetTag は "true" を返す。
@@ -1021,7 +978,7 @@ namespace Omni
                 return true;
             }
 
-            return m.HasProperty(s_PosId);
+            return m.HasProperty(s_UseRadialTransformId);
         }
 
         // RigidAnchorTag はタグでのみ自己申告する（ShaderGraph の代替経路は無い。
@@ -1149,52 +1106,17 @@ namespace Omni
                     }
                 }
 
-                // 恒等（自己中心・自身がドライバ・ワープ無効）では目の上書きは不要。
-                // Observer分岐から抜けた場合に備えて必ず復元する。
-                RestoreWorldToCameraOverride(camera);
-
                 // ClearAll は forceRenderingOff = false しか書かない fail-open な操作です。
                 // シェルカリング権限を持たないカメラも含め、ここは常に呼びます。呼ぶのをやめる
                 // だけだと、最後に true を書かれた Renderer が消えたまま永久に残ります。
                 RadialCullingSystem.ClearAll();
-
-                parameters = CreateIdentityParameters(camera.transform.position);
             }
             else
             {
                 RadialCamera driver = source.Driver;
 
-                // 基準カメラ(Observer)モードでは、オブジェクトはRの論理位置を中心にワープして
-                // 配置される一方、Unity標準のworldToCameraMatrixは描画カメラ自身の物理Transform
-                // のままだと、Rとは無関係な基準になる。物理ピボットがピン留めされた瞬間に
-                // 食い違い、画面が実際にテレポートして見える不具合を、目の位置もRを中心とした
-                // 同じワープ規則で再構成することで解消する（TryResolveTrueEyeRenderPositionの
-                // doc参照）。
-                //
-                // 自己中心（Scene View自身が中心）とOwner（Gameカメラ自身がドライバ）は、
-                // 目＝ワープ中心が定義そのものなので上書きしてはいけない
-                // （ShouldOverrideEyeForWarpCenterのdoc参照）。自己中心のdriverは隠しアンカー
-                // GameObjectで、camera.transformとは別インスタンスのため、参照等価性
-                // （driver.transform != camera.transform）だけでは正しく除外できない
-                // （実機で確認済み: 自己中心モードでドラッグ中に画面が変形する不具合）。
-                bool applyEyeOverride = false;
-                Vector3 eyeRenderPosition = camera.transform.position;
-                if (ShouldOverrideEyeForWarpCenter(in source, camera) &&
-                    TryResolveTrueEyeRenderPosition(
-                        camera, driver, in logicalContext, out eyeRenderPosition))
-                {
-                    ApplyWorldToCameraOverride(camera, eyeRenderPosition);
-                    applyEyeOverride = true;
-                }
-                else
-                {
-                    RestoreWorldToCameraOverride(camera);
-                }
-
-                OmniCullingDebug.NoteEyeOverride(
-                    camera, applyEyeOverride, driver != null ? driver.transform.position : Vector3.zero,
-                    eyeRenderPosition);
-
+                // Observerの目の差分は、後段でLogical mantissa/exponentとしてGPUへ渡します。
+                // 描画cameraのworldToCameraMatrixは一切上書きしません。
                 // cullingMatrix は camera.cullingMatrix でカメラごとにスコープされるため、
                 // ワープ中心が描画中カメラ自身の位置と一致してさえいれば上書きしてよい。
                 //
@@ -1261,28 +1183,21 @@ namespace Omni
                     RadialCullingSystem.ClearAll();
                 }
 
-                ResolveWarpCenterHiLo(driver, out Vector3 pos, out Vector3 posLo);
-                parameters = new WarpParameters
-                {
-                    CameraPos = new Vector4(pos.x, pos.y, pos.z, 0f),
-                    CameraPosLo = new Vector4(posLo.x, posLo.y, posLo.z, 0f),
-                    RadialScale = driver.EffectiveRadialScale,
-                    Mode = (float)driver.mode,
-                    LinearRadius = driver.linearRadius,
-                    // driver.EffectiveViewScale（double、2^173級になり得る）を直接floatへ
-                    // 落とさない。必ずEffectiveLog2ViewScale経由でfloat化する
-                    // （Mをfloatとして直接GPUへ渡すとF=173でInfinityになる）。
-                    // Clampは、FractionalBitsが将来的に極端な値へ誤設定された場合の
-                    // 最終防波堤（通常運用では finite な小さい値にしかならない）。
-                    Log2ViewScale = (float)Math.Clamp(driver.EffectiveLog2ViewScale, -1.0e6, 1.0e6),
-                };
-
-                // MotionVectors パスが前フレーム位置を同じカーブで写像するための中心。
-                // 前フレーム側はhi/lo分割の対象外（下のResolveWarpCenterHiLoのdoc参照）。
-                Vector3 prevPos = ResolvePrevWarpCenter(camera, pos);
-                parameters.PrevCameraPos = new Vector4(prevPos.x, prevPos.y, prevPos.z, 0f);
             }
 
+            // Logical中心・目の差分をGPU用frameへ符号化する。失敗時もframeはゼロeyeの
+            // fail-open値を持つため、絶対float座標へ戻して補正しない。
+            bool hasCameraRelativeFrame = TryCreateCameraRelativeWarpParameters(
+                camera, in source, in logicalContext, identity, out parameters);
+            if (!hasCameraRelativeFrame)
+            {
+                // ObserverのLogical eye差分を符号化できない状態でゼロeyeを使うと、
+                // 実際の視点と異なる投影になり画面全体が壊れます。packetを止め、
+                // Unityの標準頂点経路へ倒して可視性を優先します。
+                RestoreCullingMatrix(camera);
+                RestoreClipPlaneOverride(camera);
+                RadialCullingSystem.ClearAll();
+            }
             // 非Radial（恒等ワープ）の通常Scene Viewでも、頂点は論理ピボット相対の
             // 局所座標として描かれる。一方でUnityのCPUカリングは遠方の絶対float Boundsを
             // 見るため、モードを問わず保守的なScene Viewカリングへ統一する。
@@ -1323,11 +1238,11 @@ namespace Omni
 
             // 遠景キャッシュ用のキー。位置は無効化半径の判定が担当するので、
             // ここでは「どのカメラか」と「カーブ形状」だけを見ます。
-            Vector3 warpCenter = new Vector3(
-                parameters.CameraPos.x, parameters.CameraPos.y, parameters.CameraPos.z);
             int curveKey = RadialFarFieldCache.MakeCurveKey(
                 parameters.RadialScale, parameters.Mode,
                 parameters.LinearRadius, parameters.Log2ViewScale);
+            bool hasLogicalCacheCenter = TryResolveLogicalWarpCenter(
+                camera, in source, in logicalContext, out LogicalPosition3 logicalCacheCenter);
 
             // beginCameraRendering はカメラ描画の直前に発火するため、ここで書いた
             // MaterialPropertyBlock はこのカメラの不透明描画で読み取られます。
@@ -1361,14 +1276,16 @@ namespace Omni
                 // ワープ一時停止・パラメータ変更が遠景にだけ届かず画面が割れます
                 // （identity分岐ではsource.Driverがnullになりますが、恒等ワープの配布元は
                 // カメラごとに単一なのでnull同士の比較で正しく機能します）。
-                if (!usesProxy&&!logicalContext.IsActive&&RadialFarFieldCache.ShouldSkipUpdate(
-                        r, warpCenter, camera, source.Driver, curveKey))
+                if (!usesProxy && !logicalContext.IsActive && hasLogicalCacheCenter &&
+                    RadialFarFieldCache.ShouldSkipUpdate(
+                        r, in logicalCacheCenter, camera, source.Driver, curveKey))
+                {
                     continue;
+                }
 
                 r.GetPropertyBlock(s_Block);
                 WriteWarpParameters(s_Block, in parameters);
-                WriteSceneViewLogicalObjectParameters(s_Block, in logicalContext, r.transform);
-                if (RequiresDedicatedWorldSpaceConversion(r))
+                if (!hasCameraRelativeFrame || RequiresDedicatedWorldSpaceConversion(r))
                 {
                     ClearRadialTransformParameters(s_Block);
                     WarnCompatibilityOnce(
@@ -1381,7 +1298,7 @@ namespace Omni
                 {
                     WriteCameraScopedRadialTransform(
                         s_Block,camera,source,in logicalContext,in pose,identity,
-                        s_RigidAnchor.Contains(r), warpCenter);
+                        s_RigidAnchor.Contains(r));
                 }
                 WriteLabelVisibility(
                     s_Block,
@@ -1407,11 +1324,17 @@ namespace Omni
 
                 t.GetSplatMaterialPropertyBlock(s_Block);
                 WriteWarpParameters(s_Block, in parameters);
-                WriteSceneViewLogicalObjectParameters(s_Block, in logicalContext, t.transform);
                 // Terrain は地形そのもの（実体）なので剛体アンカーの対象外です。
-                WriteCameraScopedRadialTransform(
-                    s_Block, camera, source, in logicalContext, t.transform, identity,
-                    rigidAnchor: false);
+                if (hasCameraRelativeFrame)
+                {
+                    WriteCameraScopedRadialTransform(
+                        s_Block, camera, source, in logicalContext, t.transform, identity,
+                        rigidAnchor: false);
+                }
+                else
+                {
+                    ClearRadialTransformParameters(s_Block);
+                }
                 t.SetSplatMaterialPropertyBlock(s_Block);
                 if (!identity && t.drawTreesAndFoliage)
                 {
@@ -1514,7 +1437,7 @@ namespace Omni
             // 「カリング全オフ」（OmniCullingDebug.DisableCulling）はHideLogicalRendererForCamera
             // 側で見ているので、Scene Viewでも従来通りいつでも強制全表示へ戻せる。
 
-            // Radialタグ／旧CameraPosプロパティだけを持つ生成シェーダーは、ワープ自体は
+            // Radialタグだけを持ち、Logical Radial packetを受け取れない生成シェーダーは、ワープ自体は
             // できても新しいカメラ単位RadialTransformを解釈できません。Logical対象を
             // Transformスナップショット位置で誤表示しないよう、明示対応プロパティが無ければ
             // このカメラだけ非表示にします。
@@ -1647,22 +1570,22 @@ namespace Omni
         /// 1 フレーム・1 カメラ分のワープ設定です。Renderer 用ループと Terrain 用ループが
         /// まったく同じ値を書くことを型で保証するために切り出しています。
         /// </summary>
+        /// <summary>
+        /// 1フレーム・1カメラのcamera-relative Radial frameです。位置はLogical差分を
+        /// 仮数・指数へ符号化したEyeRelativeだけで、絶対float座標は持ちません。
+        /// </summary>
         internal struct WarpParameters
         {
-            public Vector4 CameraPos;
-            /// <summary>
-            /// <see cref="CameraPos"/>のfloat32表現からこぼれた残差です（<see cref="ResolveWarpCenterHiLo"/>参照）。
-            /// PrevCameraPosには同種のLo値を持ちません（MotionVectorsは時間的再投影の誤差を
-            /// 別途許容する設計のため、対称化していません）。
-            /// </summary>
-            public Vector4 CameraPosLo;
-            public Vector4 PrevCameraPos;
             public float RadialScale;
             public float Mode;
             public float LinearRadius;
             public float Log2ViewScale;
+            public Vector4 EyeRelative;
+            public float EyeRelativeExponent;
+            public Vector4 ViewRow0;
+            public Vector4 ViewRow1;
+            public Vector4 ViewRow2;
         }
-
         /// <summary>
         /// Renderer の sharedMaterials 中の Radial マテリアルを、元Materialごとに共有する
         /// ランタイムインスタンスへ差し替えます（初回のみ。以降は早期returnで素通り）。
@@ -1697,7 +1620,7 @@ namespace Omni
             for (int i = 0; i < originals.Length; i++)
             {
                 Material original = originals[i];
-                if (original == null || !IsRadialMaterial(original) || !original.HasProperty(s_PosId))
+                if (original == null || !IsRadialMaterial(original) || !original.HasProperty(s_UseRadialTransformId))
                     continue;
 
                 runtime[i] = GetOrCreateSharedRuntimeInstance(original);
@@ -1737,18 +1660,20 @@ namespace Omni
         {
             foreach (Material instance in s_RuntimeMaterialInstanceCache.Values)
             {
-                if (instance == null || !instance.HasProperty(s_PosId))
+                if (instance == null || !instance.HasProperty(s_UseRadialTransformId))
                     continue;
 
                 // Non-persistent shared instances are used because some URP shader
                 // variants do not honor MPB overrides for plain material uniforms.
-                instance.SetVector(s_PosId, parameters.CameraPos);
-                instance.SetVector(s_PosLoId, parameters.CameraPosLo);
                 instance.SetFloat(s_ScaleId, parameters.RadialScale);
                 instance.SetFloat(s_ModeId, parameters.Mode);
                 instance.SetFloat(s_LinearR, parameters.LinearRadius);
-                instance.SetVector(s_PrevPosId, parameters.PrevCameraPos);
                 instance.SetFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
+                instance.SetVector(s_EyeRelativeId, parameters.EyeRelative);
+                instance.SetFloat(s_EyeRelativeExponentId, parameters.EyeRelativeExponent);
+                instance.SetVector(s_ViewRow0Id, parameters.ViewRow0);
+                instance.SetVector(s_ViewRow1Id, parameters.ViewRow1);
+                instance.SetVector(s_ViewRow2Id, parameters.ViewRow2);
             }
         }
 
@@ -1861,13 +1786,6 @@ namespace Omni
                 return false;
             }
 
-            double positionScale=Math.Pow(2.0,radialTransform.RelativePositionExponent);
-            double basisScale=Math.Pow(2.0,radialTransform.BasisExponent);
-            if (!double.IsFinite(positionScale)||!double.IsFinite(basisScale))
-            {
-                return false;
-            }
-
             Vector3 relative=radialTransform.RelativePositionMantissa;
             Vector4 row0=radialTransform.BasisRow0;
             Vector4 row1=radialTransform.BasisRow1;
@@ -1875,23 +1793,21 @@ namespace Omni
             Vector3 center=localBounds.center;
             Vector3 extents=localBounds.extents;
 
-            double centerX=relative.x*positionScale+
-                (row0.x*center.x+row0.y*center.y+row0.z*center.z)*basisScale;
-            double centerY=relative.y*positionScale+
-                (row1.x*center.x+row1.y*center.y+row1.z*center.z)*basisScale;
-            double centerZ=relative.z*positionScale+
-                (row2.x*center.x+row2.y*center.y+row2.z*center.z)*basisScale;
-            double maximumX=Math.Abs(centerX)+
-                (Math.Abs(row0.x)*extents.x+Math.Abs(row0.y)*extents.y+
-                 Math.Abs(row0.z)*extents.z)*basisScale;
-            double maximumY=Math.Abs(centerY)+
-                (Math.Abs(row1.x)*extents.x+Math.Abs(row1.y)*extents.y+
-                 Math.Abs(row1.z)*extents.z)*basisScale;
-            double maximumZ=Math.Abs(centerZ)+
-                (Math.Abs(row2.x)*extents.x+Math.Abs(row2.y)*extents.y+
-                 Math.Abs(row2.z)*extents.z)*basisScale;
-            double maximumComponent=Math.Max(maximumX,Math.Max(maximumY,maximumZ));
-            if (!double.IsFinite(maximumComponent)||maximumComponent<=MaxSafeSortComponent)
+            float relativeMaximum=Mathf.Max(
+                Mathf.Abs(relative.x),
+                Mathf.Max(Mathf.Abs(relative.y),Mathf.Abs(relative.z)));
+            float basisMaximum=Mathf.Max(
+                AxisBound(row0,center,extents),
+                Mathf.Max(
+                    AxisBound(row1,center,extents),
+                    AxisBound(row2,center,extents)));
+            if (!TryGetLog2Sum(
+                    relativeMaximum,
+                    radialTransform.RelativePositionExponent,
+                    basisMaximum,
+                    radialTransform.BasisExponent,
+                    out float maximumLog2) ||
+                maximumLog2<=MaxSafeSortComponentLog2)
             {
                 return false;
             }
@@ -1902,6 +1818,57 @@ namespace Omni
                 safeCenter,Vector3.one*(MaxFarClipPlane*2.0f));
             return IsFinite(safeBounds.center)&&IsFinite(safeBounds.extents)&&
                 float.IsFinite(safeBounds.extents.sqrMagnitude);
+        }
+
+        private static float AxisBound(
+            Vector4 row,Vector3 center,Vector3 extents)
+        {
+            float transformedCenter=
+                row.x*center.x+row.y*center.y+row.z*center.z;
+            return Mathf.Abs(transformedCenter)+
+                Mathf.Abs(row.x)*extents.x+
+                Mathf.Abs(row.y)*extents.y+
+                Mathf.Abs(row.z)*extents.z;
+        }
+
+        private static bool TryGetLog2Sum(
+            float leftMantissa,
+            float leftExponent,
+            float rightMantissa,
+            float rightExponent,
+            out float sumLog2)
+        {
+            sumLog2=0.0f;
+            if (!float.IsFinite(leftMantissa)||leftMantissa<0.0f||
+                !float.IsFinite(leftExponent)||
+                !float.IsFinite(rightMantissa)||rightMantissa<0.0f||
+                !float.IsFinite(rightExponent))
+            {
+                return false;
+            }
+
+            float leftLog2=leftMantissa>0.0f
+                ? Mathf.Log(leftMantissa,2.0f)+leftExponent
+                : float.NegativeInfinity;
+            float rightLog2=rightMantissa>0.0f
+                ? Mathf.Log(rightMantissa,2.0f)+rightExponent
+                : float.NegativeInfinity;
+            if (float.IsNegativeInfinity(leftLog2))
+            {
+                sumLog2=rightLog2;
+                return !float.IsNaN(sumLog2);
+            }
+            if (float.IsNegativeInfinity(rightLog2))
+            {
+                sumLog2=leftLog2;
+                return !float.IsNaN(sumLog2);
+            }
+
+            float maximum=Mathf.Max(leftLog2,rightLog2);
+            float minimum=Mathf.Min(leftLog2,rightLog2);
+            sumLog2=maximum+
+                Mathf.Log(1.0f+Mathf.Pow(2.0f,minimum-maximum),2.0f);
+            return float.IsFinite(sumLog2);
         }
 
         private static void RestoreCameraScopedBounds()
@@ -1954,28 +1921,136 @@ namespace Omni
         }
 
         /// <summary>
-        /// ワープを行わない（恒等）ときに配布する <see cref="WarpParameters"/> を組み立てます。
+        /// ワープを行わないときに配布するcamera-relative frameを組み立てます。
+        /// 恒等時もview rotationを明示して、絶対camera位置を頂点シェーダーへ渡しません。
         /// </summary>
-        /// <remarks>
-        /// 恒等値は「書かない」では実現できず能動的に配布するしかないため（<c>identity</c> 分岐の
-        /// コメント参照）、値の定義が散らばると片方だけ古くなって「一部だけワープする」という
-        /// 追いにくい不整合になります。定義はここ 1 箇所に置き、
-        /// <see cref="WriteIdentityWarpParameters"/> とカメラ描画側の両方から共用します。
-        /// </remarks>
-        private static WarpParameters CreateIdentityParameters(Vector3 cameraPos)
+        private static WarpParameters CreateIdentityParameters(Camera camera)
         {
+            CreateViewRotationRows(
+                camera, out Vector4 viewRow0, out Vector4 viewRow1, out Vector4 viewRow2);
             return new WarpParameters
             {
-                CameraPos = new Vector4(cameraPos.x, cameraPos.y, cameraPos.z, 0f),
-                CameraPosLo = Vector4.zero,
-                PrevCameraPos = new Vector4(cameraPos.x, cameraPos.y, cameraPos.z, 0f),
                 RadialScale = 1f,
                 Mode = IdentityModeValue,
                 LinearRadius = 10f,
-                Log2ViewScale = 0f, // log2(1) = M=1（無変換）
+                Log2ViewScale = 0f,
+                EyeRelative = Vector4.zero,
+                EyeRelativeExponent = 0f,
+                ViewRow0 = viewRow0,
+                ViewRow1 = viewRow1,
+                ViewRow2 = viewRow2,
             };
         }
 
+        /// <summary>
+        /// 指定カメラのLogical中心・目の差分と、平行移動を持たないworld-to-view回転を
+        /// GPU用frameへ書き出します。Observerだけが非ゼロのeye差分を持ちます。
+        /// </summary>
+        internal static bool TryCreateCameraRelativeWarpParameters(
+            Camera camera,
+            in RadialWarpSource source,
+            in SceneViewLogicalRenderContext logicalContext,
+            bool identity,
+            out WarpParameters parameters)
+        {
+            parameters = CreateIdentityParameters(camera);
+            if (camera == null)
+            {
+                return false;
+            }
+
+            if (!identity && source.HasDriver)
+            {
+                RadialCamera driver = source.Driver;
+                parameters.RadialScale = driver.EffectiveRadialScale;
+                parameters.Mode = (float)driver.mode;
+                parameters.LinearRadius = driver.linearRadius;
+                parameters.Log2ViewScale = Mathf.Clamp(
+                    driver.EffectiveLog2ViewScale, -1.0e6f, 1.0e6f);
+            }
+
+            if (!TryResolveLogicalWarpCenter(
+                    camera, in source, in logicalContext, out LogicalPosition3 center))
+            {
+                return false;
+            }
+
+            // Ownerと自己中心Scene Viewは、物理Transformの参照同一性ではなく意味として
+            // 目=中心です。巨大な絶対float座標を一切復元せず、ゼロをそのまま送ります。
+            if (IsEyeAtWarpCenter(camera, in source))
+            {
+                return true;
+            }
+
+            if (!TryResolveLogicalEyePosition(
+                    camera, in logicalContext, out LogicalPosition3 eye) ||
+                !LogicalPosition3.TryDifference(
+                    eye, center, out LogicalVector3 eyeRelative) ||
+                !RadialTransform.TryEncodeRelativeVector(
+                    eyeRelative, out Vector3 eyeMantissa, out float eyeExponent))
+            {
+                return false;
+            }
+
+            parameters.EyeRelative = new Vector4(
+                eyeMantissa.x, eyeMantissa.y, eyeMantissa.z, 0.0f);
+            parameters.EyeRelativeExponent = eyeExponent;
+            return true;
+        }
+
+        private static bool IsEyeAtWarpCenter(
+            Camera camera, in RadialWarpSource source)
+        {
+            return camera != null &&
+                (source.IsSelfCentered ||
+                 (source.HasDriver && source.Driver != null &&
+                  source.Driver.transform == camera.transform));
+        }
+
+        private static bool TryResolveLogicalEyePosition(
+            Camera camera,
+            in SceneViewLogicalRenderContext logicalContext,
+            out LogicalPosition3 eyePosition)
+        {
+            eyePosition = LogicalPosition3.Zero;
+            if (camera == null)
+            {
+                return false;
+            }
+
+            if (logicalContext.IsActive &&
+                logicalContext.TryGetLogicalCameraPosition(
+                    camera.transform, out eyePosition))
+            {
+                return true;
+            }
+
+            return LogicalRenderPose.TryResolve(
+                    camera.transform, out LogicalRenderPose eyePose) &&
+                eyePose.TryGetLogicalPosition(out eyePosition);
+        }
+
+        /// <summary>
+        /// Unityのworld-to-cameraと同じZ反転を持つ、位置を含まない3x3回転を作ります。
+        /// 頂点シェーダーはこの行列の後に投影行列だけを掛けるため、巨大平行移動は混入しません。
+        /// </summary>
+        private static void CreateViewRotationRows(
+            Camera camera,
+            out Vector4 row0,
+            out Vector4 row1,
+            out Vector4 row2)
+        {
+            Matrix4x4 rotationOnly = Matrix4x4.Scale(new Vector3(1f, 1f, -1f));
+            if (camera != null)
+            {
+                rotationOnly *= Matrix4x4.Rotate(
+                    Quaternion.Inverse(camera.transform.rotation));
+            }
+
+            row0 = new Vector4(rotationOnly.m00, rotationOnly.m01, rotationOnly.m02, 0.0f);
+            row1 = new Vector4(rotationOnly.m10, rotationOnly.m11, rotationOnly.m12, 0.0f);
+            row2 = new Vector4(rotationOnly.m20, rotationOnly.m21, rotationOnly.m22, 0.0f);
+        }
         /// <summary>
         /// 恒等ワープのパラメータを <see cref="MaterialPropertyBlock"/> へ書き出します。
         /// </summary>
@@ -2003,29 +2078,7 @@ namespace Omni
                 return;
             }
 
-            WriteWarpParameters(block, CreateIdentityParameters(Vector3.zero));
-        }
-
-        /// <summary>
-        /// 仮想論理Scene View用のオブジェクト相対原点をMPBへ書き込みます。
-        /// 対象がLogicalTransformを持たない場合も描画は続行し、既存float位置からの
-        /// Hi/Lo相対値を渡します。
-        /// </summary>
-        private static void WriteSceneViewLogicalObjectParameters(
-            MaterialPropertyBlock block, in SceneViewLogicalRenderContext context, Transform transform)
-        {
-            if (block == null || !context.IsActive ||
-                !context.TryGetObjectRelativeHiLo(transform, out Vector3 hi, out Vector3 lo, out bool _))
-            {
-                block?.SetFloat(s_UseObjectRelativeId, 0.0f);
-                block?.SetVector(s_ObjectRelativeHiId, Vector4.zero);
-                block?.SetVector(s_ObjectRelativeLoId, Vector4.zero);
-                return;
-            }
-
-            block.SetFloat(s_UseObjectRelativeId, 1.0f);
-            block.SetVector(s_ObjectRelativeHiId, new Vector4(hi.x, hi.y, hi.z, 0.0f));
-            block.SetVector(s_ObjectRelativeLoId, new Vector4(lo.x, lo.y, lo.z, 0.0f));
+            WriteWarpParameters(block, CreateIdentityParameters(null));
         }
 
         private static void WriteCameraScopedRadialTransform(
@@ -2035,8 +2088,7 @@ namespace Omni
             in SceneViewLogicalRenderContext logicalContext,
             Transform target,
             bool identity,
-            bool rigidAnchor,
-            Vector3 warpCenter = default)
+            bool rigidAnchor)
         {
             if(block==null||target==null||
                 !LogicalRenderPose.TryResolve(target,out LogicalRenderPose pose))
@@ -2046,13 +2098,13 @@ namespace Omni
             }
 
             WriteCameraScopedRadialTransform(
-                block,camera,source,in logicalContext,in pose,identity,rigidAnchor,warpCenter);
+                block,camera,source,in logicalContext,in pose,identity,rigidAnchor);
         }
 
         private static void WriteCameraScopedRadialTransform(
             MaterialPropertyBlock block,Camera camera,in RadialWarpSource source,
             in SceneViewLogicalRenderContext logicalContext,in LogicalRenderPose pose,
-            bool identity,bool rigidAnchor,Vector3 warpCenter=default)
+            bool identity,bool rigidAnchor)
         {
             if(block==null)
             {
@@ -2063,8 +2115,12 @@ namespace Omni
                     camera,source,in logicalContext,in pose,out RadialTransform radialTransform))
             {
                 WriteRadialTransformParameters(block, in radialTransform);
-                WriteRigidAnchorParameters(
-                    block,in source,in radialTransform,rigidAnchor&&!identity,warpCenter);
+                // Rigid anchorの中心と局所log2倍率はGPUが同じ相対Radial写像から求める。
+                // CPUは絶対座標も写像結果も復元しない。
+                if (rigidAnchor && !identity)
+                {
+                    block.SetFloat(s_UseRigidAnchorId, 1.0f);
+                }
             }
             else
             {
@@ -2098,6 +2154,22 @@ namespace Omni
             out RadialTransform radialTransform)
         {
             radialTransform=default;
+            return TryResolveLogicalWarpCenter(
+                    camera,in source,in logicalContext,out LogicalPosition3 logicalCenter) &&
+                RadialTransform.TryCreate(logicalCenter,in pose,out radialTransform);
+        }
+
+        /// <summary>
+        /// 描画中カメラに対するRadial中心をLogical位置で解決します。
+        /// GPU用のfloat中心とは別のキャッシュ正本で、巨大な絶対float座標を経由しません。
+        /// </summary>
+        private static bool TryResolveLogicalWarpCenter(
+            Camera camera,
+            in RadialWarpSource source,
+            in SceneViewLogicalRenderContext logicalContext,
+            out LogicalPosition3 logicalCenter)
+        {
+            logicalCenter=LogicalPosition3.Zero;
             if(camera==null)
             {
                 return false;
@@ -2106,40 +2178,28 @@ namespace Omni
             if(source.IsSelfCentered&&logicalContext.IsActive&&
                 !logicalContext.IsComparisonMode&&
                 logicalContext.TryGetLogicalCameraPosition(
-                    camera.transform,out LogicalPosition3 selfCenteredLogicalCameraPosition))
+                    camera.transform,out logicalCenter))
             {
-                return RadialTransform.TryCreate(
-                    selfCenteredLogicalCameraPosition,in pose,out radialTransform);
+                return true;
             }
 
-            if (source.HasDriver&&source.Driver!=null)
+            if(source.HasDriver&&source.Driver!=null)
             {
-                if(LogicalRenderPose.TryResolve(
-                    source.Driver.transform,out LogicalRenderPose centerPose)&&
-                    centerPose.TryGetLogicalPosition(out LogicalPosition3 driverCenter))
-                {
-                    return RadialTransform.TryCreate(driverCenter,in pose,out radialTransform);
-                }
-
-                return false;
+                return LogicalRenderPose.TryResolve(
+                        source.Driver.transform,out LogicalRenderPose centerPose) &&
+                    centerPose.TryGetLogicalPosition(out logicalCenter);
             }
 
-            if (logicalContext.IsActive&&
+            if(logicalContext.IsActive&&
                 logicalContext.TryGetLogicalCameraPosition(
-                    camera.transform,out LogicalPosition3 logicalCameraPosition))
+                    camera.transform,out logicalCenter))
             {
-                return RadialTransform.TryCreate(
-                    logicalCameraPosition,in pose,out radialTransform);
+                return true;
             }
 
-            if(LogicalRenderPose.TryResolve(
-                camera.transform,out LogicalRenderPose cameraPose)&&
-                cameraPose.TryGetLogicalPosition(out LogicalPosition3 cameraCenter))
-            {
-                return RadialTransform.TryCreate(cameraCenter,in pose,out radialTransform);
-            }
-
-            return false;
+            return LogicalRenderPose.TryResolve(
+                    camera.transform,out LogicalRenderPose cameraPose) &&
+                cameraPose.TryGetLogicalPosition(out logicalCenter);
         }
 
         /// <summary>
@@ -2172,7 +2232,7 @@ namespace Omni
             block.SetVector(s_RadialTransformNormalRow1Id, radialTransform.NormalRow1);
             block.SetVector(s_RadialTransformNormalRow2Id, radialTransform.NormalRow2);
 
-            // 剛体アンカーは既定でOFF。ONにするのはWriteRigidAnchorParametersだけです。
+            // 剛体アンカーは既定でOFF。camera-relative packetの書込み側だけが有効化します。
             // ここで毎回0を書かないと、前フレーム/前カメラで立てたフラグがMPBに居座り、
             // 剛体指定を外したはずのRendererが剛体のまま描かれます。
             block.SetFloat(s_UseRigidAnchorId, 0.0f);
@@ -2211,22 +2271,19 @@ namespace Omni
                 return false;
             }
 
-            double3 value = new double3(
-                logicalCameraPosition.Value.X.ToDouble(),
-                logicalCameraPosition.Value.Y.ToDouble(),
-                logicalCameraPosition.Value.Z.ToDouble());
-            if (!math.all(math.isfinite(value)))
+            if (!LogicalScalar.TryFromFloat(
+                    LogicalPhysicalSafety.Limit,
+                    out LogicalScalar limit) ||
+                !LogicalScalar.TryNegate(
+                    limit,out LogicalScalar negativeLimit))
             {
                 return false;
             }
 
-            double limit = LogicalPhysicalSafety.Limit;
-            if (!double.IsFinite(limit) || limit <= 0.0)
-            {
-                return false;
-            }
-
-            return math.cmax(math.abs(value)) <= limit;
+            LogicalVector3 value=logicalCameraPosition.Value;
+            return value.X>=negativeLimit&&value.X<=limit&&
+                value.Y>=negativeLimit&&value.Y<=limit&&
+                value.Z>=negativeLimit&&value.Z<=limit;
         }
 
         /// <summary>カメラ単位のTMPラベル表示フラグをMPBへ書き込みます。</summary>
@@ -2235,78 +2292,6 @@ namespace Omni
         private static void WriteLabelVisibility(MaterialPropertyBlock block, bool visible)
         {
             block?.SetFloat(s_LabelVisibleId, visible ? 1.0f : 0.0f);
-        }
-
-        /// <summary>
-        /// 剛体アンカーワープのパラメータをMPBへ書き込みます。
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// アンカーの基準には、必ずGPUへ配布したワープ中心（<c>_RadialGlobal_CameraPos</c>）
-        /// そのものを使います。<c>ResolveWarpCenterHiLo</c> は
-        /// <c>hi = driver.transform.position</c> / <c>lo = 0</c> を返すので両者は一致しますが、
-        /// ここで独自に中心を導出し直すと、将来hi/lo分割が変わったときに剛体側だけズレます。
-        /// </para>
-        /// <para>
-        /// 倍率は<see cref="RadialSettings.TryProject"/>が返す等方倍率のlog2として渡します。
-        /// 倍率そのものをfloatで渡してはいけません（View Scaleが2^173級になり得るのと同じ理由で
-        /// Infinityになります）。シェーダー側は<c>basisExponent + log2Scale</c>という指数の加算で
-        /// 合成するため、巨大スケール×極小倍率でも中間値が壊れません。
-        /// </para>
-        /// </remarks>
-        private static void WriteRigidAnchorParameters(
-            MaterialPropertyBlock block,
-            in RadialWarpSource source,
-            in RadialTransform radialTransform,
-            bool rigidAnchor,
-            Vector3 warpCenter)
-        {
-            if (!rigidAnchor || !source.HasDriver)
-            {
-                return;
-            }
-
-            // RelativePositionMantissa は RelativePositionExponent で正規化済みなので復元する。
-            double positionScale = Math.Pow(2.0, radialTransform.RelativePositionExponent);
-            Vector3 mantissa = radialTransform.RelativePositionMantissa;
-            double3 relative = new double3(mantissa.x, mantissa.y, mantissa.z) * positionScale;
-            if (!math.all(math.isfinite(relative)))
-            {
-                return;
-            }
-
-            // カーブはドライバから作る。WarpParameters.Log2ViewScale から ViewScale を復元すると
-            // 2^173級で Infinity になり、RadialSettings が既定値1.0へ丸めてしまう。
-            RadialSettings settings = RadialSettings.FromDriver(source.Driver);
-            if (!settings.TryProject(relative, out double3 mapped, out double scaleFactor) ||
-                !math.all(math.isfinite(mapped)) ||
-                double.IsNaN(scaleFactor) || double.IsInfinity(scaleFactor) || scaleFactor <= 0.0)
-            {
-                return;
-            }
-
-            var anchor = new Vector4(
-                warpCenter.x + (float)mapped.x,
-                warpCenter.y + (float)mapped.y,
-                warpCenter.z + (float)mapped.z,
-                0.0f);
-            float log2Scale = (float)(Math.Log(scaleFactor) * InverseNaturalLogOfTwo);
-            if (!IsFinite(anchor) || !float.IsFinite(log2Scale))
-            {
-                return;
-            }
-
-            block.SetFloat(s_UseRigidAnchorId, 1.0f);
-            block.SetVector(s_RigidAnchorWSId, anchor);
-            block.SetFloat(s_RigidAnchorLog2ScaleId, log2Scale);
-        }
-
-        private const double InverseNaturalLogOfTwo = 1.4426950408889634;
-
-        private static bool IsFinite(Vector4 value)
-        {
-            return float.IsFinite(value.x) && float.IsFinite(value.y) &&
-                float.IsFinite(value.z) && float.IsFinite(value.w);
         }
 
         private static bool IsFinite(Vector3 value)
@@ -2336,7 +2321,6 @@ namespace Omni
             {
                 Material material = materials[i];
                 if (material == null ||
-                    !material.HasProperty(s_UseObjectRelativeId) ||
                     !material.HasProperty(s_UseRadialTransformId))
                 {
                     return false;
@@ -2349,13 +2333,15 @@ namespace Omni
         internal static void WriteWarpParameters(
             MaterialPropertyBlock block, in WarpParameters parameters)
         {
-            block.SetVector(s_PosId, parameters.CameraPos);
-            block.SetVector(s_PosLoId, parameters.CameraPosLo);
             block.SetFloat(s_ScaleId, parameters.RadialScale);
             block.SetFloat(s_ModeId, parameters.Mode);
             block.SetFloat(s_LinearR, parameters.LinearRadius);
-            block.SetVector(s_PrevPosId, parameters.PrevCameraPos);
             block.SetFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
+            block.SetVector(s_EyeRelativeId, parameters.EyeRelative);
+            block.SetFloat(s_EyeRelativeExponentId, parameters.EyeRelativeExponent);
+            block.SetVector(s_ViewRow0Id, parameters.ViewRow0);
+            block.SetVector(s_ViewRow1Id, parameters.ViewRow1);
+            block.SetVector(s_ViewRow2Id, parameters.ViewRow2);
 
         }
 
@@ -2373,13 +2359,15 @@ namespace Omni
         /// </summary>
         internal static void WriteGlobalWarpParameters(in WarpParameters parameters)
         {
-            Shader.SetGlobalVector(s_PosId, parameters.CameraPos);
-            Shader.SetGlobalVector(s_PosLoId, parameters.CameraPosLo);
             Shader.SetGlobalFloat(s_ScaleId, parameters.RadialScale);
             Shader.SetGlobalFloat(s_ModeId, parameters.Mode);
             Shader.SetGlobalFloat(s_LinearR, parameters.LinearRadius);
-            Shader.SetGlobalVector(s_PrevPosId, parameters.PrevCameraPos);
             Shader.SetGlobalFloat(s_Log2ViewScaleId, parameters.Log2ViewScale);
+            Shader.SetGlobalVector(s_EyeRelativeId, parameters.EyeRelative);
+            Shader.SetGlobalFloat(s_EyeRelativeExponentId, parameters.EyeRelativeExponent);
+            Shader.SetGlobalVector(s_ViewRow0Id, parameters.ViewRow0);
+            Shader.SetGlobalVector(s_ViewRow1Id, parameters.ViewRow1);
+            Shader.SetGlobalVector(s_ViewRow2Id, parameters.ViewRow2);
         }
 
         // OmniCullingDebugへ渡すカリング行列の出所です。Omni Debug Overlayがそのまま表示します。
@@ -2401,12 +2389,6 @@ namespace Omni
         // シーンをdirty化せずに毎フレーム安全に書き換えられる。
         private static readonly HashSet<Camera> s_ProjectionOverridden = new();
 
-        // 実ビュー行列(worldToCameraMatrix)を上書きしたカメラ。ApplyWorldToCameraOverride/
-        // RestoreWorldToCameraOverride参照。基準カメラ(Observer)モードで、描画カメラ自身の
-        // 目の位置をワープ後の位置へ揃えるための上書き。cullingMatrix/projectionMatrixと
-        // 同じく非シリアライズのランタイム専用プロパティ。
-        private static readonly HashSet<Camera> s_WorldToCameraOverridden = new();
-
         // s_UnityBoundsのカバー範囲に対する上乗せ（キャッシュの陳腐化・丸め誤差を吸収する）。
         private const float FarClipMarginFactor = 1.05f;
 
@@ -2417,16 +2399,52 @@ namespace Omni
         // Vector3の距離計算は各成分をfloatで二乗するため、sqrt(float.MaxValue)より
         // 十分手前で代理Boundsへ切り替えます。これを超える実TransformはGPUの
         // RadialTransformだけを正本とし、Unityネイティブのソートへ直接渡しません。
-        private const double MaxSafeSortComponent=1.0e18;
+        private static readonly float MaxSafeSortComponentLog2=
+            Mathf.Log(1.0e18f,2.0f);
 
         // cullingMatrixへ渡す物理FarのUnityソート安全上限です。巨大Rendererはワープ後の
         // 代理Boundsを使うため、この値は論理Farを制限しません。
-        private const double MaxCullingFarClip=1.0e18;
+        private const float MaxCullingFarClip=1.0e18f;
 
         // cullingMatrixへ渡す物理Farの下限です。論理Nearが極小（ナノ以下）のとき
         // cullNear*1.001 だけでは far が 0 に潰れて錐台が退化するため、独立した床を置きます。
         // カリングの far を大きめに取るのは常に安全側（落とす対象が減るだけ）です。
-        private const double MinimumCullingFarClip=1.0e-6;
+        private const float MinimumCullingFarClip=1.0e-6f;
+
+        // Matrix4x4.Perspective(fov,aspect,near,far)へ渡せる、float32で安全なfar/near比の上限です。
+        // near/farの符号でm22=-(far+near)/(far-near)を計算するとき、near/far <= 2^-24
+        // （float32の仮数23bit+暗黙1bit）になった時点でfar+nearとfar-nearが丸めでどちらも
+        // 厳密にfarへ潰れ、m22が厳密に-1.0fになります。そこからnative側（Unityの
+        // Camera.TryGetCullingParameters）がnearやfarを復元しようとする式は0除算相当になり、
+        // Consoleへ"Screen position out of view frustum"が毎フレーム出続けます
+        // （実機で確認済み。理論上の崩壊点2^24に対し2^4=16倍のマージンを確保）。
+        //
+        // cullNear（論理Nearをほぼそのまま通す。ナノスケールの手前消え(D2)修正のため下限
+        // クランプを撤廃済み）とcullFar（MaxCullingFarClip=1e18の天井に張り付き得る）の
+        // 組み合わせでは、この比が容易に理論上の崩壊点を19桁超えます
+        // （Scale.unityのGame Camera既定設定だけで再現）。
+        private const float MaxSafeCullingFarNearRatio=1_048_576f; // 2^20
+
+        /// <summary>
+        /// <paramref name="cullNear"/>/<paramref name="cullFar"/>が、
+        /// <see cref="Matrix4x4.Perspective(float,float,float,float)"/>へfloat32のまま渡しても
+        /// 数値的に破綻しない比に収まっているかを返します。
+        /// </summary>
+        internal static bool IsCullingPerspectiveRatioSafe(float cullNear, float cullFar)
+        {
+            if (!IsPositiveFinite(cullNear) || !IsPositiveFinite(cullFar) || cullFar <= cullNear)
+            {
+                return false;
+            }
+
+            float ratio = cullFar / cullNear;
+            return IsPositiveFinite(ratio) && ratio <= MaxSafeCullingFarNearRatio;
+        }
+
+        private static bool IsPositiveFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value) && value > 0f;
+        }
 
         /// <summary>
         /// カリング専用の錐台を、ワープ後ではなく<b>実距離</b>の範囲で与えます。
@@ -2462,16 +2480,25 @@ namespace Omni
         /// </list>
         /// </para>
         /// </summary>
-        private static bool AreCullingCentersAligned(Camera camera, RadialCamera driver)
+        internal static bool AreCullingCentersAligned(Camera camera, RadialCamera driver)
         {
             if (camera == null || driver == null)
             {
                 return false;
             }
 
-            Vector3 delta = camera.transform.position - driver.transform.position;
-            const float epsilon = 0.001f;
-            return delta.sqrMagnitude <= epsilon * epsilon;
+            if (!LogicalRenderPose.TryResolve(camera.transform, out LogicalRenderPose cameraPose) ||
+                !LogicalRenderPose.TryResolve(driver.transform, out LogicalRenderPose driverPose) ||
+                !LogicalPosition3.TryDifference(
+                    cameraPose.Position, driverPose.Position, out LogicalVector3 delta))
+            {
+                // 解決不能をOwner扱いすると、Observerを狭いOwner錐台で誤って落とし得る。
+                return false;
+            }
+
+            // 近似epsilonでなく、Logical座標が完全に一致するときだけOwner経路を使う。
+            // それ以外はObserverの保守的cullingへ倒す。
+            return delta.X.IsZero && delta.Y.IsZero && delta.Z.IsZero;
         }
 
         /// <summary>
@@ -2575,7 +2602,7 @@ namespace Omni
             }
 
             Matrix4x4 cullingMatrix = BuildRadialCullingMatrix(
-                camera, driver, out double cullNear, out double cullFar, out bool unmapFailed);
+                camera, driver, out float cullNear, out float cullFar, out bool unmapFailed);
             camera.cullingMatrix = cullingMatrix;
 
             s_CullingOverridden.Add(camera);
@@ -2613,99 +2640,73 @@ namespace Omni
         /// </remarks>
         internal static Matrix4x4 BuildRadialCullingMatrix(
             Camera camera, RadialCamera driver,
-            out double cullNear, out double cullFar, out bool unmapFailed)
+            out float cullNear, out float cullFar, out bool unmapFailed)
         {
             RadialSettings settings = RadialSettings.FromDriver(driver);
-            double logicalFar=settings.LogicalFarClip;
+            LogicalScalar logicalFar=settings.LogicalFarClip;
 
-            cullNear=LogicalNearClipMath.ConservativeCullingNear(
+            LogicalScalar logicalCullNear=
+                LogicalNearClipMath.ConservativeCullingNear(
                 driver!=null?driver.EffectiveNearClip:RadialCamera.DefaultNearClip);
+            cullNear=logicalCullNear.TryToFloat(out float finiteNear)
+                ? finiteNear
+                : camera.nearClipPlane;
 
             unmapFailed=false;
-            if (!settings.TryUnmapDistance(camera.farClipPlane, out cullFar))
+            if (!settings.TryUnmapDistance(
+                    camera.farClipPlane,out LogicalScalar logicalCullFar))
             {
                 // 逆写像できない設定では、取りこぼしを避けるため
                 // 実質カリング無しの広い錐台にします。
-                cullFar=logicalFar;
+                logicalCullFar=logicalFar;
                 unmapFailed=true;
             }
 
             // far 側だけを、退化しない範囲へ収めます。near 側はこの時点で
             // 「N 以下（＝落とす対象が増えない側）」であることが保証されているので触りません。
-            // 下限と上限が交差しても Math.Clamp が例外を投げないよう、上限を下限で押し上げます。
-            double farLower=System.Math.Max(cullNear*1.001,MinimumCullingFarClip);
-            double farUpper=System.Math.Max(
-                farLower,System.Math.Min(logicalFar,MaxCullingFarClip));
-            cullFar=System.Math.Clamp(cullFar,farLower,farUpper);
+            // Logical値を比較してから、行列へ渡す最後の境界だけfloat化します。
+            LogicalScalar boundedFar=logicalCullFar<logicalFar
+                ? logicalCullFar
+                : logicalFar;
+            cullFar=boundedFar.TryToFloat(out float finiteFar)
+                ? Mathf.Min(finiteFar,MaxCullingFarClip)
+                : MaxCullingFarClip;
+            float farLower=Mathf.Max(
+                cullNear*1.001f,MinimumCullingFarClip);
+            float farUpper=Mathf.Max(farLower,MaxCullingFarClip);
+            cullFar=Mathf.Clamp(cullFar,farLower,farUpper);
+
+            if (!IsCullingPerspectiveRatioSafe(cullNear,cullFar))
+            {
+                // near/far比がfloat32のMatrix4x4.Perspectiveでは表現できない
+                // （m22が-1.0fへ潰れ、native側のfar復元が0除算相当になる）。退化した行列を
+                // 作らず、既存のfail-open（実質カリング無しの広い直交ボックス。常に有限）へ
+                // 倒す。cullNear/cullFarは診断用の意図値のまま返す（Overlay表示は変えない）。
+                unmapFailed=true; // 既存の「fail-openへ倒した」フラグを意味的に流用する
+                return RadialObserverCulling.BuildFailOpenCullingMatrix(camera,driver);
+            }
 
             return Matrix4x4.Perspective(
-                    camera.fieldOfView, camera.aspect, (float)cullNear, (float)cullFar) *
-                camera.worldToCameraMatrix;
+                    camera.fieldOfView, camera.aspect, cullNear, cullFar) *
+                BuildPhysicalWorldToCameraMatrix(camera);
         }
 
         /// <summary>
-        /// 論理Scene View広域錐台の頂点を、物理カメラ位置ぶんだけワールド原点側へ引き寄せる
-        /// 平行移動量です。<see cref="Matrix4x4.Translate"/>へそのまま渡します。
+        /// 論理Scene View広域錐台に使うcamera-relative平行移動量です。
         /// </summary>
         /// <remarks>
-        /// <para>
-        /// <b>この平行移動の正しい値は<c>PhysicalPivot - renderPivot</c>です。</b>
-        /// <see cref="SceneViewLogicalRenderContext.TryGetLogicalCameraPosition"/>が返す
-        /// 「実際に描画される論理カメラ位置」は<c>LogicalPivot + (camera.transform.position -
-        /// PhysicalPivot)</c>であり、これをオブジェクトのfloat座標系
-        /// (<c>p = L - CurrentRenderOrigin</c>)で表すと
-        /// <c>C_p = renderPivot + (camPos - PhysicalPivot)</c>になります。
-        /// <c>camera.worldToCameraMatrix</c>は頂点が<c>camPos</c>であることを前提とするため、
-        /// 錐台の頂点をこの論理カメラ位置に一致させるには平行移動として
-        /// <c>PhysicalPivot - renderPivot</c>を渡す必要があります。
-        /// </para>
-        /// <para>
-        /// 以前は<c>-renderPivot</c>（<c>PhysicalPivot==0</c>のときだけ正しい値）を渡しており、
-        /// 通常時（物理ピボットが安全域内で表現できている間）は錐台の頂点が
-        /// <c>camPos + renderPivot</c>にズレていました。これによりカメラを中心とする
-        /// カリング用Bounds（<see cref="LogicalRenderProxyRegistry"/>）の内外判定が視点の
-        /// わずかな回転だけで反転し、対象が一斉に消えていました
-        /// （実機で確認済み。0.5度の回転で12個の球が同時に消える不具合）。
-        /// </para>
+        /// LogicalPivotはfloat空間へ絶対値として持ち込まず、Logicalのまま保持します。
+        /// 安全域外RendererのBoundsはカメラ追従プロキシなので、錐台頂点は物理カメラ位置と
+        /// 一致し、平行移動量は常にゼロです。
         /// </remarks>
         internal static bool TryResolveLogicalSceneViewCullingOffset(
             in SceneViewLogicalRenderContext context, out Vector3 offset)
         {
             offset = Vector3.zero;
-            if (!context.IsActive)
-            {
-                return false;
-            }
-
-            // Rendererのfloat Boundsも論理ピボット基準へ平行移動してから判定する。
-            // 頂点シェーダーが描く仮想ローカル空間とカリング空間を一致させ、遠方の
-            // 絶対座標をScene Viewカメラ（物理原点）から直接見て誤除外しないようにする。
-            // 減算は固定小数点のまま行う（両者が銀河スケールの巨大な絶対値でも、
-            // 実際の描画に使う差分自体は小さいため無損失）。
-            if (!LogicalPosition3.TryDifference(
-                    context.LogicalPivot, LogicalFloatOriginRebaseSystem.CurrentRenderOrigin,
-                    out LogicalVector3 renderPivotVector))
-            {
-                return false;
-            }
-
-            double3 renderPivot = renderPivotVector.ToDouble3();
-            var renderPivotFloat = new Vector3(
-                (float)renderPivot.x, (float)renderPivot.y, (float)renderPivot.z);
-
-            // 定数速度モード（Hit無し時の飛行）は段数に上限が無いため、論理ピボットが
-            // floatの表現範囲（およそ3.4e38）を超えることがあり得る。素通りすると
-            // Matrix4x4.Translateが無限大を含む行列を作り、次のcamera.cullingMatrix代入が
-            // 毎フレーム"Assertion failed on expression: 'IsMatrixValid(matrix)'"を吐き続けたうえ、
-            // 代入に失敗した古い（現在位置を含まない）カリング行列が居座って何も描画されなくなる
-            // （実機で確認済みの不具合。「速度は変わるが視点の位置は変わらない」の症状と一致）。
-            if (!IsFinite(renderPivotFloat))
-            {
-                return false;
-            }
-
-            offset = context.PhysicalPivot - renderPivotFloat;
-            return IsFinite(offset);
+            // LogicalPivotは絶対Logical値のまま保持し、floatカリング空間へ絶対座標を
+            // 持ち込みません。安全域外RendererのBoundsはカメラ追従プロキシへ置き換わるため、
+            // カリング行列の頂点は物理カメラ位置そのもの（offset=0）が正本です。
+            return context.IsActive;
         }
 
         /// <summary>
@@ -2714,15 +2715,10 @@ namespace Omni
         /// floatの表現範囲を超える等）は構築できず、呼び出し側はfail-openへ倒してください。
         /// </summary>
         /// <remarks>
-        /// カメラ自身の<see cref="Camera.worldToCameraMatrix"/>ではなく、
+        /// 描画用のcamera-relative GPU frameとは独立に、
         /// <see cref="BuildPhysicalWorldToCameraMatrix"/>で物理Transformから明示的に
-        /// 組み直した行列を使います。基準カメラ(Observer)モードでは
-        /// <c>ApplyWorldToCameraOverride</c>が<c>camera.worldToCameraMatrix</c>を
-        /// ワープ後の目の位置へ上書きするため、そのまま読むと<see cref="TryResolveLogicalSceneViewCullingOffset"/>
-        /// が前提とする「頂点=camPos（物理Transform）」という式と食い違い、錐台の頂点が
-        /// ズレます。カメラ追従Bounds（<c>LogicalRenderProxyRegistry.SynchronizeCullingBounds</c>）
-        /// はこのズレ分を見込んでいないため、視点をわずかに回すだけで対象が一斉に消えます
-        /// （実機で確認済み、以前の「0.5度の回転で12個の球が同時に消える」不具合と同一原因）。
+        /// 組み直した行列を使います。これはUnityの保守的broad phase専用であり、
+        /// 描画カメラの<see cref="Camera.worldToCameraMatrix"/>は上書きしません。
         /// </remarks>
         internal static bool TryBuildLogicalSceneViewCullingMatrix(
             Camera camera, in SceneViewLogicalRenderContext context, out Matrix4x4 cullingMatrix)
@@ -2895,7 +2891,7 @@ namespace Omni
         /// <remarks>
         /// <para>
         /// <b>恒等領域では Camera の値をそのまま返します。</b>
-        /// <see cref="LogicalNearClipMath.IsExactPlaneRegime"/> が true のとき、解析的には
+        /// <see cref="LogicalNearClipMath.IsLinearNearPlaneRegime"/> が true のとき、解析的には
         /// <c>safeRenderNear == camera.nearClipPlane</c> ですが、実際に計算すると
         /// <c>(N/cosθ)·M·cosθ</c> の丸めで 1〜2ulp ずれます。そのずれで投影行列を毎フレーム
         /// 上書きすると、既存シーンの見え方に理由のない差分が入り、「変更していないのに
@@ -2919,30 +2915,31 @@ namespace Omni
             }
 
             if (!LogicalNearClipMath.TryGetPerspectiveCosMinAngle(
-                    camera.fieldOfView,camera.aspect,out double cosMinAngle))
+                    camera.fieldOfView,camera.aspect,out float cosMinAngle))
             {
                 NoteUnresolvedNearClip(camera,orthographic:false);
                 return fallback;
             }
 
             RadialSettings settings = RadialSettings.FromDriver(driver);
-            double logicalNear = driver.EffectiveNearClip;
-            if (LogicalNearClipMath.IsExactPlaneRegime(in settings,logicalNear,cosMinAngle))
+            LogicalScalar logicalNear = driver.EffectiveNearClip;
+            if (LogicalNearClipMath.IsLinearNearPlaneRegime(
+                    in settings,logicalNear,cosMinAngle))
             {
                 OmniCullingDebug.NoteLogicalNearClip(
-                    camera,resolved:true,exactPlane:true,orthographic:false,logicalNear,
-                    fallback,fallback,cosMinAngle,centerUnderClipRatio:0.0);
+                    camera,resolved:true,hardwarePlaneMatchesLogical:true,orthographic:false,logicalNear,
+                    fallback,fallback,cosMinAngle,centerUnderClipRatio:0.0f);
                 return fallback;
             }
 
             if (!LogicalNearClipMath.TryGetSafeRenderNear(
-                    in settings,logicalNear,cosMinAngle,out double safeRenderNear))
+                    in settings,logicalNear,cosMinAngle,out float safeRenderNear))
             {
                 NoteUnresolvedNearClip(camera,orthographic:false);
                 return fallback;
             }
 
-            var candidate=(float)safeRenderNear;
+            float candidate=safeRenderNear;
             if (!(candidate>0f)||float.IsNaN(candidate)||float.IsInfinity(candidate))
             {
                 NoteUnresolvedNearClip(camera,orthographic:false);
@@ -2952,13 +2949,13 @@ namespace Omni
             // 厳密でない構成でだけ、過小クリップ量を測ります（厳密なら定義上0で、
             // 測るために写像を往復させる意味がありません）。
             if (!LogicalNearClipMath.TryGetCenterUnderClipRatio(
-                    in settings,logicalNear,cosMinAngle,out double underClipRatio))
+                    in settings,logicalNear,cosMinAngle,out float underClipRatio))
             {
-                underClipRatio=0.0;
+                underClipRatio=0.0f;
             }
 
             OmniCullingDebug.NoteLogicalNearClip(
-                camera,resolved:true,exactPlane:false,orthographic:false,logicalNear,
+                camera,resolved:true,hardwarePlaneMatchesLogical:false,orthographic:false,logicalNear,
                 candidate,camera.nearClipPlane,cosMinAngle,underClipRatio);
             return candidate;
         }
@@ -2967,10 +2964,11 @@ namespace Omni
         private static void NoteUnresolvedNearClip(Camera camera,bool orthographic)
         {
             OmniCullingDebug.NoteLogicalNearClip(
-                camera,resolved:false,exactPlane:false,orthographic,logicalNear:0.0,
-                renderNear:camera!=null?camera.nearClipPlane:0.0,
-                cameraNear:camera!=null?camera.nearClipPlane:0.0,
-                cosMinAngle:0.0,centerUnderClipRatio:0.0);
+                camera,resolved:false,hardwarePlaneMatchesLogical:false,orthographic,
+                logicalNear:LogicalScalar.Zero,
+                renderNear:camera!=null?camera.nearClipPlane:0.0f,
+                cameraNear:camera!=null?camera.nearClipPlane:0.0f,
+                cosMinAngle:0.0f,centerUnderClipRatio:0.0f);
         }
 
         /// <summary>
@@ -2994,8 +2992,13 @@ namespace Omni
                 return;
             }
 
-            double logicalNear = driver.EffectiveNearClip;
-            var near=(float)logicalNear;
+            LogicalScalar logicalNear = driver.EffectiveNearClip;
+            if (!logicalNear.TryToFloat(out float near))
+            {
+                NoteUnresolvedNearClip(camera,orthographic:true);
+                RestoreClipPlaneOverride(camera);
+                return;
+            }
             float far = camera.farClipPlane;
             float halfHeight = camera.orthographicSize;
             float halfWidth = halfHeight*camera.aspect;
@@ -3009,10 +3012,10 @@ namespace Omni
 
             // 平行投影は写像を挟まないので、四隅でも中央でも同じ平面です。
             LogicalNearClipMath.TryGetOrthographicCosMinAngle(
-                logicalNear,halfHeight,camera.aspect,out double cosMinAngle);
+                logicalNear,halfHeight,camera.aspect,out float cosMinAngle);
             OmniCullingDebug.NoteLogicalNearClip(
-                camera,resolved:true,exactPlane:true,orthographic:true,logicalNear,
-                near,camera.nearClipPlane,cosMinAngle,centerUnderClipRatio:0.0);
+                camera,resolved:true,hardwarePlaneMatchesLogical:true,orthographic:true,logicalNear,
+                near,camera.nearClipPlane,cosMinAngle,centerUnderClipRatio:0.0f);
 
             if (near==camera.nearClipPlane)
             {
@@ -3035,18 +3038,19 @@ namespace Omni
             }
 
             RadialSettings settings=RadialSettings.FromDriver(driver);
-            if (!settings.TryMapDistance(settings.LogicalFarClip,out double mappedFar))
+            if (!settings.TryMapDistance(
+                    settings.LogicalFarClip,out float mappedFar))
             {
                 return false;
             }
 
-            double candidate=mappedFar*FarClipMarginFactor;
-            if (!double.IsFinite(candidate)||candidate<=0.0)
+            float candidate=mappedFar*FarClipMarginFactor;
+            if (!float.IsFinite(candidate)||candidate<=0.0f)
             {
                 return false;
             }
 
-            neededFar=(float)System.Math.Min(candidate,MaxFarClipPlane);
+            neededFar=Mathf.Min(candidate,MaxFarClipPlane);
             return true;
         }
 
@@ -3061,213 +3065,6 @@ namespace Omni
             if (camera != null)
             {
                 camera.ResetProjectionMatrix();
-            }
-        }
-
-        /// <summary>目の位置をワープ後の値へ上書きすべきカメラかどうかを返します。</summary>
-        /// <remarks>
-        /// 自己中心（Scene View自身が中心）とOwner（Gameカメラ自身がドライバ）は、目＝ワープ中心が
-        /// 定義そのものなので上書きしてはいけません。上書きすると、目とワープ中心が別々の座標系
-        /// （目は<see cref="SceneViewLogicalRenderContext.TryGetLogicalCameraPosition"/>の
-        /// 仮想論理ピボット系、driverは<see cref="LogicalRenderPose.TryResolve"/>のFloat Origin系）
-        /// で解決されて食い違い、本来ゼロであるべき相対位置が非ゼロになって画面が変形します
-        /// （実機で確認済み: 自己中心モードでドラッグ中に変形が出る不具合）。
-        /// <para>
-        /// 自己中心モードのdriverは隠しアンカーGameObject（<c>RadialGlobalEditorAnchor</c>、
-        /// 毎フレーム位置だけを描画カメラへ同期する別インスタンス）なので、
-        /// <c>driver.transform != camera.transform</c>という参照等価性だけでは正しく除外できません。
-        /// <see cref="RadialWarpSource.IsSelfCentered"/>で意味そのものを判定します。
-        /// </para>
-        /// </remarks>
-        internal static bool ShouldOverrideEyeForWarpCenter(in RadialWarpSource source, Camera camera)
-        {
-            if (camera == null || source.Driver == null || source.IsSelfCentered)
-            {
-                return false;
-            }
-
-            return source.Driver.transform != camera.transform;
-        }
-
-        /// <summary>
-        /// 基準カメラ(Observer)モードで、描画カメラ自身の「真の」論理位置を、
-        /// 基準カメラRを中心とした対数ワープ後の位置として解決します。
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// オブジェクトはRの論理位置を中心にワープして配置されるのに対し、Unity標準の
-        /// <see cref="Camera.worldToCameraMatrix"/>は描画カメラ自身の物理Transformのまま
-        /// （Rとは無関係）なので、物理ピボットがピン留めされた瞬間に食い違い、画面が
-        /// 実際にテレポートして見えます（実機で確認済みの不具合）。この関数が返す位置は、
-        /// <see cref="ApplyWorldToCameraOverride"/>経由で<see cref="Camera.worldToCameraMatrix"/>
-        /// を組み直す際の「目」として使い、Rを中心にオブジェクトと同じ規則でワープするため、
-        /// 描画カメラ自身がRからどれだけ離れていても常に有限な値になります。
-        /// 呼び出し前に<see cref="ShouldOverrideEyeForWarpCenter"/>で対象かどうかを確認してください。
-        /// </para>
-        /// <para>
-        /// 描画カメラの真の論理位置は、Scene Viewなら<paramref name="logicalContext"/>
-        /// （固定小数点の正本から導出済み、物理ピボットのピン留めの影響を受けない）を、
-        /// それ以外の一般のカメラなら<see cref="LogicalRenderPose.TryResolve"/>
-        /// （<see cref="TryCreateCameraScopedRadialTransform"/>の最終フォールバックと
-        /// 同じ経路）を使って解決します。Scene View専用の処置ではありません。
-        /// </para>
-        /// </remarks>
-        internal static bool TryResolveTrueEyeRenderPosition(
-            Camera camera, RadialCamera driver, in SceneViewLogicalRenderContext logicalContext,
-            out Vector3 eyeRenderPosition)
-        {
-            eyeRenderPosition = Vector3.zero;
-
-            LogicalPosition3 eyeLogical;
-            if (logicalContext.IsActive)
-            {
-                if (!logicalContext.TryGetLogicalCameraPosition(camera.transform, out eyeLogical))
-                {
-                    return false;
-                }
-            }
-            else if (!LogicalRenderPose.TryResolve(camera.transform, out LogicalRenderPose cameraPose) ||
-                     !cameraPose.TryGetLogicalPosition(out eyeLogical))
-            {
-                return false;
-            }
-
-            if (!LogicalRenderPose.TryResolve(driver.transform, out LogicalRenderPose driverPose) ||
-                !driverPose.TryGetLogicalPosition(out LogicalPosition3 driverLogical) ||
-                !LogicalPosition3.TryDifference(eyeLogical, driverLogical, out LogicalVector3 relative))
-            {
-                return false;
-            }
-
-            var relativeDouble = new double3(
-                relative.X.ToDouble(), relative.Y.ToDouble(), relative.Z.ToDouble());
-            RadialSettings curve = RadialSettings.FromDriver(driver);
-            if (!curve.TryMap(relativeDouble, out double3 mapped))
-            {
-                return false;
-            }
-
-            eyeRenderPosition = driver.transform.position +
-                new Vector3((float)mapped.x, (float)mapped.y, (float)mapped.z);
-            return IsFinite(eyeRenderPosition);
-        }
-
-        /// <summary>
-        /// <see cref="Camera.worldToCameraMatrix"/>を、<paramref name="eyeRenderPosition"/>を
-        /// 目とした行列で上書きします。回転はカメラ自身のTransform（ピン留めの影響を受けない）
-        /// をそのまま使います。式は<see cref="RadialObserverCulling.BuildBoxCullingMatrix"/>や
-        /// 境界キューブ修正の<c>BuildTrueWorldToCameraMatrix</c>と同じです。
-        /// </summary>
-        private static void ApplyWorldToCameraOverride(Camera camera, Vector3 eyeRenderPosition)
-        {
-            camera.worldToCameraMatrix =
-                Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
-                Matrix4x4.TRS(eyeRenderPosition, camera.transform.rotation, Vector3.one).inverse;
-            s_WorldToCameraOverridden.Add(camera);
-        }
-
-        /// <summary>実ビュー行列の上書きを解除し、Unity標準の自動計算へ戻します。</summary>
-        private static void RestoreWorldToCameraOverride(Camera camera)
-        {
-            if (!s_WorldToCameraOverridden.Remove(camera))
-            {
-                return;
-            }
-
-            if (camera != null)
-            {
-                camera.ResetWorldToCameraMatrix();
-            }
-        }
-
-        /// <summary>
-        /// ワープ中心を hi(float3) + lo(float3) の2値へ分解します。
-        /// <para>
-        /// 通常（<paramref name="driver"/>が描画中カメラ自身、または Origin が同じカメラを
-        /// 追従している）は<paramref name="hi"/>だけで十分な精度があります。これが効くのは
-        /// 「基準カメラ」に別カメラを選ぶ・外部観察カメラから見る等、ワープ中心が
-        /// Origin から離れたカメラになるケースです。<paramref name="driver"/>に
-        /// <see cref="LogicalTransform"/>があれば固定小数点の論理値から再導出することで、
-        /// <c>driver.transform.position</c>が double→float32 キャストで既に失っている精度を、
-        /// シェーダー側の <c>(worldPos - camHi) - camLo</c> という2段階の減算で補います
-        /// （camHi・worldPos は同程度の大きさなので、この引き算はSterbenzの補題により
-        /// 丸め誤差なしで実行されます）。
-        /// </para>
-        /// <para>
-        /// <paramref name="hi"/>は既存の<c>driver.transform.position</c>とビット同一になります
-        /// （同じ式を同じ丸めで計算し直すだけのため）。カリング行列・Far Clip・遠景キャッシュキー等の
-        /// 既存ロジックはそのまま<paramref name="hi"/>を使い続けられます。
-        /// </para>
-        /// <para>
-        /// <see cref="LogicalTransform"/>が無ければ、それ以上精度の高い情報源が無いため
-        /// <c>driver.transform.position</c>そのものを返し、<paramref name="lo"/>は0にします
-        /// （既存の単一float32経路と完全に同じ挙動）。
-        /// </para>
-        /// </summary>
-        private static void ResolveWarpCenterHiLo(RadialCamera driver, out Vector3 hi, out Vector3 lo)
-        {
-            // GPU上の出力中心は、実際にクリップ変換を行うUnityカメラ空間と一致させます。
-            // Logical座標との差分はオブジェクトごとのRadialTransformが高精度に保持するため、
-            // ここへ巨大な論理絶対座標をfloat化して入れてはいけません。
-            hi = driver.transform.position;
-            lo = Vector3.zero;
-        }
-
-        /// <summary>
-        /// このカメラの「前フレームのワープ中心」を返し、今フレームの中心を記録します。
-        /// 同一フレーム内で複数回呼ばれても前フレーム値は変化しません
-        /// （beginCameraRendering が 1 フレームに複数回発火しても破綻させないため）。
-        /// </summary>
-        private static Vector3 ResolvePrevWarpCenter(Camera camera, Vector3 currentPos)
-        {
-            int frame = Time.frameCount;
-
-            if (!s_CameraMotion.TryGetValue(camera, out CameraMotionState state))
-            {
-                // 初回は動きなしとして扱う（前フレーム＝今フレーム）。
-                state = new CameraMotionState
-                {
-                    PrevPosition = currentPos,
-                    Position = currentPos,
-                    Frame = frame,
-                };
-                PruneCameraMotion();
-            }
-            else if (state.Frame != frame)
-            {
-                // 新しいフレーム: 前フレームに記録した位置を「前」へ送る。
-                state = new CameraMotionState
-                {
-                    PrevPosition = state.Position,
-                    Position = currentPos,
-                    Frame = frame,
-                };
-            }
-
-            s_CameraMotion[camera] = state;
-            return state.PrevPosition;
-        }
-
-        // 破棄済みカメラのエントリが残り続けないよう取り除きます。
-        private static void PruneCameraMotion()
-        {
-            if (s_CameraMotion.Count < 8)
-            {
-                return;
-            }
-
-            var stale = new List<Camera>();
-            foreach (KeyValuePair<Camera, CameraMotionState> kv in s_CameraMotion)
-            {
-                if (kv.Key == null)
-                {
-                    stale.Add(kv.Key);
-                }
-            }
-
-            for (int i = 0; i < stale.Count; i++)
-            {
-                s_CameraMotion.Remove(stale[i]);
             }
         }
 

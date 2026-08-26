@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
+using Omni.Core;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -67,7 +68,8 @@ namespace Omni.Editor.Manager.Tests
                 //既定構成（ThresholdLinearLog・R=10・near 0.3）はここに入る。
                 //解析的に safeRenderNear == Camera.nearClipPlane なので、計算値の 1〜2ulp の
                 //ずれで毎フレーム投影行列を差し替えると、既存シーンの絵に理由のない差分が入る。
-                RadialCamera driver = CreateDriver(logicalNear: 0.03, linearRadius: 10f);
+                RadialCamera driver = CreateDriver(
+                    logicalNear: Logical("0.03"), linearRadius: 10f);
                 Camera camera = driver.GetComponent<Camera>();
 
                 RadialGlobalRenderSystem.ApplyForCamera(camera);
@@ -83,16 +85,17 @@ namespace Omni.Editor.Manager.Tests
                     TryGetLogicalNearClip(camera, out OmniLogicalNearClip record),
                     Is.True);
                 Assert.That(record.Resolved, Is.True);
-                Assert.That(record.ExactPlane, Is.True);
-                Assert.That(record.LogicalNear, Is.EqualTo(0.03));
-                Assert.That(record.RenderNear, Is.EqualTo((double)camera.nearClipPlane));
-                Assert.That(record.CenterUnderClipRatio, Is.EqualTo(0.0));
+                Assert.That(record.HardwarePlaneMatchesLogical, Is.True);
+                Assert.That(record.LogicalNear, Is.EqualTo(Logical("0.03")));
+                Assert.That(record.RenderNear, Is.EqualTo(camera.nearClipPlane));
+                Assert.That(record.CenterUnderClipRatio, Is.EqualTo(0f));
             }
             {
                 //恒等領域を外れると安全 near へ差し替えることのテスト。
                 //SmoothLinearLog は原点でも傾きが 1/ln2 なので、論理 Near の像は
                 //Camera Near より奥にある。＝変更前は設定より手前まで描いていた。
-                RadialCamera driver = CreateDriver(logicalNear: 0.3, linearRadius: 10f);
+                RadialCamera driver = CreateDriver(
+                    logicalNear: Logical("0.3"), linearRadius: 10f);
                 driver.mode = RadialMode.SmoothLinearLog;
                 driver.autoRadialScale = false;
                 driver.octaveStep = 1f;
@@ -104,11 +107,11 @@ namespace Omni.Editor.Manager.Tests
                     TryGetLogicalNearClip(camera, out OmniLogicalNearClip record),
                     Is.True);
                 Assert.That(record.Resolved, Is.True);
-                Assert.That(record.ExactPlane, Is.False);
-                Assert.That(record.RenderNear, Is.GreaterThan((double)camera.nearClipPlane));
+                Assert.That(record.HardwarePlaneMatchesLogical, Is.False);
+                Assert.That(record.RenderNear, Is.GreaterThan(camera.nearClipPlane));
                 Assert.That(
                     record.CenterUnderClipRatio,
-                    Is.GreaterThanOrEqualTo(0.0).And.LessThan(1.0));
+                    Is.GreaterThanOrEqualTo(0f).And.LessThan(1f));
             }
         }
 
@@ -123,18 +126,21 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void MultipleCamerasKeepIndependentLogicalNear()
         {
-            RadialCamera nano = CreateDriver(logicalNear: 1.0e-9, linearRadius: 10f);
-            RadialCamera micro = CreateDriver(logicalNear: 1.0e-6, linearRadius: 10f);
-            RadialCamera meters = CreateDriver(logicalNear: 1.0, linearRadius: 10f);
+            LogicalScalar nanoNear = Logical("1e-9");
+            LogicalScalar microNear = Logical("1e-6");
+            LogicalScalar metersNear = LogicalScalar.One;
+            RadialCamera nano = CreateDriver(logicalNear: nanoNear, linearRadius: 10f);
+            RadialCamera micro = CreateDriver(logicalNear: microNear, linearRadius: 10f);
+            RadialCamera meters = CreateDriver(logicalNear: metersNear, linearRadius: 10f);
 
             // 同一フレーム内で順に描画されるのと同じ順序で適用します。
             RadialGlobalRenderSystem.ApplyForCamera(nano.GetComponent<Camera>());
             RadialGlobalRenderSystem.ApplyForCamera(micro.GetComponent<Camera>());
             RadialGlobalRenderSystem.ApplyForCamera(meters.GetComponent<Camera>());
 
-            AssertRecordedLogicalNear(nano, 1.0e-9);
-            AssertRecordedLogicalNear(micro, 1.0e-6);
-            AssertRecordedLogicalNear(meters, 1.0);
+            AssertRecordedLogicalNear(nano, nanoNear);
+            AssertRecordedLogicalNear(micro, microNear);
+            AssertRecordedLogicalNear(meters, metersNear);
         }
 
         /// <summary>
@@ -143,17 +149,21 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void MultipleCamerasKeepIndependentCullingNear()
         {
-            RadialCamera nano = CreateDriver(logicalNear: 1.0e-9, linearRadius: 10f);
-            RadialCamera meters = CreateDriver(logicalNear: 1.0, linearRadius: 10f);
+            LogicalScalar nanoLogicalNear = Logical("1e-9");
+            LogicalScalar metersLogicalNear = LogicalScalar.One;
+            RadialCamera nano = CreateDriver(
+                logicalNear: nanoLogicalNear, linearRadius: 10f);
+            RadialCamera meters = CreateDriver(
+                logicalNear: metersLogicalNear, linearRadius: 10f);
 
             RadialGlobalRenderSystem.BuildRadialCullingMatrix(
-                nano.GetComponent<Camera>(), nano, out double nanoNear, out double _, out bool _);
+                nano.GetComponent<Camera>(), nano, out float nanoNear, out float _, out bool _);
             RadialGlobalRenderSystem.BuildRadialCullingMatrix(
                 meters.GetComponent<Camera>(), meters,
-                out double metersNear, out double _, out bool _);
+                out float metersNear, out float _, out bool _);
 
-            Assert.That(nanoNear, Is.EqualTo(1.0e-9));
-            Assert.That(metersNear, Is.EqualTo(1.0));
+            Assert.That(nanoNear, Is.EqualTo(RenderDistance(nanoLogicalNear)));
+            Assert.That(metersNear, Is.EqualTo(RenderDistance(metersLogicalNear)));
         }
 
         /// <summary>
@@ -168,7 +178,8 @@ namespace Omni.Editor.Manager.Tests
         public void RestoreAllCameraOverrides()
         {
             // 恒等領域を外して、確実に投影行列が上書きされる状態を作ります。
-            RadialCamera driver = CreateDriver(logicalNear: 0.3, linearRadius: 0.05f);
+            RadialCamera driver = CreateDriver(
+                logicalNear: Logical("0.3"), linearRadius: 0.05f);
             Camera camera = driver.GetComponent<Camera>();
             Matrix4x4 standardProjection = camera.projectionMatrix;
             Matrix4x4 standardCulling = camera.cullingMatrix;
@@ -196,7 +207,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void PerspectiveAndOrthographicSwitch()
         {
-            RadialCamera driver = CreateDriver(logicalNear: 0.3, linearRadius: 0.05f);
+            RadialCamera driver = CreateDriver(
+                logicalNear: Logical("0.3"), linearRadius: 0.05f);
             Camera camera = driver.GetComponent<Camera>();
 
             {
@@ -206,7 +218,7 @@ namespace Omni.Editor.Manager.Tests
                     TryGetLogicalNearClip(camera, out OmniLogicalNearClip perspective),
                     Is.True);
                 Assert.That(perspective.Orthographic, Is.False);
-                Assert.That(perspective.ExactPlane, Is.False);
+                Assert.That(perspective.HardwarePlaneMatchesLogical, Is.False);
             }
             {
                 //平行投影へ切り替えると、写像を挟まないので常に厳密になる。
@@ -218,8 +230,10 @@ namespace Omni.Editor.Manager.Tests
                     TryGetLogicalNearClip(camera, out OmniLogicalNearClip orthographic),
                     Is.True);
                 Assert.That(orthographic.Orthographic, Is.True);
-                Assert.That(orthographic.ExactPlane, Is.True);
-                Assert.That(orthographic.RenderNear, Is.EqualTo(0.3).Within(1.0e-6));
+                Assert.That(orthographic.HardwarePlaneMatchesLogical, Is.True);
+                Assert.That(
+                    orthographic.RenderNear,
+                    Is.EqualTo(camera.nearClipPlane).Within(1.0e-6f));
 
                 //平行投影ではカリング行列を上書きしない（錐台の形が違うため対象外）。
                 Assert.That(
@@ -243,7 +257,8 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void DisabledCameraDoesNotLeakPreviousNear()
         {
-            RadialCamera driver = CreateDriver(logicalNear: 0.3, linearRadius: 0.05f);
+            RadialCamera driver = CreateDriver(
+                logicalNear: Logical("0.3"), linearRadius: 0.05f);
             Camera camera = driver.GetComponent<Camera>();
             Matrix4x4 standardProjection = camera.projectionMatrix;
 
@@ -273,24 +288,30 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void ChangingLogicalNearAppliesWithoutFrameDelay()
         {
-            RadialCamera driver = CreateDriver(logicalNear: 1.0, linearRadius: 10f);
+            RadialCamera driver = CreateDriver(
+                logicalNear: LogicalScalar.One, linearRadius: 10f);
             Camera camera = driver.GetComponent<Camera>();
 
-            foreach (double logicalNear in new[] { 1.0, 1.0e-3, 1.0e-6, 1.0e-9, 1.0e-6, 1.0 })
+            foreach (string logicalNearText in new[]
+                     {
+                         "1", "1e-3", "1e-6", "1e-9", "1e-6", "1",
+                     })
             {
-                driver.nearClip = logicalNear;
+                LogicalScalar logicalNearValue = Logical(logicalNearText);
+                driver.nearClip = logicalNearValue;
                 RadialGlobalRenderSystem.ApplyForCamera(camera);
                 Assert.That(
                     TryGetLogicalNearClip(camera, out OmniLogicalNearClip record),
                     Is.True);
                 Assert.That(
                     record.LogicalNear,
-                    Is.EqualTo(logicalNear),
-                    $"N={logicalNear}: 1 フレーム前の値が残っています");
+                    Is.EqualTo(logicalNearValue),
+                    $"N={logicalNearText}: 1 フレーム前の値が残っています");
             }
         }
 
-        private static void AssertRecordedLogicalNear(RadialCamera driver, double expected)
+        private static void AssertRecordedLogicalNear(
+            RadialCamera driver, in LogicalScalar expected)
         {
             Camera camera = driver.GetComponent<Camera>();
             Assert.That(
@@ -334,7 +355,8 @@ namespace Omni.Editor.Manager.Tests
         /// 線形半径を小さくすると恒等領域が Near 近傍を覆えなくなり、安全 near への
         /// 差し替えが起きる構成になります（0.05 &lt; 0.3/0.647 = 0.464）。
         /// </remarks>
-        private RadialCamera CreateDriver(double logicalNear, float linearRadius)
+        private RadialCamera CreateDriver(
+            in LogicalScalar logicalNear, float linearRadius)
         {
             var gameObject = new GameObject("LogicalNearClipCameraStateTests Driver");
             m_CreatedObjects.Add(gameObject);
@@ -356,6 +378,23 @@ namespace Omni.Editor.Manager.Tests
             driver.nearClip = logicalNear;
             driver.farClip = RadialCamera.DefaultFarClip;
             return driver;
+        }
+
+        /// <summary>文字列表現から空間値を丸めずに構築します。</summary>
+        private static LogicalScalar Logical(string text)
+        {
+            Assert.That(
+                LogicalScalar.TryParse(text, out LogicalScalar value),
+                Is.True,
+                $"LogicalScalarへ変換できません: {text}");
+            return value;
+        }
+
+        /// <summary>Logical計算を終えた値を行列入力用floatへ変換します。</summary>
+        private static float RenderDistance(in LogicalScalar logicalDistance)
+        {
+            Assert.That(logicalDistance.TryToFloat(out float renderDistance), Is.True);
+            return renderDistance;
         }
     }
 }

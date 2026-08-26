@@ -16,13 +16,6 @@
             "sourceName": ""
         },
         {
-            "path": "Assets/Omni/Generated/Bake/FloatOriginRadialTransform.RadialBake.asset",
-            "guid": "c9ca6dcde1555e242b26bfabb5b78d36",
-            "sourceGuid": "",
-            "sourceLocalId": 0,
-            "sourceName": ""
-        },
-        {
             "path": "Assets/Omni/Generated/Bake/FloatRadialTransform.RadialBake.asset",
             "guid": "caf4359c654529d4c96f98c433ac6925",
             "sourceGuid": "",
@@ -53,6 +46,13 @@
         {
             "path": "Assets/Omni/Generated/Bake/LogicalRadialTransform.RadialBake.asset",
             "guid": "907ee0abeb8ba914a84047656a2d8ebf",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
+            "path": "Assets/Omni/Generated/Bake/LogicalRadialTransformReference.RadialBake.asset",
+            "guid": "c9ca6dcde1555e242b26bfabb5b78d36",
             "sourceGuid": "",
             "sourceLocalId": 0,
             "sourceName": ""
@@ -672,6 +672,90 @@
             "sourceGuid": "f9d6373e6b08772439d2c28f327663a5",
             "sourceLocalId": 2100000,
             "sourceName": "White"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxyEarth.mat",
+            "guid": "cb6662d9736e33c41b9a760d14e92c77",
+            "sourceGuid": "f7d0cb0ddae9854449aa753c1461660f",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxyEarth"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxyJupiter.mat",
+            "guid": "48c6f8a2eec05184bb1f0b786a945047",
+            "sourceGuid": "8775362877d3a274caf46e30962bd386",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxyJupiter"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxyMars.mat",
+            "guid": "3274337f9b3f9f84887645db6821ad66",
+            "sourceGuid": "4566a44b5bc7763489b8980dad1e2e45",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxyMars"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxyMercury.mat",
+            "guid": "303541fde74b45841b8fb3aa6d433c9e",
+            "sourceGuid": "4e25c5bb96b305947b5fe44a6f9bfb2e",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxyMercury"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxyMoon.mat",
+            "guid": "097c5ebc5379d06419a1c1cfc3d832d1",
+            "sourceGuid": "49f64218df68a084181d0fd6f389b0cd",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxyMoon"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxyNeptune.mat",
+            "guid": "155b32c0f506aea499555401f7e07f4f",
+            "sourceGuid": "cee9087d0b294a14cb3fd9488f9009ff",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxyNeptune"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxyRing.mat",
+            "guid": "0c251483635841541b1d4d472324a8f2",
+            "sourceGuid": "3a631de8154fdcd4480ed0d37c9647b7",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxyRing"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxySaturn.mat",
+            "guid": "bf8ed87c845df6847a9291a2a2dca63b",
+            "sourceGuid": "4f23728ee7c4b914b9a47fcbdcac4114",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxySaturn"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxyStars.mat",
+            "guid": "aefb34433fc1ad34e9bdf8ca4cca1ade",
+            "sourceGuid": "cee2dbea4c0376240bdf6ee6fd7a3154",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxyStars"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxySun.mat",
+            "guid": "29e668a4beb02d54b9c1089e83464a84",
+            "sourceGuid": "1fc5e3b7d03bc6b4b8359b18e1900710",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxySun"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxyUranus.mat",
+            "guid": "07bc489cbc3828644a5b714351061278",
+            "sourceGuid": "574cf9083c812674db36978e8114af10",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxyUranus"
+        },
+        {
+            "path": "Assets/Omni/Generated/Project/Scenes/Galaxy/Materials/GalaxyVenus.mat",
+            "guid": "89861d566f1425445a93e873162ba5e0",
+            "sourceGuid": "3b86a99409a85304c96d47563320a625",
+            "sourceLocalId": 2100000,
+            "sourceName": "GalaxyVenus"
         },
         {
             "path": "Assets/Omni/Generated/Project/Scenes/Garden/Art/Architecture/Materials/BambooStructure_01_Mat.mat",

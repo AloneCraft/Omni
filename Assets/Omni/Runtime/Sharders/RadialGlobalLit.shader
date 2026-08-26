@@ -36,16 +36,15 @@ Shader "Omni/RadialGlobalLit"
         // MaterialPropertyBlock / Material.SetFloat が実際にGPU側の uniform へバインドされるには、
         // ここに宣言されている必要がある（未宣言のグローバルは HasProperty=false になり、
         // MPB からの上書きが静かに無視される）。
-        [HideInInspector] _RadialGlobal_CameraPos("_RadialGlobal_CameraPos", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_CameraPosLo("_RadialGlobal_CameraPosLo", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
         [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
         [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
-        [HideInInspector] _RadialGlobal_PrevCameraPos("_RadialGlobal_PrevCameraPos", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_ObjectRelativeHi("_RadialGlobal_ObjectRelativeHi", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_ObjectRelativeLo("_RadialGlobal_ObjectRelativeLo", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_UseObjectRelative("_RadialGlobal_UseObjectRelative", Float) = 0
+        [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0
+        [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow1("_RadialGlobal_ViewRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow2("_RadialGlobal_ViewRow2", Vector) = (0, 0, -1, 0)
         [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
         [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
@@ -56,8 +55,6 @@ Shader "Omni/RadialGlobalLit"
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
         [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
-        [HideInInspector] _RadialGlobal_RigidAnchorWS("_RadialGlobal_RigidAnchorWS", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RigidAnchorLog2Scale("_RadialGlobal_RigidAnchorLog2Scale", Float) = 0
     }
 
     SubShader
@@ -142,6 +139,7 @@ Shader "Omni/RadialGlobalLit"
                 float3 normalWS   : TEXCOORD2;
                 float4 tangentWS  : TEXCOORD3;
                 float2 lightmapUV : TEXCOORD4;
+                float3 trueWS     : TEXCOORD5;
             };
 
             Varyings LitPassVertex(Attributes input)
@@ -149,13 +147,32 @@ Shader "Omni/RadialGlobalLit"
                 Varyings output;
 
                 float3 positionOS = input.positionOS.xyz;
-                float3 warpedWS = ScaleSpaceRadialObjectToWarpedWorld(positionOS);
+                output.trueWS = TransformObjectToWorld(positionOS);
 
-                output.positionWS = warpedWS;
-                output.positionCS = TransformWorldToHClip(warpedWS);
-                output.normalWS = ScaleSpaceRadialObjectToWorldNormal(input.normalOS);
-                output.tangentWS = float4(
-                    ScaleSpaceRadialObjectToWorldDir(input.tangentOS.xyz), input.tangentOS.w);
+                if (ScaleSpaceRadialUsesLogicalTransform())
+                {
+                    RadialMapSample sample = ScaleSpaceRadialObjectSample(positionOS);
+                    output.positionWS =
+                        ScaleSpaceRadialObjectToCameraRelative(positionOS);
+                    output.positionCS =
+                        ScaleSpaceRadialCameraRelativeToHClip(output.positionWS);
+                    output.normalWS = ScaleSpaceRadialObjectToMappedNormal(
+                        positionOS, input.normalOS, sample);
+                    output.tangentWS = float4(
+                        ScaleSpaceRadialObjectToMappedDirection(
+                            input.tangentOS.xyz, sample),
+                        input.tangentOS.w);
+                }
+                else
+                {
+                    output.positionWS = output.trueWS;
+                    output.positionCS = TransformWorldToHClip(output.trueWS);
+                    output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                    output.tangentWS = float4(
+                        TransformObjectToWorldDir(input.tangentOS.xyz),
+                        input.tangentOS.w);
+                }
+
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.lightmapUV = input.lightmapUV;
                 return output;
@@ -207,8 +224,10 @@ Shader "Omni/RadialGlobalLit"
                 // これは 301a843 以前の挙動であり、床のライト／影が欠落する回帰を防ぐ。
                 inputData.positionWS = input.positionWS;
                 inputData.normalWS = normalWS;
-                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);
+                inputData.viewDirectionWS = ScaleSpaceRadialUsesLogicalTransform()
+                    ? normalize(-input.positionWS)
+                    : GetWorldSpaceNormalizeViewDir(input.positionWS);
+                inputData.shadowCoord = TransformWorldToShadowCoord(input.trueWS);
                 inputData.bakedGI = SAMPLE_GI(input.lightmapUV, half3(0, 0, 0), normalWS);
                 // Forward+ のクラスタ化ライト/リフレクションプローブ検索はスクリーン空間タイル座標を
                 // 使う。これを設定しないと (0,0) 固定になり、画面外タイルのデータを参照して
@@ -272,10 +291,8 @@ Shader "Omni/RadialGlobalLit"
             Varyings ShadowCasterVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS =
-                    ScaleSpaceRadialObjectToWarpedWorld(input.positionOS.xyz);
-
-                output.positionCS = TransformWorldToHClip(positionWS);
+                // ShadowCaster は実座標のまま焼く。camera-relative Radialは適用しない。
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.uv;
                 return output;
             }
@@ -330,9 +347,10 @@ Shader "Omni/RadialGlobalLit"
             Varyings DepthOnlyVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS =
-                    ScaleSpaceRadialObjectToWarpedWorld(input.positionOS.xyz);
-                output.positionCS = TransformWorldToHClip(positionWS);
+                output.positionCS = ScaleSpaceRadialUsesLogicalTransform()
+                    ? ScaleSpaceRadialCameraRelativeToHClip(
+                        ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz))
+                    : TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.uv;
                 return output;
             }
@@ -386,16 +404,36 @@ Shader "Omni/RadialGlobalLit"
             {
                 float4 positionCS : SV_POSITION;
                 float3 normalWS   : TEXCOORD0;
-                float2 uv         : TEXCOORD1;
+                float4 tangentWS  : TEXCOORD1;
+                float2 uv         : TEXCOORD2;
             };
 
             Varyings DepthNormalsVertex(Attributes input)
             {
                 Varyings output;
-                float3 positionWS =
-                    ScaleSpaceRadialObjectToWarpedWorld(input.positionOS.xyz);
-                output.positionCS = TransformWorldToHClip(positionWS);
-                output.normalWS = ScaleSpaceRadialObjectToWorldNormal(input.normalOS);
+                if (ScaleSpaceRadialUsesLogicalTransform())
+                {
+                    RadialMapSample sample =
+                        ScaleSpaceRadialObjectSample(input.positionOS.xyz);
+                    output.positionCS =
+                        ScaleSpaceRadialCameraRelativeToHClip(
+                            ScaleSpaceRadialObjectToCameraRelative(
+                                input.positionOS.xyz));
+                    output.normalWS = ScaleSpaceRadialObjectToMappedNormal(
+                        input.positionOS.xyz, input.normalOS, sample);
+                    output.tangentWS = float4(
+                        ScaleSpaceRadialObjectToMappedDirection(
+                            input.tangentOS.xyz, sample),
+                        input.tangentOS.w);
+                }
+                else
+                {
+                    output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                    output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                    output.tangentWS = float4(
+                        TransformObjectToWorldDir(input.tangentOS.xyz),
+                        input.tangentOS.w);
+                }
                 output.uv = input.uv;
                 return output;
             }
@@ -411,7 +449,11 @@ Shader "Omni/RadialGlobalLit"
                 #ifdef _NORMALMAP
                 half4 normalMap = SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, input.uv);
                 half3 normalTS = UnpackNormalScale(normalMap, _BumpScale);
-                normalWS = normalTS; // 簡略版
+                half3 tangentWS = normalize(input.tangentWS.xyz);
+                half3 bitangentWS = normalize(
+                    cross(normalWS, tangentWS) * input.tangentWS.w);
+                normalWS = TransformTangentToWorld(
+                    normalTS, half3x3(tangentWS, bitangentWS, normalWS));
                 #endif
 
                 return half4(normalWS * 0.5 + 0.5, 0);

@@ -86,11 +86,8 @@ namespace Omni
         /// この一致は意図的です。
         /// </para>
         /// <para>
-        /// <b>現在このメソッドの呼び出し元はありません。</b>かつては Float Origin のリベース時に
-        /// <c>LogicalTransform</c> を再導出する起点の収集で使っていましたが、
-        /// <c>LogicalTransform</c> の Unity Transform が Origin 非依存になり再導出自体が
-        /// 不要になったため、その経路ごと削除されました。階層規則そのものを表す独立した概念
-        /// なので、公開 API として残しています。
+        /// <b>現在このメソッドの呼び出し元はありません。</b>階層規則はLogical座標合成の基礎概念であり、
+        /// 将来の階層検証・ツールから使用できるため、公開 API として残しています。
         /// </para>
         /// </summary>
         /// <param name="logicalTransform">判定対象。null の場合は false（対象なし）。</param>

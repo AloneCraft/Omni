@@ -4,7 +4,6 @@ using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
-using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
 
@@ -67,17 +66,17 @@ namespace Omni.Editor.Manager.Tests
                 //半径として返すことのテスト
                 m_Target = new GameObject("Approach focus with LogicalTransform");
                 LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
-                logical.ExactLocalPosition = Vector(1.0e10, 2.0e10, 3.0e10);
-                logical.ExactLocalScale = Vector(8.0, 8.0, 8.0);
+                logical.LocalPosition = Vector("1e10", "2e10", "3e10");
+                logical.LocalScale = Vector("8", "8", "8");
 
                 bool ok = OmniApproachDriver.TryResolveApproachFocus(
-                    m_Target, out LogicalPosition3 focus, out double radius);
+                    m_Target, out LogicalPosition3 focus, out LogicalScalar radius);
 
                 Assert.That(ok, Is.True);
-                Assert.That(focus.Value.X.ToDouble(), Is.EqualTo(1.0e10).Within(1.0));
-                Assert.That(focus.Value.Y.ToDouble(), Is.EqualTo(2.0e10).Within(1.0));
-                Assert.That(focus.Value.Z.ToDouble(), Is.EqualTo(3.0e10).Within(1.0));
-                Assert.That(radius, Is.EqualTo(4.0).Within(1e-6));
+                Assert.That(focus.Value.X, Is.EqualTo(Parse("1e10")));
+                Assert.That(focus.Value.Y, Is.EqualTo(Parse("2e10")));
+                Assert.That(focus.Value.Z, Is.EqualTo(Parse("3e10")));
+                Assert.That(radius, Is.EqualTo(Parse("4")));
 
                 Object.DestroyImmediate(m_Target);
                 m_Target = null;
@@ -90,11 +89,10 @@ namespace Omni.Editor.Manager.Tests
                 m_Target.transform.localScale = Vector3.one * 2.0f;
 
                 bool ok = OmniApproachDriver.TryResolveApproachFocus(
-                    m_Target, out LogicalPosition3 _, out double radius);
+                    m_Target, out LogicalPosition3 _, out LogicalScalar radius);
 
                 Assert.That(ok, Is.True);
-                Assert.That(radius, Is.GreaterThan(0.0));
-                Assert.That(double.IsFinite(radius), Is.True);
+                Assert.That(radius, Is.GreaterThan(LogicalScalar.Zero));
 
                 Object.DestroyImmediate(m_Target);
                 m_Target = null;
@@ -102,7 +100,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //選択なし(null)なら失敗することのテスト
                 bool ok = OmniApproachDriver.TryResolveApproachFocus(
-                    null, out LogicalPosition3 _, out double _);
+                    null, out LogicalPosition3 _, out LogicalScalar _);
 
                 Assert.That(ok, Is.False);
             }
@@ -111,7 +109,7 @@ namespace Omni.Editor.Manager.Tests
                 m_Target = new GameObject("Approach focus with nothing resolvable");
 
                 bool ok = OmniApproachDriver.TryResolveApproachFocus(
-                    m_Target, out LogicalPosition3 _, out double _);
+                    m_Target, out LogicalPosition3 _, out LogicalScalar _);
 
                 Assert.That(ok, Is.False);
             }
@@ -149,17 +147,17 @@ namespace Omni.Editor.Manager.Tests
 
             m_Target = new GameObject("ApplyApproachStep ceiling test target");
             LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
-            logical.ExactLocalPosition = Vector(0.0, 0.0, 1000.0);
-            logical.ExactLocalScale = Vector(1.0, 1.0, 1.0);
+            logical.LocalPosition = Vector("0", "0", "1000");
+            logical.LocalScale = Vector("1", "1", "1");
             Selection.activeGameObject = m_Target;
 
-            LogicalPosition3 focus = CreatePositionFromUnity(0.0, 0.0, 1000.0);
+            LogicalPosition3 focus = Position("0", "0", "1000");
             Assert.That(
                 SceneViewLogicalViewportController.TryRecenterLogicalPivot(
                     m_SceneView, focus, 10f),
                 Is.True);
 
-            double ceiling = OmniEditorSettings.instance.CameraPivotFloatLimit *
+            float ceiling = (float)OmniEditorSettings.instance.CameraPivotFloatLimit *
                 SceneViewLogicalViewportController.CameraDistanceLimitRatio;
 
             // 1回で残り距離を大きく伸ばし、確実に上限を超えさせる
@@ -169,23 +167,23 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 m_SceneView.cameraDistance,
-                Is.LessThanOrEqualTo((float)(ceiling * 1.02)),
+                Is.LessThanOrEqualTo(ceiling * 1.02f),
                 "cameraDistanceが安全上限を超えて書き込まれています。");
 
             LogicalPosition3 pivotAfter = GetLogicalPivotViaReflection(m_SceneView);
             Assert.That(
                 LogicalPosition3.TryDifference(focus, pivotAfter, out LogicalVector3 pushed),
                 Is.True);
-            double pushedDistance = math.length(new double3(
-                pushed.X.ToDouble(), pushed.Y.ToDouble(), pushed.Z.ToDouble()));
+            Assert.That(LogicalVector3.TryLength(pushed, out LogicalScalar pushedDistance), Is.True);
+            Assert.That(LogicalScalar.TryFromFloat(ceiling * 0.5f, out LogicalScalar minimumPushedDistance), Is.True);
 
             Assert.That(
-                pushedDistance, Is.GreaterThan(ceiling * 0.5),
+                pushedDistance, Is.GreaterThan(minimumPushedDistance),
                 "正本(LogicalPivot)が視線後方へほとんど押し出されていません" +
                 "（本不具合の直接の回帰）。");
 
             // 視線(+Z, rotation=identity)の後方＝-Z方向へ押し出されているはず。
-            Assert.That(pivotAfter.Value.Z.ToDouble(), Is.LessThan(focus.Value.Z.ToDouble()));
+            Assert.That(pivotAfter.Value.Z, Is.LessThan(focus.Value.Z));
         }
 
         private static LogicalPosition3 GetLogicalPivotViaReflection(SceneView sceneView)
@@ -229,11 +227,11 @@ namespace Omni.Editor.Manager.Tests
 
             m_Target = new GameObject("ApplyApproachStep normal distance test target");
             LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
-            logical.ExactLocalPosition = Vector(0.0, 0.0, 10.0);
-            logical.ExactLocalScale = Vector(1.0, 1.0, 1.0);
+            logical.LocalPosition = Vector("0", "0", "10");
+            logical.LocalScale = Vector("1", "1", "1");
             Selection.activeGameObject = m_Target;
 
-            LogicalPosition3 focus = CreatePositionFromUnity(0.0, 0.0, 10.0);
+            LogicalPosition3 focus = Position("0", "0", "10");
             Assert.That(
                 SceneViewLogicalViewportController.TryRecenterLogicalPivot(
                     m_SceneView, focus, 10f),
@@ -245,13 +243,10 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 LogicalPosition3.TryDifference(focus, pivotAfter, out LogicalVector3 drift),
                 Is.True);
-            double driftMetres = math.length(new double3(
-                drift.X.ToDouble(), drift.Y.ToDouble(), drift.Z.ToDouble()));
-
+            Assert.That(LogicalVector3.TryLength(drift, out LogicalScalar driftMetres), Is.True);
             Assert.That(
-                driftMetres, Is.LessThan(1e-6),
-                "通常距離では正本(LogicalPivot)が対象の中心から動いてはいけません" +
-                $"（実測ズレ: {driftMetres}m）。");
+                driftMetres, Is.EqualTo(LogicalScalar.Zero),
+                "通常距離では正本(LogicalPivot)が対象の中心から動いてはいけません。");
         }
 
         private void CreateHiddenSceneView()
@@ -280,19 +275,20 @@ namespace Omni.Editor.Manager.Tests
                 "自前で用意したRadialレンダラーでもSupportsSceneViewLogicalViewportがfalseでした。");
         }
 
-        private static LogicalVector3 Vector(double x, double y, double z)
+        private static LogicalVector3 Vector(string x, string y, string z)
         {
-            Assert.That(LogicalScalar.TryFromDouble(x, out LogicalScalar sx), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(y, out LogicalScalar sy), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(z, out LogicalScalar sz), Is.True);
-            return new LogicalVector3(sx, sy, sz);
+            return new LogicalVector3(Parse(x), Parse(y), Parse(z));
         }
 
-        private static LogicalPosition3 CreatePositionFromUnity(double x, double y, double z)
+        private static LogicalPosition3 Position(string x, string y, string z)
         {
-            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
-                new double3(x, y, z), out LogicalPosition3 logical), Is.True);
-            return logical;
+            return new LogicalPosition3(Vector(x, y, z));
+        }
+
+        private static LogicalScalar Parse(string value)
+        {
+            Assert.That(LogicalScalar.TryParse(value, out LogicalScalar result), Is.True);
+            return result;
         }
     }
 }

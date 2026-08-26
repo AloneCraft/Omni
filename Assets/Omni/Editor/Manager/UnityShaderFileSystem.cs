@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Omni.Converter;
 using Omni.Editor.Manager.Hlsl;
 using UnityEditor;
 
@@ -79,8 +80,7 @@ namespace Omni.Editor.Manager
             string full = null;
             try
             {
-                full = Path.GetFullPath(logicalPath);
-                if (!File.Exists(full)) full = ResolveViaPackageManager(logicalPath) ?? full;
+                full = UnityAssetPathResolver.GetFullPath(logicalPath);
             }
             catch (ArgumentException)
             {
@@ -91,20 +91,5 @@ namespace Omni.Editor.Manager
             return full;
         }
 
-        private static string ResolveViaPackageManager(string logicalPath)
-        {
-            if (!logicalPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase)) return null;
-
-            UnityEditor.PackageManager.PackageInfo info =
-                UnityEditor.PackageManager.PackageInfo.FindForAssetPath(logicalPath);
-            if (info == null || string.IsNullOrEmpty(info.resolvedPath)) return null;
-
-            // "Packages/<name>/" を実体パスへ差し替えます。
-            string rest = logicalPath.Substring("Packages/".Length);
-            int slash = rest.IndexOf('/');
-            if (slash < 0) return info.resolvedPath;
-
-            return Path.Combine(info.resolvedPath, rest.Substring(slash + 1).Replace('/', Path.DirectorySeparatorChar));
-        }
     }
 }

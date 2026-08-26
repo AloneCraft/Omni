@@ -17,9 +17,6 @@ namespace Omni.Core
         /// <summary>小数部のビット数です。</summary>
         public const int FractionalBits = LogicalPrecision.FractionalBits;
 
-        /// <summary>2^FractionalBits。Raw と実数値の換算係数です。</summary>
-        private static readonly double TwoPowFractionalBits = LogicalBitUtility.PowerOfTwo(FractionalBits);
-
         // Newton-Raphson逆数の初期近似はべき乗2の粗い推定（誤差最大で係数2）のため、
         // 二次収束下での最悪ケース（|value|がべき乗2境界のちょうど1ULP手前）でも
         // 2^-(2*FractionalBits)精度へ確実に収束させる必要がある。
@@ -375,103 +372,96 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// doubleからの変換を試みます。NaN/Infinity、または表現範囲外の値は失敗します。
-        /// 非正規化数（|value| &lt; 2^-1074）はLogicalScalarの分解能
-        /// （2^-<see cref="FractionalBits"/>）よりはるかに小さいためゼロへ丸められます。
+        /// 0〜1の補間比率で対数2空間の補間を試みます。
+        /// 正の端点は拡張精度のraw整数上で幾何補間し、非正の端点を含む場合は
+        /// 同じraw整数上の線形補間へフォールバックします。
         /// </summary>
-        public static bool TryFromDouble(double value, out LogicalScalar result)
+        public static bool TryLerpLog2(
+            in LogicalScalar from,
+            in LogicalScalar to,
+            in LogicalScalar t,
+            out LogicalScalar result)
         {
             result = Zero;
-            if (double.IsNaN(value) || double.IsInfinity(value))
+            if (t < Zero || t > One)
             {
                 return false;
             }
 
-            if (value == 0.0)
+            if (t.IsZero || from == to)
             {
+                result = from;
                 return true;
             }
 
-            bool negative = value < 0.0;
-            double magnitude = Math.Abs(value);
-
-            long bits = BitConverter.DoubleToInt64Bits(magnitude);
-            int biasedExponent = (int)((bits >> 52) & 0x7FFL);
-            long mantissaBits = bits & 0xFFFFFFFFFFFFFL;
-
-            if (biasedExponent == 0)
+            if (t == One)
             {
-                // 非正規化数はLogicalScalarの分解能より遥かに小さいためゼロへ丸める。
-                result = Zero;
+                result = to;
                 return true;
             }
 
-            ulong significand = 0x10000000000000UL | (ulong)mantissaBits; // 53ビット（暗黙の先頭1込み）
-            int unbiasedExponent = biasedExponent - 1023;
+            if (from <= Zero || to <= Zero)
+            {
+                return TryLerpRaw(from, to, t, out result);
+            }
 
-            // value = significand * 2^(unbiasedExponent-52)
-            // raw   = value * 2^FractionalBits = significand * 2^(unbiasedExponent-52+FractionalBits)
-            int shift = unbiasedExponent - 52 + FractionalBits;
+            const int guardBits = FractionalBits + 8;
+            System.Numerics.BigInteger left =
+                RawToBigInteger(from.Raw) << guardBits;
+            System.Numerics.BigInteger right =
+                RawToBigInteger(to.Raw) << guardBits;
 
-            if (!TryShiftSignificandToRaw(significand, shift, out LogicalIntRaw magnitudeRaw))
+            int lowestSetBit = LowestSetBitPosition(t.Raw);
+            int iterationCount = FractionalBits - lowestSetBit;
+            for (int i = 1; i <= iterationCount; i++)
+            {
+                System.Numerics.BigInteger midpoint =
+                    RoundedGeometricMean(left, right);
+                int tBitPosition = FractionalBits - i;
+                if (IsRawBitSet(t.Raw, tBitPosition))
+                {
+                    left = midpoint;
+                }
+                else
+                {
+                    right = midpoint;
+                }
+            }
+
+            System.Numerics.BigInteger rounded =
+                RoundPositiveRightShift(left, guardBits);
+            if (!TryBigIntegerToRaw(rounded, out LogicalIntRaw raw))
             {
                 return false;
             }
 
-            if (negative)
-            {
-                if (magnitudeRaw.Equals(LogicalIntRaw.MinValue))
-                {
-                    result = new LogicalScalar(LogicalIntRaw.MinValue);
-                    return true;
-                }
-
-                if (!LogicalIntRaw.TryNegate(magnitudeRaw, out LogicalIntRaw negatedRaw))
-                {
-                    return false;
-                }
-
-                result = new LogicalScalar(negatedRaw);
-            }
-            else
-            {
-                if (magnitudeRaw.IsNegative)
-                {
-                    return false;
-                }
-
-                result = new LogicalScalar(magnitudeRaw);
-            }
-
+            result = new LogicalScalar(raw);
             return true;
         }
 
         /// <summary>
-        /// doubleへ変換します。巨大値では下位桁が丸められます。32ビットずつ分割して
-        /// 合成することで、ulongからdoubleへの直接キャストによる精度欠落を避けます
-        /// （ulongは64ビット全域をdoubleの53ビット仮数へ一度に載せられないため）。
+        /// IEEE 754単精度値からの変換を試みます。
+        /// 非有限値、表現範囲外、または現在の分解能で無損失に表せない値は失敗します。
         /// </summary>
-        public double ToDouble()
+        public static bool TryFromFloat(float value, out LogicalScalar result)
         {
-            bool negative = Raw.IsNegative;
-            LogicalIntRaw magnitude;
-            if (Raw.Equals(LogicalIntRaw.MinValue))
+            result = Zero;
+            if (!LogicalBitUtility.TryFromFloat(value, FractionalBits, out LogicalIntRaw raw))
             {
-                magnitude = LogicalIntRaw.MinValue; // 自己反転の性質により絶対値2^(TotalBits-1)相当のビットパターンそのもの
-            }
-            else if (negative)
-            {
-                LogicalIntRaw.TryNegate(Raw, out magnitude);
-            }
-            else
-            {
-                magnitude = Raw;
+                return false;
             }
 
-            double magnitudeAsDouble = LogicalBitUtility.MagnitudeToDouble(magnitude);
+            result = new LogicalScalar(raw);
+            return true;
+        }
 
-            double scaled = magnitudeAsDouble / TwoPowFractionalBits;
-            return negative ? -scaled : scaled;
+        /// <summary>
+        /// 有限なIEEE 754単精度値への変換を試みます。
+        /// 単精度の範囲を超える場合は失敗し、必要な丸めは最近接偶数で行います。
+        /// </summary>
+        public bool TryToFloat(out float result)
+        {
+            return LogicalBitUtility.TryToFloat(Raw, FractionalBits, out result);
         }
 
         /// <summary>
@@ -525,14 +515,166 @@ namespace Omni.Core
             return Math.Max(scaled, theoreticalMinimum);
         }
 
-        private static bool TryShiftSignificandToRaw(ulong significand, int shift, out LogicalIntRaw result)
+        private static bool TryLerpRaw(
+            in LogicalScalar from,
+            in LogicalScalar to,
+            in LogicalScalar t,
+            out LogicalScalar result)
         {
-            if (shift >= 0)
+            result = Zero;
+            System.Numerics.BigInteger scale =
+                System.Numerics.BigInteger.One << FractionalBits;
+            System.Numerics.BigInteger tRaw = RawToBigInteger(t.Raw);
+            System.Numerics.BigInteger fromRaw = RawToBigInteger(from.Raw);
+            System.Numerics.BigInteger toRaw = RawToBigInteger(to.Raw);
+            System.Numerics.BigInteger numerator =
+                (fromRaw * (scale - tRaw)) + (toRaw * tRaw);
+            System.Numerics.BigInteger rounded =
+                RoundSignedRatio(numerator, scale);
+            if (!TryBigIntegerToRaw(rounded, out LogicalIntRaw raw))
             {
-                return LogicalBitUtility.TryPlaceLeftShifted(significand, shift, out result);
+                return false;
             }
 
-            return LogicalBitUtility.TryShiftRightRoundToNearestEven(significand, -shift, out result);
+            result = new LogicalScalar(raw);
+            return true;
+        }
+
+        private static System.Numerics.BigInteger RoundedGeometricMean(
+            System.Numerics.BigInteger left,
+            System.Numerics.BigInteger right)
+        {
+            System.Numerics.BigInteger product = left * right;
+            System.Numerics.BigInteger root = FloorSquareRoot(product);
+            System.Numerics.BigInteger remainder = product - (root * root);
+            if (remainder > root)
+            {
+                root++;
+            }
+
+            return root;
+        }
+
+        private static System.Numerics.BigInteger FloorSquareRoot(
+            System.Numerics.BigInteger value)
+        {
+            if (value.IsZero)
+            {
+                return System.Numerics.BigInteger.Zero;
+            }
+
+            int bitLength = PositiveBitLength(value);
+            System.Numerics.BigInteger current =
+                System.Numerics.BigInteger.One << ((bitLength + 1) / 2);
+            while (true)
+            {
+                System.Numerics.BigInteger next =
+                    (current + (value / current)) >> 1;
+                if (next >= current)
+                {
+                    return current;
+                }
+
+                current = next;
+            }
+        }
+
+        private static int PositiveBitLength(
+            System.Numerics.BigInteger value)
+        {
+            byte[] bytes = value.ToByteArray();
+            int topByteIndex = bytes.Length - 1;
+            while (topByteIndex > 0 && bytes[topByteIndex] == 0)
+            {
+                topByteIndex--;
+            }
+
+            byte topByte = bytes[topByteIndex];
+            int topByteBits = 0;
+            while (topByte != 0)
+            {
+                topByte >>= 1;
+                topByteBits++;
+            }
+
+            return (topByteIndex * 8) + topByteBits;
+        }
+
+        private static System.Numerics.BigInteger RoundPositiveRightShift(
+            System.Numerics.BigInteger value, int shift)
+        {
+            System.Numerics.BigInteger quotient = value >> shift;
+            System.Numerics.BigInteger remainder =
+                value - (quotient << shift);
+            System.Numerics.BigInteger halfway =
+                System.Numerics.BigInteger.One << (shift - 1);
+            if (remainder > halfway ||
+                (remainder == halfway && !quotient.IsEven))
+            {
+                quotient++;
+            }
+
+            return quotient;
+        }
+
+        private static System.Numerics.BigInteger RoundSignedRatio(
+            System.Numerics.BigInteger numerator,
+            System.Numerics.BigInteger denominator)
+        {
+            bool isNegative = numerator.Sign < 0;
+            System.Numerics.BigInteger magnitude =
+                System.Numerics.BigInteger.Abs(numerator);
+            System.Numerics.BigInteger quotient =
+                System.Numerics.BigInteger.DivRem(
+                    magnitude,
+                    denominator,
+                    out System.Numerics.BigInteger remainder);
+            int comparison = (remainder << 1).CompareTo(denominator);
+            if (comparison > 0 ||
+                (comparison == 0 && !quotient.IsEven))
+            {
+                quotient++;
+            }
+
+            if (isNegative)
+            {
+                quotient = -quotient;
+            }
+
+            return quotient;
+        }
+
+        private static int LowestSetBitPosition(in LogicalIntRaw raw)
+        {
+            for (int limbIndex = 0;
+                 limbIndex < LogicalPrecision.LimbCount;
+                 limbIndex++)
+            {
+                ulong limb = raw.GetLimb(limbIndex);
+                if (limb == 0UL)
+                {
+                    continue;
+                }
+
+                int bitIndex = 0;
+                while ((limb & 1UL) == 0UL)
+                {
+                    limb >>= 1;
+                    bitIndex++;
+                }
+
+                return (limbIndex * 64) + bitIndex;
+            }
+
+            return 0;
+        }
+
+        private static bool IsRawBitSet(
+            in LogicalIntRaw raw, int bitPosition)
+        {
+            int limbIndex = bitPosition / 64;
+            int bitIndex = bitPosition % 64;
+            return (raw.GetLimb(limbIndex) & (1UL << bitIndex)) != 0UL;
         }
 
         /// <inheritdoc/>
@@ -548,50 +690,56 @@ namespace Omni.Core
         public override int GetHashCode() => Raw.GetHashCode();
 
         /// <inheritdoc/>
-        public override string ToString() => ToDouble().ToString("G17");
-
-        /// <summary>
-        /// 任意精度の10進文字列へ厳密に変換します（doubleを経由しません）。
-        /// 2進小数は必ず有限桁の10進小数になるため、最大でも<see cref="FractionalBits"/>桁で
-        /// 完全に表現できます（それ以上の桁は末尾ゼロなので出力しません）。
-        /// Inspector等でこのプロジェクト設定のフル精度を編集・確認するために使います。
-        /// </summary>
-        public string ToExactString()
+        public override string ToString()
         {
-            bool negative = Raw.IsNegative;
-            System.Numerics.BigInteger magnitude = System.Numerics.BigInteger.Abs(RawToBigInteger(Raw));
-
-            System.Numerics.BigInteger scale = System.Numerics.BigInteger.One << FractionalBits;
-            System.Numerics.BigInteger integerPart = magnitude / scale;
-            System.Numerics.BigInteger remainder = magnitude - (integerPart * scale);
-
-            var fractionalDigits = new System.Text.StringBuilder();
-            while (remainder != System.Numerics.BigInteger.Zero)
-            {
-                remainder *= 10;
-                System.Numerics.BigInteger digit = remainder / scale;
-                fractionalDigits.Append((char)('0' + (int)digit));
-                remainder -= digit * scale;
-            }
-
-            string sign = negative && (integerPart != System.Numerics.BigInteger.Zero || fractionalDigits.Length > 0)
-                ? "-"
-                : string.Empty;
-
-            return fractionalDigits.Length > 0
-                ? $"{sign}{integerPart}.{fractionalDigits}"
-                : $"{sign}{integerPart}";
+            return FormatInvariant(Raw, FractionalBits);
         }
 
         /// <summary>
-        /// 任意精度の10進文字列から厳密に変換を試みます（doubleを経由しません）。
-        /// 整数部・小数部を合わせた桁数がこのプロジェクト設定の表現範囲・分解能を
-        /// 超える場合は失敗し、直前の値を保持します（このAPI全体の失敗方針に合わせています）。
+        /// 固定小数点値を、現在のカルチャに依存しない完全な10進表記へ変換します。
+        /// 2進小数は有限桁の10進小数になるため、末尾の不要なゼロは出力しません。
         /// </summary>
-        /// <param name="text">"-123.456" のような10進文字列。</param>
+        internal static string FormatInvariant(in LogicalIntRaw raw, int fractionalBits)
+        {
+            System.Numerics.BigInteger signedValue = RawToBigInteger(raw);
+            bool isNegative = signedValue.Sign < 0;
+            System.Numerics.BigInteger magnitude =
+                System.Numerics.BigInteger.Abs(signedValue);
+            System.Numerics.BigInteger scale =
+                System.Numerics.BigInteger.One << fractionalBits;
+            System.Numerics.BigInteger integerPart =
+                System.Numerics.BigInteger.DivRem(
+                    magnitude, scale, out System.Numerics.BigInteger remainder);
+
+            string integerText = integerPart.ToString(
+                System.Globalization.CultureInfo.InvariantCulture);
+            string sign = isNegative ? "-" : string.Empty;
+            if (remainder.IsZero)
+            {
+                return sign + integerText;
+            }
+
+            var fractionalText = new System.Text.StringBuilder(fractionalBits);
+            while (!remainder.IsZero)
+            {
+                remainder *= 10;
+                System.Numerics.BigInteger digit =
+                    System.Numerics.BigInteger.DivRem(
+                        remainder, scale, out remainder);
+                fractionalText.Append((char)('0' + (int)digit));
+            }
+
+            return sign + integerText + "." + fractionalText;
+        }
+
+        /// <summary>
+        /// カルチャに依存しない固定小数点表記または科学表記から変換を試みます。
+        /// 表現範囲外の値と不正な文字列は失敗し、二進分解能の中間値は最近接偶数へ丸めます。
+        /// </summary>
+        /// <param name="text">例: "-123.456"、"1.25e3"。</param>
         /// <param name="result">変換結果。失敗時はZero。</param>
         /// <returns>変換に成功した場合はtrue。</returns>
-        public static bool TryParseExact(string text, out LogicalScalar result)
+        public static bool TryParse(string text, out LogicalScalar result)
         {
             result = Zero;
             if (string.IsNullOrWhiteSpace(text))
@@ -599,75 +747,169 @@ namespace Omni.Core
                 return false;
             }
 
-            text = text.Trim();
-
-            bool negative = false;
-            int start = 0;
-            if (text[0] == '+' || text[0] == '-')
+            string trimmed = text.Trim();
+            int index = 0;
+            bool isNegative = false;
+            if (trimmed[index] == '+' || trimmed[index] == '-')
             {
-                negative = text[0] == '-';
-                start = 1;
+                isNegative = trimmed[index] == '-';
+                index++;
             }
 
-            int dot = text.IndexOf('.', start);
-            string integerDigits = dot >= 0 ? text[start..dot] : text[start..];
-            string fractionalDigits = dot >= 0 ? text[(dot + 1)..] : string.Empty;
+            bool sawDigit = false;
+            bool sawDecimalPoint = false;
+            int fractionalDigitCount = 0;
+            System.Numerics.BigInteger significand =
+                System.Numerics.BigInteger.Zero;
+            while (index < trimmed.Length)
+            {
+                char character = trimmed[index];
+                if (character >= '0' && character <= '9')
+                {
+                    sawDigit = true;
+                    significand = (significand * 10) + (character - '0');
+                    if (sawDecimalPoint)
+                    {
+                        fractionalDigitCount++;
+                    }
 
-            if (integerDigits.Length == 0 && fractionalDigits.Length == 0)
+                    index++;
+                    continue;
+                }
+
+                if (character == '.' && !sawDecimalPoint)
+                {
+                    sawDecimalPoint = true;
+                    index++;
+                    continue;
+                }
+
+                break;
+            }
+
+            if (!sawDigit)
             {
                 return false;
             }
 
-            if (!IsAllDigits(integerDigits) || !IsAllDigits(fractionalDigits))
+            long decimalExponent = 0;
+            if (index < trimmed.Length &&
+                (trimmed[index] == 'e' || trimmed[index] == 'E'))
+            {
+                index++;
+                bool exponentIsNegative = false;
+                if (index < trimmed.Length &&
+                    (trimmed[index] == '+' || trimmed[index] == '-'))
+                {
+                    exponentIsNegative = trimmed[index] == '-';
+                    index++;
+                }
+
+                int exponentStart = index;
+                long exponentMagnitude = 0;
+                while (index < trimmed.Length &&
+                       trimmed[index] >= '0' && trimmed[index] <= '9')
+                {
+                    int digit = trimmed[index] - '0';
+                    if (exponentMagnitude <= (long.MaxValue - digit) / 10)
+                    {
+                        exponentMagnitude = (exponentMagnitude * 10) + digit;
+                    }
+                    else
+                    {
+                        exponentMagnitude = long.MaxValue;
+                    }
+
+                    index++;
+                }
+
+                if (index == exponentStart)
+                {
+                    return false;
+                }
+
+                decimalExponent = exponentIsNegative
+                    ? -exponentMagnitude
+                    : exponentMagnitude;
+            }
+
+            if (index != trimmed.Length)
             {
                 return false;
             }
 
-            string combinedDigits = (integerDigits.Length > 0 ? integerDigits : "0") + fractionalDigits;
-            if (!System.Numerics.BigInteger.TryParse(
-                    combinedDigits,
-                    System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out System.Numerics.BigInteger combinedValue))
+            if (significand.IsZero)
             {
-                return false;
+                return true;
             }
 
-            System.Numerics.BigInteger numerator = combinedValue << FractionalBits;
-            System.Numerics.BigInteger denominator = System.Numerics.BigInteger.Pow(10, fractionalDigits.Length);
-
-            System.Numerics.BigInteger quotient = System.Numerics.BigInteger.DivRem(
-                numerator, denominator, out System.Numerics.BigInteger twiceRemainder);
-            twiceRemainder *= 2;
-            if (twiceRemainder >= denominator)
+            long decimalPower;
+            if (decimalExponent < long.MinValue + fractionalDigitCount)
             {
-                quotient += 1;
+                decimalPower = long.MinValue;
+            }
+            else
+            {
+                decimalPower = decimalExponent - fractionalDigitCount;
             }
 
-            if (negative)
+            System.Numerics.BigInteger rawValue;
+            if (decimalPower >= 0)
             {
-                quotient = -quotient;
+                if (decimalPower > LogicalPrecision.TotalBits)
+                {
+                    return false;
+                }
+
+                rawValue = significand *
+                           System.Numerics.BigInteger.Pow(10, (int)decimalPower);
+                rawValue <<= FractionalBits;
+            }
+            else
+            {
+                long decimalScale = decimalPower == long.MinValue
+                    ? long.MaxValue
+                    : -decimalPower;
+                int significantDigitCount = significand.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture).Length;
+                long zeroRoundingBound =
+                    (long)significantDigitCount + FractionalBits + 1;
+                if (decimalScale > zeroRoundingBound ||
+                    decimalScale > int.MaxValue)
+                {
+                    return true;
+                }
+
+                System.Numerics.BigInteger numerator =
+                    significand << FractionalBits;
+                System.Numerics.BigInteger denominator =
+                    System.Numerics.BigInteger.Pow(10, (int)decimalScale);
+                System.Numerics.BigInteger quotient =
+                    System.Numerics.BigInteger.DivRem(
+                        numerator,
+                        denominator,
+                        out System.Numerics.BigInteger remainder);
+                int comparison = (remainder << 1).CompareTo(denominator);
+                if (comparison > 0 ||
+                    (comparison == 0 && !quotient.IsEven))
+                {
+                    quotient++;
+                }
+
+                rawValue = quotient;
             }
 
-            if (!TryBigIntegerToRaw(quotient, out LogicalIntRaw raw))
+            if (isNegative)
+            {
+                rawValue = -rawValue;
+            }
+
+            if (!TryBigIntegerToRaw(rawValue, out LogicalIntRaw raw))
             {
                 return false;
             }
 
             result = new LogicalScalar(raw);
-            return true;
-        }
-
-        private static bool IsAllDigits(string value)
-        {
-            for (int i = 0; i < value.Length; i++)
-            {
-                if (value[i] < '0' || value[i] > '9')
-                {
-                    return false;
-                }
-            }
-
             return true;
         }
 
@@ -696,6 +938,13 @@ namespace Omni.Core
         private static bool TryBigIntegerToRaw(System.Numerics.BigInteger value, out LogicalIntRaw raw)
         {
             raw = LogicalIntRaw.Zero;
+
+            System.Numerics.BigInteger positiveLimit =
+                System.Numerics.BigInteger.One << (LogicalPrecision.TotalBits - 1);
+            if (value < -positiveLimit || value >= positiveLimit)
+            {
+                return false;
+            }
 
             int limbCount = LogicalPrecision.LimbCount;
             int byteCount = limbCount * 8;

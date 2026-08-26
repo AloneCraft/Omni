@@ -16,8 +16,8 @@ namespace Omni.Editor.SceneViewOrtho
     internal static class OrthoIdentityRegionHandle
     {
         private const float HitTestRadiusPixels = 8.0f;
-        private const double MinHalfExtentFraction = 0.02;
-        private const double MaxHalfExtentFraction = 0.95;
+        private const float MinHalfExtentFraction = 0.02f;
+        private const float MaxHalfExtentFraction = 0.95f;
 
         private static int s_ControlId = -1;
 
@@ -89,15 +89,15 @@ namespace Omni.Editor.SceneViewOrtho
             // Right/Up成分をワープ原点（ScaleView_Plan P節）からの相対で取るだけで、
             // 平面交差計算なしに恒等領域と同じローカルXY（ワールド単位）が得られる（K-3節）。
             Vector3 rayOrigin = HandleUtility.GUIPointToWorldRay(evt.mousePosition).origin;
-            double localX = Vector3.Dot(rayOrigin - warpOrigin, right);
-            double localY = Vector3.Dot(rayOrigin - warpOrigin, up);
+            float localX = Vector3.Dot(rayOrigin - warpOrigin, right);
+            float localY = Vector3.Dot(rayOrigin - warpOrigin, up);
 
-            double maxHw = camera.orthographicSize * camera.aspect * MaxHalfExtentFraction;
-            double maxHh = camera.orthographicSize * MaxHalfExtentFraction;
-            double minHalfExtent = camera.orthographicSize * MinHalfExtentFraction;
+            float maxHw = camera.orthographicSize * camera.aspect * MaxHalfExtentFraction;
+            float maxHh = camera.orthographicSize * MaxHalfExtentFraction;
+            float minHalfExtent = camera.orthographicSize * MinHalfExtentFraction;
 
-            double newHw = Clamp(System.Math.Abs(localX), minHalfExtent, maxHw);
-            double newHh = Clamp(System.Math.Abs(localY), minHalfExtent, maxHh);
+            float newHw = Mathf.Clamp(Mathf.Abs(localX), minHalfExtent, maxHw);
+            float newHh = Mathf.Clamp(Mathf.Abs(localY), minHalfExtent, maxHh);
 
             state.OrthoIdentityHalfWidthFraction = newHw / (camera.orthographicSize * camera.aspect);
             state.OrthoIdentityHalfHeightFraction = newHh / camera.orthographicSize;
@@ -153,19 +153,5 @@ namespace Omni.Editor.SceneViewOrtho
             return -1;
         }
 
-        private static double Clamp(double value, double min, double max)
-        {
-            if (value < min)
-            {
-                return min;
-            }
-
-            if (value > max)
-            {
-                return max;
-            }
-
-            return value;
-        }
     }
 }

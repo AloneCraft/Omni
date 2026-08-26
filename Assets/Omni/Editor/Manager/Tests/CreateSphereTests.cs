@@ -62,15 +62,15 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void LogicalCreateSphere_GeneratesFiftyExactLogicalTransforms()
+        public void LogicalCreateSphere_GeneratesFiftyLogicalTransforms()
         {
             Component generator = CreateGenerator("LogicalCreateSphere", 50, true);
 
             Assert.That(m_Root.transform.childCount, Is.EqualTo(50));
-            Assert.That(LogicalScalar.TryParseExact("0.0009765625", out LogicalScalar diameter), Is.True);
-            Assert.That(LogicalScalar.TryParseExact("3", out LogicalScalar distance), Is.True);
-            Assert.That(LogicalScalar.TryParseExact("1.5", out LogicalScalar gapFactor), Is.True);
-            Assert.That(LogicalScalar.TryParseExact("2", out LogicalScalar growthRatio), Is.True);
+            Assert.That(LogicalScalar.TryParse("0.0009765625", out LogicalScalar diameter), Is.True);
+            Assert.That(LogicalScalar.TryParse("3", out LogicalScalar distance), Is.True);
+            Assert.That(LogicalScalar.TryParse("1.5", out LogicalScalar gapFactor), Is.True);
+            Assert.That(LogicalScalar.TryParse("2", out LogicalScalar growthRatio), Is.True);
 
             for (int index = 0; index < m_Root.transform.childCount; index++)
             {
@@ -79,12 +79,12 @@ namespace Omni.Editor.Manager.Tests
 
                 Assert.That(logicalTransform, Is.Not.Null, $"Sphere {index} にLogicalTransformがありません。");
                 Assert.That(child.GetComponents<LogicalTransform>(), Has.Length.EqualTo(1));
-                Assert.That(logicalTransform.ExactLocalPosition, Is.EqualTo(new LogicalVector3(
+                Assert.That(logicalTransform.LocalPosition, Is.EqualTo(new LogicalVector3(
                     LogicalScalar.Zero, LogicalScalar.Zero, distance)));
-                Assert.That(logicalTransform.ExactLocalRotation, Is.EqualTo(LogicalQuaternion.Identity));
-                Assert.That(logicalTransform.ExactLocalScale, Is.EqualTo(
+                Assert.That(logicalTransform.LocalRotation, Is.EqualTo(LogicalQuaternion.Identity));
+                Assert.That(logicalTransform.LocalScale, Is.EqualTo(
                     new LogicalVector3(diameter, diameter, diameter)));
-                Assert.That(child.name, Is.EqualTo($"直径{diameter.ToExactString()}m,距離{distance.ToExactString()}m"));
+                Assert.That(child.name, Is.EqualTo($"直径{diameter.ToString()}m,距離{distance.ToString()}m"));
 
                 if (index == m_Root.transform.childCount - 1)
                 {
@@ -182,7 +182,7 @@ namespace Omni.Editor.Manager.Tests
             SetNumericLikeField(generator, "Gap", 1f);
             Regenerate(generator);
 
-            AssertLogicalSpacing(m_Root.transform, 1.0);
+            AssertLogicalSpacing(m_Root.transform, ParseLogical("1"));
         }
 
         [Test]
@@ -203,7 +203,7 @@ namespace Omni.Editor.Manager.Tests
             Component logicalGenerator = CreateGenerator("CreateShpere", 3, true);
             SetNumericLikeField(logicalGenerator, "Gap", 1f);
             Regenerate(logicalGenerator);
-            AssertLogicalSpacing(m_Root.transform, 1.0);
+            AssertLogicalSpacing(m_Root.transform, ParseLogical("1"));
 
             UnityEngine.Object.DestroyImmediate(m_Root);
 
@@ -340,24 +340,35 @@ namespace Omni.Editor.Manager.Tests
 
         private static void AssertLogicalChildrenTouch(Transform root)
         {
-            AssertLogicalSpacing(root, 0.0);
+            AssertLogicalSpacing(root, LogicalScalar.Zero);
         }
 
-        private static void AssertLogicalSpacing(Transform root, double gap)
+        private static void AssertLogicalSpacing(Transform root, in LogicalScalar gap)
         {
+            LogicalScalar half = ParseLogical("0.5");
             for (int index = 0; index < root.childCount - 1; index++)
             {
                 LogicalTransform current = root.GetChild(index).GetComponent<LogicalTransform>();
                 LogicalTransform next = root.GetChild(index + 1).GetComponent<LogicalTransform>();
-                double diameter = current.ExactLocalScale.X.ToDouble();
-                double nextDiameter = next.ExactLocalScale.X.ToDouble();
-                double growthRatio = diameter > 0.0 ? nextDiameter / diameter : 0.0;
-                double expectedDistance = diameter * ((1.0 + growthRatio) / 2.0 + gap);
-                double actualDistance =
-                    next.ExactLocalPosition.Z.ToDouble() - current.ExactLocalPosition.Z.ToDouble();
-                Assert.That(actualDistance, Is.EqualTo(expectedDistance).Within(1e-9),
+                LogicalScalar diameter = current.LocalScale.X;
+                LogicalScalar nextDiameter = next.LocalScale.X;
+                Assert.That(LogicalScalar.TryDivide(nextDiameter, diameter, out LogicalScalar growthRatio), Is.True);
+                Assert.That(LogicalScalar.TryAdd(LogicalScalar.One, growthRatio, out LogicalScalar onePlusGrowth), Is.True);
+                Assert.That(LogicalScalar.TryMultiply(onePlusGrowth, half, out LogicalScalar contactFactor), Is.True);
+                Assert.That(LogicalScalar.TryAdd(contactFactor, gap, out LogicalScalar distanceFactor), Is.True);
+                Assert.That(LogicalScalar.TryMultiply(diameter, distanceFactor, out LogicalScalar expectedDistance), Is.True);
+                Assert.That(LogicalScalar.TrySubtract(
+                    next.LocalPosition.Z, current.LocalPosition.Z, out LogicalScalar actualDistance), Is.True);
+                Assert.That(actualDistance, Is.EqualTo(expectedDistance),
                     $"{index}番目と{index + 1}番目の球の間隔が想定と異なります。");
             }
+        }
+
+        private static LogicalScalar ParseLogical(string text)
+        {
+            Assert.That(LogicalScalar.TryParse(text, out LogicalScalar value), Is.True,
+                $"LogicalScalarとして解析できません: {text}");
+            return value;
         }
 
         private static Type FindGeneratorType(string typeName)
@@ -427,7 +438,7 @@ namespace Omni.Editor.Manager.Tests
 
             if (field.FieldType == typeof(LogicalScalarField))
             {
-                field.SetValue(generator, LogicalScalarField.FromExactString(
+                field.SetValue(generator, LogicalScalarField.FromString(
                     value.ToString("0.0###############", System.Globalization.CultureInfo.InvariantCulture)));
                 return;
             }

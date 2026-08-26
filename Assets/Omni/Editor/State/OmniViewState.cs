@@ -344,26 +344,26 @@ namespace Omni.Editor.State
 
         private const string OrthoIdentityHalfWidthFractionSessionKey = "Omni.OrthoIdentityHalfWidthFraction";
         private const string OrthoIdentityHalfHeightFractionSessionKey = "Omni.OrthoIdentityHalfHeightFraction";
-        private const double DefaultIdentityHalfExtentFraction = 0.5;
+        private const float DefaultIdentityHalfExtentFraction = 0.5f;
 
-        private double m_OrthoIdentityHalfWidthFraction =
-            SessionState.GetFloat(OrthoIdentityHalfWidthFractionSessionKey, (float)DefaultIdentityHalfExtentFraction);
+        private float m_OrthoIdentityHalfWidthFraction =
+            SessionState.GetFloat(OrthoIdentityHalfWidthFractionSessionKey, DefaultIdentityHalfExtentFraction);
 
-        private double m_OrthoIdentityHalfHeightFraction =
-            SessionState.GetFloat(OrthoIdentityHalfHeightFractionSessionKey, (float)DefaultIdentityHalfExtentFraction);
+        private float m_OrthoIdentityHalfHeightFraction =
+            SessionState.GetFloat(OrthoIdentityHalfHeightFractionSessionKey, DefaultIdentityHalfExtentFraction);
 
         /// <summary>
         /// 恒等領域の半幅（Hw）を、画面半幅（<c>orthographicSize * aspect</c>）に対する比率で
         /// 表したものです。既定は0.5（画面中央50%）。四隅ドラッグ（ScaleView_Plan K節）で
         /// 上書きされます。
         /// </summary>
-        public double OrthoIdentityHalfWidthFraction
+        public float OrthoIdentityHalfWidthFraction
         {
             get => m_OrthoIdentityHalfWidthFraction;
             set
             {
                 SetValue(ref m_OrthoIdentityHalfWidthFraction, value);
-                SessionState.SetFloat(OrthoIdentityHalfWidthFractionSessionKey, (float)value);
+                SessionState.SetFloat(OrthoIdentityHalfWidthFractionSessionKey, value);
             }
         }
 
@@ -372,13 +372,13 @@ namespace Omni.Editor.State
         /// 表したものです。既定は0.5（画面中央50%）。四隅ドラッグ（ScaleView_Plan K節）で
         /// 上書きされます。
         /// </summary>
-        public double OrthoIdentityHalfHeightFraction
+        public float OrthoIdentityHalfHeightFraction
         {
             get => m_OrthoIdentityHalfHeightFraction;
             set
             {
                 SetValue(ref m_OrthoIdentityHalfHeightFraction, value);
-                SessionState.SetFloat(OrthoIdentityHalfHeightFractionSessionKey, (float)value);
+                SessionState.SetFloat(OrthoIdentityHalfHeightFractionSessionKey, value);
             }
         }
 

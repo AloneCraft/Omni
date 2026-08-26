@@ -21,7 +21,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniSelectionOutlineTests
     {
         private readonly List<GameObject> m_CreatedObjects = new();
-        private readonly List<double3> m_Mapped = new();
+        private readonly List<float3> m_Mapped = new();
         private readonly List<bool> m_Valid = new();
 
         [TearDown]
@@ -40,44 +40,39 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 論理 1e29 m にある直径 5e11 m の対象を、そこから 1e12 m 離れて見たとき、
-        /// カメラ相対 double の頂点が対象の広がりを保つことを固定します。
+        /// 論理1e29mの対象を、そこから1e12m離れて見たとき、Logical差分から得る
+        /// float描画頂点が対象の広がりを保つことを固定します。
         /// </summary>
-        /// <remarks>
-        /// <para>
-        /// 「巨大でも離れていれば形は計算できる」の成立条件が<b>カメラ相対の差分を
-        /// double で作ること</b>であることを、このテストが表しています。絶対座標を
-        /// float で持つと 1e29 m 地点の量子化幅は 1e21 m あり、直径 5e11 m の球は
-        /// 全頂点が同一点へ潰れます（下の対照アサーション）。
-        /// </para>
-        /// <para>
-        /// 逆に「カメラも 1e29 m 離れている」場合は double でも差分が潰れますが、
-        /// そのとき対象は 5e-18 rad しか張らず1ピクセルにも満たないため、
-        /// 輪郭として区別できないのが正しい状態です。
-        /// </para>
-        /// </remarks>
         [Test]
         public void CameraRelativeVertices_AtExtremeLogicalDistance_KeepObjectExtent()
         {
-            const double objectX = 1.0e29;
-            const double diameter = 5.0e11;
-            const double viewingDistance = 1.0e12;
-
-            GameObject target = CreateLogicalCube(new double3(objectX, 0.0, 0.0), diameter);
-
-            // カメラ位置は固定小数点で足します。double で objectX + viewingDistance を計算すると
-            // 1e29 の ulp（約1.8e13）に 1e12 が埋もれて objectX へ戻り、カメラが対象と同じ位置に
-            // なってしまいます。この丸めこそ、このテストが防ごうとしている現象そのものです。
+            LogicalScalar objectX = Parse("1e29");
+            LogicalScalar diameter = Parse("5e11");
+            LogicalScalar viewingDistance = Parse("1e12");
+            LogicalPosition3 objectPosition = new LogicalPosition3(
+                new LogicalVector3(objectX, LogicalScalar.Zero, LogicalScalar.Zero));
+            GameObject target = CreateLogicalCube(objectPosition, diameter);
             LogicalPosition3 cameraPosition = CreateOffsetPosition(objectX, viewingDistance);
 
+            LogicalScalar half = Parse("0.5");
+            Assert.That(LogicalScalar.TryMultiply(diameter, half, out LogicalScalar halfDiameter), Is.True);
+            Assert.That(
+                LogicalScalar.TrySubtract(objectX, cameraPosition.Value.X, out LogicalScalar centerRelativeX),
+                Is.True);
+            Assert.That(LogicalScalar.TrySubtract(centerRelativeX, halfDiameter, out LogicalScalar expectedMinimum), Is.True);
+            Assert.That(LogicalScalar.TryAdd(centerRelativeX, halfDiameter, out LogicalScalar expectedMaximum), Is.True);
+            Assert.That(expectedMinimum.TryToFloat(out float displayMinimum), Is.True);
+            Assert.That(expectedMaximum.TryToFloat(out float displayMaximum), Is.True);
+            Assert.That(diameter.TryToFloat(out float displayDiameter), Is.True);
+            Assert.That(viewingDistance.TryToFloat(out float displayDistance), Is.True);
             Assert.That(
                 OmniSelectionOutline.TryFillCameraRelativeVertices(
                     target, cameraPosition, RadialSettings.Default, false,
                     UnitCubeVertices(), m_Mapped, m_Valid),
                 Is.True);
 
-            double minX = double.MaxValue;
-            double maxX = double.MinValue;
+            float minX = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity;
             for (int i = 0; i < m_Mapped.Count; i++)
             {
                 Assert.That(m_Valid[i], Is.True, $"頂点 {i} が無効になりました。");
@@ -86,19 +81,20 @@ namespace Omni.Editor.Manager.Tests
                 maxX = math.max(maxX, m_Mapped[i].x);
             }
 
-            // カメラは +X 側にいるので、対象はカメラ相対で -X 方向に見えます。
-            Assert.That(maxX - minX, Is.EqualTo(diameter).Within(diameter * 1.0e-6),
-                "対象の広がりが失われています。カメラ相対doubleで組めていません。");
+            Assert.That(minX, Is.EqualTo(displayMinimum).Within(math.abs(displayMinimum) * 1.0e-5f));
+            Assert.That(maxX, Is.EqualTo(displayMaximum).Within(math.abs(displayMaximum) * 1.0e-5f));
+            Assert.That(maxX - minX, Is.EqualTo(displayDiameter).Within(displayDiameter * 1.0e-5f),
+                "対象の広がりが失われています。Logical差分から描画座標を組めていません。");
             Assert.That(
-                math.abs((minX + maxX) * 0.5) , Is.EqualTo(viewingDistance)
-                    .Within(viewingDistance * 1.0e-6));
+                math.abs((minX + maxX) * 0.5f), Is.EqualTo(displayDistance)
+                    .Within(displayDistance * 1.0e-5f));
 
-            // 対照: 同じ量を絶対座標のfloatで持つと、半径ぶんの差が完全に消えます。
+            // 対照: 同じ量を絶対float座標へ戻すと、直径ぶんの差が完全に消えます。
+            float objectXFloat = 1.0e29f;
             Assert.That(
-                (float)(objectX + (diameter * 0.5)), Is.EqualTo((float)(objectX - (diameter * 0.5))),
-                "前提が変わりました。floatでも桁が残るならこのテストの意図を見直してください。");
+                objectXFloat + (displayDiameter * 0.5f),
+                Is.EqualTo(objectXFloat - (displayDiameter * 0.5f)));
         }
-
         /// <summary>
         /// far clip plane を大きく超える距離の点でも投影が成功することを固定します。
         /// </summary>
@@ -115,7 +111,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(camera.farClipPlane, Is.EqualTo(10000f));
             Assert.That(
                 OmniEditorSpatialBoundary.TryProjectCameraRelativePoint(
-                    camera, guiRect, new double3(0.0, 0.0, 1.0e12), out Vector2 gui,
+                    camera, guiRect, new float3(0f, 0f, 1.0e12f), out Vector2 gui,
                     out float depth),
                 Is.True,
                 "far clip plane の外側で投影が失敗しました。");
@@ -133,23 +129,21 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 OmniEditorSpatialBoundary.TryProjectCameraRelativePoint(
-                    camera, guiRect, new double3(0.0, 0.0, -100.0), out Vector2 _, out float _),
+                    camera, guiRect, new float3(0f, 0f, -100f), out Vector2 _, out float _),
                 Is.False);
         }
 
-        /// <summary>
-        /// 対数表示の頂点が <see cref="RadialSettings.TryMap"/> の出力と一致することを固定します。
-        /// </summary>
-        /// <remarks>
-        /// CPU側の輪郭とGPUの実描画は同じカーブを通らなければ重なりません。写像の呼び出しを
-        /// 独自実装へ差し替えると静かにずれるため、ここで結び付けておきます。
-        /// </remarks>
+        /// <summary>対数表示の頂点が <see cref="RadialSettings.TryMap"/> の出力と一致することを固定します。</summary>
         [Test]
         public void RadialVertices_MatchCurveTryMap()
         {
-            var curve = new RadialSettings(RadialMode.ThresholdLinearLog, 10.0, 10.0);
-            GameObject target = CreateLogicalCube(new double3(1000.0, 0.0, 0.0), 2.0);
-            LogicalPosition3 cameraPosition = CreatePosition(0.0, 0.0, 0.0);
+            var curve = new RadialSettings(RadialMode.ThresholdLinearLog, 10f, 10f);
+            LogicalScalar centerX = Parse("1000");
+            LogicalScalar scale = Parse("2");
+            GameObject target = CreateLogicalCube(
+                new LogicalPosition3(new LogicalVector3(centerX, LogicalScalar.Zero, LogicalScalar.Zero)),
+                scale);
+            LogicalPosition3 cameraPosition = CreatePosition("0", "0", "0");
             Vector3[] localVertices = UnitCubeVertices();
 
             Assert.That(
@@ -159,61 +153,72 @@ namespace Omni.Editor.Manager.Tests
 
             for (int i = 0; i < localVertices.Length; i++)
             {
-                var relative = new double3(
-                    1000.0 + (localVertices[i].x * 2.0),
-                    localVertices[i].y * 2.0,
-                    localVertices[i].z * 2.0);
-                Assert.That(curve.TryMap(relative, out double3 expected), Is.True);
+                Vector3 local = localVertices[i];
+                Assert.That(
+                    LogicalVector3.TryFromFloat3(
+                        new float3(local.x, local.y, local.z), out LogicalVector3 localLogical),
+                    Is.True);
+                Assert.That(LogicalVector3.TryScale(localLogical, scale, out LogicalVector3 scaled), Is.True);
+                Assert.That(LogicalScalar.TryAdd(centerX, scaled.X, out LogicalScalar x), Is.True);
+                LogicalVector3 relative = new LogicalVector3(x, scaled.Y, scaled.Z);
+                Assert.That(curve.TryMap(relative, out float3 expected), Is.True);
                 Assert.That(m_Valid[i], Is.True);
-                Assert.That(m_Mapped[i].x, Is.EqualTo(expected.x).Within(1.0e-9));
-                Assert.That(m_Mapped[i].y, Is.EqualTo(expected.y).Within(1.0e-9));
-                Assert.That(m_Mapped[i].z, Is.EqualTo(expected.z).Within(1.0e-9));
+                Assert.That(m_Mapped[i].x, Is.EqualTo(expected.x).Within(1.0e-4f));
+                Assert.That(m_Mapped[i].y, Is.EqualTo(expected.y).Within(1.0e-4f));
+                Assert.That(m_Mapped[i].z, Is.EqualTo(expected.z).Within(1.0e-4f));
             }
         }
-
-        /// <summary>通常Transform対象でもGPU本体と独自輪郭が同じカメラ相対変換を使います。</summary>
+        /// <summary>
+        /// 通常Transform対象でもGPU本体と独自輪郭が同じカメラ相対変換を使うことを、
+        /// mantissa/exponentをfloat境界で復元して固定します。
+        /// </summary>
         [Test]
         public void TransformOnly_RadialTransformAndOutlineUseSameCameraRelativeTransform()
         {
-            var target=new GameObject("OmniSelectionOutlineTests TransformOnly");
+            var target = new GameObject("OmniSelectionOutlineTests TransformOnly");
             m_CreatedObjects.Add(target);
-            target.transform.position=new Vector3(120.0f,30.0f,-4.0f);
-            target.transform.rotation=Quaternion.Euler(10.0f,25.0f,40.0f);
-            target.transform.localScale=new Vector3(2.0f,3.0f,4.0f);
+            target.transform.position = new Vector3(120.0f, 30.0f, -4.0f);
+            target.transform.rotation = Quaternion.Euler(10.0f, 25.0f, 40.0f);
+            target.transform.localScale = new Vector3(2.0f, 3.0f, 4.0f);
 
-            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
-                new double3(20.0,5.0,-1.0),out LogicalPosition3 cameraPosition),Is.True);
-            Vector3[] vertices={new Vector3(0.25f,-0.5f,0.75f)};
+            Assert.That(
+                LogicalPosition3.TryFromFloat3(
+                    new float3(20f, 5f, -1f), out LogicalPosition3 cameraPosition),
+                Is.True);
+            Vector3[] vertices = { new Vector3(0.25f, -0.5f, 0.75f) };
 
             Assert.That(
                 OmniSelectionOutline.TryFillCameraRelativeVertices(
-                    target,cameraPosition,RadialSettings.Default,false,
-                    vertices,m_Mapped,m_Valid),
+                    target, cameraPosition, RadialSettings.Default, false,
+                    vertices, m_Mapped, m_Valid),
                 Is.True);
             Assert.That(
-                RadialTransform.TryCreate(
-                    cameraPosition,Vector3.zero,target.transform,out RadialTransform gpu),
+                LogicalRenderPose.TryResolve(target.transform, out LogicalRenderPose pose),
+                Is.True);
+            Assert.That(
+                RadialTransform.TryCreate(cameraPosition, in pose, out RadialTransform gpu),
                 Is.True);
 
-            double positionScale=System.Math.Pow(2.0,gpu.RelativePositionExponent);
-            double basisScale=System.Math.Pow(2.0,gpu.BasisExponent);
-            Vector3 local=vertices[0];
-            var expected=new double3(
-                gpu.RelativePositionMantissa.x*positionScale+
-                    (gpu.BasisRow0.x*local.x+gpu.BasisRow0.y*local.y+
-                     gpu.BasisRow0.z*local.z)*basisScale,
-                gpu.RelativePositionMantissa.y*positionScale+
-                    (gpu.BasisRow1.x*local.x+gpu.BasisRow1.y*local.y+
-                     gpu.BasisRow1.z*local.z)*basisScale,
-                gpu.RelativePositionMantissa.z*positionScale+
-                    (gpu.BasisRow2.x*local.x+gpu.BasisRow2.y*local.y+
-                     gpu.BasisRow2.z*local.z)*basisScale);
+            float positionScale = Mathf.Pow(2f, gpu.RelativePositionExponent);
+            float basisScale = Mathf.Pow(2f, gpu.BasisExponent);
+            Vector3 local = vertices[0];
+            float3 localValue = new float3(local.x, local.y, local.z);
+            float3 positionMantissa = new float3(
+                gpu.RelativePositionMantissa.x,
+                gpu.RelativePositionMantissa.y,
+                gpu.RelativePositionMantissa.z);
+            float3 expected = positionMantissa * positionScale +
+                new float3(
+                    math.dot(new float3(gpu.BasisRow0.x, gpu.BasisRow0.y, gpu.BasisRow0.z), localValue),
+                    math.dot(new float3(gpu.BasisRow1.x, gpu.BasisRow1.y, gpu.BasisRow1.z), localValue),
+                    math.dot(new float3(gpu.BasisRow2.x, gpu.BasisRow2.y, gpu.BasisRow2.z), localValue)) *
+                basisScale;
 
-            Assert.That(m_Valid[0],Is.True);
-            Assert.That(m_Mapped[0].x,Is.EqualTo(expected.x).Within(1.0e-5));
-            Assert.That(m_Mapped[0].y,Is.EqualTo(expected.y).Within(1.0e-5));
-            Assert.That(m_Mapped[0].z,Is.EqualTo(expected.z).Within(1.0e-5));
-            Assert.That(target.GetComponent<LogicalTransform>(),Is.Null);
+            Assert.That(m_Valid[0], Is.True);
+            Assert.That(m_Mapped[0].x, Is.EqualTo(expected.x).Within(1.0e-4f));
+            Assert.That(m_Mapped[0].y, Is.EqualTo(expected.y).Within(1.0e-4f));
+            Assert.That(m_Mapped[0].z, Is.EqualTo(expected.z).Within(1.0e-4f));
+            Assert.That(target.GetComponent<LogicalTransform>(), Is.Null);
         }
 
         /// <summary>親を選択した場合は有効な子の通常MeshFilterも輪郭対象に含めます。</summary>
@@ -498,19 +503,19 @@ namespace Omni.Editor.Manager.Tests
             return camera;
         }
 
-        private GameObject CreateLogicalCube(double3 worldPosition, double uniformScale)
+        private GameObject CreateLogicalCube(
+            in LogicalPosition3 worldPosition,
+            in LogicalScalar uniformScale)
         {
             var gameObject = new GameObject("OmniSelectionOutlineTests Cube");
             m_CreatedObjects.Add(gameObject);
 
             LogicalTransform logical = gameObject.AddComponent<LogicalTransform>();
-            Assert.That(LogicalVector3.TryFromDouble3(worldPosition, out LogicalVector3 position), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(uniformScale, out LogicalScalar scale), Is.True);
             Assert.That(
-                logical.SetWorldLogicalExact(
-                    new LogicalPosition3(position),
+                logical.SetWorldLogical(
+                    worldPosition,
                     LogicalQuaternion.Identity,
-                    new LogicalVector3(scale, scale, scale)),
+                    new LogicalVector3(uniformScale, uniformScale, uniformScale)),
                 Is.True);
             return gameObject;
         }
@@ -532,21 +537,28 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>X座標だけ、固定小数点のまま <paramref name="offset"/> だけずらした位置を作ります。</summary>
-        private static LogicalPosition3 CreateOffsetPosition(double baseX, double offset)
+        private static LogicalPosition3 CreateOffsetPosition(
+            in LogicalScalar baseX,
+            in LogicalScalar offset)
         {
-            Assert.That(LogicalScalar.TryFromDouble(baseX, out LogicalScalar sx), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(offset, out LogicalScalar sOffset), Is.True);
-            Assert.That(LogicalScalar.TryAdd(sx, sOffset, out LogicalScalar sum), Is.True);
+            Assert.That(LogicalScalar.TryAdd(baseX, offset, out LogicalScalar sum), Is.True);
             return new LogicalPosition3(
                 new LogicalVector3(sum, LogicalScalar.Zero, LogicalScalar.Zero));
         }
 
-        private static LogicalPosition3 CreatePosition(double x, double y, double z)
+        private static LogicalPosition3 CreatePosition(string x, string y, string z)
         {
-            Assert.That(LogicalScalar.TryFromDouble(x, out LogicalScalar sx), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(y, out LogicalScalar sy), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(z, out LogicalScalar sz), Is.True);
+            LogicalScalar sx = Parse(x);
+            LogicalScalar sy = Parse(y);
+            LogicalScalar sz = Parse(z);
             return new LogicalPosition3(new LogicalVector3(sx, sy, sz));
+        }
+
+        private static LogicalScalar Parse(string value)
+        {
+            Assert.That(LogicalScalar.TryParse(value, out LogicalScalar result), Is.True,
+                "LogicalScalarとして解析できません: " + value);
+            return result;
         }
     }
 

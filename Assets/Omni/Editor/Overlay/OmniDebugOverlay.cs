@@ -224,6 +224,10 @@ namespace Omni.Editor.Overlay
             Vector2 center = diagnostics.ScreenCenter;
             Vector2 targetGui = diagnostics.TargetGuiPosition;
             Vector2 currentGui = diagnostics.CurrentTargetGuiPosition;
+            float3 pivotDisplay = pivot.TryToFloat3(out float3 convertedPivot)
+                ? convertedPivot : new float3(float.NaN);
+            float3 targetDisplay = target.TryToFloat3(out float3 convertedTarget)
+                ? convertedTarget : new float3(float.NaN);
             return OmniL10n.Tr(
                 "Trackball Orbit: {0} / target={1}" +
                 "\n  start ({2:G4}, {3:G4}, {4:G4})" +
@@ -237,8 +241,8 @@ namespace Omni.Editor.Overlay
                 start.x, start.y, start.z,
                 current.x, current.y, current.z,
                 axis.x, axis.y, axis.z, diagnostics.AngleDegrees,
-                pivot.Value.X.ToDouble(), pivot.Value.Y.ToDouble(), pivot.Value.Z.ToDouble(),
-                target.Value.X.ToDouble(), target.Value.Y.ToDouble(), target.Value.Z.ToDouble(),
+                pivotDisplay.x, pivotDisplay.y, pivotDisplay.z,
+                targetDisplay.x, targetDisplay.y, targetDisplay.z,
                 center.x, center.y, targetGui.x, targetGui.y, currentGui.x, currentGui.y,
                 diagnostics.TargetScreenErrorPixels,
                 diagnostics.PivotDistance);
@@ -441,38 +445,40 @@ namespace Omni.Editor.Overlay
                 return OmniL10n.Tr("Real distance: no Scene View");
             }
 
-            // 有限プロキシ判定で既に計算済みの物理AABB（Float Originを差し引いた値）を再利用します。
-            // Renderer.boundsは中立化されたTransformでは意味を持たないため使えません。
+            // 有限プロキシ判定で既に計算済みのLogical AABBを再利用します。
+            // Renderer.boundsは安全域外のLogicalTransformでは意味を持たないため使えません。
             if(!LogicalRenderProxyRegistry.TryGetLastResult(
                 renderer,out LogicalPhysicalSafetyResult result))
             {
                 return OmniL10n.Tr("Real distance: pending");
             }
 
-            double3 center=(result.Minimum+result.Maximum)*0.5;
-            Vector3 cameraPosition=sceneView.camera.transform.position;
-            double dx=center.x-cameraPosition.x;
-            double dy=center.y-cameraPosition.y;
-            double dz=center.z-cameraPosition.z;
-            double distance=Math.Sqrt(dx*dx+dy*dy+dz*dz);
-            if(!double.IsFinite(distance))
+            if(!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                   sceneView,out LogicalPosition3 cameraPosition)||
+               !LogicalPosition3.TryDifference(
+                   result.LogicalBounds.Center,cameraPosition,out LogicalVector3 relative)||
+               !LogicalVector3.TryLength(relative,out LogicalScalar distance))
             {
                 return OmniL10n.Tr("Real distance: cannot determine (non-finite)");
             }
 
+            string distanceText=distance.ToString();
+
             OmniViewState state=OmniViewStateRegistry.GetOrCreate(sceneView);
             if(state==null)
             {
-                return OmniL10n.Tr("Real distance: {0:G6}m (render depth unknown)", distance);
+                return OmniL10n.Tr("Real distance: {0}m (render depth unknown)",distanceText);
             }
 
             RadialSettings settings=LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
-            if(!settings.TryMapDistance(distance,out double depth))
+            if(!settings.TryMapDistance(distance,out float depth))
             {
-                return OmniL10n.Tr("Real distance: {0:G6}m (cannot map to render depth)", distance);
+                return OmniL10n.Tr(
+                    "Real distance: {0}m (cannot map to render depth)",distanceText);
             }
 
-            return OmniL10n.Tr("Real distance: {0:G6}m (render depth {1:G6})", distance, depth);
+            return OmniL10n.Tr(
+                "Real distance: {0}m (render depth {1:G6})",distanceText,depth);
         }
 
         /// <summary>
@@ -480,7 +486,8 @@ namespace Omni.Editor.Overlay
         /// <para>
         /// 論理 Near（設定値）と、実際に投影行列へ入った描画空間 near は<b>別次元の値</b>です。
         /// 片方をもう片方だと思い込むと「設定した距離で切れない」という原因不明の症状になります。
-        /// ここでは両方に加えて「厳密な平面か」「除外がカリング由来かクリップ由来か」を並べ、
+            /// ここでは両方に加えて「ハードウェア平面がLogical境界と一致するか」、
+            /// 「除外がカリング由来かクリップ由来か」を並べ、
         /// 推測ではなく実値で切り分けられるようにします。
         /// </para>
         /// </summary>
@@ -503,22 +510,23 @@ namespace Omni.Editor.Overlay
             string projection=nearClip.Orthographic
                 ? OmniL10n.Tr("orthographic")
                 : OmniL10n.Tr("perspective");
-            string regime=nearClip.ExactPlane
-                ? OmniL10n.Tr("exact plane")
+            string regime=nearClip.HardwarePlaneMatchesLogical
+                ? OmniL10n.Tr("hardware plane matches Logical")
                 : OmniL10n.Tr("conservative (never over-clips)");
 
+            string logicalNearText=nearClip.LogicalNear.ToString();
             string text=OmniL10n.Tr(
-                "Logical Near Clip: {0:G6}m ({1}, {2})\n"+
+                "Logical Near Clip: {0}m ({1}, {2})\n"+
                 "  camera id {3}  render near {4:G6} (Camera Near {5:G6})  corner cos {6:G4}",
-                nearClip.LogicalNear,projection,regime,camera.GetEntityId(),
+                logicalNearText,projection,regime,camera.GetEntityId(),
                 nearClip.RenderNear,nearClip.CameraNear,nearClip.CosMinAngle);
 
-            if(!nearClip.ExactPlane&&nearClip.CenterUnderClipRatio>0.0)
+            if(!nearClip.HardwarePlaneMatchesLogical&&nearClip.CenterUnderClipRatio>0.0f)
             {
                 text+=OmniL10n.Tr(
                     "\n  center under-clip {0:G4}% (geometry slightly nearer than Near stays " +
                     "visible at the screen center)",
-                    nearClip.CenterUnderClipRatio*100.0);
+                    nearClip.CenterUnderClipRatio*100.0f);
             }
 
             // 「消えた原因」の切り分け用。Near 手前は CPU カリング（Renderer 単位）と

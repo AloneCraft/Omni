@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.SceneViewOrtho;
 using Omni.Editor.State;
 using Unity.Mathematics;
 using UnityEditor;
@@ -93,9 +94,7 @@ namespace Omni.Editor.Manager.Tests
                 SceneViewLogicalViewportController.GetLastRenderedContext(m_SceneView.camera);
 
             Assert.That(cached.IsActive, Is.True);
-            Assert.That(
-                cached.LogicalPivot.Value.X.ToDouble(),
-                Is.EqualTo(resolved.LogicalPivot.Value.X.ToDouble()).Within(1e-9));
+            Assert.That(cached.LogicalPivot.Value.X, Is.EqualTo(resolved.LogicalPivot.Value.X));
             Assert.That(cached.PhysicalPivot, Is.EqualTo(resolved.PhysicalPivot));
             Assert.That(cached.IsComparisonMode, Is.EqualTo(resolved.IsComparisonMode));
         }
@@ -119,14 +118,14 @@ namespace Omni.Editor.Manager.Tests
             // state.LogicalPivotを書き換える状況を、直接（reflectionで）再現します。
             // FocusSelection等の公開経路を使わないのは、カメラフレーミングの副作用を持ち込まず
             // 「LogicalPivotが書き換わる」ことだけを孤立させて検証するためです。
-            SetLogicalPivotViaReflection(m_SceneView, CreatePosition(9_000_000.0, 1.0, 2.0));
+            SetLogicalPivotViaReflection(m_SceneView, CreatePosition(9_000_000f, 1f, 2f));
 
             SceneViewLogicalRenderContext frozen =
                 SceneViewLogicalViewportController.GetLastRenderedContext(m_SceneView.camera);
 
             Assert.That(
-                frozen.LogicalPivot.Value.X.ToDouble(),
-                Is.EqualTo(renderTimeContext.LogicalPivot.Value.X.ToDouble()).Within(1e-9),
+                frozen.LogicalPivot.Value.X,
+                Is.EqualTo(renderTimeContext.LogicalPivot.Value.X),
                 "GetLastRenderedContextは、後からstate.LogicalPivotが書き換わっても" +
                 "影響を受けてはいけません。");
 
@@ -135,15 +134,15 @@ namespace Omni.Editor.Manager.Tests
             SceneViewLogicalRenderContext freshlyResolved =
                 SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
             Assert.That(
-                freshlyResolved.LogicalPivot.Value.X.ToDouble(),
-                Is.EqualTo(9_000_000.0).Within(1e-9));
+                freshlyResolved.LogicalPivot.Value.X,
+                Is.EqualTo(CreateScalar(9_000_000f)));
 
             // そして、その新しい値は次のGetLastRenderedContextへ反映される（凍結の更新）。
             SceneViewLogicalRenderContext refrozen =
                 SceneViewLogicalViewportController.GetLastRenderedContext(m_SceneView.camera);
             Assert.That(
-                refrozen.LogicalPivot.Value.X.ToDouble(),
-                Is.EqualTo(9_000_000.0).Within(1e-9));
+                refrozen.LogicalPivot.Value.X,
+                Is.EqualTo(CreateScalar(9_000_000f)));
         }
 
         [Test]
@@ -166,24 +165,22 @@ namespace Omni.Editor.Manager.Tests
             // OmniEditorSpatialBoundary.FloatLimit（オブジェクトのfinite proxy切替・境界キューブ・
             // グリッド用）とは別の、この判定専用の閾値であるため、それと混同しないよう
             // 数値をハードコードせずここから読む。
-            double limit=OmniEditorSettings.instance.CameraPivotFloatLimit;
-            double margin=Mathf.Max(10.0f,(float)(limit*0.001));
+            float limit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit;
+            float margin = Mathf.Max(10f, limit * 0.001f);
 
-            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
-                new double3(limit-margin,0.0,0.0),out LogicalPosition3 safe),Is.True);
+            Assert.That(LogicalPosition3.TryFromFloat3(new float3(limit - margin, 0f, 0f), out LogicalPosition3 safe),Is.True);
             Assert.That(
                 SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
-                    safe,new Vector3(5.0f,0.0f,0.0f),limit,out Vector3 unityPivot),
+                    safe,new Vector3(5f,0f,0f),limit,out Vector3 unityPivot),
                 Is.True);
-            Assert.That(unityPivot.x,Is.EqualTo((float)(limit-margin)).Within(0.01f));
+            Assert.That(unityPivot.x,Is.EqualTo(limit - margin).Within(0.01f));
 
             Assert.That(
                 SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
-                    safe,new Vector3((float)(margin*2.0),0.0f,0.0f),limit,out Vector3 _),
+                    safe,new Vector3(margin * 2f,0f,0f),limit,out Vector3 _),
                 Is.False,"ピボットが安全でもカメラ位置がFloatLimit外なら退避が必要です。");
 
-            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
-                new double3(limit+margin,0.0,0.0),out LogicalPosition3 unsafePivot),Is.True);
+            Assert.That(LogicalPosition3.TryFromFloat3(new float3(limit + margin, 0f, 0f), out LogicalPosition3 unsafePivot),Is.True);
             Assert.That(
                 SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
                     unsafePivot,Vector3.zero,limit,out Vector3 _),
@@ -197,21 +194,20 @@ namespace Omni.Editor.Manager.Tests
             // 一周させても、表現可否が変わらないことを確認する。以前は合成後の実際の
             // カメラ位置で判定しており、pivotとoffsetが同方向か逆方向かで結果が反転した。
             // 「操作途中で突然カメラ角度が大きく変化する」症状の直接の回帰テスト。
-            double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
+            float limit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit;
 
             // 判定の境界に十分近い距離を選ぶ。ここが境界から遠いと、向きを変えても
             // どの向きでも通ってしまい、回帰テストとして意味を持たない。
-            var cameraDistance = (float)(limit * 0.2);
-            double pivotMagnitude = limit * 0.7;
+            float cameraDistance = limit * 0.2f;
+            float pivotMagnitude = limit * 0.7f;
 
-            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
-                new double3(pivotMagnitude, 0.0, 0.0), out LogicalPosition3 pivot), Is.True);
+            Assert.That(LogicalPosition3.TryFromFloat3(new float3(pivotMagnitude, 0f, 0f), out LogicalPosition3 pivot), Is.True);
 
             bool? expected = null;
             for (int degrees = 0; degrees < 360; degrees += 15)
             {
-                Vector3 offset = Quaternion.Euler(0.0f, degrees, 0.0f) *
-                    new Vector3(cameraDistance, 0.0f, 0.0f);
+                Vector3 offset = Quaternion.Euler(0f, degrees, 0f) *
+                    new Vector3(cameraDistance, 0f, 0f);
 
                 bool resolved = SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
                     pivot, offset, limit, out Vector3 _);
@@ -234,14 +230,12 @@ namespace Omni.Editor.Manager.Tests
         {
             // 原点からの距離が同じなら、軸方向でも対角方向でも同じ結果になることを確認する。
             // 以前は成分ごとの判定（立方体）だったため、対角方向は軸方向の√3倍まで通っていた。
-            double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
-            double magnitude = limit * 0.9;
-            double diagonal = magnitude / System.Math.Sqrt(3.0);
+            float limit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit;
+            float magnitude = limit * 0.9f;
+            float diagonal = magnitude / Mathf.Sqrt(3f);
 
-            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
-                new double3(magnitude, 0.0, 0.0), out LogicalPosition3 axisPosition), Is.True);
-            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
-                new double3(diagonal, diagonal, diagonal), out LogicalPosition3 diagonalPosition), Is.True);
+            Assert.That(LogicalPosition3.TryFromFloat3(new float3(magnitude, 0f, 0f), out LogicalPosition3 axisPosition), Is.True);
+            Assert.That(LogicalPosition3.TryFromFloat3(new float3(diagonal, diagonal, diagonal), out LogicalPosition3 diagonalPosition), Is.True);
 
             bool axisResolved = SceneViewLogicalViewportController.TryResolveNativeGizmoPivot(
                 axisPosition, Vector3.zero, limit, out Vector3 _);
@@ -269,14 +263,14 @@ namespace Omni.Editor.Manager.Tests
 
             // OmniEditorSettings.CameraPivotFloatLimitより確実に外側の値を動的に作る
             // （TryResolveNativeGizmoPivot_UsesFloatLimitForPivotAndCameraと同じ理由）。
-            double outsideLimit=OmniEditorSettings.instance.CameraPivotFloatLimit*2.0;
+            float outsideLimit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit * 2f;
 
             m_SceneView.drawGizmos=true;
             m_SecondSceneView.drawGizmos=true;
             SetLogicalPivotViaReflection(
-                m_SceneView,CreatePositionFromUnity(outsideLimit,0.0,0.0));
+                m_SceneView,CreatePositionFromUnity(outsideLimit,0f,0f));
             SetLogicalPivotViaReflection(
-                m_SecondSceneView,CreatePositionFromUnity(10.0,0.0,0.0));
+                m_SecondSceneView,CreatePositionFromUnity(10f,0f,0f));
             apply.Invoke(null,new[]{m_SceneView,firstState,(object)Vector3.zero,false});
             apply.Invoke(null,new[]{m_SecondSceneView,secondState,(object)Vector3.zero,false});
 
@@ -284,7 +278,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(m_SecondSceneView.drawGizmos,Is.True);
 
             SetLogicalPivotViaReflection(
-                m_SceneView,CreatePositionFromUnity(10.0,0.0,0.0));
+                m_SceneView,CreatePositionFromUnity(10f,0f,0f));
             apply.Invoke(null,new[]{m_SceneView,firstState,(object)Vector3.zero,false});
             Assert.That(m_SceneView.drawGizmos,Is.True);
         }
@@ -302,10 +296,10 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(apply,Is.Not.Null);
 
             // 表現できない位置へ置いて、原点ピン留めを起こす。
-            double outsideLimit=
-                OmniEditorSettings.instance.CameraPivotFloatLimit*2.0;
+            float outsideLimit =
+                (float)OmniEditorSettings.instance.CameraPivotFloatLimit * 2f;
             SetLogicalPivotViaReflection(
-                m_SceneView,CreatePositionFromUnity(outsideLimit,0.0,0.0));
+                m_SceneView,CreatePositionFromUnity(outsideLimit,0f,0f));
             apply.Invoke(null,new[]{m_SceneView,state,(object)Vector3.zero,false});
 
             FieldInfo pinnedField=state.GetType().GetField(
@@ -335,12 +329,10 @@ namespace Omni.Editor.Manager.Tests
 
             var after=(LogicalPosition3)pivotField.GetValue(state);
             Assert.That(
-                after.Value.X.ToDouble(),Is.EqualTo(before.Value.X.ToDouble()).Within(1e-6),
+                after.Value.X, Is.EqualTo(before.Value.X),
                 "ピン留め明けのpivotは差分ではなく絶対座標です。正本へ加算してはいけません。");
-            Assert.That(
-                after.Value.Y.ToDouble(),Is.EqualTo(before.Value.Y.ToDouble()).Within(1e-6));
-            Assert.That(
-                after.Value.Z.ToDouble(),Is.EqualTo(before.Value.Z.ToDouble()).Within(1e-6));
+            Assert.That(after.Value.Y, Is.EqualTo(before.Value.Y));
+            Assert.That(after.Value.Z, Is.EqualTo(before.Value.Z));
         }
 
         [Test]
@@ -360,9 +352,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(pinnedField,Is.Not.Null);
 
             // 表現できない位置へ置いて、原点ピン留めを起こす（既存テストと同じ手順）。
-            double outsideLimit=OmniEditorSettings.instance.CameraPivotFloatLimit*2.0;
+            float outsideLimit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit * 2f;
             SetLogicalPivotViaReflection(
-                m_SceneView,CreatePositionFromUnity(outsideLimit,0.0,0.0));
+                m_SceneView,CreatePositionFromUnity(outsideLimit,0f,0f));
             apply.Invoke(null,new[]{m_SceneView,state,(object)Vector3.zero,false});
             Assert.That(
                 (bool)pinnedField.GetValue(state),Is.True,
@@ -457,10 +449,9 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 LogicalPosition3.TryDifference(camAfter, camBefore, out LogicalVector3 diff), Is.True);
-            double movedMetres = math.length(new double3(
-                diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+            float movedMetres = LogicalLengthAsFloat(diff);
             Assert.That(
-                movedMetres, Is.LessThan(0.01),
+                movedMetres, Is.LessThan(0.01f),
                 "飛行中の純回転（カメラ位置は固定）では、論理カメラ位置(LogicalPivot - P)は" +
                 $"ほぼ動いてはいけません（実測: {movedMetres}m動きました）。");
 
@@ -495,7 +486,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(lastUnityPivotField, Is.Not.Null);
 
             // 安全域内の位置・大きなcameraDistanceにし、直前フレームの基準を現在値へ揃える。
-            SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(0.0, 0.0, 0.0));
+            SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(0f, 0f, 0f));
             m_SceneView.size = 100000f;
             float cameraDistance = m_SceneView.cameraDistance;
             Assert.That(cameraDistance, Is.GreaterThan(1000f), "前提: cameraDistanceが十分大きいこと。");
@@ -517,10 +508,9 @@ namespace Omni.Editor.Manager.Tests
 
             var after = (LogicalPosition3)pivotField.GetValue(state);
             Assert.That(LogicalPosition3.TryDifference(after, before, out LogicalVector3 diff), Is.True);
-            double movedMetres = math.length(new double3(
-                diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+            float movedMetres = LogicalLengthAsFloat(diff);
             Assert.That(
-                movedMetres, Is.LessThan(0.01),
+                movedMetres, Is.LessThan(0.01f),
                 "飛行中でないなら、pivotが動いていないのに回転だけを変えても正本は動いてはいけません" +
                 $"（実測: {movedMetres}m動きました）。");
         }
@@ -530,7 +520,7 @@ namespace Omni.Editor.Manager.Tests
         /// Unity純正のFPS分岐が入力なしにpivotへ書き込み続けた事例）の直接の回帰テストです。
         /// 旋回半径・cameraDistanceがどちらも小さいのに、桁で大きすぎるdeltaが来た場合、
         /// <c>AbsorbViewportDelta</c>の安全弁（<see cref="SceneViewLogicalViewportController.
-        /// ResolveCameraMoveBoundMetres"/>）がそれを棄却し、正本を汚染してはいけません。
+        /// TryResolveCameraMoveBoundMetres"/>）がそれを棄却し、正本を汚染してはいけません。
         /// </summary>
         [Test]
         public void RunawayDelta_IsRejectedAndDoesNotCorruptTheLogicalPivot()
@@ -553,7 +543,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(lastUnityPivotField, Is.Not.Null);
 
             // 実機の報告値と同条件（cameraDistanceが小さい＝旋回半径も小さい）にする。
-            SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(0.0, 0.0, 0.0));
+            SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(0f, 0f, 0f));
             m_SceneView.size = 1f;
             float cameraDistance = m_SceneView.cameraDistance;
             Assert.That(
@@ -576,10 +566,9 @@ namespace Omni.Editor.Manager.Tests
                 var after = (LogicalPosition3)pivotField.GetValue(state);
                 Assert.That(
                     LogicalPosition3.TryDifference(after, before, out LogicalVector3 diff), Is.True);
-                double movedMetres = math.length(new double3(
-                    diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+                float movedMetres = LogicalLengthAsFloat(diff);
                 Assert.That(
-                    movedMetres, Is.LessThan(0.01),
+                    movedMetres, Is.LessThan(0.01f),
                     "旋回半径・cameraDistanceに対して桁で大きすぎるdeltaは棄却され、正本を" +
                     $"汚染してはいけません（実測: {movedMetres}m動きました）。");
             }
@@ -598,10 +587,9 @@ namespace Omni.Editor.Manager.Tests
                     LogicalPosition3.TryDifference(
                         afterPlausible, beforePlausible, out LogicalVector3 diffPlausible),
                     Is.True);
-                double movedPlausibleMetres = math.length(new double3(
-                    diffPlausible.X.ToDouble(), diffPlausible.Y.ToDouble(), diffPlausible.Z.ToDouble()));
+                float movedPlausibleMetres = LogicalLengthAsFloat(diffPlausible);
                 Assert.That(
-                    movedPlausibleMetres, Is.EqualTo(3.0).Within(0.01),
+                    movedPlausibleMetres, Is.EqualTo(3f).Within(0.01f),
                     "安全弁が妥当な大きさの移動まで誤って棄却してはいけません" +
                     $"（実測: {movedPlausibleMetres}m動きました）。");
             }
@@ -628,9 +616,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(absorb, Is.Not.Null);
 
             // 表現できない位置へ置いて、原点ピン留めを起こす（既存テストと同じ手順）。
-            double outsideLimit = OmniEditorSettings.instance.CameraPivotFloatLimit * 2.0;
+            float outsideLimit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit * 2f;
             SetLogicalPivotViaReflection(
-                m_SceneView, CreatePositionFromUnity(outsideLimit, 0.0, 0.0));
+                m_SceneView, CreatePositionFromUnity(outsideLimit, 0f, 0f));
             apply.Invoke(null, new[] { m_SceneView, state, (object)Vector3.zero, false });
 
             FieldInfo pivotField = state.GetType().GetField(
@@ -647,7 +635,7 @@ namespace Omni.Editor.Manager.Tests
                 LogicalPosition3.TryDifference(afterFrame1, frozen, out LogicalVector3 frame1Diff),
                 Is.True);
             Assert.That(
-                frame1Diff.X.ToDouble(), Is.EqualTo(0.0).Within(1e-3),
+                frame1Diff.X, Is.EqualTo(LogicalScalar.Zero),
                 "ピン留め直後の1フレーム目は、再構築による絶対座標のジャンプを破棄しなければ" +
                 "なりません。");
 
@@ -663,51 +651,14 @@ namespace Omni.Editor.Manager.Tests
                 LogicalPosition3.TryDifference(afterFrame3, frozen, out LogicalVector3 totalDiff),
                 Is.True);
             Assert.That(
-                totalDiff.X.ToDouble(), Is.EqualTo(100.0).Within(1e-3),
+                totalDiff.X, Is.EqualTo(CreateScalar(100f)),
                 "飛行中はフレーム2以降の並進(合計100m)がそのまま正本へ蓄積されなければ" +
                 "なりません。デッドロックすると1フレーム目以降ずっと0のまま凍結します" +
-                $"（実測: {totalDiff.X.ToDouble()}m）。");
+                $"（実測: {totalDiff.X}m）。");
         }
 
         [Test]
-        public void NotifyOriginShifted_PreventsNextFrameFromDoubleApplyingTheRebase()
-        {
-            CreateHiddenSceneView();
-            EnsureRadialViewportSupport();
-            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
-            object state = GetViewportStateViaReflection(m_SceneView);
-
-            FieldInfo pivotField = state.GetType().GetField(
-                "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
-            Assert.That(pivotField, Is.Not.Null);
-
-            // 直前フレームの基準(LastUnityPivot)を現在値へ揃える。
-            SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(100.0, 0.0, 0.0));
-            m_SceneView.pivot = new Vector3(100f, 0f, 0f);
-            InvokeOnSceneGui(m_SceneView);
-
-            var before = (LogicalPosition3)pivotField.GetValue(state);
-
-            // SceneViewOriginPivotTracker.OnRootsShiftedと同じ順序を模す:
-            // pivotを動かしてからNotifyOriginShiftedを呼ぶ。
-            var delta = new Vector3(50f, 0f, 0f);
-            m_SceneView.pivot += delta;
-            SceneViewLogicalViewportController.NotifyOriginShifted(m_SceneView, delta);
-
-            InvokeOnSceneGui(m_SceneView);
-
-            var after = (LogicalPosition3)pivotField.GetValue(state);
-            Assert.That(LogicalPosition3.TryDifference(after, before, out LogicalVector3 diff), Is.True);
-            double movedMetres = math.length(new double3(
-                diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
-            Assert.That(
-                movedMetres, Is.LessThan(0.01),
-                "Float Originのリベースはこの通知で吸収されるべきで、次のAbsorbViewportDeltaが" +
-                $"それを二重適用してはいけません（実測: {movedMetres}m動きました）。");
-        }
-
-        [Test]
-        public void PendingViewSync_IsConsumedExactlyOnce()
+        public void PendingViewSync_IsConsumedOnce()
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
@@ -780,7 +731,7 @@ namespace Omni.Editor.Manager.Tests
             {
                 //仮想ビューポート有効（対数Scene View）時。
                 viewState.SceneViewMode = SceneViewWarpMode.Radial;
-                var requested = new double3(123.0, 45.0, -67.0);
+                LogicalPosition3 requested = CreatePosition(123f, 45f, -67f);
 
                 Assert.That(
                     SceneViewLogicalViewportController.TryMoveLogicalCamera(
@@ -788,12 +739,7 @@ namespace Omni.Editor.Manager.Tests
                     Is.True);
 
                 var pivot = (LogicalPosition3)pivotField.GetValue(state);
-                Assert.That(
-                    pivot.Value.X.ToDouble(), Is.EqualTo(requested.x + pivotOffset.x).Within(1e-2));
-                Assert.That(
-                    pivot.Value.Y.ToDouble(), Is.EqualTo(requested.y + pivotOffset.y).Within(1e-2));
-                Assert.That(
-                    pivot.Value.Z.ToDouble(), Is.EqualTo(requested.z + pivotOffset.z).Within(1e-2));
+                AssertPositionOffset(pivot, requested, pivotOffset);
             }
             {
                 //非仮想ビューポート（Unity標準Scene Viewモード）時。
@@ -801,7 +747,7 @@ namespace Omni.Editor.Manager.Tests
                 //どんな値でも正本へ反映されなかった（実機で確認済みの不具合。
                 //Omniオーバーレイの位置入力欄が常に元の値へ戻って見える原因だった）。
                 viewState.SceneViewMode = SceneViewWarpMode.Unity;
-                var requested = new double3(200.0, -30.0, 400.0);
+                LogicalPosition3 requested = CreatePosition(200f, -30f, 400f);
 
                 Assert.That(
                     SceneViewLogicalViewportController.TryMoveLogicalCamera(
@@ -809,13 +755,42 @@ namespace Omni.Editor.Manager.Tests
                     Is.True);
 
                 var pivot = (LogicalPosition3)pivotField.GetValue(state);
-                Assert.That(
-                    pivot.Value.X.ToDouble(), Is.EqualTo(requested.x + pivotOffset.x).Within(1e-2));
-                Assert.That(
-                    pivot.Value.Y.ToDouble(), Is.EqualTo(requested.y + pivotOffset.y).Within(1e-2));
-                Assert.That(
-                    pivot.Value.Z.ToDouble(), Is.EqualTo(requested.z + pivotOffset.z).Within(1e-2));
+                AssertPositionOffset(pivot, requested, pivotOffset);
             }
+        }
+
+        /// <summary>
+        /// 平行投影プレビューの論理ワープ原点は、Unityの絶対floatカメラ位置ではなく
+        /// Scene Viewの論理カメラ正本へ深度offsetだけを加えます。
+        /// </summary>
+        [Test]
+        public void TryResolveLogicalWarpOrigin_HugeLogicalCameraUsesViewportState()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            m_SceneView.pivot = Vector3.zero;
+            m_SceneView.camera.transform.SetPositionAndRotation(
+                Vector3.zero, Quaternion.identity);
+            LogicalPosition3 logicalCamera = CreatePosition(
+                12_466_300f, -1_890_358f, 11_746_700f);
+            SetLogicalPivotViaReflection(m_SceneView, logicalCamera);
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            viewState.OrthoWarpDepthOffset = 7.25f;
+
+            Assert.That(
+                OrthoWarpCameraSelection.TryResolveLogicalWarpOrigin(
+                    m_SceneView, viewState, out LogicalPosition3 resolved),
+                Is.True);
+            Assert.That(
+                LogicalPosition3.TryDifference(resolved, logicalCamera,
+                    out LogicalVector3 actualOffset),
+                Is.True);
+            Assert.That(actualOffset.X, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(actualOffset.Y, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(actualOffset.Z, Is.EqualTo(CreateScalar(7.25f)));
         }
 
         /// <summary>
@@ -842,7 +817,7 @@ namespace Omni.Editor.Manager.Tests
                 viewState.WarpCameraOverride = referenceCamera;
 
                 LogicalPosition3 original = CreatePositionFromUnity(
-                    100.0 + 5_000_000.0, 200.0, 300.0);
+                    100f + 5_000_000f, 200f, 300f);
                 SceneViewLogicalRenderContext context =
                     SceneViewLogicalViewportController.GetLastRenderedContext(m_SceneView.camera);
 
@@ -866,14 +841,17 @@ namespace Omni.Editor.Manager.Tests
                 // 小さい値だが、圧縮は「方向＋全体の大きさ」を経由するため、丸め誤差はどの成分にも
                 // 全体の大きさに比例して現れる（RadialSettingsTests.TryMap_TryUnmap_RoundTripsが
                 // 使う相対許容誤差 d*1e-6 と同じ考え方）。
-                double tolerance = System.Math.Max(1.0, System.Math.Abs(original.Value.X.ToDouble()) * 1e-5);
+                float tolerance = Mathf.Max(1f, Mathf.Abs(LogicalScalarAsFloat(original.Value.X)) * 1e-5f);
                 Assert.That(
-                    recovered.Value.X.ToDouble(), Is.EqualTo(original.Value.X.ToDouble()).Within(tolerance),
+                    LogicalScalarAsFloat(recovered.Value.X),
+                    Is.EqualTo(LogicalScalarAsFloat(original.Value.X)).Within(tolerance),
                     "TryUnmapはTryMapの厳密な逆写像であるべきです。");
                 Assert.That(
-                    recovered.Value.Y.ToDouble(), Is.EqualTo(original.Value.Y.ToDouble()).Within(tolerance));
+                    LogicalScalarAsFloat(recovered.Value.Y),
+                    Is.EqualTo(LogicalScalarAsFloat(original.Value.Y)).Within(tolerance));
                 Assert.That(
-                    recovered.Value.Z.ToDouble(), Is.EqualTo(original.Value.Z.ToDouble()).Within(tolerance));
+                    LogicalScalarAsFloat(recovered.Value.Z),
+                    Is.EqualTo(LogicalScalarAsFloat(original.Value.Z)).Within(tolerance));
             }
             finally
             {
@@ -920,8 +898,8 @@ namespace Omni.Editor.Manager.Tests
                 viewState.WarpCameraOverride = referenceCamera;
 
                 object state = GetViewportStateViaReflection(m_SceneView);
-                double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
-                LogicalPosition3 before = CreatePositionFromUnity(limit * 5.0, 0.0, 0.0);
+                float limit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit;
+                LogicalPosition3 before = CreatePositionFromUnity(limit * 5f, 0f, 0f);
                 SetLogicalPivotViaReflection(m_SceneView, before);
 
                 MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
@@ -955,31 +933,47 @@ namespace Omni.Editor.Manager.Tests
                 // （同じ関数で突き合わせると恒真な検査になるため）。
                 // 圧縮空間で movement だけ動いたなら、論理移動量は movement / f'(d) になる。
                 RadialSettings curve = RadialSettings.FromDriver(driverComponent);
-                double distanceBefore = before.Value.X.ToDouble() -
-                    referenceCamera.transform.position.x;
-                double h = System.Math.Max(System.Math.Abs(distanceBefore) * 1.0e-4, 1.0e-6);
                 Assert.That(
-                    curve.TryMapDistance(System.Math.Max(distanceBefore - h, 0.0), out double mappedLower),
+                    LogicalScalar.TryFromFloat(
+                        referenceCamera.transform.position.x, out LogicalScalar referenceX),
                     Is.True);
                 Assert.That(
-                    curve.TryMapDistance(distanceBefore + h, out double mappedUpper), Is.True);
-                double slope = (mappedUpper - mappedLower) /
-                    (distanceBefore + h - System.Math.Max(distanceBefore - h, 0.0));
-                Assert.That(slope, Is.GreaterThan(0.0));
+                    LogicalScalar.TrySubtract(before.Value.X, referenceX, out LogicalScalar distanceBefore),
+                    Is.True);
+                float distanceBeforeMetres = LogicalScalarAsFloat(distanceBefore);
+                float hMetres = Mathf.Max(Mathf.Abs(distanceBeforeMetres) * 1e-4f, 1e-6f);
+                LogicalScalar h = CreateScalar(hMetres);
+                Assert.That(
+                    LogicalScalar.TrySubtract(distanceBefore, h, out LogicalScalar lowerCandidate),
+                    Is.True);
+                LogicalScalar lower = lowerCandidate.IsNegative ? LogicalScalar.Zero : lowerCandidate;
+                Assert.That(
+                    LogicalScalar.TryAdd(distanceBefore, h, out LogicalScalar upper),
+                    Is.True);
+                Assert.That(
+                    LogicalScalar.TrySubtract(upper, lower, out LogicalScalar sampleSpan),
+                    Is.True);
+                Assert.That(curve.TryMapDistance(lower, out float mappedLower), Is.True);
+                Assert.That(curve.TryMapDistance(upper, out float mappedUpper), Is.True);
+                float slope = (mappedUpper - mappedLower) / LogicalScalarAsFloat(sampleSpan);
+                Assert.That(slope, Is.GreaterThan(0f));
 
-                double expectedMoved = movement.x / slope;
-                double movedMetres = actual.Value.X.ToDouble() - before.Value.X.ToDouble();
+                float expectedMoved = movement.x / slope;
+                Assert.That(
+                    LogicalScalar.TrySubtract(actual.Value.X, before.Value.X, out LogicalScalar movedLogical),
+                    Is.True);
+                float movedMetres = LogicalScalarAsFloat(movedLogical);
 
                 // 局所倍率は現在位置での一次近似なので厳密には一致しない。素朴な逆写像との差は
                 // 10桁以上あるため、この幅でも「厳密な逆写像へ戻す」回帰は確実に捕まえられる。
                 Assert.That(
-                    movedMetres, Is.EqualTo(expectedMoved).Within(System.Math.Abs(expectedMoved) * 0.25),
+                    movedMetres, Is.EqualTo(expectedMoved).Within(Mathf.Abs(expectedMoved) * 0.25f),
                     "ObserverWarped経路では、圧縮空間の差分をその地点の局所倍率で割り戻した" +
                     $"論理メートルが正本へ加算されなければなりません（期待 {expectedMoved}m）。" +
                     "桁で外れているなら、物理ピボット全体をTryUnmapで逆写像する実装へ" +
                     "戻っている疑いがあります。");
                 Assert.That(
-                    System.Math.Abs(movedMetres), Is.GreaterThan(100.0),
+                    Mathf.Abs(movedMetres), Is.GreaterThan(100f),
                     "この深さの対数圧縮域では、物理1m相当の移動は論理座標で遥かに大きい移動に" +
                     "対応するはずです。100m未満なら生の1:1加算のまま（回帰）である疑いがあります" +
                     $"（実測: {movedMetres}m）。");
@@ -1023,8 +1017,8 @@ namespace Omni.Editor.Manager.Tests
                 viewState.WarpCameraOverride = referenceCamera;
 
                 object state = GetViewportStateViaReflection(m_SceneView);
-                double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
-                LogicalPosition3 before = CreatePositionFromUnity(limit * 5.0, 0.0, 0.0);
+                float limit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit;
+                LogicalPosition3 before = CreatePositionFromUnity(limit * 5f, 0f, 0f);
                 SetLogicalPivotViaReflection(m_SceneView, before);
 
                 MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
@@ -1056,22 +1050,29 @@ namespace Omni.Editor.Manager.Tests
 
                 var afterSingleFrame = (LogicalPosition3)pivotField.GetValue(state);
 
-                double splitMoved = afterThreeFrames.Value.X.ToDouble() - before.Value.X.ToDouble();
-                double singleMoved = afterSingleFrame.Value.X.ToDouble() - before.Value.X.ToDouble();
-                Assert.That(System.Math.Abs(singleMoved), Is.GreaterThan(0.0));
+                Assert.That(
+                    LogicalPosition3.TryDifference(
+                        afterThreeFrames, before, out LogicalVector3 splitDelta),
+                    Is.True);
+                Assert.That(
+                    LogicalPosition3.TryDifference(
+                        afterSingleFrame, before, out LogicalVector3 singleDelta),
+                    Is.True);
+                float splitMoved = LogicalScalarAsFloat(splitDelta.X);
+                float singleMoved = LogicalScalarAsFloat(singleDelta.X);
+                Assert.That(Mathf.Abs(singleMoved), Is.GreaterThan(0f));
 
                 Assert.That(
                     splitMoved,
-                    Is.EqualTo(singleMoved).Within(System.Math.Abs(singleMoved) * 0.25),
+                    Is.EqualTo(singleMoved).Within(Mathf.Abs(singleMoved) * 0.25f),
                     "同じ総移動量なら、何フレームに分けても実質同じ結果にならなければなりません" +
                     $"（3分割={splitMoved}m / 1回={singleMoved}m）。桁で外れているなら、" +
                     "圧縮空間の差分を指数関数（TryUnmap）へ通す実装へ戻っている疑いがあります。");
 
-                double movedMetres = splitMoved;
                 Assert.That(
-                    System.Math.Abs(movedMetres), Is.GreaterThan(100.0),
+                    Mathf.Abs(splitMoved), Is.GreaterThan(100f),
                     "3フレーム分の移動後、正本が凍結したまま（デッドロック）であってはいけません" +
-                    $"（実測: {movedMetres}m）。");
+                    $"（実測: {splitMoved}m）。");
             }
             finally
             {
@@ -1109,9 +1110,9 @@ namespace Omni.Editor.Manager.Tests
                 viewState.WarpCameraOverride = referenceCamera;
 
                 object state = GetViewportStateViaReflection(m_SceneView);
-                double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
+                float limit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit;
                 SetLogicalPivotViaReflection(
-                    m_SceneView, CreatePositionFromUnity(limit * 5.0, 0.0, 0.0));
+                    m_SceneView, CreatePositionFromUnity(limit * 5f, 0f, 0f));
 
                 MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
                     "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
@@ -1133,9 +1134,8 @@ namespace Omni.Editor.Manager.Tests
 
                 var after = (LogicalPosition3)pivotField.GetValue(state);
 
-                double toleranceX = System.Math.Max(1.0, System.Math.Abs(before.Value.X.ToDouble()) * 1e-6);
                 Assert.That(
-                    after.Value.X.ToDouble(), Is.EqualTo(before.Value.X.ToDouble()).Within(toleranceX),
+                    after.Value.X, Is.EqualTo(before.Value.X),
                     "sceneView.pivotが不変なら、Rだけが動いても正本(LogicalPivot)は" +
                     "変わってはいけません（正本はユーザーが実際にカメラを動かしたときだけ変わる" +
                     "固定小数点の正本であり、Rの移動への追従は表示側の順写像が別途担います）。");
@@ -1190,9 +1190,9 @@ namespace Omni.Editor.Manager.Tests
                 viewState.WarpCameraOverride = referenceCamera;
 
                 object state = GetViewportStateViaReflection(m_SceneView);
-                double limit = OmniEditorSettings.instance.CameraPivotFloatLimit;
+                float limit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit;
                 SetLogicalPivotViaReflection(
-                    m_SceneView, CreatePositionFromUnity(limit * 5.0, 0.0, 0.0));
+                    m_SceneView, CreatePositionFromUnity(limit * 5f, 0f, 0f));
 
                 MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
                     "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
@@ -1240,14 +1240,14 @@ namespace Omni.Editor.Manager.Tests
 
                 Assert.That(
                     LogicalPosition3.TryDifference(camAfter, camBefore, out LogicalVector3 diff), Is.True);
-                double movedMetres = math.length(new double3(
-                    diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+                float movedMetres = LogicalLengthAsFloat(diff);
 
                 // 許容誤差は論理距離(≈5,000,000m)基準のTryMap/TryUnmap往復精度（
                 // RadialSettingsTests.TryMap_TryUnmap_RoundTripsの相対許容誤差 d*1e-6 と同じ考え方）
                 // を上回る値にする。壊れた実装なら見回しの向きでオーダー違いに暴れるため、
                 // この許容誤差でも十分に検出できる。
-                double tolerance = System.Math.Max(10.0, logicalBefore.Value.X.ToDouble() * 1e-5);
+                float tolerance = Mathf.Max(
+                    10f, Mathf.Abs(LogicalScalarAsFloat(logicalBefore.Value.X)) * 1e-5f);
                 Assert.That(
                     movedMetres, Is.LessThan(tolerance),
                     "FPS Look中はカメラ位置が固定されるため、回転(オフセット)だけが変わっても" +
@@ -1276,7 +1276,7 @@ namespace Omni.Editor.Manager.Tests
             m_SceneView.rotation = rotationBefore;
 
             // 最大級の球（約2.5e7m規模）を模した、原点から遠く離れた対象。
-            LogicalPosition3 focus = CreatePositionFromUnity(1.0e7, 2.0e7, -3.0e7);
+            LogicalPosition3 focus = CreatePositionFromUnity(1.0e7f, 2.0e7f, -3.0e7f);
 
             bool ok = SceneViewLogicalViewportController.TryRecenterLogicalPivot(
                 m_SceneView, focus, 12.5f);
@@ -1295,10 +1295,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 LogicalPosition3.TryDifference(logicalPivot, focus, out LogicalVector3 diff),
                 Is.True);
-            double driftMetres = math.length(new double3(
-                diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+            float driftMetres = LogicalLengthAsFloat(diff);
             Assert.That(
-                driftMetres, Is.LessThan(1.0),
+                driftMetres, Is.LessThan(1f),
                 "正本(LogicalPivot)は対象の論理位置と厳密に一致しなければなりません" +
                 $"（実測ズレ: {driftMetres}m）。");
         }
@@ -1334,13 +1333,13 @@ namespace Omni.Editor.Manager.Tests
             EnsureRadialViewportSupport();
             SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
 
-            LogicalPosition3 focus = CreatePositionFromUnity(2.5e7, 0.0, 0.0);
-            double distance = 2.5e7;
+            LogicalPosition3 focus = CreatePositionFromUnity(2.5e7f, 0f, 0f);
+            float distance = 2.5e7f;
 
             for (int notch = 0; notch < 48; notch++)
             {
-                distance *= 0.7;
-                var newSize = (float)System.Math.Max(distance, 1e-3);
+                distance *= 0.7f;
+                float newSize = Mathf.Max(distance, 1e-3f);
 
                 bool ok = SceneViewLogicalViewportController.TryRecenterLogicalPivot(
                     m_SceneView, focus, newSize);
@@ -1350,7 +1349,7 @@ namespace Omni.Editor.Manager.Tests
                 // 一度も入らないこと。対象自体が安全域の外にある間は原点へピン留めされる
                 // （＝ゼロに近い、安全な小さい値になる）ため、この上限には常に収まるはずである。
                 Assert.That(
-                    m_SceneView.pivot.magnitude, Is.LessThan(1.0e7),
+                    m_SceneView.pivot.magnitude, Is.LessThan(1.0e7f),
                     $"ノッチ{notch}で物理ピボットが振動域まで伸びました: {m_SceneView.pivot}");
 
                 // 正本(LogicalPivot)は、物理ピボットがピン留めされているかどうかに関わらず、
@@ -1363,14 +1362,13 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(
                     LogicalPosition3.TryDifference(logicalPivot, focus, out LogicalVector3 diff),
                     Is.True);
-                double driftMetres = math.length(new double3(
-                    diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+                float driftMetres = LogicalLengthAsFloat(diff);
                 Assert.That(
-                    driftMetres, Is.LessThan(1.0),
+                    driftMetres, Is.LessThan(1f),
                     $"ノッチ{notch}で正本が対象からズレました（実測: {driftMetres}m）。");
             }
 
-            Assert.That(distance, Is.LessThan(1.0),
+            Assert.That(distance, Is.LessThan(1f),
                 "48ノッチ後、最小級(1m未満)まで到達しているはずです。");
         }
 
@@ -1390,15 +1388,17 @@ namespace Omni.Editor.Manager.Tests
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            viewState.SceneViewMode = SceneViewWarpMode.Radial;
             SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
 
-            LogicalPosition3 focus = CreatePositionFromUnity(500000.0, 0.0, 0.0);
-            double distance = 200000.0;
+            LogicalPosition3 focus = CreatePositionFromUnity(500000f, 0f, 0f);
+            float distance = 200000f;
 
             for (int notch = 0; notch < 20; notch++)
             {
-                distance *= 0.7;
-                var newSize = (float)System.Math.Max(distance, 1e-3);
+                distance *= 0.7f;
+                float newSize = Mathf.Max(distance, 1e-3f);
 
                 bool ok = SceneViewLogicalViewportController.TryRecenterLogicalPivot(
                     m_SceneView, focus, newSize);
@@ -1418,9 +1418,9 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 本セッションの発端になった実機不具合そのものの回帰テストです。原点距離約1.72e7m
-        /// （安全域1,000,000mの17倍）から、毎フレームわずかな並進を続けても、物理ピボットが
-        /// float32のulpが粗くなる領域(概ね1e7m超)へ一度も入らないことを確認します。
+        /// 巨大多軸Logicalカメラの標準回帰テストです。X=1.24663e7m、Y=-1.890358e6m、
+        /// Z=1.17467e7m（原点距離約1.72e7m）から毎フレームわずかな並進を続けても、
+        /// 物理ピボットがfloat32のulpが粗くなる領域(概ね1e7m超)へ一度も入らないことを確認します。
         /// </summary>
         /// <remarks>
         /// <see cref="SceneViewLogicalViewportController.TryTranslateLogicalCamera"/>は
@@ -1432,7 +1432,7 @@ namespace Omni.Editor.Manager.Tests
         /// 起こり得ないことを確認します。
         /// </remarks>
         [Test]
-        public void TryTranslateLogicalCamera_RepeatedFlightFromReportedVibrationPositionDoesNotVibrate()
+        public void HugeMultiAxisLogicalCamera_RepeatedFlightKeepsPhysicalPivotSafe()
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
@@ -1440,19 +1440,19 @@ namespace Omni.Editor.Manager.Tests
 
             // 実機で報告された座標そのもの（原点距離1.72327E+07m）。
             SetLogicalPivotViaReflection(
-                m_SceneView, CreatePositionFromUnity(1.2466300e7, -1.890358e6, 1.1746700e7));
+                m_SceneView, CreatePositionFromUnity(1.2466300e7f, -1.890358e6f, 1.1746700e7f));
 
             for (int frame = 0; frame < 60; frame++)
             {
                 // WASD相当の小さな並進（毎フレーム約1m、実際のRMB+WASD飛行と同程度の規模）。
-                var translation = new double3(1.0, 0.0, -0.5);
+                LogicalVector3 translation = CreateVector(1f, 0f, -0.5f);
 
                 bool ok = SceneViewLogicalViewportController.TryTranslateLogicalCamera(
                     m_SceneView, translation);
                 Assert.That(ok, Is.True, $"フレーム{frame}で並進の適用が失敗しました。");
 
                 Assert.That(
-                    m_SceneView.pivot.magnitude, Is.LessThan(1.0e7),
+                    m_SceneView.pivot.magnitude, Is.LessThan(1.0e7f),
                     $"フレーム{frame}で物理ピボットが振動域まで伸びました: {m_SceneView.pivot}" +
                     "（Unity純正FPS Lookのfloat32量子化振動と同じ症状が再現しています）。");
             }
@@ -1479,10 +1479,10 @@ namespace Omni.Editor.Manager.Tests
                 viewState.UseGameCameraAsWarpCenter = true;
                 viewState.WarpCameraOverride = referenceCamera;
 
-                LogicalPosition3 focus = CreatePositionFromUnity(300.0, 0.0, 0.0);
+                LogicalPosition3 focus = CreatePositionFromUnity(300f, 0f, 0f);
 
                 bool ok = SceneViewLogicalViewportController.TryRecenterLogicalPivot(
-                    m_SceneView, focus, 5.0f);
+                    m_SceneView, focus, 5f);
 
                 Assert.That(ok, Is.True,
                     "基準カメラ(Observer)モードでも再センタリングは失敗してはいけません。");
@@ -1495,10 +1495,9 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(
                     LogicalPosition3.TryDifference(logicalPivot, focus, out LogicalVector3 diff),
                     Is.True);
-                double driftMetres = math.length(new double3(
-                    diff.X.ToDouble(), diff.Y.ToDouble(), diff.Z.ToDouble()));
+                float driftMetres = LogicalLengthAsFloat(diff);
                 Assert.That(
-                    driftMetres, Is.LessThan(1.0),
+                    driftMetres, Is.LessThan(1f),
                     $"基準カメラモードでも正本は対象と一致しなければなりません（実測: {driftMetres}m）。");
             }
             finally
@@ -1520,10 +1519,10 @@ namespace Omni.Editor.Manager.Tests
             viewState.SceneViewMode = SceneViewWarpMode.Unity;
             SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
 
-            LogicalPosition3 focus = CreatePositionFromUnity(123.0, 45.0, -67.0);
+            LogicalPosition3 focus = CreatePositionFromUnity(123f, 45f, -67f);
 
             bool ok = SceneViewLogicalViewportController.TryRecenterLogicalPivot(
-                m_SceneView, focus, 10.0f);
+                m_SceneView, focus, 10f);
 
             Assert.That(ok, Is.True);
             Assert.That(m_SceneView.pivot.x, Is.EqualTo(123.0f).Within(1e-3f));
@@ -1555,8 +1554,7 @@ namespace Omni.Editor.Manager.Tests
         /// <remarks>
         /// このテストが検証したいのは<c>ResolveRenderContext</c>/<c>GetLastRenderedContext</c>の
         /// 凍結契約であり、テスト実行時にたまたまどのシーンが開かれているかに結果が左右されては
-        /// いけません。<c>Omni/RadialGlobalLit</c>（<c>_RadialGlobal_UseObjectRelative</c>/
-        /// <c>_RadialGlobal_UseRadialTransform</c>プロパティを持つ、プロジェクト本物のRadial
+        /// いけません。<c>Omni/RadialGlobalLit</c>（<c>_RadialGlobal_UseRadialTransform</c>プロパティを持つ、プロジェクト本物のRadial
         /// シェーダー）を使ったRendererを自前で用意し、判定条件を毎回満たします。
         /// </remarks>
         private void EnsureRadialViewportSupport()
@@ -1606,19 +1604,59 @@ namespace Omni.Editor.Manager.Tests
             return states[sceneView.GetEntityId()];
         }
 
-        private static LogicalPosition3 CreatePosition(double x, double y, double z)
+        private static LogicalScalar CreateScalar(float value)
         {
-            Assert.That(LogicalScalar.TryFromDouble(x, out LogicalScalar sx), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(y, out LogicalScalar sy), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(z, out LogicalScalar sz), Is.True);
-            return new LogicalPosition3(new LogicalVector3(sx, sy, sz));
+            Assert.That(LogicalScalar.TryFromFloat(value, out LogicalScalar logical), Is.True);
+            return logical;
         }
 
-        private static LogicalPosition3 CreatePositionFromUnity(double x,double y,double z)
+        private static LogicalVector3 CreateVector(float x, float y, float z)
         {
-            Assert.That(LogicalFloatOrigin.TryUnityToLogical(
-                new double3(x,y,z),out LogicalPosition3 logical),Is.True);
+            Assert.That(
+                LogicalVector3.TryFromFloat3(new float3(x, y, z), out LogicalVector3 logical),
+                Is.True);
             return logical;
+        }
+
+        private static LogicalPosition3 CreatePosition(float x, float y, float z)
+        {
+            return new LogicalPosition3(CreateVector(x, y, z));
+        }
+
+        private static LogicalPosition3 CreatePositionFromUnity(float x, float y, float z)
+        {
+            Assert.That(
+                LogicalPosition3.TryFromFloat3(new float3(x, y, z), out LogicalPosition3 logical),
+                Is.True);
+            return logical;
+        }
+
+        private static float LogicalScalarAsFloat(in LogicalScalar value)
+        {
+            Assert.That(value.TryToFloat(out float result), Is.True);
+            return result;
+        }
+
+        private static float LogicalLengthAsFloat(in LogicalVector3 value)
+        {
+            Assert.That(LogicalVector3.TryLength(value, out LogicalScalar length), Is.True);
+            return LogicalScalarAsFloat(length);
+        }
+
+        private static void AssertPositionOffset(
+            in LogicalPosition3 position, in LogicalPosition3 basePosition, Vector3 expectedOffset)
+        {
+            Assert.That(
+                LogicalPosition3.TryDifference(position, basePosition, out LogicalVector3 actualOffset),
+                Is.True);
+            Assert.That(
+                LogicalVector3.TryFromFloat3(
+                    new float3(expectedOffset.x, expectedOffset.y, expectedOffset.z),
+                    out LogicalVector3 expectedLogicalOffset),
+                Is.True);
+            Assert.That(actualOffset.X, Is.EqualTo(expectedLogicalOffset.X));
+            Assert.That(actualOffset.Y, Is.EqualTo(expectedLogicalOffset.Y));
+            Assert.That(actualOffset.Z, Is.EqualTo(expectedLogicalOffset.Z));
         }
 
         /// <summary>
@@ -1630,14 +1668,14 @@ namespace Omni.Editor.Manager.Tests
             LogicalPosition3 logicalPivot, Vector3 pivotOffset, out LogicalPosition3 result)
         {
             result = LogicalPosition3.Zero;
-            if (!LogicalScalar.TryFromDouble(-pivotOffset.x, out LogicalScalar x) ||
-                !LogicalScalar.TryFromDouble(-pivotOffset.y, out LogicalScalar y) ||
-                !LogicalScalar.TryFromDouble(-pivotOffset.z, out LogicalScalar z))
+            if (!LogicalVector3.TryFromFloat3(
+                    new float3(-pivotOffset.x, -pivotOffset.y, -pivotOffset.z),
+                    out LogicalVector3 logicalOffset))
             {
                 return false;
             }
 
-            return LogicalPosition3.TryAdd(logicalPivot, new LogicalVector3(x, y, z), out result);
+            return LogicalPosition3.TryAdd(logicalPivot, logicalOffset, out result);
         }
 
         /// <summary>
@@ -1648,14 +1686,13 @@ namespace Omni.Editor.Manager.Tests
             LogicalPosition3 position, Vector3 delta, out LogicalPosition3 result)
         {
             result = LogicalPosition3.Zero;
-            if (!LogicalScalar.TryFromDouble(delta.x, out LogicalScalar x) ||
-                !LogicalScalar.TryFromDouble(delta.y, out LogicalScalar y) ||
-                !LogicalScalar.TryFromDouble(delta.z, out LogicalScalar z))
+            if (!LogicalVector3.TryFromFloat3(
+                    new float3(delta.x, delta.y, delta.z), out LogicalVector3 logicalDelta))
             {
                 return false;
             }
 
-            return LogicalPosition3.TryAdd(position, new LogicalVector3(x, y, z), out result);
+            return LogicalPosition3.TryAdd(position, logicalDelta, out result);
         }
     }
 }

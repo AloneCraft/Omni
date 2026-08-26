@@ -1,6 +1,4 @@
 using System;
-using Unity.Mathematics;
-
 namespace Omni.Core
 {
     /// <summary>
@@ -8,8 +6,6 @@ namespace Omni.Core
     /// </summary>
     internal static class LogicalAffineMath
     {
-        private const double Epsilon = 1.0e-30;
-
         /// <summary>回転と符号付きXYZ Scaleから論理基底を構築します。</summary>
         internal static bool TryCreateBasis(
             in LogicalQuaternion rotation,
@@ -37,73 +33,15 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 合成済み基底をUnity互換のRotationと符号付きScaleへ近似分解します。
-        /// Shearはこの境界でGram-Schmidt直交化により近似されます。
-        /// </summary>
-        internal static bool TryDecomposeBasis(
-            in LogicalMatrix3x3 basis,
-            in LogicalQuaternion fallbackRotation,
-            out LogicalQuaternion rotation,
-            out LogicalVector3 scale)
-        {
-            rotation = fallbackRotation;
-            scale = LogicalVector3.Zero;
-
-            double3 c0 = Column0(basis);
-            double3 c1 = Column1(basis);
-            double3 c2 = Column2(basis);
-            if (!math.all(math.isfinite(c0)) || !math.all(math.isfinite(c1)) ||
-                !math.all(math.isfinite(c2)))
-            {
-                return false;
-            }
-
-            double sx = math.length(c0);
-            double syLength = math.length(c1);
-            double szLength = math.length(c2);
-            double determinant = math.dot(c0, math.cross(c1, c2));
-
-            // 特異基底では一意な回転を復元できません。Scaleは保持し、回転は呼び出し側が
-            // 与えた論理回転を使います。ゼロScaleを有効値として扱うための意図的な分岐です。
-            if (sx <= Epsilon || syLength <= Epsilon || szLength <= Epsilon)
-            {
-                double signedZ = determinant < 0.0 ? -szLength : szLength;
-                return TryCreateScale(sx, syLength, signedZ, out scale);
-            }
-
-            double3 x = c0 / sx;
-            double3 yUnnormalized = c1 - (x * math.dot(x, c1));
-            double sy = math.length(yUnnormalized);
-            if (sy <= Epsilon)
-            {
-                return false;
-            }
-
-            double3 y = yUnnormalized / sy;
-            double3 z = math.normalize(math.cross(x, y));
-            double sz = math.dot(c2, z);
-
-            var rotationMatrix = new float3x3((float3)x, (float3)y, (float3)z);
-            quaternion unityRotation = math.normalize(new quaternion(rotationMatrix));
-            if (!TryCreateQuaternion(unityRotation, out rotation) ||
-                !TryCreateScale(sx, sy, sz, out scale))
-            {
-                return false;
-            }
-
-            return true;
-        }
-
-        /// <summary>
         /// 合成済み基底をRotationと符号付きScaleへ厳密分解します。<see cref="TryDecomposeBasis"/>と
-        /// 同じGram-Schmidt手順を、doubleやfloat3x3を一切経由せずLogicalVector3/LogicalScalarの
+        /// 同じGram-Schmidt手順を、浮動小数点やfloat3x3を一切経由せずLogicalVector3/LogicalScalarの
         /// 厳密な演算だけで行います（sqrt(x)=x*rsqrt(x)、<see cref="LogicalScalar.TrySqrt"/>参照）。
         /// Shearはこの境界で直交化により近似されますが、直交化自体の各ステップ（内積・外積・
         /// 正規化）は丸め誤差を蓄積させない厳密演算です。特異基底（3軸のいずれかがゼロベクトル）
         /// では一意な回転を復元できないため、<see cref="TryDecomposeBasis"/>と同じ方針で
         /// Scaleだけ求めて回転はfallbackRotationのまま返します。
         /// </summary>
-        internal static bool TryDecomposeBasisExact(
+        internal static bool TryDecomposeBasis(
             in LogicalMatrix3x3 basis,
             in LogicalQuaternion fallbackRotation,
             out LogicalQuaternion rotation,
@@ -125,7 +63,7 @@ namespace Omni.Core
 
             if (c0SquaredLength.IsZero || c1SquaredLength.IsZero || c2SquaredLength.IsZero)
             {
-                return TryDecomposeDegenerateScaleExact(
+                return TryDecomposeDegenerateScale(
                     c0, c1, c2, c0SquaredLength, c1SquaredLength, c2SquaredLength, out scale);
             }
 
@@ -182,7 +120,7 @@ namespace Omni.Core
                 x.Y, y.Y, z.Y,
                 x.Z, y.Z, z.Z);
 
-            if (!TryCreateQuaternionFromOrthonormalBasisExact(rotationBasis, out rotation))
+            if (!TryCreateQuaternionFromOrthonormalBasis(rotationBasis, out rotation))
             {
                 return false;
             }
@@ -192,10 +130,10 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// <see cref="TryDecomposeBasisExact"/>の特異基底分岐です。回転は復元できないため
+        /// <see cref="TryDecomposeBasis"/>の特異基底分岐です。回転は復元できないため
         /// fallbackRotationのまま呼び出し元へ返し、ここではScaleだけを求めます。
         /// </summary>
-        private static bool TryDecomposeDegenerateScaleExact(
+        private static bool TryDecomposeDegenerateScale(
             in LogicalVector3 c0, in LogicalVector3 c1, in LogicalVector3 c2,
             in LogicalScalar c0SquaredLength, in LogicalScalar c1SquaredLength, in LogicalScalar c2SquaredLength,
             out LogicalVector3 scale)
@@ -242,12 +180,12 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 厳密に正規直交な基底（<see cref="TryDecomposeBasisExact"/>のGram-Schmidt結果）から
+        /// 厳密に正規直交な基底（<see cref="TryDecomposeBasis"/>のGram-Schmidt結果）から
         /// Shepperdの方法でLogicalQuaternionを厳密に構築します。4通りの分岐（trace優先、
-        /// 各対角成分優先）から最大の分母を持つものを選ぶのは、doubleのときと同じ理由
+        /// 各対角成分優先）から最大の分母を持つものを選ぶのは、従来の浮動小数点のときと同じ理由
         /// （小さい分母での除算による誤差拡大を避けるため）で、厳密演算でも成り立ちます。
         /// </summary>
-        private static bool TryCreateQuaternionFromOrthonormalBasisExact(
+        private static bool TryCreateQuaternionFromOrthonormalBasis(
             in LogicalMatrix3x3 basis, out LogicalQuaternion result)
         {
             result = LogicalQuaternion.Identity;
@@ -387,58 +325,5 @@ namespace Omni.Core
             return true;
         }
 
-        /// <summary>LogicalQuaternionをUnity.Mathematicsのquaternionへ変換します。</summary>
-        internal static quaternion ToQuaternion(in LogicalQuaternion value)
-        {
-            return new quaternion(
-                (float)value.X.ToDouble(),
-                (float)value.Y.ToDouble(),
-                (float)value.Z.ToDouble(),
-                (float)value.W.ToDouble());
-        }
-
-        /// <summary>正規化可能なquaternionをLogicalQuaternionへ変換します。</summary>
-        internal static bool TryCreateQuaternion(quaternion value, out LogicalQuaternion result)
-        {
-            result = LogicalQuaternion.Identity;
-            if (!math.all(math.isfinite(value.value)))
-            {
-                return false;
-            }
-
-            value = math.normalize(value);
-            if (!LogicalRotationScalar.TryFromDouble(value.value.x, out LogicalRotationScalar x) ||
-                !LogicalRotationScalar.TryFromDouble(value.value.y, out LogicalRotationScalar y) ||
-                !LogicalRotationScalar.TryFromDouble(value.value.z, out LogicalRotationScalar z) ||
-                !LogicalRotationScalar.TryFromDouble(value.value.w, out LogicalRotationScalar w))
-            {
-                return false;
-            }
-
-            return LogicalQuaternion.TryNormalize(new LogicalQuaternion(x, y, z, w), out result);
-        }
-
-        private static bool TryCreateScale(double x, double y, double z, out LogicalVector3 scale)
-        {
-            scale = LogicalVector3.Zero;
-            if (!LogicalScalar.TryFromDouble(x, out LogicalScalar sx) ||
-                !LogicalScalar.TryFromDouble(y, out LogicalScalar sy) ||
-                !LogicalScalar.TryFromDouble(z, out LogicalScalar sz))
-            {
-                return false;
-            }
-
-            scale = new LogicalVector3(sx, sy, sz);
-            return true;
-        }
-
-        private static double3 Column0(in LogicalMatrix3x3 value) =>
-            new(value.M00.ToDouble(), value.M10.ToDouble(), value.M20.ToDouble());
-
-        private static double3 Column1(in LogicalMatrix3x3 value) =>
-            new(value.M01.ToDouble(), value.M11.ToDouble(), value.M21.ToDouble());
-
-        private static double3 Column2(in LogicalMatrix3x3 value) =>
-            new(value.M02.ToDouble(), value.M12.ToDouble(), value.M22.ToDouble());
     }
 }

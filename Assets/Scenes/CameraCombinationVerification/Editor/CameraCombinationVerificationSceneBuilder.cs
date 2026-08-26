@@ -10,23 +10,8 @@ using UnityEngine.SceneManagement;
 namespace Omni.Editor.Samples
 {
     /// <summary>
-    /// Origin／<see cref="LogicalTransform"/>（Logical）／<see cref="RadialCamera"/>（Radial）の
-    /// 3要素からなる7通りの組み合わせ（空集合を除く）を、それぞれ独立したカメラとして
-    /// 1シーンにまとめた検証用デモシーンです。
-    /// <para>
-    /// Originは、Logicalも含む組み合わせ（1,2）では<see cref="LogicalOriginFocus"/>
-    /// （LogicalTransformの論理値を直接読む版）、Logicalを含まない組み合わせ（3,5）では
-    /// <see cref="FloatOriginFocus"/>（素のTransformを読む版）を使います。
-    /// </para>
-    /// <para>
-    /// 全カメラは同一のTransform位置に重ねて配置します。CinemachineBrainは付けません
-    /// （Origin/Logical/Radialの相互作用だけを切り分けて確認するため）。
-    /// </para>
-    /// <para>
-    /// 全7カメラを同時に有効化して比較します。比較モードでは
-    /// <see cref="ComparisonLocalOriginRegistry"/>がOrigin Focusを局所Originへ分離するため、
-    /// Originを含む組み合わせ同士もグローバルFloat Originを奪い合いません。
-    /// </para>
+    /// <see cref="LogicalTransform"/>（Logical）と<see cref="RadialCamera"/>（Radial）の
+    /// 3通りの組み合わせを独立したカメラとして比較する検証用デモシーンです。
     /// </summary>
     internal static class CameraCombinationVerificationSceneBuilder
     {
@@ -108,15 +93,10 @@ namespace Omni.Editor.Samples
 
         private static void CreateCameras()
         {
-            // Game Viewで7台を同時比較する固定3×3配置です。
-            // 下段中央に7_Radialを置き、左右の空き枠は比較時の余白として残します。
-            CreateCamera("1_Origin+Logical+Radial", true, true, true, true, Viewport(0, 2), 0);
-            CreateCamera("2_Origin+Logical", true, true, false, true, Viewport(1, 2), 1);
-            CreateCamera("3_Origin+Radial", true, false, true, true, Viewport(2, 2), 2);
-            CreateCamera("4_Logical+Radial", false, true, true, true, Viewport(0, 1), 3);
-            CreateCamera("5_Origin", true, false, false, true, Viewport(1, 1), 4);
-            CreateCamera("6_Logical", false, true, false, true, Viewport(2, 1), 5);
-            CreateCamera("7_Radial", false, false, true, true, Viewport(1, 0), 6);
+            // Game View中央行に3台を同時比較します。
+            CreateCamera("1_Logical+Radial", true, true, true, Viewport(0, 1), 0);
+            CreateCamera("2_Logical", true, false, true, Viewport(1, 1), 1);
+            CreateCamera("3_Radial", false, true, true, Viewport(2, 1), 2);
         }
 
         /// <summary>3×3比較グリッド内のカメラ表示領域を返します。</summary>
@@ -125,7 +105,6 @@ namespace Omni.Editor.Samples
 
         private static void CreateCamera(
             string name,
-            bool useOrigin,
             bool useLogical,
             bool useRadial,
             bool startActive,
@@ -144,21 +123,10 @@ namespace Omni.Editor.Samples
             cameraObject.AddComponent<AudioListener>();
             cameraObject.AddComponent<CameraOriginOverlay>();
 
-            if (useOrigin && useLogical)
-            {
-                // LogicalOriginFocusは[RequireComponent(typeof(LogicalTransform))]を持つため、
-                // 追加するとLogicalTransformも自動で付く。
-                cameraObject.AddComponent<LogicalOriginFocus>();
-                cameraObject.GetComponent<LogicalTransform>().CaptureFromTransform(cameraObject.transform);
-            }
-            else if (useLogical)
+            if (useLogical)
             {
                 var logicalTransform = cameraObject.AddComponent<LogicalTransform>();
                 logicalTransform.CaptureFromTransform(cameraObject.transform);
-            }
-            else if (useOrigin)
-            {
-                cameraObject.AddComponent<FloatOriginFocus>();
             }
 
             if (useRadial)

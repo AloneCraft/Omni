@@ -19,7 +19,7 @@ namespace Omni
         /// <param name="worldRotation">論理ワールド回転。失敗時は恒等回転です。</param>
         /// <param name="worldScale">論理ワールド一様スケール。失敗時は1です。</param>
         /// <returns>精密な論理姿勢を取得できた場合はtrueです。</returns>
-        bool TryGetWorldLogicalExact(
+        bool TryGetWorldLogical(
             out LogicalPosition3 worldPosition,
             out LogicalQuaternion worldRotation,
             out LogicalScalar worldScale);

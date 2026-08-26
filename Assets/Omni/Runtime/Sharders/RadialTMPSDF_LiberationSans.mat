@@ -40,9 +40,9 @@ Material:
     - _PerspectiveFilter: 0.875
     - _RadialGlobal_LinearRadius: 10
     - _RadialGlobal_Log2ViewScale: 0
+    - _RadialGlobal_EyeRelativeExponent: 0
     - _RadialGlobal_Mode: 2
     - _RadialGlobal_RadialScale: 1
-    - _RadialGlobal_UseObjectRelative: 0
     - _ScaleRatioA: 0.9
     - _ScaleX: 1
     - _ScaleY: 1
@@ -57,10 +57,9 @@ Material:
     m_Colors:
     - _FaceColor: {r: 1, g: 1, b: 1, a: 1}
     - _OutlineColor: {r: 0, g: 0, b: 0, a: 1}
-    - _RadialGlobal_CameraPos: {r: 0, g: 0, b: 0, a: 0}
-    - _RadialGlobal_CameraPosLo: {r: 0, g: 0, b: 0, a: 0}
-    - _RadialGlobal_ObjectRelativeHi: {r: 0, g: 0, b: 0, a: 0}
-    - _RadialGlobal_ObjectRelativeLo: {r: 0, g: 0, b: 0, a: 0}
-    - _RadialGlobal_PrevCameraPos: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_EyeRelative: {r: 0, g: 0, b: 0, a: 0}
+    - _RadialGlobal_ViewRow0: {r: 1, g: 0, b: 0, a: 0}
+    - _RadialGlobal_ViewRow1: {r: 0, g: 1, b: 0, a: 0}
+    - _RadialGlobal_ViewRow2: {r: 0, g: 0, b: -1, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

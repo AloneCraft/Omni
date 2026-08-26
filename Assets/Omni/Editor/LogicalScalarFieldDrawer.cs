@@ -8,8 +8,8 @@ namespace Omni.Editor
     /// <see cref="LogicalScalarField"/>のInspector表示です。
     /// <para>
     /// 既定のインスペクタは内部のlimb配列(<c>ulong[]</c>)をそのまま表示してしまい編集できません。
-    /// <see cref="LogicalTransformEditor"/>と同様に、<see cref="LogicalScalar.ToExactString"/>/
-    /// <see cref="LogicalScalar.TryParseExact"/>による任意精度の10進文字列として1行で編集します。
+    /// <see cref="LogicalTransformEditor"/>と同様に、<see cref="LogicalScalar.ToString"/>/
+    /// <see cref="LogicalScalar.TryParse"/>による任意精度の10進文字列として1行で編集します。
     /// ラベルは<see cref="LogicalScalarDragHandle"/>により標準Transformと同じ
     /// 「ラベルをドラッグして値をスクラブ」操作にも対応しています。
     /// </para>
@@ -33,9 +33,9 @@ namespace Omni.Editor
             }
 
             EditorGUI.BeginChangeCheck();
-            string text = EditorGUI.DelayedTextField(position, label, value.ToExactString());
+            string text = EditorGUI.DelayedTextField(position, label, value.ToString());
             if (EditorGUI.EndChangeCheck() &&
-                LogicalScalar.TryParseExact(text, out LogicalScalar parsed))
+                LogicalScalar.TryParse(text, out LogicalScalar parsed))
             {
                 WriteValue(limbsProperty, parsed);
             }
@@ -48,7 +48,7 @@ namespace Omni.Editor
             return EditorGUIUtility.singleLineHeight;
         }
 
-        private static LogicalScalar ReadValue(SerializedProperty limbsProperty)
+        internal static LogicalScalar ReadValue(SerializedProperty limbsProperty)
         {
             var limbs = new ulong[LogicalPrecision.LimbCount];
             int count = Mathf.Min(limbs.Length, limbsProperty.arraySize);
@@ -60,7 +60,7 @@ namespace Omni.Editor
             return new LogicalScalar(LogicalIntRaw.FromLimbArray(limbs));
         }
 
-        private static void WriteValue(SerializedProperty limbsProperty, LogicalScalar value)
+        internal static void WriteValue(SerializedProperty limbsProperty, LogicalScalar value)
         {
             ulong[] limbs = value.Raw.ToLimbArray();
             limbsProperty.arraySize = limbs.Length;

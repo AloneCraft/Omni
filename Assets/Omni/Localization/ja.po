@@ -240,8 +240,8 @@ msgstr "保存"
 msgid "Revert"
 msgstr "取り消し"
 
-msgid "Coordinates in existing scenes are automatically converted to the new configuration when the scene is opened. To bake the conversion into the assets and finalize it, run Tools > Omni > Migrate Logical Precision In All Assets."
-msgstr "既存シーンの座標はシーンを開いたときに新しい構成へ自動変換されます。変換を資産へ焼き込んで確定させるには Tools > Omni > Migrate Logical Precision In All Assets を実行してください。"
+msgid "Logical raw limb data is interpreted only by the compiled precision configuration. Changing that configuration does not migrate existing scene data. Restore the saved configuration before opening or editing those assets."
+msgstr "Logicalのraw limbデータは、コンパイル済みの精度構成だけで解釈されます。設定変更では既存シーンのデータは移行されません。該当アセットを開く・編集する前に、保存時の構成へ戻してください。"
 
 msgid "Omni Navigator: Scene View is unavailable."
 msgstr "Omni Navigator: Scene View が利用できません。"
@@ -264,14 +264,8 @@ msgstr "  ⚠ ピン留め中（実位置はLogicalを参照）"
 msgid "⚠ Could not move the position (the value is non-finite, or outside the representable range of logical coordinates)."
 msgstr "⚠ 位置を移動できませんでした（非有限な値、または論理座標の表現範囲を超えています）。"
 
-msgid "[Omni] TryMoveLogicalCamera failed. target=({0:G6}, {1:G6}, {2:G6})"
-msgstr "[Omni] TryMoveLogicalCamera に失敗しました。target=({0:G6}, {1:G6}, {2:G6})"
-
 msgid "⚠ Could not change the orientation (the value is non-finite, or outside the representable range of logical coordinates)."
 msgstr "⚠ 向きを変更できませんでした（非有限な値、または論理座標の表現範囲を超えています）。"
-
-msgid "[Omni] TryMoveLogicalCamera failed while changing rotation. euler={0}"
-msgstr "[Omni] 回転変更でTryMoveLogicalCameraに失敗しました。euler={0}"
 
 msgid "⚠ The high-precision viewport is disabled ({0}). Outside the real-space extent (viewpoint), rendering will be incorrect."
 msgstr "⚠ 高精度ビューポートが無効です（{0}）。実座標圏（視点）の外は正しく描けません。"
@@ -921,12 +915,6 @@ msgstr "Project Settings > Omni で設定を修正してください。"
 msgid "Review the configuration in Project Settings > Omni."
 msgstr "Project Settings > Omni で設定を確認してください。"
 
-msgid "'{0}' has both LogicalTransform and FloatOriginFocus."
-msgstr "'{0}' に LogicalTransform と FloatOriginFocus が同居しています。"
-
-msgid "Put only FloatOriginFocus on the real camera; do not add LogicalTransform."
-msgstr "実カメラにはFloatOriginFocusだけを付け、LogicalTransformは付けないでください。"
-
 msgid "'{0}' has both LogicalTransform and CinemachineBrain/vcam. Both try to become the Transform's writer, so they conflict."
 msgstr "'{0}' に LogicalTransform と CinemachineBrain/vcam が同居しています。どちらもTransformの書き手になろうとするため競合します。"
 
@@ -942,41 +930,12 @@ msgstr "'{0}' に LogicalTransform と 非kinematicな Rigidbody が同居して
 msgid "Make the Rigidbody kinematic, or remove LogicalTransform."
 msgstr "Rigidbodyをkinematicにするか、LogicalTransformを外してください。"
 
-msgid "'{0}' has both LogicalTransform and LogicalFloatOriginIgnore (redundant)."
-msgstr "'{0}' に LogicalTransform と LogicalFloatOriginIgnore が同居しています（冗長）。"
-
-msgid "A root with LogicalTransform is automatically excluded from shifting, so LogicalFloatOriginIgnore is unnecessary."
-msgstr "LogicalTransformを持つルートは自動的にシフト対象から除外されるため、LogicalFloatOriginIgnoreは不要です。"
-
 msgid "'{0}' is in a forbidden hierarchy placement (LogicalTransform → ordinary Transform → LogicalTransform resumes). The local transform of the Transform in between drops out of the logical composition, so the logical value and the render position diverge."
 msgstr "'{0}' は禁止された階層配置です（LogicalTransform → 通常Transform → LogicalTransformの再開）。間のTransformのローカル変換が論理合成から抜け落ち、論理値と描画位置がズレます。"
 
 msgid "Make the target a direct child of the nearest LogicalTransform, or add LogicalTransform to the Transform(s) in between as well."
 msgstr "対象を直近のLogicalTransformの直接の子にするか、間のTransformにもLogicalTransformを付けてください。"
 
-msgid "No active object has a Float Origin Focus (FloatOriginFocus/LogicalOriginFocus). Float Origin rebasing will not occur."
-msgstr "Float Origin Focus（FloatOriginFocus/LogicalOriginFocus）を持つ有効なオブジェクトがありません。Float Originのリベースが発生しません。"
-
-msgid "Add FloatOriginFocus or LogicalOriginFocus to the camera that actually renders (or the player rig carrying it)."
-msgstr "実際に描画するカメラ（またはそれを載せたプレイヤーリグ）にFloatOriginFocusまたはLogicalOriginFocusを付けてください。"
-
-msgid "{0} Float Origin Focus objects are active (there must be exactly one)."
-msgstr "Float Origin Focus が {0} 個有効です（1つだけである必要があります）。"
-
-msgid "Disable or remove all but one."
-msgstr "1つを除いて無効化または削除してください。"
-
-msgid "The Focus on '{0}' also has LogicalFloatOriginIgnore. A Focus must always be a shift target."
-msgstr "'{0}' のFocusに LogicalFloatOriginIgnore が同居しています。Focusは必ずシフト対象である必要があります。"
-
-msgid "Remove LogicalFloatOriginIgnore (leaving it will stop rebasing)."
-msgstr "LogicalFloatOriginIgnoreを外してください（付けたままだとリベースが停止します）。"
-
-msgid "{0} deprecated LogicalCamera component(s) remain."
-msgstr "廃止済みの LogicalCamera が {0} 個残っています。"
-
-msgid "Migrate with Tools > Omni > Validate Logical Float Origin Migration."
-msgstr "Tools > Omni > Validate Logical Float Origin Migration で移行してください。"
 
 msgid "No bake data."
 msgstr "ベイクデータがありません。"
@@ -1356,35 +1315,6 @@ msgstr "[RadialSwitch] プレハブインスタンスのマテリアルスロッ
 msgid "  … {0} more"
 msgstr "  … 他 {0} 台"
 
-msgid "[Omni] Logical Float Origin: No configuration requiring migration was found."
-msgstr "[Omni] Logical Float Origin: 移行が必要な構成は見つかりませんでした。"
-
-msgid "No configuration requiring migration was found."
-msgstr "移行が必要な構成は見つかりませんでした。"
-
-msgid "[Omni] Logical Float Origin: Found {0} related issue(s)."
-msgstr "[Omni] Logical Float Origin: {0}件の関連する問題が見つかりました。"
-
-msgid "Found {0} issue(s). See the Console for details.\nYou can migrate with Tools > Omni > Migrate Logical Float Origin."
-msgstr "{0}件の問題が見つかりました。詳細はコンソールを確認してください。\nTools > Omni > Migrate Logical Float Origin で移行できます。"
-
-msgid "Could not find a GameObject with exactly one Camera and CinemachineBrain (found zero or multiple). Migration was aborted because the real camera cannot be determined uniquely. Please clean up the camera configuration manually and run again."
-msgstr "Camera と CinemachineBrain を一意に持つ GameObject が見つかりませんでした（0個または複数）。実カメラを一意に決められないため、移行を中止しました。手動でカメラ構成を整理してから再実行してください。"
-
-msgid "Omni: Logical Float Origin Migration"
-msgstr "Omni: Logical Float Origin 移行"
-
-msgid "[Omni] Logical Float Origin migration complete. LogicalCamera removed: {0}, LogicalTransform removed from cameras: {1}, Ignore removed from Focus owner ('{2}'): {3}, Focus consolidated: {4}, RadialCamera consolidated: {5}, empty reference objects deleted: {6}. Review the changes in the Hierarchy and save the scene if everything looks correct (this tool does not save the scene automatically)."
-msgstr "[Omni] Logical Float Origin 移行が完了しました。LogicalCamera除去: {0}件、カメラからのLogicalTransform除去: {1}件、Focus所有者('{2}')からIgnore除去: {3}、Focus統合: {4}、RadialCamera統合: {5}、空になった参照オブジェクトの削除: {6}件。変更内容をHierarchyで確認し、問題なければシーンを保存してください（このツールはシーンを自動保存しません）。"
-
-msgid "[Omni] '{0}'s LogicalTransform had a non-(0,0,0) logical value ({1}). After migration the camera's real Unity position is used as-is, so this logical value will be lost."
-msgstr "[Omni] '{0}' の LogicalTransform は論理値が(0,0,0)ではありませんでした（{1}）。移行後はカメラの実Unity位置がそのまま使われるため、この論理値は失われます。"
-
-msgid "[Omni] Removed a duplicate FloatOriginFocus from '{0}'."
-msgstr "[Omni] 重複した FloatOriginFocus を '{0}' から削除しました。"
-
-msgid "[Omni] Deleted the now-empty reference object '{0}'."
-msgstr "[Omni] 空になった参照用オブジェクト '{0}' を削除しました。"
 
 msgid "Omni: Move via Logarithmic-Side Gizmo"
 msgstr "Omni: 対数側ギズモで移動"
@@ -1445,9 +1375,6 @@ msgstr "Focusのローカルオフセット最大成分"
 
 msgid "failed to retrieve"
 msgstr "取得失敗"
-
-msgid "[Omni] TryMoveLogicalCamera: requested=({0:G6}, {1:G6}, {2:G6})  reread={3}  useVirtualViewport={4}  cameraDistance={5:G6}  sceneView.pivot after={6}"
-msgstr "[Omni] TryMoveLogicalCamera: 要求=({0:G6}, {1:G6}, {2:G6})  読み直し={3}  useVirtualViewport={4}  cameraDistance={5:G6}  sceneView.pivot後={6}"
 
 msgid "succeeded(cameraPosition={0})"
 msgstr "成功(cameraPosition={0})"
@@ -1872,17 +1799,11 @@ msgstr "[{0}] RadialTransform.TryCreate(SceneViewCamera基準) 成功={1}"
 msgid "[{0}] Could not get the internal methods via reflection (RadialTransform's signature may have changed)."
 msgstr "[{0}] 内部メソッドをリフレクションで取得できませんでした（RadialTransformのシグネチャが変わった可能性があります）。"
 
-msgid "[{0}]   ①target-side TryResolveLogicalAnchor={1} ①center-side TryResolveLogicalAnchor={2} ②TryResolveFloatOriginCenter={3}"
-msgstr "[{0}]   ①target側TryResolveLogicalAnchor={1} ①center側TryResolveLogicalAnchor={2} ②TryResolveFloatOriginCenter={3}"
-
 msgid "③float fallback (target could not resolve a LogicalTransform)"
 msgstr "③floatフォールバック（targetがLogicalTransformを解決できない）"
 
 msgid "①LogicalAnchor-to-LogicalAnchor (the center side also resolved a LogicalTransform)"
 msgstr "①LogicalAnchor同士（center側もLogicalTransformを解決できた）"
-
-msgid "②FloatOrigin center (center has no LogicalTransform, used as a substitute)"
-msgstr "②FloatOrigin中心（centerはLogicalTransformを持たないため代用）"
 
 msgid "③float fallback (both ① and ② failed, falling back to TransformObjectToWorld)"
 msgstr "③floatフォールバック（①②とも失敗し、TransformObjectToWorld基準へ落ちる）"
@@ -1977,9 +1898,6 @@ msgstr "[Omni] '{0}' の描画位置が安全域（±{1:e0}、この大きさで
 msgid "[Omni] '{0}''s Transform was modified through a path other than {1}. LogicalTransform must be the sole writer of the Transform. Check for co-existing Cinemachine, physics, or other scripts."
 msgstr "[Omni] '{0}' のTransformが{1}以外の経路で書き換えられました。LogicalTransformはTransformの唯一の書き手である必要があります。Cinemachine・物理・他のスクリプトとの同居を確認してください。"
 
-msgid "[Omni] '{0}' has both LogicalTransform and {1}. Both try to become the writer of the Transform, so they conflict. Attach only FloatOriginFocus to the actual camera, and do not attach LogicalTransform."
-msgstr "[Omni] '{0}' にLogicalTransformと{1}が同居しています。どちらもTransformの書き手になろうとするため競合します。実カメラ側にはFloatOriginFocusだけを付け、LogicalTransformは付けないでください。"
-
 msgid "[Omni] '{0}' has both LogicalTransform and CharacterController. Both try to become the writer of the Transform, so they conflict."
 msgstr "[Omni] '{0}' にLogicalTransformとCharacterControllerが同居しています。どちらもTransformの書き手になろうとするため競合します。"
 
@@ -2043,14 +1961,6 @@ msgstr "MaterialがRadialTransform未対応です。Omni Managerのマテリア�
 msgid "[Omni] '{0}''s Unity Transform is neutralized (meaning it was judged to be outside the real-coordinate sphere (object)), yet the real-coordinate sphere (object) check returned \"inside the real-coordinate sphere (object)\". Pose resolution is broken. In this state the culling Bounds are not overridden, and the target is drawn as a tiny object near the origin, effectively invisible.\n  Resolved logical world position: {1} (PrecisionGuaranteed={2})\n  Evaluated AABB: min={3} max={4}\n  Real-coordinate sphere (object): ±{5:G9}m / LogicalGeneration={6}\n  To recover, either rewrite the target's LogicalTransform values in the Inspector (this advances the generation number and invalidates memoization), or reopen the scene."
 msgstr "[Omni] '{0}' はUnity Transformが中立化されている（＝実座標圏（物体）外と判断された）のに、実座標圏（物体）判定は「実座標圏（物体）内」を返しました。姿勢の解決が壊れています。この状態ではカリングBoundsが上書きされず、対象は原点付近の極小オブジェクトとして描かれ、事実上見えなくなります。\n  解決した論理ワールド位置: {1}（PrecisionGuaranteed={2}）\n  判定AABB: min={3} max={4}\n  実座標圏（物体）: ±{5:G9}m / LogicalGeneration={6}\n  復旧するには、対象のLogicalTransformの値をInspectorで書き換える（世代番号が進みメモ化が失効します）か、シーンを開き直してください。"
 
-msgid "[Omni] '{0}''s {1}({2}) exceeds 2×{3}({4}). A single rebase may land outside the threshold, potentially triggering another rebase immediately on the next frame."
-msgstr "[Omni] '{0}' の{1}({2})が2×{3}({4})を超えています。1回のリベースで閾値の外側へ着地し、次のフレームで即座に再リベースが発生する可能性があります。"
-
-msgid "[Omni] '{0}''s {1}({2}) is too small. The fraction may be rounded away by the double→float cast, potentially breaking the assumption that \"shifting by a multiple of the quantum returns exactly.\""
-msgstr "[Omni] '{0}' の{1}({2})が小さすぎます。端数がdouble→floatキャストで丸め落ちて、「量子の倍数だけシフトすれば厳密に戻る」という前提が崩れる可能性があります。"
-
-msgid "[Omni] '{0}' enabled a Float Origin Focus ({1}), but '{2}' ({3}) is already enabled. There must be exactly one enabled instance across all loaded scenes."
-msgstr "[Omni] '{0}' がFloat Origin Focus（{1}）を有効化しましたが、既に '{2}'（{3}）が有効です。有効なインスタンスは全ロード済みシーンで1つだけである必要があります。"
 
 msgid "(unknown)"
 msgstr "(不明)"

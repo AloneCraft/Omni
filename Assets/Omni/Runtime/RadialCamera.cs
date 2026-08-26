@@ -1,9 +1,7 @@
-using System;
 using Omni;
 using Omni.Core;
 using Omni.Localization;
 using UnityEngine;
-using UnityEngine.Serialization;
 
 namespace Omni
 {
@@ -43,21 +41,20 @@ namespace Omni
         /// </summary>
         internal const float MinimumPositive = 1.0e-30f;
 
-        private const double InverseNaturalLogOfTwo = 1.4426950408889634074;
-
         public RadialMode mode = RadialMode.ThresholdLinearLog;
 
-        [FormerlySerializedAs("radialScale")]
         [Min(MinimumPositive)] public float octaveStep = 1f;
         [Min(MinimumPositive)] public float linearRadius = 2f;   // ThresholdLinearLog の線形範囲
 
         /// <summary>論理 Near Clip の既定値です。Unity Camera の既定 Near Clip と揃えています。</summary>
-        public const double DefaultNearClip = 0.3;
+        public static readonly LogicalScalar DefaultNearClip =
+            LogicalScalarField.FromString("0.3");
 
         /// <summary>
         /// 論理 Far Clip の既定値です。現行デモの最大サイズ（約6.3e29 m）を余裕をもって覆います。
         /// </summary>
-        public const double DefaultFarClip = 1.0e30;
+        public static readonly LogicalScalar DefaultFarClip =
+            LogicalScalarField.FromString("1e30");
 
         /// <summary>
         /// 論理座標上の Near Clip 距離です（単位は論理メートル）。
@@ -107,7 +104,7 @@ namespace Omni
         /// （量は Inspector の Center Under-clip に出ます）。
         /// </para>
         /// </summary>
-        public double nearClip = DefaultNearClip;
+        public LogicalScalarField nearClip = DefaultNearClip;
 
         /// <summary>
         /// 論理座標上の Far Clip 距離です（単位は論理メートル）。ここより遠い対象は描きません。
@@ -127,31 +124,9 @@ namespace Omni
         /// </list>
         /// </para>
         /// </summary>
-        public double farClip = DefaultFarClip;
+        public LogicalScalarField farClip = DefaultFarClip;
 
-        // ── 旧 View Scale 系フィールドからの移行 ───────────────────────────
-        // 旧構成は「Camera.nearClipPlane に対する比」(nearClipScale) でMを保持し、さらに
-        // Fractional Bits から自動算出する ViewScaleMode/TargetRenderSizeMode 系を持っていました。
-        // 比ではなく論理距離そのものを持つ nearClip へ移行します。両者は
-        //   nearClip = Camera.nearClipPlane × nearClipScale
-        // で数学的に同値なので、変換後もMは1ビットも変わりません。
-        //
-        // 意味が「比→距離」へ変わるため [FormerlySerializedAs] だけでは移せません
-        // （過去の viewScale→nearClipScale のリネームでも同じ理由で使われていません）。
-        // LogicalTransform と同じスキーマ版方式で、シーンを開いた時点で自動変換します。
 
-        /// <summary>現在の Clipping Planes スキーマ版です。</summary>
-        private const int CurrentClippingSchemaVersion = 1;
-
-        [SerializeField]
-        [HideInInspector]
-        private int m_ClippingSchemaVersion;
-
-        /// <summary>旧 <c>nearClipScale</c> の値です。移行の入力専用で、Inspectorには出しません。</summary>
-        [SerializeField]
-        [HideInInspector]
-        [FormerlySerializedAs("nearClipScale")]
-        private float m_LegacyNearClipScale = 1f;
 
         private Camera m_CachedCamera;
 
@@ -159,39 +134,47 @@ namespace Omni
             m_CachedCamera != null ? m_CachedCamera : (m_CachedCamera = GetComponent<Camera>());
 
         /// <summary>常に正で有限な論理 Near Clip です。不正値は既定値へ丸めます。</summary>
-        public double EffectiveNearClip => IsPositiveFinite(nearClip) ? nearClip : DefaultNearClip;
-
-        /// <summary>常に正で有限な論理 Far Clip です。不正値は既定値へ丸めます。</summary>
-        public double EffectiveFarClip => IsPositiveFinite(farClip) ? farClip : DefaultFarClip;
-
-        /// <summary>
-        /// 実際に描画へ渡す View Scale（M）です。<c>M = Camera.nearClipPlane / nearClip</c>。
-        /// doubleで保持し、極端な倍率でもfloat32へ暗黙変換で潰れないようにしています。
-        /// GPUへ渡す際は必ず<see cref="EffectiveLog2ViewScale"/>を経由してください
-        /// （このプロパティの戻り値をfloatへキャストしてGPUへ渡すことは禁止です。
-        /// float32の表現域（最大約3.4e38）を超えてInfinityになり得ます）。
-        /// </summary>
-        public double EffectiveViewScale
+        public LogicalScalar EffectiveNearClip
         {
             get
             {
-                double renderNear = ResolveRenderNearClip();
-                double scale = renderNear / EffectiveNearClip;
-                return IsPositiveFinite(scale) ? scale : 1.0;
+                LogicalScalar value = nearClip;
+                return value > LogicalScalar.Zero ? value : DefaultNearClip;
+            }
+        }
+
+        /// <summary>常に正で有限な論理 Far Clip です。不正値は既定値へ丸めます。</summary>
+        public LogicalScalar EffectiveFarClip
+        {
+            get
+            {
+                LogicalScalar value = farClip;
+                return value > LogicalScalar.Zero ? value : DefaultFarClip;
             }
         }
 
         /// <summary>
         /// log2(View Scale) です。<c>RadialWarp.hlsl</c> の <c>log2ViewScale</c> 引数と
-        /// 同じ値になります。Mそのもの（極端な設定では2^173級になり得る）を一度も実体化せず、
+        /// 同じfloat値になります。Mそのものを一度も実体化せず、
         /// <c>log2(Camera.nearClipPlane) - log2(nearClip)</c> という差で直接求めます。
         /// </summary>
-        public double EffectiveLog2ViewScale
+        public float EffectiveLog2ViewScale
         {
             get
             {
-                double log2Scale = Log2(ResolveRenderNearClip()) - Log2(EffectiveNearClip);
-                return double.IsNaN(log2Scale) ? 0.0 : log2Scale;
+                Camera camera = SiblingCamera;
+                if (camera == null || !(camera.nearClipPlane > 0f) ||
+                    !RadialSettings.TryGetLog2(
+                        EffectiveNearClip, out float logicalNearLog2))
+                {
+                    return 0f;
+                }
+
+                float renderNearLog2 = Mathf.Log(camera.nearClipPlane, 2f);
+                float candidate = renderNearLog2 - logicalNearLog2;
+                return float.IsNaN(candidate) || float.IsInfinity(candidate)
+                    ? 0f
+                    : candidate;
             }
         }
 
@@ -206,69 +189,15 @@ namespace Omni
         public void SetIdentityViewScale()
         {
             Camera camera = SiblingCamera;
-            nearClip = camera != null && camera.nearClipPlane > 0f
-                ? camera.nearClipPlane
-                : DefaultNearClip;
-        }
-
-        /// <summary>
-        /// M の分子になる描画空間の Near Clip です。Cameraが無い場合は等倍（M=1）へ倒します。
-        /// </summary>
-        private double ResolveRenderNearClip()
-        {
-            Camera camera = SiblingCamera;
-            if (camera == null || !(camera.nearClipPlane > 0f))
+            if (camera == null || !(camera.nearClipPlane > 0f) ||
+                !LogicalScalar.TryFromFloat(
+                    camera.nearClipPlane, out LogicalScalar logicalNear))
             {
-                return EffectiveNearClip;
-            }
-
-            return camera.nearClipPlane;
-        }
-
-        private static bool IsPositiveFinite(double value)
-        {
-            return !double.IsNaN(value) && !double.IsInfinity(value) && value > 0.0;
-        }
-
-        private static double Log2(double value)
-        {
-            if (LogicalPrecisionValidation.TryGetExactLog2(value, out double exact))
-            {
-                return exact;
-            }
-
-            return Math.Log(value) * InverseNaturalLogOfTwo;
-        }
-
-        /// <summary>
-        /// 旧 <c>nearClipScale</c> ベースのシリアライズ値を、論理 Near/Far へ一度だけ変換します。
-        /// </summary>
-        /// <remarks>
-        /// Cameraがまだ付いていない場合は<b>刻印せずに据え置きます</b>。中途半端な値で刻印すると
-        /// 二度と正しい値へ移行できなくなるため、次の機会へ持ち越す方が安全です。
-        /// </remarks>
-        private void MigrateClippingPlanesIfNeeded()
-        {
-            if (m_ClippingSchemaVersion >= CurrentClippingSchemaVersion)
-            {
+                nearClip = DefaultNearClip;
                 return;
             }
 
-            Camera camera = SiblingCamera;
-            if (camera == null || !(camera.nearClipPlane > 0f))
-            {
-                return;
-            }
-
-            double converted = (double)camera.nearClipPlane * m_LegacyNearClipScale;
-            nearClip = IsPositiveFinite(converted) ? converted : DefaultNearClip;
-            farClip = DefaultFarClip;
-            m_ClippingSchemaVersion = CurrentClippingSchemaVersion;
-        }
-
-        private void Awake()
-        {
-            MigrateClippingPlanesIfNeeded();
+            nearClip = logicalNear;
         }
 
         /// <summary>
@@ -292,7 +221,7 @@ namespace Omni
         /// </summary>
         public float EffectiveRadialScale =>
             autoRadialScale && mode == RadialMode.ThresholdLinearLog
-                ? (float)RadialSettings.SeamlessRadialScale(linearRadius)
+                ? RadialSettings.SeamlessRadialScale(linearRadius)
                 : octaveStep;
 
         /// <summary>
@@ -322,9 +251,6 @@ namespace Omni
         private void OnValidate()
         {
 #if UNITY_EDITOR
-            // Edit Modeではシーンを開いた時点でここが呼ばれるため、旧スキーマの変換入口として使います。
-            MigrateClippingPlanesIfNeeded();
-
             if (GetComponent<Camera>() != null)
             {
                 return;

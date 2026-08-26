@@ -4,33 +4,24 @@ using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
-using Unity.Mathematics;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// Scene View高精度相対座標と比較局所Originの回帰テストです。
-    /// CameraCombinationVerificationで遠方カメラを同時に扱う際の、グローバルOrigin汚染を防ぎます。
+    /// Scene ViewのLogicalPivot相対座標とcamera-relativeカリングの回帰テストです。
     /// </summary>
     public sealed class SceneViewLogicalRenderContextTests
     {
         private GameObject m_Target;
-        private GameObject m_FocusObject;
         private GameObject m_CameraObject;
 
         [TearDown]
         public void TearDown()
         {
-            ComparisonLocalOriginRegistry.DeactivateAll();
             if (m_Target != null)
             {
                 Object.DestroyImmediate(m_Target);
-            }
-
-            if (m_FocusObject != null)
-            {
-                Object.DestroyImmediate(m_FocusObject);
             }
 
             if (m_CameraObject != null)
@@ -41,24 +32,24 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void LogicalTransform_UsesExactPivotDifferenceForHiLo()
+        public void LogicalTransform_UsesLogicalPivotDifferenceForHiLo()
         {
             m_Target = new GameObject("Logical Render Target");
             LogicalTransform transform = m_Target.AddComponent<LogicalTransform>();
-            Assert.That(transform.SetWorldLogicalExact(
-                CreatePosition(1_000_000_000_000.25, 2.0, -4.0),
+            Assert.That(transform.SetWorldLogical(
+                CreatePosition("1000000000000.25","2","-4"),
                 LogicalQuaternion.Identity,
                 LogicalVector3.One), Is.True);
 
-            LogicalPosition3 pivot = CreatePosition(1_000_000_000_000.0, 0.0, 0.0);
+            LogicalPosition3 pivot = CreatePosition("1000000000000","0","0");
             var context = new SceneViewLogicalRenderContext(pivot, Vector3.zero, false);
 
             Assert.That(context.TryGetObjectRelativeHiLo(
                 m_Target.transform, out Vector3 hi, out Vector3 lo, out bool guaranteed), Is.True);
             Assert.That(guaranteed, Is.True);
-            Assert.That((double)hi.x + lo.x, Is.EqualTo(0.25).Within(1e-6));
-            Assert.That((double)hi.y + lo.y, Is.EqualTo(2.0).Within(1e-6));
-            Assert.That((double)hi.z + lo.z, Is.EqualTo(-4.0).Within(1e-6));
+            Assert.That(hi.x+lo.x,Is.EqualTo(0.25f).Within(1e-6f));
+            Assert.That(hi.y+lo.y,Is.EqualTo(2.0f).Within(1e-6f));
+            Assert.That(hi.z+lo.z,Is.EqualTo(-4.0f).Within(1e-6f));
         }
 
         [Test]
@@ -78,36 +69,12 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ComparisonLocalOrigin_LogicalFocusDoesNotMoveGlobalOrigin()
-        {
-            LogicalPosition3 originBefore = LogicalFloatOrigin.Origin;
-            m_FocusObject = new GameObject("Comparison Logical Focus");
-            m_FocusObject.SetActive(false);
-            LogicalTransform logicalTransform = m_FocusObject.AddComponent<LogicalTransform>();
-            LogicalOriginFocus focus = m_FocusObject.AddComponent<LogicalOriginFocus>();
-
-            ComparisonLocalOriginRegistry.Activate(focus);
-            m_FocusObject.SetActive(true);
-            Assert.That(logicalTransform.SetWorldLogicalExact(
-                CreatePosition(5_000_000.0, 0.0, 0.0),
-                LogicalQuaternion.Identity,
-                LogicalVector3.One), Is.True);
-            focus.RebaseNow();
-
-            Assert.That(LogicalFloatOrigin.Origin, Is.EqualTo(originBefore));
-            Assert.That(ComparisonLocalOriginRegistry.TryUpdate(
-                focus, CreatePosition(5_000_000.0, 0.0, 0.0)), Is.True);
-            Assert.That(ComparisonLocalOriginRegistry.TryGet(focus, out LogicalPosition3 localOrigin), Is.True);
-            Assert.That(localOrigin.Value.X.ToDouble(), Is.EqualTo(5_000_000.0).Within(1e-6));
-        }
-
-        [Test]
         public void LogicalSceneViewCulling_IsRestoredAfterCameraRendering()
         {
             Camera camera = CreateTestCamera();
             Matrix4x4 standardCulling = camera.cullingMatrix;
             var context = new SceneViewLogicalRenderContext(
-                CreatePosition(5_000_000.0, 0.0, 0.0), Vector3.zero, false);
+                CreatePosition(5_000_000.0f,0.0f,0.0f),Vector3.zero,false);
 
             InvokeLogicalSceneViewCulling(camera, context);
             Assert.That(MatricesAreApproximatelyEqual(camera.cullingMatrix, standardCulling), Is.False);
@@ -151,11 +118,11 @@ namespace Omni.Editor.Manager.Tests
         public void LogicalLabelVisibility_HidesOutsidePhysicalSafetyLimit()
         {
             Camera camera = CreateTestCamera();
-            double limit = LogicalPhysicalSafety.Limit;
+            float limit = LogicalPhysicalSafety.Limit;
             var visible = new SceneViewLogicalRenderContext(
-                CreatePosition(limit * 0.5, 0.0, 0.0), Vector3.zero, false);
+                CreatePosition(limit*0.5f,0.0f,0.0f),Vector3.zero,false);
             var hidden = new SceneViewLogicalRenderContext(
-                CreatePosition(limit * 2.0, 0.0, 0.0), Vector3.zero, false);
+                CreatePosition(limit*2.0f,0.0f,0.0f),Vector3.zero,false);
 
             Assert.That(
                 RadialGlobalRenderSystem.IsLogicalLabelViewportStable(camera, in visible), Is.True,
@@ -207,11 +174,21 @@ namespace Omni.Editor.Manager.Tests
             return true;
         }
 
-        private static LogicalPosition3 CreatePosition(double x, double y, double z)
+        private static LogicalPosition3 CreatePosition(
+            float x,float y,float z)
         {
-            Assert.That(LogicalScalar.TryFromDouble(x, out LogicalScalar sx), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(y, out LogicalScalar sy), Is.True);
-            Assert.That(LogicalScalar.TryFromDouble(z, out LogicalScalar sz), Is.True);
+            Assert.That(LogicalScalar.TryFromFloat(x,out LogicalScalar sx),Is.True);
+            Assert.That(LogicalScalar.TryFromFloat(y,out LogicalScalar sy),Is.True);
+            Assert.That(LogicalScalar.TryFromFloat(z,out LogicalScalar sz),Is.True);
+            return new LogicalPosition3(new LogicalVector3(sx, sy, sz));
+        }
+
+        private static LogicalPosition3 CreatePosition(
+            string x,string y,string z)
+        {
+            Assert.That(LogicalScalar.TryParse(x,out LogicalScalar sx),Is.True);
+            Assert.That(LogicalScalar.TryParse(y,out LogicalScalar sy),Is.True);
+            Assert.That(LogicalScalar.TryParse(z,out LogicalScalar sz),Is.True);
             return new LogicalPosition3(new LogicalVector3(sx, sy, sz));
         }
     }

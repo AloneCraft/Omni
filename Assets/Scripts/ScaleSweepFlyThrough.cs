@@ -1,4 +1,5 @@
 using Omni;
+using Omni.Core;
 using UnityEngine;
 
 /// <summary>
@@ -20,6 +21,11 @@ using UnityEngine;
 /// の doc 参照）。掃引がその距離を通過する瞬間が、視覚的に「その球のそばを通り過ぎる」
 /// 瞬間になります。
 /// </para>
+/// <para>
+/// 実際の対数補間は <see cref="LogicalScalar.TryLerpLog2"/>（固定小数点、丸め誤差なし）に
+/// 委譲します。<see cref="LogicalScaleSweep"/> は経過時間を <c>[0,1]</c> の位相へ畳むだけで、
+/// スケール値そのものの補間は担いません。
+/// </para>
 /// </remarks>
 [RequireComponent(typeof(RadialCamera))]
 public sealed class ScaleSweepFlyThrough : MonoBehaviour
@@ -27,10 +33,14 @@ public sealed class ScaleSweepFlyThrough : MonoBehaviour
     // Scale.unity の Sphere 列（成長率2、直径 2^-30m 〜 2^24m）の手前・奥それぞれに
     // 少し余裕を持たせた既定値です。2^-31 は最小球（距離 2^-30m）よりわずかに手前、
     // 2^26 は最大球（距離 約2^24.6m）よりわずかに奥になります。
-    [SerializeField] private double startLogicalNear = 1.0 / (1L << 31);
-    [SerializeField] private double endLogicalNear = 1L << 26;
+    // LogicalScalarFieldでraw limbをそのまま保持します。2^-31と2^26はいずれも2進有限小数
+    // なので、10進文字列の初期値も丸めなしで同じLogical値へ復元されます。
+    [SerializeField] private LogicalScalarField startLogicalNear =
+        LogicalScalarField.FromString("0.0000000004656612873077392578125");
+    [SerializeField] private LogicalScalarField endLogicalNear =
+        LogicalScalarField.FromString("67108864");
 
-    [SerializeField] private float durationSeconds = 20f;
+    [SerializeField] private double durationSeconds = 20.0;
 
     // trueなら往復し続けます（手動でリセットしなくても繰り返し確認できます）。
     // falseかつloopがfalseなら、終端で止まります。
@@ -38,17 +48,25 @@ public sealed class ScaleSweepFlyThrough : MonoBehaviour
     [SerializeField] private bool loop;
 
     private RadialCamera m_Driver;
-    private float m_Elapsed;
+    private double m_Elapsed;
+    private LogicalScalar m_StartLogicalNear;
+    private LogicalScalar m_EndLogicalNear;
+    private bool m_HasRange;
 
     private void OnEnable()
     {
         this.m_Driver = this.GetComponent<RadialCamera>();
-        this.m_Elapsed = 0f;
+        this.m_Elapsed = 0.0;
+        this.m_StartLogicalNear = this.startLogicalNear;
+        this.m_EndLogicalNear = this.endLogicalNear;
+        this.m_HasRange =
+            this.m_StartLogicalNear > LogicalScalar.Zero &&
+            this.m_EndLogicalNear > LogicalScalar.Zero;
     }
 
     private void Update()
     {
-        if (this.m_Driver == null)
+        if (this.m_Driver == null || !this.m_HasRange)
         {
             return;
         }
@@ -57,8 +75,13 @@ public sealed class ScaleSweepFlyThrough : MonoBehaviour
         double normalizedTime = LogicalScaleSweep.NormalizeTime(
             this.m_Elapsed, this.durationSeconds, this.loop, this.pingPong);
 
-        if (LogicalScaleSweep.TryEvaluateLogarithmic(
-                this.startLogicalNear, this.endLogicalNear, normalizedTime, out double nearClip))
+        if (!LogicalScalar.TryFromFloat((float)normalizedTime, out LogicalScalar t))
+        {
+            return;
+        }
+
+        if (LogicalScalar.TryLerpLog2(
+                this.m_StartLogicalNear, this.m_EndLogicalNear, t, out LogicalScalar nearClip))
         {
             this.m_Driver.nearClip = nearClip;
         }

@@ -24,15 +24,6 @@ namespace Omni.Editor.Manager
     /// <see cref="RadialSceneMaterialState"/>（前段で作った、シーン実データから毎回状態を
     /// 数え直す仕組み）をそのまま再利用します。ここで新たに持つ状態はありません。
     /// </para>
-    /// <para>
-    /// <b>LogicalTransform / Float Origin 系はここでは扱いません。</b>
-    /// <see cref="LogicalTransform"/> と Float Origin リベース
-    /// （<see cref="LogicalFloatOriginRebaseSystem"/>）はどちらも実在し、稼働中です。
-    /// リベース発生時の <see cref="RadialGlobalRenderSystem.NotifyOriginShift"/> 通知は
-    /// <see cref="LogicalFloatOriginRebaseSystem"/> 自身が直接呼ぶため、Radial/Unity どちらの
-    /// レンダリングを選んでいても自動的に処理されます。この切替クラスの操作タイミングとは
-    /// 独立した経路のため、ここでの統合は不要です。
-    /// </para>
     /// </summary>
     public static class RadialRenderingSwitch
     {

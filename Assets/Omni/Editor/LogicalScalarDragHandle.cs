@@ -22,7 +22,8 @@ namespace Omni.Editor
     internal static class LogicalScalarDragHandle
     {
         private static int s_ControlId;
-        private static double s_AccumulatedValue;
+        private static LogicalScalar s_DragStart;
+        private static float s_AccumulatedDelta;
 
         /// <summary>
         /// <paramref name="fieldRect"/>左端から<paramref name="labelWidth"/>分をドラッグ判定領域として
@@ -58,7 +59,8 @@ namespace Omni.Editor
 
                     GUIUtility.hotControl = controlId;
                     s_ControlId = controlId;
-                    s_AccumulatedValue = current.ToDouble();
+                    s_DragStart = current;
+                    s_AccumulatedDelta = 0f;
                     Event.current.Use();
                     return false;
 
@@ -68,15 +70,16 @@ namespace Omni.Editor
                         return false;
                     }
 
-                    double sensitivity = CalculateFloatDragSensitivity(s_AccumulatedValue);
+                    float sensitivity = CalculateFloatDragSensitivity(s_DragStart);
                     float acceleration = Acceleration(Event.current.shift, Event.current.alt);
-                    s_AccumulatedValue += HandleUtility.niceMouseDelta * sensitivity * acceleration;
+                    s_AccumulatedDelta += HandleUtility.niceMouseDelta * sensitivity * acceleration;
                     Event.current.Use();
 
-                    if (!LogicalScalar.TryFromDouble(s_AccumulatedValue, out LogicalScalar candidate))
+                    if (!float.IsFinite(s_AccumulatedDelta) ||
+                        !LogicalScalar.TryFromFloat(s_AccumulatedDelta, out LogicalScalar logicalDelta) ||
+                        !LogicalScalar.TryAdd(s_DragStart, logicalDelta, out LogicalScalar candidate))
                     {
-                        // 変換失敗（表現範囲外）時は直前値を保持する。s_AccumulatedValue自体は
-                        // 更新済みなので、範囲内へ戻る方向へドラッグすれば復帰できる。
+                        // 入力用floatが範囲外になったときは、直前のLogical値を保持する。
                         return false;
                     }
 
@@ -113,15 +116,16 @@ namespace Omni.Editor
 
         // UnityEngine.NumericFieldDraggerUtility(internal)をIL逆アセンブルで復元した式です
         // （Unity 6000.5.6f1実測）。標準Transformのドラッグ感度と体感を揃えるための近似式であり、
-        // ドラッグ自体がdouble精度の粗い調整用途のため、この程度の精度で十分です。
-        private static double CalculateFloatDragSensitivity(double value)
+        // ドラッグ入力はfloat境界で蓄積し、実際の位置更新はLogical加算で行います。
+        private static float CalculateFloatDragSensitivity(in LogicalScalar value)
         {
-            if (double.IsInfinity(value) || double.IsNaN(value))
+            float displayMagnitude = 1f;
+            if (value.TryToFloat(out float display))
             {
-                return 0.0;
+                displayMagnitude = Mathf.Abs(display);
             }
 
-            return Math.Max(1.0, Math.Sqrt(Math.Abs(value))) * 0.03;
+            return Mathf.Max(1f, Mathf.Sqrt(displayMagnitude)) * 0.03f;
         }
 
         private static float Acceleration(bool shiftPressed, bool altPressed) =>

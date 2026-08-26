@@ -29,9 +29,14 @@ namespace Omni.Core
         /// <summary>
         /// 任意精度の10進文字列からフィールドを構築します。変換に失敗した場合はゼロになります。
         /// </summary>
-        public static LogicalScalarField FromExactString(string text)
+        public static LogicalScalarField FromString(string text)
         {
-            return LogicalScalar.TryParseExact(text, out LogicalScalar value) ? (LogicalScalarField)value : default;
+            if (!LogicalScalar.TryParse(text, out LogicalScalar value))
+            {
+                return default;
+            }
+
+            return value;
         }
 
         /// <inheritdoc/>

@@ -59,9 +59,9 @@ namespace Omni.Editor.Manager.Tests
             Camera camera = m_CameraObject.AddComponent<Camera>();
 
             {
-                //論理ピボットがfloatの表現範囲を超えていても、例外や無効な行列を作らず
-                //全表示(fail-open)へ倒すことのテスト。
-                Assert.That(LogicalScalar.TryFromDouble(1.0e40, out LogicalScalar hugeX), Is.True);
+                //論理ピボットがfloatの表現範囲を超えていても、絶対値をfloatへ戻さず
+                //camera-relativeな広域錐台を保つことのテスト。
+                Assert.That(LogicalScalar.TryParse("1e40", out LogicalScalar hugeX), Is.True);
                 var hugePosition = new LogicalPosition3(
                     new LogicalVector3(hugeX, LogicalScalar.Zero, LogicalScalar.Zero));
                 var context = new SceneViewLogicalRenderContext(hugePosition, Vector3.zero, false);
@@ -76,11 +76,11 @@ namespace Omni.Editor.Manager.Tests
                         camera, out Matrix4x4 recorded, out string source),
                     Is.True);
                 Assert.That(
-                    source, Is.EqualTo("Show all (fail-open)"),
-                    "floatの表現範囲を超えた論理ピボットではfail-openへ倒すはずです。");
+                    source, Is.EqualTo("Logical Scene View wide frustum"),
+                    "巨大な論理ピボットでもcamera-relativeな広域錐台を使うはずです。");
                 Assert.That(
                     IsFinite(recorded), Is.True,
-                    "fail-open行列自体が非有限であってはいけません。");
+                    "巨大な論理ピボット用の広域錐台が非有限であってはいけません。");
             }
             {
                 //通常範囲の論理ピボットでは、これまでどおり論理Scene View広域錐台を使うことのテスト

@@ -32,11 +32,11 @@ namespace Omni.Editor.SceneViewLogical
     /// 無限グリッド線と同じ仕組みです。
     /// </para>
     /// <para>
-    /// <b>なぜカメラ相対のdoubleで組むのか。</b>「巨大な物体でも離れていれば形は計算できる」の
-    /// 成立条件がそこだからです。1e29 m の位置をfloatのワールド座標で表すと量子化幅が
+    /// <b>なぜカメラ相対のLogical差分で組むのか。</b>「巨大な物体でも離れていれば形は計算できる」の
+    /// 成立条件がそこだからです。1e29 m の位置をfloatの絶対ワールド座標で表すと量子化幅が
     /// 1e21 m になり、直径 5e11 m の球は全頂点が同一点へ潰れます。LogicalTransform対象は
     /// 論理固定小数点の厳密差（<see cref="LogicalPosition3.TryDifference"/>）と論理基底を
-    /// 使います。通常Transform対象はFloat Originを足した論理位置へ変換し、同じカメラ相対
+    /// 使います。通常Transform対象はUnity Transformの位置をLogical化し、同じカメラ相対
     /// 経路へ載せます。どちらも<see cref="Renderer.bounds"/>は使いません。
     /// </para>
     /// </remarks>
@@ -51,7 +51,7 @@ namespace Omni.Editor.SceneViewLogical
 
         /// <summary>
         /// CPU頂点処理の予算。<c>LogicalLinearReferenceMeshRenderer</c> の同名定数と同じ値・
-        /// 同じ意味です（1フレームで倍精度ワープしてよい頂点数の上限）。
+        /// 同じ意味です（1フレームで論理差分から描画頂点を生成する上限）。
         /// </summary>
         private const int MaxVerticesPerObject = 20000;
 
@@ -59,7 +59,7 @@ namespace Omni.Editor.SceneViewLogical
 
         private static readonly HashSet<GameObject> VertexLimitWarned = new();
 
-        private static readonly List<double3> Mapped = new();
+        private static readonly List<float3> Mapped = new();
         private static readonly List<bool> Valid = new();
         private static readonly List<Vector2> Projected = new();
 
@@ -333,7 +333,7 @@ namespace Omni.Editor.SceneViewLogical
             in RadialSettings curve,
             bool radial,
             Vector3[] localVertices,
-            List<double3> mapped,
+            List<float3> mapped,
             List<bool> valid)
         {
             mapped.Clear();
@@ -353,49 +353,59 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         internal static bool TryFillCameraRelativeVertices(
-            in LogicalRenderPose pose,in LogicalPosition3 cameraPosition,
-            in RadialSettings curve,bool radial,Vector3[] localVertices,
-            List<double3> mapped,List<bool> valid)
+            in LogicalRenderPose pose,
+            in LogicalPosition3 cameraPosition,
+            in RadialSettings curve,
+            bool radial,
+            Vector3[] localVertices,
+            List<float3> mapped,
+            List<bool> valid)
         {
             mapped.Clear();
             valid.Clear();
-            if(localVertices==null||!pose.TryGetRelative(cameraPosition,out double3 center))
+            if (localVertices == null ||
+                !pose.TryGetRelative(cameraPosition, out LogicalVector3 center))
             {
                 return false;
             }
 
-            double3x3 basis=pose.Basis;
-
             for (int i = 0; i < localVertices.Length; i++)
             {
                 Vector3 local = localVertices[i];
-                double3 relative=center+math.mul(
-                    basis,new double3(local.x,local.y,local.z));
-
-                if (!IsFinite(relative))
+                LogicalVector3 relative = LogicalVector3.Zero;
+                bool relativeOk =
+                    LogicalVector3.TryFromFloat3(
+                        new float3(local.x, local.y, local.z),
+                        out LogicalVector3 localLogical) &&
+                    LogicalMatrix3x3.TryMultiplyVector(
+                        pose.Basis,
+                        localLogical,
+                        out LogicalVector3 localOffset) &&
+                    LogicalVector3.TryAdd(center, localOffset, out relative);
+                if (!relativeOk)
                 {
-                    mapped.Add(double3.zero);
+                    mapped.Add(float3.zero);
                     valid.Add(false);
                     continue;
                 }
 
                 if (!radial)
                 {
-                    mapped.Add(relative);
-                    valid.Add(true);
+                    bool displayable = relative.TryToFloat3(out float3 displayRelative);
+                    mapped.Add(displayable ? displayRelative : float3.zero);
+                    valid.Add(displayable);
                     continue;
                 }
 
                 // 自己中心の対数表示ではワープ中心＝Scene Viewカメラなので、カメラ相対の
-                // 値がそのまま TryMap の入力になります。
-                bool mappedOk = curve.TryMap(relative, out double3 warped);
-                mapped.Add(mappedOk ? warped : double3.zero);
+                // Logical差分をそのままカーブへ渡し、写像後だけfloat描画座標にします。
+                bool mappedOk = curve.TryMap(relative, out float3 warped);
+                mapped.Add(mappedOk ? warped : float3.zero);
                 valid.Add(mappedOk);
             }
 
             return true;
         }
-
         private static void ProjectVertices(Camera camera, Rect guiRect)
         {
             Projected.Clear();
@@ -447,15 +457,15 @@ namespace Omni.Editor.SceneViewLogical
                 return false;
             }
 
-            double3 pa = Mapped[a];
-            double3 normal = math.cross(Mapped[b] - pa, Mapped[c] - pa);
-            double towardViewer = math.dot(normal, -pa);
-            if (!double.IsFinite(towardViewer))
+            float3 pa = Mapped[a];
+            float3 normal = math.cross(Mapped[b] - pa, Mapped[c] - pa);
+            float towardViewer = math.dot(normal, -pa);
+            if (!float.IsFinite(towardViewer))
             {
                 return false;
             }
 
-            facing = towardViewer > 0.0;
+            facing = towardViewer > 0f;
             return true;
         }
 
@@ -572,10 +582,5 @@ namespace Omni.Editor.SceneViewLogical
             VertexLimitWarned.Clear();
         }
 
-        private static bool IsFinite(double3 value)
-        {
-            return double.IsFinite(value.x) && double.IsFinite(value.y) &&
-                double.IsFinite(value.z);
-        }
     }
 }

@@ -43,38 +43,53 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// RadialGlobalLit の PBR ライティングが、画面へ出したワープ後座標を使う契約を検査します。
+        /// RadialGlobalLit の PBR ライティングが、Logical有効時に objectMapped-eyeMapped の
+        /// camera-relative mapped座標を使う契約を検査します。
         /// Scene View の Shading プレビューと基準カメラの床表示を一致させるための回帰テストです。
         /// </summary>
         [Test]
-        public void RadialGlobalLit_UsesWarpedPositionForLighting()
+        public void RadialGlobalLit_UsesCameraRelativeMappedPositionForLighting()
         {
             const string shaderPath = "Assets/Omni/Runtime/Sharders/RadialGlobalLit.shader";
             string shader = ReadProjectFile(shaderPath);
 
-            StringAssert.DoesNotContain("positionRealWS", shader,
-                "RadialGlobalLit に実座標専用のライティング経路が残っています。");
+            StringAssert.Contains("if (ScaleSpaceRadialUsesLogicalTransform())", shader,
+                "LogicalなRadial描画へ切り替える分岐がありません。");
+            StringAssert.Contains("ScaleSpaceRadialObjectToCameraRelative(positionOS);", shader,
+                "頂点がobjectMapped-eyeMappedのcamera-relative座標へ変換されていません。");
+            StringAssert.Contains("ScaleSpaceRadialCameraRelativeToHClip(output.positionWS);", shader,
+                "camera-relative座標が回転のみView変換とProjectionを通っていません。");
             StringAssert.Contains("inputData.positionWS = input.positionWS;", shader,
-                "PBR ライティングの位置がワープ後座標へ戻っていません。");
-            StringAssert.Contains("inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);", shader,
-                "視線方向がワープ後座標から計算されていません。");
-            StringAssert.Contains("inputData.shadowCoord = TransformWorldToShadowCoord(input.positionWS);", shader,
-                "影座標がワープ後座標から計算されていません。");
+                "PBR ライティングの位置がcamera-relative mapped座標になっていません。");
+            StringAssert.Contains("inputData.viewDirectionWS = ScaleSpaceRadialUsesLogicalTransform()", shader,
+                "Logical有効時の視線方向分岐がありません。");
+            StringAssert.Contains("? normalize(-input.positionWS)", shader,
+                "Logical有効時の視線方向がcamera-relative原点から計算されていません。");
+            StringAssert.Contains("inputData.shadowCoord = TransformWorldToShadowCoord(input.trueWS);", shader,
+                "非ワープのShadowCaster契約に必要な物理world影座標が失われています。");
         }
 
         [Test]
-        public void RadialVertexHooks_UsesWarpedPositionForLighting()
+        public void RadialVertexHooks_UsesLogicalCameraRelativeWarpContract()
         {
             string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl");
 
-            StringAssert.DoesNotContain("o.positionWS = realWS", text,
-                "共有頂点フックに実座標専用のライティング経路が残っています。");
-            StringAssert.Contains("o.positionWS = drawWS", text,
-                "共有頂点フックの PBR 座標がワープ後座標へ戻っていません。");
+            StringAssert.Contains("if (!ScaleSpaceRadialUsesLogicalTransform())", text,
+                "Logical変換を作れない場合のnative Unity縮退分岐がありません。");
+            StringAssert.Contains("ScaleSpaceRadialObjectMappedRelative(positionOS) -", text,
+                "頂点のmapped相対値が作られていません。");
+            StringAssert.Contains("ScaleSpaceRadialEyeSample().mappedRelative", text,
+                "mapped相対値からeyeのmapped値を引いていません。");
+            StringAssert.Contains("o.positionWS = cameraRelative;", text,
+                "PBR入力のpositionWSがcamera-relative mapped座標になっていません。");
+            StringAssert.Contains("o.positionVS = ScaleSpaceRadialCameraRelativeToView(cameraRelative);", text,
+                "camera-relative座標が回転のみView変換を通っていません。");
+            StringAssert.Contains("o.positionCS = ScaleSpaceRadialCameraRelativeToHClip(cameraRelative);", text,
+                "camera-relative座標がProjectionへ渡されていません。");
             StringAssert.Contains("OMNI_RADIAL_SHADERGRAPH_PATH", text,
                 "ShaderGraph の二重ワープ防止分岐がありません。");
-            StringAssert.Contains("OmniPassThroughWorldToHClip", text,
-                "ShaderGraph のワープ済み positionWS を素通しする経路がありません。");
+            StringAssert.Contains("OmniWarpWorldToHClip", text,
+                "ShaderGraph のcamera-relative mapped positionWSを再投影する共通経路がありません。");
         }
 
         /// <summary>
@@ -165,9 +180,28 @@ namespace Omni.Editor.Manager.Tests
                 "source.IncludeUnwarpedCullingVolume",
                 text,
                 "非ワープ錐台を含むfail-openなObserverカリングを渡していません。");
+
+            int observerMethodStart = text.IndexOf(
+                "private static void UpdateObserverCullingMatrix",
+                StringComparison.Ordinal);
+            int observerMethodEnd = text.IndexOf(
+                "private static void ApplyFailOpenCullingMatrix",
+                observerMethodStart,
+                StringComparison.Ordinal);
+            Assert.GreaterOrEqual(
+                observerMethodStart,
+                0,
+                "UpdateObserverCullingMatrix が見つかりません。");
+            Assert.Greater(
+                observerMethodEnd,
+                observerMethodStart,
+                "UpdateObserverCullingMatrix の終端を特定できません。");
+            string observerMethod = text.Substring(
+                observerMethodStart,
+                observerMethodEnd - observerMethodStart);
             StringAssert.DoesNotContain(
                 "camera.cameraType == CameraType.SceneView",
-                text,
+                observerMethod,
                 "UpdateObserverCullingMatrixにScene View専用の特別扱いが残っています" +
                 "（TryBuildCullingMatrixはdriverの位置に関わらず安全な設計になったため不要）。");
         }
@@ -193,7 +227,7 @@ namespace Omni.Editor.Manager.Tests
                 text,
                 "視錐台を包む球の計算が見つかりません。");
             StringAssert.Contains(
-                "double maxRealDistanceInFrustum = distDriverToSphere + sphereRadius;",
+                "float maxRealDistanceInFrustum = distDriverToSphere + sphereRadius;",
                 text,
                 "三角不等式による安全な上限（球の中心とdriverの距離＋半径）が見つかりません。");
         }

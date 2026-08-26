@@ -190,8 +190,8 @@ namespace Omni.Editor.SceneViewRadial
 
         /// <summary>
         /// Scene Viewが実際に使うRadial中心を解決します。
-        /// 基準カメラ選択時はそのLogical位置を優先し、未装備時はFloat Origin込みの
-        /// Unity位置へフォールバックします。基準カメラ未選択時だけ凍結コンテキストを使います。
+        /// 基準カメラ選択時はそのLogical位置を優先し、未装備時はUnityのfloat位置を
+        /// Logicalへ無損失で取り込みます。基準カメラ未選択時だけ凍結コンテキストを使います。
         /// </summary>
         public static bool TryResolveEffectiveRadialCenter(
             OmniViewState state,
@@ -204,15 +204,15 @@ namespace Omni.Editor.SceneViewRadial
             if(selected!=null)
             {
                 if(selected.TryGetComponent(out LogicalTransform logical)&&
-                    logical.TryGetWorldLogicalExact(
+                    logical.TryGetWorldLogical(
                         out center,out LogicalQuaternion _,out LogicalScalar _))
                 {
                     return true;
                 }
 
                 Vector3 unityPosition=selected.transform.position;
-                return LogicalFloatOrigin.TryUnityToLogical(
-                    new double3(unityPosition.x,unityPosition.y,unityPosition.z),out center);
+                return LogicalPosition3.TryFromFloat3(
+                    new float3(unityPosition.x,unityPosition.y,unityPosition.z),out center);
             }
 
             if(sceneView==null||sceneView.camera==null)
@@ -227,8 +227,8 @@ namespace Omni.Editor.SceneViewRadial
             }
 
             Vector3 fallback=sceneView.camera.transform.position;
-            return LogicalFloatOrigin.TryUnityToLogical(
-                new double3(fallback.x,fallback.y,fallback.z),out center);
+            return LogicalPosition3.TryFromFloat3(
+                new float3(fallback.x,fallback.y,fallback.z),out center);
         }
 
         /// <summary>Scene Viewの実効Radialカーブを基準カメラと同じ設定で返します。</summary>

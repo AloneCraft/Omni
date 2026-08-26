@@ -1,116 +1,182 @@
-// SRP の頂点パイプラインを乗っ取る本体です。<b>ここが唯一の実装</b>で、
-// 手書き .shader 経路（RadialVertexInject.hlsl）と ShaderGraph 経路（RadialWarpNode.hlsl）の
-// 両方がこのファイルを include します。表示・深度・PBR ライティングが同じワープ後座標を
-// 共有することで、基準カメラと Scene View のシェーディングを一致させます。
+// URP の頂点入口を、Logical camera-relative Radial投影へ揃える共有フックです。
 //
-// ── 使い方（include する側の責務）────────────────────────────────
-//   1. パイプラインの Core.hlsl を include した後に include すること。
-//   2. include より前に OMNI_RADIAL_WARP_WORLD(worldPos) を定義しておくこと。
-//      ワープのパラメータをどこから取るかは経路ごとに違うため、そこだけ外に出しています
-//      （手書き経路は plain global、ShaderGraph 経路は Blackboard プロパティ）。
-//   3. ワープしてはいけないパスでは OMNI_RADIAL_HOOKS_DISABLED を定義しておくこと。
-//
-// ── なぜ関数定義がマクロ定義より前なのか ────────────────────────
-// 各ヘルパの中では、まだ下の #define が効いていないので URP 本来の関数が呼ばれます。
-// 順序を逆にすると自己再帰的な展開になり壊れます。
+// Radial対象では絶対float worldを経由しません。positionWS は互換上の名称のまま、
+// 実体は objectMapped-eyeMapped の camera-relative mapped 座標です。
 #ifndef OMNI_RADIAL_VERTEX_HOOKS_INCLUDED
 #define OMNI_RADIAL_VERTEX_HOOKS_INCLUDED
 
-#ifndef OMNI_RADIAL_WARP_WORLD
-    #error "OMNI_RADIAL_WARP_WORLD(worldPos) must be defined before including RadialVertexHooks.hlsl."
-#endif
-
-#ifndef OMNI_RADIAL_WARP_OBJECT
-    #define OMNI_RADIAL_WARP_OBJECT(positionOS) \
-        OMNI_RADIAL_WARP_WORLD(TransformObjectToWorld(positionOS))
+#if !defined(SCALESPACE_RADIAL_INJECT_INCLUDED)
+    #error "RadialVertexHooks.hlsl requires RadialInject.hlsl before inclusion."
 #endif
 
 #if defined(UNIVERSAL_PIPELINE_CORE_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED)
 
-/// オブジェクト空間 → ワープ後クリップ空間。
-/// DepthOnly / DepthNormals 系が TransformObjectToHClip を直接呼ぶため必要です。
-/// これを外すと深度プリパスだけワープされず Z が食い違います。
+// ShadowCasterは非warpのままなので、受け手側専用sidecarが参照する物理world値だけを保持します。
+// 表示・Depth・Pickingの位置としては使いません。
+static float3 _OmniRadialTrueWS;
+static float3 _OmniRadialSampleDirection;
+static float _OmniRadialSampleTangentialLog2;
+static float _OmniRadialSampleRadialLog2;
+static float _OmniRadialHasSample;
+
+void OmniStoreRadialSample(RadialMapSample sample)
+{
+    _OmniRadialSampleDirection = sample.direction;
+    _OmniRadialSampleTangentialLog2 = sample.log2TangentialScale;
+    _OmniRadialSampleRadialLog2 = sample.log2RadialScale;
+    _OmniRadialHasSample = 1.0f;
+}
+
+RadialMapSample OmniLoadRadialSample()
+{
+    RadialMapSample sample;
+    sample.mappedRelative = float3(0.0f, 0.0f, 0.0f);
+    sample.direction = _OmniRadialSampleDirection;
+    sample.log2Distance = 0.0f;
+    sample.log2TangentialScale = _OmniRadialSampleTangentialLog2;
+    sample.log2RadialScale = _OmniRadialSampleRadialLog2;
+    return sample;
+}
+
+// Object -> camera-relative mapped -> projection。
+// UseRadialTransform=0 は絶対floatを誤解釈せず、native Unity非warpへ確実に縮退します。
 float4 OmniWarpObjectToHClip(float3 positionOS)
 {
-    return TransformWorldToHClip(OMNI_RADIAL_WARP_OBJECT(positionOS));
+    if (!ScaleSpaceRadialUsesLogicalTransform())
+    {
+        return TransformObjectToHClip(positionOS);
+    }
+
+    return ScaleSpaceRadialCameraRelativeToHClip(
+        ScaleSpaceRadialObjectToCameraRelative(positionOS));
 }
 
-/// ワールド空間 → ワープ後クリップ空間。
-float4 OmniWarpWorldToHClip(float3 positionWS)
-{
-    return TransformWorldToHClip(OMNI_RADIAL_WARP_WORLD(positionWS));
-}
-
-/// 直近の OmniGetVertexPositionInputs 呼び出しにおける、ワープ前の実（論理）座標です。
-/// <para>
-/// HLSL の <c>static</c> グローバルは呼び出し単位（1頂点シェーダー呼び出し）に閉じた
-/// 記憶域であり、他の頂点呼び出しと共有されません。ここへ退避しておくことで、
-/// 同じ頂点シェーダー本体の後段（例: 影座標の計算）が、ワープをやり直すことも
-/// 逆写像で復元することもなく、実座標をそのまま参照できます。
-/// </para>
-/// <para>
-/// 逆写像で復元しない理由: 対数圧縮の逆関数は指数関数なので、fp32の丸め誤差が
-/// 増幅されます（<c>RadialWarp.hlsl</c> の camPosLo に関する注記参照）。実座標を
-/// 計算の副産物としてそのまま運ぶ方が、数値的に唯一健全な選択です。
-/// </para>
-/// <para>
-/// 参照側は <c>Assets/Omni/Runtime/Sharders/RadialShadowSpace.hlsl</c>
-/// （<c>OmniGetShadowCoordTrue</c>）です。影の座標だけをこの実座標から計算することで、
-/// ShadowCaster パス（実座標で焼く）と受け手側の空間を一致させます——対数ワープが
-/// カメラ相対の非剛体変換であるため、ワープ後座標のまま影座標を計算すると、
-/// カメラが動く（＝プレイヤーが歩く）たびにズレ量が変わり、地面の影が滑って見える
-/// 不具合になります。
-/// </para>
-static float3 _OmniRadialTrueWS;
-
-/// URP の GetVertexPositionInputs の置き換え先です。
-///
-/// positionWS / positionVS / positionCS をすべて同じワープ後座標から作るのが要点です。
-/// URP の PBR ライティング、追加ライト、Forward+、反射プローブが表示位置と同じ空間で
-/// 評価されるため、基準カメラの床や球体も Scene View と一致します。
-/// viewDirectionWS は下流で positionWS から計算されるので、ここで座標系を分離しません。
-/// （影座標だけは例外的に実座標を使います。上の _OmniRadialTrueWS 参照。）
 VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
 {
+    _OmniRadialTrueWS = TransformObjectToWorld(positionOS);
+    _OmniRadialHasSample = 0.0f;
+
+    if (!ScaleSpaceRadialUsesLogicalTransform())
+    {
+        return GetVertexPositionInputs(positionOS);
+    }
+
+    RadialMapSample sample = ScaleSpaceRadialObjectSample(positionOS);
+    OmniStoreRadialSample(sample);
+
+    float3 cameraRelative =
+        ScaleSpaceRadialObjectMappedRelative(positionOS) -
+        ScaleSpaceRadialEyeSample().mappedRelative;
+
     VertexPositionInputs o;
-
-    float3 realWS = TransformObjectToWorld(positionOS);
-    float3 drawWS = OMNI_RADIAL_WARP_OBJECT(positionOS);
-
-    _OmniRadialTrueWS = realWS;
-
-    o.positionWS = drawWS;                        // ライティング用（ワープ後座標）
-    o.positionVS = TransformWorldToView(drawWS);  // フォグ等の奥行き（ワープ後）
-    o.positionCS = TransformWorldToHClip(drawWS); // ラスタライズ・深度（ワープ後）
+    o.positionWS = cameraRelative;
+    o.positionVS = ScaleSpaceRadialCameraRelativeToView(cameraRelative);
+    o.positionCS = ScaleSpaceRadialCameraRelativeToHClip(cameraRelative);
 
     float4 ndc = o.positionCS * 0.5f;
-    o.positionNDC.xy = float2(ndc.x, ndc.y * _ProjectionParams.x) + ndc.w;
+    o.positionNDC.xy =
+        float2(ndc.x, ndc.y * _ProjectionParams.x) + ndc.w;
     o.positionNDC.zw = o.positionCS.zw;
-
     return o;
 }
 
-// ── リダイレクト本体 ────────────────────────────────────────────────
-// これ以降にテキストとして現れる呼び出しが、上のヘルパへ差し替わります。
-//
-// ShaderGraph 経路ではこの後に Varyings.hlsl が読まれます。BuildVaryings は
-//   VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);
-//   float3 positionWS = vertexInput.positionWS;          // ← ワープ後座標
-//   output.positionCS = TransformWorldToHClip(positionWS); // ← 追加ワープしない
-// という形なので、positionWS は既に表示座標です。TransformWorldToHClip は
-// ShaderGraph 経路だけ素通しにして二重ワープを防ぎます。
-// 上流がこの経路を変えるとワープが 0 回または 2 回になるため、
-// UpstreamContractTests が両方の呼び出しの存在を主張しています。
-float4 OmniPassThroughWorldToHClip(float3 positionWS)
+VertexNormalInputs OmniGetVertexNormalInputs(float3 normalOS)
 {
-    return TransformWorldToHClip(positionWS);
+    if (!ScaleSpaceRadialUsesLogicalTransform())
+    {
+        return GetVertexNormalInputs(normalOS);
+    }
+
+    VertexNormalInputs tbn;
+    RadialMapSample sample = OmniLoadRadialSample();
+    float3 logicalNormal = ScaleSpaceRadialObjectToLogicalNormal(normalOS);
+    tbn.tangentWS = real3(1.0, 0.0, 0.0);
+    tbn.bitangentWS = real3(0.0, 1.0, 0.0);
+    tbn.normalWS = real3(
+        _OmniRadialHasSample > 0.5f &&
+        _RadialGlobal_UseRigidAnchor <= 0.5f
+            ? RadialApplyJacobianInverseTranspose(logicalNormal, sample)
+            : logicalNormal);
+    return tbn;
 }
 
+VertexNormalInputs OmniGetVertexNormalInputs(float3 normalOS, float4 tangentOS)
+{
+    if (!ScaleSpaceRadialUsesLogicalTransform())
+    {
+        return GetVertexNormalInputs(normalOS, tangentOS);
+    }
+
+    VertexNormalInputs tbn;
+    RadialMapSample sample = OmniLoadRadialSample();
+    float3 logicalNormal = ScaleSpaceRadialObjectToLogicalNormal(normalOS);
+    float3 logicalTangent = ScaleSpaceRadialObjectToLogicalDirection(tangentOS.xyz);
+    bool applyJacobian =
+        _OmniRadialHasSample > 0.5f &&
+        _RadialGlobal_UseRigidAnchor <= 0.5f;
+    float3 normalMapped = applyJacobian
+        ? RadialApplyJacobianInverseTranspose(logicalNormal, sample)
+        : logicalNormal;
+    float3 tangentMapped = applyJacobian
+        ? RadialApplyJacobianForward(logicalTangent, sample)
+        : logicalTangent;
+    float tangentLengthSquared = dot(tangentMapped, tangentMapped);
+    tangentMapped = tangentLengthSquared > 0.0f
+        ? tangentMapped * rsqrt(tangentLengthSquared)
+        : logicalTangent;
+
+    real sign = real(tangentOS.w) * GetOddNegativeScale();
+    tbn.normalWS = real3(normalMapped);
+    tbn.tangentWS = real3(tangentMapped);
+    tbn.bitangentWS =
+        real3(cross(normalMapped, tangentMapped)) * sign;
+    return tbn;
+}
+
+// ShaderGraphのBuildVaryingsがGetVertexPositionInputs後のpositionWSを再投影するための入口です。
+// Use=0ではnative world値をそのまま元のTransformWorldToHClipへ戻し、相対値として誤解釈しません。
+float4 OmniWarpWorldToHClip(float3 positionWS)
+{
+    return ScaleSpaceRadialUsesLogicalTransform()
+        ? ScaleSpaceRadialCameraRelativeToHClip(positionWS)
+        : TransformWorldToHClip(positionWS);
+}
+
+// positionWS はcamera-relative mapped値なので、view方向も絶対camera位置ではなく原点から求めます。
+float3 OmniGetCameraRelativeViewDir(float3 cameraRelative)
+{
+    float lengthSquared = dot(cameraRelative, cameraRelative);
+    return lengthSquared > 0.0f
+        ? -cameraRelative * rsqrt(lengthSquared)
+        : float3(0.0f, 0.0f, 1.0f);
+}
+
+float3 OmniGetRadialAwareNormalizeViewDir(float3 positionWS)
+{
+    return ScaleSpaceRadialUsesLogicalTransform()
+        ? OmniGetCameraRelativeViewDir(positionWS)
+        : GetWorldSpaceNormalizeViewDir(positionWS);
+}
+
+float3 OmniGetRadialAwareViewDir(float3 positionWS)
+{
+    return ScaleSpaceRadialUsesLogicalTransform()
+        ? -positionWS
+        : GetWorldSpaceViewDir(positionWS);
+}
+
+// 定義より後に読まれるURP passだけを差し替える。generic world->clip の再warpはしない。
 #define GetVertexPositionInputs(positionOS) OmniGetVertexPositionInputs(positionOS)
-#define TransformObjectToHClip(positionOS)  OmniWarpObjectToHClip(positionOS)
+// Unity の ShaderLab preprocessor は可変長マクロをサポートしない。
+// 関数名だけを置換すれば、1引数/2引数の overload は呼び出し時にそのまま解決される。
+#define GetVertexNormalInputs OmniGetVertexNormalInputs
+#define TransformObjectToHClip(positionOS) OmniWarpObjectToHClip(positionOS)
+#define GetWorldSpaceNormalizeViewDir(positionWS) OmniGetRadialAwareNormalizeViewDir(positionWS)
+#define GetWorldSpaceViewDir(positionWS) OmniGetRadialAwareViewDir(positionWS)
+
+// ShaderGraphはGetVertexPositionInputsの返すpositionWSを直後に再投影する。
+// その値はすでにcamera-relative mappedなので、Unityのtranslation付きVPを通さず共通helperへ渡す。
 #if defined(OMNI_RADIAL_SHADERGRAPH_PATH)
-    #define TransformWorldToHClip(positionWS) OmniPassThroughWorldToHClip(positionWS)
-#else
     #define TransformWorldToHClip(positionWS) OmniWarpWorldToHClip(positionWS)
 #endif
 

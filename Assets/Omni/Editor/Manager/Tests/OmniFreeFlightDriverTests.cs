@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Omni.Core;
 using Omni.Editor.SceneViewNavigation;
 using Unity.Mathematics;
 using UnityEngine;
@@ -6,64 +7,73 @@ using UnityEngine;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// <see cref="OmniFreeFlightDriver"/>の、<see cref="SceneView"/>非依存な純粋部分の回帰テストです。
+    /// <see cref="OmniFreeFlightDriver"/>の、SceneView非依存なLogical並進計算の回帰テストです。
     /// </summary>
     public sealed class OmniFreeFlightDriverTests
     {
         [Test]
         public void ComputeFlightTranslation()
         {
+            LogicalScalar speed = Parse("10");
             {
-                //入力ベクトルが零のとき移動量も零になることのテスト
-                double3 result = OmniFreeFlightDriver.ComputeFlightTranslation(
-                    Vector3.zero, Quaternion.identity, 10.0, 0.016);
+                LogicalVector3 result = OmniFreeFlightDriver.ComputeFlightTranslation(
+                    Vector3.zero, Quaternion.identity, speed, 0.016);
 
-                Assert.That(result, Is.EqualTo(double3.zero));
+                Assert.That(result, Is.EqualTo(LogicalVector3.Zero));
             }
             {
-                //速度とdtに比例した移動量になることのテスト（回転なし、前方(+Z)入力）
-                double3 result = OmniFreeFlightDriver.ComputeFlightTranslation(
-                    Vector3.forward, Quaternion.identity, 10.0, 0.5);
+                LogicalVector3 result = OmniFreeFlightDriver.ComputeFlightTranslation(
+                    Vector3.forward, Quaternion.identity, speed, 0.5);
 
-                Assert.That(result.x, Is.EqualTo(0.0).Within(1e-9));
-                Assert.That(result.y, Is.EqualTo(0.0).Within(1e-9));
-                Assert.That(result.z, Is.EqualTo(5.0).Within(1e-9));
+                AssertVector(result, 0f, 0f, 5f);
             }
             {
-                //現在の向き(rotation)ぶんだけワールド方向が回ることのテスト
-                double3 result = OmniFreeFlightDriver.ComputeFlightTranslation(
-                    Vector3.forward, Quaternion.Euler(0f, 90f, 0f), 10.0, 1.0);
+                LogicalVector3 result = OmniFreeFlightDriver.ComputeFlightTranslation(
+                    Vector3.forward, Quaternion.Euler(0f, 90f, 0f), speed, 1.0);
 
-                Assert.That(result.x, Is.EqualTo(10.0).Within(1e-6));
-                Assert.That(result.z, Is.EqualTo(0.0).Within(1e-6));
+                AssertVector(result, 10f, 0f, 0f);
             }
             {
-                //斜め入力は正規化されるため、直進より速くならないことのテスト
-                double3 result = OmniFreeFlightDriver.ComputeFlightTranslation(
-                    new Vector3(1f, 0f, 1f), Quaternion.identity, 10.0, 1.0);
+                LogicalVector3 result = OmniFreeFlightDriver.ComputeFlightTranslation(
+                    new Vector3(1f, 0f, 1f), Quaternion.identity, speed, 1.0);
 
-                Assert.That(math.length(result), Is.EqualTo(10.0).Within(1e-6));
+                Assert.That(LogicalVector3.TryLength(result, out LogicalScalar length), Is.True);
+                Assert.That(length.TryToFloat(out float displayLength), Is.True);
+                Assert.That(displayLength, Is.EqualTo(10f).Within(1e-4f));
             }
             {
-                //速度が非有限または0以下では移動量が零になることのテスト
-                double3 resultNaN = OmniFreeFlightDriver.ComputeFlightTranslation(
-                    Vector3.forward, Quaternion.identity, double.NaN, 1.0);
-                double3 resultZero = OmniFreeFlightDriver.ComputeFlightTranslation(
-                    Vector3.forward, Quaternion.identity, 0.0, 1.0);
+                LogicalVector3 resultZero = OmniFreeFlightDriver.ComputeFlightTranslation(
+                    Vector3.forward, Quaternion.identity, LogicalScalar.Zero, 1.0);
 
-                Assert.That(resultNaN, Is.EqualTo(double3.zero));
-                Assert.That(resultZero, Is.EqualTo(double3.zero));
+                Assert.That(resultZero, Is.EqualTo(LogicalVector3.Zero));
             }
             {
-                //経過秒が非有限または0以下では移動量が零になることのテスト
-                double3 resultNaN = OmniFreeFlightDriver.ComputeFlightTranslation(
-                    Vector3.forward, Quaternion.identity, 10.0, double.NaN);
-                double3 resultZero = OmniFreeFlightDriver.ComputeFlightTranslation(
-                    Vector3.forward, Quaternion.identity, 10.0, 0.0);
+                LogicalVector3 resultNaN = OmniFreeFlightDriver.ComputeFlightTranslation(
+                    Vector3.forward, Quaternion.identity, speed, double.NaN);
+                LogicalVector3 resultZero = OmniFreeFlightDriver.ComputeFlightTranslation(
+                    Vector3.forward, Quaternion.identity, speed, 0.0);
 
-                Assert.That(resultNaN, Is.EqualTo(double3.zero));
-                Assert.That(resultZero, Is.EqualTo(double3.zero));
+                Assert.That(resultNaN, Is.EqualTo(LogicalVector3.Zero));
+                Assert.That(resultZero, Is.EqualTo(LogicalVector3.Zero));
             }
+        }
+
+        private static LogicalScalar Parse(string value)
+        {
+            Assert.That(LogicalScalar.TryParse(value, out LogicalScalar result), Is.True);
+            return result;
+        }
+
+        private static void AssertVector(
+            in LogicalVector3 value,
+            float expectedX,
+            float expectedY,
+            float expectedZ)
+        {
+            Assert.That(value.TryToFloat3(out float3 display), Is.True);
+            Assert.That(display.x, Is.EqualTo(expectedX).Within(1e-4f));
+            Assert.That(display.y, Is.EqualTo(expectedY).Within(1e-4f));
+            Assert.That(display.z, Is.EqualTo(expectedZ).Within(1e-4f));
         }
     }
 }

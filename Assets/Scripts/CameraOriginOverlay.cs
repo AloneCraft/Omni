@@ -13,13 +13,12 @@ public class CameraOriginOverlay:MonoBehaviour{
 
     private void OnGUI(){
         string text=this.name+
-            "\nunity: "+this.transform.position.ToString("F2")+
-            "\norigin: "+LogicalFloatOrigin.Origin;
+            "\nunity: "+this.transform.position.ToString("F2");
 
         if(this.logicalTransform!=null&&
-            this.logicalTransform.TryGetWorldLogicalExactTrs(
+            this.logicalTransform.TryGetWorldLogicalTrs(
                 out LogicalPosition3 world,out LogicalQuaternion _,out LogicalVector3 _)){
-            text+="\nlogical: "+world.ToExactString();
+            text+="\nlogical: "+world.ToString();
         }
 
         Rect labelRect;

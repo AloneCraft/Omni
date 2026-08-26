@@ -30,9 +30,7 @@ namespace Omni.Editor.Overlay
     /// 切り替えるUIだけを持ちます。
     /// </para>
     /// <para>
-    /// Float Origin と System B（CPU精度パス）は、このプロジェクトに移植されていない
-    /// ランタイム機構（ScaleFloatOrigin, ScaleCamera, ScaleTransform等）に依存するため
-    /// 省いています。
+    /// 座標編集とナビゲーションはLogical座標を正本とし、Unityの単精度値は描画・GUI境界でのみ使います。
     /// </para>
     /// </summary>
     [UnityEditor.Overlays.OverlayAttribute(
@@ -169,7 +167,6 @@ namespace Omni.Editor.Overlay
             root.style.marginBottom = 4.0f;
 
             var unityLabel = new SelectableLabel { name = "omni-coordinate-unity" };
-            var originLabel = new SelectableLabel { name = "omni-coordinate-origin" };
             var precisionLabel = new SelectableLabel { name = PrecisionWarningLabelName };
             precisionLabel.style.whiteSpace = WhiteSpace.Normal;
             precisionLabel.style.color = new Color(1.0f, 0.72f, 0.25f);
@@ -177,14 +174,15 @@ namespace Omni.Editor.Overlay
             var navigationLabel = new SelectableLabel { name = NavigationStatusLabelName };
             navigationLabel.style.whiteSpace = WhiteSpace.Normal;
 
-            var positionX = new DoubleField("X") { name = LogicalCoordinateXFieldName };
-            var positionY = new DoubleField("Y") { name = LogicalCoordinateYFieldName };
-            var positionZ = new DoubleField("Z") { name = LogicalCoordinateZFieldName };
-            DoubleField[] positionFields = { positionX, positionY, positionZ };
+            // Logical座標はfloat/doubleへ狭小化せず、全精度の10進文字列で編集します。
+            var positionX = new TextField("X") { name = LogicalCoordinateXFieldName };
+            var positionY = new TextField("Y") { name = LogicalCoordinateYFieldName };
+            var positionZ = new TextField("Z") { name = LogicalCoordinateZFieldName };
+            TextField[] positionFields = { positionX, positionY, positionZ };
             string positionTooltip = OmniL10n.Tr(
                 "The logical position of the Scene View camera.\n" +
                 "Enter a value and press Enter to move the camera to that position.");
-            foreach (DoubleField field in positionFields)
+            foreach (TextField field in positionFields)
             {
                 field.isDelayed = true;
                 field.tooltip = positionTooltip;
@@ -224,7 +222,6 @@ namespace Omni.Editor.Overlay
             logicalGroup.Add(rotationRow);
 
             root.Add(unityLabel);
-            root.Add(originLabel);
             root.Add(precisionLabel);
             root.Add(navigationLabel);
             root.Add(logicalHeaderLabel);
@@ -258,30 +255,18 @@ namespace Omni.Editor.Overlay
                 }
 
                 Vector3 unity = sceneView.camera.transform.position;
-                double3 origin = LogicalFloatOrigin.Origin.ToDouble3();
 
                 // 論理位置は必ず正本（ViewportState.LogicalPivot）から出します。
                 // 以前はここで物理カメラのTransformを読んでいましたが、論理位置が安全域の外へ
                 // 出ると物理ピボットは原点へピン留めされるため、正本が遥か彼方にあっても
                 // 「もっともらしい小さな値」が表示され、利用者が迷子になったことに気付けませんでした
                 // （実機で論理2.3e29mに対し物理(1067,334,-586)が表示されていた）。
-                double3 logical;
-                if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                        sceneView, out LogicalPosition3 logicalCamera))
+                LogicalPosition3 logical = LogicalPosition3.Zero;
+                if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                        sceneView, out logical))
                 {
-                    logical = new double3(
-                        logicalCamera.Value.X.ToDouble(),
-                        logicalCamera.Value.Y.ToDouble(),
-                        logicalCamera.Value.Z.ToDouble());
-                }
-                else if (LogicalFloatOrigin.TryUnityToLogical(
-                        new double3(unity.x, unity.y, unity.z), out LogicalPosition3 fallback))
-                {
-                    logical = fallback.ToDouble3();
-                }
-                else
-                {
-                    logical = double3.zero;
+                    LogicalPosition3.TryFromFloat3(
+                        new float3(unity.x, unity.y, unity.z), out logical);
                 }
 
                 // 安全域外でピン留めされている間、Unity座標は原点近傍の値になり、
@@ -293,15 +278,14 @@ namespace Omni.Editor.Overlay
                     ? OmniL10n.Tr("  ⚠ Pinned (actual position is tracked via Logical)")
                     : string.Empty;
                 unityLabel.text = $"Unity: ({unity.x:F2}, {unity.y:F2}, {unity.z:F2}){pinnedNote}";
-                originLabel.text = $"Origin: ({origin.x:F2}, {origin.y:F2}, {origin.z:F2})";
                 precisionLabel.text = BuildPrecisionWarning(sceneView);
                 navigationLabel.text = BuildNavigationStatus(sceneView);
 
                 if (focusedFields.Count == 0)
                 {
-                    positionX.SetValueWithoutNotify(logical.x);
-                    positionY.SetValueWithoutNotify(logical.y);
-                    positionZ.SetValueWithoutNotify(logical.z);
+                    positionX.SetValueWithoutNotify(logical.Value.X.ToString());
+                    positionY.SetValueWithoutNotify(logical.Value.Y.ToString());
+                    positionZ.SetValueWithoutNotify(logical.Value.Z.ToString());
 
                     Vector3 euler = sceneView.rotation.eulerAngles;
                     rotationX.SetValueWithoutNotify(euler.x);
@@ -316,19 +300,19 @@ namespace Omni.Editor.Overlay
             // 古い座標でフィールドを上書きしてしまい、入力した値が古い値へ戻って見えます
             // （実機で確認済みの不具合）。EditorApplication.delayCallで次のエディタ更新まで
             // 待ってから読み直します。
-            EventCallback<ChangeEvent<double>> onPositionChanged = _ =>
+            EventCallback<ChangeEvent<string>> onPositionChanged = _ =>
             {
-                var target = new double3(positionX.value, positionY.value, positionZ.value);
-                bool moved = SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                    sceneView, target, sceneView.rotation);
+                LogicalPosition3 target = LogicalPosition3.Zero;
+                bool moved = TryCreateLogicalPosition(
+                        positionX.value, positionY.value, positionZ.value, out target) &&
+                    SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        sceneView, target, sceneView.rotation);
                 if (!moved)
                 {
                     precisionLabel.text = OmniL10n.Tr(
-                        "⚠ Could not move the position (the value is non-finite, or outside the " +
-                        "representable range of logical coordinates).");
+                        "⚠ Could not move the position (enter a finite Logical decimal or scientific value).");
                     Debug.LogWarning(OmniL10n.Tr(
-                        "[Omni] TryMoveLogicalCamera failed. target=({0:G6}, {1:G6}, {2:G6})",
-                        target.x, target.y, target.z));
+                        "[Omni] TryMoveLogicalCamera failed. target={0}", target));
                 }
 
                 EditorApplication.delayCall += Refresh;
@@ -344,12 +328,8 @@ namespace Omni.Editor.Overlay
                 if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                         sceneView, out LogicalPosition3 currentPosition))
                 {
-                    var currentLogical = new double3(
-                        currentPosition.Value.X.ToDouble(),
-                        currentPosition.Value.Y.ToDouble(),
-                        currentPosition.Value.Z.ToDouble());
                     moved = SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                        sceneView, currentLogical, Quaternion.Euler(euler));
+                        sceneView, currentPosition, Quaternion.Euler(euler));
                 }
 
                 if (!moved)
@@ -372,6 +352,31 @@ namespace Omni.Editor.Overlay
             root.RegisterCallback<DetachFromPanelEvent>(_ => tick.Pause());
             root.RegisterCallback<AttachToPanelEvent>(_ => tick.Resume());
             return root;
+        }
+
+        /// <summary>
+        /// 3つの任意精度10進入力をLogical位置へまとめます。
+        /// Scene View Navigatorの文字列入力はここでのみ解析し、空間演算へdoubleを持ち込みません。
+        /// </summary>
+        private static bool TryCreateLogicalPosition(
+            string xText,
+            string yText,
+            string zText,
+            out LogicalPosition3 position)
+        {
+            position = LogicalPosition3.Zero;
+            if (!LogicalScalar.TryParse(xText, out _) ||
+                !LogicalScalar.TryParse(yText, out _) ||
+                !LogicalScalar.TryParse(zText, out _))
+            {
+                return false;
+            }
+
+            LogicalScalar x = LogicalScalarField.FromString(xText);
+            LogicalScalar y = LogicalScalarField.FromString(yText);
+            LogicalScalar z = LogicalScalarField.FromString(zText);
+            position = new LogicalPosition3(new LogicalVector3(x, y, z));
+            return true;
         }
 
         /// <summary>
@@ -466,40 +471,40 @@ namespace Omni.Editor.Overlay
             }
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
-            double speed;
+            LogicalScalar speed = LogicalScalar.Zero;
             if (state != null)
             {
                 speed = OmniFreeFlightDriver.ResolveFlightSpeed(sceneView, state);
             }
-            else
+            else if (!LogicalScalar.TryFromFloat(10f, out speed))
             {
-                speed = OmniEditorSettings.instance.FlightSpeedBase;
+                return string.Empty;
             }
 
             string speedText = OmniLengthFormat.Format(speed, false) + "/s";
+            if (!LogicalScalar.TryFromFloat(
+                    sceneView.cameraDistance, out LogicalScalar pivotDistance))
+            {
+                return OmniL10n.Tr("Nav: unavailable ｜ flight speed {0}", speedText);
+            }
 
             bool hasFocus = OmniApproachDriver.TryResolveApproachFocus(
-                Selection.activeGameObject, out LogicalPosition3 focus, out double radius);
+                Selection.activeGameObject, out LogicalPosition3 focus, out LogicalScalar radius);
             if (!hasFocus ||
                 !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                     sceneView, out LogicalPosition3 eye) ||
-                !LogicalPosition3.TryDifference(focus, eye, out LogicalVector3 toFocus))
+                !LogicalPosition3.TryDifference(focus, eye, out LogicalVector3 toFocus) ||
+                !LogicalVector3.TryLength(toFocus, out LogicalScalar focusDistance) ||
+                !LogicalScalar.TrySubtract(focusDistance, radius, out LogicalScalar surfaceDistance))
             {
                 return OmniL10n.Tr(
                     "Nav: {0} to pivot ｜ flight speed {1}",
-                    OmniLengthFormat.Format(sceneView.cameraDistance, false), speedText);
+                    OmniLengthFormat.Format(pivotDistance, false), speedText);
             }
 
-            double x = toFocus.X.ToDouble();
-            double y = toFocus.Y.ToDouble();
-            double z = toFocus.Z.ToDouble();
-            double surfaceDistance = Math.Sqrt(x * x + y * y + z * z) - radius;
-            string focusName = "pivot";
-            if (Selection.activeGameObject != null)
-            {
-                focusName = Selection.activeGameObject.name;
-            }
-
+            string focusName = Selection.activeGameObject != null
+                ? Selection.activeGameObject.name
+                : "pivot";
             return OmniL10n.Tr(
                 "Nav: {0} to {1}'s surface ｜ flight speed {2}",
                 OmniLengthFormat.Format(surfaceDistance, false), focusName, speedText);
@@ -525,12 +530,17 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            double3 logical = new double3(
-                logicalCamera.Value.X.ToDouble(),
-                logicalCamera.Value.Y.ToDouble(),
-                logicalCamera.Value.Z.ToDouble());
-            if (!math.all(math.isfinite(logical)) ||
-                math.cmax(math.abs(logical)) <= OmniEditorSpatialBoundary.FloatLimit)
+            if (!LogicalScalar.TryFromFloat(
+                    OmniEditorSpatialBoundary.FloatLimit, out LogicalScalar floatLimit) ||
+                !LogicalScalar.TryNegate(floatLimit, out LogicalScalar negativeFloatLimit))
+            {
+                return;
+            }
+
+            LogicalVector3 logical = logicalCamera.Value;
+            if (logical.X <= floatLimit && logical.X >= negativeFloatLimit &&
+                logical.Y <= floatLimit && logical.Y >= negativeFloatLimit &&
+                logical.Z <= floatLimit && logical.Z >= negativeFloatLimit)
             {
                 return;
             }
@@ -549,7 +559,7 @@ namespace Omni.Editor.Overlay
             if (returnToOrigin)
             {
                 SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                    sceneView, double3.zero, sceneView.rotation);
+                    sceneView, LogicalPosition3.Zero, sceneView.rotation);
             }
         }
 

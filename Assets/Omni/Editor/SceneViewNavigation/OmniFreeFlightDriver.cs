@@ -157,14 +157,7 @@ namespace Omni.Editor.SceneViewNavigation
             viewState.FlightWasFlying = false;
         }
 
-        /// <summary>
-        /// ホイールによる速度段の変更を処理します。イベントを消費します。
-        /// </summary>
-        /// <remarks>
-        /// Unity標準のホイール処理（<c>SceneViewMotion.HandleScrollWheel</c>）は飛行中の
-        /// カメラ速度を変更するだけで、その値は<see cref="OmniNativeFlySuppressor"/>が
-        /// 毎フレーム打ち消しているため、横取りしても既存操作を壊しません。
-        /// </remarks>
+        /// <summary>ホイールによる速度段の変更を処理し、イベントを消費します。</summary>
         private static void UpdateSpeedStep(OmniViewState viewState, Event current)
         {
             current.Use();
@@ -179,7 +172,7 @@ namespace Omni.Editor.SceneViewNavigation
             bool faster = steps > 0;
             bool slower = steps < 0;
             int step = viewState.FlightSpeedStep;
-            for (int i = 0; i < Math.Abs(steps); i++)
+            for (int i = 0; i < Mathf.Abs(steps); i++)
             {
                 step = OmniNavigationMath.AdvanceSpeedStep(
                     step, faster, slower, settings.FlightSpeedStepRatio);
@@ -188,9 +181,7 @@ namespace Omni.Editor.SceneViewNavigation
             viewState.FlightSpeedStep = step;
         }
 
-        /// <summary>
-        /// 1フレーム分の並進を計算し、正本へ適用します。WASD入力が無くても必ず呼びます。
-        /// </summary>
+        /// <summary>1フレーム分の論理並進を計算し、正本へ適用します。</summary>
         private static void ApplyFrameMovement(SceneView sceneView, OmniViewState viewState)
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
@@ -199,89 +190,105 @@ namespace Omni.Editor.SceneViewNavigation
                 now, viewState.FlightLastFrameTime, settings.FlightMaxFrameDeltaSeconds);
             viewState.FlightLastFrameTime = now;
 
-            double3 translation = double3.zero;
+            LogicalVector3 translation = LogicalVector3.Zero;
             if (OmniSceneNavigationInputBridge.TryGetInputVector(out Vector3 localDirectionUnity))
             {
-                double speed = ResolveFlightSpeed(sceneView, viewState);
+                LogicalScalar speed = ResolveFlightSpeed(sceneView, viewState);
                 translation = ComputeFlightTranslation(
                     localDirectionUnity, sceneView.rotation, speed, deltaTime);
             }
 
-            // 移動量が0でも必ず呼びます。ApplyLogicalViewportPhysicalStateを毎フレーム
-            // 走らせることが、この設計の核心（物理ピボットをfloat32の安全域に留め続ける）です。
+            // 0移動でも正本から物理pivotを再構築し、float安全域へ留め続けます。
             SceneViewLogicalViewportController.TryTranslateLogicalCamera(sceneView, translation);
         }
 
         /// <summary>
-        /// 現在の自由飛行速度(m/s)を求めます。選択対象があれば表面までの論理距離から、
-        /// なければ<c>sceneView.cameraDistance</c>から自動的に基準速度を決め
-        /// （<see cref="OmniNavigationMath.ResolveAutoFlightSpeed"/>）、RMB+ホイールの段
-        /// （<see cref="OmniViewState.FlightSpeedStep"/>）でさらに追加調整します。
+        /// 現在の自由飛行速度をLogical速度(m/s)として求めます。
         /// </summary>
-        /// <remarks>
-        /// <see cref="OmniSceneOverlay"/>のNav表示も同じ値を出すため、この関数だけを呼びます
-        /// （speedの計算式を2箇所に重複させないため）。
-        /// </remarks>
-        internal static double ResolveFlightSpeed(SceneView sceneView, OmniViewState viewState)
+        internal static LogicalScalar ResolveFlightSpeed(SceneView sceneView, OmniViewState viewState)
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
-            double referenceDistance = ResolveSpeedReferenceDistance(sceneView);
-            double baseSpeed = OmniNavigationMath.ResolveAutoFlightSpeed(
-                referenceDistance, settings.FlightAutoSpeedSeconds, settings.FlightSpeedBase);
-
-            return baseSpeed * OmniNavigationMath.ResolveSpeedMultiplier(
-                viewState.FlightSpeedStep, settings.FlightSpeedStepRatio);
-        }
-
-        /// <summary>
-        /// 基準速度の算出に使う距離です。選択対象があれば表面までの論理距離
-        /// （<see cref="OmniApproachDriver.TryResolveApproachFocus"/>と同じ規約）、
-        /// なければ<c>sceneView.cameraDistance</c>を使います
-        /// （<see cref="OmniApproachDriver"/>が無選択時にcameraDistanceを基準距離として
-        /// 使うのと同じ規約に揃えています）。
-        /// </summary>
-        private static double ResolveSpeedReferenceDistance(SceneView sceneView)
-        {
-            if (OmniApproachDriver.TryResolveApproachFocus(
-                    Selection.activeGameObject, out LogicalPosition3 focus, out double radius) &&
-                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 eye) &&
-                LogicalPosition3.TryDifference(focus, eye, out LogicalVector3 toFocus))
+            LogicalScalar fallbackSpeed = settings.FlightSpeedBase;
+            if (!(fallbackSpeed > LogicalScalar.Zero))
             {
-                double centreDistance = math.length(new double3(
-                    toFocus.X.ToDouble(), toFocus.Y.ToDouble(), toFocus.Z.ToDouble()));
-                if (double.IsFinite(centreDistance))
-                {
-                    return Math.Max(centreDistance - radius, 0.0);
-                }
+                return LogicalScalar.Zero;
             }
 
-            return sceneView.cameraDistance;
+            LogicalScalar referenceDistance = ResolveSpeedReferenceDistance(sceneView);
+            LogicalScalar baseSpeed = OmniNavigationMath.ResolveAutoFlightSpeed(
+                referenceDistance, settings.FlightAutoSpeedSeconds, fallbackSpeed);
+            float multiplier = OmniNavigationMath.ResolveSpeedMultiplier(
+                viewState.FlightSpeedStep, settings.FlightSpeedStepRatio);
+            if (!LogicalScalar.TryFromFloat(multiplier, out LogicalScalar logicalMultiplier) ||
+                !LogicalScalar.TryMultiply(
+                    baseSpeed, logicalMultiplier, out LogicalScalar speed) ||
+                !(speed > LogicalScalar.Zero))
+            {
+                return fallbackSpeed;
+            }
+
+            return speed;
         }
 
         /// <summary>
-        /// カメラローカルの入力ベクトル・現在の向き・速度・経過秒から、1フレーム分の
-        /// 論理並進量を求める純粋な計算です。
+        /// 基準速度の算出に使う距離を、選択対象の表面までのLogical距離として求めます。
+        /// </summary>
+        private static LogicalScalar ResolveSpeedReferenceDistance(SceneView sceneView)
+        {
+            if (OmniApproachDriver.TryResolveApproachFocus(
+                    Selection.activeGameObject, out LogicalPosition3 focus, out LogicalScalar radius) &&
+                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 eye) &&
+                LogicalPosition3.TryDifference(focus, eye, out LogicalVector3 toFocus) &&
+                LogicalVector3.TryLength(toFocus, out LogicalScalar centreDistance) &&
+                LogicalScalar.TrySubtract(
+                    centreDistance, radius, out LogicalScalar surfaceDistance) &&
+                surfaceDistance > LogicalScalar.Zero)
+            {
+                return surfaceDistance;
+            }
+
+            return LogicalScalar.TryFromFloat(
+                sceneView.cameraDistance, out LogicalScalar cameraDistance) &&
+                cameraDistance > LogicalScalar.Zero
+                ? cameraDistance
+                : LogicalScalar.Zero;
+        }
+
+        /// <summary>
+        /// Unity入力方向・回転・Logical速度・経過秒から、1フレーム分のLogical並進量を求めます。
         /// </summary>
         /// <remarks>
-        /// <c>SceneView</c>/リフレクションへ触れないため、EditModeテストで直接検証できます。
-        /// 距離・Hit判定には一切依存しません（「速度が勝手に変わること自体」への回答）。
+        /// 入力方向と回転はUnity境界のfloat、経過秒だけは時間としてdoubleです。
         /// </remarks>
-        internal static double3 ComputeFlightTranslation(
-            Vector3 localDirectionUnity, Quaternion rotation, double speed, double deltaTime)
+        internal static LogicalVector3 ComputeFlightTranslation(
+            Vector3 localDirectionUnity,
+            Quaternion rotation,
+            in LogicalScalar speed,
+            double deltaTime)
         {
-            if (localDirectionUnity == Vector3.zero || !double.IsFinite(speed) || speed <= 0.0 ||
-                !double.IsFinite(deltaTime) || deltaTime <= 0.0)
+            if (localDirectionUnity == Vector3.zero || !(speed > LogicalScalar.Zero) ||
+                !double.IsFinite(deltaTime) || !(deltaTime > 0d))
             {
-                return double3.zero;
+                return LogicalVector3.Zero;
             }
 
             Vector3 worldDirectionUnity = rotation * localDirectionUnity.normalized;
-            double magnitude = speed * deltaTime;
-            return new double3(
-                worldDirectionUnity.x, worldDirectionUnity.y, worldDirectionUnity.z) * magnitude;
+            return LogicalVector3.TryFromFloat3(
+                    new float3(
+                        worldDirectionUnity.x,
+                        worldDirectionUnity.y,
+                        worldDirectionUnity.z),
+                    out LogicalVector3 logicalDirection) &&
+                LogicalScalar.TryFromFloat(
+                    (float)deltaTime, out LogicalScalar logicalDeltaTime) &&
+                LogicalScalar.TryMultiply(
+                    speed, logicalDeltaTime, out LogicalScalar magnitude) &&
+                LogicalVector3.TryScale(
+                    logicalDirection, magnitude, out LogicalVector3 translation)
+                ? translation
+                : LogicalVector3.Zero;
         }
-
         private static void Dispose()
         {
             OmniNativeFlySuppressor.RestoreAll();

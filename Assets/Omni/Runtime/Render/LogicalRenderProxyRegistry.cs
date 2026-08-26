@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Omni;
+using Omni.Core;
 using Omni.Localization;
 using TMPro;
 using UnityEngine;
@@ -202,7 +203,9 @@ namespace Omni
 
                 safetyResult=new LogicalPhysicalSafetyResult(
                     false,OmniL10n.Tr("{0} does not support the finite render proxy",source.GetType().Name),
-                    safetyResult.Minimum,safetyResult.Maximum);
+                    safetyResult.LogicalBounds,
+                    safetyResult.Minimum,
+                    safetyResult.Maximum);
                 s_LastResults[source]=safetyResult;
                 EnsureUnsupportedRecord(source,safetyResult.Reason);
                 return false;
@@ -222,7 +225,9 @@ namespace Omni
             {
                 safetyResult=new LogicalPhysicalSafetyResult(
                     false,OmniL10n.Tr("The material does not support RadialTransform. Generate one explicitly via Omni Manager's Materials/Shaders."),
-                    safetyResult.Minimum,safetyResult.Maximum);
+                    safetyResult.LogicalBounds,
+                    safetyResult.Minimum,
+                    safetyResult.Maximum);
                 s_LastResults[source]=safetyResult;
                 EnsureUnsupportedRecord(source,safetyResult.Reason);
                 return false;
@@ -412,8 +417,16 @@ namespace Omni
             // 記録は毎フレーム行います。下のContainsKeyで抜けるのは「隔離済みだから」であって
             // 「隠していないから」ではないため、ここで返すと隔離中の件数が0に見えてしまいます。
             OmniCullingDebug.NoteHidden(source,OmniHideLayer.Unsupported);
-            if(s_Records.ContainsKey(source))
+            if(s_Records.TryGetValue(source,out ProxyRecord existing))
             {
+                // 直前まで有限Boundsを使って描いていた対象も、Materialが未対応へ変わった瞬間に
+                // 隔離へ遷移させます。レコードがあることは「既に隔離済み」を意味しません。
+                existing.Unsupported=true;
+                source.forceRenderingOff=true;
+                string existingPrefix=source.name+": ";
+                s_UnsupportedDescriptions.RemoveWhere(
+                    description=>description.StartsWith(existingPrefix,System.StringComparison.Ordinal));
+                s_UnsupportedDescriptions.Add($"{source.name}: {reason}");
                 return;
             }
 
@@ -688,7 +701,7 @@ namespace Omni
                 return;
             }
 
-            pose.TryGetWorldPosition(out Unity.Mathematics.double3 worldPosition);
+            pose.TryGetWorldPosition(out LogicalPosition3 worldPosition);
             Debug.LogWarning(
                 OmniL10n.Tr(
                     "[Omni] '{0}''s Unity Transform is neutralized (meaning it was judged to be outside " +

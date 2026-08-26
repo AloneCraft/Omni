@@ -1,0 +1,164 @@
+using System.IO;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using Omni.Core;
+using Omni.Galaxy.Editor;
+using UnityEditor;
+
+namespace Omni.Galaxy.Tests{
+    /// <summary>
+    /// 3プリセットのショー定義が破綻していないことを検証します。
+    /// ショットの索引解決に穴があると、その時刻だけカメラが止まる／飛ぶ形で表面化します。
+    /// </summary>
+    public class GalaxyShowDefinition{
+        private static Omni.Galaxy.GalaxyShowDefinition Load(string path){
+            var show=AssetDatabase.LoadAssetAtPath<Omni.Galaxy.GalaxyShowDefinition>(path);
+            Assert.IsNotNull(show,$"ショー定義が見つかりません: {path}。Tools/Omni/Galaxy/Rebuild Shows を実行してください");
+            return show;
+        }
+
+        [Test,Category("Unit")]public void TotalDurationSeconds(){
+            {
+                //Shortが30秒前後であるテスト
+                Omni.Galaxy.GalaxyShowDefinition show=Load(GalaxyShowAssetBuilder.ShortPath);
+                Assert.AreEqual(30.0,show.TotalDurationSeconds,1.0);
+            }
+            {
+                //Standardが75秒前後であるテスト
+                Omni.Galaxy.GalaxyShowDefinition show=Load(GalaxyShowAssetBuilder.StandardPath);
+                Assert.AreEqual(75.0,show.TotalDurationSeconds,2.0);
+            }
+            {
+                //Longが150秒前後であるテスト
+                Omni.Galaxy.GalaxyShowDefinition show=Load(GalaxyShowAssetBuilder.LongPath);
+                Assert.AreEqual(150.0,show.TotalDurationSeconds,3.0);
+            }
+        }
+
+        [Test,Category("Unit")]public void Shots(){
+            string[] paths={GalaxyShowAssetBuilder.ShortPath,GalaxyShowAssetBuilder.StandardPath,GalaxyShowAssetBuilder.LongPath};
+            for(int p=0;p<paths.Length;p++){
+                Omni.Galaxy.GalaxyShowDefinition show=Load(paths[p]);
+                GalaxyShot[] shots=show.Shots;
+
+                {
+                    //ショットが1つ以上あるテスト
+                    Assert.Greater(shots.Length,0,paths[p]);
+                }
+                {
+                    //全ショットの尺が正であるテスト。0だと索引解決が退化する
+                    for(int i=0;i<shots.Length;i++){
+                        Assert.Greater(shots[i].DurationSeconds,0.0,$"{paths[p]} のショット{i}の尺が0以下です");
+                    }
+                }
+                {
+                    //参照する天体キーがカタログに実在するテスト
+                    for(int i=0;i<shots.Length;i++){
+                        Assert.IsTrue(Omni.Galaxy.GalaxyBodyCatalog.TryGet(shots[i].TargetBody,out _),
+                            $"{paths[p]} のショット{i}が未知の天体キーを参照しています: {shots[i].TargetBody}");
+                    }
+                }
+                {
+                    //島の名前が空でないテスト
+                    for(int i=0;i<shots.Length;i++){
+                        Assert.IsFalse(string.IsNullOrEmpty(shots[i].TargetIsland),$"{paths[p]} のショット{i}に島が設定されていません");
+                    }
+                }
+                {
+                    //カメラ距離が最小値(半径の1.15倍)以上であるテスト。
+                    //これを割るとメッシュ内部へ入り、背面カリングで画面が真っ黒になる
+                    for(int i=0;i<shots.Length;i++){
+                        Assert.IsTrue(shots[i].StartDistanceRadii>=FromFloat(1.15f),$"{paths[p]} のショット{i}の開始距離が近すぎます");
+                        Assert.IsTrue(shots[i].EndDistanceRadii>=FromFloat(1.15f),$"{paths[p]} のショット{i}の終了距離が近すぎます");
+                    }
+                }
+                {
+                    //画角が現実的な範囲であるテスト
+                    for(int i=0;i<shots.Length;i++){
+                        Assert.Greater(shots[i].StartFieldOfView,10.0f);
+                        Assert.Less(shots[i].StartFieldOfView,120.0f);
+                        Assert.Greater(shots[i].EndFieldOfView,10.0f);
+                        Assert.Less(shots[i].EndFieldOfView,120.0f);
+                    }
+                }
+            }
+        }
+
+        [Test,Category("Unit")]public void TryResolveShot(){
+            Omni.Galaxy.GalaxyShowDefinition show=Load(GalaxyShowAssetBuilder.StandardPath);
+            {
+                //先頭時刻が最初のショットに解決されるテスト
+                Assert.IsTrue(show.TryResolveShot(0.0,out int index,out double elapsed,out float normalized));
+                Assert.AreEqual(0,index);
+                Assert.AreEqual(0.0,elapsed,1e-4);
+                Assert.AreEqual(0.0f,normalized,1e-4f);
+            }
+            {
+                //全時刻が隙間なく解決されるテスト。解決できない時刻があるとそこで絵が止まる
+                double total=show.TotalDurationSeconds;
+                for(double t=0.0;t<total;t+=0.25){
+                    Assert.IsTrue(show.TryResolveShot(t,out _,out _,out _),$"時刻{t}が解決できません");
+                }
+            }
+            {
+                //ショット境界の直前と直後で索引が1つずつ進むテスト
+                GalaxyShot[] shots=show.Shots;
+                double cursor=0.0;
+                for(int i=0;i<shots.Length-1;i++){
+                    cursor+=shots[i].DurationSeconds;
+                    Assert.IsTrue(show.TryResolveShot(cursor-0.01,out int before,out _,out _));
+                    Assert.AreEqual(i,before);
+                    Assert.IsTrue(show.TryResolveShot(cursor+0.01,out int after,out _,out _));
+                    Assert.AreEqual(i+1,after);
+                }
+            }
+            {
+                //終端を超えた時刻も最終ショットへ丸められるテスト（範囲外で例外を出さない）
+                Assert.IsTrue(show.TryResolveShot(show.TotalDurationSeconds+100.0,out int index,out double elapsed,out float normalized));
+                Assert.AreEqual(show.Shots.Length-1,index);
+                Assert.AreEqual(show.Shots[index].DurationSeconds,elapsed,1e-3);
+                Assert.AreEqual(1.0f,normalized,1e-4f);
+            }
+        }
+
+        [Test,Category("Unit")]public void ShotSpatialContractUsesLogicalValues(){
+            // カメラの距離・注視offsetはScriptableObject内でもLogical値を正本にします。
+            Assert.AreEqual(typeof(double),typeof(Omni.Galaxy.GalaxyShot).GetField(nameof(Omni.Galaxy.GalaxyShot.DurationSeconds)).FieldType);
+            Assert.AreEqual(typeof(LogicalScalar),typeof(Omni.Galaxy.GalaxyShot).GetProperty(nameof(Omni.Galaxy.GalaxyShot.StartDistanceRadii)).PropertyType);
+            Assert.AreEqual(typeof(LogicalScalar),typeof(Omni.Galaxy.GalaxyShot).GetProperty(nameof(Omni.Galaxy.GalaxyShot.EndDistanceRadii)).PropertyType);
+            Assert.AreEqual(typeof(LogicalVector3),typeof(Omni.Galaxy.GalaxyShot).GetProperty(nameof(Omni.Galaxy.GalaxyShot.LookOffsetRadii)).PropertyType);
+
+            var shot=new Omni.Galaxy.GalaxyShot{
+                StartDistanceRadii=FromFloat(2.5f),
+                EndDistanceRadii=FromFloat(4.0f),
+                LookOffsetRadii=new LogicalVector3(FromFloat(-0.5f),LogicalScalar.Zero,FromFloat(3.0f)),
+            };
+
+            Assert.AreEqual(FromFloat(2.5f),shot.StartDistanceRadii);
+            Assert.AreEqual(FromFloat(4.0f),shot.EndDistanceRadii);
+            Assert.AreEqual(FromFloat(-0.5f),shot.LookOffsetRadii.X);
+            Assert.AreEqual(FromFloat(3.0f),shot.LookOffsetRadii.Z);
+        }
+
+        [Test,Category("Unit")]public void ShowAssetsSerializeOnlyLogicalSpatialFields(){
+            // Rebuild Shows後は、旧float空間フィールドを残さずraw limbのLogicalフィールドだけを保存します。
+            string[] paths={GalaxyShowAssetBuilder.ShortPath,GalaxyShowAssetBuilder.StandardPath,GalaxyShowAssetBuilder.LongPath};
+            for(int i=0;i<paths.Length;i++){
+                Omni.Galaxy.GalaxyShowDefinition show=Load(paths[i]);
+                string yaml=File.ReadAllText(paths[i]);
+                int shotCount=show.Shots.Length;
+
+                Assert.AreEqual(shotCount,Regex.Matches(yaml,@"(?m)^\s+m_StartDistanceRadii:").Count,paths[i]);
+                Assert.AreEqual(shotCount,Regex.Matches(yaml,@"(?m)^\s+m_EndDistanceRadii:").Count,paths[i]);
+                Assert.AreEqual(shotCount,Regex.Matches(yaml,@"(?m)^\s+m_LookOffsetRadiiX:").Count,paths[i]);
+                Assert.AreEqual(shotCount,Regex.Matches(yaml,@"(?m)^\s+m_LookOffsetRadiiY:").Count,paths[i]);
+                Assert.AreEqual(shotCount,Regex.Matches(yaml,@"(?m)^\s+m_LookOffsetRadiiZ:").Count,paths[i]);
+                Assert.IsFalse(Regex.IsMatch(yaml,@"(?m)^\s+(?:StartDistanceRadii|EndDistanceRadii|LookOffsetRadii):"),paths[i]);
+            }
+        }
+        private static LogicalScalar FromFloat(float value){
+            Assert.IsTrue(LogicalScalar.TryFromFloat(value,out LogicalScalar result));
+            return result;
+        }
+    }
+}

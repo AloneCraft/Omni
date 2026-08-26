@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 using Omni;
 using Omni.Core;
@@ -40,7 +39,7 @@ namespace Omni.Editor.Diagnostics
         private const int SettleFrames = 3;
 
         /// <summary>要求と読み直しの差をテレポートとみなす、要求距離に対する比率です。</summary>
-        private const double TeleportRelativeTolerance = 1.0e-3;
+        private const float TeleportRelativeTolerance = 1.0e-3f;
 
         private sealed class Step
         {
@@ -187,16 +186,12 @@ namespace Omni.Editor.Diagnostics
                 }
                 case "trackball-reversible":
                 {
-                    BuildTrackballReversibility(
-                        SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
-                            s_SceneView) * 1.5);
+                    BuildTrackballReversibility(ResolveScaledCameraPivotLimit(1.5f));
                     break;
                 }
                 case "trackball-orbit-far":
                 {
-                    BuildTrackballOrbit(
-                        SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
-                            s_SceneView) * 1.5);
+                    BuildTrackballOrbit(ResolveScaledCameraPivotLimit(1.5f));
                     break;
                 }
                 case "all":
@@ -208,13 +203,9 @@ namespace Omni.Editor.Diagnostics
                     BuildAbsorbCross();
                     BuildObserverAbsorb();
                     BuildTrackballOrbit(TrackballOrbitNearDistanceMetres);
-                    BuildTrackballOrbit(
-                        SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
-                            s_SceneView) * 1.5);
+                    BuildTrackballOrbit(ResolveScaledCameraPivotLimit(1.5f));
                     BuildTrackballOrbitBoundary();
-                    BuildTrackballReversibility(
-                        SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
-                            s_SceneView) * 1.5);
+                    BuildTrackballReversibility(ResolveScaledCameraPivotLimit(1.5f));
                     break;
                 }
                 default:
@@ -250,8 +241,8 @@ namespace Omni.Editor.Diagnostics
         /// </summary>
         private static void BuildFarIdle()
         {
-            const double distance = 1.2e7;
-            AddHeader($"[far-idle] 原点距離 {distance:G3} m で静止");
+            LogicalScalar distance = LogicalScalarField.FromString("1.2e7");
+            AddHeader($"[far-idle] 原点距離 {distance} m で静止");
             Steps.Add(new Step
             {
                 Act = () =>
@@ -274,9 +265,13 @@ namespace Omni.Editor.Diagnostics
         /// </summary>
         private static void BuildOrbitBoundary()
         {
-            double limit = SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(s_SceneView);
-            double distance = limit * 0.7;
-            AddHeader($"[orbit-boundary] 原点距離 {distance:G6} m でカメラを一周");
+            if (!TryResolveCameraPivotLimit(out LogicalScalar limit) ||
+                !TryScaleLogical(limit, 0.7f, out LogicalScalar distance))
+            {
+                throw new InvalidOperationException("Cannot resolve the logical camera pivot limit.");
+            }
+
+            AddHeader($"[orbit-boundary] 原点距離 {distance} m でカメラを一周");
 
             var paths = new List<string>();
             Steps.Add(new Step { Act = () => MoveTo(distance) });
@@ -321,15 +316,26 @@ namespace Omni.Editor.Diagnostics
         /// </remarks>
         private static void BuildTeleportSweep()
         {
-            double limit = SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(s_SceneView);
-            AddHeader($"[teleport-sweep] 原点距離 {limit * 0.4:G6} → {limit * 1.6:G6} m を掃引");
+            if (!TryResolveCameraPivotLimit(out LogicalScalar limit) ||
+                !TryScaleLogical(limit, 0.4f, out LogicalScalar lower) ||
+                !TryScaleLogical(limit, 1.6f, out LogicalScalar upper))
+            {
+                throw new InvalidOperationException("Cannot resolve the logical teleport sweep range.");
+            }
+
+            AddHeader($"[teleport-sweep] 原点距離 {lower} → {upper} m を掃引");
 
             var jumps = new List<string>();
             var paths = new List<string>();
 
             for (int i = 0; i <= 20; i++)
             {
-                double distance = limit * (0.4 + 0.06 * i);
+                float ratio = 0.4f + (0.06f * i);
+                if (!TryScaleLogical(limit, ratio, out LogicalScalar distance))
+                {
+                    throw new InvalidOperationException("Cannot construct a logical teleport sweep sample.");
+                }
+
                 Steps.Add(new Step
                 {
                     Act = () => MoveTo(distance),
@@ -337,19 +343,25 @@ namespace Omni.Editor.Diagnostics
                     {
                         paths.Add(DescribePath());
                         if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                                s_SceneView, out LogicalPosition3 actual))
+                                s_SceneView, out LogicalPosition3 actual) ||
+                            !TryMagnitude(actual, out LogicalScalar actualDistance) ||
+                            !TryAbsoluteDifference(
+                                actualDistance, distance, out LogicalScalar error) ||
+                            !TryScaleLogical(
+                                distance, TeleportRelativeTolerance,
+                                out LogicalScalar relativeTolerance))
                         {
-                            jumps.Add($"{distance:G6}:読み取り不可");
+                            jumps.Add($"{distance}:論理距離を測定できない");
                             return;
                         }
 
-                        double actualDistance = Magnitude(actual);
-                        double error = Math.Abs(actualDistance - distance);
-                        double tolerance = Math.Max(1.0, distance * TeleportRelativeTolerance);
+                        LogicalScalar tolerance = relativeTolerance > LogicalScalar.One
+                            ? relativeTolerance
+                            : LogicalScalar.One;
                         if (error > tolerance)
                         {
                             jumps.Add(
-                                $"要求={distance:G6} 実際={actualDistance:G6} 差={error:G4}");
+                                $"要求={distance} 実際={actualDistance} 差={error}");
                         }
                     },
                 });
@@ -401,17 +413,25 @@ namespace Omni.Editor.Diagnostics
         /// </remarks>
         private static void BuildAbsorbCross()
         {
-            double limit = SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(s_SceneView);
             const float panStep = 500.0f;
+            if (!TryResolveCameraPivotLimit(out LogicalScalar limit) ||
+                !TryScaleLogical(limit, 0.995f, out LogicalScalar start) ||
+                !LogicalScalar.TryFromFloat(panStep, out LogicalScalar logicalPanStep) ||
+                !TryScaleLogical(logicalPanStep, 0.5f, out LogicalScalar tolerance))
+            {
+                throw new InvalidOperationException("Cannot construct the logical absorb-cross range.");
+            }
+
             AddHeader(
-                $"[absorb-cross] 境界({limit:G6} m)をまたぎながら pivot を {panStep} m ずつ動かす");
+                $"[absorb-cross] 境界({limit} m)をまたぎながら pivot を {panStep} m ずつ動かす");
 
             var losses = new List<string>();
             var paths = new List<string>();
-            double before = 0.0;
+            LogicalScalar before = LogicalScalar.Zero;
+            bool beforeResolved = false;
 
             // 境界の手前から、pan相当の移動を繰り返して境界を越える。
-            Steps.Add(new Step { Act = () => MoveTo(limit * 0.995) });
+            Steps.Add(new Step { Act = () => MoveTo(start) });
 
             for (int i = 0; i < 24; i++)
             {
@@ -419,11 +439,10 @@ namespace Omni.Editor.Diagnostics
                 {
                     Act = () =>
                     {
-                        if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                                s_SceneView, out LogicalPosition3 current))
-                        {
-                            before = Magnitude(current);
-                        }
+                        beforeResolved =
+                            SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                                s_SceneView, out LogicalPosition3 current) &&
+                            TryMagnitude(current, out before);
 
                         // Unity純正のDoViewTool/Panがやるのと同じ、生のpivot書き込み。
                         s_SceneView.pivot += new Vector3(panStep, 0.0f, 0.0f);
@@ -431,21 +450,26 @@ namespace Omni.Editor.Diagnostics
                     Sample = () =>
                     {
                         paths.Add(DescribePath());
-                        if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                                s_SceneView, out LogicalPosition3 actual))
+                        if (!beforeResolved ||
+                            !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                                s_SceneView, out LogicalPosition3 actual) ||
+                            !TryMagnitude(actual, out LogicalScalar actualDistance) ||
+                            !LogicalScalar.TrySubtract(
+                                actualDistance, before, out LogicalScalar moved) ||
+                            !LogicalScalar.TrySubtract(
+                                moved, logicalPanStep, out LogicalScalar deviation) ||
+                            !TryAbsolute(deviation, out LogicalScalar error))
                         {
-                            losses.Add("読み取り不可");
+                            losses.Add("論理移動量を測定できない");
                             return;
                         }
 
-                        double moved = Magnitude(actual) - before;
-
                         // 期待は panStep 前後。0なら入力が捨てられ、桁違いなら誤った空間で
                         // 解釈されている（＝テレポート）。
-                        if (Math.Abs(moved - panStep) > panStep * 0.5)
+                        if (error > tolerance)
                         {
                             losses.Add(
-                                $"経路={paths[paths.Count - 1]} 期待={panStep:G4} 実際={moved:G4}");
+                                $"経路={paths[paths.Count - 1]} 期待={logicalPanStep} 実際={moved}");
                         }
                     },
                 });
@@ -501,13 +525,18 @@ namespace Omni.Editor.Diagnostics
             var problems = new List<string>();
             var paths = new List<string>();
             bool enabled = false;
-            double before = 0.0;
+            LogicalScalar before=LogicalScalar.Zero;
+            bool beforeResolved=false;
 
-            double limit = SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(s_SceneView);
+            if (!TryResolveCameraPivotLimit(out LogicalScalar limit) ||
+                !TryScaleLogical(limit, 1.5f, out LogicalScalar start))
+            {
+                throw new InvalidOperationException("Cannot construct the logical observer range.");
+            }
 
             // ObserverWarpedは「素の変換(Native)が失敗したとき」にだけ選ばれる経路なので、
             // 表現可否の境界より外へ出ておかないとこの経路を一度も通りません。
-            Steps.Add(new Step { Act = () => MoveTo(limit * 1.5) });
+            Steps.Add(new Step { Act = () => MoveTo(start) });
 
             Steps.Add(new Step
             {
@@ -544,7 +573,7 @@ namespace Omni.Editor.Diagnostics
                         if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                                 s_SceneView, out LogicalPosition3 current))
                         {
-                            before = Magnitude(current);
+                            beforeResolved=TryMagnitude(current,out before);
                         }
 
                         s_SceneView.pivot += new Vector3(panStep, 0.0f, 0.0f);
@@ -564,7 +593,13 @@ namespace Omni.Editor.Diagnostics
                             return;
                         }
 
-                        double moved = Magnitude(actual) - before;
+                        if(!beforeResolved||!TryMagnitude(actual,out LogicalScalar actualDistance)||
+                           !LogicalScalar.TrySubtract(
+                               actualDistance,before,out LogicalScalar moved))
+                        {
+                            problems.Add($"経路={paths[paths.Count - 1]} 論理移動量を求められない");
+                            return;
+                        }
 
                         // 対数圧縮された空間でのpanなので、論理移動量はpanStepと一致せず、
                         // 距離に比例して大きくなるのが正しい挙動です。したがって絶対値の
@@ -576,25 +611,29 @@ namespace Omni.Editor.Diagnostics
                         // 組み立てます（同じ関数で突き合わせると恒真になるため）。
                         // 素朴な逆写像（不具合時の実装）はこの期待値の10桁以上上を返すので、
                         // この比較がそのまま回帰テストになります。
-                        if (!double.IsFinite(moved))
+                        if(moved.IsNegative&&
+                           !LogicalScalar.TryNegate(moved,out moved))
                         {
-                            problems.Add($"経路={paths[paths.Count - 1]} 論理移動量が非有限");
+                            problems.Add($"経路={paths[paths.Count - 1]} 論理移動量を正規化できない");
                             return;
                         }
 
-                        if (!TryPredictObserverRadialDelta(panStep, before, out double predicted))
+                        if (!TryPredictObserverRadialDelta(
+                                panStep,before,out LogicalScalar predicted)||
+                            !LogicalScalar.TryDivide(
+                                moved,predicted,out LogicalScalar logicalRatio)||
+                            !logicalRatio.TryToFloat(out float ratio))
                         {
                             problems.Add($"経路={paths[paths.Count - 1]} 期待値を求められない");
                             return;
                         }
 
-                        double ratio = Math.Abs(moved) / predicted;
-                        if (!double.IsFinite(ratio) || ratio > ObserverDeltaToleranceRatio ||
-                            ratio < 1.0 / ObserverDeltaToleranceRatio)
+                        if (!float.IsFinite(ratio) || ratio > ObserverDeltaToleranceRatio ||
+                            ratio < 1.0f / ObserverDeltaToleranceRatio)
                         {
                             problems.Add(
-                                $"経路={paths[paths.Count - 1]} 論理移動量={moved:G6} " +
-                                $"期待={predicted:G6} 比={ratio:G4}");
+                                $"経路={paths[paths.Count - 1]} 論理移動量={moved} " +
+                                $"期待={predicted} 比={ratio:G4}");
                         }
                     },
                 });
@@ -637,7 +676,14 @@ namespace Omni.Editor.Diagnostics
         /// 対数カーブの線形域に確実に収まる距離を選びます。ここを前のシナリオ任せにすると
         /// 実行順で結果が変わります（単独実行と all 実行で別の値が出るのを実際に踏みました）。
         /// </remarks>
-        private const double TrackballOrbitNearDistanceMetres = 1000.0;
+        private static readonly LogicalScalar TrackballOrbitNearDistanceMetres =
+            LogicalScalarField.FromString("1000");
+
+        private static readonly LogicalScalar TrackballTargetOffsetMetres =
+            LogicalScalarField.FromString("50");
+
+        private static readonly LogicalScalar TrackballReversibilityToleranceMetres =
+            LogicalScalarField.FromString("0.5");
 
         /// <summary>
         /// 合成したマウスイベントをScene Viewへ送り、消費されたかどうかを返します。
@@ -729,9 +775,9 @@ namespace Omni.Editor.Diagnostics
         /// <c>Sample</c>で行ってください。
         /// </para>
         /// </remarks>
-        private static bool TryResolveOrbitDistance(out double distance)
+        private static bool TryResolveOrbitDistance(out LogicalScalar distance)
         {
-            distance = 0.0;
+            distance = LogicalScalar.Zero;
             if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
                     s_SceneView,
                     out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) ||
@@ -745,9 +791,7 @@ namespace Omni.Editor.Diagnostics
                 return false;
             }
 
-            distance = math.length(new double3(
-                relative.X.ToDouble(), relative.Y.ToDouble(), relative.Z.ToDouble()));
-            return double.IsFinite(distance);
+            return LogicalVector3.TryLength(relative, out distance);
         }
 
         /// <summary>
@@ -757,7 +801,8 @@ namespace Omni.Editor.Diagnostics
         /// 対象までの論理距離の1/5程度にします。小さすぎると画面上で量子化に潰れ、
         /// 大きすぎると遠近で歪んで「見かけの大きさ」の指標として鈍ります。
         /// </remarks>
-        private const double OrbitProbeRadiusMetres = 10.0;
+        private static readonly LogicalScalar OrbitProbeRadiusMetres =
+            LogicalScalarField.FromString("10");
 
         /// <summary>
         /// 見かけの大きさを測るときの、細い方の探針半径です（論理メートル）。
@@ -770,7 +815,8 @@ namespace Omni.Editor.Diagnostics
         /// 遠近法の寄与は0.2%程度に落ちるので、<b>2つの比が一致すれば実際の距離変化、
         /// 食い違えば遠近法の交絡</b>と判定できます。
         /// </remarks>
-        private const double OrbitProbeRadiusFineMetres = 2.0;
+        private static readonly LogicalScalar OrbitProbeRadiusFineMetres =
+            LogicalScalarField.FromString("2");
 
         /// <summary>
         /// Trackball Orbitの検証で固定するScene Viewのズーム（<c>sceneView.size</c>）です。
@@ -790,7 +836,8 @@ namespace Omni.Editor.Diagnostics
         /// （対象の周りを回る動きは、原点から見るとほとんど接線方向で、半径方向の成分は小さい）。
         /// 見積もりではなく、実際の余裕を読んでから位置を補正します。
         /// </remarks>
-        private const double BoundaryTargetMarginMetres = 0.5;
+        private static readonly LogicalScalar BoundaryTargetMarginMetres =
+            LogicalScalarField.FromString("0.5");
 
         /// <summary>
         /// 見かけの大きさとして意味を持つ最小のピクセル数です。
@@ -799,7 +846,7 @@ namespace Omni.Editor.Diagnostics
         /// これを下回るなら対象が画面外か投影が退化しています。その状態で比を取っても
         /// 意味が無いので、判定せず失敗させます（「測れていない」を成功と読ませないため）。
         /// </remarks>
-        private const double MinimumApparentSizePixels = 4.0;
+        private const float MinimumApparentSizePixels = 4.0f;
 
         /// <summary>
         /// 論理位置を、実際に描かれる画面座標へ写します。
@@ -835,17 +882,9 @@ namespace Omni.Editor.Diagnostics
 
         /// <summary>論理位置へ論理メートルの差分を足します。</summary>
         private static bool TryOffsetLogical(
-            in LogicalPosition3 origin, double3 delta, out LogicalPosition3 result)
+            in LogicalPosition3 origin, in LogicalVector3 delta, out LogicalPosition3 result)
         {
-            result = LogicalPosition3.Zero;
-            if (!LogicalScalar.TryFromDouble(delta.x, out LogicalScalar x) ||
-                !LogicalScalar.TryFromDouble(delta.y, out LogicalScalar y) ||
-                !LogicalScalar.TryFromDouble(delta.z, out LogicalScalar z))
-            {
-                return false;
-            }
-
-            return LogicalPosition3.TryAdd(origin, new LogicalVector3(x, y, z), out result);
+            return LogicalPosition3.TryAdd(origin, delta, out result);
         }
 
         /// <summary>
@@ -876,31 +915,32 @@ namespace Omni.Editor.Diagnostics
         /// </para>
         /// </remarks>
         private static bool TryMeasureApparentSize(
-            in LogicalPosition3 target, double radiusMetres,
-            out double rmsRadiusPixels, out Vector2 centreScreen)
+            in LogicalPosition3 target, in LogicalScalar radiusMetres,
+            out float rmsRadiusPixels, out Vector2 centreScreen)
         {
-            rmsRadiusPixels = 0.0;
+            rmsRadiusPixels = 0f;
             centreScreen = Vector2.zero;
-            if (!double.IsFinite(radiusMetres) || radiusMetres <= 0.0 ||
-                !TryProjectLogicalPoint(in target, out centreScreen))
+            if (radiusMetres.IsNegative || radiusMetres.IsZero ||
+                !TryProjectLogicalPoint(in target, out centreScreen) ||
+                !LogicalScalar.TryNegate(radiusMetres, out LogicalScalar negativeRadius))
             {
                 return false;
             }
 
-            var offsets = new double3[]
+            var offsets = new LogicalVector3[]
             {
-                new double3(radiusMetres, 0.0, 0.0),
-                new double3(-radiusMetres, 0.0, 0.0),
-                new double3(0.0, radiusMetres, 0.0),
-                new double3(0.0, -radiusMetres, 0.0),
-                new double3(0.0, 0.0, radiusMetres),
-                new double3(0.0, 0.0, -radiusMetres),
+                new LogicalVector3(radiusMetres, LogicalScalar.Zero, LogicalScalar.Zero),
+                new LogicalVector3(negativeRadius, LogicalScalar.Zero, LogicalScalar.Zero),
+                new LogicalVector3(LogicalScalar.Zero, radiusMetres, LogicalScalar.Zero),
+                new LogicalVector3(LogicalScalar.Zero, negativeRadius, LogicalScalar.Zero),
+                new LogicalVector3(LogicalScalar.Zero, LogicalScalar.Zero, radiusMetres),
+                new LogicalVector3(LogicalScalar.Zero, LogicalScalar.Zero, negativeRadius),
             };
 
             var probes = new Vector2[offsets.Length];
             for (int i = 0; i < offsets.Length; i++)
             {
-                if (!TryOffsetLogical(in target, offsets[i], out LogicalPosition3 probe) ||
+                if (!TryOffsetLogical(in target, in offsets[i], out LogicalPosition3 probe) ||
                     !TryProjectLogicalPoint(in probe, out probes[i]))
                 {
                     // 1点でも落ちたら推定値を捏造せず失敗させます。
@@ -916,16 +956,16 @@ namespace Omni.Editor.Diagnostics
 
             centroid /= probes.Length;
 
-            double sumOfSquares = 0.0;
+            float sumOfSquares = 0f;
             for (int i = 0; i < probes.Length; i++)
             {
-                double dx = probes[i].x - centroid.x;
-                double dy = probes[i].y - centroid.y;
+                float dx = probes[i].x - centroid.x;
+                float dy = probes[i].y - centroid.y;
                 sumOfSquares += (dx * dx) + (dy * dy);
             }
 
-            rmsRadiusPixels = Math.Sqrt(sumOfSquares / probes.Length);
-            return double.IsFinite(rmsRadiusPixels);
+            rmsRadiusPixels = Mathf.Sqrt(sumOfSquares / probes.Length);
+            return float.IsFinite(rmsRadiusPixels);
         }
 
         /// <summary>ドライバが実際にオービットする対象の論理位置を返します。</summary>
@@ -971,20 +1011,15 @@ namespace Omni.Editor.Diagnostics
         /// 読むことになります。
         /// </para>
         /// </remarks>
-        private static void BuildTrackballOrbit(double distanceFromOrigin)
+        private static void BuildTrackballOrbit(in LogicalScalar distanceFromLogicalZero)
         {
-            // ワープ中心から十分離れた位置でも掃きます。監査が予測したI4の破れは対数域でのみ
-            // 現れるため、線形域だけを見て「PASS」と報告すると、落ちようのないテストで
-            // 安全を主張することになります。
-            //
-            // 開始位置は必ずここで決め直します。前のシナリオが残した位置を引き継ぐと
-            // 実行順で結果が変わり、単独実行と all 実行で別の値が出ます（実際に踏みました）。
-            bool far = distanceFromOrigin > TrackballOrbitNearDistanceMetres;
-            double start = far ? distanceFromOrigin : TrackballOrbitNearDistanceMetres;
+            // 開始位置は毎回決め直し、前のシナリオに依存させません。
+            bool far = distanceFromLogicalZero > TrackballOrbitNearDistanceMetres;
+            LogicalScalar start = far ? distanceFromLogicalZero : TrackballOrbitNearDistanceMetres;
             AddHeader(
                 far
-                    ? $"[trackball-orbit-far] 原点距離 {start:G3} m でAlt+左ドラッグを駆動する"
-                    : $"[trackball-orbit] 原点距離 {start:G3} m でAlt+左ドラッグを駆動する");
+                    ? $"[trackball-orbit-far] 原点距離 {start} m でAlt+左ドラッグを駆動する"
+                    : $"[trackball-orbit] 原点距離 {start} m でAlt+左ドラッグを駆動する");
 
             var paths = new List<string>();
             var phases = new List<string>();
@@ -993,21 +1028,23 @@ namespace Omni.Editor.Diagnostics
             bool restoreTrackball = true;
             bool hasBefore = false;
             bool hasAfter = false;
-            double beforeSize = 0.0;
-            double afterSize = 0.0;
-            double beforeFine = 0.0;
-            double afterFine = 0.0;
+            float beforeSize = 0f;
+            float afterSize = 0f;
+            float beforeFine = 0f;
+            float afterFine = 0f;
             bool hasBeforeFine = false;
             bool hasAfterFine = false;
-            double beforeDistance = double.NaN;
-            double afterDistance = double.NaN;
-            float beforeCameraDistance = 0.0f;
-            float afterCameraDistance = 0.0f;
+            LogicalScalar beforeDistance = LogicalScalar.Zero;
+            LogicalScalar afterDistance = LogicalScalar.Zero;
+            bool hasBeforeDistance = false;
+            bool hasAfterDistance = false;
+            float beforeCameraDistance = 0f;
+            float afterCameraDistance = 0f;
             Vector2 beforeCentre = Vector2.zero;
             Vector2 afterCentre = Vector2.zero;
             LogicalPosition3 targetLogical = LogicalPosition3.Zero;
             Quaternion startRotation = Quaternion.identity;
-            double rotationDegrees = 0.0;
+            float rotationDegrees = 0f;
 
             Steps.Add(new Step
             {
@@ -1033,11 +1070,7 @@ namespace Omni.Editor.Diagnostics
                     restoreTrackball = OmniEditorSettings.instance.TrackballOrbitEnabled;
                     OmniEditorSettings.instance.TrackballOrbitEnabled = true;
 
-                    // 対象はシーンの中身に依存させたくないので一時オブジェクトを作ります。
-                    // HideAndDontSaveなのでシーンをdirtyにしません。論理座標で置くのが要点で、
-                    // 素のUnity Transformだけで置くと遠方では対象の論理位置が原点付近になり、
-                    // TryResolveTrackballTargetがpivotフォールバックへ落ちて、I4が壊れると
-                    // 予測されたActiveSelection分岐を一度も通らないまま「PASS」になります。
+                    // 対象はシーンの中身に依存させない一時オブジェクトです。
                     s_RestoreSelection = Selection.activeGameObject;
                     s_HasRestoreSelection = true;
                     s_TempTarget = new GameObject("[Omni] Verification Orbit Target")
@@ -1050,10 +1083,10 @@ namespace Omni.Editor.Diagnostics
                             s_SceneView, out LogicalPosition3 cameraLogical))
                     {
                         Vector3 forward = s_SceneView.camera.transform.forward;
-                        if (TryOffsetLogicalPositionExact(
-                                cameraLogical, forward, 50.0, out LogicalVector3 targetPosition))
+                        if (TryOffsetLogicalPosition(
+                                cameraLogical, forward, TrackballTargetOffsetMetres, out LogicalVector3 targetPosition))
                         {
-                            logical.ExactLocalPosition = targetPosition;
+                            logical.LocalPosition = targetPosition;
                         }
 
                         logical.SyncUnityTransform();
@@ -1072,7 +1105,7 @@ namespace Omni.Editor.Diagnostics
                 },
                 Sample = () =>
                 {
-                    // ここは描画が3回走ったあとなので、投影行列もカメラTransformも最新です。
+                    // 描画後に測ることで、投影行列とカメラTransformを同じフレームへ揃えます。
                     if (!enabled)
                     {
                         return;
@@ -1082,12 +1115,12 @@ namespace Omni.Editor.Diagnostics
                     beforeCameraDistance = s_SceneView.cameraDistance;
                     hasBefore = TryResolveOrbitTarget(out targetLogical) &&
                         TryMeasureApparentSize(
-                            in targetLogical, OrbitProbeRadiusMetres,
+                            targetLogical, OrbitProbeRadiusMetres,
                             out beforeSize, out beforeCentre);
                     hasBeforeFine = hasBefore && TryMeasureApparentSize(
-                        in targetLogical, OrbitProbeRadiusFineMetres,
+                        targetLogical, OrbitProbeRadiusFineMetres,
                         out beforeFine, out Vector2 _);
-                    TryResolveOrbitDistance(out beforeDistance);
+                    hasBeforeDistance = TryResolveOrbitDistance(out beforeDistance);
                 },
             });
 
@@ -1100,8 +1133,6 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    // IMGUIのイベント処理はウィンドウのGUIコンテキスト上で動くため、
-                    // 先にフォーカスを通します。
                     s_SceneView.Focus();
                     Vector2 cursor = ViewportCentre();
 
@@ -1137,11 +1168,11 @@ namespace Omni.Editor.Diagnostics
                     rotationDegrees = Quaternion.Angle(startRotation, s_SceneView.rotation);
                     afterCameraDistance = s_SceneView.cameraDistance;
                     hasAfter = TryMeasureApparentSize(
-                        in targetLogical, OrbitProbeRadiusMetres, out afterSize, out afterCentre);
+                        targetLogical, OrbitProbeRadiusMetres, out afterSize, out afterCentre);
                     hasAfterFine = hasAfter && TryMeasureApparentSize(
-                        in targetLogical, OrbitProbeRadiusFineMetres,
+                        targetLogical, OrbitProbeRadiusFineMetres,
                         out afterFine, out Vector2 _);
-                    TryResolveOrbitDistance(out afterDistance);
+                    hasAfterDistance = TryResolveOrbitDistance(out afterDistance);
                 },
             });
 
@@ -1161,8 +1192,6 @@ namespace Omni.Editor.Diagnostics
                     Report.AppendLine($"  合成イベント: {string.Join(" ", sends)}");
                     Report.AppendLine($"  回転量: {rotationDegrees:G4}度");
 
-                    // ドライバが一度も掴んでいないなら、この結果はTrackballについて何も
-                    // 言えていません。Unity標準Orbitが処理しただけでも同じ出力になります。
                     if (!phases.Exists(phase => phase != "Idle"))
                     {
                         s_Failed = true;
@@ -1172,7 +1201,7 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    if (rotationDegrees <= 0.5)
+                    if (rotationDegrees <= 0.5f)
                     {
                         s_Failed = true;
                         Report.AppendLine(
@@ -1199,12 +1228,11 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    // 距離がk倍になれば見かけの大きさは1/k倍になるので、前/後がそのまま
-                    // 実効的な距離の比になります。
-                    double coarseRatio = beforeSize / afterSize;
-                    double screenDrift = (afterCentre - beforeCentre).magnitude;
+                    // 画面上の値は描画境界なのでfloatで扱います。
+                    float coarseRatio = beforeSize / afterSize;
+                    float screenDrift = (afterCentre - beforeCentre).magnitude;
                     Report.AppendLine(
-                        $"  RMS半径(r={OrbitProbeRadiusMetres:G3}m): " +
+                        $"  RMS半径(r={OrbitProbeRadiusMetres}m): " +
                         $"前={beforeSize:G4}px 後={afterSize:G4}px → 比={coarseRatio:G4}");
 
                     if (!hasBeforeFine || !hasAfterFine ||
@@ -1217,20 +1245,17 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    double fineRatio = beforeFine / afterFine;
+                    float fineRatio = beforeFine / afterFine;
                     Report.AppendLine(
-                        $"  RMS半径(r={OrbitProbeRadiusFineMetres:G3}m): " +
+                        $"  RMS半径(r={OrbitProbeRadiusFineMetres}m): " +
                         $"前={beforeFine:G4}px 後={afterFine:G4}px → 比={fineRatio:G4}");
 
-                    // 2つの半径で比が食い違うなら、その差は距離ではなく遠近法から来ています。
-                    double probeGap = Math.Abs(coarseRatio - fineRatio);
+                    float probeGap = Mathf.Abs(coarseRatio - fineRatio);
                     Report.AppendLine($"  探針半径による比の差={probeGap:G3}（遠近法の寄与）");
                     Report.AppendLine($"  対象の画面上のズレ: {screenDrift:G4}px");
                     Report.AppendLine(
                         $"  cameraDistance: 前={beforeCameraDistance:G6} 後={afterCameraDistance:G6}");
 
-                    // cameraDistance が動いていたら見かけの大きさの変化はそれで説明が付いて
-                    // しまい、オービットの性質を測ったことになりません。制御変数として確認します。
                     if (!Mathf.Approximately(beforeCameraDistance, afterCameraDistance))
                     {
                         s_Failed = true;
@@ -1239,27 +1264,23 @@ namespace Omni.Editor.Diagnostics
                             "見かけの大きさの変化がオービットによるものか判別できません。");
                         return;
                     }
-                    Report.AppendLine(
-                        $"  カメラ⇔対象の論理距離: 前={beforeDistance:G6}m 後={afterDistance:G6}m");
 
-                    // I4の文面は「カメラ⇔対象の**論理距離**が一定」なので、判定にはその量そのものを
-                    // 使います。見かけの大きさは参考値に留めます——**ワープされたビューでは
-                    // 見かけの大きさは論理距離の代理になりません**。ワープは放射方向に圧縮するので、
-                    // オービットでカメラがワープ中心に対して半径方向へ動くと局所倍率が変わり、
-                    // 論理距離が一定でも見かけの大きさが変わります（逆も同じ）。実測では、
-                    // ワープ空間で回す実装が見かけの大きさを保ったまま論理距離を2.5倍にしていました。
-                    if (!double.IsFinite(beforeDistance) || !double.IsFinite(afterDistance) ||
-                        beforeDistance <= 0.0)
+                    Report.AppendLine(
+                        $"  カメラ⇔対象の論理距離: 前={beforeDistance}m 後={afterDistance}m");
+                    if (!hasBeforeDistance || !hasAfterDistance ||
+                        beforeDistance.IsNegative || beforeDistance.IsZero ||
+                        !LogicalScalar.TryDivide(
+                            afterDistance, beforeDistance, out LogicalScalar logicalRatio) ||
+                        !logicalRatio.TryToFloat(out float distanceRatio))
                     {
                         s_Failed = true;
                         Report.AppendLine("  FAIL: 論理距離を測れませんでした。");
                         return;
                     }
 
-                    double logicalRatio = afterDistance / beforeDistance;
-                    Report.AppendLine($"  論理距離の比={logicalRatio:G4}");
-                    if (!double.IsFinite(logicalRatio) ||
-                        logicalRatio > 1.05 || logicalRatio < 0.95)
+                    Report.AppendLine($"  論理距離の比={distanceRatio:G4}");
+                    if (!float.IsFinite(distanceRatio) ||
+                        distanceRatio > 1.05f || distanceRatio < 0.95f)
                     {
                         s_Failed = true;
                         Report.AppendLine(
@@ -1288,7 +1309,6 @@ namespace Omni.Editor.Diagnostics
                 },
             });
         }
-
         /// <summary>
         /// Alt+左ドラッグで往復オービットし、開始位置へ戻れるかを検証します。
         /// </summary>
@@ -1305,10 +1325,11 @@ namespace Omni.Editor.Diagnostics
         /// 繰り返すたびに視点が流されることになり、こちらは明確な不具合です。
         /// </para>
         /// </remarks>
-        private static void BuildTrackballReversibility(double distanceFromOrigin)
+        private static void BuildTrackballReversibility(in LogicalScalar distanceFromLogicalZero)
         {
+            LogicalScalar targetDistance = distanceFromLogicalZero;
             AddHeader(
-                $"[trackball-reversible] 原点距離 {distanceFromOrigin:G3} m で往復オービットする");
+                $"[trackball-reversible] 原点距離 {targetDistance} m で往復オービットする");
 
             var phases = new List<string>();
             var notes = new List<string>();
@@ -1318,7 +1339,7 @@ namespace Omni.Editor.Diagnostics
             LogicalPosition3 startCamera = LogicalPosition3.Zero;
             Quaternion startRotationForCheck = Quaternion.identity;
 
-            Steps.Add(new Step { Act = () => MoveTo(distanceFromOrigin) });
+            Steps.Add(new Step { Act = () => MoveTo(targetDistance) });
 
             Steps.Add(new Step
             {
@@ -1345,10 +1366,10 @@ namespace Omni.Editor.Diagnostics
                             s_SceneView, out LogicalPosition3 cameraLogical))
                     {
                         Vector3 forward = s_SceneView.camera.transform.forward;
-                        if (TryOffsetLogicalPositionExact(
-                                cameraLogical, forward, 50.0, out LogicalVector3 targetPosition))
+                        if (TryOffsetLogicalPosition(
+                                cameraLogical, forward, TrackballTargetOffsetMetres, out LogicalVector3 targetPosition))
                         {
-                            logical.ExactLocalPosition = targetPosition;
+                            logical.LocalPosition = targetPosition;
                         }
 
                         logical.SyncUnityTransform();
@@ -1385,20 +1406,23 @@ namespace Omni.Editor.Diagnostics
                     DragOrbit(outward, 6, phases);
 
                     // 「戻れた」のか「そもそも動いていない」のかを区別するため、回転量も見ます。
-                    // 回転が0ならこのシナリオは可逆性について何も言えていません。
                     notes.Add(
                         $"往路の回転量={Quaternion.Angle(startRotation, s_SceneView.rotation):G4}度");
 
                     if (SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                             s_SceneView, out LogicalPosition3 afterOutward) && hasStart)
                     {
-                        notes.Add($"往路後の移動量={Separation(startCamera, afterOutward):G6}m");
+                        if (TrySeparation(startCamera, afterOutward, out LogicalScalar outwardDistance))
+                        {
+                            notes.Add($"往路後の移動量={outwardDistance}m");
+                        }
+                        else
+                        {
+                            notes.Add("往路後の移動量=測定不可");
+                        }
                     }
 
-                    // 同じ量だけ逆向きへ戻す。ドライバはドラッグ開始状態から毎回絶対計算するので、
-                    // 2回目のドラッグは1回目の終了状態を新しい開始状態として始まります。
                     DragOrbit(-outward, 6, phases);
-
                     OmniEditorSettings.instance.TrackballOrbitEnabled = restoreTrackball;
                 },
                 Sample = () =>
@@ -1434,22 +1458,21 @@ namespace Omni.Editor.Diagnostics
 
                     if (!hasStart ||
                         !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                            s_SceneView, out LogicalPosition3 endCamera))
+                            s_SceneView, out LogicalPosition3 endCamera) ||
+                        !TrySeparation(startCamera, endCamera, out LogicalScalar drift))
                     {
                         s_Failed = true;
                         Report.AppendLine("  FAIL: 論理カメラ位置を観測できませんでした。");
                         return;
                     }
 
-                    double drift = Separation(startCamera, endCamera);
-                    Report.AppendLine($"  往復後の開始位置からのズレ={drift:G6}m");
+                    Report.AppendLine($"  往復後の開始位置からのズレ={drift}m");
 
-                    // 戻りのドラッグが厳密な逆回転になっている保証はありません。正味の回転が
-                    // 残っていれば、位置が戻らないのは当然であり、このテストは可逆性について
-                    // 何も言えていません。判定の前に必ず確認します。
-                    double netRotation = Quaternion.Angle(startRotationForCheck, s_SceneView.rotation);
+                    // Quaternionの角度は表示境界なのでfloatです。
+                    float netRotation =
+                        Quaternion.Angle(startRotationForCheck, s_SceneView.rotation);
                     Report.AppendLine($"  往復後の正味の回転量={netRotation:G4}度");
-                    if (netRotation > 0.5)
+                    if (netRotation > 0.5f)
                     {
                         Report.AppendLine(
                             "  SKIP: 戻りのドラッグが厳密な逆回転になっていないため、" +
@@ -1457,9 +1480,7 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    // 対象までは50mなので、その1%を許容にします。往復で戻れないなら
-                    // オービットを繰り返すたびに視点が流されることになります。
-                    if (!double.IsFinite(drift) || drift > 0.5)
+                    if (drift > TrackballReversibilityToleranceMetres)
                     {
                         s_Failed = true;
                         Report.AppendLine(
@@ -1475,7 +1496,6 @@ namespace Omni.Editor.Diagnostics
                 },
             });
         }
-
         /// <summary>Alt+左ドラッグを1ジェスチャぶん送ります。</summary>
         private static void DragOrbit(Vector2 step, int count, List<string> phases)
         {
@@ -1494,16 +1514,13 @@ namespace Omni.Editor.Diagnostics
             SendMouse(EventType.MouseUp, 0, cursor, Vector2.zero, EventModifiers.Alt);
         }
 
-        /// <summary>2つの論理位置の距離を返します。求められなければNaNを返します。</summary>
-        private static double Separation(in LogicalPosition3 a, in LogicalPosition3 b)
+        /// <summary>2つの論理位置の距離をLogicalScalarで返します。</summary>
+        private static bool TrySeparation(
+            in LogicalPosition3 a, in LogicalPosition3 b, out LogicalScalar distance)
         {
-            if (!LogicalPosition3.TryDifference(a, b, out LogicalVector3 relative))
-            {
-                return double.NaN;
-            }
-
-            return math.length(new double3(
-                relative.X.ToDouble(), relative.Y.ToDouble(), relative.Z.ToDouble()));
+            distance = LogicalScalar.Zero;
+            return LogicalPosition3.TryDifference(a, b, out LogicalVector3 relative) &&
+                LogicalVector3.TryLength(relative, out distance);
         }
 
         /// <summary>
@@ -1536,13 +1553,13 @@ namespace Omni.Editor.Diagnostics
 
             var paths = new List<string>();
             var phases = new List<string>();
-            var margins = new List<double>();
+            var margins = new List<LogicalScalar>();
             bool enabled = false;
             bool restoreTrackball = true;
             bool hasBefore = false;
             bool hasAfter = false;
-            double beforeSize = 0.0;
-            double afterSize = 0.0;
+            float beforeSize = 0f;
+            float afterSize = 0f;
             Vector2 beforeCentre = Vector2.zero;
             Vector2 afterCentre = Vector2.zero;
             LogicalPosition3 targetLogical = LogicalPosition3.Zero;
@@ -1553,36 +1570,44 @@ namespace Omni.Editor.Diagnostics
                 {
                     s_SceneView.size = TrackballOrbitViewSizeMetres;
 
-                    // 判定は |LogicalPivot| + |offset| > limit（三角不等式の上界）なので、
-                    // カメラをちょうどその内側へ置きます。オービットは対象(50m先)の周りを
-                    // 回るのでカメラは最大50m級動き、その分で境界をまたげます。
-                    double limit = SceneViewLogicalViewportController
-                        .ResolveCameraPivotFloatLimit(s_SceneView);
-                    MoveTo(limit - s_SceneView.cameraDistance);
+                    // Scene View側のcameraDistanceだけは物理floatなので、境界でLogicalへ写します。
+                    if (!TryResolveCameraPivotLimit(out LogicalScalar limit) ||
+                        !LogicalScalar.TryFromFloat(
+                            s_SceneView.cameraDistance, out LogicalScalar cameraDistance) ||
+                        !LogicalScalar.TrySubtract(limit, cameraDistance, out LogicalScalar start) ||
+                        start.IsNegative)
+                    {
+                        throw new InvalidOperationException(
+                            "Cannot construct the logical trackball boundary start position.");
+                    }
+
+                    MoveTo(start);
                 },
             });
 
-            // 余裕を実測して位置を補正します。|LogicalPivot| は カメラ位置 + offset なので、
-            // 向きによって見積もりから100m級ずれます。2回回して追い込みます。
+            // 余裕を実測して位置を補正します。Logical空間の差分として補正するため、
+            // 大きなカメラ座標でもfloatへ戻しません。
             for (int i = 0; i < 2; i++)
             {
                 Steps.Add(new Step
                 {
                     Act = () =>
                     {
-                        if (!TryResolveBoundaryMargin(out double margin) ||
+                        if (!TryResolveBoundaryMargin(out LogicalScalar margin) ||
                             !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                                s_SceneView, out LogicalPosition3 cameraLogical))
+                                s_SceneView, out LogicalPosition3 cameraLogical) ||
+                            !TryMagnitude(cameraLogical, out LogicalScalar current) ||
+                            !LogicalScalar.TrySubtract(
+                                margin, BoundaryTargetMarginMetres,
+                                out LogicalScalar correction) ||
+                            !LogicalScalar.TryAdd(
+                                current, correction, out LogicalScalar corrected) ||
+                            corrected.IsNegative)
                         {
                             return;
                         }
 
-                        double current = Magnitude(cameraLogical);
-                        double corrected = current + (margin - BoundaryTargetMarginMetres);
-                        if (double.IsFinite(corrected) && corrected > 0.0)
-                        {
-                            MoveTo(corrected);
-                        }
+                        MoveTo(corrected);
                     },
                 });
             }
@@ -1612,10 +1637,10 @@ namespace Omni.Editor.Diagnostics
                             s_SceneView, out LogicalPosition3 cameraLogical))
                     {
                         Vector3 forward = s_SceneView.camera.transform.forward;
-                        if (TryOffsetLogicalPositionExact(
-                                cameraLogical, forward, 50.0, out LogicalVector3 targetPosition))
+                        if (TryOffsetLogicalPosition(
+                                cameraLogical, forward, TrackballTargetOffsetMetres, out LogicalVector3 targetPosition))
                         {
-                            logical.ExactLocalPosition = targetPosition;
+                            logical.LocalPosition = targetPosition;
                         }
 
                         logical.SyncUnityTransform();
@@ -1639,14 +1664,14 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    if (TryResolveBoundaryMargin(out double margin))
+                    if (TryResolveBoundaryMargin(out LogicalScalar margin))
                     {
                         margins.Add(margin);
                     }
 
                     hasBefore = TryResolveOrbitTarget(out targetLogical) &&
                         TryMeasureApparentSize(
-                            in targetLogical, OrbitProbeRadiusFineMetres,
+                            targetLogical, OrbitProbeRadiusFineMetres,
                             out beforeSize, out beforeCentre);
                 },
             });
@@ -1671,7 +1696,7 @@ namespace Omni.Editor.Diagnostics
                         cursor += step;
                         SendMouse(EventType.MouseDrag, 0, cursor, step, EventModifiers.Alt);
                         RecordOrbitState(paths, phases);
-                        if (TryResolveBoundaryMargin(out double margin))
+                        if (TryResolveBoundaryMargin(out LogicalScalar margin))
                         {
                             margins.Add(margin);
                         }
@@ -1688,13 +1713,13 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    if (TryResolveBoundaryMargin(out double margin))
+                    if (TryResolveBoundaryMargin(out LogicalScalar margin))
                     {
                         margins.Add(margin);
                     }
 
                     hasAfter = TryMeasureApparentSize(
-                        in targetLogical, OrbitProbeRadiusFineMetres,
+                        targetLogical, OrbitProbeRadiusFineMetres,
                         out afterSize, out afterCentre);
                 },
             });
@@ -1728,21 +1753,28 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    double minMargin = double.PositiveInfinity;
-                    double maxMargin = double.NegativeInfinity;
-                    foreach (double margin in margins)
+                    LogicalScalar minMargin = margins[0];
+                    LogicalScalar maxMargin = margins[0];
+                    for (int i = 1; i < margins.Count; i++)
                     {
-                        minMargin = Math.Min(minMargin, margin);
-                        maxMargin = Math.Max(maxMargin, margin);
+                        if (margins[i] < minMargin)
+                        {
+                            minMargin = margins[i];
+                        }
+
+                        if (margins[i] > maxMargin)
+                        {
+                            maxMargin = margins[i];
+                        }
                     }
 
                     Report.AppendLine(
-                        $"  境界までの余裕: 最小={minMargin:G6}m 最大={maxMargin:G6}m " +
+                        $"  境界までの余裕: 最小={minMargin}m 最大={maxMargin}m " +
                         $"(負なら表現不能側)");
 
                     // 本当にまたいだかを確認します。またいでいないなら、このシナリオは
                     // I5について何も言えていません。
-                    if (minMargin > 0.0 || maxMargin < 0.0)
+                    if (minMargin > LogicalScalar.Zero || maxMargin < LogicalScalar.Zero)
                     {
                         s_Failed = true;
                         Report.AppendLine(
@@ -1751,18 +1783,14 @@ namespace Omni.Editor.Diagnostics
                         return;
                     }
 
-                    // 経路が変わること自体より、絵が壊れるかどうかが実害の所在です。
-                    // ドラッグ中は AbsorbViewportDelta が走らない（ドライバが早期returnさせる）ので、
-                    // 順写像と逆写像の食い違いはこの区間では起きません。残る問いは
-                    // 「経路が切り替わった瞬間に見た目が飛ぶか」です。
                     if (hasBefore && hasAfter &&
                         beforeSize >= MinimumApparentSizePixels &&
                         afterSize >= MinimumApparentSizePixels)
                     {
-                        double ratio = beforeSize / afterSize;
-                        double drift = (afterCentre - beforeCentre).magnitude;
+                        float ratio = beforeSize / afterSize;
+                        float drift = (afterCentre - beforeCentre).magnitude;
                         Report.AppendLine(
-                            $"  見かけの大きさ(RMS半径 r={OrbitProbeRadiusFineMetres:G3}m): " +
+                            $"  見かけの大きさ(RMS半径 r={OrbitProbeRadiusFineMetres}m): " +
                             $"前={beforeSize:G4}px 後={afterSize:G4}px → 比={ratio:G4}");
                         Report.AppendLine($"  対象の画面上のズレ: {drift:G4}px");
                     }
@@ -1788,38 +1816,33 @@ namespace Omni.Editor.Diagnostics
                 },
             });
         }
-
         /// <summary>
         /// 表現可否の境界までの余裕を返します（負なら表現不能側）。
         /// </summary>
         /// <remarks>
         /// <c>TryResolveNativeGizmoPivot</c> が使う判定と同じ量
-        /// <c>limit − (|LogicalPivot − Origin| + cameraDistance)</c> です。
+        /// <c>limit − (|LogicalPivot| + cameraDistance)</c> です。
         /// これを見ることで「本当に境界をまたいだのか」を確認できます。
         /// </remarks>
-        private static bool TryResolveBoundaryMargin(out double margin)
+        private static bool TryResolveBoundaryMargin(out LogicalScalar margin)
         {
-            margin = 0.0;
+            margin = LogicalScalar.Zero;
             if (s_SceneView == null || s_SceneView.camera == null ||
                 !SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
                     s_SceneView,
-                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) ||
+                !TryResolveCameraPivotLimit(out LogicalScalar limit) ||
+                !TryMagnitude(snapshot.LogicalPivot, out LogicalScalar pivotMagnitude) ||
+                !LogicalScalar.TryFromFloat(
+                    s_SceneView.cameraDistance, out LogicalScalar offsetMagnitude) ||
+                offsetMagnitude.IsNegative ||
+                !LogicalScalar.TryAdd(
+                    pivotMagnitude, offsetMagnitude, out LogicalScalar total))
             {
                 return false;
             }
 
-            double limit = SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(
-                s_SceneView);
-            double pivotMagnitude = Magnitude(snapshot.LogicalPivot);
-            double offsetMagnitude = s_SceneView.cameraDistance;
-            if (!double.IsFinite(limit) || !double.IsFinite(pivotMagnitude) ||
-                !double.IsFinite(offsetMagnitude))
-            {
-                return false;
-            }
-
-            margin = limit - (pivotMagnitude + offsetMagnitude);
-            return double.IsFinite(margin);
+            return LogicalScalar.TrySubtract(limit, total, out margin);
         }
 
         /// <summary>
@@ -1879,7 +1902,7 @@ namespace Omni.Editor.Diagnostics
                     }
 
                     SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                        s_SceneView, s_RestorePosition.ToDouble3(), s_RestoreRotation);
+                        s_SceneView, s_RestorePosition, s_RestoreRotation);
                 },
             });
         }
@@ -1937,13 +1960,62 @@ namespace Omni.Editor.Diagnostics
         /// 一次近似なので厳密には一致しません。素朴な逆写像との差は10桁以上あるため、
         /// この幅でも回帰は確実に捕まえられます。
         /// </summary>
-        private const double ObserverDeltaToleranceRatio = 4.0;
+        private const float ObserverDeltaToleranceRatio = 4.0f;
 
-        /// <summary>原点から指定距離だけ+X方向へ論理カメラを移動します。</summary>
-        private static void MoveTo(double distance)
+        private static bool TryResolveCameraPivotLimit(out LogicalScalar limit)
         {
+            limit = LogicalScalar.Zero;
+            return s_SceneView != null &&
+                LogicalScalar.TryFromFloat(
+                    SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(s_SceneView),
+                    out limit);
+        }
+
+        private static bool TryScaleLogical(
+            in LogicalScalar value, float factor, out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            return float.IsFinite(factor) &&
+                LogicalScalar.TryFromFloat(factor, out LogicalScalar logicalFactor) &&
+                LogicalScalar.TryMultiply(value, logicalFactor, out result);
+        }
+
+        private static LogicalScalar ResolveScaledCameraPivotLimit(float factor)
+        {
+            if (!TryResolveCameraPivotLimit(out LogicalScalar limit) ||
+                !TryScaleLogical(limit, factor, out LogicalScalar result))
+            {
+                throw new InvalidOperationException(
+                    "Cannot resolve a scaled logical camera pivot limit.");
+            }
+
+            return result;
+        }
+        private static bool TryAbsolute(in LogicalScalar value, out LogicalScalar result)
+        {
+            if (!value.IsNegative)
+            {
+                result = value;
+                return true;
+            }
+
+            return LogicalScalar.TryNegate(value, out result);
+        }
+
+        private static bool TryAbsoluteDifference(
+            in LogicalScalar left, in LogicalScalar right, out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            return LogicalScalar.TrySubtract(left, right, out LogicalScalar difference) &&
+                TryAbsolute(difference, out result);
+        }
+        /// <summary>原点から指定距離だけ+X方向へ論理カメラを移動します。</summary>
+        private static void MoveTo(in LogicalScalar distance)
+        {
+            var position = new LogicalPosition3(
+                new LogicalVector3(distance, LogicalScalar.Zero, LogicalScalar.Zero));
             SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                s_SceneView, new double3(distance, 0.0, 0.0), s_SceneView.rotation);
+                s_SceneView, position, s_SceneView.rotation);
         }
 
         private static void SetRotation(Quaternion rotation)
@@ -1955,7 +2027,7 @@ namespace Omni.Editor.Diagnostics
             }
 
             SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                s_SceneView, current.ToDouble3(), rotation);
+                s_SceneView, current, rotation);
         }
 
         private static string DescribePath()
@@ -2054,58 +2126,72 @@ namespace Omni.Editor.Diagnostics
         /// だけを使って期待値を組み立てます。
         /// </remarks>
         private static bool TryPredictObserverRadialDelta(
-            double panStep, double distance, out double predicted)
+            float panStep,in LogicalScalar distance,out LogicalScalar predicted)
         {
-            predicted = 0.0;
+            predicted=LogicalScalar.Zero;
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);
-            if (state == null || !double.IsFinite(distance) || distance <= 0.0)
+            if (state == null || distance<=LogicalScalar.Zero||
+                !LogicalScalar.TryFromFloat(1.0e-4f,out LogicalScalar relativeStep)||
+                !LogicalScalar.TryFromFloat(1.0e-6f,out LogicalScalar minimumStep)||
+                !LogicalScalar.TryMultiply(distance,relativeStep,out LogicalScalar h))
             {
                 return false;
+            }
+
+            if(h<minimumStep)
+            {
+                h=minimumStep;
             }
 
             RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state);
-            double h = Math.Max(distance * 1.0e-4, 1.0e-6);
-            double lower = Math.Max(distance - h, 0.0);
-            double upper = distance + h;
-            if (!curve.TryMapDistance(lower, out double mappedLower) ||
-                !curve.TryMapDistance(upper, out double mappedUpper))
+            LogicalScalar lower;
+            if(!LogicalScalar.TrySubtract(distance,h,out lower)||lower.IsNegative)
+            {
+                lower=LogicalScalar.Zero;
+            }
+
+            if(!LogicalScalar.TryAdd(distance,h,out LogicalScalar upper)||
+               !curve.TryMapDistance(lower,out float mappedLower)||
+               !curve.TryMapDistance(upper,out float mappedUpper)||
+               !LogicalScalar.TrySubtract(upper,lower,out LogicalScalar logicalSpan))
             {
                 return false;
             }
 
-            double slope = (mappedUpper - mappedLower) / (upper - lower);
-            if (!double.IsFinite(slope) || slope <= 0.0)
+            float mappedSpan=mappedUpper-mappedLower;
+            float multiplier=panStep/mappedSpan;
+            if (!(mappedSpan>0.0f)||!float.IsFinite(multiplier)||
+                !LogicalScalar.TryFromFloat(multiplier,out LogicalScalar logicalMultiplier))
             {
                 return false;
             }
 
-            predicted = panStep / slope;
-            return double.IsFinite(predicted) && predicted > 0.0;
+            return LogicalScalar.TryMultiply(logicalSpan,logicalMultiplier,out predicted)&&
+                predicted>LogicalScalar.Zero;
         }
 
-        private static double Magnitude(in LogicalPosition3 position)
+        private static bool TryMagnitude(
+            in LogicalPosition3 position,out LogicalScalar magnitude)
         {
-            if (!LogicalPosition3.TryDifference(position, LogicalFloatOrigin.Origin, out LogicalVector3 relative))
-            {
-                return double.NaN;
-            }
-
-            return math.length(relative.ToDouble3());
+            return LogicalVector3.TryLength(position.Value,out magnitude);
         }
+
+
 
         /// <summary>
         /// 論理位置へ、Unity方向ベクトル(float)をスカラー倍したオフセットを厳密に加算します。
-        /// 途中でdoubleへ落とさないため、cameraLogicalが安全域外の巨大な値でも
+        /// 途中で狭小化しないため、cameraLogicalが安全域外の巨大な値でも
         /// オフセット自体は正しく反映されます。
         /// </summary>
-        private static bool TryOffsetLogicalPositionExact(
-            in LogicalPosition3 origin, Vector3 direction, double distance, out LogicalVector3 result)
+        private static bool TryOffsetLogicalPosition(
+            in LogicalPosition3 origin, Vector3 direction, in LogicalScalar distance,
+            out LogicalVector3 result)
         {
             result = origin.Value;
-            if (!LogicalVector3.TryFromDouble3(
-                    new double3(direction.x, direction.y, direction.z), out LogicalVector3 directionExact) ||
-                !LogicalScalar.TryFromDouble(distance, out LogicalScalar distanceExact) ||
-                !LogicalVector3.TryScale(directionExact, distanceExact, out LogicalVector3 offset))
+            if (!LogicalVector3.TryFromFloat3(
+                    new float3(direction.x, direction.y, direction.z),
+                    out LogicalVector3 logicalDirection) ||
+                !LogicalVector3.TryScale(logicalDirection, distance, out LogicalVector3 offset))
             {
                 return false;
             }

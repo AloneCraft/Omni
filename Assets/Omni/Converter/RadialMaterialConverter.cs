@@ -25,6 +25,21 @@ namespace Omni.Converter
     public static class RadialMaterialConverter
     {
         private const string OmniOutputRoot = "Assets/Omni";
+        // Shader差し替え後もUnityは未知の保存済み値を残すため、絶対world座標契約の
+        // プロパティをcamera-relative版の材質へ持ち込ませない。
+        private static readonly HashSet<string> RetiredRadialPropertyNames =
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                "_RadialGlobal_CameraPos",
+                "_RadialGlobal_CameraPosLo",
+                "_RadialGlobal_PrevCameraPos",
+                "_RadialGlobal_ObjectRelativeHi",
+                "_RadialGlobal_ObjectRelativeLo",
+                "_RadialGlobal_UseObjectRelative",
+                "_RadialGlobal_RigidAnchorWS",
+                "_RadialGlobal_RigidAnchorLog2Scale",
+                "_RadialGlobal_NearClip",
+            };
 
         /// <summary>
         /// 指定フォルダ配下の全マテリアルを列挙します（<c>Assets/Omni/</c> 配下は除外）。
@@ -183,6 +198,7 @@ namespace Omni.Converter
             // そのまま転写すれば、インスペクターを一度も開かなくても正しい見た目
             // （マテリアルプレビュー含む）になる。
             radialMat.shaderKeywords = material.shaderKeywords;
+            PruneRetiredRadialProperties(radialMat);
 
             EditorUtility.SetDirty(radialMat);
             AssetDatabase.SaveAssetIfDirty(radialMat);
@@ -190,6 +206,52 @@ namespace Omni.Converter
             return radialMat;
         }
 
+        /// <summary>
+        /// 廃止済みabsolute-world Radial schemaの保存値を除去します。
+        /// <see cref="Material.CopyPropertiesFromMaterial"/> は未知の値も保持するため、
+        /// Shaderを差し替えるだけでは旧値が残ります。
+        /// </summary>
+        private static void PruneRetiredRadialProperties(Material material)
+        {
+            if (material == null) return;
+
+            var serialized = new SerializedObject(material);
+            SerializedProperty savedProperties = serialized.FindProperty("m_SavedProperties");
+            if (savedProperties == null) return;
+
+            int removed = 0;
+            removed += PruneNamedProperties(savedProperties.FindPropertyRelative("m_TexEnvs"));
+            removed += PruneNamedProperties(savedProperties.FindPropertyRelative("m_Ints"));
+            removed += PruneNamedProperties(savedProperties.FindPropertyRelative("m_Floats"));
+            removed += PruneNamedProperties(savedProperties.FindPropertyRelative("m_Colors"));
+
+            if (removed <= 0) return;
+
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(material);
+        }
+
+        private static int PruneNamedProperties(SerializedProperty properties)
+        {
+            if (properties == null || !properties.isArray) return 0;
+
+            int removed = 0;
+            for (int i = properties.arraySize - 1; i >= 0; i--)
+            {
+                SerializedProperty entry = properties.GetArrayElementAtIndex(i);
+                SerializedProperty name = entry.FindPropertyRelative("first");
+                if (name == null || name.propertyType != SerializedPropertyType.String ||
+                    !RetiredRadialPropertyNames.Contains(name.stringValue))
+                {
+                    continue;
+                }
+
+                properties.DeleteArrayElementAtIndex(i);
+                removed++;
+            }
+
+            return removed;
+        }
         /// <summary>
         /// 指定 ShaderGraph を複製し、<c>_RadialGlobal_*</c> プロパティを注入します。
         /// </summary>
@@ -247,13 +309,14 @@ namespace Omni.Converter
             string dstPath = GetOmniOutputPath(shaderGraphPath);
             EnsureDirectoryExists(dstPath);
 
-            string fullSrcPath = Path.GetFullPath(shaderGraphPath);
+            string fullSrcPath = UnityAssetPathResolver.GetFullPath(shaderGraphPath);
             string fullDstPath = Path.GetFullPath(dstPath);
 
             try
             {
-                // ファイルをコピー（JSON注入は ShaderGraph バージョン依存で壊れるためスキップ）
+                // Generator経路と同じcanonical injectorを必ず通す。
                 File.Copy(fullSrcPath, fullDstPath, overwrite: true);
+                OmniShaderGraphInjector.InjectRadialWarp(dstPath);
                 AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
                 return dstPath;
             }
@@ -423,5 +486,56 @@ namespace Omni.Converter
             }
         }
 
+    }
+
+    /// <summary>
+    /// Unity の論理アセットパスを、ファイル API で使える実体パスへ解決します。
+    /// <para>
+    /// Registry / built-in package はプロジェクト直下の <c>Packages/</c> に実ファイルを
+    /// 持たず、<c>Library/PackageCache</c> に実体が置かれます。ハッシュ付き cache 名を
+    /// 推測せず、<see cref="UnityEditor.PackageManager.PackageInfo.resolvedPath"/> を使います。
+    /// </para>
+    /// </summary>
+    public static class UnityAssetPathResolver
+    {
+        /// <summary>
+        /// 論理アセットパスを実体パスへ解決します。通常の Assets パスはそのまま返し、
+        /// 物理的に存在しない Packages パスだけ Package Manager の解決済みパスへ置換します。
+        /// </summary>
+        public static string GetFullPath(string logicalPath)
+        {
+            if (string.IsNullOrEmpty(logicalPath)) return null;
+
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(logicalPath);
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+
+            if (File.Exists(fullPath)) return fullPath;
+
+            return ResolveViaPackageManager(logicalPath) ?? fullPath;
+        }
+
+        private static string ResolveViaPackageManager(string logicalPath)
+        {
+            if (!logicalPath.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase)) return null;
+
+            UnityEditor.PackageManager.PackageInfo info =
+                UnityEditor.PackageManager.PackageInfo.FindForAssetPath(logicalPath);
+            if (info == null || string.IsNullOrEmpty(info.resolvedPath)) return null;
+
+            string rest = logicalPath.Substring("Packages/".Length);
+            int slash = rest.IndexOf('/');
+            if (slash < 0) return info.resolvedPath;
+
+            return Path.Combine(
+                info.resolvedPath,
+                rest.Substring(slash + 1).Replace('/', Path.DirectorySeparatorChar));
+        }
     }
 }

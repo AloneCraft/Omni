@@ -75,16 +75,15 @@ Shader "Omni/RadialTMPSDF"
         // Radial ワープ用プロパティ（MaterialPropertyBlock で上書きされる）。
         // 宣言が無いと Material.SetXxx / MaterialPropertyBlock からの上書きが
         // HasProperty=false で黙って無視される。
-        [HideInInspector] _RadialGlobal_CameraPos("_RadialGlobal_CameraPos", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_CameraPosLo("_RadialGlobal_CameraPosLo", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialScale("_RadialGlobal_RadialScale", Float) = 1
         [HideInInspector] _RadialGlobal_Mode("_RadialGlobal_Mode", Float) = 2
         [HideInInspector] _RadialGlobal_LinearRadius("_RadialGlobal_LinearRadius", Float) = 10
         [HideInInspector] _RadialGlobal_Log2ViewScale("_RadialGlobal_Log2ViewScale", Float) = 0
-        [HideInInspector] _RadialGlobal_PrevCameraPos("_RadialGlobal_PrevCameraPos", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_ObjectRelativeHi("_RadialGlobal_ObjectRelativeHi", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_ObjectRelativeLo("_RadialGlobal_ObjectRelativeLo", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_UseObjectRelative("_RadialGlobal_UseObjectRelative", Float) = 0
+        [HideInInspector] _RadialGlobal_EyeRelative("_RadialGlobal_EyeRelative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_EyeRelativeExponent("_RadialGlobal_EyeRelativeExponent", Float) = 0
+        [HideInInspector] _RadialGlobal_ViewRow0("_RadialGlobal_ViewRow0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow1("_RadialGlobal_ViewRow1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow2("_RadialGlobal_ViewRow2", Vector) = (0, 0, -1, 0)
         [HideInInspector] _RadialGlobal_UseRadialTransform("_RadialGlobal_UseRadialTransform", Float) = 0
         [HideInInspector] _RadialGlobal_RadialTransformRelative("_RadialGlobal_RadialTransformRelative", Vector) = (0, 0, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformExponents("_RadialGlobal_RadialTransformExponents", Vector) = (0, 0, 0, 0)
@@ -95,8 +94,6 @@ Shader "Omni/RadialTMPSDF"
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("_RadialGlobal_RadialTransformNormalRow1", Vector) = (0, 1, 0, 0)
         [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("_RadialGlobal_RadialTransformNormalRow2", Vector) = (0, 0, 1, 0)
         [HideInInspector] _RadialGlobal_UseRigidAnchor("_RadialGlobal_UseRigidAnchor", Float) = 0
-        [HideInInspector] _RadialGlobal_RigidAnchorWS("_RadialGlobal_RigidAnchorWS", Vector) = (0, 0, 0, 0)
-        [HideInInspector] _RadialGlobal_RigidAnchorLog2Scale("_RadialGlobal_RigidAnchorLog2Scale", Float) = 0
         [HideInInspector] _RadialGlobal_LabelVisible("_RadialGlobal_LabelVisible", Float) = 1
     }
 
@@ -201,8 +198,25 @@ Shader "Omni/RadialTMPSDF"
                 positionOS.x += _VertexOffsetX;
                 positionOS.y += _VertexOffsetY;
 
-                float3 warpedWS = ScaleSpaceRadialObjectToWarpedWorld(positionOS);
-                float4 positionCS = TransformWorldToHClip(warpedWS);
+                float3 positionForView;
+                float3 normalForView;
+                float4 positionCS;
+                if (ScaleSpaceRadialUsesLogicalTransform())
+                {
+                    RadialMapSample sample = ScaleSpaceRadialObjectSample(positionOS);
+                    positionForView =
+                        ScaleSpaceRadialObjectToCameraRelative(positionOS);
+                    positionCS =
+                        ScaleSpaceRadialCameraRelativeToHClip(positionForView);
+                    normalForView = ScaleSpaceRadialObjectToMappedNormal(
+                        positionOS, input.normalOS, sample);
+                }
+                else
+                {
+                    positionForView = TransformObjectToWorld(positionOS);
+                    positionCS = TransformWorldToHClip(positionForView);
+                    normalForView = TransformObjectToWorldNormal(input.normalOS);
+                }
 
                 // 以降はワープ後のクリップ座標(positionCS)を基準に、画面上で一定の太さの
                 // アンチエイリアスが掛かるようスケール/バイアスを求める。ワープは非線形なので
@@ -227,8 +241,10 @@ Shader "Omni/RadialTMPSDF"
 
                 if (UNITY_MATRIX_P[3][3] == 0)
                 {
-                    float3 normalWS = ScaleSpaceRadialObjectToWorldNormal(input.normalOS);
-                    float3 viewDirWS = normalize(GetWorldSpaceViewDir(warpedWS));
+                    float3 normalWS = normalForView;
+                    float3 viewDirWS = ScaleSpaceRadialUsesLogicalTransform()
+                        ? normalize(-positionForView)
+                        : normalize(GetWorldSpaceViewDir(positionForView));
                     scale = lerp(abs(scale) * (1 - _PerspectiveFilter), scale,
                         abs(dot(normalWS, viewDirWS)));
                 }

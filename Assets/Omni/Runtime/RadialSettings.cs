@@ -11,7 +11,7 @@ namespace Omni
     /// <see cref="RadialCamera"/> の該当フィールドから取り込み、GPU頂点ワープ
     /// （<c>ScaleSpace/RadialGlobal</c> シェーダーの <c>RadialWarp()</c>）と
     /// CPU側のTransform書き換えが同一のカーブを共有するための単一の正本です。
-    /// CPU側の写像は <see cref="ScaleProjectionMath"/> の既存実装へ委譲します。
+    /// RuntimeのCPU写像は、この型のLogical演算を正本とします。
     /// </summary>
     [Serializable]
     public struct RadialSettings : IEquatable<RadialSettings>
@@ -20,10 +20,10 @@ namespace Omni
         public const RadialMode DefaultMode = RadialMode.ThresholdLinearLog;
 
         /// <summary>放射スケールS（オクターブあたりのUnity単位）の既定値です。</summary>
-        public const double DefaultRadialScale = 10.0;
+        public const float DefaultRadialScale = 10f;
 
         /// <summary>線形半径R（この距離までは一切歪まない）の既定値です。</summary>
-        public const double DefaultLinearRadius = 10.0;
+        public const float DefaultLinearRadius = 10f;
 
         /// <summary>
         /// 線形域と対数域が継ぎ目なく繋がる放射スケールSを返します（ThresholdLinearLog用）。
@@ -39,22 +39,22 @@ namespace Omni
         /// </summary>
         /// <param name="linearRadius">線形半径R。</param>
         /// <returns>継ぎ目のない放射スケールS。</returns>
-        public static double SeamlessRadialScale(double linearRadius)
+        public static float SeamlessRadialScale(float linearRadius)
         {
-            return linearRadius * 0.69314718055994531; // ln2
+            return linearRadius * NaturalLogOfTwo;
         }
 
         /// <summary>View Scale（M。カーブへ渡す前の論理距離に掛かる倍率）の既定値です。1で等倍（無変換）。</summary>
-        public const double DefaultViewScale = 1.0;
+        public const float DefaultLog2ViewScale = 0f;
 
         /// <summary>論理 Far Clip の既定値です。<see cref="RadialCamera.DefaultFarClip"/>と揃えます。</summary>
-        public const double DefaultLogicalFarClip = RadialCamera.DefaultFarClip;
+        public static readonly LogicalScalar DefaultLogicalFarClip = RadialCamera.DefaultFarClip;
 
         [SerializeField] private RadialMode m_Mode;
-        [SerializeField] private double m_RadialScale;
-        [SerializeField] private double m_LinearRadius;
-        [SerializeField] private double m_ViewScale;
-        [SerializeField] private double m_LogicalFarClip;
+        [SerializeField] private float m_RadialScale;
+        [SerializeField] private float m_LinearRadius;
+        [SerializeField] private float m_Log2ViewScale;
+        [SerializeField] private LogicalScalarField m_LogicalFarClip;
 
         /// <summary>
         /// 各パラメータを指定して設定を生成します。無効な値は既定値へ丸められます。
@@ -62,20 +62,29 @@ namespace Omni
         /// <param name="mode">ワープカーブの種類。</param>
         /// <param name="radialScale">正で有限な放射スケールS（描画単位）。</param>
         /// <param name="linearRadius">正で有限な線形半径R（描画単位。ThresholdLinearLogのみ使用）。</param>
-        /// <param name="viewScale">正で有限な、カーブへ渡す前の論理距離に掛かる倍率（M）。既定は1。</param>
-        /// <param name="logicalFarClip">正で有限な論理 Far Clip 距離。既定は1e30。</param>
+        /// <param name="log2ViewScale">有限なlog2(M)。Mそのものは渡しません。</param>
         public RadialSettings(
             RadialMode mode,
-            double radialScale,
-            double linearRadius,
-            double viewScale = DefaultViewScale,
-            double logicalFarClip = DefaultLogicalFarClip)
+            float radialScale,
+            float linearRadius,
+            float log2ViewScale = DefaultLog2ViewScale)
+            : this(mode, radialScale, linearRadius, log2ViewScale, DefaultLogicalFarClip)
+        {
+        }
+
+        /// <summary>論理Far Clipを含む全パラメータを指定して設定を生成します。</summary>
+        public RadialSettings(
+            RadialMode mode,
+            float radialScale,
+            float linearRadius,
+            float log2ViewScale,
+            in LogicalScalar logicalFarClip)
         {
             m_Mode = Enum.IsDefined(typeof(RadialMode), mode) ? mode : DefaultMode;
             m_RadialScale = IsPositiveFinite(radialScale) ? radialScale : DefaultRadialScale;
             m_LinearRadius = IsPositiveFinite(linearRadius) ? linearRadius : DefaultLinearRadius;
-            m_ViewScale = IsPositiveFinite(viewScale) ? viewScale : DefaultViewScale;
-            m_LogicalFarClip = IsPositiveFinite(logicalFarClip) ? logicalFarClip : DefaultLogicalFarClip;
+            m_Log2ViewScale = IsFinite(log2ViewScale) ? log2ViewScale : DefaultLog2ViewScale;
+            m_LogicalFarClip = IsPositive(logicalFarClip) ? logicalFarClip : DefaultLogicalFarClip;
         }
 
         /// <summary>SceneView Radial編集の既定設定です。</summary>
@@ -88,45 +97,16 @@ namespace Omni
         public RadialMode Mode => Enum.IsDefined(typeof(RadialMode), m_Mode) ? m_Mode : DefaultMode;
 
         /// <summary>放射スケールSです。常に正で有限な値を返します。</summary>
-        public double RadialScale => IsPositiveFinite(m_RadialScale) ? m_RadialScale : DefaultRadialScale;
+        public float RadialScale => IsPositiveFinite(m_RadialScale) ? m_RadialScale : DefaultRadialScale;
 
         /// <summary>線形半径Rです。常に正で有限な値を返します。</summary>
-        public double LinearRadius => IsPositiveFinite(m_LinearRadius) ? m_LinearRadius : DefaultLinearRadius;
+        public float LinearRadius => IsPositiveFinite(m_LinearRadius) ? m_LinearRadius : DefaultLinearRadius;
 
         /// <summary>
-        /// View Scale（M）です。常に正で有限な値を返します。各モードのカーブへ渡す
-        /// <b>前</b>の論理距離に掛かる一様倍率で（M-inside）、S・Rは<b>描画単位</b>として
-        /// 解釈されます。したがって線形域から対数域へ移行する論理距離は R/M・S/M となり、
-        /// Mに追従します。M を大きくすると近傍が M 倍に拡大され、Camera の Near Clip を
-        /// 下げずにミクロな対象を描けます（<c>far/near</c> が跳ね上がらないので
-        /// 深度精度が保たれます）。
-        /// <para>
-        /// 外側（カーブの結果へ後掛けし、S・Rを論理メートル固定にする）にしてはいけません。
-        /// 外側だとMを上げても線形域の論理距離が動かないため、極小スケールを見るために
-        /// Mを大きくすると見える範囲が全部線形域へ入り、対数圧縮が一切効かなくなります。
-        /// 詳細は <c>RadialWarp.hlsl</c> の <c>RadialWarp</c> 本体コメントを参照してください。
-        /// </para>
+        /// log2(View Scale)です。Mはカーブへ渡す前の距離に適用します（M-inside）。
+        /// 実数倍率MをCPU上で実体化しません。
         /// </summary>
-        public double ViewScale => IsPositiveFinite(m_ViewScale) ? m_ViewScale : DefaultViewScale;
-
-        /// <summary>
-        /// log2(View Scale) です。GPU側（RadialWarp.hlslのlog2ViewScale引数）と同じ値になります。
-        /// View Scale（M）は固定小数点の小数部ビット数Fが大きいほど巨大な値
-        /// （F=173なら M≈1.2e52）になり得るため、GPUへ渡す際やMそのものをfloat化すると
-        /// オーバーフローし得る場面では、Mそのものではなく必ずこちらを使ってください。
-        /// </summary>
-        public double Log2ViewScale
-        {
-            get
-            {
-                if (LogicalPrecisionValidation.TryGetExactLog2(this.ViewScale, out double exact))
-                {
-                    return exact;
-                }
-
-                return Math.Log(this.ViewScale) * InverseNaturalLogOfTwo;
-            }
-        }
+        public float Log2ViewScale => IsFinite(m_Log2ViewScale) ? m_Log2ViewScale : DefaultLog2ViewScale;
 
         /// <summary>
         /// 論理 Far Clip 距離です。常に正で有限な値を返します。
@@ -141,14 +121,20 @@ namespace Omni
         /// 0以下（＝未設定）は既定値へ丸めます。
         /// </para>
         /// </summary>
-        public double LogicalFarClip =>
-            IsPositiveFinite(m_LogicalFarClip) ? m_LogicalFarClip : DefaultLogicalFarClip;
+        public LogicalScalar LogicalFarClip
+        {
+            get
+            {
+                LogicalScalar value = m_LogicalFarClip;
+                return IsPositive(value) ? value : DefaultLogicalFarClip;
+            }
+        }
 
         /// <summary>
         /// このモードで「歪みが一切発生しない」半径を返します。
         /// ThresholdLinearLogでは<see cref="LinearRadius"/>、それ以外は0（常に歪む）です。
         /// </summary>
-        public double IdentityRadius => Mode == RadialMode.ThresholdLinearLog ? LinearRadius : 0.0;
+        public float IdentityRadius => Mode == RadialMode.ThresholdLinearLog ? LinearRadius : 0f;
 
         /// <summary>
         /// ワープ中心からの相対位置を、描画空間の相対位置へ写像します。
@@ -157,41 +143,28 @@ namespace Omni
         /// <param name="relativePosition">ワープ中心からの相対位置。</param>
         /// <param name="mappedPosition">写像後の相対位置。失敗時はゼロ。</param>
         /// <returns>入出力がすべて有限であればtrue。</returns>
-        public bool TryMap(double3 relativePosition, out double3 mappedPosition)
+        public bool TryMap(in LogicalVector3 relativePosition, out float3 mappedPosition)
         {
-            mappedPosition = double3.zero;
+            mappedPosition = float3.zero;
+            if (relativePosition == LogicalVector3.Zero)
+            {
+                return true;
+            }
 
-            // View Scale（M）は各モードのカーブへ渡す<b>前</b>に掛けます（M-inside。
-            // RadialWarp.hlslと同じ扱い）。したがって S/R は描画単位として解釈され、
-            // 線形域から対数域へ移行する論理距離は R/M・S/M とMに追従します。
-            // 外側（curve(d)にMを後掛け）にすると、極小スケールを見るためにMを上げても
-            // 線形域の論理距離が動かず、見える範囲が全部線形域に入って対数圧縮が
-            // 一切効かなくなります（詳細はRadialWarp.hlslのRadialWarp本体コメント）。
-            double3 scaled = relativePosition * ViewScale;
-            if (!IsFinite(scaled))
+            if (!TryGetDirectionAndLog2Length(
+                    relativePosition, out float3 direction, out float log2Distance) ||
+                !TryMapLog2Distance(log2Distance, out float mappedDistance))
             {
                 return false;
             }
 
-            bool ok = Mode switch
+            float3 candidate = direction * mappedDistance;
+            if (!IsFinite(candidate))
             {
-                RadialMode.ThresholdLinearLog => ScaleProjectionMath.TryMapHybridLinearLog(
-                    scaled,
-                    LinearRadius,
-                    RadialScale,
-                    out mappedPosition),
-                _ => ScaleProjectionMath.TryMapRadialLogarithmic(
-                    scaled,
-                    RadialScale,
-                    out mappedPosition),
-            };
-
-            if (!ok)
-            {
-                mappedPosition = double3.zero;
                 return false;
             }
 
+            mappedPosition = candidate;
             return true;
         }
 
@@ -202,38 +175,33 @@ namespace Omni
         /// <param name="mappedPosition">描画空間でのワープ中心からの相対位置。</param>
         /// <param name="relativePosition">逆写像後の相対位置。失敗時はゼロ。</param>
         /// <returns>入出力がすべて有限であればtrue。</returns>
-        public bool TryUnmap(double3 mappedPosition, out double3 relativePosition)
+        public bool TryUnmap(in float3 mappedPosition, out LogicalVector3 relativePosition)
         {
-            relativePosition = double3.zero;
-
-            // TryMap はカーブへ渡す前にMを掛けているので、逆写像はカーブを戻してから
-            // Mを割ります（TryMapと逆の順序）。
-            double3 scaled;
-            bool ok;
-            if (Mode == RadialMode.ThresholdLinearLog)
-            {
-                ok = ScaleProjectionMath.TryUnmapHybridLinearLog(
-                    mappedPosition, LinearRadius, RadialScale, out scaled);
-            }
-            else
-            {
-                ok = ScaleProjectionMath.TryUnmapRadialLogarithmic(
-                    mappedPosition, RadialScale, out scaled);
-            }
-
-            if (!ok)
+            relativePosition = LogicalVector3.Zero;
+            if (!IsFinite(mappedPosition))
             {
                 return false;
             }
 
-            double3 candidate = scaled / ViewScale;
-            if (!IsFinite(candidate))
+            float mappedDistance = math.length(mappedPosition);
+            if (!IsFinite(mappedDistance))
             {
                 return false;
             }
 
-            relativePosition = candidate;
-            return true;
+            if (mappedDistance <= 0f)
+            {
+                return true;
+            }
+
+            if (!TryUnmapDistance(mappedDistance, out LogicalScalar distance) || distance.IsZero)
+            {
+                return false;
+            }
+
+            float3 direction = mappedPosition / mappedDistance;
+            return LogicalVector3.TryFromFloat3(direction, out LogicalVector3 logicalDirection) &&
+                LogicalVector3.TryScale(logicalDirection, distance, out relativePosition);
         }
 
         /// <summary>
@@ -243,26 +211,21 @@ namespace Omni
         /// <param name="distance">ワープ中心からの非負で有限な距離。</param>
         /// <param name="mappedDistance">写像後の距離（符号付き）。失敗時は0。</param>
         /// <returns>写像に成功した場合はtrue。</returns>
-        public bool TryMapDistance(double distance, out double mappedDistance)
+        public bool TryMapDistance(in LogicalScalar distance, out float mappedDistance)
         {
-            mappedDistance = 0.0;
-            if (double.IsNaN(distance) || double.IsInfinity(distance) || distance < 0.0)
+            mappedDistance = 0f;
+            if (distance.IsNegative)
             {
                 return false;
             }
 
-            if (distance == 0.0)
+            if (distance.IsZero)
             {
                 return true;
             }
 
-            if (!TryMap(new double3(distance, 0.0, 0.0), out double3 mapped))
-            {
-                return false;
-            }
-
-            mappedDistance = mapped.x;
-            return true;
+            return TryGetLog2(distance, out float log2Distance) &&
+                TryMapLog2Distance(log2Distance, out mappedDistance);
         }
 
         /// <summary>
@@ -273,70 +236,64 @@ namespace Omni
         /// <param name="mappedDistance">非負で有限な描画距離。</param>
         /// <param name="distance">逆写像後の論理距離。失敗時は入力値のまま。</param>
         /// <returns>逆写像に成功した場合はtrue。</returns>
-        public bool TryUnmapDistance(double mappedDistance, out double distance)
+        public bool TryUnmapDistance(float mappedDistance, out LogicalScalar distance)
         {
-            distance = mappedDistance;
-            if (!TryUnmap(new double3(mappedDistance, 0.0, 0.0), out double3 unmapped))
+            distance = LogicalScalar.Zero;
+            if (!IsFinite(mappedDistance) || mappedDistance < 0f)
             {
                 return false;
             }
 
-            distance = math.length(unmapped);
-            return !double.IsNaN(distance) && !double.IsInfinity(distance) && distance > 0.0;
+            if (mappedDistance <= 0f)
+            {
+                return true;
+            }
+
+            return TryGetUnmappedLog2Distance(mappedDistance, out float logicalLog2Distance) &&
+                TryCreatePositiveFromLog2(logicalLog2Distance, out distance);
         }
 
         /// <summary>
-        /// 相対位置を写像し、同時に等方スケール倍率も返します。
+        /// 相対位置を写像し、同時に等方スケール倍率のlog2も返します。
         /// <para>
-        /// <see cref="TryMap"/> と <see cref="TryGetScaleFactor"/> を別々に呼ぶと写像を
+        /// <see cref="TryMap"/> と <see cref="TryGetLog2Scale"/> を別々に呼ぶと写像を
         /// 2回行うことになるため、描画のホットパス（オブジェクトごとに毎フレーム）は
-        /// こちらを使います。倍率は写像済みベクトルから直接求めます。
+        /// こちらを使います。log2倍率はLogical距離から直接求めます。
         /// </para>
         /// </summary>
         /// <param name="relativePosition">ワープ中心からの相対位置。</param>
         /// <param name="mappedPosition">写像後の相対位置。失敗時はゼロ。</param>
-        /// <param name="scaleFactor">等方スケール倍率。失敗時は1。</param>
+        /// <param name="log2Scale">等方スケール倍率のlog2。失敗時は0。</param>
         /// <returns>写像と倍率の算出に成功した場合はtrue。</returns>
         public bool TryProject(
-            double3 relativePosition,
-            out double3 mappedPosition,
-            out double scaleFactor)
+            in LogicalVector3 relativePosition,
+            out float3 mappedPosition,
+            out float log2Scale)
         {
-            // 写像に成功しても倍率が求まらなければ全体として失敗です。その場合は
-            // 中途半端な mappedPosition を残さずゼロへ戻します（失敗時はゼロ、の契約）。
-            scaleFactor = 1.0;
-            if (!TryMap(relativePosition, out mappedPosition))
+            mappedPosition = float3.zero;
+            log2Scale = OriginLog2Scale;
+            if (relativePosition == LogicalVector3.Zero)
+            {
+                return IsFinite(log2Scale);
+            }
+
+            if (!TryGetDirectionAndLog2Length(
+                    relativePosition, out float3 direction, out float log2Distance) ||
+                !TryMapLog2Distance(log2Distance, out float mappedDistance) ||
+                !(mappedDistance > 0f))
             {
                 return false;
             }
 
-            double distance = math.length(relativePosition);
-            if (!IsFiniteScalar(distance))
+            mappedPosition = direction * mappedDistance;
+            log2Scale = Log2(mappedDistance) - log2Distance;
+            if (!IsFinite(mappedPosition) || !IsFinite(log2Scale))
             {
-                mappedPosition = double3.zero;
+                mappedPosition = float3.zero;
+                log2Scale = OriginLog2Scale;
                 return false;
             }
 
-            if (distance <= 0.0)
-            {
-                if (TryGetScaleFactor(0.0, out scaleFactor))
-                {
-                    return true;
-                }
-
-                mappedPosition = double3.zero;
-                scaleFactor = 1.0;
-                return false;
-            }
-
-            double candidate = math.length(mappedPosition) / distance;
-            if (!IsFiniteScalar(candidate))
-            {
-                mappedPosition = double3.zero;
-                return false;
-            }
-
-            scaleFactor = candidate;
             return true;
         }
 
@@ -345,40 +302,30 @@ namespace Omni
         /// distanceが0の場合は、そのカーブの原点極限を返します。
         /// </summary>
         /// <param name="distance">ワープ中心からの非負で有限な距離。</param>
-        /// <param name="scaleFactor">正で有限なスケール倍率。失敗時は1。</param>
+        /// <param name="log2Scale">有限なスケール倍率のlog2。失敗時は0。</param>
         /// <returns>算出に成功した場合はtrue。</returns>
-        public bool TryGetScaleFactor(double distance, out double scaleFactor)
+        public bool TryGetLog2Scale(in LogicalScalar distance, out float log2Scale)
         {
-            scaleFactor = 1.0;
-            if (double.IsNaN(distance) || double.IsInfinity(distance) || distance < 0.0)
+            log2Scale = OriginLog2Scale;
+            if (distance.IsNegative)
             {
                 return false;
             }
 
-            if (distance <= 0.0)
+            if (distance.IsZero)
             {
-                // 原点極限。Mはカーブへ渡す前に掛かる（M-inside）が、どちらのカーブも
-                // 原点近傍では線形（curve(x)≈x または x/ln2）なので、結果として
-                // ViewScale（M）がそのまま倍率に現れる。その上で SmoothLinearLog は 1/ln2、
-                // ThresholdLinearLog は 1（線形域）で、どちらも原点極限が定義できる。
-                scaleFactor =
-                    (Mode == RadialMode.SmoothLinearLog ? InverseNaturalLogOfTwo : 1.0) * ViewScale;
-                return true;
+                return IsFinite(log2Scale);
             }
 
-            if (!TryMapDistance(distance, out double mappedDistance) || mappedDistance <= 0.0)
+            if (!TryGetLog2(distance, out float log2Distance) ||
+                !TryMapLog2Distance(log2Distance, out float mappedDistance) ||
+                !(mappedDistance > 0f))
             {
                 return false;
             }
 
-            double candidate = mappedDistance / distance;
-            if (double.IsNaN(candidate) || double.IsInfinity(candidate) || candidate <= 0.0)
-            {
-                return false;
-            }
-
-            scaleFactor = candidate;
-            return true;
+            log2Scale = Log2(mappedDistance) - log2Distance;
+            return IsFinite(log2Scale);
         }
 
         /// <summary>
@@ -393,22 +340,21 @@ namespace Omni
                 return false;
             }
 
-            driver.mode = Mode;
-
-            // 明示的に指定されたSを確実に反映させるため、自動導出は解除します
-            // （有効なままだと書き込んだ値が R から再計算されて無視されます）。
-            driver.autoRadialScale = false;
-            driver.octaveStep = (float)RadialScale;
-            driver.linearRadius = (float)LinearRadius;
-
-            // RadialCamera側は M ではなく論理 Near Clip 距離で保持します（M = renderNear / nearClip）。
-            // 描画側の Near Clip はドライバに付いた Camera の値なので、そこから逆算します。
-            // Camera が無い場合は M=1 相当（nearClip = 既定値）にしておきます。
-            double renderNear = driver.TryGetComponent(out Camera camera) && camera.nearClipPlane > 0f
+            float renderNear = driver.TryGetComponent(out Camera camera) && camera.nearClipPlane > 0f
                 ? camera.nearClipPlane
-                : RadialCamera.DefaultNearClip;
-            double logicalNear = renderNear / ViewScale;
-            driver.nearClip = IsPositiveFinite(logicalNear) ? logicalNear : RadialCamera.DefaultNearClip;
+                : 0.3f;
+            if (!LogicalScalar.TryFromFloat(renderNear, out LogicalScalar renderNearLogical) ||
+                !TryScaleByLog2(renderNearLogical, -Log2ViewScale, out LogicalScalar logicalNear) ||
+                !IsPositive(logicalNear))
+            {
+                return false;
+            }
+
+            driver.mode = Mode;
+            driver.autoRadialScale = false;
+            driver.octaveStep = RadialScale;
+            driver.linearRadius = LinearRadius;
+            driver.nearClip = logicalNear;
             driver.farClip = LogicalFarClip;
             return true;
         }
@@ -430,8 +376,114 @@ namespace Omni
                 driver.mode,
                 driver.EffectiveRadialScale,
                 driver.linearRadius,
-                driver.EffectiveViewScale,
+                driver.EffectiveLog2ViewScale,
                 driver.EffectiveFarClip);
+        }
+
+        /// <summary>正のLogical値のlog2をraw指数から求めます。</summary>
+        internal static bool TryGetLog2(in LogicalScalar value, out float log2Value)
+        {
+            log2Value = 0f;
+            if (!IsPositive(value))
+            {
+                return false;
+            }
+
+            int highestBit = LogicalBitUtility.HighestSetBitPosition(value.Raw);
+            int exponent = highestBit - LogicalScalar.FractionalBits;
+            if (!LogicalScalar.TryScaleByPowerOfTwo(value, -exponent, out LogicalScalar normalized) ||
+                !normalized.TryToFloat(out float normalizedFloat) ||
+                !IsPositiveFinite(normalizedFloat))
+            {
+                return false;
+            }
+
+            float candidate = exponent + Log2(normalizedFloat);
+            if (!IsFinite(candidate))
+            {
+                return false;
+            }
+
+            log2Value = candidate;
+            return true;
+        }
+
+        /// <summary>
+        /// Logical値へ2の実数冪を掛けます。整数部はraw shift、端数部だけfloat設定値を使います。
+        /// </summary>
+        internal static bool TryScaleByLog2(
+            in LogicalScalar value,
+            float log2Scale,
+            out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            if (!IsFinite(log2Scale))
+            {
+                return false;
+            }
+
+            float integerPartFloat = Mathf.Floor(log2Scale);
+            if (integerPartFloat < int.MinValue || integerPartFloat > int.MaxValue)
+            {
+                return false;
+            }
+
+            int integerPart = (int)integerPartFloat;
+            float fractionalPart = log2Scale - integerPartFloat;
+            float factorFloat = Mathf.Pow(2f, fractionalPart);
+            if (!LogicalScalar.TryFromFloat(factorFloat, out LogicalScalar factor))
+            {
+                return false;
+            }
+
+            if (integerPart < 0)
+            {
+                return LogicalScalar.TryScaleByPowerOfTwo(
+                        value, integerPart, out LogicalScalar scaled) &&
+                    LogicalScalar.TryMultiply(scaled, factor, out result);
+            }
+
+            return LogicalScalar.TryMultiply(value, factor, out LogicalScalar multiplied) &&
+                LogicalScalar.TryScaleByPowerOfTwo(multiplied, integerPart, out result);
+        }
+
+        /// <summary>log2距離をM-insideカーブへ通します。Near計算も同じ正本を使います。</summary>
+        internal bool TryMapLog2Distance(float logicalLog2Distance, out float mappedDistance)
+        {
+            mappedDistance = 0f;
+            if (!IsFinite(logicalLog2Distance))
+            {
+                return false;
+            }
+
+            float scaledLog2Distance = logicalLog2Distance + Log2ViewScale;
+            if (!IsFinite(scaledLog2Distance))
+            {
+                return false;
+            }
+
+            float candidate;
+            if (Mode == RadialMode.ThresholdLinearLog)
+            {
+                float log2Radius = Log2(LinearRadius);
+                candidate = scaledLog2Distance <= log2Radius
+                    ? Mathf.Pow(2f, scaledLog2Distance)
+                    : LinearRadius + (RadialScale * (scaledLog2Distance - log2Radius));
+            }
+            else
+            {
+                float log2Scale = Log2(RadialScale);
+                candidate = RadialScale *
+                    Log2OnePlusPowerOfTwo(scaledLog2Distance - log2Scale);
+            }
+
+            if (!IsFinite(candidate) || candidate < 0f)
+            {
+                return false;
+            }
+
+            mappedDistance = candidate;
+            return true;
         }
 
         /// <inheritdoc />
@@ -440,7 +492,7 @@ namespace Omni
             return Mode == other.Mode &&
                 RadialScale.Equals(other.RadialScale) &&
                 LinearRadius.Equals(other.LinearRadius) &&
-                ViewScale.Equals(other.ViewScale) &&
+                Log2ViewScale.Equals(other.Log2ViewScale) &&
                 LogicalFarClip.Equals(other.LogicalFarClip);
         }
 
@@ -453,30 +505,252 @@ namespace Omni
         /// <inheritdoc />
         public override int GetHashCode()
         {
-            return HashCode.Combine(Mode, RadialScale, LinearRadius, ViewScale, LogicalFarClip);
+            return HashCode.Combine(Mode, RadialScale, LinearRadius, Log2ViewScale, LogicalFarClip);
         }
 
         /// <inheritdoc />
         public override string ToString()
         {
-            return $"{Mode} S={RadialScale:G6} R={LinearRadius:G6}";
+            return $"{Mode} S={RadialScale:G6} R={LinearRadius:G6} log2(M)={Log2ViewScale:G6}";
         }
 
-        private const double InverseNaturalLogOfTwo = 1.4426950408889634074;
+        private const float NaturalLogOfTwo = 0.6931471805599453f;
+        private const float InverseNaturalLogOfTwo = 1.4426950408889634f;
+        private const float SmoothOriginLog2Scale = 0.5287663729448977f;
 
-        private static bool IsFiniteScalar(double value)
+        private float OriginLog2Scale =>
+            Log2ViewScale +
+            (Mode == RadialMode.SmoothLinearLog ? SmoothOriginLog2Scale : 0f);
+
+        private bool TryGetUnmappedLog2Distance(
+            float mappedDistance,
+            out float logicalLog2Distance)
         {
-            return !double.IsNaN(value) && !double.IsInfinity(value);
+            logicalLog2Distance = 0f;
+            float scaledLog2Distance;
+            if (Mode == RadialMode.ThresholdLinearLog)
+            {
+                scaledLog2Distance = mappedDistance <= LinearRadius
+                    ? Log2(mappedDistance)
+                    : Log2(LinearRadius) +
+                      ((mappedDistance - LinearRadius) / RadialScale);
+            }
+            else
+            {
+                float y = mappedDistance / RadialScale;
+                if (!TryLog2PowerOfTwoMinusOne(y, out float log2CurveInput))
+                {
+                    return false;
+                }
+
+                scaledLog2Distance = Log2(RadialScale) + log2CurveInput;
+            }
+
+            float candidate = scaledLog2Distance - Log2ViewScale;
+            if (!IsFinite(candidate))
+            {
+                return false;
+            }
+
+            logicalLog2Distance = candidate;
+            return true;
         }
 
-        private static bool IsFinite(double3 value)
+        private static bool TryCreatePositiveFromLog2(
+            float log2Value,
+            out LogicalScalar value)
         {
-            return IsFiniteScalar(value.x) && IsFiniteScalar(value.y) && IsFiniteScalar(value.z);
+            value = LogicalScalar.Zero;
+            if (!IsFinite(log2Value))
+            {
+                return false;
+            }
+
+            float exponentFloat = Mathf.Floor(log2Value);
+            if (exponentFloat < int.MinValue || exponentFloat > int.MaxValue)
+            {
+                return false;
+            }
+
+            int exponent = (int)exponentFloat;
+            float mantissaFloat = Mathf.Pow(2f, log2Value - exponentFloat);
+            return LogicalScalar.TryFromFloat(
+                    mantissaFloat, out LogicalScalar mantissa) &&
+                LogicalScalar.TryScaleByPowerOfTwo(mantissa, exponent, out value);
         }
 
-        private static bool IsPositiveFinite(double value)
+        private static bool TryGetDirectionAndLog2Length(
+            in LogicalVector3 value,
+            out float3 direction,
+            out float log2Length)
         {
-            return !double.IsNaN(value) && !double.IsInfinity(value) && value > 0.0;
+            direction = float3.zero;
+            log2Length = 0f;
+            if (!TryGetComponentExponent(value.X, out int xExponent) ||
+                !TryGetComponentExponent(value.Y, out int yExponent) ||
+                !TryGetComponentExponent(value.Z, out int zExponent))
+            {
+                return false;
+            }
+
+            int commonExponent = math.max(xExponent, math.max(yExponent, zExponent));
+            if (commonExponent == int.MinValue)
+            {
+                return true;
+            }
+
+            if (!LogicalScalar.TryScaleByPowerOfTwo(
+                    value.X, -commonExponent, out LogicalScalar x) ||
+                !LogicalScalar.TryScaleByPowerOfTwo(
+                    value.Y, -commonExponent, out LogicalScalar y) ||
+                !LogicalScalar.TryScaleByPowerOfTwo(
+                    value.Z, -commonExponent, out LogicalScalar z) ||
+                !x.TryToFloat(out float xf) ||
+                !y.TryToFloat(out float yf) ||
+                !z.TryToFloat(out float zf))
+            {
+                return false;
+            }
+
+            float3 normalizedRange = new(xf, yf, zf);
+            float length = math.length(normalizedRange);
+            if (!IsPositiveFinite(length))
+            {
+                return false;
+            }
+
+            direction = normalizedRange / length;
+            log2Length = commonExponent + Log2(length);
+            return IsFinite(direction) && IsFinite(log2Length);
+        }
+
+        private static bool TryGetComponentExponent(
+            in LogicalScalar value,
+            out int exponent)
+        {
+            exponent = int.MinValue;
+            if (value.IsZero)
+            {
+                return true;
+            }
+
+            LogicalScalar magnitude = value;
+            int compensation = 0;
+            if (value.Raw.Equals(LogicalIntRaw.MinValue))
+            {
+                if (!LogicalScalar.TryScaleByPowerOfTwo(value, -1, out magnitude))
+                {
+                    return false;
+                }
+
+                compensation = 1;
+            }
+
+            if (magnitude.IsNegative &&
+                !LogicalScalar.TryNegate(magnitude, out magnitude))
+            {
+                return false;
+            }
+
+            exponent = LogicalBitUtility.HighestSetBitPosition(magnitude.Raw) -
+                LogicalScalar.FractionalBits + compensation;
+            return true;
+        }
+
+        private static float Log2OnePlusPowerOfTwo(float exponent)
+        {
+            float dominant = Mathf.Max(0f, exponent);
+            float smallPower = Mathf.Pow(2f, -Mathf.Abs(exponent));
+            float correction = LogOnePlus(smallPower) * InverseNaturalLogOfTwo;
+            return dominant + correction;
+        }
+
+        /// <summary>
+        /// 小さい正の値を足す対数を、float丸めで消さずに求めます。
+        /// SmoothLinearLog のM-inside写像では、<c>2^x</c> がfloatの1ulp未満になる距離も
+        /// Logicalとして有効です。先に <c>1f + x</c> を作ると、その差分が失われて
+        /// 逆写像が元のLogical距離へ戻らなくなるため、十分小さい範囲は級数で評価します。
+        /// </summary>
+        private static float LogOnePlus(float value)
+        {
+            if (value < 0f || !IsFinite(value))
+            {
+                return float.NaN;
+            }
+
+            if (value >= 0.01f)
+            {
+                return Mathf.Log(1f + value);
+            }
+
+            // log(1+x) = x - x^2/2 + x^3/3 - ... 。x < 0.01では第7項までで
+            // floatの丸め誤差より十分小さく、1+xを実体化する必要もありません。
+            float square = value * value;
+            float cube = square * value;
+            float fourth = cube * value;
+            float fifth = fourth * value;
+            float sixth = fifth * value;
+            float seventh = sixth * value;
+            return value - (0.5f * square) + ((1f / 3f) * cube) -
+                (0.25f * fourth) + (0.2f * fifth) -
+                ((1f / 6f) * sixth) + ((1f / 7f) * seventh);
+        }
+
+        private static bool TryLog2PowerOfTwoMinusOne(
+            float exponent,
+            out float result)
+        {
+            result = 0f;
+            if (!IsPositiveFinite(exponent))
+            {
+                return false;
+            }
+
+            if (exponent > 24f)
+            {
+                result = exponent +
+                    Log2(1f - Mathf.Pow(2f, -exponent));
+                return IsFinite(result);
+            }
+
+            float naturalExponent = exponent * NaturalLogOfTwo;
+            float exponentialMinusOne = naturalExponent < 0.001f
+                ? naturalExponent *
+                  (1f + (0.5f * naturalExponent) +
+                   ((naturalExponent * naturalExponent) / 6f))
+                : Mathf.Pow(2f, exponent) - 1f;
+            if (!IsPositiveFinite(exponentialMinusOne))
+            {
+                return false;
+            }
+
+            result = Log2(exponentialMinusOne);
+            return IsFinite(result);
+        }
+
+        private static float Log2(float value)
+        {
+            return Mathf.Log(value) * InverseNaturalLogOfTwo;
+        }
+
+        private static bool IsPositive(in LogicalScalar value)
+        {
+            return value > LogicalScalar.Zero;
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
+        private static bool IsPositiveFinite(float value)
+        {
+            return value > 0f && IsFinite(value);
+        }
+
+        private static bool IsFinite(in float3 value)
+        {
+            return math.all(math.isfinite(value));
         }
     }
 }

@@ -1,58 +1,321 @@
-using UnityEngine;
+using Omni;
+using BigInteger = System.Numerics.BigInteger;
 
 namespace Omni.Core
 {
     /// <summary>
-    /// カメラ（点、またはカメラ可動範囲を表す Bounds）と実空間の外接球から、
-    /// 放射距離（カメラからの Euclidean 距離）の範囲を求める共有数学です。
-    /// <para>
-    /// GPU側の RadialWarp が再写像するのはこの放射距離であり、Unity標準のカリングが
-    /// 使う視線方向Z深度とは異なります（画面周辺では最大 1/cos(半画角) 倍ズレる）。
-    /// RadialGlobalRenderSystem.UpdateCullingMatrix の near側補正、RadialCullingSystem の
-    /// 厳密シェル判定、RadialBaker のベイク時距離帯分類が、この計算を共通の土台にします。
-    /// </para>
+    /// Logicalカメラ位置またはLogical可動領域とLogical AABBから、放射距離の保守的な範囲を求めます。
+    /// GPU側のRadial Warpが再写像するのはこのEuclidean距離であり、Unity行列のZ深度ではありません。
+    /// ここで扱う空間値はすべてLogicalであり、失敗時の呼び出し側は可視側へ倒さなければなりません。
     /// </summary>
     public static class RadialDistanceBounds
     {
         /// <summary>
-        /// カメラ位置（点）から外接球（中心 <paramref name="center"/>、半径 <paramref name="radius"/>）
-        /// までの放射距離の範囲を返します。カメラが球の内側にあるときは minDistance=0 になります。
-        /// 毎フレーム呼ばれる想定の軽量版です。
+        /// Logicalカメラ位置からLogical AABBまでの放射距離範囲を返します。
+        /// カメラがAABB内部にある場合、最小距離はゼロです。
         /// </summary>
-        public static void GetRange(
-            Vector3 cameraPosition, Vector3 center, float radius,
-            out float minDistance, out float maxDistance)
+        public static bool TryGetRange(
+            in LogicalPosition3 cameraPosition,
+            in LogicalAabb bounds,
+            out LogicalScalar minimumDistance,
+            out LogicalScalar maximumDistance)
         {
-            float centerDistance = Vector3.Distance(cameraPosition, center);
-            minDistance = Mathf.Max(0f, centerDistance - radius);
-            maxDistance = centerDistance + radius;
+            minimumDistance = LogicalScalar.Zero;
+            maximumDistance = LogicalScalar.Zero;
+            if (!bounds.TryGetMinimum(out LogicalPosition3 minimum) ||
+                !bounds.TryGetMaximum(out LogicalPosition3 maximum) ||
+                !TryPointToAabbRange(
+                    cameraPosition, minimum, maximum,
+                    out minimumDistance, out maximumDistance))
+            {
+                minimumDistance = LogicalScalar.Zero;
+                maximumDistance = LogicalScalar.Zero;
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>
-        /// カメラ可動範囲（<paramref name="cameraRegion"/>）から外接球（中心 <paramref name="center"/>、
-        /// 半径 <paramref name="radius"/>）までの放射距離の範囲を返します。範囲内のどのカメラ位置
-        /// からでも成り立つ保守的な（安全側の）範囲です。ベイク時の距離帯分類に使います。
+        /// Logicalカメラ可動領域からLogical AABBまでの放射距離範囲を返します。
+        /// 可動領域内のどのカメラ位置からも成り立つ保守的な範囲で、ベイク時の距離帯分類に使います。
         /// </summary>
-        public static void GetRangeFromRegion(
-            Bounds cameraRegion, Vector3 center, float radius,
-            out float minDistance, out float maxDistance)
+        public static bool TryGetRangeFromRegion(
+            in LogicalAabb cameraRegion,
+            in LogicalAabb bounds,
+            out LogicalScalar minimumDistance,
+            out LogicalScalar maximumDistance)
         {
-            Vector3 closest = cameraRegion.ClosestPoint(center);
-            minDistance = Mathf.Max(0f, Vector3.Distance(closest, center) - radius);
+            minimumDistance = LogicalScalar.Zero;
+            maximumDistance = LogicalScalar.Zero;
+            if (!cameraRegion.TryGetMinimum(out LogicalPosition3 regionMinimum) ||
+                !cameraRegion.TryGetMaximum(out LogicalPosition3 regionMaximum) ||
+                !bounds.TryGetMinimum(out LogicalPosition3 boundsMinimum) ||
+                !bounds.TryGetMaximum(out LogicalPosition3 boundsMaximum) ||
+                !TryAabbToAabbRange(
+                    regionMinimum, regionMaximum, boundsMinimum, boundsMaximum,
+                    out minimumDistance, out maximumDistance))
+            {
+                minimumDistance = LogicalScalar.Zero;
+                maximumDistance = LogicalScalar.Zero;
+                return false;
+            }
 
-            Vector3 farthest = FarthestPointOnBounds(cameraRegion, center);
-            maxDistance = Vector3.Distance(farthest, center) + radius;
+            return true;
         }
 
-        /// <summary>Bounds のうち、指定した点から最も遠い頂点を返します。</summary>
-        private static Vector3 FarthestPointOnBounds(Bounds bounds, Vector3 point)
+        private static bool TryPointToAabbRange(
+            in LogicalPosition3 point,
+            in LogicalPosition3 minimum,
+            in LogicalPosition3 maximum,
+            out LogicalScalar minimumDistance,
+            out LogicalScalar maximumDistance)
         {
-            Vector3 min = bounds.min;
-            Vector3 max = bounds.max;
-            return new Vector3(
-                point.x < (min.x + max.x) * 0.5f ? max.x : min.x,
-                point.y < (min.y + max.y) * 0.5f ? max.y : min.y,
-                point.z < (min.z + max.z) * 0.5f ? max.z : min.z);
+            minimumDistance = LogicalScalar.Zero;
+            maximumDistance = LogicalScalar.Zero;
+            if (!TryPointToIntervalRange(
+                    point.Value.X, minimum.Value.X, maximum.Value.X,
+                    out LogicalScalar minimumX, out LogicalScalar maximumX) ||
+                !TryPointToIntervalRange(
+                    point.Value.Y, minimum.Value.Y, maximum.Value.Y,
+                    out LogicalScalar minimumY, out LogicalScalar maximumY) ||
+                !TryPointToIntervalRange(
+                    point.Value.Z, minimum.Value.Z, maximum.Value.Z,
+                    out LogicalScalar minimumZ, out LogicalScalar maximumZ) ||
+                !LogicalVector3.TryLength(
+                    new LogicalVector3(minimumX, minimumY, minimumZ), out minimumDistance) ||
+                !TryGetConservativeMaximumLength(
+                    new LogicalVector3(maximumX, maximumY, maximumZ), out maximumDistance))
+            {
+                minimumDistance = LogicalScalar.Zero;
+                maximumDistance = LogicalScalar.Zero;
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool TryAabbToAabbRange(
+            in LogicalPosition3 leftMinimum,
+            in LogicalPosition3 leftMaximum,
+            in LogicalPosition3 rightMinimum,
+            in LogicalPosition3 rightMaximum,
+            out LogicalScalar minimumDistance,
+            out LogicalScalar maximumDistance)
+        {
+            minimumDistance = LogicalScalar.Zero;
+            maximumDistance = LogicalScalar.Zero;
+            if (!TryIntervalToIntervalRange(
+                    leftMinimum.Value.X, leftMaximum.Value.X,
+                    rightMinimum.Value.X, rightMaximum.Value.X,
+                    out LogicalScalar minimumX, out LogicalScalar maximumX) ||
+                !TryIntervalToIntervalRange(
+                    leftMinimum.Value.Y, leftMaximum.Value.Y,
+                    rightMinimum.Value.Y, rightMaximum.Value.Y,
+                    out LogicalScalar minimumY, out LogicalScalar maximumY) ||
+                !TryIntervalToIntervalRange(
+                    leftMinimum.Value.Z, leftMaximum.Value.Z,
+                    rightMinimum.Value.Z, rightMaximum.Value.Z,
+                    out LogicalScalar minimumZ, out LogicalScalar maximumZ) ||
+                !LogicalVector3.TryLength(
+                    new LogicalVector3(minimumX, minimumY, minimumZ), out minimumDistance) ||
+                !TryGetConservativeMaximumLength(
+                    new LogicalVector3(maximumX, maximumY, maximumZ), out maximumDistance))
+            {
+                minimumDistance = LogicalScalar.Zero;
+                maximumDistance = LogicalScalar.Zero;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 最大距離をraw整数の二乗和から切り上げ平方根として求めます。
+        /// 近似平方根で内側へ丸めると可視物を落とすため、表現不能時はfalseを返して
+        /// 呼び出し側をfail-openへ倒します。
+        /// </summary>
+        private static bool TryGetConservativeMaximumLength(
+            in LogicalVector3 vector,
+            out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            LogicalWideInt xSquared = LogicalWideInt.FromSignedProduct(vector.X.Raw, vector.X.Raw);
+            LogicalWideInt ySquared = LogicalWideInt.FromSignedProduct(vector.Y.Raw, vector.Y.Raw);
+            LogicalWideInt zSquared = LogicalWideInt.FromSignedProduct(vector.Z.Raw, vector.Z.Raw);
+            if (!LogicalWideInt.TryAdd(xSquared, ySquared, out LogicalWideInt sumXY) ||
+                !LogicalWideInt.TryAdd(sumXY, zSquared, out LogicalWideInt squaredLength))
+            {
+                return false;
+            }
+
+            return TryGetCeilingSquareRoot(squaredLength, out result);
+        }
+
+        /// <summary>
+        /// Logical raw値の二乗和を、raw表現のまま切り上げ平方根へ変換します。
+        /// </summary>
+        private static bool TryGetCeilingSquareRoot(
+            in LogicalWideInt squaredLength,
+            out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            if (squaredLength.IsNegative)
+            {
+                return false;
+            }
+
+            BigInteger radicand = ToNonNegativeBigInteger(squaredLength);
+            if (radicand.IsZero)
+            {
+                return true;
+            }
+
+            BigInteger root = IntegerSquareRootFloor(radicand);
+            if ((root * root) < radicand)
+            {
+                root += BigInteger.One;
+            }
+
+            BigInteger positiveLimit = BigInteger.One << (LogicalPrecision.TotalBits - 1);
+            if (root >= positiveLimit)
+            {
+                return false;
+            }
+
+            var limbs = new ulong[LogicalPrecision.LimbCount];
+            BigInteger limbMask = (BigInteger.One << 64) - BigInteger.One;
+            for (int index = 0; index < limbs.Length; index++)
+            {
+                limbs[index] = (ulong)(root & limbMask);
+                root >>= 64;
+            }
+
+            if (!root.IsZero)
+            {
+                return false;
+            }
+
+            result = new LogicalScalar(LogicalIntRaw.FromLimbArray(limbs));
+            return true;
+        }
+
+        /// <summary>負でないWide整数をBigIntegerへ正確に展開します。</summary>
+        private static BigInteger ToNonNegativeBigInteger(in LogicalWideInt value)
+        {
+            BigInteger result = BigInteger.Zero;
+            for (int index = LogicalPrecision.WideLimbCount - 1; index >= 0; index--)
+            {
+                result <<= 64;
+                result |= value.GetLimb(index);
+            }
+
+            return result;
+        }
+
+        /// <summary>負でない整数の床平方根をNewton反復で求めます。</summary>
+        private static BigInteger IntegerSquareRootFloor(BigInteger value)
+        {
+            BigInteger remaining = value;
+            int bitLength = 0;
+            while (remaining > BigInteger.Zero)
+            {
+                remaining >>= 1;
+                bitLength++;
+            }
+
+            BigInteger estimate = BigInteger.One << ((bitLength + 1) / 2);
+            while (true)
+            {
+                BigInteger next = (estimate + (value / estimate)) >> 1;
+                if (next >= estimate)
+                {
+                    return estimate;
+                }
+
+                estimate = next;
+            }
+        }
+
+        private static bool TryPointToIntervalRange(
+            in LogicalScalar point,
+            in LogicalScalar minimum,
+            in LogicalScalar maximum,
+            out LogicalScalar minimumDistance,
+            out LogicalScalar maximumDistance)
+        {
+            minimumDistance = LogicalScalar.Zero;
+            maximumDistance = LogicalScalar.Zero;
+            if (point < minimum)
+            {
+                if (!LogicalScalar.TrySubtract(minimum, point, out minimumDistance))
+                    return false;
+            }
+            else if (point > maximum &&
+                     !LogicalScalar.TrySubtract(point, maximum, out minimumDistance))
+            {
+                return false;
+            }
+
+            if (!TryAbsoluteDifference(point, minimum, out LogicalScalar minimumEndpointDistance) ||
+                !TryAbsoluteDifference(point, maximum, out LogicalScalar maximumEndpointDistance))
+            {
+                return false;
+            }
+
+            maximumDistance = maximumEndpointDistance > minimumEndpointDistance
+                ? maximumEndpointDistance
+                : minimumEndpointDistance;
+            return true;
+        }
+
+        private static bool TryIntervalToIntervalRange(
+            in LogicalScalar leftMinimum,
+            in LogicalScalar leftMaximum,
+            in LogicalScalar rightMinimum,
+            in LogicalScalar rightMaximum,
+            out LogicalScalar minimumDistance,
+            out LogicalScalar maximumDistance)
+        {
+            minimumDistance = LogicalScalar.Zero;
+            maximumDistance = LogicalScalar.Zero;
+            if (leftMaximum < rightMinimum)
+            {
+                if (!LogicalScalar.TrySubtract(rightMinimum, leftMaximum, out minimumDistance))
+                    return false;
+            }
+            else if (rightMaximum < leftMinimum &&
+                     !LogicalScalar.TrySubtract(leftMinimum, rightMaximum, out minimumDistance))
+            {
+                return false;
+            }
+
+            if (!TryAbsoluteDifference(leftMinimum, rightMaximum, out LogicalScalar acrossA) ||
+                !TryAbsoluteDifference(leftMaximum, rightMinimum, out LogicalScalar acrossB))
+            {
+                return false;
+            }
+
+            maximumDistance = acrossB > acrossA ? acrossB : acrossA;
+            return true;
+        }
+
+        private static bool TryAbsoluteDifference(
+            in LogicalScalar left,
+            in LogicalScalar right,
+            out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            if (!LogicalScalar.TrySubtract(left, right, out LogicalScalar difference))
+                return false;
+
+            if (!difference.IsNegative)
+            {
+                result = difference;
+                return true;
+            }
+
+            return LogicalScalar.TryNegate(difference, out result);
         }
     }
 }

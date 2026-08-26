@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Omni.Localization;
 using UnityEditor;
@@ -72,10 +73,22 @@ namespace Omni.Editor.Manager
             if (!AssetDatabase.IsValidFolder(GeneratedRoot))
                 return errors;
 
+            HashSet<string> referencedShaderGraphs = CollectReferencedShaderGraphs();
             string[] guids = AssetDatabase.FindAssets("t:Shader", new[] { GeneratedRoot });
             for (int i = 0; i < guids.Length; i++)
             {
                 string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                if (OmniSrpShaderBatchGenerator.IsUnreferencedGeneratedCopyOfExcludedHelper(path))
+                    continue;
+
+                // ShaderGraph は生成物のうち実際に材質が参照するものだけを検査する。
+                // 古いテンプレートや過去の生成物が残っていても、現在の描画経路の
+                // エラーとして誤検出しないためです。
+                if (path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase) &&
+                    !referencedShaderGraphs.Contains(path))
+                {
+                    continue;
+                }
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
                 if (shader == null)
                 {
@@ -106,6 +119,37 @@ namespace Omni.Editor.Manager
             }
 
             return errors;
+        }
+
+        /// <summary>
+        /// プロジェクト内の材質が実際に参照している生成 ShaderGraph のパスを集めます。
+        /// </summary>
+        private static HashSet<string> CollectReferencedShaderGraphs()
+        {
+            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string[] materialGuids = AssetDatabase.FindAssets("t:Material", new[] { "Assets" });
+            for (int i = 0; i < materialGuids.Length; i++)
+            {
+                string materialPath = AssetDatabase.GUIDToAssetPath(materialGuids[i]);
+                // ShaderGraph 内部のPreview Materialも t:Material で列挙されるが、
+                // それはグラフ自身が保持する編集用subassetであり、シーンが使う材質ではない。
+                // これを含めると、古いテンプレートGraphが自分自身を「参照済み」と誤判定する。
+                if (materialPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                Material material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+                if (material == null || material.shader == null)
+                    continue;
+
+                string shaderPath = AssetDatabase.GetAssetPath(material.shader);
+                if (!string.IsNullOrEmpty(shaderPath) &&
+                    shaderPath.StartsWith(GeneratedRoot + "/", StringComparison.OrdinalIgnoreCase) &&
+                    shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
+                {
+                    paths.Add(shaderPath);
+                }
+            }
+
+            return paths;
         }
 
         /// <summary>

@@ -14,10 +14,10 @@ namespace Omni.Editor
     /// レイアウトで表示します。
     /// </para>
     /// <para>
-    /// Position/Scaleは<see cref="LogicalScalar.ToExactString"/>/<see cref="LogicalScalar.TryParseExact"/>
-    /// を使い、doubleを経由しない任意精度の10進文字列として編集します
-    /// （<see cref="LogicalTransform.LogicalLocalPosition"/> はdoubleへ丸めてしまうため、
-    /// このプロジェクト設定のフル精度編集には<see cref="LogicalTransform.ExactLocalPosition"/>等の
+    /// Position/Scaleは<see cref="LogicalScalar.ToString"/>/<see cref="LogicalScalar.TryParse"/>
+    /// を使い、Logical正本のまま任意精度10進文字列として編集します
+    /// （<see cref="LogicalTransform.LocalPosition"/> はdoubleへ丸めてしまうため、
+    /// このプロジェクト設定のフル精度編集には<see cref="LogicalTransform.LocalPosition"/>等の
     /// 固定小数点のままのAPIを使う必要があります）。
     /// Rotationは向きの精度要件がPosition/Scaleほど厳しくないため、
     /// 標準の<see cref="EditorGUILayout.Vector3Field(string, Vector3)"/>(float精度)をそのまま使います。
@@ -106,18 +106,18 @@ namespace Omni.Editor
                 logicalTransforms[i] = (LogicalTransform)targets[i];
             }
 
-            DrawExactVector3RowMulti(
+            DrawLogicalVector3RowMulti(
                 "Position",
                 logicalTransforms,
-                value => value.ExactLocalPosition,
-                (value, position) => value.ExactLocalPosition = position,
+                value => value.LocalPosition,
+                (value, position) => value.LocalPosition = position,
                 "Move Logical Transforms");
             DrawRotationMulti(logicalTransforms);
-            DrawExactVector3RowMulti(
+            DrawLogicalVector3RowMulti(
                 "Scale",
                 logicalTransforms,
-                value => value.ExactLocalScale,
-                (value, scale) => value.ExactLocalScale = scale,
+                value => value.LocalScale,
+                (value, scale) => value.LocalScale = scale,
                 "Scale Logical Transforms");
         }
 
@@ -150,26 +150,27 @@ namespace Omni.Editor
 
         private static void DrawPosition(LogicalTransform logicalTransform)
         {
-            LogicalVector3 position = logicalTransform.ExactLocalPosition;
+            LogicalVector3 position = logicalTransform.LocalPosition;
 
             EditorGUI.BeginChangeCheck();
-            LogicalVector3 newPosition = DrawExactVector3Row("Position", position);
+            LogicalVector3 newPosition = DrawLogicalVector3Row("Position", position);
             if (EditorGUI.EndChangeCheck())
             {
                 RecordUndo(logicalTransform, "Move Logical Transform");
-                logicalTransform.ExactLocalPosition = newPosition;
+                logicalTransform.LocalPosition = newPosition;
                 logicalTransform.SyncUnityTransform();
             }
         }
 
         private static void DrawRotation(LogicalTransform logicalTransform)
         {
-            LogicalQuaternion rotation = logicalTransform.ExactLocalRotation;
-            var unityRotation = new Quaternion(
-                (float)rotation.X.ToDouble(),
-                (float)rotation.Y.ToDouble(),
-                (float)rotation.Z.ToDouble(),
-                (float)rotation.W.ToDouble());
+            LogicalQuaternion rotation = logicalTransform.LocalRotation;
+            Quaternion unityRotation = Quaternion.identity;
+            if (rotation.TryToFloat4(out float x, out float y, out float z, out float w))
+            {
+                unityRotation = new Quaternion(x, y, z, w);
+            }
+
             Vector3 euler = unityRotation.eulerAngles;
 
             EditorGUI.BeginChangeCheck();
@@ -183,26 +184,26 @@ namespace Omni.Editor
                 }
 
                 RecordUndo(logicalTransform, "Rotate Logical Transform");
-                logicalTransform.ExactLocalRotation = newRotation;
+                logicalTransform.LocalRotation = newRotation;
                 logicalTransform.SyncUnityTransform();
             }
         }
 
         private void DrawScale(LogicalTransform logicalTransform)
         {
-            LogicalVector3 scale = logicalTransform.ExactLocalScale;
+            LogicalVector3 scale = logicalTransform.LocalScale;
 
             EditorGUI.BeginChangeCheck();
-            LogicalVector3 newScaleVector = DrawExactScaleRow(scale, ref m_ScaleLinked);
+            LogicalVector3 newScaleVector = DrawLogicalScaleRow(scale, ref m_ScaleLinked);
             if (EditorGUI.EndChangeCheck())
             {
                 RecordUndo(logicalTransform, "Scale Logical Transform");
-                logicalTransform.ExactLocalScale = newScaleVector;
+                logicalTransform.LocalScale = newScaleVector;
                 logicalTransform.SyncUnityTransform();
             }
         }
 
-        private static void DrawExactVector3RowMulti(
+        private static void DrawLogicalVector3RowMulti(
             string label,
             LogicalTransform[] logicalTransforms,
             Func<LogicalTransform, LogicalVector3> getter,
@@ -252,9 +253,9 @@ namespace Omni.Editor
                 EditorGUI.showMixedValue = mixed[axis];
                 EditorGUI.BeginChangeCheck();
                 string text = EditorGUI.DelayedTextField(
-                    axisRect, axisLabels[axis], shown[axis].ToExactString());
+                    axisRect, axisLabels[axis], shown[axis].ToString());
                 if (EditorGUI.EndChangeCheck() &&
-                    LogicalScalar.TryParseExact(text, out LogicalScalar parsed))
+                    LogicalScalar.TryParse(text, out LogicalScalar parsed))
                 {
                     shown[axis] = parsed;
                     changed[axis] = true;
@@ -282,8 +283,8 @@ namespace Omni.Editor
                     return shown[axis];
                 }
 
-                double delta = shown[axis].ToDouble() - dragStart[axis].ToDouble();
-                return LogicalScalar.TryFromDouble(currentValue.ToDouble() + delta, out LogicalScalar next)
+                return LogicalScalar.TrySubtract(shown[axis], dragStart[axis], out LogicalScalar delta) &&
+                    LogicalScalar.TryAdd(currentValue, delta, out LogicalScalar next)
                     ? next
                     : currentValue;
             }
@@ -303,18 +304,18 @@ namespace Omni.Editor
 
         private static void DrawRotationMulti(LogicalTransform[] logicalTransforms)
         {
-            LogicalQuaternion first = logicalTransforms[0].ExactLocalRotation;
+            LogicalQuaternion first = logicalTransforms[0].LocalRotation;
             bool mixed = false;
             for (int i = 1; i < logicalTransforms.Length; i++)
             {
-                mixed |= !logicalTransforms[i].ExactLocalRotation.Equals(first);
+                mixed |= !logicalTransforms[i].LocalRotation.Equals(first);
             }
 
-            Quaternion firstUnity = new(
-                (float)first.X.ToDouble(),
-                (float)first.Y.ToDouble(),
-                (float)first.Z.ToDouble(),
-                (float)first.W.ToDouble());
+            Quaternion firstUnity = Quaternion.identity;
+            if (first.TryToFloat4(out float x, out float y, out float z, out float w))
+            {
+                firstUnity = new Quaternion(x, y, z, w);
+            }
             EditorGUI.showMixedValue = mixed;
             EditorGUI.BeginChangeCheck();
             Vector3 euler = EditorGUILayout.Vector3Field("Rotation", firstUnity.eulerAngles);
@@ -329,16 +330,16 @@ namespace Omni.Editor
             RecordUndo(logicalTransforms, "Rotate Logical Transforms");
             for (int i = 0; i < logicalTransforms.Length; i++)
             {
-                logicalTransforms[i].ExactLocalRotation = rotation;
+                logicalTransforms[i].LocalRotation = rotation;
                 logicalTransforms[i].SyncUnityTransform();
             }
         }
 
         /// <summary>
         /// 標準Transformの Vector3Field と同じ「ラベル + X/Y/Zが1行に並ぶ」見た目で、
-        /// 任意精度10進文字列(<see cref="LogicalScalar.ToExactString"/>)による編集行を描画します。
+        /// 任意精度10進文字列(<see cref="LogicalScalar.ToString"/>)による編集行を描画します。
         /// </summary>
-        private static LogicalVector3 DrawExactVector3Row(string label, LogicalVector3 value)
+        private static LogicalVector3 DrawLogicalVector3Row(string label, LogicalVector3 value)
         {
             Rect rowRect = EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight);
             Rect fieldsRect = EditorGUI.PrefixLabel(rowRect, new GUIContent(label));
@@ -366,9 +367,9 @@ namespace Omni.Editor
 
                 EditorGUIUtility.labelWidth = axisLabelWidth;
                 string text = EditorGUI.DelayedTextField(
-                    axisRect, axisLabels[i], components[i].ToExactString());
+                    axisRect, axisLabels[i], components[i].ToString());
 
-                if (LogicalScalar.TryParseExact(text, out LogicalScalar parsed))
+                if (LogicalScalar.TryParse(text, out LogicalScalar parsed))
                 {
                     components[i] = parsed;
                 }
@@ -388,7 +389,7 @@ namespace Omni.Editor
         /// 標準Transformの「Constrain Proportions」と同じ比例スケールを行います。
         /// 直前値が0の軸を編集した場合は倍率が定義できないため、連動は行いません。
         /// </summary>
-        private static LogicalVector3 DrawExactScaleRow(LogicalVector3 value, ref bool linked)
+        private static LogicalVector3 DrawLogicalScaleRow(LogicalVector3 value, ref bool linked)
         {
             Rect rowRect = EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight);
             Rect fieldsRect = EditorGUI.PrefixLabel(rowRect, new GUIContent("Scale"));
@@ -431,9 +432,9 @@ namespace Omni.Editor
 
                 EditorGUIUtility.labelWidth = axisLabelWidth;
                 string text = EditorGUI.DelayedTextField(
-                    axisRect, axisLabels[i], components[i].ToExactString());
+                    axisRect, axisLabels[i], components[i].ToString());
 
-                if (LogicalScalar.TryParseExact(text, out LogicalScalar parsed))
+                if (LogicalScalar.TryParse(text, out LogicalScalar parsed))
                 {
                     components[i] = parsed;
                 }
@@ -503,15 +504,7 @@ namespace Omni.Editor
                 return false;
             }
 
-            if (!LogicalRotationScalar.TryFromDouble(value.x, out LogicalRotationScalar x) ||
-                !LogicalRotationScalar.TryFromDouble(value.y, out LogicalRotationScalar y) ||
-                !LogicalRotationScalar.TryFromDouble(value.z, out LogicalRotationScalar z) ||
-                !LogicalRotationScalar.TryFromDouble(value.w, out LogicalRotationScalar w))
-            {
-                return false;
-            }
-
-            return LogicalQuaternion.TryNormalize(new LogicalQuaternion(x, y, z, w), out result);
+            return LogicalQuaternion.TryFromFloat4(value.x, value.y, value.z, value.w, out result);
         }
     }
 }

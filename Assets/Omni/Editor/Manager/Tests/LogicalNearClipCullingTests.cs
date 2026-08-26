@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
+using Omni.Core;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -25,7 +26,7 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class LogicalNearClipCullingTests
     {
-        private const double LinearRadius = 10.0;
+        private const float LinearRadius = 10.0f;
 
         /// <summary>Unity の <c>GeometryUtility.CalculateFrustumPlanes</c> における near 平面の添字です。</summary>
         private const int NearPlaneIndex = 4;
@@ -52,20 +53,21 @@ namespace Omni.Editor.Manager.Tests
             {
                 //カリング錐台の near が論理 Near そのものになることのテスト。
                 //描画空間の値でも、その逆写像でもない。
-                RadialCamera driver = CreateDriver(logicalNear: 0.25);
+                RadialCamera driver = CreateDriver(logicalNear: 0.25f);
                 RadialGlobalRenderSystem.BuildRadialCullingMatrix(
                     driver.GetComponent<Camera>(), driver,
-                    out double cullNear, out double _, out bool _);
-                Assert.That(cullNear, Is.EqualTo(0.25));
+                    out float cullNear, out float _, out bool _);
+                Assert.That(cullNear, Is.EqualTo(0.25f));
             }
             {
                 //ナノ以下でも切り上げられないことのテスト（回帰対象）。
-                foreach (double logicalNear in new[] { 1.0e-9, 1.0e-10, 1.0e-12, 1.0e-20, 1.0e-30 })
+                foreach (float logicalNear in new[]
+                         { 1.0e-9f, 1.0e-10f, 1.0e-12f, 1.0e-20f, 1.0e-30f })
                 {
                     RadialCamera driver = CreateDriver(logicalNear);
                     RadialGlobalRenderSystem.BuildRadialCullingMatrix(
                         driver.GetComponent<Camera>(), driver,
-                        out double cullNear, out double _, out bool _);
+                        out float cullNear, out float _, out bool _);
                     Assert.That(
                         cullNear,
                         Is.EqualTo(logicalNear),
@@ -75,12 +77,13 @@ namespace Omni.Editor.Manager.Tests
             {
                 //near が論理 Near を超えない（＝可視物を刈らない）ことのテスト。
                 //丸めは常に下方向でなければならない。
-                foreach (double logicalNear in new[] { 1.0e-30, 1.0e-9, 1.0, 1.0e6, 1.0e12 })
+                foreach (float logicalNear in new[]
+                         { 1.0e-30f, 1.0e-9f, 1.0f, 1.0e6f, 1.0e12f })
                 {
                     RadialCamera driver = CreateDriver(logicalNear);
                     RadialGlobalRenderSystem.BuildRadialCullingMatrix(
                         driver.GetComponent<Camera>(), driver,
-                        out double cullNear, out double _, out bool _);
+                        out float cullNear, out float _, out bool _);
                     Assert.That(
                         cullNear, Is.LessThanOrEqualTo(logicalNear), $"N={logicalNear}");
                 }
@@ -88,22 +91,23 @@ namespace Omni.Editor.Manager.Tests
             {
                 //論理 Far が論理 Near より小さいという壊れた設定でも例外にならないことのテスト。
                 //以前は Math.Clamp(value, min, max) の min > max で ArgumentException が出得た。
-                RadialCamera driver = CreateDriver(logicalNear: 1.0e6);
-                driver.farClip = 1.0e-3;
+                RadialCamera driver = CreateDriver(logicalNear: 1.0e6f);
+                driver.farClip = Logical("1e-3");
                 Assert.That(
                     () => RadialGlobalRenderSystem.BuildRadialCullingMatrix(
                         driver.GetComponent<Camera>(), driver,
-                        out double _, out double _, out bool _),
+                        out float _, out float _, out bool _),
                     Throws.Nothing);
             }
             {
                 //行列の全成分が有限であることのテスト（NaN/Infinity は Unity のアサートを誘発する）。
-                foreach (double logicalNear in new[] { 1.0e-30, 1.0e-9, 0.3, 1.0e9 })
+                foreach (float logicalNear in new[]
+                         { 1.0e-30f, 1.0e-9f, 0.3f, 1.0e9f })
                 {
                     RadialCamera driver = CreateDriver(logicalNear);
                     Matrix4x4 matrix = RadialGlobalRenderSystem.BuildRadialCullingMatrix(
                         driver.GetComponent<Camera>(), driver,
-                        out double _, out double _, out bool _);
+                        out float _, out float _, out bool _);
                     for (int row = 0; row < 4; row++)
                     {
                         for (int column = 0; column < 4; column++)
@@ -129,18 +133,18 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CullingNearPlaneIsAPlaneNotASphere()
         {
-            const double logicalNear = 1.0;
+            const float logicalNear = 1.0f;
             RadialCamera driver = CreateDriver(logicalNear);
             Camera camera = driver.GetComponent<Camera>();
             Matrix4x4 matrix = RadialGlobalRenderSystem.BuildRadialCullingMatrix(
-                camera, driver, out double _, out double _, out bool _);
+                camera, driver, out float _, out float _, out bool _);
             Plane[] planes = GeometryUtility.CalculateFrustumPlanes(matrix);
             Plane near = planes[NearPlaneIndex];
 
             {
                 //画面中央方向。near 平面上の点は距離 0。
                 Assert.That(
-                    near.GetDistanceToPoint(new Vector3(0f, 0f, (float)logicalNear)),
+                    near.GetDistanceToPoint(new Vector3(0f, 0f, logicalNear)),
                     Is.EqualTo(0f).Within(1.0e-4f));
             }
             {
@@ -149,17 +153,17 @@ namespace Omni.Editor.Manager.Tests
                 float lateralOffset = 100f;
                 Assert.That(
                     near.GetDistanceToPoint(
-                        new Vector3(lateralOffset, lateralOffset, (float)logicalNear)),
+                        new Vector3(lateralOffset, lateralOffset, logicalNear)),
                     Is.EqualTo(0f).Within(1.0e-3f),
                     "near 平面が横方向の位置に依存しています（＝球状クリップになっている）");
             }
             {
                 //前方成分が Near より小さい点は平面の外側（負）、大きい点は内側（正）。
                 Assert.That(
-                    near.GetDistanceToPoint(new Vector3(0f, 0f, (float)logicalNear * 0.5f)),
+                    near.GetDistanceToPoint(new Vector3(0f, 0f, logicalNear * 0.5f)),
                     Is.Negative);
                 Assert.That(
-                    near.GetDistanceToPoint(new Vector3(0f, 0f, (float)logicalNear * 2f)),
+                    near.GetDistanceToPoint(new Vector3(0f, 0f, logicalNear * 2f)),
                     Is.Positive);
             }
         }
@@ -175,12 +179,12 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void CullingKeepsBoundsCrossingTheNearPlane()
         {
-            const double logicalNear = 1.0;
+            const float logicalNear = 1.0f;
             RadialCamera driver = CreateDriver(logicalNear);
             Camera camera = driver.GetComponent<Camera>();
             Plane[] planes = GeometryUtility.CalculateFrustumPlanes(
                 RadialGlobalRenderSystem.BuildRadialCullingMatrix(
-                    camera, driver, out double _, out double _, out bool _));
+                    camera, driver, out float _, out float _, out bool _));
 
             {
                 //完全に Near より手前（中心 0.3、半径 0.1 → 最遠でも 0.4）。落ちてよい。
@@ -216,12 +220,12 @@ namespace Omni.Editor.Manager.Tests
         [Test]
         public void NanometerNearKeepsNanometerScaleTargets()
         {
-            const double logicalNear = 1.0e-9;
+            const float logicalNear = 1.0e-9f;
             RadialCamera driver = CreateDriver(logicalNear);
             Camera camera = driver.GetComponent<Camera>();
             Plane[] planes = GeometryUtility.CalculateFrustumPlanes(
                 RadialGlobalRenderSystem.BuildRadialCullingMatrix(
-                    camera, driver, out double cullNear, out double _, out bool _));
+                    camera, driver, out float cullNear, out float _, out bool _));
 
             Assert.That(cullNear, Is.EqualTo(logicalNear), "錐台 near が 1nm から動いています");
 
@@ -257,21 +261,183 @@ namespace Omni.Editor.Manager.Tests
 
             {
                 //Near=0.1 なら 0.5m の対象は奥なので残る。
-                RadialCamera driver = CreateDriver(logicalNear: 0.1);
+                RadialCamera driver = CreateDriver(logicalNear: 0.1f);
                 Plane[] planes = GeometryUtility.CalculateFrustumPlanes(
                     RadialGlobalRenderSystem.BuildRadialCullingMatrix(
                         driver.GetComponent<Camera>(), driver,
-                        out double _, out double _, out bool _));
+                        out float _, out float _, out bool _));
                 Assert.That(GeometryUtility.TestPlanesAABB(planes, target), Is.True);
             }
             {
                 //Near=2.0 なら 0.5m の対象は完全に手前なので落ちる。
-                RadialCamera driver = CreateDriver(logicalNear: 2.0);
+                RadialCamera driver = CreateDriver(logicalNear: 2.0f);
                 Plane[] planes = GeometryUtility.CalculateFrustumPlanes(
                     RadialGlobalRenderSystem.BuildRadialCullingMatrix(
                         driver.GetComponent<Camera>(), driver,
-                        out double _, out double _, out bool _));
+                        out float _, out float _, out bool _));
                 Assert.That(GeometryUtility.TestPlanesAABB(planes, target), Is.False);
+            }
+        }
+
+        /// <summary>
+        /// <see cref="RadialGlobalRenderSystem.IsCullingPerspectiveRatioSafe"/> の境界値のテストです。
+        /// </summary>
+        /// <remarks>
+        /// 閾値 <c>2^20</c>（理論上の崩壊点 <c>2^24</c> に対し16倍の安全マージン）ちょうどでは
+        /// 安全側、わずかに超えると不安全側になることを固定します。
+        /// </remarks>
+        [Test]
+        public void IsCullingPerspectiveRatioSafeBoundary()
+        {
+            {
+                //閾値(2^20)ちょうどは安全側であることのテスト。
+                Assert.That(
+                    RadialGlobalRenderSystem.IsCullingPerspectiveRatioSafe(1f, 1_048_576f),
+                    Is.True);
+            }
+            {
+                //閾値をわずかに超えると不安全側になることのテスト。
+                Assert.That(
+                    RadialGlobalRenderSystem.IsCullingPerspectiveRatioSafe(1f, 1_048_577f),
+                    Is.False);
+            }
+            {
+                //理論上の崩壊点(2^24)は当然不安全側であることのテスト。
+                Assert.That(
+                    RadialGlobalRenderSystem.IsCullingPerspectiveRatioSafe(1f, 16_777_216f),
+                    Is.False);
+            }
+            {
+                //far <= near は不正入力として不安全側になることのテスト。
+                Assert.That(
+                    RadialGlobalRenderSystem.IsCullingPerspectiveRatioSafe(2f, 1f),
+                    Is.False);
+            }
+            {
+                //非有限値は不安全側になることのテスト。
+                Assert.That(
+                    RadialGlobalRenderSystem.IsCullingPerspectiveRatioSafe(float.NaN, 100f),
+                    Is.False);
+                Assert.That(
+                    RadialGlobalRenderSystem.IsCullingPerspectiveRatioSafe(1f, float.PositiveInfinity),
+                    Is.False);
+            }
+        }
+
+        /// <summary>
+        /// far/near 比が極端な設定でも、錐台の far 平面が退化しないことの回帰テストです。
+        /// </summary>
+        /// <remarks>
+        /// これが本バグの盲点でした。既存テストは near 平面（<see cref="NearPlaneIndex"/>）しか
+        /// 検証しておらず、far/near 比が理論上の崩壊点を超えて <c>Matrix4x4.Perspective</c> が
+        /// 退化した（<c>m22</c> が厳密に <c>-1.0f</c> へ潰れた）ケースを誰も検出していませんでした。
+        /// </remarks>
+        [Test]
+        public void CullingFarPlaneStaysNonDegenerateAtExtremeRatio()
+        {
+            const int farPlaneIndex = 5;
+
+            var gameObject = new GameObject("LogicalNearClipCullingTests Extreme Ratio Driver");
+            m_CreatedObjects.Add(gameObject);
+            gameObject.transform.position = Vector3.zero;
+            gameObject.transform.rotation = Quaternion.identity;
+
+            Camera camera = gameObject.AddComponent<Camera>();
+            camera.fieldOfView = 60f;
+            camera.aspect = 16f / 9f;
+            camera.nearClipPlane = 0.3f;
+            camera.farClipPlane = 1000f;
+
+            RadialCamera driver = gameObject.AddComponent<RadialCamera>();
+            driver.mode = RadialMode.ThresholdLinearLog;
+            driver.autoRadialScale = true;
+            driver.linearRadius = LinearRadius;
+            Assert.That(LogicalScalar.TryFromFloat(1.0e-9f, out LogicalScalar near), Is.True);
+            driver.nearClip = near;
+
+            // 意図的に非現実的な値のまま（cullFarをMaxCullingFarClipの天井に張り付かせ、
+            // near=1nmとの比を理論上の崩壊点2^24の19桁超まで広げる）。
+            driver.farClip = RadialCamera.DefaultFarClip;
+
+            Matrix4x4 matrix = RadialGlobalRenderSystem.BuildRadialCullingMatrix(
+                camera, driver, out float cullNear, out float cullFar, out bool unmapFailed);
+
+            for (int row = 0; row < 4; row++)
+            {
+                for (int column = 0; column < 4; column++)
+                {
+                    Assert.That(
+                        float.IsFinite(matrix[row, column]),
+                        Is.True,
+                        $"要素[{row},{column}]が有限ではありません");
+                }
+            }
+
+            Assert.That(unmapFailed, Is.True, "この構成ではfail-openへ倒れるはずです");
+            Assert.That(
+                RadialGlobalRenderSystem.IsCullingPerspectiveRatioSafe(cullNear, cullFar),
+                Is.False,
+                "意図値のcullNear/cullFar自体は不安全比のままであるはずです（診断表示を変えないため）");
+
+            Plane[] planes = GeometryUtility.CalculateFrustumPlanes(matrix);
+            Assert.That(
+                planes[farPlaneIndex].normal.sqrMagnitude,
+                Is.GreaterThan(0f),
+                "far平面の法線がゼロ長です（退化した行列の兆候）");
+        }
+
+        /// <summary>
+        /// Scale.unity の Game Camera 相当の構成で、<c>ScaleSweepFlyThrough</c> の実掃引範囲
+        /// （2^-31〜2^26）を通しても、常に「比が安全域」か「fail-open」のどちらかであり、
+        /// 行列が常に有限であることの回帰テストです。
+        /// </summary>
+        [Test]
+        public void ScaleSweepRangeNeverProducesDegenerateCullingMatrix()
+        {
+            var gameObject = new GameObject("LogicalNearClipCullingTests Scale Sweep Driver");
+            m_CreatedObjects.Add(gameObject);
+            gameObject.transform.position = Vector3.zero;
+            gameObject.transform.rotation = Quaternion.identity;
+
+            Camera camera = gameObject.AddComponent<Camera>();
+            camera.fieldOfView = 60f;
+            camera.aspect = 16f / 9f;
+            camera.nearClipPlane = 0.3f;
+            camera.farClipPlane = 1000f;
+
+            RadialCamera driver = gameObject.AddComponent<RadialCamera>();
+            driver.mode = RadialMode.SmoothLinearLog;
+            driver.autoRadialScale = false;
+            driver.octaveStep = 1f;
+            driver.linearRadius = LinearRadius;
+            driver.farClip = RadialCamera.DefaultFarClip;
+
+            for (int exponent = -31; exponent <= 26; exponent++)
+            {
+                Assert.That(
+                    LogicalScalar.TryFromFloat(Mathf.Pow(2f, exponent), out LogicalScalar near),
+                    Is.True, $"2^{exponent}");
+                driver.nearClip = near;
+
+                Matrix4x4 matrix = RadialGlobalRenderSystem.BuildRadialCullingMatrix(
+                    camera, driver, out float cullNear, out float cullFar, out bool unmapFailed);
+
+                bool allFinite = true;
+                for (int row = 0; row < 4; row++)
+                {
+                    for (int column = 0; column < 4; column++)
+                    {
+                        allFinite &= float.IsFinite(matrix[row, column]);
+                    }
+                }
+
+                Assert.That(allFinite, Is.True, $"2^{exponent}: 行列に非有限要素があります");
+
+                bool ratioSafe = RadialGlobalRenderSystem.IsCullingPerspectiveRatioSafe(cullNear, cullFar);
+                Assert.That(
+                    ratioSafe || unmapFailed,
+                    Is.True,
+                    $"2^{exponent}: 安全比でもfail-openでもありません");
             }
         }
 
@@ -283,7 +449,7 @@ namespace Omni.Editor.Manager.Tests
         /// <c>Camera.nearClipPlane / nearClip</c> なので、論理 Near を下げると M が上がります
         /// （＝ナノを見るために近傍を拡大する、という本来の使い方と同じ状態になります）。
         /// </remarks>
-        private RadialCamera CreateDriver(double logicalNear)
+        private RadialCamera CreateDriver(float logicalNear)
         {
             var gameObject = new GameObject("LogicalNearClipCullingTests Driver");
             m_CreatedObjects.Add(gameObject);
@@ -300,10 +466,29 @@ namespace Omni.Editor.Manager.Tests
             RadialCamera driver = gameObject.AddComponent<RadialCamera>();
             driver.mode = RadialMode.ThresholdLinearLog;
             driver.autoRadialScale = true;
-            driver.linearRadius = (float)LinearRadius;
-            driver.nearClip = logicalNear;
-            driver.farClip = RadialCamera.DefaultFarClip;
+            driver.linearRadius = LinearRadius;
+            Assert.That(
+                LogicalScalar.TryFromFloat(
+                    logicalNear,out LogicalScalar near),
+                Is.True);
+            driver.nearClip = near;
+
+            // camera.farClipPlane(=1000)と同程度の現実的な値にします。
+            // RadialCamera.DefaultFarClip（1e30級）のままだと、BuildRadialCullingMatrixの
+            // cullFarがMaxCullingFarClip(1e18)の天井に張り付き、near=0.1〜2.0程度の
+            // このテスト群では far/near比が安全範囲(2^20)を大きく超えてfail-open
+            // （実質カリング無し）へ倒れてしまい、near平面の位置を検証するテストが
+            // 意図通りに機能しなくなります。
+            driver.farClip = Logical("1000");
             return driver;
+        }
+
+        private static LogicalScalar Logical(string text)
+        {
+            Assert.That(
+                LogicalScalar.TryParse(text,out LogicalScalar value),
+                Is.True);
+            return value;
         }
     }
 }

@@ -1,0 +1,292 @@
+using System;
+using Omni.Core;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Omni.Galaxy{
+    /// <summary>
+    /// Galaxyデモの進行を司ります。Play開始で自動再生し、ショット定義に従って
+    /// カメラ・キャプション・効果音・自転を駆動します。
+    /// <para>
+    /// 設計の要点は「<see cref="Evaluate"/> を時刻の純関数にする」ことです。
+    /// 内部状態から次の位置を積分するのではなく、渡された時刻だけからその瞬間の絵を
+    /// 決定します。これにより (1) Recorderのフレーム固定下でも完全に決定的、
+    /// (2) 検証時に任意の時刻へ一瞬でシークしてスクリーンショットが撮れる、
+    /// (3) 数学部分をEditModeテストで単体検証できる、の3つが同時に成立します。
+    /// </para>
+    /// <para>
+    /// カメラのTransformへ書くのはこのコンポーネントだけです（LogicalTransformは
+    /// 「書き手はひとり」を不変条件にしており、複数から書くとエラー検出されます）。
+    /// </para>
+    /// シーン: Assets/Scenes/Galaxy/Galaxy.unity の "Galaxy Director" に付きます。
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class GalaxyDirector:MonoBehaviour{
+        /// <summary>カメラが天体表面へめり込まないための最小距離（半径の倍数）。</summary>
+        /// <remarks>
+        /// Radial系シェーダーは背面カリングするため、カメラがメッシュ内部へ入ると
+        /// 画面が真っ黒になります。1.15はDemoの既存ツアーが使っている実績値です。
+        /// </remarks>
+        private static readonly LogicalScalar MinimumDistanceRadii=LogicalFromFloatOrThrow(1.15f);
+
+        [SerializeField]private GalaxyShowDefinition m_Show;
+        [SerializeField]private Camera m_Camera;
+        [SerializeField]private LogicalTransform m_CameraLogicalTransform;
+        [SerializeField]private GalaxyCaptionController m_Caption;
+        [SerializeField]private GalaxyAudioController m_Audio;
+        [SerializeField]private GalaxyBodyRegistry m_Bodies;
+        [SerializeField]private Light m_KeyLight;
+        [SerializeField]private bool m_PlayOnEnable=true;
+        [SerializeField]private bool m_Loop;
+
+        /// <summary>キーライトをカメラから右へ振る角度（度）。三日月ではなく立体感のある陰影にします。</summary>
+        [SerializeField]private float m_KeyLightYawOffset=35.0f;
+
+        /// <summary>キーライトをカメラから上へ振る角度（度）。</summary>
+        [SerializeField]private float m_KeyLightPitchOffset=18.0f;
+
+        private double m_Time;
+        private bool m_Playing;
+        private int m_LastShotIndex=-1;
+        private bool m_SuppressSound;
+
+        /// <summary>現在の再生時刻（秒）。</summary>
+        public double CurrentTime{
+            get{
+                return this.m_Time;
+            }
+        }
+
+        /// <summary>再生中のショー定義。</summary>
+        public GalaxyShowDefinition Show{
+            get{
+                return this.m_Show;
+            }
+        }
+
+        /// <summary>デモ全体の尺（秒）。ショー未設定なら0です。</summary>
+        public double TotalDurationSeconds{
+            get{
+                if(this.m_Show==null){
+                    return 0.0;
+                }
+
+                return this.m_Show.TotalDurationSeconds;
+            }
+        }
+
+        /// <summary>
+        /// シーン生成時に依存を配線します。GalaxySceneBuilderから呼びます。
+        /// </summary>
+        /// <param name="show">再生するショー定義。</param>
+        /// <param name="camera">駆動対象のカメラ。</param>
+        /// <param name="cameraLogicalTransform">カメラのLogicalTransform（論理座標の書き込み先）。</param>
+        /// <param name="caption">キャプション表示。nullでも動きます。</param>
+        /// <param name="audio">音の再生。nullでも動きます。</param>
+        /// <param name="bodies">天体の実体を引くレジストリ。</param>
+        /// <param name="keyLight">主光源。カメラに追従させて、どの構図でも陰影が出るようにします。</param>
+        public void Configure(GalaxyShowDefinition show,Camera camera,LogicalTransform cameraLogicalTransform,GalaxyCaptionController caption,GalaxyAudioController audio,GalaxyBodyRegistry bodies,Light keyLight){
+            this.m_Show=show;
+            this.m_Camera=camera;
+            this.m_CameraLogicalTransform=cameraLogicalTransform;
+            this.m_Caption=caption;
+            this.m_Audio=audio;
+            this.m_Bodies=bodies;
+            this.m_KeyLight=keyLight;
+        }
+
+        /// <summary>再生するショーを差し替えます。プリセット切替（Short/Standard/Long）に使います。</summary>
+        /// <param name="show">新しいショー定義。</param>
+        public void SetShow(GalaxyShowDefinition show){
+            this.m_Show=show;
+            this.m_LastShotIndex=-1;
+        }
+
+        private void OnEnable(){
+            this.m_LastShotIndex=-1;
+            if(this.m_PlayOnEnable){
+                this.Play();
+            }
+        }
+
+        /// <summary>先頭から再生します。</summary>
+        public void Play(){
+            this.m_Time=0.0;
+            this.m_Playing=true;
+            this.m_LastShotIndex=-1;
+            if(this.m_Audio!=null&&this.m_Show!=null){
+                this.m_Audio.PlayMusic(this.m_Show.BackgroundMusic,this.m_Show.MusicVolume);
+            }
+
+            this.Evaluate(0.0);
+        }
+
+        /// <summary>
+        /// 指定時刻へシークして1フレーム分の絵を確定させます。検証・録画準備で使います。
+        /// 効果音は鳴らしません（シークは音のタイミングとは無関係のため）。
+        /// </summary>
+        /// <param name="timeSeconds">シーク先の時刻（秒）。</param>
+        public void SeekAndEvaluate(double timeSeconds){
+            this.m_SuppressSound=true;
+            this.m_Time=timeSeconds;
+            this.m_LastShotIndex=-1;
+            this.Evaluate(timeSeconds);
+            this.m_SuppressSound=false;
+        }
+
+        private void Update(){
+            if(!this.m_Playing){
+                return;
+            }
+
+            this.m_Time+=Time.deltaTime;
+            double total=this.TotalDurationSeconds;
+            if(total>0.0&&this.m_Time>=total){
+                if(this.m_Loop){
+                    this.m_Time=0.0;
+                    this.m_LastShotIndex=-1;
+                }else{
+                    this.m_Time=total;
+                    this.m_Playing=false;
+                }
+            }
+
+            this.Evaluate(this.m_Time);
+        }
+
+        /// <summary>
+        /// 指定時刻の状態（カメラ姿勢・キャプション・自転）を確定させます。
+        /// 副作用は「その時刻の絵を作る」ことだけで、時刻自体は進めません。
+        /// </summary>
+        /// <param name="timeSeconds">評価する時刻（秒）。</param>
+        public void Evaluate(double timeSeconds){
+            if(this.m_Show==null||this.m_Bodies==null){
+                return;
+            }
+
+            if(!this.m_Show.TryResolveShot(timeSeconds,out int shotIndex,out double elapsedInShot,out float normalized)){
+                return;
+            }
+
+            GalaxyShot shot=this.m_Show.Shots[shotIndex];
+
+            // カメラを置く前に対象の島を有効化します。他の島は無効になるので、
+            // 背景に別の比較セットが映り込むことがありません。
+            this.m_Bodies.SetActiveIsland(shot.TargetIsland);
+
+            this.ApplyCamera(in shot,normalized);
+            this.m_Bodies.ApplySpin(timeSeconds);
+
+            if(this.m_Caption!=null){
+                float alpha=GalaxyMath.FadeAlpha(elapsedInShot,shot.DurationSeconds,shot.CaptionFadeIn,shot.CaptionFadeOut);
+                this.m_Caption.Apply(in shot,alpha);
+            }
+
+            if(shotIndex!=this.m_LastShotIndex){
+                this.m_LastShotIndex=shotIndex;
+                if(this.m_Audio!=null&&!this.m_SuppressSound){
+                    this.m_Audio.FireCue(shot.SoundCue);
+                }
+            }
+
+            if(this.m_Audio!=null&&!this.m_SuppressSound){
+                this.m_Audio.UpdateMusicFade(timeSeconds,this.TotalDurationSeconds,this.m_Show.MusicFadeOutSeconds);
+            }
+        }
+
+        /// <summary>
+        /// ショット定義と経過比率から、カメラの論理位置・回転・画角を決めます。
+        /// </summary>
+        private void ApplyCamera(in GalaxyShot shot,float normalized){
+            if(this.m_CameraLogicalTransform==null){
+                return;
+            }
+
+            if(!this.m_Bodies.TryGetBodyWorldPosition(shot.TargetIsland,shot.TargetBody,out LogicalPosition3 targetPosition,out GalaxyBodyInfo info)){
+                return;
+            }
+
+            float eased=shot.ApplyEase(normalized);
+            LogicalScalar startRadii=MaxLogical(shot.StartDistanceRadii,MinimumDistanceRadii);
+            LogicalScalar endRadii=MaxLogical(shot.EndDistanceRadii,MinimumDistanceRadii);
+            if(!LogicalScalar.TryMultiply(info.RadiusMeters,startRadii,out LogicalScalar startDistance)||
+                !LogicalScalar.TryMultiply(info.RadiusMeters,endRadii,out LogicalScalar endDistance)||
+                !GalaxyMath.TryLerpDistanceLog2(startDistance,endDistance,eased,out LogicalScalar distance)){
+                return;
+            }
+
+            // 角度とFOVはfloat境界ですが、方向は生成直後にLogical化して以後の距離・位置計算に使います。
+            float yaw=GalaxyMath.LerpAngleDegrees(shot.StartYawDegrees,shot.EndYawDegrees,eased);
+            float pitch=Mathf.Lerp(shot.StartPitchDegrees,shot.EndPitchDegrees,eased);
+            if(!GalaxyMath.TryDirectionFromYawPitch(yaw,pitch,out LogicalVector3 direction)){
+                return;
+            }
+
+            // 注視点・カメラ位置は、absolute float座標へ戻さずLogical位置とLogical差分のまま組み立てます。
+            if(!LogicalVector3.TryScale(shot.LookOffsetRadii,info.RadiusMeters,out LogicalVector3 lookOffset)||
+                !LogicalPosition3.TryAdd(targetPosition,lookOffset,out LogicalPosition3 lookAt)||
+                !LogicalVector3.TryScale(direction,distance,out LogicalVector3 cameraOffset)||
+                !LogicalPosition3.TryAdd(lookAt,cameraOffset,out LogicalPosition3 cameraPosition)){
+                return;
+            }
+
+            this.m_CameraLogicalTransform.LocalPosition=cameraPosition.Value;
+
+            // Unity QuaternionはLogical回転を設定するための描画境界でのみ作ります。
+            if(!direction.TryToFloat3(out float3 unityDirectionFloat)){
+                return;
+            }
+
+            var unityDirection=new Vector3(unityDirectionFloat.x,unityDirectionFloat.y,unityDirectionFloat.z);
+            if(unityDirection.sqrMagnitude>1e-12f){
+                Quaternion unityRotation=Quaternion.LookRotation(-unityDirection,Vector3.up);
+                if(LogicalQuaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out LogicalQuaternion logicalRotation)){
+                    this.m_CameraLogicalTransform.LocalRotation=logicalRotation;
+                }
+            }
+
+            this.m_CameraLogicalTransform.SyncUnityTransform();
+
+            if(this.m_Camera!=null){
+                this.m_Camera.fieldOfView=Mathf.Lerp(shot.StartFieldOfView,shot.EndFieldOfView,eased);
+            }
+
+            this.ApplyKeyLight();
+        }
+
+        private static LogicalScalar MaxLogical(in LogicalScalar left,in LogicalScalar right){
+            return left>=right?left:right;
+        }
+
+        private static LogicalScalar LogicalFromFloatOrThrow(float value){
+            if(!LogicalScalar.TryFromFloat(value,out LogicalScalar result)){
+                throw new InvalidOperationException("Galaxy Directorの無次元距離をLogical値へ変換できません。");
+            }
+
+            return result;
+        }
+        /// <summary>
+        /// 主光源をカメラの向きから決めます。
+        /// <para>
+        /// 天体は互いに何千万kmも離れているため、光源を空間に固定すると
+        /// 「カメラが回り込んだ結果、真っ暗な面しか見えない」カットが簡単に生まれます。
+        /// カメラから一定の角度だけずらした向きに光を置くことで、どの構図でも
+        /// 手前側が照らされ、輪郭を作る陰影が必ず出ます。
+        /// </para>
+        /// </summary>
+        private void ApplyKeyLight(){
+            if(this.m_KeyLight==null||this.m_CameraLogicalTransform==null){
+                return;
+            }
+
+            if(!this.m_CameraLogicalTransform.TryGetWorldLogicalTrs(out LogicalPosition3 _,out LogicalQuaternion logicalCameraRotation,out LogicalVector3 _)||
+                !logicalCameraRotation.TryToFloat4(out float x,out float y,out float z,out float w)){
+                return;
+            }
+
+            Quaternion cameraRotation=new Quaternion(x,y,z,w);
+            Quaternion offset=Quaternion.Euler(this.m_KeyLightPitchOffset,this.m_KeyLightYawOffset,0.0f);
+            this.m_KeyLight.transform.rotation=cameraRotation*offset;
+        }
+    }
+}

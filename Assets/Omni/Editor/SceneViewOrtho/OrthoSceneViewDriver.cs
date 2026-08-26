@@ -1,3 +1,4 @@
+using Omni.Core;
 using Omni.Editor.State;
 using UnityEditor;
 using UnityEngine;
@@ -30,7 +31,7 @@ namespace Omni.Editor.SceneViewOrtho
     {
         // 素のホイール1クリックあたりの奥行き移動量を、現在のDz（恒等領域の半奥行き）に対する
         // 比率で決める。固定値だと極端なズーム段階で移動量が体感と合わなくなるため。
-        private const double DepthMoveSpeedFactor = 0.05;
+        private const float DepthMoveSpeedFactor = 0.05f;
 
         static OrthoSceneViewDriver()
         {
@@ -116,8 +117,13 @@ namespace Omni.Editor.SceneViewOrtho
             // 素のホイール: Unity標準の拡大縮小を打ち消し、代わりにpivotを奥行き方向へ動かす。
             Camera camera = sceneView.camera;
             OrthographicViewSettings settings = OrthoWarpCameraSelection.ResolveSceneViewSettings(camera, state);
-            double depthMoveDistance = settings.HalfDepth * DepthMoveSpeedFactor * -evt.delta.y;
-            sceneView.pivot += camera.transform.forward * (float)depthMoveDistance;
+            float inputDistance = -evt.delta.y * DepthMoveSpeedFactor;
+            if (LogicalScalar.TryFromFloat(inputDistance, out LogicalScalar inputLogical) &&
+                LogicalScalar.TryMultiply(settings.HalfDepth, inputLogical, out LogicalScalar depthMove) &&
+                depthMove.TryToFloat(out float renderDistance))
+            {
+                sceneView.pivot += camera.transform.forward * renderDistance;
+            }
             sceneView.Repaint();
             evt.Use();
         }
