@@ -262,7 +262,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Shader shader = Shader.Find("Omni/RadialGlobalLit");
             Assert.That(shader, Is.Not.Null,
-                "Omni/RadialGlobalLit が見つかりません。Tools > Omni > Generate All SRP Shaders " +
+                "Omni/RadialGlobalLit が見つかりません。Generate All SRP Shaders " +
                 "を実行済みか確認してください。");
 
             m_RadialMaterial = new Material(shader);

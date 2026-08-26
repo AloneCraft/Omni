@@ -28,7 +28,6 @@ namespace Omni.Editor.Manager
         private const string SrpPackagePrefix = "Packages/com.unity.render-pipelines.";
         private const string GeneratedUserRoot = "Assets/Omni/Generated/User/";
 
-        [MenuItem("Tools/Omni/Generate All SRP Shaders")]
         public static void RunAndLog()
         {
             (int generated, int skipped, List<string> failed) = GenerateAll();

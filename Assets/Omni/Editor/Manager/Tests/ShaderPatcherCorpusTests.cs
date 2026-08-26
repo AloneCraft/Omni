@@ -484,11 +484,11 @@ namespace Omni.Editor.Manager.Tests
             }
 
             if (inspected == 0)
-                Assert.Ignore("生成物がまだ1つもありません（Tools > Omni > Generate All SRP Shaders）。");
+                Assert.Ignore("生成物がまだ1つもありません（Generate All SRP Shaders）。");
 
             Assert.IsEmpty(stale,
                 "生成物がパッチャの現在の出力と食い違っています。" +
-                "Tools > Omni > Generate All SRP Shaders を実行してください:\n" +
+                "Generate All SRP Shaders を実行してください:\n" +
                 string.Join("\n", stale));
         }
 

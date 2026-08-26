@@ -18,7 +18,6 @@ namespace Omni.Editor.Performance{
         /// <summary>
         /// Galaxy専用の性能計測PlayerをTemp配下へ生成します。
         /// </summary>
-        [MenuItem("Tools/Omni/Performance/Build Benchmark Player/Galaxy (IL2CPP)")]
         private static void BuildGalaxyFromMenu(){
             BuildForScene("Galaxy",null);
         }
@@ -26,7 +25,6 @@ namespace Omni.Editor.Performance{
         /// <summary>
         /// Scale専用の性能計測PlayerをTemp配下へ生成します。
         /// </summary>
-        [MenuItem("Tools/Omni/Performance/Build Benchmark Player/Scale (IL2CPP)")]
         private static void BuildScaleFromMenu(){
             BuildForScene("Scale",null);
         }
@@ -112,6 +110,16 @@ namespace Omni.Editor.Performance{
                 "windowsstandalonesupport",
                 "Variations",
                 "il2cpp");
+            if(!Directory.Exists(il2CppVariationPath)){
+                // Unity 6.5以降ではPlaybackEnginesがEditor/Data配下にあります。
+                il2CppVariationPath=Path.Combine(
+                    EditorApplication.applicationContentsPath,
+                    "Data",
+                    "PlaybackEngines",
+                    "windowsstandalonesupport",
+                    "Variations",
+                    "il2cpp");
+            }
             if(!Directory.Exists(il2CppVariationPath)){
                 throw new InvalidOperationException(
                     "Windows IL2CPPモジュールがこのUnity Editorに導入されていません。"+

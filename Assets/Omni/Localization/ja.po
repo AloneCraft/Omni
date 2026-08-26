@@ -594,8 +594,8 @@ msgstr "放射を適用 ({0})"
 msgid "Replaces materials with the already-generated Radial materials."
 msgstr "生成済みの Radial マテリアルへ差し替えます。"
 
-msgid "{0} slots could not resolve their source material.\nTools/Omni/Manifest/Backfill Source Ids (when the manifest has an entry but the reverse lookup is empty),\nor Tools/Omni/Manifest/Restore Orphaned Sources (when the source material was deleted) may\nresolve this. Which applies is shown in each slot's reason."
-msgstr "元マテリアルを解決できないスロットが {0} 件あります。\nTools/Omni/Manifest/Backfill Source Ids（マニフェストにエントリはあるが逆引きが空の場合）、\nまたは Tools/Omni/Manifest/Restore Orphaned Sources（元マテリアルが削除された場合）で\n解決できることがあります。どちらが該当するかは各スロットの理由に出ます。"
+msgid "{0} slots could not resolve their source material.\nBackfill Source Ids (when the manifest has an entry but the reverse lookup is empty),\nor Restore Orphaned Sources (when the source material was deleted) may\nresolve this. Which applies is shown in each slot's reason."
+msgstr "元マテリアルを解決できないスロットが {0} 件あります。\nBackfill Source Ids（マニフェストにエントリはあるが逆引きが空の場合）、\nまたは Restore Orphaned Sources（元マテリアルが削除された場合）で\n解決できることがあります。どちらが該当するかは各スロットの理由に出ます。"
 
 msgid "Restored original materials:"
 msgstr "元のマテリアルへ復元:"
@@ -885,8 +885,8 @@ msgstr "1つのカメラに MainCamera タグを設定してください。"
 msgid "Broken material reference (GUID with no asset): {0}[{1}]"
 msgstr "壊れたマテリアル参照（実体の無いGUID）: {0}[{1}]"
 
-msgid "Tools > Omni > Repair Dangling Materials can restore the prefab's default value."
-msgstr "Tools > Omni > Repair Dangling Materials でプレハブのデフォルト値に戻せます。"
+msgid "Repair Dangling Materials can restore the prefab's default value."
+msgstr "Repair Dangling Materials でプレハブのデフォルト値に戻せます。"
 
 msgid "Please reassign the material."
 msgstr "マテリアルを再設定してください。"
@@ -894,8 +894,8 @@ msgstr "マテリアルを再設定してください。"
 msgid "Generated material not in the manifest: {0}"
 msgstr "マニフェストに無い生成マテリアル: {0}"
 
-msgid "Tools > Omni > Manifest > Restore Orphaned Sources can restore {0}."
-msgstr "Tools > Omni > Manifest > Restore Orphaned Sources で {0} を復元できます。"
+msgid "Restore Orphaned Sources can restore {0}."
+msgstr "Restore Orphaned Sources で {0} を復元できます。"
 
 msgid "(Re-)bake it in the \"Bake\" tab of Window > Omni > Omni Manager."
 msgstr "Window > Omni > Omni Manager の「ベイク」タブで（再）ベイクしてください。"
@@ -1180,11 +1180,11 @@ msgstr "Playモード中はRadial対象のマテリアルがランタイムク�
 msgid "Some slots could not resolve their source material."
 msgstr "元マテリアルを解決できないスロットがあります。"
 
-msgid "Tools/Omni/Manifest/Backfill Source Ids (entries with an empty reverse lookup) or"
-msgstr "Tools/Omni/Manifest/Backfill Source Ids（逆引きが空のエントリ）または"
+msgid "Backfill Source Ids (entries with an empty reverse lookup) or"
+msgstr "Backfill Source Ids（逆引きが空のエントリ）または"
 
-msgid "Tools/Omni/Manifest/Restore Orphaned Sources (generated assets whose source was deleted)"
-msgstr "Tools/Omni/Manifest/Restore Orphaned Sources（元が削除された生成物）で"
+msgid "Restore Orphaned Sources (generated assets whose source was deleted)"
+msgstr "Restore Orphaned Sources（元が削除された生成物）で"
 
 msgid "may resolve this. The reason below tells you which one applies."
 msgstr "解決できる場合があります。下の理由でどちらが該当するか分かります。"
@@ -1574,14 +1574,14 @@ msgstr "❌ 変換版が不足: {0}"
 msgid "ℹ️ No material: {0}"
 msgstr "ℹ️ マテリアルなし: {0}"
 
-msgid "→ Convert via Tools > Omni > Converter > Convert All Materials."
-msgstr "→ Tools > Omni > Converter > Convert All Materials で変換してください。"
+msgid "→ Convert via Window > Omni > Omni Manager (Materials tab)."
+msgstr "→ Window > Omni > Omni Manager (Materials tab) で変換してください。"
 
 msgid "[RadialApplier] MainCamera was not found."
 msgstr "[RadialApplier] MainCamera が見つかりません。"
 
-msgid "ShaderGraph: {0}/{1} converted\nMaterial:   {2}/{3} converted\n\n→ Next, apply to the scene via Tools > Omni > Converter > Apply Radial to Scene."
-msgstr "ShaderGraph: {0}/{1} 変換\nMaterial:   {2}/{3} 変換\n\n→ 次に Tools > Omni > Converter > Apply Radial to Scene でシーンに適用してください。"
+msgid "ShaderGraph: {0}/{1} converted\nMaterial:   {2}/{3} converted\n\n→ Next, apply to the scene via Window > Omni > Omni Manager (Materials tab)."
+msgstr "ShaderGraph: {0}/{1} 変換\nMaterial:   {2}/{3} 変換\n\n→ 次に Window > Omni > Omni Manager (Materials tab) でシーンに適用してください。"
 
 msgid "Renderer: {0}\nTerrain: {1}\n\nConfirmed RadialCamera is present on MainCamera."
 msgstr "Renderer: {0}件\nTerrain: {1}件\n\nRadialCamera を MainCamera に確認しました。"
@@ -1607,11 +1607,11 @@ msgstr "マテリアルが null です。"
 msgid "This is not an asset material ({0}). It may be holding a runtime instance currently being rendered."
 msgstr "アセットではないマテリアルです（{0}）。描画中のランタイムインスタンスを掴んでいる可能性があります。"
 
-msgid "Cannot resolve the original material: {0}\n        There is no manifest entry, and the original asset was not found (the original material may have been deleted/renamed).\n        Tools/Omni/Manifest/Restore Orphaned Sources may be able to restore it (Backfill Source Ids only targets generated items that already have an entry, so it won't help)."
-msgstr "元マテリアルを解決できません: {0}\n        マニフェストにエントリがなく、元アセットも見つかりません（元マテリアルが削除/リネームされた可能性）。\n        Tools/Omni/Manifest/Restore Orphaned Sources で復元できる場合があります（Backfill Source Ids はエントリのある生成物だけが対象なので効きません）。"
+msgid "Cannot resolve the original material: {0}\n        There is no manifest entry, and the original asset was not found (the original material may have been deleted/renamed).\n        Restore Orphaned Sources may be able to restore it (Backfill Source Ids only targets generated items that already have an entry, so it won't help)."
+msgstr "元マテリアルを解決できません: {0}\n        マニフェストにエントリがなく、元アセットも見つかりません（元マテリアルが削除/リネームされた可能性）。\n        Restore Orphaned Sources で復元できる場合があります（Backfill Source Ids はエントリのある生成物だけが対象なので効きません）。"
 
-msgid "Cannot resolve the original material: {0}\n        Running Tools/Omni/Manifest/Backfill Source Ids may resolve this."
-msgstr "元マテリアルを解決できません: {0}\n        Tools/Omni/Manifest/Backfill Source Ids を実行すると解決できる場合があります。"
+msgid "Cannot resolve the original material: {0}\n        Running Backfill Source Ids may resolve this."
+msgstr "元マテリアルを解決できません: {0}\n        Backfill Source Ids を実行すると解決できる場合があります。"
 
 msgid "This is not a generated-item path."
 msgstr "生成物のパスではありません。"
@@ -1670,8 +1670,8 @@ msgstr "生成マテリアルのシェーダーが見つかりません。"
 msgid "Could not get the generated shader's path."
 msgstr "生成シェーダーのパスを取得できません。"
 
-msgid "Cannot resolve the original shader for the generated shader ({0}). Run Tools/Omni/Manifest/Backfill Source Ids first."
-msgstr "生成シェーダー（{0}）の元シェーダーを解決できません。先に Tools/Omni/Manifest/Backfill Source Ids を実行してください。"
+msgid "Cannot resolve the original shader for the generated shader ({0}). Run Backfill Source Ids first."
+msgstr "生成シェーダー（{0}）の元シェーダーを解決できません。先に Backfill Source Ids を実行してください。"
 
 msgid "[OmniManifest] Orphans not eligible for restore: {0}"
 msgstr "[OmniManifest] 復元対象外の孤児 {0}件:"

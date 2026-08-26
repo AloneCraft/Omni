@@ -37,7 +37,6 @@ namespace Omni.Editor.Manager
         /// これまで <see cref="ValidateAll"/> を呼び出す経路が無かった（デッドコード化していた）
         /// ため、UI窓の有無に関わらず動作確認できるようこのメニュー項目を用意する。
         /// </summary>
-        [MenuItem("Tools/Omni/Validate Scene")]
         public static void RunAndLog()
         {
             List<OmniIssue> issues = ValidateAll();
@@ -146,7 +145,7 @@ namespace Omni.Editor.Manager
                             : $"Missing Material: {GetHierarchyPath(renderer.transform)}[{j}]",
                         RecommendedFix = isDanglingPrefabOverride
                             ? OmniL10n.Tr(
-                                "Tools > Omni > Repair Dangling Materials can restore the prefab's default value.")
+                                "Repair Dangling Materials can restore the prefab's default value.")
                             : OmniL10n.Tr("Please reassign the material."),
                         TargetAssetPath = AssetDatabase.GetAssetPath(renderer.gameObject),
                         TargetObjectId = GlobalObjectId.GetGlobalObjectIdSlow(renderer),
@@ -183,7 +182,7 @@ namespace Omni.Editor.Manager
                         "Generated material not in the manifest: {0}", plan.GeneratedPath),
                     RecommendedFix = plan.CanRestore
                         ? OmniL10n.Tr(
-                            "Tools > Omni > Manifest > Restore Orphaned Sources can restore {0}.",
+                            "Restore Orphaned Sources can restore {0}.",
                             plan.SourcePath)
                         : plan.Blocker,
                     TargetAssetPath = plan.GeneratedPath,

@@ -42,7 +42,6 @@ namespace Omni.Editor.Manager
                 Line > 0 ? $"{AssetPath}({Line}): {Message}" : $"{AssetPath}: {Message}";
         }
 
-        [MenuItem("Tools/Omni/Check Generated Shader Errors")]
         public static void RunAndLog()
         {
             List<ShaderError> errors = CollectErrors();

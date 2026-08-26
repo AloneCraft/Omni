@@ -433,12 +433,7 @@ public static class OmniOpenEditorAutomation
     /// </summary>
     private static string RebuildGalaxySpheres()
     {
-        const string menuPath = "Tools/Omni/Galaxy/Rebuild Sphere Meshes";
-        if (!EditorApplication.ExecuteMenuItem(menuPath))
-        {
-            throw new InvalidOperationException($"Galaxy sphere mesh menu was not found: {menuPath}");
-        }
-
+        Omni.Galaxy.Editor.GalaxySphereMeshBuilder.RebuildSpheresAndSave();
         return "Galaxy shared sphere meshes rebuilt.";
     }
 
@@ -447,12 +442,7 @@ public static class OmniOpenEditorAutomation
     /// </summary>
     private static string RebuildGalaxyShows()
     {
-        const string menuPath = "Tools/Omni/Galaxy/Rebuild Shows";
-        if (!EditorApplication.ExecuteMenuItem(menuPath))
-        {
-            throw new InvalidOperationException($"Galaxy show menu was not found: {menuPath}");
-        }
-
+        Omni.Galaxy.Editor.GalaxyShowAssetBuilder.RebuildAndSave();
         return "Galaxy show assets rebuilt.";
     }
 

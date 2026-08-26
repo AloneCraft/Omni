@@ -13,7 +13,6 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class OmniRegenerateAll
     {
-        [MenuItem("Tools/Omni/Regenerate All (Project-wide)")]
         public static void Run()
         {
             List<string> shaderGraphs = RadialMaterialConverter.ScanShaderGraphs("Assets");

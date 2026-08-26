@@ -32,7 +32,6 @@ namespace Omni.Editor.Performance{
         /// <summary>
         /// メニューから.dataを選び、プロジェクトのTemp/OmniPerformanceへ集計結果を出力します。
         /// </summary>
-        [MenuItem("Tools/Omni/Performance/Export Profiler Capture (.data)")]
         private static void ExportFromMenu(){
             string capturePath=EditorUtility.OpenFilePanel(
                 "Unity Profiler Captureを選択",

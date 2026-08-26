@@ -14,7 +14,7 @@ using UnityEngine.UIElements;
 namespace Omni.Editor.Overlay
 {
     /// <summary>
-    /// たまにしか触らない設定をまとめたScene View Overlayです。
+    /// たまにしか触らない設定をまとめたScene View パネルです。
     /// <para>
     /// 常時表示の「Omni Navigator」（座標・角度・Nav状態など操作系）、読み取り専用の
     /// 「Omni Debug」（診断系）とは役割を分け、こちらは対話的なコントロールだけを持ちます。
@@ -22,8 +22,6 @@ namespace Omni.Editor.Overlay
     /// 診断と設定が混在していたため、対話的コントロールだけをこちらへ移しました。
     /// </para>
     /// </summary>
-    [UnityEditor.Overlays.OverlayAttribute(
-        typeof(SceneView), "Omni.SettingsOverlay", "Omni Settings", false)]
     public sealed class OmniSettingsOverlay : UnityEditor.Overlays.Overlay
     {
         private const string ModeKey = "Omni.Debug.ProxyMode";

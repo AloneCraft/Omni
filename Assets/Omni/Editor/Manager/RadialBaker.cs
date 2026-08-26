@@ -75,7 +75,6 @@ namespace Omni.Editor.Manager
             "Assets/Scenes/Scale/Scale.unity",
         };
 
-        [MenuItem("Tools/Omni/Bake Radial Data (Active Scene)")]
         public static void BakeActiveSceneMenuItem()
         {
             Scene scene = SceneManager.GetActiveScene();
@@ -87,14 +86,12 @@ namespace Omni.Editor.Manager
             }
         }
 
-        [MenuItem("Tools/Omni/Bake Radial Data (All Loaded Scenes)")]
         public static void BakeAllLoadedScenesMenuItem()
         {
             int count = BakeAllLoadedScenes();
             Debug.Log(OmniL10n.Tr("[RadialBaker] Baked {0} scene(s).", count));
         }
 
-        [MenuItem("Tools/Omni/Rebake Logical Radial Data (No Scene Save)")]
         public static void RebakeLogicalRadialDataMenuItem()
         {
             Debug.Log(RebakeLogicalRadialData());

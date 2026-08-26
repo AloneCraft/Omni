@@ -13,7 +13,7 @@ namespace Omni.Galaxy.Tests{
     public class GalaxyShowDefinition{
         private static Omni.Galaxy.GalaxyShowDefinition Load(string path){
             var show=AssetDatabase.LoadAssetAtPath<Omni.Galaxy.GalaxyShowDefinition>(path);
-            Assert.IsNotNull(show,$"ショー定義が見つかりません: {path}。Tools/Omni/Galaxy/Rebuild Shows を実行してください");
+            Assert.IsNotNull(show,$"ショー定義が見つかりません: {path}。GalaxyShowAssetBuilder を実行してください");
             return show;
         }
 

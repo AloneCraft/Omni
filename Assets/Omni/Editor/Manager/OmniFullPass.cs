@@ -19,7 +19,6 @@ namespace Omni.Editor.Manager
         private const string ReportPath = "Temp/OmniFullPass.result";
         private const string ScreenshotPath = "Temp/OmniGameView.png";
 
-        [MenuItem("Tools/Omni/Run Full Radial Pass")]
         public static void RunTerminalScenePass()
         {
             try
@@ -133,7 +132,7 @@ namespace Omni.Editor.Manager
             if (danglingMaterials > 0)
             {
                 Debug.LogWarning($"[OmniFullPass] 壊れたマテリアル参照が{danglingMaterials}件見つかりました。" +
-                    "Tools > Omni > Repair Dangling Materials で修復してください。");
+                    "Open Window > Omni > Omni Manager to repair dangling materials.");
             }
 
             string report =

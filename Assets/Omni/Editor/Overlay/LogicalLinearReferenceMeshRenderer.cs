@@ -3241,7 +3241,6 @@ namespace Omni.Editor.Overlay
         /// 無関係なオブジェクトを巻き添えにしないためです。
         /// </para>
         /// </remarks>
-        [MenuItem("Tools/Omni/Clear All Scene View Hiding")]
         private static void ForceShowAllHiddenTargets()
         {
             int shown = 0;

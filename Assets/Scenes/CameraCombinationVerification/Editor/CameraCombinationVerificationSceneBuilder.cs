@@ -21,7 +21,6 @@ namespace Omni.Editor.Samples
         private static readonly Vector3 CameraPosition = new(0f, 1f, -10f);
         private const float ViewportSize = 1.0f / 3.0f;
 
-        [MenuItem("Tools/Omni/Build Camera Combination Verification Demo Scene")]
         internal static void BuildAndSave()
         {
             string path = Build();

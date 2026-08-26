@@ -23,7 +23,6 @@ namespace Omni.Galaxy.Editor{
         internal const string RingMaterialPath=MaterialFolder+"/GalaxyRing.mat";
         internal const string StarfieldMaterialPath=MaterialFolder+"/GalaxyStars.mat";
 
-        [MenuItem("Tools/Omni/Galaxy/Rebuild Materials")]
         internal static void RebuildAndSave(){
             BuildAll();
             AssetDatabase.SaveAssets();

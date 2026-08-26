@@ -102,7 +102,6 @@ namespace Omni.Editor.State
         /// 生成器を直したときに、コミット済みの生成物を追随させるための入口です
         /// （<c>-executeMethod</c> からも呼べます）。
         /// </summary>
-        [MenuItem("Tools/Omni/Regenerate Logical Precision Code (Temporary)")]
         internal static void RegenerateFromCompiledConfig()
         {
             ImportAndCompile(LogicalPrecision.TotalBits, LogicalPrecision.FractionalBits);

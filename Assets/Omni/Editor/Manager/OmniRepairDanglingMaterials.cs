@@ -27,7 +27,6 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class OmniRepairDanglingMaterials
     {
-        [MenuItem("Tools/Omni/Repair Dangling Materials")]
         public static void Run()
         {
             (int repaired, int skipped) = RepairAll();

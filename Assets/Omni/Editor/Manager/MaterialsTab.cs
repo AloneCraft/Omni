@@ -224,9 +224,9 @@ namespace Omni.Editor.Manager
                 EditorGUILayout.HelpBox(
                     OmniL10n.Tr(
                         "{0} slots could not resolve their source material.\n" +
-                        "Tools/Omni/Manifest/Backfill Source Ids (when the manifest has an entry but the " +
+                        "Backfill Source Ids (when the manifest has an entry but the " +
                         "reverse lookup is empty),\n" +
-                        "or Tools/Omni/Manifest/Restore Orphaned Sources (when the source material was " +
+                        "or Restore Orphaned Sources (when the source material was " +
                         "deleted) may\n" +
                         "resolve this. Which applies is shown in each slot's reason.",
                         state.Unresolved.Count),

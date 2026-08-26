@@ -50,7 +50,6 @@ namespace Omni.Editor.Localization
             }
         }
 
-        [MenuItem("Tools/Omni/Localization/Extract Strings")]
         public static void ExtractStrings()
         {
             List<CatalogEntry> entries = CollectEntries();
@@ -58,7 +57,6 @@ namespace Omni.Editor.Localization
             Debug.Log($"[OmniL10n] Extracted {entries.Count} unique strings into {PotPath}.");
         }
 
-        [MenuItem("Tools/Omni/Localization/Merge Catalogs")]
         public static void MergeCatalogs()
         {
             string potAbsolutePath = ProjectPathToAbsolute(PotPath);
@@ -124,7 +122,6 @@ namespace Omni.Editor.Localization
             Debug.Log($"[OmniL10n] Merged {potEntries.Count} strings into {mergedFiles} catalog(s).");
         }
 
-        [MenuItem("Tools/Omni/Localization/Report Untranslated")]
         public static void ReportUntranslated()
         {
             string dir = ProjectPathToAbsolute(CatalogDirectory);

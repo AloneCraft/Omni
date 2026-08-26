@@ -63,7 +63,6 @@ namespace Omni.Converter
             public bool CanRestore => Blocker == null && !string.IsNullOrEmpty(SourcePath);
         }
 
-        [MenuItem("Tools/Omni/Manifest/Restore Orphaned Sources", priority = 201)]
         public static void Run()
         {
             List<Plan> plans = CollectPlans();
@@ -293,7 +292,7 @@ namespace Omni.Converter
 
             reason = OmniL10n.Tr(
                 "Cannot resolve the original shader for the generated shader ({0}). " +
-                "Run Tools/Omni/Manifest/Backfill Source Ids first.", shaderPath);
+                "Run Backfill Source Ids first.", shaderPath);
             return false;
         }
 

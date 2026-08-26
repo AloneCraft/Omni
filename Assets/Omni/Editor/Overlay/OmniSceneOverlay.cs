@@ -58,6 +58,9 @@ namespace Omni.Editor.Overlay
         internal const string RotationZFieldName = "omni-coordinate-rotation-z";
         internal const string PrecisionWarningLabelName = "omni-precision-warning";
         internal const string NavigationStatusLabelName = "omni-navigation-status";
+        internal const string ManagerToggleName = "omni-manager-visible";
+        internal const string DebugFoldoutName = "omni-debug-foldout";
+        internal const string SettingsFoldoutName = "omni-settings-foldout";
 
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
@@ -130,6 +133,36 @@ namespace Omni.Editor.Overlay
             root.style.paddingBottom = 4.0f;
             root.style.paddingLeft = 4.0f;
 
+            var managerToggle = new Toggle(OmniL10n.Tr("Show Omni Manager"))
+            {
+                name = ManagerToggleName,
+                value = OmniManagerOverlayBridge.IsVisible,
+            };
+            managerToggle.RegisterValueChangedCallback(evt =>
+            {
+                OmniManagerOverlayBridge.SetVisible(evt.newValue);
+                managerToggle.SetValueWithoutNotify(OmniManagerOverlayBridge.IsVisible);
+            });
+            root.Add(managerToggle);
+
+            var debugFoldout = new Foldout
+            {
+                name = DebugFoldoutName,
+                text = OmniL10n.Tr("Debug"),
+                value = false,
+            };
+            debugFoldout.Add(OmniDebugOverlay.CreateContent());
+            root.Add(debugFoldout);
+
+            var settingsFoldout = new Foldout
+            {
+                name = SettingsFoldoutName,
+                text = OmniL10n.Tr("Settings"),
+                value = false,
+            };
+            settingsFoldout.Add(OmniSettingsOverlay.CreateContent(owner, repaint));
+            root.Add(settingsFoldout);
+
             if (ownerSceneView != null)
             {
                 root.Add(BuildCoordinateContent(ownerSceneView));
@@ -169,6 +202,32 @@ namespace Omni.Editor.Overlay
 
             root.RegisterCallback<DetachFromPanelEvent>(_ => projectionSyncTick.Pause());
             root.RegisterCallback<AttachToPanelEvent>(_ => projectionSyncTick.Resume());
+
+            void SyncManagerVisibility()
+            {
+                managerToggle.SetValueWithoutNotify(OmniManagerOverlayBridge.IsVisible);
+            }
+
+            void OnManagerVisibilityChanged(bool _)
+            {
+                SyncManagerVisibility();
+            }
+
+            OmniManagerOverlayBridge.VisibilityChanged += OnManagerVisibilityChanged;
+            IVisualElementScheduledItem managerSyncTick = root.schedule.Execute(
+                SyncManagerVisibility).Every(250);
+            root.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                managerSyncTick.Pause();
+                OmniManagerOverlayBridge.VisibilityChanged -= OnManagerVisibilityChanged;
+            });
+            root.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                OmniManagerOverlayBridge.VisibilityChanged -= OnManagerVisibilityChanged;
+                OmniManagerOverlayBridge.VisibilityChanged += OnManagerVisibilityChanged;
+                managerSyncTick.Resume();
+                SyncManagerVisibility();
+            });
 
             return root;
         }
@@ -1080,6 +1139,113 @@ namespace Omni.Editor.Overlay
             }
 
             return text;
+        }
+    }
+
+    /// <summary>
+    /// Scene View の Omni Navigator と Omni Manager ウィンドウの表示状態を仲介します。
+    /// アセンブリ循環を避けるため、Manager はウィンドウを登録し、Navigator はこの橋渡しを呼び出します。
+    /// </summary>
+    public static class OmniManagerOverlayBridge
+    {
+        private const string ManagerMenuPath = "Window/Omni/Omni Manager";
+        private static readonly HashSet<EditorWindow> s_Windows = new HashSet<EditorWindow>();
+
+        /// <summary>Manager の表示状態が変化したときに通知します。</summary>
+        public static event Action<bool> VisibilityChanged;
+
+        /// <summary>
+        /// Omni Manager が少なくとも1つ表示されているかを返します。
+        /// </summary>
+        public static bool IsVisible
+        {
+            get
+            {
+                RemoveDestroyedWindows();
+                return s_Windows.Count > 0;
+            }
+        }
+
+        /// <summary>
+        /// Omni Manager ウィンドウを表示状態の追跡対象へ登録します。
+        /// Omni Manager の OnEnable から呼び出します。
+        /// </summary>
+        /// <param name="window">登録する Omni Manager の EditorWindow。null は無視します。</param>
+        public static void Register(EditorWindow window)
+        {
+            if (window == null)
+            {
+                return;
+            }
+
+            bool wasVisible = IsVisible;
+            s_Windows.Add(window);
+            NotifyIfChanged(wasVisible);
+        }
+
+        /// <summary>
+        /// Omni Manager ウィンドウを表示状態の追跡対象から解除します。
+        /// Omni Manager の OnDisable から呼び出します。
+        /// </summary>
+        /// <param name="window">解除する Omni Manager の EditorWindow。null は無視します。</param>
+        public static void Unregister(EditorWindow window)
+        {
+            if (window == null)
+            {
+                return;
+            }
+
+            bool wasVisible = IsVisible;
+            s_Windows.Remove(window);
+            NotifyIfChanged(wasVisible);
+        }
+
+        /// <summary>
+        /// Navigator の Manager トグルから表示・非表示を切り替えます。
+        /// 表示時は既存の Window メニューを実行し、非表示時は追跡中の窓を閉じます。
+        /// </summary>
+        /// <param name="visible">表示する場合は true、閉じる場合は false。</param>
+        public static void SetVisible(bool visible)
+        {
+            if (visible)
+            {
+                if (IsVisible)
+                {
+                    return;
+                }
+
+                if (!EditorApplication.ExecuteMenuItem(ManagerMenuPath))
+                {
+                    UnityEngine.Debug.LogError(
+                        $"Omni Manager menu was not found: {ManagerMenuPath}");
+                }
+
+                return;
+            }
+
+            RemoveDestroyedWindows();
+            var windows = new List<EditorWindow>(s_Windows);
+            for (int i = 0; i < windows.Count; i++)
+            {
+                if (windows[i] != null)
+                {
+                    windows[i].Close();
+                }
+            }
+        }
+
+        private static void RemoveDestroyedWindows()
+        {
+            s_Windows.RemoveWhere(window => window == null);
+        }
+
+        private static void NotifyIfChanged(bool wasVisible)
+        {
+            bool isVisible = IsVisible;
+            if (wasVisible != isVisible)
+            {
+                VisibilityChanged?.Invoke(isVisible);
+            }
         }
     }
 }

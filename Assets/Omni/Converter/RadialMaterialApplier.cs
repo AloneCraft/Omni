@@ -216,7 +216,7 @@ namespace Omni.Converter
             if (missingRadial > 0)
             {
                 lines.Add("");
-                lines.Add(OmniL10n.Tr("→ Convert via Tools > Omni > Converter > Convert All Materials."));
+                lines.Add(OmniL10n.Tr("→ Open Window > Omni > Omni Manager and use the Materials tab."));
             }
 
             return string.Join("\n", lines);
@@ -306,7 +306,6 @@ namespace Omni.Converter
         /// <b>既定でドライラン</b>し、件数と未解決を見せてから実行します。
         /// </para>
         /// </summary>
-        [MenuItem("Tools/Omni/Revert Radial Materials in Scene", priority = 60)]
         private static void MenuRevertInScene()
         {
             RadialSceneMaterialState.RevertResult preview =

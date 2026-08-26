@@ -15,7 +15,7 @@ namespace Omni.Galaxy.Editor{
     /// LogicalTransformのScaleへ実直径をそのまま入れられます。
     /// </para>
     /// </summary>
-    internal static class GalaxySphereMeshBuilder{
+    public static class GalaxySphereMeshBuilder{
         internal const string MeshFolder="Assets/Scenes/Galaxy/Meshes";
         internal const string StandardSpherePath=MeshFolder+"/GalaxySphere_512x256.asset";
         internal const string HighSpherePath=MeshFolder+"/GalaxySphere_1024x512.asset";
@@ -33,7 +33,6 @@ namespace Omni.Galaxy.Editor{
         /// <summary>太陽など特に巨大な天体に使う分割数（緯度方向）。</summary>
         private const int HighLatitudeSegments=512;
 
-        [MenuItem("Tools/Omni/Galaxy/Rebuild Meshes")]
         internal static void RebuildAndSave(){
             BuildAll();
             AssetDatabase.SaveAssets();
@@ -44,8 +43,7 @@ namespace Omni.Galaxy.Editor{
         /// <summary>
         /// 共有球だけを再保存します。環・Scene・Materialには触れず、既存アセットのGUIDを保持します。
         /// </summary>
-        [MenuItem("Tools/Omni/Galaxy/Rebuild Sphere Meshes")]
-        internal static void RebuildSpheresAndSave(){
+        public static void RebuildSpheresAndSave(){
             GalaxyAssetUtility.EnsureFolder(MeshFolder);
             SaveMesh(CreateUvSphere(StandardLongitudeSegments,StandardLatitudeSegments,"GalaxySphere_512x256"),StandardSpherePath);
             SaveMesh(CreateUvSphere(HighLongitudeSegments,HighLatitudeSegments,"GalaxySphere_1024x512"),HighSpherePath);

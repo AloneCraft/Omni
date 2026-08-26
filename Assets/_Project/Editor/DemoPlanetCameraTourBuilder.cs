@@ -19,13 +19,11 @@ namespace Omni.Editor
     {
         private const string DemoScenePath = "Assets/Scenes/Demo/Demo.unity";
         private const string TourRootName = "Planet Camera Tour";
-        private const string MenuPath = "Tools/Omni/Demo/Build Planet Camera Tour";
 
         /// <summary>
         /// 開いているDemoシーンへPlanet Camera Tour Controllerを生成します。
         /// シーンが開かれていない場合は、Demo.unityを開いてから生成します。
         /// </summary>
-        [MenuItem(MenuPath)]
         public static void BuildPlanetCameraTour()
         {
             Scene scene = SceneManager.GetActiveScene();

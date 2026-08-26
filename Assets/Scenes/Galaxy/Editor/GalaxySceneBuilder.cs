@@ -49,7 +49,6 @@ namespace Omni.Galaxy.Editor{
         /// <summary>整列時の隙間。次の天体の直径に対する倍率です。</summary>
         private const float LineupGapRatio=0.35f;
 
-        [MenuItem("Tools/Omni/Galaxy/Build Galaxy Scene")]
         internal static void BuildAndSave(){
             string path=Build();
             AssetDatabase.SaveAssets();

@@ -20,7 +20,7 @@ namespace Omni.Converter
     /// </list>
     /// <para>
     /// 3 は<b>推測</b>であり、これだけに頼っていたのが従来の弱点でした。
-    /// バックフィル（<c>Tools/Omni/Manifest/Backfill Source Ids</c>）を一度流せば
+    /// バックフィル（<c>Backfill Source Ids</c>）を一度流せば
     /// ほとんどのエントリが 1 で解決するようになります。
     /// </para>
     /// </summary>
@@ -99,7 +99,7 @@ namespace Omni.Converter
                     "Cannot resolve the original material: {0}\n" +
                     "        There is no manifest entry, and the original asset was not found " +
                     "(the original material may have been deleted/renamed).\n" +
-                    "        Tools/Omni/Manifest/Restore Orphaned Sources may be able to restore it " +
+                    "        Restore Orphaned Sources may be able to restore it " +
                     "(Backfill Source Ids only targets generated items that already have an entry, so it won't help).",
                     generatedPath);
                 return null;
@@ -107,7 +107,7 @@ namespace Omni.Converter
 
             reason = OmniL10n.Tr(
                 "Cannot resolve the original material: {0}\n" +
-                "        Running Tools/Omni/Manifest/Backfill Source Ids may resolve this.", generatedPath);
+                "        The manifest may need to be rebuilt by editor automation.", generatedPath);
             return null;
         }
 
@@ -283,7 +283,6 @@ namespace Omni.Converter
         /// マニフェストの逆引き情報（v2 で追加）が空のエントリを、パス規則から埋めます。
         /// 埋まらないものは<b>空のまま残し、削除も再生成強制もしません</b>。
         /// </summary>
-        [MenuItem("Tools/Omni/Manifest/Backfill Source Ids", priority = 200)]
         public static void BackfillSourceIds()
         {
             int filled = 0, alreadyHad = 0, failed = 0;

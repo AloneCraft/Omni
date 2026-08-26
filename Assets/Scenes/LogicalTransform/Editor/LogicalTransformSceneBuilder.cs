@@ -41,7 +41,6 @@ namespace Omni.Editor.Samples
             ("Origin", LogicalPosition3.Zero),
         };
 
-        [MenuItem("Tools/Omni/Build LogicalTransform Demo Scene")]
         internal static void BuildAndSave()
         {
             string path = Build();

@@ -1,4 +1,5 @@
 using Omni.Localization;
+using Omni.Editor.Overlay;
 using UnityEditor;
 using UnityEngine;
 
@@ -8,7 +9,7 @@ namespace Omni.Editor.Manager
     /// Omni プロジェクト全体を管理する統合 Editor ウィンドウです。
     /// <para>
     /// マテリアルの Radial 変換・シーン適用・復元・検証を一箇所で行えます。
-    /// 従来の <c>Tools > Omni > Converter</c> メニュー群を統合した UI です。
+    /// 従来の <c>Converter</c> メニュー群を統合した UI です。
     /// </para>
     /// </summary>
     public sealed class OmniManagerWindow : EditorWindow
@@ -26,6 +27,7 @@ namespace Omni.Editor.Manager
 
         private void OnEnable()
         {
+            OmniManagerOverlayBridge.Register(this);
             m_Tabs = new IOmniManagerTab[]
             {
                 new MaterialsTab(),
@@ -43,6 +45,12 @@ namespace Omni.Editor.Manager
 
         private void OnDisable()
         {
+            OmniManagerOverlayBridge.Unregister(this);
+            if (m_Tabs == null)
+            {
+                return;
+            }
+
             for (int i = 0; i < m_Tabs.Length; i++)
             {
                 m_Tabs[i].OnDisable();
@@ -177,9 +185,9 @@ namespace Omni.Editor.Manager
             var detail = new System.Text.StringBuilder();
             detail.AppendLine(OmniL10n.Tr("Some slots could not resolve their source material."));
             detail.AppendLine(OmniL10n.Tr(
-                "Tools/Omni/Manifest/Backfill Source Ids (entries with an empty reverse lookup) or"));
+                "Backfill Source Ids (entries with an empty reverse lookup) or"));
             detail.AppendLine(OmniL10n.Tr(
-                "Tools/Omni/Manifest/Restore Orphaned Sources (generated assets whose source was deleted)"));
+                "Restore Orphaned Sources (generated assets whose source was deleted)"));
             detail.AppendLine(OmniL10n.Tr(
                 "may resolve this. The reason below tells you which one applies."));
             detail.AppendLine();

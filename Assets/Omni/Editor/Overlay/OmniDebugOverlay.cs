@@ -16,10 +16,8 @@ using UnityEngine.UIElements;
 namespace Omni.Editor.Overlay
 {
     /// <summary>
-    /// 有限描画プロキシの状態をScene View単位で確認・上書きする、セッション限定の診断Overlayです。
+    /// 有限描画プロキシの状態をScene View単位で確認・上書きする、セッション限定の診断パネルです。
     /// </summary>
-    [UnityEditor.Overlays.OverlayAttribute(
-        typeof(SceneView),"Omni.DebugOverlay","Omni Debug",false)]
     public sealed class OmniDebugOverlay : UnityEditor.Overlays.Overlay
     {
         /// <summary>不変条件クリアボタンのUI要素名です。テストから引くために公開しています。</summary>
@@ -28,6 +26,11 @@ namespace Omni.Editor.Overlay
         private static readonly Plane[] s_FrustumPlanes=new Plane[6];
 
         public override VisualElement CreatePanelContent()
+        {
+            return CreateContent();
+        }
+
+        internal static VisualElement CreateContent()
         {
             var root=new VisualElement();
             root.style.minWidth=260.0f;

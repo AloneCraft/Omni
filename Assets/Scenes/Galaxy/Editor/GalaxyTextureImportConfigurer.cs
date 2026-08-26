@@ -12,7 +12,6 @@ namespace Omni.Galaxy.Editor{
     /// </para>
     /// </summary>
     internal static class GalaxyTextureImportConfigurer{
-        [MenuItem("Tools/Omni/Galaxy/Configure Texture Imports")]
         internal static void ConfigureAndSave(){
             int changed=ConfigureAll();
             AssetDatabase.Refresh();

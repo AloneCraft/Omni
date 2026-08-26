@@ -68,7 +68,6 @@ namespace Omni.Editor.Manager
         private RadialCamera m_Driver;
         private Vector2 m_Scroll;
 
-        [MenuItem("Tools/Omni/Logical Near Clip Verification")]
         private static void Open()
         {
             GetWindow<LogicalNearClipVerificationWindow>(false, "Logical Near Clip", true);

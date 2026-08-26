@@ -13,7 +13,7 @@ namespace Omni.Galaxy.Editor{
     /// 起こさないようにしています。
     /// </para>
     /// </summary>
-    internal static class GalaxyShowAssetBuilder{
+    public static class GalaxyShowAssetBuilder{
         internal const string ShowFolder="Assets/Scenes/Galaxy/Shows";
         internal const string ShortPath=ShowFolder+"/GalaxyShow_Short.asset";
         internal const string StandardPath=ShowFolder+"/GalaxyShow_Standard.asset";
@@ -30,8 +30,7 @@ namespace Omni.Galaxy.Editor{
 
         private static readonly LogicalScalar MetersPerKilometer=ParseLogical("1000");
 
-        [MenuItem("Tools/Omni/Galaxy/Rebuild Shows")]
-        internal static void RebuildAndSave(){
+        public static void RebuildAndSave(){
             BuildAll();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
