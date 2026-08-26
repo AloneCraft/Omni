@@ -627,12 +627,6 @@ namespace Omni.Editor.Overlay
                     "Advances one step each time the wheel's delta.y crosses this value."),
                 isDelayed = true,
             };
-            var trackballOrbitToggle = new Toggle("Trackball Orbit")
-            {
-                name = TrackballOrbitToggleName,
-                tooltip = OmniL10n.Tr(
-                    "Handles Alt+left-drag as a full Blender-style Trackball Orbit."),
-            };
             var scrollMaxPerEventField = new IntegerField(OmniL10n.Tr("Max Steps Per Event"))
             {
                 name = NavigationScrollStepMaxPerEventFieldName,
@@ -651,7 +645,6 @@ namespace Omni.Editor.Overlay
             root.Add(approachMinimumSurfaceDistanceField);
             root.Add(scrollThresholdField);
             root.Add(scrollMaxPerEventField);
-            root.Add(trackballOrbitToggle);
 
             flightAutoSpeedSecondsField.RegisterValueChangedCallback(change =>
             {
@@ -693,11 +686,6 @@ namespace Omni.Editor.Overlay
                 OmniEditorSettings.instance.NavigationScrollStepMaxPerEvent = change.newValue;
                 Refresh();
             });
-            trackballOrbitToggle.RegisterValueChangedCallback(change =>
-            {
-                OmniEditorSettings.instance.TrackballOrbitEnabled = change.newValue;
-                Refresh();
-            });
 
             void Refresh()
             {
@@ -712,7 +700,6 @@ namespace Omni.Editor.Overlay
                     settings.ApproachMinimumSurfaceDistance.ToString());
                 scrollThresholdField.SetValueWithoutNotify(settings.NavigationScrollStepThreshold);
                 scrollMaxPerEventField.SetValueWithoutNotify(settings.NavigationScrollStepMaxPerEvent);
-                trackballOrbitToggle.SetValueWithoutNotify(settings.TrackballOrbitEnabled);
             }
 
             return Refresh;

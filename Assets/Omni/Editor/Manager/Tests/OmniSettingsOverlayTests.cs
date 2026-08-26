@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using Omni.Localization;
 using Omni;
@@ -89,7 +90,37 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 root.Q<IntegerField>(OmniSettingsOverlay.NavigationScrollStepMaxPerEventFieldName), Is.Not.Null);
             Assert.That(
-                root.Q<Toggle>(OmniSettingsOverlay.TrackballOrbitToggleName), Is.Not.Null);
+                root.Q<Toggle>(OmniSettingsOverlay.TrackballOrbitToggleName), Is.Null);
+        }
+
+        [Test]
+        public void NavigatorOverlayVisibility_IsSceneViewLocalAndDisablesOmniNavigation()
+        {
+            SceneView secondSceneView = ScriptableObject.CreateInstance<SceneView>();
+            try
+            {
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(m_SceneView, true);
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(secondSceneView, false);
+
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(m_SceneView),
+                    Is.True);
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(secondSceneView),
+                    Is.False);
+
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(m_SceneView, false);
+
+                Assert.That(
+                    OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(m_SceneView),
+                    Is.False);
+            }
+            finally
+            {
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(m_SceneView, false);
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(secondSceneView, false);
+                UnityEngine.Object.DestroyImmediate(secondSceneView);
+            }
         }
 
         [Test]

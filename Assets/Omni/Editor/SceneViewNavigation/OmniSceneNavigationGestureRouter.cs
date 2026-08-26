@@ -1,0 +1,1223 @@
+using System;
+using System.Collections.Generic;
+using Omni.Core;
+using Omni.Editor.SceneViewLogical;
+using Omni.Editor.SceneViewOrtho;
+using Omni.Editor.SceneViewRadial;
+using Omni.Editor.State;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEngine;
+
+namespace Omni.Editor.SceneViewNavigation
+{
+    /// <summary>Omniが所有するScene Viewドラッグ操作の種類です。</summary>
+    internal enum OmniNavigationGestureKind
+    {
+        None,
+        Pan,
+        Orbit,
+        Dolly,
+    }
+
+    /// <summary>
+    /// Omni Navigator Overlayが表示されているScene Viewだけで、Pan / Orbit / Dolly / Wheelを
+    /// 共通Logicalアンカー基準へ統一する入力ルーターです。
+    /// </summary>
+    /// <remarks>
+    /// 標準のRMB自由飛行は横取りせず、すべてのOmni操作は開始時にアンカーと姿勢を固定します。
+    /// そのためドラッグ中のSelection変更、AltのKeyUp、カーソルのScene View外への移動では基準が飛びません。
+    /// </remarks>
+    [InitializeOnLoad]
+    internal static class OmniSceneNavigationGestureRouter
+    {
+        private const float ViewportInteriorPixels = 1f;
+        private const float MarkerRadiusPixels = 5f;
+
+        private static readonly Dictionary<SceneView, RouterState> States = new();
+        private static readonly Dictionary<SceneView, HashSet<string>> ReportedFailures = new();
+
+        static OmniSceneNavigationGestureRouter()
+        {
+            AssemblyReloadEvents.beforeAssemblyReload -= ClearAll;
+            AssemblyReloadEvents.beforeAssemblyReload += ClearAll;
+            EditorApplication.quitting -= ClearAll;
+            EditorApplication.quitting += ClearAll;
+            EditorApplication.focusChanged -= OnEditorFocusChanged;
+            EditorApplication.focusChanged += OnEditorFocusChanged;
+        }
+
+        /// <summary>Overlay表示状態を操作ゲートへ反映します。</summary>
+        internal static void SetNavigatorOverlayVisible(SceneView sceneView, bool visible)
+        {
+            if (sceneView == null)
+            {
+                return;
+            }
+
+            RouterState state = GetState(sceneView);
+            if (!visible)
+            {
+                CancelGesture(sceneView, state, "Overlayが非表示になったため操作を終了しました。");
+                OmniFreeFlightDriver.Cancel(sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
+                OrthoIdentityRegionHandle.Cancel(OmniViewStateRegistry.GetOrCreate(sceneView));
+                state.HasWheelAnchor = false;
+                state.HasDeferredWheelAnchor = false;
+            }
+
+            state.OverlayVisible = visible;
+            state.Diagnostic = visible
+                ? "Omni Navigator: ready"
+                : "Omni Navigator: overlay hidden (native navigation)";
+        }
+
+        /// <summary>指定Scene ViewでOmni固有ナビゲーションを処理してよいか返します。</summary>
+        internal static bool IsNavigatorOverlayVisible(SceneView sceneView)
+        {
+            return sceneView != null &&
+                States.TryGetValue(sceneView, out RouterState state) &&
+                state.OverlayVisible;
+        }
+
+        /// <summary>Overlay表示用の直近ナビゲーション診断を返します。</summary>
+        internal static bool TryGetDiagnostics(SceneView sceneView, out string diagnostic)
+        {
+            diagnostic = string.Empty;
+            if (sceneView != null &&
+                States.TryGetValue(sceneView, out RouterState state) &&
+                !string.IsNullOrEmpty(state.Diagnostic))
+            {
+                diagnostic = state.Diagnostic;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Scene切替などで未完了ジェスチャーを安全に解放します。</summary>
+        internal static void ResetAll()
+        {
+            foreach (RouterState state in States.Values)
+            {
+                SceneView sceneView = state.SceneView;
+                CancelGesture(
+                    sceneView, state, "Scene Viewの状態切替により操作を終了しました。");
+                if (sceneView != null)
+                {
+                    OrthoIdentityRegionHandle.Cancel(OmniViewStateRegistry.GetOrCreate(sceneView));
+                    OmniFreeFlightDriver.Cancel(
+                        sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
+                }
+
+                state.HasWheelAnchor = false;
+                state.HasDeferredWheelAnchor = false;
+                state.WheelAccumulator = 0d;
+            }
+        }
+
+        /// <summary>現在のScene GUIイベントを統一ナビゲーションとして処理します。</summary>
+        internal static bool TryHandleSceneGui(SceneView sceneView, OmniViewState viewState)
+        {
+            if (sceneView?.camera == null || viewState == null || Event.current == null)
+            {
+                return false;
+            }
+
+            RouterState state = GetState(sceneView);
+            Event current = Event.current;
+            if (!state.OverlayVisible)
+            {
+                CancelGesture(sceneView, state, "Overlayが非表示になったため操作を終了しました。");
+                return false;
+            }
+
+            if (current.type == EventType.Repaint)
+            {
+                DrawAnchorMarker(state);
+            }
+
+            if (state.Gesture != null)
+            {
+                return HandleActiveGesture(sceneView, viewState, state, current);
+            }
+
+            if (current.type == EventType.ScrollWheel)
+            {
+                // RMB自由飛行中のホイールは既存の速度段変更に任せる。
+                return SceneViewLogicalViewportController.IsNativeFlying(sceneView)
+                    ? false
+                    : TryHandleWheel(sceneView, viewState, state, current);
+            }
+
+            if (current.type != EventType.MouseDown ||
+                GUIUtility.hotControl != 0 ||
+                !IsInsideViewport(sceneView.camera, current.mousePosition))
+            {
+                return false;
+            }
+
+            OmniNavigationGestureKind kind = ResolveGestureKind(current);
+            return kind != OmniNavigationGestureKind.None &&
+                TryBeginGesture(sceneView, viewState, state, current, kind);
+        }
+
+        private static bool TryBeginGesture(
+            SceneView sceneView,
+            OmniViewState viewState,
+            RouterState state,
+            Event current,
+            OmniNavigationGestureKind kind)
+        {
+            if (!OmniNavigationAnchorResolver.TryResolve(
+                    sceneView, viewState, current.mousePosition, out OmniNavigationAnchor anchor) ||
+                !SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 startEye))
+            {
+                ReportFailure(
+                    sceneView, state, "anchor-resolution",
+                    "アンカーまたは論理カメラ位置を解決できませんでした。",
+                    "投影が有効な位置へ戻してから再試行してください。");
+                return false;
+            }
+
+            Camera camera = sceneView.camera;
+            var gesture = new Gesture
+            {
+                Kind = kind,
+                Button = current.button,
+                ControlId = GUIUtility.GetControlID(FocusType.Passive),
+                Anchor = anchor,
+                StartMousePosition = ClampToViewport(camera, current.mousePosition),
+                StartRotation = NormalizeRotation(sceneView.rotation),
+                StartEye = startEye,
+                StartPivotDistance = sceneView.cameraDistance,
+                StartOrthographicSize = camera.orthographicSize,
+                ExpectedOrthographicSize = camera.orthographicSize,
+                Orthographic = camera.orthographic,
+                PixelWidth = camera.pixelWidth,
+                PixelHeight = camera.pixelHeight,
+                StartPanCameraPosition = camera.transform.position,
+                StartPanCameraRight = camera.transform.right,
+                StartPanCameraUp = camera.transform.up,
+                StartPanCameraForward = camera.transform.forward,
+                StartPanAspect = camera.aspect,
+                StartPanFieldOfView = camera.fieldOfView,
+            };
+
+            if (camera.orthographic &&
+                OmniOrthoNavigationFrame.TryCreate(sceneView, viewState, out OmniOrthoNavigationFrame frame))
+            {
+                gesture.HasOrthoLogFrame = true;
+                gesture.OrthoLogFrame = frame;
+            }
+
+            bool ready = kind switch
+            {
+                OmniNavigationGestureKind.Pan => TryBeginPan(gesture),
+                OmniNavigationGestureKind.Orbit => TryBeginOrbit(sceneView, gesture),
+                OmniNavigationGestureKind.Dolly => true,
+                _ => false,
+            };
+            if (!ready)
+            {
+                ReportFailure(
+                    sceneView, state, "gesture-begin",
+                    "開始時の投影面を構成できませんでした。",
+                    "対象を画面内に収めてから再試行してください。");
+                return false;
+            }
+
+            state.Gesture = gesture;
+            GUIUtility.hotControl = gesture.ControlId;
+            SetDiagnostic(state, kind, anchor, "started");
+            current.Use();
+            sceneView.Repaint();
+            return true;
+        }
+
+        private static bool TryBeginPan(Gesture gesture)
+        {
+            if (gesture.HasOrthoLogFrame)
+            {
+                return gesture.OrthoLogFrame.TryUnprojectGuiAtMappedDepth(
+                    gesture.StartMousePosition,
+                    gesture.Anchor.MappedDepth,
+                    out gesture.StartPanLogicalPoint);
+            }
+
+            if (!TryCreateStartPanRay(gesture, gesture.StartMousePosition, out Ray ray))
+            {
+                return false;
+            }
+            gesture.PanPlane = new Plane(
+                gesture.StartPanCameraForward, gesture.Anchor.DisplayPosition);
+            if (!gesture.PanPlane.Raycast(ray, out float distance) ||
+                !float.IsFinite(distance))
+            {
+                return false;
+            }
+
+            gesture.StartPanPhysicalPoint = ray.GetPoint(distance);
+            return IsFinite(gesture.StartPanPhysicalPoint);
+        }
+
+        /// <summary>ジェスチャー開始時に固定したカメラ投影でPan用レイを作ります。</summary>
+        private static bool TryCreateStartPanRay(
+            Gesture gesture,
+            Vector2 guiPosition,
+            out Ray ray)
+        {
+            return OmniNavigationMath.TryCreatePanRay(
+                guiPosition,
+                gesture.PixelWidth,
+                gesture.PixelHeight,
+                gesture.StartPanCameraPosition,
+                gesture.StartPanCameraRight,
+                gesture.StartPanCameraUp,
+                gesture.StartPanCameraForward,
+                gesture.Orthographic,
+                gesture.StartOrthographicSize,
+                gesture.StartPanAspect,
+                gesture.StartPanFieldOfView,
+                out ray);
+        }
+
+        private static bool TryBeginOrbit(SceneView sceneView, Gesture gesture)
+        {
+            gesture.TrackballCenter = gesture.Anchor.GuiPosition;
+            return OmniNavigationMath.TryProjectTrackballPoint(
+                gesture.StartMousePosition,
+                gesture.TrackballCenter,
+                sceneView.camera.pixelWidth,
+                sceneView.camera.pixelHeight,
+                out gesture.StartTrackballVector);
+        }
+
+        private static bool HandleActiveGesture(
+            SceneView sceneView,
+            OmniViewState viewState,
+            RouterState state,
+            Event current)
+        {
+            Gesture gesture = state.Gesture;
+            if (gesture == null)
+            {
+                return false;
+            }
+
+            if (current.type == EventType.KeyDown && current.keyCode == KeyCode.Escape)
+            {
+                CancelGesture(sceneView, state, "Escapeで操作を取り消しました。");
+                current.Use();
+                return true;
+            }
+
+            if (current.type == EventType.Ignore)
+            {
+                CancelGesture(sceneView, state, "入力フォーカスが失われたため操作を終了しました。");
+                return false;
+            }
+
+            if (!IsGestureStillValid(sceneView, gesture))
+            {
+                ReportFailure(
+                    sceneView, state, "gesture-invalidated",
+                    "対象・投影方式・ビューポートが操作中に変わりました。",
+                    "最後に確定した姿勢を保持して操作を終了しました。");
+                CancelGesture(sceneView, state, "操作対象が変化したため終了しました。");
+                return false;
+            }
+
+            if (GUIUtility.hotControl != gesture.ControlId)
+            {
+                ReportFailure(
+                    sceneView, state, "hot-control-lost",
+                    "他のScene Viewハンドルが入力所有権を取得しました。",
+                    "最後に確定した姿勢を保持して操作を終了しました。");
+                CancelGesture(sceneView, state, "入力所有権が失われたため終了しました。");
+                return false;
+            }
+            if (current.type == EventType.MouseUp && current.button == gesture.Button)
+            {
+                CompleteGesture(sceneView, state);
+                current.Use();
+                return true;
+            }
+
+            if (current.type != EventType.MouseDrag)
+            {
+                // Altを離してもMouseDown時にラッチした操作を継続する。
+                return true;
+            }
+
+            Vector2 currentMouse = ClampToViewport(sceneView.camera, current.mousePosition);
+            bool success = gesture.Kind switch
+            {
+                OmniNavigationGestureKind.Pan => TryApplyPan(sceneView, viewState, gesture, currentMouse),
+                OmniNavigationGestureKind.Orbit => TryApplyOrbit(
+                    sceneView, viewState, gesture, currentMouse),
+                OmniNavigationGestureKind.Dolly => TryApplyDolly(sceneView, gesture, currentMouse),
+                _ => false,
+            };
+            if (!success)
+            {
+                ReportFailure(
+                    sceneView, state, "gesture-projection",
+                    "論理投影または逆投影に失敗しました。",
+                    "最後に確定した姿勢を保持して操作を終了しました。");
+                CancelGesture(sceneView, state, "投影失敗のため操作を終了しました。");
+                current.Use();
+                return true;
+            }
+
+            if (gesture.Orthographic)
+            {
+                gesture.ExpectedOrthographicSize = sceneView.camera.orthographicSize;
+            }
+
+            string phase = "dragging";
+            if (gesture.Kind == OmniNavigationGestureKind.Orbit &&
+                viewState.UseGameCameraAsWarpCenter)
+            {
+                phase += "; logical radius preserved; external observer screen drift allowed";
+            }
+            SetDiagnostic(state, gesture.Kind, gesture.Anchor, phase);
+            current.Use();
+            sceneView.Repaint();
+            return true;
+        }
+
+        private static bool TryApplyPan(
+            SceneView sceneView,
+            OmniViewState viewState,
+            Gesture gesture,
+            Vector2 currentMouse)
+        {
+            LogicalPosition3 desiredEye;
+            if (gesture.HasOrthoLogFrame)
+            {
+                if (!gesture.OrthoLogFrame.TryUnprojectGuiAtMappedDepth(
+                        currentMouse,
+                        gesture.Anchor.MappedDepth,
+                        out LogicalPosition3 currentPoint) ||
+                    !LogicalPosition3.TryDifference(
+                        gesture.StartPanLogicalPoint,
+                        currentPoint,
+                        out LogicalVector3 logicalDelta) ||
+                    !OmniNavigationMath.TryResolveAbsolutePanDestination(
+                        gesture.StartEye, logicalDelta, out desiredEye))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                if (!TryCreateStartPanRay(gesture, currentMouse, out Ray ray))
+                {
+                    return false;
+                }
+                if (!gesture.PanPlane.Raycast(ray, out float distance) ||
+                    !float.IsFinite(distance))
+                {
+                    return false;
+                }
+
+                Vector3 physicalDelta = gesture.StartPanPhysicalPoint - ray.GetPoint(distance);
+                if (!TryResolvePerspectivePanDestination(
+                        sceneView, viewState, gesture, physicalDelta, out desiredEye))
+                {
+                    return false;
+                }
+            }
+
+            // currentMouseは開始点からの総移動量なので、直前フレームへ加算してはいけません。
+            // 開始時の論理Eyeから絶対位置を再構成すれば、MouseDragの分割回数に関係なく同じ位置になる。
+            return SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    sceneView,
+                    desiredEye,
+                    gesture.StartRotation,
+                    preferObserverWarped: ShouldPreferObserverWarped(sceneView));
+        }
+
+        /// <summary>
+        /// MMB Panの表示空間差分を、開始時の論理Eyeを基準とした絶対位置へ戻します。
+        /// </summary>
+        /// <remarks>
+        /// Radial表示では開始時の写像値を一度だけ逆写像します。外部Observerではカメラ自身、
+        /// 自己中心では固定アンカーの相対位置を解くため、巨大距離でも長いドラッグの量が
+        /// 局所倍率の近似誤差に左右されません。
+        /// </remarks>
+        private static bool TryResolvePerspectivePanDestination(
+            SceneView sceneView,
+            OmniViewState viewState,
+            Gesture gesture,
+            Vector3 physicalDelta,
+            out LogicalPosition3 desiredEye)
+        {
+            desiredEye = LogicalPosition3.Zero;
+            if (!IsFinite(physicalDelta))
+            {
+                return false;
+            }
+
+            if (gesture.Orthographic || viewState == null ||
+                viewState.SceneViewMode != SceneViewWarpMode.Radial)
+            {
+                return TryToLogicalVector(physicalDelta, out LogicalVector3 logicalDelta) &&
+                    OmniNavigationMath.TryResolveAbsolutePanDestination(
+                        gesture.StartEye, logicalDelta, out desiredEye);
+            }
+
+            var curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
+            if (viewState.UseGameCameraAsWarpCenter)
+            {
+                SceneViewLogicalRenderContext context =
+                    SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
+                if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                        viewState, sceneView, in context, out LogicalPosition3 observerCenter) ||
+                    !LogicalPosition3.TryDifference(
+                        gesture.StartEye, observerCenter, out LogicalVector3 startRelative) ||
+                    !OmniNavigationMath.TryResolveRadialPanRelative(
+                        curve, startRelative, physicalDelta, out LogicalVector3 resolvedRelative))
+                {
+                    return false;
+                }
+
+                return LogicalPosition3.TryAdd(observerCenter, resolvedRelative, out desiredEye);
+            }
+
+            if (!LogicalPosition3.TryDifference(
+                    gesture.Anchor.LogicalPosition, gesture.StartEye, out LogicalVector3 anchorRelative) ||
+                !OmniNavigationMath.TryResolveRadialPanRelative(
+                    curve, anchorRelative, -physicalDelta,
+                    out LogicalVector3 resolvedAnchorRelative) ||
+                !LogicalVector3.TryNegate(
+                    resolvedAnchorRelative, out LogicalVector3 inverseRelative))
+            {
+                return false;
+            }
+
+            return LogicalPosition3.TryAdd(
+                gesture.Anchor.LogicalPosition, inverseRelative, out desiredEye);
+        }
+
+        private static bool TryApplyOrbit(
+            SceneView sceneView,
+            OmniViewState viewState,
+            Gesture gesture,
+            Vector2 currentMouse)
+        {
+            if (!OmniNavigationMath.TryProjectTrackballPoint(
+                    currentMouse,
+                    gesture.TrackballCenter,
+                    gesture.PixelWidth,
+                    gesture.PixelHeight,
+                    out Vector3 currentVector) ||
+                !OmniNavigationMath.TryBuildTrackballRotation(
+                    gesture.StartTrackballVector,
+                    currentVector,
+                    out Quaternion deltaRotation,
+                    out Vector3 _,
+                    out float _))
+            {
+                return false;
+            }
+
+            Quaternion rotation = NormalizeRotation(gesture.StartRotation * deltaRotation);
+            TrackballOrbitTargetMode targetMode =
+                gesture.Anchor.Source == OmniNavigationAnchorSource.ActiveSelection
+                    ? TrackballOrbitTargetMode.ActiveSelection
+                    : TrackballOrbitTargetMode.LogicalPivotFallback;
+            if (!SceneViewLogicalViewportController.TryApplyTrackballOrbitAroundTarget(
+                    sceneView,
+                    targetMode,
+                    gesture.Anchor.LogicalPosition,
+                    gesture.StartEye,
+                    gesture.StartRotation,
+                    gesture.StartPivotDistance,
+                    rotation))
+            {
+                return false;
+            }
+
+            // 標準・対数Orthoは、投影後に必要な平面補正だけを行いアンカーを1px以内に戻す。
+            if (sceneView.camera.orthographic &&
+                !TryCorrectOrthographicAnchor(sceneView, viewState, gesture.Anchor))
+            {
+                return false;
+            }
+            return true;
+        }
+
+        private static bool TryApplyDolly(
+            SceneView sceneView,
+            Gesture gesture,
+            Vector2 currentMouse)
+        {
+            if (!OmniNavigationMath.TryResolveDominantDollySteps(
+                    currentMouse - gesture.StartMousePosition,
+                    out double steps))
+            {
+                return false;
+            }
+
+            if (!gesture.Orthographic)
+            {
+                return TryApplyPerspectiveApproach(
+                    sceneView,
+                    gesture.Anchor,
+                    gesture.StartEye,
+                    gesture.StartRotation,
+                    steps);
+            }
+
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+            return state != null && TryApplyOrthographicZoom(
+                sceneView,
+                state,
+                gesture.Anchor,
+                gesture.StartEye,
+                gesture.StartOrthographicSize,
+                gesture.HasOrthoLogFrame,
+                gesture.OrthoLogFrame,
+                steps);
+        }
+
+        private static bool TryHandleWheel(
+            SceneView sceneView,
+            OmniViewState viewState,
+            RouterState state,
+            Event current)
+        {
+            double now = EditorApplication.timeSinceStartup;
+            OmniNavigationAnchor anchor;
+            bool continuingWheelBurst = false;
+            if (state.HasDeferredWheelAnchor && IsAnchorUsable(state.DeferredWheelAnchor))
+            {
+                anchor = state.DeferredWheelAnchor;
+                state.HasDeferredWheelAnchor = false;
+            }
+            else if (state.HasWheelAnchor &&
+                OmniNavigationMath.IsSameWheelBurst(
+                    now - state.LastWheelTime,
+                    state.LastWheelMouse,
+                    current.mousePosition) &&
+                IsAnchorUsable(state.WheelAnchor))
+            {
+                anchor = state.WheelAnchor;
+                continuingWheelBurst = true;
+            }
+            else if (!OmniNavigationAnchorResolver.TryResolve(
+                         sceneView, viewState, current.mousePosition, out anchor))
+            {
+                ReportFailure(
+                    sceneView, state, "wheel-anchor",
+                    "ホイール用アンカーを解決できませんでした。",
+                    "投影が有効な位置へ戻してから再試行してください。");
+                return false;
+            }
+
+            if (!continuingWheelBurst)
+            {
+                state.WheelAccumulator = 0d;
+            }
+
+            OmniEditorSettings settings = OmniEditorSettings.instance;
+            int steps = OmniNavigationMath.ResolveScrollSteps(
+                state.WheelAccumulator - current.delta.y,
+                settings.NavigationScrollStepThreshold,
+                settings.NavigationScrollStepMaxPerEvent,
+                out double remaining);
+            state.WheelAccumulator = remaining;
+            state.WheelAnchor = anchor;
+            state.HasWheelAnchor = true;
+            state.LastWheelMouse = current.mousePosition;
+            state.LastWheelTime = now;
+
+            if (steps == 0)
+            {
+                SetDiagnostic(state, OmniNavigationGestureKind.None, anchor, "wheel accumulating");
+                current.Use();
+                return true;
+            }
+
+            bool success;
+            if (sceneView.camera.orthographic)
+            {
+                bool hasFrame = OmniOrthoNavigationFrame.TryCreate(
+                    sceneView, viewState, out OmniOrthoNavigationFrame frame);
+                success =
+                    SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(
+                        sceneView, out LogicalPosition3 eye) &&
+                    TryApplyOrthographicZoom(
+                        sceneView,
+                        viewState,
+                        anchor,
+                        eye,
+                        sceneView.camera.orthographicSize,
+                        hasFrame,
+                        frame,
+                        steps);
+            }
+            else
+            {
+                success =
+                    SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(
+                        sceneView, out LogicalPosition3 eye) &&
+                    TryApplyPerspectiveApproach(
+                        sceneView,
+                        anchor,
+                        eye,
+                        sceneView.rotation,
+                        steps);
+            }
+
+            if (!success)
+            {
+                ReportFailure(
+                    sceneView, state, "wheel-projection",
+                    "ホイール移動の論理投影に失敗しました。",
+                    "最後に確定した姿勢を保持し、Unity標準操作へ戻しました。");
+                return false;
+            }
+
+            SetDiagnostic(state, OmniNavigationGestureKind.None, anchor, "wheel");
+            current.Use();
+            sceneView.Repaint();
+            return true;
+        }
+
+        private static bool TryApplyPerspectiveApproach(
+            SceneView sceneView,
+            in OmniNavigationAnchor anchor,
+            in LogicalPosition3 startEye,
+            Quaternion rotation,
+            double steps)
+        {
+            return TryToLogicalVector(rotation * Vector3.back, out LogicalVector3 fallbackFocusToEye) &&
+                OmniApproachDriver.TryResolveAnchoredApproachEye(
+                    anchor,
+                    startEye,
+                    fallbackFocusToEye,
+                    steps,
+                    out LogicalPosition3 desiredEye) &&
+                SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    sceneView,
+                    desiredEye,
+                    rotation,
+                    preferObserverWarped: ShouldPreferObserverWarped(sceneView));
+        }
+
+        private static bool TryApplyOrthographicZoom(
+            SceneView sceneView,
+            OmniViewState viewState,
+            in OmniNavigationAnchor anchor,
+            in LogicalPosition3 startEye,
+            float startSize,
+            bool hasOrthoLogFrame,
+            in OmniOrthoNavigationFrame orthoLogFrame,
+            double steps)
+        {
+            Camera camera = sceneView?.camera;
+            float ratio = OmniEditorSettings.instance.ApproachStepRatio;
+            if (camera == null || !camera.orthographic ||
+                !float.IsFinite(startSize) || !(startSize > 0f) ||
+                !float.IsFinite(ratio) || !(ratio > 0f) || ratio == 1f ||
+                !double.IsFinite(steps))
+            {
+                return false;
+            }
+
+            double candidate = startSize * Math.Pow(ratio, -steps);
+            if (!double.IsFinite(candidate) || !(candidate > 0d) || candidate > float.MaxValue)
+            {
+                return false;
+            }
+
+            float newSize = Mathf.Max(1e-6f, (float)candidate);
+            float oldSize = sceneView.size;
+            float oldCameraDistance = sceneView.cameraDistance;
+            float oldDepthOffset = viewState.OrthoWarpDepthOffset;
+            bool oldDepthInitialized = viewState.OrthoWarpDepthOffsetInitialized;
+            float oldLastDistance = viewState.OrthoWarpLastCameraDistance;
+            bool oldLastOrtho = viewState.OrthoWarpLastWasOrthographic;
+            sceneView.size = newSize;
+
+            bool success = hasOrthoLogFrame
+                ? TryApplyLogOrthographicZoom(
+                    sceneView,
+                    viewState,
+                    anchor,
+                    orthoLogFrame,
+                    oldDepthOffset,
+                    sceneView.cameraDistance - oldCameraDistance)
+                : TryApplyStandardOrthographicZoom(
+                    sceneView,
+                    anchor,
+                    startEye,
+                    startSize,
+                    newSize);
+            if (!success)
+            {
+                sceneView.size = oldSize;
+                viewState.OrthoWarpDepthOffset = oldDepthOffset;
+                viewState.OrthoWarpDepthOffsetInitialized = oldDepthInitialized;
+                viewState.OrthoWarpLastCameraDistance = oldLastDistance;
+                viewState.OrthoWarpLastWasOrthographic = oldLastOrtho;
+                return false;
+            }
+
+            OrthoSceneViewDriver.NotifyNavigationZoom(sceneView, viewState);
+            return true;
+        }
+
+        private static bool TryApplyStandardOrthographicZoom(
+            SceneView sceneView,
+            in OmniNavigationAnchor anchor,
+            in LogicalPosition3 startEye,
+            float startSize,
+            float newSize)
+        {
+            Camera camera = sceneView.camera;
+            if (camera.pixelWidth <= 0 || camera.pixelHeight <= 0)
+            {
+                return false;
+            }
+
+            float x = ((anchor.GuiPosition.x / camera.pixelWidth) - 0.5f) * 2f;
+            float y = (0.5f - (anchor.GuiPosition.y / camera.pixelHeight)) * 2f;
+            Vector3 physicalDelta =
+                (camera.transform.right * (x * (startSize - newSize) * camera.aspect)) +
+                (camera.transform.up * (y * (startSize - newSize)));
+            return TryToLogicalVector(physicalDelta, out LogicalVector3 logicalDelta) &&
+                LogicalPosition3.TryAdd(startEye, logicalDelta, out LogicalPosition3 desiredEye) &&
+                SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    sceneView,
+                    desiredEye,
+                    sceneView.rotation,
+                    preferObserverWarped: ShouldPreferObserverWarped(sceneView));
+        }
+
+        private static bool TryApplyLogOrthographicZoom(
+            SceneView sceneView,
+            OmniViewState viewState,
+            in OmniNavigationAnchor anchor,
+            in OmniOrthoNavigationFrame frame,
+            float oldDepthOffset,
+            float distanceDelta)
+        {
+            Camera camera = sceneView.camera;
+            if (!float.IsFinite(distanceDelta) || camera.pixelWidth <= 0 || camera.pixelHeight <= 0 ||
+                !LogicalScalar.TryFromFloat(
+                    oldDepthOffset + distanceDelta, out LogicalScalar depthOffset) ||
+                !OrthoWarpCameraSelection.ResolveSceneViewSettings(
+                        camera,
+                        viewState).TryUnmap(
+                    new Vector3(
+                        ((anchor.GuiPosition.x / camera.pixelWidth) - 0.5f) *
+                            2f * camera.orthographicSize * camera.aspect,
+                        (0.5f - (anchor.GuiPosition.y / camera.pixelHeight)) *
+                            2f * camera.orthographicSize,
+                        anchor.MappedDepth),
+                    out LogicalVector3 desiredTargetLocal) ||
+                !frame.TryResolveLogicalOriginForTarget(
+                    anchor.LogicalPosition,
+                    desiredTargetLocal,
+                    out LogicalPosition3 desiredOrigin) ||
+                !LogicalVector3.TryScale(
+                    frame.LogicalForward, depthOffset, out LogicalVector3 depthVector) ||
+                !LogicalVector3.TryNegate(depthVector, out LogicalVector3 inverseDepth) ||
+                !LogicalPosition3.TryAdd(
+                    desiredOrigin, inverseDepth, out LogicalPosition3 desiredEye))
+            {
+                return false;
+            }
+
+            viewState.OrthoWarpDepthOffset = oldDepthOffset + distanceDelta;
+            viewState.OrthoWarpDepthOffsetInitialized = true;
+            viewState.OrthoWarpLastCameraDistance = sceneView.cameraDistance;
+            viewState.OrthoWarpLastWasOrthographic = true;
+            return SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                sceneView,
+                desiredEye,
+                sceneView.rotation,
+                preferObserverWarped: ShouldPreferObserverWarped(sceneView));
+        }
+
+        private static bool TryCorrectOrthographicAnchor(
+            SceneView sceneView,
+            OmniViewState viewState,
+            in OmniNavigationAnchor anchor)
+        {
+            if (!OmniNavigationProjection.TryProject(
+                    sceneView,
+                    viewState,
+                    anchor.LogicalPosition,
+                    out Vector3 _,
+                    out Vector2 currentGui,
+                    out float mappedDepth))
+            {
+                return false;
+            }
+
+            Vector2 error = anchor.GuiPosition - currentGui;
+            if (error.sqrMagnitude <= 1f)
+            {
+                return true;
+            }
+
+            if (OmniNavigationProjection.IsLogOrthographic(sceneView, viewState) &&
+                OmniOrthoNavigationFrame.TryCreate(
+                    sceneView, viewState, out OmniOrthoNavigationFrame frame))
+            {
+                return frame.TryUnprojectGuiAtMappedDepth(
+                        anchor.GuiPosition,
+                        mappedDepth,
+                        out LogicalPosition3 desiredScreenPoint) &&
+                    LogicalPosition3.TryDifference(
+                        anchor.LogicalPosition,
+                        desiredScreenPoint,
+                        out LogicalVector3 logicalDelta) &&
+                    SceneViewLogicalViewportController.TryTranslateLogicalCamera(
+                        sceneView, logicalDelta,
+                        preferObserverWarped: ShouldPreferObserverWarped(sceneView));
+            }
+
+            Camera camera = sceneView.camera;
+            if (camera.pixelWidth <= 0 || camera.pixelHeight <= 0)
+            {
+                return false;
+            }
+
+            Vector3 physicalDelta =
+                (-camera.transform.right *
+                    (error.x / camera.pixelWidth * 2f * camera.orthographicSize * camera.aspect)) +
+                (camera.transform.up *
+                    (error.y / camera.pixelHeight * 2f * camera.orthographicSize));
+            return TryToLogicalVector(physicalDelta, out LogicalVector3 standardDelta) &&
+                SceneViewLogicalViewportController.TryTranslateLogicalCamera(
+                    sceneView, standardDelta,
+                    preferObserverWarped: ShouldPreferObserverWarped(sceneView));
+        }
+
+        private static OmniNavigationGestureKind ResolveGestureKind(Event current)
+        {
+            // MMBはAltの有無に関係なくPan。AltはMouseDown時にだけ評価する。
+            if (current.button == 2)
+            {
+                return OmniNavigationGestureKind.Pan;
+            }
+
+            if (!current.alt)
+            {
+                return OmniNavigationGestureKind.None;
+            }
+
+            return current.button switch
+            {
+                0 => OmniNavigationGestureKind.Orbit,
+                1 => OmniNavigationGestureKind.Dolly,
+                _ => OmniNavigationGestureKind.None,
+            };
+        }
+
+        private static bool IsGestureStillValid(SceneView sceneView, Gesture gesture)
+        {
+            Camera camera = sceneView?.camera;
+            return camera != null &&
+                camera.orthographic == gesture.Orthographic &&
+                camera.pixelWidth == gesture.PixelWidth &&
+                camera.pixelHeight == gesture.PixelHeight &&
+                (!gesture.Orthographic || Mathf.Approximately(camera.orthographicSize, gesture.ExpectedOrthographicSize)) &&
+                (!gesture.Anchor.HasTarget || gesture.Anchor.Target != null);
+        }
+
+        private static bool IsAnchorUsable(in OmniNavigationAnchor anchor)
+        {
+            return !anchor.HasTarget || anchor.Target != null;
+        }
+
+        private static void CompleteGesture(SceneView sceneView, RouterState state)
+        {
+            Gesture gesture = state.Gesture;
+            if (gesture != null &&
+                (gesture.Kind == OmniNavigationGestureKind.Orbit ||
+                 gesture.Kind == OmniNavigationGestureKind.Dolly))
+            {
+                // Orbit/Dolly直後のWheelは、カーソル下ではなく同じLogicalアンカーを使う。
+                state.DeferredWheelAnchor = gesture.Anchor;
+                state.HasDeferredWheelAnchor = true;
+            }
+
+            ReleaseHotControl(gesture);
+            if (gesture != null)
+            {
+                SetDiagnostic(state, gesture.Kind, gesture.Anchor, "completed");
+            }
+
+            state.Gesture = null;
+            RepaintSceneView(sceneView);
+        }
+
+        private static void CancelGesture(SceneView sceneView, RouterState state, string reason)
+        {
+            if (state?.Gesture == null)
+            {
+                return;
+            }
+
+            ReleaseHotControl(state.Gesture);
+            state.Gesture = null;
+            state.Diagnostic = "Omni Navigator: " + reason;
+            RepaintSceneView(sceneView);
+        }
+
+        private static void ReleaseHotControl(Gesture gesture)
+        {
+            if (gesture != null &&
+                gesture.ControlId > 0 &&
+                GUIUtility.hotControl == gesture.ControlId)
+            {
+                GUIUtility.hotControl = 0;
+            }
+        }
+
+        private static void DrawAnchorMarker(RouterState state)
+        {
+            OmniNavigationAnchor anchor;
+            if (state.Gesture != null)
+            {
+                anchor = state.Gesture.Anchor;
+            }
+            else if (state.HasWheelAnchor &&
+                EditorApplication.timeSinceStartup - state.LastWheelTime <=
+                    OmniNavigationMath.WheelBurstMaximumIntervalSeconds)
+            {
+                anchor = state.WheelAnchor;
+            }
+            else
+            {
+                return;
+            }
+
+            if (!IsFinite(anchor.GuiPosition))
+            {
+                return;
+            }
+
+            Color color = anchor.Source switch
+            {
+                OmniNavigationAnchorSource.ActiveSelection => new Color(0f, 0.9f, 1f, 0.95f),
+                OmniNavigationAnchorSource.PointerHit => new Color(1f, 0.86f, 0.1f, 0.95f),
+                _ => new Color(1f, 1f, 1f, 0.92f),
+            };
+
+            Handles.BeginGUI();
+            Color previous = Handles.color;
+            Handles.color = color;
+            Handles.DrawWireDisc(
+                new Vector3(anchor.GuiPosition.x, anchor.GuiPosition.y, 0f),
+                Vector3.forward,
+                MarkerRadiusPixels);
+            Handles.color = previous;
+            Handles.EndGUI();
+        }
+
+        private static void RepaintSceneView(SceneView sceneView)
+        {
+            if (sceneView != null)
+            {
+                sceneView.Repaint();
+            }
+        }
+
+        private static RouterState GetState(SceneView sceneView)
+        {
+            if (!States.TryGetValue(sceneView, out RouterState state))
+            {
+                state = new RouterState
+                {
+                    SceneView = sceneView,
+                    LastWheelTime = double.NegativeInfinity,
+                    Diagnostic = "Omni Navigator: overlay hidden (native navigation)",
+                };
+                States.Add(sceneView, state);
+            }
+            else
+            {
+                state.SceneView = sceneView;
+            }
+
+            return state;
+        }
+
+        private static void SetDiagnostic(
+            RouterState state,
+            OmniNavigationGestureKind kind,
+            in OmniNavigationAnchor anchor,
+            string phase)
+        {
+            string operation = kind == OmniNavigationGestureKind.None ? "Wheel" : kind.ToString();
+            state.Diagnostic =
+                "Omni " + operation + ": " + DescribeAnchor(anchor) + " (" + phase + ")";
+        }
+
+        private static string DescribeAnchor(in OmniNavigationAnchor anchor)
+        {
+            return anchor.Source switch
+            {
+                OmniNavigationAnchorSource.ActiveSelection =>
+                    "active selection " + (anchor.Target != null ? anchor.Target.name : string.Empty),
+                OmniNavigationAnchorSource.PointerHit =>
+                    "pointer hit " + (anchor.Target != null ? anchor.Target.name : string.Empty),
+                _ => "logical pivot",
+            };
+        }
+
+        private static void ReportFailure(
+            SceneView sceneView,
+            RouterState state,
+            string type,
+            string detail,
+            string mitigation)
+        {
+            state.Diagnostic = "Omni Navigator: " + detail + " " + mitigation;
+            if (sceneView == null)
+            {
+                return;
+            }
+
+            if (!ReportedFailures.TryGetValue(sceneView, out HashSet<string> types))
+            {
+                types = new HashSet<string>();
+                ReportedFailures.Add(sceneView, types);
+            }
+
+            if (types.Add(type))
+            {
+                Debug.LogWarning(
+                    "[Omni] Scene View navigation " + type + ": " + detail +
+                    " Mitigation: " + mitigation);
+            }
+        }
+
+        private static bool TryToLogicalVector(Vector3 value, out LogicalVector3 logical)
+        {
+            logical = LogicalVector3.Zero;
+            return IsFinite(value) &&
+                LogicalVector3.TryFromFloat3(
+                    new float3(value.x, value.y, value.z), out logical);
+        }
+
+        /// <summary>
+        /// 外部Observerを基準にしたRadial表示だけ、カメラの物理ピボットを先にWarpします。
+        /// 自己中心または通常表示で強制すると、Native経路を飛ばして原点へピン留めするため、
+        /// この条件は呼び出し元ごとに統一して判定します。
+        /// </summary>
+        private static bool ShouldPreferObserverWarped(SceneView sceneView)
+        {
+            OmniViewState viewState = sceneView != null
+                ? OmniViewStateRegistry.GetOrCreate(sceneView)
+                : null;
+            return viewState != null && viewState.UseGameCameraAsWarpCenter;
+        }
+
+        private static Vector2 ClampToViewport(Camera camera, Vector2 value)
+        {
+            float width = Mathf.Max(1f, camera != null ? camera.pixelWidth : 1f);
+            float height = Mathf.Max(1f, camera != null ? camera.pixelHeight : 1f);
+            float minX = Mathf.Min(ViewportInteriorPixels, width * 0.5f);
+            float minY = Mathf.Min(ViewportInteriorPixels, height * 0.5f);
+            return new Vector2(
+                Mathf.Clamp(value.x, minX, Mathf.Max(minX, width - ViewportInteriorPixels)),
+                Mathf.Clamp(value.y, minY, Mathf.Max(minY, height - ViewportInteriorPixels)));
+        }
+
+        private static bool IsInsideViewport(Camera camera, Vector2 value)
+        {
+            return camera != null && IsFinite(value) &&
+                value.x >= 0f && value.x <= camera.pixelWidth &&
+                value.y >= 0f && value.y <= camera.pixelHeight;
+        }
+
+        private static Quaternion NormalizeRotation(Quaternion value)
+        {
+            float magnitude = Mathf.Sqrt(
+                (value.x * value.x) + (value.y * value.y) +
+                (value.z * value.z) + (value.w * value.w));
+            return float.IsFinite(magnitude) && magnitude > Mathf.Epsilon
+                ? new Quaternion(
+                    value.x / magnitude,
+                    value.y / magnitude,
+                    value.z / magnitude,
+                    value.w / magnitude)
+                : Quaternion.identity;
+        }
+
+        private static void OnEditorFocusChanged(bool focused)
+        {
+            if (!focused)
+            {
+                ResetAll();
+            }
+        }
+
+        private static void ClearAll()
+        {
+            ResetAll();
+            States.Clear();
+            ReportedFailures.Clear();
+        }
+
+        private static bool IsFinite(Vector2 value) =>
+            float.IsFinite(value.x) && float.IsFinite(value.y);
+
+        private static bool IsFinite(Vector3 value) =>
+            float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
+
+        private sealed class RouterState
+        {
+            internal SceneView SceneView;
+            internal bool OverlayVisible;
+            internal Gesture Gesture;
+            internal double WheelAccumulator;
+            internal bool HasWheelAnchor;
+            internal OmniNavigationAnchor WheelAnchor;
+            internal Vector2 LastWheelMouse;
+            internal double LastWheelTime;
+            internal bool HasDeferredWheelAnchor;
+            internal OmniNavigationAnchor DeferredWheelAnchor;
+            internal string Diagnostic;
+        }
+
+        private sealed class Gesture
+        {
+            internal OmniNavigationGestureKind Kind;
+            internal int Button;
+            internal int ControlId;
+            internal OmniNavigationAnchor Anchor;
+            internal Vector2 StartMousePosition;
+            internal Quaternion StartRotation;
+            internal LogicalPosition3 StartEye;
+            internal float StartPivotDistance;
+            internal float StartOrthographicSize;
+            internal float ExpectedOrthographicSize;
+            internal bool Orthographic;
+            internal int PixelWidth;
+            internal int PixelHeight;
+            internal Vector3 StartPanCameraPosition;
+            internal Vector3 StartPanCameraRight;
+            internal Vector3 StartPanCameraUp;
+            internal Vector3 StartPanCameraForward;
+            internal float StartPanAspect;
+            internal float StartPanFieldOfView;
+            internal bool HasOrthoLogFrame;
+            internal OmniOrthoNavigationFrame OrthoLogFrame;
+            internal Plane PanPlane;
+            internal Vector3 StartPanPhysicalPoint;
+            internal LogicalPosition3 StartPanLogicalPoint;
+            internal Vector2 TrackballCenter;
+            internal Vector3 StartTrackballVector;
+        }
+    }
+}

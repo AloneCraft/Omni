@@ -63,6 +63,8 @@ namespace Omni.Editor.Diagnostics
         private static GameObject s_RestoreSelection;
         private static bool s_HasRestoreSelection;
         private static GameObject s_TempTarget;
+        private static bool s_RestoreNavigatorVisible;
+        private static bool s_HasRestoreNavigatorVisible;
         private static float s_RestoreSize;
         private static bool s_HasRestoreSize;
 
@@ -98,6 +100,7 @@ namespace Omni.Editor.Diagnostics
 
             s_HasRestoreObserverMode = false;
             s_HasRestoreSelection = false;
+            s_HasRestoreNavigatorVisible = false;
             s_TempTarget = null;
 
             // sceneView.size（＝cameraDistanceの素）は、これまで退避していませんでした。
@@ -114,7 +117,9 @@ namespace Omni.Editor.Diagnostics
                 $"scenario={scenario} virtualViewport=" +
                 $"{SceneViewLogicalViewportController.UsesVirtualViewport(sceneView)} " +
                 $"limit={SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(sceneView):G6} " +
-                $"cameraDistance={sceneView.cameraDistance:G6}");
+                $"cameraDistance={sceneView.cameraDistance:G6} " +
+                $"orthographic={sceneView.camera.orthographic} " +
+                $"in2D={sceneView.in2DMode}");
 
             try
             {
@@ -731,16 +736,52 @@ namespace Omni.Editor.Diagnostics
                 s_SceneView.camera.pixelHeight * 0.5f);
         }
 
+        /// <summary>検証で十分に観測可能な、Scene Viewサイズ比例のオービット入力を返します。</summary>
+        private static Vector2 ResolveVerificationOrbitStep(Camera camera)
+        {
+            if (camera == null)
+            {
+                return new Vector2(96.0f, 32.0f);
+            }
+
+            float shortest = Mathf.Min(camera.pixelWidth, camera.pixelHeight);
+            if (!float.IsFinite(shortest) || shortest <= 0.0f)
+            {
+                return new Vector2(96.0f, 32.0f);
+            }
+
+            float horizontal = Mathf.Max(96.0f, shortest * 0.07f);
+            return new Vector2(horizontal, horizontal / 3.0f);
+        }
+
         /// <summary>Trackball Orbitドライバの現在の状態を返します。</summary>
         private static string DescribeTrackballPhase()
         {
-            OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);
-            if (state == null)
+            if (s_SceneView != null &&
+                OmniSceneNavigationGestureRouter.TryGetDiagnostics(s_SceneView, out string diagnostic))
             {
-                return "none";
+                return diagnostic;
             }
 
-            return state.TrackballOrbitPhase.ToString();
+            return "none";
+        }
+
+        /// <summary>検証中だけ統一Navigatorを有効にし、最後に元の表示状態へ戻します。</summary>
+        private static void EnableNavigatorForVerification()
+        {
+            if (s_SceneView == null)
+            {
+                return;
+            }
+
+            if (!s_HasRestoreNavigatorVisible)
+            {
+                s_RestoreNavigatorVisible =
+                    OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(s_SceneView);
+                s_HasRestoreNavigatorVisible = true;
+            }
+
+            OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(s_SceneView, true);
         }
 
         /// <summary>
@@ -1069,6 +1110,7 @@ namespace Omni.Editor.Diagnostics
 
                     restoreTrackball = OmniEditorSettings.instance.TrackballOrbitEnabled;
                     OmniEditorSettings.instance.TrackballOrbitEnabled = true;
+                    EnableNavigatorForVerification();
 
                     // 対象はシーンの中身に依存させない一時オブジェクトです。
                     s_RestoreSelection = Selection.activeGameObject;
@@ -1135,15 +1177,15 @@ namespace Omni.Editor.Diagnostics
 
                     s_SceneView.Focus();
                     Vector2 cursor = ViewportCentre();
+                    Vector2 step = ResolveVerificationOrbitStep(s_SceneView.camera);
 
                     bool downUsed = SendMouse(
                         EventType.MouseDown, 0, cursor, Vector2.zero, EventModifiers.Alt);
                     sends.Add(DescribeSend("down", downUsed, GUIUtility.hotControl));
                     RecordOrbitState(paths, phases);
 
-                    for (int i = 0; i < 6; i++)
+                    for (int i = 0; i < 3; i++)
                     {
-                        var step = new Vector2(12.0f, 4.0f);
                         cursor += step;
                         bool dragUsed = SendMouse(
                             EventType.MouseDrag, 0, cursor, step, EventModifiers.Alt);
@@ -1192,7 +1234,7 @@ namespace Omni.Editor.Diagnostics
                     Report.AppendLine($"  合成イベント: {string.Join(" ", sends)}");
                     Report.AppendLine($"  回転量: {rotationDegrees:G4}度");
 
-                    if (!phases.Exists(phase => phase != "Idle"))
+                    if (!phases.Exists(phase => phase.StartsWith("Omni Orbit:", StringComparison.Ordinal)))
                     {
                         s_Failed = true;
                         Report.AppendLine(
@@ -1353,6 +1395,7 @@ namespace Omni.Editor.Diagnostics
 
                     restoreTrackball = OmniEditorSettings.instance.TrackballOrbitEnabled;
                     OmniEditorSettings.instance.TrackballOrbitEnabled = true;
+                    EnableNavigatorForVerification();
 
                     s_RestoreSelection = Selection.activeGameObject;
                     s_HasRestoreSelection = true;
@@ -1440,7 +1483,7 @@ namespace Omni.Editor.Diagnostics
                         Report.AppendLine($"  {note}");
                     }
 
-                    if (!phases.Exists(phase => phase != "Idle"))
+                    if (!phases.Exists(phase => phase.StartsWith("Omni Orbit:", StringComparison.Ordinal)))
                     {
                         s_Failed = true;
                         Report.AppendLine(
@@ -1624,6 +1667,7 @@ namespace Omni.Editor.Diagnostics
 
                     restoreTrackball = OmniEditorSettings.instance.TrackballOrbitEnabled;
                     OmniEditorSettings.instance.TrackballOrbitEnabled = true;
+                    EnableNavigatorForVerification();
 
                     s_RestoreSelection = Selection.activeGameObject;
                     s_HasRestoreSelection = true;
@@ -1738,7 +1782,7 @@ namespace Omni.Editor.Diagnostics
                     Report.AppendLine($"  経路: {string.Join(", ", paths)}");
                     Report.AppendLine($"  Trackballの状態: {string.Join(", ", phases)}");
 
-                    if (!phases.Exists(phase => phase != "Idle"))
+                    if (!phases.Exists(phase => phase.StartsWith("Omni Orbit:", StringComparison.Ordinal)))
                     {
                         s_Failed = true;
                         Report.AppendLine(
@@ -1867,6 +1911,13 @@ namespace Omni.Editor.Diagnostics
             {
                 Act = () =>
                 {
+                    if (s_HasRestoreNavigatorVisible)
+                    {
+                        OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
+                            s_SceneView, s_RestoreNavigatorVisible);
+                        s_HasRestoreNavigatorVisible = false;
+                    }
+
                     if (s_HasRestoreObserverMode)
                     {
                         OmniViewState state = OmniViewStateRegistry.GetOrCreate(s_SceneView);

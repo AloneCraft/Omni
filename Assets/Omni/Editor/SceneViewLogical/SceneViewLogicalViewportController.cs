@@ -331,6 +331,14 @@ namespace Omni.Editor.SceneViewLogical
         internal static bool TryMoveLogicalCamera(
             SceneView sceneView, in LogicalPosition3 logicalCameraPosition, Quaternion rotation)
         {
+            return TryMoveLogicalCamera(
+                sceneView, logicalCameraPosition, rotation, preferObserverWarped: false);
+        }
+
+        internal static bool TryMoveLogicalCamera(
+            SceneView sceneView, in LogicalPosition3 logicalCameraPosition, Quaternion rotation,
+            bool preferObserverWarped)
+        {
             if (sceneView == null || !TryGetState(sceneView, out ViewportState state))
             {
                 return false;
@@ -374,7 +382,8 @@ namespace Omni.Editor.SceneViewLogical
             // （pivotLogical = 論理カメラ位置 + pivotOffset）なので、CommitCameraStateが
             // 正本から導出する値と一致します。基準の取り直し（CaptureViewBasis）も
             // そちらが行うため、ここでは呼びません。
-            CommitCameraState(sceneView, state, GetPhysicalCameraOffset(sceneView));
+            CommitCameraState(
+                sceneView, state, GetPhysicalCameraOffset(sceneView), preferObserverWarped);
 
             if (OmniEditorSettings.instance.LogViewportReconstruction)
             {
@@ -690,6 +699,13 @@ namespace Omni.Editor.SceneViewLogical
             // 書き込み経路は表現可否で決まる通常の判定に任せます。軌道は常に論理空間で
             // 組むので、経路が何であれ軌道の計算は変わりません。
             CommitCameraState(sceneView, state, physicalCameraOffset);
+
+            // Scene Viewはpivot/sizeの書込みを処理する際、同一GUIイベント内で保持していた
+            // 回転を再適用することがあります。最後に要求姿勢を再アサートし、記録する基底も
+            // その姿勢に揃えないと、入力は取得していてもOrbitが見た目に反映されません。
+            sceneView.rotation = rotation;
+            CaptureViewBasis(sceneView, state);
+            sceneView.Repaint();
             return true;
         }
 
@@ -760,6 +776,14 @@ namespace Omni.Editor.SceneViewLogical
         internal static bool TryTranslateLogicalCamera(
             SceneView sceneView, in LogicalVector3 logicalDelta)
         {
+            return TryTranslateLogicalCamera(
+                sceneView, logicalDelta, preferObserverWarped: false);
+        }
+
+        /// <inheritdoc cref="TryTranslateLogicalCamera(SceneView, in LogicalVector3)"/>
+        internal static bool TryTranslateLogicalCamera(
+            SceneView sceneView, in LogicalVector3 logicalDelta, bool preferObserverWarped)
+        {
             if (sceneView == null || !TryGetState(sceneView, out ViewportState state) ||
                 !LogicalPosition3.TryAdd(
                     state.LogicalPivot, logicalDelta, out LogicalPosition3 moved))
@@ -768,7 +792,8 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             state.LogicalPivot = moved;
-            CommitCameraState(sceneView, state, GetPhysicalCameraOffset(sceneView));
+            CommitCameraState(
+                sceneView, state, GetPhysicalCameraOffset(sceneView), preferObserverWarped);
             return true;
         }
 
@@ -1418,7 +1443,8 @@ namespace Omni.Editor.SceneViewLogical
             SyncClippingPlanes(sceneView, viewState);
 
             Event current = Event.current;
-            if (current != null && current.type == EventType.KeyDown && current.keyCode == KeyCode.F)
+            if (current != null && current.type == EventType.KeyDown && current.keyCode == KeyCode.F &&
+                OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView))
             {
                 if (FocusSelection(sceneView))
                 {
@@ -1434,24 +1460,32 @@ namespace Omni.Editor.SceneViewLogical
             // 下のパン・オービット差分の積み上げからは除外します。
             bool synced = TrySyncViewToWarpCamera(sceneView, viewState, state, useVirtualViewport);
 
-            // Trackball Orbitが入力を引き取ったフレームは、Unity標準Orbitが更新する
-            // sceneView.pivotの差分をLogicalPivotへ吸収しないよう、そのまま終了します。
-            bool trackballNavigating = !synced &&
-                OmniTrackballOrbitDriver.TryHandleSceneGui(sceneView, viewState);
-            if (trackballNavigating)
+            // 同期要求と開始入力が同じGUIイベントに重なっても、同期後の状態でその入力を
+            // ルーターへ渡します。ここでMouseDown/ScrollWheelを捨てると、最初の操作だけが
+            // 無反応になり、次の操作で初めて効くためです。
+            // Pan / Orbit / Dolly / Wheelは一つのルーターが入力所有権を持つ。ここで
+            // 引き取ったフレームはUnity標準pivot差分をLogical正本へ二重吸収しない。
+            bool omniNavigating =
+                OmniSceneNavigationGestureRouter.TryHandleSceneGui(sceneView, viewState);
+            if (omniNavigating)
             {
                 return;
             }
-            // ホイール単独の接近・後退（Scene View独自ナビゲーション）。飛行中・平行投影は
-            // 内部でno-opになります。
-            OmniApproachDriver.HandleSceneGui(sceneView, viewState);
 
             // 自由飛行(RMB+WASD)がこのフレームの並進を正本へ直接書いた場合は、以下の標準の
             // 差分吸収をスキップします。飛行中はAbsorbViewportDelta自体を呼ばないことで、
             // ViewportState.PivotJustResetの唯一の読み手が飛行中は一度も動かなくなり、
             // 「表現不能な間ずっと差分を捨て続けて正本が二度と動かせなくなる」という
             // デッドロックが構造的に起きなくなります（詳細はOmniFreeFlightDriverのdoc参照）。
-            bool navigating = !synced && OmniFreeFlightDriver.TryDrive(sceneView, viewState);
+            bool navigatorVisible =
+                OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView);
+            if (!navigatorVisible)
+            {
+                OmniFreeFlightDriver.Cancel(sceneView, viewState);
+            }
+
+            bool navigating = !synced && navigatorVisible &&
+                OmniFreeFlightDriver.TryDrive(sceneView, viewState);
 
             // 正本の積算は1フレームに1回だけ行います。duringSceneGuiはLayout/Repaint/
             // MouseDrag/MouseMoveなどで1フレームに3〜5回呼ばれ、以前はそのたびに

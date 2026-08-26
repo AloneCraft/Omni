@@ -1,4 +1,5 @@
 using Omni.Core;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using UnityEditor;
 using UnityEngine;
@@ -18,21 +19,15 @@ namespace Omni.Editor.SceneViewOrtho
     /// ここで①オブジェクト→②グリッドの順を明示的に固定します（ScaleView_Plan E-1b節）。
     /// </para>
     /// <para>
-    /// あわせて、対数グリッドが有効なOrthographic Scene Viewに限り、マウスホイールの意味を
-    /// 再定義します（ScaleView_Plan J-3-b節）。Unity標準ではホイール＝<c>orthographicSize</c>
-    /// 変更（拡大縮小）ですが、<c>cameraDistance = size * 2</c>という内部実装のため、拡大すると
-    /// カメラの物理位置もpivotに対して前後に動く副作用があります。素のホイールは右クリック+WASD
-    /// と同じ「奥行き移動」（<see cref="SceneView.pivot"/>の移動）に、Ctrl（Mac: Cmd）+ホイールは
-    /// Unity標準の拡大縮小にそれぞれ割り当て直すことで、両操作を分離します。
+    /// Pan / Orbit / Dolly / Wheelの入力は、表示中のOmni Navigatorに限り
+    /// <see cref="OmniSceneNavigationGestureRouter"/>が一括して所有します。このDriverは入力を
+    /// 横取りせず、対数ワープ深度の追跡・恒等領域ハンドル・描画順だけを担当します。
+    /// Navigatorを非表示にした場合は、これらのOmni固有操作も停止してUnity標準操作へ戻ります。
     /// </para>
     /// </summary>
     [InitializeOnLoad]
     internal static class OrthoSceneViewDriver
     {
-        // 素のホイール1クリックあたりの奥行き移動量を、現在のDz（恒等領域の半奥行き）に対する
-        // 比率で決める。固定値だと極端なズーム段階で移動量が体感と合わなくなるため。
-        private const float DepthMoveSpeedFactor = 0.05f;
-
         static OrthoSceneViewDriver()
         {
             SceneView.duringSceneGui += OnSceneGui;
@@ -68,16 +63,16 @@ namespace Omni.Editor.SceneViewOrtho
                 return;
             }
 
-            if (evt.type == EventType.ScrollWheel)
-            {
-                HandleScrollWheel(sceneView, evt);
-                return;
-            }
-
             // 恒等領域の4隅ドラッグ（K節）。当たり判定・ドラッグ中ならイベントを消費し、
             // それ以外（矩形の外や対数グリッドOFF時）は素通りして通常のScene View操作
             // （オブジェクト選択等）に委ねる。
-            if (OrthoIdentityRegionHandle.HandleEvent(sceneView, state, evt))
+            bool navigatorVisible =
+                OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView);
+            if (!navigatorVisible)
+            {
+                OrthoIdentityRegionHandle.Cancel(state);
+            }
+            else if (OrthoIdentityRegionHandle.HandleEvent(sceneView, state, evt))
             {
                 return;
             }
@@ -95,37 +90,18 @@ namespace Omni.Editor.SceneViewOrtho
         }
 
         /// <summary>
-        /// 素のホイール＝奥行き移動（右クリック+WASDと同じ意味）、Ctrl/Cmd+ホイール＝
-        /// Unity標準の拡大縮小、という操作割り当てを行います（ScaleView_Plan J-3-b節）。
+        /// 統一ナビゲーションが直交ズームを確定した後、対数ワープ深度追跡の基準を同期します。
         /// </summary>
-        private static void HandleScrollWheel(SceneView sceneView, Event evt)
+        internal static void NotifyNavigationZoom(SceneView sceneView, OmniViewState state)
         {
-            OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
-
-            if (!state.OrthoLogGridEnabled)
+            if (sceneView?.camera == null || state == null)
             {
                 return;
             }
 
-            if (evt.control || evt.command)
-            {
-                // Ctrl/Cmd+ホイール: イベントを消費せず、Unity標準の拡大縮小（orthographicSize
-                // 変更）へそのまま委譲する。
-                return;
-            }
-
-            // 素のホイール: Unity標準の拡大縮小を打ち消し、代わりにpivotを奥行き方向へ動かす。
-            Camera camera = sceneView.camera;
-            OrthographicViewSettings settings = OrthoWarpCameraSelection.ResolveSceneViewSettings(camera, state);
-            float inputDistance = -evt.delta.y * DepthMoveSpeedFactor;
-            if (LogicalScalar.TryFromFloat(inputDistance, out LogicalScalar inputLogical) &&
-                LogicalScalar.TryMultiply(settings.HalfDepth, inputLogical, out LogicalScalar depthMove) &&
-                depthMove.TryToFloat(out float renderDistance))
-            {
-                sceneView.pivot += camera.transform.forward * renderDistance;
-            }
-            sceneView.Repaint();
-            evt.Use();
+            state.OrthoWarpLastCameraDistance = sceneView.cameraDistance;
+            state.OrthoWarpLastWasOrthographic = sceneView.camera.orthographic;
+            state.OrthoWarpDepthOffsetInitialized = true;
         }
 
         /// <summary>
@@ -134,12 +110,13 @@ namespace Omni.Editor.SceneViewOrtho
         /// <c>camPos + forward*offset</c>として毎フレーム再構成される（<see cref="OrthoWarpCameraSelection.ResolveWarpOrigin"/>）ため、
         /// このoffsetの更新規則だけで、次の3つの要件がすべて自然に成り立ちます。
         /// <list type="bullet">
-        /// <item>視点回転（Alt+ドラッグ・軸整列ビュー切替）: pivot・cameraDistanceとも不変 →
+        /// <item>視点回転（Alt+左ドラッグ・軸整列ビュー切替）: pivot・cameraDistanceとも不変 →
         /// offset不変 → ワープ原点はcamPos周りに回転し、常に画面中央（P-2節で特定した不具合の修正）。</item>
-        /// <item>奥行き移動・パン（素のホイール／WASD）: pivotは動くがcameraDistanceは不変 →
+        /// <item>平行移動（中クリックPan／Unity標準RMB+WASD）: pivotは動くがcameraDistanceは不変 →
         /// offset不変 → ワープ原点がカメラに追従し、対象を通り過ぎると背後に消える（J-3-c/d節）。</item>
-        /// <item>Ctrl+ホイールでの拡大縮小: cameraDistanceが変わる →
-        /// offsetをその差分だけ補正 → ワープ原点はワールド空間で不動（J-3-a節、Z窓がズレない）。</item>
+        /// <item>Dolly（Alt+右ドラッグ）・ホイール: cameraDistanceが変わる → 統一Routerが
+        /// 固定アンカーを保つようoffsetを解き、<see cref="NotifyNavigationZoom"/>で次フレームの
+        /// 差分二重加算を防ぐ。</item>
         /// </list>
         /// 投影方式が切り替わった直後のフレームはcameraDistanceの定義が不連続に変わる
         /// （Orthoは<c>size*2</c>、Perspectiveは<c>size/sin(fov/2)</c>）ため、補正をスキップする。

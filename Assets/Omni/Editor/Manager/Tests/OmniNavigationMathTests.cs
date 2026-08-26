@@ -1,6 +1,8 @@
 using NUnit.Framework;
+using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewNavigation;
+using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -104,6 +106,177 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 OmniNavigationMath.ResolveAutoFlightSpeed(Parse("1000"), double.NaN, fallback),
                 Is.EqualTo(fallback));
+        }
+
+        [Test]
+        public void TryResolveDominantDollySteps_UsesSignedDominantAxis()
+        {
+            Assert.That(
+                OmniNavigationMath.TryResolveDominantDollySteps(
+                    new Vector2(80f, 10f), out double right),
+                Is.True);
+            Assert.That(right, Is.EqualTo(1d).Within(1e-9d));
+
+            Assert.That(
+                OmniNavigationMath.TryResolveDominantDollySteps(
+                    new Vector2(-80f, 10f), out double left),
+                Is.True);
+            Assert.That(left, Is.EqualTo(-1d).Within(1e-9d));
+
+            Assert.That(
+                OmniNavigationMath.TryResolveDominantDollySteps(
+                    new Vector2(10f, 160f), out double down),
+                Is.True);
+            Assert.That(down, Is.EqualTo(2d).Within(1e-9d));
+
+            Assert.That(
+                OmniNavigationMath.TryResolveDominantDollySteps(
+                    new Vector2(10f, -160f), out double up),
+                Is.True);
+            Assert.That(up, Is.EqualTo(-2d).Within(1e-9d));
+        }
+
+        [Test]
+        public void TryResolveAbsolutePanDestination_IsIndependentOfDragEventSplitting()
+        {
+            LogicalPosition3 startEye = new LogicalPosition3(new LogicalVector3(
+                Parse("1e12"), Parse("-2e12"), Parse("3e12")));
+            LogicalVector3 firstSample = new LogicalVector3(
+                Parse("10"), Parse("-5"), LogicalScalar.Zero);
+            LogicalVector3 finalSample = new LogicalVector3(
+                Parse("40"), Parse("-20"), LogicalScalar.Zero);
+
+            Assert.That(
+                OmniNavigationMath.TryResolveAbsolutePanDestination(
+                    startEye, firstSample, out LogicalPosition3 afterFirstSample),
+                Is.True);
+            Assert.That(
+                OmniNavigationMath.TryResolveAbsolutePanDestination(
+                    startEye, finalSample, out LogicalPosition3 afterFinalSample),
+                Is.True);
+
+            Assert.That(afterFirstSample, Is.Not.EqualTo(afterFinalSample));
+            Assert.That(
+                afterFinalSample,
+                Is.EqualTo(new LogicalPosition3(new LogicalVector3(
+                    Parse("1000000000040"),
+                    Parse("-2000000000020"),
+                    Parse("3e12")))));
+        }
+
+        [Test]
+        public void TryCreatePanRay_UsesCapturedCameraBasis()
+        {
+            Vector3 position = new Vector3(7f, 8f, 9f);
+            Assert.That(
+                OmniNavigationMath.TryCreatePanRay(
+                    new Vector2(100f, 50f),
+                    200f,
+                    100f,
+                    position,
+                    Vector3.right,
+                    Vector3.up,
+                    Vector3.forward,
+                    orthographic: false,
+                    orthographicSize: 0f,
+                    aspect: 2f,
+                    fieldOfView: 90f,
+                    out Ray perspectiveRay),
+                Is.True);
+            Assert.That(perspectiveRay.origin, Is.EqualTo(position));
+            Assert.That(
+                Vector3.Angle(perspectiveRay.direction, Vector3.forward),
+                Is.LessThan(0.001f));
+
+            Assert.That(
+                OmniNavigationMath.TryCreatePanRay(
+                    new Vector2(150f, 25f),
+                    200f,
+                    100f,
+                    Vector3.zero,
+                    Vector3.right,
+                    Vector3.up,
+                    Vector3.forward,
+                    orthographic: true,
+                    orthographicSize: 10f,
+                    aspect: 2f,
+                    fieldOfView: 0f,
+                    out Ray orthographicRay),
+                Is.True);
+            Assert.That(orthographicRay.origin, Is.EqualTo(new Vector3(10f, 5f, 0f)));
+            Assert.That(orthographicRay.direction, Is.EqualTo(Vector3.forward));
+        }
+
+        [Test]
+        public void TryResolveRadialPanRelative_PreservesMappedDragAmount()
+        {
+            RadialSettings curve = new RadialSettings(
+                RadialMode.ThresholdLinearLog,
+                radialScale: 10f,
+                linearRadius: 10f);
+            LogicalVector3 startRelative = new LogicalVector3(
+                Parse("1e6"), LogicalScalar.Zero, LogicalScalar.Zero);
+
+            Assert.That(
+                curve.TryMap(startRelative, out Unity.Mathematics.float3 mappedStart),
+                Is.True);
+            Assert.That(
+                OmniNavigationMath.TryResolveRadialPanRelative(
+                    curve,
+                    startRelative,
+                    new Vector3(-1f, 0f, 0f),
+                    out LogicalVector3 resolvedRelative),
+                Is.True);
+            Assert.That(
+                curve.TryMap(resolvedRelative, out Unity.Mathematics.float3 mappedResolved),
+                Is.True);
+            Assert.That(mappedResolved.x, Is.EqualTo(mappedStart.x - 1f).Within(1e-4f));
+            Assert.That(mappedResolved.y, Is.EqualTo(mappedStart.y).Within(1e-4f));
+            Assert.That(mappedResolved.z, Is.EqualTo(mappedStart.z).Within(1e-4f));
+        }
+
+        [Test]
+        public void IsSameWheelBurst_UsesInclusiveTimeAndPointerBoundaries()
+        {
+            Vector2 origin = Vector2.zero;
+            Assert.That(
+                OmniNavigationMath.IsSameWheelBurst(0.25d, origin, new Vector2(6f, 0f)),
+                Is.True);
+            Assert.That(
+                OmniNavigationMath.IsSameWheelBurst(0.250001d, origin, new Vector2(6f, 0f)),
+                Is.False);
+            Assert.That(
+                OmniNavigationMath.IsSameWheelBurst(0.25d, origin, new Vector2(6.001f, 0f)),
+                Is.False);
+        }
+
+        [Test]
+        public void TryResolveContinuousApproachDistance_MatchesWheelCurveAndIsReversible()
+        {
+            LogicalScalar minimum = Parse("1e-6");
+            Assert.That(
+                OmniNavigationMath.TryResolveApproachDistance(
+                    Parse("100"), 1d, ApproachStepRatio, minimum, out LogicalScalar eightyPixels),
+                Is.True);
+            AssertLogicalNear(eightyPixels, 70f, 1e-3f);
+
+            Assert.That(
+                OmniNavigationMath.TryResolveApproachDistance(
+                    Parse("100"), 0.5d, ApproachStepRatio, minimum, out LogicalScalar fortyPixels),
+                Is.True);
+            AssertLogicalNear(fortyPixels, Mathf.Sqrt(70f * 100f), 1e-3f);
+
+            Assert.That(
+                OmniNavigationMath.TryResolveApproachDistance(
+                    fortyPixels, -0.5d, ApproachStepRatio, minimum, out LogicalScalar restored),
+                Is.True);
+            AssertLogicalNear(restored, 100f, 1e-2f);
+
+            Assert.That(
+                OmniNavigationMath.TryResolveApproachDistance(
+                    minimum, 1d, ApproachStepRatio, minimum, out LogicalScalar clamped),
+                Is.True);
+            Assert.That(clamped, Is.EqualTo(minimum));
         }
 
         [Test]

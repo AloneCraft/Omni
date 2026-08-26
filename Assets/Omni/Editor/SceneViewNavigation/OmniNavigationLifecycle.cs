@@ -1,12 +1,13 @@
 using Omni.Editor.State;
+using Omni.Editor.SceneViewOrtho;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 
 namespace Omni.Editor.SceneViewNavigation
 {
     /// <summary>
-    /// Scene Viewごとの飛行・接近・Trackball Orbitの一時状態を、シーン／プレハブステージ／Play Modeの
-    /// 切替時にリセットします。
+    /// Scene Viewごとの統一Navigator・自由飛行・Orthographicハンドルの一時状態を、
+    /// シーン／プレハブステージ／Play Modeの切替時にリセットします。
     /// </summary>
     /// <remarks>
     /// <para>
@@ -16,10 +17,9 @@ namespace Omni.Editor.SceneViewNavigation
     /// 弱参照で回収されます）。ここではScene切替・Prefab Stage切替・Play Mode出入りだけを扱います。
     /// </para>
     /// <para>
-    /// <b>ここではイベントの引き取り状態に触れません。</b>飛行中に抑止した
-    /// Unity標準の速度は、抑止した当人（<see cref="OmniFreeFlightDriver"/>）が
-    /// <c>beforeAssemblyReload</c>／<c>EditorApplication.quitting</c>で自ら復元します。
-    /// 掴む側と離す側を別のクラスへ分けると、片方だけが呼ばれる経路が生まれます。
+    /// ジェスチャーのhotControlと飛行中に抑止したUnity標準速度は、それぞれの所有者
+    /// （<see cref="OmniSceneNavigationGestureRouter"/>と<see cref="OmniFreeFlightDriver"/>）を
+    /// 経由してここで同時に解放します。
     /// </para>
     /// </remarks>
     [InitializeOnLoad]
@@ -48,7 +48,9 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>開いている全Scene Viewの飛行・接近・Trackball Orbitの一時状態を初期値へ戻します。</summary>
         internal static void ResetAll()
         {
+            // 旧Trackball状態も解放して互換性を保つが、実際の入力は統一ルーターが所有する。
             OmniTrackballOrbitDriver.ResetAll();
+            OmniSceneNavigationGestureRouter.ResetAll();
 
             foreach (SceneView sceneView in SceneView.sceneViews)
             {
@@ -63,6 +65,8 @@ namespace Omni.Editor.SceneViewNavigation
                     continue;
                 }
 
+                OrthoIdentityRegionHandle.Cancel(state);
+                OmniFreeFlightDriver.Cancel(sceneView, state);
                 state.FlightSpeedStep = 0;
                 state.FlightScrollAccumulator = 0.0;
                 state.FlightLastFrameTime = 0.0;

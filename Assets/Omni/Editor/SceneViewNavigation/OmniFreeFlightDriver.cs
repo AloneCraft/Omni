@@ -96,9 +96,8 @@ namespace Omni.Editor.SceneViewNavigation
                 viewState.NativeFlySuppressed = false;
             }
 
-            // Orthographicは対象外です。OrthoSceneViewDriverがホイールでsceneView.pivotを
-            // 加算しており、飛行中は標準の差分吸収を丸ごとスキップするため、その加算を
-            // 取りこぼします。直交投影は別途扱います。
+            // Orthographicは対象外です。Pan / Dolly / Wheelは統一Routerが所有し、
+            // 直交投影中にRMB+WASDの自由飛行へ切り替える必要はありません。
             bool perspectiveEligible = sceneView.camera != null && !sceneView.camera.orthographic;
             if (!perspectiveEligible)
             {
@@ -289,6 +288,26 @@ namespace Omni.Editor.SceneViewNavigation
                 ? translation
                 : LogicalVector3.Zero;
         }
+        /// <summary>
+        /// Overlay非表示や入力取消時に、Omniが保持していた自由飛行状態だけを即時解放します。
+        /// Unity標準のRMB自由飛行を使える状態へ戻すため、抑止したNative速度もここで復元します。
+        /// </summary>
+        internal static void Cancel(SceneView sceneView, OmniViewState viewState)
+        {
+            if (viewState == null)
+            {
+                return;
+            }
+
+            if (viewState.NativeFlySuppressed)
+            {
+                OmniNativeFlySuppressor.Restore(sceneView);
+                viewState.NativeFlySuppressed = false;
+            }
+
+            viewState.FlightWasFlying = false;
+        }
+
         private static void Dispose()
         {
             OmniNativeFlySuppressor.RestoreAll();

@@ -219,6 +219,65 @@ namespace Omni.Editor.SceneViewNavigation
             }
         }
 
+
+        /// <summary>
+        /// 固定アンカーの画面位置を変えずに、表面距離だけを指数曲線で変更する新しい目の位置を解きます。
+        /// </summary>
+        /// <remarks>
+        /// Pivotをアンカーへ再センタリングしないため、画面中央以外のアンカーもDolly中に同じGUI位置を
+        /// 保持できます。呼び出し側は得られた目の位置を<see cref="SceneViewLogicalViewportController.TryMoveLogicalCamera"/>
+        /// で一括コミットします。
+        /// </remarks>
+        internal static bool TryResolveAnchoredApproachEye(
+            in OmniNavigationAnchor anchor,
+            in LogicalPosition3 startEye,
+            in LogicalVector3 fallbackFocusToEye,
+            double steps,
+            out LogicalPosition3 desiredEye)
+        {
+            desiredEye = startEye;
+            if (!LogicalPosition3.TryDifference(
+                    startEye, anchor.LogicalPosition, out LogicalVector3 focusToEye) ||
+                !LogicalVector3.TryLength(focusToEye, out LogicalScalar centreDistance))
+            {
+                return false;
+            }
+
+            LogicalVector3 direction;
+            if (centreDistance > LogicalScalar.Zero)
+            {
+                if (!LogicalVector3.TryNormalize(focusToEye, out direction))
+                {
+                    return false;
+                }
+            }
+            else if (!LogicalVector3.TryNormalize(fallbackFocusToEye, out direction))
+            {
+                return false;
+            }
+
+            if (!LogicalScalar.TrySubtract(
+                    centreDistance, anchor.LogicalRadius, out LogicalScalar surfaceDistance) ||
+                !OmniNavigationMath.TryResolveApproachDistance(
+                    surfaceDistance,
+                    steps,
+                    OmniEditorSettings.instance.ApproachStepRatio,
+                    OmniEditorSettings.instance.ApproachMinimumSurfaceDistance,
+                    out LogicalScalar newSurfaceDistance) ||
+                !LogicalScalar.TryAdd(
+                    newSurfaceDistance, anchor.LogicalRadius, out LogicalScalar newCentreDistance) ||
+                !(newCentreDistance > LogicalScalar.Zero) ||
+                !LogicalVector3.TryScale(
+                    direction, newCentreDistance, out LogicalVector3 newFocusToEye))
+            {
+                return false;
+            }
+
+            return LogicalPosition3.TryAdd(
+                anchor.LogicalPosition, newFocusToEye, out desiredEye);
+        }
+
+
         /// <summary>
         /// 方向と大きさから論理オフセットを作り、指定した論理位置へ加算します。
         /// </summary>
@@ -275,6 +334,16 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
+            // 子を含む全Rendererの8頂点をLogical空間で包む。Transform自身のScaleだけを
+            // 半径にすると、複数Rendererを持つPrefabでDolly基準が一部の見た目を貫通します。
+            Renderer[] renderers = selected.GetComponentsInChildren<Renderer>(false);
+            if (TryResolveRendererEnvelope(renderers, out focus, out radius))
+            {
+                return true;
+            }
+
+            // Rendererを持たないLogicalTransformは、従来どおり合成スケールの半分を
+            // 半径にする。論理オブジェクトだけで構成された既存シーンのDolly基準を保つ。
             if (selected.TryGetComponent(out LogicalTransform logicalTransform) &&
                 logicalTransform.TryGetWorldLogical(
                     out LogicalPosition3 logicalPosition, out LogicalQuaternion _,
@@ -288,26 +357,99 @@ namespace Omni.Editor.SceneViewNavigation
                 return true;
             }
 
-            if (selected.TryGetComponent(out Renderer renderer) &&
-                LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose pose) &&
-                pose.TryGetLogicalPosition(out LogicalPosition3 renderPosition) &&
-                LogicalRenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds localBounds) &&
-                LogicalVector3.TryFromFloat3(
-                    new float3(
-                        localBounds.extents.x,
-                        localBounds.extents.y,
-                        localBounds.extents.z),
-                    out LogicalVector3 localExtents) &&
-                LogicalMatrix3x3.TryMultiplyVector(
-                    pose.Basis, localExtents, out LogicalVector3 worldExtent) &&
-                LogicalVector3.TryLength(worldExtent, out LogicalScalar rendererRadius))
-            {
-                focus = renderPosition;
-                radius = rendererRadius;
-                return true;
-            }
 
             return false;
+        }
+
+        /// <summary>
+        /// 各RendererのローカルBoundsの8頂点を世界Logical座標へ変換し、全体を囲む球を返します。
+        /// </summary>
+        private static bool TryResolveRendererEnvelope(
+            Renderer[] renderers,
+            out LogicalPosition3 focus,
+            out LogicalScalar radius)
+        {
+            focus = LogicalPosition3.Zero;
+            radius = LogicalScalar.Zero;
+            bool hasCorner = false;
+            LogicalScalar minX = LogicalScalar.Zero;
+            LogicalScalar minY = LogicalScalar.Zero;
+            LogicalScalar minZ = LogicalScalar.Zero;
+            LogicalScalar maxX = LogicalScalar.Zero;
+            LogicalScalar maxY = LogicalScalar.Zero;
+            LogicalScalar maxZ = LogicalScalar.Zero;
+            if (renderers == null)
+            {
+                return false;
+            }
+
+            for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
+            {
+                Renderer renderer = renderers[rendererIndex];
+                if (renderer == null ||
+                    !LogicalRenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds localBounds) ||
+                    !LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose pose) ||
+                    !pose.TryGetLogicalPosition(out LogicalPosition3 position))
+                {
+                    continue;
+                }
+
+                Vector3 center = localBounds.center;
+                Vector3 extents = localBounds.extents;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    Vector3 localCorner = center + new Vector3(
+                        (corner & 1) == 0 ? -extents.x : extents.x,
+                        (corner & 2) == 0 ? -extents.y : extents.y,
+                        (corner & 4) == 0 ? -extents.z : extents.z);
+                    if (!LogicalVector3.TryFromFloat3(
+                            new float3(localCorner.x, localCorner.y, localCorner.z),
+                            out LogicalVector3 logicalCorner) ||
+                        !LogicalMatrix3x3.TryMultiplyVector(
+                            pose.Basis, logicalCorner, out LogicalVector3 worldOffset) ||
+                        !LogicalPosition3.TryAdd(position, worldOffset, out LogicalPosition3 worldCorner))
+                    {
+                        return false;
+                    }
+
+                    LogicalVector3 value = worldCorner.Value;
+                    if (!hasCorner)
+                    {
+                        minX = maxX = value.X;
+                        minY = maxY = value.Y;
+                        minZ = maxZ = value.Z;
+                        hasCorner = true;
+                        continue;
+                    }
+
+                    if (value.X < minX) minX = value.X;
+                    if (value.Y < minY) minY = value.Y;
+                    if (value.Z < minZ) minZ = value.Z;
+                    if (value.X > maxX) maxX = value.X;
+                    if (value.Y > maxY) maxY = value.Y;
+                    if (value.Z > maxZ) maxZ = value.Z;
+                }
+            }
+
+            if (!hasCorner ||
+                !LogicalScalar.TryAdd(minX, maxX, out LogicalScalar sumX) ||
+                !LogicalScalar.TryAdd(minY, maxY, out LogicalScalar sumY) ||
+                !LogicalScalar.TryAdd(minZ, maxZ, out LogicalScalar sumZ) ||
+                !LogicalScalar.TryScaleByPowerOfTwo(sumX, -1, out LogicalScalar centerX) ||
+                !LogicalScalar.TryScaleByPowerOfTwo(sumY, -1, out LogicalScalar centerY) ||
+                !LogicalScalar.TryScaleByPowerOfTwo(sumZ, -1, out LogicalScalar centerZ) ||
+                !LogicalScalar.TrySubtract(maxX, minX, out LogicalScalar width) ||
+                !LogicalScalar.TrySubtract(maxY, minY, out LogicalScalar height) ||
+                !LogicalScalar.TrySubtract(maxZ, minZ, out LogicalScalar depth) ||
+                !LogicalVector3.TryLength(
+                    new LogicalVector3(width, height, depth), out LogicalScalar diagonal) ||
+                !LogicalScalar.TryScaleByPowerOfTwo(diagonal, -1, out radius))
+            {
+                return false;
+            }
+
+            focus = new LogicalPosition3(new LogicalVector3(centerX, centerY, centerZ));
+            return true;
         }
 
         private static bool TryAbsolute(

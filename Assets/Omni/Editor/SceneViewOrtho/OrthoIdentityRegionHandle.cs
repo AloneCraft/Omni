@@ -124,6 +124,22 @@ namespace Omni.Editor.SceneViewOrtho
             return true;
         }
 
+        /// <summary>
+        /// Navigator Overlayが非表示になったとき、保持中の4隅ドラッグを確実に解放します。
+        /// </summary>
+        internal static void Cancel(OmniViewState state)
+        {
+            if (state != null)
+            {
+                state.OrthoDraggingCornerIndex = -1;
+            }
+
+            if (s_ControlId > 0 && GUIUtility.hotControl == s_ControlId)
+            {
+                GUIUtility.hotControl = 0;
+            }
+        }
+
         private static int HitTestCorner(SceneView sceneView, OmniViewState state, Vector2 mousePosition)
         {
             Camera camera = sceneView.camera;

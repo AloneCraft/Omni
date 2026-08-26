@@ -1,0 +1,275 @@
+using System.Collections.Generic;
+using Omni;
+using Omni.Core;
+using Omni.Editor.SceneViewOrtho;
+using Omni.Editor.State;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Omni.Editor.SceneViewNavigation
+{
+    /// <summary>
+    /// 対数Orthographicプレビューと同じGPU頂点ワープを使う、カーソル下MeshRendererのID Pickです。
+    /// </summary>
+    /// <remarks>
+    /// Scene View標準のPicking Bufferは元の（非ワープ）座標を対象にするため使えません。
+    /// このクラスはプレビュー用Shaderを小さなRenderTextureへ再描画し、最前面のIDだけを読み戻します。
+    /// 生成・Readbackに失敗したときはnullを返し、呼び出し側がLogical Pivotへ安全にフォールバックします。
+    /// </remarks>
+    internal static class OmniOrthoLogGpuPicker
+    {
+        private const int PickSizePixels = 7;
+
+        private static readonly int CamPosId = Shader.PropertyToID("_OrthoWarp_CamPos");
+        private static readonly int CamRightId = Shader.PropertyToID("_OrthoWarp_CamRight");
+        private static readonly int CamUpId = Shader.PropertyToID("_OrthoWarp_CamUp");
+        private static readonly int CamForwardId = Shader.PropertyToID("_OrthoWarp_CamForward");
+        private static readonly int HwId = Shader.PropertyToID("_OrthoWarp_Hw");
+        private static readonly int HhId = Shader.PropertyToID("_OrthoWarp_Hh");
+        private static readonly int DzId = Shader.PropertyToID("_OrthoWarp_Dz");
+        private static readonly int SmaxXId = Shader.PropertyToID("_OrthoWarp_SmaxX");
+        private static readonly int SmaxYId = Shader.PropertyToID("_OrthoWarp_SmaxY");
+        private static readonly int SmaxZId = Shader.PropertyToID("_OrthoWarp_SmaxZ");
+        private static readonly int LogicalNearId = Shader.PropertyToID("_OrthoWarp_LogicalNear");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private static readonly int MainTextureId = Shader.PropertyToID("_MainTex");
+        private static readonly int ObjectRelativeId = Shader.PropertyToID("_OrthoWarp_ObjectRelative");
+        private static readonly int ObjectExponentsId = Shader.PropertyToID("_OrthoWarp_ObjectExponents");
+        private static readonly int ObjectBasisRow0Id = Shader.PropertyToID("_OrthoWarp_ObjectBasisRow0");
+        private static readonly int ObjectBasisRow1Id = Shader.PropertyToID("_OrthoWarp_ObjectBasisRow1");
+        private static readonly int ObjectBasisRow2Id = Shader.PropertyToID("_OrthoWarp_ObjectBasisRow2");
+
+        private static readonly List<MeshRenderer> Candidates = new();
+        private static Texture2D s_Readback;
+
+        internal static GameObject TryPick(
+            SceneView sceneView,
+            OmniViewState state,
+            Vector2 guiPosition)
+        {
+            if (sceneView?.camera == null || state == null || !state.OrthoLogGridEnabled ||
+                !sceneView.camera.orthographic || !IsFinite(guiPosition))
+            {
+                return null;
+            }
+
+            try
+            {
+                CollectCandidates(Candidates);
+                if (Candidates.Count == 0)
+                {
+                    return null;
+                }
+
+                Material material = OrthoPreviewShaderProvider.GetOrCreateMaterial();
+                if (material == null ||
+                    !OrthoWarpCameraSelection.TryResolveLogicalWarpOrigin(
+                        sceneView, state, out LogicalPosition3 logicalWarpOrigin))
+                {
+                    return null;
+                }
+
+                Camera camera = sceneView.camera;
+                OrthographicViewSettings settings =
+                    OrthoWarpCameraSelection.ResolveSceneViewSettings(camera, state);
+                if (!settings.TryGetRenderExtents(out Vector3 extents))
+                {
+                    return null;
+                }
+
+                RenderTexture target = RenderTexture.GetTemporary(
+                    PickSizePixels, PickSizePixels, 24, RenderTextureFormat.RFloat);
+                CommandBuffer command = CommandBufferPool.Get("Omni Ortho Log Pick");
+                RenderTexture previous = RenderTexture.active;
+                try
+                {
+                    command.SetRenderTarget(target);
+                    command.ClearRenderTarget(true, true, Color.black);
+
+                    Matrix4x4 pickProjection = BuildPickProjection(camera, guiPosition);
+                    command.SetViewProjectionMatrices(
+                        camera.worldToCameraMatrix,
+                        pickProjection * camera.projectionMatrix);
+
+                    Vector3 physicalWarpOrigin =
+                        OrthoWarpCameraSelection.ResolveWarpOrigin(camera, state);
+                    MaterialPropertyBlock common = new MaterialPropertyBlock();
+                    common.SetVector(CamPosId, physicalWarpOrigin);
+                    common.SetVector(CamRightId, camera.transform.right);
+                    common.SetVector(CamUpId, camera.transform.up);
+                    common.SetVector(CamForwardId, camera.transform.forward);
+                    common.SetFloat(HwId, extents.x);
+                    common.SetFloat(HhId, extents.y);
+                    common.SetFloat(DzId, extents.z);
+                    common.SetFloat(SmaxXId, settings.SmaxCurveX);
+                    common.SetFloat(SmaxYId, settings.SmaxCurveY);
+                    common.SetFloat(SmaxZId, settings.SmaxCurveZ);
+                    LogicalScalar near = OmniEditorSettings.instance.RadialLogicalNearClip;
+                    common.SetFloat(
+                        LogicalNearId,
+                        near.TryToFloat(out float nearFloat) ? nearFloat : 0f);
+                    common.SetTexture(MainTextureId, Texture2D.whiteTexture);
+
+                    int count = Candidates.Count;
+                    for (int i = 0; i < count; i++)
+                    {
+                        MeshRenderer renderer = Candidates[i];
+                        if (renderer == null ||
+                            !renderer.TryGetComponent(out MeshFilter filter) ||
+                            filter.sharedMesh == null ||
+                            !LogicalRenderPose.TryResolve(
+                                renderer.transform, out LogicalRenderPose pose) ||
+                            !RadialTransform.TryCreate(
+                                logicalWarpOrigin, pose, out RadialTransform radialTransform))
+                        {
+                            continue;
+                        }
+
+                        var block = new MaterialPropertyBlock();
+                        CopyCommonProperties(common, block);
+                        float encoded = (i + 1f) / (count + 1f);
+                        block.SetColor(ColorId, new Color(encoded, 0f, 0f, 1f));
+                        WriteLogicalPose(block, radialTransform);
+                        command.DrawMesh(
+                            filter.sharedMesh,
+                            Matrix4x4.identity,
+                            material,
+                            0,
+                            0,
+                            block);
+                    }
+
+                    command.SetViewProjectionMatrices(
+                        camera.worldToCameraMatrix,
+                        camera.projectionMatrix);
+                    Graphics.ExecuteCommandBuffer(command);
+
+                    EnsureReadbackTexture();
+                    RenderTexture.active = target;
+                    s_Readback.ReadPixels(
+                        new Rect(0f, 0f, PickSizePixels, PickSizePixels),
+                        0,
+                        0,
+                        false);
+                    s_Readback.Apply(false, false);
+                    float encodedResult = s_Readback.GetPixel(
+                        PickSizePixels / 2,
+                        PickSizePixels / 2).r;
+                    int index = Mathf.RoundToInt(encodedResult * (count + 1f)) - 1;
+                    return index >= 0 && index < count && Candidates[index] != null
+                        ? Candidates[index].gameObject
+                        : null;
+                }
+                finally
+                {
+                    RenderTexture.active = previous;
+                    CommandBufferPool.Release(command);
+                    RenderTexture.ReleaseTemporary(target);
+                }
+            }
+            catch
+            {
+                // Pickの失敗はナビゲーションを壊してはいけない。呼び出し側のLogical Pivotへ戻す。
+                return null;
+            }
+        }
+
+        private static void CollectCandidates(List<MeshRenderer> output)
+        {
+            output.Clear();
+            MeshRenderer[] all =
+                Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude);
+            for (int i = 0; i < all.Length; i++)
+            {
+                MeshRenderer renderer = all[i];
+                if (renderer == null || !renderer.enabled ||
+                    !renderer.gameObject.activeInHierarchy ||
+                    RadialGlobalRenderSystem.IsWarpExcluded(renderer) ||
+                    !renderer.TryGetComponent(out MeshFilter filter) ||
+                    filter.sharedMesh == null)
+                {
+                    continue;
+                }
+
+                output.Add(renderer);
+            }
+        }
+
+        private static Matrix4x4 BuildPickProjection(Camera camera, Vector2 guiPosition)
+        {
+            float width = Mathf.Max(1f, camera.pixelWidth);
+            float height = Mathf.Max(1f, camera.pixelHeight);
+            float normalizedX = (guiPosition.x / width) * 2f - 1f;
+            float normalizedY = 1f - (guiPosition.y / height) * 2f;
+            float scaleX = width / PickSizePixels;
+            float scaleY = height / PickSizePixels;
+
+            Matrix4x4 result = Matrix4x4.identity;
+            result.m00 = scaleX;
+            result.m03 = -normalizedX * scaleX;
+            result.m11 = scaleY;
+            result.m13 = -normalizedY * scaleY;
+            return result;
+        }
+
+        private static void EnsureReadbackTexture()
+        {
+            if (s_Readback != null)
+            {
+                return;
+            }
+
+            s_Readback = new Texture2D(
+                PickSizePixels,
+                PickSizePixels,
+                TextureFormat.RFloat,
+                false,
+                true)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+        }
+
+        private static void WriteLogicalPose(
+            MaterialPropertyBlock block,
+            in RadialTransform radialTransform)
+        {
+            Vector3 relative = radialTransform.RelativePositionMantissa;
+            block.SetVector(
+                ObjectRelativeId,
+                new Vector4(relative.x, relative.y, relative.z, 0f));
+            block.SetVector(
+                ObjectExponentsId,
+                new Vector4(
+                    radialTransform.RelativePositionExponent,
+                    radialTransform.BasisExponent,
+                    0f,
+                    0f));
+            block.SetVector(ObjectBasisRow0Id, radialTransform.BasisRow0);
+            block.SetVector(ObjectBasisRow1Id, radialTransform.BasisRow1);
+            block.SetVector(ObjectBasisRow2Id, radialTransform.BasisRow2);
+        }
+
+        private static void CopyCommonProperties(
+            MaterialPropertyBlock source,
+            MaterialPropertyBlock destination)
+        {
+            destination.SetVector(CamPosId, source.GetVector(CamPosId));
+            destination.SetVector(CamRightId, source.GetVector(CamRightId));
+            destination.SetVector(CamUpId, source.GetVector(CamUpId));
+            destination.SetVector(CamForwardId, source.GetVector(CamForwardId));
+            destination.SetFloat(HwId, source.GetFloat(HwId));
+            destination.SetFloat(HhId, source.GetFloat(HhId));
+            destination.SetFloat(DzId, source.GetFloat(DzId));
+            destination.SetFloat(SmaxXId, source.GetFloat(SmaxXId));
+            destination.SetFloat(SmaxYId, source.GetFloat(SmaxYId));
+            destination.SetFloat(SmaxZId, source.GetFloat(SmaxZId));
+            destination.SetFloat(LogicalNearId, source.GetFloat(LogicalNearId));
+            destination.SetTexture(MainTextureId, Texture2D.whiteTexture);
+        }
+
+        private static bool IsFinite(Vector2 value) =>
+            float.IsFinite(value.x) && float.IsFinite(value.y);
+    }
+}

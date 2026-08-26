@@ -67,17 +67,33 @@ namespace Omni.Editor.Overlay
             base.OnCreated();
             collapsed = false;
             displayedChanged += OnDisplayedChanged;
+            if (containerWindow is SceneView sceneView)
+            {
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
+                    sceneView, displayed);
+            }
         }
 
         /// <inheritdoc />
         public override void OnWillBeDestroyed()
         {
+            if (containerWindow is SceneView sceneView)
+            {
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, false);
+            }
+
             displayedChanged -= OnDisplayedChanged;
             base.OnWillBeDestroyed();
         }
 
         private void OnDisplayedChanged(bool isDisplayed)
         {
+            if (containerWindow is SceneView sceneView)
+            {
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
+                    sceneView, isDisplayed);
+            }
+
             if (isDisplayed)
             {
                 collapsed = false;
@@ -92,6 +108,9 @@ namespace Omni.Editor.Overlay
                 return new SelectableLabel(OmniL10n.Tr("Omni Navigator: Scene View is unavailable."));
             }
 
+            // OnCreatedより先にPanel生成が走るUnityバージョンでも、可視状態を必ず同期する。
+            OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
+                sceneView, displayed);
             return CreateContent(sceneView, () => sceneView.Repaint());
         }
 
@@ -465,9 +484,20 @@ namespace Omni.Editor.Overlay
         /// </summary>
         private static string BuildNavigationStatus(SceneView sceneView)
         {
-            if (sceneView == null || sceneView.camera == null || sceneView.camera.orthographic)
+            if (sceneView == null || sceneView.camera == null)
             {
                 return string.Empty;
+            }
+
+            if (OmniSceneNavigationGestureRouter.TryGetDiagnostics(
+                    sceneView, out string diagnostic))
+            {
+                return diagnostic;
+            }
+
+            if (sceneView.camera.orthographic)
+            {
+                return OmniL10n.Tr("Omni Navigator: orthographic ready");
             }
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);

@@ -1,5 +1,7 @@
 using System;
+using Omni;
 using Omni.Core;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Omni.Editor.SceneViewNavigation
@@ -17,6 +19,22 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>倍率が壊れているときに使う既定の1段階比です。</summary>
         internal const float DefaultSpeedStepRatio = 2f;
 
+
+        /// <summary>ドラッグDollyで接近・後退の1段階に対応するGUIピクセル数です。</summary>
+        /// <remarks>
+        /// 80px の右/下ドラッグは、ホイール1段とまったく同じ距離比になります。
+        /// この値は操作契約であり、設定項目にはしません。
+        /// </remarks>
+        internal const float DollyPixelsPerStep = 80f;
+
+        /// <summary>カーソル下アンカーを調べる9点サンプルの半径（GUIピクセル）です。</summary>
+        internal const float PointerPickRadiusPixels = 6f;
+
+        /// <summary>ホイールアンカーを同一バーストとして保持する最大間隔（秒）です。</summary>
+        internal const double WheelBurstMaximumIntervalSeconds = 0.25d;
+
+        /// <summary>ホイールアンカーを保持できる最大マウス移動量（GUIピクセル）です。</summary>
+        internal const float WheelBurstMaximumPointerDriftPixels = 6f;
         /// <summary>ホイールの段数から、float境界で使う無次元の速度倍率を求めます。</summary>
         internal static float ResolveSpeedMultiplier(int step, float stepRatio)
         {
@@ -41,6 +59,217 @@ namespace Omni.Editor.SceneViewNavigation
             float multiplier = ResolveSpeedMultiplier(candidate, stepRatio);
             return float.IsFinite(multiplier) && multiplier > 0f ? candidate : step;
         }
+
+        /// <summary>
+        /// ドラッグの主軸から、接近カーブへ渡す連続段数を求めます。
+        /// </summary>
+        /// <remarks>
+        /// GUI座標の下方向は正なので、右または下へのドラッグは正（接近）、左または上は負（後退）です。
+        /// 同じ対角ドラッグに対して二軸を加算しないため、斜め方向だけ不自然に速くなりません。
+        /// </remarks>
+        internal static bool TryResolveDominantDollySteps(Vector2 dragDelta, out double steps)
+        {
+            steps = 0d;
+            if (!IsFinite(dragDelta))
+            {
+                return false;
+            }
+
+            float dominant = Mathf.Abs(dragDelta.x) >= Mathf.Abs(dragDelta.y)
+                ? dragDelta.x
+                : dragDelta.y;
+            if (!float.IsFinite(dominant) || !(DollyPixelsPerStep > 0f))
+            {
+                return false;
+            }
+
+            steps = dominant / DollyPixelsPerStep;
+            return double.IsFinite(steps);
+        }
+
+        /// <summary>
+        /// MMB Panの開始Eyeと開始点からの総差分から、今回の絶対的な論理Eyeを求めます。
+        /// </summary>
+        /// <remarks>
+        /// 同じドラッグ中のMouseDragは累積値ではなく開始点からの総移動量を渡します。
+        /// この境界で開始Eyeを明示することで、イベントが何回に分割されても終点が変わりません。
+        /// </remarks>
+        internal static bool TryResolveAbsolutePanDestination(
+            in LogicalPosition3 startEye,
+            in LogicalVector3 totalLogicalDelta,
+            out LogicalPosition3 destinationEye)
+        {
+            return LogicalPosition3.TryAdd(startEye, totalLogicalDelta, out destinationEye);
+        }
+
+        /// <summary>
+        /// ドラッグ開始時に固定したカメラ基底で、GUI位置からPan用のワールドレイを作ります。
+        /// </summary>
+        /// <remarks>
+        /// Pan中にライブの<see cref="Camera"/>からレイを取り直すと、前フレームで移動した
+        /// カメラが次のドラッグ量へ混ざります。開始時の投影だけでレイを解くことで、
+        /// MouseDragの分割回数によらない絶対的な移動量を得ます。
+        /// </remarks>
+        internal static bool TryCreatePanRay(
+            Vector2 guiPosition,
+            float viewportWidth,
+            float viewportHeight,
+            Vector3 cameraPosition,
+            Vector3 cameraRight,
+            Vector3 cameraUp,
+            Vector3 cameraForward,
+            bool orthographic,
+            float orthographicSize,
+            float aspect,
+            float fieldOfView,
+            out Ray ray)
+        {
+            ray = default;
+            if (!IsFinite(guiPosition) ||
+                !float.IsFinite(viewportWidth) || !float.IsFinite(viewportHeight) ||
+                !(viewportWidth > 0f) || !(viewportHeight > 0f) ||
+                !IsFinite(cameraPosition) || !IsFinite(cameraRight) ||
+                !IsFinite(cameraUp) || !IsFinite(cameraForward) ||
+                !float.IsFinite(aspect) || !(aspect > 0f))
+            {
+                return false;
+            }
+
+            Vector3 right = cameraRight.normalized;
+            Vector3 up = cameraUp.normalized;
+            Vector3 forward = cameraForward.normalized;
+            if (!IsFinite(right) || !IsFinite(up) || !IsFinite(forward) ||
+                right.sqrMagnitude <= Mathf.Epsilon ||
+                up.sqrMagnitude <= Mathf.Epsilon ||
+                forward.sqrMagnitude <= Mathf.Epsilon)
+            {
+                return false;
+            }
+
+            float normalizedX = ((guiPosition.x / viewportWidth) - 0.5f) * 2f;
+            float normalizedY = (0.5f - (guiPosition.y / viewportHeight)) * 2f;
+            if (!float.IsFinite(normalizedX) || !float.IsFinite(normalizedY))
+            {
+                return false;
+            }
+
+            if (orthographic)
+            {
+                if (!float.IsFinite(orthographicSize) || !(orthographicSize > 0f))
+                {
+                    return false;
+                }
+
+                Vector3 origin = cameraPosition +
+                    (right * (normalizedX * orthographicSize * aspect)) +
+                    (up * (normalizedY * orthographicSize));
+                if (!IsFinite(origin))
+                {
+                    return false;
+                }
+
+                ray = new Ray(origin, forward);
+                return true;
+            }
+
+            if (!float.IsFinite(fieldOfView) || !(fieldOfView > 0f) || !(fieldOfView < 180f))
+            {
+                return false;
+            }
+
+            float tangent = Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad);
+            Vector3 direction = (
+                (right * (normalizedX * tangent * aspect)) +
+                (up * (normalizedY * tangent)) +
+                forward).normalized;
+            if (!float.IsFinite(tangent) || !IsFinite(direction) ||
+                direction.sqrMagnitude <= Mathf.Epsilon)
+            {
+                return false;
+            }
+
+            ray = new Ray(cameraPosition, direction);
+            return true;
+        }
+
+        /// <summary>
+        /// Radial写像後の総差分を、開始時の相対Logical位置から正確に逆写像します。
+        /// </summary>
+        /// <remarks>
+        /// 局所倍率による一次近似では、長いドラッグで誤差が累積します。ここでは
+        /// <see cref="RadialSettings.TryMap"/>した開始位置へ総差分を一度だけ加え、
+        /// <see cref="RadialSettings.TryUnmap"/>で戻します。写像の可逆範囲を超える場合は
+        /// 開始点との線分上で二分探索し、最後に有効だった位置へクランプします。
+        /// </remarks>
+        internal static bool TryResolveRadialPanRelative(
+            in RadialSettings curve,
+            in LogicalVector3 startRelative,
+            Vector3 mappedTotalDelta,
+            out LogicalVector3 resolvedRelative)
+        {
+            resolvedRelative = startRelative;
+            if (!IsFinite(mappedTotalDelta))
+            {
+                return false;
+            }
+
+            if (mappedTotalDelta == Vector3.zero)
+            {
+                return true;
+            }
+
+            if (!curve.TryMap(startRelative, out float3 startMapped))
+            {
+                return false;
+            }
+
+            float3 delta = new float3(
+                mappedTotalDelta.x,
+                mappedTotalDelta.y,
+                mappedTotalDelta.z);
+            float3 desiredMapped = startMapped + delta;
+            if (curve.TryUnmap(desiredMapped, out resolvedRelative))
+            {
+                return true;
+            }
+
+            // 有界な描画空間の端を越えた場合でも、前回の有効姿勢へ飛び戻らず、
+            // 開始点から到達できる最後の位置で止めます。24回ならGUI上は1px未満です。
+            float lower = 0f;
+            float upper = 1f;
+            LogicalVector3 best = startRelative;
+            for (int i = 0; i < 24; i++)
+            {
+                float middle = (lower + upper) * 0.5f;
+                float3 candidate = startMapped + (delta * middle);
+                if (curve.TryUnmap(candidate, out LogicalVector3 unmapped))
+                {
+                    lower = middle;
+                    best = unmapped;
+                }
+                else
+                {
+                    upper = middle;
+                }
+            }
+
+            resolvedRelative = best;
+            return true;
+        }
+
+        /// <summary>2つのホイール入力が同じアンカーバーストに属するかを判定します。</summary>
+        internal static bool IsSameWheelBurst(
+            double elapsedSeconds,
+            Vector2 previousMousePosition,
+            Vector2 currentMousePosition)
+        {
+            return double.IsFinite(elapsedSeconds) && elapsedSeconds >= 0d &&
+                elapsedSeconds <= WheelBurstMaximumIntervalSeconds &&
+                IsFinite(previousMousePosition) && IsFinite(currentMousePosition) &&
+                Vector2.Distance(previousMousePosition, currentMousePosition) <=
+                    WheelBurstMaximumPointerDriftPixels;
+        }
+
         /// <summary>
         /// ホイールの蓄積値から、1回のイベントで進める段数（符号が向き）と、
         /// 消費後の残り蓄積値を求めます。
@@ -213,6 +442,53 @@ namespace Omni.Editor.SceneViewNavigation
             newDistance = candidate > minimum ? candidate : minimum;
             return true;
         }
+
+        /// <summary>
+        /// ホイールと同じ接近カーブを、連続的な段数で解きます。
+        /// </summary>
+        /// <remarks>
+        /// 整数段では従来実装と同一の固定小数点演算を使います。小数段は隣接する2つの
+        /// 整数結果を<see cref="LogicalScalar.TryLerpLog2"/>で幾何補間するため、80pxのDollyと
+        /// ホイール1段が完全一致し、40pxでも自然に中間距離になります。
+        /// </remarks>
+        internal static bool TryResolveApproachDistance(
+            in LogicalScalar currentDistance,
+            double steps,
+            float ratio,
+            in LogicalScalar minimum,
+            out LogicalScalar newDistance)
+        {
+            newDistance = LogicalScalar.Zero;
+            if (!double.IsFinite(steps) ||
+                steps < int.MinValue || steps > int.MaxValue ||
+                !float.IsFinite(ratio) || ratio <= 0f || ratio == 1f ||
+                !(minimum > LogicalScalar.Zero))
+            {
+                return false;
+            }
+
+            double lowerAsDouble = Math.Floor(steps);
+            int lower = (int)lowerAsDouble;
+            double fraction = steps - lowerAsDouble;
+            if (fraction <= 0d)
+            {
+                return TryResolveApproachDistance(
+                    currentDistance, lower, ratio, minimum, out newDistance);
+            }
+
+            if (lower == int.MaxValue ||
+                !TryResolveApproachDistance(
+                    currentDistance, lower, ratio, minimum, out LogicalScalar from) ||
+                !TryResolveApproachDistance(
+                    currentDistance, lower + 1, ratio, minimum, out LogicalScalar to) ||
+                !LogicalScalar.TryFromFloat((float)fraction, out LogicalScalar t))
+            {
+                return false;
+            }
+
+            return LogicalScalar.TryLerpLog2(from, to, t, out newDistance);
+        }
+
         /// <summary>
         /// 望んだ合計距離が<c>cameraDistance</c>の安全上限を超える場合、超過分をLogicalで分離します。
         /// </summary>
