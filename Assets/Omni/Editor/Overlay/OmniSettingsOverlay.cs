@@ -5,7 +5,6 @@ using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Omni.Localization;
-using Omni;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -18,18 +17,14 @@ namespace Omni.Editor.Overlay
     /// <para>
     /// 常時表示の「Omni Navigator」（座標・角度・Nav状態など操作系）、読み取り専用の
     /// 「Omni Debug」（診断系）とは役割を分け、こちらは対話的なコントロールだけを持ちます。
-    /// 描画経路・実座標圏（物体）・カリング全オフは以前「Omni Debug」にありましたが、
-    /// 診断と設定が混在していたため、対話的コントロールだけをこちらへ移しました。
+    /// 描画経路・実座標圏（物体）は以前「Omni Debug」にありましたが、
+    /// カリング診断はDebugへ戻し、通常設定だけをこちらへ残します。
     /// </para>
     /// </summary>
     public sealed class OmniSettingsOverlay : UnityEditor.Overlays.Overlay
     {
         private const string ModeKey = "Omni.Debug.ProxyMode";
         private const string LimitKey = "Omni.Debug.ProxyLimit";
-        private const string DisableCullingKey = "Omni.Debug.DisableCulling";
-
-        /// <summary>全表示トグルのUI要素名です。テストから引くために公開しています。</summary>
-        internal const string DisableCullingToggleName = "omni-settings-disable-culling";
 
         internal const string RenderPathFieldName = "omni-settings-render-path";
         internal const string PhysicalSafetyLimitFieldName = "omni-settings-physical-safety-limit";
@@ -41,9 +36,6 @@ namespace Omni.Editor.Overlay
         internal const string GridXAxisColorFieldName = "omni-settings-grid-x-axis-color";
         internal const string GridYAxisColorFieldName = "omni-settings-grid-y-axis-color";
         internal const string GridZAxisColorFieldName = "omni-settings-grid-z-axis-color";
-        internal const string GridXAxisStrengthFieldName = "omni-settings-grid-x-axis-strength";
-        internal const string GridYAxisStrengthFieldName = "omni-settings-grid-y-axis-strength";
-        internal const string GridZAxisStrengthFieldName = "omni-settings-grid-z-axis-strength";
         internal const string GridShowPlaneXZToggleName = "omni-settings-grid-show-plane-xz";
         internal const string GridShowPlaneXYToggleName = "omni-settings-grid-show-plane-xy";
         internal const string GridShowPlaneYZToggleName = "omni-settings-grid-show-plane-yz";
@@ -81,7 +73,6 @@ namespace Omni.Editor.Overlay
                 ModeKey, (int)LogicalPhysicalSafetyMode.Auto);
             LogicalPhysicalSafety.Limit = SessionState.GetFloat(
                 LimitKey, LogicalPhysicalSafety.DefaultLimit);
-            OmniCullingDebug.DisableCulling = SessionState.GetBool(DisableCullingKey, false);
         }
 
         /// <inheritdoc />
@@ -143,9 +134,9 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// 描画経路（Auto/常にプロキシ）・実座標圏（物体）・カリング全オフの3つです。
+        /// 描画経路（Auto/常にプロキシ）と実座標圏（物体）の設定です。
         /// 以前はOmni Debugにあった対話的コントロールで、値は共通の実行時状態
-        /// （<see cref="LogicalPhysicalSafety"/>・<see cref="OmniCullingDebug"/>）を
+        /// （<see cref="LogicalPhysicalSafety"/>）を
         /// そのまま読み書きするため、Scene View単位の<see cref="OmniViewState"/>は使いません。
         /// </summary>
         private static Action BuildRenderPathSection(VisualElement root)
@@ -171,34 +162,14 @@ namespace Omni.Editor.Overlay
             {
                 limitField.SetLogicalValueWithoutNotify(initialLimit);
             }
-            var disableCullingToggle = new Toggle(OmniL10n.Tr("Disable All Culling"))
-            {
-                name = DisableCullingToggleName,
-                value = OmniCullingDebug.DisableCulling,
-                tooltip = OmniL10n.Tr(
-                    "When ON, forces all Omni-originated culling and hiding to fail open, showing " +
-                    "everything.\n" +
-                    "This covers shell culling, cullingMatrix, Editor bounds, and compatibility " +
-                    "hiding.\n" +
-                    "The bounded-render proxy is kept (it is a drawing mechanism, not a hiding " +
-                    "mechanism).\n" +
-                    "This is session-only. It always resets to OFF when the Editor restarts."),
-            };
-            var disableCullingWarning = new SelectableLabel(
-                OmniL10n.Tr("Culling disabled — not the normal appearance"));
-            disableCullingWarning.style.color = new Color(1.0f, 0.55f, 0.2f);
-            disableCullingWarning.style.whiteSpace = WhiteSpace.Normal;
 
             root.Add(modeField);
             root.Add(limitField);
-            root.Add(disableCullingToggle);
-            root.Add(disableCullingWarning);
 
             void ApplySettings()
             {
                 SessionState.SetInt(ModeKey, (int)LogicalPhysicalSafety.Mode);
                 SessionState.SetFloat(LimitKey, LogicalPhysicalSafety.Limit);
-                SessionState.SetBool(DisableCullingKey, OmniCullingDebug.DisableCulling);
                 RadialGlobalRenderSystem.MarkDirty();
                 SceneView.RepaintAll();
             }
@@ -216,11 +187,6 @@ namespace Omni.Editor.Overlay
                 }
                 ApplySettings();
             };
-            disableCullingToggle.RegisterValueChangedCallback(change =>
-            {
-                OmniCullingDebug.DisableCulling = change.newValue;
-                ApplySettings();
-            });
 
             void Refresh()
             {
@@ -229,10 +195,7 @@ namespace Omni.Editor.Overlay
                 {
                     limitField.SetLogicalValueWithoutNotify(logicalLimit);
                 }
-                disableCullingToggle.SetValueWithoutNotify(OmniCullingDebug.DisableCulling);
-                disableCullingWarning.style.display = OmniCullingDebug.DisableCulling
-                    ? DisplayStyle.Flex
-                    : DisplayStyle.None;
+
             }
 
             return Refresh;
@@ -348,10 +311,17 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// 平面の表示・色・強さを含む、標準・対数Scene Viewで共有するグリッド設定11個です。
+        /// 平面の表示・色を含む、標準・対数Scene Viewで共有するグリッド設定8個です。
         /// 以前はOmni Navigatorにありましたが、平行投影でも<c>DrawFixedGrid</c>は走るのに
         /// 操作UIが無いという非対称があったため、独立Overlayへ移して解消しています。
         /// </summary>
+        /// <remarks>
+        /// 平面ごとに「軸文字ラベル＋表示トグル＋色」を1行にまとめています。以前は不透明度専用の
+        /// Sliderを別行で持っていましたが、隣のColorField自身が既定でアルファスライダー付きの
+        /// ため、見えているのに実際には無視される紛らわしい二重コントロールになっていました
+        /// （<see cref="OmniViewState.GridXAxisColor"/>のdoc参照）。ColorFieldのアルファを
+        /// 唯一の不透明度の正本にすることで解消しています。
+        /// </remarks>
         private static Action BuildGridSection(
             VisualElement root, OmniSceneOverlayController controller, OmniViewState state)
         {
@@ -379,94 +349,67 @@ namespace Omni.Editor.Overlay
                     "From here it is thinned out by powers of 10 (10/100/1000x...) according to the " +
                     "apparent on-screen spacing.")
             };
-            var gridShowPlaneYZToggle = new Toggle(OmniL10n.Tr("Show YZ Plane"))
+            var gridShowPlaneYZToggle = new Toggle
             {
                 name = GridShowPlaneYZToggleName,
                 value = state.GridShowPlaneYZ,
                 tooltip = OmniL10n.Tr(
                     "The grid for the plane where X is constant (normal is the X axis). Drawn in the X-axis color.")
             };
-            var gridShowPlaneXZToggle = new Toggle(OmniL10n.Tr("Show XZ Plane"))
+            var gridShowPlaneXZToggle = new Toggle
             {
                 name = GridShowPlaneXZToggleName,
                 value = state.GridShowPlaneXZ,
                 tooltip = OmniL10n.Tr(
                     "The grid for the plane where Y is constant (normal is the Y axis). Drawn in the Y-axis color.")
             };
-            var gridShowPlaneXYToggle = new Toggle(OmniL10n.Tr("Show XY Plane"))
+            var gridShowPlaneXYToggle = new Toggle
             {
                 name = GridShowPlaneXYToggleName,
                 value = state.GridShowPlaneXY,
                 tooltip = OmniL10n.Tr(
                     "The grid for the plane where Z is constant (normal is the Z axis). Drawn in the Z-axis color.")
             };
-            var gridXAxisColorField = new ColorField(OmniL10n.Tr("YZ Plane Color"))
+            var gridXAxisColorField = new ColorField
             {
                 name = GridXAxisColorFieldName,
                 value = state.GridXAxisColor,
                 showEyeDropper = true,
                 tooltip = OmniL10n.Tr(
-                    "The grid color for the YZ plane. Its normal is the X axis, so it uses the X-axis color.")
+                    "The grid color and opacity for the YZ plane (alpha = opacity). Its normal is " +
+                    "the X axis, so it uses the X-axis color.")
             };
-            var gridYAxisColorField = new ColorField(OmniL10n.Tr("XZ Plane Color"))
+            var gridYAxisColorField = new ColorField
             {
                 name = GridYAxisColorFieldName,
                 value = state.GridYAxisColor,
                 showEyeDropper = true,
                 tooltip = OmniL10n.Tr(
-                    "The grid color for the XZ plane. Its normal is the Y axis, so it uses the Y-axis color.")
+                    "The grid color and opacity for the XZ plane (alpha = opacity). Its normal is " +
+                    "the Y axis, so it uses the Y-axis color.")
             };
-            var gridZAxisColorField = new ColorField(OmniL10n.Tr("XY Plane Color"))
+            var gridZAxisColorField = new ColorField
             {
                 name = GridZAxisColorFieldName,
                 value = state.GridZAxisColor,
                 showEyeDropper = true,
                 tooltip = OmniL10n.Tr(
-                    "The grid color for the XY plane. Its normal is the Z axis, so it uses the Z-axis color.")
-            };
-            var gridXAxisStrengthField = new Slider(OmniL10n.Tr("YZ Plane Strength"), 0.0f, 1.0f)
-            {
-                name = GridXAxisStrengthFieldName,
-                value = state.GridXAxisStrength,
-                showInputField = true,
-                tooltip = OmniL10n.Tr(
-                    "The opacity of the YZ plane's major lines. Minor lines are this multiplied by the minor-line ratio.")
-            };
-            var gridYAxisStrengthField = new Slider(OmniL10n.Tr("XZ Plane Strength"), 0.0f, 1.0f)
-            {
-                name = GridYAxisStrengthFieldName,
-                value = state.GridYAxisStrength,
-                showInputField = true,
-                tooltip = OmniL10n.Tr(
-                    "The opacity of the XZ plane's major lines. Minor lines are this multiplied by the minor-line ratio.")
-            };
-            var gridZAxisStrengthField = new Slider(OmniL10n.Tr("XY Plane Strength"), 0.0f, 1.0f)
-            {
-                name = GridZAxisStrengthFieldName,
-                value = state.GridZAxisStrength,
-                showInputField = true,
-                tooltip = OmniL10n.Tr(
-                    "The opacity of the XY plane's major lines. Minor lines are this multiplied by the minor-line ratio.")
+                    "The grid color and opacity for the XY plane (alpha = opacity). Its normal is " +
+                    "the Z axis, so it uses the Z-axis color.")
             };
             var resetButton = new Button
             {
                 name = GridResetButtonName,
                 text = OmniL10n.Tr("Reset Grid to Defaults"),
-                tooltip = OmniL10n.Tr("Resets the plane visibility, colors, and strengths all to their defaults."),
+                tooltip = OmniL10n.Tr("Resets the plane visibility and colors to their defaults."),
             };
 
             root.Add(header);
             root.Add(gridFollowsCameraToggle);
             root.Add(gridScaleField);
-            root.Add(gridShowPlaneYZToggle);
-            root.Add(gridShowPlaneXZToggle);
-            root.Add(gridShowPlaneXYToggle);
-            root.Add(gridXAxisColorField);
-            root.Add(gridYAxisColorField);
-            root.Add(gridZAxisColorField);
-            root.Add(gridXAxisStrengthField);
-            root.Add(gridYAxisStrengthField);
-            root.Add(gridZAxisStrengthField);
+            root.Add(BuildGridAxisRow("X", gridShowPlaneYZToggle, gridXAxisColorField));
+            root.Add(BuildGridAxisRow("Y", gridShowPlaneXZToggle, gridYAxisColorField));
+            root.Add(BuildGridAxisRow("Z", gridShowPlaneXYToggle, gridZAxisColorField));
             root.Add(resetButton);
 
             bool isRefreshing = false;
@@ -487,9 +430,6 @@ namespace Omni.Editor.Overlay
                     gridXAxisColorField.SetValueWithoutNotify(state.GridXAxisColor);
                     gridYAxisColorField.SetValueWithoutNotify(state.GridYAxisColor);
                     gridZAxisColorField.SetValueWithoutNotify(state.GridZAxisColor);
-                    gridXAxisStrengthField.SetValueWithoutNotify(state.GridXAxisStrength);
-                    gridYAxisStrengthField.SetValueWithoutNotify(state.GridYAxisStrength);
-                    gridZAxisStrengthField.SetValueWithoutNotify(state.GridZAxisStrength);
                 }
                 finally
                 {
@@ -529,18 +469,6 @@ namespace Omni.Editor.Overlay
             {
                 if (!isRefreshing) { controller.SetGridZAxisColor(change.newValue); }
             });
-            gridXAxisStrengthField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing) { controller.SetGridXAxisStrength(change.newValue); }
-            });
-            gridYAxisStrengthField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing) { controller.SetGridYAxisStrength(change.newValue); }
-            });
-            gridZAxisStrengthField.RegisterValueChangedCallback(change =>
-            {
-                if (!isRefreshing) { controller.SetGridZAxisStrength(change.newValue); }
-            });
             resetButton.clicked += () =>
             {
                 controller.SetGridFollowsCamera(false);
@@ -550,13 +478,24 @@ namespace Omni.Editor.Overlay
                 controller.SetGridXAxisColor(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0));
                 controller.SetGridYAxisColor(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1));
                 controller.SetGridZAxisColor(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(2));
-                controller.SetGridXAxisStrength(OmniEditorSpatialBoundary.DefaultGridStrength);
-                controller.SetGridYAxisStrength(OmniEditorSpatialBoundary.DefaultGridStrength);
-                controller.SetGridZAxisStrength(OmniEditorSpatialBoundary.DefaultGridStrength);
                 Refresh();
             };
 
             return Refresh;
+        }
+
+        /// <summary>
+        /// グリッド平面1軸ぶんの「軸文字ラベル＋表示トグル＋色」を1行にまとめます。
+        /// </summary>
+        private static VisualElement BuildGridAxisRow(
+            string axisLabel, Toggle showToggle, ColorField colorField)
+        {
+            var row = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            row.Add(new SelectableLabel(axisLabel) { style = { minWidth = 16.0f } });
+            row.Add(showToggle);
+            colorField.style.flexGrow = 1.0f;
+            row.Add(colorField);
+            return row;
         }
 
         /// <summary>
@@ -573,7 +512,7 @@ namespace Omni.Editor.Overlay
             };
             var helpBox = new HelpBox(
                 OmniL10n.Tr(
-                    "Flight speed (RMB+WASD) follows the distance to the selected target. " +
+                    "Flight speed (RMB+WASD) follows the distance to the selected target.\n" +
                     "RMB+wheel scales it; the wheel alone approaches the target."),
                 HelpBoxMessageType.Info);
             helpBox.tooltip = OmniL10n.Tr(

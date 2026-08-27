@@ -317,6 +317,49 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void OverlayFormat_UsesThreeDigitScientificNotation()
+        {
+            Assert.That(OmniLengthFormat.FormatOverlay(Parse("1e30")), Is.EqualTo("1.00e30"));
+            Assert.That(OmniLengthFormat.FormatOverlay(Parse("-1.234e4")), Is.EqualTo("-1.23e4"));
+            Assert.That(OmniLengthFormat.FormatOverlay(LogicalScalar.Zero), Is.EqualTo("0"));
+            Assert.That(OmniLengthFormat.FormatOverlay(Parse("1e3"), "m/s"), Is.EqualTo("1.00e3"));
+        }
+
+        [Test]
+        public void OverlayExactFormat_RoundTripsLogicalScalarRaw()
+        {
+            LogicalScalar source=Parse("-8.35238719703811394189176176459848380871297490250328277181131e-49");
+            string text=OmniLengthFormat.FormatExactOverlay(source);
+            Assert.That(OmniLengthFormat.TryParseOverlay(text, true, true, out LogicalScalar parsed), Is.True);
+            Assert.That(parsed.Raw, Is.EqualTo(source.Raw));
+        }
+
+        [Test]
+        public void OverlayParser_AcceptsScientificSiAndSpeedSuffixes()
+        {
+            Assert.That(OmniLengthFormat.TryParseOverlay("1e9", false, false, out LogicalScalar science), Is.True);
+            Assert.That(OmniLengthFormat.TryParseOverlay("1G", false, false, out LogicalScalar prefix), Is.True);
+            Assert.That(OmniLengthFormat.TryParseOverlay("1Gm", false, false, out LogicalScalar prefixMetre), Is.True);
+            Assert.That(science, Is.EqualTo(Parse("1e9")));
+            Assert.That(prefix, Is.EqualTo(science));
+            Assert.That(prefixMetre, Is.EqualTo(science));
+            Assert.That(OmniLengthFormat.TryParseOverlay("1m", false, false, out LogicalScalar milli), Is.True);
+            Assert.That(milli, Is.EqualTo(Parse("1e-3")));
+            Assert.That(OmniLengthFormat.TryParseOverlay("1 m", false, false, out LogicalScalar metre), Is.True);
+            Assert.That(metre, Is.EqualTo(LogicalScalar.One));
+            Assert.That(OmniLengthFormat.TryParseOverlay("1Gm/s", false, false, out LogicalScalar speed), Is.True);
+            Assert.That(speed, Is.EqualTo(science));
+            Assert.That(OmniLengthFormat.TryParseOverlay("-2m", true, true, out LogicalScalar negative), Is.True);
+            Assert.That(negative, Is.EqualTo(Parse("-2e-3")));
+            Assert.That(OmniLengthFormat.TryParseOverlay("0", false, true, out LogicalScalar zero), Is.True);
+            Assert.That(zero, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(OmniLengthFormat.TryParseOverlay("1g", false, false, out _), Is.False);
+            Assert.That(OmniLengthFormat.TryParseOverlay("-1", false, false, out _), Is.False);
+            Assert.That(OmniLengthFormat.TryParseOverlay("\uff11\uff0e\uff15\u03bcm", false, false, out LogicalScalar micro), Is.True);
+            Assert.That(micro, Is.EqualTo(Parse("1.5e-6")));
+        }
+
         private static LogicalScalar Parse(string text)
         {
             Assert.That(LogicalScalar.TryParse(text,out LogicalScalar value),Is.True);

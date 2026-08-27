@@ -48,16 +48,18 @@ namespace Omni.Editor.SceneViewLogical
 
         /// <summary>環境設定の色が使えないときの既定色（Unity標準の選択オレンジと同じ色相）。</summary>
         private static readonly Color DefaultOutlineColor = new(1.0f, 0.4f, 0.0f, 1.0f);
+        private const int HighDensityVertexLimit = 20000;
+        private const int MaxVerticesPerObject = 20000;
+
 
         /// <summary>
         /// CPU頂点処理の予算。<c>LogicalLinearReferenceMeshRenderer</c> の同名定数と同じ値・
         /// 同じ意味です（1フレームで論理差分から描画頂点を生成する上限）。
         /// </summary>
-        private const int MaxVerticesPerObject = 20000;
-
         private const int MaxVerticesPerFrame = 150000;
 
         private static readonly HashSet<GameObject> VertexLimitWarned = new();
+
 
         private static readonly List<float3> Mapped = new();
         private static readonly List<bool> Valid = new();
@@ -180,6 +182,16 @@ namespace Omni.Editor.SceneViewLogical
                 return false;
             }
 
+            // 高密度MeshはHighDensitySelectionOutlineが簡略メッシュへ委譲します。
+            // 通常経路で元の数十万頂点を走査すると、輪郭が二重に描かれるだけでなく
+            // Scene ViewのRepaintを長時間占有して選択操作を阻害します。従来の頂点数超過
+            // 警告は出さず、委譲先が同じSceneView論理コンテキストで描画します。
+            if (filter.sharedMesh != null &&
+                filter.sharedMesh.vertexCount > HighDensityVertexLimit)
+            {
+                return true;
+            }
+
             // Omni.Editor は既定Assembly-CSharpを参照できないため、サンプル側の型へ
             // コンパイル時依存を作らず、既存マーカーの実型名だけを確認します。
             MonoBehaviour[] behaviours = filter.GetComponents<MonoBehaviour>();
@@ -214,20 +226,14 @@ namespace Omni.Editor.SceneViewLogical
                 return;
             }
 
-            GameObject target = filter.gameObject;
-
-            if (vertices.Length > MaxVerticesPerObject)
-            {
-                WarnOnceAboutVertexLimit(target, vertices.Length);
-                return;
-            }
-
             budget -= vertices.Length;
             Renderer renderer=filter.GetComponent<Renderer>();
             SceneViewLogicalRenderContext context=
                 SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
-            if(renderer==null||!RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
-                    renderer,sceneView.camera,in context,out LogicalRenderPose pose)||
+            if(renderer==null||
+                (!LogicalRenderPose.TryResolve(filter.transform,out LogicalRenderPose pose)&&
+                 !RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
+                     renderer,sceneView.camera,in context,out pose))||
                 !TryFillCameraRelativeVertices(
                     in pose,cameraPosition,curve,radial,vertices,Mapped,Valid))
             {

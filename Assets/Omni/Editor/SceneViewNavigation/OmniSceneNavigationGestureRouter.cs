@@ -82,6 +82,43 @@ namespace Omni.Editor.SceneViewNavigation
                 state.OverlayVisible;
         }
 
+        /// <summary>
+        /// Navigatorが論理正本を直接更新するジェスチャーを現在所有しているか返します。
+        /// </summary>
+        /// <remarks>
+        /// この間の<see cref="SceneViewLogicalViewportController.PivotWritePath"/>は、操作経路ではなく
+        /// Scene View物理proxyの表現方法です。安全域を跨いで切り替わっても、Routerは生の
+        /// Unity pivot差分を吸収せず論理正本を直接更新するため、旧I5の「経路不変」監視は適用しません。
+        /// </remarks>
+        internal static bool IsLogicalGestureActive(SceneView sceneView)
+        {
+            return sceneView != null &&
+                States.TryGetValue(sceneView, out RouterState state) &&
+                state.Gesture != null;
+        }
+
+        /// <summary>
+        /// 直近に完了したOrbitで実際に論理正本へ適用した差分Quaternionを返します。
+        /// </summary>
+        /// <remarks>
+        /// Scene Viewの表示Quaternionをfloatで再合成せず、同じ高精度差分の共役で
+        /// 正本を戻す必要がある診断・検証のための短命なView別状態です。次のOrbit開始時、
+        /// View破棄時、Domain Reload時には無効化されます。
+        /// </remarks>
+        internal static bool TryGetLastCompletedOrbitLogicalRotation(
+            SceneView sceneView, out LogicalQuaternion appliedRotation)
+        {
+            appliedRotation = LogicalQuaternion.Identity;
+            if (sceneView == null ||
+                !States.TryGetValue(sceneView, out RouterState state) ||
+                !state.HasLastCompletedOrbitLogicalRotation)
+            {
+                return false;
+            }
+
+            appliedRotation = state.LastCompletedOrbitLogicalRotation;
+            return true;
+        }
         /// <summary>Overlay表示用の直近ナビゲーション診断を返します。</summary>
         internal static bool TryGetDiagnostics(SceneView sceneView, out string diagnostic)
         {
@@ -231,6 +268,12 @@ namespace Omni.Editor.SceneViewNavigation
                     OmniL10n.Tr("Could not set up the projection plane at the start."),
                     OmniL10n.Tr("Bring the target into view and try again."));
                 return false;
+            }
+
+            if (kind == OmniNavigationGestureKind.Orbit)
+            {
+                state.HasLastCompletedOrbitLogicalRotation = false;
+                state.LastCompletedOrbitLogicalRotation = LogicalQuaternion.Identity;
             }
 
             state.Gesture = gesture;
@@ -545,11 +588,14 @@ namespace Omni.Editor.SceneViewNavigation
                     gesture.StartEye,
                     gesture.StartRotation,
                     gesture.StartPivotDistance,
-                    rotation))
+                    rotation,
+                    out LogicalQuaternion appliedLogicalRotation))
             {
                 return false;
             }
 
+            gesture.LastAppliedOrbitLogicalRotation = appliedLogicalRotation;
+            gesture.HasLastAppliedOrbitLogicalRotation = true;
             // 標準・対数Orthoは、投影後に必要な平面補正だけを行いアンカーを1px以内に戻す。
             if (sceneView.camera.orthographic &&
                 !TryCorrectOrthographicAnchor(sceneView, viewState, gesture.Anchor))
@@ -961,6 +1007,14 @@ namespace Omni.Editor.SceneViewNavigation
                 state.HasDeferredWheelAnchor = true;
             }
 
+            if (gesture != null &&
+                gesture.Kind == OmniNavigationGestureKind.Orbit &&
+                gesture.HasLastAppliedOrbitLogicalRotation)
+            {
+                state.LastCompletedOrbitLogicalRotation = gesture.LastAppliedOrbitLogicalRotation;
+                state.HasLastCompletedOrbitLogicalRotation = true;
+            }
+
             ReleaseHotControl(gesture);
             if (gesture != null)
             {
@@ -1202,6 +1256,8 @@ namespace Omni.Editor.SceneViewNavigation
             internal double LastWheelTime;
             internal bool HasDeferredWheelAnchor;
             internal OmniNavigationAnchor DeferredWheelAnchor;
+            internal bool HasLastCompletedOrbitLogicalRotation;
+            internal LogicalQuaternion LastCompletedOrbitLogicalRotation;
             internal string Diagnostic;
         }
 
@@ -1233,6 +1289,8 @@ namespace Omni.Editor.SceneViewNavigation
             internal LogicalPosition3 StartPanLogicalPoint;
             internal Vector2 TrackballCenter;
             internal Vector3 StartTrackballVector;
+            internal bool HasLastAppliedOrbitLogicalRotation;
+            internal LogicalQuaternion LastAppliedOrbitLogicalRotation;
         }
     }
 }

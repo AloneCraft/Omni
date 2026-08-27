@@ -49,6 +49,48 @@ namespace Omni.Editor.SceneViewLogical
             PinnedToOrigin,
         }
 
+        /// <summary>Unity標準FPS飛行で保持中の移動キーを表すビットです。</summary>
+        [Flags]
+        private enum NativeFlightKeyMask
+        {
+            None = 0,
+            Forward = 1 << 0,
+            Backward = 1 << 1,
+            Left = 1 << 2,
+            Right = 1 << 3,
+            Down = 1 << 4,
+            Up = 1 << 5,
+        }
+
+        /// <summary>次Layoutへ持ち越すUnity標準視点入力の発生源です。</summary>
+        [Flags]
+        private enum NativeViewportInputKind
+        {
+            None = 0,
+            Pointer = 1 << 0,
+            FlightKey = 1 << 1,
+            Verification = 1 << 2,
+        }
+
+        /// <summary>
+        /// ObserverWarped の圧縮proxy差分を正本へ吸収しなかった理由です。
+        /// </summary>
+        /// <remarks>
+        /// 圧縮空間のnative差分は局所逆ヤコビアンの適用域とfloat32の分解能の両方を満たす
+        /// 場合だけ意味を持ちます。拒否は入力を1:1で加算する代替ではなく、正本からproxyを
+        /// 再同期するfail-openです。従って理由を記録しないと「入力が無視された」のか
+        /// 「数値的に安全ではなかった」のかを診断できません。
+        /// </remarks>
+        internal enum ObserverWarpedDeltaRejectionReason
+        {
+            None,
+            InvalidInput,
+            RadialStepOutsideLocalRegion,
+            TangentialStepOutsideLocalRegion,
+            ProxyFloatResolutionInsufficient,
+            InverseJacobianUnavailable,
+        }
+
         private sealed class ViewportState
         {
             internal LogicalPosition3 LogicalPivot;
@@ -139,6 +181,63 @@ namespace Omni.Editor.SceneViewLogical
             internal bool PivotJustReset;
 
             /// <summary>
+            /// ObserverWarped の物理proxyを正本から書き直した後、入力を伴わない
+            /// <c>sceneView.pivot</c>の変化を基底同期として扱うかどうかです。
+            /// </summary>
+            /// <remarks>
+            /// Unityは遠方のfloat pivotをsetter直後のLayout/Repaintで量子化し直すことがあります。
+            /// その差分はユーザーの移動ではないため、深い対数域の逆ヤコビアンへ入れると論理正本が
+            /// 桁違いに発散します。実入力を観測したフレームだけこの状態を外し、通常の差分吸収を
+            /// 行います。入力なしの間は何回量子化されても基底だけを更新するため、単発のタイミングに
+            /// 依存せず、アイドル時に再描画や正本の書き換えを発生させません。
+            /// </remarks>
+            internal bool ObserverWarpedBasisSyncPending;
+
+            /// <summary>
+            /// 局所性またはfloat分解能を満たさず、ObserverWarpedのnative差分をfail-openした回数です。
+            /// </summary>
+            internal int ObserverWarpedRejectedDeltaCount;
+
+            /// <summary>直近のObserverWarped native差分を拒否した理由です。</summary>
+            internal ObserverWarpedDeltaRejectionReason LastObserverWarpedDeltaRejection;
+
+            /// <summary>
+            /// 直近のLayout以降に、Unity標準の視点操作を示す入力を受け取ったかどうかです。
+            /// </summary>
+            /// <remarks>
+            /// Scene Viewのpivot反映は入力イベントより後、次のLayoutで観測されるため、ここで
+            /// 入力の意味論だけを保持します。<see cref="AbsorbViewportDelta"/>が読んだら消費します。
+            /// </remarks>
+            internal bool NativeViewportInputPending;
+
+            /// <summary>
+            /// <see cref="NativeViewportInputPending"/>の発生源です。InputBridgeがUnity標準のFPS
+            /// 並進を抑止した<see cref="OmniFreeFlightDriver.FreeFlightFrameResult.ObserveNative"/>
+            /// ではFlightKeyだけを破棄し、MMB/Scroll等の実際に標準pivotを動かせる入力は保持します。
+            /// </summary>
+            internal NativeViewportInputKind NativeViewportInputKindsPending;
+            internal NativeViewportInputKind LastNativeViewportInputKind;
+
+            // Scene View callbackごとの単調revisionです。Observer proxyを書いた前の保留入力と、
+            // 同じGUIイベントで開始された実入力を区別するためだけに使います。
+            internal ulong SceneGuiEventRevision;
+            internal bool IsHandlingSceneGuiCallback;
+            internal ulong NativeViewportInputRevision;
+            internal ulong NativeViewportInputSceneGuiEventRevision;
+            internal ulong ObserverWarpedBasisInputRevision;
+            internal ulong ObserverWarpedBasisSceneGuiEventRevision;
+
+            /// <summary>
+            /// InputBridgeが利用不能なNativeFallbackでも継続する、実際に押下中のFPS移動キーです。
+            /// </summary>
+            /// <remarks>
+            /// <c>KeyDown</c>は最初のLayoutに一度しか届かないため、これを持たないと保持入力の
+            /// 2フレーム目以降をObserver proxyの無入力丸めとして捨ててしまいます。KeyUp、RMB離し、
+            /// またはFPSモード解除で必ず下ろします。
+            /// </remarks>
+            internal NativeFlightKeyMask NativeFlightKeysHeld;
+
+            /// <summary>
             /// 直近のGPU描画（<see cref="ResolveRenderContext"/>のGPU描画経路からの呼び出し）で
             /// 実際に使われた視点基準です。<see cref="GetLastRenderedContext"/>参照。
             /// </summary>
@@ -197,7 +296,12 @@ namespace Omni.Editor.SceneViewLogical
 
             LogicalPosition3 renderPivot=state.LogicalPivot;
             Vector3 pendingDelta=sceneView.pivot-state.LastUnityPivot;
-            if (pendingDelta!=Vector3.zero&&
+            // ObserverWarpedのpending差分は圧縮proxy上の値です。Layoutで安全性を検証して
+            // LogicalPivotへコミットするまで、これを1:1の論理メートルとしてGPUへ渡してはいけない。
+            // 拒否される50m級入力が一描画だけでも原点基準の50 logical mとして見えると、A→B→Aで
+            // 視点状態が混線したように見えるため、Observer経路は常に確定済み正本だけを描画する。
+            if (state.PivotWritePath != PivotWritePath.ObserverWarped &&
+                pendingDelta!=Vector3.zero &&
                 TryAddUnityDelta(renderPivot,pendingDelta,out LogicalPosition3 moved))
             {
                 renderPivot=moved;
@@ -468,6 +572,12 @@ namespace Omni.Editor.SceneViewLogical
             /// <summary>前フレームに観測した<c>sceneView.pivot</c>です。</summary>
             public readonly Vector3 LastUnityPivot;
 
+            /// <summary>
+            /// <see cref="LastUnityPivot"/>と同じ時点に記録した、ピボットから実カメラへの
+            /// 正準物理offsetです。
+            /// </summary>
+            public readonly Vector3 LastPhysicalCameraOffset;
+
             /// <summary><see cref="LastUnityPivot"/>を最後に書いた経路です。</summary>
             public readonly PivotWritePath PivotWritePath;
 
@@ -477,15 +587,60 @@ namespace Omni.Editor.SceneViewLogical
             /// <summary>ピン留めした直後の1フレームかどうかです（覗き見、消費しません）。</summary>
             public readonly bool PivotJustReset;
 
+            /// <summary>Observer proxyの無入力基底同期を保持中かどうかです。</summary>
+            public readonly bool ObserverWarpedBasisSyncPending;
+
+            /// <summary>次Layoutへ受け渡す入力があるかどうかです。</summary>
+            public readonly bool NativeViewportInputPending;
+
+            /// <summary>診断用の保留入力種別ビットです。</summary>
+            public readonly int NativeViewportInputKindMask;
+
+            /// <summary>最後に記録した入力種別です。</summary>
+            public readonly int LastNativeViewportInputKind;
+
+            /// <summary>入力・proxy書込みの単調revisionです。</summary>
+            public readonly ulong NativeViewportInputRevision;
+            public readonly ulong NativeViewportInputSceneGuiEventRevision;
+            public readonly ulong ObserverWarpedBasisInputRevision;
+            public readonly ulong ObserverWarpedBasisSceneGuiEventRevision;
+
+            /// <summary>Observer proxyのunsafe native差分をfail-openした累計回数です。</summary>
+            public readonly int ObserverWarpedRejectedDeltaCount;
+
+            /// <summary>直近のObserver proxy差分を拒否した理由です。</summary>
+            public readonly ObserverWarpedDeltaRejectionReason LastObserverWarpedDeltaRejection;
+
             internal ViewportStateSnapshot(
                 in LogicalPosition3 logicalPivot, Vector3 lastUnityPivot,
-                PivotWritePath pivotWritePath, bool pivotPinned, bool pivotJustReset)
+                Vector3 lastPhysicalCameraOffset, PivotWritePath pivotWritePath,
+                bool pivotPinned, bool pivotJustReset, bool observerWarpedBasisSyncPending,
+                bool nativeViewportInputPending, int nativeViewportInputKindMask,
+                int lastNativeViewportInputKind, ulong nativeViewportInputRevision,
+                ulong nativeViewportInputSceneGuiEventRevision,
+                ulong observerWarpedBasisInputRevision,
+                ulong observerWarpedBasisSceneGuiEventRevision,
+                int observerWarpedRejectedDeltaCount,
+                ObserverWarpedDeltaRejectionReason lastObserverWarpedDeltaRejection)
             {
                 this.LogicalPivot = logicalPivot;
                 this.LastUnityPivot = lastUnityPivot;
+                this.LastPhysicalCameraOffset = lastPhysicalCameraOffset;
                 this.PivotWritePath = pivotWritePath;
                 this.PivotPinned = pivotPinned;
                 this.PivotJustReset = pivotJustReset;
+                this.ObserverWarpedBasisSyncPending = observerWarpedBasisSyncPending;
+                this.NativeViewportInputPending = nativeViewportInputPending;
+                this.NativeViewportInputKindMask = nativeViewportInputKindMask;
+                this.LastNativeViewportInputKind = lastNativeViewportInputKind;
+                this.NativeViewportInputRevision = nativeViewportInputRevision;
+                this.NativeViewportInputSceneGuiEventRevision =
+                    nativeViewportInputSceneGuiEventRevision;
+                this.ObserverWarpedBasisInputRevision = observerWarpedBasisInputRevision;
+                this.ObserverWarpedBasisSceneGuiEventRevision =
+                    observerWarpedBasisSceneGuiEventRevision;
+                this.ObserverWarpedRejectedDeltaCount = observerWarpedRejectedDeltaCount;
+                this.LastObserverWarpedDeltaRejection = lastObserverWarpedDeltaRejection;
             }
         }
 
@@ -503,8 +658,15 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             snapshot = new ViewportStateSnapshot(
-                state.LogicalPivot, state.LastUnityPivot, state.PivotWritePath,
-                state.PivotPinned, state.PivotJustReset);
+                state.LogicalPivot, state.LastUnityPivot, state.LastPhysicalCameraOffset,
+                state.PivotWritePath, state.PivotPinned, state.PivotJustReset,
+                state.ObserverWarpedBasisSyncPending, state.NativeViewportInputPending,
+                (int)state.NativeViewportInputKindsPending, (int)state.LastNativeViewportInputKind,
+                state.NativeViewportInputRevision, state.NativeViewportInputSceneGuiEventRevision,
+                state.ObserverWarpedBasisInputRevision,
+                state.ObserverWarpedBasisSceneGuiEventRevision,
+                state.ObserverWarpedRejectedDeltaCount,
+                state.LastObserverWarpedDeltaRejection);
             return true;
         }
 
@@ -520,8 +682,14 @@ namespace Omni.Editor.SceneViewLogical
                 return false;
             }
 
-            Vector3 physicalOffset =
-                sceneView.camera.transform.position - sceneView.pivot;
+            // Scene View の実カメラ位置は pivot と rotation/cameraDistance から定義されます。
+            // ObserverWarped では pivot が基準カメラ付近の圧縮座標にあるため、ここで
+            // camera.transform.position - pivot という絶対float座標の差を読むと、描画サイクル
+            // との更新順や桁落ちで数千mの偽のoffsetが混入します。その値は深い対数域では
+            // 逆ヤコビアンで桁違いの論理移動へ増幅されるため、差分吸収と同じ正準の相対再構成
+            // （GetPhysicalCameraOffset）に統一します。無効なScene View値だけ同メソッド内で
+            // transform差へ安全にフォールバックします。
+            Vector3 physicalOffset = GetPhysicalCameraOffset(sceneView);
             return TryAddUnityDelta(
                 state.LogicalPivot, physicalOffset, out logicalCameraPosition);
         }
@@ -544,8 +712,9 @@ namespace Omni.Editor.SceneViewLogical
             if (selected != null &&
                 LogicalRenderPose.TryResolve(selected.transform, out LogicalRenderPose pose) &&
                 pose.TryGetLogicalPosition(out LogicalPosition3 candidate) &&
-                TryResolveTrackballDisplayPosition(sceneView, candidate, out Vector3 candidatePhysical) &&
-                TryProjectTrackballTarget(sceneView.camera, candidatePhysical, out Vector2 candidateGui))
+                TryProjectTrackballLogicalPosition(
+                    sceneView, in candidate, out Vector3 candidatePhysical,
+                    out Vector2 candidateGui, out float _))
             {
                 target = candidate;
                 guiPosition = candidateGui;
@@ -586,39 +755,12 @@ namespace Omni.Editor.SceneViewLogical
                     return true;
                 }
 
-                // 逆写像を掛けてよいのは、その値が実際に圧縮空間にあるときだけです。
-                // 経路がObserverWarpedのときだけ camera.transform.position は
-                // 「基準カメラRからの相対位置をTryMapで圧縮した値」になります。Nativeの間は
-                // 素の線形値なので、そこへTryUnmapを掛けるのは単位の取り違えです。
-                //
-                // 実測: 基準カメラモードの通常距離(原点から1000m、経路=Native)でAlt+ドラッグすると、
-                // 線形の約2500を圧縮値とみなして 2^2490 を計算し、非有限になってTryUnmapがfalseを
-                // 返していました。その結果 BeginOrbit が失敗し、Trackball Orbitが黙って起動せず
-                // Unity標準Orbitへ落ちていました（verify-sceneview:trackball-orbitで再現）。
-                //
-                // 同じ「圧縮空間の値でないものを逆写像へ入れる」誤りは AbsorbViewportDelta にも
-                // あり、コミット34edc35で解消しています。
-                if (!TryGetState(sceneView, out ViewportState pathState) ||
-                    pathState.PivotWritePath != PivotWritePath.ObserverWarped)
-                {
-                    return TryGetLogicalCameraPosition(sceneView, out logicalCameraPosition);
-                }
-
-                Vector3 mappedFloat = sceneView.camera.transform.position - reference.transform.position;
-                if (!IsFinite(mappedFloat))
-                {
-                    return false;
-                }
-
-                RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
-                if (!curve.TryUnmap(
-                        new float3(mappedFloat.x, mappedFloat.y, mappedFloat.z),
-                        out LogicalVector3 relative))
-                {
-                    return false;
-                }
-
-                return LogicalPosition3.TryAdd(center, relative, out logicalCameraPosition);
+                // ObserverWarpedのsceneView.pivotは描画・Gizmoのための圧縮proxyであり、論理カメラの
+                // 正本ではありません。camera.transform.position - reference.position のような遠方floatの
+                // 絶対差からTryUnmapすると、setter直後の同期順と桁落ちだけで誤った巨大な位置になります。
+                // Trackballを含む全経路で LogicalPivot + 正準の相対camera offset を唯一の読出しにする。
+                // referenceが無い場合だけ上のcenterを安全なフォールバックとして返します。
+                return TryGetLogicalCameraPosition(sceneView, out logicalCameraPosition);
             }
 
             return TryGetLogicalCameraPosition(sceneView, out logicalCameraPosition);
@@ -658,25 +800,82 @@ namespace Omni.Editor.SceneViewLogical
             in LogicalPosition3 startLogicalCameraPosition,
             Quaternion startRotation, float pivotDistance, Quaternion rotation)
         {
+            return TryApplyTrackballOrbitAroundTarget(
+                sceneView,
+                targetMode,
+                targetLogicalPosition,
+                startLogicalCameraPosition,
+                startRotation,
+                pivotDistance,
+                rotation,
+                out LogicalQuaternion _);
+        }
+
+        /// <summary>
+        /// Unity境界の姿勢を高精度の論理回転へ変換してから、対象を中心としたTrackball Orbitを適用します。
+        /// </summary>
+        /// <param name="appliedLogicalRotation">
+        /// 実際に論理正本へ適用した正規化済み差分です。逆操作は、この値の共役を
+        /// <see cref="TryApplyTrackballOrbitAroundTarget(SceneView, TrackballOrbitTargetMode, in LogicalPosition3, in LogicalPosition3, in LogicalQuaternion, float, Quaternion)"/>
+        /// へ渡します。
+        /// </param>
+        /// <remarks>
+        /// <see cref="Quaternion"/> の乗算と逆算を単精度のまま先に行うと、遠方の論理ベクトルへ
+        /// 適用したときに誤差が距離に比例して拡大します。各入力成分はUnity境界としてはfloatでも、
+        /// 取り込んだ後の正規化・共役・Hamilton積は <see cref="LogicalQuaternion"/> で一度だけ行います。
+        /// </remarks>
+        internal static bool TryApplyTrackballOrbitAroundTarget(
+            SceneView sceneView, TrackballOrbitTargetMode targetMode,
+            in LogicalPosition3 targetLogicalPosition,
+            in LogicalPosition3 startLogicalCameraPosition,
+            Quaternion startRotation, float pivotDistance, Quaternion rotation,
+            out LogicalQuaternion appliedLogicalRotation)
+        {
+            appliedLogicalRotation = LogicalQuaternion.Identity;
+            if (!IsFinite(startRotation) ||
+                !TryBuildLogicalTrackballRotationDelta(
+                    startRotation, rotation, out LogicalQuaternion logicalRotation) ||
+                !TryApplyTrackballOrbitAroundTarget(
+                    sceneView,
+                    targetMode,
+                    targetLogicalPosition,
+                    startLogicalCameraPosition,
+                    logicalRotation,
+                    pivotDistance,
+                    rotation))
+            {
+                return false;
+            }
+
+            appliedLogicalRotation = logicalRotation;
+            return true;
+        }
+
+        /// <summary>
+        /// 既に正規化済みの論理差分Quaternionを正本へ直接適用します。
+        /// </summary>
+        /// <remarks>
+        /// Unityのfloat境界を再通過させないコアです。通常の入力経路は上のadapterを使い、
+        /// 厳密な逆操作はforwardで返された差分の共役をここへ渡します。呼び出し側は
+        /// <paramref name="logicalRotation"/>が正規化済みであることを保証します。
+        /// </remarks>
+        internal static bool TryApplyTrackballOrbitAroundTarget(
+            SceneView sceneView, TrackballOrbitTargetMode targetMode,
+            in LogicalPosition3 targetLogicalPosition,
+            in LogicalPosition3 startLogicalCameraPosition,
+            in LogicalQuaternion logicalRotation,
+            float pivotDistance,
+            Quaternion rotation)
+        {
             if (sceneView?.camera == null || !TryGetState(sceneView, out ViewportState state) ||
-                !IsFinite(startRotation) || !IsFinite(rotation) ||
-                !float.IsFinite(pivotDistance) || pivotDistance < 0.0f)
+                !IsFinite(rotation) || !float.IsFinite(pivotDistance) || pivotDistance < 0.0f)
             {
                 return false;
             }
 
             if (!LogicalPosition3.TryDifference(
                     startLogicalCameraPosition, targetLogicalPosition,
-                    out LogicalVector3 logicalRelative))
-            {
-                return false;
-            }
-
-            Quaternion rotationDelta = rotation * Quaternion.Inverse(startRotation);
-            if (!LogicalQuaternion.TryFromFloat4(
-                    rotationDelta.x, rotationDelta.y, rotationDelta.z, rotationDelta.w,
-                    out LogicalQuaternion rawLogicalRotation) ||
-                !LogicalQuaternion.TryNormalize(rawLogicalRotation, out LogicalQuaternion logicalRotation) ||
+                    out LogicalVector3 logicalRelative) ||
                 !LogicalQuaternion.TryRotate(
                     logicalRotation, logicalRelative, out LogicalVector3 rotated) ||
                 !LogicalPosition3.TryAdd(
@@ -709,6 +908,39 @@ namespace Omni.Editor.SceneViewLogical
             return true;
         }
 
+        /// <summary>
+        /// Unity境界の二つの姿勢から、論理空間で回すための差分Quaternionを構成します。
+        /// </summary>
+        /// <remarks>
+        /// 引数をそれぞれ論理精度へ正規化してから共役・Hamilton積を一度だけ行います。
+        /// 返却値は正規化済みで、<see cref="LogicalQuaternion.TryConjugate"/>を取れば
+        /// 同じコアへ厳密な逆差分として渡せます。
+        /// </remarks>
+        internal static bool TryBuildLogicalTrackballRotationDelta(
+            Quaternion startRotation,
+            Quaternion rotation,
+            out LogicalQuaternion logicalRotation)
+        {
+            logicalRotation = LogicalQuaternion.Identity;
+            if (!IsFinite(startRotation) || !IsFinite(rotation) ||
+                !LogicalQuaternion.TryFromFloat4(
+                    startRotation.x, startRotation.y, startRotation.z, startRotation.w,
+                    out LogicalQuaternion rawStart) ||
+                !LogicalQuaternion.TryNormalize(rawStart, out LogicalQuaternion logicalStart) ||
+                !LogicalQuaternion.TryFromFloat4(
+                    rotation.x, rotation.y, rotation.z, rotation.w,
+                    out LogicalQuaternion rawEnd) ||
+                !LogicalQuaternion.TryNormalize(rawEnd, out LogicalQuaternion logicalEnd) ||
+                !LogicalQuaternion.TryConjugate(logicalStart, out LogicalQuaternion inverseStart) ||
+                !LogicalQuaternion.TryMultiply(logicalEnd, inverseStart, out LogicalQuaternion rawDelta) ||
+                !LogicalQuaternion.TryNormalize(rawDelta, out logicalRotation))
+            {
+                logicalRotation = LogicalQuaternion.Identity;
+                return false;
+            }
+
+            return true;
+        }
         internal static bool TryResolveTrackballDisplayPosition(
             SceneView sceneView, in LogicalPosition3 logicalPosition, out Vector3 physicalPosition)
         {
@@ -756,17 +988,99 @@ namespace Omni.Editor.SceneViewLogical
             return IsFinite(physicalPosition);
         }
 
-        private static bool TryProjectTrackballTarget(
-            Camera camera, Vector3 physicalPosition, out Vector2 guiPosition)
+        /// <summary>
+        /// Logical位置を、Radial GPUと同じcamera-relative写像でTrackball用GUI座標へ投影します。
+        /// </summary>
+        /// <remarks>
+        /// 絶対float world座標へ復元して<see cref="HandleUtility.WorldToGUIPoint"/>へ渡すと、
+        /// 外部Observerの大座標では<see cref="Camera"/>位置のfloat ULPより小さい差分が消えます。
+        /// GPUは常に<c>mappedObject - mappedEye</c>を投影するため、ここもその差分を先に作り、
+        /// 平行移動を持たないview行列と既存のcamera-relative GUI projectorだけを使います。
+        /// </remarks>
+        internal static bool TryProjectTrackballLogicalPosition(
+            SceneView sceneView,
+            in LogicalPosition3 logicalPosition,
+            out Vector3 displayPosition,
+            out Vector2 guiPosition,
+            out float mappedDepth)
         {
+            displayPosition = Vector3.zero;
             guiPosition = Vector2.zero;
-            if (camera == null || !IsFinite(physicalPosition) || camera.WorldToViewportPoint(physicalPosition).z <= 0.0f)
+            mappedDepth = 0.0f;
+            if (sceneView?.camera == null ||
+                !TryResolveTrackballCameraRelativePosition(
+                    sceneView, in logicalPosition, out float3 cameraRelative))
             {
                 return false;
             }
 
-            guiPosition = HandleUtility.WorldToGUIPoint(physicalPosition);
-            return IsFinite(guiPosition);
+            Camera camera = sceneView.camera;
+            var guiRect = new Rect(0.0f, 0.0f, camera.pixelWidth, camera.pixelHeight);
+            if (!OmniEditorSpatialBoundary.TryProjectCameraRelativePoint(
+                    camera, guiRect, in cameraRelative, out guiPosition, out mappedDepth))
+            {
+                return false;
+            }
+
+            // DisplayPositionは旧Pan互換と診断表示のためだけに残します。GUI投影・可視性判定は
+            // 上のcamera-relative値を唯一の正本とし、ここで絶対float差分を読み直しません。
+            if (!TryResolveTrackballDisplayPosition(
+                    sceneView, in logicalPosition, out displayPosition))
+            {
+                Vector3 relative = new Vector3(
+                    cameraRelative.x, cameraRelative.y, cameraRelative.z);
+                displayPosition = camera.transform.position + relative;
+            }
+
+            return IsFinite(displayPosition) && IsFinite(guiPosition) &&
+                float.IsFinite(mappedDepth) && mappedDepth > 0.0f;
+        }
+
+        /// <summary>
+        /// Trackball対象を、Radial GPUと同じcamera-relative mapped空間へ変換します。
+        /// </summary>
+        private static bool TryResolveTrackballCameraRelativePosition(
+            SceneView sceneView,
+            in LogicalPosition3 logicalPosition,
+            out float3 cameraRelative)
+        {
+            cameraRelative = float3.zero;
+            if (sceneView?.camera == null ||
+                !TryGetTrackballLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 logicalEye))
+            {
+                return false;
+            }
+
+            if (!UsesVirtualViewport(sceneView))
+            {
+                return LogicalPosition3.TryDifference(
+                           logicalPosition, logicalEye, out LogicalVector3 relative) &&
+                    relative.TryToFloat3(out cameraRelative) &&
+                    math.all(math.isfinite(cameraRelative));
+            }
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            SceneViewLogicalRenderContext context = GetLastRenderedContext(sceneView.camera);
+            if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                    viewState, sceneView, in context, out LogicalPosition3 center) ||
+                !LogicalPosition3.TryDifference(
+                    logicalPosition, center, out LogicalVector3 objectRelative) ||
+                !LogicalPosition3.TryDifference(
+                    logicalEye, center, out LogicalVector3 eyeRelative))
+            {
+                return false;
+            }
+
+            RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
+            if (!curve.TryMap(objectRelative, out float3 mappedObject) ||
+                !curve.TryMap(eyeRelative, out float3 mappedEye))
+            {
+                return false;
+            }
+
+            cameraRelative = mappedObject - mappedEye;
+            return math.all(math.isfinite(cameraRelative));
         }
 
 
@@ -1288,6 +1602,27 @@ namespace Omni.Editor.SceneViewLogical
         private const float ViewportReconstructionLogThreshold = 1.0f;
 
         /// <summary>
+        /// ObserverWarpedの放射方向native差分へ局所逆ヤコビアンを適用できる最大幅です。
+        /// </summary>
+        /// <remarks>
+        /// 対数曲線の放射方向は圧縮座標で曲率を持つため、Sの1/4を超えると一次近似の
+        /// 逆写像が「ユーザーの局所操作」ではなく指数的な距離変化を表してしまいます。
+        /// </remarks>
+        private const float ObserverWarpedMaxRadialStepScale = 0.25f;
+
+        /// <summary>ObserverWarpedの接線方向で、方向変化を局所近似できるmapped半径の比率です。</summary>
+        private const float ObserverWarpedMaxTangentialStepRatio = 0.25f;
+
+        /// <summary>proxyのfloat ULPが局所ステップ予算に占めてよい最大比率です。</summary>
+        private const float ObserverWarpedMaxUlpOfLocalStep = 0.125f;
+
+        /// <summary>proxyのfloat ULPがmapped半径に占めてよい最大比率です。</summary>
+        private const float ObserverWarpedMaxUlpOfMappedRadius = 0.0625f;
+
+        /// <summary>実測deltaがfloat ULPを何個分以上含むときだけnative移動として受理します。</summary>
+        private const float ObserverWarpedMinimumMeasuredUlps = 8.0f;
+
+        /// <summary>
         /// <c>cameraDistance</c>の上限を、
         /// <see cref="ResolveCameraPivotFloatLimit"/>に対する比率で定めます。
         /// </summary>
@@ -1430,6 +1765,14 @@ namespace Omni.Editor.SceneViewLogical
 
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
             Event current = Event.current;
+            state.SceneGuiEventRevision++;
+            state.IsHandlingSceneGuiCallback = true;
+            try
+            {
+            // Unity標準の視点操作はpivotの書き換えより先にGUIイベントとして届き、差分は次の
+            // Layoutで初めて観測できます。ObserverWarpedのproxy量子化と区別するため、意味論だけを
+            // stateへ持ち越します。Omni自身が入力を消費した場合は下で消去します。
+            RecordNativeViewportManipulation(sceneView, current);
 
             // Unity標準RMB見回しの回転そのものへは触れず、適用前のdeltaだけを反転する。
             // 詳細はOmniNativeLookInverterのdoc参照。
@@ -1478,6 +1821,10 @@ namespace Omni.Editor.SceneViewLogical
                 OmniSceneNavigationGestureRouter.TryHandleSceneGui(sceneView, viewState);
             if (omniNavigating)
             {
+                // OmniルーターはLogicalPivotを直接更新済みであり、同じ入力をUnity nativeの
+                // pivot差分として次Layoutへ渡すと二重吸収になります。
+                state.NativeViewportInputPending = false;
+                state.NativeViewportInputKindsPending = NativeViewportInputKind.None;
                 return;
             }
 
@@ -1505,6 +1852,31 @@ namespace Omni.Editor.SceneViewLogical
                 navigating = freeFlightResult ==
                     OmniFreeFlightDriver.FreeFlightFrameResult.AppliedLogicalTranslation;
             }
+            if (navigating)
+            {
+                // FreeFlightもこのLayoutで正本を直接更新済みです。
+                state.NativeViewportInputPending = false;
+                state.NativeViewportInputKindsPending = NativeViewportInputKind.None;
+            }
+            else if (freeFlightResult == OmniFreeFlightDriver.FreeFlightFrameResult.ObserveNative)
+            {
+                // Bridgeが利用可能ならUnity標準FPSの並進は抑止済みです。KeyDownイベントだけを
+                // 「実際にpivotが動いた」と誤認すると、setter由来丸めでObserver基底同期を外して
+                // しまいます。MMB/Scrollなど標準pivotを動かし得るPointer入力は残します。
+                state.NativeViewportInputKindsPending &= ~NativeViewportInputKind.FlightKey;
+                state.NativeViewportInputPending =
+                    state.NativeViewportInputKindsPending != NativeViewportInputKind.None;
+            }
+
+            bool nativeFlying = IsNativeFlying(sceneView);
+            // 保持キーを差分吸収へ渡せるのは、実際にUnity標準FPSへ委譲している場合だけです。
+            // BridgeがIdle/ObserveNativeの間はNativeFlySuppressorが標準並進を止めているので、
+            // 古いKeyDownを実移動と誤認してObserver proxyの基底同期を解除してはいけません。
+            bool nativeFallback =
+                freeFlightResult == OmniFreeFlightDriver.FreeFlightFrameResult.NativeFallback ||
+                (!navigatorVisible && nativeFlying);
+            RefreshHeldNativeFlightInput(sceneView, nativeFlying, nativeFallback);
+
             // 正本の積算は1フレームに1回だけ行います。duringSceneGuiはLayout/Repaint/
             // MouseDrag/MouseMoveなどで1フレームに3〜5回呼ばれ、以前はそのたびに
             // 「正本→物理ピボット」（ApplyLogicalViewportPhysicalState）と
@@ -1522,13 +1894,17 @@ namespace Omni.Editor.SceneViewLogical
                 (current == null || current.type == EventType.Layout))
             {
                 AbsorbViewportDelta(
-                    sceneView,state,useVirtualViewport,physicalCameraOffset,
-                    IsNativeFlying(sceneView));
+                    sceneView,state,useVirtualViewport,physicalCameraOffset,nativeFlying);
             }
 
             if (current != null && current.type == EventType.Repaint && state.FloatFallbackActive)
             {
                 DrawPrecisionFallbackStatus();
+            }
+            }
+            finally
+            {
+                state.IsHandlingSceneGuiCallback = false;
             }
         }
 
@@ -1596,6 +1972,165 @@ namespace Omni.Editor.SceneViewLogical
             return sceneView.camera.transform.position-sceneView.pivot;
         }
 
+        private static void MarkNativeViewportInput(
+            ViewportState state, NativeViewportInputKind kind)
+        {
+            state.NativeViewportInputKindsPending |= kind;
+            state.LastNativeViewportInputKind = kind;
+            state.NativeViewportInputPending = true;
+            state.NativeViewportInputRevision++;
+            state.NativeViewportInputSceneGuiEventRevision = state.SceneGuiEventRevision;
+        }
+
+        /// <summary>
+        /// Automation／診断が直接書き換えたScene View pivotを、次Layoutで吸収すべき
+        /// 明示的なテスト入力として記録します。
+        /// </summary>
+        /// <remarks>
+        /// 本番のGUI入力を偽装せず、<see cref="RecordNativeViewportManipulation"/>と同じ保留入力
+        /// 契約へ入れます。Observer proxyのsetter丸めとは区別されるため、検証だけが正本を
+        /// 動かす隠れた経路にはなりません。
+        /// </remarks>
+        internal static bool TryMarkProgrammaticViewportManipulation(SceneView sceneView)
+        {
+            if (sceneView == null || !TryGetState(sceneView, out ViewportState state))
+            {
+                return false;
+            }
+
+            MarkNativeViewportInput(state, NativeViewportInputKind.Verification);
+            return true;
+        }
+
+        /// <summary>
+        /// Scene Viewの実入力を、pivot差分が届く次Layoutまで記録します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="OnSceneGui"/>と、同じイベント意味論を再現するEditor統合テストから呼びます。
+        /// これはテスト専用の迂回路ではなく、遠方Observer proxyのsetter由来丸めと、Unity標準の
+        /// Pan / Look / Wheel / FPS飛行を区別する入力境界です。
+        /// </remarks>
+        internal static void RecordNativeViewportManipulation(SceneView sceneView, Event input)
+        {
+            if (sceneView == null || input == null ||
+                !TryGetState(sceneView, out ViewportState state))
+            {
+                return;
+            }
+
+            if (TryGetNativeFlightKeyMask(input.keyCode, out NativeFlightKeyMask flightKey))
+            {
+                if (Tools.viewTool != ViewTool.FPS)
+                {
+                    state.NativeFlightKeysHeld = NativeFlightKeyMask.None;
+                    state.NativeViewportInputKindsPending &= ~NativeViewportInputKind.FlightKey;
+                    state.NativeViewportInputPending =
+                        state.NativeViewportInputKindsPending != NativeViewportInputKind.None;
+                    return;
+                }
+
+                if (input.type == EventType.KeyDown)
+                {
+                    state.NativeFlightKeysHeld |= flightKey;
+                    MarkNativeViewportInput(state, NativeViewportInputKind.FlightKey);
+                }
+                else if (input.type == EventType.KeyUp)
+                {
+                    state.NativeFlightKeysHeld &= ~flightKey;
+                }
+
+                return;
+            }
+
+            if (input.type == EventType.MouseUp && input.button == 1)
+            {
+                // RMBを離した時点で、取り逃したKeyUpによる保持入力を持ち越さない。
+                state.NativeFlightKeysHeld = NativeFlightKeyMask.None;
+                return;
+            }
+
+            if (IsNativeViewportManipulationInput(input))
+            {
+                MarkNativeViewportInput(state, NativeViewportInputKind.Pointer);
+            }
+
+            if (Tools.viewTool != ViewTool.FPS)
+            {
+                state.NativeFlightKeysHeld = NativeFlightKeyMask.None;
+                state.NativeViewportInputKindsPending &= ~NativeViewportInputKind.FlightKey;
+                state.NativeViewportInputPending =
+                    state.NativeViewportInputKindsPending != NativeViewportInputKind.None;
+            }
+        }
+
+        /// <summary>
+        /// Unity標準FPSへ委譲中の保持キーを、次Layoutの実入力として再通知します。
+        /// </summary>
+        /// <remarks>
+        /// InputBridgeがActiveなら<see cref="OmniFreeFlightDriver"/>がLogicalPivotを直接更新するため、
+        /// この経路は不要です。BridgeがUnavailable、またはNavigator非表示でUnity標準飛行へ委譲された
+        /// ときだけ、KeyDown一回分では足りないため、KeyUpまで保持した実キー状態から差分吸収を継続
+        /// させます。<see cref="UnityEditor.Tools.viewTool"/>が<see cref="ViewTool.FPS"/>に残るだけでは
+        /// 再通知しません。
+        /// </remarks>
+        internal static void RefreshHeldNativeFlightInput(
+            SceneView sceneView, bool isNativeFlying, bool isNativeFallback)
+        {
+            if (sceneView == null || !TryGetState(sceneView, out ViewportState state))
+            {
+                return;
+            }
+
+            if (Tools.viewTool != ViewTool.FPS)
+            {
+                state.NativeFlightKeysHeld = NativeFlightKeyMask.None;
+                state.NativeViewportInputKindsPending &= ~NativeViewportInputKind.FlightKey;
+                state.NativeViewportInputPending =
+                    state.NativeViewportInputKindsPending != NativeViewportInputKind.None;
+                return;
+            }
+
+            if (isNativeFlying && isNativeFallback &&
+                state.NativeFlightKeysHeld != NativeFlightKeyMask.None)
+            {
+                MarkNativeViewportInput(state, NativeViewportInputKind.FlightKey);
+            }
+        }
+
+        /// <summary>Unity標準の視点移動を発生させ得る入力だけを返します。</summary>
+        private static bool IsNativeViewportManipulationInput(Event input)
+        {
+            switch (input.type)
+            {
+                case EventType.MouseDrag:
+                    // MMB Pan、RMB Look、Alt+LMB Orbit。通常のLMB選択・Transform操作は含めない。
+                    return input.button == 1 || input.button == 2 ||
+                        (input.button == 0 && input.alt);
+
+                case EventType.ScrollWheel:
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>FPS飛行へ対応するキーをビットへ変換します。</summary>
+        private static bool TryGetNativeFlightKeyMask(KeyCode keyCode, out NativeFlightKeyMask mask)
+        {
+            mask = keyCode switch
+            {
+                KeyCode.W or KeyCode.UpArrow => NativeFlightKeyMask.Forward,
+                KeyCode.S or KeyCode.DownArrow => NativeFlightKeyMask.Backward,
+                KeyCode.A or KeyCode.LeftArrow => NativeFlightKeyMask.Left,
+                KeyCode.D or KeyCode.RightArrow => NativeFlightKeyMask.Right,
+                KeyCode.Q => NativeFlightKeyMask.Down,
+                KeyCode.E => NativeFlightKeyMask.Up,
+                _ => NativeFlightKeyMask.None,
+            };
+            return mask != NativeFlightKeyMask.None;
+        }
+
         /// <summary>
         /// 物理ピボット・カメラ位置の表現限界を、Scene Viewのモードから解決します。
         /// </summary>
@@ -1623,6 +2158,8 @@ namespace Omni.Editor.SceneViewLogical
                 sceneView.pivot=unityPivot;
                 RecordViewBasis(state,unityPivot,physicalCameraOffset);
                 state.PivotPinned=false;
+                state.PivotJustReset=false;
+                state.ObserverWarpedBasisSyncPending=false;
                 state.PivotWritePath=PivotWritePath.Native;
                 RestoreNativeGizmos(sceneView,state);
                 return;
@@ -1641,6 +2178,18 @@ namespace Omni.Editor.SceneViewLogical
                 sceneView.pivot=observerPivot;
                 RecordViewBasis(state,observerPivot,physicalCameraOffset);
                 state.PivotPinned=false;
+                state.PivotJustReset=false;
+                // setter直後の遠方float丸めはユーザー入力ではない。実入力を受けるまで、
+                // 差分はLogicalPivotへ入れず基底だけを同期する。
+                state.ObserverWarpedBasisSyncPending=true;
+                state.ObserverWarpedBasisInputRevision=state.NativeViewportInputRevision;
+                // 同一Scene GUI callback内の開始入力は保持する。一方、Editor update等の外部から
+                // proxyを書いた場合は前callbackの保留入力を再利用してはいけないため、同値照合を
+                // 意図的に無効なrevisionへ退避する。
+                state.ObserverWarpedBasisSceneGuiEventRevision =
+                    state.IsHandlingSceneGuiCallback
+                        ? state.SceneGuiEventRevision
+                        : ulong.MaxValue;
                 state.PivotWritePath=PivotWritePath.ObserverWarped;
                 RestoreNativeGizmos(sceneView,state);
                 return;
@@ -1662,6 +2211,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             state.PivotPinned=true;
+            state.ObserverWarpedBasisSyncPending=false;
             state.PivotWritePath=PivotWritePath.PinnedToOrigin;
             SuppressNativeGizmos(sceneView,state);
         }
@@ -1855,10 +2405,14 @@ namespace Omni.Editor.SceneViewLogical
             OmniViewState viewState, SceneView sceneView,
             in SceneViewLogicalRenderContext context,
             in LogicalPosition3 currentLogicalPivot, Vector3 lastPhysicalCameraOffset,
-            Vector3 mappedDelta, out LogicalVector3 logicalDelta)
+            Vector3 lastPhysicalCameraPosition, Vector3 currentPhysicalCameraPosition,
+            Vector3 mappedDelta, out LogicalVector3 logicalDelta,
+            out ObserverWarpedDeltaRejectionReason rejectionReason)
         {
             logicalDelta = LogicalVector3.Zero;
-            if (!IsFinite(lastPhysicalCameraOffset) || !IsFinite(mappedDelta) ||
+            rejectionReason = ObserverWarpedDeltaRejectionReason.InvalidInput;
+            if (!IsFinite(lastPhysicalCameraOffset) || !IsFinite(lastPhysicalCameraPosition) ||
+                !IsFinite(currentPhysicalCameraPosition) || !IsFinite(mappedDelta) ||
                 mappedDelta == Vector3.zero ||
                 !LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
                     viewState, sceneView, in context, out LogicalPosition3 referenceLogical) ||
@@ -1876,8 +2430,155 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
-            return TryResolveObserverInverseJacobian(
-                curve, relative, mappedDelta, out logicalDelta);
+            // nativeのScene View pivotは、圧縮空間のproxyです。局所性とfloat32分解能を
+            // 満たせない差分を一次逆ヤコビアンへ渡すと、正しい数式でも指数的な論理移動へ
+            // 見えてしまう。これは入力を粗く丸めて受理する場面ではなく、正本不変でproxyを
+            // 再同期すべきfail-openである。
+            if (!TryValidateObserverNativeProxyDelta(
+                    curve, relative, mappedDelta, lastPhysicalCameraPosition,
+                    currentPhysicalCameraPosition, out rejectionReason))
+            {
+                return false;
+            }
+
+            if (!TryResolveObserverInverseJacobian(
+                    curve, relative, mappedDelta, out logicalDelta))
+            {
+                rejectionReason = ObserverWarpedDeltaRejectionReason.InverseJacobianUnavailable;
+                return false;
+            }
+
+            rejectionReason = ObserverWarpedDeltaRejectionReason.None;
+            return true;
+        }
+
+        /// <summary>
+        /// 圧縮proxyのnative差分が局所逆ヤコビアンとfloat32分解能の両方を満たすか検証します。
+        /// </summary>
+        /// <remarks>
+        /// 放射方向は曲線Sの1/4、接線方向はmapped半径の1/4以内に限定する。さらにworld
+        /// proxyの最大ULPが方向別の局所ステップ予算より粗い場合、値だけでは実入力とsetter
+        /// 丸めを区別できないため、入力をclampせずfail-openする。
+        /// </remarks>
+        private static bool TryValidateObserverNativeProxyDelta(
+            in RadialSettings curve, in LogicalVector3 relative, Vector3 mappedDelta,
+            Vector3 lastPhysicalCameraPosition, Vector3 currentPhysicalCameraPosition,
+            out ObserverWarpedDeltaRejectionReason rejectionReason)
+        {
+            rejectionReason = ObserverWarpedDeltaRejectionReason.InvalidInput;
+            if (!IsFinite(mappedDelta) || !IsFinite(lastPhysicalCameraPosition) ||
+                !IsFinite(currentPhysicalCameraPosition) ||
+                !LogicalVector3.TryLength(relative, out LogicalScalar distance) || distance.IsZero ||
+                !LogicalVector3.TryNormalize(relative, out LogicalVector3 logicalDirection) ||
+                !logicalDirection.TryToFloat3(out float3 radialDirection) ||
+                !math.all(math.isfinite(radialDirection)) ||
+                !curve.TryMapDistance(distance, out float mappedRadius) ||
+                !(mappedRadius > 0.0f) || !float.IsFinite(mappedRadius) ||
+                !(curve.RadialScale > 0.0f) || !float.IsFinite(curve.RadialScale))
+            {
+                return false;
+            }
+
+            float3 delta = new float3(mappedDelta.x, mappedDelta.y, mappedDelta.z);
+            float length = math.length(delta);
+            float projection = math.dot(delta, radialDirection);
+            float radial = math.abs(projection);
+            float tangent = math.length(delta - radialDirection * projection);
+            float radialLimit = curve.RadialScale * ObserverWarpedMaxRadialStepScale;
+            float tangentLimit = mappedRadius * ObserverWarpedMaxTangentialStepRatio;
+            if (!(length > 0.0f) || !float.IsFinite(length) ||
+                !(radialLimit > 0.0f) || !(tangentLimit > 0.0f))
+            {
+                return false;
+            }
+
+            if (radial > radialLimit)
+            {
+                rejectionReason =
+                    ObserverWarpedDeltaRejectionReason.RadialStepOutsideLocalRegion;
+                return false;
+            }
+
+            if (tangent > tangentLimit)
+            {
+                rejectionReason =
+                    ObserverWarpedDeltaRejectionReason.TangentialStepOutsideLocalRegion;
+                return false;
+            }
+
+            float localLimit = float.PositiveInfinity;
+            if (radial > 0.0f)
+            {
+                localLimit = radialLimit * length / radial;
+            }
+
+            if (tangent > 0.0f)
+            {
+                localLimit = Mathf.Min(localLimit, tangentLimit * length / tangent);
+            }
+
+            if (!(localLimit > 0.0f) || !float.IsFinite(localLimit) ||
+                !TryGetMaximumWorldFloatUlp(
+                    lastPhysicalCameraPosition, currentPhysicalCameraPosition, out float maximumUlp))
+            {
+                return false;
+            }
+
+            float allowedUlp = Mathf.Min(
+                localLimit * ObserverWarpedMaxUlpOfLocalStep,
+                mappedRadius * ObserverWarpedMaxUlpOfMappedRadius);
+            if (!(allowedUlp > 0.0f) || !float.IsFinite(allowedUlp) ||
+                maximumUlp > allowedUlp ||
+                length < maximumUlp * ObserverWarpedMinimumMeasuredUlps)
+            {
+                rejectionReason =
+                    ObserverWarpedDeltaRejectionReason.ProxyFloatResolutionInsufficient;
+                return false;
+            }
+
+            rejectionReason = ObserverWarpedDeltaRejectionReason.None;
+            return true;
+        }
+
+        /// <summary>2つのworld proxy位置を差し引くときの最大float32 ULPを返します。</summary>
+        private static bool TryGetMaximumWorldFloatUlp(
+            Vector3 previous, Vector3 current, out float maximumUlp)
+        {
+            maximumUlp = 0.0f;
+            if (!TryGetFloatUlp(previous.x, out float previousX) ||
+                !TryGetFloatUlp(previous.y, out float previousY) ||
+                !TryGetFloatUlp(previous.z, out float previousZ) ||
+                !TryGetFloatUlp(current.x, out float currentX) ||
+                !TryGetFloatUlp(current.y, out float currentY) ||
+                !TryGetFloatUlp(current.z, out float currentZ))
+            {
+                return false;
+            }
+
+            maximumUlp = Mathf.Max(
+                Mathf.Max(previousX, previousY),
+                Mathf.Max(previousZ, Mathf.Max(currentX, currentY, currentZ)));
+            return maximumUlp > 0.0f && float.IsFinite(maximumUlp);
+        }
+
+        /// <summary>指定float値の隣接表現値との距離（ULP）を返します。</summary>
+        private static bool TryGetFloatUlp(float value, out float ulp)
+        {
+            ulp = 0.0f;
+            if (!float.IsFinite(value))
+            {
+                return false;
+            }
+
+            int bits = BitConverter.SingleToInt32Bits(Mathf.Abs(value));
+            if (bits < 0 || bits >= 0x7f7fffff)
+            {
+                return false;
+            }
+
+            float next = BitConverter.Int32BitsToSingle(bits + 1);
+            ulp = next - Mathf.Abs(value);
+            return ulp > 0.0f && float.IsFinite(ulp);
         }
 
         /// <summary>
@@ -2373,6 +3074,41 @@ namespace Omni.Editor.SceneViewLogical
         {
             Vector3 currentPivot = sceneView.pivot;
 
+            // ObserverWarpedの物理pivotは遠方の圧縮proxyであり、Unityがsetter後に量子化して
+            // 書き直すことがあります。この無入力差分を深い対数域の逆ヤコビアンへ渡すと、数十mの
+            // 丸めが天文学的なLogicalPivot移動に増幅されます。GUI入力が先に記録されていたときだけ
+            // 通常の吸収へ進め、そうでなければ基底を現在の物理値へ同期して正本を不変に保ちます。
+            // フラグをアイドル中に保持することで、Unityが複数Layoutにまたがって同期しても安全です。
+            bool inputIsNewForObserverProxy =
+                state.NativeViewportInputRevision > state.ObserverWarpedBasisInputRevision ||
+                state.NativeViewportInputSceneGuiEventRevision ==
+                    state.ObserverWarpedBasisSceneGuiEventRevision;
+            bool hasActualPhysicalViewportDelta =
+                IsFinite(currentPivot) && IsFinite(state.LastUnityPivot) &&
+                IsFinite(physicalCameraOffset) && IsFinite(state.LastPhysicalCameraOffset) &&
+                (currentPivot != state.LastUnityPivot ||
+                 physicalCameraOffset != state.LastPhysicalCameraOffset);
+            bool hadNativeViewportInput = state.NativeViewportInputPending &&
+                (!state.ObserverWarpedBasisSyncPending || inputIsNewForObserverProxy) &&
+                hasActualPhysicalViewportDelta;
+            state.NativeViewportInputPending = false;
+            state.NativeViewportInputKindsPending = NativeViewportInputKind.None;
+            if (state.ObserverWarpedBasisSyncPending && !hadNativeViewportInput)
+            {
+                // 受理済み入力でも、Scene View setterが実際にはpivot/offsetを動かさなかったなら
+                // 基底同期を外してはいけない。次Layoutで生じるproxy丸めを実移動に誤認すると、
+                // 深い対数域の逆ヤコビアンで正本が発散する。
+                state.PivotJustReset = false;
+                RecordViewBasis(state, currentPivot, physicalCameraOffset);
+                return;
+            }
+
+            if (hadNativeViewportInput &&
+                state.PivotWritePath != PivotWritePath.ObserverWarped)
+            {
+                state.ObserverWarpedBasisSyncPending = false;
+            }
+
             // sceneView.pivotの生の差分をそのまま論理ピボットへ積みます。読み出し側
             // （TryGetLogicalCameraPosition等）は常に「LogicalPivot - P」（Pはrotationと
             // cameraDistanceから決まるFPS Lookのオフセット、SceneViewCameraSyncMath.
@@ -2436,6 +3172,7 @@ namespace Omni.Editor.SceneViewLogical
             // 異なる値へ書き直され続け、静止中でも視覚的に振動する不具合になります（実機で確認済み。
             // 移動中はこの往復誤差が本来の移動量に重なり「激しい振動」として顕在化していました）。
             bool absorbedAsObserverWarped = false;
+            bool observerUnsafeDeltaRejected = false;
             if (useVirtualViewport && !justReset && delta != Vector3.zero &&
                 state.PivotWritePath == PivotWritePath.ObserverWarped)
             {
@@ -2466,17 +3203,25 @@ namespace Omni.Editor.SceneViewLogical
                 Vector3 cameraDelta = (currentPivot + physicalCameraOffset) - lastCamera;
                 Vector3 offsetDelta = physicalCameraOffset - state.LastPhysicalCameraOffset;
 
-                LogicalVector3 observerDelta=LogicalVector3.Zero;
+                LogicalVector3 observerDelta = LogicalVector3.Zero;
+                ObserverWarpedDeltaRejectionReason rejectionReason =
+                    ObserverWarpedDeltaRejectionReason.None;
                 bool observerResolved = IsFinite(cameraDelta) && IsFinite(offsetDelta) &&
                     LogicalVector3.TryFromFloat3(
                         new float3(-offsetDelta.x, -offsetDelta.y, -offsetDelta.z),
                         out observerDelta);
-                if (observerResolved && cameraDelta != Vector3.zero)
+                if (!observerResolved)
                 {
+                    rejectionReason = ObserverWarpedDeltaRejectionReason.InvalidInput;
+                }
+                else if (cameraDelta != Vector3.zero)
+                {
+                    Vector3 currentCamera = currentPivot + physicalCameraOffset;
                     if (TryResolveObserverModeLogicalDelta(
                             viewState, sceneView, GetLastRenderedContext(sceneView.camera),
-                            state.LogicalPivot, state.LastPhysicalCameraOffset, cameraDelta,
-                            out LogicalVector3 movementDelta) &&
+                            state.LogicalPivot, state.LastPhysicalCameraOffset,
+                            lastCamera, currentCamera, cameraDelta,
+                            out LogicalVector3 movementDelta, out rejectionReason) &&
                         LogicalVector3.TryAdd(
                             observerDelta, movementDelta, out LogicalVector3 combinedDelta))
                     {
@@ -2485,6 +3230,11 @@ namespace Omni.Editor.SceneViewLogical
                     else
                     {
                         observerResolved = false;
+                        if (rejectionReason == ObserverWarpedDeltaRejectionReason.None)
+                        {
+                            rejectionReason =
+                                ObserverWarpedDeltaRejectionReason.InverseJacobianUnavailable;
+                        }
                     }
                 }
 
@@ -2493,12 +3243,30 @@ namespace Omni.Editor.SceneViewLogical
                         state.LogicalPivot, observerDelta, out LogicalPosition3 observerMoved))
                 {
                     state.LogicalPivot = observerMoved;
+                    state.LastObserverWarpedDeltaRejection =
+                        ObserverWarpedDeltaRejectionReason.None;
                 }
-                // 失敗時（基準カメラが破棄された等）は正本を動かさず据え置く。生差分を誤った
-                // 単位で加算するより安全。次にApplyLogicalViewportPhysicalStateが走ったとき
-                // （飛行終了時、またはこの後のReconcileVirtualViewport内）に経路が再判定される。
+                else
+                {
+                    // 圧縮proxyを安全に解釈できない入力を、raw Unity単位として正本へ積んでは
+                    // いけない。正本は不変のまま、下で現在のoffsetを含む順写像から再同期する。
+                    observerUnsafeDeltaRejected = true;
+                    state.ObserverWarpedRejectedDeltaCount++;
+                    state.LastObserverWarpedDeltaRejection = rejectionReason ==
+                        ObserverWarpedDeltaRejectionReason.None
+                        ? ObserverWarpedDeltaRejectionReason.InverseJacobianUnavailable
+                        : rejectionReason;
+                }
             }
 
+            if (observerUnsafeDeltaRejected)
+            {
+                // NativeFallback/FPS中であっても、数値的に意味を持たない圧縮proxy差分を保持すると
+                // 次フレームで同じ入力が再び解釈される。現在の論理正本とoffsetから直ちに書き戻し、
+                // Apply側が基底同期を再armすることで、表示と正本を同じ状態へ戻す。
+                ApplyLogicalViewportPhysicalState(sceneView, state, physicalCameraOffset);
+                return;
+            }
             // 1フレームの移動量に妥当な上限を設けます。Unity純正のパン・オービットが
             // 生成するdeltaは通常この範囲に収まりますが、Native速度の抑止漏れ等でUnity内部の
             // 残留状態が暴走すると、入力が無いフレームでも数百万m規模のdeltaが来ることが

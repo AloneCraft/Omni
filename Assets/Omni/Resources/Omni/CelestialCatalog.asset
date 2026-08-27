@@ -1,0 +1,126 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d3493a13cf62e542b8a8893bab60e02, type: 3}
+  m_Name: CelestialCatalog
+  m_EditorClassIdentifier: Omni.Celestial.Core::Omni.Celestial.CelestialCatalogAsset
+  m_Revision: 2
+  m_Bodies:
+  - m_Key: Moon
+    m_DisplayName: Moon
+    m_DiameterMeters: 3474800
+    m_MassKilograms: 73476730900000000000000
+    m_AxialTiltDegrees: 6.68
+    m_HasOrbitRecord: 1
+    m_OrbitCenterKey: Earth
+    m_SemiMajorAxisMeters: 384400000
+    m_OrbitalPeriodSeconds: 2360591.5104
+    m_Eccentricity: 0.0549
+    m_OrbitalInclinationDegrees: 5.145
+  - m_Key: Mercury
+    m_DisplayName: Mercury
+    m_DiameterMeters: 4879400
+    m_MassKilograms: 330104000000000000000000
+    m_AxialTiltDegrees: 0.03
+    m_HasOrbitRecord: 0
+    m_OrbitCenterKey: 
+    m_SemiMajorAxisMeters: 
+    m_OrbitalPeriodSeconds: 
+    m_Eccentricity: 0
+    m_OrbitalInclinationDegrees: 0
+  - m_Key: Mars
+    m_DisplayName: Mars
+    m_DiameterMeters: 6779000
+    m_MassKilograms: 641708000000000000000000
+    m_AxialTiltDegrees: 25.19
+    m_HasOrbitRecord: 0
+    m_OrbitCenterKey: 
+    m_SemiMajorAxisMeters: 
+    m_OrbitalPeriodSeconds: 
+    m_Eccentricity: 0
+    m_OrbitalInclinationDegrees: 0
+  - m_Key: Venus
+    m_DisplayName: Venus
+    m_DiameterMeters: 12104000
+    m_MassKilograms: 4867500000000000000000000
+    m_AxialTiltDegrees: 177.36
+    m_HasOrbitRecord: 0
+    m_OrbitCenterKey: 
+    m_SemiMajorAxisMeters: 
+    m_OrbitalPeriodSeconds: 
+    m_Eccentricity: 0
+    m_OrbitalInclinationDegrees: 0
+  - m_Key: Earth
+    m_DisplayName: Earth
+    m_DiameterMeters: 12742000
+    m_MassKilograms: 5972370000000000000000000
+    m_AxialTiltDegrees: 23.44
+    m_HasOrbitRecord: 1
+    m_OrbitCenterKey: Sun
+    m_SemiMajorAxisMeters: 149597870700
+    m_OrbitalPeriodSeconds: 31558149.7635456
+    m_Eccentricity: 0.0167086
+    m_OrbitalInclinationDegrees: 0.00005
+  - m_Key: Neptune
+    m_DisplayName: Neptune
+    m_DiameterMeters: 49244000
+    m_MassKilograms: 102409000000000000000000000
+    m_AxialTiltDegrees: 28.32
+    m_HasOrbitRecord: 0
+    m_OrbitCenterKey: 
+    m_SemiMajorAxisMeters: 
+    m_OrbitalPeriodSeconds: 
+    m_Eccentricity: 0
+    m_OrbitalInclinationDegrees: 0
+  - m_Key: Uranus
+    m_DisplayName: Uranus
+    m_DiameterMeters: 50724000
+    m_MassKilograms: 86810000000000000000000000
+    m_AxialTiltDegrees: 97.77
+    m_HasOrbitRecord: 0
+    m_OrbitCenterKey: 
+    m_SemiMajorAxisMeters: 
+    m_OrbitalPeriodSeconds: 
+    m_Eccentricity: 0
+    m_OrbitalInclinationDegrees: 0
+  - m_Key: Saturn
+    m_DisplayName: Saturn
+    m_DiameterMeters: 116460000
+    m_MassKilograms: 568340000000000000000000000
+    m_AxialTiltDegrees: 26.73
+    m_HasOrbitRecord: 1
+    m_OrbitCenterKey: Sun
+    m_SemiMajorAxisMeters: 1433530000000
+    m_OrbitalPeriodSeconds: 929596608
+    m_Eccentricity: 0.0565
+    m_OrbitalInclinationDegrees: 2.485
+  - m_Key: Jupiter
+    m_DisplayName: Jupiter
+    m_DiameterMeters: 139820000
+    m_MassKilograms: 1898187000000000000000000000
+    m_AxialTiltDegrees: 3.13
+    m_HasOrbitRecord: 0
+    m_OrbitCenterKey: 
+    m_SemiMajorAxisMeters: 
+    m_OrbitalPeriodSeconds: 
+    m_Eccentricity: 0
+    m_OrbitalInclinationDegrees: 0
+  - m_Key: Sun
+    m_DisplayName: Sun
+    m_DiameterMeters: 1392700000
+    m_MassKilograms: 1988500000000000000000000000000
+    m_AxialTiltDegrees: 7.25
+    m_HasOrbitRecord: 0
+    m_OrbitCenterKey: 
+    m_SemiMajorAxisMeters: 
+    m_OrbitalPeriodSeconds: 
+    m_Eccentricity: 0
+    m_OrbitalInclinationDegrees: 0

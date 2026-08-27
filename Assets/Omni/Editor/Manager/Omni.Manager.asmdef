@@ -5,6 +5,7 @@
     "Radial.Runtime",
     "Omni.Converter",
     "Omni.Editor",
+    "Omni.Saturn.Editor",
     "Unity.Cinemachine"
   ],
   "includePlatforms": [

@@ -1,0 +1,18 @@
+{
+    "name": "Omni.Sequencer.Runtime",
+    "rootNamespace": "Omni.Sequencer",
+    "references": [
+        "Radial.Runtime",
+        "Unity.Mathematics",
+        "Unity.Timeline"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

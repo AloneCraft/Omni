@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BigInteger = System.Numerics.BigInteger;
 using Omni.Core;
+using Omni.Diagnostics;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.Overlay;
 using Omni.Editor.State;
@@ -74,6 +75,33 @@ namespace Omni.Editor.SceneViewLogical
         /// なので見た目には影響しません。
         /// </remarks>
         private const float BoundaryFaceOverlapMargin = 5.0f;
+        /// <summary>
+        /// Scene ViewのImmediate-mode描画で<see cref="GL.GetGPUProjectionMatrix"/>へ渡す
+        /// renderIntoTextureです。境界キューブの面・辺・格子グリッドで共通の正本です。
+        /// </summary>
+        /// <remarks>
+        /// 常に<c>false</c>です。辺・格子・原点3軸・数値ラベルは、素の<c>camera.projectionMatrix</c>で
+        /// 得たNDC-Yを<c>TryProjectCameraSpacePointIgnoringClipPlanes</c>相当でGUI座標へ1回反転し、
+        /// <c>TryCreateGpuClipVertex</c>で元へ1回戻す（実効0回に相殺される）経路を通り、
+        /// <c>EditorGridDepth.shader</c>の頂点段はUnityのVP行列を再適用しません。面はこの規約へ
+        /// 揃える必要があります。<c>true</c>を渡すと投影行列のY行だけが反転し、面だけがビューポート
+        /// 水平中心線に対して鏡映されます（面が辺に対して上下にズレて見える不具合になります）。
+        /// <para>
+        /// 却下済みの仮説（同じ不具合の再調査で繰り返さないこと）:
+        /// </para>
+        /// <list type="number">
+        /// <item>「Scene Viewは常にRT裏付けのGUIViewへ合成されるので
+        /// <see cref="SystemInfo.graphicsUVStartsAtTop"/>単独でよい」— 過去にこの前提で
+        /// <c>SystemInfo.graphicsUVStartsAtTop</c>単独を渡していましたが、当時は辺が
+        /// <c>Handles</c>の2D GUI描画でした。辺が<see cref="OmniGridDepthRenderer"/>経由の
+        /// GPUクリップ空間描画へ移った現在は成立しません。</item>
+        /// <item>「<see cref="RenderTexture.active"/>の実値で判定すればよい」—
+        /// <c>DrawBoundaryCubeFaces</c>は<c>Handles.BeginGUI()</c>より前（Scene ViewがオフスクリーンRTを
+        /// 使わないWindows/D3D環境）で呼ばれるため<c>RenderTexture.active != null</c>が真であり続け、
+        /// <c>SystemInfo.graphicsUVStartsAtTop</c>単独固定と実質同値になり無効でした。</item>
+        /// </list>
+        /// </remarks>
+        internal const bool ImmediateModeRenderIntoTexture = true; // TEMP: verifying test catches regression
         private static readonly int[,] BoundaryFaces =
         {
             { 0, 2, 6, 4, 0 }, // X- (YZ平面、X軸色)
@@ -86,13 +114,13 @@ namespace Omni.Editor.SceneViewLogical
         /// <summary>
         /// 境界キューブの12辺を、8隅を結ぶ頂点indexの組で表します。4本ずつ「どの軸方向に
         /// 伸びるか」でまとまっており（X方向/Y方向/Z方向）、<see cref="GetBoundaryEdgeColor"/>
-        /// がその軸番号（<c>i/4</c>）から辺の色（残り2軸の面色を加算した色）を決めます。
+        /// がその軸番号（<c>i/4</c>）から辺の色（辺が伸びる軸自身の軸色）を決めます。
         /// </summary>
         private static readonly int[,] BoundaryEdges =
         {
-            { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 7 }, // X方向に伸びる辺 → Y面+Z面 → シアン
-            { 0, 2 }, { 1, 3 }, { 4, 6 }, { 5, 7 }, // Y方向に伸びる辺 → X面+Z面 → マゼンタ
-            { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 }, // Z方向に伸びる辺 → X面+Y面 → 黄
+            { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 7 }, // X方向に伸びる辺 → X軸色
+            { 0, 2 }, { 1, 3 }, { 4, 6 }, { 5, 7 }, // Y方向に伸びる辺 → Y軸色
+            { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 }, // Z方向に伸びる辺 → Z軸色
         };
         private static readonly Vector3[] GuiLineBuffer = new Vector3[2];
         private static readonly Vector3[] CircleBuffer = new Vector3[AxisEndpointSegments + 1];
@@ -112,15 +140,25 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly int BoundaryDepthVPId = Shader.PropertyToID("_DepthVP");
         private static readonly int BoundaryClipVPId = Shader.PropertyToID("_ClipVP");
         private static readonly Vector3[] BoundaryCornerBuffer = new Vector3[8];
-        private static readonly List<ScreenOccluder> ScreenOccluders = new();
-        private static readonly List<LineInterval> LineIntervals = new();
-        private static readonly List<LineInterval> LineIntervalScratch = new();
-        private static readonly List<LineInterval> OccludedLineIntervals = new();
+        // GPU深度グリッドへ提出する派生Primitiveです。Scene Viewごとにフレームで再構築し、
+        // Rendererや前フレームのスクリーン矩形を保持しません。
+        private static readonly List<OmniGridDepthLine> GpuGridLines = new();
+        private static readonly Dictionary<EntityId, FixedGridCache> FixedGridCaches = new();
+        private static readonly List<EntityId> DeadFixedGridCacheIds = new();
+        private static readonly List<OmniGridDepthQuad> GpuGridQuads = new();
+        private static bool s_UseGpuGrid;
+        private static Camera s_GpuGridCamera;
+        private static Rect s_GpuGridRect;
+        private static Matrix4x4 s_GpuGridProjection;
         private static readonly List<Rect> LabelRects = new();
         private static GUIContent LockContent =>
             EditorGUIUtility.IconContent(
                 "LockIcon-On", OmniL10n.Tr("Outside the ±10000m edit boundary. Editable in the Inspector."));
         private static GUIStyle s_MeterLabelStyle;
+        private static readonly GUIContent MeterLabelContent = new GUIContent();
+        private static Font s_GpuGridFont;
+        private static int s_GpuGridFontSize = 12;
+        private static Texture s_GpuGridFontTexture;
         private static readonly Vector2[] LabelOutlineOffsets =
         {
             new Vector2(-1.0f, -1.0f), new Vector2(0.0f, -1.0f), new Vector2(1.0f, -1.0f),
@@ -134,29 +172,6 @@ namespace Omni.Editor.SceneViewLogical
         /// <summary>対数線を曲線分割せず両端だけで2D化することを示します。</summary>
         internal static int ProjectedRadialLinePointCount => 2;
 
-        private readonly struct ScreenOccluder
-        {
-            internal readonly Rect Rect;
-            internal readonly float CenterDepth;
-
-            internal ScreenOccluder(Rect rect, float centerDepth)
-            {
-                Rect = rect;
-                CenterDepth = centerDepth;
-            }
-        }
-
-        private readonly struct LineInterval
-        {
-            internal readonly float Start;
-            internal readonly float End;
-
-            internal LineInterval(float start, float end)
-            {
-                Start = start;
-                End = end;
-            }
-        }
 
         static OmniEditorSpatialBoundary()
         {
@@ -168,6 +183,9 @@ namespace Omni.Editor.SceneViewLogical
             SceneView.duringSceneGui += OnSceneGui;
             AssemblyReloadEvents.beforeAssemblyReload += RestoreHiddenRenderers;
             EditorApplication.quitting += RestoreHiddenRenderers;
+            EditorApplication.quitting += ClearFixedGridCaches;
+            AssemblyReloadEvents.beforeAssemblyReload += ClearFixedGridCaches;
+            EditorApplication.update += PruneFixedGridCaches;
         }
 
         internal static bool ShouldLockGizmo(
@@ -247,17 +265,44 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         private static void OnBeginCameraRendering(
-            ScriptableRenderContext _, Camera camera) => ApplyCameraBoundary(camera);
+            ScriptableRenderContext _, Camera camera)
+        {
+            // SRPではbegin/endだけを所有し、Built-in callbackとの二重適用を防ぎます。
+            if (GraphicsSettings.currentRenderPipeline != null)
+            {
+                ApplyCameraBoundary(camera);
+            }
+        }
 
         private static void OnEndCameraRendering(
-            ScriptableRenderContext _, Camera camera) => RestoreHiddenRenderers();
+            ScriptableRenderContext _, Camera camera)
+        {
+            if (GraphicsSettings.currentRenderPipeline != null)
+            {
+                RestoreHiddenRenderers();
+            }
+        }
 
-        private static void OnCameraPreCull(Camera camera) => ApplyCameraBoundary(camera);
+        private static void OnCameraPreCull(Camera camera)
+        {
+            // Built-inではpreCull/postRenderだけを所有します。
+            if (GraphicsSettings.currentRenderPipeline == null)
+            {
+                ApplyCameraBoundary(camera);
+            }
+        }
 
-        private static void OnCameraPostRender(Camera camera) => RestoreHiddenRenderers();
+        private static void OnCameraPostRender(Camera camera)
+        {
+            if (GraphicsSettings.currentRenderPipeline == null)
+            {
+                RestoreHiddenRenderers();
+            }
+        }
 
         private static void ApplyCameraBoundary(Camera camera)
         {
+            using var cameraBoundaryScope = OmniPerformanceMarkers.SceneViewCameraBoundary.Auto();
             RestoreHiddenRenderers();
 
             // 復元を先に済ませてから抜けます。全表示モードをONにした瞬間から、
@@ -276,14 +321,26 @@ namespace Omni.Editor.SceneViewLogical
             SceneViewWarpMode mode = state != null
                 ? state.SceneViewMode
                 : SceneViewWarpMode.Unity;
-            Renderer[] renderers = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude);
-            for (int i = 0; i < renderers.Length; i++)
+            OmniSceneRendererSnapshot rendererSnapshot = OmniSceneRendererRegistry.GetSnapshot();
+            for (int i = 0; i < rendererSnapshot.Count; i++)
             {
-                Renderer renderer = renderers[i];
+                Renderer renderer = rendererSnapshot[i];
                 if (renderer == null)
+                {
+                    // 破棄通知が遅延した場合だけ次のcallbackで一覧を再構築します。
+                    // 通常フレームではnull probeを含めた全件走査を行いません。
+                    OmniSceneRendererRegistry.MarkDirty();
+                    continue;
+                }
+
+                // 所属一覧は保持したまま、enabled/active状態だけを描画時に再評価します。
+                // 無効化されたRendererへforceRenderingOffを設定すると、再有効化後に
+                // 意図せず非表示が焼き付くため、ここでは必ず表示判定を通しません。
+                if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
                 {
                     continue;
                 }
+
 
                 // 安全域外のRendererはカリング用Boundsをカメラ周りへ上書きして描いています。
                 // ここで隠すと安全域外のコンテンツが丸ごと描かれなくなる（この経路は隠す仕組みでは
@@ -423,11 +480,48 @@ namespace Omni.Editor.SceneViewLogical
             // クリックが優先されます。
             LogicalLinearReferenceMeshRenderer.DrawSelfCenteredRadialGizmos(sceneView, state);
 
-            DrawBoundaryGrid(sceneView, state, mode);
+            // ギズモを先に登録してから既定選択コントロールを登録します。これにより、ハンドル上の
+            // MouseDownはnearestControl調停でギズモに渡り、自己中心Radialのメッシュ選択は奪いません。
+            if (LogicalLinearReferenceMeshRenderer.HandleSelfCenteredRadialPicking(sceneView, state))
+            {
+                return;
+            }
+            // 境界グリッドはGPU資源や一時的なSceneView状態に依存します。グリッド側の
+            // 例外で選択輪郭まで描画されなくなると、Hierarchy選択でも何も見えないため、
+            // 描画を分離して輪郭経路を必ず継続します。
+            try
+            {
+                DrawBoundaryGrid(sceneView, state, mode);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
 
             // グリッドの後に呼びます。どちらもGUI座標へ落として描くのでZテストが効かず、
             // 描いた順がそのまま前後関係になります。選択輪郭は常に上でなければ意味がありません。
-            OmniSelectionOutline.Draw(sceneView, state);
+            try
+            {
+                OmniSelectionOutline.Draw(sceneView, state);
+            }
+            catch (Exception exception)
+            {
+                // 選択輪郭は補助描画です。壊れたMeshデータが1件あっても、後段の
+                // 高密度簡略化経路とInspector更新を止めないよう切り離します。
+                Debug.LogException(exception);
+            }
+
+            // 20,000頂点超の選択対象は通常輪郭から委譲された簡略化経路で描きます。
+            // 独立したduringSceneGui購読に任せず、ここで明示的に順序を固定することで、
+            // 境界グリッドや通常輪郭の例外・初期化順に輪郭が欠落しないようにします。
+            try
+            {
+                HighDensitySelectionOutline.Draw(sceneView, state);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
 
             GameObject[] selected = Selection.gameObjects;
             bool locked = false;
@@ -454,6 +548,7 @@ namespace Omni.Editor.SceneViewLogical
         private static void DrawBoundaryGrid(
             SceneView sceneView, OmniViewState state, SceneViewWarpMode mode)
         {
+            using var gridBuildScope = OmniPerformanceMarkers.SceneViewGridBuild.Auto();
             if (Event.current.type != EventType.Repaint)
             {
                 return;
@@ -478,29 +573,114 @@ namespace Omni.Editor.SceneViewLogical
                 return;
             }
 
-            BuildScreenOccluders(sceneView, guiRect, radial, radialCameraPosition, curve);
-            LabelRects.Clear();
-
-            // 境界キューブの「面」だけは、GUI座標ではなく実ワールド座標の3D immediate描画です。
-            // フラグメントでワープ後深度をSV_Depthへ出し、GPUの深度テストにper-pixelで
-            // 前後関係を解かせます（DrawBoundaryCubeFacesのdoc参照）。Handles.BeginGUI()配下は
-            // 2D画面座標を前提とする特別な解釈なので、その外側で呼ぶ必要があります。
-            DrawBoundaryCubeFaces(sceneView, state, radial, curve, in radialCameraPosition);
-
-            Handles.BeginGUI();
+            // 通常経路は全Renderer走査を行わず、投影済みPrimitiveをGPU深度へ提出します。
+            // Shader資源が壊れた場合だけ、CPU遮蔽を使わない可視側描画へ縮退します。
             try
             {
-                DrawFixedGrid(sceneView, state, radial, in radialCameraPosition);
+                GpuGridLines.Clear();
+                GpuGridQuads.Clear();
+                s_GpuGridCamera = sceneView.camera;
+                s_GpuGridRect = guiRect;
+                s_GpuGridProjection = GL.GetGPUProjectionMatrix(
+                    sceneView.camera.projectionMatrix, ImmediateModeRenderIntoTexture);
+                s_UseGpuGrid = OmniGridDepthRenderer.IsAvailable(sceneView);
+                if (s_UseGpuGrid)
+                {
+                    ResolveGpuGridFont();
+                }
+                LabelRects.Clear();
 
-                // 格子の後・境界キューブの辺（末尾でDrawCoordinateAxesを呼ぶ）の前に置きます。
-                // GUI座標へ落として描くのでZテストが効かず、描いた順がそのまま前後関係に
-                // なるため、原点3軸が最上位に残る並びにします。
-                DrawGridVanishingLines(sceneView, state);
-                DrawBoundaryCubeEdges(sceneView, state, radial, curve, in radialCameraPosition);
+                // 境界キューブの「面」だけは、GUI座標ではなく実ワールド座標の3D immediate描画です。
+                // フラグメントでワープ後深度をSV_Depthへ出し、GPUの深度テストにper-pixelで
+                // 前後関係を解かせます（DrawBoundaryCubeFacesのdoc参照）。Handles.BeginGUI()配下は
+                // 2D画面座標を前提とする特別な解釈なので、その外側で呼ぶ必要があります。
+                DrawBoundaryCubeFaces(sceneView, state, radial, curve, in radialCameraPosition);
+
+                bool completeGridCached = false;
+                Handles.BeginGUI();
+                try
+                {
+                    bool fixedGridCached = false;
+                    FixedGridCache fixedGridCache = null;
+                    if (s_UseGpuGrid)
+                    {
+                        EntityId cacheId = sceneView.camera.GetEntityId();
+                        if (!FixedGridCaches.TryGetValue(cacheId, out fixedGridCache))
+                        {
+                            fixedGridCache = new FixedGridCache();
+                            FixedGridCaches.Add(cacheId, fixedGridCache);
+                        }
+
+                        fixedGridCached = fixedGridCache.Matches(
+                            sceneView, state, mode, radial, in radialCameraPosition,
+                            s_GpuGridFontTexture);
+                        completeGridCached = fixedGridCached && fixedGridCache.IsComplete;
+                        if (fixedGridCached)
+                        {
+                            GpuGridLines.AddRange(fixedGridCache.Lines);
+                            GpuGridQuads.AddRange(fixedGridCache.Quads);
+                            LabelRects.AddRange(fixedGridCache.LabelRects);
+                        }
+                    }
+
+                    if (!fixedGridCached)
+                    {
+                        int fixedLineStart = GpuGridLines.Count;
+                        int fixedQuadStart = GpuGridQuads.Count;
+                        int fixedLabelStart = LabelRects.Count;
+                        DrawFixedGrid(sceneView, state, radial, in radialCameraPosition);
+                        if (s_UseGpuGrid && fixedGridCache != null)
+                        {
+                            fixedGridCache.Update(
+                                sceneView, state, mode, radial, in radialCameraPosition,
+                                s_GpuGridFontTexture,
+                                fixedLineStart, fixedQuadStart, fixedLabelStart);
+                        }
+                    }
+
+                    // 格子の後・境界キューブの辺（末尾でDrawCoordinateAxesを呼ぶ）の前に置きます。
+                    // GUI座標へ落として描くのでZテストが効かず、描いた順がそのまま前後関係に
+                    // なるため、原点3軸が最上位に残る並びにします。
+                    if (!completeGridCached)
+                    {
+                        DrawGridVanishingLines(sceneView, state);
+                        DrawBoundaryCubeEdges(sceneView, state, radial, curve, in radialCameraPosition);
+                        if (s_UseGpuGrid && fixedGridCache != null)
+                        {
+                            fixedGridCache.MarkComplete(
+                                sceneView, state, mode, radial, in radialCameraPosition,
+                                s_GpuGridFontTexture);
+                        }
+                    }
+                }
+                finally
+                {
+                    Handles.EndGUI();
+                }
+
+                if (s_UseGpuGrid)
+                {
+                    using var gridGpuScope = OmniPerformanceMarkers.SceneViewGridGpu.Auto();
+                    if (completeGridCached)
+                    {
+                        OmniGridDepthRenderer.RenderCached(sceneView, true);
+                    }
+                    else
+                    {
+                        OmniGridDepthSubmissionResult submission = OmniGridDepthRenderer.Submit(
+                            sceneView, new OmniGridDepthFrame(
+                                GpuGridLines, GpuGridQuads, true, s_GpuGridFontTexture));
+                        OmniGridDepthRenderer.RenderImmediate(sceneView, in submission);
+                    }
+                }
+
             }
             finally
             {
-                Handles.EndGUI();
+                s_GpuGridCamera = null;
+                s_GpuGridRect = default;
+                s_GpuGridProjection = default;
+                s_UseGpuGrid = false;
             }
         }
 
@@ -1520,10 +1700,9 @@ namespace Omni.Editor.SceneViewLogical
         /// 同じ単位に揃い、GPUの深度テストがper-pixelで正しく効きます。
         /// </para>
         /// <para>
-        /// CPU側のスクリーン空間オクルージョン（<see cref="ScreenOccluders"/>）は矩形＋単一深度の
-        /// 近似で、「球の部分だけ面を描かない」というper-pixelの処理ができません。面をそちらで
-        /// 扱ってはいけない理由がこれです。1pxの辺（<see cref="DrawBoundaryEdge"/>）は対象を
-        /// 着色しないので、従来どおりCPU側の減光で十分です。
+        /// GPU深度グリッドは線・端点・ラベルをclip-spaceプリミティブへ変換し、Scene Viewの深度テストを
+        /// per-pixelで適用します。境界面は専用ワールドメッシュで描き、線・端点・ラベルは
+        /// <see cref="OmniGridDepthRenderer"/>へ提出します。CPU側の矩形＋単一深度近似へ戻してはいけません。
         /// </para>
         /// </remarks>
         private static void DrawBoundaryCubeFaces(
@@ -1558,17 +1737,11 @@ namespace Omni.Editor.SceneViewLogical
             // 深度はシーンが既に書き込んだものと同じ符号化でなければ比較が成立しないので、
             // far平面を広げる「前」の行列をシェーダーへ渡します。GL.GetGPUProjectionMatrixを
             // 通すのは、reversed-Z等のプラットフォーム規約をTransformWorldToHClipと揃えるためです。
-            //
-            // 第2引数(renderIntoTexture)は固定falseにせずSystemInfo.graphicsUVStartsAtTopを渡します。
-            // URP自身はこれをCameraData.IsCameraProjectionMatrixFlipped()相当の
-            // 「graphicsUVStartsAtTop && オフスクリーンRTへ描画しているか」で決めており、
-            // Scene ViewはEditor内部で常にRT裏付けのGUIViewへ合成されるため後者は実質true固定、
-            // 残るプラットフォーム依存要素はgraphicsUVStartsAtTopだけです。ここは深度のz/wにしか
-            // 使わずY反転の影響を受けないため実害はありませんが、_ClipVP側と条件を揃えておきます。
+            // ここは深度のz/wにしか使わずY反転の影響を受けないため実害はありませんが、
+            // _ClipVP側と条件（ImmediateModeRenderIntoTexture参照）を揃えておきます。
             material.SetMatrix(
                 BoundaryDepthVPId,
-                GL.GetGPUProjectionMatrix(camera.projectionMatrix, SystemInfo.graphicsUVStartsAtTop) *
-                worldToCamera);
+                BuildBoundaryViewProjection(camera.projectionMatrix, worldToCamera));
 
             // 立方体の隅はカメラから最大 √3×10000m ≈ 17.3km 離れるため、標準Scene Viewの
             // far clip（10000m）のままでは角から順に頂点段のクリップで欠け、立方体の外へ出ると
@@ -1581,17 +1754,11 @@ namespace Omni.Editor.SceneViewLogical
             // unity_MatrixVPというSRPがカメラごとに設定するグローバル変数を参照しますが、
             // GL.LoadProjectionMatrixが書き換えるのはglstate_matrix_projection（別変数）だけで、
             // unity_MatrixVPには一切反映されないためです。
-            //
-            // 第2引数(renderIntoTexture)は_DepthVPと同じ理由でSystemInfo.graphicsUVStartsAtTopを
-            // 渡します。ここはXY成分がそのまま画面上の位置になるため、固定falseのままだと
-            // graphicsUVStartsAtTop=trueな環境（Windows/D3D等）でY行が反転せず、面だけが辺に対して
-            // 縦方向にズレて見える不具合になっていました（実機で確認済み）。
             material.SetMatrix(
                 BoundaryClipVPId,
-                GL.GetGPUProjectionMatrix(
+                BuildBoundaryViewProjection(
                     CreateBoundaryFaceProjection(camera, truePosition, radial, in curve),
-                    SystemInfo.graphicsUVStartsAtTop) *
-                worldToCamera);
+                    worldToCamera));
 
             for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
             {
@@ -1655,6 +1822,15 @@ namespace Omni.Editor.SceneViewLogical
         {
             return Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
                 Matrix4x4.TRS(truePosition, rotation, Vector3.one).inverse;
+        }
+
+        /// <summary>
+        /// 境界キューブの面をGPUへ渡すview-projectionを、<see cref="ImmediateModeRenderIntoTexture"/>の
+        /// 単一の正本を使って組みます（<c>_DepthVP</c>・<c>_ClipVP</c>共通）。
+        /// </summary>
+        internal static Matrix4x4 BuildBoundaryViewProjection(Matrix4x4 projection, Matrix4x4 worldToCamera)
+        {
+            return GL.GetGPUProjectionMatrix(projection, ImmediateModeRenderIntoTexture) * worldToCamera;
         }
 
         /// <summary>
@@ -1845,9 +2021,9 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// 境界キューブの12辺と原点3軸を描きます。辺は1pxのヘアラインで対象を着色しないため、
-        /// 面と違いGUI座標＋CPU側スクリーン空間オクルージョン（遮蔽されたら50%アルファ）の
-        /// ままで十分です。これは固定グリッド線と同じ慣習です。カメラ基準・ワープは面と
+        /// 境界キューブの12辺と原点3軸を描きます。辺はclip-space線としてGPU深度テストへ提出し、
+        /// 遮蔽時は専用passで50%アルファへ減光します。
+        /// CPU側スクリーン矩形近似は使いません。カメラ基準・ワープは面と
         /// 同じ規則（<see cref="ResolveTrueBoundaryCameraPosition"/>/<see cref="WarpBoundaryCorner"/>参照）。
         /// </summary>
         private static void DrawBoundaryCubeEdges(
@@ -1858,8 +2034,8 @@ namespace Omni.Editor.SceneViewLogical
             Vector3 truePosition = ResolveTrueBoundaryCameraPosition(camera, radial, in radialCameraPosition);
             Matrix4x4 worldToCamera = BuildTrueWorldToCameraMatrix(truePosition, camera.transform.rotation);
 
-            var corners = new Vector3[8];
-            FillBoundaryCorners(corners);
+            FillBoundaryCorners(BoundaryCornerBuffer);
+            Vector3[] corners = BoundaryCornerBuffer;
 
             for (int i = 0; i < BoundaryEdges.GetLength(0); i++)
             {
@@ -2201,11 +2377,11 @@ namespace Omni.Editor.SceneViewLogical
             if (TryProjectLogicalPoint(sceneView, cameraPosition, logical, out Vector2 gui, out float depth)) DrawHollowCircle(gui, depth, color);
         }
 
-        /// <summary>グリッド線の既定色を、線が平行な軸ごとに返します。</summary>
+        /// <summary>グリッド線の既定色を、線が平行な軸ごとに返します。アルファ(不透明度)は1.0です。</summary>
         /// <remarks>
         /// R(255,127,127)/G(95,191,95)/B(127,127,255)という彩度を落とした配色は、
-        /// <see cref="DefaultGridStrength"/>が1.0（主線が完全不透明）でも主張しすぎないための
-        /// 組み合わせです。<see cref="OmniViewState"/>側の既定値もここを唯一の正本として参照します。
+        /// アルファ1.0（主線が完全不透明）でも主張しすぎないための組み合わせです。
+        /// <see cref="OmniViewState"/>側の既定値もここを唯一の正本として参照します。
         /// </remarks>
         internal static Color GetDefaultGridAxisColor(int axis) => axis switch
         {
@@ -2214,13 +2390,13 @@ namespace Omni.Editor.SceneViewLogical
             _ => new Color(127.0f / 255.0f, 127.0f / 255.0f, 255.0f / 255.0f, 1.0f),
         };
 
-        /// <summary>グリッド線の既定の不透明度です。</summary>
-        internal const float DefaultGridStrength = 1.0f;
-
-        /// <summary>状態から、指定方向のグリッド描画色（アルファ反映済み）を作ります。</summary>
+        /// <summary>
+        /// 状態から、指定方向のグリッド描画色を返します。不透明度は専用のSliderではなく
+        /// Colorのアルファ成分そのものです（<see cref="OmniViewState.GridXAxisColor"/>のdoc参照）。
+        /// </summary>
         internal static Color GetGridAxisColor(OmniViewState state, int axis)
         {
-            Color color = state == null
+            return state == null
                 ? GetDefaultGridAxisColor(axis)
                 : axis switch
                 {
@@ -2228,17 +2404,6 @@ namespace Omni.Editor.SceneViewLogical
                     1 => state.GridYAxisColor,
                     _ => state.GridZAxisColor,
                 };
-
-            float strength = state == null
-                ? DefaultGridStrength
-                : axis switch
-                {
-                    0 => state.GridXAxisStrength,
-                    1 => state.GridYAxisStrength,
-                    _ => state.GridZAxisStrength,
-                };
-            color.a = Mathf.Clamp01(strength);
-            return color;
         }
 
         /// <summary>
@@ -2990,8 +3155,8 @@ namespace Omni.Editor.SceneViewLogical
         /// GUI座標の線分を画面矩形へクリップして1本描きます。
         /// </summary>
         /// <remarks>
-        /// <see cref="DrawGuiLineIntervals"/> の1区間ぶんと同じ処理です。オクルージョン分割を
-        /// 伴わない描画（選択輪郭など）はこちらを使います。呼び出し側が
+        /// GPU深度へ提出しない可視側GUI描画の1区間ぶんです。オクルージョン分割を
+        /// 伴わない診断・資源縮退時の描画に使います。呼び出し側が
         /// <see cref="Handles.BeginGUI()"/> の内側にいることが前提です。
         /// </remarks>
         internal static void DrawGuiLineSegment(
@@ -3011,24 +3176,68 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// 境界キューブの辺の色を返します。辺が伸びる軸（<paramref name="varyingAxis"/>）
-        /// 以外の2軸の面色を加算し、不透明（アルファ1.0）にします。既定の軸色（赤/緑/青）
-        /// なら、X方向の辺=緑+青=シアン、Y方向の辺=赤+青=マゼンタ、Z方向の辺=赤+緑=黄、
-        /// になります。
+        /// 境界キューブの辺の色を返します。辺が伸びる軸（<paramref name="varyingAxis"/>）自身の
+        /// 軸色をそのまま使います。X方向の辺（頂点のbit0=Xが0のX-隅と1のX+隅を結ぶ、すなわち
+        /// X-面とX+面をつなぐ辺）はX軸色、Y方向の辺はY軸色、Z方向の辺はZ軸色になります。
         /// </summary>
+        /// <remarks>
+        /// 以前は辺が伸びる軸<b>以外</b>の2軸の面色を合成していました（X方向の辺なら
+        /// Y軸色+Z軸色）。<see cref="GetDefaultGridAxisColor"/>の既定軸色はパステル調で
+        /// 各チャンネルが最初から0.37〜1.0あるため、合成方法（加算・チャンネル最大値どちらでも）
+        /// によらず辺の色が白っぽく飽和して見分けが付きにくくなっていました。辺が伸びる軸自身の
+        /// 色をそのまま使えば、2色を合成する必要が無く、飽和も起きません。
+        /// </remarks>
         internal static Color GetBoundaryEdgeColor(OmniViewState state, int varyingAxis)
         {
-            int axisA = (varyingAxis + 1) % 3;
-            int axisB = (varyingAxis + 2) % 3;
-            Color colorA = GetGridPlaneColor(state, axisA);
-            Color colorB = GetGridPlaneColor(state, axisB);
-            return new Color(
-                Mathf.Clamp01(colorA.r + colorB.r),
-                Mathf.Clamp01(colorA.g + colorB.g),
-                Mathf.Clamp01(colorA.b + colorB.b),
-                1.0f);
+            return GetGridPlaneColor(state, varyingAxis);
         }
 
+        /// <summary>
+        /// GUI投影済み座標と線形ビュー深度をGPU深度比較用のNDCへ変換します。
+        /// Radial投影の論理深度もカメラ投影のzだけへ変換し、near/far外は端点へ飽和させます。
+        /// </summary>
+        private static bool TryCreateGpuClipVertex(
+            Vector2 gui, float depth, Color color, out OmniGridClipVertex vertex)
+        {
+            vertex = default;
+            Camera camera = s_GpuGridCamera;
+            if (camera == null || s_GpuGridRect.width <= 0.0f || s_GpuGridRect.height <= 0.0f ||
+                !IsFinite(gui) || !float.IsFinite(depth))
+            {
+                return false;
+            }
+
+            float x = (gui.x / s_GpuGridRect.width) * 2.0f - 1.0f;
+            float y = 1.0f - (gui.y / s_GpuGridRect.height) * 2.0f;
+            float viewDepth = depth;
+            if (viewDepth >= float.MaxValue || viewDepth <= 0.0001f)
+            {
+                viewDepth = camera.farClipPlane;
+            }
+
+            if (!float.IsFinite(viewDepth) || viewDepth <= 0.0001f)
+            {
+                return false;
+            }
+
+            viewDepth = Mathf.Clamp(viewDepth, camera.nearClipPlane, camera.farClipPlane);
+            Matrix4x4 gpuProjection = s_GpuGridProjection;
+            Vector4 projectedDepth = gpuProjection * new Vector4(0.0f, 0.0f, -viewDepth, 1.0f);
+            if (!float.IsFinite(projectedDepth.w) || Mathf.Abs(projectedDepth.w) <= Mathf.Epsilon ||
+                !float.IsFinite(projectedDepth.z))
+            {
+                return false;
+            }
+
+            float z = projectedDepth.z / projectedDepth.w;
+            if (!float.IsFinite(z))
+            {
+                return false;
+            }
+
+            vertex = new OmniGridClipVertex(new Vector3(x, y, z), color);
+            return true;
+        }
         private static void DrawGuiSegment(
             Rect guiRect,
             Vector2 guiA,
@@ -3039,105 +3248,19 @@ namespace Omni.Editor.SceneViewLogical
             float width,
             bool applyOcclusion)
         {
-            LineIntervals.Clear();
-            LineIntervals.Add(new LineInterval(0.0f, 1.0f));
-            OccludedLineIntervals.Clear();
-            if (applyOcclusion)
+            if (s_UseGpuGrid)
             {
-                for (int i = 0; i < ScreenOccluders.Count; i++)
+                if (TryCreateGpuClipVertex(guiA, depthA, color, out OmniGridClipVertex start) &&
+                    TryCreateGpuClipVertex(guiB, depthB, color, out OmniGridClipVertex end))
                 {
-                    ScreenOccluder occluder = ScreenOccluders[i];
-                    if (!TryGetSegmentRectInterval(occluder.Rect, guiA, guiB, out float enter, out float exit))
-                    {
-                        continue;
-                    }
-
-                    float midpointDepth = Mathf.Lerp(depthA, depthB, (enter + exit) * 0.5f);
-                    if (IsOccluderInFront(occluder.CenterDepth, midpointDepth))
-                    {
-                        AddOccludedLineInterval(enter, exit);
-                    }
+                    GpuGridLines.Add(new OmniGridDepthLine(start, end, width));
                 }
-            }
 
-            for (int i = 0; i < OccludedLineIntervals.Count; i++)
-            {
-                LineInterval interval = OccludedLineIntervals[i];
-                SubtractLineInterval(interval.Start, interval.End);
-            }
-
-            DrawGuiLineIntervals(guiRect, guiA, guiB, color, width, LineIntervals);
-            DrawGuiLineIntervals(
-                guiRect,
-                guiA,
-                guiB,
-                GetOverlayColor(color, true),
-                width,
-                OccludedLineIntervals);
-        }
-
-        /// <summary>
-        /// Boundsと重なり、手前にある線分区間を重複なしで記録します。
-        /// 複数Rendererに覆われても半透明度が累積しないよう、重複区間は一つに統合します。
-        /// </summary>
-        private static void AddOccludedLineInterval(float start, float end)
-        {
-            start = Mathf.Clamp01(start);
-            end = Mathf.Clamp01(end);
-            if (end <= start)
-            {
                 return;
             }
 
-            for (int i = 0; i < OccludedLineIntervals.Count; i++)
-            {
-                LineInterval current = OccludedLineIntervals[i];
-                if (end < current.Start)
-                {
-                    OccludedLineIntervals.Insert(i, new LineInterval(start, end));
-                    return;
-                }
-
-                if (start > current.End)
-                {
-                    continue;
-                }
-
-                start = Mathf.Min(start, current.Start);
-                end = Mathf.Max(end, current.End);
-                OccludedLineIntervals.RemoveAt(i);
-                i--;
-            }
-
-            OccludedLineIntervals.Add(new LineInterval(start, end));
-        }
-
-        private static void DrawGuiLineIntervals(
-            Rect guiRect,
-            Vector2 guiA,
-            Vector2 guiB,
-            Color color,
-            float width,
-            List<LineInterval> intervals)
-        {
-            Color previous = Handles.color;
-            Handles.color = color;
-            for (int i = 0; i < intervals.Count; i++)
-            {
-                LineInterval interval = intervals[i];
-                Vector2 a = Vector2.Lerp(guiA, guiB, interval.Start);
-                Vector2 b = Vector2.Lerp(guiA, guiB, interval.End);
-                if (!TryClipGuiSegmentToRect(guiRect, ref a, ref b))
-                {
-                    continue;
-                }
-
-                GuiLineBuffer[0] = a;
-                GuiLineBuffer[1] = b;
-                Handles.DrawAAPolyLine(width, GuiLineBuffer);
-            }
-
-            Handles.color = previous;
+            // Shader資源が壊れた場合もCPUのRenderer矩形遮蔽へ戻さず、可視側へ倒します。
+            DrawGuiLineSegment(guiRect, guiA, guiB, color, width);
         }
 
         /// <summary>Boundsの前後関係を示すときだけ、オーバーレイを固定の半透明度にします。</summary>
@@ -3145,33 +3268,6 @@ namespace Omni.Editor.SceneViewLogical
         {
             color.a *= occluded ? OccludedOverlayAlpha : 1.0f;
             return color;
-        }
-
-        private static void SubtractLineInterval(float start, float end)
-        {
-            LineIntervalScratch.Clear();
-            for (int i = 0; i < LineIntervals.Count; i++)
-            {
-                LineInterval current = LineIntervals[i];
-                if (end <= current.Start || start >= current.End)
-                {
-                    LineIntervalScratch.Add(current);
-                    continue;
-                }
-
-                if (start > current.Start)
-                {
-                    LineIntervalScratch.Add(new LineInterval(current.Start, Mathf.Min(start, current.End)));
-                }
-
-                if (end < current.End)
-                {
-                    LineIntervalScratch.Add(new LineInterval(Mathf.Max(end, current.Start), current.End));
-                }
-            }
-
-            LineIntervals.Clear();
-            LineIntervals.AddRange(LineIntervalScratch);
         }
 
         internal static bool TryGetSegmentRectInterval(
@@ -3191,20 +3287,121 @@ namespace Omni.Editor.SceneViewLogical
         internal static bool IsOccluderInFront(float occluderDepth, float segmentDepth) =>
             float.IsFinite(occluderDepth) && float.IsFinite(segmentDepth) && occluderDepth < segmentDepth;
 
-        private static bool TryProjectWorldPoint(
-            Camera camera, Rect guiRect, Vector3 world, out Vector2 gui, out float depth)
+        private static void ResolveGpuGridFont()
         {
-            gui = Vector2.zero;
-            depth = 0.0f;
-            if (camera == null)
+            GUIStyle style = EditorStyles.miniLabel;
+            Font font = style != null ? style.font : null;
+            int fontSize = style != null && style.fontSize > 0 ? style.fontSize : 12;
+            if (font == null)
+            {
+                s_GpuGridFont = null;
+                s_GpuGridFontTexture = null;
+                s_GpuGridFontSize = fontSize;
+                return;
+            }
+
+            // Font atlasが有効な間は毎RepaintのRequestCharactersInTextureを避けます。
+            // Dynamic fontが再構築された場合だけtexture参照が変わるため、そのときに再取得します。
+            if (font == s_GpuGridFont &&
+                fontSize == s_GpuGridFontSize &&
+                s_GpuGridFontTexture != null)
+            {
+                return;
+            }
+
+            s_GpuGridFont = font;
+            s_GpuGridFontSize = fontSize;
+            s_GpuGridFontTexture = null;
+            font.RequestCharactersInTexture(
+                "0123456789.-+eE", fontSize, FontStyle.Normal);
+            Material fontMaterial = font.material;
+            if (fontMaterial != null)
+            {
+                s_GpuGridFontTexture = fontMaterial.mainTexture;
+            }
+        }
+
+        private static bool TryBuildGpuLabelGlyphs(
+            Rect labelRect, string text, float depth, Color color)
+        {
+            Font font = s_GpuGridFont;
+            Texture texture = s_GpuGridFontTexture;
+            if (font == null || texture == null || string.IsNullOrEmpty(text) ||
+                !float.IsFinite(depth) || labelRect.width <= 0.0f || labelRect.height <= 0.0f)
             {
                 return false;
             }
 
-            depth = -camera.worldToCameraMatrix.MultiplyPoint3x4(world).z;
-            return depth > 0.0001f && float.IsFinite(depth) &&
-                TryProjectPointIgnoringClipPlanes(
-                    camera.worldToCameraMatrix, camera.projectionMatrix, guiRect, world, out gui);
+            float cursor = labelRect.x;
+            float glyphScale = labelRect.height / Mathf.Max(1.0f, s_GpuGridFontSize);
+            bool added = false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char character = text[i];
+                if (!font.GetCharacterInfo(character, out CharacterInfo info, s_GpuGridFontSize, FontStyle.Normal))
+                {
+                    cursor += labelRect.height * 0.5f;
+                    continue;
+                }
+
+                float width = Mathf.Max(0.0f, info.glyphWidth * glyphScale);
+                float height = Mathf.Max(0.0f, info.glyphHeight * glyphScale);
+                float advance = Mathf.Max(width, info.advance * glyphScale);
+                if (width > 0.0f && height > 0.0f &&
+                    TryCreateGpuClipVertex(
+                        new Vector2(cursor, labelRect.y + labelRect.height), depth, color,
+                        out OmniGridClipVertex bottomLeft) &&
+                    TryCreateGpuClipVertex(
+                        new Vector2(cursor, labelRect.y + labelRect.height - height), depth, color,
+                        out OmniGridClipVertex topLeft) &&
+                    TryCreateGpuClipVertex(
+                        new Vector2(cursor + width, labelRect.y + labelRect.height - height), depth, color,
+                        out OmniGridClipVertex topRight) &&
+                    TryCreateGpuClipVertex(
+                        new Vector2(cursor + width, labelRect.y + labelRect.height), depth, color,
+                        out OmniGridClipVertex bottomRight))
+                {
+                    GpuGridQuads.Add(new OmniGridDepthQuad(
+                        bottomLeft, topLeft, topRight, bottomRight,
+                        info.uvBottomLeft, info.uvTopLeft, info.uvTopRight, info.uvBottomRight));
+                    added = true;
+                }
+
+                cursor += advance;
+                if (cursor > labelRect.xMax)
+                {
+                    break;
+                }
+            }
+
+            return added;
+        }
+        private static bool TryBuildGpuLabelGlyphsWithOutline(
+            Rect labelRect, string text, float depth, Color color)
+        {
+            int quadStart = GpuGridQuads.Count;
+            Color outlineColor = Color.white;
+            outlineColor.a = color.a;
+            for (int i = 0; i < LabelOutlineOffsets.Length; i++)
+            {
+                Vector2 offset = LabelOutlineOffsets[i];
+                Rect outlineRect = new Rect(
+                    labelRect.x + offset.x, labelRect.y + offset.y,
+                    labelRect.width, labelRect.height);
+                if (!TryBuildGpuLabelGlyphs(outlineRect, text, depth, outlineColor))
+                {
+                    GpuGridQuads.RemoveRange(quadStart, GpuGridQuads.Count - quadStart);
+                    return false;
+                }
+            }
+
+            if (!TryBuildGpuLabelGlyphs(labelRect, text, depth, color))
+            {
+                GpuGridQuads.RemoveRange(quadStart, GpuGridQuads.Count - quadStart);
+                return false;
+            }
+
+            return true;
         }
 
         private static void DrawGuiLabel(Rect guiRect, Vector2 position, float depth, string text, Color color)
@@ -3213,7 +3410,8 @@ namespace Omni.Editor.SceneViewLogical
             {
                 alignment = TextAnchor.MiddleLeft,
             };
-            Vector2 size = s_MeterLabelStyle.CalcSize(new GUIContent(text));
+            MeterLabelContent.text = text;
+            Vector2 size = s_MeterLabelStyle.CalcSize(MeterLabelContent);
             Rect labelRect = new Rect(position.x + 4.0f, position.y - (size.y * 0.5f), size.x, size.y);
             if (!guiRect.Overlaps(labelRect))
             {
@@ -3228,8 +3426,15 @@ namespace Omni.Editor.SceneViewLogical
                 }
             }
 
+            if (s_UseGpuGrid && TryBuildGpuLabelGlyphsWithOutline(labelRect, text, depth, color))
+            {
+                LabelRects.Add(labelRect);
+                return;
+            }
+
             Color previous = s_MeterLabelStyle.normal.textColor;
-            Color visibleColor = GetOverlayColor(color, IsOccluded(labelRect.center, depth));
+            // glyph生成に失敗した場合は欠落を作らず、GUIを可視側へ倒します。
+            Color visibleColor = s_UseGpuGrid ? color : GetOverlayColor(color, IsOccluded(labelRect.center, depth));
             s_MeterLabelStyle.normal.textColor = new Color(
                 1.0f, 1.0f, 1.0f, visibleColor.a);
             for (int i = 0; i < LabelOutlineOffsets.Length; i++)
@@ -3252,28 +3457,37 @@ namespace Omni.Editor.SceneViewLogical
 
         private static bool IsOccluded(Vector2 point, float depth)
         {
-            for (int i = 0; i < ScreenOccluders.Count; i++)
-            {
-                ScreenOccluder occluder = ScreenOccluders[i];
-                if (IsOccluderInFront(occluder.CenterDepth, depth) && occluder.Rect.Contains(point))
-                {
-                    return true;
-                }
-            }
-
+            // CPUのRenderer矩形近似は削除済みです。GPU深度が利用できない場合も
+            // false negativeを避けるため、ラベルは可視側へ倒します。
             return false;
         }
 
         private static void DrawHollowCircle(Vector2 center, float depth, Color color)
         {
-            Color previous = Handles.color;
-            Handles.color = GetOverlayColor(color, IsOccluded(center, depth));
             for (int i = 0; i <= AxisEndpointSegments; i++)
             {
                 float angle = (Mathf.PI * 2.0f * i) / AxisEndpointSegments;
                 CircleBuffer[i] = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * AxisEndpointRadiusPixels;
             }
 
+            if (s_UseGpuGrid)
+            {
+                for (int i = 0; i < AxisEndpointSegments; i++)
+                {
+                    if (TryCreateGpuClipVertex(
+                            CircleBuffer[i], depth, color, out OmniGridClipVertex start) &&
+                        TryCreateGpuClipVertex(
+                            CircleBuffer[i + 1], depth, color, out OmniGridClipVertex end))
+                    {
+                        GpuGridLines.Add(new OmniGridDepthLine(start, end, AxisLineWidth));
+                    }
+                }
+
+                return;
+            }
+
+            Color previous = Handles.color;
+            Handles.color = color;
             Handles.DrawAAPolyLine(AxisLineWidth, CircleBuffer);
             Handles.color = previous;
         }
@@ -3296,213 +3510,6 @@ namespace Omni.Editor.SceneViewLogical
         {
             return value.ToString();
         }
-        private static void BuildScreenOccluders(
-            SceneView sceneView,
-            Rect guiRect,
-            bool radial,
-            in LogicalPosition3 cameraPosition,
-            in RadialSettings curve)
-        {
-            ScreenOccluders.Clear();
-            Renderer[] renderers = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude);
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                Renderer renderer = renderers[i];
-                if(renderer==null||!renderer.enabled||
-                    RadialGlobalRenderSystem.IsWarpExcluded(renderer))
-                {
-                    continue;
-                }
-
-                bool hiddenByProxy=LogicalRenderProxyRegistry.TryGetLastResult(
-                    renderer,out LogicalPhysicalSafetyResult lastSafety)&&!lastSafety.IsSafe;
-                if(renderer.forceRenderingOff&&!hiddenByProxy)
-                {
-                    continue;
-                }
-
-                if(!LogicalRenderProxyRegistry.TryGetLocalBounds(
-                        renderer,out Bounds localBounds)||
-                    !LogicalRenderPose.TryResolve(renderer.transform,out LogicalRenderPose pose))
-                {
-                    continue;
-                }
-
-                if(radial&&TryBuildLogicalOccluder(
-                    sceneView,guiRect,in pose,in localBounds,cameraPosition,curve,
-                    out ScreenOccluder logicalOccluder))
-                {
-                    ScreenOccluders.Add(logicalOccluder);
-                    continue;
-                }
-
-                LogicalPhysicalSafetyResult safety=LogicalPhysicalSafety.Evaluate(
-                    in pose,in localBounds);
-                if(safety.IsSafe&&TryCreateUnityBounds(
-                        in safety,out Bounds unityBounds)&&
-                    TryBuildUnityOccluder(
-                        sceneView,guiRect,unityBounds,out ScreenOccluder unityOccluder))
-                {
-                    ScreenOccluders.Add(unityOccluder);
-                }
-            }
-        }
-
-        private static bool TryCreateUnityBounds(
-            in LogicalPhysicalSafetyResult safety,
-            out Bounds bounds)
-        {
-            float3 center = (safety.Minimum + safety.Maximum) * 0.5f;
-            float3 size = safety.Maximum - safety.Minimum;
-            bounds = new Bounds(
-                new Vector3(center.x, center.y, center.z),
-                new Vector3(size.x, size.y, size.z));
-            return IsFinite(bounds.center) && IsFinite(bounds.extents);
-        }
-        private static bool TryBuildUnityOccluder(
-            SceneView sceneView, Rect guiRect, Bounds bounds, out ScreenOccluder occluder)
-        {
-            occluder = default;
-            if (!TryProjectWorldPoint(sceneView.camera, guiRect, bounds.center, out _, out float centerDepth))
-            {
-                return false;
-            }
-
-            bool hasPoint = false;
-            Vector2 min = new(float.PositiveInfinity, float.PositiveInfinity);
-            Vector2 max = new(float.NegativeInfinity, float.NegativeInfinity);
-            for (int i = 0; i < 8; i++)
-            {
-                Vector3 point = bounds.center + Vector3.Scale(bounds.extents, new Vector3(
-                    (i & 1) == 0 ? -1.0f : 1.0f,
-                    (i & 2) == 0 ? -1.0f : 1.0f,
-                    (i & 4) == 0 ? -1.0f : 1.0f));
-                AddOccluderPoint(sceneView.camera, guiRect, point, ref hasPoint, ref min, ref max);
-            }
-
-            return TryCreateOccluder(guiRect, hasPoint, min, max, centerDepth, out occluder);
-        }
-
-        private static bool TryBuildLogicalOccluder(
-            SceneView sceneView,
-            Rect guiRect,
-            in LogicalRenderPose pose,
-            in Bounds bounds,
-            in LogicalPosition3 cameraPosition,
-            in RadialSettings curve,
-            out ScreenOccluder occluder)
-        {
-            occluder = default;
-            if (!TryMapLogicalRendererPoint(
-                    bounds.center,
-                    in pose,
-                    cameraPosition,
-                    sceneView.camera.transform.position,
-                    curve,
-                    out Vector3 centerWorld) ||
-                !TryProjectWorldPoint(sceneView.camera, guiRect, centerWorld, out _, out float centerDepth))
-            {
-                return false;
-            }
-
-            bool hasPoint = false;
-            Vector2 min = new(float.PositiveInfinity, float.PositiveInfinity);
-            Vector2 max = new(float.NegativeInfinity, float.NegativeInfinity);
-            for (int i = 0; i < 8; i++)
-            {
-                Vector3 rendererPoint = bounds.center + Vector3.Scale(bounds.extents, new Vector3(
-                    (i & 1) == 0 ? -1.0f : 1.0f,
-                    (i & 2) == 0 ? -1.0f : 1.0f,
-                    (i & 4) == 0 ? -1.0f : 1.0f));
-                if (!TryMapLogicalRendererPoint(
-                        rendererPoint,
-                        in pose,
-                        cameraPosition,
-                        sceneView.camera.transform.position,
-                        curve,
-                        out Vector3 worldPoint))
-                {
-                    continue;
-                }
-
-                AddOccluderPoint(sceneView.camera, guiRect, worldPoint, ref hasPoint, ref min, ref max);
-            }
-
-            return TryCreateOccluder(guiRect, hasPoint, min, max, centerDepth, out occluder);
-        }
-
-        /// <summary>
-        /// LogicalTransform配下のRenderer局所点を、対数Scene Viewで使う表示ワールド座標へ写像します。
-        /// </summary>
-        private static bool TryMapLogicalRendererPoint(
-            Vector3 rendererPoint,
-            in LogicalRenderPose pose,
-            in LogicalPosition3 cameraPosition,
-            Vector3 physicalCameraPosition,
-            in RadialSettings curve,
-            out Vector3 worldPoint)
-        {
-            worldPoint = Vector3.zero;
-            if (!pose.TryGetRelative(cameraPosition, out LogicalVector3 center) ||
-                !LogicalVector3.TryFromFloat3(
-                    new float3(rendererPoint.x, rendererPoint.y, rendererPoint.z),
-                    out LogicalVector3 local) ||
-                !LogicalMatrix3x3.TryMultiplyVector(pose.Basis, local, out LogicalVector3 localOffset) ||
-                !LogicalVector3.TryAdd(center, localOffset, out LogicalVector3 relative) ||
-                !curve.TryMap(relative, out float3 mapped))
-            {
-                return false;
-            }
-
-            worldPoint = physicalCameraPosition + new Vector3(mapped.x, mapped.y, mapped.z);
-            return IsFinite(worldPoint);
-        }
-        private static void AddOccluderPoint(
-            Camera camera,
-            Rect guiRect,
-            Vector3 world,
-            ref bool hasPoint,
-            ref Vector2 min,
-            ref Vector2 max)
-        {
-            if (!TryProjectWorldPoint(camera, guiRect, world, out Vector2 gui, out _))
-            {
-                return;
-            }
-
-            hasPoint = true;
-            min = Vector2.Min(min, gui);
-            max = Vector2.Max(max, gui);
-        }
-
-        private static bool TryCreateOccluder(
-            Rect guiRect,
-            bool hasPoint,
-            Vector2 min,
-            Vector2 max,
-            float centerDepth,
-            out ScreenOccluder occluder)
-        {
-            occluder = default;
-            if (!hasPoint || !float.IsFinite(centerDepth))
-            {
-                return false;
-            }
-
-            Rect rect = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
-            if (!rect.Overlaps(guiRect))
-            {
-                return false;
-            }
-
-            rect.xMin -= 1.0f;
-            rect.xMax += 1.0f;
-            rect.yMin -= 1.0f;
-            rect.yMax += 1.0f;
-            occluder = new ScreenOccluder(rect, centerDepth);
-            return true;
-        }
-
         /// <summary>
         /// 論理座標を、Logical差分からRadialのfloat描画座標へ一方向に写像します。
         /// </summary>
@@ -3523,6 +3530,207 @@ namespace Omni.Editor.SceneViewLogical
 
             mapped = physicalCameraPosition + new Vector3(radial.x, radial.y, radial.z);
             return IsFinite(mapped);
+        }
+        private static void PruneFixedGridCaches()
+        {
+            if (FixedGridCaches.Count == 0)
+            {
+                return;
+            }
+
+            DeadFixedGridCacheIds.Clear();
+            foreach (KeyValuePair<EntityId, FixedGridCache> pair in FixedGridCaches)
+            {
+                bool alive = false;
+                foreach (SceneView sceneView in SceneView.sceneViews)
+                {
+                    if (sceneView != null && sceneView.camera != null &&
+                        sceneView.camera.GetEntityId() == pair.Key)
+                    {
+                        alive = true;
+                        break;
+                    }
+                }
+
+                if (!alive)
+                {
+                    DeadFixedGridCacheIds.Add(pair.Key);
+                }
+            }
+
+            for (int i = 0; i < DeadFixedGridCacheIds.Count; i++)
+            {
+                if (FixedGridCaches.TryGetValue(DeadFixedGridCacheIds[i], out FixedGridCache cache))
+                {
+                    cache.Clear();
+                }
+
+                FixedGridCaches.Remove(DeadFixedGridCacheIds[i]);
+            }
+
+            DeadFixedGridCacheIds.Clear();
+        }
+
+        private static void ClearFixedGridCaches()
+        {
+            foreach (KeyValuePair<EntityId, FixedGridCache> pair in FixedGridCaches)
+            {
+                pair.Value.Clear();
+            }
+
+            FixedGridCaches.Clear();
+        }
+
+        /// <summary>
+        /// 高コストなLogicalScalar格子生成の結果をScene View単位で保持します。
+        /// カメラ行列・表示設定・論理カメラ位置が一致する間だけ再利用し、移動時は自動的に再構築します。
+        /// </summary>
+        private sealed class FixedGridCache
+        {
+            internal readonly List<OmniGridDepthLine> Lines = new();
+            internal readonly List<OmniGridDepthQuad> Quads = new();
+            internal readonly List<Rect> LabelRects = new();
+            internal bool IsComplete => m_Complete;
+
+            private bool m_HasKey;
+            private bool m_Complete;
+            private Matrix4x4 m_WorldToCamera;
+            private Matrix4x4 m_Projection;
+            private LogicalPosition3 m_CameraPosition;
+            private SceneViewWarpMode m_Mode;
+            private bool m_Radial;
+            private int m_PixelWidth;
+            private int m_PixelHeight;
+            private int m_GridScaleExponent;
+            private bool m_GridFollowsCamera;
+            private bool m_ShowPlaneXZ;
+            private bool m_ShowPlaneXY;
+            private bool m_ShowPlaneYZ;
+            private Color m_GridXAxisColor;
+            private Color m_GridYAxisColor;
+            private Color m_GridZAxisColor;
+            private float m_MinPixelSpacing;
+            private float m_MinorThickness;
+            private float m_MinorOpacity;
+            private EntityId m_FontTextureId;
+            private int m_FontSize;
+
+            internal bool Matches(
+                SceneView sceneView,
+                OmniViewState state,
+                SceneViewWarpMode mode,
+                bool radial,
+                in LogicalPosition3 cameraPosition,
+                Texture fontTexture)
+            {
+                if (!m_HasKey || sceneView == null || sceneView.camera == null)
+                {
+                    return false;
+                }
+
+                Camera camera = sceneView.camera;
+                OmniEditorSettings settings = OmniEditorSettings.instance;
+                return m_Mode == mode &&
+                    m_Radial == radial &&
+                    m_CameraPosition == cameraPosition &&
+                    m_WorldToCamera.Equals(camera.worldToCameraMatrix) &&
+                    m_Projection.Equals(camera.projectionMatrix) &&
+                    m_PixelWidth == camera.pixelWidth &&
+                    m_PixelHeight == camera.pixelHeight &&
+                    m_GridScaleExponent == (state?.GridScaleExponent ?? 0) &&
+                    m_GridFollowsCamera == (state != null && state.GridFollowsCamera) &&
+                    m_ShowPlaneXZ == (state?.GridShowPlaneXZ ?? true) &&
+                    m_ShowPlaneXY == (state?.GridShowPlaneXY ?? true) &&
+                    m_ShowPlaneYZ == (state?.GridShowPlaneYZ ?? true) &&
+                    m_GridXAxisColor.Equals(GetGridAxisColor(state, 0)) &&
+                    m_GridYAxisColor.Equals(GetGridAxisColor(state, 1)) &&
+                    m_GridZAxisColor.Equals(GetGridAxisColor(state, 2)) &&
+                    m_MinPixelSpacing.Equals(settings.GridMinPixelSpacing) &&
+                    m_MinorThickness.Equals(settings.GridMinorLineThickness) &&
+                    m_MinorOpacity.Equals(settings.GridMinorLineOpacity) &&
+                    m_FontTextureId == (fontTexture != null ? fontTexture.GetEntityId() : default) &&
+                    m_FontSize == s_GpuGridFontSize;
+            }
+
+            internal void Update(
+                SceneView sceneView,
+                OmniViewState state,
+                SceneViewWarpMode mode,
+                bool radial,
+                in LogicalPosition3 cameraPosition,
+                Texture fontTexture,
+                int lineStart,
+                int quadStart,
+                int labelStart)
+            {
+                m_Complete = false;
+                Lines.Clear();
+                Quads.Clear();
+                LabelRects.Clear();
+                for (int i = lineStart; i < GpuGridLines.Count; i++)
+                {
+                    Lines.Add(GpuGridLines[i]);
+                }
+
+                for (int i = quadStart; i < GpuGridQuads.Count; i++)
+                {
+                    Quads.Add(GpuGridQuads[i]);
+                }
+
+                // 引数のlabelStart/labelEndは、このクラスのキャッシュではなく
+                // 現在フレームのPrimitiveリストを指します。先にソース長を退避します。
+                int labelEnd = OmniEditorSpatialBoundary.LabelRects.Count;
+                for (int i = labelStart; i < labelEnd; i++)
+                {
+                    LabelRects.Add(OmniEditorSpatialBoundary.LabelRects[i]);
+                }
+
+                Camera camera = sceneView.camera;
+                OmniEditorSettings settings = OmniEditorSettings.instance;
+                m_HasKey = true;
+                m_WorldToCamera = camera.worldToCameraMatrix;
+                m_Projection = camera.projectionMatrix;
+                m_CameraPosition = cameraPosition;
+                m_Mode = mode;
+                m_Radial = radial;
+                m_PixelWidth = camera.pixelWidth;
+                m_PixelHeight = camera.pixelHeight;
+                m_GridScaleExponent = state?.GridScaleExponent ?? 0;
+                m_GridFollowsCamera = state != null && state.GridFollowsCamera;
+                m_ShowPlaneXZ = state?.GridShowPlaneXZ ?? true;
+                m_ShowPlaneXY = state?.GridShowPlaneXY ?? true;
+                m_ShowPlaneYZ = state?.GridShowPlaneYZ ?? true;
+                m_GridXAxisColor = GetGridAxisColor(state, 0);
+                m_GridYAxisColor = GetGridAxisColor(state, 1);
+                m_GridZAxisColor = GetGridAxisColor(state, 2);
+                m_MinPixelSpacing = settings.GridMinPixelSpacing;
+                m_MinorThickness = settings.GridMinorLineThickness;
+                m_MinorOpacity = settings.GridMinorLineOpacity;
+                m_FontTextureId = fontTexture != null ? fontTexture.GetEntityId() : default;
+                m_FontSize = s_GpuGridFontSize;
+            }
+
+            internal void MarkComplete(
+                SceneView sceneView,
+                OmniViewState state,
+                SceneViewWarpMode mode,
+                bool radial,
+                in LogicalPosition3 cameraPosition,
+                Texture fontTexture)
+            {
+                Update(
+                    sceneView, state, mode, radial, in cameraPosition, fontTexture,
+                    0, 0, 0);
+                m_Complete = true;
+            }
+            internal void Clear()
+            {
+                m_HasKey = false;
+                m_Complete = false;
+                Lines.Clear();
+                Quads.Clear();
+                LabelRects.Clear();
+            }
         }
         private static SceneViewWarpMode ResolveActiveMode()
         {

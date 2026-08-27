@@ -100,7 +100,7 @@ namespace Omni.Editor.SceneViewNavigation
                 TryResolveObjectAnchor(
                     sceneView, viewState, active, OmniNavigationAnchorSource.ActiveSelection,
                     out OmniNavigationAnchor selected) &&
-                IsVisible(sceneView, selected.DisplayPosition, selected.GuiPosition))
+                IsVisible(sceneView, selected.GuiPosition, selected.MappedDepth))
             {
                 anchor = selected;
                 return true;
@@ -205,13 +205,13 @@ namespace Omni.Editor.SceneViewNavigation
                     !TryResolveObjectAnchor(
                         sceneView, viewState, picked, OmniNavigationAnchorSource.PointerHit,
                         out OmniNavigationAnchor candidate) ||
-                    !IsVisible(sceneView, candidate.DisplayPosition, candidate.GuiPosition))
+                    !IsVisible(sceneView, candidate.GuiPosition, candidate.MappedDepth))
                 {
                     continue;
                 }
 
                 float sampleDistance = Vector2.Distance(sample, mousePosition);
-                float depth = ResolveFrontDepth(sceneView.camera, candidate.DisplayPosition);
+                float depth = candidate.MappedDepth;
                 if (!hasCandidate ||
                     sampleDistance < bestSampleDistance ||
                     (Mathf.Approximately(sampleDistance, bestSampleDistance) &&
@@ -259,29 +259,17 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static bool IsVisible(
             SceneView sceneView,
-            Vector3 displayPosition,
-            Vector2 guiPosition)
+            Vector2 guiPosition,
+            float mappedDepth)
         {
-            if (sceneView?.camera == null || !IsFinite(displayPosition) || !IsFinite(guiPosition))
+            if (sceneView?.camera == null || !IsFinite(guiPosition) ||
+                !float.IsFinite(mappedDepth) || mappedDepth <= 0f)
             {
                 return false;
             }
 
-            Vector3 viewport = sceneView.camera.WorldToViewportPoint(displayPosition);
-            return float.IsFinite(viewport.z) && viewport.z > 0f &&
-                guiPosition.x >= 0f && guiPosition.x <= sceneView.camera.pixelWidth &&
+            return guiPosition.x >= 0f && guiPosition.x <= sceneView.camera.pixelWidth &&
                 guiPosition.y >= 0f && guiPosition.y <= sceneView.camera.pixelHeight;
-        }
-
-        private static float ResolveFrontDepth(Camera camera, Vector3 position)
-        {
-            if (camera == null)
-            {
-                return float.PositiveInfinity;
-            }
-
-            float depth = camera.WorldToViewportPoint(position).z;
-            return float.IsFinite(depth) ? depth : float.PositiveInfinity;
         }
 
         private static bool IsInsideViewport(Camera camera, Vector2 guiPosition)
@@ -325,14 +313,8 @@ namespace Omni.Editor.SceneViewNavigation
                         logicalPosition, out displayPosition, out guiPosition, out mappedDepth);
             }
 
-            if (!SceneViewLogicalViewportController.TryResolveTrackballDisplayPosition(
-                    sceneView, logicalPosition, out displayPosition))
-            {
-                return false;
-            }
-
-            guiPosition = HandleUtility.WorldToGUIPoint(displayPosition);
-            return IsFinite(guiPosition);
+            return SceneViewLogicalViewportController.TryProjectTrackballLogicalPosition(
+                sceneView, in logicalPosition, out displayPosition, out guiPosition, out mappedDepth);
         }
 
         private static bool IsFinite(Vector2 value) =>

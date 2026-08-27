@@ -2,6 +2,7 @@
     "name": "Omni.Galaxy.Tests",
     "rootNamespace": "Omni.Galaxy.Tests",
     "references": [
+        "Omni.Celestial.Core",
         "Omni.Galaxy.Runtime",
         "Omni.Galaxy.Editor",
         "Radial.Runtime",

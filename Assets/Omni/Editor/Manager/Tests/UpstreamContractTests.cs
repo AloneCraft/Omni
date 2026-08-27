@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Editor.Manager.Radial;
 using UnityEditor.PackageManager;
@@ -154,61 +155,55 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Scene View の Observer 経路が、標準カリングへ戻らず Observer 用の分岐を使う契約です。
+        /// 全Radial Cameraの描画入口がUnity標準のcullingMatrixへ統一されていることを検査します。
         /// </summary>
         /// <remarks>
-        /// 標準カリングは<b>ワープ前の実座標</b>を描画カメラ自身の錐台と比べますが、実際の描画は
-        /// <b>ワープ後の座標</b>で行われます。Scene View をここで標準カリングへ戻すと判定と描画が
-        /// 食い違い、「視点を少し回すまでオブジェクトが出てこない」取りこぼしになります。
+        /// ワープ後の描画位置を包む保守BoundsをRendererへ適用する設計では、Owner、SelfCentered、
+        /// Observer、論理Scene ViewのいずれもCamera.cullingMatrixを独自行列へ差し替えません。
+        /// 旧行列構築関数は診断・数学回帰の純粋関数として残せますが、実描画の入口から呼ばれると
+        /// Unityのnear/farと投影行列が食い違い、GUIViewのフラスタム警告を再発させます。
         /// </remarks>
         [Test]
-        public void SceneViewObserver_UsesConservativeCulling()
+        public void RadialRenderEntrypoint_DoesNotCallLegacyCullingMatrixWriters()
         {
-            string text = ReadProjectFile(
+            string source = ReadProjectFile(
                 "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs");
+            string entrypoint = ExtractMethodBody(source, "OnBeginCameraRenderingCore");
+            string executable = StripCommentsAndStringLiterals(entrypoint);
 
             StringAssert.Contains(
-                "else if (source.ApplyConservativeObserverCulling)",
-                text,
-                "Observerカリングの適用条件が見つかりません。");
-            StringAssert.DoesNotContain(
-                "camera.cameraType != CameraType.SceneView",
-                text,
-                "Scene View Observerが標準カリングへ戻る条件が残っています" +
-                "（ワープ前座標で判定してしまい、視点を回すまで対象が出てこなくなります）。");
-            StringAssert.Contains(
-                "source.IncludeUnwarpedCullingVolume",
-                text,
-                "非ワープ錐台を含むfail-openなObserverカリングを渡していません。");
+                "ResetStandardCullingMatrix(camera)",
+                executable,
+                "描画入口で前回の独自cullingMatrixをUnity標準状態へ戻していません。");
 
-            int observerMethodStart = text.IndexOf(
-                "private static void UpdateObserverCullingMatrix",
-                StringComparison.Ordinal);
-            int observerMethodEnd = text.IndexOf(
-                "private static void ApplyFailOpenCullingMatrix",
-                observerMethodStart,
-                StringComparison.Ordinal);
-            Assert.GreaterOrEqual(
-                observerMethodStart,
-                0,
-                "UpdateObserverCullingMatrix が見つかりません。");
-            Assert.Greater(
-                observerMethodEnd,
-                observerMethodStart,
-                "UpdateObserverCullingMatrix の終端を特定できません。");
-            string observerMethod = text.Substring(
-                observerMethodStart,
-                observerMethodEnd - observerMethodStart);
-            StringAssert.DoesNotContain(
-                "camera.cameraType == CameraType.SceneView",
-                observerMethod,
-                "UpdateObserverCullingMatrixにScene View専用の特別扱いが残っています" +
-                "（TryBuildCullingMatrixはdriverの位置に関わらず安全な設計になったため不要）。");
+            string[] legacyWriters =
+            {
+                "UpdateCullingMatrix(",
+                "UpdateObserverCullingMatrix(",
+                "ApplyFailOpenCullingMatrix(",
+                "BuildRadialCullingMatrix(",
+                "RadialObserverCulling.TryBuildCullingMatrix(",
+                "RadialObserverCulling.BuildFailOpenCullingMatrix("
+            };
+            foreach (string legacyWriter in legacyWriters)
+            {
+                StringAssert.DoesNotContain(
+                    legacyWriter,
+                    executable,
+                    $"実描画入口が旧cullingMatrix writer {legacyWriter} を呼んでいます。" +
+                    "保守BoundsとUnity標準カリングの経路へ統一してください。");
+            }
+
+            Assert.That(
+                Regex.IsMatch(executable, @"\bcamera\s*\.\s*cullingMatrix\s*="),
+                Is.False,
+                "実描画入口でCamera.cullingMatrixを直接代入しています。" +
+                "行列構築関数は診断・互換テスト専用に留めてください。");
         }
 
         /// <summary>
-        /// <see cref="RadialObserverCulling.TryBuildCullingMatrix"/> が、視錐台を包む球と
-        /// 三角不等式による安全な上限を使う設計になっている契約です。
+        /// 診断・互換用に残す<see cref="RadialObserverCulling.TryBuildCullingMatrix"/>が、
+        /// 視錐台を包む球と三角不等式による安全な上限を使う設計になっている契約です。
         /// </summary>
         /// <remarks>
         /// 旧実装はコーナーごとに「driverからの距離」を個別に逆写像しており、描画カメラが
@@ -250,6 +245,65 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsTrue(File.Exists(full), $"プロジェクトファイルが見つかりません: {logicalPath}");
             return File.ReadAllText(full);
         }
+
+        /// <summary>
+        /// 指定したprivateメソッドの本体だけを取り出します。上流契約テストでは、診断用の
+        /// 旧実装がファイル内に残っていても、実描画入口から到達しないことだけを検証します。
+        /// </summary>
+        private static string ExtractMethodBody(string source, string methodName)
+        {
+            int signature = source.IndexOf(
+                "private static void " + methodName,
+                StringComparison.Ordinal);
+            Assert.GreaterOrEqual(signature, 0, $"{methodName} が見つかりません。");
+
+            int openingBrace = source.IndexOf('{', signature);
+            Assert.GreaterOrEqual(openingBrace, 0, $"{methodName} の開始波括弧が見つかりません。");
+
+            int depth = 0;
+            for (int index = openingBrace; index < source.Length; index++)
+            {
+                char current = source[index];
+                if (current == '{')
+                {
+                    depth++;
+                }
+                else if (current == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        return source.Substring(openingBrace + 1, index - openingBrace - 1);
+                    }
+                }
+            }
+
+            Assert.Fail($"{methodName} の終端波括弧が見つかりません。");
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// 実行コードだけを検査するため、コメントと通常文字列を除去します。
+        /// Radialの旧経路名を説明コメントに残しても、実描画への再導入を見逃さないための
+        /// 最小限のソース正規化です。
+        /// </summary>
+        private static string StripCommentsAndStringLiterals(string source)
+        {
+            string withoutBlockComments = Regex.Replace(
+                source,
+                @"/\*.*?\*/",
+                string.Empty,
+                RegexOptions.Singleline);
+            string withoutLineComments = Regex.Replace(
+                withoutBlockComments,
+                @"//[^\r\n]*",
+                string.Empty);
+            return Regex.Replace(
+                withoutLineComments,
+                "\"(?:\\\\.|[^\"\\\\])*\"",
+                string.Empty);
+        }
+
         [Test]
         public void CoreHlsl_DefinesGuardMacro()
         {

@@ -24,15 +24,15 @@ namespace Omni.Galaxy.Editor{
         /// <returns>設定を変更したテクスチャの数。</returns>
         internal static int ConfigureAll(){
             var paths=new HashSet<string>();
-            for(int i=0;i<GalaxyBodyCatalog.Bodies.Length;i++){
-                GalaxyBodyInfo info=GalaxyBodyCatalog.Bodies[i];
+            for(int i=0;i<GalaxyPresentationCatalog.Bodies.Length;i++){
+                GalaxyBodyPresentation info=GalaxyPresentationCatalog.Bodies[i];
                 paths.Add(info.AlbedoTexturePath);
                 if(!string.IsNullOrEmpty(info.EmissionTexturePath)){
                     paths.Add(info.EmissionTexturePath);
                 }
             }
 
-            paths.Add(GalaxyBodyCatalog.StarfieldTexturePath);
+            paths.Add(GalaxyPresentationCatalog.StarfieldTexturePath);
 
             int changed=0;
             foreach(string path in paths){
@@ -42,7 +42,7 @@ namespace Omni.Galaxy.Editor{
             }
 
             // 環はアルファで抜くため、アルファを保持したまま読み込む必要があります。
-            if(Configure(GalaxyBodyCatalog.SaturnRingTexturePath,true)){
+            if(Configure(GalaxyPresentationCatalog.SaturnRingTexturePath,true)){
                 changed++;
             }
 

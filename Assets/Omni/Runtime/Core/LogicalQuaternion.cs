@@ -158,6 +158,80 @@ namespace Omni.Core
         }
 
         /// <summary>
+        /// 2つの回転を成分ごとに線形補間し、正規化して返します（nlerp）。
+        /// <para>
+        /// slerpではなくnlerpにしているのは、ベイク済みサンプル間の補間が対象で、
+        /// 隣接サンプルの角度差が1/60秒ぶんと小さく、この範囲では両者の差が
+        /// 角速度のわずかなむらにしかならない一方、slerpは<c>acos</c>と<c>sin</c>を
+        /// 固定小数点で評価する必要があり、毎フレームの経路には重すぎるためです。
+        /// </para>
+        /// <para>
+        /// 内積が負の場合は<paramref name="to"/>の符号を反転してから補間します。
+        /// Quaternionはqと-qが同じ回転を表すため、これをしないと補間が
+        /// 長い方の弧を通り、カメラが1フレームだけ逆回転して見えます。
+        /// </para>
+        /// </summary>
+        /// <param name="from">開始回転。</param>
+        /// <param name="to">終了回転。</param>
+        /// <param name="t">補間比率(0〜1)。範囲外は失敗します。</param>
+        /// <param name="result">補間結果。失敗時はIdentity。</param>
+        public static bool TryNlerp(
+            in LogicalQuaternion from, in LogicalQuaternion to, in LogicalScalar t, out LogicalQuaternion result)
+        {
+            result = Identity;
+            if (t < LogicalScalar.Zero || t > LogicalScalar.One)
+            {
+                return false;
+            }
+
+            if (t.IsZero)
+            {
+                result = from;
+                return true;
+            }
+
+            if (t == LogicalScalar.One)
+            {
+                result = to;
+                return true;
+            }
+
+            if (!LogicalRotationScalar.TrySumOfFourProducts(
+                    from.X, to.X, false,
+                    from.Y, to.Y, false,
+                    from.Z, to.Z, false,
+                    from.W, to.W, false,
+                    out LogicalRotationScalar dot))
+            {
+                return false;
+            }
+
+            LogicalQuaternion target = to;
+            if (dot.IsNegative)
+            {
+                if (!LogicalRotationScalar.TryNegate(to.X, out LogicalRotationScalar nx) ||
+                    !LogicalRotationScalar.TryNegate(to.Y, out LogicalRotationScalar ny) ||
+                    !LogicalRotationScalar.TryNegate(to.Z, out LogicalRotationScalar nz) ||
+                    !LogicalRotationScalar.TryNegate(to.W, out LogicalRotationScalar nw))
+                {
+                    return false;
+                }
+
+                target = new LogicalQuaternion(nx, ny, nz, nw);
+            }
+
+            if (!LogicalRotationScalar.TryLerp(from.X, target.X, t, out LogicalRotationScalar x) ||
+                !LogicalRotationScalar.TryLerp(from.Y, target.Y, t, out LogicalRotationScalar y) ||
+                !LogicalRotationScalar.TryLerp(from.Z, target.Z, t, out LogicalRotationScalar z) ||
+                !LogicalRotationScalar.TryLerp(from.W, target.W, t, out LogicalRotationScalar w))
+            {
+                return false;
+            }
+
+            return TryNormalize(new LogicalQuaternion(x, y, z, w), out result);
+        }
+
+        /// <summary>
         /// 共役（単位Quaternionであれば逆回転）を試みます。X/Y/Zを符号反転し、Wはそのまま返します。
         /// いずれかの成分がMinValue（-2、単位Quaternionでは実質到達しない値）の場合のみ失敗します。
         /// </summary>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using NUnit.Framework;
 using Omni.Core;
+using Omni.Celestial;
 using UnityEditor;
 using UnityEngine;
 
@@ -50,6 +51,31 @@ namespace Omni.Galaxy.Tests{
                 }
             }
         }
+        [Test,Category("Integration")]
+        public void PhysicalValues_共有CelestialSnapshotと既存SaturnRingAuthoringから導出される(){
+            Assert.IsTrue(CelestialCatalogRuntime.TryGetSnapshot(out CelestialCatalogSnapshot catalog,out string catalogError),catalogError);
+            Assert.AreEqual(10,catalog.Count);
+
+            GalaxyBodyInfo[] bodies=Omni.Galaxy.GalaxyBodyCatalog.Bodies;
+            Assert.AreEqual(GalaxyPresentationCatalog.Bodies.Length,bodies.Length);
+            for(int i=0;i<bodies.Length;i++){
+                GalaxyBodyInfo body=bodies[i];
+                Assert.IsTrue(catalog.TryGet(body.Key,out CelestialBodySnapshot shared),body.Key);
+                Assert.AreEqual(shared.Physical.DiameterMeters,body.DiameterMeters,body.Key);
+                Assert.AreEqual(ToFloat(shared.Physical.AxialTiltDegrees),body.AxialTiltDegrees,1e-6f,body.Key);
+                Assert.IsTrue(GalaxyPresentationCatalog.TryGet(body.Key,out GalaxyBodyPresentation presentation),body.Key);
+                Assert.AreEqual(presentation.Key,body.Presentation.Key);
+            }
+
+            Assert.IsTrue(SaturnRingSnapshotProvider.TryGetSnapshot(out SaturnRingSnapshot ring,out string ringError),ringError);
+            Assert.AreEqual(74658000.0,ring.InnerRadiusMeters,1e-6);
+            Assert.AreEqual(136780000.0,ring.OuterRadiusMeters,1e-6);
+
+            Assert.IsTrue(catalog.TryGet("Moon",out CelestialBodySnapshot moon));
+            Assert.IsTrue(catalog.TryGet("Earth",out CelestialBodySnapshot earth));
+            Assert.AreEqual(moon.Orbit.SemiMajorAxisMeters,Omni.Galaxy.GalaxyBodyCatalog.EarthMoonDistanceMeters);
+            Assert.AreEqual(earth.Orbit.SemiMajorAxisMeters,Omni.Galaxy.GalaxyBodyCatalog.SunEarthDistanceMeters);
+        }
 
         [Test,Category("Unit")]public void AlbedoTexturePath(){
             {
@@ -74,8 +100,8 @@ namespace Omni.Galaxy.Tests{
             }
             {
                 //星空と土星の環のテクスチャが実在するテスト
-                Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Texture2D>(Omni.Galaxy.GalaxyBodyCatalog.StarfieldTexturePath));
-                Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Texture2D>(Omni.Galaxy.GalaxyBodyCatalog.SaturnRingTexturePath));
+                Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Texture2D>(Omni.Galaxy.GalaxyPresentationCatalog.StarfieldTexturePath));
+                Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Texture2D>(Omni.Galaxy.GalaxyPresentationCatalog.SaturnRingTexturePath));
             }
         }
 

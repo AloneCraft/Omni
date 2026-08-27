@@ -1,0 +1,791 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Omni
+{
+    /// <summary>
+    /// Radial描画用Terrainパッチbackendのライフサイクル状態です。
+    /// TerrainDataは常に正本であり、この状態は非保存の描画派生物だけを表します。
+    /// </summary>
+    public enum RadialTerrainBackendState
+    {
+        /// <summary>Terrainは登録されていません。</summary>
+        Disabled,
+
+        /// <summary>非保存パッチを組み立てています。</summary>
+        Initializing,
+
+        /// <summary>全patchが有効で、Native Terrain surfaceを停止しています。</summary>
+        Ready,
+
+        /// <summary>Heightmap更新に伴い一部patchを再構築しています。</summary>
+        Rebuilding,
+
+        /// <summary>Native Terrainを表示する安全側の代替状態です。</summary>
+        NativeFallback,
+
+        /// <summary>backend構築に失敗し、Native Terrainを復元した状態です。</summary>
+        Faulted,
+    }
+
+    /// <summary>
+    /// <see cref="RadialTerrainPatchRegistry"/> の読み取り専用診断値です。
+    /// Omni Manager/ValidatorがTerrainDataを変更せずにbackendの状態を表示するために使います。
+    /// </summary>
+    public readonly struct RadialTerrainPatchDiagnostics
+    {
+        /// <summary>現在のbackend状態です。</summary>
+        public readonly RadialTerrainBackendState State;
+
+        /// <summary>生成済みの33×33相当patch数です。</summary>
+        public readonly int PatchCount;
+
+        /// <summary>Heightmap変更を受けて再構築待ちになっているpatch数です。</summary>
+        public readonly int DirtyPatchCount;
+
+        /// <summary>v1固定LODです。quadtree LOD導入まで常に0です。</summary>
+        public readonly int CurrentLodLevel;
+
+        /// <summary>Native Terrain surface（drawHeightmap）をbackendが停止している場合はtrueです。</summary>
+        public readonly bool NativeHeightmapSuppressed;
+
+        /// <summary>Tree/Detail設定へ触れていないことを示します。</summary>
+        public readonly bool TreesAndDetailsUntouched;
+
+        /// <summary>Faulted時の理由です。正常時はnullです。</summary>
+        public readonly string FaultReason;
+
+        internal RadialTerrainPatchDiagnostics(
+            RadialTerrainBackendState state,
+            int patchCount,
+            int dirtyPatchCount,
+            bool nativeHeightmapSuppressed,
+            string faultReason)
+        {
+            this.State = state;
+            this.PatchCount = patchCount;
+            this.DirtyPatchCount = dirtyPatchCount;
+            this.CurrentLodLevel = 0;
+            this.NativeHeightmapSuppressed = nativeHeightmapSuppressed;
+            this.TreesAndDetailsUntouched = true;
+            this.FaultReason = faultReason;
+        }
+    }
+
+    /// <summary>
+    /// TerrainDataを正本として、Radial描画に使う非保存MeshRenderer patchを管理します。
+    /// <para>
+    /// これはGalaxy/Saturn等のSceneへコンポーネントを保存しないRuntime registryです。Native Terrainを
+    /// 隠すのは全patchを構築できた<see cref="RadialTerrainBackendState.Ready"/>後だけで、構築失敗・
+    /// 解除・Scene境界では必ず元の<see cref="Terrain.drawHeightmap"/>へ戻します。
+    /// </para>
+    /// <para>
+    /// 現段階は33×33相当の固定LOD 0を提供する安全な土台です。カメラ依存quadtree選択は、
+    /// 呼び出し側がpatch一覧をカメラ別に利用できるようになってから追加します。
+    /// </para>
+    /// </summary>
+    public static class RadialTerrainPatchRegistry
+    {
+        /// <summary>1patch辺のquad数です。</summary>
+        public const int PatchQuadResolution = 32;
+
+        /// <summary>完全patch辺の頂点数です。</summary>
+        public const int PatchVertexResolution = PatchQuadResolution + 1;
+
+        private sealed class PatchRecord
+        {
+            internal RectInt SampleRect;
+            internal GameObject GameObject;
+            internal Mesh Mesh;
+            internal MeshFilter Filter;
+            internal MeshRenderer Renderer;
+            internal bool Dirty;
+        }
+
+        private sealed class TerrainRecord
+        {
+            internal Terrain Terrain;
+            internal TerrainData TerrainData;
+            internal Material MaterialTemplate;
+            internal int HeightmapResolution;
+            internal int HolesResolution;
+            internal Vector3 Size;
+            internal bool OriginalDrawHeightmap;
+            internal bool NativeHeightmapSuppressed;
+            internal RadialTerrainBackendState State;
+            internal string FaultReason;
+            internal readonly List<PatchRecord> Patches = new();
+        }
+
+        private static readonly Dictionary<Terrain, TerrainRecord> s_Records = new();
+        private static readonly List<Terrain> s_ReleaseScratch = new();
+        private static bool s_Subscribed;
+
+        /// <summary>
+        /// 指定Terrainの非保存patch backendを有効化します。
+        /// </summary>
+        /// <param name="terrain">
+        /// TerrainDataを保持する元Terrainです。nullまたはTerrainData欠落時はfalseを返し、
+        /// Sceneやアセットを作成・保存しません。
+        /// </param>
+        /// <param name="diagnostics">成功・失敗後の読み取り専用状態です。</param>
+        /// <returns>全patchがReadyになった場合だけtrueです。</returns>
+        public static bool TryActivate(Terrain terrain, out RadialTerrainPatchDiagnostics diagnostics)
+        {
+            EnsureSubscribed();
+            diagnostics = default;
+            if (terrain == null || terrain.terrainData == null)
+            {
+                return false;
+            }
+
+            if (!s_Records.TryGetValue(terrain, out TerrainRecord record))
+            {
+                record = new TerrainRecord
+                {
+                    Terrain = terrain,
+                    TerrainData = terrain.terrainData,
+                    MaterialTemplate = terrain.materialTemplate,
+                    HeightmapResolution = terrain.terrainData.heightmapResolution,
+                    HolesResolution = terrain.terrainData.holesResolution,
+                    Size = terrain.terrainData.size,
+                    OriginalDrawHeightmap = terrain.drawHeightmap,
+                    State = RadialTerrainBackendState.Disabled,
+                };
+                s_Records.Add(terrain, record);
+            }
+
+            if (record.State == RadialTerrainBackendState.Ready && !HasDefinitionChanged(record))
+            {
+                if (CountDirty(record) == 0)
+                {
+                    diagnostics = CreateDiagnostics(record);
+                    return true;
+                }
+
+                return RebuildDirty(record, out diagnostics);
+            }
+
+            return BuildAll(record, out diagnostics);
+        }
+
+        /// <summary>
+        /// Heightmap更新済みのpatchだけを再構築します。
+        /// </summary>
+        /// <param name="terrain">対象Terrain。未登録ならfalseです。</param>
+        /// <param name="diagnostics">再構築後またはfault後の状態です。</param>
+        /// <returns>Ready状態を維持できた場合はtrueです。</returns>
+        public static bool RebuildDirty(Terrain terrain, out RadialTerrainPatchDiagnostics diagnostics)
+        {
+            diagnostics = default;
+            if (terrain == null || !s_Records.TryGetValue(terrain, out TerrainRecord record))
+            {
+                return false;
+            }
+
+            return RebuildDirty(record, out diagnostics);
+        }
+
+        /// <summary>
+        /// TerrainCallbacksから受け取ったHeightmap変更範囲をdirtyとして記録します。
+        /// </summary>
+        /// <param name="terrain">変更されたTerrainです。未登録の場合は何もしません。</param>
+        /// <param name="changedSamples">
+        /// 変更されたheightmap sample矩形です。境界sampleを共有する隣接patchも再構築対象にします。
+        /// </param>
+        public static void MarkHeightmapDirty(Terrain terrain, RectInt changedSamples)
+        {
+            if (terrain == null || !s_Records.TryGetValue(terrain, out TerrainRecord record))
+            {
+                return;
+            }
+
+            if (record.State != RadialTerrainBackendState.Ready &&
+                record.State != RadialTerrainBackendState.Rebuilding)
+            {
+                return;
+            }
+
+            if (changedSamples.width <= 0 || changedSamples.height <= 0)
+            {
+                MarkAllDirty(record);
+                return;
+            }
+
+            for (int i = 0; i < record.Patches.Count; i++)
+            {
+                PatchRecord patch = record.Patches[i];
+                if (patch != null && patch.SampleRect.Overlaps(changedSamples))
+                {
+                    patch.Dirty = true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 指定Terrainに紐付くpatch Rendererを末尾へ追加します。
+        /// </summary>
+        /// <param name="terrain">登録済みTerrainです。</param>
+        /// <param name="destination">
+        /// 追加先リストです。nullの場合はfalseを返します。既存要素は消しません。
+        /// </param>
+        /// <returns>Ready backendのpatchを少なくとも1件返せた場合はtrueです。</returns>
+        public static bool TryGetPatchRenderers(Terrain terrain, List<MeshRenderer> destination)
+        {
+            if (terrain == null || destination == null ||
+                !s_Records.TryGetValue(terrain, out TerrainRecord record) ||
+                record.State != RadialTerrainBackendState.Ready)
+            {
+                return false;
+            }
+
+            int countBefore = destination.Count;
+            for (int i = 0; i < record.Patches.Count; i++)
+            {
+                MeshRenderer renderer = record.Patches[i]?.Renderer;
+                if (renderer != null)
+                {
+                    destination.Add(renderer);
+                }
+            }
+
+            return destination.Count > countBefore;
+        }
+
+        /// <summary>
+        /// 指定Terrainの現在状態を返します。
+        /// </summary>
+        /// <param name="terrain">照会対象のTerrainです。</param>
+        /// <param name="diagnostics">登録されている場合の診断値です。</param>
+        /// <returns>登録済みならtrueです。</returns>
+        public static bool TryGetDiagnostics(Terrain terrain, out RadialTerrainPatchDiagnostics diagnostics)
+        {
+            if (terrain != null && s_Records.TryGetValue(terrain, out TerrainRecord record))
+            {
+                diagnostics = CreateDiagnostics(record);
+                return true;
+            }
+
+            diagnostics = default;
+            return false;
+        }
+
+        /// <summary>
+        /// 指定Terrainのpatch backendを破棄し、元のNative Terrain表示を戻します。
+        /// </summary>
+        /// <param name="terrain">解除対象。nullや未登録なら何もしません。</param>
+        public static void Release(Terrain terrain)
+        {
+            // Unityの擬似null（Destroy後のTerrain）でもDictionaryのキー自体は残り得ます。
+            // その場合も派生Meshを必ず破棄し、次のScene/Assembly Reloadへ持ち越しません。
+            if (ReferenceEquals(terrain, null) ||
+                !s_Records.TryGetValue(terrain, out TerrainRecord record))
+            {
+                return;
+            }
+
+            RestoreNativeHeightmap(record);
+            DestroyPatches(record);
+            s_Records.Remove(terrain);
+        }
+
+        /// <summary>
+        /// すべての非保存patchを破棄し、全TerrainのNative表示を復元します。
+        /// Scene unload、Assembly Reload、テスト後始末で呼びます。
+        /// </summary>
+        public static void ReleaseAll()
+        {
+            s_ReleaseScratch.Clear();
+            foreach (Terrain terrain in s_Records.Keys)
+            {
+                s_ReleaseScratch.Add(terrain);
+            }
+
+            for (int i = 0; i < s_ReleaseScratch.Count; i++)
+            {
+                Release(s_ReleaseScratch[i]);
+            }
+
+            s_ReleaseScratch.Clear();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void RuntimeInit()
+        {
+            Unsubscribe();
+            ReleaseAll();
+            EnsureSubscribed();
+        }
+
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+        private static void EditorInit()
+        {
+            EnsureSubscribed();
+        }
+#endif
+
+        private static bool BuildAll(TerrainRecord record, out RadialTerrainPatchDiagnostics diagnostics)
+        {
+            Terrain terrain = record.Terrain;
+            diagnostics = default;
+            if (terrain == null || terrain.terrainData == null)
+            {
+                EnterFault(record, "TerrainまたはTerrainDataが破棄されています。");
+                diagnostics = CreateDiagnostics(record);
+                return false;
+            }
+
+            try
+            {
+                record.State = RadialTerrainBackendState.Initializing;
+                record.FaultReason = null;
+                RestoreNativeHeightmap(record);
+                DestroyPatches(record);
+
+                record.TerrainData = terrain.terrainData;
+                record.MaterialTemplate = terrain.materialTemplate;
+                record.HeightmapResolution = record.TerrainData.heightmapResolution;
+                record.HolesResolution = record.TerrainData.holesResolution;
+                record.Size = record.TerrainData.size;
+                record.OriginalDrawHeightmap = terrain.drawHeightmap;
+
+                ValidateTerrainData(record.TerrainData);
+                CreateAllPatches(record);
+                if (record.Patches.Count == 0)
+                {
+                    throw new InvalidOperationException("生成対象のTerrain patchがありません。");
+                }
+
+                // 全patchが作れた時点で初めてNative surfaceを止めます。途中失敗時は元Terrainを描き続けます。
+                terrain.drawHeightmap = false;
+                record.NativeHeightmapSuppressed = true;
+                record.State = RadialTerrainBackendState.Ready;
+                diagnostics = CreateDiagnostics(record);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                EnterFault(record, exception.Message);
+                diagnostics = CreateDiagnostics(record);
+                return false;
+            }
+        }
+
+        private static bool RebuildDirty(TerrainRecord record, out RadialTerrainPatchDiagnostics diagnostics)
+        {
+            diagnostics = default;
+            if (record.Terrain == null || record.Terrain.terrainData == null)
+            {
+                EnterFault(record, "TerrainまたはTerrainDataが破棄されています。");
+                diagnostics = CreateDiagnostics(record);
+                return false;
+            }
+
+            if (record.State != RadialTerrainBackendState.Ready)
+            {
+                diagnostics = CreateDiagnostics(record);
+                return false;
+            }
+
+            if (HasDefinitionChanged(record))
+            {
+                return BuildAll(record, out diagnostics);
+            }
+
+            if (CountDirty(record) == 0)
+            {
+                diagnostics = CreateDiagnostics(record);
+                return true;
+            }
+
+            try
+            {
+                record.State = RadialTerrainBackendState.Rebuilding;
+                for (int i = 0; i < record.Patches.Count; i++)
+                {
+                    PatchRecord patch = record.Patches[i];
+                    if (patch == null || !patch.Dirty)
+                    {
+                        continue;
+                    }
+
+                    Mesh replacement = BuildPatchMesh(record.TerrainData, patch.SampleRect);
+                    replacement.name = patch.Mesh != null ? patch.Mesh.name : "Radial Terrain Patch Mesh";
+                    replacement.hideFlags = HideFlags.DontSave;
+                    replacement.MarkDynamic();
+
+                    Mesh previous = patch.Mesh;
+                    patch.Mesh = replacement;
+                    patch.Filter.sharedMesh = replacement;
+                    CopyTerrainMaterialState(record.Terrain, patch.Renderer);
+                    patch.Dirty = false;
+                    DestroyUnityObject(previous);
+                }
+
+                record.State = RadialTerrainBackendState.Ready;
+                diagnostics = CreateDiagnostics(record);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                EnterFault(record, exception.Message);
+                diagnostics = CreateDiagnostics(record);
+                return false;
+            }
+        }
+
+        private static void CreateAllPatches(TerrainRecord record)
+        {
+            int cellsPerAxis = record.TerrainData.heightmapResolution - 1;
+            for (int z = 0; z < cellsPerAxis; z += PatchQuadResolution)
+            {
+                int quadHeight = Mathf.Min(PatchQuadResolution, cellsPerAxis - z);
+                for (int x = 0; x < cellsPerAxis; x += PatchQuadResolution)
+                {
+                    int quadWidth = Mathf.Min(PatchQuadResolution, cellsPerAxis - x);
+                    var sampleRect = new RectInt(x, z, quadWidth + 1, quadHeight + 1);
+                    record.Patches.Add(CreatePatch(record, sampleRect));
+                }
+            }
+        }
+
+        private static PatchRecord CreatePatch(TerrainRecord record, RectInt sampleRect)
+        {
+            Mesh mesh = BuildPatchMesh(record.TerrainData, sampleRect);
+            mesh.name = $"Radial Terrain Patch {sampleRect.xMin},{sampleRect.yMin}";
+            mesh.hideFlags = HideFlags.DontSave;
+            mesh.MarkDynamic();
+
+            var patchObject = new GameObject(mesh.name)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+                layer = record.Terrain.gameObject.layer,
+            };
+            patchObject.transform.SetParent(record.Terrain.transform, false);
+
+            MeshFilter filter = patchObject.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            MeshRenderer renderer = patchObject.AddComponent<MeshRenderer>();
+            renderer.enabled = record.Terrain.enabled;
+            CopyTerrainMaterialState(record.Terrain, renderer);
+
+            return new PatchRecord
+            {
+                SampleRect = sampleRect,
+                GameObject = patchObject,
+                Mesh = mesh,
+                Filter = filter,
+                Renderer = renderer,
+            };
+        }
+
+        /// <summary>
+        /// TerrainDataの高さ・穴をもとに、1patch分のMeshを作ります。
+        /// trueは表面、falseは穴というTerrain holesの契約に従い、穴quadは三角形を出しません。
+        /// </summary>
+        private static Mesh BuildPatchMesh(TerrainData data, RectInt sampleRect)
+        {
+            if (data == null)
+            {
+                throw new ArgumentNullException(nameof(data));
+            }
+
+            int vertexWidth = sampleRect.width;
+            int vertexHeight = sampleRect.height;
+            if (vertexWidth < 2 || vertexHeight < 2)
+            {
+                throw new ArgumentOutOfRangeException(nameof(sampleRect), "patchは最低2×2 sampleが必要です。");
+            }
+
+            float[,] heights = data.GetHeights(
+                sampleRect.xMin, sampleRect.yMin, vertexWidth, vertexHeight);
+            bool[,] holes = GetPatchHoles(data, sampleRect);
+            int vertexCount = vertexWidth * vertexHeight;
+            var vertices = new Vector3[vertexCount];
+            var uvs = new Vector2[vertexCount];
+            float denominator = data.heightmapResolution - 1;
+            Vector3 size = data.size;
+
+            for (int z = 0; z < vertexHeight; z++)
+            {
+                for (int x = 0; x < vertexWidth; x++)
+                {
+                    int index = z * vertexWidth + x;
+                    float normalizedX = (sampleRect.xMin + x) / denominator;
+                    float normalizedZ = (sampleRect.yMin + z) / denominator;
+                    vertices[index] = new Vector3(
+                        normalizedX * size.x,
+                        heights[z, x] * size.y,
+                        normalizedZ * size.z);
+                    uvs[index] = new Vector2(normalizedX, normalizedZ);
+                }
+            }
+
+            var triangles = new List<int>((vertexWidth - 1) * (vertexHeight - 1) * 6);
+            for (int z = 0; z < vertexHeight - 1; z++)
+            {
+                for (int x = 0; x < vertexWidth - 1; x++)
+                {
+                    // TerrainData.GetHolesではfalseのセルが穴です。穴の境界は将来skirt生成時に扱います。
+                    if (holes != null && !holes[z, x])
+                    {
+                        continue;
+                    }
+
+                    int lowerLeft = z * vertexWidth + x;
+                    int lowerRight = lowerLeft + 1;
+                    int upperLeft = lowerLeft + vertexWidth;
+                    int upperRight = upperLeft + 1;
+                    triangles.Add(lowerLeft);
+                    triangles.Add(upperLeft);
+                    triangles.Add(lowerRight);
+                    triangles.Add(lowerRight);
+                    triangles.Add(upperLeft);
+                    triangles.Add(upperRight);
+                }
+            }
+
+            var mesh = new Mesh();
+            mesh.vertices = vertices;
+            mesh.uv = uvs;
+            mesh.triangles = triangles.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static bool[,] GetPatchHoles(TerrainData data, RectInt sampleRect)
+        {
+            int quadWidth = sampleRect.width - 1;
+            int quadHeight = sampleRect.height - 1;
+            if (quadWidth <= 0 || quadHeight <= 0 || data.holesResolution <= 0 ||
+                sampleRect.xMin < 0 || sampleRect.yMin < 0 ||
+                sampleRect.xMin + quadWidth > data.holesResolution ||
+                sampleRect.yMin + quadHeight > data.holesResolution)
+            {
+                // holes情報を安全に取得できない場合は表面を残します。穴を誤って広げるより安全です。
+                return null;
+            }
+
+            return data.GetHoles(sampleRect.xMin, sampleRect.yMin, quadWidth, quadHeight);
+        }
+
+        private static void CopyTerrainMaterialState(Terrain terrain, MeshRenderer renderer)
+        {
+            if (terrain == null || renderer == null)
+            {
+                return;
+            }
+
+            renderer.sharedMaterial = terrain.materialTemplate;
+            var block = new MaterialPropertyBlock();
+            terrain.GetSplatMaterialPropertyBlock(block);
+            renderer.SetPropertyBlock(block);
+        }
+
+        private static void ValidateTerrainData(TerrainData data)
+        {
+            if (data == null || data.heightmapResolution < 2)
+            {
+                throw new InvalidOperationException("heightmapResolutionは2以上でなければなりません。");
+            }
+
+            Vector3 size = data.size;
+            if (!IsFinite(size) || size.x <= 0.0f || size.y < 0.0f || size.z <= 0.0f)
+            {
+                throw new InvalidOperationException("TerrainData.sizeが有限かつ有効ではありません。");
+            }
+        }
+
+        private static bool HasDefinitionChanged(TerrainRecord record)
+        {
+            Terrain terrain = record.Terrain;
+            TerrainData data = terrain != null ? terrain.terrainData : null;
+            return data == null ||
+                !ReferenceEquals(record.TerrainData, data) ||
+                record.HeightmapResolution != data.heightmapResolution ||
+                record.HolesResolution != data.holesResolution ||
+                record.Size != data.size ||
+                !ReferenceEquals(record.MaterialTemplate, terrain.materialTemplate);
+        }
+
+        private static int CountDirty(TerrainRecord record)
+        {
+            int count = 0;
+            for (int i = 0; i < record.Patches.Count; i++)
+            {
+                if (record.Patches[i] != null && record.Patches[i].Dirty)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static void MarkAllDirty(TerrainRecord record)
+        {
+            for (int i = 0; i < record.Patches.Count; i++)
+            {
+                if (record.Patches[i] != null)
+                {
+                    record.Patches[i].Dirty = true;
+                }
+            }
+        }
+
+        private static void EnterFault(TerrainRecord record, string reason)
+        {
+            RestoreNativeHeightmap(record);
+            DestroyPatches(record);
+            record.State = RadialTerrainBackendState.Faulted;
+            record.FaultReason = string.IsNullOrWhiteSpace(reason) ? "不明なTerrain patch構築エラーです。" : reason;
+        }
+
+        private static void RestoreNativeHeightmap(TerrainRecord record)
+        {
+            if (record == null || !record.NativeHeightmapSuppressed)
+            {
+                return;
+            }
+
+            if (record.Terrain != null)
+            {
+                record.Terrain.drawHeightmap = record.OriginalDrawHeightmap;
+            }
+
+            record.NativeHeightmapSuppressed = false;
+        }
+
+        private static void DestroyPatches(TerrainRecord record)
+        {
+            if (record == null)
+            {
+                return;
+            }
+
+            for (int i = record.Patches.Count - 1; i >= 0; i--)
+            {
+                PatchRecord patch = record.Patches[i];
+                if (patch == null)
+                {
+                    continue;
+                }
+
+                DestroyUnityObject(patch.GameObject);
+                DestroyUnityObject(patch.Mesh);
+            }
+
+            record.Patches.Clear();
+        }
+
+        private static RadialTerrainPatchDiagnostics CreateDiagnostics(TerrainRecord record)
+        {
+            return new RadialTerrainPatchDiagnostics(
+                record.State,
+                record.Patches.Count,
+                CountDirty(record),
+                record.NativeHeightmapSuppressed,
+                record.FaultReason);
+        }
+
+        private static void EnsureSubscribed()
+        {
+            if (s_Subscribed)
+            {
+                return;
+            }
+
+            TerrainCallbacks.heightmapChanged += OnHeightmapChanged;
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
+            Application.quitting += ReleaseAll;
+#if UNITY_EDITOR
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += ReleaseAll;
+            UnityEditor.EditorApplication.quitting += ReleaseAll;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaving += OnSceneSaving;
+#endif
+            s_Subscribed = true;
+        }
+
+        private static void Unsubscribe()
+        {
+            if (!s_Subscribed)
+            {
+                return;
+            }
+
+            TerrainCallbacks.heightmapChanged -= OnHeightmapChanged;
+            SceneManager.sceneUnloaded -= OnSceneUnloaded;
+            Application.quitting -= ReleaseAll;
+#if UNITY_EDITOR
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= ReleaseAll;
+            UnityEditor.EditorApplication.quitting -= ReleaseAll;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneSaving -= OnSceneSaving;
+#endif
+            s_Subscribed = false;
+        }
+
+        private static void OnHeightmapChanged(Terrain terrain, RectInt heightRegion, bool synched)
+        {
+            MarkHeightmapDirty(terrain, heightRegion);
+        }
+
+        private static void OnSceneUnloaded(Scene scene)
+        {
+            ReleaseScene(scene);
+        }
+
+#if UNITY_EDITOR
+        private static void OnSceneSaving(Scene scene, string path)
+        {
+            // drawHeightmap=falseや一時MeshRendererをSceneへ焼き付けないため、保存前に必ず解除します。
+            ReleaseScene(scene);
+        }
+#endif
+
+        private static void ReleaseScene(Scene scene)
+        {
+            s_ReleaseScratch.Clear();
+            foreach (KeyValuePair<Terrain, TerrainRecord> pair in s_Records)
+            {
+                Terrain terrain = pair.Key;
+                if (terrain == null || terrain.gameObject.scene == scene)
+                {
+                    s_ReleaseScratch.Add(terrain);
+                }
+            }
+
+            for (int i = 0; i < s_ReleaseScratch.Count; i++)
+            {
+                Release(s_ReleaseScratch[i]);
+            }
+
+            s_ReleaseScratch.Clear();
+        }
+
+        private static void DestroyUnityObject(UnityEngine.Object target)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(target);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        private static bool IsFinite(Vector3 value)
+        {
+            return float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
+        }
+    }
+}

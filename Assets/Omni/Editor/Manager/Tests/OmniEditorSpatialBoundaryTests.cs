@@ -110,6 +110,75 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// 面(GPU immediate描画)と辺(GUI座標経由でGPUクリップ空間へ戻す描画)が、同じワールド点を
+        /// 同じNDC-Yへ落とすことを検証します。面の投影行列(<see cref="OmniEditorSpatialBoundary.
+        /// BuildBoundaryViewProjection"/>)と辺の投影(<see cref="OmniEditorSpatialBoundary.
+        /// TryProjectPointIgnoringClipPlanes"/>をGUI座標からNDC-Yへ戻す式)が食い違うと、面だけが
+        /// ビューポート水平中心線に対して上下反転して見える不具合を、値の不一致として検出します。
+        /// </summary>
+        [Test]
+        public void BuildBoundaryViewProjection_MatchesTheEdgeScreenConvention()
+        {
+            var cameraObject = new GameObject("BuildBoundaryViewProjectionTestCamera");
+            RenderTexture targetTexture = null;
+            try
+            {
+                Camera camera = cameraObject.AddComponent<Camera>();
+                targetTexture = new RenderTexture(800, 600, 0);
+                camera.targetTexture = targetTexture;
+                camera.transform.position = new Vector3(3.0f, 5.0f, -8.0f);
+                camera.transform.rotation = Quaternion.Euler(12.0f, -20.0f, 0.0f);
+                camera.fieldOfView = 60.0f;
+                camera.nearClipPlane = 0.3f;
+                camera.farClipPlane = 500.0f;
+
+                Rect guiRect = new Rect(0.0f, 0.0f, camera.pixelWidth, camera.pixelHeight);
+                Matrix4x4 worldToCamera = camera.worldToCameraMatrix;
+                Matrix4x4 projection = camera.projectionMatrix;
+                Matrix4x4 faceViewProjection = OmniEditorSpatialBoundary.BuildBoundaryViewProjection(
+                    projection, worldToCamera);
+
+                // カメラのローカル前方(+Z)へ、画面の上寄り/中央/下寄り/左右にずれた点を並べる。
+                // 中央付近だけだと符号違いの差が0へ潰れて検出できないため、上下端寄りの点を含める。
+                Vector3[] worldPoints =
+                {
+                    camera.transform.TransformPoint(new Vector3(0.0f, 2.5f, 20.0f)),
+                    camera.transform.TransformPoint(new Vector3(0.0f, 0.0f, 20.0f)),
+                    camera.transform.TransformPoint(new Vector3(0.0f, -2.5f, 20.0f)),
+                    camera.transform.TransformPoint(new Vector3(3.0f, 1.5f, 20.0f)),
+                    camera.transform.TransformPoint(new Vector3(-3.0f, -1.5f, 20.0f)),
+                };
+
+                foreach (Vector3 worldPoint in worldPoints)
+                {
+                    Vector4 homogeneousWorld = new Vector4(worldPoint.x, worldPoint.y, worldPoint.z, 1.0f);
+                    Vector4 faceClip = faceViewProjection * homogeneousWorld;
+                    float faceNdcY = faceClip.y / faceClip.w;
+
+                    bool projected = OmniEditorSpatialBoundary.TryProjectPointIgnoringClipPlanes(
+                        worldToCamera, projection, guiRect, worldPoint, out Vector2 gui);
+                    Assert.IsTrue(projected, $"world={worldPoint}");
+
+                    // TryCreateGpuClipVertexと同じ式でGUI座標をNDC-Yへ戻す(辺の実効反転回数=0)。
+                    float edgeNdcY = 1.0f - (gui.y / guiRect.height) * 2.0f;
+
+                    Assert.That(faceNdcY, Is.EqualTo(edgeNdcY).Within(0.0001f), $"world={worldPoint}");
+                }
+            }
+            finally
+            {
+                // Cameraがtargetを参照したままRenderTextureを先に破棄すると
+                // 「Releasing render texture that is set as Camera.targetTexture!」という
+                // エンジン警告が出てテストが失敗扱いになるため、Camera側を先に破棄する。
+                UnityEngine.Object.DestroyImmediate(cameraObject);
+                if (targetTexture != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(targetTexture);
+                }
+            }
+        }
+
         [Test]
         public void AxisOverlay_UsesSixEndpointCirclesAndTwoPointRadialLines()
         {

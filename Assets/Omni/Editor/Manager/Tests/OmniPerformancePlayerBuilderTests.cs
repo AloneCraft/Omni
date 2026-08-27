@@ -8,7 +8,7 @@ namespace Omni.Editor.Manager.Tests{
     [TestFixture]
     public sealed class OmniPerformancePlayerBuilderTests{
         /// <summary>
-        /// GalaxyとScaleだけが明示的なBuild Sceneとして解決されます。
+        /// Galaxy、Scale、Saturnだけが明示的なBuild Sceneとして解決されます。
         /// </summary>
         [Test]
         public void TryResolveScenePath_MapsOnlySupportedScenes(){
@@ -18,6 +18,9 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(OmniPerformancePlayerBuilder.TryResolveScenePath(
                 "scale",out string scalePath),Is.True);
             Assert.That(scalePath,Is.EqualTo("Assets/Scenes/Scale/Scale.unity"));
+            Assert.That(OmniPerformancePlayerBuilder.TryResolveScenePath(
+                "SATURN",out string saturnPath),Is.True);
+            Assert.That(saturnPath,Is.EqualTo("Assets/Scenes/Saturn/Saturn.unity"));
             Assert.That(OmniPerformancePlayerBuilder.TryResolveScenePath(
                 "Terminal",out _),Is.False);
         }

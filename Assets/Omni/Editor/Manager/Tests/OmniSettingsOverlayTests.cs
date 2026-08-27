@@ -14,8 +14,8 @@ using UnityEngine.UIElements;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// <see cref="OmniSettingsOverlay"/>（描画経路・実座標圏（物体）・カリング全オフ・
-    /// Clipping Planes（論理）・グリッド11個をまとめた設定Overlay）の回帰テストです。
+    /// <see cref="OmniSettingsOverlay"/>（描画経路・実座標圏（物体）・Clipping Planes（論理）・
+    /// グリッド設定をまとめたOverlay）の回帰テストです。
     /// </summary>
     public sealed class OmniSettingsOverlayTests
     {
@@ -69,7 +69,8 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(root.Q<EnumField>(OmniSettingsOverlay.RenderPathFieldName), Is.Not.Null);
             Assert.That(root.Q<TextField>(OmniSettingsOverlay.PhysicalSafetyLimitFieldName), Is.Not.Null);
-            Assert.That(root.Q<Toggle>(OmniSettingsOverlay.DisableCullingToggleName), Is.Not.Null);
+            // カリング診断スイッチはSettingsではなくOmni Debugにだけ配置する。
+            Assert.That(root.Q<Toggle>("omni-settings-disable-culling"), Is.Null);
             Assert.That(root.Q<TextField>(OmniSettingsOverlay.RadialNearClipFieldName), Is.Not.Null);
             Assert.That(root.Q<TextField>(OmniSettingsOverlay.RadialFarClipFieldName), Is.Not.Null);
             Assert.That(root.Q<Toggle>(OmniSettingsOverlay.GridFollowsCameraToggleName), Is.Not.Null);
@@ -80,9 +81,10 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(root.Q<ColorField>(OmniSettingsOverlay.GridXAxisColorFieldName), Is.Not.Null);
             Assert.That(root.Q<ColorField>(OmniSettingsOverlay.GridYAxisColorFieldName), Is.Not.Null);
             Assert.That(root.Q<ColorField>(OmniSettingsOverlay.GridZAxisColorFieldName), Is.Not.Null);
-            Assert.That(root.Q<Slider>(OmniSettingsOverlay.GridXAxisStrengthFieldName), Is.Not.Null);
-            Assert.That(root.Q<Slider>(OmniSettingsOverlay.GridYAxisStrengthFieldName), Is.Not.Null);
-            Assert.That(root.Q<Slider>(OmniSettingsOverlay.GridZAxisStrengthFieldName), Is.Not.Null);
+            // 不透明度は各ColorFieldのalphaが唯一の正本で、旧Strength Sliderは存在しない。
+            Assert.That(root.Q<Slider>("omni-settings-grid-x-axis-strength"), Is.Null);
+            Assert.That(root.Q<Slider>("omni-settings-grid-y-axis-strength"), Is.Null);
+            Assert.That(root.Q<Slider>("omni-settings-grid-z-axis-strength"), Is.Null);
             Assert.That(root.Q<Button>(OmniSettingsOverlay.GridResetButtonName), Is.Not.Null);
             Assert.That(
                 root.Q<DoubleField>(OmniSettingsOverlay.FlightAutoSpeedSecondsFieldName), Is.Not.Null);
@@ -228,24 +230,21 @@ namespace Omni.Editor.Manager.Tests
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(m_SceneView);
             var controller = new OmniSceneOverlayController(m_SceneView, () => { });
             Color originalColor = state.GridXAxisColor;
-            float originalStrength = state.GridXAxisStrength;
             try
             {
-                state.GridXAxisColor = Color.black;
-                state.GridXAxisStrength = 0.1f;
+                // alphaも色と同じColorFieldで指定される。旧Strength値を別途書き戻さない。
+                state.GridXAxisColor = new Color(0.0f, 0.0f, 0.0f, 0.1f);
 
                 controller.SetGridXAxisColor(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0));
-                controller.SetGridXAxisStrength(OmniEditorSpatialBoundary.DefaultGridStrength);
 
                 Assert.That(state.GridXAxisColor,
                     Is.EqualTo(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0)));
-                Assert.That(state.GridXAxisStrength,
-                    Is.EqualTo(OmniEditorSpatialBoundary.DefaultGridStrength));
+                Assert.That(state.GridXAxisColor.a,
+                    Is.EqualTo(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0).a));
             }
             finally
             {
                 controller.SetGridXAxisColor(originalColor);
-                controller.SetGridXAxisStrength(originalStrength);
                 controller.Dispose();
             }
         }

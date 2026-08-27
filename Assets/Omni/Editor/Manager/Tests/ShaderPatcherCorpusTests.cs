@@ -475,6 +475,11 @@ namespace Omni.Editor.Manager.Tests
             {
                 if (ReadSource(path) == null) continue;
 
+                // TerrainLit 閉包は Add/Base/Basemap/Picking 参照まで専用規則で
+                // 原子的に生成するため、単体パッチャの出力比較対象には含めません。
+                // 専用規則の回帰は OmniTerrainShaderClosureGeneratorTests が担当します。
+                if (OmniTerrainShaderClosureGenerator.IsTerrainClosureSource(path)) continue;
+
                 string omniPath = Converter.RadialMaterialConverter.GetOmniOutputPath(path);
                 if (!File.Exists(Path.GetFullPath(omniPath))) continue; // 未生成はこのテストの対象外
 

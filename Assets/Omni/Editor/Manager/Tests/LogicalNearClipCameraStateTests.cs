@@ -43,6 +43,8 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
+            RadialGlobalRenderSystem.SceneViewDriverProvider = null;
+            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = null;
             RadialGlobalRenderSystem.RestoreAllCameraOverrides();
 
             for (int i = m_CreatedObjects.Count - 1; i >= 0; i--)
@@ -114,6 +116,36 @@ namespace Omni.Editor.Manager.Tests
                     record.CenterUnderClipRatio,
                     Is.GreaterThanOrEqualTo(0f).And.LessThan(1f));
             }
+        }
+
+        [Test]
+        public void LogicalSceneViewSynchronizesAndRestoresProjectionClipPlanes()
+        {
+            RadialCamera driver = CreateDriver(logicalNear: LogicalScalar.One, linearRadius: 10f);
+            driver.mode = RadialMode.SmoothLinearLog;
+            driver.autoRadialScale = false;
+            driver.octaveStep = 1f;
+            Camera camera = driver.GetComponent<Camera>();
+            LogicalScalar.TryFromFloat(0f, out LogicalScalar pivotValue);
+            var context = new SceneViewLogicalRenderContext(
+                new LogicalPosition3(new LogicalVector3(pivotValue, pivotValue, pivotValue)),
+                Vector3.zero,
+                false);
+            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = _ => context;
+            RadialGlobalRenderSystem.SceneViewDriverProvider = _ => RadialWarpSource.Owner(driver);
+            float originalNear = camera.nearClipPlane;
+            float originalFar = camera.farClipPlane;
+            Matrix4x4 originalProjection = camera.projectionMatrix;
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(camera.nearClipPlane, Is.GreaterThan(originalNear));
+            Assert.That(camera.farClipPlane, Is.GreaterThanOrEqualTo(originalFar));
+            Assert.That(camera.TryGetCullingParameters(false, out _), Is.True);
+
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+            Assert.That(camera.nearClipPlane, Is.EqualTo(originalNear));
+            Assert.That(camera.farClipPlane, Is.EqualTo(originalFar));
+            Assert.That(MatricesAreApproximatelyEqual(camera.projectionMatrix, originalProjection), Is.True);
         }
 
         /// <summary>
@@ -428,6 +460,18 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>Logical計算を終えた値を行列入力用floatへ変換します。</summary>
+        private static bool MatricesAreApproximatelyEqual(Matrix4x4 a, Matrix4x4 b)
+        {
+            for (int row = 0; row < 4; row++)
+            {
+                for (int column = 0; column < 4; column++)
+                {
+                    if (!Mathf.Approximately(a[row, column], b[row, column])) return false;
+                }
+            }
+            return true;
+        }
+
         private static float RenderDistance(in LogicalScalar logicalDistance)
         {
             Assert.That(logicalDistance.TryToFloat(out float renderDistance), Is.True);

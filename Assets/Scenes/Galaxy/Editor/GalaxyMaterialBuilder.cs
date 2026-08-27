@@ -38,8 +38,8 @@ namespace Omni.Galaxy.Editor{
             GalaxyAssetUtility.EnsureFolder(MaterialFolder);
 
             var result=new Dictionary<string,Material>();
-            for(int i=0;i<GalaxyBodyCatalog.Bodies.Length;i++){
-                GalaxyBodyInfo info=GalaxyBodyCatalog.Bodies[i];
+            for(int i=0;i<GalaxyPresentationCatalog.Bodies.Length;i++){
+                GalaxyBodyPresentation info=GalaxyPresentationCatalog.Bodies[i];
                 result[info.Key]=ToRadial(BuildBodyMaterial(in info));
             }
 
@@ -86,7 +86,7 @@ namespace Omni.Galaxy.Editor{
         /// 天体1つ分のマテリアルを作ります。太陽と地球は自己発光を有効にします。
         /// </summary>
         /// <param name="info">カタログ上の天体情報。</param>
-        private static Material BuildBodyMaterial(in GalaxyBodyInfo info){
+        private static Material BuildBodyMaterial(in GalaxyBodyPresentation info){
             string path=$"{MaterialFolder}/Galaxy{info.Key}.mat";
             Material material=LoadOrCreate(path,SourceShaderName);
 
@@ -130,7 +130,7 @@ namespace Omni.Galaxy.Editor{
         /// </summary>
         private static Material BuildRingMaterial(){
             Material material=LoadOrCreate(RingMaterialPath,SourceShaderName);
-            Texture2D ringTexture=AssetDatabase.LoadAssetAtPath<Texture2D>(GalaxyBodyCatalog.SaturnRingTexturePath);
+            Texture2D ringTexture=AssetDatabase.LoadAssetAtPath<Texture2D>(GalaxyPresentationCatalog.SaturnRingTexturePath);
             material.SetTexture("_BaseMap",ringTexture);
             material.SetColor("_BaseColor",Color.white);
             material.SetFloat("_Metallic",0.0f);
@@ -156,7 +156,7 @@ namespace Omni.Galaxy.Editor{
         /// </summary>
         private static Material BuildStarfieldMaterial(){
             Material material=LoadOrCreate(StarfieldMaterialPath,SkyboxShaderName);
-            Texture2D starfield=AssetDatabase.LoadAssetAtPath<Texture2D>(GalaxyBodyCatalog.StarfieldTexturePath);
+            Texture2D starfield=AssetDatabase.LoadAssetAtPath<Texture2D>(GalaxyPresentationCatalog.StarfieldTexturePath);
             material.SetTexture("_MainTex",starfield);
             material.SetFloat("_Mapping",1.0f);
             material.SetFloat("_ImageType",0.0f);

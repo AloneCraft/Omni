@@ -8,9 +8,16 @@ param(
             'sync-csharp-project',
             'run-editmode-tests',
             'run-galaxy-tests',
+            'run-saturn-editmode-tests',
+            'run-saturn-playmode-tests',
+            'run-saturn-gpu-tests',
             'generate-radial-shaders',
             'check-generated-shader-errors',
             'build-galaxy-scene',
+            'build-saturn-scene',
+            'verify-saturn',
+            'validate-saturn-release',
+            'saturn-diagnose',
             'rebuild-galaxy-spheres',
             'rebuild-galaxy-shows',
             'rebake-logical-radial',
@@ -49,6 +56,81 @@ param(
         if ($_ -eq 'export-profiler') {
             throw "export-profiler requires an absolute .data path."
         }
+        $captureProfilerPrefix = 'capture-sceneview-profiler:'
+        if ($commandText.StartsWith($captureProfilerPrefix, [System.StringComparison]::Ordinal)) {
+            $outputPath = $commandText.Substring($captureProfilerPrefix.Length).Trim()
+            if ([string]::IsNullOrWhiteSpace($outputPath)) {
+                throw "capture-sceneview-profiler requires an absolute .data output path."
+            }
+
+            $isDriveAbsolute = $outputPath -match '^[A-Za-z]:[\\/]'
+            $isUncAbsolute = $outputPath -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+            if (-not ($isDriveAbsolute -or $isUncAbsolute)) {
+                throw "capture-sceneview-profiler requires an absolute .data output path."
+            }
+
+            if (-not [string]::Equals(
+                [System.IO.Path]::GetExtension($outputPath),
+                '.data',
+                [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "capture-sceneview-profiler requires a .data output path."
+            }
+
+            return $true
+        }
+        if ($_ -eq 'capture-sceneview-profiler') {
+            throw "capture-sceneview-profiler requires an absolute .data output path."
+        }
+        $captureSceneViewPrefix = 'capture-sceneview:'
+        if ($commandText.StartsWith($captureSceneViewPrefix, [System.StringComparison]::Ordinal)) {
+            $outputPath = $commandText.Substring($captureSceneViewPrefix.Length).Trim()
+            if ([string]::IsNullOrWhiteSpace($outputPath)) {
+                throw "capture-sceneview requires an absolute .png output path."
+            }
+
+            $isDriveAbsolute = $outputPath -match '^[A-Za-z]:[\\/]'
+            $isUncAbsolute = $outputPath -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+            if (-not ($isDriveAbsolute -or $isUncAbsolute)) {
+                throw "capture-sceneview requires an absolute .png output path."
+            }
+
+            if (-not [string]::Equals(
+                [System.IO.Path]::GetExtension($outputPath),
+                '.png',
+                [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "capture-sceneview requires a .png output path."
+            }
+
+            return $true
+        }
+        if ($_ -eq 'capture-sceneview') {
+            throw "capture-sceneview requires an absolute .png output path."
+        }
+        $compareSceneViewPrefix = 'compare-sceneview:'
+        if ($commandText.StartsWith($compareSceneViewPrefix, [System.StringComparison]::Ordinal)) {
+            $paths = $commandText.Substring($compareSceneViewPrefix.Length).Split('|')
+            if ($paths.Count -ne 2) {
+                throw "compare-sceneview requires expected.png|actual.png."
+            }
+
+            foreach ($pathValue in $paths) {
+                $pathValue = $pathValue.Trim()
+                $isDriveAbsolute = $pathValue -match '^[A-Za-z]:[\\/]'
+                $isUncAbsolute = $pathValue -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+                if (-not ($isDriveAbsolute -or $isUncAbsolute) -or
+                    -not [string]::Equals(
+                        [System.IO.Path]::GetExtension($pathValue),
+                        '.png',
+                        [System.StringComparison]::OrdinalIgnoreCase)) {
+                    throw "compare-sceneview requires two absolute .png paths."
+                }
+            }
+
+            return $true
+        }
+        if ($_ -eq 'compare-sceneview') {
+            throw "compare-sceneview requires expected.png|actual.png."
+        }
         $performancePrefix = 'build-performance:'
         if ($_.StartsWith($performancePrefix, [System.StringComparison]::Ordinal)) {
             $isGalaxy = [string]::Equals(
@@ -59,16 +141,68 @@ param(
                 $_,
                 'build-performance:Scale',
                 [System.StringComparison]::Ordinal)
-            if ($isGalaxy -or $isScale) {
+            $isSaturn = [string]::Equals(
+                $_,
+                'build-performance:Saturn',
+                [System.StringComparison]::Ordinal)
+            if ($isGalaxy -or $isScale -or $isSaturn) {
                 return $true
             }
 
-            throw "build-performance requires Galaxy or Scale."
+            throw "build-performance requires Galaxy, Scale, or Saturn."
         }
         if ($_ -eq 'build-performance') {
-            throw "build-performance requires Galaxy or Scale."
+            throw "build-performance requires Galaxy, Scale, or Saturn."
+        }
+        $benchmarkValidationPrefix = 'validate-saturn-benchmark:'
+        if ($commandText.StartsWith(
+                $benchmarkValidationPrefix,
+                [System.StringComparison]::Ordinal)) {
+            $manifestPath = $commandText.Substring(
+                $benchmarkValidationPrefix.Length).Trim()
+            if ([string]::IsNullOrWhiteSpace($manifestPath)) {
+                throw "validate-saturn-benchmark requires an absolute comparison input manifest path."
+            }
+
+            $isDriveAbsolute = $manifestPath -match '^[A-Za-z]:[\\/]'
+            $isUncAbsolute = $manifestPath -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+            if (-not ($isDriveAbsolute -or $isUncAbsolute)) {
+                throw "validate-saturn-benchmark requires an absolute comparison input manifest path."
+            }
+
+            if (-not [string]::Equals(
+                    [System.IO.Path]::GetExtension($manifestPath),
+                    '.json',
+                    [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "validate-saturn-benchmark requires a .json comparison input manifest."
+            }
+
+            if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+                throw "Saturn benchmark comparison input manifest was not found: $manifestPath"
+            }
+
+            return $true
+        }
+        if ($commandText -eq 'validate-saturn-benchmark') {
+            throw "validate-saturn-benchmark requires an absolute comparison input manifest path."
         }
         $prefixes = @('verify-sceneview', 'verify-galaxy', 'play-galaxy')
+        $abortActiveTestRequestPrefix = 'abort-active-test-request:'
+        if ($commandText.StartsWith(
+                $abortActiveTestRequestPrefix,
+                [System.StringComparison]::Ordinal)) {
+            $abortRequestId = $commandText.Substring(
+                $abortActiveTestRequestPrefix.Length)
+            if ($abortRequestId -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$') {
+                throw "abort-active-test-request requires an exact request ID."
+            }
+
+            return $true
+        }
+        if ($commandText -eq 'abort-active-test-request') {
+            throw "abort-active-test-request requires an exact request ID."
+        }
+
         if ($fixed -contains $_) { return $true }
         foreach ($prefix in $prefixes) {
             if ($_ -eq $prefix -or $_.StartsWith("${prefix}:")) { return $true }
@@ -78,7 +212,8 @@ param(
     })]
     [string]$Command,
 
-    [int]$TimeoutSeconds = 180
+    [int]$TimeoutSeconds = 180,
+    [switch]$PassThru
 )
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -98,8 +233,30 @@ while ([DateTime]::UtcNow -lt $deadline) {
     if (Test-Path -LiteralPath $responsePath) {
         $response = Get-Content -Raw -Encoding UTF8 -LiteralPath $responsePath
         if ($response.StartsWith("$requestId|")) {
+            $lineBreakIndex = $response.IndexOf("`n")
+            $statusLine = if ($lineBreakIndex -ge 0) {
+                $response.Substring(0, $lineBreakIndex)
+            } else {
+                $response
+            }
+            $body = if ($lineBreakIndex -ge 0) {
+                $response.Substring($lineBreakIndex + 1)
+            } else {
+                ''
+            }
+            $succeeded = $statusLine -eq "$requestId|OK"
+
+            if ($PassThru) {
+                [pscustomobject]@{
+                    RequestId = $requestId
+                    Succeeded = $succeeded
+                    Body = $body
+                }
+                return
+            }
+
             $response
-            if ($response.StartsWith("$requestId|OK")) { exit 0 }
+            if ($succeeded) { exit 0 }
             exit 1
         }
     }

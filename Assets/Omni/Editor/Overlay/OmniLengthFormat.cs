@@ -90,6 +90,15 @@ namespace Omni.Editor.Overlay
             ("m",OmniLengthUnit.Metre),
         };
 
+        private static readonly (string Suffix,int Exponent)[] SiPrefixes=
+        {
+            ("da",1),("q",-30),("r",-27),("y",-24),("z",-21),("a",-18),
+            ("f",-15),("p",-12),("n",-9),("\u03bc",-6),("\u00b5",-6),("u",-6),
+            ("m",-3),("c",-2),("d",-1),("h",2),("k",3),("M",6),
+            ("G",9),("T",12),("P",15),("E",18),("Z",21),("Y",24),
+            ("R",27),("Q",30),
+        };
+
         /// <summary>丸め済みの有効数字列と10進指数です。</summary>
         private readonly struct SignificantDecimal
         {
@@ -268,6 +277,26 @@ namespace Omni.Editor.Overlay
             return text==UnavailableText ? UnavailableText : text+" "+GetSuffix(unit);
         }
 
+        internal static string FormatOverlay(in LogicalScalar metres,string unitSuffix="m")
+        {
+            string text=FormatScientific(metres);
+            if(text==UnavailableText) return text;
+            return text.EndsWith(" m",StringComparison.Ordinal)
+                ? text.Substring(0,text.Length-2) : text;
+        }
+
+        internal static string FormatExactOverlay(in LogicalScalar metres,string unitSuffix="m")
+            => FormatExactScientificNumber(metres.ToString());
+
+        internal static string FormatOverlay(float metres,string unitSuffix="m")
+            => float.IsFinite(metres)&&LogicalScalar.TryFromFloat(metres,out LogicalScalar value)
+                ? FormatOverlay(value,unitSuffix) : UnavailableText;
+
+        internal static string FormatExactOverlay(float metres,string unitSuffix="m")
+            => float.IsFinite(metres)
+                ? NormalizeScientificNumber(metres.ToString("R",CultureInfo.InvariantCulture))
+                : UnavailableText;
+
         /// <summary>
         /// 入力文字列を論理メートルへ解析します。
         /// </summary>
@@ -331,6 +360,178 @@ namespace Omni.Editor.Overlay
             metres=candidateMetres;
             usedUnit=unit;
             return true;
+        }
+
+        /// <summary>オーバーレイ向けの高精度測定値入力を解析します。</summary>
+        /// <remarks>
+        /// 科学表記（<c>1e9</c>）とSI接頭辞（<c>1G</c>、<c>1Gm</c>）を受け付けます。
+        /// 空白付きの<c>1 m</c>だけは基準メートル、空白なしの<c>1m</c>はミリとして解釈します。
+        /// </remarks>
+        internal static bool TryParseOverlay(
+            string text,bool allowNegative,bool allowZero,out LogicalScalar metres)
+        {
+            metres=LogicalScalar.Zero;
+            if(string.IsNullOrWhiteSpace(text))
+            {
+                return false;
+            }
+
+            string normalized=NormalizeWideCharacters(text).Trim();
+            if(normalized.EndsWith("/s",StringComparison.OrdinalIgnoreCase))
+            {
+                normalized=normalized.Substring(0,normalized.Length-2).TrimEnd();
+            }
+
+            string numberPart=normalized;
+            string suffix=string.Empty;
+            bool separated=false;
+            int separatorIndex=FindUnitSeparator(normalized);
+            if(separatorIndex>=0)
+            {
+                numberPart=normalized.Substring(0,separatorIndex).TrimEnd();
+                suffix=normalized.Substring(separatorIndex).Trim();
+                separated=true;
+            }
+            else if(TrySplitCompactSuffix(normalized,out string compactNumber,out string compactSuffix))
+            {
+                numberPart=compactNumber;
+                suffix=compactSuffix;
+            }
+
+            if(numberPart.Length==0||!LogicalScalar.TryParse(numberPart,out LogicalScalar value))
+            {
+                return false;
+            }
+
+            if((value.IsNegative&&!allowNegative)||(!allowZero&&value.IsZero))
+            {
+                return false;
+            }
+
+            if(!TryGetSuffixScale(suffix,separated,out LogicalScalar scale)||
+                !LogicalScalar.TryMultiply(value,scale,out LogicalScalar scaled))
+            {
+                return false;
+            }
+
+            if((scaled.IsNegative&&!allowNegative)||(!allowZero&&scaled.IsZero))
+            {
+                return false;
+            }
+
+            metres=scaled;
+            return true;
+        }
+
+        /// <summary>単位区切りの空白位置を返します。</summary>
+        private static int FindUnitSeparator(string normalized)
+        {
+            for(int i=0;i<normalized.Length;i++)
+            {
+                if(char.IsWhiteSpace(normalized[i]))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>空白なし入力から単位接尾辞を切り出します。</summary>
+        private static bool TrySplitCompactSuffix(
+            string normalized,out string numberPart,out string suffix)
+        {
+            numberPart=normalized;
+            suffix=string.Empty;
+            string[] namedUnits={"pc","ly","au"};
+            for(int i=0;i<namedUnits.Length;i++)
+            {
+                if(normalized.Length>namedUnits[i].Length&&
+                    normalized.EndsWith(namedUnits[i],StringComparison.OrdinalIgnoreCase))
+                {
+                    numberPart=normalized.Substring(0,normalized.Length-namedUnits[i].Length);
+                    suffix=namedUnits[i];
+                    return true;
+                }
+            }
+
+            if(normalized.EndsWith("m",StringComparison.Ordinal)&&normalized.Length>1)
+            {
+                for(int i=0;i<SiPrefixes.Length;i++)
+                {
+                    string candidate=SiPrefixes[i].Suffix+"m";
+                    if(normalized.Length>candidate.Length&&
+                        normalized.EndsWith(candidate,StringComparison.Ordinal))
+                    {
+                        numberPart=normalized.Substring(0,normalized.Length-candidate.Length);
+                        suffix=candidate;
+                        return true;
+                    }
+                }
+
+                // 空白のない単独mはミリを表します（「1 m」は上の分岐で基準単位）。
+                numberPart=normalized.Substring(0,normalized.Length-1);
+                suffix="m";
+                return true;
+            }
+
+            for(int i=0;i<SiPrefixes.Length;i++)
+            {
+                string candidate=SiPrefixes[i].Suffix;
+                if(normalized.Length>candidate.Length&&
+                    normalized.EndsWith(candidate,StringComparison.Ordinal))
+                {
+                    numberPart=normalized.Substring(0,normalized.Length-candidate.Length);
+                    suffix=candidate;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>切り出した単位をLogicalScalarの倍率へ変換します。</summary>
+        private static bool TryGetSuffixScale(
+            string suffix,bool separated,out LogicalScalar scale)
+        {
+            scale=LogicalScalar.One;
+            if(string.IsNullOrEmpty(suffix))
+            {
+                return true;
+            }
+
+            if(suffix=="m"&&separated)
+            {
+                return true;
+            }
+
+            if(suffix=="au"||suffix=="ly"||suffix=="pc")
+            {
+                OmniLengthUnit unit=suffix=="au"
+                    ? OmniLengthUnit.AstronomicalUnit
+                    : suffix=="ly" ? OmniLengthUnit.LightYear : OmniLengthUnit.Parsec;
+                scale=ToMetres(unit);
+                return true;
+            }
+
+            string prefix=suffix;
+            if(suffix.EndsWith("m",StringComparison.Ordinal)&&suffix.Length>1)
+            {
+                prefix=suffix.Substring(0,suffix.Length-1);
+            }
+
+            for(int i=0;i<SiPrefixes.Length;i++)
+            {
+                if(SiPrefixes[i].Suffix!=prefix)
+                {
+                    continue;
+                }
+
+                string power="1e"+SiPrefixes[i].Exponent.ToString(CultureInfo.InvariantCulture);
+                return LogicalScalar.TryParse(power,out scale);
+            }
+
+            return false;
         }
 
         /// <summary>メートル基準の科学表記へ整形します。</summary>
@@ -498,6 +699,85 @@ namespace Omni.Editor.Overlay
 
             return sign+value.Digits.Substring(0,integerDigits)+"."+
                 value.Digits.Substring(integerDigits);
+        }
+
+        /// <summary>完全な固定小数点文字列を、値を変えずに科学表記へ変換します。</summary>
+        private static string FormatExactScientificNumber(string fixedText)
+        {
+            if(string.IsNullOrEmpty(fixedText))
+            {
+                return "0";
+            }
+
+            bool negative=fixedText[0]=='-';
+            int start=negative||fixedText[0]=='+' ? 1 : 0;
+            int decimalPoint=fixedText.IndexOf('.',start);
+            int integerDigits=decimalPoint<0 ? fixedText.Length-start : decimalPoint-start;
+            var digitsBuilder=new StringBuilder(fixedText.Length-start);
+            for(int i=start;i<fixedText.Length;i++)
+            {
+                char c=fixedText[i];
+                if(c>='0'&&c<='9')
+                {
+                    digitsBuilder.Append(c);
+                }
+            }
+
+            string digits=digitsBuilder.ToString();
+            int firstNonZero=0;
+            while(firstNonZero<digits.Length&&digits[firstNonZero]=='0')
+            {
+                firstNonZero++;
+            }
+
+            if(firstNonZero>=digits.Length)
+            {
+                return "0";
+            }
+
+            int exponent=integerDigits-1-firstNonZero;
+            string significant=digits.Substring(firstNonZero).TrimEnd('0');
+            if(significant.Length==0)
+            {
+                significant="0";
+            }
+
+            string mantissa=significant.Length==1
+                ? significant
+                : significant[0]+"."+significant.Substring(1);
+            return (negative ? "-" : string.Empty)+mantissa+"e"+
+                exponent.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>R書式のfloat文字列をOmniの小文字e表記へ正規化します。</summary>
+        private static string NormalizeScientificNumber(string text)
+        {
+            int exponentIndex=text.IndexOf('E');
+            if(exponentIndex<0)
+            {
+                exponentIndex=text.IndexOf('e');
+            }
+
+            if(exponentIndex<0)
+            {
+                return FormatExactScientificNumber(text);
+            }
+
+            string mantissa=text.Substring(0,exponentIndex);
+            string exponent=text.Substring(exponentIndex+1);
+            if(exponent.StartsWith("+",StringComparison.Ordinal))
+            {
+                exponent=exponent.Substring(1);
+            }
+
+            string normalizedMantissa=FormatExactScientificNumber(mantissa);
+            int normalizedExponentIndex=normalizedMantissa.IndexOf('e');
+            string baseMantissa=normalizedMantissa.Substring(0,normalizedExponentIndex);
+            int baseExponent=int.Parse(
+                normalizedMantissa.Substring(normalizedExponentIndex+1),
+                CultureInfo.InvariantCulture);
+            int sourceExponent=int.Parse(exponent,CultureInfo.InvariantCulture);
+            return baseMantissa+"e"+(baseExponent+sourceExponent).ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>単位で除算した論理値を返します。</summary>

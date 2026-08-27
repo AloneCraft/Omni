@@ -86,20 +86,15 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void TryPrepare_WidensCullingBoundsForNonZeroCullingAnchorOffset()
+        public void TryPrepare_CompatibilityOffsetIsIgnored()
         {
-            // カリング行列の頂点はcamera.transform.position + cullingAnchorOffsetにある
-            // （RadialGlobalRenderSystem.TryResolveLogicalSceneViewCullingOffset参照、
-            // 物理ピボットが原点へ固定されている間はこのoffsetが非ゼロになる）。箱の半径を
-            // 固定のままカメラ位置だけに中心を置くと、頂点が箱の外へはみ出し得る
-            // （実機で確認済みの不具合）。
+            // 互換オーバーロードへ渡す旧引数はBounds計算へ影響しません。
             Renderer source=this.CreateSphere(
                 "Bounds offset source",new Vector3(0.0f,0.0f,12289.5f),8192.0f);
             Camera camera=this.CreateCamera("Offset camera",new Vector3(0.0f,0.0f,0.0f));
             Assert.That(LogicalRenderPose.TryResolve(source.transform,out LogicalRenderPose pose),Is.True);
 
-            // 軸ごとに大きさが全く異なる（非等方な）オフセット。物理ピボットが原点へ
-            // 固定されたときの実測値（3軸が3桁近く異なる）を模している。
+            // 旧引数へ任意の値を渡しても、有限で等方な固定サイズを維持します。
             var cullingAnchorOffset=new Vector3(50.0f,180.0f,600.0f);
             Assert.That(
                 LogicalRenderProxyRegistry.TryPrepare(
@@ -109,30 +104,25 @@ namespace Omni.Editor.Manager.Tests
             AssertRendersSourceItself(source,target);
 
             Bounds bounds=source.bounds;
-            Vector3 frustumApex=camera.transform.position+cullingAnchorOffset;
+            Vector3 frustumApex=camera.transform.position;
             Assert.That(
                 bounds.Contains(frustumApex),Is.True,
-                "cullingAnchorOffsetぶん広げなければ、錐台の頂点が箱の外へ出ます。");
+                "カメラ中心を包むBoundsでなければなりません。");
             Assert.That(
-                bounds.extents.x,Is.GreaterThan(cullingAnchorOffset.x),
-                "半径がoffsetの大きさぶん広がっていません。");
+                bounds.extents.x,Is.EqualTo(8.0f).Within(0.01f),
+                "互換引数によって半径が変化してはいけません。");
             Assert.That(
                 bounds.extents.y,Is.EqualTo(bounds.extents.x).Within(0.01f),
-                "非等方に広げると、対象がワールド回転を持つ場合に錐台頂点を含み損ねます" +
-                "（3軸とも等方に広げる必要があります）。");
+                "Boundsは回転に依存しない等方半径でなければなりません。");
             Assert.That(
                 bounds.extents.z,Is.EqualTo(bounds.extents.x).Within(0.01f));
         }
 
         [Test]
-        public void TryPrepare_IsotropicWideningCoversFrustumApexForRotatedTargets()
+        public void TryPrepare_CompatibilityOffsetIsIgnoredForRotatedTargets()
         {
-            // 実機で確認された不具合の再現。対象がワールド回転を持つ場合（LogicalCreateSphere
-            // 系列の球は親Rootのtilt（約19°）をワールド回転として引き継ぐ）、非等方に広げた
-            // Boundsは回転後のワールドAABBが軸によって錐台頂点を含み損ねる。
-            // 45度回転・X軸だけ極端に大きいoffsetという明確な組み合わせで確認する
-            // （回転により X と Y の要求量が混ざり合うため、非等方な広げ方なら
-            // cos45*(1,000,008+8)≈707,017 <> 1,000,000 で確実に含み損ねていたはずの値）。
+            // 対象がワールド回転を持つ場合でも、Boundsはカメラ中心を包む
+            // 有限・等方の契約を維持します。
             Renderer source=this.CreateSphere(
                 "Rotated offset source",new Vector3(0.0f,0.0f,12289.5f),8192.0f);
             source.transform.rotation=Quaternion.Euler(0.0f,0.0f,45.0f);
@@ -147,11 +137,10 @@ namespace Omni.Editor.Manager.Tests
                 Is.True);
 
             Bounds bounds=source.bounds;
-            Vector3 frustumApex=camera.transform.position+cullingAnchorOffset;
+            Vector3 frustumApex=camera.transform.position;
             Assert.That(
                 bounds.Contains(frustumApex),Is.True,
-                "対象が回転している場合でも錐台頂点を含み損ねてはいけません" +
-                "（非等方な広げ方だとこの回転・オフセットの組み合わせで確実に含み損ねます）。");
+                "対象が回転している場合でもカメラ中心を含まなければなりません。");
         }
 
         [Test]

@@ -1,61 +1,104 @@
 using System;
+using System.Globalization;
+using Omni.Celestial;
 using Omni.Core;
 
 namespace Omni.Galaxy{
     /// <summary>
-    /// Galaxyデモに登場する1天体の静的データです。直径は実測値（メートル）で、
-    /// このカタログがキャプションの倍率表記・配置・メッシュ選択すべての唯一の正本になります。
-    /// <para>
-    /// ScriptableObjectにしていないのは、シーンが完全にコード生成であるため
-    /// Inspector編集の利点が無く、逆にEditorビルダー／ランタイムDirector／EditModeテストの
-    /// 3者が同一の値を参照できることの方が重要だからです（キャプションの「約11倍」といった
-    /// 文言が実データと食い違わないことをテストで機械的に保証できます）。
-    /// </para>
+    /// Galaxyで使う1天体分の、共有物理SnapshotとGalaxy Presentationの合成値です。
+    /// 物理定数は<see cref="Celestial"/>、テクスチャ・発光・演出速度は
+    /// <see cref="Presentation"/>に明確に分離します。
     /// </summary>
     public readonly struct GalaxyBodyInfo{
-        /// <summary>天体を一意に指すキー。ショット定義やキャプションからの参照名です。</summary>
-        public readonly string Key;
+        /// <summary>共有CelestialCatalogから得た検証済み物理Snapshotです。</summary>
+        public readonly CelestialBodySnapshot Celestial;
 
-        /// <summary>画面に出す表示名。</summary>
-        public readonly string DisplayName;
+        /// <summary>Galaxy固有のテクスチャ・演出値です。</summary>
+        public readonly GalaxyBodyPresentation Presentation;
 
-        /// <summary>実直径（メートル）。LogicalTransformのScaleへそのまま入ります（球メッシュが直径1mのため）。</summary>
-        public readonly LogicalScalar DiameterMeters;
-
-        /// <summary>自転軸の傾き（度）。初期回転として焼き込みます。</summary>
-        public readonly float AxialTiltDegrees;
-
-        /// <summary>演出用の自転速度（度/秒）。実自転周期は動画尺では見えないため誇張しています。</summary>
-        public readonly float SpinDegreesPerSecond;
-
-        /// <summary>アルベドテクスチャのアセットパス。</summary>
-        public readonly string AlbedoTexturePath;
-
-        /// <summary>自己発光テクスチャのアセットパス。太陽と地球（夜側の街明かり）のみ。不要ならnull。</summary>
-        public readonly string EmissionTexturePath;
-
-        /// <summary>自己発光のHDR強度。0なら発光しません。</summary>
-        public readonly float EmissionHdrIntensity;
-
-        /// <summary>環を持つか（土星のみtrue）。</summary>
-        public readonly bool HasRing;
-
-        public GalaxyBodyInfo(string key,string displayName,LogicalScalar diameterMeters,float axialTiltDegrees,float spinDegreesPerSecond,string albedoTexturePath,string emissionTexturePath,float emissionHdrIntensity,bool hasRing){
-            this.Key=key;
-            this.DisplayName=displayName;
-            this.DiameterMeters=diameterMeters;
-            this.AxialTiltDegrees=axialTiltDegrees;
-            this.SpinDegreesPerSecond=spinDegreesPerSecond;
-            this.AlbedoTexturePath=albedoTexturePath;
-            this.EmissionTexturePath=emissionTexturePath;
-            this.EmissionHdrIntensity=emissionHdrIntensity;
-            this.HasRing=hasRing;
+        /// <summary>天体を一意に指す共有キーです。</summary>
+        public string Key{
+            get{
+                return this.Celestial.Key;
+            }
         }
 
-        /// <summary>半径（メートル）。カメラの最接近距離の算出に使います。</summary>
+        /// <summary>共有カタログの表示名です。</summary>
+        public string DisplayName{
+            get{
+                return this.Celestial.DisplayName;
+            }
+        }
+
+        /// <summary>共有カタログの赤道直径（メートル）です。</summary>
+        public LogicalScalar DiameterMeters{
+            get{
+                return this.Celestial.Physical.DiameterMeters;
+            }
+        }
+
+        /// <summary>共有カタログの自転軸傾斜角（度）をUnity境界のfloatへ変換した値です。</summary>
+        public float AxialTiltDegrees{
+            get{
+                if(!this.Celestial.Physical.AxialTiltDegrees.TryToFloat(out float value)){
+                    throw new InvalidOperationException($"自転軸傾斜角をfloatへ変換できません: {this.Key}");
+                }
+
+                return value;
+            }
+        }
+
+        /// <summary>Galaxy演出用の自転速度（度/秒）です。</summary>
+        public float SpinDegreesPerSecond{
+            get{
+                return this.Presentation.SpinDegreesPerSecond;
+            }
+        }
+
+        /// <summary>Galaxy表示用アルベドテクスチャのAssetパスです。</summary>
+        public string AlbedoTexturePath{
+            get{
+                return this.Presentation.AlbedoTexturePath;
+            }
+        }
+
+        /// <summary>Galaxy表示用発光テクスチャのAssetパスです。</summary>
+        public string EmissionTexturePath{
+            get{
+                return this.Presentation.EmissionTexturePath;
+            }
+        }
+
+        /// <summary>Galaxy表示用発光HDR強度です。</summary>
+        public float EmissionHdrIntensity{
+            get{
+                return this.Presentation.EmissionHdrIntensity;
+            }
+        }
+
+        /// <summary>Galaxyの表示用リングメッシュを付ける場合はtrueです。</summary>
+        public bool HasRing{
+            get{
+                return this.Presentation.HasRingVisual;
+            }
+        }
+
+        /// <summary>
+        /// 物理SnapshotとPresentation値を同じキーで合成します。
+        /// </summary>
+        public GalaxyBodyInfo(CelestialBodySnapshot celestial,GalaxyBodyPresentation presentation){
+            if(!string.Equals(celestial.Key,presentation.Key,StringComparison.Ordinal)){
+                throw new ArgumentException("CelestialとGalaxy Presentationの天体キーが一致しません。",nameof(presentation));
+            }
+
+            this.Celestial=celestial;
+            this.Presentation=presentation;
+        }
+
+        /// <summary>共有物理直径から導出した半径（メートル）です。</summary>
         public LogicalScalar RadiusMeters{
             get{
-                if(!LogicalScalar.TryScaleByPowerOfTwo(this.DiameterMeters,-1,out LogicalScalar radius)){
+                if(!this.Celestial.Physical.TryGetRadiusMeters(out LogicalScalar radius)){
                     throw new InvalidOperationException($"天体半径をLogical型で計算できません: {this.Key}");
                 }
 
@@ -65,111 +108,79 @@ namespace Omni.Galaxy{
     }
 
     /// <summary>
-    /// Galaxyデモの天体データ表です。<see cref="Bodies"/>は直径の昇順に並んでおり、
-    /// 一列整列（Lineup）の並び順としてそのまま使えます。
-    /// <para>
-    /// 直径はいずれも赤道直径の実測値です。キャプションで倍率を語る箇所は必ず
-    /// <see cref="DiameterRatio"/> を通し、文言と数値が食い違わないようにしてください。
-    /// </para>
+    /// Galaxyの物理値を共有<see cref="CelestialCatalogRuntime"/>と
+    /// <see cref="SaturnRingSnapshotProvider"/>から取得するFacadeです。
+    /// 直径・軸傾斜・軌道距離・土星環寸法を静的なGalaxy表へ複製してはなりません。
     /// </summary>
     public static class GalaxyBodyCatalog{
-        /// <summary>既存プロジェクト内の8Kテクスチャ置き場。</summary>
-        private const string DemoTextureFolder="Assets/Scenes/Demo/";
+        private static string s_CachedFingerprint=string.Empty;
+        private static GalaxyBodyInfo[] s_CachedBodies=Array.Empty<GalaxyBodyInfo>();
 
-        /// <summary>Galaxyデモ用に新規取得したテクスチャ置き場。</summary>
-        private const string GalaxyTextureFolder="Assets/Scenes/Galaxy/Textures/";
+        /// <summary>物理直径の昇順に並べたGalaxy表示天体です。</summary>
+        public static GalaxyBodyInfo[] Bodies{
+            get{
+                return GetBodies();
+            }
+        }
 
-        /// <summary>太陽のテクスチャは発光にも使うため個別に公開します。</summary>
-        public const string SunTexturePath=DemoTextureFolder+"8k_sun.jpg";
+        /// <summary>土星環の内縁半径（メートル）を既存Saturn Authoringから取得します。</summary>
+        public static LogicalScalar SaturnRingInnerRadiusMeters{
+            get{
+                return ToLogicalMeters(SaturnRingSnapshotProvider.GetSnapshotOrThrow().InnerRadiusMeters,"土星環内縁");
+            }
+        }
 
-        /// <summary>星空スカイボックス用のパノラマテクスチャ。</summary>
-        public const string StarfieldTexturePath=GalaxyTextureFolder+"8k_stars_milky_way.jpg";
+        /// <summary>土星環の外縁半径（メートル）を既存Saturn Authoringから取得します。</summary>
+        public static LogicalScalar SaturnRingOuterRadiusMeters{
+            get{
+                return ToLogicalMeters(SaturnRingSnapshotProvider.GetSnapshotOrThrow().OuterRadiusMeters,"土星環外縁");
+            }
+        }
 
-        /// <summary>土星の環のテクスチャ（アルファ付き横1本のストリップ）。</summary>
-        public const string SaturnRingTexturePath=GalaxyTextureFolder+"8k_saturn_ring_alpha.png";
-
-        /// <summary>
-        /// 直径の昇順に並んだ天体データです。Lineup（サイズ比較の一列整列）はこの順で配置します。
-        /// </summary>
-        public static readonly GalaxyBodyInfo[] Bodies={
-            new GalaxyBodyInfo("Moon","Moon",Meters("3474800"),6.68f,0.35f,GalaxyTextureFolder+"8k_moon.jpg",null,0.0f,false),
-            new GalaxyBodyInfo("Mercury","Mercury",Meters("4879400"),0.03f,0.30f,DemoTextureFolder+"8k_mercury.jpg",null,0.0f,false),
-            new GalaxyBodyInfo("Mars","Mars",Meters("6779000"),25.19f,0.58f,DemoTextureFolder+"8k_mars.jpg",null,0.0f,false),
-            new GalaxyBodyInfo("Venus","Venus",Meters("12104000"),177.36f,0.12f,DemoTextureFolder+"8k_venus_surface.jpg",null,0.0f,false),
-            new GalaxyBodyInfo("Earth","Earth",Meters("12742000"),23.44f,0.60f,DemoTextureFolder+"8k_earth_daymap.jpg",DemoTextureFolder+"8k_earth_nightmap.jpg",0.55f,false),
-            new GalaxyBodyInfo("Neptune","Neptune",Meters("49244000"),28.32f,0.90f,DemoTextureFolder+"2k_neptune.jpg",null,0.0f,false),
-            new GalaxyBodyInfo("Uranus","Uranus",Meters("50724000"),97.77f,0.85f,DemoTextureFolder+"2k_uranus.jpg",null,0.0f,false),
-            new GalaxyBodyInfo("Saturn","Saturn",Meters("116460000"),26.73f,1.10f,DemoTextureFolder+"8k_saturn.jpg",null,0.0f,true),
-            new GalaxyBodyInfo("Jupiter","Jupiter",Meters("139820000"),3.13f,1.20f,DemoTextureFolder+"8k_jupiter.jpg",null,0.0f,false),
-            new GalaxyBodyInfo("Sun","Sun",Meters("1392700000"),7.25f,0.08f,SunTexturePath,SunTexturePath,3.5f,false),
-        };
-
-        /// <summary>
-        /// 土星の環の内縁半径（メートル）。C環の内縁の実測値です。
-        /// </summary>
-        /// <remarks>
-        /// 比ではなく実寸で持つのは、天体の直径を平均直径で統一している都合で、
-        /// 「半径の何倍」を手計算で書くと基準の取り違えが起きるためです。比は
-        /// <see cref="SaturnRingInnerRadiusRatio"/> がここから導出します。
-        /// </remarks>
-        public static readonly LogicalScalar SaturnRingInnerRadiusMeters=Meters("74658000");
-
-        /// <summary>
-        /// 土星の環の外縁半径（メートル）。A環の外縁の実測値です。
-        /// </summary>
-        public static readonly LogicalScalar SaturnRingOuterRadiusMeters=Meters("136780000");
-
-        /// <summary>
-        /// 土星の環の内縁半径を、土星の半径を1とした比で返します。
-        /// </summary>
+        /// <summary>土星環内縁を土星半径で割った無次元比です。</summary>
         public static float SaturnRingInnerRadiusRatio{
             get{
                 return DivideToDimensionlessFloat(SaturnRingInnerRadiusMeters,Get("Saturn").RadiusMeters);
             }
         }
 
-        /// <summary>
-        /// 土星の環の外縁半径を、土星の半径を1とした比で返します。
-        /// </summary>
+        /// <summary>土星環外縁を土星半径で割った無次元比です。</summary>
         public static float SaturnRingOuterRadiusRatio{
             get{
                 return DivideToDimensionlessFloat(SaturnRingOuterRadiusMeters,Get("Saturn").RadiusMeters);
             }
         }
 
-        /// <summary>
-        /// 地球と月の実際の平均距離（メートル）。実距離カットで使います。
-        /// </summary>
-        public static readonly LogicalScalar EarthMoonDistanceMeters=Meters("384400000");
+        /// <summary>月の共有軌道レコードに定義した地球からの軌道長半径です。</summary>
+        public static LogicalScalar EarthMoonDistanceMeters{
+            get{
+                return GetOrbitDistanceOrThrow("Moon","Earth");
+            }
+        }
 
-        /// <summary>
-        /// 太陽と地球の実際の平均距離＝1天文単位（メートル）。
-        /// </summary>
-        public static readonly LogicalScalar SunEarthDistanceMeters=Meters("149597870700");
+        /// <summary>地球の共有軌道レコードに定義した太陽からの軌道長半径です。</summary>
+        public static LogicalScalar SunEarthDistanceMeters{
+            get{
+                return GetOrbitDistanceOrThrow("Earth","Sun");
+            }
+        }
 
-        /// <summary>
-        /// キーから天体データを引きます。見つからない場合は例外を投げます
-        /// （ショット定義のtypoをテストとビルド時に即座に検出するためです）。
-        /// </summary>
-        /// <param name="key">天体キー（"Earth"など。大文字小文字を区別します）。</param>
+        /// <summary>キーから合成済みGalaxy天体情報を取得します。見つからない場合は例外です。</summary>
         public static GalaxyBodyInfo Get(string key){
             if(TryGet(key,out GalaxyBodyInfo body)){
                 return body;
             }
 
-            throw new ArgumentException($"Galaxyカタログに存在しない天体キーです: {key}",nameof(key));
+            throw new ArgumentException($"共有CelestialCatalogに存在しないGalaxy天体キーです: {key}",nameof(key));
         }
 
-        /// <summary>
-        /// キーから天体データを引きます。
-        /// </summary>
-        /// <param name="key">天体キー。nullや空文字ならfalseを返します。</param>
-        /// <param name="body">見つかった天体データ。</param>
+        /// <summary>キーから合成済みGalaxy天体情報を取得します。</summary>
         public static bool TryGet(string key,out GalaxyBodyInfo body){
+            GalaxyBodyInfo[] bodies=GetBodies();
             if(!string.IsNullOrEmpty(key)){
-                for(int i=0;i<Bodies.Length;i++){
-                    if(string.Equals(Bodies[i].Key,key,StringComparison.Ordinal)){
-                        body=Bodies[i];
+                for(int i=0;i<bodies.Length;i++){
+                    if(string.Equals(bodies[i].Key,key,StringComparison.Ordinal)){
+                        body=bodies[i];
                         return true;
                     }
                 }
@@ -179,18 +190,59 @@ namespace Omni.Galaxy{
             return false;
         }
 
-        /// <summary>
-        /// 2天体の直径比を返します。キャプションの「約11倍」といった表記は必ずこれを通してください。
-        /// </summary>
-        /// <param name="largerKey">大きい方の天体キー。</param>
-        /// <param name="smallerKey">小さい方の天体キー。</param>
+        /// <summary>2天体の共有物理直径比を返します。</summary>
         public static float DiameterRatio(string largerKey,string smallerKey){
             return DivideToDimensionlessFloat(Get(largerKey).DiameterMeters,Get(smallerKey).DiameterMeters);
         }
 
-        private static LogicalScalar Meters(string text){
-            if(!LogicalScalar.TryParse(text,out LogicalScalar value)){
-                throw new InvalidOperationException($"Logical距離を解析できません: {text}");
+        private static GalaxyBodyInfo[] GetBodies(){
+            CelestialCatalogSnapshot snapshot=CelestialCatalogRuntime.GetSnapshotOrThrow();
+            if(s_CachedBodies.Length>0&&string.Equals(s_CachedFingerprint,snapshot.Fingerprint,StringComparison.Ordinal)){
+                return s_CachedBodies;
+            }
+
+            GalaxyBodyPresentation[] presentationBodies=GalaxyPresentationCatalog.Bodies;
+            var bodies=new GalaxyBodyInfo[presentationBodies.Length];
+            for(int i=0;i<presentationBodies.Length;i++){
+                GalaxyBodyPresentation presentation=presentationBodies[i];
+                if(!snapshot.TryGet(presentation.Key,out CelestialBodySnapshot celestial)){
+                    throw new InvalidOperationException($"共有CelestialCatalogにGalaxy Presentationの天体キーがありません: {presentation.Key}");
+                }
+
+                bodies[i]=new GalaxyBodyInfo(celestial,presentation);
+            }
+
+            Array.Sort(bodies,CompareByDiameter);
+            s_CachedFingerprint=snapshot.Fingerprint;
+            s_CachedBodies=bodies;
+            return bodies;
+        }
+
+        private static int CompareByDiameter(GalaxyBodyInfo left,GalaxyBodyInfo right){
+            if(left.DiameterMeters<right.DiameterMeters){
+                return -1;
+            }
+
+            if(left.DiameterMeters>right.DiameterMeters){
+                return 1;
+            }
+
+            return string.CompareOrdinal(left.Key,right.Key);
+        }
+
+        private static LogicalScalar GetOrbitDistanceOrThrow(string bodyKey,string expectedCenterKey){
+            CelestialBodySnapshot body=Get(bodyKey).Celestial;
+            if(!body.Orbit.IsDefined||!string.Equals(body.Orbit.CentralBodyKey,expectedCenterKey,StringComparison.Ordinal)){
+                throw new InvalidOperationException($"共有CelestialCatalogの{bodyKey}軌道が{expectedCenterKey}中心として定義されていません。");
+            }
+
+            return body.Orbit.SemiMajorAxisMeters;
+        }
+
+        private static LogicalScalar ToLogicalMeters(double meters,string label){
+            string text=meters.ToString("R",CultureInfo.InvariantCulture);
+            if(!LogicalScalar.TryParse(text,out LogicalScalar value)||value<=LogicalScalar.Zero){
+                throw new InvalidOperationException($"{label}をLogical型へ変換できません: {text}");
             }
 
             return value;

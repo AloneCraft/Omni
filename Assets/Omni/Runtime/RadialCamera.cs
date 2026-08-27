@@ -116,11 +116,11 @@ namespace Omni
         /// <para>
         /// 2つの経路に効きます:
         /// <list type="number">
-        /// <item>CPUカリング錐台の far（<c>RadialGlobalRenderSystem.UpdateCullingMatrix</c> /
-        /// <c>RadialObserverCulling</c>）。ここより遠い Renderer は丸ごとカリングされます。</item>
+        /// <item>CPU側のシェル判定と、GPU変形後を包む保守Bounds。ここより遠い対象は
+        /// Radial固有の判定で非表示になります。</item>
         /// <item>GPUの実クリップ far。<c>curve(farClip × M)</c> が収まるよう
-        /// <c>Camera.projectionMatrix</c> を<b>拡張のみ</b>で広げます
-        /// （<see cref="Camera.farClipPlane"/> 自体は書き換えません）。</item>
+        /// カメラ単位の描画スコープ中だけ<see cref="Camera.nearClipPlane"/>／
+        /// <see cref="Camera.farClipPlane"/>と投影行列を同期し、描画後に完全復元します。</item>
         /// </list>
         /// </para>
         /// </summary>

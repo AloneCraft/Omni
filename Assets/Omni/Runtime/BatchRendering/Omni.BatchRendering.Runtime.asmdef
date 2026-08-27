@@ -1,0 +1,20 @@
+{
+    "name": "Omni.BatchRendering.Runtime",
+    "rootNamespace": "Omni.BatchRendering",
+    "references": [
+        "Radial.Runtime",
+        "Unity.Collections",
+        "Unity.Jobs",
+        "Unity.Mathematics",
+        "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

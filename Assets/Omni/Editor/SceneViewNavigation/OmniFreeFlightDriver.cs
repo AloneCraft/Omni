@@ -1,5 +1,6 @@
 using System;
 using Omni.Core;
+using Omni.Diagnostics;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using Unity.Mathematics;
@@ -27,24 +28,31 @@ namespace Omni.Editor.SceneViewNavigation
     /// トリガーであるため、WASDと同様にEventへ届かない懸念があり採用しません。
     /// </para>
     /// <para>
-    /// <b>並進は毎フレーム、正本からの再構築で置き換えます。</b>
-    /// <see cref="SceneViewLogicalViewportController.TryTranslateLogicalCamera"/>を
-    /// WASD入力の有無に関わらず<see cref="EventType.Layout"/>のたびに必ず呼びます。
-    /// これにより<c>ApplyLogicalViewportPhysicalState</c>（物理ピボットの再構築）が
-    /// 飛行中も毎フレーム走り、物理ピボットが常にfloat32の安全域に留まります
-    /// （float32のulpが粗くなる領域まで一度も到達しないため、この経路由来の振動は
-    /// 構造的に発生しません）。
+    /// <b>並進は入力があるときだけ、Layoutごとに1回反映します。</b>
+    /// <see cref="SceneViewLogicalViewportController.TryTranslateLogicalCamera"/>は
+    /// 入力が無いフレームでは呼ばず、0入力時にUnity標準飛行の再構築/再描画を増やさないための最適化です。
     /// </para>
     /// <para>
     /// <b>回転由来のUnity側delta吸収（旧<c>rotationOnlyDelta</c>）は不要です。</b>正本
-    /// （<see cref="ViewState.LogicalPivot"/>相当）は毎フレーム我々の計算した並進だけを積み、
-    /// 物理ピボットは毎フレーム正本から作り直すため、Unity側のpivotの生の値を一切読み書きの
-    /// 基準にしません。旧実装が持っていた<c>FlightAnchor</c>（前フレームの回転・距離・
-    /// 書き込み済みpivotの記録）はこの設計では不要です。
+    /// （<see cref="ViewState.LogicalPivot"/>相当）は我々の計算した並進だけを積み、物理ピボットは
+    /// 正本から作り直すため、Unity側のpivotの生の値を一切読み書きの基準にしません。
     /// </para>
     /// </remarks>
     internal static class OmniFreeFlightDriver
     {
+        /// <summary>自由飛行処理がこのフレームで担った責務です。</summary>
+        internal enum FreeFlightFrameResult
+        {
+            /// <summary>FPSモードではない、または対象Scene View上の操作ではありません。</summary>
+            Inactive,
+            /// <summary>入力Bridgeが利用不能なためUnity標準飛行へ委譲しました。</summary>
+            NativeFallback,
+            /// <summary>Bridgeは利用可能ですが、論理並進は適用していません。</summary>
+            ObserveNative,
+            /// <summary>非ゼロ入力を論理カメラへ適用しました。</summary>
+            AppliedLogicalTranslation,
+        }
+
         static OmniFreeFlightDriver()
         {
             AssemblyReloadEvents.beforeAssemblyReload -= Dispose;
@@ -57,36 +65,65 @@ namespace Omni.Editor.SceneViewNavigation
         /// このScene Viewの自由飛行を1回ぶん処理します。
         /// </summary>
         /// <returns>
-        /// 飛行中でこのクラスが正本を書き換えた場合はtrue。呼び出し側
-        /// （<see cref="SceneViewLogicalViewportController"/>）はこのフレームの標準の
-        /// 差分吸収をスキップしてください。
+        /// このフレームの責務を示す<see cref="FreeFlightFrameResult"/>。論理並進を適用した場合だけ
+        /// <see cref="FreeFlightFrameResult.AppliedLogicalTranslation"/>になります。
         /// </returns>
-        internal static bool TryDrive(SceneView sceneView, OmniViewState viewState)
+        internal static FreeFlightFrameResult TryDrive(SceneView sceneView, OmniViewState viewState)
         {
+            TryDrive(sceneView, viewState, out FreeFlightFrameResult result);
+            return result;
+        }
+
+        internal static bool TryDrive(
+            SceneView sceneView, OmniViewState viewState, out FreeFlightFrameResult result)
+        {
+            result = FreeFlightFrameResult.Inactive;
             if (sceneView == null || viewState == null)
             {
                 return false;
             }
 
-            // Native速度の抑止は、マウス位置とは無関係にTools.viewToolだけで生死を決めます。
-            // Tools.viewToolは一度でもRMBフライトを使うと、以後アイドルでも
-            // ViewTool.FPSのまま固定されるUnityの既知の挙動です（Panと同型、
-            // unity-scene-view-pan-internalsの調査でPanについては確認済み）。
-            //
-            // 以前は下のwantsFly（マウスがこのScene View上にあるかまで見る）で抑止の生死も
-            // 一緒に決めていました。マウスがHierarchy等Scene View外へ出ただけでwantsFlyが
-            // falseへ倒れ、抑止解除(Restore)が呼ばれてUnity純正の速度が非ゼロへ戻る一方、
-            // Tools.viewToolはFPSのまま残るため、Unity純正のFPS分岐がユーザー入力なしに
-            // pivotへ書き込み続け、固定小数点の正本が1フレームごとに数百万m規模で
-            // 暴走していました（実機で確認済み。Stable without input/Move within bound
-            // 不変条件が検出していた不具合の直接原因）。
-            //
-            // 毎フレーム掛け直すのも同じ理由です。SceneViewMotion.HandleScrollWheel
-            // （飛行中のホイール）とSceneViewCameraWindow.Draw（カメラ設定ポップアップ）が
-            // set_speedを呼んで抑止を壊すため、一度書いて終わりにはできません。
+            using var freeFlightScope = OmniPerformanceMarkers.SceneViewFreeFlight.Auto();
+            Event current = Event.current;
+            EventType type = current != null ? current.type : EventType.Ignore;
+
             bool viewToolIsFly = Tools.viewTool == ViewTool.FPS;
+            OmniSceneNavigationInputBridge.SceneNavigationInputSample inputSample =
+                new OmniSceneNavigationInputBridge.SceneNavigationInputSample(Vector3.zero);
+            OmniSceneNavigationInputBridge.SceneNavigationInputState inputState =
+                OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle;
             if (viewToolIsFly)
             {
+                inputState = OmniSceneNavigationInputBridge.TrySample(out inputSample)
+                    ? (inputSample.IsZero
+                        ? OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle
+                        : OmniSceneNavigationInputBridge.SceneNavigationInputState.Active)
+                    : OmniSceneNavigationInputBridge.SceneNavigationInputState.Unavailable;
+            }
+
+            // ブリッジが取れない状態では、速度抑止を解除してUnity標準飛行へ委譲する。
+            if (inputState == OmniSceneNavigationInputBridge.SceneNavigationInputState.Unavailable)
+            {
+                if (viewState.NativeFlySuppressed)
+                {
+                    OmniNativeFlySuppressor.Restore(sceneView);
+                    viewState.NativeFlySuppressed = false;
+                }
+
+                if (viewState.FlightWasFlying)
+                {
+                    EndFlight(viewState);
+                }
+
+                result = FreeFlightFrameResult.NativeFallback;
+                return false;
+            }
+
+            if (viewToolIsFly)
+            {
+                // Native速度の抑止は、マウス位置とは無関係にTools.viewToolだけで生死を決めます。
+                // Tools.viewToolは一度でもRMBフライトを使うと、以後アイドルでも
+                // ViewTool.FPSのまま固定されるUnityの既知の挙動です。
                 OmniNativeFlySuppressor.Suppress(sceneView);
                 viewState.NativeFlySuppressed = true;
             }
@@ -96,8 +133,7 @@ namespace Omni.Editor.SceneViewNavigation
                 viewState.NativeFlySuppressed = false;
             }
 
-            // Orthographicは対象外です。Pan / Dolly / Wheelは統一Routerが所有し、
-            // 直交投影中にRMB+WASDの自由飛行へ切り替える必要はありません。
+            // Orthographicは対象外です。Pan / Dolly / Wheelは統一Routerが所有します。
             bool perspectiveEligible = sceneView.camera != null && !sceneView.camera.orthographic;
             if (!perspectiveEligible)
             {
@@ -106,6 +142,7 @@ namespace Omni.Editor.SceneViewNavigation
                     EndFlight(viewState);
                 }
 
+                result = FreeFlightFrameResult.Inactive;
                 return false;
             }
 
@@ -121,23 +158,29 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (!wantsFly)
             {
+                result = viewToolIsFly
+                    ? FreeFlightFrameResult.ObserveNative
+                    : FreeFlightFrameResult.Inactive;
                 return false;
             }
 
-            Event current = Event.current;
-            EventType type = current != null ? current.type : EventType.Ignore;
-
+            bool scrollHandled = false;
             if (current != null && type == EventType.ScrollWheel)
             {
                 UpdateSpeedStep(viewState, current);
+                scrollHandled = true;
             }
 
+            bool appliedTranslation = false;
             if (type == EventType.Layout)
             {
-                ApplyFrameMovement(sceneView, viewState);
+                appliedTranslation = ApplyFrameMovement(sceneView, viewState, inputState, inputSample);
             }
 
-            return true;
+            result = appliedTranslation
+                ? FreeFlightFrameResult.AppliedLogicalTranslation
+                : FreeFlightFrameResult.ObserveNative;
+            return appliedTranslation || scrollHandled;
         }
 
         private static void BeginFlight(OmniViewState viewState)
@@ -180,30 +223,53 @@ namespace Omni.Editor.SceneViewNavigation
             viewState.FlightSpeedStep = step;
         }
 
-        /// <summary>1フレーム分の論理並進を計算し、正本へ適用します。</summary>
-        private static void ApplyFrameMovement(SceneView sceneView, OmniViewState viewState)
+        /// <summary>入力がActiveのときだけ論理並進を適用することを固定します。</summary>
+        internal static bool ShouldApplyLogicalTranslation(
+            OmniSceneNavigationInputBridge.SceneNavigationInputState inputState)
         {
-            OmniEditorSettings settings = OmniEditorSettings.instance;
-            double now = EditorApplication.timeSinceStartup;
-            double deltaTime = OmniNavigationMath.ResolveDeltaTime(
-                now, viewState.FlightLastFrameTime, settings.FlightMaxFrameDeltaSeconds);
-            viewState.FlightLastFrameTime = now;
-
-            LogicalVector3 translation = LogicalVector3.Zero;
-            if (OmniSceneNavigationInputBridge.TryGetInputVector(out Vector3 localDirectionUnity))
-            {
-                LogicalScalar speed = ResolveFlightSpeed(sceneView, viewState);
-                translation = ComputeFlightTranslation(
-                    localDirectionUnity, sceneView.rotation, speed, deltaTime);
-            }
-
-            // 0移動でも正本から物理pivotを再構築し、float安全域へ留め続けます。
-            SceneViewLogicalViewportController.TryTranslateLogicalCamera(sceneView, translation);
+            return inputState == OmniSceneNavigationInputBridge.SceneNavigationInputState.Active;
         }
 
-        /// <summary>
-        /// 現在の自由飛行速度をLogical速度(m/s)として求めます。
-        /// </summary>
+        /// <summary>1フレーム分の論理並進を計算し、正本へ適用します。</summary>
+        private static bool ApplyFrameMovement(
+            SceneView sceneView,
+            OmniViewState viewState,
+            OmniSceneNavigationInputBridge.SceneNavigationInputState inputState,
+            OmniSceneNavigationInputBridge.SceneNavigationInputSample inputSample)
+        {
+            double now = EditorApplication.timeSinceStartup;
+            double previous = viewState.FlightLastFrameTime;
+
+            // 何も入力がないなら、正本から物理pivotを再構築しない。
+            // 時刻だけは次の入力の基準として更新し、アイドル時間を移動量へ持ち越さない。
+            if (!ShouldApplyLogicalTranslation(inputState))
+            {
+                viewState.FlightLastFrameTime = now;
+                return false;
+            }
+
+            OmniEditorSettings settings = OmniEditorSettings.instance;
+            double deltaTime = OmniNavigationMath.ResolveDeltaTime(
+                now, previous, settings.FlightMaxFrameDeltaSeconds);
+            viewState.FlightLastFrameTime = now;
+
+            LogicalScalar speed = ResolveFlightSpeed(sceneView, viewState);
+            LogicalVector3 translation = ComputeFlightTranslation(
+                inputSample.LocalDirection,
+                sceneView.rotation,
+                speed,
+                deltaTime);
+
+            if (translation == LogicalVector3.Zero)
+            {
+                return false;
+            }
+
+            // 非ゼロ入力のときだけ論理カメラを更新し、Commit/Repaintを抑止します。
+            return SceneViewLogicalViewportController.TryTranslateLogicalCamera(sceneView, translation);
+        }
+
+        /// <summary>現在の自由飛行速度をLogical速度(m/s)として求めます。</summary>
         internal static LogicalScalar ResolveFlightSpeed(SceneView sceneView, OmniViewState viewState)
         {
             OmniEditorSettings settings = OmniEditorSettings.instance;
@@ -229,9 +295,7 @@ namespace Omni.Editor.SceneViewNavigation
             return speed;
         }
 
-        /// <summary>
-        /// 基準速度の算出に使う距離を、選択対象の表面までのLogical距離として求めます。
-        /// </summary>
+        /// <summary>基準速度の算出に使う距離を選択対象の表面までのLogical距離として求めます。</summary>
         private static LogicalScalar ResolveSpeedReferenceDistance(SceneView sceneView)
         {
             if (OmniApproachDriver.TryResolveApproachFocus(
@@ -254,12 +318,7 @@ namespace Omni.Editor.SceneViewNavigation
                 : LogicalScalar.Zero;
         }
 
-        /// <summary>
-        /// Unity入力方向・回転・Logical速度・経過秒から、1フレーム分のLogical並進量を求めます。
-        /// </summary>
-        /// <remarks>
-        /// 入力方向と回転はUnity境界のfloat、経過秒だけは時間としてdoubleです。
-        /// </remarks>
+        /// <summary>Unity入力方向・回転・Logical速度・経過秒から1フレーム分のLogical並進量を求めます。</summary>
         internal static LogicalVector3 ComputeFlightTranslation(
             Vector3 localDirectionUnity,
             Quaternion rotation,
@@ -288,6 +347,7 @@ namespace Omni.Editor.SceneViewNavigation
                 ? translation
                 : LogicalVector3.Zero;
         }
+
         /// <summary>
         /// Overlay非表示や入力取消時に、Omniが保持していた自由飛行状態だけを即時解放します。
         /// Unity標準のRMB自由飛行を使える状態へ戻すため、抑止したNative速度もここで復元します。

@@ -1,0 +1,117 @@
+using NUnit.Framework;
+using Omni.Editor.Overlay;
+using UnityEngine;
+
+namespace Omni.Editor.Manager.Tests
+{
+    /// <summary>
+    /// 自己中心 Radial GPU picker のピクセル ID とクリック投影を検証します。
+    /// </summary>
+    public sealed class OmniSelfCenteredRadialGpuPickerTests
+    {
+        /// <summary>24bit RGBへ変換したIDを正しく復元できることを確認します。</summary>
+        [Test]
+        public void SelectionId_RoundTripsThroughColor32()
+        {
+            int[] ids = { 1, 255, 256, 65535, 0x123456 };
+
+            for (int i = 0; i < ids.Length; i++)
+            {
+                Color encoded = OmniSelfCenteredRadialGpuPicker.EncodeSelectionIdForTesting(ids[i]);
+                Color32 color = new(
+                    (byte)Mathf.RoundToInt(encoded.r * 255.0f),
+                    (byte)Mathf.RoundToInt(encoded.g * 255.0f),
+                    (byte)Mathf.RoundToInt(encoded.b * 255.0f),
+                    255);
+
+                Assert.That(
+                    OmniSelfCenteredRadialGpuPicker.DecodeSelectionIdForTesting(color),
+                    Is.EqualTo(ids[i]));
+            }
+        }
+
+        /// <summary>クリック矩形の中心を7x7バッファ中央へ移す投影を確認します。</summary>
+        [Test]
+        public void BuildPickProjection_ClickRegion_MapsRegionCenterToTargetCenter()
+        {
+            Matrix4x4 projection =
+                OmniSelfCenteredRadialGpuPicker.BuildPickProjectionForTesting(
+                    800,
+                    600,
+                    new Rect(400.0f, 300.0f, 1.0f, 1.0f),
+                    7,
+                    7);
+
+            Assert.That(projection.m00, Is.EqualTo(800.0f / 7.0f).Within(0.001f));
+            Assert.That(projection.m11, Is.EqualTo(600.0f / 7.0f).Within(0.001f));
+            Assert.That(projection.m03, Is.EqualTo(0.0f).Within(0.001f));
+            Assert.That(projection.m13, Is.EqualTo(0.0f).Within(0.001f));
+        }
+
+        /// <summary>矩形選択では矩形中心を基準に投影することを確認します。</summary>
+        [Test]
+        public void BuildPickProjection_RectangleRegion_UsesRectangleCenter()
+        {
+            Matrix4x4 projection =
+                OmniSelfCenteredRadialGpuPicker.BuildPickProjectionForTesting(
+                    1000,
+                    800,
+                    new Rect(100.0f, 200.0f, 200.0f, 100.0f),
+                    200,
+                    100);
+
+            Assert.That(projection.m00, Is.EqualTo(5.0f).Within(0.001f));
+            Assert.That(projection.m11, Is.EqualTo(8.0f).Within(0.001f));
+            Assert.That(projection.m03, Is.EqualTo(3.0f).Within(0.001f));
+            Assert.That(projection.m13, Is.EqualTo(-3.0f).Within(0.001f));
+        }
+
+        /// <summary>7x7バッファの中心画素が有効なら、そのIDを最優先で返すことを確認します。</summary>
+        [Test]
+        public void ResolveNearestSelectionId_CenterPixelWins()
+        {
+            Color32[] pixels = new Color32[49];
+            pixels[0] = EncodeId(2);
+            pixels[3 * 7 + 3] = EncodeId(1);
+
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.ResolveNearestSelectionIdForTesting(
+                    pixels, 7, 7, 2),
+                Is.EqualTo(1));
+        }
+
+        /// <summary>中央が空でも最寄りの7x7画素を採用することを確認します。</summary>
+        [Test]
+        public void ResolveNearestSelectionId_UsesNearestNeighbourWhenCenterIsEmpty()
+        {
+            Color32[] pixels = new Color32[49];
+            pixels[3 * 7 + 4] = EncodeId(2);
+            pixels[0] = EncodeId(1);
+
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.ResolveNearestSelectionIdForTesting(
+                    pixels, 7, 7, 2),
+                Is.EqualTo(2));
+        }
+
+        /// <summary>有効IDが無い場合は空振りID 0を返すことを確認します。</summary>
+        [Test]
+        public void ResolveNearestSelectionId_ReturnsZeroForEmptyPixels()
+        {
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.ResolveNearestSelectionIdForTesting(
+                    new Color32[49], 7, 7, 2),
+                Is.EqualTo(0));
+        }
+
+        private static Color32 EncodeId(int id)
+        {
+            Color encoded = OmniSelfCenteredRadialGpuPicker.EncodeSelectionIdForTesting(id);
+            return new Color32(
+                (byte)Mathf.RoundToInt(encoded.r * 255.0f),
+                (byte)Mathf.RoundToInt(encoded.g * 255.0f),
+                (byte)Mathf.RoundToInt(encoded.b * 255.0f),
+                255);
+        }
+    }
+}

@@ -191,8 +191,8 @@ namespace Omni
     /// <see cref="Camera.cullingMatrix"/>を読んでも標準の錐台しか得られません。
     /// </para>
     /// <para>
-    /// <see cref="DisableCulling"/> はEditorセッション限定の上書きで、シリアライズしません。
-    /// ONの間は本来の見え方ではないため、Omni Debug Overlayが常時警告を表示します。
+    /// <see cref="UseCulling"/> はEditorセッション限定の上書きで、シリアライズしません。
+    /// OFFの間は本来の見え方ではないため、Omni Debug Overlayが常時警告を表示します。
     /// </para>
     /// </summary>
     public static class OmniCullingDebug
@@ -229,11 +229,22 @@ namespace Omni
         private static int s_PendingFrame=-1;
 
         /// <summary>
-        /// Omni由来のカリングと非表示を全てfail-openへ倒し、すべて表示します。
+        /// Omni由来のカリングと非表示を使用するかどうかです。既定は<c>true</c>です。
+        /// <c>false</c>の間は全てfail-openへ倒して表示し、欠落がカリング由来かを診断できます。
         /// 有限描画プロキシだけは維持します（隠す仕組みではなく描く仕組みであり、
         /// 外すと巨大TransformがUnityネイティブへ直接渡ってInvalid worldAABBを踏むため）。
         /// </summary>
-        public static bool DisableCulling { get; set; }
+        public static bool UseCulling { get; set; } = true;
+
+        /// <summary>
+        /// 旧設定との互換用の否定形プロパティです。新規コードとUIは
+        /// <see cref="UseCulling"/>を使用してください。
+        /// </summary>
+        public static bool DisableCulling
+        {
+            get => !UseCulling;
+            set => UseCulling = !value;
+        }
 
         /// <summary>集計対象の層数です。</summary>
         public static int LayerCount=>s_LayerCount;
@@ -515,7 +526,7 @@ namespace Omni
         /// <summary>デバッグ上書きと集計を既定値へ戻します。</summary>
         public static void ResetDefaults()
         {
-            DisableCulling=false;
+            UseCulling=true;
             s_PendingLayers.Clear();
             s_LastFrameLayers.Clear();
             s_PendingMatrices.Clear();

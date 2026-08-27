@@ -116,6 +116,25 @@ namespace Omni.Core
         }
 
         /// <summary>
+        /// 成分ごとの線形補間を試みます。各成分は<see cref="LogicalScalar.TryLerp"/>と
+        /// 同じく「先に差を取ってから比率を掛ける」順序で計算するため、巨大な絶対座標どうしの
+        /// 補間でも差分の精度が丸めに埋もれません。
+        /// </summary>
+        /// <param name="from">開始値。</param>
+        /// <param name="to">終了値。</param>
+        /// <param name="t">補間比率(0〜1)。範囲外は失敗します。</param>
+        /// <param name="result">補間結果。失敗時はゼロ。</param>
+        public static bool TryLerp(in LogicalVector3 from, in LogicalVector3 to, in LogicalScalar t, out LogicalVector3 result)
+        {
+            result = Zero;
+            if (!LogicalScalar.TryLerp(from.X, to.X, t, out LogicalScalar x)) return false;
+            if (!LogicalScalar.TryLerp(from.Y, to.Y, t, out LogicalScalar y)) return false;
+            if (!LogicalScalar.TryLerp(from.Z, to.Z, t, out LogicalScalar z)) return false;
+            result = new LogicalVector3(x, y, z);
+            return true;
+        }
+
+        /// <summary>
         /// 内積を試みます。3つの積をLogicalWideIntアキュムレータで合成してから
         /// 一度だけLogicalScalarへ丸めます（個々の積を先に丸めてから合成する誤差の
         /// 蓄積を避けるため。厳密なGram-Schmidt直交化等に使用）。

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Xml;
+using Omni.Diagnostics;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.Manager;
 using Omni.Editor.Performance;
@@ -25,12 +26,36 @@ public static class OmniOpenEditorAutomation
     private static readonly string ProfilerExportDirectoryPath;
     private const string ActiveTestRequestIdSessionStateKey =
         "OmniOpenEditorAutomation.ActiveTestRequestId";
+    private const string ActiveTestSuiteKeySessionStateKey =
+        "OmniOpenEditorAutomation.ActiveTestSuiteKey";
+    private const string ManagerEditModeSuiteKey = "manager-editmode";
+    private const string GalaxyEditModeSuiteKey = "galaxy-editmode";
+    private const string SaturnEditModeSuiteKey = "saturn-editmode";
+    private const string SaturnPlayModeSuiteKey = "saturn-playmode";
+    private const string SaturnGpuSuiteKey = "saturn-gpu";
+    private const string LegacyEditModeSuiteKey = "legacy-editmode";
     private const string ExportProfilerCommandName = "export-profiler";
     private const string ExportProfilerCommandPrefix = ExportProfilerCommandName + ":";
+    private const string CaptureProfilerCommandName = "capture-sceneview-profiler";
+    private const string CaptureProfilerCommandPrefix = CaptureProfilerCommandName + ":";
+    private const string CaptureSceneViewCommandName = "capture-sceneview";
+    private const string CaptureSceneViewCommandPrefix = CaptureSceneViewCommandName + ":";
+    private const string CompareSceneViewCommandName = "compare-sceneview";
+    private const string CompareSceneViewCommandPrefix = CompareSceneViewCommandName + ":";
     private const string BuildPerformanceCommandName = "build-performance";
     private const string BuildPerformanceCommandPrefix = BuildPerformanceCommandName + ":";
+    private const string ValidateSaturnBenchmarkCommandName = "validate-saturn-benchmark";
+    private const string ValidateSaturnBenchmarkCommandPrefix =
+        ValidateSaturnBenchmarkCommandName + ":";
+    private const int SaturnBenchmarkComparisonManifestSchemaVersion = 1;
+    private const string SaturnBenchmarkComparisonValidatorName =
+        "Omni.Diagnostics.OmniBenchmarkComparisonValidator.ValidateJson";
+    private const string AbortActiveTestRequestCommandName = "abort-active-test-request";
+    private const string AbortActiveTestRequestCommandPrefix =
+        AbortActiveTestRequestCommandName + ":";
     private static double s_NextPoll;
     private static string s_ActiveTestRequestId;
+    private static string s_ActiveTestSuiteKey;
     private static TestRunnerApi s_TestRunnerApi;
     private static EditModeTestCallbacks s_TestCallbacks;
 
@@ -63,7 +88,9 @@ public static class OmniOpenEditorAutomation
         }
 
         s_ActiveTestRequestId = null;
+        s_ActiveTestSuiteKey = null;
         SessionState.SetString(ActiveTestRequestIdSessionStateKey, string.Empty);
+        SessionState.SetString(ActiveTestSuiteKeySessionStateKey, string.Empty);
     }
 
     private static void Poll()
@@ -75,7 +102,7 @@ public static class OmniOpenEditorAutomation
 
         s_NextPoll = EditorApplication.timeSinceStartup + 0.25;
         TryCompleteEditModeTestsFromResultFile();
-        if (!File.Exists(RequestPath) || EditorApplication.isCompiling)
+        if (!File.Exists(RequestPath))
         {
             return;
         }
@@ -93,11 +120,19 @@ public static class OmniOpenEditorAutomation
         string[] parts = request.Split(new[] { '|' }, 2);
         string id = parts.Length > 0 ? parts[0] : "unknown";
         string command = parts.Length > 1 ? parts[1] : string.Empty;
+        bool isAbortActiveTestRequestCommand =
+            IsAbortActiveTestRequestCommand(command);
+        if (EditorApplication.isCompiling && !isAbortActiveTestRequestCommand)
+        {
+            return;
+        }
+
 
         // 更新処理中は資産変更を伴う要求を受理しない一方、状態照会だけは残します。
         // これにより Test Runner や AssetDatabase が長時間更新中になった場合でも、
         // 外部自動化側が原因を切り分けられます。
-        if (EditorApplication.isUpdating && command != "editor-state")
+        if (EditorApplication.isUpdating && command != "editor-state" &&
+            !isAbortActiveTestRequestCommand)
         {
             return;
         }
@@ -112,10 +147,35 @@ public static class OmniOpenEditorAutomation
         }
         try
         {
+            if (isAbortActiveTestRequestCommand)
+            {
+                string abortResult = AbortActiveTestRequest(command, out bool aborted);
+                WriteResponse(id, aborted, abortResult);
+                return;
+            }
+
             if (command == ExportProfilerCommandName ||
                 command.StartsWith(ExportProfilerCommandPrefix, StringComparison.Ordinal))
             {
                 WriteResponse(id, true, ExportProfilerCapture(command));
+                return;
+            }
+            if (command == CaptureProfilerCommandName ||
+                command.StartsWith(CaptureProfilerCommandPrefix, StringComparison.Ordinal))
+            {
+                BeginProfilerCapture(id, command);
+                return;
+            }
+            if (command == CaptureSceneViewCommandName ||
+                command.StartsWith(CaptureSceneViewCommandPrefix, StringComparison.Ordinal))
+            {
+                BeginSceneViewCapture(id, command);
+                return;
+            }
+            if (command == CompareSceneViewCommandName ||
+                command.StartsWith(CompareSceneViewCommandPrefix, StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, CompareSceneView(command));
                 return;
             }
             if (command == BuildPerformanceCommandName ||
@@ -125,15 +185,52 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+
+            if (command == ValidateSaturnBenchmarkCommandName ||
+                command.StartsWith(
+                    ValidateSaturnBenchmarkCommandPrefix,
+                    StringComparison.Ordinal))
+            {
+                string comparisonResultJson = ValidateSaturnBenchmarkComparison(command, out bool succeeded);
+                WriteResponse(id, succeeded, comparisonResultJson);
+                return;
+            }
             if (command == "run-editmode-tests")
             {
-                StartEditModeTests(id, new[] { "Omni.Manager.Tests" });
+                StartEditModeTests(id, ManagerEditModeSuiteKey, new[] { "Omni.Manager.Tests" });
                 return;
             }
 
             if (command == "run-galaxy-tests")
             {
-                StartEditModeTests(id, new[] { "Omni.Galaxy.Tests" });
+                StartEditModeTests(id, GalaxyEditModeSuiteKey, new[] { "Omni.Galaxy.Tests" });
+                return;
+            }
+
+            if (command == "run-saturn-editmode-tests")
+            {
+                StartEditModeTests(id, SaturnEditModeSuiteKey, new[]
+                {
+                    "Omni.Saturn.Tests",
+                    "Omni.Saturn.Editor.Tests",
+                    "Omni.Saturn.Presentation.Tests",
+                    "Omni.BatchRendering.Runtime.Tests",
+                    "Omni.Celestial.Core.Tests",
+                });
+                return;
+            }
+
+            if (command == "run-saturn-playmode-tests")
+            {
+                StartTests(id, SaturnPlayModeSuiteKey, new[] { "Omni.Saturn.PlayMode.Tests" },
+                    TestMode.PlayMode);
+                return;
+            }
+
+            if (command == "run-saturn-gpu-tests")
+            {
+                StartTests(id, SaturnGpuSuiteKey, new[] { "Omni.Saturn.Gpu.Tests" },
+                    TestMode.PlayMode);
                 return;
             }
 
@@ -162,6 +259,10 @@ public static class OmniOpenEditorAutomation
                 "generate-radial-shaders" => GenerateRadialShaders(),
                 "check-generated-shader-errors" => CheckGeneratedShaderErrors(),
                 "build-galaxy-scene" => BuildGalaxyScene(),
+                "build-saturn-scene" => BuildSaturnScene(),
+                "verify-saturn" => VerifySaturnScene(),
+                "validate-saturn-release" => ValidateSaturnRelease(),
+                "saturn-diagnose" => DiagnoseSaturn(),
                 "rebuild-galaxy-spheres" => RebuildGalaxySpheres(),
                 "rebuild-galaxy-shows" => RebuildGalaxyShows(),
                 "rebake-logical-radial" => RadialBaker.RebakeLogicalRadialData(),
@@ -178,6 +279,239 @@ public static class OmniOpenEditorAutomation
             Debug.LogException(exception);
             WriteResponse(id, false, exception.ToString());
         }
+    }
+
+    /// <summary>
+    /// Saturn Large Residentの比較入力manifestを読み取り、既存のschema v4 validatorだけで
+    /// FrustumOnlyとOmniの実測JSONを判定します。
+    /// </summary>
+    /// <param name="command">
+    /// <c>validate-saturn-benchmark:</c> に続く絶対manifestパスです。空または相対パスは拒否します。
+    /// </param>
+    /// <param name="succeeded">既存C# validatorが合格した場合だけtrueです。</param>
+    /// <returns>PowerShellなど外部利用者向けの比較結果JSONです。</returns>
+    private static string ValidateSaturnBenchmarkComparison(
+        string command, out bool succeeded)
+    {
+        string manifestPath = GetSaturnBenchmarkComparisonManifestPath(command);
+        SaturnBenchmarkComparisonManifest manifest =
+            ReadSaturnBenchmarkComparisonManifest(manifestPath);
+        string frustumOnlyJson = File.ReadAllText(
+            ResolveAbsoluteExistingJsonFile(
+                manifest.frustumOnlyJsonPath,
+                "FrustumOnly benchmark JSON"),
+            Encoding.UTF8);
+        string omniJson = File.ReadAllText(
+            ResolveAbsoluteExistingJsonFile(
+                manifest.omniJsonPath,
+                "Omni benchmark JSON"),
+            Encoding.UTF8);
+        OmniBenchmarkComparisonResult comparison =
+            OmniBenchmarkComparisonValidator.ValidateJson(frustumOnlyJson, omniJson);
+        succeeded = comparison.Passed;
+        return JsonUtility.ToJson(
+            new SaturnBenchmarkComparisonBridgeResponse(comparison));
+    }
+
+    /// <summary>
+    /// IPCコマンドから比較入力manifestの絶対パスを切り出します。
+    /// </summary>
+    /// <param name="command">完全なIPCコマンド文字列です。</param>
+    /// <returns>存在確認済みの絶対manifestパスです。</returns>
+    private static string GetSaturnBenchmarkComparisonManifestPath(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command) ||
+            !command.StartsWith(
+                ValidateSaturnBenchmarkCommandPrefix,
+                StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "validate-saturn-benchmark requires an absolute comparison input manifest path.",
+                nameof(command));
+        }
+
+        string manifestPath = command.Substring(
+            ValidateSaturnBenchmarkCommandPrefix.Length).Trim();
+        return ResolveAbsoluteExistingJsonFile(
+            manifestPath,
+            "Saturn benchmark comparison input manifest");
+    }
+
+    /// <summary>
+    /// 比較入力manifestの契約を検証します。ここで期待外のvalidator名やschemaを拒否し、
+    /// PowerShell側が別の判定器を注入して比較を迂回できないようにします。
+    /// </summary>
+    /// <param name="manifestPath">存在確認済みの絶対manifestパスです。</param>
+    /// <returns>比較する2本のJSONパスを持つ検証済みmanifestです。</returns>
+    private static SaturnBenchmarkComparisonManifest ReadSaturnBenchmarkComparisonManifest(
+        string manifestPath)
+    {
+        SaturnBenchmarkComparisonManifest manifest;
+        try
+        {
+            string manifestJson = File.ReadAllText(manifestPath, Encoding.UTF8);
+            if (string.IsNullOrWhiteSpace(manifestJson))
+            {
+                throw new ArgumentException(
+                    "Saturn benchmark comparison input manifest is empty.",
+                    nameof(manifestPath));
+            }
+
+            manifest = JsonUtility.FromJson<SaturnBenchmarkComparisonManifest>(manifestJson);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new ArgumentException(
+                "Saturn benchmark comparison input manifest is invalid.",
+                nameof(manifestPath),
+                exception);
+        }
+
+        if (manifest == null ||
+            manifest.schemaVersion != SaturnBenchmarkComparisonManifestSchemaVersion ||
+            !string.Equals(
+                manifest.validator,
+                SaturnBenchmarkComparisonValidatorName,
+                StringComparison.Ordinal) ||
+            string.IsNullOrWhiteSpace(manifest.frustumOnlyJsonPath) ||
+            string.IsNullOrWhiteSpace(manifest.omniJsonPath))
+        {
+            throw new ArgumentException(
+                "Saturn benchmark comparison input manifest is invalid.",
+                nameof(manifestPath));
+        }
+
+        return manifest;
+    }
+
+    /// <summary>
+    /// 外部入力のパスを絶対JSONファイルだけに限定して解決します。
+    /// </summary>
+    /// <param name="candidatePath">manifestまたはbenchmark JSONとして渡されたパスです。</param>
+    /// <param name="description">失敗時に返す入力種別です。</param>
+    /// <returns>存在確認済みで正規化された絶対JSONパスです。</returns>
+    private static string ResolveAbsoluteExistingJsonFile(
+        string candidatePath, string description)
+    {
+        if (string.IsNullOrWhiteSpace(candidatePath) ||
+            !Path.IsPathRooted(candidatePath))
+        {
+            throw new ArgumentException(
+                $"{description} must be an absolute .json path.",
+                nameof(candidatePath));
+        }
+
+        string fullPath = Path.GetFullPath(candidatePath);
+        if (!string.Equals(
+                Path.GetExtension(fullPath),
+                ".json",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException(
+                $"{description} must be a .json file.",
+                nameof(candidatePath));
+        }
+
+        if (!File.Exists(fullPath))
+        {
+            throw new FileNotFoundException(
+                $"{description} was not found.",
+                fullPath);
+        }
+
+        return fullPath;
+    }
+
+    /// <summary>
+    /// 比較入力manifestの最小公開契約です。
+    /// </summary>
+    [Serializable]
+    private sealed class SaturnBenchmarkComparisonManifest
+    {
+        public int schemaVersion;
+        public string validator;
+        public string frustumOnlyJsonPath;
+        public string omniJsonPath;
+    }
+
+    /// <summary>
+    /// IPC応答として返す、C#比較validatorの不変結果をJSON化したDTOです。
+    /// 非有限の計測値はJSON互換のため0と存在フラグへ正規化します。
+    /// </summary>
+    [Serializable]
+    private sealed class SaturnBenchmarkComparisonBridgeResponse
+    {
+        public bool passed;
+        public string[] failureReasons;
+        public long frustumCandidateCount;
+        public long omniCandidateCount;
+        public long frustumWorkingSetWriteCount;
+        public long omniWorkingSetWriteCount;
+        public bool hasFrustumRingCullingP95Ms;
+        public double frustumRingCullingP95Ms;
+        public bool hasOmniRingCullingP95Ms;
+        public double omniRingCullingP95Ms;
+        public bool hasCandidateReductionRatio;
+        public double candidateReductionRatio;
+        public bool hasWorkingSetWriteReductionRatio;
+        public double workingSetWriteReductionRatio;
+        public bool hasRingCullingP95ImprovementRatio;
+        public double ringCullingP95ImprovementRatio;
+        public string frustumWorkingSetCounterName;
+        public string omniWorkingSetCounterName;
+
+        /// <summary>
+        /// 純粋validatorの結果を、PowerShellがそのまま解析できるJSONフィールドへ写します。
+        /// </summary>
+        /// <param name="comparison">schema v4 JSONを検証した結果です。</param>
+        public SaturnBenchmarkComparisonBridgeResponse(
+            OmniBenchmarkComparisonResult comparison)
+        {
+            if (comparison == null)
+            {
+                throw new ArgumentNullException(nameof(comparison));
+            }
+
+            passed = comparison.Passed;
+            failureReasons = comparison.FailureReasons ?? new string[0];
+            frustumCandidateCount = comparison.FrustumCandidateCount;
+            omniCandidateCount = comparison.OmniCandidateCount;
+            frustumWorkingSetWriteCount = comparison.FrustumWorkingSetWriteCount;
+            omniWorkingSetWriteCount = comparison.OmniWorkingSetWriteCount;
+            hasFrustumRingCullingP95Ms =
+                IsFinite(comparison.FrustumRingCullingP95Ms);
+            frustumRingCullingP95Ms = hasFrustumRingCullingP95Ms
+                ? comparison.FrustumRingCullingP95Ms
+                : 0d;
+            hasOmniRingCullingP95Ms = IsFinite(comparison.OmniRingCullingP95Ms);
+            omniRingCullingP95Ms = hasOmniRingCullingP95Ms
+                ? comparison.OmniRingCullingP95Ms
+                : 0d;
+            hasCandidateReductionRatio =
+                IsFinite(comparison.CandidateReductionRatio);
+            candidateReductionRatio = hasCandidateReductionRatio
+                ? comparison.CandidateReductionRatio
+                : 0d;
+            hasWorkingSetWriteReductionRatio =
+                IsFinite(comparison.WorkingSetWriteReductionRatio);
+            workingSetWriteReductionRatio = hasWorkingSetWriteReductionRatio
+                ? comparison.WorkingSetWriteReductionRatio
+                : 0d;
+            hasRingCullingP95ImprovementRatio =
+                IsFinite(comparison.RingCullingP95ImprovementRatio);
+            ringCullingP95ImprovementRatio = hasRingCullingP95ImprovementRatio
+                ? comparison.RingCullingP95ImprovementRatio
+                : 0d;
+            frustumWorkingSetCounterName =
+                comparison.FrustumWorkingSetCounterName ?? string.Empty;
+            omniWorkingSetCounterName =
+                comparison.OmniWorkingSetCounterName ?? string.Empty;
+        }
+    }
+
+    private static bool IsFinite(double value)
+    {
+        return !double.IsNaN(value) && !double.IsInfinity(value);
     }
 
     private static string Refresh()
@@ -255,6 +589,111 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
+    /// 起動中EditorでProfiler履歴を120 frame warmup＋600 frame採取し、.dataへ保存します。
+    /// 保存完了後にIPC応答を書き込むため、要求受付は非同期です。
+    /// </summary>
+    private static void BeginProfilerCapture(string requestId, string command)
+    {
+        string outputPath = GetProfilerCaptureOutputPath(command);
+        OmniProfilerCaptureSession.BeginDefault(
+            outputPath,
+            (succeeded, message) => WriteResponse(requestId, succeeded, message));
+    }
+
+    private static string GetProfilerCaptureOutputPath(string command)
+    {
+        if (!command.StartsWith(CaptureProfilerCommandPrefix, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "capture-sceneview-profilerには capture-sceneview-profiler:<.dataの絶対パス> を指定してください。",
+                nameof(command));
+        }
+
+        string outputPath = command.Substring(CaptureProfilerCommandPrefix.Length).Trim();
+        if (string.IsNullOrWhiteSpace(outputPath))
+        {
+            throw new ArgumentException(
+                "Profiler capture出力先の.data絶対パスを指定してください。",
+                nameof(command));
+        }
+
+        string fullPath = Path.GetFullPath(outputPath);
+        if (!Path.IsPathFullyQualified(fullPath) ||
+            !string.Equals(Path.GetExtension(fullPath), ".data", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException(
+                "Profiler capture出力先には.dataの絶対パスを指定してください。",
+                nameof(command));
+        }
+
+        return fullPath;
+    }
+    private static void BeginSceneViewCapture(string requestId, string command)
+    {
+        string outputPath = GetSceneViewCaptureOutputPath(command);
+        OmniSceneViewCapture.Begin(
+            outputPath,
+            (succeeded, message) => WriteResponse(requestId, succeeded, message));
+    }
+
+    private static string CompareSceneView(string command)
+    {
+        if (!command.StartsWith(CompareSceneViewCommandPrefix, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "compare-sceneviewには compare-sceneview:<expected.png>|<actual.png> を指定してください。",
+                nameof(command));
+        }
+
+        string[] paths = command.Substring(CompareSceneViewCommandPrefix.Length).Split('|');
+        if (paths.Length != 2)
+        {
+            throw new ArgumentException(
+                "compare-sceneviewにはexpectedとactualの2つのPNG絶対パスが必要です。",
+                nameof(command));
+        }
+
+        string expected = paths[0].Trim();
+        string actual = paths[1].Trim();
+        if (!IsAbsolutePngPath(expected) || !IsAbsolutePngPath(actual))
+        {
+            throw new ArgumentException(
+                "compare-sceneviewのPNGパスは絶対パスで指定してください。",
+                nameof(command));
+        }
+
+        return OmniSceneViewCapture.Compare(expected, actual);
+    }
+
+    private static bool IsAbsolutePngPath(string path)
+    {
+        return !string.IsNullOrWhiteSpace(path) &&
+            Path.IsPathFullyQualified(path) &&
+            string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase);
+    }
+    private static string GetSceneViewCaptureOutputPath(string command)
+    {
+        if (!command.StartsWith(CaptureSceneViewCommandPrefix, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "capture-sceneviewには capture-sceneview:<.pngの絶対パス> を指定してください。",
+                nameof(command));
+        }
+
+        string outputPath = command.Substring(CaptureSceneViewCommandPrefix.Length).Trim();
+        string fullPath = Path.GetFullPath(outputPath);
+        if (!Path.IsPathFullyQualified(fullPath) ||
+            !string.Equals(Path.GetExtension(fullPath), ".png", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException(
+                "Scene View PNG出力先には.pngの絶対パスを指定してください。",
+                nameof(command));
+        }
+
+        return fullPath;
+    }
+
+    /// <summary>
     /// コロンを先頭の命令区切りとして一度だけ消費します。WindowsのG:などのドライブ区切りは
     /// 文字列分割しないため、絶対パスをそのままProfiler exporterへ渡せます。
     /// </summary>
@@ -303,10 +742,10 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// Build Settingsを変更せず、許可済みのGalaxyまたはScaleだけで性能計測Playerを生成します。
+    /// Build Settingsを変更せず、許可済みのGalaxy、ScaleまたはSaturnだけで性能計測Playerを生成します。
     /// Builderが返すIL2CPP未導入などの例外は、IPC応答へそのまま返します。
     /// </summary>
-    /// <param name="command">build-performance:Galaxyまたはbuild-performance:Scale。</param>
+    /// <param name="command">build-performance:Galaxy、build-performance:Scaleまたはbuild-performance:Saturn。</param>
     /// <returns>生成済み実行ファイルの絶対パス。</returns>
     private static string BuildPerformancePlayer(string command)
     {
@@ -319,13 +758,13 @@ public static class OmniOpenEditorAutomation
     /// 性能計測Playerに許可するシーン名を厳密に解決し、不正入力をビルド開始前に拒否します。
     /// </summary>
     /// <param name="command">IPCから渡された完全な性能計測コマンド。</param>
-    /// <returns>Builderへ渡す正規化済みのGalaxyまたはScale。</returns>
+    /// <returns>Builderへ渡す正規化済みのGalaxy、ScaleまたはSaturn。</returns>
     private static string GetPerformanceBenchmarkSceneName(string command)
     {
         if (!command.StartsWith(BuildPerformanceCommandPrefix, StringComparison.Ordinal))
         {
             throw new ArgumentException(
-                "build-performanceにはGalaxyまたはScaleを指定してください。",
+                "build-performanceにはGalaxy、ScaleまたはSaturnを指定してください。",
                 nameof(command));
         }
 
@@ -340,8 +779,13 @@ public static class OmniOpenEditorAutomation
             return "Scale";
         }
 
+        if (string.Equals(sceneName, "Saturn", StringComparison.Ordinal))
+        {
+            return "Saturn";
+        }
+
         throw new ArgumentException(
-            "build-performanceにはGalaxyまたはScaleを指定してください。",
+            "build-performanceにはGalaxy、ScaleまたはSaturnを指定してください。",
             nameof(command));
     }
 
@@ -417,15 +861,57 @@ public static class OmniOpenEditorAutomation
             $"scene={UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene().path}";
     }
 
-    /// <summary>
-    /// Galaxyデモシーンを再生成します。メッシュ・マテリアル・ショー定義も併せて作り直します。
-    /// </summary>
     private static string BuildGalaxyScene()
     {
         string path = Omni.Galaxy.Editor.GalaxySceneBuilder.Build();
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         return $"Galaxy scene built: {path}";
+    }
+
+    /// <summary>
+    /// SaturnデモSceneを再生成します。既存Sceneを置換せず、Saturn Builderの保護条件を守ります。
+    /// </summary>
+    private static string BuildSaturnScene()
+    {
+        string path = Omni.Saturn.Editor.SaturnSceneBuilder.Build();
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        return $"Saturn scene built: {path}";
+    }
+
+    /// <summary>
+    /// 保存済みSaturn Sceneの構造だけを検証します。画像captureは行いません。
+    /// </summary>
+    private static string VerifySaturnScene()
+    {
+        Omni.Saturn.Editor.SaturnSceneValidator.ExecuteValidateSaturnScene();
+        return "Saturn structural verification passed (this command does not capture images).";
+    }
+
+    /// <summary>
+    /// Saturn配布用の必須音源・クレジットを含めて検証します。
+    /// </summary>
+    private static string ValidateSaturnRelease()
+    {
+        Omni.Saturn.Editor.SaturnSceneValidator.ExecuteValidateSaturnRelease();
+        return "Saturn release asset validation passed.";
+    }
+
+    /// <summary>
+    /// Saturn Sceneを再生成せず、Asset存在と構造/release検証結果だけを返します。
+    /// </summary>
+    private static string DiagnoseSaturn()
+    {
+        string scenePath = Omni.Saturn.Editor.SaturnSceneBuilder.ScenePath;
+        bool sceneExists = AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath) != null;
+        var structure = Omni.Saturn.Editor.SaturnSceneValidator.ValidateBuiltScene();
+        var release = Omni.Saturn.Editor.SaturnSceneValidator.ValidateReleaseAssets();
+        return $"Saturn diagnose (read-only): sceneAsset={(sceneExists ? "present" : "missing")}; " +
+            $"structure={(structure.IsValid ? "valid" : "invalid")}; " +
+            $"release={(release.IsValid ? "valid" : "invalid")}" + Environment.NewLine +
+            "Structure: " + structure.ToDisplayString() + Environment.NewLine +
+            "Release: " + release.ToDisplayString();
     }
 
     /// <summary>
@@ -484,23 +970,174 @@ public static class OmniOpenEditorAutomation
     /// </summary>
     /// <param name="requestId">応答を書き戻すためのリクエストID。</param>
     /// <param name="assemblyNames">実行対象のテストアセンブリ名。</param>
-    private static void StartEditModeTests(string requestId, string[] assemblyNames)
+    /// <summary>
+    /// 指定文字列がテスト要求の明示中断コマンドかを判定します。
+    /// </summary>
+    /// <param name="command">IPC要求から取得した完全なコマンド文字列です。</param>
+    /// <returns>中断コマンド名またはそのID引数を持つ場合にtrueです。</returns>
+    private static bool IsAbortActiveTestRequestCommand(string command)
     {
-        if (!string.IsNullOrEmpty(s_ActiveTestRequestId))
+        return string.Equals(
+                   command,
+                   AbortActiveTestRequestCommandName,
+                   StringComparison.Ordinal) ||
+            (!string.IsNullOrEmpty(command) &&
+                command.StartsWith(
+                    AbortActiveTestRequestCommandPrefix,
+                    StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// 停止済みのTest Runner要求だけを、要求ID完全一致で解放します。
+    /// </summary>
+    /// <param name="command">abort-active-test-request:&lt;requestId&gt; のIPCコマンドです。</param>
+    /// <param name="succeeded">安全に解放またはNOOPできた場合だけtrueです。</param>
+    /// <returns>PowerShell応答へ返す、対象IDを含む状態説明です。</returns>
+    private static string AbortActiveTestRequest(string command, out bool succeeded)
+    {
+        return AbortActiveTestRequestForEditorState(
+            command,
+            EditorApplication.isPlaying,
+            EditorApplication.isCompiling,
+            EditorApplication.isUpdating,
+            out succeeded);
+    }
+
+    /// <summary>
+    /// Editor状態を明示して中断契約を評価するテスト可能な実装です。
+    /// </summary>
+    /// <param name="command">abort-active-test-request:&lt;requestId&gt; のIPCコマンドです。</param>
+    /// <param name="isPlaying">PlayMode中ならtrueです。</param>
+    /// <param name="isCompiling">スクリプトcompile中ならtrueです。</param>
+    /// <param name="isUpdating">AssetDatabase更新中ならtrueです。</param>
+    /// <param name="succeeded">ID一致かつ停止済みの要求を解放した場合だけtrueです。</param>
+    /// <returns>PowerShell応答へ返す、対象IDを含む状態説明です。</returns>
+    private static string AbortActiveTestRequestForEditorState(
+        string command,
+        bool isPlaying,
+        bool isCompiling,
+        bool isUpdating,
+        out bool succeeded)
+    {
+        string requestedRequestId = GetAbortActiveTestRequestId(command);
+        if (isPlaying || isCompiling || isUpdating)
         {
-            throw new InvalidOperationException(
-                $"EditMode tests are already running for {s_ActiveTestRequestId}.");
+            succeeded = false;
+            string state = isPlaying
+                ? "PlayMode is active"
+                : (isCompiling ? "script compilation is active" : "asset update is active");
+            return $"Test request {requestedRequestId} was not aborted because {state}.";
         }
 
+        string activeRequestId = GetActiveTestRequestId();
+        if (string.IsNullOrEmpty(activeRequestId))
+        {
+            succeeded = true;
+            return $"No active test request exists; abort for {requestedRequestId} was a no-op.";
+        }
+
+        if (!string.Equals(
+                activeRequestId,
+                requestedRequestId,
+                StringComparison.Ordinal))
+        {
+            succeeded = false;
+            return $"Test request {requestedRequestId} was not aborted because active request " +
+                $"{activeRequestId} does not match.";
+        }
+
+        ReleaseTestRunner();
+        succeeded = true;
+        return $"Aborted active test request {requestedRequestId}.";
+    }
+
+    /// <summary>
+    /// 中断コマンドから、空白やプロトコル区切りを含まない完全な要求IDを取得します。
+    /// </summary>
+    /// <param name="command">完全なIPCコマンド文字列です。</param>
+    /// <returns>検証済みの要求IDです。</returns>
+    private static string GetAbortActiveTestRequestId(string command)
+    {
+        if (string.IsNullOrEmpty(command) ||
+            !command.StartsWith(
+                AbortActiveTestRequestCommandPrefix,
+                StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "abort-active-test-request requires an exact request ID.",
+                nameof(command));
+        }
+
+        string requestId = command.Substring(
+            AbortActiveTestRequestCommandPrefix.Length);
+        if (!IsValidAbortActiveTestRequestId(requestId))
+        {
+            throw new ArgumentException(
+                "abort-active-test-request requires an exact request ID.",
+                nameof(command));
+        }
+
+        return requestId;
+    }
+
+    /// <summary>
+    /// ファイルIPCの区切りを壊さない、短い要求IDだけを許可します。
+    /// </summary>
+    /// <param name="requestId">abort要求に含まれるIDです。</param>
+    /// <returns>英数字、ハイフン、アンダースコア、ドットだけで構成される場合にtrueです。</returns>
+    private static bool IsValidAbortActiveTestRequestId(string requestId)
+    {
+        if (string.IsNullOrEmpty(requestId) || requestId.Length > 128)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < requestId.Length; index++)
+        {
+            char character = requestId[index];
+            if (!char.IsLetterOrDigit(character) && character != '-' &&
+                character != '_' && character != '.')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static void StartEditModeTests(
+        string requestId, string suiteKey, string[] assemblyNames)
+    {
+        StartTests(requestId, suiteKey, assemblyNames, TestMode.EditMode);
+    }
+
+    /// <summary>
+    /// 指定したテスト種別を実行します。要求ID・suite・XMLは一つの実行にだけ紐付けます。
+    /// </summary>
+    private static void StartTests(
+        string requestId, string suiteKey, string[] assemblyNames, TestMode testMode)
+    {
+        if (HasPendingTestRequest())
+        {
+            // 遅延した別requestは実行中suiteを置換・再開しない。
+            WriteResponse(
+                requestId,
+                false,
+                $"{GetTestSuiteDisplayName(suiteKey)} was not started because test request " +
+                $"{GetActiveTestRequestId()} is already active.");
+            return;
+        }
+
+        string normalizedSuiteKey = NormalizeTestSuiteKey(suiteKey);
         DisposeTestCallbacks();
-        DeletePreviousTestResults();
-        SetActiveTestRequestId(requestId);
+        DeletePreviousTestResults(normalizedSuiteKey);
+        SetActiveTestRequest(requestId, normalizedSuiteKey);
         EnsureTestCallbacksRegistered();
         try
         {
             s_TestRunnerApi.Execute(new ExecutionSettings(new Filter
             {
-                testMode = TestMode.EditMode,
+                testMode = testMode,
                 assemblyNames = assemblyNames,
             }));
         }
@@ -514,14 +1151,16 @@ public static class OmniOpenEditorAutomation
     private static bool CompleteEditModeTests(
         ITestResultAdaptor result, string failureDetails)
     {
+        string suiteKey = GetActiveTestSuiteKey();
         if (!TryTakeActiveTestRequestId(out string requestId))
         {
             return false;
         }
 
-        bool succeeded = result.FailCount == 0;
+        bool succeeded = IsTestRunSuccessful(
+            suiteKey, result.FailCount, result.SkipCount, result.InconclusiveCount);
         string body =
-            $"EditMode tests: passed={result.PassCount}, failed={result.FailCount}, " +
+            $"{GetTestSuiteDisplayName(suiteKey)}: passed={result.PassCount}, failed={result.FailCount}, " +
             $"skipped={result.SkipCount}, inconclusive={result.InconclusiveCount}, " +
             $"duration={result.Duration:F3}s";
         if (!string.IsNullOrWhiteSpace(failureDetails))
@@ -585,11 +1224,79 @@ public static class OmniOpenEditorAutomation
         s_TestRunnerApi.RegisterCallbacks(s_TestCallbacks);
     }
 
-    private static void DeletePreviousTestResults()
+    private static string GetSuiteTestResultsPath(string suiteKey)
     {
-        if (File.Exists(TestResultsPath))
+        return NormalizeTestSuiteKey(suiteKey) switch
         {
-            File.Delete(TestResultsPath);
+            ManagerEditModeSuiteKey => Path.Combine(
+                DirectoryPath, "TestResults.Manager.EditMode.xml"),
+            GalaxyEditModeSuiteKey => Path.Combine(
+                DirectoryPath, "TestResults.Galaxy.EditMode.xml"),
+            SaturnEditModeSuiteKey => Path.Combine(
+                DirectoryPath, "TestResults.Saturn.EditMode.xml"),
+            SaturnPlayModeSuiteKey => Path.Combine(
+                DirectoryPath, "TestResults.Saturn.PlayMode.xml"),
+            SaturnGpuSuiteKey => Path.Combine(
+                DirectoryPath, "TestResults.Saturn.Gpu.xml"),
+            _ => TestResultsPath,
+        };
+    }
+
+    private static string NormalizeTestSuiteKey(string suiteKey)
+    {
+        if (string.Equals(suiteKey, ManagerEditModeSuiteKey, StringComparison.Ordinal))
+        {
+            return ManagerEditModeSuiteKey;
+        }
+
+        if (string.Equals(suiteKey, GalaxyEditModeSuiteKey, StringComparison.Ordinal))
+        {
+            return GalaxyEditModeSuiteKey;
+        }
+
+        if (string.Equals(suiteKey, SaturnEditModeSuiteKey, StringComparison.Ordinal))
+        {
+            return SaturnEditModeSuiteKey;
+        }
+
+        if (string.Equals(suiteKey, SaturnPlayModeSuiteKey, StringComparison.Ordinal))
+        {
+            return SaturnPlayModeSuiteKey;
+        }
+
+        if (string.Equals(suiteKey, SaturnGpuSuiteKey, StringComparison.Ordinal))
+        {
+            return SaturnGpuSuiteKey;
+        }
+
+        return LegacyEditModeSuiteKey;
+    }
+
+    private static void DeletePreviousTestResults(string suiteKey)
+    {
+        string suiteResultPath = GetSuiteTestResultsPath(suiteKey);
+        DeleteTestResultsFile(suiteResultPath);
+        if (!string.Equals(suiteResultPath, TestResultsPath, StringComparison.Ordinal))
+        {
+            DeleteTestResultsFile(TestResultsPath);
+        }
+    }
+
+    private static void DeleteTestResultsFile(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static void SaveTestResults(ITestResultAdaptor result)
+    {
+        string suiteResultPath = GetSuiteTestResultsPath(GetActiveTestSuiteKey());
+        TestRunnerApi.SaveResultToFile(result, suiteResultPath);
+        if (!string.Equals(suiteResultPath, TestResultsPath, StringComparison.Ordinal))
+        {
+            TestRunnerApi.SaveResultToFile(result, TestResultsPath);
         }
     }
 
@@ -615,8 +1322,19 @@ public static class OmniOpenEditorAutomation
     {
         succeeded = false;
         body = string.Empty;
-        return TryReadTestResultResponse(TestResultsPath, out succeeded, out body) ||
-            TryReadTestResultResponse(ProjectTestResultsPath, out succeeded, out body);
+        string suiteResultPath = GetSuiteTestResultsPath(GetActiveTestSuiteKey());
+        if (TryReadTestResultResponse(suiteResultPath, out succeeded, out body))
+        {
+            return true;
+        }
+
+        if (!string.Equals(suiteResultPath, TestResultsPath, StringComparison.Ordinal) &&
+            TryReadTestResultResponse(TestResultsPath, out succeeded, out body))
+        {
+            return true;
+        }
+
+        return TryReadTestResultResponse(ProjectTestResultsPath, out succeeded, out body);
     }
 
     private static bool TryReadTestResultResponse(
@@ -681,9 +1399,10 @@ public static class OmniOpenEditorAutomation
                 return false;
             }
 
-            succeeded = failed == 0;
+            string suiteKey = GetActiveTestSuiteKey();
+            succeeded = IsTestRunSuccessful(suiteKey, failed, skipped, inconclusive);
             body =
-                $"EditMode tests: passed={passed}, failed={failed}, " +
+                $"{GetTestSuiteDisplayName(suiteKey)}: passed={passed}, failed={failed}, " +
                 $"skipped={skipped}, inconclusive={inconclusive}, " +
                 $"duration={duration.ToString("F3", CultureInfo.InvariantCulture)}s" +
                 Environment.NewLine +
@@ -702,6 +1421,42 @@ public static class OmniOpenEditorAutomation
         return int.TryParse(element.GetAttribute(attributeName), NumberStyles.Integer,
             CultureInfo.InvariantCulture, out value);
     }
+
+    private static bool IsTestRunSuccessful(
+        string suiteKey, int failed, int skipped, int inconclusive)
+    {
+        if (failed != 0)
+        {
+            return false;
+        }
+
+        string normalizedSuiteKey = NormalizeTestSuiteKey(suiteKey);
+        bool requiresCompleteResult =
+            string.Equals(normalizedSuiteKey, SaturnPlayModeSuiteKey,
+                StringComparison.Ordinal) ||
+            string.Equals(normalizedSuiteKey, SaturnGpuSuiteKey,
+                StringComparison.Ordinal);
+        return !requiresCompleteResult || (skipped == 0 && inconclusive == 0);
+    }
+
+    private static string GetTestSuiteDisplayName(string suiteKey)
+    {
+        string normalizedSuiteKey = NormalizeTestSuiteKey(suiteKey);
+        if (string.Equals(normalizedSuiteKey, SaturnPlayModeSuiteKey,
+            StringComparison.Ordinal))
+        {
+            return "Saturn PlayMode tests";
+        }
+
+        if (string.Equals(normalizedSuiteKey, SaturnGpuSuiteKey,
+            StringComparison.Ordinal))
+        {
+            return "Saturn GPU tests";
+        }
+
+        return "EditMode tests";
+    }
+
     /// <summary>
     /// 実行中のテスト要求IDを、domain reload をまたいで復元します。
     /// Unity Test Runner は実行中にアセンブリを再読み込みできるため、静的フィールドだけでは
@@ -723,6 +1478,17 @@ public static class OmniOpenEditorAutomation
         return s_ActiveTestRequestId;
     }
 
+    private static string GetActiveTestSuiteKey()
+    {
+        if (string.IsNullOrEmpty(s_ActiveTestSuiteKey))
+        {
+            s_ActiveTestSuiteKey = NormalizeTestSuiteKey(SessionState.GetString(
+                ActiveTestSuiteKeySessionStateKey, LegacyEditModeSuiteKey));
+        }
+
+        return s_ActiveTestSuiteKey;
+    }
+
     private static bool HasPendingTestRequest()
     {
         return !string.IsNullOrEmpty(s_ActiveTestRequestId) ||
@@ -736,8 +1502,15 @@ public static class OmniOpenEditorAutomation
     /// </summary>
     private static void SetActiveTestRequestId(string requestId)
     {
+        SetActiveTestRequest(requestId, LegacyEditModeSuiteKey);
+    }
+
+    private static void SetActiveTestRequest(string requestId, string suiteKey)
+    {
         s_ActiveTestRequestId = requestId ?? string.Empty;
+        s_ActiveTestSuiteKey = NormalizeTestSuiteKey(suiteKey);
         SessionState.SetString(ActiveTestRequestIdSessionStateKey, s_ActiveTestRequestId);
+        SessionState.SetString(ActiveTestSuiteKeySessionStateKey, s_ActiveTestSuiteKey);
         File.WriteAllText(
             PendingTestRequestPath,
             s_ActiveTestRequestId + "|" + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture),
@@ -750,7 +1523,9 @@ public static class OmniOpenEditorAutomation
     private static void ClearActiveTestRequestId()
     {
         s_ActiveTestRequestId = null;
+        s_ActiveTestSuiteKey = null;
         SessionState.SetString(ActiveTestRequestIdSessionStateKey, string.Empty);
+        SessionState.SetString(ActiveTestSuiteKeySessionStateKey, string.Empty);
         try
         {
             if (File.Exists(PendingTestRequestPath))
@@ -839,7 +1614,7 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
-            TestRunnerApi.SaveResultToFile(result, TestResultsPath);
+            SaveTestResults(result);
             string failures = m_Failures.ToString();
             EditorApplication.delayCall += () =>
             {

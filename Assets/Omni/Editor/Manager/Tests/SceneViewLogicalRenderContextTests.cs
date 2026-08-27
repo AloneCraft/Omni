@@ -19,6 +19,9 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
+            RadialGlobalRenderSystem.SceneViewDriverProvider = null;
+            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = null;
+
             if (m_Target != null)
             {
                 Object.DestroyImmediate(m_Target);
@@ -69,18 +72,19 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void LogicalSceneViewCulling_IsRestoredAfterCameraRendering()
+        public void LogicalSceneView_UsesUnityStandardCulling()
         {
             Camera camera = CreateTestCamera();
             Matrix4x4 standardCulling = camera.cullingMatrix;
             var context = new SceneViewLogicalRenderContext(
                 CreatePosition(5_000_000.0f,0.0f,0.0f),Vector3.zero,false);
 
-            InvokeLogicalSceneViewCulling(camera, context);
-            Assert.That(MatricesAreApproximatelyEqual(camera.cullingMatrix, standardCulling), Is.False);
+            RadialGlobalRenderSystem.SceneViewDriverProvider = _ => RadialWarpSource.None;
+            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = _ => context;
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
 
-            InvokeEndCameraRendering(camera);
             Assert.That(MatricesAreApproximatelyEqual(camera.cullingMatrix, standardCulling), Is.True);
+            Assert.That(camera.TryGetCullingParameters(false,out _),Is.True);
         }
 
         [Test]
@@ -136,15 +140,6 @@ namespace Omni.Editor.Manager.Tests
         {
             m_CameraObject = new GameObject("Logical Scene View Culling Test Camera");
             return m_CameraObject.AddComponent<Camera>();
-        }
-
-        private static void InvokeLogicalSceneViewCulling(
-            Camera camera, SceneViewLogicalRenderContext context)
-        {
-            MethodInfo method = typeof(RadialGlobalRenderSystem).GetMethod(
-                "UpdateLogicalSceneViewCulling", BindingFlags.Static | BindingFlags.NonPublic);
-            Assert.That(method, Is.Not.Null);
-            method.Invoke(null, new object[] { camera, context });
         }
 
         private static void InvokeEndCameraRendering(Camera camera)

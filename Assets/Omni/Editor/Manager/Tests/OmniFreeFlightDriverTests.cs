@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Omni.Core;
+using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Unity.Mathematics;
 using UnityEngine;
@@ -11,6 +12,35 @@ namespace Omni.Editor.Manager.Tests
     /// </summary>
     public sealed class OmniFreeFlightDriverTests
     {
+        [Test]
+        public void ShouldApplyLogicalTranslation_RequiresAvailableNonZeroInput()
+        {
+            Assert.That(OmniFreeFlightDriver.ShouldApplyLogicalTranslation(
+                OmniSceneNavigationInputBridge.SceneNavigationInputState.Unavailable), Is.False);
+            Assert.That(OmniFreeFlightDriver.ShouldApplyLogicalTranslation(
+                OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle), Is.False);
+            Assert.That(OmniFreeFlightDriver.ShouldApplyLogicalTranslation(
+                OmniSceneNavigationInputBridge.SceneNavigationInputState.Active), Is.True);
+        }
+        [Test]
+        public void ShouldReconcileVirtualViewport_SkipsIdleAndAllowsNativeObservation()
+        {
+            Assert.That(
+                SceneViewLogicalViewportController.ShouldReconcileVirtualViewport(
+                    useVirtualViewport: true, isNativeFlying: false, hasViewportChange: false),
+                Is.False,
+                "無入力・無差分のLayoutでは物理setterを呼ばず、Omni起因の再描画を発生させないこと。");
+            Assert.That(
+                SceneViewLogicalViewportController.ShouldReconcileVirtualViewport(
+                    useVirtualViewport: true, isNativeFlying: true, hasViewportChange: false),
+                Is.True,
+                "ネイティブ飛行中は差分がなくても基準記録を更新できること。");
+            Assert.That(
+                SceneViewLogicalViewportController.ShouldReconcileVirtualViewport(
+                    useVirtualViewport: false, isNativeFlying: true, hasViewportChange: true),
+                Is.False);
+        }
+
         [Test]
         public void ComputeFlightTranslation()
         {

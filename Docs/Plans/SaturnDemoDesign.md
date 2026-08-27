@@ -501,7 +501,7 @@ Omni は離散的なスケール階層を持たず、**連続的な対数圧縮 
 | 11 | **Audio** | **EXTEND** | `GalaxyAudioController` / `GalaxySoundCue` | 「未設定でも無音で破綻しない」構造を維持。通信音声用のチャンネルと処理を追加（22 章） |
 | 12 | **Recorder** | **REUSE（手動運用のまま）** | — | Recorder はコードから使われていない [C]。**自動化しない**（依頼にも要求なし）。撮影は `GalaxyStillCapture` パターンを踏襲した `SaturnStillCapture`（新規） |
 | 13 | **UI** | **REUSE** | uGUI + TextMeshPro、`LiberationSansSDF` | Overlay Canvas は対数ワープの影響を受けない（`GalaxyCaptionController.cs:6-11`） |
-| 14 | **Benchmark** | **EXTEND** | `OmniPerformanceBenchmarkRunner` / `OmniPerformancePlayerBuilder` / `OmniPerformanceMarkers` | シーン名に Saturn を追加、マーカーとカウンタを追加（20 章）。**新規ベンチ基盤は作らない** |
+| 14 | **Benchmark** | **EXTEND** | `OmniPerformanceBenchmarkRunner` / `OmniPerformancePlayerBuilder` / `OmniPerformanceMarkers` | シーン名に Saturn を追加、マーカーとカウンタを追加（19.7・31 章）。**新規ベンチ基盤は作らない** |
 | 15 | **Culling** | **REFACTOR ＋ 新規 Adapter** | `RadialCullingSystem`（数学を抽出）＋ BRG 用カリング（新規） | **本設計の中心**（19 章） |
 | 16 | **Asset 管理** | **REUSE** | `GalaxyAssetUtility` / `GalaxyTextureImportConfigurer` の作法 | 生成物は `Assets/Scenes/Saturn/` 配下に閉じる |
 
@@ -601,7 +601,7 @@ Omni は離散的なスケール階層を持たず、**連続的な対数圧縮 
 
 - **Resident**: リング全周の粒子を**最初から全て生成した状態**で、純粋にカリング判定の効果だけを比較する
 - **Streaming**: セルの生成・破棄・再利用を含む実運用性能を比較する
-- 両者を同じ表に混ぜず、**別のレポートとして出力する**（20 章）
+- 両者を同じ表に混ぜず、**別のレポートとして出力する**（31.2）
 
 ### 8.5 Burst 化 vs `LogicalScalar` の BigInteger 依存
 
@@ -2543,3 +2543,626 @@ Saturn 系カウンタを含む JSON が出る。可視一致検証が自動で�
 **完了条件**: 35 章の全項目。
 
 ---
+
+## 30. テスト
+
+### 30.1 テストの作法（既存に合わせる）[C]
+
+| 項目 | 既存の作法 |
+|---|---|
+| モード | **すべて EditMode**。PlayMode テストは 0 件、`[UnityTest]` も 0 件 |
+| フレームワーク | NUnit。`[Test]` 452 件 / `[TestFixture]` 55 件（`Omni.Manager.Tests`） |
+| クラス名 | **被テスト型と同名**（例: `public class GalaxyMath`）。呼び出しは完全修飾 |
+| 属性の書き方 | `[Test,Category("Unit")]public void MethodName(){` のように**同一行**（`GalaxyMathTests.cs:14`） |
+| ケース分け | **1 メソッド内をブロック `{}` で区切り、各ブロック先頭に日本語コメント** |
+| 後始末 | `[SetUp]`/`[TearDown]` より `try/finally` を好む（`GalaxyMathTests.cs:154,182-184`） |
+| asmdef | `includePlatforms: ["Editor"]`、`defineConstraints: ["UNITY_INCLUDE_TESTS"]`、`precompiledReferences: ["nunit.framework.dll"]`、`autoReferenced: false` |
+
+**依頼の指示との差** [D]: 依頼では「テストメソッドの順序はテスト対象の public メンバー順に合わせる」
+「`#if` でバージョン差分を分岐しない」とありますが、これは `AI_SYNTAX_RULES.md` の規約です。
+本リポジトリの既存テストもこれに沿っているため、そのまま従います。
+
+### 30.2 前回太陽系デモの回帰テスト
+
+**32 章で詳述します。** 概要のみ:
+
+| 検証 | 手段 |
+|---|---|
+| 既存 Scene が開く | `Galaxy.unity` / `ScaleProbe.unity` を開いて例外が出ない |
+| 既存 Sequence が再生できる | `SaturnDirector` とは無関係に `GalaxyDirector` が 75 秒動く |
+| Camera Path が変化していない | **Phase 0 の基準画像との差分**（`verify-galaxy:standard`） |
+| Logical 位置が変化していない | `Galaxy.unity` の `m_PositionX` 等が raw limb 単位で不変（git diff） |
+| Shader 表示が変化していない | 5 シーンでマゼンタ化ゼロ |
+| Scene View と Game View が破綻していない | `galaxy-diagnose` / `galaxy-scale-probe` |
+| Recorder 出力が維持される | 手動運用のため変更なし（自動化しない） |
+| 旧 Sequence Asset を読み込める | `GalaxyShow_{Short,Standard,Long}.asset` を**変更しない**ため自明 |
+| Migration 不要であること | `GalaxyShot` の構造を変更しないため（13.2） |
+
+### 30.3 LogicalTransform のテスト
+
+依頼が挙げた項目への対応です。
+
+| 項目 | 対応 |
+|---|---|
+| 高精度値の保存と再読み込み | **既存テストで担保済み** [C]。`GalaxyMathTests.cs:152-185` が `LogicalPoseScope` の raw limb 復元を最下位 1 bit まで検証 |
+| 極端な距離での補間 | `SaturnCameraPathTests` で 1e-2 m 〜 1e12 m のアンカー相対補間を検証 |
+| Segment 境界 | パスのセグメント境界で位置が連続（左右極限が一致） |
+| Clip Blend | **実装しない** [D]（13.1 の不足 #4）。ショットは隙間なく連続する前提を維持 |
+| Relative Anchor | `SaturnCameraPathTests` でアンカー相対の往復が誤差内 |
+| Seek | `Evaluate(t)` を任意順で呼んで同じ結果 |
+| Reverse | 時刻を降順に評価して、昇順と同じ値が得られる |
+| Loop | `SaturnShowDefinition` の範囲外時刻が最終ショットへ丸められる |
+| Editor Preview | `SaturnStillCapture` が保存済みシーンの raw limb を変えない |
+| Recorder | 同じ時刻列で 2 回撮って PNG が bit 一致 |
+| MonoBehaviour Target | `SaturnBodyRegistry` が全 `SaturnBodyId` を解決できる |
+| **Entity Target** | **該当なし** [D]。Entities を導入しないため |
+| 親子 Transform | 既存 `LogicalTransformCompositionTests` で担保 [C] |
+| float への損失変換がない | `SaturnShot` の距離が `LogicalScalarField` であることを型で保証 |
+
+### 30.4 共通コアのテスト
+
+| 検証 | 内容 |
+|---|---|
+| MonoBehaviour 版と BRG 版が同じ Logical Pose を返す | 同じ Seed・同じ時刻で、`SaturnRingDebugView` と `SaturnRingRenderer` の粒子位置が一致（許容誤差 float の 1 ULP） |
+| 同じ Seed で同じ粒子を生成 | 2 回生成して **bit 一致** |
+| 軌道計算が一致 | 既知の半径での周期が理論値と 1e-9 以内で一致 |
+| カリング判定が一致 | **`SaturnCullMathEquivalenceTests`**（19.2）。Logical 版と double 版が同じ判定を返す。境界ケース網羅 |
+| 任意時刻の直接評価が一意 | 同じ t で 2 回評価して全出力一致 |
+
+### 30.5 カリングのテスト
+
+| 検証 | 内容 |
+|---|---|
+| Frustum 境界 | 錐台の縁ちょうどに置いた粒子が fail-open（可視）側に倒れる |
+| Near / Far 境界 | 論理 near / far ちょうどの粒子の扱いが既存 `RadialCullingSystem` と一致 |
+| 画面サイズ境界 | しきい値ちょうどで表現が切り替わり、往復してもヒステリシスで振動しない |
+| 対数レンダリング時の境界 | 線形域と対数域の境界（`linearRadius`）をまたぐ粒子が正しく判定される |
+| 親セル除外 | セルが不可視なら、その中の粒子は判定されない（`Particles.Tested` が減る） |
+| 動く粒子 | 時刻を進めて可視粒子集合が変化する |
+| 動く Camera | カメラを動かして可視粒子集合が変化する |
+| **On/Off で可視結果が一致** | 19.5 のスクリーンショット差分 |
+| Scene View と Game View | 両方で描画され、カリングが破綻しない |
+| 複数 Camera | 2 台のカメラで交互に描画しても状態が壊れない [C]（`forceRenderingOff` の非対称扱いと同じ注意） |
+
+**[D]** 「ScaleLevel 切り替え」は該当概念がないため（5.3）、
+代わりに **`nearClip` を変えて View Scale M を切り替えたときにカリングが追随すること**を検証します。
+
+### 30.6 描画のテスト
+
+| 検証 | 内容 |
+|---|---|
+| Forward | 氷塊が正しく陰影付きで描かれる |
+| Depth | 深度が正しく書かれ、前後関係が保たれる |
+| ShadowCaster | 近景で影が落ちる（遠景は解析影、21.4） |
+| DOTS 大量描画 | プリセット Large で目標フレーム時間を満たす |
+| 太陽光 / 土星反射光 | Planetshine が土星の位相に応じて変化する |
+| 土星の影 / リングの影 | 解析影が正しい位置に出る |
+| Render Bounds | BRG のバッチ Bounds が可視判定と矛盾しない |
+| Popping | 遷移帯でフレーム間の可視数変化率がしきい値以内 |
+| Recorder | 同じ時刻で 2 回撮って一致 |
+
+### 30.7 負荷プリセット
+
+Phase 4 の実測で決めます（29 章 Phase 4）。**設計時点で固定個数を約束しません。**
+
+---
+
+## 31. Benchmark
+
+### 31.1 既存基盤の EXTEND [D]
+
+**新規のベンチマーク基盤は作りません**（二重実装の禁止）。
+
+| 既存 | 変更内容 |
+|---|---|
+| `OmniPerformanceMarkers.cs` | ProfilerMarker 5 本 + カウンタを追加（19.7） |
+| `OmniPerformanceBenchmarkRunner.cs` | **カウンタ系（`ProfilerMarkerDataUnit.Count`）の対応**、Saturn 用 Recorder 追加 |
+| `OmniPerformancePlayerBuilder.cs` | シーン対応表に Saturn を追加（`:15-16, 93-106`） |
+| `OmniProfilerCaptureExporter.cs` | 変更不要（マーカー名は動的に集計されるため） |
+| `ProfilerCaptureStatistics.cs` | 変更不要 |
+
+### 31.2 Resident と Streaming の分離 [D]
+
+**依頼の非交渉条件「Resident と Streaming の計測を混同しない」への対応です。**
+
+| ベンチマーク | 条件 | 測るもの |
+|---|---|---|
+| **Resident** | 全セルの粒子を**事前に生成済み**。生成・破棄を行わない | 純粋なカリング判定の効果 |
+| **Streaming** | セルの生成・破棄・再利用が動作する | 実運用性能 |
+
+**別のレポートとして出力します。**同じ表に混ぜません。
+JSON のトップレベルに `benchmarkKind: "resident" | "streaming"` を持たせます [D]。
+
+**「可視領域だけを最初から生成する」ことをしない担保** [D]:
+Resident では**リング全周のセルを生成**します。
+カメラの視界内は全体のごく一部なので、カリングの効果が正しく現れます。
+生成した総粒子数を JSON に記録し、**可視数との比を必ず出力**します。
+
+### 31.3 計測項目 [D]
+
+依頼が挙げた項目それぞれの取得方法です。
+
+| 項目 | 取得方法 |
+|---|---|
+| 総 Logical Object 数 | `SaturnBodyRegistry.Count`（天体のみ。数個） |
+| **総 Entity 数** | **該当なし**（Entities 非導入） |
+| 総粒子数 | `Omni.Saturn.Particles.Total` |
+| Broad Phase 候補数 | `Omni.Saturn.Cells.Tested` |
+| 個別判定数 | `Omni.Saturn.Particles.Tested` |
+| 可視数 | `Omni.Saturn.Particles.Visible` |
+| 描画提出数 | `Omni.Saturn.DrawCommands` |
+| 理由別除外数 | `Omni.Saturn.Rejected.{Frustum,Near,Far,ScreenSize}` |
+| Logical→Render 変換数 | `Omni.Saturn.Ring.InstanceWrite` の呼び出し回数（= 可視数） |
+| Main Thread 時間 | 既存 `cpuMainThreadFrameTimeMs` [C] |
+| Job Worker 時間 | カリング Job の `ProfilerMarker` |
+| Render Thread 時間 | 既存 `cpuRenderThreadFrameTimeMs` [C] |
+| GPU 時間 | 既存 `gpuFrameTimeMs` [C] |
+| Draw Call / Batch 数 | `UnityStats`（Editor）または BRG のドローコマンド数 |
+| Triangle 数 | 可視粒子数 × Mesh の三角形数（計算で出す） |
+| メモリ / Native Memory | `Profiler.GetTotalAllocatedMemoryLong` 等 |
+| GC Allocation | `ProfilerRecorder` の `GC.Alloc` |
+| **Structural Change 数** | **該当なし**（Entities 非導入） |
+| カリング時間 | `Omni.Saturn.Ring.CellCull` + `.ParticleCull` |
+| Render Pose 生成時間 | `Omni.Saturn.Ring.InstanceWrite` |
+
+### 31.4 統計と出力 [D]
+
+**既存の非対称を解消します** [C]:
+現状 Player 側 Runner は **P95 / Max のみ**、Editor 側 Exporter が **Mean / Median / P95 / P99**。
+
+**Decision** [D]: Runner 側にも Mean / Median / P99 を追加します。
+`ProfilerCaptureStatistics.SummarizeValues`（Unity 非依存の純粋ロジック [C]）を
+**Runtime からも呼べる場所へ移すか、同等の実装を Runner に持たせる**かは Phase 8 で判断します。
+
+- **[D] 推奨**: `ProfilerCaptureStatistics` は `Omni.Manager`（Editor 専用 asmdef）にあるため [C]、
+  **統計ロジックを `Radial.Runtime` の Diagnostics へ移し、Editor 側から参照する**形にします。
+  これで二重実装を避けられます
+- **[O] OPEN**: 移動が既存テスト（`ProfilerCaptureStatisticsTests`）に与える影響を Phase 8 で確認
+
+**出力**: 既存どおり JSON（Runner）+ JSON / frames CSV / markers CSV（Exporter）。
+Saturn 用に **`saturn` セクション**を JSON へ追加し、31.3 のカウンタを収めます。
+
+### 31.5 ウォームアップと計測条件 [C][D]
+
+既存の条件をそのまま使います [C]:
+- ウォームアップ **120 フレーム**、採取 **600 フレーム**（既定値）
+- 期待環境: Quality `"PC High"`、1920×1080、vSync = 0
+- 合格基準: **P95 ≤ 16.67 ms / Max ≤ 33.3 ms**（CPU・GPU 両方）
+
+**追加する条件** [D]: 計測環境（GPU 名・ドライバ・OS）を JSON に記録します。
+負荷プリセットの数値は環境依存なので、**環境情報なしの数値は意味を持ちません**。
+
+### 31.6 可視結果の一致検証
+
+19.5 のスクリーンショット差分を、`SaturnCullingProbe` で半自動化します。
+
+**判定** [D]:
+- 差分ピクセル数がしきい値以内 → **合格**
+- しきい値超過だが差分が輪郭に集中（近傍に非差分ピクセルが多い）→ **要確認**として報告
+- 面で差分が出ている → **不合格**（カリングが可視物を落としている）
+
+---
+
+## 32. 前回太陽系デモの回帰計画
+
+**非交渉条件「前回太陽系デモを壊して Saturn だけ成立させる」を防ぐための計画です。**
+
+### 32.1 基準動作（Phase 0 で取得・保存）
+
+| 基準 | 取得方法 | 保存先 |
+|---|---|---|
+| テスト結果 | `run-galaxy-tests` / `run-editmode-tests` | テキストで記録 |
+| 全ショットの絵 | `verify-galaxy:standard`（全ショット中央時刻の PNG） | **基準画像として退避**（`Temp/` は消えるので別の場所へ） |
+| スケールプローブ | `galaxy-scale-probe` | `Temp/GalaxyVerification/probe.txt` を退避 |
+| 性能 | `build-performance:Galaxy` → `-omni-benchmark` | JSON を退避 |
+| Logical 値 | `git diff Assets/Scenes/Galaxy/Galaxy.unity` が空であること | — |
+
+### 32.2 再利用する機能と影響範囲
+
+| 再利用するもの | Galaxy への影響 |
+|---|---|
+| `GalaxyRing.asset` / `GalaxyRing.mat` / `8k_saturn_ring_alpha.png` | **参照するだけ。変更しない** |
+| `GalaxyBodyCatalog`（土星・地球・月のデータ） | **読むだけ**。26.3 の OPEN を参照 |
+| `GalaxyMath`（イージング等） | **読むだけ** |
+| `GalaxyStillCapture` のパターン | コードをコピーせず、**同じ作法で新規に書く** |
+
+### 32.3 変更による影響範囲
+
+| 変更 | Galaxy への影響 | 確認方法 |
+|---|---|---|
+| `RadialInject.hlsl` への instancing 追加 | **あり得る**（全シェーダーに影響） | 5 シーンでマゼンタ化ゼロ + 基準画像との差分 |
+| `LogicalTransform.cs` の `[ExecuteAlways]` 復旧 | **あり得る**（Edit Mode の挙動） | 既存テスト全件 + Scene View での目視 |
+| `OmniPerformanceMarkers.cs` へのマーカー追加 | ほぼなし | 既存テスト |
+| `OmniPerformanceBenchmarkRunner.cs` のカウンタ対応 | ほぼなし | `OmniPerformanceBenchmarkRunnerTests` |
+| `ProfilerCaptureStatistics` の移動（31.4） | **あり得る**（asmdef をまたぐ） | `ProfilerCaptureStatisticsTests` |
+| `RadialDistanceBounds.cs` の抽出（19.2、条件付き） | **あり得る** | `RadialDistanceBoundsTests` + カリング関連テスト |
+
+### 32.4 既存 Asset の移動・改名の可否 [D]
+
+**Decision**: **Galaxy 配下のファイルを一切移動・改名しません。**
+
+- **Reason**: `.meta` の GUID が変わると `Galaxy.unity` と 3 つの Show アセットの参照が壊れます。
+  また `GalaxyBodyCatalog` はテクスチャを**文字列パスで参照**しています [C]（`:77-89`）。
+  移動すると実行時に解決できなくなります
+- **共通化したくなった場合**: ファイルを移さず、**新しい共通層を作って Galaxy 側が段階的に寄る**形にします。
+  ただし**今回の Saturn 実装ではその移行を行いません**（Phase 9 完了後の別作業）
+
+### 32.5 Serialization 互換性 [D]
+
+| 対象 | 互換性 |
+|---|---|
+| `GalaxyShot` | **構造を変更しない** → 互換 |
+| `GalaxyShowDefinition` | 同上 |
+| `Galaxy.unity` の `LogicalTransform` | 変更しない → 互換 |
+| `RadialCamera.nearClip` 等 | 変更しない → 互換 |
+
+**旧 Sequence Asset の Migration は不要です** [D]。`GalaxyShot` を変更しないためです。
+
+**注意** [C]: `m_ExactPositionX` → `m_PositionX` の改名（`c5a880f`）に `[FormerlySerializedAs]` が付いていません。
+リポジトリ内は全て再保存済みで実害はありませんが、
+**外部や古いブランチの資産を持ち込むと無言でゼロ化**します。Saturn 実装中に古いブランチをマージしないでください。
+
+### 32.6 共通コード化による挙動差の検証方法 [D]
+
+19.2 でカリング数学を抽出した場合の検証です。
+
+```
+1. 抽出前に、既存 RadialCullingSystem の判定結果をダンプする仕組みを一時的に入れる
+   （代表的なシーン・カメラ位置で、全 Entry の可視/不可視を記録）
+2. 抽出後、同じ条件でダンプし、bit 単位で一致することを確認する
+3. 一致したらダンプの仕組みを外す
+```
+
+**これを Phase 2 の完了条件に含めます。**
+
+### 32.7 回帰確認の実行タイミング [D]
+
+| タイミング | 実行するもの |
+|---|---|
+| Phase 2 完了時（シェーダー変更後） | **5 シーンのマゼンタ確認 + 全テスト + 基準画像差分** |
+| Phase 8 完了時（既存ファイル変更後） | 全テスト + 基準画像差分 + 基準 JSON との性能比較 |
+| Phase 9 | 上記すべて + `galaxy-scale-probe` |
+
+---
+
+## 33. Asset と License
+
+### 33.1 既存の帰属表示 [C]
+
+現在の帰属表示は**画面右下のクレジット 1 行のみ**です。
+
+```csharp
+// Assets/Scenes/Galaxy/Editor/GalaxySceneBuilder.cs:510
+credit.text = "Planetary textures: Solar System Scope (CC BY 4.0)";
+```
+
+**リポジトリに `LICENSE` ファイルはありません** [C]。`Docs/` にもライセンス記載はありません。
+
+### 33.2 Saturn での方針 [D]
+
+**Decision**: 同じ方式（画面右下のクレジット）を踏襲し、加えて **`SaturnAssetManifest`（新規）に出典表を持つ**。
+
+**Reason**: クレジット 1 行では複数の出典を書ききれません。
+コード側に構造化した出典表を持てば、テストで「全アセットに出典が記載されている」ことを検証できます。
+
+### 33.3 アセットの出典と扱い
+
+| アセット | 出典 | ライセンス | 扱い |
+|---|---|---|---|
+| `8k_saturn.jpg` | Solar System Scope | CC BY 4.0（商用可・帰属要） | **既存を再利用** [C] |
+| `8k_saturn_ring_alpha.png` | 同上（推定）| 同上 | **既存を再利用** [C] |
+| `8k_earth_daymap.jpg` / `8k_earth_nightmap.jpg` | 同上 | 同上 | 既存を再利用 |
+| `8k_moon.jpg` | 同上 | 同上 | 既存を再利用 |
+| `8k_stars_milky_way.jpg` | 同上 | 同上 | 既存を再利用 |
+| **Titan のテクスチャ** | **未取得** | — | **新規取得が必要**（33.4） |
+| **Enceladus のテクスチャ** | **未取得** | — | 同上 |
+| **氷塊メッシュ** | — | — | **手続き生成**（ライセンス問題なし） |
+| **探査機 / ロケットのモデル** | — | — | **手続き生成または簡易自作**（ライセンス問題なし） |
+| **BGM / SE / 通信音声** | **未取得** | — | **未設定でも動く**（22.1） |
+
+**[A] ASSUMPTION**: `8k_saturn_ring_alpha.png` の出典が Solar System Scope であることは、
+既存クレジットの文言と他テクスチャとの一貫性からの推定です。
+**Phase 9 で実際の出典を確認し、`SaturnAssetManifest` に確定値を記載してください。**
+
+### 33.4 新規素材の取得方針 [D]
+
+**非交渉条件「無許可素材を導入しない」への対応です。**
+
+```
+1. 商用利用可能かつ帰属表示で足りるライセンス（CC BY / CC0 / Public Domain）のみを使う
+2. ライセンスが確認できない素材は使わない
+3. 取得できなかった場合は、単色 + 手続き生成のノイズ法線で代替する
+   （Titan は橙色の霞、Enceladus は高アルベドの白）
+4. 取得したものは SaturnAssetManifest に URL・ライセンス・取得日を記録する
+```
+
+**代替が成立することを設計の前提にします** [D]。
+Titan / Enceladus は Ch6 の 18 秒間しか映らず、
+**テクスチャが無くても色と明るさの差だけで 2 天体を識別できます**。
+素材が手に入らないことを理由に Phase 5 が止まらないようにしてください。
+
+**Runtime での外部接続は行いません** [D]（依頼の生成処理の条件）。
+素材取得は開発時の手作業か Editor スクリプトで行い、実行時にネットワークへ触れません。
+
+### 33.5 実在機の模倣を避ける [D]
+
+探査機・ロケットのモデルは**実在の機体を模倣しません**。
+通信台本も実在のミッションの記録を引用しません（22.5）。
+汎用的な形状・文言にします。
+
+---
+
+## 34. リスクと回避策
+
+| ID | リスク | 影響 | 兆候 | 回避策 / 代替 | 判断時期 |
+|---|---|---|---|---|---|
+| **R-1** | **BRG と Radial シェーダーの統合が失敗する** | **致命的**（Phase 3 が通らない） | Phase 2 の最小シェーダー検証で instanced property が読めない | **`Graphics.RenderMeshInstanced` へフォールバック**。カリングは自前のまま、描画だけ差し替える。per-instance は MPB + 配列で渡す。スケールは落ちるが Phase 3 は通る | **Phase 2 の最初** |
+| **R-2** | `RadialDistanceBounds` が Burst 非互換 | 中 | Phase 2 の検証で BigInteger 経路に入る | double 版を作り、同値性テストで縛る（19.2） | Phase 2 の最初 |
+| **R-3** | `BatchCullingContext.cullingPlanes` が Omni の cullingMatrix を反映しない | 中 | Phase 3 の確認で不一致 | 第 1 層も自前で構築する（16.5。どちらでも設計は成立） | Phase 3 の最初 |
+| **R-4** | **Ch5 で土星の球が破綻する** | 中（1 カットの見栄え） | 雲頂接近時にシルエットが折れる | 高分割メッシュ + 最接近距離の制限（8.3）。それでも駄目なら構図で回避 | Phase 5 |
+| **R-5** | シェーダー変更で既存 5 シーンが壊れる | **高**（回帰） | マゼンタ化 | `#if` で囲った追加のみに留める。5 シーンで必ず確認 | Phase 2 完了時 |
+| **R-6** | 粒子数が目標に届かない | 低（プリセットで調整） | Phase 4 の実測 | プリセットの数値を下げる。**数値を約束していないので設計は破綻しない** | Phase 4 |
+| **R-7** | Titan / Enceladus の素材が入手できない | 低 | Phase 5 | 単色 + 手続き法線で代替（33.4） | Phase 5 |
+| **R-8** | 音源が入手できない | 低 | Phase 7 | **無音で動く構造**（22.1）。字幕だけで成立する | Phase 7 |
+| **R-9** | `[ExecuteAlways]` 復旧で既存の挙動が変わる | 中 | Phase 0 のテストで失敗 | 変更を revert し、別途調査する。**Saturn 実装とは切り離す** | Phase 0 |
+| **R-10** | `ProfilerCaptureStatistics` の移動で既存テストが壊れる | 低 | Phase 8 | 移動せず、Runner 側に同等実装を持つ（二重実装になるが影響は小さい）。**移動を先に試す** | Phase 8 |
+| **R-11** | 100 万粒子でメモリが不足する | 中 | Phase 4 | 32 MB（粒子）+ 64 MB（GPU）で計 96 MB。**Streaming で常駐セルを絞る** | Phase 4 |
+| **R-12** | Galaxy への依存（26.3 の OPEN）が問題になる | 低 | Phase 1 | 必要な定数を `SaturnSystemCatalog` へ複製する（値の重複だが依存が消える） | Phase 1 |
+
+### 34.1 R-1 が最大のリスク [D]
+
+**BRG × Radial シェーダーの統合が、この設計で唯一「やってみないと分からない」部分です。**
+
+そのため:
+- **Phase 2 の最初に、最小シェーダー 1 本で検証します**（29 章 Phase 2）
+- 失敗した場合のフォールバック（`Graphics.RenderMeshInstanced`）を**設計に織り込んであります**
+- フォールバックしても、**カリング層・共通コア・シーケンサーはそのまま使えます**。
+  差し替わるのは描画の提出方法だけです
+
+**フォールバック時に失われるもの** [D]: スケール（数百万粒子 → 数万〜数十万粒子）。
+本デモの主目的（カリング効果の数値化）は**フォールバックでも達成できます**。
+
+---
+
+## 35. 完了条件
+
+### 35.1 Phase 3（縦方向経路）の完了条件
+
+**28.1 の①〜⑫すべて。** これが最優先のマイルストーンです。
+
+### 35.2 全体の完了条件
+
+| # | 条件 | 検証方法 |
+|---|---|---|
+| 1 | `Saturn.unity` が `Tools/Omni/Saturn/Build Saturn Demo` で再生成できる | メニュー実行 → 例外なし |
+| 2 | 180 秒を通しで再生でき、任意時刻へシークして同じ絵になる | `verify-saturn` で複数時刻を撮影 |
+| 3 | Ch8 で 4 モードの比較ができ、数値が画面に出る | 目視 |
+| 4 | Culling On/Off で可視結果が一致する | `SaturnCullingProbe` が合格を返す |
+| 5 | `-omni-benchmark-scene Saturn` で JSON が出る | CLI 実行 |
+| 6 | Resident / Streaming が別レポートで出る | JSON の `benchmarkKind` |
+| 7 | 負荷プリセット 4 種が実測に基づいて決まっている | `SaturnRingConfig` + 計測環境の記録 |
+| 8 | **Galaxy デモが Phase 0 の基準と一致する** | 32 章の全項目 |
+| 9 | 全テストが緑（Manager / Galaxy / Saturn） | `run-editmode-tests` / `run-galaxy-tests` / `run-saturn-tests` |
+| 10 | 音源ゼロでも破綻しない | 音源未設定で通し再生 |
+| 11 | ライセンス情報が `SaturnAssetManifest` に記録されている | テストで全アセットの出典を検証 |
+| 12 | `Assets/Scenes/Saturn/README.md` に使い方がある | 目視 |
+| 13 | 仮実装・空メソッド・TODO が残っていない | grep で `TODO` / `NotImplementedException` がゼロ |
+
+### 35.3 完了と見なさないもの [D]
+
+依頼の非交渉条件に従い、次は**完了と見なしません**。
+
+- 空メソッドや `throw new NotImplementedException()` が残っている
+- 「検討する」で終わり、方式を決めていない箇所がある
+- Phase 3 の縦方向経路が通っていないのに Phase 4 以降に着手している
+- Galaxy デモの回帰確認をしていない
+- 計測環境を記録せずに粒子数だけを報告している
+
+---
+
+## 36. Sol への引き継ぎ事項
+
+### 36.1 最初に読むファイル [D]
+
+実装を始める前に、次を**この順で**読んでください。
+
+| 順 | ファイル | 何を確認するか |
+|---|---|---|
+| 1 | `Assets/Scenes/Galaxy/Scripts/GalaxyDirector.cs`（295 行） | **時刻の純関数という契約**。`:8-23` の doc が設計の核心 |
+| 2 | `Assets/Scenes/Galaxy/Scripts/GalaxyShot.cs`（172 行） | `LogicalScalarField` での高精度保存、キャプション同居の理由 |
+| 3 | `Assets/Scenes/Galaxy/Scripts/GalaxyShowDefinition.cs`（129 行） | `TryResolveShot` の契約 |
+| 4 | `Assets/Omni/Runtime/Render/RadialCullingSystem.cs`（524 行） | **2 層カリングと、静的 Entry 限定であること**（`:11-42`, `:147`） |
+| 5 | `Assets/Omni/Runtime/Render/RadialTransform.cs`（292 行） | **float に落ちる唯一の地点**（`:247-256`） |
+| 6 | `Assets/Omni/Runtime/Sharders/RadialInject.hlsl`（209 行） | `_RadialGlobal_*` の CBUFFER 構造 |
+| 7 | `Assets/Scenes/Galaxy/Editor/GalaxySceneBuilder.cs`（624 行） | シーン生成の作法。`:342-343` の Cinemachine 併用不可 |
+| 8 | `Assets/Omni/Runtime/Diagnostics/OmniPerformanceBenchmarkRunner.cs`（714 行） | 計測の既存契約 |
+
+### 36.2 実装前に必ず検証すること [O]
+
+**設計書に書いてあっても、次の 3 つは未確認です。実装前に確かめてください。**
+
+| # | 検証事項 | いつ | 外した場合の影響 |
+|---|---|---|---|
+| 1 | `RadialDistanceBounds.TryGetSquaredRange` の通常経路が BigInteger を通らないか | **Phase 2 の最初** | カリング数学の共有可否が変わる（19.2） |
+| 2 | `RadialGlobalPerMaterial` CBUFFER と DOTS instanced property が共存できるか | **Phase 2 の最初** | R-1。失敗ならフォールバック |
+| 3 | `BatchCullingContext.cullingPlanes` が Omni の上書き後 cullingMatrix 由来か | **Phase 3 の最初** | 第 1 層を自前で作るかが変わる（16.5） |
+
+**これらを「たぶんこうだろう」で進めないでください。**
+
+### 36.3 この設計書を疑うべき箇所 [D]
+
+Sol は設計書を絶対仕様として機械的に実装するのではなく、現在のコードと照合してください。
+特に次は**設計時点の情報が古くなっている可能性**があります。
+
+- **未コミット状態**（5.6）— Phase 0 の時点で既にコミット済みかもしれません
+- **行番号**— ファイルが変更されていれば当然ずれます。シンボル名で探してください
+- **パッケージバージョン**— `packages-lock.json` を再確認してください
+- **`[ExecuteAlways]` のバグ**（29 章 Phase 0）— 既に修正済みかもしれません
+
+### 36.4 判断を委ねる箇所 [D]
+
+次は設計で決め切らず、実装時の判断に委ねます。**ただし決めたら記録してください。**
+
+- セルの分割数の具体値（18.3 の OPEN）
+- 表現切り替えのしきい値（20.2 の OPEN）
+- スクリーンショット差分の許容しきい値（19.5 の OPEN）
+- Ch5 の最接近距離（8.3 の OPEN）
+- ショットごとの `nearClip`（24.3 の OPEN）
+
+### 36.5 ユーザーへの質問（最大 3 件）
+
+リポジトリと過去の記録を調べても決定できず、設計全体を分岐させる事項です。
+
+---
+
+**質問 1: `Omni.Saturn.Runtime` から `Omni.Galaxy.Runtime` を参照してよいか**
+
+Saturn は土星の直径・リング内外縁半径・地球/月のデータを `GalaxyBodyCatalog` から読むのが自然です [C]
+（`GalaxyBodyCatalog.cs:102,115,120,143`）。しかしこれは「デモ A がデモ B に依存する」構造になります。
+
+- **案 A（推奨）**: Saturn → Galaxy の一方向参照を許す。値の唯一性が保たれる
+- **案 B**: 必要な定数を `SaturnSystemCatalog` へ複製する。依存は消えるが値が二重化する
+- **案 C**: 共通カタログを新設し、Galaxy を移行する。最も綺麗だが **Galaxy の変更を伴う**（回帰リスク）
+
+**推奨は A です。**理由は、値の重複が「キャプションの倍率表記と実データの食い違い」を生むリスクを避けられ、
+かつ Galaxy を変更しないためです。
+
+---
+
+**質問 2: Ch1 のロケット打ち上げを実装範囲に含めるか**
+
+Ch1 は 20 秒で、ロケット・発射台・大気の表現が必要です。
+一方 Ch1 は**カリング検証にはまったく寄与しません**（対象が数個）。
+
+- **案 A（推奨）**: Phase 6 で簡易に作る。低ポリのロケットと単純な上昇軌道で足りる
+- **案 B**: Ch1 を省略し、Ch2（地球周回軌道上）から始める。180 秒 → 160 秒
+- **案 C**: フル実装する（大気散乱・段分離の VFX 等）
+
+**推奨は A です。**掴みとして Ch1 の価値は高いですが、作り込むほどの技術的必然性はありません。
+
+---
+
+**質問 3: Ch8（カリング比較）の見せ方を「映像的」と「計測的」のどちらに寄せるか**
+
+Ch8 は本デモの核心ですが、映像作品としてはグラフや数値が並ぶ 22 秒は退屈になり得ます。
+
+- **案 A（推奨）**: 計測的に寄せる。数値と色分けを大きく出す。**技術デモとしての説得力を優先**
+- **案 B**: 映像的に寄せる。数値は控えめにし、粒子の消え方の対比で見せる
+- **案 C**: 2 バージョン作り、用途で使い分ける（Standard は映像的、Long は計測的）
+
+**推奨は A です。**依頼の 3 つの目的のうち 2 つ（数値で測る・正しさを検証する）が
+このカットに集中しているためです。
+
+---
+
+## 37. Sol 用実行指示
+
+### 37.1 作業の順序
+
+```
+1. この設計書を読む
+2. 36.1 の 8 ファイルを読む
+3. git status を確認し、未コミットの状態を把握する
+4. Phase 0 を実行する（基準取得が最重要）
+5. Phase 1 → Phase 2 → Phase 3 を順に実行する
+6. Phase 3 の完了条件（28.1 の①〜⑫）を全て満たすまで、Phase 4 以降に着手しない
+7. Phase 3 完了後、ユーザーに報告し、Phase 4 以降の進め方を確認する
+```
+
+### 37.2 各 Phase での共通手順
+
+```
+a. 変更前に git status がクリーンであることを確認
+b. 実装
+c. コンパイル確認（refresh コマンド）
+d. EditMode テスト実行
+e. git diff レビュー
+f. 問題があれば修正
+g. 次フェーズへの影響を確認
+h. コミット（1 Phase = 複数コミットでよいが、Phase 境界では必ずコミット）
+```
+
+### 37.3 実行コマンド
+
+すべて `Tools/Invoke-OmniOpenEditorCommand.ps1` 経由です（**起動中の Editor へファイル IPC**）[C]。
+
+```powershell
+# コンパイル
+./Tools/Invoke-OmniOpenEditorCommand.ps1 -Command refresh
+
+# テスト
+./Tools/Invoke-OmniOpenEditorCommand.ps1 -Command run-editmode-tests
+./Tools/Invoke-OmniOpenEditorCommand.ps1 -Command run-galaxy-tests
+./Tools/Invoke-OmniOpenEditorCommand.ps1 -Command run-saturn-tests    # Phase 1 で追加
+
+# Galaxy の回帰確認（Phase 0 で基準取得、Phase 2/8/9 で比較）
+./Tools/Invoke-OmniOpenEditorCommand.ps1 -Command "verify-galaxy:standard"
+./Tools/Invoke-OmniOpenEditorCommand.ps1 -Command galaxy-scale-probe
+./Tools/Invoke-OmniOpenEditorCommand.ps1 -Command galaxy-diagnose
+
+# Saturn の生成と検証（Phase 3 以降）
+./Tools/Invoke-OmniOpenEditorCommand.ps1 -Command build-saturn-scene
+./Tools/Invoke-OmniOpenEditorCommand.ps1 -Command "verify-saturn:standard"
+
+# 性能計測
+./Tools/Invoke-OmniOpenEditorCommand.ps1 -Command "build-performance:Saturn"
+# → 生成された exe を実行
+#   OmniPerformanceSaturn.exe -omni-benchmark -omni-benchmark-scene Saturn \
+#     -omni-benchmark-warmup 120 -omni-benchmark-frames 600 -omni-benchmark-quit
+```
+
+### 37.4 守るべき規約
+
+| 規約 | 出典 |
+|---|---|
+| インデントはスペース 4、タブ禁止 | `AI_SYNTAX_RULES.md` |
+| 波括弧は K&R、制御文には必ず `{}` | 同上 |
+| インスタンスメンバーへは `this.` を付ける | 同上 |
+| **識別子と記号の間にスペースを入れない**（`if(a>b){` の形） | 同上 |
+| **三項演算子を使わず `if{}else{}`** | 同上 |
+| 日本語コメント。クラスには `/// <summary>` | `unity-dev` スキル |
+| **テストクラス名は被テスト型と同名** | `AI_SYNTAX_RULES.md` + 既存実装 |
+| ファイル末尾に改行 | `AI_SYNTAX_RULES.md` |
+| PowerShell で日本語を読むときは `-Encoding UTF8` | `AGENTS.md` |
+
+**既存コードの局所的な書き方がある場合は、既存を優先してください。**
+
+### 37.5 報告してほしいこと
+
+Phase 3 完了時に、次を報告してください。
+
+1. 36.2 の 3 つの検証結果（何が分かったか）
+2. R-1（BRG 統合）が成功したか、フォールバックしたか
+3. 28.1 の①〜⑫のうち、達成したもの / できなかったもの
+4. Galaxy デモの回帰確認の結果
+5. 計測で得られた実際の数値（粒子数・可視数・カリング時間・フレーム時間）
+6. 設計書と実装が食い違った箇所と、その理由
+7. 36.4 の OPEN 項目で決めた値
+
+---
+
+## 付録: 自己監査
+
+依頼で指定された 10 項目の自己確認です。
+
+| # | 項目 | 結果 |
+|---|---|---|
+| 1 | 前回太陽系デモを実際に参照しているか | **はい**。2 章で 3 候補を実ファイルで判別し、Galaxy を正本と特定。以降、全章で `GalaxyDirector` / `GalaxyShot` / `GalaxyBodyCatalog` 等の実装を根拠に設計 |
+| 2 | 単なる新規デモ設計になっていないか | **なっていない**。6 章で 16 要素を分類し、EXTEND / REUSE を優先。1.2 で「要求の多くが既に実装済み」と明示 |
+| 3 | 二重実装を防いでいるか | **6.1 で境界を定義**。19.2 でカリング数学の共有を最優先とし、共有できない場合も同値性テストで縛る。31.1 でベンチ基盤の新規作成を禁止 |
+| 4 | Sol が最初に触るファイルを特定できるか | **36.1 で 8 ファイルを順序付きで指定**。37.1 で作業順序を明示 |
+| 5 | 各フェーズの完了条件が検証可能か | **29 章の各 Phase に完了条件**。28.1 で Phase 3 の 12 項目を検証可能な形で記述 |
+| 6 | 縦方向経路が具体的か | **28 章で 12 ステップ**、各ステップの完了条件付き。28.2 で「やらないこと」も明示 |
+| 7 | 未確認事項が確認済み事実として書かれていないか | **[C]/[D]/[A]/[O] のラベルを全体に付与**。36.2 で未確認の 3 点を再掲し「たぶんで進めるな」と明記 |
+| 8 | 旧デモの回帰条件が定義されているか | **32 章に専用の計画**。基準の取得方法・影響範囲・確認タイミングを表で定義 |
+| 9 | 仮実装を完成扱いする余地がないか | **35.3 で「完了と見なさないもの」を明示**。35.2 の #13 で `TODO` / `NotImplementedException` のゼロを条件化 |
+| 10 | 実装担当が上から順に実行できるか | **37 章に実行指示**。コマンドを実際のパスで記載 |
+
+### 自己監査で修正した点
+
+- 初稿では「カリング数学を double 版として新規作成する」と決め打っていましたが、
+  **それ自体が二重実装の禁止に抵触**するため、19.2 を「まず既存が Burst 互換かを検証する」に改めました
+- 初稿では負荷プリセットに具体的な粒子数を書いていましたが、
+  **依頼の「根拠なく固定個数を約束しない」に反する**ため、Phase 4 の逆算式のみに改めました
+- 初稿では Ch5 の破綻リスクを「注意」に留めていましたが、
+  **既知の数学的制約であり回避できない**ため、8.3 として独立した設計上の対立に格上げしました

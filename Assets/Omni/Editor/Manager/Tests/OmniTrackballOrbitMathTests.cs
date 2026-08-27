@@ -130,6 +130,73 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void UnprojectSpherePointRoundTripsWithAnExternalCenter()
+        {
+            const float viewportWidth = 1600.0f;
+            const float viewportHeight = 900.0f;
+            Vector2 center = new Vector2(1230.25f, 172.75f);
+            Vector2 sourceMousePosition = center + new Vector2(-120.0f, 145.0f);
+
+            Assert.That(
+                OmniNavigationMath.TryProjectTrackballPoint(
+                    sourceMousePosition, center, viewportWidth, viewportHeight, out Vector3 vector),
+                Is.True);
+            Assert.That(
+                OmniNavigationMath.TryUnprojectTrackballPoint(
+                    vector, center, viewportWidth, viewportHeight, out Vector2 roundTripMousePosition),
+                Is.True);
+
+            Assert.That(roundTripMousePosition.x, Is.EqualTo(sourceMousePosition.x).Within(1e-4f));
+            Assert.That(roundTripMousePosition.y, Is.EqualTo(sourceMousePosition.y).Within(1e-4f));
+        }
+
+        [Test]
+        public void UnprojectHyperbolicPointRoundTripsWithAnExternalCenter()
+        {
+            const float viewportWidth = 1600.0f;
+            const float viewportHeight = 900.0f;
+            Vector2 center = new Vector2(-310.5f, 1180.25f);
+            Vector2 sourceMousePosition = center + new Vector2(960.0f, -540.0f);
+
+            Assert.That(
+                OmniNavigationMath.TryProjectTrackballPoint(
+                    sourceMousePosition, center, viewportWidth, viewportHeight, out Vector3 vector),
+                Is.True);
+            Assert.That(
+                OmniNavigationMath.TryUnprojectTrackballPoint(
+                    vector, center, viewportWidth, viewportHeight, out Vector2 roundTripMousePosition),
+                Is.True);
+
+            Assert.That(roundTripMousePosition.x, Is.EqualTo(sourceMousePosition.x).Within(1e-3f));
+            Assert.That(roundTripMousePosition.y, Is.EqualTo(sourceMousePosition.y).Within(1e-3f));
+        }
+
+        [Test]
+        public void UnprojectInvalidVectorsAndViewportFailSafely()
+        {
+            Assert.That(
+                OmniNavigationMath.TryUnprojectTrackballPoint(
+                    Vector3.zero, Vector2.zero, 100.0f, 100.0f, out Vector2 _),
+                Is.False);
+            Assert.That(
+                OmniNavigationMath.TryUnprojectTrackballPoint(
+                    new Vector3(float.NaN, 0.0f, 1.0f), Vector2.zero, 100.0f, 100.0f, out Vector2 _),
+                Is.False);
+            Assert.That(
+                OmniNavigationMath.TryUnprojectTrackballPoint(
+                    Vector3.back, Vector2.zero, 100.0f, 100.0f, out Vector2 _),
+                Is.False);
+            Assert.That(
+                OmniNavigationMath.TryUnprojectTrackballPoint(
+                    Vector3.forward, new Vector2(float.PositiveInfinity, 0.0f), 100.0f, 100.0f, out Vector2 _),
+                Is.False);
+            Assert.That(
+                OmniNavigationMath.TryUnprojectTrackballPoint(
+                    Vector3.forward, Vector2.zero, 0.0f, 100.0f, out Vector2 _),
+                Is.False);
+        }
+
+        [Test]
         public void InvalidViewportAndVectorsFailSafely()
         {
             Assert.That(

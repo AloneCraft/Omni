@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
 using Omni.Localization;
 using Unity.Mathematics;
@@ -936,11 +937,36 @@ namespace Omni.Editor.Diagnostics
                 return OmniInvariantResult.Skip(OmniL10n.Tr("No previous frame"));
             }
 
+            bool directLogicalGesture =
+                OmniSceneNavigationGestureRouter.IsLogicalGestureActive(sceneView);
             return EvaluatePivotPathStableValues(
-                s_Dragging, s_PreviousPivotWritePath, snapshot.PivotWritePath);
+                s_Dragging, directLogicalGesture,
+                s_PreviousPivotWritePath, snapshot.PivotWritePath);
         }
 
-        /// <summary>ドラッグ中の経路の安定性を、値だけで判定します。</summary>
+        /// <summary>
+        /// ドラッグ中の経路安定性を、論理正本の所有者も含めて判定します。
+        /// </summary>
+        /// <remarks>
+        /// Navigatorが正本を直接書く間の経路切替は物理proxyのhandoffであり、
+        /// Unity生差分を経路ごとに逆写像する従来のI5対象ではありません。
+        /// </remarks>
+        internal static OmniInvariantResult EvaluatePivotPathStableValues(
+            bool dragging,
+            bool directLogicalGesture,
+            SceneViewLogicalViewportController.PivotWritePath previous,
+            SceneViewLogicalViewportController.PivotWritePath current)
+        {
+            if (directLogicalGesture)
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Direct logical Navigator gesture; proxy handoff is checked by pivot mirror"));
+            }
+
+            return EvaluatePivotPathStableValues(dragging, previous, current);
+        }
+
+        /// <summary>Unity生差分を吸収するドラッグ中の経路安定性を、値だけで判定します。</summary>
         internal static OmniInvariantResult EvaluatePivotPathStableValues(
             bool dragging,
             SceneViewLogicalViewportController.PivotWritePath previous,

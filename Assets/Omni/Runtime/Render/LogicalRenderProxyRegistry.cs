@@ -161,25 +161,22 @@ namespace Omni
             Renderer source,Camera camera,in LogicalRenderPose pose,
             out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult)
         {
-            return TryPrepare(source,camera,in pose,Vector3.zero,out renderTarget,out safetyResult);
+            return TryPrepareCore(source,camera,in pose,out renderTarget,out safetyResult);
         }
 
         /// <summary>
-        /// <paramref name="cullingAnchorOffset"/>を受け取るオーバーロードです。
+        /// 旧cullingAnchorOffset引数を受け取る互換オーバーロードです。
+        /// 引数は無視し、カメラ中心の有限プロキシBoundsへ委譲します。
         /// </summary>
-        /// <remarks>
-        /// カメラ追従Bounds（安全域外対象のカリング用Bounds）は「カメラを中心にした箱へ
-        /// 差し替えて必ず描画機会を得られるようにする」ものですが、判定に使われる
-        /// カリング行列の頂点は<c>camera.transform.position</c>そのものではなく
-        /// <c>camera.transform.position + cullingAnchorOffset</c>（論理Scene View広域錐台の
-        /// 頂点、<see cref="RadialGlobalRenderSystem.TryResolveLogicalSceneViewCullingOffset"/>
-        /// 参照）です。<paramref name="cullingAnchorOffset"/>を無視して箱の
-        /// 中心をカメラ位置だけに置くと、物理ピボットが原点へ固定されている間
-        /// （安全域の外）は箱が頂点まで届かず、視点の向きだけで内外判定が反転します
-        /// （実機で確認済みの不具合）。箱の半径をこのオフセットぶんだけ広げることで、頂点を常に内側へ含めます。
-        /// </remarks>
         public static bool TryPrepare(
-            Renderer source,Camera camera,in LogicalRenderPose pose,Vector3 cullingAnchorOffset,
+            Renderer source,Camera camera,in LogicalRenderPose pose,Vector3 _legacyCullingAnchorOffset,
+            out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult)
+        {
+            return TryPrepareCore(source,camera,in pose,out renderTarget,out safetyResult);
+        }
+
+        private static bool TryPrepareCore(
+            Renderer source,Camera camera,in LogicalRenderPose pose,
             out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult)
         {
             renderTarget=source;
@@ -248,7 +245,7 @@ namespace Omni
             ProxyRecord record=EnsureBoundsRecord(source);
             if(record!=null)
             {
-                SynchronizeCullingBounds(record,camera,cullingAnchorOffset);
+                SynchronizeCullingBounds(record,camera);
             }
 
             renderTarget=source;
@@ -447,24 +444,11 @@ namespace Omni
         /// 元Rendererのカリング用Boundsを、描画カメラを包む有限の箱へ同期します。
         /// </summary>
         /// <remarks>
-        /// <para>
-        /// 安全域外の対象は、Unityから見たAABBが実際に描かれる場所と無関係です（頂点シェーダーが
-        /// MPBの仮数＋指数から真の位置を再構成するため）。そのままではCPU錐台カリングが意味を
-        /// 持たないので、カメラを中心にした箱へ差し替えて必ず描画機会を得られるようにします。
-        /// <see cref="Renderer.localBounds"/> はローカル空間なので、親に残る変換を
-        /// <see cref="Transform.InverseTransformPoint"/> で吸収します。
-        /// </para>
-        /// <para>
-        /// <b>箱の半径は<paramref name="cullingAnchorOffset"/>ぶんだけ広げます。</b>
-        /// 判定に使われるカリング行列の頂点は<c>camera.transform.position</c>そのものではなく
-        /// <c>camera.transform.position + cullingAnchorOffset</c>です（物理ピボットが原点へ
-        /// 固定されている間、両者は一致しません）。半径を固定のまま中心をカメラへ置くだけでは、
-        /// 頂点が箱の外にはみ出し得るため、視点の向きだけで内外判定が反転していました
-        /// （実機で確認済みの不具合）。
-        /// </para>
+        /// 安全域外の対象は頂点シェーダーで論理位置を再構成するため、UnityのAABBを
+        /// カメラ中心の有限箱へ差し替え、CPU標準カリングから欠落しないようにします。
         /// </remarks>
         private static bool SynchronizeCullingBounds(
-            ProxyRecord record,Camera camera,Vector3 cullingAnchorOffset)
+            ProxyRecord record,Camera camera)
         {
             if(record.Source is not MeshRenderer meshRenderer)
             {
@@ -472,7 +456,7 @@ namespace Omni
             }
 
             Vector3 cameraPosition=camera.transform.position;
-            if(!IsFinite(cameraPosition)||!IsFinite(cullingAnchorOffset))
+            if(!IsFinite(cameraPosition))
             {
                 return false;
             }
@@ -481,13 +465,12 @@ namespace Omni
             // 有効な範囲へ丸めます。ここまで離れるとカメラへの追従精度より
             // 「有効なBoundsを渡し続けること」が優先です。
             Vector3 boundsCenter=ClampToCullingBoundsRange(cameraPosition);
-            Vector3 worldExtent=ResolveWorldExtent(cullingAnchorOffset);
+            Vector3 worldExtent=ResolveWorldExtent();
 
             // カメラがResyncDistance以内にとどまっている間は書き直しません。判定は必ず
             // ワールド単位で行います。ローカル距離としきい値を比べると、lossyScaleが大きい対象で
             // 「ローカルで2」が「ワールドで数千m」を意味し、カメラが動いてもBoundsが更新されず
-            // 置き去りになって対象が錐台から外れます。中心だけでなく、必要な半径
-            // （cullingAnchorOffsetの大きさ次第で変わる）も同じ許容幅で比較します。
+            // 置き去りになって対象が錐台から外れます。中心と固定半径を同時に比較します。
             if(record.BoundsOverridden&&
                 (record.AppliedWorldCenter-boundsCenter).sqrMagnitude<=
                     CullingBoundsResyncDistance*CullingBoundsResyncDistance&&
@@ -515,35 +498,11 @@ namespace Omni
         }
 
         /// <summary>
-        /// カメラ追従Boundsのワールド半径を、<paramref name="cullingAnchorOffset"/>の
-        /// 絶対値ぶんだけ広げて返します。錐台の頂点（camera.transform.position +
-        /// cullingAnchorOffset）を箱が常に内側へ含むための広げ方です。
+        /// カメラ中心を包む、有限かつ等方なBounds半径を返します。
         /// </summary>
-        /// <remarks>
-        /// <b>3軸とも同じ値（等方）で返します。</b>以前は軸ごとに独立した値
-        /// （<c>CullingBoundsWorldExtent+Mathf.Abs(cullingAnchorOffset.axis)</c>）を返していましたが、
-        /// 対象がワールド回転を持つ場合（<c>LogicalCreateSphere</c>系列の球は親Rootの
-        /// tilt（約19°）をワールド回転として引き継ぐ）、非等方なworld半径を軸ごと独立に
-        /// <see cref="ResolveLocalExtents"/>で<c>lossyScale</c>により逆算してローカルBoundsを
-        /// 作ると、回転後のワールドAABBが軸によって要求半径を下回り得ます（実機で確認済み。
-        /// 物理ピボットが原点へ固定され<c>cullingAnchorOffset</c>が大きくかつ非等方になる
-        /// 場面で、視点をわずかに回転させるだけで対象が消えていました）。
-        /// <para>
-        /// TRS合成順序（Scale→Rotate→Translate）で考えると、ローカル半径<c>E</c>を
-        /// スケールしたのちワールド軸<c>j</c>へ回転行列<c>R</c>で投影した結果は
-        /// <c>Σ_i |R[j,i]|・(E_i・scale_i)</c>になります。スケール後の値が<b>等方</b>
-        /// （全軸で同じ）なら、直交行列の各行の絶対値和が1以上という性質
-        /// （<c>Σ_i|R[j,i]|≥1</c>、L1ノルム≥L2ノルム=1）により、どの回転でもワールド半径は
-        /// 要求値以上になることが数学的に保証されます。非等方だとこの保証が成り立ちません。
-        /// 等方なworld半径を渡せば、<see cref="ResolveLocalExtents"/>側は軸ごと独立の除算のままで
-        /// この保証を満たせるため、そちらは変更していません。
-        /// </para>
-        /// </remarks>
-        private static Vector3 ResolveWorldExtent(Vector3 cullingAnchorOffset)
+        private static Vector3 ResolveWorldExtent()
         {
-            float extent=CullingBoundsWorldExtent+Mathf.Max(
-                Mathf.Abs(cullingAnchorOffset.x),
-                Mathf.Max(Mathf.Abs(cullingAnchorOffset.y),Mathf.Abs(cullingAnchorOffset.z)));
+            float extent=CullingBoundsWorldExtent;
             return new Vector3(extent,extent,extent);
         }
 

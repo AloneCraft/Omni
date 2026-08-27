@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.SceneViewRadial;
 using Omni.Editor.SceneViewOrtho;
 using Omni.Editor.State;
 using Unity.Mathematics;
@@ -145,6 +146,106 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(CreateScalar(9_000_000f)));
         }
 
+        /// <summary>
+        /// ObserverWarpedのunsafeなnative proxy差分は、Layoutで安全性が確定する前のGPU描画へ
+        /// 1:1の論理メートルとして渡してはいけないことを確認します。
+        /// </summary>
+        /// <remarks>
+        /// Galaxyと同程度に遠いworld proxyへ50mの直接Panを与えます。この差分は局所逆ヤコビアンの
+        /// 適用域外またはfloat32分解能不足なので、RenderContextは確定済みのLogicalPivotだけを使い、
+        /// 吸収時には正本不変のまま拒否・canonical proxy再同期へ進まなければなりません。
+        /// </remarks>
+        [Test]
+        public void ResolveRenderContext_ObserverWarpedUnsafePendingDeltaUsesCanonicalLogicalPivot()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            var referenceObject = new GameObject("ObserverWarped Unsafe Pending Context Reference Camera");
+            try
+            {
+                Camera referenceCamera = referenceObject.AddComponent<Camera>();
+                referenceObject.AddComponent<RadialCamera>();
+                // Galaxyの実機で発生したように、圧縮後の局所値よりworld座標のfloat ULPが粗い
+                // Observerを使う。これにより50mは安全なlocal入力ではなくなる。
+                referenceCamera.transform.position = new Vector3(
+                    46_384_000f, 50_456_000f, 286_148_000f);
+
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                viewState.UseGameCameraAsWarpCenter = true;
+                viewState.WarpCameraOverride = referenceCamera;
+
+                object state = GetViewportStateViaReflection(m_SceneView);
+                float limit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit;
+                SetLogicalPivotViaReflection(
+                    m_SceneView, CreatePositionFromUnity(limit * 1.5f, 0f, 0f));
+
+                MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
+                MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+                Assert.That(apply, Is.Not.Null);
+                Assert.That(absorb, Is.Not.Null);
+
+                Vector3 physicalCameraOffset =
+                    SceneViewLogicalViewportController.GetPhysicalCameraOffset(m_SceneView);
+                apply.Invoke(null, new object[] { m_SceneView, state, physicalCameraOffset, false });
+                Assert.That(
+                    SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                        m_SceneView,
+                        out SceneViewLogicalViewportController.ViewportStateSnapshot beforeSnapshot),
+                    Is.True);
+                Assert.That(beforeSnapshot.PivotWritePath.ToString(), Is.EqualTo("ObserverWarped"));
+                LogicalPosition3 canonicalLogicalPivot = beforeSnapshot.LogicalPivot;
+                Vector3 proxyBefore = m_SceneView.pivot;
+
+                Assert.That(
+                    SceneViewLogicalViewportController.TryMarkProgrammaticViewportManipulation(m_SceneView),
+                    Is.True);
+                m_SceneView.pivot += new Vector3(50f, 0f, 0f);
+                Vector3 rawPendingDelta = m_SceneView.pivot - proxyBefore;
+                Assert.That(rawPendingDelta, Is.Not.EqualTo(Vector3.zero));
+
+                // GPU描画の直前はまだLayoutでrejectされていない。ここでraw proxy差分を
+                // LogicalPivotへ足してしまうと、一描画だけ誤った視点が使われる。
+                SceneViewLogicalRenderContext pendingContext =
+                    SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+                Assert.That(pendingContext.IsActive, Is.True);
+                Assert.That(pendingContext.LogicalPivot, Is.EqualTo(canonicalLogicalPivot));
+                Assert.That(pendingContext.PhysicalPivot, Is.EqualTo(m_SceneView.pivot));
+
+                // 次Layout相当の吸収で、unsafeな差分は正本に積まずcanonical proxyへ戻す。
+                absorb.Invoke(null, new object[] {
+                    m_SceneView, state, true, physicalCameraOffset, false,
+                });
+                Assert.That(
+                    SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                        m_SceneView,
+                        out SceneViewLogicalViewportController.ViewportStateSnapshot afterSnapshot),
+                    Is.True);
+                Assert.That(
+                    afterSnapshot.ObserverWarpedRejectedDeltaCount,
+                    Is.EqualTo(beforeSnapshot.ObserverWarpedRejectedDeltaCount + 1));
+                Assert.That(
+                    afterSnapshot.LastObserverWarpedDeltaRejection.ToString(),
+                    Is.Not.EqualTo("None"));
+                Assert.That(afterSnapshot.LogicalPivot, Is.EqualTo(canonicalLogicalPivot));
+                Assert.That(afterSnapshot.LastUnityPivot, Is.EqualTo(m_SceneView.pivot));
+                Assert.That(float.IsFinite(m_SceneView.pivot.x), Is.True);
+                Assert.That(float.IsFinite(m_SceneView.pivot.y), Is.True);
+                Assert.That(float.IsFinite(m_SceneView.pivot.z), Is.True);
+
+                SceneViewLogicalRenderContext synchronizedContext =
+                    SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+                Assert.That(synchronizedContext.IsActive, Is.True);
+                Assert.That(synchronizedContext.LogicalPivot, Is.EqualTo(canonicalLogicalPivot));
+            }
+            finally
+            {
+                Object.DestroyImmediate(referenceObject);
+            }
+        }
         [Test]
         public void ResolveRenderContext_OrthographicDoesNotUseLogicalViewport()
         {
@@ -914,16 +1015,34 @@ namespace Omni.Editor.Manager.Tests
                     pathField.GetValue(state).ToString(), Is.EqualTo("ObserverWarped"),
                     "前提: 安全域を大きく超えた位置では基準カメラ圧縮経路が使われるはずです。");
 
+                Assert.That(
+                    SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                        m_SceneView,
+                        out SceneViewLogicalViewportController.ViewportStateSnapshot safeBeforeSnapshot),
+                    Is.True);
+
+                // 参照カメラは原点、proxyも小さいworld座標なのでfloat32 ULPは十分細かい。
+                // 0.1mは既定の放射局所上限(S/4)未満かつ8 ULP超の、安全な局所入力である。
                 Vector3 warpedPivotBefore = m_SceneView.pivot;
 
-                // WASD 1フレーム分の物理移動を模す（圧縮後の座標系での移動）。
-                var movement = new Vector3(1f, 0f, 0f);
+                // WASD 1フレームの小さい局所移動を模す（圧縮後の座標系での移動）。
+                var movement = new Vector3(0.1f, 0f, 0f);
+                RecordNativeSceneViewPanInput(m_SceneView);
                 m_SceneView.pivot = warpedPivotBefore + movement;
 
                 MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
                     "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
                 Assert.That(absorb, Is.Not.Null);
                 absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
+                Assert.That(
+                    SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                        m_SceneView,
+                        out SceneViewLogicalViewportController.ViewportStateSnapshot safeAfterSnapshot),
+                    Is.True);
+                Assert.That(
+                    safeAfterSnapshot.ObserverWarpedRejectedDeltaCount,
+                    Is.EqualTo(safeBeforeSnapshot.ObserverWarpedRejectedDeltaCount),
+                    "小さい局所fixtureの入力を安全拒否してはいけません。");
 
                 FieldInfo pivotField = state.GetType().GetField(
                     "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
@@ -985,6 +1104,364 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// 非原点のObserverを中心とする場合でも、圧縮空間の混合方向差分を放射・接線の
+        /// 局所倍率へ分解して吸収することを確認します。
+        /// </summary>
+        /// <remarks>
+        /// 期待値は本番の逆ヤコビアンを呼ばず、実カメラ位置と実際に選ばれたObserver中心を
+        /// 基準に、<see cref="RadialSettings.TryMap"/>の中心差分から独立に求めます。これにより
+        /// 「原点を中心とみなす」「入力方向を単一倍率で戻す」回帰を捕捉します。
+        /// </remarks>
+        [Test]
+        public void ObserverWarped_AbsorbsMixedDeltaAroundNonOriginObserverThroughInverseJacobian()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            var referenceObject = new GameObject("ObserverWarped Non Origin Jacobian Test Reference Camera");
+            try
+            {
+                Camera referenceCamera = referenceObject.AddComponent<Camera>();
+                RadialCamera driverComponent = referenceObject.AddComponent<RadialCamera>();
+
+                float limit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit;
+                referenceCamera.transform.position = new Vector3(
+                    -limit * 0.20f, limit * 0.15f, limit * 0.10f);
+
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                viewState.UseGameCameraAsWarpCenter = true;
+                viewState.WarpCameraOverride = referenceCamera;
+
+                object state = GetViewportStateViaReflection(m_SceneView);
+                LogicalPosition3 beforePivot = CreatePositionFromUnity(
+                    limit * 5.0f, limit * 2.0f, -limit * 3.0f);
+                SetLogicalPivotViaReflection(m_SceneView, beforePivot);
+
+                MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
+                MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+                Assert.That(apply, Is.Not.Null);
+                Assert.That(absorb, Is.Not.Null);
+                Vector3 physicalCameraOffset =
+                    SceneViewLogicalViewportController.GetPhysicalCameraOffset(m_SceneView);
+                apply.Invoke(null, new object[] { m_SceneView, state, physicalCameraOffset, false });
+
+                FieldInfo pathField = state.GetType().GetField(
+                    "PivotWritePath", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                Assert.That(pathField, Is.Not.Null);
+                Assert.That(pathField.GetValue(state).ToString(), Is.EqualTo("ObserverWarped"));
+
+                Assert.That(
+                    SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                        m_SceneView,
+                        out SceneViewLogicalViewportController.ViewportStateSnapshot mixedBeforeSnapshot),
+                    Is.True);
+
+                // referenceCameraは約20万mに留め、proxy座標のULPは十分細かい。下の混合差分は
+                // 放射/接線それぞれの局所上限未満かつ8 ULP超なので、安全拒否ではなく数値吸収を
+                // 期待するfixtureである。
+                // +Xだけでは、誤って単一倍率を使っても相対方向次第で見逃す。3軸を混ぜ、
+                // Observer中心から見て放射・接線の両方を確実に含む入力にする。
+                Vector3 mappedMovement = new Vector3(0.80f, -0.35f, 0.50f);
+                Assert.That(
+                    SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                        m_SceneView, out LogicalPosition3 beforeCamera),
+                    Is.True);
+                SceneViewLogicalRenderContext context =
+                    SceneViewLogicalViewportController.GetLastRenderedContext(m_SceneView.camera);
+                Assert.That(
+                    LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                        viewState, m_SceneView, in context, out LogicalPosition3 observerCenter),
+                    Is.True);
+                Assert.That(
+                    TryPredictObserverInverseJacobianForTest(
+                        RadialSettings.FromDriver(driverComponent), beforeCamera, observerCenter,
+                        mappedMovement, out LogicalVector3 expectedDelta),
+                    Is.True,
+                    "数値ヤコビアンによる独立期待値を構築できませんでした。");
+
+                RecordNativeSceneViewPanInput(m_SceneView);
+                m_SceneView.pivot += mappedMovement;
+                absorb.Invoke(null, new object[] { m_SceneView, state, true, physicalCameraOffset, true });
+                Assert.That(
+                    SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                        m_SceneView,
+                        out SceneViewLogicalViewportController.ViewportStateSnapshot mixedAfterSnapshot),
+                    Is.True);
+                Assert.That(
+                    mixedAfterSnapshot.ObserverWarpedRejectedDeltaCount,
+                    Is.EqualTo(mixedBeforeSnapshot.ObserverWarpedRejectedDeltaCount),
+                    "安全な混合局所差分をrejectしてはいけません。");
+
+                Assert.That(
+                    SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                        m_SceneView, out LogicalPosition3 actualCamera),
+                    Is.True);
+                Assert.That(
+                    LogicalPosition3.TryDifference(actualCamera, beforeCamera, out LogicalVector3 actualDelta),
+                    Is.True);
+                Assert.That(
+                    TryMeasureObserverJacobianRelativeErrorForTest(
+                        actualDelta, expectedDelta, out float relativeError),
+                    Is.True);
+
+                // 中心差分の刻みは相対距離の1e-4、Scene Viewの入力はfloatである。35%はこの
+                // 量子化・一次近似を許容しつつ、中心取り違え・単一倍率・指数逆写像では十分に
+                // 逸脱するため、数式そのものを共有せずに実装回帰を固定できる。
+                Assert.That(
+                    relativeError, Is.LessThanOrEqualTo(0.35f),
+                    "非原点Observerでの混合差分は、実カメラ位置における局所逆ヤコビアンと" +
+                    $"一致しなければなりません（相対誤差={relativeError:G4}, " +
+                    $"実際={actualDelta}, 期待={expectedDelta}）。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(referenceObject);
+            }
+        }
+        /// <summary>
+        /// ObserverWarpedの物理proxyがUnity内部で丸め直されても論理正本を動かさず、
+        /// 実際の視点入力だけを吸収することを確認します。
+        /// </summary>
+        /// <remarks>
+        /// Observer proxyは遠方のfloat座標になり得るため、setter後のLayout/Repaintで入力なしの
+        /// pivot差分が発生します。この差分を局所逆ヤコビアンへ入れると、数mの丸めが巨大な論理
+        /// 移動へ増幅されます。一方、同じフレーム境界でもMMB Panが観測されていれば差分を捨てて
+        /// はいけません。入力後のReconcileが次の無入力丸めに対して再び基底同期を有効化することまで
+        /// この回帰で固定します。
+        /// </remarks>
+        [Test]
+        public void ObserverWarped_ProxySettlePreservesLogicalStateAndNativeInputStillApplies()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            var referenceObject = new GameObject("ObserverWarped Proxy Settle Test Reference Camera");
+            try
+            {
+                Camera referenceCamera = referenceObject.AddComponent<Camera>();
+                referenceObject.AddComponent<RadialCamera>();
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                viewState.UseGameCameraAsWarpCenter = true;
+                viewState.WarpCameraOverride = referenceCamera;
+
+                object state = GetViewportStateViaReflection(m_SceneView);
+                float limit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit;
+                SetLogicalPivotViaReflection(
+                    m_SceneView, CreatePositionFromUnity(limit * 5f, limit * 2f, -limit * 3f));
+
+                MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
+                MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+                FieldInfo logicalPivotField = state.GetType().GetField(
+                    "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                FieldInfo basisSyncField = state.GetType().GetField(
+                    "ObserverWarpedBasisSyncPending",
+                    BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                Assert.That(apply, Is.Not.Null);
+                Assert.That(absorb, Is.Not.Null);
+                Assert.That(logicalPivotField, Is.Not.Null);
+                Assert.That(basisSyncField, Is.Not.Null);
+
+                Vector3 physicalCameraOffset =
+                    SceneViewLogicalViewportController.GetPhysicalCameraOffset(m_SceneView);
+                apply.Invoke(null, new object[] { m_SceneView, state, physicalCameraOffset, false });
+                Assert.That(
+                    SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                        m_SceneView,
+                        out SceneViewLogicalViewportController.ViewportStateSnapshot initialSnapshot),
+                    Is.True);
+                Assert.That(initialSnapshot.PivotWritePath.ToString(), Is.EqualTo("ObserverWarped"));
+                LogicalPosition3 beforeSettle = (LogicalPosition3)logicalPivotField.GetValue(state);
+
+                // 入力なしのsetter後丸めを模す。これは実移動ではないので正本は不変でなければならない。
+                m_SceneView.pivot += new Vector3(0.5f, -0.25f, 0.125f);
+                absorb.Invoke(null, new object[] {
+                    m_SceneView, state, true, physicalCameraOffset, false,
+                });
+                LogicalPosition3 afterIdleSettle = (LogicalPosition3)logicalPivotField.GetValue(state);
+                Assert.That(afterIdleSettle.Value.X, Is.EqualTo(beforeSettle.Value.X));
+                Assert.That(afterIdleSettle.Value.Y, Is.EqualTo(beforeSettle.Value.Y));
+                Assert.That(afterIdleSettle.Value.Z, Is.EqualTo(beforeSettle.Value.Z));
+                Assert.That(
+                    SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                        m_SceneView,
+                        out SceneViewLogicalViewportController.ViewportStateSnapshot settledSnapshot),
+                    Is.True);
+                Assert.That(
+                    settledSnapshot.LastUnityPivot, Is.EqualTo(m_SceneView.pivot),
+                    "無入力のproxy丸めは、LogicalPivotではなく次フレームの差分基準だけを更新します。");
+
+                // programmatic入力を受理しても、setterが差分を生まなかったなら基底同期を外さない。
+                Assert.That(
+                    SceneViewLogicalViewportController.TryMarkProgrammaticViewportManipulation(
+                        m_SceneView),
+                    Is.True);
+                absorb.Invoke(null, new object[] {
+                    m_SceneView, state, true, physicalCameraOffset, false,
+                });
+                LogicalPosition3 afterZeroDeltaInput = (LogicalPosition3)logicalPivotField.GetValue(state);
+                Assert.That(afterZeroDeltaInput.Value.X, Is.EqualTo(afterIdleSettle.Value.X));
+                Assert.That(afterZeroDeltaInput.Value.Y, Is.EqualTo(afterIdleSettle.Value.Y));
+                Assert.That(afterZeroDeltaInput.Value.Z, Is.EqualTo(afterIdleSettle.Value.Z));
+                Assert.That(
+                    (bool)basisSyncField.GetValue(state), Is.True,
+                    "差分ゼロの受理済み入力では、次のproxy丸めを守る基底同期を解除してはいけません。");
+
+                // 実際のMMB Panを入力イベントとして先に記録する。Apply直後の最初の入力も失ってはならない。
+                RecordNativeSceneViewPanInput(m_SceneView);
+                m_SceneView.pivot += new Vector3(0.75f, -0.25f, 0.5f);
+                absorb.Invoke(null, new object[] {
+                    m_SceneView, state, true, physicalCameraOffset, false,
+                });
+                LogicalPosition3 afterNativePan = (LogicalPosition3)logicalPivotField.GetValue(state);
+                Assert.That(
+                    LogicalPosition3.TryDifference(
+                        afterNativePan, afterIdleSettle, out LogicalVector3 nativePanDelta),
+                    Is.True);
+                Assert.That(
+                    LogicalLengthAsFloat(nativePanDelta), Is.GreaterThan(1f),
+                    "実入力を伴うObserverWarpedのPanは、proxy同期として捨ててはいけません。");
+                Assert.That(
+                    (bool)basisSyncField.GetValue(state), Is.True,
+                    "実入力後のReconcileは、次のsetter由来丸めを守るため基底同期を再度有効化します。");
+
+                // 実入力後にApplyが書いたproxyも、次の無入力Layoutで論理正本を動かしてはいけない。
+                m_SceneView.pivot += new Vector3(-0.25f, 0.125f, 0.5f);
+                absorb.Invoke(null, new object[] {
+                    m_SceneView, state, true, physicalCameraOffset, false,
+                });
+                LogicalPosition3 afterReconciledSettle = (LogicalPosition3)logicalPivotField.GetValue(state);
+                Assert.That(afterReconciledSettle.Value.X, Is.EqualTo(afterNativePan.Value.X));
+                Assert.That(afterReconciledSettle.Value.Y, Is.EqualTo(afterNativePan.Value.Y));
+                Assert.That(afterReconciledSettle.Value.Z, Is.EqualTo(afterNativePan.Value.Z));
+            }
+            finally
+            {
+                Object.DestroyImmediate(referenceObject);
+            }
+        }
+
+        /// <summary>
+        /// InputBridgeがUnavailableでUnity標準FPS飛行へ委譲された場合も、保持キーによる
+        /// 2フレーム目以降の差分をObserver proxy丸めとして捨てないことを確認します。
+        /// </summary>
+        /// <remarks>
+        /// Tools.viewToolがFPSのまま残るだけでは実入力とみなさず、実際のKeyDown/KeyUpから得た
+        /// 保持マスクだけを次Layoutへ再通知します。InputBridgeがActiveなら既存FreeFlightが正本を
+        /// 直接更新するため、このテストはisNativeFallback=trueを明示します。
+        /// </remarks>
+        [Test]
+        public void ObserverWarped_HeldNativeFlightKeyRearmsInputAcrossLayouts()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+
+            ViewTool originalViewTool = Tools.viewTool;
+            var referenceObject = new GameObject("ObserverWarped Held Native Flight Test Reference Camera");
+            try
+            {
+                Tools.viewTool = ViewTool.FPS;
+                Camera referenceCamera = referenceObject.AddComponent<Camera>();
+                referenceObject.AddComponent<RadialCamera>();
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+                viewState.UseGameCameraAsWarpCenter = true;
+                viewState.WarpCameraOverride = referenceCamera;
+
+                object state = GetViewportStateViaReflection(m_SceneView);
+                float limit = (float)OmniEditorSettings.instance.CameraPivotFloatLimit;
+                SetLogicalPivotViaReflection(m_SceneView, CreatePositionFromUnity(limit * 5f, 0f, 0f));
+
+                MethodInfo apply = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "ApplyLogicalViewportPhysicalState", BindingFlags.NonPublic | BindingFlags.Static);
+                MethodInfo absorb = typeof(SceneViewLogicalViewportController).GetMethod(
+                    "AbsorbViewportDelta", BindingFlags.NonPublic | BindingFlags.Static);
+                FieldInfo logicalPivotField = state.GetType().GetField(
+                    "LogicalPivot", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                FieldInfo inputPendingField = state.GetType().GetField(
+                    "NativeViewportInputPending",
+                    BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                Assert.That(apply, Is.Not.Null);
+                Assert.That(absorb, Is.Not.Null);
+                Assert.That(logicalPivotField, Is.Not.Null);
+                Assert.That(inputPendingField, Is.Not.Null);
+
+                Vector3 physicalCameraOffset =
+                    SceneViewLogicalViewportController.GetPhysicalCameraOffset(m_SceneView);
+                apply.Invoke(null, new object[] { m_SceneView, state, physicalCameraOffset, false });
+
+                var keyDown = new Event
+                {
+                    type = EventType.KeyDown,
+                    keyCode = KeyCode.W,
+                };
+                SceneViewLogicalViewportController.RecordNativeViewportManipulation(
+                    m_SceneView, keyDown);
+                Assert.That((bool)inputPendingField.GetValue(state), Is.True);
+
+                LogicalPosition3 before = (LogicalPosition3)logicalPivotField.GetValue(state);
+                m_SceneView.pivot += new Vector3(0.5f, 0f, 0f);
+                absorb.Invoke(null, new object[] {
+                    m_SceneView, state, true, physicalCameraOffset, true,
+                });
+                LogicalPosition3 afterFirstLayout = (LogicalPosition3)logicalPivotField.GetValue(state);
+                Assert.That(
+                    LogicalPosition3.TryDifference(
+                        afterFirstLayout, before, out LogicalVector3 firstDelta),
+                    Is.True);
+                Assert.That(LogicalLengthAsFloat(firstDelta), Is.GreaterThan(1f));
+
+                // BridgeがIdle/ObserveNativeならNativeFlySuppressorが標準移動を止めている。
+                // KeyDownの保持だけでproxy基底同期を解除してはいけない。
+                SceneViewLogicalViewportController.RefreshHeldNativeFlightInput(
+                    m_SceneView, isNativeFlying: true, isNativeFallback: false);
+                Assert.That(
+                    (bool)inputPendingField.GetValue(state), Is.False,
+                    "Bridgeが標準FPSへ委譲していない間は、保持キーをUnity pivot差分の入力にしてはいけません。");
+
+                // KeyDownは再送されない。NativeFallback相当の次Layoutでも保持キーから再通知する。
+                SceneViewLogicalViewportController.RefreshHeldNativeFlightInput(
+                    m_SceneView, isNativeFlying: true, isNativeFallback: true);
+                Assert.That((bool)inputPendingField.GetValue(state), Is.True);
+                m_SceneView.pivot += new Vector3(0.5f, 0f, 0f);
+                absorb.Invoke(null, new object[] {
+                    m_SceneView, state, true, physicalCameraOffset, true,
+                });
+                LogicalPosition3 afterSecondLayout = (LogicalPosition3)logicalPivotField.GetValue(state);
+                Assert.That(
+                    LogicalPosition3.TryDifference(
+                        afterSecondLayout, afterFirstLayout, out LogicalVector3 secondDelta),
+                    Is.True);
+                Assert.That(
+                    LogicalLengthAsFloat(secondDelta), Is.GreaterThan(1f),
+                    "保持中のFPSキーは、KeyDown後の2フレーム目以降も実入力として吸収されなければなりません。");
+
+                var keyUp = new Event
+                {
+                    type = EventType.KeyUp,
+                    keyCode = KeyCode.W,
+                };
+                SceneViewLogicalViewportController.RecordNativeViewportManipulation(
+                    m_SceneView, keyUp);
+                SceneViewLogicalViewportController.RefreshHeldNativeFlightInput(
+                    m_SceneView, isNativeFlying: true, isNativeFallback: true);
+                Assert.That(
+                    (bool)inputPendingField.GetValue(state), Is.False,
+                    "KeyUp後は残留したTools.viewTool==FPSだけで実入力を再通知してはいけません。");
+            }
+            finally
+            {
+                Tools.viewTool = originalViewTool;
+                Object.DestroyImmediate(referenceObject);
+            }
+        }
+
+        /// <summary>
         /// ObserverWarped経路の吸収が、同じ移動量を何フレームに分けても実質同じ結果になる
         /// （＝経路依存で発散しない）ことを確認します。
         /// </summary>
@@ -1035,6 +1512,7 @@ namespace Omni.Editor.Manager.Tests
                 apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero, false });
                 for (int i = 0; i < 3; i++)
                 {
+                    RecordNativeSceneViewPanInput(m_SceneView);
                     m_SceneView.pivot += new Vector3(0.3f, 0f, 0f);
                     absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
                 }
@@ -1045,6 +1523,7 @@ namespace Omni.Editor.Manager.Tests
                 // やり直すため、正本を戻してから順写像を呼び直す。
                 SetLogicalPivotViaReflection(m_SceneView, before);
                 apply.Invoke(null, new object[] { m_SceneView, state, Vector3.zero, false });
+                RecordNativeSceneViewPanInput(m_SceneView);
                 m_SceneView.pivot += new Vector3(0.9f, 0f, 0f);
                 absorb.Invoke(null, new object[] { m_SceneView, state, true, Vector3.zero, true });
 
@@ -1223,6 +1702,7 @@ namespace Omni.Editor.Manager.Tests
                 // オフセット(＝回転)だけを変える。
                 var offsetAfter = new Vector3(30f, -20f, -40f);
                 Vector3 pivotAfter = cameraPositionFixed - offsetAfter;
+                RecordNativeSceneViewPanInput(m_SceneView);
                 m_SceneView.pivot = pivotAfter;
 
                 absorb.Invoke(null, new object[] { m_SceneView, state, true, offsetAfter, true });
@@ -1659,6 +2139,121 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(actualOffset.Z, Is.EqualTo(expectedLogicalOffset.Z));
         }
 
+        /// <summary>
+        /// Unity標準のMMB Panを、次Layoutで観測されるpivot差分へ対応付けて記録します。
+        /// </summary>
+        private static void RecordNativeSceneViewPanInput(SceneView sceneView)
+        {
+            var input = new Event
+            {
+                type = EventType.MouseDrag,
+                button = 2,
+            };
+            SceneViewLogicalViewportController.RecordNativeViewportManipulation(sceneView, input);
+        }
+
+        /// <summary>
+        /// 本番の逆ヤコビアンを使わず、Observer中心に対するRadial写像の数値微分から
+        /// 混合方向の論理差分を求めます。
+        /// </summary>
+        private static bool TryPredictObserverInverseJacobianForTest(
+            in RadialSettings curve, in LogicalPosition3 logicalCamera,
+            in LogicalPosition3 observerCenter, Vector3 mappedDelta,
+            out LogicalVector3 predictedDelta)
+        {
+            predictedDelta = LogicalVector3.Zero;
+            if (!float.IsFinite(mappedDelta.x) || !float.IsFinite(mappedDelta.y) ||
+                !float.IsFinite(mappedDelta.z) ||
+                !LogicalPosition3.TryDifference(logicalCamera, observerCenter, out LogicalVector3 relative) ||
+                !LogicalVector3.TryLength(relative, out LogicalScalar distance) || distance.IsZero ||
+                !distance.TryToFloat(out float distanceMetres) || !(distanceMetres > 0.0f) ||
+                !float.IsFinite(distanceMetres) ||
+                !LogicalVector3.TryNormalize(relative, out LogicalVector3 logicalRadialDirection) ||
+                !logicalRadialDirection.TryToFloat3(out float3 radialDirection) ||
+                !math.all(math.isfinite(radialDirection)))
+            {
+                return false;
+            }
+
+            // 曲線実装がfloatのため、微分刻みを距離の1e-4（1m〜100km）にする。
+            // 小さすぎるとmap後に丸めで消え、大きすぎると局所一次近似でなくなる。
+            float stepMetres = Mathf.Clamp(distanceMetres * 1.0e-4f, 1.0f, 100000.0f);
+            if (!LogicalScalar.TryFromFloat(stepMetres, out LogicalScalar logicalStep))
+            {
+                return false;
+            }
+
+            float3 tangentSeed = math.abs(radialDirection.y) < 0.9f
+                ? new float3(0.0f, 1.0f, 0.0f)
+                : new float3(1.0f, 0.0f, 0.0f);
+            float3 tangentOne = math.normalize(math.cross(radialDirection, tangentSeed));
+            float3 tangentTwo = math.cross(radialDirection, tangentOne);
+            if (!math.all(math.isfinite(tangentOne)) || !math.all(math.isfinite(tangentTwo)) ||
+                math.lengthsq(tangentOne) <= 0.0f || math.lengthsq(tangentTwo) <= 0.0f ||
+                !TryEstimateObserverJacobianScaleForTest(
+                    curve, relative, radialDirection, logicalStep, out float radialScale) ||
+                !TryEstimateObserverJacobianScaleForTest(
+                    curve, relative, tangentOne, logicalStep, out float tangentOneScale) ||
+                !TryEstimateObserverJacobianScaleForTest(
+                    curve, relative, tangentTwo, logicalStep, out float tangentTwoScale))
+            {
+                return false;
+            }
+
+            float3 mappedDeltaFloat = new float3(mappedDelta.x, mappedDelta.y, mappedDelta.z);
+            float3 predictedFloat = radialDirection *
+                                      (math.dot(mappedDeltaFloat, radialDirection) / radialScale) +
+                                  tangentOne *
+                                      (math.dot(mappedDeltaFloat, tangentOne) / tangentOneScale) +
+                                  tangentTwo *
+                                      (math.dot(mappedDeltaFloat, tangentTwo) / tangentTwoScale);
+            return math.all(math.isfinite(predictedFloat)) &&
+                LogicalVector3.TryFromFloat3(predictedFloat, out predictedDelta);
+        }
+
+        /// <summary>
+        /// 中心差分で、指定方向に対するRadial写像の局所倍率を求めます。
+        /// </summary>
+        private static bool TryEstimateObserverJacobianScaleForTest(
+            in RadialSettings curve, in LogicalVector3 relative, float3 direction,
+            in LogicalScalar logicalStep, out float scale)
+        {
+            scale = 0.0f;
+            if (!LogicalVector3.TryFromFloat3(direction, out LogicalVector3 logicalDirection) ||
+                !LogicalVector3.TryScale(logicalDirection, logicalStep, out LogicalVector3 offset) ||
+                !LogicalVector3.TryAdd(relative, offset, out LogicalVector3 plus) ||
+                !LogicalVector3.TrySubtract(relative, offset, out LogicalVector3 minus) ||
+                !curve.TryMap(plus, out float3 mappedPlus) ||
+                !curve.TryMap(minus, out float3 mappedMinus) ||
+                !logicalStep.TryToFloat(out float stepMetres) || !(stepMetres > 0.0f))
+            {
+                return false;
+            }
+
+            float3 derivative = (mappedPlus - mappedMinus) / (2.0f * stepMetres);
+            scale = math.dot(derivative, direction);
+            return float.IsFinite(scale) && scale > 0.0f;
+        }
+
+        /// <summary>
+        /// 数値ヤコビアン期待値との差を、期待差分の長さで正規化して返します。
+        /// </summary>
+        private static bool TryMeasureObserverJacobianRelativeErrorForTest(
+            in LogicalVector3 actualDelta, in LogicalVector3 expectedDelta, out float relativeError)
+        {
+            relativeError = 0.0f;
+            if (!LogicalVector3.TrySubtract(actualDelta, expectedDelta, out LogicalVector3 errorDelta) ||
+                !LogicalVector3.TryLength(errorDelta, out LogicalScalar errorLength) ||
+                !LogicalVector3.TryLength(expectedDelta, out LogicalScalar expectedLength) ||
+                expectedLength.IsZero ||
+                !LogicalScalar.TryDivide(errorLength, expectedLength, out LogicalScalar errorRatio) ||
+                !errorRatio.TryToFloat(out relativeError))
+            {
+                return false;
+            }
+
+            return float.IsFinite(relativeError) && relativeError >= 0.0f;
+        }
         /// <summary>
         /// <c>logicalPivot - pivotOffset</c>（論理カメラ位置）を計算します。
         /// <see cref="SceneViewLogicalViewportController"/>内部の<c>TryAddUnityDelta</c>と

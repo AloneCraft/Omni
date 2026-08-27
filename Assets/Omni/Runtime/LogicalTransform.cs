@@ -12,7 +12,8 @@ namespace Omni
     /// Logical位置・回転・符号付きXYZ Scaleを固定小数点で保持するRuntimeコンポーネントです。
     /// Unity Transformは描画・編集境界の有限プロキシであり、空間の正本にはなりません。
     /// 親子合成、Bounds、距離判定はすべてLogical型で行います。
-    /// </summary>    [ExecuteAlways]
+    /// </summary>
+    [ExecuteAlways]
     [DisallowMultipleComponent]
     [AddComponentMenu("Omni/Logical Transform")]
     public sealed class LogicalTransform : MonoBehaviour, ISceneViewLogicalPositionProvider,

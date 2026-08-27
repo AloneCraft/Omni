@@ -254,17 +254,12 @@ namespace Omni.Editor.SceneViewNavigation
                 return;
             }
 
-            if (SceneViewLogicalViewportController.TryResolveTrackballDisplayPosition(
-                    sceneView, in targetLogical,
-                    out Vector3 currentTargetPhysical))
+            if (SceneViewLogicalViewportController.TryProjectTrackballLogicalPosition(
+                    sceneView, in targetLogical, out Vector3 _, out Vector2 currentGui, out float _))
             {
-                Vector2 currentGui = HandleUtility.WorldToGUIPoint(currentTargetPhysical);
-                if (IsFinite(currentGui))
-                {
-                    state.TrackballOrbitCurrentTargetGuiPosition = currentGui;
-                    state.TrackballOrbitTargetScreenErrorPixels =
-                        Vector2.Distance(state.TrackballOrbitTargetGuiPosition, currentGui);
-                }
+                state.TrackballOrbitCurrentTargetGuiPosition = currentGui;
+                state.TrackballOrbitTargetScreenErrorPixels =
+                    Vector2.Distance(state.TrackballOrbitTargetGuiPosition, currentGui);
             }
         }
 

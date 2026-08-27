@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7634aafe2ccee4f488d26fb2c017687c, type: 3}
+  m_Name: SaturnAssetManifest
+  m_EditorClassIdentifier: Omni.Saturn.Runtime::Omni.Saturn.SaturnAssetManifest
+  m_Entries:
+  - m_AssetId: license-source-snapshot
+    m_Kind: 4
+    m_Asset: {fileID: 4900000, guid: 5bb7920bcb8fc5045a978fcbb4ea463b, type: 3}
+    m_RequiredForRelease: 1
+    m_SourceUrl: https://voicevox.hiroshiba.jp/term/
+    m_TermsUrl: https://voicevox.hiroshiba.jp/term/
+    m_RetrievedOnUtc: 2026-08-27T00:00:00Z
+    m_GeneratedOnUtc: 
+    m_ContentHashSha256: 64eb366a9d3fc1a12da9e0e1097966410d7aa49053fe1e5c3837a64d3443fcf6
+    m_Attribution: "VOICEVOX:\u4E5D\u5DDE\u305D\u3089 \u2014 Saturn\u30C7\u30E2\u5229\u7528\u898F\u7D04\u51FA\u5178\u56FA\u5B9A"
+  - m_AssetId: saturn-download-evidence
+    m_Kind: 5
+    m_Asset: {fileID: 4900000, guid: 3787098cdeea71e49b37bfc33dd790ab, type: 3}
+    m_RequiredForRelease: 1
+    m_SourceUrl: https://pixabay.com/music/ambient-space-ambient-cinematic-music-338203/
+    m_TermsUrl: https://pixabay.com/service/license-summary/
+    m_RetrievedOnUtc: 2026-08-27T00:00:00Z
+    m_GeneratedOnUtc: 
+    m_ContentHashSha256: 4de3d2dba1f3b48834d971fb3dc54d71561eb4052a6c4dad256a325938dbd0d7
+    m_Attribution: "Saturn\u30C7\u30E2\u63A1\u7528\u7D20\u6750\u306E\u53D6\u5F97\u5143\u56FA\u5B9A"

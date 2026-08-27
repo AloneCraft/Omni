@@ -7,155 +7,144 @@ using UnityEngine;
 namespace Omni.Editor.SceneViewNavigation
 {
     /// <summary>
-    /// Unityが算出済みのScene View移動入力（WASD・Q/E）を読み取ります。
+    /// Unity標準Scene View飛行の入力ベクトルを安全に読み取るEditor専用Bridgeです。
+    /// 取得不能時は標準Unity飛行へ委譲し、入力ゼロ時はIdleとして明示します。
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>なぜ自前でキーを取らないのか。</b>Unity 6のScene View飛行は IMGUI ではなく
-    /// ShortcutManager で処理されています。実測で確認した割り当ては次のとおりです。
-    /// </para>
-    /// <list type="bullet">
-    /// <item><c>3D Viewport/Fly Mode Forward</c>(W) / <c>Backward</c>(S) / <c>Left</c>(A) /
-    /// <c>Right</c>(D) / <c>Up</c>(E) / <c>Down</c>(Q) — コンテキストは
-    /// <c>CameraFlyModeContext</c>（<c>[PriorityContext, ReserveModifiers(Shift)]</c>）</item>
-    /// <item><c>Scene View/FPS Look</c>(Mouse1) — コンテキストは <c>SceneViewViewport3D</c>／
-    /// <c>CameraFlyModeContext</c></item>
-    /// </list>
-    /// <para>
-    /// これらは<see cref="Event"/>として届かないため、<c>duringSceneGui</c>で
-    /// <c>Event.Use()</c>しても、<c>GUIUtility.hotControl</c>を先に取っても、
-    /// <c>beforeSceneGui</c>へ移しても、UI Toolkitのtrickle-downで捕まえても抑止できません
-    /// （実機で確認済み）。<c>ShortcutManager.RebindShortcut</c>で割り当てを外す手も、
-    /// 既定プロファイルが読み取り専用なので使えません。
-    /// </para>
-    /// <para>
-    /// <b>そこで入力はUnityに任せ、移動だけ差し替えます。</b>Unityが既に算出している
-    /// 移動ベクトルを読めば、ユーザーがキー割り当てを変更していても自動的に追従するという
-    /// 利点もあります。
-    /// </para>
-    /// <para>
-    /// <b>リフレクションを使う理由と安全策。</b><c>SceneNavigationInput</c>は internal 型ですが
-    /// メンバーは public なので到達できます。型が見つからない場合は
-    /// <see cref="TryGetInputVector"/>がfalseを返すだけで例外を投げません。呼び出し側は
-    /// その場合にUnity標準の飛行へ委ねてください。同じ「見つからなければ何もしない」形は
-    /// <c>SceneViewLogicalViewportController</c>が<c>AnnotationUtility.showSelectionOutline</c>で
-    /// 既に採っています。
-    /// </para>
-    /// </remarks>
     internal static class OmniSceneNavigationInputBridge
     {
-        private const string PreferredTypeName="UnityEditor.SceneNavigationInput";
-        private const string SimpleTypeName="SceneNavigationInput";
+        private const string PreferredTypeName = "UnityEditor.SceneNavigationInput";
+        private const string SimpleTypeName = "SceneNavigationInput";
 
         private static bool s_Resolved;
         private static PropertyInfo s_CurrentInputVector;
-        private static string s_Diagnostic=OmniL10n.Tr("unresolved");
+        private static string s_Diagnostic = OmniL10n.Tr("unresolved");
 
-        /// <summary>
-        /// 現在の移動入力ベクトルを返します。
-        /// </summary>
-        /// <remarks>
-        /// カメラローカルの向きです（X=右、Y=上、Z=前）。押されていなければ零ベクトルです。
-        /// 正規化されているとは限らないため、呼び出し側で正規化してください。
-        /// </remarks>
+        /// <summary>Unityが算出したカメラローカル移動方向の1フレームサンプルです。</summary>
+        internal readonly struct SceneNavigationInputSample
+        {
+            internal readonly Vector3 LocalDirection;
+            internal readonly bool IsZero;
+
+            internal SceneNavigationInputSample(Vector3 localDirection)
+            {
+                LocalDirection = localDirection;
+                IsZero = localDirection == Vector3.zero;
+            }
+        }
+
+        /// <summary>入力取得状態です。UnavailableとIdleを混同しないことが契約です。</summary>
+        internal enum SceneNavigationInputState
+        {
+            Unavailable,
+            Idle,
+            Active,
+        }
+
+        /// <summary>入力サンプルを取得できた場合にtrueを返します。</summary>
+        internal static bool TrySample(out SceneNavigationInputSample sample)
+        {
+            return GetInputState(out sample) != SceneNavigationInputState.Unavailable;
+        }
+
+        /// <summary>既存呼び出し互換のベクトル取得入口です。</summary>
         internal static bool TryGetInputVector(out Vector3 inputVector)
         {
-            inputVector=Vector3.zero;
+            bool available = TrySample(out SceneNavigationInputSample sample);
+            inputVector = sample.LocalDirection;
+            return available;
+        }
+
+        /// <summary>入力状態と同一時点のサンプルを取得します。</summary>
+        internal static SceneNavigationInputState GetInputState(
+            out SceneNavigationInputSample sample)
+        {
+            sample = new SceneNavigationInputSample(Vector3.zero);
             EnsureResolved();
-            if(s_CurrentInputVector==null)
+            if (s_CurrentInputVector == null)
             {
-                return false;
+                return SceneNavigationInputState.Unavailable;
             }
 
             try
             {
-                object value=s_CurrentInputVector.GetValue(null);
-                if(value is Vector3 vector)
+                object value = s_CurrentInputVector.GetValue(null);
+                if (value is Vector3 vector && IsFinite(vector))
                 {
-                    if(!IsFinite(vector))
-                    {
-                        return false;
-                    }
-
-                    inputVector=vector;
-                    return true;
+                    sample = new SceneNavigationInputSample(vector);
+                    return sample.IsZero
+                        ? SceneNavigationInputState.Idle
+                        : SceneNavigationInputState.Active;
                 }
             }
-            catch(TargetInvocationException)
+            catch (Exception exception)
             {
-                // Unity側の実装が変わって例外を投げるようになった場合は、以後読まない。
-                s_CurrentInputVector=null;
-                s_Diagnostic=OmniL10n.Tr("Disabled because getting currentInputVector threw an exception");
+                // Unity側の実装変更・反射例外は、以後標準飛行へ委譲します。
+                s_CurrentInputVector = null;
+                s_Diagnostic = OmniL10n.Tr(
+                    "Disabled because getting currentInputVector threw an exception: {0}",
+                    exception.Message);
             }
 
-            return false;
+            return SceneNavigationInputState.Unavailable;
         }
 
         private static void EnsureResolved()
         {
-            if(s_Resolved)
+            if (s_Resolved)
             {
                 return;
             }
 
-            s_Resolved=true;
-            Assembly editorAssembly=typeof(SceneView).Assembly;
-            Type type=editorAssembly.GetType(PreferredTypeName,false);
-            if(type==null)
+            s_Resolved = true;
+            Assembly editorAssembly = typeof(SceneView).Assembly;
+            Type type = editorAssembly.GetType(PreferredTypeName, false) ??
+                FindTypeByName(editorAssembly, SimpleTypeName);
+            if (type == null)
             {
-                type=FindTypeByName(editorAssembly,SimpleTypeName);
-            }
-
-            if(type==null)
-            {
-                s_Diagnostic=OmniL10n.Tr(
-                    "Type {0} was not found (deferring to Unity's standard flight).", SimpleTypeName);
+                s_Diagnostic = OmniL10n.Tr(
+                    "Type {0} was not found (deferring to Unity's standard flight).",
+                    SimpleTypeName);
                 return;
             }
 
-            s_CurrentInputVector=type.GetProperty(
-                "currentInputVector",BindingFlags.Public|BindingFlags.Static);
-            if(s_CurrentInputVector==null||s_CurrentInputVector.PropertyType!=typeof(Vector3))
+            s_CurrentInputVector = type.GetProperty(
+                "currentInputVector", BindingFlags.Public | BindingFlags.Static);
+            if (s_CurrentInputVector == null ||
+                s_CurrentInputVector.PropertyType != typeof(Vector3))
             {
-                s_CurrentInputVector=null;
-                s_Diagnostic=OmniL10n.Tr("{0}.currentInputVector(Vector3) was not found", type.FullName);
+                s_CurrentInputVector = null;
+                s_Diagnostic = OmniL10n.Tr(
+                    "{0}.currentInputVector(Vector3) was not found", type.FullName);
                 return;
             }
 
-            s_Diagnostic=OmniL10n.Tr("Reading from {0}", type.FullName);
+            s_Diagnostic = OmniL10n.Tr("Reading from {0}", type.FullName);
         }
 
-        /// <summary>
-        /// 名前空間が変わっても拾えるよう、型名だけで検索します。
-        /// </summary>
-        /// <remarks>
-        /// <c>Assembly.GetTypes</c>は一部の型が読み込めないと例外を投げます。
-        /// その場合でも読み込めた型だけで探索を続けます。
-        /// </remarks>
-        private static Type FindTypeByName(Assembly assembly,string simpleName)
+        private static Type FindTypeByName(Assembly assembly, string simpleName)
         {
             Type[] types;
             try
             {
-                types=assembly.GetTypes();
+                types = assembly.GetTypes();
             }
-            catch(ReflectionTypeLoadException exception)
+            catch (ReflectionTypeLoadException exception)
             {
-                types=exception.Types;
+                types = exception.Types;
             }
-            catch(Exception)
-            {
-                return null;
-            }
-
-            if(types==null)
+            catch (Exception)
             {
                 return null;
             }
 
-            for(int i=0;i<types.Length;i++)
+            if (types == null)
             {
-                if(types[i]!=null&&types[i].Name==simpleName)
+                return null;
+            }
+
+            for (int i = 0; i < types.Length; i++)
+            {
+                if (types[i] != null && types[i].Name == simpleName)
                 {
                     return types[i];
                 }
@@ -166,7 +155,9 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static bool IsFinite(Vector3 value)
         {
-            return float.IsFinite(value.x)&&float.IsFinite(value.y)&&float.IsFinite(value.z);
+            return float.IsFinite(value.x) &&
+                float.IsFinite(value.y) &&
+                float.IsFinite(value.z);
         }
     }
 }

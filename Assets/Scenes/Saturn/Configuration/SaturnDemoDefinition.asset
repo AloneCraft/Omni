@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68f53e76fc1dbad49841aa02c9b11a3d, type: 3}
+  m_Name: SaturnDemoDefinition
+  m_EditorClassIdentifier: Omni.Saturn.Runtime::Omni.Saturn.SaturnDemoDefinitionAsset
+  m_CelestialCatalog: {fileID: 11400000, guid: f97fb8a16e01c454bb4c2cbc8c7c4a30, type: 2}
+  m_SaturnBodyKey: Saturn
+  m_Seed: 1369911334
+  m_Revision: 1
+  m_ResidentParticleCount: 1000000
+  m_RingDefinition: {fileID: 11400000, guid: dc1ee1cefff8b1a46a54b901867e4b55, type: 2}
+  m_ShowDefinition: {fileID: 11400000, guid: 309529c1f58a6da43a179641bfe54467, type: 2}
+  m_MinimumParticleSizeMeters: 0.25
+  m_MaximumParticleSizeMeters: 3
+  m_MinimumSpinRateRadiansPerSecond: 0
+  m_MaximumSpinRateRadiansPerSecond: 2
+  m_GravitationalParameterMetersCubedPerSecondSquared: 37931187000000000

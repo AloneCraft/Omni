@@ -1,0 +1,28 @@
+{
+    "name": "Omni.Saturn.Editor.Tests",
+    "rootNamespace": "Omni.Saturn.Editor.Tests",
+    "references": [
+        "Omni.Saturn.Editor",
+        "Omni.Saturn.Core",
+        "Omni.Saturn.Runtime",
+        "Omni.Celestial.Core",
+        "Radial.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

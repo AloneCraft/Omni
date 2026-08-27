@@ -2,7 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using NUnit.Framework;
+using UnityEditor.TestTools.TestRunner.Api;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -15,13 +17,29 @@ namespace Omni.Editor.Manager.Tests
     {
         private Type m_AutomationType;
         private MethodInfo m_GetActiveTestRequestId;
+        private MethodInfo m_GetActiveTestSuiteKey;
         private MethodInfo m_SetActiveTestRequestId;
+        private MethodInfo m_SetActiveTestRequest;
         private MethodInfo m_ClearActiveTestRequestId;
         private MethodInfo m_TryBuildTestResultResponse;
         private MethodInfo m_GetProfilerCapturePath;
         private MethodInfo m_GetPerformanceBenchmarkSceneName;
+        private MethodInfo m_GetSuiteTestResultsPath;
+        private MethodInfo m_HasPendingTestRequest;
+        private MethodInfo m_IsTestRunSuccessful;
+        private MethodInfo m_StartTests;
         private FieldInfo m_ActiveTestRequestId;
+        private MethodInfo m_ValidateSaturnBenchmarkComparison;
+        private MethodInfo m_AbortActiveTestRequestForEditorState;
+        private FieldInfo m_ResponsePathField;
         private string m_OriginalRequestId;
+        private string m_OriginalSuiteKey;
+        private string m_ResponsePath;
+        private string m_ResponseWrittenByTestRequestId;
+        private bool m_HadOriginalResponse;
+        private byte[] m_OriginalResponseBytes;
+
+        private string m_BenchmarkComparisonTestDirectory;
 
         [SetUp]
         public void SetUp()
@@ -34,8 +52,12 @@ namespace Omni.Editor.Manager.Tests
             const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
             m_GetActiveTestRequestId = m_AutomationType.GetMethod(
                 "GetActiveTestRequestId", flags);
+            m_GetActiveTestSuiteKey = m_AutomationType.GetMethod(
+                "GetActiveTestSuiteKey", flags);
             m_SetActiveTestRequestId = m_AutomationType.GetMethod(
                 "SetActiveTestRequestId", flags);
+            m_SetActiveTestRequest = m_AutomationType.GetMethod(
+                "SetActiveTestRequest", flags);
             m_ClearActiveTestRequestId = m_AutomationType.GetMethod(
                 "ClearActiveTestRequestId", flags);
             m_TryBuildTestResultResponse = m_AutomationType.GetMethod(
@@ -44,29 +66,65 @@ namespace Omni.Editor.Manager.Tests
                 "GetProfilerCapturePath", flags);
             m_GetPerformanceBenchmarkSceneName = m_AutomationType.GetMethod(
                 "GetPerformanceBenchmarkSceneName", flags);
+            m_GetSuiteTestResultsPath = m_AutomationType.GetMethod(
+                "GetSuiteTestResultsPath", flags);
+            m_HasPendingTestRequest = m_AutomationType.GetMethod(
+                "HasPendingTestRequest", flags);
+            m_IsTestRunSuccessful = m_AutomationType.GetMethod(
+                "IsTestRunSuccessful", flags);
+            m_StartTests = m_AutomationType.GetMethod("StartTests", flags);
+            m_ValidateSaturnBenchmarkComparison = m_AutomationType.GetMethod(
+                "ValidateSaturnBenchmarkComparison", flags);
+            m_AbortActiveTestRequestForEditorState = m_AutomationType.GetMethod(
+                "AbortActiveTestRequestForEditorState", flags);
             m_ActiveTestRequestId = m_AutomationType.GetField(
                 "s_ActiveTestRequestId", flags);
+            m_ResponsePathField = m_AutomationType.GetField("ResponsePath", flags);
 
             Assert.IsNotNull(m_GetActiveTestRequestId);
+            Assert.IsNotNull(m_GetActiveTestSuiteKey);
             Assert.IsNotNull(m_SetActiveTestRequestId);
+            Assert.IsNotNull(m_SetActiveTestRequest);
             Assert.IsNotNull(m_ClearActiveTestRequestId);
             Assert.IsNotNull(m_TryBuildTestResultResponse);
             Assert.IsNotNull(m_GetProfilerCapturePath);
             Assert.IsNotNull(m_GetPerformanceBenchmarkSceneName);
+            Assert.IsNotNull(m_GetSuiteTestResultsPath);
+            Assert.IsNotNull(m_HasPendingTestRequest);
+            Assert.IsNotNull(m_IsTestRunSuccessful);
+            Assert.IsNotNull(m_StartTests);
             Assert.IsNotNull(m_ActiveTestRequestId);
+            Assert.IsNotNull(m_AbortActiveTestRequestForEditorState);
+            Assert.IsNotNull(m_ValidateSaturnBenchmarkComparison);
+            Assert.IsNotNull(m_ResponsePathField);
             m_OriginalRequestId = ReadActiveTestRequestId();
+            m_OriginalSuiteKey = ReadActiveTestSuiteKey();
+            m_ResponsePath = (string)m_ResponsePathField.GetValue(null);
+            m_HadOriginalResponse = File.Exists(m_ResponsePath);
+            m_OriginalResponseBytes = m_HadOriginalResponse
+                ? File.ReadAllBytes(m_ResponsePath)
+                : null;
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (string.IsNullOrEmpty(m_OriginalRequestId))
+            try
             {
-                m_ClearActiveTestRequestId?.Invoke(null, null);
+                if (string.IsNullOrEmpty(m_OriginalRequestId))
+                {
+                    m_ClearActiveTestRequestId?.Invoke(null, null);
+                }
+                else
+                {
+                    m_SetActiveTestRequest?.Invoke(
+                        null, new object[] { m_OriginalRequestId, m_OriginalSuiteKey });
+                }
             }
-            else
+            finally
             {
-                m_SetActiveTestRequestId?.Invoke(null, new object[] { m_OriginalRequestId });
+                RestoreResponseFile();
+                DeleteBenchmarkComparisonTestDirectory();
             }
         }
 
@@ -84,6 +142,62 @@ namespace Omni.Editor.Manager.Tests
             m_ActiveTestRequestId.SetValue(null, null);
 
             Assert.AreEqual(requestId, ReadActiveTestRequestId());
+        }
+
+        [Test]
+        public void PendingTestRequest_AfterStaticCacheReset_RemainsDetected()
+        {
+            m_SetActiveTestRequestId.Invoke(
+                null, new object[] { "omni-open-editor-pending-request-regression" });
+            m_ActiveTestRequestId.SetValue(null, null);
+
+            bool pending = (bool)m_HasPendingTestRequest.Invoke(null, null);
+
+            Assert.That(pending, Is.True);
+        }
+
+        [Test]
+        public void ActiveTestRequest_TracksSuiteKeyForSeparatedResults()
+        {
+            m_SetActiveTestRequest.Invoke(null, new object[]
+            {
+                "omni-open-editor-suite-key-regression",
+                "saturn-playmode",
+            });
+
+            Assert.That(ReadActiveTestSuiteKey(), Is.EqualTo("saturn-playmode"));
+        }
+
+        /// <summary>
+        /// 実行中suiteがある間に遅延した別要求を受けても、既存の要求を置換せず、
+        /// 遅延要求だけを明示的に拒否することを固定します。
+        /// </summary>
+        [Test]
+        public void StartTests_WhenAnotherRequestIsActive_RejectsWithoutReplacingActiveRequest()
+        {
+            const string activeRequestId = "omni-open-editor-active-request-regression";
+            const string delayedRequestId = "omni-open-editor-delayed-request-regression";
+            m_SetActiveTestRequest.Invoke(null, new object[]
+            {
+                activeRequestId,
+                "saturn-playmode",
+            });
+            m_ResponseWrittenByTestRequestId = delayedRequestId;
+
+            Assert.DoesNotThrow(() => m_StartTests.Invoke(null, new object[]
+            {
+                delayedRequestId,
+                "saturn-editmode",
+                new[] { "Omni.Saturn.Tests" },
+                TestMode.EditMode,
+            }));
+
+            Assert.That(ReadActiveTestRequestId(), Is.EqualTo(activeRequestId));
+            Assert.That(ReadActiveTestSuiteKey(), Is.EqualTo("saturn-playmode"));
+            string response = File.ReadAllText(m_ResponsePath);
+            Assert.That(response, Does.StartWith(delayedRequestId + "|ERROR"));
+            Assert.That(response, Does.Contain(activeRequestId));
+            Assert.That(response, Does.Contain("was not started because test request"));
         }
 
         /// <summary>
@@ -183,6 +297,7 @@ namespace Omni.Editor.Manager.Tests
         /// </summary>
         [TestCase("build-performance:Galaxy", "Galaxy")]
         [TestCase("build-performance:Scale", "Scale")]
+        [TestCase("build-performance:Saturn", "Saturn")]
         public void PerformanceBenchmarkCommand_AllowedScene_ReturnsCanonicalSceneName(
             string command,
             string expectedSceneName)
@@ -208,12 +323,607 @@ namespace Omni.Editor.Manager.Tests
                 () => m_GetPerformanceBenchmarkSceneName.Invoke(null, new object[] { command }));
 
             Assert.That(exception.InnerException, Is.TypeOf<ArgumentException>());
-            Assert.That(exception.InnerException.Message, Does.Contain("GalaxyまたはScale"));
+            Assert.That(exception.InnerException.Message, Does.Contain("Galaxy、ScaleまたはSaturn"));
+        }
+
+        [TestCase("manager-editmode", "TestResults.Manager.EditMode.xml")]
+        [TestCase("galaxy-editmode", "TestResults.Galaxy.EditMode.xml")]
+        [TestCase("saturn-editmode", "TestResults.Saturn.EditMode.xml")]
+        [TestCase("saturn-playmode", "TestResults.Saturn.PlayMode.xml")]
+        [TestCase("saturn-gpu", "TestResults.Saturn.Gpu.xml")]
+        public void SuiteTestResultsPath_UsesDistinctStableXmlName(
+            string suiteKey,
+            string expectedFileName)
+        {
+            string path = (string)m_GetSuiteTestResultsPath.Invoke(
+                null, new object[] { suiteKey });
+
+            Assert.That(Path.GetFileName(path), Is.EqualTo(expectedFileName));
+        }
+
+        [TestCase("saturn-playmode", 0, 0, 0, true)]
+        [TestCase("saturn-playmode", 1, 0, 0, false)]
+        [TestCase("saturn-playmode", 0, 1, 0, false)]
+        [TestCase("saturn-playmode", 0, 0, 1, false)]
+        [TestCase("saturn-gpu", 0, 0, 0, true)]
+        [TestCase("saturn-gpu", 1, 0, 0, false)]
+        [TestCase("saturn-gpu", 0, 1, 0, false)]
+        [TestCase("saturn-gpu", 0, 0, 1, false)]
+        [TestCase("saturn-editmode", 0, 1, 1, true)]
+        public void TestRunSuccess_SaturnPlayModeRejectsFailureSkipAndInconclusive(
+            string suiteKey, int failed, int skipped, int inconclusive, bool expected)
+        {
+            bool succeeded = (bool)m_IsTestRunSuccessful.Invoke(
+                null, new object[] { suiteKey, failed, skipped, inconclusive });
+
+            Assert.That(succeeded, Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// 正常なschema v4 JSONを指すmanifestは、Automationが既存C# validatorの合格DTOを
+        /// 返すことを確認します。
+        /// </summary>
+        [Test]
+        public void SaturnBenchmarkComparison_ValidManifest_ReturnsPassedDto()
+        {
+            string directory = CreateBenchmarkComparisonTestDirectory();
+            string frustumOnlyJsonPath = WriteBenchmarkComparisonReport(
+                directory, "frustum.json", "FrustumOnly",
+                600000000L, 600000000L, 10f);
+            string omniJsonPath = WriteBenchmarkComparisonReport(
+                directory, "omni.json", "Omni",
+                300000000L, 300000000L, 8f);
+            string manifestPath = WriteBenchmarkComparisonManifest(
+                directory, frustumOnlyJsonPath, omniJsonPath);
+            object[] arguments =
+            {
+                "validate-saturn-benchmark:" + manifestPath,
+                false,
+            };
+
+            string responseJson = (string)m_ValidateSaturnBenchmarkComparison.Invoke(
+                null, arguments);
+            var response = UnityEngine.JsonUtility.FromJson<BenchmarkBridgeResponse>(
+                responseJson);
+
+            Assert.That((bool)arguments[1], Is.True);
+            Assert.That(response, Is.Not.Null);
+            Assert.That(response.passed, Is.True);
+            Assert.That(response.failureReasons, Is.Empty);
+        }
+
+        /// <summary>
+        /// 存在しないmanifestと必須フィールドを欠くmanifestを、判定前に明示的に拒否します。
+        /// </summary>
+        [Test]
+        public void SaturnBenchmarkComparison_MissingOrInvalidManifest_ThrowsClearException()
+        {
+            string directory = CreateBenchmarkComparisonTestDirectory();
+            string missingPath = Path.Combine(directory, "missing-manifest.json");
+            TargetInvocationException missing = Assert.Throws<TargetInvocationException>(
+                () => m_ValidateSaturnBenchmarkComparison.Invoke(
+                    null,
+                    new object[]
+                    {
+                        "validate-saturn-benchmark:" + missingPath,
+                        false,
+                    }));
+            Assert.That(missing.InnerException, Is.TypeOf<FileNotFoundException>());
+            Assert.That(((FileNotFoundException)missing.InnerException).FileName,
+                Is.EqualTo(missingPath));
+
+            string invalidPath = Path.Combine(directory, "invalid-manifest.json");
+            File.WriteAllText(
+                invalidPath,
+                "{\"schemaVersion\":1}",
+                new UTF8Encoding(false));
+            TargetInvocationException invalid = Assert.Throws<TargetInvocationException>(
+                () => m_ValidateSaturnBenchmarkComparison.Invoke(
+                    null,
+                    new object[]
+                    {
+                        "validate-saturn-benchmark:" + invalidPath,
+                        false,
+                    }));
+            Assert.That(invalid.InnerException, Is.TypeOf<ArgumentException>());
+            Assert.That(invalid.InnerException.Message,
+                Does.Contain("comparison input manifest is invalid"));
+        }
+
+        /// <summary>
+        /// C# validatorが不合格にした比較はERROR用のfalse DTOとして返し、PowerShellが
+        /// 旧ValidatorCommandだけで合格へ迂回できないようにします。
+        /// </summary>
+        [Test]
+        public void SaturnBenchmarkComparison_ValidatorFailure_ReturnsFailedDto()
+        {
+            string directory = CreateBenchmarkComparisonTestDirectory();
+            string frustumOnlyJsonPath = WriteBenchmarkComparisonReport(
+                directory, "frustum.json", "FrustumOnly",
+                600000000L, 600000000L, 10f);
+            string invalidOmniJsonPath = WriteBenchmarkComparisonReport(
+                directory, "invalid-omni.json", "FrustumOnly",
+                300000000L, 300000000L, 8f);
+            string manifestPath = WriteBenchmarkComparisonManifest(
+                directory, frustumOnlyJsonPath, invalidOmniJsonPath);
+            object[] arguments =
+            {
+                "validate-saturn-benchmark:" + manifestPath,
+                true,
+            };
+
+            string responseJson = (string)m_ValidateSaturnBenchmarkComparison.Invoke(
+                null, arguments);
+            var response = UnityEngine.JsonUtility.FromJson<BenchmarkBridgeResponse>(
+                responseJson);
+
+            Assert.That((bool)arguments[1], Is.False);
+            Assert.That(response, Is.Not.Null);
+            Assert.That(response.passed, Is.False);
+            Assert.That(response.failureReasons,
+                Does.Contain("omni_culling_mode_invalid"));
+        }
+
+        /// <summary>
+        /// テスト専用の比較成果物ディレクトリを作成します。
+        /// </summary>
+        private string CreateBenchmarkComparisonTestDirectory()
+        {
+            string parent = Path.Combine(
+                Path.GetTempPath(),
+                "OmniOpenEditorAutomationTests");
+            m_BenchmarkComparisonTestDirectory = Path.Combine(
+                parent,
+                Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(m_BenchmarkComparisonTestDirectory);
+            return m_BenchmarkComparisonTestDirectory;
+        }
+
+        /// <summary>
+        /// 既存C# validatorが合格できるschema v4測定JSONをテスト専用に書き出します。
+        /// </summary>
+        private static string WriteBenchmarkComparisonReport(
+            string directory,
+            string fileName,
+            string cullingMode,
+            long candidateCount,
+            long workingSetWriteCount,
+            float ringCullingP95Ms)
+        {
+            var report = new BenchmarkReport
+            {
+                schemaVersion = 4,
+                unityVersion = "6000.5.0f1",
+                platform = "WindowsPlayer",
+                developmentBuild = true,
+                backend = "BRG",
+                benchmarkKind = "SaturnLargeResident",
+                cullingMode = cullingMode,
+                residencyMode = "Resident",
+                contentFingerprint = "automation-comparison-content",
+                validForComparison = true,
+                comparisonInvalidReason = string.Empty,
+                hasSequenceTime = true,
+                sequenceTimeSeconds = 156d,
+                hasStreamingRange = false,
+                environment = new BenchmarkEnvironment
+                {
+                    operatingSystem = "Windows 11",
+                    processorType = "Test CPU",
+                    processorCount = 16,
+                    systemMemorySizeMb = 32768,
+                    graphicsDeviceName = "Test GPU",
+                    graphicsDeviceVendor = "Test Vendor",
+                    graphicsDeviceVersion = "1.0",
+                    graphicsDeviceType = "Direct3D12",
+                    graphicsMemorySizeMb = 8192,
+                    graphicsMultiThreaded = true,
+                    targetFrameRate = -1,
+                },
+                qualityName = "PC High",
+                screenWidth = 1920,
+                screenHeight = 1080,
+                vSyncCount = 0,
+                hasExpectedQuality = true,
+                hasExpectedScreenResolution = true,
+                hasExpectedVSync = true,
+                hasExpectedRuntimeConfiguration = true,
+                requestedBenchmarkScene = "Saturn",
+                activeSceneName = "Saturn",
+                activeScenePath = "Assets/Scenes/Saturn/Saturn.unity",
+                warmupFrames = 120,
+                requestedSampleFrames = 600,
+                collectedSampleFrames = 600,
+                frameTimingFeatureEnabled = true,
+                frameTimingSampleCount = 600,
+                hasRequiredFrameTiming = true,
+                hasRequiredRecorders = true,
+                hasRequiredGcRecorder = true,
+                hasSteadyStateZeroGcAllocation = true,
+                scenePreparationSucceeded = true,
+                counterCaptureSucceeded = true,
+                postWarmupCpuFrameTiming = CreateTiming(10f, 20f),
+                postWarmupGpuFrameTiming = CreateTiming(11f, 21f),
+                timings = new BenchmarkTimings
+                {
+                    markerStatistics = new[]
+                    {
+                        new BenchmarkMarker
+                        {
+                            markerName = "Omni.Saturn.BRG.Culling",
+                            hasData = true,
+                            sampleCount = 600,
+                            p95Ms = ringCullingP95Ms,
+                            maximumMs = ringCullingP95Ms + 1f,
+                        },
+                    },
+                },
+                counters = new[]
+                {
+                    CreateCounter("cullingCandidateCount", candidateCount),
+                    CreateCounter("instanceWriteCount", workingSetWriteCount),
+                    CreateCounter("visibleInstanceCount", 120000000L),
+                    CreateCounter("failOpenCount", 0L),
+                    CreateCounter("staleViewContextCount", 0L),
+                    CreateCounter("indeterminateShellRelationCount", 0L),
+                },
+                gatePassed = true,
+                benchmarkStatus = "completed",
+            };
+            string path = Path.Combine(directory, fileName);
+            File.WriteAllText(
+                path,
+                UnityEngine.JsonUtility.ToJson(report),
+                new UTF8Encoding(false));
+            return path;
+        }
+
+        /// <summary>
+        /// Automation bridgeが受け取る最小manifestを書き出します。
+        /// </summary>
+        private static string WriteBenchmarkComparisonManifest(
+            string directory,
+            string frustumOnlyJsonPath,
+            string omniJsonPath)
+        {
+            var manifest = new BenchmarkComparisonManifest
+            {
+                schemaVersion = 1,
+                validator =
+                    "Omni.Diagnostics.OmniBenchmarkComparisonValidator.ValidateJson",
+                frustumOnlyJsonPath = frustumOnlyJsonPath,
+                omniJsonPath = omniJsonPath,
+            };
+            string path = Path.Combine(directory, "comparison-input.json");
+            File.WriteAllText(
+                path,
+                UnityEngine.JsonUtility.ToJson(manifest),
+                new UTF8Encoding(false));
+            return path;
+        }
+
+        /// <summary>
+        /// 必須FrameTimingの統計値を作成します。
+        /// </summary>
+        private static BenchmarkTiming CreateTiming(float p95Ms, float maximumMs)
+        {
+            return new BenchmarkTiming
+            {
+                hasData = true,
+                sampleCount = 600,
+                p95Ms = p95Ms,
+                maximumMs = maximumMs,
+            };
+        }
+
+        /// <summary>
+        /// 600フレームのカウンター統計値を作成します。
+        /// </summary>
+        private static BenchmarkCounter CreateCounter(string name, long total)
+        {
+            return new BenchmarkCounter
+            {
+                counterName = name,
+                sampleCount = 600,
+                total = total,
+                p95PerFrame = total / 600L,
+                maximumPerFrame = total / 600L,
+            };
+        }
+
+        /// <summary>
+        /// テストで作成した一時ディレクトリだけを削除します。
+        /// </summary>
+        private void DeleteBenchmarkComparisonTestDirectory()
+        {
+            if (string.IsNullOrEmpty(m_BenchmarkComparisonTestDirectory))
+            {
+                return;
+            }
+
+            string parent = Path.GetFullPath(Path.Combine(
+                Path.GetTempPath(),
+                "OmniOpenEditorAutomationTests"));
+            string directory = Path.GetFullPath(m_BenchmarkComparisonTestDirectory);
+            string prefix = parent.TrimEnd(
+                Path.DirectorySeparatorChar,
+                Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (directory.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                Directory.Exists(directory))
+            {
+                Directory.Delete(directory, true);
+            }
+
+            m_BenchmarkComparisonTestDirectory = null;
+        }
+
+        /// <summary>
+        /// schema v4 validatorの入力に合わせるテスト専用レポートです。
+        /// </summary>
+        [Serializable]
+        private sealed class BenchmarkReport
+        {
+            public int schemaVersion;
+            public string unityVersion;
+            public string platform;
+            public bool developmentBuild;
+            public string backend;
+            public string benchmarkKind;
+            public string cullingMode;
+            public string residencyMode;
+            public string contentFingerprint;
+            public bool validForComparison;
+            public string comparisonInvalidReason;
+            public bool hasSequenceTime;
+            public double sequenceTimeSeconds;
+            public bool hasStreamingRange;
+            public BenchmarkEnvironment environment;
+            public string qualityName;
+            public int screenWidth;
+            public int screenHeight;
+            public int vSyncCount;
+            public bool hasExpectedQuality;
+            public bool hasExpectedScreenResolution;
+            public bool hasExpectedVSync;
+            public bool hasExpectedRuntimeConfiguration;
+            public string requestedBenchmarkScene;
+            public string activeSceneName;
+            public string activeScenePath;
+            public int warmupFrames;
+            public int requestedSampleFrames;
+            public int collectedSampleFrames;
+            public bool frameTimingFeatureEnabled;
+            public int frameTimingSampleCount;
+            public bool hasRequiredFrameTiming;
+            public bool hasRequiredRecorders;
+            public bool hasRequiredGcRecorder;
+            public bool hasSteadyStateZeroGcAllocation;
+            public bool scenePreparationSucceeded;
+            public bool counterCaptureSucceeded;
+            public BenchmarkTiming postWarmupCpuFrameTiming;
+            public BenchmarkTiming postWarmupGpuFrameTiming;
+            public BenchmarkTimings timings;
+            public BenchmarkCounter[] counters;
+            public bool gatePassed;
+            public string benchmarkStatus;
+        }
+
+        /// <summary>
+        /// schema v4の実行環境情報を表すテスト用DTOです。
+        /// </summary>
+        [Serializable]
+        private sealed class BenchmarkEnvironment
+        {
+            public string operatingSystem;
+            public string processorType;
+            public int processorCount;
+            public int systemMemorySizeMb;
+            public string graphicsDeviceName;
+            public string graphicsDeviceVendor;
+            public string graphicsDeviceVersion;
+            public string graphicsDeviceType;
+            public int graphicsMemorySizeMb;
+            public bool graphicsMultiThreaded;
+            public int targetFrameRate;
+        }
+
+        /// <summary>
+        /// schema v4のFrameTiming統計値を表すテスト用DTOです。
+        /// </summary>
+        [Serializable]
+        private sealed class BenchmarkTiming
+        {
+            public bool hasData;
+            public int sampleCount;
+            public float p95Ms;
+            public float maximumMs;
+        }
+
+        /// <summary>
+        /// schema v4のmarker集合を表すテスト用DTOです。
+        /// </summary>
+        [Serializable]
+        private sealed class BenchmarkTimings
+        {
+            public BenchmarkMarker[] markerStatistics;
+        }
+
+        /// <summary>
+        /// schema v4の単一Profiler markerを表すテスト用DTOです。
+        /// </summary>
+        [Serializable]
+        private sealed class BenchmarkMarker
+        {
+            public string markerName;
+            public bool hasData;
+            public int sampleCount;
+            public float p95Ms;
+            public float maximumMs;
+        }
+
+        /// <summary>
+        /// schema v4の粒子カウンター統計値を表すテスト用DTOです。
+        /// </summary>
+        [Serializable]
+        private sealed class BenchmarkCounter
+        {
+            public string counterName;
+            public int sampleCount;
+            public long total;
+            public long p95PerFrame;
+            public long maximumPerFrame;
+        }
+
+        /// <summary>
+        /// Automation bridgeへ渡す比較input manifestのテスト用DTOです。
+        /// </summary>
+        [Serializable]
+        private sealed class BenchmarkComparisonManifest
+        {
+            public int schemaVersion;
+            public string validator;
+            public string frustumOnlyJsonPath;
+            public string omniJsonPath;
+        }
+
+        /// <summary>
+        /// Automation bridgeから返る比較結果JSONの最小DTOです。
+        /// </summary>
+        [Serializable]
+        private sealed class BenchmarkBridgeResponse
+        {
+            public bool passed = false;
+            public string[] failureReasons = new string[0];
+        }
+
+        /// <summary>
+        /// 停止済み要求のIDが完全一致する場合だけ、既存ReleaseTestRunner経由で
+        /// callback、SessionState、要求ファイルをまとめて解放することを固定します。
+        /// </summary>
+        [Test]
+        public void AbortActiveTestRequest_MatchingStoppedRequest_ReleasesAllRequestState()
+        {
+            const string requestId = "omni-open-editor-abort-matching-regression";
+            m_SetActiveTestRequest.Invoke(null, new object[]
+            {
+                requestId,
+                "saturn-playmode",
+            });
+            object[] arguments =
+            {
+                "abort-active-test-request:" + requestId,
+                false,
+                false,
+                false,
+                false,
+            };
+
+            string response = (string)m_AbortActiveTestRequestForEditorState.Invoke(
+                null, arguments);
+
+            Assert.That((bool)arguments[4], Is.True);
+            Assert.That(response, Does.Contain(
+                "Aborted active test request " + requestId));
+            Assert.That(ReadActiveTestRequestId(), Is.Empty);
+            Assert.That((bool)m_HasPendingTestRequest.Invoke(null, null), Is.False);
+        }
+
+        /// <summary>
+        /// 別IDのabortは、要求状態とTestRunnerを変更せず明示的に拒否することを固定します。
+        /// </summary>
+        [Test]
+        public void AbortActiveTestRequest_MismatchedRequestId_RejectsWithoutRelease()
+        {
+            const string activeRequestId = "omni-open-editor-abort-active-regression";
+            const string requestedRequestId = "omni-open-editor-abort-other-regression";
+            m_SetActiveTestRequest.Invoke(null, new object[]
+            {
+                activeRequestId,
+                "saturn-playmode",
+            });
+            object[] arguments =
+            {
+                "abort-active-test-request:" + requestedRequestId,
+                false,
+                false,
+                false,
+                true,
+            };
+
+            string response = (string)m_AbortActiveTestRequestForEditorState.Invoke(
+                null, arguments);
+
+            Assert.That((bool)arguments[4], Is.False);
+            Assert.That(response, Does.Contain(requestedRequestId));
+            Assert.That(response, Does.Contain(activeRequestId));
+            Assert.That(ReadActiveTestRequestId(), Is.EqualTo(activeRequestId));
+            Assert.That((bool)m_HasPendingTestRequest.Invoke(null, null), Is.True);
+        }
+
+        /// <summary>
+        /// PlayMode中のabortは、停止済み要求の解放でも拒否して状態を保持することを固定します。
+        /// </summary>
+        [Test]
+        public void AbortActiveTestRequest_PlayModeActive_RejectsWithoutRelease()
+        {
+            const string requestId = "omni-open-editor-abort-playmode-regression";
+            m_SetActiveTestRequest.Invoke(null, new object[]
+            {
+                requestId,
+                "saturn-playmode",
+            });
+            object[] arguments =
+            {
+                "abort-active-test-request:" + requestId,
+                true,
+                false,
+                false,
+                true,
+            };
+
+            string response = (string)m_AbortActiveTestRequestForEditorState.Invoke(
+                null, arguments);
+
+            Assert.That((bool)arguments[4], Is.False);
+            Assert.That(response, Does.Contain("PlayMode is active"));
+            Assert.That(ReadActiveTestRequestId(), Is.EqualTo(requestId));
+            Assert.That((bool)m_HasPendingTestRequest.Invoke(null, null), Is.True);
         }
 
         private string ReadActiveTestRequestId()
         {
             return (string)m_GetActiveTestRequestId.Invoke(null, null);
+        }
+
+        private string ReadActiveTestSuiteKey()
+        {
+            return (string)m_GetActiveTestSuiteKey.Invoke(null, null);
+        }
+
+        private void RestoreResponseFile()
+        {
+            if (string.IsNullOrEmpty(m_ResponsePath) ||
+                string.IsNullOrEmpty(m_ResponseWrittenByTestRequestId) ||
+                !File.Exists(m_ResponsePath))
+            {
+                return;
+            }
+
+            string currentResponse = File.ReadAllText(m_ResponsePath);
+            if (!currentResponse.StartsWith(
+                    m_ResponseWrittenByTestRequestId + "|", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (m_HadOriginalResponse)
+            {
+                File.WriteAllBytes(m_ResponsePath, m_OriginalResponseBytes);
+            }
+            else
+            {
+                File.Delete(m_ResponsePath);
+            }
         }
     }
 }

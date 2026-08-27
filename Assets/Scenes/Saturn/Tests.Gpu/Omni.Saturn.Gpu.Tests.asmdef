@@ -1,0 +1,26 @@
+{
+    "name": "Omni.Saturn.Gpu.Tests",
+    "rootNamespace": "Omni.Saturn.Gpu.Tests",
+    "references": [
+        "Omni.Saturn.Core",
+        "Omni.Saturn.Runtime",
+        "Omni.BatchRendering.Runtime",
+        "Radial.Runtime",
+        "Unity.Collections",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "UnityEngine.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

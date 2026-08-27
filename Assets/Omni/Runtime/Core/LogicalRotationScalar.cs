@@ -79,6 +79,40 @@ namespace Omni.Core
         }
 
         /// <summary>
+        /// 0〜1の補間比率で線形補間を試みます（<see cref="LogicalQuaternion.TryNlerp"/>の成分計算）。
+        /// <c>from+(to-from)*t</c> の順で計算し、差をraw整数上で先に取ります。
+        /// </summary>
+        /// <param name="from">開始成分。</param>
+        /// <param name="to">終了成分。</param>
+        /// <param name="t">補間比率(0〜1)。</param>
+        /// <param name="result">補間結果。失敗時はゼロ。</param>
+        internal static bool TryLerp(
+            in LogicalRotationScalar from,
+            in LogicalRotationScalar to,
+            in LogicalScalar t,
+            out LogicalRotationScalar result)
+        {
+            result = Zero;
+            if (!LogicalIntRaw.TrySubtract(to.Raw, from.Raw, out LogicalIntRaw deltaRaw))
+            {
+                return false;
+            }
+
+            if (!TryMultiplyByScalar(new LogicalRotationScalar(deltaRaw), t, out LogicalRotationScalar scaled))
+            {
+                return false;
+            }
+
+            if (!LogicalIntRaw.TryAdd(from.Raw, scaled.Raw, out LogicalIntRaw sum))
+            {
+                return false;
+            }
+
+            result = new LogicalRotationScalar(sum);
+            return true;
+        }
+
+        /// <summary>
         /// 4項の符号付き積（各項はnegateがtrueなら減算）をLogicalWideIntアキュムレータで
         /// 全て合成してから一度だけ丸めます。Quaternion Hamilton積の各成分
         /// （4項の和）で、個々の積を先に丸めてから合成する誤差の蓄積を避けるために使います。

@@ -247,6 +247,69 @@ namespace Omni.Editor.Manager.Tests
         /// 辺トポロジーの抽出（<see cref="MeshSilhouetteEdgeCache"/>）の回帰です。
         /// </summary>
         [Test]
+        public void HighDensityOutline_ProjectsSegmentsForDenseMesh()
+        {
+            const int columns = 201;
+            const int rows = 101;
+            var vertices = new Vector3[columns * rows];
+            for (int y = 0; y < rows; y++)
+            {
+                float v = (float)y / (rows - 1);
+                for (int x = 0; x < columns; x++)
+                {
+                    float u = (float)x / (columns - 1);
+                    vertices[y * columns + x] = new Vector3(
+                        (u - 0.5f) * 2.0f, (v - 0.5f) * 2.0f, 5.0f);
+                }
+            }
+
+            var triangles = new int[(columns - 1) * (rows - 1) * 6];
+            Assert.That(vertices.Length, Is.GreaterThan(20000));
+            int triangleIndex = 0;
+            for (int y = 0; y < rows - 1; y++)
+            {
+                for (int x = 0; x < columns - 1; x++)
+                {
+                    int current = y * columns + x;
+                    int next = current + columns;
+                    triangles[triangleIndex++] = current;
+                    triangles[triangleIndex++] = next;
+                    triangles[triangleIndex++] = current + 1;
+                    triangles[triangleIndex++] = current + 1;
+                    triangles[triangleIndex++] = next;
+                    triangles[triangleIndex++] = next + 1;
+                }
+            }
+
+            Mesh mesh = new Mesh();
+            mesh.vertices = vertices;
+            mesh.triangles = triangles;
+            var owner = new GameObject();
+            m_CreatedObjects.Add(owner);
+            Camera camera = CreateCamera();
+            LogicalPosition3 cameraPosition = LogicalPosition3.Zero;
+            Assert.That(LogicalRenderPose.TryResolve(owner.transform, out LogicalRenderPose pose), Is.True);
+            try
+            {
+                Assert.That(
+                    HighDensitySelectionOutline.TryBuildProjectedOutlineStatsForTesting(
+                        mesh, 1024, camera, new Rect(0.0f, 0.0f, 800.0f, 600.0f),
+                        in pose, in cameraPosition, RadialSettings.Default, true,
+                        out int segmentCount, out Rect bounds),
+                    Is.True);
+                Assert.That(segmentCount, Is.GreaterThan(0));
+                Assert.That(bounds.width, Is.GreaterThan(0.0f));
+                Assert.That(bounds.height, Is.GreaterThan(0.0f));
+                Assert.That(bounds.Overlaps(new Rect(0.0f, 0.0f, 800.0f, 600.0f)), Is.True);
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+            }
+        }
+
+        /// <summary>辺トポロジーの抽出（MeshSilhouetteEdgeCache）の回帰です。</summary>
+        [Test]
         public void MeshSilhouetteEdgeCache_GetOrCache()
         {
             {

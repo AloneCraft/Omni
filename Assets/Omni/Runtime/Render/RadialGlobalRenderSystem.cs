@@ -91,12 +91,32 @@ namespace Omni
             }
         }
 
+        /// <summary>
+        /// 投影上書き前のカメラ状態です。Scene View描画後にnear/farと投影行列を
+        /// 同じ値へ戻し、GUIViewが一時状態を参照しないようにします。
+        /// </summary>
+        private readonly struct CameraProjectionState
+        {
+            internal readonly float NearClipPlane;
+            internal readonly float FarClipPlane;
+            internal readonly Matrix4x4 ProjectionMatrix;
+
+            internal CameraProjectionState(Camera camera)
+            {
+                this.NearClipPlane=camera.nearClipPlane;
+                this.FarClipPlane=camera.farClipPlane;
+                this.ProjectionMatrix=camera.projectionMatrix;
+            }
+        }
+
         private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
 
         private static readonly List<Renderer> s_Targets = new List<Renderer>();
         private static readonly HashSet<Renderer> s_CollectedSources=new();
         private static readonly Dictionary<Renderer,ILogicalRenderPoseProvider> s_PoseProviders=new();
         private static readonly List<Terrain> s_TerrainTargets = new List<Terrain>();
+        // Terrain patch backendのRendererをカメラごとに取り出す再利用リストです。
+        private static readonly List<MeshRenderer> s_TerrainPatchRenderers = new();
         private static readonly List<Renderer> s_LogicalNonRadialTargets = new();
         private static readonly List<Terrain> s_LogicalNonRadialTerrainTargets = new();
         private static readonly List<Renderer> s_CameraHiddenLogicalRenderers = new();
@@ -488,12 +508,16 @@ namespace Omni
         /// <summary>収集済み対象を破棄します（テスト用）。</summary>
         public static void ClearAll()
         {
+            // 非保存Terrain patchを先に解除し、Native Terrain表示を必ず復元します。
+            RadialTerrainPatchRegistry.ReleaseAll();
+            s_TerrainPatchRenderers.Clear();
             LogicalRenderProxyRegistry.RestoreAll();
             RestoreCameraScopedBounds();
             RestoreAllCameraSortModes();
             RestoreRuntimeMaterialInstances();
             RadialCullingSystem.ClearAll();
             RadialFarFieldCache.ClearAll();
+            RadialViewRegistry.ClearAll();
             RestoreAllCameraOverrides();
             s_Targets.Clear();
             s_TerrainTargets.Clear();
@@ -509,6 +533,8 @@ namespace Omni
         /// </summary>
         public static void RestoreAllCameraOverrides()
         {
+            RadialRendererBoundsRegistry.AbortScope();
+            RadialCullingSystem.ClearAll();
             if (s_CullingOverridden.Count > 0)
             {
                 var cullingSnapshot = new List<Camera>(s_CullingOverridden);
@@ -521,6 +547,9 @@ namespace Omni
                 foreach (Camera cam in projectionSnapshot) RestoreClipPlaneOverride(cam);
             }
 
+            // Cameraが破棄された後に辞書だけ残った場合も、ドメイン／Scene切替境界で回収します。
+            s_ProjectionStates.Clear();
+
 
         }
 
@@ -532,8 +561,12 @@ namespace Omni
         public static void RestoreCameraOverrides(Camera camera)
         {
             if (camera == null) return;
-            RestoreCullingMatrix(camera);
+            RestoreCameraScopedBounds();
+            RestoreCameraScopedVisibility();
+            RadialCullingSystem.ClearAll();
+            RestoreSafeSortMode(camera);
             RestoreClipPlaneOverride(camera);
+            ResetStandardCullingMatrix(camera);
         }
 
         private static void EnsureSubscribed()
@@ -546,6 +579,7 @@ namespace Omni
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
             RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
             Camera.onPreCull += OnCameraPreCull;
+            Camera.onPostRender += OnCameraPostRender;
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
             UnityEngine.SceneManagement.SceneManager.sceneUnloaded += OnSceneUnloaded;
 #if UNITY_EDITOR
@@ -580,13 +614,17 @@ namespace Omni
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreCameraScopedBounds;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreAllCameraSortModes;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreRuntimeMaterialInstances;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreAllCameraOverrides;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += LogicalRenderProxyRegistry.RestoreAll;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RadialViewRegistry.ClearAll;
             UnityEditor.SceneManagement.EditorSceneManager.sceneSaving += OnSceneSaving;
             UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             UnityEditor.EditorApplication.quitting += RestoreCameraScopedBounds;
             UnityEditor.EditorApplication.quitting += RestoreAllCameraSortModes;
             UnityEditor.EditorApplication.quitting += RestoreRuntimeMaterialInstances;
+            UnityEditor.EditorApplication.quitting += RestoreAllCameraOverrides;
             UnityEditor.EditorApplication.quitting += LogicalRenderProxyRegistry.RestoreAll;
+            UnityEditor.EditorApplication.quitting += RadialViewRegistry.ClearAll;
 #endif
             s_Subscribed = true;
             MarkDirty();
@@ -595,6 +633,7 @@ namespace Omni
 #if UNITY_EDITOR
         private static void OnSceneSaving(UnityEngine.SceneManagement.Scene scene, string path)
         {
+            RestoreAllCameraOverrides();
             LogicalRenderProxyRegistry.RestoreAll();
             RestoreCameraScopedBounds();
             RestoreRuntimeMaterialInstances();
@@ -604,9 +643,11 @@ namespace Omni
         {
             if (change == UnityEditor.PlayModeStateChange.ExitingEditMode)
             {
+                RestoreAllCameraOverrides();
                 LogicalRenderProxyRegistry.RestoreAll();
                 RestoreCameraScopedBounds();
                 RestoreRuntimeMaterialInstances();
+                RadialViewRegistry.ClearAll();
             }
         }
 #endif
@@ -619,10 +660,12 @@ namespace Omni
 
         private static void OnSceneUnloaded(UnityEngine.SceneManagement.Scene scene)
         {
+            RestoreAllCameraOverrides();
             LogicalRenderProxyRegistry.RestoreAll();
             RestoreRuntimeMaterialInstances();
             RadialCullingSystem.ClearAll();
             RadialFarFieldCache.ClearAll();
+            RadialViewRegistry.ClearAll();
             s_Targets.Clear();
             s_TerrainTargets.Clear();
             s_Dirty = true;
@@ -839,6 +882,28 @@ namespace Omni
             s_UnityBounds.Encapsulate(bounds);
         }
 
+        /// <summary>
+        /// TerrainDataのローカルBoundsをLogical正本で評価し、patch群が共有する保守Bounds入力を返します。
+        /// Terrainのnative surfaceを止める前にこの解決が失敗した場合は、呼び出し側が有限fail-openへ倒します。
+        /// </summary>
+        private static bool TryGetTerrainLogicalSafety(
+            Terrain terrain,
+            out LogicalPhysicalSafetyResult safety)
+        {
+            safety = default;
+            if (terrain == null || terrain.terrainData == null ||
+                !LogicalRenderPose.TryResolve(terrain.transform, out LogicalRenderPose pose))
+            {
+                return false;
+            }
+
+            Bounds localBounds = terrain.terrainData.bounds;
+            safety = LogicalPhysicalSafety.Evaluate(
+                in pose,
+                in localBounds);
+            return safety.LogicalBounds.TryGetMinimum(out LogicalPosition3 _) &&
+                safety.LogicalBounds.TryGetMaximum(out LogicalPosition3 _);
+        }
         /// <summary>TerrainDataのローカルバウンズをワールド空間へ変換します。</summary>
         private static Bounds GetTerrainWorldBounds(Terrain terrain)
         {
@@ -1021,6 +1086,19 @@ namespace Omni
         }
 
         /// <summary>
+        /// Built-in Render Pipelineの描画完了後に一時Radial状態を復元します。
+        /// SRPではendCameraRenderingが同じ責務を持つため、二重実行しません。
+        /// </summary>
+        private static void OnCameraPostRender(Camera camera)
+        {
+            if (ShouldUseCameraPreCullFallback(
+                    GraphicsSettings.currentRenderPipeline != null))
+            {
+                OnEndCameraRendering(default, camera);
+            }
+        }
+
+        /// <summary>
         /// SRPではbeginCameraRenderingだけがカメラ準備の正本です。Built-in Render Pipelineだけは
         /// 互換用のonPreCull経路を使います。
         /// </summary>
@@ -1078,6 +1156,20 @@ namespace Omni
                 SceneViewLogicalContextProvider != null
                     ? SceneViewLogicalContextProvider(camera)
                     : SceneViewLogicalRenderContext.None;
+            // 論理Scene ViewのCPUカリングはUnity標準行列へ委ねます。論理座標は頂点側で
+            // camera-relativeへ圧縮され、Renderer側の代理Boundsもカメラ中心へ同期されるため、
+            // 論理near/farをCamera.cullingMatrixへ写すとCPUとGPUの責務が混ざります。
+            bool useUnityStandardCulling = true;
+
+            // Scene Viewではドメインリロードや前フレームの描画失敗後もネイティブ側の
+            // 非シリアライズのカリング行列が残ることがあります。標準経路と論理経路の
+            // 開始時にだけ一時カリング上書きを復元します。投影行列は、既存の保存状態が
+            // あればRestoreClipPlaneOverrideで戻し、未保存のカスタム投影を勝手に破棄しません。
+            if (true)
+            {
+                RestoreClipPlaneOverride(camera);
+                ResetStandardCullingMatrix(camera);
+            }
 
             // ── 恒等（ワープ無効）か通常かを決める ──────────────────────
             //
@@ -1108,16 +1200,23 @@ namespace Omni
             WarpParameters parameters;
             if (identity)
             {
-                if (OmniCullingDebug.DisableCulling)
+                if (OmniCullingDebug.DisableCulling && !useUnityStandardCulling)
                 {
                     // 「シーンビュー(標準)」や平行投影でも全表示にします。恒等ワープでも
                     // 論理ピボット相対で描かれる対象があり、標準カリングは実座標を見るためです。
-                    ApplyFailOpenCullingMatrix(camera, source.Driver);
-                    UpdateClipPlaneOverride(camera, source.Driver);
+                    ResetStandardCullingMatrix(camera);
+                    UpdateClipPlaneOverride(camera, source.Driver, synchronizeCameraClipPlanes: true);
                 }
                 else
                 {
-                    RestoreCullingMatrix(camera);
+                    if (useUnityStandardCulling)
+                    {
+                        ResetStandardCullingMatrix(camera);
+                    }
+                    else
+                    {
+                        RestoreCullingMatrix(camera);
+                    }
                     NoteStandardCullingMatrix(camera);
 
                     // 平行投影は放射ワープが恒等なので、描画座標＝実座標です。写像を挟まない分
@@ -1125,7 +1224,13 @@ namespace Omni
                     // それ以外の恒等（ワープ無効・ドライバ未解決）は従来どおり復元します。
                     if (camera.orthographic&&WarpEnabled&&source.HasDriver)
                     {
-                        UpdateOrthographicNearClipOverride(camera, source.Driver);
+                        UpdateOrthographicNearClipOverride(
+                            camera, source.Driver, synchronizeCameraClipPlanes: useUnityStandardCulling);
+                    }
+                    else if (OmniCullingDebug.DisableCulling && useUnityStandardCulling)
+                    {
+                        UpdateClipPlaneOverride(
+                            camera, source.Driver, synchronizeCameraClipPlanes: true);
                     }
                     else
                     {
@@ -1137,6 +1242,8 @@ namespace Omni
                 // ClearAll は forceRenderingOff = false しか書かない fail-open な操作です。
                 // シェルカリング権限を持たないカメラも含め、ここは常に呼びます。呼ぶのをやめる
                 // だけだと、最後に true を書かれた Renderer が消えたまま永久に残ります。
+                ResetStandardCullingMatrix(camera);
+                NoteStandardCullingMatrix(camera);
                 RadialCullingSystem.ClearAll();
             }
             else
@@ -1154,17 +1261,37 @@ namespace Omni
                 // **ワープ後の座標**で行われるため、判定と描画が食い違い「視点を少し回すまで
                 // オブジェクトが出てこない」取りこぼしになります。
                 //
-                // 代わりに UpdateObserverCullingMatrix を使います。includeUnwarpedCullingVolume
+                // 代わりにカメラ別の保守Boundsを使います。includeUnwarpedCullingVolume
                 // を立てると、ワープ後の逆写像ボリュームに加えて非ワープの錐台も和集合へ含めた
                 // 保守的な箱を作るので（RadialObserverCulling.TryBuildCullingMatrix 参照）、
                 // 標準カリングより落とす対象が必ず少ない fail-open 側になります。
                 // Scene View 用ドライバ（RadialGlobalEditorDriver）は、まさにこれを期待して
                 // includeUnwarpedCullingVolume: true を渡しています。
                 bool centersAligned = AreCullingCentersAligned(camera, driver);
-                if (source.ApplyCullingMatrixOverride && centersAligned)
+                if (useUnityStandardCulling)
                 {
-                    UpdateCullingMatrix(camera, driver);
-                    UpdateClipPlaneOverride(camera,driver);
+                    // 論理Scene Viewでは、通常・Observer・fail-openを含む全ての独自
+                    // cullingMatrixを使わない。圧縮後の描画座標は代理Boundsで候補に入る。
+                    ResetStandardCullingMatrix(camera);
+                    NoteStandardCullingMatrix(camera);
+                    if (useUnityStandardCulling ||
+                        (centersAligned &&
+                         (source.ApplyCullingMatrixOverride || source.ApplyConservativeObserverCulling)))
+                    {
+                        UpdateClipPlaneOverride(
+                            camera, driver, synchronizeCameraClipPlanes: true);
+                    }
+                    else
+                    {
+                        RestoreClipPlaneOverride(camera);
+                    }
+                    ResetStandardCullingMatrix(camera);
+                    NoteStandardCullingMatrix(camera);
+                }
+                else if (source.ApplyCullingMatrixOverride && centersAligned)
+                {
+                    ResetStandardCullingMatrix(camera);
+                    UpdateClipPlaneOverride(camera,driver, synchronizeCameraClipPlanes: false);
                 }
                 else if (source.ApplyConservativeObserverCulling)
                 {
@@ -1172,15 +1299,14 @@ namespace Omni
                     // 中心が異なる場合は基準カメラ中心の保守的なボリュームを使います。
                     if (centersAligned)
                     {
-                        UpdateCullingMatrix(camera, driver);
-                        UpdateClipPlaneOverride(camera,driver);
+                        ResetStandardCullingMatrix(camera);
+                        UpdateClipPlaneOverride(camera,driver, synchronizeCameraClipPlanes: false);
                     }
                     else
                     {
-                        UpdateObserverCullingMatrix(
-                            camera,
-                            driver,
-                            source.IncludeUnwarpedCullingVolume);
+                        // Observerも保守Boundsへ候補を渡し、Unity標準行列のまま描画します。
+                        ResetStandardCullingMatrix(camera);
+                        NoteStandardCullingMatrix(camera);
                         RestoreClipPlaneOverride(camera);
                     }
                 }
@@ -1222,24 +1348,10 @@ namespace Omni
                 // ObserverのLogical eye差分を符号化できない状態でゼロeyeを使うと、
                 // 実際の視点と異なる投影になり画面全体が壊れます。packetを止め、
                 // Unityの標準頂点経路へ倒して可視性を優先します。
-                RestoreCullingMatrix(camera);
                 RestoreClipPlaneOverride(camera);
+                ResetStandardCullingMatrix(camera);
                 RadialCullingSystem.ClearAll();
             }
-            // 非Radial（恒等ワープ）の通常Scene Viewでも、頂点は論理ピボット相対の
-            // 局所座標として描かれる。一方でUnityのCPUカリングは遠方の絶対float Boundsを
-            // 見るため、モードを問わず保守的なScene Viewカリングへ統一する。
-            // カメラ追従Bounds（安全域外Rendererのカリング用Bounds）が、論理Scene View広域錐台
-            // （上の`UpdateLogicalSceneViewCulling`）と同じ頂点を共有するための値です。
-            // 論理コンテキストが無ければ0のままで、既存の挙動（カメラ位置そのものが頂点）と
-            // 一致します（TryResolveLogicalSceneViewCullingOffsetのdoc参照）。
-            Vector3 cullingAnchorOffset = Vector3.zero;
-            if (logicalContext.IsActive)
-            {
-                UpdateLogicalSceneViewCulling(camera, in logicalContext);
-                TryResolveLogicalSceneViewCullingOffset(in logicalContext, out cullingAnchorOffset);
-            }
-
             if (s_Dirty)
             {
                 RefreshTargets();
@@ -1258,6 +1370,10 @@ namespace Omni
             // 大きく外れると注釈の投影が画面全体を覆うことがあります。カメラ単位のMPB
             // フラグでラベルだけを抑制し、球本体や他のRadial Rendererは描画し続けます。
             bool rigidLabelsVisible = IsLogicalLabelViewportStable(camera, in logicalContext);
+
+            PublishRadialViewSnapshot(
+                camera,in source,in logicalContext,identity,hasCameraRelativeFrame,
+                in parameters);
 
             // グローバルは対象 Renderer の有無に関わらず必ず出します。
             // フルスクリーンパスや Renderer Feature は s_Targets に載らず、
@@ -1281,6 +1397,26 @@ namespace Omni
                 parameters.LinearRadius, parameters.Log2ViewScale);
             bool hasLogicalCacheCenter = TryResolveLogicalWarpCenter(
                 camera, in source, in logicalContext, out LogicalPosition3 logicalCacheCenter);
+            bool hasLogicalEye = TryResolveLogicalEyePosition(
+                camera, in logicalContext, out LogicalPosition3 logicalEye);
+            bool useConservativeRadialBounds =
+                !identity && hasCameraRelativeFrame && source.HasDriver;
+            RadialSettings cullingBoundsSettings = useConservativeRadialBounds
+                ? RadialSettings.FromDriver(source.Driver)
+                : RadialSettings.Default;
+            // GPUは最終的にcamera-relativeのmapped空間を投影するため、Unity標準カリングへ渡す
+            // Boundsの中心は常に描画中Cameraの物理位置に置きます。Observerのdriver位置へ置くと、
+            // 別Cameraの錐台で正しく描画される物をCPU側で取りこぼします。
+            Vector3 physicalWarpCenter = camera.transform.position;
+            if (!IsFinite(physicalWarpCenter))
+            {
+                physicalWarpCenter = camera.transform.position;
+            }
+            ulong cameraBoundsRevision = EntityId.ToULong(camera.GetEntityId());
+            if (useConservativeRadialBounds)
+            {
+                RadialRendererBoundsRegistry.BeginScope();
+            }
 
             // beginCameraRendering はカメラ描画の直前に発火するため、ここで書いた
             // MaterialPropertyBlock はこのカメラの不透明描画で読み取られます。
@@ -1298,6 +1434,7 @@ namespace Omni
                 // Logical姿勢の合成と有限Bounds準備より先に、完全に配布済みの遠景だけを止める。
                 // 既にProxyを使っている対象はカメラ追従Boundsを更新する必要があるため省略しない。
                 bool canUseFarFieldCache =
+                    !useConservativeRadialBounds &&
                     !logicalContext.IsActive && hasCameraRelativeFrame && hasLogicalCacheCenter;
                 if (canUseFarFieldCache &&
                     !LogicalRenderProxyRegistry.IsCullingBoundsOverridden(r) &&
@@ -1310,10 +1447,20 @@ namespace Omni
                 if(!TryResolveLogicalRenderPose(
                     r,camera,in logicalContext,out LogicalRenderPose pose)||
                     !LogicalRenderProxyRegistry.TryPrepare(
-                        r,camera,in pose,cullingAnchorOffset,
-                        out Renderer renderTarget,out LogicalPhysicalSafetyResult _))
+                        r,camera,in pose,
+                        out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult))
                 {
                     continue;
+                }
+
+                if (useConservativeRadialBounds)
+                {
+                    ApplyConservativeRadialCullingBounds(
+                        renderTarget, in safetyResult, hasLogicalCacheCenter,
+                        in logicalCacheCenter, hasLogicalEye, in logicalEye,
+                        physicalWarpCenter,
+                        in cullingBoundsSettings, source.IncludeUnwarpedCullingVolume,
+                        cameraBoundsRevision, EntityId.ToULong(r.GetEntityId()));
                 }
 
                 r.GetPropertyBlock(s_Block);
@@ -1383,6 +1530,80 @@ namespace Omni
                             "[Omni] '{0}''s Terrain surface renders in Radial mode, but tree/detail lacks " +
                             "dedicated transform support, so they are hidden on this camera.", t.name));
                 }
+
+                // TerrainはURP native surfaceが頂点ワープを解釈できないため、RadialTransform契約を
+                // 持つ生成materialだけを非保存MeshRenderer patch backendへ切り替えます。shaderまたは
+                // mesh構築が失敗した場合はRegistryがNative surfaceを復元するので、ここで強制しません。
+                bool canUseTerrainPatchBackend =
+                    !identity &&
+                    hasCameraRelativeFrame &&
+                    t.materialTemplate != null &&
+                    t.materialTemplate.HasProperty(s_UseRadialTransformId);
+                if (!canUseTerrainPatchBackend)
+                {
+                    RadialTerrainPatchRegistry.Release(t);
+                    continue;
+                }
+
+                if (!RadialTerrainPatchRegistry.TryActivate(
+                        t,
+                        out RadialTerrainPatchDiagnostics _))
+                {
+                    // Readyになる前はNative Terrainを描き続ける原子的なfail-open経路です。
+                    continue;
+                }
+
+                s_TerrainPatchRenderers.Clear();
+                if (!RadialTerrainPatchRegistry.TryGetPatchRenderers(
+                        t,
+                        s_TerrainPatchRenderers))
+                {
+                    RadialTerrainPatchRegistry.Release(t);
+                    continue;
+                }
+
+                bool hasTerrainSafety = TryGetTerrainLogicalSafety(
+                    t,
+                    out LogicalPhysicalSafetyResult terrainSafety);
+                for (int patchIndex = 0; patchIndex < s_TerrainPatchRenderers.Count; patchIndex++)
+                {
+                    MeshRenderer patchRenderer = s_TerrainPatchRenderers[patchIndex];
+                    if (patchRenderer == null)
+                    {
+                        continue;
+                    }
+
+                    patchRenderer.GetPropertyBlock(s_Block);
+                    WriteWarpParameters(s_Block, in parameters);
+                    WriteCameraScopedRadialTransform(
+                        s_Block,
+                        camera,
+                        source,
+                        in logicalContext,
+                        t.transform,
+                        identity,
+                        rigidAnchor: false);
+                    patchRenderer.SetPropertyBlock(s_Block);
+                    EnableObjectMotionVectors(patchRenderer);
+
+                    if (useConservativeRadialBounds)
+                    {
+                        ApplyConservativeRadialCullingBounds(
+                            patchRenderer,
+                            in terrainSafety,
+                            hasTerrainSafety && hasLogicalCacheCenter,
+                            in logicalCacheCenter,
+                            hasLogicalEye,
+                            in logicalEye,
+                            physicalWarpCenter,
+                            in cullingBoundsSettings,
+                            source.IncludeUnwarpedCullingVolume,
+                            cameraBoundsRevision,
+                            EntityId.ToULong(patchRenderer.GetEntityId()));
+                    }
+                }
+
+                s_TerrainPatchRenderers.Clear();
             }
         }
 
@@ -1744,7 +1965,9 @@ namespace Omni
             // ここで戻すと巨大Transformが再びネイティブソートへ入り、distanceForSortがInfinityに
             // なります。次のOnBeginCameraRendering冒頭で必ず復元してから、そのカメラに必要な
             // Boundsを再適用するため、カメラ間の状態は混ざりません。
+            RestoreCameraScopedBounds();
             RestoreCameraScopedVisibility();
+            RadialCullingSystem.ClearAll();
             RestoreSafeSortMode(camera);
 
             // 通常のRadialワープ（cullingMatrix / projectionMatrix の上書き）は、描画中だけ
@@ -1754,12 +1977,8 @@ namespace Omni
             // GUIViewの画面端処理でフラスタム外警告が発生します。
             // 描画完了時点で、全カメラの実投影行列を標準状態へ戻します。
             // （次のOnBeginCameraRenderingで改めて上書きされるため、描画結果自体は変わりません）。
-            if(camera!=null&&s_LogicalSceneViewCullingOverridden.Contains(camera))
-            {
-                RestoreCullingMatrix(camera);
-            }
-
             RestoreClipPlaneOverride(camera);
+            ResetStandardCullingMatrix(camera);
 
             if (!Application.isPlaying)
                 RestoreRuntimeMaterialInstances();
@@ -1905,9 +2124,79 @@ namespace Omni
             return float.IsFinite(sumLog2);
         }
 
+        /// <summary>
+        /// GPU の Radial 頂点変形後を包む有限Boundsを一時適用します。
+        /// Camera.cullingMatrixを拡張せず、Unity標準カリングへ候補を渡す唯一の通常経路です。
+        /// </summary>
+        private static void ApplyConservativeRadialCullingBounds(
+            Renderer renderTarget,
+            in LogicalPhysicalSafetyResult safetyResult,
+            bool hasLogicalWarpCenter,
+            in LogicalPosition3 logicalWarpCenter,
+            bool hasLogicalEye,
+            in LogicalPosition3 logicalEye,
+            Vector3 physicalWarpCenter,
+            in RadialSettings settings,
+            bool includeUnwarpedCullingVolume,
+            ulong cameraRevision,
+            ulong contentRevision)
+        {
+            if (renderTarget == null)
+            {
+                return;
+            }
+
+            RadialCullingBoundsResult result;
+            if (!OmniCullingDebug.UseCulling)
+            {
+                result = RadialCullingBoundsBuilder.CreateFailOpen(
+                    physicalWarpCenter,
+                    RadialCullingBoundsFailure.CullingDisabled,
+                    cameraRevision,
+                    contentRevision);
+            }
+            else if (!hasLogicalWarpCenter)
+            {
+                result = RadialCullingBoundsBuilder.CreateFailOpen(
+                    physicalWarpCenter,
+                    RadialCullingBoundsFailure.InvalidLogicalBounds,
+                    cameraRevision,
+                    contentRevision);
+            }
+            else if (!hasLogicalEye)
+            {
+                result = RadialCullingBoundsBuilder.CreateFailOpen(
+                    physicalWarpCenter,
+                    RadialCullingBoundsFailure.EyeDistanceUnavailable,
+                    cameraRevision,
+                    contentRevision);
+            }
+            else
+            {
+                RadialCullingBoundsBuilder.TryBuild(
+                    in safetyResult.LogicalBounds,
+                    in logicalWarpCenter,
+                    in logicalEye,
+                    physicalWarpCenter,
+                    in settings,
+                    includeUnwarpedCullingVolume,
+                    cameraRevision,
+                    contentRevision,
+                    out result);
+            }
+
+            if (result.IsVisibleCandidate)
+            {
+                RadialRendererBoundsRegistry.TryApply(renderTarget, in result.WorldBounds);
+            }
+            else
+            {
+                RadialRendererBoundsRegistry.Restore(renderTarget);
+            }
+        }
         private static void RestoreCameraScopedBounds()
         {
-            // 有限描画プロキシ移行前のライフサイクル入口との互換用no-opです。
+            RadialRendererBoundsRegistry.AbortScope();
         }
 
         /// <summary>
@@ -1952,6 +2241,99 @@ namespace Omni
             {
                 RestoreSafeSortMode(cameras[i]);
             }
+        }
+
+        /// <summary>
+        /// 確定済みのカメラ別Radial状態をBRG向け不変Snapshotとして公開します。
+        /// Shader.SetGlobal*は既存Renderer互換の出力に留め、BRGの正本には使いません。
+        /// SaturnシーンのMesoリングBRGが<see cref="RadialViewRegistry"/>から参照します。
+        /// </summary>
+        private static void PublishRadialViewSnapshot(
+            Camera camera,in RadialWarpSource source,
+            in SceneViewLogicalRenderContext logicalContext,bool identity,
+            bool hasCameraRelativeFrame,in WarpParameters parameters){
+            if(camera==null){
+                return;
+            }
+
+            EntityId viewId=camera.GetEntityId();
+            if(viewId==EntityId.None){
+                return;
+            }
+
+            LogicalPosition3 warpCenter=LogicalPosition3.Zero;
+            bool hasWarpCenter=TryResolveLogicalWarpCenter(
+                camera,in source,in logicalContext,out warpCenter);
+            LogicalPosition3 logicalEye=LogicalPosition3.Zero;
+            bool hasLogicalEye=TryResolveLogicalEyePosition(
+                camera,in logicalContext,out logicalEye);
+            RadialLogicalFrustum logicalFrustum;
+            bool hasLogicalFrustum=false;
+            if(hasLogicalEye){
+                hasLogicalFrustum=RadialLogicalFrustum.TryCreate(
+                    camera,in logicalEye,out logicalFrustum);
+            }else{
+                logicalFrustum=RadialLogicalFrustum.CreateFailOpen(in logicalEye);
+            }
+
+            RadialCamera driver=null;
+            RadialSettings settings=RadialSettings.Default;
+            LogicalScalar logicalNear=RadialCamera.DefaultNearClip;
+            LogicalScalar logicalFar=RadialCamera.DefaultFarClip;
+            if(source.HasDriver){
+                driver=source.Driver;
+                settings=RadialSettings.FromDriver(driver);
+                logicalNear=driver.EffectiveNearClip;
+                logicalFar=driver.EffectiveFarClip;
+            }
+            logicalNear=LogicalNearClipMath.ConservativeCullingNear(logicalNear);
+
+            var gpuFrame=new RadialGpuFrame(
+                parameters.RadialScale,parameters.Mode,parameters.LinearRadius,
+                parameters.Log2ViewScale,parameters.EyeRelative,
+                parameters.EyeRelativeExponent,parameters.ViewRow0,
+                parameters.ViewRow1,parameters.ViewRow2);
+            bool isFailOpen=!hasCameraRelativeFrame||!hasWarpCenter||!hasLogicalEye||
+                !hasLogicalFrustum||!gpuFrame.IsUsable||
+                !float.IsFinite(camera.nearClipPlane)||camera.nearClipPlane<=0.0f||
+                !float.IsFinite(camera.farClipPlane)||camera.farClipPlane<=0.0f;
+            bool isRadialActive=!identity&&driver!=null&&hasCameraRelativeFrame;
+            bool isEyeAtWarpCenter=IsEyeAtWarpCenter(camera,in source);
+            var snapshot=new RadialViewSnapshot(
+                camera.GetEntityId(),viewId,ResolveRadialViewKind(camera),
+                in warpCenter,in logicalFrustum,in logicalNear,in logicalFar,
+                camera.nearClipPlane,camera.farClipPlane,in settings,in gpuFrame,
+                isRadialActive,isEyeAtWarpCenter,isFailOpen);
+            RadialViewRegistry.Publish(
+                camera,viewId,in snapshot,out RadialViewSnapshot _);
+        }
+
+        /// <summary>
+        /// Unity CameraTypeをRadial公開契約のビュー種別へ正規化します。
+        /// Saturn v1のBRGは<see cref="RadialViewKind.Camera"/>だけを正確カリングの対象にします。
+        /// </summary>
+        private static RadialViewKind ResolveRadialViewKind(Camera camera){
+            if(camera==null){
+                return RadialViewKind.Other;
+            }
+
+            if(camera.cameraType==CameraType.Game){
+                return RadialViewKind.Camera;
+            }
+
+            if(camera.cameraType==CameraType.SceneView){
+                return RadialViewKind.SceneView;
+            }
+
+            if(camera.cameraType==CameraType.Preview){
+                return RadialViewKind.Preview;
+            }
+
+            if(camera.cameraType==CameraType.Reflection){
+                return RadialViewKind.Reflection;
+            }
+
+            return RadialViewKind.Other;
         }
 
         /// <summary>
@@ -2274,6 +2656,49 @@ namespace Omni
         }
 
         /// <summary>
+        /// Editor の自己中心 Radial GPU Picking へ、描画と同じ camera-relative frame を
+        /// MaterialPropertyBlock へ書き込みます。公開ランタイム API ではありません。
+        /// </summary>
+        /// <param name="block">値を書き込む一時 MaterialPropertyBlock。null は無視します。</param>
+        /// <param name="frame">直近の描画で確定した有限な Radial GPU frame。</param>
+        internal static void WriteGpuFrameParameters(
+            MaterialPropertyBlock block, in RadialGpuFrame frame)
+        {
+            if (block == null)
+            {
+                return;
+            }
+
+            block.SetFloat(s_ScaleId, frame.RadialScale);
+            block.SetFloat(s_ModeId, frame.Mode);
+            block.SetFloat(s_LinearR, frame.LinearRadius);
+            block.SetFloat(s_Log2ViewScaleId, frame.Log2ViewScale);
+            block.SetVector(s_EyeRelativeId, frame.EyeRelative);
+            block.SetFloat(s_EyeRelativeExponentId, frame.EyeRelativeExponent);
+            block.SetVector(s_ViewRow0Id, frame.ViewRow0);
+            block.SetVector(s_ViewRow1Id, frame.ViewRow1);
+            block.SetVector(s_ViewRow2Id, frame.ViewRow2);
+        }
+
+        /// <summary>
+        /// Editor の GPU Picking 用に RadialTransform と剛体アンカー指定を書き込みます。
+        /// </summary>
+        /// <param name="block">値を書き込む一時 MaterialPropertyBlock。</param>
+        /// <param name="radialTransform">対象 Renderer の論理姿勢から作った変換。</param>
+        /// <param name="rigidAnchor">剛体アンカー用シェーダーなら true。</param>
+        internal static void WriteRadialTransformParametersForPicking(
+            MaterialPropertyBlock block,
+            in RadialTransform radialTransform,
+            bool rigidAnchor)
+        {
+            WriteRadialTransformParameters(block, in radialTransform);
+            if (block != null && rigidAnchor)
+            {
+                block.SetFloat(s_UseRigidAnchorId, 1.0f);
+            }
+        }
+
+        /// <summary>
         /// 論理Scene ViewでTMPラベルを表示できるカメラ状態かを判定します。
         /// </summary>
         /// <remarks>
@@ -2407,21 +2832,17 @@ namespace Omni
         // OmniCullingDebugへ渡すカリング行列の出所です。Omni Debug Overlayがそのまま表示します。
         private static string RadialCullingMatrixSource => OmniL10n.Tr("Layer 1 (real-distance frustum)");
         private static string ObserverCullingMatrixSource => OmniL10n.Tr("Observer conservative volume");
-        private static string LogicalSceneViewCullingMatrixSource => OmniL10n.Tr("Logical Scene View wide frustum");
         private static string FailOpenCullingMatrixSource => OmniL10n.Tr("Show all (fail-open)");
         private static string StandardCullingMatrixSource => OmniL10n.Tr("Unity standard");
 
         // カリング行列を上書きしたカメラ。ドライバが外れたときに元へ戻すために覚えておきます。
         private static readonly HashSet<Camera> s_CullingOverridden = new();
 
-        // 論理Scene View描画の間だけ広域カリングを使ったカメラです。URP終了後に
-        // Unity標準の選択アウトラインへ安全なカリング状態を渡すために追跡します。
-        private static readonly HashSet<Camera> s_LogicalSceneViewCullingOverridden = new();
-
         // 実投影行列(projectionMatrix)を上書きしたカメラ。UpdateClipPlaneOverride/RestoreClipPlaneOverride
         // 参照。cullingMatrixと同じく非シリアライズのランタイム専用プロパティなので、
         // シーンをdirty化せずに毎フレーム安全に書き換えられる。
         private static readonly HashSet<Camera> s_ProjectionOverridden = new();
+        private static readonly Dictionary<Camera,CameraProjectionState> s_ProjectionStates = new();
 
         // s_UnityBoundsのカバー範囲に対する上乗せ（キャッシュの陳腐化・丸め誤差を吸収する）。
         private const float FarClipMarginFactor = 1.05f;
@@ -2536,75 +2957,6 @@ namespace Omni
         }
 
         /// <summary>
-        /// 描画カメラとワープ中心が異なるObserver用の保守的なカリング行列を構築します。
-        /// Radialは非線形のため、取りこぼしゼロを優先したボリュームを使用します。
-        /// </summary>
-        /// <remarks>
-        /// <see cref="RadialObserverCulling.TryBuildCullingMatrix"/> は、描画カメラの視錐台を
-        /// 包む球と三角不等式から安全な上限を導く設計になっており、描画カメラ（Scene View含む）が
-        /// driverからどれだけ離れていても数学的に安全です（詳細は同メソッドのremarks参照）。
-        /// そのため Scene View を特別扱いする必要はありません。GPU/シェーダー側には触れず、
-        /// カメラ1台につき1回のCPU計算のみで済みます。
-        /// </remarks>
-        private static void UpdateObserverCullingMatrix(
-            Camera camera,
-            RadialCamera driver,
-            bool includeUnwarpedCullingVolume)
-        {
-            if (camera == null || driver == null)
-            {
-                return;
-            }
-
-            if (OmniCullingDebug.DisableCulling)
-            {
-                ApplyFailOpenCullingMatrix(camera, driver);
-                return;
-            }
-
-            if (!RadialObserverCulling.TryBuildCullingMatrix(
-                    camera,
-                    driver,
-                    includeUnwarpedCullingVolume,
-                    out Matrix4x4 cullingMatrix))
-            {
-                cullingMatrix = RadialObserverCulling.BuildFailOpenCullingMatrix(camera, driver);
-            }
-
-            camera.cullingMatrix = cullingMatrix;
-            s_CullingOverridden.Add(camera);
-            OmniCullingDebug.NoteCullingMatrix(
-                camera, in cullingMatrix, ObserverCullingMatrixSource);
-        }
-
-        /// <summary>
-        /// 実質カリング無しの広いボリュームをカリング行列として与えます。
-        /// <see cref="OmniCullingDebug.DisableCulling"/> 用で、逆写像失敗時のfail-open行列
-        /// （<see cref="RadialObserverCulling.BuildFailOpenCullingMatrix"/>）をそのまま流用します。
-        /// driverがnullなら描画カメラ自身が中心になります。
-        /// </summary>
-        private static void ApplyFailOpenCullingMatrix(Camera camera, RadialCamera driver)
-        {
-            if (camera == null)
-            {
-                return;
-            }
-
-            Matrix4x4 failOpen = RadialObserverCulling.BuildFailOpenCullingMatrix(camera, driver);
-            camera.cullingMatrix = failOpen;
-            s_CullingOverridden.Add(camera);
-            OmniCullingDebug.NoteCullingMatrix(camera, in failOpen, FailOpenCullingMatrixSource);
-
-            // Scene Viewカメラは描画完了時点で標準状態へ戻す必要があります（同一フレーム内の
-            // GUIViewイベント処理が非標準のカリング状態を読むため。UpdateLogicalSceneViewCullingの
-            // コメント参照）。全表示モードでも同じ扱いにします。次の描画で再び上書きされます。
-            if (camera.cameraType == CameraType.SceneView)
-            {
-                s_LogicalSceneViewCullingOverridden.Add(camera);
-            }
-        }
-
-        /// <summary>
         /// このフレームはカリング行列を上書きせずUnity標準のまま描くことを記録します。
         /// 「上書きが無かった」ことも診断の答えなので、描画直前の判断として明示的に残します。
         /// </summary>
@@ -2619,39 +2971,9 @@ namespace Omni
             OmniCullingDebug.NoteCullingMatrix(camera, in standard, StandardCullingMatrixSource);
         }
 
-        private static void UpdateCullingMatrix(Camera camera, RadialCamera driver)
-        {
-            // 平行投影は錐台の形が異なるため対象外（Radial は透視投影を前提とした手法）。
-            if (camera.orthographic)
-            {
-                RestoreCullingMatrix(camera);
-                NoteStandardCullingMatrix(camera);
-                return;
-            }
-
-            if (OmniCullingDebug.DisableCulling)
-            {
-                ApplyFailOpenCullingMatrix(camera, driver);
-                return;
-            }
-
-            Matrix4x4 cullingMatrix = BuildRadialCullingMatrix(
-                camera, driver, out float cullNear, out float cullFar, out bool unmapFailed);
-            camera.cullingMatrix = cullingMatrix;
-
-            s_CullingOverridden.Add(camera);
-            OmniCullingDebug.NoteCullingMatrix(camera, in cullingMatrix, RadialCullingMatrixSource);
-
-            // 描画near/farと、それを逆写像した実距離を並べて残します。Scene Viewは
-            // cameraDistanceに応じてnear/farを自動で変えるため、遠ざけただけで実距離側の
-            // 下限が跳ね上がり手前を刈り尽くす、といった状態を数値で読めるようにします。
-            OmniCullingDebug.NoteCullingRange(
-                camera, camera.nearClipPlane, camera.farClipPlane, cullNear, cullFar, unmapFailed);
-        }
-
         /// <summary>
-        /// Radial カリング錐台の行列を組み立てます。<see cref="UpdateCullingMatrix"/> と
-        /// 回帰テストが共有する唯一の入口です。
+        /// 旧カリング行列の数値診断を組み立てます。Runtimeはこの行列をCameraへ適用せず、
+        /// 回帰テストと診断だけが共有する純粋な入口です。
         /// </summary>
         /// <remarks>
         /// <para>
@@ -2726,52 +3048,6 @@ namespace Omni
         }
 
         /// <summary>
-        /// 論理Scene View広域錐台に使うcamera-relative平行移動量です。
-        /// </summary>
-        /// <remarks>
-        /// LogicalPivotはfloat空間へ絶対値として持ち込まず、Logicalのまま保持します。
-        /// 安全域外RendererのBoundsはカメラ追従プロキシなので、錐台頂点は物理カメラ位置と
-        /// 一致し、平行移動量は常にゼロです。
-        /// </remarks>
-        internal static bool TryResolveLogicalSceneViewCullingOffset(
-            in SceneViewLogicalRenderContext context, out Vector3 offset)
-        {
-            offset = Vector3.zero;
-            // LogicalPivotは絶対Logical値のまま保持し、floatカリング空間へ絶対座標を
-            // 持ち込みません。安全域外RendererのBoundsはカメラ追従プロキシへ置き換わるため、
-            // カリング行列の頂点は物理カメラ位置そのもの（offset=0）が正本です。
-            return context.IsActive;
-        }
-
-        /// <summary>
-        /// 論理Scene View広域錐台のカリング行列を組み立てます。
-        /// <see cref="TryResolveLogicalSceneViewCullingOffset"/>が失敗する場合（論理ピボットが
-        /// floatの表現範囲を超える等）は構築できず、呼び出し側はfail-openへ倒してください。
-        /// </summary>
-        /// <remarks>
-        /// 描画用のcamera-relative GPU frameとは独立に、
-        /// <see cref="BuildPhysicalWorldToCameraMatrix"/>で物理Transformから明示的に
-        /// 組み直した行列を使います。これはUnityの保守的broad phase専用であり、
-        /// 描画カメラの<see cref="Camera.worldToCameraMatrix"/>は上書きしません。
-        /// </remarks>
-        internal static bool TryBuildLogicalSceneViewCullingMatrix(
-            Camera camera, in SceneViewLogicalRenderContext context, out Matrix4x4 cullingMatrix)
-        {
-            cullingMatrix = default;
-            if (camera == null ||
-                !TryResolveLogicalSceneViewCullingOffset(in context, out Vector3 offset))
-            {
-                return false;
-            }
-
-            Matrix4x4 worldToVirtualScene = Matrix4x4.Translate(offset);
-            cullingMatrix = Matrix4x4.Perspective(
-                179.0f, Mathf.Max(camera.aspect, 0.001f), 0.0001f, 1.0e15f) *
-                BuildPhysicalWorldToCameraMatrix(camera) * worldToVirtualScene;
-            return true;
-        }
-
-        /// <summary>
         /// カメラの物理Transformから、<see cref="Camera.worldToCameraMatrix"/>が上書きされて
         /// いない場合と厳密に等しいworldToCamera行列を明示的に組み立てます。
         /// </summary>
@@ -2790,41 +3066,21 @@ namespace Omni
         }
 
         /// <summary>
-        /// 仮想論理Scene Viewでは、CPUがfloat実座標のBoundsを使ってカリングすると
-        /// 相対描画後に可視となる対象を落とし得ます。ほぼ全視野・十分なfarを持つ
-        /// 保守的な錐台へ差し替え、頂点側の高精度相対化を優先します。
+        /// 論理Scene View開始時に、非シリアライズのカリング行列をUnity標準へ戻します。
         /// </summary>
-        private static void UpdateLogicalSceneViewCulling(
-            Camera camera, in SceneViewLogicalRenderContext context)
+        private static void ResetStandardCullingMatrix(Camera camera)
         {
             if (camera == null)
             {
                 return;
             }
 
-            // このメソッドは分岐の後で呼ばれ、直前に決めたカリング行列を上書きします。
-            // したがって全表示のガードは分岐側だけでは足りず、ここにも必要です。
-            if (OmniCullingDebug.DisableCulling)
-            {
-                ApplyFailOpenCullingMatrix(camera, null);
-                return;
-            }
-
-            if (!TryBuildLogicalSceneViewCullingMatrix(camera, in context, out Matrix4x4 cullingMatrix))
-            {
-                ApplyFailOpenCullingMatrix(camera, null);
-                return;
-            }
-
-            camera.cullingMatrix = cullingMatrix;
-            s_CullingOverridden.Add(camera);
-            s_LogicalSceneViewCullingOverridden.Add(camera);
-            OmniCullingDebug.NoteCullingMatrix(
-                camera, in cullingMatrix, LogicalSceneViewCullingMatrixSource);
+            s_CullingOverridden.Remove(camera);
+            camera.ResetCullingMatrix();
         }
+
         private static void RestoreCullingMatrix(Camera camera)
         {
-            s_LogicalSceneViewCullingOverridden.Remove(camera);
             if (!s_CullingOverridden.Remove(camera))
             {
                 return;
@@ -2855,25 +3111,27 @@ namespace Omni
         /// （既存シーンの見え方を1ビットも動かさないため）。
         /// </para>
         /// <para>
-        /// <see cref="UpdateCullingMatrix"/> はCPU側カリングテストの範囲だけを実距離基準へ広げますが、
-        /// GPU側の実際のクリップ空間near/farは<see cref="Camera.nearClipPlane"/>/<see cref="Camera.farClipPlane"/>
-        /// から計算される投影行列が単独で決めます。Radialマテリアルの頂点シェーダーは距離を圧縮してこの
-        /// 範囲内へ収めますが、Radialではない（変換されていない）マテリアルは何も圧縮しないため、実距離が
-        /// カメラの本来のfarを超えた時点でGPUに無条件にクリップされます。CPUカリングだけを広げても、
-        /// このGPUクリップは素通りできません。
+        /// CPU側は、GPU変形後を包むカメラ別の保守BoundsをUnity標準カリングへ渡します。
+        /// 一方GPU側の実際のクリップ空間near/farは<see cref="Camera.nearClipPlane"/>/
+        /// <see cref="Camera.farClipPlane"/>から計算される投影行列が決めます。Radialマテリアルの
+        /// 頂点シェーダーは距離を圧縮してこの範囲内へ収めますが、Radialではない（変換されていない）
+        /// マテリアルは何も圧縮しないため、実距離がカメラの本来のfarを超えた時点でGPUに無条件に
+        /// クリップされます。保守Boundsだけを広げても、このGPUクリップは素通りできません。
         /// </para>
         /// <para>
         /// <see cref="Camera.projectionMatrix"/>は<see cref="Camera.cullingMatrix"/>と同じくシリアライズ
-        /// されないランタイム専用プロパティです（.unityのCameraブロックに対応するキーが存在しません）。
-        /// したがって<see cref="Camera.nearClipPlane"/>/farClipPlane自体は一切書き換えず、Inspector上の
-        /// 表示値も変化しません。<see cref="Camera.ResetProjectionMatrix()"/>でUnity標準の自動計算へ戻せます。
+        /// されないランタイム専用プロパティです。論理Scene Viewではnear/farも一時同期し、
+        /// UnityのCPUカリングがプロパティから作る錐台とGPU投影を一致させます。非論理カメラでは
+        /// 従来どおりnear/farプロパティを変更せず、投影行列だけを一時上書きします。
         /// </para>
         /// </summary>
-        private static void UpdateClipPlaneOverride(Camera camera,RadialCamera driver)
+        private static void UpdateClipPlaneOverride(
+            Camera camera,RadialCamera driver,bool synchronizeCameraClipPlanes=false)
         {
             if (camera.orthographic)
             {
-                UpdateOrthographicNearClipOverride(camera,driver);
+                UpdateOrthographicNearClipOverride(
+                    camera,driver,synchronizeCameraClipPlanes);
                 return;
             }
 
@@ -2913,9 +3171,17 @@ namespace Omni
                 return;
             }
 
-            camera.projectionMatrix =
-                Matrix4x4.Perspective(camera.fieldOfView, camera.aspect, newNear, newFar);
-            s_ProjectionOverridden.Add(camera);
+            Matrix4x4 projection = Matrix4x4.Perspective(
+                camera.fieldOfView, camera.aspect, newNear, newFar);
+            if (synchronizeCameraClipPlanes)
+            {
+                ApplySynchronizedProjection(camera,newNear,newFar,projection);
+            }
+            else
+            {
+                camera.projectionMatrix=projection;
+                s_ProjectionOverridden.Add(camera);
+            }
         }
 
         /// <summary>
@@ -3013,11 +3279,12 @@ namespace Omni
         /// したがって論理 Near 平面はそのまま投影行列の near になります。写像を挟まないため
         /// 中央も四隅も厳密に同一平面で、安全 near の補正も要りません。
         /// <para>
-        /// <see cref="Camera.nearClipPlane"/> 自体は書き換えません（Inspector 表示を動かさない）。
-        /// 上書きの管理は透視側と同じ <c>s_ProjectionOverridden</c> です。
+        /// 論理Scene Viewでは <see cref="Camera.nearClipPlane"/> / farClipPlane も一時同期し、
+        /// 描画後に元の値へ戻します。非論理カメラは従来どおりプロパティを変更しません。
         /// </para>
         /// </remarks>
-        private static void UpdateOrthographicNearClipOverride(Camera camera,RadialCamera driver)
+        private static void UpdateOrthographicNearClipOverride(
+            Camera camera,RadialCamera driver,bool synchronizeCameraClipPlanes=false)
         {
             if (driver==null||!driver.enabled||camera.usePhysicalProperties)
             {
@@ -3057,8 +3324,39 @@ namespace Omni
                 return;
             }
 
-            camera.projectionMatrix =
-                Matrix4x4.Ortho(-halfWidth,halfWidth,-halfHeight,halfHeight,near,far);
+            Matrix4x4 projection = Matrix4x4.Ortho(
+                -halfWidth,halfWidth,-halfHeight,halfHeight,near,far);
+            if (synchronizeCameraClipPlanes)
+            {
+                ApplySynchronizedProjection(camera,near,far,projection);
+            }
+            else
+            {
+                camera.projectionMatrix=projection;
+                s_ProjectionOverridden.Add(camera);
+            }
+        }
+
+        /// <summary>
+        /// near/farプロパティと投影行列を同じ一時状態へ揃えます。Unityのネイティブカリングが
+        /// プロパティから復元する錐台と、URPが使う投影行列の範囲を一致させるためのScene View経路です。
+        /// </summary>
+        private static void ApplySynchronizedProjection(
+            Camera camera,float near,float far,Matrix4x4 projection)
+        {
+            if (camera==null)
+            {
+                return;
+            }
+
+            if (!s_ProjectionStates.ContainsKey(camera))
+            {
+                s_ProjectionStates.Add(camera,new CameraProjectionState(camera));
+            }
+
+            camera.nearClipPlane=near;
+            camera.farClipPlane=far;
+            camera.ResetProjectionMatrix();
             s_ProjectionOverridden.Add(camera);
         }
 
@@ -3088,7 +3386,7 @@ namespace Omni
             return true;
         }
 
-        /// <summary>実投影行列の拡張を解除し、Unity標準の自動計算へ戻します。</summary>
+        /// <summary>一時投影を解除し、上書き前のnear/far/投影行列へ戻します。</summary>
         private static void RestoreClipPlaneOverride(Camera camera)
         {
             if (!s_ProjectionOverridden.Remove(camera))
@@ -3098,7 +3396,21 @@ namespace Omni
 
             if (camera != null)
             {
-                camera.ResetProjectionMatrix();
+                if (s_ProjectionStates.TryGetValue(camera,out CameraProjectionState state))
+                {
+                    s_ProjectionStates.Remove(camera);
+                    camera.nearClipPlane=state.NearClipPlane;
+                    camera.farClipPlane=state.FarClipPlane;
+                    camera.projectionMatrix=state.ProjectionMatrix;
+                }
+                else
+                {
+                    camera.ResetProjectionMatrix();
+                }
+            }
+            else
+            {
+                s_ProjectionStates.Remove(camera);
             }
         }
 

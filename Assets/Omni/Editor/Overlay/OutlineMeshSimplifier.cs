@@ -68,8 +68,20 @@ namespace Omni.Editor.Overlay
 
             if (!SourceCache.TryGetValue(mesh, out SourceMeshData source))
             {
-                Vector3[] vertices = mesh.vertices;
-                int[] triangles = mesh.triangles;
+                Vector3[] vertices;
+                int[] triangles;
+                try
+                {
+                    vertices = mesh.vertices;
+                    triangles = mesh.triangles;
+                }
+                catch (Exception)
+                {
+                    // Read/Write無効などでCPU配列を取得できないMeshは、呼び出し側の
+                    // 8頂点Boundsフォールバックへ委譲します。元Mesh全走査へ戻さず、
+                    // Scene Viewの選択輪郭だけを維持します。
+                    return false;
+                }
                 if (vertices.Length == 0 || triangles.Length < 3)
                 {
                     return false;

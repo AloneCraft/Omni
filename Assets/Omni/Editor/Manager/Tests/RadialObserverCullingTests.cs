@@ -8,9 +8,9 @@ using UnityEngine;
 namespace Omni.Editor.Manager.Tests
 {
     /// <summary>
-    /// 基準カメラを描画カメラと別にしたObserver経路のカリング回帰テストです。
-    /// 実行中の外部観察カメラは保守的なcullingMatrixを使い、Scene Viewの比較表示は
-    /// RenderSystem側でfail-openへ切り替えられることを保証します。
+    /// 基準カメラを描画カメラと別にしたObserver向け旧cullingMatrix構築の数学回帰テストです。
+    /// ここで扱う行列は診断・互換用の純粋関数であり、実行時のRenderSystemは全Cameraを
+    /// 保守BoundsとUnity標準cullingMatrixへ統一します。
     /// </summary>
     [TestFixture]
     public sealed class RadialObserverCullingTests
@@ -260,8 +260,12 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// 旧設定値はAsset・診断互換のため保持しますが、実描画入口がこれらをCamera.cullingMatrixへ
+        /// 適用しないことはRadialStandardCullingRegressionTestsで別途検査します。
+        /// </summary>
         [Test]
-        public void WarpSource_ObserverUsesConservativeCullingOnly()
+        public void WarpSource_PreservesLegacyCullingPreferencesForCompatibility()
         {
             RadialCamera driver = CreateDriver(Vector3.zero);
 

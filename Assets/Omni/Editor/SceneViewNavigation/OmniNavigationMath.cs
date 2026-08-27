@@ -653,6 +653,98 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
+        /// 正規化済みTrackballベクトルを、指定したGUI中心を基準とする元のポインター座標へ戻します。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="TryProjectTrackballPoint(Vector2, Vector2, float, float, out Vector3)"/>の数学的逆変換です。
+        /// 外部Observerで投影中心がビューポート外へ移った場合も、同じ中心を渡せば逆方向の
+        /// Trackballジェスチャを合成できます。球面領域とhyperbolic sheetの境界は、正規化後の
+        /// 横成分二乗が<c>0.5</c>かどうかで一意に選びます。
+        /// </remarks>
+        /// <param name="vector">正規化済みTrackballベクトル。有限の非零ベクトルは安全のため内部で正規化します。</param>
+        /// <param name="center">Trackball中心となる3DビューポートのGUI座標（px）。ビューポート外でも構いません。</param>
+        /// <param name="viewportWidth">3Dビューポート幅（px）。正である必要があります。</param>
+        /// <param name="viewportHeight">3Dビューポート高さ（px）。正である必要があります。</param>
+        /// <param name="mousePosition">復元した3DビューポートのGUI座標（px）。失敗時はzeroです。</param>
+        /// <returns>入力・中間値・出力が有限で、上半球のTrackballベクトルを逆変換できた場合はtrue。</returns>
+        internal static bool TryUnprojectTrackballPoint(
+            Vector3 vector, Vector2 center,
+            float viewportWidth, float viewportHeight, out Vector2 mousePosition)
+        {
+            mousePosition = Vector2.zero;
+            if (!IsFinite(vector) || !IsFinite(center) ||
+                !float.IsFinite(viewportWidth) || !float.IsFinite(viewportHeight) ||
+                viewportWidth <= 0.0f || viewportHeight <= 0.0f)
+            {
+                return false;
+            }
+
+            double magnitudeSquared =
+                (double)vector.x * vector.x +
+                (double)vector.y * vector.y +
+                (double)vector.z * vector.z;
+            if (!double.IsFinite(magnitudeSquared) || magnitudeSquared <= 0.0d)
+            {
+                return false;
+            }
+
+            double inverseMagnitude = 1.0d / Math.Sqrt(magnitudeSquared);
+            double normalizedX = vector.x * inverseMagnitude;
+            double normalizedY = vector.y * inverseMagnitude;
+            double normalizedZ = vector.z * inverseMagnitude;
+            if (!double.IsFinite(normalizedX) || !double.IsFinite(normalizedY) ||
+                !double.IsFinite(normalizedZ) || normalizedZ <= 0.0d)
+            {
+                return false;
+            }
+
+            double transverseSquared = normalizedX * normalizedX + normalizedY * normalizedY;
+            if (!double.IsFinite(transverseSquared))
+            {
+                return false;
+            }
+
+            double x;
+            double y;
+            if (transverseSquared <= 0.5d)
+            {
+                // 球面領域では投影前ベクトルが既に単位長なので、横成分をそのまま使えます。
+                x = normalizedX;
+                y = normalizedY;
+            }
+            else
+            {
+                // hyperbolic sheetでは |xy| / z = 2 * r^2 です。正規化後の方向から
+                // 投影前半径rを復元して、元の横方向へ戻します。
+                double transverseMagnitude = Math.Sqrt(transverseSquared);
+                double radiusSquared = transverseMagnitude / (2.0d * normalizedZ);
+                if (!double.IsFinite(transverseMagnitude) || !double.IsFinite(radiusSquared) ||
+                    transverseMagnitude <= 0.0d || radiusSquared <= 0.0d)
+                {
+                    return false;
+                }
+
+                double scale = Math.Sqrt(radiusSquared) / transverseMagnitude;
+                x = normalizedX * scale;
+                y = normalizedY * scale;
+            }
+
+            double radius = 0.5d * Math.Min(viewportWidth, viewportHeight);
+            double mouseX = center.x + x * radius;
+            double mouseY = center.y - y * radius;
+            if (!double.IsFinite(radius) || radius <= 0.0d ||
+                !double.IsFinite(mouseX) || !double.IsFinite(mouseY) ||
+                mouseX < float.MinValue || mouseX > float.MaxValue ||
+                mouseY < float.MinValue || mouseY > float.MaxValue)
+            {
+                return false;
+            }
+
+            mousePosition = new Vector2((float)mouseX, (float)mouseY);
+            return IsFinite(mousePosition);
+        }
+
+        /// <summary>
         /// 2つのTrackballベクトル間の最短回転を、診断用の軸・角度とともに求めます。
         /// </summary>
         /// <param name="from">ドラッグ開始時の正規化済みTrackballベクトル。</param>

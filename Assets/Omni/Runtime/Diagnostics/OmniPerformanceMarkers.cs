@@ -39,6 +39,31 @@ namespace Omni.Diagnostics{
         public static readonly ProfilerMarker RadialGlobalBindings=
             new ProfilerMarker("Omni.Radial.Render.Bindings");
 
+
+        /// <summary>
+        /// Saturnの純粋なSequenceTime評価とFrameState生成を計測します。
+        /// </summary>
+        public static readonly ProfilerMarker SaturnSequenceEvaluation=
+            new ProfilerMarker("Omni.Saturn.Sequence.Evaluate");
+
+        /// <summary>
+        /// Saturnの時間窓epochセル索引の直接再構築を計測します。
+        /// </summary>
+        public static readonly ProfilerMarker SaturnEpochRebuild=
+            new ProfilerMarker("Omni.Saturn.Epoch.Rebuild");
+
+        /// <summary>
+        /// Saturn BRGのカメラ別可視粒子判定を計測します。
+        /// </summary>
+        public static readonly ProfilerMarker SaturnBatchCulling=
+            new ProfilerMarker("Omni.Saturn.BRG.Culling");
+
+        /// <summary>
+        /// Saturn BRGのinstance data書き込みを計測します。
+        /// </summary>
+        public static readonly ProfilerMarker SaturnInstanceWrite=
+            new ProfilerMarker("Omni.Saturn.BRG.InstanceWrite");
+
         /// <summary>
         /// Galaxy Directorによるショット評価・カメラ制御を計測します。
         /// </summary>
@@ -75,5 +100,20 @@ namespace Omni.Diagnostics{
         /// </summary>
         public static readonly ProfilerMarker GalaxyBodyRegistry=
             new ProfilerMarker("Omni.Galaxy.BodyRegistry");
+        /// <summary>Scene Viewの入力サンプルと自由飛行適用を計測します。</summary>
+        public static readonly ProfilerMarker SceneViewFreeFlight =
+            new ProfilerMarker("Omni.SceneView.FreeFlight");
+
+        /// <summary>Scene View境界のRenderer登録キャッシュ判定を計測します。</summary>
+        public static readonly ProfilerMarker SceneViewCameraBoundary =
+            new ProfilerMarker("Omni.SceneView.CameraBoundary");
+
+        /// <summary>Scene ViewグリッドPrimitive構築を計測します。</summary>
+        public static readonly ProfilerMarker SceneViewGridBuild =
+            new ProfilerMarker("Omni.SceneView.Grid.Build");
+
+        /// <summary>Scene ViewグリッドGPU提出と深度描画を計測します。</summary>
+        public static readonly ProfilerMarker SceneViewGridGpu =
+            new ProfilerMarker("Omni.SceneView.Grid.Gpu");
     }
 }

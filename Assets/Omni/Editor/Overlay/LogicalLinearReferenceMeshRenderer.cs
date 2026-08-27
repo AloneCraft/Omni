@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewRadial;
@@ -72,6 +73,26 @@ namespace Omni.Editor.Overlay
             public int VertexB;
             public int TriangleA;
             public int TriangleB;
+        }
+
+        private readonly struct SelfCenteredSelectionFrustum
+        {
+            public readonly bool IsValid;
+            public readonly LogicalVector3 Top;
+            public readonly LogicalVector3 Right;
+            public readonly LogicalVector3 Bottom;
+            public readonly LogicalVector3 Left;
+
+            public SelfCenteredSelectionFrustum(
+                in LogicalVector3 top, in LogicalVector3 right,
+                in LogicalVector3 bottom, in LogicalVector3 left)
+            {
+                IsValid = true;
+                Top = top;
+                Right = right;
+                Bottom = bottom;
+                Left = left;
+            }
         }
 
         private readonly struct ComparisonTarget
@@ -192,6 +213,12 @@ namespace Omni.Editor.Overlay
         private static readonly List<bool> s_ValidBuffer = new();
         private static readonly List<Vector3> s_StandardWorldBuffer = new();
         private static readonly List<Vector3> s_RadialWorldBuffer = new();
+        // 自己中心Radialのクリック・矩形選択で使う、カメラ相対のワープ済み頂点です。
+        // Scene Viewの描画座標は絶対float worldでは表せないことがあるため、常に
+        // Logical差分からRadial写像した値だけを保持します。
+        private static readonly List<float3> s_SelfCenteredMappedVertices = new();
+        private static readonly List<bool> s_SelfCenteredMappedValidity = new();
+
         private static readonly HashSet<GameObject> s_SelectedObjects = new();
         private static readonly HashSet<GameObject> s_VertexLimitWarned = new();
 
@@ -271,9 +298,32 @@ namespace Omni.Editor.Overlay
         private static Vector2 s_DragStartMouse;
         private static bool s_IsMarqueeDragging;
         private static readonly List<GameObject> s_MarqueeHits = new();
+        private static readonly MethodInfo s_SetSelectionWithActiveObject =
+            typeof(Selection).GetMethod(
+                "SetSelectionWithActiveObject",
+                BindingFlags.Static | BindingFlags.NonPublic,
+                binder: null,
+                types: new[] { typeof(UnityEngine.Object[]), typeof(UnityEngine.Object) },
+                modifiers: null);
+
+        // 自己中心Radial選択がMouseDownで取得した制御IDです。モード切替やAlt操作で
+        // MouseUpが届かなくてもhotControlを必ず返すため、イベントを跨いで保持します。
+        private static Vector2 s_SelfCenteredDragStartMouse;
+        private static bool s_IsSelfCenteredMarqueeDragging;
+
+        private const int ComparisonPickingControlHint = 0x4F4D4E49;
+        private const int SelfCenteredPickingControlHint = 0x52414450;
+
+        private static int s_ComparisonPickingControlId;
+        private static EntityId s_ComparisonPickingSceneViewId;
+
+        private static int s_SelfCenteredPickingControlId;
+        private static EntityId s_SelfCenteredPickingSceneViewId;
 
         // クリックと矩形ドラッグの判別しきい値（ピクセル）。
         private const float MarqueeMinDragDistance = 5f;
+        private const float SelfCenteredSelectionFrustumPixelPadding = 2f;
+        private const float SelfCenteredSelectionFrustumRelativeExtentPadding = 1.0e-6f;
 
         // ── 対数側ギズモのドラッグ開始スナップショット ──────────────────────
         //
@@ -365,6 +415,7 @@ namespace Omni.Editor.Overlay
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
             if (state == null)
             {
+                ReleaseComparisonPickingControl(sceneView);
                 return;
             }
 
@@ -377,6 +428,7 @@ namespace Omni.Editor.Overlay
                 // 自己中心のRadial表示では比較用ハイライトを一切描きません。比較表示から
                 // 切り替えた直後に選択集合だけが残ると、選択解除後にも輪郭が残ったように
                 // 見えるため、ここで明示的に空へ戻します。
+                ReleaseComparisonPickingControl(sceneView);
                 s_SelectedObjects.Clear();
                 s_SelectedHighlightDrawn = false;
                 s_StatsValid = false;
@@ -386,6 +438,7 @@ namespace Omni.Editor.Overlay
 
             if (!TryResolveCurve(state, out Camera warpCamera, out RadialSettings curve))
             {
+                ReleaseComparisonPickingControl(sceneView);
                 s_SelectedObjects.Clear();
                 s_SelectedHighlightDrawn = false;
                 s_StatsValid = false;
@@ -645,7 +698,8 @@ namespace Omni.Editor.Overlay
         /// </remarks>
         internal static void DrawSelfCenteredRadialGizmos(SceneView sceneView, OmniViewState state)
         {
-            if (sceneView == null || sceneView.camera == null || state == null ||
+            if (EditorApplication.isPlaying ||
+                sceneView == null || sceneView.camera == null || state == null ||
                 state.UseGameCameraAsWarpCenter ||
                 state.SceneViewMode != SceneViewWarpMode.Radial ||
                 !SelectionHasLogicalOwner())
@@ -679,6 +733,265 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
+        /// 自己中心Radial表示のクリック選択・矩形選択・選択解除を引き受けます。
+        /// </summary>
+        /// <remarks>
+        /// 比較表示ではない自己中心Radialでは、Unity標準Pickingが巨大な
+        /// LogicalTransform配下の絶対float座標で判定すると表示位置から外れます。
+        /// ここでは表示と同じScenePickingPassを小さなIDバッファへ同期描画し、
+        /// 非Radialの通常オブジェクトだけをUnity標準Pickingへフォールバックします。
+        /// </remarks>
+        internal static bool HandleSelfCenteredRadialPicking(SceneView sceneView, OmniViewState state)
+        {
+            Event e = Event.current;
+            // 比較表示・Unity表示・Play Modeでは制御IDすら取得せず、既存経路を完全に維持します。
+            if (!IsSelfCenteredRadialPickingMode(sceneView, state, e))
+            {
+                ReleaseSelfCenteredRadialPickingControl(sceneView);
+                return false;
+            }
+
+            // 自己中心Radialで動作するイベントでは、IDは条件分岐より前で毎回取得します。
+            // これを後ろへ移すとLayoutとMouseDownでID列がずれ、hotControlの調停が壊れます。
+            int generatedControlId = GUIUtility.GetControlID(SelfCenteredPickingControlHint, FocusType.Passive);
+            int controlId = ResolveSelfCenteredPickingControlId(sceneView, generatedControlId);
+            if (s_SelfCenteredPickingControlId != 0 &&
+                !IsSelfCenteredRadialPickingOwner(
+                    sceneView, s_SelfCenteredPickingControlId))
+            {
+                return false;
+            }
+            if (!TryResolveSelfCenteredRadialPickingState(
+                    sceneView, state, e,
+                    out LogicalPosition3 cameraPosition,
+                    out RadialSettings curve,
+                    out SceneViewLogicalRenderContext context))
+            {
+                ReleaseSelfCenteredRadialPickingControl(sceneView);
+                return false;
+            }
+
+            // Transformギズモなど、すでに掴まれている実体コントロールの操作は絶対に横取りしません。
+            if (GUIUtility.hotControl != 0 && GUIUtility.hotControl != controlId)
+            {
+                if (IsSelfCenteredRadialPickingOwner(sceneView, controlId))
+                {
+                    ReleaseSelfCenteredRadialPickingControl(sceneView);
+                }
+
+                return false;
+            }
+
+            switch (e.GetTypeForControl(controlId))
+            {
+                case EventType.Layout:
+                    // DrawSelfCenteredRadialGizmosが先に登録した実体ハンドルには負ける既定
+                    // コントロールです。Scene View標準選択を抑止するので、以下で全操作を完結します。
+                    HandleUtility.AddDefaultControl(controlId);
+                    return false;
+
+                case EventType.MouseDown:
+                    if (e.button != 0 || HandleUtility.nearestControl != controlId)
+                    {
+                        return false;
+                    }
+
+                    ReleaseSelfCenteredRadialPickingControl(sceneView);
+                    s_SelfCenteredDragStartMouse = e.mousePosition;
+                    s_IsSelfCenteredMarqueeDragging = false;
+                    GUIUtility.hotControl = controlId;
+                    s_SelfCenteredPickingControlId = controlId;
+                    s_SelfCenteredPickingSceneViewId = sceneView.GetEntityId();
+                    e.Use();
+                    return true;
+
+                case EventType.MouseDrag:
+                    if (GUIUtility.hotControl != controlId ||
+                        !IsSelfCenteredRadialPickingOwner(sceneView, controlId))
+                    {
+                        if (s_SelfCenteredPickingControlId == controlId)
+                        {
+                            ReleaseSelfCenteredRadialPickingControl(sceneView);
+                        }
+
+                        return false;
+                    }
+
+                    if (!s_IsSelfCenteredMarqueeDragging &&
+                        Vector2.Distance(e.mousePosition, s_SelfCenteredDragStartMouse) > MarqueeMinDragDistance)
+                    {
+                        s_IsSelfCenteredMarqueeDragging = true;
+                    }
+
+                    if (s_IsSelfCenteredMarqueeDragging)
+                    {
+                        sceneView.Repaint();
+                    }
+
+                    e.Use();
+                    return true;
+
+                case EventType.Repaint:
+                    if (GUIUtility.hotControl != controlId ||
+                        !IsSelfCenteredRadialPickingOwner(sceneView, controlId))
+                    {
+                        if (s_SelfCenteredPickingControlId == controlId)
+                        {
+                            ReleaseSelfCenteredRadialPickingControl(sceneView);
+                        }
+
+                        return false;
+                    }
+
+                    if (!s_IsSelfCenteredMarqueeDragging)
+                    {
+                        return false;
+                    }
+
+                    DrawMarquee(BuildSelfCenteredMarqueeRect(e.mousePosition));
+
+                    // Repaintを消費すると境界グリッドと選択輪郭まで早期returnしてしまうため、
+                    // 矩形だけ描いた後も呼び出し元の描画を続けます。
+                    return false;
+
+                case EventType.MouseUp:
+                    if (GUIUtility.hotControl != controlId ||
+                        !IsSelfCenteredRadialPickingOwner(sceneView, controlId))
+                    {
+                        if (s_SelfCenteredPickingControlId == controlId)
+                        {
+                            ReleaseSelfCenteredRadialPickingControl(sceneView);
+                        }
+
+                        return false;
+                    }
+
+                    bool marquee = s_IsSelfCenteredMarqueeDragging;
+                    Rect marqueeRect = marquee ? BuildSelfCenteredMarqueeRect(e.mousePosition) : default;
+                    ReleaseSelfCenteredRadialPickingControl(sceneView);
+                    if (marquee)
+                    {
+                        ApplySelfCenteredRadialMarqueeSelection(
+                            marqueeRect, sceneView,
+                            in cameraPosition, in curve, in context, e);
+                    }
+                    else
+                    {
+                        ApplySelfCenteredRadialClickSelection(
+                            e, sceneView, in cameraPosition, in curve, in context);
+                    }
+
+                    e.Use();
+                    return true;
+
+                case EventType.Ignore:
+                    ReleaseSelfCenteredRadialPickingControl(sceneView);
+                    return false;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 現在のイベントを、自己中心Radial専用選択が引き受ける表示状態かを返します。
+        /// </summary>
+        private static bool IsSelfCenteredRadialPickingMode(
+            SceneView sceneView, OmniViewState state, Event e)
+        {
+            return e != null && !e.alt && !EditorApplication.isPlaying &&
+                   sceneView != null && sceneView.camera != null &&
+                   !sceneView.camera.orthographic && state != null &&
+                   !state.UseGameCameraAsWarpCenter &&
+                   state.SceneViewMode == SceneViewWarpMode.Radial;
+        }
+
+        /// <summary>
+        /// 自己中心Radial選択が取得したhotControlだけを返却し、他のギズモには触れません。
+        /// </summary>
+        private static int ResolveSelfCenteredPickingControlId(
+            SceneView sceneView, int generatedControlId)
+        {
+            return IsSelfCenteredRadialPickingOwner(
+                    sceneView, s_SelfCenteredPickingControlId)
+                ? s_SelfCenteredPickingControlId
+                : generatedControlId;
+        }
+
+        private static bool IsSelfCenteredRadialPickingOwner(
+            SceneView sceneView, int controlId)
+        {
+            return sceneView != null && s_SelfCenteredPickingControlId != 0 &&
+                   s_SelfCenteredPickingSceneViewId == sceneView.GetEntityId() &&
+                   s_SelfCenteredPickingControlId == controlId;
+        }
+
+        private static void ReleaseSelfCenteredRadialPickingControl(SceneView sceneView)
+        {
+            if (!IsSelfCenteredRadialPickingOwner(sceneView, s_SelfCenteredPickingControlId))
+            {
+                return;
+            }
+
+            if (GUIUtility.hotControl == s_SelfCenteredPickingControlId)
+            {
+                GUIUtility.hotControl = 0;
+            }
+
+            s_SelfCenteredPickingControlId = 0;
+            s_SelfCenteredPickingSceneViewId = EntityId.None;
+            s_IsSelfCenteredMarqueeDragging = false;
+            s_SelfCenteredDragStartMouse = default;
+        }
+
+        /// <summary>
+        /// 自己中心Radialの入力処理に必要な、GPU描画と同じ論理カメラ状態を解決します。
+        /// </summary>
+        private static bool TryResolveSelfCenteredRadialPickingState(
+            SceneView sceneView,
+            OmniViewState state,
+            Event e,
+            out LogicalPosition3 cameraPosition,
+            out RadialSettings curve,
+            out SceneViewLogicalRenderContext context)
+        {
+            cameraPosition = LogicalPosition3.Zero;
+            curve = default;
+            context = SceneViewLogicalRenderContext.None;
+
+            // Play Mode、比較表示、Unity表示、平行投影は既存のUnity選択経路を一切変えません。
+            // 平行投影はレイの原点が画面座標ごとに異なるため、原点ゼロの透視用経路を流用しません。
+            if (e == null || e.alt || EditorApplication.isPlaying ||
+                sceneView == null || sceneView.camera == null || sceneView.camera.orthographic ||
+                state == null || state.UseGameCameraAsWarpCenter ||
+                state.SceneViewMode != SceneViewWarpMode.Radial)
+            {
+                return false;
+            }
+
+            context = SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
+            curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state);
+            return OmniEditorSpatialBoundary.TryResolveRadialCameraPosition(
+                sceneView, state, in context, out cameraPosition);
+        }
+
+        /// <summary>
+        /// Scene ViewのGUIレイを、カメラ原点を除いたカメラ相対Radial空間のレイへ変換します。
+        /// </summary>
+        private static bool TryCreateCameraRelativePickingRay(Vector2 guiPosition, out Ray ray)
+        {
+            ray = default;
+            Ray worldRay = HandleUtility.GUIPointToWorldRay(guiPosition);
+            Vector3 direction = worldRay.direction;
+            if (!float.IsFinite(direction.x) || !float.IsFinite(direction.y) ||
+                !float.IsFinite(direction.z) || direction.sqrMagnitude <= 1e-12f)
+            {
+                return false;
+            }
+
+            ray = new Ray(Vector3.zero, direction.normalized);
+            return true;
+        }
+        /// <summary>
         /// 対数側の移動ハンドルを出し、ドラッグ結果を論理座標へ書き戻します。
         /// </summary>
         /// <remarks>
@@ -699,6 +1012,83 @@ namespace Omni.Editor.Overlay
         /// これにより軸拘束は厳密に保たれ、移動量はドラッグ開始位置での一次近似になります。
         /// </para>
         /// </remarks>
+        private static bool TryCreateSelfCenteredSelectionFrustum(
+            Rect rect, out SelfCenteredSelectionFrustum frustum)
+        {
+            frustum = default;
+            float padding = SelfCenteredSelectionFrustumPixelPadding;
+            var expanded = new Rect(
+                rect.xMin - padding, rect.yMin - padding,
+                rect.width + (padding * 2.0f), rect.height + (padding * 2.0f));
+            Ray topLeft = HandleUtility.GUIPointToWorldRay(
+                new Vector2(expanded.xMin, expanded.yMin));
+            Ray topRight = HandleUtility.GUIPointToWorldRay(
+                new Vector2(expanded.xMax, expanded.yMin));
+            Ray bottomRight = HandleUtility.GUIPointToWorldRay(
+                new Vector2(expanded.xMax, expanded.yMax));
+            Ray bottomLeft = HandleUtility.GUIPointToWorldRay(
+                new Vector2(expanded.xMin, expanded.yMax));
+            Ray center = HandleUtility.GUIPointToWorldRay(expanded.center);
+            if (!TryCreateSelfCenteredSelectionFrustumPlane(
+                    topLeft.direction, topRight.direction, center.direction,
+                    out LogicalVector3 top) ||
+                !TryCreateSelfCenteredSelectionFrustumPlane(
+                    topRight.direction, bottomRight.direction, center.direction,
+                    out LogicalVector3 right) ||
+                !TryCreateSelfCenteredSelectionFrustumPlane(
+                    bottomRight.direction, bottomLeft.direction, center.direction,
+                    out LogicalVector3 bottom) ||
+                !TryCreateSelfCenteredSelectionFrustumPlane(
+                    bottomLeft.direction, topLeft.direction, center.direction,
+                    out LogicalVector3 left))
+            {
+                return false;
+            }
+
+            frustum = new SelfCenteredSelectionFrustum(
+                in top, in right, in bottom, in left);
+            return true;
+        }
+
+        private static bool TryCreateSelfCenteredSelectionFrustumPlane(
+            Vector3 from, Vector3 to, Vector3 center, out LogicalVector3 plane)
+        {
+            plane = LogicalVector3.Zero;
+            if (!TryNormalizeSelfCenteredDirection(from, out Vector3 fromDirection) ||
+                !TryNormalizeSelfCenteredDirection(to, out Vector3 toDirection) ||
+                !TryNormalizeSelfCenteredDirection(center, out Vector3 centerDirection))
+            {
+                return false;
+            }
+
+            Vector3 normal = Vector3.Cross(fromDirection, toDirection);
+            if (!TryNormalizeSelfCenteredDirection(normal, out normal))
+            {
+                return false;
+            }
+
+            if (Vector3.Dot(normal, centerDirection) < 0.0f)
+            {
+                normal = -normal;
+            }
+
+            return LogicalVector3.TryFromFloat3(ToFloat3(normal), out plane);
+        }
+
+        private static bool TryNormalizeSelfCenteredDirection(
+            Vector3 source, out Vector3 direction)
+        {
+            direction = default;
+            if (!float.IsFinite(source.x) || !float.IsFinite(source.y) ||
+                !float.IsFinite(source.z) || source.sqrMagnitude <= 1e-12f)
+            {
+                return false;
+            }
+
+            direction = source.normalized;
+            return true;
+        }
+
         private static void DrawRadialMoveHandle(
             Transform[] targets, Vector3 pivot, in LogicalVector3 pivotRelative,
             Vector3 warpedPivot,
@@ -1321,19 +1711,39 @@ namespace Omni.Editor.Overlay
         /// 比較表示は両者が別の位置に出るのが前提なので、通常は起きません。
         /// </para>
         /// </remarks>
+        private static void ReleaseComparisonPickingControl(SceneView sceneView)
+        {
+            if (sceneView == null || s_ComparisonPickingControlId == 0 ||
+                s_ComparisonPickingSceneViewId != sceneView.GetEntityId())
+            {
+                return;
+            }
+
+            if (GUIUtility.hotControl == s_ComparisonPickingControlId)
+            {
+                GUIUtility.hotControl = 0;
+            }
+
+            s_ComparisonPickingControlId = 0;
+            s_ComparisonPickingSceneViewId = EntityId.None;
+            s_IsMarqueeDragging = false;
+            s_DragStartMouse = default;
+        }
+
         private static bool HandlePicking(
             OmniViewState state, SceneView sceneView, Camera warpCamera, in RadialSettings curve)
         {
             // コントロールIDは**必ず毎イベントで、条件分岐より前に**取得します。
             // GetControlID はイベント間で同じ順序・同じ回数呼ばれる前提の仕組みなので、
             // 早期 return の後ろに置くと表示モードによってIDがずれ、調停が壊れます。
-            int controlId = GUIUtility.GetControlID(FocusType.Passive);
+            int controlId = GUIUtility.GetControlID(ComparisonPickingControlHint, FocusType.Passive);
 
             Event e = Event.current;
 
             // Alt はシーンビューの視点操作（オービット）なので全面撤退します。
             if (e == null || e.alt)
             {
+                ReleaseComparisonPickingControl(sceneView);
                 return false;
             }
 
@@ -1342,6 +1752,7 @@ namespace Omni.Editor.Overlay
             // 空クリックの解除も Unity が行います）。
             if (state.StandardDisplayMode == OmniMeshDisplayMode.None)
             {
+                ReleaseComparisonPickingControl(sceneView);
                 return false;
             }
 
@@ -1358,15 +1769,21 @@ namespace Omni.Editor.Overlay
                     }
 
                     // ここでは判定しません。クリックか矩形ドラッグかがまだ決まっていないためです。
+                    ReleaseComparisonPickingControl(sceneView);
                     s_DragStartMouse = e.mousePosition;
                     s_IsMarqueeDragging = false;
                     GUIUtility.hotControl = controlId;
+                    s_ComparisonPickingControlId = controlId;
+                    s_ComparisonPickingSceneViewId = sceneView.GetEntityId();
                     e.Use();
                     return true;
 
                 case EventType.MouseDrag:
-                    if (GUIUtility.hotControl != controlId)
+                    if (GUIUtility.hotControl != controlId ||
+                        s_ComparisonPickingControlId != controlId ||
+                        s_ComparisonPickingSceneViewId != sceneView.GetEntityId())
                     {
+                        ReleaseComparisonPickingControl(sceneView);
                         return false;
                     }
 
@@ -1385,8 +1802,11 @@ namespace Omni.Editor.Overlay
                     return true;
 
                 case EventType.Repaint:
-                    if (GUIUtility.hotControl != controlId || !s_IsMarqueeDragging)
+                    if (GUIUtility.hotControl != controlId ||
+                        s_ComparisonPickingControlId != controlId ||
+                        s_ComparisonPickingSceneViewId != sceneView.GetEntityId() || !s_IsMarqueeDragging)
                     {
+                        ReleaseComparisonPickingControl(sceneView);
                         return false;
                     }
 
@@ -1397,28 +1817,45 @@ namespace Omni.Editor.Overlay
                     return false;
 
                 case EventType.MouseUp:
-                    if (GUIUtility.hotControl != controlId)
+                    if (GUIUtility.hotControl != controlId ||
+                        s_ComparisonPickingControlId != controlId ||
+                        s_ComparisonPickingSceneViewId != sceneView.GetEntityId())
                     {
+                        ReleaseComparisonPickingControl(sceneView);
                         return false;
                     }
 
-                    GUIUtility.hotControl = 0;
-                    if (s_IsMarqueeDragging)
+                    bool marquee = s_IsMarqueeDragging;
+                    Rect marqueeRect = marquee ? BuildMarqueeRect(e.mousePosition) : default;
+                    ReleaseComparisonPickingControl(sceneView);
+                    if (marquee)
                     {
                         ApplyMarqueeSelection(
-                            BuildMarqueeRect(e.mousePosition), sceneView, warpCamera, curve, e);
+                            marqueeRect, sceneView, warpCamera, curve, e);
                     }
                     else
                     {
                         ApplyClickSelection(e);
                     }
 
-                    s_IsMarqueeDragging = false;
                     e.Use();
                     return true;
+
+                case EventType.Ignore:
+                    ReleaseComparisonPickingControl(sceneView);
+                    return false;
             }
 
             return false;
+        }
+
+        private static Rect BuildSelfCenteredMarqueeRect(Vector2 current)
+        {
+            return new Rect(
+                Mathf.Min(s_SelfCenteredDragStartMouse.x, current.x),
+                Mathf.Min(s_SelfCenteredDragStartMouse.y, current.y),
+                Mathf.Abs(current.x - s_SelfCenteredDragStartMouse.x),
+                Mathf.Abs(current.y - s_SelfCenteredDragStartMouse.y));
         }
 
         private static Rect BuildMarqueeRect(Vector2 current)
@@ -1480,6 +1917,165 @@ namespace Omni.Editor.Overlay
             }
         }
 
+        /// <summary>
+        /// 自己中心Radialの1点クリックをGPUのScenePickingPassへ渡して確定します。
+        /// </summary>
+        private static void ApplySelfCenteredRadialClickSelection(
+            Event e,
+            SceneView sceneView,
+            in LogicalPosition3 cameraPosition,
+            in RadialSettings curve,
+            in SceneViewLogicalRenderContext context)
+        {
+            GameObject hit = null;
+            OmniSelfCenteredRadialGpuPicker.PickStatus status =
+                OmniSelfCenteredRadialGpuPicker.TryPick(
+                    sceneView, in context, e.mousePosition, out hit);
+
+            if (status != OmniSelfCenteredRadialGpuPicker.PickStatus.Hit)
+            {
+                // Pickerのスナップショット未準備・描画失敗時だけUnity標準Pickingへ戻します。
+                // GPUが正常に空振りした場合は、Radial対象の未変形座標ヒットを除外します。
+                GameObject unityHit = HandleUtility.PickGameObject(e.mousePosition, false);
+                if (status != OmniSelfCenteredRadialGpuPicker.PickStatus.Miss ||
+                    !IsSelfCenteredRadialCpuTarget(unityHit))
+                {
+                    hit = unityHit;
+                }
+            }
+
+            ApplySelfCenteredClickResult(hit, e);
+        }
+
+        /// <summary>
+        /// 自己中心Radialクリックのヒット結果へ、Scene View標準の修飾キー規約を適用します。
+        /// </summary>
+        private static void ApplySelfCenteredClickResult(GameObject hit, Event e)
+        {
+            if (hit == null)
+            {
+                if (!e.shift && !e.control && !e.command)
+                {
+                    Selection.activeGameObject = null;
+                }
+
+                SceneView.RepaintAll();
+
+                return;
+            }
+
+            if (e.shift)
+            {
+                AddToSelection(hit);
+            }
+            else if (e.control || e.command)
+            {
+                ToggleSelection(hit);
+            }
+            else
+            {
+                Selection.activeGameObject = hit;
+            }
+
+            SceneView.RepaintAll();
+        }
+
+        private static void ApplySelfCenteredRadialMarqueeSelection(
+            Rect rect,
+            SceneView sceneView,
+            in LogicalPosition3 cameraPosition,
+            in RadialSettings curve,
+            in SceneViewLogicalRenderContext context,
+            Event e)
+        {
+            s_MarqueeHits.Clear();
+            OmniSelfCenteredRadialGpuPicker.PickStatus radialStatus =
+                OmniSelfCenteredRadialGpuPicker.TryPickRect(
+                    sceneView, in context, rect, s_MarqueeHits);
+
+            // 非Radial対象は従来どおりUnity標準矩形Pickingへ委譲します。
+            // Pickerのスナップショット未準備・描画失敗時は、標準Pickingだけへ縮退します。
+            bool acceptAllUnityHits =
+                radialStatus != OmniSelfCenteredRadialGpuPicker.PickStatus.Miss &&
+                radialStatus != OmniSelfCenteredRadialGpuPicker.PickStatus.Hit;
+            GameObject[] unityHits = HandleUtility.PickRectObjects(rect, false);
+            if (unityHits != null)
+            {
+                for (int i = 0; i < unityHits.Length; i++)
+                {
+                    GameObject unityHit = unityHits[i];
+                    if (acceptAllUnityHits || !IsSelfCenteredRadialCpuTarget(unityHit))
+                    {
+                        AddMarqueeHit(unityHit);
+                    }
+                }
+            }
+
+            ApplySelectionSet(s_MarqueeHits, e);
+        }
+
+        private static bool IsSelfCenteredRadialCpuTarget(GameObject candidate)
+        {
+            if (candidate == null)
+            {
+                return false;
+            }
+
+            IReadOnlyList<Renderer> targets = RadialGlobalRenderSystem.Targets;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                Renderer renderer = targets[i];
+                if (renderer != null && renderer.gameObject == candidate &&
+                    TryGetSelfCenteredRadialTarget(renderer, out _))
+                {
+                    return true;
+                }
+            }
+
+            IReadOnlyList<Terrain> terrains = RadialGlobalRenderSystem.TerrainTargets;
+            for (int i = 0; i < terrains.Count; i++)
+            {
+                Terrain terrain = terrains[i];
+                if (terrain != null && terrain.gameObject == candidate &&
+                    TryGetSelfCenteredRadialTerrainTarget(terrain, out _))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Radial対象のうち、GPUと同じ各頂点ワープをCPUで再現できるMeshRendererを取り出します。
+        /// </summary>
+        private static bool TryGetSelfCenteredRadialTarget(
+            Renderer renderer, out ComparisonTarget target)
+        {
+            target = default;
+            return renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy &&
+                   !RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer) &&
+                   TryGetTarget(renderer, out target);
+        }
+
+        /// <summary>
+        /// Radial Terrainの既存格子を、自己中心選択に使える形で取り出します。
+        /// </summary>
+        private static bool TryGetSelfCenteredRadialTerrainTarget(
+            Terrain terrain, out ComparisonTarget target)
+        {
+            target = default;
+            return terrain != null && terrain.enabled && terrain.gameObject.activeInHierarchy &&
+                   TryGetTerrainTarget(terrain, out target);
+        }
+
+        private static void AddMarqueeHit(GameObject candidate)
+        {
+            if (candidate != null && !s_MarqueeHits.Contains(candidate))
+            {
+                s_MarqueeHits.Add(candidate);
+            }
+        }
         /// <summary>
         /// 矩形内の対象を、Standard 側（ワープ前）と Radial 側（ワープ後）の両方で拾います。
         /// </summary>
@@ -1614,6 +2210,7 @@ namespace Omni.Editor.Overlay
             {
                 if (current[i] == gameObject)
                 {
+                    SetSelectionWithActiveObject(current, gameObject);
                     return;
                 }
             }
@@ -1621,8 +2218,7 @@ namespace Omni.Editor.Overlay
             var added = new List<GameObject>(current.Length + 1);
             added.AddRange(current);
             added.Add(gameObject);
-            Selection.objects = added.ToArray();
-            Selection.activeGameObject = gameObject;
+            SetSelectionWithActiveObject(added, gameObject);
         }
 
         private static void ToggleSelection(GameObject gameObject)
@@ -1630,13 +2226,55 @@ namespace Omni.Editor.Overlay
             var current = new List<GameObject>(Selection.gameObjects);
             if (current.Remove(gameObject))
             {
-                Selection.objects = current.ToArray();
+                SetSelectionWithActiveObject(current, ResolveActiveObjectForSelection(current));
                 return;
             }
 
             current.Add(gameObject);
-            Selection.objects = current.ToArray();
-            Selection.activeGameObject = gameObject;
+            SetSelectionWithActiveObject(current, gameObject);
+        }
+
+        private static void SetSelectionWithActiveObject(
+            IReadOnlyList<GameObject> selection, GameObject activeObject)
+        {
+            int count = selection == null ? 0 : selection.Count;
+            var objects = new UnityEngine.Object[count];
+            for (int i = 0; i < count; i++)
+            {
+                objects[i] = selection[i];
+            }
+
+            if (s_SetSelectionWithActiveObject != null)
+            {
+                try
+                {
+                    s_SetSelectionWithActiveObject.Invoke(null, new object[] { objects, activeObject });
+                    return;
+                }
+                catch (TargetInvocationException)
+                {
+                }
+            }
+
+            Selection.objects = objects;
+        }
+
+        private static GameObject ResolveActiveObjectForSelection(
+            IReadOnlyList<GameObject> selection)
+        {
+            GameObject active = Selection.activeGameObject;
+            if (active != null && selection != null)
+            {
+                for (int i = 0; i < selection.Count; i++)
+                {
+                    if (selection[i] == active)
+                    {
+                        return active;
+                    }
+                }
+            }
+
+            return selection != null && selection.Count > 0 ? selection[0] : null;
         }
 
         /// <summary>
@@ -1660,6 +2298,7 @@ namespace Omni.Editor.Overlay
                 }
 
                 Selection.objects = union.ToArray();
+                SceneView.RepaintAll();
                 return;
             }
 
@@ -1675,10 +2314,12 @@ namespace Omni.Editor.Overlay
                 }
 
                 Selection.objects = toggled.ToArray();
+                SceneView.RepaintAll();
                 return;
             }
 
             Selection.objects = hits.ToArray();
+            SceneView.RepaintAll();
         }
 
         /// <summary>
@@ -1776,6 +2417,410 @@ namespace Omni.Editor.Overlay
             return hit != null;
         }
 
+        /// <summary>
+        /// 自己中心RadialでGPUと同じ論理姿勢を使い、最前面のワープ後メッシュを解決します。
+        /// </summary>
+        /// <summary>
+        /// Returns true only when the logical AABB is entirely outside the selection frustum.
+        /// Precision failures intentionally return false so the exact test remains the authority.
+        /// </summary>
+        private static bool IsDefinitelyOutsideSelfCenteredSelectionFrustum(
+            in LogicalRenderPose pose,
+            in LogicalPosition3 cameraPosition,
+            in Bounds localBounds,
+            in SelfCenteredSelectionFrustum frustum)
+        {
+            if (!frustum.IsValid ||
+                !pose.TryGetWorldAabb(localBounds, out LogicalAabb bounds) ||
+                !LogicalPosition3.TryDifference(
+                    bounds.Center, cameraPosition, out LogicalVector3 center) ||
+                !TryExpandSelfCenteredSelectionExtents(
+                    bounds.Extents, out LogicalVector3 extents))
+            {
+                return false;
+            }
+
+            if (!TryIsSelfCenteredAabbOutsidePlane(
+                    center, extents, frustum.Top, out bool topOutside) ||
+                !TryIsSelfCenteredAabbOutsidePlane(
+                    center, extents, frustum.Right, out bool rightOutside) ||
+                !TryIsSelfCenteredAabbOutsidePlane(
+                    center, extents, frustum.Bottom, out bool bottomOutside) ||
+                !TryIsSelfCenteredAabbOutsidePlane(
+                    center, extents, frustum.Left, out bool leftOutside))
+            {
+                return false;
+            }
+
+            return topOutside || rightOutside || bottomOutside || leftOutside;
+        }
+
+        private static bool TryExpandSelfCenteredSelectionExtents(
+            in LogicalVector3 source, out LogicalVector3 expanded)
+        {
+            expanded = LogicalVector3.Zero;
+            if (!LogicalScalar.TryFromFloat(
+                    SelfCenteredSelectionFrustumRelativeExtentPadding,
+                    out LogicalScalar relativePadding) ||
+                !TryExpandSelfCenteredSelectionExtent(
+                    source.X, relativePadding, out LogicalScalar x) ||
+                !TryExpandSelfCenteredSelectionExtent(
+                    source.Y, relativePadding, out LogicalScalar y) ||
+                !TryExpandSelfCenteredSelectionExtent(
+                    source.Z, relativePadding, out LogicalScalar z))
+            {
+                return false;
+            }
+
+            expanded = new LogicalVector3(x, y, z);
+            return true;
+        }
+
+        private static bool TryExpandSelfCenteredSelectionExtent(
+            in LogicalScalar source,
+            in LogicalScalar relativePadding,
+            out LogicalScalar expanded)
+        {
+            expanded = LogicalScalar.Zero;
+            if (source.IsNegative ||
+                !LogicalScalar.TryMultiply(source, relativePadding, out LogicalScalar padding))
+            {
+                return false;
+            }
+
+            if (padding < LogicalScalar.One)
+            {
+                padding = LogicalScalar.One;
+            }
+
+            return LogicalScalar.TryAdd(source, padding, out expanded);
+        }
+
+        private static bool TryIsSelfCenteredAabbOutsidePlane(
+            in LogicalVector3 center,
+            in LogicalVector3 extents,
+            in LogicalVector3 inwardPlane,
+            out bool outside)
+        {
+            outside = false;
+            if (!TryGetAbsoluteSelfCenteredLogicalVector(
+                    inwardPlane, out LogicalVector3 absolutePlane) ||
+                !LogicalVector3.TryDot(inwardPlane, center, out LogicalScalar signedCenter) ||
+                !LogicalVector3.TryDot(absolutePlane, extents, out LogicalScalar support) ||
+                !LogicalScalar.TryAdd(signedCenter, support, out LogicalScalar maximum))
+            {
+                return false;
+            }
+
+            outside = maximum < LogicalScalar.Zero;
+            return true;
+        }
+
+        private static bool TryGetAbsoluteSelfCenteredLogicalVector(
+            in LogicalVector3 source, out LogicalVector3 absolute)
+        {
+            absolute = LogicalVector3.Zero;
+            if (!TryGetAbsoluteSelfCenteredLogicalScalar(source.X, out LogicalScalar x) ||
+                !TryGetAbsoluteSelfCenteredLogicalScalar(source.Y, out LogicalScalar y) ||
+                !TryGetAbsoluteSelfCenteredLogicalScalar(source.Z, out LogicalScalar z))
+            {
+                return false;
+            }
+
+            absolute = new LogicalVector3(x, y, z);
+            return true;
+        }
+
+        private static bool TryGetAbsoluteSelfCenteredLogicalScalar(
+            in LogicalScalar source, out LogicalScalar absolute)
+        {
+            if (!source.IsNegative)
+            {
+                absolute = source;
+                return true;
+            }
+
+            return LogicalScalar.TryNegate(source, out absolute);
+        }
+
+        private static bool TryRaycastSelfCenteredRadialTargets(
+            Ray cameraRelativeRay,
+            Camera viewCamera,
+            in SceneViewLogicalRenderContext context,
+            in LogicalPosition3 cameraPosition,
+            in RadialSettings curve,
+            in SelfCenteredSelectionFrustum selectionFrustum,
+            out GameObject hit)
+        {
+            hit = null;
+            if (viewCamera == null ||
+                !TryNormalizeCameraRelativeRay(cameraRelativeRay, out Ray ray))
+            {
+                return false;
+            }
+
+            float nearest = float.PositiveInfinity;
+            RefreshRadialTargetLookups();
+            IReadOnlyList<Renderer> targets = RadialGlobalRenderSystem.Targets;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                Renderer renderer = targets[i];
+                if (!TryGetSelfCenteredRadialTarget(renderer, out ComparisonTarget target) ||
+                    !RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
+                        renderer, viewCamera, in context, out LogicalRenderPose pose))
+                {
+                    continue;
+                }
+
+                if (target.OriginalMesh != null &&
+                    IsDefinitelyOutsideSelfCenteredSelectionFrustum(
+                        in pose, in cameraPosition, target.OriginalMesh.bounds, in selectionFrustum))
+                {
+                    continue;
+                }
+
+                if (TryRaycastSelfCenteredRadialMesh(
+                        ray, in pose, in cameraPosition, in curve,
+                        target.LocalVertices, target.Triangles, out float distance) &&
+                    distance < nearest)
+                {
+                    nearest = distance;
+                    hit = target.Owner;
+                }
+            }
+
+            IReadOnlyList<Terrain> terrains = RadialGlobalRenderSystem.TerrainTargets;
+            for (int i = 0; i < terrains.Count; i++)
+            {
+                Terrain terrain = terrains[i];
+                if (!TryGetSelfCenteredRadialTerrainTarget(terrain, out ComparisonTarget target) ||
+                    !LogicalRenderPose.TryResolve(terrain.transform, out LogicalRenderPose pose))
+                {
+                    continue;
+                }
+
+                if (target.OriginalMesh != null &&
+                    IsDefinitelyOutsideSelfCenteredSelectionFrustum(
+                        in pose, in cameraPosition, target.OriginalMesh.bounds, in selectionFrustum))
+                {
+                    continue;
+                }
+
+                if (TryRaycastSelfCenteredRadialMesh(
+                        ray, in pose, in cameraPosition, in curve,
+                        target.LocalVertices, target.Triangles, out float distance) &&
+                    distance < nearest)
+                {
+                    nearest = distance;
+                    hit = target.Owner;
+                }
+            }
+
+            return hit != null;
+        }
+
+        /// <summary>
+        /// 巨大論理座標のMeshRendererに対する、自己中心Radialレイキャストのテスト入口です。
+        /// </summary>
+        /// <remarks>
+        /// 実際のScene View経路はカメラ固有の<see cref="RadialGlobalRenderSystem.TryResolveLogicalRenderPose"/>
+        /// を使います。この入口はカメラを持たないEditModeテスト用なので、通常の
+        /// <see cref="LogicalRenderPose.TryResolve(Transform, out LogicalRenderPose)"/>で姿勢を解決します。
+        /// 公開ランタイムAPIではありません。
+        /// </remarks>
+        internal static bool TryRaycastSelfCenteredRadialTargetsForTesting(
+            Ray cameraRelativeRay,
+            in LogicalPosition3 logicalCameraPosition,
+            in RadialSettings curve,
+            IReadOnlyList<Renderer> targets,
+            out GameObject hit,
+            out float hitDistance)
+        {
+            hit = null;
+            hitDistance = float.PositiveInfinity;
+            if (targets == null ||
+                !TryNormalizeCameraRelativeRay(cameraRelativeRay, out Ray ray))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < targets.Count; i++)
+            {
+                Renderer renderer = targets[i];
+                if (!TryGetSelfCenteredRadialMeshData(
+                        renderer, out Vector3[] vertices, out int[] triangles) ||
+                    !LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose pose))
+                {
+                    continue;
+                }
+
+                if (TryRaycastSelfCenteredRadialMesh(
+                        ray, in pose, in logicalCameraPosition, in curve,
+                        vertices, triangles, out float distance) &&
+                    distance < hitDistance)
+                {
+                    hitDistance = distance;
+                    hit = renderer.gameObject;
+                }
+            }
+
+            return hit != null;
+        }
+
+        /// <summary>
+        /// 自己中心Radialの頂点写像後三角形に、カメラ相対レイを当てます。
+        /// </summary>
+        private static bool TryRaycastSelfCenteredRadialMesh(
+            Ray cameraRelativeRay,
+            in LogicalRenderPose pose,
+            in LogicalPosition3 cameraPosition,
+            in RadialSettings curve,
+            Vector3[] localVertices,
+            int[] triangles,
+            out float distance)
+        {
+            distance = float.PositiveInfinity;
+            if (localVertices == null || triangles == null ||
+                !OmniSelectionOutline.TryFillCameraRelativeVertices(
+                    in pose, in cameraPosition, in curve, radial: true, localVertices,
+                    s_SelfCenteredMappedVertices, s_SelfCenteredMappedValidity))
+            {
+                return false;
+            }
+
+            bool found = false;
+            int vertexCount = Math.Min(
+                s_SelfCenteredMappedVertices.Count, s_SelfCenteredMappedValidity.Count);
+            for (int t = 0; t + 2 < triangles.Length; t += 3)
+            {
+                if (!TryGetSelfCenteredMappedVertex(
+                        triangles[t], vertexCount, out Vector3 a) ||
+                    !TryGetSelfCenteredMappedVertex(
+                        triangles[t + 1], vertexCount, out Vector3 b) ||
+                    !TryGetSelfCenteredMappedVertex(
+                        triangles[t + 2], vertexCount, out Vector3 c))
+                {
+                    continue;
+                }
+
+                if (TryIntersectTriangle(cameraRelativeRay, a, b, c, out float hitDistance) &&
+                    hitDistance < distance)
+                {
+                    distance = hitDistance;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// ワープ後のMesh全頂点をGUIへ投影し、選択矩形と画面AABBが重なるかを返します。
+        /// </summary>
+        private static bool IntersectsSelfCenteredRadialMarquee(
+            Rect rect,
+            Camera viewCamera,
+            in LogicalRenderPose pose,
+            in LogicalPosition3 cameraPosition,
+            in RadialSettings curve,
+            Vector3[] localVertices)
+        {
+            if (viewCamera == null || localVertices == null ||
+                !OmniSelectionOutline.TryFillCameraRelativeVertices(
+                    in pose, in cameraPosition, in curve, radial: true, localVertices,
+                    s_SelfCenteredMappedVertices, s_SelfCenteredMappedValidity))
+            {
+                return false;
+            }
+
+            Rect guiRect = new Rect(
+                0.0f, 0.0f, viewCamera.pixelWidth, viewCamera.pixelHeight);
+            float minX = float.PositiveInfinity;
+            float minY = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity;
+            float maxY = float.NegativeInfinity;
+            bool any = false;
+            int vertexCount = Math.Min(
+                s_SelfCenteredMappedVertices.Count, s_SelfCenteredMappedValidity.Count);
+            for (int i = 0; i < vertexCount; i++)
+            {
+                if (!s_SelfCenteredMappedValidity[i] ||
+                    !OmniEditorSpatialBoundary.TryProjectCameraRelativePoint(
+                        viewCamera, guiRect, s_SelfCenteredMappedVertices[i],
+                        out Vector2 gui, out float _))
+                {
+                    continue;
+                }
+
+                minX = Mathf.Min(minX, gui.x);
+                minY = Mathf.Min(minY, gui.y);
+                maxX = Mathf.Max(maxX, gui.x);
+                maxY = Mathf.Max(maxY, gui.y);
+                any = true;
+            }
+
+            return any && maxX >= rect.xMin && minX <= rect.xMax &&
+                   maxY >= rect.yMin && minY <= rect.yMax;
+        }
+
+        /// <summary>
+        /// 指定インデックスの有効なカメラ相対ワープ後頂点を取り出します。
+        /// </summary>
+        private static bool TryGetSelfCenteredMappedVertex(
+            int index, int vertexCount, out Vector3 vertex)
+        {
+            vertex = default;
+            if (index < 0 || index >= vertexCount || !s_SelfCenteredMappedValidity[index])
+            {
+                return false;
+            }
+
+            float3 mapped = s_SelfCenteredMappedVertices[index];
+            if (!float.IsFinite(mapped.x) || !float.IsFinite(mapped.y) || !float.IsFinite(mapped.z))
+            {
+                return false;
+            }
+
+            vertex = ToVector3(mapped);
+            return true;
+        }
+
+        /// <summary>
+        /// テスト入口が使うMeshFilterの頂点・三角形を安全に取り出します。
+        /// </summary>
+        private static bool TryGetSelfCenteredRadialMeshData(
+            Renderer renderer, out Vector3[] vertices, out int[] triangles)
+        {
+            vertices = null;
+            triangles = null;
+            if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy ||
+                !renderer.TryGetComponent(out MeshFilter meshFilter) || meshFilter.sharedMesh == null)
+            {
+                return false;
+            }
+
+            (vertices, triangles) = GetOrCacheMeshData(meshFilter.sharedMesh);
+            return vertices != null && triangles != null;
+        }
+
+        /// <summary>
+        /// カメラ相対レイの原点と方向を検証し、距離比較に使える正規化レイへそろえます。
+        /// </summary>
+        private static bool TryNormalizeCameraRelativeRay(Ray source, out Ray normalized)
+        {
+            normalized = default;
+            Vector3 origin = source.origin;
+            Vector3 direction = source.direction;
+            if (!float.IsFinite(origin.x) || !float.IsFinite(origin.y) || !float.IsFinite(origin.z) ||
+                !float.IsFinite(direction.x) || !float.IsFinite(direction.y) ||
+                !float.IsFinite(direction.z) || direction.sqrMagnitude <= 1e-12f)
+            {
+                return false;
+            }
+
+            normalized = new Ray(origin, direction.normalized);
+            return true;
+        }
         /// <summary>
         /// 1 対象ぶんのレイとメッシュ三角形の交差を、ワープ前の実座標で判定します。
         /// </summary>

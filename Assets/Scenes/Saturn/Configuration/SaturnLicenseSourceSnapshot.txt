@@ -1,0 +1,23 @@
+# Saturn デモ — 利用規約ソース・スナップショット
+
+記録日時（UTC）: 2026-08-27T00:00:00Z  
+状態: 開発用の出典固定。実素材を配布物へ組み込む前に、各配布元の利用規約ページを取得・保全した実証跡へ更新すること。
+
+## 音声・キャラクター
+
+- VOICEVOX 利用規約: https://voicevox.hiroshiba.jp/term/
+- 九州そら音源規約: https://zunko.jp/con_ongen_kiyaku.html
+- 九州そらキャラクターガイドライン: https://zunko.jp/guideline.html
+- Credits 最低表記: `VOICEVOX:九州そら`
+
+## BGM・SFX
+
+- Pixabay Content License: https://pixabay.com/service/license-summary/
+- BGM: https://pixabay.com/music/ambient-space-ambient-cinematic-music-338203/
+- Microphone Beep: https://pixabay.com/sound-effects/technology-microphone-beep-487083/
+- Spaceship Alarm Ambience: https://pixabay.com/sound-effects/film-special-effects-spaceship-alarm-ambience-192220/
+- Futuristic UI Beeps: https://pixabay.com/sound-effects/film-special-effects-futuristic-ui-beeps-356129/
+
+このTextAsset自体のSHA-256は `SaturnAssetManifest` に記録する。外部ページ本文・WAV・画像の
+SHA-256ではない。リリース前には、実取得したページの保全物、ダウンロード証明、および組込ファイルの
+SHA-256を台帳へ追加または置換すること。

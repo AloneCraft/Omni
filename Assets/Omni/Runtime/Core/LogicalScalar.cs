@@ -372,6 +372,59 @@ namespace Omni.Core
         }
 
         /// <summary>
+        /// 0〜1の補間比率で線形補間を試みます。
+        /// <para>
+        /// <c>from+(to-from)*t</c> の順で計算します。<c>from*(1-t)+to*t</c> ではありません。
+        /// 端点が1e11メートル級で差が1メートルのような場合、後者は巨大な値どうしの
+        /// 引き算になって差の精度が丸めに埋もれますが、前者は先に差を取るため
+        /// 差分の精度がそのまま残ります。ベイク済みサンプル間の補間は
+        /// まさにその形（巨大な絶対座標＋小さな差分）なので、この順序が要件です。
+        /// </para>
+        /// <para>
+        /// <paramref name="t"/> が0または1のときは端点をraw一致でそのまま返します
+        /// （サンプル時刻ちょうどで補間誤差を混ぜないためです）。
+        /// </para>
+        /// </summary>
+        /// <param name="from">開始値。</param>
+        /// <param name="to">終了値。</param>
+        /// <param name="t">補間比率(0〜1)。範囲外は失敗します。</param>
+        /// <param name="result">補間結果。失敗時はゼロ。</param>
+        public static bool TryLerp(
+            in LogicalScalar from,
+            in LogicalScalar to,
+            in LogicalScalar t,
+            out LogicalScalar result)
+        {
+            result = Zero;
+            if (t < Zero || t > One)
+            {
+                return false;
+            }
+
+            if (t.IsZero || from == to)
+            {
+                result = from;
+                return true;
+            }
+
+            if (t == One)
+            {
+                result = to;
+                return true;
+            }
+
+            if (!TrySubtract(to, from, out LogicalScalar delta) ||
+                !TryMultiply(delta, t, out LogicalScalar scaled) ||
+                !TryAdd(from, scaled, out result))
+            {
+                result = Zero;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// 0〜1の補間比率で対数2空間の補間を試みます。
         /// 正の端点は拡張精度のraw整数上で幾何補間し、非正の端点を含む場合は
         /// 同じraw整数上の線形補間へフォールバックします。

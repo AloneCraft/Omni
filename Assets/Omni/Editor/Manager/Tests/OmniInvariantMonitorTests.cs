@@ -371,6 +371,31 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(result.Ok, Is.True);
                 Assert.That(result.Skipped, Is.True);
             }
+            {
+                //NavigatorがLogical正本を直接所有する間は、Native→ObserverWarpedが
+                //物理proxyのhandoffに過ぎない。旧I5でテレポートと誤判定しないこと。
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluatePivotPathStableValues(
+                        true,
+                        true,
+                        SceneViewLogicalViewportController.PivotWritePath.Native,
+                        SceneViewLogicalViewportController.PivotWritePath.ObserverWarped);
+
+                Assert.That(result.Ok, Is.True);
+                Assert.That(result.Skipped, Is.True);
+                Assert.That(result.Detail, Does.Contain("Direct logical"));
+            }
+            {
+                //Unity生差分を吸収するドラッグでは、従来どおり経路切替を破れとして残す。
+                OmniInvariantResult result =
+                    OmniInvariantMonitor.EvaluatePivotPathStableValues(
+                        true,
+                        false,
+                        SceneViewLogicalViewportController.PivotWritePath.Native,
+                        SceneViewLogicalViewportController.PivotWritePath.ObserverWarped);
+
+                Assert.That(result.Ok, Is.False);
+            }
         }
 
         [Test]

@@ -17,10 +17,48 @@ namespace Omni.Editor.Overlay
     /// <summary>
     /// 有限描画プロキシの状態をScene View単位で確認・上書きする、セッション限定の診断パネルです。
     /// </summary>
+    [InitializeOnLoad]
     public sealed class OmniDebugOverlay : UnityEditor.Overlays.Overlay
     {
+        private const string UseCullingKey="Omni.Debug.UseCulling";
+        private const string LegacyDisableCullingKey="Omni.Debug.DisableCulling";
+
+        /// <summary>カリング使用トグルのUI要素名です。テストとOmni Navigatorから引くために公開しています。</summary>
+        internal const string UseCullingToggleName="omni-debug-use-culling";
+
+        /// <summary>カリングを無効化した診断状態の警告要素名です。</summary>
+        internal const string CullingDisabledWarningName="omni-debug-culling-disabled-warning";
+
         /// <summary>不変条件クリアボタンのUI要素名です。テストから引くために公開しています。</summary>
         internal const string InvariantClearButtonName="omni-debug-invariant-clear";
+
+        static OmniDebugOverlay()
+        {
+            RestoreUseCullingFromSession();
+        }
+
+        /// <summary>
+        /// セッションに保存した肯定形のカリング設定を復元します。
+        /// <para>新キーが未保存の場合だけ、旧否定形キーを読み取って移行します。</para>
+        /// </summary>
+        internal static void RestoreUseCullingFromSession()
+        {
+            bool legacyDefault=!SessionState.GetBool(LegacyDisableCullingKey,false);
+            bool useCulling=SessionState.GetBool(UseCullingKey,legacyDefault);
+            SessionState.SetBool(UseCullingKey,useCulling);
+            OmniCullingDebug.UseCulling=useCulling;
+        }
+
+        /// <summary>
+        /// Omni Debugからカリング診断状態を切り替え、描画側へ再評価を要求します。
+        /// </summary>
+        private static void ApplyUseCulling(bool useCulling)
+        {
+            OmniCullingDebug.UseCulling=useCulling;
+            SessionState.SetBool(UseCullingKey,useCulling);
+            RadialGlobalRenderSystem.MarkDirty();
+            SceneView.RepaintAll();
+        }
 
         private static readonly Plane[] s_FrustumPlanes=new Plane[6];
 
@@ -39,13 +77,29 @@ namespace Omni.Editor.Overlay
             root.style.paddingBottom=4.0f;
             root.style.paddingLeft=4.0f;
 
-            // 選択対象の詳細（BuildSelectedReason）は未選択時1行から選択時最大7行まで伸び、
-            // 高さ制限が無いとパネル全体がScene Viewの3Dビューを覆うまで拡張してしまう。
-            // Overlayの矩形はマウスイベントを消費するため、覆われた範囲は3Dピッキングに
-            // クリックが届かなくなる（実機で確認済みの不具合）。ScrollViewでラップし、
-            // どれだけ内容が増えてもパネルの高さを一定以下に抑える。
-            var scrollView=new ScrollView(ScrollViewMode.Vertical){ style={ maxHeight=420.0f } };
-            root.Add(scrollView);
+            // 以前はここに専用のScrollView(maxHeight=420)を持っていたが、Settings側には
+            // 高さ制限が無く非対称だったため、OmniSceneOverlay.CreateContentが追加した
+            // Overlay全体の共通ScrollViewへ一本化した。ここではその共通スクロール領域の中に
+            // 直接子要素を積む（選択対象の詳細=BuildSelectedReasonが最大7行まで伸びても、
+            // 高さは共通ScrollView側で頭打ちになる）。
+            var useCullingToggle=new Toggle(OmniL10n.Tr("Use Culling"))
+            {
+                name=UseCullingToggleName,
+                value=OmniCullingDebug.UseCulling,
+                tooltip=OmniL10n.Tr(
+                    "When OFF, all Omni-originated culling and hiding fail open so missing objects can be diagnosed. " +
+                    "The bounded-render proxy stays active because it is a drawing safety mechanism. " +
+                    "This is a session-only diagnostic state, not the normal appearance."),
+            };
+            var cullingDisabledWarning=new SelectableLabel(
+                OmniL10n.Tr(
+                    "Culling is disabled — Omni-originated culling and hiding are fail-open. " +
+                    "Use this only to diagnose missing objects; it is not the normal appearance."))
+            {
+                name=CullingDisabledWarningName,
+            };
+            cullingDisabledWarning.style.color=new Color(1.0f,0.55f,0.2f);
+            cullingDisabledWarning.style.whiteSpace=WhiteSpace.Normal;
 
             var selectedLabel=new SelectableLabel();
             var countLabel=new SelectableLabel();
@@ -82,21 +136,27 @@ namespace Omni.Editor.Overlay
             unsupportedLabel.style.whiteSpace=WhiteSpace.Normal;
             invariantLabel.style.whiteSpace=WhiteSpace.Normal;
 
-            scrollView.Add(selectedLabel);
-            scrollView.Add(countLabel);
-            scrollView.Add(rangeLabel);
-            scrollView.Add(nearClipLabel);
-            scrollView.Add(warpModeLabel);
-            scrollView.Add(eyeOverrideLabel);
-            scrollView.Add(trackballLabel);
-            scrollView.Add(invariantLabel);
-            scrollView.Add(invariantClearButton);
-            scrollView.Add(breakdownLabel);
-            scrollView.Add(unsupportedLabel);
-            scrollView.Add(materialLabel);
+            root.Add(useCullingToggle);
+            root.Add(cullingDisabledWarning);
+            root.Add(selectedLabel);
+            root.Add(countLabel);
+            root.Add(rangeLabel);
+            root.Add(nearClipLabel);
+            root.Add(warpModeLabel);
+            root.Add(eyeOverrideLabel);
+            root.Add(trackballLabel);
+            root.Add(invariantLabel);
+            root.Add(invariantClearButton);
+            root.Add(breakdownLabel);
+            root.Add(unsupportedLabel);
+            root.Add(materialLabel);
 
             void Refresh()
             {
+                useCullingToggle.SetValueWithoutNotify(OmniCullingDebug.UseCulling);
+                cullingDisabledWarning.style.display=OmniCullingDebug.UseCulling
+                    ? DisplayStyle.None
+                    : DisplayStyle.Flex;
                 countLabel.text=OmniL10n.Tr(
                     "Bounds overrides: {0}  Unsupported: {1}",
                     LogicalRenderProxyRegistry.ProxyCount, LogicalRenderProxyRegistry.UnsupportedCount);
@@ -110,6 +170,12 @@ namespace Omni.Editor.Overlay
                 selectedLabel.text=BuildSelectedReason();
                 unsupportedLabel.text=BuildUnsupportedDescription();
             }
+
+            useCullingToggle.RegisterValueChangedCallback(change =>
+            {
+                ApplyUseCulling(change.newValue);
+                Refresh();
+            });
 
             invariantClearButton.clicked += () =>
             {
