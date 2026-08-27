@@ -193,11 +193,8 @@ namespace Omni.Editor.State
         private const string GridXAxisColorSessionKey = "Omni.GridXAxisColor";
         private const string GridYAxisColorSessionKey = "Omni.GridYAxisColor";
         private const string GridZAxisColorSessionKey = "Omni.GridZAxisColor";
-        private const string GridXAxisStrengthSessionKey = "Omni.GridXAxisStrength";
-        private const string GridYAxisStrengthSessionKey = "Omni.GridYAxisStrength";
-        private const string GridZAxisStrengthSessionKey = "Omni.GridZAxisStrength";
 
-        // 既定値の正本は OmniEditorSpatialBoundary.GetDefaultGridAxisColor / DefaultGridStrength。
+        // 既定値の正本は OmniEditorSpatialBoundary.GetDefaultGridAxisColor。
         // ここで別に定数を持つと、両者が食い違う（実際に本セッション中に発生した）恐れがあるため、
         // 唯一の正本を参照する。
         private UnityEngine.Color m_GridXAxisColor = ReadColor(
@@ -206,53 +203,35 @@ namespace Omni.Editor.State
             GridYAxisColorSessionKey, OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1));
         private UnityEngine.Color m_GridZAxisColor = ReadColor(
             GridZAxisColorSessionKey, OmniEditorSpatialBoundary.GetDefaultGridAxisColor(2));
-        private float m_GridXAxisStrength = SessionState.GetFloat(
-            GridXAxisStrengthSessionKey, OmniEditorSpatialBoundary.DefaultGridStrength);
-        private float m_GridYAxisStrength = SessionState.GetFloat(
-            GridYAxisStrengthSessionKey, OmniEditorSpatialBoundary.DefaultGridStrength);
-        private float m_GridZAxisStrength = SessionState.GetFloat(
-            GridZAxisStrengthSessionKey, OmniEditorSpatialBoundary.DefaultGridStrength);
 
-        /// <summary>グリッド上でX方向に平行な線の色です。アルファは強さとは別に保持します。</summary>
+        /// <summary>
+        /// グリッド上でX方向に平行な線の色です。アルファ成分がそのまま不透明度です
+        /// （専用のStrengthは持たず、ColorFieldのアルファスライダーが唯一の正本です）。
+        /// </summary>
         public UnityEngine.Color GridXAxisColor
         {
             get => m_GridXAxisColor;
             set => SetColor(ref m_GridXAxisColor, value, GridXAxisColorSessionKey);
         }
 
-        /// <summary>グリッド上でY方向に平行な線の色です。アルファは強さとは別に保持します。</summary>
+        /// <summary>
+        /// グリッド上でY方向に平行な線の色です。アルファ成分がそのまま不透明度です
+        /// （専用のStrengthは持たず、ColorFieldのアルファスライダーが唯一の正本です）。
+        /// </summary>
         public UnityEngine.Color GridYAxisColor
         {
             get => m_GridYAxisColor;
             set => SetColor(ref m_GridYAxisColor, value, GridYAxisColorSessionKey);
         }
 
-        /// <summary>グリッド上でZ方向に平行な線の色です。アルファは強さとは別に保持します。</summary>
+        /// <summary>
+        /// グリッド上でZ方向に平行な線の色です。アルファ成分がそのまま不透明度です
+        /// （専用のStrengthは持たず、ColorFieldのアルファスライダーが唯一の正本です）。
+        /// </summary>
         public UnityEngine.Color GridZAxisColor
         {
             get => m_GridZAxisColor;
             set => SetColor(ref m_GridZAxisColor, value, GridZAxisColorSessionKey);
-        }
-
-        /// <summary>グリッド上でX方向に平行な線の不透明度です。</summary>
-        public float GridXAxisStrength
-        {
-            get => m_GridXAxisStrength;
-            set => SetFloat(ref m_GridXAxisStrength, value, GridXAxisStrengthSessionKey);
-        }
-
-        /// <summary>グリッド上でY方向に平行な線の不透明度です。</summary>
-        public float GridYAxisStrength
-        {
-            get => m_GridYAxisStrength;
-            set => SetFloat(ref m_GridYAxisStrength, value, GridYAxisStrengthSessionKey);
-        }
-
-        /// <summary>グリッド上でZ方向に平行な線の不透明度です。</summary>
-        public float GridZAxisStrength
-        {
-            get => m_GridZAxisStrength;
-            set => SetFloat(ref m_GridZAxisStrength, value, GridZAxisStrengthSessionKey);
         }
 
         // 開発中にコード変更で再コンパイル（Domain Reload）が起きるたびに、
@@ -419,7 +398,7 @@ namespace Omni.Editor.State
                 SessionState.GetFloat(key + ".R", fallback.r),
                 SessionState.GetFloat(key + ".G", fallback.g),
                 SessionState.GetFloat(key + ".B", fallback.b),
-                1.0f);
+                SessionState.GetFloat(key + ".A", fallback.a));
         }
 
         private static UnityEngine.Color NormalizeColor(UnityEngine.Color value)
@@ -428,7 +407,7 @@ namespace Omni.Editor.State
                 UnityEngine.Mathf.Clamp01(value.r),
                 UnityEngine.Mathf.Clamp01(value.g),
                 UnityEngine.Mathf.Clamp01(value.b),
-                1.0f);
+                UnityEngine.Mathf.Clamp01(value.a));
         }
 
         private static void WriteColor(string key, UnityEngine.Color value)
@@ -436,6 +415,7 @@ namespace Omni.Editor.State
             SessionState.SetFloat(key + ".R", value.r);
             SessionState.SetFloat(key + ".G", value.g);
             SessionState.SetFloat(key + ".B", value.b);
+            SessionState.SetFloat(key + ".A", value.a);
         }
 
         private void SetColor(

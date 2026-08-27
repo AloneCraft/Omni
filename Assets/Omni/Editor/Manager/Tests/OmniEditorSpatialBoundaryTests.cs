@@ -22,12 +22,9 @@ namespace Omni.Editor.Manager.Tests
         private Color m_OriginalGridXAxisColor;
         private Color m_OriginalGridYAxisColor;
         private Color m_OriginalGridZAxisColor;
-        private float m_OriginalGridXAxisStrength;
-        private float m_OriginalGridYAxisStrength;
-        private float m_OriginalGridZAxisStrength;
 
         /// <summary>
-        /// グリッド軸の色・強さはUnityの<c>SessionState</c>で永続化されるため、
+        /// グリッド軸の色はUnityの<c>SessionState</c>で永続化されるため、
         /// <c>new OmniViewState()</c>してもプロセス生存中ずっと残る同じグローバルキーを読み書きする。
         /// 退避せずに書き換えると、このテストクラスの実行が実機のScene Viewが読む「既定色」そのものを
         /// 恒久的に上書きしてしまう（実機で確認済みの不具合）。
@@ -45,16 +42,10 @@ namespace Omni.Editor.Manager.Tests
             m_OriginalGridXAxisColor = probe.GridXAxisColor;
             m_OriginalGridYAxisColor = probe.GridYAxisColor;
             m_OriginalGridZAxisColor = probe.GridZAxisColor;
-            m_OriginalGridXAxisStrength = probe.GridXAxisStrength;
-            m_OriginalGridYAxisStrength = probe.GridYAxisStrength;
-            m_OriginalGridZAxisStrength = probe.GridZAxisStrength;
 
             probe.GridXAxisColor = OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0);
             probe.GridYAxisColor = OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1);
             probe.GridZAxisColor = OmniEditorSpatialBoundary.GetDefaultGridAxisColor(2);
-            probe.GridXAxisStrength = OmniEditorSpatialBoundary.DefaultGridStrength;
-            probe.GridYAxisStrength = OmniEditorSpatialBoundary.DefaultGridStrength;
-            probe.GridZAxisStrength = OmniEditorSpatialBoundary.DefaultGridStrength;
         }
 
         [TearDown]
@@ -64,9 +55,6 @@ namespace Omni.Editor.Manager.Tests
             probe.GridXAxisColor = m_OriginalGridXAxisColor;
             probe.GridYAxisColor = m_OriginalGridYAxisColor;
             probe.GridZAxisColor = m_OriginalGridZAxisColor;
-            probe.GridXAxisStrength = m_OriginalGridXAxisStrength;
-            probe.GridYAxisStrength = m_OriginalGridYAxisStrength;
-            probe.GridZAxisStrength = m_OriginalGridZAxisStrength;
         }
 
         [Test]
@@ -98,39 +86,27 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void BoundaryEdgeColor_AddsTheOtherTwoAxisColorsAndForcesOpaque()
+        public void BoundaryEdgeColor_UsesTheVaryingAxisColorWithoutBlending()
         {
             var state = new OmniViewState();
-            state.GridXAxisStrength = 1.0f;
-            state.GridYAxisStrength = 1.0f;
-            state.GridZAxisStrength = 1.0f;
 
             Color xColor = OmniEditorSpatialBoundary.GetGridPlaneColor(state, 0);
             Color yColor = OmniEditorSpatialBoundary.GetGridPlaneColor(state, 1);
             Color zColor = OmniEditorSpatialBoundary.GetGridPlaneColor(state, 2);
             {
-                //X方向に伸びる辺(varyingAxis=0)はY面+Z面の境界
+                //X方向に伸びる辺(varyingAxis=0、X-隅とX+隅をつなぐ)はX軸色そのまま
                 Color edgeColor = OmniEditorSpatialBoundary.GetBoundaryEdgeColor(state, 0);
-                Assert.That(edgeColor.r, Is.EqualTo(Mathf.Clamp01(yColor.r + zColor.r)).Within(0.0001f));
-                Assert.That(edgeColor.g, Is.EqualTo(Mathf.Clamp01(yColor.g + zColor.g)).Within(0.0001f));
-                Assert.That(edgeColor.b, Is.EqualTo(Mathf.Clamp01(yColor.b + zColor.b)).Within(0.0001f));
-                Assert.That(edgeColor.a, Is.EqualTo(1.0f), "辺は常に不透明");
+                Assert.That(edgeColor, Is.EqualTo(xColor));
             }
             {
-                //Y方向に伸びる辺(varyingAxis=1)はX面+Z面の境界
+                //Y方向に伸びる辺(varyingAxis=1、Y-隅とY+隅をつなぐ)はY軸色そのまま
                 Color edgeColor = OmniEditorSpatialBoundary.GetBoundaryEdgeColor(state, 1);
-                Assert.That(edgeColor.r, Is.EqualTo(Mathf.Clamp01(xColor.r + zColor.r)).Within(0.0001f));
-                Assert.That(edgeColor.g, Is.EqualTo(Mathf.Clamp01(xColor.g + zColor.g)).Within(0.0001f));
-                Assert.That(edgeColor.b, Is.EqualTo(Mathf.Clamp01(xColor.b + zColor.b)).Within(0.0001f));
-                Assert.That(edgeColor.a, Is.EqualTo(1.0f), "辺は常に不透明");
+                Assert.That(edgeColor, Is.EqualTo(yColor));
             }
             {
-                //Z方向に伸びる辺(varyingAxis=2)はX面+Y面の境界
+                //Z方向に伸びる辺(varyingAxis=2、Z-隅とZ+隅をつなぐ)はZ軸色そのまま
                 Color edgeColor = OmniEditorSpatialBoundary.GetBoundaryEdgeColor(state, 2);
-                Assert.That(edgeColor.r, Is.EqualTo(Mathf.Clamp01(xColor.r + yColor.r)).Within(0.0001f));
-                Assert.That(edgeColor.g, Is.EqualTo(Mathf.Clamp01(xColor.g + yColor.g)).Within(0.0001f));
-                Assert.That(edgeColor.b, Is.EqualTo(Mathf.Clamp01(xColor.b + yColor.b)).Within(0.0001f));
-                Assert.That(edgeColor.a, Is.EqualTo(1.0f), "辺は常に不透明");
+                Assert.That(edgeColor, Is.EqualTo(zColor));
             }
         }
 
@@ -148,19 +124,15 @@ namespace Omni.Editor.Manager.Tests
             Color expectedY = new Color(95.0f / 255.0f, 191.0f / 255.0f, 95.0f / 255.0f, 1.0f);
             Color expectedZ = new Color(127.0f / 255.0f, 127.0f / 255.0f, 255.0f / 255.0f, 1.0f);
             {
-                //軸色そのものは彩度を落としたR/G/B配色（強さ1.0でも主張しすぎないための組み合わせ）
+                //軸色そのものは彩度を落としたR/G/B配色（アルファ1.0でも主張しすぎないための組み合わせ）
                 Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(0), Is.EqualTo(expectedX));
                 Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1), Is.EqualTo(expectedY));
                 Assert.That(OmniEditorSpatialBoundary.GetDefaultGridAxisColor(2), Is.EqualTo(expectedZ));
-                Assert.That(OmniEditorSpatialBoundary.DefaultGridStrength, Is.EqualTo(1.0f));
             }
             {
                 //平面色は「線の向き」ではなく「平面の法線＝固定軸」で決まる。
                 //YZ(法線X) / XZ(法線Y) / XY(法線Z)。
                 var state = new OmniViewState();
-                state.GridXAxisStrength = 1.0f;
-                state.GridYAxisStrength = 1.0f;
-                state.GridZAxisStrength = 1.0f;
 
                 Assert.That(OmniEditorSpatialBoundary.GetGridPlaneColor(state, 0),
                     Is.EqualTo(expectedX), "YZ平面はX軸色");
@@ -194,20 +166,19 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void GridColors_UseIndependentStrengthPerAxis()
+        public void GridColors_AlphaIsTheOnlyOpacitySource()
         {
+            // 専用のStrengthは廃止済み。Colorのアルファ成分がそのまま不透明度であり、
+            // GetGridAxisColorは軸ごとに設定したColorをそのまま返す（上書きしない）。
             var state = new OmniViewState();
-            state.GridXAxisColor = new Color(0.2f, 0.3f, 0.4f, 1.0f);
-            state.GridXAxisStrength = 0.65f;
-            state.GridYAxisStrength = 0.15f;
+            state.GridXAxisColor = new Color(0.2f, 0.3f, 0.4f, 0.65f);
+            state.GridYAxisColor = new Color(0.5f, 0.6f, 0.7f, 0.15f);
 
             Color x = OmniEditorSpatialBoundary.GetGridAxisColor(state, 0);
             Color y = OmniEditorSpatialBoundary.GetGridAxisColor(state, 1);
 
-            Color defaultY = OmniEditorSpatialBoundary.GetDefaultGridAxisColor(1);
             Assert.That(x, Is.EqualTo(new Color(0.2f, 0.3f, 0.4f, 0.65f)));
-            Assert.That(y.a, Is.EqualTo(0.15f));
-            Assert.That(y, Is.EqualTo(new Color(defaultY.r, defaultY.g, defaultY.b, 0.15f)));
+            Assert.That(y, Is.EqualTo(new Color(0.5f, 0.6f, 0.7f, 0.15f)));
         }
 
         [Test]

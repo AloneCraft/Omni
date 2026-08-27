@@ -134,6 +134,17 @@ namespace Omni.Editor.Overlay
             root.style.paddingBottom = 4.0f;
             root.style.paddingLeft = 4.0f;
 
+            // Debug・Settingsを両方展開すると中身が約30要素を超え、上限が無いとOverlay全体が
+            // Scene Viewの3Dビューを覆うまで伸びてしまう（Overlayの矩形はマウスイベントを消費する
+            // ため、覆われた範囲は3Dピッキングが効かなくなる。実機で確認済みの不具合）。
+            // 以前はDebug側だけが内部に個別のScrollViewを持っていたが、Settings側には無く
+            // 非対称だったため、Overlay全体を1つの共通ScrollViewでまとめる。
+            var scrollView = new ScrollView(ScrollViewMode.Vertical)
+            {
+                style = { maxHeight = 560.0f },
+            };
+            root.Add(scrollView);
+
             var managerToggle = new Toggle(OmniL10n.Tr("Show Omni Manager"))
             {
                 name = ManagerToggleName,
@@ -144,7 +155,7 @@ namespace Omni.Editor.Overlay
                 OmniManagerOverlayBridge.SetVisible(evt.newValue);
                 managerToggle.SetValueWithoutNotify(OmniManagerOverlayBridge.IsVisible);
             });
-            root.Add(managerToggle);
+            scrollView.Add(managerToggle);
 
             var debugFoldout = new Foldout
             {
@@ -153,7 +164,7 @@ namespace Omni.Editor.Overlay
                 value = false,
             };
             debugFoldout.Add(OmniDebugOverlay.CreateContent());
-            root.Add(debugFoldout);
+            scrollView.Add(debugFoldout);
 
             var settingsFoldout = new Foldout
             {
@@ -162,19 +173,19 @@ namespace Omni.Editor.Overlay
                 value = false,
             };
             settingsFoldout.Add(OmniSettingsOverlay.CreateContent(owner, repaint));
-            root.Add(settingsFoldout);
+            scrollView.Add(settingsFoldout);
 
             if (ownerSceneView != null)
             {
-                root.Add(BuildCoordinateContent(ownerSceneView));
+                scrollView.Add(BuildCoordinateContent(ownerSceneView));
             }
 
             VisualElement perspectiveRoot = BuildPerspectiveContent(
                 controller, state, ownerSceneView, out Action refreshPerspective);
             VisualElement orthographicRoot = BuildOrthographicContent(controller, state);
 
-            root.Add(perspectiveRoot);
-            root.Add(orthographicRoot);
+            scrollView.Add(perspectiveRoot);
+            scrollView.Add(orthographicRoot);
 
             bool IsOrthographic()
             {

@@ -423,47 +423,29 @@ msgstr "グリッド基準 (10^n m)"
 msgid "Specifies the base size of one grid cell as 10 to the n (a lower bound, not an override).\nFrom here it is thinned out by powers of 10 (10/100/1000x...) according to the apparent on-screen spacing."
 msgstr "格子1マスの基準サイズを10のnで指定します（下限であって上書きではありません）。\nここから画面上の見かけ間隔に応じて10の冪（10/100/1000…倍）で間引きます。"
 
-msgid "Show YZ Plane"
-msgstr "YZ平面を表示"
-
 msgid "The grid for the plane where X is constant (normal is the X axis). Drawn in the X-axis color."
 msgstr "X=一定の平面（法線がX軸）の格子です。X軸色で描きます。"
-
-msgid "Show XZ Plane"
-msgstr "XZ平面を表示"
 
 msgid "The grid for the plane where Y is constant (normal is the Y axis). Drawn in the Y-axis color."
 msgstr "Y=一定の平面（法線がY軸）の格子です。Y軸色で描きます。"
 
-msgid "Show XY Plane"
-msgstr "XY平面を表示"
-
 msgid "The grid for the plane where Z is constant (normal is the Z axis). Drawn in the Z-axis color."
 msgstr "Z=一定の平面（法線がZ軸）の格子です。Z軸色で描きます。"
 
-msgid "The grid color for the YZ plane. Its normal is the X axis, so it uses the X-axis color."
-msgstr "YZ平面の格子色です。平面の法線がX軸なのでX軸色を使います。"
+msgid "The grid color and opacity for the YZ plane (alpha = opacity). Its normal is the X axis, so it uses the X-axis color."
+msgstr "YZ平面の格子色と不透明度です（アルファ＝不透明度）。平面の法線がX軸なのでX軸色を使います。"
 
-msgid "The grid color for the XZ plane. Its normal is the Y axis, so it uses the Y-axis color."
-msgstr "XZ平面の格子色です。平面の法線がY軸なのでY軸色を使います。"
+msgid "The grid color and opacity for the XZ plane (alpha = opacity). Its normal is the Y axis, so it uses the Y-axis color."
+msgstr "XZ平面の格子色と不透明度です（アルファ＝不透明度）。平面の法線がY軸なのでY軸色を使います。"
 
-msgid "The grid color for the XY plane. Its normal is the Z axis, so it uses the Z-axis color."
-msgstr "XY平面の格子色です。平面の法線がZ軸なのでZ軸色を使います。"
-
-msgid "The opacity of the YZ plane's major lines. Minor lines are this multiplied by the minor-line ratio."
-msgstr "YZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
-
-msgid "The opacity of the XZ plane's major lines. Minor lines are this multiplied by the minor-line ratio."
-msgstr "XZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
-
-msgid "The opacity of the XY plane's major lines. Minor lines are this multiplied by the minor-line ratio."
-msgstr "XY平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
+msgid "The grid color and opacity for the XY plane (alpha = opacity). Its normal is the Z axis, so it uses the Z-axis color."
+msgstr "XY平面の格子色と不透明度です（アルファ＝不透明度）。平面の法線がZ軸なのでZ軸色を使います。"
 
 msgid "Reset Grid to Defaults"
 msgstr "グリッドを既定へ戻す"
 
-msgid "Resets the plane visibility, colors, and strengths all to their defaults."
-msgstr "平面の表示・色・強さを全て既定値へ戻します。"
+msgid "Resets the plane visibility and colors to their defaults."
+msgstr "平面の表示と色を既定値へ戻します。"
 
 msgid "Base Speed"
 msgstr "基準速度"
@@ -2187,8 +2169,8 @@ msgstr "小数部ビット数"
 msgid "Free flight (RMB+WASD) speed at step 0 is derived automatically from the distance to the selected target's surface (or to the pivot if nothing is selected), so it scales with the object you are approaching. RMB+wheel adjusts an additional multiplier on top of that. The wheel alone (without RMB) approaches/retreats from the selected target, proportional to the remaining distance to its surface."
 msgstr "自由飛行(RMB+WASD)のstep0の速度は、選択対象の表面までの距離（無選択ならpivot）から自動算出されるため、接近する対象に応じて自動でスケールします。RMB+ホイールはこれに追加の倍率をかけます。ホイール単独（RMB無し）は選択対象の表面までの残り距離に比例して接近・後退します。"
 
-msgid "Flight speed (RMB+WASD) follows the distance to the selected target. RMB+wheel scales it; the wheel alone approaches the target."
-msgstr "飛行速度(RMB+WASD)は選択対象までの距離に追従。RMB+ホイールで倍率、ホイール単独で接近。"
+msgid "Flight speed (RMB+WASD) follows the distance to the selected target.\nRMB+wheel scales it; the wheel alone approaches the target."
+msgstr "飛行速度(RMB+WASD)は選択対象までの距離に追従。\nRMB+ホイールで倍率、ホイール単独で接近。"
 
 msgid "Invert Look X"
 msgstr "見回しを左右反転"
@@ -2384,24 +2366,6 @@ msgstr "View Scale (M)"
 
 msgid "Wheel"
 msgstr "Wheel"
-
-msgid "XY Plane Color"
-msgstr "XY平面色"
-
-msgid "XY Plane Strength"
-msgstr "XY平面強さ"
-
-msgid "XZ Plane Color"
-msgstr "XZ平面色"
-
-msgid "XZ Plane Strength"
-msgstr "XZ平面強さ"
-
-msgid "YZ Plane Color"
-msgstr "YZ平面色"
-
-msgid "YZ Plane Strength"
-msgstr "YZ平面強さ"
 
 msgid "active selection {0}"
 msgstr "active selection {0}"

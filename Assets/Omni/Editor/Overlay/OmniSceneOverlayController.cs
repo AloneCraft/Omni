@@ -143,24 +143,6 @@ namespace Omni.Editor.Overlay
             State.GridZAxisColor = value;
         }
 
-        internal void SetGridXAxisStrength(float value)
-        {
-            if (m_IsDisposed) return;
-            State.GridXAxisStrength = value;
-        }
-
-        internal void SetGridYAxisStrength(float value)
-        {
-            if (m_IsDisposed) return;
-            State.GridYAxisStrength = value;
-        }
-
-        internal void SetGridZAxisStrength(float value)
-        {
-            if (m_IsDisposed) return;
-            State.GridZAxisStrength = value;
-        }
-
         public void Dispose()
         {
             if (m_IsDisposed)
