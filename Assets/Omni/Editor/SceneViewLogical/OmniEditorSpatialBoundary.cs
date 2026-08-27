@@ -101,7 +101,7 @@ namespace Omni.Editor.SceneViewLogical
         /// <c>SystemInfo.graphicsUVStartsAtTop</c>単独固定と実質同値になり無効でした。</item>
         /// </list>
         /// </remarks>
-        internal const bool ImmediateModeRenderIntoTexture = true; // TEMP: verifying test catches regression
+        internal const bool ImmediateModeRenderIntoTexture = false;
         private static readonly int[,] BoundaryFaces =
         {
             { 0, 2, 6, 4, 0 }, // X- (YZ平面、X軸色)
