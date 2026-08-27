@@ -172,7 +172,7 @@ namespace Omni.Editor.Manager
             {
                 DrawSummaryItem(OmniL10n.Tr("Total"), $"{total}", Color.white);
                 DrawSummaryItem(OmniL10n.Tr("Hand-Written"), $"{handWritten}", Color.white);
-                DrawSummaryItem("ShaderGraph", $"{shaderGraph}", Color.white);
+                DrawSummaryItem(OmniL10n.Tr("ShaderGraph"), $"{shaderGraph}", Color.white);
             }
 
             using (new EditorGUILayout.HorizontalScope())

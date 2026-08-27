@@ -20,7 +20,7 @@ namespace Omni.Editor.Manager
         [MenuItem("Window/Omni/Omni Manager")]
         public static void Open()
         {
-            OmniManagerWindow window = GetWindow<OmniManagerWindow>("Omni Manager");
+            OmniManagerWindow window = GetWindow<OmniManagerWindow>(OmniL10n.Tr("Omni Manager"));
             window.minSize = new Vector2(600f, 400f);
             window.Show();
         }
@@ -33,6 +33,7 @@ namespace Omni.Editor.Manager
                 new MaterialsTab(),
                 new ShadersTab(),
                 new BakeTab(),
+                new SaturnTab(),
             };
 
             // 全タブを初期化

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Omni.Localization;
 
 namespace Omni.Editor.Manager.Hlsl
 {
@@ -50,7 +51,7 @@ namespace Omni.Editor.Manager.Hlsl
                 return new MaterializeResult
                 {
                     Failed = true,
-                    FailureReason = $"読み込めません: {logicalPath}",
+                    FailureReason = OmniL10n.Tr("Could not read: {0}", logicalPath),
                 };
             }
 

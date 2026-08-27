@@ -58,6 +58,8 @@ namespace Omni.Editor.Overlay
         internal const string NavigationScrollStepThresholdFieldName = "omni-settings-nav-scroll-step-threshold";
         internal const string NavigationScrollStepMaxPerEventFieldName = "omni-settings-nav-scroll-step-max-per-event";
         internal const string TrackballOrbitToggleName = "omni-settings-nav-trackball-orbit";
+        internal const string LookInvertHorizontalToggleName = "omni-settings-nav-look-invert-horizontal";
+        internal const string LookInvertVerticalToggleName = "omni-settings-nav-look-invert-vertical";
 
         /// <summary>
         /// 「接近の縮小率」ドロップダウンのプリセットです。値は「1ノッチで残り距離が縮む先の割合」
@@ -156,17 +158,20 @@ namespace Omni.Editor.Overlay
                     "real-space extent (object). Always Proxy uses the bounded-render proxy even " +
                     "within the real-space extent (object)."),
             };
-            var limitField = new FloatField(OmniL10n.Tr("Real-Space Extent (Object) (m)"))
+            var limitField = new OmniScientificLengthField(OmniL10n.Tr("Real-Space Extent (Object)"), false, false)
             {
                 name = PhysicalSafetyLimitFieldName,
-                value = LogicalPhysicalSafety.Limit,
                 tooltip = OmniL10n.Tr(
                     "The ± threshold for the full AABB, including the mesh asset bounds. There is no " +
                     "hysteresis.\n" +
                     "This is separate from the camera physical pivot limit (real-space extent " +
                     "(viewpoint)) in logarithmic (Radial)/reference-camera mode."),
             };
-            var disableCullingToggle = new Toggle(OmniL10n.Tr("Disable All Culling (Show Everything)"))
+            if (LogicalScalar.TryFromFloat(LogicalPhysicalSafety.Limit, out LogicalScalar initialLimit))
+            {
+                limitField.SetLogicalValueWithoutNotify(initialLimit);
+            }
+            var disableCullingToggle = new Toggle(OmniL10n.Tr("Disable All Culling"))
             {
                 name = DisableCullingToggleName,
                 value = OmniCullingDebug.DisableCulling,
@@ -180,7 +185,7 @@ namespace Omni.Editor.Overlay
                     "This is session-only. It always resets to OFF when the Editor restarts."),
             };
             var disableCullingWarning = new SelectableLabel(
-                OmniL10n.Tr("All culling disabled: this is not the normal appearance"));
+                OmniL10n.Tr("Culling disabled — not the normal appearance"));
             disableCullingWarning.style.color = new Color(1.0f, 0.55f, 0.2f);
             disableCullingWarning.style.whiteSpace = WhiteSpace.Normal;
 
@@ -203,12 +208,14 @@ namespace Omni.Editor.Overlay
                 LogicalPhysicalSafety.Mode = (LogicalPhysicalSafetyMode)change.newValue;
                 ApplySettings();
             });
-            limitField.RegisterValueChangedCallback(change =>
+            limitField.LogicalValueChanged += value =>
             {
-                LogicalPhysicalSafety.Limit = change.newValue;
-                limitField.SetValueWithoutNotify(LogicalPhysicalSafety.Limit);
+                if (value.TryToFloat(out float limit))
+                {
+                    LogicalPhysicalSafety.Limit = limit;
+                }
                 ApplySettings();
-            });
+            };
             disableCullingToggle.RegisterValueChangedCallback(change =>
             {
                 OmniCullingDebug.DisableCulling = change.newValue;
@@ -218,7 +225,10 @@ namespace Omni.Editor.Overlay
             void Refresh()
             {
                 modeField.SetValueWithoutNotify(LogicalPhysicalSafety.Mode);
-                limitField.SetValueWithoutNotify(LogicalPhysicalSafety.Limit);
+                if (LogicalScalar.TryFromFloat(LogicalPhysicalSafety.Limit, out LogicalScalar logicalLimit))
+                {
+                    limitField.SetLogicalValueWithoutNotify(logicalLimit);
+                }
                 disableCullingToggle.SetValueWithoutNotify(OmniCullingDebug.DisableCulling);
                 disableCullingWarning.style.display = OmniCullingDebug.DisableCulling
                     ? DisplayStyle.Flex
@@ -245,13 +255,13 @@ namespace Omni.Editor.Overlay
 
             // Logical距離はdoubleへ落とすと巨大・極小値を保持できないため、
             // 任意精度の10進文字列として編集します。
-            var nearField = new TextField(RadialCameraEditor.k_NearClip.text)
+            var nearField = new OmniScientificLengthField(RadialCameraEditor.k_NearClip.text, false, false)
             {
                 name = RadialNearClipFieldName,
                 tooltip = RadialCameraEditor.k_NearClip.tooltip,
                 isDelayed = true,
             };
-            var farField = new TextField(RadialCameraEditor.k_FarClip.text)
+            var farField = new OmniScientificLengthField(RadialCameraEditor.k_FarClip.text, false, false)
             {
                 name = RadialFarClipFieldName,
                 tooltip = RadialCameraEditor.k_FarClip.tooltip,
@@ -271,18 +281,16 @@ namespace Omni.Editor.Overlay
             root.Add(referenceLabel);
             root.Add(warningLabel);
 
-            nearField.RegisterValueChangedCallback(change =>
+            nearField.LogicalValueChanged += value =>
             {
-                OmniEditorSettings.instance.TrySetRadialLogicalNearClipFromString(
-                    change.newValue);
+                OmniEditorSettings.instance.RadialLogicalNearClip = value;
                 Refresh();
-            });
-            farField.RegisterValueChangedCallback(change =>
+            };
+            farField.LogicalValueChanged += value =>
             {
-                OmniEditorSettings.instance.TrySetRadialLogicalFarClipFromString(
-                    change.newValue);
+                OmniEditorSettings.instance.RadialLogicalFarClip = value;
                 Refresh();
-            });
+            };
 
             void Refresh()
             {
@@ -317,15 +325,16 @@ namespace Omni.Editor.Overlay
                         : string.Empty;
                 }
 
-                nearField.SetValueWithoutNotify(near.ToString());
-                farField.SetValueWithoutNotify(far.ToString());
+                nearField.SetLogicalValueWithoutNotify(near);
+                farField.SetLogicalValueWithoutNotify(far);
 
                 if (!readOnly &&
                     !LogicalPrecisionValidation.TryGetPowerOfTwoExponent(
                         near, out _))
                 {
-                    warningLabel.text = OmniL10n.Tr(
-                        "⚠ Near is not a power of two. Rounding error will enter the View Scale " +
+                    warningLabel.text = OmniL10n.Tr("⚠ Near is not a power of two");
+                    warningLabel.tooltip = OmniL10n.Tr(
+                        "Near is not a power of two. Rounding error will enter the View Scale " +
                         "logarithm calculation.");
                     warningLabel.style.display = DisplayStyle.Flex;
                 }
@@ -391,7 +400,7 @@ namespace Omni.Editor.Overlay
                 tooltip = OmniL10n.Tr(
                     "The grid for the plane where Z is constant (normal is the Z axis). Drawn in the Z-axis color.")
             };
-            var gridXAxisColorField = new ColorField(OmniL10n.Tr("YZ Plane Grid Color (X Axis)"))
+            var gridXAxisColorField = new ColorField(OmniL10n.Tr("YZ Plane Color"))
             {
                 name = GridXAxisColorFieldName,
                 value = state.GridXAxisColor,
@@ -399,7 +408,7 @@ namespace Omni.Editor.Overlay
                 tooltip = OmniL10n.Tr(
                     "The grid color for the YZ plane. Its normal is the X axis, so it uses the X-axis color.")
             };
-            var gridYAxisColorField = new ColorField(OmniL10n.Tr("XZ Plane Grid Color (Y Axis)"))
+            var gridYAxisColorField = new ColorField(OmniL10n.Tr("XZ Plane Color"))
             {
                 name = GridYAxisColorFieldName,
                 value = state.GridYAxisColor,
@@ -407,7 +416,7 @@ namespace Omni.Editor.Overlay
                 tooltip = OmniL10n.Tr(
                     "The grid color for the XZ plane. Its normal is the Y axis, so it uses the Y-axis color.")
             };
-            var gridZAxisColorField = new ColorField(OmniL10n.Tr("XY Plane Grid Color (Z Axis)"))
+            var gridZAxisColorField = new ColorField(OmniL10n.Tr("XY Plane Color"))
             {
                 name = GridZAxisColorFieldName,
                 value = state.GridZAxisColor,
@@ -415,7 +424,7 @@ namespace Omni.Editor.Overlay
                 tooltip = OmniL10n.Tr(
                     "The grid color for the XY plane. Its normal is the Z axis, so it uses the Z-axis color.")
             };
-            var gridXAxisStrengthField = new Slider(OmniL10n.Tr("YZ Plane Grid Strength"), 0.0f, 1.0f)
+            var gridXAxisStrengthField = new Slider(OmniL10n.Tr("YZ Plane Strength"), 0.0f, 1.0f)
             {
                 name = GridXAxisStrengthFieldName,
                 value = state.GridXAxisStrength,
@@ -423,7 +432,7 @@ namespace Omni.Editor.Overlay
                 tooltip = OmniL10n.Tr(
                     "The opacity of the YZ plane's major lines. Minor lines are this multiplied by the minor-line ratio.")
             };
-            var gridYAxisStrengthField = new Slider(OmniL10n.Tr("XZ Plane Grid Strength"), 0.0f, 1.0f)
+            var gridYAxisStrengthField = new Slider(OmniL10n.Tr("XZ Plane Strength"), 0.0f, 1.0f)
             {
                 name = GridYAxisStrengthFieldName,
                 value = state.GridYAxisStrength,
@@ -431,7 +440,7 @@ namespace Omni.Editor.Overlay
                 tooltip = OmniL10n.Tr(
                     "The opacity of the XZ plane's major lines. Minor lines are this multiplied by the minor-line ratio.")
             };
-            var gridZAxisStrengthField = new Slider(OmniL10n.Tr("XY Plane Grid Strength"), 0.0f, 1.0f)
+            var gridZAxisStrengthField = new Slider(OmniL10n.Tr("XY Plane Strength"), 0.0f, 1.0f)
             {
                 name = GridZAxisStrengthFieldName,
                 value = state.GridZAxisStrength,
@@ -558,21 +567,24 @@ namespace Omni.Editor.Overlay
         /// </summary>
         private static Action BuildNavigationSection(VisualElement root)
         {
-            var header = new SelectableLabel(OmniL10n.Tr("Scene View Custom Navigation"))
+            var header = new SelectableLabel(OmniL10n.Tr("Custom Navigation"))
             {
                 style = { unityFontStyleAndWeight = FontStyle.Bold },
             };
             var helpBox = new HelpBox(
                 OmniL10n.Tr(
-                    "Free flight (RMB+WASD) speed at step 0 is derived automatically from the " +
-                    "distance to the selected target's surface (or to the pivot if nothing is " +
-                    "selected), so it scales with the object you are approaching. RMB+wheel adjusts " +
-                    "an additional multiplier on top of that. The wheel alone (without RMB) " +
-                    "approaches/retreats from the selected target, proportional to the remaining " +
-                    "distance to its surface."),
+                    "Flight speed (RMB+WASD) follows the distance to the selected target. " +
+                    "RMB+wheel scales it; the wheel alone approaches the target."),
                 HelpBoxMessageType.Info);
+            helpBox.tooltip = OmniL10n.Tr(
+                "Free flight (RMB+WASD) speed at step 0 is derived automatically from the " +
+                "distance to the selected target's surface (or to the pivot if nothing is " +
+                "selected), so it scales with the object you are approaching. RMB+wheel adjusts " +
+                "an additional multiplier on top of that. The wheel alone (without RMB) " +
+                "approaches/retreats from the selected target, proportional to the remaining " +
+                "distance to its surface.");
 
-            var flightAutoSpeedSecondsField = new DoubleField(OmniL10n.Tr("Auto Speed Target Seconds"))
+            var flightAutoSpeedSecondsField = new DoubleField(OmniL10n.Tr("Auto Speed Seconds"))
             {
                 name = FlightAutoSpeedSecondsFieldName,
                 tooltip = OmniL10n.Tr(
@@ -581,7 +593,7 @@ namespace Omni.Editor.Overlay
                 isDelayed = true,
             };
             // Logical速度はdoubleへ狭小化せず、任意精度10進文字列として編集します。
-            var flightSpeedBaseField = new TextField(OmniL10n.Tr("Fallback Speed"))
+            var flightSpeedBaseField = new OmniScientificLengthField(OmniL10n.Tr("Fallback Speed"), false, false, "m/s")
             {
                 name = FlightSpeedBaseFieldName,
                 tooltip = OmniL10n.Tr(
@@ -609,8 +621,8 @@ namespace Omni.Editor.Overlay
                     "The fraction the remaining distance shrinks to per wheel notch. The default is " +
                     "reduce by 30% (70% remains)."),
             };
-            var approachMinimumSurfaceDistanceField = new TextField(
-                OmniL10n.Tr("Approach Minimum Surface Distance (m)"))
+            var approachMinimumSurfaceDistanceField = new OmniScientificLengthField(
+                OmniL10n.Tr("Approach Minimum Distance"), false, false)
             {
                 name = ApproachMinimumSurfaceDistanceFieldName,
                 tooltip = OmniL10n.Tr(
@@ -633,6 +645,16 @@ namespace Omni.Editor.Overlay
                     "frame during a fast wheel spin."),
                 isDelayed = true,
             };
+            var lookInvertHorizontalToggle = new Toggle(OmniL10n.Tr("Invert Look X"))
+            {
+                name = LookInvertHorizontalToggleName,
+                tooltip = OmniL10n.Tr("Inverts the horizontal direction of the RMB look."),
+            };
+            var lookInvertVerticalToggle = new Toggle(OmniL10n.Tr("Invert Look Y"))
+            {
+                name = LookInvertVerticalToggleName,
+                tooltip = OmniL10n.Tr("Inverts the vertical direction of the RMB look."),
+            };
 
             root.Add(header);
             root.Add(helpBox);
@@ -643,17 +665,19 @@ namespace Omni.Editor.Overlay
             root.Add(approachMinimumSurfaceDistanceField);
             root.Add(scrollThresholdField);
             root.Add(scrollMaxPerEventField);
+            root.Add(lookInvertHorizontalToggle);
+            root.Add(lookInvertVerticalToggle);
 
             flightAutoSpeedSecondsField.RegisterValueChangedCallback(change =>
             {
                 OmniEditorSettings.instance.FlightAutoSpeedSeconds = change.newValue;
                 Refresh();
             });
-            flightSpeedBaseField.RegisterValueChangedCallback(change =>
+            flightSpeedBaseField.LogicalValueChanged += value =>
             {
-                OmniEditorSettings.instance.TrySetFlightSpeedBaseFromString(change.newValue);
+                OmniEditorSettings.instance.FlightSpeedBase = value;
                 Refresh();
-            });
+            };
             flightSpeedStepRatioField.RegisterValueChangedCallback(change =>
             {
                 OmniEditorSettings.instance.FlightSpeedStepRatio = change.newValue;
@@ -668,12 +692,11 @@ namespace Omni.Editor.Overlay
 
                 Refresh();
             });
-            approachMinimumSurfaceDistanceField.RegisterValueChangedCallback(change =>
+            approachMinimumSurfaceDistanceField.LogicalValueChanged += value =>
             {
-                OmniEditorSettings.instance.TrySetApproachMinimumSurfaceDistanceFromString(
-                    change.newValue);
+                OmniEditorSettings.instance.ApproachMinimumSurfaceDistance = value;
                 Refresh();
-            });
+            };
             scrollThresholdField.RegisterValueChangedCallback(change =>
             {
                 OmniEditorSettings.instance.NavigationScrollStepThreshold = change.newValue;
@@ -684,20 +707,32 @@ namespace Omni.Editor.Overlay
                 OmniEditorSettings.instance.NavigationScrollStepMaxPerEvent = change.newValue;
                 Refresh();
             });
+            lookInvertHorizontalToggle.RegisterValueChangedCallback(change =>
+            {
+                OmniEditorSettings.instance.LookInvertHorizontal = change.newValue;
+                Refresh();
+            });
+            lookInvertVerticalToggle.RegisterValueChangedCallback(change =>
+            {
+                OmniEditorSettings.instance.LookInvertVertical = change.newValue;
+                Refresh();
+            });
 
             void Refresh()
             {
                 OmniEditorSettings settings = OmniEditorSettings.instance;
                 flightAutoSpeedSecondsField.SetValueWithoutNotify(settings.FlightAutoSpeedSeconds);
-                flightSpeedBaseField.SetValueWithoutNotify(settings.FlightSpeedBase.ToString());
+                flightSpeedBaseField.SetLogicalValueWithoutNotify(settings.FlightSpeedBase);
                 flightSpeedStepRatioField.SetValueWithoutNotify(settings.FlightSpeedStepRatio);
 
                 approachShrinkField.SetValueWithoutNotify(
                     ResolveApproachShrinkLabel(settings.ApproachStepRatio));
-                approachMinimumSurfaceDistanceField.SetValueWithoutNotify(
-                    settings.ApproachMinimumSurfaceDistance.ToString());
+                approachMinimumSurfaceDistanceField.SetLogicalValueWithoutNotify(
+                    settings.ApproachMinimumSurfaceDistance);
                 scrollThresholdField.SetValueWithoutNotify(settings.NavigationScrollStepThreshold);
                 scrollMaxPerEventField.SetValueWithoutNotify(settings.NavigationScrollStepMaxPerEvent);
+                lookInvertHorizontalToggle.SetValueWithoutNotify(settings.LookInvertHorizontal);
+                lookInvertVerticalToggle.SetValueWithoutNotify(settings.LookInvertVertical);
             }
 
             return Refresh;

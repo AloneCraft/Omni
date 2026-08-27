@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Omni.Localization;
 
 namespace Omni.Editor.Manager.ShaderLab
 {
@@ -166,7 +167,7 @@ namespace Omni.Editor.Manager.ShaderLab
             }
 
             // 終了子が無い（壊れたシェーダー）。ファイル末尾までを本体とみなします。
-            notes?.Add("プログラムブロックの終了子（ENDHLSL / ENDCG）が見つかりませんでした。");
+            notes?.Add(OmniL10n.Tr("Could not find the program block's terminator (ENDHLSL / ENDCG)."));
             bodyEnd = src.Length; blockEnd = src.Length;
         }
 
@@ -177,7 +178,8 @@ namespace Omni.Editor.Manager.ShaderLab
             {
                 if (MatchesAt(src, k, EndHlsl) || MatchesAt(src, k, EndCg))
                 {
-                    notes.Add("コメント内に ENDHLSL / ENDCG があります。字句解析はコメントとして無視しました。");
+                    notes.Add(OmniL10n.Tr(
+                        "Found ENDHLSL / ENDCG inside a comment. The lexer ignored it as a comment."));
                     return;
                 }
             }

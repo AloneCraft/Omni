@@ -127,6 +127,10 @@ namespace Omni.Editor.State
         private int m_NavigationScrollStepMaxPerEvent=8;
         [SerializeField]
         private bool m_TrackballOrbitEnabled=true;
+        [SerializeField]
+        private bool m_LookInvertHorizontal;
+        [SerializeField]
+        private bool m_LookInvertVertical;
 
         // Scale 固定小数点の構成。実際にコードへ効くのは ScalePrecision.Generated.cs の方で、
         // ここに持つのは「UI が編集中の値」。Apply を押して初めて生成・再コンパイルされる。
@@ -621,6 +625,44 @@ namespace Omni.Editor.State
                 }
 
                 this.m_TrackballOrbitEnabled = value;
+                this.Save(true);
+            }
+        }
+
+        /// <summary>
+        /// RMB自由飛行の見回し(delta.x)を左右反転するかどうかです。既定はfalse
+        /// （Unity標準どおり、マウス右で視点が右を向く）です。
+        /// </summary>
+        internal bool LookInvertHorizontal
+        {
+            get => this.m_LookInvertHorizontal;
+            set
+            {
+                if (this.m_LookInvertHorizontal == value)
+                {
+                    return;
+                }
+
+                this.m_LookInvertHorizontal = value;
+                this.Save(true);
+            }
+        }
+
+        /// <summary>
+        /// RMB自由飛行の見回し(delta.y)を上下反転するかどうかです。既定はfalse
+        /// （Unity標準どおり、マウス上で視点が上を向く）です。
+        /// </summary>
+        internal bool LookInvertVertical
+        {
+            get => this.m_LookInvertVertical;
+            set
+            {
+                if (this.m_LookInvertVertical == value)
+                {
+                    return;
+                }
+
+                this.m_LookInvertVertical = value;
                 this.Save(true);
             }
         }

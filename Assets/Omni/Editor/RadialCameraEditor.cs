@@ -163,7 +163,7 @@ namespace Omni.Editor
                 {
                     DrawMiniHint(OmniL10n.Tr("Ordinary distance relationships hold up to this radius."));
                 }
-                WarnIfNotPositive(m_LinearRadius, "Linear Radius");
+                WarnIfNotPositive(m_LinearRadius, k_LinearRadius.text);
 
                 EditorGUILayout.Space();
                 EditorGUILayout.PropertyField(m_AutoRadialScale, k_AutoRadialScale);
@@ -204,7 +204,7 @@ namespace Omni.Editor
                     {
                         DrawMiniHint(OmniL10n.Tr("The width of render space used each time distance doubles."));
                     }
-                    WarnIfNotPositive(m_OctaveStep, "Octave Step");
+                    WarnIfNotPositive(m_OctaveStep, k_OctaveStep.text);
                 }
 
                 return;
@@ -216,7 +216,7 @@ namespace Omni.Editor
             {
                 DrawMiniHint(OmniL10n.Tr("The width of render space used each time distance doubles."));
             }
-            WarnIfNotPositive(m_OctaveStep, "Octave Step");
+            WarnIfNotPositive(m_OctaveStep, k_OctaveStep.text);
         }
 
         private void DrawAllFields()
@@ -240,8 +240,8 @@ namespace Omni.Editor
             DrawClippingPlaneRow(k_ClippingPlanes, k_NearClip, m_NearClip);
             DrawClippingPlaneRow(GUIContent.none, k_FarClip, m_FarClip);
 
-            WarnIfNotPositiveDistance(m_NearClip, "Near");
-            WarnIfNotPositiveDistance(m_FarClip, "Far");
+            WarnIfNotPositiveDistance(m_NearClip, k_NearClip.text);
+            WarnIfNotPositiveDistance(m_FarClip, k_FarClip.text);
             WarnIfFarNotBeyondNear();
 
             if (serializedObject.isEditingMultipleObjects)
@@ -312,15 +312,17 @@ namespace Omni.Editor
             EditorGUILayout.LabelField(OmniL10n.Tr("Diagnostics"), EditorStyles.boldLabel);
             using (new EditorGUI.DisabledScope(true))
             {
-                EditorGUILayout.LabelField("Fractional Bits", LogicalPrecision.FractionalBits.ToString());
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("Fractional Bits"), LogicalPrecision.FractionalBits.ToString());
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr("Minimum Fixed-Point Unit"),
                     $"2^-{LogicalPrecision.FractionalBits}m");
 
                 // View Scale は無次元の倍率なので、メートル表記にはしません。
                 EditorGUILayout.LabelField(
-                    "View Scale (M)", FormatScaleFromLog2(driver.EffectiveLog2ViewScale));
-                EditorGUILayout.LabelField("log2(View Scale)", driver.EffectiveLog2ViewScale.ToString("0.######"));
+                    OmniL10n.Tr("View Scale (M)"), FormatScaleFromLog2(driver.EffectiveLog2ViewScale));
+                EditorGUILayout.LabelField(
+                    OmniL10n.Tr("log2(View Scale)"), driver.EffectiveLog2ViewScale.ToString("0.######"));
 
                 EditorGUILayout.LabelField(
                     OmniL10n.Tr("Camera Near Clip"), camera != null ? FormatMeters(camera.nearClipPlane) : "-");

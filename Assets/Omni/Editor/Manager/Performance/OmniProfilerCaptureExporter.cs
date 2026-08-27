@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.Profiling;
 using UnityEditorInternal;
@@ -23,18 +24,20 @@ namespace Omni.Editor.Performance{
         private const int MaximumThreadCount=512;
         private const int MaximumFrameCount=1_000_000;
         private const int JsonTopMarkerCount=50;
-        private const string RuntimeOnlyDefinition=
-            "Main ThreadではPlayerLoopサブツリーのみ、他スレッドではEditor系スレッドを除外したinclusive集計。";
-        private const string RuntimeGpuFrameTimeDefinition=
-            "PlayerLoopを検出したフレームでは、選択したMain Threadの全体GPUフレーム時間を記録する。"+
-            "GPU時間は正の有限値だけを有効計測として統計化し、0ms・負値・非有限値は未取得として除外する。";
+        private static string RuntimeOnlyDefinition=>OmniL10n.Tr(
+            "On the Main Thread, only the PlayerLoop subtree; on other threads, inclusive totals " +
+            "excluding Editor-related threads.");
+        private static string RuntimeGpuFrameTimeDefinition=>OmniL10n.Tr(
+            "For frames where PlayerLoop was detected, records the selected Main Thread's total GPU " +
+            "frame time. Only positive finite values are tallied as valid measurements; 0ms, negative " +
+            "values, and non-finite values are excluded as not captured.");
 
         /// <summary>
         /// メニューから.dataを選び、プロジェクトのTemp/OmniPerformanceへ集計結果を出力します。
         /// </summary>
         private static void ExportFromMenu(){
             string capturePath=EditorUtility.OpenFilePanel(
-                "Unity Profiler Captureを選択",
+                OmniL10n.Tr("Select a Unity Profiler Capture"),
                 Application.dataPath,
                 "data");
             if(string.IsNullOrEmpty(capturePath)){
@@ -61,7 +64,7 @@ namespace Omni.Editor.Performance{
             string capturePath=ReadCommandLineValue(CaptureArgument);
             if(string.IsNullOrWhiteSpace(capturePath)){
                 throw new ArgumentException(
-                    $"{CaptureArgument} に読み込む.dataの絶対パスを指定してください。");
+                    OmniL10n.Tr("Specify the absolute path of the .data to load for {0}.", CaptureArgument));
             }
 
             string summaryPath=ExportCapture(capturePath,ReadCommandLineValue(OutputArgument));
@@ -80,7 +83,8 @@ namespace Omni.Editor.Performance{
 
             // keepExistingData=falseはキャプチャを変更せず、現在のProfiler履歴だけをメモリ上で置換します。
             if(!ProfilerDriver.LoadProfile(fullCapturePath,false)){
-                throw new InvalidOperationException($"Profiler captureを読み込めません: {fullCapturePath}");
+                throw new InvalidOperationException(
+                    OmniL10n.Tr("Could not load the Profiler capture: {0}", fullCapturePath));
             }
 
             LoadedCapture capture=CollectLoadedCapture();
@@ -136,7 +140,9 @@ namespace Omni.Editor.Performance{
                 int nextFrameIndex=ProfilerDriver.GetNextFrameIndex(frameIndex);
                 if(nextFrameIndex<=frameIndex){
                     throw new InvalidOperationException(
-                        $"Profiler frame indexが前進しません: current={frameIndex}, next={nextFrameIndex}");
+                        OmniL10n.Tr(
+                            "The Profiler frame index did not advance: current={0}, next={1}",
+                            frameIndex, nextFrameIndex));
                 }
 
                 frameIndex=nextFrameIndex;
@@ -145,7 +151,9 @@ namespace Omni.Editor.Performance{
             if(IsFrameCollectionIncomplete(
                 collectedFrameCount,MaximumFrameCount,reachedLastFrame)){
                 throw new InvalidOperationException(
-                    $"Profiler captureのフレーム数が安全上限({MaximumFrameCount})を超えました。");
+                    OmniL10n.Tr(
+                        "The Profiler capture's frame count exceeded the safety limit ({0}).",
+                        MaximumFrameCount));
             }
 
             return new LoadedCapture(frames,markers);
@@ -447,16 +455,18 @@ namespace Omni.Editor.Performance{
 
         private static string ValidateCapturePath(string capturePath){
             if(string.IsNullOrWhiteSpace(capturePath)){
-                throw new ArgumentException("Profiler captureのパスが空です。",nameof(capturePath));
+                throw new ArgumentException(
+                    OmniL10n.Tr("The Profiler capture path is empty."),nameof(capturePath));
             }
 
             string fullPath=Path.GetFullPath(capturePath);
             if(!string.Equals(Path.GetExtension(fullPath),".data",StringComparison.OrdinalIgnoreCase)){
-                throw new ArgumentException("Unity Profilerの.dataだけを指定してください。",nameof(capturePath));
+                throw new ArgumentException(
+                    OmniL10n.Tr("Specify only a Unity Profiler .data file."),nameof(capturePath));
             }
 
             if(!File.Exists(fullPath)){
-                throw new FileNotFoundException("Profiler captureが見つかりません。",fullPath);
+                throw new FileNotFoundException(OmniL10n.Tr("The Profiler capture was not found."),fullPath);
             }
 
             return fullPath;

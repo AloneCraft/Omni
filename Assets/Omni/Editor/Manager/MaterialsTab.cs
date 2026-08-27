@@ -262,7 +262,7 @@ namespace Omni.Editor.Manager
             using (new EditorGUILayout.HorizontalScope())
             {
                 DrawSummaryItem(OmniL10n.Tr("Scene"), m_Summary.SceneName, Color.white);
-                DrawSummaryItem("Renderer", $"{m_Summary.TotalRenderers}", Color.white);
+                DrawSummaryItem(OmniL10n.Tr("Renderer"), $"{m_Summary.TotalRenderers}", Color.white);
                 DrawSummaryItem(OmniL10n.Tr("Omni-Ready"),
                     $"{m_Summary.OmniRenderers}",
                     m_Summary.OmniRenderers == m_Summary.TotalRenderers ? Color.green : Color.yellow);
@@ -273,7 +273,7 @@ namespace Omni.Editor.Manager
                 DrawSummaryItem(OmniL10n.Tr("Materials"), $"{m_Summary.TotalMaterials}", Color.white);
                 DrawSummaryItem(OmniL10n.Tr("Has Omni Version"), $"{m_Summary.OmniMaterials}", Color.white);
                 DrawSummaryItem(OmniL10n.Tr("Cameras"), $"{m_Summary.TotalCameras}", Color.white);
-                DrawSummaryItem("Omni Camera",
+                DrawSummaryItem(OmniL10n.Tr("Omni Camera"),
                     $"{m_Summary.OmniCameras}",
                     m_Summary.OmniCameras > 0 ? Color.green : Color.yellow);
             }

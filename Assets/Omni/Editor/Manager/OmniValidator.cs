@@ -142,7 +142,8 @@ namespace Omni.Editor.Manager
                             ? OmniL10n.Tr(
                                 "Broken material reference (GUID with no asset): {0}[{1}]",
                                 GetHierarchyPath(renderer.transform), j)
-                            : $"Missing Material: {GetHierarchyPath(renderer.transform)}[{j}]",
+                            : OmniL10n.Tr(
+                                "Missing Material: {0}[{1}]", GetHierarchyPath(renderer.transform), j),
                         RecommendedFix = isDanglingPrefabOverride
                             ? OmniL10n.Tr(
                                 "Repair Dangling Materials can restore the prefab's default value.")
@@ -293,7 +294,7 @@ namespace Omni.Editor.Manager
                 {
                     Severity = IssueSeverity.Warning,
                     Category = IssueCategory.Settings,
-                    Description = $"Logical Precision: {message}",
+                    Description = OmniL10n.Tr("Logical Precision: {0}", message),
                     RecommendedFix = OmniL10n.Tr("Review the configuration in Project Settings > Omni."),
                     IsFixable = false,
                 });

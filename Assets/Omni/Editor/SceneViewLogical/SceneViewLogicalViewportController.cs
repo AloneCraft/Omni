@@ -1429,6 +1429,11 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            Event current = Event.current;
+
+            // Unity標準RMB見回しの回転そのものへは触れず、適用前のdeltaだけを反転する。
+            // 詳細はOmniNativeLookInverterのdoc参照。
+            OmniNativeLookInverter.TryInvert(sceneView, current);
 
             // MouseDown等のサブイベントのたびにTools.hiddenを再アサートすると、Unity内部の
             // シーンビューのクリック解決（ピッキング）と競合し、選択中の対象とは別の対象を
@@ -1440,9 +1445,13 @@ namespace Omni.Editor.SceneViewLogical
                 RefreshRadialSelectionGuards();
             }
 
-            SyncClippingPlanes(sceneView, viewState);
-
-            Event current = Event.current;
+            // CameraSettingsの読み書きとcameraDistanceのクランプはLayoutで一度だけ行います。
+            // Repaint/Mousedownごとに同じ値を取得・設定すると、Scene ViewのGUIイベント数に
+            // 比例してEditor CPU時間が増え、setter由来の再描画も誘発し得ます。
+            if (current == null || current.type == EventType.Layout)
+            {
+                SyncClippingPlanes(sceneView, viewState);
+            }
             if (current != null && current.type == EventType.KeyDown && current.keyCode == KeyCode.F &&
                 OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView))
             {
@@ -1484,9 +1493,18 @@ namespace Omni.Editor.SceneViewLogical
                 OmniFreeFlightDriver.Cancel(sceneView, viewState);
             }
 
-            bool navigating = !synced && navigatorVisible &&
-                OmniFreeFlightDriver.TryDrive(sceneView, viewState);
-
+            OmniFreeFlightDriver.FreeFlightFrameResult freeFlightResult =
+                OmniFreeFlightDriver.FreeFlightFrameResult.Inactive;
+            bool navigating = false;
+            if (!synced && navigatorVisible)
+            {
+                // TryDriveはFPSモードを検出しても、論理並進を実際に適用したLayoutだけを
+                // 「このフレームの正本所有者」として返します。無入力・見回しだけのフレームは
+                // Unity標準のpivot差分吸収へ流し、ゼロ移動のCommit/Repaintを発生させません。
+                freeFlightResult = OmniFreeFlightDriver.TryDrive(sceneView, viewState);
+                navigating = freeFlightResult ==
+                    OmniFreeFlightDriver.FreeFlightFrameResult.AppliedLogicalTranslation;
+            }
             // 正本の積算は1フレームに1回だけ行います。duringSceneGuiはLayout/Repaint/
             // MouseDrag/MouseMoveなどで1フレームに3〜5回呼ばれ、以前はそのたびに
             // 「正本→物理ピボット」（ApplyLogicalViewportPhysicalState）と
@@ -1836,28 +1854,214 @@ namespace Omni.Editor.SceneViewLogical
         private static bool TryResolveObserverModeLogicalDelta(
             OmniViewState viewState, SceneView sceneView,
             in SceneViewLogicalRenderContext context,
-            in LogicalPosition3 currentLogicalPivot, Vector3 delta,
-            out LogicalVector3 logicalDelta)
+            in LogicalPosition3 currentLogicalPivot, Vector3 lastPhysicalCameraOffset,
+            Vector3 mappedDelta, out LogicalVector3 logicalDelta)
         {
             logicalDelta = LogicalVector3.Zero;
-            if (!IsFinite(delta) || delta == Vector3.zero)
-            {
-                return false;
-            }
-
-            if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+            if (!IsFinite(lastPhysicalCameraOffset) || !IsFinite(mappedDelta) ||
+                mappedDelta == Vector3.zero ||
+                !LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
                     viewState, sceneView, in context, out LogicalPosition3 referenceLogical) ||
+                // state.LogicalPivot は注視点です。局所ヤコビアンの基準は必ず、直前に
+                // 記録したオフセットを加えた実カメラ位置にする必要があります。現在の
+                // オフセットを使うと、同フレームのRMB見回しがカーブ上の別地点として
+                // 誤解釈され、Panと見回しを同時に行ったときに数値誤差が増幅します。
+                !TryAddUnityDelta(
+                    currentLogicalPivot, lastPhysicalCameraOffset,
+                    out LogicalPosition3 currentLogicalCamera) ||
                 !LogicalPosition3.TryDifference(
-                    currentLogicalPivot, referenceLogical, out LogicalVector3 relative))
+                    currentLogicalCamera, referenceLogical, out LogicalVector3 relative))
             {
                 return false;
             }
 
             RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
-            return LogicalLinearReferenceMeshRenderer.TryResolveLogicalDelta(
-                curve, relative, delta, out logicalDelta);
+            return TryResolveObserverInverseJacobian(
+                curve, relative, mappedDelta, out logicalDelta);
         }
 
+        /// <summary>
+        /// Observer中心まわりのRadial写像の逆ヤコビアンを、圧縮空間の1フレーム差分へ適用します。
+        /// </summary>
+        /// <remarks>
+        /// Radial写像の微分は放射方向<c>f'(d)</c>と接線方向<c>f(d)/d</c>で異なります。
+        /// 以前のように入力方向を保ったまま単一の実効倍率だけで戻すと、Observer中心が
+        /// 移動方向と一致しないGalaxy Sceneで成分間が混ざり、論理カメラが期待した曲線から
+        /// 外れました。ここでは圧縮差分を放射・接線へ直交分解し、それぞれを対応する
+        /// 逆倍率で戻してから固定小数点へ合成します。
+        /// </remarks>
+        private static bool TryResolveObserverInverseJacobian(
+            in RadialSettings curve, in LogicalVector3 radialRelative, Vector3 mappedDelta,
+            out LogicalVector3 logicalDelta)
+        {
+            logicalDelta = LogicalVector3.Zero;
+            float3 mappedDeltaFloat = new float3(mappedDelta.x, mappedDelta.y, mappedDelta.z);
+            if (!math.all(math.isfinite(mappedDeltaFloat)) ||
+                !LogicalVector3.TryLength(radialRelative, out LogicalScalar distance))
+            {
+                return false;
+            }
+
+            if (distance.IsZero)
+            {
+                return TryResolveObserverOriginLog2Scale(curve, out float originLog2Scale) &&
+                    TryResolveObserverLogicalComponent(
+                        mappedDeltaFloat, originLog2Scale, out logicalDelta);
+            }
+
+            if (!LogicalVector3.TryNormalize(radialRelative, out LogicalVector3 logicalDirection) ||
+                !logicalDirection.TryToFloat3(out float3 radialDirection) ||
+                !math.all(math.isfinite(radialDirection)) ||
+                !TryResolveObserverLocalLog2Scales(
+                    curve, distance, out float radialLog2Scale, out float tangentialLog2Scale))
+            {
+                return false;
+            }
+
+            float3 mappedRadial = radialDirection * math.dot(mappedDeltaFloat, radialDirection);
+            float3 mappedTangential = mappedDeltaFloat - mappedRadial;
+            return TryResolveObserverLogicalComponent(
+                       mappedRadial, radialLog2Scale, out LogicalVector3 radialLogical) &&
+                   TryResolveObserverLogicalComponent(
+                       mappedTangential, tangentialLog2Scale, out LogicalVector3 tangentialLogical) &&
+                   LogicalVector3.TryAdd(radialLogical, tangentialLogical, out logicalDelta);
+        }
+
+        /// <summary>
+        /// Radial曲線の放射・接線成分それぞれのlog2局所倍率を返します。
+        /// </summary>
+        /// <remarks>
+        /// 係数をfloatの実数倍率へ戻さずlog2のまま維持します。Galaxyのような大距離では
+        /// 放射倍率がfloat最小値未満になるため、実数化してから除算するとゼロ除算になります。
+        /// </remarks>
+        private static bool TryResolveObserverLocalLog2Scales(
+            in RadialSettings curve, in LogicalScalar distance,
+            out float radialLog2Scale, out float tangentialLog2Scale)
+        {
+            const float log2NaturalLogOfTwo = -0.5287664f;
+
+            radialLog2Scale = 0.0f;
+            tangentialLog2Scale = 0.0f;
+            if (distance.IsZero)
+            {
+                if (!TryResolveObserverOriginLog2Scale(curve, out float originLog2Scale))
+                {
+                    return false;
+                }
+
+                radialLog2Scale = originLog2Scale;
+                tangentialLog2Scale = originLog2Scale;
+                return true;
+            }
+
+            if (!curve.TryGetLog2Scale(distance, out tangentialLog2Scale) ||
+                !curve.TryMapDistance(distance, out float mappedDistance) ||
+                !(mappedDistance > 0.0f))
+            {
+                return false;
+            }
+
+            float logicalLog2Distance = Mathf.Log(mappedDistance, 2.0f) - tangentialLog2Scale;
+            if (!float.IsFinite(logicalLog2Distance))
+            {
+                return false;
+            }
+
+            if (curve.Mode == RadialMode.ThresholdLinearLog)
+            {
+                if (!curve.TryUnmapDistance(
+                        curve.LinearRadius, out LogicalScalar logicalLinearBoundary))
+                {
+                    return false;
+                }
+
+                radialLog2Scale = distance <= logicalLinearBoundary
+                    ? curve.Log2ViewScale
+                    : Mathf.Log(curve.RadialScale, 2.0f) -
+                      logicalLog2Distance - log2NaturalLogOfTwo;
+            }
+            else
+            {
+                float log2CurveInput = logicalLog2Distance + curve.Log2ViewScale -
+                    Mathf.Log(curve.RadialScale, 2.0f);
+                radialLog2Scale = curve.Log2ViewScale - log2NaturalLogOfTwo -
+                    Log2OnePlusPowerOfTwo(log2CurveInput);
+            }
+
+            return float.IsFinite(radialLog2Scale) && float.IsFinite(tangentialLog2Scale);
+        }
+
+        /// <summary>Radial写像の原点における等方局所倍率をlog2で返します。</summary>
+        private static bool TryResolveObserverOriginLog2Scale(
+            in RadialSettings curve, out float log2Scale)
+        {
+            const float log2NaturalLogOfTwo = -0.5287664f;
+            log2Scale = curve.Log2ViewScale;
+            if (curve.Mode == RadialMode.SmoothLinearLog)
+            {
+                log2Scale -= log2NaturalLogOfTwo;
+            }
+
+            return float.IsFinite(log2Scale);
+        }
+
+        /// <summary>
+        /// 圧縮空間の1成分を、指定したlog2局所倍率で固定小数点の論理ベクトルへ戻します。
+        /// </summary>
+        private static bool TryResolveObserverLogicalComponent(
+            float3 mappedComponent, float localLog2Scale, out LogicalVector3 logicalComponent)
+        {
+            logicalComponent = LogicalVector3.Zero;
+            float mappedLength = math.length(mappedComponent);
+            if (!(mappedLength > 0.0f))
+            {
+                return mappedLength == 0.0f;
+            }
+
+            float3 direction = mappedComponent / mappedLength;
+            float logicalLengthLog2 = Mathf.Log(mappedLength, 2.0f) - localLog2Scale;
+            return math.all(math.isfinite(direction)) &&
+                float.IsFinite(logicalLengthLog2) &&
+                TryCreateObserverPositiveLogicalFromLog2(
+                    logicalLengthLog2, out LogicalScalar logicalLength) &&
+                LogicalVector3.TryFromFloat3(direction, out LogicalVector3 logicalDirection) &&
+                LogicalVector3.TryScale(logicalDirection, logicalLength, out logicalComponent);
+        }
+
+        /// <summary>有限なlog2距離から正の固定小数点スカラーを生成します。</summary>
+        private static bool TryCreateObserverPositiveLogicalFromLog2(
+            float log2Value, out LogicalScalar value)
+        {
+            value = LogicalScalar.Zero;
+            if (!float.IsFinite(log2Value))
+            {
+                return false;
+            }
+
+            float exponentFloor = Mathf.Floor(log2Value);
+            if (exponentFloor < int.MinValue || exponentFloor > int.MaxValue)
+            {
+                return false;
+            }
+
+            float mantissa = Mathf.Pow(2.0f, log2Value - exponentFloor);
+            return float.IsFinite(mantissa) && mantissa > 0.0f &&
+                LogicalScalar.TryFromFloat(mantissa, out LogicalScalar logicalMantissa) &&
+                LogicalScalar.TryScaleByPowerOfTwo(
+                    logicalMantissa, (int)exponentFloor, out value) &&
+                !value.IsZero;
+        }
+
+        /// <summary><c>log2(1 + 2^exponent)</c>をオーバーフローせずに求めます。</summary>
+        private static float Log2OnePlusPowerOfTwo(float exponent)
+        {
+            if (exponent >= 0.0f)
+            {
+                return exponent + Mathf.Log(1.0f + Mathf.Pow(2.0f, -exponent), 2.0f);
+            }
+
+            return Mathf.Log(1.0f + Mathf.Pow(2.0f, exponent), 2.0f);
+        }
         private static void SuppressNativeGizmos(SceneView sceneView,ViewportState state)
         {
             if (!state.NativeGizmoVisibilityCaptured)
@@ -2142,6 +2346,16 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
+        /// 物理ピボットの再構築が必要なLayoutかを判定します。入力も視点差分もない
+        /// アイドルではfalseとなり、setterとRepaintを自己駆動しない契約を純粋関数として固定します。
+        /// </summary>
+        internal static bool ShouldReconcileVirtualViewport(
+            bool useVirtualViewport, bool isNativeFlying, bool hasViewportChange)
+        {
+            return useVirtualViewport && (isNativeFlying || hasViewportChange);
+        }
+
+        /// <summary>
         /// Unityのパン・オービット・フライ操作で発生したfloat差分だけを固定小数点の
         /// 論理ピボットへ積み上げ、必要なら物理ピボットを再構築します。
         /// </summary>
@@ -2231,8 +2445,10 @@ namespace Omni.Editor.SceneViewLogical
                 // pivotの生差分には2つの別種の変化が混ざっています。これを分けずに扱うと、
                 // どちらかを必ず壊します。
                 //
-                //   (a) 実際のカメラの移動（Pan等）。圧縮空間の量なので、その地点の局所倍率で
-                //       割り戻してから論理メートルとして積みます。以前はここで物理ピボット全体を
+                //   (a) 実際のカメラの移動（Pan等）。圧縮空間の量なので、その地点の局所
+                //       <b>逆ヤコビアン</b>で論理メートルへ戻してから積みます。放射方向と
+                //       接線方向では倍率が異なるため、単一の実効倍率で長さだけを割り戻しては
+                //       いけません。以前はここで物理ピボット全体を
                 //       TryUnmapで逆写像しており、逆写像が指数関数であるために生差分がそのまま
                 //       指数へ入って1手ごとに桁が飛んでいました（実測: S=1のカーブで50mのPanが
                 //       1.7e21 → 1.9e36 → 2.1e51 m。verify-sceneview:observer-absorbで再現）。
@@ -2245,7 +2461,7 @@ namespace Omni.Editor.SceneViewLogical
                 //       オフセットの変化分だけ逆向きに1:1で動かす必要があります。ここを局所倍率で
                 //       割ると、見回しただけで正本が飛びます。
                 //
-                // 合成: ΔLogicalPivot = (カメラの圧縮空間移動 / 局所倍率) − Δオフセット
+                // 合成: ΔLogicalPivot = (カメラの圧縮空間移動 × 逆ヤコビアン) − Δオフセット
                 Vector3 lastCamera = state.LastUnityPivot + state.LastPhysicalCameraOffset;
                 Vector3 cameraDelta = (currentPivot + physicalCameraOffset) - lastCamera;
                 Vector3 offsetDelta = physicalCameraOffset - state.LastPhysicalCameraOffset;
@@ -2259,7 +2475,8 @@ namespace Omni.Editor.SceneViewLogical
                 {
                     if (TryResolveObserverModeLogicalDelta(
                             viewState, sceneView, GetLastRenderedContext(sceneView.camera),
-                            state.LogicalPivot, cameraDelta, out LogicalVector3 movementDelta) &&
+                            state.LogicalPivot, state.LastPhysicalCameraOffset, cameraDelta,
+                            out LogicalVector3 movementDelta) &&
                         LogicalVector3.TryAdd(
                             observerDelta, movementDelta, out LogicalVector3 combinedDelta))
                     {
@@ -2342,7 +2559,16 @@ namespace Omni.Editor.SceneViewLogical
 
             if (useVirtualViewport)
             {
-                ReconcileVirtualViewport(sceneView,state,physicalCameraOffset,isNativeFlying);
+                // 無入力フレームでは物理ピボットの再構築も行いません。ここで同じ値を
+                // 毎Layout書き戻すと、Unity側のSceneView setterと再描画要求を誘発し、
+                // 「停止後もOmniが自己駆動する」経路が復活します。差分がある場合だけ
+                // 正本から再構築し、ネイティブ飛行中は基準の記録だけを許可します。
+                bool hasViewportChange = justReset || delta != Vector3.zero;
+                if (ShouldReconcileVirtualViewport(
+                        useVirtualViewport, isNativeFlying, hasViewportChange))
+                {
+                    ReconcileVirtualViewport(sceneView,state,physicalCameraOffset,isNativeFlying);
+                }
             }
             else
             {

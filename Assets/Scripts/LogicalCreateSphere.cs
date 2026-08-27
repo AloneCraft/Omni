@@ -112,7 +112,8 @@ public sealed class LogicalCreateSphere : CreateSphereBehaviour
             logicalTransform.LocalScale =
                 new LogicalVector3(state.Diameter, state.Diameter, state.Diameter);
             logicalTransform.SyncUnityTransform();
-            displayName = $"直径{state.Diameter.ToString()}m,距離{state.Distance.ToString()}m";
+            displayName = OmniL10n.Tr(
+                "Diameter {0}m, Distance {1}m", state.Diameter.ToString(), state.Distance.ToString());
             labelText = $"{state.Diameter.ToString()}m\n{state.Distance.ToString()}m";
             return true;
         }

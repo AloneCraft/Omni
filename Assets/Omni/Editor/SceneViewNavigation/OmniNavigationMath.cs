@@ -711,6 +711,25 @@ namespace Omni.Editor.SceneViewNavigation
             return true;
         }
 
+        /// <summary>RMB自由飛行の見回しdeltaへ、設定に応じた軸反転を適用します。</summary>
+        internal static Vector2 ApplyLookInversion(
+            Vector2 delta, bool invertHorizontal, bool invertVertical)
+        {
+            float x = delta.x;
+            float y = delta.y;
+            if (invertHorizontal)
+            {
+                x = -x;
+            }
+
+            if (invertVertical)
+            {
+                y = -y;
+            }
+
+            return new Vector2(x, y);
+        }
+
         private static bool IsFinite(Vector2 value) =>
             float.IsFinite(value.x) && float.IsFinite(value.y);
 

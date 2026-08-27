@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Omni.Editor.Manager.ShaderLab;
+using Omni.Localization;
 
 namespace Omni.Editor.Manager.Hlsl
 {
@@ -45,7 +46,8 @@ namespace Omni.Editor.Manager.Hlsl
         {
             HlslDocument doc = HlslIslandParser.Parse(src, 0, src.Length);
             if (doc.Malformed)
-                return Fail("島パーサーが Malformed を報告しました（" + string.Join(" / ", doc.Notes) + "）。");
+                return Fail(OmniL10n.Tr(
+                    "The island parser reported Malformed ({0}).", string.Join(" / ", doc.Notes)));
 
             List<AssignStmt> sites = HlslRewriteQueries.FindAssignmentsWithCallNamed(doc, src, "GetShadowCoord");
             if (sites.Count == 0)
@@ -58,7 +60,9 @@ namespace Omni.Editor.Manager.Hlsl
                 {
                     // FindAssignmentsWithCallNamed が既に TryParseCallExpr で確認済みのため
                     // ここへは来ないはずだが、防御的に不一致を報告して安全側へ倒す。
-                    return Fail("代入文の右辺を呼び出し式として再解析できませんでした（内部矛盾）。");
+                    return Fail(OmniL10n.Tr(
+                        "Could not re-parse the right side of the assignment as a call expression " +
+                        "(internal inconsistency)."));
                 }
 
                 TextSpan calleeSpan = call.Callee.Parts[call.Callee.Parts.Count - 1];
@@ -98,28 +102,32 @@ namespace Omni.Editor.Manager.Hlsl
         {
             HlslDocument doc = HlslIslandParser.Parse(src, 0, src.Length);
             if (doc.Malformed)
-                return Fail("島パーサーが Malformed を報告しました（" + string.Join(" / ", doc.Notes) + "）。");
+                return Fail(OmniL10n.Tr(
+                    "The island parser reported Malformed ({0}).", string.Join(" / ", doc.Notes)));
 
             List<AssignStmt> fragSites =
                 HlslRewriteQueries.FindAssignmentsWithCallNamed(doc, src, "TransformWorldToShadowCoord");
             if (fragSites.Count != 1)
-                return Fail($"TransformWorldToShadowCoord のサイトが1件ではありません（{fragSites.Count}件）。");
+                return Fail(OmniL10n.Tr(
+                    "There is not exactly one TransformWorldToShadowCoord site ({0}).", fragSites.Count));
             AssignStmt fragSite = fragSites[0];
 
             List<AssignStmt> vertSites =
                 HlslRewriteQueries.FindAssignmentsWithCallNamed(doc, src, TrueShadowCoordFunction);
             if (vertSites.Count != 1)
             {
-                return Fail($"{TrueShadowCoordFunction} のサイトが1件ではありません（{vertSites.Count}件）。" +
-                            "先に ApplyShadowVertRule を適用してください。");
+                return Fail(OmniL10n.Tr(
+                    "There is not exactly one {0} site ({1}). Apply ApplyShadowVertRule first.",
+                    TrueShadowCoordFunction, vertSites.Count));
             }
             AssignStmt vertSite = vertSites[0];
             FunctionDecl vertexFunction = FindEnclosingFunction(doc, vertSite);
             if (vertexFunction == null)
-                return Fail("頂点側サイトを含む関数が見つかりませんでした。");
+                return Fail(OmniL10n.Tr("Could not find the function containing the vertex-side site."));
 
             StructDecl varyings = FindStruct(doc, src, "Varyings");
-            if (varyings == null) return Fail("Varyings 構造体が見つかりませんでした。");
+            if (varyings == null)
+                return Fail(OmniL10n.Tr("Could not find the Varyings struct."));
 
             int shadowCoordIndex = -1;
             StructMember shadowCoordMember = null;
@@ -134,23 +142,24 @@ namespace Omni.Editor.Manager.Hlsl
                 }
             }
             if (shadowCoordMember == null || !shadowCoordMember.HasSemantic)
-                return Fail("Varyings.shadowCoord メンバ（セマンティクス付き）が見つかりませんでした。");
+                return Fail(OmniL10n.Tr("Could not find the Varyings.shadowCoord member (with a semantic)."));
             string semanticText = shadowCoordMember.SemanticSpan.Of(src);
 
             int structEndifOffset = FindNextEndifEnd(varyings.Members, shadowCoordIndex + 1);
             if (structEndifOffset < 0)
-                return Fail("Varyings.shadowCoord を閉じる #endif が見つかりませんでした。");
+                return Fail(OmniL10n.Tr("Could not find the #endif that closes Varyings.shadowCoord."));
 
             int vertSiteIndex = vertexFunction.Statements.FindIndex(n => ReferenceEquals(n, vertSite));
             int vertEndifOffset = vertSiteIndex < 0
                 ? -1
                 : FindNextEndifEnd(vertexFunction.Statements, vertSiteIndex + 1);
             if (vertEndifOffset < 0)
-                return Fail("頂点側サイトを閉じる #endif が見つかりませんでした。");
+                return Fail(OmniL10n.Tr("Could not find the #endif that closes the vertex-side site."));
 
             if (!HlslIslandParser.TryParseCallExpr(src, fragSite.RhsSpan, out CallExpr call) ||
                 call.Args.Count != 1)
-                return Fail("フラグメント側の右辺を単一引数の呼び出し式として再解析できませんでした。");
+                return Fail(OmniL10n.Tr(
+                    "Could not re-parse the fragment-side right side as a single-argument call expression."));
 
             string localGuard = HlslRewriteQueries.DeriveLocalGuardText(fragSite.Region, src);
             const string NewMember = "omniShadowPositionWSTrue";
@@ -220,7 +229,8 @@ namespace Omni.Editor.Manager.Hlsl
         {
             HlslDocument doc = HlslIslandParser.Parse(src, 0, src.Length);
             if (doc.Malformed)
-                return Fail("島パーサーが Malformed を報告しました（" + string.Join(" / ", doc.Notes) + "）。");
+                return Fail(OmniL10n.Tr(
+                    "The island parser reported Malformed ({0}).", string.Join(" / ", doc.Notes)));
 
             PreprocBranch targetRegion = null;
             bool foundAnchor = false;
@@ -235,7 +245,7 @@ namespace Omni.Editor.Manager.Hlsl
             }
 
             if (!foundAnchor)
-                return Fail("struct/関数定義が1つも見つかりませんでした。");
+                return Fail(OmniL10n.Tr("Could not find any struct/function definitions."));
 
             int insertAt = -1;
             foreach (HlslNode item in doc.Items)
@@ -249,7 +259,9 @@ namespace Omni.Editor.Manager.Hlsl
             }
 
             if (insertAt < 0)
-                return Fail("安全な挿入位置（実コードと同じ層の #include 群の末尾）が見つかりませんでした。");
+                return Fail(OmniL10n.Tr(
+                    "Could not find a safe insertion point (the end of the #include group at the " +
+                    "same layer as the real code)."));
 
             string includeLine = "\n#include \"" + ShadowSpaceIncludePath + "\"";
             string text = src.Substring(0, insertAt) + includeLine + src.Substring(insertAt);

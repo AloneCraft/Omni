@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Omni.Editor.Manager.ShaderLab;
+using Omni.Localization;
 
 namespace Omni.Editor.Manager.Hlsl
 {
@@ -52,7 +53,8 @@ namespace Omni.Editor.Manager.Hlsl
             if (st.OpenRegions.Count > 0)
             {
                 doc.Malformed = true;
-                doc.Notes.Add($"#if の対応が取れないまま終端しました（未閉鎖 {st.OpenRegions.Count} 件）。");
+                doc.Notes.Add(OmniL10n.Tr(
+                    "Reached the end without a matching #if ({0} unclosed).", st.OpenRegions.Count));
                 foreach (PreprocRegion r in st.OpenRegions) r.Unterminated = true;
             }
 
@@ -380,7 +382,7 @@ namespace Omni.Editor.Manager.Hlsl
                     if (st.RegionStack.Count == 0 || st.OpenRegions.Count == 0)
                     {
                         st.Doc.Malformed = true;
-                        st.Doc.Notes.Add("対応する #if の無い #elif/#else を検出しました。");
+                        st.Doc.Notes.Add(OmniL10n.Tr("Found #elif/#else with no matching #if."));
                         break;
                     }
                     PreprocBranch closing = st.RegionStack.Pop();
@@ -405,7 +407,7 @@ namespace Omni.Editor.Manager.Hlsl
                     if (st.RegionStack.Count == 0 || st.OpenRegions.Count == 0)
                     {
                         st.Doc.Malformed = true;
-                        st.Doc.Notes.Add("対応する #if の無い #endif を検出しました。");
+                        st.Doc.Notes.Add(OmniL10n.Tr("Found #endif with no matching #if."));
                         break;
                     }
                     PreprocBranch closing = st.RegionStack.Pop();

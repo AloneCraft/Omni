@@ -70,7 +70,7 @@ namespace Omni.Editor.Manager
 
         private static void Open()
         {
-            GetWindow<LogicalNearClipVerificationWindow>(false, "Logical Near Clip", true);
+            GetWindow<LogicalNearClipVerificationWindow>(false, OmniL10n.Tr("Logical Near Clip"), true);
         }
 
         private void OnEnable()
@@ -132,7 +132,7 @@ namespace Omni.Editor.Manager
                         continue;
                     }
 
-                    Undo.RecordObject(this.m_Driver, "Set Logical Near Clip");
+                    Undo.RecordObject(this.m_Driver, OmniL10n.Tr("Set Logical Near Clip"));
                     this.m_Driver.nearClip = preset;
                     EditorUtility.SetDirty(this.m_Driver);
                     this.Rebuild();
@@ -146,7 +146,7 @@ namespace Omni.Editor.Manager
             if (editedText != currentText &&
                 LogicalScalar.TryParse(editedText, out LogicalScalar logicalNearValue))
             {
-                Undo.RecordObject(this.m_Driver, "Set Logical Near Clip");
+                Undo.RecordObject(this.m_Driver, OmniL10n.Tr("Set Logical Near Clip"));
                 this.m_Driver.nearClip = logicalNearValue;
                 EditorUtility.SetDirty(this.m_Driver);
                 this.Rebuild();
@@ -160,7 +160,7 @@ namespace Omni.Editor.Manager
                 OmniL10n.Tr("Orthographic"), camera.orthographic);
             if (orthographic != camera.orthographic)
             {
-                Undo.RecordObject(camera, "Toggle Projection");
+                Undo.RecordObject(camera, OmniL10n.Tr("Toggle Projection"));
                 camera.orthographic = orthographic;
                 EditorUtility.SetDirty(camera);
             }

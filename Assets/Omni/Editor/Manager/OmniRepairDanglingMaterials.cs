@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Omni.Converter;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -113,7 +114,7 @@ namespace Omni.Editor.Manager
             if (restored == null)
                 return false;
 
-            Undo.RecordObject(renderer, "Omni: ダングリングマテリアル参照を修復");
+            Undo.RecordObject(renderer, OmniL10n.Tr("Omni: Repair Dangling Material References"));
             renderer.sharedMaterials = restored;
             EditorUtility.SetDirty(renderer);
             return true;

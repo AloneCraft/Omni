@@ -7,7 +7,6 @@ using Omni.Editor.State;
 using Omni;
 using Omni.Core;
 using Omni.Localization;
-using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.Overlays;
 using UnityEngine;
@@ -67,9 +66,11 @@ namespace Omni.Editor.Overlay
             var unsupportedLabel=new SelectableLabel();
             var materialLabel=new SelectableLabel(
                 OmniL10n.Tr(
-                    "Materials are not generated automatically. Generate and apply them explicitly in " +
-                    "Omni Manager's \"Materials\"/\"Shaders\" tabs.\n\"Bake\" is the existing Near/Mid/Far " +
-                    "optimization."));
+                    "Materials are not auto-generated. Use Omni Manager's Materials/Shaders tabs."));
+            materialLabel.tooltip=OmniL10n.Tr(
+                "Materials are not generated automatically. Generate and apply them explicitly in " +
+                "Omni Manager's \"Materials\"/\"Shaders\" tabs.\n\"Bake\" is the existing Near/Mid/Far " +
+                "optimization.");
             materialLabel.style.whiteSpace=WhiteSpace.Normal;
             breakdownLabel.style.whiteSpace=WhiteSpace.Normal;
             warpModeLabel.style.whiteSpace=WhiteSpace.Normal;
@@ -206,7 +207,7 @@ namespace Omni.Editor.Overlay
             string warning=distance>0.001f
                 ?OmniL10n.Tr("  ⚠ The silhouette is deformed by this distance")
                 :string.Empty;
-            return OmniL10n.Tr("Eye override: active / eye-center = {0:G4}m", distance)+warning;
+            return OmniL10n.Tr("Eye override: active / eye-center = {0}", OmniLengthFormat.FormatOverlay(distance))+warning;
         }
 
         /// <summary>直近のTrackball Orbit入力と、Orbit中に固定した論理ピボットを返します。</summary>
@@ -227,28 +228,25 @@ namespace Omni.Editor.Overlay
             Vector2 center = diagnostics.ScreenCenter;
             Vector2 targetGui = diagnostics.TargetGuiPosition;
             Vector2 currentGui = diagnostics.CurrentTargetGuiPosition;
-            float3 pivotDisplay = pivot.TryToFloat3(out float3 convertedPivot)
-                ? convertedPivot : new float3(float.NaN);
-            float3 targetDisplay = target.TryToFloat3(out float3 convertedTarget)
-                ? convertedTarget : new float3(float.NaN);
+            string pivotDisplay = $"({OmniLengthFormat.FormatOverlay(pivot.Value.X)}, {OmniLengthFormat.FormatOverlay(pivot.Value.Y)}, {OmniLengthFormat.FormatOverlay(pivot.Value.Z)})";
+            string targetDisplay = $"({OmniLengthFormat.FormatOverlay(target.Value.X)}, {OmniLengthFormat.FormatOverlay(target.Value.Y)}, {OmniLengthFormat.FormatOverlay(target.Value.Z)})";
             return OmniL10n.Tr(
                 "Trackball Orbit: {0} / target={1}" +
                 "\n  start ({2:G4}, {3:G4}, {4:G4})" +
                 "\n  current ({5:G4}, {6:G4}, {7:G4})" +
                 "\n  axis ({8:G4}, {9:G4}, {10:G4}) / angle {11:G4}°" +
-                "\n  Logical Pivot ({12:G6}, {13:G6}, {14:G6})" +
-                "\n  Target ({15:G6}, {16:G6}, {17:G6})" +
-                "\n  GUI center ({18:G4}, {19:G4}) target ({20:G4}, {21:G4}) current ({22:G4}, {23:G4}) error {24:G4}px" +
-                "\n  Pivot Distance {25:G6}m",
+                "\n  Logical Pivot {12}" +
+                "\n  Target {13}" +
+                "\n  GUI center ({14:G4}, {15:G4}) target ({16:G4}, {17:G4}) current ({18:G4}, {19:G4}) error {20:G4}px" +
+                "\n  Pivot Distance {21}",
                 diagnostics.Phase, diagnostics.TargetMode,
                 start.x, start.y, start.z,
                 current.x, current.y, current.z,
                 axis.x, axis.y, axis.z, diagnostics.AngleDegrees,
-                pivotDisplay.x, pivotDisplay.y, pivotDisplay.z,
-                targetDisplay.x, targetDisplay.y, targetDisplay.z,
+                pivotDisplay, targetDisplay,
                 center.x, center.y, targetGui.x, targetGui.y, currentGui.x, currentGui.y,
                 diagnostics.TargetScreenErrorPixels,
-                diagnostics.PivotDistance);
+                OmniLengthFormat.FormatOverlay(diagnostics.PivotDistance));
         }
         /// <summary>
         /// <see cref="OmniInvariantMonitor"/>が検出した不変条件の破れです。
@@ -429,7 +427,7 @@ namespace Omni.Editor.Overlay
             {
                 float distance=Vector3.Distance(
                     proxy.CullingBoundsCenter,sceneView.camera.transform.position);
-                position=OmniL10n.Tr("{0:G4}m from the camera", distance);
+                position=OmniL10n.Tr("{0} from the camera", OmniLengthFormat.FormatOverlay(distance));
             }
 
             return OmniL10n.Tr("Culling Bounds: overridden\n  {0} / center is {1}", sync, position);
@@ -465,23 +463,23 @@ namespace Omni.Editor.Overlay
                 return OmniL10n.Tr("Real distance: cannot determine (non-finite)");
             }
 
-            string distanceText=distance.ToString();
+            string distanceText=OmniLengthFormat.FormatOverlay(distance);
 
             OmniViewState state=OmniViewStateRegistry.GetOrCreate(sceneView);
             if(state==null)
             {
-                return OmniL10n.Tr("Real distance: {0}m (render depth unknown)",distanceText);
+                return OmniL10n.Tr("Real distance: {0} (render depth unknown)",distanceText);
             }
 
             RadialSettings settings=LogicalWarpCameraSelection.ResolveSceneViewCurve(state);
             if(!settings.TryMapDistance(distance,out float depth))
             {
                 return OmniL10n.Tr(
-                    "Real distance: {0}m (cannot map to render depth)",distanceText);
+                    "Real distance: {0} (cannot map to render depth)",distanceText);
             }
 
             return OmniL10n.Tr(
-                "Real distance: {0}m (render depth {1:G6})",distanceText,depth);
+                "Real distance: {0} (render depth {1:G6})",distanceText,depth);
         }
 
         /// <summary>
@@ -517,12 +515,13 @@ namespace Omni.Editor.Overlay
                 ? OmniL10n.Tr("hardware plane matches Logical")
                 : OmniL10n.Tr("conservative (never over-clips)");
 
-            string logicalNearText=nearClip.LogicalNear.ToString();
+            string logicalNearText=OmniLengthFormat.FormatOverlay(nearClip.LogicalNear);
             string text=OmniL10n.Tr(
-                "Logical Near Clip: {0}m ({1}, {2})\n"+
-                "  camera id {3}  render near {4:G6} (Camera Near {5:G6})  corner cos {6:G4}",
+                "Logical Near Clip: {0} ({1}, {2})\n"+
+                "  camera id {3}  render near {4} (Camera Near {5})  corner cos {6:G4}",
                 logicalNearText,projection,regime,camera.GetEntityId(),
-                nearClip.RenderNear,nearClip.CameraNear,nearClip.CosMinAngle);
+                OmniLengthFormat.FormatOverlay(nearClip.RenderNear),
+                OmniLengthFormat.FormatOverlay(nearClip.CameraNear),nearClip.CosMinAngle);
 
             if(!nearClip.HardwarePlaneMatchesLogical&&nearClip.CenterUnderClipRatio>0.0f)
             {
@@ -563,8 +562,9 @@ namespace Omni.Editor.Overlay
             }
 
             string text=OmniL10n.Tr(
-                "Culling range: render near {0:G4} / far {1:G4}\n  → real distance {2:G4} to {3:G4}",
-                range.RenderNear, range.RenderFar, range.CullNear, range.CullFar);
+                "Culling range: render near {0} / far {1}\n  → real distance {2} to {3}",
+                OmniLengthFormat.FormatOverlay(range.RenderNear), OmniLengthFormat.FormatOverlay(range.RenderFar),
+                OmniLengthFormat.FormatOverlay(range.CullNear), OmniLengthFormat.FormatOverlay(range.CullFar));
             if(range.UnmapFailed)
             {
                 text+=OmniL10n.Tr(

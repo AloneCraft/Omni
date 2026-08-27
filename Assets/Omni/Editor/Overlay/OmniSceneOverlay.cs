@@ -36,7 +36,7 @@ namespace Omni.Editor.Overlay
     [UnityEditor.Overlays.OverlayAttribute(
         typeof(SceneView),
         "Omni.SceneOverlay",
-        "Omni Navigator",
+        "Omni",
         true)]
     public sealed class OmniSceneOverlay : UnityEditor.Overlays.Overlay
     {
@@ -108,7 +108,7 @@ namespace Omni.Editor.Overlay
         {
             if (containerWindow is not SceneView sceneView)
             {
-                return new SelectableLabel(OmniL10n.Tr("Omni Navigator: Scene View is unavailable."));
+                return new SelectableLabel(OmniL10n.Tr("Omni: Scene View is unavailable."));
             }
 
             // OnCreatedより先にPanel生成が走るUnityバージョンでも、可視状態を必ず同期する。
@@ -128,6 +128,7 @@ namespace Omni.Editor.Overlay
                 name = "omni-overlay-root"
             };
             root.style.minWidth = 240.0f;
+            root.style.maxWidth = 360.0f;
             root.style.paddingTop = 4.0f;
             root.style.paddingRight = 4.0f;
             root.style.paddingBottom = 4.0f;
@@ -245,6 +246,7 @@ namespace Omni.Editor.Overlay
             root.style.marginBottom = 4.0f;
 
             var unityLabel = new SelectableLabel { name = "omni-coordinate-unity" };
+            unityLabel.style.whiteSpace = WhiteSpace.Normal;
             var precisionLabel = new SelectableLabel { name = PrecisionWarningLabelName };
             precisionLabel.style.whiteSpace = WhiteSpace.Normal;
             precisionLabel.style.color = new Color(1.0f, 0.72f, 0.25f);
@@ -253,16 +255,15 @@ namespace Omni.Editor.Overlay
             navigationLabel.style.whiteSpace = WhiteSpace.Normal;
 
             // Logical座標はfloat/doubleへ狭小化せず、全精度の10進文字列で編集します。
-            var positionX = new TextField("X") { name = LogicalCoordinateXFieldName };
-            var positionY = new TextField("Y") { name = LogicalCoordinateYFieldName };
-            var positionZ = new TextField("Z") { name = LogicalCoordinateZFieldName };
+            var positionX = new OmniScientificLengthField("X", true, true) { name = LogicalCoordinateXFieldName };
+            var positionY = new OmniScientificLengthField("Y", true, true) { name = LogicalCoordinateYFieldName };
+            var positionZ = new OmniScientificLengthField("Z", true, true) { name = LogicalCoordinateZFieldName };
             TextField[] positionFields = { positionX, positionY, positionZ };
             string positionTooltip = OmniL10n.Tr(
                 "The logical position of the Scene View camera.\n" +
                 "Enter a value and press Enter to move the camera to that position.");
             foreach (TextField field in positionFields)
             {
-                field.isDelayed = true;
                 field.tooltip = positionTooltip;
                 SetCompactRightAligned(field);
             }
@@ -293,7 +294,7 @@ namespace Omni.Editor.Overlay
             rotationRow.Add(rotationY);
             rotationRow.Add(rotationZ);
 
-            var logicalHeaderLabel = new SelectableLabel("Logical:");
+            var logicalHeaderLabel = new SelectableLabel(OmniL10n.Tr("Logical:"));
             var logicalGroup = new VisualElement();
             logicalGroup.style.marginLeft = 8.0f;
             logicalGroup.Add(positionRow);
@@ -355,15 +356,15 @@ namespace Omni.Editor.Overlay
                 string pinnedNote = pinned
                     ? OmniL10n.Tr("  ⚠ Pinned (actual position is tracked via Logical)")
                     : string.Empty;
-                unityLabel.text = $"Unity: ({unity.x:F2}, {unity.y:F2}, {unity.z:F2}){pinnedNote}";
+                unityLabel.text = $"Unity: ({OmniLengthFormat.FormatOverlay(unity.x)}, {OmniLengthFormat.FormatOverlay(unity.y)}, {OmniLengthFormat.FormatOverlay(unity.z)}){pinnedNote}";
                 precisionLabel.text = BuildPrecisionWarning(sceneView);
                 navigationLabel.text = BuildNavigationStatus(sceneView);
 
                 if (focusedFields.Count == 0)
                 {
-                    positionX.SetValueWithoutNotify(logical.Value.X.ToString());
-                    positionY.SetValueWithoutNotify(logical.Value.Y.ToString());
-                    positionZ.SetValueWithoutNotify(logical.Value.Z.ToString());
+                    positionX.SetLogicalValueWithoutNotify(logical.Value.X);
+                    positionY.SetLogicalValueWithoutNotify(logical.Value.Y);
+                    positionZ.SetLogicalValueWithoutNotify(logical.Value.Z);
 
                     Vector3 euler = sceneView.rotation.eulerAngles;
                     rotationX.SetValueWithoutNotify(euler.x);
@@ -443,16 +444,13 @@ namespace Omni.Editor.Overlay
             out LogicalPosition3 position)
         {
             position = LogicalPosition3.Zero;
-            if (!LogicalScalar.TryParse(xText, out _) ||
-                !LogicalScalar.TryParse(yText, out _) ||
-                !LogicalScalar.TryParse(zText, out _))
+            if (!OmniLengthFormat.TryParseOverlay(xText, true, true, out LogicalScalar x) ||
+                !OmniLengthFormat.TryParseOverlay(yText, true, true, out LogicalScalar y) ||
+                !OmniLengthFormat.TryParseOverlay(zText, true, true, out LogicalScalar z))
             {
                 return false;
             }
 
-            LogicalScalar x = LogicalScalarField.FromString(xText);
-            LogicalScalar y = LogicalScalarField.FromString(yText);
-            LogicalScalar z = LogicalScalarField.FromString(zText);
             position = new LogicalPosition3(new LogicalVector3(x, y, z));
             return true;
         }
@@ -556,7 +554,7 @@ namespace Omni.Editor.Overlay
 
             if (sceneView.camera.orthographic)
             {
-                return OmniL10n.Tr("Omni Navigator: orthographic ready");
+                return OmniL10n.Tr("Navigator: orthographic ready");
             }
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
@@ -570,7 +568,7 @@ namespace Omni.Editor.Overlay
                 return string.Empty;
             }
 
-            string speedText = OmniLengthFormat.Format(speed, false) + "/s";
+            string speedText = OmniLengthFormat.FormatOverlay(speed, "m/s");
             if (!LogicalScalar.TryFromFloat(
                     sceneView.cameraDistance, out LogicalScalar pivotDistance))
             {
@@ -588,7 +586,7 @@ namespace Omni.Editor.Overlay
             {
                 return OmniL10n.Tr(
                     "Nav: {0} to pivot ｜ flight speed {1}",
-                    OmniLengthFormat.Format(pivotDistance, false), speedText);
+                    OmniLengthFormat.FormatOverlay(pivotDistance), speedText);
             }
 
             string focusName = Selection.activeGameObject != null
@@ -596,7 +594,7 @@ namespace Omni.Editor.Overlay
                 : "pivot";
             return OmniL10n.Tr(
                 "Nav: {0} to {1}'s surface ｜ flight speed {2}",
-                OmniLengthFormat.Format(surfaceDistance, false), focusName, speedText);
+                OmniLengthFormat.FormatOverlay(surfaceDistance), focusName, speedText);
         }
 
         /// <summary>
@@ -732,7 +730,7 @@ namespace Omni.Editor.Overlay
             var syncButton = new Button
             {
                 name = SyncToggleName,
-                text = OmniL10n.Tr("Align View to Reference Camera"),
+                text = OmniL10n.Tr("Align to Reference Camera"),
                 tooltip = OmniL10n.Tr(
                     "Aligns the Scene View's position, orientation, and vertical field of view to " +
                     "the reference camera only at the moment you press this. After aligning, you can " +
@@ -1132,10 +1130,10 @@ namespace Omni.Editor.Overlay
 
         private static string FormatCurveLine(in RadialSettings settings)
         {
-            string text = $"Curve: {settings.Mode}  S={settings.RadialScale:G6}";
+            string text = $"Curve: {settings.Mode}  S={OmniLengthFormat.FormatOverlay(settings.RadialScale)}";
             if (settings.Mode == RadialMode.ThresholdLinearLog)
             {
-                text += $"  R={settings.LinearRadius:G6}";
+                text += $"  R={OmniLengthFormat.FormatOverlay(settings.LinearRadius)}";
             }
 
             return text;

@@ -1,6 +1,7 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -27,6 +28,39 @@ namespace Omni.Editor.Manager
         /// </summary>
         private const string SrpPackagePrefix = "Packages/com.unity.render-pipelines.";
         private const string GeneratedUserRoot = "Assets/Omni/Generated/User/";
+
+        private const string TerrainLitShaderPath =
+            "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLit.shader";
+        private const string TerrainLitAddShaderPath =
+            "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitAdd.shader";
+        private const string TerrainLitBaseShaderPath =
+            "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBase.shader";
+        private const string TerrainLitBasemapGenShaderPath =
+            "Packages/com.unity.render-pipelines.universal/Shaders/Terrain/TerrainLitBasemapGen.shader";
+
+        private static readonly HashSet<string> TerrainDependencyHiddenShaderNames =
+            new(StringComparer.Ordinal)
+            {
+                // TerrainLit の ShaderLab dependency 由来。
+                "Hidden/Universal Render Pipeline/Terrain/Lit (Base Pass)",
+                "Hidden/Universal Render Pipeline/Terrain/Lit (Add Pass)",
+                "Hidden/Universal Render Pipeline/Terrain/Lit (Basemap Gen)",
+
+                // Terrain の Pick/Selection 参照。
+                "Hidden/Nature/Terrain/Utilities/PICKING",
+                "Hidden/Nature/Terrain/Utilities/SELECTION",
+            };
+
+        private static readonly Dictionary<string, string> TerrainDependencyShaderPathByName =
+            new(StringComparer.Ordinal)
+            {
+                { "Hidden/Universal Render Pipeline/Terrain/Lit (Base Pass)", TerrainLitBaseShaderPath },
+                { "Hidden/Universal Render Pipeline/Terrain/Lit (Add Pass)", TerrainLitAddShaderPath },
+                { "Hidden/Universal Render Pipeline/Terrain/Lit (Basemap Gen)", TerrainLitBasemapGenShaderPath },
+                // 文字列固定ではなく名前解決を使う場合もあるため、ここは明示登録しておく。
+                { "Hidden/Nature/Terrain/Utilities/PICKING", string.Empty },
+                { "Hidden/Nature/Terrain/Utilities/SELECTION", string.Empty },
+            };
 
         public static void RunAndLog()
         {
@@ -68,7 +102,8 @@ namespace Omni.Editor.Manager
                 {
                     string path = targets[i];
                     EditorUtility.DisplayProgressBar(
-                        "Omni: SRP シェーダー変換", path, (float)i / Mathf.Max(1, targets.Count));
+                        OmniL10n.Tr("Omni: SRP Shader Conversion"), path,
+                        (float)i / Mathf.Max(1, targets.Count));
 
                     string result = OmniShaderGenerator.Generate(path);
                     if (result != null) generated++;
@@ -117,7 +152,13 @@ namespace Omni.Editor.Manager
                     continue;
 
                 // 内部ユーティリティ（Hidden/）とパッケージ同梱のテスト用シェーダーは対象外
-                if (OmniShaderGenerator.IsHiddenShader(path) || IsTestAsset(path))
+                bool isHidden = OmniShaderGenerator.IsHiddenShader(path);
+                if (isHidden && !IsTerrainDerivedHiddenShader(path))
+                {
+                    skipped++;
+                    continue;
+                }
+                if (IsTestAsset(path))
                 {
                     skipped++;
                     continue;
@@ -148,6 +189,8 @@ namespace Omni.Editor.Manager
 
                 targets.Add(path);
             }
+
+            AddTerrainClosureTargets(targets);
 
             targets.Sort(StringComparer.Ordinal);
             return targets;
@@ -310,6 +353,7 @@ namespace Omni.Editor.Manager
 
             return false;
         }
+
         /// <summary>
         /// プロジェクト内のマテリアルが実際に参照しているシェーダーのパスを集めます。
         /// <para>
@@ -341,6 +385,86 @@ namespace Omni.Editor.Manager
         private static bool IsTestAsset(string path)
         {
             return path.Contains("/Tests/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Terrain 由来の Hidden シェーダーかどうかを判定します。
+        /// TerrainLit の依存・Pick/Selection 用 hidden シェーダーのみ
+        /// 既存の一括対象から除外条件を外します。
+        /// </summary>
+        private static bool IsTerrainDerivedHiddenShader(string path)
+        {
+            string declaredName = GetDeclaredShaderName(path);
+            if (string.IsNullOrEmpty(declaredName))
+            {
+                return false;
+            }
+
+            return TerrainDependencyHiddenShaderNames.Contains(declaredName);
+        }
+
+        /// <summary>
+        /// 指定シェーダーの宣言名（<c>Shader "..."</c>）を返します。
+        /// </summary>
+        private static string GetDeclaredShaderName(string shaderPath)
+        {
+            try
+            {
+                return OmniShaderGenerator.ReadDeclaredShaderName(File.ReadAllText(Path.GetFullPath(shaderPath)));
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Terrain 依存シェーダーの明示的閉包を追加します。
+        /// 主経路で漏れる参照（特に依存名解決の差分）を吸収するための安全策です。
+        /// </summary>
+        private static void AddTerrainClosureTargets(List<string> targets)
+        {
+            TryAddTarget(targets, TerrainLitShaderPath);
+            TryAddTarget(targets, TerrainLitAddShaderPath);
+            TryAddTarget(targets, TerrainLitBaseShaderPath);
+            TryAddTarget(targets, TerrainLitBasemapGenShaderPath);
+
+            foreach (KeyValuePair<string, string> kvp in TerrainDependencyShaderPathByName)
+            {
+                string dependencyPath = kvp.Value;
+                if (string.IsNullOrEmpty(dependencyPath))
+                {
+                    Shader dependencyShader = Shader.Find(kvp.Key);
+                    dependencyPath = dependencyShader != null
+                        ? AssetDatabase.GetAssetPath(dependencyShader)
+                        : string.Empty;
+                }
+
+                TryAddTarget(targets, dependencyPath);
+            }
+        }
+
+        /// <summary>
+        /// 追加ターゲットを重複なく追加します。
+        /// </summary>
+        private static void TryAddTarget(List<string> targets, string path)
+        {
+            if (string.IsNullOrEmpty(path) ||
+                !path.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            string normalized = path.Replace('\\', '/');
+            for (int i = 0; i < targets.Count; i++)
+            {
+                if (string.Equals(targets[i], normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+            }
+
+            targets.Add(normalized);
         }
     }
 }

@@ -5,6 +5,7 @@ using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewOrtho;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -21,7 +22,7 @@ namespace Omni.Editor.SceneViewNavigation
     }
 
     /// <summary>
-    /// Omni Navigator Overlayが表示されているScene Viewだけで、Pan / Orbit / Dolly / Wheelを
+    /// Omni Overlayが表示されているScene Viewだけで、Pan / Orbit / Dolly / Wheelを
     /// 共通Logicalアンカー基準へ統一する入力ルーターです。
     /// </summary>
     /// <remarks>
@@ -58,7 +59,9 @@ namespace Omni.Editor.SceneViewNavigation
             RouterState state = GetState(sceneView);
             if (!visible)
             {
-                CancelGesture(sceneView, state, "Overlayが非表示になったため操作を終了しました。");
+                CancelGesture(
+                    sceneView, state,
+                    OmniL10n.Tr("Ended the operation because the overlay was hidden."));
                 OmniFreeFlightDriver.Cancel(sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
                 OrthoIdentityRegionHandle.Cancel(OmniViewStateRegistry.GetOrCreate(sceneView));
                 state.HasWheelAnchor = false;
@@ -67,8 +70,8 @@ namespace Omni.Editor.SceneViewNavigation
 
             state.OverlayVisible = visible;
             state.Diagnostic = visible
-                ? "Omni Navigator: ready"
-                : "Omni Navigator: overlay hidden (native navigation)";
+                ? OmniL10n.Tr("Navigator: ready")
+                : OmniL10n.Tr("Navigator: overlay hidden (native navigation)");
         }
 
         /// <summary>指定Scene ViewでOmni固有ナビゲーションを処理してよいか返します。</summary>
@@ -101,7 +104,8 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 SceneView sceneView = state.SceneView;
                 CancelGesture(
-                    sceneView, state, "Scene Viewの状態切替により操作を終了しました。");
+                    sceneView, state,
+                    OmniL10n.Tr("Ended the operation due to a Scene View state change."));
                 if (sceneView != null)
                 {
                     OrthoIdentityRegionHandle.Cancel(OmniViewStateRegistry.GetOrCreate(sceneView));
@@ -127,7 +131,9 @@ namespace Omni.Editor.SceneViewNavigation
             Event current = Event.current;
             if (!state.OverlayVisible)
             {
-                CancelGesture(sceneView, state, "Overlayが非表示になったため操作を終了しました。");
+                CancelGesture(
+                    sceneView, state,
+                    OmniL10n.Tr("Ended the operation because the overlay was hidden."));
                 return false;
             }
 
@@ -175,8 +181,8 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 ReportFailure(
                     sceneView, state, "anchor-resolution",
-                    "アンカーまたは論理カメラ位置を解決できませんでした。",
-                    "投影が有効な位置へ戻してから再試行してください。");
+                    OmniL10n.Tr("Could not resolve the anchor or logical camera position."),
+                    OmniL10n.Tr("Return the projection to a valid position and try again."));
                 return false;
             }
 
@@ -222,14 +228,14 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 ReportFailure(
                     sceneView, state, "gesture-begin",
-                    "開始時の投影面を構成できませんでした。",
-                    "対象を画面内に収めてから再試行してください。");
+                    OmniL10n.Tr("Could not set up the projection plane at the start."),
+                    OmniL10n.Tr("Bring the target into view and try again."));
                 return false;
             }
 
             state.Gesture = gesture;
             GUIUtility.hotControl = gesture.ControlId;
-            SetDiagnostic(state, kind, anchor, "started");
+            SetDiagnostic(state, kind, anchor, OmniL10n.Tr("started"));
             current.Use();
             sceneView.Repaint();
             return true;
@@ -307,14 +313,16 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (current.type == EventType.KeyDown && current.keyCode == KeyCode.Escape)
             {
-                CancelGesture(sceneView, state, "Escapeで操作を取り消しました。");
+                CancelGesture(sceneView, state, OmniL10n.Tr("Canceled the operation with Escape."));
                 current.Use();
                 return true;
             }
 
             if (current.type == EventType.Ignore)
             {
-                CancelGesture(sceneView, state, "入力フォーカスが失われたため操作を終了しました。");
+                CancelGesture(
+                    sceneView, state,
+                    OmniL10n.Tr("Ended the operation because input focus was lost."));
                 return false;
             }
 
@@ -322,9 +330,9 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 ReportFailure(
                     sceneView, state, "gesture-invalidated",
-                    "対象・投影方式・ビューポートが操作中に変わりました。",
-                    "最後に確定した姿勢を保持して操作を終了しました。");
-                CancelGesture(sceneView, state, "操作対象が変化したため終了しました。");
+                    OmniL10n.Tr("The target, projection mode, or viewport changed during the operation."),
+                    OmniL10n.Tr("Kept the last confirmed pose and ended the operation."));
+                CancelGesture(sceneView, state, OmniL10n.Tr("Ended because the target changed."));
                 return false;
             }
 
@@ -332,9 +340,9 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 ReportFailure(
                     sceneView, state, "hot-control-lost",
-                    "他のScene Viewハンドルが入力所有権を取得しました。",
-                    "最後に確定した姿勢を保持して操作を終了しました。");
-                CancelGesture(sceneView, state, "入力所有権が失われたため終了しました。");
+                    OmniL10n.Tr("Another Scene View handle took input ownership."),
+                    OmniL10n.Tr("Kept the last confirmed pose and ended the operation."));
+                CancelGesture(sceneView, state, OmniL10n.Tr("Ended because input ownership was lost."));
                 return false;
             }
             if (current.type == EventType.MouseUp && current.button == gesture.Button)
@@ -363,9 +371,11 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 ReportFailure(
                     sceneView, state, "gesture-projection",
-                    "論理投影または逆投影に失敗しました。",
-                    "最後に確定した姿勢を保持して操作を終了しました。");
-                CancelGesture(sceneView, state, "投影失敗のため操作を終了しました。");
+                    OmniL10n.Tr("Logical projection or unprojection failed."),
+                    OmniL10n.Tr("Kept the last confirmed pose and ended the operation."));
+                CancelGesture(
+                    sceneView, state,
+                    OmniL10n.Tr("Ended the operation due to a projection failure."));
                 current.Use();
                 return true;
             }
@@ -375,11 +385,11 @@ namespace Omni.Editor.SceneViewNavigation
                 gesture.ExpectedOrthographicSize = sceneView.camera.orthographicSize;
             }
 
-            string phase = "dragging";
+            string phase = OmniL10n.Tr("dragging");
             if (gesture.Kind == OmniNavigationGestureKind.Orbit &&
                 viewState.UseGameCameraAsWarpCenter)
             {
-                phase += "; logical radius preserved; external observer screen drift allowed";
+                phase += OmniL10n.Tr("; logical radius preserved; external observer screen drift allowed");
             }
             SetDiagnostic(state, gesture.Kind, gesture.Anchor, phase);
             current.Use();
@@ -612,8 +622,8 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 ReportFailure(
                     sceneView, state, "wheel-anchor",
-                    "ホイール用アンカーを解決できませんでした。",
-                    "投影が有効な位置へ戻してから再試行してください。");
+                    OmniL10n.Tr("Could not resolve the anchor for the wheel."),
+                    OmniL10n.Tr("Return the projection to a valid position and try again."));
                 return false;
             }
 
@@ -636,7 +646,8 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (steps == 0)
             {
-                SetDiagnostic(state, OmniNavigationGestureKind.None, anchor, "wheel accumulating");
+                SetDiagnostic(
+                    state, OmniNavigationGestureKind.None, anchor, OmniL10n.Tr("wheel accumulating"));
                 current.Use();
                 return true;
             }
@@ -676,12 +687,13 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 ReportFailure(
                     sceneView, state, "wheel-projection",
-                    "ホイール移動の論理投影に失敗しました。",
-                    "最後に確定した姿勢を保持し、Unity標準操作へ戻しました。");
+                    OmniL10n.Tr("Logical projection of the wheel movement failed."),
+                    OmniL10n.Tr(
+                        "Kept the last confirmed pose and fell back to Unity's standard operation."));
                 return false;
             }
 
-            SetDiagnostic(state, OmniNavigationGestureKind.None, anchor, "wheel");
+            SetDiagnostic(state, OmniNavigationGestureKind.None, anchor, OmniL10n.Tr("wheel"));
             current.Use();
             sceneView.Repaint();
             return true;
@@ -952,7 +964,7 @@ namespace Omni.Editor.SceneViewNavigation
             ReleaseHotControl(gesture);
             if (gesture != null)
             {
-                SetDiagnostic(state, gesture.Kind, gesture.Anchor, "completed");
+                SetDiagnostic(state, gesture.Kind, gesture.Anchor, OmniL10n.Tr("completed"));
             }
 
             state.Gesture = null;
@@ -968,7 +980,7 @@ namespace Omni.Editor.SceneViewNavigation
 
             ReleaseHotControl(state.Gesture);
             state.Gesture = null;
-            state.Diagnostic = "Omni Navigator: " + reason;
+            state.Diagnostic = OmniL10n.Tr("Navigator: {0}", reason);
             RepaintSceneView(sceneView);
         }
 
@@ -1039,7 +1051,7 @@ namespace Omni.Editor.SceneViewNavigation
                 {
                     SceneView = sceneView,
                     LastWheelTime = double.NegativeInfinity,
-                    Diagnostic = "Omni Navigator: overlay hidden (native navigation)",
+                    Diagnostic = OmniL10n.Tr("Navigator: overlay hidden (native navigation)"),
                 };
                 States.Add(sceneView, state);
             }
@@ -1057,20 +1069,23 @@ namespace Omni.Editor.SceneViewNavigation
             in OmniNavigationAnchor anchor,
             string phase)
         {
-            string operation = kind == OmniNavigationGestureKind.None ? "Wheel" : kind.ToString();
-            state.Diagnostic =
-                "Omni " + operation + ": " + DescribeAnchor(anchor) + " (" + phase + ")";
+            string operation = kind == OmniNavigationGestureKind.None
+                ? OmniL10n.Tr("Wheel")
+                : kind.ToString();
+            state.Diagnostic = OmniL10n.Tr(
+                "Navigator: {0}: {1} ({2})", operation, DescribeAnchor(anchor), phase);
         }
 
         private static string DescribeAnchor(in OmniNavigationAnchor anchor)
         {
+            string targetName = anchor.Target != null ? anchor.Target.name : string.Empty;
             return anchor.Source switch
             {
                 OmniNavigationAnchorSource.ActiveSelection =>
-                    "active selection " + (anchor.Target != null ? anchor.Target.name : string.Empty),
+                    OmniL10n.Tr("active selection {0}", targetName),
                 OmniNavigationAnchorSource.PointerHit =>
-                    "pointer hit " + (anchor.Target != null ? anchor.Target.name : string.Empty),
-                _ => "logical pivot",
+                    OmniL10n.Tr("pointer hit {0}", targetName),
+                _ => OmniL10n.Tr("logical pivot"),
             };
         }
 
@@ -1081,7 +1096,7 @@ namespace Omni.Editor.SceneViewNavigation
             string detail,
             string mitigation)
         {
-            state.Diagnostic = "Omni Navigator: " + detail + " " + mitigation;
+            state.Diagnostic = OmniL10n.Tr("Navigator: {0} {1}", detail, mitigation);
             if (sceneView == null)
             {
                 return;

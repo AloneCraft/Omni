@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -74,7 +75,7 @@ namespace Omni.Editor.Manager
             foreach (RadialCamera rc in components)
             {
                 if (rc == null || rc.enabled) continue;
-                Undo.RecordObject(rc, "Enable RadialCamera");
+                Undo.RecordObject(rc, OmniL10n.Tr("Enable RadialCamera"));
                 rc.enabled = true;
             }
         }
@@ -97,7 +98,7 @@ namespace Omni.Editor.Manager
 
                 if (rc.enabled)
                 {
-                    Undo.RecordObject(rc, "Disable RadialCamera");
+                    Undo.RecordObject(rc, OmniL10n.Tr("Disable RadialCamera"));
                     rc.enabled = false;
                 }
 

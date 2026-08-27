@@ -24,6 +24,8 @@ namespace Omni.Editor.Manager.Tests
         private LogicalScalar m_OriginalFarClip;
         private float m_OriginalApproachStepRatio;
         private bool m_OriginalTrackballOrbitEnabled;
+        private bool m_OriginalLookInvertHorizontal;
+        private bool m_OriginalLookInvertVertical;
         private string m_PreviousLocale;
 
         [SetUp]
@@ -39,6 +41,8 @@ namespace Omni.Editor.Manager.Tests
             m_OriginalFarClip = OmniEditorSettings.instance.RadialLogicalFarClip;
             m_OriginalApproachStepRatio = OmniEditorSettings.instance.ApproachStepRatio;
             m_OriginalTrackballOrbitEnabled = OmniEditorSettings.instance.TrackballOrbitEnabled;
+            m_OriginalLookInvertHorizontal = OmniEditorSettings.instance.LookInvertHorizontal;
+            m_OriginalLookInvertVertical = OmniEditorSettings.instance.LookInvertVertical;
         }
 
         [TearDown]
@@ -48,6 +52,8 @@ namespace Omni.Editor.Manager.Tests
             OmniEditorSettings.instance.RadialLogicalFarClip = m_OriginalFarClip;
             OmniEditorSettings.instance.ApproachStepRatio = m_OriginalApproachStepRatio;
             OmniEditorSettings.instance.TrackballOrbitEnabled = m_OriginalTrackballOrbitEnabled;
+            OmniEditorSettings.instance.LookInvertHorizontal = m_OriginalLookInvertHorizontal;
+            OmniEditorSettings.instance.LookInvertVertical = m_OriginalLookInvertVertical;
             if (m_SceneView != null)
             {
                 UnityEngine.Object.DestroyImmediate(m_SceneView);
@@ -62,7 +68,7 @@ namespace Omni.Editor.Manager.Tests
             VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
 
             Assert.That(root.Q<EnumField>(OmniSettingsOverlay.RenderPathFieldName), Is.Not.Null);
-            Assert.That(root.Q<FloatField>(OmniSettingsOverlay.PhysicalSafetyLimitFieldName), Is.Not.Null);
+            Assert.That(root.Q<TextField>(OmniSettingsOverlay.PhysicalSafetyLimitFieldName), Is.Not.Null);
             Assert.That(root.Q<Toggle>(OmniSettingsOverlay.DisableCullingToggleName), Is.Not.Null);
             Assert.That(root.Q<TextField>(OmniSettingsOverlay.RadialNearClipFieldName), Is.Not.Null);
             Assert.That(root.Q<TextField>(OmniSettingsOverlay.RadialFarClipFieldName), Is.Not.Null);
@@ -89,6 +95,10 @@ namespace Omni.Editor.Manager.Tests
                 root.Q<FloatField>(OmniSettingsOverlay.NavigationScrollStepThresholdFieldName), Is.Not.Null);
             Assert.That(
                 root.Q<IntegerField>(OmniSettingsOverlay.NavigationScrollStepMaxPerEventFieldName), Is.Not.Null);
+            Assert.That(
+                root.Q<Toggle>(OmniSettingsOverlay.LookInvertHorizontalToggleName), Is.Not.Null);
+            Assert.That(
+                root.Q<Toggle>(OmniSettingsOverlay.LookInvertVerticalToggleName), Is.Not.Null);
             Assert.That(
                 root.Q<Toggle>(OmniSettingsOverlay.TrackballOrbitToggleName), Is.Null);
         }
@@ -189,8 +199,8 @@ namespace Omni.Editor.Manager.Tests
                     var farField = root.Q<TextField>(OmniSettingsOverlay.RadialFarClipFieldName);
 
                     Assert.That(nearField.enabledSelf, Is.False);
-                    Assert.That(nearField.value, Is.EqualTo("0.5"));
-                    Assert.That(farField.value, Is.EqualTo("999"));
+                    Assert.That(nearField.value, Is.EqualTo("5.00e-1"));
+                    Assert.That(farField.value, Is.EqualTo("9.99e2"));
                 }
                 finally
                 {

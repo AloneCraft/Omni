@@ -243,9 +243,6 @@ msgstr "取り消し"
 msgid "Logical raw limb data is interpreted only by the compiled precision configuration. Changing that configuration does not migrate existing scene data. Restore the saved configuration before opening or editing those assets."
 msgstr "Logicalのraw limbデータは、コンパイル済みの精度構成だけで解釈されます。設定変更では既存シーンのデータは移行されません。該当アセットを開く・編集する前に、保存時の構成へ戻してください。"
 
-msgid "Omni Navigator: Scene View is unavailable."
-msgstr "Omni Navigator: Scene View が利用できません。"
-
 msgid "The logical position of the Scene View camera.\nEnter a value and press Enter to move the camera to that position."
 msgstr "Scene ViewカメラのLogical座標です。\n値を入力してEnterを押すと、その位置へカメラを移動します。"
 
@@ -302,9 +299,6 @@ msgstr "RadialCamera を表示"
 
 msgid "Opens or closes the reference camera's RadialCamera in a Property Editor window locked to that target. The Hierarchy selection does not change.\nClosing the window by hand also unchecks this automatically."
 msgstr "基準カメラの RadialCamera を、その対象にロックされた Property Editor ウィンドウで開閉します。Hierarchy の選択は変わりません。\nウィンドウを手で閉じると、このチェックも自動で外れます。"
-
-msgid "Align View to Reference Camera"
-msgstr "基準カメラに視点を合わせる"
 
 msgid "Aligns the Scene View's position, orientation, and vertical field of view to the reference camera only at the moment you press this. After aligning, you can keep operating manually as usual\n(a persistent sync would silently overwrite manual orbit or angle-field rotation input every frame, so this is a one-shot action instead).\nIf the reference camera uses part of a split screen, the aspect ratio differs from the Scene View window, so the horizontal framing will not match exactly\n(the vertical framing does match). When the reference camera is Orthographic, only the position and orientation are aligned; the field of view is not synced."
 msgstr "Scene Viewの位置・向き・垂直画角を、押した瞬間だけ基準カメラへ\n合わせます。合わせた後は通常どおり手動で操作できます\n（持続的な同期にすると、手動オービットや角度入力欄からの回転設定が\n毎フレーム上書きされて無言で戻ってしまうため、単発の操作にしています）。\n基準カメラが分割画面の一部を使う場合、Scene Viewウィンドウとは\nアスペクト比が異なるため、水平方向の見え方までは一致しません\n（垂直方向が一致します）。基準カメラがOrthographicのときは\n位置と向きだけを合わせ、画角は同期しません。"
@@ -402,14 +396,8 @@ msgstr "実座標圏（物体） (m)"
 msgid "The ± threshold for the full AABB, including the mesh asset bounds. There is no hysteresis.\nThis is separate from the camera physical pivot limit (real-space extent (viewpoint)) in logarithmic (Radial)/reference-camera mode."
 msgstr "MeshアセットBoundsを含む全AABBの±しきい値です。ヒステリシスはありません。\n対数(Radial)/基準カメラモードのカメラ物理ピボット上限（実座標圏（視点））とは別の値です。"
 
-msgid "Disable All Culling (Show Everything)"
-msgstr "カリング全オフ（全表示）"
-
 msgid "When ON, forces all Omni-originated culling and hiding to fail open, showing everything.\nThis covers shell culling, cullingMatrix, Editor bounds, and compatibility hiding.\nThe bounded-render proxy is kept (it is a drawing mechanism, not a hiding mechanism).\nThis is session-only. It always resets to OFF when the Editor restarts."
 msgstr "ONでOmni由来のカリングと非表示を全てfail-openへ倒し、すべて表示します。\nシェルカリング、cullingMatrix、Editor境界、互換性非表示が対象です。\n有限描画プロキシは維持します（隠す仕組みではなく描く仕組みのため）。\nセッション限定です。Editorを再起動すると必ずOFFへ戻ります。"
-
-msgid "All culling disabled: this is not the normal appearance"
-msgstr "カリング全オフ中：本来の見え方ではありません"
 
 msgid "Clipping Planes (Logical)"
 msgstr "Clipping Planes（論理）"
@@ -419,9 +407,6 @@ msgstr "基準カメラ「{0}」が供給しています。編集するにはこ
 
 msgid "No valid RadialCamera was found on the reference camera."
 msgstr "基準カメラに有効なRadialCameraが見つかりません。"
-
-msgid "⚠ Near is not a power of two. Rounding error will enter the View Scale logarithm calculation."
-msgstr "⚠ Nearが2の冪ではありません。View Scaleの対数計算に丸め誤差が乗ります。"
 
 msgid "Grid"
 msgstr "グリッド"
@@ -456,38 +441,20 @@ msgstr "XY平面を表示"
 msgid "The grid for the plane where Z is constant (normal is the Z axis). Drawn in the Z-axis color."
 msgstr "Z=一定の平面（法線がZ軸）の格子です。Z軸色で描きます。"
 
-msgid "YZ Plane Grid Color (X Axis)"
-msgstr "YZ平面グリッド色 (X軸)"
-
 msgid "The grid color for the YZ plane. Its normal is the X axis, so it uses the X-axis color."
 msgstr "YZ平面の格子色です。平面の法線がX軸なのでX軸色を使います。"
-
-msgid "XZ Plane Grid Color (Y Axis)"
-msgstr "XZ平面グリッド色 (Y軸)"
 
 msgid "The grid color for the XZ plane. Its normal is the Y axis, so it uses the Y-axis color."
 msgstr "XZ平面の格子色です。平面の法線がY軸なのでY軸色を使います。"
 
-msgid "XY Plane Grid Color (Z Axis)"
-msgstr "XY平面グリッド色 (Z軸)"
-
 msgid "The grid color for the XY plane. Its normal is the Z axis, so it uses the Z-axis color."
 msgstr "XY平面の格子色です。平面の法線がZ軸なのでZ軸色を使います。"
-
-msgid "YZ Plane Grid Strength"
-msgstr "YZ平面グリッド強さ"
 
 msgid "The opacity of the YZ plane's major lines. Minor lines are this multiplied by the minor-line ratio."
 msgstr "YZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
 
-msgid "XZ Plane Grid Strength"
-msgstr "XZ平面グリッド強さ"
-
 msgid "The opacity of the XZ plane's major lines. Minor lines are this multiplied by the minor-line ratio."
 msgstr "XZ平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
-
-msgid "XY Plane Grid Strength"
-msgstr "XY平面グリッド強さ"
 
 msgid "The opacity of the XY plane's major lines. Minor lines are this multiplied by the minor-line ratio."
 msgstr "XY平面の主線の不透明度です。補助線はこれに補助線倍率を掛けた値になります。"
@@ -497,12 +464,6 @@ msgstr "グリッドを既定へ戻す"
 
 msgid "Resets the plane visibility, colors, and strengths all to their defaults."
 msgstr "平面の表示・色・強さを全て既定値へ戻します。"
-
-msgid "Scene View Custom Navigation"
-msgstr "Scene View 独自ナビゲーション"
-
-msgid "Free flight (RMB+WASD) speed is fully manual. It does not depend on distance or target. The wheel alone approaches/retreats from the selected target (or pivot if nothing is selected), proportional to the remaining distance to its surface."
-msgstr "自由飛行(RMB+WASD)の速度は完全手動です。距離や対象には依存しません。ホイール単独は選択中の対象（無選択ならpivot）へ、表面までの残り距離に比例して接近・後退します。"
 
 msgid "Base Speed"
 msgstr "基準速度"
@@ -2087,3 +2048,828 @@ msgstr "管理対象の子SphereがLogicalTransformを持つため、FloatCreate
 
 msgid "LogicalCreateSphere requires Root to have a LogicalTransform."
 msgstr "LogicalCreateSphereにはRootのLogicalTransformが必要です。"
+
+msgid "; logical radius preserved; external observer screen drift allowed"
+msgstr "; 論理半径を保持; 外部観測者の画面ドリフトを許容"
+
+msgid "Align to Reference Camera"
+msgstr "基準カメラへ整列"
+
+msgid "Another Scene View handle took input ownership."
+msgstr "他のScene Viewハンドルが入力所有権を取得しました。"
+
+msgid "Approach Minimum Distance"
+msgstr "接近の最小距離"
+
+msgid "Auto Speed Seconds"
+msgstr "自動速度の秒数"
+
+msgid "Bring the target into view and try again."
+msgstr "対象を画面内に収めてから再試行してください。"
+
+msgid "Canceled the operation with Escape."
+msgstr "Escapeで操作を取り消しました。"
+
+msgid "Constrain Proportions"
+msgstr "縦横比を固定"
+
+msgid "Could not find a Shader declaration."
+msgstr "Shader宣言が見つかりません。"
+
+msgid "Could not find a safe insertion point (the end of the #include group at the same layer as the real code)."
+msgstr "安全な挿入位置（実コードと同じ層の#include群の末尾）が見つかりませんでした。"
+
+msgid "Could not find any struct/function definitions."
+msgstr "struct/関数定義が1つも見つかりませんでした。"
+
+msgid "Could not find the #endif that closes Varyings.shadowCoord."
+msgstr "Varyings.shadowCoordを閉じる#endifが見つかりませんでした。"
+
+msgid "Could not find the #endif that closes the vertex-side site."
+msgstr "頂点側サイトを閉じる#endifが見つかりませんでした。"
+
+msgid "Could not find the Varyings struct."
+msgstr "Varyings構造体が見つかりませんでした。"
+
+msgid "Could not find the Varyings.shadowCoord member (with a semantic)."
+msgstr "Varyings.shadowCoordメンバ（セマンティクス付き）が見つかりませんでした。"
+
+msgid "Could not find the function containing the vertex-side site."
+msgstr "頂点側サイトを含む関数が見つかりませんでした。"
+
+msgid "Could not find the program block's terminator (ENDHLSL / ENDCG)."
+msgstr "プログラムブロックの終了子（ENDHLSL / ENDCG）が見つかりませんでした。"
+
+msgid "Could not load the Profiler capture: {0}"
+msgstr "Profiler captureを読み込めません: {0}"
+
+msgid "Could not re-parse the fragment-side right side as a single-argument call expression."
+msgstr "フラグメント側の右辺を単一引数の呼び出し式として再解析できませんでした。"
+
+msgid "Could not re-parse the right side of the assignment as a call expression (internal inconsistency)."
+msgstr "代入文の右辺を呼び出し式として再解析できませんでした（内部矛盾）。"
+
+msgid "Could not read: {0}"
+msgstr "読み込めません: {0}"
+
+msgid "Could not resolve the anchor for the wheel."
+msgstr "ホイール用アンカーを解決できませんでした。"
+
+msgid "Could not resolve the anchor or logical camera position."
+msgstr "アンカーまたは論理カメラ位置を解決できませんでした。"
+
+msgid "Could not set up the projection plane at the start."
+msgstr "開始時の投影面を構成できませんでした。"
+
+msgid "Culling disabled — not the normal appearance"
+msgstr "カリング無効 — 通常表示ではありません"
+
+msgid "Custom Navigation"
+msgstr "独自ナビゲーション"
+
+msgid "Diameter {0}m, Distance {1}m"
+msgstr "直径{0}m,距離{1}m"
+
+msgid "Disable All Culling"
+msgstr "カリング全解除"
+
+msgid "Disable RadialCamera"
+msgstr "RadialCameraを無効化"
+
+msgid "Enable RadialCamera"
+msgstr "RadialCameraを有効化"
+
+msgid "Ended because input ownership was lost."
+msgstr "入力所有権が失われたため終了しました。"
+
+msgid "Ended because the target changed."
+msgstr "操作対象が変化したため終了しました。"
+
+msgid "Ended the operation because input focus was lost."
+msgstr "入力フォーカスが失われたため操作を終了しました。"
+
+msgid "Ended the operation because the overlay was hidden."
+msgstr "Overlayが非表示になったため操作を終了しました。"
+
+msgid "Ended the operation due to a Scene View state change."
+msgstr "Scene Viewの状態切替により操作を終了しました。"
+
+msgid "Ended the operation due to a projection failure."
+msgstr "投影失敗のため操作を終了しました。"
+
+msgid "Eye override: active / eye-center = {0}"
+msgstr "Eye override: 有効 / eye-center = {0}"
+
+msgid "Failed to build the benchmark Player: {0}, errors={1}, output={2}"
+msgstr "性能計測Playerのビルドに失敗しました:{0},errors={1},output={2}"
+
+msgid "Fallback Speed"
+msgstr "予備速度"
+
+msgid "For frames where PlayerLoop was detected, records the selected Main Thread's total GPU frame time. Only positive finite values are tallied as valid measurements; 0ms, negative values, and non-finite values are excluded as not captured."
+msgstr "PlayerLoopを検出したフレームでは、選択したMain Threadの全体GPUフレーム時間を記録する。GPU時間は正の有限値だけを有効計測として統計化し、0ms・負値・非有限値は未取得として除外する。"
+
+msgid "Found #elif/#else with no matching #if."
+msgstr "対応する#ifの無い#elif/#elseを検出しました。"
+
+msgid "Found #endif with no matching #if."
+msgstr "対応する#ifの無い#endifを検出しました。"
+
+msgid "Found ENDHLSL / ENDCG inside a comment. The lexer ignored it as a comment."
+msgstr "コメント内にENDHLSL / ENDCGがあります。字句解析はコメントとして無視しました。"
+
+msgid "Found HLSLPROGRAM directly under Shader (invalid as ShaderLab). Ignored it."
+msgstr "Shader直下にHLSLPROGRAMがあります（ShaderLabとしては不正）。無視しました。"
+
+msgid "Fractional Bits"
+msgstr "小数部ビット数"
+
+msgid "Free flight (RMB+WASD) speed at step 0 is derived automatically from the distance to the selected target's surface (or to the pivot if nothing is selected), so it scales with the object you are approaching. RMB+wheel adjusts an additional multiplier on top of that. The wheel alone (without RMB) approaches/retreats from the selected target, proportional to the remaining distance to its surface."
+msgstr "自由飛行(RMB+WASD)のstep0の速度は、選択対象の表面までの距離（無選択ならpivot）から自動算出されるため、接近する対象に応じて自動でスケールします。RMB+ホイールはこれに追加の倍率をかけます。ホイール単独（RMB無し）は選択対象の表面までの残り距離に比例して接近・後退します。"
+
+msgid "Flight speed (RMB+WASD) follows the distance to the selected target. RMB+wheel scales it; the wheel alone approaches the target."
+msgstr "飛行速度(RMB+WASD)は選択対象までの距離に追従。RMB+ホイールで倍率、ホイール単独で接近。"
+
+msgid "Invert Look X"
+msgstr "見回しを左右反転"
+
+msgid "Invert Look Y"
+msgstr "見回しを上下反転"
+
+msgid "Inverts the horizontal direction of the RMB look."
+msgstr "RMBの見回しの左右方向を反転します。"
+
+msgid "Inverts the vertical direction of the RMB look."
+msgstr "RMBの見回しの上下方向を反転します。"
+
+msgid "Kept the last confirmed pose and ended the operation."
+msgstr "最後に確定した姿勢を保持して操作を終了しました。"
+
+msgid "Kept the last confirmed pose and fell back to Unity's standard operation."
+msgstr "最後に確定した姿勢を保持し、Unity標準操作へ戻しました。"
+
+msgid "Logical Near Clip"
+msgstr "Logical Near Clip"
+
+msgid "Logical Precision: {0}"
+msgstr "Logical Precision: {0}"
+
+msgid "Logical projection of the wheel movement failed."
+msgstr "ホイール移動の論理投影に失敗しました。"
+
+msgid "Logical projection or unprojection failed."
+msgstr "論理投影または逆投影に失敗しました。"
+
+msgid "Logical:"
+msgstr "Logical:"
+
+msgid "Missing Material: {0}[{1}]"
+msgstr "マテリアル欠落: {0}[{1}]"
+
+msgid "Move Logical Transform"
+msgstr "Move Logical Transform"
+
+msgid "Move Logical Transforms"
+msgstr "Move Logical Transforms"
+
+msgid "Navigator: orthographic ready"
+msgstr "Navigator: orthographic ready"
+
+msgid "Navigator: overlay hidden (native navigation)"
+msgstr "Navigator: overlay hidden (native navigation)"
+
+msgid "Navigator: ready"
+msgstr "Navigator: ready"
+
+msgid "Navigator: {0}"
+msgstr "Navigator: {0}"
+
+msgid "Navigator: {0} {1}"
+msgstr "Navigator: {0} {1}"
+
+msgid "Navigator: {0}: {1} ({2})"
+msgstr "Navigator: {0}: {1} ({2})"
+
+msgid "Near is not a power of two. Rounding error will enter the View Scale logarithm calculation."
+msgstr "Nearが2の冪ではありません。View Scaleの対数計算に丸め誤差が乗ります。"
+
+msgid "Omni Camera"
+msgstr "Omni Camera"
+
+msgid "Omni Manager"
+msgstr "Omni Manager"
+
+msgid "Omni: Repair Dangling Material References"
+msgstr "Omni: ダングリングマテリアル参照を修復"
+
+msgid "Omni: SRP Shader Conversion"
+msgstr "Omni: SRP シェーダー変換"
+
+msgid "Omni: Scene View is unavailable."
+msgstr "Omni: Scene View が利用できません。"
+
+msgid "On the Main Thread, only the PlayerLoop subtree; on other threads, inclusive totals excluding Editor-related threads."
+msgstr "Main ThreadではPlayerLoopサブツリーのみ、他スレッドではEditor系スレッドを除外したinclusive集計。"
+
+msgid "Reached the end without a matching #if ({0} unclosed)."
+msgstr "#ifの対応が取れないまま終端しました（未閉鎖{0}件）。"
+
+msgid "Real distance: {0} (render depth unknown)"
+msgstr "実距離: {0}（描画深度不明）"
+
+msgid "Real-Space Extent (Object)"
+msgstr "実座標圏（物体）"
+
+msgid "Renderer"
+msgstr "Renderer"
+
+msgid "Return the projection to a valid position and try again."
+msgstr "投影が有効な位置へ戻してから再試行してください。"
+
+msgid "Rotate Logical Transform"
+msgstr "Rotate Logical Transform"
+
+msgid "Rotate Logical Transforms"
+msgstr "Rotate Logical Transforms"
+
+msgid "Rotate Transform"
+msgstr "Rotate Transform"
+
+msgid "Rotation"
+msgstr "Rotation"
+
+msgid "Scale"
+msgstr "Scale"
+
+msgid "Scale Logical Transform"
+msgstr "Scale Logical Transform"
+
+msgid "Scale Logical Transforms"
+msgstr "Scale Logical Transforms"
+
+msgid "Scene View (Radial)"
+msgstr "シーンビュー(対数)"
+
+msgid "Scene View (Standard)"
+msgstr "シーンビュー(標準)"
+
+msgid "Select a Unity Profiler Capture"
+msgstr "Unity Profiler Captureを選択"
+
+msgid "Set Logical Near Clip"
+msgstr "Set Logical Near Clip"
+
+msgid "ShaderGraph"
+msgstr "ShaderGraph"
+
+msgid "Specify Galaxy, Scale, or Saturn for {0}."
+msgstr "{0}にGalaxy、ScaleまたはSaturnを指定してください。"
+
+msgid "Specify only a Unity Profiler .data file."
+msgstr "Unity Profilerの.dataだけを指定してください。"
+
+msgid "Specify the absolute path of the .data to load for {0}."
+msgstr "{0} に読み込む.dataの絶対パスを指定してください。"
+
+msgid "The Profiler capture path is empty."
+msgstr "Profiler captureのパスが空です。"
+
+msgid "The Profiler capture was not found."
+msgstr "Profiler captureが見つかりません。"
+
+msgid "The Profiler capture's frame count exceeded the safety limit ({0})."
+msgstr "Profiler captureのフレーム数が安全上限({0})を超えました。"
+
+msgid "The Profiler frame index did not advance: current={0}, next={1}"
+msgstr "Profiler frame indexが前進しません: current={0}, next={1}"
+
+msgid "The Shader block's '}' does not match."
+msgstr "Shaderブロックの'}'が対応しません。"
+
+msgid "The Windows IL2CPP module is not installed on this Unity Editor. Install windows-il2cpp from Unity Hub or the Unity CLI, then re-run the same command."
+msgstr "Windows IL2CPPモジュールがこのUnity Editorに導入されていません。Unity HubまたはUnity CLIからwindows-il2cppを導入してから、同じコマンドを再実行してください。"
+
+msgid "The benchmark Player requires IL2CPP. Change Player Settings' Standalone Scripting Backend to IL2CPP, then re-run the same command. No existing settings were changed."
+msgstr "性能計測PlayerはIL2CPPを必要とします。Player SettingsのStandalone Scripting BackendをIL2CPPへ変更してから、同じコマンドを再実行してください。既存設定は変更していません。"
+
+msgid "The benchmark scene was not found."
+msgstr "性能計測シーンが見つかりません。"
+
+msgid "The island parser reported Malformed ({0})."
+msgstr "島パーサーがMalformedを報告しました（{0}）。"
+
+msgid "The target, projection mode, or viewport changed during the operation."
+msgstr "対象・投影方式・ビューポートが操作中に変わりました。"
+
+msgid "There is no '{' after the Shader name."
+msgstr "Shader名の後に'{'がありません。"
+
+msgid "There is no name string immediately after Shader."
+msgstr "Shaderの直後に名前の文字列がありません。"
+
+msgid "There is not exactly one TransformWorldToShadowCoord site ({0})."
+msgstr "TransformWorldToShadowCoordのサイトが1件ではありません（{0}件）。"
+
+msgid "There is not exactly one {0} site ({1}). Apply ApplyShadowVertRule first."
+msgstr "{0}のサイトが1件ではありません（{1}件）。先にApplyShadowVertRuleを適用してください。"
+
+msgid "Toggle Projection"
+msgstr "Toggle Projection"
+
+msgid "Unknown benchmark scene: {0}. Specify Galaxy, Scale, or Saturn."
+msgstr "未知の性能計測シーンです:{0}。Galaxy、ScaleまたはSaturnを指定してください。"
+
+msgid "View Scale (M)"
+msgstr "View Scale (M)"
+
+msgid "Wheel"
+msgstr "Wheel"
+
+msgid "XY Plane Color"
+msgstr "XY平面色"
+
+msgid "XY Plane Strength"
+msgstr "XY平面強さ"
+
+msgid "XZ Plane Color"
+msgstr "XZ平面色"
+
+msgid "XZ Plane Strength"
+msgstr "XZ平面強さ"
+
+msgid "YZ Plane Color"
+msgstr "YZ平面色"
+
+msgid "YZ Plane Strength"
+msgstr "YZ平面強さ"
+
+msgid "active selection {0}"
+msgstr "active selection {0}"
+
+msgid "completed"
+msgstr "completed"
+
+msgid "dragging"
+msgstr "dragging"
+
+msgid "log2(View Scale)"
+msgstr "log2(View Scale)"
+
+msgid "logical pivot"
+msgstr "logical pivot"
+
+msgid "pointer hit {0}"
+msgstr "pointer hit {0}"
+
+msgid "started"
+msgstr "started"
+
+msgid "wheel"
+msgstr "wheel"
+
+msgid "wheel accumulating"
+msgstr "wheel accumulating"
+
+msgid "{0} from the camera"
+msgstr "カメラから{0}"
+
+msgid "Saturn"
+msgstr "Saturn"
+
+msgid "Saturn Standard Demo"
+msgstr "Saturn Standard Demo"
+
+msgid "Scene Path"
+msgstr "Scene Path"
+
+msgid "The Saturn Scene has not been generated yet. Running Build Saturn Scene generates the required Definition, Macro Mesh, Material, and Scene."
+msgstr "Saturn Scene はまだ生成されていません。Build Saturn Scene を実行すると、必要な Definition・Macro Mesh・Material と Scene を生成します。"
+
+msgid "The Saturn Scene is currently loaded. Build fails to protect unsaved changes. Close the Scene before running Build."
+msgstr "Saturn Scene は現在ロードされています。Build は未保存変更を保護するため失敗します。Scene を閉じてから Build を実行してください。"
+
+msgid "Found a saved Saturn Scene. You can run structure validation or release asset validation."
+msgstr "保存済みの Saturn Scene を検出しました。構造検証または release 資産検証を実行できます。"
+
+msgid "Saturn operations are unavailable during Play Mode to protect the Scene and Assets."
+msgstr "Play Mode 中は Scene と Asset を保護するため Saturn 操作を実行できません。"
+
+msgid "Build Saturn Scene"
+msgstr "Build Saturn Scene"
+
+msgid "Saturn Scene generation"
+msgstr "Saturn Scene の生成"
+
+msgid "Validate Structure"
+msgstr "Validate Structure"
+
+msgid "Saturn Scene structure validation"
+msgstr "Saturn Scene の構造検証"
+
+msgid "Validate Release Assets"
+msgstr "Validate Release Assets"
+
+msgid "Saturn release asset validation"
+msgstr "Saturn release 資産検証"
+
+msgid "Refresh"
+msgstr "Refresh"
+
+msgid "[{0}] {1} completed."
+msgstr "[{0}] {1} が完了しました。"
+
+msgid "[{0}] {1} failed.\n{2}"
+msgstr "[{0}] {1} に失敗しました。\n{2}"
+
+msgid "Latest Result"
+msgstr "Latest Result"
+
+msgid "See the result panel above and the Console for details."
+msgstr "詳細は上の結果欄と Console を確認してください。"
+
+msgid "A Profiler capture is already running."
+msgstr "Profiler captureは既に実行中です。"
+
+msgid "The Profiler capture timed out. first={0}, last={1}, enabled={2}"
+msgstr "Profiler captureがタイムアウトしました。 first={0}, last={1}, enabled={2}"
+
+msgid "Failed to save the Profiler capture: {0}"
+msgstr "Profiler captureの保存に失敗しました: {0}"
+
+msgid "The Profiler capture output destination is empty."
+msgstr "Profiler capture出力先が空です。"
+
+msgid "Specify an absolute path for the Profiler capture output destination."
+msgstr "Profiler capture出力先には絶対パスを指定してください。"
+
+msgid "Specify a .data file for the Profiler capture output destination."
+msgstr "Profiler capture出力先には.dataを指定してください。"
+
+msgid "The revision number must be 1 or greater."
+msgstr "改訂番号は1以上である必要があります。"
+
+msgid "Define at least one celestial body record."
+msgstr "天体レコードを1件以上定義してください。"
+
+msgid "The celestial body record is null."
+msgstr "天体レコードがnullです。"
+
+msgid "The body key must be a non-empty, normalized string with no whitespace."
+msgstr "天体キーは空白を含まない非空の正規化済み文字列である必要があります。"
+
+msgid "The body key is duplicated."
+msgstr "天体キーが重複しています。"
+
+msgid "The display name must be a normalized string that is not only whitespace."
+msgstr "表示名は空白だけでない正規化済み文字列である必要があります。"
+
+msgid "Could not parse the diameter as a LogicalScalar."
+msgstr "直径をLogicalScalarとして解析できません。"
+
+msgid "The diameter must be positive."
+msgstr "直径は正である必要があります。"
+
+msgid "Could not parse the mass as a LogicalScalar."
+msgstr "質量をLogicalScalarとして解析できません。"
+
+msgid "The mass must be positive."
+msgstr "質量は正である必要があります。"
+
+msgid "Could not parse the axial tilt as a LogicalScalar."
+msgstr "自転軸傾斜角をLogicalScalarとして解析できません。"
+
+msgid "The orbit center body key must be a non-empty, normalized string with no whitespace."
+msgstr "軌道中心天体キーは空白を含まない非空の正規化済み文字列である必要があります。"
+
+msgid "Could not parse the semi-major axis as a LogicalScalar."
+msgstr "軌道長半径をLogicalScalarとして解析できません。"
+
+msgid "The semi-major axis must be positive."
+msgstr "軌道長半径は正である必要があります。"
+
+msgid "Could not parse the orbital period as a LogicalScalar."
+msgstr "軌道周期をLogicalScalarとして解析できません。"
+
+msgid "The orbital period must be positive."
+msgstr "軌道周期は正である必要があります。"
+
+msgid "Could not parse the eccentricity as a LogicalScalar."
+msgstr "離心率をLogicalScalarとして解析できません。"
+
+msgid "The eccentricity must be 0 or greater and less than 1."
+msgstr "離心率は0以上1未満である必要があります。"
+
+msgid "Could not parse the orbital inclination as a LogicalScalar."
+msgstr "軌道傾斜角をLogicalScalarとして解析できません。"
+
+msgid "A body cannot be its own orbit center."
+msgstr "天体自身を軌道中心に指定できません。"
+
+msgid "The orbit center body key does not exist in the catalog."
+msgstr "軌道中心天体キーがカタログ内に存在しません。"
+
+msgid "The Saturn asset manifest is empty."
+msgstr "Saturn資産台帳が空です。"
+
+msgid "The manifest has a null row."
+msgstr "資産台帳にnull行があります。"
+
+msgid "The manifest ID is duplicated."
+msgstr "資産台帳IDが重複しています。"
+
+msgid "The manifest is missing a release-ready terms-of-use TextAsset snapshot."
+msgstr "release可能な利用規約TextAssetスナップショットが資産台帳にありません。"
+
+msgid "The manifest is missing a release-ready download evidence TextAsset."
+msgstr "release可能なダウンロード証跡TextAssetが資産台帳にありません。"
+
+msgid "The manifest ID is empty."
+msgstr "資産台帳IDが空です。"
+
+msgid "The required asset's Unity reference is missing."
+msgstr "必須資産のUnity参照がありません。"
+
+msgid "The required asset's source URL is missing."
+msgstr "必須資産の取得元URLがありません。"
+
+msgid "The required asset's terms-of-use URL is missing."
+msgstr "必須資産の利用規約URLがありません。"
+
+msgid "The required asset's retrieved-on UTC timestamp is missing."
+msgstr "必須資産の取得UTC日時がありません。"
+
+msgid "The VOICEVOX-generated WAV's generated-on UTC timestamp is missing."
+msgstr "VOICEVOX生成WAVの生成UTC日時がありません。"
+
+msgid "The required asset's SHA-256 is not a 64-digit hex value."
+msgstr "必須資産のSHA-256が64桁16進数ではありません。"
+
+msgid "The required asset's Credits attribution text is missing."
+msgstr "必須資産のCredits帰属文がありません。"
+
+msgid "The Saturn demo definition is invalid: {0}"
+msgstr "Saturnデモ定義が無効です: {0}"
+
+msgid "The shared CelestialCatalogAsset is not set."
+msgstr "共有CelestialCatalogAssetが未設定です。"
+
+msgid "The shared CelestialCatalogAsset is invalid: {0}"
+msgstr "共有CelestialCatalogAssetが無効です: {0}"
+
+msgid "The shared CelestialCatalogAsset is missing the Saturn key."
+msgstr "共有CelestialCatalogAssetに土星キーがありません。"
+
+msgid "SaturnRingDefinitionAsset is not set."
+msgstr "SaturnRingDefinitionAssetが未設定です。"
+
+msgid "SaturnShowDefinitionAsset is not set."
+msgstr "SaturnShowDefinitionAssetが未設定です。"
+
+msgid "The particle count, size, spin, or Saturn gravity parameters are invalid."
+msgstr "粒子数、サイズ、spin、または土星重力パラメータが無効です。"
+
+msgid "v1 releases only the Standard 180-second show."
+msgstr "v1はStandard 180秒ショーだけをリリース対象にします。"
+
+msgid "The Saturn asset manifest is not set."
+msgstr "Saturn資産台帳が未設定です。"
+
+msgid "The communication voice profile is not set."
+msgstr "通信音声プロフィールが未設定です。"
+
+msgid "The v1 release requires manifest IDs for all 3 fixed SFX."
+msgstr "v1 releaseには固定SFX 3件の台帳IDが必要です。"
+
+msgid "The v1 release's 3 fixed SFX manifest IDs must all be unique."
+msgstr "v1 releaseの固定SFX台帳IDは3件すべて一意でなければなりません。"
+
+msgid "The required {0}'s manifest ID is empty."
+msgstr "必須{0}の資産台帳IDが空です。"
+
+msgid "The required {0} could not be resolved from the manifest."
+msgstr "必須{0}が資産台帳から解決できません。"
+
+msgid "The required {0}'s asset kind is not {1}."
+msgstr "必須{0}の資産種別が{1}ではありません。"
+
+msgid "Add the required {0} to the manifest as a release-required asset."
+msgstr "必須{0}はrelease必須資産として台帳化してください。"
+
+msgid "The required {0}'s AudioClip reference is missing."
+msgstr "必須{0}のAudioClip参照がありません。"
+
+msgid "There are no communication script cues."
+msgstr "通信台本キューが1件もありません。"
+
+msgid "The v1 release requires 5 unique VOICEVOX-generated WAVs."
+msgstr "v1 releaseには一意なVOICEVOX生成WAV 5件が必要です。"
+
+msgid "Set the communication script cue's ID, caption, and WAV manifest ID, and do not duplicate the ID."
+msgstr "通信台本キューのID・字幕・WAV台帳IDをすべて設定し、IDを重複させないでください。"
+
+msgid "The communication script cue's time is out of range or not in chronological order."
+msgstr "通信台本キューの時刻が範囲外、または時系列順ではありません。"
+
+msgid "The communication cue's generated WAV could not be resolved from the manifest."
+msgstr "通信キューの生成WAVが資産台帳から解決できません。"
+
+msgid "A communication cue can only reference a GeneratedVoiceWav AudioClip."
+msgstr "通信キューはGeneratedVoiceWav AudioClipだけを参照できます。"
+
+msgid "Add the communication cue's generated WAV to the manifest as a release-required asset."
+msgstr "通信キューの生成WAVはrelease必須資産として台帳化してください。"
+
+msgid "The Saturn ring definition is invalid: {0}"
+msgstr "Saturnリング定義が無効です: {0}"
+
+msgid "The Saturn show definition is invalid: {0}"
+msgstr "Saturnショー定義が無効です: {0}"
+
+msgid "Set the communication voice profile's ID, display name, speaker name, and style name."
+msgstr "通信音声プロフィールのID・表示名・話者名・スタイル名をすべて設定してください。"
+
+msgid "Set a finalized VOICEVOX style ID."
+msgstr "確定したVOICEVOX style IDを設定してください。"
+
+msgid "Set the VOICEVOX version used to generate the WAV."
+msgstr "WAV生成に使ったVOICEVOX版を設定してください。"
+
+msgid "The communication voice's Credits attribution text is missing."
+msgstr "通信音声のCredits帰属文がありません。"
+
+msgid "Record the terms URLs for VOICEVOX, the voice source, and the character."
+msgstr "VOICEVOX・音源・キャラクターの規約URLをすべて記録してください。"
+
+msgid "The communication portrait's manifest ID is missing."
+msgstr "通信立ち絵の資産台帳IDがありません。"
+
+msgid "There is no manifest to validate the communication portrait against."
+msgstr "通信立ち絵を検証する資産台帳がありません。"
+
+msgid "Register the communication portrait in the manifest as a Portrait Sprite."
+msgstr "通信立ち絵をPortrait Spriteとして資産台帳へ登録してください。"
+
+msgid "Add the communication portrait to the manifest as a release-required asset."
+msgstr "通信立ち絵はrelease必須資産として台帳化してください。"
+
+msgid "Each communication line in the speaker profile needs a unique cue ID, generated WAV manifest ID, and caption."
+msgstr "話者プロフィールの通信行には一意なキューID・生成WAV台帳ID・字幕が必要です。"
+
+msgid "Specify a folder path under Assets."
+msgstr "Assets配下のフォルダパスを指定してください。"
+
+msgid "Could not resolve the parent folder."
+msgstr "親フォルダを解決できません。"
+
+msgid "Could not resolve the asset path."
+msgstr "Assetパスを解決できません。"
+
+msgid "Could not resolve the Mesh Asset path."
+msgstr "Mesh Assetパスを解決できません。"
+
+msgid "The shared CelestialCatalogAsset was not found: {0}"
+msgstr "共有CelestialCatalogAssetが見つかりません: {0}"
+
+msgid "The shared SaturnRingDefinitionAsset was not found: {0}"
+msgstr "共有SaturnRingDefinitionAssetが見つかりません: {0}"
+
+msgid "The shared SaturnRingDefinitionAsset is invalid: {0}"
+msgstr "共有SaturnRingDefinitionAssetが無効です: {0}"
+
+msgid "Could not read the Saturn asset evidence: {0}"
+msgstr "Saturn資産証跡を読み込めません: {0}"
+
+msgid "The URP Lit shader was not found: {0}"
+msgstr "URP Lit shaderが見つかりません: {0}"
+
+msgid "The Definition Asset required for Saturn Mesh generation is not set."
+msgstr "Saturn Mesh生成に必要なDefinition Assetが未設定です。"
+
+msgid "The shared CelestialCatalogAsset is missing Saturn."
+msgstr "共有CelestialCatalogAssetに土星がありません。"
+
+msgid "Could not convert the Saturn diameter to a finite float."
+msgstr "土星直径を有限floatへ変換できません。"
+
+msgid "Could not convert the ring radius to a safe local ratio."
+msgstr "リング半径を安全なローカル比へ変換できません。"
+
+msgid "The BRG-only shader is not imported: {0}"
+msgstr "BRG専用shaderが未importです: {0}"
+
+msgid "Could not save the Saturn Meso Quad: {0}"
+msgstr "Saturn Meso Quadを保存できません: {0}"
+
+msgid "Saturn.unity is currently open. Close it before running Build to protect unsaved changes."
+msgstr "Saturn.unityが現在開かれています。未保存変更を保護するため、閉じてからBuildしてください。"
+
+msgid "Could not load Saturn's Macro Mesh or Material."
+msgstr "SaturnのMacro MeshまたはMaterialを読み込めません。"
+
+msgid "Could not activate the additive Scene for Saturn generation."
+msgstr "Saturn生成用の加算Sceneをアクティブにできません。"
+
+msgid "Could not save the Saturn Scene: {0}"
+msgstr "Saturn Sceneを保存できません: {0}"
+
+msgid "The SaturnDemoDefinitionAsset or CelestialCatalogAsset for Meso rendering is not set."
+msgstr "Meso描画のSaturnDemoDefinitionAssetまたはCelestialCatalogAssetが未設定です。"
+
+msgid "The CelestialCatalogAsset for Meso rendering is invalid: {0}"
+msgstr "Meso描画のCelestialCatalogAssetが無効です: {0}"
+
+msgid "The CelestialCatalogAsset for Meso rendering is missing the Saturn key."
+msgstr "Meso描画のCelestialCatalogAssetに土星キーがありません。"
+
+msgid "Could not convert the Saturn diameter for Meso rendering to a finite float."
+msgstr "Meso描画の土星直径を有限floatへ変換できません。"
+
+msgid "The Saturn Scene structure validation passed."
+msgstr "Saturn Sceneの構造検証に合格しました。"
+
+msgid "The Saturn Scene does not exist: {0}"
+msgstr "Saturn Sceneが存在しません: {0}"
+
+msgid "The Saturn Scene to validate is not loaded."
+msgstr "検証対象のSaturn Sceneが読み込まれていません。"
+
+msgid "The Saturn Demo root is missing."
+msgstr "Saturn Demoルートがありません。"
+
+msgid "The Saturn Demo is missing a SaturnDirector."
+msgstr "Saturn DemoにSaturnDirectorがありません。"
+
+msgid "The Saturn Demo is missing SaturnSceneReferences."
+msgstr "Saturn DemoにSaturnSceneReferencesがありません。"
+
+msgid "The Saturn Demo's Demo Definition reference is missing."
+msgstr "Saturn DemoのDemo Definition参照がありません。"
+
+msgid "The Saturn Demo Definition is invalid: {0}"
+msgstr "Saturn Demo Definitionが無効です: {0}"
+
+msgid "The Saturn Demo's Presentation Definition reference is missing."
+msgstr "Saturn DemoのPresentation Definition参照がありません。"
+
+msgid "The Saturn Body's Macro MeshRenderer wiring is missing."
+msgstr "Saturn BodyのMacro MeshRenderer配線がありません。"
+
+msgid "The Saturn Body's Mesh or Material reference is missing."
+msgstr "Saturn BodyのMeshまたはMaterial参照がありません。"
+
+msgid "The Saturn Macro Ring's MeshRenderer wiring is missing."
+msgstr "Saturn Macro RingのMeshRenderer配線がありません。"
+
+msgid "The Saturn Macro Ring's Mesh or Material reference is missing."
+msgstr "Saturn Macro RingのMeshまたはMaterial参照がありません。"
+
+msgid "The Saturn Macro Ring is missing a SaturnMacroRingController."
+msgstr "Saturn Macro RingにSaturnMacroRingControllerがありません。"
+
+msgid "The Saturn Meso Orbit Origin is missing."
+msgstr "Saturn Meso Orbit Originがありません。"
+
+msgid "The Saturn Meso Orbit Origin's position, scale, or tilt is incorrect."
+msgstr "Saturn Meso Orbit Originの位置・Scale・傾斜が正しくありません。"
+
+msgid "The Saturn Meso BRG's wiring destination is missing."
+msgstr "Saturn Meso BRGの配線先がありません。"
+
+msgid "The Saturn Meso BRG has a MeshRenderer fallback outside diagnostics. Use the BRG backend."
+msgstr "Saturn Meso BRGに診断外のMeshRenderer fallbackが存在します。BRG backendを使ってください。"
+
+msgid "The Saturn Meso BRG must be a child of the Saturn Meso Orbit Origin."
+msgstr "Saturn Meso BRGはSaturn Meso Orbit Originの子でなければなりません。"
+
+msgid "The Saturn Meso BRG is missing a SaturnRingRenderer."
+msgstr "Saturn Meso BRGにSaturnRingRendererがありません。"
+
+msgid "The Main Camera is missing."
+msgstr "Main Cameraがありません。"
+
+msgid "The Saturn Presentation is missing a SaturnPresentationController."
+msgstr "Saturn PresentationにSaturnPresentationControllerがありません。"
+
+msgid "The SaturnPresentationController's Definition reference does not match the Saturn Scene root."
+msgstr "SaturnPresentationControllerのDefinition参照がSaturn Sceneルートと一致しません。"
+
+msgid "The Saturn Presentation Canvas or SaturnCaptionController is missing."
+msgstr "Saturn Presentation CanvasまたはSaturnCaptionControllerがありません。"
+
+msgid "The Saturn Audio does not have 2 AudioSources for BGM/communication."
+msgstr "Saturn AudioにBGM/通信用のAudioSourceが2本ありません。"
+
+msgid "The Saturn Audio is missing a SaturnSequenceAudioController."
+msgstr "Saturn AudioにSaturnSequenceAudioControllerがありません。"
+
+msgid "Show Omni Manager"
+msgstr "Omni Manager を表示"
+
+msgid "Debug"
+msgstr "デバッグ"
+
+msgid "⚠ Near is not a power of two"
+msgstr "⚠ Nearが2の冪ではありません"
+
+msgid "Materials are not auto-generated. Use Omni Manager's Materials/Shaders tabs."
+msgstr "マテリアルは自動生成されません。Omni Manager の Materials/Shaders タブで生成してください。"

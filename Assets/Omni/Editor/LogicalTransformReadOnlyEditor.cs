@@ -26,10 +26,12 @@ namespace Omni.Editor
         /// </summary>
         private const float ConstrainProportionsLabelWidth = 170.0f;
 
-        private static readonly GUIContent PositionLabel = new("Position");
-        private static readonly GUIContent RotationLabel = new("Rotation");
-        private static readonly GUIContent ScaleLabel = new("Scale");
-        private static readonly GUIContent ConstrainProportionsLabel = new("Constrain Proportions");
+        // GUIContentはTr()結果を含むためstatic readonlyにせず、参照のたびに組み立てる
+        // プロパティにする（固定キャッシュすると言語切替に追随しない）。
+        private static GUIContent PositionLabel => new(OmniL10n.Tr("Position"));
+        private static GUIContent RotationLabel => new(OmniL10n.Tr("Rotation"));
+        private static GUIContent ScaleLabel => new(OmniL10n.Tr("Scale"));
+        private static GUIContent ConstrainProportionsLabel => new(OmniL10n.Tr("Constrain Proportions"));
 
         private bool m_IsLogicalTransformObject;
 
@@ -148,7 +150,7 @@ namespace Omni.Editor
                     RotationLabel, transformTarget.localEulerAngles);
                 if (EditorGUI.EndChangeCheck() && editable)
                 {
-                    Undo.RecordObjects(targets, "Rotate Transform");
+                    Undo.RecordObjects(targets, OmniL10n.Tr("Rotate Transform"));
                     foreach (Object each in targets)
                     {
                         if (each is Transform eachTransform)

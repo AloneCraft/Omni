@@ -112,7 +112,7 @@ public sealed class FloatCreateSphere : CreateSphereBehaviour
             child.localPosition = new Vector3(0f, 0f, state.Distance);
             child.localRotation = Quaternion.identity;
             child.localScale = Vector3.one * state.Diameter;
-            displayName = $"直径{state.Diameter}m,距離{state.Distance}m";
+            displayName = OmniL10n.Tr("Diameter {0}m, Distance {1}m", state.Diameter, state.Distance);
             labelText = $"{state.Diameter}m\n{state.Distance}m";
             return true;
         }

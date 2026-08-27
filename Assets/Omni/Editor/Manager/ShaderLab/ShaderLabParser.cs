@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Omni.Localization;
 
 namespace Omni.Editor.Manager.ShaderLab
 {
@@ -34,7 +35,7 @@ namespace Omni.Editor.Manager.ShaderLab
 
             if (i >= tokens.Count || tokens[i].Kind == ShaderLabTokenKind.EndOfFile)
             {
-                error = "Shader 宣言が見つかりません。";
+                error = OmniL10n.Tr("Could not find a Shader declaration.");
                 errorOffset = 0;
                 return false;
             }
@@ -44,7 +45,7 @@ namespace Omni.Editor.Manager.ShaderLab
 
             if (i >= tokens.Count || tokens[i].Kind != ShaderLabTokenKind.String)
             {
-                error = "Shader の直後に名前の文字列がありません。";
+                error = OmniL10n.Tr("There is no name string immediately after Shader.");
                 errorOffset = tokens[shaderWord].Span.Start;
                 return false;
             }
@@ -54,7 +55,7 @@ namespace Omni.Editor.Manager.ShaderLab
 
             if (i >= tokens.Count || tokens[i].Kind != ShaderLabTokenKind.BraceOpen)
             {
-                error = "Shader 名の後に '{' がありません。";
+                error = OmniL10n.Tr("There is no '{' after the Shader name.");
                 errorOffset = tokens[shaderWord].Span.Start;
                 return false;
             }
@@ -62,7 +63,7 @@ namespace Omni.Editor.Manager.ShaderLab
             int close = FindMatchingBrace(tokens, i);
             if (close < 0)
             {
-                error = "Shader ブロックの '}' が対応しません。";
+                error = OmniL10n.Tr("The Shader block's '}' does not match.");
                 errorOffset = tokens[i].Span.Start;
                 return false;
             }
@@ -89,7 +90,8 @@ namespace Omni.Editor.Manager.ShaderLab
                     if (t.Program == ProgramKind.HlslInclude || t.Program == ProgramKind.CgInclude)
                         shader.IncludeBlocks.Add(MakeProgram(t));
                     else
-                        doc.Notes.Add("Shader 直下に HLSLPROGRAM があります（ShaderLab としては不正）。無視しました。");
+                        doc.Notes.Add(OmniL10n.Tr(
+                            "Found HLSLPROGRAM directly under Shader (invalid as ShaderLab). Ignored it."));
                     i++;
                     continue;
                 }

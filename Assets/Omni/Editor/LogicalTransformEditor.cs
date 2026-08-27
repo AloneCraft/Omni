@@ -107,18 +107,18 @@ namespace Omni.Editor
             }
 
             DrawLogicalVector3RowMulti(
-                "Position",
+                OmniL10n.Tr("Position"),
                 logicalTransforms,
                 value => value.LocalPosition,
                 (value, position) => value.LocalPosition = position,
-                "Move Logical Transforms");
+                OmniL10n.Tr("Move Logical Transforms"));
             DrawRotationMulti(logicalTransforms);
             DrawLogicalVector3RowMulti(
-                "Scale",
+                OmniL10n.Tr("Scale"),
                 logicalTransforms,
                 value => value.LocalScale,
                 (value, scale) => value.LocalScale = scale,
-                "Scale Logical Transforms");
+                OmniL10n.Tr("Scale Logical Transforms"));
         }
 
         /// <summary>
@@ -153,10 +153,10 @@ namespace Omni.Editor
             LogicalVector3 position = logicalTransform.LocalPosition;
 
             EditorGUI.BeginChangeCheck();
-            LogicalVector3 newPosition = DrawLogicalVector3Row("Position", position);
+            LogicalVector3 newPosition = DrawLogicalVector3Row(OmniL10n.Tr("Position"), position);
             if (EditorGUI.EndChangeCheck())
             {
-                RecordUndo(logicalTransform, "Move Logical Transform");
+                RecordUndo(logicalTransform, OmniL10n.Tr("Move Logical Transform"));
                 logicalTransform.LocalPosition = newPosition;
                 logicalTransform.SyncUnityTransform();
             }
@@ -174,7 +174,7 @@ namespace Omni.Editor
             Vector3 euler = unityRotation.eulerAngles;
 
             EditorGUI.BeginChangeCheck();
-            Vector3 newEuler = EditorGUILayout.Vector3Field("Rotation", euler);
+            Vector3 newEuler = EditorGUILayout.Vector3Field(OmniL10n.Tr("Rotation"), euler);
             if (EditorGUI.EndChangeCheck())
             {
                 Quaternion newUnityRotation = Quaternion.Euler(newEuler);
@@ -183,7 +183,7 @@ namespace Omni.Editor
                     return;
                 }
 
-                RecordUndo(logicalTransform, "Rotate Logical Transform");
+                RecordUndo(logicalTransform, OmniL10n.Tr("Rotate Logical Transform"));
                 logicalTransform.LocalRotation = newRotation;
                 logicalTransform.SyncUnityTransform();
             }
@@ -197,7 +197,7 @@ namespace Omni.Editor
             LogicalVector3 newScaleVector = DrawLogicalScaleRow(scale, ref m_ScaleLinked);
             if (EditorGUI.EndChangeCheck())
             {
-                RecordUndo(logicalTransform, "Scale Logical Transform");
+                RecordUndo(logicalTransform, OmniL10n.Tr("Scale Logical Transform"));
                 logicalTransform.LocalScale = newScaleVector;
                 logicalTransform.SyncUnityTransform();
             }
@@ -318,7 +318,7 @@ namespace Omni.Editor
             }
             EditorGUI.showMixedValue = mixed;
             EditorGUI.BeginChangeCheck();
-            Vector3 euler = EditorGUILayout.Vector3Field("Rotation", firstUnity.eulerAngles);
+            Vector3 euler = EditorGUILayout.Vector3Field(OmniL10n.Tr("Rotation"), firstUnity.eulerAngles);
             bool changed = EditorGUI.EndChangeCheck();
             EditorGUI.showMixedValue = false;
             if (!changed ||
@@ -327,7 +327,7 @@ namespace Omni.Editor
                 return;
             }
 
-            RecordUndo(logicalTransforms, "Rotate Logical Transforms");
+            RecordUndo(logicalTransforms, OmniL10n.Tr("Rotate Logical Transforms"));
             for (int i = 0; i < logicalTransforms.Length; i++)
             {
                 logicalTransforms[i].LocalRotation = rotation;
@@ -392,7 +392,7 @@ namespace Omni.Editor
         private static LogicalVector3 DrawLogicalScaleRow(LogicalVector3 value, ref bool linked)
         {
             Rect rowRect = EditorGUILayout.GetControlRect(true, EditorGUIUtility.singleLineHeight);
-            Rect fieldsRect = EditorGUI.PrefixLabel(rowRect, new GUIContent("Scale"));
+            Rect fieldsRect = EditorGUI.PrefixLabel(rowRect, new GUIContent(OmniL10n.Tr("Scale")));
 
             var linkButtonRect = new Rect(fieldsRect.x, fieldsRect.y, ScaleLinkButtonWidth, fieldsRect.height);
             var linkButtonStyle = new GUIStyle(GUI.skin.button) { padding = new RectOffset(1, 1, 1, 1) };

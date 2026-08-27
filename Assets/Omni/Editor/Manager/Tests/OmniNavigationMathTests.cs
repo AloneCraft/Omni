@@ -559,6 +559,33 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(cappedTotalDistance, Is.EqualTo(desiredTotalDistance));
         }
 
+        [Test]
+        public void ApplyLookInversion()
+        {
+            var delta = new Vector2(3f, -5f);
+
+            {
+                // 両方OFF: 何も変えない。
+                Vector2 result = OmniNavigationMath.ApplyLookInversion(delta, false, false);
+                Assert.That(result, Is.EqualTo(delta));
+            }
+            {
+                // 左右のみON: xだけ反転する。
+                Vector2 result = OmniNavigationMath.ApplyLookInversion(delta, true, false);
+                Assert.That(result, Is.EqualTo(new Vector2(-3f, -5f)));
+            }
+            {
+                // 上下のみON: yだけ反転する。
+                Vector2 result = OmniNavigationMath.ApplyLookInversion(delta, false, true);
+                Assert.That(result, Is.EqualTo(new Vector2(3f, 5f)));
+            }
+            {
+                // 両方ON: 両軸とも反転する。
+                Vector2 result = OmniNavigationMath.ApplyLookInversion(delta, true, true);
+                Assert.That(result, Is.EqualTo(new Vector2(-3f, 5f)));
+            }
+        }
+
         private static LogicalScalar Parse(string text)
         {
             Assert.That(LogicalScalar.TryParse(text, out LogicalScalar value), Is.True, text);

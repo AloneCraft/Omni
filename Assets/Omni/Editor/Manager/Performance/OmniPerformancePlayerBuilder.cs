@@ -1,19 +1,21 @@
 #if UNITY_EDITOR
 using System;
 using System.IO;
+using Omni.Localization;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
 namespace Omni.Editor.Performance{
     /// <summary>
-    /// Build Settingsを変更せず、GalaxyまたはScaleだけを含むIL2CPP性能計測Playerを生成します。
+    /// Build Settingsを変更せず、Galaxy、ScaleまたはSaturnだけを含むIL2CPP性能計測Playerを生成します。
     /// </summary>
     public static class OmniPerformancePlayerBuilder{
         private const string BenchmarkSceneArgument="-omni-benchmark-scene";
         private const string BuildOutputArgument="-omni-performance-build-output";
         private const string GalaxyScenePath="Assets/Scenes/Galaxy/Galaxy.unity";
         private const string ScaleScenePath="Assets/Scenes/Scale/Scale.unity";
+        private const string SaturnScenePath="Assets/Scenes/Saturn/Saturn.unity";
 
         /// <summary>
         /// Galaxy専用の性能計測PlayerをTemp配下へ生成します。
@@ -30,13 +32,13 @@ namespace Omni.Editor.Performance{
         }
 
         /// <summary>
-        /// Unityの-executeMethodから、-omni-benchmark-scene Galaxy|Scaleを受けてPlayerを生成します。
+        /// Unityの-executeMethodから、-omni-benchmark-scene Galaxy|Scale|Saturnを受けてPlayerを生成します。
         /// </summary>
         public static void BuildFromCommandLine(){
             string sceneName=ReadCommandLineValue(BenchmarkSceneArgument);
             if(string.IsNullOrWhiteSpace(sceneName)){
                 throw new ArgumentException(
-                    $"{BenchmarkSceneArgument}にGalaxyまたはScaleを指定してください。");
+                    OmniL10n.Tr("Specify Galaxy, Scale, or Saturn for {0}.", BenchmarkSceneArgument));
             }
 
             string outputDirectory=ReadCommandLineValue(BuildOutputArgument);
@@ -44,22 +46,23 @@ namespace Omni.Editor.Performance{
         }
 
         /// <summary>
-        /// GalaxyまたはScaleを唯一のBuild SceneとしてPlayerを生成します。
+        /// Galaxy、ScaleまたはSaturnを唯一のBuild SceneとしてPlayerを生成します。
         /// </summary>
-        /// <param name="sceneName">GalaxyまたはScale。大小文字は区別しません。</param>
+        /// <param name="sceneName">Galaxy、ScaleまたはSaturn。大小文字は区別しません。</param>
         /// <param name="outputDirectory">出力ディレクトリ。nullならTemp/OmniPerformance/Players。</param>
         /// <returns>生成した実行ファイルの絶対パス。</returns>
         public static string BuildForScene(string sceneName,string outputDirectory){
             string scenePath;
             if(!TryResolveScenePath(sceneName,out scenePath)){
                 throw new ArgumentException(
-                    $"未知の性能計測シーンです:{sceneName}。GalaxyまたはScaleを指定してください。",
+                    OmniL10n.Tr(
+                        "Unknown benchmark scene: {0}. Specify Galaxy, Scale, or Saturn.", sceneName),
                     nameof(sceneName));
             }
 
             EnsureIl2CppIsConfigured();
             if(AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath)==null){
-                throw new FileNotFoundException("性能計測シーンが見つかりません。",scenePath);
+                throw new FileNotFoundException(OmniL10n.Tr("The benchmark scene was not found."),scenePath);
             }
 
             string fullOutputDirectory=ResolveOutputDirectory(outputDirectory,sceneName);
@@ -77,8 +80,9 @@ namespace Omni.Editor.Performance{
             BuildReport report=BuildPipeline.BuildPlayer(options);
             if(report.summary.result!=BuildResult.Succeeded){
                 throw new InvalidOperationException(
-                    $"性能計測Playerのビルドに失敗しました:{report.summary.result},"+
-                    $"errors={report.summary.totalErrors},output={executablePath}");
+                    OmniL10n.Tr(
+                        "Failed to build the benchmark Player: {0}, errors={1}, output={2}",
+                        report.summary.result, report.summary.totalErrors, executablePath));
             }
 
             Debug.Log($"[Omni] Benchmark Player built:{executablePath}");
@@ -96,6 +100,10 @@ namespace Omni.Editor.Performance{
 
             if(string.Equals(sceneName,"Scale",StringComparison.OrdinalIgnoreCase)){
                 scenePath=ScaleScenePath;
+                return true;
+            }
+            if(string.Equals(sceneName,"Saturn",StringComparison.OrdinalIgnoreCase)){
+                scenePath=SaturnScenePath;
                 return true;
             }
 
@@ -122,15 +130,18 @@ namespace Omni.Editor.Performance{
             }
             if(!Directory.Exists(il2CppVariationPath)){
                 throw new InvalidOperationException(
-                    "Windows IL2CPPモジュールがこのUnity Editorに導入されていません。"+
-                    "Unity HubまたはUnity CLIからwindows-il2cppを導入してから、同じコマンドを再実行してください。");
+                    OmniL10n.Tr(
+                        "The Windows IL2CPP module is not installed on this Unity Editor. Install " +
+                        "windows-il2cpp from Unity Hub or the Unity CLI, then re-run the same command."));
             }
 
             ScriptingImplementation backend=PlayerSettings.GetScriptingBackend(BuildTargetGroup.Standalone);
             if(backend!=ScriptingImplementation.IL2CPP){
                 throw new InvalidOperationException(
-                    "性能計測PlayerはIL2CPPを必要とします。Player SettingsのStandalone Scripting Backendを"+
-                    "IL2CPPへ変更してから、同じコマンドを再実行してください。既存設定は変更していません。");
+                    OmniL10n.Tr(
+                        "The benchmark Player requires IL2CPP. Change Player Settings' Standalone " +
+                        "Scripting Backend to IL2CPP, then re-run the same command. No existing " +
+                        "settings were changed."));
             }
         }
 

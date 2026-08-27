@@ -3,6 +3,7 @@ using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
+using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
@@ -18,10 +19,10 @@ namespace Omni.Editor.SceneViewRadial
     public static class LogicalWarpCameraSelection
     {
         /// <summary>ドロップダウンで「Scene View カメラ自身・ワープなし」を表す表示名です。</summary>
-        public const string SceneViewUnityChoiceLabel = "シーンビュー(標準)";
+        public static string SceneViewUnityChoiceLabel => OmniL10n.Tr("Scene View (Standard)");
 
         /// <summary>ドロップダウンで「Scene View カメラ自身・対数ワープあり」を表す表示名です。</summary>
-        public const string SceneViewRadialChoiceLabel = "シーンビュー(対数)";
+        public static string SceneViewRadialChoiceLabel => OmniL10n.Tr("Scene View (Radial)");
 
         private static readonly List<Camera> s_Candidates = new();
 
