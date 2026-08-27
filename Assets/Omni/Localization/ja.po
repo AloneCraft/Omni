@@ -2873,3 +2873,252 @@ msgstr "⚠ Nearが2の冪ではありません"
 
 msgid "Materials are not auto-generated. Use Omni Manager's Materials/Shaders tabs."
 msgstr "マテリアルは自動生成されません。Omni Manager の Materials/Shaders タブで生成してください。"
+
+msgid "Target Camera"
+msgstr "対象カメラ"
+
+msgid "Assign a RadialCamera. Its logical Near Clip is what this tool verifies."
+msgstr "RadialCameraを割り当ててください。このツールはその論理Near Clipを検証します。"
+
+msgid "The RadialCamera has no sibling Camera."
+msgstr "RadialCameraに同居するCameraがありません。"
+
+msgid "Logical Near Presets"
+msgstr "論理Nearプリセット"
+
+msgid "Projection"
+msgstr "投影方式"
+
+msgid "Orthographic"
+msgstr "Orthographic"
+
+msgid "Target Camera ID"
+msgstr "対象カメラID"
+
+msgid "Camera Near Clip (render space)"
+msgstr "Camera Near Clip（描画空間）"
+
+msgid "Render-space Near In Use"
+msgstr "実際に使用中の描画空間Near"
+
+msgid "Clip Method"
+msgstr "クリップ方式"
+
+msgid "Region At Near"
+msgstr "Near付近の領域"
+
+msgid "Clip Enabled"
+msgstr "クリップ有効"
+
+msgid "No (warp disabled or driver disabled)"
+msgstr "いいえ（ワープ無効またはdriver無効）"
+
+msgid "Removal Path"
+msgstr "除去経路"
+
+msgid "fully-in-front Renderers: CPU culling / crossing meshes: hardware near plane"
+msgstr "完全前方のRenderer: CPUカリング / 横切るメッシュ: hardware near plane"
+
+msgid "Center Under-clip"
+msgstr "中心のunder-clip"
+
+msgid "Last rendered frame: logical Near {0} m, render near {1:G6}, {2}."
+msgstr "直近の描画フレーム: 論理Near {0} m、render near {1:G6}、{2}。"
+
+msgid "plane matches logical boundary"
+msgstr "平面は論理境界と一致"
+
+msgid "conservative"
+msgstr "保守的"
+
+msgid "Verification Objects"
+msgstr "検証用オブジェクト"
+
+msgid "Probes are placed at the render-space image of each logical view depth, so what you see follows the specification. Green (N+eps) must be visible everywhere including the four corners; orange (N-eps) and red (0.5N) must not."
+msgstr "プローブは各論理view depthの描画空間像に配置されるため、見え方は仕様どおりになります。緑(N+eps)は四隅を含む全域で見える必要があり、オレンジ(N-eps)と赤(0.5N)は見えてはいけません。"
+
+msgid "Build / Rebuild"
+msgstr "生成 / 再生成"
+
+msgid "Remove"
+msgstr "削除"
+
+msgid "Run Render Verification Tests"
+msgstr "描画検証テストを実行"
+
+msgid "[Omni] Run the LogicalNearClip* fixtures in Omni.Manager.Tests. They assert the boundary with pixel coverage, so they need a GPU (do not pass -nographics)."
+msgstr "[Omni] Omni.Manager.TestsのLogicalNearClip*系フィクスチャを実行してください。ピクセル被覆で境界を判定するためGPUが必要です（-nographicsは付けないでください）。"
+
+msgid "Orthographic uses identity warp, so probe positions equal logical positions and the near plane matches the logical boundary by construction."
+msgstr "Orthographicは恒等ワープのため、プローブ位置は論理位置と一致し、near平面は構造上論理境界と一致します。"
+
+msgid "- (cannot be resolved with this configuration)"
+msgstr "-（この構成では解決できません）"
+
+msgid "Orthographic projection near (matches logical near, identity warp)"
+msgstr "Orthographic投影near（論理Nearと一致、恒等ワープ）"
+
+msgid "Hardware near plane (matches logical near inside the identity range)"
+msgstr "Hardware near plane（恒等域内で論理Nearと一致）"
+
+msgid "Hardware near plane at safe render near (conservative, never over-clips)"
+msgstr "safe render nearでのHardware near plane（保守的、過剰クリップなし）"
+
+msgid "identity (no radial warp in orthographic)"
+msgstr "恒等（Orthographicでは放射ワープなし）"
+
+msgid "logarithmic (SmoothLinearLog has no identity range)"
+msgstr "対数（SmoothLinearLogには恒等域がありません）"
+
+msgid "linear (identity)"
+msgstr "線形（恒等）"
+
+msgid "logarithmic"
+msgstr "対数"
+
+msgid "Mode"
+msgstr "Mode"
+
+msgid "Octave Step (S)"
+msgstr "Octave Step (S)"
+
+msgid "Linear Radius (R)"
+msgstr "Linear Radius (R)"
+
+msgid "Auto Radial Scale"
+msgstr "Auto Radial Scale"
+
+msgid "Clipping Planes"
+msgstr "Clipping Planes"
+
+msgid "Near"
+msgstr "Near"
+
+msgid "Far"
+msgstr "Far"
+
+msgid "Minimum Fixed-Point Unit"
+msgstr "固定小数点の最小単位"
+
+msgid "Camera Near Clip"
+msgstr "Camera Near Clip"
+
+msgid "Camera Far Clip"
+msgstr "Camera Far Clip"
+
+msgid "Logical Near Clip Plane"
+msgstr "論理Near Clip平面"
+
+msgid "Safe Render Near (internal)"
+msgstr "Safe Render Near（内部値）"
+
+msgid "- (outside float render range)"
+msgstr "-（float描画範囲外）"
+
+msgid "Clip Regime"
+msgstr "クリップ方式"
+
+msgid "Hardware plane matches Logical"
+msgstr "Hardware平面が論理値と一致"
+
+msgid "Conservative"
+msgstr "保守的"
+
+msgid "Frustum Corner cos"
+msgstr "Frustum Corner cos"
+
+msgid "SmoothLinearLog compresses even the closest range, so the logical Near plane cannot be represented by one matching hardware near plane. Rendering never over-clips, but the screen center keeps a little geometry closer than Near (see Center Under-clip). Switch to ThresholdLinearLog for a hardware plane that matches the logical Near plane."
+msgstr "SmoothLinearLogは最も近い範囲まで圧縮するため、論理Near平面を1枚の一致するhardware near planeで表現できません。描画が過剰クリップすることはありませんが、画面中央にはNearより少し近いジオメトリが残ります（Center Under-clip参照）。論理Near平面と一致するhardware平面にするにはThresholdLinearLogへ切り替えてください。"
+
+msgid "Linear Radius is too small for the near region: the logical Near plane reaches into the logarithmic range at the frustum corners. Rendering never over-clips, but the plane is approximated. Increase Linear Radius to at least {0} (render units) for a hardware plane that matches logical Near."
+msgstr "Linear Radiusがnear領域に対して小さすぎます: 論理Near平面がfrustumの隅で対数域まで達しています。描画が過剰クリップすることはありませんが、平面は近似になります。論理Nearと一致するhardware平面にするには、Linear Radiusを少なくとも{0}（描画単位）まで増やしてください。"
+
+msgid "Use Culling"
+msgstr "カリングの使用"
+
+msgid "When OFF, all Omni-originated culling and hiding fail open so missing objects can be diagnosed. The bounded-render proxy stays active because it is a drawing safety mechanism. This is a session-only diagnostic state, not the normal appearance."
+msgstr "OFFにすると、Omni由来のカリングと非表示はすべてfail-openとなり、欠落オブジェクトを診断できます。有限描画プロキシは描画安全機構のため有効のままです。これは通常表示ではなく、セッション限定の診断状態です。"
+
+msgid "Culling is disabled — Omni-originated culling and hiding are fail-open. Use this only to diagnose missing objects; it is not the normal appearance."
+msgstr "カリングは無効です — Omni由来のカリングと非表示はfail-openです。欠落オブジェクトの診断にだけ使用してください。通常表示ではありません。"
+
+msgid "Trackball Orbit: {0} / target={1}\n  start ({2:G4}, {3:G4}, {4:G4})\n  current ({5:G4}, {6:G4}, {7:G4})\n  axis ({8:G4}, {9:G4}, {10:G4}) / angle {11:G4}°\n  Logical Pivot {12}\n  Target {13}\n  GUI center ({14:G4}, {15:G4}) target ({16:G4}, {17:G4}) current ({18:G4}, {19:G4}) error {20:G4}px\n  Pivot Distance {21}"
+msgstr "Trackball Orbit: {0} / target={1}\n  start ({2:G4}, {3:G4}, {4:G4})\n  current ({5:G4}, {6:G4}, {7:G4})\n  axis ({8:G4}, {9:G4}, {10:G4}) / angle {11:G4}°\n  Logical Pivot {12}\n  Target {13}\n  GUI center ({14:G4}, {15:G4}) target ({16:G4}, {17:G4}) current ({18:G4}, {19:G4}) error {20:G4}px\n  Pivot Distance {21}"
+
+msgid "\n  ・{0}: OK"
+msgstr "\n  ・{0}: OK"
+
+msgid "Real distance: {0} (cannot map to render depth)"
+msgstr "実距離: {0}（描画深度へ写像不可）"
+
+msgid "Real distance: {0} (render depth {1:G6})"
+msgstr "実距離: {0}（描画深度 {1:G6}）"
+
+msgid "Logical Near Clip: no Scene View"
+msgstr "Logical Near Clip: Scene View なし"
+
+msgid "Logical Near Clip: not applied (camera id {0})"
+msgstr "Logical Near Clip: 適用されていません（camera id {0}）"
+
+msgid "orthographic"
+msgstr "orthographic"
+
+msgid "perspective"
+msgstr "perspective"
+
+msgid "hardware plane matches Logical"
+msgstr "hardware平面が論理値と一致"
+
+msgid "conservative (never over-clips)"
+msgstr "保守的（過剰クリップなし）"
+
+msgid "Logical Near Clip: {0} ({1}, {2})\n  camera id {3}  render near {4} (Camera Near {5})  corner cos {6:G4}"
+msgstr "Logical Near Clip: {0} ({1}, {2})\n  camera id {3}  render near {4}（Camera Near {5}）  corner cos {6:G4}"
+
+msgid "\n  center under-clip {0:G4}% (geometry slightly nearer than Near stays visible at the screen center)"
+msgstr "\n  中心のunder-clip {0:G4}%（Nearよりわずかに手前のジオメトリが画面中心で見えたままになります）"
+
+msgid "\n  removal path: fully-in-front Renderers -> CPU culling / crossing meshes -> hardware near plane (partial)"
+msgstr "\n  除去経路: 完全前方のRenderer -> CPUカリング / 横切るメッシュ -> hardware near plane（部分）"
+
+msgid "Culling range: render near {0} / far {1}\n  → real distance {2} to {3}"
+msgstr "Culling range: render near {0} / far {1}\n  → 実距離 {2} 〜 {3}"
+
+msgid "⚠ Could not move the position (enter a finite Logical decimal or scientific value)."
+msgstr "⚠ 位置を移動できませんでした（有限のLogical十進数または科学表記を入力してください）。"
+
+msgid "Nav: unavailable ｜ flight speed {0}"
+msgstr "Nav: 利用不可 ｜ 飛行速度 {0}"
+
+msgid "Do not put LogicalTransform on a camera controlled by Cinemachine."
+msgstr "Cinemachineが制御するカメラにLogicalTransformを付けないでください。"
+
+msgid "Generated"
+msgstr "Generated"
+
+msgid "Base speed (step 0) is set so the distance to the selected target's surface (or to the pivot) is covered in about this many seconds."
+msgstr "基準速度（step 0）は、選択対象の表面（またはpivot）までの距離をおおよそこの秒数で走るように設定されます。"
+
+msgid "Used only when the automatic base speed cannot be determined (e.g. inside the target). Rarely relevant in normal use."
+msgstr "自動基準速度が決定できない場合（対象の内部にいるなど）にのみ使われます。通常使用ではほとんど関係しません。"
+
+msgid "The positive Logical lower bound for the remaining surface distance during wheel approach."
+msgstr "ホイール接近中の残り表面距離に対する、正のLogical下限です。"
+
+msgid "[Omni] TryMoveLogicalCamera failed. target={0}"
+msgstr "[Omni] TryMoveLogicalCameraが失敗しました。target={0}"
+
+msgid "[Omni] TryMoveLogicalCamera failed while changing rotation. euler={0}"
+msgstr "[Omni] 回転変更中にTryMoveLogicalCameraが失敗しました。euler={0}"
+
+msgid "[Omni] TryMoveLogicalCamera: requested={0}  reread={1}  useVirtualViewport={2}  cameraDistance={3:G6}  sceneView.pivot after={4}"
+msgstr "[Omni] TryMoveLogicalCamera: requested={0}  reread={1}  useVirtualViewport={2}  cameraDistance={3:G6}  sceneView.pivot after={4}"
+
+msgid "REJECTED (exceeds bound, not applied)"
+msgstr "拒否（上限超過のため未適用）"
+
+msgid "applied"
+msgstr "適用済み"
+
+msgid "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}  bound={12}  {13}\n  currentPivot={2}  lastUnityPivot={3}\n  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n  LogicalPivot distance from origin: before={7}m → after={8}m\n  physicalCameraOffset={9}  |offset|={10:G6}\n  TryResolveNativeGizmoPivot={11}"
+msgstr "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}  bound={12}  {13}\n  currentPivot={2}  lastUnityPivot={3}\n  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n  原点からのLogicalPivot距離: before={7}m → after={8}m\n  physicalCameraOffset={9}  |offset|={10:G6}\n  TryResolveNativeGizmoPivot={11}"
