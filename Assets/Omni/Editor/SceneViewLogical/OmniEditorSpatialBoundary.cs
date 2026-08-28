@@ -81,33 +81,44 @@ namespace Omni.Editor.SceneViewLogical
         /// なので見た目には影響しません。
         /// </remarks>
         private const float BoundaryFaceOverlapMargin = 5.0f;
+        private static readonly int ProjectionParamsId = Shader.PropertyToID("_ProjectionParams");
         /// <summary>
-        /// Scene ViewのImmediate-mode描画で<see cref="GL.GetGPUProjectionMatrix"/>へ渡す
-        /// renderIntoTextureです。境界キューブの面・辺・格子グリッドで共通の正本です。
+        /// 境界キューブの面がImmediate-mode描画で<see cref="GL.GetGPUProjectionMatrix"/>へ渡す
+        /// renderIntoTextureを、<c>_ProjectionParams.x</c>（Unity/URP自身が現在の描画対象に対して
+        /// 設定する、常に正しいY反転フラグ）から直接判定します。
         /// </summary>
         /// <remarks>
-        /// 常に<c>false</c>です。辺・格子・原点3軸・数値ラベルは、素の<c>camera.projectionMatrix</c>で
-        /// 得たNDC-Yを<c>TryProjectCameraSpacePointIgnoringClipPlanes</c>相当でGUI座標へ1回反転し、
-        /// <c>TryCreateGpuClipVertex</c>で元へ1回戻す（実効0回に相殺される）経路を通り、
-        /// <c>EditorGridDepth.shader</c>の頂点段はUnityのVP行列を再適用しません。面はこの規約へ
-        /// 揃える必要があります。<c>true</c>を渡すと投影行列のY行だけが反転し、面だけがビューポート
-        /// 水平中心線に対して鏡映されます（面が辺に対して上下にズレて見える不具合になります）。
+        /// <para>
+        /// <c>_ProjectionParams.x</c>は、標準レンダラー（<see cref="RadialVertexHooks"/>相当の
+        /// シェーダーフックが<c>positionNDC</c>で使うのと同じ値）がスクリーン座標の向きを合わせる
+        /// ために使う、Unity自身が管理する規約です。実測（DX12のScene View、
+        /// <c>RenderTexture.active</c>が実際に非nullの"SceneView RT"だった瞬間）で
+        /// <c>_ProjectionParams=(-1.00, ...)</c>＝反転が必要、という値が確認できました。
+        /// </para>
         /// <para>
         /// 却下済みの仮説（同じ不具合の再調査で繰り返さないこと）:
         /// </para>
         /// <list type="number">
-        /// <item>「Scene Viewは常にRT裏付けのGUIViewへ合成されるので
-        /// <see cref="SystemInfo.graphicsUVStartsAtTop"/>単独でよい」— 過去にこの前提で
-        /// <c>SystemInfo.graphicsUVStartsAtTop</c>単独を渡していましたが、当時は辺が
-        /// <c>Handles</c>の2D GUI描画でした。辺が<see cref="OmniGridDepthRenderer"/>経由の
-        /// GPUクリップ空間描画へ移った現在は成立しません。</item>
-        /// <item>「<see cref="RenderTexture.active"/>の実値で判定すればよい」—
-        /// <c>DrawBoundaryCubeFaces</c>は<c>Handles.BeginGUI()</c>より前（Scene ViewがオフスクリーンRTを
-        /// 使わないWindows/D3D環境）で呼ばれるため<c>RenderTexture.active != null</c>が真であり続け、
-        /// <c>SystemInfo.graphicsUVStartsAtTop</c>単独固定と実質同値になり無効でした。</item>
+        /// <item>「<c>SystemInfo.graphicsUVStartsAtTop</c>単独でよい」— 辺が
+        /// <c>Handles</c>の2D GUI描画だった時代の前提で、辺が<see cref="OmniGridDepthRenderer"/>
+        /// 経由のGPUクリップ空間描画へ移った現在は成立しません。</item>
+        /// <item>「常に<c>false</c>固定でよい」— <c>Camera.WorldToScreenPoint</c>を地上真値とした
+        /// 回帰テストがこれを支持していましたが、<c>WorldToScreenPoint</c>はCPU側の論理スクリーン
+        /// 座標（常にY-up・下原点）を返すだけで、実際のレンダーターゲットのGPU側フリップ規約を
+        /// 一切考慮しません。標準レンダラーが正しく表示されている（＝画面上で正しい向き）という
+        /// 事実そのものが「<c>_ProjectionParams.x</c>を無視してよい」ことの証明にはならず、
+        /// 実測すると面だけが辺・標準レンダラーに対して上下反転していました
+        /// （画面上で固定物体との比較で確認済み）。</item>
+        /// <item>「<see cref="RenderTexture.active"/>の実値で判定すればよい
+        /// （<c>graphicsUVStartsAtTop &amp;&amp; RenderTexture.active != null</c>）」—
+        /// これ自体は実測上たまたま正しい値（true）を返しますが、<c>_ProjectionParams.x</c>という
+        /// Unity自身の直接の答えがある以上、周辺状況からの推測を経由する理由がありません。</item>
         /// </list>
         /// </remarks>
-        internal const bool ImmediateModeRenderIntoTexture = false;
+        internal static bool ShouldFlipImmediateModeProjection()
+        {
+            return Shader.GetGlobalVector(ProjectionParamsId).x < 0.0f;
+        }
         private static readonly int[,] BoundaryFaces =
         {
             { 0, 2, 6, 4, 0 }, // X- (YZ平面、X軸色)
@@ -156,6 +167,10 @@ namespace Omni.Editor.SceneViewLogical
         private static Camera s_GpuGridCamera;
         private static Rect s_GpuGridRect;
         private static Matrix4x4 s_GpuGridProjection;
+        // 面(_ClipVP/_DepthVP)と同じY反転規約をTryCreateGpuClipVertexへ渡すためのフレーム内
+        // キャッシュです。Shader.GetGlobalVectorを頂点ごとに呼ばないよう、DrawBoundaryGridの
+        // 先頭で1回だけ評価します（ShouldFlipImmediateModeProjectionのdoc参照）。
+        private static bool s_GpuGridFlipY;
         private static readonly List<Rect> LabelRects = new();
         private static GUIContent LockContent =>
             EditorGUIUtility.IconContent(
@@ -607,8 +622,14 @@ namespace Omni.Editor.SceneViewLogical
                 GpuGridQuads.Clear();
                 s_GpuGridCamera = sceneView.camera;
                 s_GpuGridRect = guiRect;
+                // TryCreateGpuClipVertexはこの行列をz/wにしか使わないため(x/yはGUI座標の
+                // 往復で決まる)、第2引数のY反転設定はここでは無関係でfalse固定で構いません。
                 s_GpuGridProjection = GL.GetGPUProjectionMatrix(
-                    sceneView.camera.projectionMatrix, ImmediateModeRenderIntoTexture);
+                    sceneView.camera.projectionMatrix, false);
+                // TryCreateGpuClipVertexのx/yはGUI座標の往復で常に無反転になる式のため、
+                // 面(_ClipVP/_DepthVP)と同じ反転規約に揃えるにはここで明示的に掛け合わせる
+                // 必要があります（ShouldFlipImmediateModeProjectionのdoc参照）。
+                s_GpuGridFlipY = ShouldFlipImmediateModeProjection();
                 s_UseGpuGrid = OmniGridDepthRenderer.IsAvailable(sceneView);
                 if (s_UseGpuGrid)
                 {
@@ -1856,14 +1877,18 @@ namespace Omni.Editor.SceneViewLogical
             material.SetFloat(BoundaryWarpLinearRId, (float)curve.LinearRadius);
             material.SetFloat(BoundaryWarpLog2ViewScaleId, (float)curve.Log2ViewScale);
 
+            // 面(_DepthVP/_ClipVP)はGPU immediate描画のため、Y反転の要否をURP自身の
+            // _ProjectionParams.xから直接判定します（ShouldFlipImmediateModeProjectionのdoc参照）。
+            bool flipY = ShouldFlipImmediateModeProjection();
+
             // 深度はシーンが既に書き込んだものと同じ符号化でなければ比較が成立しないので、
             // far平面を広げる「前」の行列をシェーダーへ渡します。GL.GetGPUProjectionMatrixを
             // 通すのは、reversed-Z等のプラットフォーム規約をTransformWorldToHClipと揃えるためです。
             // ここは深度のz/wにしか使わずY反転の影響を受けないため実害はありませんが、
-            // _ClipVP側と条件（ImmediateModeRenderIntoTexture参照）を揃えておきます。
+            // _ClipVP側と条件を揃えておきます。
             material.SetMatrix(
                 BoundaryDepthVPId,
-                BuildBoundaryViewProjection(camera.projectionMatrix, worldToCamera));
+                BuildBoundaryViewProjection(camera.projectionMatrix, worldToCamera, flipY));
 
             // 立方体の隅はカメラから最大 √3×10000m ≈ 17.3km 離れるため、標準Scene Viewの
             // far clip（10000m）のままでは角から順に頂点段のクリップで欠け、立方体の外へ出ると
@@ -1880,7 +1905,7 @@ namespace Omni.Editor.SceneViewLogical
                 BoundaryClipVPId,
                 BuildBoundaryViewProjection(
                     CreateBoundaryFaceProjection(camera, truePosition, radial, in curve),
-                    worldToCamera));
+                    worldToCamera, flipY));
 
             for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
             {
@@ -1947,12 +1972,14 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// 境界キューブの面をGPUへ渡すview-projectionを、<see cref="ImmediateModeRenderIntoTexture"/>の
-        /// 単一の正本を使って組みます（<c>_DepthVP</c>・<c>_ClipVP</c>共通）。
+        /// 境界キューブの面をGPUへ渡すview-projectionを組みます（<c>_DepthVP</c>・<c>_ClipVP</c>共通）。
+        /// <paramref name="flipY"/>は呼び出し側が<see cref="ShouldFlipImmediateModeProjection"/>で
+        /// 判定した値を渡します（純関数として保つため、ここではshader globalを読みません）。
         /// </summary>
-        internal static Matrix4x4 BuildBoundaryViewProjection(Matrix4x4 projection, Matrix4x4 worldToCamera)
+        internal static Matrix4x4 BuildBoundaryViewProjection(
+            Matrix4x4 projection, Matrix4x4 worldToCamera, bool flipY)
         {
-            return GL.GetGPUProjectionMatrix(projection, ImmediateModeRenderIntoTexture) * worldToCamera;
+            return GL.GetGPUProjectionMatrix(projection, flipY) * worldToCamera;
         }
 
         /// <summary>
@@ -3331,6 +3358,15 @@ namespace Omni.Editor.SceneViewLogical
 
             float x = (gui.x / s_GpuGridRect.width) * 2.0f - 1.0f;
             float y = 1.0f - (gui.y / s_GpuGridRect.height) * 2.0f;
+            // GUI座標との往復は常に無反転のNDC-Yを作るため(TryProjectCameraSpacePoint
+            // IgnoringClipPlanesとの相殺)、面(_ClipVP/_DepthVP)と同じ規約へ揃えるには
+            // ここで明示的に反転する必要があります。s_GpuGridFlipYはDrawBoundaryGridの
+            // 先頭でShouldFlipImmediateModeProjectionから1回だけ評価済みです。
+            if (s_GpuGridFlipY)
+            {
+                y = -y;
+            }
+
             float viewDepth = depth;
             if (viewDepth >= float.MaxValue || viewDepth <= 0.0001f)
             {

@@ -131,23 +131,27 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 面(GPU immediate描画)と辺(GUI座標経由でGPUクリップ空間へ戻す描画)が、
-        /// <b>それぞれ独立に</b>Unityの画面投影と一致することを検証します。
+        /// <c>BuildBoundaryViewProjection(..., flipY: false)</c>が、辺の投影
+        /// （GUI座標経由でGPUクリップ空間へ戻す描画）および<see cref="Camera.WorldToScreenPoint"/>
+        /// の論理スクリーン座標と一致すること、また<c>flipY: true</c>がY軸だけを正しく
+        /// 反転させることを検証します。
         /// </summary>
         /// <remarks>
         /// <para>
-        /// 面と辺を互いに突き合わせるだけでは不十分です。両方が揃って上下反転していても
-        /// 「面==辺」は成立してしまい、画面全体の基準枠（境界キューブとグリッド）が
-        /// まとめて鏡映されている状態を見逃します。両者は
-        /// <see cref="OmniEditorSpatialBoundary.ImmediateModeRenderIntoTexture"/>という
-        /// 共有定数で向きが決まるため、この定数を取り違えるとまさにその状態になります。
+        /// <b>これは「実際のScene View描画がflipYどちらを使うべきか」を証明するテストでは
+        /// ありません。</b>その判断は<see cref="OmniEditorSpatialBoundary.
+        /// ShouldFlipImmediateModeProjection"/>が実行時に<c>_ProjectionParams.x</c>
+        /// （Unity/URP自身が現在のレンダーターゲットに対して設定する値）から行います。
+        /// <c>Camera.WorldToScreenPoint</c>はCPU側の論理スクリーン座標（常にY-up・下原点）を
+        /// 返すだけで、実際のレンダーターゲットのGPU側フリップ規約を考慮しないため、
+        /// 地上真値にはなり得ません（この誤解が実機での不具合再発の一因でした。
+        /// <c>ShouldFlipImmediateModeProjection</c>のdoc参照）。
         /// </para>
         /// <para>
-        /// そこで<see cref="Camera.WorldToScreenPoint"/>（Unity自身が「このワールド点は
-        /// 画面のどこか」を答えるAPI）を第三の基準＝地上真値として持ち込み、面・辺を
-        /// それぞれ独立に突き合わせます。<c>WorldToScreenPoint</c>は画面下が原点、
-        /// <c>pixelHeight</c>が上なので、NDC-Yとの関係は
-        /// <c>ndcY = (screenY / pixelHeight) * 2 - 1</c>です。
+        /// ここで固定しているのは、<c>BuildBoundaryViewProjection</c>という<b>純関数の意味論</b>
+        /// だけです: <c>flipY=false</c>は辺の経路・論理スクリーン座標と一致し、<c>flipY=true</c>は
+        /// Y成分だけを符号反転させる。この意味論が崩れると、<c>ShouldFlipImmediateModeProjection</c>
+        /// が正しい値を返しても最終的な見た目は直りません。
         /// </para>
         /// </remarks>
         [Test]
@@ -169,8 +173,10 @@ namespace Omni.Editor.Manager.Tests
                 Rect guiRect = new Rect(0.0f, 0.0f, camera.pixelWidth, camera.pixelHeight);
                 Matrix4x4 worldToCamera = camera.worldToCameraMatrix;
                 Matrix4x4 projection = camera.projectionMatrix;
-                Matrix4x4 faceViewProjection = OmniEditorSpatialBoundary.BuildBoundaryViewProjection(
-                    projection, worldToCamera);
+                Matrix4x4 unflippedFaceViewProjection = OmniEditorSpatialBoundary.BuildBoundaryViewProjection(
+                    projection, worldToCamera, false);
+                Matrix4x4 flippedFaceViewProjection = OmniEditorSpatialBoundary.BuildBoundaryViewProjection(
+                    projection, worldToCamera, true);
 
                 // カメラのローカル前方(+Z)へ、画面の上寄り/中央/下寄り/左右にずれた点を並べる。
                 // 中央付近だけだと符号違いの差が0へ潰れて検出できないため、上下端寄りの点を含める。
@@ -186,8 +192,10 @@ namespace Omni.Editor.Manager.Tests
                 foreach (Vector3 worldPoint in worldPoints)
                 {
                     Vector4 homogeneousWorld = new Vector4(worldPoint.x, worldPoint.y, worldPoint.z, 1.0f);
-                    Vector4 faceClip = faceViewProjection * homogeneousWorld;
-                    float faceNdcY = faceClip.y / faceClip.w;
+                    Vector4 unflippedFaceClip = unflippedFaceViewProjection * homogeneousWorld;
+                    float unflippedFaceNdcY = unflippedFaceClip.y / unflippedFaceClip.w;
+                    Vector4 flippedFaceClip = flippedFaceViewProjection * homogeneousWorld;
+                    float flippedFaceNdcY = flippedFaceClip.y / flippedFaceClip.w;
 
                     bool projected = OmniEditorSpatialBoundary.TryProjectPointIgnoringClipPlanes(
                         worldToCamera, projection, guiRect, worldPoint, out Vector2 gui);
@@ -196,15 +204,24 @@ namespace Omni.Editor.Manager.Tests
                     // TryCreateGpuClipVertexと同じ式でGUI座標をNDC-Yへ戻す(辺の実効反転回数=0)。
                     float edgeNdcY = 1.0f - (gui.y / guiRect.height) * 2.0f;
 
-                    // 地上真値: Unity自身のWorldToScreenPointは画面下が原点・pixelHeightが上。
+                    // Camera.WorldToScreenPointはCPU側の論理スクリーン座標(常にY-up・下原点)で、
+                    // レンダーターゲットのGPU側フリップ規約を考慮しない。flipY=falseの意味論の
+                    // 基準としてのみ使う(「実際に使うべき値」の地上真値ではない、doc参照)。
                     Vector3 screenPoint = camera.WorldToScreenPoint(worldPoint);
-                    float groundTruthNdcY = (screenPoint.y / guiRect.height) * 2.0f - 1.0f;
+                    float logicalNdcY = (screenPoint.y / guiRect.height) * 2.0f - 1.0f;
 
-                    Assert.That(faceNdcY, Is.EqualTo(groundTruthNdcY).Within(0.0001f),
-                        $"face vs WorldToScreenPoint world={worldPoint}");
-                    Assert.That(edgeNdcY, Is.EqualTo(groundTruthNdcY).Within(0.0001f),
+                    Assert.That(unflippedFaceNdcY, Is.EqualTo(logicalNdcY).Within(0.0001f),
+                        $"flipY=false face vs WorldToScreenPoint world={worldPoint}");
+                    Assert.That(edgeNdcY, Is.EqualTo(logicalNdcY).Within(0.0001f),
                         $"edge vs WorldToScreenPoint world={worldPoint}");
-                    Assert.That(faceNdcY, Is.EqualTo(edgeNdcY).Within(0.0001f), $"face vs edge world={worldPoint}");
+                    Assert.That(unflippedFaceNdcY, Is.EqualTo(edgeNdcY).Within(0.0001f),
+                        $"flipY=false face vs edge world={worldPoint}");
+
+                    // flipY=trueはY成分だけを符号反転させる(x/wはflipYの影響を受けない)。
+                    Assert.That(flippedFaceNdcY, Is.EqualTo(-unflippedFaceNdcY).Within(0.0001f),
+                        $"flipY=true must negate Y world={worldPoint}");
+                    Assert.That(flippedFaceClip.x, Is.EqualTo(unflippedFaceClip.x).Within(0.0001f),
+                        $"flipY must not affect X world={worldPoint}");
                 }
             }
             finally
