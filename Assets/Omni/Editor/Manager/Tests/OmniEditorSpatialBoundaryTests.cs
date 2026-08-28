@@ -111,12 +111,25 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 面(GPU immediate描画)と辺(GUI座標経由でGPUクリップ空間へ戻す描画)が、同じワールド点を
-        /// 同じNDC-Yへ落とすことを検証します。面の投影行列(<see cref="OmniEditorSpatialBoundary.
-        /// BuildBoundaryViewProjection"/>)と辺の投影(<see cref="OmniEditorSpatialBoundary.
-        /// TryProjectPointIgnoringClipPlanes"/>をGUI座標からNDC-Yへ戻す式)が食い違うと、面だけが
-        /// ビューポート水平中心線に対して上下反転して見える不具合を、値の不一致として検出します。
+        /// 面(GPU immediate描画)と辺(GUI座標経由でGPUクリップ空間へ戻す描画)が、
+        /// <b>それぞれ独立に</b>Unityの画面投影と一致することを検証します。
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 面と辺を互いに突き合わせるだけでは不十分です。両方が揃って上下反転していても
+        /// 「面==辺」は成立してしまい、画面全体の基準枠（境界キューブとグリッド）が
+        /// まとめて鏡映されている状態を見逃します。両者は
+        /// <see cref="OmniEditorSpatialBoundary.ImmediateModeRenderIntoTexture"/>という
+        /// 共有定数で向きが決まるため、この定数を取り違えるとまさにその状態になります。
+        /// </para>
+        /// <para>
+        /// そこで<see cref="Camera.WorldToScreenPoint"/>（Unity自身が「このワールド点は
+        /// 画面のどこか」を答えるAPI）を第三の基準＝地上真値として持ち込み、面・辺を
+        /// それぞれ独立に突き合わせます。<c>WorldToScreenPoint</c>は画面下が原点、
+        /// <c>pixelHeight</c>が上なので、NDC-Yとの関係は
+        /// <c>ndcY = (screenY / pixelHeight) * 2 - 1</c>です。
+        /// </para>
+        /// </remarks>
         [Test]
         public void BuildBoundaryViewProjection_MatchesTheEdgeScreenConvention()
         {
@@ -163,7 +176,15 @@ namespace Omni.Editor.Manager.Tests
                     // TryCreateGpuClipVertexと同じ式でGUI座標をNDC-Yへ戻す(辺の実効反転回数=0)。
                     float edgeNdcY = 1.0f - (gui.y / guiRect.height) * 2.0f;
 
-                    Assert.That(faceNdcY, Is.EqualTo(edgeNdcY).Within(0.0001f), $"world={worldPoint}");
+                    // 地上真値: Unity自身のWorldToScreenPointは画面下が原点・pixelHeightが上。
+                    Vector3 screenPoint = camera.WorldToScreenPoint(worldPoint);
+                    float groundTruthNdcY = (screenPoint.y / guiRect.height) * 2.0f - 1.0f;
+
+                    Assert.That(faceNdcY, Is.EqualTo(groundTruthNdcY).Within(0.0001f),
+                        $"face vs WorldToScreenPoint world={worldPoint}");
+                    Assert.That(edgeNdcY, Is.EqualTo(groundTruthNdcY).Within(0.0001f),
+                        $"edge vs WorldToScreenPoint world={worldPoint}");
+                    Assert.That(faceNdcY, Is.EqualTo(edgeNdcY).Within(0.0001f), $"face vs edge world={worldPoint}");
                 }
             }
             finally
