@@ -12,8 +12,9 @@ using UnityEngine.Rendering.Universal;
 namespace Omni
 {
     /// <summary>
-    /// RadialGlobal 対数ワープ用パラメータ（_RadialGlobal_*）を、カメラごとに
-    /// 対象 Renderer の MaterialPropertyBlock へ書き込む描画システムです。
+    /// RadialGlobal対数ワープのcamera共有packetと、Logical/特殊Renderer用の精密
+    /// MaterialPropertyBlockを配布する描画システムです。ordinary opaque MeshRendererは
+    /// unity_ObjectToWorldを使う共有経路へ移し、CameraごとのRenderer走査を行いません。
     ///
     /// 対象 Renderer は「RadialGlobal シェーダーのマテリアルを持つ Renderer」を
     /// 自動収集します（マーカーコンポーネント不要）。シーン読み込み・Hierarchy 変更・
@@ -77,6 +78,20 @@ namespace Omni
             Shader.PropertyToID("_RadialGlobal_UseRigidAnchor");
         private static readonly int s_LabelVisibleId =
             Shader.PropertyToID("_RadialGlobal_LabelVisible");
+        private static readonly int s_SharedStateId =
+            Shader.PropertyToID("_OmniRadialCamera_State");
+        private static readonly int s_SharedCurveId =
+            Shader.PropertyToID("_OmniRadialCamera_Curve");
+        private static readonly int s_SharedEyeRelativeId =
+            Shader.PropertyToID("_OmniRadialCamera_EyeRelative");
+        private static readonly int s_SharedOriginRelativeId =
+            Shader.PropertyToID("_OmniRadialCamera_OriginRelative");
+        private static readonly int s_SharedViewRow0Id =
+            Shader.PropertyToID("_OmniRadialCamera_ViewRow0");
+        private static readonly int s_SharedViewRow1Id =
+            Shader.PropertyToID("_OmniRadialCamera_ViewRow1");
+        private static readonly int s_SharedViewRow2Id =
+            Shader.PropertyToID("_OmniRadialCamera_ViewRow2");
         private readonly struct CameraSortState
         {
             internal readonly OpaqueSortMode OpaqueSortMode;
@@ -109,11 +124,84 @@ namespace Omni
             }
         }
 
+        internal readonly struct SharedCameraPacket : IEquatable<SharedCameraPacket>
+        {
+            internal readonly Vector4 State;
+            internal readonly Vector4 Curve;
+            internal readonly Vector4 EyeRelative;
+            internal readonly Vector4 OriginRelative;
+            internal readonly Vector4 ViewRow0;
+            internal readonly Vector4 ViewRow1;
+            internal readonly Vector4 ViewRow2;
+
+            internal SharedCameraPacket(
+                bool enabled, in WarpParameters parameters, in Vector4 originRelative)
+            {
+                this.State = new Vector4(enabled ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+                this.Curve = new Vector4(
+                    parameters.RadialScale, parameters.Mode,
+                    parameters.LinearRadius, parameters.Log2ViewScale);
+                this.EyeRelative = new Vector4(
+                    parameters.EyeRelative.x, parameters.EyeRelative.y,
+                    parameters.EyeRelative.z, parameters.EyeRelativeExponent);
+                this.OriginRelative = originRelative;
+                this.ViewRow0 = parameters.ViewRow0;
+                this.ViewRow1 = parameters.ViewRow1;
+                this.ViewRow2 = parameters.ViewRow2;
+            }
+
+            internal bool Enabled => this.State.x > 0.5f;
+
+            public bool Equals(SharedCameraPacket other) =>
+                this.State.Equals(other.State) && this.Curve.Equals(other.Curve) &&
+                this.EyeRelative.Equals(other.EyeRelative) &&
+                this.OriginRelative.Equals(other.OriginRelative) &&
+                this.ViewRow0.Equals(other.ViewRow0) &&
+                this.ViewRow1.Equals(other.ViewRow1) &&
+                this.ViewRow2.Equals(other.ViewRow2);
+
+            public override bool Equals(object obj) =>
+                obj is SharedCameraPacket other && this.Equals(other);
+
+            public override int GetHashCode() => HashCode.Combine(
+                this.State, this.Curve, this.EyeRelative, this.OriginRelative,
+                this.ViewRow0, this.ViewRow1, this.ViewRow2);
+        }
         private static readonly Dictionary<Camera,CameraSortState> s_CameraSortStates=new();
 
         private static readonly List<Renderer> s_Targets = new List<Renderer>();
+        // Camera hot-pathはこのprecise小集合だけを走査します。ordinary MeshRendererはdirty時に
+        // shared packet経路へ移し、cameraごとのMPB処理を行いません。
+        private static readonly List<Renderer> s_PreciseTargets = new();
+        private static readonly List<Renderer> s_FastUnityTransformTargets = new();
+        private static readonly HashSet<Renderer> s_FastUnityTransformSet = new();
+        // 透明ordinary MeshRendererとLocal Particleはshared camera packetで頂点変換し、
+        // GPU写像後中心を使う軽量なCamera別world Boundsだけを更新します。Opaqueの永続
+        // fail-open Boundsとは所有権を分離し、透明sortingとParticle自動Boundsを保持します。
+        private static readonly List<Renderer> s_SharedUnityTransformBoundsTargets = new();
+        private static readonly HashSet<Renderer> s_SharedUnityTransformBoundsSet = new();
+        // BVHへ接続できないopaque fast対象だけがCamera非依存の有限fail-open world Boundsを
+        // 所有します。indexed staticはtight候補Boundsを維持するため含めません。
+        private static readonly HashSet<Renderer> s_SharedFailOpenSet = new();
+        // UseRadialTransform=-1をone-time配布済みのordinary Rendererです。opaque fastと
+        // 透明/Particle共有Boundsの両経路で共有し、相互遷移時にnative MPBを書き直しません。
+        private static readonly HashSet<Renderer> s_SharedUnityTransformPreparedTargets = new();
+        // 外部MPB変更の通知を受けた対象だけをdirty refreshで再保証します。
+        // 一般的なHierarchy dirtyで全fast RendererのGetPropertyBlockを走らせません。
+        private static readonly HashSet<Renderer> s_SharedUnityTransformMpbRevalidationTargets = new();
+        // world-space Line/Trail/Particleは現行仕様ではRadialTransformを使わずnative float表示へ
+        // fail-openします。UseRadialTransform=0は分類変更時に一度だけ保証します。
+        private static readonly HashSet<Renderer> s_NativeFallbackPreparedTargets = new();
+        private static readonly HashSet<Renderer> s_NativeFallbackMpbRevalidationTargets = new();
+        // Warpキルスイッチ中のtrue precise対象はUseRadialTransform=0を一度だけ受け取ります。
+        private static readonly HashSet<Renderer> s_PreciseIdentityPreparedTargets = new();
+        private static readonly HashSet<Renderer> s_PreciseIdentityMpbRevalidationTargets = new();
+        private static readonly List<Renderer> s_FastTargetScratch = new();
         private static readonly HashSet<Renderer> s_CollectedSources=new();
         private static readonly Dictionary<Renderer,ILogicalRenderPoseProvider> s_PoseProviders=new();
+        private static readonly HashSet<Renderer> s_NoPoseProviderTargets = new();
+        private static readonly List<MonoBehaviour> s_PoseProviderScratch = new();
+        private static long s_PoseProviderSearchCount;
         private static readonly List<Terrain> s_TerrainTargets = new List<Terrain>();
         // Terrain patch backendのRendererをカメラごとに取り出す再利用リストです。
         private static readonly List<MeshRenderer> s_TerrainPatchRenderers = new();
@@ -124,6 +212,24 @@ namespace Omni
             s_CameraHiddenLogicalTerrains = new();
         private static readonly List<(Terrain Terrain, bool Foliage)> s_CameraTerrainFoliage = new();
         private static readonly HashSet<EntityId> s_CompatibilityWarnings = new();
+        // Camera callback内で型判定・警告整形を繰り返さないため、dirty時に分類した小集合です。
+        private static readonly HashSet<Renderer> s_DedicatedWorldSpaceFallbackTargets = new();
+        private static readonly HashSet<EntityId> s_DedicatedWorldSpaceWarned = new();
+        private static readonly List<Renderer> s_DynamicWorldSpaceFallbackCandidates = new();
+        private static readonly List<Renderer> s_LogicalRadialCompatibleTargets = new();
+        private static readonly List<Renderer> s_LogicalRadialIncompatibleTargets = new();
+        private static readonly List<Material> s_SharedMaterialScratch = new();
+        private static int s_CompatibilityWarningCallbackCount;
+        // Scene Viewの座標tickは同一tick内に複数回この判定を問い合わせます。判定結果と理由は
+        // target/material/hierarchy revisionの収集時に固定し、問い合わせ側では一切走査しません。
+        private const string LogicalViewportVetoPendingReason =
+            "Radial target compatibility refresh is pending";
+        private static bool s_LogicalViewportVetoCacheValid;
+        private static bool s_HasLogicalViewportVeto = true;
+        private static string s_LogicalViewportVetoReason = LogicalViewportVetoPendingReason;
+        private static long s_LogicalViewportVetoRefreshCount;
+        private static long s_LogicalViewportVetoRendererScanCount;
+        private static long s_LogicalViewportVetoMaterialReadCount;
 
         // 収集から明示的に外す Renderer（SetWarpExcluded 参照）。
         private static readonly HashSet<Renderer> s_WarpExcluded = new HashSet<Renderer>();
@@ -149,8 +255,22 @@ namespace Omni
         // 必要以上に分断してしまう。
         private static readonly Dictionary<Material, Material> s_RuntimeMaterialInstanceCache = new();
         private static MaterialPropertyBlock s_Block;
+        private static CommandBuffer s_SharedPacketCommandBuffer;
+        private static SharedCameraPacket s_LastSharedCameraPacket;
+        private static EntityId s_LastSharedPacketCameraId;
+        private static int s_LastCameraPoseEvaluatedCount;
+        private static int s_LastCameraMpbWriteCount;
+        private static int s_LastCameraBoundsBuildCount;
+        private static int s_LastCameraPreciseFallbackCount;
         private static bool s_Subscribed;
         private static bool s_Dirty = true;
+
+        private const float FastMinimumUniformScale = 1.0e-4f;
+        private const float FastMaximumUniformScale = 1.0e4f;
+        private const float FastFailOpenMargin = 8.0f;
+        private const float MaximumSharedFailOpenExtent = 1.0e18f;
+        private static float s_SharedFailOpenCoverageExtent =
+            LogicalPhysicalSafety.Limit + FastFailOpenMargin;
 
         /// <summary>
         /// RadialCamera を自身に持たないカメラ（Scene View 等）へワープ元の
@@ -207,6 +327,66 @@ namespace Omni
                 return s_TerrainTargets;
             }
         }
+
+        /// <summary>専用頂点変換を持たずfloat経路へ倒すworld-space Renderer数です。</summary>
+        public static int DedicatedWorldSpaceFallbackCount
+        {
+            get
+            {
+                EnsureTargetsCollected();
+                return s_DedicatedWorldSpaceFallbackTargets.Count;
+            }
+        }
+
+        /// <summary>指定Rendererが事前分類済みworld-space fallback対象かを返します。</summary>
+        public static bool IsDedicatedWorldSpaceFallback(Renderer renderer)
+        {
+            EnsureTargetsCollected();
+            return renderer != null && s_DedicatedWorldSpaceFallbackTargets.Contains(renderer);
+        }
+
+        /// <summary>起動後にUnity Consoleへ同期発行した互換警告callback数です。</summary>
+        internal static int CompatibilityWarningCallbackCount => s_CompatibilityWarningCallbackCount;
+
+        /// <summary>dirty refreshで確定したordinary Unity Transform fast候補数です。</summary>
+        internal static int FastUnityTransformTargetCount => s_FastUnityTransformTargets.Count;
+
+        /// <summary>Camera hot-pathで走査するprecise fallback数です。</summary>
+        internal static int PreciseTargetCount => s_PreciseTargets.Count;
+
+        /// <summary>shared transformとCamera非依存の有限fail-open Boundsを使う対象数です。</summary>
+        internal static int SharedUnityTransformBoundsTargetCount =>
+            s_SharedUnityTransformBoundsTargets.Count;
+
+        /// <summary>指定Rendererがshared transform＋共有fail-open Bounds経路かを返します。</summary>
+        internal static bool IsSharedUnityTransformBoundsTarget(Renderer renderer) =>
+            renderer != null && s_SharedUnityTransformBoundsSet.Contains(renderer);
+
+        /// <summary>実際にHierarchyへpose providerを探索した累積回数です。</summary>
+        internal static long PoseProviderSearchCount => s_PoseProviderSearchCount;
+
+        /// <summary>provider不在を負キャッシュしたRenderer数です。</summary>
+        internal static int NegativePoseProviderTargetCount => s_NoPoseProviderTargets.Count;
+
+        /// <summary>直近Cameraのpose評価、MPB、Bounds、precise件数です。</summary>
+        internal static (int Pose, int Mpb, int Bounds, int Precise) LastCameraWork =>
+            (s_LastCameraPoseEvaluatedCount, s_LastCameraMpbWriteCount,
+             s_LastCameraBoundsBuildCount, s_LastCameraPreciseFallbackCount);
+
+        /// <summary>直近Cameraへ記録した共有packetとCamera IDです。</summary>
+        internal static SharedCameraPacket LastSharedCameraPacket => s_LastSharedCameraPacket;
+        internal static EntityId LastSharedPacketCameraId => s_LastSharedPacketCameraId;
+
+        /// <summary>論理Viewport veto cacheの再計算・走査・Material取得の累積回数です。</summary>
+        internal static (long Refreshes, long RendererScans, long MaterialReads)
+            LogicalViewportVetoCacheWork =>
+                (s_LogicalViewportVetoRefreshCount,
+                 s_LogicalViewportVetoRendererScanCount,
+                 s_LogicalViewportVetoMaterialReadCount);
+
+        /// <summary>指定Rendererが現在fast集合に属するかを返します。</summary>
+        internal static bool IsFastUnityTransformTarget(Renderer renderer) =>
+            renderer != null && s_FastUnityTransformSet.Contains(renderer);
 
         /// <summary>
         /// 対象一覧が未収集なら収集します。
@@ -265,63 +445,10 @@ namespace Omni
         public static bool TryGetLogicalViewportVeto(out string reason)
         {
             EnsureTargetsCollected();
-
-            reason = null;
-            if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0)
-            {
-                reason = OmniL10n.Tr("There are no Radial targets");
-                return true;
-            }
-
-            for (int i = 0; i < s_Targets.Count; i++)
-            {
-                Renderer renderer = s_Targets[i];
-                if (renderer == null)
-                {
-                    reason = OmniL10n.Tr("A destroyed Renderer was collected");
-                    return true;
-                }
-
-                if (SupportsLogicalRadialMaterial(renderer.sharedMaterials))
-                {
-                    continue;
-                }
-
-                // この経路で必ず隠される対象は、描かれない以上、誤配置しようがない。
-                if (renderer.GetComponentInParent<LogicalTransform>(true) != null)
-                {
-                    continue;
-                }
-
-                reason = OmniL10n.Tr("'{0}''s material does not support high-precision object-relative coordinates", renderer.name);
-                return true;
-            }
-
-            for (int i = 0; i < s_TerrainTargets.Count; i++)
-            {
-                Terrain terrain = s_TerrainTargets[i];
-                if (terrain == null)
-                {
-                    reason = OmniL10n.Tr("A destroyed Terrain was collected");
-                    return true;
-                }
-
-                if (terrain.materialTemplate != null &&
-                    terrain.materialTemplate.HasProperty(s_UseRadialTransformId))
-                {
-                    continue;
-                }
-
-                if (terrain.GetComponentInParent<LogicalTransform>(true) != null)
-                {
-                    continue;
-                }
-
-                reason = OmniL10n.Tr("'{0}''s Terrain material does not support high-precision object-relative coordinates", terrain.name);
-                return true;
-            }
-
-            return false;
+            reason = s_LogicalViewportVetoReason;
+            return s_LogicalViewportVetoCacheValid
+                ? s_HasLogicalViewportVeto
+                : true;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -371,6 +498,17 @@ namespace Omni
             {
                 if (s_WarpEnabled == value) return;
                 s_WarpEnabled = value;
+                if (!value)
+                {
+                    RestoreCameraScopedBounds();
+                    RestoreAllFastUnityTransformState();
+                }
+                else
+                {
+                    // 次のRadial Cameraがprecise値を上書きするため、OFF時の準備記録だけ破棄します。
+                    s_PreciseIdentityPreparedTargets.Clear();
+                    s_PreciseIdentityMpbRevalidationTargets.Clear();
+                }
 
                 // 遠景キャッシュは「カメラが動かなければ書かない」ので、
                 // 明示的に無効化しないと切替が遠景へ届きません。
@@ -411,15 +549,20 @@ namespace Omni
 
             if (excluded)
             {
-                // ここで s_Dirty を立てないのは、除外したい対象が GameObject の生成を伴う
-                // （＝hierarchyChanged が MarkDirty を起こす）ケースだからです。対象が数千件
-                // あるシーンでは RefreshTargets の全走査が重く、余分な再収集を増やしたくありません。
+                // fast-pathはCamera loopで触らないため、除外時だけはここでone-time状態を即時解除する。
+                // 通常対象は従来どおり一覧から外し、Hierarchy由来のdirtyへ委ねます。
+                DeactivateFastUnityTransformTarget(renderer);
                 s_Targets.Remove(renderer);
+                s_PreciseTargets.Remove(renderer);
+                // hierarchyChangedに依存せず、直接のtarget遷移でも次の問い合わせ前に再収集します。
+                s_Dirty = true;
+                InvalidateLogicalViewportVetoCache();
                 return;
             }
 
             // 解除側は「次の収集で対象へ戻す」しかないので、ここでは再収集を予約します。
             s_Dirty = true;
+            InvalidateLogicalViewportVetoCache();
         }
 
         /// <summary>
@@ -474,13 +617,27 @@ namespace Omni
 
             if (rigid)
             {
-                s_RigidAnchor.Add(renderer);
+                if (!s_RigidAnchor.Add(renderer))
+                {
+                    return;
+                }
+
+                // 手動overrideは次の明示dirtyまで有効です。global refreshを予約すると、
+                // shader tagを正本とするRefreshTargetsが同じCamera開始時にoverrideを即座に消します。
+                // fast対象だけをその場でprecise小集合へ移し、次Cameraでrigid packetを書きます。
+                DeactivateFastUnityTransformTarget(renderer);
+                if (s_Targets.Contains(renderer) && !s_PreciseTargets.Contains(renderer))
+                {
+                    s_PreciseTargets.Add(renderer);
+                }
+
                 return;
             }
 
+            // 解除後も現在のprecise集合に残せば、次CameraでUseRigidAnchor=0を確実に配布できます。
+            // fastへの再分類は既存の次回dirty refreshへ委ね、Camera hot-pathへ全件走査を戻しません。
             s_RigidAnchor.Remove(renderer);
         }
-
         /// <summary>この Renderer が剛体アンカーワープ対象かを返します。</summary>
         public static bool IsRigidAnchorWarp(Renderer renderer)
         {
@@ -497,12 +654,37 @@ namespace Omni
             return renderer != null && s_WarpExcluded.Contains(renderer);
         }
 
+        /// <summary>
+        /// RuntimeコードがRenderer.sharedMaterials/renderQueue、またはfast対象のscale階層を差し替えた後に呼び、
+        /// 互換分類を次Cameraで再構築します。位置・回転はunity_ObjectToWorldから直接読むため通知不要です。
+        /// Inspector/Scene変更は既存Editor hookが検知しますが、任意のRuntime代入はこの通知が正本です。
+        /// </summary>
+        public static void NotifyRendererCompatibilityChanged(Renderer renderer)
+        {
+            if (renderer != null)
+            {
+                s_SharedUnityTransformMpbRevalidationTargets.Add(renderer);
+                s_NativeFallbackMpbRevalidationTargets.Add(renderer);
+                s_PreciseIdentityMpbRevalidationTargets.Add(renderer);
+                MarkDirty();
+            }
+        }
+
         /// <summary>対象一覧を次回カメラ描画時に再スキャンさせます。</summary>
         public static void MarkDirty()
         {
             EnsureSubscribed();
             s_Dirty = true;
+            InvalidateLogicalViewportVetoCache();
             RepaintSceneViewsInEditMode();
+        }
+
+        /// <summary>次のtarget refreshが完了するまで、古いveto結果を利用不能にします。</summary>
+        private static void InvalidateLogicalViewportVetoCache()
+        {
+            s_LogicalViewportVetoCacheValid = false;
+            s_HasLogicalViewportVeto = true;
+            s_LogicalViewportVetoReason = LogicalViewportVetoPendingReason;
         }
 
         /// <summary>収集済み対象を破棄します（テスト用）。</summary>
@@ -513,6 +695,8 @@ namespace Omni
             s_TerrainPatchRenderers.Clear();
             LogicalRenderProxyRegistry.RestoreAll();
             RestoreCameraScopedBounds();
+            RadialIndexedRendererCulling.ClearAll();
+            RestoreAllFastUnityTransformState();
             RestoreAllCameraSortModes();
             RestoreRuntimeMaterialInstances();
             RadialCullingSystem.ClearAll();
@@ -520,10 +704,37 @@ namespace Omni
             RadialViewRegistry.ClearAll();
             RestoreAllCameraOverrides();
             s_Targets.Clear();
+            s_PreciseTargets.Clear();
+            s_FastUnityTransformTargets.Clear();
+            s_FastUnityTransformSet.Clear();
+            s_SharedUnityTransformBoundsTargets.Clear();
+            s_SharedUnityTransformBoundsSet.Clear();
+            s_SharedFailOpenSet.Clear();
+            s_SharedUnityTransformPreparedTargets.Clear();
+            s_SharedUnityTransformMpbRevalidationTargets.Clear();
+            s_NativeFallbackPreparedTargets.Clear();
+            s_NativeFallbackMpbRevalidationTargets.Clear();
+            s_PreciseIdentityPreparedTargets.Clear();
+            s_PreciseIdentityMpbRevalidationTargets.Clear();
             s_TerrainTargets.Clear();
             s_LogicalNonRadialTargets.Clear();
             s_LogicalNonRadialTerrainTargets.Clear();
+            s_LogicalRadialCompatibleTargets.Clear();
+            s_LogicalRadialIncompatibleTargets.Clear();
+            s_DedicatedWorldSpaceFallbackTargets.Clear();
+            s_DynamicWorldSpaceFallbackCandidates.Clear();
+            s_DedicatedWorldSpaceWarned.Clear();
+            s_CompatibilityWarnings.Clear();
+            s_PoseProviders.Clear();
+            s_NoPoseProviderTargets.Clear();
+            s_PoseProviderScratch.Clear();
+            s_PoseProviderSearchCount = 0;
+            s_CompatibilityWarningCallbackCount = 0;
+            s_LogicalViewportVetoRefreshCount = 0;
+            s_LogicalViewportVetoRendererScanCount = 0;
+            s_LogicalViewportVetoMaterialReadCount = 0;
             s_Dirty = true;
+            InvalidateLogicalViewportVetoCache();
         }
 
         /// <summary>
@@ -533,7 +744,11 @@ namespace Omni
         /// </summary>
         public static void RestoreAllCameraOverrides()
         {
+            RadialIndexedRendererCulling.AbortActiveCamera();
             RadialRendererBoundsRegistry.AbortScope();
+            RestoreAllFastUnityTransformState();
+            s_Dirty = true;
+            InvalidateLogicalViewportVetoCache();
             RadialCullingSystem.ClearAll();
             if (s_CullingOverridden.Count > 0)
             {
@@ -582,6 +797,8 @@ namespace Omni
             Camera.onPostRender += OnCameraPostRender;
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
             UnityEngine.SceneManagement.SceneManager.sceneUnloaded += OnSceneUnloaded;
+            // veto理由もキャッシュされるため、locale revisionをtarget revisionと同様に再評価します。
+            OmniL10n.Changed += MarkDirty;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.hierarchyChanged += MarkDirty;
 
@@ -612,6 +829,7 @@ namespace Omni
             // 特に sceneSaving が重要で、これがあれば「クローン参照がディスクに書かれる」
             // ことが原理的になくなります。
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreCameraScopedBounds;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreAllFastUnityTransformState;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreAllCameraSortModes;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreRuntimeMaterialInstances;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += RestoreAllCameraOverrides;
@@ -620,6 +838,7 @@ namespace Omni
             UnityEditor.SceneManagement.EditorSceneManager.sceneSaving += OnSceneSaving;
             UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             UnityEditor.EditorApplication.quitting += RestoreCameraScopedBounds;
+            UnityEditor.EditorApplication.quitting += RestoreAllFastUnityTransformState;
             UnityEditor.EditorApplication.quitting += RestoreAllCameraSortModes;
             UnityEditor.EditorApplication.quitting += RestoreRuntimeMaterialInstances;
             UnityEditor.EditorApplication.quitting += RestoreAllCameraOverrides;
@@ -636,6 +855,9 @@ namespace Omni
             RestoreAllCameraOverrides();
             LogicalRenderProxyRegistry.RestoreAll();
             RestoreCameraScopedBounds();
+            RestoreAllFastUnityTransformState();
+            s_Dirty = true;
+            InvalidateLogicalViewportVetoCache();
             RestoreRuntimeMaterialInstances();
         }
 
@@ -646,6 +868,9 @@ namespace Omni
                 RestoreAllCameraOverrides();
                 LogicalRenderProxyRegistry.RestoreAll();
                 RestoreCameraScopedBounds();
+                RestoreAllFastUnityTransformState();
+                s_Dirty = true;
+                InvalidateLogicalViewportVetoCache();
                 RestoreRuntimeMaterialInstances();
                 RadialViewRegistry.ClearAll();
             }
@@ -661,14 +886,35 @@ namespace Omni
         private static void OnSceneUnloaded(UnityEngine.SceneManagement.Scene scene)
         {
             RestoreAllCameraOverrides();
+            RestoreCameraScopedBounds();
+            RadialIndexedRendererCulling.ClearAll();
+            RestoreAllFastUnityTransformState();
             LogicalRenderProxyRegistry.RestoreAll();
             RestoreRuntimeMaterialInstances();
             RadialCullingSystem.ClearAll();
             RadialFarFieldCache.ClearAll();
             RadialViewRegistry.ClearAll();
             s_Targets.Clear();
+            s_PreciseTargets.Clear();
+            s_FastUnityTransformTargets.Clear();
+            s_FastUnityTransformSet.Clear();
+            s_SharedUnityTransformBoundsTargets.Clear();
+            s_SharedUnityTransformBoundsSet.Clear();
+            s_SharedFailOpenSet.Clear();
+            s_SharedUnityTransformPreparedTargets.Clear();
+            s_SharedUnityTransformMpbRevalidationTargets.Clear();
+            s_NativeFallbackPreparedTargets.Clear();
+            s_NativeFallbackMpbRevalidationTargets.Clear();
+            s_PreciseIdentityPreparedTargets.Clear();
+            s_PreciseIdentityMpbRevalidationTargets.Clear();
             s_TerrainTargets.Clear();
+            s_LogicalRadialCompatibleTargets.Clear();
+            s_LogicalRadialIncompatibleTargets.Clear();
+            s_DedicatedWorldSpaceFallbackTargets.Clear();
+            s_DynamicWorldSpaceFallbackCandidates.Clear();
+            s_DedicatedWorldSpaceWarned.Clear();
             s_Dirty = true;
+            InvalidateLogicalViewportVetoCache();
         }
 
         // 「RadialGlobal シェーダーのマテリアルを持つ Renderer / Terrain」を全走査で収集します。
@@ -676,14 +922,23 @@ namespace Omni
         // internal なのは、収集条件だけを実描画なしで検証できるようにするためです（テストの接合点）。
         internal static void RefreshTargets()
         {
+            using var refreshScope = OmniPerformanceMarkers.RadialTargetRefresh.Auto();
             RestoreCameraScopedBounds();
             s_Dirty = false;
             // 対象・Bindingの対応が変わったフレームは、旧Renderer→group逆引きを使わない。
             // 次の配布で各groupの初回値を全Rendererへ改めて届ける。
             RadialFarFieldCache.ClearAll();
             s_Targets.Clear();
+            s_PreciseTargets.Clear();
+            s_FastUnityTransformTargets.Clear();
+            s_FastUnityTransformSet.Clear();
+            s_SharedUnityTransformBoundsTargets.Clear();
+            s_SharedUnityTransformBoundsSet.Clear();
+            s_SharedFailOpenSet.Clear();
             s_CollectedSources.Clear();
             s_PoseProviders.Clear();
+            s_NoPoseProviderTargets.Clear();
+            s_PoseProviderScratch.Clear();
             s_TerrainTargets.Clear();
 
             // 非Radialの収集先もここで空にします。以前は全体teardown（DisableAll）でしか
@@ -691,6 +946,10 @@ namespace Omni
             // Rendererが際限なく重複蓄積していました。
             s_LogicalNonRadialTargets.Clear();
             s_LogicalNonRadialTerrainTargets.Clear();
+            s_LogicalRadialCompatibleTargets.Clear();
+            s_LogicalRadialIncompatibleTargets.Clear();
+            s_DedicatedWorldSpaceFallbackTargets.Clear();
+            s_DynamicWorldSpaceFallbackCandidates.Clear();
             s_UnityBounds = default;
             s_HasUnityBounds = false;
 
@@ -704,7 +963,7 @@ namespace Omni
             s_RigidAnchor.RemoveWhere(static r => r == null);
 
             Renderer[] renderers =
-                UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+                UnityEngine.Object.FindObjectsByType<Renderer>();
             for (int i = 0; i < renderers.Length; i++)
             {
                 Renderer r = renderers[i];
@@ -727,6 +986,7 @@ namespace Omni
                     s_CollectedSources.Add(r);
                     RegisterPoseProvider(r);
                     EnableObjectMotionVectors(r);
+                    CacheRadialTargetClassification(r);
 
                     // タグを唯一の真実として同期する。SetRigidAnchorWarp による手動指定は
                     // 次回の収集でタグ通りに上書きされるため、診断・テスト用の一時指定に留まる。
@@ -738,6 +998,8 @@ namespace Omni
                     {
                         s_RigidAnchor.Remove(r);
                     }
+
+                    ClassifyRadialTargetPath(r);
                 }
                 else
                 {
@@ -766,14 +1028,23 @@ namespace Omni
                 s_CollectedSources.Add(r);
                 RegisterPoseProvider(r);
                 EnableObjectMotionVectors(r);
+                CacheRadialTargetClassification(r);
+                ClassifyRadialTargetPath(r);
             }
 
+            RadialIndexedRendererCulling.Rebuild(s_FastUnityTransformTargets);
+            ReconcileFastUnityTransformTargets();
+            ReconcileNativeFallbackTargets();
+            ReconcilePreciseIdentityTargets();
+            // dirty refreshで対象外へ遷移したRendererへ、前viewのcamera Boundsを残さない。
+            // s_CollectedSourcesはcold pathで構築済みのHashSetなので追加割当は発生しません。
+            RadialRendererBoundsRegistry.RestoreMissing(s_CollectedSources);
             LogicalRenderProxyRegistry.RestoreMissing(s_CollectedSources);
 
             // Terrain は Renderer 派生ではないので上の走査には掛からない（別途収集する）。
             // マテリアルは Terrain.materialTemplate ただ 1 枚で、判定は Renderer と共通。
             Terrain[] terrains =
-                UnityEngine.Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None);
+                UnityEngine.Object.FindObjectsByType<Terrain>();
             for (int i = 0; i < terrains.Length; i++)
             {
                 Terrain t = terrains[i];
@@ -796,22 +1067,986 @@ namespace Omni
                 }
             }
 
+            RefreshLogicalViewportVetoCache();
+
+            WarnDedicatedWorldSpaceFallbacks();
             WarnIfOcclusionCullingIncompatible();
+        }
+
+        /// <summary>
+        /// Scene Viewの仮想Viewport互換性をtarget revisionごとに一度だけ評価します。
+        /// Gardenの座標tickは結果を複数回読むため、問い合わせ経路からRenderer/Material走査と
+        /// 理由文字列生成を完全に外します。
+        /// </summary>
+        private static void RefreshLogicalViewportVetoCache()
+        {
+            s_LogicalViewportVetoRefreshCount++;
+            s_HasLogicalViewportVeto = true;
+            s_LogicalViewportVetoReason = null;
+
+            if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0)
+            {
+                SetLogicalViewportVeto(
+                    OmniL10n.Tr("There are no Radial targets"));
+                return;
+            }
+
+            for (int i = 0; i < s_Targets.Count; i++)
+            {
+                s_LogicalViewportVetoRendererScanCount++;
+                Renderer renderer = s_Targets[i];
+                if (renderer == null)
+                {
+                    SetLogicalViewportVeto(
+                        OmniL10n.Tr("A destroyed Renderer was collected"));
+                    return;
+                }
+
+                s_LogicalViewportVetoMaterialReadCount++;
+                if (SupportsLogicalRadialMaterialNonAlloc(renderer))
+                {
+                    continue;
+                }
+
+                // この経路で必ず隠される対象は、描かれない以上、誤配置しようがない。
+                if (renderer.GetComponentInParent<LogicalTransform>(true) != null)
+                {
+                    continue;
+                }
+
+                SetLogicalViewportVeto(OmniL10n.Tr(
+                    "'{0}''s material does not support high-precision object-relative coordinates",
+                    renderer.name));
+                return;
+            }
+
+            for (int i = 0; i < s_TerrainTargets.Count; i++)
+            {
+                Terrain terrain = s_TerrainTargets[i];
+                if (terrain == null)
+                {
+                    SetLogicalViewportVeto(
+                        OmniL10n.Tr("A destroyed Terrain was collected"));
+                    return;
+                }
+
+                if (terrain.materialTemplate != null &&
+                    terrain.materialTemplate.HasProperty(s_UseRadialTransformId))
+                {
+                    continue;
+                }
+
+                if (terrain.GetComponentInParent<LogicalTransform>(true) != null)
+                {
+                    continue;
+                }
+
+                SetLogicalViewportVeto(OmniL10n.Tr(
+                    "'{0}''s Terrain material does not support high-precision object-relative coordinates",
+                    terrain.name));
+                return;
+            }
+
+            s_HasLogicalViewportVeto = false;
+            s_LogicalViewportVetoReason = null;
+            s_LogicalViewportVetoCacheValid = true;
+        }
+
+        /// <summary>再計算済みのfail-open vetoと理由文字列を同時に確定します。</summary>
+        private static void SetLogicalViewportVeto(string reason)
+        {
+            s_HasLogicalViewportVeto = true;
+            s_LogicalViewportVetoReason = reason;
+            s_LogicalViewportVetoCacheValid = true;
+        }
+
+        private static void CacheRadialTargetClassification(Renderer renderer)
+        {
+            if (renderer == null)
+            {
+                return;
+            }
+
+            if (renderer.GetComponentInParent<LogicalTransform>(true) != null)
+            {
+                if (SupportsLogicalRadialMaterialNonAlloc(renderer))
+                {
+                    s_LogicalRadialCompatibleTargets.Add(renderer);
+                }
+                else
+                {
+                    s_LogicalRadialIncompatibleTargets.Add(renderer);
+                }
+            }
+
+            // Line/Particleのworld-space設定はRuntimeに変化できるため、全Rendererではなく
+            // この型小集合だけをCameraごとに非割当で再検証します。Trailは常にworld-spaceです。
+            if (renderer is LineRenderer || renderer is ParticleSystemRenderer)
+            {
+                s_DynamicWorldSpaceFallbackCandidates.Add(renderer);
+            }
+
+            if (RequiresDedicatedWorldSpaceConversion(renderer))
+            {
+                s_DedicatedWorldSpaceFallbackTargets.Add(renderer);
+            }
+        }
+
+        private static void ClassifyRadialTargetPath(Renderer renderer)
+        {
+            // world-space Line/Trail/Particleは現行Shader契約ではRadialTransformを適用せず、
+            // native float表示へfail-openします。毎Cameraのprecise loopへ入れる必要はありません。
+            if (s_DedicatedWorldSpaceFallbackTargets.Contains(renderer))
+            {
+                return;
+            }
+
+            if (IsFastUnityTransformCandidate(renderer))
+            {
+                s_FastUnityTransformTargets.Add(renderer);
+                s_FastUnityTransformSet.Add(renderer);
+            }
+            else if (IsSharedUnityTransformCandidate(renderer))
+            {
+                // 頂点変換はopaqueと同じshared camera packetへ統一します。透明sorting用の
+                // mapped中心と保守BoundsだけをCamera別の軽量float演算で一時適用します。
+                s_SharedUnityTransformBoundsTargets.Add(renderer);
+                s_SharedUnityTransformBoundsSet.Add(renderer);
+            }
+            else
+            {
+                s_PreciseTargets.Add(renderer);
+            }
+        }
+
+        /// <summary>
+        /// cameraごとのpose/MPB/bounds処理を省略できるordinary opaque MeshRendererかを判定します。
+        /// 非一様scale/shearもworld Bounds overrideなら安全に扱えるためfast側へ含めます。
+        /// 透明物とLocal Particleはmapped sorting中心を持つCamera別の一時経路へ分離します。
+        /// 影・Light viewは候補数が増えるだけで、ShadowCasterの頂点・clip・depthは変更しないため
+        /// pixelは変えません。
+        /// </summary>
+        internal static bool IsFastUnityTransformCandidate(Renderer renderer)
+        {
+            return renderer is MeshRenderer &&
+                IsSharedUnityTransformCandidate(renderer) &&
+                HasSupportedSharedTransformHierarchy(renderer.transform) &&
+                AreOpaqueSharedFastMaterials(renderer);
+        }
+
+        /// <summary>
+        /// unity_ObjectToWorldとcamera共有packetだけで頂点変換できるordinary MeshRenderer、または
+        /// Local simulation ParticleSystemRendererかを判定します。source Bounds中心を変えず、
+        /// Camera非依存の有限fail-open Boundsを一度だけ適用できる対象だけを受け入れます。
+        /// </summary>
+        internal static bool IsSharedUnityTransformCandidate(Renderer renderer)
+        {
+            if (renderer == null ||
+                (renderer is not MeshRenderer && renderer is not ParticleSystemRenderer) ||
+                s_RigidAnchor.Contains(renderer) ||
+                s_DedicatedWorldSpaceFallbackTargets.Contains(renderer) ||
+                RequiresDedicatedWorldSpaceConversion(renderer) ||
+                s_PoseProviders.ContainsKey(renderer) ||
+                renderer.GetComponentInParent<LogicalTransform>(true) != null ||
+                LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer))
+            {
+                return false;
+            }
+
+            if (renderer is MeshRenderer meshRenderer)
+            {
+                MeshFilter filter = meshRenderer.GetComponent<MeshFilter>();
+                if (filter == null || filter.sharedMesh == null)
+                {
+                    return false;
+                }
+            }
+
+            if (!HasSupportedSharedTransformHierarchy(renderer.transform) ||
+                !LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose pose))
+            {
+                return false;
+            }
+
+            if (!RadialRendererBoundsRegistry.TryGetSharedFailOpenSourceLocalBounds(
+                    renderer, out Bounds sourceLocalBounds))
+            {
+                return false;
+            }
+
+            LogicalPhysicalSafetyResult safety =
+                LogicalPhysicalSafety.Evaluate(in pose, in sourceLocalBounds);
+            if (!safety.IsSafe || !AreSharedUnityTransformMaterials(renderer))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool AreSharedUnityTransformMaterials(Renderer renderer)
+        {
+            s_SharedMaterialScratch.Clear();
+            renderer.GetSharedMaterials(s_SharedMaterialScratch);
+            bool supported = s_SharedMaterialScratch.Count > 0;
+            for (int i = 0; supported && i < s_SharedMaterialScratch.Count; i++)
+            {
+                Material material = s_SharedMaterialScratch[i];
+                supported = material != null && IsRadialMaterial(material) &&
+                    material.HasProperty(s_UseRadialTransformId);
+            }
+
+            s_SharedMaterialScratch.Clear();
+            return supported;
+        }
+
+        private static bool HasSupportedSharedTransformHierarchy(Transform transform)
+        {
+            if (transform == null || !IsFinite(transform.position))
+            {
+                return false;
+            }
+
+            // GPUのunity_ObjectToWorldと共有fail-open Boundsは非一様scale/shearを扱えます。
+            // ここでは指数化不能な退化・非有限・極端値だけを拒否します。
+            Vector3 lossyScale = transform.lossyScale;
+            float minimum = Mathf.Min(
+                Mathf.Abs(lossyScale.x), Mathf.Abs(lossyScale.y), Mathf.Abs(lossyScale.z));
+            float maximum = Mathf.Max(
+                Mathf.Abs(lossyScale.x), Mathf.Abs(lossyScale.y), Mathf.Abs(lossyScale.z));
+            if (!float.IsFinite(minimum) || !float.IsFinite(maximum) ||
+                minimum < FastMinimumUniformScale || maximum > FastMaximumUniformScale)
+            {
+                return false;
+            }
+
+            Matrix4x4 matrix = transform.localToWorldMatrix;
+            for (int i = 0; i < 16; i++)
+            {
+                if (!float.IsFinite(matrix[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool AreOpaqueSharedFastMaterials(Renderer renderer)
+        {
+            s_SharedMaterialScratch.Clear();
+            renderer.GetSharedMaterials(s_SharedMaterialScratch);
+            bool supported = s_SharedMaterialScratch.Count > 0;
+            for (int i = 0; supported && i < s_SharedMaterialScratch.Count; i++)
+            {
+                Material material = s_SharedMaterialScratch[i];
+                supported = material != null && IsRadialMaterial(material) &&
+                    material.HasProperty(s_UseRadialTransformId) &&
+                    material.renderQueue <= (int)RenderQueue.GeometryLast &&
+                    !string.Equals(
+                        material.GetTag("RenderType", false, string.Empty),
+                        "Transparent", StringComparison.OrdinalIgnoreCase);
+            }
+
+            s_SharedMaterialScratch.Clear();
+            return supported;
+        }
+
+        /// <summary>
+        /// Camera非依存のopaque fail-open world Boundsを構築します。原点中心AABBが現在までに
+        /// 観測した全Camera位置を含むため、Transformや非一様scaleに依存せずfalse negativeを防ぎます。
+        /// </summary>
+        internal static bool TryBuildSharedFailOpenWorldBounds(
+            float coverageExtent, out Bounds worldBounds)
+        {
+            worldBounds = default;
+            if (!float.IsFinite(coverageExtent) ||
+                coverageExtent <= FastFailOpenMargin ||
+                coverageExtent > MaximumSharedFailOpenExtent)
+            {
+                return false;
+            }
+
+            Vector3 extents = Vector3.one * coverageExtent;
+            worldBounds = new Bounds(Vector3.zero, extents * 2.0f);
+            return IsFinite(worldBounds.center) && IsFinite(worldBounds.extents);
+        }
+
+        internal static bool TryBuildCurrentSharedFailOpenWorldBounds(out Bounds worldBounds)
+        {
+            return TryBuildSharedFailOpenWorldBounds(
+                s_SharedFailOpenCoverageExtent,
+                out worldBounds);
+        }
+
+        /// <summary>
+        /// HLSLのRadialAddExponentVectorsと同じ順序で2つのmantissa/exponent vectorを加算します。
+        /// shared ordinary Rendererは絶対Logical値を再構成せず、このfloat境界をGPUと共有します。
+        /// </summary>
+        private static bool TryAddSharedExponentVectors(
+            Vector3 leftMantissa,
+            float leftExponent,
+            Vector3 rightMantissa,
+            float rightExponent,
+            out Vector3 resultMantissa,
+            out float resultExponent)
+        {
+            resultMantissa = Vector3.zero;
+            resultExponent = 0.0f;
+            if (!IsFinite(leftMantissa) || !IsFinite(rightMantissa) ||
+                !float.IsFinite(leftExponent) || !float.IsFinite(rightExponent))
+            {
+                return false;
+            }
+
+            resultExponent = Mathf.Max(leftExponent, rightExponent);
+            float leftShift = Mathf.Clamp(leftExponent - resultExponent, -126.0f, 0.0f);
+            float rightShift = Mathf.Clamp(rightExponent - resultExponent, -126.0f, 0.0f);
+            resultMantissa =
+                leftMantissa * Mathf.Pow(2.0f, leftShift) +
+                rightMantissa * Mathf.Pow(2.0f, rightShift);
+            return IsFinite(resultMantissa) && float.IsFinite(resultExponent);
+        }
+
+        private static bool TryMapSharedRelative(
+            Vector3 relativeMantissa,
+            float relativeExponent,
+            in SharedCameraPacket packet,
+            out Vector3 mappedRelative,
+            out float log2Distance)
+        {
+            mappedRelative = Vector3.zero;
+            log2Distance = float.NegativeInfinity;
+            if (!IsFinite(relativeMantissa) || !float.IsFinite(relativeExponent))
+            {
+                return false;
+            }
+
+            float mantissaDistance = relativeMantissa.magnitude;
+            if (mantissaDistance <= 0.0f)
+            {
+                return true;
+            }
+
+            log2Distance = Mathf.Log(mantissaDistance, 2.0f) + relativeExponent;
+            if (!TryMapSharedLog2Distance(log2Distance, in packet, out float mappedDistance))
+            {
+                return false;
+            }
+
+            mappedRelative = relativeMantissa * (mappedDistance / mantissaDistance);
+            return IsFinite(mappedRelative);
+        }
+
+        private static bool TryMapSharedLog2Distance(
+            float log2Distance,
+            in SharedCameraPacket packet,
+            out float mappedDistance)
+        {
+            mappedDistance = 0.0f;
+            if (float.IsNegativeInfinity(log2Distance))
+            {
+                return true;
+            }
+            if (!float.IsFinite(log2Distance))
+            {
+                return false;
+            }
+
+            float radialScale = packet.Curve.x;
+            float mode = packet.Curve.y;
+            float linearRadius = packet.Curve.z;
+            float scaledLog2Distance = log2Distance + packet.Curve.w;
+            if (!float.IsFinite(radialScale) || !float.IsFinite(mode) ||
+                !float.IsFinite(linearRadius) || !float.IsFinite(scaledLog2Distance))
+            {
+                return false;
+            }
+
+            if (radialScale <= 0.001f)
+            {
+                mappedDistance = Mathf.Pow(2.0f, Mathf.Clamp(scaledLog2Distance, -126.0f, 126.0f));
+                return float.IsFinite(mappedDistance);
+            }
+
+            if (mode > 1.5f)
+            {
+                float radius = Mathf.Max(linearRadius, 0.001f);
+                float log2Radius = Mathf.Log(radius, 2.0f);
+                mappedDistance = scaledLog2Distance <= log2Radius
+                    ? Mathf.Pow(2.0f, Mathf.Clamp(scaledLog2Distance, -126.0f, 126.0f))
+                    : radius + radialScale * (scaledLog2Distance - log2Radius);
+            }
+            else
+            {
+                float safeScale = Mathf.Max(radialScale, 0.001f);
+                float ratioLog2 = scaledLog2Distance - Mathf.Log(safeScale, 2.0f);
+                float softplusLog2 =
+                    Mathf.Max(ratioLog2, 0.0f) +
+                    Mathf.Log(1.0f + Mathf.Pow(2.0f, -Mathf.Abs(ratioLog2)), 2.0f);
+                mappedDistance = safeScale * softplusLog2;
+            }
+
+            return float.IsFinite(mappedDistance) && mappedDistance >= 0.0f;
+        }
+
+        private static bool TryLog2Sum(float leftLog2, float rightLog2, out float sumLog2)
+        {
+            sumLog2 = float.NegativeInfinity;
+            if (float.IsNegativeInfinity(leftLog2))
+            {
+                sumLog2 = rightLog2;
+                return float.IsFinite(rightLog2) || float.IsNegativeInfinity(rightLog2);
+            }
+            if (float.IsNegativeInfinity(rightLog2))
+            {
+                sumLog2 = leftLog2;
+                return float.IsFinite(leftLog2);
+            }
+            if (!float.IsFinite(leftLog2) || !float.IsFinite(rightLog2))
+            {
+                return false;
+            }
+
+            float dominant = Mathf.Max(leftLog2, rightLog2);
+            float delta = Mathf.Abs(leftLog2 - rightLog2);
+            sumLog2 = dominant + Mathf.Log(1.0f + Mathf.Pow(2.0f, -delta), 2.0f);
+            return float.IsFinite(sumLog2);
+        }
+
+        /// <summary>
+        /// 透明Mesh/Local ParticleのGPU写像後sorting中心と保守world Boundsをfloatだけで構築します。
+        /// extentはg(d+rho)+g(d)で全頂点を包み、さらにCameraを内包して必ず可視側へ倒します。
+        /// </summary>
+        internal static bool TryBuildSharedTransientWorldBounds(
+            Renderer renderer,
+            Camera camera,
+            in SharedCameraPacket packet,
+            out Bounds worldBounds)
+        {
+            Vector3 cameraPosition = camera != null ? camera.transform.position : Vector3.zero;
+            worldBounds = new Bounds(
+                IsFinite(cameraPosition) ? cameraPosition : Vector3.zero,
+                Vector3.one * (FastFailOpenMargin * 2.0f));
+            if (renderer == null || camera == null || !packet.Enabled ||
+                !IsFinite(cameraPosition))
+            {
+                return false;
+            }
+
+            Bounds sourceWorldBounds = renderer.bounds;
+            if (!IsFinite(sourceWorldBounds.center) || !IsFinite(sourceWorldBounds.extents) ||
+                sourceWorldBounds.extents.x < 0.0f ||
+                sourceWorldBounds.extents.y < 0.0f ||
+                sourceWorldBounds.extents.z < 0.0f)
+            {
+                return false;
+            }
+
+            Vector3 originMantissa = new(
+                packet.OriginRelative.x, packet.OriginRelative.y, packet.OriginRelative.z);
+            if (!TryAddSharedExponentVectors(
+                    originMantissa,
+                    packet.OriginRelative.w,
+                    sourceWorldBounds.center,
+                    0.0f,
+                    out Vector3 objectMantissa,
+                    out float objectExponent) ||
+                !TryMapSharedRelative(
+                    objectMantissa,
+                    objectExponent,
+                    in packet,
+                    out Vector3 mappedObject,
+                    out float objectLog2Distance))
+            {
+                return false;
+            }
+
+            Vector3 eyeMantissa = new(
+                packet.EyeRelative.x, packet.EyeRelative.y, packet.EyeRelative.z);
+            if (!TryMapSharedRelative(
+                    eyeMantissa,
+                    packet.EyeRelative.w,
+                    in packet,
+                    out Vector3 mappedEye,
+                    out _))
+            {
+                return false;
+            }
+
+            Vector3 cameraRelativeCenter = mappedObject - mappedEye;
+            Vector3 mappedWorldCenter = cameraPosition + cameraRelativeCenter;
+            float sourceRadius = sourceWorldBounds.extents.magnitude;
+            float radiusLog2 = sourceRadius > 0.0f
+                ? Mathf.Log(sourceRadius, 2.0f)
+                : float.NegativeInfinity;
+            if (!TryLog2Sum(
+                    objectLog2Distance,
+                    radiusLog2,
+                    out float outerLog2Distance) ||
+                !TryMapSharedLog2Distance(
+                    outerLog2Distance,
+                    in packet,
+                    out float mappedOuterDistance))
+            {
+                return false;
+            }
+
+            float conservativeRadius = mappedOuterDistance + mappedObject.magnitude;
+            float cameraContainmentRadius = cameraRelativeCenter.magnitude;
+            float extent = Mathf.Max(conservativeRadius, cameraContainmentRadius);
+            extent = extent * 1.0001f + FastFailOpenMargin;
+            if (!IsFinite(mappedWorldCenter) || !float.IsFinite(extent) ||
+                extent <= 0.0f || extent > MaximumSharedFailOpenExtent)
+            {
+                return false;
+            }
+
+            worldBounds = new Bounds(mappedWorldCenter, Vector3.one * (extent * 2.0f));
+            return IsFinite(worldBounds.center) && IsFinite(worldBounds.extents);
+        }
+        private static void ReconcileFastUnityTransformTargets()
+        {
+            s_SharedFailOpenSet.Clear();
+            // WarpのON/OFFはcamera packetの実行状態であり、Rendererの構造的な
+            // fast-path適格性ではありません。OFF中もordinary集合を保持することで、
+            // それらをper-camera precise処理へ落としません。通常はWarpEnabled setterが
+            // native MPB/boundsへ一度だけ復元済みですが、lifecycle境界でprepared stateが
+            // 残った場合だけ防御的に復元します。
+            if (!WarpEnabled)
+            {
+                if (s_SharedUnityTransformPreparedTargets.Count > 0)
+                {
+                    RestoreAllFastUnityTransformState();
+                }
+
+                s_SharedUnityTransformMpbRevalidationTargets.Clear();
+                OmniPerformanceMarkers.PublishRadialFastPathWork(
+                    s_FastUnityTransformTargets.Count, 0);
+                return;
+            }
+
+            int warmupWrites = 0;
+            bool hasSharedFailOpenWorldBounds =
+                TryBuildSharedFailOpenWorldBounds(
+                    s_SharedFailOpenCoverageExtent,
+                    out Bounds sharedFailOpenWorldBounds);
+            for (int i = s_FastUnityTransformTargets.Count - 1; i >= 0; i--)
+            {
+                Renderer renderer = s_FastUnityTransformTargets[i];
+                bool indexed = RadialIndexedRendererCulling.IsIndexedStatic(renderer);
+                bool useIndexedBounds = indexed && OmniCullingDebug.UseCulling;
+                bool boundsReady = useIndexedBounds;
+                if (useIndexedBounds)
+                {
+                    // 旧fallbackからindexedへ移ったRendererは、Camera候補のtight/broad差分を
+                    // Unity標準カリングへ渡すためAuthoring Boundsへ戻します。
+                    RadialRendererBoundsRegistry.RestoreSharedFailOpen(renderer);
+                    RadialIndexedRendererCulling.NotifySharedBoundsRestored(renderer);
+                }
+                else if (renderer != null &&
+                         hasSharedFailOpenWorldBounds &&
+                         RadialRendererBoundsRegistry.TryApplySharedFailOpen(
+                             renderer, in sharedFailOpenWorldBounds))
+                {
+                    s_SharedFailOpenSet.Add(renderer);
+                    boundsReady = true;
+                }
+
+                if (renderer == null || !boundsReady)
+                {
+                    if (renderer != null)
+                    {
+                        s_FastUnityTransformSet.Remove(renderer);
+                        s_PreciseTargets.Add(renderer);
+                    }
+                    s_FastUnityTransformTargets.RemoveAt(i);
+                    continue;
+                }
+
+                bool newlyPrepared = s_SharedUnityTransformPreparedTargets.Add(renderer);
+                bool explicitlyInvalidated =
+                    s_SharedUnityTransformMpbRevalidationTargets.Remove(renderer);
+                if (newlyPrepared || explicitlyInvalidated)
+                {
+                    WriteFastUnityTransformMode(renderer, enabled: true);
+                    // 初回はworld Bounds+MPB、明示通知時は外部上書きされたMPBだけを数えます。
+                    warmupWrites += newlyPrepared ? (useIndexedBounds ? 1 : 2) : 1;
+                }
+            }
+
+            for (int i = s_SharedUnityTransformBoundsTargets.Count - 1; i >= 0; i--)
+            {
+                Renderer renderer = s_SharedUnityTransformBoundsTargets[i];
+                if (renderer == null)
+                {
+                    s_SharedUnityTransformBoundsTargets.RemoveAt(i);
+                    s_SharedUnityTransformBoundsSet.Remove(renderer);
+                    continue;
+                }
+
+                bool newlyPrepared = s_SharedUnityTransformPreparedTargets.Add(renderer);
+                bool explicitlyInvalidated =
+                    s_SharedUnityTransformMpbRevalidationTargets.Remove(renderer);
+                if (newlyPrepared || explicitlyInvalidated)
+                {
+                    WriteFastUnityTransformMode(renderer, enabled: true);
+                    warmupWrites++;
+                }
+            }
+
+            s_FastTargetScratch.Clear();
+            foreach (Renderer prepared in s_SharedUnityTransformPreparedTargets)
+            {
+                if (prepared == null ||
+                    (!s_FastUnityTransformSet.Contains(prepared) &&
+                     !s_SharedUnityTransformBoundsSet.Contains(prepared)))
+                {
+                    s_FastTargetScratch.Add(prepared);
+                }
+            }
+
+            for (int i = 0; i < s_FastTargetScratch.Count; i++)
+            {
+                DeactivateFastUnityTransformTarget(s_FastTargetScratch[i]);
+            }
+            s_FastTargetScratch.Clear();
+
+            RadialRendererBoundsRegistry.RestoreMissingSharedFailOpen(s_SharedFailOpenSet);
+            // preciseへ遷移した対象や破棄済み対象の通知を次refreshへ持ち越しません。
+            s_SharedUnityTransformMpbRevalidationTargets.Clear();
+            OmniPerformanceMarkers.PublishRadialFastPathWork(
+                s_FastUnityTransformTargets.Count +
+                s_SharedUnityTransformBoundsTargets.Count,
+                warmupWrites);
+        }
+
+        /// <summary>
+        /// Opaque persistent world Boundsが現在Cameraを含むよう、観測範囲を単調に拡張します。
+        /// 通常のCamera移動ではO(1)で、既存範囲を初めて越えたフレームだけ対象を書き直します。
+        /// </summary>
+        private static void EnsureSharedFailOpenCameraCoverage(Camera camera)
+        {
+            if (camera == null)
+            {
+                return;
+            }
+
+            Vector3 position = camera.transform.position;
+            if (!IsFinite(position))
+            {
+                return;
+            }
+
+            float requiredExtent =
+                Mathf.Max(Mathf.Abs(position.x), Mathf.Max(Mathf.Abs(position.y), Mathf.Abs(position.z))) +
+                FastFailOpenMargin;
+            if (requiredExtent <= s_SharedFailOpenCoverageExtent)
+            {
+                return;
+            }
+
+            float doubled = Mathf.Min(
+                MaximumSharedFailOpenExtent,
+                s_SharedFailOpenCoverageExtent * 2.0f);
+            float expandedExtent = Mathf.Max(requiredExtent, doubled);
+            bool hasExpandedBounds = TryBuildSharedFailOpenWorldBounds(
+                expandedExtent,
+                out Bounds expandedWorldBounds);
+
+            s_FastTargetScratch.Clear();
+            foreach (Renderer renderer in s_SharedFailOpenSet)
+            {
+                if (renderer == null ||
+                    !hasExpandedBounds ||
+                    !RadialRendererBoundsRegistry.TryApplySharedFailOpen(
+                        renderer,
+                        in expandedWorldBounds))
+                {
+                    s_FastTargetScratch.Add(renderer);
+                }
+            }
+
+            if (hasExpandedBounds)
+            {
+                s_SharedFailOpenCoverageExtent = expandedExtent;
+            }
+
+            // 適用を保証できないRendererは同じCameraのprecise loopへ即時移し、
+            // 古いBoundsやshared MPBを次の描画へ持ち越しません。
+            for (int i = 0; i < s_FastTargetScratch.Count; i++)
+            {
+                Renderer renderer = s_FastTargetScratch[i];
+                if (renderer == null)
+                {
+                    continue;
+                }
+
+                RadialRendererBoundsRegistry.RestoreSharedFailOpen(renderer);
+                s_SharedFailOpenSet.Remove(renderer);
+                s_FastUnityTransformSet.Remove(renderer);
+                s_FastUnityTransformTargets.Remove(renderer);
+                s_SharedUnityTransformPreparedTargets.Remove(renderer);
+                if (!s_PreciseTargets.Contains(renderer))
+                {
+                    s_PreciseTargets.Add(renderer);
+                }
+            }
+            s_FastTargetScratch.Clear();
+        }
+
+        private static void ReconcileNativeFallbackTargets()
+        {
+            foreach (Renderer renderer in s_DedicatedWorldSpaceFallbackTargets)
+            {
+                if (renderer == null)
+                {
+                    continue;
+                }
+
+                bool newlyPrepared = s_NativeFallbackPreparedTargets.Add(renderer);
+                bool explicitlyInvalidated =
+                    s_NativeFallbackMpbRevalidationTargets.Remove(renderer);
+                if (newlyPrepared || explicitlyInvalidated)
+                {
+                    WriteFastUnityTransformMode(renderer, enabled: false);
+                }
+            }
+
+            s_FastTargetScratch.Clear();
+            foreach (Renderer prepared in s_NativeFallbackPreparedTargets)
+            {
+                if (prepared == null ||
+                    !s_DedicatedWorldSpaceFallbackTargets.Contains(prepared))
+                {
+                    s_FastTargetScratch.Add(prepared);
+                }
+            }
+
+            for (int i = 0; i < s_FastTargetScratch.Count; i++)
+            {
+                s_NativeFallbackPreparedTargets.Remove(s_FastTargetScratch[i]);
+            }
+            s_FastTargetScratch.Clear();
+            s_NativeFallbackMpbRevalidationTargets.Clear();
+        }
+
+        private static void ReconcilePreciseIdentityTargets()
+        {
+            if (WarpEnabled)
+            {
+                s_PreciseIdentityPreparedTargets.Clear();
+                s_PreciseIdentityMpbRevalidationTargets.Clear();
+                return;
+            }
+
+            for (int i = 0; i < s_PreciseTargets.Count; i++)
+            {
+                Renderer renderer = s_PreciseTargets[i];
+                if (renderer == null)
+                {
+                    continue;
+                }
+
+                bool newlyPrepared = s_PreciseIdentityPreparedTargets.Add(renderer);
+                bool explicitlyInvalidated =
+                    s_PreciseIdentityMpbRevalidationTargets.Remove(renderer);
+                if (newlyPrepared || explicitlyInvalidated)
+                {
+                    WriteFastUnityTransformMode(renderer, enabled: false);
+                }
+            }
+
+            s_FastTargetScratch.Clear();
+            foreach (Renderer prepared in s_PreciseIdentityPreparedTargets)
+            {
+                if (prepared == null || !s_PreciseTargets.Contains(prepared))
+                {
+                    s_FastTargetScratch.Add(prepared);
+                }
+            }
+
+            for (int i = 0; i < s_FastTargetScratch.Count; i++)
+            {
+                s_PreciseIdentityPreparedTargets.Remove(s_FastTargetScratch[i]);
+            }
+            s_FastTargetScratch.Clear();
+            s_PreciseIdentityMpbRevalidationTargets.Clear();
+        }
+
+        private static void WriteFastUnityTransformMode(Renderer renderer, bool enabled)
+        {
+            if (renderer == null)
+            {
+                return;
+            }
+
+            s_Block ??= new MaterialPropertyBlock();
+            s_Block.Clear();
+            renderer.GetPropertyBlock(s_Block);
+            s_Block.SetFloat(s_UseRadialTransformId, enabled ? -1.0f : 0.0f);
+            s_Block.SetVector(s_RadialTransformRelativeId, Vector4.zero);
+            s_Block.SetVector(s_RadialTransformExponentsId, Vector4.zero);
+            s_Block.SetVector(s_RadialTransformBasisRow0Id, Vector4.zero);
+            s_Block.SetVector(s_RadialTransformBasisRow1Id, Vector4.zero);
+            s_Block.SetVector(s_RadialTransformBasisRow2Id, Vector4.zero);
+            s_Block.SetVector(s_RadialTransformNormalRow0Id, Vector4.zero);
+            s_Block.SetVector(s_RadialTransformNormalRow1Id, Vector4.zero);
+            s_Block.SetVector(s_RadialTransformNormalRow2Id, Vector4.zero);
+            s_Block.SetFloat(s_UseRigidAnchorId, 0.0f);
+            s_Block.SetFloat(s_LabelVisibleId, 1.0f);
+            renderer.SetPropertyBlock(s_Block);
+        }
+
+        private static void DeactivateFastUnityTransformTarget(Renderer renderer)
+        {
+            if (ReferenceEquals(renderer, null))
+            {
+                return;
+            }
+
+            s_FastUnityTransformSet.Remove(renderer);
+            s_FastUnityTransformTargets.Remove(renderer);
+            s_SharedUnityTransformBoundsSet.Remove(renderer);
+            s_SharedUnityTransformBoundsTargets.Remove(renderer);
+            if (renderer != null && s_SharedUnityTransformPreparedTargets.Remove(renderer))
+            {
+                WriteFastUnityTransformMode(renderer, enabled: false);
+                RadialRendererBoundsRegistry.RestoreSharedFailOpen(renderer);
+            }
+            else
+            {
+                s_SharedUnityTransformPreparedTargets.Remove(renderer);
+            }
+        }
+
+        private static void RestoreAllFastUnityTransformState()
+        {
+            s_FastTargetScratch.Clear();
+            foreach (Renderer renderer in s_SharedUnityTransformPreparedTargets)
+            {
+                s_FastTargetScratch.Add(renderer);
+            }
+            for (int i = 0; i < s_FastTargetScratch.Count; i++)
+            {
+                Renderer renderer = s_FastTargetScratch[i];
+                if (renderer != null)
+                {
+                    WriteFastUnityTransformMode(renderer, enabled: false);
+                }
+            }
+            s_FastTargetScratch.Clear();
+            s_SharedUnityTransformPreparedTargets.Clear();
+            s_SharedUnityTransformMpbRevalidationTargets.Clear();
+            s_SharedFailOpenSet.Clear();
+            RadialRendererBoundsRegistry.RestoreAllSharedFailOpen();
+            s_SharedFailOpenCoverageExtent =
+                LogicalPhysicalSafety.Limit + FastFailOpenMargin;
+            ReleaseSharedPacketCommandBuffer();
+        }
+        private static void RefreshDynamicWorldSpaceFallbackClassification()
+        {
+            bool changed = false;
+            for (int i = 0; i < s_DynamicWorldSpaceFallbackCandidates.Count; i++)
+            {
+                Renderer renderer = s_DynamicWorldSpaceFallbackCandidates[i];
+                if (renderer == null)
+                {
+                    continue;
+                }
+
+                bool requiresFallback = RequiresDedicatedWorldSpaceConversion(renderer);
+                bool classifiedFallback = s_DedicatedWorldSpaceFallbackTargets.Contains(renderer);
+                if (requiresFallback == classifiedFallback)
+                {
+                    continue;
+                }
+
+                changed = true;
+                if (requiresFallback)
+                {
+                    s_DedicatedWorldSpaceFallbackTargets.Add(renderer);
+                    // Local particleのshared packetをこのCameraへ持ち越すとworld-space頂点を
+                    // objectToWorldで二重変換します。現在frameからnative fail-openへ即時退避します。
+                    DeactivateFastUnityTransformTarget(renderer);
+                    s_NativeFallbackPreparedTargets.Add(renderer);
+                }
+                else
+                {
+                    s_DedicatedWorldSpaceFallbackTargets.Remove(renderer);
+                }
+            }
+
+            if (changed)
+            {
+                // path membershipもworld-space状態へ追従させます。現在frameは既存状態を
+                // fail-openで維持し、次Cameraのcold refreshで一覧を原子的に入れ替えます。
+                s_Dirty = true;
+                InvalidateLogicalViewportVetoCache();
+                WarnDedicatedWorldSpaceFallbacks();
+            }
+        }
+
+        private static void WarnDedicatedWorldSpaceFallbacks()
+        {
+            int newlyDetected = 0;
+            Renderer firstNew = null;
+            foreach (Renderer renderer in s_DedicatedWorldSpaceFallbackTargets)
+            {
+                if (renderer == null || !s_DedicatedWorldSpaceWarned.Add(renderer.GetEntityId()))
+                {
+                    continue;
+                }
+
+                firstNew ??= renderer;
+                newlyDetected++;
+            }
+
+            if (newlyDetected == 0)
+            {
+                return;
+            }
+
+            using (OmniPerformanceMarkers.RadialCompatibilityWarning.Auto())
+            {
+                s_CompatibilityWarningCallbackCount++;
+                OmniPerformanceMarkers.NoteRadialCompatibilityWarningCallback();
+                Debug.LogWarning(
+                    OmniL10n.Tr(
+                        "[Omni] {0} world-space Renderer(s) require dedicated Radial vertex conversion and " +
+                        "use the normal float fallback. Current fallback targets: {1}. Use Omni diagnostics " +
+                        "to inspect individual targets.",
+                        newlyDetected,
+                        s_DedicatedWorldSpaceFallbackTargets.Count),
+                    firstNew);
+            }
         }
 
         private static void RegisterPoseProvider(Renderer renderer)
         {
-            MonoBehaviour[] behaviours=renderer.GetComponentsInParent<MonoBehaviour>(true);
-            for(int i=0;i<behaviours.Length;i++)
+            if (renderer == null || s_PoseProviders.ContainsKey(renderer) ||
+                s_NoPoseProviderTargets.Contains(renderer))
             {
-                if(behaviours[i] is ILogicalRenderPoseProvider provider&&behaviours[i].isActiveAndEnabled)
+                return;
+            }
+
+            s_PoseProviderScratch.Clear();
+            renderer.GetComponentsInParent<MonoBehaviour>(true, s_PoseProviderScratch);
+            s_PoseProviderSearchCount++;
+            for (int i = 0; i < s_PoseProviderScratch.Count; i++)
+            {
+                MonoBehaviour behaviour = s_PoseProviderScratch[i];
+                if (behaviour is ILogicalRenderPoseProvider provider && behaviour.isActiveAndEnabled)
                 {
-                    s_PoseProviders[renderer]=provider;
+                    s_PoseProviders[renderer] = provider;
+                    s_PoseProviderScratch.Clear();
                     return;
                 }
             }
-        }
 
+            s_PoseProviderScratch.Clear();
+            s_NoPoseProviderTargets.Add(renderer);
+        }
         /// <summary>GPU本体、TMP、Editor補助描画が共有する論理描画姿勢を解決します。</summary>
         public static bool TryResolveLogicalRenderPose(
             Renderer renderer,Camera camera,in SceneViewLogicalRenderContext context,
@@ -823,10 +2058,11 @@ namespace Omni
                 return false;
             }
 
-            if(!s_PoseProviders.TryGetValue(renderer,out ILogicalRenderPoseProvider provider))
+            if (!s_PoseProviders.TryGetValue(renderer, out ILogicalRenderPoseProvider provider) &&
+                !s_NoPoseProviderTargets.Contains(renderer))
             {
                 RegisterPoseProvider(renderer);
-                s_PoseProviders.TryGetValue(renderer,out provider);
+                s_PoseProviders.TryGetValue(renderer, out provider);
             }
 
             if(provider is MonoBehaviour behaviour&&behaviour!=null&&behaviour.isActiveAndEnabled&&
@@ -1071,7 +2307,7 @@ namespace Omni
             if (camera == null)
                 return;
             EnsureSubscribed();
-            OnBeginCameraRendering(default, camera);
+            PrepareCamera(default, camera, useOrderedCommandBuffer: false);
         }
 
         private static void OnCameraPreCull(Camera camera)
@@ -1082,7 +2318,7 @@ namespace Omni
                 return;
             }
 
-            OnBeginCameraRendering(default, camera);
+            PrepareCamera(default, camera, useOrderedCommandBuffer: false);
         }
 
         /// <summary>
@@ -1109,27 +2345,71 @@ namespace Omni
 
         private static void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
+            PrepareCamera(context, camera, useOrderedCommandBuffer: true);
+        }
+
+        private static void PrepareCamera(
+            ScriptableRenderContext context, Camera camera, bool useOrderedCommandBuffer)
+        {
             using (OmniPerformanceMarkers.RadialCameraPreparation.Auto())
             {
-                OnBeginCameraRenderingCore(context, camera);
+                try
+                {
+                    OnBeginCameraRenderingCore(context, camera, useOrderedCommandBuffer);
+                }
+                catch
+                {
+                    // callback途中の例外ではcamera別/共有Boundsとpacketを残さずAuthoring値へ戻します。
+                    RestoreCameraScopedBounds();
+                    RestoreAllFastUnityTransformState();
+                    s_Dirty = true;
+                    InvalidateLogicalViewportVetoCache();
+                    WriteSharedCameraPacket(
+                        context, useOrderedCommandBuffer, camera,
+                        CreateDisabledSharedCameraPacket(camera));
+                    RestoreCameraScopedVisibility();
+                    RestoreSafeSortMode(camera);
+                    RestoreClipPlaneOverride(camera);
+                    throw;
+                }
             }
         }
 
         private static void OnBeginCameraRenderingCore(
-            ScriptableRenderContext context, Camera camera)
+            ScriptableRenderContext context, Camera camera, bool useOrderedCommandBuffer)
         {
             // 「どの層が何件消したか」の集計をフレーム境界で確定させます。Preview/Reflection
             // カメラで早期returnする前に呼ぶことで、描画されるフレームでは必ず1回通ります。
             OmniCullingDebug.BeginFrame();
+            // 旧active-view scratchを破棄します。camera Bounds自体は次の差分scopeで
+            // missingだけをUnity cull開始前に復元し、同一viewのnative writeを省略します。
+            RadialIndexedRendererCulling.AbortActiveCamera();
+            // 透明/Local Particleのworld BoundsはCamera固有です。遅延endや明示ApplyForCameraで
+            // 前viewが残っていても、次Cameraのsource Boundsを読む前に必ず元ownershipへ戻します。
+            RadialRendererBoundsRegistry.RestoreAllTransientWorldBounds();
             RestoreCameraScopedVisibility();
-            RestoreCameraScopedBounds();
             RestoreSafeSortMode(camera);
             if (camera == null ||
                 camera.cameraType == CameraType.Preview ||
                 camera.cameraType == CameraType.Reflection)
             {
+                // 非Radial viewへCamera別Boundsを持ち越さず、共有packetも明示的にnativeへ戻す。
+                RadialRendererBoundsRegistry.RestoreActiveBounds();
+                if (camera != null)
+                {
+                    WriteSharedCameraPacket(
+                        context, useOrderedCommandBuffer, camera,
+                        CreateDisabledSharedCameraPacket(camera));
+                }
+                PublishCameraWork(0, 0, 0, 0, camera != null ? 1 : 0);
                 return;
             }
+
+            int poseEvaluatedCount = 0;
+            int materialPropertyBlockWriteCount = 0;
+            int boundsBuildCount = 0;
+            int preciseFallbackCount = 0;
+            int sharedPacketWriteCount = 0;
 
             // このカメラのワープ元を解決します。優先順位は
             //   1. カメラ自身の RadialCamera（Game 等）
@@ -1198,6 +2478,7 @@ namespace Omni
             }
 
             WarpParameters parameters;
+            bool legacyShellCullingRequested = false;
             if (identity)
             {
                 if (OmniCullingDebug.DisableCulling && !useUnityStandardCulling)
@@ -1327,15 +2608,13 @@ namespace Omni
                 // 平行投影のScene Viewでは球本体だけが永続的に消えます。平行投影と
                 // シェルカリング権限のない観察カメラは、どちらもfail-openで解除します。
                 // OmniCullingDebug.DisableCullingも同じくfail-open側（ClearAll）へ倒します。
-                if (source.ApplyShellCulling&&!camera.orthographic&&
-                    !OmniCullingDebug.DisableCulling)
-                {
-                    RadialCullingSystem.ApplyShellCulling(camera, driver);
-                }
-                else
-                {
-                    RadialCullingSystem.ClearAll();
-                }
+                // 実行判断は検証済みBVH membershipとLogical eye/centerが揃う後段へ移す。
+                // ここで従来scanを開始すると、Gardenの4,000 Rendererをindexed経路と
+                // 二重走査してしまいます。
+                legacyShellCullingRequested =
+                    source.ApplyShellCulling && !camera.orthographic &&
+                    !OmniCullingDebug.DisableCulling;
+                RadialCullingSystem.ClearAll();
 
             }
 
@@ -1352,11 +2631,24 @@ namespace Omni
                 ResetStandardCullingMatrix(camera);
                 RadialCullingSystem.ClearAll();
             }
+            bool canRetainConservativeBounds =
+                !identity && hasCameraRelativeFrame && source.HasDriver;
+            if (!canRetainConservativeBounds)
+            {
+                // identity／非Radialへの遷移だけは元Boundsへ完全復元する。Record容量は再利用する。
+                RadialRendererBoundsRegistry.RestoreActiveBounds();
+            }
+
             if (s_Dirty)
             {
                 RefreshTargets();
             }
 
+            RefreshDynamicWorldSpaceFallbackClassification();
+            if (canRetainConservativeBounds)
+            {
+                EnsureSharedFailOpenCameraCoverage(camera);
+            }
             ApplyLogicalMaterialCompatibility(identity, camera);
 
             // Scene Viewの論理文脈と相対frame符号化失敗は、通常カメラ用のMPBと互換ではない。
@@ -1378,13 +2670,36 @@ namespace Omni
             // グローバルは対象 Renderer の有無に関わらず必ず出します。
             // フルスクリーンパスや Renderer Feature は s_Targets に載らず、
             // plain global 経路（RadialInject.hlsl）からしか値を受け取れません。
+            SharedCameraPacket sharedPacket;
             using (OmniPerformanceMarkers.RadialGlobalBindings.Auto())
             {
                 WriteGlobalWarpParameters(in parameters);
+                TryCreateSharedCameraPacket(
+                    camera, in source, in logicalContext, identity,
+                    hasCameraRelativeFrame, in parameters,
+                    out sharedPacket);
+                WriteSharedCameraPacket(
+                    context, useOrderedCommandBuffer, camera, in sharedPacket);
+                sharedPacketWriteCount = 1;
             }
 
+            // Warpキルスイッチはglobal状態です。RefreshTargetsでtrue precise対象を一度だけ
+            // UseRadialTransform=0へ戻した後は、Scene Viewの再描画ごとにRenderer MPBを
+            // read-modify-writeする必要がありません。TerrainはUnity固有MPBとpatch teardownを
+            // 持つため、既存の明示経路へ残します。
+            if (!WarpEnabled && s_TerrainTargets.Count == 0)
+            {
+                WriteMaterialParametersForCachedInstances(in parameters);
+                PublishCameraWork(0, 0, 0, 0, sharedPacketWriteCount);
+                return;
+            }
+
+            preciseFallbackCount = s_PreciseTargets.Count + s_TerrainTargets.Count;
             if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0)
             {
+                PublishCameraWork(
+                    poseEvaluatedCount, materialPropertyBlockWriteCount, boundsBuildCount,
+                    preciseFallbackCount, sharedPacketWriteCount);
                 return;
             }
 
@@ -1399,8 +2714,7 @@ namespace Omni
                 camera, in source, in logicalContext, out LogicalPosition3 logicalCacheCenter);
             bool hasLogicalEye = TryResolveLogicalEyePosition(
                 camera, in logicalContext, out LogicalPosition3 logicalEye);
-            bool useConservativeRadialBounds =
-                !identity && hasCameraRelativeFrame && source.HasDriver;
+            bool useConservativeRadialBounds = canRetainConservativeBounds;
             RadialSettings cullingBoundsSettings = useConservativeRadialBounds
                 ? RadialSettings.FromDriver(source.Driver)
                 : RadialSettings.Default;
@@ -1415,18 +2729,94 @@ namespace Omni
             ulong cameraBoundsRevision = EntityId.ToULong(camera.GetEntityId());
             if (useConservativeRadialBounds)
             {
+                // indexed staticとprecise fallbackを同じrevisionへ記録する。適用完了直後に
+                // EndScopeし、前view missingだけをUnity cull開始前に差分復元する。
                 RadialRendererBoundsRegistry.BeginScope();
+            }
+
+            bool canUseIndexedStaticCulling = ShouldUseIndexedStaticCulling(
+                useConservativeRadialBounds,
+                hasLogicalCacheCenter,
+                in logicalCacheCenter,
+                hasLogicalEye,
+                in logicalEye);
+            RadialIndexedCullingResult indexedCullingResult =
+                RadialIndexedCullingResult.NotApplicable;
+            if (canUseIndexedStaticCulling)
+            {
+                indexedCullingResult = RadialIndexedRendererCulling.ApplyForCamera(
+                    camera,
+                    in logicalCacheCenter,
+                    in logicalEye,
+                    physicalWarpCenter,
+                    in cullingBoundsSettings,
+                    source.IncludeUnwarpedCullingVolume,
+                    cameraBoundsRevision);
+                boundsBuildCount += RadialIndexedRendererCulling.LastCandidateCount;
+            }
+
+            if (indexedCullingResult != RadialIndexedCullingResult.NotApplicable)
+            {
+                // indexed staticはRenderer.forceRenderingOffを使わない。dynamic/非indexedも
+                // 可視側へ残し、複数Cameraでグローバルvisibilityを共有しません。
+                RadialCullingSystem.ClearAll();
+            }
+            else if (legacyShellCullingRequested)
+            {
+                RadialCullingSystem.ApplyShellCulling(camera, source.Driver);
+            }
+            else
+            {
+                RadialCullingSystem.ClearAll();
             }
 
             // beginCameraRendering はカメラ描画の直前に発火するため、ここで書いた
             // MaterialPropertyBlock はこのカメラの不透明描画で読み取られます。
             // カメラ順次描画のため、カメラごとに正しい値が反映されます。
-            for (int i = s_Targets.Count - 1; i >= 0; i--)
+            using (OmniPerformanceMarkers.RadialRendererTraversal.Auto())
             {
-                Renderer r = s_Targets[i];
+            // 透明ordinary Mesh/Local ParticleはGPUと同じshared packetを使ってmapped sorting
+            // 中心だけをfloatで求めます。多倍長Logical AABBとper-Renderer MPBは使いません。
+            if (useConservativeRadialBounds && sharedPacket.Enabled)
+            {
+                for (int i = s_SharedUnityTransformBoundsTargets.Count - 1; i >= 0; i--)
+                {
+                    Renderer sharedRenderer = s_SharedUnityTransformBoundsTargets[i];
+                    if (sharedRenderer == null)
+                    {
+                        s_SharedUnityTransformBoundsTargets.RemoveAt(i);
+                        s_SharedUnityTransformBoundsSet.Remove(sharedRenderer);
+                        continue;
+                    }
+
+                    Bounds transientWorldBounds;
+                    using (OmniPerformanceMarkers.RadialBoundsBuild.Auto())
+                    {
+                        // falseでもcamera中心の有限fail-open Boundsが返るため、その値を適用します。
+                        TryBuildSharedTransientWorldBounds(
+                            sharedRenderer,
+                            camera,
+                            in sharedPacket,
+                            out transientWorldBounds);
+                    }
+
+                    using (OmniPerformanceMarkers.RadialBoundsApply.Auto())
+                    {
+                        RadialRendererBoundsRegistry.TryApplyTransientWorld(
+                            sharedRenderer,
+                            in transientWorldBounds);
+                    }
+                    boundsBuildCount++;
+                }
+            }
+
+            for (int i = s_PreciseTargets.Count - 1; i >= 0; i--)
+            {
+                Renderer r = s_PreciseTargets[i];
                 if (r == null)
                 {
-                    s_Targets.RemoveAt(i);
+                    s_PreciseTargets.RemoveAt(i);
+                    s_Targets.Remove(r);
                     continue;
                 }
 
@@ -1444,6 +2834,7 @@ namespace Omni
                     continue;
                 }
 
+                poseEvaluatedCount++;
                 if(!TryResolveLogicalRenderPose(
                     r,camera,in logicalContext,out LogicalRenderPose pose)||
                     !LogicalRenderProxyRegistry.TryPrepare(
@@ -1455,39 +2846,49 @@ namespace Omni
 
                 if (useConservativeRadialBounds)
                 {
-                    ApplyConservativeRadialCullingBounds(
-                        renderTarget, in safetyResult, hasLogicalCacheCenter,
-                        in logicalCacheCenter, hasLogicalEye, in logicalEye,
-                        physicalWarpCenter,
-                        in cullingBoundsSettings, source.IncludeUnwarpedCullingVolume,
-                        cameraBoundsRevision, EntityId.ToULong(r.GetEntityId()));
+                    // Logical proxyは既に有限なCamera追従Boundsを所有するため、二重適用しません。
+                    if (LogicalRenderProxyRegistry.IsCullingBoundsOverridden(r))
+                    {
+                        // TryPrepareが今Camera用proxy Boundsを同期済みなので、前Cameraの復元値を書かない。
+                        RadialRendererBoundsRegistry.RelinquishPreservingCurrent(renderTarget);
+                    }
+                    else
+                    {
+                        boundsBuildCount++;
+                        ApplyConservativeRadialCullingBounds(
+                            renderTarget, in safetyResult, hasLogicalCacheCenter,
+                            in logicalCacheCenter, hasLogicalEye, in logicalEye,
+                            physicalWarpCenter,
+                            in cullingBoundsSettings, source.IncludeUnwarpedCullingVolume,
+                            cameraBoundsRevision, EntityId.ToULong(r.GetEntityId()));
+                    }
                 }
 
-                r.GetPropertyBlock(s_Block);
-                WriteWarpParameters(s_Block, in parameters);
-                if (!hasCameraRelativeFrame || RequiresDedicatedWorldSpaceConversion(r))
+                using (OmniPerformanceMarkers.RadialPropertyBlock.Auto())
                 {
-                    ClearRadialTransformParameters(s_Block);
-                    WarnCompatibilityOnce(
-                        r,
-                        OmniL10n.Tr(
-                            "[Omni] '{0}' is a world-space {1}. RadialTransform requires dedicated vertex " +
-                            "transformation, so this falls back to the normal float path.", r.name, r.GetType().Name));
+                    r.GetPropertyBlock(s_Block);
+                    WriteWarpParameters(s_Block, in parameters);
+                    if (!hasCameraRelativeFrame || s_DedicatedWorldSpaceFallbackTargets.Contains(r))
+                    {
+                        ClearRadialTransformParameters(s_Block);
+                    }
+                    else
+                    {
+                        WriteCameraScopedRadialTransform(
+                            s_Block,camera,source,in logicalContext,in pose,identity,
+                            s_RigidAnchor.Contains(r));
+                    }
+                    WriteLabelVisibility(
+                        s_Block,
+                        !s_RigidAnchor.Contains(r) || rigidLabelsVisible);
+                    renderTarget.SetPropertyBlock(s_Block);
+                    materialPropertyBlockWriteCount++;
                 }
-                else
-                {
-                    WriteCameraScopedRadialTransform(
-                        s_Block,camera,source,in logicalContext,in pose,identity,
-                        s_RigidAnchor.Contains(r));
-                }
-                WriteLabelVisibility(
-                    s_Block,
-                    !s_RigidAnchor.Contains(r) || rigidLabelsVisible);
-                renderTarget.SetPropertyBlock(s_Block);
                 if (canUseFarFieldCache)
                 {
                     RadialFarFieldCache.MarkApplied(r);
                 }
+            }
             }
 
             // 元Material単位で共有しているランタイムインスタンスへ、Rendererの数によらず
@@ -1506,29 +2907,29 @@ namespace Omni
                     continue;
                 }
 
-                t.GetSplatMaterialPropertyBlock(s_Block);
-                WriteWarpParameters(s_Block, in parameters);
-                // Terrain は地形そのもの（実体）なので剛体アンカーの対象外です。
-                if (hasCameraRelativeFrame)
+                using (OmniPerformanceMarkers.RadialPropertyBlock.Auto())
                 {
-                    WriteCameraScopedRadialTransform(
-                        s_Block, camera, source, in logicalContext, t.transform, identity,
-                        rigidAnchor: false);
+                    t.GetSplatMaterialPropertyBlock(s_Block);
+                    WriteWarpParameters(s_Block, in parameters);
+                    // Terrain は地形そのもの（実体）なので剛体アンカーの対象外です。
+                    if (hasCameraRelativeFrame)
+                    {
+                        WriteCameraScopedRadialTransform(
+                            s_Block, camera, source, in logicalContext, t.transform, identity,
+                            rigidAnchor: false);
+                    }
+                    else
+                    {
+                        ClearRadialTransformParameters(s_Block);
+                    }
+                    t.SetSplatMaterialPropertyBlock(s_Block);
+                    materialPropertyBlockWriteCount++;
                 }
-                else
-                {
-                    ClearRadialTransformParameters(s_Block);
-                }
-                t.SetSplatMaterialPropertyBlock(s_Block);
                 if (!identity && t.drawTreesAndFoliage)
                 {
                     s_CameraTerrainFoliage.Add((t, true));
                     t.drawTreesAndFoliage = false;
-                    WarnCompatibilityOnce(
-                        t,
-                        OmniL10n.Tr(
-                            "[Omni] '{0}''s Terrain surface renders in Radial mode, but tree/detail lacks " +
-                            "dedicated transform support, so they are hidden on this camera.", t.name));
+                    WarnCompatibilityOnce(t, CompatibilityWarningKind.TerrainFoliageHidden);
                 }
 
                 // TerrainはURP native surfaceが頂点ワープを解釈できないため、RadialTransform契約を
@@ -1573,21 +2974,26 @@ namespace Omni
                         continue;
                     }
 
-                    patchRenderer.GetPropertyBlock(s_Block);
-                    WriteWarpParameters(s_Block, in parameters);
-                    WriteCameraScopedRadialTransform(
-                        s_Block,
-                        camera,
-                        source,
-                        in logicalContext,
-                        t.transform,
-                        identity,
-                        rigidAnchor: false);
-                    patchRenderer.SetPropertyBlock(s_Block);
+                    using (OmniPerformanceMarkers.RadialPropertyBlock.Auto())
+                    {
+                        patchRenderer.GetPropertyBlock(s_Block);
+                        WriteWarpParameters(s_Block, in parameters);
+                        WriteCameraScopedRadialTransform(
+                            s_Block,
+                            camera,
+                            source,
+                            in logicalContext,
+                            t.transform,
+                            identity,
+                            rigidAnchor: false);
+                        patchRenderer.SetPropertyBlock(s_Block);
+                        materialPropertyBlockWriteCount++;
+                    }
                     EnableObjectMotionVectors(patchRenderer);
 
                     if (useConservativeRadialBounds)
                     {
+                        boundsBuildCount++;
                         ApplyConservativeRadialCullingBounds(
                             patchRenderer,
                             in terrainSafety,
@@ -1605,10 +3011,40 @@ namespace Omni
 
                 s_TerrainPatchRenderers.Clear();
             }
+
+            if (useConservativeRadialBounds)
+            {
+                // 現view候補は次viewまで保持し、missingだけをここで元Boundsへ戻す。
+                // A連続はTryApplyのbit一致skip、A→BはBのbegin内でA-onlyを復元する。
+                RadialRendererBoundsRegistry.EndScope();
+            }
+
+            PublishCameraWork(
+                poseEvaluatedCount, materialPropertyBlockWriteCount, boundsBuildCount,
+                preciseFallbackCount, sharedPacketWriteCount);
+        }
+
+        /// <summary>
+        /// ordinary static BVHを使える自己中心viewかを判定します。旧forceRenderingOff shellの
+        /// 権限とは独立しており、Play中Scene Viewでもeyeとwarp centerが一致すれば使用できます。
+        /// </summary>
+        internal static bool ShouldUseIndexedStaticCulling(
+            bool useConservativeRadialBounds,
+            bool hasLogicalWarpCenter,
+            in LogicalPosition3 logicalWarpCenter,
+            bool hasLogicalEye,
+            in LogicalPosition3 logicalEye)
+        {
+            return useConservativeRadialBounds &&
+                hasLogicalWarpCenter &&
+                hasLogicalEye &&
+                logicalEye.Equals(logicalWarpCenter) &&
+                OmniCullingDebug.UseCulling;
         }
 
         private static void ApplyLogicalMaterialCompatibility(bool identity, Camera camera)
         {
+            using var compatibilityScope = OmniPerformanceMarkers.RadialCompatibility.Auto();
             if (identity)
             {
                 if (Application.isPlaying)
@@ -1617,13 +3053,7 @@ namespace Omni
                     {
                         Renderer renderer = s_LogicalNonRadialTargets[i];
                         WarnCompatibilityOnce(
-                            renderer,
-                            renderer != null
-                                ? OmniL10n.Tr(
-                                    "[Omni] '{0}' is under a LogicalTransform but uses a non-Radial material. " +
-                                    "The standard Camera shows the Transform snapshot from when Play started, " +
-                                    "and does not follow Logical movement at runtime.", renderer.name)
-                                : string.Empty);
+                            renderer, CompatibilityWarningKind.LogicalNonRadialRuntimeSnapshot);
                     }
                 }
 
@@ -1641,12 +3071,19 @@ namespace Omni
                 // 隠しても診断上の意味がありません。
                 if (camera != null && camera.cameraType == CameraType.SceneView)
                 {
-                    for (int i = 0; i < s_Targets.Count; i++)
+                    for (int i = 0; i < s_LogicalRadialCompatibleTargets.Count; i++)
                     {
-                        Renderer renderer = s_Targets[i];
-                        if (renderer == null ||
-                            renderer.GetComponentInParent<LogicalTransform>(true) == null)
+                        Renderer renderer = s_LogicalRadialCompatibleTargets[i];
+                        if (renderer == null)
                         {
+                            continue;
+                        }
+
+                        if (!SupportsLogicalRadialMaterialNonAlloc(renderer))
+                        {
+                            // compatible→incompatibleへ変化した現在frameは表示側へ倒し、次Cameraで再分類します。
+                            s_Dirty = true;
+                            InvalidateLogicalViewportVetoCache();
                             continue;
                         }
 
@@ -1662,10 +3099,7 @@ namespace Omni
                         }
 
                         HideLogicalRendererForCamera(
-                            renderer,
-                            OmniL10n.Tr(
-                                "[Omni] '{0}' uses a Radial-compatible material, so it is hidden in the " +
-                                "standard Scene View. Switch to the logarithmic (Radial) Scene View.", renderer.name));
+                            renderer, CompatibilityWarningKind.RadialCompatibleStandardSceneRendererHidden);
                     }
 
                     for (int i = 0; i < s_TerrainTargets.Count; i++)
@@ -1678,10 +3112,7 @@ namespace Omni
                         }
 
                         HideLogicalTerrainForCamera(
-                            terrain,
-                            OmniL10n.Tr(
-                                "[Omni] '{0}' uses a Radial-compatible Terrain material, so it is hidden in " +
-                                "the standard Scene View. Switch to the logarithmic (Radial) Scene View.", terrain.name));
+                            terrain, CompatibilityWarningKind.RadialCompatibleStandardSceneTerrainHidden);
                     }
                 }
 
@@ -1699,22 +3130,25 @@ namespace Omni
             // できても新しいカメラ単位RadialTransformを解釈できません。Logical対象を
             // Transformスナップショット位置で誤表示しないよう、明示対応プロパティが無ければ
             // このカメラだけ非表示にします。
-            for (int i = 0; i < s_Targets.Count; i++)
+            for (int i = 0; i < s_LogicalRadialIncompatibleTargets.Count; i++)
             {
-                Renderer renderer = s_Targets[i];
-                if (renderer == null ||
-                    renderer.GetComponentInParent<LogicalTransform>(true) == null ||
-                    SupportsLogicalRadialMaterial(renderer.sharedMaterials))
+                Renderer renderer = s_LogicalRadialIncompatibleTargets[i];
+                if (renderer == null)
                 {
                     continue;
                 }
 
+                if (SupportsLogicalRadialMaterialNonAlloc(renderer))
+                {
+                    // incompatible→compatibleを旧分類のまま隠すとfalse negativeになるため、
+                    // 現在frameは表示側へ倒し、次Cameraでdirty refreshします。
+                    s_Dirty = true;
+                    InvalidateLogicalViewportVetoCache();
+                    continue;
+                }
+
                 HideLogicalRendererForCamera(
-                    renderer,
-                    OmniL10n.Tr(
-                        "[Omni] '{0}' is under a LogicalTransform, but its material does not support " +
-                        "RadialTransform, so it is hidden on the Radial camera. Change it to a shader that " +
-                        "supports _RadialGlobal_UseRadialTransform.", renderer.name));
+                    renderer, CompatibilityWarningKind.RadialTransformUnsupportedRendererHidden);
             }
 
             for (int i = 0; i < s_TerrainTargets.Count; i++)
@@ -1728,10 +3162,7 @@ namespace Omni
                 }
 
                 HideLogicalTerrainForCamera(
-                    terrain,
-                    OmniL10n.Tr(
-                        "[Omni] '{0}' is under a LogicalTransform, but its Terrain material does not " +
-                        "support RadialTransform, so it is hidden on the Radial camera.", terrain.name));
+                    terrain, CompatibilityWarningKind.RadialTransformUnsupportedTerrainHidden);
             }
 
             // ここから下は「Radialシェーダーを一切使っていない」対象です。上の2ループは
@@ -1742,55 +3173,47 @@ namespace Omni
             for (int i = 0; i < s_LogicalNonRadialTargets.Count; i++)
             {
                 HideLogicalRendererForCamera(
-                    s_LogicalNonRadialTargets[i],
-                    s_LogicalNonRadialTargets[i] != null
-                        ? OmniL10n.Tr(
-                            "[Omni] '{0}' is under a LogicalTransform, but its material does not support " +
-                            "Radial, so it is hidden on the Radial camera. Generate and apply one via Omni " +
-                            "Manager's \"Materials\"/\"Shaders\" tabs.", s_LogicalNonRadialTargets[i].name)
-                        : string.Empty);
+                    s_LogicalNonRadialTargets[i], CompatibilityWarningKind.NonRadialRendererHidden);
             }
 
             for (int i = 0; i < s_LogicalNonRadialTerrainTargets.Count; i++)
             {
                 HideLogicalTerrainForCamera(
-                    s_LogicalNonRadialTerrainTargets[i],
-                    s_LogicalNonRadialTerrainTargets[i] != null
-                        ? OmniL10n.Tr(
-                            "[Omni] '{0}' is under a LogicalTransform, but its Terrain material does not " +
-                            "support Radial, so it is hidden on the Radial camera.", s_LogicalNonRadialTerrainTargets[i].name)
-                        : string.Empty);
+                    s_LogicalNonRadialTerrainTargets[i], CompatibilityWarningKind.NonRadialTerrainHidden);
             }
         }
 
-        private static void HideLogicalRendererForCamera(Renderer renderer, string message)
+        private static bool HideLogicalRendererForCamera(
+            Renderer renderer, CompatibilityWarningKind warningKind)
         {
             if (renderer == null || renderer.forceRenderingOff ||
                 OmniCullingDebug.DisableCulling)
             {
-                return;
+                return false;
             }
 
             renderer.forceRenderingOff = true;
             s_CameraHiddenLogicalRenderers.Add(renderer);
             OmniCullingDebug.NoteHidden(renderer, OmniHideLayer.MaterialCompatibility);
-            WarnCompatibilityOnce(renderer, message);
+            WarnCompatibilityOnce(renderer, warningKind);
+            return true;
         }
 
-        private static void HideLogicalTerrainForCamera(Terrain terrain, string message)
+        private static bool HideLogicalTerrainForCamera(
+            Terrain terrain, CompatibilityWarningKind warningKind)
         {
             if (terrain == null || OmniCullingDebug.DisableCulling)
             {
-                return;
+                return false;
             }
 
             s_CameraHiddenLogicalTerrains.Add(
                 (terrain, terrain.drawHeightmap, terrain.drawTreesAndFoliage));
             terrain.drawHeightmap = false;
             terrain.drawTreesAndFoliage = false;
-            WarnCompatibilityOnce(terrain, message);
+            WarnCompatibilityOnce(terrain, warningKind);
+            return true;
         }
-
         private static bool RequiresDedicatedWorldSpaceConversion(Renderer renderer)
         {
             if (renderer is LineRenderer line && line.useWorldSpace)
@@ -1813,17 +3236,72 @@ namespace Omni
             return false;
         }
 
-        private static void WarnCompatibilityOnce(UnityEngine.Object context, string message)
+        private enum CompatibilityWarningKind
         {
-            if (context == null || string.IsNullOrEmpty(message) ||
-                !s_CompatibilityWarnings.Add(context.GetEntityId()))
+            TerrainFoliageHidden,
+            LogicalNonRadialRuntimeSnapshot,
+            RadialCompatibleStandardSceneRendererHidden,
+            RadialCompatibleStandardSceneTerrainHidden,
+            RadialTransformUnsupportedRendererHidden,
+            RadialTransformUnsupportedTerrainHidden,
+            NonRadialRendererHidden,
+            NonRadialTerrainHidden,
+        }
+
+        private static void WarnCompatibilityOnce(
+            UnityEngine.Object context, CompatibilityWarningKind warningKind)
+        {
+            // messageの翻訳・formatより先にEntityIdを予約し、既報Camera callbackでは文字列を生成しません。
+            if (context == null || !s_CompatibilityWarnings.Add(context.GetEntityId()))
             {
                 return;
             }
 
-            Debug.LogWarning(message, context);
+            string message = BuildCompatibilityWarningMessage(context, warningKind);
+            using (OmniPerformanceMarkers.RadialCompatibilityWarning.Auto())
+            {
+                s_CompatibilityWarningCallbackCount++;
+                OmniPerformanceMarkers.NoteRadialCompatibilityWarningCallback();
+                Debug.LogWarning(message, context);
+            }
         }
 
+        private static string BuildCompatibilityWarningMessage(
+            UnityEngine.Object context, CompatibilityWarningKind warningKind)
+        {
+            string objectName = context.name;
+            return warningKind switch
+            {
+                CompatibilityWarningKind.TerrainFoliageHidden => OmniL10n.Tr(
+                    "[Omni] '{0}'s Terrain surface renders in Radial mode, but tree/detail lacks " +
+                    "dedicated transform support, so they are hidden on this camera.", objectName),
+                CompatibilityWarningKind.LogicalNonRadialRuntimeSnapshot => OmniL10n.Tr(
+                    "[Omni] '{0}' is under a LogicalTransform but uses a non-Radial material. " +
+                    "The standard Camera shows the Transform snapshot from when Play started, " +
+                    "and does not follow Logical movement at runtime.", objectName),
+                CompatibilityWarningKind.RadialCompatibleStandardSceneRendererHidden => OmniL10n.Tr(
+                    "[Omni] '{0}' uses a Radial-compatible material, so it is hidden in the " +
+                    "standard Scene View. Switch to the logarithmic (Radial) Scene View.", objectName),
+                CompatibilityWarningKind.RadialCompatibleStandardSceneTerrainHidden => OmniL10n.Tr(
+                    "[Omni] '{0}' uses a Radial-compatible Terrain material, so it is hidden in " +
+                    "the standard Scene View. Switch to the logarithmic (Radial) Scene View.", objectName),
+                CompatibilityWarningKind.RadialTransformUnsupportedRendererHidden => OmniL10n.Tr(
+                    "[Omni] '{0}' is under a LogicalTransform, but its material does not support " +
+                    "RadialTransform, so it is hidden on the Radial camera. Change it to a shader that " +
+                    "supports _RadialGlobal_UseRadialTransform.", objectName),
+                CompatibilityWarningKind.RadialTransformUnsupportedTerrainHidden => OmniL10n.Tr(
+                    "[Omni] '{0}' is under a LogicalTransform, but its Terrain material does not " +
+                    "support RadialTransform, so it is hidden on the Radial camera.", objectName),
+                CompatibilityWarningKind.NonRadialRendererHidden => OmniL10n.Tr(
+                    "[Omni] '{0}' is under a LogicalTransform, but its material does not support " +
+                    "Radial, so it is hidden on the Radial camera. Generate and apply one via Omni " +
+                    "Manager's \"Materials\"/\"Shaders\" tabs.", objectName),
+                CompatibilityWarningKind.NonRadialTerrainHidden => OmniL10n.Tr(
+                    "[Omni] '{0}' is under a LogicalTransform, but its Terrain material does not " +
+                    "support Radial, so it is hidden on the Radial camera.", objectName),
+                _ => string.Empty,
+            };
+        }
         /// <summary>
         /// 1 フレーム・1 カメラ分のワープ設定です。Renderer 用ループと Terrain 用ループが
         /// まったく同じ値を書くことを型で保証するために切り出しています。
@@ -1961,24 +3439,22 @@ namespace Omni
         private static void OnEndCameraRendering(
             ScriptableRenderContext context, Camera camera)
         {
-            // Renderer.boundsはこの後にUnityが実行するScene Viewの選択・Gizmo等でも参照されます。
-            // ここで戻すと巨大Transformが再びネイティブソートへ入り、distanceForSortがInfinityに
-            // なります。次のOnBeginCameraRendering冒頭で必ず復元してから、そのカメラに必要な
-            // Boundsを再適用するため、カメラ間の状態は混ざりません。
-            RestoreCameraScopedBounds();
+            using var cleanupScope = OmniPerformanceMarkers.RadialCameraCleanup.Auto();
+            RadialIndexedRendererCulling.EndCamera(camera);
+            // 透明/Local ParticleのBoundsはsorting中心もCamera固有で、Particleの自動Boundsを
+            // 描画間に止めてはいけないため、通常の差分scopeと違って毎Camera終了時に戻します。
+            RadialRendererBoundsRegistry.RestoreAllTransientWorldBounds();
+            // Bounds差分scopeはbegin callback内の適用完了直後に確定済みです。
+            // ここでは現view候補を復元せず、次viewのbit一致skipへ保持します。
             RestoreCameraScopedVisibility();
             RadialCullingSystem.ClearAll();
             RestoreSafeSortMode(camera);
 
-            // 通常のRadialワープ（cullingMatrix / projectionMatrix の上書き）は、描画中だけ
-            // 有効であるべきです。Game Viewでも描画直後にUnity EditorのGUI・Input Systemが
-            // camera.projectionMatrixを使って画面座標やマウスレイを再計算するため、上書き状態を
-            // 次の描画まで残すとCameraのnear/farプロパティと投影行列が食い違います。
-            // GUIViewの画面端処理でフラスタム外警告が発生します。
-            // 描画完了時点で、全カメラの実投影行列を標準状態へ戻します。
-            // （次のOnBeginCameraRenderingで改めて上書きされるため、描画結果自体は変わりません）。
+            // Omniが描画中だけ所有したprojection/culling状態を追跡集合から復元します。
+            // 外部systemが設定した未追跡cullingMatrixはそのsystemの正本なので、Camera終了を
+            // 観測しただけのOmniがResetしてはいけません。RestoreCullingMatrixは追跡なしならno-opです。
             RestoreClipPlaneOverride(camera);
-            ResetStandardCullingMatrix(camera);
+            RestoreCullingMatrix(camera);
 
             if (!Application.isPlaying)
                 RestoreRuntimeMaterialInstances();
@@ -2146,6 +3622,7 @@ namespace Omni
                 return;
             }
 
+            using var boundsBuildScope = OmniPerformanceMarkers.RadialBoundsBuild.Auto();
             RadialCullingBoundsResult result;
             if (!OmniCullingDebug.UseCulling)
             {
@@ -2185,17 +3662,22 @@ namespace Omni
                     out result);
             }
 
-            if (result.IsVisibleCandidate)
+            using (OmniPerformanceMarkers.RadialBoundsApply.Auto())
             {
-                RadialRendererBoundsRegistry.TryApply(renderTarget, in result.WorldBounds);
-            }
-            else
-            {
-                RadialRendererBoundsRegistry.Restore(renderTarget);
+                if (result.IsVisibleCandidate)
+                {
+                    RadialRendererBoundsRegistry.TryApply(renderTarget, in result.WorldBounds);
+                }
+                else
+                {
+                    RadialRendererBoundsRegistry.Restore(renderTarget);
+                }
             }
         }
         private static void RestoreCameraScopedBounds()
         {
+            RadialIndexedRendererCulling.AbortActiveCamera();
+            RadialRendererBoundsRegistry.RestoreAllTransientWorldBounds();
             RadialRendererBoundsRegistry.AbortScope();
         }
 
@@ -2769,24 +4251,24 @@ namespace Omni
             block?.SetFloat(s_UseRigidAnchorId, 0.0f);
             block?.SetFloat(s_LabelVisibleId, 1.0f);
         }
-        private static bool SupportsLogicalRadialMaterial(Material[] materials)
+        private static bool SupportsLogicalRadialMaterialNonAlloc(Renderer renderer)
         {
-            if (materials == null || materials.Length == 0)
+            if (renderer == null)
             {
                 return false;
             }
 
-            for (int i = 0; i < materials.Length; i++)
+            s_SharedMaterialScratch.Clear();
+            renderer.GetSharedMaterials(s_SharedMaterialScratch);
+            bool supports = s_SharedMaterialScratch.Count > 0;
+            for (int i = 0; supports && i < s_SharedMaterialScratch.Count; i++)
             {
-                Material material = materials[i];
-                if (material == null ||
-                    !material.HasProperty(s_UseRadialTransformId))
-                {
-                    return false;
-                }
+                Material material = s_SharedMaterialScratch[i];
+                supports = material != null && material.HasProperty(s_UseRadialTransformId);
             }
 
-            return true;
+            s_SharedMaterialScratch.Clear();
+            return supports;
         }
 
         internal static void WriteWarpParameters(
@@ -2804,6 +4286,126 @@ namespace Omni
 
         }
 
+        internal static bool TryCreateSharedCameraPacket(
+            Camera camera,
+            in RadialWarpSource source,
+            in SceneViewLogicalRenderContext logicalContext,
+            bool identity,
+            bool hasCameraRelativeFrame,
+            in WarpParameters parameters,
+            out SharedCameraPacket packet)
+        {
+            Vector4 originRelative = Vector4.zero;
+            bool enabled = !identity && hasCameraRelativeFrame &&
+                (s_FastUnityTransformTargets.Count > 0 ||
+                 s_SharedUnityTransformBoundsTargets.Count > 0);
+            if (enabled)
+            {
+                Vector3 originMantissa = Vector3.zero;
+                float originExponent = 0.0f;
+                enabled = TryResolveLogicalWarpCenter(
+                        camera, in source, in logicalContext,
+                        out LogicalPosition3 logicalCenter) &&
+                    LogicalPosition3.TryDifference(
+                        LogicalPosition3.Zero, logicalCenter,
+                        out LogicalVector3 originToCenter) &&
+                    RadialTransform.TryEncodeRelativeVector(
+                        originToCenter, out originMantissa,
+                        out originExponent);
+                if (enabled)
+                {
+                    originRelative = new Vector4(
+                        originMantissa.x, originMantissa.y, originMantissa.z,
+                        originExponent);
+                }
+            }
+
+            packet = new SharedCameraPacket(enabled, in parameters, in originRelative);
+            return enabled;
+        }
+
+        private static SharedCameraPacket CreateDisabledSharedCameraPacket(Camera camera)
+        {
+            WarpParameters parameters = CreateIdentityParameters(camera);
+            Vector4 originRelative = Vector4.zero;
+            return new SharedCameraPacket(false, in parameters, in originRelative);
+        }
+
+        private static void WriteSharedCameraPacket(
+            ScriptableRenderContext context,
+            bool useOrderedCommandBuffer,
+            Camera camera,
+            in SharedCameraPacket packet)
+        {
+            if (camera == null)
+            {
+                return;
+            }
+
+            if (useOrderedCommandBuffer)
+            {
+                s_SharedPacketCommandBuffer ??= new CommandBuffer
+                {
+                    name = "Omni Radial Shared Camera Packet",
+                };
+                s_SharedPacketCommandBuffer.Clear();
+                s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedStateId, packet.State);
+                s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedCurveId, packet.Curve);
+                s_SharedPacketCommandBuffer.SetGlobalVector(
+                    s_SharedEyeRelativeId, packet.EyeRelative);
+                s_SharedPacketCommandBuffer.SetGlobalVector(
+                    s_SharedOriginRelativeId, packet.OriginRelative);
+                s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedViewRow0Id, packet.ViewRow0);
+                s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedViewRow1Id, packet.ViewRow1);
+                s_SharedPacketCommandBuffer.SetGlobalVector(s_SharedViewRow2Id, packet.ViewRow2);
+                context.ExecuteCommandBuffer(s_SharedPacketCommandBuffer);
+                s_SharedPacketCommandBuffer.Clear();
+            }
+            else
+            {
+                // Built-in preCullと明示Applyは即時実行です。SRP callbackだけが上の順序付き経路を使います。
+                Shader.SetGlobalVector(s_SharedStateId, packet.State);
+                Shader.SetGlobalVector(s_SharedCurveId, packet.Curve);
+                Shader.SetGlobalVector(s_SharedEyeRelativeId, packet.EyeRelative);
+                Shader.SetGlobalVector(s_SharedOriginRelativeId, packet.OriginRelative);
+                Shader.SetGlobalVector(s_SharedViewRow0Id, packet.ViewRow0);
+                Shader.SetGlobalVector(s_SharedViewRow1Id, packet.ViewRow1);
+                Shader.SetGlobalVector(s_SharedViewRow2Id, packet.ViewRow2);
+            }
+
+            s_LastSharedCameraPacket = packet;
+            s_LastSharedPacketCameraId = camera.GetEntityId();
+        }
+
+        private static void ReleaseSharedPacketCommandBuffer()
+        {
+            Shader.SetGlobalVector(s_SharedStateId, Vector4.zero);
+            if (s_SharedPacketCommandBuffer != null)
+            {
+                s_SharedPacketCommandBuffer.Release();
+                s_SharedPacketCommandBuffer = null;
+            }
+            s_LastSharedCameraPacket = default;
+            s_LastSharedPacketCameraId = EntityId.None;
+        }
+
+        private static void PublishCameraWork(
+            int poseEvaluated,
+            int materialPropertyBlockWrites,
+            int boundsBuilds,
+            int preciseFallbacks,
+            int sharedPacketWrites)
+        {
+            s_LastCameraPoseEvaluatedCount = poseEvaluated;
+            s_LastCameraMpbWriteCount = materialPropertyBlockWrites;
+            s_LastCameraBoundsBuildCount = boundsBuilds;
+            s_LastCameraPreciseFallbackCount = preciseFallbacks;
+            OmniPerformanceMarkers.PublishRadialFastPathWork(
+                s_FastUnityTransformTargets.Count, 0);
+            OmniPerformanceMarkers.PublishRadialCameraWork(
+                poseEvaluated, materialPropertyBlockWrites, boundsBuilds,
+                preciseFallbacks, sharedPacketWrites);
+        }
         /// <summary>
         /// グローバル uniform 側へ書きます。
         /// <para>

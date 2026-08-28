@@ -68,6 +68,21 @@ namespace Omni.Editor.Manager.Tests
             m_CreatedRenderTextures.Clear();
         }
 
+        [Test]
+        public void ResolveSelfCenteredRadialClickHit_ReferenceCameraCompression_PrefersGpuHit()
+        {
+            GameObject compressedRadial = new GameObject();
+            GameObject unwarpedUnityHit = new GameObject();
+            m_CreatedObjects.Add(compressedRadial);
+            m_CreatedObjects.Add(unwarpedUnityHit);
+            GameObject resolved = LogicalLinearReferenceMeshRenderer.ResolveSelfCenteredRadialClickHit(
+                OmniSelfCenteredRadialGpuPicker.PickStatus.Hit,
+                compressedRadial,
+                unwarpedUnityHit,
+                true);
+
+            Assert.That(resolved, Is.SameAs(compressedRadial));
+        }
         /// <summary>
         /// 巨大な LogicalTransform 親の巨大論理スケール球でも、ワープ後カメラ相対レイが
         /// 候補列の順番ではなく最前面の子 GameObject を返すことを固定します。
@@ -298,6 +313,38 @@ namespace Omni.Editor.Manager.Tests
                 new Event { type = EventType.MouseUp });
 
             Assert.That(Selection.objects, Is.Empty);
+        }
+
+        [TestCase((int)OmniSelfCenteredRadialGpuPicker.PickStatus.Miss)]
+        [TestCase((int)OmniSelfCenteredRadialGpuPicker.PickStatus.NotReady)]
+        [TestCase((int)OmniSelfCenteredRadialGpuPicker.PickStatus.RenderError)]
+        public void ResolveSelfCenteredRadialClickHit_ReferenceCameraCompression_RejectsUnwarpedRadialFallback(
+            int statusValue)
+        {
+            var status = (OmniSelfCenteredRadialGpuPicker.PickStatus)statusValue;
+            GameObject unwarpedRadial = new GameObject();
+            m_CreatedObjects.Add(unwarpedRadial);
+            GameObject resolved = LogicalLinearReferenceMeshRenderer.ResolveSelfCenteredRadialClickHit(
+                status,
+                null,
+                unwarpedRadial,
+                true);
+
+            Assert.That(resolved, Is.Null);
+        }
+
+        [Test]
+        public void ResolveSelfCenteredRadialClickHit_ReferenceCameraCompression_PreservesNonRadialFallback()
+        {
+            GameObject ordinary = new GameObject();
+            m_CreatedObjects.Add(ordinary);
+            GameObject resolved = LogicalLinearReferenceMeshRenderer.ResolveSelfCenteredRadialClickHit(
+                OmniSelfCenteredRadialGpuPicker.PickStatus.Miss,
+                null,
+                ordinary,
+                false);
+
+            Assert.That(resolved, Is.SameAs(ordinary));
         }
 
         /// <summary>

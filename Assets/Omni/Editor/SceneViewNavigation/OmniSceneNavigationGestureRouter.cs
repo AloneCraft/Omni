@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
+using Omni.Diagnostics;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewOrtho;
 using Omni.Editor.SceneViewRadial;
@@ -159,6 +160,7 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>現在のScene GUIイベントを統一ナビゲーションとして処理します。</summary>
         internal static bool TryHandleSceneGui(SceneView sceneView, OmniViewState viewState)
         {
+            using var gestureScope = OmniPerformanceMarkers.SceneViewNavigationGesture.Auto();
             if (sceneView?.camera == null || viewState == null || Event.current == null)
             {
                 return false;

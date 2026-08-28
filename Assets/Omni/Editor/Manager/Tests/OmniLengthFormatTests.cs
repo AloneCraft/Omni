@@ -352,6 +352,11 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(speed, Is.EqualTo(science));
             Assert.That(OmniLengthFormat.TryParseOverlay("-2m", true, true, out LogicalScalar negative), Is.True);
             Assert.That(negative, Is.EqualTo(Parse("-2e-3")));
+            Assert.That(
+                OmniLengthFormat.TryParseOverlay(
+                    "2e3m", false, false, out LogicalScalar scientificMilli),
+                Is.True);
+            Assert.That(scientificMilli, Is.EqualTo(Parse("2")));
             Assert.That(OmniLengthFormat.TryParseOverlay("0", false, true, out LogicalScalar zero), Is.True);
             Assert.That(zero, Is.EqualTo(LogicalScalar.Zero));
             Assert.That(OmniLengthFormat.TryParseOverlay("1g", false, false, out _), Is.False);

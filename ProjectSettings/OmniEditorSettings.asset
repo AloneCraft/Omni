@@ -52,7 +52,7 @@ MonoBehaviour:
   m_NavigationScrollStepMaxPerEvent: 8
   m_TrackballOrbitEnabled: 1
   m_LookInvertHorizontal: 0
-  m_LookInvertVertical: 1
+  m_LookInvertVertical: 0
   m_ScaleTotalBits: 384
   m_ScaleFractionalBits: 173
   m_GridMinPixelSpacing: 8

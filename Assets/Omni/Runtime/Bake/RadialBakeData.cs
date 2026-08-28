@@ -12,6 +12,9 @@ namespace Omni.Bake
     /// </summary>
     public sealed class RadialBakeData : ScriptableObject
     {
+        /// <summary>決定的BVHを含む現行Bake schemaです。</summary>
+        public const int CurrentSchemaVersion = 2;
+
         [SerializeField] private string m_SceneGuid;
         [SerializeField] private Omni.RadialSettings m_BakedSettings;
         [SerializeField] private bool m_HasLogicalCameraRegion;
@@ -19,6 +22,12 @@ namespace Omni.Bake
         [SerializeField] private string m_SceneContentHash;
         [SerializeField] private RadialBakeEntry[] m_Entries = Array.Empty<RadialBakeEntry>();
         [SerializeField] private RadialFarFieldGroup[] m_Groups = Array.Empty<RadialFarFieldGroup>();
+        [SerializeField] private int m_SchemaVersion;
+        [SerializeField] private string m_SpatialContentFingerprint;
+        [SerializeField] private RadialBakeSpatialNode[] m_SpatialNodes =
+            Array.Empty<RadialBakeSpatialNode>();
+        [SerializeField] private int[] m_StaticEntryOrder = Array.Empty<int>();
+        [SerializeField] private int[] m_FallbackEntryIndices = Array.Empty<int>();
 
         /// <summary>ベイク元シーンのアセットGUIDです。</summary>
         public string SceneGuid => m_SceneGuid;
@@ -37,11 +46,48 @@ namespace Omni.Bake
         /// <summary>ベイク時のシーン内容（Renderer構成・Transform・Mesh）のハッシュです。</summary>
         public string SceneContentHash => m_SceneContentHash;
 
+        /// <summary>直列化されたBake schemaの版です。旧assetは0として扱います。</summary>
+        public int SchemaVersion => m_SchemaVersion;
+
+        /// <summary>現行schemaの完全なBVHペイロードを保持していればtrueです。</summary>
+        public bool IsCurrentSchema => m_SchemaVersion == CurrentSchemaVersion;
+
+        /// <summary>Entry内容と決定的BVH構造を対応付けるfingerprintです。</summary>
+        public string SpatialContentFingerprint => m_SpatialContentFingerprint ?? string.Empty;
+
         /// <summary>Rendererごとのベイク結果です。並びは対応するRadialBakeBindingの配列と一致します。</summary>
-        public RadialBakeEntry[] Entries => m_Entries;
+        public RadialBakeEntry[] Entries => m_Entries ?? Array.Empty<RadialBakeEntry>();
 
         /// <summary>空間的に近接する静的遠景Rendererのグループです。</summary>
-        public RadialFarFieldGroup[] Groups => m_Groups;
+        public RadialFarFieldGroup[] Groups => m_Groups ?? Array.Empty<RadialFarFieldGroup>();
+
+        /// <summary>決定的BVHのpre-orderノードです。</summary>
+        public RadialBakeSpatialNode[] SpatialNodes =>
+            m_SpatialNodes ?? Array.Empty<RadialBakeSpatialNode>();
+
+        /// <summary>BVH葉が参照する静的Entry IDの順序です。</summary>
+        public int[] StaticEntryOrder => m_StaticEntryOrder ?? Array.Empty<int>();
+
+        /// <summary>BVHへ入れず常に可視候補に残す静的Entry IDです。</summary>
+        public int[] FallbackEntryIndices => m_FallbackEntryIndices ?? Array.Empty<int>();
+
+        /// <summary>現行schemaの空間索引ペイロードを取得します。</summary>
+        public bool TryGetSpatialIndex(out RadialBakeSpatialIndex spatialIndex)
+        {
+            spatialIndex = default;
+            if (!this.IsCurrentSchema ||
+                string.IsNullOrEmpty(this.SpatialContentFingerprint))
+            {
+                return false;
+            }
+
+            spatialIndex = new RadialBakeSpatialIndex(
+                this.SpatialContentFingerprint,
+                this.SpatialNodes,
+                this.StaticEntryOrder,
+                this.FallbackEntryIndices);
+            return true;
+        }
 
         /// <summary>ベイク結果を設定します。RadialBakerからのみ呼ばれる想定です。</summary>
         public void SetData(
@@ -62,6 +108,39 @@ namespace Omni.Bake
             m_SceneContentHash = sceneContentHash;
             m_Entries = entries ?? Array.Empty<RadialBakeEntry>();
             m_Groups = groups ?? Array.Empty<RadialFarFieldGroup>();
+            m_SchemaVersion = CurrentSchemaVersion;
+            m_SpatialContentFingerprint = string.Empty;
+            m_SpatialNodes = Array.Empty<RadialBakeSpatialNode>();
+            m_StaticEntryOrder = Array.Empty<int>();
+            m_FallbackEntryIndices = Array.Empty<int>();
+        }
+
+        /// <summary>
+        /// ベイク結果と決定的BVHを1回の更新で設定します。Bakerはこのoverloadを使い、
+        /// schema、Entry配列、fingerprint、空間ノードを部分更新しません。
+        /// </summary>
+        public void SetData(
+            string sceneGuid,
+            Omni.RadialSettings bakedSettings,
+            in LogicalAabb cameraRegion,
+            bool hasLogicalCameraRegion,
+            string sceneContentHash,
+            RadialBakeEntry[] entries,
+            RadialFarFieldGroup[] groups,
+            in RadialBakeSpatialIndex spatialIndex)
+        {
+            this.SetData(
+                sceneGuid,
+                bakedSettings,
+                in cameraRegion,
+                hasLogicalCameraRegion,
+                sceneContentHash,
+                entries,
+                groups);
+            m_SpatialContentFingerprint = spatialIndex.ContentFingerprint ?? string.Empty;
+            m_SpatialNodes = spatialIndex.SpatialNodes ?? Array.Empty<RadialBakeSpatialNode>();
+            m_StaticEntryOrder = spatialIndex.StaticEntryOrder ?? Array.Empty<int>();
+            m_FallbackEntryIndices = spatialIndex.FallbackEntryIndices ?? Array.Empty<int>();
         }
     }
 

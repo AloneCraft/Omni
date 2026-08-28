@@ -39,13 +39,43 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly Vector3[] BoundsVertices = new Vector3[8];
         private static bool[] TriangleFacing = new bool[64];
         private static bool[] TriangleFacingValid = new bool[64];
+
         static HighDensitySelectionOutline()
         {
+            // 高密度輪郭は、実際の簡略メッシュ生成・投影が完了した後に描く必要があります。
+            // SceneViewイベントの初期購読順は保証されないため、delayCallで一度末尾へ登録します。
+            EditorApplication.delayCall += RegisterSceneGui;
             Selection.selectionChanged += SceneView.RepaintAll;
-            AssemblyReloadEvents.beforeAssemblyReload += ClearCaches;
+            AssemblyReloadEvents.beforeAssemblyReload += Dispose;
             EditorApplication.playModeStateChanged += _ => ClearCaches();
             UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += (_, _) => ClearCaches();
             UnityEditor.SceneManagement.EditorSceneManager.sceneClosed += _ => ClearCaches();
+        }
+
+        /// <summary>
+        /// 高密度輪郭を通常のScene View描画より後段へ登録します。
+        /// </summary>
+        private static void RegisterSceneGui()
+        {
+            EditorApplication.delayCall -= RegisterSceneGui;
+            SceneView.duringSceneGui -= OnSceneGui;
+            SceneView.duringSceneGui += OnSceneGui;
+        }
+
+        /// <summary>
+        /// 選択輪郭専用のScene Viewイベント入口です。
+        /// </summary>
+        private static void OnSceneGui(SceneView sceneView)
+        {
+            try
+            {
+                Draw(sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
+            }
+            catch (Exception exception)
+            {
+                // 壊れたMeshが1件あっても、以後のScene View入力と選択を止めません。
+                Debug.LogException(exception);
+            }
         }
 
         /// <summary>
@@ -70,13 +100,18 @@ namespace Omni.Editor.SceneViewLogical
             {
                 return;
             }
+            bool radial = state.UseGameCameraAsWarpCenter ||
+                state.SceneViewMode == SceneViewWarpMode.Radial;
             if (state.UseGameCameraAsWarpCenter)
             {
-                // 比較表示では既存の比較レンダラーが輪郭を担当します。
-                return;
+                // 比較表示の通常輪郭は比較レンダラーが描きます。ただし20,000頂点超は
+                // そのCPU頂点予算から除外されるため、Radial Shading側だけここで簡略化して補います。
+                if (!radial || state.RadialDisplayMode != OmniMeshDisplayMode.Shading)
+                {
+                    return;
+                }
             }
 
-            bool radial = state.SceneViewMode == SceneViewWarpMode.Radial;
             if (!TryResolveCameraPosition(sceneView, state, radial, out LogicalPosition3 cameraPosition))
             {
                 return;
@@ -588,18 +623,43 @@ namespace Omni.Editor.SceneViewLogical
 
             SceneViewLogicalRenderContext context =
                 SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
-            if (OmniEditorSpatialBoundary.TryResolveRadialCameraPosition(
-                    sceneView, state, context, out cameraPosition))
+            if (state != null && state.UseGameCameraAsWarpCenter)
+            {
+                // 基準カメラ圧縮では、物理Scene View座標ではなく、表示時と同じ基準カメラの
+                // 論理ワープ中心を使います。物理座標へフォールバックすると輪郭だけがずれます。
+                if (OmniEditorSpatialBoundary.TryResolveRadialCameraPosition(
+                        sceneView, state, in context, out cameraPosition))
+                {
+                    return true;
+                }
+
+                sceneView?.Repaint();
+                cameraPosition = LogicalPosition3.Zero;
+                return false;
+            }
+
+            if (context.TryGetLogicalCameraPosition(
+                    sceneView.camera.transform, out cameraPosition))
             {
                 return true;
             }
 
-            // Repaint直後の一時的な論理コンテキスト未生成時でも、自己中心Radialの
-            // ワープ中心はScene Viewカメラ自身です。物理カメラ位置をLogicalへ取り込む
-            // フォールバックを許可し、Hierarchy選択直後の輪郭欠落を防ぎます。
-            return sceneView.camera != null &&
-                OmniEditorSpatialBoundary.TryCreateGridCameraPosition(
-                    sceneView.camera.transform.position, out cameraPosition);
+            // 自己中心Radialの物理Scene View座標は、巨大論理座標の代用品にすぎません。
+            // ここへフォールバックすると、画面に描かれた月とは別の位置へ輪郭を投影します。
+            // 次のGPU描画で凍結コンテキストが作られるため、その再描画だけを要求します。
+            sceneView?.Repaint();
+            cameraPosition = LogicalPosition3.Zero;
+            return false;
+        }
+
+        /// <summary>
+        /// アセンブリ再読み込み前にScene Viewイベントと簡略化キャッシュを解放します。
+        /// </summary>
+        private static void Dispose()
+        {
+            EditorApplication.delayCall -= RegisterSceneGui;
+            SceneView.duringSceneGui -= OnSceneGui;
+            ClearCaches();
         }
 
         private static void ClearCaches()

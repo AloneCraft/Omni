@@ -296,7 +296,20 @@ namespace Omni.Editor.Overlay
             snapshot = default;
             return camera != null &&
                    RadialViewRegistry.TryGetLatest(camera.GetEntityId(), out snapshot) &&
-                   snapshot.IsRadialActive && snapshot.IsEyeAtWarpCenter &&
+                   IsUsableSnapshot(in snapshot);
+        }
+
+        internal static bool IsUsableSnapshotForTesting(in RadialViewSnapshot snapshot)
+        {
+            return IsUsableSnapshot(in snapshot);
+        }
+
+        private static bool IsUsableSnapshot(in RadialViewSnapshot snapshot)
+        {
+            // 自己中心だけでなく、基準カメラをワープ中心にしたScene Viewの
+            // 圧縮Radial表示も同じGPUフレームで描きます。どちらもGpuFrameと
+            // WarpCenterが有効なら、Picking Passの頂点ワープ条件は表示と一致します。
+            return snapshot.IsRadialActive &&
                    !snapshot.IsFailOpen && snapshot.GpuFrame.IsUsable &&
                    snapshot.LogicalFrustum.IsValid;
         }

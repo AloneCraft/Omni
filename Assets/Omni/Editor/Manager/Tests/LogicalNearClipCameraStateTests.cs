@@ -103,6 +103,7 @@ namespace Omni.Editor.Manager.Tests
                 driver.autoRadialScale = false;
                 driver.octaveStep = 1f;
                 Camera camera = driver.GetComponent<Camera>();
+                float originalNear = camera.nearClipPlane;
 
                 RadialGlobalRenderSystem.ApplyForCamera(camera);
 
@@ -111,7 +112,11 @@ namespace Omni.Editor.Manager.Tests
                     Is.True);
                 Assert.That(record.Resolved, Is.True);
                 Assert.That(record.HardwarePlaneMatchesLogical, Is.False);
-                Assert.That(record.RenderNear, Is.GreaterThan(camera.nearClipPlane));
+                Assert.That(record.RenderNear, Is.GreaterThan(originalNear));
+                Assert.That(
+                    camera.nearClipPlane,
+                    Is.EqualTo(record.RenderNear),
+                    "投影上書き中はCameraのnearプロパティもGPU投影と同期する必要があります");
                 Assert.That(
                     record.CenterUnderClipRatio,
                     Is.GreaterThanOrEqualTo(0f).And.LessThan(1f));
@@ -243,13 +248,36 @@ namespace Omni.Editor.Manager.Tests
             RadialCamera driver = CreateDriver(
                 logicalNear: Logical("0.3"), linearRadius: 0.05f);
             Camera camera = driver.GetComponent<Camera>();
+            float standardNear = camera.nearClipPlane;
+            float standardFar = camera.farClipPlane;
             Matrix4x4 standardProjection = camera.projectionMatrix;
 
             RadialGlobalRenderSystem.ApplyForCamera(camera);
             Assert.That(camera.projectionMatrix, Is.Not.EqualTo(standardProjection));
+            Assert.That(
+                TryGetLogicalNearClip(camera, out OmniLogicalNearClip applied),
+                Is.True);
+            Assert.That(applied.Resolved, Is.True);
+            Assert.That(
+                camera.nearClipPlane,
+                Is.EqualTo(applied.RenderNear),
+                "描画中はmapped nearとCameraプロパティを一致させます");
+            Assert.That(camera.nearClipPlane, Is.Not.EqualTo(standardNear));
+            Assert.That(camera.farClipPlane, Is.GreaterThanOrEqualTo(standardFar));
+            Matrix4x4 synchronizedProjection = Matrix4x4.Perspective(
+                camera.fieldOfView,
+                camera.aspect,
+                camera.nearClipPlane,
+                camera.farClipPlane);
+            Assert.That(
+                MatricesAreApproximatelyEqual(camera.projectionMatrix, synchronizedProjection),
+                Is.True,
+                "描画中のGPU投影は同期済みnear/farプロパティと一致する必要があります");
 
             InvokeEndCameraRendering(camera);
 
+            Assert.That(camera.nearClipPlane, Is.EqualTo(standardNear));
+            Assert.That(camera.farClipPlane, Is.EqualTo(standardFar));
             Assert.That(camera.projectionMatrix, Is.EqualTo(standardProjection));
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
+using Omni.Diagnostics;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.SceneViewLogical;
@@ -8,9 +9,11 @@ using Omni.Editor.State;
 using Omni.Localization;
 using Omni;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEditor.UIElements;
 using UnityEngine;
 using Unity.Mathematics;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace Omni.Editor.Overlay
@@ -61,6 +64,372 @@ namespace Omni.Editor.Overlay
         internal const string ManagerToggleName = "omni-manager-visible";
         internal const string DebugFoldoutName = "omni-debug-foldout";
         internal const string SettingsFoldoutName = "omni-settings-foldout";
+
+        /// <summary>
+        /// 一つのScene Viewにだけ属する、自然なSceneGUI駆動のOverlay更新状態です。
+        /// 周期タイマーやRepaint要求は持たず、外部イベントはdirty化だけを行います。
+        /// </summary>
+        private sealed class RefreshCoordinator
+        {
+            private readonly SceneView m_SceneView;
+            private readonly OmniSceneOverlayController m_Controller;
+            private Action m_CoordinateRefresh;
+            private Action m_ProjectionRefresh;
+            private Action m_ExternalStateRefresh;
+            private Action m_ManagerRefresh;
+            private SceneViewSnapshot m_LastSnapshot;
+            private bool m_HasSnapshot;
+            private bool m_IsAttached;
+            private bool m_SceneGuiSubscribed;
+            private bool m_HasAttachedBefore;
+            private bool m_ExternalStateDirty = true;
+            private int m_ViewStateRevision;
+            private int m_AppliedViewStateRevision;
+
+            internal RefreshCoordinator(
+                SceneView sceneView,
+                OmniSceneOverlayController controller)
+            {
+                m_SceneView = sceneView;
+                m_Controller = controller;
+            }
+
+            internal int CoordinateRefreshCount { get; private set; }
+
+            internal int ProjectionRefreshCount { get; private set; }
+
+            internal int ExternalStateRefreshCount { get; private set; }
+
+            internal void RegisterCoordinateRefresh(Action refresh)
+            {
+                m_CoordinateRefresh = refresh;
+            }
+
+            internal void RegisterProjectionRefresh(Action refresh)
+            {
+                m_ProjectionRefresh = refresh;
+            }
+
+            internal void RegisterExternalStateRefresh(Action refresh)
+            {
+                m_ExternalStateRefresh = refresh;
+            }
+
+            internal void RegisterManagerRefresh(Action refresh)
+            {
+                m_ManagerRefresh = refresh;
+            }
+
+            internal void Initialize()
+            {
+                ApplyCoordinateRefresh();
+                ApplyProjectionRefresh();
+                ApplyExternalStateRefresh();
+
+                m_LastSnapshot = SceneViewSnapshot.Capture(m_SceneView);
+                m_HasSnapshot = true;
+                m_ExternalStateDirty = false;
+                m_AppliedViewStateRevision = m_ViewStateRevision;
+            }
+
+            internal void Attach()
+            {
+                if (m_IsAttached)
+                {
+                    return;
+                }
+
+                m_IsAttached = true;
+                if (!ReferenceEquals(m_SceneView, null) && m_SceneView != null)
+                {
+                    SceneView.duringSceneGui += OnDuringSceneGui;
+                    m_SceneGuiSubscribed = true;
+                }
+
+                m_Controller.Changed += OnControllerChanged;
+                Selection.selectionChanged += OnExternalStateChanged;
+                Undo.undoRedoPerformed += OnExternalStateChanged;
+                ObjectChangeEvents.changesPublished += OnObjectChangesPublished;
+                EditorApplication.focusChanged += OnEditorFocusChanged;
+                EditorSceneManager.sceneOpened += OnSceneOpened;
+                EditorSceneManager.sceneClosed += OnSceneClosed;
+                EditorSceneManager.activeSceneChangedInEditMode += OnActiveSceneChanged;
+                OmniManagerOverlayBridge.VisibilityChanged += OnManagerVisibilityChanged;
+
+                // 再Attach時だけ、Panel外にいた間の外部変更を次の自然なSceneGUIで
+                // 一度反映します。Camera/Projectionはsnapshot比較だけで検出できます。
+                if (m_HasAttachedBefore)
+                {
+                    m_ExternalStateDirty = true;
+                }
+
+                m_HasAttachedBefore = true;
+                m_ManagerRefresh?.Invoke();
+            }
+
+            internal void Detach()
+            {
+                if (!m_IsAttached)
+                {
+                    return;
+                }
+
+                m_IsAttached = false;
+                if (m_SceneGuiSubscribed)
+                {
+                    SceneView.duringSceneGui -= OnDuringSceneGui;
+                    m_SceneGuiSubscribed = false;
+                }
+
+                m_Controller.Changed -= OnControllerChanged;
+                Selection.selectionChanged -= OnExternalStateChanged;
+                Undo.undoRedoPerformed -= OnExternalStateChanged;
+                ObjectChangeEvents.changesPublished -= OnObjectChangesPublished;
+                EditorApplication.focusChanged -= OnEditorFocusChanged;
+                EditorSceneManager.sceneOpened -= OnSceneOpened;
+                EditorSceneManager.sceneClosed -= OnSceneClosed;
+                EditorSceneManager.activeSceneChangedInEditMode -= OnActiveSceneChanged;
+                OmniManagerOverlayBridge.VisibilityChanged -= OnManagerVisibilityChanged;
+            }
+
+            internal void ProcessNaturalSceneGui(SceneView sceneView)
+            {
+                if (sceneView == null || sceneView != m_SceneView)
+                {
+                    return;
+                }
+
+                SceneViewSnapshot current = SceneViewSnapshot.Capture(sceneView);
+                bool coordinateChanged = !m_HasSnapshot ||
+                    !m_LastSnapshot.CoordinateEquals(current);
+                bool projectionChanged = !m_HasSnapshot ||
+                    !m_LastSnapshot.ProjectionEquals(current);
+                bool viewStateChanged =
+                    m_AppliedViewStateRevision != m_ViewStateRevision;
+
+                if (coordinateChanged)
+                {
+                    ApplyCoordinateRefresh();
+                }
+
+                if (projectionChanged)
+                {
+                    ApplyProjectionRefresh();
+                }
+
+                if (m_ExternalStateDirty || viewStateChanged)
+                {
+                    ApplyExternalStateRefresh();
+                }
+
+                m_LastSnapshot = current;
+                m_HasSnapshot = true;
+                m_ExternalStateDirty = false;
+                m_AppliedViewStateRevision = m_ViewStateRevision;
+            }
+
+            internal void MarkExternalStateDirty()
+            {
+                m_ExternalStateDirty = true;
+                if (m_SceneView == null)
+                {
+                    ApplyExternalStateRefresh();
+                    m_ExternalStateDirty = false;
+                    m_AppliedViewStateRevision = m_ViewStateRevision;
+                }
+            }
+
+            private void OnDuringSceneGui(SceneView sceneView)
+            {
+                if (Event.current == null || Event.current.type != EventType.Repaint)
+                {
+                    return;
+                }
+
+                ProcessNaturalSceneGui(sceneView);
+            }
+
+            private void OnControllerChanged()
+            {
+                m_ViewStateRevision++;
+                MarkExternalStateDirty();
+            }
+
+            private void OnExternalStateChanged()
+            {
+                MarkExternalStateDirty();
+            }
+
+            private void OnObjectChangesPublished(ref ObjectChangeEventStream _)
+            {
+                MarkExternalStateDirty();
+            }
+
+            private void OnEditorFocusChanged(bool hasFocus)
+            {
+                if (hasFocus)
+                {
+                    MarkExternalStateDirty();
+                }
+            }
+
+            private void OnSceneOpened(Scene _, OpenSceneMode __)
+            {
+                MarkExternalStateDirty();
+            }
+
+            private void OnSceneClosed(Scene _)
+            {
+                MarkExternalStateDirty();
+            }
+
+            private void OnActiveSceneChanged(Scene _, Scene __)
+            {
+                MarkExternalStateDirty();
+            }
+
+            private void OnManagerVisibilityChanged(bool _)
+            {
+                m_ManagerRefresh?.Invoke();
+            }
+
+            private void ApplyCoordinateRefresh()
+            {
+                using var refreshScope =
+                    OmniPerformanceMarkers.SceneViewOverlayCoordinateRefresh.Auto();
+                if (m_CoordinateRefresh == null)
+                {
+                    return;
+                }
+
+                m_CoordinateRefresh();
+                CoordinateRefreshCount++;
+            }
+
+            private void ApplyProjectionRefresh()
+            {
+                using var refreshScope =
+                    OmniPerformanceMarkers.SceneViewOverlayProjectionRefresh.Auto();
+                if (m_ProjectionRefresh == null)
+                {
+                    return;
+                }
+
+                m_ProjectionRefresh();
+                ProjectionRefreshCount++;
+            }
+
+            private void ApplyExternalStateRefresh()
+            {
+                using var refreshScope =
+                    OmniPerformanceMarkers.SceneViewOverlayExternalRefresh.Auto();
+                if (m_ExternalStateRefresh == null)
+                {
+                    return;
+                }
+
+                m_ExternalStateRefresh();
+                ExternalStateRefreshCount++;
+            }
+        }
+
+        /// <summary>
+        /// SceneGUI間で比較する非割当snapshotです。座標系と投影系を分離して比較し、
+        /// 片方だけの変更で無関係なUIを再構築しません。
+        /// </summary>
+        private readonly struct SceneViewSnapshot
+        {
+            private readonly bool m_HasCamera;
+            private readonly EntityId m_CameraEntityId;
+            private readonly Vector3 m_PhysicalPosition;
+            private readonly Quaternion m_PhysicalRotation;
+            private readonly Quaternion m_SceneViewRotation;
+            private readonly bool m_HasLogicalPosition;
+            private readonly LogicalPosition3 m_LogicalPosition;
+            private readonly bool m_IsOrthographic;
+            private readonly Matrix4x4 m_ProjectionMatrix;
+
+            private SceneViewSnapshot(
+                bool hasCamera,
+                EntityId cameraEntityId,
+                Vector3 physicalPosition,
+                Quaternion physicalRotation,
+                Quaternion sceneViewRotation,
+                bool hasLogicalPosition,
+                LogicalPosition3 logicalPosition,
+                bool isOrthographic,
+                Matrix4x4 projectionMatrix)
+            {
+                m_HasCamera = hasCamera;
+                m_CameraEntityId = cameraEntityId;
+                m_PhysicalPosition = physicalPosition;
+                m_PhysicalRotation = physicalRotation;
+                m_SceneViewRotation = sceneViewRotation;
+                m_HasLogicalPosition = hasLogicalPosition;
+                m_LogicalPosition = logicalPosition;
+                m_IsOrthographic = isOrthographic;
+                m_ProjectionMatrix = projectionMatrix;
+            }
+
+            internal static SceneViewSnapshot Capture(SceneView sceneView)
+            {
+                if (sceneView == null || sceneView.camera == null)
+                {
+                    return default;
+                }
+
+                Camera camera = sceneView.camera;
+                Transform cameraTransform = camera.transform;
+                bool hasLogicalPosition =
+                    SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                        sceneView, out LogicalPosition3 logicalPosition);
+                return new SceneViewSnapshot(
+                    true,
+                    camera.GetEntityId(),
+                    cameraTransform.position,
+                    cameraTransform.rotation,
+                    sceneView.rotation,
+                    hasLogicalPosition,
+                    logicalPosition,
+                    camera.orthographic,
+                    camera.projectionMatrix);
+            }
+
+            internal bool CoordinateEquals(in SceneViewSnapshot other)
+            {
+                return m_HasCamera == other.m_HasCamera &&
+                    m_CameraEntityId == other.m_CameraEntityId &&
+                    m_PhysicalPosition.Equals(other.m_PhysicalPosition) &&
+                    m_PhysicalRotation.Equals(other.m_PhysicalRotation) &&
+                    m_SceneViewRotation.Equals(other.m_SceneViewRotation) &&
+                    m_HasLogicalPosition == other.m_HasLogicalPosition &&
+                    (!m_HasLogicalPosition || m_LogicalPosition.Equals(other.m_LogicalPosition));
+            }
+
+            internal bool ProjectionEquals(in SceneViewSnapshot other)
+            {
+                return m_HasCamera == other.m_HasCamera &&
+                    m_CameraEntityId == other.m_CameraEntityId &&
+                    m_IsOrthographic == other.m_IsOrthographic &&
+                    m_ProjectionMatrix.Equals(other.m_ProjectionMatrix);
+            }
+        }
+
+        internal readonly struct RefreshCounts
+        {
+            internal RefreshCounts(int coordinate, int projection, int externalState)
+            {
+                Coordinate = coordinate;
+                Projection = projection;
+                ExternalState = externalState;
+            }
+
+            internal int Coordinate { get; }
+
+            internal int Projection { get; }
+
+            internal int ExternalState { get; }
+        }
 
         /// <summary>
         /// ツールバーの "SS" を押した時点で中身を出します（collapsed のピル化を防ぎます）。
@@ -122,6 +491,7 @@ namespace Omni.Editor.Overlay
             var controller = new OmniSceneOverlayController(owner, repaint);
             OmniViewState state = controller.State;
             var ownerSceneView = owner as SceneView;
+            var refreshCoordinator = new RefreshCoordinator(ownerSceneView, controller);
 
             var root = new VisualElement
             {
@@ -163,7 +533,16 @@ namespace Omni.Editor.Overlay
                 text = OmniL10n.Tr("Debug"),
                 value = false,
             };
-            debugFoldout.Add(OmniDebugOverlay.CreateContent());
+            VisualElement debugContent = OmniDebugOverlay.CreateContent(
+                owner, repaint, () => debugFoldout.value);
+            debugFoldout.Add(debugContent);
+            debugFoldout.RegisterValueChangedCallback(change =>
+            {
+                if (change.newValue)
+                {
+                    OmniDebugOverlay.NotifyContentVisibilityChanged(debugContent);
+                }
+            });
             scrollView.Add(debugFoldout);
 
             var settingsFoldout = new Foldout
@@ -172,12 +551,24 @@ namespace Omni.Editor.Overlay
                 text = OmniL10n.Tr("Settings"),
                 value = false,
             };
-            settingsFoldout.Add(OmniSettingsOverlay.CreateContent(owner, repaint));
+            VisualElement settingsContent = OmniSettingsOverlay.CreateContent(
+                owner, repaint, () => settingsFoldout.value);
+            settingsFoldout.Add(settingsContent);
+            settingsFoldout.RegisterValueChangedCallback(change =>
+            {
+                if (change.newValue)
+                {
+                    OmniSettingsOverlay.NotifyContentVisibilityChanged(settingsContent);
+                }
+            });
             scrollView.Add(settingsFoldout);
 
             if (ownerSceneView != null)
             {
-                scrollView.Add(BuildCoordinateContent(ownerSceneView));
+                VisualElement coordinateRoot = BuildCoordinateContent(
+                    ownerSceneView, out Action refreshCoordinate);
+                refreshCoordinator.RegisterCoordinateRefresh(refreshCoordinate);
+                scrollView.Add(coordinateRoot);
             }
 
             VisualElement perspectiveRoot = BuildPerspectiveContent(
@@ -201,54 +592,58 @@ namespace Omni.Editor.Overlay
                 orthographicRoot.style.display = isOrtho ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
-            RefreshProjectionVisibility();
-            refreshPerspective();
-
-            // 投影方式（Perspective/Orthographic）の切り替えはControllerのChangedを経由しない
-            // 外部要因（Scene ViewツールバーのPersp/Isoボタン等）なので、他の外部状態ポーリングと
-            // 同じ定期実行で拾う。
-            IVisualElementScheduledItem projectionSyncTick = root.schedule.Execute(() =>
-            {
-                RefreshProjectionVisibility();
-            }).Every(250);
-
-            root.RegisterCallback<DetachFromPanelEvent>(_ => projectionSyncTick.Pause());
-            root.RegisterCallback<AttachToPanelEvent>(_ => projectionSyncTick.Resume());
-
             void SyncManagerVisibility()
             {
                 managerToggle.SetValueWithoutNotify(OmniManagerOverlayBridge.IsVisible);
             }
 
-            void OnManagerVisibilityChanged(bool _)
-            {
-                SyncManagerVisibility();
-            }
+            refreshCoordinator.RegisterProjectionRefresh(RefreshProjectionVisibility);
+            refreshCoordinator.RegisterExternalStateRefresh(refreshPerspective);
+            refreshCoordinator.RegisterManagerRefresh(SyncManagerVisibility);
+            refreshCoordinator.Initialize();
 
-            OmniManagerOverlayBridge.VisibilityChanged += OnManagerVisibilityChanged;
-            IVisualElementScheduledItem managerSyncTick = root.schedule.Execute(
-                SyncManagerVisibility).Every(250);
-            root.RegisterCallback<DetachFromPanelEvent>(_ =>
-            {
-                managerSyncTick.Pause();
-                OmniManagerOverlayBridge.VisibilityChanged -= OnManagerVisibilityChanged;
-            });
-            root.RegisterCallback<AttachToPanelEvent>(_ =>
-            {
-                OmniManagerOverlayBridge.VisibilityChanged -= OnManagerVisibilityChanged;
-                OmniManagerOverlayBridge.VisibilityChanged += OnManagerVisibilityChanged;
-                managerSyncTick.Resume();
-                SyncManagerVisibility();
-            });
+            root.userData = refreshCoordinator;
+            root.RegisterCallback<AttachToPanelEvent>(_ => refreshCoordinator.Attach());
+            root.RegisterCallback<DetachFromPanelEvent>(_ => refreshCoordinator.Detach());
 
             return root;
+        }
+
+        internal static RefreshCounts GetRefreshCountsForTests(VisualElement root)
+        {
+            return root?.userData is RefreshCoordinator coordinator
+                ? new RefreshCounts(
+                    coordinator.CoordinateRefreshCount,
+                    coordinator.ProjectionRefreshCount,
+                    coordinator.ExternalStateRefreshCount)
+                : default;
+        }
+
+        internal static void ProcessNaturalSceneGuiForTests(
+            VisualElement root,
+            SceneView sceneView)
+        {
+            if (root?.userData is RefreshCoordinator coordinator)
+            {
+                coordinator.ProcessNaturalSceneGui(sceneView);
+            }
+        }
+
+        internal static void MarkExternalStateDirtyForTests(VisualElement root)
+        {
+            if (root?.userData is RefreshCoordinator coordinator)
+            {
+                coordinator.MarkExternalStateDirty();
+            }
         }
 
         /// <summary>
         /// Omni Logicalの代わりに、現在のScene ViewカメラのUnity・Origin・Logical座標と
         /// 角度を表示します。位置・角度ともX/Y/Z個別のフィールドで直接編集できます。
         /// </summary>
-        private static VisualElement BuildCoordinateContent(SceneView sceneView)
+        private static VisualElement BuildCoordinateContent(
+            SceneView sceneView,
+            out Action refresh)
         {
             var root = new VisualElement
             {
@@ -437,10 +832,7 @@ namespace Omni.Editor.Overlay
             rotationY.RegisterValueChangedCallback(onRotationChanged);
             rotationZ.RegisterValueChangedCallback(onRotationChanged);
 
-            Refresh();
-            IVisualElementScheduledItem tick = root.schedule.Execute(Refresh).Every(250);
-            root.RegisterCallback<DetachFromPanelEvent>(_ => tick.Pause());
-            root.RegisterCallback<AttachToPanelEvent>(_ => tick.Resume());
+            refresh = Refresh;
             return root;
         }
 
@@ -665,8 +1057,8 @@ namespace Omni.Editor.Overlay
         /// Perspective（Radial）用のコンテンツ一式を構築します。
         /// </summary>
         /// <param name="refresh">
-        /// 外部状態の変化を反映してコントロールを再同期する処理。呼び出し側の定期ポーリングから
-        /// 呼ばれます。
+        /// 外部状態の変化を反映してコントロールを再同期する処理。呼び出し側が明示イベントを
+        /// dirty化し、対象Scene Viewの次の自然なSceneGUIで一度だけ呼びます。
         /// </param>
         private static VisualElement BuildPerspectiveContent(
             OmniSceneOverlayController controller, OmniViewState state,
@@ -831,7 +1223,6 @@ namespace Omni.Editor.Overlay
                             }
 
                             controller.SetWarpCamera(useGameCamera, target, sceneMode);
-                            UpdateSceneViewRadialVisibility();
                         });
                 }
 
@@ -874,8 +1265,6 @@ namespace Omni.Editor.Overlay
                     !string.IsNullOrEmpty(unavailableText) ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
-            UpdateSceneViewRadialVisibility();
-
             root.Add(warpCameraRow);
             root.Add(radialStatusLabel);
             root.Add(showRadialDriverToggle);
@@ -904,8 +1293,6 @@ namespace Omni.Editor.Overlay
                 }
             }
 
-            controller.Changed += RefreshControls;
-
             warpCameraButton.clicked += ShowWarpCameraMenu;
             showRadialDriverToggle.RegisterValueChangedCallback(change =>
                 OmniInspectorTargets.SetPropertyEditorOpen(
@@ -932,39 +1319,6 @@ namespace Omni.Editor.Overlay
                 {
                     controller.SetConnectionWireEnabled(change.newValue);
                 }
-            });
-
-            // RadialCameraの有効/無効、他カメラの追加/削除、OmniManagerの
-            // Unity/Radialレンダリング切り替えなど、controller.Changed を経由しない
-            // 外部要因での状態変化を拾うための定期ポーリング。「基準カメラ」ボタンの表示や
-            // comparisonUnavailableLabel は、明示的なイベント購読の対象がない外部状態にも
-            // 依存するため、これが無いと外部で変わった状態にUIが追従できないまま残る。
-            IVisualElementScheduledItem externalStateSyncTick = root.schedule.Execute(() =>
-            {
-                showRadialDriverToggle.SetValueWithoutNotify(
-                    OmniInspectorTargets.IsPropertyEditorOpen(
-                        OmniInspectorTargets.ResolveActiveRadialDriver()));
-                UpdateSceneViewRadialVisibility();
-            }).Every(250);
-
-            root.RegisterCallback<DetachFromPanelEvent>(_ =>
-            {
-                externalStateSyncTick.Pause();
-                controller.Changed -= RefreshControls;
-                Selection.selectionChanged -= RefreshControls;
-            });
-
-            root.RegisterCallback<AttachToPanelEvent>(_ =>
-            {
-                controller.Changed -= RefreshControls;
-                controller.Changed += RefreshControls;
-                // Hierarchy選択はcontroller.Changedと独立に変わるため、比較表示の利用可否
-                // ラベル（comparisonUnavailableLabel）を選択変更のたびに更新する。
-                Selection.selectionChanged -= RefreshControls;
-                Selection.selectionChanged += RefreshControls;
-                externalStateSyncTick.Resume();
-
-                RefreshControls();
             });
 
             refresh = RefreshControls;

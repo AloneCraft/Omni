@@ -39,6 +39,186 @@ namespace Omni.Diagnostics{
         public static readonly ProfilerMarker RadialGlobalBindings=
             new ProfilerMarker("Omni.Radial.Render.Bindings");
 
+        /// <summary>Radial対象一覧のdirty時再収集を計測します。</summary>
+        public static readonly ProfilerMarker RadialTargetRefresh=
+            new ProfilerMarker("Omni.Radial.Targets.Refresh");
+
+        /// <summary>Camera別の互換対象判定と非表示化を計測します。</summary>
+        public static readonly ProfilerMarker RadialCompatibility=
+            new ProfilerMarker("Omni.Radial.Camera.Compatibility");
+
+        /// <summary>Camera別Renderer走査全体を計測します。</summary>
+        public static readonly ProfilerMarker RadialRendererTraversal=
+            new ProfilerMarker("Omni.Radial.Camera.RendererTraversal");
+
+        /// <summary>GPU変形後を包む保守Bounds構築を計測します。</summary>
+        public static readonly ProfilerMarker RadialBoundsBuild=
+            new ProfilerMarker("Omni.Radial.Camera.Bounds.Build");
+
+        /// <summary>保守Boundsの厳密一致判定とRenderer適用を計測します。</summary>
+        public static readonly ProfilerMarker RadialBoundsApply=
+            new ProfilerMarker("Omni.Radial.Camera.Bounds.Apply");
+
+        /// <summary>RendererのMaterialPropertyBlock read-modify-writeを計測します。</summary>
+        public static readonly ProfilerMarker RadialPropertyBlock=
+            new ProfilerMarker("Omni.Radial.Camera.PropertyBlock");
+
+        /// <summary>Camera終了時の差分Bounds・可視状態・投影復元を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraCleanup=
+            new ProfilerMarker("Omni.Radial.Camera.Cleanup");
+
+        /// <summary>互換警告をUnity Consoleへ通知する同期callbackを計測します。</summary>
+        public static readonly ProfilerMarker RadialCompatibilityWarning=
+            new ProfilerMarker("Omni.Radial.Compatibility.WarningCallback");
+
+        /// <summary>Scene Viewの論理カメラ状態を正本から物理状態へ反映する処理です。</summary>
+        public static readonly ProfilerMarker SceneViewNavigationCommit=
+            new ProfilerMarker("Omni.SceneView.Navigation.Commit");
+
+        /// <summary>Scene Viewの統一マウス操作ルーター全体です。</summary>
+        public static readonly ProfilerMarker SceneViewNavigationGesture=
+            new ProfilerMarker("Omni.SceneView.Navigation.Gesture");
+
+        /// <summary>Navigator Overlayの座標・角度表示更新です。</summary>
+        public static readonly ProfilerMarker SceneViewOverlayCoordinateRefresh=
+            new ProfilerMarker("Omni.SceneView.Overlay.CoordinateRefresh");
+
+        /// <summary>Navigator Overlayの投影方式表示更新です。</summary>
+        public static readonly ProfilerMarker SceneViewOverlayProjectionRefresh=
+            new ProfilerMarker("Omni.SceneView.Overlay.ProjectionRefresh");
+
+        /// <summary>Navigator Overlayの選択・設定・外部状態表示更新です。</summary>
+        public static readonly ProfilerMarker SceneViewOverlayExternalRefresh=
+            new ProfilerMarker("Omni.SceneView.Overlay.ExternalRefresh");
+
+        /// <summary>Profiler上のBounds Record生成数counter名です。</summary>
+        public const string RadialBoundsRecordCreationsCounterName=
+            "Omni.Radial.Bounds.RecordCreations";
+        /// <summary>Profiler上のBounds native write数counter名です。</summary>
+        public const string RadialBoundsWritesCounterName="Omni.Radial.Bounds.Writes";
+        /// <summary>Profiler上のBounds write省略数counter名です。</summary>
+        public const string RadialBoundsWriteSkipsCounterName="Omni.Radial.Bounds.WriteSkips";
+        /// <summary>Profiler上のBounds復元数counter名です。</summary>
+        public const string RadialBoundsRestoresCounterName="Omni.Radial.Bounds.Restores";
+        /// <summary>Profiler上の互換警告callback数counter名です。</summary>
+        public const string RadialWarningCallbacksCounterName=
+            "Omni.Radial.Compatibility.WarningCallbacks";
+        /// <summary>Profiler上のCamera別pose評価数counter名です。</summary>
+        public const string RadialPoseEvaluatedCounterName=
+            "Omni.Radial.Camera.PoseEvaluated";
+        /// <summary>Profiler上のMaterialPropertyBlock write数counter名です。</summary>
+        public const string RadialMpbWritesCounterName=
+            "Omni.Radial.Camera.MpbWrites";
+        /// <summary>Profiler上の保守Bounds構築数counter名です。</summary>
+        public const string RadialBoundsBuildsCounterName=
+            "Omni.Radial.Camera.BoundsBuilds";
+        /// <summary>Profiler上の共有Unity Transform fast候補数counter名です。</summary>
+        public const string RadialFastCandidatesCounterName=
+            "Omni.Radial.Fast.Candidates";
+        /// <summary>Profiler上のfast-path初回MPB/Bounds準備数counter名です。</summary>
+        public const string RadialFastWarmupWritesCounterName=
+            "Omni.Radial.Fast.WarmupWrites";
+        /// <summary>Profiler上の精密per-Renderer fallback数counter名です。</summary>
+        public const string RadialPreciseFallbackCounterName=
+            "Omni.Radial.Camera.PreciseFallbacks";
+        /// <summary>Profiler上のcamera共有packet write数counter名です。</summary>
+        public const string RadialSharedPacketWritesCounterName=
+            "Omni.Radial.Camera.SharedPacketWrites";
+
+        private const ProfilerCounterOptions RadialCounterOptions=
+            ProfilerCounterOptions.FlushOnEndOfFrame|
+            ProfilerCounterOptions.ResetToZeroOnFlush;
+        private static ProfilerCounterValue<int> s_RadialBoundsCachedRecords=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,"Omni.Radial.Bounds.CachedRecords",
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialBoundsActiveRecords=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,"Omni.Radial.Bounds.ActiveRecords",
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialBoundsRecordCreations=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialBoundsRecordCreationsCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialBoundsWrites=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialBoundsWritesCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialBoundsWriteSkips=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialBoundsWriteSkipsCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialBoundsRestores=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialBoundsRestoresCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialWarningCallbacks=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialWarningCallbacksCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialPoseEvaluated=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialPoseEvaluatedCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialMpbWrites=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialMpbWritesCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialBoundsBuilds=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialBoundsBuildsCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialFastCandidates=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialFastCandidatesCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialFastWarmupWrites=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialFastWarmupWritesCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialPreciseFallbacks=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialPreciseFallbackCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialSharedPacketWrites=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialSharedPacketWritesCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+
+        /// <summary>1 view分のBounds処理量をProfiler counterへ加算します。</summary>
+        internal static void PublishRadialBoundsWork(
+            int cachedRecords,int activeRecords,int recordCreations,
+            int boundsWrites,int boundsWriteSkips,int restores){
+            s_RadialBoundsCachedRecords.Value=cachedRecords;
+            s_RadialBoundsActiveRecords.Value=activeRecords;
+            s_RadialBoundsRecordCreations.Value+=recordCreations;
+            s_RadialBoundsWrites.Value+=boundsWrites;
+            s_RadialBoundsWriteSkips.Value+=boundsWriteSkips;
+            s_RadialBoundsRestores.Value+=restores;
+        }
+
+        /// <summary>Unity Consoleへ同期警告callbackを1回発行したことを記録します。</summary>
+        internal static void NoteRadialCompatibilityWarningCallback(){
+            s_RadialWarningCallbacks.Value++;
+        }
+
+        /// <summary>1 Camera分のRenderer処理量をProfiler counterへ加算します。</summary>
+        internal static void PublishRadialCameraWork(
+            int poseEvaluated,int materialPropertyBlockWrites,int boundsBuilds,
+            int preciseFallbacks=0,int sharedPacketWrites=0){
+            s_RadialPoseEvaluated.Value+=poseEvaluated;
+            s_RadialMpbWrites.Value+=materialPropertyBlockWrites;
+            s_RadialBoundsBuilds.Value+=boundsBuilds;
+            s_RadialPreciseFallbacks.Value+=preciseFallbacks;
+            s_RadialSharedPacketWrites.Value+=sharedPacketWrites;
+        }
+
+        /// <summary>dirty refreshで確定したfast候補数と初回準備write数を公開します。</summary>
+        internal static void PublishRadialFastPathWork(int candidates,int warmupWrites){
+            s_RadialFastCandidates.Value=candidates;
+            s_RadialFastWarmupWrites.Value+=warmupWrites;
+        }
+
 
         /// <summary>
         /// Saturnの純粋なSequenceTime評価とFrameState生成を計測します。

@@ -1,3 +1,4 @@
+using System.IO;
 using NUnit.Framework;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewLogical;
@@ -147,6 +148,22 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ResolveApproachShrinkLabel_UsesCurrentLocaleAfterStaticInitialization()
+        {
+            // SetUpで英語化された後に切り替えても、static readonly配列が翻訳済み文字列を
+            // 固定していないことを確認する。
+            Assert.That(
+                OmniSettingsOverlay.ResolveApproachShrinkLabel(1f / 0.7f),
+                Is.EqualTo("Reduce by 30% (default)"));
+
+            OmniL10n.SetLocale("ja");
+
+            Assert.That(
+                OmniSettingsOverlay.ResolveApproachShrinkLabel(1f / 0.7f),
+                Is.EqualTo(OmniL10n.Tr("Reduce by 30% (default)")));
+        }
+
+        [Test]
         public void NavigationSection_SelectingApproachShrinkPresetUpdatesSetting()
         {
             // UI Toolkitの変更イベントはPanel未接続のテストでは発火しないため（GridSectionの
@@ -247,6 +264,35 @@ namespace Omni.Editor.Manager.Tests
                 controller.SetGridXAxisColor(originalColor);
                 controller.Dispose();
             }
+        }
+
+        [Test]
+        public void CreateContent_ThreeArgumentVisibilityGuardPreservesGenericOwnerContract()
+        {
+            VisualElement root = OmniSettingsOverlay.CreateContent(
+                m_SceneView, () => { }, () => false);
+
+            Assert.That(root.Q<EnumField>(OmniSettingsOverlay.RenderPathFieldName), Is.Not.Null);
+            Assert.That(root.Q<DropdownField>(OmniSettingsOverlay.ApproachShrinkFieldName), Is.Not.Null);
+        }
+
+        [Test]
+        public void Source_HasNoPeriodicPollingAndPresetKeysRemainLocaleDynamic()
+        {
+            string sourcePath = Path.Combine(
+                Application.dataPath,
+                "Omni/Editor/Overlay/OmniSettingsOverlay.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.DoesNotContain(".Every(250)", source);
+            StringAssert.DoesNotContain("schedule.Execute", source);
+            StringAssert.Contains("Undo.undoRedoPerformed-=OnUndoRedoPerformed", source);
+            StringAssert.Contains("ObjectChangeEvents.changesPublished-=OnObjectChangesPublished", source);
+            StringAssert.Contains("SceneView.duringSceneGui-=OnSceneGui", source);
+            StringAssert.Contains(
+                "private static readonly (string LabelKey, float RemainingFraction)[] ApproachShrinkPresets",
+                source);
+            StringAssert.Contains("OmniL10n.Tr(ApproachShrinkPresets[i].LabelKey)", source);
         }
 
         private static LogicalScalar Logical(string text)

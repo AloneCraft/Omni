@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using Omni;
 using Omni.Core;
+using Omni.Diagnostics;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
@@ -1417,6 +1418,7 @@ namespace Omni.Editor.SceneViewLogical
             SceneView sceneView, ViewportState state, Vector3 physicalCameraOffset,
             bool preferObserverWarped = false)
         {
+            using var commitScope = OmniPerformanceMarkers.SceneViewNavigationCommit.Auto();
             ClampCameraDistance(sceneView);
 
             // ClampCameraDistance は size を通じて cameraDistance を変更します。呼び出し前に
@@ -1612,6 +1614,17 @@ namespace Omni.Editor.SceneViewLogical
 
         /// <summary>ObserverWarpedの接線方向で、方向変化を局所近似できるmapped半径の比率です。</summary>
         private const float ObserverWarpedMaxTangentialStepRatio = 0.25f;
+
+        /// <summary>
+        /// 1回のnative入力を局所逆ヤコビアンへ分割して適用できる最大ステップ数です。
+        /// </summary>
+        /// <remarks>
+        /// S/4を超える実入力を丸ごと拒否すると、保持中のFPS移動キーやフレーム時間によって
+        /// 同じ総移動量が受理／拒否へ分かれます。入力確認済みの差分だけを局所安全幅へ分け、
+        /// 各段で基準位置を更新します。一方、この上限を超える不連続なproxy跳躍は従来どおり
+        /// fail-openし、正本を動かさずcanonical proxyへ戻します。
+        /// </remarks>
+        private const int ObserverWarpedMaxIntegrationSubsteps = 64;
 
         /// <summary>proxyのfloat ULPが局所ステップ予算に占めてよい最大比率です。</summary>
         private const float ObserverWarpedMaxUlpOfLocalStep = 0.125f;
@@ -2430,26 +2443,120 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
-            // nativeのScene View pivotは、圧縮空間のproxyです。局所性とfloat32分解能を
-            // 満たせない差分を一次逆ヤコビアンへ渡すと、正しい数式でも指数的な論理移動へ
-            // 見えてしまう。これは入力を粗く丸めて受理する場面ではなく、正本不変でproxyを
-            // 再同期すべきfail-openである。
-            if (!TryValidateObserverNativeProxyDelta(
-                    curve, relative, mappedDelta, lastPhysicalCameraPosition,
-                    currentPhysicalCameraPosition, out rejectionReason))
+            if (!TryResolveObserverNativeProxySubstepCount(
+                    curve, relative, mappedDelta, out int substepCount, out rejectionReason))
             {
                 return false;
             }
 
-            if (!TryResolveObserverInverseJacobian(
-                    curve, relative, mappedDelta, out logicalDelta))
+            // native入力の発生頻度はEditorのLayout間隔に依存します。同じ移動が0.3mずつ
+            // 3 Layoutで届く場合と0.9mを1 Layoutで受ける場合を、同じ局所積分へ正規化します。
+            // 各区間ではworld proxyの実際のfloat端点を使い、ULP不足を細分化で隠しません。
+            LogicalVector3 integratedDelta = LogicalVector3.Zero;
+            LogicalVector3 stepRelative = relative;
+            Vector3 stepStart = lastPhysicalCameraPosition;
+            for (int stepIndex = 0; stepIndex < substepCount; stepIndex++)
             {
-                rejectionReason = ObserverWarpedDeltaRejectionReason.InverseJacobianUnavailable;
-                return false;
+                float progress = (stepIndex + 1.0f) / substepCount;
+                Vector3 stepEnd = stepIndex == substepCount - 1
+                    ? currentPhysicalCameraPosition
+                    : Vector3.LerpUnclamped(
+                        lastPhysicalCameraPosition, currentPhysicalCameraPosition, progress);
+                Vector3 mappedStep = stepEnd - stepStart;
+
+                // nativeのScene View pivotは圧縮空間のproxyです。各局所区間がfloat32分解能を
+                // 満たさなければ、入力を粗く丸めて受理せず正本不変でfail-openします。
+                if (!TryValidateObserverNativeProxyDelta(
+                        curve, stepRelative, mappedStep, stepStart, stepEnd,
+                        out rejectionReason) ||
+                    !TryResolveObserverInverseJacobian(
+                        curve, stepRelative, mappedStep, out LogicalVector3 stepDelta) ||
+                    !LogicalVector3.TryAdd(
+                        integratedDelta, stepDelta, out LogicalVector3 nextIntegratedDelta) ||
+                    !LogicalVector3.TryAdd(
+                        stepRelative, stepDelta, out LogicalVector3 nextStepRelative))
+                {
+                    if (rejectionReason == ObserverWarpedDeltaRejectionReason.None)
+                    {
+                        rejectionReason =
+                            ObserverWarpedDeltaRejectionReason.InverseJacobianUnavailable;
+                    }
+
+                    return false;
+                }
+
+                // LogicalVector3.TryAdd は失敗時に out を初期化します。同じ変数を in/out の
+                // 両方へ渡すと、その初期化が入力を先に壊し得るため、必ず一時値から確定します。
+                integratedDelta = nextIntegratedDelta;
+                stepRelative = nextStepRelative;
+                stepStart = stepEnd;
             }
 
+            logicalDelta = integratedDelta;
             rejectionReason = ObserverWarpedDeltaRejectionReason.None;
             return true;
+        }
+
+        /// <summary>
+        /// 入力確認済みのObserver proxy差分を、局所逆ヤコビアンの安全幅へ分割します。
+        /// </summary>
+        private static bool TryResolveObserverNativeProxySubstepCount(
+            in RadialSettings curve, in LogicalVector3 relative, Vector3 mappedDelta,
+            out int substepCount,
+            out ObserverWarpedDeltaRejectionReason rejectionReason)
+        {
+            substepCount = 0;
+            rejectionReason = ObserverWarpedDeltaRejectionReason.InvalidInput;
+            if (!IsFinite(mappedDelta) || mappedDelta == Vector3.zero ||
+                !LogicalVector3.TryLength(relative, out LogicalScalar distance) ||
+                distance.IsZero ||
+                !LogicalVector3.TryNormalize(relative, out LogicalVector3 logicalDirection) ||
+                !logicalDirection.TryToFloat3(out float3 radialDirection) ||
+                !math.all(math.isfinite(radialDirection)) ||
+                !curve.TryMapDistance(distance, out float mappedRadius) ||
+                !(mappedRadius > 0.0f) || !float.IsFinite(mappedRadius) ||
+                !(curve.RadialScale > 0.0f) || !float.IsFinite(curve.RadialScale))
+            {
+                return false;
+            }
+
+            float3 delta = new float3(mappedDelta.x, mappedDelta.y, mappedDelta.z);
+            float length = math.length(delta);
+            float projection = math.dot(delta, radialDirection);
+            float radial = math.abs(projection);
+            float tangent = math.length(delta - radialDirection * projection);
+            float radialLimit = curve.RadialScale * ObserverWarpedMaxRadialStepScale;
+            float tangentLimit = mappedRadius * ObserverWarpedMaxTangentialStepRatio;
+            if (!(length > 0.0f) || !float.IsFinite(length) ||
+                !(radialLimit > 0.0f) || !float.IsFinite(radialLimit) ||
+                !(tangentLimit > 0.0f) || !float.IsFinite(tangentLimit))
+            {
+                return false;
+            }
+
+            if (radial > radialLimit * ObserverWarpedMaxIntegrationSubsteps)
+            {
+                rejectionReason =
+                    ObserverWarpedDeltaRejectionReason.RadialStepOutsideLocalRegion;
+                return false;
+            }
+
+            if (tangent > tangentLimit * ObserverWarpedMaxIntegrationSubsteps)
+            {
+                rejectionReason =
+                    ObserverWarpedDeltaRejectionReason.TangentialStepOutsideLocalRegion;
+                return false;
+            }
+
+            int radialSteps = radial > 0.0f
+                ? Mathf.CeilToInt(radial / radialLimit)
+                : 1;
+            int tangentialSteps = tangent > 0.0f
+                ? Mathf.CeilToInt(tangent / tangentLimit)
+                : 1;
+            substepCount = Mathf.Max(1, Mathf.Max(radialSteps, tangentialSteps));
+            rejectionReason = ObserverWarpedDeltaRejectionReason.None;
+            return substepCount <= ObserverWarpedMaxIntegrationSubsteps;
         }
 
         /// <summary>

@@ -75,10 +75,10 @@ namespace Omni.Editor.Manager.Tests
         {
             string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl");
 
-            StringAssert.Contains("if (!ScaleSpaceRadialUsesLogicalTransform())", text,
-                "Logical変換を作れない場合のnative Unity縮退分岐がありません。");
-            StringAssert.Contains("ScaleSpaceRadialObjectMappedRelative(positionOS) -", text,
-                "頂点のmapped相対値が作られていません。");
+            StringAssert.Contains("if (!ScaleSpaceRadialUsesAnyTransform())", text,
+                "precise Logical/shared Unity変換を作れない場合のnative縮退分岐がありません。");
+            StringAssert.Contains("ScaleSpaceRadialObjectMappedRelativeFromSample(positionOS, sample) -", text,
+                "保存済み頂点sampleからmapped相対値が作られていません。");
             StringAssert.Contains("ScaleSpaceRadialEyeSample().mappedRelative", text,
                 "mapped相対値からeyeのmapped値を引いていません。");
             StringAssert.Contains("o.positionWS = cameraRelative;", text,

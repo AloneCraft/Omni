@@ -42,7 +42,7 @@ RadialMapSample OmniLoadRadialSample()
 // UseRadialTransform=0 は絶対floatを誤解釈せず、native Unity非warpへ確実に縮退します。
 float4 OmniWarpObjectToHClip(float3 positionOS)
 {
-    if (!ScaleSpaceRadialUsesLogicalTransform())
+    if (!ScaleSpaceRadialUsesAnyTransform())
     {
         return TransformObjectToHClip(positionOS);
     }
@@ -56,7 +56,7 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
     _OmniRadialTrueWS = TransformObjectToWorld(positionOS);
     _OmniRadialHasSample = 0.0f;
 
-    if (!ScaleSpaceRadialUsesLogicalTransform())
+    if (!ScaleSpaceRadialUsesAnyTransform())
     {
         return GetVertexPositionInputs(positionOS);
     }
@@ -65,7 +65,7 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
     OmniStoreRadialSample(sample);
 
     float3 cameraRelative =
-        ScaleSpaceRadialObjectMappedRelative(positionOS) -
+        ScaleSpaceRadialObjectMappedRelativeFromSample(positionOS, sample) -
         ScaleSpaceRadialEyeSample().mappedRelative;
 
     VertexPositionInputs o;
@@ -82,7 +82,7 @@ VertexPositionInputs OmniGetVertexPositionInputs(float3 positionOS)
 
 VertexNormalInputs OmniGetVertexNormalInputs(float3 normalOS)
 {
-    if (!ScaleSpaceRadialUsesLogicalTransform())
+    if (!ScaleSpaceRadialUsesAnyTransform())
     {
         return GetVertexNormalInputs(normalOS);
     }
@@ -102,7 +102,7 @@ VertexNormalInputs OmniGetVertexNormalInputs(float3 normalOS)
 
 VertexNormalInputs OmniGetVertexNormalInputs(float3 normalOS, float4 tangentOS)
 {
-    if (!ScaleSpaceRadialUsesLogicalTransform())
+    if (!ScaleSpaceRadialUsesAnyTransform())
     {
         return GetVertexNormalInputs(normalOS, tangentOS);
     }
@@ -137,7 +137,7 @@ VertexNormalInputs OmniGetVertexNormalInputs(float3 normalOS, float4 tangentOS)
 // Use=0ではnative world値をそのまま元のTransformWorldToHClipへ戻し、相対値として誤解釈しません。
 float4 OmniWarpWorldToHClip(float3 positionWS)
 {
-    return ScaleSpaceRadialUsesLogicalTransform()
+    return ScaleSpaceRadialUsesAnyTransform()
         ? ScaleSpaceRadialCameraRelativeToHClip(positionWS)
         : TransformWorldToHClip(positionWS);
 }
@@ -153,14 +153,14 @@ float3 OmniGetCameraRelativeViewDir(float3 cameraRelative)
 
 float3 OmniGetRadialAwareNormalizeViewDir(float3 positionWS)
 {
-    return ScaleSpaceRadialUsesLogicalTransform()
+    return ScaleSpaceRadialUsesAnyTransform()
         ? OmniGetCameraRelativeViewDir(positionWS)
         : GetWorldSpaceNormalizeViewDir(positionWS);
 }
 
 float3 OmniGetRadialAwareViewDir(float3 positionWS)
 {
-    return ScaleSpaceRadialUsesLogicalTransform()
+    return ScaleSpaceRadialUsesAnyTransform()
         ? -positionWS
         : GetWorldSpaceViewDir(positionWS);
 }

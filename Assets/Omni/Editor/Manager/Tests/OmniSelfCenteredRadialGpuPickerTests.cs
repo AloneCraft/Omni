@@ -1,4 +1,6 @@
 using NUnit.Framework;
+using Omni;
+using Omni.Core;
 using Omni.Editor.Overlay;
 using UnityEngine;
 
@@ -102,6 +104,45 @@ namespace Omni.Editor.Manager.Tests
                 OmniSelfCenteredRadialGpuPicker.ResolveNearestSelectionIdForTesting(
                     new Color32[49], 7, 7, 2),
                 Is.EqualTo(0));
+        }
+
+        [Test]
+        public void IsUsableSnapshotForTesting_ReferenceCameraObserver_IsPickable()
+        {
+            LogicalPosition3 origin = LogicalPosition3.Zero;
+            var frustum = new RadialLogicalFrustum(
+                in origin, Vector3.forward, Vector3.up, 60.0f, 1.0f, false, 1.0f, true);
+            var frame = new RadialGpuFrame(
+                10.0f,
+                0.0f,
+                10.0f,
+                0.0f,
+                Vector4.zero,
+                0.0f,
+                new Vector4(1.0f, 0.0f, 0.0f, 0.0f),
+                new Vector4(0.0f, 1.0f, 0.0f, 0.0f),
+                new Vector4(0.0f, 0.0f, 1.0f, 0.0f));
+            LogicalScalar near = LogicalScalar.One;
+            var settings = new RadialSettings(RadialMode.ThresholdLinearLog, 10.0f, 10.0f);
+            var snapshot = new RadialViewSnapshot(
+                default,
+                default,
+                RadialViewKind.SceneView,
+                in origin,
+                in frustum,
+                in near,
+                in near,
+                0.1f,
+                1000.0f,
+                in settings,
+                in frame,
+                true,
+                false,
+                false);
+
+            Assert.That(
+                OmniSelfCenteredRadialGpuPicker.IsUsableSnapshotForTesting(in snapshot),
+                Is.True);
         }
 
         private static Color32 EncodeId(int id)

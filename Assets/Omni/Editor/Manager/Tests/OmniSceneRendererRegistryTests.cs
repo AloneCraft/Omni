@@ -76,6 +76,10 @@ namespace Omni.Editor.Manager.Tests
             string source = System.IO.File.ReadAllText(boundaryPath);
             StringAssert.DoesNotContain("FindObjectsByType<Renderer>", source);
             StringAssert.DoesNotContain("FindObjectsOfType<Renderer>", source);
+            StringAssert.DoesNotContain("OmniSceneRendererRegistry.GetSnapshot()", source,
+                "Camera Boundaryが全Renderer membershipスナップショットへ戻っています。");
+            StringAssert.Contains("OmniSceneRendererRegistry.GetBoundaryCandidates(mode)", source,
+                "Camera Boundaryはmode別の派生候補だけを参照する必要があります。");
         }
     }
 

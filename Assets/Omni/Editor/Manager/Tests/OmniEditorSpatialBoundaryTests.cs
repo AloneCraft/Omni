@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using NUnit.Framework;
 using Omni;
@@ -22,6 +23,25 @@ namespace Omni.Editor.Manager.Tests
         private Color m_OriginalGridXAxisColor;
         private Color m_OriginalGridYAxisColor;
         private Color m_OriginalGridZAxisColor;
+
+        /// <summary>
+        /// Scene ViewのRepaintホットパスから正常系の同期Consoleログを出さないことを固定します。
+        /// </summary>
+        [Test]
+        public void SceneGui_DoesNotContainPerRepaintRotationDiagnosticLog()
+        {
+            string projectRoot = Path.GetDirectoryName(Application.dataPath);
+            string sourcePath = Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "SceneViewLogical",
+                "OmniEditorSpatialBoundary.cs");
+            string source = File.ReadAllText(sourcePath);
+
+            StringAssert.DoesNotContain("[OmniRotDiag]", source);
+        }
 
         /// <summary>
         /// グリッド軸の色はUnityの<c>SessionState</c>で永続化されるため、
@@ -949,6 +969,60 @@ namespace Omni.Editor.Manager.Tests
                 OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
                     Scalar("10"), Scalar("-11"), out _),
                 Is.False);
+        }
+
+        [Test]
+        public void GridRebuildMath_CompletesWithinSceneViewInteractionBudget()
+        {
+            LogicalScalar span = Scalar("100");
+            LogicalScalar planeDistance = Scalar("100");
+            var offsets = new LogicalScalar[201];
+            for (int line = -100; line <= 100; line++)
+            {
+                Assert.That(LogicalScalar.TryFromFloat(Math.Abs(line), out offsets[line + 100]), Is.True);
+            }
+
+            var stopwatch = Stopwatch.StartNew();
+
+            // 1回の再構築で描き得る6線族×201本と、全LOD探索を模擬します。
+            // 汎用LogicalScalar.TrySqrt/TryDivideを使っていた旧経路は、ここで数十万回の
+            // Newton-Raphson反復を行いSceneView.Repaintを10秒以上占有していました。
+            for (int family = 0; family < 6; family++)
+            {
+                for (int line = -100; line <= 100; line++)
+                {
+                    Assert.That(
+                        OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
+                            span, offsets[line + 100], out LogicalScalar halfLength),
+                        Is.True);
+                    Assert.That(halfLength <= span, Is.True);
+                }
+
+                for (int level = 0; level <= OmniEditorSpatialBoundary.MaximumGridLodExponent; level++)
+                {
+                    OmniEditorSpatialBoundary.TryGetGridLevelIndexSpan(
+                        2.0f, planeDistance, level, out _);
+                }
+            }
+
+            for (int i = 0; i < 1000; i++)
+            {
+                Assert.That(OmniEditorSpatialBoundary.GetMaximumGridScaleExponent(), Is.GreaterThanOrEqualTo(-4));
+            }
+
+            stopwatch.Stop();
+            Assert.That(stopwatch.ElapsedMilliseconds, Is.LessThan(5000),
+                "1回分のグリッド再構築数学がSceneViewのbusyダイアログ閾値へ近づいています。");
+        }
+
+        [Test]
+        public void TryGetGridLineHalfLengthIndex_PreservesExactPythagoreanResult()
+        {
+            Assert.That(
+                OmniEditorSpatialBoundary.TryGetGridLineHalfLengthIndex(
+                    Scalar("10"), Scalar("6"), out LogicalScalar halfLength),
+                Is.True);
+            Assert.That(halfLength, Is.EqualTo(Scalar("8")));
         }
 
         [Test]

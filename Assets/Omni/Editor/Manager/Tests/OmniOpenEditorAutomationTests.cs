@@ -23,6 +23,9 @@ namespace Omni.Editor.Manager.Tests
         private MethodInfo m_ClearActiveTestRequestId;
         private MethodInfo m_TryBuildTestResultResponse;
         private MethodInfo m_GetProfilerCapturePath;
+        private MethodInfo m_GetRadialProfilerCaptureOutputPath;
+        private MethodInfo m_GetDiagnosticRadialProfilerCaptureOutputPath;
+        private MethodInfo m_GetDiagnosticMotionRadialProfilerCaptureOutputPath;
         private MethodInfo m_GetPerformanceBenchmarkSceneName;
         private MethodInfo m_GetSuiteTestResultsPath;
         private MethodInfo m_HasPendingTestRequest;
@@ -31,6 +34,7 @@ namespace Omni.Editor.Manager.Tests
         private FieldInfo m_ActiveTestRequestId;
         private MethodInfo m_ValidateSaturnBenchmarkComparison;
         private MethodInfo m_AbortActiveTestRequestForEditorState;
+        private MethodInfo m_IsAbortProfilerCaptureCommand;
         private FieldInfo m_ResponsePathField;
         private string m_OriginalRequestId;
         private string m_OriginalSuiteKey;
@@ -64,6 +68,13 @@ namespace Omni.Editor.Manager.Tests
                 "TryBuildTestResultResponse", flags);
             m_GetProfilerCapturePath = m_AutomationType.GetMethod(
                 "GetProfilerCapturePath", flags);
+            m_GetRadialProfilerCaptureOutputPath = m_AutomationType.GetMethod(
+                "GetRadialProfilerCaptureOutputPath", flags);
+            m_GetDiagnosticRadialProfilerCaptureOutputPath = m_AutomationType.GetMethod(
+                "GetDiagnosticRadialProfilerCaptureOutputPath", flags);
+            m_GetDiagnosticMotionRadialProfilerCaptureOutputPath =
+                m_AutomationType.GetMethod(
+                    "GetDiagnosticMotionRadialProfilerCaptureOutputPath", flags);
             m_GetPerformanceBenchmarkSceneName = m_AutomationType.GetMethod(
                 "GetPerformanceBenchmarkSceneName", flags);
             m_GetSuiteTestResultsPath = m_AutomationType.GetMethod(
@@ -77,6 +88,8 @@ namespace Omni.Editor.Manager.Tests
                 "ValidateSaturnBenchmarkComparison", flags);
             m_AbortActiveTestRequestForEditorState = m_AutomationType.GetMethod(
                 "AbortActiveTestRequestForEditorState", flags);
+            m_IsAbortProfilerCaptureCommand = m_AutomationType.GetMethod(
+                "IsAbortProfilerCaptureCommand", flags);
             m_ActiveTestRequestId = m_AutomationType.GetField(
                 "s_ActiveTestRequestId", flags);
             m_ResponsePathField = m_AutomationType.GetField("ResponsePath", flags);
@@ -88,6 +101,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsNotNull(m_ClearActiveTestRequestId);
             Assert.IsNotNull(m_TryBuildTestResultResponse);
             Assert.IsNotNull(m_GetProfilerCapturePath);
+            Assert.IsNotNull(m_GetRadialProfilerCaptureOutputPath);
+            Assert.IsNotNull(m_GetDiagnosticMotionRadialProfilerCaptureOutputPath);
+            Assert.IsNotNull(m_GetDiagnosticRadialProfilerCaptureOutputPath);
             Assert.IsNotNull(m_GetPerformanceBenchmarkSceneName);
             Assert.IsNotNull(m_GetSuiteTestResultsPath);
             Assert.IsNotNull(m_HasPendingTestRequest);
@@ -95,6 +111,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsNotNull(m_StartTests);
             Assert.IsNotNull(m_ActiveTestRequestId);
             Assert.IsNotNull(m_AbortActiveTestRequestForEditorState);
+            Assert.IsNotNull(m_IsAbortProfilerCaptureCommand);
             Assert.IsNotNull(m_ValidateSaturnBenchmarkComparison);
             Assert.IsNotNull(m_ResponsePathField);
             m_OriginalRequestId = ReadActiveTestRequestId();
@@ -290,6 +307,189 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(exception.InnerException, Is.TypeOf<FileNotFoundException>());
             var missing = (FileNotFoundException)exception.InnerException;
             Assert.That(missing.FileName, Is.EqualTo(capturePath));
+        }
+
+        /// <summary>
+        /// Garden比較コマンドはtrue/falseとWindows絶対パスを分離し、ドライブ区切りを保持します。
+        /// </summary>
+        [TestCase("true", true)]
+        [TestCase("false", false)]
+        public void RadialProfilerCaptureCommand_ValidMode_PreservesPath(
+            string mode,
+            bool expectedWarpEnabled)
+        {
+            string capturePath = Path.Combine(
+                "G:/",
+                "Omni Performance",
+                Guid.NewGuid().ToString("N") + ".data");
+            object[] arguments =
+            {
+                "capture-sceneview-profiler-cpu-radial:" + mode + ":" + capturePath,
+                false,
+            };
+
+            string resolvedPath = (string)m_GetRadialProfilerCaptureOutputPath.Invoke(
+                null,
+                arguments);
+
+            Assert.That((bool)arguments[1], Is.EqualTo(expectedWarpEnabled));
+            Assert.That(resolvedPath, Is.EqualTo(Path.GetFullPath(capturePath)));
+        }
+
+        /// <summary>
+        /// 指定漏れ、大小文字違い、未知値は、Profiler開始前に明示的に拒否します。
+        /// </summary>
+        [TestCase("capture-sceneview-profiler-cpu-radial")]
+        [TestCase("capture-sceneview-profiler-cpu-radial:")]
+        [TestCase("capture-sceneview-profiler-cpu-radial:True:G:/capture.data")]
+        [TestCase("capture-sceneview-profiler-cpu-radial:on:G:/capture.data")]
+        [TestCase("capture-sceneview-profiler-cpu-radial:true:relative.data")]
+        [TestCase("capture-sceneview-profiler-cpu-radial:false:G:/capture.txt")]
+        public void RadialProfilerCaptureCommand_InvalidInput_ThrowsClearArgumentException(
+            string command)
+        {
+            TargetInvocationException exception = Assert.Throws<TargetInvocationException>(
+                () => m_GetRadialProfilerCaptureOutputPath.Invoke(
+                    null,
+                    new object[] { command, false }));
+
+            Assert.That(exception.InnerException, Is.TypeOf<ArgumentException>());
+            Assert.That(exception.InnerException.Message, Does.Contain(
+                "capture-sceneview-profiler-cpu-radial"));
+        }
+
+        [TestCase("true", true)]
+        [TestCase("false", false)]
+        public void DiagnosticRadialProfilerCaptureCommand_UsesStrictFixedPrefix(
+            string mode,
+            bool expectedWarpEnabled)
+        {
+            string capturePath = Path.Combine(
+                "G:/",
+                "Omni Diagnostic",
+                Guid.NewGuid().ToString("N") + ".data");
+            object[] arguments =
+            {
+                "capture-sceneview-profiler-cpu-diagnostic-radial:" +
+                    mode + ":" + capturePath,
+                false,
+            };
+
+            string resolvedPath =
+                (string)m_GetDiagnosticRadialProfilerCaptureOutputPath.Invoke(
+                    null,
+                    arguments);
+
+            Assert.That((bool)arguments[1], Is.EqualTo(expectedWarpEnabled));
+            Assert.That(resolvedPath, Is.EqualTo(Path.GetFullPath(capturePath)));
+        }
+
+        [TestCase("capture-sceneview-profiler-cpu-diagnostic-radial")]
+        [TestCase("capture-sceneview-profiler-cpu-diagnostic-radial:")]
+        [TestCase("capture-sceneview-profiler-cpu-diagnostic-radial:True:G:/capture.data")]
+        [TestCase("capture-sceneview-profiler-cpu-diagnostic-radial:true:relative.data")]
+        [TestCase("capture-sceneview-profiler-cpu-diagnostic-radial:false:G:/capture.txt")]
+        [TestCase("capture-sceneview-profiler-cpu-radial:true:G:/capture.data")]
+        public void DiagnosticRadialProfilerCaptureCommand_InvalidOrNormalCommand_IsRejected(
+            string command)
+        {
+            TargetInvocationException exception = Assert.Throws<TargetInvocationException>(
+                () => m_GetDiagnosticRadialProfilerCaptureOutputPath.Invoke(
+                    null,
+                    new object[] { command, false }));
+
+            Assert.That(exception.InnerException, Is.TypeOf<ArgumentException>());
+            Assert.That(exception.InnerException.Message, Does.Contain(
+                "capture-sceneview-profiler-cpu-diagnostic-radial"));
+        }
+
+        /// <summary>
+        /// 外部IPCラッパーも同じ一意コマンド名と小文字true/falseを検証することを固定します。
+        /// </summary>
+        [Test]
+        public void RadialProfilerCapturePowerShell_UsesMatchingStrictContract()
+        {
+            string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
+            string script = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniOpenEditorCommand.ps1"));
+
+            StringAssert.Contains(
+                "$captureProfilerCpuRadialPrefix = " +
+                "'capture-sceneview-profiler-cpu-radial:'",
+                script);
+            StringAssert.Contains("$isWarpEnabled", script);
+            StringAssert.Contains("$isWarpDisabled", script);
+            StringAssert.Contains(
+                "$isDriveAbsolute = $outputPath -match",
+                script);
+            StringAssert.Contains(
+                "$isUncAbsolute = $outputPath -match",
+                script);
+            StringAssert.DoesNotContain(
+                "[System.IO.Path]::IsPathFullyQualified",
+                script,
+                "Windows PowerShell 5.1で利用できないAPIをIPC入口へ持ち込まない");
+            StringAssert.Contains("requires lowercase true or false", script);
+        }
+
+        [Test]
+        public void DiagnosticRadialProfilerCapturePowerShell_UsesFixedContract()
+        {
+            string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
+            string script = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniOpenEditorCommand.ps1"));
+
+            StringAssert.Contains(
+                "$captureProfilerCpuDiagnosticRadialPrefix = " +
+                "'capture-sceneview-profiler-cpu-diagnostic-radial:'",
+                script);
+            StringAssert.Contains("requires lowercase true or false", script);
+            StringAssert.DoesNotContain("diagnostic-warmup", script);
+            StringAssert.DoesNotContain("diagnostic-sample", script);
+            StringAssert.Contains(
+                "$captureProfilerCpuRadialPrefix = " +
+                "'capture-sceneview-profiler-cpu-radial:'",
+                script,
+                "通常の600 frame比較コマンドを維持する");
+        }
+
+        /// <summary>
+        /// Profiler中断IPCは引数付きprefixや大小文字違いを許さず、固定名だけを受理します。
+        /// </summary>
+        [TestCase("abort-profiler-capture", true)]
+        [TestCase("abort-profiler-capture:", false)]
+        [TestCase("abort-profiler-capture:force", false)]
+        [TestCase("Abort-Profiler-Capture", false)]
+        [TestCase(null, false)]
+        public void AbortProfilerCaptureCommand_RequiresExactFixedName(
+            string command,
+            bool expected)
+        {
+            bool actual = (bool)m_IsAbortProfilerCaptureCommand.Invoke(
+                null,
+                new object[] { command });
+
+            Assert.That(actual, Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// 外部wrapperも固定名だけを許可し、引数付き中断prefixを実装しません。
+        /// </summary>
+        [Test]
+        public void AbortProfilerCapturePowerShell_UsesExactFixedCommand()
+        {
+            string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
+            string script = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniOpenEditorCommand.ps1"));
+
+            StringAssert.Contains("'abort-profiler-capture'", script);
+            StringAssert.DoesNotContain("$abortProfilerCapturePrefix", script);
         }
 
         /// <summary>

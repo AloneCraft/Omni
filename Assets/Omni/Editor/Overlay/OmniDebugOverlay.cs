@@ -32,6 +32,14 @@ namespace Omni.Editor.Overlay
         /// <summary>不変条件クリアボタンのUI要素名です。テストから引くために公開しています。</summary>
         internal const string InvariantClearButtonName="omni-debug-invariant-clear";
 
+        /// <summary>テスト用の選択Renderer子孫走査回数です。通常機能の判定には使いません。</summary>
+        internal static int SelectedRendererEnumerationCountForTests { get; private set; }
+
+        internal static void ResetSelectedRendererEnumerationCountForTests()
+        {
+            SelectedRendererEnumerationCountForTests=0;
+        }
+
         static OmniDebugOverlay()
         {
             RestoreUseCullingFromSession();
@@ -52,7 +60,7 @@ namespace Omni.Editor.Overlay
         /// <summary>
         /// Omni Debugからカリング診断状態を切り替え、描画側へ再評価を要求します。
         /// </summary>
-        private static void ApplyUseCulling(bool useCulling)
+        internal static void ApplyUseCulling(bool useCulling)
         {
             OmniCullingDebug.UseCulling=useCulling;
             SessionState.SetBool(UseCullingKey,useCulling);
@@ -64,11 +72,28 @@ namespace Omni.Editor.Overlay
 
         public override VisualElement CreatePanelContent()
         {
-            return CreateContent();
+            SceneView sceneView=containerWindow as SceneView;
+            return CreateContent(sceneView,sceneView!=null ? sceneView.Repaint : null,null);
         }
 
+        /// <summary>
+        /// 既存の呼び出し元を壊さない互換オーバーロードです。
+        /// </summary>
         internal static VisualElement CreateContent()
         {
+            return CreateContent(null,null,null);
+        }
+
+        /// <summary>
+        /// 指定Scene Viewにだけ結び付けた診断コンテンツを生成します。
+        /// <para>親Foldoutは<paramref name="isContentVisible"/>へ実表示状態を渡し、閉じた間の
+        /// 選択Renderer走査を確実に抑止します。</para>
+        /// </summary>
+        internal static VisualElement CreateContent(
+            UnityEngine.Object owner,Action repaint,Func<bool> isContentVisible)
+        {
+            _=repaint;
+            SceneView targetSceneView=owner as SceneView;
             var root=new VisualElement();
             root.style.minWidth=260.0f;
             root.style.maxWidth=340.0f;
@@ -151,43 +176,139 @@ namespace Omni.Editor.Overlay
             root.Add(unsupportedLabel);
             root.Add(materialLabel);
 
-            void Refresh()
+            string selectedReason=Selection.activeGameObject==null
+                ?OmniL10n.Tr("Selected: none")
+                :OmniL10n.Tr("Selected: waiting for selection update");
+
+            // 選択Rendererの子孫走査は大規模Sceneで最も高価な表示処理の一つです。
+            // Selection/Undo/展開直後だけに限定し、通常のScene GUI Repaintでは前回値を再利用します。
+            void Refresh(bool includeSelectedReason)
             {
                 useCullingToggle.SetValueWithoutNotify(OmniCullingDebug.UseCulling);
                 cullingDisabledWarning.style.display=OmniCullingDebug.UseCulling
-                    ? DisplayStyle.None
-                    : DisplayStyle.Flex;
+                    ?DisplayStyle.None
+                    :DisplayStyle.Flex;
                 countLabel.text=OmniL10n.Tr(
                     "Bounds overrides: {0}  Unsupported: {1}",
-                    LogicalRenderProxyRegistry.ProxyCount, LogicalRenderProxyRegistry.UnsupportedCount);
-                rangeLabel.text=BuildCullingRange();
-                nearClipLabel.text=BuildLogicalNearClip();
-                warpModeLabel.text=BuildWarpMode();
-                eyeOverrideLabel.text=BuildEyeOverride();
-                trackballLabel.text=BuildTrackballOrbit();
+                    LogicalRenderProxyRegistry.ProxyCount,LogicalRenderProxyRegistry.UnsupportedCount);
+                rangeLabel.text=BuildCullingRange(targetSceneView);
+                nearClipLabel.text=BuildLogicalNearClip(targetSceneView);
+                warpModeLabel.text=BuildWarpMode(targetSceneView);
+                eyeOverrideLabel.text=BuildEyeOverride(targetSceneView);
+                trackballLabel.text=BuildTrackballOrbit(targetSceneView);
                 invariantLabel.text=BuildInvariants();
                 breakdownLabel.text=BuildHiddenBreakdown();
-                selectedLabel.text=BuildSelectedReason();
+                if(includeSelectedReason)
+                {
+                    selectedReason=BuildSelectedReason(targetSceneView);
+                }
+
+                selectedLabel.text=selectedReason;
                 unsupportedLabel.text=BuildUnsupportedDescription();
+            }
+
+            var refreshGate=new OmniOverlayRefreshGate(isContentVisible);
+            var refreshBinding=new OmniOverlayRefreshBinding(refreshGate,()=>Refresh(true));
+            root.userData=refreshBinding;
+            bool eventsSubscribed=false;
+
+            void RefreshWhenVisible(bool includeSelectedReason)
+            {
+                refreshGate.TryRefresh(()=>Refresh(includeSelectedReason));
+            }
+
+            void OnSelectionChanged()
+            {
+                RefreshWhenVisible(true);
+            }
+
+            void OnUndoRedoPerformed()
+            {
+                RefreshWhenVisible(true);
+            }
+
+            void OnSceneGui(SceneView sceneView)
+            {
+                if(sceneView!=targetSceneView||Event.current==null||Event.current.type!=EventType.Repaint)
+                {
+                    return;
+                }
+
+                RefreshWhenVisible(false);
+            }
+
+            void SubscribeEvents()
+            {
+                if(eventsSubscribed)
+                {
+                    return;
+                }
+
+                Selection.selectionChanged+=OnSelectionChanged;
+                Undo.undoRedoPerformed+=OnUndoRedoPerformed;
+                if(targetSceneView!=null)
+                {
+                    SceneView.duringSceneGui+=OnSceneGui;
+                }
+
+                eventsSubscribed=true;
+            }
+
+            void UnsubscribeEvents()
+            {
+                if(!eventsSubscribed)
+                {
+                    return;
+                }
+
+                Selection.selectionChanged-=OnSelectionChanged;
+                Undo.undoRedoPerformed-=OnUndoRedoPerformed;
+                if(targetSceneView!=null)
+                {
+                    SceneView.duringSceneGui-=OnSceneGui;
+                }
+
+                eventsSubscribed=false;
             }
 
             useCullingToggle.RegisterValueChangedCallback(change =>
             {
                 ApplyUseCulling(change.newValue);
-                Refresh();
+                Refresh(true);
             });
 
             invariantClearButton.clicked += () =>
             {
                 OmniInvariantMonitor.Clear();
-                Refresh();
+                Refresh(true);
             };
 
-            Refresh();
-            IVisualElementScheduledItem tick=root.schedule.Execute(Refresh).Every(250);
-            root.RegisterCallback<DetachFromPanelEvent>(_ => tick.Pause());
-            root.RegisterCallback<AttachToPanelEvent>(_ => tick.Resume());
+            // 未attach時の初期化は軽量なラベル同期だけに留めます。
+            // 親Foldoutが閉じている間は、ここから重い選択Renderer走査へ入ることはありません。
+            Refresh(false);
+            root.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                refreshGate.Attach();
+                SubscribeEvents();
+                RefreshWhenVisible(true);
+            });
+            root.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                refreshGate.Detach();
+                UnsubscribeEvents();
+            });
             return root;
+        }
+
+        /// <summary>
+        /// 親Foldoutの開閉通知を受け、閉状態から開状態になった時だけ内容を同期します。
+        /// </summary>
+        internal static void NotifyContentVisibilityChanged(VisualElement content)
+        {
+            if(content?.userData is OmniOverlayRefreshBinding binding)
+            {
+                binding.NotifyVisibilityChanged();
+            }
         }
 
         /// <summary>
@@ -200,9 +321,8 @@ namespace Omni.Editor.Overlay
         /// 「大小を問わず全部消えた」という見え方になります。
         /// </para>
         /// </summary>
-        private static string BuildWarpMode()
+        private static string BuildWarpMode(SceneView sceneView)
         {
-            SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView==null||sceneView.camera==null)
             {
                 return OmniL10n.Tr("Warp path: no Scene View");
@@ -250,9 +370,8 @@ namespace Omni.Editor.Overlay
         /// 別の既知問題（per-vertexワープの異方性によるfolding）です。
         /// </para>
         /// </summary>
-        private static string BuildEyeOverride()
+        private static string BuildEyeOverride(SceneView sceneView)
         {
-            SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView==null||sceneView.camera==null)
             {
                 return OmniL10n.Tr("Eye override: no Scene View");
@@ -277,9 +396,8 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>直近のTrackball Orbit入力と、Orbit中に固定した論理ピボットを返します。</summary>
-        private static string BuildTrackballOrbit()
+        private static string BuildTrackballOrbit(SceneView sceneView)
         {
-            SceneView sceneView = SceneView.lastActiveSceneView;
             if (!OmniTrackballOrbitDriver.TryGetDiagnostics(
                     sceneView, out TrackballOrbitDiagnostics diagnostics))
             {
@@ -387,7 +505,7 @@ namespace Omni.Editor.Overlay
             return builder.ToString();
         }
 
-        private static string BuildSelectedReason()
+        private static string BuildSelectedReason(SceneView sceneView)
         {
             GameObject selected=Selection.activeGameObject;
             if(selected==null)
@@ -395,6 +513,7 @@ namespace Omni.Editor.Overlay
                 return OmniL10n.Tr("Selected: none");
             }
 
+            SelectedRendererEnumerationCountForTests++;
             Renderer[] renderers=selected.GetComponentsInChildren<Renderer>(true);
             Renderer target=null;
             string route=OmniL10n.Tr("pending");
@@ -446,12 +565,12 @@ namespace Omni.Editor.Overlay
                 builder.Append(OmniL10n.Tr("\nHidden layer: none"));
             }
 
-            builder.Append(OmniL10n.Tr("\nFrustum test: {0}", DescribeCullingVolumeTest(target)));
-            builder.Append($"\n{DescribeSelectedDistance(target)}");
+            builder.Append(OmniL10n.Tr("\nFrustum test: {0}", DescribeCullingVolumeTest(target,sceneView)));
+            builder.Append($"\n{DescribeSelectedDistance(target,sceneView)}");
             if(LogicalRenderProxyRegistry.TryGetProxyDiagnostics(
                 target,out LogicalRenderProxyDiagnostics proxy))
             {
-                builder.Append($"\n{DescribeProxy(in proxy)}");
+                builder.Append($"\n{DescribeProxy(in proxy,sceneView)}");
             }
 
             return builder.ToString();
@@ -461,7 +580,7 @@ namespace Omni.Editor.Overlay
         /// プロキシ経路の対象について、プロキシが実際に描かれ得る状態かを返します。
         /// プロキシは常に描画カメラの至近にいることだけが存在意義なので、位置と同期フレームが要点です。
         /// </summary>
-        private static string DescribeProxy(in LogicalRenderProxyDiagnostics proxy)
+        private static string DescribeProxy(in LogicalRenderProxyDiagnostics proxy,SceneView sceneView)
         {
             if(proxy.Unsupported)
             {
@@ -488,7 +607,6 @@ namespace Omni.Editor.Overlay
             }
 
             string position=OmniL10n.Tr("position unknown");
-            SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView!=null&&sceneView.camera!=null)
             {
                 float distance=Vector3.Distance(
@@ -504,9 +622,8 @@ namespace Omni.Editor.Overlay
         /// カリング範囲（実距離）と並べて読むことで、「実距離がカリング範囲の外」なのか
         /// 「描画深度がnear/farの外」なのかが一目で決まります。
         /// </summary>
-        private static string DescribeSelectedDistance(Renderer renderer)
+        private static string DescribeSelectedDistance(Renderer renderer,SceneView sceneView)
         {
-            SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView==null||sceneView.camera==null)
             {
                 return OmniL10n.Tr("Real distance: no Scene View");
@@ -558,9 +675,8 @@ namespace Omni.Editor.Overlay
         /// 推測ではなく実値で切り分けられるようにします。
         /// </para>
         /// </summary>
-        private static string BuildLogicalNearClip()
+        private static string BuildLogicalNearClip(SceneView sceneView)
         {
-            SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView==null||sceneView.camera==null)
             {
                 return OmniL10n.Tr("Logical Near Clip: no Scene View");
@@ -613,9 +729,8 @@ namespace Omni.Editor.Overlay
         /// 下限が跳ね上がり、手前を丸ごと刈り尽くすことが起こり得ます。この行はそれを直接読むためのものです。
         /// </para>
         /// </summary>
-        private static string BuildCullingRange()
+        private static string BuildCullingRange(SceneView sceneView)
         {
-            SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView==null||sceneView.camera==null)
             {
                 return OmniL10n.Tr("Culling range: no Scene View");
@@ -650,9 +765,8 @@ namespace Omni.Editor.Overlay
         /// 遠方の対象が常に「外」と出ます。
         /// </para>
         /// </summary>
-        private static string DescribeCullingVolumeTest(Renderer renderer)
+        private static string DescribeCullingVolumeTest(Renderer renderer,SceneView sceneView)
         {
-            SceneView sceneView=SceneView.lastActiveSceneView;
             if(sceneView==null||sceneView.camera==null)
             {
                 return OmniL10n.Tr("no Scene View");
@@ -698,6 +812,116 @@ namespace Omni.Editor.Overlay
 
             return OmniL10n.Tr("Unsupported Renderer/Material:")+"\n"+
                 string.Join("\n",LogicalRenderProxyRegistry.UnsupportedDescriptions);
+        }
+    }
+
+    /// <summary>
+    /// Overlay子コンテンツを、attach済みかつ親が実表示中のときだけ更新する小さな境界です。
+    /// タイマー、再描画要求、グローバルなScene View状態を持ちません。
+    /// </summary>
+    internal sealed class OmniOverlayRefreshGate
+    {
+        private readonly Func<bool> m_IsContentVisible;
+        private bool m_IsAttached;
+        private bool m_WasVisible;
+
+        /// <summary>テスト診断用の、実際にコールバックを実行した回数です。</summary>
+        internal int RefreshCount { get; private set; }
+
+        internal OmniOverlayRefreshGate(Func<bool> isContentVisible)
+        {
+            m_IsContentVisible=isContentVisible ?? (()=>true);
+        }
+
+        internal void Attach()
+        {
+            m_IsAttached=true;
+            m_WasVisible=false;
+        }
+
+        internal void Detach()
+        {
+            m_IsAttached=false;
+            m_WasVisible=false;
+        }
+
+        /// <summary>通常のイベント起点で、実表示中なら一回だけ更新します。</summary>
+        internal bool TryRefresh(Action refresh)
+        {
+            if(!TryGetVisible())
+            {
+                m_WasVisible=false;
+                return false;
+            }
+
+            m_WasVisible=true;
+            return Invoke(refresh);
+        }
+
+        /// <summary>親Foldoutの閉→開遷移時だけ更新します。</summary>
+        internal bool RefreshOnVisibilityTransition(Action refresh)
+        {
+            if(!TryGetVisible())
+            {
+                m_WasVisible=false;
+                return false;
+            }
+
+            if(m_WasVisible)
+            {
+                return false;
+            }
+
+            m_WasVisible=true;
+            return Invoke(refresh);
+        }
+
+        private bool TryGetVisible()
+        {
+            if(!m_IsAttached)
+            {
+                return false;
+            }
+
+            try
+            {
+                return m_IsContentVisible();
+            }
+            catch(Exception)
+            {
+                // 親Overlayの破棄中など、可視性を読めない場合は安全側（更新しない側）へ倒します。
+                return false;
+            }
+        }
+
+        private bool Invoke(Action refresh)
+        {
+            if(refresh==null)
+            {
+                return false;
+            }
+
+            refresh();
+            RefreshCount++;
+            return true;
+        }
+    }
+
+    /// <summary>親Foldoutから可視性遷移を通知するための、コンテンツ固有のバインディングです。</summary>
+    internal sealed class OmniOverlayRefreshBinding
+    {
+        private readonly OmniOverlayRefreshGate m_Gate;
+        private readonly Action m_Refresh;
+
+        internal OmniOverlayRefreshBinding(OmniOverlayRefreshGate gate,Action refresh)
+        {
+            m_Gate=gate;
+            m_Refresh=refresh;
+        }
+
+        internal void NotifyVisibilityChanged()
+        {
+            m_Gate?.RefreshOnVisibilityTransition(m_Refresh);
         }
     }
 }

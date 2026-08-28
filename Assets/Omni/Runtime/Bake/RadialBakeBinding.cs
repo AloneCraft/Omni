@@ -17,11 +17,19 @@ namespace Omni.Bake
         [SerializeField] private RadialBakeData m_Data;
         [SerializeField] private Renderer[] m_Renderers = Array.Empty<Renderer>();
 
+        [NonSerialized] private int m_RuntimeRevision = 1;
+
         /// <summary>紐づく <see cref="RadialBakeData"/> です。</summary>
         public RadialBakeData Data => m_Data;
 
         /// <summary>対応する Renderer の数（Data.Entries.Length と一致するはずです）。</summary>
         public int RendererCount => m_Renderers.Length;
+
+        /// <summary>
+        /// 非保存の対応表revisionです。BVHの完全検証後に作ったRuntime contextが、
+        /// Renderer配列の差し替えをCamera hot pathでO(1)検出するために使います。
+        /// </summary>
+        internal int RuntimeRevision => m_RuntimeRevision;
 
         /// <summary>index番目の Renderer を返します（<see cref="RadialBakeData.Entries"/>[index] に対応）。</summary>
         public Renderer GetRenderer(int index) =>
@@ -32,6 +40,41 @@ namespace Omni.Bake
         {
             m_Data = data;
             m_Renderers = renderers ?? Array.Empty<Renderer>();
+            IncrementRuntimeRevision();
+            Omni.RadialIndexedRendererCulling.NotifyBakeCommitted(this);
+            Omni.RadialGlobalRenderSystem.MarkDirty();
+        }
+
+        private void OnEnable()
+        {
+            IncrementRuntimeRevision();
+            Omni.RadialGlobalRenderSystem.MarkDirty();
+        }
+
+        private void OnDisable()
+        {
+            IncrementRuntimeRevision();
+            Omni.RadialGlobalRenderSystem.MarkDirty();
+        }
+
+#if UNITY_EDITOR
+        private void OnValidate()
+        {
+            IncrementRuntimeRevision();
+            Omni.RadialGlobalRenderSystem.MarkDirty();
+        }
+#endif
+
+        private void IncrementRuntimeRevision()
+        {
+            unchecked
+            {
+                m_RuntimeRevision++;
+                if (m_RuntimeRevision == 0)
+                {
+                    m_RuntimeRevision = 1;
+                }
+            }
         }
     }
 }

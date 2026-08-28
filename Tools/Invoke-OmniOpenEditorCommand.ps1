@@ -21,8 +21,12 @@ param(
             'rebuild-galaxy-spheres',
             'rebuild-galaxy-shows',
             'rebake-logical-radial',
+            'rebake-garden-radial',
+            'open-garden-scene',
             'exit-playmode',
             'editor-state',
+            'clear-console-buffer',
+            'abort-profiler-capture',
             'galaxy-diagnose',
             'galaxy-scale-probe')
         $commandText = [string]$_
@@ -80,6 +84,163 @@ param(
         }
         if ($_ -eq 'capture-sceneview-profiler') {
             throw "capture-sceneview-profiler requires an absolute .data output path."
+        }
+        $captureProfilerCpuRadialPrefix = 'capture-sceneview-profiler-cpu-radial:'
+        if ($commandText.StartsWith(
+                $captureProfilerCpuRadialPrefix,
+                [System.StringComparison]::Ordinal)) {
+            $arguments = $commandText.Substring(
+                $captureProfilerCpuRadialPrefix.Length)
+            $modeSeparatorIndex = $arguments.IndexOf(':')
+            if ($modeSeparatorIndex -le 0 -or
+                $modeSeparatorIndex -ge ($arguments.Length - 1)) {
+                throw "capture-sceneview-profiler-cpu-radial requires true|false and an absolute .data output path."
+            }
+
+            $warpEnabledText = $arguments.Substring(0, $modeSeparatorIndex).Trim()
+            $isWarpEnabled = [string]::Equals(
+                $warpEnabledText,
+                'true',
+                [System.StringComparison]::Ordinal)
+            $isWarpDisabled = [string]::Equals(
+                $warpEnabledText,
+                'false',
+                [System.StringComparison]::Ordinal)
+            if (-not ($isWarpEnabled -or $isWarpDisabled)) {
+                throw "capture-sceneview-profiler-cpu-radial requires lowercase true or false."
+            }
+
+            $outputPath = $arguments.Substring($modeSeparatorIndex + 1).Trim()
+            # Windows PowerShell 5.1 runs on .NET Framework, where
+            # Path.IsPathFullyQualified is unavailable. Keep this validation
+            # identical to the other profiler commands so the automation entry
+            # point works in both Windows PowerShell and PowerShell 7.
+            $isDriveAbsolute = $outputPath -match '^[A-Za-z]:[\\/]'
+            $isUncAbsolute = $outputPath -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+            if ([string]::IsNullOrWhiteSpace($outputPath) -or
+                -not ($isDriveAbsolute -or $isUncAbsolute)) {
+                throw "capture-sceneview-profiler-cpu-radial requires an absolute .data output path."
+            }
+
+            if (-not [string]::Equals(
+                [System.IO.Path]::GetExtension($outputPath),
+                '.data',
+                [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "capture-sceneview-profiler-cpu-radial requires a .data output path."
+            }
+
+            return $true
+        }
+        if ($_ -eq 'capture-sceneview-profiler-cpu-radial') {
+            throw "capture-sceneview-profiler-cpu-radial requires true|false and an absolute .data output path."
+        }
+        $captureProfilerCpuDiagnosticRadialPrefix = 'capture-sceneview-profiler-cpu-diagnostic-radial:'
+        if ($commandText.StartsWith(
+                $captureProfilerCpuDiagnosticRadialPrefix,
+                [System.StringComparison]::Ordinal)) {
+            $arguments = $commandText.Substring(
+                $captureProfilerCpuDiagnosticRadialPrefix.Length)
+            $modeSeparatorIndex = $arguments.IndexOf(':')
+            if ($modeSeparatorIndex -le 0 -or
+                $modeSeparatorIndex -ge ($arguments.Length - 1)) {
+                throw "capture-sceneview-profiler-cpu-diagnostic-radial requires true|false and an absolute .data output path."
+            }
+
+            $warpEnabledText = $arguments.Substring(0, $modeSeparatorIndex).Trim()
+            if (-not ([string]::Equals($warpEnabledText, 'true', [System.StringComparison]::Ordinal) -or
+                    [string]::Equals($warpEnabledText, 'false', [System.StringComparison]::Ordinal))) {
+                throw "capture-sceneview-profiler-cpu-diagnostic-radial requires lowercase true or false."
+            }
+
+            $outputPath = $arguments.Substring($modeSeparatorIndex + 1).Trim()
+            $isDriveAbsolute = $outputPath -match '^[A-Za-z]:[\\/]'
+            $isUncAbsolute = $outputPath -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+            if ([string]::IsNullOrWhiteSpace($outputPath) -or
+                -not ($isDriveAbsolute -or $isUncAbsolute)) {
+                throw "capture-sceneview-profiler-cpu-diagnostic-radial requires an absolute .data output path."
+            }
+
+            if (-not [string]::Equals(
+                [System.IO.Path]::GetExtension($outputPath),
+                '.data',
+                [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "capture-sceneview-profiler-cpu-diagnostic-radial requires a .data output path."
+            }
+
+            return $true
+        }
+        if ($_ -eq 'capture-sceneview-profiler-cpu-diagnostic-radial') {
+             throw "capture-sceneview-profiler-cpu-diagnostic-radial requires true|false and an absolute .data output path."
+        }
+        $captureProfilerCpuDiagnosticMotionRadialPrefix = 'capture-sceneview-profiler-cpu-diagnostic-motion-radial:'
+        if ($commandText.StartsWith(
+                $captureProfilerCpuDiagnosticMotionRadialPrefix,
+                [System.StringComparison]::Ordinal)) {
+            $arguments = $commandText.Substring(
+                $captureProfilerCpuDiagnosticMotionRadialPrefix.Length)
+            $modeSeparatorIndex = $arguments.IndexOf(':')
+            if ($modeSeparatorIndex -le 0 -or
+                $modeSeparatorIndex -ge ($arguments.Length - 1)) {
+                throw "capture-sceneview-profiler-cpu-diagnostic-motion-radial requires true|false and an absolute .data output path."
+            }
+
+            $warpEnabledText = $arguments.Substring(0, $modeSeparatorIndex).Trim()
+            $isWarpEnabled = [string]::Equals(
+                $warpEnabledText,
+                'true',
+                [System.StringComparison]::Ordinal)
+            $isWarpDisabled = [string]::Equals(
+                $warpEnabledText,
+                'false',
+                [System.StringComparison]::Ordinal)
+            if (-not ($isWarpEnabled -or $isWarpDisabled)) {
+                throw "capture-sceneview-profiler-cpu-diagnostic-motion-radial requires lowercase true or false."
+            }
+
+            $outputPath = $arguments.Substring($modeSeparatorIndex + 1).Trim()
+            $isDriveAbsolute = $outputPath -match '^[A-Za-z]:[\\/]'
+            $isUncAbsolute = $outputPath -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+            if ([string]::IsNullOrWhiteSpace($outputPath) -or
+                -not ($isDriveAbsolute -or $isUncAbsolute)) {
+                throw "capture-sceneview-profiler-cpu-diagnostic-motion-radial requires an absolute .data output path."
+            }
+
+            if (-not [string]::Equals(
+                    [System.IO.Path]::GetExtension($outputPath),
+                    '.data',
+                    [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "capture-sceneview-profiler-cpu-diagnostic-motion-radial requires a .data output path."
+            }
+
+            return $true
+        }
+        if ($_ -eq 'capture-sceneview-profiler-cpu-diagnostic-motion-radial') {
+            throw "capture-sceneview-profiler-cpu-diagnostic-motion-radial requires true|false and an absolute .data output path."
+        }
+        $captureProfilerCpuPrefix = 'capture-sceneview-profiler-cpu:'
+        if ($commandText.StartsWith($captureProfilerCpuPrefix, [System.StringComparison]::Ordinal)) {
+            $outputPath = $commandText.Substring($captureProfilerCpuPrefix.Length).Trim()
+            if ([string]::IsNullOrWhiteSpace($outputPath)) {
+                throw "capture-sceneview-profiler-cpu requires an absolute .data output path."
+            }
+
+            $isDriveAbsolute = $outputPath -match '^[A-Za-z]:[\\/]'
+            $isUncAbsolute = $outputPath -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+            if (-not ($isDriveAbsolute -or $isUncAbsolute)) {
+                throw "capture-sceneview-profiler-cpu requires an absolute .data output path."
+            }
+
+            if (-not [string]::Equals(
+                [System.IO.Path]::GetExtension($outputPath),
+                '.data',
+                [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "capture-sceneview-profiler-cpu requires a .data output path."
+            }
+
+            return $true
+        }
+        if ($_ -eq 'capture-sceneview-profiler-cpu') {
+            throw "capture-sceneview-profiler-cpu requires an absolute .data output path."
         }
         $captureSceneViewPrefix = 'capture-sceneview:'
         if ($commandText.StartsWith($captureSceneViewPrefix, [System.StringComparison]::Ordinal)) {

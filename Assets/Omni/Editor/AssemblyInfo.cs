@@ -5,3 +5,4 @@ using System.Runtime.CompilerServices;
 // Omni.Manager配下のAssemblyInfo.csと同じパターンで、内部構造をテストからのみ
 // 見えるようにしています。
 [assembly: InternalsVisibleTo("Omni.Manager.Tests")]
+[assembly: InternalsVisibleTo("Omni.Manager")]

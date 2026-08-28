@@ -1831,11 +1831,11 @@ namespace Omni.Editor.Overlay
                     if (marquee)
                     {
                         ApplyMarqueeSelection(
-                            marqueeRect, sceneView, warpCamera, curve, e);
+                            marqueeRect, sceneView, warpCamera, curve, state, e);
                     }
                     else
                     {
-                        ApplyClickSelection(e);
+                        ApplyClickSelection(e, sceneView, state);
                     }
 
                     e.Use();
@@ -1884,37 +1884,37 @@ namespace Omni.Editor.Overlay
         /// ワープ後座標で描いている対数側の絵をピクセル単位で正確に当てられます。比較表示外の
         /// 通常オブジェクトもここで拾えるので、選択を引き取っても Unity の挙動を損ないません。
         /// </remarks>
-        private static void ApplyClickSelection(Event e)
+        private static void ApplyClickSelection(Event e, SceneView sceneView, OmniViewState state)
         {
             Ray ray = HandleUtility.GUIPointToWorldRay(e.mousePosition);
-            if (!TryRaycastStandardSide(ray, out GameObject hit))
+            if (TryRaycastStandardSide(ray, out GameObject hit))
             {
-                hit = HandleUtility.PickGameObject(e.mousePosition, false);
-            }
-
-            if (hit == null)
-            {
-                // 空クリック。修飾キー付きのときは既存の選択を保つのが Unity の作法です。
-                if (!e.shift && !e.control && !e.command)
-                {
-                    Selection.activeGameObject = null;
-                }
-
+                ApplySelfCenteredClickResult(hit, e);
                 return;
             }
 
-            if (e.shift)
+            SceneViewLogicalRenderContext context = sceneView != null && sceneView.camera != null
+                ? SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera)
+                : SceneViewLogicalRenderContext.None;
+            bool radialVisible = state != null &&
+                (state.UseGameCameraAsWarpCenter ||
+                 state.SceneViewMode == SceneViewWarpMode.Radial) &&
+                state.RadialDisplayMode != OmniMeshDisplayMode.None;
+            GameObject gpuHit = null;
+            OmniSelfCenteredRadialGpuPicker.PickStatus status =
+                OmniSelfCenteredRadialGpuPicker.PickStatus.NotReady;
+            if (radialVisible)
             {
-                AddToSelection(hit);
+                status = OmniSelfCenteredRadialGpuPicker.TryPick(
+                    sceneView, in context, e.mousePosition, out gpuHit);
             }
-            else if (e.control || e.command)
-            {
-                ToggleSelection(hit);
-            }
-            else
-            {
-                Selection.activeGameObject = hit;
-            }
+
+            // 未ワープのTransformに対するUnity標準PickingでRadial対象を採用すると、表示と
+            // 異なる位置の対象を選んでしまいます。非Radial対象だけをフォールバックします。
+            GameObject unityHit = HandleUtility.PickGameObject(e.mousePosition, false);
+            GameObject resolved = ResolveSelfCenteredRadialClickHit(
+                status, gpuHit, unityHit, IsSelfCenteredRadialCpuTarget(unityHit));
+            ApplySelfCenteredClickResult(resolved, e);
         }
 
         /// <summary>
@@ -1927,24 +1927,45 @@ namespace Omni.Editor.Overlay
             in RadialSettings curve,
             in SceneViewLogicalRenderContext context)
         {
-            GameObject hit = null;
+            GameObject gpuHit = null;
             OmniSelfCenteredRadialGpuPicker.PickStatus status =
                 OmniSelfCenteredRadialGpuPicker.TryPick(
-                    sceneView, in context, e.mousePosition, out hit);
+                    sceneView, in context, e.mousePosition, out gpuHit);
 
+            GameObject unityHit = null;
+            bool unityHitIsRadialTarget = false;
             if (status != OmniSelfCenteredRadialGpuPicker.PickStatus.Hit)
             {
-                // Pickerのスナップショット未準備・描画失敗時だけUnity標準Pickingへ戻します。
-                // GPUが正常に空振りした場合は、Radial対象の未変形座標ヒットを除外します。
-                GameObject unityHit = HandleUtility.PickGameObject(e.mousePosition, false);
-                if (status != OmniSelfCenteredRadialGpuPicker.PickStatus.Miss ||
-                    !IsSelfCenteredRadialCpuTarget(unityHit))
-                {
-                    hit = unityHit;
-                }
+                // Unity標準Pickingは非Radial対象を残すためだけに使います。GPU Pickerの
+                // 準備失敗時にも未ワープのRadial座標を選ぶと、空クリックが選択解除になりません。
+                unityHit = HandleUtility.PickGameObject(e.mousePosition, false);
+                unityHitIsRadialTarget = IsSelfCenteredRadialCpuTarget(unityHit);
             }
 
+            GameObject hit = ResolveSelfCenteredRadialClickHit(
+                status, gpuHit, unityHit, unityHitIsRadialTarget);
             ApplySelfCenteredClickResult(hit, e);
+        }
+
+        /// <summary>
+        /// GPU ID PickingとUnity標準Pickingから、自己中心Radialで採用するクリック対象を決定します。
+        /// </summary>
+        /// <remarks>
+        /// GPUのIDバッファが空振りまたは一時失敗した場合でも、Unityの絶対Transform基準で
+        /// Radial対象を選び直してはいけません。非Radial対象だけを標準Pickingへ委譲します。
+        /// </remarks>
+        internal static GameObject ResolveSelfCenteredRadialClickHit(
+            OmniSelfCenteredRadialGpuPicker.PickStatus status,
+            GameObject gpuHit,
+            GameObject unityHit,
+            bool unityHitIsRadialTarget)
+        {
+            if (status == OmniSelfCenteredRadialGpuPicker.PickStatus.Hit)
+            {
+                return gpuHit;
+            }
+
+            return unityHitIsRadialTarget ? null : unityHit;
         }
 
         /// <summary>
@@ -2054,7 +2075,7 @@ namespace Omni.Editor.Overlay
         {
             target = default;
             return renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy &&
-                   !RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer) &&
+                   !RadialGlobalRenderSystem.IsWarpExcluded(renderer) &&
                    TryGetTarget(renderer, out target);
         }
 
@@ -2092,9 +2113,26 @@ namespace Omni.Editor.Overlay
         /// </para>
         /// </remarks>
         private static void ApplyMarqueeSelection(
-            Rect rect, SceneView sceneView, Camera warpCamera, in RadialSettings curve, Event e)
+            Rect rect,
+            SceneView sceneView,
+            Camera warpCamera,
+            in RadialSettings curve,
+            OmniViewState state,
+            Event e)
         {
             s_MarqueeHits.Clear();
+
+            bool radialVisible = state != null &&
+                (state.UseGameCameraAsWarpCenter ||
+                 state.SceneViewMode == SceneViewWarpMode.Radial) &&
+                state.RadialDisplayMode != OmniMeshDisplayMode.None;
+            if (radialVisible && sceneView != null && sceneView.camera != null)
+            {
+                SceneViewLogicalRenderContext context =
+                    SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
+                OmniSelfCenteredRadialGpuPicker.TryPickRect(
+                    sceneView, in context, rect, s_MarqueeHits);
+            }
 
             Camera viewCamera = ResolveViewCamera(sceneView);
             if (viewCamera != null)
@@ -2116,10 +2154,26 @@ namespace Omni.Editor.Overlay
                         continue;
                     }
 
-                    if (IntersectsMarquee(rect, bounds, viewCamera, warpCenter, curve, warped: false) ||
-                        IntersectsMarquee(rect, bounds, viewCamera, warpCenter, curve, warped: true))
+                    // Standard側は従来の実座標AABB判定を維持します。圧縮Radial側は上の
+                    // ScenePickingPassでピクセル単位に解決済みであり、近似AABBを混ぜません。
+                    if (IntersectsMarquee(rect, bounds, viewCamera, warpCenter, curve, warped: false))
                     {
-                        s_MarqueeHits.Add(renderer.gameObject);
+                        AddMarqueeHit(renderer.gameObject);
+                    }
+                }
+            }
+
+            // 比較レンダラーの対象外はUnity標準の矩形Pickingへ委譲します。ただしRadial対象は
+            // 未ワープTransformで判定されるため、GPU ID Pickingの結果以外は採用しません。
+            GameObject[] unityHits = HandleUtility.PickRectObjects(rect, false);
+            if (unityHits != null)
+            {
+                for (int i = 0; i < unityHits.Length; i++)
+                {
+                    GameObject unityHit = unityHits[i];
+                    if (!IsSelfCenteredRadialCpuTarget(unityHit))
+                    {
+                        AddMarqueeHit(unityHit);
                     }
                 }
             }

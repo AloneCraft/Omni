@@ -198,6 +198,57 @@ namespace Omni.Editor.Manager.Tests{
                 }
             }
         }
+        /// <summary>
+        /// Radial Cameraの詳細計測マーカーがProfilerRecorderへ登録できることを確認します。
+        /// </summary>
+        [Test]
+        public void RadialCameraHotPathMarkers_RegisterAndRecordSamples(){
+            ProfilerMarker[] markers={
+                OmniPerformanceMarkers.RadialTargetRefresh,
+                OmniPerformanceMarkers.RadialCompatibility,
+                OmniPerformanceMarkers.RadialRendererTraversal,
+                OmniPerformanceMarkers.RadialBoundsBuild,
+                OmniPerformanceMarkers.RadialBoundsApply,
+                OmniPerformanceMarkers.RadialPropertyBlock,
+                OmniPerformanceMarkers.RadialCameraCleanup,
+                OmniPerformanceMarkers.RadialCompatibilityWarning,
+            };
+
+            for(int index=0;index<markers.Length;index++){
+                using(ProfilerRecorder recorder=ProfilerRecorder.StartNew(markers[index])){
+                    using(markers[index].Auto()){
+                    }
+
+                    Assert.That(recorder.Valid,Is.True);
+                    Assert.That(recorder.LastValue,Is.GreaterThanOrEqualTo(0));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Radial Cameraの処理量counterがRenderカテゴリへ登録されることを確認します。
+        /// </summary>
+        [Test]
+        public void RadialCameraHotPathCounters_RegisterWithRenderCategory(){
+            _=OmniPerformanceMarkers.RadialBoundsBuild;
+            string[] counterNames={
+                OmniPerformanceMarkers.RadialBoundsRecordCreationsCounterName,
+                OmniPerformanceMarkers.RadialBoundsWritesCounterName,
+                OmniPerformanceMarkers.RadialBoundsWriteSkipsCounterName,
+                OmniPerformanceMarkers.RadialBoundsRestoresCounterName,
+                OmniPerformanceMarkers.RadialWarningCallbacksCounterName,
+                OmniPerformanceMarkers.RadialPoseEvaluatedCounterName,
+                OmniPerformanceMarkers.RadialMpbWritesCounterName,
+                OmniPerformanceMarkers.RadialBoundsBuildsCounterName,
+            };
+
+            for(int index=0;index<counterNames.Length;index++){
+                using ProfilerRecorder recorder=ProfilerRecorder.StartNew(
+                    ProfilerCategory.Render,counterNames[index]);
+                Assert.That(recorder.Valid,Is.True,counterNames[index]);
+            }
+        }
+
         private static bool ContainsMarker(
             IReadOnlyList<ProfilerMarkerStatistics> markers,string name){
             for(int index=0;index<markers.Count;index++){

@@ -58,13 +58,14 @@ namespace Omni.Editor.Overlay
         /// （1未満）で、保存値<see cref="OmniEditorSettings.ApproachStepRatio"/>（「何倍にするか」の
         /// 逆数、1を超える）とは<c>ApproachStepRatio = 1.0 / RemainingFraction</c>で変換します。
         /// </summary>
-        private static (string Label, float RemainingFraction)[] ApproachShrinkPresets => new[]
+        // ロケール切替後も表示を追従させるため、ここには翻訳済み文字列ではなく不変のLabelKeyを保持します。
+        private static readonly (string LabelKey, float RemainingFraction)[] ApproachShrinkPresets =
         {
-            (OmniL10n.Tr("Reduce by 10%"), 0.9f),
-            (OmniL10n.Tr("Reduce by 20%"), 0.8f),
-            (OmniL10n.Tr("Reduce by 30% (default)"), 0.7f),
-            (OmniL10n.Tr("Reduce by 50%"), 0.5f),
-            (OmniL10n.Tr("Reduce by 70%"), 0.3f),
+            ("Reduce by 10%", 0.9f),
+            ("Reduce by 20%", 0.8f),
+            ("Reduce by 30% (default)", 0.7f),
+            ("Reduce by 50%", 0.5f),
+            ("Reduce by 70%", 0.3f),
         };
 
         static OmniSettingsOverlay()
@@ -83,11 +84,23 @@ namespace Omni.Editor.Overlay
                 return new SelectableLabel(OmniL10n.Tr("Omni Settings: Scene View is unavailable."));
             }
 
-            return CreateContent(sceneView, () => sceneView.Repaint());
+            return CreateContent(sceneView,() => sceneView.Repaint(),null);
         }
 
-        internal static VisualElement CreateContent(UnityEngine.Object owner, Action repaint)
+        /// <summary>既存の呼び出し元を壊さない互換オーバーロードです。</summary>
+        internal static VisualElement CreateContent(UnityEngine.Object owner,Action repaint)
         {
+            return CreateContent(owner,repaint,null);
+        }
+
+        /// <summary>
+        /// 指定Scene Viewにだけ結び付けた設定コンテンツを生成します。
+        /// 親Foldoutは<paramref name="isContentVisible"/>で実表示状態を渡します。
+        /// </summary>
+        internal static VisualElement CreateContent(
+            UnityEngine.Object owner,Action repaint,Func<bool> isContentVisible)
+        {
+            SceneView targetSceneView=owner as SceneView;
             var controller = new OmniSceneOverlayController(owner, repaint);
             OmniViewState state = controller.State;
 
@@ -111,26 +124,104 @@ namespace Omni.Editor.Overlay
                 refreshNavigation();
             }
 
-            RefreshAll();
+            var refreshGate=new OmniOverlayRefreshGate(isContentVisible);
+            var refreshBinding=new OmniOverlayRefreshBinding(refreshGate,RefreshAll);
+            root.userData=refreshBinding;
+            bool eventsSubscribed=false;
 
-            controller.Changed -= RefreshAll;
-            controller.Changed += RefreshAll;
-
-            IVisualElementScheduledItem tick = root.schedule.Execute(RefreshAll).Every(250);
-            root.RegisterCallback<DetachFromPanelEvent>(_ =>
+            void RefreshWhenVisible()
             {
-                tick.Pause();
-                controller.Changed -= RefreshAll;
-            });
+                refreshGate.TryRefresh(RefreshAll);
+            }
+
+            void OnControllerChanged()
+            {
+                RefreshWhenVisible();
+            }
+
+            void OnUndoRedoPerformed()
+            {
+                RefreshWhenVisible();
+            }
+
+            void OnObjectChangesPublished(ref ObjectChangeEventStream stream)
+            {
+                // ObjectChangeの種類はここで絞り込まない。対象Scene Viewの設定表示は、
+                // Undo外のInspector変更でも正本に同期する必要があるためです。
+                RefreshWhenVisible();
+            }
+
+            void OnSceneGui(SceneView sceneView)
+            {
+                if(sceneView!=targetSceneView||Event.current==null||Event.current.type!=EventType.Repaint)
+                {
+                    return;
+                }
+
+                RefreshWhenVisible();
+            }
+
+            void SubscribeEvents()
+            {
+                if(eventsSubscribed)
+                {
+                    return;
+                }
+
+                controller.Changed+=OnControllerChanged;
+                Undo.undoRedoPerformed+=OnUndoRedoPerformed;
+                ObjectChangeEvents.changesPublished+=OnObjectChangesPublished;
+                if(targetSceneView!=null)
+                {
+                    SceneView.duringSceneGui+=OnSceneGui;
+                }
+
+                eventsSubscribed=true;
+            }
+
+            void UnsubscribeEvents()
+            {
+                if(!eventsSubscribed)
+                {
+                    return;
+                }
+
+                controller.Changed-=OnControllerChanged;
+                Undo.undoRedoPerformed-=OnUndoRedoPerformed;
+                ObjectChangeEvents.changesPublished-=OnObjectChangesPublished;
+                if(targetSceneView!=null)
+                {
+                    SceneView.duringSceneGui-=OnSceneGui;
+                }
+
+                eventsSubscribed=false;
+            }
+
+            // コンテンツ生成時の一回だけ、フィールドの初期値を同期します。
+            // 以降の待機中に自己駆動の更新要求を発行しません。
+            RefreshAll();
             root.RegisterCallback<AttachToPanelEvent>(_ =>
             {
-                controller.Changed -= RefreshAll;
-                controller.Changed += RefreshAll;
-                tick.Resume();
-                RefreshAll();
+                refreshGate.Attach();
+                SubscribeEvents();
+                RefreshWhenVisible();
+            });
+            root.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                refreshGate.Detach();
+                UnsubscribeEvents();
             });
 
             return root;
+        }
+
+        /// <summary>親Foldoutの閉→開遷移を受け、必要なときだけ内容を同期します。</summary>
+        internal static void NotifyContentVisibilityChanged(VisualElement content)
+        {
+            if(content?.userData is OmniOverlayRefreshBinding binding)
+            {
+                binding.NotifyVisibilityChanged();
+            }
         }
 
         /// <summary>
@@ -550,7 +641,7 @@ namespace Omni.Editor.Overlay
             var approachShrinkLabels = new List<string>(ApproachShrinkPresets.Length);
             for (int i = 0; i < ApproachShrinkPresets.Length; i++)
             {
-                approachShrinkLabels.Add(ApproachShrinkPresets[i].Label);
+                approachShrinkLabels.Add(OmniL10n.Tr(ApproachShrinkPresets[i].LabelKey));
             }
 
             var approachShrinkField = new DropdownField(OmniL10n.Tr("Approach Shrink Ratio"), approachShrinkLabels, 0)
@@ -686,7 +777,7 @@ namespace Omni.Editor.Overlay
         internal static bool TryResolveApproachStepRatioFromLabel(string label, out float approachStepRatio)
         {
             approachStepRatio = 0f;
-            int index = System.Array.FindIndex(ApproachShrinkPresets, preset => preset.Label == label);
+            int index = System.Array.FindIndex(ApproachShrinkPresets, preset => OmniL10n.Tr(preset.LabelKey) == label);
             if (index < 0)
             {
                 return false;
@@ -715,7 +806,7 @@ namespace Omni.Editor.Overlay
                 }
             }
 
-            return ApproachShrinkPresets[bestIndex].Label;
+            return OmniL10n.Tr(ApproachShrinkPresets[bestIndex].LabelKey);
         }
     }
 }

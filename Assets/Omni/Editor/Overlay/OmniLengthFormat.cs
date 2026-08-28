@@ -408,8 +408,25 @@ namespace Omni.Editor.Overlay
                 return false;
             }
 
-            if(!TryGetSuffixScale(suffix,separated,out LogicalScalar scale)||
-                !LogicalScalar.TryMultiply(value,scale,out LogicalScalar scaled))
+            if(!TryGetSuffixScale(
+                    suffix,separated,out LogicalScalar scale,
+                    out int decimalExponent,out bool isDecimalPower))
+            {
+                return false;
+            }
+
+            LogicalScalar scaled;
+            if(isDecimalPower)
+            {
+                // SI接頭辞を一度LogicalScalarへ量子化してから乗算すると、-2mのような
+                // 入力が直接の-2e-3と別rawになる（二重丸め）。元の10進表記へ指数を
+                // 合成し、LogicalScalar化を一度だけ行います。
+                if(!TryParseWithDecimalExponent(numberPart,decimalExponent,out scaled))
+                {
+                    return false;
+                }
+            }
+            else if(!LogicalScalar.TryMultiply(value,scale,out scaled))
             {
                 return false;
             }
@@ -492,9 +509,15 @@ namespace Omni.Editor.Overlay
 
         /// <summary>切り出した単位をLogicalScalarの倍率へ変換します。</summary>
         private static bool TryGetSuffixScale(
-            string suffix,bool separated,out LogicalScalar scale)
+            string suffix,
+            bool separated,
+            out LogicalScalar scale,
+            out int decimalExponent,
+            out bool isDecimalPower)
         {
             scale=LogicalScalar.One;
+            decimalExponent=0;
+            isDecimalPower=true;
             if(string.IsNullOrEmpty(suffix))
             {
                 return true;
@@ -511,6 +534,7 @@ namespace Omni.Editor.Overlay
                     ? OmniLengthUnit.AstronomicalUnit
                     : suffix=="ly" ? OmniLengthUnit.LightYear : OmniLengthUnit.Parsec;
                 scale=ToMetres(unit);
+                isDecimalPower=false;
                 return true;
             }
 
@@ -527,11 +551,49 @@ namespace Omni.Editor.Overlay
                     continue;
                 }
 
-                string power="1e"+SiPrefixes[i].Exponent.ToString(CultureInfo.InvariantCulture);
-                return LogicalScalar.TryParse(power,out scale);
+                decimalExponent=SiPrefixes[i].Exponent;
+                return true;
             }
 
             return false;
+        }
+
+        /// <summary>10進入力へSI指数を合成し、一度の量子化でLogicalScalarへ変換します。</summary>
+        private static bool TryParseWithDecimalExponent(
+            string numberPart,int decimalExponent,out LogicalScalar result)
+        {
+            result=LogicalScalar.Zero;
+            int exponentMarker=numberPart.IndexOf('e');
+            if(exponentMarker<0)
+            {
+                exponentMarker=numberPart.IndexOf('E');
+            }
+
+            string significand=numberPart;
+            int sourceExponent=0;
+            if(exponentMarker>=0)
+            {
+                significand=numberPart.Substring(0,exponentMarker);
+                string exponentText=numberPart.Substring(exponentMarker+1);
+                if(significand.Length==0||
+                    !int.TryParse(
+                        exponentText,NumberStyles.AllowLeadingSign,
+                        CultureInfo.InvariantCulture,out sourceExponent))
+                {
+                    return false;
+                }
+            }
+
+            long combinedExponent=(long)sourceExponent+decimalExponent;
+            if(combinedExponent<int.MinValue||combinedExponent>int.MaxValue)
+            {
+                return false;
+            }
+
+            string combined=combinedExponent==0
+                ? significand
+                : significand+"e"+combinedExponent.ToString(CultureInfo.InvariantCulture);
+            return LogicalScalar.TryParse(combined,out result);
         }
 
         /// <summary>メートル基準の科学表記へ整形します。</summary>

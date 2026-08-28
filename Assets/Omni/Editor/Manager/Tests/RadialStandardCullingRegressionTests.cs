@@ -1,8 +1,11 @@
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
+using Omni.Diagnostics;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -259,6 +262,51 @@ namespace Omni.Editor.Manager.Tests
             RadialGlobalRenderSystem.RestoreCameraOverrides(cameraB);
         }
 
+        [Test]
+        public void ParticleSimulationSpaceChange_ReclassifiesDynamicCandidateWithoutFullTargetRefresh()
+        {
+            Camera camera = CreateOwnerDriverAndCamera(
+                out RadialCamera driver,
+                logicalNear: "1",
+                linearRadius: 10f,
+                autoRadialScale: false,
+                name: "RadialDynamicParticleClassificationCamera");
+            ConfigureNonLinearProjection(driver);
+            var particleObject = new GameObject("RadialDynamicParticleClassification");
+            m_CreatedObjects.Add(particleObject);
+            ParticleSystem particle = particleObject.AddComponent<ParticleSystem>();
+            ParticleSystemRenderer renderer = particle.GetComponent<ParticleSystemRenderer>();
+            Shader shader = Shader.Find("Omni/RadialGlobalLit");
+            Assert.That(shader, Is.Not.Null);
+            var material = new Material(shader);
+            try
+            {
+                renderer.sharedMaterial = material;
+                ParticleSystem.MainModule main = particle.main;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                LogAssert.Expect(
+                    LogType.Warning,
+                    new Regex(@"\[Omni\].*world-space Renderer", RegexOptions.CultureInvariant));
+                RadialGlobalRenderSystem.MarkDirty();
+                RadialGlobalRenderSystem.ApplyForCamera(camera);
+                Assert.That(RadialGlobalRenderSystem.IsDedicatedWorldSpaceFallback(renderer), Is.True);
+
+                main.simulationSpace = ParticleSystemSimulationSpace.Local;
+                RadialGlobalRenderSystem.ApplyForCamera(camera);
+                Assert.That(RadialGlobalRenderSystem.IsDedicatedWorldSpaceFallback(renderer), Is.False,
+                    "World→Local変更は全Renderer再収集なしで小集合から除去する必要があります。");
+
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                RadialGlobalRenderSystem.ApplyForCamera(camera);
+                Assert.That(RadialGlobalRenderSystem.IsDedicatedWorldSpaceFallback(renderer), Is.True,
+                    "Local→World変更も次Cameraで専用fallbackへ戻す必要があります。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(material);
+            }
+        }
+
         /// <summary>
         /// 対数区間に入るnear clip設定へそろえ、投影上書きの同期・復元を必ず実行する状態を作ります。
         /// </summary>
@@ -400,6 +448,794 @@ namespace Omni.Editor.Manager.Tests
             }
 
             return true;
+        }
+    }
+    /// <summary>ordinary Unity Transform共有packet fast-pathの分類・hot-path・復元回帰です。</summary>
+    [TestFixture]
+    public sealed class RadialSharedUnityTransformFastPathTests
+    {
+        private readonly List<GameObject> m_Objects = new();
+        private readonly List<Object> m_Assets = new();
+        private bool m_OriginalWarpEnabled;
+
+        [SetUp]
+        public void SetUp()
+        {
+            m_OriginalWarpEnabled = RadialGlobalRenderSystem.WarpEnabled;
+            RadialGlobalRenderSystem.WarpEnabled = true;
+            RadialGlobalRenderSystem.ClearAll();
+            RadialRendererBoundsRegistry.RestoreAll();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            RadialGlobalRenderSystem.ClearAll();
+            RadialRendererBoundsRegistry.RestoreAll();
+            for (int i = m_Objects.Count - 1; i >= 0; i--)
+            {
+                if (m_Objects[i] != null)
+                {
+                    Object.DestroyImmediate(m_Objects[i]);
+                }
+            }
+            for (int i = m_Assets.Count - 1; i >= 0; i--)
+            {
+                if (m_Assets[i] != null)
+                {
+                    Object.DestroyImmediate(m_Assets[i]);
+                }
+            }
+            m_Objects.Clear();
+            m_Assets.Clear();
+            RadialGlobalRenderSystem.WarpEnabled = m_OriginalWarpEnabled;
+        }
+
+        [Test]
+        public void Classification_OpaqueNonUniformUsesFastPath_TransparentUsesTransientSharedPath()
+        {
+            Mesh mesh = CreateMesh();
+            Material opaque = CreateRadialMaterial();
+            MeshRenderer ordinary = CreateMeshRenderer("Fast_Opaque", mesh, opaque);
+            Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformCandidate(ordinary), Is.True);
+            RadialGlobalRenderSystem.WarpEnabled = false;
+            Assert.That(
+                RadialGlobalRenderSystem.IsFastUnityTransformCandidate(ordinary),
+                Is.True,
+                "Warpの実行状態でordinary Rendererの構造的fast適格性を変えてはいけません。");
+            RadialGlobalRenderSystem.WarpEnabled = true;
+
+            Material transparent = CreateRadialMaterial();
+            transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            MeshRenderer transparentRenderer =
+                CreateMeshRenderer("Fallback_Transparent", mesh, transparent);
+            Assert.That(
+                RadialGlobalRenderSystem.IsFastUnityTransformCandidate(transparentRenderer),
+                Is.False, "透明物はopaque/indexed fast集合へ入れてはいけません。");
+            Assert.That(
+                RadialGlobalRenderSystem.IsSharedUnityTransformCandidate(transparentRenderer),
+                Is.True, "transparent ordinary MeshはCamera別mapped Bounds経路へ入る必要があります。");
+
+            MeshRenderer nonUniform = CreateMeshRenderer("Fast_NonUniform", mesh, opaque);
+            nonUniform.transform.localScale = new Vector3(1f, 2f, 1f);
+            Assert.That(
+                RadialGlobalRenderSystem.IsFastUnityTransformCandidate(nonUniform), Is.True,
+                "world Bounds overrideは非一様scale/shearでもopaque fast-pathを維持する必要があります。");
+            Assert.That(
+                RadialGlobalRenderSystem.IsSharedUnityTransformCandidate(nonUniform), Is.True,
+                "非一様scale/shearもshared camera packetを利用できる必要があります。");
+
+            MeshRenderer logical = CreateMeshRenderer("Fallback_Logical", mesh, opaque);
+            logical.gameObject.AddComponent<LogicalTransform>();
+            Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformCandidate(logical), Is.False);
+
+            MeshRenderer rigid = CreateMeshRenderer("Fallback_Rigid", mesh, opaque);
+            RadialGlobalRenderSystem.SetRigidAnchorWarp(rigid, true);
+            Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformCandidate(rigid), Is.False);
+
+            var skinnedObject = new GameObject("Fallback_Skinned");
+            m_Objects.Add(skinnedObject);
+            SkinnedMeshRenderer skinned = skinnedObject.AddComponent<SkinnedMeshRenderer>();
+            skinned.sharedMesh = mesh;
+            skinned.sharedMaterial = opaque;
+            Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformCandidate(skinned), Is.False);
+        }
+
+        [Test]
+        public void TransparentOrdinaryMesh_UsesSharedPacket_WithoutSteadyMpbRewrite()
+        {
+            Material transparent = CreateRadialMaterial();
+            transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            MeshRenderer renderer =
+                CreateMeshRenderer("SharedBounds_Transparent", CreateMesh(), transparent);
+            renderer.transform.position = new Vector3(100f, -12f, 25f);
+            Camera camera = CreateOwnerCamera("SharedBounds_Transparent_Camera", linearRadius: 10f);
+            Bounds originalLocalBounds = new(
+                new Vector3(0.25f, -0.5f, 0.75f), new Vector3(3f, 4f, 5f));
+            renderer.localBounds = originalLocalBounds;
+            Bounds originalWorldBounds = renderer.bounds;
+
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            Assert.That(
+                RadialGlobalRenderSystem.IsSharedUnityTransformBoundsTarget(renderer), Is.True);
+            Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformTarget(renderer), Is.False);
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(-1f));
+            Assert.That(renderer.localBounds, Is.EqualTo(originalLocalBounds),
+                "Camera別sorting中心はlocalBoundsを所有してはいけません。");
+            Assert.That(renderer.bounds.center, Is.Not.EqualTo(originalWorldBounds.center),
+                "非線形warp中は透明sorting中心をGPU mapped位置へ移す必要があります。");
+            RadialGlobalRenderSystem.SharedCameraPacket packet =
+                RadialGlobalRenderSystem.LastSharedCameraPacket;
+            Assert.That(packet.Enabled, Is.True);
+
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+            Assert.That(renderer.localBounds, Is.EqualTo(originalLocalBounds));
+            Assert.That(renderer.bounds, Is.EqualTo(originalWorldBounds),
+                "Camera終了時はcustom local/native world所有権へ戻す必要があります。");
+            Assert.That(
+                RadialGlobalRenderSystem.TryBuildSharedTransientWorldBounds(
+                    renderer, camera, in packet, out Bounds expectedTransientWorldBounds),
+                Is.True);
+
+            Vector4 sentinel = new(17f, 23f, 31f, 47f);
+            block.SetVector("_RadialGlobal_RadialTransformRelative", sentinel);
+            renderer.SetPropertyBlock(block);
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            renderer.GetPropertyBlock(block);
+            Assert.That(
+                block.GetVector("_RadialGlobal_RadialTransformRelative"), Is.EqualTo(sentinel),
+                "steady Cameraはtransparent RendererのMPBを再配布してはいけません。");
+            Assert.That(renderer.localBounds, Is.EqualTo(originalLocalBounds));
+            Assert.That(renderer.bounds, Is.EqualTo(expectedTransientWorldBounds),
+                "Camera hot-pathはGPUと同じshared packetから一時world Boundsを再現する必要があります。");
+
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+            Assert.That(renderer.localBounds, Is.EqualTo(originalLocalBounds));
+            Assert.That(renderer.bounds, Is.EqualTo(originalWorldBounds));
+        }
+
+        [Test]
+        public void SharedOnlyTargetSet_StillEnablesCameraPacket()
+        {
+            Material transparent = CreateRadialMaterial();
+            transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            MeshRenderer renderer =
+                CreateMeshRenderer("SharedOnly_Transparent", CreateMesh(), transparent);
+            renderer.transform.position = new Vector3(64f, 0f, 16f);
+            Camera camera = CreateOwnerCamera("SharedOnly_Camera", linearRadius: 10f);
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+
+            System.Reflection.FieldInfo fastTargetsField =
+                typeof(RadialGlobalRenderSystem).GetField(
+                    "s_FastUnityTransformTargets",
+                    System.Reflection.BindingFlags.Static |
+                    System.Reflection.BindingFlags.NonPublic);
+            Assert.That(fastTargetsField, Is.Not.Null);
+            var fastTargets = fastTargetsField.GetValue(null) as List<Renderer>;
+            Assert.That(fastTargets, Is.Not.Null);
+            fastTargets.Clear();
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(RadialGlobalRenderSystem.FastUnityTransformTargetCount, Is.Zero,
+                "fixture外のopaque fast対象を除いたshared-only条件を作る必要があります。");
+            Assert.That(RadialGlobalRenderSystem.IsSharedUnityTransformBoundsTarget(renderer), Is.True);
+            Assert.That(RadialGlobalRenderSystem.LastSharedCameraPacket.Enabled, Is.True,
+                "透明物だけのSceneでもshared camera packetを無効化してはいけません。");
+        }
+
+        [Test]
+        public void SharedFailOpenBounds_NonUniformHierarchy_RemainsConservativeAfterRotation()
+        {
+            var parent = new GameObject("SharedBounds_NonUniform_Parent");
+            m_Objects.Add(parent);
+            parent.transform.localScale = new Vector3(0.5f, 2f, 3f);
+            parent.transform.rotation = Quaternion.Euler(17f, 29f, 43f);
+
+            MeshRenderer renderer = CreateMeshRenderer(
+                "SharedBounds_NonUniform", CreateMesh(), CreateRadialMaterial());
+            renderer.transform.SetParent(parent.transform, false);
+            renderer.transform.localScale = new Vector3(2f, 0.75f, 1.25f);
+            renderer.transform.localRotation = Quaternion.Euler(11f, 37f, 19f);
+            Bounds original = new(
+                new Vector3(0.25f, -0.5f, 0.75f), new Vector3(3f, 4f, 5f));
+            renderer.localBounds = original;
+
+            Bounds nativeWorldBounds = renderer.bounds;
+            float coverageExtent = LogicalPhysicalSafety.Limit + 8f;
+            Assert.That(
+                RadialGlobalRenderSystem.TryBuildSharedFailOpenWorldBounds(
+                    coverageExtent, out Bounds sharedBounds),
+                Is.True);
+            Assert.That(sharedBounds.center, Is.EqualTo(Vector3.zero));
+            Assert.That(
+                RadialRendererBoundsRegistry.TryApplySharedFailOpen(renderer, in sharedBounds),
+                Is.True);
+
+            Assert.That(renderer.localBounds, Is.EqualTo(original),
+                "opaque fast-pathの永続world BoundsはlocalBoundsを変更してはいけません。");
+            Assert.That(renderer.bounds, Is.EqualTo(sharedBounds));
+            AssertWorldExtentsContain(renderer.bounds.extents, LogicalPhysicalSafety.Limit);
+
+            parent.transform.rotation = Quaternion.Euler(71f, -13f, 101f);
+            renderer.transform.localRotation = Quaternion.Euler(-23f, 83f, 7f);
+            Assert.That(renderer.bounds, Is.EqualTo(sharedBounds),
+                "world overrideは非一様階層の回転で過大化・縮小してはいけません。");
+
+            RadialRendererBoundsRegistry.RestoreSharedFailOpen(renderer);
+            Assert.That(renderer.localBounds, Is.EqualTo(original));
+            Assert.That(renderer.bounds, Is.Not.EqualTo(sharedBounds));
+            Assert.That(IsFinite(renderer.bounds.center), Is.True);
+
+            Vector3 restoredCenter = renderer.bounds.center;
+            Vector3 translation = new(7f, -3f, 11f);
+            parent.transform.position += translation;
+            Assert.That(
+                Vector3.Distance(renderer.bounds.center, restoredCenter + translation),
+                Is.LessThan(0.001f),
+                "復元後はnative world BoundsがTransformへ再追従する必要があります。");
+            Assert.That(nativeWorldBounds.extents.sqrMagnitude, Is.GreaterThan(0f));
+        }
+
+        [Test]
+        public void ParticlePaths_LocalUsesSharedPacket_WorldUsesOneTimeNativeFallback()
+        {
+            Camera camera = CreateOwnerCamera("Particle_Shared_Camera", linearRadius: 10f);
+            Material material = CreateRadialMaterial();
+            var localObject = new GameObject("Particle_Local_Shared");
+            m_Objects.Add(localObject);
+            ParticleSystem localParticle = localObject.AddComponent<ParticleSystem>();
+            ParticleSystemRenderer localRenderer =
+                localObject.GetComponent<ParticleSystemRenderer>();
+            localRenderer.sharedMaterial = material;
+            ParticleSystem.MainModule localMain = localParticle.main;
+            localMain.simulationSpace = ParticleSystemSimulationSpace.Local;
+
+            var worldObject = new GameObject("Particle_World_Native");
+            m_Objects.Add(worldObject);
+            ParticleSystem worldParticle = worldObject.AddComponent<ParticleSystem>();
+            ParticleSystemRenderer worldRenderer =
+                worldObject.GetComponent<ParticleSystemRenderer>();
+            worldRenderer.sharedMaterial = material;
+            ParticleSystem.MainModule worldMain = worldParticle.main;
+            worldMain.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            LogAssert.Expect(
+                LogType.Warning,
+                new Regex(@"\[Omni\].*world-space Renderer", RegexOptions.CultureInvariant));
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            Assert.That(
+                RadialGlobalRenderSystem.IsSharedUnityTransformBoundsTarget(localRenderer), Is.True);
+            Assert.That(
+                RadialGlobalRenderSystem.IsDedicatedWorldSpaceFallback(worldRenderer), Is.True);
+            var block = new MaterialPropertyBlock();
+            localRenderer.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(-1f));
+            worldRenderer.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.Zero);
+
+            block.SetVector(
+                "_RadialGlobal_RadialTransformRelative", new Vector4(3f, 5f, 7f, 11f));
+            worldRenderer.SetPropertyBlock(block);
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            worldRenderer.GetPropertyBlock(block);
+            Assert.That(
+                block.GetVector("_RadialGlobal_RadialTransformRelative"),
+                Is.EqualTo(new Vector4(3f, 5f, 7f, 11f)),
+                "world-space native fallbackをCameraごとに再配布してはいけません。");
+        }
+
+        [Test]
+        public void WarpDisabled_SharedRendererIdentityIsTransitionOnly()
+        {
+            Material transparent = CreateRadialMaterial();
+            transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            MeshRenderer renderer =
+                CreateMeshRenderer("WarpOff_Shared", CreateMesh(), transparent);
+            Camera camera = CreateOwnerCamera("WarpOff_Shared_Camera", linearRadius: 10f);
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            RadialGlobalRenderSystem.WarpEnabled = false;
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.Zero);
+
+            Vector4 sentinel = new(13f, 17f, 19f, 29f);
+            block.SetVector("_RadialGlobal_RadialTransformRelative", sentinel);
+            renderer.SetPropertyBlock(block);
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            renderer.GetPropertyBlock(block);
+            Assert.That(
+                block.GetVector("_RadialGlobal_RadialTransformRelative"), Is.EqualTo(sentinel),
+                "Warp OFF steady repaintはRenderer MPBを更新してはいけません。");
+            Assert.That(RadialGlobalRenderSystem.LastCameraWork.Mpb, Is.Zero);
+            Assert.That(RadialGlobalRenderSystem.LastCameraWork.Pose, Is.Zero);
+        }
+
+        [Test]
+        public void FourThousandFastTargets_AfterWarmupHaveZeroPerCameraRendererWork()
+        {
+            // Test Runnerが開いているSceneのRadial対象はfixture外です。まず同じCameraで
+            // そのprecise仕事量を測り、追加した4000件の増分だけが0であることを固定します。
+            Camera camera = CreateOwnerCamera("Fast_4000_Camera", linearRadius: 10f);
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            int baselineFastCount = RadialGlobalRenderSystem.FastUnityTransformTargetCount;
+            int baselinePreciseCount = RadialGlobalRenderSystem.PreciseTargetCount;
+            var baselineWork = RadialGlobalRenderSystem.LastCameraWork;
+            RadialGlobalRenderSystem.WarpEnabled = false;
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            var baselineDisabledWork = RadialGlobalRenderSystem.LastCameraWork;
+            RadialGlobalRenderSystem.WarpEnabled = true;
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            Mesh mesh = CreateMesh();
+            Material material = CreateRadialMaterial();
+            const int TargetCount = 4000;
+            MeshRenderer representative = null;
+            Bounds representativeOriginal = new Bounds(
+                new Vector3(0.25f, -0.5f, 0.75f), new Vector3(3f, 4f, 5f));
+            for (int i = 0; i < TargetCount; i++)
+            {
+                MeshRenderer renderer = CreateMeshRenderer("Fast_" + i, mesh, material);
+                if (i == 0)
+                {
+                    representative = renderer;
+                    renderer.localBounds = representativeOriginal;
+                }
+            }
+            Bounds representativeNativeWorldBounds = representative.bounds;
+
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(
+                RadialGlobalRenderSystem.FastUnityTransformTargetCount,
+                Is.EqualTo(baselineFastCount + TargetCount));
+            Assert.That(
+                RadialGlobalRenderSystem.PreciseTargetCount,
+                Is.EqualTo(baselinePreciseCount),
+                "4000件のordinary Rendererをprecise hot-pathへ追加してはいけません。");
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            var work = RadialGlobalRenderSystem.LastCameraWork;
+            Assert.That(work.Pose, Is.EqualTo(baselineWork.Pose));
+            Assert.That(work.Mpb, Is.EqualTo(baselineWork.Mpb));
+            Assert.That(work.Bounds, Is.EqualTo(baselineWork.Bounds));
+            Assert.That(work.Precise, Is.EqualTo(baselineWork.Precise));
+            Assert.That(RadialGlobalRenderSystem.LastSharedCameraPacket.Enabled, Is.True);
+
+            var block = new MaterialPropertyBlock();
+            representative.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(-1f));
+            Assert.That(representative.localBounds, Is.EqualTo(representativeOriginal),
+                "4000件のopaque fast-pathはlocalBoundsを一件も書き換えてはいけません。");
+            Assert.That(representative.bounds, Is.Not.EqualTo(representativeNativeWorldBounds));
+            Assert.That(
+                representative.bounds.Contains(
+                    Vector3.one * (LogicalPhysicalSafety.Limit - 1f)),
+                Is.True);
+
+            RadialGlobalRenderSystem.WarpEnabled = false;
+            representative.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.Zero);
+            Assert.That(representative.localBounds, Is.EqualTo(representativeOriginal));
+            Assert.That(representative.bounds, Is.EqualTo(representativeNativeWorldBounds),
+                "Warp OFF遷移はnative world Bounds所有権へ一度だけ戻す必要があります。");
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(
+                RadialGlobalRenderSystem.FastUnityTransformTargetCount,
+                Is.EqualTo(baselineFastCount + TargetCount),
+                "Warp OFFでもordinary fast集合を保持する必要があります。");
+            Assert.That(RadialGlobalRenderSystem.PreciseTargetCount, Is.EqualTo(baselinePreciseCount));
+            var disabledWork = RadialGlobalRenderSystem.LastCameraWork;
+            Assert.That(disabledWork.Pose, Is.EqualTo(baselineDisabledWork.Pose));
+            Assert.That(disabledWork.Mpb, Is.EqualTo(baselineDisabledWork.Mpb));
+            Assert.That(disabledWork.Bounds, Is.EqualTo(baselineDisabledWork.Bounds));
+            Assert.That(disabledWork.Precise, Is.EqualTo(baselineDisabledWork.Precise));
+            Assert.That(RadialGlobalRenderSystem.LastSharedCameraPacket.Enabled, Is.False);
+            representative.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.Zero);
+            Assert.That(representative.localBounds, Is.EqualTo(representativeOriginal));
+            Assert.That(representative.bounds, Is.EqualTo(representativeNativeWorldBounds));
+
+            RadialGlobalRenderSystem.WarpEnabled = true;
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            representative.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(-1f));
+            Bounds preparedWorldBounds = representative.bounds;
+            Assert.That(representative.localBounds, Is.EqualTo(representativeOriginal));
+            Assert.That(preparedWorldBounds, Is.Not.EqualTo(representativeNativeWorldBounds));
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            representative.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(-1f));
+            Assert.That(representative.localBounds, Is.EqualTo(representativeOriginal));
+            Assert.That(representative.bounds, Is.EqualTo(preparedWorldBounds),
+                "steady Cameraでは4000件のpersistent world Boundsを書き直してはいけません。");
+        }
+
+        [Test]
+        public void FastTransition_ClearsLegacyMpbOnce_AndTransformChangeNeedsNoCpuRewrite()
+        {
+            Camera camera = CreateOwnerCamera("Fast_Transition_Camera", linearRadius: 10f);
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            int baselineFastCount = RadialGlobalRenderSystem.FastUnityTransformTargetCount;
+            var baselineWork = RadialGlobalRenderSystem.LastCameraWork;
+
+            Mesh mesh = CreateMesh();
+            Material material = CreateRadialMaterial();
+            MeshRenderer renderer = CreateMeshRenderer("Fast_Transition", mesh, material);
+            var block = new MaterialPropertyBlock();
+            block.SetFloat("_RadialGlobal_UseRadialTransform", 1f);
+            block.SetVector("_RadialGlobal_RadialTransformRelative", new Vector4(9f, 8f, 7f, 0f));
+            renderer.SetPropertyBlock(block);
+
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(
+                RadialGlobalRenderSystem.FastUnityTransformTargetCount,
+                Is.EqualTo(baselineFastCount + 1));
+            renderer.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(-1f));
+            Assert.That(
+                block.GetVector("_RadialGlobal_RadialTransformRelative"), Is.EqualTo(Vector4.zero));
+
+            renderer.transform.SetPositionAndRotation(
+                new Vector3(7f, -3f, 11f), Quaternion.Euler(13f, 37f, -9f));
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            var work = RadialGlobalRenderSystem.LastCameraWork;
+            Assert.That(work.Pose, Is.EqualTo(baselineWork.Pose));
+            Assert.That(work.Mpb, Is.EqualTo(baselineWork.Mpb));
+            Assert.That(work.Bounds, Is.EqualTo(baselineWork.Bounds));
+            Assert.That(work.Precise, Is.EqualTo(baselineWork.Precise));
+            renderer.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(-1f));
+        }
+
+        [Test]
+        public void DirtyRefresh_AfterExternalMpbChange_ReassertsFastMode()
+        {
+            MeshRenderer renderer =
+                CreateMeshRenderer("Fast_ExternalMpb", CreateMesh(), CreateRadialMaterial());
+            Camera camera = CreateOwnerCamera("Fast_ExternalMpb_Camera", linearRadius: 10f);
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            block.SetFloat("_RadialGlobal_UseRadialTransform", -1f);
+            block.SetFloat("_RadialGlobal_UseRigidAnchor", 0f);
+            block.SetVector(
+                "_RadialGlobal_RadialTransformRelative", new Vector4(9f, 8f, 7f, 6f));
+            renderer.SetPropertyBlock(block);
+
+            RadialGlobalRenderSystem.NotifyRendererCompatibilityChanged(renderer);
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            renderer.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(-1f));
+            Assert.That(block.GetFloat("_RadialGlobal_UseRigidAnchor"), Is.Zero);
+            Assert.That(
+                block.GetVector("_RadialGlobal_RadialTransformRelative"), Is.EqualTo(Vector4.zero));
+            Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformTarget(renderer), Is.True);
+        }
+
+        [Test]
+        public void PreciseRendererWithoutProvider_NegativeCacheAvoidsRepeatedHierarchySearch()
+        {
+            Material transparent = CreateRadialMaterial();
+            transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            MeshRenderer renderer =
+                CreateMeshRenderer("Precise_NoProvider", CreateMesh(), transparent);
+            Camera camera = CreateOwnerCamera("Precise_NoProvider_Camera", linearRadius: 10f);
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            long searchesAfterRefresh = RadialGlobalRenderSystem.PoseProviderSearchCount;
+            SceneViewLogicalRenderContext context = default;
+
+            Assert.That(
+                RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
+                    renderer, camera, in context, out _),
+                Is.True);
+            Assert.That(
+                RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
+                    renderer, camera, in context, out _),
+                Is.True);
+            Assert.That(RadialGlobalRenderSystem.PoseProviderSearchCount, Is.EqualTo(searchesAfterRefresh));
+            Assert.That(RadialGlobalRenderSystem.NegativePoseProviderTargetCount, Is.GreaterThan(0));
+        }
+        [Test]
+        public void SharedPacket_AtoBtoA_IsBitExactAndCameraScoped()
+        {
+            MeshRenderer renderer =
+                CreateMeshRenderer("Fast_Packet", CreateMesh(), CreateRadialMaterial());
+            Camera cameraA = CreateOwnerCamera("Fast_Packet_A", linearRadius: 0.25f);
+            Camera cameraB = CreateOwnerCamera("Fast_Packet_B", linearRadius: 32f);
+            RadialGlobalRenderSystem.MarkDirty();
+
+            RadialGlobalRenderSystem.ApplyForCamera(cameraA);
+            RadialGlobalRenderSystem.SharedCameraPacket packetA =
+                RadialGlobalRenderSystem.LastSharedCameraPacket;
+            EntityId cameraAId = RadialGlobalRenderSystem.LastSharedPacketCameraId;
+            Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformTarget(renderer), Is.True);
+
+            RadialGlobalRenderSystem.ApplyForCamera(cameraB);
+            RadialGlobalRenderSystem.SharedCameraPacket packetB =
+                RadialGlobalRenderSystem.LastSharedCameraPacket;
+            Assert.That(packetB.Equals(packetA), Is.False);
+
+            RadialGlobalRenderSystem.ApplyForCamera(cameraA);
+            Assert.That(RadialGlobalRenderSystem.LastSharedCameraPacket.Equals(packetA), Is.True);
+            Assert.That(RadialGlobalRenderSystem.LastSharedPacketCameraId, Is.EqualTo(cameraAId));
+        }
+
+        [Test]
+        public void WarpDisableAndTeardown_RestoreNativeModeAndExactOriginalBounds()
+        {
+            MeshRenderer renderer =
+                CreateMeshRenderer("Fast_Restore", CreateMesh(), CreateRadialMaterial());
+            Bounds originalLocal = new(
+                new Vector3(0.25f, -0.5f, 0.75f), new Vector3(3f, 4f, 5f));
+            Bounds originalCustomWorld = new(
+                new Vector3(12f, -8f, 5f), new Vector3(7f, 9f, 11f));
+            renderer.localBounds = originalLocal;
+            renderer.bounds = originalCustomWorld;
+            Camera camera = CreateOwnerCamera("Fast_Restore_Camera", linearRadius: 10f);
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(renderer.localBounds, Is.EqualTo(originalLocal));
+            Assert.That(renderer.bounds, Is.Not.EqualTo(originalCustomWorld));
+
+            RadialGlobalRenderSystem.WarpEnabled = false;
+            Assert.That(renderer.localBounds, Is.EqualTo(originalLocal));
+            Assert.That(renderer.bounds, Is.EqualTo(originalCustomWorld),
+                "Warp OFFはcustom world Bounds値とcustom所有権を完全復元する必要があります。");
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.EqualTo(0f));
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(RadialGlobalRenderSystem.LastSharedCameraPacket.Enabled, Is.False);
+
+            RadialGlobalRenderSystem.WarpEnabled = true;
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            Assert.That(renderer.bounds, Is.Not.EqualTo(originalCustomWorld));
+            RadialGlobalRenderSystem.ClearAll();
+            Assert.That(renderer.localBounds, Is.EqualTo(originalLocal));
+            Assert.That(renderer.bounds, Is.EqualTo(originalCustomWorld),
+                "teardownもcustom world Boundsを上書きせず元所有者へ返す必要があります。");
+            renderer.GetPropertyBlock(block);
+            Assert.That(block.GetFloat("_RadialGlobal_UseRadialTransform"), Is.Zero);
+        }
+
+        [Test]
+        public void SharedFailOpenBounds_AreFiniteAndContainSafeCameraDomain()
+        {
+            MeshRenderer renderer =
+                CreateMeshRenderer("Fast_Bounds", CreateMesh(), CreateRadialMaterial());
+            renderer.transform.SetPositionAndRotation(
+                new Vector3(100f, -200f, 300f), Quaternion.Euler(19f, 41f, 7f));
+            Bounds originalLocal = renderer.localBounds;
+            Bounds nativeWorld = renderer.bounds;
+            float coverageExtent = LogicalPhysicalSafety.Limit + 8f;
+            Assert.That(
+                RadialGlobalRenderSystem.TryBuildSharedFailOpenWorldBounds(
+                    coverageExtent, out Bounds world),
+                Is.True);
+            Assert.That(
+                RadialRendererBoundsRegistry.TryApplySharedFailOpen(renderer, in world),
+                Is.True);
+            float limit = LogicalPhysicalSafety.Limit - 1f;
+            Assert.That(IsFinite(world.center), Is.True);
+            Assert.That(IsFinite(world.extents), Is.True);
+            Assert.That(world.Contains(new Vector3(limit, limit, limit)), Is.True);
+            Assert.That(world.Contains(new Vector3(-limit, -limit, -limit)), Is.True);
+            Assert.That(renderer.localBounds, Is.EqualTo(originalLocal));
+            Assert.That(renderer.bounds, Is.EqualTo(world));
+
+            RadialRendererBoundsRegistry.RestoreSharedFailOpen(renderer);
+            Assert.That(renderer.localBounds, Is.EqualTo(originalLocal));
+            Assert.That(renderer.bounds, Is.EqualTo(nativeWorld));
+        }
+
+        [Test]
+        public void SharedFailOpenBounds_CustomLocalCenterIsValidatedButNeverOverwritten()
+        {
+            MeshRenderer renderer =
+                CreateMeshRenderer("Fast_CustomBoundsCenter", CreateMesh(), CreateRadialMaterial());
+            float safeOffset = LogicalPhysicalSafety.Limit * 0.25f;
+            Bounds source = new Bounds(
+                new Vector3(safeOffset, -safeOffset * 0.5f, safeOffset * 0.125f),
+                new Vector3(2f, 4f, 6f));
+            renderer.localBounds = source;
+
+            Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformCandidate(renderer), Is.True);
+            float coverageExtent = LogicalPhysicalSafety.Limit + 8f;
+            Assert.That(
+                RadialGlobalRenderSystem.TryBuildSharedFailOpenWorldBounds(
+                    coverageExtent, out Bounds world),
+                Is.True);
+            Assert.That(
+                RadialRendererBoundsRegistry.TryApplySharedFailOpen(renderer, in world),
+                Is.True);
+            Assert.That(renderer.localBounds, Is.EqualTo(source),
+                "persistent world Boundsは安全性判定に使ったcustom local正本を変更してはいけません。");
+            float limit = LogicalPhysicalSafety.Limit - 1f;
+            Assert.That(world.Contains(new Vector3(limit, limit, limit)), Is.True);
+            Assert.That(world.Contains(new Vector3(-limit, -limit, -limit)), Is.True);
+            RadialRendererBoundsRegistry.RestoreSharedFailOpen(renderer);
+            Assert.That(renderer.localBounds, Is.EqualTo(source));
+
+            renderer.localBounds = new Bounds(
+                Vector3.one * (LogicalPhysicalSafety.Limit * 4f), Vector3.one);
+            Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformCandidate(renderer), Is.False,
+                "生成中心と異なるmesh.boundsだけを検証してsafe判定してはいけません。");
+            Assert.That(
+                RadialGlobalRenderSystem.TryBuildSharedFailOpenWorldBounds(
+                    coverageExtent, out _),
+                Is.True,
+                "Camera coverage Boundsの生成可否とRenderer local安全性判定を混同してはいけません。");
+        }
+        [Test]
+        public void HlslFastPath_UsesNativeObjectMatrixAndExplicitCameraGate()
+        {
+            string root = System.IO.Path.GetFullPath(
+                System.IO.Path.Combine(Application.dataPath, "../"));
+            string inject = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                root, "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"));
+            string hooks = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                root, "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"));
+            StringAssert.Contains("_OmniRadialCamera_State", inject);
+            StringAssert.Contains("TransformObjectToWorld(positionOS)", inject);
+            StringAssert.Contains("ScaleSpaceRadialUsesSharedUnityTransform", inject);
+            StringAssert.Contains("ScaleSpaceRadialUsesAnyTransform()", hooks);
+            StringAssert.Contains("return TransformObjectToHClip(positionOS);", hooks,
+                "disabled shared packetはUnity native object matrix経路へ戻る必要があります。");
+            StringAssert.Contains(
+                "ScaleSpaceRadialObjectMappedRelativeFromSample(positionOS, sample)", hooks);
+            Assert.That(
+                Regex.Matches(hooks, "ScaleSpaceRadialObjectSample\\(positionOS\\)").Count,
+                Is.EqualTo(1), "保存済みsampleを同一vertex内で再計算してはいけません。");
+
+            string global = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                root, "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs"));
+            int begin = global.IndexOf("private static void OnBeginCameraRenderingCore", System.StringComparison.Ordinal);
+            int end = global.IndexOf("private static void ApplyLogicalMaterialCompatibility", begin, System.StringComparison.Ordinal);
+            Assert.That(begin, Is.GreaterThanOrEqualTo(0));
+            Assert.That(end, Is.GreaterThan(begin));
+            string hotPath = global.Substring(begin, end - begin);
+            StringAssert.Contains("for (int i = s_PreciseTargets.Count", hotPath);
+            StringAssert.Contains(
+                "for (int i = s_SharedUnityTransformBoundsTargets.Count - 1", hotPath,
+                "Camera別mapped Boundsは透明物/Local Particleの小集合だけを走査する必要があります。");
+            StringAssert.DoesNotContain("for (int i = s_Targets.Count", hotPath,
+                "Camera callbackがfastを含む全Renderer集合へ戻ってはいけません。");
+            StringAssert.DoesNotContain("for (int i = s_FastUnityTransformTargets.Count", hotPath,
+                "opaque fast集合をCameraごとに走査してはいけません。");
+            StringAssert.DoesNotContain("BigInteger", hotPath,
+                "shared transient hot-pathへ多倍長演算を持ち込んではいけません。");
+            StringAssert.DoesNotContain("RadialDistanceBounds.TryGetRange", hotPath,
+                "shared transient hot-pathでLogical AABB全評価へ戻ってはいけません。");
+            StringAssert.Contains("TryBuildSharedTransientWorldBounds", hotPath);
+            StringAssert.DoesNotContain("TryBuildSharedFailOpenLocalBounds", global);
+            StringAssert.DoesNotContain("TryBuildFastFailOpenLocalBounds", global);
+
+            int packetFactoryBegin = global.IndexOf(
+                "internal static bool TryCreateSharedCameraPacket",
+                System.StringComparison.Ordinal);
+            int packetFactoryEnd = global.IndexOf(
+                "private static SharedCameraPacket CreateDisabledSharedCameraPacket",
+                packetFactoryBegin,
+                System.StringComparison.Ordinal);
+            Assert.That(packetFactoryBegin, Is.GreaterThanOrEqualTo(0));
+            Assert.That(packetFactoryEnd, Is.GreaterThan(packetFactoryBegin));
+            string packetFactory = global.Substring(
+                packetFactoryBegin, packetFactoryEnd - packetFactoryBegin);
+            StringAssert.Contains(
+                "s_SharedUnityTransformBoundsTargets.Count > 0", packetFactory,
+                "shared-only Sceneでもcamera packetを有効化する必要があります。");
+
+            StringAssert.Contains(
+                "GetComponentsInParent<MonoBehaviour>(true, s_PoseProviderScratch)", global);
+            StringAssert.DoesNotContain("MonoBehaviour[] behaviours", global);
+            int warningStart = global.IndexOf(
+                "private static void WarnCompatibilityOnce", System.StringComparison.Ordinal);
+            int warningReservation = global.IndexOf(
+                "s_CompatibilityWarnings.Add(context.GetEntityId())",
+                warningStart,
+                System.StringComparison.Ordinal);
+            int warningMessageBuild = global.IndexOf(
+                "BuildCompatibilityWarningMessage(context, warningKind)",
+                warningStart,
+                System.StringComparison.Ordinal);
+            Assert.That(warningReservation, Is.GreaterThan(warningStart));
+            Assert.That(warningMessageBuild, Is.GreaterThan(warningReservation),
+                "既報判定より前に翻訳済み警告messageを生成してはいけません。");
+
+            Assert.That(OmniPerformanceMarkers.RadialFastCandidatesCounterName, Is.Not.Empty);
+            Assert.That(OmniPerformanceMarkers.RadialFastWarmupWritesCounterName, Is.Not.Empty);
+            Assert.That(OmniPerformanceMarkers.RadialPreciseFallbackCounterName, Is.Not.Empty);
+            Assert.That(OmniPerformanceMarkers.RadialSharedPacketWritesCounterName, Is.Not.Empty);
+        }
+
+        private Mesh CreateMesh()
+        {
+            var mesh = new Mesh
+            {
+                name = "FastPathTestMesh",
+                vertices = new[]
+                {
+                    new Vector3(-0.5f, -0.5f, 0f),
+                    new Vector3(0.5f, -0.5f, 0f),
+                    new Vector3(0f, 0.5f, 0f),
+                },
+                triangles = new[] { 0, 1, 2 },
+            };
+            mesh.RecalculateBounds();
+            m_Assets.Add(mesh);
+            return mesh;
+        }
+
+        private Material CreateRadialMaterial()
+        {
+            Shader shader = Shader.Find("Omni/RadialGlobalLit");
+            Assert.That(shader, Is.Not.Null);
+            var material = new Material(shader)
+            {
+                hideFlags = HideFlags.DontSave,
+            };
+            m_Assets.Add(material);
+            return material;
+        }
+
+        private MeshRenderer CreateMeshRenderer(string name, Mesh mesh, Material material)
+        {
+            var gameObject = new GameObject(name);
+            m_Objects.Add(gameObject);
+            gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = gameObject.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            return renderer;
+        }
+
+        private Camera CreateOwnerCamera(string name, float linearRadius)
+        {
+            var gameObject = new GameObject(name);
+            m_Objects.Add(gameObject);
+            Camera camera = gameObject.AddComponent<Camera>();
+            camera.nearClipPlane = 0.3f;
+            camera.farClipPlane = 1000f;
+            RadialCamera driver = gameObject.AddComponent<RadialCamera>();
+            driver.mode = RadialMode.SmoothLinearLog;
+            driver.autoRadialScale = false;
+            driver.octaveStep = 1f;
+            driver.linearRadius = linearRadius;
+            return camera;
+        }
+
+        private static bool IsFinite(Vector3 value) =>
+            float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
+
+        private static void AssertWorldExtentsContain(Vector3 extents, float required)
+        {
+            Assert.That(extents.x, Is.GreaterThanOrEqualTo(required * 0.999f));
+            Assert.That(extents.y, Is.GreaterThanOrEqualTo(required * 0.999f));
+            Assert.That(extents.z, Is.GreaterThanOrEqualTo(required * 0.999f));
         }
     }
 }

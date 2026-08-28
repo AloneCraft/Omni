@@ -4,7 +4,8 @@
 // Logical pose -> mantissa/exponent -> GPU radial map -> objectMapped-eyeMapped
 // -> rotation-only view -> projection
 //
-// ここでは絶対float world座標、CameraPos、Unity view/VP の平行移動を生成しません。
+// precise Logical経路では絶対float world座標を生成しません。ordinary float-safe Rendererだけは
+// unity_ObjectToWorldのnative world位置を共有camera packetへ合成し、per-Renderer CPU packetを省きます。
 #ifndef SCALESPACE_RADIAL_INJECT_INCLUDED
 #define SCALESPACE_RADIAL_INJECT_INCLUDED
 
@@ -37,9 +38,42 @@ CBUFFER_START(RadialGlobalPerMaterial)
 CBUFFER_END
 #endif // !SCALESPACE_RADIAL_SHADERGRAPH_PROPERTIES
 
-bool ScaleSpaceRadialUsesLogicalTransform()
+// ordinary Unity Transform fast-path専用のcamera-scoped packetです。既存の
+// _RadialGlobal_* はMaterial CBUFFERにshadowされるため、Propertiesと衝突しない名前を使います。
+// State.xは有効フラグ、Curve=(scale,mode,linearRadius,log2ViewScale)、
+// EyeRelative=(mantissa.xyz, exponent)です。SRPではCamera command列へ順序付きで書かれます。
+float4 _OmniRadialCamera_State;
+float4 _OmniRadialCamera_Curve;
+float4 _OmniRadialCamera_EyeRelative;
+float4 _OmniRadialCamera_OriginRelative;
+float4 _OmniRadialCamera_ViewRow0;
+float4 _OmniRadialCamera_ViewRow1;
+float4 _OmniRadialCamera_ViewRow2;
+
+bool ScaleSpaceRadialUsesPreciseLogicalTransform()
 {
     return _RadialGlobal_UseRadialTransform > 0.5f;
+}
+
+// -1はCPUがdirty refresh時に一度だけ設定するordinary Unity Transform modeです。
+// camera packetが無効なら必ずnativeへ戻るため、非Radial Cameraへ状態を漏らしません。
+bool ScaleSpaceRadialUsesSharedUnityTransform()
+{
+    return _RadialGlobal_UseRadialTransform < -0.5f &&
+        _OmniRadialCamera_State.x > 0.5f;
+}
+
+// 既存の手書きForward/Depth/Picking passはこの名前を頂点warpのgateとして使います。
+// 互換性を保つため、precise Logicalだけでなくshared Unity Transformもtrueにします。
+bool ScaleSpaceRadialUsesLogicalTransform()
+{
+    return ScaleSpaceRadialUsesPreciseLogicalTransform() ||
+        ScaleSpaceRadialUsesSharedUnityTransform();
+}
+
+bool ScaleSpaceRadialUsesAnyTransform()
+{
+    return ScaleSpaceRadialUsesLogicalTransform();
 }
 
 float3x3 ScaleSpaceRadialBasis()
@@ -60,6 +94,17 @@ float3x3 ScaleSpaceRadialNormalBasis()
 
 RadialMapSample ScaleSpaceRadialEyeSample()
 {
+    if (ScaleSpaceRadialUsesSharedUnityTransform())
+    {
+        return RadialSampleRelativeExponent(
+            _OmniRadialCamera_EyeRelative.xyz,
+            _OmniRadialCamera_EyeRelative.w,
+            _OmniRadialCamera_Curve.x,
+            _OmniRadialCamera_Curve.y,
+            _OmniRadialCamera_Curve.z,
+            _OmniRadialCamera_Curve.w);
+    }
+
     return RadialSampleRelativeExponent(
         _RadialGlobal_EyeRelative.xyz,
         _RadialGlobal_EyeRelativeExponent,
@@ -71,9 +116,31 @@ RadialMapSample ScaleSpaceRadialEyeSample()
 
 RadialMapSample ScaleSpaceRadialObjectSample(float3 positionOS)
 {
-    float3 localMantissa = mul(ScaleSpaceRadialBasis(), positionOS);
     float3 relativeMantissa;
     float relativeExponent;
+    if (ScaleSpaceRadialUsesSharedUnityTransform())
+    {
+        // ordinary float-safe objectだけがこの分岐へ来ます。native Unity Transformの
+        // world位置にLogical world-origin - warp-centerを指数整列加算します。
+        // これにより論理Scene Viewでもcamera physical pivotに依存せずobject-centerを得ます。
+        float3 objectWorld = TransformObjectToWorld(positionOS);
+        RadialAddExponentVectors(
+            _OmniRadialCamera_OriginRelative.xyz,
+            _OmniRadialCamera_OriginRelative.w,
+            objectWorld,
+            0.0f,
+            relativeMantissa,
+            relativeExponent);
+        return RadialSampleRelativeExponent(
+            relativeMantissa,
+            relativeExponent,
+            _OmniRadialCamera_Curve.x,
+            _OmniRadialCamera_Curve.y,
+            _OmniRadialCamera_Curve.z,
+            _OmniRadialCamera_Curve.w);
+    }
+
+    float3 localMantissa = mul(ScaleSpaceRadialBasis(), positionOS);
     RadialAddExponentVectors(
         _RadialGlobal_RadialTransformRelative.xyz,
         _RadialGlobal_RadialTransformExponents.x,
@@ -110,6 +177,16 @@ float3 ScaleSpaceRadialRigidObjectMappedRelative(float3 positionOS)
     return center.mappedRelative + localMantissa * exp2(localExponent);
 }
 
+// vertex hookが直前に保存したsampleを再利用し、指数加算とRadial写像の二重評価を避けます。
+// rigid anchorだけは中心写像＋接線倍率という別契約なので従来の専用経路を保ちます。
+float3 ScaleSpaceRadialObjectMappedRelativeFromSample(
+    float3 positionOS,
+    RadialMapSample sample)
+{
+    return _RadialGlobal_UseRigidAnchor > 0.5f
+        ? ScaleSpaceRadialRigidObjectMappedRelative(positionOS)
+        : sample.mappedRelative;
+}
 float3 ScaleSpaceRadialObjectMappedRelative(float3 positionOS)
 {
     return _RadialGlobal_UseRigidAnchor > 0.5f
@@ -126,9 +203,12 @@ float3 ScaleSpaceRadialObjectToCameraRelative(float3 positionOS)
 
 float3 ScaleSpaceRadialCameraRelativeToView(float3 cameraRelative)
 {
-    float3 row0 = _RadialGlobal_ViewRow0.xyz;
-    float3 row1 = _RadialGlobal_ViewRow1.xyz;
-    float3 row2 = _RadialGlobal_ViewRow2.xyz;
+    float3 row0 = ScaleSpaceRadialUsesSharedUnityTransform()
+        ? _OmniRadialCamera_ViewRow0.xyz : _RadialGlobal_ViewRow0.xyz;
+    float3 row1 = ScaleSpaceRadialUsesSharedUnityTransform()
+        ? _OmniRadialCamera_ViewRow1.xyz : _RadialGlobal_ViewRow1.xyz;
+    float3 row2 = ScaleSpaceRadialUsesSharedUnityTransform()
+        ? _OmniRadialCamera_ViewRow2.xyz : _RadialGlobal_ViewRow2.xyz;
 
     // C#配布前や古いマテリアルでは、translationを捨てたUnity viewの3x3だけへ安全に縮退します。
     // この分岐でも巨大な平行移動は読まれません。
@@ -151,12 +231,16 @@ float4 ScaleSpaceRadialCameraRelativeToHClip(float3 cameraRelative)
 
 float3 ScaleSpaceRadialObjectToLogicalNormal(float3 normalOS)
 {
-    return normalize(mul(ScaleSpaceRadialNormalBasis(), normalOS));
+    return ScaleSpaceRadialUsesSharedUnityTransform()
+        ? TransformObjectToWorldNormal(normalOS)
+        : normalize(mul(ScaleSpaceRadialNormalBasis(), normalOS));
 }
 
 float3 ScaleSpaceRadialObjectToLogicalDirection(float3 directionOS)
 {
-    return normalize(mul(ScaleSpaceRadialBasis(), directionOS));
+    return ScaleSpaceRadialUsesSharedUnityTransform()
+        ? normalize(TransformObjectToWorldDir(directionOS))
+        : normalize(mul(ScaleSpaceRadialBasis(), directionOS));
 }
 
 float3 ScaleSpaceRadialObjectToMappedNormal(

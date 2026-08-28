@@ -874,11 +874,19 @@ namespace Omni.Editor.Manager.Tests
             m_SceneView.pivot = Vector3.zero;
             m_SceneView.camera.transform.SetPositionAndRotation(
                 Vector3.zero, Quaternion.identity);
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            viewState.SceneViewMode = SceneViewWarpMode.Radial;
             LogicalPosition3 logicalCamera = CreatePosition(
                 12_466_300f, -1_890_358f, 11_746_700f);
-            SetLogicalPivotViaReflection(m_SceneView, logicalCamera);
 
-            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            // ViewportState.LogicalPivotは注視点であり、論理カメラ位置そのものではありません。
+            // Unity 6.5のhidden SceneViewは生成直後から非ゼロのcameraDistanceを持つため、
+            // LogicalPivotへlogicalCameraを直接代入すると、その標準offsetぶんだけ期待値がずれます。
+            // 本番と同じ入口で論理カメラを配置し、pivot＋offsetの契約を保ったfixtureにします。
+            Assert.That(
+                SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    m_SceneView, logicalCamera, Quaternion.identity),
+                Is.True);
             viewState.OrthoWarpDepthOffset = 7.25f;
 
             Assert.That(

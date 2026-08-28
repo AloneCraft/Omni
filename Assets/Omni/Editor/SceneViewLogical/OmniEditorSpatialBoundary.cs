@@ -41,6 +41,12 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly LogicalScalar GridTenth = LogicalScalarField.FromString("0.1");
         private static readonly LogicalScalar GridHalf = LogicalScalarField.FromString("0.5");
         private static readonly LogicalScalar MinimumGridPlaneDistanceInSteps = GridHalf;
+        // LogicalScalarの表現上限は同一domain中に変化しません。カメラ移動で固定グリッドの
+        // キャッシュが無効になるたび、10^nを先頭から再探索しないよう一度だけ求めます。
+        private static readonly int MaximumGridScaleExponent = CalculateMaximumGridScaleExponent();
+        // 384bit既定値ではNewton法は十数回で収束します。壊れた入力でもSceneView.Repaintを
+        // 占有し続けないよう、グリッド専用整数平方根には明示的な反復上限を設けます。
+        private const int MaximumGridIntegerSqrtIterations = 32;
         private const float AxisLineWidth = 2.0f;
         private const float BoundaryLineWidth = 1.0f;
         private const float AxisEndpointRadiusPixels = 5.0f;
@@ -321,7 +327,10 @@ namespace Omni.Editor.SceneViewLogical
             SceneViewWarpMode mode = state != null
                 ? state.SceneViewMode
                 : SceneViewWarpMode.Unity;
-            OmniSceneRendererSnapshot rendererSnapshot = OmniSceneRendererRegistry.GetSnapshot();
+            // hide判定はcamera位置に依存しません。membership/state revisionごとに一度だけ
+            // 構築したmode別候補を使い、通常のGarden（候補0）をO(1)にします。
+            OmniSceneRendererSnapshot rendererSnapshot =
+                OmniSceneRendererRegistry.GetBoundaryCandidates(mode);
             for (int i = 0; i < rendererSnapshot.Count; i++)
             {
                 Renderer renderer = rendererSnapshot[i];
@@ -361,7 +370,9 @@ namespace Omni.Editor.SceneViewLogical
                 }
 
                 if (renderer.forceRenderingOff ||
-                    !ShouldHideInSceneView(renderer.transform, mode))
+                    !TryEvaluateBoundaryCandidates(
+                        renderer, out bool unityCandidate, out bool radialCandidate) ||
+                    !(mode == SceneViewWarpMode.Radial ? radialCandidate : unityCandidate))
                 {
                     continue;
                 }
@@ -408,6 +419,33 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             return IsPositionOutside(target) || IsScaleOutside(target);
+        }
+
+        /// <summary>
+        /// RendererをUnity/Radialの境界候補へ安全に分類します。破棄参照・非有限Transformは
+        /// 非表示へ確定せず可視側へ倒します。
+        /// </summary>
+        internal static bool TryEvaluateBoundaryCandidates(
+            Renderer renderer,
+            out bool unityCandidate,
+            out bool radialCandidate)
+        {
+            unityCandidate = false;
+            radialCandidate = false;
+            if (renderer == null)
+            {
+                return false;
+            }
+
+            Transform target = renderer.transform;
+            if (target == null || !IsFinite(target.position) || !IsFinite(target.lossyScale))
+            {
+                return false;
+            }
+
+            unityCandidate = ShouldHideInSceneView(target, SceneViewWarpMode.Unity);
+            radialCandidate = ShouldHideInSceneView(target, SceneViewWarpMode.Radial);
+            return true;
         }
 
         /// <summary>
@@ -508,18 +546,6 @@ namespace Omni.Editor.SceneViewLogical
             {
                 // 選択輪郭は補助描画です。壊れたMeshデータが1件あっても、後段の
                 // 高密度簡略化経路とInspector更新を止めないよう切り離します。
-                Debug.LogException(exception);
-            }
-
-            // 20,000頂点超の選択対象は通常輪郭から委譲された簡略化経路で描きます。
-            // 独立したduringSceneGui購読に任せず、ここで明示的に順序を固定することで、
-            // 境界グリッドや通常輪郭の例外・初期化順に輪郭が欠落しないようにします。
-            try
-            {
-                HighDensitySelectionOutline.Draw(sceneView, state);
-            }
-            catch (Exception exception)
-            {
                 Debug.LogException(exception);
             }
 
@@ -836,6 +862,11 @@ namespace Omni.Editor.SceneViewLogical
         /// <summary>共通基準Sの安全な最大10進指数を返します。</summary>
         internal static int GetMaximumGridScaleExponent()
         {
+            return MaximumGridScaleExponent;
+        }
+
+        private static int CalculateMaximumGridScaleExponent()
+        {
             int exponent = -4;
             while (TryGetPowerOfTen(exponent + 1, out LogicalScalar candidate) &&
                    TryMultiplyByTen(candidate, out LogicalScalar level2) &&
@@ -1109,10 +1140,10 @@ namespace Omni.Editor.SceneViewLogical
                 planeDistanceInSteps.IsNegative || planeDistanceInSteps.IsZero ||
                 !LogicalScalar.TryFromFloat(spacingRatio, out LogicalScalar logicalRatio) ||
                 !TryGetGridLineStride(lodExponent, out LogicalScalar stride) ||
-                !LogicalScalar.TryDivide(stride, logicalRatio, out LogicalScalar quotient) ||
+                !TryDivideGridScalar(stride, logicalRatio, out LogicalScalar quotient) ||
                 !LogicalScalar.TrySubtract(quotient, LogicalScalar.One, out LogicalScalar excess) ||
                 excess.IsNegative || excess.IsZero ||
-                !LogicalScalar.TrySqrt(excess, out LogicalScalar root) ||
+                !TrySqrtGridScalar(excess, out LogicalScalar root) ||
                 !LogicalScalar.TryMultiply(planeDistanceInSteps, root, out LogicalScalar candidate) ||
                 candidate.IsNegative || candidate.IsZero)
             {
@@ -1147,7 +1178,7 @@ namespace Omni.Editor.SceneViewLogical
                 return true;
             }
 
-            if (!LogicalScalar.TrySqrt(remaining, out halfLength))
+            if (!TrySqrtGridScalar(remaining, out halfLength))
             {
                 return false;
             }
@@ -1502,6 +1533,97 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             return value;
+        }
+
+        /// <summary>
+        /// グリッド再構築専用の固定小数点除算です。汎用LogicalScalar.TryDivideは
+        /// Newton-Raphsonを多数回反復するため、LOD探索のような同一Repaint内の反復用途には
+        /// 適しません。raw整数を直接割り、最近接偶数へ丸めて同じQ形式へ戻します。
+        /// </summary>
+        private static bool TryDivideGridScalar(
+            in LogicalScalar numerator,
+            in LogicalScalar denominator,
+            out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            BigInteger rawDenominator = RawToBigInteger(denominator.Raw);
+            if (rawDenominator.IsZero)
+            {
+                return false;
+            }
+
+            BigInteger rawNumerator = RawToBigInteger(numerator.Raw);
+            bool negative = rawNumerator.Sign < 0 ^ rawDenominator.Sign < 0;
+            BigInteger scaledMagnitude = BigInteger.Abs(rawNumerator) << LogicalScalar.FractionalBits;
+            BigInteger denominatorMagnitude = BigInteger.Abs(rawDenominator);
+            BigInteger quotient = BigInteger.DivRem(
+                scaledMagnitude, denominatorMagnitude, out BigInteger remainder);
+            int comparison = (remainder << 1).CompareTo(denominatorMagnitude);
+            if (comparison > 0 || (comparison == 0 && !quotient.IsEven))
+            {
+                quotient += BigInteger.One;
+            }
+
+            return TryCreateLogicalRaw(negative ? BigInteger.Negate(quotient) : quotient, out result);
+        }
+
+        /// <summary>
+        /// グリッド再構築専用の固定小数点平方根です。Q(F)値のrawをF bit左へずらした
+        /// 整数平方根が、そのまま結果のrawになります。Newton法は明示上限付きで、最後に
+        /// 最近接偶数へ丸めます。
+        /// </summary>
+        private static bool TrySqrtGridScalar(in LogicalScalar value, out LogicalScalar result)
+        {
+            result = LogicalScalar.Zero;
+            if (value.IsNegative || value.IsZero)
+            {
+                return false;
+            }
+
+            BigInteger scaled = RawToBigInteger(value.Raw) << LogicalScalar.FractionalBits;
+            if (!TryIntegerSquareRoot(scaled, out BigInteger floorRoot))
+            {
+                return false;
+            }
+
+            BigInteger lowerDistance = scaled - (floorRoot * floorRoot);
+            BigInteger upperRoot = floorRoot + BigInteger.One;
+            BigInteger upperDistance = (upperRoot * upperRoot) - scaled;
+            int comparison = lowerDistance.CompareTo(upperDistance);
+            BigInteger rounded = comparison > 0 || (comparison == 0 && !floorRoot.IsEven)
+                ? upperRoot
+                : floorRoot;
+            return TryCreateLogicalRaw(rounded, out result);
+        }
+
+        private static bool TryIntegerSquareRoot(BigInteger value, out BigInteger root)
+        {
+            root = BigInteger.Zero;
+            if (value.Sign < 0)
+            {
+                return false;
+            }
+
+            if (value.IsZero)
+            {
+                return true;
+            }
+
+            int bitLength = GetMagnitudeBitLength(value);
+            BigInteger estimate = BigInteger.One << ((bitLength + 1) / 2);
+            for (int iteration = 0; iteration < MaximumGridIntegerSqrtIterations; iteration++)
+            {
+                BigInteger next = (estimate + (value / estimate)) >> 1;
+                if (next >= estimate)
+                {
+                    root = estimate;
+                    return true;
+                }
+
+                estimate = next;
+            }
+
+            return false;
         }
 
         /// <summary>任意精度のraw値をLogicalScalarの表現幅へ安全に戻します。</summary>

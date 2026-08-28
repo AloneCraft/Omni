@@ -96,6 +96,94 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void FourThousandTargets_AfterRefresh_VetoQueriesAreCachedAndAllocationFree()
+        {
+            Shader radial = Shader.Find("Omni/RadialGlobalLit");
+            Assert.That(radial, Is.Not.Null, "Omni/RadialGlobalLitシェーダーが見つかりません。");
+            var radialMaterial = new Material(radial);
+            m_Materials.Add(radialMaterial);
+
+            m_Created.Capacity = System.Math.Max(m_Created.Capacity, 4000);
+            MeshRenderer changedRenderer = null;
+            for (int i = 0; i < 4000; i++)
+            {
+                var target = new GameObject(
+                    i == 0 ? "CachedVetoChangedTarget" : "CachedVetoSupportedTarget",
+                    typeof(MeshRenderer));
+                m_Created.Add(target);
+                MeshRenderer renderer = target.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = radialMaterial;
+                changedRenderer ??= renderer;
+            }
+
+            RadialGlobalRenderSystem.MarkDirty();
+            bool initialVeto = RadialGlobalRenderSystem.TryGetLogicalViewportVeto(
+                out string initialReason);
+            var initialWork = RadialGlobalRenderSystem.LogicalViewportVetoCacheWork;
+
+            // JIT等の一度限りのコストを測定区間へ混ぜないよう、同じO(1)経路を先に通します。
+            for (int i = 0; i < 16; i++)
+            {
+                Assert.That(
+                    RadialGlobalRenderSystem.TryGetLogicalViewportVeto(out string warmupReason),
+                    Is.EqualTo(initialVeto));
+                Assert.That(warmupReason, Is.SameAs(initialReason));
+                Assert.That(
+                    RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport(),
+                    Is.EqualTo(!initialVeto));
+            }
+
+            long allocatedBefore = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 4096; i++)
+            {
+                bool veto = RadialGlobalRenderSystem.TryGetLogicalViewportVeto(
+                    out string repeatedReason);
+                if (veto != initialVeto || !ReferenceEquals(repeatedReason, initialReason) ||
+                    RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport() == initialVeto)
+                {
+                    Assert.Fail("キャッシュ済みveto問い合わせの結果または理由参照が変化しました。");
+                }
+            }
+            long allocatedAfter = System.GC.GetAllocatedBytesForCurrentThread();
+            var repeatedWork = RadialGlobalRenderSystem.LogicalViewportVetoCacheWork;
+
+            Assert.That(repeatedWork.Refreshes, Is.EqualTo(initialWork.Refreshes));
+            Assert.That(repeatedWork.RendererScans, Is.EqualTo(initialWork.RendererScans));
+            Assert.That(repeatedWork.MaterialReads, Is.EqualTo(initialWork.MaterialReads));
+            Assert.That(allocatedAfter - allocatedBefore, Is.Zero,
+                "定常問い合わせがmanaged allocationを発生させています。");
+
+            Shader plain = Shader.Find("Unlit/Color");
+            Assert.That(plain, Is.Not.Null, "Unlit/Colorシェーダーが見つかりません。");
+            var plainMaterial = new Material(plain);
+            m_Materials.Add(plainMaterial);
+            changedRenderer.sharedMaterials = new[] { radialMaterial, plainMaterial };
+            RadialGlobalRenderSystem.NotifyRendererCompatibilityChanged(changedRenderer);
+
+            Assert.That(
+                RadialGlobalRenderSystem.TryGetLogicalViewportVeto(out string changedReason),
+                Is.True);
+            Assert.That(changedReason, Does.Contain("CachedVetoChangedTarget"));
+            var refreshedWork = RadialGlobalRenderSystem.LogicalViewportVetoCacheWork;
+            Assert.That(refreshedWork.Refreshes, Is.EqualTo(initialWork.Refreshes + 1),
+                "1回のdirty通知でveto cacheが複数回再計算されました。");
+
+            for (int i = 0; i < 128; i++)
+            {
+                Assert.That(
+                    RadialGlobalRenderSystem.TryGetLogicalViewportVeto(out string repeatedReason),
+                    Is.True);
+                Assert.That(repeatedReason, Is.SameAs(changedReason),
+                    "拒否理由が問い合わせ時に再生成されています。");
+            }
+
+            var finalWork = RadialGlobalRenderSystem.LogicalViewportVetoCacheWork;
+            Assert.That(finalWork.Refreshes, Is.EqualTo(refreshedWork.Refreshes));
+            Assert.That(finalWork.RendererScans, Is.EqualTo(refreshedWork.RendererScans));
+            Assert.That(finalWork.MaterialReads, Is.EqualTo(refreshedWork.MaterialReads));
+        }
+
         /// <summary>
         /// Radial収集対象になるRendererを作ります。
         /// <paramref name="supported"/>がfalseのときは素のマテリアルを1枠足して、

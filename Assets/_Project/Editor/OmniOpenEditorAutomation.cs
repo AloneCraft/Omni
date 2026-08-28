@@ -2,14 +2,17 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Reflection;
 using System.Xml;
 using Omni.Diagnostics;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.Manager;
 using Omni.Editor.Performance;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEditor.TestTools.TestRunner.Api;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// 既に開いているUnity Editorへ、プロジェクト内ファイル経由で限定コマンドを渡します。
@@ -38,6 +41,21 @@ public static class OmniOpenEditorAutomation
     private const string ExportProfilerCommandPrefix = ExportProfilerCommandName + ":";
     private const string CaptureProfilerCommandName = "capture-sceneview-profiler";
     private const string CaptureProfilerCommandPrefix = CaptureProfilerCommandName + ":";
+    private const string CaptureProfilerCpuCommandName = "capture-sceneview-profiler-cpu";
+    private const string CaptureProfilerCpuCommandPrefix = CaptureProfilerCpuCommandName + ":";
+    private const string CaptureProfilerCpuRadialCommandName =
+        "capture-sceneview-profiler-cpu-radial";
+    private const string CaptureProfilerCpuRadialCommandPrefix =
+        CaptureProfilerCpuRadialCommandName + ":";
+    private const string CaptureProfilerCpuDiagnosticRadialCommandName =
+        "capture-sceneview-profiler-cpu-diagnostic-radial";
+    private const string CaptureProfilerCpuDiagnosticRadialCommandPrefix =
+        CaptureProfilerCpuDiagnosticRadialCommandName + ":";
+    private const string CaptureProfilerCpuDiagnosticMotionRadialCommandName =
+        "capture-sceneview-profiler-cpu-diagnostic-motion-radial";
+    private const string CaptureProfilerCpuDiagnosticMotionRadialCommandPrefix =
+        CaptureProfilerCpuDiagnosticMotionRadialCommandName + ":";
+    private const string AbortProfilerCaptureCommandName = "abort-profiler-capture";
     private const string CaptureSceneViewCommandName = "capture-sceneview";
     private const string CaptureSceneViewCommandPrefix = CaptureSceneViewCommandName + ":";
     private const string CompareSceneViewCommandName = "compare-sceneview";
@@ -122,7 +140,11 @@ public static class OmniOpenEditorAutomation
         string command = parts.Length > 1 ? parts[1] : string.Empty;
         bool isAbortActiveTestRequestCommand =
             IsAbortActiveTestRequestCommand(command);
-        if (EditorApplication.isCompiling && !isAbortActiveTestRequestCommand)
+        bool isAbortProfilerCaptureCommand =
+            IsAbortProfilerCaptureCommand(command);
+        bool isRecoveryCommand =
+            isAbortActiveTestRequestCommand || isAbortProfilerCaptureCommand;
+        if (EditorApplication.isCompiling && !isRecoveryCommand)
         {
             return;
         }
@@ -132,7 +154,7 @@ public static class OmniOpenEditorAutomation
         // これにより Test Runner や AssetDatabase が長時間更新中になった場合でも、
         // 外部自動化側が原因を切り分けられます。
         if (EditorApplication.isUpdating && command != "editor-state" &&
-            !isAbortActiveTestRequestCommand)
+            !isRecoveryCommand)
         {
             return;
         }
@@ -154,6 +176,14 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (isAbortProfilerCaptureCommand)
+            {
+                OmniProfilerCaptureSession.AbortActiveCapture(out string abortResult);
+                // inactiveも契約どおり成功したno-opとして返します。
+                WriteResponse(id, true, abortResult);
+                return;
+            }
+
             if (command == ExportProfilerCommandName ||
                 command.StartsWith(ExportProfilerCommandPrefix, StringComparison.Ordinal))
             {
@@ -163,7 +193,37 @@ public static class OmniOpenEditorAutomation
             if (command == CaptureProfilerCommandName ||
                 command.StartsWith(CaptureProfilerCommandPrefix, StringComparison.Ordinal))
             {
-                BeginProfilerCapture(id, command);
+                BeginProfilerCapture(id, command, cpuOnly: false);
+                return;
+            }
+            if (command == CaptureProfilerCpuRadialCommandName ||
+                command.StartsWith(
+                    CaptureProfilerCpuRadialCommandPrefix,
+                    StringComparison.Ordinal))
+            {
+                BeginRadialProfilerCapture(id, command);
+                return;
+            }
+            if (command == CaptureProfilerCpuDiagnosticRadialCommandName ||
+                command.StartsWith(
+                    CaptureProfilerCpuDiagnosticRadialCommandPrefix,
+                    StringComparison.Ordinal))
+            {
+                BeginDiagnosticRadialProfilerCapture(id, command);
+                return;
+            }
+            if (command == CaptureProfilerCpuDiagnosticMotionRadialCommandName ||
+                command.StartsWith(
+                    CaptureProfilerCpuDiagnosticMotionRadialCommandPrefix,
+                    StringComparison.Ordinal))
+            {
+                BeginDiagnosticMotionRadialProfilerCapture(id, command);
+                return;
+            }
+            if (command == CaptureProfilerCpuCommandName ||
+                command.StartsWith(CaptureProfilerCpuCommandPrefix, StringComparison.Ordinal))
+            {
+                BeginProfilerCapture(id, command, cpuOnly: true);
                 return;
             }
             if (command == CaptureSceneViewCommandName ||
@@ -266,9 +326,12 @@ public static class OmniOpenEditorAutomation
                 "rebuild-galaxy-spheres" => RebuildGalaxySpheres(),
                 "rebuild-galaxy-shows" => RebuildGalaxyShows(),
                 "rebake-logical-radial" => RadialBaker.RebakeLogicalRadialData(),
+                "rebake-garden-radial" => RadialBaker.RebakeGardenLogicalRadialData(),
+                "open-garden-scene" => OpenGardenSceneForVerification(),
             "exit-playmode" => ExitPlayMode(),
-            "editor-state" => ReportEditorState(),
-            "galaxy-diagnose" => Omni.Galaxy.Editor.GalaxyDiagnostics.Describe(),
+                "editor-state" => ReportEditorState(),
+                "clear-console-buffer" => ClearConsoleBuffer(),
+                "galaxy-diagnose" => Omni.Galaxy.Editor.GalaxyDiagnostics.Describe(),
             "galaxy-scale-probe" => Omni.Galaxy.Editor.GalaxyScaleProbe.Begin(),
                 _ => throw new InvalidOperationException($"Unknown command: {command}"),
             };
@@ -279,6 +342,51 @@ public static class OmniOpenEditorAutomation
             Debug.LogException(exception);
             WriteResponse(id, false, exception.ToString());
         }
+    }
+
+    private static string OpenGardenSceneForVerification()
+    {
+        if (Application.isPlaying)
+        {
+            return "open-garden-scene skipped: Play Mode is active.";
+        }
+
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (loadedScene.isLoaded && loadedScene.isDirty)
+            {
+                return "open-garden-scene skipped: a loaded Scene has unsaved changes.";
+            }
+        }
+
+        const string gardenScenePath = "Assets/Scenes/Garden/GardenScene.unity";
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(gardenScenePath) == null)
+        {
+            return "open-garden-scene skipped: Garden Scene is missing.";
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(gardenScenePath, OpenSceneMode.Single);
+        SceneView.RepaintAll();
+        return "open-garden-scene: " + scene.path;
+    }
+
+    /// <summary>
+    /// 永続的なLogs/Editor.logを削除せず、Unity Consoleの一時表示バッファだけを消去します。
+    /// </summary>
+    private static string ClearConsoleBuffer()
+    {
+        Type logEntriesType = Type.GetType("UnityEditor.LogEntries,UnityEditor.CoreModule");
+        MethodInfo clearMethod = logEntriesType?.GetMethod(
+            "Clear",
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        if (clearMethod == null)
+        {
+            throw new MissingMethodException("UnityEditor.LogEntries.Clear was not found.");
+        }
+
+        clearMethod.Invoke(null, null);
+        return "Unity Console buffer cleared; Logs/Editor.log was preserved.";
     }
 
     /// <summary>
@@ -592,38 +700,251 @@ public static class OmniOpenEditorAutomation
     /// 起動中EditorでProfiler履歴を120 frame warmup＋600 frame採取し、.dataへ保存します。
     /// 保存完了後にIPC応答を書き込むため、要求受付は非同期です。
     /// </summary>
-    private static void BeginProfilerCapture(string requestId, string command)
+    private static void BeginProfilerCapture(
+        string requestId,
+        string command,
+        bool cpuOnly)
     {
         string outputPath = GetProfilerCaptureOutputPath(command);
-        OmniProfilerCaptureSession.BeginDefault(
+        if (cpuOnly)
+        {
+            OmniProfilerCaptureSession.BeginDefaultCpuOnly(
+                outputPath,
+                (succeeded, message) => WriteResponse(requestId, succeeded, message));
+        }
+        else
+        {
+            OmniProfilerCaptureSession.BeginDefault(
+                outputPath,
+                (succeeded, message) => WriteResponse(requestId, succeeded, message));
+        }
+    }
+
+    /// <summary>
+    /// Garden比較用にRadialワープ状態を一時指定し、CPU-only Profiler収集を開始します。
+    /// </summary>
+    private static void BeginRadialProfilerCapture(string requestId, string command)
+    {
+        string outputPath = GetRadialProfilerCaptureOutputPath(
+            command,
+            out bool warpEnabled);
+        OmniProfilerCaptureSession.BeginDefaultCpuOnlyWithWarpEnabled(
             outputPath,
-            (succeeded, message) => WriteResponse(requestId, succeeded, message));
+            warpEnabled,
+            (succeeded, message) => WriteResponse(
+                requestId,
+                succeeded,
+                message + "; capturedWarpEnabled=" +
+                    warpEnabled.ToString().ToLowerInvariant()));
+    }
+
+    /// <summary>
+    /// 比較判定には使用しない固定35 frameのRadial CPU診断を開始します。
+    /// </summary>
+    private static void BeginDiagnosticRadialProfilerCapture(
+        string requestId,
+        string command)
+    {
+        string outputPath = GetDiagnosticRadialProfilerCaptureOutputPath(
+            command,
+            out bool warpEnabled);
+        OmniProfilerCaptureSession.BeginDiagnosticCpuOnlyWithWarpEnabled(
+            outputPath,
+            warpEnabled,
+            (succeeded, message) => WriteResponse(
+                requestId,
+                succeeded,
+                message + "; diagnosticOnly=true; validForComparison=false" +
+                    "; warmup=5; sample=30; capturedWarpEnabled=" +
+                    warpEnabled.ToString().ToLowerInvariant()));
+    }
+
+    /// <summary>
+    /// 比較判定には使わない35 frameの論理Scene View往復操作診断を開始します。
+    /// </summary>
+    private static void BeginDiagnosticMotionRadialProfilerCapture(
+        string requestId,
+        string command)
+    {
+        string outputPath = GetDiagnosticMotionRadialProfilerCaptureOutputPath(
+            command,
+            out bool warpEnabled);
+        OmniProfilerCaptureSession.BeginDiagnosticCpuOnlyWithCameraMotionAndWarpEnabled(
+            outputPath,
+            warpEnabled,
+            (succeeded, message) => WriteResponse(
+                requestId,
+                succeeded,
+                message + "; diagnosticOnly=true; cameraMotion=true" +
+                    "; validForComparison=false; warmup=5; sample=30" +
+                    "; capturedWarpEnabled=" +
+                    warpEnabled.ToString().ToLowerInvariant()));
     }
 
     private static string GetProfilerCaptureOutputPath(string command)
     {
-        if (!command.StartsWith(CaptureProfilerCommandPrefix, StringComparison.Ordinal))
+        string prefix;
+        if (command.StartsWith(CaptureProfilerCpuCommandPrefix, StringComparison.Ordinal))
+        {
+            prefix = CaptureProfilerCpuCommandPrefix;
+        }
+        else if (command.StartsWith(CaptureProfilerCommandPrefix, StringComparison.Ordinal))
+        {
+            prefix = CaptureProfilerCommandPrefix;
+        }
+        else
         {
             throw new ArgumentException(
-                "capture-sceneview-profilerには capture-sceneview-profiler:<.dataの絶対パス> を指定してください。",
+                "Profiler captureにはCPU-onlyまたはGPU対応commandと.dataの絶対パスを指定してください。",
                 nameof(command));
         }
 
-        string outputPath = command.Substring(CaptureProfilerCommandPrefix.Length).Trim();
+        string outputPath = command.Substring(prefix.Length).Trim();
+        return ValidateProfilerCaptureOutputPath(outputPath, "Profiler capture");
+    }
+
+    /// <summary>
+    /// true/falseの比較条件と.data出力先を、Windowsドライブ区切りを壊さず解析します。
+    /// </summary>
+    private static string GetRadialProfilerCaptureOutputPath(
+        string command,
+        out bool warpEnabled)
+    {
+        if (!command.StartsWith(
+                CaptureProfilerCpuRadialCommandPrefix,
+                StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "capture-sceneview-profiler-cpu-radialには " +
+                "capture-sceneview-profiler-cpu-radial:<true|false>:<.data絶対パス> " +
+                "を指定してください。",
+                nameof(command));
+        }
+
+        string arguments = command.Substring(
+            CaptureProfilerCpuRadialCommandPrefix.Length);
+        int modeSeparatorIndex = arguments.IndexOf(':');
+        if (modeSeparatorIndex <= 0 || modeSeparatorIndex >= arguments.Length - 1)
+        {
+            throw new ArgumentException(
+                "capture-sceneview-profiler-cpu-radialにはtrue/falseと.data絶対パスが必要です。",
+                nameof(command));
+        }
+
+        string warpEnabledText = arguments.Substring(0, modeSeparatorIndex).Trim();
+        if (string.Equals(warpEnabledText, "true", StringComparison.Ordinal))
+        {
+            warpEnabled = true;
+        }
+        else if (string.Equals(warpEnabledText, "false", StringComparison.Ordinal))
+        {
+            warpEnabled = false;
+        }
+        else
+        {
+            throw new ArgumentException(
+                "capture-sceneview-profiler-cpu-radialのワープ状態には小文字のtrueまたはfalseを指定してください。",
+                nameof(command));
+        }
+
+        string outputPath = arguments.Substring(modeSeparatorIndex + 1).Trim();
+        return ValidateProfilerCaptureOutputPath(
+            outputPath,
+            CaptureProfilerCpuRadialCommandName);
+    }
+
+    private static string GetDiagnosticRadialProfilerCaptureOutputPath(
+        string command,
+        out bool warpEnabled)
+    {
+        return GetWarpedProfilerCaptureOutputPath(
+            command,
+            CaptureProfilerCpuDiagnosticRadialCommandName,
+            CaptureProfilerCpuDiagnosticRadialCommandPrefix,
+            out warpEnabled);
+    }
+
+    private static string GetDiagnosticMotionRadialProfilerCaptureOutputPath(
+        string command,
+        out bool warpEnabled)
+    {
+        return GetWarpedProfilerCaptureOutputPath(
+            command,
+            CaptureProfilerCpuDiagnosticMotionRadialCommandName,
+            CaptureProfilerCpuDiagnosticMotionRadialCommandPrefix,
+            out warpEnabled);
+    }
+
+    private static string GetWarpedProfilerCaptureOutputPath(
+        string command,
+        string commandName,
+        string commandPrefix,
+        out bool warpEnabled)
+    {
+        if (!command.StartsWith(commandPrefix, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                commandName + "には" + commandName +
+                ":<true|false>:<.data絶対パス>を指定してください。",
+                nameof(command));
+        }
+
+        string arguments = command.Substring(commandPrefix.Length);
+        int modeSeparatorIndex = arguments.IndexOf(':');
+        if (modeSeparatorIndex <= 0 || modeSeparatorIndex >= arguments.Length - 1)
+        {
+            throw new ArgumentException(
+                commandName + "にはtrue/falseと.data絶対パスが必要です。",
+                nameof(command));
+        }
+
+        string warpEnabledText = arguments.Substring(0, modeSeparatorIndex).Trim();
+        if (string.Equals(warpEnabledText, "true", StringComparison.Ordinal))
+        {
+            warpEnabled = true;
+        }
+        else if (string.Equals(warpEnabledText, "false", StringComparison.Ordinal))
+        {
+            warpEnabled = false;
+        }
+        else
+        {
+            throw new ArgumentException(
+                commandName + "のワープ状態には小文字のtrueまたはfalseを指定してください。",
+                nameof(command));
+        }
+
+        string outputPath = arguments.Substring(modeSeparatorIndex + 1).Trim();
+        return ValidateProfilerCaptureOutputPath(outputPath, commandName);
+    }
+
+    private static string ValidateProfilerCaptureOutputPath(
+        string outputPath,
+        string commandName)
+    {
         if (string.IsNullOrWhiteSpace(outputPath))
         {
             throw new ArgumentException(
-                "Profiler capture出力先の.data絶対パスを指定してください。",
-                nameof(command));
+                commandName + "出力先の.data絶対パスを指定してください。",
+                nameof(outputPath));
+        }
+
+        if (!Path.IsPathFullyQualified(outputPath))
+        {
+            throw new ArgumentException(
+                commandName + "出力先には.dataの絶対パスを指定してください。",
+                nameof(outputPath));
         }
 
         string fullPath = Path.GetFullPath(outputPath);
-        if (!Path.IsPathFullyQualified(fullPath) ||
-            !string.Equals(Path.GetExtension(fullPath), ".data", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(
+                Path.GetExtension(fullPath),
+                ".data",
+                StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException(
-                "Profiler capture出力先には.dataの絶対パスを指定してください。",
-                nameof(command));
+                commandName + "出力先には.dataの絶対パスを指定してください。",
+                nameof(outputPath));
         }
 
         return fullPath;
@@ -855,10 +1176,18 @@ public static class OmniOpenEditorAutomation
     /// </summary>
     private static string ReportEditorState()
     {
+        Scene activeScene =
+            UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
         return $"isPlaying={EditorApplication.isPlaying}, " +
             $"isCompiling={EditorApplication.isCompiling}, " +
             $"isUpdating={EditorApplication.isUpdating}, " +
-            $"scene={UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene().path}";
+            $"scene={activeScene.path}, " +
+            $"sceneDirty={activeScene.isDirty}, " +
+            $"selectionCount={Selection.objects.Length}, " +
+            $"profilerEnabled={UnityEditorInternal.ProfilerDriver.enabled}, " +
+            $"profileEditor={UnityEditorInternal.ProfilerDriver.profileEditor}, " +
+            $"profileGPU={UnityEditorInternal.ProfilerDriver.profileGPU}, " +
+            $"warpEnabled={Omni.RadialGlobalRenderSystem.WarpEnabled}";
     }
 
     private static string BuildGalaxyScene()
@@ -966,10 +1295,16 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// EditModeテストを実行します。
+    /// Profiler capture中断は引数やprefixを認めず、固定commandだけを受理します。
     /// </summary>
-    /// <param name="requestId">応答を書き戻すためのリクエストID。</param>
-    /// <param name="assemblyNames">実行対象のテストアセンブリ名。</param>
+    private static bool IsAbortProfilerCaptureCommand(string command)
+    {
+        return string.Equals(
+            command,
+            AbortProfilerCaptureCommandName,
+            StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// 指定文字列がテスト要求の明示中断コマンドかを判定します。
     /// </summary>
