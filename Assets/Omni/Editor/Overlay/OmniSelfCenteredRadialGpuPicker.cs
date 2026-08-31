@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Omni;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
@@ -67,8 +68,11 @@ namespace Omni.Editor.Overlay
 
         private const int ClickPickSize = 7;
         private const string PickingPassName = "ScenePickingPass";
+        private const string BrgPickingShaderName = "Hidden/Omni/RadialGpuPicker";
 
         private static readonly int SelectionId = Shader.PropertyToID("_SelectionID");
+        private static readonly int PickerZTestId = Shader.PropertyToID("_OmniPickerZTest");
+        private static readonly int PickerCullId = Shader.PropertyToID("_OmniPickerCull");
         private static readonly int RadialScaleId = Shader.PropertyToID("_RadialGlobal_RadialScale");
         private static readonly int RadialModeId = Shader.PropertyToID("_RadialGlobal_Mode");
         private static readonly int LinearRadiusId = Shader.PropertyToID("_RadialGlobal_LinearRadius");
@@ -103,6 +107,7 @@ namespace Omni.Editor.Overlay
             Shader.PropertyToID("_RadialGlobal_LabelVisible");
 
         private static readonly List<GameObject> s_ObjectsById = new();
+        private static readonly List<Renderer> s_AuthoringCandidates = new();
         private static readonly HashSet<int> s_HitIds = new();
 
         // Scene Viewごとに小さなIDバッファを保持し、ビューを切り替えても再生成しません。
@@ -121,6 +126,7 @@ namespace Omni.Editor.Overlay
         private static CommandBuffer s_Command;
         private static RenderTexture s_Target;
         private static Texture2D s_Readback;
+        private static readonly Material[] s_BrgPickingMaterials = new Material[3];
 
         static OmniSelfCenteredRadialGpuPicker()
         {
@@ -248,6 +254,99 @@ namespace Omni.Editor.Overlay
             return DecodeSelectionId(color);
         }
 
+        /// <summary>直近のID readbackを、IDごとの高彩度色へ変換して診断PNGに保存します。</summary>
+        internal static bool SaveLastReadbackVisualization(string path)
+        {
+            if (s_Readback == null || string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            Color32[] source = s_Readback.GetPixels32();
+            var visualization = new Texture2D(
+                s_Readback.width, s_Readback.height,
+                TextureFormat.RGBA32, false, true)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            try
+            {
+                for (int index = 0; index < source.Length; index++)
+                {
+                    int id = DecodeSelectionId(source[index]);
+                    source[index] = id <= 0
+                        ? new Color32(0, 0, 0, 255)
+                        : new Color32(
+                            (byte)(64 + ((id * 97) % 192)),
+                            (byte)(64 + ((id * 57) % 192)),
+                            (byte)(64 + ((id * 23) % 192)),
+                            255);
+                }
+
+                visualization.SetPixels32(source);
+                visualization.Apply(false, false);
+                string directory = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+                File.WriteAllBytes(path, visualization.EncodeToPNG());
+                return true;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(visualization);
+            }
+        }
+
+        /// <summary>
+        /// 直近の矩形Picking readbackから指定target配下Rendererの二値maskを複製します。
+        /// 総合検証の1回限りのGPU画像照合用で、通常のScene View描画では呼びません。
+        /// </summary>
+        internal static bool TryCopyLastTargetMask(
+            GameObject target,
+            out byte[] mask,
+            out int width,
+            out int height)
+        {
+            mask = null;
+            width = 0;
+            height = 0;
+            if (target == null || s_Readback == null || s_ObjectsById.Count <= 1)
+            {
+                return false;
+            }
+
+            var targetIds = new HashSet<int>();
+            for (int id = 1; id < s_ObjectsById.Count; id++)
+            {
+                GameObject candidate = s_ObjectsById[id];
+                if (candidate != null &&
+                    (ReferenceEquals(candidate, target) ||
+                     candidate.transform.IsChildOf(target.transform)))
+                {
+                    targetIds.Add(id);
+                }
+            }
+            if (targetIds.Count == 0)
+            {
+                return false;
+            }
+
+            Color32[] pixels = s_Readback.GetPixels32();
+            mask = new byte[pixels.Length];
+            int targetPixelCount = 0;
+            for (int index = 0; index < pixels.Length; index++)
+            {
+                if (targetIds.Contains(DecodeSelectionId(pixels[index])))
+                {
+                    mask[index] = 1;
+                    targetPixelCount++;
+                }
+            }
+
+            width = s_Readback.width;
+            height = s_Readback.height;
+            return targetPixelCount > 0;
+        }
+
         private static bool TryPrepare(
             SceneView sceneView,
             out RadialViewSnapshot snapshot,
@@ -333,7 +432,8 @@ namespace Omni.Editor.Overlay
 
             s_ObjectsById.Clear();
             s_ObjectsById.Add(null);
-            IReadOnlyList<Renderer> targets = RadialGlobalRenderSystem.Targets;
+            CollectAuthoringPickCandidates(s_AuthoringCandidates);
+            IReadOnlyList<Renderer> targets = s_AuthoringCandidates;
             for (int i = 0; i < targets.Count; i++)
             {
                 Renderer renderer = targets[i];
@@ -361,7 +461,18 @@ namespace Omni.Editor.Overlay
             {
                 s_Command.Clear();
                 s_Command.SetRenderTarget(s_Target);
-                s_Command.ClearRenderTarget(true, true, Color.clear);
+                ResolveDepthConventionForTesting(
+                    SystemInfo.usesReversedZBuffer,
+                    out CompareFunction depthTest,
+                    out float clearDepth);
+                for (int materialIndex = 0;
+                     materialIndex < s_BrgPickingMaterials.Length;
+                     materialIndex++)
+                {
+                    s_BrgPickingMaterials[materialIndex]
+                        .SetInt(PickerZTestId, (int)depthTest);
+                }
+                s_Command.ClearRenderTarget(true, true, Color.clear, clearDepth);
                 Matrix4x4 projection = BuildPickProjection(
                     camera.pixelWidth, camera.pixelHeight, sampleCenter, width, height);
                 s_Command.SetViewProjectionMatrices(
@@ -408,11 +519,12 @@ namespace Omni.Editor.Overlay
                             continue;
                         }
 
-                        int pass = material.FindPass(PickingPassName);
-                        if (pass >= 0)
+                        if (TryResolvePickingPass(
+                                renderer, material,
+                                out Material pickingMaterial, out int pass))
                         {
                             s_Command.DrawMesh(
-                                mesh, Matrix4x4.identity, material, subMesh, pass, s_Block);
+                                mesh, Matrix4x4.identity, pickingMaterial, subMesh, pass, s_Block);
                             drawCount++;
                         }
                     }
@@ -483,7 +595,7 @@ namespace Omni.Editor.Overlay
             radialTransform = default;
             if (renderer == null || !renderer.enabled ||
                 !renderer.gameObject.activeInHierarchy ||
-                RadialGlobalRenderSystem.IsWarpExcluded(renderer) ||
+                !IsAuthoringPickCandidate(renderer) ||
                 (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0)
             {
                 return false;
@@ -504,13 +616,106 @@ namespace Omni.Editor.Overlay
             for (int subMesh = 0; subMesh < subMeshCount; subMesh++)
             {
                 Material material = materials[subMesh];
-                if (material != null && material.FindPass(PickingPassName) >= 0)
+                if (TryResolvePickingPass(renderer, material, out Material _, out int _))
                 {
                     return true;
                 }
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// 候補判定とDraw提出が同じPicking Material/Pass契約を使うための唯一の入口です。
+        /// BRG所有Rendererは元ShaderのEditor Picking Passを描かず、専用Radial Pickerを使います。
+        /// </summary>
+        private static bool TryResolvePickingPass(
+            Renderer renderer,
+            Material source,
+            out Material pickingMaterial,
+            out int pass)
+        {
+            pickingMaterial = null;
+            pass = -1;
+            if (renderer == null || source == null)
+            {
+                return false;
+            }
+
+            bool brgOwned =
+                RadialRendererSuppressionRegistry.IsPersistentlySuppressed(renderer);
+            bool opaqueWithoutCutout =
+                source.renderQueue < (int)RenderQueue.Transparent &&
+                (!source.HasProperty("_AlphaClip") || source.GetFloat("_AlphaClip") < 0.5f);
+            if (brgOwned || opaqueWithoutCutout)
+            {
+                // 候補列はRenderTexture等のEnsureResourcesより先に構築されます。
+                // ここでMaterialだけ初期化しないと、初回は候補0→EnsureResources未到達となり、
+                // BRG所有Rendererが永久にPick不能になる循環が発生します。
+                if (!EnsureBrgPickingMaterial())
+                {
+                    return false;
+                }
+                pickingMaterial = GetBrgPickingMaterial(source);
+                pass = pickingMaterial != null ? 0 : -1;
+                return pass >= 0;
+            }
+
+            pickingMaterial = source;
+            pass = source.FindPass(PickingPassName);
+            return pass >= 0;
+        }
+
+        /// <summary>候補判定と実DrawのPass解決が一致することを単体テストします。</summary>
+        internal static bool TryResolvePickingPassForTesting(
+            Renderer renderer,
+            Material source,
+            out Material pickingMaterial,
+            out int pass)
+        {
+            return TryResolvePickingPass(renderer, source, out pickingMaterial, out pass);
+        }
+
+        /// <summary>
+        /// Legacy描画対象とBRGが所有するAuthoring Rendererを、クリック時だけ同じ候補列へ結合します。
+        /// BRG所有RendererはLegacyの毎Camera処理から外すためWarpExcludedですが、画面に出ている
+        /// BRG instanceの選択正本としては必要です。比較表示用の単なる除外Rendererは戻しません。
+        /// </summary>
+        private static void CollectAuthoringPickCandidates(List<Renderer> destination)
+        {
+            destination.Clear();
+            IReadOnlyList<Renderer> legacyTargets = RadialGlobalRenderSystem.Targets;
+            for (int i = 0; i < legacyTargets.Count; i++)
+            {
+                Renderer renderer = legacyTargets[i];
+                if (renderer != null)
+                {
+                    destination.Add(renderer);
+                }
+            }
+
+            // SetWarpExcludedは即座にLegacy対象列から外すため、両集合は排他的です。
+            // Registry列挙はユーザー入力時だけで、通常RepaintやBRG culling hot pathには入りません。
+            RadialRendererSuppressionRegistry.AppendPersistentlySuppressed(destination);
+        }
+
+        private static bool IsAuthoringPickCandidate(Renderer renderer)
+        {
+            return renderer != null &&
+                (!RadialGlobalRenderSystem.IsWarpExcluded(renderer) ||
+                 RadialRendererSuppressionRegistry.IsPersistentlySuppressed(renderer));
+        }
+
+        /// <summary>BRG所有権と明示Warp除外を区別する単体テスト入口です。</summary>
+        internal static bool IsAuthoringPickCandidateForTesting(Renderer renderer)
+        {
+            return IsAuthoringPickCandidate(renderer);
+        }
+
+        /// <summary>実クリックと同じAuthoring候補結合を単体テストへ公開します。</summary>
+        internal static void CollectAuthoringPickCandidatesForTesting(List<Renderer> destination)
+        {
+            CollectAuthoringPickCandidates(destination);
         }
 
         private static Mesh ResolveMesh(Renderer renderer)
@@ -595,6 +800,15 @@ namespace Omni.Editor.Overlay
             return bestId;
         }
 
+        internal static void ResolveDepthConventionForTesting(
+            bool usesReversedZ, out CompareFunction depthTest, out float clearDepth)
+        {
+            depthTest = usesReversedZ
+                ? CompareFunction.GreaterEqual
+                : CompareFunction.LessEqual;
+            clearDepth = usesReversedZ ? 0.0f : 1.0f;
+        }
+
         private static Color EncodeSelectionId(int id)
         {
             uint value = (uint)Mathf.Max(0, id);
@@ -650,6 +864,11 @@ namespace Omni.Editor.Overlay
 
         private static bool EnsureResources(EntityId viewId, int width, int height)
         {
+            if (!EnsureBrgPickingMaterial())
+            {
+                return false;
+            }
+
             if (s_Resources.TryGetValue(viewId, out PickerResources existing) &&
                 existing.Target != null && existing.Readback != null &&
                 existing.Command != null && existing.Block != null &&
@@ -705,6 +924,63 @@ namespace Omni.Editor.Overlay
             return true;
         }
 
+        private static bool EnsureBrgPickingMaterial()
+        {
+            if (s_BrgPickingMaterials[0] != null &&
+                s_BrgPickingMaterials[1] != null &&
+                s_BrgPickingMaterials[2] != null)
+            {
+                return true;
+            }
+
+            Shader shader = Shader.Find(BrgPickingShaderName);
+            if (shader == null || !shader.isSupported)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < s_BrgPickingMaterials.Length; index++)
+            {
+                if (s_BrgPickingMaterials[index] != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(s_BrgPickingMaterials[index]);
+                }
+
+                s_BrgPickingMaterials[index] = new Material(shader)
+                {
+                    name = $"Omni BRG Radial GPU Picker ({(CullMode)index})",
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                s_BrgPickingMaterials[index].SetInt(PickerCullId, index);
+            }
+
+            return true;
+        }
+
+        private static Material GetBrgPickingMaterial(Material source)
+        {
+            CullMode mode = ResolveCullModeForTesting(source);
+            return s_BrgPickingMaterials[Mathf.Clamp((int)mode, 0, 2)];
+        }
+
+        internal static CullMode ResolveCullModeForTesting(Material source)
+        {
+            if (source == null) return CullMode.Back;
+            if (source.HasProperty("_Cull"))
+            {
+                return (CullMode)Mathf.Clamp(
+                    Mathf.RoundToInt(source.GetFloat("_Cull")), 0, 2);
+            }
+
+            if (source.HasProperty("_CullMode"))
+            {
+                return (CullMode)Mathf.Clamp(
+                    Mathf.RoundToInt(source.GetFloat("_CullMode")), 0, 2);
+            }
+
+            return CullMode.Back;
+        }
+
         private static void BindActiveResources(
             EntityId viewId, PickerResources resources)
         {
@@ -726,7 +1002,14 @@ namespace Omni.Editor.Overlay
             s_Command = null;
             s_Target = null;
             s_Readback = null;
+            for (int index = 0; index < s_BrgPickingMaterials.Length; index++)
+            {
+                if (s_BrgPickingMaterials[index] == null) continue;
+                UnityEngine.Object.DestroyImmediate(s_BrgPickingMaterials[index]);
+                s_BrgPickingMaterials[index] = null;
+            }
             s_ObjectsById.Clear();
+            s_AuthoringCandidates.Clear();
             s_HitIds.Clear();
         }
 

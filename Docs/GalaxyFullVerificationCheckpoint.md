@@ -1,0 +1,75 @@
+# Galaxy総合検証チェックポイント
+
+更新日: 2026-08-31
+
+判定: **進行中。Galaxy修正完了ではない。**
+
+## Goal
+
+Galaxyを最終受入シーンとして、Omniの宇宙空間基準RMBナビゲーションを含む普遍不変条件と
+回帰条件を共通の論理座標・入力・描画経路で根本修正し、段階シーンから実Galaxy、Play Mode、
+DX12 Player、性能まで同一runの証拠ですべて合格させる。途中成果は完了済み／未完了を明記し、
+無関係な作業を混ぜず監査可能なコミット列へ整理する。
+
+## 完了済み
+
+ここでの「完了」は記載した範囲だけを指し、Galaxy総合合格を意味しない。
+
+| 範囲 | 現在確認できる証拠 |
+| --- | --- |
+| Omni ManagerのRepaint／状態走査分離 | `RadialSwitchStateCacheTests` 6件、`OmniManagerHotPathTests` 2件、`RadialSceneMaterialEligibilityTests` 4件が最新Manager EditModeで合格 |
+| BRG Scene Mesh基盤と所有権契約 | コミット直前の`run-scene-brg-editmode-tests`が42/42。加えてManager EditMode内の`BrgRendererOwnershipIsolationTests` 3件、`RadialRendererSuppressionRegistryTests` 4件が合格 |
+| Shader Build上限の基盤 | Strip／Pass上限／累計上限／Graphics API復元のEditorテストが合格し、Garden実Buildは11,520 variantsを8,192上限超過として早期停止 |
+| VFX／ShaderGraph変換のコード契約 | `RadialRenderingSwitchVfxStateTests` 3件、`RadialVfxShaderMultiPassTests` 1件、`RadialVfxShaderPatcherTests` 4件、`ShaderGraphDedicatedHarnessTests` 8件、`ShaderPatcherCorpusTests` 18件が最新Manager EditModeで合格 |
+| 段階Sceneと二分探索基盤 | S00〜S10およびS08局所分割のbuilder、契約テスト、`Invoke-OmniGalaxyBisection.ps1`を追加。`OmniInteractionTestSceneContractTests` 9件、`GalaxyIntermediateSceneContractTests` 4件が合格 |
+| 外部Windows入力の同期基盤 | nonce付き要求／応答、watchdog、Scene canvas hit判定を追加。`OmniExternalInputBridgeTests` 17件が合格 |
+| S05と実Galaxyのクリック／空クリック／F遠近 | `TestResults/GalaxyFull/20260831T051649326Z-00a03161/bisection-results.json`でS05と実Galaxyが外部click、F、missを通過。実Galaxyは対象画素222,032、遠236px／近554px |
+| 最新Editor回帰 | `Temp/OmniOpenEditorAutomation/TestResults.Manager.EditMode.xml`で836/836、skip 0。`Logs/Editor.log`の最新`Tundra build success`はline 109954で、最新`error CS`のline 109883より後 |
+
+## 部分完了
+
+| 範囲 | 完了している部分 | 残っている部分 |
+| --- | --- | --- |
+| 選択・輪郭・F | 実Galaxyのclick、修飾なしmiss、F遠／近、対象画素を確認 | 輪郭GPU画素、Overlay非表示、3回目Fの遠復帰、各状態10 Repaintを同一run-idで未確認 |
+| ホイール接近 | 外部入力とGPU IDマスクを使う検証入口を実装 | 最新実GalaxyはIDマスクと可視色の相関不足で失敗。見かけ変化・逆入力復元は未合格 |
+| 安全域面・線 | 共通8隅／Blend／Shader契約を含む`OmniEditorSpatialBoundaryTests` 54件が合格 | 内外・手前奥・Legacy／BRGの実GPU合成と面線1px一致を同一runで未確認 |
+| BRG Galaxy表示 | 実GalaxyでBRG Active、resident 24、Moon対象画素を確認 | Unity／Legacy／BRG、カリングON/OFF、主要天体、全Show／Shotの画像同等性は未確認 |
+| Garden DX12 Build | variant爆発を早期診断できる | 失敗までにD3D11 shader compileが発生。DX12限定かつ30分以内の成功Buildは未達 |
+| 性能計測 | Profiler captureとbenchmark出力基盤を追加 | 現行Unity・PC High・DX12・BRG・カリングONの300 warm-up＋1,000 frame合格値は未取得 |
+| VFX／ShaderGraph変換 | patcher、manifest、外部化shader、Build検証の契約テストを確認 | Oasis実SceneおよびPlayerの表示・性能受入はGalaxy総合検証とは別で未確認 |
+
+## 未完了・未着手
+
+- U-08のcamera-local Quaternion RMB driver。
+- 外部入力protocolのRMB down／move／up対応と`GalaxyRmbLookGpu`。
+- Overlay角度欄の`World Euler`明示。
+- `verify-galaxy-full`統合入口と、同一run-idによるU-01〜U-08／G-01〜G-27証拠集約。
+- 移動・回転・拡縮ギズモの実drag、軸端点、縦横比のGPU検証。
+- 安全域の内外・手前奥、Legacy／BRGを含む実GPU合成マトリクス。
+- Standard／Short／Longの全Show・全Shot境界をScene View／Game View／Play Modeで検証。
+- Scene再読込、Play開始終了、Domain Reload、Legacy／BRG切替、カリング切替のlifecycle検証。
+- GalaxyのみのWindows x64 Development IL2CPP DX12 Player Buildと実Player入力検証。
+- p95 16.7ms以下、Managed GC 0 B/frame、修正前比5%以上悪化なしの性能受入。
+
+## 現在の既知失敗
+
+1. 最新の`verify-sceneview:GalaxyWheelGpu`は、`galaxy_wheel_preclick.png`でMoon IDマスクと
+   可視色画素の相関が`0.002165788`、必要値`0.0470588`のため失敗した。内部座標だけを理由に
+   合格へ変更しない。
+2. Garden Development Buildはvariant上限で意図どおり停止したが、それ以前にD3D11 shaderを
+   コンパイルしている。DX12限定の受入条件を満たさない。
+3. ルート直下の古いGalaxy／Manager XMLには失敗結果があり、今回の最新合格証拠へ再利用しない。
+4. 既存Player性能結果はUnity 6000.5.9f1、warm-up 120、sample 600で、現行受入条件の証拠にしない。
+
+## 次の実行順
+
+1. U-08を失敗先行テスト、S00、S02、S05、実Galaxyの順に実装・検証する。
+2. GalaxyホイールのIDマスク／カラー相関失敗を同じ段階順で局所化し、共通層で修正する。
+3. 輪郭、F 3状態、Overlay非表示、ギズモ、安全域GPUマトリクスを同一runへ統合する。
+4. 全Show／Shot、Play/lifecycle、DX12 Player Build、300/1,000 frame性能の順に受入を完了する。
+
+## このコミットの境界
+
+Omni共通コード、BRG／Build基盤、VFX／ShaderGraph変換基盤、Galaxy診断、段階Scene、
+関連テスト、Tools、仕様文書をチェックポイントとして含める。Oasis／Saturn Sceneそのもの、
+TMP fallback、Graphics State削除、IDE設定、古いTestResults、別タスクの文書は含めない。

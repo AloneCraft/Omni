@@ -164,16 +164,16 @@ namespace Omni.Editor.Manager.Tests
             }
         }
         /// <summary>
-        /// Registry package の ShaderGraph はプロジェクト直下の Packages には物理ファイルを
-        /// 持たないため、PackageInfo.resolvedPath 経由で PackageCache の実体をコピーします。
-        /// Generator と Converter のどちらの入口でも現行の Logical camera-relative schema が
-        /// 注入されることを確認します。
+        /// Registry package のMesh系ShaderGraphはプロジェクト直下のPackagesに物理ファイルを
+        /// 持たないため、PackageInfo.resolvedPath経由でPackageCacheの実体をコピーします。
+        /// GeneratorとConverterのどちらの入口でも現行のLogical camera-relative schemaが
+        /// 注入されることを確認します。Decalは別契約で頂点注入対象外です。
         /// </summary>
         [Test]
-        public void PackageShaderGraphCopies_ResolvePackageCacheAndInjectCurrentSchema()
+        public void PackageMeshShaderGraphCopies_ResolvePackageCacheAndInjectCurrentSchema()
         {
             const string sourcePath =
-                "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
+                "Packages/com.unity.render-pipelines.universal/Shaders/Nature/SpeedTree8_PBRLit.shadergraph";
             // Packages/ が物理リンクかPackageCache解決かは環境で異なります。
             // ハッシュ名を推測せず、常にResolverが返す実体だけを検証します。
             string resolvedPath = Converter.UnityAssetPathResolver.GetFullPath(sourcePath);
@@ -191,6 +191,34 @@ namespace Omni.Editor.Manager.Tests
             Assert.AreEqual(generatedPath, generatedByConverter,
                 "Converter がPackage ShaderGraphをPackageCacheからコピーできません");
             AssertCurrentShaderGraphSchema(generatedPath, "Converter");
+        }
+
+        /// <summary>
+        /// Decal GraphはProjectorの投影ボリュームを描くため、Mesh用のRadial頂点関数を
+        /// 注入してはいけません。PackageCacheからのコピー自体は成功し、原文を維持します。
+        /// </summary>
+        [Test]
+        public void PackageDecalShaderGraphCopies_ResolvePackageCacheWithoutVertexInjection()
+        {
+            const string sourcePath =
+                "Packages/com.unity.render-pipelines.universal/Shaders/Decal.shadergraph";
+            string resolvedPath = Converter.UnityAssetPathResolver.GetFullPath(sourcePath);
+            Assert.IsTrue(File.Exists(resolvedPath));
+            string source = File.ReadAllText(resolvedPath);
+            string generatedPath = Converter.RadialMaterialConverter.GetOmniOutputPath(sourcePath);
+
+            Assert.AreEqual(generatedPath, OmniShaderGenerator.Generate(sourcePath));
+            Assert.AreEqual(source, File.ReadAllText(Path.GetFullPath(generatedPath)),
+                "GeneratorがDecal GraphへMesh用Radial頂点注入を行いました");
+
+            Assert.AreEqual(
+                generatedPath,
+                Converter.RadialMaterialConverter.ConvertShaderGraph(sourcePath));
+            Assert.AreEqual(source, File.ReadAllText(Path.GetFullPath(generatedPath)),
+                "ConverterがDecal GraphへMesh用Radial頂点注入を行いました");
+            StringAssert.DoesNotContain(
+                "RadialKeepObjectPosition",
+                File.ReadAllText(Path.GetFullPath(generatedPath)));
         }
         [Test]
         public void EveryShader_ProducesExpectedInjectionCount()

@@ -94,7 +94,7 @@ VertexNormalInputs OmniGetVertexNormalInputs(float3 normalOS)
     tbn.bitangentWS = real3(0.0, 1.0, 0.0);
     tbn.normalWS = real3(
         _OmniRadialHasSample > 0.5f &&
-        _RadialGlobal_UseRigidAnchor <= 0.5f
+        ScaleSpaceRadialUseRigidAnchorValue() <= 0.5f
             ? RadialApplyJacobianInverseTranspose(logicalNormal, sample)
             : logicalNormal);
     return tbn;
@@ -113,7 +113,7 @@ VertexNormalInputs OmniGetVertexNormalInputs(float3 normalOS, float4 tangentOS)
     float3 logicalTangent = ScaleSpaceRadialObjectToLogicalDirection(tangentOS.xyz);
     bool applyJacobian =
         _OmniRadialHasSample > 0.5f &&
-        _RadialGlobal_UseRigidAnchor <= 0.5f;
+        ScaleSpaceRadialUseRigidAnchorValue() <= 0.5f;
     float3 normalMapped = applyJacobian
         ? RadialApplyJacobianInverseTranspose(logicalNormal, sample)
         : logicalNormal;

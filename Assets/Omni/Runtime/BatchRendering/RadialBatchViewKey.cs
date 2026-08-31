@@ -7,8 +7,8 @@ namespace Omni.BatchRendering
     /// <summary>
     /// BRG callbackのviewを識別する不変キーです。
     /// <para>
-    /// Unity 6000では <see cref="BatchPackedCullingViewID.GetInstanceID"/> が廃止されているため、
-    /// Cameraのinstance IDではなく <see cref="EntityId"/> の64bit表現を保持します。
+    /// Unity 6000のCamera cullingで実測したBRG viewIDは対象Camera componentの
+    /// <see cref="EntityId"/>と一致するため、その64bit表現を保持します。
     /// SaturnシーンのGame View、Scene View、比較用CameraはこのキーごとにGPU bufferとBatchIDを分離します。
     /// </para>
     /// </summary>

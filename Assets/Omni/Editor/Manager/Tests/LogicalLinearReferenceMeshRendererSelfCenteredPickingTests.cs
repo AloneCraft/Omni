@@ -315,6 +315,283 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(Selection.objects, Is.Empty);
         }
 
+        [Test]
+        public void ResolveSelfCenteredRadialClick_MissAndUnavailableRemainDistinct()
+        {
+            LogicalLinearReferenceMeshRenderer.SelfCenteredClickResolution miss =
+                LogicalLinearReferenceMeshRenderer.ResolveSelfCenteredRadialClick(
+                    OmniSelfCenteredRadialGpuPicker.PickStatus.Miss, null, null, false);
+            LogicalLinearReferenceMeshRenderer.SelfCenteredClickResolution unavailable =
+                LogicalLinearReferenceMeshRenderer.ResolveSelfCenteredRadialClick(
+                    OmniSelfCenteredRadialGpuPicker.PickStatus.NotReady, null, null, false);
+
+            Assert.That(
+                miss.Outcome,
+                Is.EqualTo(LogicalLinearReferenceMeshRenderer.SelfCenteredClickOutcome.Miss));
+            Assert.That(
+                unavailable.Outcome,
+                Is.EqualTo(LogicalLinearReferenceMeshRenderer.SelfCenteredClickOutcome.Unavailable));
+        }
+
+        [Test]
+        public void IsJointPickingEmpty_RequiresGpuAndUnityPickingToBothMiss()
+        {
+            GameObject unityHit = CreateSelectionObject("Unity Picking Hit");
+
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.IsJointPickingEmptyForTesting(
+                    OmniSelfCenteredRadialGpuPicker.PickStatus.Miss, null),
+                Is.True);
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.IsJointPickingEmptyForTesting(
+                    OmniSelfCenteredRadialGpuPicker.PickStatus.Miss, unityHit),
+                Is.False,
+                "GPUだけがMissでも、Unity PickingがHitした座標を空クリック証拠にしてはいけません。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.IsJointPickingEmptyForTesting(
+                    OmniSelfCenteredRadialGpuPicker.PickStatus.NotReady, null),
+                Is.False,
+                "Picker利用不能を実Missへ縮退させてはいけません。");
+        }
+
+        [Test]
+        public void UnclaimedMouseDownFallback_CapturesUsedLeftClickOnlyWhenNoHandleOwnsInput()
+        {
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.ShouldCaptureUnclaimedMouseDownForTesting(
+                    EventType.Used, EventType.MouseDown, button: 0, alt: false,
+                    hotControl: 0, layoutMatches: true, alreadyOwned: false),
+                Is.True);
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.ShouldCaptureUnclaimedMouseDownForTesting(
+                    EventType.Used, EventType.MouseDown, button: 0, alt: false,
+                    hotControl: 42, layoutMatches: true, alreadyOwned: false),
+                Is.False,
+                "A logical or Unity gizmo that acquired hotControl must keep ownership.");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.ShouldCaptureUnclaimedMouseDownForTesting(
+                    EventType.Used, EventType.MouseDown, button: 0, alt: false,
+                    hotControl: 0, layoutMatches: false, alreadyOwned: false),
+                Is.False,
+                "A Control ID from another Scene View or Layout must never be reused.");
+        }
+
+        [Test]
+        public void LayoutPromotion_OverridesStableRendererControlButPreservesLogicalGizmo()
+        {
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .ShouldPromoteSelfCenteredPickingControlForTesting(
+                        EventType.Layout,
+                        layoutMatches: true,
+                        alreadyOwned: false,
+                        hasSelection: false,
+                        selectionHasLogicalOwner: false,
+                        selfControlId: 42,
+                        nearestBeforeLogicalGizmos: 77,
+                        nearestAfterLogicalGizmos: 77),
+                Is.True,
+                "Unity Renderer controlだけが近傍を占有してもRadial MouseDownを失ってはいけません。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .ShouldPromoteSelfCenteredPickingControlForTesting(
+                        EventType.Layout,
+                        layoutMatches: true,
+                        alreadyOwned: false,
+                        hasSelection: true,
+                        selectionHasLogicalOwner: true,
+                        selfControlId: 42,
+                        nearestBeforeLogicalGizmos: 77,
+                        nearestAfterLogicalGizmos: 88),
+                Is.False,
+                "Layout中に新たに最近傍となったLogicalギズモを選択Controlが横取りしてはいけません。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .ShouldPromoteSelfCenteredPickingControlForTesting(
+                        EventType.Layout,
+                        layoutMatches: true,
+                        alreadyOwned: false,
+                        hasSelection: true,
+                        selectionHasLogicalOwner: false,
+                        selfControlId: 42,
+                        nearestBeforeLogicalGizmos: 77,
+                        nearestAfterLogicalGizmos: 77),
+                Is.False,
+                "通常Unity対象の選択・ギズモは既存Controlへ委ねます。");
+        }
+
+        [Test]
+        public void LayoutPromotionDistance_StrictlyBeatsRendererZeroDistance()
+        {
+            float distance =
+                LogicalLinearReferenceMeshRenderer
+                    .SelfCenteredPickingPromotionDistanceForTesting;
+            Assert.That(float.IsFinite(distance), Is.True);
+            Assert.That(
+                distance,
+                Is.LessThan(0.0f),
+                "Unity Renderer pickingの0距離と同率では登録順によりMouseDownが失われます。");
+        }
+
+        [Test]
+        public void PanelPointerCapture_OwnsOnlySceneCanvasWhenSelfControlIsNearest()
+        {
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .ShouldCapturePanelPointerForTesting(
+                        button: 0, alt: false, targetIsImguiContainer: true,
+                        radialModeActive: true, layoutMatches: true,
+                        pointerAlreadyOwned: false, hotControl: 0,
+                        selfControlId: 42, nearestControl: 42),
+                Is.True,
+                "Unity native pickingより前のScene canvas clickをOmniが所有する必要があります。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .ShouldCapturePanelPointerForTesting(
+                        button: 0, alt: false, targetIsImguiContainer: false,
+                        radialModeActive: true, layoutMatches: true,
+                        pointerAlreadyOwned: false, hotControl: 0,
+                        selfControlId: 42, nearestControl: 42),
+                Is.False,
+                "OverlayやToolbarのUI入力をScene選択が横取りしてはいけません。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .ShouldCapturePanelPointerForTesting(
+                        button: 0, alt: false, targetIsImguiContainer: true,
+                        radialModeActive: true, layoutMatches: true,
+                        pointerAlreadyOwned: false, hotControl: 0,
+                        selfControlId: 42, nearestControl: 77),
+                Is.False,
+                "Logical gizmoが最近傍ならPointer経路は入力を横取りしてはいけません。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .ShouldCapturePanelPointerForTesting(
+                        button: 0, alt: true, targetIsImguiContainer: true,
+                        radialModeActive: true, layoutMatches: true,
+                        pointerAlreadyOwned: false, hotControl: 0,
+                        selfControlId: 42, nearestControl: 42),
+                Is.False,
+                "Alt navigationはUnity/Omni navigation経路へ残す必要があります。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .ShouldCapturePanelPointerForTesting(
+                        button: 0, alt: false, targetIsImguiContainer: true,
+                        radialModeActive: true, layoutMatches: true,
+                        pointerAlreadyOwned: false, hotControl: 77,
+                        selfControlId: 42, nearestControl: 42),
+                Is.False,
+                "既に取得済みのGUI controlをPointer経路が横取りしてはいけません。");
+        }
+
+        [Test]
+        public void ResolvePanelPointerNearest_UsesLastEligibleLayoutAfterUnityClearsCurrent()
+        {
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.ResolvePanelPointerNearestForTesting(
+                    cachedLayoutMatches: true,
+                    cachedCaptureEligible: true,
+                    cachedNearestControl: 42,
+                    currentNearestControl: 0),
+                Is.EqualTo(42));
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.ResolvePanelPointerNearestForTesting(
+                    cachedLayoutMatches: true,
+                    cachedCaptureEligible: false,
+                    cachedNearestControl: 42,
+                    currentNearestControl: 0),
+                Is.Zero,
+                "Logicalギズモ等が勝ったLayoutをパネル経路が上書きしてはいけません。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.ResolvePanelPointerNearestForTesting(
+                    cachedLayoutMatches: false,
+                    cachedCaptureEligible: true,
+                    cachedNearestControl: 42,
+                    currentNearestControl: 77),
+                Is.EqualTo(77),
+                "別Scene ViewのLayout所有者を再利用してはいけません。");
+        }
+
+        [Test]
+        public void CapturedClick_PersistsWhenUnityClearsHotControlBeforeMouseUp()
+        {
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .CanContinueSelfCenteredPickingForTesting(
+                        isOwner: true, hotControl: 0, ownedControlId: 42),
+                Is.True,
+                "MouseDownで確定したScene View所有権はhotControl=0でもMouseUpまで維持します。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .CanContinueSelfCenteredPickingForTesting(
+                        isOwner: true, hotControl: 77, ownedControlId: 42),
+                Is.False,
+                "別のGUI controlが取得した非0 hotControlは横取りしません。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .CanContinueSelfCenteredPickingForTesting(
+                        isOwner: false, hotControl: 0, ownedControlId: 42),
+                Is.False,
+                "別Scene Viewの保存IDは再利用しません。");
+        }
+
+        [Test]
+        public void CapturedClick_IntermediateSpuriousDragDoesNotOverrideSamePositionMouseUp()
+        {
+            Vector2 start = new(576.0f, 317.0f);
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .ResolveSelfCenteredMarqueeForTesting(
+                        dragThresholdWasExceeded: true,
+                        start,
+                        start),
+                Is.False,
+                "途中の誤MouseDragがあっても同一座標MouseUpはクリックです。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .ResolveSelfCenteredMarqueeForTesting(
+                        dragThresholdWasExceeded: true,
+                        start,
+                        start + new Vector2(12.0f, 0.0f)),
+                Is.True);
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer
+                    .ResolveSelfCenteredMarqueeForTesting(
+                        dragThresholdWasExceeded: false,
+                        start,
+                        start + new Vector2(12.0f, 0.0f)),
+                Is.False);
+        }
+
+        [Test]
+        public void ApplySelfCenteredClickResolution_UnavailablePreservesSelection()
+        {
+            GameObject selected = CreateSelectionObject("Unavailable Preserves Selection");
+            Selection.activeGameObject = selected;
+
+            LogicalLinearReferenceMeshRenderer.ApplySelfCenteredClickResolution(
+                new LogicalLinearReferenceMeshRenderer.SelfCenteredClickResolution(
+                    LogicalLinearReferenceMeshRenderer.SelfCenteredClickOutcome.Unavailable,
+                    null),
+                new Event { type = EventType.MouseUp });
+
+            Assert.That(Selection.activeGameObject, Is.SameAs(selected));
+        }
+
+        [Test]
+        public void ApplySelfCenteredClickResolution_ModifiedMissPreservesSelection()
+        {
+            GameObject selected = CreateSelectionObject("Modified Miss Preserves Selection");
+            Selection.activeGameObject = selected;
+
+            LogicalLinearReferenceMeshRenderer.ApplySelfCenteredClickResolution(
+                new LogicalLinearReferenceMeshRenderer.SelfCenteredClickResolution(
+                    LogicalLinearReferenceMeshRenderer.SelfCenteredClickOutcome.Miss,
+                    null),
+                new Event { type = EventType.MouseUp, shift = true });
+
+            Assert.That(Selection.activeGameObject, Is.SameAs(selected));
+        }
+
         [TestCase((int)OmniSelfCenteredRadialGpuPicker.PickStatus.Miss)]
         [TestCase((int)OmniSelfCenteredRadialGpuPicker.PickStatus.NotReady)]
         [TestCase((int)OmniSelfCenteredRadialGpuPicker.PickStatus.RenderError)]
@@ -359,6 +636,29 @@ namespace Omni.Editor.Manager.Tests
             m_CreatedObjects.Add(ordinary);
 
             Assert.That(InvokeIsSelfCenteredRadialCpuTarget(ordinary), Is.False);
+        }
+
+        [Test]
+        public void IsSelfCenteredRadialCpuTarget_BrgOwnedRenderer_ReturnsTrue()
+        {
+            GameObject owned = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            owned.name = "BRG-owned Unity Picking Target";
+            m_CreatedObjects.Add(owned);
+            Renderer renderer = owned.GetComponent<Renderer>();
+            RadialRendererSuppressionLease lease = default;
+            try
+            {
+                lease = RadialRendererSuppressionRegistry.AcquirePersistent(renderer);
+
+                Assert.That(
+                    InvokeIsSelfCenteredRadialCpuTarget(owned),
+                    Is.True,
+                    "BRG所有Rendererの未ワープ位置をUnity fallbackで選択してはいけません。");
+            }
+            finally
+            {
+                RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+            }
         }
 
         /// <summary>

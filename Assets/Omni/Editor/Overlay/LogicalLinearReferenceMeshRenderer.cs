@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Omni.Core;
+using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
@@ -11,6 +12,7 @@ using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.UIElements;
 
 namespace Omni.Editor.Overlay
 {
@@ -298,6 +300,11 @@ namespace Omni.Editor.Overlay
         private static Vector2 s_DragStartMouse;
         private static bool s_IsMarqueeDragging;
         private static readonly List<GameObject> s_MarqueeHits = new();
+        // Unity Pickingへ渡すRadial所有対象のignore列です。クリック時だけ常駐Registryから
+        // 再構築し、Repaintでは触りません。未ワープの巨大BRG Rendererが画面全体を覆っても、
+        // その背後の非Radial対象または実MissをUnityの正式APIで解決できます。
+        private static readonly List<Renderer> s_UnityPickIgnoredRenderers = new();
+        private static readonly List<GameObject> s_UnityPickIgnoredObjects = new();
         private static readonly MethodInfo s_SetSelectionWithActiveObject =
             typeof(Selection).GetMethod(
                 "SetSelectionWithActiveObject",
@@ -319,11 +326,498 @@ namespace Omni.Editor.Overlay
 
         private static int s_SelfCenteredPickingControlId;
         private static EntityId s_SelfCenteredPickingSceneViewId;
+        // HandleUtility.nearestControl は直前の Layout で登録された ID を返します。
+        // MouseDown で GetControlID を再生成した値をそのまま使うと、他のScene GUI callbackの
+        // 分岐数がイベント間で変わっただけでIDがずれ、見えている物をクリックしても選択経路へ
+        // 入れません。Scene Viewごとの最後のLayout IDをMouseDownで再利用します。
+        private static int s_SelfCenteredLayoutControlId;
+        private static EntityId s_SelfCenteredLayoutSceneViewId;
+        // UI Toolkit PointerDown時にはHandleUtility.nearestControlが0へ戻されるため、
+        // Logicalギズモ処理後に確定したLayout所有者をScene View単位で保持します。
+        private static int s_SelfCenteredPanelLayoutNearestControl;
+        private static EntityId s_SelfCenteredPanelLayoutSceneViewId;
+        private static bool s_SelfCenteredPanelLayoutCaptureEligible;
+        private static bool s_PickingDiagnosticMouseDownSeen;
+        private static bool s_PickingDiagnosticMouseDownMode;
+        private static bool s_PickingDiagnosticMouseDownState;
+        private static bool s_PickingDiagnosticMouseDownCaptured;
+        private static int s_PickingDiagnosticMouseDownGenerated;
+        private static int s_PickingDiagnosticMouseDownResolved;
+        private static int s_PickingDiagnosticMouseDownNearest;
+        private static bool s_PickingDiagnosticMouseUpSeen;
+        private static bool s_PickingDiagnosticMouseUpMode;
+        private static bool s_PickingDiagnosticMouseUpState;
+        private static bool s_PickingDiagnosticMouseUpApplied;
+        private static int s_PickingDiagnosticMouseUpResolved;
+        private static int s_PickingDiagnosticMouseUpHot;
+        private static bool s_PickingDiagnosticMouseDragSeen;
+        private static Vector2 s_PickingDiagnosticMouseDownPosition;
+        private static Vector2 s_PickingDiagnosticMouseDragPosition;
+        private static float s_PickingDiagnosticMouseDragDistance;
+        private static bool s_PickingDiagnosticMouseUpMarquee;
+        private static int s_PickingPromotionCallCount;
+        private static int s_PickingPromotionAppliedCount;
+        private static bool s_PickingPromotionLayoutMatches;
+        private static bool s_PickingPromotionShouldApply;
+        private static int s_PickingPromotionSelfControl;
+        private static int s_PickingPromotionNearestBeforeGizmos;
+        private static int s_PickingPromotionNearestAfterGizmos;
+        private static int s_PickingPromotionNearestBeforeAdd;
+        private static int s_PickingPromotionNearestAfterAdd;
+        private static int s_PickingInputCallCount;
+        private static EventType s_PickingInputLastType;
+        private static EventType s_PickingInputLastRawType;
+        private static int s_PickingInputLastButton;
+        private static Vector2 s_PickingInputLastPosition;
+        private static EventType s_PickingInputLastNonPassiveType;
+        private static EventType s_PickingInputLastNonPassiveRawType;
+        private static int s_PickingInputUsedCount;
+        private static int s_PanelPointerDownSeenCount;
+        private static string s_PanelPointerTargetDiagnostic = "<none>";
+        private static bool s_PanelPointerTargetIsSceneCanvas;
+        private static bool s_PanelPointerRadialModeActive;
+        private static bool s_PanelPointerLayoutMatches;
+        private static bool s_PanelPointerAlreadyOwned;
+        private static int s_PanelPointerHotControl;
+        private static int s_PanelPointerSelfControl;
+        private static int s_PanelPointerNearestControl;
+        private static bool s_PanelPointerShouldCapture;
+
+        /// <summary>
+        /// UI Toolkit のパネルで先取りした自己中心 Radial のポインター操作です。
+        /// GPU Picking は Camera.current / HandleUtility の文脈が揃う次の SceneGUI でだけ実行します。
+        /// </summary>
+        private readonly struct PendingPanelPointerSelection
+        {
+            internal PendingPanelPointerSelection(
+                Vector2 start,
+                Vector2 end,
+                EventModifiers modifiers,
+                bool marquee)
+            {
+                Start = start;
+                End = end;
+                Modifiers = modifiers;
+                Marquee = marquee;
+            }
+
+            internal Vector2 Start { get; }
+            internal Vector2 End { get; }
+            internal EventModifiers Modifiers { get; }
+            internal bool Marquee { get; }
+        }
+
+        /// <summary>
+        /// Unity 6.5 では巨大な未ワープ Renderer の native picking が SceneView.beforeSceneGui
+        /// より前で MouseDown を処理する場合があります。公開 UI Toolkit パネルの TrickleDown
+        /// だけで入力を所有し、選択処理そのものは次の SceneGUI へ遅延します。
+        /// </summary>
+        private sealed class SelfCenteredPanelPointerRouter : IDisposable
+        {
+            private readonly SceneView m_SceneView;
+            private VisualElement m_PanelRoot;
+            private IMGUIContainer m_CaptureTarget;
+            private int m_PointerId = -1;
+            private Vector2 m_Start;
+            private Vector2 m_Current;
+            private EventModifiers m_Modifiers;
+            private bool m_OwnsPointer;
+            private bool m_Marquee;
+            private bool m_HasPending;
+            private PendingPanelPointerSelection m_Pending;
+
+            internal SelfCenteredPanelPointerRouter(SceneView sceneView)
+            {
+                m_SceneView = sceneView;
+            }
+
+            internal bool OwnsPointer => m_OwnsPointer;
+
+            internal bool TryGetActiveMarquee(out Rect rect)
+            {
+                rect = default;
+                if (!m_OwnsPointer || !m_Marquee)
+                {
+                    return false;
+                }
+
+                rect = BuildRect(m_Start, m_Current);
+                return true;
+            }
+
+            internal bool TryTakePending(out PendingPanelPointerSelection pending)
+            {
+                pending = m_Pending;
+                if (!m_HasPending)
+                {
+                    return false;
+                }
+
+                m_HasPending = false;
+                m_Pending = default;
+                return true;
+            }
+
+            internal void EnsureRegistered()
+            {
+                VisualElement panelRoot = m_SceneView != null
+                    ? m_SceneView.rootVisualElement.panel?.visualTree
+                    : null;
+                if (ReferenceEquals(panelRoot, m_PanelRoot))
+                {
+                    return;
+                }
+
+                Unregister();
+                m_PanelRoot = panelRoot;
+                if (m_PanelRoot == null)
+                {
+                    return;
+                }
+
+                m_PanelRoot.RegisterCallback<PointerDownEvent>(
+                    OnPointerDown, TrickleDown.TrickleDown);
+                m_PanelRoot.RegisterCallback<PointerMoveEvent>(
+                    OnPointerMove, TrickleDown.TrickleDown);
+                m_PanelRoot.RegisterCallback<PointerUpEvent>(
+                    OnPointerUp, TrickleDown.TrickleDown);
+                m_PanelRoot.RegisterCallback<PointerCancelEvent>(
+                    OnPointerCancel, TrickleDown.TrickleDown);
+                m_PanelRoot.RegisterCallback<PointerCaptureOutEvent>(
+                    OnPointerCaptureOut, TrickleDown.TrickleDown);
+                m_PanelRoot.RegisterCallback<DetachFromPanelEvent>(OnDetachFromPanel);
+            }
+
+            internal void CancelIfModeUnavailable(OmniViewState state)
+            {
+                bool available = m_SceneView != null && m_SceneView.camera != null &&
+                    !m_SceneView.camera.orthographic && !EditorApplication.isPlaying &&
+                    state != null && !state.UseGameCameraAsWarpCenter &&
+                    state.SceneViewMode == SceneViewWarpMode.Radial;
+                if (!available)
+                {
+                    CancelActivePointer(clearPending: true);
+                }
+            }
+
+            public void Dispose()
+            {
+                Unregister();
+                m_HasPending = false;
+                m_Pending = default;
+            }
+
+            private void OnPointerDown(PointerDownEvent pointerEvent)
+            {
+                IMGUIContainer canvas = pointerEvent?.target as IMGUIContainer;
+                bool targetIsSceneCanvas = canvas != null &&
+                    IsDescendantOf(canvas, m_SceneView?.rootVisualElement);
+                OmniViewState state = m_SceneView != null
+                    ? OmniViewStateRegistry.GetOrCreate(m_SceneView)
+                    : null;
+                bool radialModeActive = m_SceneView != null &&
+                    m_SceneView.camera != null && !m_SceneView.camera.orthographic &&
+                    !EditorApplication.isPlaying && state != null &&
+                    !state.UseGameCameraAsWarpCenter &&
+                    state.SceneViewMode == SceneViewWarpMode.Radial;
+                bool layoutMatches = m_SceneView != null &&
+                    s_SelfCenteredLayoutControlId != 0 &&
+                    s_SelfCenteredLayoutSceneViewId == m_SceneView.GetEntityId();
+                bool alreadyOwned =
+                    m_OwnsPointer || s_SelfCenteredPickingControlId != 0;
+                int hotControl = GUIUtility.hotControl;
+                int selfControl = s_SelfCenteredLayoutControlId;
+                int nearestControl = ResolvePanelPointerNearestForTesting(
+                    layoutMatches &&
+                        s_SelfCenteredPanelLayoutSceneViewId == m_SceneView.GetEntityId(),
+                    s_SelfCenteredPanelLayoutCaptureEligible,
+                    s_SelfCenteredPanelLayoutNearestControl,
+                    HandleUtility.nearestControl);
+                bool shouldCapture = ShouldCapturePanelPointerForTesting(
+                        pointerEvent?.button ?? -1,
+                        pointerEvent?.altKey ?? false,
+                        targetIsSceneCanvas,
+                        radialModeActive,
+                        layoutMatches,
+                        alreadyOwned,
+                        hotControl,
+                        selfControl,
+                        nearestControl);
+                s_PanelPointerDownSeenCount++;
+                s_PanelPointerTargetDiagnostic = DescribeTarget(
+                    pointerEvent?.target as VisualElement,
+                    m_SceneView?.rootVisualElement);
+                s_PanelPointerTargetIsSceneCanvas = targetIsSceneCanvas;
+                s_PanelPointerRadialModeActive = radialModeActive;
+                s_PanelPointerLayoutMatches = layoutMatches;
+                s_PanelPointerAlreadyOwned = alreadyOwned;
+                s_PanelPointerHotControl = hotControl;
+                s_PanelPointerSelfControl = selfControl;
+                s_PanelPointerNearestControl = nearestControl;
+                s_PanelPointerShouldCapture = shouldCapture;
+
+                if (!shouldCapture)
+                {
+                    return;
+                }
+
+                m_CaptureTarget = canvas;
+                m_PointerId = pointerEvent.pointerId;
+                m_Start = ToCanvasPosition(canvas, pointerEvent.position);
+                m_Current = m_Start;
+                m_Modifiers = BuildModifiers(pointerEvent);
+                m_Marquee = false;
+                m_OwnsPointer = true;
+                m_HasPending = false;
+                m_Pending = default;
+                m_CaptureTarget.CapturePointer(m_PointerId);
+
+                s_PickingDiagnosticMouseDownSeen = true;
+                s_PickingDiagnosticMouseDownMode = true;
+                s_PickingDiagnosticMouseDownState = true;
+                s_PickingDiagnosticMouseDownCaptured = true;
+                s_PickingDiagnosticMouseDownPosition = m_Start;
+                s_PickingDiagnosticMouseDragPosition = m_Start;
+                s_PickingDiagnosticMouseDragDistance = 0.0f;
+                s_PickingDiagnosticMouseUpMarquee = false;
+
+                Consume(pointerEvent);
+            }
+
+            private void OnPointerMove(PointerMoveEvent pointerEvent)
+            {
+                if (!IsOwnedPointer(pointerEvent?.pointerId ?? -1))
+                {
+                    return;
+                }
+
+                m_Current = ToCanvasPosition(m_CaptureTarget, pointerEvent.position);
+                m_Modifiers = BuildModifiers(pointerEvent);
+                float distance = Vector2.Distance(m_Start, m_Current);
+                m_Marquee |= distance > MarqueeMinDragDistance;
+                s_PickingDiagnosticMouseDragSeen = true;
+                s_PickingDiagnosticMouseDragPosition = m_Current;
+                s_PickingDiagnosticMouseDragDistance = distance;
+                m_SceneView.Repaint();
+                Consume(pointerEvent);
+            }
+
+            private void OnPointerUp(PointerUpEvent pointerEvent)
+            {
+                if (!IsOwnedPointer(pointerEvent?.pointerId ?? -1) || pointerEvent.button != 0)
+                {
+                    return;
+                }
+
+                m_Current = ToCanvasPosition(m_CaptureTarget, pointerEvent.position);
+                m_Modifiers = BuildModifiers(pointerEvent);
+                bool marquee = ResolveSelfCenteredMarqueeForTesting(
+                    m_Marquee, m_Start, m_Current);
+                m_Pending = new PendingPanelPointerSelection(
+                    m_Start, m_Current, m_Modifiers, marquee);
+                m_HasPending = true;
+                s_PickingDiagnosticMouseUpSeen = true;
+                s_PickingDiagnosticMouseUpMode = true;
+                s_PickingDiagnosticMouseUpState = true;
+                s_PickingDiagnosticMouseUpMarquee = marquee;
+
+                ReleasePointerCapture();
+                m_SceneView.Repaint();
+                Consume(pointerEvent);
+            }
+
+            private void OnPointerCancel(PointerCancelEvent pointerEvent)
+            {
+                if (!IsOwnedPointer(pointerEvent?.pointerId ?? -1))
+                {
+                    return;
+                }
+
+                CancelActivePointer(clearPending: true);
+                Consume(pointerEvent);
+            }
+
+            private void OnPointerCaptureOut(PointerCaptureOutEvent pointerEvent)
+            {
+                if (m_OwnsPointer && pointerEvent != null &&
+                    pointerEvent.pointerId == m_PointerId)
+                {
+                    CancelActivePointer(clearPending: true);
+                }
+            }
+
+            private void OnDetachFromPanel(DetachFromPanelEvent _)
+            {
+                CancelActivePointer(clearPending: true);
+                m_PanelRoot = null;
+            }
+
+            private void CancelActivePointer(bool clearPending)
+            {
+                ReleasePointerCapture();
+                if (clearPending)
+                {
+                    m_HasPending = false;
+                    m_Pending = default;
+                }
+            }
+
+            private void ReleasePointerCapture()
+            {
+                IMGUIContainer target = m_CaptureTarget;
+                int pointerId = m_PointerId;
+                m_CaptureTarget = null;
+                m_PointerId = -1;
+                m_OwnsPointer = false;
+                m_Marquee = false;
+                if (target != null && pointerId >= 0 && target.HasPointerCapture(pointerId))
+                {
+                    target.ReleasePointer(pointerId);
+                }
+            }
+
+            private bool IsOwnedPointer(int pointerId) =>
+                m_OwnsPointer && pointerId >= 0 && pointerId == m_PointerId;
+
+            private void Unregister()
+            {
+                CancelActivePointer(clearPending: true);
+                if (m_PanelRoot == null)
+                {
+                    return;
+                }
+
+                m_PanelRoot.UnregisterCallback<PointerDownEvent>(
+                    OnPointerDown, TrickleDown.TrickleDown);
+                m_PanelRoot.UnregisterCallback<PointerMoveEvent>(
+                    OnPointerMove, TrickleDown.TrickleDown);
+                m_PanelRoot.UnregisterCallback<PointerUpEvent>(
+                    OnPointerUp, TrickleDown.TrickleDown);
+                m_PanelRoot.UnregisterCallback<PointerCancelEvent>(
+                    OnPointerCancel, TrickleDown.TrickleDown);
+                m_PanelRoot.UnregisterCallback<PointerCaptureOutEvent>(
+                    OnPointerCaptureOut, TrickleDown.TrickleDown);
+                m_PanelRoot.UnregisterCallback<DetachFromPanelEvent>(OnDetachFromPanel);
+                m_PanelRoot = null;
+            }
+
+            private static bool IsDescendantOf(
+                VisualElement element, VisualElement expectedAncestor)
+            {
+                for (VisualElement current = element;
+                     current != null;
+                     current = current.parent)
+                {
+                    if (ReferenceEquals(current, expectedAncestor))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            private static string DescribeTarget(
+                VisualElement element, VisualElement sceneViewRoot)
+            {
+                if (element == null)
+                {
+                    return "<null>";
+                }
+
+                var parts = new List<string>(6);
+                for (VisualElement current = element;
+                     current != null && parts.Count < 6;
+                     current = current.parent)
+                {
+                    parts.Add(
+                        $"{current.GetType().Name}#{current.name ?? string.Empty}" +
+                        (ReferenceEquals(current, sceneViewRoot) ? "[SceneRoot]" : string.Empty));
+                }
+
+                return string.Join(" <- ", parts);
+            }
+
+            private static Vector2 ToCanvasPosition(
+                VisualElement canvas, Vector3 panelPosition)
+            {
+                return canvas != null
+                    ? canvas.WorldToLocal(new Vector2(panelPosition.x, panelPosition.y))
+                    : new Vector2(panelPosition.x, panelPosition.y);
+            }
+
+            private static EventModifiers BuildModifiers(IPointerEvent pointerEvent)
+            {
+                EventModifiers modifiers = EventModifiers.None;
+                if (pointerEvent.shiftKey) modifiers |= EventModifiers.Shift;
+                if (pointerEvent.ctrlKey) modifiers |= EventModifiers.Control;
+                if (pointerEvent.commandKey) modifiers |= EventModifiers.Command;
+                if (pointerEvent.altKey) modifiers |= EventModifiers.Alt;
+                return modifiers;
+            }
+
+            private static Rect BuildRect(Vector2 start, Vector2 end)
+            {
+                return new Rect(
+                    Mathf.Min(start.x, end.x),
+                    Mathf.Min(start.y, end.y),
+                    Mathf.Abs(end.x - start.x),
+                    Mathf.Abs(end.y - start.y));
+            }
+
+            private static void Consume(EventBase pointerEvent)
+            {
+                // StopPropagation は同じ panel root に登録された検証observerを残しつつ、
+                // Scene View本体のnative pickingへ入力が降りることだけを防ぎます。
+                pointerEvent.StopPropagation();
+                pointerEvent.PreventDefault();
+            }
+        }
+
+        private static readonly Dictionary<SceneView, SelfCenteredPanelPointerRouter>
+            s_SelfCenteredPanelPointerRouters = new();
+
+        internal static string SelfCenteredPickingDiagnostic =>
+            $"down(seen={s_PickingDiagnosticMouseDownSeen}, " +
+            $"mode={s_PickingDiagnosticMouseDownMode}, state={s_PickingDiagnosticMouseDownState}, " +
+            $"captured={s_PickingDiagnosticMouseDownCaptured}, " +
+            $"generated={s_PickingDiagnosticMouseDownGenerated}, " +
+            $"resolved={s_PickingDiagnosticMouseDownResolved}, " +
+            $"nearest={s_PickingDiagnosticMouseDownNearest}); " +
+            $"drag(seen={s_PickingDiagnosticMouseDragSeen}, " +
+            $"start={s_PickingDiagnosticMouseDownPosition}, " +
+            $"last={s_PickingDiagnosticMouseDragPosition}, " +
+            $"distance={s_PickingDiagnosticMouseDragDistance:G9}); " +
+            $"up(seen={s_PickingDiagnosticMouseUpSeen}, mode={s_PickingDiagnosticMouseUpMode}, " +
+            $"state={s_PickingDiagnosticMouseUpState}, applied={s_PickingDiagnosticMouseUpApplied}, " +
+            $"resolved={s_PickingDiagnosticMouseUpResolved}, hot={s_PickingDiagnosticMouseUpHot}, " +
+            $"marquee={s_PickingDiagnosticMouseUpMarquee}); " +
+            $"promotion(calls={s_PickingPromotionCallCount}, applied={s_PickingPromotionAppliedCount}, " +
+            $"layout={s_PickingPromotionLayoutMatches}, should={s_PickingPromotionShouldApply}, " +
+            $"self={s_PickingPromotionSelfControl}, before/afterGizmo=" +
+            $"{s_PickingPromotionNearestBeforeGizmos}/{s_PickingPromotionNearestAfterGizmos}, " +
+            $"before/afterAdd={s_PickingPromotionNearestBeforeAdd}/" +
+            $"{s_PickingPromotionNearestAfterAdd}); " +
+            $"input(calls={s_PickingInputCallCount}, type/raw=" +
+            $"{s_PickingInputLastType}/{s_PickingInputLastRawType}, " +
+            $"button={s_PickingInputLastButton}, pos={s_PickingInputLastPosition}, " +
+            $"nonPassive={s_PickingInputLastNonPassiveType}/" +
+            $"{s_PickingInputLastNonPassiveRawType}, used={s_PickingInputUsedCount}); " +
+            $"panel(seen={s_PanelPointerDownSeenCount}, target=" +
+            $"{s_PanelPointerTargetDiagnostic}, canvas={s_PanelPointerTargetIsSceneCanvas}, " +
+            $"radial={s_PanelPointerRadialModeActive}, layout={s_PanelPointerLayoutMatches}, " +
+            $"owned={s_PanelPointerAlreadyOwned}, hot={s_PanelPointerHotControl}, " +
+            $"self/nearest={s_PanelPointerSelfControl}/{s_PanelPointerNearestControl}, " +
+            $"capture={s_PanelPointerShouldCapture})";
 
         // クリックと矩形ドラッグの判別しきい値（ピクセル）。
         private const float MarqueeMinDragDistance = 5f;
         private const float SelfCenteredSelectionFrustumPixelPadding = 2f;
         private const float SelfCenteredSelectionFrustumRelativeExtentPadding = 1.0e-6f;
+        // Unity Renderer pickingは画面上の実ヒットを距離0で登録します。同じ0では
+        // 登録順に依存して後段のnative controlへMouseDownを奪われるため、Logical
+        // ギズモの非ヒットを確認した後だけ厳密に手前へ昇格します。
+        internal const float SelfCenteredPickingPromotionDistanceForTesting = -1.0f;
 
         // ── 対数側ギズモのドラッグ開始スナップショット ──────────────────────
         //
@@ -375,7 +869,9 @@ namespace Omni.Editor.Overlay
             // （s_SceneViewHidden）はメモリ上にしか無いため、隠したまま Editor を閉じると
             // 次回起動時に記録が空になり、二度と復元されません。
             AssemblyReloadEvents.beforeAssemblyReload += RemoveAllProxiesAndRestoreRenderers;
+            AssemblyReloadEvents.beforeAssemblyReload += DisposeSelfCenteredPanelPointerRouters;
             EditorApplication.quitting += RemoveAllProxiesAndRestoreRenderers;
+            EditorApplication.quitting += DisposeSelfCenteredPanelPointerRouters;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += OnSceneOpenedForCleanup;
             UnityEditor.SceneManagement.EditorSceneManager.sceneUnloaded += OnSceneUnloadedForCleanup;
@@ -744,17 +1240,72 @@ namespace Omni.Editor.Overlay
         internal static bool HandleSelfCenteredRadialPicking(SceneView sceneView, OmniViewState state)
         {
             Event e = Event.current;
+            s_PickingInputCallCount++;
+            s_PickingInputLastType = e?.type ?? EventType.Ignore;
+            s_PickingInputLastRawType = e?.rawType ?? EventType.Ignore;
+            s_PickingInputLastButton = e?.button ?? -1;
+            s_PickingInputLastPosition = e?.mousePosition ?? default;
+            if (e != null && e.type == EventType.Used)
+            {
+                s_PickingInputUsedCount++;
+            }
+            if (e != null && e.type != EventType.Layout &&
+                e.type != EventType.Repaint && e.type != EventType.MouseMove)
+            {
+                s_PickingInputLastNonPassiveType = e.type;
+                s_PickingInputLastNonPassiveRawType = e.rawType;
+            }
+            // Unity 6.5のScene View内部選択は公開callbackより前にtypeをUsedへ変えますが、
+            // rawTypeには実入力が残ります。Fショートカットと同じくrawTypeを入力事実として扱います。
+            bool isMouseDown = e != null &&
+                (e.type == EventType.MouseDown || e.rawType == EventType.MouseDown);
+            bool isMouseUp = e != null &&
+                (e.type == EventType.MouseUp || e.rawType == EventType.MouseUp);
+            if (isMouseDown)
+            {
+                s_PickingDiagnosticMouseDownSeen = true;
+                s_PickingDiagnosticMouseDownMode = false;
+                s_PickingDiagnosticMouseDownState = false;
+                s_PickingDiagnosticMouseDownCaptured = false;
+                s_PickingDiagnosticMouseDragSeen = false;
+                s_PickingDiagnosticMouseDownPosition = e.mousePosition;
+                s_PickingDiagnosticMouseDragPosition = e.mousePosition;
+                s_PickingDiagnosticMouseDragDistance = 0.0f;
+                s_PickingDiagnosticMouseUpMarquee = false;
+            }
+            else if (isMouseUp)
+            {
+                s_PickingDiagnosticMouseUpSeen = true;
+                s_PickingDiagnosticMouseUpMode = false;
+                s_PickingDiagnosticMouseUpState = false;
+                s_PickingDiagnosticMouseUpApplied = false;
+            }
+
             // 比較表示・Unity表示・Play Modeでは制御IDすら取得せず、既存経路を完全に維持します。
             if (!IsSelfCenteredRadialPickingMode(sceneView, state, e))
             {
                 ReleaseSelfCenteredRadialPickingControl(sceneView);
                 return false;
             }
+            if (isMouseDown) s_PickingDiagnosticMouseDownMode = true;
+            if (isMouseUp) s_PickingDiagnosticMouseUpMode = true;
 
             // 自己中心Radialで動作するイベントでは、IDは条件分岐より前で毎回取得します。
             // これを後ろへ移すとLayoutとMouseDownでID列がずれ、hotControlの調停が壊れます。
             int generatedControlId = GUIUtility.GetControlID(SelfCenteredPickingControlHint, FocusType.Passive);
-            int controlId = ResolveSelfCenteredPickingControlId(sceneView, generatedControlId);
+            int controlId = ResolveSelfCenteredPickingControlId(
+                sceneView, e, generatedControlId);
+            if (isMouseDown)
+            {
+                s_PickingDiagnosticMouseDownGenerated = generatedControlId;
+                s_PickingDiagnosticMouseDownResolved = controlId;
+                s_PickingDiagnosticMouseDownNearest = HandleUtility.nearestControl;
+            }
+            else if (isMouseUp)
+            {
+                s_PickingDiagnosticMouseUpResolved = controlId;
+                s_PickingDiagnosticMouseUpHot = GUIUtility.hotControl;
+            }
             if (s_SelfCenteredPickingControlId != 0 &&
                 !IsSelfCenteredRadialPickingOwner(
                     sceneView, s_SelfCenteredPickingControlId))
@@ -770,6 +1321,8 @@ namespace Omni.Editor.Overlay
                 ReleaseSelfCenteredRadialPickingControl(sceneView);
                 return false;
             }
+            if (isMouseDown) s_PickingDiagnosticMouseDownState = true;
+            if (isMouseUp) s_PickingDiagnosticMouseUpState = true;
 
             // Transformギズモなど、すでに掴まれている実体コントロールの操作は絶対に横取りしません。
             if (GUIUtility.hotControl != 0 && GUIUtility.hotControl != controlId)
@@ -782,11 +1335,22 @@ namespace Omni.Editor.Overlay
                 return false;
             }
 
-            switch (e.GetTypeForControl(controlId))
+            EventType controlEventType = e.GetTypeForControl(controlId);
+            if (controlEventType == EventType.Used &&
+                (e.rawType == EventType.MouseDown ||
+                 e.rawType == EventType.MouseDrag ||
+                 e.rawType == EventType.MouseUp))
+            {
+                controlEventType = e.rawType;
+            }
+
+            switch (controlEventType)
             {
                 case EventType.Layout:
                     // DrawSelfCenteredRadialGizmosが先に登録した実体ハンドルには負ける既定
                     // コントロールです。Scene View標準選択を抑止するので、以下で全操作を完結します。
+                    s_SelfCenteredLayoutControlId = generatedControlId;
+                    s_SelfCenteredLayoutSceneViewId = sceneView.GetEntityId();
                     HandleUtility.AddDefaultControl(controlId);
                     return false;
 
@@ -802,12 +1366,19 @@ namespace Omni.Editor.Overlay
                     GUIUtility.hotControl = controlId;
                     s_SelfCenteredPickingControlId = controlId;
                     s_SelfCenteredPickingSceneViewId = sceneView.GetEntityId();
-                    e.Use();
+                    s_PickingDiagnosticMouseDownCaptured = true;
+                    if (e.type != EventType.Used) e.Use();
                     return true;
 
                 case EventType.MouseDrag:
-                    if (GUIUtility.hotControl != controlId ||
-                        !IsSelfCenteredRadialPickingOwner(sceneView, controlId))
+                    s_PickingDiagnosticMouseDragSeen = true;
+                    s_PickingDiagnosticMouseDragPosition = e.mousePosition;
+                    s_PickingDiagnosticMouseDragDistance = Vector2.Distance(
+                        e.mousePosition, s_SelfCenteredDragStartMouse);
+                    if (!CanContinueSelfCenteredPickingForTesting(
+                            IsSelfCenteredRadialPickingOwner(sceneView, controlId),
+                            GUIUtility.hotControl,
+                            controlId))
                     {
                         if (s_SelfCenteredPickingControlId == controlId)
                         {
@@ -828,12 +1399,14 @@ namespace Omni.Editor.Overlay
                         sceneView.Repaint();
                     }
 
-                    e.Use();
+                    if (e.type != EventType.Used) e.Use();
                     return true;
 
                 case EventType.Repaint:
-                    if (GUIUtility.hotControl != controlId ||
-                        !IsSelfCenteredRadialPickingOwner(sceneView, controlId))
+                    if (!CanContinueSelfCenteredPickingForTesting(
+                            IsSelfCenteredRadialPickingOwner(sceneView, controlId),
+                            GUIUtility.hotControl,
+                            controlId))
                     {
                         if (s_SelfCenteredPickingControlId == controlId)
                         {
@@ -855,8 +1428,10 @@ namespace Omni.Editor.Overlay
                     return false;
 
                 case EventType.MouseUp:
-                    if (GUIUtility.hotControl != controlId ||
-                        !IsSelfCenteredRadialPickingOwner(sceneView, controlId))
+                    if (!CanContinueSelfCenteredPickingForTesting(
+                            IsSelfCenteredRadialPickingOwner(sceneView, controlId),
+                            GUIUtility.hotControl,
+                            controlId))
                     {
                         if (s_SelfCenteredPickingControlId == controlId)
                         {
@@ -866,7 +1441,11 @@ namespace Omni.Editor.Overlay
                         return false;
                     }
 
-                    bool marquee = s_IsSelfCenteredMarqueeDragging;
+                    bool marquee = ResolveSelfCenteredMarqueeForTesting(
+                        s_IsSelfCenteredMarqueeDragging,
+                        s_SelfCenteredDragStartMouse,
+                        e.mousePosition);
+                    s_PickingDiagnosticMouseUpMarquee = marquee;
                     Rect marqueeRect = marquee ? BuildSelfCenteredMarqueeRect(e.mousePosition) : default;
                     ReleaseSelfCenteredRadialPickingControl(sceneView);
                     if (marquee)
@@ -881,7 +1460,8 @@ namespace Omni.Editor.Overlay
                             e, sceneView, in cameraPosition, in curve, in context);
                     }
 
-                    e.Use();
+                    s_PickingDiagnosticMouseUpApplied = true;
+                    if (e.type != EventType.Used) e.Use();
                     return true;
 
                 case EventType.Ignore:
@@ -890,6 +1470,296 @@ namespace Omni.Editor.Overlay
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// 自己中心Radialの実クリックをScene Viewの公開UI Toolkitパネルで所有してよいか判定します。
+        /// Scene canvas以外、Altナビゲーション、既存hotControl、論理ギズモの最近傍は横取りしません。
+        /// </summary>
+        internal static bool ShouldCapturePanelPointerForTesting(
+            int button,
+            bool alt,
+            bool targetIsImguiContainer,
+            bool radialModeActive,
+            bool layoutMatches,
+            bool pointerAlreadyOwned,
+            int hotControl,
+            int selfControlId,
+            int nearestControl)
+        {
+            return button == 0 && !alt && targetIsImguiContainer &&
+                radialModeActive && layoutMatches && !pointerAlreadyOwned &&
+                hotControl == 0 && selfControlId != 0 &&
+                nearestControl == selfControlId;
+        }
+
+        /// <summary>
+        /// UI Toolkitイベントの時点でUnityがnearestControlを消しても、直前Layoutで確定した
+        /// Scene View固有の所有者だけを復元します。ギズモ等が勝ったLayoutでは復元しません。
+        /// </summary>
+        internal static int ResolvePanelPointerNearestForTesting(
+            bool cachedLayoutMatches,
+            bool cachedCaptureEligible,
+            int cachedNearestControl,
+            int currentNearestControl)
+        {
+            return cachedLayoutMatches && cachedCaptureEligible &&
+                cachedNearestControl != 0
+                    ? cachedNearestControl
+                    : currentNearestControl;
+        }
+
+        /// <summary>
+        /// Scene Viewが属するUI Toolkitパネルへ、割り当てなしで再利用できる入力ルーターを登録します。
+        /// Scene/Renderer探索や周期Repaintは行いません。
+        /// </summary>
+        internal static void EnsureSelfCenteredPanelPointerInput(
+            SceneView sceneView, OmniViewState state)
+        {
+            if (sceneView == null)
+            {
+                return;
+            }
+
+            if (!s_SelfCenteredPanelPointerRouters.TryGetValue(
+                    sceneView, out SelfCenteredPanelPointerRouter router))
+            {
+                router = new SelfCenteredPanelPointerRouter(sceneView);
+                s_SelfCenteredPanelPointerRouters.Add(sceneView, router);
+            }
+
+            router.EnsureRegistered();
+            router.CancelIfModeUnavailable(state);
+        }
+
+        /// <summary>
+        /// パネルで確定した操作を、GPU Pickerを呼べるSceneGUI Repaintへ一度だけ渡します。
+        /// </summary>
+        internal static bool ProcessSelfCenteredPanelPointerInput(
+            SceneView sceneView, OmniViewState state)
+        {
+            if (sceneView == null || Event.current == null ||
+                !s_SelfCenteredPanelPointerRouters.TryGetValue(
+                    sceneView, out SelfCenteredPanelPointerRouter router))
+            {
+                return false;
+            }
+
+            if (Event.current.type == EventType.Repaint &&
+                router.TryGetActiveMarquee(out Rect activeRect))
+            {
+                DrawMarquee(activeRect);
+            }
+
+            if (Event.current.type != EventType.Repaint ||
+                !router.TryTakePending(out PendingPanelPointerSelection pending))
+            {
+                return false;
+            }
+
+            var selectionEvent = new Event
+            {
+                type = EventType.MouseUp,
+                button = 0,
+                mousePosition = pending.End,
+                modifiers = pending.Modifiers,
+            };
+
+            if (!TryResolveSelfCenteredRadialPickingState(
+                    sceneView, state, selectionEvent,
+                    out LogicalPosition3 cameraPosition,
+                    out RadialSettings curve,
+                    out SceneViewLogicalRenderContext context))
+            {
+                OmniInvariantMonitor.NotifySelectionClickApplied(
+                    SelfCenteredClickOutcome.Unavailable.ToString(),
+                    string.Empty,
+                    "PanelRouteState");
+                return false;
+            }
+
+            if (pending.Marquee)
+            {
+                Rect rect = new Rect(
+                    Mathf.Min(pending.Start.x, pending.End.x),
+                    Mathf.Min(pending.Start.y, pending.End.y),
+                    Mathf.Abs(pending.End.x - pending.Start.x),
+                    Mathf.Abs(pending.End.y - pending.Start.y));
+                ApplySelfCenteredRadialMarqueeSelection(
+                    rect, sceneView,
+                    in cameraPosition, in curve, in context, selectionEvent);
+            }
+            else
+            {
+                ApplySelfCenteredRadialClickSelection(
+                    selectionEvent, sceneView,
+                    in cameraPosition, in curve, in context);
+            }
+
+            s_PickingDiagnosticMouseUpApplied = true;
+            return true;
+        }
+
+        private static void DisposeSelfCenteredPanelPointerRouters()
+        {
+            foreach (KeyValuePair<SceneView, SelfCenteredPanelPointerRouter> pair in
+                     s_SelfCenteredPanelPointerRouters)
+            {
+                pair.Value?.Dispose();
+            }
+
+            s_SelfCenteredPanelPointerRouters.Clear();
+        }
+
+        /// <summary>
+        /// Unity標準選択が先にMouseDownをUsedへ変えたものの、実体ハンドルがhotControlを
+        /// 取得しなかった場合だけ、Radial選択へ所有権を引き継ぎます。
+        /// </summary>
+        /// <remarks>
+        /// LayoutではUnity標準の選択ControlがOmniのdefault controlより近傍になることがあり、
+        /// BRG所有Meshは標準Pickingに存在しないため、そのままでは双方とも選択しません。
+        /// duringSceneGuiで論理ギズモを先に処理した後なら、ギズモが実際に掴まれたかを
+        /// hotControlで確定できます。未取得時だけLayoutで確定済みのIDを再利用するため、
+        /// GetControlIDを増やさず、ギズモ操作も横取りしません。
+        /// </remarks>
+        internal static bool CaptureUnclaimedSelfCenteredMouseDown(
+            SceneView sceneView, OmniViewState state)
+        {
+            Event e = Event.current;
+            bool layoutMatches = sceneView != null &&
+                s_SelfCenteredLayoutControlId != 0 &&
+                s_SelfCenteredLayoutSceneViewId == sceneView.GetEntityId();
+            if (!ShouldCaptureUnclaimedMouseDownForTesting(
+                    e, GUIUtility.hotControl, layoutMatches,
+                    s_SelfCenteredPickingControlId != 0) ||
+                !IsSelfCenteredRadialPickingMode(sceneView, state, e) ||
+                !TryResolveSelfCenteredRadialPickingState(
+                    sceneView, state, e,
+                    out LogicalPosition3 _, out RadialSettings _,
+                    out SceneViewLogicalRenderContext _))
+            {
+                return false;
+            }
+
+            int controlId = s_SelfCenteredLayoutControlId;
+            s_SelfCenteredDragStartMouse = e.mousePosition;
+            s_IsSelfCenteredMarqueeDragging = false;
+            GUIUtility.hotControl = controlId;
+            s_SelfCenteredPickingControlId = controlId;
+            s_SelfCenteredPickingSceneViewId = sceneView.GetEntityId();
+            s_PickingDiagnosticMouseDownCaptured = true;
+            if (e.type != EventType.Used)
+            {
+                e.Use();
+            }
+
+            return true;
+        }
+
+        internal static bool ShouldCaptureUnclaimedMouseDownForTesting(
+            Event e, int hotControl, bool layoutMatches, bool alreadyOwned)
+        {
+            return e != null && ShouldCaptureUnclaimedMouseDownForTesting(
+                e.type, e.rawType, e.button, e.alt,
+                hotControl, layoutMatches, alreadyOwned);
+        }
+
+        internal static bool ShouldCaptureUnclaimedMouseDownForTesting(
+            EventType type,
+            EventType rawType,
+            int button,
+            bool alt,
+            int hotControl,
+            bool layoutMatches,
+            bool alreadyOwned)
+        {
+            return (type == EventType.MouseDown || rawType == EventType.MouseDown) &&
+                button == 0 && !alt && hotControl == 0 &&
+                layoutMatches && !alreadyOwned;
+        }
+
+        /// <summary>
+        /// 直前LayoutでUnity Rendererの選択Controlだけが近傍を占有した場合に、
+        /// Radial選択ControlをMouseDownの配送先へ昇格させるか判定します。
+        /// Logicalギズモが新たに最近傍になった場合と通常選択のUnity対象は横取りしません。
+        /// </summary>
+        internal static bool ShouldPromoteSelfCenteredPickingControlForTesting(
+            EventType eventType,
+            bool layoutMatches,
+            bool alreadyOwned,
+            bool hasSelection,
+            bool selectionHasLogicalOwner,
+            int selfControlId,
+            int nearestBeforeLogicalGizmos,
+            int nearestAfterLogicalGizmos)
+        {
+            if (eventType != EventType.Layout || !layoutMatches ||
+                alreadyOwned || selfControlId == 0 ||
+                (hasSelection && !selectionHasLogicalOwner))
+            {
+                return false;
+            }
+
+            bool logicalGizmoBecameNearest =
+                nearestAfterLogicalGizmos != 0 &&
+                nearestAfterLogicalGizmos != selfControlId &&
+                nearestAfterLogicalGizmos != nearestBeforeLogicalGizmos;
+            return !logicalGizmoBecameNearest;
+        }
+
+        /// <summary>
+        /// Unity標準Renderer pickingが巨大なワープ後Rendererを近傍Controlとして取得しても、
+        /// 自己中心RadialのMouseDownを公開Scene GUIへ配送させます。
+        /// Logicalギズモが実際に最近傍となったLayoutではギズモを優先します。
+        /// </summary>
+        internal static void PromoteSelfCenteredPickingControlAfterGizmos(
+            SceneView sceneView,
+            int nearestBeforeLogicalGizmos,
+            int nearestAfterLogicalGizmos)
+        {
+            Event e = Event.current;
+            s_PickingPromotionCallCount++;
+            bool layoutMatches = sceneView != null &&
+                s_SelfCenteredLayoutControlId != 0 &&
+                s_SelfCenteredLayoutSceneViewId == sceneView.GetEntityId();
+            bool hasSelection = Selection.activeGameObject != null;
+            bool shouldApply = ShouldPromoteSelfCenteredPickingControlForTesting(
+                    e?.type ?? EventType.Ignore,
+                    layoutMatches,
+                    s_SelfCenteredPickingControlId != 0,
+                    hasSelection,
+                    SelectionHasLogicalOwner(),
+                    s_SelfCenteredLayoutControlId,
+                    nearestBeforeLogicalGizmos,
+                    nearestAfterLogicalGizmos);
+            s_PickingPromotionLayoutMatches = layoutMatches;
+            s_PickingPromotionShouldApply = shouldApply;
+            s_PickingPromotionSelfControl = s_SelfCenteredLayoutControlId;
+            s_PickingPromotionNearestBeforeGizmos = nearestBeforeLogicalGizmos;
+            s_PickingPromotionNearestAfterGizmos = nearestAfterLogicalGizmos;
+            s_SelfCenteredPanelLayoutSceneViewId = sceneView != null
+                ? sceneView.GetEntityId()
+                : EntityId.None;
+            s_SelfCenteredPanelLayoutNearestControl = nearestAfterLogicalGizmos;
+            s_SelfCenteredPanelLayoutCaptureEligible = false;
+            if (!shouldApply)
+            {
+                return;
+            }
+
+            // Unity Renderer controlの0距離と同率にすると、後段native pickingの
+            // 登録順でMouseDownを失います。Logicalギズモを上で除外済みなので、
+            // Radial選択だけを厳密に手前へ置きます。
+            // この呼び出しはLayoutだけで、Renderer走査やGPU readbackは行いません。
+            s_PickingPromotionNearestBeforeAdd = HandleUtility.nearestControl;
+            HandleUtility.AddControl(
+                s_SelfCenteredLayoutControlId,
+                SelfCenteredPickingPromotionDistanceForTesting);
+            s_PickingPromotionNearestAfterAdd = HandleUtility.nearestControl;
+            s_SelfCenteredPanelLayoutNearestControl = HandleUtility.nearestControl;
+            s_SelfCenteredPanelLayoutCaptureEligible =
+                HandleUtility.nearestControl == s_SelfCenteredLayoutControlId;
+            s_PickingPromotionAppliedCount++;
         }
 
         /// <summary>
@@ -909,12 +1779,24 @@ namespace Omni.Editor.Overlay
         /// 自己中心Radial選択が取得したhotControlだけを返却し、他のギズモには触れません。
         /// </summary>
         private static int ResolveSelfCenteredPickingControlId(
-            SceneView sceneView, int generatedControlId)
+            SceneView sceneView, Event e, int generatedControlId)
         {
-            return IsSelfCenteredRadialPickingOwner(
-                    sceneView, s_SelfCenteredPickingControlId)
-                ? s_SelfCenteredPickingControlId
-                : generatedControlId;
+            if (IsSelfCenteredRadialPickingOwner(
+                    sceneView, s_SelfCenteredPickingControlId))
+            {
+                return s_SelfCenteredPickingControlId;
+            }
+
+            // Layout自身は今回生成したIDを登録します。それ以外のイベントはnearestControlを
+            // 決めた直前のLayout IDへ揃えます。Scene Viewを跨いだIDは絶対に流用しません。
+            if (e != null && e.type != EventType.Layout && sceneView != null &&
+                s_SelfCenteredLayoutControlId != 0 &&
+                s_SelfCenteredLayoutSceneViewId == sceneView.GetEntityId())
+            {
+                return s_SelfCenteredLayoutControlId;
+            }
+
+            return generatedControlId;
         }
 
         private static bool IsSelfCenteredRadialPickingOwner(
@@ -923,6 +1805,28 @@ namespace Omni.Editor.Overlay
             return sceneView != null && s_SelfCenteredPickingControlId != 0 &&
                    s_SelfCenteredPickingSceneViewId == sceneView.GetEntityId() &&
                    s_SelfCenteredPickingControlId == controlId;
+        }
+
+        /// <summary>
+        /// UnityがMouseDown後のRepaintでGUIUtility.hotControlを0へ戻しても、このScene Viewが
+        /// 自前で保持する所有権はMouseUpまで有効です。別controlの非0 IDだけを競合とします。
+        /// </summary>
+        internal static bool CanContinueSelfCenteredPickingForTesting(
+            bool isOwner, int hotControl, int ownedControlId)
+        {
+            return isOwner && ownedControlId != 0 &&
+                   (hotControl == 0 || hotControl == ownedControlId);
+        }
+
+        /// <summary>
+        /// Unity内部で途中のMouseDragが誤って大きな座標を報告しても、同一座標のDown/Upを
+        /// 矩形選択へ固定しません。矩形はMouseUp時にも実際の距離が閾値を超えた場合だけ確定します。
+        /// </summary>
+        internal static bool ResolveSelfCenteredMarqueeForTesting(
+            bool dragThresholdWasExceeded, Vector2 start, Vector2 end)
+        {
+            return dragThresholdWasExceeded &&
+                   Vector2.Distance(start, end) > MarqueeMinDragDistance;
         }
 
         private static void ReleaseSelfCenteredRadialPickingControl(SceneView sceneView)
@@ -1902,7 +2806,7 @@ namespace Omni.Editor.Overlay
                 state.RadialDisplayMode != OmniMeshDisplayMode.None;
             GameObject gpuHit = null;
             OmniSelfCenteredRadialGpuPicker.PickStatus status =
-                OmniSelfCenteredRadialGpuPicker.PickStatus.NotReady;
+                OmniSelfCenteredRadialGpuPicker.PickStatus.Miss;
             if (radialVisible)
             {
                 status = OmniSelfCenteredRadialGpuPicker.TryPick(
@@ -1911,10 +2815,10 @@ namespace Omni.Editor.Overlay
 
             // 未ワープのTransformに対するUnity標準PickingでRadial対象を採用すると、表示と
             // 異なる位置の対象を選んでしまいます。非Radial対象だけをフォールバックします。
-            GameObject unityHit = HandleUtility.PickGameObject(e.mousePosition, false);
-            GameObject resolved = ResolveSelfCenteredRadialClickHit(
+            GameObject unityHit = PickNonRadialGameObject(e.mousePosition);
+            SelfCenteredClickResolution resolved = ResolveSelfCenteredRadialClick(
                 status, gpuHit, unityHit, IsSelfCenteredRadialCpuTarget(unityHit));
-            ApplySelfCenteredClickResult(resolved, e);
+            ApplySelfCenteredClickResolution(resolved, e);
         }
 
         /// <summary>
@@ -1927,24 +2831,137 @@ namespace Omni.Editor.Overlay
             in RadialSettings curve,
             in SceneViewLogicalRenderContext context)
         {
-            GameObject gpuHit = null;
-            OmniSelfCenteredRadialGpuPicker.PickStatus status =
-                OmniSelfCenteredRadialGpuPicker.TryPick(
-                    sceneView, in context, e.mousePosition, out gpuHit);
+            OmniSelfCenteredRadialGpuPicker.PickResult pick =
+                OmniSelfCenteredRadialGpuPicker.TryPickDetailed(
+                    sceneView, in context, e.mousePosition);
 
             GameObject unityHit = null;
             bool unityHitIsRadialTarget = false;
-            if (status != OmniSelfCenteredRadialGpuPicker.PickStatus.Hit)
+            if (pick.Status != OmniSelfCenteredRadialGpuPicker.PickStatus.Hit)
             {
                 // Unity標準Pickingは非Radial対象を残すためだけに使います。GPU Pickerの
                 // 準備失敗時にも未ワープのRadial座標を選ぶと、空クリックが選択解除になりません。
-                unityHit = HandleUtility.PickGameObject(e.mousePosition, false);
+                unityHit = PickNonRadialGameObject(e.mousePosition);
                 unityHitIsRadialTarget = IsSelfCenteredRadialCpuTarget(unityHit);
             }
 
-            GameObject hit = ResolveSelfCenteredRadialClickHit(
-                status, gpuHit, unityHit, unityHitIsRadialTarget);
-            ApplySelfCenteredClickResult(hit, e);
+            SelfCenteredClickResolution resolution = ResolveSelfCenteredRadialClick(
+                pick.Status, pick.Hit, unityHit, unityHitIsRadialTarget);
+            ApplySelfCenteredClickResolution(resolution, e);
+            OmniInvariantMonitor.NotifySelectionClickApplied(
+                resolution.Outcome.ToString(),
+                resolution.Hit != null ? resolution.Hit.name : string.Empty,
+                pick.FailureStage.ToString());
+        }
+
+        /// <summary>自己中心Radialクリックを適用できる確度を表します。</summary>
+        internal enum SelfCenteredClickOutcome
+        {
+            Hit,
+            Miss,
+            Unavailable,
+        }
+
+        /// <summary>ヒット対象と、空振り・一時利用不能を区別したクリック結果です。</summary>
+        internal readonly struct SelfCenteredClickResolution
+        {
+            internal SelfCenteredClickResolution(SelfCenteredClickOutcome outcome, GameObject hit)
+            {
+                Outcome = outcome;
+                Hit = hit;
+            }
+
+            internal SelfCenteredClickOutcome Outcome { get; }
+            internal GameObject Hit { get; }
+        }
+
+        /// <summary>
+        /// GPU ID PickingとUnity標準Pickingから、選択へ適用できる確定結果を解決します。
+        /// GPUの実Missと、描画準備中・RenderErrorを同じnullへ潰してはいけません。
+        /// </summary>
+        internal static SelfCenteredClickResolution ResolveSelfCenteredRadialClick(
+            OmniSelfCenteredRadialGpuPicker.PickStatus status,
+            GameObject gpuHit,
+            GameObject unityHit,
+            bool unityHitIsRadialTarget)
+        {
+            if (status == OmniSelfCenteredRadialGpuPicker.PickStatus.Hit && gpuHit != null)
+            {
+                return new SelfCenteredClickResolution(SelfCenteredClickOutcome.Hit, gpuHit);
+            }
+
+            if (!unityHitIsRadialTarget && unityHit != null)
+            {
+                return new SelfCenteredClickResolution(SelfCenteredClickOutcome.Hit, unityHit);
+            }
+
+            if (status == OmniSelfCenteredRadialGpuPicker.PickStatus.Miss)
+            {
+                return new SelfCenteredClickResolution(SelfCenteredClickOutcome.Miss, null);
+            }
+
+            return new SelfCenteredClickResolution(SelfCenteredClickOutcome.Unavailable, null);
+        }
+
+        /// <summary>
+        /// 実GPU PickingとUnity Pickingの双方に描画対象が無い地点だけを、検証用の確定空点とします。
+        /// </summary>
+        internal static bool IsJointPickingEmptyForTesting(
+            OmniSelfCenteredRadialGpuPicker.PickStatus gpuStatus,
+            GameObject unityHit)
+        {
+            return gpuStatus == OmniSelfCenteredRadialGpuPicker.PickStatus.Miss &&
+                unityHit == null;
+        }
+
+        /// <summary>
+        /// 未ワープのRadial Authoring Rendererをignoreし、Unityが所有する非Radial対象だけを
+        /// 標準Pickingで解決します。Scene/Renderer探索は行わず、既存の常駐対象列だけを参照します。
+        /// </summary>
+        internal static GameObject PickNonRadialGameObject(Vector2 position)
+        {
+            s_UnityPickIgnoredRenderers.Clear();
+            s_UnityPickIgnoredObjects.Clear();
+
+            RadialRendererSuppressionRegistry.AppendPersistentlySuppressed(
+                s_UnityPickIgnoredRenderers);
+            IReadOnlyList<Renderer> legacyTargets = RadialGlobalRenderSystem.Targets;
+            for (int index = 0; index < legacyTargets.Count; index++)
+            {
+                Renderer renderer = legacyTargets[index];
+                if (renderer != null)
+                {
+                    s_UnityPickIgnoredRenderers.Add(renderer);
+                }
+            }
+
+            for (int index = 0; index < s_UnityPickIgnoredRenderers.Count; index++)
+            {
+                Renderer renderer = s_UnityPickIgnoredRenderers[index];
+                if (renderer != null &&
+                    !s_UnityPickIgnoredObjects.Contains(renderer.gameObject))
+                {
+                    s_UnityPickIgnoredObjects.Add(renderer.gameObject);
+                }
+            }
+
+            IReadOnlyList<Terrain> terrains = RadialGlobalRenderSystem.TerrainTargets;
+            for (int index = 0; index < terrains.Count; index++)
+            {
+                Terrain terrain = terrains[index];
+                if (terrain != null &&
+                    !s_UnityPickIgnoredObjects.Contains(terrain.gameObject))
+                {
+                    s_UnityPickIgnoredObjects.Add(terrain.gameObject);
+                }
+            }
+
+            return HandleUtility.PickGameObject(
+                position,
+                false,
+                s_UnityPickIgnoredObjects.Count == 0
+                    ? null
+                    : s_UnityPickIgnoredObjects.ToArray());
         }
 
         /// <summary>
@@ -1960,12 +2977,33 @@ namespace Omni.Editor.Overlay
             GameObject unityHit,
             bool unityHitIsRadialTarget)
         {
-            if (status == OmniSelfCenteredRadialGpuPicker.PickStatus.Hit)
+            return ResolveSelfCenteredRadialClick(
+                status, gpuHit, unityHit, unityHitIsRadialTarget).Hit;
+        }
+
+        /// <summary>確定したクリック結果へScene View標準の修飾キー規約を適用します。</summary>
+        internal static void ApplySelfCenteredClickResolution(
+            in SelfCenteredClickResolution resolution, Event e)
+        {
+            if (resolution.Outcome == SelfCenteredClickOutcome.Unavailable)
             {
-                return gpuHit;
+                // 一時的にPickerを使えないだけで、実Missではありません。選択を維持し、
+                // 次のユーザー入力まで自動再試行や周期Repaintを発生させません。
+                return;
             }
 
-            return unityHitIsRadialTarget ? null : unityHit;
+            if (resolution.Outcome == SelfCenteredClickOutcome.Miss)
+            {
+                if (!e.shift && !e.control && !e.command)
+                {
+                    Selection.activeGameObject = null;
+                }
+
+                SceneView.RepaintAll();
+                return;
+            }
+
+            ApplySelfCenteredClickResult(resolution.Hit, e);
         }
 
         /// <summary>
@@ -2040,6 +3078,17 @@ namespace Omni.Editor.Overlay
             if (candidate == null)
             {
                 return false;
+            }
+
+            // BRG移行後のAuthoring RendererはLegacyのTargets列から外れますが、
+            // 恒久抑止leaseがBRG所有権の正本です。ここを見ないとGPU PickerがMissした地点で
+            // 未ワープの巨大RendererをUnity Pickingが拾い、画面に無いSun/Earth等を選択します。
+            // Dictionary lookupだけなので、Scene/Renderer全走査や毎フレーム処理は増えません。
+            Renderer ownedRenderer = candidate.GetComponent<Renderer>();
+            if (ownedRenderer != null &&
+                RadialRendererSuppressionRegistry.IsPersistentlySuppressed(ownedRenderer))
+            {
+                return true;
             }
 
             IReadOnlyList<Renderer> targets = RadialGlobalRenderSystem.Targets;
@@ -4410,7 +5459,9 @@ namespace Omni.Editor.Overlay
             {
                 if (s_CameraHiddenProxies[i] != null)
                 {
-                    s_CameraHiddenProxies[i].forceRenderingOff = false;
+                    RadialRendererSuppressionRegistry.RestoreTransient(
+                        s_CameraHiddenProxies[i],
+                        false);
                 }
             }
 

@@ -22,6 +22,8 @@ namespace Omni.Editor.Manager.Tests
         private bool m_UseCullingSaved;
         private bool m_DisableCullingSaved;
         private bool m_HasCullingDebug;
+        private System.Func<Camera, RadialWarpSource> m_DriverProvider;
+        private System.Func<Camera, SceneViewLogicalRenderContext> m_ContextProvider;
 
         /// <summary>
         /// 他のEditModeテストが残した静的フラグに依存せず、実際に非恒等Radial経路を検証します。
@@ -30,6 +32,8 @@ namespace Omni.Editor.Manager.Tests
         [SetUp]
         public void SetUp()
         {
+            m_DriverProvider = RadialGlobalRenderSystem.SceneViewDriverProvider;
+            m_ContextProvider = RadialGlobalRenderSystem.SceneViewLogicalContextProvider;
             m_WarpEnabledSaved = RadialGlobalRenderSystem.WarpEnabled;
             m_HasWarpEnabled = true;
             m_UseCullingSaved = OmniCullingDebug.UseCulling;
@@ -44,8 +48,8 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
-            RadialGlobalRenderSystem.SceneViewDriverProvider = null;
-            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = null;
+            RadialGlobalRenderSystem.SceneViewDriverProvider = m_DriverProvider;
+            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = m_ContextProvider;
             RadialGlobalRenderSystem.RestoreAllCameraOverrides();
             for (int i = m_CreatedObjects.Count - 1; i >= 0; i--)
             {

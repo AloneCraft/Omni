@@ -55,6 +55,10 @@ namespace Omni
             internal bool BoundsOverridden;
             internal Vector3 AppliedWorldCenter;
             internal Vector3 AppliedWorldExtent;
+            internal Bounds AppliedWorldBounds;
+            internal Bounds OriginalWorldBounds;
+            internal bool OriginalWorldBoundsWasCustom;
+            internal bool WorldBoundsOwnershipCaptured;
             internal int LastSynchronizedFrame=-1;
         }
 
@@ -385,7 +389,9 @@ namespace Omni
                 if(existing.Unsupported)
                 {
                     existing.Unsupported=false;
-                    source.forceRenderingOff=existing.SourceForceRenderingOff;
+                    RadialRendererSuppressionRegistry.RestoreTransient(
+                        source,
+                        existing.SourceForceRenderingOff);
 
                     // 診断文字列も一緒に落とします。残すとOmni Debugの
                     // 「未対応Renderer／Material」が解消済みの対象を挙げ続け、
@@ -466,6 +472,11 @@ namespace Omni
             // 「有効なBoundsを渡し続けること」が優先です。
             Vector3 boundsCenter=ClampToCullingBoundsRange(cameraPosition);
             Vector3 worldExtent=ResolveWorldExtent();
+            var desiredWorldBounds=new Bounds(boundsCenter,worldExtent*2.0f);
+            if(!IsFinite(desiredWorldBounds.center)||!IsFinite(desiredWorldBounds.extents))
+            {
+                return false;
+            }
 
             // カメラがResyncDistance以内にとどまっている間は書き直しません。判定は必ず
             // ワールド単位で行います。ローカル距離としきい値を比べると、lossyScaleが大きい対象で
@@ -475,23 +486,42 @@ namespace Omni
                 (record.AppliedWorldCenter-boundsCenter).sqrMagnitude<=
                     CullingBoundsResyncDistance*CullingBoundsResyncDistance&&
                 (record.AppliedWorldExtent-worldExtent).sqrMagnitude<=
-                    CullingBoundsResyncDistance*CullingBoundsResyncDistance)
+                    CullingBoundsResyncDistance*CullingBoundsResyncDistance&&
+                BoundsContainsBounds(meshRenderer.bounds,in desiredWorldBounds))
             {
                 record.LastSynchronizedFrame=Time.renderedFrameCount;
                 return true;
             }
 
-            Transform target=meshRenderer.transform;
-            Vector3 localCenter=target.InverseTransformPoint(boundsCenter);
-            Vector3 localExtents=ResolveLocalExtents(target,worldExtent);
-            if(!IsFinite(localCenter)||!IsFinite(localExtents))
+            if(!record.WorldBoundsOwnershipCaptured)
             {
+                CaptureWorldBoundsOwnership(
+                    meshRenderer,
+                    out record.OriginalWorldBounds,
+                    out record.OriginalWorldBoundsWasCustom);
+                record.WorldBoundsOwnershipCaptured=true;
+            }
+
+            // 巨大TransformではInverseTransformPointでworld中心をlocalへ落とすと、
+            // 1e12位置・1e9 scale程度でも数十km単位の丸め誤差になります。
+            // Renderer.boundsのworld-space custom BoundsならTransform精度から独立し、
+            // Unity native cullingへ意図したカメラ中心AABBをそのまま渡せます。
+            meshRenderer.bounds=desiredWorldBounds;
+            Bounds appliedWorldBounds=meshRenderer.bounds;
+            if(!BoundsContainsBounds(in appliedWorldBounds,in desiredWorldBounds))
+            {
+                RestoreWorldBoundsOwnership(
+                    meshRenderer,
+                    in record.OriginalWorldBounds,
+                    record.OriginalWorldBoundsWasCustom);
+                record.WorldBoundsOwnershipCaptured=false;
+                record.BoundsOverridden=false;
                 return false;
             }
 
-            meshRenderer.localBounds=new Bounds(localCenter,localExtents*2.0f);
             record.AppliedWorldCenter=boundsCenter;
             record.AppliedWorldExtent=worldExtent;
+            record.AppliedWorldBounds=desiredWorldBounds;
             record.BoundsOverridden=true;
             record.LastSynchronizedFrame=Time.renderedFrameCount;
             return true;
@@ -756,19 +786,72 @@ namespace Omni
         {
             if(record.Source!=null)
             {
-                record.Source.forceRenderingOff=record.SourceForceRenderingOff;
+                RadialRendererSuppressionRegistry.RestoreTransient(
+                    record.Source,
+                    record.SourceForceRenderingOff);
 
-                // Meshから導かれる本来のBoundsへ戻します。上書き前の値を代入し直すのではなく
-                // Resetを使うのは、代入し直すと「上書き済み」フラグが立ったままになり、
-                // 以降Meshを差し替えてもBoundsが追従しなくなるためです。
-                if(record.BoundsOverridden&&record.Source is MeshRenderer meshRenderer)
+                if(record.BoundsOverridden&&record.Source is MeshRenderer meshRenderer&&
+                    record.WorldBoundsOwnershipCaptured&&
+                    meshRenderer.bounds.Equals(record.AppliedWorldBounds))
                 {
-                    meshRenderer.ResetLocalBounds();
+                    RestoreWorldBoundsOwnership(
+                        meshRenderer,
+                        in record.OriginalWorldBounds,
+                        record.OriginalWorldBoundsWasCustom);
                 }
             }
 
             record.BoundsOverridden=false;
+            record.WorldBoundsOwnershipCaptured=false;
             ReleaseColliders(record.Colliders);
+        }
+
+        private static void CaptureWorldBoundsOwnership(
+            Renderer renderer,out Bounds originalWorldBounds,
+            out bool originalWorldBoundsWasCustom)
+        {
+            originalWorldBounds=renderer.bounds;
+            renderer.ResetBounds();
+            Bounds nativeWorldBounds=renderer.bounds;
+            originalWorldBoundsWasCustom=!originalWorldBounds.Equals(nativeWorldBounds);
+            if(originalWorldBoundsWasCustom)
+            {
+                renderer.bounds=originalWorldBounds;
+            }
+        }
+
+        private static void RestoreWorldBoundsOwnership(
+            Renderer renderer,in Bounds originalWorldBounds,
+            bool originalWorldBoundsWasCustom)
+        {
+            if(originalWorldBoundsWasCustom)
+            {
+                renderer.bounds=originalWorldBounds;
+            }
+            else
+            {
+                renderer.ResetBounds();
+            }
+        }
+
+        private static bool BoundsContainsBounds(
+            in Bounds container,in Bounds content)
+        {
+            if(!IsFinite(container.center)||!IsFinite(container.extents))
+            {
+                return false;
+            }
+
+            Vector3 containerMinimum=container.min;
+            Vector3 containerMaximum=container.max;
+            Vector3 contentMinimum=content.min;
+            Vector3 contentMaximum=content.max;
+            return containerMinimum.x<=contentMinimum.x&&
+                containerMinimum.y<=contentMinimum.y&&
+                containerMinimum.z<=contentMinimum.z&&
+                containerMaximum.x>=contentMaximum.x&&
+                containerMaximum.y>=contentMaximum.y&&
+                containerMaximum.z>=contentMaximum.z;
         }
 
         private static bool IsFinite(Vector3 value)

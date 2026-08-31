@@ -88,5 +88,28 @@ namespace Omni.BatchRendering.Tests
             Assert.That(secondA, Is.EqualTo(firstA));
             Assert.That(secondA.Value, Is.EqualTo(firstA.Value));
         }
+
+        [Test, Category("Unit")]
+        public void ViewKey_FromCameraUsesCameraComponentEntityId()
+        {
+            var owner = new GameObject(nameof(ViewKey_FromCameraUsesCameraComponentEntityId));
+            try
+            {
+                Camera camera = owner.AddComponent<Camera>();
+                RadialBatchViewKey key = RadialBatchViewKey.FromCamera(camera);
+
+                Assert.That(
+                    key.Value,
+                    Is.EqualTo(EntityId.ToULong(camera.GetEntityId())));
+                Assert.That(
+                    key.Value,
+                    Is.Not.EqualTo(EntityId.ToULong(owner.GetEntityId())),
+                    "BRG Camera culling viewID identifies the Camera component.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(owner);
+            }
+        }
     }
 }

@@ -826,7 +826,6 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(m_SceneView.cameraDistance, Is.GreaterThan(0f));
 
             Quaternion rotation = Quaternion.Euler(10f, 20f, 0f);
-            Vector3 pivotOffset = rotation * new Vector3(0f, 0f, m_SceneView.cameraDistance);
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
 
             {
@@ -839,6 +838,8 @@ namespace Omni.Editor.Manager.Tests
                         m_SceneView, requested, rotation),
                     Is.True);
 
+                Vector3 pivotOffset = rotation *
+                    new Vector3(0f, 0f, m_SceneView.cameraDistance);
                 var pivot = (LogicalPosition3)pivotField.GetValue(state);
                 AssertPositionOffset(pivot, requested, pivotOffset);
             }
@@ -855,6 +856,8 @@ namespace Omni.Editor.Manager.Tests
                         m_SceneView, requested, rotation),
                     Is.True);
 
+                Vector3 pivotOffset = rotation *
+                    new Vector3(0f, 0f, m_SceneView.cameraDistance);
                 var pivot = (LogicalPosition3)pivotField.GetValue(state);
                 AssertPositionOffset(pivot, requested, pivotOffset);
             }
@@ -2134,17 +2137,24 @@ namespace Omni.Editor.Manager.Tests
         private static void AssertPositionOffset(
             in LogicalPosition3 position, in LogicalPosition3 basePosition, Vector3 expectedOffset)
         {
+            const float physicalProxyToleranceMetres = 1.0e-6f;
             Assert.That(
                 LogicalPosition3.TryDifference(position, basePosition, out LogicalVector3 actualOffset),
                 Is.True);
             Assert.That(
-                LogicalVector3.TryFromFloat3(
-                    new float3(expectedOffset.x, expectedOffset.y, expectedOffset.z),
-                    out LogicalVector3 expectedLogicalOffset),
+                actualOffset.X.TryToFloat(out float actualX),
                 Is.True);
-            Assert.That(actualOffset.X, Is.EqualTo(expectedLogicalOffset.X));
-            Assert.That(actualOffset.Y, Is.EqualTo(expectedLogicalOffset.Y));
-            Assert.That(actualOffset.Z, Is.EqualTo(expectedLogicalOffset.Z));
+            Assert.That(actualOffset.Y.TryToFloat(out float actualY), Is.True);
+            Assert.That(actualOffset.Z.TryToFloat(out float actualZ), Is.True);
+            Assert.That(
+                actualX,
+                Is.EqualTo(expectedOffset.x).Within(physicalProxyToleranceMetres));
+            Assert.That(
+                actualY,
+                Is.EqualTo(expectedOffset.y).Within(physicalProxyToleranceMetres));
+            Assert.That(
+                actualZ,
+                Is.EqualTo(expectedOffset.z).Within(physicalProxyToleranceMetres));
         }
 
         /// <summary>

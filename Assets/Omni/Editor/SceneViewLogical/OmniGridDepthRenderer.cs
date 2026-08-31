@@ -182,6 +182,8 @@ namespace Omni.Editor.SceneViewLogical
     internal static class OmniGridDepthRenderer
     {
         private const string ShaderName = "Hidden/Omni/EditorGridDepth";
+        private const string DepthUnavailableWarning =
+            "[Omni] Scene View depth is unavailable; grid occlusion is disabled and drawing remains fail-open.";
         private const float MinimumLineLengthPixels = 0.01f;
         private const float DefaultLineWidthPixels = 1.0f;
 
@@ -196,6 +198,7 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly int OccludedZTestId = Shader.PropertyToID("_OccludedZTest");
         private static readonly int OccludedOpacityId = Shader.PropertyToID("_OccludedOpacity");
         private static readonly int UseTextureId = Shader.PropertyToID("_UseTexture");
+        private static bool s_DepthUnavailableWarningPending;
 
         static OmniGridDepthRenderer()
         {
@@ -269,12 +272,47 @@ namespace Omni.Editor.SceneViewLogical
             if (!state.DepthUnavailableLogged)
             {
                 state.DepthUnavailableLogged = true;
-                Debug.LogWarning("[Omni] Scene View depth is unavailable; grid occlusion is disabled and drawing remains fail-open.");
+                QueueDepthUnavailableWarning();
             }
 
             return new OmniGridDepthSubmissionResult(
                 OmniGridDepthRenderStatus.FallbackUnoccluded,
                 "Scene View depth is unavailable; drawing the grid unoccluded.");
+        }
+
+        /// <summary>
+        /// Console警告を現在のScene GUI/Repaintから切り離し、次のEditor更新境界へ積みます。
+        /// Repaint中の同期ログはConsole/UI Toolkitの再描画を呼び、DX12 frameを破壊するため禁止です。
+        /// </summary>
+        private static void QueueDepthUnavailableWarning()
+        {
+            if (s_DepthUnavailableWarningPending)
+            {
+                return;
+            }
+
+            s_DepthUnavailableWarningPending = true;
+            EditorApplication.delayCall -= FlushDepthUnavailableWarning;
+            EditorApplication.delayCall += FlushDepthUnavailableWarning;
+        }
+
+        private static void FlushDepthUnavailableWarning()
+        {
+            EditorApplication.delayCall -= FlushDepthUnavailableWarning;
+            if (!s_DepthUnavailableWarningPending)
+            {
+                return;
+            }
+
+            s_DepthUnavailableWarningPending = false;
+            Debug.LogWarning(DepthUnavailableWarning);
+        }
+
+        /// <summary>テストとDomain/Scene破棄時に保留中の警告を安全に解除します。</summary>
+        internal static void CancelDeferredDepthUnavailableWarningForTesting()
+        {
+            s_DepthUnavailableWarningPending = false;
+            EditorApplication.delayCall -= FlushDepthUnavailableWarning;
         }
 
         /// <summary>
@@ -677,6 +715,7 @@ namespace Omni.Editor.SceneViewLogical
 
         private static void DisposeAll()
         {
+            CancelDeferredDepthUnavailableWarningForTesting();
             foreach (KeyValuePair<EntityId, PerSceneViewState> pair in States)
             {
                 pair.Value.Dispose();

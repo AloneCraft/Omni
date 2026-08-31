@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Omni.Core;
 using Omni.Diagnostics;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewOrtho;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
@@ -73,6 +74,17 @@ namespace Omni.Editor.SceneViewNavigation
             state.Diagnostic = visible
                 ? OmniL10n.Tr("Navigator: ready")
                 : OmniL10n.Tr("Navigator: overlay hidden (native navigation)");
+
+            // 操作ゲートだけを切り替えると、非表示を要求してもOverlayのVisualElementが
+            // パネル上に残り、Scene canvasへのPickingを遮ります。公開Overlay APIの
+            // displayedと同期して、falseではレイアウトとhit testingの両方から除外します。
+            if (sceneView.TryGetOverlay(
+                    OmniSceneOverlay.OverlayId,
+                    out UnityEditor.Overlays.Overlay overlay) &&
+                overlay.displayed != visible)
+            {
+                overlay.displayed = visible;
+            }
         }
 
         /// <summary>指定Scene ViewでOmni固有ナビゲーションを処理してよいか返します。</summary>

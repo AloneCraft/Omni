@@ -66,21 +66,9 @@ namespace Omni.Editor.SceneViewLogical
         /// 境界キューブの6面を、8隅（bit0=X, bit1=Y, bit2=Zで正側=1）の頂点indexで表します。
         /// 5列目は面の法線軸（0=X, 1=Y, 2=Z）で、<see cref="GetGridPlaneColor"/>の色選びに使います。
         /// </summary>
-        /// <summary>
-        /// 境界キューブの隣接する面同士が辺でわずかに重なるよう、面内2軸だけを外側へ広げる
-        /// マージンです（<see cref="ExpandBoundaryFaceVertex"/>参照）。
-        /// </summary>
-        /// <remarks>
-        /// 面ごとに独立した4頂点クアッドを別々の<c>Graphics.DrawMeshNow</c>で描いており、
-        /// 隣接する面の辺はどちらも同じ<see cref="FloatLimit"/>の頂点座標を参照するため
-        /// 理論上は隙間なく接するはずですが、実機ではグレージング角度（辺をほぼ真正面から
-        /// 見る角度）でカメラ距離に関係なく辺沿いに背景が透ける隙間（クラック）が確認されました
-        /// （立方体の内側からでも外側からでも発生）。複数の描画コールにまたがる、ちょうど
-        /// 幅ゼロで接する境界は、グレージング角度でのラスタライズ精度に対して頑健ではないため、
-        /// 面を辺のわずか外側まで重ねて隙間の余地を無くします。10000mの立方体に対して数m程度
-        /// なので見た目には影響しません。
-        /// </remarks>
-        private const float BoundaryFaceOverlapMargin = 5.0f;
+        // 面と辺は必ず同じ±FloatLimitの8隅を共有します。以前の5m面内膨張は遠景では
+        // 小さくても、カメラが境界へ接近すると大きな画面差になり、面と線が分離しました。
+        // ラスタライズ境界は後段の1px辺描画で覆い、幾何そのものはずらしません。
         private static readonly int ProjectionParamsId = Shader.PropertyToID("_ProjectionParams");
         /// <summary>
         /// 境界キューブの面がImmediate-mode描画で<see cref="GL.GetGPUProjectionMatrix"/>へ渡す
@@ -187,6 +175,20 @@ namespace Omni.Editor.SceneViewLogical
             new Vector2(-1.0f, 1.0f),  new Vector2(0.0f, 1.0f),  new Vector2(1.0f, 1.0f),
         };
         internal static int BoundaryFaceCount => BoundaryFaces.GetLength(0);
+
+        /// <summary>
+        /// 境界面がシーン画素より手前だった場合のStraight Alpha合成期待値です。
+        /// 実描画ではShaderの深度テストが「手前か」を決め、この式をBlend stateが適用します。
+        /// </summary>
+        internal static Color BlendBoundaryFaceForTesting(Color scene, Color face)
+        {
+            float inverseAlpha = 1.0f - face.a;
+            return new Color(
+                face.r * face.a + scene.r * inverseAlpha,
+                face.g * face.a + scene.g * inverseAlpha,
+                face.b * face.a + scene.b * inverseAlpha,
+                face.a + scene.a * inverseAlpha);
+        }
         internal static int BoundaryEdgeCount => BoundaryEdges.GetLength(0);
         /// <summary>正負3軸に描く中空円マーカーの合計数です。</summary>
         internal static int AxisEndpointCount => 6;
@@ -201,12 +203,30 @@ namespace Omni.Editor.SceneViewLogical
             Camera.onPreCull += OnCameraPreCull;
             Camera.onPostRender += OnCameraPostRender;
             EditorApplication.hierarchyWindowItemByEntityIdOnGUI += OnHierarchyItemGui;
+            // Unity標準のScene View選択はduringSceneGuiより前にMouseDown/MouseUpを
+            // Usedへ変えるため、Radial専用の入力所有権はbeforeSceneGuiで確定します。
+            // 境界・輪郭・ギズモの描画順はOnSceneGuiに残します。
+            SceneView.beforeSceneGui += OnBeforeSceneGui;
             SceneView.duringSceneGui += OnSceneGui;
             AssemblyReloadEvents.beforeAssemblyReload += RestoreHiddenRenderers;
             EditorApplication.quitting += RestoreHiddenRenderers;
             EditorApplication.quitting += ClearFixedGridCaches;
             AssemblyReloadEvents.beforeAssemblyReload += ClearFixedGridCaches;
             EditorApplication.update += PruneFixedGridCaches;
+        }
+
+        private static void OnBeforeSceneGui(SceneView sceneView)
+        {
+            if (sceneView == null || sceneView.camera == null)
+            {
+                return;
+            }
+
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+            LogicalLinearReferenceMeshRenderer.EnsureSelfCenteredPanelPointerInput(
+                sceneView, state);
+            LogicalLinearReferenceMeshRenderer.HandleSelfCenteredRadialPicking(
+                sceneView, state);
         }
 
         internal static bool ShouldLockGizmo(
@@ -378,7 +398,7 @@ namespace Omni.Editor.SceneViewLogical
                     if (renderer.forceRenderingOff &&
                         !LogicalRenderProxyRegistry.IsSourceSuppressed(renderer))
                     {
-                        renderer.forceRenderingOff = false;
+                        RadialRendererSuppressionRegistry.RestoreTransient(renderer, false);
                     }
 
                     continue;
@@ -495,12 +515,19 @@ namespace Omni.Editor.SceneViewLogical
                 Renderer renderer = HiddenRenderers[i];
                 if (renderer != null)
                 {
-                    renderer.forceRenderingOff = false;
+                    RadialRendererSuppressionRegistry.RestoreTransient(renderer, false);
                 }
             }
 
             HiddenRenderers.Clear();
         }
+
+        internal static void TrackHiddenRendererForTests(Renderer renderer)
+        {
+            if (renderer != null) HiddenRenderers.Add(renderer);
+        }
+
+        internal static void RestoreHiddenRenderersForTests() => RestoreHiddenRenderers();
 
         private static void OnHierarchyItemGui(EntityId entityId, Rect rowRect)
         {
@@ -531,14 +558,27 @@ namespace Omni.Editor.SceneViewLogical
             // Standard側のクリック判定より先に処理されるのと同じ理由で、他の描画より先に呼びます。
             // ハンドルを先に登録しておくことで、HandleUtilityの最近傍コントロール調停でハンドル上の
             // クリックが優先されます。
+            int nearestBeforeLogicalGizmos = HandleUtility.nearestControl;
             LogicalLinearReferenceMeshRenderer.DrawSelfCenteredRadialGizmos(sceneView, state);
+            int nearestAfterLogicalGizmos = HandleUtility.nearestControl;
+            LogicalLinearReferenceMeshRenderer.PromoteSelfCenteredPickingControlAfterGizmos(
+                sceneView,
+                nearestBeforeLogicalGizmos,
+                nearestAfterLogicalGizmos);
 
-            // ギズモを先に登録してから既定選択コントロールを登録します。これにより、ハンドル上の
-            // MouseDownはnearestControl調停でギズモに渡り、自己中心Radialのメッシュ選択は奪いません。
-            if (LogicalLinearReferenceMeshRenderer.HandleSelfCenteredRadialPicking(sceneView, state))
-            {
-                return;
-            }
+            // beforeSceneGuiでUnity標準Controlがnearestになった場合でも、ここまでに実体
+            // ギズモがhotControlを取得しなければBRG MeshのクリックをRadial選択へ引き継ぎます。
+            // 追加のGetControlIDやGPU走査は行わず、クリック完了時だけ既存Pickerを実行します。
+            LogicalLinearReferenceMeshRenderer.CaptureUnclaimedSelfCenteredMouseDown(
+                sceneView, state);
+
+            // UI Toolkitパネルでnative pickingより先に所有した実クリックは、Camera.currentと
+            // HandleUtilityの文脈が揃うこのSceneGUIで既存GPU Pickerへ一度だけ渡します。
+            LogicalLinearReferenceMeshRenderer.ProcessSelfCenteredPanelPointerInput(
+                sceneView, state);
+
+            // Radialメッシュ選択の入力所有権はbeforeSceneGuiで処理済みです。ここで再度
+            // GetControlIDするとLayoutとMouseDownのID列を変えてしまうため呼び直しません。
             // 境界グリッドはGPU資源や一時的なSceneView状態に依存します。グリッド側の
             // 例外で選択輪郭まで描画されなくなると、Hierarchy選択でも何も見えないため、
             // 描画を分離して輪郭経路を必ず継続します。
@@ -2067,26 +2107,6 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// 面の法線軸以外の2軸だけを<see cref="BoundaryFaceOverlapMargin"/>分だけ中心から
-        /// さらに外側へ押し出します。法線軸はそのまま（面は自分の平面上にとどまる）なので、
-        /// 面自体が反対側へ突き出ることはなく、隣接面との境界だけがわずかに重なります。
-        /// </summary>
-        private static Vector3 ExpandBoundaryFaceVertex(Vector3 corner, int normalAxis)
-        {
-            for (int axis = 0; axis < 3; axis++)
-            {
-                if (axis == normalAxis)
-                {
-                    continue;
-                }
-
-                corner[axis] += Mathf.Sign(corner[axis]) * BoundaryFaceOverlapMargin;
-            }
-
-            return corner;
-        }
-
-        /// <summary>
         /// 境界キューブの6面を、面ごとのサブメッシュに分けた24頂点のメッシュとして返します。
         /// 色は面ごとに違うので、1回のDrawMeshNowでまとめず面単位で描き分けます。
         /// </summary>
@@ -2107,20 +2127,8 @@ namespace Omni.Editor.SceneViewLogical
                 };
             }
 
-            var corners = new Vector3[8];
-            FillBoundaryCorners(corners);
-
+            Vector3[] vertices = CreateBoundaryFaceVertices();
             int faceCount = BoundaryFaces.GetLength(0);
-            var vertices = new Vector3[faceCount * 4];
-            for (int i = 0; i < faceCount; i++)
-            {
-                int normalAxis = BoundaryFaces[i, 4];
-                for (int corner = 0; corner < 4; corner++)
-                {
-                    vertices[(i * 4) + corner] =
-                        ExpandBoundaryFaceVertex(corners[BoundaryFaces[i, corner]], normalAxis);
-                }
-            }
 
             s_BoundaryFaceMesh.Clear();
             s_BoundaryFaceMesh.subMeshCount = faceCount;
@@ -2135,9 +2143,32 @@ namespace Omni.Editor.SceneViewLogical
             // Cull Offの単色描画なので法線・UVは不要です。バウンズだけは実サイズ+重なりマージン分へ
             // 広げて、カメラが立方体の内側にいるときにカリングで消えないようにします。
             s_BoundaryFaceMesh.bounds = new Bounds(
-                Vector3.zero, Vector3.one * ((FloatLimit + BoundaryFaceOverlapMargin) * 2.0f));
+                Vector3.zero, Vector3.one * (FloatLimit * 2.0f));
             s_BoundaryFaceMeshLimit = FloatLimit;
+            OmniInvariantMonitor.NotifyBoundaryFaceEdgeAlignment(vertices, FloatLimit);
             return s_BoundaryFaceMesh;
+        }
+
+        private static Vector3[] CreateBoundaryFaceVertices()
+        {
+            var corners = new Vector3[8];
+            FillBoundaryCorners(corners);
+            int faceCount = BoundaryFaces.GetLength(0);
+            var vertices = new Vector3[faceCount * 4];
+            for (int face = 0; face < faceCount; face++)
+            {
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    vertices[(face * 4) + corner] = corners[BoundaryFaces[face, corner]];
+                }
+            }
+
+            return vertices;
+        }
+
+        internal static Vector3[] GetBoundaryFaceVerticesForTesting()
+        {
+            return CreateBoundaryFaceVertices();
         }
 
         private static Material GetBoundaryFaceMaterial()

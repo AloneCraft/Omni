@@ -35,8 +35,39 @@ namespace Omni.Galaxy{
         [SerializeField]private GalaxyBodyBinding[] m_Bindings=new GalaxyBodyBinding[0];
         [SerializeField]private Transform[] m_IslandRoots=new Transform[0];
 
-        private Dictionary<string,int> m_Lookup;
+        private Dictionary<LookupKey,int> m_Lookup;
         private string m_ActiveIsland;
+
+        private readonly struct LookupKey:IEquatable<LookupKey>{
+            private readonly string m_Island;
+            private readonly string m_BodyKey;
+
+            public LookupKey(string island,string bodyKey){
+                this.m_Island=island;
+                this.m_BodyKey=bodyKey;
+            }
+
+            public bool Equals(LookupKey other){
+                return string.Equals(this.m_Island,other.m_Island,StringComparison.Ordinal)&&
+                    string.Equals(this.m_BodyKey,other.m_BodyKey,StringComparison.Ordinal);
+            }
+
+            public override bool Equals(object obj){
+                return obj is LookupKey other&&this.Equals(other);
+            }
+
+            public override int GetHashCode(){
+                unchecked{
+                    int islandHash=this.m_Island==null
+                        ? 0
+                        : StringComparer.Ordinal.GetHashCode(this.m_Island);
+                    int bodyHash=this.m_BodyKey==null
+                        ? 0
+                        : StringComparer.Ordinal.GetHashCode(this.m_BodyKey);
+                    return (islandHash*397)^bodyHash;
+                }
+            }
+        }
 
         /// <summary>
         /// 配置済みの天体を登録します。GalaxySceneBuilderから呼びます。
@@ -100,15 +131,13 @@ namespace Omni.Galaxy{
                 return;
             }
 
-            this.m_Lookup=new Dictionary<string,int>(bindingCount,StringComparer.Ordinal);
+            this.m_Lookup=new Dictionary<LookupKey,int>(bindingCount);
             for(int i=0;i<bindingCount;i++){
-                string key=MakeKey(this.m_Bindings[i].Island,this.m_Bindings[i].BodyKey);
+                var key=new LookupKey(
+                    this.m_Bindings[i].Island,
+                    this.m_Bindings[i].BodyKey);
                 this.m_Lookup[key]=i;
             }
-        }
-
-        private static string MakeKey(string island,string bodyKey){
-            return island+"/"+bodyKey;
         }
 
         /// <summary>
@@ -136,7 +165,7 @@ namespace Omni.Galaxy{
             failureReason=string.Empty;
             this.BuildLookupIfNeeded();
 
-            if(!this.m_Lookup.TryGetValue(MakeKey(island,bodyKey),out int index)){
+            if(!this.m_Lookup.TryGetValue(new LookupKey(island,bodyKey),out int index)){
                 failureReason=$"索引に無い（登録数={this.m_Lookup.Count}）";
                 return false;
             }
@@ -169,7 +198,7 @@ namespace Omni.Galaxy{
         public bool TryGetBodyRenderer(string island,string bodyKey,out MeshRenderer renderer){
             renderer=null;
             this.BuildLookupIfNeeded();
-            if(!this.m_Lookup.TryGetValue(MakeKey(island,bodyKey),out int index)){
+            if(!this.m_Lookup.TryGetValue(new LookupKey(island,bodyKey),out int index)){
                 return false;
             }
 

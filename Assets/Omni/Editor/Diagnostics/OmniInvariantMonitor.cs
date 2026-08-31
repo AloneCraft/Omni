@@ -41,6 +41,19 @@ namespace Omni.Editor.Diagnostics
 
         /// <summary>ドラッグ中に物理ピボットの書き込み経路が切り替わらないこと。</summary>
         PivotPathStableDuringDrag,
+
+        /// <summary>実クリックがHit/Miss/Unavailableを区別して選択へ適用されたこと。</summary>
+        SelectionClickApplied,
+
+        /// <summary>選択対象の輪郭が境界面より後段へ実際に提示されたこと。</summary>
+        SelectionOutlinePresented,
+
+        /// <summary>実F入力から論理フレーミングが適用されたこと。</summary>
+        FocusFrameApplied,
+
+        /// <summary>安全域面と安全域線が同じ8隅を共有していること。</summary>
+        BoundaryFaceEdgeAligned,
+
     }
 
     /// <summary>不変条件を評価した結果です。</summary>
@@ -187,6 +200,23 @@ namespace Omni.Editor.Diagnostics
         private static readonly Dictionary<OmniInvariantId, OmniInvariantViolation> Violations = new();
         private static readonly Dictionary<OmniInvariantId, OmniInvariantResult> LastResults = new();
         private static readonly HashSet<OmniInvariantId> Logged = new();
+        private static readonly Queue<string> PendingViolationLogs = new();
+        private static bool s_ViolationLogFlushScheduled;
+
+        // 輪郭は選択中のRepaintごとに提示されます。同じ対象・同じ提示成否を毎回文字列化して
+        // Recordすると監視自体がManaged GCを発生させるため、状態遷移時だけ記録します。
+        private static GameObject s_LastOutlineTarget;
+        private static bool s_LastOutlinePresented;
+        private static bool s_HasLastOutlinePresentation;
+        private static int s_SelectionClickAppliedRevision;
+        private static int s_FocusFrameAppliedRevision;
+        private static bool s_FocusFrameAppliedSincePreviousFrame;
+
+        internal static int SelectionClickAppliedRevision => s_SelectionClickAppliedRevision;
+        internal static int FocusFrameAppliedRevision => s_FocusFrameAppliedRevision;
+        internal static bool FocusFrameMoveExemptionPendingForTesting =>
+            s_FocusFrameAppliedSincePreviousFrame;
+        internal static int PendingViolationLogCountForTesting => PendingViolationLogs.Count;
 
         private static Quaternion s_PreviousRotation = Quaternion.identity;
         private static Vector3 s_PreviousCameraPosition;
@@ -201,6 +231,12 @@ namespace Omni.Editor.Diagnostics
 
         private static SceneViewLogicalViewportController.PivotWritePath s_PreviousPivotWritePath;
         private static bool s_HasPreviousPivotWritePath;
+
+        static OmniInvariantMonitor()
+        {
+            AssemblyReloadEvents.beforeAssemblyReload += CancelDeferredViolationLogs;
+            EditorApplication.quitting += CancelDeferredViolationLogs;
+        }
 
         /// <summary>不変条件の総数です。</summary>
         internal static int InvariantCount => Enum.GetValues(typeof(OmniInvariantId)).Length;
@@ -359,6 +395,22 @@ namespace Omni.Editor.Diagnostics
                 {
                     return OmniL10n.Tr("Path stable while dragging");
                 }
+                case OmniInvariantId.SelectionClickApplied:
+                {
+                    return OmniL10n.Tr("Selection click applied");
+                }
+                case OmniInvariantId.SelectionOutlinePresented:
+                {
+                    return OmniL10n.Tr("Selection outline presented");
+                }
+                case OmniInvariantId.FocusFrameApplied:
+                {
+                    return OmniL10n.Tr("Focus frame applied");
+                }
+                case OmniInvariantId.BoundaryFaceEdgeAligned:
+                {
+                    return OmniL10n.Tr("Boundary face/edge aligned");
+                }
                 default:
                 {
                     return id.ToString();
@@ -376,6 +428,13 @@ namespace Omni.Editor.Diagnostics
             s_HasPreviousPivotWritePath = false;
             s_InputSincePreviousFrame = false;
             s_Dragging = false;
+            s_LastOutlineTarget = null;
+            s_LastOutlinePresented = false;
+            s_HasLastOutlinePresentation = false;
+            s_SelectionClickAppliedRevision = 0;
+            s_FocusFrameAppliedRevision = 0;
+            s_FocusFrameAppliedSincePreviousFrame = false;
+            CancelDeferredViolationLogs();
         }
 
         /// <summary>
@@ -401,11 +460,131 @@ namespace Omni.Editor.Diagnostics
             // 種類ごとに初回の1件だけ出します（このクラスのdoc参照）。
             if (OmniEditorSettings.instance.LogInvariantViolations && Logged.Add(id))
             {
-                Debug.LogWarning(OmniL10n.Tr(
+                QueueViolationLog(OmniL10n.Tr(
                     "[Omni] Detected an invariant violation \"{0}\".\n  {1}\n  {2}\n" +
                     "  See the \"Invariants\" section of the Omni Debug overlay for the running count.",
                     GetDisplayName(id), result.Detail, context));
             }
+        }
+
+        private static void QueueViolationLog(string message)
+        {
+            PendingViolationLogs.Enqueue(message);
+            if (s_ViolationLogFlushScheduled)
+            {
+                return;
+            }
+
+            s_ViolationLogFlushScheduled = true;
+            EditorApplication.delayCall += FlushViolationLogs;
+        }
+
+        private static void FlushViolationLogs()
+        {
+            EditorApplication.delayCall -= FlushViolationLogs;
+            s_ViolationLogFlushScheduled = false;
+            while (PendingViolationLogs.Count > 0)
+            {
+                Debug.LogWarning(PendingViolationLogs.Dequeue());
+            }
+        }
+
+        private static void CancelDeferredViolationLogs()
+        {
+            if (s_ViolationLogFlushScheduled)
+            {
+                EditorApplication.delayCall -= FlushViolationLogs;
+                s_ViolationLogFlushScheduled = false;
+            }
+
+            PendingViolationLogs.Clear();
+        }
+
+        internal static void CancelDeferredViolationLogsForTesting()
+        {
+            CancelDeferredViolationLogs();
+        }
+
+        /// <summary>実クリックの確定結果をイベント駆動で記録します。</summary>
+        internal static void NotifySelectionClickApplied(
+            string outcome, string targetName, string failureStage)
+        {
+            s_SelectionClickAppliedRevision++;
+            OmniInvariantResult result = string.Equals(
+                    outcome, "Unavailable", StringComparison.Ordinal)
+                ? OmniInvariantResult.Skip("Picker unavailable: " + failureStage)
+                : OmniInvariantResult.Pass();
+            Record(
+                OmniInvariantId.SelectionClickApplied,
+                result,
+                $"outcome={outcome}, target={targetName}, picker={failureStage}");
+        }
+
+        /// <summary>輪郭の実描画結果をイベント駆動で記録します。</summary>
+        internal static void NotifySelectionOutlinePresented(
+            GameObject selected, int segmentCount, bool highDensity)
+        {
+            bool presented = segmentCount > 0;
+            if (s_HasLastOutlinePresentation &&
+                ReferenceEquals(s_LastOutlineTarget, selected) &&
+                s_LastOutlinePresented == presented)
+            {
+                return;
+            }
+
+            s_LastOutlineTarget = selected;
+            s_LastOutlinePresented = presented;
+            s_HasLastOutlinePresentation = true;
+            OmniInvariantResult result = presented
+                ? OmniInvariantResult.Pass()
+                : OmniInvariantResult.Fail("No outline segment reached the Scene View.");
+            Record(
+                OmniInvariantId.SelectionOutlinePresented,
+                result,
+                $"target={(selected != null ? selected.name : "<null>")}, " +
+                $"segments={segmentCount}, highDensity={highDensity}");
+        }
+
+        /// <summary>Fフォーカスの適用結果をイベント駆動で記録します。</summary>
+        internal static void NotifyFocusFrameApplied(
+            GameObject selected, bool framed, string detail)
+        {
+            s_FocusFrameAppliedRevision++;
+            s_FocusFrameAppliedSincePreviousFrame |= framed;
+            Record(
+                OmniInvariantId.FocusFrameApplied,
+                framed ? OmniInvariantResult.Pass() : OmniInvariantResult.Fail(detail),
+                $"target={(selected != null ? selected.name : "<null>")}, {detail}");
+        }
+
+        /// <summary>境界面メッシュを再構築したときだけ、辺と同じ8隅かを記録します。</summary>
+        internal static void NotifyBoundaryFaceEdgeAlignment(
+            Vector3[] faceVertices, float limit)
+        {
+            float maximumError = 0.0f;
+            bool valid = faceVertices != null && faceVertices.Length == 24 &&
+                float.IsFinite(limit) && limit > 0.0f;
+            if (valid)
+            {
+                for (int i = 0; i < faceVertices.Length; i++)
+                {
+                    Vector3 vertex = faceVertices[i];
+                    maximumError = Mathf.Max(
+                        maximumError,
+                        Mathf.Abs(Mathf.Abs(vertex.x) - limit),
+                        Mathf.Abs(Mathf.Abs(vertex.y) - limit),
+                        Mathf.Abs(Mathf.Abs(vertex.z) - limit));
+                }
+            }
+
+            valid &= maximumError <= 0.0f;
+            Record(
+                OmniInvariantId.BoundaryFaceEdgeAligned,
+                valid
+                    ? OmniInvariantResult.Pass()
+                    : OmniInvariantResult.Fail("Boundary face vertices differ from edge corners."),
+                $"vertices={faceVertices?.Length ?? 0}, limit={limit:G9}, " +
+                $"maximumWorldError={maximumError:G9}m");
         }
 
         /// <summary>
@@ -719,8 +898,7 @@ namespace Omni.Editor.Diagnostics
             }
 
             float limit =
-                SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(sceneView) *
-                SceneViewLogicalViewportController.CameraDistanceLimitRatio *
+                SceneViewLogicalViewportController.ResolveCameraDistanceSafeCeiling(sceneView) *
                 SceneViewLogicalViewportController.CameraDistanceLimitTolerance;
             return EvaluateCameraDistanceValue(sceneView.cameraDistance, limit);
         }
@@ -795,6 +973,12 @@ namespace Omni.Editor.Diagnostics
                     OmniL10n.Tr("Flying (WASD does not arrive as events)"));
             }
 
+            if (s_FocusFrameAppliedSincePreviousFrame)
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Intentional F focus frame movement"));
+            }
+
             if (s_InputSincePreviousFrame)
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("Input arrived this frame"));
@@ -861,6 +1045,12 @@ namespace Omni.Editor.Diagnostics
                     OmniL10n.Tr("Flying (speed is unbounded by design)"));
             }
 
+            if (s_FocusFrameAppliedSincePreviousFrame)
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Intentional F focus frame movement"));
+            }
+
             if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                     sceneView, out LogicalPosition3 current) ||
                 !LogicalPosition3.TryDifference(
@@ -879,7 +1069,8 @@ namespace Omni.Editor.Diagnostics
                     OmniL10n.Tr("Cannot measure the logical camera movement"));
             }
 
-            return EvaluateCameraMoveBoundedValues(moved, radius, cameraDistance);
+            return EvaluateCameraMoveBoundedValues(
+                s_FocusFrameAppliedSincePreviousFrame, moved, radius, cameraDistance);
         }
 
         /// <summary>
@@ -895,6 +1086,21 @@ namespace Omni.Editor.Diagnostics
             in LogicalScalar movedMetres, in LogicalScalar orbitRadiusMetres,
             in LogicalScalar cameraDistance)
         {
+            return EvaluateCameraMoveBoundedValues(
+                false, movedMetres, orbitRadiusMetres, cameraDistance);
+        }
+
+        internal static OmniInvariantResult EvaluateCameraMoveBoundedValues(
+            bool focusFrameApplied,
+            in LogicalScalar movedMetres, in LogicalScalar orbitRadiusMetres,
+            in LogicalScalar cameraDistance)
+        {
+            if (focusFrameApplied)
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Intentional F focus frame movement"));
+            }
+
             if (movedMetres.IsNegative || orbitRadiusMetres.IsNegative ||
                 cameraDistance.IsNegative ||
                 !SceneViewLogicalViewportController.TryResolveCameraMoveBoundMetres(
@@ -1036,6 +1242,13 @@ namespace Omni.Editor.Diagnostics
 
             // 入力の有無は「前回の評価から今回まで」の区間で見るため、評価し終えた時点で倒します。
             s_InputSincePreviousFrame = false;
+            s_FocusFrameAppliedSincePreviousFrame = false;
+        }
+
+        internal static void ResetTransientFrameStateForTesting()
+        {
+            s_InputSincePreviousFrame = false;
+            s_FocusFrameAppliedSincePreviousFrame = false;
         }
 
         /// <summary>Unity境界で使う単精度の刻み幅を返します。</summary>

@@ -1,0 +1,509 @@
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using Omni.BatchRendering;
+using Omni.Converter;
+using Omni.Editor.BatchRendering;
+using Omni.Editor.Diagnostics;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Omni.Editor.Manager.Tests
+{
+    /// <summary>Playerへ埋め込むScene単位BRG Materialの境界を検証します。</summary>
+    [TestFixture]
+    public sealed class RadialBrgSceneMaterialCollectionTests
+    {
+        private readonly List<Material> m_Materials = new();
+        private readonly List<Scene> m_Scenes = new();
+        private readonly List<string> m_TemporaryScenePaths = new();
+        private Scene m_PreviewScene;
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (m_PreviewScene.IsValid())
+            {
+                EditorSceneManager.ClosePreviewScene(m_PreviewScene);
+                m_PreviewScene = default;
+            }
+
+            for (int index = m_Scenes.Count - 1; index >= 0; index--)
+            {
+                Scene scene = m_Scenes[index];
+                if (scene.IsValid() && scene.isLoaded)
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+            m_Scenes.Clear();
+
+            foreach (string path in m_TemporaryScenePaths)
+            {
+                AssetDatabase.DeleteAsset(path);
+            }
+            m_TemporaryScenePaths.Clear();
+
+            foreach (Material material in m_Materials)
+            {
+                if (material != null)
+                {
+                    Object.DestroyImmediate(material);
+                }
+            }
+            m_Materials.Clear();
+        }
+
+        /// <summary>他SceneのMaterialとDontSave階層を対象Sceneへ含めません。</summary>
+        [Test]
+        public void CollectSceneMaterials_ContainsOnlyEligibleObjectsInTargetScene()
+        {
+            Scene target = CreateScene();
+            string temporaryPath = AssetDatabase.GenerateUniqueAssetPath(
+                "Assets/Omni/Editor/Manager/Tests/__RadialBrgSceneMaterialCollectionTests.unity");
+            m_TemporaryScenePaths.Add(temporaryPath);
+            Assert.That(EditorSceneManager.SaveScene(target, temporaryPath), Is.True);
+            Scene other = CreateScene();
+            Material targetMaterial = CreateMaterial("Target");
+            Material otherSceneMaterial = CreateMaterial("OtherScene");
+            Material dontSaveMaterial = CreateMaterial("DontSave");
+
+            CreateRenderer(target, targetMaterial, HideFlags.None);
+            CreateRenderer(target, dontSaveMaterial, HideFlags.DontSaveInEditor);
+            CreateRenderer(other, otherSceneMaterial, HideFlags.None);
+
+            HashSet<Material> result =
+                RadialSceneBrgEditorIntegration.CollectSceneMaterialsForTests(target);
+
+            Assert.That(result.Contains(targetMaterial), Is.True);
+            Assert.That(result.Contains(otherSceneMaterial), Is.False);
+            Assert.That(result.Contains(dontSaveMaterial), Is.False);
+        }
+
+        /// <summary>Preview SceneのRendererはPlayer用Manifestへ含めません。</summary>
+        [Test]
+        public void CollectSceneMaterials_PreviewSceneIsExcluded()
+        {
+            m_PreviewScene = EditorSceneManager.NewPreviewScene();
+            Material previewMaterial = CreateMaterial("Preview");
+            CreateRenderer(m_PreviewScene, previewMaterial, HideFlags.None);
+
+            HashSet<Material> result =
+                RadialSceneBrgEditorIntegration.CollectSceneMaterialsForTests(
+                    m_PreviewScene);
+
+            Assert.That(result, Is.Empty);
+        }
+
+        /// <summary>ロードScene向け差分更新は他Sceneの既存entryを保持します。</summary>
+        [Test]
+        public void MergeIncrementalEntries_PreservesUnrelatedAndReplacesRequiredSource()
+        {
+            Material sourceA = CreateMaterial("Source A");
+            Material sourceB = CreateMaterial("Source B");
+            Material oldSidecarA = CreateMaterial("Old Sidecar A");
+            Material newSidecarA = CreateMaterial("New Sidecar A");
+            Material sidecarB = CreateMaterial("Sidecar B");
+            RadialBrgMaterialManifestEntry oldA =
+                CreateEntry(sourceA, oldSidecarA, "old");
+            RadialBrgMaterialManifestEntry replacementA =
+                CreateEntry(sourceA, newSidecarA, "new");
+            RadialBrgMaterialManifestEntry existingB =
+                CreateEntry(sourceB, sidecarB, "stable");
+
+            List<RadialBrgMaterialManifestEntry> result =
+                RadialSceneBrgEditorIntegration.MergeIncrementalEntriesForTests(
+                    new[] { oldA, existingB },
+                    new[] { replacementA });
+
+            Assert.That(result, Has.Count.EqualTo(2));
+            Assert.That(result, Does.Contain(replacementA));
+            Assert.That(result, Does.Contain(existingB));
+            Assert.That(result.Contains(oldA), Is.False);
+        }
+
+        /// <summary>依存HashまたはGPU Instancingが不正なら再生成対象です。</summary>
+        [Test]
+        public void IsEntryCurrent_RequiresMatchingHashAndInstancing()
+        {
+            Material source = CreateMaterial("Source");
+            Material sidecar = CreateMaterial("Sidecar");
+            sidecar.enableInstancing = true;
+            RadialBrgMaterialManifestEntry entry =
+                CreateEntry(source, sidecar, "expected");
+
+            Assert.That(
+                RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
+                    entry, source, "expected"),
+                Is.True);
+            Assert.That(
+                RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
+                    entry, source, "changed"),
+                Is.False);
+            sidecar.enableInstancing = false;
+            Assert.That(
+                RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
+                    entry, source, "expected"),
+                Is.False);
+            sidecar.enableInstancing = true;
+            sidecar.DisableKeyword("DOTS_INSTANCING_ON");
+            Assert.That(
+                RadialSceneBrgEditorIntegration.IsEntryCurrentForTests(
+                    entry, source, "expected"),
+                Is.True,
+                "DOTS単一variantはMaterial keyword状態に依存しません。");
+        }
+
+        /// <summary>
+        /// 元のURP MaterialをそのままBRG化するとGPU pickingだけ命中し、Forward描画は
+        /// Radial座標へ移動しません。BRG Shaderは必ず生成済みRadial Materialから解決します。
+        /// </summary>
+        [Test]
+        public void ResolveBrgShader_GalaxySourceUsesGeneratedRadialShader()
+        {
+            const string sourcePath =
+                "Assets/Scenes/Galaxy/Materials/GalaxyMoon.mat";
+            Material source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
+            Assert.That(source, Is.Not.Null, sourcePath);
+
+            string radialPath =
+                RadialMaterialConverter.GetOmniMaterialOutputPath(source);
+            Material radial = AssetDatabase.LoadAssetAtPath<Material>(radialPath);
+            Assert.That(radial, Is.Not.Null, radialPath);
+            Assert.That(radial.shader, Is.Not.Null, radialPath);
+
+            Assert.That(
+                RadialSceneBrgEditorIntegration.TryResolveBrgShaderForTests(
+                    source,
+                    out Shader resolved,
+                    out string reason),
+                Is.True,
+                reason);
+            Assert.That(resolved, Is.SameAs(radial.shader));
+            Assert.That(resolved, Is.Not.SameAs(source.shader));
+            Assert.That(
+                AssetDatabase.GetAssetPath(resolved),
+                Does.StartWith("Assets/Omni/Generated/"));
+        }
+
+        /// <summary>
+        /// BRG sidecarからMaterial propertyだけを外し、DOTS metadata宣言は維持します。
+        /// これにより独自CBUFFERがMaterial propertyを所有してSRP Batcher非互換になる回帰を防ぎます。
+        /// </summary>
+        [Test]
+        public void StripBrgRadialProperties_PreservesDotsDeclarations()
+        {
+            char quote = (char)34;
+            string source =
+                "Shader " + quote + "Tests/BRG" + quote + "\n{\nProperties\n{\n" +
+                "  _BaseColor(" + quote + "Color" + quote + ", Color) = (1,1,1,1)\n" +
+                "  _RadialGlobal_RadialScale(" + quote + "Scale" + quote + ", Float) = 1\n" +
+                "}\nHLSLPROGRAM\n" +
+                "UNITY_DOTS_INSTANCED_PROP(float, _RadialGlobal_RadialScale)\n" +
+                "ENDHLSL\n}";
+
+            string result =
+                RadialSceneBrgEditorIntegration
+                    .StripBrgOnlyRadialMaterialPropertiesForTests(source);
+
+            StringAssert.Contains("_BaseColor", result);
+            StringAssert.DoesNotContain(
+                "_RadialGlobal_RadialScale(" + quote + "Scale" + quote,
+                result);
+            StringAssert.Contains(
+                "UNITY_DOTS_INSTANCED_PROP(float, _RadialGlobal_RadialScale)",
+                result);
+        }
+
+        /// <summary>
+        /// BRG専用sidecarの各programをDOTS単一経路へ固定します。
+        /// </summary>
+        [Test]
+        public void PrepareBrgShader_RequiresDotsPathInEveryProgram()
+        {
+            const string optional = "#pragma multi_compile _ DOTS_INSTANCING_ON";
+            const string required = "#pragma multi_compile DOTS_INSTANCING_ON";
+            const string include =
+                "#include_with_pragmas \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl\"";
+            const string motionInclude =
+                "#include_with_pragmas \"Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl\"";
+            string source =
+                "HLSLPROGRAM\n" + optional + "\n#pragma multi_compile_instancing\n" +
+                include + "\n" + motionInclude + "\nENDHLSL\n" +
+                "HLSLPROGRAM\nENDHLSL";
+
+            string result = RadialSceneBrgEditorIntegration
+                .PrepareBrgShaderProgramsForTests(source);
+
+            StringAssert.DoesNotContain(include, result);
+            Assert.That(
+                CountOccurrences(result, "#define OMNI_BRG_SIDECAR 1"),
+                Is.EqualTo(2));
+            Assert.That(
+                CountOccurrences(result, required),
+                Is.EqualTo(2));
+            StringAssert.DoesNotContain(optional, result);
+            StringAssert.DoesNotContain("#pragma multi_compile_instancing", result);
+            StringAssert.DoesNotContain(motionInclude, result);
+            StringAssert.Contains(
+                "#include \"Assets/Omni/Runtime/Sharders/RadialObjectMotionVectors.hlsl\"",
+                result);
+            StringAssert.DoesNotContain("#define DOTS_INSTANCING_ON 1", result);
+        }
+
+        [Test]
+        public void PrepareBrgShader_LocalVertexEntryInitializesDotsInstanceId()
+        {
+            const string source =
+                "HLSLPROGRAM\n" +
+                "#pragma vertex LocalVert\n" +
+                "struct Attributes\n" +
+                "{\n" +
+                "    float4 positionOS : POSITION;\n" +
+                "};\n" +
+                "struct Varyings { float4 positionCS : SV_POSITION; };\n" +
+                "Varyings LocalVert(Attributes input)\n" +
+                "{\n" +
+                "    Varyings output;\n" +
+                "    return output;\n" +
+                "}\n" +
+                "ENDHLSL";
+
+            string result = RadialSceneBrgEditorIntegration
+                .PrepareBrgShaderProgramsForTests(source);
+
+            StringAssert.Contains("UNITY_VERTEX_INPUT_INSTANCE_ID", result);
+            StringAssert.Contains("UNITY_SETUP_INSTANCE_ID(input);", result);
+            Assert.That(
+                CountOccurrences(result, "UNITY_VERTEX_INPUT_INSTANCE_ID"),
+                Is.EqualTo(1));
+            Assert.That(
+                CountOccurrences(result, "UNITY_SETUP_INSTANCE_ID(input);"),
+                Is.EqualTo(1));
+        }
+
+        [Test]
+        public void GalaxyTargetPixelEvidence_RequiresProjectedForegroundPixels()
+        {
+            const int width = 64;
+            const int height = 64;
+            var pixels = new Color32[width * height];
+            for (int y = 25; y <= 39; y++)
+            {
+                for (int x = 25; x <= 39; x++)
+                {
+                    int dx = x - 32;
+                    int dy = y - 32;
+                    if (dx * dx + dy * dy <= 49)
+                    {
+                        pixels[y * width + x] = new Color32(180, 140, 90, 255);
+                    }
+                }
+            }
+
+            Assert.That(
+                GalaxyWheelGpu.HasTargetPixelEvidenceForTests(
+                    pixels, width, height, new Vector2(32.0f, 31.0f), 20.0f,
+                    out double ratio),
+                Is.True);
+            Assert.That(ratio, Is.GreaterThanOrEqualTo(0.08));
+
+            System.Array.Clear(pixels, 0, pixels.Length);
+            Assert.That(
+                GalaxyWheelGpu.HasTargetPixelEvidenceForTests(
+                    pixels, width, height, new Vector2(32.0f, 31.0f), 20.0f,
+                    out ratio),
+                Is.False);
+        }
+
+        [Test]
+        public void GalaxyMaskedTargetEvidence_LargeTargetUsesIdMaskInsteadOfInnerAnnulus()
+        {
+            const int width = 64;
+            const int height = 64;
+            var pixels = new Color32[width * height];
+            var mask = new byte[pixels.Length];
+            for (int y = 4; y < height - 4; y++)
+            {
+                for (int x = 4; x < width - 4; x++)
+                {
+                    int index = y * width + x;
+                    pixels[index] = new Color32(150, 150, 150, 255);
+                    mask[index] = 1;
+                }
+            }
+
+            Assert.That(
+                GalaxyWheelGpu.HasMaskedTargetPixelEvidenceForTests(
+                    pixels,
+                    mask,
+                    width,
+                    height,
+                    out double coverage,
+                    out float p90,
+                    out int targetPixels,
+                    out int outsidePixels),
+                Is.True);
+            Assert.That(coverage, Is.GreaterThan(0.7));
+            Assert.That(p90, Is.GreaterThanOrEqualTo(12.0f / 255.0f));
+            Assert.That(targetPixels, Is.EqualTo(56 * 56));
+            Assert.That(outsidePixels, Is.EqualTo(width * height - targetPixels));
+
+            System.Array.Clear(pixels, 0, pixels.Length);
+            Assert.That(
+                GalaxyWheelGpu.HasMaskedTargetPixelEvidenceForTests(
+                    pixels,
+                    mask,
+                    width,
+                    height,
+                    out _,
+                    out _,
+                    out _,
+                    out _),
+                Is.False);
+        }
+
+        [Test]
+        public void UnityIdentityView_DoesNotHideRadialCompatibleRenderers()
+        {
+            string path = Path.Combine(
+                Directory.GetParent(Application.dataPath).FullName,
+                "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs");
+            string source = File.ReadAllText(path);
+            int begin = source.IndexOf(
+                "private static void ApplyLogicalMaterialCompatibility",
+                System.StringComparison.Ordinal);
+            int end = source.IndexOf(
+                "private static bool HideLogicalRendererForCamera",
+                begin,
+                System.StringComparison.Ordinal);
+            Assert.That(begin, Is.GreaterThanOrEqualTo(0));
+            Assert.That(end, Is.GreaterThan(begin));
+            string compatibility = source.Substring(begin, end - begin);
+            StringAssert.DoesNotContain(
+                "RadialCompatibleStandardSceneRendererHidden", compatibility);
+            StringAssert.DoesNotContain(
+                "RadialCompatibleStandardSceneTerrainHidden", compatibility);
+        }
+
+        [Test]
+        public void RewriteBrgRadialPropertyAccess_UsesDotsAwareLabelAccessor()
+        {
+            const string source =
+                "CBUFFER_START(UnityPerMaterial)\n" +
+                "    float _RadialGlobal_LabelVisible;\n" +
+                "CBUFFER_END\n" +
+                "clip(_RadialGlobal_LabelVisible - 0.5);";
+
+            string result = RadialSceneBrgEditorIntegration
+                .RewriteBrgRadialPropertyAccessForTests(source);
+
+            StringAssert.DoesNotContain(
+                "float _RadialGlobal_LabelVisible;",
+                result);
+            StringAssert.Contains(
+                "clip(ScaleSpaceRadialLabelVisibleValue() - 0.5);",
+                result);
+        }
+
+        [Test]
+        public void RenameShaderDeclaration_IgnoresShaderTextInHeaderComment()
+        {
+            char quote = (char)34;
+            string source =
+                "// Shader " + quote + "CommentOnly" + quote + " must stay untouched.\n" +
+                "Shader " + quote + "Omni/Source" + quote + "\n{\n}";
+
+            string result = RadialSceneBrgEditorIntegration
+                .RenameShaderDeclarationForTests(
+                    source,
+                    "Omni/Generated/BRG/test");
+
+            StringAssert.Contains(
+                "Shader " + quote + "CommentOnly" + quote,
+                result);
+            StringAssert.Contains(
+                "Shader " + quote + "Omni/Generated/BRG/test" + quote,
+                result);
+            StringAssert.DoesNotContain(
+                "Shader " + quote + "Omni/Source" + quote,
+                result);
+        }
+
+        [Test]
+        public void PlayerBuildManifest_DoesNotDependOnMutableEditorBackendMode()
+        {
+            string processor = File.ReadAllText(
+                "Assets/Omni/Editor/BatchRendering/RadialBrgSceneManifestBuildProcessor.cs");
+            string integration = File.ReadAllText(
+                "Assets/Omni/Editor/BatchRendering/RadialSceneBrgEditorIntegration.cs");
+
+            StringAssert.DoesNotContain(
+                "RadialBatchRendererRegistry.Mode == RadialSceneBatchBackendMode.Legacy",
+                processor);
+            StringAssert.DoesNotContain(
+                "RadialBatchRendererRegistry.Mode == RadialSceneBatchBackendMode.Legacy",
+                integration);
+        }
+
+        private static int CountOccurrences(string source, string value)
+        {
+            int count = 0;
+            int index = 0;
+            while ((index = source.IndexOf(
+                value,
+                index,
+                System.StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                index += value.Length;
+            }
+            return count;
+        }
+
+        private Scene CreateScene()
+        {
+            NewSceneMode mode =
+                m_Scenes.Count == 0 ? NewSceneMode.Single : NewSceneMode.Additive;
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, mode);
+            m_Scenes.Add(scene);
+            return scene;
+        }
+
+        private Material CreateMaterial(string name)
+        {
+            var material = new Material(Shader.Find("Hidden/InternalErrorShader"))
+            {
+                name = name
+            };
+            m_Materials.Add(material);
+            return material;
+        }
+
+        private static RadialBrgMaterialManifestEntry CreateEntry(
+            Material source,
+            Material sidecar,
+            string dependencyHash)
+        {
+            var entry = new RadialBrgMaterialManifestEntry();
+            entry.Initialize(source, sidecar, dependencyHash);
+            return entry;
+        }
+
+        private static void CreateRenderer(
+            Scene scene,
+            Material material,
+            HideFlags hideFlags)
+        {
+            var owner = new GameObject("BRG Scene Material Test")
+            {
+                hideFlags = hideFlags
+            };
+            SceneManager.MoveGameObjectToScene(owner, scene);
+            owner.AddComponent<MeshFilter>();
+            owner.AddComponent<MeshRenderer>().sharedMaterial = material;
+        }
+    }
+}

@@ -188,6 +188,18 @@ namespace Omni
         private static ulong s_LogicalGeneration;
 
         /// <summary>
+        /// ローカル論理姿勢が変化した対象を、常駐描画backendへ通知します。
+        /// Scene全体の再走査を避ける内部イベントであり、通知は同一更新内で受信側が集約します。
+        /// </summary>
+        internal static event Action<LogicalTransform> RenderPoseChanged;
+
+        /// <summary>
+        /// 論理親子関係の変更を、常駐描画backendへ通知します。
+        /// 依存表自体が古くなり得るため、受信側は全Logical residentを安全側でdirtyにします。
+        /// </summary>
+        internal static event Action RenderHierarchyChanged;
+
+        /// <summary>
         /// 論理値の変更を数える通し番号です。
         /// </summary>
         internal static ulong LogicalGeneration => s_LogicalGeneration;
@@ -237,6 +249,7 @@ namespace Omni
         private void InvalidateLogicalCaches(){
             this.m_LocalRevision++;
             s_LogicalGeneration++;
+            RenderPoseChanged?.Invoke(this);
         }
 
         /// <summary>
@@ -248,6 +261,7 @@ namespace Omni
         {
             s_HierarchyGeneration++;
             s_LogicalGeneration++;
+            RenderHierarchyChanged?.Invoke();
         }
 
         /// <summary>
@@ -1274,6 +1288,14 @@ namespace Omni
             InvalidateLogicalCaches();
 
             SanitizeSerializedValues();
+
+            // Behaviourを明示的に無効化した時点で、このComponentはUnity Transformの
+            // 書き手ではありません。OnValidateは無効Componentにも配送されるため、ここで
+            // 戻さないとEditor専用の有限proxyや診断姿勢を論理実値で上書きしてしまいます。
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
 
             if (IsInForbiddenHierarchyPlacement())
             {

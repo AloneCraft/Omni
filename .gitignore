@@ -106,8 +106,12 @@ InitTestScene*.unity*
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
 
-# Omni generated output (regenerated on demand)
-/[Aa]ssets/Omni/Generated/
+# Omni generated output (regenerated on demand). VFX manifest is a build input and
+# must remain versioned together with externalized .vfxshader files.
+/[Aa]ssets/Omni/Generated/*
+!/[Aa]ssets/Omni/Generated/VFX/
+!/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json
+!/[Aa]ssets/Omni/Generated/VFX/RadialVfxManifest.json.meta
 
 # Omni diagnostic probe output (Temp/ gets cleared by Unity itself, so probes write here instead)
 /ProbeOutput/

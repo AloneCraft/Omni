@@ -84,6 +84,26 @@ namespace Omni.Editor.Diagnostics
         /// <summary>検証を開始します。完了時に<paramref name="onComplete"/>を呼びます。</summary>
         public static void Run(string scenario, Action<bool, string> onComplete)
         {
+            if (string.Equals(
+                    scenario, nameof(InteractionStageFocusGpu), StringComparison.Ordinal))
+            {
+                InteractionStageFocusGpu.Run(onComplete);
+                return;
+            }
+
+            if (string.Equals(
+                    scenario, "InteractionStageFocusGpuLegacy", StringComparison.Ordinal))
+            {
+                InteractionStageFocusGpu.Run(onComplete, allowLegacyForBrgStage: true);
+                return;
+            }
+
+            if (string.Equals(scenario, nameof(GalaxyWheelGpu), StringComparison.Ordinal))
+            {
+                GalaxyWheelGpu.Run(onComplete);
+                return;
+            }
+
             // 実行中かどうかは「Tickが購読されているか」で判定します。s_OnCompleteだけを見ると、
             // 準備中に例外が出てTickを購読しないまま抜けたときに、以後ずっと「実行中」と
             // report され続けます（実際に踏みました。未知のシナリオ名を投げただけで
@@ -1019,7 +1039,8 @@ namespace Omni.Editor.Diagnostics
                     s_SceneView,
                     out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) ||
                 !SceneViewLogicalViewportController.TryResolveTrackballTarget(
-                    s_SceneView, in snapshot.LogicalPivot, out LogicalPosition3 target,
+                    s_SceneView, in snapshot.LogicalFocusPivot,
+                    out LogicalPosition3 target,
                     out Vector2 _, out Vector3 _, out TrackballOrbitTargetMode _) ||
                 !SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(
                     s_SceneView, out LogicalPosition3 camera) ||
@@ -1205,7 +1226,7 @@ namespace Omni.Editor.Diagnostics
                     s_SceneView,
                     out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) &&
                 SceneViewLogicalViewportController.TryResolveTrackballTarget(
-                    s_SceneView, in snapshot.LogicalPivot, out target,
+                    s_SceneView, in snapshot.LogicalFocusPivot, out target,
                     out Vector2 _, out Vector3 _, out mode);
         }
 

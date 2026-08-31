@@ -4,10 +4,13 @@ using System.IO;
 using System.Text;
 using System.Reflection;
 using System.Xml;
+using Omni.BatchRendering;
 using Omni.Diagnostics;
+using Omni.Converter;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.Manager;
 using Omni.Editor.Performance;
+using Omni.Editor.BatchRendering;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEditor.TestTools.TestRunner.Api;
@@ -43,6 +46,10 @@ public static class OmniOpenEditorAutomation
     private const string CaptureProfilerCommandPrefix = CaptureProfilerCommandName + ":";
     private const string CaptureProfilerCpuCommandName = "capture-sceneview-profiler-cpu";
     private const string CaptureProfilerCpuCommandPrefix = CaptureProfilerCpuCommandName + ":";
+    private const string CapturePlayBrgProfilerCommandName =
+        "capture-playmode-brg-profiler";
+    private const string CapturePlayBrgProfilerCommandPrefix =
+        CapturePlayBrgProfilerCommandName + ":";
     private const string CaptureProfilerCpuRadialCommandName =
         "capture-sceneview-profiler-cpu-radial";
     private const string CaptureProfilerCpuRadialCommandPrefix =
@@ -196,6 +203,13 @@ public static class OmniOpenEditorAutomation
                 BeginProfilerCapture(id, command, cpuOnly: false);
                 return;
             }
+            if (command == CapturePlayBrgProfilerCommandName ||
+                command.StartsWith(
+                    CapturePlayBrgProfilerCommandPrefix, StringComparison.Ordinal))
+            {
+                BeginPlayBrgProfilerCapture(id, command);
+                return;
+            }
             if (command == CaptureProfilerCpuRadialCommandName ||
                 command.StartsWith(
                     CaptureProfilerCpuRadialCommandPrefix,
@@ -261,6 +275,160 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "build-interaction-test-scenes")
+            {
+                WriteResponse(
+                    id, true, Omni.Editor.OmniInteractionTestSceneBuilder.BuildAll());
+                return;
+            }
+
+            if (command == "build-galaxy-bisection-scenes")
+            {
+                WriteResponse(
+                    id, true, Omni.Editor.OmniGalaxyIntermediateSceneBuilder.BuildAll());
+                return;
+            }
+
+            if (command == "run-interaction-stage-tests")
+            {
+                StartTests(
+                    id,
+                    "interaction-stage-editmode",
+                    new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests",
+                    });
+                return;
+            }
+
+            if (command == "run-galaxy-intermediate-scene-tests")
+            {
+                StartTests(
+                    id,
+                    "galaxy-intermediate-scene-contracts",
+                    new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Editor.Manager.Tests.GalaxyIntermediateSceneContractTests",
+                    });
+                return;
+            }
+
+            if (command == "run-logical-projection-regression-test")
+            {
+                StartTests(
+                    id,
+                    "logical-projection-regression",
+                    new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Editor.Manager.Tests.LogicalNearClipCameraStateTests." +
+                        "LogicalSceneViewRestore_KeepsAutomaticProjectionResponsiveToAspectChanges",
+                    });
+                return;
+            }
+
+            if (command == "run-brg-material-resolver-test")
+            {
+                StartTests(
+                    id,
+                    "brg-material-resolver-regression",
+                    new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
+                        "ResolveBrgShader_GalaxySourceUsesGeneratedRadialShader",
+                    });
+                return;
+            }
+
+            if (command == "run-galaxy-interaction-regression-tests")
+            {
+                StartTests(
+                    id,
+                    "galaxy-interaction-regressions",
+                    new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
+                        "ResolveBrgShader_GalaxySourceUsesGeneratedRadialShader",
+                        "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
+                        "GalaxyMaskedTargetEvidence_LargeTargetUsesIdMaskInsteadOfInnerAnnulus",
+                        "Omni.Editor.Manager.Tests." +
+                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                         "LayoutPromotion_OverridesStableRendererControlButPreservesLogicalGizmo",
+                         "Omni.Editor.Manager.Tests." +
+                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                         "LayoutPromotionDistance_StrictlyBeatsRendererZeroDistance",
+                         "Omni.Editor.Manager.Tests." +
+                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                         "PanelPointerCapture_OwnsOnlySceneCanvasWhenSelfControlIsNearest",
+                         "Omni.Editor.Manager.Tests." +
+                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                         "ResolvePanelPointerNearest_UsesLastEligibleLayoutAfterUnityClearsCurrent",
+                         "Omni.Editor.Manager.Tests." +
+                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                         "CapturedClick_PersistsWhenUnityClearsHotControlBeforeMouseUp",
+                        "Omni.Editor.Manager.Tests." +
+                        "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                        "CapturedClick_IntermediateSpuriousDragDoesNotOverrideSamePositionMouseUp",
+                        "Omni.Editor.Manager.Tests." +
+                        "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                        "IsJointPickingEmpty_RequiresGpuAndUnityPickingToBothMiss",
+                        "Omni.Editor.Manager.Tests." +
+                        "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                        "IsSelfCenteredRadialCpuTarget_BrgOwnedRenderer_ReturnsTrue",
+                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                         "ValidateRequest_InputPayload_EnforcesKindSpecificContract",
+                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                         "CameraGuiToScreen_IncludesSceneViewCameraRectOffset",
+                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                         "CompletionCallbackThrows_ReleasesPendingAndPropagates",
+                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                         "SceneCanvasHit_RejectsOverlayAndAcceptsCameraRectDescendant",
+                         "Omni.Editor.Manager.Tests.SceneViewLogicalViewportVetoTests." +
+                        "TryGetLogicalViewportVeto_ActiveBrgOnlyTarget_DoesNotReportEmptyScene",
+                        "Omni.Editor.Manager.Tests.OmniGridDepthRendererTests." +
+                        "DepthUnavailableWarning_IsNotLoggedSynchronously",
+                        "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
+                        "Record_FirstViolation_DefersConsoleLogOutsideCurrentGuiEvent",
+                        "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
+                        "EvaluateCameraMoveBoundedValues",
+                        "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
+                        "FocusSelection_UsesChildLogicalBoundsAndRootChildSelectionToggleFarAndNear",
+                        "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
+                        "CameraDistanceSafeCeilingOverrideForTesting_OnlyTightensProductLimit",
+                        "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
+                        "RadialCameraDistanceProxy_UsesOnlyIdentityRangeOrFixedSmoothProxy",
+                        "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
+                        "CameraDistanceClamp_MovesPivotByRemovedOffsetAndPreservesEye",
+                        "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
+                        "NearFrameDistance_StaysOutsideTargetSurface",
+                        "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
+                        "ApplyApproachStep_NormalDistanceKeepsPivotOnFocus",
+                        "Omni.Editor.Manager.Tests.SceneViewLogicalRenderContextCacheTests." +
+                        "TryMoveLogicalCamera_UpdatesLogicalPivotInBothViewportModes",
+                        "Omni.Editor.Manager.Tests.LogicalTransformSyncTests." +
+                        "DisabledLogicalTransform_OnValidate_DoesNotRewriteNativeProxy",
+                    });
+                return;
+            }
+
+            if (command == "run-scene-brg-editmode-tests")
+            {
+                StartEditModeTests(
+                    id,
+                    "scene-brg-editmode",
+                    new[] { "Omni.BatchRendering.Runtime.Tests" });
+                return;
+            }
+
             if (command == "run-galaxy-tests")
             {
                 StartEditModeTests(id, GalaxyEditModeSuiteKey, new[] { "Omni.Galaxy.Tests" });
@@ -317,6 +485,32 @@ public static class OmniOpenEditorAutomation
                 "refresh" => Refresh(),
                 "sync-csharp-project" => SyncCSharpProject(),
                 "generate-radial-shaders" => GenerateRadialShaders(),
+                "generate-scene-brg-sidecars" => GenerateSceneBrgSidecars(),
+                "prepare-loaded-scene-brg-sidecars" =>
+                    Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
+                        .PrepareLoadedSceneSidecarsForAutomation(),
+                "diagnostic-disable-mercury-picking" =>
+                    DisableMercuryPickingForDiagnostics(),
+                "diagnostic-disable-mercury-renderer" =>
+                    DisableMercuryRendererForDiagnostics(),
+                "diagnostic-disable-mercury-shader-picking" =>
+                    DisableMercuryShaderPickingForDiagnostics(),
+                "diagnostic-safe-mercury-native-transform" =>
+                    UseSafeMercuryNativeTransformForDiagnostics(),
+                "diagnostic-clear-mercury-mesh" =>
+                    ClearMercuryMeshForDiagnostics(),
+                "diagnostic-use-triangle-mercury-mesh" =>
+                    UseTriangleMercuryMeshForDiagnostics(),
+                "diagnostic-use-builtin-sphere-mercury-mesh" =>
+                    UseBuiltinSphereMercuryMeshForDiagnostics(),
+                "diagnostic-disable-mercury-colliders" =>
+                    DisableMercuryCollidersForDiagnostics(),
+                "diagnostic-reload-active-scene" =>
+                    ReloadActiveSceneForDiagnostics(),
+                "scene-brg-state" => ReportSceneBrgState(),
+                "scene-brg-legacy" => SetSceneBrgMode(RadialSceneBatchBackendMode.Legacy),
+                "scene-brg-batch" => SetSceneBrgMode(RadialSceneBatchBackendMode.BatchRendererGroup),
+                "generate-radial-vfx" => GenerateRadialVfx(),
                 "check-generated-shader-errors" => CheckGeneratedShaderErrors(),
                 "build-galaxy-scene" => BuildGalaxyScene(),
                 "build-saturn-scene" => BuildSaturnScene(),
@@ -327,7 +521,87 @@ public static class OmniOpenEditorAutomation
                 "rebuild-galaxy-shows" => RebuildGalaxyShows(),
                 "rebake-logical-radial" => RadialBaker.RebakeLogicalRadialData(),
                 "rebake-garden-radial" => RadialBaker.RebakeGardenLogicalRadialData(),
+                "open-galaxy-scene" => OpenGalaxySceneForVerification(),
                 "open-garden-scene" => OpenGardenSceneForVerification(),
+                "open-interaction-stage-s02" => OpenInteractionStageForVerification(
+                    "S02_LogicalFarRadial.unity"),
+                "open-interaction-stage-s05" => OpenInteractionStageForVerification(
+                    "S05_GalaxyRepresentativeBrg.unity"),
+                "open-galaxy-stage-s06" => OpenGalaxyIntermediateForVerification(
+                    "S06_ActualGalaxyAssets.unity"),
+                "open-galaxy-stage-s07" => OpenGalaxyIntermediateForVerification(
+                    "S07_DuplicateNameIslands.unity"),
+                "open-galaxy-stage-s08a" => OpenGalaxyIntermediateForVerification(
+                    "S08A_TransparentRingsOnly.unity"),
+                "open-galaxy-stage-s08b" => OpenGalaxyIntermediateForVerification(
+                    "S08B_AmbientFlatBaseline.unity"),
+                "open-galaxy-stage-s08c" => OpenGalaxyIntermediateForVerification(
+                    "S08C_GalaxySkyboxMaterialFlat.unity"),
+                "open-galaxy-stage-s08x" => OpenGalaxyIntermediateForVerification(
+                    "S08X_GalaxySkyboxAmbientCoupled.unity"),
+                "open-galaxy-stage-s08y" => OpenGalaxyIntermediateForVerification(
+                    "S08Y_GalaxyKeyLightFlat.unity"),
+                "open-galaxy-stage-s08z" => OpenGalaxyIntermediateForVerification(
+                    "S08Z_GalaxyKeyLightSkyboxFlat.unity"),
+                "open-galaxy-stage-s08" => OpenGalaxyIntermediateForVerification(
+                    "S08_TransparentRingAndSkybox.unity"),
+                "open-galaxy-stage-s08d" => OpenGalaxyIntermediateForVerification(
+                    "S08D_ExactGalaxyLineup.unity"),
+                "open-galaxy-stage-s08e" => OpenGalaxyIntermediateForVerification(
+                    "S08E_ExactGalaxyUniverse.unity"),
+                "open-galaxy-stage-s08f" => OpenGalaxyIntermediateForVerification(
+                    "S08F_GalaxyShellSyntheticUniverse.unity"),
+                "open-galaxy-stage-s08g" => OpenGalaxyIntermediateForVerification(
+                    "S08G_ExactGalaxyMoonOnly.unity"),
+                "open-galaxy-stage-s08h" => OpenGalaxyIntermediateForVerification(
+                    "S08H_ExactGalaxyLineupWithoutMoon.unity"),
+                "open-galaxy-stage-s08j" => OpenGalaxyIntermediateForVerification(
+                    "S08J_SyntheticLineupOnly.unity"),
+                "open-galaxy-stage-s08k" => OpenGalaxyIntermediateForVerification(
+                    "S08K_ExactMoonInnerHalf.unity"),
+                "open-galaxy-stage-s08l" => OpenGalaxyIntermediateForVerification(
+                    "S08L_ExactMoonOuterHalf.unity"),
+                "open-galaxy-stage-s08m" => OpenGalaxyIntermediateForVerification(
+                    "S08M_ExactMoonMercuryMars.unity"),
+                "open-galaxy-stage-s08n" => OpenGalaxyIntermediateForVerification(
+                    "S08N_ExactMoonVenusEarth.unity"),
+                "open-galaxy-stage-s08o" => OpenGalaxyIntermediateForVerification(
+                    "S08O_ExactMoonMercury.unity"),
+                "open-galaxy-stage-s08p" => OpenGalaxyIntermediateForVerification(
+                    "S08P_ExactMoonMars.unity"),
+                "open-galaxy-stage-s08q" => OpenGalaxyIntermediateForVerification(
+                    "S08Q_ExactMercurySpatialMarsRendering.unity"),
+                "open-galaxy-stage-s08r" => OpenGalaxyIntermediateForVerification(
+                    "S08R_SyntheticMercurySpatialExactRendering.unity"),
+                "open-galaxy-stage-s08s" => OpenGalaxyIntermediateForVerification(
+                    "S08S_ExactMercuryPoseWithCollider.unity"),
+                "open-galaxy-stage-s08t" => OpenGalaxyIntermediateForVerification(
+                    "S08T_SyntheticMercuryPoseWithoutCollider.unity"),
+                "open-galaxy-stage-s08u" => OpenGalaxyIntermediateForVerification(
+                    "S08U_ExactMercuryPosition.unity"),
+                "open-galaxy-stage-s08v" => OpenGalaxyIntermediateForVerification(
+                    "S08V_ExactMercuryRotationScale.unity"),
+                "open-galaxy-stage-s08w" => OpenGalaxyIntermediateForVerification(
+                    "S08W_ExactMercuryPositionRotation.unity"),
+                "open-galaxy-stage-s08x1" => OpenGalaxyIntermediateForVerification(
+                    "S08X1_ExactMercuryPositionScale.unity"),
+                "open-galaxy-stage-s08y1" => OpenGalaxyIntermediateForVerification(
+                    "S08Y1_LogicalExactNativeSynthetic.unity"),
+                "open-galaxy-stage-s08z1" => OpenGalaxyIntermediateForVerification(
+                    "S08Z1_LogicalSyntheticNativeExact.unity"),
+                "open-galaxy-stage-s09a" => OpenGalaxyIntermediateForVerification(
+                    "S09A_GalaxyLineupOnly.unity"),
+                "open-galaxy-stage-s09b" => OpenGalaxyIntermediateForVerification(
+                    "S09B_GalaxyAllIslands.unity"),
+                "open-galaxy-stage-s09c" => OpenGalaxyIntermediateForVerification(
+                    "S09C_GalaxyCameraVolume.unity"),
+                "open-galaxy-stage-s09d" => OpenGalaxyIntermediateForVerification(
+                    "S09D_GalaxyCaptionCanvas.unity"),
+                "open-galaxy-stage-s09" => OpenGalaxyIntermediateForVerification(
+                    "S09_GalaxyHierarchyDirectorDisabled.unity"),
+                "open-galaxy-stage-s10" => OpenGalaxyIntermediateForVerification(
+                    "S10_GalaxyCloneDirectorEnabled.unity"),
+                "enter-playmode" => EnterPlayMode(),
             "exit-playmode" => ExitPlayMode(),
                 "editor-state" => ReportEditorState(),
                 "clear-console-buffer" => ClearConsoleBuffer(),
@@ -369,6 +643,339 @@ public static class OmniOpenEditorAutomation
         Scene scene = EditorSceneManager.OpenScene(gardenScenePath, OpenSceneMode.Single);
         SceneView.RepaintAll();
         return "open-garden-scene: " + scene.path;
+    }
+
+    private static string OpenGalaxySceneForVerification()
+    {
+        if (Application.isPlaying)
+        {
+            return "open-galaxy-scene skipped: Play Mode is active.";
+        }
+
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (loadedScene.isLoaded && loadedScene.isDirty)
+            {
+                return "open-galaxy-scene skipped: a loaded Scene has unsaved changes.";
+            }
+        }
+
+        const string galaxyScenePath = "Assets/Scenes/Galaxy/Galaxy.unity";
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(galaxyScenePath) == null)
+        {
+            return "open-galaxy-scene skipped: Galaxy Scene is missing.";
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(galaxyScenePath, OpenSceneMode.Single);
+        SceneView.RepaintAll();
+        return "open-galaxy-scene: " + scene.path;
+    }
+
+    /// <summary>
+    /// Galaxy本体へ進む前に、単純化した恒久fixtureを単独で開きます。
+    /// 未保存Sceneを暗黙破棄しない契約はGarden/Galaxyの実機検証入口と同一です。
+    /// </summary>
+    private static string OpenInteractionStageForVerification(string fileName)
+    {
+        const string command = "open-interaction-stage";
+        if (Application.isPlaying)
+        {
+            return command + " skipped: Play Mode is active.";
+        }
+
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (loadedScene.isLoaded && loadedScene.isDirty)
+            {
+                return command + " skipped: a loaded Scene has unsaved changes.";
+            }
+        }
+
+        string path = Omni.Editor.OmniInteractionTestSceneBuilder.SceneDirectory + "/" + fileName;
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) == null)
+        {
+            return command + " skipped: interaction Stage Scene is missing: " + path;
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+        SceneView.RepaintAll();
+        return command + ": " + scene.path;
+    }
+
+    private static string OpenGalaxyIntermediateForVerification(string fileName)
+    {
+        const string command = "open-galaxy-intermediate";
+        if (Application.isPlaying)
+        {
+            return command + " skipped: Play Mode is active.";
+        }
+
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (loadedScene.isLoaded && loadedScene.isDirty)
+            {
+                return command + " skipped: a loaded Scene has unsaved changes.";
+            }
+        }
+
+        string path = Omni.Editor.OmniGalaxyIntermediateSceneBuilder.SceneDirectory +
+            "/" + fileName;
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) == null)
+        {
+            return command + " skipped: generated Scene is missing: " + path;
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+        SceneView.RepaintAll();
+        return command + ": " + scene.path;
+    }
+
+    /// <summary>
+    /// S08X1でUnity native pickingが停止要因かだけを切り分ける一時診断です。
+    /// Scene資産は変更せず、EditorのSceneVisibility picking状態だけを変更します。
+    /// </summary>
+    private static string DisableMercuryPickingForDiagnostics()
+    {
+        Scene scene = EditorSceneManager.GetActiveScene();
+        int disabled = 0;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            Transform[] transforms = root.GetComponentsInChildren<Transform>(true);
+            foreach (Transform current in transforms)
+            {
+                if (current.GetComponent<MeshRenderer>() == null ||
+                    current.GetComponent<Omni.LogicalTransform>() == null)
+                {
+                    continue;
+                }
+
+                SceneVisibilityManager.instance.Show(
+                    current.gameObject, includeDescendants: true);
+                SceneVisibilityManager.instance.EnablePicking(
+                    current.gameObject, includeDescendants: true);
+                SceneVisibilityManager.instance.DisablePicking(
+                    current.gameObject, includeDescendants: true);
+                disabled++;
+            }
+        }
+
+        SceneView.RepaintAll();
+        return $"Disabled only Unity Scene picking for {disabled} logical MeshRenderers.";
+    }
+
+    private static string DisableMercuryRendererForDiagnostics()
+    {
+        Transform mercury = FindLineupBodyForDiagnostics("Mercury");
+        MeshRenderer renderer = mercury.GetComponent<MeshRenderer>();
+        if (renderer == null)
+        {
+            throw new InvalidOperationException("Lineup/Mercury MeshRenderer was not found.");
+        }
+
+        renderer.enabled = false;
+        SceneView.RepaintAll();
+        return "Disabled MeshRenderer for: " + mercury.name;
+    }
+
+    /// <summary>
+    /// Source Rendererを有効なまま保ち、Unity native Scene picking用Passだけを
+    /// 非永続Material clone上で無効にする一時診断です。元Material資産は変更しません。
+    /// </summary>
+    private static string DisableMercuryShaderPickingForDiagnostics()
+    {
+        Transform mercury = FindLineupBodyForDiagnostics("Mercury");
+        MeshRenderer renderer = mercury.GetComponent<MeshRenderer>();
+        if (renderer == null)
+        {
+            throw new InvalidOperationException("Lineup/Mercury MeshRenderer was not found.");
+        }
+
+        Material[] sourceMaterials = renderer.sharedMaterials;
+        var diagnosticMaterials = new Material[sourceMaterials.Length];
+        for (int index = 0; index < sourceMaterials.Length; index++)
+        {
+            Material source = sourceMaterials[index];
+            if (source == null)
+            {
+                diagnosticMaterials[index] = null;
+                continue;
+            }
+
+            var diagnostic = new Material(source)
+            {
+                name = source.name + " (Omni diagnostic: no Scene picking)",
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            diagnostic.SetShaderPassEnabled("ScenePickingPass", false);
+            diagnostic.SetShaderPassEnabled("SceneSelectionPass", false);
+            diagnosticMaterials[index] = diagnostic;
+        }
+
+        renderer.sharedMaterials = diagnosticMaterials;
+        SceneView.RepaintAll();
+        return $"Disabled ScenePickingPass/SceneSelectionPass on non-persistent clones for: " +
+               $"{mercury.name}, materials={diagnosticMaterials.Length}, rendererEnabled={renderer.enabled}";
+    }
+
+    /// <summary>
+    /// LogicalTransformのserialized正本を保ったまま、Unity native Renderer Boundsを
+    /// 小さな有限proxyへ置き換える一時診断です。Scene資産は保存しません。
+    /// </summary>
+    private static string UseSafeMercuryNativeTransformForDiagnostics()
+    {
+        Transform mercury = FindLineupBodyForDiagnostics("Mercury");
+        Vector3 previousPosition = mercury.localPosition;
+        Vector3 previousScale = mercury.localScale;
+        mercury.localPosition = new Vector3(0.0f, 0.0f, 25.0f);
+        mercury.localScale = Vector3.one;
+        SceneView.RepaintAll();
+        return $"Replaced native Transform proxy for: {mercury.name}, " +
+               $"position={previousPosition}->{mercury.localPosition}, " +
+               $"scale={previousScale}->{mercury.localScale}";
+    }
+
+    /// <summary>
+    /// Renderer Componentを有効なまま保ち、native Mesh登録だけを外す一時診断です。
+    /// </summary>
+    private static string ClearMercuryMeshForDiagnostics()
+    {
+        Transform mercury = FindLineupBodyForDiagnostics("Mercury");
+        MeshFilter filter = mercury.GetComponent<MeshFilter>();
+        MeshRenderer renderer = mercury.GetComponent<MeshRenderer>();
+        if (filter == null || renderer == null)
+        {
+            throw new InvalidOperationException(
+                "Lineup/Mercury MeshFilter or MeshRenderer was not found.");
+        }
+
+        string meshName = filter.sharedMesh != null ? filter.sharedMesh.name : "<none>";
+        filter.sharedMesh = null;
+        SceneView.RepaintAll();
+        return $"Cleared native Mesh for: {mercury.name}, previous={meshName}, " +
+               $"rendererEnabled={renderer.enabled}";
+    }
+
+    /// <summary>
+    /// exact logical poseとColliderを維持したまま、元の高密度球だけを1三角形へ
+    /// 置換する一時診断です。生成Meshは非永続でScene資産を変更しません。
+    /// </summary>
+    private static string UseTriangleMercuryMeshForDiagnostics()
+    {
+        Transform mercury = FindLineupBodyForDiagnostics("Mercury");
+        MeshFilter filter = mercury.GetComponent<MeshFilter>();
+        MeshRenderer renderer = mercury.GetComponent<MeshRenderer>();
+        if (filter == null || renderer == null)
+        {
+            throw new InvalidOperationException(
+                "Lineup/Mercury MeshFilter or MeshRenderer was not found.");
+        }
+
+        var mesh = new Mesh
+        {
+            name = "Omni diagnostic triangle",
+            hideFlags = HideFlags.HideAndDontSave,
+        };
+        mesh.vertices = new[]
+        {
+            new Vector3(-0.5f, -0.5f, 0.0f),
+            new Vector3(0.5f, -0.5f, 0.0f),
+            new Vector3(0.0f, 0.5f, 0.0f),
+        };
+        mesh.triangles = new[] { 0, 1, 2 };
+        mesh.RecalculateBounds();
+        filter.sharedMesh = mesh;
+        SceneView.RepaintAll();
+        return $"Replaced Mercury Mesh with one triangle; " +
+               $"rendererEnabled={renderer.enabled}, colliders=" +
+               $"{mercury.GetComponents<Collider>().Length}";
+    }
+
+    /// <summary>
+    /// exact logical pose、球形、Colliderを維持し、高密度Galaxy Sphereだけを
+    /// Unity組み込み低密度Sphereへ置換する一時診断です。
+    /// </summary>
+    private static string UseBuiltinSphereMercuryMeshForDiagnostics()
+    {
+        Transform mercury = FindLineupBodyForDiagnostics("Mercury");
+        MeshFilter filter = mercury.GetComponent<MeshFilter>();
+        MeshRenderer renderer = mercury.GetComponent<MeshRenderer>();
+        if (filter == null || renderer == null)
+        {
+            throw new InvalidOperationException(
+                "Lineup/Mercury MeshFilter or MeshRenderer was not found.");
+        }
+
+        GameObject temporary = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        Mesh builtin = temporary.GetComponent<MeshFilter>().sharedMesh;
+        Mesh diagnostic = UnityEngine.Object.Instantiate(builtin);
+        diagnostic.name = "Omni diagnostic builtin sphere";
+        diagnostic.hideFlags = HideFlags.HideAndDontSave;
+        UnityEngine.Object.DestroyImmediate(temporary);
+
+        filter.sharedMesh = diagnostic;
+        SceneView.RepaintAll();
+        return $"Replaced Mercury Mesh with builtin Sphere; " +
+               $"vertices={diagnostic.vertexCount}, triangles=" +
+               $"{diagnostic.GetIndexCount(0) / 3}, rendererEnabled={renderer.enabled}";
+    }
+
+    private static string DisableMercuryCollidersForDiagnostics()
+    {
+        Transform mercury = FindLineupBodyForDiagnostics("Mercury");
+        Collider[] colliders = mercury.GetComponents<Collider>();
+        for (int index = 0; index < colliders.Length; index++)
+        {
+            colliders[index].enabled = false;
+        }
+
+        SceneView.RepaintAll();
+        return $"Disabled colliders for: {mercury.name}, count={colliders.Length}";
+    }
+
+    private static string ReloadActiveSceneForDiagnostics()
+    {
+        Scene scene = EditorSceneManager.GetActiveScene();
+        if (!scene.IsValid() || string.IsNullOrEmpty(scene.path))
+        {
+            throw new InvalidOperationException("The active saved Scene is unavailable.");
+        }
+
+        string path = scene.path;
+        EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+        // Scene visibility/picking is Editor state and survives a Scene reload.
+        // Diagnostic A/B runs must therefore restore it explicitly, otherwise
+        // a previous Hide/DisablePicking run contaminates the next baseline.
+        Scene reloaded = EditorSceneManager.GetActiveScene();
+        foreach (GameObject root in reloaded.GetRootGameObjects())
+        {
+            SceneVisibilityManager.instance.Show(root, includeDescendants: true);
+            SceneVisibilityManager.instance.EnablePicking(
+                root, includeDescendants: true);
+        }
+        SceneView.RepaintAll();
+        return "Reloaded active Scene without saving diagnostics: " + path;
+    }
+
+    private static Transform FindLineupBodyForDiagnostics(string bodyName)
+    {
+        Scene scene = EditorSceneManager.GetActiveScene();
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            Transform[] transforms = root.GetComponentsInChildren<Transform>(true);
+            foreach (Transform current in transforms)
+            {
+                if (current.name == bodyName && current.parent != null &&
+                    current.parent.name == "Lineup")
+                {
+                    return current;
+                }
+            }
+        }
+
+        throw new InvalidOperationException($"Lineup/{bodyName} was not found.");
     }
 
     /// <summary>
@@ -670,6 +1277,185 @@ public static class OmniOpenEditorAutomation
 
         return $"Radial shaders: generated={generated}, skipped={skipped}, failed=0";
     }
+
+    /// <summary>Scene Mesh BRG用Material sidecarとManifestを生成します。</summary>
+    private static string GenerateSceneBrgSidecars()
+    {
+        RadialSceneBrgEditorIntegration.GenerateSidecars();
+        if (!RadialSceneBrgEditorIntegration.TryValidateManifest(out string reason))
+            throw new InvalidOperationException(reason);
+        return "Scene BRG sidecars generated and validated.";
+    }
+
+    /// <summary>現在SceneのPlay Mode開始を要求します。</summary>
+    private static string EnterPlayMode()
+    {
+        if (EditorApplication.isPlaying)
+            return "Editor is already in Play Mode.";
+        EditorApplication.isPlaying = true;
+        return "Play Mode requested.";
+    }
+
+    /// <summary>Scene Mesh BRGバックエンドの現在状態を返します。</summary>
+    private static string ReportSceneBrgState()
+    {
+        RadialSceneBatchRendererService.EnsureInitialized();
+        RadialSceneBatchRendererService.ProcessPendingChanges();
+        Type serviceType = typeof(RadialSceneBatchRendererService);
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+        bool rebuildRequested = (bool)serviceType
+            .GetField("s_RebuildRequested", flags).GetValue(null);
+        bool shuttingDown = (bool)serviceType
+            .GetField("s_ShuttingDown", flags).GetValue(null);
+        object driver = serviceType.GetField("s_Driver", flags).GetValue(null);
+        object backend = serviceType.GetField("s_Backend", flags).GetValue(null);
+        const BindingFlags instanceFlags =
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        int culls = backend == null
+            ? 0
+            : (int)backend.GetType()
+                .GetProperty("CullingInvocationCount", instanceFlags).GetValue(backend);
+        int visible = backend == null
+            ? 0
+            : (int)backend.GetType()
+                .GetProperty("LastVisibleCount", instanceFlags).GetValue(backend);
+        int commands = backend == null
+            ? 0
+            : (int)backend.GetType()
+                .GetProperty("LastCommandCount", instanceFlags).GetValue(backend);
+        int logicalPoseResolutions = backend == null
+            ? 0
+            : (int)backend.GetType()
+                .GetProperty("LogicalPoseResolutionCount", instanceFlags).GetValue(backend);
+        object view = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("LastCullingViewType", instanceFlags).GetValue(backend);
+        object sceneMask = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("FirstBatchSceneCullingMask", instanceFlags).GetValue(backend);
+        object contextSceneMask = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("LastDrawRangeSceneCullingMask", instanceFlags).GetValue(backend);
+        object radialMode = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("FirstResidentRadialMode", instanceFlags).GetValue(backend);
+        object radialRelative = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("FirstResidentRadialRelative", instanceFlags).GetValue(backend);
+        object radialExponents = backend == null
+            ? "None"
+            : backend.GetType()
+                 .GetProperty("FirstResidentRadialExponents", instanceFlags).GetValue(backend);
+        object registration = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("FirstBatchRegistrationDiagnostics", instanceFlags)
+                .GetValue(backend);
+        Type radialSystem = Type.GetType("Omni.RadialGlobalRenderSystem, Radial.Runtime");
+        object packet = radialSystem?
+            .GetField("s_LastSharedCameraPacket", flags)?.GetValue(null);
+        string packetState = packet == null
+            ? "None"
+            : packet.GetType().GetField("State", instanceFlags)?.GetValue(packet)?.ToString();
+        string packetCurve = packet == null
+            ? "None"
+            : packet.GetType().GetField("Curve", instanceFlags)?.GetValue(packet)?.ToString();
+        SceneView sceneView = SceneView.lastActiveSceneView;
+        Camera sceneCamera = sceneView != null ? sceneView.camera : null;
+        string viewIds = sceneView == null
+            ? "None"
+            : $"sceneView={EntityId.ToULong(sceneView.GetEntityId())}," +
+              $"camera={EntityId.ToULong(sceneCamera != null ? sceneCamera.GetEntityId() : EntityId.None)}," +
+              $"cameraGo={EntityId.ToULong(sceneCamera != null ? sceneCamera.gameObject.GetEntityId() : EntityId.None)}";
+        var sceneViewIds = new StringBuilder();
+        foreach (SceneView candidate in SceneView.sceneViews)
+        {
+            if (sceneViewIds.Length > 0) sceneViewIds.Append('|');
+            Camera candidateCamera = candidate != null ? candidate.camera : null;
+            sceneViewIds.Append(candidate != null
+                    ? EntityId.ToULong(candidate.GetEntityId())
+                    : 0UL)
+                .Append('/')
+                .Append(candidateCamera != null
+                    ? EntityId.ToULong(candidateCamera.GetEntityId())
+                    : 0UL)
+                .Append('/')
+                .Append(candidateCamera != null
+                    ? EntityId.ToULong(candidateCamera.gameObject.GetEntityId())
+                    : 0UL);
+        }
+        var cameraRing = new StringBuilder();
+        if (backend != null)
+        {
+            long[] ringIds = (long[])backend.GetType()
+                .GetField("m_CameraDiagnosticViewIds", instanceFlags).GetValue(backend);
+            int[] ringVersions = (int[])backend.GetType()
+                .GetField("m_CameraDiagnosticVersions", instanceFlags).GetValue(backend);
+            for (int index = 0; index < ringIds.Length; index++)
+            {
+                if (ringVersions[index] == 0) continue;
+                if (cameraRing.Length > 0) cameraRing.Append('|');
+                cameraRing.Append(unchecked((ulong)ringIds[index]))
+                    .Append('@').Append(ringVersions[index]);
+            }
+        }
+        return $"mode={RadialBatchRendererRegistry.Mode}, " +
+               $"state={RadialSceneBatchRendererService.BackendState}, " +
+               $"active={RadialSceneBatchRendererService.IsActive}, " +
+               $"residents={RadialSceneBatchRendererService.ResidentInstanceCount}, " +
+               $"culls={culls}, visible={visible}, commands={commands}, view={view}, " +
+               $"logicalPoseResolutions={logicalPoseResolutions}, " +
+               $"sceneMask={sceneMask}, contextSceneMask={contextSceneMask}, " +
+               $"radialMode={radialMode}, " +
+               $"radialRelative={radialRelative}, radialExponents={radialExponents}, " +
+               $"registration={registration}, " +
+               $"srpBatcher={UnityEngine.Rendering.GraphicsSettings.useScriptableRenderPipelineBatching}, " +
+               $"bufferTarget={UnityEngine.Rendering.BatchRendererGroup.BufferTarget}, " +
+               $"brgStripping={GetEditorBrgStrippingMode()}, " +
+               $"registered={RadialBatchRendererRegistry.RegisteredRendererCount}, " +
+               $"packetState={packetState}, packetCurve={packetCurve}, viewIds={viewIds}, " +
+               $"sceneViews={sceneViewIds}, cameraRing={cameraRing}, " +
+               $"driver={driver != null}, rebuildPending={rebuildRequested}, " +
+               $"shuttingDown={shuttingDown}, " +
+               $"failure={RadialSceneBatchRendererService.LastFailureReason}";
+    }
+
+    private static string SetSceneBrgMode(RadialSceneBatchBackendMode mode)
+    {
+        RadialBatchRendererRegistry.Mode = mode;
+        RadialSceneBatchRendererService.RequestRebuild();
+        RadialSceneBatchRendererService.ProcessPendingChanges();
+        SceneView.RepaintAll();
+        return "Scene BRG mode=" + mode;
+    }
+
+    private static string GetEditorBrgStrippingMode()
+    {
+        foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            Type type = assembly.GetType(
+                "UnityEditor.Rendering.EditorGraphicsSettings", false);
+            PropertyInfo property = type?.GetProperty(
+                "batchRendererGroupShaderStrippingMode",
+                BindingFlags.Public | BindingFlags.Static);
+            if (property != null) return property.GetValue(null)?.ToString() ?? "<null>";
+        }
+        return "<unavailable>";
+    }
+
+    private static string GenerateRadialVfx()
+    {
+        if (!RadialVfxBackend.GenerateForLoadedScenes(out string error))
+            throw new InvalidOperationException("Radial VFX generation failed: " + error);
+
+        RadialVfxSceneState state = RadialVfxBackend.ScanLoadedScenes();
+        return $"Radial VFX: state={state.Backend}, ready={state.ReadyAssets}/{state.RequiredAssets}";
+    }
     private static string CheckGeneratedShaderErrors()
     {
         System.Collections.Generic.List<OmniShaderErrorChecker.ShaderError> errors =
@@ -736,6 +1522,23 @@ public static class OmniOpenEditorAutomation
                 succeeded,
                 message + "; capturedWarpEnabled=" +
                     warpEnabled.ToString().ToLowerInvariant()));
+    }
+
+    /// <summary>Garden Playの300 warmup/1000 sample CPU計測を開始します。</summary>
+    private static void BeginPlayBrgProfilerCapture(string requestId, string command)
+    {
+        string outputPath = command
+            .Substring(CapturePlayBrgProfilerCommandPrefix.Length).Trim();
+        outputPath = ValidateProfilerCaptureOutputPath(
+            outputPath, CapturePlayBrgProfilerCommandName);
+        OmniProfilerCaptureSession.BeginPlayModeCpuOnly(
+            outputPath,
+            300,
+            1000,
+            (succeeded, message) => WriteResponse(
+                requestId,
+                succeeded,
+                message + "; warmup=300; sample=1000; profileEditor=false"));
     }
 
     /// <summary>
@@ -1063,10 +1866,10 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// Build Settingsを変更せず、許可済みのGalaxy、ScaleまたはSaturnだけで性能計測Playerを生成します。
+    /// Build Settingsを変更せず、許可済みのGalaxy、Scale、SaturnまたはGardenだけで性能計測Playerを生成します。
     /// Builderが返すIL2CPP未導入などの例外は、IPC応答へそのまま返します。
     /// </summary>
-    /// <param name="command">build-performance:Galaxy、build-performance:Scaleまたはbuild-performance:Saturn。</param>
+    /// <param name="command">build-performance:Galaxy、Scale、SaturnまたはGarden。</param>
     /// <returns>生成済み実行ファイルの絶対パス。</returns>
     private static string BuildPerformancePlayer(string command)
     {
@@ -1079,13 +1882,13 @@ public static class OmniOpenEditorAutomation
     /// 性能計測Playerに許可するシーン名を厳密に解決し、不正入力をビルド開始前に拒否します。
     /// </summary>
     /// <param name="command">IPCから渡された完全な性能計測コマンド。</param>
-    /// <returns>Builderへ渡す正規化済みのGalaxy、ScaleまたはSaturn。</returns>
+    /// <returns>Builderへ渡す正規化済みのGalaxy、Scale、SaturnまたはGarden。</returns>
     private static string GetPerformanceBenchmarkSceneName(string command)
     {
         if (!command.StartsWith(BuildPerformanceCommandPrefix, StringComparison.Ordinal))
         {
             throw new ArgumentException(
-                "build-performanceにはGalaxy、ScaleまたはSaturnを指定してください。",
+                "build-performanceにはGalaxy、Scale、SaturnまたはGardenを指定してください。",
                 nameof(command));
         }
 
@@ -1105,8 +1908,13 @@ public static class OmniOpenEditorAutomation
             return "Saturn";
         }
 
+        if (string.Equals(sceneName, "Garden", StringComparison.Ordinal))
+        {
+            return "Garden";
+        }
+
         throw new ArgumentException(
-            "build-performanceにはGalaxy、ScaleまたはSaturnを指定してください。",
+            "build-performanceにはGalaxy、Scale、SaturnまたはGardenを指定してください。",
             nameof(command));
     }
 
@@ -1450,7 +2258,11 @@ public static class OmniOpenEditorAutomation
     /// 指定したテスト種別を実行します。要求ID・suite・XMLは一つの実行にだけ紐付けます。
     /// </summary>
     private static void StartTests(
-        string requestId, string suiteKey, string[] assemblyNames, TestMode testMode)
+        string requestId,
+        string suiteKey,
+        string[] assemblyNames,
+        TestMode testMode,
+        string[] testNames = null)
     {
         if (HasPendingTestRequest())
         {
@@ -1474,6 +2286,7 @@ public static class OmniOpenEditorAutomation
             {
                 testMode = testMode,
                 assemblyNames = assemblyNames,
+                testNames = testNames,
             }));
         }
         catch

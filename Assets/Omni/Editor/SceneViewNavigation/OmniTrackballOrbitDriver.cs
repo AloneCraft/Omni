@@ -170,7 +170,8 @@ namespace Omni.Editor.SceneViewNavigation
             if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
                     sceneView, out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) ||
                 !SceneViewLogicalViewportController.TryResolveTrackballTarget(
-                    sceneView, in snapshot.LogicalPivot, out LogicalPosition3 targetLogical,
+                    sceneView, in snapshot.LogicalFocusPivot,
+                    out LogicalPosition3 targetLogical,
                     out Vector2 targetGui, out Vector3 targetPhysical,
                     out TrackballOrbitTargetMode targetMode) ||
                 !SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(

@@ -46,7 +46,7 @@ namespace Omni{
         /// 描画直前に生成したRadialビュー状態を公開します。
         /// </summary>
         /// <param name="camera">状態を所有するカメラ。nullは受け付けません。</param>
-        /// <param name="viewId">CameraのEntityId。BRG callbackのviewIDと同じ値を渡します。</param>
+        /// <param name="viewId">Camera componentのEntityId。BRG callbackのviewIDと同じ値を渡します。</param>
         /// <param name="draft">revision未採番の不変Snapshot草案です。</param>
         /// <param name="published">採番済みのSnapshot。失敗時はdefaultです。</param>
         /// <returns>Camera ID、EntityId、草案の対応が一致して公開できた場合はtrueです。</returns>
@@ -55,7 +55,9 @@ namespace Omni{
             out RadialViewSnapshot published){
             published=default;
             EntityId cameraInstanceId=camera==null?EntityId.None:camera.GetEntityId();
+            EntityId expectedViewId=cameraInstanceId;
             if(camera==null||viewId==EntityId.None||cameraInstanceId==EntityId.None||
+                viewId!=expectedViewId||
                 !draft.HasRegistryIdentity||draft.ViewId!=viewId||
                 draft.CameraInstanceId!=cameraInstanceId){
                 return false;

@@ -9,12 +9,21 @@ namespace Omni.Editor.Manager.Tests
     public sealed class SceneViewLogicalCullingMatrixTests
     {
         private GameObject m_CameraObject;
+        private System.Func<Camera, RadialWarpSource> m_DriverProvider;
+        private System.Func<Camera, SceneViewLogicalRenderContext> m_ContextProvider;
+
+        [SetUp]
+        public void SetUp()
+        {
+            m_DriverProvider = RadialGlobalRenderSystem.SceneViewDriverProvider;
+            m_ContextProvider = RadialGlobalRenderSystem.SceneViewLogicalContextProvider;
+        }
 
         [TearDown]
         public void TearDown()
         {
-            RadialGlobalRenderSystem.SceneViewDriverProvider = null;
-            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = null;
+            RadialGlobalRenderSystem.SceneViewDriverProvider = m_DriverProvider;
+            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = m_ContextProvider;
             OmniCullingDebug.ResetDefaults();
             if (m_CameraObject != null)
             {

@@ -1,0 +1,76 @@
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Omni.Editor.Manager.Tests
+{
+    /// <summary>
+    /// Rendererの恒久抑止所有権が、一時的なカメラ処理やbackend世代交代で
+    /// 失われないことを固定します。
+    /// </summary>
+    [TestFixture]
+    public sealed class RadialRendererSuppressionRegistryTests
+    {
+        private GameObject m_Owner;
+        private MeshRenderer m_Renderer;
+
+        [SetUp]
+        public void SetUp()
+        {
+            RadialRendererSuppressionRegistry.ResetForTests();
+            m_Owner = new GameObject("Renderer suppression registry test");
+            m_Renderer = m_Owner.AddComponent<MeshRenderer>();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            RadialRendererSuppressionRegistry.ResetForTests();
+            if (m_Owner != null) Object.DestroyImmediate(m_Owner);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Release_RestoresStateBeforeFirstOwnership(bool originalState)
+        {
+            m_Renderer.forceRenderingOff = originalState;
+            RadialRendererSuppressionLease lease =
+                RadialRendererSuppressionRegistry.AcquirePersistent(m_Renderer);
+
+            Assert.That(m_Renderer.forceRenderingOff, Is.True);
+
+            RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+
+            Assert.That(m_Renderer.forceRenderingOff, Is.EqualTo(originalState));
+        }
+
+        [Test]
+        public void RestoreTransient_WhilePersistentOwnershipExists_KeepsRendererSuppressed()
+        {
+            RadialRendererSuppressionLease lease =
+                RadialRendererSuppressionRegistry.AcquirePersistent(m_Renderer);
+
+            RadialRendererSuppressionRegistry.RestoreTransient(m_Renderer, false);
+
+            Assert.That(m_Renderer.forceRenderingOff, Is.True);
+            RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+        }
+
+        [Test]
+        public void Transfer_ReassertsSuppression_AndRejectsStaleRelease()
+        {
+            RadialRendererSuppressionLease oldLease =
+                RadialRendererSuppressionRegistry.AcquirePersistent(m_Renderer);
+            m_Renderer.forceRenderingOff = false;
+
+            RadialRendererSuppressionLease newLease =
+                RadialRendererSuppressionRegistry.TransferPersistent(oldLease, m_Renderer);
+
+            Assert.That(m_Renderer.forceRenderingOff, Is.True);
+            RadialRendererSuppressionRegistry.ReleasePersistent(oldLease);
+            Assert.That(m_Renderer.forceRenderingOff, Is.True);
+
+            RadialRendererSuppressionRegistry.ReleasePersistent(newLease);
+            Assert.That(m_Renderer.forceRenderingOff, Is.False);
+        }
+    }
+}

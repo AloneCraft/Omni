@@ -1,7 +1,10 @@
 using Omni.Localization;
 using Omni.Editor.Overlay;
+using Omni.Converter;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Manager
 {
@@ -16,6 +19,7 @@ namespace Omni.Editor.Manager
     {
         private IOmniManagerTab[] m_Tabs;
         private int m_SelectedTabIndex;
+        private RadialSwitchStateCache m_RadialSwitchStateCache;
 
         [MenuItem("Window/Omni/Omni Manager")]
         public static void Open()
@@ -42,10 +46,20 @@ namespace Omni.Editor.Manager
                 m_Tabs[i].SetHostWindow(this);
                 m_Tabs[i].OnEnable();
             }
+
+            m_RadialSwitchStateCache = new RadialSwitchStateCache(
+                RadialRenderingSwitch.Scan,
+                ScheduleDelayCall,
+                Repaint);
+            SubscribeRadialStateEvents();
+            RefreshRadialSwitchState(reuseMaterialsSnapshot: true);
         }
 
         private void OnDisable()
         {
+            UnsubscribeRadialStateEvents();
+            m_RadialSwitchStateCache?.Dispose();
+            m_RadialSwitchStateCache = null;
             OmniManagerOverlayBridge.Unregister(this);
             if (m_Tabs == null)
             {
@@ -83,21 +97,23 @@ namespace Omni.Editor.Manager
         /// ベイク・カメラへの RadialCamera 付与は、どのタブを見ているかに関わらず常に切り替え可能で
         /// あるべき横断的な操作のため、タブの外（常時表示）に置いています。
         /// <para>
-        /// 状態はキャッシュせず <see cref="RadialRenderingSwitch.Scan"/> で毎回シーンから
-        /// 数え直します。部分適用中は両方のラジオが非選択（混在）になります —— どちらかが
+        /// 状態は明示再スキャン時にシーンから再構築し、GUI描画中はSnapshotを参照します。
+        /// 部分適用中は両方のラジオが非選択（混在）になります —— どちらかが
         /// 常に「正しい」という前提を持たせると、以前 Materials タブで実際に踏んだ詰みを
         /// 再現することになるためです。
         /// </para>
         /// </summary>
         private void DrawRadialSwitchBar()
         {
-            RadialRenderingSwitch.State state = RadialRenderingSwitch.Scan();
+            RadialRenderingSwitch.State state =
+                m_RadialSwitchStateCache?.State ?? default;
 
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
                 GUILayout.Space(4f);
 
-                using (new EditorGUI.DisabledScope(Application.isPlaying))
+                using (new EditorGUI.DisabledScope(
+                    Application.isPlaying || EditorApplication.isCompiling || EditorApplication.isUpdating))
                 {
                     string standardLabel = OmniL10n.Tr("Standard Rendering");
                     bool newUnity = GUILayout.Toggle(
@@ -105,8 +121,7 @@ namespace Omni.Editor.Manager
                         GUILayout.Width(RadioButtonWidth(standardLabel)));
                     if (newUnity && !state.IsFullyUnity)
                     {
-                        RadialRenderingSwitch.SwitchToUnity();
-                        RefreshAllTabs();
+                        SwitchToUnityIfReliable();
                     }
 
                     string radialLabel = OmniL10n.Tr("Logarithmic Rendering");
@@ -115,8 +130,7 @@ namespace Omni.Editor.Manager
                         GUILayout.Width(RadioButtonWidth(radialLabel)));
                     if (newRadial && !state.IsFullyRadial)
                     {
-                        RadialRenderingSwitch.SwitchToRadial();
-                        RefreshAllTabs();
+                        SwitchToRadialIfReliable();
                     }
                 }
 
@@ -124,7 +138,13 @@ namespace Omni.Editor.Manager
                 EditorGUILayout.LabelField(DescribeState(in state), EditorStyles.miniLabel);
 
                 DrawPlayModeNotice();
-                DrawUnresolvedWarning(in state);
+                RadialRenderingSwitch.State warningState =
+                    m_RadialSwitchStateCache != null &&
+                    m_RadialSwitchStateCache.HasUnreliableWarning
+                        ? m_RadialSwitchStateCache.UnreliableState
+                        : state;
+                DrawUnresolvedWarning(in warningState);
+                DrawVfxBackendWarning(in state);
 
                 GUILayout.FlexibleSpace();
             }
@@ -207,6 +227,30 @@ namespace Omni.Editor.Manager
             GUILayout.Label(content, style);
         }
 
+        private static void DrawVfxBackendWarning(in RadialRenderingSwitch.State state)
+        {
+            RadialVfxSceneState vfx = state.Materials.Vfx;
+            if (vfx.RequiredAssets == 0 || vfx.IsReady) return;
+
+            GUILayout.Space(8f);
+            string detail = string.IsNullOrWhiteSpace(vfx.LastError)
+                ? OmniL10n.Tr(
+                    "The VFX backend will be generated when Logarithmic Rendering is selected.")
+                : vfx.LastError;
+            var content = new GUIContent(
+                OmniL10n.Tr(
+                    "⚠ VFX {0}: ready {1}/{2}",
+                    vfx.Backend,
+                    vfx.ReadyAssets,
+                    vfx.RequiredAssets),
+                detail);
+            var style = new GUIStyle(EditorStyles.miniLabel)
+            {
+                normal = { textColor = new Color(0.85f, 0.55f, 0.1f) },
+            };
+            GUILayout.Label(content, style);
+        }
+
         private static string DescribeState(in RadialRenderingSwitch.State state)
         {
             int camerasWithRadial = state.CamerasWithRadialEnabled + state.CamerasWithRadialDisabled;
@@ -215,16 +259,143 @@ namespace Omni.Editor.Manager
                 state.CamerasWithRadialEnabled, state.CamerasTotal,
                 state.Materials.AppliedSlots,
                 state.Materials.AppliedSlots + state.Materials.ApplicableSlots) +
+                OmniL10n.Tr(
+                    " ・ VFX {0} {1}/{2}",
+                    state.Materials.Vfx.Backend,
+                    state.Materials.Vfx.ReadyAssets,
+                    state.Materials.Vfx.RequiredAssets) +
                 (camerasWithRadial != state.CamerasWithRadialEnabled
                     ? OmniL10n.Tr(" ({0} camera(s) disabled)", state.CamerasWithRadialDisabled)
                     : "");
+        }
+
+        private void SwitchToUnityIfReliable()
+        {
+            if (m_RadialSwitchStateCache == null ||
+                !m_RadialSwitchStateCache.TryRefreshImmediately(out RadialRenderingSwitch.State state) ||
+                state.IsFullyUnity)
+            {
+                return;
+            }
+
+            RadialRenderingSwitch.SwitchToUnity();
+            RefreshAllTabs();
+        }
+
+        private void SwitchToRadialIfReliable()
+        {
+            if (m_RadialSwitchStateCache == null ||
+                !m_RadialSwitchStateCache.TryRefreshImmediately(out RadialRenderingSwitch.State state) ||
+                state.IsFullyRadial)
+            {
+                return;
+            }
+
+            RadialRenderingSwitch.SwitchToRadial();
+            RefreshAllTabs();
         }
 
         private void RefreshAllTabs()
         {
             for (int i = 0; i < m_Tabs.Length; i++)
                 m_Tabs[i].Refresh();
-            Repaint();
+            RefreshRadialSwitchState(reuseMaterialsSnapshot: true);
+        }
+
+        private void RefreshRadialSwitchState(bool reuseMaterialsSnapshot)
+        {
+            if (m_RadialSwitchStateCache == null)
+            {
+                return;
+            }
+
+            if (reuseMaterialsSnapshot && m_Tabs != null && m_Tabs.Length > 0 &&
+                m_Tabs[0] is MaterialsTab materials)
+            {
+                RadialSceneState materialState = materials.RadialSceneStateSnapshot;
+                RadialRenderingSwitch.State candidate =
+                    RadialRenderingSwitch.ScanCameras(in materialState);
+                m_RadialSwitchStateCache.TrySetImmediately(in candidate, out _);
+                return;
+            }
+
+            m_RadialSwitchStateCache.TryRefreshImmediately(out _);
+        }
+
+        /// <summary>Materialsタブが適用・復元後に取得した実測値を再利用します。</summary>
+        internal void NotifyRadialMaterialStateChanged(in RadialSceneState materialState)
+        {
+            if (m_RadialSwitchStateCache == null)
+            {
+                return;
+            }
+
+            RadialRenderingSwitch.State candidate =
+                RadialRenderingSwitch.ScanCameras(in materialState);
+            m_RadialSwitchStateCache.TrySetImmediately(in candidate, out _);
+        }
+
+        private static void ScheduleDelayCall(System.Action callback)
+        {
+            EditorApplication.delayCall += () => callback();
+        }
+
+        private void SubscribeRadialStateEvents()
+        {
+            EditorSceneManager.sceneOpened += OnSceneOpened;
+            EditorSceneManager.sceneClosed += OnSceneClosed;
+            SceneManager.activeSceneChanged += OnActiveSceneChanged;
+            Undo.undoRedoPerformed += OnUndoRedoPerformed;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
+
+        private void UnsubscribeRadialStateEvents()
+        {
+            EditorSceneManager.sceneOpened -= OnSceneOpened;
+            EditorSceneManager.sceneClosed -= OnSceneClosed;
+            SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+            Undo.undoRedoPerformed -= OnUndoRedoPerformed;
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+        }
+
+        private void OnHierarchyChange()
+        {
+            InvalidateRadialSwitchState();
+        }
+
+        private void OnProjectChange()
+        {
+            InvalidateRadialSwitchState();
+        }
+
+        private void OnSceneOpened(Scene scene, OpenSceneMode mode)
+        {
+            InvalidateRadialSwitchState();
+        }
+
+        private void OnSceneClosed(Scene scene)
+        {
+            InvalidateRadialSwitchState();
+        }
+
+        private void OnActiveSceneChanged(Scene previous, Scene next)
+        {
+            InvalidateRadialSwitchState();
+        }
+
+        private void OnUndoRedoPerformed()
+        {
+            InvalidateRadialSwitchState();
+        }
+
+        private void OnPlayModeStateChanged(PlayModeStateChange change)
+        {
+            InvalidateRadialSwitchState();
+        }
+
+        private void InvalidateRadialSwitchState()
+        {
+            m_RadialSwitchStateCache?.Invalidate();
         }
 
         private void DrawTabBar()
@@ -248,6 +419,8 @@ namespace Omni.Editor.Manager
                 if (GUILayout.Button("⟳", EditorStyles.toolbarButton, GUILayout.Width(28f)))
                 {
                     m_Tabs[m_SelectedTabIndex].Refresh();
+                    RefreshRadialSwitchState(
+                        reuseMaterialsSnapshot: m_SelectedTabIndex == 0);
                 }
             }
         }

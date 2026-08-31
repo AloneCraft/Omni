@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Omni.Core;
+using Omni.Editor.Diagnostics;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
@@ -64,16 +65,38 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly List<float3> Mapped = new();
         private static readonly List<bool> Valid = new();
         private static readonly List<Vector2> Projected = new();
+        private static readonly List<MeshFilter> SelectedMeshFilters = new();
+        private static readonly Dictionary<MeshFilter, bool> SelectionSkipCache = new();
+        private static int s_SelectionCacheRevision;
 
         private static bool[] s_TriangleFacing = new bool[64];
         private static bool[] s_TriangleFacingValid = new bool[64];
 
         static OmniSelectionOutline()
         {
-            Selection.selectionChanged += SceneView.RepaintAll;
+            Selection.selectionChanged += RefreshSelectionCache;
+            EditorApplication.hierarchyChanged += RefreshSelectionCache;
             AssemblyReloadEvents.beforeAssemblyReload += ClearCaches;
-            EditorApplication.playModeStateChanged += _ => ClearCaches();
-            UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += (_, _) => ClearCaches();
+            EditorApplication.playModeStateChanged += _ => RefreshSelectionCache();
+            UnityEditor.SceneManagement.EditorSceneManager.sceneOpened +=
+                (_, _) => RefreshSelectionCache();
+            UnityEditor.SceneManagement.EditorSceneManager.sceneClosed +=
+                _ => RefreshSelectionCache();
+            RefreshSelectionCache();
+        }
+
+        internal static IReadOnlyList<MeshFilter> SelectedMeshFiltersForDrawing =>
+            SelectedMeshFilters;
+
+        /// <summary>
+        /// 選択輪郭対象を再収集した回数です。通常のRepaintがScene走査を再発させないことを
+        /// EditModeテストで固定するためだけに公開します。
+        /// </summary>
+        internal static int SelectionCacheRevisionForTesting => s_SelectionCacheRevision;
+
+        internal static void RefreshSelectionCacheForTesting()
+        {
+            RefreshSelectionCache();
         }
 
         /// <summary>
@@ -98,11 +121,11 @@ namespace Omni.Editor.SceneViewLogical
             // シルエット輪郭を既に描いています。ここで描くと二重になります。
             if (state != null && state.UseGameCameraAsWarpCenter)
             {
+                HighDensitySelectionOutline.Draw(sceneView, state);
                 return;
             }
 
-            GameObject[] selected = Selection.gameObjects;
-            if (selected == null || selected.Length == 0)
+            if (SelectedMeshFilters.Count == 0)
             {
                 return;
             }
@@ -120,38 +143,31 @@ namespace Omni.Editor.SceneViewLogical
             Color color = ResolveOutlineColor(SceneView.selectedOutlineColor);
 
             int budget = MaxVerticesPerFrame;
+            int segmentCount = 0;
             Handles.BeginGUI();
             try
             {
-                for (int i = 0; i < selected.Length; i++)
+                for (int i = 0; i < SelectedMeshFilters.Count; i++)
                 {
-                    if (selected[i] == null)
+                    MeshFilter filter = SelectedMeshFilters[i];
+                    if (ShouldSkipTarget(filter))
                     {
                         continue;
                     }
 
-                    // Unity標準の輪郭と同じく、選択物の子まで含めて描きます。メッシュを子へ
-                    // 持たせた構成（Root配下に球を並べる等）で「選択したのに何も出ない」と
-                    // ならないようにするためです。
-                    MeshFilter[] filters=GetSelectionMeshFilters(selected[i]);
-                    for (int f = 0; f < filters.Length; f++)
-                    {
-                        MeshFilter filter = filters[f];
-                        if (ShouldSkipTarget(filter))
-                        {
-                            continue;
-                        }
-
-                        DrawTarget(
-                            sceneView, guiRect, filter, cameraPosition, curve, radial, color,
-                            ref budget);
-                    }
+                    segmentCount += DrawTarget(
+                        sceneView, guiRect, filter, cameraPosition, curve, radial, color,
+                        ref budget);
                 }
             }
             finally
             {
                 Handles.EndGUI();
             }
+
+            segmentCount += HighDensitySelectionOutline.Draw(sceneView, state);
+            OmniInvariantMonitor.NotifySelectionOutlinePresented(
+                Selection.activeGameObject, segmentCount, highDensity: false);
         }
 
         /// <summary>選択した親自身と有効な子にある通常MeshFilterを列挙します。</summary>
@@ -194,23 +210,30 @@ namespace Omni.Editor.SceneViewLogical
 
             // Omni.Editor は既定Assembly-CSharpを参照できないため、サンプル側の型へ
             // コンパイル時依存を作らず、既存マーカーの実型名だけを確認します。
+            if (SelectionSkipCache.TryGetValue(filter, out bool cached))
+            {
+                return cached;
+            }
+
             MonoBehaviour[] behaviours = filter.GetComponents<MonoBehaviour>();
             for (int i = 0; i < behaviours.Length; i++)
             {
                 MonoBehaviour behaviour = behaviours[i];
                 if (behaviour != null && behaviour.GetType().Name == "SphereLabelBillboard")
                 {
+                    SelectionSkipCache[filter] = true;
                     return true;
                 }
             }
 
+            SelectionSkipCache[filter] = false;
             return false;
         }
 
         /// <summary>
         /// 1オブジェクト分のシルエット輪郭を描きます。
         /// </summary>
-        private static void DrawTarget(
+        private static int DrawTarget(
             SceneView sceneView,
             Rect guiRect,
             MeshFilter filter,
@@ -223,7 +246,7 @@ namespace Omni.Editor.SceneViewLogical
             if (filter == null || budget <= 0 || !IsVisible(filter) ||
                 !TryGetMeshData(filter, out Mesh mesh, out Vector3[] vertices, out int[] triangles))
             {
-                return;
+                return 0;
             }
 
             budget -= vertices.Length;
@@ -237,7 +260,7 @@ namespace Omni.Editor.SceneViewLogical
                 !TryFillCameraRelativeVertices(
                     in pose,cameraPosition,curve,radial,vertices,Mapped,Valid))
             {
-                return;
+                return 0;
             }
 
             ProjectVertices(sceneView.camera, guiRect);
@@ -246,6 +269,7 @@ namespace Omni.Editor.SceneViewLogical
                 MeshSilhouetteEdgeCache.GetOrCache(mesh, vertices, triangles);
             FillTriangleFacing(triangles);
 
+            int segmentCount = 0;
             for (int i = 0; i < edges.Length; i++)
             {
                 SilhouetteEdge edge = edges[i];
@@ -279,7 +303,10 @@ namespace Omni.Editor.SceneViewLogical
 
                 OmniEditorSpatialBoundary.DrawGuiLineSegment(
                     guiRect, Projected[edge.VertexA], Projected[edge.VertexB], color, OutlineWidth);
+                segmentCount++;
             }
+
+            return segmentCount;
         }
 
         /// <summary>
@@ -548,8 +575,13 @@ namespace Omni.Editor.SceneViewLogical
                 return renderer.enabled;
             }
 
-            return renderer.enabled&&!renderer.forceRenderingOff;
+            return renderer.enabled &&
+                (!renderer.forceRenderingOff ||
+                 RadialRendererSuppressionRegistry.IsPersistentlySuppressed(renderer));
         }
+
+        /// <summary>BRG所有を含む輪郭可視性契約をテストへ公開します。</summary>
+        internal static bool IsVisibleForTesting(MeshFilter filter) => IsVisible(filter);
 
         private static bool TryGetMeshData(
             MeshFilter filter, out Mesh mesh, out Vector3[] vertices, out int[] triangles)
@@ -586,6 +618,29 @@ namespace Omni.Editor.SceneViewLogical
             // 辺トポロジーは MeshSilhouetteEdgeCache が、頂点配列は OmniMeshDataCache が、
             // それぞれ自分で同じ契機に捨てます。
             VertexLimitWarned.Clear();
+            SelectionSkipCache.Clear();
+            SelectedMeshFilters.Clear();
+        }
+
+        private static void RefreshSelectionCache()
+        {
+            s_SelectionCacheRevision++;
+            SelectedMeshFilters.Clear();
+            SelectionSkipCache.Clear();
+
+            GameObject[] selected = Selection.gameObjects;
+            for (int i = 0; i < selected.Length; i++)
+            {
+                GameObject gameObject = selected[i];
+                if (gameObject != null)
+                {
+                    // 配列を返すoverloadは選択中の毎RepaintでGCを発生させます。List overloadで
+                    // 選択・Hierarchy変更時だけ既存容量へ追記します。
+                    gameObject.GetComponentsInChildren(false, SelectedMeshFilters);
+                }
+            }
+
+            SceneView.RepaintAll();
         }
 
     }

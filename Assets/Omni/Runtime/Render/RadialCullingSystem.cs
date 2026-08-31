@@ -500,10 +500,23 @@ namespace Omni
 
         private static void SetForceRenderingOff(Renderer renderer, bool forceRenderingOff)
         {
-            if (renderer != null && renderer.forceRenderingOff != forceRenderingOff)
+            if (renderer == null)
             {
-                renderer.forceRenderingOff = forceRenderingOff;
+                return;
             }
+
+            if (renderer.forceRenderingOff != forceRenderingOff ||
+                RadialRendererSuppressionRegistry.IsPersistentlySuppressed(renderer))
+            {
+                RadialRendererSuppressionRegistry.RestoreTransient(
+                    renderer,
+                    forceRenderingOff);
+            }
+        }
+
+        internal static void TrackManagedRendererForTests(Renderer renderer)
+        {
+            if (renderer != null) s_ManagedRenderers.Add(renderer);
         }
 
         /// <summary>

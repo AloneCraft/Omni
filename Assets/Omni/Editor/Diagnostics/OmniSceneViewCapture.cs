@@ -3,33 +3,44 @@ using System;
 using System.IO;
 using System.Text;
 using UnityEditor;
-using UnityEditorInternal;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Omni.Editor.Diagnostics
 {
     /// <summary>
-    /// 現在表示されているScene Viewを画面ピクセルからPNGへ保存する診断用キャプチャです。
-    /// Camera.RenderではScene ViewのOnGUI/GPUグリッドが含まれないため、画面読み取りを使います。
+    /// 対象Scene Viewカメラの実GPUカラー出力をPNGへ保存する診断用キャプチャです。
+    /// OS画面座標は使用しないため、別ウィンドウが前面でも誤った画像を成功扱いしません。
     /// </summary>
     [InitializeOnLoad]
     public static class OmniSceneViewCapture
     {
         private const int SettleUpdates = 2;
+        private const int GpuReadbackDelayUpdates = 1;
+        private const int MaximumRenderCompletionUpdates = 8;
+
         private static SceneView s_SceneView;
         private static string s_OutputPath;
         private static Action<bool, string> s_Completion;
+        private static RenderTexture s_RenderTarget;
         private static int s_RemainingUpdates;
+        private static int s_ReadbackDelay;
+        private static int s_RenderCompletionUpdates;
+        private static bool s_RenderRequested;
+        private static bool s_SubmitScheduled;
+        private static bool s_FrameRendered;
         private static bool s_Running;
 
         static OmniSceneViewCapture()
         {
             EditorApplication.update += Tick;
+            RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
             AssemblyReloadEvents.beforeAssemblyReload += Abort;
             EditorApplication.quitting += Abort;
         }
 
-        /// <summary>Scene Viewの再描画を待ってから画面ピクセルをPNGへ保存します。</summary>
+        /// <summary>Scene Viewの再描画を待ち、対象カメラのGPU出力をPNGへ保存します。</summary>
         public static void Begin(string outputPath, Action<bool, string> completion)
         {
             if (s_Running)
@@ -47,7 +58,13 @@ namespace Omni.Editor.Diagnostics
             s_SceneView = sceneView;
             s_Completion = completion;
             s_RemainingUpdates = SettleUpdates;
+            s_ReadbackDelay = 0;
+            s_RenderCompletionUpdates = 0;
+            s_RenderRequested = false;
+            s_SubmitScheduled = false;
+            s_FrameRendered = false;
             s_Running = true;
+            EnsureRenderTarget(sceneView.camera);
             sceneView.Repaint();
         }
 
@@ -114,6 +131,7 @@ namespace Omni.Editor.Diagnostics
                 Math.Abs(expected.b - actual.b) > 2 ||
                 Math.Abs(expected.a - actual.a) > 2;
         }
+
         private static void Tick()
         {
             if (!s_Running)
@@ -129,6 +147,7 @@ namespace Omni.Editor.Diagnostics
                     return;
                 }
 
+                EnsureRenderTarget(s_SceneView.camera);
                 s_SceneView.Repaint();
                 if (s_RemainingUpdates > 0)
                 {
@@ -136,8 +155,37 @@ namespace Omni.Editor.Diagnostics
                     return;
                 }
 
-                CaptureScreenPixels(s_SceneView, s_OutputPath);
-                Finish(true, $"Scene View capture saved: {s_OutputPath}");
+                if (!s_RenderRequested)
+                {
+                    if (!s_SubmitScheduled)
+                    {
+                        s_SubmitScheduled = true;
+                        EditorApplication.delayCall -= SubmitPendingRenderRequest;
+                        EditorApplication.delayCall += SubmitPendingRenderRequest;
+                    }
+                    return;
+                }
+
+                if (!s_FrameRendered)
+                {
+                    s_RenderCompletionUpdates++;
+                    if (s_RenderCompletionUpdates > MaximumRenderCompletionUpdates)
+                    {
+                        Finish(
+                            false,
+                            "URP render request did not complete for the target Scene View camera.");
+                    }
+                    return;
+                }
+
+                if (s_ReadbackDelay > 0)
+                {
+                    s_ReadbackDelay--;
+                    return;
+                }
+
+                CaptureGpuPixels(s_RenderTarget, s_OutputPath);
+                Finish(true, $"Scene View GPU capture saved: {s_OutputPath}");
             }
             catch (Exception exception)
             {
@@ -145,34 +193,138 @@ namespace Omni.Editor.Diagnostics
             }
         }
 
-        private static void CaptureScreenPixels(SceneView sceneView, string outputPath)
+        private static void SubmitPendingRenderRequest()
         {
-            Rect window = sceneView.position;
-            float scale = Mathf.Max(1.0f, EditorGUIUtility.pixelsPerPoint);
-            int width = Mathf.Clamp(Mathf.RoundToInt(window.width * scale), 1, 8192);
-            int height = Mathf.Clamp(Mathf.RoundToInt(window.height * scale), 1, 8192);
-            Vector2 origin = new(window.x * scale, window.y * scale);
-            Color[] pixels = InternalEditorUtility.ReadScreenPixel(origin, width, height);
-            if (pixels == null || pixels.Length != width * height)
+            EditorApplication.delayCall -= SubmitPendingRenderRequest;
+            s_SubmitScheduled = false;
+            if (!s_Running || s_RenderRequested || s_SceneView == null ||
+                s_SceneView.camera == null || s_RenderTarget == null)
             {
-                throw new InvalidOperationException(
-                    $"ReadScreenPixel returned {pixels?.Length ?? 0} pixels; expected {width * height}.");
+                return;
             }
 
-            var image = new Texture2D(width, height, TextureFormat.RGBA32, false, false)
-            {
-                name = "Omni Scene View Capture",
-                hideFlags = HideFlags.HideAndDontSave,
-            };
             try
             {
-                image.SetPixels(pixels);
+                s_RenderRequested = true;
+                SubmitRenderRequest(s_SceneView.camera, s_RenderTarget);
+            }
+            catch (Exception exception)
+            {
+                Finish(false, exception.ToString());
+            }
+        }
+
+        private static void OnEndCameraRendering(
+            ScriptableRenderContext context,
+            Camera camera)
+        {
+            if (!s_Running || !s_RenderRequested || s_FrameRendered ||
+                s_SceneView == null || camera == null ||
+                !ReferenceEquals(camera, s_SceneView.camera) ||
+                s_RenderTarget == null)
+            {
+                return;
+            }
+
+            // SubmitRenderRequestで指定した正確なScene Viewカメラの完了だけを受けます。
+            s_FrameRendered = true;
+            s_ReadbackDelay = GpuReadbackDelayUpdates;
+        }
+
+        private static void SubmitRenderRequest(
+            Camera camera,
+            RenderTexture destination)
+        {
+            if (camera == null || destination == null || !destination.IsCreated())
+            {
+                throw new InvalidOperationException("Scene View GPU capture target is unavailable.");
+            }
+
+            var request = new UniversalRenderPipeline.SingleCameraRequest
+            {
+                destination = destination,
+            };
+            if (!RenderPipeline.SupportsRenderRequest(camera, request))
+            {
+                throw new InvalidOperationException(
+                    "The active render pipeline does not support SingleCameraRequest.");
+            }
+
+            // Unity 6の正式SRP経路を通すためbegin/endCameraRenderingとBRG callbackも発火します。
+            // Camera.RenderやOS/backbuffer読出しへのfallbackは、偽の成功を作るため行いません。
+            RenderTexture previousTarget = camera.targetTexture;
+            try
+            {
+                // URPのSingleCameraRequestはdestinationに加え、Camera自身のtargetも
+                // 同じRTへ揃える必要があります。同期requestの間だけ設定して即時復元します。
+                camera.targetTexture = destination;
+                RenderPipeline.SubmitRenderRequest(camera, request);
+            }
+            finally
+            {
+                camera.targetTexture = previousTarget;
+            }
+        }
+
+        private static void EnsureRenderTarget(Camera camera)
+        {
+            int width = Mathf.Clamp(camera.pixelWidth, 1, 8192);
+            int height = Mathf.Clamp(camera.pixelHeight, 1, 8192);
+            if (s_RenderTarget != null &&
+                s_RenderTarget.width == width &&
+                s_RenderTarget.height == height)
+            {
+                return;
+            }
+
+            ReleaseRenderTarget();
+            s_RenderTarget = new RenderTexture(
+                width,
+                height,
+                24,
+                RenderTextureFormat.ARGB32,
+                RenderTextureReadWrite.Default)
+            {
+                name = nameof(OmniSceneViewCapture),
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            s_RenderTarget.Create();
+            s_RenderRequested = false;
+            s_SubmitScheduled = false;
+            EditorApplication.delayCall -= SubmitPendingRenderRequest;
+            s_FrameRendered = false;
+            s_ReadbackDelay = 0;
+        }
+
+        private static void CaptureGpuPixels(RenderTexture source, string outputPath)
+        {
+            if (source == null || !source.IsCreated())
+            {
+                throw new InvalidOperationException("Scene View GPU capture target is unavailable.");
+            }
+
+            var image = new Texture2D(
+                source.width,
+                source.height,
+                TextureFormat.RGBA32,
+                false,
+                false)
+            {
+                name = nameof(OmniSceneViewCapture),
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            RenderTexture previous = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = source;
+                image.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
                 image.Apply(false, false);
                 Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
                 File.WriteAllBytes(outputPath, image.EncodeToPNG());
             }
             finally
             {
+                RenderTexture.active = previous;
                 UnityEngine.Object.DestroyImmediate(image);
             }
         }
@@ -217,6 +369,23 @@ namespace Omni.Editor.Diagnostics
             s_OutputPath = null;
             s_Completion = null;
             s_RemainingUpdates = 0;
+            s_ReadbackDelay = 0;
+            s_RenderCompletionUpdates = 0;
+            s_RenderRequested = false;
+            s_FrameRendered = false;
+            ReleaseRenderTarget();
+        }
+
+        private static void ReleaseRenderTarget()
+        {
+            if (s_RenderTarget == null)
+            {
+                return;
+            }
+
+            s_RenderTarget.Release();
+            UnityEngine.Object.DestroyImmediate(s_RenderTarget);
+            s_RenderTarget = null;
         }
     }
 }

@@ -1,0 +1,276 @@
+using NUnit.Framework;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Omni.BatchRendering.Tests
+{
+    /// <summary>
+    /// GardenSceneのMeshRendererをBRGへ平坦化するときの、識別子・Batch分割・GPU配置契約を検証します。
+    /// </summary>
+    public sealed class RadialSceneBatchCoreTests
+    {
+        /// <summary>
+        /// URPが既に使用するBuiltin／Material blockと衝突させず、Scene Mesh BRGの
+        /// Radial値をUnity公式のUser metadata blockとして公開する契約を固定します。
+        /// 独自block名はShader importに成功してもBRGがmetadataを反映しないため禁止します。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void RadialInject_UsesSupportedUserPropertyMetadataBlock()
+        {
+            const string path =
+                "Assets/Omni/Runtime/Sharders/RadialInject.hlsl";
+            string source = File.ReadAllText(path);
+
+            StringAssert.Contains(
+                "UNITY_DOTS_INSTANCING_START(UserPropertyMetadata)",
+                source);
+            StringAssert.Contains(
+                "UNITY_DOTS_INSTANCING_END(UserPropertyMetadata)",
+                source);
+            StringAssert.DoesNotContain(
+                "OmniRadialScenePropertyMetadata",
+                source);
+            const string cullingPath =
+                "Assets/Omni/Runtime/BatchRendering/RadialSceneBatchBackend.Culling.cs";
+            string cullingSource = File.ReadAllText(cullingPath);
+            StringAssert.Contains("activeMeshLod = 0", cullingSource);
+            StringAssert.DoesNotContain(
+                "activeMeshLod = byte.MaxValue",
+                cullingSource);
+        }
+
+        /// <summary>既定値は無効で、indexとgenerationを持つ値だけが登録済みHandleになります。</summary>
+        [Test, Category("Unit")]
+        public void InstanceHandle_Generation付きの値だけが有効になる()
+        {
+            Assert.That(default(RadialBatchInstanceHandle).IsValid, Is.False);
+
+            var handle = new RadialBatchInstanceHandle(17, 3U);
+
+            Assert.That(handle.IsValid, Is.True);
+            Assert.That(handle.Index, Is.EqualTo(17));
+            Assert.That(handle.Generation, Is.EqualTo(3U));
+            Assert.That(handle, Is.Not.EqualTo(new RadialBatchInstanceHandle(17, 4U)));
+        }
+
+        /// <summary>同じ描画状態だけが同一Batchへ入り、SubMeshやFilter差分では必ず分離します。</summary>
+        [Test, Category("Unit")]
+        public void BatchKey_描画状態の差分で分割される()
+        {
+            var first = new RadialSceneBatchKey(
+                meshInstanceId: 10,
+                materialInstanceId: 20,
+                submeshIndex: 0,
+                renderQueue: 2000,
+                layer: 8,
+                renderingLayerMask: 5U,
+                lightmapIndex: 2,
+                shadowCastingMode: ShadowCastingMode.On,
+                receiveShadows: true,
+                staticShadowCaster: false,
+                motionMode: MotionVectorGenerationMode.Object,
+                rendererPriority: 0,
+                transparent: false);
+            var same = first;
+            var otherSubmesh = first.WithSubmeshIndex(1);
+            var transparent = first.WithTransparency(true, 3000);
+            var otherSceneMask = new RadialSceneBatchKey(
+                meshInstanceId: 10,
+                materialInstanceId: 20,
+                submeshIndex: 0,
+                renderQueue: 2000,
+                layer: 8,
+                renderingLayerMask: 5U,
+                lightmapIndex: 2,
+                shadowCastingMode: ShadowCastingMode.On,
+                receiveShadows: true,
+                staticShadowCaster: false,
+                motionMode: MotionVectorGenerationMode.Object,
+                rendererPriority: 0,
+                transparent: false,
+                sceneCullingMask: 2UL);
+
+            Assert.That(first, Is.EqualTo(same));
+            Assert.That(first.GetHashCode(), Is.EqualTo(same.GetHashCode()));
+            Assert.That(first, Is.Not.EqualTo(otherSubmesh));
+            Assert.That(first, Is.Not.EqualTo(transparent));
+            Assert.That(first, Is.Not.EqualTo(otherSceneMask));
+            Assert.That(first.CompareTo(otherSubmesh), Is.LessThan(0));
+        }
+
+        /// <summary>
+        /// Editor view maskは維持し、Playerの0 maskは全Scene許可へ正規化します。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void DrawRangeSceneMask_PlayerZeroは全Scene許可になる()
+        {
+            const ulong editorViewMask = 0x1234UL;
+
+            Assert.That(
+                RadialSceneBatchBackend.ResolveDrawRangeSceneCullingMask(editorViewMask),
+                Is.EqualTo(editorViewMask));
+            Assert.That(
+                RadialSceneBatchBackend.ResolveDrawRangeSceneCullingMask(0UL),
+                Is.EqualTo(ulong.MaxValue));
+        }
+
+        /// <summary>
+        /// Player登録値の0をCamera maskとANDして描画を全除外しないことを固定します。
+        /// Editor登録値は従来どおりCamera maskとの共通bitだけをDrawRangeへ渡します。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void BatchSceneMask_PlayerZeroはCameraMaskへ追従する()
+        {
+            const ulong cameraMask = 0x8000000000000000UL;
+
+            Assert.That(
+                RadialSceneBatchBackend.ResolveBatchSceneCullingMask(0UL, cameraMask),
+                Is.EqualTo(cameraMask));
+            Assert.That(
+                RadialSceneBatchBackend.ResolveBatchSceneCullingMask(0x06UL, 0x03UL),
+                Is.EqualTo(0x02UL));
+            Assert.That(
+                RadialSceneBatchBackend.ResolveBatchSceneCullingMask(0UL, 0UL),
+                Is.EqualTo(ulong.MaxValue));
+        }
+
+        /// <summary>
+        /// Skybox等でBRG callbackがCamera Snapshot公開より先に走っても、物理Frustumで
+        /// 論理遠距離instanceを消さず、安全側で全Residentを出す契約を固定します。
+        /// </summary>
+        [Test, Category("Unit")]
+        public void CameraCulling_CurrentSnapshot欠落時はFailOpenする()
+        {
+            Assert.That(
+                RadialSceneBatchBackend.ShouldFailOpenCameraCulling(
+                    hasCurrentSnapshot: false,
+                    isRadialActive: false,
+                    isSnapshotFailOpen: false),
+                Is.True);
+            Assert.That(
+                RadialSceneBatchBackend.ShouldFailOpenCameraCulling(
+                    hasCurrentSnapshot: true,
+                    isRadialActive: false,
+                    isSnapshotFailOpen: false),
+                Is.False);
+            Assert.That(
+                RadialSceneBatchBackend.ShouldFailOpenCameraCulling(
+                    hasCurrentSnapshot: true,
+                    isRadialActive: true,
+                    isSnapshotFailOpen: false),
+                Is.True);
+        }
+
+        [Test, Category("Unit")]
+        public void CameraDiagnostics_RetainsLatestPacketPerView()
+        {
+            using var backend = new RadialSceneBatchBackend();
+            var sceneView = new RadialBatchViewKey(0xA11CEUL);
+            var gameView = new RadialBatchViewKey(0xB22CEUL);
+
+            int firstSceneSequence = backend.RecordCameraCullingDiagnostics(
+                sceneView, visibleCount: 24, commandCount: 8);
+            backend.RecordCameraCullingDiagnostics(
+                gameView, visibleCount: 12, commandCount: 4);
+
+            Assert.That(
+                backend.TryGetCameraCullingDiagnostics(
+                    sceneView,
+                    out int retainedSequence,
+                    out int retainedVisible,
+                    out int retainedCommands),
+                Is.True);
+            Assert.That(retainedSequence, Is.EqualTo(firstSceneSequence));
+            Assert.That(retainedVisible, Is.EqualTo(24));
+            Assert.That(retainedCommands, Is.EqualTo(8));
+
+            int latestSceneSequence = backend.RecordCameraCullingDiagnostics(
+                sceneView, visibleCount: 29, commandCount: 11);
+            Assert.That(
+                backend.TryGetCameraCullingDiagnostics(
+                    sceneView,
+                    out retainedSequence,
+                    out retainedVisible,
+                    out retainedCommands),
+                Is.True);
+            Assert.That(retainedSequence, Is.EqualTo(latestSceneSequence));
+            Assert.That(retainedVisible, Is.EqualTo(29));
+            Assert.That(retainedCommands, Is.EqualTo(11));
+        }
+
+        /// <summary>
+        /// Unity 6のDirect commandはvisibleCountが2以上必要なため、単独instanceと
+        /// instance単位commandへzero sentinel分のslotを確保します。
+        /// </summary>
+        [TestCase(0, false, 0)]
+        [TestCase(1, false, 2)]
+        [TestCase(2, false, 2)]
+        [TestCase(3, false, 3)]
+        [TestCase(1, true, 2)]
+        [TestCase(3, true, 6)]
+        public void RequiredVisibleSlotCount_UnitySixSentinelを予約する(
+            int actual,
+            bool perInstance,
+            int expected)
+        {
+            Assert.That(
+                RadialSceneBatchBackend.RequiredVisibleSlotCount(actual, perInstance),
+                Is.EqualTo(expected));
+        }
+
+        /// <summary>各DOTS property配列が16 byte境界で重ならず、sentinelを含む容量を確保します。</summary>
+        [Test, Category("Unit")]
+        public void GpuLayout_Soa領域を整列して重複なく配置する()
+        {
+            const int instanceCapacity = 4097;
+            RadialSceneBatchGpuLayout layout = RadialSceneBatchGpuLayout.Create(instanceCapacity);
+
+            Assert.That(layout.InstanceCapacity, Is.EqualTo(instanceCapacity));
+            Assert.That(layout.ObjectToWorldOffset, Is.EqualTo(64));
+            Assert.That(layout.WorldToObjectOffset, Is.GreaterThan(layout.ObjectToWorldOffset));
+            Assert.That(layout.PreviousObjectToWorldOffset, Is.GreaterThan(layout.WorldToObjectOffset));
+            Assert.That(layout.LightmapScaleOffsetOffset, Is.GreaterThan(layout.PreviousWorldToObjectOffset));
+            Assert.That(layout.RadialUseTransformOffset, Is.GreaterThan(layout.SphericalHarmonicsOffset));
+            Assert.That(layout.TotalByteCount % 16, Is.Zero);
+
+            foreach (int offset in layout.PropertyOffsets)
+            {
+                Assert.That(offset % 16, Is.Zero, $"DOTS property offset must be 16-byte aligned: {offset}");
+            }
+
+            Assert.That(layout.Validate(out string reason), Is.True, reason);
+        }
+
+        /// <summary>既存Runtime material cloneを一意な正本Materialのsidecarへ戻します。</summary>
+        [Test, Category("Unit")]
+        public void Manifest_OmniRuntimeCloneを正本Sidecarへ解決する()
+        {
+            Shader shader = Shader.Find("Hidden/InternalErrorShader");
+            var source = new Material(shader) { name = "GardenMaterial" };
+            var sidecar = new Material(shader) { name = "GardenMaterial BRG" };
+            var runtime = new Material(source) { name = "GardenMaterial (Omni Runtime)" };
+            var manifest = ScriptableObject.CreateInstance<RadialBrgMaterialManifest>();
+            try
+            {
+                var entry = new RadialBrgMaterialManifestEntry();
+                entry.Initialize(source, sidecar, "hash");
+                manifest.ReplaceEntries(new List<RadialBrgMaterialManifestEntry> { entry });
+
+                Assert.That(
+                    manifest.TryResolve(runtime, out Material resolved, out string hash),
+                    Is.True);
+                Assert.That(resolved, Is.SameAs(sidecar));
+                Assert.That(hash, Is.EqualTo("hash"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(runtime);
+                Object.DestroyImmediate(sidecar);
+                Object.DestroyImmediate(source);
+                Object.DestroyImmediate(manifest);
+            }
+        }
+    }
+}

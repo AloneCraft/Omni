@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using Unity.Profiling;
 using UnityEngine;
@@ -314,6 +315,9 @@ namespace Omni.Diagnostics{
             }
 
             if(this.m_SceneController==null){
+                if(TryCreateSceneBrgDescriptor(out OmniBenchmarkSceneDescriptor descriptor)){
+                    this.m_SceneDescriptor=descriptor;
+                }
                 return;
             }
 
@@ -338,6 +342,44 @@ namespace Omni.Diagnostics{
                     "Unknown",string.Empty,false,this.m_ScenePreparationFailure);
                 Debug.LogException(exception);
             }
+        }
+
+        private static bool TryCreateSceneBrgDescriptor(
+            out OmniBenchmarkSceneDescriptor descriptor){
+            descriptor=default;
+            Type service=Type.GetType(
+                "Omni.BatchRendering.RadialSceneBatchRendererService, Omni.BatchRendering.Runtime",
+                throwOnError:false);
+            if(service==null){
+                return false;
+            }
+
+            const BindingFlags flags=BindingFlags.Public|BindingFlags.Static;
+            service.GetMethod("ProcessPendingChanges",flags)?.Invoke(null,null);
+            bool active=(bool)(service.GetProperty("IsActive",flags)?.GetValue(null)??false);
+            int residents=(int)(service.GetProperty(
+                "ResidentInstanceCount",flags)?.GetValue(null)??0);
+            string failure=service.GetProperty(
+                "LastFailureReason",flags)?.GetValue(null) as string??string.Empty;
+            if(!active||residents<=0){
+                descriptor=new OmniBenchmarkSceneDescriptor(
+                    "Disabled",
+                    string.Empty,
+                    false,
+                    string.IsNullOrWhiteSpace(failure)?
+                        "scene_brg_inactive":failure);
+                return true;
+            }
+
+            Scene scene=SceneManager.GetActiveScene();
+            string fingerprint=Application.buildGUID+":"+
+                scene.path+":"+residents.ToString(CultureInfo.InvariantCulture);
+            descriptor=new OmniBenchmarkSceneDescriptor(
+                "BatchRendererGroup",
+                fingerprint,
+                true,
+                string.Empty);
+            return true;
         }
 
         private OmniBenchmarkCounters CaptureSceneCounters(){
@@ -750,11 +792,31 @@ namespace Omni.Diagnostics{
             }finally{
                 this.NotifySceneBenchmarkEnded();
                 this.DisposeRecorders();
-                if(this.m_Options.QuitWhenComplete){
-                    Application.Quit();
-                }else{
-                    Destroy(this.gameObject);
-                }
+                string screenshotPath=Path.Combine(
+                    this.m_Options.OutputDirectory,
+                    "omni-benchmark-last-frame.png");
+                Directory.CreateDirectory(this.m_Options.OutputDirectory);
+                ScreenCapture.CaptureScreenshot(screenshotPath);
+                Debug.Log(
+                    $"[Omni] Performance benchmark screenshot requested: {screenshotPath}");
+                this.StartCoroutine(this.FinishAfterScreenshot(screenshotPath));
+            }
+        }
+
+        private IEnumerator FinishAfterScreenshot(string screenshotPath){
+            const int maximumWaitFrames=120;
+            var waitForEndOfFrame=new WaitForEndOfFrame();
+            for(int frame=0;frame<maximumWaitFrames&&!File.Exists(screenshotPath);frame++){
+                yield return waitForEndOfFrame;
+            }
+            if(!File.Exists(screenshotPath)){
+                Debug.LogError(
+                    $"[Omni] Performance benchmark screenshot was not written: {screenshotPath}");
+            }
+            if(this.m_Options.QuitWhenComplete){
+                Application.Quit();
+            }else{
+                Destroy(this.gameObject);
             }
         }
 

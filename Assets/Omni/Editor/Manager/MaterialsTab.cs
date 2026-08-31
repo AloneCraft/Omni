@@ -24,12 +24,13 @@ namespace Omni.Editor.Manager
         private string m_SearchFilter = "";
         private bool m_ShowOnlyMissing;
         private int m_ScanScope;       // 0 = シーン使用中, 1 = Assets全体
-        private float m_LastRefreshTime;
+        private RadialSceneState m_RadialSceneState;
 
         // m_DisplayMode / m_RadialApplied は意図的に削除しました。
         // 「適用済みか」を非シリアライズのフィールドで覚えていたため、ドメインリロードで
         // 必ず false に戻り、UI から元へ戻せなくなる詰みが起きていました。
-        // 状態は DrawDisplayModeBar が毎回シーンから数え直します。復活させないこと。
+        // 状態は明示的なRefreshでシーンから再構築し、GUI描画中はそのSnapshotだけを参照します。
+        // 非シリアライズboolを正本にはせず、再スキャン可能な派生キャッシュとして保持します。
 
         private OmniGridView<MaterialEntry> m_Grid;
         private EditorWindow m_HostWindow;
@@ -73,17 +74,13 @@ namespace Omni.Editor.Manager
             m_MaterialEntries = m_ScanScope == 0
                 ? OmniMaterialScanner.ScanUsedInActiveScene()
                 : OmniMaterialScanner.Scan(OmniMaterialScanner.DefaultScanRoots);
-            m_LastRefreshTime = Time.realtimeSinceStartup;
+            m_RadialSceneState = RadialSceneMaterialState.Scan();
         }
+
+        internal RadialSceneState RadialSceneStateSnapshot => m_RadialSceneState;
 
         public void OnGUI()
         {
-            if (OmniManagerUserSettings.AutoRefresh &&
-                Time.realtimeSinceStartup - m_LastRefreshTime > OmniManagerUserSettings.RefreshInterval)
-            {
-                Refresh();
-            }
-
             DrawToolbar();
             EditorGUILayout.Space();
             DrawDisplayModeBar();
@@ -161,7 +158,7 @@ namespace Omni.Editor.Manager
         /// <summary>
         /// マテリアル表示の切替バーです。
         /// <para>
-        /// <b>ボタンの有効・無効はシーンの実データから毎回数え直します。</b>
+        /// <b>ボタンの有効・無効は明示再スキャン時のシーン実データから決定します。</b>
         /// 以前は非シリアライズの bool 1 個で「適用済みか」を覚えていたため、
         /// ドメインリロードのたびに「元のマテリアル」が押せなくなり、
         /// 同時に一覧も 0 件になって「放射マテリアル」も押せない、という
@@ -170,6 +167,7 @@ namespace Omni.Editor.Manager
         /// <para>
         /// トグルではなく<b>ボタン 2 個</b>なのは、部分適用（一部だけ生成マテリアル）が
         /// 正常にあり得るためです。「どちらか一方が正」という前提自体が誤りでした。
+        /// boolを正本として覚えず、シーンから再生成できるSnapshotを表示します。
         /// </para>
         /// </summary>
         private void DrawDisplayModeBar()
@@ -177,7 +175,7 @@ namespace Omni.Editor.Manager
             // Play モード中はシーンを保存できないので、マテリアル差し替えは出しません。
             if (EditorApplication.isPlaying) return;
 
-            RadialSceneState state = RadialSceneMaterialState.Scan();
+            RadialSceneState state = m_RadialSceneState;
 
             if (state.Unreliable)
             {
@@ -242,6 +240,7 @@ namespace Omni.Editor.Manager
             AppendLog(OmniL10n.Tr("Restored original materials:") + "\n" +
                 RadialSceneMaterialState.Describe(in result));
             Refresh();
+            NotifyRadialMaterialStateChanged();
         }
 
         private void ApplyRadial()
@@ -251,6 +250,16 @@ namespace Omni.Editor.Manager
             (int r, int t) = OmniMaterialReplacer.ApplyToScene();
             AppendLog(OmniL10n.Tr("Applied radial materials: {0} Renderers, {1} Terrains", r, t));
             Refresh();
+            NotifyRadialMaterialStateChanged();
+        }
+
+        /// <summary>適用・復元直後の実測値をManagerのキャッシュへ渡します。</summary>
+        private void NotifyRadialMaterialStateChanged()
+        {
+            if (m_HostWindow is OmniManagerWindow manager)
+            {
+                manager.NotifyRadialMaterialStateChanged(in m_RadialSceneState);
+            }
         }
 
         // ── シーンサマリー ──────────────────────────────────────

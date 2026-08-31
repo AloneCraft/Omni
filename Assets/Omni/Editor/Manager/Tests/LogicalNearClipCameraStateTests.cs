@@ -31,10 +31,14 @@ namespace Omni.Editor.Manager.Tests
         private readonly List<GameObject> m_CreatedObjects = new();
         private bool m_WarpEnabledSaved;
         private bool m_HasWarpEnabled;
+        private System.Func<Camera, RadialWarpSource> m_DriverProvider;
+        private System.Func<Camera, SceneViewLogicalRenderContext> m_ContextProvider;
 
         [SetUp]
         public void SetUp()
         {
+            m_DriverProvider = RadialGlobalRenderSystem.SceneViewDriverProvider;
+            m_ContextProvider = RadialGlobalRenderSystem.SceneViewLogicalContextProvider;
             m_WarpEnabledSaved = RadialGlobalRenderSystem.WarpEnabled;
             m_HasWarpEnabled = true;
             RadialGlobalRenderSystem.WarpEnabled = true;
@@ -43,8 +47,8 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
-            RadialGlobalRenderSystem.SceneViewDriverProvider = null;
-            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = null;
+            RadialGlobalRenderSystem.SceneViewDriverProvider = m_DriverProvider;
+            RadialGlobalRenderSystem.SceneViewLogicalContextProvider = m_ContextProvider;
             RadialGlobalRenderSystem.RestoreAllCameraOverrides();
 
             for (int i = m_CreatedObjects.Count - 1; i >= 0; i--)
@@ -151,6 +155,41 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(camera.nearClipPlane, Is.EqualTo(originalNear));
             Assert.That(camera.farClipPlane, Is.EqualTo(originalFar));
             Assert.That(MatricesAreApproximatelyEqual(camera.projectionMatrix, originalProjection), Is.True);
+        }
+
+        /// <summary>
+        /// Scene View描画後は自動投影の所有権をUnityへ戻し、ウィンドウの縦横比変更へ追従させます。
+        /// </summary>
+        /// <remarks>
+        /// 元行列を<see cref="Camera.projectionMatrix"/>へ代入して復元するとcustom projectionが
+        /// 固定されます。その後Scene Viewのdock幅や高さが変わると、軸ギズモを含む画面全体が
+        /// 古いaspectのまま縦長・横長になります。
+        /// </remarks>
+        [Test]
+        public void LogicalSceneViewRestore_KeepsAutomaticProjectionResponsiveToAspectChanges()
+        {
+            RadialCamera driver = CreateDriver(logicalNear: LogicalScalar.One, linearRadius: 10f);
+            driver.mode = RadialMode.SmoothLinearLog;
+            driver.autoRadialScale = false;
+            driver.octaveStep = 1f;
+            Camera camera = driver.GetComponent<Camera>();
+            camera.cameraType = CameraType.SceneView;
+            camera.aspect = 1f;
+            RadialGlobalRenderSystem.SceneViewDriverProvider = _ => RadialWarpSource.Owner(driver);
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+            camera.aspect = 2f;
+
+            Matrix4x4 expected = Matrix4x4.Perspective(
+                camera.fieldOfView,
+                camera.aspect,
+                camera.nearClipPlane,
+                camera.farClipPlane);
+            Assert.That(
+                MatricesAreApproximatelyEqual(camera.projectionMatrix, expected),
+                Is.True,
+                "復元後のCameraは新しいScene View aspectから投影行列を再計算する必要があります");
         }
 
         /// <summary>

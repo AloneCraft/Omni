@@ -122,9 +122,11 @@ Shader "Omni/RadialTMPSDF"
             Tags { "LightMode" = "UniversalForward" }
 
             HLSLPROGRAM
+            #pragma target 4.5
             #pragma vertex VertShader
             #pragma fragment PixShader
             #pragma shader_feature_local _ OUTLINE_ON
+            #pragma multi_compile _ DOTS_INSTANCING_ON
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
@@ -174,6 +176,7 @@ Shader "Omni/RadialTMPSDF"
                 float3 normalOS   : NORMAL;
                 float4 color      : COLOR;
                 float4 texcoord0  : TEXCOORD0; // xy=アトラスUV, z=アトラス索引(未使用), w=SDFスケール(負=bold)
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -185,11 +188,14 @@ Shader "Omni/RadialTMPSDF"
                 // scale(x), bias-outline(y), bias+outline(z), bias(w)。
                 // TMP_SDF-Mobile.shader の param と同じ意味・同じ式。
                 half4 param         : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             Varyings VertShader(Attributes input)
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output = (Varyings)0;
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
 
                 // SDFスケール（uv0.w）の符号でボールド体かどうかを判定する（TMPの規約）。
                 float bold = step(input.texcoord0.w, 0);
@@ -274,6 +280,7 @@ Shader "Omni/RadialTMPSDF"
 
             half4 PixShader(Varyings input) : SV_Target
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 clip(_RadialGlobal_LabelVisible - 0.5);
                 half d = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).a * input.param.x;
                 half4 c = input.faceColor * saturate(d - input.param.w);
@@ -311,9 +318,10 @@ Shader "Omni/RadialTMPSDF"
             ColorMask RGBA
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 4.5
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
+            #pragma multi_compile _ DOTS_INSTANCING_ON
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(RadialTMPLabelVisibility)
                 float _RadialGlobal_LabelVisible;
@@ -336,9 +344,10 @@ Shader "Omni/RadialTMPSDF"
             ColorMask RGBA
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 4.5
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
+            #pragma multi_compile _ DOTS_INSTANCING_ON
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(RadialTMPLabelVisibility)
                 float _RadialGlobal_LabelVisible;

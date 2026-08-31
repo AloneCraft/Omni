@@ -32,6 +32,15 @@ namespace Omni.Converter
 
         /// <summary>描画中のランタイムインスタンスを掴んだ等、走査が信用できない場合。</summary>
         public bool Unreliable;
+
+        /// <summary>Omniが管理するVFX Graphの非AssetランタイムMaterialスロット数。</summary>
+        public int ManagedVfxRuntimeSlots;
+
+        /// <summary>所有者を証明できない非AssetランタイムMaterialスロット数。</summary>
+        public int UnknownRuntimeSlots;
+
+        /// <summary>現在のSceneで必要なVFX presentation backendの状態。</summary>
+        public RadialVfxSceneState Vfx;
     }
 
     /// <summary>
@@ -58,8 +67,7 @@ namespace Omni.Converter
 
             foreach (Renderer r in all)
             {
-                if (r == null) continue;
-                if (EditorSceneManager.IsPreviewScene(r.gameObject.scene)) continue;
+                if (!IsPersistentSceneComponent(r)) continue;
                 yield return r;
             }
         }
@@ -71,10 +79,51 @@ namespace Omni.Converter
 
             foreach (Terrain t in all)
             {
-                if (t == null) continue;
-                if (EditorSceneManager.IsPreviewScene(t.gameObject.scene)) continue;
+                if (!IsPersistentSceneComponent(t)) continue;
                 yield return t;
             }
+        }
+
+        /// <summary>
+        /// シーン保存対象のComponentだけを状態走査へ含めます。Scene Viewや各種Previewが
+        /// 一時生成するRendererは非Asset Materialを持つため、混入すると安定状態を誤って
+        /// Unreliableへ落としてしまいます。
+        /// </summary>
+        private static bool IsPersistentSceneComponent(Component component)
+        {
+            if (component == null || EditorUtility.IsPersistent(component))
+            {
+                return false;
+            }
+
+            GameObject gameObject = component.gameObject;
+            if (gameObject == null || EditorUtility.IsPersistent(gameObject))
+            {
+                return false;
+            }
+
+            UnityEngine.SceneManagement.Scene scene = gameObject.scene;
+            if (!scene.IsValid() || !scene.isLoaded ||
+                EditorSceneManager.IsPreviewSceneObject(gameObject))
+            {
+                return false;
+            }
+
+            const HideFlags excluded = HideFlags.DontSaveInEditor | HideFlags.HideAndDontSave;
+            if ((component.hideFlags & excluded) != 0)
+            {
+                return false;
+            }
+
+            for (Transform current = gameObject.transform; current != null; current = current.parent)
+            {
+                if ((current.gameObject.hideFlags & excluded) != 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Prefab Stage が開いているか。開いている間は適用・復元を拒否します。</summary>
@@ -92,16 +141,19 @@ namespace Omni.Converter
                 if (mats == null) continue;
 
                 for (int i = 0; i < mats.Length; i++)
-                    Count(ref state, mats[i], $"{r.name}[{i}]");
+                    Count(ref state, r, mats[i], $"{r.name}[{i}]");
             }
 
             foreach (Terrain t in EnumerateTerrains())
-                Count(ref state, t.materialTemplate, $"{t.name}(Terrain)");
+                Count(ref state, null, t.materialTemplate, $"{t.name}(Terrain)");
+
+            state.Vfx = RadialVfxBackend.ScanLoadedScenes();
 
             return state;
         }
 
-        private static void Count(ref RadialSceneState state, Material mat, string label)
+        private static void Count(
+            ref RadialSceneState state, Renderer owner, Material mat, string label)
         {
             if (mat == null) return;
 
@@ -109,8 +161,17 @@ namespace Omni.Converter
 
             if (string.IsNullOrEmpty(path))
             {
+                if (RadialVfxBackend.IsManagedRuntimeMaterial(owner, mat))
+                {
+                    // VFX Graphが出力ごとに所有する正規ランタイムMaterialです。
+                    // Asset参照へ書き戻す対象ではなく、backend readinessで別途検証します。
+                    state.ManagedVfxRuntimeSlots++;
+                    return;
+                }
+
                 // 描画中のランタイムインスタンスを掴んでいます。この状態で書き込むと
                 // 非永続オブジェクトの参照がシーンに残るので、走査結果自体を信用しません。
+                state.UnknownRuntimeSlots++;
                 state.Unreliable = true;
                 state.Unresolved.Add(OmniL10n.Tr("{0}: not an asset material ({1})", label, mat.name));
                 return;
@@ -183,6 +244,12 @@ namespace Omni.Converter
                     string path = AssetDatabase.GetAssetPath(mats[i]);
                     if (string.IsNullOrEmpty(path))
                     {
+                        if (RadialVfxBackend.IsManagedRuntimeMaterial(r, mats[i]))
+                        {
+                            // VFXの正規ランタイムMaterialはAssetへ復元しません。
+                            continue;
+                        }
+
                         // ランタイムインスタンスを掴んでいます。ここへ来た時点で
                         // 描画との排他が壊れているので、スキップではなく全体を中止します。
                         result.Aborted = true;

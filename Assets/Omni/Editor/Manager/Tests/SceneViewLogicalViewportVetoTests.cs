@@ -96,6 +96,34 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        /// <summary>
+        /// BRGがScene Meshを正常所有している場合、Legacy側の収集リストが空でも
+        /// 「Radial対象なし」として高精度Scene Viewを拒否してはなりません。
+        /// </summary>
+        [Test]
+        public void TryGetLogicalViewportVeto_ActiveBrgOnlyTarget_DoesNotReportEmptyScene()
+        {
+            System.Func<bool> previous =
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider;
+            try
+            {
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider = () => true;
+                RadialGlobalRenderSystem.MarkDirty();
+
+                Assert.That(
+                    RadialGlobalRenderSystem.TryGetLogicalViewportVeto(out string reason),
+                    Is.False,
+                    $"BRG Residentが存在するのに高精度Scene Viewが拒否されました: {reason}");
+                Assert.That(
+                    RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport(), Is.True);
+            }
+            finally
+            {
+                RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider = previous;
+                RadialGlobalRenderSystem.MarkDirty();
+            }
+        }
+
         [Test]
         public void FourThousandTargets_AfterRefresh_VetoQueriesAreCachedAndAllocationFree()
         {

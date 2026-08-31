@@ -5,10 +5,11 @@ using Omni.Localization;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Omni.Editor.Performance{
     /// <summary>
-    /// Build Settingsを変更せず、Galaxy、ScaleまたはSaturnだけを含むIL2CPP性能計測Playerを生成します。
+    /// Build Settingsを変更せず、Galaxy、Scale、SaturnまたはGardenだけを含むIL2CPP性能計測Playerを生成します。
     /// </summary>
     public static class OmniPerformancePlayerBuilder{
         private const string BenchmarkSceneArgument="-omni-benchmark-scene";
@@ -16,6 +17,7 @@ namespace Omni.Editor.Performance{
         private const string GalaxyScenePath="Assets/Scenes/Galaxy/Galaxy.unity";
         private const string ScaleScenePath="Assets/Scenes/Scale/Scale.unity";
         private const string SaturnScenePath="Assets/Scenes/Saturn/Saturn.unity";
+        private const string GardenScenePath="Assets/Scenes/Garden/GardenScene.unity";
 
         /// <summary>
         /// Galaxy専用の性能計測PlayerをTemp配下へ生成します。
@@ -32,23 +34,52 @@ namespace Omni.Editor.Performance{
         }
 
         /// <summary>
-        /// Unityの-executeMethodから、-omni-benchmark-scene Galaxy|Scale|Saturnを受けてPlayerを生成します。
+        /// Unityの-executeMethodから、-omni-benchmark-scene Galaxy|Scale|Saturn|Gardenを受けてPlayerを生成します。
         /// </summary>
         public static void BuildFromCommandLine(){
             string sceneName=ReadCommandLineValue(BenchmarkSceneArgument);
             if(string.IsNullOrWhiteSpace(sceneName)){
                 throw new ArgumentException(
-                    OmniL10n.Tr("Specify Galaxy, Scale, or Saturn for {0}.", BenchmarkSceneArgument));
+                    OmniL10n.Tr(
+                        "Specify Galaxy, Scale, Saturn, or Garden for {0}.",
+                        BenchmarkSceneArgument));
             }
 
             string outputDirectory=ReadCommandLineValue(BuildOutputArgument);
             BuildForScene(sceneName,outputDirectory);
         }
 
+        /// <summary>別Editor起動前にGarden Build用DX12設定を保存します。</summary>
+        public static void PrepareGardenDx12FromCommandLine(){
+            OmniGardenGraphicsApiBuildTransaction.Prepare();
+            Debug.Log("[Omni] Garden DX12 build settings prepared.");
+        }
+
+        /// <summary>DX12設定で起動済みのEditorからGardenをBuildし、元設定を復元します。</summary>
+        public static void BuildPreparedGardenFromCommandLine(){
+            if(!OmniGardenGraphicsApiBuildTransaction.IsCurrentSettingDx12Only()){
+                throw new InvalidOperationException(
+                    "Garden build process did not start with DX12-only Player settings.");
+            }
+
+            string outputDirectory=ReadCommandLineValue(BuildOutputArgument);
+            try{
+                BuildForScene("Garden",outputDirectory);
+            }finally{
+                OmniGardenGraphicsApiBuildTransaction.Restore();
+            }
+        }
+
+        /// <summary>異常終了後に残ったGarden Build用Graphics API退避を復元します。</summary>
+        public static void RestoreGardenGraphicsApisFromCommandLine(){
+            OmniGardenGraphicsApiBuildTransaction.Restore();
+            Debug.Log("[Omni] Garden Graphics API settings restored.");
+        }
+
         /// <summary>
-        /// Galaxy、ScaleまたはSaturnを唯一のBuild SceneとしてPlayerを生成します。
+        /// Galaxy、Scale、SaturnまたはGardenを唯一のBuild SceneとしてPlayerを生成します。
         /// </summary>
-        /// <param name="sceneName">Galaxy、ScaleまたはSaturn。大小文字は区別しません。</param>
+        /// <param name="sceneName">Galaxy、Scale、SaturnまたはGarden。大小文字は区別しません。</param>
         /// <param name="outputDirectory">出力ディレクトリ。nullならTemp/OmniPerformance/Players。</param>
         /// <returns>生成した実行ファイルの絶対パス。</returns>
         public static string BuildForScene(string sceneName,string outputDirectory){
@@ -56,7 +87,8 @@ namespace Omni.Editor.Performance{
             if(!TryResolveScenePath(sceneName,out scenePath)){
                 throw new ArgumentException(
                     OmniL10n.Tr(
-                        "Unknown benchmark scene: {0}. Specify Galaxy, Scale, or Saturn.", sceneName),
+                        "Unknown benchmark scene: {0}. Specify Galaxy, Scale, Saturn, or Garden.",
+                        sceneName),
                     nameof(sceneName));
             }
 
@@ -77,7 +109,25 @@ namespace Omni.Editor.Performance{
                 targetGroup=BuildTargetGroup.Standalone,
                 options=BuildOptions.Development,
             };
-            BuildReport report=BuildPipeline.BuildPlayer(options);
+            BuildReport report=null;
+            Action buildAction=()=>report=BuildPipeline.BuildPlayer(options);
+            if(RequiresDx12Build(sceneName)){
+                ExecuteWithBenchmarkGraphicsApis(
+                    ()=>PlayerSettings.GetUseDefaultGraphicsAPIs(
+                        BuildTarget.StandaloneWindows64),
+                    value=>PlayerSettings.SetUseDefaultGraphicsAPIs(
+                        BuildTarget.StandaloneWindows64,
+                        value),
+                    ()=>PlayerSettings.GetGraphicsAPIs(BuildTarget.StandaloneWindows64),
+                    value=>PlayerSettings.SetGraphicsAPIs(
+                        BuildTarget.StandaloneWindows64,
+                        value),
+                    ()=>AssetDatabase.Refresh(
+                        ImportAssetOptions.ForceSynchronousImport),
+                    buildAction);
+            }else{
+                buildAction();
+            }
             if(report.summary.result!=BuildResult.Succeeded){
                 throw new InvalidOperationException(
                     OmniL10n.Tr(
@@ -88,6 +138,55 @@ namespace Omni.Editor.Performance{
             Debug.Log($"[Omni] Benchmark Player built:{executablePath}");
             return executablePath;
         }
+
+        /// <summary>
+        /// DX12性能Buildの間だけ設定を固定し、成功・失敗を問わず元設定へ戻します。
+        /// </summary>
+        internal static void ExecuteWithBenchmarkGraphicsApis(
+            Func<bool> getUseDefaultApis,
+            Action<bool> setUseDefaultApis,
+            Func<GraphicsDeviceType[]> getApis,
+            Action<GraphicsDeviceType[]> setApis,
+            Action synchronizeSettings,
+            Action buildAction){
+            if(getUseDefaultApis==null)
+                throw new ArgumentNullException(nameof(getUseDefaultApis));
+            if(setUseDefaultApis==null)
+                throw new ArgumentNullException(nameof(setUseDefaultApis));
+            if(getApis==null)throw new ArgumentNullException(nameof(getApis));
+            if(setApis==null)throw new ArgumentNullException(nameof(setApis));
+            if(synchronizeSettings==null)
+                throw new ArgumentNullException(nameof(synchronizeSettings));
+            if(buildAction==null)throw new ArgumentNullException(nameof(buildAction));
+
+            bool originalUseDefaultApis=getUseDefaultApis();
+            GraphicsDeviceType[] originalApis=
+                getApis()??Array.Empty<GraphicsDeviceType>();
+            try{
+                setUseDefaultApis(false);
+                setApis(new[]{GraphicsDeviceType.Direct3D12});
+                synchronizeSettings();
+                buildAction();
+            }finally{
+                setApis(originalApis);
+                setUseDefaultApis(originalUseDefaultApis);
+                synchronizeSettings();
+            }
+        }
+
+        private static bool RequiresDx12Build(string sceneName){
+            return string.Equals(
+                       sceneName,
+                       "Galaxy",
+                       StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(
+                       sceneName,
+                       "Garden",
+                       StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static bool RequiresDx12BuildForTests(string sceneName) =>
+            RequiresDx12Build(sceneName);
 
         /// <summary>
         /// CLIとMenuで共通に使う、性能計測シーン名からアセットパスへの安全な対応表です。
@@ -104,6 +203,10 @@ namespace Omni.Editor.Performance{
             }
             if(string.Equals(sceneName,"Saturn",StringComparison.OrdinalIgnoreCase)){
                 scenePath=SaturnScenePath;
+                return true;
+            }
+            if(string.Equals(sceneName,"Garden",StringComparison.OrdinalIgnoreCase)){
+                scenePath=GardenScenePath;
                 return true;
             }
 

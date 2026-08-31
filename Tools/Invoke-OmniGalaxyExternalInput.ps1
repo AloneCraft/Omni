@@ -1,0 +1,572 @@
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$Command,
+
+    [int]$TimeoutSeconds = 300,
+    [ValidateRange(1, 30)]
+    [int]$MouseDownObservationTimeoutSeconds = 3,
+    [switch]$PassThru
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+if (-not ('OmniGalaxyExternalInput.NativeInput' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+namespace OmniGalaxyExternalInput
+{
+    public enum InputKind { MouseDown, MouseUp, MouseClick, MouseMove, MouseWheel, KeyDown, KeyUp }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Point { public int X; public int Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MouseInput
+    {
+        public int Dx;
+        public int Dy;
+        public uint MouseData;
+        public uint Flags;
+        public uint Time;
+        public UIntPtr ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KeyboardInput
+    {
+        public ushort VirtualKey;
+        public ushort ScanCode;
+        public uint Flags;
+        public uint Time;
+        public UIntPtr ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    public struct InputUnion
+    {
+        [FieldOffset(0)] public MouseInput Mouse;
+        [FieldOffset(0)] public KeyboardInput Keyboard;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Input
+    {
+        public uint Type;
+        public InputUnion Union;
+    }
+
+    public sealed class Result
+    {
+        public long ForegroundWindow;
+        public long WindowAtPoint;
+        public long FocusedWindow;
+        public bool PointOwnedByUnity;
+        public int CursorX;
+        public int CursorY;
+        public uint SentInputCount;
+        public string Failure;
+    }
+
+    public static class NativeInput
+    {
+        private const uint InputMouse = 0;
+        private const uint InputKeyboard = 1;
+        private const uint MouseLeftDown = 0x0002;
+        private const uint MouseLeftUp = 0x0004;
+        private const uint MouseMove = 0x0001;
+        private const uint MouseWheel = 0x0800;
+        private const uint MouseVirtualDesk = 0x4000;
+        private const uint MouseAbsolute = 0x8000;
+        private const uint KeyUp = 0x0002;
+        private const int ShowRestore = 9;
+        private const int VirtualScreenX = 76;
+        private const int VirtualScreenY = 77;
+        private const int VirtualScreenWidth = 78;
+        private const int VirtualScreenHeight = 79;
+
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
+        [DllImport("user32.dll")] private static extern IntPtr SetFocus(IntPtr handle);
+        [DllImport("user32.dll")] private static extern IntPtr GetFocus();
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr handle);
+        [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr handle);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr handle, int command);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(
+            IntPtr handle, out uint processId);
+        [DllImport("user32.dll")] private static extern bool AttachThreadInput(
+            uint attach, uint attachTo, bool attachInput);
+        [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
+        [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
+        [DllImport("user32.dll")] private static extern bool IsChild(IntPtr parent, IntPtr child);
+        [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint SendInput(uint count, [In] Input[] inputs, int size);
+
+        public static Result Send(
+            long mainWindow,
+            int x,
+            int y,
+            InputKind kind,
+            int virtualKey,
+            int wheelDelta)
+        {
+            var result = new Result();
+            IntPtr main = new IntPtr(mainWindow);
+            ActivateUnityWindow(main);
+            IntPtr foreground = GetForegroundWindow();
+            result.ForegroundWindow = foreground.ToInt64();
+            if (foreground != main)
+            {
+                result.Failure = "Unity main window is not foreground.";
+                return result;
+            }
+            if (!SetCursorPos(x, y))
+            {
+                result.Failure = "SetCursorPos failed.";
+                return result;
+            }
+
+            Point cursor;
+            GetCursorPos(out cursor);
+            result.CursorX = cursor.X;
+            result.CursorY = cursor.Y;
+            if (Math.Abs(cursor.X - x) > 1 || Math.Abs(cursor.Y - y) > 1)
+            {
+                result.Failure = "Cursor was moved by another owner before SendInput.";
+                return result;
+            }
+
+            IntPtr atPoint = WindowFromPoint(cursor);
+            result.WindowAtPoint = atPoint.ToInt64();
+            result.PointOwnedByUnity = atPoint == main || IsChild(main, atPoint);
+            if (!result.PointOwnedByUnity)
+            {
+                result.Failure = "WindowFromPoint is not owned by the requested Unity window.";
+                return result;
+            }
+
+            result.FocusedWindow = FocusTargetWindow(atPoint).ToInt64();
+            if (result.FocusedWindow != atPoint.ToInt64())
+            {
+                result.Failure = "The Unity child window at the input point did not receive OS focus.";
+                return result;
+            }
+
+            if (kind == InputKind.MouseMove)
+            {
+                // SetCursorPos above runs before the Scene View child receives focus. Move one
+                // physical pixel after focus so Unity initializes its local hover position before
+                // the absolute target move. Without this, a later click can surface as a drag from
+                // the default (0,0) position on a slow Scene View frame.
+                SetCursorPos(x > 0 ? x - 1 : x + 1, y);
+                System.Threading.Thread.Sleep(80);
+            }
+
+            Input input = new Input();
+            if (kind == InputKind.MouseDown || kind == InputKind.MouseUp ||
+                kind == InputKind.MouseClick ||
+                kind == InputKind.MouseMove ||
+                kind == InputKind.MouseWheel)
+            {
+                uint flags;
+                int absoluteX = 0;
+                int absoluteY = 0;
+                if (kind == InputKind.MouseClick)
+                {
+                    flags = MouseLeftDown;
+                }
+                else if (kind == InputKind.MouseDown)
+                {
+                    flags = MouseMove | MouseAbsolute | MouseVirtualDesk | MouseLeftDown;
+                    absoluteX = NormalizeVirtualDesktopCoordinate(
+                        x, GetSystemMetrics(VirtualScreenX),
+                        GetSystemMetrics(VirtualScreenWidth));
+                    absoluteY = NormalizeVirtualDesktopCoordinate(
+                        y, GetSystemMetrics(VirtualScreenY),
+                        GetSystemMetrics(VirtualScreenHeight));
+                }
+                else if (kind == InputKind.MouseUp)
+                {
+                    flags = MouseLeftUp;
+                }
+                else if (kind == InputKind.MouseWheel)
+                {
+                    flags = MouseWheel;
+                }
+                else
+                {
+                    flags = MouseMove | MouseAbsolute | MouseVirtualDesk;
+                    absoluteX = NormalizeVirtualDesktopCoordinate(
+                        x, GetSystemMetrics(VirtualScreenX),
+                        GetSystemMetrics(VirtualScreenWidth));
+                    absoluteY = NormalizeVirtualDesktopCoordinate(
+                        y, GetSystemMetrics(VirtualScreenY),
+                        GetSystemMetrics(VirtualScreenHeight));
+                }
+
+                input.Type = InputMouse;
+                input.Union.Mouse = new MouseInput
+                {
+                    Dx = absoluteX,
+                    Dy = absoluteY,
+                    Flags = flags,
+                    MouseData = kind == InputKind.MouseWheel
+                        ? unchecked((uint)wheelDelta)
+                        : 0u,
+                };
+            }
+            else
+            {
+                input.Type = InputKeyboard;
+                input.Union.Keyboard = new KeyboardInput
+                {
+                    VirtualKey = checked((ushort)virtualKey),
+                    Flags = kind == InputKind.KeyUp ? KeyUp : 0u,
+                };
+            }
+
+            int inputSize = Marshal.SizeOf(typeof(Input));
+            uint expectedInputCount = 1u;
+            if (kind == InputKind.MouseClick)
+            {
+                uint downCount = SendInput(1u, new[] { input }, inputSize);
+                System.Threading.Thread.Sleep(120);
+                input.Union.Mouse.Flags = MouseLeftUp;
+                uint upCount = SendInput(1u, new[] { input }, inputSize);
+                result.SentInputCount = downCount + upCount;
+                expectedInputCount = 2u;
+            }
+            else
+            {
+                result.SentInputCount = SendInput(1u, new[] { input }, inputSize);
+            }
+            if (result.SentInputCount != expectedInputCount)
+            {
+                result.Failure = "SendInput did not accept the complete input gesture.";
+            }
+            return result;
+        }
+
+        private static int NormalizeVirtualDesktopCoordinate(
+            int value, int origin, int extent)
+        {
+            if (extent <= 1)
+            {
+                return 0;
+            }
+
+            long relative = Math.Max(0L, Math.Min((long)extent - 1L, (long)value - origin));
+            return (int)Math.Round(relative * 65535.0 / (extent - 1.0));
+        }
+
+        private static IntPtr FocusTargetWindow(IntPtr target)
+        {
+            uint ignored;
+            uint targetThread = GetWindowThreadProcessId(target, out ignored);
+            uint currentThread = GetCurrentThreadId();
+            bool attached = targetThread != 0u && targetThread != currentThread &&
+                AttachThreadInput(currentThread, targetThread, true);
+            try
+            {
+                SetFocus(target);
+                System.Threading.Thread.Sleep(40);
+                return GetFocus();
+            }
+            finally
+            {
+                if (attached)
+                {
+                    AttachThreadInput(currentThread, targetThread, false);
+                }
+            }
+        }
+
+        private static void ActivateUnityWindow(IntPtr main)
+        {
+            // SW_RESTOREは最小化だけでなく最大化も解除し、Down/Up間でScene Viewの
+            // client originを動かします。実クリックが8px程度のMarquee dragへ化けるため、
+            // 最小化されている場合にだけ復元します。
+            if (IsIconic(main))
+            {
+                ShowWindow(main, ShowRestore);
+            }
+            SetForegroundWindow(main);
+            System.Threading.Thread.Sleep(80);
+            IntPtr foreground = GetForegroundWindow();
+            if (foreground == main)
+            {
+                return;
+            }
+
+            uint ignored;
+            uint foregroundThread = GetWindowThreadProcessId(foreground, out ignored);
+            uint currentThread = GetCurrentThreadId();
+            bool attached = foregroundThread != 0u &&
+                foregroundThread != currentThread &&
+                AttachThreadInput(currentThread, foregroundThread, true);
+            try
+            {
+                BringWindowToTop(main);
+                SetForegroundWindow(main);
+            }
+            finally
+            {
+                if (attached)
+                {
+                    AttachThreadInput(currentThread, foregroundThread, false);
+                }
+            }
+            System.Threading.Thread.Sleep(120);
+        }
+    }
+}
+'@
+}
+
+function Write-ExternalInputResponse {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)]$Response
+    )
+
+    $directory = Split-Path -Parent $Path
+    New-Item -ItemType Directory -Force -Path $directory | Out-Null
+    $temporaryPath = "$Path.tmp"
+    $Response | ConvertTo-Json -Depth 4 |
+        Set-Content -LiteralPath $temporaryPath -Encoding UTF8
+    Move-Item -LiteralPath $temporaryPath -Destination $Path -Force
+}
+
+function Invoke-ExternalInputRequest {
+    param(
+        [Parameter(Mandatory = $true)]$Request,
+        [Parameter(Mandatory = $true)][string]$ProjectRoot
+    )
+
+    if ($Request.protocolVersion -ne 1 -or
+        [string]$Request.requestId -notmatch '^[A-Fa-f0-9]{32}$') {
+        throw 'External input request contract is invalid.'
+    }
+
+    $unity = Get-Process -Id ([int]$Request.processId)
+    if (-not [string]::Equals(
+            [System.IO.Path]::GetFileName($unity.Path),
+            'Unity.exe',
+            [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw 'External input target process is not Unity.exe.'
+    }
+    if ($unity.MainWindowHandle.ToInt64() -ne [long]$Request.mainWindowHandle) {
+        throw 'Unity main window handle does not match the request.'
+    }
+
+    $processRecord = Get-CimInstance Win32_Process `
+        -Filter "ProcessId=$($Request.processId)"
+    $normalRoot = [System.IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\')
+    $normalCommandLine = ([string]$processRecord.CommandLine).Replace('/', '\')
+    if ($normalCommandLine.IndexOf(
+            $normalRoot,
+            [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        throw 'Unity process does not own the requested project.'
+    }
+
+    if ([int]$Request.sceneViewRight -le [int]$Request.sceneViewLeft -or
+        [int]$Request.sceneViewBottom -le [int]$Request.sceneViewTop -or
+        [int]$Request.screenX -lt [int]$Request.sceneViewLeft -or
+        [int]$Request.screenX -ge [int]$Request.sceneViewRight -or
+        [int]$Request.screenY -lt [int]$Request.sceneViewTop -or
+        [int]$Request.screenY -ge [int]$Request.sceneViewBottom) {
+        throw 'Input target is outside the Scene View rectangle.'
+    }
+
+    $kind = [System.Enum]::Parse(
+        [OmniGalaxyExternalInput.InputKind], [string]$Request.kind, $false)
+    $mouseDownObserved = $kind -ne [OmniGalaxyExternalInput.InputKind]::MouseClick
+    if ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick) {
+        $down = [OmniGalaxyExternalInput.NativeInput]::Send(
+            [long]$Request.mainWindowHandle,
+            [int]$Request.screenX,
+            [int]$Request.screenY,
+            [OmniGalaxyExternalInput.InputKind]::MouseDown,
+            0,
+            0)
+        $observationDeadline = [DateTime]::UtcNow.AddSeconds(
+            $MouseDownObservationTimeoutSeconds)
+        while ([DateTime]::UtcNow -lt $observationDeadline) {
+            if (Test-Path -LiteralPath $inputMouseDownObservedPath -PathType Leaf) {
+                try {
+                    $observation = Get-Content -Raw -Encoding UTF8 `
+                        -LiteralPath $inputMouseDownObservedPath | ConvertFrom-Json
+                    if ([int]$observation.protocolVersion -eq 1 -and
+                        [string]$observation.requestId -eq [string]$Request.requestId -and
+                        [string]$observation.kind -eq 'MouseDown') {
+                        $mouseDownObserved = $true
+                        break
+                    }
+                } catch {
+                    # Unity may still be atomically replacing the observation file.
+                }
+            }
+            Start-Sleep -Milliseconds 10
+        }
+
+        $up = [OmniGalaxyExternalInput.NativeInput]::Send(
+            [long]$Request.mainWindowHandle,
+            [int]$Request.screenX,
+            [int]$Request.screenY,
+            [OmniGalaxyExternalInput.InputKind]::MouseUp,
+            0,
+            0)
+        $native = $up
+        $native.SentInputCount = [uint32]($down.SentInputCount + $up.SentInputCount)
+        # The product handler is allowed to consume MouseDown before this late
+        # diagnostic observer runs. SendInput acceptance plus the verified
+        # Unity window ownership proves delivery; product acceptance is checked
+        # separately by SelectionClickApplied and the resulting GPU evidence.
+        # Keep mouseDownObserved in the response as diagnostic evidence, but do
+        # not turn a correctly-consumed product event into an infrastructure
+        # failure here.
+        if (-not [string]::IsNullOrEmpty([string]$down.Failure)) {
+            $native.Failure = [string]$down.Failure
+        }
+    } else {
+        $native = [OmniGalaxyExternalInput.NativeInput]::Send(
+            [long]$Request.mainWindowHandle,
+            [int]$Request.screenX,
+            [int]$Request.screenY,
+            $kind,
+            [int]$Request.virtualKey,
+            [int]$Request.wheelDelta)
+    }
+
+    $expectedInputCount = if ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick) {
+        2
+    } else {
+        1
+    }
+    return [ordered]@{
+        protocolVersion = 1
+        requestId = [string]$Request.requestId
+        succeeded = [bool]($native.SentInputCount -eq $expectedInputCount -and
+            $native.PointOwnedByUnity -and
+            $native.ForegroundWindow -eq [long]$Request.mainWindowHandle)
+        failure = [string]$native.Failure
+        requestedMainWindowHandle = [long]$Request.mainWindowHandle
+        foregroundWindowHandle = [long]$native.ForegroundWindow
+        windowAtPointHandle = [long]$native.WindowAtPoint
+        focusedWindowHandle = [long]$native.FocusedWindow
+        pointOwnedByUnity = [bool]$native.PointOwnedByUnity
+        cursorX = [int]$native.CursorX
+        cursorY = [int]$native.CursorY
+        sentInputCount = [uint32]$native.SentInputCount
+        mouseDownObserved = [bool]$mouseDownObserved
+    }
+}
+
+$projectRoot = Split-Path -Parent $PSScriptRoot
+$automationDirectory = Join-Path $projectRoot 'Temp\OmniOpenEditorAutomation'
+$requestPath = Join-Path $automationDirectory 'request.txt'
+$responsePath = Join-Path $automationDirectory 'response.txt'
+$inputDirectory = Join-Path $projectRoot 'Temp\OmniGalaxyExternalInput'
+$inputRequestPath = Join-Path $inputDirectory 'request.json'
+$inputResponsePath = Join-Path $inputDirectory 'response.json'
+$inputMouseDownObservedPath = Join-Path $inputDirectory 'mouse-down-observed.json'
+$requestId = [Guid]::NewGuid().ToString('N')
+$lastInputRequestId = ''
+
+New-Item -ItemType Directory -Force -Path $automationDirectory | Out-Null
+if (Test-Path -LiteralPath $responsePath) {
+    Remove-Item -LiteralPath $responsePath -Force
+}
+if (Test-Path -LiteralPath $inputRequestPath) {
+    Remove-Item -LiteralPath $inputRequestPath -Force
+}
+if (Test-Path -LiteralPath $inputResponsePath) {
+    Remove-Item -LiteralPath $inputResponsePath -Force
+}
+if (Test-Path -LiteralPath $inputMouseDownObservedPath) {
+    Remove-Item -LiteralPath $inputMouseDownObservedPath -Force
+}
+
+Set-Content -LiteralPath $requestPath -Value "$requestId|$Command" -Encoding UTF8
+$deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+while ([DateTime]::UtcNow -lt $deadline) {
+    if (Test-Path -LiteralPath $inputRequestPath -PathType Leaf) {
+        $inputRequest = $null
+        try {
+            $inputRequest = Get-Content -Raw -Encoding UTF8 `
+                -LiteralPath $inputRequestPath | ConvertFrom-Json
+            if ([string]$inputRequest.requestId -ne $lastInputRequestId) {
+                $inputResponse = Invoke-ExternalInputRequest `
+                    -Request $inputRequest `
+                    -ProjectRoot $projectRoot
+                Write-ExternalInputResponse `
+                    -Path $inputResponsePath `
+                    -Response $inputResponse
+                $lastInputRequestId = [string]$inputRequest.requestId
+            }
+        } catch {
+            $failedId = if ($null -ne $inputRequest) {
+                [string]$inputRequest.requestId
+            } else {
+                ''
+            }
+            $failureResponse = [ordered]@{
+                protocolVersion = 1
+                requestId = $failedId
+                succeeded = $false
+                failure = $_.Exception.Message
+                requestedMainWindowHandle = 0
+                foregroundWindowHandle = 0
+                windowAtPointHandle = 0
+                focusedWindowHandle = 0
+                pointOwnedByUnity = $false
+                cursorX = 0
+                cursorY = 0
+                sentInputCount = 0
+                mouseDownObserved = $false
+            }
+            Write-ExternalInputResponse `
+                -Path $inputResponsePath `
+                -Response $failureResponse
+            $lastInputRequestId = $failedId
+        }
+    }
+
+    if (Test-Path -LiteralPath $responsePath -PathType Leaf) {
+        $response = Get-Content -Raw -Encoding UTF8 -LiteralPath $responsePath
+        if ($response.StartsWith("$requestId|")) {
+            $lineBreak = $response.IndexOf("`n")
+            $status = if ($lineBreak -ge 0) {
+                $response.Substring(0, $lineBreak)
+            } else {
+                $response
+            }
+            $body = if ($lineBreak -ge 0) {
+                $response.Substring($lineBreak + 1)
+            } else {
+                ''
+            }
+            $succeeded = $status -eq "$requestId|OK"
+            if ($PassThru) {
+                [pscustomobject]@{
+                    RequestId = $requestId
+                    Succeeded = $succeeded
+                    Body = $body
+                }
+                return
+            }
+            $response
+            if ($succeeded) { exit 0 }
+            exit 1
+        }
+    }
+
+    Start-Sleep -Milliseconds 50
+}
+
+throw "Unity Editor external-input automation timed out: $Command"

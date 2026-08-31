@@ -86,6 +86,25 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void TryPrepare_HugeTransform_KeepsWorldBoundsAtCamera()
+        {
+            // S02/Galaxy相当の巨大Transformでは、camera中心をlocalBoundsへ逆変換すると
+            // float丸めで数十kmずれ、専用GPU Pickerだけ当たってForward描画が消えていました。
+            Renderer source=this.CreateSphere(
+                "Huge transform bounds",new Vector3(0.0f,0.0f,1.0e12f),1.0e9f);
+            Camera camera=this.CreateCamera(
+                "Huge transform camera",new Vector3(227920.6f,-25010.33f,-99632.61f));
+
+            Assert.That(this.TryPrepareTarget(source,camera,out Renderer target),Is.True);
+            AssertRendersSourceItself(source,target);
+            Assert.That(
+                Vector3.Distance(source.bounds.center,camera.transform.position),
+                Is.LessThan(0.1f),
+                "world custom Boundsの中心は巨大Transformの逆変換精度に依存してはいけません。");
+            AssertCullingBoundsCoverCamera(camera,source);
+        }
+
+        [Test]
         public void TryPrepare_CompatibilityOffsetIsIgnored()
         {
             // 互換オーバーロードへ渡す旧引数はBounds計算へ影響しません。
@@ -246,6 +265,27 @@ namespace Omni.Editor.Manager.Tests
                 var result=(float)method.Invoke(null,new object[]{float.NaN,8.0f});
                 Assert.That(result,Is.EqualTo(8.0f));
             }
+        }
+
+        [Test]
+        public void RestoreAll_DoesNotReleasePersistentBrgOwnership()
+        {
+            Renderer source=this.CreateSphere(
+                nameof(RestoreAll_DoesNotReleasePersistentBrgOwnership),
+                new Vector3(0.0f,0.0f,12289.5f),
+                8192.0f);
+            Camera camera=this.CreateCamera(
+                nameof(RestoreAll_DoesNotReleasePersistentBrgOwnership),
+                Vector3.zero);
+            Assert.That(this.TryPrepareTarget(source,camera,out Renderer _),Is.True);
+            RadialRendererSuppressionLease lease=
+                RadialRendererSuppressionRegistry.AcquirePersistent(source);
+
+            LogicalRenderProxyRegistry.RestoreAll();
+
+            Assert.That(source.forceRenderingOff,Is.True);
+            RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+            Assert.That(source.forceRenderingOff,Is.False);
         }
 
         /// <summary>

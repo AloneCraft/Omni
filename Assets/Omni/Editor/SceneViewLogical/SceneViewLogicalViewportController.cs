@@ -4,6 +4,7 @@ using System.Reflection;
 using Omni;
 using Omni.Core;
 using Omni.Diagnostics;
+using Omni.Editor.Diagnostics;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.SceneViewRadial;
@@ -11,6 +12,7 @@ using Omni.Editor.State;
 using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
+using UnityEditor.ShortcutManagement;
 using UnityEngine;
 
 namespace Omni.Editor.SceneViewLogical
@@ -94,7 +96,17 @@ namespace Omni.Editor.SceneViewLogical
 
         private sealed class ViewportState
         {
+            /// <summary>
+            /// Unityの物理pivotへ対応する論理proxyです。cameraDistanceの超過分を保持できるため、
+            /// 選択対象そのものの注視点とは限りません。
+            /// </summary>
             internal LogicalPosition3 LogicalPivot;
+
+            /// <summary>
+            /// オービット・F・ホイールが共有する意味上の注視点です。
+            /// cameraDistanceを物理proxyへ縮めても移動しません。
+            /// </summary>
+            internal LogicalPosition3 LogicalFocusPivot;
             internal Vector3 LastUnityPivot;
 
             /// <summary>
@@ -256,15 +268,66 @@ namespace Omni.Editor.SceneViewLogical
         private static bool s_SelectionOutlineCaptured;
         private static bool s_DefaultTransformToolsHidden;
         private static bool s_DefaultTransformToolsHiddenCaptured;
+        private static double s_NextViewportReconstructionDiagnosticTime;
+        private static string s_LastFocusKeyDiagnostic = "not-observed";
+        private static bool s_FocusKeyInvocationActive;
+        private static bool s_FocusKeyInvocationResetScheduled;
+
+        internal static string LastFocusKeyDiagnostic => s_LastFocusKeyDiagnostic;
 
         static SceneViewLogicalViewportController()
         {
+            SceneView.beforeSceneGui += OnBeforeSceneGui;
             SceneView.duringSceneGui += OnSceneGui;
             EditorApplication.hierarchyWindowItemByEntityIdOnGUI += OnHierarchyItemGui;
             Selection.selectionChanged += RefreshRadialSelectionGuards;
             AssemblyReloadEvents.beforeAssemblyReload += Dispose;
             EditorApplication.quitting += Dispose;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
+
+        /// <summary>Unity標準のFrame SelectedがFを消費する前に論理Fを確定します。</summary>
+        private static void OnBeforeSceneGui(SceneView sceneView)
+        {
+            Event current = Event.current;
+            RecordFocusKeyDiagnostic("beforeSceneGui", sceneView, current);
+            if (sceneView == null ||
+                !ShouldHandleFocusKeyForTesting(
+                    current, EditorGUIUtility.editingTextField, GUIUtility.hotControl) ||
+                !ReferenceEquals(EditorWindow.focusedWindow, sceneView) ||
+                !UsesVirtualViewport(sceneView) ||
+                !TryBeginFocusKeyInvocationForTesting())
+            {
+                return;
+            }
+
+            if (FocusSelection(sceneView))
+            {
+                current.Use();
+            }
+        }
+
+        /// <summary>
+        /// Unity 6ではFがScene GUIへ届く前にShortcut Managerで消費されるため、Scene View
+        /// コンテキストの正式なShortcut入口から同じ論理フレーミングへ接続します。
+        /// </summary>
+        [Shortcut("Omni/Frame Logical Selection", typeof(SceneView), KeyCode.F)]
+        private static void FrameLogicalSelectionShortcut(ShortcutArguments arguments)
+        {
+            SceneView sceneView = arguments.context as SceneView ?? SceneView.lastActiveSceneView;
+            if (sceneView == null ||
+                !ReferenceEquals(EditorWindow.focusedWindow, sceneView) ||
+                EditorGUIUtility.editingTextField || GUIUtility.hotControl != 0 ||
+                !UsesVirtualViewport(sceneView) ||
+                !TryBeginFocusKeyInvocationForTesting())
+            {
+                return;
+            }
+
+            s_LastFocusKeyDiagnostic =
+                $"stage=shortcut, focused=true, virtual=true, " +
+                $"keyboard={GUIUtility.keyboardControl}, hot={GUIUtility.hotControl}";
+            FocusSelection(sceneView);
         }
 
         /// <summary>
@@ -354,12 +417,37 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             GameObject selected = Selection.activeGameObject;
+            if (UsesVirtualViewport(sceneView) &&
+                OmniApproachDriver.TryResolveApproachFocus(
+                    selected, out LogicalPosition3 logicalFocus, out LogicalScalar logicalRadius))
+            {
+                state.LogicalPivot = logicalFocus;
+                state.LogicalFocusPivot = logicalFocus;
+                state.PrecisionGuaranteed = true;
+                state.FloatFallbackActive = false;
+                Quaternion rotationBefore = sceneView.rotation;
+                bool framed = FrameLogicalSelection(
+                    sceneView, state, ResolveFocusIdentity(selected), logicalRadius);
+                CommitCameraState(sceneView, state, GetPhysicalCameraOffset(sceneView));
+
+                // LookAtへ現在回転を渡しますが、Unity側の補正で変化しないことも契約として固定します。
+                sceneView.rotation = rotationBefore;
+                Selection.activeGameObject = selected;
+                OmniInvariantMonitor.NotifyFocusFrameApplied(
+                    selected,
+                    framed,
+                    $"frame={(state.NearFrameApplied ? "near" : "far")}, " +
+                    $"size={sceneView.size:G9}, rotationPreserved={sceneView.rotation == rotationBefore}");
+                return framed;
+            }
+
             if (selected.TryGetComponent(out LogicalTransform logicalTransform) &&
                 logicalTransform.TryGetWorldLogical(
                     out LogicalPosition3 logicalPosition,
                     out LogicalQuaternion _, out LogicalScalar scale))
             {
                 state.LogicalPivot = logicalPosition;
+                state.LogicalFocusPivot = logicalPosition;
                 state.PrecisionGuaranteed = true;
                 state.FloatFallbackActive = false;
 
@@ -368,7 +456,12 @@ namespace Omni.Editor.SceneViewLogical
                 // 安全な原点へ置き、描画は仮想論理ピボットからの相対座標で行います。
                 if (UsesVirtualViewport(sceneView))
                 {
-                    FrameLogicalTransform(sceneView, state, selected, scale);
+                    FrameLogicalSelection(
+                        sceneView, state, ResolveFocusIdentity(selected),
+                        LogicalScalar.TryScaleByPowerOfTwo(
+                            scale, -1, out LogicalScalar radius)
+                            ? radius
+                            : scale);
                 }
 
                 // 非仮想でも物理ピボットは正本から導出します（以前は対象のTransform位置を
@@ -393,6 +486,7 @@ namespace Omni.Editor.SceneViewLogical
 
             {
                 state.LogicalPivot = floatLogicalPosition;
+                state.LogicalFocusPivot = floatLogicalPosition;
                 state.FloatFallbackActive = true;
 
                 // Boundsの大きさに合わせてcameraDistanceを更新します。Rendererがない場合は
@@ -415,6 +509,54 @@ namespace Omni.Editor.SceneViewLogical
             bool fallbackFramed = sceneView.FrameSelected();
             CaptureViewBasis(sceneView, state);
             return fallbackFramed;
+        }
+
+        internal static bool TryGetFocusFrameStateForTesting(
+            SceneView sceneView, out GameObject target, out bool nearFrameApplied)
+        {
+            target = null;
+            nearFrameApplied = false;
+            if (sceneView == null || !TryGetState(sceneView, out ViewportState state))
+            {
+                return false;
+            }
+
+            target = state.LastFramedTarget;
+            nearFrameApplied = state.NearFrameApplied;
+            return true;
+        }
+
+        /// <summary>
+        /// 独立した外部入力シナリオが、前回の途中失敗で残った遠/近サイクルを継承しないための
+        /// 検証用初期化です。製品のSelectionやカメラは変更しません。
+        /// </summary>
+        internal static bool ResetFocusFrameCycleForTesting(SceneView sceneView)
+        {
+            if (sceneView == null || !TryGetState(sceneView, out ViewportState state))
+            {
+                return false;
+            }
+
+            state.LastFramedTarget = null;
+            state.NearFrameApplied = false;
+            return true;
+        }
+
+        /// <summary>
+        /// GPU Pickerが子Rendererを返しても、Fの遠/近状態はAuthoring上の同じ論理対象へ
+        /// 結び付けます。Bounds値の一致ではなく最寄りのLogicalTransform所有者を使うため、
+        /// 同じ位置・大きさの別オブジェクトを誤って同一視しません。
+        /// </summary>
+        private static GameObject ResolveFocusIdentity(GameObject selected)
+        {
+            if (selected == null)
+            {
+                return null;
+            }
+
+            LogicalTransform logicalOwner =
+                selected.GetComponentInParent<LogicalTransform>(true);
+            return logicalOwner != null ? logicalOwner.gameObject : selected;
         }
 
         /// <summary>
@@ -513,11 +655,12 @@ namespace Omni.Editor.SceneViewLogical
                 actualText = actual.ToString();
             }
 
-            Debug.Log(OmniL10n.Tr(
+            string message = OmniL10n.Tr(
                 "[Omni] TryMoveLogicalCamera: requested={0}  reread={1}  " +
                 "useVirtualViewport={2}  cameraDistance={3:G6}  sceneView.pivot after={4}",
                 requested, actualText, useVirtualViewport,
-                sceneView.cameraDistance, sceneView.pivot));
+                sceneView.cameraDistance, sceneView.pivot);
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", message);
         }
 
         /// <summary>
@@ -570,6 +713,9 @@ namespace Omni.Editor.SceneViewLogical
             /// <summary>固定小数点の正本（注視点の論理位置）です。</summary>
             public readonly LogicalPosition3 LogicalPivot;
 
+            /// <summary>cameraDistance proxyから独立した意味上の注視点です。</summary>
+            public readonly LogicalPosition3 LogicalFocusPivot;
+
             /// <summary>前フレームに観測した<c>sceneView.pivot</c>です。</summary>
             public readonly Vector3 LastUnityPivot;
 
@@ -613,7 +759,8 @@ namespace Omni.Editor.SceneViewLogical
             public readonly ObserverWarpedDeltaRejectionReason LastObserverWarpedDeltaRejection;
 
             internal ViewportStateSnapshot(
-                in LogicalPosition3 logicalPivot, Vector3 lastUnityPivot,
+                in LogicalPosition3 logicalPivot, in LogicalPosition3 logicalFocusPivot,
+                Vector3 lastUnityPivot,
                 Vector3 lastPhysicalCameraOffset, PivotWritePath pivotWritePath,
                 bool pivotPinned, bool pivotJustReset, bool observerWarpedBasisSyncPending,
                 bool nativeViewportInputPending, int nativeViewportInputKindMask,
@@ -625,6 +772,7 @@ namespace Omni.Editor.SceneViewLogical
                 ObserverWarpedDeltaRejectionReason lastObserverWarpedDeltaRejection)
             {
                 this.LogicalPivot = logicalPivot;
+                this.LogicalFocusPivot = logicalFocusPivot;
                 this.LastUnityPivot = lastUnityPivot;
                 this.LastPhysicalCameraOffset = lastPhysicalCameraOffset;
                 this.PivotWritePath = pivotWritePath;
@@ -659,7 +807,8 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             snapshot = new ViewportStateSnapshot(
-                state.LogicalPivot, state.LastUnityPivot, state.LastPhysicalCameraOffset,
+                state.LogicalPivot, state.LogicalFocusPivot,
+                state.LastUnityPivot, state.LastPhysicalCameraOffset,
                 state.PivotWritePath, state.PivotPinned, state.PivotJustReset,
                 state.ObserverWarpedBasisSyncPending, state.NativeViewportInputPending,
                 (int)state.NativeViewportInputKindsPending, (int)state.LastNativeViewportInputKind,
@@ -895,6 +1044,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             state.LogicalPivot = logicalPivot;
+            state.LogicalFocusPivot = targetLogicalPosition;
             sceneView.rotation = rotation;
             // 書き込み経路は表現可否で決まる通常の判定に任せます。軌道は常に論理空間で
             // 組むので、経路が何であれ軌道の計算は変わりません。
@@ -1101,12 +1251,16 @@ namespace Omni.Editor.SceneViewLogical
         {
             if (sceneView == null || !TryGetState(sceneView, out ViewportState state) ||
                 !LogicalPosition3.TryAdd(
-                    state.LogicalPivot, logicalDelta, out LogicalPosition3 moved))
+                    state.LogicalPivot, logicalDelta, out LogicalPosition3 moved) ||
+                !LogicalPosition3.TryAdd(
+                    state.LogicalFocusPivot, logicalDelta,
+                    out LogicalPosition3 movedFocus))
             {
                 return false;
             }
 
             state.LogicalPivot = moved;
+            state.LogicalFocusPivot = movedFocus;
             CommitCameraState(
                 sceneView, state, GetPhysicalCameraOffset(sceneView), preferObserverWarped);
             return true;
@@ -1133,6 +1287,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             state.LogicalPivot = logicalPivot;
+            state.LogicalFocusPivot = logicalPivot;
             if (UsesVirtualViewport(sceneView))
             {
                 sceneView.LookAt(
@@ -1213,11 +1368,11 @@ namespace Omni.Editor.SceneViewLogical
             // イベントのため（呼び出し側がlogViewportJumpをdeltaRejectedでORして呼びます）。
             if (deltaRejected)
             {
-                Debug.LogWarning(message);
+                Debug.LogFormat(LogType.Warning, LogOption.NoStacktrace, null, "{0}", message);
             }
             else
             {
-                Debug.Log(message);
+                Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", message);
             }
         }
 
@@ -1346,6 +1501,7 @@ namespace Omni.Editor.SceneViewLogical
             if (TryResolveLogicalPivot(warpCamera, offset, out LogicalPosition3 logicalPivot))
             {
                 state.LogicalPivot = logicalPivot;
+                state.LogicalFocusPivot = logicalPivot;
                 state.PrecisionGuaranteed = warpCamera.GetComponent<LogicalTransform>() != null;
                 state.FloatFallbackActive = !state.PrecisionGuaranteed;
             }
@@ -1604,6 +1760,12 @@ namespace Omni.Editor.SceneViewLogical
         private const float ViewportReconstructionLogThreshold = 1.0f;
 
         /// <summary>
+        /// 巨大な固定小数点値の距離計算・文字列化・Console同期出力を連続フレームで行わないための
+        /// 最小間隔です。診断を有効にしてもEditor操作を自己妨害しない頻度へ抑えます。
+        /// </summary>
+        private const double ViewportReconstructionDiagnosticIntervalSeconds = 1.0;
+
+        /// <summary>
         /// ObserverWarpedの放射方向native差分へ局所逆ヤコビアンを適用できる最大幅です。
         /// </summary>
         /// <remarks>
@@ -1652,6 +1814,76 @@ namespace Omni.Editor.SceneViewLogical
         internal const float CameraDistanceLimitTolerance = 1.01f;
 
         /// <summary>
+        /// <see cref=RadialMode.SmoothLinearLog/>には恒等域が無いため、Unity Scene Viewの
+        /// 内部状態を成立させるためだけに残す物理<c>cameraDistance</c>です。
+        /// </summary>
+        /// <remarks>
+        /// この値は論理上の注視距離ではありません。これを超える距離は
+        /// <see cref=ViewportState.LogicalPivot/>へ移し、論理Eyeを維持します。
+        /// 1mはNear Clipより十分大きく、float32で厳密に表現できる固定proxyです。
+        /// </remarks>
+        internal const float SmoothLinearLogCameraDistanceProxy = 1.0f;
+
+        /// <summary>UnityのNear面より小さいproxyを避けるための最小値です。</summary>
+        internal const float MinimumCameraDistanceProxy =
+            RadialFixedCameraNearClip * NearFrameMinimumNearClipClearanceRatio;
+
+        /// <summary>
+        /// 回帰検証で、物理<c>cameraDistance</c>に依存せず論理Pivotへ距離を逃がす経路を
+        /// 強制するための上限です。NaNは製品既定、正値は既定上限を縮める場合だけ有効です。
+        /// </summary>
+        internal static float CameraDistanceSafeCeilingOverrideForTesting { get; set; } = float.NaN;
+
+        internal static float ResolveCameraDistanceSafeCeiling(SceneView sceneView)
+        {
+            float productMaximum =
+                ResolveCameraPivotFloatLimit(sceneView) * CameraDistanceLimitRatio;
+            if (sceneView != null && UsesVirtualViewport(sceneView))
+            {
+                OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+                RadialSettings curve =
+                    LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
+                productMaximum = ResolveRadialCameraDistanceProxyCeiling(
+                    in curve, productMaximum);
+            }
+
+            float testMaximum = CameraDistanceSafeCeilingOverrideForTesting;
+            return float.IsFinite(testMaximum) && testMaximum > 0.0f
+                ? Mathf.Min(productMaximum, testMaximum)
+                : productMaximum;
+        }
+
+        /// <summary>
+        /// Radial Scene Viewで<c>cameraDistance</c>へ許す物理proxy範囲を返します。
+        /// </summary>
+        /// <remarks>
+        /// ThresholdLinearLogでは恒等域(<see cref=RadialSettings.IdentityRadius/>)の内側だけを
+        /// Unityへ委ねます。SmoothLinearLogには恒等域がないため固定1mだけを残します。
+        /// いずれもfloatピボットの安全上限を拡大しません。
+        /// </remarks>
+        internal static float ResolveRadialCameraDistanceProxyCeiling(
+            in RadialSettings curve, float floatSafetyCeiling)
+        {
+            if (!float.IsFinite(floatSafetyCeiling) || !(floatSafetyCeiling > 0.0f))
+            {
+                return 0.0f;
+            }
+
+            float curveCeiling = curve.Mode == RadialMode.ThresholdLinearLog
+                ? curve.IdentityRadius
+                : SmoothLinearLogCameraDistanceProxy;
+            if (!float.IsFinite(curveCeiling) || !(curveCeiling > 0.0f))
+            {
+                curveCeiling = SmoothLinearLogCameraDistanceProxy;
+            }
+
+            // 極小LinearRadiusでもUnityのNear面より内側へpivotを置かない。
+            // 超過分は論理側へ移すため、この床値は論理距離の意味を持ちません。
+            curveCeiling = Mathf.Max(curveCeiling, MinimumCameraDistanceProxy);
+            return Mathf.Min(floatSafetyCeiling, curveCeiling);
+        }
+
+        /// <summary>
         /// Scene View自身が中心のとき、実カメラのNear/Farを毎フレーム同期します。
         /// </summary>
         /// <remarks>
@@ -1674,8 +1906,16 @@ namespace Omni.Editor.SceneViewLogical
         private static void SyncClippingPlanes(SceneView sceneView, OmniViewState viewState)
         {
             if (sceneView == null || sceneView.camera == null || sceneView.orthographic ||
-                viewState == null || viewState.UseGameCameraAsWarpCenter)
+                viewState == null)
             {
+                return;
+            }
+
+            // Observer/比較モードは基準カメラのNear/Farを使うため下の同期は行いませんが、
+            // Scene View自身のcameraDistanceを青天井にしてよい理由にはなりません。
+            if (viewState.UseGameCameraAsWarpCenter)
+            {
+                ClampCameraDistance(sceneView);
                 return;
             }
 
@@ -1733,40 +1973,77 @@ namespace Omni.Editor.SceneViewLogical
         /// </remarks>
         private static void ClampCameraDistance(SceneView sceneView)
         {
-            float maximum = (float)(
-                ResolveCameraPivotFloatLimit(sceneView) *
-                CameraDistanceLimitRatio);
-            if (!(maximum > 0f))
+            float maximum = ResolveCameraDistanceSafeCeiling(sceneView);
+            if (!(maximum > 0f) ||
+                !TryGetState(sceneView, out ViewportState state))
             {
                 return;
             }
 
             float distance = sceneView.cameraDistance;
             float size = sceneView.size;
-            if (!float.IsFinite(distance) || !float.IsFinite(size) ||
-                distance <= 0f || size <= 0f)
+            if (!TryResolveCameraDistanceClamp(
+                    distance, size, maximum, sceneView.rotation,
+                    out float clamped, out Vector3 logicalPivotDelta) ||
+                !TryAddUnityDelta(
+                    state.LogicalPivot, logicalPivotDelta,
+                    out LogicalPosition3 compensatedPivot))
             {
-                return;
-            }
-
-            // 許容幅を持たせます。cameraDistanceはsizeとfovから導出され、fovは
-            // Unity内部でアニメーションする値なので、厳密比較にすると毎フレーム
-            // わずかに超えては書き戻すことになり、GUIコールバックからの書き込みが
-            // 際限ない再描画要求を生みます。
-            if (distance <= maximum * CameraDistanceLimitTolerance)
-            {
-                return;
-            }
-
-            float clamped = size * (maximum / distance);
-            if (!float.IsFinite(clamped) || clamped <= 0f ||
-                Mathf.Approximately(clamped, size))
-            {
-                // Unity側のsizeクランプ等で値が動かない場合、書き続けても無意味なので諦めます。
                 return;
             }
 
             sceneView.size = clamped;
+            state.LogicalPivot = compensatedPivot;
+
+            // size縮小だけではEyeが前へ飛びます。縮めた物理offsetと同じ量を論理Pivotへ
+            // 逃がしてから、現在の表示モードに対応する物理proxyを一度だけ再構築します。
+            Vector3 physicalCameraOffset = GetPhysicalCameraOffset(sceneView);
+            if (UsesVirtualViewport(sceneView))
+            {
+                ApplyLogicalViewportPhysicalState(
+                    sceneView, state, physicalCameraOffset);
+            }
+            else if (TryResolveUnityPivotFromLogical(
+                         state.LogicalPivot, out Vector3 unityPivot))
+            {
+                sceneView.pivot = unityPivot;
+                state.PivotWritePath = PivotWritePath.Native;
+                state.PivotPinned = false;
+            }
+
+            CaptureViewBasis(sceneView, state);
+        }
+
+        /// <summary>
+        /// 物理<c>cameraDistance</c>を縮めても論理Eyeを不変にするsizeとPivot差分を解きます。
+        /// </summary>
+        internal static bool TryResolveCameraDistanceClamp(
+            float distance, float size, float maximum, Quaternion rotation,
+            out float clampedSize, out Vector3 logicalPivotDelta)
+        {
+            clampedSize = size;
+            logicalPivotDelta = Vector3.zero;
+            if (!float.IsFinite(distance) || !float.IsFinite(size) ||
+                !float.IsFinite(maximum) || !IsFinite(rotation) ||
+                distance <= 0.0f || size <= 0.0f || maximum <= 0.0f ||
+                distance <= maximum * CameraDistanceLimitTolerance)
+            {
+                return false;
+            }
+
+            clampedSize = size * (maximum / distance);
+            float excess = distance - maximum;
+            logicalPivotDelta = (rotation * Vector3.back) * excess;
+            if (!float.IsFinite(clampedSize) || clampedSize <= 0.0f ||
+                Mathf.Approximately(clampedSize, size) ||
+                !IsFinite(logicalPivotDelta))
+            {
+                clampedSize = size;
+                logicalPivotDelta = Vector3.zero;
+                return false;
+            }
+
+            return true;
         }
 
         private static void OnSceneGui(SceneView sceneView)
@@ -1778,6 +2055,7 @@ namespace Omni.Editor.SceneViewLogical
 
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
             Event current = Event.current;
+            RecordFocusKeyDiagnostic("duringSceneGui", sceneView, current);
             state.SceneGuiEventRevision++;
             state.IsHandlingSceneGuiCallback = true;
             try
@@ -1808,16 +2086,17 @@ namespace Omni.Editor.SceneViewLogical
             {
                 SyncClippingPlanes(sceneView, viewState);
             }
-            if (current != null && current.type == EventType.KeyDown && current.keyCode == KeyCode.F &&
-                OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView))
+            // Unity 6の標準Frame Selectedは、beforeSceneGuiより前にFをUsedへ変える場合が
+            // あります。rawType=KeyDownは残るため、ここで論理フレーミングを最終確定します。
+            if (current != null && current.type == EventType.Used &&
+                ShouldHandleFocusKeyForTesting(
+                    current, EditorGUIUtility.editingTextField, GUIUtility.hotControl) &&
+                ReferenceEquals(EditorWindow.focusedWindow, sceneView) &&
+                UsesVirtualViewport(sceneView) &&
+                TryBeginFocusKeyInvocationForTesting() && FocusSelection(sceneView))
             {
-                if (FocusSelection(sceneView))
-                {
-                    current.Use();
-                    return;
-                }
+                return;
             }
-
             bool useVirtualViewport=UsesVirtualViewport(sceneView);
             Vector3 physicalCameraOffset=GetPhysicalCameraOffset(sceneView);
 
@@ -3108,6 +3387,7 @@ namespace Omni.Editor.SceneViewLogical
                 {
                     state.LogicalPivot = LogicalPosition3.Zero;
                 }
+                state.LogicalFocusPivot = state.LogicalPivot;
 
 
                 RecordViewBasis(
@@ -3350,6 +3630,7 @@ namespace Omni.Editor.SceneViewLogical
                         state.LogicalPivot, observerDelta, out LogicalPosition3 observerMoved))
                 {
                     state.LogicalPivot = observerMoved;
+                    TryTranslateLogicalFocus(state, observerDelta);
                     state.LastObserverWarpedDeltaRejection =
                         ObserverWarpedDeltaRejectionReason.None;
                 }
@@ -3409,9 +3690,17 @@ namespace Omni.Editor.SceneViewLogical
             bool deltaRejected = !isNativeFlying && !absorbedAsObserverWarped &&
                 hasMoveBound && hasDeltaLength && deltaLength > moveBoundMetres;
 
-            bool logViewportJump = deltaRejected ||
+            bool viewportDiagnosticCandidate = deltaRejected ||
                 (OmniEditorSettings.instance.LogViewportReconstruction &&
                  delta.magnitude >= ViewportReconstructionLogThreshold);
+            double diagnosticTime = EditorApplication.timeSinceStartup;
+            bool logViewportJump = viewportDiagnosticCandidate &&
+                diagnosticTime >= s_NextViewportReconstructionDiagnosticTime;
+            if (logViewportJump)
+            {
+                s_NextViewportReconstructionDiagnosticTime =
+                    diagnosticTime + ViewportReconstructionDiagnosticIntervalSeconds;
+            }
             string beforeDistance = logViewportJump
                 ? DescribeDistanceFromLogicalZero(state.LogicalPivot)
                 : string.Empty;
@@ -3423,6 +3712,7 @@ namespace Omni.Editor.SceneViewLogical
                 TryAddUnityDelta(state.LogicalPivot, delta, out LogicalPosition3 moved))
             {
                 state.LogicalPivot = moved;
+                TryTranslateLogicalFocus(state, delta);
             }
 
             if (logViewportJump)
@@ -3557,13 +3847,98 @@ namespace Omni.Editor.SceneViewLogical
 
         private const float FarFrameMargin = 1.2f;
         private const float NearFrameMargin = 0.3f;
+        private const float NearFrameMinimumCentreDistanceRatio = 1.1f;
+        private const float NearFrameMinimumNearClipClearanceRatio = 4.0f;
+
+        /// <summary>
+        /// Scene Viewへ届いた実F入力をOmniが処理してよいかを判定します。
+        /// Navigator Overlayの表示状態は入力所有権ではないため参照しません。
+        /// </summary>
+        internal static bool ShouldHandleFocusKeyForTesting(
+            Event current, bool editingTextField, int hotControl)
+        {
+            return current != null && ShouldHandleFocusKeyForTesting(
+                current.type, current.rawType, current.keyCode, current.modifiers,
+                editingTextField, hotControl);
+        }
+
+        internal static bool ShouldHandleFocusKeyForTesting(
+            EventType type,
+            EventType rawType,
+            KeyCode keyCode,
+            EventModifiers modifiers,
+            bool editingTextField,
+            int hotControl)
+        {
+            // Scene Viewの3Dビューポート自身もKeyDown時には非0のkeyboardControlを持ちます。
+            // その値を「別GUIが所有」とみなすと正規のFまで拒否するため、実入口では
+            // focusedWindowでScene View所有権を確認し、ここでは文字入力とhotControlだけを除外します。
+            EventModifiers forbidden =
+                EventModifiers.Alt | EventModifiers.Control | EventModifiers.Command;
+            return (type == EventType.KeyDown || rawType == EventType.KeyDown) &&
+                keyCode == KeyCode.F &&
+                (modifiers & forbidden) == 0 &&
+                !editingTextField && hotControl == 0;
+        }
+
+        /// <summary>
+        /// 同じOS KeyDownがbeforeSceneGui・Shortcut・duringSceneGuiへ重複配送されても、
+        /// 1回のF操作を1回だけ距離状態へ適用します。delayCallはポーリングではなく、
+        /// 現在のEditorイベントが終わった時点でこの単発所有権を解放するためだけに使います。
+        /// </summary>
+        internal static bool TryBeginFocusKeyInvocationForTesting()
+        {
+            if (s_FocusKeyInvocationActive)
+            {
+                return false;
+            }
+
+            s_FocusKeyInvocationActive = true;
+            if (!s_FocusKeyInvocationResetScheduled)
+            {
+                s_FocusKeyInvocationResetScheduled = true;
+                EditorApplication.delayCall += ResetFocusKeyInvocation;
+            }
+
+            return true;
+        }
+
+        private static void ResetFocusKeyInvocation()
+        {
+            EditorApplication.delayCall -= ResetFocusKeyInvocation;
+            s_FocusKeyInvocationResetScheduled = false;
+            s_FocusKeyInvocationActive = false;
+        }
+
+        internal static void ResetFocusKeyInvocationForTesting()
+        {
+            ResetFocusKeyInvocation();
+        }
+
+        private static void RecordFocusKeyDiagnostic(
+            string stage, SceneView sceneView, Event current)
+        {
+            if (current == null ||
+                current.keyCode != KeyCode.F ||
+                (current.type != EventType.KeyDown &&
+                 current.rawType != EventType.KeyDown))
+            {
+                return;
+            }
+
+            s_LastFocusKeyDiagnostic =
+                $"stage={stage}, type={current.type}, raw={current.rawType}, key={current.keyCode}, " +
+                $"focused={ReferenceEquals(EditorWindow.focusedWindow, sceneView)}, " +
+                $"virtual={UsesVirtualViewport(sceneView)}, keyboard={GUIUtility.keyboardControl}, " +
+                $"hot={GUIUtility.hotControl}, editing={EditorGUIUtility.editingTextField}";
+        }
 
         /// <summary>
         /// LogicalTransformの直径だけから遠距離/近距離フレームを自前で計算し、
         /// <see cref="SceneView.LookAt(Vector3, Quaternion, float, bool, bool)"/>へ直接渡します。
         /// float Renderer.boundsを前提とする<see cref="FrameBounds"/>/<see cref="SceneView.FrameSelected"/>
         /// には依存しないため、巨大な論理スケールでも精度が崩れません。
-        /// 同一対象へのFキー連打だけ遠距離・近距離を交互に切り替えます。
+        /// 同一対象へのFキー連打でも同じ余白のフレーミングへ収束します。
         /// </summary>
         /// <remarks>
         /// <para>
@@ -3585,19 +3960,25 @@ namespace Omni.Editor.SceneViewLogical
         /// ホイール接近が既に確立している手法をそのまま流用しています。
         /// </para>
         /// </remarks>
-        private static bool FrameLogicalTransform(
-            SceneView sceneView, ViewportState state, GameObject selected, in LogicalScalar diameter)
+        private static bool FrameLogicalSelection(
+            SceneView sceneView, ViewportState state, GameObject focusIdentity,
+            in LogicalScalar radius)
         {
-            if (sceneView == null || diameter.IsNegative || diameter.IsZero)
+            if (sceneView == null || radius.IsNegative || radius.IsZero)
             {
                 return false;
             }
 
-            bool sameTarget = state.LastFramedTarget == selected;
+            // 1回目は対象全体を収め、同じ選択への2回目はUnity標準と同様に近距離へ寄せます。
+            // 3回目以降は遠/近を決定的に交互切替します。短辺補正は両状態へ同じ比率で適用します。
+            bool sameTarget = ReferenceEquals(state.LastFramedTarget, focusIdentity);
             bool useNear = sameTarget && !state.NearFrameApplied;
-            float margin = useNear ? NearFrameMargin : FarFrameMargin;
-            if (!LogicalScalar.TryScaleByPowerOfTwo(diameter, -1, out LogicalScalar radius) ||
-                !LogicalScalar.TryFromFloat(margin, out LogicalScalar logicalMargin) ||
+            float aspect = sceneView.camera != null ? sceneView.camera.aspect : 1.0f;
+            float shortAxisScale = float.IsFinite(aspect) && aspect > 0.0f
+                ? Mathf.Min(1.0f, aspect)
+                : 1.0f;
+            float margin = (useNear ? NearFrameMargin : FarFrameMargin) / shortAxisScale;
+            if (!LogicalScalar.TryFromFloat(margin, out LogicalScalar logicalMargin) ||
                 !LogicalScalar.TryMultiply(radius, logicalMargin, out LogicalScalar desiredSize))
             {
                 return false;
@@ -3607,8 +3988,7 @@ namespace Omni.Editor.SceneViewLogical
             bool resolvedFrameSize = false;
             float oldCameraDistance = sceneView.cameraDistance;
             float oldSize = sceneView.size;
-            float safeCeilingFloat =
-                ResolveCameraPivotFloatLimit(sceneView) * CameraDistanceLimitRatio;
+            float safeCeilingFloat = ResolveCameraDistanceSafeCeiling(sceneView);
             if (float.IsFinite(oldCameraDistance) && oldCameraDistance > 0f &&
                 float.IsFinite(oldSize) && oldSize > 0f &&
                 float.IsFinite(safeCeilingFloat) && safeCeilingFloat > 0f &&
@@ -3620,6 +4000,13 @@ namespace Omni.Editor.SceneViewLogical
                     desiredSize, unitsPerSize, out LogicalScalar desiredTotalDistance) &&
                 LogicalScalar.TryFromFloat(safeCeilingFloat, out LogicalScalar safeCeiling))
             {
+                if (useNear &&
+                    !TryKeepNearFrameOutsideSurface(
+                        radius, desiredTotalDistance, out desiredTotalDistance))
+                {
+                    return false;
+                }
+
                 LogicalScalar cappedTotalDistance = desiredTotalDistance;
                 LogicalScalar pivotExcess = LogicalScalar.Zero;
                 if (desiredTotalDistance > safeCeiling)
@@ -3664,9 +4051,44 @@ namespace Omni.Editor.SceneViewLogical
 
             sceneView.LookAt(Vector3.zero, sceneView.rotation, newSize, sceneView.orthographic, false);
 
-            state.LastFramedTarget = selected;
+            state.LastFramedTarget = focusIdentity;
             state.NearFrameApplied = useNear;
             return true;
+        }
+
+        /// <summary>
+        /// Unity標準相当の2回目Fを近距離へ寄せつつ、カメラ中心を対象内部へ入れません。
+        /// 旧来の固定<c>0.3×radius</c>は画角によって中心距離が半径未満になり、巨大球の
+        /// 内側へ入るため、半径比とNear Clip由来の両方で最低表面余白を保証します。
+        /// </summary>
+        internal static bool TryKeepNearFrameOutsideSurface(
+            in LogicalScalar radius, in LogicalScalar proposedCentreDistance,
+            out LogicalScalar centreDistance)
+        {
+            centreDistance = proposedCentreDistance;
+            if (radius.IsNegative || radius.IsZero || proposedCentreDistance.IsNegative ||
+                !LogicalScalar.TryFromFloat(
+                    NearFrameMinimumCentreDistanceRatio, out LogicalScalar centreRatio) ||
+                !LogicalScalar.TryMultiply(
+                    radius, centreRatio, out LogicalScalar radiusMinimum) ||
+                !LogicalScalar.TryFromFloat(
+                    RadialFixedCameraNearClip * NearFrameMinimumNearClipClearanceRatio,
+                    out LogicalScalar nearClearance) ||
+                !LogicalScalar.TryAdd(
+                    radius, nearClearance, out LogicalScalar clipMinimum))
+            {
+                return false;
+            }
+
+            if (centreDistance < radiusMinimum)
+            {
+                centreDistance = radiusMinimum;
+            }
+            if (centreDistance < clipMinimum)
+            {
+                centreDistance = clipMinimum;
+            }
+            return centreDistance > radius;
         }
 
         /// <summary>BoundsをUnityのScene Viewへ渡してカメラ距離を更新します。</summary>
@@ -3699,6 +4121,28 @@ namespace Omni.Editor.SceneViewLogical
             return LogicalVector3.TryFromFloat3(
                     new float3(delta.x, delta.y, delta.z), out LogicalVector3 logicalDelta) &&
                 LogicalPosition3.TryAdd(position, logicalDelta, out result);
+        }
+
+        private static void TryTranslateLogicalFocus(
+            ViewportState state, in LogicalVector3 logicalDelta)
+        {
+            if (state != null &&
+                LogicalPosition3.TryAdd(
+                    state.LogicalFocusPivot, logicalDelta,
+                    out LogicalPosition3 movedFocus))
+            {
+                state.LogicalFocusPivot = movedFocus;
+            }
+        }
+
+        private static void TryTranslateLogicalFocus(ViewportState state, Vector3 delta)
+        {
+            if (LogicalVector3.TryFromFloat3(
+                    new float3(delta.x, delta.y, delta.z),
+                    out LogicalVector3 logicalDelta))
+            {
+                TryTranslateLogicalFocus(state, logicalDelta);
+            }
         }
 
         /// <summary>非Logical対象をfloatフォールバックで表示していることをScene Viewへ通知します。</summary>
@@ -3745,6 +4189,8 @@ namespace Omni.Editor.SceneViewLogical
 
         private static void Dispose()
         {
+            ResetFocusKeyInvocation();
+            CameraDistanceSafeCeilingOverrideForTesting = float.NaN;
             RestoreRadialSelectionGuards();
             RestoreAllNativeGizmos();
             States.Clear();

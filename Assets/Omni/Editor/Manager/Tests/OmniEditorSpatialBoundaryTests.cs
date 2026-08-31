@@ -89,6 +89,27 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(OmniEditorSpatialBoundary.BoundaryEdgeCount, Is.EqualTo(12));
         }
 
+        [Test]
+        public void BoundaryFaceVertices_AreExactlyTheSameEightCornersAsBoundaryEdges()
+        {
+            Vector3[] faceVertices =
+                OmniEditorSpatialBoundary.GetBoundaryFaceVerticesForTesting();
+
+            Assert.That(faceVertices, Has.Length.EqualTo(24));
+            var unique = new HashSet<Vector3>();
+            for (int i = 0; i < faceVertices.Length; i++)
+            {
+                Vector3 vertex = faceVertices[i];
+                Assert.That(Mathf.Abs(vertex.x), Is.EqualTo(10000.0f));
+                Assert.That(Mathf.Abs(vertex.y), Is.EqualTo(10000.0f));
+                Assert.That(Mathf.Abs(vertex.z), Is.EqualTo(10000.0f));
+                unique.Add(vertex);
+            }
+
+            Assert.That(unique.Count, Is.EqualTo(8),
+                "面は辺と同じ8隅だけを共有し、継ぎ目用の別頂点へ膨張してはいけません。");
+        }
+
         /// <summary>
         /// 境界面は廃止済みの絶対world RadialWarpではなく、仮数/指数の相対写像だけを使う。
         /// </summary>
@@ -103,6 +124,32 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("ProjectBoundaryCameraRelative(", source);
             StringAssert.DoesNotContain("RadialWarp(", source);
             StringAssert.DoesNotContain("float3 warpedWS", source);
+        }
+
+        [Test]
+        public void BoundaryFaceShader_UsesDepthTestedNonOccludingAlphaBlend()
+        {
+            const string path = "Assets/Omni/Editor/Sharders/RadialBoundaryFace.shader";
+            string source = File.ReadAllText(Path.GetFullPath(path));
+
+            StringAssert.Contains("ZWrite Off", source);
+            StringAssert.Contains("ZTest LEqual", source);
+            StringAssert.Contains("Blend SrcAlpha OneMinusSrcAlpha", source);
+            StringAssert.Contains("SV_Depth", source);
+        }
+
+        [Test]
+        public void BlendBoundaryFace_MatchesStraightAlphaContract()
+        {
+            var scene = new Color(0.2f, 0.4f, 0.8f, 1.0f);
+            var face = new Color(1.0f, 0.0f, 0.5f, 0.25f);
+
+            Color actual = OmniEditorSpatialBoundary.BlendBoundaryFaceForTesting(scene, face);
+
+            Assert.That(actual.r, Is.EqualTo(0.4f).Within(0.0001f));
+            Assert.That(actual.g, Is.EqualTo(0.3f).Within(0.0001f));
+            Assert.That(actual.b, Is.EqualTo(0.725f).Within(0.0001f));
+            Assert.That(actual.a, Is.EqualTo(1.0f).Within(0.0001f));
         }
 
         [Test]

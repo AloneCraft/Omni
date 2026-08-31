@@ -2326,6 +2326,13 @@
             "sourceName": "Optimized Bark Material"
         },
         {
+            "path": "Assets/Omni/Generated/Project/_Project/Materials/OmniInteractionStages/StageColor_00.mat",
+            "guid": "a48e1e4ddb8309e4f9c5219f2669b9d9",
+            "sourceGuid": "3c363f10f61a97c4289244543822e98a",
+            "sourceLocalId": 2100000,
+            "sourceName": "StageColor_00"
+        },
+        {
             "path": "Assets/Omni/Generated/User/Scenes/Cockpit/Shaders/Cockpit/CockpitGlass_Materials/CockpitGlass.mat",
             "guid": "e5571680a46eade42b443e9baab42d44",
             "sourceGuid": "e47a03b2d4acf4cd2b2b794b86e740d4",

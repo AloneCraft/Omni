@@ -4,6 +4,7 @@
     "references": [
         "Radial.Runtime",
         "Unity.Collections",
+        "Unity.Burst",
         "Unity.Jobs",
         "Unity.Mathematics",
         "Unity.RenderPipelines.Core.Runtime"

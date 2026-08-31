@@ -207,6 +207,7 @@ namespace Omni.Editor.Manager.Tests
                 "saturn-editmode",
                 new[] { "Omni.Saturn.Tests" },
                 TestMode.EditMode,
+                null,
             }));
 
             Assert.That(ReadActiveTestRequestId(), Is.EqualTo(activeRequestId));
@@ -498,6 +499,7 @@ namespace Omni.Editor.Manager.Tests
         [TestCase("build-performance:Galaxy", "Galaxy")]
         [TestCase("build-performance:Scale", "Scale")]
         [TestCase("build-performance:Saturn", "Saturn")]
+        [TestCase("build-performance:Garden", "Garden")]
         public void PerformanceBenchmarkCommand_AllowedScene_ReturnsCanonicalSceneName(
             string command,
             string expectedSceneName)
@@ -523,7 +525,9 @@ namespace Omni.Editor.Manager.Tests
                 () => m_GetPerformanceBenchmarkSceneName.Invoke(null, new object[] { command }));
 
             Assert.That(exception.InnerException, Is.TypeOf<ArgumentException>());
-            Assert.That(exception.InnerException.Message, Does.Contain("Galaxy、ScaleまたはSaturn"));
+            Assert.That(
+                exception.InnerException.Message,
+                Does.Contain("Galaxy、Scale、SaturnまたはGarden"));
         }
 
         [TestCase("manager-editmode", "TestResults.Manager.EditMode.xml")]

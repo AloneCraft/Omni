@@ -292,8 +292,10 @@ namespace Omni.Editor.Manager.Tests
                 "TMPラベルの表示フラグがForwardパスで参照されていません。");
 
             string picking = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl");
-            StringAssert.Contains("clip(_RadialGlobal_LabelVisible - 0.5)", picking,
-                "非表示ラベルがScene ViewのPickingへ残らないようPickingパスも同じ判定を使う必要があります。");
+            StringAssert.Contains(
+                "clip(ScaleSpaceRadialLabelVisibleValue() - 0.5)",
+                picking,
+                "非表示ラベルがScene ViewのPickingへ残らないようDOTS対応アクセサで同じ判定を使う必要があります。");
         }
 
         [Test]

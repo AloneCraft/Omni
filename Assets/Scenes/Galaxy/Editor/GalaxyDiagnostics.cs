@@ -74,6 +74,8 @@ namespace Omni.Galaxy.Editor{
             }
 
             var director=UnityEngine.Object.FindAnyObjectByType<GalaxyDirector>();
+            builder.AppendLine("--- radial camera targets ---");
+            DescribeRadialTargets(builder);
             if(director==null){
                 builder.AppendLine("GalaxyDirector=NULL");
             }else{
@@ -86,6 +88,34 @@ namespace Omni.Galaxy.Editor{
             }
 
             return builder.ToString().TrimEnd();
+        }
+
+        /// <summary>CameraごとのMPB対象を列挙し、BRG所有Meshの混入を診断します。</summary>
+        private static void DescribeRadialTargets(StringBuilder builder){
+            var targets=RadialGlobalRenderSystem.Targets;
+            builder.AppendLine($"radialTargetCount={targets.Count}");
+            for(int i=0;i<targets.Count;i++){
+                Renderer renderer=targets[i];
+                if(renderer==null){
+                    builder.AppendLine($"[{i}] NULL");
+                    continue;
+                }
+
+                builder.AppendLine(
+                    $"[{i}] type={renderer.GetType().Name} path={GetPath(renderer.transform)} " +
+                    $"forceOff={renderer.forceRenderingOff} " +
+                    $"warpExcluded={RadialGlobalRenderSystem.IsWarpExcluded(renderer)}");
+            }
+        }
+
+        private static string GetPath(Transform transform){
+            string path=transform!=null?transform.name:"NULL";
+            while(transform!=null&&transform.parent!=null){
+                transform=transform.parent;
+                path=transform.name+"/"+path;
+            }
+
+            return path;
         }
 
         /// <summary>
@@ -140,7 +170,7 @@ namespace Omni.Galaxy.Editor{
                     logicalText=$"pos={position} scale={scale}";
                 }
 
-                builder.AppendLine($"[{island}/{renderer.name}] enabled={renderer.enabled} forceOff={renderer.forceRenderingOff} shader={shaderName} radialProp={hasRadialFlag}");
+                builder.AppendLine($"[{island}/{renderer.name}] enabled={renderer.enabled} forceOff={renderer.forceRenderingOff} warpExcluded={RadialGlobalRenderSystem.IsWarpExcluded(renderer)} shader={shaderName} radialProp={hasRadialFlag}");
                 builder.AppendLine($"    {logicalText}（Unity Transformの有限proxy座標は診断値に使わない）");
                 described++;
             }

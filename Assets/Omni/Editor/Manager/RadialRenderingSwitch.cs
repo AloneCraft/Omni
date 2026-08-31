@@ -27,6 +27,44 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class RadialRenderingSwitch
     {
+        public enum RenderingMode
+        {
+            Standard,
+            Logarithmic,
+        }
+
+        public enum FailureStage
+        {
+            None,
+            PreValidation,
+            Generation,
+            SceneMutation,
+            PostValidation,
+        }
+
+        public readonly struct RadialRenderingSwitchResult
+        {
+            public RadialRenderingSwitchResult(
+                bool succeeded,
+                State finalState,
+                FailureStage failureStage,
+                string targetAsset,
+                bool rollbackSucceeded)
+            {
+                Succeeded = succeeded;
+                FinalState = finalState;
+                FailedAt = failureStage;
+                TargetAsset = targetAsset ?? string.Empty;
+                RollbackSucceeded = rollbackSucceeded;
+            }
+
+            public bool Succeeded { get; }
+            public State FinalState { get; }
+            public FailureStage FailedAt { get; }
+            public string TargetAsset { get; }
+            public bool RollbackSucceeded { get; }
+        }
+
         /// <summary>ラジオボタンの表示状態です。</summary>
         public struct State
         {
@@ -45,7 +83,9 @@ namespace Omni.Editor.Manager
             public bool IsFullyRadial =>
                 !Materials.Unreliable &&
                 CamerasTotal > 0 && CamerasWithoutRadial == 0 && CamerasWithRadialDisabled == 0 &&
-                Materials.ApplicableSlots == 0 && Materials.AppliedSlots > 0;
+                Materials.ApplicableSlots == 0 &&
+                (Materials.AppliedSlots > 0 || Materials.Vfx.RequiredAssets > 0) &&
+                Materials.Vfx.IsReady;
 
             /// <summary>
             /// マテリアルが1枚もRadial版を参照していない。カメラへの RadialCamera 付与・有効化の
@@ -64,13 +104,26 @@ namespace Omni.Editor.Manager
             /// 選択状態になります（実際に発生した回帰）。
             /// </para>
             /// </summary>
-            public bool IsFullyUnity => !Materials.Unreliable && Materials.AppliedSlots == 0;
+            public bool IsFullyUnity =>
+                !Materials.Unreliable && CamerasTotal > 0 &&
+                CamerasWithRadialEnabled == 0 && Materials.AppliedSlots == 0;
         }
 
         /// <summary>現在の状態をシーンの実データから数えます（キャッシュしません）。</summary>
         public static State Scan()
         {
-            var state = new State { Materials = RadialSceneMaterialState.Scan() };
+            RadialSceneState materials = RadialSceneMaterialState.Scan();
+            return ScanCameras(in materials);
+        }
+
+        /// <summary>
+        /// 既に取得済みのマテリアル状態を再利用し、カメラ状態だけを数えます。
+        /// Managerの明示再スキャンではMaterialタブと統合スイッチが同じSceneを二重走査しないために
+        /// 使用します。
+        /// </summary>
+        internal static State ScanCameras(in RadialSceneState materials)
+        {
+            var state = new State { Materials = materials };
 
             foreach (Camera cam in OmniCameraScanner.EnumerateCameras())
             {
@@ -92,6 +145,23 @@ namespace Omni.Editor.Manager
         /// </summary>
         public static void SwitchToRadial()
         {
+            _ = TrySwitch(RenderingMode.Logarithmic);
+        }
+
+        public static void SwitchToUnity()
+        {
+            _ = TrySwitch(RenderingMode.Standard);
+        }
+
+        public static RadialRenderingSwitchResult TrySwitch(RenderingMode mode)
+        {
+            return mode == RenderingMode.Logarithmic
+                ? TrySwitchToRadial()
+                : TrySwitchToUnity();
+        }
+
+        private static RadialRenderingSwitchResult TrySwitchToRadial()
+        {
             // 過去に（sourceGuid 追跡が無かった頃に）生成された古いマテリアルの逆引きを
             // 先回りで埋めます。安価な操作（manifest 規模のパス照合のみ）なので毎回無条件に呼びます。
             // これが無いと、シーンに既に適用されている・または生成済みだが manifest が古い
@@ -112,43 +182,56 @@ namespace Omni.Editor.Manager
             if (missing.Count > 0)
             {
                 string list = DescribeCameras(missing);
-                int choice = EditorUtility.DisplayDialogComplex(
-                    OmniL10n.Tr("Add RadialCamera"),
-                    OmniL10n.Tr(
-                        "{0} camera(s) have no RadialCamera. Add it?\n\n{1}\n\n" +
-                        "Choosing \"No\" leaves these cameras without adding one, keeping them in Unity " +
-                        "rendering, and proceeds only with the remaining steps (material conversion/" +
-                        "application, etc.) (useful for comparison).",
-                        missing.Count, list),
-                    OmniL10n.Tr("Yes"), OmniL10n.Tr("Cancel"), OmniL10n.Tr("No"));
-
-                switch (choice)
+                bool approved = ConfirmAddRadialCameraToAll(missing.Count, list);
+                if (!approved)
                 {
-                    case 1: // キャンセル
-                        Debug.Log(OmniL10n.Tr(
-                            "[RadialSwitch] Switch aborted because adding cameras was canceled."));
-                        return;
-                    case 2: // いいえ：追加せず、比較用にRadialCameraなしのまま残す
-                        missing.Clear();
-                        break;
-                    // case 0 (はい): 何もしない。missing への追加をそのまま続行する。
+                    return Failed(FailureStage.PreValidation, string.Empty, rollbackSucceeded: true);
                 }
+
             }
 
-            int undoGroup = Undo.GetCurrentGroup();
-            Undo.SetCurrentGroupName(OmniL10n.Tr("Omni: Switch to Radial Rendering"));
+            RadialVfxSceneState vfxState = RadialVfxBackend.ScanLoadedScenes();
+            if (!vfxState.IsReady &&
+                !RadialVfxBackend.GenerateForLoadedScenes(out string vfxError))
+            {
+                Debug.LogError(OmniL10n.Tr(
+                    "[RadialSwitch] VFX preparation failed. Scene state was not changed: {0}",
+                    vfxError));
+                return Failed(FailureStage.Generation, vfxError, rollbackSucceeded: true);
+            }
 
-            OmniCameraScanner.AddRadialCameraComponents(missing);
-            OmniCameraScanner.EnableRadialCameraComponents(disabled);
-
+            // Sceneを書き換える前に通常Materialも全て生成し、失敗時はCameraを触らない。
             (int generated, int failed) = GenerateMissingRadialMaterials();
             if (generated > 0)
             {
                 RadialMaterialConverter.SaveGuidManifest();
                 AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
             }
+            if (failed > 0)
+            {
+                Debug.LogError(OmniL10n.Tr(
+                    "[RadialSwitch] Material generation failed ({0}). Scene state was not changed.",
+                    failed));
+                return Failed(FailureStage.Generation, string.Empty, rollbackSucceeded: true);
+            }
+
+            Undo.IncrementCurrentGroup();
+            int undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName(OmniL10n.Tr("Omni: Switch to Radial Rendering"));
+
+            OmniCameraScanner.AddRadialCameraComponents(missing);
+            OmniCameraScanner.EnableRadialCameraComponents(disabled);
 
             (int appliedRenderers, int appliedTerrains) = RadialMaterialApplier.ApplyToScene();
+
+            State completedState = Scan();
+            if (!completedState.IsFullyRadial)
+            {
+                Undo.RevertAllDownToGroup(undoGroup);
+                Debug.LogError(OmniL10n.Tr(
+                    "[RadialSwitch] Post-validation failed. Camera, Material, and Terrain changes were rolled back."));
+                return Failed(FailureStage.PostValidation, string.Empty, rollbackSucceeded: true);
+            }
 
             Undo.CollapseUndoOperations(undoGroup);
 
@@ -169,6 +252,7 @@ namespace Omni.Editor.Manager
                 "cameras added {0}, enabled {1}, materials generated {2} (failed {3}), " +
                 "applied Renderer {4} / Terrain {5}",
                 missing.Count, disabled.Count, generated, failed, appliedRenderers, appliedTerrains));
+            return Succeeded(completedState);
         }
 
         /// <summary>
@@ -385,7 +469,7 @@ namespace Omni.Editor.Manager
         /// 確認を挟まなくても安全に元へ戻せます。
         /// </para>
         /// </summary>
-        public static void SwitchToUnity()
+        private static RadialRenderingSwitchResult TrySwitchToUnity()
         {
             // SwitchToRadial と同じ理由。ここでも呼んでおくと、Radial 側を経由せずに
             // （例えば MaterialsTab から直接）適用されたシーンでも復元できます。
@@ -398,10 +482,19 @@ namespace Omni.Editor.Manager
                 if (rc != null) present.Add(rc);
             }
 
+            RadialSceneMaterialState.RevertResult preflight =
+                RadialSceneMaterialState.Revert(dryRun: true);
+            if (preflight.Aborted || (preflight.Unresolved != null && preflight.Unresolved.Count > 0))
+            {
+                Debug.LogWarning(OmniL10n.Tr(
+                    "[RadialSwitch] Unity switch pre-validation failed. Nothing was changed: {0}",
+                    RadialSceneMaterialState.Describe(in preflight)));
+                return Failed(FailureStage.PreValidation, preflight.AbortReason, rollbackSucceeded: true);
+            }
+
+            Undo.IncrementCurrentGroup();
             int undoGroup = Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName(OmniL10n.Tr("Omni: Switch to Unity Rendering"));
-
-            OmniCameraScanner.DisableRadialCameraComponents(present);
 
             // Revert() は毎回シーン実データを数え直す設計で繰り返し呼んでも副作用が無いため、
             // 何も戻せなくなるまで（＝収束するまで）繰り返します。ラジオボタンの選択状態も
@@ -429,7 +522,18 @@ namespace Omni.Editor.Manager
                 if (result.Renderers == 0 && result.Terrains == 0) { passes++; break; }
             }
 
-            Undo.CollapseUndoOperations(undoGroup);
+            bool revertFailed = result.Aborted || unresolved.Count > 0 ||
+                (passes >= MaxPasses && (result.Renderers > 0 || result.Terrains > 0));
+            if (revertFailed)
+            {
+                Undo.RevertAllDownToGroup(undoGroup);
+                Debug.LogError(OmniL10n.Tr(
+                    "[RadialSwitch] Unity switch failed. Camera, Material, and Terrain changes were rolled back."));
+                return Failed(FailureStage.SceneMutation, result.AbortReason, rollbackSucceeded: true);
+            }
+
+            // Material復元の成功を確認した後にだけCameraを無効化します。
+            OmniCameraScanner.DisableRadialCameraComponents(present);
 
             // ベイクデータには触れません。ワープの有効/無効とは独立した事前計算なので、
             // 古いまま残しても実害は無く、次に Radial へ戻したときの陳腐化判定で
@@ -468,6 +572,16 @@ namespace Omni.Editor.Manager
                 Debug.LogWarning(message);
             else
                 Debug.Log(message);
+
+            State completedState = Scan();
+            if (!completedState.IsFullyUnity)
+            {
+                Undo.RevertAllDownToGroup(undoGroup);
+                return Failed(FailureStage.PostValidation, string.Empty, rollbackSucceeded: true);
+            }
+
+            Undo.CollapseUndoOperations(undoGroup);
+            return Succeeded(completedState);
         }
 
         // ── 小物 ────────────────────────────────────────────────────
@@ -506,6 +620,41 @@ namespace Omni.Editor.Manager
                 shown++;
             }
             return sb.ToString();
+        }
+
+        private static bool ConfirmAddRadialCameraToAll(int cameraCount, string cameraList)
+        {
+            return EditorUtility.DisplayDialog(
+                OmniL10n.Tr("Add RadialCamera"),
+                OmniL10n.Tr(
+                    "{0} camera(s) have no RadialCamera. Add it to every camera and continue?\n\n{1}",
+                    cameraCount,
+                    cameraList),
+                OmniL10n.Tr("Add to all and continue"),
+                OmniL10n.Tr("Cancel"));
+        }
+
+        private static RadialRenderingSwitchResult Succeeded(State state)
+        {
+            return new RadialRenderingSwitchResult(
+                succeeded: true,
+                finalState: state,
+                failureStage: FailureStage.None,
+                targetAsset: string.Empty,
+                rollbackSucceeded: true);
+        }
+
+        private static RadialRenderingSwitchResult Failed(
+            FailureStage stage,
+            string targetAsset,
+            bool rollbackSucceeded)
+        {
+            return new RadialRenderingSwitchResult(
+                succeeded: false,
+                finalState: Scan(),
+                failureStage: stage,
+                targetAsset: targetAsset,
+                rollbackSucceeded: rollbackSucceeded);
         }
     }
 }

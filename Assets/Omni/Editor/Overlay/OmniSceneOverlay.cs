@@ -38,11 +38,12 @@ namespace Omni.Editor.Overlay
     /// </summary>
     [UnityEditor.Overlays.OverlayAttribute(
         typeof(SceneView),
-        "Omni.SceneOverlay",
+        OmniSceneOverlay.OverlayId,
         "Omni",
         true)]
     public sealed class OmniSceneOverlay : UnityEditor.Overlays.Overlay
     {
+        internal const string OverlayId = "Omni.SceneOverlay";
         internal const string WarpCameraFieldName = "omni-warp-camera";
         internal const string RadialStatusLabelName = "omni-radial-status";
         internal const string ShowRadialDriverToggleName = "omni-show-radial-driver";

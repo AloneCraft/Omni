@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Omni.Core;
 using Omni.Editor.Overlay;
@@ -42,10 +41,8 @@ namespace Omni.Editor.SceneViewLogical
 
         static HighDensitySelectionOutline()
         {
-            // 高密度輪郭は、実際の簡略メッシュ生成・投影が完了した後に描く必要があります。
-            // SceneViewイベントの初期購読順は保証されないため、delayCallで一度末尾へ登録します。
-            EditorApplication.delayCall += RegisterSceneGui;
-            Selection.selectionChanged += SceneView.RepaintAll;
+            // 描画入口はOmniSelectionOutlineへ一本化し、境界面・グリッドより後に確定します。
+            // 自前のduringSceneGui購読は順序が不定になり、選択直後の輪郭欠落を生むため持ちません。
             AssemblyReloadEvents.beforeAssemblyReload += Dispose;
             EditorApplication.playModeStateChanged += _ => ClearCaches();
             UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += (_, _) => ClearCaches();
@@ -53,52 +50,27 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// 高密度輪郭を通常のScene View描画より後段へ登録します。
-        /// </summary>
-        private static void RegisterSceneGui()
-        {
-            EditorApplication.delayCall -= RegisterSceneGui;
-            SceneView.duringSceneGui -= OnSceneGui;
-            SceneView.duringSceneGui += OnSceneGui;
-        }
-
-        /// <summary>
-        /// 選択輪郭専用のScene Viewイベント入口です。
-        /// </summary>
-        private static void OnSceneGui(SceneView sceneView)
-        {
-            try
-            {
-                Draw(sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
-            }
-            catch (Exception exception)
-            {
-                // 壊れたMeshが1件あっても、以後のScene View入力と選択を止めません。
-                Debug.LogException(exception);
-            }
-        }
-
-        /// <summary>
         /// SceneViewイベントから呼ばれる高密度選択輪郭を描きます。
         /// </summary>
-        internal static void Draw(SceneView sceneView, OmniViewState state)
+        internal static int Draw(SceneView sceneView, OmniViewState state)
         {
             if (Event.current == null || Event.current.type != EventType.Repaint ||
                 sceneView == null || sceneView.camera == null)
             {
-                return;
+                return 0;
             }
 
-            GameObject[] selected = Selection.gameObjects;
-            if (selected == null || selected.Length == 0)
+            IReadOnlyList<MeshFilter> filters =
+                OmniSelectionOutline.SelectedMeshFiltersForDrawing;
+            if (filters.Count == 0)
             {
-                return;
+                return 0;
             }
 
             state ??= OmniViewStateRegistry.GetOrCreate(sceneView);
             if (state == null)
             {
-                return;
+                return 0;
             }
             bool radial = state.UseGameCameraAsWarpCenter ||
                 state.SceneViewMode == SceneViewWarpMode.Radial;
@@ -108,13 +80,13 @@ namespace Omni.Editor.SceneViewLogical
                 // そのCPU頂点予算から除外されるため、Radial Shading側だけここで簡略化して補います。
                 if (!radial || state.RadialDisplayMode != OmniMeshDisplayMode.Shading)
                 {
-                    return;
+                    return 0;
                 }
             }
 
             if (!TryResolveCameraPosition(sceneView, state, radial, out LogicalPosition3 cameraPosition))
             {
-                return;
+                return 0;
             }
 
             SceneViewLogicalRenderContext context =
@@ -127,34 +99,28 @@ namespace Omni.Editor.SceneViewLogical
                 0.0f, 0.0f, sceneView.camera.pixelWidth, sceneView.camera.pixelHeight);
             Color color = OmniSelectionOutline.ResolveOutlineColor(SceneView.selectedOutlineColor);
             int budget = MaxVerticesPerFrame;
+            int segmentCount = 0;
 
             Handles.BeginGUI();
             try
             {
-                for (int i = 0; i < selected.Length && budget > 0; i++)
+                for (int i = 0; i < filters.Count && budget > 0; i++)
                 {
-                    if (selected[i] == null)
-                    {
-                        continue;
-                    }
-
-                    MeshFilter[] filters = OmniSelectionOutline.GetSelectionMeshFilters(selected[i]);
-                    for (int f = 0; f < filters.Length && budget > 0; f++)
-                    {
-                        DrawTarget(
-                            sceneView, guiRect, filters[f], cameraPosition, curve, radial,
-                            in context,
-                            color, ref budget);
-                    }
+                    segmentCount += DrawTarget(
+                        sceneView, guiRect, filters[i], cameraPosition, curve, radial,
+                        in context,
+                        color, ref budget);
                 }
             }
             finally
             {
                 Handles.EndGUI();
             }
+
+            return segmentCount;
         }
 
-        private static void DrawTarget(
+        private static int DrawTarget(
             SceneView sceneView,
             Rect guiRect,
             MeshFilter filter,
@@ -165,12 +131,12 @@ namespace Omni.Editor.SceneViewLogical
             Color color,
             ref int budget)
         {
-            if (filter == null || !filter.gameObject.activeInHierarchy ||
-                !filter.TryGetComponent(out Renderer renderer) || !renderer.enabled ||
+            if (filter == null || !OmniSelectionOutline.IsVisibleForTesting(filter) ||
+                !filter.TryGetComponent(out Renderer renderer) ||
                 filter.sharedMesh == null ||
                 filter.sharedMesh.vertexCount <= DirectOutlineVertexLimit)
             {
-                return;
+                return 0;
             }
 
             Mesh mesh = filter.sharedMesh;
@@ -182,36 +148,34 @@ namespace Omni.Editor.SceneViewLogical
                 !RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
                     renderer, sceneView.camera, in context, out pose))
             {
-                return;
+                return 0;
             }
 
             int targetVertexLimit = ResolveLodVertexLimit(sceneView.camera, renderer);
             if (!OutlineMeshSimplifier.TryGet(mesh, targetVertexLimit, out OutlineMeshData data))
             {
-                TryDrawBoundsFallback(
-                    sceneView, guiRect, mesh, in pose, cameraPosition, curve, radial, color);
-                return;
+                return TryDrawBoundsFallback(
+                    sceneView, guiRect, mesh, in pose, cameraPosition, curve, radial, color) ? 4 : 0;
             }
 
             if (data.Vertices.Length > budget)
             {
-                TryDrawBoundsFallback(
-                    sceneView, guiRect, mesh, in pose, cameraPosition, curve, radial, color);
-                return;
+                return TryDrawBoundsFallback(
+                    sceneView, guiRect, mesh, in pose, cameraPosition, curve, radial, color) ? 4 : 0;
             }
 
             budget -= data.Vertices.Length;
             if (!OmniSelectionOutline.TryFillCameraRelativeVertices(
                     in pose, cameraPosition, curve, radial, data.Vertices, Mapped, Valid))
             {
-                return;
+                return 0;
             }
 
             ProjectVertices(sceneView.camera, guiRect);
             SilhouetteEdge[] edges = GetOrCreateEdges(data);
             FillTriangleFacing(data.Triangles);
 
-            bool drewSegment = false;
+            int segmentCount = 0;
             for (int i = 0; i < edges.Length; i++)
             {
                 SilhouetteEdge edge = edges[i];
@@ -228,20 +192,23 @@ namespace Omni.Editor.SceneViewLogical
                 {
                     OmniEditorSpatialBoundary.DrawGuiLineSegment(
                         guiRect, Projected[edge.VertexA], Projected[edge.VertexB], color, OutlineWidth);
-                    drewSegment = true;
+                    segmentCount++;
                 }
             }
 
             // 簡略化された球では、クラスタリング後に隣接三角形が同一向きへ潰れ、
             // 厳密なシルエット辺がゼロになることがあります。輪郭を完全に失わないよう、
             // その場合だけ投影済み頂点の画面外接矩形を4辺へ落とします（元の高密度Meshは走査しません）。
-            if (!drewSegment && TryGetProjectedBounds(out Rect projectedBounds))
+            if (segmentCount == 0 && TryGetProjectedBounds(out Rect projectedBounds))
             {
                 DrawProjectedBounds(guiRect, projectedBounds, color);
+                segmentCount = 4;
             }
+
+            return segmentCount;
         }
 
-        private static void TryDrawBoundsFallback(
+        private static bool TryDrawBoundsFallback(
             SceneView sceneView,
             Rect guiRect,
             Mesh mesh,
@@ -253,7 +220,7 @@ namespace Omni.Editor.SceneViewLogical
         {
             if (mesh == null)
             {
-                return;
+                return false;
             }
 
             Bounds bounds = mesh.bounds;
@@ -271,14 +238,17 @@ namespace Omni.Editor.SceneViewLogical
                     in pose, cameraPosition, curve, radial,
                     BoundsVertices, Mapped, Valid))
             {
-                return;
+                return false;
             }
 
             ProjectVertices(sceneView.camera, guiRect);
             if (TryGetProjectedBounds(out Rect projectedBounds))
             {
                 DrawProjectedBounds(guiRect, projectedBounds, color);
+                return true;
             }
+
+            return false;
         }
 
         /// <summary>
@@ -657,8 +627,6 @@ namespace Omni.Editor.SceneViewLogical
         /// </summary>
         private static void Dispose()
         {
-            EditorApplication.delayCall -= RegisterSceneGui;
-            SceneView.duringSceneGui -= OnSceneGui;
             ClearCaches();
         }
 

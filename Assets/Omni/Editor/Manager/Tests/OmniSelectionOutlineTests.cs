@@ -1,11 +1,14 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewLogical;
+using UnityEditor;
 using Unity.Mathematics;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -27,6 +30,7 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
+            Selection.objects = Array.Empty<Object>();
             for (int i = m_CreatedObjects.Count - 1; i >= 0; i--)
             {
                 if (m_CreatedObjects[i] != null)
@@ -244,6 +248,51 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// Scene ViewのRepaint側が選択対象を読むだけでは、Hierarchyの再走査を行わないことを
+        /// 固定します。約4,000 RendererのSceneでこれが毎Repaintへ戻ると、選択操作と描画の
+        /// 両方が再び重くなるためです。
+        /// </summary>
+        [Test]
+        public void SelectedMeshFilterCache_OneHundredDrawReads_DoNotRescanHierarchy()
+        {
+            var parent = new GameObject("OmniSelectionOutlineTests CachedParent");
+            m_CreatedObjects.Add(parent);
+            var child = new GameObject("OmniSelectionOutlineTests CachedChild");
+            child.transform.SetParent(parent.transform, false);
+            MeshFilter expected = child.AddComponent<MeshFilter>();
+
+            // selectionChangedの購読を持つ静的コンストラクタを先に確実に実行します。
+            // 未初期化の型へSelection変更を先行させると、その最初の通知だけは購読前なので
+            // テストがEditorの起動順に依存してしまいます。
+            _ = OmniSelectionOutline.SelectionCacheRevisionForTesting;
+            Selection.activeGameObject = parent;
+            // EditMode Test RunnerではselectionChangedの同期発火が保証されないため、ここでは
+            // 通知先と同じ更新入口を明示的に呼び、Repaint側の不変条件だけを測定します。
+            OmniSelectionOutline.RefreshSelectionCacheForTesting();
+            int revisionAfterSelection = OmniSelectionOutline.SelectionCacheRevisionForTesting;
+
+            for (int i = 0; i < 100; i++)
+            {
+                IReadOnlyList<MeshFilter> cached =
+                    OmniSelectionOutline.SelectedMeshFiltersForDrawing;
+                Assert.That(cached, Has.Count.EqualTo(1));
+                Assert.That(cached[0], Is.SameAs(expected));
+            }
+
+            Assert.That(
+                OmniSelectionOutline.SelectionCacheRevisionForTesting,
+                Is.EqualTo(revisionAfterSelection),
+                "Repaint側の参照だけで選択Hierarchyが再走査されました。");
+
+            Selection.objects = Array.Empty<Object>();
+            OmniSelectionOutline.RefreshSelectionCacheForTesting();
+            Assert.That(
+                OmniSelectionOutline.SelectionCacheRevisionForTesting,
+                Is.GreaterThan(revisionAfterSelection),
+                "実際の選択変更ではキャッシュが無効化される必要があります。");
+        }
+
+        /// <summary>
         /// 辺トポロジーの抽出（<see cref="MeshSilhouetteEdgeCache"/>）の回帰です。
         /// </summary>
         [Test]
@@ -305,6 +354,27 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [Test]
+        public void BrgOwnedRenderer_RemainsEligibleForSelectionOutline()
+        {
+            var target = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            RadialRendererSuppressionLease lease = default;
+            try
+            {
+                MeshFilter filter = target.GetComponent<MeshFilter>();
+                Renderer renderer = target.GetComponent<Renderer>();
+                lease = RadialRendererSuppressionRegistry.AcquirePersistent(renderer);
+
+                Assert.That(renderer.forceRenderingOff, Is.True);
+                Assert.That(OmniSelectionOutline.IsVisibleForTesting(filter), Is.True);
+            }
+            finally
+            {
+                RadialRendererSuppressionRegistry.ReleasePersistent(in lease);
+                Object.DestroyImmediate(target);
             }
         }
 

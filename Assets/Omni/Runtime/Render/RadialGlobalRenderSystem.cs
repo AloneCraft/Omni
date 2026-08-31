@@ -78,6 +78,14 @@ namespace Omni
             Shader.PropertyToID("_RadialGlobal_UseRigidAnchor");
         private static readonly int s_LabelVisibleId =
             Shader.PropertyToID("_RadialGlobal_LabelVisible");
+        // Native Renderer上のMPBはDomain Reloadを跨ぐ一方、staticな所有集合は失われます。
+        // 所有・競合をMPB自身へ記録し、Reload後も外部overrideをOmni由来と誤認しません。
+        private const float OmniMpbOwnershipToken = 17321.625f;
+        private const float OmniMpbConflictToken = -17321.625f;
+        private static readonly int s_OmniMpbOwnershipId =
+            Shader.PropertyToID("_OmniRadial_MpbOwnership");
+        private static readonly int s_OmniMpbConflictId =
+            Shader.PropertyToID("_OmniRadial_MpbConflict");
         private static readonly int s_SharedStateId =
             Shader.PropertyToID("_OmniRadialCamera_State");
         private static readonly int s_SharedCurveId =
@@ -115,12 +123,17 @@ namespace Omni
             internal readonly float NearClipPlane;
             internal readonly float FarClipPlane;
             internal readonly Matrix4x4 ProjectionMatrix;
+            internal readonly bool RestoreAutomaticProjection;
 
             internal CameraProjectionState(Camera camera)
             {
                 this.NearClipPlane=camera.nearClipPlane;
                 this.FarClipPlane=camera.farClipPlane;
                 this.ProjectionMatrix=camera.projectionMatrix;
+                // Scene Viewはdockやoverlayの変更でaspectが変わります。保存行列を代入して
+                // 戻すとcustom projectionとして固定され、軸ギズモを含む画面が伸びるため、
+                // 描画後はUnityの自動投影へ所有権を戻します。
+                this.RestoreAutomaticProjection=camera.cameraType==CameraType.SceneView;
             }
         }
 
@@ -255,6 +268,7 @@ namespace Omni
         // 必要以上に分断してしまう。
         private static readonly Dictionary<Material, Material> s_RuntimeMaterialInstanceCache = new();
         private static MaterialPropertyBlock s_Block;
+        private static MaterialPropertyBlock s_OwnershipProbeBlock;
         private static CommandBuffer s_SharedPacketCommandBuffer;
         private static SharedCameraPacket s_LastSharedCameraPacket;
         private static EntityId s_LastSharedPacketCameraId;
@@ -301,6 +315,12 @@ namespace Omni
         /// 読み取るだけで、Scene Viewの選択状態を変更しません。
         /// </summary>
         public static Func<Camera, SceneViewLogicalRenderContext> SceneViewLogicalContextProvider;
+
+        /// <summary>
+        /// 別asmdefの描画backendが、共有camera packetを必要とする常駐対象の有無を通知します。
+        /// Renderer一覧をRadial.Runtimeへ逆流させず、カメラごとのRenderer走査も行いません。
+        /// </summary>
+        internal static Func<bool> AdditionalSharedCameraPacketTargetProvider;
 
         /// <summary>
         /// 現在の変形対象 Renderer 一覧（自動収集結果）です。
@@ -690,6 +710,7 @@ namespace Omni
         /// <summary>収集済み対象を破棄します（テスト用）。</summary>
         public static void ClearAll()
         {
+            RadialVfxRendererRegistry.Clear();
             // 非保存Terrain patchを先に解除し、Native Terrain表示を必ず復元します。
             RadialTerrainPatchRegistry.ReleaseAll();
             s_TerrainPatchRenderers.Clear();
@@ -885,6 +906,7 @@ namespace Omni
 
         private static void OnSceneUnloaded(UnityEngine.SceneManagement.Scene scene)
         {
+            RadialVfxRendererRegistry.Clear();
             RestoreAllCameraOverrides();
             RestoreCameraScopedBounds();
             RadialIndexedRendererCulling.ClearAll();
@@ -923,6 +945,7 @@ namespace Omni
         internal static void RefreshTargets()
         {
             using var refreshScope = OmniPerformanceMarkers.RadialTargetRefresh.Auto();
+            RadialVfxRendererRegistry.Clear();
             RestoreCameraScopedBounds();
             s_Dirty = false;
             // 対象・Bindingの対応が変わったフレームは、旧Renderer→group逆引きを使わない。
@@ -1084,7 +1107,15 @@ namespace Omni
             s_HasLogicalViewportVeto = true;
             s_LogicalViewportVetoReason = null;
 
-            if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0)
+            // Scene MeshをBRGが所有すると、元MeshRendererはLegacy収集対象から外れます。
+            // そのSceneを「Radial対象なし」と判定すると、BRG描画は正常なのに高精度Scene Viewだけが
+            // 無効となり、Fフォーカスや論理移動まで止まります。BRG serviceが既に登録している
+            // providerをdirty refresh時に一度だけ読み、Legacy/BRGのどちらにも対象が無い場合だけ
+            // 空Sceneとして拒否します。定常問い合わせは従来どおりキャッシュ参照だけです。
+            bool hasAdditionalTargets =
+                AdditionalSharedCameraPacketTargetProvider?.Invoke() ?? false;
+            if (s_Targets.Count == 0 && s_TerrainTargets.Count == 0 &&
+                !hasAdditionalTargets)
             {
                 SetLogicalViewportVeto(
                     OmniL10n.Tr("There are no Radial targets"));
@@ -1198,6 +1229,16 @@ namespace Omni
             // native float表示へfail-openします。毎Cameraのprecise loopへ入れる必要はありません。
             if (s_DedicatedWorldSpaceFallbackTargets.Contains(renderer))
             {
+                return;
+            }
+
+            if (RadialVfxRendererRegistry.TryRegister(renderer))
+            {
+                // VFXはsimulationを変えず、最新native world BoundsをCamera別に写像します。
+                // precise local Boundsキャッシュへ入れると動的Boundsを取り逃すため、
+                // shared packetのtransient world Bounds経路へ固定します。
+                s_SharedUnityTransformBoundsTargets.Add(renderer);
+                s_SharedUnityTransformBoundsSet.Add(renderer);
                 return;
             }
 
@@ -1884,6 +1925,7 @@ namespace Omni
             s_Block ??= new MaterialPropertyBlock();
             s_Block.Clear();
             renderer.GetPropertyBlock(s_Block);
+            PrepareOmniPropertyBlock(s_Block);
             s_Block.SetFloat(s_UseRadialTransformId, enabled ? -1.0f : 0.0f);
             s_Block.SetVector(s_RadialTransformRelativeId, Vector4.zero);
             s_Block.SetVector(s_RadialTransformExponentsId, Vector4.zero);
@@ -2238,6 +2280,78 @@ namespace Omni
         }
 
         /// <summary>
+        /// RendererのMPBがOmni所有で、BRGへ安全に所有移管できるかを判定します。
+        /// </summary>
+        /// <remarks>
+        /// MPBはDomain Reload後もnative側へ残るため、Active対象一覧のstatic状態には依存しません。
+        /// 現行マーカーを優先し、導入前のMPBはRadial Shaderと既知値の組合せだけを移行対象にします。
+        /// </remarks>
+        internal static bool IsOmniOwnedPropertyBlock(Renderer renderer)
+        {
+            if (renderer == null || !renderer.HasPropertyBlock())
+            {
+                return false;
+            }
+
+            s_OwnershipProbeBlock ??= new MaterialPropertyBlock();
+            s_OwnershipProbeBlock.Clear();
+            renderer.GetPropertyBlock(s_OwnershipProbeBlock);
+            if (s_OwnershipProbeBlock.GetFloat(s_OmniMpbConflictId) ==
+                OmniMpbConflictToken)
+            {
+                return false;
+            }
+
+            if (s_OwnershipProbeBlock.GetFloat(s_OmniMpbOwnershipId) ==
+                OmniMpbOwnershipToken)
+            {
+                return true;
+            }
+
+            return UsesRadialShader(renderer) &&
+                LooksLikeLegacyOmniPropertyBlock(s_OwnershipProbeBlock);
+        }
+
+        /// <summary>
+        /// OmniがMPBへ最初に書く時だけ所有を刻み、既存の未知MPBは競合として永続化します。
+        /// </summary>
+        private static void PrepareOmniPropertyBlock(MaterialPropertyBlock block)
+        {
+            if (block == null ||
+                block.GetFloat(s_OmniMpbOwnershipId) == OmniMpbOwnershipToken)
+            {
+                return;
+            }
+
+            bool hasExternalValues =
+                !block.isEmpty && !LooksLikeLegacyOmniPropertyBlock(block);
+            block.SetFloat(s_OmniMpbOwnershipId, OmniMpbOwnershipToken);
+            if (hasExternalValues)
+            {
+                block.SetFloat(s_OmniMpbConflictId, OmniMpbConflictToken);
+            }
+        }
+
+        /// <summary>所有マーカー導入前にOmniが書いた最小共通値だけを認識します。</summary>
+        private static bool LooksLikeLegacyOmniPropertyBlock(
+            MaterialPropertyBlock block)
+        {
+            if (block == null || block.GetFloat(s_LabelVisibleId) != 1.0f)
+            {
+                return false;
+            }
+
+            float useRadialTransform = block.GetFloat(s_UseRadialTransformId);
+            float useRigidAnchor = block.GetFloat(s_UseRigidAnchorId);
+            bool knownTransformMode =
+                useRadialTransform == -1.0f ||
+                useRadialTransform == 0.0f ||
+                useRadialTransform == 1.0f;
+            return knownTransformMode &&
+                (useRigidAnchor == 0.0f || useRigidAnchor == 1.0f);
+        }
+
+        /// <summary>
         /// 指定Rendererが現在、剛体アンカーが必須のマテリアル（RigidAnchorTag自己申告）を
         /// 使っているかどうかです。<see cref="RefreshTargets"/>が<see cref="s_RigidAnchor"/>を
         /// このタグへ同期させるために参照します。
@@ -2467,8 +2581,8 @@ namespace Omni
             // 恒等を選んだ判断材料を「決めた時点で」記録します。3条件はどれも描画後に
             // 読み直しても当時の値を復元できないため、Omni Debug Overlay は
             // 「どの層が隠したか」は言えても「なぜ恒等になったか」を言えませんでした。
-            // 恒等分岐は ApplyLogicalMaterialCompatibility で Logical 配下の Radial 対象を
-            // 丸ごと隠すので、原因を1行で読めることが切り分けの前提になります。
+            // 恒等分岐でもRadial対応対象はidentity写像で表示します。ここでは表示抑制の
+            // 理由ではなく、どのワープ経路を選んだかを診断へ残します。
             OmniCullingDebug.NoteWarpMode(
                 camera, identity, WarpEnabled, source.HasDriver, camera.orthographic);
 
@@ -2793,11 +2907,16 @@ namespace Omni
                     using (OmniPerformanceMarkers.RadialBoundsBuild.Auto())
                     {
                         // falseでもcamera中心の有限fail-open Boundsが返るため、その値を適用します。
-                        TryBuildSharedTransientWorldBounds(
-                            sharedRenderer,
-                            camera,
-                            in sharedPacket,
-                            out transientWorldBounds);
+                        if (RadialVfxRendererRegistry.Contains(sharedRenderer))
+                        {
+                            RadialVfxRendererRegistry.TryBuildForCamera(
+                                sharedRenderer, camera, in sharedPacket, out transientWorldBounds);
+                        }
+                        else
+                        {
+                            TryBuildSharedTransientWorldBounds(
+                                sharedRenderer, camera, in sharedPacket, out transientWorldBounds);
+                        }
                     }
 
                     using (OmniPerformanceMarkers.RadialBoundsApply.Auto())
@@ -3057,64 +3176,11 @@ namespace Omni
                     }
                 }
 
-                // 標準Scene Viewでは逆に「Radial対応マテリアル」の方を隠します。
-                // 対数Scene Viewが非対応マテリアルを隠すのと対称で、標準は標準マテリアルだけ、
-                // 対数は対数マテリアルだけを映すことで、どちらの経路で描かれているのかが
-                // 見た目で判別できるようにするためです。
-                //
-                // Scene Viewだけに限るのが要点です。identityはワープ無効・基準カメラ不在・
-                // 平行投影でも真になるため、ここでカメラ種別を見ないとGame Viewや実行時カメラで
-                // Radialマテリアルが軒並み消えます。
-                //
-                // 対象をLogicalTransform配下に絞るのも意図的です。LogicalTransformを持たない
-                // 対象はidentityワープが恒等写像そのものなので標準マテリアルと同じ絵になり、
-                // 隠しても診断上の意味がありません。
-                if (camera != null && camera.cameraType == CameraType.SceneView)
-                {
-                    for (int i = 0; i < s_LogicalRadialCompatibleTargets.Count; i++)
-                    {
-                        Renderer renderer = s_LogicalRadialCompatibleTargets[i];
-                        if (renderer == null)
-                        {
-                            continue;
-                        }
-
-                        if (!SupportsLogicalRadialMaterialNonAlloc(renderer))
-                        {
-                            // compatible→incompatibleへ変化した現在frameは表示側へ倒し、次Cameraで再分類します。
-                            s_Dirty = true;
-                            InvalidateLogicalViewportVetoCache();
-                            continue;
-                        }
-
-                        // 有限描画プロキシ（カリング用Boundsをカメラ周りへ寄せた対象）は
-                        // ここでは触りません。OmniEditorSpatialBoundaryのEditor境界層が
-                        // 「この経路は描く仕組み」として毎フレームforceRenderingOffを
-                        // 解除しにくるため、隠しても層同士で奪い合いになるだけです。
-                        // それらは安全域外＝標準Scene Viewのfar clip(10000m)より遠いので、
-                        // 触らなくても奥行きクリップで見えません。
-                        if (LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer))
-                        {
-                            continue;
-                        }
-
-                        HideLogicalRendererForCamera(
-                            renderer, CompatibilityWarningKind.RadialCompatibleStandardSceneRendererHidden);
-                    }
-
-                    for (int i = 0; i < s_TerrainTargets.Count; i++)
-                    {
-                        Terrain terrain = s_TerrainTargets[i];
-                        if (terrain == null ||
-                            terrain.GetComponentInParent<LogicalTransform>(true) == null)
-                        {
-                            continue;
-                        }
-
-                        HideLogicalTerrainForCamera(
-                            terrain, CompatibilityWarningKind.RadialCompatibleStandardSceneTerrainHidden);
-                    }
-                }
+                // Unity標準表示は比較機能ではありません。Radial対応Renderer/Terrainも
+                // identity写像で通常どおり描き、表示所有権を奪いません。Standard/Radialの
+                // 比較表示と意図的な片側非表示はEditor境界層のSceneVisibilityManagerだけが
+                // 管理します。ここでforceRenderingOffを使うとBRG所有権と競合し、Scene View
+                // 全体が空になるためです。
 
                 return;
             }
@@ -3240,8 +3306,6 @@ namespace Omni
         {
             TerrainFoliageHidden,
             LogicalNonRadialRuntimeSnapshot,
-            RadialCompatibleStandardSceneRendererHidden,
-            RadialCompatibleStandardSceneTerrainHidden,
             RadialTransformUnsupportedRendererHidden,
             RadialTransformUnsupportedTerrainHidden,
             NonRadialRendererHidden,
@@ -3279,12 +3343,6 @@ namespace Omni
                     "[Omni] '{0}' is under a LogicalTransform but uses a non-Radial material. " +
                     "The standard Camera shows the Transform snapshot from when Play started, " +
                     "and does not follow Logical movement at runtime.", objectName),
-                CompatibilityWarningKind.RadialCompatibleStandardSceneRendererHidden => OmniL10n.Tr(
-                    "[Omni] '{0}' uses a Radial-compatible material, so it is hidden in the " +
-                    "standard Scene View. Switch to the logarithmic (Radial) Scene View.", objectName),
-                CompatibilityWarningKind.RadialCompatibleStandardSceneTerrainHidden => OmniL10n.Tr(
-                    "[Omni] '{0}' uses a Radial-compatible Terrain material, so it is hidden in " +
-                    "the standard Scene View. Switch to the logarithmic (Radial) Scene View.", objectName),
                 CompatibilityWarningKind.RadialTransformUnsupportedRendererHidden => OmniL10n.Tr(
                     "[Omni] '{0}' is under a LogicalTransform, but its material does not support " +
                     "RadialTransform, so it is hidden on the Radial camera. Change it to a shader that " +
@@ -3390,6 +3448,25 @@ namespace Omni
         }
 
         /// <summary>
+        /// Play中に共有runtime Materialへ差し替えたRendererについて、
+        /// 指定slotのAuthoring正本Materialを返します。参照の書き換えは行いません。
+        /// </summary>
+        public static bool TryGetRuntimeOriginalMaterial(
+            Renderer renderer,
+            int materialIndex,
+            out Material original)
+        {
+            original = null;
+            if (renderer == null || materialIndex < 0 ||
+                !s_RuntimeOriginalMaterials.TryGetValue(
+                    renderer, out Material[] originals) ||
+                originals == null || materialIndex >= originals.Length)
+                return false;
+            original = originals[materialIndex];
+            return original != null;
+        }
+
+        /// <summary>
         /// キャッシュ済みの全ランタイムインスタンスへ、カメラ1つにつき1回だけパラメータを書きます。
         /// </summary>
         private static void WriteMaterialParametersForCachedInstances(in WarpParameters parameters)
@@ -3471,7 +3548,7 @@ namespace Omni
                     {
                         if(renderer.forceRenderingOff)
                         {
-                            renderer.forceRenderingOff=false;
+                            RadialRendererSuppressionRegistry.RestoreTransient(renderer, false);
                         }
                     }
                 }
@@ -3500,6 +3577,14 @@ namespace Omni
 
             s_CameraTerrainFoliage.Clear();
         }
+
+        internal static void TrackCameraHiddenLogicalRendererForTests(Renderer renderer)
+        {
+            if (renderer != null) s_CameraHiddenLogicalRenderers.Add(renderer);
+        }
+
+        internal static void RestoreCameraScopedVisibilityForTests() =>
+            RestoreCameraScopedVisibility();
 
         /// <summary>
         /// 巨大な論理Renderer用に、Unityネイティブのソート距離が有限となる代理Boundsを作ります。
@@ -3738,6 +3823,9 @@ namespace Omni
                 return;
             }
 
+            // 実BRG Camera callbackのviewIDは対象Camera componentのEntityIdと一致します。
+            // SceneView/Game/Previewが同じframeで混在するため、最後のviewではなく
+            // CameraごとのIDでSnapshotを分離します。
             EntityId viewId=camera.GetEntityId();
             if(viewId==EntityId.None){
                 return;
@@ -4274,6 +4362,7 @@ namespace Omni
         internal static void WriteWarpParameters(
             MaterialPropertyBlock block, in WarpParameters parameters)
         {
+            PrepareOmniPropertyBlock(block);
             block.SetFloat(s_ScaleId, parameters.RadialScale);
             block.SetFloat(s_ModeId, parameters.Mode);
             block.SetFloat(s_LinearR, parameters.LinearRadius);
@@ -4298,7 +4387,8 @@ namespace Omni
             Vector4 originRelative = Vector4.zero;
             bool enabled = !identity && hasCameraRelativeFrame &&
                 (s_FastUnityTransformTargets.Count > 0 ||
-                 s_SharedUnityTransformBoundsTargets.Count > 0);
+                 s_SharedUnityTransformBoundsTargets.Count > 0 ||
+                 (AdditionalSharedCameraPacketTargetProvider?.Invoke() ?? false));
             if (enabled)
             {
                 Vector3 originMantissa = Vector3.zero;
@@ -5003,7 +5093,15 @@ namespace Omni
                     s_ProjectionStates.Remove(camera);
                     camera.nearClipPlane=state.NearClipPlane;
                     camera.farClipPlane=state.FarClipPlane;
-                    camera.projectionMatrix=state.ProjectionMatrix;
+                    if (state.RestoreAutomaticProjection)
+                    {
+                        camera.ResetProjectionMatrix();
+                    }
+                    else
+                    {
+                        // Game/Preview Cameraのcustom projectionは外部systemの正本なので保持します。
+                        camera.projectionMatrix=state.ProjectionMatrix;
+                    }
                 }
                 else
                 {
@@ -5029,6 +5127,9 @@ namespace Omni
             ScheduleDeferredRepaint();
 #endif
         }
+
+        /// <summary>別描画backendの所有権遷移をScene Viewへ反映します。</summary>
+        internal static void RequestSceneViewRepaint() => RepaintSceneViewsInEditMode();
 
 #if UNITY_EDITOR
         private static bool s_DeferredRepaintPending;

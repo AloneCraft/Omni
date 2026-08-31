@@ -103,6 +103,35 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void DisabledLogicalTransform_OnValidate_DoesNotRewriteNativeProxy()
+        {
+            m_Target = new GameObject("Disabled native proxy");
+            LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
+            logical.LocalPosition = Vector("7622290", "0", "0");
+            logical.LocalScale = Vector("4879400", "4879400", "4879400");
+            logical.SyncUnityTransform();
+            logical.enabled = false;
+
+            var proxyPosition = new Vector3(0f, 0f, 2.0e9f);
+            var proxyScale = new Vector3(10f, 10f, 10f);
+            m_Target.transform.localPosition = proxyPosition;
+            m_Target.transform.localScale = proxyScale;
+
+            System.Reflection.MethodInfo onValidate = typeof(LogicalTransform).GetMethod(
+                "OnValidate",
+                System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic);
+            Assert.That(onValidate, Is.Not.Null);
+            onValidate.Invoke(logical, null);
+
+            Assert.That(m_Target.transform.localPosition, Is.EqualTo(proxyPosition));
+            Assert.That(m_Target.transform.localScale, Is.EqualTo(proxyScale));
+            Assert.That(logical.LocalPosition, Is.EqualTo(Vector("7622290", "0", "0")));
+            Assert.That(logical.LocalScale,
+                Is.EqualTo(Vector("4879400", "4879400", "4879400")));
+        }
+
         private static LogicalVector3 Vector(string x, string y, string z)
         {
             Assert.That(LogicalScalar.TryParse(x, out LogicalScalar sx), Is.True);

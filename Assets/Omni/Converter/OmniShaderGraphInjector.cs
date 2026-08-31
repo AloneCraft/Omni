@@ -91,6 +91,26 @@ namespace Omni.Converter
             }
 
             string text = File.ReadAllText(fullPath);
+            // Fullscreen Graph は画面全体の三角形を描くため、Logical object の頂点を
+            // 対数圧縮してはいけません。専用のFullscreen回帰テスト経路へ委ねます。
+            if (text.IndexOf(
+                    "UnityEditor.Rendering.Universal.ShaderGraph.UniversalFullscreenSubTarget",
+                    StringComparison.Ordinal) >= 0)
+            {
+                Debug.Log($"[ShaderGraphInjector] Fullscreen Graphは頂点注入対象外: {shaderGraphPath}");
+                return;
+            }
+
+            // Decal Graph はDecal Projectorの投影ボリューム用passです。Meshの
+            // VertexDescriptionへRadial頂点変換を注入するとProjector互換性を失います。
+            if (text.IndexOf(
+                    "UnityEditor.Rendering.Universal.ShaderGraph.UniversalDecalSubTarget",
+                    StringComparison.Ordinal) >= 0)
+            {
+                Debug.Log($"[ShaderGraphInjector] Decal Graphは頂点注入対象外: {shaderGraphPath}");
+                return;
+            }
+
             List<JsonObject> objects = ParseObjects(text);
             if (objects.Count == 0) return;
             if (IsCurrentSchema(objects))
@@ -108,8 +128,17 @@ namespace Omni.Converter
 
             string rootJson = objects[0].json;
             bool upgrading = HasOwnedInjection(objects);
+            bool hasPositionSource;
+            string positionSourceNode;
+            int positionSourceSlot;
             if (upgrading)
             {
+                CaptureOwnedPositionSource(
+                    objects,
+                    rootJson,
+                    out hasPositionSource,
+                    out positionSourceNode,
+                    out positionSourceSlot);
                 StripOwnedInjection(objects, ref rootJson);
                 if (HasPositionInputEdges(rootJson, posBlockId))
                 {
@@ -119,7 +148,14 @@ namespace Omni.Converter
             }
             else
             {
-                // 新規注入時だけ、VertexDescription.Positionへの既存入力をCFN出力へ置換します。
+                // 元Graphの頂点変形出力を保存し、CFNのPositionOS入力へ付け替えます。
+                // ここを破棄するとVegetationSSS等の風・波・頂点アニメーションが失われます。
+                hasPositionSource = TryGetInputSource(
+                    rootJson,
+                    posBlockId,
+                    inputSlot: null,
+                    out positionSourceNode,
+                    out positionSourceSlot);
                 rootJson = RemovePositionInputEdges(rootJson, posBlockId);
             }
 
@@ -145,9 +181,12 @@ namespace Omni.Converter
                     d.propertyIds[CONNECTED_PROPERTY_INDICES[i]], d.connectedPropSlots[i]));
             }
 
-            string posOutSlotId = NewGuid();
-            newObjs.Add(BuildPositionOutputSlot(posOutSlotId));
-            newObjs.Add(BuildPositionNode(d.posNode, posOutSlotId));
+            if (!hasPositionSource)
+            {
+                string posOutSlotId = NewGuid();
+                newObjs.Add(BuildPositionOutputSlot(posOutSlotId));
+                newObjs.Add(BuildPositionNode(d.posNode, posOutSlotId));
+            }
 
             string[] cfnSlots = NewGuids(11);
             newObjs.Add(BuildVector3InputSlot(cfnSlots[0], 0, "PositionOS"));
@@ -163,14 +202,19 @@ namespace Omni.Converter
 
             var allNodeIds = new List<string>(CONNECTED_PROPERTY_INDICES.Length + 2);
             for (int i = 0; i < d.connectedPropNodes.Length; i++) allNodeIds.Add(d.connectedPropNodes[i]);
-            allNodeIds.Add(d.posNode);
+            if (!hasPositionSource) allNodeIds.Add(d.posNode);
             allNodeIds.Add(d.cfnNode);
             rootJson = InjectIdRefs(rootJson, "\"m_Properties\"", d.propertyIds);
             rootJson = InjectIdRefs(rootJson, "\"m_Nodes\"", allNodeIds.ToArray());
             rootJson = InjectIdRefs(rootJson, "\"m_ChildObjectList\"", d.propertyIds);
 
             var edges = new StringBuilder();
-            AddEdge(edges, d.posNode, 0, d.cfnNode, 0);
+            AddEdge(
+                edges,
+                hasPositionSource ? positionSourceNode : d.posNode,
+                hasPositionSource ? positionSourceSlot : 0,
+                d.cfnNode,
+                0);
             for (int i = 0; i < d.connectedPropNodes.Length; i++)
                 AddEdge(edges, d.connectedPropNodes[i], 0, d.cfnNode, i + 1);
             AddEdge(edges, d.cfnNode, 10, posBlockId, posBlockSlot);
@@ -178,6 +222,62 @@ namespace Omni.Converter
 
             WriteGraph(fullPath, rootJson, objects, newObjs);
             Debug.Log($"[ShaderGraphInjector] 注入完了: {shaderGraphPath}");
+        }
+
+        /// <summary>
+        /// 旧注入を更新するとき、CFNのPositionOSへ接続されていたユーザー所有の出力を保存します。
+        /// 注入器自身が作ったObject Positionノードは再生成できるため保存対象外です。
+        /// </summary>
+        private static void CaptureOwnedPositionSource(
+            List<JsonObject> objects,
+            string rootJson,
+            out bool hasPositionSource,
+            out string sourceNode,
+            out int sourceSlot)
+        {
+            hasPositionSource = false;
+            sourceNode = null;
+            sourceSlot = 0;
+
+            string functionNode = FindOwnedFunctionId(objects);
+            if (string.IsNullOrEmpty(functionNode) ||
+                !TryGetInputSource(
+                    rootJson,
+                    functionNode,
+                    inputSlot: 0,
+                    out string candidateNode,
+                    out int candidateSlot))
+            {
+                return;
+            }
+
+            for (int i = 0; i < objects.Count; i++)
+            {
+                string json = objects[i].json;
+                if (!HasFieldValue(json, "m_ObjectId", candidateNode)) continue;
+                if (HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.PositionNode") &&
+                    NodeOutputsOnlyToNode(rootJson, candidateNode, functionNode))
+                {
+                    return;
+                }
+
+                break;
+            }
+
+            hasPositionSource = true;
+            sourceNode = candidateNode;
+            sourceSlot = candidateSlot;
+        }
+
+        private static string FindOwnedFunctionId(List<JsonObject> objects)
+        {
+            for (int i = 0; i < objects.Count; i++)
+            {
+                if (IsOwnedFunction(objects[i].json))
+                    return ReadStringField(objects[i].json, "m_ObjectId");
+            }
+
+            return null;
         }
 
         // ── ID セット ─────────────────────────────────────────
@@ -569,6 +669,70 @@ namespace Omni.Converter
             }
             return hasOutput;
         }
+
+        private static bool NodeOutputsOnlyToNode(
+            string rootJson, string nodeId, string targetNodeId)
+        {
+            bool hasOutput = false;
+            foreach (string edge in GetArrayObjects(rootJson, "m_Edges"))
+            {
+                if (!string.Equals(
+                        GetEdgeNodeId(edge, "m_OutputSlot"),
+                        nodeId,
+                        StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                hasOutput = true;
+                if (!string.Equals(
+                        GetEdgeNodeId(edge, "m_InputSlot"),
+                        targetNodeId,
+                        StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+
+            return hasOutput;
+        }
+
+        private static bool TryGetInputSource(
+            string rootJson,
+            string inputNodeId,
+            int? inputSlot,
+            out string sourceNodeId,
+            out int sourceSlot)
+        {
+            sourceNodeId = null;
+            sourceSlot = 0;
+            foreach (string edge in GetArrayObjects(rootJson, "m_Edges"))
+            {
+                if (!string.Equals(
+                        GetEdgeNodeId(edge, "m_InputSlot"),
+                        inputNodeId,
+                        StringComparison.Ordinal) ||
+                    (inputSlot.HasValue &&
+                     GetEdgeSlotId(edge, "m_InputSlot") != inputSlot.Value))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(sourceNodeId))
+                {
+                    // Shader Graph入力は単一接続です。壊れた複数接続を推測して変換しません。
+                    sourceNodeId = null;
+                    sourceSlot = 0;
+                    return false;
+                }
+
+                sourceNodeId = GetEdgeNodeId(edge, "m_OutputSlot");
+                sourceSlot = GetEdgeSlotId(edge, "m_OutputSlot");
+            }
+
+            return !string.IsNullOrEmpty(sourceNodeId) && sourceSlot >= 0;
+        }
+
         private static bool HasFieldValue(string json, string field, string value)
         {
             string pattern = "\"" + Regex.Escape(field) +

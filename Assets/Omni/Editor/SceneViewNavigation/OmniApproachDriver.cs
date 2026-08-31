@@ -156,8 +156,7 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             float safeCeilingFloat =
-                SceneViewLogicalViewportController.ResolveCameraPivotFloatLimit(sceneView) *
-                SceneViewLogicalViewportController.CameraDistanceLimitRatio;
+                SceneViewLogicalViewportController.ResolveCameraDistanceSafeCeiling(sceneView);
             if (!LogicalScalar.TryFromFloat(
                     safeCeilingFloat, out LogicalScalar safeCeiling))
             {

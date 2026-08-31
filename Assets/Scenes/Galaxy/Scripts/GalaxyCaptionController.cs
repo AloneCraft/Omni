@@ -1,4 +1,5 @@
 using TMPro;
+using System;
 using UnityEngine;
 
 namespace Omni.Galaxy{
@@ -22,6 +23,13 @@ namespace Omni.Galaxy{
         [SerializeField]private TextMeshProUGUI m_CaptionSubText;
         [SerializeField]private CanvasGroup m_LetterboxGroup;
 
+        private string m_AppliedTitleText;
+        private string m_AppliedCaptionMainText;
+        private string m_AppliedCaptionSubText;
+        private bool m_HasAppliedTitleText;
+        private bool m_HasAppliedCaptionMainText;
+        private bool m_HasAppliedCaptionSubText;
+
         /// <summary>
         /// シーン生成時に依存を配線します。GalaxySceneBuilderから呼びます。
         /// </summary>
@@ -38,6 +46,9 @@ namespace Omni.Galaxy{
             this.m_CaptionMainText=captionMain;
             this.m_CaptionSubText=captionSub;
             this.m_LetterboxGroup=letterboxGroup;
+            this.m_HasAppliedTitleText=false;
+            this.m_HasAppliedCaptionMainText=false;
+            this.m_HasAppliedCaptionSubText=false;
         }
 
         /// <summary>
@@ -55,8 +66,12 @@ namespace Omni.Galaxy{
                 }
             }
 
-            if(this.m_TitleText!=null&&hasTitle){
+            if(this.m_TitleText!=null&&hasTitle&&
+                (!this.m_HasAppliedTitleText||
+                 !string.Equals(this.m_AppliedTitleText,shot.TitleText,StringComparison.Ordinal))){
                 this.m_TitleText.text=shot.TitleText;
+                this.m_AppliedTitleText=shot.TitleText;
+                this.m_HasAppliedTitleText=true;
             }
 
             bool hasCaption=!string.IsNullOrEmpty(shot.CaptionMain)||!string.IsNullOrEmpty(shot.CaptionSub);
@@ -68,12 +83,20 @@ namespace Omni.Galaxy{
                 }
             }
 
-            if(this.m_CaptionMainText!=null){
+            if(this.m_CaptionMainText!=null&&
+                (!this.m_HasAppliedCaptionMainText||
+                 !string.Equals(this.m_AppliedCaptionMainText,shot.CaptionMain,StringComparison.Ordinal))){
                 this.m_CaptionMainText.text=shot.CaptionMain;
+                this.m_AppliedCaptionMainText=shot.CaptionMain;
+                this.m_HasAppliedCaptionMainText=true;
             }
 
-            if(this.m_CaptionSubText!=null){
+            if(this.m_CaptionSubText!=null&&
+                (!this.m_HasAppliedCaptionSubText||
+                 !string.Equals(this.m_AppliedCaptionSubText,shot.CaptionSub,StringComparison.Ordinal))){
                 this.m_CaptionSubText.text=shot.CaptionSub;
+                this.m_AppliedCaptionSubText=shot.CaptionSub;
+                this.m_HasAppliedCaptionSubText=true;
             }
 
             if(this.m_LetterboxGroup!=null){

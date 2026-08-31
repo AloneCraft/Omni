@@ -599,6 +599,27 @@ namespace Omni.Editor.Performance
         }
 
         /// <summary>
+        /// Play Mode PlayerLoopをGPU Profilerなしで指定フレーム数だけ収集します。
+        /// </summary>
+        public static void BeginPlayModeCpuOnly(
+            string outputPath,
+            int warmupFrameCount,
+            int sampleFrameCount,
+            Action<bool, string> completion)
+        {
+            if (!EditorApplication.isPlaying)
+                throw new InvalidOperationException("Play Mode is required.");
+            Begin(
+                outputPath,
+                warmupFrameCount,
+                sampleFrameCount,
+                profileGpu: false,
+                completion);
+            // Beginが復元用の旧値を保存した直後にPlayer targetへ切り替えます。
+            ProfilerDriver.profileEditor = false;
+        }
+
+        /// <summary>
         /// GardenSceneの比較用にWarpEnabledを一時指定し、GPU Profilerなしで
         /// 120 warmup＋600 sampleを収集します。
         /// </summary>

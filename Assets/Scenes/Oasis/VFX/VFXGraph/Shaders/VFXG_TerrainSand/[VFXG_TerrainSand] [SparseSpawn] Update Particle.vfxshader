@@ -1,0 +1,508 @@
+//[VFXG_TerrainSand] [SparseSpawn] Update Particle,7
+//Don't delete the previous line or this one
+#pragma kernel CSMain
+#pragma only_renderers d3d11 glcore gles3 metal vulkan xboxone xboxone xboxseries playstation ps5 switch switch2 webgpu
+
+
+#define NB_THREADS_PER_GROUP 64
+#define HAS_VFX_ATTRIBUTES 1
+#define VFX_PASSDEPTH_ACTUAL (0)
+#define VFX_PASSDEPTH_MOTION_VECTOR (1)
+#define VFX_PASSDEPTH_SELECTION (2)
+#define VFX_PASSDEPTH_PICKING (3)
+#define VFX_PASSDEPTH_SHADOW (4)
+#define VFX_USE_LIFETIME_CURRENT 1
+#define VFX_USE_POSITION_CURRENT 1
+#define VFX_USE_VELOCITY_CURRENT 1
+#define VFX_USE_MASS_CURRENT 1
+#define VFX_USE_OLDVELOCITY_CURRENT 1
+#define VFX_USE_ALIVE_CURRENT 1
+#define VFX_USE_AGE_CURRENT 1
+#define RAW_CAPACITY 1500u
+#define VFX_UPDATE_SKIP_ZERO_DELTA_TIME 1
+#define VFX_WORLD_SPACE 1
+#include_with_pragmas "Packages/com.unity.render-pipelines.universal/Runtime/VFXGraph/Shaders/VFXDefines.hlsl"
+#define VFX_USE_GRAPH_VALUES 1
+#define VFX_USE_INSTANCING 1
+#define VFX_INSTANCING_FIXED_SIZE 1536
+#define VFX_INSTANCING_ACTIVE_INDIRECTION 1
+#define VFX_INSTANCING_BATCH_INDIRECTION 1
+
+
+struct GraphValues
+{
+    float deltaTime_a;
+    bool isZeroScaled_a;
+    float3 invScale_a;
+    float3 scale_a;
+    float4x4 fieldTransform_a;
+    float4x4 invFieldTransform_a;
+    float3 uniform_f;
+    float3 uniform_g;
+};
+ByteAddressBuffer graphValuesBuffer;
+
+
+
+Texture2D texture_a;
+SamplerState samplertexture_a;
+float4 texture_a_TexelSize;
+
+struct VFXAttributes
+{
+    float lifetime;
+    float3 position;
+    float3 velocity;
+    float mass;
+    float3 oldVelocity;
+    bool alive;
+    float age;
+};
+
+struct VFXSourceAttributes
+{
+};
+
+
+
+#define IndirectOutputType uint
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#ifdef VFX_IS_RAYTRACED
+#pragma multi_compile _ VFX_COMPUTE_AABBS
+#endif
+
+#define USE_DEAD_LIST (VFX_USE_ALIVE_CURRENT && !HAS_STRIPS)
+
+RWByteAddressBuffer attributeBuffer;
+
+#if USE_DEAD_LIST
+RWStructuredBuffer<uint> deadList;
+#endif
+
+#if VFX_HAS_INDIRECT_DRAW
+RWStructuredBuffer<uint> indirectBuffer;
+#endif
+
+#if HAS_STRIPS_DATA
+RWStructuredBuffer<uint> stripDataBuffer;
+#endif
+
+#if VFX_USE_STRIPALIVE_CURRENT
+StructuredBuffer<uint> attachedStripDataBuffer;
+#endif
+
+CBUFFER_START(updateParamsConst)
+    uint dispatchWidth;
+    float4 instancingConstants;
+    uint2 instancingBufferOffsets;
+    
+    float3 cameraXRSettings;
+CBUFFER_END
+
+#include "Packages/com.unity.visualeffectgraph/Shaders/Common/VFXCommonCompute.hlsl"
+#include "Packages/com.unity.visualeffectgraph/Shaders/VFXCommon.hlsl"
+
+
+#if VFX_HAS_INDIRECT_DRAW
+void AppendOutputBuffer(RWStructuredBuffer<IndirectOutputType> outputBuffer, IndirectOutputType output, uint instanceActiveIndex, uint increment = 1)
+{
+    uint indirectIndex;
+
+#if VFX_FEATURE_SORT
+    InterlockedAdd(outputBuffer[instanceActiveIndex].index, increment, indirectIndex);
+#else
+    InterlockedAdd(outputBuffer[instanceActiveIndex], increment, indirectIndex);
+#endif
+    indirectIndex /= increment;
+    indirectIndex += instancingBatchSize + instanceActiveIndex * RAW_CAPACITY;
+    outputBuffer[indirectIndex] = output;
+}
+
+#endif
+
+void Drag_0(inout float3 velocity, float mass, float dragCoefficient, float deltaTime) /*UseParticleSize:False */
+{
+    velocity *= exp(-(dragCoefficient * deltaTime) / mass);
+}
+void CollisionShape_9B04BD07(float3 oldVelocity, float3 position, float3 velocity, inout bool alive, bool isZeroScaled, float3 invScale, float3 scale, float4x4 fieldTransform, float4x4 invFieldTransform, float deltaTime, float colliderSign, float radius) /*shape:OrientedBox mode:Inverted radiusMode:None collisionAttributes:NoWrite roughSurface:False */
+{
+    bool hit = false;
+    float tHit = 0.0f; // t normalized
+    float3 hitNormal = (float3)0.0f;
+    float3 hitPos = (float3)0.0f;
+    const bool kUseParticleRadius = false;
+    if (isZeroScaled)
+        return;
+    
+    float3 nextPos = position + deltaTime * velocity;
+    float3 tNextPos = mul(invFieldTransform, float4(nextPos, 1.0f)).xyz;
+    float3 halfBoxSize = 0.5f + radius * invScale * colliderSign;
+    
+    float3 tDelta = mul(invFieldTransform, float4(deltaTime * velocity, 0)).xyz;
+    float3 tPos =  mul(invFieldTransform, float4(position, 1.0f)).xyz;
+    
+    
+    if(any(abs(tNextPos) > halfBoxSize))
+    {
+        if( all(abs(tPos) <= halfBoxSize) )
+        {
+        
+            hit = RayBoxIntersection(tPos, tDelta, halfBoxSize, colliderSign, tHit, hitNormal);
+            tPos += tHit * tDelta;
+        }
+        else
+        {
+            float3 distanceToEdge = max(0,abs(tPos) - halfBoxSize);
+    
+            float3 tPosSign = float3(FastSign(tPos.x), FastSign(tPos.y), FastSign(tPos.z));
+            hitNormal = -normalize(tPosSign * distanceToEdge);
+            tPos -= distanceToEdge * tPosSign ;
+            hit = true;
+        }
+        hitPos = mul(fieldTransform, float4(tPos.xyz, 1.0f)).xyz;
+        hitNormal = VFXSafeNormalize(mul(float4(hitNormal, 0.0f), invFieldTransform).xyz);
+    }
+    if (hit)
+    {
+        // Heuristic to categorize punctual vs continuous contact
+        bool isPunctualContact = dot(hitNormal, oldVelocity) < -VFX_EPSILON;
+        float3 geometricNormal = hitNormal;
+        alive = false;
+    }
+    
+}
+void SetAttribute_CAC29747(inout float3 position, float3 _Position) /*channels:XYZ */
+{
+    position = _Position;
+}
+void EulerIntegration(inout float3 position, float3 velocity, float deltaTime)
+{
+    position += velocity * deltaTime;
+}
+void Age(inout float age, float deltaTime)
+{
+    age += deltaTime;
+}
+void Reap(float age, float lifetime, inout bool alive)
+{
+    if(age > lifetime) { alive = false; }
+}
+
+
+
+
+[numthreads(NB_THREADS_PER_GROUP,1,1)]
+void CSMain(uint3 groupId          : SV_GroupID,
+            uint3 groupThreadId    : SV_GroupThreadID)
+{
+	uint id = GetThreadId(groupId, groupThreadId, dispatchWidth);
+
+	uint instanceIndex, instanceActiveIndex, instanceCurrentIndex;
+	#if defined(VFX_INSTANCING_FIXED_SIZE)
+		uint index = GetThreadId(groupId, 0, dispatchWidth);
+		index = VFXInitInstancing(index, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
+		index += groupThreadId.x;
+	#else
+		uint index = VFXInitInstancing(id, instanceIndex, instanceActiveIndex, instanceCurrentIndex);
+	#endif
+	
+	
+
+	struct ContextData
+	{
+	    uint maxParticleCount;
+	    uint systemSeed;
+	    uint initSpawnIndex;
+	};
+	ContextData contextData;
+	uint4 rawContextData = graphValuesBuffer.Load4(instanceActiveIndex * 368);
+	contextData.maxParticleCount = rawContextData.x;
+	contextData.systemSeed = rawContextData.y;
+	contextData.initSpawnIndex = rawContextData.z;
+	
+	uint systemSeed = contextData.systemSeed;
+	uint nbMax = contextData.maxParticleCount;
+
+#if VFX_COMPUTE_BOUNDS
+	uint tid = groupThreadId.x;
+#endif
+
+	if (index < nbMax)
+	{
+#if HAS_STRIPS
+		if (index == 0)
+		{
+			STRIP_PARTICLE_COUNTER(instanceIndex) = 0;
+		}
+#endif
+
+		GraphValues graphValues;
+		
+		graphValues.fieldTransform_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 368  + 80));
+		graphValues.fieldTransform_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 368  + 96));
+		graphValues.fieldTransform_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 368  + 112));
+		graphValues.fieldTransform_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 368  + 128));
+		graphValues.invFieldTransform_a._m00_m10_m20_m30 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 368  + 144));
+		graphValues.invFieldTransform_a._m01_m11_m21_m31 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 368  + 160));
+		graphValues.invFieldTransform_a._m02_m12_m22_m32 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 368  + 176));
+		graphValues.invFieldTransform_a._m03_m13_m23_m33 = asfloat(graphValuesBuffer.Load4(instanceActiveIndex * 368  + 192));
+		graphValues.uniform_f = asfloat(graphValuesBuffer.Load3(instanceActiveIndex * 368  + 240));
+		graphValues.uniform_g = asfloat(graphValuesBuffer.Load3(instanceActiveIndex * 368  + 256));
+		graphValues.deltaTime_a = asfloat(graphValuesBuffer.Load(instanceActiveIndex * 368  + 316));
+		graphValues.invScale_a = asfloat(graphValuesBuffer.Load3(instanceActiveIndex * 368  + 320));
+		graphValues.isZeroScaled_a = (bool)graphValuesBuffer.Load(instanceActiveIndex * 368  + 332);
+		graphValues.scale_a = asfloat(graphValuesBuffer.Load3(instanceActiveIndex * 368  + 336));
+		
+
+		VFXAttributes attributes = (VFXAttributes)0;
+		VFXSourceAttributes sourceAttributes = (VFXSourceAttributes)0;
+
+#if VFX_USE_ALIVE_CURRENT
+		attributes.lifetime = asfloat(attributeBuffer.Load(((instanceIndex * 0x3C00) + (index * 0x1 + 0x0)) << 2));
+		attributes.position = asfloat(attributeBuffer.Load3(((instanceIndex * 0x3C00) + (index * 0x4 + 0x600)) << 2));
+		attributes.velocity = asfloat(attributeBuffer.Load3(((instanceIndex * 0x3C00) + (index * 0x3 + 0x1E00)) << 2));
+		attributes.mass = (float)1;
+		attributes.oldVelocity = float3(0, 0, 0);
+		attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x3C00) + (index * 0x4 + 0x603)) << 2));
+		attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x3C00) + (index * 0x1 + 0x3600)) << 2));
+		
+		if (attributes.alive)
+		{
+#if VFX_USE_OLDVELOCITY_CURRENT && VFX_USE_VELOCITY_CURRENT
+			attributes.oldVelocity = attributes.velocity;
+#endif
+#if HAS_STRIPS
+			const StripData stripData = GetStripDataFromParticleIndex(index, instanceIndex);
+			InitStripAttributes(index, attributes, stripData);
+#endif
+
+#if VFX_UPDATE_SKIP_ZERO_DELTA_TIME
+			float deltaTime = (float)0;
+			{
+			    deltaTime = graphValues.deltaTime_a;
+			}
+			
+			if (deltaTime != 0.0f)
+#endif
+			{
+				{
+				    Drag_0( /*inout */attributes.velocity, attributes.mass, (float)0.150000006, graphValues.deltaTime_a);
+				}
+				{
+				    CollisionShape_9B04BD07(attributes.oldVelocity, attributes.position, attributes.velocity,  /*inout */attributes.alive, graphValues.isZeroScaled_a, graphValues.invScale_a, graphValues.scale_a, graphValues.fieldTransform_a, graphValues.invFieldTransform_a, graphValues.deltaTime_a, (float)-1, (float)0);
+				}
+				{
+				    float tmp_bg = attributes.position[0];
+				    float3 tmp_bh = attributes.position - graphValues.uniform_f;
+				    float3 tmp_bi = tmp_bh / graphValues.uniform_g;
+				    float tmp_bj = tmp_bi[0];
+				    float tmp_bk = tmp_bi[2];
+				    float2 tmp_bl = float2(tmp_bj, tmp_bk);
+				    float4 tmp_bn = SampleTexture(VFX_SAMPLER(texture_a),tmp_bl,(float)0);
+				    float tmp_bo = tmp_bn[3];
+				    float tmp_bq = tmp_bo * (float)-1;
+				    float tmp_br = attributes.position[2];
+				    float3 tmp_bs = float3(tmp_bg, tmp_bq, tmp_br);
+				    SetAttribute_CAC29747( /*inout */attributes.position, tmp_bs);
+				}
+				EulerIntegration( /*inout */attributes.position, attributes.velocity, graphValues.deltaTime_a);
+				Age( /*inout */attributes.age, graphValues.deltaTime_a);
+				Reap(attributes.age, attributes.lifetime,  /*inout */attributes.alive);
+				
+			}
+
+			attributeBuffer.Store3(((instanceIndex * 0x3C00) + (index * 0x4 + 0x600)) << 2,asuint(attributes.position));
+			attributeBuffer.Store3(((instanceIndex * 0x3C00) + (index * 0x3 + 0x1E00)) << 2,asuint(attributes.velocity));
+			attributeBuffer.Store(((instanceIndex * 0x3C00) + (index * 0x1 + 0x3600)) << 2,asuint(attributes.age));
+						if (attributes.alive)
+			{
+
+#if VFX_HAS_INDIRECT_DRAW
+                AppendOutputBuffer(indirectBuffer, index, instanceActiveIndex);
+#endif
+
+#if HAS_STRIPS
+				uint bufferIndex = STRIP_DATA_INDEX(instanceIndex, stripData.stripIndex);
+				uint relativeIndexInStrip = GetRelativeIndex(index, stripData);
+				InterlockedMin(STRIP_DATA(STRIP_MIN_ALIVE, bufferIndex), relativeIndexInStrip);
+				InterlockedMax(STRIP_DATA(STRIP_MAX_ALIVE, bufferIndex), relativeIndexInStrip);
+#endif
+			}
+			else
+			{
+				attributeBuffer.Store(((instanceIndex * 0x3C00) + (index * 0x4 + 0x603)) << 2,uint(attributes.alive));
+				#if USE_DEAD_LIST && !VFX_USE_STRIPALIVE_CURRENT
+	            uint deadIndex;
+		        InterlockedAdd(deadList[instanceIndex], 1, deadIndex);
+				deadIndex += DEAD_LIST_OFFSET + instanceIndex * RAW_CAPACITY;
+				deadList[deadIndex] = index;
+#endif
+			}
+		}
+#if USE_DEAD_LIST && VFX_USE_STRIPALIVE_CURRENT
+        else if (attributes.stripAlive)
+        {
+            uint bufferIndex = ((instanceIndex * ATTACHED_STRIP_COUNT) + index);
+            if (index >= ATTACHED_STRIP_COUNT || STRIP_DATA_X(attachedStripDataBuffer, STRIP_MIN_ALIVE, bufferIndex) == ~1) // Attached strip is no longer alive, recycle the particle
+            {
+	            uint deadIndex;
+		        InterlockedAdd(deadList[instanceIndex], 1, deadIndex);
+				deadIndex += DEAD_LIST_OFFSET + instanceIndex * RAW_CAPACITY;
+				deadList[deadIndex] = index;
+                attributes.stripAlive = false;
+                            }
+        }
+#endif
+
+// For strips, we still need to render some dead particles if they are in the middle of the strip
+#if HAS_STRIPS && VFX_HAS_INDIRECT_DRAW
+		if (!attributes.alive)
+		{
+			const StripData stripData = GetStripDataFromParticleIndex(index, instanceIndex);
+			uint relativeIndexInStrip = GetRelativeIndex(index, stripData);
+			if (relativeIndexInStrip > 0 && relativeIndexInStrip + 1 < stripData.nextIndex)
+			{
+				AppendOutputBuffer(indirectBuffer, index, instanceActiveIndex);
+			}
+		}
+#endif
+
+#else
+		attributes.lifetime = asfloat(attributeBuffer.Load(((instanceIndex * 0x3C00) + (index * 0x1 + 0x0)) << 2));
+		attributes.position = asfloat(attributeBuffer.Load3(((instanceIndex * 0x3C00) + (index * 0x4 + 0x600)) << 2));
+		attributes.velocity = asfloat(attributeBuffer.Load3(((instanceIndex * 0x3C00) + (index * 0x3 + 0x1E00)) << 2));
+		attributes.mass = (float)1;
+		attributes.oldVelocity = float3(0, 0, 0);
+		attributes.alive = (attributeBuffer.Load(((instanceIndex * 0x3C00) + (index * 0x4 + 0x603)) << 2));
+		attributes.age = asfloat(attributeBuffer.Load(((instanceIndex * 0x3C00) + (index * 0x1 + 0x3600)) << 2));
+		
+#if VFX_USE_OLDVELOCITY_CURRENT && VFX_USE_VELOCITY_CURRENT
+		attributes.oldVelocity = attributes.velocity;
+#endif
+#if VFX_USE_CONTINUOUSCOLLISIONCOUNT_CURRENT
+		//attributes.continuousCollisionCount = 0;
+#endif
+#if HAS_STRIPS
+        const StripData stripData = GetStripDataFromParticleIndex(index, instanceIndex);
+        InitStripAttributes(index, attributes, stripData);
+#endif
+
+#if VFX_UPDATE_SKIP_ZERO_DELTA_TIME
+		float deltaTime = (float)0;
+		{
+		    deltaTime = graphValues.deltaTime_a;
+		}
+		
+		if (deltaTime != 0.0f)
+#endif
+		{
+			{
+			    Drag_0( /*inout */attributes.velocity, attributes.mass, (float)0.150000006, graphValues.deltaTime_a);
+			}
+			{
+			    CollisionShape_9B04BD07(attributes.oldVelocity, attributes.position, attributes.velocity,  /*inout */attributes.alive, graphValues.isZeroScaled_a, graphValues.invScale_a, graphValues.scale_a, graphValues.fieldTransform_a, graphValues.invFieldTransform_a, graphValues.deltaTime_a, (float)-1, (float)0);
+			}
+			{
+			    float tmp_bg = attributes.position[0];
+			    float3 tmp_bh = attributes.position - graphValues.uniform_f;
+			    float3 tmp_bi = tmp_bh / graphValues.uniform_g;
+			    float tmp_bj = tmp_bi[0];
+			    float tmp_bk = tmp_bi[2];
+			    float2 tmp_bl = float2(tmp_bj, tmp_bk);
+			    float4 tmp_bn = SampleTexture(VFX_SAMPLER(texture_a),tmp_bl,(float)0);
+			    float tmp_bo = tmp_bn[3];
+			    float tmp_bq = tmp_bo * (float)-1;
+			    float tmp_br = attributes.position[2];
+			    float3 tmp_bs = float3(tmp_bg, tmp_bq, tmp_br);
+			    SetAttribute_CAC29747( /*inout */attributes.position, tmp_bs);
+			}
+			EulerIntegration( /*inout */attributes.position, attributes.velocity, graphValues.deltaTime_a);
+			Age( /*inout */attributes.age, graphValues.deltaTime_a);
+			Reap(attributes.age, attributes.lifetime,  /*inout */attributes.alive);
+			
+		}
+		attributeBuffer.Store3(((instanceIndex * 0x3C00) + (index * 0x4 + 0x600)) << 2,asuint(attributes.position));
+		attributeBuffer.Store3(((instanceIndex * 0x3C00) + (index * 0x3 + 0x1E00)) << 2,asuint(attributes.velocity));
+		attributeBuffer.Store(((instanceIndex * 0x3C00) + (index * 0x4 + 0x603)) << 2,uint(attributes.alive));
+		attributeBuffer.Store(((instanceIndex * 0x3C00) + (index * 0x1 + 0x3600)) << 2,asuint(attributes.age));
+		
+#if VFX_HAS_INDIRECT_DRAW
+        AppendOutputBuffer(indirectBuffer, index, instanceActiveIndex);
+#endif
+#endif
+#if VFX_COMPUTE_BOUNDS || VFX_COMPUTE_AABBS
+    {
+    #if VFX_COMPUTE_BOUNDS
+        float3 size3 = float3(attributes.size,attributes.size,attributes.size);
+        #if VFX_USE_SCALEX_CURRENT
+        size3.x *= attributes.scaleX;
+        #endif
+        #if VFX_USE_SCALEY_CURRENT
+        size3.y *= attributes.scaleY;
+        #endif
+        #if VFX_USE_SCALEZ_CURRENT
+        size3.z *= attributes.scaleZ;
+        #endif
+        
+        #if VFX_WORLD_SPACE
+            
+            
+        #else
+            float4x4 worldToLocal = (float4x4)0;
+        #endif
+		InitReduction(attributes, size3, tid, worldToLocal);
+    #endif
+    }
+    #if VFX_COMPUTE_AABBS
+            float3 size3 = float3(attributes.size,attributes.size,attributes.size);
+            float3 rtScale = float3(1,1,1);
+            #if VFX_USE_RT_CUSTOM_SCALE
+                
+                
+                rtScale = float3(rayTracedScaling, 1.0f);
+            #else
+                #ifdef VFX_RT_DEFAULT_SCALE
+                    rtScale = VFX_RT_DEFAULT_SCALE;
+                #endif
+            #endif
+            
+            size3 *= rtScale;
+            #if VFX_USE_SCALEX_CURRENT
+            size3.x *= attributes.scaleX;
+            #endif
+            #if VFX_USE_SCALEY_CURRENT
+            size3.y *= attributes.scaleY;
+            #endif
+            #if VFX_USE_SCALEZ_CURRENT
+            size3.z *= attributes.scaleZ;
+            #endif
+            
+            int rayTracingDecimationFactor = VFX_RT_DECIMATION_FACTOR;
+            FillAabbBuffer(attributes, size3, index, instanceIndex, rayTracingDecimationFactor);
+    #endif
+#endif
+	}
+	#if VFX_COMPUTE_BOUNDS
+	PerformBoundsReduction(index, tid, instanceIndex, nbMax);
+	#endif
+}

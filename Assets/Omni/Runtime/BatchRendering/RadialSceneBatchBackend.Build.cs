@@ -1,0 +1,416 @@
+using System;
+using System.Collections.Generic;
+using Omni;
+using Omni.Core;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Jobs;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+#if UNITY_EDITOR
+using UnityEditor;
+using UnityEditor.SceneManagement;
+#endif
+
+namespace Omni.BatchRendering
+{
+    internal sealed unsafe partial class RadialSceneBatchBackend
+    {
+        private const float GlobalBoundsExtent = 1.0e18f;
+
+        /// <summary>ロード済み通常Sceneだけを登録時に走査します。</summary>
+        private static void CollectSceneRenderers(List<MeshRenderer> destination)
+        {
+            for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+            {
+                Scene scene = SceneManager.GetSceneAt(sceneIndex);
+                if (!scene.IsValid() || !scene.isLoaded || IsPreviewScene(scene)) continue;
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (IsEligible(renderer)) destination.Add(renderer);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Authoringデータを検証し、ListをBatchKey順へ平坦化できるrecordへ変換します。</summary>
+        private static RadialSceneBatchInitializationResult TryBuildRecords(
+            List<MeshRenderer> renderers,
+            RadialBrgMaterialManifest manifest,
+            List<InstanceBuildRecord> instances,
+            List<DrawReferenceBuildRecord> references,
+            out string reason)
+        {
+            reason = string.Empty;
+            var seen = new HashSet<MeshRenderer>();
+            foreach (MeshRenderer renderer in renderers)
+            {
+                if (!IsEligible(renderer) || !seen.Add(renderer)) continue;
+                MeshFilter filter = renderer.GetComponent<MeshFilter>();
+                Mesh mesh = filter != null ? filter.sharedMesh : null;
+                Material[] materials = renderer.sharedMaterials;
+                // TMP等は有効化前にMeshRendererだけを持ち、Meshを遅延生成します。
+                // 描画物が存在しない段階では所有権を取得せず、次回再構築で再評価します。
+                if (mesh == null || mesh.subMeshCount <= 0)
+                    continue;
+                if (materials == null || materials.Length == 0)
+                {
+                    reason = $"{renderer.name}: Material is missing for a drawable Mesh.";
+                    return RadialSceneBatchInitializationResult.Failed;
+                }
+
+                // Omni自身が配ったRadial MPBは所有移管時に外すため許可します。
+                if (renderer.HasPropertyBlock() &&
+                    !RadialBatchRendererRegistry.TryGetValues(renderer, out _) &&
+                    !RadialGlobalRenderSystem.IsOmniOwnedPropertyBlock(renderer) &&
+                    !RadialGlobalRenderSystem.IsWarpExcluded(renderer))
+                {
+                    reason = $"{renderer.name}: external MaterialPropertyBlock requires IRadialBatchInstanceDataProvider.";
+                    return RadialSceneBatchInitializationResult.Failed;
+                }
+
+                int residentIndex = instances.Count + 1;
+                var sidecars = new Material[mesh.subMeshCount];
+                for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
+                {
+                    int materialIndex = Math.Min(submesh, materials.Length - 1);
+                    Material source = materials[materialIndex];
+                    Material sidecar = null;
+                    bool resolved = source != null &&
+                        manifest.TryResolve(source, out sidecar, out _);
+                    bool hasAuthoring =
+                        RadialGlobalRenderSystem.TryGetRuntimeOriginalMaterial(
+                            renderer, materialIndex, out Material authoring);
+                    if (!resolved && hasAuthoring)
+                    {
+                        resolved = manifest.TryResolve(authoring, out sidecar, out _);
+                    }
+                    bool explicitlyRegistered =
+                        RadialBatchRendererRegistry.TryGetValues(renderer, out _);
+                    if (!resolved && explicitlyRegistered &&
+                        IsExplicitRuntimeMaterialCompatible(source, manifest))
+                    {
+                        // Registryへ明示登録されたMaterial単位のruntime variantは、
+                        // Textureをinstance dataへせず独立Batch Materialとして登録します。
+                        sidecar = source;
+                        resolved = true;
+                    }
+
+                    if (!resolved)
+                    {
+                        reason =
+                            $"{renderer.name}: BRG sidecar is missing for submesh {submesh}; " +
+                            $"material={source?.name ?? "<null>"}, " +
+                            $"shader={source?.shader?.name ?? "<null>"}, " +
+                            $"registered={explicitlyRegistered}, " +
+                            $"authoringFound={hasAuthoring}, " +
+                            $"authoring={authoring?.name ?? "<null>"}.";
+                        return RadialSceneBatchInitializationResult.Failed;
+                    }
+
+                    if (!sidecar.enableInstancing)
+                    {
+                    reason = $"{renderer.name}: sidecar instancing is disabled ({sidecar.name}).";
+                    return RadialSceneBatchInitializationResult.Failed;
+                    }
+
+                    sidecars[submesh] = sidecar;
+                }
+
+                bool precise = LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose pose) &&
+                    pose.PrecisionGuaranteed;
+                RadialTransform radialTransform = default;
+                if (precise && !RadialTransform.TryCreate(
+                        LogicalPosition3.Zero, in pose, out radialTransform))
+                {
+                    reason = $"{renderer.name}: LogicalTransform cannot be encoded for BRG.";
+                    return RadialSceneBatchInitializationResult.Failed;
+                }
+
+                instances.Add(new InstanceBuildRecord(
+                    renderer, mesh, residentIndex, precise, in radialTransform));
+                for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
+                {
+                    Material sidecar = sidecars[submesh];
+                    bool transparent = sidecar.renderQueue >= (int)RenderQueue.Transparent;
+                    var key = new RadialSceneBatchKey(
+                        EntityIdHash(mesh), EntityIdHash(sidecar), submesh,
+                        sidecar.renderQueue, renderer.gameObject.layer,
+                        renderer.renderingLayerMask, renderer.lightmapIndex,
+                        renderer.shadowCastingMode, renderer.receiveShadows,
+                        renderer.staticShadowCaster, renderer.motionVectorGenerationMode,
+                        renderer.rendererPriority, transparent,
+                        (int)renderer.lightProbeUsage, (int)renderer.reflectionProbeUsage,
+                        GetSceneCullingMask(renderer));
+                    references.Add(new DrawReferenceBuildRecord(
+                        in key, residentIndex, mesh, sidecar));
+                }
+            }
+
+            if (instances.Count != 0)
+            {
+                return RadialSceneBatchInitializationResult.Ready;
+            }
+
+            // 空SceneやTMPのMesh生成前は構成不備ではありません。Backendを作らず、
+            // Hierarchy・Scene・Registryの次回変更通知まで通常Renderer経路で待機します。
+            reason = string.Empty;
+            return RadialSceneBatchInitializationResult.Empty;
+        }
+
+        /// <summary>Renderer単位のSoA配列とTransformAccessArrayを一度だけ確保します。</summary>
+        private void AllocateResidentData(
+            List<InstanceBuildRecord> instances,
+            List<DrawReferenceBuildRecord> references)
+        {
+            int capacity = instances.Count + 1;
+            m_Layout = RadialSceneBatchGpuLayout.Create(capacity);
+            if (!m_Layout.Validate(out string reason)) throw new InvalidOperationException(reason);
+
+            m_ObjectToWorld = NewArray<RadialPackedMatrix>(capacity);
+            m_WorldToObject = NewArray<RadialPackedMatrix>(capacity);
+            m_PreviousObjectToWorld = NewArray<RadialPackedMatrix>(capacity);
+            m_PreviousWorldToObject = NewArray<RadialPackedMatrix>(capacity);
+            m_LightmapScaleOffset = NewArray<Vector4>(capacity);
+            m_SphericalHarmonics = NewArray<SHCoefficients>(capacity);
+            m_UseRadialTransform = NewArray<float>(capacity);
+            m_RadialTransformRelative = NewArray<Vector4>(capacity);
+            m_RadialTransformExponents = NewArray<Vector4>(capacity);
+            m_RadialBasisRow0 = NewArray<Vector4>(capacity);
+            m_RadialBasisRow1 = NewArray<Vector4>(capacity);
+            m_RadialBasisRow2 = NewArray<Vector4>(capacity);
+            m_RadialNormalRow0 = NewArray<Vector4>(capacity);
+            m_RadialNormalRow1 = NewArray<Vector4>(capacity);
+            m_RadialNormalRow2 = NewArray<Vector4>(capacity);
+            m_UseRigidAnchor = NewArray<float>(capacity);
+            m_LabelVisible = NewArray<float>(capacity);
+            m_LocalBoundsCenter = NewArray<Vector3>(capacity);
+            m_LocalBoundsExtents = NewArray<Vector3>(capacity);
+            m_Instances = NewArray<SceneInstanceData>(capacity);
+            m_StaticFlags = NewArray<byte>(capacity);
+            m_TransformChanged = NewArray<int>(1);
+            m_TransformChangedResidents = NewArray<byte>(capacity);
+            m_DirtyLogicalResidents = new HashSet<int>(instances.Count);
+            m_LogicalRendererByResident = new MeshRenderer[capacity];
+
+            var transforms = new Transform[instances.Count];
+            for (int index = 0; index < instances.Count; index++)
+            {
+                InstanceBuildRecord source = instances[index];
+                int resident = source.ResidentIndex;
+                transforms[index] = source.Renderer.transform;
+                Matrix4x4 objectToWorld = source.Renderer.localToWorldMatrix;
+                Matrix4x4 worldToObject = objectToWorld.inverse;
+                m_ObjectToWorld[resident] = RadialPackedMatrix.FromMatrix(in objectToWorld);
+                m_WorldToObject[resident] = RadialPackedMatrix.FromMatrix(in worldToObject);
+                m_PreviousObjectToWorld[resident] = m_ObjectToWorld[resident];
+                m_PreviousWorldToObject[resident] = m_WorldToObject[resident];
+                m_LightmapScaleOffset[resident] = source.Renderer.lightmapScaleOffset;
+                m_UseRadialTransform[resident] = source.Precise ? 1f : -1f;
+                m_UseRigidAnchor[resident] =
+                    RadialGlobalRenderSystem.IsRigidAnchorWarp(source.Renderer) ? 1f : 0f;
+                m_LabelVisible[resident] = 1f;
+                Bounds localBounds = source.Mesh.bounds;
+                m_LocalBoundsCenter[resident] = localBounds.center;
+                m_LocalBoundsExtents[resident] = localBounds.extents;
+                m_StaticFlags[resident] = source.Renderer.gameObject.isStatic ? (byte)1 : (byte)0;
+                m_Instances[resident] = CreateInstanceData(
+                    source.Renderer, localBounds, objectToWorld);
+                if (source.Precise)
+                {
+                    WriteRadialTransform(resident, in source.RadialTransform);
+                    m_LogicalResidents.Add(new LogicalResident(resident, source.Renderer));
+                    m_LogicalRendererByResident[resident] = source.Renderer;
+                    RegisterLogicalDependencies(source.Renderer.transform, resident);
+                }
+            }
+
+            m_Transforms = new TransformAccessArray(transforms);
+        }
+
+        /// <summary>
+        /// Rendererの描画姿勢へ寄与するLogicalTransformだけを登録時に依存表へ格納します。
+        /// 毎フレームHierarchyを探索せず、変更通知から影響residentへ直接到達するための表です。
+        /// </summary>
+        private void RegisterLogicalDependencies(Transform target, int residentIndex)
+        {
+            LogicalTransform owner = null;
+            for (Transform current = target; current != null; current = current.parent)
+            {
+                if (current.TryGetComponent(out owner))
+                {
+                    break;
+                }
+            }
+
+            if (owner == null)
+            {
+                throw new InvalidOperationException(
+                    $"{GetHierarchyPath(target)} was classified as Logical without an owner.");
+            }
+
+            for (LogicalTransform dependency = owner;
+                 dependency != null;
+                 dependency = dependency.transform.parent != null
+                     ? dependency.transform.parent.GetComponent<LogicalTransform>()
+                     : null)
+            {
+                if (!m_LogicalDependents.TryGetValue(
+                        dependency, out List<int> residents))
+                {
+                    residents = new List<int>();
+                    m_LogicalDependents.Add(dependency, residents);
+                }
+
+                residents.Add(residentIndex);
+            }
+        }
+
+        /// <summary>Mesh/Materialを登録し、BatchKeyごとの連続Native範囲を確定します。</summary>
+        private void CreateBatchRendererGroup(List<DrawReferenceBuildRecord> references)
+        {
+            m_Group = new BatchRendererGroup(new BatchRendererGroupCreateInfo
+            {
+                cullingCallback = OnPerformCulling,
+                userContext = IntPtr.Zero
+            });
+            m_Group.SetEnabledViewTypes(new[]
+            {
+                BatchCullingViewType.Camera,
+                BatchCullingViewType.Light,
+                BatchCullingViewType.Picking,
+                BatchCullingViewType.SelectionOutline,
+                BatchCullingViewType.Filtering
+            });
+            m_Group.SetGlobalBounds(new Bounds(
+                Vector3.zero,
+                Vector3.one * (GlobalBoundsExtent * 2.0f)));
+            foreach (DrawReferenceBuildRecord reference in references)
+            {
+                if (!m_MeshIds.ContainsKey(reference.Mesh))
+                {
+                    BatchMeshID meshId = m_Group.RegisterMesh(reference.Mesh);
+                    if (meshId == BatchMeshID.Null)
+                        throw new InvalidOperationException(
+                            $"BatchRendererGroup rejected Mesh: {reference.Mesh.name}.");
+                    m_MeshIds.Add(reference.Mesh, meshId);
+                }
+                if (!m_MaterialIds.ContainsKey(reference.Material))
+                {
+                    BatchMaterialID materialId = m_Group.RegisterMaterial(reference.Material);
+                    if (materialId == BatchMaterialID.Null)
+                        throw new InvalidOperationException(
+                            $"BatchRendererGroup rejected Material: {reference.Material.name}.");
+                    m_MaterialIds.Add(reference.Material, materialId);
+                }
+            }
+
+            BuildBatchArrays(references);
+            m_Buffer = new GraphicsBuffer(
+                GraphicsBuffer.Target.Raw,
+                m_Layout.TotalByteCount / sizeof(uint), sizeof(uint));
+            var metadata = new NativeArray<MetadataValue>(
+                RadialSceneBatchGpuLayout.MetadataCount, Allocator.Temp);
+            try
+            {
+                m_Layout.WriteMetadata(metadata);
+                m_BatchId = m_Group.AddBatch(metadata, m_Buffer.bufferHandle);
+            }
+            finally
+            {
+                metadata.Dispose();
+            }
+
+            if (m_BatchId == BatchID.Null)
+                throw new InvalidOperationException("BatchRendererGroup returned BatchID.Null.");
+        }
+
+        private void BuildBatchArrays(List<DrawReferenceBuildRecord> references)
+        {
+            var batches = new List<SceneBatchData>();
+            var instanceIds = new List<int>(references.Count);
+            int cursor = 0;
+            while (cursor < references.Count)
+            {
+                DrawReferenceBuildRecord first = references[cursor];
+                int start = instanceIds.Count;
+                int end = cursor + 1;
+                instanceIds.Add(first.ResidentIndex);
+                while (end < references.Count && references[end].Key == first.Key)
+                {
+                    instanceIds.Add(references[end].ResidentIndex);
+                    end++;
+                }
+
+                batches.Add(new SceneBatchData(
+                    in first, start, end - cursor,
+                    m_MeshIds[first.Mesh], m_MaterialIds[first.Material]));
+                cursor = end;
+            }
+
+            m_Batches = new NativeArray<SceneBatchData>(batches.Count, Allocator.Persistent);
+            m_BatchInstanceIds = new NativeArray<int>(instanceIds.Count, Allocator.Persistent);
+            for (int index = 0; index < batches.Count; index++) m_Batches[index] = batches[index];
+            for (int index = 0; index < instanceIds.Count; index++) m_BatchInstanceIds[index] = instanceIds[index];
+        }
+
+        /// <summary>候補構築中はRendererを変更せず、所有対象だけを保持します。</summary>
+        private void PrepareRendererOwnership(List<InstanceBuildRecord> instances)
+        {
+            foreach (InstanceBuildRecord instance in instances)
+            {
+                m_PendingOwnership.Add(instance.Renderer);
+            }
+        }
+
+        private static bool IsEligible(MeshRenderer renderer)
+        {
+            if (renderer == null || renderer.gameObject == null ||
+                !renderer.gameObject.scene.IsValid() || !renderer.gameObject.scene.isLoaded)
+                return false;
+            for (Transform current = renderer.transform; current != null; current = current.parent)
+            {
+                HideFlags flags = current.gameObject.hideFlags | current.hideFlags;
+                if ((flags & (HideFlags.DontSaveInEditor | HideFlags.HideAndDontSave)) != 0)
+                    return false;
+            }
+#if UNITY_EDITOR
+            if (EditorUtility.IsPersistent(renderer) ||
+                EditorSceneManager.IsPreviewScene(renderer.gameObject.scene)) return false;
+#endif
+            return true;
+        }
+
+        private static bool IsPreviewScene(Scene scene)
+        {
+#if UNITY_EDITOR
+            return EditorSceneManager.IsPreviewScene(scene);
+#else
+            return false;
+#endif
+        }
+
+        private static bool IsExplicitRuntimeMaterialCompatible(
+            Material material,
+            RadialBrgMaterialManifest manifest) =>
+            material != null && material.shader != null && material.shader.isSupported &&
+            material.enableInstancing && manifest.ContainsSourceShader(material.shader);
+
+        private static int EntityIdHash(UnityEngine.Object value)
+        {
+            ulong raw = EntityId.ToULong(value.GetEntityId());
+            return unchecked((int)(raw ^ (raw >> 32)));
+        }
+
+        private static ulong GetSceneCullingMask(MeshRenderer renderer)
+        {
+#if UNITY_EDITOR
+            return renderer.gameObject.sceneCullingMask;
+#else
+            return 0UL;
+#endif
+        }
+    }
+}

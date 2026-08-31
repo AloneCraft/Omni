@@ -102,7 +102,9 @@ namespace Omni.Editor.Manager.Tests
                 Material[] mats = r.sharedMaterials;
                 if (mats == null) continue;
 
-                string key = GlobalObjectId.GetGlobalObjectIdSlow(r).ToString();
+                // Test Runnerの未保存SceneではGlobalObjectIdが全Rendererでゼロになり得る。
+                // 同一テスト実行中はEntity IDが安定かつ一意なので、slot衝突を防ぐ正本にする。
+                string key = $"{r.gameObject.scene.handle}:{r.GetEntityId()}";
                 for (int i = 0; i < mats.Length; i++)
                     snap[$"{key}#{i}"] = Identity(mats[i]);
             }
@@ -135,6 +137,23 @@ namespace Omni.Editor.Manager.Tests
             }
             return null;
         }
+
+        private static Material GenerateAndReloadSource(ref Material source)
+        {
+            string sourcePath = AssetDatabase.GetAssetPath(source);
+            Material generated = OmniMaterialGenerator.Generate(source);
+
+            // 初回生成はImportAssetを伴い、呼出し前に取得したUnityEngine.Objectが
+            // fake-nullへ失効することがある。テスト対象はアセット参照の往復なので、
+            // 以後は同じasset pathから再取得した正本を使う。
+            source = AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
+            Assert.That(
+                source,
+                Is.Not.Null,
+                "生成後に元Materialを再取得できません: " + sourcePath);
+            return generated;
+        }
+
         [Test]
         public void ApplyThenRevert_RestoresOriginalReferences()
         {
@@ -143,7 +162,7 @@ namespace Omni.Editor.Manager.Tests
                 Assert.Ignore("変換できるマテリアルがプロジェクトに見つかりませんでした。");
 
             // 生成物が無いと適用されないので、先に用意する。
-            Material generated = OmniMaterialGenerator.Generate(source);
+            Material generated = GenerateAndReloadSource(ref source);
             RadialMaterialConverter.SaveGuidManifest();
             if (generated == null)
                 Assert.Ignore($"生成に失敗したためスキップします: {AssetDatabase.GetAssetPath(source)}");
@@ -182,7 +201,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Material source = FindConvertibleMaterial();
             if (source == null) Assert.Ignore("変換できるマテリアルがありません。");
-            if (OmniMaterialGenerator.Generate(source) == null) Assert.Ignore("生成に失敗しました。");
+            if (GenerateAndReloadSource(ref source) == null) Assert.Ignore("生成に失敗しました。");
             RadialMaterialConverter.SaveGuidManifest();
 
             CreateCube(source, "OmniTest_Idempotent");
@@ -203,7 +222,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Material source = FindConvertibleMaterial();
             if (source == null) Assert.Ignore("変換できるマテリアルがありません。");
-            if (OmniMaterialGenerator.Generate(source) == null) Assert.Ignore("生成に失敗しました。");
+            if (GenerateAndReloadSource(ref source) == null) Assert.Ignore("生成に失敗しました。");
             RadialMaterialConverter.SaveGuidManifest();
 
             CreateCube(source, "OmniTest_DryRun");
@@ -226,7 +245,7 @@ namespace Omni.Editor.Manager.Tests
         {
             Material source = FindConvertibleMaterial();
             if (source == null) Assert.Ignore("変換できるマテリアルがありません。");
-            if (OmniMaterialGenerator.Generate(source) == null) Assert.Ignore("生成に失敗しました。");
+            if (GenerateAndReloadSource(ref source) == null) Assert.Ignore("生成に失敗しました。");
             RadialMaterialConverter.SaveGuidManifest();
 
             CreateCube(source, "OmniTest_State");

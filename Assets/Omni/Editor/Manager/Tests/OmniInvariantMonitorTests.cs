@@ -2,6 +2,7 @@ using NUnit.Framework;
 using Omni.Core;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.State;
 using Omni.Localization;
 using UnityEngine;
 
@@ -19,6 +20,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniInvariantMonitorTests
     {
         private string m_PreviousLocale;
+        private bool m_PreviousLogInvariantViolations;
 
         [SetUp]
         public void SetUp()
@@ -27,6 +29,9 @@ namespace Omni.Editor.Manager.Tests
             // 関わらず結果が安定するよう、テスト中は明示的に英語へ固定します。
             m_PreviousLocale = OmniL10n.CurrentLocale;
             OmniL10n.SetLocale("en");
+            m_PreviousLogInvariantViolations =
+                OmniEditorSettings.instance.LogInvariantViolations;
+            OmniEditorSettings.instance.LogInvariantViolations = true;
             OmniInvariantMonitor.Clear();
         }
 
@@ -35,7 +40,44 @@ namespace Omni.Editor.Manager.Tests
         {
             // 記録は静的なので、次のテストへ持ち越さないよう必ず消します。
             OmniInvariantMonitor.Clear();
+            OmniEditorSettings.instance.LogInvariantViolations =
+                m_PreviousLogInvariantViolations;
             OmniL10n.SetLocale(m_PreviousLocale);
+        }
+
+        [Test]
+        public void Record_FirstViolation_DefersConsoleLogOutsideCurrentGuiEvent()
+        {
+            int synchronousWarnings = 0;
+            void CountWarning(string condition, string stackTrace, LogType type)
+            {
+                if (type == LogType.Warning && condition.Contains("Detected an invariant violation"))
+                {
+                    synchronousWarnings++;
+                }
+            }
+
+            Application.logMessageReceived += CountWarning;
+            try
+            {
+                OmniInvariantMonitor.Record(
+                    OmniInvariantId.CameraMoveBounded,
+                    OmniInvariantResult.Fail("intentional test violation"),
+                    "test context");
+
+                Assert.That(
+                    synchronousWarnings, Is.Zero,
+                    "Repaint/OnGUI中の同期ConsoleログはScene View IMGUIへ再入します。");
+                Assert.That(
+                    OmniInvariantMonitor.PendingViolationLogCountForTesting,
+                    Is.EqualTo(1),
+                    "初回違反の診断は捨てず、delayCallへ1件だけ退避してください。");
+            }
+            finally
+            {
+                Application.logMessageReceived -= CountWarning;
+                OmniInvariantMonitor.CancelDeferredViolationLogsForTesting();
+            }
         }
 
         [Test]
@@ -332,6 +374,31 @@ namespace Omni.Editor.Manager.Tests
                         Scalar("0.5"), Scalar("0"), Scalar("0"));
 
                 Assert.That(result.Ok, Is.True);
+            }
+            {
+                // Fによるフレーミングは対象距離に応じた意図的なテレポートであり、通常の
+                // 1フレーム移動上界へ通してはならない。免除はそのフレームだけ消費する。
+                OmniInvariantMonitor.NotifyFocusFrameApplied(
+                    null, true, "test focus frame");
+
+                Assert.That(
+                    OmniInvariantMonitor.FocusFrameMoveExemptionPendingForTesting,
+                    Is.True);
+                OmniInvariantResult focused =
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
+                        true, Scalar("1e12"), Scalar("1"), Scalar("1"));
+                Assert.That(focused.Ok, Is.True);
+                Assert.That(focused.Skipped, Is.True);
+
+                OmniInvariantMonitor.ResetTransientFrameStateForTesting();
+                Assert.That(
+                    OmniInvariantMonitor.FocusFrameMoveExemptionPendingForTesting,
+                    Is.False,
+                    "F免除を次フレームへ持ち越すと本物のテレポートを見逃します。");
+                OmniInvariantResult nextFrame =
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
+                        false, Scalar("1e12"), Scalar("1"), Scalar("1"));
+                Assert.That(nextFrame.Ok, Is.False);
             }
         }
 

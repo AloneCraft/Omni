@@ -1,8 +1,10 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
 using Omni.Editor.Overlay;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -11,6 +13,162 @@ namespace Omni.Editor.Manager.Tests
     /// </summary>
     public sealed class OmniSelfCenteredRadialGpuPickerTests
     {
+        [Test]
+        public void DepthConvention_Dx12ReversedZ_UsesGreaterEqualAndZeroClear()
+        {
+            OmniSelfCenteredRadialGpuPicker.ResolveDepthConventionForTesting(
+                true, out CompareFunction depthTest, out float clearDepth);
+
+            Assert.That(depthTest, Is.EqualTo(CompareFunction.GreaterEqual));
+            Assert.That(clearDepth, Is.Zero);
+        }
+
+        [Test]
+        public void DepthConvention_NormalZ_UsesLessEqualAndOneClear()
+        {
+            OmniSelfCenteredRadialGpuPicker.ResolveDepthConventionForTesting(
+                false, out CompareFunction depthTest, out float clearDepth);
+
+            Assert.That(depthTest, Is.EqualTo(CompareFunction.LessEqual));
+            Assert.That(clearDepth, Is.EqualTo(1.0f));
+        }
+        /// <summary>
+        /// BRGが描画を所有する元RendererはLegacyワープ対象外でも、実クリック用のAuthoring候補に残します。
+        /// GalaxyのMoonが見えているのにクリック選択できなかった回帰を固定します。
+        /// </summary>
+        [Test]
+        public void IsAuthoringPickCandidate_BrgOwnedWarpExcludedRenderer_ReturnsTrue()
+        {
+            GameObject owner = CreateRenderer(out MeshRenderer renderer);
+            RadialRendererSuppressionLease lease = default;
+            try
+            {
+                RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);
+                lease = RadialRendererSuppressionRegistry.AcquirePersistent(renderer);
+
+                Assert.That(
+                    OmniSelfCenteredRadialGpuPicker.IsAuthoringPickCandidateForTesting(renderer),
+                    Is.True);
+            }
+            finally
+            {
+                RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+                RadialGlobalRenderSystem.SetWarpExcluded(renderer, false);
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        /// <summary>BRG所有Rendererが実際のGPU Picker候補列へ再結合されることを確認します。</summary>
+        [Test]
+        public void CollectAuthoringPickCandidates_BrgOwnedRenderer_IsIncluded()
+        {
+            GameObject owner = CreateRenderer(out MeshRenderer renderer);
+            RadialRendererSuppressionLease lease = default;
+            try
+            {
+                RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);
+                lease = RadialRendererSuppressionRegistry.AcquirePersistent(renderer);
+                var candidates = new List<Renderer>();
+
+                OmniSelfCenteredRadialGpuPicker.CollectAuthoringPickCandidatesForTesting(candidates);
+
+                Assert.That(candidates, Does.Contain(renderer));
+            }
+            finally
+            {
+                RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+                RadialGlobalRenderSystem.SetWarpExcluded(renderer, false);
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        /// <summary>
+        /// BRG所有Rendererは元MaterialにScenePickingPassが無くても、専用Radial Pickerで描画します。
+        /// 候補判定だけが元Passを要求してS02のMoonを0件へ落としていた回帰です。
+        /// </summary>
+        [Test]
+        public void ResolvePickingPass_BrgOwnedMaterialWithoutScenePickingPass_UsesDedicatedPicker()
+        {
+            GameObject owner = CreateRenderer(out MeshRenderer renderer);
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            Assert.That(shader, Is.Not.Null);
+            var source = new Material(shader);
+            RadialRendererSuppressionLease lease = default;
+            try
+            {
+                Assert.That(source.FindPass("ScenePickingPass"), Is.LessThan(0));
+                lease = RadialRendererSuppressionRegistry.AcquirePersistent(renderer);
+
+                bool resolved = OmniSelfCenteredRadialGpuPicker.TryResolvePickingPassForTesting(
+                    renderer, source, out Material pickingMaterial, out int pass);
+
+                Assert.That(resolved, Is.True);
+                Assert.That(pickingMaterial, Is.Not.Null);
+                Assert.That(pickingMaterial.shader.name, Is.EqualTo("Hidden/Omni/RadialGpuPicker"));
+                Assert.That(pass, Is.EqualTo(0));
+            }
+            finally
+            {
+                RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+                Object.DestroyImmediate(source);
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        /// <summary>
+        /// LegacyのOpaque Radial MeshもDX12 reversed-Zを実装した専用Pickerへ統一します。
+        /// 元ScenePickingPassをDrawしただけで全画素がdepth rejectされたS02回帰です。
+        /// </summary>
+        [Test]
+        public void ResolvePickingPass_LegacyOpaqueRadialMaterial_UsesDedicatedPicker()
+        {
+            GameObject owner = CreateRenderer(out MeshRenderer renderer);
+            Shader shader = Shader.Find("Omni/RadialGlobalLit");
+            Assert.That(shader, Is.Not.Null);
+            var source = new Material(shader) { renderQueue = (int)RenderQueue.Geometry };
+            try
+            {
+                bool resolved = OmniSelfCenteredRadialGpuPicker.TryResolvePickingPassForTesting(
+                    renderer, source, out Material pickingMaterial, out int pass);
+
+                Assert.That(resolved, Is.True);
+                Assert.That(pickingMaterial.shader.name, Is.EqualTo("Hidden/Omni/RadialGpuPicker"));
+                Assert.That(pass, Is.EqualTo(0));
+            }
+            finally
+            {
+                Object.DestroyImmediate(source);
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        /// <summary>比較表示などが明示除外しただけのRendererはPicking候補へ戻しません。</summary>
+        [Test]
+        public void IsAuthoringPickCandidate_ExplicitWarpExclusion_ReturnsFalse()
+        {
+            GameObject owner = CreateRenderer(out MeshRenderer renderer);
+            try
+            {
+                RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);
+
+                Assert.That(
+                    OmniSelfCenteredRadialGpuPicker.IsAuthoringPickCandidateForTesting(renderer),
+                    Is.False);
+            }
+            finally
+            {
+                RadialGlobalRenderSystem.SetWarpExcluded(renderer, false);
+                Object.DestroyImmediate(owner);
+            }
+        }
+
+        private static GameObject CreateRenderer(out MeshRenderer renderer)
+        {
+            var owner = new GameObject(nameof(OmniSelfCenteredRadialGpuPickerTests));
+            renderer = owner.AddComponent<MeshRenderer>();
+            return owner;
+        }
+
         /// <summary>24bit RGBへ変換したIDを正しく復元できることを確認します。</summary>
         [Test]
         public void SelectionId_RoundTripsThroughColor32()

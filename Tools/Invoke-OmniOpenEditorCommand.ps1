@@ -7,11 +7,34 @@ param(
             'refresh',
             'sync-csharp-project',
             'run-editmode-tests',
+            'build-interaction-test-scenes',
+            'build-galaxy-bisection-scenes',
+            'run-interaction-stage-tests',
+            'run-galaxy-intermediate-scene-tests',
+            'run-logical-projection-regression-test',
+            'run-brg-material-resolver-test',
+            'run-galaxy-interaction-regression-tests',
+            'run-scene-brg-editmode-tests',
             'run-galaxy-tests',
             'run-saturn-editmode-tests',
             'run-saturn-playmode-tests',
             'run-saturn-gpu-tests',
             'generate-radial-shaders',
+            'generate-scene-brg-sidecars',
+            'prepare-loaded-scene-brg-sidecars',
+            'diagnostic-disable-mercury-picking',
+            'diagnostic-disable-mercury-renderer',
+            'diagnostic-disable-mercury-shader-picking',
+            'diagnostic-safe-mercury-native-transform',
+            'diagnostic-clear-mercury-mesh',
+            'diagnostic-use-triangle-mercury-mesh',
+            'diagnostic-use-builtin-sphere-mercury-mesh',
+            'diagnostic-disable-mercury-colliders',
+            'diagnostic-reload-active-scene',
+            'scene-brg-state',
+            'scene-brg-legacy',
+            'scene-brg-batch',
+            'generate-radial-vfx',
             'check-generated-shader-errors',
             'build-galaxy-scene',
             'build-saturn-scene',
@@ -22,7 +45,48 @@ param(
             'rebuild-galaxy-shows',
             'rebake-logical-radial',
             'rebake-garden-radial',
+            'open-galaxy-scene',
             'open-garden-scene',
+            'open-interaction-stage-s02',
+            'open-interaction-stage-s05',
+            'open-galaxy-stage-s06',
+            'open-galaxy-stage-s07',
+            'open-galaxy-stage-s08a',
+            'open-galaxy-stage-s08b',
+            'open-galaxy-stage-s08c',
+            'open-galaxy-stage-s08x',
+            'open-galaxy-stage-s08y',
+            'open-galaxy-stage-s08z',
+            'open-galaxy-stage-s08',
+            'open-galaxy-stage-s08d',
+            'open-galaxy-stage-s08e',
+            'open-galaxy-stage-s08f',
+            'open-galaxy-stage-s08g',
+            'open-galaxy-stage-s08h',
+            'open-galaxy-stage-s08j',
+            'open-galaxy-stage-s08k',
+            'open-galaxy-stage-s08l',
+            'open-galaxy-stage-s08m',
+            'open-galaxy-stage-s08n',
+            'open-galaxy-stage-s08o',
+            'open-galaxy-stage-s08p',
+            'open-galaxy-stage-s08q',
+            'open-galaxy-stage-s08r',
+            'open-galaxy-stage-s08s',
+            'open-galaxy-stage-s08t',
+            'open-galaxy-stage-s08u',
+            'open-galaxy-stage-s08v',
+            'open-galaxy-stage-s08w',
+            'open-galaxy-stage-s08x1',
+            'open-galaxy-stage-s08y1',
+            'open-galaxy-stage-s08z1',
+            'open-galaxy-stage-s09a',
+            'open-galaxy-stage-s09b',
+            'open-galaxy-stage-s09c',
+            'open-galaxy-stage-s09d',
+            'open-galaxy-stage-s09',
+            'open-galaxy-stage-s10',
+            'enter-playmode',
             'exit-playmode',
             'editor-state',
             'clear-console-buffer',
@@ -242,6 +306,24 @@ param(
         if ($_ -eq 'capture-sceneview-profiler-cpu') {
             throw "capture-sceneview-profiler-cpu requires an absolute .data output path."
         }
+        $capturePlayBrgPrefix = 'capture-playmode-brg-profiler:'
+        if ($commandText.StartsWith($capturePlayBrgPrefix, [System.StringComparison]::Ordinal)) {
+            $outputPath = $commandText.Substring($capturePlayBrgPrefix.Length).Trim()
+            $isDriveAbsolute = $outputPath -match '^[A-Za-z]:[\\/]'
+            $isUncAbsolute = $outputPath -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+            if ([string]::IsNullOrWhiteSpace($outputPath) -or
+                -not ($isDriveAbsolute -or $isUncAbsolute) -or
+                -not [string]::Equals(
+                    [System.IO.Path]::GetExtension($outputPath),
+                    '.data',
+                    [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "capture-playmode-brg-profiler requires an absolute .data output path."
+            }
+            return $true
+        }
+        if ($_ -eq 'capture-playmode-brg-profiler') {
+            throw "capture-playmode-brg-profiler requires an absolute .data output path."
+        }
         $captureSceneViewPrefix = 'capture-sceneview:'
         if ($commandText.StartsWith($captureSceneViewPrefix, [System.StringComparison]::Ordinal)) {
             $outputPath = $commandText.Substring($captureSceneViewPrefix.Length).Trim()
@@ -306,11 +388,15 @@ param(
                 $_,
                 'build-performance:Saturn',
                 [System.StringComparison]::Ordinal)
-            if ($isGalaxy -or $isScale -or $isSaturn) {
+            $isGarden = [string]::Equals(
+                $_,
+                'build-performance:Garden',
+                [System.StringComparison]::Ordinal)
+            if ($isGalaxy -or $isScale -or $isSaturn -or $isGarden) {
                 return $true
             }
 
-            throw "build-performance requires Galaxy, Scale, or Saturn."
+            throw "build-performance requires Galaxy, Scale, Saturn, or Garden."
         }
         if ($_ -eq 'build-performance') {
             throw "build-performance requires Galaxy, Scale, or Saturn."

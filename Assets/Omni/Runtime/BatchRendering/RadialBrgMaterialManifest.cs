@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Omni.BatchRendering
+{
+    /// <summary>元Materialと生成BRG sidecarの対応です。</summary>
+    [Serializable]
+    public sealed class RadialBrgMaterialManifestEntry
+    {
+        [SerializeField] private Material m_SourceMaterial;
+        [SerializeField] private Material m_SidecarMaterial;
+        [SerializeField] private string m_DependencyHash;
+
+        /// <summary>Authoring正本のMaterialです。</summary>
+        public Material SourceMaterial => m_SourceMaterial;
+
+        /// <summary>DOTS Instancingを有効化した生成Materialです。</summary>
+        public Material SidecarMaterial => m_SidecarMaterial;
+
+        /// <summary>元Shader/Material依存関係のHashです。</summary>
+        public string DependencyHash => m_DependencyHash;
+
+#if UNITY_EDITOR
+        /// <summary>Editor生成器だけがentryを初期化します。</summary>
+        public void Initialize(Material source, Material sidecar, string dependencyHash)
+        {
+            m_SourceMaterial = source;
+            m_SidecarMaterial = sidecar;
+            m_DependencyHash = dependencyHash ?? string.Empty;
+        }
+#endif
+    }
+
+    /// <summary>BRG material sidecarと依存Hashの生成Manifestです。</summary>
+    public sealed partial class RadialBrgMaterialManifest : ScriptableObject
+    {
+        /// <summary>Resourcesから読み込む固定名です。</summary>
+        public const string ResourceName = "RadialBrgMaterialManifest";
+
+        [SerializeField] private List<RadialBrgMaterialManifestEntry> m_Entries = new();
+
+        private Dictionary<Material, RadialBrgMaterialManifestEntry> m_Lookup;
+        private Dictionary<RuntimeMaterialKey, RadialBrgMaterialManifestEntry>
+            m_RuntimeCloneLookup;
+        private HashSet<Shader> m_SourceShaders;
+
+        /// <summary>Manifest内の全entryです。</summary>
+        public IReadOnlyList<RadialBrgMaterialManifestEntry> Entries => m_Entries;
+
+        /// <summary>元Materialに対応する有効sidecarを返します。</summary>
+        public bool TryResolve(Material source, out Material sidecar, out string dependencyHash)
+        {
+            sidecar = null;
+            dependencyHash = string.Empty;
+            if (source == null)
+            {
+                return false;
+            }
+
+            EnsureLookup();
+            if (!m_Lookup.TryGetValue(source, out RadialBrgMaterialManifestEntry entry))
+            {
+                const string runtimeSuffix = " (Omni Runtime)";
+                if (!source.name.EndsWith(runtimeSuffix, StringComparison.Ordinal))
+                    return false;
+                string authoringName = source.name.Substring(
+                    0, source.name.Length - runtimeSuffix.Length);
+                if (!m_RuntimeCloneLookup.TryGetValue(
+                        new RuntimeMaterialKey(source.shader, authoringName), out entry))
+                    return false;
+            }
+
+            if (entry.SidecarMaterial == null)
+            {
+                return false;
+            }
+
+            sidecar = entry.SidecarMaterial;
+            dependencyHash = entry.DependencyHash;
+            return true;
+        }
+
+        /// <summary>生成時に検証済みのSource Shaderかを返します。</summary>
+        public bool ContainsSourceShader(Shader shader)
+        {
+            if (shader == null) return false;
+            EnsureLookup();
+            return m_SourceShaders.Contains(shader);
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Editor生成器がentry一覧を原子的に置き換えます。</summary>
+        public void ReplaceEntries(List<RadialBrgMaterialManifestEntry> entries)
+        {
+            m_Entries = entries ?? new List<RadialBrgMaterialManifestEntry>();
+            m_Lookup = null;
+            m_RuntimeCloneLookup = null;
+            m_SourceShaders = null;
+        }
+#endif
+
+        private void EnsureLookup()
+        {
+            if (m_Lookup != null)
+            {
+                return;
+            }
+
+            m_Lookup = new Dictionary<Material, RadialBrgMaterialManifestEntry>();
+            m_RuntimeCloneLookup =
+                new Dictionary<RuntimeMaterialKey, RadialBrgMaterialManifestEntry>();
+            m_SourceShaders = new HashSet<Shader>();
+            var ambiguousRuntimeKeys = new HashSet<RuntimeMaterialKey>();
+            foreach (RadialBrgMaterialManifestEntry entry in m_Entries)
+            {
+                if (entry?.SourceMaterial != null)
+                {
+                    m_Lookup[entry.SourceMaterial] = entry;
+                    if (entry.SourceMaterial.shader != null)
+                        m_SourceShaders.Add(entry.SourceMaterial.shader);
+                    var runtimeKey = new RuntimeMaterialKey(
+                        entry.SourceMaterial.shader, entry.SourceMaterial.name);
+                    if (ambiguousRuntimeKeys.Contains(runtimeKey))
+                        continue;
+                    if (m_RuntimeCloneLookup.TryGetValue(
+                            runtimeKey, out RadialBrgMaterialManifestEntry existing) &&
+                        existing.SourceMaterial != entry.SourceMaterial)
+                    {
+                        m_RuntimeCloneLookup.Remove(runtimeKey);
+                        ambiguousRuntimeKeys.Add(runtimeKey);
+                    }
+                    else
+                    {
+                        m_RuntimeCloneLookup[runtimeKey] = entry;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// RadialGlobalRenderSystemが生成する共有runtime cloneを正本へ一意に戻すキーです。
+        /// 同名・同Shaderの正本が複数ある場合はlookupから除外して安全側で失敗します。
+        /// </summary>
+        private readonly struct RuntimeMaterialKey : IEquatable<RuntimeMaterialKey>
+        {
+            private readonly Shader m_Shader;
+            private readonly string m_AuthoringName;
+
+            public RuntimeMaterialKey(Shader shader, string authoringName)
+            {
+                m_Shader = shader;
+                m_AuthoringName = authoringName ?? string.Empty;
+            }
+
+            public bool Equals(RuntimeMaterialKey other) =>
+                m_Shader == other.m_Shader &&
+                string.Equals(
+                    m_AuthoringName, other.m_AuthoringName, StringComparison.Ordinal);
+
+            public override bool Equals(object obj) =>
+                obj is RuntimeMaterialKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    return ((m_Shader != null ? m_Shader.GetHashCode() : 0) * 397) ^
+                           StringComparer.Ordinal.GetHashCode(m_AuthoringName);
+                }
+            }
+        }
+    }
+}

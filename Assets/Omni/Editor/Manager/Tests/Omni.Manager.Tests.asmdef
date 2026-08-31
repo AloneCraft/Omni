@@ -9,7 +9,10 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "Omni.Editor",
-        "Unity.TextMeshPro"
+        "Omni.BatchRendering.Runtime",
+        "Unity.TextMeshPro",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.VisualEffectGraph.Runtime"
     ],
     "includePlatforms": [
         "Editor"

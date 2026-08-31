@@ -1,0 +1,50 @@
+Shader "Hidden/Omni/RadialGpuPicker"
+{
+    Properties
+    {
+        _SelectionID("Selection ID", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _OmniPickerZTest("Picker ZTest", Float) = 4
+        [HideInInspector] _OmniPickerCull("Picker Cull", Float) = 2
+        [HideInInspector] _RadialGlobal_RadialScale("Radial Scale", Float) = 1
+        [HideInInspector] _RadialGlobal_Mode("Radial Mode", Float) = 2
+        [HideInInspector] _RadialGlobal_LinearRadius("Linear Radius", Float) = 10
+        [HideInInspector] _RadialGlobal_Log2ViewScale("Log2 View Scale", Float) = 0
+        [HideInInspector] _RadialGlobal_EyeRelative("Eye Relative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_EyeRelativeExponent("Eye Exponent", Float) = 0
+        [HideInInspector] _RadialGlobal_ViewRow0("View Row 0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow1("View Row 1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_ViewRow2("View Row 2", Vector) = (0, 0, -1, 0)
+        [HideInInspector] _RadialGlobal_UseRadialTransform("Use Transform", Float) = 0
+        [HideInInspector] _RadialGlobal_RadialTransformRelative("Transform Relative", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformExponents("Transform Exponents", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow0("Basis Row 0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow1("Basis Row 1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformBasisRow2("Basis Row 2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow0("Normal Row 0", Vector) = (1, 0, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow1("Normal Row 1", Vector) = (0, 1, 0, 0)
+        [HideInInspector] _RadialGlobal_RadialTransformNormalRow2("Normal Row 2", Vector) = (0, 0, 1, 0)
+        [HideInInspector] _RadialGlobal_UseRigidAnchor("Rigid Anchor", Float) = 0
+    }
+
+    SubShader
+    {
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" }
+        Pass
+        {
+            Name "OmniRadialGpuPicker"
+            ZWrite On
+            ZTest [_OmniPickerZTest]
+            Cull [_OmniPickerCull]
+            ColorMask RGBA
+
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex OmniPickingVert
+            #pragma fragment OmniPickingPickFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
+            ENDHLSL
+        }
+    }
+}

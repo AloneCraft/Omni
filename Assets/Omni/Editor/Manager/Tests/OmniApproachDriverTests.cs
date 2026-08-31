@@ -17,18 +17,24 @@ namespace Omni.Editor.Manager.Tests
         private GameObject m_Target;
         private SceneView m_SceneView;
         private GameObject m_RadialRenderer;
+        private GameObject m_RadialCameraObject;
         private Material m_RadialMaterial;
         private GameObject m_PreviousSelection;
+        private float m_PreviousSafeCeilingOverride;
 
         [SetUp]
         public void SetUp()
         {
             m_PreviousSelection = Selection.activeGameObject;
+            m_PreviousSafeCeilingOverride =
+                SceneViewLogicalViewportController.CameraDistanceSafeCeilingOverrideForTesting;
         }
 
         [TearDown]
         public void TearDown()
         {
+            SceneViewLogicalViewportController.CameraDistanceSafeCeilingOverrideForTesting =
+                m_PreviousSafeCeilingOverride;
             Selection.activeGameObject = m_PreviousSelection;
 
             if (m_Target != null)
@@ -39,6 +45,11 @@ namespace Omni.Editor.Manager.Tests
             if (m_RadialRenderer != null)
             {
                 Object.DestroyImmediate(m_RadialRenderer);
+            }
+
+            if (m_RadialCameraObject != null)
+            {
+                Object.DestroyImmediate(m_RadialCameraObject);
             }
 
             if (m_RadialMaterial != null)
@@ -56,6 +67,103 @@ namespace Omni.Editor.Manager.Tests
             {
                 Object.DestroyImmediate(m_SceneView);
             }
+        }
+
+        [Test]
+        public void CameraDistanceSafeCeilingOverrideForTesting_OnlyTightensProductLimit()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+
+            SceneViewLogicalViewportController.CameraDistanceSafeCeilingOverrideForTesting =
+                float.NaN;
+            float resolvedMaximum =
+                SceneViewLogicalViewportController.ResolveCameraDistanceSafeCeiling(m_SceneView);
+            Assert.That(resolvedMaximum, Is.GreaterThan(0.0f));
+
+            SceneViewLogicalViewportController.CameraDistanceSafeCeilingOverrideForTesting =
+                resolvedMaximum * 0.5f;
+            Assert.That(
+                SceneViewLogicalViewportController.ResolveCameraDistanceSafeCeiling(m_SceneView),
+                Is.EqualTo(resolvedMaximum * 0.5f));
+
+            SceneViewLogicalViewportController.CameraDistanceSafeCeilingOverrideForTesting =
+                resolvedMaximum * 2.0f;
+            Assert.That(
+                SceneViewLogicalViewportController.ResolveCameraDistanceSafeCeiling(m_SceneView),
+                Is.EqualTo(resolvedMaximum),
+                "検証用Overrideは製品の安全上限を拡大してはいけません。");
+        }
+
+        [Test]
+        public void RadialCameraDistanceProxy_UsesOnlyIdentityRangeOrFixedSmoothProxy()
+        {
+            var threshold = new RadialSettings(
+                RadialMode.ThresholdLinearLog, 8.0f, 12.0f);
+            var smoothSmall = new RadialSettings(
+                RadialMode.SmoothLinearLog, 1.0f, 12.0f);
+            var smoothLarge = new RadialSettings(
+                RadialMode.SmoothLinearLog, 1000.0f, 12.0f);
+
+            Assert.That(
+                SceneViewLogicalViewportController.ResolveRadialCameraDistanceProxyCeiling(
+                    in threshold, 250000.0f),
+                Is.EqualTo(12.0f));
+            Assert.That(
+                SceneViewLogicalViewportController.ResolveRadialCameraDistanceProxyCeiling(
+                    in smoothSmall, 250000.0f),
+                Is.EqualTo(
+                    SceneViewLogicalViewportController.SmoothLinearLogCameraDistanceProxy));
+            Assert.That(
+                SceneViewLogicalViewportController.ResolveRadialCameraDistanceProxyCeiling(
+                    in smoothLarge, 250000.0f),
+                Is.EqualTo(
+                    SceneViewLogicalViewportController.SmoothLinearLogCameraDistanceProxy),
+                "SmoothLinearLogのSを論理注視距離としてcameraDistanceへ流用してはいけません。");
+            Assert.That(
+                SceneViewLogicalViewportController.ResolveRadialCameraDistanceProxyCeiling(
+                    in threshold, 5.0f),
+                Is.EqualTo(5.0f),
+                "曲線の範囲がfloat安全上限を拡大してはいけません。");
+        }
+
+        [Test]
+        public void CameraDistanceClamp_MovesPivotByRemovedOffsetAndPreservesEye()
+        {
+            Quaternion rotation = Quaternion.Euler(17.0f, 41.0f, 0.0f);
+            const float oldDistance = 250000.0f;
+            const float newDistance = 10.0f;
+            const float oldSize = 125000.0f;
+
+            Assert.That(
+                SceneViewLogicalViewportController.TryResolveCameraDistanceClamp(
+                    oldDistance, oldSize, newDistance, rotation,
+                    out float clampedSize, out Vector3 pivotDelta),
+                Is.True);
+
+            Vector3 oldOffset = rotation * Vector3.back * oldDistance;
+            Vector3 newOffset = rotation * Vector3.back * newDistance;
+            Vector3 oldEye = oldOffset;
+            Vector3 newEye = pivotDelta + newOffset;
+            Assert.That((newEye - oldEye).magnitude, Is.LessThan(0.05f));
+            Assert.That(clampedSize, Is.EqualTo(5.0f).Within(0.0001f));
+        }
+
+        [Test]
+        public void NearFrameDistance_StaysOutsideTargetSurface()
+        {
+            LogicalScalar radius = Parse("4");
+            LogicalScalar legacyInsideDistance = Parse("2.4");
+
+            Assert.That(
+                SceneViewLogicalViewportController.TryKeepNearFrameOutsideSurface(
+                    radius, legacyInsideDistance, out LogicalScalar adjusted),
+                Is.True);
+            Assert.That(adjusted, Is.GreaterThan(radius));
+            Assert.That(
+                LogicalScalar.TrySubtract(adjusted, radius, out LogicalScalar clearance),
+                Is.True);
+            Assert.That(clearance, Is.GreaterThan(LogicalScalar.Zero));
         }
 
         [Test]
@@ -157,8 +265,8 @@ namespace Omni.Editor.Manager.Tests
                     m_SceneView, focus, 10f),
                 Is.True);
 
-            float ceiling = (float)OmniEditorSettings.instance.CameraPivotFloatLimit *
-                SceneViewLogicalViewportController.CameraDistanceLimitRatio;
+            float ceiling =
+                SceneViewLogicalViewportController.ResolveCameraDistanceSafeCeiling(m_SceneView);
 
             // 1回で残り距離を大きく伸ばし、確実に上限を超えさせる
             // （newDistance = currentDistance × ratio^(-steps)、ratio≒1.4286なので
@@ -208,6 +316,16 @@ namespace Omni.Editor.Manager.Tests
             return (LogicalPosition3)pivotField.GetValue(viewportState);
         }
 
+        private static LogicalPosition3 GetLogicalFocusPivot(SceneView sceneView)
+        {
+            Assert.That(
+                SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    sceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot),
+                Is.True);
+            return snapshot.LogicalFocusPivot;
+        }
+
         /// <summary>
         /// 通常サイズの対象・通常距離では、精度上限が効かず従来どおりcameraDistanceだけで
         /// 表現される（＝LogicalPivotが対象の中心のまま動かない）ことを確認します。
@@ -221,6 +339,16 @@ namespace Omni.Editor.Manager.Tests
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
+            m_RadialCameraObject =
+                new GameObject("ApplyApproachStep threshold identity camera");
+            Camera radialCamera = m_RadialCameraObject.AddComponent<Camera>();
+            RadialCamera radialDriver =
+                m_RadialCameraObject.AddComponent<RadialCamera>();
+            radialDriver.mode = RadialMode.ThresholdLinearLog;
+            radialDriver.linearRadius = 100.0f;
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            viewState.UseGameCameraAsWarpCenter = true;
+            viewState.WarpCameraOverride = radialCamera;
             SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
 
             m_SceneView.rotation = Quaternion.identity;
@@ -236,8 +364,14 @@ namespace Omni.Editor.Manager.Tests
                 SceneViewLogicalViewportController.TryRecenterLogicalPivot(
                     m_SceneView, focus, 10f),
                 Is.True);
+            // TryRecenterLogicalPivotは実Scene View向けに滑らかなLookAtを使います。非表示の
+            // ScriptableObject SceneViewではアニメーション更新が無いため、同じ最終姿勢を
+            // instantで確定し、古いcameraDistanceを「通常距離」と誤認しないようにします。
+            m_SceneView.LookAt(
+                Vector3.zero, m_SceneView.rotation, 10f,
+                m_SceneView.orthographic, true);
 
-            OmniApproachDriver.ApplyApproachStep(m_SceneView, -1);
+            OmniApproachDriver.ApplyApproachStep(m_SceneView, 1);
 
             LogicalPosition3 pivotAfter = GetLogicalPivotViaReflection(m_SceneView);
             Assert.That(
@@ -247,6 +381,136 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 driftMetres, Is.EqualTo(LogicalScalar.Zero),
                 "通常距離では正本(LogicalPivot)が対象の中心から動いてはいけません。");
+        }
+
+        [Test]
+        public void FocusKeyContract_IsIndependentFromNavigatorOverlayAndRespectsGuiOwnership()
+        {
+            var focus = new Event { type = EventType.KeyDown, keyCode = KeyCode.F };
+
+            Assert.That(
+                SceneViewLogicalViewportController.ShouldHandleFocusKeyForTesting(
+                    focus, editingTextField: false, hotControl: 0),
+                Is.True);
+            Assert.That(
+                SceneViewLogicalViewportController.ShouldHandleFocusKeyForTesting(
+                    focus, editingTextField: true, hotControl: 0),
+                Is.False);
+            Assert.That(
+                SceneViewLogicalViewportController.ShouldHandleFocusKeyForTesting(
+                    focus, editingTextField: false, hotControl: 17),
+                Is.False);
+
+            // Unity標準Frame Selectedが先に消費してもrawTypeはKeyDownのままです。
+            // duringSceneGuiへUsedとして届いたFも、論理フレーミングで最終確定する契約です。
+            Assert.That(
+                SceneViewLogicalViewportController.ShouldHandleFocusKeyForTesting(
+                    EventType.Used, EventType.KeyDown, KeyCode.F,
+                    EventModifiers.None, editingTextField: false, hotControl: 0),
+                Is.True);
+
+            // 同じOS KeyDownがbeforeSceneGui・Shortcut・duringSceneGuiの複数入口へ届いても、
+            // 遠/近を1入力中に2回切り替えて元へ戻してはいけません。
+            SceneViewLogicalViewportController.ResetFocusKeyInvocationForTesting();
+            Assert.That(
+                SceneViewLogicalViewportController.TryBeginFocusKeyInvocationForTesting(),
+                Is.True);
+            Assert.That(
+                SceneViewLogicalViewportController.TryBeginFocusKeyInvocationForTesting(),
+                Is.False);
+            SceneViewLogicalViewportController.ResetFocusKeyInvocationForTesting();
+            Assert.That(
+                SceneViewLogicalViewportController.TryBeginFocusKeyInvocationForTesting(),
+                Is.True,
+                "次の独立したF入力は必ず受理します。");
+            SceneViewLogicalViewportController.ResetFocusKeyInvocationForTesting();
+        }
+
+        [Test]
+        public void FocusSelection_UsesChildLogicalBoundsAndRootChildSelectionToggleFarAndNear()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+            SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera);
+            m_SceneView.rotation = Quaternion.Euler(11.0f, 37.0f, 0.0f);
+
+            m_Target = new GameObject("FocusSelection logical bounds root");
+            LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
+            logical.LocalPosition = Vector("1e10", "2e10", "3e10");
+            logical.LocalScale = Vector("1", "1", "1");
+            GameObject child = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            child.transform.SetParent(m_Target.transform, false);
+            child.transform.localPosition = new Vector3(12.0f, -3.0f, 2.0f);
+            child.transform.localScale = new Vector3(8.0f, 4.0f, 2.0f);
+            Selection.activeGameObject = m_Target;
+
+            Assert.That(
+                OmniApproachDriver.TryResolveApproachFocus(
+                    m_Target, out LogicalPosition3 expectedFocus, out LogicalScalar _),
+                Is.True);
+            Quaternion rotationBefore = m_SceneView.rotation;
+
+            Assert.That(SceneViewLogicalViewportController.FocusSelection(m_SceneView), Is.True);
+            LogicalPosition3 firstPivot = GetLogicalPivotViaReflection(m_SceneView);
+            LogicalPosition3 firstFocus = GetLogicalFocusPivot(m_SceneView);
+            float firstSize = m_SceneView.size;
+            Assert.That(
+                SceneViewLogicalViewportController.TryGetFocusFrameStateForTesting(
+                    m_SceneView, out GameObject firstTarget, out bool firstNear),
+                Is.True);
+            // GPU PickerはAuthoring rootではなく、実際に描画した子Rendererを返すことがあります。
+            // 同じ論理Boundsを指すroot→childの選択変化を「別対象の最初のF」と誤認してはいけません。
+            Selection.activeGameObject = child;
+            Assert.That(SceneViewLogicalViewportController.FocusSelection(m_SceneView), Is.True);
+            LogicalPosition3 secondPivot = GetLogicalPivotViaReflection(m_SceneView);
+            LogicalPosition3 secondFocus = GetLogicalFocusPivot(m_SceneView);
+            float secondSize = m_SceneView.size;
+            Assert.That(
+                SceneViewLogicalViewportController.TryGetFocusFrameStateForTesting(
+                    m_SceneView, out GameObject secondTarget, out bool secondNear),
+                Is.True);
+            Selection.activeGameObject = m_Target;
+            Assert.That(SceneViewLogicalViewportController.FocusSelection(m_SceneView), Is.True);
+            LogicalPosition3 thirdPivot = GetLogicalPivotViaReflection(m_SceneView);
+            LogicalPosition3 thirdFocus = GetLogicalFocusPivot(m_SceneView);
+            float thirdSize = m_SceneView.size;
+            Assert.That(
+                SceneViewLogicalViewportController.TryGetFocusFrameStateForTesting(
+                    m_SceneView, out GameObject thirdTarget, out bool thirdNear),
+                Is.True);
+
+            Assert.That(firstFocus.Value.X, Is.EqualTo(expectedFocus.Value.X));
+            Assert.That(firstFocus.Value.Y, Is.EqualTo(expectedFocus.Value.Y));
+            Assert.That(firstFocus.Value.Z, Is.EqualTo(expectedFocus.Value.Z));
+            Assert.That(secondFocus.Value.X, Is.EqualTo(firstFocus.Value.X));
+            Assert.That(secondFocus.Value.Y, Is.EqualTo(firstFocus.Value.Y));
+            Assert.That(secondFocus.Value.Z, Is.EqualTo(firstFocus.Value.Z));
+            Assert.That(firstTarget, Is.SameAs(m_Target));
+            Assert.That(firstNear, Is.False);
+            Assert.That(
+                secondTarget, Is.SameAs(m_Target),
+                "GPU Pickerが子Rendererを返してもF状態の正本はLogicalTransform所有者です。");
+            Assert.That(
+                secondNear, Is.True,
+                "同じ選択への2回目FはUnity標準同様、近距離状態へ切り替えます。");
+            Assert.That(thirdFocus.Value.X, Is.EqualTo(firstFocus.Value.X));
+            Assert.That(thirdFocus.Value.Y, Is.EqualTo(firstFocus.Value.Y));
+            Assert.That(thirdFocus.Value.Z, Is.EqualTo(firstFocus.Value.Z));
+            Assert.That(
+                firstPivot != firstFocus || secondPivot != secondFocus || thirdPivot != thirdFocus,
+                Is.True,
+                "物理cameraDistanceの超過分は注視点ではなくproxy Pivotへ分離される必要があります。");
+            Assert.That(thirdTarget, Is.SameAs(m_Target));
+            Assert.That(
+                thirdNear, Is.False,
+                "3回目Fは遠距離状態へ戻り、2状態を決定的に切り替えます。");
+            // 非表示SceneViewではLookAtのアニメーション更新が走らないため、実sizeの変化は
+            // InteractionStageFocusGpuの外部SendInput＋実Repaintで検証します。
+            Assert.That(firstSize, Is.GreaterThan(0.0f));
+            Assert.That(secondSize, Is.GreaterThan(0.0f));
+            Assert.That(thirdSize, Is.GreaterThan(0.0f));
+            Assert.That(m_SceneView.rotation, Is.EqualTo(rotationBefore));
+            Assert.That(Selection.activeGameObject, Is.SameAs(m_Target));
         }
 
         private void CreateHiddenSceneView()
