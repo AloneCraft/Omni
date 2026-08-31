@@ -536,6 +536,38 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("$abortProfilerCapturePrefix", script);
         }
 
+        [Test]
+        public void EditModeCompletion_WaitsTwoEditorTurnsForSceneRestoration()
+        {
+            string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "_Project",
+                "Editor",
+                "OmniOpenEditorAutomation.cs"));
+            int begin = source.IndexOf(
+                "private static void ScheduleAfterTestRunnerCleanup",
+                StringComparison.Ordinal);
+            int end = source.IndexOf(
+                "private static string SelectFailureDetailsForCompletedRun",
+                begin,
+                StringComparison.Ordinal);
+            Assert.That(begin, Is.GreaterThanOrEqualTo(0));
+            Assert.That(end, Is.GreaterThan(begin));
+            string scheduler = source.Substring(begin, end - begin);
+
+            Assert.That(
+                System.Text.RegularExpressions.Regex.Matches(
+                    scheduler,
+                    "EditorApplication\\.delayCall").Count,
+                Is.EqualTo(2),
+                "Test RunnerのScene復元より後に完了応答を返すため、二つ先のEditor turnを待つ。");
+            StringAssert.Contains(
+                "ScheduleAfterTestRunnerCleanup(() =>",
+                source);
+        }
+
         /// <summary>
         /// 性能計測PlayerのIPCは、Build Settingsに依存しない許可済みのシーン名だけをBuilderへ渡します。
         /// </summary>

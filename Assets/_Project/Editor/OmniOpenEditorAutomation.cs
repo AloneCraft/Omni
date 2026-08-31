@@ -2367,6 +2367,20 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
+    /// Test RunnerのRunFinishedは、fixture前のScene setupをEditorへ復元し終える前に
+    /// 通知されます。同じdelayCallで完了応答を返すと、外部runnerが次Sceneを開いた後から
+    /// Test Runnerの復元が走り、そのSceneを上書きします。二つ先のEditor turnまで待ってから
+    /// 応答し、Test Runner所有のScene復元を先に完了させます。
+    /// </summary>
+    private static void ScheduleAfterTestRunnerCleanup(Action completion)
+    {
+        EditorApplication.delayCall += () =>
+        {
+            EditorApplication.delayCall += () => completion();
+        };
+    }
+
+    /// <summary>
     /// 最終集計と同じrunに属する失敗詳細だけを応答へ採用します。
     /// callback通知が遅延・再登録されても、成功runへ過去の失敗文を混入させません。
     /// </summary>
@@ -2829,10 +2843,8 @@ public static class OmniOpenEditorAutomation
             SaveTestResults(result);
             string failures = SelectFailureDetailsForCompletedRun(
                 result.FailCount, m_Failures.ToString());
-            EditorApplication.delayCall += () =>
-            {
-                CompleteEditModeTests(result, failures);
-            };
+            ScheduleAfterTestRunnerCleanup(() =>
+                CompleteEditModeTests(result, failures));
         }
 
         public void TestStarted(ITestAdaptor test)
