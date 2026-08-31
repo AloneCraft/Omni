@@ -82,6 +82,7 @@ namespace Omni.Editor.Diagnostics
         private static string s_MissProbeDiagnostic;
         private static string s_ColorDiagnostic;
         private static string s_CapturePath;
+        private static string s_TargetMaskPath;
         private static byte[] s_TargetMask;
         private static int s_TargetMaskWidth;
         private static int s_TargetMaskHeight;
@@ -589,6 +590,17 @@ namespace Omni.Editor.Diagnostics
                             $"{LogicalLinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic}.");
                         return;
                     }
+                    if (!TrySaveTargetMask(
+                            out string maskPath,
+                            out string savedMaskFailure))
+                    {
+                        Finish(
+                            false,
+                            "Actual input passed, but its GPU target ID mask could not be " +
+                            "preserved as same-run evidence: " + savedMaskFailure);
+                        return;
+                    }
+                    s_TargetMaskPath = maskPath;
                     Finish(
                         true,
                         $"Interaction Stage focus GPU verification: PASS, " +
@@ -604,7 +616,8 @@ namespace Omni.Editor.Diagnostics
                         $"{s_ClickMouseDownResult}/{s_ClickMouseUpResult}, " +
                         $"miss={s_MissPosition}/" +
                         $"{s_MissMouseDownResult}/{s_MissMouseUpResult}, " +
-                        $"color={s_ColorDiagnostic}, capture={s_CapturePath}");
+                        $"color={s_ColorDiagnostic}, capture={s_CapturePath}, " +
+                        $"targetMask={s_TargetMaskPath}");
                     break;
             }
         }
@@ -1291,6 +1304,78 @@ namespace Omni.Editor.Diagnostics
             return true;
         }
 
+        /// <summary>
+        /// 実GPU Pickingで判定に使用した対象IDだけを二値PNGとして保存します。
+        /// 通常描画では呼ばず、明示的な受入検証の成功証拠だけを永続化します。
+        /// </summary>
+        private static bool TrySaveTargetMask(out string path, out string failure)
+        {
+            path = null;
+            failure = null;
+            if (s_TargetMask == null || s_TargetMaskWidth <= 0 ||
+                s_TargetMaskHeight <= 0 ||
+                s_TargetMask.Length != s_TargetMaskWidth * s_TargetMaskHeight)
+            {
+                failure =
+                    $"invalid mask {s_TargetMaskWidth}x{s_TargetMaskHeight}/" +
+                    $"{s_TargetMask?.Length ?? 0}";
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(s_CapturePath))
+            {
+                failure = "the corresponding color capture path is empty";
+                return false;
+            }
+
+            path = Path.Combine(
+                Path.GetDirectoryName(s_CapturePath) ?? string.Empty,
+                Path.GetFileNameWithoutExtension(s_CapturePath) + "_target-id-mask.png");
+            var texture = new Texture2D(
+                s_TargetMaskWidth,
+                s_TargetMaskHeight,
+                TextureFormat.RGBA32,
+                false,
+                true)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            try
+            {
+                var pixels = new Color32[s_TargetMask.Length];
+                for (int index = 0; index < s_TargetMask.Length; index++)
+                {
+                    pixels[index] = s_TargetMask[index] == 0
+                        ? new Color32(0, 0, 0, 255)
+                        : new Color32(255, 255, 255, 255);
+                }
+                texture.SetPixels32(pixels);
+                texture.Apply(false, false);
+                string directory = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+                File.WriteAllBytes(path, texture.EncodeToPNG());
+                if (!File.Exists(path))
+                {
+                    failure = "PNG write completed without producing a file";
+                    path = null;
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception exception)
+            {
+                failure = exception.ToString();
+                path = null;
+                return false;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+        }
+
         private static bool TryMeasureTargetMask(
             out int apparentDiameter, out int targetPixels, out int width)
         {
@@ -1645,6 +1730,7 @@ namespace Omni.Editor.Diagnostics
             s_Moon = null;
             s_RestoreSelection = null;
             s_ViewState = null;
+            s_TargetMaskPath = null;
             s_TargetMask = null;
             s_TargetMaskWidth = 0;
             s_TargetMaskHeight = 0;
