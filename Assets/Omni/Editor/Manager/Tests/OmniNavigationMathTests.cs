@@ -723,6 +723,51 @@ namespace Omni.Editor.Manager.Tests
                 "roll-horizontal", Vector3.forward, Vector3.left);
         }
 
+        [TestCase(false, false, true)]
+        [TestCase(true, false, false)]
+        [TestCase(false, true, false)]
+        [TestCase(true, true, false)]
+        public void SpaceLookEligibility_Rejects2DAndRotationLock(
+            bool in2DMode,
+            bool rotationLocked,
+            bool expected)
+        {
+            Assert.That(
+                OmniSpaceLookDriver.IsRotationEligibleForTesting(
+                    in2DMode,
+                    rotationLocked),
+                Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void RmbModeScenarioMatrix_ContainsNineResolvableCells()
+        {
+            string[] scenarioIds = InteractionStageSpaceLookGpu.GetModeScenarioIdsForTesting();
+            Assert.That(scenarioIds, Has.Length.EqualTo(9));
+
+            var uniqueIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string scenarioId in scenarioIds)
+            {
+                Assert.That(uniqueIds.Add(scenarioId), Is.True, scenarioId);
+                Assert.That(
+                    InteractionStageSpaceLookGpu.TryResolveModeScenarioForTesting(
+                        scenarioId,
+                        out string mode,
+                        out Vector2 drag),
+                    Is.True,
+                    scenarioId);
+                Assert.That(mode, Is.Not.Empty, scenarioId);
+                Assert.That(drag.sqrMagnitude, Is.GreaterThan(0.0f), scenarioId);
+            }
+
+            Assert.That(
+                InteractionStageSpaceLookGpu.TryResolveModeScenarioForTesting(
+                    "orthographic-sideways",
+                    out _,
+                    out _),
+                Is.False);
+        }
+
         [Test]
         public void ApplyLookInversion()
         {

@@ -28,7 +28,6 @@ namespace Omni.Editor.Diagnostics
         private static int s_ReadbackDelay;
         private static int s_RenderCompletionUpdates;
         private static bool s_RenderRequested;
-        private static bool s_SubmitScheduled;
         private static bool s_FrameRendered;
         private static bool s_Running;
         private static bool s_InsideTick;
@@ -65,7 +64,6 @@ namespace Omni.Editor.Diagnostics
             s_ReadbackDelay = 0;
             s_RenderCompletionUpdates = 0;
             s_RenderRequested = false;
-            s_SubmitScheduled = false;
             s_FrameRendered = false;
             s_Running = true;
             EnsureRenderTarget(sceneView.camera);
@@ -89,11 +87,22 @@ namespace Omni.Editor.Diagnostics
 
         internal static bool IsRunningForTesting => s_Running;
 
+        /// <summary>
+        /// 上位Verifierが先に失敗・timeoutした場合、callbackを再入させずcapture所有権を解放します。
+        /// </summary>
+        internal static void CancelWithoutCallback()
+        {
+            if (s_Running)
+            {
+                ClearState();
+            }
+        }
+
         internal static string DescribeStateForTesting() =>
             $"running={s_Running}, insideTick={s_InsideTick}, " +
             $"remaining={s_RemainingUpdates}, readbackDelay={s_ReadbackDelay}, " +
             $"renderCompletionUpdates={s_RenderCompletionUpdates}, " +
-            $"renderRequested={s_RenderRequested}, submitScheduled={s_SubmitScheduled}, " +
+            $"renderRequested={s_RenderRequested}, " +
             $"frameRendered={s_FrameRendered}, pendingCompletion={s_PendingCompletion != null}, " +
             $"sceneView={s_SceneView?.titleContent?.text ?? "<null>"}, " +
             $"camera={s_SceneView?.camera?.GetEntityId() ?? 0}, target={s_OutputPath ?? "<null>"}";
@@ -189,13 +198,11 @@ namespace Omni.Editor.Diagnostics
 
                 if (!s_RenderRequested)
                 {
-                    if (!s_SubmitScheduled)
-                    {
-                        s_SubmitScheduled = true;
-                        EditorApplication.delayCall -= SubmitPendingRenderRequest;
-                        EditorApplication.delayCall += SubmitPendingRenderRequest;
-                    }
-                    return;
+                    // SingleCameraRequestは同期APIです。次のdelayCallへ再延期すると、
+                    // Scene View更新が続く環境でcallbackが飢餓し、request未提出のまま
+                    // 上位Verifierだけがtimeoutします。同じEditor updateから直接提出します。
+                    s_RenderRequested = true;
+                    SubmitRenderRequest(s_SceneView.camera, s_RenderTarget);
                 }
 
                 if (!s_FrameRendered)
@@ -230,27 +237,6 @@ namespace Omni.Editor.Diagnostics
             }
         }
 
-        private static void SubmitPendingRenderRequest()
-        {
-            EditorApplication.delayCall -= SubmitPendingRenderRequest;
-            s_SubmitScheduled = false;
-            if (!s_Running || s_RenderRequested || s_SceneView == null ||
-                s_SceneView.camera == null || s_RenderTarget == null)
-            {
-                return;
-            }
-
-            try
-            {
-                s_RenderRequested = true;
-                SubmitRenderRequest(s_SceneView.camera, s_RenderTarget);
-            }
-            catch (Exception exception)
-            {
-                Finish(false, exception.ToString());
-            }
-        }
-
         private static void OnEndCameraRendering(
             ScriptableRenderContext context,
             Camera camera)
@@ -264,6 +250,16 @@ namespace Omni.Editor.Diagnostics
             }
 
             // SubmitRenderRequestで指定した正確なScene Viewカメラの完了だけを受けます。
+            MarkRenderRequestCompleted();
+        }
+
+        private static void MarkRenderRequestCompleted()
+        {
+            if (!s_Running || !s_RenderRequested || s_FrameRendered)
+            {
+                return;
+            }
+
             s_FrameRendered = true;
             s_ReadbackDelay = GpuReadbackDelayUpdates;
         }
@@ -296,6 +292,9 @@ namespace Omni.Editor.Diagnostics
                 // 同じRTへ揃える必要があります。同期requestの間だけ設定して即時復元します。
                 camera.targetTexture = destination;
                 RenderPipeline.SubmitRenderRequest(camera, request);
+                // Unity 6のURP render requestは同期処理です。endCameraRenderingが
+                // Orthographic Scene Viewで通知されない場合も、正常return時点でRTは完成済みです。
+                MarkRenderRequestCompleted();
             }
             finally
             {
@@ -327,8 +326,6 @@ namespace Omni.Editor.Diagnostics
             };
             s_RenderTarget.Create();
             s_RenderRequested = false;
-            s_SubmitScheduled = false;
-            EditorApplication.delayCall -= SubmitPendingRenderRequest;
             s_FrameRendered = false;
             s_ReadbackDelay = 0;
         }
@@ -448,9 +445,7 @@ namespace Omni.Editor.Diagnostics
             s_ReadbackDelay = 0;
             s_RenderCompletionUpdates = 0;
             s_RenderRequested = false;
-            s_SubmitScheduled = false;
             s_FrameRendered = false;
-            EditorApplication.delayCall -= SubmitPendingRenderRequest;
             ReleaseRenderTarget();
         }
 

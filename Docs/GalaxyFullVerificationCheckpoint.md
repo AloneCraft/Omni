@@ -27,7 +27,9 @@ DX12 Player、性能まで同一runの証拠ですべて合格させる。途中
 | U-08製品実装 | `OmniSpaceLookDriver`がドラッグ開始Quaternionと累積deltaからcamera-local up/right回転を再構成。Perspectiveは論理eyeを維持し、Overlayは`World Euler`を明示。U-08数値・シナリオ契約7件と外部RMB protocol契約が合格 |
 | U-08 Perspective実入力行列 | 最新コンパイル済みAssemblyへ実Windows `SendInput`を送り、S00の直立／Top／Bottom／90度roll × 横／縦／斜めの12/12セルが合格。最新証拠は`TestResults/GalaxyFull/20260831T115254734Z-U08-S00_StandardPrimitive-upright-horizontal`から`20260831T115402600Z-U08-S00_StandardPrimitive-roll-diagonal`までの各ディレクトリ。全セルで期待Quaternion誤差0度、適用後10 Repaintのdrift 0度、論理eye不変、要求方向のGPU像移動を確認 |
 | U-08 Radial／BRG／Galaxy代表経路 | S02 Legacy、S05 BRG、実Galaxyの90度roll＋水平RMBが再合格。証拠は`20260831T115435523Z-U08-S02_LogicalFarRadial-roll-horizontal`、`20260831T115439576Z-U08-S05_GalaxyRepresentativeBrg-roll-horizontal`、`20260831T115517316Z-U08-Galaxy-roll-horizontal` |
-| 最新Editor回帰 | `run-galaxy-interaction-regression-tests`が45/45、`run-editmode-tests`が847/847、failed／skip 0。`Logs/Editor.log`の最新`Tundra build success`はline 251152で、最新`error CS`のline 232286より後 |
+| U-08 Orthographic／2D／Rotation Lock | S00へ実Windows `SendInput`を送り、Orthographic rollの横／縦／斜め3/3、2D native pan 3/3、Rotation Lock native pan 3/3が合格。証拠は`20260831T131917304Z-U08-S00_StandardPrimitive-orthographic-roll-horizontal`から`20260831T132157721Z-U08-S00_StandardPrimitive-locked-diagonal`まで。Orthographicは期待Quaternion誤差0度、2D／Lockは回転変化0度で、全件GPU提示・hotControl解放・10 Repaint安定を確認 |
+| Galaxy StillCapture raw姿勢復元 | 修正前の`run-galaxy-tests`で`GalaxyStillCapture_RestoresRawRotationAfterCaptureEvaluation`がraw limb `1→0`で失敗することを再現。Active状態を先に、raw姿勢を最後に復元する`5396cac`後、同じsuiteが21/21合格 |
+| 最新Editor回帰 | `run-galaxy-interaction-regression-tests`が52/52、`run-galaxy-tests`が21/21、`run-editmode-tests`が853/853、failed／skip 0。`Logs/Editor.log`の最新`Tundra build success`はline 275438で、最新`error CS`のline 255186より後 |
 
 ## 部分完了
 
@@ -40,11 +42,11 @@ DX12 Player、性能まで同一runの証拠ですべて合格させる。途中
 | Garden DX12 Build | variant爆発を早期診断できる | 失敗までにD3D11 shader compileが発生。DX12限定かつ30分以内の成功Buildは未達 |
 | 性能計測 | Profiler captureとbenchmark出力基盤を追加 | 現行Unity・PC High・DX12・BRG・カリングONの300 warm-up＋1,000 frame合格値は未取得 |
 | VFX／ShaderGraph変換 | patcher、manifest、外部化shader、Build検証の契約テストを確認 | Oasis実SceneおよびPlayerの表示・性能受入はGalaxy総合検証とは別で未確認 |
-| U-08全姿勢・全入力行列 | PerspectiveのS00で4姿勢×3入力を全件確認し、S02／S05／Galaxyの代表roll水平も確認 | Orthographic／2D／Rotation Lock、全証拠を束ねる単一親run-id、S02／S05／Galaxyでの非代表セルは未確認 |
+| U-08全姿勢・全入力行列 | S00でPerspective 4姿勢×3入力、Orthographic roll×3入力、2D×3入力、Rotation Lock×3入力を確認し、S02／S05／Galaxyの代表roll水平も再確認 | 全証拠を束ねる単一親run-id、S02／S05／Galaxyでの非代表セルは未確認 |
 
 ## 未完了・未着手
 
-- `verify-galaxy-full`統合入口と、同一run-idによるU-01〜U-08／G-01〜G-30証拠集約。
+- `verify-galaxy-full`統合入口と、同一run-idによるU-01〜U-08／G-01〜G-31証拠集約。
 - 移動・回転・拡縮ギズモの実drag、軸端点、縦横比のGPU検証。
 - 安全域の内外・手前奥、Legacy／BRGを含む実GPU合成マトリクス。
 - Standard／Short／Longの全Show・全Shot境界をScene View／Game View／Play Modeで検証。
@@ -64,7 +66,7 @@ DX12 Player、性能まで同一runの証拠ですべて合格させる。途中
 
 ## 次の実行順
 
-1. U-08のOrthographic／2D／Rotation Lockを実入力で確認し、Perspective 12セルと段階代表結果を単一親run-idへ集約する。
+1. U-08のPerspective／Orthographic／2D／Rotation Lockと段階代表結果を単一親run-idへ集約し、非代表段階セルの必要範囲を実行する。
 2. GalaxyホイールのIDマスク／カラー相関失敗を同じ段階順で局所化し、共通層で修正する。
 3. 輪郭、F 3状態、Overlay非表示、ギズモ、安全域GPUマトリクスを同一runへ統合する。
 4. 全Show／Shot、Play/lifecycle、DX12 Player Build、300/1,000 frame性能の順に受入を完了する。

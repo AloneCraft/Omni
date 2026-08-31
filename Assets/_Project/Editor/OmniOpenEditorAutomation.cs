@@ -396,8 +396,12 @@ public static class OmniOpenEditorAutomation
                           "SceneCanvasHit_RejectsOverlayAndAcceptsCameraRectDescendant",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                           "RightDragScript_ReleasesStaleClutchAndSettlesCursorBeforeMeasuredDown",
-                         "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
-                          "CompletionCallbackThrows_CaptureOwnershipWasAlreadyReleased",
+                          "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
+                           "Source_UsesUrpRenderRequest_AndHasNoBackbufferOrOsFallback",
+                          "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
+                           "CompletionCallbackThrows_CaptureOwnershipWasAlreadyReleased",
+                          "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
+                           "Source_MarksSuccessfulSynchronousRenderRequestAsComplete",
                           "Omni.Editor.Manager.Tests.SceneViewLogicalViewportVetoTests." +
                         "TryGetLogicalViewportVeto_ActiveBrgOnlyTarget_DoesNotReportEmptyScene",
                         "Omni.Editor.Manager.Tests.OmniGridDepthRendererTests." +
@@ -428,6 +432,10 @@ public static class OmniOpenEditorAutomation
                         "SpaceLookScenarioMatrix_ContainsTwelveResolvableCells",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "SpaceLookScenarioOrientations_AreDeterministic",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "SpaceLookEligibility_Rejects2DAndRotationLock",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "RmbModeScenarioMatrix_ContainsNineResolvableCells",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "NearFrameDistance_StaysOutsideTargetSurface",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +

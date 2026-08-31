@@ -199,6 +199,19 @@ namespace Omni.Editor.SceneViewNavigation
             return true;
         }
 
+        internal static bool IsRotationEligibleForTesting(
+            bool in2DMode,
+            bool rotationLocked) =>
+            !in2DMode && !rotationLocked;
+
+        internal static void ResetDiagnosticsForTesting(SceneView sceneView)
+        {
+            if (sceneView != null)
+            {
+                States.Remove(sceneView);
+            }
+        }
+
         private static bool TryBegin(SceneView sceneView)
         {
             if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
@@ -245,7 +258,10 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         private static bool IsRotationEligible(SceneView sceneView) =>
-            sceneView != null && !sceneView.in2DMode && !sceneView.isRotationLocked;
+            sceneView != null &&
+            IsRotationEligibleForTesting(
+                sceneView.in2DMode,
+                sceneView.isRotationLocked);
 
         private static void OnEditorFocusChanged(bool focused)
         {

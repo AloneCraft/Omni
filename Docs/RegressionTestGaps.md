@@ -53,6 +53,7 @@
 | G-28 | 水平RMBの外部実入力なのに、最初のdragだけY deltaが混ざる、またはcursorが始点へ留まらず製品回帰と誤診する | Unity子Windowをfocusする前のcursorを始点にしたうえ、前回中断やAssembly reloadで残ったRMBクラッチ／mouse-jumpingを測定gestureへ持ち込んだ | `SendInput`が水平moveだけを送った事実、最終cursor座標 | focus後に未対応RMB Upで残留クラッチを解放し、物理始点を再設定してhover moveをdrainしてから測定RMB Downする。製品driverの累積deltaと要求軸を同一証拠へ保存する |
 | G-29 | RMBで論理eyeが動いたと誤判定する | Fフォーカス直後、cameraDistance／Logical Pivotが安定する前のeyeを基準にし、実RMB開始時のeyeと比較していなかった | setup直後のeye、終了後のeye | 製品driverがMouseDownで固定した`StartEye`を診断へ保存し、終了後はその値と厳密比較する。入力前GPU capture時にもsettled eyeを再取得する |
 | G-30 | GPU captureが完了しても検証が`WaitBeforeCapture`でtimeoutし、原因が残らない | Captureの`Tick`内で利用者callbackを呼び、callback例外をCapture自身の例外として再捕捉したため、解放済みcallbackへ失敗通知できなかった | PNG生成、Capture内部state、呼出側watchdog | Capture所有権をcallback前に解放し、利用者callbackはCaptureのcatchを抜けた`finally`で一度だけ実行する。呼出側callback例外は即時の検証基盤失敗にし、timeout時はCapture stateを出力する |
+| G-31 | Galaxy静止画検証後にLogicalTransformのraw回転最下位bitが失われる | raw姿勢を復元した後で`SetActive(true)`し、`OnEnable`が有限なUnity Transformからfloat精度で再初期化する順序を検証していなかった | 見た目のQuaternion一致、float変換後の回転一致 | Active状態を先に復元して全`OnEnable`を完了させ、その後に親から順にraw姿勢を復元する。最下位bitを意図的に変えたraw配列、位置、回転、Scale、有効状態の完全一致をEditModeで確認する |
 
 ## 現在の自動検証への対応
 
@@ -75,9 +76,10 @@
 | G-24 | `OmniOpenEditorAutomation`の明示フィルターと、回帰コマンド出力のpassed件数／XML test-case名 |
 | G-25 | `refresh`後の`editor-state`に加え、`Logs/Editor.log`の最新`Tundra build success`／`error CS`順序確認 |
 | G-26 | `OmniExternalInputBridgeTests.SceneCanvasHit_RejectsOverlayAndAcceptsCameraRectDescendant`と`InteractionStageFocusGpu`のScene canvas候補フィルター。失敗時はUI最前面要素・GPU probe・Unity Pickingを分離して記録する |
-| G-27 | PerspectiveのS00で`InteractionStageSpaceLookGpu.{姿勢}-{方向}`を使い、直立／Top／Bottom／90度roll × 横／縦／斜めの12/12実OS入力を確認済み。期待Quaternion誤差0度、論理eye不変、GPU像移動、終了後10 Repaintのdrift 0度を各結果へ保存した。S02 Legacy／S05 BRG／Galaxyはroll水平の代表セルを確認済み。残るOrthographic／2D／Rotation Lockと単一親run-id集約は未合格 |
+| G-27 | PerspectiveのS00で直立／Top／Bottom／90度roll × 横／縦／斜めの12/12実OS入力を確認済み。Orthographicのroll × 3方向も期待Quaternion誤差0度で合格し、2D／Rotation Lockは各3方向が回転変化0度のnative panとして合格した。全セルで論理eye/pivot、GPU像、終了後10 Repaintを確認した。S02 Legacy／S05 BRG／Galaxyはroll水平の代表セルを再確認済み。残るのは非代表段階セルと単一親run-id集約 |
 | G-28/G-29 | `InteractionStageSpaceLookGpu`がfocus後cursor安定化、driver累積delta、MouseDown時`StartEye`、settled eye、終了eyeを同一結果へ記録する |
-| G-30 | `OmniSceneViewCaptureTests.CompletionCallbackThrows_CaptureOwnershipWasAlreadyReleased`と、各GPU検証のcallback例外境界・Capture state付きwatchdog |
+| G-30 | `OmniSceneViewCaptureTests`のcallback所有権、delayCall非使用、同期URP request完了契約と、各GPU検証のCapture state付きwatchdog |
+| G-31 | `GalaxyMathTests.GalaxyStillCapture_RestoresRawRotationAfterCaptureEvaluation`。修正前20/21の赤、修正後21/21の緑を同じUnity Editorで確認 |
 
 ## 変更完了時の記録テンプレート
 

@@ -234,6 +234,9 @@ result.rgb = face.rgb × face.a + scene.rgb × (1 - face.a)
 Bottom、任意rollの各開始姿勢で、入力前後のforward/up/right、論理eye/pivot、対象ID画素を保存する。
 横入力のpitch混入、縦入力のyaw混入、イベント分割による姿勢差、ドラッグ終了後10 Repaintでの
 姿勢driftが規定誤差内にない場合は失敗とする。製品APIの直接呼び出しだけでは合格にしない。
+Orthographicでも横／縦／斜めのorbitを同じ証拠形式で確認する。2D／Rotation Lockでは製品の
+Quaternion driverが介入せずUnity互換panが成立し、回転不変、論理eye/pivot変化、GPU像移動、
+入力終了後10 Repaintの無driftが同時に成立することを確認する。
 
 ## 5. 検証マトリクス
 
@@ -303,8 +306,10 @@ Bottom、任意rollの各開始姿勢で、入力前後のforward/up/right、論
 - 普遍条件と既存テストの対応表は未完成である。
 - U-08のcamera-local Quaternion driver、RMB外部入力protocol、World Euler表示ラベルは実装済みである。
 - PerspectiveのS00では、直立／Top／Bottom／90度roll × RMB横／縦／斜めの12セルが、外部Windows入力からQuaternion、論理eye、GPU対象画素、終了後10 Repaintまで合格した。
+- Orthographicの90度roll × RMB横／縦／斜め3セルは、論理pivot中心のorbit、期待Quaternion誤差0度、GPU提示、終了後10 Repaintまで合格した。
+- 2DとRotation LockはそれぞれRMB横／縦／斜め3セルがUnity互換panとして合格し、全6セルで回転変化0度、論理eye/pivotとGPU像の移動、終了後10 Repaintの安定を確認した。
 - S02 Legacy、S05 BRG、実Galaxyでは90度rollの水平RMB代表セルが同じ経路で合格した。
-- U-08の残りはOrthographic／2D／Rotation Lock、非代表段階セル、単一親run-idへの証拠集約である。これらをPerspective合格から推定しない。
+- U-08の残りは非代表段階セルと、全証拠を束ねる単一親run-idへの集約である。これらをS00と代表セルの合格から推定しない。
 
 ### Target State
 
