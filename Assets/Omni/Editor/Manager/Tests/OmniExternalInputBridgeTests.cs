@@ -144,6 +144,43 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void RequestCleanup_WhenExternalReaderDeniesDelete_DoesNotThrowAndRetriesLater()
+        {
+            string directory = Path.GetFullPath(Path.Combine(
+                Application.dataPath,
+                "..",
+                "Temp",
+                "OmniExternalInputBridgeTests"));
+            Directory.CreateDirectory(directory);
+            string path = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".json");
+            File.WriteAllText(path, "{}");
+
+            try
+            {
+                using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    Assert.That(
+                        OmniExternalInputBridge.TryDeleteIfExistsForTesting(path),
+                        Is.False,
+                        "外部readerとのdelete sharing競合は例外ではなく有限再試行へ渡します。");
+                    Assert.That(File.Exists(path), Is.True);
+                }
+
+                Assert.That(
+                    OmniExternalInputBridge.TryDeleteIfExistsForTesting(path),
+                    Is.True);
+                Assert.That(File.Exists(path), Is.False);
+            }
+            finally
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+
+        [Test]
         public void SceneCanvasHit_RejectsOverlayAndAcceptsCameraRectDescendant()
         {
             var root = new VisualElement();

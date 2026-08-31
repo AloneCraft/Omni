@@ -19,6 +19,7 @@ namespace Omni.Editor.Diagnostics
         MouseWheel,
         KeyDown,
         KeyUp,
+        CaptureSceneView,
     }
 
     /// <summary>
@@ -42,6 +43,7 @@ namespace Omni.Editor.Diagnostics
         public string kind;
         public int virtualKey;
         public int wheelDelta;
+        public string outputPath;
     }
 
     /// <summary>外部入力送信プロセスがUnityへ返す実行証拠です。</summary>
@@ -106,12 +108,15 @@ namespace Omni.Editor.Diagnostics
         private static OmniExternalInputKind s_Kind;
         private static int s_VirtualKey;
         private static int s_WheelDelta;
+        private static string s_OutputPath;
         private static string s_RequestId;
         private static double s_Deadline;
         private static Action<bool, string> s_Completion;
         private static bool s_WaitingForScreenRect;
         private static int s_ScreenRectAttemptCount;
+        private static int s_PublishAttemptCount;
         private const int MaximumScreenRectAttempts = 8;
+        private const int MaximumPublishAttempts = 30;
         private const float ScreenRectTolerance = 16.0f;
 
         internal static bool IsPending => s_Completion != null;
@@ -160,6 +165,32 @@ namespace Omni.Editor.Diagnostics
                 kind,
                 virtualKey,
                 wheelDelta,
+                null,
+                completion);
+        }
+
+        /// <summary>
+        /// 外部Windowsプロセスで、前面にあるScene Viewカメラ領域の最終合成画像をPNGへ保存します。
+        /// Camera単体RenderRequestには含まれないEditor境界面・線の実提示証拠専用です。
+        /// </summary>
+        internal static void RequestSceneViewCapture(
+            SceneView sceneView,
+            string outputPath,
+            Action<bool, string> completion)
+        {
+            string fullPath = string.IsNullOrWhiteSpace(outputPath)
+                ? string.Empty
+                : Path.GetFullPath(outputPath);
+            RequestCore(
+                sceneView,
+                new Vector2(
+                    sceneView?.camera?.pixelWidth * 0.5f ?? 0.0f,
+                    sceneView?.camera?.pixelHeight * 0.5f ?? 0.0f),
+                Vector2.zero,
+                OmniExternalInputKind.CaptureSceneView,
+                0,
+                0,
+                fullPath,
                 completion);
         }
 
@@ -180,6 +211,7 @@ namespace Omni.Editor.Diagnostics
                 OmniExternalInputKind.MouseRightDrag,
                 0,
                 0,
+                null,
                 completion);
         }
 
@@ -190,6 +222,7 @@ namespace Omni.Editor.Diagnostics
             OmniExternalInputKind kind,
             int virtualKey,
             int wheelDelta,
+            string outputPath,
             Action<bool, string> completion)
         {
             if (IsPending)
@@ -212,15 +245,17 @@ namespace Omni.Editor.Diagnostics
             s_Kind = kind;
             s_VirtualKey = virtualKey;
             s_WheelDelta = wheelDelta;
+            s_OutputPath = outputPath;
             s_RequestId = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
             s_Completion = completion;
             s_WaitingForScreenRect = true;
             s_ScreenRectAttemptCount = 0;
+            s_PublishAttemptCount = 0;
 
             Directory.CreateDirectory(DirectoryPath);
-            DeleteIfExists(RequestPath);
-            DeleteIfExists(ResponsePath);
-            DeleteIfExists(MouseDownObservedPath);
+            _ = TryDeleteIfExists(RequestPath);
+            _ = TryDeleteIfExists(ResponsePath);
+            _ = TryDeleteIfExists(MouseDownObservedPath);
             SceneView.beforeSceneGui -= ObserveMouseDown;
             sceneView.rootVisualElement.UnregisterCallback<PointerDownEvent>(
                 ObservePointerDown, TrickleDown.TrickleDown);
@@ -360,12 +395,44 @@ namespace Omni.Editor.Diagnostics
                         return false;
                     }
                     break;
+                case OmniExternalInputKind.CaptureSceneView:
+                    if (request.virtualKey != 0 || request.wheelDelta != 0 ||
+                        !IsSafeCapturePath(request.outputPath))
+                    {
+                        reason = "Scene View capture payload or output path is invalid";
+                        return false;
+                    }
+                    break;
                 default:
                     reason = "input kind is unsupported";
                     return false;
             }
 
             return true;
+        }
+
+        private static bool IsSafeCapturePath(string outputPath)
+        {
+            if (string.IsNullOrWhiteSpace(outputPath))
+            {
+                return false;
+            }
+
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(outputPath);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."))
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
+                Path.DirectorySeparatorChar;
+            return fullPath.StartsWith(projectRoot, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(
+                    Path.GetExtension(fullPath), ".png", StringComparison.OrdinalIgnoreCase);
         }
 
         internal static bool ValidateResponseForTesting(
@@ -480,6 +547,7 @@ namespace Omni.Editor.Diagnostics
                 kind = s_Kind.ToString(),
                 virtualKey = s_VirtualKey,
                 wheelDelta = s_WheelDelta,
+                outputPath = s_OutputPath,
             };
             if (!ValidateRequestForTesting(request, out string reason))
             {
@@ -490,9 +558,17 @@ namespace Omni.Editor.Diagnostics
             try
             {
                 string temporaryPath = RequestPath + ".tmp";
-                DeleteIfExists(temporaryPath);
+                if (!TryDeleteIfExists(temporaryPath))
+                {
+                    RetryRequestPublication(sceneView, temporaryPath);
+                    return;
+                }
                 File.WriteAllText(temporaryPath, JsonUtility.ToJson(request, true));
-                DeleteIfExists(RequestPath);
+                if (!TryDeleteIfExists(RequestPath))
+                {
+                    RetryRequestPublication(sceneView, RequestPath);
+                    return;
+                }
                 File.Move(temporaryPath, RequestPath);
             }
             catch (Exception exception)
@@ -506,6 +582,23 @@ namespace Omni.Editor.Diagnostics
             SceneView.duringSceneGui -= CaptureAndPublishRequest;
             EditorApplication.update -= PollResponse;
             EditorApplication.update += PollResponse;
+        }
+
+        private static void RetryRequestPublication(SceneView sceneView, string lockedPath)
+        {
+            s_PublishAttemptCount++;
+            if (s_PublishAttemptCount >= MaximumPublishAttempts)
+            {
+                Complete(
+                    false,
+                    "External input request file remained locked after " +
+                    $"{s_PublishAttemptCount} publication attempts: {lockedPath}");
+                return;
+            }
+
+            // 外部PowerShellが前要求を読み終える瞬間と重なった場合だけ、次のScene GUIで
+            // 再試行します。updateを占有するsleepや無限ポーリングは行いません。
+            sceneView.Repaint();
         }
 
         internal static Vector2 ConvertCameraGuiToScreenForTesting(
@@ -642,8 +735,11 @@ namespace Omni.Editor.Diagnostics
             s_InputPanelRoot?.UnregisterCallback<IMGUIEvent>(
                 ObserveImguiEvent, TrickleDown.TrickleDown);
             EditorApplication.update -= PollResponse;
-            DeleteIfExists(RequestPath);
-            DeleteIfExists(MouseDownObservedPath);
+            // 外部プロセスがちょうど旧要求を読んでいる場合、Windowsではdelete sharingが
+            // 無いため削除できません。状態解放と完了callbackは必ず進め、次要求の原子的な
+            // 公開処理で有限回だけ再試行します。
+            _ = TryDeleteIfExists(RequestPath);
+            _ = TryDeleteIfExists(MouseDownObservedPath);
             s_SceneView = null;
             s_InputPanelRoot = null;
             s_GuiPosition = default;
@@ -651,11 +747,13 @@ namespace Omni.Editor.Diagnostics
             s_Kind = default;
             s_VirtualKey = 0;
             s_WheelDelta = 0;
+            s_OutputPath = null;
             s_RequestId = null;
             s_Deadline = 0.0;
             s_Completion = null;
             s_WaitingForScreenRect = false;
             s_ScreenRectAttemptCount = 0;
+            s_PublishAttemptCount = 0;
             return completion;
         }
 
@@ -754,9 +852,17 @@ namespace Omni.Editor.Diagnostics
             try
             {
                 string temporaryPath = MouseDownObservedPath + ".tmp";
-                DeleteIfExists(temporaryPath);
+                if (!TryDeleteIfExists(temporaryPath))
+                {
+                    throw new IOException(
+                        "MouseDown observation temporary file is locked: " + temporaryPath);
+                }
                 File.WriteAllText(temporaryPath, JsonUtility.ToJson(observation, true));
-                DeleteIfExists(MouseDownObservedPath);
+                if (!TryDeleteIfExists(MouseDownObservedPath))
+                {
+                    throw new IOException(
+                        "MouseDown observation file is locked: " + MouseDownObservedPath);
+                }
                 File.Move(temporaryPath, MouseDownObservedPath);
             }
             catch (Exception exception)
@@ -765,11 +871,28 @@ namespace Omni.Editor.Diagnostics
             }
         }
 
-        private static void DeleteIfExists(string path)
+        internal static bool TryDeleteIfExistsForTesting(string path)
         {
-            if (File.Exists(path))
+            return TryDeleteIfExists(path);
+        }
+
+        private static bool TryDeleteIfExists(string path)
+        {
+            try
             {
-                File.Delete(path);
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
             }
         }
 

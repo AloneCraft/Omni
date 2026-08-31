@@ -30,7 +30,8 @@ namespace OmniGalaxyExternalInput
         MouseRightDrag,
         MouseWheel,
         KeyDown,
-        KeyUp
+        KeyUp,
+        CaptureSceneView
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -688,7 +689,55 @@ function Invoke-ExternalInputRequest {
     }
 
     $mouseDownObserved = $kind -ne [OmniGalaxyExternalInput.InputKind]::MouseClick
-    if ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag) {
+    if ($kind -eq [OmniGalaxyExternalInput.InputKind]::CaptureSceneView) {
+        $outputPath = [System.IO.Path]::GetFullPath([string]$Request.outputPath)
+        $normalRootWithSeparator = $normalRoot + [System.IO.Path]::DirectorySeparatorChar
+        if (-not $outputPath.StartsWith(
+                $normalRootWithSeparator,
+                [System.StringComparison]::OrdinalIgnoreCase) -or
+            -not [string]::Equals(
+                [System.IO.Path]::GetExtension($outputPath),
+                '.png',
+                [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Scene View capture output must be a PNG inside the project root.'
+        }
+
+        $native = [OmniGalaxyExternalInput.NativeInput]::Send(
+            [long]$Request.mainWindowHandle,
+            [int]$Request.screenX,
+            [int]$Request.screenY,
+            [OmniGalaxyExternalInput.InputKind]::MouseMove,
+            0,
+            0)
+        if ([string]::IsNullOrEmpty([string]$native.Failure) -and
+            $native.PointOwnedByUnity -and
+            $native.ForegroundWindow -eq [long]$Request.mainWindowHandle) {
+            Add-Type -AssemblyName System.Drawing
+            $width = [int]$Request.sceneViewRight - [int]$Request.sceneViewLeft
+            $height = [int]$Request.sceneViewBottom - [int]$Request.sceneViewTop
+            $directory = [System.IO.Path]::GetDirectoryName($outputPath)
+            [System.IO.Directory]::CreateDirectory($directory) | Out-Null
+            $temporaryPath = $outputPath + '.tmp.png'
+            $bitmap = New-Object System.Drawing.Bitmap($width, $height)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            try {
+                $graphics.CopyFromScreen(
+                    [int]$Request.sceneViewLeft,
+                    [int]$Request.sceneViewTop,
+                    0,
+                    0,
+                    $bitmap.Size,
+                    [System.Drawing.CopyPixelOperation]::SourceCopy)
+                $bitmap.Save(
+                    $temporaryPath,
+                    [System.Drawing.Imaging.ImageFormat]::Png)
+            } finally {
+                $graphics.Dispose()
+                $bitmap.Dispose()
+            }
+            Move-Item -LiteralPath $temporaryPath -Destination $outputPath -Force
+        }
+    } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag) {
         $native = [OmniGalaxyExternalInput.NativeInput]::SendRightDrag(
             [long]$Request.mainWindowHandle,
             [int]$Request.screenX,
