@@ -301,8 +301,9 @@ Bottom、任意rollの各開始姿勢で、入力前後のforward/up/right、論
 - [RegressionTestGaps.md](RegressionTestGaps.md) に、実操作を代替確認で済ませた回帰が記録されている。
 - 一部GPU画像テストは、比較前の対象画素存在確認が未実装である。
 - 普遍条件と既存テストの対応表は未完成である。
-- U-08のcamera-local Quaternion driver、RMB外部入力protocol、World Euler表示ラベルは未実装である。
-- 現在の通常RMB回転はUnity標準経路に残っており、Top／Bottom／任意rollでU-08を満たさない。
+- U-08のcamera-local Quaternion driver、RMB外部入力protocol、World Euler表示ラベルは実装済みである。
+- 任意rollの水平RMBはS00／S02／S05 BRG／実Galaxyで、外部Windows入力からQuaternion、論理eye、対象ID画素まで合格した。
+- U-08の実入力行列は部分完了であり、直立／Top／Bottomの横、全姿勢の縦／斜め、終了後10 Repaint、Orthographic／2D／Rotation Lockは未合格である。
 
 ### Target State
 

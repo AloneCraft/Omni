@@ -680,7 +680,10 @@ namespace Omni.Editor.Overlay
             var rotationZ = new FloatField("Z") { name = RotationZFieldName };
             FloatField[] rotationFields = { rotationX, rotationY, rotationZ };
             string rotationTooltip = OmniL10n.Tr(
-                "The orientation of the Scene View camera (Euler angles, in degrees).\n" +
+                "The absolute world-space orientation of the Scene View camera " +
+                "(World Euler angles, in degrees).\n" +
+                "RMB navigation is screen-relative and rotates around the camera local axes; " +
+                "these fields are not yaw/pitch/roll controls.\n" +
                 "Enter a value and press Enter to change the orientation while keeping the position.");
             foreach (FloatField field in rotationFields)
             {
@@ -696,7 +699,8 @@ namespace Omni.Editor.Overlay
             positionRow.Add(positionZ);
 
             var rotationRow = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            rotationRow.Add(new SelectableLabel(OmniL10n.Tr("Angle")) { style = { minWidth = 30.0f } });
+            rotationRow.Add(new SelectableLabel(OmniL10n.Tr("World Euler"))
+                { style = { minWidth = 62.0f } });
             rotationRow.Add(rotationX);
             rotationRow.Add(rotationY);
             rotationRow.Add(rotationZ);

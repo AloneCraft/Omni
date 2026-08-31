@@ -28,7 +28,9 @@ namespace Omni.Editor.SceneViewNavigation
     /// 共通Logicalアンカー基準へ統一する入力ルーターです。
     /// </summary>
     /// <remarks>
-    /// 標準のRMB自由飛行は横取りせず、すべてのOmni操作は開始時にアンカーと姿勢を固定します。
+    /// RMBクラッチとWASDはUnity標準を維持し、RMB回転だけは
+    /// <see cref="OmniSpaceLookDriver"/>がカメラlocal軸基準で処理します。
+    /// すべてのOmni操作は開始時にアンカーと姿勢を固定します。
     /// そのためドラッグ中のSelection変更、AltのKeyUp、カーソルのScene View外への移動では基準が飛びません。
     /// </remarks>
     [InitializeOnLoad]
@@ -65,6 +67,7 @@ namespace Omni.Editor.SceneViewNavigation
                     sceneView, state,
                     OmniL10n.Tr("Ended the operation because the overlay was hidden."));
                 OmniFreeFlightDriver.Cancel(sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
+                OmniSpaceLookDriver.Cancel(sceneView);
                 OrthoIdentityRegionHandle.Cancel(OmniViewStateRegistry.GetOrCreate(sceneView));
                 state.HasWheelAnchor = false;
                 state.HasDeferredWheelAnchor = false;
@@ -161,6 +164,7 @@ namespace Omni.Editor.SceneViewNavigation
                     OrthoIdentityRegionHandle.Cancel(OmniViewStateRegistry.GetOrCreate(sceneView));
                     OmniFreeFlightDriver.Cancel(
                         sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
+                    OmniSpaceLookDriver.Cancel(sceneView);
                 }
 
                 state.HasWheelAnchor = false;

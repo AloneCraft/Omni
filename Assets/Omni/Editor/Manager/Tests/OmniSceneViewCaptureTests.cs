@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using Omni.Editor.Diagnostics;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -25,6 +27,25 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("camera.Render()", source);
             StringAssert.DoesNotContain("ReadScreenPixel", source);
             StringAssert.DoesNotContain("InternalEditorUtility", source);
+        }
+
+        [Test]
+        public void CompletionCallbackThrows_CaptureOwnershipWasAlreadyReleased()
+        {
+            bool callbackCalled = false;
+            Action<bool, string> released = OmniSceneViewCapture.ReleaseCompletionForTesting(
+                (_, _) =>
+                {
+                    callbackCalled = true;
+                    Assert.That(OmniSceneViewCapture.IsRunningForTesting, Is.False);
+                    throw new InvalidOperationException("completion-contract-sentinel");
+                });
+
+            Assert.That(OmniSceneViewCapture.IsRunningForTesting, Is.False);
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+                () => released(true, "test"));
+            Assert.That(exception.Message, Is.EqualTo("completion-contract-sentinel"));
+            Assert.That(callbackCalled, Is.True);
         }
     }
 }

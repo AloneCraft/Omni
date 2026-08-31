@@ -47,6 +47,7 @@ param(
             'rebake-garden-radial',
             'open-galaxy-scene',
             'open-garden-scene',
+            'open-interaction-stage-s00',
             'open-interaction-stage-s02',
             'open-interaction-stage-s05',
             'open-galaxy-stage-s06',

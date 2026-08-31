@@ -387,12 +387,18 @@ public static class OmniOpenEditorAutomation
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                          "ValidateRequest_InputPayload_EnforcesKindSpecificContract",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                         "ValidateRequest_RightDragEndOutsideSceneView_RejectsRequest",
+                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                          "CameraGuiToScreen_IncludesSceneViewCameraRectOffset",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                          "CompletionCallbackThrows_ReleasesPendingAndPropagates",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
-                         "SceneCanvasHit_RejectsOverlayAndAcceptsCameraRectDescendant",
-                         "Omni.Editor.Manager.Tests.SceneViewLogicalViewportVetoTests." +
+                          "SceneCanvasHit_RejectsOverlayAndAcceptsCameraRectDescendant",
+                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                          "RightDragScript_ReleasesStaleClutchAndSettlesCursorBeforeMeasuredDown",
+                         "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
+                          "CompletionCallbackThrows_CaptureOwnershipWasAlreadyReleased",
+                          "Omni.Editor.Manager.Tests.SceneViewLogicalViewportVetoTests." +
                         "TryGetLogicalViewportVeto_ActiveBrgOnlyTarget_DoesNotReportEmptyScene",
                         "Omni.Editor.Manager.Tests.OmniGridDepthRendererTests." +
                         "DepthUnavailableWarning_IsNotLoggedSynchronously",
@@ -408,6 +414,16 @@ public static class OmniOpenEditorAutomation
                         "RadialCameraDistanceProxy_UsesOnlyIdentityRangeOrFixedSmoothProxy",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "CameraDistanceClamp_MovesPivotByRemovedOffsetAndPreservesEye",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "ResolveSpaceLookRotation_HorizontalUsesCameraLocalUpFromBottomView",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "ResolveSpaceLookRotation_VerticalUsesYawedCameraLocalRight",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "ResolveSpaceLookRotation_SegmentedEventsConvergeToSameRotation",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "ResolveSpaceLookRotation_AppliesConfiguredInversionExactlyOnce",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "ResolveSpaceLookRotation_RejectsNonFiniteInput",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "NearFrameDistance_StaysOutsideTargetSurface",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
@@ -523,6 +539,8 @@ public static class OmniOpenEditorAutomation
                 "rebake-garden-radial" => RadialBaker.RebakeGardenLogicalRadialData(),
                 "open-galaxy-scene" => OpenGalaxySceneForVerification(),
                 "open-garden-scene" => OpenGardenSceneForVerification(),
+                "open-interaction-stage-s00" => OpenInteractionStageForVerification(
+                    "S00_StandardPrimitive.unity"),
                 "open-interaction-stage-s02" => OpenInteractionStageForVerification(
                     "S02_LogicalFarRadial.unity"),
                 "open-interaction-stage-s05" => OpenInteractionStageForVerification(

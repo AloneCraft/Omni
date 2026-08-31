@@ -2065,10 +2065,6 @@ namespace Omni.Editor.SceneViewLogical
             // stateへ持ち越します。Omni自身が入力を消費した場合は下で消去します。
             RecordNativeViewportManipulation(sceneView, current);
 
-            // Unity標準RMB見回しの回転そのものへは触れず、適用前のdeltaだけを反転する。
-            // 詳細はOmniNativeLookInverterのdoc参照。
-            OmniNativeLookInverter.TryInvert(sceneView, current);
-
             // MouseDown等のサブイベントのたびにTools.hiddenを再アサートすると、Unity内部の
             // シーンビューのクリック解決（ピッキング）と競合し、選択中の対象とは別の対象を
             // クリックしても選択が切り替わらなくなる（実機で確認済みの不具合）。選択変更自体は
@@ -2109,6 +2105,16 @@ namespace Omni.Editor.SceneViewLogical
             // 無反応になり、次の操作で初めて効くためです。
             // Pan / Orbit / Dolly / Wheelは一つのルーターが入力所有権を持つ。ここで
             // 引き取ったフレームはUnity標準pivot差分をLogical正本へ二重吸収しない。
+            // RMB LookはUnity標準クラッチを残し、MouseDragの姿勢計算だけをカメラlocal軸へ
+            // 置き換えます。適用済み入力をnative pivot差分へ再吸収しない点は他Routerと同じです。
+            bool omniLooking = OmniSpaceLookDriver.TryHandleSceneGui(sceneView, viewState);
+            if (omniLooking)
+            {
+                state.NativeViewportInputPending = false;
+                state.NativeViewportInputKindsPending = NativeViewportInputKind.None;
+                return;
+            }
+
             bool omniNavigating =
                 OmniSceneNavigationGestureRouter.TryHandleSceneGui(sceneView, viewState);
             if (omniNavigating)

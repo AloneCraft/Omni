@@ -22,9 +22,11 @@ DX12 Player、性能まで同一runの証拠ですべて合格させる。途中
 | Shader Build上限の基盤 | Strip／Pass上限／累計上限／Graphics API復元のEditorテストが合格し、Garden実Buildは11,520 variantsを8,192上限超過として早期停止 |
 | VFX／ShaderGraph変換のコード契約 | `RadialRenderingSwitchVfxStateTests` 3件、`RadialVfxShaderMultiPassTests` 1件、`RadialVfxShaderPatcherTests` 4件、`ShaderGraphDedicatedHarnessTests` 8件、`ShaderPatcherCorpusTests` 18件が最新Manager EditModeで合格 |
 | 段階Sceneと二分探索基盤 | S00〜S10およびS08局所分割のbuilder、契約テスト、`Invoke-OmniGalaxyBisection.ps1`を追加。`OmniInteractionTestSceneContractTests` 9件、`GalaxyIntermediateSceneContractTests` 4件が合格 |
-| 外部Windows入力の同期基盤 | nonce付き要求／応答、watchdog、Scene canvas hit判定を追加。`OmniExternalInputBridgeTests` 17件が合格 |
+| 外部Windows入力の同期基盤 | nonce付き要求／応答、watchdog、Scene canvas hit判定、残留クラッチ解放、RMB down／8分割move／upを追加。`OmniExternalInputBridgeTests` 20件が合格 |
 | S05と実Galaxyのクリック／空クリック／F遠近 | `TestResults/GalaxyFull/20260831T051649326Z-00a03161/bisection-results.json`でS05と実Galaxyが外部click、F、missを通過。実Galaxyは対象画素222,032、遠236px／近554px |
-| 最新Editor回帰 | `Temp/OmniOpenEditorAutomation/TestResults.Manager.EditMode.xml`で836/836、skip 0。`Logs/Editor.log`の最新`Tundra build success`はline 109954で、最新`error CS`のline 109883より後 |
+| U-08製品実装 | `OmniSpaceLookDriver`がドラッグ開始Quaternionと累積deltaからcamera-local up/right回転を再構成。Perspectiveは論理eyeを維持し、Overlayは`World Euler`を明示。U-08数値テスト5件と外部RMB protocol契約が合格 |
+| U-08水平RMBの段階GPU検証 | 最新コンパイル済みAssemblyへ実Windows `SendInput`を送り、S00→S02→S05 BRG→実Galaxyの連続runが全合格。証拠は`20260831T111120891Z-U08-S00_StandardPrimitive`、`20260831T111123609Z-U08-S02_LogicalFarRadial`、`20260831T111127098Z-U08-S05_GalaxyRepresentativeBrg`、`20260831T111131881Z-U08-Galaxy`。全件でY delta 0、Quaternion誤差0°、適用後drift 0°、論理eye不変、GPU縦ずれ0px |
+| 最新Editor回帰 | `run-galaxy-interaction-regression-tests`が43/43、`Temp/OmniOpenEditorAutomation/TestResults.Manager.EditMode.xml`が845/845、skip 0。新しいRMB preflight／Capture callbackテストもXMLで合格。`Logs/Editor.log`の最新`Tundra build success`はline 212603で、最新`error CS`のline 212186より後 |
 
 ## 部分完了
 
@@ -37,12 +39,10 @@ DX12 Player、性能まで同一runの証拠ですべて合格させる。途中
 | Garden DX12 Build | variant爆発を早期診断できる | 失敗までにD3D11 shader compileが発生。DX12限定かつ30分以内の成功Buildは未達 |
 | 性能計測 | Profiler captureとbenchmark出力基盤を追加 | 現行Unity・PC High・DX12・BRG・カリングONの300 warm-up＋1,000 frame合格値は未取得 |
 | VFX／ShaderGraph変換 | patcher、manifest、外部化shader、Build検証の契約テストを確認 | Oasis実SceneおよびPlayerの表示・性能受入はGalaxy総合検証とは別で未確認 |
+| U-08全姿勢・全入力行列 | 製品driver、camera-local数値契約、任意rollの実水平RMBをS00／S02／S05／Galaxyで確認 | 実Windows入力による直立／Top／Bottomの横、全姿勢の縦／斜め、終了後10 Repaint、Orthographic／2D／Rotation Lockを同一run-idで未確認 |
 
 ## 未完了・未着手
 
-- U-08のcamera-local Quaternion RMB driver。
-- 外部入力protocolのRMB down／move／up対応と`GalaxyRmbLookGpu`。
-- Overlay角度欄の`World Euler`明示。
 - `verify-galaxy-full`統合入口と、同一run-idによるU-01〜U-08／G-01〜G-27証拠集約。
 - 移動・回転・拡縮ギズモの実drag、軸端点、縦横比のGPU検証。
 - 安全域の内外・手前奥、Legacy／BRGを含む実GPU合成マトリクス。
@@ -63,7 +63,7 @@ DX12 Player、性能まで同一runの証拠ですべて合格させる。途中
 
 ## 次の実行順
 
-1. U-08を失敗先行テスト、S00、S02、S05、実Galaxyの順に実装・検証する。
+1. U-08の実Windows縦／斜め、直立／Top／Bottom、終了後10 Repaintを既存の段階順へ追加する。
 2. GalaxyホイールのIDマスク／カラー相関失敗を同じ段階順で局所化し、共通層で修正する。
 3. 輪郭、F 3状態、Overlay非表示、ギズモ、安全域GPUマトリクスを同一runへ統合する。
 4. 全Show／Shot、Play/lifecycle、DX12 Player Build、300/1,000 frame性能の順に受入を完了する。

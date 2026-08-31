@@ -18,7 +18,17 @@ using System.Runtime.InteropServices;
 
 namespace OmniGalaxyExternalInput
 {
-    public enum InputKind { MouseDown, MouseUp, MouseClick, MouseMove, MouseWheel, KeyDown, KeyUp }
+    public enum InputKind
+    {
+        MouseDown,
+        MouseUp,
+        MouseClick,
+        MouseMove,
+        MouseRightDrag,
+        MouseWheel,
+        KeyDown,
+        KeyUp
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct Point { public int X; public int Y; }
@@ -76,6 +86,8 @@ namespace OmniGalaxyExternalInput
         private const uint InputKeyboard = 1;
         private const uint MouseLeftDown = 0x0002;
         private const uint MouseLeftUp = 0x0004;
+        private const uint MouseRightDown = 0x0008;
+        private const uint MouseRightUp = 0x0010;
         private const uint MouseMove = 0x0001;
         private const uint MouseWheel = 0x0800;
         private const uint MouseVirtualDesk = 0x4000;
@@ -86,6 +98,8 @@ namespace OmniGalaxyExternalInput
         private const int VirtualScreenY = 77;
         private const int VirtualScreenWidth = 78;
         private const int VirtualScreenHeight = 79;
+        private const int RightDragMoveSteps = 8;
+        public const uint RightDragExpectedInputCount = RightDragMoveSteps + 2;
 
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
         [DllImport("user32.dll")] private static extern IntPtr SetFocus(IntPtr handle);
@@ -252,6 +266,128 @@ namespace OmniGalaxyExternalInput
             return result;
         }
 
+        public static Result SendRightDrag(
+            long mainWindow,
+            int startX,
+            int startY,
+            int endX,
+            int endY)
+        {
+            var result = new Result();
+            IntPtr main = new IntPtr(mainWindow);
+            ActivateUnityWindow(main);
+            IntPtr foreground = GetForegroundWindow();
+            result.ForegroundWindow = foreground.ToInt64();
+            if (foreground != main)
+            {
+                result.Failure = "Unity main window is not foreground.";
+                return result;
+            }
+            if (!SetCursorPos(startX, startY))
+            {
+                result.Failure = "SetCursorPos failed.";
+                return result;
+            }
+
+            Point cursor;
+            GetCursorPos(out cursor);
+            result.CursorX = cursor.X;
+            result.CursorY = cursor.Y;
+            if (Math.Abs(cursor.X - startX) > 1 || Math.Abs(cursor.Y - startY) > 1)
+            {
+                result.Failure = "Cursor was moved by another owner before RMB drag.";
+                return result;
+            }
+
+            IntPtr atPoint = WindowFromPoint(cursor);
+            result.WindowAtPoint = atPoint.ToInt64();
+            result.PointOwnedByUnity = atPoint == main || IsChild(main, atPoint);
+            if (!result.PointOwnedByUnity)
+            {
+                result.Failure = "WindowFromPoint is not owned by the requested Unity window.";
+                return result;
+            }
+
+            result.FocusedWindow = FocusTargetWindow(atPoint).ToInt64();
+            if (result.FocusedWindow != atPoint.ToInt64())
+            {
+                result.Failure = "The Unity child window at the RMB drag point did not receive OS focus.";
+                return result;
+            }
+
+            // A previous interrupted verification or assembly reload can leave Unity's native
+            // FPS clutch in mouse-jumping mode even though the external process no longer owns a
+            // pressed button.  Release it before establishing the measured start point.  This
+            // preflight input is deliberately excluded from SentInputCount for the RMB gesture.
+            int inputSize = Marshal.SizeOf(typeof(Input));
+            Input preflightRelease = new Input { Type = InputMouse };
+            preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp };
+            if (SendInput(1u, new[] { preflightRelease }, inputSize) != 1u)
+            {
+                result.Failure = "Could not release a stale Unity RMB clutch before the drag.";
+                return result;
+            }
+            System.Threading.Thread.Sleep(120);
+
+            // Activating/focusing Unity can move the OS cursor while Scene View finishes its
+            // mouse-jumping setup.  If RMB is pressed in that transition, Unity reports the focus
+            // warp as the first drag delta (for example a horizontal request becomes x=94,y=-73).
+            // Re-establish the agreed physical start point after focus and allow the resulting
+            // hover move to drain before beginning the measured gesture.
+            System.Threading.Thread.Sleep(80);
+            if (!SetCursorPos(startX, startY))
+            {
+                result.Failure = "SetCursorPos failed after focusing the Unity child window.";
+                return result;
+            }
+            System.Threading.Thread.Sleep(80);
+            GetCursorPos(out cursor);
+            result.CursorX = cursor.X;
+            result.CursorY = cursor.Y;
+            if (Math.Abs(cursor.X - startX) > 1 || Math.Abs(cursor.Y - startY) > 1)
+            {
+                result.Failure = "Cursor did not settle at the RMB drag start after focus.";
+                return result;
+            }
+
+            Input input = new Input { Type = InputMouse };
+            input.Union.Mouse = new MouseInput { Flags = MouseRightDown };
+            uint accepted = SendInput(1u, new[] { input }, inputSize);
+            System.Threading.Thread.Sleep(120);
+
+            int sentX = 0;
+            int sentY = 0;
+            int totalX = endX - startX;
+            int totalY = endY - startY;
+            for (int step = 1; step <= RightDragMoveSteps; step++)
+            {
+                int cumulativeX = (int)Math.Round(totalX * (step / (double)RightDragMoveSteps));
+                int cumulativeY = (int)Math.Round(totalY * (step / (double)RightDragMoveSteps));
+                input.Union.Mouse = new MouseInput
+                {
+                    Dx = cumulativeX - sentX,
+                    Dy = cumulativeY - sentY,
+                    Flags = MouseMove,
+                };
+                accepted += SendInput(1u, new[] { input }, inputSize);
+                sentX = cumulativeX;
+                sentY = cumulativeY;
+                System.Threading.Thread.Sleep(25);
+            }
+
+            input.Union.Mouse = new MouseInput { Flags = MouseRightUp };
+            accepted += SendInput(1u, new[] { input }, inputSize);
+            result.SentInputCount = accepted;
+            GetCursorPos(out cursor);
+            result.CursorX = cursor.X;
+            result.CursorY = cursor.Y;
+            if (accepted != RightDragExpectedInputCount)
+            {
+                result.Failure = "SendInput did not accept the complete RMB drag gesture.";
+            }
+            return result;
+        }
+
         private static int NormalizeVirtualDesktopCoordinate(
             int value, int origin, int extent)
         {
@@ -385,8 +521,23 @@ function Invoke-ExternalInputRequest {
 
     $kind = [System.Enum]::Parse(
         [OmniGalaxyExternalInput.InputKind], [string]$Request.kind, $false)
+    if ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag -and
+        ([int]$Request.screenEndX -lt [int]$Request.sceneViewLeft -or
+         [int]$Request.screenEndX -ge [int]$Request.sceneViewRight -or
+         [int]$Request.screenEndY -lt [int]$Request.sceneViewTop -or
+         [int]$Request.screenEndY -ge [int]$Request.sceneViewBottom)) {
+        throw 'RMB drag end is outside the Scene View rectangle.'
+    }
+
     $mouseDownObserved = $kind -ne [OmniGalaxyExternalInput.InputKind]::MouseClick
-    if ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick) {
+    if ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag) {
+        $native = [OmniGalaxyExternalInput.NativeInput]::SendRightDrag(
+            [long]$Request.mainWindowHandle,
+            [int]$Request.screenX,
+            [int]$Request.screenY,
+            [int]$Request.screenEndX,
+            [int]$Request.screenEndY)
+    } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick) {
         $down = [OmniGalaxyExternalInput.NativeInput]::Send(
             [long]$Request.mainWindowHandle,
             [int]$Request.screenX,
@@ -445,6 +596,8 @@ function Invoke-ExternalInputRequest {
 
     $expectedInputCount = if ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick) {
         2
+    } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag) {
+        [OmniGalaxyExternalInput.NativeInput]::RightDragExpectedInputCount
     } else {
         1
     }

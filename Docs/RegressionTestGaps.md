@@ -50,6 +50,9 @@
 | G-25 | 修正後のUnityが古いAssemblyを使ったまま、動作確認だけが進む | コンパイル失敗後でも`isCompiling`はfalseへ戻るため、完了状態と成功状態を混同した | `AssetDatabase.Refresh completed`、`isCompiling=False` | Editor.logで変更後の最新`Tundra build success`が最新`error CS`より後にあることを必須ゲートにする |
 | G-26 | 空の画面位置をクリックしたのに選択が解除されず、Miss契約が失敗したように見える | GPU PickerとUnity Pickingだけで空を判定し、その物理座標を覆うUI Toolkit Overlayを確認していなかった | GPU/Unity双方の`Miss`、外部`SendInput`成功 | `cameraRect.LocalToWorld`後の`panel.Pick`で最前面要素がScene canvas配下であることを入力前に確認する。Overlay・Toolbar上の点は製品`Miss`ではなく検証基盤不適格として別候補を選ぶ |
 | G-27 | Top／Bottom／任意rollでRMBを横へ動かすと、画面相対の横旋回ではなくpitch方向へ回転する | world-Yを暗黙のyaw軸としたUnity標準経路しか確認せず、camera-local軸と実RMBドラッグを姿勢別に検証していなかった | OverlayのWorld Euler値、単一姿勢のQuaternion、内部driver直接呼び出し | U-08として、直立／Top／Bottom／任意rollへ外部`SendInput`のRMB横・縦・斜めdragを送り、forward/up/right、論理eye/pivot、対象ID画素、イベント分割不変性、終了後10 Repaintの無driftを同一runで確認する |
+| G-28 | 水平RMBの外部実入力なのに、最初のdragだけY deltaが混ざる、またはcursorが始点へ留まらず製品回帰と誤診する | Unity子Windowをfocusする前のcursorを始点にしたうえ、前回中断やAssembly reloadで残ったRMBクラッチ／mouse-jumpingを測定gestureへ持ち込んだ | `SendInput`が水平moveだけを送った事実、最終cursor座標 | focus後に未対応RMB Upで残留クラッチを解放し、物理始点を再設定してhover moveをdrainしてから測定RMB Downする。製品driverの累積deltaと要求軸を同一証拠へ保存する |
+| G-29 | RMBで論理eyeが動いたと誤判定する | Fフォーカス直後、cameraDistance／Logical Pivotが安定する前のeyeを基準にし、実RMB開始時のeyeと比較していなかった | setup直後のeye、終了後のeye | 製品driverがMouseDownで固定した`StartEye`を診断へ保存し、終了後はその値と厳密比較する。入力前GPU capture時にもsettled eyeを再取得する |
+| G-30 | GPU captureが完了しても検証が`WaitBeforeCapture`でtimeoutし、原因が残らない | Captureの`Tick`内で利用者callbackを呼び、callback例外をCapture自身の例外として再捕捉したため、解放済みcallbackへ失敗通知できなかった | PNG生成、Capture内部state、呼出側watchdog | Capture所有権をcallback前に解放し、利用者callbackはCaptureのcatchを抜けた`finally`で一度だけ実行する。呼出側callback例外は即時の検証基盤失敗にし、timeout時はCapture stateを出力する |
 
 ## 現在の自動検証への対応
 
@@ -72,7 +75,9 @@
 | G-24 | `OmniOpenEditorAutomation`の明示フィルターと、回帰コマンド出力のpassed件数／XML test-case名 |
 | G-25 | `refresh`後の`editor-state`に加え、`Logs/Editor.log`の最新`Tundra build success`／`error CS`順序確認 |
 | G-26 | `OmniExternalInputBridgeTests.SceneCanvasHit_RejectsOverlayAndAcceptsCameraRectDescendant`と`InteractionStageFocusGpu`のScene canvas候補フィルター。失敗時はUI最前面要素・GPU probe・Unity Pickingを分離して記録する |
-| G-27 | 未実装。`OmniSpaceLookDriverTests`、右ボタン対応の外部入力protocol、`GalaxyRmbLookGpu`を追加し、S00→S02→S05→Galaxyの順に実行する |
+| G-27 | 部分完了。`OmniNavigationMathTests`のcamera-local軸／分割不変／反転契約、`OmniExternalInputBridgeTests`のRMB payload、`InteractionStageSpaceLookGpu`の実OS入力＋対象ID画素をS00→S02→S05→Galaxyで実行。残る縦／斜めと直立／Top／Bottomを追加する |
+| G-28/G-29 | `InteractionStageSpaceLookGpu`がfocus後cursor安定化、driver累積delta、MouseDown時`StartEye`、settled eye、終了eyeを同一結果へ記録する |
+| G-30 | `OmniSceneViewCaptureTests.CompletionCallbackThrows_CaptureOwnershipWasAlreadyReleased`と、各GPU検証のcallback例外境界・Capture state付きwatchdog |
 
 ## 変更完了時の記録テンプレート
 

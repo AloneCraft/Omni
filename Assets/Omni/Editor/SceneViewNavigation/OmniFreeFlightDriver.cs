@@ -18,9 +18,9 @@ namespace Omni.Editor.SceneViewNavigation
     /// （「速度が勝手に変わること自体」がユーザーの最大の不満だったため）。
     /// </para>
     /// <para>
-    /// <b>回転には触れません。</b>Unity標準のRMB Lookをそのまま使います
-    /// （<see cref="OmniSceneNavigationInputBridge"/>のdocのとおり、Unity 6のFly Modeキーは
-    /// <c>Event.Use()</c>等では止められないため、そもそも横取りできません）。
+    /// <b>回転は<see cref="OmniSpaceLookDriver"/>が担当します。</b>Unity標準のRMBクラッチ、
+    /// hotControl、MouseJumping、WASDショートカットは維持し、MouseDragの姿勢計算だけを
+    /// カメラlocal軸基準へ置き換えます。Overlay非表示時はUnity標準Lookへ戻ります。
     /// </para>
     /// <para>
     /// <b>Fly中かどうかは<c>UnityEditor.Tools.viewTool</c>で判定します。</b>RMBのDown/Upを

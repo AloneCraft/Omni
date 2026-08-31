@@ -560,6 +560,105 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ResolveSpaceLookRotation_HorizontalUsesCameraLocalUpFromBottomView()
+        {
+            Quaternion start = Quaternion.LookRotation(Vector3.up, Vector3.forward);
+            var delta = new Vector2(100f, 0f);
+
+            Assert.That(
+                OmniNavigationMath.TryResolveSpaceLookRotation(
+                    start, delta, false, false, out Quaternion actual),
+                Is.True);
+
+            float angle = delta.x * OmniNavigationMath.LookRadiansPerPixel * Mathf.Rad2Deg;
+            Quaternion expected = Quaternion.AngleAxis(angle, start * Vector3.up) * start;
+            Quaternion worldY = Quaternion.AngleAxis(angle, Vector3.up) * start;
+            Assert.That(Quaternion.Angle(actual, expected), Is.LessThan(1e-4f));
+            Assert.That(Quaternion.Angle(actual, worldY), Is.GreaterThan(1f));
+            Assert.That(
+                Vector3.Angle(actual * Vector3.up, start * Vector3.up),
+                Is.LessThan(1e-4f));
+        }
+
+        [Test]
+        public void ResolveSpaceLookRotation_VerticalUsesYawedCameraLocalRight()
+        {
+            Quaternion start = Quaternion.Euler(63f, 117f, 41f);
+            var delta = new Vector2(37f, -19f);
+
+            Assert.That(
+                OmniNavigationMath.TryResolveSpaceLookRotation(
+                    start, delta, false, false, out Quaternion actual),
+                Is.True);
+
+            float yawDegrees = delta.x * OmniNavigationMath.LookRadiansPerPixel * Mathf.Rad2Deg;
+            float pitchDegrees = delta.y * OmniNavigationMath.LookRadiansPerPixel * Mathf.Rad2Deg;
+            Quaternion yaw = Quaternion.AngleAxis(yawDegrees, start * Vector3.up) * start;
+            Quaternion expected = Quaternion.AngleAxis(
+                pitchDegrees, yaw * Vector3.right) * yaw;
+            Assert.That(Quaternion.Angle(actual, expected), Is.LessThan(1e-4f));
+        }
+
+        [Test]
+        public void ResolveSpaceLookRotation_SegmentedEventsConvergeToSameRotation()
+        {
+            Quaternion start = Quaternion.Euler(278f, 15f, 93f);
+            Vector2[] segments =
+            {
+                new(9f, -4f),
+                new(11f, -7f),
+                new(17f, -8f),
+            };
+            Vector2 cumulative = Vector2.zero;
+            Quaternion segmented = start;
+            foreach (Vector2 segment in segments)
+            {
+                cumulative += segment;
+                Assert.That(
+                    OmniNavigationMath.TryResolveSpaceLookRotation(
+                        start, cumulative, false, false, out segmented),
+                    Is.True);
+            }
+
+            Assert.That(
+                OmniNavigationMath.TryResolveSpaceLookRotation(
+                    start, new Vector2(37f, -19f), false, false, out Quaternion single),
+                Is.True);
+            Assert.That(Quaternion.Angle(segmented, single), Is.LessThan(1e-4f));
+        }
+
+        [Test]
+        public void ResolveSpaceLookRotation_AppliesConfiguredInversionExactlyOnce()
+        {
+            Quaternion start = Quaternion.Euler(25f, 70f, 130f);
+            var delta = new Vector2(31f, -23f);
+
+            Assert.That(
+                OmniNavigationMath.TryResolveSpaceLookRotation(
+                    start, delta, true, true, out Quaternion inverted),
+                Is.True);
+            Assert.That(
+                OmniNavigationMath.TryResolveSpaceLookRotation(
+                    start, -delta, false, false, out Quaternion expected),
+                Is.True);
+            Assert.That(Quaternion.Angle(inverted, expected), Is.LessThan(1e-4f));
+        }
+
+        [Test]
+        public void ResolveSpaceLookRotation_RejectsNonFiniteInput()
+        {
+            Assert.That(
+                OmniNavigationMath.TryResolveSpaceLookRotation(
+                    Quaternion.identity,
+                    new Vector2(float.NaN, 0f),
+                    false,
+                    false,
+                    out Quaternion actual),
+                Is.False);
+            Assert.That(actual, Is.EqualTo(Quaternion.identity));
+        }
+
+        [Test]
         public void ApplyLookInversion()
         {
             var delta = new Vector2(3f, -5f);

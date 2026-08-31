@@ -85,6 +85,13 @@ namespace Omni.Editor.Diagnostics
         public static void Run(string scenario, Action<bool, string> onComplete)
         {
             if (string.Equals(
+                    scenario, nameof(InteractionStageSpaceLookGpu), StringComparison.Ordinal))
+            {
+                InteractionStageSpaceLookGpu.Run(onComplete);
+                return;
+            }
+
+            if (string.Equals(
                     scenario, nameof(InteractionStageFocusGpu), StringComparison.Ordinal))
             {
                 InteractionStageFocusGpu.Run(onComplete);

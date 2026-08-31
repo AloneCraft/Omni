@@ -31,6 +31,10 @@ namespace Omni.Editor.Diagnostics
         private static bool s_SubmitScheduled;
         private static bool s_FrameRendered;
         private static bool s_Running;
+        private static bool s_InsideTick;
+        private static Action<bool, string> s_PendingCompletion;
+        private static bool s_PendingCompletionSucceeded;
+        private static string s_PendingCompletionMessage;
 
         static OmniSceneViewCapture()
         {
@@ -67,6 +71,32 @@ namespace Omni.Editor.Diagnostics
             EnsureRenderTarget(sceneView.camera);
             sceneView.Repaint();
         }
+
+        /// <summary>完了callbackより先にCapture所有権が解放される契約のテスト境界です。</summary>
+        internal static Action<bool, string> ReleaseCompletionForTesting(
+            Action<bool, string> completion)
+        {
+            if (s_Running)
+            {
+                throw new InvalidOperationException(
+                    "Cannot start a completion contract test while capture is running.");
+            }
+
+            s_Running = true;
+            s_Completion = completion;
+            return ReleaseCompletion();
+        }
+
+        internal static bool IsRunningForTesting => s_Running;
+
+        internal static string DescribeStateForTesting() =>
+            $"running={s_Running}, insideTick={s_InsideTick}, " +
+            $"remaining={s_RemainingUpdates}, readbackDelay={s_ReadbackDelay}, " +
+            $"renderCompletionUpdates={s_RenderCompletionUpdates}, " +
+            $"renderRequested={s_RenderRequested}, submitScheduled={s_SubmitScheduled}, " +
+            $"frameRendered={s_FrameRendered}, pendingCompletion={s_PendingCompletion != null}, " +
+            $"sceneView={s_SceneView?.titleContent?.text ?? "<null>"}, " +
+            $"camera={s_SceneView?.camera?.GetEntityId() ?? 0}, target={s_OutputPath ?? "<null>"}";
 
         /// <summary>
         /// 2枚のPNGをRGBAの各channel差分2/255超で比較し、差分率を返します。
@@ -136,9 +166,11 @@ namespace Omni.Editor.Diagnostics
         {
             if (!s_Running)
             {
+                InvokePendingCompletionOutsideCaptureCatch();
                 return;
             }
 
+            s_InsideTick = true;
             try
             {
                 if (s_SceneView == null || s_SceneView.camera == null)
@@ -190,6 +222,11 @@ namespace Omni.Editor.Diagnostics
             catch (Exception exception)
             {
                 Finish(false, exception.ToString());
+            }
+            finally
+            {
+                s_InsideTick = false;
+                InvokePendingCompletionOutsideCaptureCatch();
             }
         }
 
@@ -349,9 +386,48 @@ namespace Omni.Editor.Diagnostics
 
         private static void Finish(bool succeeded, string message)
         {
+            Action<bool, string> completion = ReleaseCompletion();
+            if (completion == null)
+            {
+                return;
+            }
+
+            // Tickのtry/catch内で利用者callbackを実行すると、callback例外をCapture失敗と
+            // 誤認して二度目のFinishへ入り、既に解放したcallbackが通知されないまま呼出側が
+            // timeoutします。Tick内ならfinallyまで保留し、Capture自身のcatchを抜けてから
+            // 同じEditor update内で一度だけ通知します。別delayCallへ預けないため通知を失いません。
+            if (s_InsideTick)
+            {
+                s_PendingCompletion = completion;
+                s_PendingCompletionSucceeded = succeeded;
+                s_PendingCompletionMessage = message;
+                return;
+            }
+
+            completion(succeeded, message);
+        }
+
+        private static void InvokePendingCompletionOutsideCaptureCatch()
+        {
+            Action<bool, string> completion = s_PendingCompletion;
+            if (completion == null)
+            {
+                return;
+            }
+
+            bool succeeded = s_PendingCompletionSucceeded;
+            string message = s_PendingCompletionMessage;
+            s_PendingCompletion = null;
+            s_PendingCompletionSucceeded = false;
+            s_PendingCompletionMessage = null;
+            completion(succeeded, message);
+        }
+
+        private static Action<bool, string> ReleaseCompletion()
+        {
             Action<bool, string> completion = s_Completion;
             ClearState();
-            completion?.Invoke(succeeded, message);
+            return completion;
         }
 
         private static void Abort()
@@ -372,7 +448,9 @@ namespace Omni.Editor.Diagnostics
             s_ReadbackDelay = 0;
             s_RenderCompletionUpdates = 0;
             s_RenderRequested = false;
+            s_SubmitScheduled = false;
             s_FrameRendered = false;
+            EditorApplication.delayCall -= SubmitPendingRenderRequest;
             ReleaseRenderTarget();
         }
 

@@ -15,6 +15,7 @@ namespace Omni.Editor.Diagnostics
         MouseUp,
         MouseClick,
         MouseMove,
+        MouseRightDrag,
         MouseWheel,
         KeyDown,
         KeyUp,
@@ -36,6 +37,8 @@ namespace Omni.Editor.Diagnostics
         public int sceneViewBottom;
         public int screenX;
         public int screenY;
+        public int screenEndX;
+        public int screenEndY;
         public string kind;
         public int virtualKey;
         public int wheelDelta;
@@ -96,6 +99,7 @@ namespace Omni.Editor.Diagnostics
         private static SceneView s_SceneView;
         private static VisualElement s_InputPanelRoot;
         private static Vector2 s_GuiPosition;
+        private static Vector2 s_GuiEndPosition;
         private static OmniExternalInputKind s_Kind;
         private static int s_VirtualKey;
         private static int s_WheelDelta;
@@ -146,6 +150,45 @@ namespace Omni.Editor.Diagnostics
             int wheelDelta,
             Action<bool, string> completion)
         {
+            RequestCore(
+                sceneView,
+                guiPosition,
+                guiPosition,
+                kind,
+                virtualKey,
+                wheelDelta,
+                completion);
+        }
+
+        /// <summary>
+        /// Scene View上の始点から終点へ、外部Windowsプロセスで実RMBドラッグを送ります。
+        /// MouseDown／Drag／MouseUpを一つのOS入力列として送り、製品側APIは直接呼びません。
+        /// </summary>
+        internal static void RequestRightDrag(
+            SceneView sceneView,
+            Vector2 startGuiPosition,
+            Vector2 endGuiPosition,
+            Action<bool, string> completion)
+        {
+            RequestCore(
+                sceneView,
+                startGuiPosition,
+                endGuiPosition,
+                OmniExternalInputKind.MouseRightDrag,
+                0,
+                0,
+                completion);
+        }
+
+        private static void RequestCore(
+            SceneView sceneView,
+            Vector2 guiPosition,
+            Vector2 guiEndPosition,
+            OmniExternalInputKind kind,
+            int virtualKey,
+            int wheelDelta,
+            Action<bool, string> completion)
+        {
             if (IsPending)
             {
                 throw new InvalidOperationException("An external input request is already pending.");
@@ -162,6 +205,7 @@ namespace Omni.Editor.Diagnostics
             s_SceneView = sceneView;
             s_InputPanelRoot = sceneView.rootVisualElement.panel?.visualTree;
             s_GuiPosition = guiPosition;
+            s_GuiEndPosition = guiEndPosition;
             s_Kind = kind;
             s_VirtualKey = virtualKey;
             s_WheelDelta = wheelDelta;
@@ -282,6 +326,21 @@ namespace Omni.Editor.Diagnostics
                         return false;
                     }
                     break;
+                case OmniExternalInputKind.MouseRightDrag:
+                    if (request.virtualKey != 0 || request.wheelDelta != 0)
+                    {
+                        reason = "right mouse drag payload is invalid";
+                        return false;
+                    }
+                    if (request.screenEndX < request.sceneViewLeft ||
+                        request.screenEndX >= request.sceneViewRight ||
+                        request.screenEndY < request.sceneViewTop ||
+                        request.screenEndY >= request.sceneViewBottom)
+                    {
+                        reason = "right mouse drag end is outside the Scene View rectangle";
+                        return false;
+                    }
+                    break;
                 case OmniExternalInputKind.MouseWheel:
                     if (request.virtualKey != 0 || request.wheelDelta == 0)
                     {
@@ -372,12 +431,20 @@ namespace Omni.Editor.Diagnostics
                 Mathf.Min(bottomRight.y, sceneView.position.yMax));
             Vector2 target = ConvertCameraGuiToScreenForTesting(
                 guiScreenOrigin, cameraPanelOffset, s_GuiPosition);
+            Vector2 endTarget = ConvertCameraGuiToScreenForTesting(
+                guiScreenOrigin, cameraPanelOffset, s_GuiEndPosition);
             if (!IsConvertedScreenRectPlausibleForTesting(
                     sceneView.position,
                     topLeft,
                     bottomRight,
                     target,
-                    out string geometryReason))
+                    out string geometryReason) ||
+                !IsConvertedScreenRectPlausibleForTesting(
+                    sceneView.position,
+                    topLeft,
+                    bottomRight,
+                    endTarget,
+                    out geometryReason))
             {
                 s_ScreenRectAttemptCount++;
                 if (s_ScreenRectAttemptCount >= MaximumScreenRectAttempts)
@@ -405,6 +472,8 @@ namespace Omni.Editor.Diagnostics
                 sceneViewBottom = Mathf.RoundToInt(Mathf.Max(topLeft.y, bottomRight.y)),
                 screenX = Mathf.RoundToInt(target.x),
                 screenY = Mathf.RoundToInt(target.y),
+                screenEndX = Mathf.RoundToInt(endTarget.x),
+                screenEndY = Mathf.RoundToInt(endTarget.y),
                 kind = s_Kind.ToString(),
                 virtualKey = s_VirtualKey,
                 wheelDelta = s_WheelDelta,
@@ -572,6 +641,7 @@ namespace Omni.Editor.Diagnostics
             s_SceneView = null;
             s_InputPanelRoot = null;
             s_GuiPosition = default;
+            s_GuiEndPosition = default;
             s_Kind = default;
             s_VirtualKey = 0;
             s_WheelDelta = 0;

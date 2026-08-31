@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using NUnit.Framework;
 using Omni.Editor.Diagnostics;
 using UnityEngine;
@@ -35,10 +36,24 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("outside", reason);
         }
 
+        [Test]
+        public void ValidateRequest_RightDragEndOutsideSceneView_RejectsRequest()
+        {
+            OmniExternalInputRequest request = CreateValidRequest();
+            request.kind = OmniExternalInputKind.MouseRightDrag.ToString();
+            request.screenEndY = request.sceneViewBottom;
+
+            Assert.That(
+                OmniExternalInputBridge.ValidateRequestForTesting(request, out string reason),
+                Is.False);
+            StringAssert.Contains("drag end", reason);
+        }
+
         [TestCase((int)OmniExternalInputKind.MouseDown, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseUp, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseClick, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseMove, 0, 0, true)]
+        [TestCase((int)OmniExternalInputKind.MouseRightDrag, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseWheel, 0, 120, true)]
         [TestCase((int)OmniExternalInputKind.KeyDown, 0x46, 0, true)]
         [TestCase((int)OmniExternalInputKind.KeyUp, 0x46, 0, true)]
@@ -153,6 +168,32 @@ namespace Omni.Editor.Manager.Tests
                 Is.False);
         }
 
+        [Test]
+        public void RightDragScript_ReleasesStaleClutchAndSettlesCursorBeforeMeasuredDown()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniGalaxyExternalInput.ps1"));
+
+            int preflight = source.IndexOf(
+                "preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp }",
+                StringComparison.Ordinal);
+            int settledStart = source.IndexOf(
+                "SetCursorPos(startX, startY)",
+                preflight + 1,
+                StringComparison.Ordinal);
+            int measuredDown = source.IndexOf(
+                "input.Union.Mouse = new MouseInput { Flags = MouseRightDown }",
+                settledStart + 1,
+                StringComparison.Ordinal);
+
+            Assert.That(preflight, Is.GreaterThanOrEqualTo(0));
+            Assert.That(settledStart, Is.GreaterThan(preflight));
+            Assert.That(measuredDown, Is.GreaterThan(settledStart));
+        }
+
         private static OmniExternalInputRequest CreateValidRequest()
         {
             return new OmniExternalInputRequest
@@ -167,6 +208,8 @@ namespace Omni.Editor.Manager.Tests
                 sceneViewBottom = 800,
                 screenX = 500,
                 screenY = 400,
+                screenEndX = 620,
+                screenEndY = 430,
                 kind = OmniExternalInputKind.MouseDown.ToString(),
             };
         }
