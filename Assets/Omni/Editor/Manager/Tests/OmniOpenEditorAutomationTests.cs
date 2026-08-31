@@ -563,9 +563,28 @@ namespace Omni.Editor.Manager.Tests
                     "EditorApplication\\.delayCall").Count,
                 Is.EqualTo(2),
                 "Test RunnerのScene復元より後に完了応答を返すため、二つ先のEditor turnを待つ。");
-            StringAssert.Contains(
+
+            int completionBegin = source.IndexOf(
+                "private static bool CompleteEditModeTests",
+                StringComparison.Ordinal);
+            int completionEnd = source.IndexOf(
+                "private static void ScheduleAfterTestRunnerCleanup",
+                completionBegin,
+                StringComparison.Ordinal);
+            Assert.That(completionBegin, Is.GreaterThanOrEqualTo(0));
+            Assert.That(completionEnd, Is.GreaterThan(completionBegin));
+            string completion = source.Substring(
+                completionBegin,
+                completionEnd - completionBegin);
+            int release = completion.IndexOf(
+                "ReleaseTestRunner();",
+                StringComparison.Ordinal);
+            int scheduledResponse = completion.IndexOf(
                 "ScheduleAfterTestRunnerCleanup(() =>",
-                source);
+                StringComparison.Ordinal);
+            Assert.That(release, Is.GreaterThanOrEqualTo(0));
+            Assert.That(scheduledResponse, Is.GreaterThan(release),
+                "Scene復元はTest Runner解放後に予約されるため、解放後から二つ先を待つ。");
         }
 
         /// <summary>

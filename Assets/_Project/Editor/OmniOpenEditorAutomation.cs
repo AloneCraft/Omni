@@ -2362,7 +2362,8 @@ public static class OmniOpenEditorAutomation
         }
 
         ReleaseTestRunner();
-        WriteResponse(requestId, succeeded, body);
+        ScheduleAfterTestRunnerCleanup(() =>
+            WriteResponse(requestId, succeeded, body));
         return true;
     }
 
@@ -2537,7 +2538,8 @@ public static class OmniOpenEditorAutomation
         }
 
         ReleaseTestRunner();
-        WriteResponse(requestId, succeeded, body);
+        ScheduleAfterTestRunnerCleanup(() =>
+            WriteResponse(requestId, succeeded, body));
         return true;
     }
 
@@ -2843,8 +2845,10 @@ public static class OmniOpenEditorAutomation
             SaveTestResults(result);
             string failures = SelectFailureDetailsForCompletedRun(
                 result.FailCount, m_Failures.ToString());
-            ScheduleAfterTestRunnerCleanup(() =>
-                CompleteEditModeTests(result, failures));
+            EditorApplication.delayCall += () =>
+            {
+                CompleteEditModeTests(result, failures);
+            };
         }
 
         public void TestStarted(ITestAdaptor test)
