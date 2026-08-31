@@ -12,6 +12,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Keep new embedded C# comments ASCII-compatible. Windows PowerShell 5.1 and its
+# legacy CodeDOM compiler can misdecode some UTF-8 sequences and consume declarations.
 if (-not ('OmniGalaxyExternalInput.NativeInput' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
@@ -180,6 +182,34 @@ namespace OmniGalaxyExternalInput
                 return result;
             }
 
+            int inputSize = Marshal.SizeOf(typeof(Input));
+            bool pointerInput =
+                kind == InputKind.MouseDown || kind == InputKind.MouseUp ||
+                kind == InputKind.MouseClick || kind == InputKind.MouseMove ||
+                kind == InputKind.MouseWheel;
+            int settleAttempts = 0;
+            string preparationFailure = null;
+            if (pointerInput && !TryPreparePointerAfterFocus(
+                    x,
+                    y,
+                    inputSize,
+                    out cursor,
+                    out settleAttempts,
+                    out preparationFailure))
+            {
+                result.CursorSettleAttempts = settleAttempts;
+                result.CursorX = cursor.X;
+                result.CursorY = cursor.Y;
+                result.Failure = preparationFailure;
+                return result;
+            }
+            if (pointerInput)
+            {
+                result.CursorSettleAttempts = settleAttempts;
+                result.CursorX = cursor.X;
+                result.CursorY = cursor.Y;
+            }
+
             if (kind == InputKind.MouseMove)
             {
                 // SetCursorPos above runs before the Scene View child receives focus. Move one
@@ -253,7 +283,6 @@ namespace OmniGalaxyExternalInput
                 };
             }
 
-            int inputSize = Marshal.SizeOf(typeof(Input));
             uint expectedInputCount = 1u;
             if (kind == InputKind.MouseClick)
             {
@@ -326,38 +355,21 @@ namespace OmniGalaxyExternalInput
                 return result;
             }
 
-            // A previous interrupted verification or assembly reload can leave Unity's native
-            // FPS clutch in mouse-jumping mode even though the external process no longer owns a
-            // pressed button.  Release it before establishing the measured start point.  This
-            // preflight input is deliberately excluded from SentInputCount for the RMB gesture.
             int inputSize = Marshal.SizeOf(typeof(Input));
-            Input preflightRelease = new Input { Type = InputMouse };
-            preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp };
-            if (SendInput(1u, new[] { preflightRelease }, inputSize) != 1u)
-            {
-                result.Failure = "Could not release a stale Unity RMB clutch before the drag.";
-                return result;
-            }
-            System.Threading.Thread.Sleep(120);
-
-            // Activating/focusing Unity can move the OS cursor while Scene View finishes its
-            // mouse-jumping setup.  If RMB is pressed in that transition, Unity reports the focus
-            // warp as the first drag delta (for example a horizontal request becomes x=94,y=-73).
-            // Re-establish the agreed physical start point after focus and allow the resulting
-            // hover move to drain before beginning the measured gesture.
-            System.Threading.Thread.Sleep(80);
             int settleAttempts;
-            if (!TrySettleCursor(
+            string preparationFailure;
+            if (!TryPreparePointerAfterFocus(
                     startX,
                     startY,
+                    inputSize,
                     out cursor,
-                    out settleAttempts))
+                    out settleAttempts,
+                    out preparationFailure))
             {
                 result.CursorSettleAttempts = settleAttempts;
                 result.CursorX = cursor.X;
                 result.CursorY = cursor.Y;
-                result.Failure =
-                    "Cursor did not converge at the RMB drag start after focus.";
+                result.Failure = preparationFailure;
                 return result;
             }
             result.CursorSettleAttempts = settleAttempts;
@@ -400,6 +412,45 @@ namespace OmniGalaxyExternalInput
                 result.Failure = "SendInput did not accept the complete RMB drag gesture.";
             }
             return result;
+        }
+
+        private static bool TryPreparePointerAfterFocus(
+            int targetX,
+            int targetY,
+            int inputSize,
+            out Point cursor,
+            out int attempts,
+            out string failure)
+        {
+            cursor = default(Point);
+            attempts = 0;
+            failure = null;
+
+            // Release a stale Unity FPS clutch before any measured pointer gesture.
+            // This preflight RMB Up is deliberately excluded from SentInputCount.
+            Input preflightRelease = new Input { Type = InputMouse };
+            preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp };
+            if (SendInput(1u, new[] { preflightRelease }, inputSize) != 1u)
+            {
+                failure = "Could not release a stale Unity RMB clutch before pointer input.";
+                return false;
+            }
+            System.Threading.Thread.Sleep(120);
+
+            // Do not mix an OS cursor warp during focus with the measured gesture.
+            // Require consecutive stable samples with a finite retry count.
+            System.Threading.Thread.Sleep(80);
+            if (!TrySettleCursor(
+                    targetX,
+                    targetY,
+                    out cursor,
+                    out attempts))
+            {
+                failure = "Cursor did not converge at the pointer start after focus.";
+                return false;
+            }
+
+            return true;
         }
 
         private static bool TrySettleCursor(

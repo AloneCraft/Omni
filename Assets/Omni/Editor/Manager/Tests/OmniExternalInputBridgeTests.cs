@@ -177,20 +177,20 @@ namespace Omni.Editor.Manager.Tests
                 "Tools",
                 "Invoke-OmniGalaxyExternalInput.ps1"));
 
-            int preflight = source.IndexOf(
-                "preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp }",
+            int rightDrag = source.IndexOf(
+                "public static Result SendRightDrag(",
                 StringComparison.Ordinal);
             int settledStart = source.IndexOf(
-                "TrySettleCursor(",
-                preflight + 1,
+                "TryPreparePointerAfterFocus(",
+                rightDrag + 1,
                 StringComparison.Ordinal);
             int measuredDown = source.IndexOf(
                 "input.Union.Mouse = new MouseInput { Flags = MouseRightDown }",
                 settledStart + 1,
                 StringComparison.Ordinal);
 
-            Assert.That(preflight, Is.GreaterThanOrEqualTo(0));
-            Assert.That(settledStart, Is.GreaterThan(preflight));
+            Assert.That(rightDrag, Is.GreaterThanOrEqualTo(0));
+            Assert.That(settledStart, Is.GreaterThan(rightDrag));
             Assert.That(measuredDown, Is.GreaterThan(settledStart));
             StringAssert.Contains("CursorSettleRequiredStableSamples = 2", source);
             StringAssert.Contains(
@@ -203,6 +203,36 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("out int settleAttempts", source);
             StringAssert.Contains("cursor = default(Point);", source);
             StringAssert.DoesNotContain("cursor = default;", source);
+        }
+
+        [Test]
+        public void PointerScript_UsesSharedPostFocusClutchReleaseAndCursorSettle()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniGalaxyExternalInput.ps1"));
+            int callAndDeclarationCount = 0;
+            int searchIndex = 0;
+            const string sharedPreparation = "TryPreparePointerAfterFocus(";
+            while ((searchIndex = source.IndexOf(
+                       sharedPreparation,
+                       searchIndex,
+                       StringComparison.Ordinal)) >= 0)
+            {
+                callAndDeclarationCount++;
+                searchIndex += sharedPreparation.Length;
+            }
+
+            Assert.That(
+                callAndDeclarationCount,
+                Is.EqualTo(3),
+                "通常ポインター入力、RMB drag、共通メソッド宣言の3箇所が必要です。");
+            StringAssert.Contains(
+                "preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp }",
+                source);
+            StringAssert.Contains("TrySettleCursor(", source);
         }
 
         private static OmniExternalInputRequest CreateValidRequest()

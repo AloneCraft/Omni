@@ -396,6 +396,8 @@ public static class OmniOpenEditorAutomation
                           "SceneCanvasHit_RejectsOverlayAndAcceptsCameraRectDescendant",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                           "RightDragScript_ReleasesStaleClutchAndSettlesCursorBeforeMeasuredDown",
+                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                          "PointerScript_UsesSharedPostFocusClutchReleaseAndCursorSettle",
                           "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
                            "Source_UsesUrpRenderRequest_AndHasNoBackbufferOrOsFallback",
                           "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
