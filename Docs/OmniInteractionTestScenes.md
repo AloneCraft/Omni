@@ -58,6 +58,11 @@ S00→S02→S05→実Galaxyの順に積み上げる。前段が失敗したま�
 | S05 | BRG所有対象、GPU Picking、選択輪郭、安全域描画を加えても入力軸と対象画素が変わらないことを確認 |
 | Galaxy | 実階層、実Material、Scene単位BRG manifest、Editor lifecycle上で外部Windows RMB入力を確認 |
 
+2026-08-31時点で、PerspectiveのS00は4姿勢×3入力の12/12セル、S02／S05／Galaxyは
+90度roll＋水平入力の代表セルが実Windows入力とGPU画像で合格した。各セルは操作後10 Repaintを待ち、
+期待Quaternion誤差0度、姿勢drift 0度、論理eye不変を確認している。Orthographic／2D／Rotation Lockと、
+全結果を束ねる単一親run-idは未完了であり、このPerspective結果から合格を推定しない。
+
 外部入力protocolは左クリック専用実装を流用せず、右ボタンのdown／move／upを明示的に記録する。
 各姿勢で開始・終了のforward/up/right、World Euler表示、論理eye/pivot、入力受信数、対象IDマスク、
 カラーGPU画像を同一run-idへ保存する。OverlayのX/Y/Zは`World Euler`であり、U-08の操作軸の

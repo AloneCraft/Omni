@@ -424,6 +424,10 @@ public static class OmniOpenEditorAutomation
                         "ResolveSpaceLookRotation_AppliesConfiguredInversionExactlyOnce",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "ResolveSpaceLookRotation_RejectsNonFiniteInput",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "SpaceLookScenarioMatrix_ContainsTwelveResolvableCells",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "SpaceLookScenarioOrientations_AreDeterministic",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "NearFrameDistance_StaysOutsideTargetSurface",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +

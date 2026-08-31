@@ -1,6 +1,9 @@
+using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
+using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewNavigation;
 using UnityEngine;
 
@@ -659,6 +662,68 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void SpaceLookScenarioMatrix_ContainsTwelveResolvableCells()
+        {
+            string[] scenarioIds = InteractionStageSpaceLookGpu.GetScenarioIdsForTesting();
+            Assert.That(scenarioIds, Has.Length.EqualTo(12));
+
+            var uniqueIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string scenarioId in scenarioIds)
+            {
+                Assert.That(uniqueIds.Add(scenarioId), Is.True, scenarioId);
+                Assert.That(
+                    InteractionStageSpaceLookGpu.TryResolveScenarioForTesting(
+                        scenarioId,
+                        out Quaternion rotation,
+                        out Vector2 drag),
+                    Is.True,
+                    scenarioId);
+                Assert.That(rotation.x, Is.Not.NaN, scenarioId);
+                Assert.That(rotation.y, Is.Not.NaN, scenarioId);
+                Assert.That(rotation.z, Is.Not.NaN, scenarioId);
+                Assert.That(rotation.w, Is.Not.NaN, scenarioId);
+                Assert.That(drag.sqrMagnitude, Is.GreaterThan(0.0f), scenarioId);
+
+                if (scenarioId.EndsWith("-horizontal", StringComparison.Ordinal))
+                {
+                    Assert.That(drag, Is.EqualTo(new Vector2(120.0f, 0.0f)), scenarioId);
+                }
+                else if (scenarioId.EndsWith("-vertical", StringComparison.Ordinal))
+                {
+                    Assert.That(drag, Is.EqualTo(new Vector2(0.0f, 120.0f)), scenarioId);
+                }
+                else
+                {
+                    Assert.That(drag, Is.EqualTo(new Vector2(90.0f, 70.0f)), scenarioId);
+                }
+            }
+
+            scenarioIds[0] = "mutated";
+            Assert.That(
+                InteractionStageSpaceLookGpu.GetScenarioIdsForTesting()[0],
+                Is.EqualTo("upright-horizontal"));
+            Assert.That(
+                InteractionStageSpaceLookGpu.TryResolveScenarioForTesting(
+                    "sideways-horizontal",
+                    out _,
+                    out _),
+                Is.False);
+        }
+
+        [Test]
+        public void SpaceLookScenarioOrientations_AreDeterministic()
+        {
+            AssertSpaceLookOrientation(
+                "upright-horizontal", Vector3.forward, Vector3.up);
+            AssertSpaceLookOrientation(
+                "top-horizontal", Vector3.down, Vector3.forward);
+            AssertSpaceLookOrientation(
+                "bottom-horizontal", Vector3.up, Vector3.forward);
+            AssertSpaceLookOrientation(
+                "roll-horizontal", Vector3.forward, Vector3.left);
+        }
+
+        [Test]
         public void ApplyLookInversion()
         {
             var delta = new Vector2(3f, -5f);
@@ -702,6 +767,28 @@ namespace Omni.Editor.Manager.Tests
             }
 
             return difference;
+        }
+
+        private static void AssertSpaceLookOrientation(
+            string scenarioId,
+            Vector3 expectedForward,
+            Vector3 expectedUp)
+        {
+            Assert.That(
+                InteractionStageSpaceLookGpu.TryResolveScenarioForTesting(
+                    scenarioId,
+                    out Quaternion rotation,
+                    out _),
+                Is.True,
+                scenarioId);
+            Assert.That(
+                Vector3.Angle(rotation * Vector3.forward, expectedForward),
+                Is.LessThan(1e-4f),
+                scenarioId + " forward");
+            Assert.That(
+                Vector3.Angle(rotation * Vector3.up, expectedUp),
+                Is.LessThan(1e-4f),
+                scenarioId + " up");
         }
 
         private static void AssertLogicalNear(

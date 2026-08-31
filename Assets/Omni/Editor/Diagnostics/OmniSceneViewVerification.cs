@@ -91,6 +91,16 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
+            string spaceLookPrefix = nameof(InteractionStageSpaceLookGpu) + ".";
+            if (scenario != null &&
+                scenario.StartsWith(spaceLookPrefix, StringComparison.Ordinal))
+            {
+                InteractionStageSpaceLookGpu.Run(
+                    scenario.Substring(spaceLookPrefix.Length),
+                    onComplete);
+                return;
+            }
+
             if (string.Equals(
                     scenario, nameof(InteractionStageFocusGpu), StringComparison.Ordinal))
             {

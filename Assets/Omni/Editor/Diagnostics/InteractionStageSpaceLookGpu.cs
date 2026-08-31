@@ -20,13 +20,31 @@ namespace Omni.Editor.Diagnostics
     /// </summary>
     internal static class InteractionStageSpaceLookGpu
     {
-        private const int SettleUpdates = 8;
-        private const double OverallTimeoutSeconds = 90.0;
+        private const int PreCaptureSettleUpdates = 8;
+        private const int PostGestureStabilityUpdates = 10;
+        private const double OverallTimeoutSeconds = 120.0;
         private const float MinimumRotationDegrees = 5.0f;
         private const float MaximumRotationErrorDegrees = 1.0f;
-        private const float MaximumUpDriftDegrees = 1.0f;
-        private const float MinimumHorizontalGpuShiftPixels = 12.0f;
+        private const float MaximumAxisDriftDegrees = 1.0f;
+        private const float MinimumGpuShiftPixels = 12.0f;
         private const int MinimumTargetPixels = 100;
+        private const string DefaultScenarioId = "roll-horizontal";
+
+        private static readonly string[] ScenarioIds =
+        {
+            "upright-horizontal",
+            "upright-vertical",
+            "upright-diagonal",
+            "top-horizontal",
+            "top-vertical",
+            "top-diagonal",
+            "bottom-horizontal",
+            "bottom-vertical",
+            "bottom-diagonal",
+            "roll-horizontal",
+            "roll-vertical",
+            "roll-diagonal",
+        };
 
         private enum Phase
         {
@@ -53,8 +71,22 @@ namespace Omni.Editor.Diagnostics
         [DllImport("user32.dll")]
         private static extern bool SetCursorPos(int x, int y);
 
-        private static readonly Quaternion StartRotation =
-            Quaternion.AngleAxis(90.0f, Vector3.forward);
+        private readonly struct SpaceLookScenario
+        {
+            internal SpaceLookScenario(
+                string id, Quaternion startRotation, Vector2 requestedDrag)
+            {
+                Id = id;
+                StartRotation = startRotation;
+                RequestedDrag = requestedDrag;
+            }
+
+            internal string Id { get; }
+
+            internal Quaternion StartRotation { get; }
+
+            internal Vector2 RequestedDrag { get; }
+        }
 
         private static Action<bool, string> s_Completion;
         private static SceneView s_SceneView;
@@ -75,6 +107,7 @@ namespace Omni.Editor.Diagnostics
         private static string s_ExternalInputEvidence;
         private static LogicalPosition3 s_StartEye;
         private static string s_SceneName;
+        private static SpaceLookScenario s_Scenario;
 
         private static GameObject s_RestoreSelection;
         private static LogicalPosition3 s_RestoreEye;
@@ -97,12 +130,42 @@ namespace Omni.Editor.Diagnostics
         private static NativePoint s_RestoreCursor;
         private static bool s_HasRestoreCursor;
 
-        internal static void Run(Action<bool, string> completion)
+        internal static void Run(Action<bool, string> completion) =>
+            Run(DefaultScenarioId, completion);
+
+        internal static string[] GetScenarioIdsForTesting() =>
+            (string[])ScenarioIds.Clone();
+
+        internal static bool TryResolveScenarioForTesting(
+            string scenarioId,
+            out Quaternion startRotation,
+            out Vector2 requestedDrag)
+        {
+            if (TryResolveScenario(scenarioId, out SpaceLookScenario scenario))
+            {
+                startRotation = scenario.StartRotation;
+                requestedDrag = scenario.RequestedDrag;
+                return true;
+            }
+
+            startRotation = Quaternion.identity;
+            requestedDrag = Vector2.zero;
+            return false;
+        }
+
+        internal static void Run(string scenarioId, Action<bool, string> completion)
         {
             if (s_Running)
             {
                 throw new InvalidOperationException(
                     "Interaction Stage space-look verification is already running.");
+            }
+
+            if (!TryResolveScenario(scenarioId, out SpaceLookScenario scenario))
+            {
+                throw new ArgumentException(
+                    $"Unknown U-08 space-look scenario: {scenarioId}",
+                    nameof(scenarioId));
             }
 
             Scene scene = SceneManager.GetActiveScene();
@@ -144,6 +207,7 @@ namespace Omni.Editor.Diagnostics
 
             s_Running = true;
             s_SceneName = scene.name;
+            s_Scenario = scenario;
             s_Completion = completion;
             s_SceneView = sceneView;
             s_ViewState = viewState;
@@ -180,7 +244,8 @@ namespace Omni.Editor.Diagnostics
 
             string runId = DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ");
             string outputDirectory = Path.GetFullPath(Path.Combine(
-                "TestResults", "GalaxyFull", runId + "-U08-" + s_SceneName));
+                "TestResults", "GalaxyFull",
+                runId + "-U08-" + s_SceneName + "-" + s_Scenario.Id));
             Directory.CreateDirectory(outputDirectory);
             s_BeforePath = Path.Combine(outputDirectory, "before.png");
             s_AfterPath = Path.Combine(outputDirectory, "after.png");
@@ -213,43 +278,30 @@ namespace Omni.Editor.Diagnostics
                 sceneView.orthographic = false;
                 sceneView.size = 6.0f;
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, true);
-                if (radialFixture)
+                if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                        sceneView, out LogicalPosition3 initialEye) ||
+                    !SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        sceneView, initialEye, s_Scenario.StartRotation) ||
+                    !SceneViewLogicalViewportController.ResetFocusFrameCycleForTesting(
+                        sceneView))
                 {
-                    if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                            sceneView, out LogicalPosition3 initialEye) ||
-                        !SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                            sceneView, initialEye, StartRotation) ||
-                        !SceneViewLogicalViewportController.ResetFocusFrameCycleForTesting(
-                            sceneView))
-                    {
-                        throw new InvalidOperationException(
-                            "Could not establish the radial U-08 camera orientation.");
-                    }
+                    throw new InvalidOperationException(
+                        $"Could not establish U-08 camera orientation {s_Scenario.Id}.");
+                }
 
-                    Selection.activeGameObject = target;
-                    if (!SceneViewLogicalViewportController.FocusSelection(sceneView) ||
-                        !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                            sceneView, out s_StartEye))
-                    {
-                        throw new InvalidOperationException(
-                            "Could not frame the radial U-08 target.");
-                    }
-                    Selection.activeGameObject = null;
-                }
-                else
+                Selection.activeGameObject = target;
+                if (!SceneViewLogicalViewportController.FocusSelection(sceneView) ||
+                    !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                        sceneView, out s_StartEye))
                 {
-                    s_StartEye = LogicalPosition3.Zero;
-                    if (!SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                            sceneView, s_StartEye, StartRotation))
-                    {
-                        throw new InvalidOperationException(
-                            "Could not establish the S00 logical camera fixture.");
-                    }
+                    throw new InvalidOperationException(
+                        $"Could not frame the U-08 target for {s_Scenario.Id}.");
                 }
+                Selection.activeGameObject = null;
 
                 sceneView.Focus();
                 sceneView.Repaint();
-                Begin(Phase.SettleBeforeCapture, SettleUpdates);
+                Begin(Phase.SettleBeforeCapture, PreCaptureSettleUpdates);
                 EditorApplication.update -= Tick;
                 EditorApplication.update += Tick;
                 AssemblyReloadEvents.beforeAssemblyReload -= AbortForReload;
@@ -259,7 +311,9 @@ namespace Omni.Editor.Diagnostics
             }
             catch (Exception exception)
             {
-                Finish(false, s_SceneName + " U-08 setup failed: " + exception);
+                Finish(
+                    false,
+                    $"{s_SceneName}/{s_Scenario.Id} U-08 setup failed: {exception}");
             }
         }
 
@@ -273,7 +327,8 @@ namespace Omni.Editor.Diagnostics
             {
                 Finish(
                     false,
-                    s_SceneName + " U-08 verification timed out in phase " + s_Phase +
+                    $"{s_SceneName}/{s_Scenario.Id} U-08 verification timed out in phase " +
+                    s_Phase +
                     "; capture=" + OmniSceneViewCapture.DescribeStateForTesting() + ".");
                 return;
             }
@@ -304,7 +359,9 @@ namespace Omni.Editor.Diagnostics
             }
             catch (Exception exception)
             {
-                Finish(false, s_SceneName + " U-08 verification exception: " + exception);
+                Finish(
+                    false,
+                    $"{s_SceneName}/{s_Scenario.Id} U-08 verification exception: {exception}");
             }
         }
 
@@ -329,7 +386,8 @@ namespace Omni.Editor.Diagnostics
                         {
                             Finish(
                                 false,
-                                $"{s_SceneName} {(before ? "before" : "after")} GPU capture failed: " +
+                                $"{s_SceneName}/{s_Scenario.Id} " +
+                                $"{(before ? "before" : "after")} GPU capture failed: " +
                                 $"{message}; {diagnostic}; path={path}");
                             return;
                         }
@@ -339,7 +397,10 @@ namespace Omni.Editor.Diagnostics
                             if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                                     s_SceneView, out s_StartEye))
                             {
-                                Finish(false, "Could not read the settled pre-input logical eye.");
+                                Finish(
+                                    false,
+                                    $"{s_SceneName}/{s_Scenario.Id} could not read the " +
+                                    "settled pre-input logical eye.");
                                 return;
                             }
                             s_BeforeTargetCentre = centre;
@@ -357,7 +418,8 @@ namespace Omni.Editor.Diagnostics
                     {
                         Finish(
                             false,
-                            $"{s_SceneName} GPU capture completion failed: {exception}");
+                            $"{s_SceneName}/{s_Scenario.Id} GPU capture completion failed: " +
+                            exception);
                     }
                 });
         }
@@ -368,7 +430,7 @@ namespace Omni.Editor.Diagnostics
             var start = new Vector2(
                 camera.pixelWidth * 0.68f,
                 camera.pixelHeight * 0.72f);
-            var end = start + new Vector2(120.0f, 0.0f);
+            var end = start + s_Scenario.RequestedDrag;
             string startDiagnostic = "not-checked";
             string endDiagnostic = "not-checked";
             if (!OmniExternalInputBridge.IsCameraGuiPointOnSceneCanvas(
@@ -378,7 +440,7 @@ namespace Omni.Editor.Diagnostics
             {
                 Finish(
                     false,
-                    $"{s_SceneName} RMB path is not on the Scene canvas: " +
+                    $"{s_SceneName}/{s_Scenario.Id} RMB path is not on the Scene canvas: " +
                     $"start={startDiagnostic}, end={endDiagnostic}.");
                 return;
             }
@@ -398,34 +460,43 @@ namespace Omni.Editor.Diagnostics
                     s_ExternalInputEvidence = evidence;
                     if (!succeeded)
                     {
-                        Finish(false, $"External {s_SceneName} RMB drag failed: " + evidence);
+                        Finish(
+                            false,
+                            $"External {s_SceneName}/{s_Scenario.Id} RMB drag failed: " +
+                            evidence);
                         return;
                     }
-                    Begin(Phase.SettleAfterInput, SettleUpdates);
+                    Begin(Phase.SettleAfterInput, PostGestureStabilityUpdates);
                 });
         }
 
         private static void Verify()
         {
             Quaternion actual = s_SceneView.rotation;
-            float rotationDegrees = Quaternion.Angle(StartRotation, actual);
             bool hasDriverDiagnostics = OmniSpaceLookDriver.TryGetLastDiagnostics(
                 s_SceneView,
                 out OmniSpaceLookDriver.SpaceLookDiagnostics driver);
+            Quaternion gestureStart = hasDriverDiagnostics
+                ? driver.StartRotation
+                : s_Scenario.StartRotation;
+            float startRotationError =
+                Quaternion.Angle(s_Scenario.StartRotation, gestureStart);
+            float rotationDegrees = Quaternion.Angle(gestureStart, actual);
             Quaternion expected = Quaternion.identity;
             bool expectedResolved = hasDriverDiagnostics &&
                 OmniNavigationMath.TryResolveSpaceLookRotation(
-                StartRotation,
+                gestureStart,
                 driver.CumulativeDelta,
                 false,
                 false,
                 out expected);
-            Vector3 startUp = StartRotation * Vector3.up;
-            Vector3 startRight = StartRotation * Vector3.right;
+            Vector3 startUp = gestureStart * Vector3.up;
+            Vector3 startRight = gestureStart * Vector3.right;
             Vector3 actualForward = actual * Vector3.forward;
             float horizontalLook = Vector3.Dot(actualForward, startRight);
-            float verticalLeak = Mathf.Abs(Vector3.Dot(actualForward, startUp));
+            float verticalLook = Vector3.Dot(actualForward, startUp);
             float upDrift = Vector3.Angle(actual * Vector3.up, startUp);
+            float rightDrift = Vector3.Angle(actual * Vector3.right, startRight);
             float expectedError = expectedResolved
                 ? Quaternion.Angle(actual, expected)
                 : float.PositiveInfinity;
@@ -439,8 +510,24 @@ namespace Omni.Editor.Diagnostics
                 ? driver.StartEye
                 : s_StartEye;
             Vector2 gpuShift = s_AfterTargetCentre - s_BeforeTargetCentre;
-            float maximumVerticalGpuShift =
-                Mathf.Max(8.0f, Mathf.Abs(gpuShift.x) * 0.20f);
+            string driverDeltaDiagnostic = "driver-diagnostics-unavailable";
+            bool driverDeltaValid = hasDriverDiagnostics &&
+                TryValidateDriverDelta(
+                    driver.CumulativeDelta,
+                    s_Scenario.RequestedDrag,
+                    out driverDeltaDiagnostic);
+            bool axisMotionValid =
+                TryValidateAxisMotion(
+                    s_Scenario.RequestedDrag,
+                    horizontalLook,
+                    verticalLook,
+                    upDrift,
+                    rightDrift,
+                    out string axisDiagnostic);
+            bool gpuShiftValid = TryValidateGpuShift(
+                gpuShift,
+                s_Scenario.RequestedDrag,
+                out string gpuDiagnostic);
 
             if (!s_ExternalInputSucceeded ||
                 GUIUtility.hotControl != 0 ||
@@ -449,30 +536,31 @@ namespace Omni.Editor.Diagnostics
                 !hasDriverDiagnostics ||
                 !driver.Completed ||
                 driver.AppliedDragEventCount <= 0 ||
-                driver.CumulativeDelta.x <= 0.0f ||
-                Mathf.Abs(driver.CumulativeDelta.y) > 1.0f ||
+                !driverDeltaValid ||
                 rotationDegrees < MinimumRotationDegrees ||
+                startRotationError > MaximumRotationErrorDegrees ||
                 !expectedResolved ||
                 expectedError > MaximumRotationErrorDegrees ||
                 postApplyDrift > MaximumRotationErrorDegrees ||
-                upDrift > MaximumUpDriftDegrees ||
-                horizontalLook <= 0.0f ||
-                verticalLeak > 0.03f ||
-                gpuShift.x > -MinimumHorizontalGpuShiftPixels ||
-                Mathf.Abs(gpuShift.y) > maximumVerticalGpuShift)
+                !axisMotionValid ||
+                !gpuShiftValid)
             {
                 Finish(
                     false,
-                    $"{s_SceneName} U-08 disagreement: rotation={rotationDegrees:G6}deg, " +
-                    $"expectedError={expectedError:G6}deg, upDrift={upDrift:G6}deg, " +
+                    $"{s_SceneName}/{s_Scenario.Id} U-08 disagreement: " +
+                    $"rotation={rotationDegrees:G6}deg, startError={startRotationError:G6}deg, " +
+                    $"expectedError={expectedError:G6}deg, " +
                     $"postApplyDrift={postApplyDrift:G6}deg, driver=" +
                     $"{hasDriverDiagnostics}/{driver.Completed}/" +
                     $"{driver.AppliedDragEventCount}/{driver.CumulativeDelta}/" +
-                    $"{driver.Diagnostic}, " +
-                    $"horizontal={horizontalLook:G6}, verticalLeak={verticalLeak:G6}, " +
+                    $"{driver.Diagnostic}, driverDelta={driverDeltaDiagnostic}, " +
+                    $"horizontal={horizontalLook:G6}, vertical={verticalLook:G6}, " +
+                    $"upDrift={upDrift:G6}, rightDrift={rightDrift:G6}, " +
+                    $"axis={axisDiagnostic}, " +
                     $"eye={eyeAvailable}:settled={s_StartEye}, " +
                     $"gesture={expectedEye}->{actualEye}, " +
-                    $"gpu={s_BeforeTargetCentre}->{s_AfterTargetCentre} shift={gpuShift}, " +
+                    $"gpu={s_BeforeTargetCentre}->{s_AfterTargetCentre} shift={gpuShift} " +
+                    $"({gpuDiagnostic}), " +
                     $"pixels={s_BeforeTargetPixels}/{s_AfterTargetPixels}, " +
                     $"hotControl={GUIUtility.hotControl}, external={s_ExternalInputEvidence}, " +
                     $"captures={s_BeforePath}|{s_AfterPath}");
@@ -481,13 +569,156 @@ namespace Omni.Editor.Diagnostics
 
             Finish(
                 true,
-                $"{s_SceneName} U-08 RMB GPU verification: PASS, rotation={rotationDegrees:G6}deg, " +
-                $"expectedError={expectedError:G6}deg, upDrift={upDrift:G6}deg, " +
+                $"{s_SceneName}/{s_Scenario.Id} U-08 RMB GPU verification: PASS, " +
+                $"rotation={rotationDegrees:G6}deg, startError={startRotationError:G6}deg, " +
+                $"expectedError={expectedError:G6}deg, " +
                 $"postApplyDrift={postApplyDrift:G6}deg, driver=" +
                 $"{driver.AppliedDragEventCount}/{driver.CumulativeDelta}, " +
                 $"logicalEye={actualEye}, gpuShift={gpuShift}, " +
+                $"stableRepaints={PostGestureStabilityUpdates}, " +
                 $"pixels={s_BeforeTargetPixels}/{s_AfterTargetPixels}, " +
                 $"external={s_ExternalInputEvidence}, captures={s_BeforePath}|{s_AfterPath}");
+        }
+
+        private static bool TryValidateDriverDelta(
+            Vector2 actual,
+            Vector2 requested,
+            out string diagnostic)
+        {
+            const float inactiveAxisTolerance = 1.0f;
+            const float minimumActiveDelta = 2.0f;
+            const float minimumDirectionDot = 0.94f;
+            bool requestX = Mathf.Abs(requested.x) > Mathf.Epsilon;
+            bool requestY = Mathf.Abs(requested.y) > Mathf.Epsilon;
+            bool xValid = requestX
+                ? Mathf.Abs(actual.x) >= minimumActiveDelta && actual.x * requested.x > 0.0f
+                : Mathf.Abs(actual.x) <= inactiveAxisTolerance;
+            bool yValid = requestY
+                ? Mathf.Abs(actual.y) >= minimumActiveDelta && actual.y * requested.y > 0.0f
+                : Mathf.Abs(actual.y) <= inactiveAxisTolerance;
+            float directionDot = actual.sqrMagnitude > Mathf.Epsilon &&
+                requested.sqrMagnitude > Mathf.Epsilon
+                    ? Vector2.Dot(actual.normalized, requested.normalized)
+                    : -1.0f;
+            bool directionValid = directionDot >= minimumDirectionDot;
+            diagnostic =
+                $"requested={requested}, actual={actual}, directionDot={directionDot:G6}";
+            return xValid && yValid && directionValid;
+        }
+
+        private static bool TryValidateAxisMotion(
+            Vector2 requested,
+            float horizontalLook,
+            float verticalLook,
+            float upDrift,
+            float rightDrift,
+            out string diagnostic)
+        {
+            bool horizontalOnly =
+                Mathf.Abs(requested.x) > Mathf.Epsilon &&
+                Mathf.Abs(requested.y) <= Mathf.Epsilon;
+            bool verticalOnly =
+                Mathf.Abs(requested.y) > Mathf.Epsilon &&
+                Mathf.Abs(requested.x) <= Mathf.Epsilon;
+            bool valid = true;
+            if (horizontalOnly)
+            {
+                valid = horizontalLook * Mathf.Sign(requested.x) > 0.0f &&
+                    Mathf.Abs(verticalLook) <= 0.03f &&
+                    upDrift <= MaximumAxisDriftDegrees;
+            }
+            else if (verticalOnly)
+            {
+                valid = -verticalLook * Mathf.Sign(requested.y) > 0.0f &&
+                    Mathf.Abs(horizontalLook) <= 0.03f &&
+                    rightDrift <= MaximumAxisDriftDegrees;
+            }
+
+            diagnostic =
+                $"horizontalOnly={horizontalOnly}, verticalOnly={verticalOnly}, valid={valid}";
+            return valid;
+        }
+
+        private static bool TryValidateGpuShift(
+            Vector2 shift,
+            Vector2 requested,
+            out string diagnostic)
+        {
+            bool requestX = Mathf.Abs(requested.x) > Mathf.Epsilon;
+            bool requestY = Mathf.Abs(requested.y) > Mathf.Epsilon;
+            float horizontalEvidence = requestX
+                ? -Mathf.Sign(requested.x) * shift.x
+                : 0.0f;
+            float verticalEvidence = requestY
+                ? Mathf.Sign(requested.y) * shift.y
+                : 0.0f;
+            bool horizontalValid = requestX
+                ? horizontalEvidence >= MinimumGpuShiftPixels
+                : Mathf.Abs(shift.x) <= Mathf.Max(8.0f, Mathf.Abs(shift.y) * 0.20f);
+            bool verticalValid = requestY
+                ? verticalEvidence >= MinimumGpuShiftPixels
+                : Mathf.Abs(shift.y) <= Mathf.Max(8.0f, Mathf.Abs(shift.x) * 0.20f);
+            diagnostic =
+                $"horizontalEvidence={horizontalEvidence:G6}, " +
+                $"verticalEvidence={verticalEvidence:G6}, " +
+                $"horizontalValid={horizontalValid}, verticalValid={verticalValid}";
+            return horizontalValid && verticalValid;
+        }
+
+        private static bool TryResolveScenario(
+            string scenarioId,
+            out SpaceLookScenario scenario)
+        {
+            scenario = default;
+            string normalized = string.IsNullOrWhiteSpace(scenarioId)
+                ? DefaultScenarioId
+                : scenarioId.Trim().ToLowerInvariant();
+            string[] parts = normalized.Split('-');
+            if (parts.Length != 2)
+            {
+                return false;
+            }
+
+            Quaternion startRotation;
+            switch (parts[0])
+            {
+                case "upright":
+                    startRotation = Quaternion.identity;
+                    break;
+                case "top":
+                    startRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
+                    break;
+                case "bottom":
+                    startRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
+                    break;
+                case "roll":
+                    startRotation = Quaternion.AngleAxis(90.0f, Vector3.forward);
+                    break;
+                default:
+                    return false;
+            }
+
+            Vector2 requestedDrag;
+            switch (parts[1])
+            {
+                case "horizontal":
+                    requestedDrag = new Vector2(120.0f, 0.0f);
+                    break;
+                case "vertical":
+                    requestedDrag = new Vector2(0.0f, 120.0f);
+                    break;
+                case "diagonal":
+                    requestedDrag = new Vector2(90.0f, 70.0f);
+                    break;
+                default:
+                    return false;
+            }
+
+            scenario = new SpaceLookScenario(
+                normalized,
+                startRotation,
+                requestedDrag);
+            return true;
         }
 
         private static bool TryMeasureTarget(
@@ -780,6 +1011,7 @@ namespace Omni.Editor.Diagnostics
                 s_ViewState = null;
                 s_Target = null;
                 s_SceneName = null;
+                s_Scenario = default;
                 s_RadialFixture = false;
                 s_Phase = Phase.None;
                 completion?.Invoke(succeeded, message);
@@ -787,10 +1019,14 @@ namespace Omni.Editor.Diagnostics
         }
 
         private static void AbortForReload() =>
-            Finish(false, s_SceneName + " U-08 verification aborted by assembly reload.");
+            Finish(
+                false,
+                $"{s_SceneName}/{s_Scenario.Id} U-08 verification aborted by assembly reload.");
 
         private static void AbortForQuit() =>
-            Finish(false, s_SceneName + " U-08 verification aborted because Unity is quitting.");
+            Finish(
+                false,
+                $"{s_SceneName}/{s_Scenario.Id} U-08 verification aborted because Unity is quitting.");
     }
 }
 #endif

@@ -75,7 +75,7 @@
 | G-24 | `OmniOpenEditorAutomation`の明示フィルターと、回帰コマンド出力のpassed件数／XML test-case名 |
 | G-25 | `refresh`後の`editor-state`に加え、`Logs/Editor.log`の最新`Tundra build success`／`error CS`順序確認 |
 | G-26 | `OmniExternalInputBridgeTests.SceneCanvasHit_RejectsOverlayAndAcceptsCameraRectDescendant`と`InteractionStageFocusGpu`のScene canvas候補フィルター。失敗時はUI最前面要素・GPU probe・Unity Pickingを分離して記録する |
-| G-27 | 部分完了。`OmniNavigationMathTests`のcamera-local軸／分割不変／反転契約、`OmniExternalInputBridgeTests`のRMB payload、`InteractionStageSpaceLookGpu`の実OS入力＋対象ID画素をS00→S02→S05→Galaxyで実行。残る縦／斜めと直立／Top／Bottomを追加する |
+| G-27 | PerspectiveのS00で`InteractionStageSpaceLookGpu.{姿勢}-{方向}`を使い、直立／Top／Bottom／90度roll × 横／縦／斜めの12/12実OS入力を確認済み。期待Quaternion誤差0度、論理eye不変、GPU像移動、終了後10 Repaintのdrift 0度を各結果へ保存した。S02 Legacy／S05 BRG／Galaxyはroll水平の代表セルを確認済み。残るOrthographic／2D／Rotation Lockと単一親run-id集約は未合格 |
 | G-28/G-29 | `InteractionStageSpaceLookGpu`がfocus後cursor安定化、driver累積delta、MouseDown時`StartEye`、settled eye、終了eyeを同一結果へ記録する |
 | G-30 | `OmniSceneViewCaptureTests.CompletionCallbackThrows_CaptureOwnershipWasAlreadyReleased`と、各GPU検証のcallback例外境界・Capture state付きwatchdog |
 

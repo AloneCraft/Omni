@@ -302,8 +302,9 @@ Bottom、任意rollの各開始姿勢で、入力前後のforward/up/right、論
 - 一部GPU画像テストは、比較前の対象画素存在確認が未実装である。
 - 普遍条件と既存テストの対応表は未完成である。
 - U-08のcamera-local Quaternion driver、RMB外部入力protocol、World Euler表示ラベルは実装済みである。
-- 任意rollの水平RMBはS00／S02／S05 BRG／実Galaxyで、外部Windows入力からQuaternion、論理eye、対象ID画素まで合格した。
-- U-08の実入力行列は部分完了であり、直立／Top／Bottomの横、全姿勢の縦／斜め、終了後10 Repaint、Orthographic／2D／Rotation Lockは未合格である。
+- PerspectiveのS00では、直立／Top／Bottom／90度roll × RMB横／縦／斜めの12セルが、外部Windows入力からQuaternion、論理eye、GPU対象画素、終了後10 Repaintまで合格した。
+- S02 Legacy、S05 BRG、実Galaxyでは90度rollの水平RMB代表セルが同じ経路で合格した。
+- U-08の残りはOrthographic／2D／Rotation Lock、非代表段階セル、単一親run-idへの証拠集約である。これらをPerspective合格から推定しない。
 
 ### Target State
 
