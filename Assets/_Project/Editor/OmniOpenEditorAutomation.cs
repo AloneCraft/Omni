@@ -2030,6 +2030,7 @@ public static class OmniOpenEditorAutomation
             UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
         return $"isPlaying={EditorApplication.isPlaying}, " +
             $"isCompiling={EditorApplication.isCompiling}, " +
+            $"scriptCompilationFailed={EditorUtility.scriptCompilationFailed}, " +
             $"isUpdating={EditorApplication.isUpdating}, " +
             $"scene={activeScene.path}, " +
             $"sceneDirty={activeScene.isDirty}, " +

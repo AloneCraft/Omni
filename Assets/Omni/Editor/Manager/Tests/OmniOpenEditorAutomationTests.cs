@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.TestTools.TestRunner.Api;
 
 namespace Omni.Editor.Manager.Tests
@@ -35,6 +36,7 @@ namespace Omni.Editor.Manager.Tests
         private MethodInfo m_ValidateSaturnBenchmarkComparison;
         private MethodInfo m_AbortActiveTestRequestForEditorState;
         private MethodInfo m_IsAbortProfilerCaptureCommand;
+        private MethodInfo m_ReportEditorState;
         private FieldInfo m_ResponsePathField;
         private string m_OriginalRequestId;
         private string m_OriginalSuiteKey;
@@ -90,6 +92,8 @@ namespace Omni.Editor.Manager.Tests
                 "AbortActiveTestRequestForEditorState", flags);
             m_IsAbortProfilerCaptureCommand = m_AutomationType.GetMethod(
                 "IsAbortProfilerCaptureCommand", flags);
+            m_ReportEditorState = m_AutomationType.GetMethod(
+                "ReportEditorState", flags);
             m_ActiveTestRequestId = m_AutomationType.GetField(
                 "s_ActiveTestRequestId", flags);
             m_ResponsePathField = m_AutomationType.GetField("ResponsePath", flags);
@@ -112,6 +116,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsNotNull(m_ActiveTestRequestId);
             Assert.IsNotNull(m_AbortActiveTestRequestForEditorState);
             Assert.IsNotNull(m_IsAbortProfilerCaptureCommand);
+            Assert.IsNotNull(m_ReportEditorState);
             Assert.IsNotNull(m_ValidateSaturnBenchmarkComparison);
             Assert.IsNotNull(m_ResponsePathField);
             m_OriginalRequestId = ReadActiveTestRequestId();
@@ -232,6 +237,22 @@ namespace Omni.Editor.Manager.Tests
             m_ActiveTestRequestId.SetValue(null, null);
 
             Assert.That(ReadActiveTestRequestId(), Is.Empty);
+        }
+
+        /// <summary>
+        /// コンパイル失敗後も旧Editor assemblyは自動化要求へ応答できます。
+        /// 総合検証がその旧DLLを現行コードとして誤合格させないため、状態応答へ
+        /// Unityの公式コンパイル失敗フラグを必ず含めます。
+        /// </summary>
+        [Test]
+        public void EditorState_ReportsScriptCompilationFailureGate()
+        {
+            string state = (string)m_ReportEditorState.Invoke(null, null);
+
+            Assert.That(
+                state,
+                Does.Contain(
+                    "scriptCompilationFailed=" + EditorUtility.scriptCompilationFailed));
         }
         /// <summary>
         /// callback が消えた後でも、完全に書かれた NUnit XML の集計値から
