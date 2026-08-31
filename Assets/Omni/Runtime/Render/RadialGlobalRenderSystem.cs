@@ -258,6 +258,10 @@ namespace Omni
         // タイミング（dirty時のみ）で再集計します。
         private static Bounds s_UnityBounds;
         private static bool s_HasUnityBounds;
+        // Radial対応Materialは通常s_UnityBoundsへ入りませんが、driverを持たない恒等表示では
+        // 頂点が実座標のまま描かれます。全表示診断時のFar Clip要求をcold pathで保持します。
+        private static Bounds s_RadialIdentityBounds;
+        private static bool s_HasRadialIdentityBounds;
 
         private static readonly Dictionary<Renderer, Material[]> s_RuntimeOriginalMaterials = new();
 
@@ -373,6 +377,10 @@ namespace Omni
 
         /// <summary>Camera hot-pathで走査するprecise fallback数です。</summary>
         internal static int PreciseTargetCount => s_PreciseTargets.Count;
+
+        /// <summary>指定RendererがCamera hot-pathのprecise対象かを返します。</summary>
+        internal static bool IsPreciseTarget(Renderer renderer) =>
+            renderer != null && s_PreciseTargets.Contains(renderer);
 
         /// <summary>shared transformとCamera非依存の有限fail-open Boundsを使う対象数です。</summary>
         internal static int SharedUnityTransformBoundsTargetCount =>
@@ -768,6 +776,10 @@ namespace Omni
             RadialIndexedRendererCulling.AbortActiveCamera();
             RadialRendererBoundsRegistry.AbortScope();
             RestoreAllFastUnityTransformState();
+            // Material互換性判定がこのCameraだけ一時的に隠したRendererも、Domain Reload・
+            // Scene切替・検証中断ではendCameraRenderingが来ないことがあります。追跡Listが
+            // static消失する前に必ず戻さないと、所有者の無いforceRenderingOff=trueが残ります。
+            RestoreCameraScopedVisibility();
             s_Dirty = true;
             InvalidateLogicalViewportVetoCache();
             RadialCullingSystem.ClearAll();
@@ -947,6 +959,11 @@ namespace Omni
             using var refreshScope = OmniPerformanceMarkers.RadialTargetRefresh.Auto();
             RadialVfxRendererRegistry.Clear();
             RestoreCameraScopedBounds();
+            // LogicalProxyのcamera追従Boundsは分類入力ではなく、前Cameraの一時出力です。
+            // これを残したままIsFastUnityTransformCandidateを評価すると、opaque MeshRendererが
+            // 永久にpreciseへ張り付くため、dirty再収集の境界でnative Boundsへ戻します。
+            // RefreshTargets自体がcold pathなので、通常RepaintやCameraごとの走査は増えません。
+            LogicalRenderProxyRegistry.RestoreAll();
             s_Dirty = false;
             // 対象・Bindingの対応が変わったフレームは、旧Renderer→group逆引きを使わない。
             // 次の配布で各groupの初回値を全Rendererへ改めて届ける。
@@ -975,6 +992,8 @@ namespace Omni
             s_DynamicWorldSpaceFallbackCandidates.Clear();
             s_UnityBounds = default;
             s_HasUnityBounds = false;
+            s_RadialIdentityBounds = default;
+            s_HasRadialIdentityBounds = false;
 
             // 破棄済みの除外指定を掃除します。Destroy された Renderer は Contains に
             // 引っかからなくなるだけで集合からは消えないため、放置すると比較表示を
@@ -1005,6 +1024,7 @@ namespace Omni
 
                 if (UsesRadialShader(r))
                 {
+                    TryEncapsulateRadialIdentityBounds(r);
                     s_Targets.Add(r);
                     s_CollectedSources.Add(r);
                     RegisterPoseProvider(r);
@@ -2160,6 +2180,48 @@ namespace Omni
             s_UnityBounds.Encapsulate(bounds);
         }
 
+        private static void TryEncapsulateRadialIdentityBounds(Renderer renderer)
+        {
+            if (renderer == null ||
+                renderer.GetComponentInParent<LogicalTransform>(true) is LogicalTransform logical &&
+                logical.IsUnityTransformPlaceholder ||
+                !LogicalRenderProxyRegistry.TryGetLocalBounds(renderer, out Bounds localBounds))
+            {
+                return;
+            }
+
+            Matrix4x4 matrix = renderer.localToWorldMatrix;
+            Vector3 center = matrix.MultiplyPoint3x4(localBounds.center);
+            Vector3 localExtent = localBounds.extents;
+            Vector3 extent = new(
+                Mathf.Abs(matrix.m00) * localExtent.x +
+                    Mathf.Abs(matrix.m01) * localExtent.y +
+                    Mathf.Abs(matrix.m02) * localExtent.z,
+                Mathf.Abs(matrix.m10) * localExtent.x +
+                    Mathf.Abs(matrix.m11) * localExtent.y +
+                    Mathf.Abs(matrix.m12) * localExtent.z,
+                Mathf.Abs(matrix.m20) * localExtent.x +
+                    Mathf.Abs(matrix.m21) * localExtent.y +
+                    Mathf.Abs(matrix.m22) * localExtent.z);
+            if (!IsFinite(center) || !IsFinite(extent) ||
+                Mathf.Max(
+                    Mathf.Abs(center.x) + extent.x,
+                    Mathf.Abs(center.y) + extent.y,
+                    Mathf.Abs(center.z) + extent.z) > MaxFarClipPlane)
+            {
+                return;
+            }
+
+            var bounds = new Bounds(center, extent * 2.0f);
+            if (!s_HasRadialIdentityBounds)
+            {
+                s_RadialIdentityBounds = bounds;
+                s_HasRadialIdentityBounds = true;
+                return;
+            }
+            s_RadialIdentityBounds.Encapsulate(bounds);
+        }
+
         /// <summary>
         /// TerrainDataのローカルBoundsをLogical正本で評価し、patch群が共有する保守Bounds入力を返します。
         /// Terrainのnative surfaceを止める前にこの解決が失敗した場合は、呼び出し側が有限fail-openへ倒します。
@@ -2577,6 +2639,7 @@ namespace Omni
             // 論理カーブを使います。ここで恒等化すると、対数側のCPU補助表示だけが残り、
             // GPU本体が標準座標のままカリングされて消えるためです。
             bool identity = !WarpEnabled || !source.HasDriver || camera.orthographic;
+            bool nativeIdentity = identity && !source.HasDriver && !logicalContext.IsActive;
 
             // 恒等を選んだ判断材料を「決めた時点で」記録します。3条件はどれも描画後に
             // 読み直しても当時の値を復元できないため、Omni Debug Overlay は
@@ -2600,7 +2663,11 @@ namespace Omni
                     // 「シーンビュー(標準)」や平行投影でも全表示にします。恒等ワープでも
                     // 論理ピボット相対で描かれる対象があり、標準カリングは実座標を見るためです。
                     ResetStandardCullingMatrix(camera);
-                    UpdateClipPlaneOverride(camera, source.Driver, synchronizeCameraClipPlanes: true);
+                    UpdateClipPlaneOverride(
+                        camera,
+                        source.Driver,
+                        synchronizeCameraClipPlanes: true,
+                        includeRadialIdentityBounds: nativeIdentity);
                 }
                 else
                 {
@@ -2625,7 +2692,10 @@ namespace Omni
                     else if (OmniCullingDebug.DisableCulling && useUnityStandardCulling)
                     {
                         UpdateClipPlaneOverride(
-                            camera, source.Driver, synchronizeCameraClipPlanes: true);
+                            camera,
+                            source.Driver,
+                            synchronizeCameraClipPlanes: true,
+                            includeRadialIdentityBounds: nativeIdentity);
                     }
                     else
                     {
@@ -2955,10 +3025,24 @@ namespace Omni
 
                 poseEvaluatedCount++;
                 if(!TryResolveLogicalRenderPose(
-                    r,camera,in logicalContext,out LogicalRenderPose pose)||
-                    !LogicalRenderProxyRegistry.TryPrepare(
-                        r,camera,in pose,
-                        out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult))
+                    r,camera,in logicalContext,out LogicalRenderPose pose))
+                {
+                    continue;
+                }
+
+                Renderer renderTarget;
+                LogicalPhysicalSafetyResult safetyResult;
+                if (nativeIdentity)
+                {
+                    // driverを持たないUnity標準表示ではGPU頂点も実Transformのままです。
+                    // Radial表示が残したカメラ追従custom Boundsを使うと、Far要求と選択が
+                    // 実位置から外れるため、元Rendererのnative Boundsへ戻します。
+                    LogicalRenderProxyRegistry.Restore(r);
+                    renderTarget = r;
+                    safetyResult = default;
+                }
+                else if (!LogicalRenderProxyRegistry.TryPrepare(
+                             r,camera,in pose,out renderTarget,out safetyResult))
                 {
                     continue;
                 }
@@ -2987,8 +3071,13 @@ namespace Omni
                 {
                     r.GetPropertyBlock(s_Block);
                     WriteWarpParameters(s_Block, in parameters);
-                    if (!hasCameraRelativeFrame || s_DedicatedWorldSpaceFallbackTargets.Contains(r))
+                    if (nativeIdentity ||
+                        !hasCameraRelativeFrame ||
+                        s_DedicatedWorldSpaceFallbackTargets.Contains(r))
                     {
+                        // driverなしUnity標準表示では、元Rendererの実Transformとnative Boundsを
+                        // そのまま使う。前Cameraが残したRadial頂点変換まで恒等パケットで再構成
+                        // すると、CPUの実座標とGPU頂点経路が分離して遠方対象が消える。
                         ClearRadialTransformParameters(s_Block);
                     }
                     else
@@ -3581,6 +3670,20 @@ namespace Omni
         internal static void TrackCameraHiddenLogicalRendererForTests(Renderer renderer)
         {
             if (renderer != null) s_CameraHiddenLogicalRenderers.Add(renderer);
+        }
+
+        /// <summary>
+        /// BRGが恒久所有権を得る瞬間にCamera互換性の一時抑止と重なった場合、現在のtrueを
+        /// Authoring正本として取り込ませません。Camera一時抑止はfalseからtrueへ変更した対象だけを
+        /// 追跡するため、追跡中の下層値は必ずfalseです。
+        /// </summary>
+        internal static bool ResolveCameraScopedBaseForceRenderingOff(
+            Renderer renderer,
+            bool fallback)
+        {
+            return renderer != null && s_CameraHiddenLogicalRenderers.Contains(renderer)
+                ? false
+                : fallback;
         }
 
         internal static void RestoreCameraScopedVisibilityForTests() =>
@@ -4818,7 +4921,10 @@ namespace Omni
         /// </para>
         /// </summary>
         private static void UpdateClipPlaneOverride(
-            Camera camera,RadialCamera driver,bool synchronizeCameraClipPlanes=false)
+            Camera camera,
+            RadialCamera driver,
+            bool synchronizeCameraClipPlanes=false,
+            bool includeRadialIdentityBounds=false)
         {
             if (camera.orthographic)
             {
@@ -4839,6 +4945,12 @@ namespace Omni
                     FarClipMarginFactor);
             }
 
+            if (includeRadialIdentityBounds &&
+                TryGetRadialIdentityFarRequirement(camera,out float identityNeededFar))
+            {
+                neededFar = Mathf.Max(neededFar,identityNeededFar);
+            }
+
             if (TryGetRadialFarRequirement(driver,out float radialNeededFar))
             {
                 neededFar=Mathf.Max(neededFar,radialNeededFar);
@@ -4855,8 +4967,14 @@ namespace Omni
             }
 
             float newNear = ResolvePerspectiveSafeRenderNear(camera,driver);
+            bool projectionOverrideRequired =
+                newNear!=camera.nearClipPlane||newFar>far;
+            OmniCullingDebug.NoteProjectionClip(
+                camera,neededFar,far,newFar,
+                includeRadialIdentityBounds,s_HasRadialIdentityBounds,
+                projectionOverrideRequired);
 
-            if (newNear==camera.nearClipPlane&&newFar<=far)
+            if (!projectionOverrideRequired)
             {
                 // near も far も既定の投影行列で足りている。上書きしない。
                 RestoreClipPlaneOverride(camera);
@@ -4874,6 +4992,39 @@ namespace Omni
                 camera.projectionMatrix=projection;
                 s_ProjectionOverridden.Add(camera);
             }
+        }
+
+        /// <summary>
+        /// driverなしUnity標準表示で、Radial対応Rendererを実Transformのまま描くために必要な
+        /// 物理Far Clipを返します。対象全走査はdirty時の既存収集だけで、通常呼出しは
+        /// キャッシュ済み集合BoundsからのO(1)計算です。
+        /// </summary>
+        internal static bool TryGetRadialIdentityFarRequirement(
+            Camera camera,out float neededFar)
+        {
+            neededFar=0.0f;
+            if(camera==null||camera.orthographic)
+            {
+                return false;
+            }
+
+            EnsureTargetsCollected();
+            if(!s_HasRadialIdentityBounds)
+            {
+                return false;
+            }
+
+            Vector3 cameraPosition=camera.transform.position;
+            float candidate=
+                (Vector3.Distance(cameraPosition,s_RadialIdentityBounds.center)+
+                 s_RadialIdentityBounds.extents.magnitude)*FarClipMarginFactor;
+            if(!float.IsFinite(candidate)||!(candidate>0.0f))
+            {
+                return false;
+            }
+
+            neededFar=Mathf.Min(candidate,MaxFarClipPlane);
+            return true;
         }
 
         /// <summary>
@@ -5048,7 +5199,11 @@ namespace Omni
 
             camera.nearClipPlane=near;
             camera.farClipPlane=far;
-            camera.ResetProjectionMatrix();
+            // Scene ViewのResetProjectionMatrixはcameraSettings.nearClip/farClipを
+            // 再適用するため、上で同期した一時値（特に安全域外nativeIdentity用far）を
+            // 描画前に元へ戻してしまう。呼び出し側が同じnear/farから構築した行列を
+            // 明示適用し、endCameraRenderingではCameraProjectionStateに従って自動投影へ戻す。
+            camera.projectionMatrix=projection;
             s_ProjectionOverridden.Add(camera);
         }
 

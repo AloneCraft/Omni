@@ -738,6 +738,142 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void DriverlessIdentity_RestoresNativeBoundsAndExtendsPhysicalFar()
+        {
+            Material material = CreateRadialMaterial();
+            MeshRenderer renderer =
+                CreateMeshRenderer("Identity_PhysicalFar", CreateMesh(), material);
+            renderer.transform.position = new Vector3(0f, 0f, 20000f);
+            renderer.transform.localScale = Vector3.one * 2000f;
+
+            Camera radialCamera =
+                CreateOwnerCamera("Identity_PhysicalFar_RadialCamera", linearRadius: 10f);
+            RadialGlobalRenderSystem.MarkDirty();
+            RadialGlobalRenderSystem.ApplyForCamera(radialCamera);
+            Assert.That(
+                RadialGlobalRenderSystem.IsFastUnityTransformCandidate(renderer),
+                Is.False,
+                "20kmの対象はRadial viewでもprecise経路である必要があります。");
+            Assert.That(
+                LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer),
+                Is.True,
+                "Indexed BoundsからLogical Proxyへ所有権を移した実際のCamera経路を再現します。");
+
+            var standardOwner = new GameObject("Identity_PhysicalFar_StandardCamera");
+            m_Objects.Add(standardOwner);
+            Camera standardCamera = standardOwner.AddComponent<Camera>();
+            standardCamera.nearClipPlane = 0.01f;
+            standardCamera.farClipPlane = 10000f;
+            System.Func<Camera, RadialWarpSource> savedDriver =
+                RadialGlobalRenderSystem.SceneViewDriverProvider;
+            System.Func<Camera, SceneViewLogicalRenderContext> savedContext =
+                RadialGlobalRenderSystem.SceneViewLogicalContextProvider;
+            bool savedDisableCulling = OmniCullingDebug.DisableCulling;
+            try
+            {
+                RadialGlobalRenderSystem.SceneViewDriverProvider = _ => RadialWarpSource.None;
+                RadialGlobalRenderSystem.SceneViewLogicalContextProvider =
+                    _ => SceneViewLogicalRenderContext.None;
+                OmniCullingDebug.DisableCulling = true;
+
+                Assert.That(
+                    RadialGlobalRenderSystem.TryGetRadialIdentityFarRequirement(
+                        standardCamera,out float identityFar),
+                    Is.True);
+                Assert.That(
+                    identityFar,
+                    Is.GreaterThan(21000f),
+                    "Scene View cameraSettingsも実座標頂点を包むFarへ同期できる必要があります。");
+
+                RadialGlobalRenderSystem.ApplyForCamera(standardCamera);
+
+                Assert.That(
+                    LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer),
+                    Is.False,
+                    "driverなし恒等表示はRadial用custom Boundsを保持してはいけません。");
+                Assert.That(
+                    RadialGlobalRenderSystem.IsFastUnityTransformCandidate(renderer),
+                    Is.False,
+                    "20kmの対象は±10km物理安全域外なのでprecise経路を維持します。");
+                Assert.That(
+                    RadialGlobalRenderSystem.IsPreciseTarget(renderer),
+                    Is.True,
+                    "安全域外対象はnativeIdentityで復元されるprecise小集合へ残る必要があります。");
+                Assert.That(renderer.bounds.center.z, Is.EqualTo(20000f).Within(0.01f));
+                var block = new MaterialPropertyBlock();
+                renderer.GetPropertyBlock(block);
+                Assert.That(
+                    block.GetFloat("_RadialGlobal_UseRadialTransform"),
+                    Is.Zero,
+                    "driverなしUnity標準表示は実Transformをそのまま描画し、前CameraのRadial頂点変換を残してはいけません。");
+                Assert.That(
+                    standardCamera.farClipPlane,
+                    Is.GreaterThan(21000f),
+                    "実座標頂点より手前のFar Clipへ戻してはいけません。");
+            }
+            finally
+            {
+                RadialGlobalRenderSystem.SceneViewDriverProvider = savedDriver;
+                RadialGlobalRenderSystem.SceneViewLogicalContextProvider = savedContext;
+                OmniCullingDebug.DisableCulling = savedDisableCulling;
+            }
+        }
+
+        [Test]
+        public void DirtyRefresh_RestoresStaleProxyBeforeFastClassification()
+        {
+            MeshRenderer renderer = CreateMeshRenderer(
+                "Refresh_StaleProxy", CreateMesh(), CreateRadialMaterial());
+            renderer.transform.position = new Vector3(0f, 0f, 100f);
+            Camera radialCamera =
+                CreateOwnerCamera("Refresh_StaleProxy_Camera", linearRadius: 10f);
+            LogicalPhysicalSafetyMode savedMode = LogicalPhysicalSafety.Mode;
+            try
+            {
+                LogicalPhysicalSafety.Mode = LogicalPhysicalSafetyMode.ForceProxy;
+                Assert.That(
+                    LogicalRenderPose.TryResolve(
+                        renderer.transform, out LogicalRenderPose pose),
+                    Is.True);
+                Assert.That(
+                    LogicalRenderProxyRegistry.TryPrepare(
+                        renderer, radialCamera, in pose, out _, out _),
+                    Is.True);
+                Assert.That(
+                    LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer),
+                    Is.True);
+
+                LogicalPhysicalSafety.Mode = LogicalPhysicalSafetyMode.Auto;
+                Assert.That(
+                    RadialGlobalRenderSystem.IsFastUnityTransformCandidate(renderer),
+                    Is.False,
+                    "古いProxy ownershipを分類入力にするとfast適格性が循環して失われます。");
+
+                RadialGlobalRenderSystem.RefreshTargets();
+
+                Assert.That(
+                    LogicalRenderProxyRegistry.IsCullingBoundsOverridden(renderer),
+                    Is.False,
+                    "dirty再収集は前Cameraの一時Proxy Boundsをnativeへ戻す必要があります。");
+                Assert.That(
+                    RadialGlobalRenderSystem.IsFastUnityTransformCandidate(renderer),
+                    Is.True,
+                    "一時Proxyを解除した安全域内opaque Meshはfast経路へ戻る必要があります。");
+                Assert.That(
+                    RadialGlobalRenderSystem.IsFastUnityTransformTarget(renderer),
+                    Is.True,
+                    "構造上の適格性だけでなく実分類もfast集合へ戻る必要があります。");
+                Assert.That(
+                    RadialGlobalRenderSystem.IsPreciseTarget(renderer),
+                    Is.False);
+            }
+            finally
+            {
+                LogicalPhysicalSafety.Mode = savedMode;
+            }
+        }
+
+        [Test]
         public void WarpDisabled_SharedRendererIdentityIsTransitionOnly()
         {
             Material transparent = CreateRadialMaterial();

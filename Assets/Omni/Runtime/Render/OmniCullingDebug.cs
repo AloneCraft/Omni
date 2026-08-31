@@ -142,6 +142,29 @@ namespace Omni
         }
     }
 
+    /// <summary>CameraへFar Clip拡張を判断した時点の入力と適用値です。</summary>
+    public readonly struct OmniProjectionClip
+    {
+        public readonly float NeededFar;
+        public readonly float InputFar;
+        public readonly float AppliedFar;
+        public readonly bool IncludedRadialIdentityBounds;
+        public readonly bool HadRadialIdentityBounds;
+        public readonly bool Overridden;
+
+        internal OmniProjectionClip(
+            float neededFar,float inputFar,float appliedFar,
+            bool includedRadialIdentityBounds,bool hadRadialIdentityBounds,bool overridden)
+        {
+            this.NeededFar=neededFar;
+            this.InputFar=inputFar;
+            this.AppliedFar=appliedFar;
+            this.IncludedRadialIdentityBounds=includedRadialIdentityBounds;
+            this.HadRadialIdentityBounds=hadRadialIdentityBounds;
+            this.Overridden=overridden;
+        }
+    }
+
     /// <summary>
     /// そのフレームにカメラの目（<see cref="Camera.worldToCameraMatrix"/>）をワープ中心基準へ
     /// 上書きしたかどうかと、その判断材料です。
@@ -222,6 +245,8 @@ namespace Omni
         private static readonly Dictionary<Camera,OmniEyeOverride> s_LastFrameEyeOverrides=new();
         private static readonly Dictionary<Camera,OmniLogicalNearClip> s_PendingNearClips=new();
         private static readonly Dictionary<Camera,OmniLogicalNearClip> s_LastFrameNearClips=new();
+        private static readonly Dictionary<Camera,OmniProjectionClip> s_PendingProjectionClips=new();
+        private static readonly Dictionary<Camera,OmniProjectionClip> s_LastFrameProjectionClips=new();
         private static readonly int[] s_PendingCounts=
             new int[Enum.GetValues(typeof(OmniHideLayer)).Length];
         private static readonly int[] s_LastFrameCounts=
@@ -272,6 +297,7 @@ namespace Omni
             CopyInto(s_PendingWarpModes,s_LastFrameWarpModes);
             CopyInto(s_PendingEyeOverrides,s_LastFrameEyeOverrides);
             CopyInto(s_PendingNearClips,s_LastFrameNearClips);
+            CopyInto(s_PendingProjectionClips,s_LastFrameProjectionClips);
             Array.Copy(s_PendingCounts,s_LastFrameCounts,s_PendingCounts.Length);
             s_PendingLayers.Clear();
             s_PendingMatrices.Clear();
@@ -279,6 +305,7 @@ namespace Omni
             s_PendingWarpModes.Clear();
             s_PendingEyeOverrides.Clear();
             s_PendingNearClips.Clear();
+            s_PendingProjectionClips.Clear();
             Array.Clear(s_PendingCounts,0,s_PendingCounts.Length);
             s_PendingFrame=frame;
         }
@@ -374,6 +401,21 @@ namespace Omni
             s_PendingNearClips[camera]=new OmniLogicalNearClip(
                 resolved,hardwarePlaneMatchesLogical,orthographic,in logicalNear,
                 renderNear,cameraNear,cosMinAngle,centerUnderClipRatio);
+        }
+
+        /// <summary>Far Clip拡張の判断値を、Camera状態を復元する前に記録します。</summary>
+        public static void NoteProjectionClip(
+            Camera camera,float neededFar,float inputFar,float appliedFar,
+            bool includedRadialIdentityBounds,bool hadRadialIdentityBounds,bool overridden)
+        {
+            if(camera==null)
+            {
+                return;
+            }
+
+            s_PendingProjectionClips[camera]=new OmniProjectionClip(
+                neededFar,inputFar,appliedFar,
+                includedRadialIdentityBounds,hadRadialIdentityBounds,overridden);
         }
 
         /// <summary>直近に確定したフレームで、その層が非表示にした件数です。</summary>
@@ -479,6 +521,30 @@ namespace Omni
             return false;
         }
 
+        public static bool TryGetLastFrameProjectionClip(
+            Camera camera,out OmniProjectionClip value)
+        {
+            if(camera!=null&&s_LastFrameProjectionClips.TryGetValue(camera,out value))
+            {
+                return true;
+            }
+
+            value=default;
+            return false;
+        }
+
+        internal static bool TryGetPendingProjectionClip(
+            Camera camera,out OmniProjectionClip value)
+        {
+            if(camera!=null&&s_PendingProjectionClips.TryGetValue(camera,out value))
+            {
+                return true;
+            }
+
+            value=default;
+            return false;
+        }
+
         /// <summary>蓄積中（確定前）のフレームでその層が非表示にした件数です。テストから使います。</summary>
         internal static int GetPendingCount(OmniHideLayer layer)
         {
@@ -539,6 +605,8 @@ namespace Omni
             s_LastFrameEyeOverrides.Clear();
             s_PendingNearClips.Clear();
             s_LastFrameNearClips.Clear();
+            s_PendingProjectionClips.Clear();
+            s_LastFrameProjectionClips.Clear();
             Array.Clear(s_PendingCounts,0,s_PendingCounts.Length);
             Array.Clear(s_LastFrameCounts,0,s_LastFrameCounts.Length);
             s_PendingFrame=-1;

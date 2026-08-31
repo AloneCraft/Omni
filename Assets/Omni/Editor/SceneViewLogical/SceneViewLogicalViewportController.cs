@@ -1924,27 +1924,48 @@ namespace Omni.Editor.SceneViewLogical
                    OmniEditorSettings.instance.StandardSceneViewFarClip)
                 : (RadialFixedCameraNearClip, RadialFixedCameraFarClip);
 
+            // カリング全OFFは「全表示」の診断契約です。Unity標準Scene ViewではRadial対応
+            // Rendererも実Transformのまま描くため、固定10kmのcameraSettings farを越える対象を
+            // GPU投影だけ一時拡張しても、Unityが次のRepaintで10kmへ戻してCPUカリングします。
+            // dirty時だけ構築する集合Boundsキャッシュから必要値をO(1)で取得し、診断中だけ
+            // cameraSettings正本も同じfarへ揃えます。通常カリングON／Radial／BRG性能経路は不変です。
+            if (viewState.SceneViewMode == SceneViewWarpMode.Unity &&
+                OmniCullingDebug.DisableCulling &&
+                RadialGlobalRenderSystem.TryGetRadialIdentityFarRequirement(
+                    sceneView.camera,out float identityFar))
+            {
+                far=Mathf.Max(far,identityFar);
+            }
+
             if (!(near > 0f) || !(far > near))
             {
                 return;
             }
 
+            bool clippingChanged=false;
             if (sceneView.cameraSettings.dynamicClip)
             {
                 sceneView.cameraSettings.dynamicClip = false;
+                clippingChanged=true;
             }
 
             if (Mathf.Abs(sceneView.cameraSettings.nearClip - near) >= ClippingPlaneEpsilon)
             {
                 sceneView.cameraSettings.nearClip = near;
+                clippingChanged=true;
             }
 
             if (Mathf.Abs(sceneView.cameraSettings.farClip - far) >= ClippingPlaneEpsilon)
             {
                 sceneView.cameraSettings.farClip = far;
+                clippingChanged=true;
             }
 
             ClampCameraDistance(sceneView);
+            if(clippingChanged)
+            {
+                sceneView.Repaint();
+            }
         }
 
         /// <summary>

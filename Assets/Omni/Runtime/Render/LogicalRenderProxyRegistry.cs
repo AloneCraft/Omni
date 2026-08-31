@@ -158,6 +158,25 @@ namespace Omni
         }
 
         /// <summary>
+        /// BRG等の上位所有権を除いた、Proxyが復元すべきAuthoring側の抑止値を返します。
+        /// </summary>
+        internal static bool ResolveBaseForceRenderingOff(Renderer source,bool fallback)
+        {
+            return source!=null&&s_Records.TryGetValue(source,out ProxyRecord record)
+                ? record.SourceForceRenderingOff
+                : fallback;
+        }
+
+        /// <summary>永続所有権の解放時に、既存Proxyの復元値をAuthoring正本へ揃えます。</summary>
+        internal static void RebaseForceRenderingOff(Renderer source,bool authoringValue)
+        {
+            if(source!=null&&s_Records.TryGetValue(source,out ProxyRecord record))
+            {
+                record.SourceForceRenderingOff=authoringValue;
+            }
+        }
+
+        /// <summary>
         /// Rendererの論理AABBを評価し、安全域外なら有限プロキシを返します。
         /// 元RendererのTransform、Material、Scene、Prefabは変更しません。
         /// </summary>
@@ -239,6 +258,13 @@ namespace Omni
                 EnsureUnsupportedRecord(source,safetyResult.Reason);
                 return false;
             }
+
+            // Indexed/Camera-scopeの保守BoundsはlocalBoundsを所有します。これを残したまま
+            // world Bounds型のLogical Proxyが元状態を捕捉すると、カメラ中心の有限値を
+            // Authoring正本と誤認し、Unity標準表示へ戻した後も対象が実位置へ戻りません。
+            // 安全域外でProxy所有へ移る瞬間だけ先行ownerを復元し、通常の安全域内hot pathには
+            // 追加処理を入れません。
+            RadialRendererBoundsRegistry.Restore(source);
 
             // 元Rendererをそのまま描きます。forceRenderingOffは立てません——立てると
             // シーンビューのピッキングパスからも消え、クリック選択できなくなります。
@@ -408,7 +434,9 @@ namespace Omni
             {
                 Source=source,
                 Colliders=FindOwnedColliders(source),
-                SourceForceRenderingOff=source.forceRenderingOff,
+                SourceForceRenderingOff=
+                    RadialRendererSuppressionRegistry.ResolveBaseForceRenderingOff(
+                        source,source.forceRenderingOff),
             };
             s_Records.Add(source,record);
             AcquireColliders(record.Colliders);
@@ -438,7 +466,9 @@ namespace Omni
                 Source=source,
                 Colliders=FindOwnedColliders(source),
                 Unsupported=true,
-                SourceForceRenderingOff=source.forceRenderingOff,
+                SourceForceRenderingOff=
+                    RadialRendererSuppressionRegistry.ResolveBaseForceRenderingOff(
+                        source,source.forceRenderingOff),
             };
             s_Records.Add(source,record);
             AcquireColliders(record.Colliders);

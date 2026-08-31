@@ -24,6 +24,7 @@ namespace Omni.Editor.Manager.Tests
         [TearDown]
         public void TearDown()
         {
+            RadialGlobalRenderSystem.RestoreAllCameraOverrides();
             RadialRendererSuppressionRegistry.ResetForTests();
             if (m_Owner != null) Object.DestroyImmediate(m_Owner);
         }
@@ -71,6 +72,41 @@ namespace Omni.Editor.Manager.Tests
 
             RadialRendererSuppressionRegistry.ReleasePersistent(newLease);
             Assert.That(m_Renderer.forceRenderingOff, Is.False);
+        }
+
+        [Test]
+        public void RestoreAllCameraOverrides_RestoresTrackedCompatibilitySuppression()
+        {
+            m_Renderer.forceRenderingOff = true;
+            RadialGlobalRenderSystem.TrackCameraHiddenLogicalRendererForTests(m_Renderer);
+
+            RadialGlobalRenderSystem.RestoreAllCameraOverrides();
+
+            Assert.That(
+                m_Renderer.forceRenderingOff,
+                Is.False,
+                "Domain Reload前にCamera一時抑止の追跡集合を失ってはいけません。");
+        }
+
+        [Test]
+        public void CameraCompatibilityBeforePersistentOwnership_DoesNotBecomeAuthoringState()
+        {
+            // Camera描画中だけのfalse→true変更を再現します。この瞬間にBRG rebuildが重なっても、
+            // trueを作者の元値として記録してはいけません。
+            m_Renderer.forceRenderingOff = true;
+            RadialGlobalRenderSystem.TrackCameraHiddenLogicalRendererForTests(m_Renderer);
+            RadialRendererSuppressionLease lease =
+                RadialRendererSuppressionRegistry.AcquirePersistent(m_Renderer);
+
+            RadialGlobalRenderSystem.RestoreAllCameraOverrides();
+            Assert.That(m_Renderer.forceRenderingOff, Is.True);
+
+            RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+
+            Assert.That(
+                m_Renderer.forceRenderingOff,
+                Is.False,
+                "Camera一時抑止をBRGのAuthoring復元値へ昇格させてはいけません。");
         }
     }
 }

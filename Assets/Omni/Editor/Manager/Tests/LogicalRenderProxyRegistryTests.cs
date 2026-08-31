@@ -288,6 +288,43 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(source.forceRenderingOff,Is.False);
         }
 
+        [Test]
+        public void PersistentOwnershipBeforeBoundsProxy_DoesNotBecomeProxyRestoreState()
+        {
+            Renderer source=this.CreateSphere(
+                nameof(PersistentOwnershipBeforeBoundsProxy_DoesNotBecomeProxyRestoreState),
+                new Vector3(0.0f,0.0f,12289.5f),
+                8192.0f);
+            Camera camera=this.CreateCamera(
+                nameof(PersistentOwnershipBeforeBoundsProxy_DoesNotBecomeProxyRestoreState),
+                Vector3.zero);
+            RadialRendererSuppressionLease lease=
+                RadialRendererSuppressionRegistry.AcquirePersistent(source);
+            try
+            {
+                Assert.That(this.TryPrepareTarget(source,camera,out Renderer _),Is.True);
+                Assert.That(
+                    LogicalRenderProxyRegistry.IsCullingBoundsOverridden(source),
+                    Is.True);
+
+                RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+                Assert.That(
+                    source.forceRenderingOff,
+                    Is.False,
+                    "BRG解放後はbounds-only Proxyが元Rendererを抑止してはいけません。");
+
+                LogicalRenderProxyRegistry.Restore(source);
+                Assert.That(
+                    source.forceRenderingOff,
+                    Is.False,
+                    "BRG所有中のtrueをProxyのAuthoring復元値として再適用してはいけません。");
+            }
+            finally
+            {
+                RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+            }
+        }
+
         /// <summary>
         /// 描画対象が元Renderer自身であり、抑制もされていないことを確認します。
         /// </summary>

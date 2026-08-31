@@ -65,7 +65,13 @@ namespace Omni
             var entry = new Entry
             {
                 Renderer = renderer,
-                OriginalForceRenderingOff = renderer.forceRenderingOff,
+                // LogicalProxyの一時抑止中にBRGが所有権を得ても、そのtrueを作者の元値として
+                // 取り込みません。各層の下にあるAuthoring正本だけを保持します。
+                OriginalForceRenderingOff =
+                    RadialGlobalRenderSystem.ResolveCameraScopedBaseForceRenderingOff(
+                        renderer,
+                        LogicalRenderProxyRegistry.ResolveBaseForceRenderingOff(
+                            renderer, renderer.forceRenderingOff)),
                 Generation = 1,
             };
             s_Entries[entityId] = entry;
@@ -109,7 +115,13 @@ namespace Omni
             s_Entries.Remove(lease.RendererEntityId);
             if (entry.Renderer != null)
             {
-                entry.Renderer.forceRenderingOff = entry.OriginalForceRenderingOff;
+                // BRG所有中に作られたProxyも同じAuthoring正本へrebaseします。
+                // bounds-only Proxyは抑止せず、Unsupported ProxyだけがBRG解放後も抑止します。
+                LogicalRenderProxyRegistry.RebaseForceRenderingOff(
+                    entry.Renderer, entry.OriginalForceRenderingOff);
+                entry.Renderer.forceRenderingOff =
+                    entry.OriginalForceRenderingOff ||
+                    LogicalRenderProxyRegistry.IsSourceSuppressed(entry.Renderer);
             }
         }
 
@@ -144,6 +156,24 @@ namespace Omni
             ulong entityId = EntityId.ToULong(renderer.GetEntityId());
             return s_Entries.TryGetValue(entityId, out Entry entry) &&
                 ReferenceEquals(entry.Renderer, renderer);
+        }
+
+        /// <summary>
+        /// LogicalProxy等の一時所有者が復元値を記録するとき、BRG所有中の強制trueではなく
+        /// BRGが保持するAuthoring正本を返します。
+        /// </summary>
+        internal static bool ResolveBaseForceRenderingOff(Renderer renderer,bool fallback)
+        {
+            if(renderer==null)
+            {
+                return fallback;
+            }
+
+            ulong entityId=EntityId.ToULong(renderer.GetEntityId());
+            return s_Entries.TryGetValue(entityId,out Entry entry)&&
+                ReferenceEquals(entry.Renderer,renderer)
+                ? entry.OriginalForceRenderingOff
+                : fallback;
         }
 
         /// <summary>
@@ -201,7 +231,11 @@ namespace Omni
             {
                 if (entry.Renderer != null)
                 {
-                    entry.Renderer.forceRenderingOff = entry.OriginalForceRenderingOff;
+                    LogicalRenderProxyRegistry.RebaseForceRenderingOff(
+                        entry.Renderer, entry.OriginalForceRenderingOff);
+                    entry.Renderer.forceRenderingOff =
+                        entry.OriginalForceRenderingOff ||
+                        LogicalRenderProxyRegistry.IsSourceSuppressed(entry.Renderer);
                 }
             }
 
