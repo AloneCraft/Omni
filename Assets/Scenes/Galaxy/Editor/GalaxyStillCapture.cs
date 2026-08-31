@@ -189,12 +189,16 @@ namespace Omni.Galaxy.Editor{
                 }
 
                 this.m_Disposed=true;
+                // 有効状態の復元では SetActive(true) により LogicalTransform.OnEnable が走り、
+                // 撮影中の有限な Unity Transform から論理姿勢を再初期化する場合があります。
+                // raw姿勢を先に戻すと、その直後の OnEnable が最下位bitをfloat精度で失うため、
+                // ライフサイクル通知をすべて終えてからraw正本を最後に復元します。
                 for(int i=0;i<this.m_Entries.Length;i++){
-                    this.m_Entries[i].RestorePose();
+                    this.m_Entries[i].RestoreActiveState();
                 }
 
                 for(int i=0;i<this.m_Entries.Length;i++){
-                    this.m_Entries[i].RestoreActiveState();
+                    this.m_Entries[i].RestorePose();
                 }
             }
 
