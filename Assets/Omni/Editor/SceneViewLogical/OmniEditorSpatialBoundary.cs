@@ -133,8 +133,16 @@ namespace Omni.Editor.SceneViewLogical
         // 境界キューブの面を3D immediate描画するための資源です（DrawBoundaryCubeFaces参照）。
         private static Mesh s_BoundaryFaceMesh;
         private static float s_BoundaryFaceMeshLimit;
+        private static readonly Vector3[] BoundaryMappedFaceVertexBuffer = new Vector3[24];
         private static Material s_BoundaryFaceMaterial;
         private static bool s_BoundaryFaceShaderMissingLogged;
+
+        // 実GPU検証は面と辺を別々に撮影し、同じ画面座標へ到達することを比較します。
+        // 既定値は通常描画そのものであり、Verifier終了時に必ずResetします。
+        internal static bool SuppressBoundaryFacesForTesting { get; set; }
+        internal static bool SuppressBoundaryEdgesForTesting { get; set; }
+        internal static int BoundaryFaceIndexForTesting { get; set; } = -1;
+        internal static float BoundaryFaceOpacityForTesting { get; set; } = float.NaN;
         private static readonly int BoundaryColorId = Shader.PropertyToID("_Color");
         private static readonly int BoundaryWarpCamPosId = Shader.PropertyToID("_WarpCamPos");
         private static readonly int BoundaryWarpSId = Shader.PropertyToID("_WarpS");
@@ -681,7 +689,11 @@ namespace Omni.Editor.SceneViewLogical
                 // フラグメントでワープ後深度をSV_Depthへ出し、GPUの深度テストにper-pixelで
                 // 前後関係を解かせます（DrawBoundaryCubeFacesのdoc参照）。Handles.BeginGUI()配下は
                 // 2D画面座標を前提とする特別な解釈なので、その外側で呼ぶ必要があります。
-                DrawBoundaryCubeFaces(sceneView, state, radial, curve, in radialCameraPosition);
+                if (!SuppressBoundaryFacesForTesting)
+                {
+                    DrawBoundaryCubeFaces(
+                        sceneView, state, radial, curve, in radialCameraPosition);
+                }
 
                 bool completeGridCached = false;
                 Handles.BeginGUI();
@@ -731,7 +743,11 @@ namespace Omni.Editor.SceneViewLogical
                     if (!completeGridCached)
                     {
                         DrawGridVanishingLines(sceneView, state);
-                        DrawBoundaryCubeEdges(sceneView, state, radial, curve, in radialCameraPosition);
+                        if (!SuppressBoundaryEdgesForTesting)
+                        {
+                            DrawBoundaryCubeEdges(
+                                sceneView, state, radial, curve, in radialCameraPosition);
+                        }
                         if (s_UseGpuGrid && fixedGridCache != null)
                         {
                             fixedGridCache.MarkComplete(
@@ -1910,6 +1926,7 @@ namespace Omni.Editor.SceneViewLogical
             // 同メソッドのコメント参照）。
             Vector3 truePosition = ResolveTrueBoundaryCameraPosition(camera, radial, in radialCameraPosition);
             Matrix4x4 worldToCamera = BuildTrueWorldToCameraMatrix(truePosition, camera.transform.rotation);
+            UpdateBoundaryFaceMappedVertices(mesh, truePosition, radial, in curve);
 
             material.SetVector(BoundaryWarpCamPosId, truePosition);
             material.SetFloat(BoundaryWarpSId, (float)curve.RadialScale);
@@ -1949,8 +1966,16 @@ namespace Omni.Editor.SceneViewLogical
 
             for (int i = 0; i < BoundaryFaces.GetLength(0); i++)
             {
+                if (BoundaryFaceIndexForTesting >= 0 &&
+                    i != BoundaryFaceIndexForTesting)
+                {
+                    continue;
+                }
+
                 Color faceColor = GetGridPlaneColor(state, BoundaryFaces[i, 4]);
-                faceColor.a = BoundaryFaceOpacity;
+                faceColor.a = float.IsFinite(BoundaryFaceOpacityForTesting)
+                    ? Mathf.Clamp01(BoundaryFaceOpacityForTesting)
+                    : BoundaryFaceOpacity;
                 if (faceColor.a <= 0.0f)
                 {
                     continue;
@@ -2133,6 +2158,9 @@ namespace Omni.Editor.SceneViewLogical
             s_BoundaryFaceMesh.Clear();
             s_BoundaryFaceMesh.subMeshCount = faceCount;
             s_BoundaryFaceMesh.vertices = vertices;
+            // TEXCOORD0には未写像の同じ24頂点を保持します。POSITIONは描画時に線と同じ
+            // CPU RadialSettings.TryMap結果へ更新し、TEXCOORD0はfragment深度の正本にします。
+            s_BoundaryFaceMesh.SetUVs(0, vertices);
             for (int i = 0; i < faceCount; i++)
             {
                 int b = i * 4;
@@ -2147,6 +2175,60 @@ namespace Omni.Editor.SceneViewLogical
             s_BoundaryFaceMeshLimit = FloatLimit;
             OmniInvariantMonitor.NotifyBoundaryFaceEdgeAlignment(vertices, FloatLimit);
             return s_BoundaryFaceMesh;
+        }
+
+        /// <summary>
+        /// 面の画面輪郭を、辺と同じ<see cref="WarpBoundaryCorner"/>の8隅から更新します。
+        /// </summary>
+        /// <remarks>
+        /// 以前は面だけHLSL、辺だけC#で同じ数式を別評価していたため、Radial時だけ11pxの
+        /// 実画面ずれが発生しました。固定24頂点配列を再利用し、毎Repaintのmanaged allocationを
+        /// 発生させずに唯一のCPU写像結果へ統合します。未写像位置はMeshのTEXCOORD0に残るため、
+        /// fragmentのper-pixel Radial深度規約は変えません。
+        /// </remarks>
+        private static void UpdateBoundaryFaceMappedVertices(
+            Mesh mesh,
+            Vector3 truePosition,
+            bool radial,
+            in RadialSettings curve)
+        {
+            FillBoundaryCorners(BoundaryCornerBuffer);
+            for (int face = 0; face < BoundaryFaces.GetLength(0); face++)
+            {
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    Vector3 raw = BoundaryCornerBuffer[BoundaryFaces[face, corner]];
+                    BoundaryMappedFaceVertexBuffer[(face * 4) + corner] = radial
+                        ? WarpBoundaryCorner(raw, truePosition, in curve)
+                        : raw;
+                }
+            }
+
+            mesh.SetVertices(
+                BoundaryMappedFaceVertexBuffer,
+                0,
+                BoundaryMappedFaceVertexBuffer.Length,
+                MeshUpdateFlags.DontRecalculateBounds |
+                MeshUpdateFlags.DontValidateIndices |
+                MeshUpdateFlags.DontNotifyMeshUsers);
+        }
+
+        internal static Vector3[] GetMappedBoundaryFaceVerticesForTesting(
+            Vector3 truePosition, bool radial, in RadialSettings curve)
+        {
+            FillBoundaryCorners(BoundaryCornerBuffer);
+            var result = new Vector3[BoundaryMappedFaceVertexBuffer.Length];
+            for (int face = 0; face < BoundaryFaces.GetLength(0); face++)
+            {
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    Vector3 raw = BoundaryCornerBuffer[BoundaryFaces[face, corner]];
+                    result[(face * 4) + corner] = radial
+                        ? WarpBoundaryCorner(raw, truePosition, in curve)
+                        : raw;
+                }
+            }
+            return result;
         }
 
         private static Vector3[] CreateBoundaryFaceVertices()
@@ -2169,6 +2251,20 @@ namespace Omni.Editor.SceneViewLogical
         internal static Vector3[] GetBoundaryFaceVerticesForTesting()
         {
             return CreateBoundaryFaceVertices();
+        }
+
+        internal static void ResetBoundaryGpuVerificationOverridesForTesting()
+        {
+            SuppressBoundaryFacesForTesting = false;
+            SuppressBoundaryEdgesForTesting = false;
+            BoundaryFaceIndexForTesting = -1;
+            BoundaryFaceOpacityForTesting = float.NaN;
+            ClearFixedGridCaches();
+        }
+
+        internal static void InvalidateBoundaryGpuVerificationCacheForTesting()
+        {
+            ClearFixedGridCaches();
         }
 
         private static Material GetBoundaryFaceMaterial()

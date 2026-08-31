@@ -110,6 +110,28 @@ namespace Omni.Editor.Manager.Tests
                 "面は辺と同じ8隅だけを共有し、継ぎ目用の別頂点へ膨張してはいけません。");
         }
 
+        [Test]
+        public void BoundaryFaceMappedVertices_UseExactlyTheSameCpuWarpAsBoundaryEdges()
+        {
+            Vector3 eye = new(30000.0f, 30000.0f, 30000.0f);
+            var curve = new RadialSettings(
+                RadialMode.ThresholdLinearLog,
+                RadialSettings.DefaultRadialScale,
+                100.0f);
+            Vector3[] raw = OmniEditorSpatialBoundary.GetBoundaryFaceVerticesForTesting();
+            Vector3[] mapped = OmniEditorSpatialBoundary.GetMappedBoundaryFaceVerticesForTesting(
+                eye, true, in curve);
+
+            Assert.That(mapped, Has.Length.EqualTo(raw.Length));
+            for (int index = 0; index < raw.Length; index++)
+            {
+                Vector3 expected = OmniEditorSpatialBoundary.WarpBoundaryCorner(
+                    raw[index], eye, in curve);
+                Assert.That(mapped[index], Is.EqualTo(expected),
+                    "面と線でRadial写像を別評価してはいけません。index=" + index);
+            }
+        }
+
         /// <summary>
         /// 境界面は廃止済みの絶対world RadialWarpではなく、仮数/指数の相対写像だけを使う。
         /// </summary>
@@ -122,6 +144,9 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("RadialMapRelativeExponent(", source);
             StringAssert.Contains("EncodeBoundaryRelative(", source);
             StringAssert.Contains("ProjectBoundaryCameraRelative(", source);
+            StringAssert.Contains("input.logicalPositionOS", source);
+            StringAssert.Contains(
+                "float3 mappedRelative = input.positionOS.xyz - _WarpCamPos.xyz;", source);
             StringAssert.DoesNotContain("RadialWarp(", source);
             StringAssert.DoesNotContain("float3 warpedWS", source);
         }

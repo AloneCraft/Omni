@@ -71,7 +71,10 @@ Shader "Hidden/Omni/RadialBoundaryFace"
         Cull Off
         ZWrite Off
         ZTest LEqual
-        Blend SrcAlpha OneMinusSrcAlpha
+        // RGBは通常のStraight Alpha合成、Alphaはover演算にします。
+        // RGBと同じ係数をAlphaへ使うとsrc.aが二乗され、Scene ViewのRenderTextureを
+        // UIへ合成する段階で背景色が再混入して、表示画素が通常Alpha Blend式から外れます。
+        Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
 
         Pass
         {
@@ -106,7 +109,10 @@ Shader "Hidden/Omni/RadialBoundaryFace"
 
             struct Attributes
             {
+                // POSITIONはC#側で境界線と同じRadialSettings.TryMap結果へ更新済みです。
                 float4 positionOS : POSITION;
+                // TEXCOORD0はfragment深度を再構成する未写像の同一境界頂点です。
+                float3 logicalPositionOS : TEXCOORD0;
             };
 
             struct Varyings
@@ -168,17 +174,16 @@ Shader "Hidden/Omni/RadialBoundaryFace"
             Varyings RadialBoundaryFaceVertex(Attributes input)
             {
                 Varyings output;
-                // DrawMeshNowはidentity matrixで境界メッシュを描くため、Object座標は
-                // 境界中心（Logical origin）基準です。ここでだけ現在のImmediate-mode
-                // camera位置との差を取り、以後はcamera-relative値だけを渡します。
-                float3 positionRelativeToCenter = input.positionOS.xyz - _WarpCamPos.xyz;
+                // 未写像の境界頂点はfragment段のper-pixel Radial深度用です。
+                float3 positionRelativeToCenter = input.logicalPositionOS - _WarpCamPos.xyz;
                 // フラグメント段の深度計算は補間前のこの相対座標から毎ピクセル
                 // 再計算するため、ここは未写像のまま渡します（ファイル冒頭コメント参照）。
                 output.positionRelativeToCenter = positionRelativeToCenter;
 
-                // 見た目の位置・大きさは頂点段でワープします。実際にワープされる他の
-                // オブジェクトと同じ規則（8隅だけをワープしGPUが辺を線形補間する近似）です。
-                float3 mappedRelative = MapBoundaryCameraRelative(positionRelativeToCenter);
+                // 見た目の位置はC#側で境界線と同じ8隅の写像結果に確定済みです。
+                // CPU/GPUで同じ数式を別評価するとRadial時だけ面と線が分岐するため、
+                // 頂点段では二重にワープしません。
+                float3 mappedRelative = input.positionOS.xyz - _WarpCamPos.xyz;
 
                 // TransformWorldToHClip(=unity_MatrixVP)ではなく_ClipVPを使います。理由は
                 // CBUFFER宣言部のコメント参照（far平面を広げた行列でないと角がクリップで欠けます）。
