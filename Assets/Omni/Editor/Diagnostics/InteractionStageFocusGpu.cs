@@ -261,8 +261,8 @@ namespace Omni.Editor.Diagnostics
             // Galaxyの別Show用オブジェクトが偶然Moonを遮蔽して結果が非決定になります。
             // 全Stage共通の固定視線をセットアップし、その回転を実KeyDown(F)が維持することを
             // VerifyCentredMoonで確認します。製品操作の合格証拠は引き続き外部SendInputです。
-            sceneView.rotation = Quaternion.LookRotation(
-                new Vector3(0.6f, -0.8f, 0.0f), Vector3.forward);
+            sceneView.rotation =
+                OmniSceneViewVerification.DeterministicTargetFocusRotation;
             Selection.activeGameObject = moon;
             Begin(Phase.FocusWindow, 2);
         }

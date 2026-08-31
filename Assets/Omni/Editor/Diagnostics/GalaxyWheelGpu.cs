@@ -195,6 +195,11 @@ namespace Omni.Editor.Diagnostics
             state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
             state.ConnectionWireEnabled = false;
             OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, true);
+            // Fは回転を維持するため、直前のユーザー姿勢を残すと別Showの天体がMoonを
+            // 完全遮蔽し、実ホイールへ到達する前にIDマスクが0になります。F検証と同じ
+            // 共通視線へ正規化し、その姿勢をFが維持する実経路を検証します。
+            sceneView.rotation =
+                OmniSceneViewVerification.DeterministicTargetFocusRotation;
 
             string outputDirectory = Path.GetFullPath(
                 Path.Combine("Temp", "GalaxyVerification"));
@@ -1142,9 +1147,21 @@ namespace Omni.Editor.Diagnostics
                     out maskWidth,
                     out maskHeight))
             {
+                string hitPaths = string.Join(",", hits.ConvertAll(
+                    candidate => GetHierarchyPath(candidate?.transform)));
+                string pickerVisualizationPath = Path.Combine(
+                    Path.GetDirectoryName(path) ?? string.Empty,
+                    "galaxy_gpu_target_mask_ids.png");
+                bool pickerVisualizationSaved =
+                    OmniSelfCenteredRadialGpuPicker.SaveLastReadbackVisualization(
+                        pickerVisualizationPath);
                 failure =
                     $"Moon GPU target mask was unavailable: status={pickStatus}, " +
-                    $"hits={hits.Count}, mask={maskWidth}x{maskHeight}.";
+                    $"hits={hits.Count}[{hitPaths}], " +
+                    $"target={GetHierarchyPath(s_Moon?.transform)}, " +
+                    $"mask={maskWidth}x{maskHeight}, " +
+                    $"pickerVisualization={pickerVisualizationSaved}:" +
+                    pickerVisualizationPath + ".";
                 return false;
             }
 

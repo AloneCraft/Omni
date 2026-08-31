@@ -41,6 +41,12 @@ namespace Omni.Editor.Diagnostics
         /// <summary>要求と読み直しの差をテレポートとみなす、要求距離に対する比率です。</summary>
         private const float TeleportRelativeTolerance = 1.0e-3f;
 
+        /// <summary>
+        /// F・クリック・ホイールの実入力検証で共有する、遮蔽を避けた初期視線です。
+        /// </summary>
+        internal static Quaternion DeterministicTargetFocusRotation { get; } =
+            Quaternion.LookRotation(new Vector3(0.6f, -0.8f, 0.0f), Vector3.forward);
+
         private sealed class Step
         {
             internal Action Act;

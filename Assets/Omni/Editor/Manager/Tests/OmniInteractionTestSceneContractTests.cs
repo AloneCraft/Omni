@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Omni.Editor.Diagnostics;
@@ -106,6 +107,23 @@ namespace Omni.Editor.Manager.Tests
                 UnityEngine.Object.DestroyImmediate(decoyRoot);
                 UnityEngine.Object.DestroyImmediate(universe);
             }
+        }
+
+        [Test]
+        public void GalaxyInteractionVerifiers_UseSharedDeterministicFocusRotation()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string diagnostics = Path.Combine(
+                projectRoot, "Assets", "Omni", "Editor", "Diagnostics");
+            string focusSource = File.ReadAllText(Path.Combine(
+                diagnostics, "InteractionStageFocusGpu.cs"));
+            string wheelSource = File.ReadAllText(Path.Combine(
+                diagnostics, "GalaxyWheelGpu.cs"));
+            const string sharedRotation =
+                "OmniSceneViewVerification.DeterministicTargetFocusRotation";
+
+            StringAssert.Contains(sharedRotation, focusSource);
+            StringAssert.Contains(sharedRotation, wheelSource);
         }
 
         private static void WithScene(string fileName, Action<Scene> assertion)
