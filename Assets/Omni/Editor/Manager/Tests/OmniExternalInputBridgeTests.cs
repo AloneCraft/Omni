@@ -235,6 +235,32 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("TrySettleCursor(", source);
         }
 
+        [Test]
+        public void PointerScript_MouseUpReleasesWithoutRepositionOrRefocus()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniGalaxyExternalInput.ps1"));
+            int sendStart = source.IndexOf(
+                "public static Result Send(",
+                StringComparison.Ordinal);
+            int mouseUpBranch = source.IndexOf(
+                "if (kind == InputKind.MouseUp)",
+                sendStart + 1,
+                StringComparison.Ordinal);
+            int activate = source.IndexOf(
+                "ActivateUnityWindow(main);",
+                sendStart + 1,
+                StringComparison.Ordinal);
+
+            Assert.That(sendStart, Is.GreaterThanOrEqualTo(0));
+            Assert.That(mouseUpBranch, Is.GreaterThan(sendStart));
+            Assert.That(activate, Is.GreaterThan(mouseUpBranch));
+            StringAssert.Contains("SendMouseUpWithoutReposition(", source);
+        }
+
         private static OmniExternalInputRequest CreateValidRequest()
         {
             return new OmniExternalInputRequest

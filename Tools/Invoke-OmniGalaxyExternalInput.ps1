@@ -142,6 +142,10 @@ namespace OmniGalaxyExternalInput
             result.RequestedStartX = x;
             result.RequestedStartY = y;
             IntPtr main = new IntPtr(mainWindow);
+            if (kind == InputKind.MouseUp)
+            {
+                return SendMouseUpWithoutReposition(main, result);
+            }
             ActivateUnityWindow(main);
             IntPtr foreground = GetForegroundWindow();
             result.ForegroundWindow = foreground.ToInt64();
@@ -184,7 +188,7 @@ namespace OmniGalaxyExternalInput
 
             int inputSize = Marshal.SizeOf(typeof(Input));
             bool pointerInput =
-                kind == InputKind.MouseDown || kind == InputKind.MouseUp ||
+                kind == InputKind.MouseDown ||
                 kind == InputKind.MouseClick || kind == InputKind.MouseMove ||
                 kind == InputKind.MouseWheel;
             int settleAttempts = 0;
@@ -300,6 +304,43 @@ namespace OmniGalaxyExternalInput
             if (result.SentInputCount != expectedInputCount)
             {
                 result.Failure = "SendInput did not accept the complete input gesture.";
+            }
+            return result;
+        }
+
+        private static Result SendMouseUpWithoutReposition(IntPtr main, Result result)
+        {
+            // A release must not refocus or reposition while Unity owns the pressed button.
+            // Always send the Up first so an ownership diagnostic cannot leave a stuck button.
+            IntPtr foreground = GetForegroundWindow();
+            result.ForegroundWindow = foreground.ToInt64();
+            Point cursor;
+            bool hasCursor = GetCursorPos(out cursor);
+            if (hasCursor)
+            {
+                result.CursorX = cursor.X;
+                result.CursorY = cursor.Y;
+                IntPtr atPoint = WindowFromPoint(cursor);
+                result.WindowAtPoint = atPoint.ToInt64();
+                result.FocusedWindow = atPoint.ToInt64();
+                result.PointOwnedByUnity = atPoint == main || IsChild(main, atPoint);
+            }
+
+            Input input = new Input { Type = InputMouse };
+            input.Union.Mouse = new MouseInput { Flags = MouseLeftUp };
+            int inputSize = Marshal.SizeOf(typeof(Input));
+            result.SentInputCount = SendInput(1u, new[] { input }, inputSize);
+            if (result.SentInputCount != 1u)
+            {
+                result.Failure = "SendInput did not accept the mouse release.";
+            }
+            else if (foreground != main)
+            {
+                result.Failure = "Unity main window lost foreground before mouse release.";
+            }
+            else if (!hasCursor || !result.PointOwnedByUnity)
+            {
+                result.Failure = "Mouse release point is not owned by the requested Unity window.";
             }
             return result;
         }

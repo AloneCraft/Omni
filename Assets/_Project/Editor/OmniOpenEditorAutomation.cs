@@ -398,7 +398,11 @@ public static class OmniOpenEditorAutomation
                           "RightDragScript_ReleasesStaleClutchAndSettlesCursorBeforeMeasuredDown",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                           "PointerScript_UsesSharedPostFocusClutchReleaseAndCursorSettle",
-                          "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
+                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                           "PointerScript_MouseUpReleasesWithoutRepositionOrRefocus",
+                          "Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests." +
+                           "SuccessfulRunFailureDetails_DropsStaleFailureAndKeepsCurrentFailureOnly",
+                           "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
                            "Source_UsesUrpRenderRequest_AndHasNoBackbufferOrOsFallback",
                           "Omni.Editor.Manager.Tests.OmniSceneViewCaptureTests." +
                            "CompletionCallbackThrows_CaptureOwnershipWasAlreadyReleased",
@@ -2343,15 +2347,33 @@ public static class OmniOpenEditorAutomation
             $"{GetTestSuiteDisplayName(suiteKey)}: passed={result.PassCount}, failed={result.FailCount}, " +
             $"skipped={result.SkipCount}, inconclusive={result.InconclusiveCount}, " +
             $"duration={result.Duration:F3}s";
-        if (!string.IsNullOrWhiteSpace(failureDetails))
+        string currentFailureDetails = SelectFailureDetailsForCompletedRun(
+            result.FailCount, failureDetails);
+        if (!string.IsNullOrEmpty(currentFailureDetails))
         {
-            body += Environment.NewLine + failureDetails.TrimEnd();
+            body += Environment.NewLine + currentFailureDetails;
         }
 
         ReleaseTestRunner();
         WriteResponse(requestId, succeeded, body);
         return true;
     }
+
+    /// <summary>
+    /// 最終集計と同じrunに属する失敗詳細だけを応答へ採用します。
+    /// callback通知が遅延・再登録されても、成功runへ過去の失敗文を混入させません。
+    /// </summary>
+    private static string SelectFailureDetailsForCompletedRun(
+        int failCount, string failureDetails)
+    {
+        if (failCount <= 0 || string.IsNullOrWhiteSpace(failureDetails))
+        {
+            return string.Empty;
+        }
+
+        return failureDetails.TrimEnd();
+    }
+
     private static void ReleaseTestRunner()
     {
         DisposeTestCallbacks();
@@ -2785,6 +2807,9 @@ public static class OmniOpenEditorAutomation
 
         public void RunStarted(ITestAdaptor testsToRun)
         {
+            // TestRunnerApiがcallbackを再利用しても、失敗詳細はrun単位で分離します。
+            m_Failures.Clear();
+            m_ReportedFailures = 0;
         }
 
         public void RunFinished(ITestResultAdaptor result)
@@ -2795,7 +2820,8 @@ public static class OmniOpenEditorAutomation
             }
 
             SaveTestResults(result);
-            string failures = m_Failures.ToString();
+            string failures = SelectFailureDetailsForCompletedRun(
+                result.FailCount, m_Failures.ToString());
             EditorApplication.delayCall += () =>
             {
                 CompleteEditModeTests(result, failures);

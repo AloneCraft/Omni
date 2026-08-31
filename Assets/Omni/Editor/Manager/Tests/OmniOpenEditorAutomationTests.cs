@@ -254,6 +254,28 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// callback が前回runの失敗文字列を保持していても、最終集計が成功なら
+        /// 現在runの応答へ混入させないことを固定します。
+        /// </summary>
+        [Test]
+        public void SuccessfulRunFailureDetails_DropsStaleFailureAndKeepsCurrentFailureOnly()
+        {
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            MethodInfo selectFailureDetails = m_AutomationType.GetMethod(
+                "SelectFailureDetailsForCompletedRun", flags);
+            Assert.That(selectFailureDetails, Is.Not.Null,
+                "成功runから古い失敗詳細を除外する共通入口が必要です。");
+
+            string successful = (string)selectFailureDetails.Invoke(
+                null, new object[] { 0, "FAIL previous run" });
+            string failed = (string)selectFailureDetails.Invoke(
+                null, new object[] { 1, "FAIL current run\r\n" });
+
+            Assert.That(successful, Is.Empty);
+            Assert.That(failed, Is.EqualTo("FAIL current run"));
+        }
+
+        /// <summary>
         /// Profiler出力コマンドは、引数なしと空パスを.dataの指定漏れとして明確に拒否します。
         /// </summary>
         [Test]
