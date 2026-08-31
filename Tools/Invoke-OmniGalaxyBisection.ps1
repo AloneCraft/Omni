@@ -1,4 +1,6 @@
 param(
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$')]
+    [string]$RunId,
     [int]$TimeoutSecondsPerProbe = 300,
     [switch]$PassThru
 )
@@ -9,9 +11,11 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $openEditorRunner = Join-Path $PSScriptRoot 'Invoke-OmniOpenEditorCommand.ps1'
 $externalInputRunner = Join-Path $PSScriptRoot 'Invoke-OmniGalaxyExternalInput.ps1'
-$runId = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '-' +
-    [Guid]::NewGuid().ToString('N').Substring(0, 8)
-$resultDirectory = Join-Path $projectRoot "TestResults\GalaxyFull\$runId"
+if ([string]::IsNullOrWhiteSpace($RunId)) {
+    $RunId = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '-' +
+        [Guid]::NewGuid().ToString('N').Substring(0, 8)
+}
+$resultDirectory = Join-Path $projectRoot "TestResults\GalaxyFull\$RunId"
 $resultPath = Join-Path $resultDirectory 'bisection-results.json'
 
 $levels = @(
@@ -58,6 +62,29 @@ function Invoke-OpenEditorCommandResult {
         -PassThru
 }
 
+function Copy-FocusArtifact {
+    param(
+        [Parameter(Mandatory = $true)][string]$Evidence,
+        [Parameter(Mandatory = $true)][string]$Scene
+    )
+
+    $captureMatch = [regex]::Match($Evidence, 'capture=(?<path>[^\r\n]+)')
+    if (-not $captureMatch.Success) {
+        throw "Focus verification did not report a capture path: $Scene"
+    }
+    $sourcePath = $captureMatch.Groups['path'].Value.Trim()
+    if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
+        throw "Focus verification capture was not found: $sourcePath"
+    }
+
+    $safeScene = $Scene -replace '[^A-Za-z0-9._-]', '_'
+    $destinationDirectory = Join-Path $resultDirectory "Focus\$safeScene"
+    New-Item -ItemType Directory -Force -Path $destinationDirectory | Out-Null
+    $destinationPath = Join-Path $destinationDirectory 'focus.png'
+    Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
+    return $destinationPath
+}
+
 function Invoke-LevelProbe {
     param([Parameter(Mandatory = $true)][int]$Level)
 
@@ -91,6 +118,7 @@ function Invoke-LevelProbe {
             backendEvidence = '<not-started>'
             verificationEvidence = 'Product prerequisite failed before input: ' +
                 $sidecarEvidence
+            artifactPath = $null
         }
         $probes.Add([pscustomobject]$failedProbe)
         $cache[$key] = [pscustomobject]$failedProbe
@@ -109,6 +137,17 @@ function Invoke-LevelProbe {
     } else {
         '<external input runner returned no result>'
     }
+    $artifactPath = $null
+    if ($succeeded) {
+        try {
+            $artifactPath = Copy-FocusArtifact `
+                -Evidence $body -Scene ([string]$definition.scene)
+        } catch {
+            $succeeded = $false
+            $body += [Environment]::NewLine +
+                'Verification infrastructure failure: ' + $_.Exception.Message
+        }
+    }
     $probe = [ordered]@{
         level = $Level
         scene = [string]$definition.scene
@@ -121,6 +160,7 @@ function Invoke-LevelProbe {
         sidecarEvidence = $sidecarEvidence
         backendEvidence = $backendEvidence
         verificationEvidence = $body
+        artifactPath = $artifactPath
     }
     $probes.Add([pscustomobject]$probe)
     $cache[$key] = [pscustomobject]$probe
@@ -173,8 +213,8 @@ try {
 }
 
 $report = [ordered]@{
-    schemaVersion = 1
-    runId = $runId
+    schemaVersion = 2
+    runId = $RunId
     generatedUtc = [DateTime]::UtcNow.ToString('O')
     method = 'cumulative binary search'
     classification = $classification
@@ -188,7 +228,7 @@ $report | ConvertTo-Json -Depth 8 |
 
 if ($PassThru) {
     [pscustomobject]@{
-        RunId = $runId
+        RunId = $RunId
         Classification = $classification
         FirstFailingLevel = $firstFailingLevel
         IntroducedCondition = $introducedCondition

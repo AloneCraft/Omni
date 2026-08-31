@@ -5,6 +5,7 @@ param(
     [int]$TimeoutSeconds = 300,
     [ValidateRange(1, 30)]
     [int]$MouseDownObservationTimeoutSeconds = 3,
+    [switch]$CompileOnly,
     [switch]$PassThru
 )
 
@@ -74,8 +75,11 @@ namespace OmniGalaxyExternalInput
         public long WindowAtPoint;
         public long FocusedWindow;
         public bool PointOwnedByUnity;
+        public int RequestedStartX;
+        public int RequestedStartY;
         public int CursorX;
         public int CursorY;
+        public int CursorSettleAttempts;
         public uint SentInputCount;
         public string Failure;
     }
@@ -99,6 +103,9 @@ namespace OmniGalaxyExternalInput
         private const int VirtualScreenWidth = 78;
         private const int VirtualScreenHeight = 79;
         private const int RightDragMoveSteps = 8;
+        private const int CursorSettleAttempts = 12;
+        private const int CursorSettleDelayMilliseconds = 40;
+        private const int CursorSettleRequiredStableSamples = 2;
         public const uint RightDragExpectedInputCount = RightDragMoveSteps + 2;
 
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
@@ -130,6 +137,8 @@ namespace OmniGalaxyExternalInput
             int wheelDelta)
         {
             var result = new Result();
+            result.RequestedStartX = x;
+            result.RequestedStartY = y;
             IntPtr main = new IntPtr(mainWindow);
             ActivateUnityWindow(main);
             IntPtr foreground = GetForegroundWindow();
@@ -274,6 +283,8 @@ namespace OmniGalaxyExternalInput
             int endY)
         {
             var result = new Result();
+            result.RequestedStartX = startX;
+            result.RequestedStartY = startY;
             IntPtr main = new IntPtr(mainWindow);
             ActivateUnityWindow(main);
             IntPtr foreground = GetForegroundWindow();
@@ -335,20 +346,23 @@ namespace OmniGalaxyExternalInput
             // Re-establish the agreed physical start point after focus and allow the resulting
             // hover move to drain before beginning the measured gesture.
             System.Threading.Thread.Sleep(80);
-            if (!SetCursorPos(startX, startY))
+            int settleAttempts;
+            if (!TrySettleCursor(
+                    startX,
+                    startY,
+                    out cursor,
+                    out settleAttempts))
             {
-                result.Failure = "SetCursorPos failed after focusing the Unity child window.";
+                result.CursorSettleAttempts = settleAttempts;
+                result.CursorX = cursor.X;
+                result.CursorY = cursor.Y;
+                result.Failure =
+                    "Cursor did not converge at the RMB drag start after focus.";
                 return result;
             }
-            System.Threading.Thread.Sleep(80);
-            GetCursorPos(out cursor);
+            result.CursorSettleAttempts = settleAttempts;
             result.CursorX = cursor.X;
             result.CursorY = cursor.Y;
-            if (Math.Abs(cursor.X - startX) > 1 || Math.Abs(cursor.Y - startY) > 1)
-            {
-                result.Failure = "Cursor did not settle at the RMB drag start after focus.";
-                return result;
-            }
 
             Input input = new Input { Type = InputMouse };
             input.Union.Mouse = new MouseInput { Flags = MouseRightDown };
@@ -386,6 +400,52 @@ namespace OmniGalaxyExternalInput
                 result.Failure = "SendInput did not accept the complete RMB drag gesture.";
             }
             return result;
+        }
+
+        private static bool TrySettleCursor(
+            int targetX,
+            int targetY,
+            out Point cursor,
+            out int attempts)
+        {
+            cursor = default(Point);
+            attempts = 0;
+            int stableSamples = 0;
+            bool needsSet = true;
+            for (int attempt = 1; attempt <= CursorSettleAttempts; attempt++)
+            {
+                attempts = attempt;
+                if (needsSet && !SetCursorPos(targetX, targetY))
+                {
+                    return false;
+                }
+
+                System.Threading.Thread.Sleep(CursorSettleDelayMilliseconds);
+                if (!GetCursorPos(out cursor))
+                {
+                    stableSamples = 0;
+                    needsSet = true;
+                    continue;
+                }
+
+                bool atTarget =
+                    Math.Abs(cursor.X - targetX) <= 1 &&
+                    Math.Abs(cursor.Y - targetY) <= 1;
+                if (!atTarget)
+                {
+                    stableSamples = 0;
+                    needsSet = true;
+                    continue;
+                }
+
+                stableSamples++;
+                needsSet = false;
+                if (stableSamples >= CursorSettleRequiredStableSamples)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static int NormalizeVirtualDesktopCoordinate(
@@ -462,6 +522,12 @@ namespace OmniGalaxyExternalInput
     }
 }
 '@
+}
+
+if ($CompileOnly) {
+    [void][OmniGalaxyExternalInput.NativeInput]
+    'External input embedded C# compilation: PASS'
+    exit 0
 }
 
 function Write-ExternalInputResponse {
@@ -613,8 +679,11 @@ function Invoke-ExternalInputRequest {
         windowAtPointHandle = [long]$native.WindowAtPoint
         focusedWindowHandle = [long]$native.FocusedWindow
         pointOwnedByUnity = [bool]$native.PointOwnedByUnity
+        requestedStartX = [int]$native.RequestedStartX
+        requestedStartY = [int]$native.RequestedStartY
         cursorX = [int]$native.CursorX
         cursorY = [int]$native.CursorY
+        cursorSettleAttempts = [int]$native.CursorSettleAttempts
         sentInputCount = [uint32]$native.SentInputCount
         mouseDownObserved = [bool]$mouseDownObserved
     }
@@ -678,8 +747,11 @@ while ([DateTime]::UtcNow -lt $deadline) {
                 windowAtPointHandle = 0
                 focusedWindowHandle = 0
                 pointOwnedByUnity = $false
+                requestedStartX = 0
+                requestedStartY = 0
                 cursorX = 0
                 cursorY = 0
+                cursorSettleAttempts = 0
                 sentInputCount = 0
                 mouseDownObserved = $false
             }

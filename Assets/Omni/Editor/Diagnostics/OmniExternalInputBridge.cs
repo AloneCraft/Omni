@@ -57,8 +57,11 @@ namespace Omni.Editor.Diagnostics
         public long windowAtPointHandle;
         public long focusedWindowHandle;
         public bool pointOwnedByUnity;
+        public int requestedStartX;
+        public int requestedStartY;
         public int cursorX;
         public int cursorY;
+        public int cursorSettleAttempts;
         public uint sentInputCount;
         public bool mouseDownObserved;
     }
@@ -606,7 +609,10 @@ namespace Omni.Editor.Diagnostics
                 $"{response.foregroundWindowHandle}, pointWindow={response.windowAtPointHandle}, " +
                 $"focusedWindow={response.focusedWindowHandle}, " +
                 $"observedDown={response.mouseDownObserved}, " +
-                $"owned={response.pointOwnedByUnity}, cursor=({response.cursorX},{response.cursorY}), " +
+                $"owned={response.pointOwnedByUnity}, requestedStart=" +
+                $"({response.requestedStartX},{response.requestedStartY}), cursor=" +
+                $"({response.cursorX},{response.cursorY}), settleAttempts=" +
+                $"{response.cursorSettleAttempts}, " +
                 $"sent={response.sentInputCount}, failure={response.failure}";
             // 完了callbackはJSON読込のcatch外で実行します。callback内の製品・検証例外を
             // 「書き込み途中」と誤認して握り潰すと、所有側state machineが永久停止します。

@@ -181,7 +181,7 @@ namespace Omni.Editor.Manager.Tests
                 "preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp }",
                 StringComparison.Ordinal);
             int settledStart = source.IndexOf(
-                "SetCursorPos(startX, startY)",
+                "TrySettleCursor(",
                 preflight + 1,
                 StringComparison.Ordinal);
             int measuredDown = source.IndexOf(
@@ -192,6 +192,17 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(preflight, Is.GreaterThanOrEqualTo(0));
             Assert.That(settledStart, Is.GreaterThan(preflight));
             Assert.That(measuredDown, Is.GreaterThan(settledStart));
+            StringAssert.Contains("CursorSettleRequiredStableSamples = 2", source);
+            StringAssert.Contains(
+                "attempt <= CursorSettleAttempts",
+                source);
+            StringAssert.Contains(
+                "stableSamples >= CursorSettleRequiredStableSamples",
+                source);
+            StringAssert.Contains("int settleAttempts;", source);
+            StringAssert.DoesNotContain("out int settleAttempts", source);
+            StringAssert.Contains("cursor = default(Point);", source);
+            StringAssert.DoesNotContain("cursor = default;", source);
         }
 
         private static OmniExternalInputRequest CreateValidRequest()
