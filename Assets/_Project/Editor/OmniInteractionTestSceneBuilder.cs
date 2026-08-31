@@ -15,6 +15,8 @@ namespace Omni.Editor
     /// </summary>
     public static class OmniInteractionTestSceneBuilder
     {
+        public const int UnityBoundaryReferenceLayer = 30;
+
         public const string SceneDirectory =
             "Assets/_Project/Scenes/OmniInteractionStages";
         public const string MaterialDirectory =
@@ -150,6 +152,16 @@ namespace Omni.Editor
             CreateCamera(
                 "Outside Camera", rig, new Vector3(0, 0, 30000),
                 Quaternion.Euler(0, 180, 0), true);
+            var unityReferences = new GameObject("UnityBoundaryReferences");
+            GameObject unityForeground = CreateStandardSphere(
+                "UnityForegroundProbe", unityReferences.transform,
+                new Vector3(-2500, 0, 5000),
+                1000.0f, materials[3]);
+            unityForeground.layer = UnityBoundaryReferenceLayer;
+            GameObject unityMoon = CreateStandardSphere(
+                "UnityMoon", unityReferences.transform, new Vector3(0, 0, 20000),
+                2000.0f, materials[0]);
+            unityMoon.layer = UnityBoundaryReferenceLayer;
             CreateLogicalSphere(
                 "ForegroundProbe", rig, "-2500", "0", "5000", "1000", materials[3]);
             CreateLogicalSphere(

@@ -17,6 +17,7 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniInteractionTestSceneContractTests
     {
         private const string Root = "Assets/_Project/Scenes/OmniInteractionStages/";
+        private const int UnityBoundaryReferenceLayer = 30;
 
         [TestCase("S00_StandardPrimitive.unity", 1, 0, 0)]
         [TestCase("S01_LogicalNear.unity", 1, 1, 0)]
@@ -56,6 +57,25 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(Find(scene, "ForegroundProbe"), Is.Not.Null);
                 Assert.That(Find(scene, "Moon"), Is.Not.Null);
                 Assert.That(Find(scene, "OutsideProbe"), Is.Not.Null);
+                GameObject unityForeground = Find(scene, "UnityForegroundProbe");
+                GameObject unityMoon = Find(scene, "UnityMoon");
+                Assert.That(unityForeground, Is.Not.Null);
+                Assert.That(unityMoon, Is.Not.Null);
+                Assert.That(
+                    unityForeground.layer,
+                    Is.EqualTo(UnityBoundaryReferenceLayer));
+                Assert.That(
+                    unityMoon.layer,
+                    Is.EqualTo(UnityBoundaryReferenceLayer));
+                Assert.That(unityForeground.GetComponent<LogicalTransform>(), Is.Null);
+                Assert.That(unityMoon.GetComponent<LogicalTransform>(), Is.Null);
+                Assert.That(
+                    unityForeground.GetComponentInParent<LogicalTransform>(), Is.Null);
+                Assert.That(unityMoon.GetComponentInParent<LogicalTransform>(), Is.Null);
+                Assert.That(unityForeground.transform.position, Is.EqualTo(
+                    new Vector3(-2500.0f, 0.0f, 5000.0f)));
+                Assert.That(unityMoon.transform.position, Is.EqualTo(
+                    new Vector3(0.0f, 0.0f, 20000.0f)));
                 Assert.That(Find(scene, "Main Camera"), Is.Not.Null);
                 Assert.That(Find(scene, "Outside Camera"), Is.Not.Null);
             });
@@ -124,6 +144,76 @@ namespace Omni.Editor.Manager.Tests
 
             StringAssert.Contains(sharedRotation, focusSource);
             StringAssert.Contains(sharedRotation, wheelSource);
+        }
+
+        [Test]
+        public void BoundaryGpuVerifier_ContainsThreePlacementsAcrossAllDisplayPaths()
+        {
+            string[] expected =
+            {
+                "Unity.InsideBehind",
+                "Unity.InsideFront",
+                "Unity.OutsideBehind",
+                "Legacy.InsideBehind",
+                "Legacy.InsideFront",
+                "Legacy.OutsideBehind",
+                "Brg.InsideBehind",
+                "Brg.InsideFront",
+                "Brg.OutsideBehind",
+            };
+
+            CollectionAssert.AreEquivalent(
+                expected,
+                InteractionStageBoundaryGpu.GetCompositionScenarioIdsForTesting());
+        }
+
+        [Test]
+        public void BoundaryGpuVerifier_FaceEdgeMaskRejectsTwoPixelSeparation()
+        {
+            const int width = 10;
+            const int height = 10;
+            var face = new bool[width * height];
+            var alignedEdge = new bool[width * height];
+            var shiftedEdge = new bool[width * height];
+            for (int y = 2; y <= 6; y++)
+            {
+                for (int x = 2; x <= 6; x++)
+                {
+                    face[(y * width) + x] = true;
+                    if (x == 2 || x == 6 || y == 2 || y == 6)
+                    {
+                        alignedEdge[(y * width) + x] = true;
+                        if (x + 2 < width)
+                        {
+                            shiftedEdge[(y * width) + x + 2] = true;
+                        }
+                    }
+                }
+            }
+
+            Assert.That(
+                InteractionStageBoundaryGpu.TryMeasureFaceEdgeDistanceForTesting(
+                    face,
+                    alignedEdge,
+                    width,
+                    height,
+                    InteractionStageBoundaryGpu.MaximumFaceEdgeDistancePixels,
+                    out int alignedMaximum,
+                    out int alignedBoundaryPixels),
+                Is.True);
+            Assert.That(alignedMaximum, Is.Zero);
+            Assert.That(alignedBoundaryPixels, Is.GreaterThan(0));
+
+            Assert.That(
+                InteractionStageBoundaryGpu.TryMeasureFaceEdgeDistanceForTesting(
+                    face,
+                    shiftedEdge,
+                    width,
+                    height,
+                    InteractionStageBoundaryGpu.MaximumFaceEdgeDistancePixels,
+                    out int _,
+                    out int _),
+                Is.False);
         }
 
         private static void WithScene(string fileName, Action<Scene> assertion)

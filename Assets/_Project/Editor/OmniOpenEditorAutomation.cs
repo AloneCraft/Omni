@@ -561,6 +561,8 @@ public static class OmniOpenEditorAutomation
                     "S00_StandardPrimitive.unity"),
                 "open-interaction-stage-s02" => OpenInteractionStageForVerification(
                     "S02_LogicalFarRadial.unity"),
+                "open-interaction-stage-s03" => OpenInteractionStageForVerification(
+                    "S03_BoundaryComposition.unity"),
                 "open-interaction-stage-s05" => OpenInteractionStageForVerification(
                     "S05_GalaxyRepresentativeBrg.unity"),
                 "open-galaxy-stage-s06" => OpenGalaxyIntermediateForVerification(
