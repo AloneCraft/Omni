@@ -176,14 +176,11 @@ namespace Omni.Editor.Diagnostics
                 !IsSupportedScene(scene))
             {
                 throw new InvalidOperationException(
-                    "Open S02, S05, a generated Galaxy bisection Scene, or Galaxy before verification.");
+                    "Open S00, S01, S02, S04, S05, a generated Galaxy bisection Scene, " +
+                    "or Galaxy before verification.");
             }
-            bool brgStage = !string.Equals(
-                scene.name, "S02_LogicalFarRadial", StringComparison.Ordinal);
             RadialSceneBatchBackendMode expectedMode =
-                brgStage && !allowLegacyForBrgStage
-                ? RadialSceneBatchBackendMode.BatchRendererGroup
-                : RadialSceneBatchBackendMode.Legacy;
+                ResolveExpectedBackendForTesting(scene, allowLegacyForBrgStage);
             if (RadialBatchRendererRegistry.Mode != expectedMode)
             {
                 throw new InvalidOperationException(
@@ -765,10 +762,40 @@ namespace Omni.Editor.Diagnostics
         internal static bool IsSupportedScene(Scene scene)
         {
             string name = scene.name;
-            return string.Equals(name, "S02_LogicalFarRadial", StringComparison.Ordinal) ||
+            return string.Equals(name, "S00_StandardPrimitive", StringComparison.Ordinal) ||
+                   string.Equals(name, "S01_LogicalNear", StringComparison.Ordinal) ||
+                   string.Equals(name, "S02_LogicalFarRadial", StringComparison.Ordinal) ||
+                   string.Equals(name, "S04_CachedPopulation", StringComparison.Ordinal) ||
                    string.Equals(name, "S05_GalaxyRepresentativeBrg", StringComparison.Ordinal) ||
                    IsGeneratedGalaxyBisectionScene(scene) ||
                    string.Equals(name, "Galaxy", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// 基礎段階で一条件ずつ増やすBackend契約です。S00～S04はLegacyのまま
+        /// Transform、Logical、遠距離、キャッシュを分離し、S05で初めてBRGを追加します。
+        /// 後段の結果で前段を代替しないよう、実行入口もこの判定だけを使用します。
+        /// </summary>
+        internal static RadialSceneBatchBackendMode ResolveExpectedBackendForTesting(
+            Scene scene,
+            bool allowLegacyForBrgStage = false)
+        {
+            if (!IsSupportedScene(scene))
+            {
+                throw new ArgumentException(
+                    $"Scene '{scene.name}' is not an Interaction Stage focus target.",
+                    nameof(scene));
+            }
+
+            string name = scene.name;
+            bool legacyStage =
+                string.Equals(name, "S00_StandardPrimitive", StringComparison.Ordinal) ||
+                string.Equals(name, "S01_LogicalNear", StringComparison.Ordinal) ||
+                string.Equals(name, "S02_LogicalFarRadial", StringComparison.Ordinal) ||
+                string.Equals(name, "S04_CachedPopulation", StringComparison.Ordinal);
+            return legacyStage || allowLegacyForBrgStage
+                ? RadialSceneBatchBackendMode.Legacy
+                : RadialSceneBatchBackendMode.BatchRendererGroup;
         }
 
         private static bool IsGeneratedGalaxyBisectionScene(Scene scene)
@@ -1489,6 +1516,30 @@ namespace Omni.Editor.Diagnostics
 
                     Transform lineup = universe.Find("Lineup");
                     Transform moon = lineup == null ? null : lineup.Find("Moon");
+                    if (moon != null && moon.gameObject.activeInHierarchy)
+                    {
+                        return moon.gameObject;
+                    }
+                }
+            }
+
+            // S00～S04はGalaxy階層を持ち込まず、通常Transform、LogicalTransform、
+            // 遠距離、キャッシュだけを一条件ずつ追加します。同名のPopulation要素や
+            // 診断デコイを拾わず、fixture正本の直下Moonだけを対象にします。
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                Transform[] descendants = root.GetComponentsInChildren<Transform>(true);
+                for (int index = 0; index < descendants.Length; index++)
+                {
+                    Transform rig = descendants[index];
+                    if (!rig.gameObject.activeInHierarchy ||
+                        !string.Equals(
+                            rig.name, "OmniInteractionTestRig", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    Transform moon = rig.Find("Moon");
                     if (moon != null && moon.gameObject.activeInHierarchy)
                     {
                         return moon.gameObject;

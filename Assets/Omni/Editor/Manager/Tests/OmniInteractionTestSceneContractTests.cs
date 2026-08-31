@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Omni.BatchRendering;
 using Omni.Editor.Diagnostics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -46,6 +47,52 @@ namespace Omni.Editor.Manager.Tests
                     rig.GetComponentsInChildren<MeshRenderer>(true)
                         .All(renderer => renderer.sharedMaterial != null),
                     Is.True, "全MeshRendererに明示的Materialが必要です。");
+            });
+        }
+
+        /// <summary>
+        /// S03は安全域専用検証へ分離し、それ以外の基礎段階は同じ実入力Focus GPU検証を
+        /// 使う。後段だけを許可して前段のHit/Miss・輪郭・Fを未検証にしない契約です。
+        /// </summary>
+        [TestCase("S00_StandardPrimitive.unity")]
+        [TestCase("S01_LogicalNear.unity")]
+        [TestCase("S02_LogicalFarRadial.unity")]
+        [TestCase("S04_CachedPopulation.unity")]
+        [TestCase("S05_GalaxyRepresentativeBrg.unity")]
+        public void FocusGpuVerifier_RequiredInteractionStageIsSupportedAndResolvesMoon(
+            string fileName)
+        {
+            WithScene(fileName, scene =>
+            {
+                GameObject expectedMoon = Find(scene, "Moon");
+
+                Assert.That(
+                    InteractionStageFocusGpu.IsSupportedScene(scene),
+                    Is.True,
+                    $"{scene.name}を後段Sceneの結果で代替してはいけません。");
+                Assert.That(
+                    InteractionStageFocusGpu.ResolveVerificationTarget(scene),
+                    Is.SameAs(expectedMoon),
+                    $"{scene.name}の正規Moonを実入力検証対象にする必要があります。");
+            });
+        }
+
+        [TestCase("S00_StandardPrimitive.unity", RadialSceneBatchBackendMode.Legacy)]
+        [TestCase("S01_LogicalNear.unity", RadialSceneBatchBackendMode.Legacy)]
+        [TestCase("S02_LogicalFarRadial.unity", RadialSceneBatchBackendMode.Legacy)]
+        [TestCase("S04_CachedPopulation.unity", RadialSceneBatchBackendMode.Legacy)]
+        [TestCase(
+            "S05_GalaxyRepresentativeBrg.unity",
+            RadialSceneBatchBackendMode.BatchRendererGroup)]
+        public void FocusGpuVerifier_BackendIsIntroducedOnlyAtS05(
+            string fileName,
+            RadialSceneBatchBackendMode expected)
+        {
+            WithScene(fileName, scene =>
+            {
+                Assert.That(
+                    InteractionStageFocusGpu.ResolveExpectedBackendForTesting(scene),
+                    Is.EqualTo(expected));
             });
         }
 

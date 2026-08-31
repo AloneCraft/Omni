@@ -559,10 +559,14 @@ public static class OmniOpenEditorAutomation
                 "open-garden-scene" => OpenGardenSceneForVerification(),
                 "open-interaction-stage-s00" => OpenInteractionStageForVerification(
                     "S00_StandardPrimitive.unity"),
+                "open-interaction-stage-s01" => OpenInteractionStageForVerification(
+                    "S01_LogicalNear.unity"),
                 "open-interaction-stage-s02" => OpenInteractionStageForVerification(
                     "S02_LogicalFarRadial.unity"),
                 "open-interaction-stage-s03" => OpenInteractionStageForVerification(
                     "S03_BoundaryComposition.unity"),
+                "open-interaction-stage-s04" => OpenInteractionStageForVerification(
+                    "S04_CachedPopulation.unity"),
                 "open-interaction-stage-s05" => OpenInteractionStageForVerification(
                     "S05_GalaxyRepresentativeBrg.unity"),
                 "open-galaxy-stage-s06" => OpenGalaxyIntermediateForVerification(
