@@ -1194,6 +1194,65 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void SceneTopologyChange_RestoresSharedFailOpenBoundsAndCoverage()
+        {
+            MeshRenderer renderer =
+                CreateMeshRenderer("Fast_SceneTopology", CreateMesh(), CreateRadialMaterial());
+            renderer.transform.position = new Vector3(11f, -7f, 3f);
+            Bounds nativeWorld = renderer.bounds;
+            const float expandedExtent = 2.86148e8f;
+            Assert.That(
+                RadialGlobalRenderSystem.TryBuildSharedFailOpenWorldBounds(
+                    expandedExtent, out Bounds expandedWorld),
+                Is.True);
+            Assert.That(
+                RadialRendererBoundsRegistry.TryApplySharedFailOpen(
+                    renderer, in expandedWorld),
+                Is.True);
+
+            System.Reflection.FieldInfo coverageField = typeof(RadialGlobalRenderSystem).GetField(
+                "s_SharedFailOpenCoverageExtent",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            Assert.That(coverageField, Is.Not.Null);
+            coverageField.SetValue(null, expandedExtent);
+            Assert.That(RadialRendererBoundsRegistry.SharedFailOpenCount, Is.EqualTo(1));
+            Assert.That(renderer.bounds, Is.EqualTo(expandedWorld));
+
+            RadialGlobalRenderSystem.ResetForSceneTopologyChangeForTesting();
+
+            Assert.That(RadialRendererBoundsRegistry.SharedFailOpenCount, Is.Zero);
+            Assert.That(renderer.bounds, Is.EqualTo(nativeWorld),
+                "Scene境界では前Sceneの巨大な共有BoundsをAuthoring Boundsへ戻す必要があります。");
+            Assert.That(
+                RadialGlobalRenderSystem.TryBuildCurrentSharedFailOpenWorldBounds(
+                    out Bounds resetWorld),
+                Is.True);
+            Assert.That(resetWorld.extents.x,
+                Is.EqualTo(LogicalPhysicalSafety.Limit + 8f).Within(0.001f),
+                "遠距離Cameraが拡張したcoverageを次Sceneへ持ち越してはいけません。");
+        }
+
+        [Test]
+        public void EditorSceneOpenAndClose_UseSceneTopologyResetInsteadOfDirtyOnly()
+        {
+            string root = System.IO.Path.GetFullPath(
+                System.IO.Path.Combine(Application.dataPath, "../"));
+            string source = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                root, "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs"));
+
+            StringAssert.Contains(
+                "EditorSceneManager.sceneOpened += OnEditorSceneOpened", source);
+            StringAssert.Contains(
+                "EditorSceneManager.sceneClosed += OnEditorSceneClosed", source);
+            StringAssert.Contains(
+                "private static void OnEditorSceneOpened", source);
+            StringAssert.Contains(
+                "private static void OnEditorSceneClosed", source);
+            StringAssert.DoesNotContain(
+                "EditorSceneManager.sceneOpened += (_, _) => MarkDirty()", source);
+        }
+
+        [Test]
         public void SharedFailOpenBounds_CustomLocalCenterIsValidatedButNeverOverwritten()
         {
             MeshRenderer renderer =

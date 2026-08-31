@@ -843,7 +843,8 @@ namespace Omni
             // のまま描画され、画角の外へ飛んで実質的に見えなくなります。姉妹システム
             // （OrthoScenePreviewRenderer、LogicalLinearReferenceMeshRenderer）は既にこの
             // イベントを購読しており、ここも同じパターンで揃えます。
-            UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += (_, _) => MarkDirty();
+            UnityEditor.SceneManagement.EditorSceneManager.sceneOpened += OnEditorSceneOpened;
+            UnityEditor.SceneManagement.EditorSceneManager.sceneClosed += OnEditorSceneClosed;
 
             // ── ランタイムインスタンスがディスクや境界を跨がないようにする ──
             //
@@ -883,6 +884,18 @@ namespace Omni
         }
 
 #if UNITY_EDITOR
+        private static void OnEditorSceneOpened(
+            UnityEngine.SceneManagement.Scene scene,
+            UnityEditor.SceneManagement.OpenSceneMode mode)
+        {
+            ResetForSceneTopologyChange();
+        }
+
+        private static void OnEditorSceneClosed(UnityEngine.SceneManagement.Scene scene)
+        {
+            ResetForSceneTopologyChange();
+        }
+
         private static void OnSceneSaving(UnityEngine.SceneManagement.Scene scene, string path)
         {
             RestoreAllCameraOverrides();
@@ -913,42 +926,29 @@ namespace Omni
         private static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene,
             UnityEngine.SceneManagement.LoadSceneMode mode)
         {
-            MarkDirty();
+            ResetForSceneTopologyChange();
         }
 
         private static void OnSceneUnloaded(UnityEngine.SceneManagement.Scene scene)
         {
-            RadialVfxRendererRegistry.Clear();
-            RestoreAllCameraOverrides();
-            RestoreCameraScopedBounds();
-            RadialIndexedRendererCulling.ClearAll();
-            RestoreAllFastUnityTransformState();
-            LogicalRenderProxyRegistry.RestoreAll();
-            RestoreRuntimeMaterialInstances();
-            RadialCullingSystem.ClearAll();
-            RadialFarFieldCache.ClearAll();
-            RadialViewRegistry.ClearAll();
-            s_Targets.Clear();
-            s_PreciseTargets.Clear();
-            s_FastUnityTransformTargets.Clear();
-            s_FastUnityTransformSet.Clear();
-            s_SharedUnityTransformBoundsTargets.Clear();
-            s_SharedUnityTransformBoundsSet.Clear();
-            s_SharedFailOpenSet.Clear();
-            s_SharedUnityTransformPreparedTargets.Clear();
-            s_SharedUnityTransformMpbRevalidationTargets.Clear();
-            s_NativeFallbackPreparedTargets.Clear();
-            s_NativeFallbackMpbRevalidationTargets.Clear();
-            s_PreciseIdentityPreparedTargets.Clear();
-            s_PreciseIdentityMpbRevalidationTargets.Clear();
-            s_TerrainTargets.Clear();
-            s_LogicalRadialCompatibleTargets.Clear();
-            s_LogicalRadialIncompatibleTargets.Clear();
-            s_DedicatedWorldSpaceFallbackTargets.Clear();
-            s_DynamicWorldSpaceFallbackCandidates.Clear();
-            s_DedicatedWorldSpaceWarned.Clear();
-            s_Dirty = true;
-            InvalidateLogicalViewportVetoCache();
+            ResetForSceneTopologyChange();
+        }
+
+        /// <summary>
+        /// Scene構成が変わる境界で、前SceneのCamera依存状態と共有fail-open Boundsを
+        /// Authoring状態へ戻します。通常Repaintでは呼ばず、Scene load/open/close/unloadの
+        /// cold pathだけで実行します。前Sceneの遠距離Cameraが拡張したcoverageを次Sceneへ
+        /// 引き継ぐと、Unity標準カリングのAABB精度が失われるため、対象分類も全て再構築します。
+        /// </summary>
+        private static void ResetForSceneTopologyChange()
+        {
+            ClearAll();
+        }
+
+        /// <summary>Scene境界の完全復元契約を描画なしで検証するテスト接合点です。</summary>
+        internal static void ResetForSceneTopologyChangeForTesting()
+        {
+            ResetForSceneTopologyChange();
         }
 
         // 「RadialGlobal シェーダーのマテリアルを持つ Renderer / Terrain」を全走査で収集します。
