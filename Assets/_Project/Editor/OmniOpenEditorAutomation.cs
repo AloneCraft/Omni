@@ -2373,12 +2373,35 @@ public static class OmniOpenEditorAutomation
     /// Test Runnerの復元が走り、そのSceneを上書きします。二つ先のEditor turnまで待ってから
     /// 応答し、Test Runner所有のScene復元を先に完了させます。
     /// </summary>
+    private const double TestRunnerCleanupMinimumSeconds = 2.0;
+
     private static void ScheduleAfterTestRunnerCleanup(Action completion)
     {
-        EditorApplication.delayCall += () =>
+        if (completion == null)
         {
-            EditorApplication.delayCall += () => completion();
+            throw new ArgumentNullException(nameof(completion));
+        }
+
+        double notBefore =
+            EditorApplication.timeSinceStartup + TestRunnerCleanupMinimumSeconds;
+        int editorTurns = 0;
+        EditorApplication.CallbackFunction poll = null;
+        poll = () =>
+        {
+            editorTurns++;
+            if (editorTurns < 2 ||
+                EditorApplication.timeSinceStartup < notBefore ||
+                EditorApplication.isCompiling ||
+                EditorApplication.isUpdating ||
+                EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                return;
+            }
+
+            EditorApplication.update -= poll;
+            completion();
         };
+        EditorApplication.update += poll;
     }
 
     /// <summary>

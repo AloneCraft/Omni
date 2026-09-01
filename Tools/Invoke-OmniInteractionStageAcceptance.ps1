@@ -148,6 +148,68 @@ function Assert-EditorReady {
     return $state
 }
 
+function Wait-ForStableEditorScene {
+    param(
+        [Parameter(Mandatory = $true)][string]$ExpectedScenePath,
+        [ValidateRange(0.5, 10.0)][double]$StableSeconds = 2.0,
+        [ValidateRange(1, 30)][int]$TimeoutSeconds = 6
+    )
+
+    $started = [DateTime]::UtcNow
+    $deadline = $started.AddSeconds($TimeoutSeconds)
+    $stableSince = $null
+    $lastState = '<no state>'
+    $expectedScenePattern =
+        'scene=' + [regex]::Escape($ExpectedScenePath) + '(?:,|$)'
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $result = Invoke-EditorCommandResult -Command 'editor-state'
+        if ($null -eq $result -or -not [bool]$result.Succeeded) {
+            $lastState = if ($null -ne $result) {
+                [string]$result.Body
+            } else {
+                '<no response>'
+            }
+            $stableSince = $null
+        } else {
+            $lastState = [string]$result.Body
+            if ($lastState -match 'scriptCompilationFailed=True') {
+                throw "Unity script compilation failed while waiting for $($ExpectedScenePath): " +
+                    $lastState
+            }
+            $ready =
+                $lastState -match 'isPlaying=False' -and
+                $lastState -match 'isCompiling=False' -and
+                $lastState -match 'isUpdating=False' -and
+                $lastState -match 'sceneDirty=False' -and
+                $lastState -match $expectedScenePattern
+            if ($ready) {
+                if ($null -eq $stableSince) {
+                    $stableSince = [DateTime]::UtcNow
+                }
+                if (([DateTime]::UtcNow - $stableSince).TotalSeconds -ge $StableSeconds) {
+                    return [pscustomobject]@{
+                        Succeeded = $true
+                        Started = $started
+                        Finished = [DateTime]::UtcNow
+                        State = $lastState
+                    }
+                }
+            } else {
+                $stableSince = $null
+            }
+        }
+
+        Start-Sleep -Milliseconds 250
+    }
+
+    return [pscustomobject]@{
+        Succeeded = $false
+        Started = $started
+        Finished = [DateTime]::UtcNow
+        State = $lastState
+    }
+}
+
 function Copy-FocusArtifacts {
     param(
         [Parameter(Mandatory = $true)][string]$Evidence,
@@ -302,11 +364,28 @@ try {
 
     Invoke-RequiredEditorCommand -Command 'run-interaction-stage-tests' | Out-Null
     foreach ($stage in $stageDefinitions) {
-        Invoke-RequiredEditorCommand -Command ([string]$stage.openCommand) | Out-Null
-        foreach ($setupCommand in $stage.setupCommands) {
-            Invoke-RequiredEditorCommand -Command ([string]$setupCommand) | Out-Null
+        $expectedScenePath =
+            'Assets/_Project/Scenes/OmniInteractionStages/' +
+            [string]$stage.scene + '.unity'
+        $stableScene = $null
+        $sceneAttemptUsed = 0
+        for ($sceneAttempt = 1; $sceneAttempt -le 2; $sceneAttempt++) {
+            $sceneAttemptUsed = $sceneAttempt
+            Invoke-RequiredEditorCommand -Command ([string]$stage.openCommand) | Out-Null
+            foreach ($setupCommand in $stage.setupCommands) {
+                Invoke-RequiredEditorCommand -Command ([string]$setupCommand) | Out-Null
+            }
+            $stableScene = Wait-ForStableEditorScene -ExpectedScenePath $expectedScenePath
+            if ([bool]$stableScene.Succeeded) {
+                break
+            }
         }
-        Assert-EditorReady -Context ([string]$stage.scene) | Out-Null
+        $sceneStable = $null -ne $stableScene -and [bool]$stableScene.Succeeded
+        Add-Step -Kind 'verification-harness-scene-stability' -Name ([string]$stage.scene) -Succeeded $sceneStable -Started $stableScene.Started -Finished $stableScene.Finished -Evidence ("attempt=$sceneAttemptUsed; expected=$expectedScenePath; state=$($stableScene.State)")
+        if (-not $sceneStable) {
+            throw "Verification harness could not stabilize $expectedScenePath after " +
+                "two bounded open attempts. Last state: $($stableScene.State)"
+        }
         Invoke-StageVerification -Stage $stage
     }
     $succeeded = $true

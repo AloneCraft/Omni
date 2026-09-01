@@ -557,12 +557,19 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(end, Is.GreaterThan(begin));
             string scheduler = source.Substring(begin, end - begin);
 
-            Assert.That(
-                System.Text.RegularExpressions.Regex.Matches(
-                    scheduler,
-                    "EditorApplication\\.delayCall").Count,
-                Is.EqualTo(2),
-                "Test RunnerのScene復元より後に完了応答を返すため、二つ先のEditor turnを待つ。");
+            StringAssert.Contains(
+                "TestRunnerCleanupMinimumSeconds = 2.0",
+                source);
+            StringAssert.Contains(
+                "EditorApplication.timeSinceStartup < notBefore",
+                scheduler);
+            StringAssert.Contains("editorTurns < 2", scheduler);
+            StringAssert.Contains("EditorApplication.update += poll", scheduler);
+            StringAssert.Contains("EditorApplication.update -= poll", scheduler);
+            StringAssert.DoesNotContain(
+                "EditorApplication.delayCall",
+                scheduler,
+                "delayCall内で追加したdelayCallは同一Editor更新内に消化され得る。");
 
             int completionBegin = source.IndexOf(
                 "private static bool CompleteEditModeTests",
@@ -585,6 +592,22 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(release, Is.GreaterThanOrEqualTo(0));
             Assert.That(scheduledResponse, Is.GreaterThan(release),
                 "Scene復元はTest Runner解放後に予約されるため、解放後から二つ先を待つ。");
+        }
+
+        [Test]
+        public void InteractionStageAcceptance_RequiresStableExactSceneAndBoundedReanchor()
+        {
+            string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
+            string script = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniInteractionStageAcceptance.ps1"));
+
+            StringAssert.Contains("function Wait-ForStableEditorScene", script);
+            StringAssert.Contains("StableSeconds = 2.0", script);
+            StringAssert.Contains("$sceneAttempt -le 2", script);
+            StringAssert.Contains("$expectedScenePath", script);
+            StringAssert.Contains("verification-harness-scene-stability", script);
         }
 
         /// <summary>
