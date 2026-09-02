@@ -287,13 +287,21 @@ namespace Omni.Editor.Diagnostics
             bool standardFixture =
                 scene.IsValid() && scene.isLoaded &&
                 string.Equals(scene.name, "S00_StandardPrimitive", StringComparison.Ordinal);
+            bool cameraCombinationFixture =
+                scene.IsValid() && scene.isLoaded &&
+                string.Equals(
+                    scene.name,
+                    "CameraCombinationVerification",
+                    StringComparison.Ordinal);
             bool radialFixture =
                 scene.IsValid() && scene.isLoaded &&
-                InteractionStageFocusGpu.IsSupportedScene(scene);
+                (InteractionStageFocusGpu.IsSupportedScene(scene) ||
+                 cameraCombinationFixture);
             if (!standardFixture && !radialFixture)
             {
                 throw new InvalidOperationException(
-                    "Open S00, S02, S05, a Galaxy bisection Scene, or Galaxy before U-08 RMB verification.");
+                    "Open S00, S02, S05, CameraCombinationVerification, a Galaxy " +
+                    "bisection Scene, or Galaxy before U-08 RMB verification.");
             }
 
             SceneView sceneView = SceneView.lastActiveSceneView;
@@ -308,6 +316,8 @@ namespace Omni.Editor.Diagnostics
             // Moon selection/focus/outline remain covered by their dedicated invariants.
             GameObject target = string.Equals(scene.name, "Galaxy", StringComparison.Ordinal)
                 ? GameObject.Find("Universe/Lineup/Sun")
+                : cameraCombinationFixture
+                    ? ResolveCameraCombinationTarget(scene)
                 : simpleStage
                     ? GameObject.Find("Moon")
                     : InteractionStageFocusGpu.ResolveVerificationTarget(scene);
@@ -389,7 +399,8 @@ namespace Omni.Editor.Diagnostics
                 RadialBatchRendererRegistry.Mode =
                     radialFixture &&
                     !string.Equals(
-                        scene.name, "S02_LogicalFarRadial", StringComparison.Ordinal)
+                        scene.name, "S02_LogicalFarRadial", StringComparison.Ordinal) &&
+                    !cameraCombinationFixture
                         ? RadialSceneBatchBackendMode.BatchRendererGroup
                         : RadialSceneBatchBackendMode.Legacy;
                 viewState.ComparisonMode = false;
@@ -1356,6 +1367,34 @@ namespace Omni.Editor.Diagnostics
                 cameraMode,
                 preDragVirtualKey);
             return true;
+        }
+
+        /// <summary>
+        /// CameraCombinationVerificationの大量TMPとは独立した、最初の有効CubeをGPU証拠対象にします。
+        /// 検証開始時だけ走査し、製品の毎フレーム描画経路には入りません。
+        /// </summary>
+        private static GameObject ResolveCameraCombinationTarget(Scene scene)
+        {
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                MeshRenderer[] renderers = root.GetComponentsInChildren<MeshRenderer>(true);
+                for (int index = 0; index < renderers.Length; index++)
+                {
+                    MeshRenderer renderer = renderers[index];
+                    if (renderer != null &&
+                        renderer.gameObject.activeInHierarchy &&
+                        string.Equals(renderer.gameObject.name, "Cube", StringComparison.Ordinal) &&
+                        OmniApproachDriver.TryResolveApproachFocus(
+                            renderer.gameObject,
+                            out LogicalPosition3 _,
+                            out LogicalScalar _))
+                    {
+                        return renderer.gameObject;
+                    }
+                }
+            }
+
+            return null;
         }
 
         private static bool TryResolveStartRotation(

@@ -565,7 +565,7 @@ public static class OmniOpenEditorAutomation
                            "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                             "RightDragScript_PressesAndReleasesRequestedKeyBeforeMouseDrag",
                            "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
-                            "U08Acceptance_ExercisesForwardThenLookInS00AndGalaxy",
+                            "U08Acceptance_ExercisesForwardThenLookInThreeAcceptanceScenes",
                            "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                             "LeftDragScript_SettlesCursorAndSendsCompleteButtonGesture",
                           "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +

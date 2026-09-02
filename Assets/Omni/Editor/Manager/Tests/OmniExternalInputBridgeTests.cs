@@ -510,7 +510,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void U08Acceptance_ExercisesForwardThenLookInS00AndGalaxy()
+        public void U08Acceptance_ExercisesForwardThenLookInThreeAcceptanceScenes()
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             string source = File.ReadAllText(Path.Combine(
@@ -531,8 +531,10 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 scenarioCount,
-                Is.EqualTo(2),
-                "S00の全Perspective行列とGalaxy最終受入の両方に必要です。");
+                Is.EqualTo(3),
+                "S00、CameraCombinationVerification、Galaxyの3段階に必要です。");
+            StringAssert.Contains("scene = 'CameraCombinationVerification'", source);
+            StringAssert.Contains("setupCommands = @('scene-brg-legacy')", source);
         }
 
         private static void AssertOwnerPumpsBeforeDeadline(

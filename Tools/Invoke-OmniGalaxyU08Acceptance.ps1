@@ -57,6 +57,12 @@ $stageDefinitions = @(
         scenarios = @('roll-horizontal')
     },
     [ordered]@{
+        scene = 'CameraCombinationVerification'
+        openCommand = 'open-camera-combination-scene'
+        setupCommands = @('scene-brg-legacy')
+        scenarios = @('upright-horizontal-w')
+    },
+    [ordered]@{
         scene = 'Galaxy'
         openCommand = 'open-galaxy-scene'
         setupCommands = @('prepare-loaded-scene-brg-sidecars', 'scene-brg-batch')
