@@ -181,16 +181,18 @@ Logical通知missは診断カウンタを進める。登録、Patch、Unregister
 | page上限時の原子的容量拡張Rebuild | 実装済み |
 | `Omni > Debug`のキャッシュON/OFF（既定ON） | 実装済み |
 | Material / Mesh / Layer等のresident局所Rebind | 未実装。現時点では厳格な全Rebuild |
-| GalaxyのScene View／Edit／Play全Show・Shot受入 | 同一run 20/20で完了 |
-| Galaxy DX12 Playerの300/1,000性能Gate | BRG／Omni culling／Resident、GC 0、CPU p95 4.749ms、GPU p95 1.597msで完了 |
-| 実Playerへの外部OS入力と修正前同一環境baseline比較 | 未完了。性能値やEditor入力から推定しない |
+| GalaxyのScene View／Edit／Play全Show・Shot受入 | 同一run 49/49で完了 |
+| Galaxy DX12 Playerの300/1,000性能Gate | BRG／Omni culling／Resident、GC 0、CPU p95 4.946700ms、GPU p95 1.723392msで完了 |
+| 実Playerへの外部OS入力 | 実Windowへclick／wheel／Fを送信し、Player受信と異なるGPU画像Hash 4件を同一runで確認済み |
+| 修正前同一環境baseline比較 | 比較可能な受入済みbaselineが存在しないため未判定。絶対性能Gateは合格 |
 
 ### 短時間反復ゲートの実測
 
 - Stable Resident cache専用Gate: 24/24、2.471秒。
-- 直近のManager全EditMode: 913/913、174.66秒。
-- 変更ごとの反復は件数で97.37%削減、実行時間で約70.7倍高速化した。Manager全件は完成候補の最終境界だけで再実行する。
-- DX12 Development IL2CPP Playerでは、修正前に`DrainDirty -> List<int>.Sort()`が毎フレーム128Bを割り当てていた。非alloc sort後は300フレームwarm-up＋1,000フレームすべてでGC event 0になった。
+- Galaxy入力回帰Gate: 118/118、2.140秒。
+- 直近のManager全EditMode: 1036/1036、210.964秒。
+- cache専用GateはManager全件比で件数97.68%削減、実行時間約85.38倍高速。Manager全件は完成候補の最終境界だけで再実行する。
+- DX12 Development IL2CPP Playerでは、修正前に`DrainDirty -> List<int>.Sort()`が毎フレーム128Bを割り当てていた。非alloc sort後は同一runの300フレームwarm-up＋1,000フレームすべてでGC event 0になった。
 
 ## 検証ゲート
 

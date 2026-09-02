@@ -1,6 +1,6 @@
 # Omni 回帰で判明した「抜けテスト」一覧
 
-更新日: 2026-08-31
+更新日: 2026-09-02
 
 ## 目的
 
@@ -18,6 +18,9 @@
 7. 画像差分テストは、比較前の両画像に対象オブジェクトが描画されていることを先に確認する。背景だけの同一画像を機能維持の証拠にしない。
 8. 明示的なテスト名フィルターを使う回帰スイートでは、テスト追加時にフィルターも更新し、実行件数または結果XML内の完全修飾名で実行を確認する。
 9. `isCompiling == false`だけをコンパイル成功の証拠にせず、変更後に発生した最新の`Tundra build success`が、最新の`error CS`より後であることを確認する。
+10. 同じ不具合分類が2回発生したら、局所パッチを止めて正本・所有権・generation・無効化・再構築境界の設計レビューを行う。
+11. 通常反復は対象Gateを30秒以内に保ち、全回帰・Player Build・総合runnerはマイルストーンまたは最終境界だけで実行する。
+12. 進捗報告は必ず`完了タスク/全タスク`、直近の実測時間、残り予測時間、前回予測との差を含める。
 
 ## これまでに発生した抜け
 
@@ -54,6 +57,10 @@
 | G-29 | RMBで論理eyeが動いたと誤判定する | Fフォーカス直後、cameraDistance／Logical Pivotが安定する前のeyeを基準にし、実RMB開始時のeyeと比較していなかった | setup直後のeye、終了後のeye | 製品driverがMouseDownで固定した`StartEye`を診断へ保存し、終了後はその値と厳密比較する。入力前GPU capture時にもsettled eyeを再取得する |
 | G-30 | GPU captureが完了しても検証が`WaitBeforeCapture`でtimeoutし、原因が残らない | Captureの`Tick`内で利用者callbackを呼び、callback例外をCapture自身の例外として再捕捉したため、解放済みcallbackへ失敗通知できなかった | PNG生成、Capture内部state、呼出側watchdog | Capture所有権をcallback前に解放し、利用者callbackはCaptureのcatchを抜けた`finally`で一度だけ実行する。呼出側callback例外は即時の検証基盤失敗にし、timeout時はCapture stateを出力する |
 | G-31 | Galaxy静止画検証後にLogicalTransformのraw回転最下位bitが失われる | raw姿勢を復元した後で`SetActive(true)`し、`OnEnable`が有限なUnity Transformからfloat精度で再初期化する順序を検証していなかった | 見た目のQuaternion一致、float変換後の回転一致 | Active状態を先に復元して全`OnEnable`を完了させ、その後に親から順にraw姿勢を復元する。最下位bitを意図的に変えたraw配列、位置、回転、Scale、有効状態の完全一致をEditModeで確認する |
+| G-32 | 縦長Game View／PlayerでLineup Shotの対象が画面外へ切れ、横長の合格画像から回帰を見逃す | 実Cameraのpixel aspectとoff-center Lineupを使った全Show／Shot画像 | 16:9固定の距離計算、横長Scene View、対象中心だけの存在確認 | `GalaxyShot.TryFitTargetDistanceForAspect`へ実Camera aspectと各対象の画面内余白を渡し、縦長・横長双方で全対象Boundsが収まることを実GPU画像で確認する |
+| G-33 | Development IL2CPP PlayerでBRG Resident更新が毎フレーム1回、128BのManaged GCを発生させる | Playerのallocation callstackと300 warm-up後1,000フレーム | Editor/Monoの単体テスト、総割当byteだけ、平均フレーム時間だけ | `DrainDirty -> List<int>.Sort -> ArraySortHelper -> GC.Alloc`をcallstackで固定し、比較delegateを使わないin-place sortへ置換する。EditModeで1,000回の割当0B、DX12 Playerで1,000/1,000フレームGC event 0を確認する |
+| G-34 | Player性能計測がFrameTiming欠落で失敗し、製品性能回帰と誤診する | 非表示PlayerではUnityのFrameTimingが取得不能になる環境差を分離していなかった | Process生存、ログ出力、Editor側の性能値 | 性能Playerを可視Windowで実行し、Direct3D12／PC High／BRG／Omni culling／Residentと有効な1,000 sampleを確認する。FrameTiming欠落は検証基盤失敗として停止する |
+| G-35 | Domain Reload／F／複数Scene View後に、正当なカメラ移動を`Stable without input`または`Move within bound`違反と誤警告する | 前フレーム、入力、F免除を全Scene Viewで共有し、Unityの遅延`cameraDistance`反映と明示的fixture再基準化を同じLifecycle待機へ混在させた | 実操作自体のGPU合格、固定2 Repaint免除、Event.currentだけの入力推測 | View Entity ID＋Scene世代ごとに比較状態を所有し、入力revisionを正本にする。Scene生成/Fは連続2安定・最大10 Repaintの有限収束、明示的カメラ置換は比較基準だけを破棄する。上限超過はSkipせず失敗させる |
 
 ## 現在の自動検証への対応
 
@@ -80,6 +87,10 @@
 | G-28/G-29 | `InteractionStageSpaceLookGpu`がfocus後cursor安定化、driver累積delta、MouseDown時`StartEye`、settled eye、終了eyeを同一結果へ記録する |
 | G-30 | `OmniSceneViewCaptureTests`のcallback所有権、delayCall非使用、同期URP request完了契約と、各GPU検証のCapture state付きwatchdog |
 | G-31 | `GalaxyMathTests.GalaxyStillCapture_RestoresRawRotationAfterCaptureEvaluation`。修正前20/21の赤、修正後21/21の緑を同じUnity Editorで確認 |
+| G-32 | `GalaxyShot.TryFitTargetDistanceForAspect`とGalaxy 40件回帰。実Cameraのportrait aspectを使ったStandard／Long LineupのPlay captureで全対象を確認 |
+| G-33 | `RadialSceneResidentStateIndexTests.DirtyFlags_RepeatedDrainIsSortedAndAllocatesNoManagedMemory`と、`PlayerGcDiagnostic`のallocation callstack。修正後`PlayerBenchmarkAfterGcFix`は300 warm-up＋1,000 frame、GC event 0、CPU p95 4.749ms、GPU p95 1.597ms |
+| G-34 | `Invoke-OmniGalaxyPerformance.ps1`の可視Player契約。同一run性能はCPU p95 4.946700ms、GPU p95 1.723392ms、GC 0、1,000/1,000 sample |
+| G-35 | `OmniInvariantMonitorTests`のView分離、入力revision、有限収束、所有権、明示再基準化テスト。`20260902-monitor-lifecycle-05`は25/25かつ新規不変条件警告0件 |
 
 ## 変更完了時の記録テンプレート
 

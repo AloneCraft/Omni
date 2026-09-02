@@ -1,8 +1,8 @@
 # Galaxy総合検証チェックポイント
 
-更新日: 2026-08-31
+更新日: 2026-09-02
 
-判定: **進行中。Galaxy修正完了ではない。**
+判定: **Galaxy修正完了。同一runの49/49と、監視修正後の限定25/25が合格。**
 
 ## Goal
 
@@ -29,47 +29,39 @@ DX12 Player、性能まで同一runの証拠ですべて合格させる。途中
 | U-08 Radial／BRG／Galaxy代表経路 | S02 Legacy、S05 BRG、実Galaxyの90度roll＋水平RMBが再合格。証拠は`20260831T115435523Z-U08-S02_LogicalFarRadial-roll-horizontal`、`20260831T115439576Z-U08-S05_GalaxyRepresentativeBrg-roll-horizontal`、`20260831T115517316Z-U08-Galaxy-roll-horizontal` |
 | U-08 Orthographic／2D／Rotation Lock | S00へ実Windows `SendInput`を送り、Orthographic rollの横／縦／斜め3/3、2D native pan 3/3、Rotation Lock native pan 3/3が合格。証拠は`20260831T131917304Z-U08-S00_StandardPrimitive-orthographic-roll-horizontal`から`20260831T132157721Z-U08-S00_StandardPrimitive-locked-diagonal`まで。Orthographicは期待Quaternion誤差0度、2D／Lockは回転変化0度で、全件GPU提示・hotControl解放・10 Repaint安定を確認 |
 | Galaxy StillCapture raw姿勢復元 | 修正前の`run-galaxy-tests`で`GalaxyStillCapture_RestoresRawRotationAfterCaptureEvaluation`がraw limb `1→0`で失敗することを再現。Active状態を先に、raw姿勢を最後に復元する`5396cac`後、同じsuiteが21/21合格 |
-| 最新Editor回帰 | `run-galaxy-interaction-regression-tests`が52/52、`run-galaxy-tests`が21/21、`run-editmode-tests`が853/853、failed／skip 0。`Logs/Editor.log`の最新`Tundra build success`はline 275438で、最新`error CS`のline 255186より後 |
+| 最新Editor回帰 | 同一run内で`run-galaxy-interaction-regression-tests` 113/113、`run-galaxy-tests` 42/42、Manager EditMode 1036/1036（210.964秒）、failed／skip 0。監視修正後の短時間回帰は118/118（2.140秒）、Unityコンパイルも`scriptCompilationFailed=False` |
+| Stable Resident cache | 世代付きHandle、free-list、固定page、局所Patch、容量超過時の原子的Rebuild、動的Register／Unregister／destroy、inactive、`Renderer.enabled`変更、Debug A/B（既定ON）を実装。専用Gateは24/24、2.471秒 |
+| 同一runのGalaxy総合入力・GPU受入 | `TestResults/GalaxyFull/20260902-galaxy-full-integrated-01/galaxy-full.json`が49/49。S00〜S05、U-08、実Galaxyのclick／miss／輪郭／F、wheel往復、全Gizmo、安全域面線、Lifecycle、全Show、Player Build／入力／性能を18分56.872秒で合格 |
+| Galaxy全Show／Shot | Standard／Short／LongのEdit 189画像＋Play 189画像を取得。実Camera aspectへ合わせたLineup framing修正後、縦長Game ViewのStandard／Longも対象欠落なし |
+| DX12 Development IL2CPP Player | Galaxyだけを含むDX12 Playerを60.640秒でBuild。実Windowへ外部OS入力を送り、click／wheel／Fの3イベント受信と異なるGPU画像Hash 4件を確認。Direct3D12、BRG／Omni culling／Resident、PC High、1920x1080 |
+| Player定常性能／GC | 同一runで300フレームwarm-up＋1,000フレームを計測し、CPU p95 4.946700ms、GPU p95 1.723392ms、CPU最大10.923300ms、GPU最大2.061312ms、GC event 0、Gate合格 |
+| 短時間反復 | cache専用24/24が2.471秒、Galaxy入力回帰118/118が2.140秒。Manager全1036/1036・210.964秒は完成候補の最終境界でだけ実行し、通常修正は短時間Gateで反復する |
+| Lifecycle監視 | `TestResults/GalaxyFull/20260902-monitor-lifecycle-05/galaxy-full.json`が25/25。Legacy／BRG、カリングON/OFF、Scene Reload、Domain Reload、実入力GPUを合格し、実行前ログ境界以降の不変条件警告0件 |
 
-## 部分完了
+## Galaxy外の残件・比較制約
 
-| 範囲 | 完了している部分 | 残っている部分 |
-| --- | --- | --- |
-| 選択・輪郭・F | 実Galaxyのclick、修飾なしmiss、F遠／近、対象画素を確認 | 輪郭GPU画素、Overlay非表示、3回目Fの遠復帰、各状態10 Repaintを同一run-idで未確認 |
-| ホイール接近 | 外部入力とGPU IDマスクを使う検証入口を実装 | 最新実GalaxyはIDマスクと可視色の相関不足で失敗。見かけ変化・逆入力復元は未合格 |
-| 安全域面・線 | 共通8隅／Blend／Shader契約を含む`OmniEditorSpatialBoundaryTests` 54件が合格 | 内外・手前奥・Legacy／BRGの実GPU合成と面線1px一致を同一runで未確認 |
-| BRG Galaxy表示 | 実GalaxyでBRG Active、resident 24、Moon対象画素を確認 | Unity／Legacy／BRG、カリングON/OFF、主要天体、全Show／Shotの画像同等性は未確認 |
-| Garden DX12 Build | variant爆発を早期診断できる | 失敗までにD3D11 shader compileが発生。DX12限定かつ30分以内の成功Buildは未達 |
-| 性能計測 | Profiler captureとbenchmark出力基盤を追加 | 現行Unity・PC High・DX12・BRG・カリングONの300 warm-up＋1,000 frame合格値は未取得 |
-| VFX／ShaderGraph変換 | patcher、manifest、外部化shader、Build検証の契約テストを確認 | Oasis実SceneおよびPlayerの表示・性能受入はGalaxy総合検証とは別で未確認 |
-| U-08全姿勢・全入力行列 | S00でPerspective 4姿勢×3入力、Orthographic roll×3入力、2D×3入力、Rotation Lock×3入力を確認し、S02／S05／Galaxyの代表roll水平も再確認 | 全証拠を束ねる単一親run-id、S02／S05／Galaxyでの非代表セルは未確認 |
+| 範囲 | 状態 |
+| --- | --- |
+| 修正前性能比較 | 同一環境の受入済み修正前baselineが存在しないため「5%以上悪化なし」の相対比較だけは未判定。絶対Gateのp95 16.7ms以下とGC 0は合格 |
+| Garden DX12 Build | variant爆発の早期診断は実装済み。DX12限定かつ30分以内のGarden成功BuildはGalaxy受入範囲外で未達 |
+| Oasis／VFX | patcher／manifestのコード契約は確認済み。Oasis実SceneとPlayerの表示・性能受入は別タスク |
+| Resident局所Rebind | Transform／Logical／Visibility／動的追加削除は増分化済み。Material／Mesh／Layer変更は厳格な全Rebuildを維持し、局所Rebindは別タスク |
 
-## 未完了・未着手
+## Galaxy範囲で未完了のもの
 
-- `verify-galaxy-full`統合入口と、同一run-idによるU-01〜U-08／G-01〜G-31証拠集約。
-- 移動・回転・拡縮ギズモの実drag、軸端点、縦横比のGPU検証。
-- 安全域の内外・手前奥、Legacy／BRGを含む実GPU合成マトリクス。
-- Standard／Short／Longの全Show・全Shot境界をScene View／Game View／Play Modeで検証。
-- Scene再読込、Play開始終了、Domain Reload、Legacy／BRG切替、カリング切替のlifecycle検証。
-- GalaxyのみのWindows x64 Development IL2CPP DX12 Player Buildと実Player入力検証。
-- p95 16.7ms以下、Managed GC 0 B/frame、修正前比5%以上悪化なしの性能受入。
+- なし。修正前同一環境baselineがない相対性能比較は制約として残すが、Galaxyの絶対性能Gateと機能受入は完了した。
 
 ## 現在の既知失敗
 
-1. 最新の`verify-sceneview:GalaxyWheelGpu`は、`galaxy_wheel_preclick.png`でMoon IDマスクと
-   可視色画素の相関が`0.002165788`、必要値`0.0470588`のため失敗した。内部座標だけを理由に
-   合格へ変更しない。
-2. Garden Development Buildはvariant上限で意図どおり停止したが、それ以前にD3D11 shaderを
-   コンパイルしている。DX12限定の受入条件を満たさない。
+1. 同一runと監視修正後runに既知のGalaxy製品失敗はない。実Player外部入力も実WindowへのOS入力とGPU画像で確認済み。
+2. DX12 Player起動時にUnity内部の16MB upload bufferへ約24.1MBを要求する警告が1回出る。`QualitySettings.asyncUploadBufferSize`を32MBへ上げても変化せず、設定を復元した。定常1,000フレーム、GC、実画像には異常がないためUnity/DX12環境警告として分離する。
 3. ルート直下の古いGalaxy／Manager XMLには失敗結果があり、今回の最新合格証拠へ再利用しない。
-4. 既存Player性能結果はUnity 6000.5.9f1、warm-up 120、sample 600で、現行受入条件の証拠にしない。
 
-## 次の実行順
+## 今後の実行順
 
-1. U-08のPerspective／Orthographic／2D／Rotation Lockと段階代表結果を単一親run-idへ集約し、非代表段階セルの必要範囲を実行する。
-2. GalaxyホイールのIDマスク／カラー相関失敗を同じ段階順で局所化し、共通層で修正する。
-3. 輪郭、F 3状態、Overlay非表示、ギズモ、安全域GPUマトリクスを同一runへ統合する。
-4. 全Show／Shot、Play/lifecycle、DX12 Player Build、300/1,000 frame性能の順に受入を完了する。
+1. 通常修正は2〜3秒の対象Gateだけを実行し、同種不具合が2回出た時点でキャッシュ／所有権／世代設計を見直す。
+2. Manager全回帰とGalaxy総合runnerはマイルストーンまたは最終受入だけで再実行する。
+3. Garden／Oasis／Material局所RebindはGalaxy完了コミットへ混在させず、別Goal・別証拠で扱う。
 
 ## このコミットの境界
 
