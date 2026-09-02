@@ -7,6 +7,7 @@
         "Omni.Galaxy.Editor",
         "Radial.Runtime",
         "Unity.Mathematics",
+        "Unity.TextMeshPro",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

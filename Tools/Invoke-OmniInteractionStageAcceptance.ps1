@@ -219,7 +219,7 @@ function Copy-FocusArtifacts {
 
     $captureMatch = [regex]::Match(
         $Evidence,
-        'capture=(?<path>[^,\r\n]+_focus\.png)')
+        '(?:^|, )capture=(?<path>[^,\r\n]+\.png)(?=,|\r?$)')
     $maskMatch = [regex]::Match(
         $Evidence,
         'targetMask=(?<path>[^\r\n]+_target-id-mask\.png)')

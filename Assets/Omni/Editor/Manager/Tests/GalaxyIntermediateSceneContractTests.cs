@@ -150,6 +150,20 @@ namespace Omni.Editor.Manager.Tests
                 captionActive: true,
                 audioActive: true,
                 directorRootActive: true),
+            new(
+                "S10A_GalaxyDirectorCaptionNeverActivated.unity",
+                "Stage_10A_GalaxyDirectorCaptionNeverActivated",
+                requireDuplicateMoon: true,
+                requireRing: true,
+                requireGalaxySkybox: true,
+                requireDirector: true,
+                requireDirectorEnabled: true,
+                requireGalaxyRoots: true,
+                allIslandsActive: true,
+                cameraAndVolumeActive: true,
+                captionActive: false,
+                audioActive: true,
+                directorRootActive: true),
         };
 
         [Test]

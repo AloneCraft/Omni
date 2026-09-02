@@ -61,7 +61,8 @@ namespace Omni.Editor.SceneViewLogical
         /// </summary>
         private const float IdentityWarpMode = -1.0f;
 
-        private static readonly List<Renderer> HiddenRenderers = new();
+        private static readonly List<RadialRendererTransientSuppressionLease> HiddenRenderers =
+            new();
         /// <summary>
         /// 境界キューブの6面を、8隅（bit0=X, bit1=Y, bit2=Zで正側=1）の頂点indexで表します。
         /// 5列目は面の法線軸（0=X, 1=Y, 2=Z）で、<see cref="GetGridPlaneColor"/>の色選びに使います。
@@ -160,6 +161,9 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly List<EntityId> DeadFixedGridCacheIds = new();
         private static readonly List<OmniGridDepthQuad> GpuGridQuads = new();
         private static bool s_UseGpuGrid;
+        private static int s_LastFrameGpuGridLineCount;
+        private static int s_LastFrameGpuGridQuadCount;
+        private static bool s_LastFrameFixedGridCacheHit;
         private static Camera s_GpuGridCamera;
         private static Rect s_GpuGridRect;
         private static Matrix4x4 s_GpuGridProjection;
@@ -353,6 +357,7 @@ namespace Omni.Editor.SceneViewLogical
         {
             using var cameraBoundaryScope = OmniPerformanceMarkers.SceneViewCameraBoundary.Auto();
             RestoreHiddenRenderers();
+            RadialRendererSuppressionRegistry.AdvanceTransientFrameScope();
 
             // 復元を先に済ませてから抜けます。全表示モードをONにした瞬間から、
             // この層が隠していたRendererが戻ります。
@@ -420,9 +425,12 @@ namespace Omni.Editor.SceneViewLogical
                     continue;
                 }
 
-                renderer.forceRenderingOff = true;
+                RadialRendererTransientSuppressionLease lease =
+                    RadialRendererSuppressionRegistry.AcquireTransient(
+                        renderer,
+                        RadialTransientSuppressionOwner.EditorBoundary);
                 OmniCullingDebug.NoteHidden(renderer, OmniHideLayer.EditorBoundary);
-                HiddenRenderers.Add(renderer);
+                HiddenRenderers.Add(lease);
             }
         }
 
@@ -518,21 +526,32 @@ namespace Omni.Editor.SceneViewLogical
         /// </remarks>
         private static void RestoreHiddenRenderers()
         {
+            bool hadOwnership = HiddenRenderers.Count > 0;
             for (int i = 0; i < HiddenRenderers.Count; i++)
             {
-                Renderer renderer = HiddenRenderers[i];
-                if (renderer != null)
-                {
-                    RadialRendererSuppressionRegistry.RestoreTransient(renderer, false);
-                }
+                RadialRendererSuppressionRegistry.ReleaseTransient(HiddenRenderers[i]);
             }
 
             HiddenRenderers.Clear();
+            if (hadOwnership)
+            {
+                RadialRendererSuppressionRegistry.AdvanceTransientFrameScope();
+            }
         }
 
         internal static void TrackHiddenRendererForTests(Renderer renderer)
         {
-            if (renderer != null) HiddenRenderers.Add(renderer);
+            if (renderer == null)
+            {
+                return;
+            }
+
+            // ApplyCameraBoundary が行う一時所有権取得をそのまま再現します。
+            RadialRendererTransientSuppressionLease lease =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    renderer,
+                    RadialTransientSuppressionOwner.EditorBoundary);
+            HiddenRenderers.Add(lease);
         }
 
         internal static void RestoreHiddenRenderersForTests() => RestoreHiddenRenderers();
@@ -567,8 +586,14 @@ namespace Omni.Editor.SceneViewLogical
             // ハンドルを先に登録しておくことで、HandleUtilityの最近傍コントロール調停でハンドル上の
             // クリックが優先されます。
             int nearestBeforeLogicalGizmos = HandleUtility.nearestControl;
+            LogicalLinearReferenceMeshRenderer.BeginSelfCenteredRadialGizmoLayoutCapture(
+                sceneView);
             LogicalLinearReferenceMeshRenderer.DrawSelfCenteredRadialGizmos(sceneView, state);
             int nearestAfterLogicalGizmos = HandleUtility.nearestControl;
+            LogicalLinearReferenceMeshRenderer.RecordSelfCenteredRadialGizmoLayout(
+                sceneView,
+                nearestBeforeLogicalGizmos,
+                nearestAfterLogicalGizmos);
             LogicalLinearReferenceMeshRenderer.PromoteSelfCenteredPickingControlAfterGizmos(
                 sceneView,
                 nearestBeforeLogicalGizmos,
@@ -763,6 +788,9 @@ namespace Omni.Editor.SceneViewLogical
 
                 if (s_UseGpuGrid)
                 {
+                    s_LastFrameGpuGridLineCount = GpuGridLines.Count;
+                    s_LastFrameGpuGridQuadCount = GpuGridQuads.Count;
+                    s_LastFrameFixedGridCacheHit = completeGridCached;
                     using var gridGpuScope = OmniPerformanceMarkers.SceneViewGridGpu.Auto();
                     if (completeGridCached)
                     {
@@ -1988,6 +2016,45 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
+        /// Renderer集合に属さない安全域面・線が必要とするScene Viewの実farを返します。
+        /// 面と線が共有する8隅・論理中心・Radial曲線だけから固定回数で計算し、Scene走査や
+        /// 前フレームの描画キャッシュには依存しません。
+        /// </summary>
+        internal static float ResolveProjectionFarRequirement(Camera camera)
+        {
+            if(camera==null||camera.cameraType!=CameraType.SceneView||
+               !RadialGlobalEditorDriver.TryResolveSceneView(camera,out SceneView sceneView))
+            {
+                return 0.0f;
+            }
+
+            OmniViewState state=OmniViewStateRegistry.GetOrCreate(sceneView);
+            SceneViewWarpMode mode=state!=null
+                ? state.SceneViewMode
+                : SceneViewWarpMode.Unity;
+            bool radial=mode==SceneViewWarpMode.Radial&&state!=null;
+            RadialSettings curve=radial
+                ? LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state)
+                : RadialSettings.Default;
+            LogicalPosition3 radialCameraPosition=LogicalPosition3.Zero;
+            if(radial)
+            {
+                SceneViewLogicalRenderContext context=
+                    SceneViewLogicalViewportController.ResolveRenderContext(camera);
+                if(!TryResolveRadialCameraPosition(
+                       sceneView,state,in context,out radialCameraPosition))
+                {
+                    return 0.0f;
+                }
+            }
+
+            Vector3 truePosition=ResolveTrueBoundaryCameraPosition(
+                camera,radial,in radialCameraPosition);
+            return GetRequiredBoundaryFarClip(
+                camera,truePosition,radial,in curve);
+        }
+
+        /// <summary>
         /// 境界キューブ描画で使う「真の」カメラ位置を求めます。
         /// </summary>
         /// <remarks>
@@ -2265,6 +2332,16 @@ namespace Omni.Editor.SceneViewLogical
         internal static void InvalidateBoundaryGpuVerificationCacheForTesting()
         {
             ClearFixedGridCaches();
+        }
+
+        internal static void GetLastGridSubmissionDiagnosticsForTesting(
+            out int lineCount,
+            out int quadCount,
+            out bool fixedGridCacheHit)
+        {
+            lineCount = s_LastFrameGpuGridLineCount;
+            quadCount = s_LastFrameGpuGridQuadCount;
+            fixedGridCacheHit = s_LastFrameFixedGridCacheHit;
         }
 
         private static Material GetBoundaryFaceMaterial()
@@ -3505,7 +3582,10 @@ namespace Omni.Editor.SceneViewLogical
                 return false;
             }
 
-            viewDepth = Mathf.Clamp(viewDepth, camera.nearClipPlane, camera.farClipPlane);
+            viewDepth = Mathf.Clamp(
+                viewDepth,
+                camera.nearClipPlane,
+                camera.farClipPlane);
             Matrix4x4 gpuProjection = s_GpuGridProjection;
             Vector4 projectedDepth = gpuProjection * new Vector4(0.0f, 0.0f, -viewDepth, 1.0f);
             if (!float.IsFinite(projectedDepth.w) || Mathf.Abs(projectedDepth.w) <= Mathf.Epsilon ||
@@ -3523,6 +3603,7 @@ namespace Omni.Editor.SceneViewLogical
             vertex = new OmniGridClipVertex(new Vector3(x, y, z), color);
             return true;
         }
+
         private static void DrawGuiSegment(
             Rect guiRect,
             Vector2 guiA,

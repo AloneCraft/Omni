@@ -68,6 +68,57 @@ namespace Omni.Editor.Manager.Tests
             m_CreatedRenderTextures.Clear();
         }
 
+        /// <summary>
+        /// 対数域の軸ドラッグは、同じ描画距離を逆向きにドラッグすると元の論理位置へ戻る
+        /// 必要があります。開始点の局所微分だけで逆変換すると、移動後に倍率が変わるため
+        /// 逆操作が非対称になる回帰を固定します。
+        /// </summary>
+        [Test]
+        public void TryResolveLogicalDelta_NonlinearForwardReverse_RestoresLogicalPosition()
+        {
+            var curve = new RadialSettings(RadialMode.SmoothLinearLog, 1.0f, 10.0f);
+            var start = new LogicalVector3(
+                Parse("1e12"),
+                Parse("2e11"),
+                Parse("-3e11"));
+
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.TryResolveLogicalDelta(
+                    in curve, in start, new Vector3(16.0f, 0.0f, 0.0f),
+                    out LogicalVector3 forwardDelta),
+                Is.True);
+            Assert.That(
+                LogicalVector3.TryAdd(start, forwardDelta, out LogicalVector3 moved),
+                Is.True);
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.TryResolveLogicalDelta(
+                    in curve, in moved, new Vector3(-16.0f, 0.0f, 0.0f),
+                    out LogicalVector3 reverseDelta),
+                Is.True);
+            Assert.That(
+                LogicalVector3.TryAdd(moved, reverseDelta, out LogicalVector3 restored),
+                Is.True);
+            Assert.That(
+                LogicalVector3.TrySubtract(restored, start, out LogicalVector3 residual),
+                Is.True);
+            Assert.That(
+                LogicalVector3.TryLength(residual, out LogicalScalar residualLength),
+                Is.True);
+            Assert.That(
+                LogicalVector3.TryLength(forwardDelta, out LogicalScalar forwardLength),
+                Is.True);
+            Assert.That(
+                LogicalScalar.TryDivide(
+                    residualLength, forwardLength, out LogicalScalar restorationRatio),
+                Is.True);
+            Assert.That(restorationRatio.TryToFloat(out float ratio), Is.True);
+            Assert.That(ratio, Is.LessThanOrEqualTo(1.0e-4f));
+            Assert.That(forwardDelta.Y, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(forwardDelta.Z, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(reverseDelta.Y, Is.EqualTo(LogicalScalar.Zero));
+            Assert.That(reverseDelta.Z, Is.EqualTo(LogicalScalar.Zero));
+        }
+
         [Test]
         public void ResolveSelfCenteredRadialClickHit_ReferenceCameraCompression_PrefersGpuHit()
         {

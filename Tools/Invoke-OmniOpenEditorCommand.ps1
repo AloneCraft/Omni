@@ -13,6 +13,7 @@ param(
             'run-galaxy-intermediate-scene-tests',
             'run-logical-projection-regression-test',
             'run-brg-material-resolver-test',
+            'run-brg-resident-regression-tests',
             'run-galaxy-interaction-regression-tests',
             'run-scene-brg-editmode-tests',
             'run-galaxy-tests',
@@ -31,6 +32,11 @@ param(
             'diagnostic-use-builtin-sphere-mercury-mesh',
             'diagnostic-disable-mercury-colliders',
             'diagnostic-reload-active-scene',
+            'diagnostic-domain-reload',
+            'diagnostic-domain-reload-state',
+            'scene-culling-state',
+            'scene-culling-on',
+            'scene-culling-off',
             'scene-brg-state',
             'scene-brg-legacy',
             'scene-brg-batch',
@@ -90,6 +96,7 @@ param(
             'open-galaxy-stage-s09d',
             'open-galaxy-stage-s09',
             'open-galaxy-stage-s10',
+            'open-galaxy-stage-s10a',
             'enter-playmode',
             'exit-playmode',
             'editor-state',
@@ -380,30 +387,21 @@ param(
         }
         $performancePrefix = 'build-performance:'
         if ($_.StartsWith($performancePrefix, [System.StringComparison]::Ordinal)) {
-            $isGalaxy = [string]::Equals(
-                $_,
-                'build-performance:Galaxy',
-                [System.StringComparison]::Ordinal)
-            $isScale = [string]::Equals(
-                $_,
-                'build-performance:Scale',
-                [System.StringComparison]::Ordinal)
-            $isSaturn = [string]::Equals(
-                $_,
-                'build-performance:Saturn',
-                [System.StringComparison]::Ordinal)
-            $isGarden = [string]::Equals(
-                $_,
-                'build-performance:Garden',
-                [System.StringComparison]::Ordinal)
-            if ($isGalaxy -or $isScale -or $isSaturn -or $isGarden) {
+            $requestedPerformanceScene =
+                $_.Substring($performancePrefix.Length)
+            $allowedPerformanceScenes = @(
+                'S00', 'S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07',
+                'S08A', 'S08B', 'S08Y', 'S08Z', 'S08',
+                'S09A', 'S09B', 'S09C', 'S09D', 'S09', 'S10', 'S10A',
+                'Galaxy', 'Scale', 'Saturn', 'Garden')
+            if ($allowedPerformanceScenes -ccontains $requestedPerformanceScene) {
                 return $true
             }
 
-            throw "build-performance requires Galaxy, Scale, Saturn, or Garden."
+            throw "build-performance requires an allowed interaction stage, Galaxy, Scale, Saturn, or Garden."
         }
         if ($_ -eq 'build-performance') {
-            throw "build-performance requires Galaxy, Scale, or Saturn."
+            throw "build-performance requires an allowed interaction stage, Galaxy, Scale, Saturn, or Garden."
         }
         $benchmarkValidationPrefix = 'validate-saturn-benchmark:'
         if ($commandText.StartsWith(

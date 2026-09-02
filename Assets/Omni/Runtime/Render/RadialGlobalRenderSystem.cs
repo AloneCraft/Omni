@@ -124,6 +124,7 @@ namespace Omni
             internal readonly float FarClipPlane;
             internal readonly Matrix4x4 ProjectionMatrix;
             internal readonly bool RestoreAutomaticProjection;
+            internal readonly bool UseAutomaticProjectionDuringOverride;
 
             internal CameraProjectionState(Camera camera)
             {
@@ -133,8 +134,55 @@ namespace Omni
                 // Scene Viewはdockやoverlayの変更でaspectが変わります。保存行列を代入して
                 // 戻すとcustom projectionとして固定され、軸ギズモを含む画面が伸びるため、
                 // 描画後はUnityの自動投影へ所有権を戻します。
-                this.RestoreAutomaticProjection=camera.cameraType==CameraType.SceneView;
+                bool hadAutomaticProjection=
+                    camera.cameraType==CameraType.SceneView||
+                    IsAutomaticProjection(camera,in this.ProjectionMatrix);
+                this.RestoreAutomaticProjection=hadAutomaticProjection;
+                // Scene ViewはEditorのcameraSettingsがReset直後にnear/farを再適用し得るため、
+                // 描画中だけは明示行列を使う。Game Cameraは同期済みnear/farからUnity自身に
+                // 投影を生成させ、TryGetCullingParametersをcustom projection経路へ入れない。
+                this.UseAutomaticProjectionDuringOverride=
+                    hadAutomaticProjection&&camera.cameraType!=CameraType.SceneView;
             }
+        }
+
+        /// <summary>
+        /// 現在行列がCameraの自動生成値かを、所有権を元へ戻した上で判定します。
+        /// custom行列だった場合は同じビット列を直ちに再適用します。
+        /// </summary>
+        private static bool IsAutomaticProjection(
+            Camera camera,in Matrix4x4 currentProjection)
+        {
+            if(camera==null)
+            {
+                return false;
+            }
+
+            camera.ResetProjectionMatrix();
+            Matrix4x4 automaticProjection=camera.projectionMatrix;
+            bool isAutomatic=MatricesAreBitwiseEqual(
+                in currentProjection,in automaticProjection);
+            if(!isAutomatic)
+            {
+                camera.projectionMatrix=currentProjection;
+            }
+
+            return isAutomatic;
+        }
+
+        private static bool MatricesAreBitwiseEqual(
+            in Matrix4x4 left,in Matrix4x4 right)
+        {
+            for(int index=0;index<16;index++)
+            {
+                if(BitConverter.SingleToInt32Bits(left[index])!=
+                    BitConverter.SingleToInt32Bits(right[index]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         internal readonly struct SharedCameraPacket : IEquatable<SharedCameraPacket>
@@ -282,6 +330,13 @@ namespace Omni
         private static int s_LastCameraPreciseFallbackCount;
         private static bool s_Subscribed;
         private static bool s_Dirty = true;
+        private static OmniRenderCacheStamp s_TargetCacheStamp;
+        private static bool s_HasTargetCacheStamp;
+        private const OmniRenderCacheDomain TargetCacheDependencies =
+            OmniRenderCacheDomain.SceneTopology |
+            OmniRenderCacheDomain.RendererCompatibility |
+            OmniRenderCacheDomain.PersistentOwnership |
+            OmniRenderCacheDomain.BackendOwnership;
 
         private const float FastMinimumUniformScale = 1.0e-4f;
         private const float FastMaximumUniformScale = 1.0e4f;
@@ -319,6 +374,13 @@ namespace Omni
         /// 読み取るだけで、Scene Viewの選択状態を変更しません。
         /// </summary>
         public static Func<Camera, SceneViewLogicalRenderContext> SceneViewLogicalContextProvider;
+
+        /// <summary>
+        /// Editor補助描画など、Renderer集合には属さないCamera別のfar要求です。
+        /// Runtimeは数値を共通投影へ統合するだけで、Editor型や補助描画の存在を知りません。
+        /// nullまたは非有限/0以下は要求なしとして扱います。
+        /// </summary>
+        internal static Func<Camera, float> AdditionalProjectionFarRequirementProvider;
 
         /// <summary>
         /// 別asmdefの描画backendが、共有camera packetを必要とする常駐対象の有無を通知します。
@@ -427,7 +489,7 @@ namespace Omni
         /// </summary>
         public static void EnsureTargetsCollected()
         {
-            if (s_Dirty)
+            if (IsTargetCacheStale())
             {
                 RefreshTargets();
             }
@@ -583,14 +645,20 @@ namespace Omni
                 s_Targets.Remove(renderer);
                 s_PreciseTargets.Remove(renderer);
                 // hierarchyChangedに依存せず、直接のtarget遷移でも次の問い合わせ前に再収集します。
-                s_Dirty = true;
-                InvalidateLogicalViewportVetoCache();
+                InvalidateTargetCache(
+                    OmniRenderCacheDomain.RendererCompatibility |
+                    OmniRenderCacheDomain.PersistentOwnership,
+                    OmniRenderCacheChangeReason.RendererStateChanged,
+                    requestRepaint: false);
                 return;
             }
 
             // 解除側は「次の収集で対象へ戻す」しかないので、ここでは再収集を予約します。
-            s_Dirty = true;
-            InvalidateLogicalViewportVetoCache();
+            InvalidateTargetCache(
+                OmniRenderCacheDomain.RendererCompatibility |
+                OmniRenderCacheDomain.PersistentOwnership,
+                OmniRenderCacheChangeReason.RendererStateChanged,
+                requestRepaint: false);
         }
 
         /// <summary>
@@ -694,7 +762,11 @@ namespace Omni
                 s_SharedUnityTransformMpbRevalidationTargets.Add(renderer);
                 s_NativeFallbackMpbRevalidationTargets.Add(renderer);
                 s_PreciseIdentityMpbRevalidationTargets.Add(renderer);
-                MarkDirty();
+                EnsureSubscribed();
+                InvalidateTargetCache(
+                    OmniRenderCacheDomain.RendererCompatibility,
+                    OmniRenderCacheChangeReason.MaterialReferenceChanged,
+                    requestRepaint: true);
             }
         }
 
@@ -702,9 +774,34 @@ namespace Omni
         public static void MarkDirty()
         {
             EnsureSubscribed();
+            InvalidateTargetCache(
+                OmniRenderCacheDomain.RendererCompatibility |
+                OmniRenderCacheDomain.RendererState,
+                OmniRenderCacheChangeReason.ManualRefresh,
+                requestRepaint: true);
+        }
+
+        /// <summary>指定正本の世代だけを進め、target派生値を次のcold refreshへ送ります。</summary>
+        private static void InvalidateTargetCache(
+            OmniRenderCacheDomain domains,
+            OmniRenderCacheChangeReason reason,
+            bool requestRepaint)
+        {
+            OmniRenderCacheCoherency.Invalidate(domains, reason);
             s_Dirty = true;
             InvalidateLogicalViewportVetoCache();
-            RepaintSceneViewsInEditMode();
+            if (requestRepaint)
+            {
+                RepaintSceneViewsInEditMode();
+            }
+        }
+
+        private static bool IsTargetCacheStale()
+        {
+            return s_Dirty || !s_HasTargetCacheStamp ||
+                   !OmniRenderCacheCoherency.IsCurrent(
+                       s_TargetCacheStamp,
+                       TargetCacheDependencies);
         }
 
         /// <summary>次のtarget refreshが完了するまで、古いveto結果を利用不能にします。</summary>
@@ -762,7 +859,11 @@ namespace Omni
             s_LogicalViewportVetoRefreshCount = 0;
             s_LogicalViewportVetoRendererScanCount = 0;
             s_LogicalViewportVetoMaterialReadCount = 0;
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.AllPersistent,
+                OmniRenderCacheChangeReason.CacheReset);
             s_Dirty = true;
+            s_HasTargetCacheStamp = false;
             InvalidateLogicalViewportVetoCache();
         }
 
@@ -780,8 +881,11 @@ namespace Omni
             // Scene切替・検証中断ではendCameraRenderingが来ないことがあります。追跡Listが
             // static消失する前に必ず戻さないと、所有者の無いforceRenderingOff=trueが残ります。
             RestoreCameraScopedVisibility();
-            s_Dirty = true;
-            InvalidateLogicalViewportVetoCache();
+            InvalidateTargetCache(
+                OmniRenderCacheDomain.RendererState |
+                OmniRenderCacheDomain.View,
+                OmniRenderCacheChangeReason.CacheReset,
+                requestRepaint: false);
             RadialCullingSystem.ClearAll();
             if (s_CullingOverridden.Count > 0)
             {
@@ -833,7 +937,7 @@ namespace Omni
             // veto理由もキャッシュされるため、locale revisionをtarget revisionと同様に再評価します。
             OmniL10n.Changed += MarkDirty;
 #if UNITY_EDITOR
-            UnityEditor.EditorApplication.hierarchyChanged += MarkDirty;
+            UnityEditor.EditorApplication.hierarchyChanged += OnEditorHierarchyChanged;
 
             // hierarchyChanged はシーンオープンに直結したタイミング保証を持たない汎用シグナル
             // です。SceneManager.sceneLoaded は Editor の「シーンを開く」操作では発火しない
@@ -888,12 +992,27 @@ namespace Omni
             UnityEngine.SceneManagement.Scene scene,
             UnityEditor.SceneManagement.OpenSceneMode mode)
         {
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.SceneTopology,
+                OmniRenderCacheChangeReason.SceneTopologyChanged);
             ResetForSceneTopologyChange();
         }
 
         private static void OnEditorSceneClosed(UnityEngine.SceneManagement.Scene scene)
         {
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.SceneTopology,
+                OmniRenderCacheChangeReason.SceneTopologyChanged);
             ResetForSceneTopologyChange();
+        }
+
+        private static void OnEditorHierarchyChanged()
+        {
+            InvalidateTargetCache(
+                OmniRenderCacheDomain.RendererCompatibility |
+                OmniRenderCacheDomain.RendererState,
+                OmniRenderCacheChangeReason.HierarchyMembershipChanged,
+                requestRepaint: true);
         }
 
         private static void OnSceneSaving(UnityEngine.SceneManagement.Scene scene, string path)
@@ -902,8 +1021,11 @@ namespace Omni
             LogicalRenderProxyRegistry.RestoreAll();
             RestoreCameraScopedBounds();
             RestoreAllFastUnityTransformState();
-            s_Dirty = true;
-            InvalidateLogicalViewportVetoCache();
+            InvalidateTargetCache(
+                OmniRenderCacheDomain.RendererCompatibility |
+                OmniRenderCacheDomain.RendererState,
+                OmniRenderCacheChangeReason.CacheReset,
+                requestRepaint: false);
             RestoreRuntimeMaterialInstances();
         }
 
@@ -915,8 +1037,12 @@ namespace Omni
                 LogicalRenderProxyRegistry.RestoreAll();
                 RestoreCameraScopedBounds();
                 RestoreAllFastUnityTransformState();
-                s_Dirty = true;
-                InvalidateLogicalViewportVetoCache();
+                InvalidateTargetCache(
+                    OmniRenderCacheDomain.SceneTopology |
+                    OmniRenderCacheDomain.RendererCompatibility |
+                    OmniRenderCacheDomain.View,
+                    OmniRenderCacheChangeReason.CacheReset,
+                    requestRepaint: false);
                 RestoreRuntimeMaterialInstances();
                 RadialViewRegistry.ClearAll();
             }
@@ -926,11 +1052,17 @@ namespace Omni
         private static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene,
             UnityEngine.SceneManagement.LoadSceneMode mode)
         {
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.SceneTopology,
+                OmniRenderCacheChangeReason.SceneTopologyChanged);
             ResetForSceneTopologyChange();
         }
 
         private static void OnSceneUnloaded(UnityEngine.SceneManagement.Scene scene)
         {
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.SceneTopology,
+                OmniRenderCacheChangeReason.SceneTopologyChanged);
             ResetForSceneTopologyChange();
         }
 
@@ -1114,6 +1246,8 @@ namespace Omni
 
             WarnDedicatedWorldSpaceFallbacks();
             WarnIfOcclusionCullingIncompatible();
+            s_TargetCacheStamp = OmniRenderCacheCoherency.Capture();
+            s_HasTargetCacheStamp = true;
         }
 
         /// <summary>
@@ -2043,8 +2177,11 @@ namespace Omni
             {
                 // path membershipもworld-space状態へ追従させます。現在frameは既存状態を
                 // fail-openで維持し、次Cameraのcold refreshで一覧を原子的に入れ替えます。
-                s_Dirty = true;
-                InvalidateLogicalViewportVetoCache();
+                InvalidateTargetCache(
+                    OmniRenderCacheDomain.RendererCompatibility |
+                    OmniRenderCacheDomain.RendererState,
+                    OmniRenderCacheChangeReason.RendererStateChanged,
+                    requestRepaint: false);
                 WarnDedicatedWorldSpaceFallbacks();
             }
         }
@@ -2538,8 +2675,11 @@ namespace Omni
                     // callback途中の例外ではcamera別/共有Boundsとpacketを残さずAuthoring値へ戻します。
                     RestoreCameraScopedBounds();
                     RestoreAllFastUnityTransformState();
-                    s_Dirty = true;
-                    InvalidateLogicalViewportVetoCache();
+                    InvalidateTargetCache(
+                        OmniRenderCacheDomain.RendererCompatibility |
+                        OmniRenderCacheDomain.RendererState,
+                        OmniRenderCacheChangeReason.CacheReset,
+                        requestRepaint: false);
                     WriteSharedCameraPacket(
                         context, useOrderedCommandBuffer, camera,
                         CreateDisabledSharedCameraPacket(camera));
@@ -2556,15 +2696,18 @@ namespace Omni
         {
             // 「どの層が何件消したか」の集計をフレーム境界で確定させます。Preview/Reflection
             // カメラで早期returnする前に呼ぶことで、描画されるフレームでは必ず1回通ります。
-            OmniCullingDebug.BeginFrame();
-            // 旧active-view scratchを破棄します。camera Bounds自体は次の差分scopeで
-            // missingだけをUnity cull開始前に復元し、同一viewのnative writeを省略します。
-            RadialIndexedRendererCulling.AbortActiveCamera();
-            // 透明/Local Particleのworld BoundsはCamera固有です。遅延endや明示ApplyForCameraで
-            // 前viewが残っていても、次Cameraのsource Boundsを読む前に必ず元ownershipへ戻します。
-            RadialRendererBoundsRegistry.RestoreAllTransientWorldBounds();
-            RestoreCameraScopedVisibility();
-            RestoreSafeSortMode(camera);
+            using (OmniPerformanceMarkers.RadialCameraFrameReset.Auto())
+            {
+                OmniCullingDebug.BeginFrame();
+                // 旧active-view scratchを破棄します。camera Bounds自体は次の差分scopeで
+                // missingだけをUnity cull開始前に復元し、同一viewのnative writeを省略します。
+                RadialIndexedRendererCulling.AbortActiveCamera();
+                // 透明/Local Particleのworld BoundsはCamera固有です。遅延endや明示ApplyForCameraで
+                // 前viewが残っていても、次Cameraのsource Boundsを読む前に必ず元ownershipへ戻します。
+                RadialRendererBoundsRegistry.RestoreAllTransientWorldBounds();
+                RestoreCameraScopedVisibility();
+                RestoreSafeSortMode(camera);
+            }
             if (camera == null ||
                 camera.cameraType == CameraType.Preview ||
                 camera.cameraType == CameraType.Reflection)
@@ -2593,25 +2736,30 @@ namespace Omni
             //      「カメラAの投影を適用した世界をカメラBから観察する」ための対応付け）
             //   3. Editor が供給する Scene View 用ドライバ（ActiveScaleCamera）
             // いずれも無ければ何もしません（干渉しない）。
-            RadialCamera ownDriver = camera.GetComponent<RadialCamera>();
-            RadialWarpSource source = ownDriver != null && ownDriver.enabled
-                ? RadialWarpSource.Owner(ownDriver)
-                : RadialWarpSource.None;
-
-            if (!source.HasDriver)
+            RadialCamera ownDriver;
+            RadialWarpSource source;
+            SceneViewLogicalRenderContext logicalContext;
+            using (OmniPerformanceMarkers.RadialCameraContextResolve.Auto())
             {
-                if (!RadialGlobalWarpSourceRegistry.TryResolve(camera, out source))
-                {
-                    source = SceneViewDriverProvider != null
-                        ? SceneViewDriverProvider(camera)
-                        : RadialWarpSource.None;
-                }
-            }
+                ownDriver = camera.GetComponent<RadialCamera>();
+                source = ownDriver != null && ownDriver.enabled
+                    ? RadialWarpSource.Owner(ownDriver)
+                    : RadialWarpSource.None;
 
-            SceneViewLogicalRenderContext logicalContext =
-                SceneViewLogicalContextProvider != null
+                if (!source.HasDriver)
+                {
+                    if (!RadialGlobalWarpSourceRegistry.TryResolve(camera, out source))
+                    {
+                        source = SceneViewDriverProvider != null
+                            ? SceneViewDriverProvider(camera)
+                            : RadialWarpSource.None;
+                    }
+                }
+
+                logicalContext = SceneViewLogicalContextProvider != null
                     ? SceneViewLogicalContextProvider(camera)
                     : SceneViewLogicalRenderContext.None;
+            }
             // 論理Scene ViewのCPUカリングはUnity標準行列へ委ねます。論理座標は頂点側で
             // camera-relativeへ圧縮され、Renderer側の代理Boundsもカメラ中心へ同期されるため、
             // 論理near/farをCamera.cullingMatrixへ写すとCPUとGPUの責務が混ざります。
@@ -2621,11 +2769,18 @@ namespace Omni
             // 非シリアライズのカリング行列が残ることがあります。標準経路と論理経路の
             // 開始時にだけ一時カリング上書きを復元します。投影行列は、既存の保存状態が
             // あればRestoreClipPlaneOverrideで戻し、未保存のカスタム投影を勝手に破棄しません。
-            if (true)
+            bool identity;
+            bool nativeIdentity;
+            WarpParameters parameters;
+            bool legacyShellCullingRequested = false;
+            bool hasCameraRelativeFrame;
+            bool canRetainConservativeBounds;
+            using (OmniPerformanceMarkers.RadialCameraProjection.Auto())
             {
-                RestoreClipPlaneOverride(camera);
-                ResetStandardCullingMatrix(camera);
-            }
+                using (OmniPerformanceMarkers.RadialCameraProjectionSetup.Auto())
+                {
+                    RestoreClipPlaneOverride(camera);
+                    ResetStandardCullingMatrix(camera);
 
             // ── 恒等（ワープ無効）か通常かを決める ──────────────────────
             //
@@ -2638,25 +2793,26 @@ namespace Omni
             // 平行投影のScene Viewも、隠しRadialドライバが供給されている場合は同じ
             // 論理カーブを使います。ここで恒等化すると、対数側のCPU補助表示だけが残り、
             // GPU本体が標準座標のままカリングされて消えるためです。
-            bool identity = !WarpEnabled || !source.HasDriver || camera.orthographic;
-            bool nativeIdentity = identity && !source.HasDriver && !logicalContext.IsActive;
+                    identity = !WarpEnabled || !source.HasDriver || camera.orthographic;
+                    nativeIdentity = identity && !source.HasDriver && !logicalContext.IsActive;
 
             // 恒等を選んだ判断材料を「決めた時点で」記録します。3条件はどれも描画後に
             // 読み直しても当時の値を復元できないため、Omni Debug Overlay は
             // 「どの層が隠したか」は言えても「なぜ恒等になったか」を言えませんでした。
             // 恒等分岐でもRadial対応対象はidentity写像で表示します。ここでは表示抑制の
             // 理由ではなく、どのワープ経路を選んだかを診断へ残します。
-            OmniCullingDebug.NoteWarpMode(
-                camera, identity, WarpEnabled, source.HasDriver, camera.orthographic);
+                    OmniCullingDebug.NoteWarpMode(
+                        camera, identity, WarpEnabled, source.HasDriver, camera.orthographic);
 
-            if (!identity||logicalContext.IsActive)
-            {
-                ApplySafeSortMode(camera);
-            }
+                    if (!identity||logicalContext.IsActive)
+                    {
+                        ApplySafeSortMode(camera);
+                    }
+                }
 
-            WarpParameters parameters;
-            bool legacyShellCullingRequested = false;
-            if (identity)
+                using (OmniPerformanceMarkers.RadialCameraProjectionClip.Auto())
+                {
+                    if (identity)
             {
                 if (OmniCullingDebug.DisableCulling && !useUnityStandardCulling)
                 {
@@ -2696,6 +2852,18 @@ namespace Omni
                             source.Driver,
                             synchronizeCameraClipPlanes: true,
                             includeRadialIdentityBounds: nativeIdentity);
+                    }
+                    else if (AdditionalProjectionFarRequirementProvider != null)
+                    {
+                        // Unity標準表示でも安全域面・線などRenderer集合に属さないEditor補助描画は
+                        // Cameraの実投影範囲を必要とします。Scene RendererのBoundsは標準表示の
+                        // 見え方を変えないよう統合せず、補助描画が明示したO(1)要件だけを使います。
+                        UpdateClipPlaneOverride(
+                            camera,
+                            source.Driver,
+                            synchronizeCameraClipPlanes: true,
+                            includeRadialIdentityBounds: false,
+                            includeSceneContentRequirements: false);
                     }
                     else
                     {
@@ -2737,21 +2905,36 @@ namespace Omni
                 {
                     // 論理Scene Viewでは、通常・Observer・fail-openを含む全ての独自
                     // cullingMatrixを使わない。圧縮後の描画座標は代理Boundsで候補に入る。
-                    ResetStandardCullingMatrix(camera);
-                    NoteStandardCullingMatrix(camera);
+                    using (OmniPerformanceMarkers.RadialCameraProjectionClipReset.Auto())
+                    {
+                        ResetStandardCullingMatrix(camera);
+                    }
+                    using (OmniPerformanceMarkers.RadialCameraProjectionClipNote.Auto())
+                    {
+                        NoteStandardCullingMatrix(camera);
+                    }
                     if (useUnityStandardCulling ||
                         (centersAligned &&
                          (source.ApplyCullingMatrixOverride || source.ApplyConservativeObserverCulling)))
                     {
-                        UpdateClipPlaneOverride(
-                            camera, driver, synchronizeCameraClipPlanes: true);
+                        using (OmniPerformanceMarkers.RadialCameraProjectionClipUpdate.Auto())
+                        {
+                            UpdateClipPlaneOverride(
+                                camera, driver, synchronizeCameraClipPlanes: true);
+                        }
                     }
                     else
                     {
                         RestoreClipPlaneOverride(camera);
                     }
-                    ResetStandardCullingMatrix(camera);
-                    NoteStandardCullingMatrix(camera);
+                    using (OmniPerformanceMarkers.RadialCameraProjectionClipReset.Auto())
+                    {
+                        ResetStandardCullingMatrix(camera);
+                    }
+                    using (OmniPerformanceMarkers.RadialCameraProjectionClipNote.Auto())
+                    {
+                        NoteStandardCullingMatrix(camera);
+                    }
                 }
                 else if (source.ApplyCullingMatrixOverride && centersAligned)
                 {
@@ -2798,58 +2981,73 @@ namespace Omni
                 legacyShellCullingRequested =
                     source.ApplyShellCulling && !camera.orthographic &&
                     !OmniCullingDebug.DisableCulling;
-                RadialCullingSystem.ClearAll();
+                using (OmniPerformanceMarkers.RadialCameraProjectionClipClear.Auto())
+                {
+                    RadialCullingSystem.ClearAll();
+                }
 
-            }
+                    }
+                }
 
             // Logical中心・目の差分をGPU用frameへ符号化する。失敗時もframeはゼロeyeの
             // fail-open値を持つため、絶対float座標へ戻して補正しない。
-            bool hasCameraRelativeFrame = TryCreateCameraRelativeWarpParameters(
-                camera, in source, in logicalContext, identity, out parameters);
-            if (!hasCameraRelativeFrame)
-            {
-                // ObserverのLogical eye差分を符号化できない状態でゼロeyeを使うと、
-                // 実際の視点と異なる投影になり画面全体が壊れます。packetを止め、
-                // Unityの標準頂点経路へ倒して可視性を優先します。
-                RestoreClipPlaneOverride(camera);
-                ResetStandardCullingMatrix(camera);
-                RadialCullingSystem.ClearAll();
-            }
-            bool canRetainConservativeBounds =
-                !identity && hasCameraRelativeFrame && source.HasDriver;
-            if (!canRetainConservativeBounds)
-            {
-                // identity／非Radialへの遷移だけは元Boundsへ完全復元する。Record容量は再利用する。
-                RadialRendererBoundsRegistry.RestoreActiveBounds();
+                using (OmniPerformanceMarkers.RadialCameraRelativeFrame.Auto())
+                {
+                    hasCameraRelativeFrame = TryCreateCameraRelativeWarpParameters(
+                        camera, in source, in logicalContext, identity, out parameters);
+                    if (!hasCameraRelativeFrame)
+                    {
+                        // ObserverのLogical eye差分を符号化できない状態でゼロeyeを使うと、
+                        // 実際の視点と異なる投影になり画面全体が壊れます。packetを止め、
+                        // Unityの標準頂点経路へ倒して可視性を優先します。
+                        RestoreClipPlaneOverride(camera);
+                        ResetStandardCullingMatrix(camera);
+                        RadialCullingSystem.ClearAll();
+                    }
+                    canRetainConservativeBounds =
+                        !identity && hasCameraRelativeFrame && source.HasDriver;
+                    if (!canRetainConservativeBounds)
+                    {
+                        // identity／非Radialへの遷移だけは元Boundsへ完全復元する。Record容量は再利用する。
+                        RadialRendererBoundsRegistry.RestoreActiveBounds();
+                    }
+                }
             }
 
-            if (s_Dirty)
+            bool rigidLabelsVisible;
+            using (OmniPerformanceMarkers.RadialCameraTargetMaintenance.Auto())
             {
-                RefreshTargets();
-            }
+                if (IsTargetCacheStale())
+                {
+                    RefreshTargets();
+                }
 
-            RefreshDynamicWorldSpaceFallbackClassification();
-            if (canRetainConservativeBounds)
-            {
-                EnsureSharedFailOpenCameraCoverage(camera);
-            }
-            ApplyLogicalMaterialCompatibility(identity, camera);
+                RefreshDynamicWorldSpaceFallbackClassification();
+                if (canRetainConservativeBounds)
+                {
+                    EnsureSharedFailOpenCameraCoverage(camera);
+                }
+                ApplyLogicalMaterialCompatibility(identity, camera);
 
             // Scene Viewの論理文脈と相対frame符号化失敗は、通常カメラ用のMPBと互換ではない。
             // これらの経路ではキャッシュを使わず、次に通常経路へ戻るときも必ず再配布する。
-            if (logicalContext.IsActive || !hasCameraRelativeFrame)
-            {
-                RadialFarFieldCache.InvalidateAll();
-            }
+                if (logicalContext.IsActive || !hasCameraRelativeFrame)
+                {
+                    RadialFarFieldCache.InvalidateAll();
+                }
 
             // TMPラベルは剛体アンカーで形を保ちますが、論理カメラがUnityの物理安全域を
             // 大きく外れると注釈の投影が画面全体を覆うことがあります。カメラ単位のMPB
             // フラグでラベルだけを抑制し、球本体や他のRadial Rendererは描画し続けます。
-            bool rigidLabelsVisible = IsLogicalLabelViewportStable(camera, in logicalContext);
+                rigidLabelsVisible = IsLogicalLabelViewportStable(camera, in logicalContext);
+            }
 
-            PublishRadialViewSnapshot(
-                camera,in source,in logicalContext,identity,hasCameraRelativeFrame,
-                in parameters);
+            using (OmniPerformanceMarkers.RadialViewPublish.Auto())
+            {
+                PublishRadialViewSnapshot(
+                    camera,in source,in logicalContext,identity,hasCameraRelativeFrame,
+                    in parameters);
+            }
 
             // グローバルは対象 Renderer の有無に関わらず必ず出します。
             // フルスクリーンパスや Renderer Feature は s_Targets に載らず、
@@ -3297,8 +3495,10 @@ namespace Omni
                 {
                     // incompatible→compatibleを旧分類のまま隠すとfalse negativeになるため、
                     // 現在frameは表示側へ倒し、次Cameraでdirty refreshします。
-                    s_Dirty = true;
-                    InvalidateLogicalViewportVetoCache();
+                    InvalidateTargetCache(
+                        OmniRenderCacheDomain.RendererCompatibility,
+                        OmniRenderCacheChangeReason.MaterialReferenceChanged,
+                        requestRepaint: false);
                     continue;
                 }
 
@@ -4924,36 +5124,28 @@ namespace Omni
             Camera camera,
             RadialCamera driver,
             bool synchronizeCameraClipPlanes=false,
-            bool includeRadialIdentityBounds=false)
+            bool includeRadialIdentityBounds=false,
+            bool includeSceneContentRequirements=true)
         {
             if (camera.orthographic)
             {
                 UpdateOrthographicNearClipOverride(
-                    camera,driver,synchronizeCameraClipPlanes);
+                    camera,
+                    driver,
+                    synchronizeCameraClipPlanes,
+                    includeRadialIdentityBounds,
+                    includeSceneContentRequirements);
                 return;
             }
 
-            EnsureTargetsCollected();
-
-            float neededFar=0f;
-            if (s_HasUnityBounds)
+            float neededFar;
+            using (OmniPerformanceMarkers.RadialCameraProjectionClipRequirements.Auto())
             {
-                Vector3 pos=camera.transform.position;
-                neededFar=Mathf.Max(
-                    neededFar,
-                    (Vector3.Distance(pos,s_UnityBounds.center)+s_UnityBounds.extents.magnitude)*
-                    FarClipMarginFactor);
-            }
-
-            if (includeRadialIdentityBounds &&
-                TryGetRadialIdentityFarRequirement(camera,out float identityNeededFar))
-            {
-                neededFar = Mathf.Max(neededFar,identityNeededFar);
-            }
-
-            if (TryGetRadialFarRequirement(driver,out float radialNeededFar))
-            {
-                neededFar=Mathf.Max(neededFar,radialNeededFar);
+                neededFar=ResolveProjectionFarRequirement(
+                    camera,
+                    driver,
+                    includeRadialIdentityBounds,
+                    includeSceneContentRequirements);
             }
 
             float far = camera.farClipPlane;
@@ -4966,32 +5158,90 @@ namespace Omni
                 newFar = Mathf.Max(far, Mathf.Min(neededFar, MaxFarClipPlane));
             }
 
-            float newNear = ResolvePerspectiveSafeRenderNear(camera,driver);
+            float newNear;
+            using (OmniPerformanceMarkers.RadialCameraProjectionClipNear.Auto())
+            {
+                newNear = ResolvePerspectiveSafeRenderNear(camera,driver);
+            }
             bool projectionOverrideRequired =
                 newNear!=camera.nearClipPlane||newFar>far;
-            OmniCullingDebug.NoteProjectionClip(
-                camera,neededFar,far,newFar,
-                includeRadialIdentityBounds,s_HasRadialIdentityBounds,
-                projectionOverrideRequired);
+            using (OmniPerformanceMarkers.RadialCameraProjectionClipDiagnostics.Auto())
+            {
+                OmniCullingDebug.NoteProjectionClip(
+                    camera,neededFar,far,newFar,
+                    includeRadialIdentityBounds,s_HasRadialIdentityBounds,
+                    projectionOverrideRequired);
+            }
 
             if (!projectionOverrideRequired)
             {
                 // near も far も既定の投影行列で足りている。上書きしない。
-                RestoreClipPlaneOverride(camera);
+                using (OmniPerformanceMarkers.RadialCameraProjectionClipApply.Auto())
+                {
+                    RestoreClipPlaneOverride(camera);
+                }
                 return;
             }
 
             Matrix4x4 projection = Matrix4x4.Perspective(
                 camera.fieldOfView, camera.aspect, newNear, newFar);
-            if (synchronizeCameraClipPlanes)
+            using (OmniPerformanceMarkers.RadialCameraProjectionClipApply.Auto())
             {
-                ApplySynchronizedProjection(camera,newNear,newFar,projection);
+                if (synchronizeCameraClipPlanes)
+                {
+                    ApplySynchronizedProjection(camera,newNear,newFar,projection);
+                }
+                else
+                {
+                    camera.projectionMatrix=projection;
+                    s_ProjectionOverridden.Add(camera);
+                }
             }
-            else
+        }
+
+        /// <summary>
+        /// Cameraのfarを必要とする全正本を一度だけ統合します。Scene Renderer由来の集合Boundsは
+        /// dirty時にだけ再構築され、Editor補助描画由来の要件は固定個数の純計算です。
+        /// </summary>
+        private static float ResolveProjectionFarRequirement(
+            Camera camera,
+            RadialCamera driver,
+            bool includeRadialIdentityBounds,
+            bool includeSceneContentRequirements)
+        {
+            float neededFar=0.0f;
+            if(includeSceneContentRequirements)
             {
-                camera.projectionMatrix=projection;
-                s_ProjectionOverridden.Add(camera);
+                EnsureTargetsCollected();
+                if(s_HasUnityBounds)
+                {
+                    Vector3 position=camera.transform.position;
+                    neededFar=Mathf.Max(
+                        neededFar,
+                        (Vector3.Distance(position,s_UnityBounds.center)+
+                         s_UnityBounds.extents.magnitude)*FarClipMarginFactor);
+                }
             }
+
+            if(includeRadialIdentityBounds &&
+               TryGetRadialIdentityFarRequirement(camera,out float identityNeededFar))
+            {
+                neededFar=Mathf.Max(neededFar,identityNeededFar);
+            }
+
+            if(TryGetRadialFarRequirement(driver,out float radialNeededFar))
+            {
+                neededFar=Mathf.Max(neededFar,radialNeededFar);
+            }
+
+            float additionalNeededFar=
+                AdditionalProjectionFarRequirementProvider?.Invoke(camera) ?? 0.0f;
+            if(float.IsFinite(additionalNeededFar)&&additionalNeededFar>0.0f)
+            {
+                neededFar=Mathf.Max(neededFar,additionalNeededFar);
+            }
+
+            return neededFar;
         }
 
         /// <summary>
@@ -5127,51 +5377,80 @@ namespace Omni
         /// </para>
         /// </remarks>
         private static void UpdateOrthographicNearClipOverride(
-            Camera camera,RadialCamera driver,bool synchronizeCameraClipPlanes=false)
+            Camera camera,
+            RadialCamera driver,
+            bool synchronizeCameraClipPlanes=false,
+            bool includeRadialIdentityBounds=false,
+            bool includeSceneContentRequirements=true)
         {
-            if (driver==null||!driver.enabled||camera.usePhysicalProperties)
+            float near=camera.nearClipPlane;
+            bool resolvedNear=false;
+            if(driver!=null&&driver.enabled&&!camera.usePhysicalProperties)
             {
-                NoteUnresolvedNearClip(camera,orthographic:true);
-                RestoreClipPlaneOverride(camera);
-                return;
+                LogicalScalar logicalNear=driver.EffectiveNearClip;
+                if(logicalNear.TryToFloat(out float candidateNear)&&
+                   candidateNear>0.0f&&float.IsFinite(candidateNear))
+                {
+                    near=candidateNear;
+                    resolvedNear=true;
+                    // 平行投影は写像を挟まないので、四隅でも中央でも同じ平面です。
+                    LogicalNearClipMath.TryGetOrthographicCosMinAngle(
+                        logicalNear,camera.orthographicSize,camera.aspect,out float cosMinAngle);
+                    OmniCullingDebug.NoteLogicalNearClip(
+                        camera,resolved:true,hardwarePlaneMatchesLogical:true,orthographic:true,
+                        logicalNear,near,camera.nearClipPlane,cosMinAngle,
+                        centerUnderClipRatio:0.0f);
+                }
             }
 
-            LogicalScalar logicalNear = driver.EffectiveNearClip;
-            if (!logicalNear.TryToFloat(out float near))
+            if(!resolvedNear)
             {
                 NoteUnresolvedNearClip(camera,orthographic:true);
-                RestoreClipPlaneOverride(camera);
-                return;
             }
-            float far = camera.farClipPlane;
+
+            float neededFar;
+            using(OmniPerformanceMarkers.RadialCameraProjectionClipRequirements.Auto())
+            {
+                neededFar=ResolveProjectionFarRequirement(
+                    camera,
+                    driver,
+                    includeRadialIdentityBounds,
+                    includeSceneContentRequirements);
+            }
+
+            float far=camera.farClipPlane;
+            float newFar=far;
+            if(neededFar>0.0f&&float.IsFinite(neededFar))
+            {
+                newFar=Mathf.Max(far,Mathf.Min(neededFar,MaxFarClipPlane));
+            }
+
             float halfHeight = camera.orthographicSize;
             float halfWidth = halfHeight*camera.aspect;
             if (!(near>0f)||float.IsNaN(near)||float.IsInfinity(near)||
-                !(far>near)||!(halfHeight>0f)||!(halfWidth>0f))
+                !(newFar>near)||!(halfHeight>0f)||!(halfWidth>0f))
             {
-                NoteUnresolvedNearClip(camera,orthographic:true);
                 RestoreClipPlaneOverride(camera);
                 return;
             }
 
-            // 平行投影は写像を挟まないので、四隅でも中央でも同じ平面です。
-            LogicalNearClipMath.TryGetOrthographicCosMinAngle(
-                logicalNear,halfHeight,camera.aspect,out float cosMinAngle);
-            OmniCullingDebug.NoteLogicalNearClip(
-                camera,resolved:true,hardwarePlaneMatchesLogical:true,orthographic:true,logicalNear,
-                near,camera.nearClipPlane,cosMinAngle,centerUnderClipRatio:0.0f);
-
-            if (near==camera.nearClipPlane)
+            bool projectionOverrideRequired=
+                near!=camera.nearClipPlane||newFar>far;
+            OmniCullingDebug.NoteProjectionClip(
+                camera,neededFar,far,newFar,
+                includeRadialIdentityBounds,s_HasRadialIdentityBounds,
+                projectionOverrideRequired);
+            if(!projectionOverrideRequired)
             {
                 RestoreClipPlaneOverride(camera);
                 return;
             }
 
             Matrix4x4 projection = Matrix4x4.Ortho(
-                -halfWidth,halfWidth,-halfHeight,halfHeight,near,far);
+                -halfWidth,halfWidth,-halfHeight,halfHeight,near,newFar);
             if (synchronizeCameraClipPlanes)
             {
-                ApplySynchronizedProjection(camera,near,far,projection);
+                ApplySynchronizedProjection(camera,near,newFar,projection);
             }
             else
             {
@@ -5192,9 +5471,11 @@ namespace Omni
                 return;
             }
 
-            if (!s_ProjectionStates.ContainsKey(camera))
+            if (!s_ProjectionStates.TryGetValue(
+                camera,out CameraProjectionState projectionState))
             {
-                s_ProjectionStates.Add(camera,new CameraProjectionState(camera));
+                projectionState=new CameraProjectionState(camera);
+                s_ProjectionStates.Add(camera,projectionState);
             }
 
             camera.nearClipPlane=near;
@@ -5203,7 +5484,14 @@ namespace Omni
             // 再適用するため、上で同期した一時値（特に安全域外nativeIdentity用far）を
             // 描画前に元へ戻してしまう。呼び出し側が同じnear/farから構築した行列を
             // 明示適用し、endCameraRenderingではCameraProjectionStateに従って自動投影へ戻す。
-            camera.projectionMatrix=projection;
+            if(projectionState.UseAutomaticProjectionDuringOverride)
+            {
+                camera.ResetProjectionMatrix();
+            }
+            else
+            {
+                camera.projectionMatrix=projection;
+            }
             s_ProjectionOverridden.Add(camera);
         }
 

@@ -68,6 +68,7 @@ namespace Omni.Editor.Diagnostics
         private static float s_BackoffApparentSize;
         private static int s_InitialSceneViewCullSequence;
         private static int s_InitialBackendGeneration;
+        private static bool s_RequireBrgOwnership;
         private static string s_ActualClickSelectionPath;
         private static double s_PreClickTargetPixelRatio;
         private static double s_BeforeTargetPixelRatio;
@@ -92,6 +93,17 @@ namespace Omni.Editor.Diagnostics
 
         /// <summary>専用シナリオを開始し、完了時に画像根拠を含む診断を返します。</summary>
         internal static void Run(Action<bool, string> completion)
+        {
+            Run(completion, requireBrgOwnership: true);
+        }
+
+        /// <summary>
+        /// 実Galaxyの共通GPU・入力契約を検証します。Legacy時だけBRG固有の所有権と
+        /// packet検査を外し、代わりにAuthoring Rendererが描画可能であることを確認します。
+        /// </summary>
+        internal static void Run(
+            Action<bool, string> completion,
+            bool requireBrgOwnership)
         {
             if (s_Running)
             {
@@ -126,12 +138,14 @@ namespace Omni.Editor.Diagnostics
             // Domain Reload直後の最初のEditor updateでも、検証開始前に保留再構築を消化します。
             RadialSceneBatchRendererService.ProcessPendingChanges();
             bool brgActive = RadialSceneBatchRendererService.IsActive;
-            if (renderers.Length == 0 || !hasFocus || !brgActive)
+            if (renderers.Length == 0 || !hasFocus ||
+                (requireBrgOwnership && !brgActive))
             {
                 throw new InvalidOperationException(
-                    $"Moon focus or active Scene BRG backend is unavailable: " +
+                    $"Moon focus or requested render backend is unavailable: " +
                     $"path={GetHierarchyPath(moon.transform)}, renderers={renderers.Length}, " +
-                    $"hasFocus={hasFocus}, brgActive={brgActive}.");
+                    $"hasFocus={hasFocus}, requireBrg={requireBrgOwnership}, " +
+                    $"brgActive={brgActive}.");
             }
 
             if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
@@ -142,6 +156,7 @@ namespace Omni.Editor.Diagnostics
             }
 
             s_Running = true;
+            s_RequireBrgOwnership = requireBrgOwnership;
             s_Deadline = EditorApplication.timeSinceStartup + OverallTimeoutSeconds;
             EditorApplication.update -= Watchdog;
             EditorApplication.update += Watchdog;
@@ -200,6 +215,8 @@ namespace Omni.Editor.Diagnostics
             // 共通視線へ正規化し、その姿勢をFが維持する実経路を検証します。
             sceneView.rotation =
                 OmniSceneViewVerification.DeterministicTargetFocusRotation;
+            OmniInvariantMonitor.NotifyCameraDiscontinuity(
+                sceneView, "Galaxy wheel verification setup pose");
 
             string outputDirectory = Path.GetFullPath(
                 Path.Combine("Temp", "GalaxyVerification"));
@@ -839,6 +856,14 @@ namespace Omni.Editor.Diagnostics
                 EditorApplication.update -= Watchdog;
                 return;
             }
+            if (OmniExternalInputBridge.PumpPendingResponse())
+            {
+                if (s_Running)
+                {
+                    s_Deadline = EditorApplication.timeSinceStartup + OverallTimeoutSeconds;
+                }
+                return;
+            }
             if (EditorApplication.timeSinceStartup < s_Deadline)
             {
                 return;
@@ -949,6 +974,31 @@ namespace Omni.Editor.Diagnostics
         private static bool ValidateOwnership(out string failure)
         {
             failure = null;
+            if (!s_RequireBrgOwnership)
+            {
+                for (int i = 0; i < s_MoonRenderers.Length; i++)
+                {
+                    MeshRenderer renderer = s_MoonRenderers[i];
+                    if (renderer == null || !renderer.enabled ||
+                        !renderer.gameObject.activeInHierarchy ||
+                        renderer.forceRenderingOff ||
+                        RadialRendererSuppressionRegistry.IsPersistentlySuppressed(renderer))
+                    {
+                        failure =
+                            $"Moon Legacy Renderer ownership is invalid: " +
+                            $"renderer={renderer?.name ?? "null"}, " +
+                            $"enabled={renderer?.enabled}, " +
+                            $"active={renderer?.gameObject.activeInHierarchy}, " +
+                            $"forceRenderingOff={renderer?.forceRenderingOff}, " +
+                            $"persistent=" +
+                            $"{RadialRendererSuppressionRegistry.IsPersistentlySuppressed(renderer)}";
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
             if (!RadialSceneBatchRendererService.IsActive)
             {
                 failure = "Scene BRG backend became inactive during wheel verification.";
@@ -978,6 +1028,11 @@ namespace Omni.Editor.Diagnostics
         private static bool ValidateSceneViewBrgPacket(out string failure)
         {
             failure = null;
+            if (!s_RequireBrgOwnership)
+            {
+                return true;
+            }
+
             RadialBatchViewKey expected = RadialBatchViewKey.FromCamera(s_SceneView.camera);
             bool found = RadialSceneBatchRendererService
                 .TryGetCameraCullingDiagnosticsForView(
@@ -1399,6 +1454,8 @@ namespace Omni.Editor.Diagnostics
                     s_SceneView,
                     s_RestoreCameraPosition,
                     s_RestoreCameraRotation);
+                OmniInvariantMonitor.NotifyCameraDiscontinuity(
+                    s_SceneView, "Galaxy wheel verification restored user pose");
                 s_SceneView.Repaint();
             }
 
@@ -1431,6 +1488,7 @@ namespace Omni.Editor.Diagnostics
             s_ExternalForwardWheelEvidence = null;
             s_ExternalReverseWheelEvidence = null;
             s_InitialBackendGeneration = 0;
+            s_RequireBrgOwnership = true;
         }
     }
 }

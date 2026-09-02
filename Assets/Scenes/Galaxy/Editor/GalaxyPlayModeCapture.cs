@@ -37,6 +37,24 @@ namespace Omni.Galaxy.Editor{
         private const string KeyLog="Omni.Galaxy.Capture.Log";
         private const string KeyEntered="Omni.Galaxy.Capture.Entered";
         private const string KeyWait="Omni.Galaxy.Capture.Wait";
+        private const string KeyConfigured="Omni.Galaxy.Capture.Configured";
+        private const string KeyRestorePending="Omni.Galaxy.Capture.RestorePending";
+        private const string KeyPendingStatus="Omni.Galaxy.Capture.PendingStatus";
+        private const string KeySceneSetup="Omni.Galaxy.Capture.SceneSetup";
+        private const string KeySelection="Omni.Galaxy.Capture.Selection";
+        private const string KeySceneAssetHash="Omni.Galaxy.Capture.SceneAssetHash";
+
+        [Serializable]
+        private sealed class SceneSetupSnapshot{
+            public SceneSetupEntry[] scenes=Array.Empty<SceneSetupEntry>();
+        }
+
+        [Serializable]
+        private struct SceneSetupEntry{
+            public string path;
+            public bool isLoaded;
+            public bool isActive;
+        }
 
         /// <summary>シークしてから撮るまでに回す描画フレーム数。</summary>
         private const int SettleFrames=4;
@@ -68,10 +86,10 @@ namespace Omni.Galaxy.Editor{
             }
 
             if(times.Count==0){
-                times=BuildDefaultTimes(show);
+                times=GalaxyCaptureSamplePlan.BuildDefaultTimes(show);
             }
 
-            PrepareScene(show);
+            PrepareAuthoringSceneForCapture();
 
             Directory.CreateDirectory(OutputFolder);
             if(File.Exists(ResultPath)){
@@ -94,6 +112,9 @@ namespace Omni.Galaxy.Editor{
             SessionState.SetInt(KeySettle,0);
             SessionState.SetBool(KeyEntered,false);
             SessionState.SetInt(KeyWait,0);
+            SessionState.SetBool(KeyConfigured,false);
+            SessionState.SetBool(KeyRestorePending,false);
+            SessionState.SetString(KeyPendingStatus,string.Empty);
             SessionState.SetBool(KeyActive,true);
 
             EditorApplication.EnterPlaymode();
@@ -102,6 +123,14 @@ namespace Omni.Galaxy.Editor{
 
         /// <summary>Playモード中に1フレームずつ進めながら撮影します。</summary>
         private static void Tick(){
+            if(SessionState.GetBool(KeyRestorePending,false)){
+                if(!EditorApplication.isPlayingOrWillChangePlaymode){
+                    RestoreEditorStateAndComplete();
+                }
+
+                return;
+            }
+
             if(!SessionState.GetBool(KeyActive,false)){
                 return;
             }
@@ -138,9 +167,28 @@ namespace Omni.Galaxy.Editor{
                 return;
             }
 
+            if(!SessionState.GetBool(KeyConfigured,false)){
+                string capturePreset=SessionState.GetString(KeyPreset,"standard");
+                string showPath=ResolveShowPath(capturePreset);
+                var show=AssetDatabase.LoadAssetAtPath<GalaxyShowDefinition>(showPath);
+                if(show==null){
+                    Finish($"ショー定義が見つかりません: {showPath}");
+                    return;
+                }
+
+                if(!ApplyShowForCaptureIfPlaying(
+                    EditorApplication.isPlaying,
+                    ()=>director.SetShow(show))){
+                    Finish("Playモード外ではGalaxy Showを適用できません。");
+                    return;
+                }
+
+                SessionState.SetBool(KeyConfigured,true);
+            }
+
             int settle=SessionState.GetInt(KeySettle,0);
             if(settle==0){
-                director.SeekAndEvaluate(times[index]);
+                director.SeekAndEvaluateForCapture(times[index]);
             }
 
             settle++;
@@ -149,14 +197,79 @@ namespace Omni.Galaxy.Editor{
                 return;
             }
 
+            // Play中は通常のGalaxyDirector.Updateがsettle待ちの間も時刻を進めます。
+            // Shot終了直前のサンプルが次Shotへ跨がないよう、GPU/Caption証拠を取る
+            // このTickで指定時刻をもう一度評価し、カメラ・対象島・Captionを揃えます。
+            director.SeekAndEvaluateForCapture(times[index]);
+
             string preset=SessionState.GetString(KeyPreset,"standard");
-            string path=$"{OutputFolder}/play_{preset}_{times[index]:00.0}s.png";
+            string timeText=times[index].ToString("000000.000000",CultureInfo.InvariantCulture);
+            string path=$"{OutputFolder}/play_{preset}_{index:000}_{timeText}s.png";
+            Camera camera=Camera.main;
+            if(camera==null||director.Show==null||
+                !director.Show.TryResolveShot(times[index],out int shotIndex,out _,out _)){
+                Finish($"sample={index}のCameraまたはShotを解決できません。");
+                return;
+            }
+
+            // EditorApplication.updateのsettle回数は、Game Cameraの描画完了回数ではありません。
+            // 論理Cameraだけが新時刻へ進み、Radial snapshot / BRG residentが前サンプルの
+            // ままPickerへ渡ることを防ぐため、Edit撮影と同じ正式なURP経路を同期します。
+            SynchronizeCameraForEvidence(camera);
+
+            GalaxyShot shot=director.Show.Shots[shotIndex];
+            GalaxyBodyRegistry registry=UnityEngine.Object.FindAnyObjectByType<GalaxyBodyRegistry>();
+            GalaxyCaptionController captionController=
+                UnityEngine.Object.FindAnyObjectByType<GalaxyCaptionController>();
+            if(registry==null||
+                !registry.TryGetBodyRenderer(
+                    shot.TargetIsland,shot.TargetBody,out MeshRenderer targetRenderer)){
+                Finish($"sample={index}の対象Rendererを解決できません。");
+                return;
+            }
+            string targetMaskPath=
+                $"{OutputFolder}/play_{preset}_{index:000}_{timeText}s_target-id-mask.png";
+            if(!GalaxyCaptureGpuEvidence.TryCaptureTargetMask(
+                camera,targetRenderer.gameObject,targetMaskPath,
+                out int targetPixelCount,out string maskFailure)){
+                Finish($"sample={index} target GPU evidence failed: {maskFailure}");
+                return;
+            }
+            if(!GalaxyCaptureGpuEvidence.TryDescribeCaption(
+                captionController,in shot,out string captionEvidence,out string captionFailure)){
+                Finish($"sample={index} Caption evidence failed: {captionFailure}");
+                return;
+            }
+
             ScreenCapture.CaptureScreenshot(path);
 
             string log=SessionState.GetString(KeyLog,string.Empty);
-            SessionState.SetString(KeyLog,log+path+"  "+DescribeState(director)+"\n");
+            SessionState.SetString(
+                KeyLog,
+                log+path+"  sample="+index+" targetPixels="+targetPixelCount+
+                " targetMask="+targetMaskPath+
+                " captionMain="+EscapeEvidence(shot.CaptionMain)+
+                " captionSub="+EscapeEvidence(shot.CaptionSub)+" "+
+                captionEvidence+" "+DescribeState(director)+"\n");
             SessionState.SetInt(KeyIndex,index+1);
             SessionState.SetInt(KeySettle,0);
+        }
+
+        private static void SynchronizeCameraForEvidence(Camera camera){
+            int width=Math.Max(1,camera.pixelWidth);
+            int height=Math.Max(1,camera.pixelHeight);
+            RenderTexture syncTarget=RenderTexture.GetTemporary(
+                width,height,24,RenderTextureFormat.ARGB32);
+            RenderTexture previousTarget=camera.targetTexture;
+            try{
+                camera.targetTexture=syncTarget;
+                // 1回目でCamera基準のRadial/BRG状態を更新し、2回目でその状態を描画します。
+                GalaxyStillCapture.RenderThroughPipeline(camera,syncTarget);
+                GalaxyStillCapture.RenderThroughPipeline(camera,syncTarget);
+            }finally{
+                camera.targetTexture=previousTarget;
+                RenderTexture.ReleaseTemporary(syncTarget);
+            }
         }
 
         /// <summary>
@@ -202,38 +315,179 @@ namespace Omni.Galaxy.Editor{
             return builder.ToString();
         }
 
-        /// <summary>撮影を終了し、結果ファイルを書いてPlayモードを抜けます。</summary>
+        private static string EscapeEvidence(string value){
+            return (value??string.Empty)
+                .Replace("\\","\\\\")
+                .Replace("\r","\\r")
+                .Replace("\n","\\n")
+                .Replace(" ","\\s");
+        }
+
+        /// <summary>
+        /// 撮影を終了してPlayモードを抜けます。結果は元のEditor Scene構成を
+        /// 復元してGalaxy SceneのHashを確認した後にだけ確定します。
+        /// </summary>
         private static void Finish(string status){
-            string log=SessionState.GetString(KeyLog,string.Empty);
-            string preset=SessionState.GetString(KeyPreset,"standard");
-
             SessionState.SetBool(KeyActive,false);
-            SessionState.SetString(KeyLog,string.Empty);
-            SessionState.SetInt(KeyIndex,0);
-            SessionState.SetInt(KeySettle,0);
-
-            Directory.CreateDirectory(OutputFolder);
-            File.WriteAllText(ResultPath,$"preset={preset} status={status}\n{log}",new UTF8Encoding(false));
+            SessionState.SetString(KeyPendingStatus,status);
+            SessionState.SetBool(KeyRestorePending,true);
 
             if(EditorApplication.isPlaying){
                 EditorApplication.ExitPlaymode();
+                return;
+            }
+
+            if(!EditorApplication.isPlayingOrWillChangePlaymode){
+                RestoreEditorStateAndComplete();
             }
         }
 
-        /// <summary>Galaxyシーンを開き、対象プリセットをDirectorへ設定して保存します。</summary>
-        private static void PrepareScene(GalaxyShowDefinition show){
+        /// <summary>
+        /// 元のScene構成・選択・Galaxy Scene Hashを保存し、必要な場合だけGalaxyを開きます。
+        /// ShowはEdit Modeへ適用せず、元Sceneをdirtyにも保存対象にもしません。
+        /// </summary>
+        private static void PrepareAuthoringSceneForCapture(){
+            for(int sceneIndex=0;sceneIndex<UnityEngine.SceneManagement.SceneManager.sceneCount;sceneIndex++){
+                var loadedScene=UnityEngine.SceneManagement.SceneManager.GetSceneAt(sceneIndex);
+                if(loadedScene.isLoaded&&loadedScene.isDirty){
+                    throw new InvalidOperationException(
+                        $"未保存SceneがあるためGalaxy Play検証を開始できません: {loadedScene.path}");
+                }
+            }
+
+            SceneSetup[] setup=EditorSceneManager.GetSceneManagerSetup();
+            SessionState.SetString(KeySceneSetup,SerializeSceneSetup(setup));
+            UnityEngine.Object selection=Selection.activeObject;
+            string selectionId=selection==null
+                ?string.Empty
+                :GlobalObjectId.GetGlobalObjectIdSlow(selection).ToString();
+            SessionState.SetString(KeySelection,selectionId);
+            SessionState.SetString(
+                KeySceneAssetHash,
+                AssetDatabase.GetAssetDependencyHash(GalaxySceneBuilder.ScenePath).ToString());
+
             if(!EditorSceneManager.GetActiveScene().path.Equals(GalaxySceneBuilder.ScenePath,StringComparison.Ordinal)){
                 EditorSceneManager.OpenScene(GalaxySceneBuilder.ScenePath,OpenSceneMode.Single);
             }
+        }
 
-            var director=UnityEngine.Object.FindAnyObjectByType<GalaxyDirector>();
-            if(director==null){
-                throw new InvalidOperationException("シーンにGalaxyDirectorが見つかりません。");
+        /// <summary>
+        /// Play中だけShow適用Actionを実行します。Edit ModeのAuthoring Sceneへ
+        /// 同じ処理が流入することを禁止する単一のガードです。
+        /// </summary>
+        /// <param name="isPlaying">実際にPlay Mode中ならtrueです。</param>
+        /// <param name="applyShow">Play Scene内のGalaxyDirectorへShowを適用する処理です。</param>
+        /// <returns>処理を1回実行した場合だけtrueです。</returns>
+        internal static bool ApplyShowForCaptureIfPlaying(bool isPlaying,Action applyShow){
+            if(!isPlaying){
+                return false;
             }
 
-            director.SetShow(show);
-            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
-            EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
+            if(applyShow==null){
+                throw new ArgumentNullException(nameof(applyShow));
+            }
+
+            applyShow();
+            return true;
+        }
+
+        /// <summary>Domain Reloadを跨いでScene構成を保持できるJSONへ変換します。</summary>
+        internal static string SerializeSceneSetup(SceneSetup[] setup){
+            if(setup==null){
+                throw new ArgumentNullException(nameof(setup));
+            }
+
+            var entries=new SceneSetupEntry[setup.Length];
+            for(int index=0;index<setup.Length;index++){
+                entries[index]=new SceneSetupEntry{
+                    path=setup[index].path,
+                    isLoaded=setup[index].isLoaded,
+                    isActive=setup[index].isActive,
+                };
+            }
+
+            return JsonUtility.ToJson(new SceneSetupSnapshot{scenes=entries});
+        }
+
+        /// <summary>SessionStateのJSONからUnityのScene構成を復元します。</summary>
+        internal static SceneSetup[] DeserializeSceneSetup(string json){
+            if(string.IsNullOrWhiteSpace(json)){
+                return Array.Empty<SceneSetup>();
+            }
+
+            SceneSetupSnapshot snapshot=JsonUtility.FromJson<SceneSetupSnapshot>(json);
+            SceneSetupEntry[] entries=snapshot?.scenes??Array.Empty<SceneSetupEntry>();
+            var setup=new SceneSetup[entries.Length];
+            for(int index=0;index<entries.Length;index++){
+                setup[index]=new SceneSetup{
+                    path=entries[index].path,
+                    isLoaded=entries[index].isLoaded,
+                    isActive=entries[index].isActive,
+                };
+            }
+
+            return setup;
+        }
+
+        /// <summary>
+        /// Play終了後に元Scene構成と選択を復元し、Galaxy Sceneの資産Hashが
+        /// 不変だった場合だけ成功結果を書きます。
+        /// </summary>
+        private static void RestoreEditorStateAndComplete(){
+            string status=SessionState.GetString(KeyPendingStatus,"中断");
+            string log=SessionState.GetString(KeyLog,string.Empty);
+            string preset=SessionState.GetString(KeyPreset,"standard");
+            var failures=new List<string>();
+            try{
+                SceneSetup[] setup=DeserializeSceneSetup(
+                    SessionState.GetString(KeySceneSetup,string.Empty));
+                if(setup.Length>0){
+                    EditorSceneManager.RestoreSceneManagerSetup(setup);
+                }
+
+                string selectionId=SessionState.GetString(KeySelection,string.Empty);
+                if(string.IsNullOrEmpty(selectionId)){
+                    Selection.activeObject=null;
+                }else if(GlobalObjectId.TryParse(selectionId,out GlobalObjectId globalId)){
+                    Selection.activeObject=GlobalObjectId.GlobalObjectIdentifierToObjectSlow(globalId);
+                }else{
+                    failures.Add($"選択IDを復元できません: {selectionId}");
+                }
+
+                string expectedHash=SessionState.GetString(KeySceneAssetHash,string.Empty);
+                string actualHash=
+                    AssetDatabase.GetAssetDependencyHash(GalaxySceneBuilder.ScenePath).ToString();
+                if(!string.Equals(expectedHash,actualHash,StringComparison.Ordinal)){
+                    failures.Add(
+                        $"Galaxy Scene資産Hashが変化しました: {expectedHash} -> {actualHash}");
+                }
+            }catch(Exception exception){
+                failures.Add($"Editor状態の復元に失敗しました: {exception}");
+            }finally{
+                SessionState.SetBool(KeyActive,false);
+                SessionState.SetBool(KeyRestorePending,false);
+                SessionState.SetBool(KeyConfigured,false);
+                SessionState.SetBool(KeyEntered,false);
+                SessionState.SetString(KeyLog,string.Empty);
+                SessionState.SetString(KeyPendingStatus,string.Empty);
+                SessionState.SetString(KeySceneSetup,string.Empty);
+                SessionState.SetString(KeySelection,string.Empty);
+                SessionState.SetString(KeySceneAssetHash,string.Empty);
+                SessionState.SetInt(KeyIndex,0);
+                SessionState.SetInt(KeySettle,0);
+                SessionState.SetInt(KeyWait,0);
+            }
+
+            if(failures.Count>0){
+                status+=" / 復元失敗: "+string.Join(" | ",failures);
+            }
+
+            Directory.CreateDirectory(OutputFolder);
+            File.WriteAllText(
+                ResultPath,
+                $"preset={preset} status={status}\n{log}",
+                new UTF8Encoding(false));
+            SceneView.RepaintAll();
         }
 
         /// <summary>"standard:0,8,20" のような引数を分解します。</summary>
@@ -286,16 +540,5 @@ namespace Omni.Galaxy.Editor{
         }
 
         /// <summary>時刻の指定が無いとき、全ショットの中央付近を代表時刻にします。</summary>
-        private static List<double> BuildDefaultTimes(GalaxyShowDefinition show){
-            var times=new List<double>();
-            double cursor=0.0;
-            GalaxyShot[] shots=show.Shots;
-            for(int i=0;i<shots.Length;i++){
-                times.Add(cursor+shots[i].DurationSeconds*0.5);
-                cursor+=shots[i].DurationSeconds;
-            }
-
-            return times;
-        }
     }
 }

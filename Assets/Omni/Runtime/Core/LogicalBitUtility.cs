@@ -83,6 +83,72 @@ namespace Omni.Core
         }
 
         /// <summary>
+        /// IEEE 754倍精度値のビット列を固定小数点の生値へ無損失で変換します。
+        /// 非有限値、範囲外、または現在の分解能で表現できない値は失敗します。
+        /// </summary>
+        public static bool TryFromDouble(double value,int fractionalBits,out LogicalIntRaw result)
+        {
+            result=LogicalIntRaw.Zero;
+
+            long signedBits=BitConverter.DoubleToInt64Bits(value);
+            ulong bits=unchecked((ulong)signedBits);
+            bool isNegative=(bits&0x8000000000000000UL)!=0UL;
+            int exponentBits=(int)((bits>>52)&0x7ffUL);
+            ulong fractionBits=bits&0x000fffffffffffffUL;
+            if(exponentBits==0x7ff)
+            {
+                return false;
+            }
+
+            if(exponentBits==0&&fractionBits==0UL)
+            {
+                return true;
+            }
+
+            ulong significand;
+            int binaryExponent;
+            if(exponentBits==0)
+            {
+                significand=fractionBits;
+                binaryExponent=-1074;
+            }
+            else
+            {
+                significand=0x0010000000000000UL|fractionBits;
+                binaryExponent=exponentBits-1023-52;
+            }
+
+            int shift=binaryExponent+fractionalBits;
+            LogicalIntRaw magnitude;
+            bool placed=shift>=0
+                ? TryPlaceLeftShifted(significand,shift,isNegative,out magnitude)
+                : TryShiftRightWithoutLoss(significand,-shift,out magnitude);
+            if(!placed)
+            {
+                return false;
+            }
+
+            if(magnitude.IsZero)
+            {
+                return true;
+            }
+
+            if(!isNegative)
+            {
+                result=magnitude;
+                return true;
+            }
+
+            if(magnitude==LogicalIntRaw.MinValue)
+            {
+                result=LogicalIntRaw.MinValue;
+                return true;
+            }
+
+            return LogicalIntRaw.TryNegate(magnitude,out result);
+        }
+
+        /// <summary>
         /// 固定小数点の生値を有限なIEEE 754単精度値へ変換します。
         /// 有効桁から外れるビットは最近接偶数へ丸め、有限範囲を超える場合は失敗します。
         /// </summary>
@@ -149,6 +215,68 @@ namespace Omni.Core
             }
 
             result = BitConverter.Int32BitsToSingle(unchecked((int)floatBits));
+            return true;
+        }
+
+        /// <summary>
+        /// 固定小数点の生値を有限なIEEE 754倍精度値へ変換します。
+        /// 有効桁から外れるビットは最近接偶数へ丸めます。
+        /// </summary>
+        public static bool TryToDouble(
+            in LogicalIntRaw raw,int fractionalBits,out double result)
+        {
+            result=0.0;
+            if(raw.IsZero)
+            {
+                return true;
+            }
+
+            bool isNegative=raw.IsNegative;
+            LogicalIntRaw magnitude=isNegative
+                ? LogicalIntRaw.NegateWrapped(raw)
+                : raw;
+            int highestBit=HighestSetBitPosition(magnitude);
+            int unbiasedExponent=highestBit-fractionalBits;
+
+            ulong doubleBits;
+            if(unbiasedExponent>=-1022)
+            {
+                int rightShift=highestBit-52;
+                ulong significand=RoundMagnitudeToUInt64(magnitude,rightShift);
+                if(significand==(1UL<<53))
+                {
+                    significand>>=1;
+                    unbiasedExponent++;
+                }
+
+                if(unbiasedExponent>1023)
+                {
+                    return false;
+                }
+
+                ulong exponent=(ulong)(unbiasedExponent+1023);
+                doubleBits=(exponent<<52)|(significand&0x000fffffffffffffUL);
+            }
+            else
+            {
+                int rightShift=fractionalBits-1074;
+                ulong significand=RoundMagnitudeToUInt64(magnitude,rightShift);
+                if(significand==0UL)
+                {
+                    return true;
+                }
+
+                doubleBits=significand>=(1UL<<52)
+                    ? 0x0010000000000000UL
+                    : significand;
+            }
+
+            if(isNegative)
+            {
+                doubleBits|=0x8000000000000000UL;
+            }
+
+            result=BitConverter.Int64BitsToDouble(unchecked((long)doubleBits));
             return true;
         }
 

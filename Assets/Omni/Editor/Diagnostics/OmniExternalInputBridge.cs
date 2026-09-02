@@ -20,6 +20,7 @@ namespace Omni.Editor.Diagnostics
         KeyDown,
         KeyUp,
         CaptureSceneView,
+        MouseLeftDrag,
     }
 
     /// <summary>
@@ -64,6 +65,7 @@ namespace Omni.Editor.Diagnostics
         public int cursorX;
         public int cursorY;
         public int cursorSettleAttempts;
+        public int cursorReleaseAttempts;
         public uint sentInputCount;
         public bool mouseDownObserved;
     }
@@ -95,7 +97,7 @@ namespace Omni.Editor.Diagnostics
         internal const int ProtocolVersion = 1;
         private const double ResponseTimeoutSeconds = 10.0;
         private static readonly string DirectoryPath = Path.GetFullPath(
-            Path.Combine("Temp", "OmniGalaxyExternalInput"));
+            Path.Combine(Application.dataPath, "..", "Temp", "OmniGalaxyExternalInput"));
         private static readonly string RequestPath = Path.Combine(DirectoryPath, "request.json");
         private static readonly string ResponsePath = Path.Combine(DirectoryPath, "response.json");
         private static readonly string MouseDownObservedPath = Path.Combine(
@@ -115,6 +117,8 @@ namespace Omni.Editor.Diagnostics
         private static bool s_WaitingForScreenRect;
         private static int s_ScreenRectAttemptCount;
         private static int s_PublishAttemptCount;
+        private static Vector2Int s_LastPublishedCapturePixel;
+        private static bool s_HasLastPublishedCapturePixel;
         private const int MaximumScreenRectAttempts = 8;
         private const int MaximumPublishAttempts = 30;
         private const float ScreenRectTolerance = 16.0f;
@@ -215,6 +219,27 @@ namespace Omni.Editor.Diagnostics
                 completion);
         }
 
+        /// <summary>
+        /// Scene View上の始点から終点へ、外部Windowsプロセスで実LMBドラッグを送ります。
+        /// Move/Rotate/Scaleギズモの検証では製品APIを直接呼ばず、この物理入力列だけを使います。
+        /// </summary>
+        internal static void RequestLeftDrag(
+            SceneView sceneView,
+            Vector2 startGuiPosition,
+            Vector2 endGuiPosition,
+            Action<bool, string> completion)
+        {
+            RequestCore(
+                sceneView,
+                startGuiPosition,
+                endGuiPosition,
+                OmniExternalInputKind.MouseLeftDrag,
+                0,
+                0,
+                null,
+                completion);
+        }
+
         private static void RequestCore(
             SceneView sceneView,
             Vector2 guiPosition,
@@ -251,6 +276,8 @@ namespace Omni.Editor.Diagnostics
             s_WaitingForScreenRect = true;
             s_ScreenRectAttemptCount = 0;
             s_PublishAttemptCount = 0;
+            s_LastPublishedCapturePixel = default;
+            s_HasLastPublishedCapturePixel = false;
 
             Directory.CreateDirectory(DirectoryPath);
             _ = TryDeleteIfExists(RequestPath);
@@ -365,9 +392,10 @@ namespace Omni.Editor.Diagnostics
                     }
                     break;
                 case OmniExternalInputKind.MouseRightDrag:
+                case OmniExternalInputKind.MouseLeftDrag:
                     if (request.virtualKey != 0 || request.wheelDelta != 0)
                     {
-                        reason = "right mouse drag payload is invalid";
+                        reason = "mouse drag payload is invalid";
                         return false;
                     }
                     if (request.screenEndX < request.sceneViewLeft ||
@@ -375,7 +403,7 @@ namespace Omni.Editor.Diagnostics
                         request.screenEndY < request.sceneViewTop ||
                         request.screenEndY >= request.sceneViewBottom)
                     {
-                        reason = "right mouse drag end is outside the Scene View rectangle";
+                        reason = "mouse drag end is outside the Scene View rectangle";
                         return false;
                     }
                     break;
@@ -555,6 +583,13 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
+            if (s_Kind == OmniExternalInputKind.CaptureSceneView)
+            {
+                s_LastPublishedCapturePixel =
+                    ConvertRequestTargetToCapturePixelForTesting(request);
+                s_HasLastPublishedCapturePixel = true;
+            }
+
             try
             {
                 string temporaryPath = RequestPath + ".tmp";
@@ -610,6 +645,30 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
+        /// 外部CopyFromScreenで作るPNGの左上を原点とした実ターゲット画素を返します。
+        /// Scene View上部Toolbarの高さを画像中心へ暗黙に足さず、公開済みrequestの物理矩形から
+        /// 同じ座標を引くことが重要です。
+        /// </summary>
+        internal static Vector2Int ConvertRequestTargetToCapturePixelForTesting(
+            OmniExternalInputRequest request)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
+
+            return new Vector2Int(
+                request.screenX - request.sceneViewLeft,
+                request.screenY - request.sceneViewTop);
+        }
+
+        internal static bool TryGetLastPublishedCapturePixel(out Vector2Int pixel)
+        {
+            pixel = s_LastPublishedCapturePixel;
+            return s_HasLastPublishedCapturePixel;
+        }
+
+        /// <summary>
         /// camera-local GUI座標で最前面のUI Toolkit要素を調べ、物理入力がScene canvasへ
         /// 到達する点だけを許可します。GPU/Unity Pickingが空でもOverlay上ならMissではありません。
         /// </summary>
@@ -660,56 +719,81 @@ namespace Omni.Editor.Diagnostics
             return false;
         }
 
-        private static void PollResponse()
+        private static void PollResponse() => _ = PumpPendingResponse();
+
+        /// <summary>
+        /// 既に公開済みの外部応答をownerのwatchdogより先に確定します。
+        /// </summary>
+        /// <returns>この呼出しで保留要求を成功または失敗として完了した場合はtrue。</returns>
+        internal static bool PumpPendingResponse()
         {
             if (!IsPending)
             {
                 EditorApplication.update -= PollResponse;
-                return;
+                return false;
             }
+            if (s_WaitingForScreenRect)
+            {
+                // request.jsonは次のScene View Repaintで原子的に公開され、その時点で初めて
+                // s_Deadlineが設定されます。常駐owner watchdogがRepaintより先に走っても、
+                // 未公開状態（deadline=0）をresponse timeoutとして完了してはいけません。
+                return false;
+            }
+
+            string responseDiagnostic = "response-file-missing";
+            if (File.Exists(ResponsePath))
+            {
+                OmniExternalInputResponse response = null;
+                string reason = "response-invalid";
+                try
+                {
+                    response = JsonUtility.FromJson<OmniExternalInputResponse>(
+                        File.ReadAllText(ResponsePath));
+                }
+                catch (Exception exception)
+                {
+                    // ConvertTo-Json/Set-Contentの書き込み途中なら期限まで再読します。
+                    responseDiagnostic = "response-read-pending: " + exception.Message;
+                }
+
+                if (response != null &&
+                    ValidateResponseForTesting(response, s_RequestId, out reason))
+                {
+                    string evidence =
+                        $"requestId={response.requestId}, kind={s_Kind}, " +
+                        $"succeeded={response.succeeded}, " +
+                        $"main={response.requestedMainWindowHandle}, foreground=" +
+                        $"{response.foregroundWindowHandle}, pointWindow={response.windowAtPointHandle}, " +
+                        $"focusedWindow={response.focusedWindowHandle}, " +
+                        $"observedDown={response.mouseDownObserved}, " +
+                        $"owned={response.pointOwnedByUnity}, requestedStart=" +
+                        $"({response.requestedStartX},{response.requestedStartY}), cursor=" +
+                        $"({response.cursorX},{response.cursorY}), settleAttempts=" +
+                        $"{response.cursorSettleAttempts}, releaseAttempts=" +
+                        $"{response.cursorReleaseAttempts}, " +
+                        $"sent={response.sentInputCount}, failure={response.failure}";
+                    // 有効な応答が既に存在する場合は、Editor主スレッド停止中にdeadlineを
+                    // 越えていても応答を優先します。callbackはJSON読込のcatch外で実行します。
+                    Complete(response.succeeded, evidence);
+                    return true;
+                }
+
+                if (response != null)
+                {
+                    responseDiagnostic = reason;
+                }
+            }
+
             if (EditorApplication.timeSinceStartup >= s_Deadline)
             {
-                Complete(false, "External input response timed out for requestId=" + s_RequestId);
-                return;
-            }
-            if (!File.Exists(ResponsePath))
-            {
-                return;
-            }
-
-            OmniExternalInputResponse response;
-            try
-            {
-                response = JsonUtility.FromJson<OmniExternalInputResponse>(
-                    File.ReadAllText(ResponsePath));
-            }
-            catch (Exception)
-            {
-                // ConvertTo-Json/Set-Contentの書き込み途中なら次updateで再読します。
-                return;
+                Complete(
+                    false,
+                    "External input response timed out for requestId=" + s_RequestId +
+                    "; " + responseDiagnostic);
+                return true;
             }
 
-            if (!ValidateResponseForTesting(response, s_RequestId, out string reason))
-            {
-                // 前回要求の応答や書き込み途中は、期限まで待ちます。
-                return;
-            }
-
-            string evidence =
-                $"requestId={response.requestId}, kind={s_Kind}, " +
-                $"succeeded={response.succeeded}, " +
-                $"main={response.requestedMainWindowHandle}, foreground=" +
-                $"{response.foregroundWindowHandle}, pointWindow={response.windowAtPointHandle}, " +
-                $"focusedWindow={response.focusedWindowHandle}, " +
-                $"observedDown={response.mouseDownObserved}, " +
-                $"owned={response.pointOwnedByUnity}, requestedStart=" +
-                $"({response.requestedStartX},{response.requestedStartY}), cursor=" +
-                $"({response.cursorX},{response.cursorY}), settleAttempts=" +
-                $"{response.cursorSettleAttempts}, " +
-                $"sent={response.sentInputCount}, failure={response.failure}";
-            // 完了callbackはJSON読込のcatch外で実行します。callback内の製品・検証例外を
-            // 「書き込み途中」と誤認して握り潰すと、所有側state machineが永久停止します。
-            Complete(response.succeeded, evidence);
+            return false;
         }
 
         private static void Complete(bool succeeded, string message)

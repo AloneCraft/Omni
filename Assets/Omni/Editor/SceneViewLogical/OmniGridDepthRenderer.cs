@@ -360,7 +360,10 @@ namespace Omni.Editor.SceneViewLogical
             // SetPass失敗もCamera終端で再試行すると二重表示になり得るため、提出は必ず消費します。
             state.HasPendingFrame = false;
             state.CommandBuffer.Clear();
-            return visibleDrawn && occludedDrawn;
+            state.LastVisibleDrawn = visibleDrawn;
+            state.LastOccludedDrawn = occludedDrawn;
+            state.LastImmediateResult = visibleDrawn && occludedDrawn;
+            return state.LastImmediateResult;
         }
 
         /// <summary>
@@ -386,6 +389,40 @@ namespace Omni.Editor.SceneViewLogical
                     : OmniGridDepthRenderStatus.FallbackUnoccluded,
                 state.UseDepthOcclusion ? string.Empty : "Scene View depth is unavailable; drawing the grid unoccluded.");
             return RenderImmediate(sceneView, in submission);
+        }
+
+        internal static bool TryGetLastMeshDiagnosticsForTesting(
+            SceneView sceneView,
+            out int lineMeshVertexCount,
+            out int glyphMeshVertexCount,
+            out bool hasPendingFrame,
+            out bool useDepthOcclusion,
+            out bool lastVisibleDrawn,
+            out bool lastOccludedDrawn,
+            out bool lastImmediateResult)
+        {
+            lineMeshVertexCount = 0;
+            glyphMeshVertexCount = 0;
+            hasPendingFrame = false;
+            useDepthOcclusion = false;
+            lastVisibleDrawn = false;
+            lastOccludedDrawn = false;
+            lastImmediateResult = false;
+            if (sceneView == null || sceneView.camera == null ||
+                !States.TryGetValue(sceneView.camera.GetEntityId(), out PerSceneViewState state) ||
+                state.SceneView != sceneView)
+            {
+                return false;
+            }
+
+            lineMeshVertexCount = state.Mesh != null ? state.Mesh.vertexCount : 0;
+            glyphMeshVertexCount = state.GlyphMesh != null ? state.GlyphMesh.vertexCount : 0;
+            hasPendingFrame = state.HasPendingFrame;
+            useDepthOcclusion = state.UseDepthOcclusion;
+            lastVisibleDrawn = state.LastVisibleDrawn;
+            lastOccludedDrawn = state.LastOccludedDrawn;
+            lastImmediateResult = state.LastImmediateResult;
+            return true;
         }
         private static bool DrawImmediateMesh(Mesh mesh, Material material, int pass)
         {
@@ -739,6 +776,9 @@ namespace Omni.Editor.SceneViewLogical
             internal bool UseDepthOcclusion;
             internal bool ShaderMissingLogged;
             internal bool DepthUnavailableLogged;
+            internal bool LastVisibleDrawn;
+            internal bool LastOccludedDrawn;
+            internal bool LastImmediateResult;
 
             internal PerSceneViewState(SceneView sceneView)
             {

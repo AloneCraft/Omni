@@ -50,6 +50,24 @@ namespace Omni.Galaxy.Editor{
                     builder.AppendLine($"RadialCamera: enabled={radial.enabled} mode={radial.mode} linearRadius={radial.linearRadius} autoScale={radial.autoRadialScale} nearClip={radial.EffectiveNearClip} farClip={radial.EffectiveFarClip} log2ViewScale={radial.EffectiveLog2ViewScale:0.###}");
                 }
 
+                OmniLogicalNearClip logicalNear;
+                if(OmniCullingDebug.TryGetPendingLogicalNearClip(camera,out logicalNear)||
+                    OmniCullingDebug.TryGetLastFrameLogicalNearClip(camera,out logicalNear)){
+                    builder.AppendLine(
+                        $"lastFrame.logicalNear: resolved={logicalNear.Resolved} " +
+                        $"renderNear={logicalNear.RenderNear:R} cameraNear={logicalNear.CameraNear:R} " +
+                        $"exact={logicalNear.HardwarePlaneMatchesLogical}");
+                }
+
+                OmniProjectionClip projectionClip;
+                if(OmniCullingDebug.TryGetPendingProjectionClip(camera,out projectionClip)||
+                    OmniCullingDebug.TryGetLastFrameProjectionClip(camera,out projectionClip)){
+                    builder.AppendLine(
+                        $"lastFrame.projection: neededFar={projectionClip.NeededFar:R} " +
+                        $"inputFar={projectionClip.InputFar:R} appliedFar={projectionClip.AppliedFar:R} " +
+                        $"overridden={projectionClip.Overridden}");
+                }
+
                 LogicalTransform cameraLogical=camera.GetComponent<LogicalTransform>();
                 if(cameraLogical==null){
                     builder.AppendLine("camera.LogicalTransform=NULL");

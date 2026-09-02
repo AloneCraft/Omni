@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using Omni.Core;
+using Omni.Editor.Diagnostics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -15,8 +16,6 @@ namespace Omni.Editor
     /// </summary>
     public static class OmniInteractionTestSceneBuilder
     {
-        public const int UnityBoundaryReferenceLayer = 30;
-
         public const string SceneDirectory =
             "Assets/_Project/Scenes/OmniInteractionStages";
         public const string MaterialDirectory =
@@ -157,17 +156,20 @@ namespace Omni.Editor
                 "UnityForegroundProbe", unityReferences.transform,
                 new Vector3(-2500, 0, 5000),
                 1000.0f, materials[3]);
-            unityForeground.layer = UnityBoundaryReferenceLayer;
+            unityForeground.layer = InteractionStageBoundaryLayers.UnityForeground;
             GameObject unityMoon = CreateStandardSphere(
                 "UnityMoon", unityReferences.transform, new Vector3(0, 0, 20000),
                 2000.0f, materials[0]);
-            unityMoon.layer = UnityBoundaryReferenceLayer;
-            CreateLogicalSphere(
+            unityMoon.layer = InteractionStageBoundaryLayers.UnityMoon;
+            GameObject foreground = CreateLogicalSphere(
                 "ForegroundProbe", rig, "-2500", "0", "5000", "1000", materials[3]);
-            CreateLogicalSphere(
+            foreground.layer = InteractionStageBoundaryLayers.RadialForeground;
+            GameObject moon = CreateLogicalSphere(
                 "Moon", rig, "0", "0", "20000", "2000", materials[0]);
-            CreateLogicalSphere(
+            moon.layer = InteractionStageBoundaryLayers.RadialMoon;
+            GameObject outside = CreateLogicalSphere(
                 "OutsideProbe", rig, "2500", "0", "-20000", "2000", materials[2]);
+            outside.layer = InteractionStageBoundaryLayers.RadialOutside;
         }
 
         private static void BuildCachedPopulation(

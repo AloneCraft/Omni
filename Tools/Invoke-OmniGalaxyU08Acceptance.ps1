@@ -285,7 +285,7 @@ try {
 }
 
 if ($PassThru) {
-    [pscustomobject]@{
+    return [pscustomobject]@{
         RunId = $RunId
         Succeeded = $succeeded
         ResultPath = $manifestPath

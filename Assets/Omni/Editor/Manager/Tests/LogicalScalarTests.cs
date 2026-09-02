@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using Omni.Core;
 
@@ -161,6 +162,36 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(LogicalScalar.TryFromFloat(float.NaN,out _),Is.False);
             Assert.That(LogicalScalar.TryFromFloat(float.PositiveInfinity,out _),Is.False);
             Assert.That(LogicalScalar.TryFromFloat(float.NegativeInfinity,out _),Is.False);
+        }
+
+        [Test]
+        public void InternalDoubleConversion_RoundTripsWithoutManagedAllocation()
+        {
+            double[] values={1.0,1.5,-2.25,1.0e-20,1.0e20,Math.PI};
+            foreach(double value in values)
+            {
+                Assert.That(LogicalScalar.TryFromDouble(value,out LogicalScalar logical),Is.True);
+                Assert.That(logical.TryToDouble(out double roundTrip),Is.True);
+                Assert.That(
+                    BitConverter.DoubleToInt64Bits(roundTrip),
+                    Is.EqualTo(BitConverter.DoubleToInt64Bits(value)));
+            }
+
+            Assert.That(LogicalScalar.TryFromDouble(double.NaN,out _),Is.False);
+            Assert.That(LogicalScalar.TryFromDouble(double.PositiveInfinity,out _),Is.False);
+
+            LogicalScalar.TryFromDouble(Math.PI,out LogicalScalar warmup);
+            warmup.TryToDouble(out _);
+            long before=GC.GetAllocatedBytesForCurrentThread();
+            bool succeeded=true;
+            for(int index=0;index<64;index++)
+            {
+                succeeded&=LogicalScalar.TryFromDouble(Math.PI+index,out LogicalScalar converted);
+                succeeded&=converted.TryToDouble(out _);
+            }
+            long after=GC.GetAllocatedBytesForCurrentThread();
+            Assert.That(succeeded,Is.True);
+            Assert.That(after-before,Is.EqualTo(0));
         }
 
         [Test]

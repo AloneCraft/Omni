@@ -50,6 +50,7 @@ namespace Omni.Galaxy{
         private bool m_Playing;
         private int m_LastShotIndex=-1;
         private bool m_SuppressSound;
+        private GalaxyLogDistanceCurve m_DistanceCurve;
 
         /// <summary>現在の再生時刻（秒）。</summary>
         public double CurrentTime{
@@ -94,6 +95,7 @@ namespace Omni.Galaxy{
             this.m_Audio=audio;
             this.m_Bodies=bodies;
             this.m_KeyLight=keyLight;
+            this.m_DistanceCurve=default;
         }
 
         /// <summary>再生するショーを差し替えます。プリセット切替（Short/Standard/Long）に使います。</summary>
@@ -101,10 +103,15 @@ namespace Omni.Galaxy{
         public void SetShow(GalaxyShowDefinition show){
             this.m_Show=show;
             this.m_LastShotIndex=-1;
+            this.m_DistanceCurve=default;
+            if(this.m_Caption!=null){
+                this.m_Caption.PrewarmForShow(show);
+            }
         }
 
         private void OnEnable(){
             this.m_LastShotIndex=-1;
+            this.m_DistanceCurve=default;
             if(this.m_PlayOnEnable){
                 this.Play();
             }
@@ -115,6 +122,9 @@ namespace Omni.Galaxy{
             this.m_Time=0.0;
             this.m_Playing=true;
             this.m_LastShotIndex=-1;
+            if(this.m_Caption!=null){
+                this.m_Caption.PrewarmForShow(this.m_Show);
+            }
             if(this.m_Audio!=null&&this.m_Show!=null){
                 this.m_Audio.PlayMusic(this.m_Show.BackgroundMusic,this.m_Show.MusicVolume);
             }
@@ -133,6 +143,16 @@ namespace Omni.Galaxy{
             this.m_LastShotIndex=-1;
             this.Evaluate(timeSeconds);
             this.m_SuppressSound=false;
+        }
+
+        /// <summary>
+        /// 検証撮影中だけ通常再生を停止し、指定時刻の状態をフレーム間で固定します。
+        /// settle待ちの間にUpdateがShot境界を跨ぎ、Camera・Caption・Radial Snapshotが
+        /// 別時刻になることを防ぐ内部入口です。通常の再生APIには影響しません。
+        /// </summary>
+        internal void SeekAndEvaluateForCapture(double timeSeconds){
+            this.m_Playing=false;
+            this.SeekAndEvaluate(timeSeconds);
         }
 
         private void Update(){
@@ -176,7 +196,6 @@ namespace Omni.Galaxy{
             // カメラを置く前に対象の島を有効化します。他の島は無効になるので、
             // 背景に別の比較セットが映り込むことがありません。
             this.m_Bodies.SetActiveIsland(shot.TargetIsland);
-
             this.ApplyCamera(in shot,normalized);
             this.m_Bodies.ApplySpin(timeSeconds);
 
@@ -215,15 +234,30 @@ namespace Omni.Galaxy{
                 }
 
                 float eased;
+                float fieldOfView;
                 LogicalPosition3 cameraPosition;
                 LogicalVector3 direction;
                 using(OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildLogicalPose.Auto()){
                     eased=shot.ApplyEase(normalized);
+                    fieldOfView=Mathf.Lerp(
+                        shot.StartFieldOfView,shot.EndFieldOfView,eased);
                     LogicalScalar startRadii=MaxLogical(shot.StartDistanceRadii,MinimumDistanceRadii);
                     LogicalScalar endRadii=MaxLogical(shot.EndDistanceRadii,MinimumDistanceRadii);
                     if(!LogicalScalar.TryMultiply(info.RadiusMeters,startRadii,out LogicalScalar startDistance)||
-                        !LogicalScalar.TryMultiply(info.RadiusMeters,endRadii,out LogicalScalar endDistance)||
-                        !GalaxyMath.TryLerpDistanceLog2(startDistance,endDistance,eased,out LogicalScalar distance)){
+                        !LogicalScalar.TryMultiply(info.RadiusMeters,endRadii,out LogicalScalar endDistance)){
+                        return;
+                    }
+
+                    if(!this.m_DistanceCurve.Matches(startDistance,endDistance)){
+                        if(!GalaxyLogDistanceCurve.TryCreate(
+                            startDistance,endDistance,out GalaxyLogDistanceCurve rebuiltCurve)){
+                            return;
+                        }
+
+                        this.m_DistanceCurve=rebuiltCurve;
+                    }
+
+                    if(!this.m_DistanceCurve.TryEvaluate(eased,out LogicalScalar distance)){
                         return;
                     }
 
@@ -233,9 +267,24 @@ namespace Omni.Galaxy{
                         return;
                     }
 
-                    if(!LogicalVector3.TryScale(shot.LookOffsetRadii,info.RadiusMeters,out LogicalVector3 lookOffset)||
+                    if(!shot.TryEvaluateLookOffset(
+                            startDistance,endDistance,distance,
+                            out LogicalVector3 lookOffsetRadii)||
+                        !shot.TryFitTargetDistanceForAspect(
+                            info.RadiusMeters,
+                            lookOffsetRadii,
+                            direction,
+                            distance,
+                            fieldOfView,
+                            ResolveCameraAspect(this.m_Camera),
+                            out LogicalScalar aspectFittedDistance)||
+                        !LogicalVector3.TryScale(
+                            lookOffsetRadii,info.RadiusMeters,
+                            out LogicalVector3 lookOffset)||
                         !LogicalPosition3.TryAdd(targetPosition,lookOffset,out LogicalPosition3 lookAt)||
-                        !LogicalVector3.TryScale(direction,distance,out LogicalVector3 cameraOffset)||
+                        !LogicalVector3.TryScale(
+                            direction,aspectFittedDistance,
+                            out LogicalVector3 cameraOffset)||
                         !LogicalPosition3.TryAdd(lookAt,cameraOffset,out cameraPosition)){
                         return;
                     }
@@ -247,17 +296,24 @@ namespace Omni.Galaxy{
                         return;
                     }
 
-                    Vector3 unityDirection=new Vector3(unityDirectionFloat.x,unityDirectionFloat.y,unityDirectionFloat.z);
+                    Vector3 unityDirection=new Vector3(
+                        unityDirectionFloat.x,
+                        unityDirectionFloat.y,
+                        unityDirectionFloat.z);
                     if(unityDirection.sqrMagnitude>1e-12f){
-                        Quaternion unityRotation=Quaternion.LookRotation(-unityDirection,Vector3.up);
-                        if(LogicalQuaternion.TryFromFloat4(unityRotation.x,unityRotation.y,unityRotation.z,unityRotation.w,out LogicalQuaternion logicalRotation)){
+                        Quaternion unityRotation=Quaternion.LookRotation(
+                            -unityDirection,Vector3.up);
+                        if(LogicalQuaternion.TryFromFloat4(
+                            unityRotation.x,unityRotation.y,
+                            unityRotation.z,unityRotation.w,
+                            out LogicalQuaternion logicalRotation)){
                             this.m_CameraLogicalTransform.LocalRotation=logicalRotation;
                         }
                     }
 
                     this.m_CameraLogicalTransform.SyncUnityTransform();
                     if(this.m_Camera!=null){
-                        this.m_Camera.fieldOfView=Mathf.Lerp(shot.StartFieldOfView,shot.EndFieldOfView,eased);
+                        this.m_Camera.fieldOfView=fieldOfView;
                     }
                 }
 
@@ -268,6 +324,31 @@ namespace Omni.Galaxy{
         }
         private static LogicalScalar MaxLogical(in LogicalScalar left,in LogicalScalar right){
             return left>=right?left:right;
+        }
+
+        /// <summary>
+        /// 現在の描画先に対応するCamera aspectを返します。Game Viewを縦長へDockした場合や
+        /// 検証用RenderTextureでも、Project既定の16:9を仮定せず実画素寸法を使います。
+        /// </summary>
+        private static float ResolveCameraAspect(Camera camera){
+            const float fallbackAspect=16.0f/9.0f;
+            if(camera==null){
+                return fallbackAspect;
+            }
+
+            int pixelWidth=camera.pixelWidth;
+            int pixelHeight=camera.pixelHeight;
+            if(pixelWidth>0&&pixelHeight>0){
+                float pixelAspect=(float)pixelWidth/pixelHeight;
+                if(float.IsFinite(pixelAspect)&&pixelAspect>0.0f){
+                    return pixelAspect;
+                }
+            }
+
+            float configuredAspect=camera.aspect;
+            return float.IsFinite(configuredAspect)&&configuredAspect>0.0f
+                ? configuredAspect
+                : fallbackAspect;
         }
 
         private static LogicalScalar LogicalFromFloatOrThrow(float value){

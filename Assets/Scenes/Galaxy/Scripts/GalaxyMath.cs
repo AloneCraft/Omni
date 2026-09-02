@@ -1,3 +1,4 @@
+using System;
 using Omni.Core;
 using Unity.Mathematics;
 using UnityEngine;
@@ -71,13 +72,14 @@ namespace Omni.Galaxy{
         }
 
         /// <summary>
-        /// Logical距離を対数2空間で補間します。端点・全中間計算はLogicalScalarのまま保ち、
-        /// 演出用の比率だけをfloat入力として受け取ります。
+        /// Logical距離を対数2空間で補間します。端点はraw一致で保持し、中間だけを
+        /// 倍精度の対数境界で評価してLogicalScalarへ無損失変換します。
         /// </summary>
         public static bool TryLerpDistanceLog2(in LogicalScalar fromDistance,in LogicalScalar toDistance,float t,out LogicalScalar result){
             result=LogicalScalar.Zero;
-            return LogicalScalar.TryFromFloat(t,out LogicalScalar logicalT)&&
-                LogicalScalar.TryLerpLog2(fromDistance,toDistance,logicalT,out result);
+            return GalaxyLogDistanceCurve.TryCreate(
+                    fromDistance,toDistance,out GalaxyLogDistanceCurve curve)&&
+                curve.TryEvaluate(t,out result);
         }
 
         /// <summary>
@@ -150,6 +152,82 @@ namespace Omni.Galaxy{
 
             // UIのCanvasGroupへ渡す最終係数だけをfloat境界へ狭小化します。
             return Mathf.Clamp01((float)alpha);
+        }
+    }
+
+    /// <summary>
+    /// Galaxyショットの不変な距離端点から作る、割当なしの対数距離カーブです。
+    /// 正本は端点のLogical値であり、キャッシュ一致判定もraw値だけで行います。
+    /// </summary>
+    internal readonly struct GalaxyLogDistanceCurve{
+        private readonly LogicalScalar m_From;
+        private readonly LogicalScalar m_To;
+        private readonly double m_FromLog2;
+        private readonly double m_ToLog2;
+        private readonly bool m_UsesLogSpace;
+        private readonly bool m_IsValid;
+
+        private GalaxyLogDistanceCurve(
+            in LogicalScalar from,in LogicalScalar to,
+            double fromLog2,double toLog2,bool usesLogSpace){
+            this.m_From=from;
+            this.m_To=to;
+            this.m_FromLog2=fromLog2;
+            this.m_ToLog2=toLog2;
+            this.m_UsesLogSpace=usesLogSpace;
+            this.m_IsValid=true;
+        }
+
+        internal bool Matches(in LogicalScalar from,in LogicalScalar to){
+            return this.m_IsValid&&this.m_From==from&&this.m_To==to;
+        }
+
+        internal static bool TryCreate(
+            in LogicalScalar from,in LogicalScalar to,out GalaxyLogDistanceCurve curve){
+            curve=default;
+            if(from<=LogicalScalar.Zero||to<=LogicalScalar.Zero){
+                curve=new GalaxyLogDistanceCurve(from,to,0.0,0.0,false);
+                return true;
+            }
+
+            if(!from.TryToDouble(out double fromValue)||
+                !to.TryToDouble(out double toValue)||
+                !(fromValue>0.0)||!(toValue>0.0)||
+                double.IsNaN(fromValue)||double.IsNaN(toValue)||
+                double.IsInfinity(fromValue)||double.IsInfinity(toValue)){
+                return false;
+            }
+
+            curve=new GalaxyLogDistanceCurve(
+                from,to,Math.Log(fromValue,2.0),Math.Log(toValue,2.0),true);
+            return true;
+        }
+
+        internal bool TryEvaluate(float t,out LogicalScalar result){
+            result=LogicalScalar.Zero;
+            if(!this.m_IsValid||float.IsNaN(t)||t<0.0f||t>1.0f){
+                return false;
+            }
+
+            if(t==0.0f||this.m_From==this.m_To){
+                result=this.m_From;
+                return true;
+            }
+
+            if(t==1.0f){
+                result=this.m_To;
+                return true;
+            }
+
+            if(!this.m_UsesLogSpace){
+                return LogicalScalar.TryFromFloat(t,out LogicalScalar logicalT)&&
+                    LogicalScalar.TryLerp(this.m_From,this.m_To,logicalT,out result);
+            }
+
+            double logValue=this.m_FromLog2+
+                ((this.m_ToLog2-this.m_FromLog2)*(double)t);
+            double value=Math.Pow(2.0,logValue);
+            return LogicalScalar.TryFromDouble(value,out result);
         }
     }
 }

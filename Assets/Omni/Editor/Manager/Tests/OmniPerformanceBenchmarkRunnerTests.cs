@@ -1,5 +1,7 @@
+using System;
 using NUnit.Framework;
 using Omni.Diagnostics;
+using Unity.Profiling;
 
 namespace Omni.Editor.Manager.Tests{
     /// <summary>
@@ -31,6 +33,90 @@ namespace Omni.Editor.Manager.Tests{
                 new[]{"Omni.exe","-omni-benchmark-frames","300"}),Is.False);
             Assert.That(OmniPerformanceBenchmarkRunner.IsBenchmarkRequested(
                 new[]{"Omni.exe","-omni-benchmark"}),Is.True);
+        }
+
+        /// <summary>Recorder二分診断も専用スイッチの完全一致だけで有効になります。</summary>
+        [Test]
+        public void IsMinimalRecorderDiagnosticsRequested_RequiresDedicatedSwitch(){
+            Assert.That(OmniPerformanceBenchmarkRunner.IsMinimalRecorderDiagnosticsRequested(
+                new[]{"Omni.exe"}),Is.False);
+            Assert.That(OmniPerformanceBenchmarkRunner.IsMinimalRecorderDiagnosticsRequested(
+                new[]{"Omni.exe","-omni-benchmark-minimal-recorders-extra"}),Is.False);
+            Assert.That(OmniPerformanceBenchmarkRunner.IsMinimalRecorderDiagnosticsRequested(
+                new[]{"Omni.exe","-omni-benchmark-minimal-recorders"}),Is.True);
+        }
+
+        /// <summary>最小構成はGC observer自身を分離するため、FrameTiming recorderも起動しません。</summary>
+        [Test]
+        public void ShouldStartFrameTimingRecorders_DisablesThemForMinimalDiagnostics(){
+            Assert.That(
+                OmniPerformanceBenchmarkRunner.ShouldStartFrameTimingRecorders(false),
+                Is.True);
+            Assert.That(
+                OmniPerformanceBenchmarkRunner.ShouldStartFrameTimingRecorders(true),
+                Is.False);
+        }
+
+        /// <summary>GC計測窓は準備済みかつ未採取の標本に一度だけ開きます。</summary>
+        [Test]
+        public void ShouldOpenGcMeasurementWindow_RequiresPreparedRemainingSample(){
+            Assert.That(
+                OmniPerformanceBenchmarkRunner.ShouldOpenGcMeasurementWindow(
+                    false,false,0,20),
+                Is.False);
+            Assert.That(
+                OmniPerformanceBenchmarkRunner.ShouldOpenGcMeasurementWindow(
+                    true,true,0,20),
+                Is.False);
+            Assert.That(
+                OmniPerformanceBenchmarkRunner.ShouldOpenGcMeasurementWindow(
+                    false,true,20,20),
+                Is.False);
+            Assert.That(
+                OmniPerformanceBenchmarkRunner.ShouldOpenGcMeasurementWindow(
+                    false,true,19,20),
+                Is.True);
+        }
+
+        /// <summary>GCゲートは計測用workerを含めず、Runner生成threadだけを採取します。</summary>
+        [Test]
+        public void GetMainThreadGcRecorderOptions_CollectsOnlyCurrentThread(){
+            ProfilerRecorderOptions options=
+                OmniPerformanceBenchmarkRunner.GetMainThreadGcRecorderOptions();
+
+            Assert.That(
+                (options&ProfilerRecorderOptions.CollectOnlyOnCurrentThread)!=0,
+                Is.True);
+            Assert.That(
+                (options&ProfilerRecorderOptions.SumAllSamplesInFrame)!=0,
+                Is.True);
+            Assert.That(
+                (options&ProfilerRecorderOptions.WrapAroundWhenCapacityReached)!=0,
+                Is.True);
+        }
+
+        /// <summary>全thread集計済みcounterではなく、thread filter可能なmarkerを使います。</summary>
+        [Test]
+        public void MainThreadGcAllocationMarkerName_UsesGcAllocMarker(){
+            Assert.That(
+                OmniPerformanceBenchmarkRunner.MainThreadGcAllocationMarkerName,
+                Is.EqualTo("GC.Alloc"));
+            Assert.That(
+                OmniPerformanceBenchmarkRunner.MainThreadGcAllocationMetricName,
+                Is.EqualTo("GC.Alloc.Sample.Count"));
+        }
+
+        /// <summary>
+        /// 直接バイトcounterのsupport probeが、未対応時は0、対応時は既知payload以上を返すことを
+        /// 検証します。Unity 6.5のEditor／Windows IL2CPPでは0を返す環境があります。
+        /// </summary>
+        [Test]
+        public void ProbeMainThreadAllocatedBytesCounter_ReportsSupportedOrUnsupported(){
+            long allocated=
+                OmniPerformanceBenchmarkRunner.ProbeMainThreadAllocatedBytesCounter(4096);
+
+            Assert.That(allocated==0L||allocated>=4096L,Is.True,
+                "support probeは未対応の0、または既知payload以上の観測値だけを返します。");
         }
 
         /// <summary>
@@ -88,6 +174,110 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(OmniPerformanceBenchmarkRunner.IsValidFrameTimingValue(float.NaN),Is.False);
             Assert.That(OmniPerformanceBenchmarkRunner.IsValidFrameTimingValue(float.PositiveInfinity),Is.False);
             Assert.That(OmniPerformanceBenchmarkRunner.IsValidFrameTimingValue(0.001f),Is.True);
+        }
+
+        /// <summary>
+        /// 要求したCPU/GPU timingが同じフレームで揃った場合だけ、計測標本へ採用します。
+        /// </summary>
+        [Test]
+        public void HasCompleteFrameTiming_RequiresCpuAndGpuFromSameFrame(){
+            Assert.That(OmniPerformanceBenchmarkRunner.HasCompleteFrameTiming(
+                false,1.0f,1.0f),Is.False);
+            Assert.That(OmniPerformanceBenchmarkRunner.HasCompleteFrameTiming(
+                true,0.0f,1.0f),Is.False);
+            Assert.That(OmniPerformanceBenchmarkRunner.HasCompleteFrameTiming(
+                true,1.0f,0.0f),Is.False);
+            Assert.That(OmniPerformanceBenchmarkRunner.HasCompleteFrameTiming(
+                true,float.NaN,1.0f),Is.False);
+            Assert.That(OmniPerformanceBenchmarkRunner.HasCompleteFrameTiming(
+                true,1.0f,float.PositiveInfinity),Is.False);
+            Assert.That(OmniPerformanceBenchmarkRunner.HasCompleteFrameTiming(
+                true,1.0f,1.0f),Is.True);
+        }
+
+        /// <summary>
+        /// GPU timing欠測は有限回だけ再試行し、境界到達時に診断付きで停止します。
+        /// </summary>
+        [Test]
+        public void HasExceededFrameTimingRetryLimit_StopsAtExactBoundary(){
+            Assert.That(OmniPerformanceBenchmarkRunner.HasExceededFrameTimingRetryLimit(
+                299,300),Is.False);
+            Assert.That(OmniPerformanceBenchmarkRunner.HasExceededFrameTimingRetryLimit(
+                300,300),Is.True);
+            Assert.That(OmniPerformanceBenchmarkRunner.HasExceededFrameTimingRetryLimit(
+                301,300),Is.True);
+            Assert.That(OmniPerformanceBenchmarkRunner.HasExceededFrameTimingRetryLimit(
+                1,0),Is.False);
+        }
+
+        /// <summary>
+        /// 常駐Profiler counterのnanosecondsをFrameTiming互換millisecondsへ無割当で変換します。
+        /// </summary>
+        [Test]
+        public void TryConvertFrameTimingCounters_RequiresCpuAndGpuAndConvertsUnits(){
+            Assert.That(OmniPerformanceBenchmarkRunner.TryConvertFrameTimingCounters(
+                1_000_000L,750_000L,500_000L,2_000_000L,
+                out float cpuTotalMs,
+                out float cpuMainMs,
+                out float cpuRenderMs,
+                out float gpuMs),Is.True);
+            Assert.That(cpuTotalMs,Is.EqualTo(1.0f));
+            Assert.That(cpuMainMs,Is.EqualTo(0.75f));
+            Assert.That(cpuRenderMs,Is.EqualTo(0.5f));
+            Assert.That(gpuMs,Is.EqualTo(2.0f));
+
+            Assert.That(OmniPerformanceBenchmarkRunner.TryConvertFrameTimingCounters(
+                0L,750_000L,500_000L,2_000_000L,
+                out _,out _,out _,out _),Is.False);
+            Assert.That(OmniPerformanceBenchmarkRunner.TryConvertFrameTimingCounters(
+                1_000_000L,750_000L,500_000L,0L,
+                out _,out _,out _,out _),Is.False);
+        }
+
+        /// <summary>
+        /// 同じScene/Resident状態のBRG descriptor再照会は文字列を再生成しません。
+        /// </summary>
+        [Test]
+        public void SceneBrgDescriptorCache_UnchangedStateDoesNotAllocate(){
+            var cache=new OmniBenchmarkSceneBrgDescriptorCache();
+            OmniBenchmarkSceneDescriptor descriptor=cache.Resolve(
+                true,42,string.Empty,17,"Assets/Scenes/Galaxy/Galaxy.unity","build-guid");
+            for(int index=0;index<8;index++){
+                descriptor=cache.Resolve(
+                    true,42,string.Empty,17,"Assets/Scenes/Galaxy/Galaxy.unity","build-guid");
+            }
+
+            long before=GC.GetAllocatedBytesForCurrentThread();
+            for(int index=0;index<1_000;index++){
+                descriptor=cache.Resolve(
+                    true,42,string.Empty,17,"Assets/Scenes/Galaxy/Galaxy.unity","build-guid");
+            }
+            long allocated=GC.GetAllocatedBytesForCurrentThread()-before;
+
+            Assert.That(allocated,Is.Zero);
+            Assert.That(descriptor.Backend,Is.EqualTo("BatchRendererGroup"));
+            Assert.That(
+                descriptor.ContentFingerprint,
+                Is.EqualTo("build-guid:Assets/Scenes/Galaxy/Galaxy.unity:42"));
+        }
+
+        /// <summary>
+        /// SceneまたはResident世代が変わったときだけfingerprintを更新します。
+        /// </summary>
+        [Test]
+        public void SceneBrgDescriptorCache_RefreshesChangedSceneOrResidentCount(){
+            var cache=new OmniBenchmarkSceneBrgDescriptorCache();
+            OmniBenchmarkSceneDescriptor first=cache.Resolve(
+                true,42,string.Empty,17,"Assets/Scenes/Galaxy/Galaxy.unity","build-guid");
+            OmniBenchmarkSceneDescriptor residentChanged=cache.Resolve(
+                true,43,string.Empty,17,"Assets/Scenes/Galaxy/Galaxy.unity","build-guid");
+            OmniBenchmarkSceneDescriptor sceneChanged=cache.Resolve(
+                true,43,string.Empty,18,"Assets/Scenes/Garden/GardenScene.unity","build-guid");
+
+            Assert.That(residentChanged.ContentFingerprint,Is.Not.EqualTo(first.ContentFingerprint));
+            Assert.That(
+                sceneChanged.ContentFingerprint,
+                Is.EqualTo("build-guid:Assets/Scenes/Garden/GardenScene.unity:43"));
         }
 
         /// <summary>

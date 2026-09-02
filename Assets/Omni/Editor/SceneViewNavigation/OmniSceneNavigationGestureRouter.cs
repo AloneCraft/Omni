@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Omni.Core;
 using Omni.Diagnostics;
+using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewOrtho;
@@ -770,7 +771,8 @@ namespace Omni.Editor.SceneViewNavigation
             Quaternion rotation,
             double steps)
         {
-            return TryToLogicalVector(rotation * Vector3.back, out LogicalVector3 fallbackFocusToEye) &&
+            bool applied =
+                TryToLogicalVector(rotation * Vector3.back, out LogicalVector3 fallbackFocusToEye) &&
                 OmniApproachDriver.TryResolveAnchoredApproachEye(
                     anchor,
                     startEye,
@@ -782,6 +784,13 @@ namespace Omni.Editor.SceneViewNavigation
                     desiredEye,
                     rotation,
                     preferObserverWarped: ShouldPreferObserverWarped(sceneView));
+            if (applied)
+            {
+                OmniInvariantMonitor.NotifyApproachFrameApplied(
+                    sceneView, "perspective approach");
+            }
+
+            return applied;
         }
 
         private static bool TryApplyOrthographicZoom(
@@ -844,6 +853,8 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             OrthoSceneViewDriver.NotifyNavigationZoom(sceneView, viewState);
+            OmniInvariantMonitor.NotifyApproachFrameApplied(
+                sceneView, "orthographic approach");
             return true;
         }
 

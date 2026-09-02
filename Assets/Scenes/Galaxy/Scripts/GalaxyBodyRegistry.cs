@@ -37,6 +37,7 @@ namespace Omni.Galaxy{
 
         private Dictionary<LookupKey,int> m_Lookup;
         private string m_ActiveIsland;
+        private int m_ActiveIslandRootIndex=-1;
 
         private readonly struct LookupKey:IEquatable<LookupKey>{
             private readonly string m_Island;
@@ -78,6 +79,7 @@ namespace Omni.Galaxy{
             this.m_IslandRoots=islandRoots;
             this.m_Lookup=null;
             this.m_ActiveIsland=null;
+            this.m_ActiveIslandRootIndex=-1;
         }
 
         /// <summary>
@@ -90,12 +92,18 @@ namespace Omni.Galaxy{
         /// </summary>
         /// <param name="island">有効にする島の名前。</param>
         public void SetActiveIsland(string island){
-            if(string.Equals(this.m_ActiveIsland,island,StringComparison.Ordinal)){
+            if(this.m_IslandRoots==null){
+                this.m_ActiveIsland=island;
+                this.m_ActiveIslandRootIndex=-1;
                 return;
             }
 
-            this.m_ActiveIsland=island;
-            if(this.m_IslandRoots==null){
+            bool islandChanged=
+                !string.Equals(this.m_ActiveIsland,island,StringComparison.Ordinal);
+            if(islandChanged){
+                this.m_ActiveIsland=island;
+                this.m_ActiveIslandRootIndex=this.FindIslandRootIndex(island);
+            }else if(this.IsActiveIslandStateConsistent()){
                 return;
             }
 
@@ -105,11 +113,36 @@ namespace Omni.Galaxy{
                     continue;
                 }
 
-                bool shouldBeActive=string.Equals(root.name,island,StringComparison.Ordinal);
+                bool shouldBeActive=i==this.m_ActiveIslandRootIndex;
                 if(root.gameObject.activeSelf!=shouldBeActive){
                     root.gameObject.SetActive(shouldBeActive);
                 }
             }
+        }
+
+        /// <summary>
+        /// 同じ島名でも実GameObject状態を確認します。撮影、Undo、外部ツールなどが
+        /// activeSelfを復元しても、文字列キャッシュだけを信じて重複表示を残しません。
+        /// 通常フレームは固定長配列のactiveSelf比較だけで、文字列取得やGCは行いません。
+        /// </summary>
+        private bool IsActiveIslandStateConsistent(){
+            for(int i=0;i<this.m_IslandRoots.Length;i++){
+                Transform root=this.m_IslandRoots[i];
+                if(root!=null&&root.gameObject.activeSelf!=(i==this.m_ActiveIslandRootIndex)){
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private int FindIslandRootIndex(string island){
+            for(int i=0;i<this.m_IslandRoots.Length;i++){
+                Transform root=this.m_IslandRoots[i];
+                if(root!=null&&string.Equals(root.name,island,StringComparison.Ordinal)){
+                    return i;
+                }
+            }
+            return -1;
         }
 
         /// <summary>

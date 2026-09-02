@@ -9,11 +9,15 @@ using UnityEngine.Rendering;
 
 namespace Omni.Editor.Performance{
     /// <summary>
-    /// Build Settingsを変更せず、Galaxy、Scale、SaturnまたはGardenだけを含むIL2CPP性能計測Playerを生成します。
+    /// Build Settingsを変更せず、許可済み段階Scene、Galaxy、Scale、SaturnまたはGardenだけを含むIL2CPP性能計測Playerを生成します。
     /// </summary>
     public static class OmniPerformancePlayerBuilder{
         private const string BenchmarkSceneArgument="-omni-benchmark-scene";
         private const string BuildOutputArgument="-omni-performance-build-output";
+        private const string InteractionStageSceneRoot=
+            "Assets/_Project/Scenes/OmniInteractionStages/";
+        private const string GalaxyIntermediateSceneRoot=
+            InteractionStageSceneRoot+"GalaxyIntermediate/";
         private const string GalaxyScenePath="Assets/Scenes/Galaxy/Galaxy.unity";
         private const string ScaleScenePath="Assets/Scenes/Scale/Scale.unity";
         private const string SaturnScenePath="Assets/Scenes/Saturn/Saturn.unity";
@@ -34,14 +38,14 @@ namespace Omni.Editor.Performance{
         }
 
         /// <summary>
-        /// Unityの-executeMethodから、-omni-benchmark-scene Galaxy|Scale|Saturn|Gardenを受けてPlayerを生成します。
+        /// Unityの-executeMethodから、許可済み段階Sceneまたは製品Sceneを受けてPlayerを生成します。
         /// </summary>
         public static void BuildFromCommandLine(){
             string sceneName=ReadCommandLineValue(BenchmarkSceneArgument);
             if(string.IsNullOrWhiteSpace(sceneName)){
                 throw new ArgumentException(
                     OmniL10n.Tr(
-                        "Specify Galaxy, Scale, Saturn, or Garden for {0}.",
+                        "Specify a supported interaction stage, Galaxy, Scale, Saturn, or Garden for {0}.",
                         BenchmarkSceneArgument));
             }
 
@@ -77,9 +81,9 @@ namespace Omni.Editor.Performance{
         }
 
         /// <summary>
-        /// Galaxy、Scale、SaturnまたはGardenを唯一のBuild SceneとしてPlayerを生成します。
+        /// 許可済み段階Scene、Galaxy、Scale、SaturnまたはGardenを唯一のBuild SceneとしてPlayerを生成します。
         /// </summary>
-        /// <param name="sceneName">Galaxy、Scale、SaturnまたはGarden。大小文字は区別しません。</param>
+        /// <param name="sceneName">許可済み段階Scene、Galaxy、Scale、SaturnまたはGarden。大小文字は区別しません。</param>
         /// <param name="outputDirectory">出力ディレクトリ。nullならTemp/OmniPerformance/Players。</param>
         /// <returns>生成した実行ファイルの絶対パス。</returns>
         public static string BuildForScene(string sceneName,string outputDirectory){
@@ -87,7 +91,7 @@ namespace Omni.Editor.Performance{
             if(!TryResolveScenePath(sceneName,out scenePath)){
                 throw new ArgumentException(
                     OmniL10n.Tr(
-                        "Unknown benchmark scene: {0}. Specify Galaxy, Scale, Saturn, or Garden.",
+                        "Unknown benchmark scene: {0}. Specify a supported interaction stage, Galaxy, Scale, Saturn, or Garden.",
                         sceneName),
                     nameof(sceneName));
             }
@@ -166,6 +170,18 @@ namespace Omni.Editor.Performance{
                 setUseDefaultApis(false);
                 setApis(new[]{GraphicsDeviceType.Direct3D12});
                 synchronizeSettings();
+                GraphicsDeviceType[] appliedApis=getApis();
+                if(getUseDefaultApis() ||
+                   appliedApis==null ||
+                   appliedApis.Length!=1 ||
+                   appliedApis[0]!=GraphicsDeviceType.Direct3D12){
+                    throw new InvalidOperationException(
+                        "Windows PlayerのGraphics APIをDirect3D12単独へ固定できませんでした。"+
+                        " BuildはShader処理へ入る前に中止しました。");
+                }
+
+                // UnityのShaderCompilerPlatform.D3DはD3D11/D3D12共通です。
+                // Shaderログの`d3d11`表記ではPlayerの実APIを判定しません。
                 buildAction();
             }finally{
                 setApis(originalApis);
@@ -175,7 +191,8 @@ namespace Omni.Editor.Performance{
         }
 
         private static bool RequiresDx12Build(string sceneName){
-            return string.Equals(
+            return TryResolveInteractionStageScenePath(sceneName,out _) ||
+                   string.Equals(
                        sceneName,
                        "Galaxy",
                        StringComparison.OrdinalIgnoreCase) ||
@@ -192,6 +209,10 @@ namespace Omni.Editor.Performance{
         /// CLIとMenuで共通に使う、性能計測シーン名からアセットパスへの安全な対応表です。
         /// </summary>
         public static bool TryResolveScenePath(string sceneName,out string scenePath){
+            if(TryResolveInteractionStageScenePath(sceneName,out scenePath)){
+                return true;
+            }
+
             if(string.Equals(sceneName,"Galaxy",StringComparison.OrdinalIgnoreCase)){
                 scenePath=GalaxyScenePath;
                 return true;
@@ -212,6 +233,81 @@ namespace Omni.Editor.Performance{
 
             scenePath=null;
             return false;
+        }
+
+        /// <summary>
+        /// Galaxy条件を半分ずつ絞り込む主系列段階Sceneだけを、短い安定名から解決します。
+        /// 追加の詳細分割Sceneは原因区間が確定してから明示的に追加します。
+        /// </summary>
+        private static bool TryResolveInteractionStageScenePath(
+            string sceneName,
+            out string scenePath){
+            switch(sceneName?.ToUpperInvariant()){
+                case "S00":
+                    scenePath=InteractionStageSceneRoot+"S00_StandardPrimitive.unity";
+                    return true;
+                case "S01":
+                    scenePath=InteractionStageSceneRoot+"S01_LogicalNear.unity";
+                    return true;
+                case "S02":
+                    scenePath=InteractionStageSceneRoot+"S02_LogicalFarRadial.unity";
+                    return true;
+                case "S03":
+                    scenePath=InteractionStageSceneRoot+"S03_BoundaryComposition.unity";
+                    return true;
+                case "S04":
+                    scenePath=InteractionStageSceneRoot+"S04_CachedPopulation.unity";
+                    return true;
+                case "S05":
+                    scenePath=InteractionStageSceneRoot+"S05_GalaxyRepresentativeBrg.unity";
+                    return true;
+                case "S06":
+                    scenePath=GalaxyIntermediateSceneRoot+"S06_ActualGalaxyAssets.unity";
+                    return true;
+                case "S07":
+                    scenePath=GalaxyIntermediateSceneRoot+"S07_DuplicateNameIslands.unity";
+                    return true;
+                case "S08A":
+                    scenePath=GalaxyIntermediateSceneRoot+"S08A_TransparentRingsOnly.unity";
+                    return true;
+                case "S08B":
+                    scenePath=GalaxyIntermediateSceneRoot+"S08B_AmbientFlatBaseline.unity";
+                    return true;
+                case "S08Y":
+                    scenePath=GalaxyIntermediateSceneRoot+"S08Y_GalaxyKeyLightFlat.unity";
+                    return true;
+                case "S08Z":
+                    scenePath=GalaxyIntermediateSceneRoot+"S08Z_GalaxyKeyLightSkyboxFlat.unity";
+                    return true;
+                case "S08":
+                    scenePath=GalaxyIntermediateSceneRoot+"S08_TransparentRingAndSkybox.unity";
+                    return true;
+                case "S09A":
+                    scenePath=GalaxyIntermediateSceneRoot+"S09A_GalaxyLineupOnly.unity";
+                    return true;
+                case "S09B":
+                    scenePath=GalaxyIntermediateSceneRoot+"S09B_GalaxyAllIslands.unity";
+                    return true;
+                case "S09C":
+                    scenePath=GalaxyIntermediateSceneRoot+"S09C_GalaxyCameraVolume.unity";
+                    return true;
+                case "S09D":
+                    scenePath=GalaxyIntermediateSceneRoot+"S09D_GalaxyCaptionCanvas.unity";
+                    return true;
+                case "S09":
+                    scenePath=GalaxyIntermediateSceneRoot+"S09_GalaxyHierarchyDirectorDisabled.unity";
+                    return true;
+                case "S10":
+                    scenePath=GalaxyIntermediateSceneRoot+"S10_GalaxyCloneDirectorEnabled.unity";
+                    return true;
+                case "S10A":
+                    scenePath=GalaxyIntermediateSceneRoot+
+                        "S10A_GalaxyDirectorCaptionNeverActivated.unity";
+                    return true;
+                default:
+                    scenePath=null;
+                    return false;
+            }
         }
 
         private static void EnsureIl2CppIsConfigured(){

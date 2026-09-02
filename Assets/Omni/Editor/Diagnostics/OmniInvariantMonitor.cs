@@ -9,6 +9,7 @@ using Omni.Localization;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Diagnostics
 {
@@ -129,6 +130,202 @@ namespace Omni.Editor.Diagnostics
         }
     }
 
+    /// <summary>Scene Viewカメラの有限収束を所有している操作です。</summary>
+    internal enum OmniInvariantCameraConvergenceKind : byte
+    {
+        None,
+        Lifecycle,
+        Focus,
+    }
+
+    /// <summary>1 Repaintを観測した後の有限収束状態です。</summary>
+    internal enum OmniInvariantCameraConvergenceStatus : byte
+    {
+        Inactive,
+        Settling,
+        Settled,
+        TimedOut,
+    }
+
+    /// <summary>
+    /// Unity内部で遅延反映されるScene Viewカメラ状態を、無期限に隠さず有限回だけ追跡します。
+    /// </summary>
+    internal sealed class OmniInvariantCameraConvergenceState
+    {
+        internal const int MaximumObservedRepaints = 10;
+        private const int RequiredConsecutiveStableRepaints = 2;
+
+        internal OmniInvariantCameraConvergenceKind Kind { get; private set; }
+        internal OmniInvariantCameraConvergenceKind TimedOutKind { get; private set; }
+        internal OmniInvariantCameraConvergenceStatus CurrentStatus { get; private set; }
+        internal int ObservedRepaints { get; private set; }
+        internal int ConsecutiveStableRepaints { get; private set; }
+        internal bool Active => this.Kind != OmniInvariantCameraConvergenceKind.None;
+
+        internal void Begin(OmniInvariantCameraConvergenceKind kind)
+        {
+            if (kind == OmniInvariantCameraConvergenceKind.None)
+            {
+                this.Reset();
+                return;
+            }
+
+            this.Kind = kind;
+            this.TimedOutKind = OmniInvariantCameraConvergenceKind.None;
+            this.CurrentStatus = OmniInvariantCameraConvergenceStatus.Settling;
+            this.ObservedRepaints = 0;
+            this.ConsecutiveStableRepaints = 0;
+        }
+
+        internal void Reset()
+        {
+            this.Kind = OmniInvariantCameraConvergenceKind.None;
+            this.TimedOutKind = OmniInvariantCameraConvergenceKind.None;
+            this.CurrentStatus = OmniInvariantCameraConvergenceStatus.Inactive;
+            this.ObservedRepaints = 0;
+            this.ConsecutiveStableRepaints = 0;
+        }
+
+        internal OmniInvariantCameraConvergenceStatus Observe(
+            bool hasComparison, bool stable)
+        {
+            if (!this.Active)
+            {
+                this.CurrentStatus = OmniInvariantCameraConvergenceStatus.Inactive;
+                return this.CurrentStatus;
+            }
+
+            if (!hasComparison)
+            {
+                this.CurrentStatus = OmniInvariantCameraConvergenceStatus.Settling;
+                return this.CurrentStatus;
+            }
+
+            this.ObservedRepaints++;
+            this.ConsecutiveStableRepaints = stable
+                ? this.ConsecutiveStableRepaints + 1
+                : 0;
+            if (this.ConsecutiveStableRepaints >= RequiredConsecutiveStableRepaints)
+            {
+                this.Kind = OmniInvariantCameraConvergenceKind.None;
+                this.CurrentStatus = OmniInvariantCameraConvergenceStatus.Settled;
+                return this.CurrentStatus;
+            }
+
+            if (this.ObservedRepaints >= MaximumObservedRepaints)
+            {
+                this.TimedOutKind = this.Kind;
+                this.Kind = OmniInvariantCameraConvergenceKind.None;
+                this.CurrentStatus = OmniInvariantCameraConvergenceStatus.TimedOut;
+                return this.CurrentStatus;
+            }
+
+            this.CurrentStatus = OmniInvariantCameraConvergenceStatus.Settling;
+            return this.CurrentStatus;
+        }
+    }
+
+    /// <summary>
+    /// 1つのScene Viewと1つのactive Scene世代にだけ属する、前フレーム比較状態です。
+    /// </summary>
+    /// <remarks>
+    /// Scene View間で共有すると、検証用Viewと利用者Viewが交互にRepaintしただけで
+    /// 別カメラ間の差を移動・回転として誤検出します。入力・F・drag・Pivot経路も
+    /// 同じ所有単位にまとめ、比較基準と免除が別Viewへ流出しないようにします。
+    /// </remarks>
+    internal sealed class OmniInvariantViewFrameState
+    {
+        internal Quaternion PreviousRotation = Quaternion.identity;
+        internal Vector3 PreviousCameraPosition;
+        internal LogicalPosition3 PreviousLogicalCameraPosition;
+        internal bool HasPreviousFrame;
+        internal bool InputSincePreviousFrame;
+        internal bool Dragging;
+        internal SceneViewLogicalViewportController.PivotWritePath PreviousPivotWritePath;
+        internal bool HasPreviousPivotWritePath;
+        internal bool FocusFrameAppliedSincePreviousFrame;
+        internal bool ApproachFrameAppliedSincePreviousFrame;
+        internal ulong PreviousNativeViewportInputRevision;
+        internal bool HasPreviousNativeViewportInputRevision;
+        internal float PreviousSceneViewSize;
+        internal float PreviousCameraDistance;
+        internal readonly OmniInvariantCameraConvergenceState CameraConvergence = new();
+        internal ulong SceneHandle;
+        internal bool HasSceneContext;
+
+        internal void EnsureSceneContext(ulong sceneHandle)
+        {
+            if (this.HasSceneContext && this.SceneHandle == sceneHandle)
+            {
+                return;
+            }
+
+            this.SceneHandle = sceneHandle;
+            this.HasSceneContext = true;
+            this.ResetFrameHistory(beginLifecycleConvergence: true);
+        }
+
+        internal void ResetFrameHistory(bool beginLifecycleConvergence)
+        {
+            this.HasPreviousFrame = false;
+            this.HasPreviousPivotWritePath = false;
+            this.InputSincePreviousFrame = false;
+            this.Dragging = false;
+            this.FocusFrameAppliedSincePreviousFrame = false;
+            this.ApproachFrameAppliedSincePreviousFrame = false;
+            this.HasPreviousNativeViewportInputRevision = false;
+            if (beginLifecycleConvergence)
+            {
+                this.CameraConvergence.Begin(
+                    OmniInvariantCameraConvergenceKind.Lifecycle);
+            }
+            else
+            {
+                this.CameraConvergence.Reset();
+            }
+        }
+
+        internal void ResetTransientFrameState()
+        {
+            this.InputSincePreviousFrame = false;
+            this.FocusFrameAppliedSincePreviousFrame = false;
+            this.ApproachFrameAppliedSincePreviousFrame = false;
+            this.CameraConvergence.Reset();
+        }
+    }
+
+    /// <summary>Scene View IDごとの比較状態を、active Scene世代付きで保持します。</summary>
+    internal sealed class OmniInvariantViewFrameHistory
+    {
+        private readonly Dictionary<EntityId, OmniInvariantViewFrameState> m_States = new();
+
+        internal OmniInvariantViewFrameState GetOrCreate(
+            EntityId sceneViewId, ulong sceneHandle)
+        {
+            if (!this.m_States.TryGetValue(sceneViewId, out OmniInvariantViewFrameState state))
+            {
+                state = new OmniInvariantViewFrameState();
+                this.m_States.Add(sceneViewId, state);
+            }
+
+            state.EnsureSceneContext(sceneHandle);
+            return state;
+        }
+
+        internal void Clear()
+        {
+            this.m_States.Clear();
+        }
+
+        internal void ResetTransientFrameState()
+        {
+            foreach (OmniInvariantViewFrameState state in this.m_States.Values)
+            {
+                state.ResetTransientFrameState();
+            }
+        }
+    }
+
     /// <summary>
     /// このプロジェクトで繰り返し発生してきた不具合を、Scene Viewの毎フレーム監視で検出します。
     /// </summary>
@@ -210,27 +407,20 @@ namespace Omni.Editor.Diagnostics
         private static bool s_HasLastOutlinePresentation;
         private static int s_SelectionClickAppliedRevision;
         private static int s_FocusFrameAppliedRevision;
+        // 既存の値判定テストが、Scene Viewを生成せずF免除の消費契約を確認するための鏡です。
+        // 製品評価は必ずViewFrameHistory内のScene View別状態を使います。
         private static bool s_FocusFrameAppliedSincePreviousFrame;
+        private static bool s_ApproachFrameAppliedSincePreviousFrame;
 
         internal static int SelectionClickAppliedRevision => s_SelectionClickAppliedRevision;
         internal static int FocusFrameAppliedRevision => s_FocusFrameAppliedRevision;
         internal static bool FocusFrameMoveExemptionPendingForTesting =>
             s_FocusFrameAppliedSincePreviousFrame;
+        internal static bool ApproachFrameMoveExemptionPendingForTesting =>
+            s_ApproachFrameAppliedSincePreviousFrame;
         internal static int PendingViolationLogCountForTesting => PendingViolationLogs.Count;
 
-        private static Quaternion s_PreviousRotation = Quaternion.identity;
-        private static Vector3 s_PreviousCameraPosition;
-        private static LogicalPosition3 s_PreviousLogicalCameraPosition;
-        private static bool s_HasPreviousFrame;
-
-        /// <summary>直前の評価から今回までの間に、入力イベントが1つでも届いたかどうかです。</summary>
-        private static bool s_InputSincePreviousFrame;
-
-        /// <summary>マウスボタンを押したままの操作（ドラッグ）の最中かどうかです。</summary>
-        private static bool s_Dragging;
-
-        private static SceneViewLogicalViewportController.PivotWritePath s_PreviousPivotWritePath;
-        private static bool s_HasPreviousPivotWritePath;
+        private static readonly OmniInvariantViewFrameHistory ViewFrameHistory = new();
 
         static OmniInvariantMonitor()
         {
@@ -254,7 +444,13 @@ namespace Omni.Editor.Diagnostics
 
             // 入力の有無はRepaint以外のイベントでしか分からないため、Repaintゲートより手前で
             // 観測します。この関数はduringSceneGuiから全イベント種別で呼ばれます。
-            NoteEvent(Event.current);
+            Scene activeScene = SceneManager.GetActiveScene();
+            ulong activeSceneHandle = activeScene.IsValid()
+                ? activeScene.handle.GetRawData()
+                : 0UL;
+            OmniInvariantViewFrameState frameState = ViewFrameHistory.GetOrCreate(
+                sceneView.GetEntityId(), activeSceneHandle);
+            NoteEvent(frameState, Event.current);
 
             if (Event.current.type != EventType.Repaint)
             {
@@ -268,6 +464,11 @@ namespace Omni.Editor.Diagnostics
             }
 
             bool flying = SceneViewLogicalViewportController.IsNativeFlying(sceneView);
+            bool nativeInputRevisionAdvanced = TryResolveNativeInputRevisionAdvanced(
+                sceneView, frameState);
+            OmniInvariantCameraConvergenceStatus cameraConvergence =
+                ObserveCameraConvergence(
+                    sceneView, flying, nativeInputRevisionAdvanced, frameState);
             string context = BuildContext(sceneView, viewState, flying);
 
             Record(OmniInvariantId.PivotMirror, EvaluatePivotMirror(sceneView), context);
@@ -279,22 +480,25 @@ namespace Omni.Editor.Diagnostics
                 EvaluateCullingBoundsFollowsCamera(sceneView), context);
             Record(
                 OmniInvariantId.LogicalCameraRotationInvariant,
-                EvaluateLogicalCameraRotationInvariant(sceneView, flying), context);
+                EvaluateLogicalCameraRotationInvariant(sceneView, flying, frameState), context);
             Record(
                 OmniInvariantId.CameraDistanceClamped,
                 EvaluateCameraDistanceClamped(sceneView), context);
             Record(OmniInvariantId.ConflictingWriter, EvaluateConflictingWriter(), context);
             Record(
                 OmniInvariantId.InputlessCameraStability,
-                EvaluateInputlessCameraStability(sceneView, flying), context);
+                EvaluateInputlessCameraStability(
+                    sceneView, flying, nativeInputRevisionAdvanced,
+                    cameraConvergence, frameState), context);
             Record(
                 OmniInvariantId.CameraMoveBounded,
-                EvaluateCameraMoveBounded(sceneView, flying), context);
+                EvaluateCameraMoveBounded(
+                    sceneView, flying, cameraConvergence, frameState), context);
             Record(
                 OmniInvariantId.PivotPathStableDuringDrag,
-                EvaluatePivotPathStableDuringDrag(sceneView), context);
+                EvaluatePivotPathStableDuringDrag(sceneView, frameState), context);
 
-            CapturePreviousFrame(sceneView);
+            CapturePreviousFrame(sceneView, frameState);
         }
 
         /// <summary>
@@ -306,26 +510,26 @@ namespace Omni.Editor.Diagnostics
         /// <c>Used</c>として届くためです。ここで見落とすと「入力が無いのに動いた」という
         /// 誤検出になります。
         /// </remarks>
-        private static void NoteEvent(Event current)
+        private static void NoteEvent(OmniInvariantViewFrameState frameState, Event current)
         {
             switch (current.type)
             {
                 case EventType.MouseDown:
                 {
-                    s_InputSincePreviousFrame = true;
-                    s_Dragging = true;
+                    frameState.InputSincePreviousFrame = true;
+                    frameState.Dragging = true;
                     break;
                 }
                 case EventType.MouseDrag:
                 {
-                    s_InputSincePreviousFrame = true;
-                    s_Dragging = true;
+                    frameState.InputSincePreviousFrame = true;
+                    frameState.Dragging = true;
                     break;
                 }
                 case EventType.MouseUp:
                 {
-                    s_InputSincePreviousFrame = true;
-                    s_Dragging = false;
+                    frameState.InputSincePreviousFrame = true;
+                    frameState.Dragging = false;
                     break;
                 }
                 case EventType.ScrollWheel:
@@ -333,7 +537,7 @@ namespace Omni.Editor.Diagnostics
                 case EventType.KeyUp:
                 case EventType.Used:
                 {
-                    s_InputSincePreviousFrame = true;
+                    frameState.InputSincePreviousFrame = true;
                     break;
                 }
             }
@@ -424,16 +628,14 @@ namespace Omni.Editor.Diagnostics
             Violations.Clear();
             LastResults.Clear();
             Logged.Clear();
-            s_HasPreviousFrame = false;
-            s_HasPreviousPivotWritePath = false;
-            s_InputSincePreviousFrame = false;
-            s_Dragging = false;
+            ViewFrameHistory.Clear();
             s_LastOutlineTarget = null;
             s_LastOutlinePresented = false;
             s_HasLastOutlinePresentation = false;
             s_SelectionClickAppliedRevision = 0;
             s_FocusFrameAppliedRevision = 0;
             s_FocusFrameAppliedSincePreviousFrame = false;
+            s_ApproachFrameAppliedSincePreviousFrame = false;
             CancelDeferredViolationLogs();
         }
 
@@ -547,14 +749,85 @@ namespace Omni.Editor.Diagnostics
 
         /// <summary>Fフォーカスの適用結果をイベント駆動で記録します。</summary>
         internal static void NotifyFocusFrameApplied(
-            GameObject selected, bool framed, string detail)
+            SceneView sceneView, GameObject selected, bool framed, string detail)
         {
             s_FocusFrameAppliedRevision++;
             s_FocusFrameAppliedSincePreviousFrame |= framed;
+            if (sceneView != null)
+            {
+                Scene activeScene = SceneManager.GetActiveScene();
+                ulong activeSceneHandle = activeScene.IsValid()
+                    ? activeScene.handle.GetRawData()
+                    : 0UL;
+                OmniInvariantViewFrameState frameState = ViewFrameHistory.GetOrCreate(
+                    sceneView.GetEntityId(), activeSceneHandle);
+                frameState.FocusFrameAppliedSincePreviousFrame |= framed;
+                if (framed)
+                {
+                    // LookAt(..., instant:false)のsize→cameraDistance反映は複数Repaintへ
+                    // またがります。固定回数を推測せず、同じView内の実収束を有限回だけ追います。
+                    frameState.CameraConvergence.Begin(
+                        OmniInvariantCameraConvergenceKind.Focus);
+                }
+            }
             Record(
                 OmniInvariantId.FocusFrameApplied,
                 framed ? OmniInvariantResult.Pass() : OmniInvariantResult.Fail(detail),
                 $"target={(selected != null ? selected.name : "<null>")}, {detail}");
+        }
+
+        /// <summary>Scene Viewを生成しない値判定テスト向けの互換入口です。</summary>
+        internal static void NotifyFocusFrameApplied(
+            GameObject selected, bool framed, string detail)
+        {
+            NotifyFocusFrameApplied(null, selected, framed, detail);
+        }
+
+        /// <summary>
+        /// ホイール／Dollyの論理接近を、このScene Viewだけの意図した長距離移動として記録します。
+        /// </summary>
+        /// <remarks>
+        /// 接近量は対象までの表面距離から決まるため、通常Orbitの「旋回半径の数倍」という上界を
+        /// 正当に超えます。免除は次のRepaintで1回だけ消費し、別Viewへは流しません。
+        /// </remarks>
+        internal static void NotifyApproachFrameApplied(SceneView sceneView, string detail)
+        {
+            s_ApproachFrameAppliedSincePreviousFrame = true;
+            if (sceneView == null)
+            {
+                return;
+            }
+
+            Scene activeScene = SceneManager.GetActiveScene();
+            ulong activeSceneHandle = activeScene.IsValid()
+                ? activeScene.handle.GetRawData()
+                : 0UL;
+            OmniInvariantViewFrameState frameState = ViewFrameHistory.GetOrCreate(
+                sceneView.GetEntityId(), activeSceneHandle);
+            frameState.ApproachFrameAppliedSincePreviousFrame = true;
+        }
+
+        /// <summary>
+        /// 検証fixtureやScene復元がScene View姿勢を直接置換した境界で、比較基準だけを破棄します。
+        /// </summary>
+        /// <remarks>
+        /// 違反ラッチは消しません。対象Viewの「前フレームとの差」だけを無効化するため、
+        /// 他Viewの監視や、次に確立した基準からの実際の無入力移動は引き続き検出されます。
+        /// </remarks>
+        internal static void NotifyCameraDiscontinuity(SceneView sceneView, string detail)
+        {
+            if (sceneView == null)
+            {
+                return;
+            }
+
+            Scene activeScene = SceneManager.GetActiveScene();
+            ulong activeSceneHandle = activeScene.IsValid()
+                ? activeScene.handle.GetRawData()
+                : 0UL;
+            ViewFrameHistory.GetOrCreate(
+                sceneView.GetEntityId(), activeSceneHandle).ResetFrameHistory(
+                    beginLifecycleConvergence: false);
         }
 
         /// <summary>境界面メッシュを再構築したときだけ、辺と同じ8隅かを記録します。</summary>
@@ -835,21 +1108,21 @@ namespace Omni.Editor.Diagnostics
         /// オービットはカメラ位置自体が動くため、この条件の対象外です。
         /// </remarks>
         private static OmniInvariantResult EvaluateLogicalCameraRotationInvariant(
-            SceneView sceneView, bool flying)
+            SceneView sceneView, bool flying, OmniInvariantViewFrameState frameState)
         {
-            if (!s_HasPreviousFrame)
+            if (!frameState.HasPreviousFrame)
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("No previous frame"));
             }
 
             Vector3 cameraPosition = sceneView.camera.transform.position;
-            if (Vector3.Distance(cameraPosition, s_PreviousCameraPosition) >
+            if (Vector3.Distance(cameraPosition, frameState.PreviousCameraPosition) >
                 StationaryCameraToleranceMetres)
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("Camera is moving (not a pure rotation)"));
             }
 
-            if (Quaternion.Angle(sceneView.rotation, s_PreviousRotation) <= 0.0f)
+            if (Quaternion.Angle(sceneView.rotation, frameState.PreviousRotation) <= 0.0f)
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("Not rotating"));
             }
@@ -857,7 +1130,8 @@ namespace Omni.Editor.Diagnostics
             if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                     sceneView, out LogicalPosition3 current) ||
                 !LogicalPosition3.TryDifference(
-                    current, s_PreviousLogicalCameraPosition, out LogicalVector3 difference))
+                    current, frameState.PreviousLogicalCameraPosition,
+                    out LogicalVector3 difference))
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("Cannot get the logical camera position"));
             }
@@ -960,9 +1234,11 @@ namespace Omni.Editor.Diagnostics
         /// （<c>SceneNavigationInput</c>経由）、入力が無いように見えてカメラが正当に動くためです。
         /// </remarks>
         private static OmniInvariantResult EvaluateInputlessCameraStability(
-            SceneView sceneView, bool flying)
+            SceneView sceneView, bool flying, bool nativeInputRevisionAdvanced,
+            OmniInvariantCameraConvergenceStatus cameraConvergence,
+            OmniInvariantViewFrameState frameState)
         {
-            if (!s_HasPreviousFrame)
+            if (!frameState.HasPreviousFrame)
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("No previous frame"));
             }
@@ -973,23 +1249,41 @@ namespace Omni.Editor.Diagnostics
                     OmniL10n.Tr("Flying (WASD does not arrive as events)"));
             }
 
-            if (s_FocusFrameAppliedSincePreviousFrame)
+            OmniInvariantResult convergenceGate = EvaluateCameraConvergenceGateForTesting(
+                cameraConvergence,
+                cameraConvergence == OmniInvariantCameraConvergenceStatus.TimedOut
+                    ? frameState.CameraConvergence.TimedOutKind
+                    : frameState.CameraConvergence.Kind);
+            if (!convergenceGate.Ok || convergenceGate.Skipped)
+            {
+                return convergenceGate;
+            }
+
+            if (frameState.FocusFrameAppliedSincePreviousFrame)
             {
                 return OmniInvariantResult.Skip(
                     OmniL10n.Tr("Intentional F focus frame movement"));
             }
 
-            if (s_InputSincePreviousFrame)
+            if (frameState.ApproachFrameAppliedSincePreviousFrame)
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Intentional wheel/dolly approach movement"));
+            }
+
+            if (frameState.InputSincePreviousFrame || nativeInputRevisionAdvanced)
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("Input arrived this frame"));
             }
 
-            float rotationDelta = Quaternion.Angle(sceneView.rotation, s_PreviousRotation);
+            float rotationDelta = Quaternion.Angle(
+                sceneView.rotation, frameState.PreviousRotation);
 
             if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                     sceneView, out LogicalPosition3 current) ||
                 !LogicalPosition3.TryDifference(
-                    current, s_PreviousLogicalCameraPosition, out LogicalVector3 difference) ||
+                    current, frameState.PreviousLogicalCameraPosition,
+                    out LogicalVector3 difference) ||
                 !LogicalVector3.TryLength(difference, out LogicalScalar moved))
             {
                 return OmniInvariantResult.Skip(
@@ -1032,9 +1326,11 @@ namespace Omni.Editor.Diagnostics
         /// 自由飛行中はスキップします（速度段に上限が無いのが設計上の仕様のため）。
         /// </remarks>
         private static OmniInvariantResult EvaluateCameraMoveBounded(
-            SceneView sceneView, bool flying)
+            SceneView sceneView, bool flying,
+            OmniInvariantCameraConvergenceStatus cameraConvergence,
+            OmniInvariantViewFrameState frameState)
         {
-            if (!s_HasPreviousFrame)
+            if (!frameState.HasPreviousFrame)
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("No previous frame"));
             }
@@ -1045,16 +1341,29 @@ namespace Omni.Editor.Diagnostics
                     OmniL10n.Tr("Flying (speed is unbounded by design)"));
             }
 
-            if (s_FocusFrameAppliedSincePreviousFrame)
+            if (cameraConvergence == OmniInvariantCameraConvergenceStatus.Settling)
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Scene View camera is settling after an intentional operation"));
+            }
+
+            if (frameState.FocusFrameAppliedSincePreviousFrame)
             {
                 return OmniInvariantResult.Skip(
                     OmniL10n.Tr("Intentional F focus frame movement"));
             }
 
+            if (frameState.ApproachFrameAppliedSincePreviousFrame)
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Intentional wheel/dolly approach movement"));
+            }
+
             if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                     sceneView, out LogicalPosition3 current) ||
                 !LogicalPosition3.TryDifference(
-                    current, s_PreviousLogicalCameraPosition, out LogicalVector3 difference) ||
+                    current, frameState.PreviousLogicalCameraPosition,
+                    out LogicalVector3 difference) ||
                 !LogicalVector3.TryLength(difference, out LogicalScalar moved) ||
                 !SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
                     sceneView,
@@ -1070,7 +1379,120 @@ namespace Omni.Editor.Diagnostics
             }
 
             return EvaluateCameraMoveBoundedValues(
-                s_FocusFrameAppliedSincePreviousFrame, moved, radius, cameraDistance);
+                frameState.FocusFrameAppliedSincePreviousFrame,
+                frameState.ApproachFrameAppliedSincePreviousFrame,
+                moved, radius, cameraDistance);
+        }
+
+        /// <summary>
+        /// 初期化またはF後にUnityが遅延反映するScene View姿勢を、View単位で有限観測します。
+        /// </summary>
+        private static OmniInvariantCameraConvergenceStatus ObserveCameraConvergence(
+            SceneView sceneView, bool flying, bool nativeInputRevisionAdvanced,
+            OmniInvariantViewFrameState frameState)
+        {
+            OmniInvariantCameraConvergenceState convergence =
+                frameState.CameraConvergence;
+            if (!convergence.Active)
+            {
+                return convergence.Observe(false, false);
+            }
+
+            // 新しい明示操作が始まったら、古いF/初期化操作はカメラの所有権を失います。
+            // F自身の入力revisionは同フレームの通知フラグで区別します。
+            if (ShouldCancelCameraConvergenceForTesting(
+                    convergence.Kind,
+                    frameState.FocusFrameAppliedSincePreviousFrame,
+                    frameState.InputSincePreviousFrame,
+                    nativeInputRevisionAdvanced,
+                    flying,
+                    frameState.ApproachFrameAppliedSincePreviousFrame))
+            {
+                convergence.Reset();
+                return OmniInvariantCameraConvergenceStatus.Inactive;
+            }
+
+            LogicalScalar moved = LogicalScalar.Zero;
+            bool hasComparison = frameState.HasPreviousFrame &&
+                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    sceneView, out LogicalPosition3 current) &&
+                LogicalPosition3.TryDifference(
+                    current, frameState.PreviousLogicalCameraPosition,
+                    out LogicalVector3 difference) &&
+                LogicalVector3.TryLength(difference, out moved);
+            if (!hasComparison)
+            {
+                return convergence.Observe(false, false);
+            }
+
+            float rotationDelta = Quaternion.Angle(
+                sceneView.rotation, frameState.PreviousRotation);
+            bool stable =
+                EvaluateInputlessStabilityValues(rotationDelta, moved).Ok &&
+                SettledFloatEquals(sceneView.size, frameState.PreviousSceneViewSize) &&
+                SettledFloatEquals(
+                    sceneView.cameraDistance, frameState.PreviousCameraDistance);
+            return convergence.Observe(true, stable);
+        }
+
+        /// <summary>
+        /// 遅延反映の所有者より新しいカメラ操作が始まったかを判定します。
+        /// </summary>
+        internal static bool ShouldCancelCameraConvergenceForTesting(
+            OmniInvariantCameraConvergenceKind kind,
+            bool focusFrameApplied,
+            bool inputSincePreviousFrame,
+            bool nativeInputRevisionAdvanced,
+            bool flying,
+            bool approachFrameApplied)
+        {
+            if (kind == OmniInvariantCameraConvergenceKind.None)
+            {
+                return false;
+            }
+
+            if (flying || approachFrameApplied)
+            {
+                return true;
+            }
+
+            // F自身のKeyDown/Used/revisionは、同じフレームに記録された適用通知で区別します。
+            // それ以外の生Eventは初回revision基準が無くても新しい利用者操作として扱います。
+            return !focusFrameApplied &&
+                (inputSincePreviousFrame || nativeInputRevisionAdvanced);
+        }
+
+        /// <summary>有限収束中だけSkipし、上限へ達したら不変条件違反へ変換します。</summary>
+        internal static OmniInvariantResult EvaluateCameraConvergenceGateForTesting(
+            OmniInvariantCameraConvergenceStatus status,
+            OmniInvariantCameraConvergenceKind kind)
+        {
+            if (status == OmniInvariantCameraConvergenceStatus.Settling)
+            {
+                return OmniInvariantResult.Skip(OmniL10n.Tr(
+                    "Scene View camera is settling after {0}", kind));
+            }
+
+            if (status == OmniInvariantCameraConvergenceStatus.TimedOut)
+            {
+                return OmniInvariantResult.Fail(OmniL10n.Tr(
+                    "Scene View camera did not converge after {0} within {1} Repaints",
+                    kind, OmniInvariantCameraConvergenceState.MaximumObservedRepaints));
+            }
+
+            return OmniInvariantResult.Pass();
+        }
+
+        private static bool SettledFloatEquals(float current, float previous)
+        {
+            if (!float.IsFinite(current) || !float.IsFinite(previous))
+            {
+                return false;
+            }
+
+            float magnitude = Mathf.Max(Mathf.Abs(current), Mathf.Abs(previous));
+            float tolerance = Mathf.Max(1e-6f, magnitude * 1e-6f);
+            return Mathf.Abs(current - previous) <= tolerance;
         }
 
         /// <summary>
@@ -1095,10 +1517,25 @@ namespace Omni.Editor.Diagnostics
             in LogicalScalar movedMetres, in LogicalScalar orbitRadiusMetres,
             in LogicalScalar cameraDistance)
         {
+            return EvaluateCameraMoveBoundedValues(
+                focusFrameApplied, false, movedMetres, orbitRadiusMetres, cameraDistance);
+        }
+
+        internal static OmniInvariantResult EvaluateCameraMoveBoundedValues(
+            bool focusFrameApplied, bool approachFrameApplied,
+            in LogicalScalar movedMetres, in LogicalScalar orbitRadiusMetres,
+            in LogicalScalar cameraDistance)
+        {
             if (focusFrameApplied)
             {
                 return OmniInvariantResult.Skip(
                     OmniL10n.Tr("Intentional F focus frame movement"));
+            }
+
+            if (approachFrameApplied)
+            {
+                return OmniInvariantResult.Skip(
+                    OmniL10n.Tr("Intentional wheel/dolly approach movement"));
             }
 
             if (movedMetres.IsNegative || orbitRadiusMetres.IsNegative ||
@@ -1129,7 +1566,8 @@ namespace Omni.Editor.Diagnostics
         /// 操作していないときの切り替えは正常な状態遷移なので破れとしません。
         /// ドラッグの最中に切り替わった場合だけ、テレポートの直接の前兆として記録します。
         /// </remarks>
-        private static OmniInvariantResult EvaluatePivotPathStableDuringDrag(SceneView sceneView)
+        private static OmniInvariantResult EvaluatePivotPathStableDuringDrag(
+            SceneView sceneView, OmniInvariantViewFrameState frameState)
         {
             if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
                     sceneView,
@@ -1138,7 +1576,7 @@ namespace Omni.Editor.Diagnostics
                 return OmniInvariantResult.Skip(OmniL10n.Tr("No state"));
             }
 
-            if (!s_HasPreviousPivotWritePath)
+            if (!frameState.HasPreviousPivotWritePath)
             {
                 return OmniInvariantResult.Skip(OmniL10n.Tr("No previous frame"));
             }
@@ -1146,8 +1584,8 @@ namespace Omni.Editor.Diagnostics
             bool directLogicalGesture =
                 OmniSceneNavigationGestureRouter.IsLogicalGestureActive(sceneView);
             return EvaluatePivotPathStableValues(
-                s_Dragging, directLogicalGesture,
-                s_PreviousPivotWritePath, snapshot.PivotWritePath);
+                frameState.Dragging, directLogicalGesture,
+                frameState.PreviousPivotWritePath, snapshot.PivotWritePath);
         }
 
         /// <summary>
@@ -1224,31 +1662,68 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>次フレームの比較に使う基準を取り直します。</summary>
-        private static void CapturePreviousFrame(SceneView sceneView)
+        private static void CapturePreviousFrame(
+            SceneView sceneView, OmniInvariantViewFrameState frameState)
         {
-            s_PreviousRotation = sceneView.rotation;
-            s_PreviousCameraPosition = sceneView.camera.transform.position;
-            s_HasPreviousFrame = SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                sceneView, out s_PreviousLogicalCameraPosition);
+            frameState.PreviousRotation = sceneView.rotation;
+            frameState.PreviousCameraPosition = sceneView.camera.transform.position;
+            frameState.PreviousSceneViewSize = sceneView.size;
+            frameState.PreviousCameraDistance = sceneView.cameraDistance;
+            frameState.HasPreviousFrame =
+                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    sceneView, out frameState.PreviousLogicalCameraPosition);
 
-            s_HasPreviousPivotWritePath =
+            frameState.HasPreviousPivotWritePath =
                 SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
                     sceneView,
                     out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot);
-            if (s_HasPreviousPivotWritePath)
+            if (frameState.HasPreviousPivotWritePath)
             {
-                s_PreviousPivotWritePath = snapshot.PivotWritePath;
+                frameState.PreviousPivotWritePath = snapshot.PivotWritePath;
+                frameState.PreviousNativeViewportInputRevision =
+                    snapshot.NativeViewportInputRevision;
+                frameState.HasPreviousNativeViewportInputRevision = true;
+            }
+            else
+            {
+                frameState.HasPreviousNativeViewportInputRevision = false;
             }
 
             // 入力の有無は「前回の評価から今回まで」の区間で見るため、評価し終えた時点で倒します。
-            s_InputSincePreviousFrame = false;
+            frameState.InputSincePreviousFrame = false;
+            frameState.FocusFrameAppliedSincePreviousFrame = false;
+            frameState.ApproachFrameAppliedSincePreviousFrame = false;
             s_FocusFrameAppliedSincePreviousFrame = false;
+            s_ApproachFrameAppliedSincePreviousFrame = false;
         }
 
         internal static void ResetTransientFrameStateForTesting()
         {
-            s_InputSincePreviousFrame = false;
+            ViewFrameHistory.ResetTransientFrameState();
             s_FocusFrameAppliedSincePreviousFrame = false;
+            s_ApproachFrameAppliedSincePreviousFrame = false;
+        }
+
+        /// <summary>
+        /// GUI Eventが別購読者でUsedへ変わっても、論理ビューポート正本の入力revisionから
+        /// 前回Repaint以降の実入力を復元します。
+        /// </summary>
+        private static bool TryResolveNativeInputRevisionAdvanced(
+            SceneView sceneView, OmniInvariantViewFrameState frameState)
+        {
+            return SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    sceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot) &&
+                HasNativeInputRevisionAdvancedForTesting(
+                    frameState.HasPreviousNativeViewportInputRevision,
+                    frameState.PreviousNativeViewportInputRevision,
+                    snapshot.NativeViewportInputRevision);
+        }
+
+        internal static bool HasNativeInputRevisionAdvancedForTesting(
+            bool hasPrevious, ulong previous, ulong current)
+        {
+            return hasPrevious && current != previous;
         }
 
         /// <summary>Unity境界で使う単精度の刻み幅を返します。</summary>

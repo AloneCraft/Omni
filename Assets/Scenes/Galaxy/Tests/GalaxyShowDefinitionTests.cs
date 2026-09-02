@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -138,6 +139,61 @@ namespace Omni.Galaxy.Tests{
             Assert.AreEqual(FromFloat(4.0f),shot.EndDistanceRadii);
             Assert.AreEqual(FromFloat(-0.5f),shot.LookOffsetRadii.X);
             Assert.AreEqual(FromFloat(3.0f),shot.LookOffsetRadii.Z);
+        }
+
+        [Test,Category("Unit")]public void DistanceShotsInterpolateLookOffsetByCameraPullback(){
+            string[] paths={
+                GalaxyShowAssetBuilder.ShortPath,
+                GalaxyShowAssetBuilder.StandardPath,
+                GalaxyShowAssetBuilder.LongPath,
+            };
+            int distanceShotCount=0;
+            for(int pathIndex=0;pathIndex<paths.Length;pathIndex++){
+                GalaxyShot[] shots=Load(paths[pathIndex]).Shots;
+                for(int shotIndex=0;shotIndex<shots.Length;shotIndex++){
+                    GalaxyShot shot=shots[shotIndex];
+                    if(!shot.TargetIsland.StartsWith(
+                            "Distance_",System.StringComparison.Ordinal)){
+                        continue;
+                    }
+
+                    distanceShotCount++;
+                    string context=$"{paths[pathIndex]} shot {shotIndex}";
+                    Assert.IsTrue(shot.InterpolateLookOffsetByDistance,context);
+                    Assert.AreEqual(LogicalVector3.Zero,shot.StartLookOffsetRadii,context);
+                    Assert.AreEqual(shot.LookOffsetRadii,shot.EndLookOffsetRadii,context);
+                }
+            }
+            Assert.Greater(distanceShotCount,0,"Distanceショットが検証対象にありません。");
+        }
+
+        [Test,Category("Unit")]public void LineupDollyViewsTheXAlignedBodiesFromTheSide(){
+            string[] paths={
+                GalaxyShowAssetBuilder.ShortPath,
+                GalaxyShowAssetBuilder.StandardPath,
+                GalaxyShowAssetBuilder.LongPath,
+            };
+            int lineupDollyCount=0;
+            for(int pathIndex=0;pathIndex<paths.Length;pathIndex++){
+                GalaxyShot[] shots=Load(paths[pathIndex]).Shots;
+                for(int shotIndex=0;shotIndex<shots.Length;shotIndex++){
+                    GalaxyShot shot=shots[shotIndex];
+                    if(!string.Equals(shot.TargetIsland,"Lineup",System.StringComparison.Ordinal)||
+                        !string.Equals(shot.TargetBody,"Saturn",System.StringComparison.Ordinal)){
+                        continue;
+                    }
+
+                    lineupDollyCount++;
+                    string context=$"{paths[pathIndex]} shot {shotIndex}";
+                    double startXComponent=Math.Abs(Math.Sin(
+                        shot.StartYawDegrees*Math.PI/180.0));
+                    double endXComponent=Math.Abs(Math.Sin(
+                        shot.EndYawDegrees*Math.PI/180.0));
+                    Assert.LessOrEqual(startXComponent,0.5,context+" start");
+                    Assert.LessOrEqual(endXComponent,0.5,context+" end");
+                }
+            }
+            Assert.Greater(lineupDollyCount,0,"Lineup Dollyが検証対象にありません。");
         }
 
         [Test,Category("Unit")]public void ShowAssetsSerializeOnlyLogicalSpatialFields(){

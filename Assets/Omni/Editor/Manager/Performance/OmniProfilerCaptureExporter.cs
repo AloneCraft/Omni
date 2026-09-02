@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using Omni.Localization;
+using Unity.Profiling;
 using UnityEditor;
 using UnityEditor.Profiling;
 using UnityEditorInternal;
@@ -93,6 +94,7 @@ namespace Omni.Editor.Performance{
             string summaryPath=Path.Combine(fullOutputDirectory,stem+"-summary.json");
             string framesPath=Path.Combine(fullOutputDirectory,stem+"-frames.csv");
             string markersPath=Path.Combine(fullOutputDirectory,stem+"-markers.csv");
+            string allocationsPath=Path.Combine(fullOutputDirectory,stem+"-allocations.csv");
 
             File.WriteAllText(
                 summaryPath,
@@ -105,6 +107,10 @@ namespace Omni.Editor.Performance{
             File.WriteAllText(
                 markersPath,
                 BuildMarkersCsv(capture.Markers),
+                new UTF8Encoding(false));
+            File.WriteAllText(
+                allocationsPath,
+                BuildAllocationsCsv(capture.Allocations),
                 new UTF8Encoding(false));
 
             return summaryPath;
@@ -120,17 +126,18 @@ namespace Omni.Editor.Performance{
         private static LoadedCapture CollectLoadedCapture(){
             var frames=new List<ProfilerFrameTiming>();
             var markers=new ProfilerMarkerAggregator();
+            var allocations=new ProfilerAllocationPathAggregator();
             int firstFrameIndex=ProfilerDriver.firstFrameIndex;
             int lastFrameIndex=ProfilerDriver.lastFrameIndex;
             if(firstFrameIndex<0||lastFrameIndex<firstFrameIndex){
-                return new LoadedCapture(frames,markers);
+                return new LoadedCapture(frames,markers,allocations);
             }
 
             int frameIndex=firstFrameIndex;
             int collectedFrameCount=0;
             bool reachedLastFrame=false;
             while(collectedFrameCount<MaximumFrameCount){
-                CollectFrame(frameIndex,frames,markers);
+                CollectFrame(frameIndex,frames,markers,allocations);
                 collectedFrameCount++;
                 if(frameIndex==lastFrameIndex){
                     reachedLastFrame=true;
@@ -156,13 +163,14 @@ namespace Omni.Editor.Performance{
                         MaximumFrameCount));
             }
 
-            return new LoadedCapture(frames,markers);
+            return new LoadedCapture(frames,markers,allocations);
         }
 
         private static void CollectFrame(
             int frameIndex,
             List<ProfilerFrameTiming>frames,
-            ProfilerMarkerAggregator markers){
+            ProfilerMarkerAggregator markers,
+            ProfilerAllocationPathAggregator allocations){
             ThreadSnapshot selectedThread=default;
             for(int threadIndex=0;threadIndex<MaximumThreadCount;threadIndex++){
                 using(RawFrameDataView view=ProfilerDriver.GetRawFrameDataView(frameIndex,threadIndex)){
@@ -178,7 +186,8 @@ namespace Omni.Editor.Performance{
                         markers,
                         isMainThread,
                         isEditorThread,
-                        playerLoopRoot);
+                        playerLoopRoot,
+                        allocations);
 
                     var currentThread=new ThreadSnapshot(
                         true,
@@ -243,22 +252,154 @@ namespace Omni.Editor.Performance{
             ProfilerMarkerAggregator markers,
             bool isMainThread,
             bool isEditorThread,
-            int playerLoopRoot){
+            int playerLoopRoot,
+            ProfilerAllocationPathAggregator allocations){
             int playerLoopLastSample=-1;
             if(playerLoopRoot>=0){
                 playerLoopLastSample=Math.Min(
                     view.sampleCount-1,
                     playerLoopRoot+view.GetSampleChildrenCountRecursive(playerLoopRoot));
             }
+            var pathTracker=new ProfilerSamplePathTracker();
+            var callstack=new List<ulong>(64);
+            var callstackBuilder=new StringBuilder(512);
             for(int sampleIndex=0;sampleIndex<view.sampleCount;sampleIndex++){
                 bool isRuntimeData=!isEditorThread&&
                     (!isMainThread||
                         (sampleIndex>=playerLoopRoot&&sampleIndex<=playerLoopLastSample));
+                string sampleName=view.GetSampleName(sampleIndex);
                 markers.Add(
-                    view.GetSampleName(sampleIndex),
+                    sampleName,
                     view.GetSampleTimeMs(sampleIndex),
                     isRuntimeData);
+                bool isAllocation=string.Equals(sampleName,"GC.Alloc",StringComparison.Ordinal);
+                int recursiveChildCount=0;
+                if(view.GetSampleChildrenCount(sampleIndex)>0){
+                    recursiveChildCount=view.GetSampleChildrenCountRecursive(sampleIndex);
+                }
+                string allocationPath=pathTracker.Visit(
+                    sampleIndex,
+                    sampleName,
+                    recursiveChildCount,
+                    isAllocation);
+                if(isAllocation){
+                    allocationPath=AppendResolvedCallstack(
+                        view,
+                        sampleIndex,
+                        allocationPath,
+                        callstack,
+                        callstackBuilder);
+                    allocationPath=AppendSampleMetadata(
+                        view,
+                        sampleIndex,
+                        allocationPath,
+                        callstackBuilder);
+                    allocations.Add(
+                        allocationPath,
+                        ReadAllocationBytes(view,sampleIndex),
+                        isRuntimeData);
+                }
             }
+        }
+
+        private static string AppendResolvedCallstack(
+            RawFrameDataView view,
+            int sampleIndex,
+            string allocationPath,
+            List<ulong> callstack,
+            StringBuilder builder){
+            callstack.Clear();
+            view.GetSampleCallstack(sampleIndex,callstack);
+            if(callstack.Count==0){
+                return allocationPath;
+            }
+
+            builder.Clear();
+            builder.Append(allocationPath);
+            int resolvedCount=0;
+            for(int index=0;index<callstack.Count;index++){
+                FrameDataView.MethodInfo method=view.ResolveMethodInfo(callstack[index]);
+                if(string.IsNullOrEmpty(method.methodName)){
+                    continue;
+                }
+
+                builder.Append(resolvedCount==0?" | callstack: ":" <- ");
+                builder.Append(method.methodName);
+                if(!string.IsNullOrEmpty(method.sourceFileName)){
+                    builder.Append(" (");
+                    builder.Append(method.sourceFileName);
+                    if(method.sourceFileLine>0){
+                        builder.Append(':');
+                        builder.Append(method.sourceFileLine.ToString(CultureInfo.InvariantCulture));
+                    }
+                    builder.Append(')');
+                }
+                resolvedCount++;
+            }
+
+            return resolvedCount>0?builder.ToString():allocationPath;
+        }
+
+        private static string AppendSampleMetadata(
+            RawFrameDataView view,
+            int sampleIndex,
+            string allocationPath,
+            StringBuilder builder){
+            int markerId=view.GetSampleMarkerId(sampleIndex);
+            FrameDataView.MarkerMetadataInfo[]metadata=view.GetMarkerMetadataInfo(markerId);
+            int count=Math.Min(metadata.Length,view.GetSampleMetadataCount(sampleIndex));
+            if(count==0){
+                return allocationPath;
+            }
+
+            builder.Clear();
+            builder.Append(allocationPath);
+            builder.Append(" | metadata: ");
+            for(int index=0;index<count;index++){
+                if(index>0){
+                    builder.Append(';');
+                }
+                builder.Append(metadata[index].name);
+                builder.Append('[');
+                builder.Append(metadata[index].type);
+                builder.Append('/');
+                builder.Append(metadata[index].unit);
+                builder.Append("]=");
+                if(metadata[index].type==
+                    Unity.Profiling.LowLevel.ProfilerMarkerDataType.String16){
+                    builder.Append(view.GetSampleMetadataAsString(sampleIndex,index));
+                }
+                else if(metadata[index].type==
+                        Unity.Profiling.LowLevel.ProfilerMarkerDataType.Float||
+                    metadata[index].type==
+                        Unity.Profiling.LowLevel.ProfilerMarkerDataType.Double){
+                    builder.Append(
+                        view.GetSampleMetadataAsDouble(sampleIndex,index)
+                            .ToString("R",CultureInfo.InvariantCulture));
+                }
+                else{
+                    builder.Append(
+                        view.GetSampleMetadataAsLong(sampleIndex,index)
+                            .ToString(CultureInfo.InvariantCulture));
+                }
+            }
+            return builder.ToString();
+        }
+
+        private static long ReadAllocationBytes(RawFrameDataView view,int sampleIndex){
+            int markerId=view.GetSampleMarkerId(sampleIndex);
+            FrameDataView.MarkerMetadataInfo[]metadata=view.GetMarkerMetadataInfo(markerId);
+            int sampleMetadataCount=view.GetSampleMetadataCount(sampleIndex);
+            int count=Math.Min(metadata.Length,sampleMetadataCount);
+            for(int index=0;index<count;index++){
+                if(metadata[index].unit!=ProfilerMarkerDataUnit.Bytes){
+                    continue;
+                }
+
+                long bytes=view.GetSampleMetadataAsLong(sampleIndex,index);
+                return bytes>0?bytes:0;
+            }
+            return 0;
         }
 
         private static bool IsMainThread(string threadGroupName,string threadName){
@@ -430,6 +571,39 @@ namespace Omni.Editor.Performance{
             return builder.ToString();
         }
 
+        private static string BuildAllocationsCsv(ProfilerAllocationPathAggregator allocations){
+            var builder=new StringBuilder(16*1024);
+            builder.AppendLine("scope,allocationPath,sampleCount,totalBytes,meanBytes");
+            AppendAllocationRows(
+                builder,
+                ProfilerCaptureDataScope.AllData,
+                allocations.Build(ProfilerCaptureDataScope.AllData));
+            AppendAllocationRows(
+                builder,
+                ProfilerCaptureDataScope.RuntimeOnly,
+                allocations.Build(ProfilerCaptureDataScope.RuntimeOnly));
+            return builder.ToString();
+        }
+
+        private static void AppendAllocationRows(
+            StringBuilder builder,
+            ProfilerCaptureDataScope scope,
+            IReadOnlyList<ProfilerAllocationPathStatistics>statistics){
+            for(int index=0;index<statistics.Count;index++){
+                builder.Append(scope==ProfilerCaptureDataScope.AllData?"all":"runtime");
+                builder.Append(',');
+                AppendCsvField(builder,statistics[index].Path);
+                builder.Append(',');
+                builder.Append(statistics[index].SampleCount.ToString(CultureInfo.InvariantCulture));
+                builder.Append(',');
+                builder.Append(statistics[index].TotalBytes.ToString(CultureInfo.InvariantCulture));
+                builder.Append(',');
+                builder.Append(((double)statistics[index].TotalBytes/statistics[index].SampleCount)
+                    .ToString("R",CultureInfo.InvariantCulture));
+                builder.AppendLine();
+            }
+        }
+
         private static void AppendMarkerRows(
             StringBuilder builder,
             ProfilerCaptureDataScope scope,
@@ -597,13 +771,146 @@ namespace Omni.Editor.Performance{
         private sealed class LoadedCapture{
             public IReadOnlyList<ProfilerFrameTiming>Frames{get;}
             public ProfilerMarkerAggregator Markers{get;}
+            public ProfilerAllocationPathAggregator Allocations{get;}
 
             public LoadedCapture(
                 IReadOnlyList<ProfilerFrameTiming>frames,
-                ProfilerMarkerAggregator markers){
+                ProfilerMarkerAggregator markers,
+                ProfilerAllocationPathAggregator allocations){
                 this.Frames=frames;
                 this.Markers=markers;
+                this.Allocations=allocations;
             }
+        }
+    }
+
+    /// <summary>
+    /// RawFrameDataViewのdepth-firstサンプル列から、現在サンプルの親経路を復元します。
+    /// </summary>
+    internal sealed class ProfilerSamplePathTracker{
+        private readonly List<Entry>m_Ancestors=new List<Entry>(64);
+        private readonly StringBuilder m_PathBuilder=new StringBuilder(512);
+
+        public string Visit(
+            int sampleIndex,
+            string sampleName,
+            int recursiveChildCount,
+            bool buildPath){
+            while(this.m_Ancestors.Count>0&&
+                sampleIndex>this.m_Ancestors[this.m_Ancestors.Count-1].LastDescendantIndex){
+                this.m_Ancestors.RemoveAt(this.m_Ancestors.Count-1);
+            }
+
+            string path=null;
+            if(buildPath){
+                this.m_PathBuilder.Clear();
+                for(int index=0;index<this.m_Ancestors.Count;index++){
+                    AppendPathSegment(this.m_PathBuilder,this.m_Ancestors[index].Name);
+                }
+                AppendPathSegment(this.m_PathBuilder,sampleName);
+                path=this.m_PathBuilder.ToString();
+            }
+
+            if(recursiveChildCount>0){
+                this.m_Ancestors.Add(new Entry(
+                    sampleName,
+                    sampleIndex+recursiveChildCount));
+            }
+            return path;
+        }
+
+        private static void AppendPathSegment(StringBuilder builder,string value){
+            if(builder.Length>0){
+                builder.Append(" > ");
+            }
+            builder.Append(value);
+        }
+
+        private readonly struct Entry{
+            public string Name{get;}
+            public int LastDescendantIndex{get;}
+
+            public Entry(string name,int lastDescendantIndex){
+                this.Name=name;
+                this.LastDescendantIndex=lastDescendantIndex;
+            }
+        }
+    }
+
+    internal readonly struct ProfilerAllocationPathStatistics{
+        public string Path{get;}
+        public int SampleCount{get;}
+        public long TotalBytes{get;}
+
+        public ProfilerAllocationPathStatistics(
+            string path,int sampleCount,long totalBytes){
+            this.Path=path;
+            this.SampleCount=sampleCount;
+            this.TotalBytes=totalBytes;
+        }
+    }
+
+    internal sealed class ProfilerAllocationPathAggregator{
+        private readonly Dictionary<string,MutableAllocationStatistics>m_AllPaths=
+            new Dictionary<string,MutableAllocationStatistics>(StringComparer.Ordinal);
+        private readonly Dictionary<string,MutableAllocationStatistics>m_RuntimePaths=
+            new Dictionary<string,MutableAllocationStatistics>(StringComparer.Ordinal);
+
+        public void Add(string path,long allocatedBytes,bool isRuntimeData){
+            if(string.IsNullOrEmpty(path)){
+                return;
+            }
+            Add(this.m_AllPaths,path,allocatedBytes);
+            if(isRuntimeData){
+                Add(this.m_RuntimePaths,path,allocatedBytes);
+            }
+        }
+
+        public IReadOnlyList<ProfilerAllocationPathStatistics>Build(
+            ProfilerCaptureDataScope scope){
+            Dictionary<string,MutableAllocationStatistics>source=
+                scope==ProfilerCaptureDataScope.AllData?
+                this.m_AllPaths:this.m_RuntimePaths;
+            var result=new List<ProfilerAllocationPathStatistics>(source.Count);
+            foreach(KeyValuePair<string,MutableAllocationStatistics>pair in source){
+                result.Add(new ProfilerAllocationPathStatistics(
+                    pair.Key,pair.Value.SampleCount,pair.Value.TotalBytes));
+            }
+            result.Sort(Compare);
+            return result;
+        }
+
+        private static void Add(
+            Dictionary<string,MutableAllocationStatistics>destination,
+            string path,
+            long allocatedBytes){
+            if(!destination.TryGetValue(path,out MutableAllocationStatistics statistics)){
+                statistics=new MutableAllocationStatistics();
+                destination.Add(path,statistics);
+            }
+            statistics.SampleCount++;
+            if(allocatedBytes>0){
+                statistics.TotalBytes+=allocatedBytes;
+            }
+        }
+
+        private static int Compare(
+            ProfilerAllocationPathStatistics left,
+            ProfilerAllocationPathStatistics right){
+            int byteComparison=right.TotalBytes.CompareTo(left.TotalBytes);
+            if(byteComparison!=0){
+                return byteComparison;
+            }
+            int countComparison=right.SampleCount.CompareTo(left.SampleCount);
+            if(countComparison!=0){
+                return countComparison;
+            }
+            return string.CompareOrdinal(left.Path,right.Path);
+        }
+
+        private sealed class MutableAllocationStatistics{
+            public int SampleCount;
+            public long TotalBytes;
         }
     }
 }

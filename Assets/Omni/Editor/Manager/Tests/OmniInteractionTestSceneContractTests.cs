@@ -3,7 +3,9 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Omni.BatchRendering;
+using Omni.Core;
 using Omni.Editor.Diagnostics;
+using Omni.Editor.Overlay;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -18,8 +20,6 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniInteractionTestSceneContractTests
     {
         private const string Root = "Assets/_Project/Scenes/OmniInteractionStages/";
-        private const int UnityBoundaryReferenceLayer = 30;
-
         [TestCase("S00_StandardPrimitive.unity", 1, 0, 0)]
         [TestCase("S01_LogicalNear.unity", 1, 1, 0)]
         [TestCase("S02_LogicalFarRadial.unity", 1, 1, 1)]
@@ -110,10 +110,19 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(unityMoon, Is.Not.Null);
                 Assert.That(
                     unityForeground.layer,
-                    Is.EqualTo(UnityBoundaryReferenceLayer));
+                    Is.EqualTo(InteractionStageBoundaryLayers.UnityForeground));
                 Assert.That(
                     unityMoon.layer,
-                    Is.EqualTo(UnityBoundaryReferenceLayer));
+                    Is.EqualTo(InteractionStageBoundaryLayers.UnityMoon));
+                Assert.That(
+                    Find(scene, "ForegroundProbe").layer,
+                    Is.EqualTo(InteractionStageBoundaryLayers.RadialForeground));
+                Assert.That(
+                    Find(scene, "Moon").layer,
+                    Is.EqualTo(InteractionStageBoundaryLayers.RadialMoon));
+                Assert.That(
+                    Find(scene, "OutsideProbe").layer,
+                    Is.EqualTo(InteractionStageBoundaryLayers.RadialOutside));
                 Assert.That(unityForeground.GetComponent<LogicalTransform>(), Is.Null);
                 Assert.That(unityMoon.GetComponent<LogicalTransform>(), Is.Null);
                 Assert.That(
@@ -194,6 +203,245 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void FocusGpuVerifier_RequiresThreePhysicalFocusInputsAndTenRepaintStability()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "Diagnostics",
+                "InteractionStageFocusGpu.cs"));
+
+            StringAssert.Contains("SendThirdFocus", source);
+            StringAssert.Contains("VerifyThirdFocus", source);
+            StringAssert.Contains("PostFocusStabilityUpdates = 10", source);
+            StringAssert.Contains("thirdFocusOsInput=", source);
+            StringAssert.Contains("thirdFarReturn=", source);
+            StringAssert.Contains("VerifyReselect", source);
+        }
+
+        [Test]
+        public void FocusGpuVerifier_FarReturnToleranceAcceptsSubNanometreButRejectsLargerDrift()
+        {
+            LogicalScalar halfNanometre = LogicalScalarField.FromString("0.0000000005");
+            LogicalScalar overNanometre = LogicalScalarField.FromString("0.0000000011");
+            var within = new LogicalPosition3(new LogicalVector3(
+                halfNanometre, LogicalScalar.Zero, LogicalScalar.Zero));
+            var beyond = new LogicalPosition3(new LogicalVector3(
+                overNanometre, LogicalScalar.Zero, LogicalScalar.Zero));
+
+            Assert.That(
+                InteractionStageFocusGpu.IsFarReturnWithinToleranceForTesting(
+                    LogicalPosition3.Zero,
+                    within,
+                    LogicalScalar.Zero,
+                    halfNanometre,
+                    out LogicalScalar _,
+                    out LogicalScalar _),
+                Is.True);
+            Assert.That(
+                InteractionStageFocusGpu.IsFarReturnWithinToleranceForTesting(
+                    LogicalPosition3.Zero,
+                    beyond,
+                    LogicalScalar.Zero,
+                    LogicalScalar.Zero,
+                    out LogicalScalar _,
+                    out LogicalScalar _),
+                Is.False);
+        }
+
+        [Test]
+        public void GizmoGpuVerifier_RequiresPhysicalBidirectionalMoveRotateScaleAndGpuEvidence()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "Diagnostics",
+                "InteractionStageGizmoGpu.cs"));
+
+            StringAssert.Contains("MoveForward", source);
+            StringAssert.Contains("MoveReverse", source);
+            StringAssert.Contains("RotateForward", source);
+            StringAssert.Contains("RotateReverse", source);
+            StringAssert.Contains("ScaleForward", source);
+            StringAssert.Contains("ScaleReverse", source);
+            StringAssert.Contains("RequestLeftDrag", source);
+            StringAssert.Contains("RequestSceneViewCapture", source);
+            StringAssert.Contains("OmniSceneViewCapture.Begin", source);
+            StringAssert.Contains("PostGestureStabilityUpdates = 10", source);
+            StringAssert.Contains("GUIUtility.hotControl", source);
+            StringAssert.Contains("RadialSceneBatchRendererService.IsActive", source);
+            StringAssert.Contains("TryGetLogicalResidentDiagnostics", source);
+            StringAssert.Contains("dependencyContainsResident", source);
+            StringAssert.Contains("state.GridShowPlaneXZ = false", source);
+            StringAssert.Contains("state.GridShowPlaneXY = false", source);
+            StringAssert.Contains("state.GridShowPlaneYZ = false", source);
+            StringAssert.Contains("passed != eligible", source);
+        }
+
+        [Test]
+        public void RadialGizmoLayout_PositionHandleUsesUnityVisualArrowExtentOnlyForMove()
+        {
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(Tool.Move),
+                Is.EqualTo(1.15f));
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(
+                    Tool.Transform),
+                Is.EqualTo(1.15f));
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(Tool.Scale),
+                Is.EqualTo(1.0f));
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.GetAxisVisualExtentFactorForTesting(Tool.Rotate),
+                Is.EqualTo(1.0f));
+        }
+
+        [Test]
+        public void GizmoGpuVerifier_AxisColourRejectsTargetMagentaButAcceptsHandleRed()
+        {
+            Assert.That(
+                InteractionStageGizmoGpu.IsAxisColourForTesting(
+                    new Color32(255, 20, 184, 255), 0),
+                Is.False,
+                "S05の対象色をX軸として誤検出してはいけません。");
+            Assert.That(
+                InteractionStageGizmoGpu.IsAxisColourForTesting(
+                    new Color32(220, 55, 30, 255), 0),
+                Is.True);
+        }
+
+        [Test]
+        public void GizmoGpuVerifier_InfiniteReferenceAxisIsNotUsedAsHandleExtent()
+        {
+            const int width = 100;
+            const int height = 100;
+            var pixels = new Color32[width * height];
+            var pivot = new Vector2(10.0f, 50.0f);
+            var tip = new Vector2(50.0f, 50.0f);
+            Color32 blue = new(20, 45, 230, 255);
+
+            for (int x = 10; x <= 50; x++)
+            {
+                pixels[(height - 1 - 50) * width + x] = blue;
+            }
+            Assert.That(
+                InteractionStageGizmoGpu.HasAxisColourBeyondExpectedTipForTesting(
+                    pixels, width, height, pivot, tip, 2),
+                Is.False);
+
+            for (int x = 51; x <= 62; x++)
+            {
+                pixels[(height - 1 - 50) * width + x] = blue;
+            }
+            Assert.That(
+                InteractionStageGizmoGpu.HasAxisColourBeyondExpectedTipForTesting(
+                    pixels, width, height, pivot, tip, 2),
+                Is.True,
+                "期待終端より先まで続く座標基準線をギズモ先端として採用してはいけません。");
+        }
+
+        [TestCase(32.0f, 1.5f, 21.333333f)]
+        [TestCase(32.0f, 0.8f, 40.0f)]
+        public void GizmoGpuVerifier_SeparateScaleReverseUsesMultiplicativeInverseDistance(
+            float forwardPixels,
+            float appliedScaleRatio,
+            float expectedReversePixels)
+        {
+            Assert.That(
+                InteractionStageGizmoGpu.TryResolveInverseScaleDragPixelsForTesting(
+                    forwardPixels,
+                    appliedScaleRatio,
+                    out float reversePixels),
+                Is.True);
+            Assert.That(reversePixels, Is.EqualTo(expectedReversePixels).Within(0.0001f));
+
+            // Unity ScaleHandleは各dragを currentScale * (1 + delta) として開始するため、
+            // 別dragで元へ戻すdeltaは単純な -delta ではなく -delta / ratio です。
+            float forwardDelta = appliedScaleRatio - 1.0f;
+            float reverseDelta = -forwardDelta * reversePixels / forwardPixels;
+            Assert.That(
+                appliedScaleRatio * (1.0f + reverseDelta),
+                Is.EqualTo(1.0f).Within(0.0001f));
+        }
+
+        [TestCase(0.0f)]
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        public void GizmoGpuVerifier_InvalidScaleRatioDoesNotInventReverseGesture(float ratio)
+        {
+            Assert.That(
+                InteractionStageGizmoGpu.TryResolveInverseScaleDragPixelsForTesting(
+                    32.0f,
+                    ratio,
+                    out _),
+                Is.False);
+        }
+
+        [Test]
+        public void GizmoGpuVerifier_UsesActuallyChangedScaleAxis_NotProjectedCandidateLabel()
+        {
+            Assert.That(
+                InteractionStageGizmoGpu.TryResolveDominantScaleRatioForTesting(
+                    new Vector3(12_742_000.0f, 12_742_000.0f, 12_742_000.0f),
+                    new Vector3(12_742_000.0f, 21_805_290.0f, 12_742_000.0f),
+                    out char axis,
+                    out float ratio),
+                Is.True);
+            Assert.That(axis, Is.EqualTo('Y'));
+            Assert.That(ratio, Is.EqualTo(21_805_290.0f / 12_742_000.0f).Within(1.0e-6f));
+        }
+
+        [Test]
+        public void GizmoGpuVerifier_ScaleCorrection_UsesMeasuredPhysicalResponse()
+        {
+            Assert.That(
+                InteractionStageGizmoGpu.TryResolveScaleCorrectionDragPixelsForTesting(
+                    baselineScale: 12_742_000.0f,
+                    beforeScale: 22_071_858.0f,
+                    afterScale: 14_683_841.0f,
+                    signedAppliedPixels: -18.4735f,
+                    out float correctionSignedPixels),
+                Is.True);
+            Assert.That(correctionSignedPixels, Is.EqualTo(-4.855f).Within(0.02f));
+        }
+
+        [Test]
+        public void GizmoGpuVerifier_MoveCorrection_UsesMeasuredGpuResponse()
+        {
+            Assert.That(
+                InteractionStageGizmoGpu.TryResolveScreenCorrectionDragPixelsForTesting(
+                    targetPoint: Vector2.zero,
+                    beforePoint: new Vector2(50.0f, 0.0f),
+                    afterPoint: new Vector2(6.0f, 0.0f),
+                    signedAppliedPixels: -32.0f,
+                    out float correctionSignedPixels),
+                Is.True);
+            Assert.That(correctionSignedPixels, Is.EqualTo(-4.363636f).Within(0.0001f));
+        }
+
+        [Test]
+        public void SceneViewVerification_DispatchesPhysicalGizmoScenario()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "Diagnostics",
+                "OmniSceneViewVerification.cs"));
+
+            StringAssert.Contains("nameof(InteractionStageGizmoGpu)", source);
+            StringAssert.Contains("InteractionStageGizmoGpu.Run(onComplete)", source);
+        }
+
+        [Test]
         public void BoundaryGpuVerifier_ContainsThreePlacementsAcrossAllDisplayPaths()
         {
             string[] expected =
@@ -212,6 +460,76 @@ namespace Omni.Editor.Manager.Tests
             CollectionAssert.AreEquivalent(
                 expected,
                 InteractionStageBoundaryGpu.GetCompositionScenarioIdsForTesting());
+        }
+
+        [Test]
+        public void BoundaryGpuVerifier_GalaxyAlignmentOnlyUsesAllFacesAndNoComposition()
+        {
+            Assert.That(
+                InteractionStageBoundaryGpu.IsAlignmentOnlySceneSupportedForTesting("Galaxy"),
+                Is.True);
+            Assert.That(
+                InteractionStageBoundaryGpu.IsAlignmentOnlySceneSupportedForTesting(
+                    "S03_BoundaryComposition"),
+                Is.False);
+            Assert.That(
+                InteractionStageBoundaryGpu.GetExpectedCaptureCountForTesting(
+                    alignmentOnly: true),
+                Is.EqualTo(24),
+                "Unity/Legacy/BRGごとにbaseline、edges、6 facesを実画像化します。");
+        }
+
+        [Test]
+        public void BoundaryGpuVerifier_IsolatesEachCompositionTargetByLayer()
+        {
+            int unityMoon = InteractionStageBoundaryGpu.ResolveCompositionLayerForTesting(
+                unityPath: true, moonTarget: true);
+            int unityForeground =
+                InteractionStageBoundaryGpu.ResolveCompositionLayerForTesting(
+                    unityPath: true, moonTarget: false);
+            int radialMoon = InteractionStageBoundaryGpu.ResolveCompositionLayerForTesting(
+                unityPath: false, moonTarget: true);
+            int radialForeground =
+                InteractionStageBoundaryGpu.ResolveCompositionLayerForTesting(
+                    unityPath: false, moonTarget: false);
+
+            CollectionAssert.AllItemsAreUnique(new[]
+            {
+                unityMoon,
+                unityForeground,
+                radialMoon,
+                radialForeground,
+            });
+            Assert.That(unityMoon, Is.EqualTo(
+                InteractionStageBoundaryLayers.UnityMoon));
+            Assert.That(unityForeground, Is.EqualTo(
+                InteractionStageBoundaryLayers.UnityForeground));
+            Assert.That(radialMoon, Is.EqualTo(
+                InteractionStageBoundaryLayers.RadialMoon));
+            Assert.That(radialForeground, Is.EqualTo(
+                InteractionStageBoundaryLayers.RadialForeground));
+        }
+
+        [Test]
+        public void BoundaryGpuVerifier_AppliesMaskToSceneViewLayerAuthorityAndCamera()
+        {
+            int restoreVisibleLayers = Tools.visibleLayers;
+            var gameObject = new GameObject("Boundary Layer Mask Test Camera");
+            try
+            {
+                Camera camera = gameObject.AddComponent<Camera>();
+                int expectedMask = 1 << InteractionStageBoundaryLayers.RadialForeground;
+
+                InteractionStageBoundaryGpu.ApplyCaptureLayerMask(camera, expectedMask);
+
+                Assert.That(Tools.visibleLayers, Is.EqualTo(expectedMask));
+                Assert.That(camera.cullingMask, Is.EqualTo(expectedMask));
+            }
+            finally
+            {
+                Tools.visibleLayers = restoreVisibleLayers;
+                UnityEngine.Object.DestroyImmediate(gameObject);
+            }
         }
 
         [Test]
@@ -261,6 +579,36 @@ namespace Omni.Editor.Manager.Tests
                     out int _,
                     out int _),
                 Is.False);
+        }
+
+        [Test]
+        public void BoundaryGpuVerifier_SeparatesLargeExternalOcclusionFromGeometryDifference()
+        {
+            var baseline = new Color32[100];
+            var geometry = new Color32[100];
+            var occluded = new Color32[100];
+            for (int index = 0; index < baseline.Length; index++)
+            {
+                baseline[index] = new Color32(64, 64, 64, 255);
+                geometry[index] = index < 10
+                    ? new Color32(0, 128, 0, 255)
+                    : baseline[index];
+                occluded[index] = index < 70
+                    ? new Color32(255, 255, 255, 255)
+                    : baseline[index];
+            }
+
+            Assert.That(
+                InteractionStageBoundaryGpu.TryMeasureChangedPixelRatioForTesting(
+                    baseline, geometry, 4, out double geometryRatio),
+                Is.True);
+            Assert.That(geometryRatio, Is.EqualTo(0.10).Within(1.0e-9));
+
+            Assert.That(
+                InteractionStageBoundaryGpu.TryMeasureChangedPixelRatioForTesting(
+                    baseline, occluded, 4, out double occlusionRatio),
+                Is.True);
+            Assert.That(occlusionRatio, Is.EqualTo(0.70).Within(1.0e-9));
         }
 
         private static void WithScene(string fileName, Action<Scene> assertion)

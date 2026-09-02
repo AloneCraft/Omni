@@ -11,7 +11,7 @@ namespace Omni.Editor.Manager.Tests{
     /// </summary>
     public sealed class OmniBenchmarkComparisonValidatorTests{
         /// <summary>
-        /// schema v4の同一環境・同一内容の比較で、候補数とcandidate working-set writeが
+        /// schema v6の同一環境・同一内容の比較で、候補数とcandidate working-set writeが
         /// 50%削減され、リングカリングP95が10%短縮されれば合格することを確認します。
         /// </summary>
         [Test]
@@ -116,6 +116,38 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(result.FailureReasons,Does.Contain("sequence_time_mismatch"));
         }
 
+        /// <summary>GC計測範囲がメインスレッドでない旧・曖昧な結果は比較しません。</summary>
+        [Test]
+        public void ValidateJson_NonMainThreadGcScope_FailsClosed(){
+            string frustum=CreateReport("FrustumOnly",600000000L,600000000L,
+                120000000L,10.0f,gcAllocationScope:"AllThreads");
+            string omni=CreateReport("Omni",300000000L,300000000L,
+                120000000L,8.0f);
+
+            OmniBenchmarkComparisonResult result=
+                OmniBenchmarkComparisonValidator.ValidateJson(frustum,omni);
+
+            Assert.That(result.Passed,Is.False);
+            Assert.That(result.FailureReasons,Does.Contain(
+                "frustum_gc_allocation_scope_invalid"));
+        }
+
+        /// <summary>バイトcounterと誤認した旧GC.Alloc Valueを比較成果物として受け入れません。</summary>
+        [Test]
+        public void ValidateJson_NonAllocationCountGcMetric_FailsClosed(){
+            string frustum=CreateReport("FrustumOnly",600000000L,600000000L,
+                120000000L,10.0f,gcAllocationMetric:"GC.Alloc");
+            string omni=CreateReport("Omni",300000000L,300000000L,
+                120000000L,8.0f);
+
+            OmniBenchmarkComparisonResult result=
+                OmniBenchmarkComparisonValidator.ValidateJson(frustum,omni);
+
+            Assert.That(result.Passed,Is.False);
+            Assert.That(result.FailureReasons,Does.Contain(
+                "frustum_gc_allocation_metric_invalid"));
+        }
+
         private static string CreateReport(
             string cullingMode,long candidateCount,long instanceWriteCount,
             long visibleCount,float ringCullingP95,
@@ -128,10 +160,12 @@ namespace Omni.Editor.Manager.Tests{
             bool validForComparison=true,
             double sequenceTime=156.0,
             int frameTimingSampleCount=600,
-            bool hasRequiredFrameTiming=true){
+            bool hasRequiredFrameTiming=true,
+            string gcAllocationScope="MainThread",
+            string gcAllocationMetric="GC.Alloc.Sample.Count"){
             var builder=new StringBuilder(4096);
             builder.Append('{');
-            Append(builder,"schemaVersion","4",false);
+            Append(builder,"schemaVersion","6",false);
             Append(builder,"unityVersion","6000.5.0f1",true);
             Append(builder,"platform","WindowsPlayer",true);
             Append(builder,"developmentBuild","true",false);
@@ -180,6 +214,8 @@ namespace Omni.Editor.Manager.Tests{
                 hasRequiredFrameTiming?"true":"false",false);
             Append(builder,"hasRequiredRecorders","true",false);
             Append(builder,"hasRequiredGcRecorder","true",false);
+            Append(builder,"gcAllocationScope",gcAllocationScope,true);
+            Append(builder,"gcAllocationMetric",gcAllocationMetric,true);
             Append(builder,"hasSteadyStateZeroGcAllocation","true",false);
             Append(builder,"scenePreparationSucceeded","true",false);
             Append(builder,"counterCaptureSucceeded","true",false);

@@ -57,6 +57,13 @@ namespace Omni.Galaxy{
         [SerializeField]private LogicalScalarField m_LookOffsetRadiiX;
         [SerializeField]private LogicalScalarField m_LookOffsetRadiiY;
         [SerializeField]private LogicalScalarField m_LookOffsetRadiiZ;
+        [SerializeField]private bool m_InterpolateLookOffsetByDistance;
+        [SerializeField]private LogicalScalarField m_StartLookOffsetRadiiX;
+        [SerializeField]private LogicalScalarField m_StartLookOffsetRadiiY;
+        [SerializeField]private LogicalScalarField m_StartLookOffsetRadiiZ;
+        [SerializeField]private LogicalScalarField m_EndLookOffsetRadiiX;
+        [SerializeField]private LogicalScalarField m_EndLookOffsetRadiiY;
+        [SerializeField]private LogicalScalarField m_EndLookOffsetRadiiZ;
 
         /// <summary>開始時のカメラ距離。注視天体半径に掛けるLogicalな無次元倍率です。</summary>
         public LogicalScalar StartDistanceRadii{
@@ -108,6 +115,147 @@ namespace Omni.Galaxy{
             }
         }
 
+        /// <summary>距離の引き量に合わせて開始/終了注視点を補間する内部Show契約です。</summary>
+        internal bool InterpolateLookOffsetByDistance{
+            get => this.m_InterpolateLookOffsetByDistance;
+            set => this.m_InterpolateLookOffsetByDistance=value;
+        }
+
+        internal LogicalVector3 StartLookOffsetRadii{
+            get => new LogicalVector3(
+                this.m_StartLookOffsetRadiiX,
+                this.m_StartLookOffsetRadiiY,
+                this.m_StartLookOffsetRadiiZ);
+            set{
+                this.m_StartLookOffsetRadiiX=value.X;
+                this.m_StartLookOffsetRadiiY=value.Y;
+                this.m_StartLookOffsetRadiiZ=value.Z;
+            }
+        }
+
+        internal LogicalVector3 EndLookOffsetRadii{
+            get => new LogicalVector3(
+                this.m_EndLookOffsetRadiiX,
+                this.m_EndLookOffsetRadiiY,
+                this.m_EndLookOffsetRadiiZ);
+            set{
+                this.m_EndLookOffsetRadiiX=value.X;
+                this.m_EndLookOffsetRadiiY=value.Y;
+                this.m_EndLookOffsetRadiiZ=value.Z;
+            }
+        }
+
+        /// <summary>
+        /// Camera距離の線形な引き量を0〜1へ正規化し、注視点をLogical値のまま補間します。
+        /// 対数距離補間の中間で注視点だけ先行し、対象が画角外へ出ることを防ぎます。
+        /// </summary>
+        internal bool TryEvaluateLookOffset(
+            in LogicalScalar startDistance,
+            in LogicalScalar endDistance,
+            in LogicalScalar currentDistance,
+            out LogicalVector3 result){
+            if(!this.m_InterpolateLookOffsetByDistance){
+                result=this.LookOffsetRadii;
+                return true;
+            }
+
+            if(!LogicalScalar.TrySubtract(
+                    endDistance,startDistance,out LogicalScalar distanceRange)||
+                distanceRange==LogicalScalar.Zero){
+                result=this.EndLookOffsetRadii;
+                return true;
+            }
+            if(!LogicalScalar.TrySubtract(
+                    currentDistance,startDistance,out LogicalScalar elapsedDistance)||
+                !LogicalScalar.TryDivide(
+                    elapsedDistance,distanceRange,out LogicalScalar fraction)){
+                result=LogicalVector3.Zero;
+                return false;
+            }
+            if(fraction<LogicalScalar.Zero){
+                fraction=LogicalScalar.Zero;
+            }else if(fraction>LogicalScalar.One){
+                fraction=LogicalScalar.One;
+            }
+            return LogicalVector3.TryLerp(
+                this.StartLookOffsetRadii,
+                this.EndLookOffsetRadii,
+                fraction,
+                out result);
+        }
+
+        /// <summary>
+        /// 注視点を画面中央からずらすShotでも基準天体が実Camera画角外へ出ないよう、
+        /// Camera距離へ必要最小値を適用します。offsetの視線方向成分は画面位置へ影響しないため
+        /// 除外し、画面の水平・垂直成分だけを評価します。既に収まる画面では入力距離を保持します。
+        /// </summary>
+        internal bool TryFitTargetDistanceForAspect(
+            in LogicalScalar targetRadius,
+            in LogicalVector3 lookOffsetRadii,
+            in LogicalVector3 cameraOffsetDirection,
+            in LogicalScalar currentDistance,
+            float verticalFieldOfViewDegrees,
+            float aspect,
+            out LogicalScalar result){
+            result=currentDistance;
+            if(!float.IsFinite(verticalFieldOfViewDegrees)||
+                !float.IsFinite(aspect)||aspect<=0.0f||
+                !lookOffsetRadii.TryToFloat3(out var offsetValue)||
+                !cameraOffsetDirection.TryToFloat3(out var directionValue)){
+                return false;
+            }
+
+            var direction=new Vector3(
+                directionValue.x,directionValue.y,directionValue.z);
+            if(direction.sqrMagnitude<=1.0e-12f){
+                return false;
+            }
+            direction.Normalize();
+            Vector3 viewForward=-direction;
+            Vector3 viewRight=Vector3.Cross(Vector3.up,viewForward);
+            if(viewRight.sqrMagnitude<=1.0e-8f){
+                viewRight=Vector3.Cross(Vector3.forward,viewForward);
+            }
+            viewRight.Normalize();
+            Vector3 viewUp=Vector3.Cross(viewForward,viewRight).normalized;
+            var lookOffset=new Vector3(
+                offsetValue.x,offsetValue.y,offsetValue.z);
+            double horizontalOffset=Math.Abs(Vector3.Dot(lookOffset,viewRight));
+            double verticalOffset=Math.Abs(Vector3.Dot(lookOffset,viewUp));
+            double halfVerticalRadians=
+                Math.Clamp(verticalFieldOfViewDegrees,1.0f,179.0f)*
+                (Math.PI/360.0);
+            double verticalExtentPerDistance=Math.Tan(halfVerticalRadians);
+            double horizontalExtentPerDistance=
+                verticalExtentPerDistance*Math.Max(0.01,aspect);
+            if(!double.IsFinite(verticalExtentPerDistance)||
+                !double.IsFinite(horizontalExtentPerDistance)||
+                verticalExtentPerDistance<=0.0||horizontalExtentPerDistance<=0.0){
+                return false;
+            }
+
+            // anchor半径1個に10%の余白を足し、球全体を画面内へ残します。
+            double requiredHorizontalDistanceRadii=
+                (horizontalOffset+1.1)/horizontalExtentPerDistance;
+            double requiredVerticalDistanceRadii=
+                (verticalOffset+1.1)/verticalExtentPerDistance;
+            double requiredDistanceRadii=Math.Max(
+                requiredHorizontalDistanceRadii,
+                requiredVerticalDistanceRadii);
+            if(!double.IsFinite(requiredDistanceRadii)||requiredDistanceRadii<=0.0||
+                !LogicalScalar.TryFromFloat(
+                    (float)requiredDistanceRadii,out LogicalScalar requiredRadii)||
+                !LogicalScalar.TryMultiply(
+                    targetRadius,requiredRadii,out LogicalScalar requiredDistance)){
+                return false;
+            }
+
+            if(requiredDistance>result){
+                result=requiredDistance;
+            }
+            return true;
+        }
+
         /// <summary>イージングの種類。</summary>
         public GalaxyEaseKind Ease;
 
@@ -142,6 +290,12 @@ namespace Omni.Galaxy{
             this.m_LookOffsetRadiiX.OnBeforeSerialize();
             this.m_LookOffsetRadiiY.OnBeforeSerialize();
             this.m_LookOffsetRadiiZ.OnBeforeSerialize();
+            this.m_StartLookOffsetRadiiX.OnBeforeSerialize();
+            this.m_StartLookOffsetRadiiY.OnBeforeSerialize();
+            this.m_StartLookOffsetRadiiZ.OnBeforeSerialize();
+            this.m_EndLookOffsetRadiiX.OnBeforeSerialize();
+            this.m_EndLookOffsetRadiiY.OnBeforeSerialize();
+            this.m_EndLookOffsetRadiiZ.OnBeforeSerialize();
         }
 
         /// <inheritdoc/>
@@ -151,6 +305,12 @@ namespace Omni.Galaxy{
             this.m_LookOffsetRadiiX.OnAfterDeserialize();
             this.m_LookOffsetRadiiY.OnAfterDeserialize();
             this.m_LookOffsetRadiiZ.OnAfterDeserialize();
+            this.m_StartLookOffsetRadiiX.OnAfterDeserialize();
+            this.m_StartLookOffsetRadiiY.OnAfterDeserialize();
+            this.m_StartLookOffsetRadiiZ.OnAfterDeserialize();
+            this.m_EndLookOffsetRadiiX.OnAfterDeserialize();
+            this.m_EndLookOffsetRadiiY.OnAfterDeserialize();
+            this.m_EndLookOffsetRadiiZ.OnAfterDeserialize();
         }
 
         /// <summary>

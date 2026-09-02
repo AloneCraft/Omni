@@ -19,6 +19,19 @@ using UnityEngine.SceneManagement;
 namespace Omni.Editor.Diagnostics
 {
     /// <summary>
+    /// S03の合成対象を一つずつ分離描画するためのEditor専用Layer契約です。
+    /// Scene Builderと実GPU検証が同じ番号を正本として共有します。
+    /// </summary>
+    public static class InteractionStageBoundaryLayers
+    {
+        public const int UnityMoon = 30;
+        public const int UnityForeground = 29;
+        public const int RadialMoon = 28;
+        public const int RadialForeground = 27;
+        public const int RadialOutside = 26;
+    }
+
+    /// <summary>
     /// S03で安全域面の深度合成と安全域線の画面一致を実GPU検証する入口です。
     /// </summary>
     internal static class InteractionStageBoundaryGpu
@@ -28,12 +41,13 @@ namespace Omni.Editor.Diagnostics
         private const int SettleUpdates = 6;
         private const int DifferenceThreshold = 4;
         private const int CompositionTolerance = 3;
+        private const int MaximumExternalCaptureRetries = 2;
+        private const double MaximumAlignmentGeometryChangedRatio = 0.20;
         private const float BoundaryOpacity = 0.25f;
         private const float UnityReferenceNearClip = 1.0f;
         private const double OverallTimeoutSeconds = 300.0;
         private const string RequiredSceneName = "S03_BoundaryComposition";
-        private const int RadialReferenceLayer = 0;
-        private const int UnityReferenceLayer = 30;
+        private const string GalaxySceneName = "Galaxy";
 
         private enum DisplayPath
         {
@@ -68,6 +82,9 @@ namespace Omni.Editor.Diagnostics
             internal bool CameraMatricesRecorded;
             internal Matrix4x4 WorldToCameraMatrix;
             internal Matrix4x4 ProjectionMatrix;
+            internal bool CapturePixelRecorded;
+            internal Vector2Int CapturePixelFromTopLeft;
+            internal int ExternalCaptureRetryCount;
         }
 
         private sealed class ImageData
@@ -104,6 +121,7 @@ namespace Omni.Editor.Diagnostics
         private static bool s_SpecConfigured;
         private static bool s_CaptureRunning;
         private static bool s_Running;
+        private static bool s_AlignmentOnly;
         private static double s_Deadline;
         private static string s_OutputDirectory;
 
@@ -115,6 +133,7 @@ namespace Omni.Editor.Diagnostics
         private static bool s_RestoreOrthographic;
         private static bool s_RestoreIn2DMode;
         private static int s_RestoreCullingMask;
+        private static int s_RestoreVisibleLayers;
         private static float s_RestoreNearClip;
         private static float s_RestoreFarClip;
         private static bool s_RestoreComparisonMode;
@@ -140,6 +159,39 @@ namespace Omni.Editor.Diagnostics
         internal static string[] GetCompositionScenarioIdsForTesting()
         {
             return (string[])CompositionScenarioIds.Clone();
+        }
+
+        internal static bool IsAlignmentOnlySceneSupportedForTesting(string sceneName)
+        {
+            return string.Equals(sceneName, GalaxySceneName, StringComparison.Ordinal);
+        }
+
+        internal static int GetExpectedCaptureCountForTesting(bool alignmentOnly)
+        {
+            const int alignmentCapturesPerPath = 8;
+            if (alignmentOnly)
+            {
+                return alignmentCapturesPerPath * 3;
+            }
+
+            // face-colour + 3 baseline/face pairs per path。Unityだけbaseline-repeatが1件。
+            const int compositionCapturesPerPath = 7;
+            return (alignmentCapturesPerPath + compositionCapturesPerPath) * 3 + 1;
+        }
+
+        internal static int ResolveCompositionLayerForTesting(
+            bool unityPath, bool moonTarget)
+        {
+            if (unityPath)
+            {
+                return moonTarget
+                    ? InteractionStageBoundaryLayers.UnityMoon
+                    : InteractionStageBoundaryLayers.UnityForeground;
+            }
+
+            return moonTarget
+                ? InteractionStageBoundaryLayers.RadialMoon
+                : InteractionStageBoundaryLayers.RadialForeground;
         }
 
         internal static bool TryMeasureFaceEdgeDistanceForTesting(
@@ -344,6 +396,16 @@ namespace Omni.Editor.Diagnostics
 
         internal static void Run(Action<bool, string> completion)
         {
+            RunCore(alignmentOnly: false, completion);
+        }
+
+        internal static void RunAlignmentOnly(Action<bool, string> completion)
+        {
+            RunCore(alignmentOnly: true, completion);
+        }
+
+        private static void RunCore(bool alignmentOnly, Action<bool, string> completion)
+        {
             if (s_Running)
             {
                 throw new InvalidOperationException(
@@ -351,11 +413,15 @@ namespace Omni.Editor.Diagnostics
             }
 
             Scene scene = SceneManager.GetActiveScene();
-            if (!scene.IsValid() || !scene.isLoaded ||
-                !string.Equals(scene.name, RequiredSceneName, StringComparison.Ordinal))
+            bool expectedScene = alignmentOnly
+                ? IsAlignmentOnlySceneSupportedForTesting(scene.name)
+                : string.Equals(scene.name, RequiredSceneName, StringComparison.Ordinal);
+            if (!scene.IsValid() || !scene.isLoaded || !expectedScene)
             {
                 throw new InvalidOperationException(
-                    "Open S03_BoundaryComposition before boundary GPU verification.");
+                    alignmentOnly
+                        ? "Open Galaxy before boundary alignment GPU verification."
+                        : "Open S03_BoundaryComposition before boundary GPU verification.");
             }
 
             SceneView sceneView = SceneView.lastActiveSceneView;
@@ -369,12 +435,15 @@ namespace Omni.Editor.Diagnostics
             }
 
             s_Running = true;
+            s_AlignmentOnly = alignmentOnly;
             s_Completion = completion;
             s_SceneView = sceneView;
             s_ViewState = viewState;
             s_Deadline = EditorApplication.timeSinceStartup + OverallTimeoutSeconds;
             s_OutputDirectory = Path.GetFullPath(Path.Combine(
-                "Temp", "InteractionStages", "BoundaryGpu"));
+                "Temp",
+                "InteractionStages",
+                alignmentOnly ? "GalaxyBoundaryAlignmentGpu" : "BoundaryGpu"));
             Directory.CreateDirectory(s_OutputDirectory);
             SaveRestoreState();
             BuildCaptures();
@@ -425,6 +494,7 @@ namespace Omni.Editor.Diagnostics
             s_RestoreOrthographic = s_SceneView.orthographic;
             s_RestoreIn2DMode = s_SceneView.in2DMode;
             s_RestoreCullingMask = s_SceneView.camera.cullingMask;
+            s_RestoreVisibleLayers = Tools.visibleLayers;
             s_RestoreNearClip = s_SceneView.camera.nearClipPlane;
             s_RestoreFarClip = s_SceneView.camera.farClipPlane;
             s_RestoreComparisonMode = s_ViewState.ComparisonMode;
@@ -499,6 +569,12 @@ namespace Omni.Editor.Diagnostics
                         path, CaptureKind.AlignmentFace, "face-" + face, face);
                 }
 
+
+                if (s_AlignmentOnly)
+                {
+                    continue;
+                }
+
                 AddCompositionFaceColourCapture(path);
 
                 AddCompositionPair(
@@ -563,7 +639,7 @@ namespace Omni.Editor.Diagnostics
                 Id = scenarioId + ".baseline",
                 Eye = eye,
                 Rotation = rotation,
-                CullingMask = CompositionCullingMask(path),
+                CullingMask = CompositionCullingMask(path, targetName),
                 TargetName = targetName,
                 ExpectBlend = expectBlend,
             });
@@ -577,7 +653,7 @@ namespace Omni.Editor.Diagnostics
                     Id = scenarioId + ".baseline-repeat",
                     Eye = eye,
                     Rotation = rotation,
-                    CullingMask = CompositionCullingMask(path),
+                    CullingMask = CompositionCullingMask(path, targetName),
                     TargetName = targetName,
                     ExpectBlend = expectBlend,
                 });
@@ -590,7 +666,7 @@ namespace Omni.Editor.Diagnostics
                 FaceIndex = 5,
                 Eye = eye,
                 Rotation = rotation,
-                CullingMask = CompositionCullingMask(path),
+                CullingMask = CompositionCullingMask(path, targetName),
                 TargetName = targetName,
                 ExpectBlend = expectBlend,
             });
@@ -604,10 +680,14 @@ namespace Omni.Editor.Diagnostics
             CaptureById.Add(spec.Id, spec);
         }
 
-        private static int CompositionCullingMask(DisplayPath path) =>
-            1 << (path == DisplayPath.Unity
-                ? UnityReferenceLayer
-                : RadialReferenceLayer);
+        private static int CompositionCullingMask(DisplayPath path, string targetName)
+        {
+            bool unityPath = path == DisplayPath.Unity;
+            bool moonTarget =
+                targetName != null &&
+                targetName.EndsWith("Moon", StringComparison.Ordinal);
+            return 1 << ResolveCompositionLayerForTesting(unityPath, moonTarget);
+        }
 
         private static string SanitizeFileName(string value)
         {
@@ -620,7 +700,19 @@ namespace Omni.Editor.Diagnostics
 
         private static void Tick()
         {
-            if (!s_Running || s_CaptureRunning)
+            if (!s_Running)
+            {
+                return;
+            }
+            if (OmniExternalInputBridge.PumpPendingResponse())
+            {
+                if (s_Running)
+                {
+                    s_Deadline = EditorApplication.timeSinceStartup + OverallTimeoutSeconds;
+                }
+                return;
+            }
+            if (s_CaptureRunning)
             {
                 return;
             }
@@ -719,7 +811,7 @@ namespace Omni.Editor.Diagnostics
 
             s_SceneView.in2DMode = false;
             s_SceneView.orthographic = false;
-            s_SceneView.camera.cullingMask = spec.CullingMask;
+            ApplyCaptureLayerMask(s_SceneView.camera, spec.CullingMask);
             s_SceneView.camera.nearClipPlane = radial
                 ? s_RestoreNearClip
                 : UnityReferenceNearClip;
@@ -812,6 +904,7 @@ namespace Omni.Editor.Diagnostics
                         ".." + camera.farClipPlane.ToString("R", CultureInfo.InvariantCulture)
                     : "<none>")
                 .Append(",mask=").Append(camera != null ? camera.cullingMask : 0)
+                .Append(",visibleLayers=").Append(Tools.visibleLayers)
                 .Append(",disableCulling=").Append(OmniCullingDebug.DisableCulling)
                 .Append(",ownDriver=")
                 .Append(ownDriver != null ? ownDriver.name : "<none>")
@@ -841,6 +934,35 @@ namespace Omni.Editor.Diagnostics
             }
             result.Append(",beginDiagnostic=")
                 .Append(s_LastUnityBeginDiagnostic ?? "<none>");
+            OmniEditorSpatialBoundary.GetLastGridSubmissionDiagnosticsForTesting(
+                out int gridLines,
+                out int gridQuads,
+                out bool fixedGridCacheHit);
+            result.Append(",gridSubmission=lines:").Append(gridLines)
+                .Append("/quads:").Append(gridQuads)
+                .Append("/fixedCacheHit:").Append(fixedGridCacheHit);
+            if (OmniGridDepthRenderer.TryGetLastMeshDiagnosticsForTesting(
+                    s_SceneView,
+                    out int lineMeshVertices,
+                    out int glyphMeshVertices,
+                    out bool hasPendingFrame,
+                    out bool useDepthOcclusion,
+                    out bool lastVisibleDrawn,
+                    out bool lastOccludedDrawn,
+                    out bool lastImmediateResult))
+            {
+                result.Append(",gridMesh=lineVertices:").Append(lineMeshVertices)
+                    .Append("/glyphVertices:").Append(glyphMeshVertices)
+                    .Append("/pending:").Append(hasPendingFrame)
+                    .Append("/depth:").Append(useDepthOcclusion)
+                    .Append("/visibleDrawn:").Append(lastVisibleDrawn)
+                    .Append("/occludedDrawn:").Append(lastOccludedDrawn)
+                    .Append("/result:").Append(lastImmediateResult);
+            }
+            else
+            {
+                result.Append(",gridMesh=<none>");
+            }
             OmniProjectionClip projectionClip=default;
             bool hasProjectionClip =
                 camera != null &&
@@ -1001,9 +1123,38 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
+            if ((spec.Kind == CaptureKind.AlignmentEdges ||
+                 spec.Kind == CaptureKind.AlignmentFace) &&
+                TryMeasureAlignmentChangedRatio(spec, out double changedRatio) &&
+                changedRatio > MaximumAlignmentGeometryChangedRatio)
+            {
+                if (spec.ExternalCaptureRetryCount >= MaximumExternalCaptureRetries)
+                {
+                    Finish(
+                        false,
+                        $"Boundary verification infrastructure capture remained externally " +
+                        $"occluded for {spec.Id}: changedRatio={changedRatio:R}, " +
+                        $"retries={spec.ExternalCaptureRetryCount}. Product alignment was not evaluated.");
+                    return;
+                }
+
+                spec.ExternalCaptureRetryCount++;
+                s_RemainingUpdates = SettleUpdates;
+                s_SceneView?.Focus();
+                s_SceneView?.Repaint();
+                return;
+            }
+
             // Configure直後ではなく、外部screen captureが完了した時点の描画状態を保存します。
             // Camera callbackがclip/Boundsを変えた実結果を失敗診断へ含めます。
             spec.RuntimeDiagnostic = BuildRuntimeDiagnostic(spec);
+            if (!OmniExternalInputBridge.TryGetLastPublishedCapturePixel(
+                    out spec.CapturePixelFromTopLeft))
+            {
+                Finish(false, "Boundary GPU capture pixel was not recorded for " + spec.Id + ".");
+                return;
+            }
+            spec.CapturePixelRecorded = true;
             if (s_SceneView?.camera != null)
             {
                 spec.CameraMatricesRecorded = true;
@@ -1051,7 +1202,10 @@ namespace Omni.Editor.Diagnostics
                             path + " boundary face " + face +
                             " does not coincide with its edge within " +
                             MaximumFaceEdgeDistancePixels + "px: measured=" + measured +
-                            ", boundaryPixels=" + boundaryPixels + ".");
+                            ", boundaryPixels=" + boundaryPixels +
+                            ", edgesRuntime={" + GetCapture(path + ".Alignment.edges").RuntimeDiagnostic +
+                            "}, faceRuntime={" + GetCapture(
+                                path + ".Alignment.face-" + face).RuntimeDiagnostic + "}.");
                     }
 
                     pathMaximum = Math.Max(pathMaximum, measured);
@@ -1062,58 +1216,87 @@ namespace Omni.Editor.Diagnostics
                 maximumAlignmentDistance = Math.Max(maximumAlignmentDistance, pathMaximum);
                 report.Append(path).Append(" alignment: PASS, max=")
                     .Append(pathMaximum).Append("px, boundaryPixels=")
-                    .Append(pathBoundaryPixels).AppendLine();
+                    .Append(pathBoundaryPixels).Append(", edgesRuntime={")
+                    .Append(GetCapture(path + ".Alignment.edges").RuntimeDiagnostic)
+                    .AppendLine("}");
             }
 
-            foreach (string scenarioId in CompositionScenarioIds)
+            if (!s_AlignmentOnly)
             {
-                CaptureSpec baselineSpec = GetCapture(scenarioId + ".baseline");
-                CaptureSpec faceSpec = GetCapture(scenarioId + ".face");
-                ImageData baseline = LoadImage(baselineSpec);
-                ImageData composed = LoadImage(faceSpec);
-                string pathName = scenarioId.Substring(0, scenarioId.IndexOf('.'));
-                ImageData faceColour = LoadImage(GetCapture(
-                    pathName + ".Composition.face-colour"));
-                ValidateSameSize(baseline, composed, scenarioId);
-                ValidateSameSize(baseline, faceColour, scenarioId + " face colour");
-                AssertSameCameraMatrices(baselineSpec, faceSpec);
-                if (string.Equals(
-                        scenarioId,
-                        "Unity.InsideBehind",
-                        StringComparison.Ordinal))
+                foreach (string scenarioId in CompositionScenarioIds)
                 {
-                    CaptureSpec repeatSpec = GetCapture(scenarioId + ".baseline-repeat");
-                    ImageData repeat = LoadImage(repeatSpec);
-                    ValidateSameSize(baseline, repeat, scenarioId + " baseline repeat");
-                    AssertSameCameraMatrices(baselineSpec, repeatSpec);
-                    int stabilityError = MeasureCentreMaximumDifference(baseline, repeat);
-                    if (stabilityError > CompositionTolerance)
+                    CaptureSpec baselineSpec = GetCapture(scenarioId + ".baseline");
+                    CaptureSpec faceSpec = GetCapture(scenarioId + ".face");
+                    ImageData baseline = LoadImage(baselineSpec);
+                    ImageData composed = LoadImage(faceSpec);
+                    string pathName = scenarioId.Substring(0, scenarioId.IndexOf('.'));
+                    ImageData faceColour = LoadImage(GetCapture(
+                        pathName + ".Composition.face-colour"));
+                    ValidateSameSize(baseline, composed, scenarioId);
+                    ValidateSameSize(baseline, faceColour, scenarioId + " face colour");
+                    AssertSameCameraMatrices(baselineSpec, faceSpec);
+                    Vector2Int baselinePixel = ResolveCaptureTexturePixel(baselineSpec, baseline);
+                    Vector2Int facePixel = ResolveCaptureTexturePixel(faceSpec, composed);
+                    AssertSameCapturePixel(baselineSpec, baselinePixel, faceSpec, facePixel);
+                    if (string.Equals(
+                            scenarioId,
+                            "Unity.InsideBehind",
+                            StringComparison.Ordinal))
                     {
-                        throw new InvalidOperationException(
-                            scenarioId + " baseline changed by " + stabilityError +
-                            "/255 before the boundary face was enabled.");
+                        CaptureSpec repeatSpec = GetCapture(scenarioId + ".baseline-repeat");
+                        ImageData repeat = LoadImage(repeatSpec);
+                        ValidateSameSize(baseline, repeat, scenarioId + " baseline repeat");
+                        AssertSameCameraMatrices(baselineSpec, repeatSpec);
+                        Vector2Int repeatPixel = ResolveCaptureTexturePixel(repeatSpec, repeat);
+                        AssertSameCapturePixel(baselineSpec, baselinePixel, repeatSpec, repeatPixel);
+                        int stabilityError = MeasureMaximumDifferenceAround(
+                            baseline, repeat, baselinePixel);
+                        if (stabilityError > CompositionTolerance)
+                        {
+                            throw new InvalidOperationException(
+                                scenarioId + " baseline changed by " + stabilityError +
+                                "/255 before the boundary face was enabled.");
+                        }
                     }
+
+                    int scenarioError = AnalyzeComposition(
+                        scenarioId,
+                        baselineSpec.TargetName,
+                        baselineSpec.ExpectBlend,
+                        baseline,
+                        composed,
+                        baselinePixel,
+                        SampleCaptureTargetColour(
+                            faceColour,
+                            GetCapture(pathName + ".Composition.face-colour")));
+                    compositionScenarios++;
+                    maximumCompositionError = Math.Max(maximumCompositionError, scenarioError);
+                    report.Append(scenarioId).Append(": PASS, expected=")
+                        .Append(baselineSpec.ExpectBlend ? "blend" : "unchanged")
+                        .Append(", maxError=").Append(scenarioError)
+                        .AppendLine("/255");
                 }
-                int scenarioError = AnalyzeComposition(
-                    scenarioId,
-                    baselineSpec.TargetName,
-                    baselineSpec.ExpectBlend,
-                    baseline,
-                    composed,
-                    SampleCentreColour(faceColour));
-                compositionScenarios++;
-                maximumCompositionError = Math.Max(maximumCompositionError, scenarioError);
-                report.Append(scenarioId).Append(": PASS, expected=")
-                    .Append(baselineSpec.ExpectBlend ? "blend" : "unchanged")
-                    .Append(", maxError=").Append(scenarioError)
-                    .AppendLine("/255");
+            }
+
+            int externalCaptureRetries = 0;
+            foreach (CaptureSpec capture in Captures)
+            {
+                externalCaptureRetries += capture.ExternalCaptureRetryCount;
+                if (capture.ExternalCaptureRetryCount > 0)
+                {
+                    report.Append("Verification infrastructure recaptured ")
+                        .Append(capture.Id).Append(" after external occlusion: retries=")
+                        .Append(capture.ExternalCaptureRetryCount).AppendLine();
+                }
             }
 
             report.Append("Boundary GPU verification: PASS, alignment=")
                 .Append(alignmentPaths).Append("/3, composition=")
-                .Append(compositionScenarios).Append("/9, maxFaceEdgeDistance=")
+                .Append(compositionScenarios).Append(s_AlignmentOnly ? "/0" : "/9")
+                .Append(", maxFaceEdgeDistance=")
                 .Append(maximumAlignmentDistance).Append("px, maxCompositionError=")
-                .Append(maximumCompositionError).Append("/255, captures=")
+                .Append(maximumCompositionError).Append("/255, externalCaptureRetries=")
+                .Append(externalCaptureRetries).Append(", captures=")
                 .Append(Captures.Count).Append(", artifacts=")
                 .Append(s_OutputDirectory);
             string reportText = report.ToString();
@@ -1124,16 +1307,17 @@ namespace Omni.Editor.Diagnostics
             Finish(true, reportText);
         }
 
-        private static int MeasureCentreMaximumDifference(ImageData left, ImageData right)
+        private static int MeasureMaximumDifferenceAround(
+            ImageData left, ImageData right, Vector2Int centre)
         {
-            int centreX = left.Width / 2;
-            int centreY = left.Height / 2;
             int maximum = 0;
             for (int offsetY = -2; offsetY <= 2; offsetY++)
             {
                 for (int offsetX = -2; offsetX <= 2; offsetX++)
                 {
-                    int index = ((centreY + offsetY) * left.Width) + centreX + offsetX;
+                    int x = Mathf.Clamp(centre.x + offsetX, 0, left.Width - 1);
+                    int y = Mathf.Clamp(centre.y + offsetY, 0, left.Height - 1);
+                    int index = (y * left.Width) + x;
                     maximum = Math.Max(
                         maximum,
                         MaximumRgbDifference(left.Pixels[index], right.Pixels[index]));
@@ -1168,11 +1352,62 @@ namespace Omni.Editor.Diagnostics
             }
         }
 
-        private static Color32 SampleCentreColour(ImageData image)
+        private static Color32 SampleCaptureTargetColour(
+            ImageData image, CaptureSpec spec)
         {
-            int centreX = image.Width / 2;
-            int centreY = image.Height / 2;
-            return image.Pixels[(centreY * image.Width) + centreX];
+            Vector2Int pixel = ResolveCaptureTexturePixel(spec, image);
+            return image.Pixels[(pixel.y * image.Width) + pixel.x];
+        }
+
+        private static Vector2Int ResolveCaptureTexturePixel(
+            CaptureSpec spec, ImageData image)
+        {
+            if (spec == null || !spec.CapturePixelRecorded || image == null ||
+                !TryConvertCapturePixelToTextureForTesting(
+                    spec.CapturePixelFromTopLeft,
+                    image.Width,
+                    image.Height,
+                    out Vector2Int texturePixel))
+            {
+                throw new InvalidOperationException(
+                    "Capture target pixel is outside the PNG for " + (spec?.Id ?? "<null>") + ".");
+            }
+
+            return texturePixel;
+        }
+
+        internal static bool TryConvertCapturePixelToTextureForTesting(
+            Vector2Int capturePixelFromTopLeft,
+            int width,
+            int height,
+            out Vector2Int texturePixel)
+        {
+            texturePixel = default;
+            if (width <= 0 || height <= 0 ||
+                capturePixelFromTopLeft.x < 0 || capturePixelFromTopLeft.x >= width ||
+                capturePixelFromTopLeft.y < 0 || capturePixelFromTopLeft.y >= height)
+            {
+                return false;
+            }
+
+            texturePixel = new Vector2Int(
+                capturePixelFromTopLeft.x,
+                height - 1 - capturePixelFromTopLeft.y);
+            return true;
+        }
+
+        private static void AssertSameCapturePixel(
+            CaptureSpec leftSpec,
+            Vector2Int left,
+            CaptureSpec rightSpec,
+            Vector2Int right)
+        {
+            if (left != right)
+            {
+                throw new InvalidOperationException(
+                    leftSpec.Id + " and " + rightSpec.Id +
+                    " used different physical capture pixels: " + left + " -> " + right + ".");
+            }
         }
 
         private static CaptureSpec GetCapture(string id)
@@ -1235,16 +1470,66 @@ namespace Omni.Editor.Diagnostics
             return mask;
         }
 
+        private static bool TryMeasureAlignmentChangedRatio(
+            CaptureSpec spec,
+            out double changedRatio)
+        {
+            changedRatio = double.NaN;
+            CaptureSpec baselineSpec = GetCapture(spec.Path + ".Alignment.baseline");
+            ImageData baseline = LoadImage(baselineSpec);
+            ImageData actual = LoadImage(spec);
+            if (baseline.Width != actual.Width || baseline.Height != actual.Height)
+            {
+                changedRatio = 1.0;
+                return true;
+            }
+
+            return TryMeasureChangedPixelRatioForTesting(
+                baseline.Pixels,
+                actual.Pixels,
+                DifferenceThreshold,
+                out changedRatio);
+        }
+
+        internal static bool TryMeasureChangedPixelRatioForTesting(
+            Color32[] baseline,
+            Color32[] actual,
+            int differenceThreshold,
+            out double changedRatio)
+        {
+            changedRatio = double.NaN;
+            if (baseline == null || actual == null || baseline.Length == 0 ||
+                baseline.Length != actual.Length || differenceThreshold <= 0)
+            {
+                return false;
+            }
+
+            int changed = 0;
+            for (int index = 0; index < baseline.Length; index++)
+            {
+                Color32 left = baseline[index];
+                Color32 right = actual[index];
+                if (Math.Abs(left.r - right.r) >= differenceThreshold ||
+                    Math.Abs(left.g - right.g) >= differenceThreshold ||
+                    Math.Abs(left.b - right.b) >= differenceThreshold)
+                {
+                    changed++;
+                }
+            }
+
+            changedRatio = changed / (double)baseline.Length;
+            return true;
+        }
+
         private static int AnalyzeComposition(
             string scenario,
             string targetName,
             bool expectBlend,
             ImageData baseline,
             ImageData composed,
+            Vector2Int samplePixel,
             Color32 displayedFaceColour)
         {
-            int centreX = baseline.Width / 2;
-            int centreY = baseline.Height / 2;
             int maximumError = 0;
             bool targetSeen = false;
             bool changed = false;
@@ -1255,8 +1540,8 @@ namespace Omni.Editor.Diagnostics
             {
                 for (int offsetX = -2; offsetX <= 2; offsetX++)
                 {
-                    int x = Mathf.Clamp(centreX + offsetX, 0, baseline.Width - 1);
-                    int y = Mathf.Clamp(centreY + offsetY, 0, baseline.Height - 1);
+                    int x = Mathf.Clamp(samplePixel.x + offsetX, 0, baseline.Width - 1);
+                    int y = Mathf.Clamp(samplePixel.y + offsetY, 0, baseline.Height - 1);
                     int index = (y * baseline.Width) + x;
                     Color32 source = baseline.Pixels[index];
                     Color32 actual = composed.Pixels[index];
@@ -1289,7 +1574,8 @@ namespace Omni.Editor.Diagnostics
             {
                 throw new InvalidOperationException(
                     scenario + " did not present " + targetName +
-                    " at the GPU image centre. capture=" +
+                    " at the published Scene View camera-centre pixel " + samplePixel +
+                    ". capture=" +
                     (GetCapture(scenario + ".baseline").RuntimeDiagnostic ?? "<none>"));
             }
             if (expectBlend && !changed)
@@ -1411,6 +1697,7 @@ namespace Omni.Editor.Diagnostics
                     }
                     s_SceneView.Repaint();
                 }
+                Tools.visibleLayers = s_RestoreVisibleLayers;
                 Selection.objects = s_RestoreSelection ?? Array.Empty<UnityEngine.Object>();
             }
             catch (Exception restoreException)
@@ -1439,10 +1726,26 @@ namespace Omni.Editor.Diagnostics
             s_RemainingUpdates = 0;
             s_SpecConfigured = false;
             s_CaptureRunning = false;
+            s_AlignmentOnly = false;
             s_Deadline = 0.0;
             s_OutputDirectory = null;
             Captures.Clear();
             CaptureById.Clear();
+        }
+
+        /// <summary>
+        /// Scene ViewのLayer可視性正本と一時Cameraを同じmaskへ揃えます。
+        /// Cameraだけの変更は次RepaintでUnityに上書きされるため、必ず両方を更新します。
+        /// </summary>
+        /// <param name="camera">S03実GPU検証に使うScene View Camera。nullは許可します。</param>
+        /// <param name="cullingMask">検証対象だけを含むUnity Layer bit mask。</param>
+        internal static void ApplyCaptureLayerMask(Camera camera, int cullingMask)
+        {
+            Tools.visibleLayers = cullingMask;
+            if (camera != null)
+            {
+                camera.cullingMask = cullingMask;
+            }
         }
     }
 }

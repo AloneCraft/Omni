@@ -63,6 +63,85 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
+        /// 直近の自己中心Radial Scene View Layoutで、Unity Handlesへ登録した実ギズモの
+        /// 投影形状とControl調停結果です。実入力検証専用で、対象探索や配列確保は行いません。
+        /// </summary>
+        internal readonly struct RadialGizmoLayoutSnapshot
+        {
+            internal RadialGizmoLayoutSnapshot(
+                int revision,
+                EntityId sceneViewId,
+                Tool tool,
+                EntityId targetEntityId,
+                bool geometryValid,
+                float handleSize,
+                Vector2 mousePosition,
+                Vector2 pivot,
+                Vector2 xTip,
+                Vector2 yTip,
+                Vector2 zTip,
+                Vector2 rotateXStart,
+                Vector2 rotateXEnd,
+                Vector2 rotateYStart,
+                Vector2 rotateYEnd,
+                Vector2 rotateZStart,
+                Vector2 rotateZEnd,
+                int nearestBefore,
+                int nearestAfter,
+                int selfControl,
+                int hotControl)
+            {
+                Revision = revision;
+                SceneViewId = sceneViewId;
+                Tool = tool;
+                TargetEntityId = targetEntityId;
+                GeometryValid = geometryValid;
+                HandleSize = handleSize;
+                MousePosition = mousePosition;
+                Pivot = pivot;
+                XTip = xTip;
+                YTip = yTip;
+                ZTip = zTip;
+                RotateXStart = rotateXStart;
+                RotateXEnd = rotateXEnd;
+                RotateYStart = rotateYStart;
+                RotateYEnd = rotateYEnd;
+                RotateZStart = rotateZStart;
+                RotateZEnd = rotateZEnd;
+                NearestBefore = nearestBefore;
+                NearestAfter = nearestAfter;
+                SelfControl = selfControl;
+                HotControl = hotControl;
+            }
+
+            internal int Revision { get; }
+            internal EntityId SceneViewId { get; }
+            internal Tool Tool { get; }
+            internal EntityId TargetEntityId { get; }
+            internal bool GeometryValid { get; }
+            internal float HandleSize { get; }
+            internal Vector2 MousePosition { get; }
+            internal Vector2 Pivot { get; }
+            internal Vector2 XTip { get; }
+            internal Vector2 YTip { get; }
+            internal Vector2 ZTip { get; }
+            internal Vector2 RotateXStart { get; }
+            internal Vector2 RotateXEnd { get; }
+            internal Vector2 RotateYStart { get; }
+            internal Vector2 RotateYEnd { get; }
+            internal Vector2 RotateZStart { get; }
+            internal Vector2 RotateZEnd { get; }
+            internal int NearestBefore { get; }
+            internal int NearestAfter { get; }
+            internal int SelfControl { get; }
+            internal int HotControl { get; }
+
+            internal bool LogicalGizmoBecameNearest =>
+                GeometryValid && NearestAfter != 0 &&
+                NearestAfter != SelfControl && NearestAfter != NearestBefore;
+        }
+
+        /// <summary>
         /// シルエット輪郭の判定単位。1 本の辺と、それを共有する三角形（最大 2 つ）です。
         /// </summary>
         /// <remarks>
@@ -837,6 +916,18 @@ namespace Omni.Editor.Overlay
         private static Vector3 s_DragStartReferenceScale;
         private static int s_DragSnapshotControl = -1;
 
+        // ── 実ギズモLayout診断 ───────────────────────────────────────────
+        // 外部SendInputで見えているハンドルを掴むため、Layoutで確定した投影点だけを
+        // 固定長structへ保存します。毎フレームのList、Renderer探索、Repaint要求は行いません。
+        private static bool s_CurrentGizmoGeometryValid;
+        private static EntityId s_CurrentGizmoSceneViewId;
+        private static Tool s_CurrentGizmoTool;
+        private static EntityId s_CurrentGizmoTargetEntityId;
+        private static Vector3 s_CurrentGizmoWarpedPivot;
+        private static Quaternion s_CurrentGizmoHandleRotation;
+        private static int s_GizmoLayoutRevision;
+        private static RadialGizmoLayoutSnapshot s_LastGizmoLayoutSnapshot;
+
         // ── 打ち切りの集計（オーバーレイの「なぜ描かれないか」表示用）────────
         private static int s_CandidateCount;
         private static int s_SkippedCount;
@@ -1146,6 +1237,21 @@ namespace Omni.Editor.Overlay
             // 反映して返すものなので、標準側のギズモと同じ向きで並びます。
             Quaternion handleRotation = Tools.handleRotation;
 
+            // 実入力検証は、製品ハンドルと別の推測座標を持ってはいけません。同じLayoutで
+            // 解決したpivot／rotationを固定長診断へ渡し、外部入力はその投影点だけを使います。
+            if (Event.current != null && Event.current.type == EventType.Layout &&
+                s_CurrentGizmoSceneViewId == sceneView.GetEntityId())
+            {
+                s_CurrentGizmoGeometryValid = true;
+                s_CurrentGizmoTool = tool;
+                s_CurrentGizmoTargetEntityId =
+                    Selection.activeGameObject != null
+                        ? Selection.activeGameObject.GetEntityId()
+                        : EntityId.None;
+                s_CurrentGizmoWarpedPivot = warpedPivot;
+                s_CurrentGizmoHandleRotation = handleRotation;
+            }
+
             if (tool == Tool.Move || tool == Tool.Transform)
             {
                 DrawRadialMoveHandle(
@@ -1212,6 +1318,148 @@ namespace Omni.Editor.Overlay
             RadialSettings curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state);
             DrawRadialTransformGizmos(state, sceneView, anchor.transform.position, curve);
         }
+
+        /// <summary>
+        /// 自己中心RadialギズモのLayout取得を開始します。呼び出しごとに前回geometryを無効化し、
+        /// 選択なし・モード不一致で早期returnしても古い端点を再利用させません。
+        /// </summary>
+        internal static void BeginSelfCenteredRadialGizmoLayoutCapture(SceneView sceneView)
+        {
+            if (Event.current == null || Event.current.type != EventType.Layout)
+            {
+                return;
+            }
+
+            s_CurrentGizmoGeometryValid = false;
+            s_CurrentGizmoSceneViewId = sceneView != null
+                ? sceneView.GetEntityId()
+                : EntityId.None;
+            s_CurrentGizmoTool = Tool.None;
+            s_CurrentGizmoTargetEntityId = EntityId.None;
+            s_CurrentGizmoWarpedPivot = default;
+            s_CurrentGizmoHandleRotation = Quaternion.identity;
+        }
+
+        /// <summary>
+        /// Handles登録直後の投影形状とControl調停を、割り当てなしで1件保存します。
+        /// </summary>
+        internal static void RecordSelfCenteredRadialGizmoLayout(
+            SceneView sceneView,
+            int nearestBefore,
+            int nearestAfter)
+        {
+            if (Event.current == null || Event.current.type != EventType.Layout ||
+                sceneView == null)
+            {
+                return;
+            }
+
+            EntityId sceneViewId = sceneView.GetEntityId();
+            bool valid = s_CurrentGizmoGeometryValid &&
+                s_CurrentGizmoSceneViewId == sceneViewId;
+            float handleSize = valid
+                ? HandleUtility.GetHandleSize(s_CurrentGizmoWarpedPivot)
+                : 0.0f;
+            valid &= float.IsFinite(handleSize) && handleSize > 0.0f;
+
+            Vector2 pivot = default;
+            Vector2 xTip = default;
+            Vector2 yTip = default;
+            Vector2 zTip = default;
+            Vector2 rotateXStart = default;
+            Vector2 rotateXEnd = default;
+            Vector2 rotateYStart = default;
+            Vector2 rotateYEnd = default;
+            Vector2 rotateZStart = default;
+            Vector2 rotateZEnd = default;
+            if (valid)
+            {
+                Vector3 x = s_CurrentGizmoHandleRotation * Vector3.right;
+                Vector3 y = s_CurrentGizmoHandleRotation * Vector3.up;
+                Vector3 z = s_CurrentGizmoHandleRotation * Vector3.forward;
+                Vector3 centre = s_CurrentGizmoWarpedPivot;
+                float axisTipExtent = handleSize *
+                    GetAxisVisualExtentFactorForTesting(s_CurrentGizmoTool);
+                pivot = HandleUtility.WorldToGUIPoint(centre);
+                xTip = HandleUtility.WorldToGUIPoint(centre + (x * axisTipExtent));
+                yTip = HandleUtility.WorldToGUIPoint(centre + (y * axisTipExtent));
+                zTip = HandleUtility.WorldToGUIPoint(centre + (z * axisTipExtent));
+
+                const float rotationProbeDegrees = 18.0f;
+                rotateXStart = HandleUtility.WorldToGUIPoint(centre + (y * handleSize));
+                rotateXEnd = HandleUtility.WorldToGUIPoint(
+                    centre + (s_CurrentGizmoHandleRotation *
+                        (Quaternion.AngleAxis(rotationProbeDegrees, Vector3.right) *
+                         Vector3.up) * handleSize));
+                rotateYStart = HandleUtility.WorldToGUIPoint(centre + (z * handleSize));
+                rotateYEnd = HandleUtility.WorldToGUIPoint(
+                    centre + (s_CurrentGizmoHandleRotation *
+                        (Quaternion.AngleAxis(rotationProbeDegrees, Vector3.up) *
+                         Vector3.forward) * handleSize));
+                rotateZStart = HandleUtility.WorldToGUIPoint(centre + (x * handleSize));
+                rotateZEnd = HandleUtility.WorldToGUIPoint(
+                    centre + (s_CurrentGizmoHandleRotation *
+                        (Quaternion.AngleAxis(rotationProbeDegrees, Vector3.forward) *
+                         Vector3.right) * handleSize));
+
+                valid = IsFinite(pivot) && IsFinite(xTip) && IsFinite(yTip) &&
+                    IsFinite(zTip) && IsFinite(rotateXStart) &&
+                    IsFinite(rotateXEnd) && IsFinite(rotateYStart) &&
+                    IsFinite(rotateYEnd) && IsFinite(rotateZStart) &&
+                    IsFinite(rotateZEnd);
+            }
+
+            s_GizmoLayoutRevision++;
+            s_LastGizmoLayoutSnapshot = new RadialGizmoLayoutSnapshot(
+                s_GizmoLayoutRevision,
+                sceneViewId,
+                s_CurrentGizmoTool,
+                s_CurrentGizmoTargetEntityId,
+                valid,
+                handleSize,
+                Event.current.mousePosition,
+                pivot,
+                xTip,
+                yTip,
+                zTip,
+                rotateXStart,
+                rotateXEnd,
+                rotateYStart,
+                rotateYEnd,
+                rotateZStart,
+                rotateZEnd,
+                nearestBefore,
+                nearestAfter,
+                s_SelfCenteredLayoutControlId,
+                GUIUtility.hotControl);
+        }
+
+        /// <summary>
+        /// Unity 6.5 の PositionHandle は軸長1.0の位置へsize 0.2のConeを置くため、
+        /// GPU上の矢印先端はHandleSizeの1.15倍まで描画されます。Layoutの線分終端
+        /// （0.9倍）やCone中心（1.0倍）を表示終端として扱うと、全軸が同率で長い正常な
+        /// ギズモを「縦伸び」と誤判定するため、Move/Transformだけ実描画終端を正本にします。
+        /// Scale/Rotateは別のCap規約なので、この補正を共有しません。
+        /// </summary>
+        internal static float GetAxisVisualExtentFactorForTesting(Tool tool)
+        {
+            const float positionHandleArrowVisualExtent = 1.15f;
+            return tool == Tool.Move || tool == Tool.Transform
+                ? positionHandleArrowVisualExtent
+                : 1.0f;
+        }
+
+        internal static bool TryGetLastRadialGizmoLayoutSnapshot(
+            SceneView sceneView,
+            out RadialGizmoLayoutSnapshot snapshot)
+        {
+            snapshot = s_LastGizmoLayoutSnapshot;
+            return sceneView != null && snapshot.Revision > 0 &&
+                snapshot.SceneViewId == sceneView.GetEntityId();
+        }
+
+        private static bool IsFinite(Vector2 value) =>
+            float.IsFinite(value.x) && float.IsFinite(value.y);
 
         private static bool SelectionHasLogicalOwner()
         {
@@ -1911,9 +2159,9 @@ namespace Omni.Editor.Overlay
         /// <c>mapped = û・f(d)</c>という放射方向の非線形変換なので、ワープ後空間である軸に沿って
         /// 動かした点を素朴に逆写像すると、方向が回転したうえ距離が指数的に増幅され、
         /// ドラッグした軸と無関係な方向へオブジェクトが飛びます（実機で確認済みの不具合）。
-        /// 代わりに、ハンドルが返した移動量の<b>向きだけ</b>を論理空間の移動方向として使い、
-        /// 長さだけをその方向の局所倍率（<see cref="TryResolveLogicalDelta"/>）で割り戻します。
-        /// これにより軸拘束は厳密に保たれ、移動量はドラッグ開始位置での一次近似になります。
+        /// ハンドルが返した移動量の<b>向き</b>を論理空間の移動軸として固定し、その軸上で
+        /// Radial写像後の投影距離がマウス移動量と一致する点を単調二分探索します。開始点の
+        /// 局所倍率だけを使う一次近似と異なり、同じ描画距離の逆ドラッグが元の論理位置へ戻ります。
         /// </para>
         /// </remarks>
         private static bool TryCreateSelfCenteredSelectionFrustum(
@@ -2081,6 +2329,8 @@ namespace Omni.Editor.Overlay
 
             float3 axis = ToFloat3(mappedDelta / mappedLength);
             if (!math.all(math.isfinite(axis)) ||
+                !curve.TryMap(radialRelative, out float3 mappedStart) ||
+                !LogicalVector3.TryFromFloat3(axis, out LogicalVector3 logicalAxis) ||
                 !LogicalVector3.TryLength(radialRelative, out LogicalScalar distance))
             {
                 return false;
@@ -2108,9 +2358,167 @@ namespace Omni.Editor.Overlay
 
             float logicalLengthLog2 = Mathf.Log(mappedLength, 2.0f) - localLog2Scale;
             return TryCreatePositiveLogicalFromLog2(
-                       logicalLengthLog2, out LogicalScalar logicalLength) &&
-                   LogicalVector3.TryFromFloat3(axis, out LogicalVector3 logicalAxis) &&
+                       logicalLengthLog2, out LogicalScalar initialLength) &&
+                   TryResolveExactLogicalAxisDistance(
+                       in curve,
+                       in radialRelative,
+                       in logicalAxis,
+                       mappedStart,
+                       axis,
+                       mappedLength,
+                       in initialLength,
+                       out LogicalScalar logicalLength) &&
                    LogicalVector3.TryScale(logicalAxis, logicalLength, out logicalDelta);
+        }
+
+        /// <summary>
+        /// 論理軸上の距離を、Radial写像後の同軸投影距離がtargetMappedLengthになるよう解きます。
+        /// 放射距離写像は単調増加で、そのJacobianは正定値なので、この1次元投影も単調です。
+        /// 局所微分は初期上限の推定だけに使い、最終値は固定容量の二分探索で決めます。
+        /// </summary>
+        private static bool TryResolveExactLogicalAxisDistance(
+            in RadialSettings curve,
+            in LogicalVector3 radialRelative,
+            in LogicalVector3 logicalAxis,
+            float3 mappedStart,
+            float3 mappedAxis,
+            float targetMappedLength,
+            in LogicalScalar initialLength,
+            out LogicalScalar logicalLength)
+        {
+            const int maximumBracketIterations = 64;
+            const int bisectionIterations = 30;
+
+            logicalLength = LogicalScalar.Zero;
+            if (initialLength.IsZero || initialLength.IsNegative ||
+                !(targetMappedLength > 0.0f) || !float.IsFinite(targetMappedLength))
+            {
+                return false;
+            }
+
+            LogicalScalar lower = LogicalScalar.Zero;
+            float lowerProjection = 0.0f;
+            LogicalScalar upper = initialLength;
+            if (!TryEvaluateLogicalAxisProjection(
+                    in curve,
+                    in radialRelative,
+                    in logicalAxis,
+                    mappedStart,
+                    mappedAxis,
+                    in upper,
+                    out float upperProjection))
+            {
+                return false;
+            }
+
+            int bracketIteration = 0;
+            while (upperProjection < targetMappedLength &&
+                   bracketIteration < maximumBracketIterations)
+            {
+                lower = upper;
+                lowerProjection = upperProjection;
+                if (!LogicalScalar.TryScaleByPowerOfTwo(
+                        upper, 1, out LogicalScalar doubled) || doubled <= upper ||
+                    !TryEvaluateLogicalAxisProjection(
+                        in curve,
+                        in radialRelative,
+                        in logicalAxis,
+                        mappedStart,
+                        mappedAxis,
+                        in doubled,
+                        out upperProjection))
+                {
+                    return false;
+                }
+
+                upper = doubled;
+                bracketIteration++;
+            }
+
+            if (upperProjection < targetMappedLength)
+            {
+                return false;
+            }
+
+            for (int iteration = 0; iteration < bisectionIterations; iteration++)
+            {
+                if (!TryGetLogicalMidpoint(in lower, in upper, out LogicalScalar midpoint))
+                {
+                    break;
+                }
+
+                if (!TryEvaluateLogicalAxisProjection(
+                        in curve,
+                        in radialRelative,
+                        in logicalAxis,
+                        mappedStart,
+                        mappedAxis,
+                        in midpoint,
+                        out float projection))
+                {
+                    return false;
+                }
+
+                if (projection < targetMappedLength)
+                {
+                    lower = midpoint;
+                    lowerProjection = projection;
+                }
+                else
+                {
+                    upper = midpoint;
+                    upperProjection = projection;
+                }
+            }
+
+            logicalLength = Mathf.Abs(targetMappedLength - lowerProjection) <=
+                            Mathf.Abs(upperProjection - targetMappedLength)
+                ? lower
+                : upper;
+            return !logicalLength.IsZero;
+        }
+
+        private static bool TryEvaluateLogicalAxisProjection(
+            in RadialSettings curve,
+            in LogicalVector3 radialRelative,
+            in LogicalVector3 logicalAxis,
+            float3 mappedStart,
+            float3 mappedAxis,
+            in LogicalScalar logicalDistance,
+            out float projection)
+        {
+            projection = 0.0f;
+            if (logicalDistance.IsZero)
+            {
+                return true;
+            }
+
+            if (!LogicalVector3.TryScale(
+                    logicalAxis, logicalDistance, out LogicalVector3 offset) ||
+                !LogicalVector3.TryAdd(
+                    radialRelative, offset, out LogicalVector3 candidate) ||
+                !curve.TryMap(candidate, out float3 mappedCandidate))
+            {
+                return false;
+            }
+
+            projection = math.dot(mappedCandidate - mappedStart, mappedAxis);
+            return float.IsFinite(projection);
+        }
+
+        private static bool TryGetLogicalMidpoint(
+            in LogicalScalar lower,
+            in LogicalScalar upper,
+            out LogicalScalar midpoint)
+        {
+            midpoint = LogicalScalar.Zero;
+            return lower < upper &&
+                   LogicalScalar.TrySubtract(upper, lower, out LogicalScalar span) &&
+                   LogicalScalar.TryScaleByPowerOfTwo(
+                       span, -1, out LogicalScalar halfSpan) &&
+                   !halfSpan.IsZero &&
+                   LogicalScalar.TryAdd(lower, halfSpan, out midpoint) &&
+                   midpoint > lower && midpoint < upper;
         }
 
         /// <summary>指定方向の局所倍率をlog2で返します。</summary>

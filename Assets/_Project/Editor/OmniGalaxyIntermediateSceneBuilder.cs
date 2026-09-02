@@ -41,6 +41,7 @@ namespace Omni.Editor
             SceneDirectory + "/S09D_GalaxyCaptionCanvas.unity",
             SceneDirectory + "/S09_GalaxyHierarchyDirectorDisabled.unity",
             SceneDirectory + "/S10_GalaxyCloneDirectorEnabled.unity",
+            SceneDirectory + "/S10A_GalaxyDirectorCaptionNeverActivated.unity",
         };
         public const string SkyboxCoupledScenePath =
             SceneDirectory + "/S08X_GalaxySkyboxAmbientCoupled.unity";
@@ -667,12 +668,33 @@ namespace Omni.Editor
                 SetGalaxyDirectorEnabled(level12, true);
                 Save(level12, ScenePaths[11]);
 
+                // L12A: Caption Canvasを一度もActive保存しない比較枝です。
+                // S09Cを直接正本にして、Camera/Volume/Audio/Directorだけを有効化します。
+                // S09D/S10を経由しないため、Canvas登録履歴とDirectorのCamera姿勢適用を
+                // 独立して比較できます。
+                Scene level12WithoutCaption = CopyAndOpen(ScenePaths[8], ScenePaths[12]);
+                AddMarker(
+                    level12WithoutCaption,
+                    "Stage_10A_GalaxyDirectorCaptionNeverActivated");
+                AddMarker(
+                    level12WithoutCaption,
+                    "Bisection_Level_12A_CaptionNeverActivated");
+                SetGalaxyAuxiliaryRoots(
+                    level12WithoutCaption,
+                    cameraAndVolume: true,
+                    caption: false,
+                    audio: true,
+                    directorRoot: true);
+                SetGalaxyDirectorEnabled(level12WithoutCaption, true);
+                Save(level12WithoutCaption, ScenePaths[12]);
+
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
                 return
-                    "Built Galaxy bisection levels L1-L12. Rings, skybox material, " +
+                    "Built Galaxy bisection levels L1-L12A. Rings, skybox material, " +
                     "ambient mode/color, islands, " +
-                    "camera/volume, caption, audio, and Director are independent levels. " +
+                    "camera/volume, caption activation history, audio, and Director are " +
+                    "independent levels. " +
                     "search order is selected from each pass/fail result.";
             }
             finally

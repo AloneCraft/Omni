@@ -31,7 +31,8 @@ namespace OmniGalaxyExternalInput
         MouseWheel,
         KeyDown,
         KeyUp,
-        CaptureSceneView
+        CaptureSceneView,
+        MouseLeftDrag
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -83,6 +84,7 @@ namespace OmniGalaxyExternalInput
         public int CursorX;
         public int CursorY;
         public int CursorSettleAttempts;
+        public int CursorReleaseAttempts;
         public uint SentInputCount;
         public string Failure;
     }
@@ -105,11 +107,20 @@ namespace OmniGalaxyExternalInput
         private const int VirtualScreenY = 77;
         private const int VirtualScreenWidth = 78;
         private const int VirtualScreenHeight = 79;
-        private const int RightDragMoveSteps = 8;
+        // Deliver a real gesture in three substantial segments. A heavily-rendering Scene View
+        // can coalesce OS move messages between editor updates; 40px-class segments still prove
+        // the requested rotation when only one segment reaches IMGUI, while three segments keep
+        // the segmentation-independence contract exercised.
+        private const int RightDragMoveSteps = 3;
+        private const int RightDragMoveDelayMilliseconds = 80;
+        private const int LeftDragMoveSteps = 3;
+        private const int LeftDragMoveDelayMilliseconds = 80;
         private const int CursorSettleAttempts = 12;
         private const int CursorSettleDelayMilliseconds = 40;
         private const int CursorSettleRequiredStableSamples = 2;
+        private const int CursorReleaseAttempts = 2;
         public const uint RightDragExpectedInputCount = RightDragMoveSteps + 2;
+        public const uint LeftDragExpectedInputCount = LeftDragMoveSteps + 2;
 
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
         [DllImport("user32.dll")] private static extern IntPtr SetFocus(IntPtr handle);
@@ -193,6 +204,7 @@ namespace OmniGalaxyExternalInput
                 kind == InputKind.MouseClick || kind == InputKind.MouseMove ||
                 kind == InputKind.MouseWheel;
             int settleAttempts = 0;
+            int releaseAttempts = 0;
             string preparationFailure = null;
             if (pointerInput && !TryPreparePointerAfterFocus(
                     x,
@@ -200,9 +212,11 @@ namespace OmniGalaxyExternalInput
                     inputSize,
                     out cursor,
                     out settleAttempts,
+                    out releaseAttempts,
                     out preparationFailure))
             {
                 result.CursorSettleAttempts = settleAttempts;
+                result.CursorReleaseAttempts = releaseAttempts;
                 result.CursorX = cursor.X;
                 result.CursorY = cursor.Y;
                 result.Failure = preparationFailure;
@@ -211,6 +225,7 @@ namespace OmniGalaxyExternalInput
             if (pointerInput)
             {
                 result.CursorSettleAttempts = settleAttempts;
+                result.CursorReleaseAttempts = releaseAttempts;
                 result.CursorX = cursor.X;
                 result.CursorY = cursor.Y;
             }
@@ -399,6 +414,7 @@ namespace OmniGalaxyExternalInput
 
             int inputSize = Marshal.SizeOf(typeof(Input));
             int settleAttempts;
+            int releaseAttempts;
             string preparationFailure;
             if (!TryPreparePointerAfterFocus(
                     startX,
@@ -406,15 +422,18 @@ namespace OmniGalaxyExternalInput
                     inputSize,
                     out cursor,
                     out settleAttempts,
+                    out releaseAttempts,
                     out preparationFailure))
             {
                 result.CursorSettleAttempts = settleAttempts;
+                result.CursorReleaseAttempts = releaseAttempts;
                 result.CursorX = cursor.X;
                 result.CursorY = cursor.Y;
                 result.Failure = preparationFailure;
                 return result;
             }
             result.CursorSettleAttempts = settleAttempts;
+            result.CursorReleaseAttempts = releaseAttempts;
             result.CursorX = cursor.X;
             result.CursorY = cursor.Y;
 
@@ -440,7 +459,7 @@ namespace OmniGalaxyExternalInput
                 accepted += SendInput(1u, new[] { input }, inputSize);
                 sentX = cumulativeX;
                 sentY = cumulativeY;
-                System.Threading.Thread.Sleep(25);
+                System.Threading.Thread.Sleep(RightDragMoveDelayMilliseconds);
             }
 
             input.Union.Mouse = new MouseInput { Flags = MouseRightUp };
@@ -456,43 +475,176 @@ namespace OmniGalaxyExternalInput
             return result;
         }
 
+        public static Result SendLeftDrag(
+            long mainWindow,
+            int startX,
+            int startY,
+            int endX,
+            int endY)
+        {
+            var result = new Result();
+            result.RequestedStartX = startX;
+            result.RequestedStartY = startY;
+            IntPtr main = new IntPtr(mainWindow);
+            ActivateUnityWindow(main);
+            IntPtr foreground = GetForegroundWindow();
+            result.ForegroundWindow = foreground.ToInt64();
+            if (foreground != main)
+            {
+                result.Failure = "Unity main window is not foreground.";
+                return result;
+            }
+            if (!SetCursorPos(startX, startY))
+            {
+                result.Failure = "SetCursorPos failed.";
+                return result;
+            }
+
+            Point cursor;
+            GetCursorPos(out cursor);
+            result.CursorX = cursor.X;
+            result.CursorY = cursor.Y;
+            if (Math.Abs(cursor.X - startX) > 1 || Math.Abs(cursor.Y - startY) > 1)
+            {
+                result.Failure = "Cursor was moved by another owner before LMB drag.";
+                return result;
+            }
+
+            IntPtr atPoint = WindowFromPoint(cursor);
+            result.WindowAtPoint = atPoint.ToInt64();
+            result.PointOwnedByUnity = atPoint == main || IsChild(main, atPoint);
+            if (!result.PointOwnedByUnity)
+            {
+                result.Failure = "WindowFromPoint is not owned by the requested Unity window.";
+                return result;
+            }
+
+            result.FocusedWindow = FocusTargetWindow(atPoint).ToInt64();
+            if (result.FocusedWindow != atPoint.ToInt64())
+            {
+                result.Failure = "The Unity child window at the LMB drag point did not receive OS focus.";
+                return result;
+            }
+
+            int inputSize = Marshal.SizeOf(typeof(Input));
+            int settleAttempts;
+            int releaseAttempts;
+            string preparationFailure;
+            if (!TryPreparePointerAfterFocus(
+                    startX,
+                    startY,
+                    inputSize,
+                    out cursor,
+                    out settleAttempts,
+                    out releaseAttempts,
+                    out preparationFailure))
+            {
+                result.CursorSettleAttempts = settleAttempts;
+                result.CursorReleaseAttempts = releaseAttempts;
+                result.CursorX = cursor.X;
+                result.CursorY = cursor.Y;
+                result.Failure = preparationFailure;
+                return result;
+            }
+            result.CursorSettleAttempts = settleAttempts;
+            result.CursorReleaseAttempts = releaseAttempts;
+            result.CursorX = cursor.X;
+            result.CursorY = cursor.Y;
+
+            Input input = new Input { Type = InputMouse };
+            input.Union.Mouse = new MouseInput { Flags = MouseLeftDown };
+            uint accepted = SendInput(1u, new[] { input }, inputSize);
+            System.Threading.Thread.Sleep(120);
+
+            int sentX = 0;
+            int sentY = 0;
+            int totalX = endX - startX;
+            int totalY = endY - startY;
+            for (int step = 1; step <= LeftDragMoveSteps; step++)
+            {
+                int cumulativeX = (int)Math.Round(totalX * (step / (double)LeftDragMoveSteps));
+                int cumulativeY = (int)Math.Round(totalY * (step / (double)LeftDragMoveSteps));
+                input.Union.Mouse = new MouseInput
+                {
+                    Dx = cumulativeX - sentX,
+                    Dy = cumulativeY - sentY,
+                    Flags = MouseMove,
+                };
+                accepted += SendInput(1u, new[] { input }, inputSize);
+                sentX = cumulativeX;
+                sentY = cumulativeY;
+                System.Threading.Thread.Sleep(LeftDragMoveDelayMilliseconds);
+            }
+
+            input.Union.Mouse = new MouseInput { Flags = MouseLeftUp };
+            accepted += SendInput(1u, new[] { input }, inputSize);
+            result.SentInputCount = accepted;
+            GetCursorPos(out cursor);
+            result.CursorX = cursor.X;
+            result.CursorY = cursor.Y;
+            if (accepted != LeftDragExpectedInputCount)
+            {
+                result.Failure = "SendInput did not accept the complete LMB drag gesture.";
+            }
+            return result;
+        }
+
         private static bool TryPreparePointerAfterFocus(
             int targetX,
             int targetY,
             int inputSize,
             out Point cursor,
             out int attempts,
+            out int releaseAttempts,
             out string failure)
         {
             cursor = default(Point);
             attempts = 0;
+            releaseAttempts = 0;
             failure = null;
 
-            // Release a stale Unity FPS clutch before any measured pointer gesture.
-            // This preflight RMB Up is deliberately excluded from SentInputCount.
-            Input preflightRelease = new Input { Type = InputMouse };
-            preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp };
-            if (SendInput(1u, new[] { preflightRelease }, inputSize) != 1u)
+            // Unity can process an RMB Up one editor frame after the external process sent it.
+            // A successful gesture can therefore leave the standard FPS clutch owning one more
+            // cursor warp. Retry the same release once, with a fixed bound, before classifying the
+            // run as infrastructure failure. Preflight releases are excluded from SentInputCount.
+            for (int releaseAttempt = 1;
+                 releaseAttempt <= CursorReleaseAttempts;
+                 releaseAttempt++)
             {
-                failure = "Could not release a stale Unity RMB clutch before pointer input.";
-                return false;
-            }
-            System.Threading.Thread.Sleep(120);
+                releaseAttempts = releaseAttempt;
+                Input preflightRelease = new Input { Type = InputMouse };
+                preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp };
+                if (SendInput(1u, new[] { preflightRelease }, inputSize) != 1u)
+                {
+                    failure =
+                        "Could not release a stale Unity RMB clutch before pointer input; " +
+                        "releaseAttempts=" + releaseAttempts + ".";
+                    return false;
+                }
+                System.Threading.Thread.Sleep(120);
 
-            // Do not mix an OS cursor warp during focus with the measured gesture.
-            // Require consecutive stable samples with a finite retry count.
-            System.Threading.Thread.Sleep(80);
-            if (!TrySettleCursor(
+                // Do not mix an OS cursor warp during focus with the measured gesture.
+                // Require consecutive stable samples with a finite retry count.
+                System.Threading.Thread.Sleep(80);
+                int cycleAttempts;
+                bool settled = TrySettleCursor(
                     targetX,
                     targetY,
                     out cursor,
-                    out attempts))
-            {
-                failure = "Cursor did not converge at the pointer start after focus.";
-                return false;
+                    out cycleAttempts);
+                attempts += cycleAttempts;
+                if (settled)
+                {
+                    return true;
+                }
             }
 
-            return true;
+            failure =
+                "Cursor did not converge at the pointer start after focus; " +
+                "releaseAttempts=" + releaseAttempts +
+                ", settleAttempts=" + attempts +
+                ", cursor=(" + cursor.X + "," + cursor.Y + ").";
+            return false;
         }
 
         private static bool TrySettleCursor(
@@ -680,7 +832,8 @@ function Invoke-ExternalInputRequest {
 
     $kind = [System.Enum]::Parse(
         [OmniGalaxyExternalInput.InputKind], [string]$Request.kind, $false)
-    if ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag -and
+    if (($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag -or
+         $kind -eq [OmniGalaxyExternalInput.InputKind]::MouseLeftDrag) -and
         ([int]$Request.screenEndX -lt [int]$Request.sceneViewLeft -or
          [int]$Request.screenEndX -ge [int]$Request.sceneViewRight -or
          [int]$Request.screenEndY -lt [int]$Request.sceneViewTop -or
@@ -739,6 +892,13 @@ function Invoke-ExternalInputRequest {
         }
     } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag) {
         $native = [OmniGalaxyExternalInput.NativeInput]::SendRightDrag(
+            [long]$Request.mainWindowHandle,
+            [int]$Request.screenX,
+            [int]$Request.screenY,
+            [int]$Request.screenEndX,
+            [int]$Request.screenEndY)
+    } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseLeftDrag) {
+        $native = [OmniGalaxyExternalInput.NativeInput]::SendLeftDrag(
             [long]$Request.mainWindowHandle,
             [int]$Request.screenX,
             [int]$Request.screenY,
@@ -805,6 +965,8 @@ function Invoke-ExternalInputRequest {
         2
     } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag) {
         [OmniGalaxyExternalInput.NativeInput]::RightDragExpectedInputCount
+    } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseLeftDrag) {
+        [OmniGalaxyExternalInput.NativeInput]::LeftDragExpectedInputCount
     } else {
         1
     }
@@ -825,6 +987,7 @@ function Invoke-ExternalInputRequest {
         cursorX = [int]$native.CursorX
         cursorY = [int]$native.CursorY
         cursorSettleAttempts = [int]$native.CursorSettleAttempts
+        cursorReleaseAttempts = [int]$native.CursorReleaseAttempts
         sentInputCount = [uint32]$native.SentInputCount
         mouseDownObserved = [bool]$mouseDownObserved
     }
@@ -893,6 +1056,7 @@ while ([DateTime]::UtcNow -lt $deadline) {
                 cursorX = 0
                 cursorY = 0
                 cursorSettleAttempts = 0
+                cursorReleaseAttempts = 0
                 sentInputCount = 0
                 mouseDownObserved = $false
             }

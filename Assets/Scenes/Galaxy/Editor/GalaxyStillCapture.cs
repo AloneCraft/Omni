@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Text;
 using Omni.Core;
 using UnityEditor;
@@ -48,7 +49,7 @@ namespace Omni.Galaxy.Editor{
             }
 
             if(times.Count==0){
-                times=BuildDefaultTimes(show);
+                times=GalaxyCaptureSamplePlan.BuildDefaultTimes(show);
             }
 
             OpenSceneIfNeeded();
@@ -61,6 +62,12 @@ namespace Omni.Galaxy.Editor{
             Camera camera=Camera.main;
             if(camera==null){
                 throw new InvalidOperationException("シーンにMainCameraタグのカメラが見つかりません。");
+            }
+            GalaxyBodyRegistry registry=UnityEngine.Object.FindAnyObjectByType<GalaxyBodyRegistry>();
+            GalaxyCaptionController captionController=
+                UnityEngine.Object.FindAnyObjectByType<GalaxyCaptionController>();
+            if(registry==null||captionController==null){
+                throw new InvalidOperationException("GalaxyのBody RegistryまたはCaption Controllerが見つかりません。");
             }
 
             GalaxyShowDefinition previousShow=director.Show;
@@ -99,11 +106,43 @@ namespace Omni.Galaxy.Editor{
                     readback.ReadPixels(new Rect(0.0f,0.0f,CaptureWidth,CaptureHeight),0,0);
                     readback.Apply(false);
 
-                    string path=Path.Combine(OutputFolder,$"{preset}_{times[i]:00.0}s.png").Replace('\\','/');
+                    string timeText=times[i].ToString("000000.000000",CultureInfo.InvariantCulture);
+                    string path=Path.Combine(
+                        OutputFolder,
+                        $"{preset}_{i:000}_{timeText}s.png").Replace('\\','/');
                     File.WriteAllBytes(path,readback.EncodeToPNG());
                     captured.Add(path);
 
-                    report.AppendLine($"t={times[i]:0.0}s {DescribeFraming(director,camera,show,times[i])}");
+                    if(!show.TryResolveShot(times[i],out int shotIndex,out _,out _)){
+                        throw new InvalidOperationException($"Shotを解決できません: t={times[i]:G17}");
+                    }
+                    GalaxyShot shot=show.Shots[shotIndex];
+                    if(!registry.TryGetBodyRenderer(
+                        shot.TargetIsland,shot.TargetBody,out MeshRenderer targetRenderer)){
+                        throw new InvalidOperationException(
+                            $"対象Rendererを解決できません: {shot.TargetIsland}/{shot.TargetBody}");
+                    }
+                    string targetMaskPath=Path.Combine(
+                        OutputFolder,
+                        $"{preset}_{i:000}_{timeText}s_target-id-mask.png").Replace('\\','/');
+                    if(!GalaxyCaptureGpuEvidence.TryCaptureTargetMask(
+                        camera,targetRenderer.gameObject,targetMaskPath,
+                        out int targetPixelCount,out string maskFailure)){
+                        throw new InvalidOperationException(
+                            $"Shot {shotIndex} target GPU evidence failed: {maskFailure}");
+                    }
+                    if(!GalaxyCaptureGpuEvidence.TryDescribeCaption(
+                        captionController,in shot,out string captionEvidence,out string captionFailure)){
+                        throw new InvalidOperationException(
+                            $"Shot {shotIndex} Caption evidence failed: {captionFailure}");
+                    }
+
+                    report.AppendLine(
+                        $"sample={i} t={times[i]:G17}s " +
+                        $"targetPixels={targetPixelCount} targetMask={targetMaskPath} " +
+                        $"captionMain={EscapeEvidence(shot.CaptionMain)} " +
+                        $"captionSub={EscapeEvidence(shot.CaptionSub)} {captionEvidence} " +
+                        DescribeFraming(director,camera,show,times[i]));
                 }
             }finally{
                 OmniCullingDebug.DisableCulling=previousDisableCulling;
@@ -129,6 +168,14 @@ namespace Omni.Galaxy.Editor{
             builder.AppendLine($"Galaxy stills: preset={preset}, captured={captured.Count}, folder={OutputFolder}");
             builder.Append(report);
             return builder.ToString().TrimEnd();
+        }
+
+        private static string EscapeEvidence(string value){
+            return (value??string.Empty)
+                .Replace("\\","\\\\")
+                .Replace("\r","\\r")
+                .Replace("\n","\\n")
+                .Replace(" ","\\s");
         }
 
         /// <summary>
@@ -334,7 +381,7 @@ namespace Omni.Galaxy.Editor{
         /// </summary>
         /// <param name="camera">描画するカメラ。</param>
         /// <param name="destination">描き込み先。</param>
-        private static void RenderThroughPipeline(Camera camera,RenderTexture destination){
+        internal static void RenderThroughPipeline(Camera camera,RenderTexture destination){
             var request=new UniversalRenderPipeline.SingleCameraRequest();
             if(RenderPipeline.SupportsRenderRequest(camera,request)){
                 request.destination=destination;
@@ -396,22 +443,6 @@ namespace Omni.Galaxy.Editor{
             }
 
             return GalaxyShowAssetBuilder.StandardPath;
-        }
-
-        /// <summary>
-        /// 時刻の指定が無いとき、全ショットの中央付近を代表時刻として選びます。
-        /// カットごとに1枚ずつ確認できます。
-        /// </summary>
-        private static List<double> BuildDefaultTimes(GalaxyShowDefinition show){
-            var times=new List<double>();
-            double cursor=0.0;
-            GalaxyShot[] shots=show.Shots;
-            for(int i=0;i<shots.Length;i++){
-                times.Add(cursor+shots[i].DurationSeconds*0.5);
-                cursor+=shots[i].DurationSeconds;
-            }
-
-            return times;
         }
 
         /// <summary>

@@ -68,6 +68,80 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void RadialCameraOutsidePhysicalSafety_NeutralizesOnlyNativePosition()
+        {
+            m_Target = new GameObject("Radial camera native position proxy");
+            m_Target.AddComponent<Camera>();
+            m_Target.AddComponent<RadialCamera>();
+            LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
+            logical.LocalPosition = Vector("123456.5", "-65432.25", "77777.75");
+
+            Quaternion expectedRotation = Quaternion.Euler(17.0f, 123.0f, -8.0f);
+            Assert.That(LogicalQuaternion.TryFromFloat4(
+                expectedRotation.x,
+                expectedRotation.y,
+                expectedRotation.z,
+                expectedRotation.w,
+                out LogicalQuaternion logicalRotation), Is.True);
+            logical.LocalRotation = logicalRotation;
+
+            logical.SyncUnityTransform();
+
+            Assert.That(logical.LocalPosition,
+                Is.EqualTo(Vector("123456.5", "-65432.25", "77777.75")),
+                "native proxyへ狭小化しても論理Camera位置を変更してはいけません。");
+            Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+            Assert.That(logical.IsUnityTransformPlaceholder, Is.False,
+                "Radial Camera原点proxyはfloat表現不能のplaceholderとは区別します。");
+            Assert.That(m_Target.transform.localPosition, Is.EqualTo(Vector3.zero),
+                "安全域外のRadial Camera位置をUnity native Cameraへ渡してはいけません。");
+            Assert.That(Quaternion.Angle(
+                m_Target.transform.localRotation, expectedRotation), Is.LessThan(0.01f),
+                "Camera-relative描画でもnative Camera回転は維持する必要があります。");
+
+            logical.LocalPosition = Vector("25", "-10", "5");
+            logical.SyncUnityTransform();
+
+            Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.False);
+            Assert.That(
+                m_Target.transform.localPosition,
+                Is.EqualTo(new Vector3(25.0f, -10.0f, 5.0f)),
+                "安全域内へ戻ったRadial Cameraは通常native位置へ復帰する必要があります。");
+        }
+
+        [Test]
+        public void RepeatedProxyPoseSync_InvalidatesTargetCacheOnlyOnClassificationTransition()
+        {
+            m_Target = new GameObject("Stable logical proxy classification");
+            LogicalTransform logical = m_Target.AddComponent<LogicalTransform>();
+            logical.LocalPosition = Vector("123456.5", "0", "0");
+            logical.SyncUnityTransform();
+            Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+
+            OmniRenderCacheStamp stableProxyStamp = OmniRenderCacheCoherency.Capture();
+            logical.LocalPosition = Vector("223456.5", "100", "-50");
+            logical.SyncUnityTransform();
+
+            Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.True);
+            Assert.That(OmniRenderCacheCoherency.IsCurrent(
+                in stableProxyStamp,
+                OmniRenderCacheDomain.RendererCompatibility |
+                OmniRenderCacheDomain.RendererState), Is.True,
+                "同じproxy分類内の論理姿勢更新で全Renderer target cacheをdirtyにしてはいけません。");
+
+            OmniRenderCacheStamp beforeExitStamp = OmniRenderCacheCoherency.Capture();
+            logical.LocalPosition = Vector("1", "2", "3");
+            logical.SyncUnityTransform();
+
+            Assert.That(logical.IsPoseNeutralizedForFiniteProxy, Is.False);
+            Assert.That(OmniRenderCacheCoherency.IsCurrent(
+                in beforeExitStamp,
+                OmniRenderCacheDomain.RendererCompatibility |
+                OmniRenderCacheDomain.RendererState), Is.False,
+                "proxy分類を抜ける遷移ではtarget cacheを必ずdirtyにする必要があります。");
+        }
+
+        [Test]
         public void HasDetectedConflictingWriter()
         {
             {

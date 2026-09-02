@@ -22,10 +22,13 @@ namespace Omni.Editor.Diagnostics
     internal static class InteractionStageFocusGpu
     {
         private const int SettleUpdates = 6;
+        private const int PostFocusStabilityUpdates = 10;
         private const float MaximumCentreErrorPixels = 4.0f;
         private const float MinimumNearApparentSizeRatio = 1.05f;
         private const float ForcedCameraDistanceCeiling = 25.0f;
         private const double OverallTimeoutSeconds = 120.0;
+        private static readonly LogicalScalar MaximumFarReturnLogicalDriftMetres =
+            LogicalScalarField.FromString("0.000000001");
 
         private enum Phase
         {
@@ -39,10 +42,14 @@ namespace Omni.Editor.Diagnostics
             VerifyClick,
             SendRepeatedFocus,
             VerifyRepeatedFocus,
+            SendThirdFocus,
+            VerifyThirdFocus,
             ResolveConfirmedMiss,
             SendMissMouseDown,
             SendMissMouseUp,
             VerifyMiss,
+            SendReselect,
+            VerifyReselect,
         }
 
         private static Action<bool, string> s_Completion;
@@ -65,23 +72,30 @@ namespace Omni.Editor.Diagnostics
         private static int s_FocusRevisionBefore;
         private static bool s_FirstOsInputResult;
         private static bool s_RepeatedOsInputResult;
+        private static bool s_ThirdOsInputResult;
         private static bool s_ClickMouseDownResult;
         private static bool s_ClickMouseUpResult;
         private static bool s_MissMouseDownResult;
         private static bool s_MissMouseUpResult;
+        private static bool s_ReselectOsInputResult;
         private static string s_ClickMouseDownEvidence;
         private static string s_ClickMouseUpEvidence;
         private static string s_MissMouseDownEvidence;
         private static string s_MissMouseUpEvidence;
+        private static string s_ReselectEvidence;
         private static string s_FirstFocusEvidence;
         private static string s_RepeatedFocusEvidence;
+        private static string s_ThirdFocusEvidence;
         private static int s_ClickRevisionBefore;
         private static int s_MissRevisionBefore;
+        private static int s_ReselectRevisionBefore;
         private static Vector2 s_MissPosition;
         private static bool s_MissProbeCompleted;
         private static string s_MissProbeDiagnostic;
         private static string s_ColorDiagnostic;
         private static string s_CapturePath;
+        private static string s_NearCapturePath;
+        private static string s_ThirdCapturePath;
         private static string s_TargetMaskPath;
         private static byte[] s_TargetMask;
         private static int s_TargetMaskWidth;
@@ -89,11 +103,17 @@ namespace Omni.Editor.Diagnostics
         private static int s_RemainingUpdates;
         private static float s_FirstSize;
         private static float s_RepeatedSize;
+        private static float s_ThirdSize;
         private static LogicalScalar s_FirstSurfaceDistance;
         private static LogicalScalar s_RepeatedSurfaceDistance;
+        private static LogicalScalar s_ThirdSurfaceDistance;
+        private static LogicalPosition3 s_FirstCameraPosition;
+        private static LogicalPosition3 s_ThirdCameraPosition;
         private static int s_FirstApparentDiameter;
         private static int s_RepeatedApparentDiameter;
+        private static int s_ThirdApparentDiameter;
         private static Vector2 s_FirstProjectedCentre;
+        private static Vector2 s_ThirdProjectedCentre;
         private static Vector2 s_TargetClickPosition;
         private static Vector2 s_PendingGuiPosition;
         private static Vector2 s_PhysicalScreenPosition;
@@ -243,6 +263,10 @@ namespace Omni.Editor.Diagnostics
             s_HasRestoreCursorPosition = GetCursorPos(out s_RestoreCursorPosition);
             s_BeforeMouseDownSeen = false;
             s_BeforeMouseUpSeen = false;
+            s_ThirdOsInputResult = false;
+            s_ThirdFocusEvidence = null;
+            s_NearCapturePath = null;
+            s_ThirdCapturePath = null;
             s_BeforeMouseDownPosition = default;
             s_BeforeMouseUpPosition = default;
             SceneView.beforeSceneGui -= CaptureRawSceneGuiInput;
@@ -313,7 +337,7 @@ namespace Omni.Editor.Diagnostics
                                 Finish(false, "External KeyDown/KeyUp(F) failed: " + evidence);
                                 return;
                             }
-                            Begin(Phase.VerifyFirstFocus, SettleUpdates);
+                            Begin(Phase.VerifyFirstFocus, PostFocusStabilityUpdates);
                         });
                     break;
                 case Phase.VerifyFirstFocus:
@@ -328,12 +352,14 @@ namespace Omni.Editor.Diagnostics
                         !TryMeasureTargetMask(
                             out s_FirstApparentDiameter, out int _, out int _) ||
                         !TryMeasureSurfaceDistance(
-                            out s_FirstSurfaceDistance, out firstDistanceFailure))
+                            out s_FirstSurfaceDistance, out firstDistanceFailure) ||
+                        !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                            s_SceneView, out s_FirstCameraPosition))
                     {
                         Finish(
                             false,
                             firstMaskFailure ?? firstDistanceFailure ??
-                            "The first F target mask was empty.");
+                            "The first F target mask or logical camera was unavailable.");
                         return;
                     }
                     // 1回目のFはOverlay表示中に検証済みです。対象クリックではOverlayが
@@ -448,7 +474,7 @@ namespace Omni.Editor.Diagnostics
                                 Finish(false, "Repeated external F failed: " + evidence);
                                 return;
                             }
-                            Begin(Phase.VerifyRepeatedFocus, SettleUpdates);
+                            Begin(Phase.VerifyRepeatedFocus, PostFocusStabilityUpdates);
                         });
                     break;
                 case Phase.VerifyRepeatedFocus:
@@ -495,7 +521,11 @@ namespace Omni.Editor.Diagnostics
                     }
 
                     string path = Path.GetFullPath(Path.Combine(
-                        "Temp", "InteractionStages", SceneManager.GetActiveScene().name + "_focus.png"));
+                        Application.dataPath,
+                        "..",
+                        "Temp",
+                        "InteractionStages",
+                        SceneManager.GetActiveScene().name + "_focus_near.png"));
                     OmniSceneViewCapture.Begin(
                         path,
                         (ok, message) =>
@@ -516,9 +546,121 @@ namespace Omni.Editor.Diagnostics
                             }
 
                             s_ColorDiagnostic = colorDiagnostic;
-                            s_CapturePath = path;
+                            s_NearCapturePath = path;
                             RequestConfirmedMissProbe();
                             Begin(Phase.ResolveConfirmedMiss, SettleUpdates);
+                        });
+                    break;
+                case Phase.SendThirdFocus:
+                    s_FocusRevisionBefore = OmniInvariantMonitor.FocusFrameAppliedRevision;
+                    RequestExternalFocus(
+                        (succeeded, evidence) =>
+                        {
+                            s_ThirdOsInputResult = succeeded;
+                            s_ThirdFocusEvidence = evidence;
+                            if (!succeeded)
+                            {
+                                Finish(false, "Third external F failed: " + evidence);
+                                return;
+                            }
+                            Begin(Phase.VerifyThirdFocus, PostFocusStabilityUpdates);
+                        });
+                    break;
+                case Phase.VerifyThirdFocus:
+                    if (!VerifyCentredMoon(
+                            out s_ThirdProjectedCentre, out string thirdFailure))
+                    {
+                        Finish(false, thirdFailure);
+                        return;
+                    }
+                    s_ThirdSize = s_SceneView.size;
+                    string thirdDistanceFailure = null;
+                    if (!CaptureTargetMask(out string thirdMaskFailure) ||
+                        !TryMeasureTargetMask(
+                            out s_ThirdApparentDiameter, out int _, out int _) ||
+                        !TryMeasureSurfaceDistance(
+                            out s_ThirdSurfaceDistance, out thirdDistanceFailure) ||
+                        !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                            s_SceneView, out s_ThirdCameraPosition))
+                    {
+                        Finish(
+                            false,
+                            thirdMaskFailure ?? thirdDistanceFailure ??
+                            "The third F target mask or logical camera was unavailable.");
+                        return;
+                    }
+                    bool hasThirdFocusState =
+                        SceneViewLogicalViewportController.TryGetFocusFrameStateForTesting(
+                            s_SceneView,
+                            out GameObject thirdFramedTarget,
+                            out bool thirdNearFrameApplied);
+                    float sizeTolerance = Mathf.Max(
+                        1.0e-5f,
+                        Mathf.Abs(s_FirstSize) * 1.0e-5f);
+                    bool logicalFarReturn =
+                        IsFarReturnWithinToleranceForTesting(
+                            s_FirstCameraPosition,
+                            s_ThirdCameraPosition,
+                            s_FirstSurfaceDistance,
+                            s_ThirdSurfaceDistance,
+                            out LogicalScalar cameraDrift,
+                            out LogicalScalar surfaceDrift);
+                    bool thirdFarReturn =
+                        float.IsFinite(s_ThirdSize) && s_ThirdSize > 0.0f &&
+                        hasThirdFocusState && !thirdNearFrameApplied &&
+                        ReferenceEquals(thirdFramedTarget, s_Moon) &&
+                        logicalFarReturn &&
+                        Mathf.Abs(s_ThirdSize - s_FirstSize) <= sizeTolerance &&
+                        Math.Abs(s_ThirdApparentDiameter - s_FirstApparentDiameter) <= 1 &&
+                        Vector2.Distance(
+                            s_ThirdProjectedCentre, s_FirstProjectedCentre) <= 0.5f;
+                    if (!thirdFarReturn)
+                    {
+                        Finish(
+                            false,
+                            $"Third F did not return to the first stable far frame: " +
+                            $"state={hasThirdFocusState}/{thirdNearFrameApplied}/" +
+                            $"{HierarchyPath(thirdFramedTarget?.transform)}, " +
+                            $"camera={s_FirstCameraPosition}->{s_ThirdCameraPosition}, " +
+                            $"cameraDrift={cameraDrift}, surfaceDrift={surfaceDrift}, " +
+                            $"logicalTolerance={MaximumFarReturnLogicalDriftMetres}, " +
+                            $"size={s_FirstSize:G9}->{s_ThirdSize:G9} " +
+                            $"(tolerance={sizeTolerance:G9}), " +
+                            $"surface={s_FirstSurfaceDistance}->{s_ThirdSurfaceDistance}, " +
+                            $"diameter={s_FirstApparentDiameter}->{s_ThirdApparentDiameter}px, " +
+                            $"centre={s_FirstProjectedCentre}->{s_ThirdProjectedCentre}, " +
+                            $"event={SceneViewLogicalViewportController.LastFocusKeyDiagnostic}.");
+                        return;
+                    }
+
+                    string thirdPath = Path.GetFullPath(Path.Combine(
+                        Application.dataPath,
+                        "..",
+                        "Temp",
+                        "InteractionStages",
+                        SceneManager.GetActiveScene().name + "_focus_far_return.png"));
+                    OmniSceneViewCapture.Begin(
+                        thirdPath,
+                        (ok, message) =>
+                        {
+                            string colorDiagnostic = "capture-failed";
+                            bool colorVisible = ok &&
+                                ValidateTargetColor(thirdPath, out colorDiagnostic);
+                            if (!colorVisible)
+                            {
+                                Finish(
+                                    false,
+                                    ok
+                                        ? $"Third far-return GPU image lost target pixels: " +
+                                          $"{colorDiagnostic}, capture={thirdPath}"
+                                        : message);
+                                return;
+                            }
+
+                            s_ColorDiagnostic = colorDiagnostic;
+                            s_CapturePath = thirdPath;
+                            s_ThirdCapturePath = thirdPath;
+                            FinishSuccessfulVerification();
                         });
                     break;
                 case Phase.ResolveConfirmedMiss:
@@ -590,36 +732,107 @@ namespace Omni.Editor.Diagnostics
                             $"{LogicalLinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic}.");
                         return;
                     }
-                    if (!TrySaveTargetMask(
-                            out string maskPath,
-                            out string savedMaskFailure))
+                    s_ReselectRevisionBefore =
+                        OmniInvariantMonitor.SelectionClickAppliedRevision;
+                    if (!TryFindUnobstructedTargetPoint(out s_TargetClickPosition))
                     {
                         Finish(
                             false,
-                            "Actual input passed, but its GPU target ID mask could not be " +
-                            "preserved as same-run evidence: " + savedMaskFailure);
+                            "The near-frame Moon had no GPU-confirmed point for actual " +
+                            "reselection after the Miss contract was verified.");
                         return;
                     }
-                    s_TargetMaskPath = maskPath;
-                    Finish(
-                        true,
-                        $"Interaction Stage focus GPU verification: PASS, " +
-                        $"scene={SceneManager.GetActiveScene().name}, " +
-                        $"target={HierarchyPath(s_Moon.transform)}, " +
-                        $"centre={s_FirstProjectedCentre}, " +
-                        $"far/nearSize={s_FirstSize:G9}/{s_RepeatedSize:G9}, " +
-                        $"far/nearSurface={s_FirstSurfaceDistance}/" +
-                        $"{s_RepeatedSurfaceDistance}, far/nearDiameter=" +
-                        $"{s_FirstApparentDiameter}/{s_RepeatedApparentDiameter}px, " +
-                        $"focusOsInput={s_FirstOsInputResult}/" +
-                        $"{s_RepeatedOsInputResult}, clickOsInput=" +
-                        $"{s_ClickMouseDownResult}/{s_ClickMouseUpResult}, " +
-                        $"miss={s_MissPosition}/" +
-                        $"{s_MissMouseDownResult}/{s_MissMouseUpResult}, " +
-                        $"color={s_ColorDiagnostic}, capture={s_CapturePath}, " +
-                        $"targetMask={s_TargetMaskPath}");
+                    s_PendingGuiPosition = s_TargetClickPosition;
+                    Begin(Phase.SendReselect, 1);
+                    break;
+                case Phase.SendReselect:
+                    RequestExternalMouse(
+                        OmniExternalInputKind.MouseClick,
+                        (succeeded, evidence) =>
+                        {
+                            s_ReselectOsInputResult = succeeded;
+                            s_ReselectEvidence = evidence;
+                            if (!succeeded)
+                            {
+                                Finish(
+                                    false,
+                                    "External Moon reselection failed after Miss: " + evidence);
+                                return;
+                            }
+                            Begin(Phase.VerifyReselect, SettleUpdates);
+                        });
+                    break;
+                case Phase.VerifyReselect:
+                    if (OmniInvariantMonitor.SelectionClickAppliedRevision <=
+                            s_ReselectRevisionBefore ||
+                        !ReferenceEquals(
+                            FindNamedAncestor(Selection.activeGameObject, "Moon"),
+                            s_Moon) ||
+                        GUIUtility.hotControl != 0 ||
+                        !OmniInvariantMonitor.TryGetLastResult(
+                            OmniInvariantId.SelectionOutlinePresented,
+                            out OmniInvariantResult reselectOutline) ||
+                        !reselectOutline.Ok || reselectOutline.Skipped)
+                    {
+                        Finish(
+                            false,
+                            $"Actual Moon reselection after Miss did not restore selection " +
+                            $"and outline: position={s_TargetClickPosition}, " +
+                            $"osInput={s_ReselectOsInputResult}, " +
+                            $"evidence={s_ReselectEvidence}, revision=" +
+                            $"{s_ReselectRevisionBefore}->" +
+                            $"{OmniInvariantMonitor.SelectionClickAppliedRevision}, " +
+                            $"selection={HierarchyPath(Selection.activeTransform)}, " +
+                            $"hotControl={GUIUtility.hotControl}.");
+                        return;
+                    }
+                    Begin(Phase.SendThirdFocus, 2);
                     break;
             }
+        }
+
+        private static void FinishSuccessfulVerification()
+        {
+            if (!TrySaveTargetMask(
+                    out string maskPath,
+                    out string savedMaskFailure))
+            {
+                Finish(
+                    false,
+                    "Actual input passed, but its GPU target ID mask could not be " +
+                    "preserved as same-run evidence: " + savedMaskFailure);
+                return;
+            }
+
+            s_TargetMaskPath = maskPath;
+            Finish(
+                true,
+                $"Interaction Stage focus GPU verification: PASS, " +
+                $"scene={SceneManager.GetActiveScene().name}, " +
+                $"target={HierarchyPath(s_Moon.transform)}, " +
+                $"centre={s_FirstProjectedCentre}, " +
+                $"far/near/farSize={s_FirstSize:G9}/{s_RepeatedSize:G9}/" +
+                $"{s_ThirdSize:G9}, " +
+                $"far/near/farSurface={s_FirstSurfaceDistance}/" +
+                $"{s_RepeatedSurfaceDistance}/{s_ThirdSurfaceDistance}, " +
+                $"far/near/farDiameter=" +
+                $"{s_FirstApparentDiameter}/{s_RepeatedApparentDiameter}/" +
+                $"{s_ThirdApparentDiameter}px, " +
+                $"focusOsInput={s_FirstOsInputResult}/" +
+                $"{s_RepeatedOsInputResult}/{s_ThirdOsInputResult}, " +
+                $"thirdFocusOsInput={s_ThirdOsInputResult}, thirdFarReturn=True, " +
+                $"farReturnLogicalTolerance={MaximumFarReturnLogicalDriftMetres}, " +
+                $"stabilityRepaints={PostFocusStabilityUpdates}, " +
+                $"focusEvidence=[{s_FirstFocusEvidence}] / " +
+                $"[{s_RepeatedFocusEvidence}] / [{s_ThirdFocusEvidence}], " +
+                $"nearCapture={s_NearCapturePath}, " +
+                $"farReturnCapture={s_ThirdCapturePath}, clickOsInput=" +
+                $"{s_ClickMouseDownResult}/{s_ClickMouseUpResult}, " +
+                $"miss={s_MissPosition}/" +
+                $"{s_MissMouseDownResult}/{s_MissMouseUpResult}, " +
+                $"reselect={s_ReselectOsInputResult}/[{s_ReselectEvidence}], " +
+                $"color={s_ColorDiagnostic}, capture={s_CapturePath}, " +
+                $"targetMask={s_TargetMaskPath}");
         }
 
         private static bool VerifyCentredMoon(out Vector2 projectedCentre, out string failure)
@@ -632,7 +845,8 @@ namespace Omni.Editor.Diagnostics
                     out string vetoReason);
                 failure =
                     $"Actual KeyDown(F) did not produce FocusFrameApplied: " +
-                    $"osInput={s_FirstOsInputResult}/{s_RepeatedOsInputResult}, " +
+                    $"osInput={s_FirstOsInputResult}/{s_RepeatedOsInputResult}/" +
+                    $"{s_ThirdOsInputResult}, " +
                     $"mode={s_ViewState?.SceneViewMode}, " +
                     $"virtual={SceneViewLogicalViewportController.UsesVirtualViewport(s_SceneView)}, " +
                     $"veto={vetoed}:{vetoReason ?? "<none>"}, " +
@@ -646,6 +860,25 @@ namespace Omni.Editor.Diagnostics
                     $"One physical F produced multiple focus transitions: " +
                     $"revision={s_FocusRevisionBefore}->" +
                     $"{OmniInvariantMonitor.FocusFrameAppliedRevision}, " +
+                    $"event={SceneViewLogicalViewportController.LastFocusKeyDiagnostic}.";
+                return false;
+            }
+
+            GameObject selectedMoon =
+                FindNamedAncestor(Selection.activeGameObject, "Moon");
+            float rotationErrorDegrees = Quaternion.Angle(
+                s_SceneView.rotation,
+                OmniSceneViewVerification.DeterministicTargetFocusRotation);
+            if (!ReferenceEquals(selectedMoon, s_Moon) ||
+                rotationErrorDegrees > 1.0e-3f ||
+                GUIUtility.hotControl != 0)
+            {
+                failure =
+                    $"F did not preserve selection, rotation, or input ownership: " +
+                    $"selection={HierarchyPath(Selection.activeTransform)}, " +
+                    $"expected={HierarchyPath(s_Moon.transform)}, " +
+                    $"rotationError={rotationErrorDegrees:G9}deg, " +
+                    $"hotControl={GUIUtility.hotControl}, " +
                     $"event={SceneViewLogicalViewportController.LastFocusKeyDiagnostic}.";
                 return false;
             }
@@ -962,6 +1195,14 @@ namespace Omni.Editor.Diagnostics
                 EditorApplication.update -= Watchdog;
                 return;
             }
+            if (OmniExternalInputBridge.PumpPendingResponse())
+            {
+                if (s_Running)
+                {
+                    s_Deadline = EditorApplication.timeSinceStartup + OverallTimeoutSeconds;
+                }
+                return;
+            }
 
             if (EditorApplication.timeSinceStartup < s_Deadline)
             {
@@ -1163,7 +1404,8 @@ namespace Omni.Editor.Diagnostics
                     OmniSelfCenteredRadialGpuPicker.TryPickDetailed(
                         s_SceneView, in context, candidate);
                 diagnostic +=
-                    $"[{candidate}:ui={uiDiagnostic},gpu={pick.Status}," +
+                    $"[{candidate}:ui={uiDiagnostic},gpu={pick.Status}/" +
+                    $"{HierarchyPath(pick.Hit?.transform)}," +
                     $"unity={HierarchyPath(unityHit?.transform)}]";
                 if (isSceneCanvas &&
                     LogicalLinearReferenceMeshRenderer.IsJointPickingEmptyForTesting(
@@ -1442,6 +1684,37 @@ namespace Omni.Editor.Diagnostics
             }
 
             return true;
+        }
+
+        internal static bool IsFarReturnWithinToleranceForTesting(
+            in LogicalPosition3 firstCamera,
+            in LogicalPosition3 returnedCamera,
+            in LogicalScalar firstSurfaceDistance,
+            in LogicalScalar returnedSurfaceDistance,
+            out LogicalScalar cameraDrift,
+            out LogicalScalar surfaceDrift)
+        {
+            cameraDrift = LogicalScalar.Zero;
+            surfaceDrift = LogicalScalar.Zero;
+            if (!LogicalPosition3.TryDifference(
+                    returnedCamera, firstCamera, out LogicalVector3 cameraDelta) ||
+                !LogicalVector3.TryLength(cameraDelta, out cameraDrift) ||
+                !LogicalScalar.TrySubtract(
+                    returnedSurfaceDistance,
+                    firstSurfaceDistance,
+                    out surfaceDrift))
+            {
+                return false;
+            }
+
+            if (surfaceDrift.IsNegative &&
+                !LogicalScalar.TryNegate(surfaceDrift, out surfaceDrift))
+            {
+                return false;
+            }
+
+            return cameraDrift <= MaximumFarReturnLogicalDriftMetres &&
+                surfaceDrift <= MaximumFarReturnLogicalDriftMetres;
         }
 
         private static Color AveragePatch(
@@ -1730,6 +2003,8 @@ namespace Omni.Editor.Diagnostics
             s_Moon = null;
             s_RestoreSelection = null;
             s_ViewState = null;
+            s_NearCapturePath = null;
+            s_ThirdCapturePath = null;
             s_TargetMaskPath = null;
             s_TargetMask = null;
             s_TargetMaskWidth = 0;

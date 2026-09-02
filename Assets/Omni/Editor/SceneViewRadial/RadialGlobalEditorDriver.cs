@@ -23,6 +23,8 @@ namespace Omni.Editor.SceneViewRadial
             RadialGlobalRenderSystem.SceneViewDriverProvider = ResolveDriver;
             RadialGlobalRenderSystem.SceneViewLogicalContextProvider =
                 SceneViewLogicalViewportController.ResolveRenderContext;
+            RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
+                OmniEditorSpatialBoundary.ResolveProjectionFarRequirement;
         }
 
         private static RadialWarpSource ResolveDriver(Camera camera)
@@ -91,7 +93,7 @@ namespace Omni.Editor.SceneViewRadial
         /// <param name="camera">描画中のScene Viewカメラ。nullの場合は一致なしです。</param>
         /// <param name="sceneView">一致したScene View。見つからない場合はnullです。</param>
         /// <returns>描画カメラに対応するScene Viewを取得できた場合はtrue。</returns>
-        private static bool TryResolveSceneView(Camera camera, out SceneView sceneView)
+        internal static bool TryResolveSceneView(Camera camera, out SceneView sceneView)
         {
             sceneView = SceneView.currentDrawingSceneView;
             if (sceneView != null && sceneView.camera == camera)

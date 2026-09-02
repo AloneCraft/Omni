@@ -3,10 +3,10 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
 using System.Text;
 using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.Profiling;
 using UnityEngine.SceneManagement;
 
 namespace Omni.Diagnostics{
@@ -26,12 +26,14 @@ namespace Omni.Diagnostics{
         private const string WarmupArgument="-omni-benchmark-warmup";
         private const string FrameCountArgument="-omni-benchmark-frames";
         private const string OutputArgument="-omni-benchmark-output";
+        private const string ProfilerOutputArgument="-omni-benchmark-profiler-output";
         private const string BenchmarkKindArgument="-omni-benchmark-kind";
         private const string CullingModeArgument="-omni-benchmark-culling";
         private const string ResidencyModeArgument="-omni-benchmark-residency";
         private const string SequenceTimeArgument="-omni-benchmark-sequence-time";
         private const string StreamingStartSequenceTimeArgument="-omni-benchmark-stream-start";
         private const string StreamingEndSequenceTimeArgument="-omni-benchmark-stream-end";
+        private const string MinimalRecordersArgument="-omni-benchmark-minimal-recorders";
         private const int DefaultWarmupFrames=120;
         private const int DefaultSampleFrames=600;
         private const string ExpectedQualityName="PC High";
@@ -40,6 +42,12 @@ namespace Omni.Diagnostics{
         private const int ExpectedVSyncCount=0;
         private const float GateP95LimitMs=16.67f;
         private const float GateMaximumLimitMs=33.3f;
+        private const int MaximumConsecutiveIncompleteFrameTimings=300;
+        private const int MainThreadAllocationCounterProbePayloadBytes=4096;
+        internal const string MainThreadGcAllocationMarkerName="GC.Alloc";
+        internal const string MainThreadGcAllocationMetricName="GC.Alloc.Sample.Count";
+
+        private static byte[] s_MainThreadAllocationCounterProbeRetention;
 
         private BenchmarkOptions m_Options;
         private int m_WarmupFramesRemaining;
@@ -47,6 +55,14 @@ namespace Omni.Diagnostics{
         private bool m_RecordersStarted;
         private bool m_FrameTimingFeatureEnabled;
         private bool m_FrameTimingPrimed;
+        private int m_ConsecutiveIncompleteFrameTimings;
+        private long m_MainThreadAllocatedBytesAfterUpdate;
+        private bool m_HasMainThreadAllocationCheckpoint;
+        private long m_MainThreadAllocatedBytesAfterPreviousCommit;
+        private bool m_HasPreviousCommitAllocationCheckpoint;
+        private bool m_DirectMainThreadAllocationCounterSupported;
+        private long m_DirectMainThreadAllocationCounterProbeBytes;
+        private bool m_RuntimeProfilerCaptureActive;
         private IOmniBenchmarkSceneController m_SceneController;
         private IOmniBenchmarkDescriptorProvider m_DescriptorProvider;
         private IOmniBenchmarkSampleFrameController m_SampleFrameController;
@@ -61,6 +77,7 @@ namespace Omni.Diagnostics{
         private bool m_CounterCaptureFailureLogged;
         private bool m_DescriptorRefreshFailureLogged;
         private bool m_SampleFramePrepared;
+        private bool m_GcMeasurementActive;
         private bool m_CurrentSampleFrameHasSequenceTime;
         private double m_CurrentSampleFrameSequenceTime;
         private bool m_HasCurrentSampleDescriptor;
@@ -70,7 +87,11 @@ namespace Omni.Diagnostics{
         private bool m_HasInvalidCapturedSampleDescriptor;
         private string m_InvalidCapturedSampleDescriptorReason;
         private readonly List<BenchmarkFrame> m_Frames=new List<BenchmarkFrame>();
-        private readonly FrameTiming[] m_LatestTimings=new FrameTiming[1];
+        private readonly OmniBenchmarkSceneBrgDescriptorCache m_SceneBrgDescriptorCache=
+            new OmniBenchmarkSceneBrgDescriptorCache();
+        private bool m_SceneBrgStatusInitialized;
+        private bool m_RuntimeProfilerAllocationCallstacksOwned;
+        private bool m_RuntimeProfilerPreviousAllocationCallstacks;
 
         private ProfilerRecorder m_LogicalTransformWorldRecorder;
         private ProfilerRecorder m_LogicalRenderPoseRecorder;
@@ -78,6 +99,10 @@ namespace Omni.Diagnostics{
         private ProfilerRecorder m_RadialCullingRecorder;
         private ProfilerRecorder m_RadialGlobalBindingsRecorder;
         private ProfilerRecorder m_GcAllocatedInFrameRecorder;
+        private ProfilerRecorder m_CpuTotalFrameTimeRecorder;
+        private ProfilerRecorder m_CpuMainThreadFrameTimeRecorder;
+        private ProfilerRecorder m_CpuRenderThreadFrameTimeRecorder;
+        private ProfilerRecorder m_GpuFrameTimeRecorder;
         private ProfilerRecorder m_SaturnSequenceEvaluationRecorder;
         private ProfilerRecorder m_SaturnEpochRebuildRecorder;
         private ProfilerRecorder m_SaturnBatchCullingRecorder;
@@ -150,6 +175,23 @@ namespace Omni.Diagnostics{
             return false;
         }
 
+        /// <summary>Profiler収集スレッドの負荷を二分する診断モードかを返します。</summary>
+        internal static bool IsMinimalRecorderDiagnosticsRequested(
+            IReadOnlyList<string> arguments){
+            if(arguments==null){
+                return false;
+            }
+
+            for(int index=0;index<arguments.Count;index++){
+                if(string.Equals(
+                    arguments[index],MinimalRecordersArgument,StringComparison.Ordinal)){
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// 固定時刻または明示Streaming範囲から、指定した採取標本の時刻を決定します。
         /// </summary>
@@ -209,6 +251,18 @@ namespace Omni.Diagnostics{
             bool initialized,int warmupFramesRemaining,bool recordersStarted){
             return initialized&&warmupFramesRemaining==0&&recordersStarted;
         }
+
+        /// <summary>準備済みの未採取フレームだけにGC計測窓を開くかを返します。</summary>
+        internal static bool ShouldOpenGcMeasurementWindow(
+            bool measurementActive,
+            bool sampleFramePrepared,
+            int collectedFrames,
+            int requestedFrames){
+            return !measurementActive&&
+                sampleFramePrepared&&
+                requestedFrames>0&&
+                collectedFrames<requestedFrames;
+        }
         /// <summary>
         /// FrameTimingの初回要求を採取に使わず、前フレームの計測結果を待つべきかを返します。
         /// </summary>
@@ -218,6 +272,38 @@ namespace Omni.Diagnostics{
         internal static bool RequiresFrameTimingPrime(
             bool frameTimingFeatureEnabled,bool wasFrameTimingPrimed){
             return frameTimingFeatureEnabled&&!wasFrameTimingPrimed;
+        }
+
+        /// <summary>
+        /// FrameTiming欠測の連続再試行が安全上限へ達したかを返します。
+        /// </summary>
+        internal static bool HasExceededFrameTimingRetryLimit(
+            int consecutiveIncompleteFrames,int retryLimit){
+            return retryLimit>0&&consecutiveIncompleteFrames>=retryLimit;
+        }
+
+        /// <summary>
+        /// Profiler counterのnanosecondsを既存reportのmillisecondsへ変換します。
+        /// </summary>
+        internal static bool TryConvertFrameTimingCounters(
+            long cpuTotalNanoseconds,
+            long cpuMainThreadNanoseconds,
+            long cpuRenderThreadNanoseconds,
+            long gpuNanoseconds,
+            out float cpuTotalMilliseconds,
+            out float cpuMainThreadMilliseconds,
+            out float cpuRenderThreadMilliseconds,
+            out float gpuMilliseconds){
+            const float nanosecondsToMilliseconds=1.0e-6f;
+            cpuTotalMilliseconds=Math.Max(0L,cpuTotalNanoseconds)*
+                nanosecondsToMilliseconds;
+            cpuMainThreadMilliseconds=Math.Max(0L,cpuMainThreadNanoseconds)*
+                nanosecondsToMilliseconds;
+            cpuRenderThreadMilliseconds=Math.Max(0L,cpuRenderThreadNanoseconds)*
+                nanosecondsToMilliseconds;
+            gpuMilliseconds=Math.Max(0L,gpuNanoseconds)*nanosecondsToMilliseconds;
+            return HasCompleteFrameTiming(
+                true,cpuTotalMilliseconds,gpuMilliseconds);
         }
 
         /// <summary>
@@ -267,7 +353,13 @@ namespace Omni.Diagnostics{
             this.m_Options=options;
             this.m_WarmupFramesRemaining=options.WarmupFrames;
             this.m_Frames.Capacity=options.SampleFrames;
-            this.m_FrameTimingFeatureEnabled=FrameTimingManager.IsFeatureEnabled();
+            this.m_DirectMainThreadAllocationCounterProbeBytes=
+                ProbeMainThreadAllocatedBytesCounter(
+                MainThreadAllocationCounterProbePayloadBytes);
+            this.m_DirectMainThreadAllocationCounterSupported=
+                this.m_DirectMainThreadAllocationCounterProbeBytes>=
+                MainThreadAllocationCounterProbePayloadBytes;
+            this.m_FrameTimingFeatureEnabled=false;
             this.m_ScenePreparationSucceeded=true;
             this.m_CounterCaptureSucceeded=true;
             this.m_SampleFramePreparationSucceeded=true;
@@ -275,6 +367,7 @@ namespace Omni.Diagnostics{
             this.m_SampleFramePreparationFailure=string.Empty;
             this.m_InvalidCapturedSampleDescriptorReason=string.Empty;
             this.m_SampleFramePrepared=false;
+            this.m_GcMeasurementActive=false;
             this.m_CurrentSampleFrameHasSequenceTime=false;
             this.m_HasCurrentSampleDescriptor=false;
             this.m_SceneDescriptor=new OmniBenchmarkSceneDescriptor(
@@ -287,8 +380,29 @@ namespace Omni.Diagnostics{
                 $"samples={options.SampleFrames},scene={options.RequestedScene},"+
                 $"kind={options.Request.BenchmarkKind},culling={options.Request.CullingMode},"+
                 $"residency={options.Request.ResidencyMode},quit={options.QuitWhenComplete},"+
-                $"frameTiming={this.m_FrameTimingFeatureEnabled},"+
+                $"recorderProfile={(options.MinimalRecorders?"minimal":"full")},"+
+                "frameTimingProvider=ProfilerRecorder(pending),"+
+                $"mainThreadAllocationCounterSupported={this.m_DirectMainThreadAllocationCounterSupported},"+
+                $"mainThreadAllocationCounterProbe={this.m_DirectMainThreadAllocationCounterProbeBytes},"+
                 $"scenePrepared={this.m_ScenePreparationSucceeded}.");
+        }
+
+        /// <summary>
+        /// 現在のscripting backendで、thread-local managed allocation counterが既知の配列確保を
+        /// バイト数として観測できるかを確認します。benchmarkのwarm-up開始前にだけ使用します。
+        /// </summary>
+        /// <param name="payloadBytes">既知のmanaged配列payloadサイズ。</param>
+        /// <returns>counterが報告した増分バイト数。</returns>
+        internal static long ProbeMainThreadAllocatedBytesCounter(int payloadBytes){
+            if(payloadBytes<=0){
+                throw new ArgumentOutOfRangeException(nameof(payloadBytes));
+            }
+
+            long before=GC.GetAllocatedBytesForCurrentThread();
+            byte[] probe=new byte[payloadBytes];
+            probe[0]=1;
+            s_MainThreadAllocationCounterProbeRetention=probe;
+            return GC.GetAllocatedBytesForCurrentThread()-before;
         }
 
         private void PrepareSceneController(){
@@ -344,41 +458,27 @@ namespace Omni.Diagnostics{
             }
         }
 
-        private static bool TryCreateSceneBrgDescriptor(
+        private bool TryCreateSceneBrgDescriptor(
             out OmniBenchmarkSceneDescriptor descriptor){
             descriptor=default;
-            Type service=Type.GetType(
-                "Omni.BatchRendering.RadialSceneBatchRendererService, Omni.BatchRendering.Runtime",
-                throwOnError:false);
-            if(service==null){
+            bool processPendingChanges=!this.m_SceneBrgStatusInitialized;
+            if(!OmniBenchmarkSceneBrgStatusBridge.TryGetStatus(
+                processPendingChanges,
+                out bool active,
+                out int residents,
+                out string failure)){
                 return false;
             }
-
-            const BindingFlags flags=BindingFlags.Public|BindingFlags.Static;
-            service.GetMethod("ProcessPendingChanges",flags)?.Invoke(null,null);
-            bool active=(bool)(service.GetProperty("IsActive",flags)?.GetValue(null)??false);
-            int residents=(int)(service.GetProperty(
-                "ResidentInstanceCount",flags)?.GetValue(null)??0);
-            string failure=service.GetProperty(
-                "LastFailureReason",flags)?.GetValue(null) as string??string.Empty;
-            if(!active||residents<=0){
-                descriptor=new OmniBenchmarkSceneDescriptor(
-                    "Disabled",
-                    string.Empty,
-                    false,
-                    string.IsNullOrWhiteSpace(failure)?
-                        "scene_brg_inactive":failure);
-                return true;
-            }
+            this.m_SceneBrgStatusInitialized=true;
 
             Scene scene=SceneManager.GetActiveScene();
-            string fingerprint=Application.buildGUID+":"+
-                scene.path+":"+residents.ToString(CultureInfo.InvariantCulture);
-            descriptor=new OmniBenchmarkSceneDescriptor(
-                "BatchRendererGroup",
-                fingerprint,
-                true,
-                string.Empty);
+            descriptor=this.m_SceneBrgDescriptorCache.Resolve(
+                active,
+                residents,
+                failure,
+                scene.handle.GetRawData(),
+                scene.path,
+                Application.buildGUID);
             return true;
         }
 
@@ -611,8 +711,16 @@ namespace Omni.Diagnostics{
                 this.StartRecorders();
             }
 
-            if(!this.m_SampleFramePrepared&&this.m_Frames.Count<this.m_Options.SampleFrames){
+            if(!this.m_SampleFramePrepared&&
+                !this.m_GcMeasurementActive&&
+                this.m_Frames.Count<this.m_Options.SampleFrames){
                 this.PrepareNextSampleFrame();
+            }
+
+            if(this.m_DirectMainThreadAllocationCounterSupported){
+                this.m_MainThreadAllocatedBytesAfterUpdate=
+                    GC.GetAllocatedBytesForCurrentThread();
+                this.m_HasMainThreadAllocationCheckpoint=true;
             }
         }
 
@@ -622,8 +730,7 @@ namespace Omni.Diagnostics{
                 yield return waitForEndOfFrame;
                 bool wasFrameTimingPrimed=this.m_FrameTimingPrimed;
                 if(this.m_FrameTimingFeatureEnabled){
-                    //ウォームアップ中から次フレームのGPU/CPU timingを要求しておく。
-                    FrameTimingManager.CaptureFrameTimings();
+                    // 常駐Profiler counterは前フレーム値を返すため、開始直後の1回だけprimeします。
                     this.m_FrameTimingPrimed=true;
                 }
 
@@ -637,31 +744,96 @@ namespace Omni.Diagnostics{
                 if(RequiresFrameTimingPrime(
                     this.m_FrameTimingFeatureEnabled,wasFrameTimingPrimed)){
                     this.ClearPreparedSampleFrame();
+                    this.PrepareNextSampleFrame();
+                    this.BeginGcMeasurement();
+                    continue;
+                }
+
+                if(!this.m_GcMeasurementActive){
+                    if(!this.m_SampleFramePrepared){
+                        this.PrepareNextSampleFrame();
+                    }
+                    this.BeginGcMeasurement();
                     continue;
                 }
 
                 if(!this.m_SampleFramePrepared){
+                    this.EndGcMeasurement();
                     this.MarkSampleFramePreparationFailure("sample_frame_not_prepared");
+                    this.PrepareNextSampleFrame();
+                    this.BeginGcMeasurement();
                     continue;
                 }
 
+                long gcAllocationCount=this.EndGcMeasurement();
+                long allocatedBytesBeforeCapture=
+                    this.m_DirectMainThreadAllocationCounterSupported?
+                    GC.GetAllocatedBytesForCurrentThread():-1L;
                 BenchmarkFrame frame=this.CreateFrame();
+                if(this.m_FrameTimingFeatureEnabled&&!HasCompleteFrameTiming(
+                    frame.hasFrameTiming,
+                    frame.cpuFrameTimeMs,
+                    frame.gpuFrameTimeMs)){
+                    // GPU counterは数フレーム遅延する場合があります。準備済みScene状態を保持し、
+                    // 同じ論理標本を次の描画で再試行します。
+                    this.m_ConsecutiveIncompleteFrameTimings++;
+                    if(HasExceededFrameTimingRetryLimit(
+                        this.m_ConsecutiveIncompleteFrameTimings,
+                        MaximumConsecutiveIncompleteFrameTimings)){
+                        this.MarkSampleFramePreparationFailure(
+                            "frame_timing_unavailable_after_retry_limit");
+                        this.CompleteBenchmark();
+                        yield break;
+                    }
+                    this.BeginGcMeasurement();
+                    continue;
+                }
+
+                this.m_ConsecutiveIncompleteFrameTimings=0;
+                frame.gcAllocationCount=gcAllocationCount;
+                frame.mainThreadAllocatedBytesAfterUpdate=
+                    this.m_HasMainThreadAllocationCheckpoint?
+                    allocatedBytesBeforeCapture-this.m_MainThreadAllocatedBytesAfterUpdate:
+                    -1L;
+                frame.mainThreadAllocatedBytesSincePreviousCommit=
+                    this.m_HasPreviousCommitAllocationCheckpoint?
+                    allocatedBytesBeforeCapture-this.m_MainThreadAllocatedBytesAfterPreviousCommit:
+                    -1L;
+                long allocatedBytesBeforeCommit=
+                    this.m_DirectMainThreadAllocationCounterSupported?
+                    GC.GetAllocatedBytesForCurrentThread():-1L;
                 this.RefreshCurrentSampleDescriptorAfterFrame();
                 this.m_Frames.Add(frame);
                 this.RecordCurrentSampleDescriptor();
                 this.ClearPreparedSampleFrame();
+                frame.benchmarkCaptureCommitAllocatedBytes=
+                    this.m_DirectMainThreadAllocationCounterSupported?
+                    GC.GetAllocatedBytesForCurrentThread()-allocatedBytesBeforeCapture:-1L;
+                frame.benchmarkCommitAllocatedBytes=
+                    this.m_DirectMainThreadAllocationCounterSupported?
+                    GC.GetAllocatedBytesForCurrentThread()-allocatedBytesBeforeCommit:-1L;
+                this.m_Frames[this.m_Frames.Count-1]=frame;
+                if(this.m_DirectMainThreadAllocationCounterSupported){
+                    this.m_MainThreadAllocatedBytesAfterPreviousCommit=
+                        GC.GetAllocatedBytesForCurrentThread();
+                    this.m_HasPreviousCommitAllocationCheckpoint=true;
+                }
                 if(this.m_Frames.Count>=this.m_Options.SampleFrames){
                     this.CompleteBenchmark();
                     yield break;
                 }
+                this.PrepareNextSampleFrame();
+                this.BeginGcMeasurement();
             }
         }
         private void OnDestroy(){
+            this.StopRuntimeProfilerCapture();
             this.NotifySceneBenchmarkEnded();
             this.DisposeRecorders();
         }
 
         private void OnApplicationQuit(){
+            this.StopRuntimeProfilerCapture();
             this.NotifySceneBenchmarkEnded();
         }
 
@@ -687,57 +859,155 @@ namespace Omni.Diagnostics{
         }
 
         private void StartRecorders(){
-            this.m_LogicalTransformWorldRecorder=ProfilerRecorder.StartNew(
-                OmniPerformanceMarkers.LogicalTransformWorld);
-            this.m_LogicalRenderPoseRecorder=ProfilerRecorder.StartNew(
-                OmniPerformanceMarkers.LogicalRenderPose);
-            this.m_RadialCameraPreparationRecorder=ProfilerRecorder.StartNew(
-                OmniPerformanceMarkers.RadialCameraPreparation);
-            this.m_RadialCullingRecorder=ProfilerRecorder.StartNew(
-                OmniPerformanceMarkers.RadialCulling);
-            this.m_RadialGlobalBindingsRecorder=ProfilerRecorder.StartNew(
-                OmniPerformanceMarkers.RadialGlobalBindings);
-            this.m_GcAllocatedInFrameRecorder=ProfilerRecorder.StartNew(
-                ProfilerCategory.Memory,"GC Allocated In Frame");
-            this.m_SaturnSequenceEvaluationRecorder=ProfilerRecorder.StartNew(
-                OmniPerformanceMarkers.SaturnSequenceEvaluation);
-            this.m_SaturnEpochRebuildRecorder=ProfilerRecorder.StartNew(
-                OmniPerformanceMarkers.SaturnEpochRebuild);
-            this.m_SaturnBatchCullingRecorder=ProfilerRecorder.StartNew(
-                OmniPerformanceMarkers.SaturnBatchCulling);
-            this.m_SaturnInstanceWriteRecorder=ProfilerRecorder.StartNew(
-                OmniPerformanceMarkers.SaturnInstanceWrite);
-            this.m_GalaxyDirectorRecorder=ProfilerRecorder.StartNew(
-                OmniPerformanceMarkers.GalaxyDirector);
-            this.m_GalaxyBodyRegistryRecorder=ProfilerRecorder.StartNew(
-                OmniPerformanceMarkers.GalaxyBodyRegistry);
-            this.m_GalaxyDirectorApplyCameraRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCamera);
-            this.m_GalaxyDirectorApplyCameraResolveTargetRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraResolveTarget);
-            this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildLogicalPose);
-            this.m_GalaxyDirectorApplyCameraSyncTransformRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraSyncTransform);
-            this.m_GalaxyDirectorApplyCameraApplyKeyLightRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraApplyKeyLight);
-            this.m_GalaxyDirectorApplySpinRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpin);
-            this.m_GalaxyDirectorApplySpinResolveRotationRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpinResolveRotation);
-            this.m_GalaxyDirectorApplySpinSyncTransformRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpinSyncTransform);
+            if(!this.m_Options.MinimalRecorders){
+                this.m_LogicalTransformWorldRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.LogicalTransformWorld);
+                this.m_LogicalRenderPoseRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.LogicalRenderPose);
+                this.m_RadialCameraPreparationRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.RadialCameraPreparation);
+                this.m_RadialCullingRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.RadialCulling);
+                this.m_RadialGlobalBindingsRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.RadialGlobalBindings);
+            }
+            this.m_GcAllocatedInFrameRecorder=new ProfilerRecorder(
+                ProfilerCategory.Memory,
+                MainThreadGcAllocationMarkerName,
+                1,
+                GetMainThreadGcRecorderOptions());
+            if(ShouldStartFrameTimingRecorders(this.m_Options.MinimalRecorders)){
+                this.m_CpuTotalFrameTimeRecorder=ProfilerRecorder.StartNew(
+                    ProfilerCategory.Internal,"CPU Total Frame Time");
+                this.m_CpuMainThreadFrameTimeRecorder=ProfilerRecorder.StartNew(
+                    ProfilerCategory.Internal,"CPU Main Thread Frame Time");
+                this.m_CpuRenderThreadFrameTimeRecorder=ProfilerRecorder.StartNew(
+                    ProfilerCategory.Internal,"CPU Render Thread Frame Time");
+                this.m_GpuFrameTimeRecorder=ProfilerRecorder.StartNew(
+                    ProfilerCategory.Internal,"GPU Frame Time");
+            }
+            if(!this.m_Options.MinimalRecorders){
+                this.m_SaturnSequenceEvaluationRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.SaturnSequenceEvaluation);
+                this.m_SaturnEpochRebuildRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.SaturnEpochRebuild);
+                this.m_SaturnBatchCullingRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.SaturnBatchCulling);
+                this.m_SaturnInstanceWriteRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.SaturnInstanceWrite);
+                this.m_GalaxyDirectorRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.GalaxyDirector);
+                this.m_GalaxyBodyRegistryRecorder=ProfilerRecorder.StartNew(
+                    OmniPerformanceMarkers.GalaxyBodyRegistry);
+                this.m_GalaxyDirectorApplyCameraRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCamera);
+                this.m_GalaxyDirectorApplyCameraResolveTargetRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraResolveTarget);
+                this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraBuildLogicalPose);
+                this.m_GalaxyDirectorApplyCameraSyncTransformRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraSyncTransform);
+                this.m_GalaxyDirectorApplyCameraApplyKeyLightRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplyCameraApplyKeyLight);
+                this.m_GalaxyDirectorApplySpinRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpin);
+                this.m_GalaxyDirectorApplySpinResolveRotationRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpinResolveRotation);
+                this.m_GalaxyDirectorApplySpinSyncTransformRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpinSyncTransform);
+            }
+            this.m_FrameTimingFeatureEnabled=
+                HasRequiredTimeRecorder(this.m_CpuTotalFrameTimeRecorder)&&
+                HasRequiredTimeRecorder(this.m_CpuMainThreadFrameTimeRecorder)&&
+                HasRequiredTimeRecorder(this.m_CpuRenderThreadFrameTimeRecorder)&&
+                HasRequiredTimeRecorder(this.m_GpuFrameTimeRecorder);
             this.m_RecordersStarted=true;
+            this.StartRuntimeProfilerCaptureIfRequested();
+        }
+
+        /// <summary>
+        /// 明示されたDevelopment Playerだけで、warm-up後の測定区間をProfiler binary logへ
+        /// 保存します。起動時Profilerではなくここから開始し、Scene load割り当てを混ぜません。
+        /// </summary>
+        private void StartRuntimeProfilerCaptureIfRequested(){
+            string outputPath=this.m_Options.ProfilerOutputPath;
+            if(string.IsNullOrWhiteSpace(outputPath)||this.m_RuntimeProfilerCaptureActive){
+                return;
+            }
+
+            if(Profiler.enabled){
+                Debug.LogError(
+                    "[Omni] Runtime Profiler capture was requested while another capture is active.");
+                return;
+            }
+
+            try{
+                string directory=Path.GetDirectoryName(outputPath);
+                if(!string.IsNullOrWhiteSpace(directory)){
+                    Directory.CreateDirectory(directory);
+                }
+                this.m_RuntimeProfilerPreviousAllocationCallstacks=
+                    Profiler.enableAllocationCallstacks;
+                this.m_RuntimeProfilerAllocationCallstacksOwned=true;
+                Profiler.enableAllocationCallstacks=true;
+                Profiler.logFile=outputPath;
+                Profiler.enableBinaryLog=true;
+                Profiler.enabled=true;
+                this.m_RuntimeProfilerCaptureActive=Profiler.enabled;
+                Debug.Log(
+                    $"[Omni] Runtime Profiler capture started after warm-up: {outputPath}");
+            }catch(Exception exception){
+                this.m_RuntimeProfilerCaptureActive=false;
+                this.RestoreRuntimeProfilerAllocationCallstacks();
+                Debug.LogException(exception);
+            }
+        }
+
+        /// <summary>Runnerが所有する測定区間Profiler captureだけを停止してflushします。</summary>
+        private void StopRuntimeProfilerCapture(){
+            if(!this.m_RuntimeProfilerCaptureActive){
+                this.RestoreRuntimeProfilerAllocationCallstacks();
+                return;
+            }
+
+            try{
+                Profiler.enabled=false;
+                Profiler.enableBinaryLog=false;
+                Debug.Log(
+                    $"[Omni] Runtime Profiler capture stopped: {this.m_Options.ProfilerOutputPath}");
+            }finally{
+                this.m_RuntimeProfilerCaptureActive=false;
+                this.RestoreRuntimeProfilerAllocationCallstacks();
+            }
+        }
+
+        private void RestoreRuntimeProfilerAllocationCallstacks(){
+            if(!this.m_RuntimeProfilerAllocationCallstacksOwned){
+                return;
+            }
+
+            Profiler.enableAllocationCallstacks=
+                this.m_RuntimeProfilerPreviousAllocationCallstacks;
+            this.m_RuntimeProfilerAllocationCallstacksOwned=false;
         }
 
         private BenchmarkFrame CreateFrame(){
             OmniBenchmarkCounters counters=this.CaptureSceneCounters();
+            bool detailedRecordersEnabled=!this.m_Options.MinimalRecorders;
             BenchmarkFrame frame=new BenchmarkFrame{
                 frameNumber=Time.frameCount,
                 hasEffectiveSequenceTime=this.m_CurrentSampleFrameHasSequenceTime,
                 effectiveSequenceTimeSeconds=this.m_CurrentSampleFrameSequenceTime,
-                logicalTransformWorldNanoseconds=ReadRecorderValue(this.m_LogicalTransformWorldRecorder),
-                logicalRenderPoseNanoseconds=ReadRecorderValue(this.m_LogicalRenderPoseRecorder),
-                radialCameraPreparationNanoseconds=ReadRecorderValue(this.m_RadialCameraPreparationRecorder),
-                radialCullingNanoseconds=ReadRecorderValue(this.m_RadialCullingRecorder),
-                radialGlobalBindingsNanoseconds=ReadRecorderValue(this.m_RadialGlobalBindingsRecorder),
-                gcAllocatedBytes=ReadRecorderValue(this.m_GcAllocatedInFrameRecorder),
-                saturnSequenceEvaluationNanoseconds=ReadRecorderValue(this.m_SaturnSequenceEvaluationRecorder),
-                saturnEpochRebuildNanoseconds=ReadRecorderValue(this.m_SaturnEpochRebuildRecorder),
-                saturnBatchCullingNanoseconds=ReadRecorderValue(this.m_SaturnBatchCullingRecorder),
-                saturnInstanceWriteNanoseconds=ReadRecorderValue(this.m_SaturnInstanceWriteRecorder),
+                logicalTransformWorldNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_LogicalTransformWorldRecorder),
+                logicalRenderPoseNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_LogicalRenderPoseRecorder),
+                radialCameraPreparationNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_RadialCameraPreparationRecorder),
+                radialCullingNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_RadialCullingRecorder),
+                radialGlobalBindingsNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_RadialGlobalBindingsRecorder),
+                saturnSequenceEvaluationNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_SaturnSequenceEvaluationRecorder),
+                saturnEpochRebuildNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_SaturnEpochRebuildRecorder),
+                saturnBatchCullingNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_SaturnBatchCullingRecorder),
+                saturnInstanceWriteNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_SaturnInstanceWriteRecorder),
                 cullingCandidateCount=counters.CullingCandidateCount,
                 frustumVisibleCount=counters.FrustumVisibleCount,
                 visibleInstanceCount=counters.VisibleInstanceCount,
@@ -748,33 +1018,44 @@ namespace Omni.Diagnostics{
                 failOpenCount=counters.FailOpenCount,
                 staleViewContextCount=counters.StaleViewContextCount,
                 indeterminateShellRelationCount=counters.IndeterminateShellRelationCount,
-                galaxyDirectorNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorRecorder),
-                galaxyBodyRegistryNanoseconds=ReadRecorderValue(this.m_GalaxyBodyRegistryRecorder),
-                galaxyDirectorApplyCameraNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplyCameraRecorder),
-                galaxyDirectorApplyCameraResolveTargetNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplyCameraResolveTargetRecorder),
-                galaxyDirectorApplyCameraBuildLogicalPoseNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder),
-                galaxyDirectorApplyCameraSyncTransformNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplyCameraSyncTransformRecorder),
-                galaxyDirectorApplyCameraApplyKeyLightNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplyCameraApplyKeyLightRecorder),
-                galaxyDirectorApplySpinNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplySpinRecorder),
-                galaxyDirectorApplySpinResolveRotationNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplySpinResolveRotationRecorder),
-                galaxyDirectorApplySpinSyncTransformNanoseconds=ReadRecorderValue(this.m_GalaxyDirectorApplySpinSyncTransformRecorder),            };
+                galaxyDirectorNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_GalaxyDirectorRecorder),
+                galaxyBodyRegistryNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_GalaxyBodyRegistryRecorder),
+                galaxyDirectorApplyCameraNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_GalaxyDirectorApplyCameraRecorder),
+                galaxyDirectorApplyCameraResolveTargetNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_GalaxyDirectorApplyCameraResolveTargetRecorder),
+                galaxyDirectorApplyCameraBuildLogicalPoseNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_GalaxyDirectorApplyCameraBuildLogicalPoseRecorder),
+                galaxyDirectorApplyCameraSyncTransformNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_GalaxyDirectorApplyCameraSyncTransformRecorder),
+                galaxyDirectorApplyCameraApplyKeyLightNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_GalaxyDirectorApplyCameraApplyKeyLightRecorder),
+                galaxyDirectorApplySpinNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_GalaxyDirectorApplySpinRecorder),
+                galaxyDirectorApplySpinResolveRotationNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_GalaxyDirectorApplySpinResolveRotationRecorder),
+                galaxyDirectorApplySpinSyncTransformNanoseconds=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_GalaxyDirectorApplySpinSyncTransformRecorder),
+            };
             if(!this.m_FrameTimingFeatureEnabled){
                 return frame;
             }
 
-            uint timingCount=FrameTimingManager.GetLatestTimings(1,this.m_LatestTimings);
-            if(timingCount==0){
+            if(!TryConvertFrameTimingCounters(
+                ReadRecorderValue(this.m_CpuTotalFrameTimeRecorder),
+                ReadRecorderValue(this.m_CpuMainThreadFrameTimeRecorder),
+                ReadRecorderValue(this.m_CpuRenderThreadFrameTimeRecorder),
+                ReadRecorderValue(this.m_GpuFrameTimeRecorder),
+                out frame.cpuFrameTimeMs,
+                out frame.cpuMainThreadFrameTimeMs,
+                out frame.cpuRenderThreadFrameTimeMs,
+                out frame.gpuFrameTimeMs)){
                 return frame;
             }
 
-            FrameTiming timing=this.m_LatestTimings[0];
             frame.hasFrameTiming=true;
-            frame.cpuFrameTimeMs=(float)timing.cpuFrameTime;
-            frame.cpuMainThreadFrameTimeMs=(float)timing.cpuMainThreadFrameTime;
-            frame.cpuRenderThreadFrameTimeMs=(float)timing.cpuRenderThreadFrameTime;
-            frame.cpuPresentWaitTimeMs=(float)timing.cpuMainThreadPresentWaitTime;
-            frame.gpuFrameTimeMs=(float)timing.gpuFrameTime;
-            frame.frameStartTimestamp=timing.frameStartTimestamp;
             return frame;
         }
 
@@ -784,6 +1065,7 @@ namespace Omni.Diagnostics{
             }
 
             this.m_Initialized=false;
+            this.StopRuntimeProfilerCapture();
             try{
                 string outputPath=this.WriteReport();
                 Debug.Log($"[Omni] Performance benchmark written: {outputPath}");
@@ -903,7 +1185,7 @@ namespace Omni.Diagnostics{
                 : ResolveComparisonInvalidReason(
                     validForComparison,reportDescriptor,this.m_Options.Request);
             BenchmarkReport report=new BenchmarkReport{
-                schemaVersion=4,
+                schemaVersion=6,
                 generatedUtc=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture),
                 unityVersion=Application.unityVersion,
                 productName=Application.productName,
@@ -945,6 +1227,12 @@ namespace Omni.Diagnostics{
                 hasRequiredFrameTiming=hasRequiredFrameTiming,
                 hasRequiredRecorders=hasRequiredRecorders,
                 hasRequiredGcRecorder=hasRequiredGcRecorder,
+                gcAllocationScope="MainThread",
+                gcAllocationMetric=MainThreadGcAllocationMetricName,
+                directMainThreadAllocationCounterSupported=
+                    this.m_DirectMainThreadAllocationCounterSupported,
+                directMainThreadAllocationCounterProbeBytes=
+                    this.m_DirectMainThreadAllocationCounterProbeBytes,
                 hasSteadyStateZeroGcAllocation=
                     gcAllocationStatistics.isSteadyStateZeroAllocation,
                 scenePreparationSucceeded=this.m_ScenePreparationSucceeded,
@@ -1071,7 +1359,7 @@ namespace Omni.Diagnostics{
             long total=0L;
             bool isZero=true;
             for(int index=0;index<frames.Count;index++){
-                long value=frames[index].gcAllocatedBytes;
+                long value=frames[index].gcAllocationCount;
                 if(value<0L){
                     value=0L;
                 }
@@ -1096,10 +1384,10 @@ namespace Omni.Diagnostics{
             return new BenchmarkGcAllocationStatistics{
                 hasData=true,
                 sampleCount=values.Count,
-                totalBytes=total,
-                meanBytesPerFrame=(double)total/values.Count,
-                p95BytesPerFrame=values[p95Index],
-                maximumBytesPerFrame=values[values.Count-1],
+                totalAllocationCount=total,
+                meanAllocationCountPerFrame=(double)total/values.Count,
+                p95AllocationCountPerFrame=values[p95Index],
+                maximumAllocationCountPerFrame=values[values.Count-1],
                 isSteadyStateZeroAllocation=isZero,
             };
         }
@@ -1148,7 +1436,24 @@ namespace Omni.Diagnostics{
         }
 
         private static bool HasRequiredGcRecorder(ProfilerRecorder recorder){
-            return recorder.Valid&&recorder.UnitType==ProfilerMarkerDataUnit.Bytes;
+            return recorder.Valid;
+        }
+
+        /// <summary>
+        /// 計測用ProfilerRecorder自身のworker-thread割当を製品GCへ混入させず、
+        /// Unity PlayerLoopを実行するmain threadだけを採取します。
+        /// </summary>
+        internal static ProfilerRecorderOptions GetMainThreadGcRecorderOptions(){
+            return ProfilerRecorderOptions.WrapAroundWhenCapacityReached|
+                ProfilerRecorderOptions.SumAllSamplesInFrame|
+                ProfilerRecorderOptions.CollectOnlyOnCurrentThread;
+        }
+
+        /// <summary>
+        /// 最小Recorder診断ではGC observer一つだけを残し、FrameTiming observerの影響を分離します。
+        /// </summary>
+        internal static bool ShouldStartFrameTimingRecorders(bool minimalRecorders){
+            return !minimalRecorders;
         }
 
         private static BenchmarkMarkerStatistics BuildMarkerStatistics(string markerName,IReadOnlyList<BenchmarkFrame>frames,Func<BenchmarkFrame,long>selector){
@@ -1228,6 +1533,16 @@ namespace Omni.Diagnostics{
             return value>0.0f&&!float.IsNaN(value)&&!float.IsInfinity(value);
         }
 
+        /// <summary>
+        /// 同じ描画フレームからCPU/GPU双方の有効なFrameTimingを取得できたかを返します。
+        /// </summary>
+        internal static bool HasCompleteFrameTiming(
+            bool hasFrameTiming,float cpuFrameTimeMs,float gpuFrameTimeMs){
+            return hasFrameTiming&&
+                IsValidFrameTimingValue(cpuFrameTimeMs)&&
+                IsValidFrameTimingValue(gpuFrameTimeMs);
+        }
+
         private static bool IsTimingGatePassed(
             bool isBenchmarkComplete,
             BenchmarkTimingStatistics cpuFrameTiming,
@@ -1264,6 +1579,18 @@ namespace Omni.Diagnostics{
                 CreateRecorderStatus(
                     "Omni.Radial.Render.Bindings",
                     this.m_RadialGlobalBindingsRecorder),
+                CreateRecorderStatus(
+                    "CPU Total Frame Time",
+                    this.m_CpuTotalFrameTimeRecorder),
+                CreateRecorderStatus(
+                    "CPU Main Thread Frame Time",
+                    this.m_CpuMainThreadFrameTimeRecorder),
+                CreateRecorderStatus(
+                    "CPU Render Thread Frame Time",
+                    this.m_CpuRenderThreadFrameTimeRecorder),
+                CreateRecorderStatus(
+                    "GPU Frame Time",
+                    this.m_GpuFrameTimeRecorder),
                 CreateRecorderStatus(
                     "Omni.Saturn.Sequence.Evaluate",
                     this.m_SaturnSequenceEvaluationRecorder),
@@ -1463,12 +1790,21 @@ namespace Omni.Diagnostics{
                 return;
             }
 
+            if(this.m_GcMeasurementActive&&this.m_GcAllocatedInFrameRecorder.Valid){
+                this.m_GcAllocatedInFrameRecorder.Stop();
+            }
+            this.m_GcMeasurementActive=false;
+
             this.m_LogicalTransformWorldRecorder.Dispose();
             this.m_LogicalRenderPoseRecorder.Dispose();
             this.m_RadialCameraPreparationRecorder.Dispose();
             this.m_RadialCullingRecorder.Dispose();
             this.m_RadialGlobalBindingsRecorder.Dispose();
             this.m_GcAllocatedInFrameRecorder.Dispose();
+            this.m_CpuTotalFrameTimeRecorder.Dispose();
+            this.m_CpuMainThreadFrameTimeRecorder.Dispose();
+            this.m_CpuRenderThreadFrameTimeRecorder.Dispose();
+            this.m_GpuFrameTimeRecorder.Dispose();
             this.m_SaturnSequenceEvaluationRecorder.Dispose();
             this.m_SaturnEpochRebuildRecorder.Dispose();
             this.m_SaturnBatchCullingRecorder.Dispose();
@@ -1494,6 +1830,47 @@ namespace Omni.Diagnostics{
             return 0L;
         }
 
+        private static long ReadRecorderValueIfEnabled(
+            bool enabled,ProfilerRecorder recorder){
+            return enabled?ReadRecorderValue(recorder):0L;
+        }
+
+        /// <summary>準備済み標本の描画区間だけ、Unity公式Performance Testと同じGC.Alloc Recorderを開始します。</summary>
+        private void BeginGcMeasurement(){
+            if(!ShouldOpenGcMeasurementWindow(
+                this.m_GcMeasurementActive,
+                this.m_SampleFramePrepared,
+                this.m_Frames.Count,
+                this.m_Options.SampleFrames)||
+                !this.m_GcAllocatedInFrameRecorder.Valid){
+                return;
+            }
+
+            this.m_GcAllocatedInFrameRecorder.Reset();
+            this.m_GcAllocatedInFrameRecorder.Start();
+            this.m_GcMeasurementActive=true;
+        }
+
+        /// <summary>描画後すぐRecorderを止め、Runner自身の採取・JSON処理をGCゲートから除外します。</summary>
+        private long EndGcMeasurement(){
+            if(!this.m_GcMeasurementActive||!this.m_GcAllocatedInFrameRecorder.Valid){
+                this.m_GcMeasurementActive=false;
+                return 0L;
+            }
+
+            this.m_GcAllocatedInFrameRecorder.Stop();
+            this.m_GcMeasurementActive=false;
+            long allocationCount=this.m_GcAllocatedInFrameRecorder.Count>0?
+                this.m_GcAllocatedInFrameRecorder.GetSample(0).Count:0L;
+            this.m_GcAllocatedInFrameRecorder.Reset();
+            return allocationCount;
+        }
+
+        private static bool HasRequiredTimeRecorder(ProfilerRecorder recorder){
+            return recorder.Valid&&
+                recorder.UnitType==ProfilerMarkerDataUnit.TimeNanoseconds;
+        }
+
         private static BenchmarkOptions ParseOptions(IReadOnlyList<string> arguments){
             int warmupFrames=ReadPositiveIntArgument(
                 arguments,WarmupArgument,DefaultWarmupFrames);
@@ -1502,6 +1879,10 @@ namespace Omni.Diagnostics{
             string outputDirectory=ReadStringArgument(arguments,OutputArgument);
             if(string.IsNullOrWhiteSpace(outputDirectory)){
                 outputDirectory=Path.Combine(Application.persistentDataPath,"OmniPerformance");
+            }
+            string profilerOutputPath=ReadStringArgument(arguments,ProfilerOutputArgument);
+            if(!string.IsNullOrWhiteSpace(profilerOutputPath)){
+                profilerOutputPath=Path.GetFullPath(profilerOutputPath);
             }
 
             string requestedScene=ReadStringArgument(arguments,BenchmarkSceneArgument);
@@ -1532,8 +1913,10 @@ namespace Omni.Diagnostics{
                 warmupFrames,
                 sampleFrames);
             bool quitWhenComplete=IsAutoQuitRequested(arguments);
+            bool minimalRecorders=IsMinimalRecorderDiagnosticsRequested(arguments);
             return new BenchmarkOptions(
-                warmupFrames,sampleFrames,Path.GetFullPath(outputDirectory),request,quitWhenComplete);
+                warmupFrames,sampleFrames,Path.GetFullPath(outputDirectory),request,
+                quitWhenComplete,minimalRecorders,profilerOutputPath);
         }
 
         private static OmniBenchmarkKind ResolveDefaultBenchmarkKind(string requestedScene){
@@ -1649,18 +2032,24 @@ namespace Omni.Diagnostics{
                 }
             }
             public bool QuitWhenComplete{get;}
+            public bool MinimalRecorders{get;}
+            public string ProfilerOutputPath{get;}
 
             public BenchmarkOptions(
                 int warmupFrames,
                 int sampleFrames,
                 string outputDirectory,
                 OmniBenchmarkRequest request,
-                bool quitWhenComplete){
+                bool quitWhenComplete,
+                bool minimalRecorders,
+                string profilerOutputPath){
                 this.WarmupFrames=warmupFrames;
                 this.SampleFrames=sampleFrames;
                 this.OutputDirectory=outputDirectory;
                 this.Request=request;
                 this.QuitWhenComplete=quitWhenComplete;
+                this.MinimalRecorders=minimalRecorders;
+                this.ProfilerOutputPath=profilerOutputPath;
             }
         }
 
@@ -1709,10 +2098,10 @@ namespace Omni.Diagnostics{
         private struct BenchmarkGcAllocationStatistics{
             public bool hasData;
             public int sampleCount;
-            public long totalBytes;
-            public double meanBytesPerFrame;
-            public long p95BytesPerFrame;
-            public long maximumBytesPerFrame;
+            public long totalAllocationCount;
+            public double meanAllocationCountPerFrame;
+            public long p95AllocationCountPerFrame;
+            public long maximumAllocationCountPerFrame;
             public bool isSteadyStateZeroAllocation;
         }
 
@@ -1805,6 +2194,10 @@ namespace Omni.Diagnostics{
             public bool hasRequiredFrameTiming;
             public bool hasRequiredRecorders;
             public bool hasRequiredGcRecorder;
+            public string gcAllocationScope;
+            public string gcAllocationMetric;
+            public bool directMainThreadAllocationCounterSupported;
+            public long directMainThreadAllocationCounterProbeBytes;
             public bool hasSteadyStateZeroGcAllocation;
             public bool scenePreparationSucceeded;
             public string scenePreparationFailure;
@@ -1848,7 +2241,11 @@ namespace Omni.Diagnostics{
             public long radialCameraPreparationNanoseconds;
             public long radialCullingNanoseconds;
             public long radialGlobalBindingsNanoseconds;
-            public long gcAllocatedBytes;
+            public long gcAllocationCount;
+            public long mainThreadAllocatedBytesAfterUpdate;
+            public long mainThreadAllocatedBytesSincePreviousCommit;
+            public long benchmarkCaptureCommitAllocatedBytes;
+            public long benchmarkCommitAllocatedBytes;
             public long saturnSequenceEvaluationNanoseconds;
             public long saturnEpochRebuildNanoseconds;
             public long saturnBatchCullingNanoseconds;
@@ -1873,6 +2270,94 @@ namespace Omni.Diagnostics{
             public long galaxyDirectorApplySpinNanoseconds;
             public long galaxyDirectorApplySpinResolveRotationNanoseconds;
             public long galaxyDirectorApplySpinSyncTransformNanoseconds;
+        }
+    }
+
+    /// <summary>
+    /// Radial.RuntimeからBatchRendering assemblyの状態を反射なしで読む内部bridgeです。
+    /// </summary>
+    internal delegate void OmniBenchmarkSceneBrgStatusProvider(
+        bool processPendingChanges,
+        out bool active,
+        out int residentInstanceCount,
+        out string failureReason);
+
+    internal static class OmniBenchmarkSceneBrgStatusBridge{
+        private static OmniBenchmarkSceneBrgStatusProvider s_Provider;
+
+        internal static void Register(OmniBenchmarkSceneBrgStatusProvider provider){
+            s_Provider=provider;
+        }
+
+        internal static bool TryGetStatus(
+            bool processPendingChanges,
+            out bool active,
+            out int residentInstanceCount,
+            out string failureReason){
+            OmniBenchmarkSceneBrgStatusProvider provider=s_Provider;
+            if(provider==null){
+                active=false;
+                residentInstanceCount=0;
+                failureReason=string.Empty;
+                return false;
+            }
+
+            provider(
+                processPendingChanges,
+                out active,
+                out residentInstanceCount,
+                out failureReason);
+            return true;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Reset(){
+            s_Provider=null;
+        }
+    }
+
+    /// <summary>
+    /// BRG descriptorの文字列をScene/Resident世代が変わった場合だけ再生成します。
+    /// </summary>
+    internal sealed class OmniBenchmarkSceneBrgDescriptorCache{
+        private ulong m_SceneHandle=ulong.MaxValue;
+        private int m_ResidentInstanceCount=-1;
+        private bool m_HasActiveDescriptor;
+        private OmniBenchmarkSceneDescriptor m_ActiveDescriptor;
+
+        internal OmniBenchmarkSceneDescriptor Resolve(
+            bool active,
+            int residentInstanceCount,
+            string failureReason,
+            ulong sceneHandle,
+            string scenePath,
+            string buildGuid){
+            if(!active||residentInstanceCount<=0){
+                return new OmniBenchmarkSceneDescriptor(
+                    "Disabled",
+                    string.Empty,
+                    false,
+                    string.IsNullOrWhiteSpace(failureReason)?
+                        "scene_brg_inactive":failureReason);
+            }
+
+            if(this.m_HasActiveDescriptor&&
+                this.m_SceneHandle==sceneHandle&&
+                this.m_ResidentInstanceCount==residentInstanceCount){
+                return this.m_ActiveDescriptor;
+            }
+
+            string fingerprint=buildGuid+":"+scenePath+":"+
+                residentInstanceCount.ToString(CultureInfo.InvariantCulture);
+            this.m_ActiveDescriptor=new OmniBenchmarkSceneDescriptor(
+                "BatchRendererGroup",
+                fingerprint,
+                true,
+                string.Empty);
+            this.m_SceneHandle=sceneHandle;
+            this.m_ResidentInstanceCount=residentInstanceCount;
+            this.m_HasActiveDescriptor=true;
+            return this.m_ActiveDescriptor;
         }
     }
 }

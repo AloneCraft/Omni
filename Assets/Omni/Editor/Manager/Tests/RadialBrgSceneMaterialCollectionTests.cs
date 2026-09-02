@@ -448,6 +448,90 @@ namespace Omni.Editor.Manager.Tests
                 integration);
         }
 
+        [Test]
+        public void BrgPropertyChange_TransformAndLogicalPose_DoNotRequestFullRebuild()
+        {
+            Scene scene = CreateScene();
+            var target = new GameObject("Logical BRG target");
+            SceneManager.MoveGameObjectToScene(target, scene);
+            LogicalTransform logical = target.AddComponent<LogicalTransform>();
+
+            Assert.That(
+                RadialSceneBrgEditorIntegration
+                    .RequiresBrgRebuildForPropertyObjectForTests(target.transform),
+                Is.False,
+                "通常Transform姿勢はTransformAccessArrayの増分更新へ任せます。");
+            Assert.That(
+                RadialSceneBrgEditorIntegration
+                    .RequiresBrgRebuildForPropertyObjectForTests(logical),
+                Is.False,
+                "Logical姿勢はRenderPoseChangedのresident更新へ任せます。");
+        }
+
+        [Test]
+        public void BrgPropertyChange_RendererCompatibilityAndGameObjectState_RequestRebuild()
+        {
+            Scene scene = CreateScene();
+            var target = new GameObject("BRG compatibility target");
+            SceneManager.MoveGameObjectToScene(target, scene);
+            MeshFilter filter = target.AddComponent<MeshFilter>();
+            MeshRenderer renderer = target.AddComponent<MeshRenderer>();
+
+            Assert.That(
+                RadialSceneBrgEditorIntegration
+                    .RequiresBrgRebuildForPropertyObjectForTests(renderer),
+                Is.True);
+            Assert.That(
+                RadialSceneBrgEditorIntegration
+                    .RequiresBrgRebuildForPropertyObjectForTests(filter),
+                Is.True);
+            Assert.That(
+                RadialSceneBrgEditorIntegration
+                    .RequiresBrgRebuildForPropertyObjectForTests(target),
+                Is.True,
+                "active/layer/static/hideFlagsはeligibilityまたはBatchKeyを変えます。");
+            Assert.That(
+                RadialSceneBrgEditorIntegration
+                    .RequiresMembershipPatchForPropertyObjectForTests(renderer),
+                Is.True,
+                "未登録Rendererの初期property通知は全Rebuildより先にPatchへ分類します。");
+            Assert.That(
+                RadialSceneBrgEditorIntegration
+                    .RequiresMembershipPatchForPropertyObjectForTests(filter),
+                Is.True);
+            Assert.That(
+                RadialSceneBrgEditorIntegration
+                    .RequiresMembershipPatchForPropertyObjectForTests(target),
+                Is.True);
+        }
+
+        [Test]
+        public void StableResidentCacheDebugMenu_DefaultsOnAndUsesCommitRepaint()
+        {
+            string source = File.ReadAllText(
+                "Assets/Omni/Editor/BatchRendering/" +
+                "RadialSceneResidentCacheDebugMenu.cs");
+
+            StringAssert.Contains(
+                "Omni/Debug/Stable Resident Cache (Incremental)",
+                source);
+            StringAssert.Contains(
+                "EditorPrefs.GetBool(PreferenceKey, true)",
+                source,
+                "未設定時はStable Resident Cacheを有効にします。");
+            StringAssert.Contains(
+                "SetStableResidentCacheEnabledForDebug(enabled)",
+                source);
+            StringAssert.Contains(
+                "RequestResidentDataUpdate()",
+                source,
+                "Backend置換後の単発commitからRepaintします。");
+            StringAssert.DoesNotContain(
+                "SceneView.RepaintAll()",
+                source,
+                "メニュークリック直後とcommit後の二重Repaintを禁止します。");
+        }
+
         private static int CountOccurrences(string source, string value)
         {
             int count = 0;

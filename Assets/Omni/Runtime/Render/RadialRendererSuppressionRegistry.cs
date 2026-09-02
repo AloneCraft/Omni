@@ -29,6 +29,46 @@ namespace Omni
     }
 
     /// <summary>
+    /// フレーム内の一時抑止所有者です。所有者ごとに同時に1本だけleaseを持てます。
+    /// </summary>
+    [Flags]
+    internal enum RadialTransientSuppressionOwner : byte
+    {
+        None = 0,
+        EditorBoundary = 1 << 0,
+        CameraCompatibility = 1 << 1,
+        Diagnostics = 1 << 2,
+    }
+
+    /// <summary>
+    /// Rendererの一時描画抑止を解放する世代・所有者付きleaseです。
+    /// 前フレームの遅延解放は、同じRendererの新しい一時所有権へ作用しません。
+    /// </summary>
+    internal readonly struct RadialRendererTransientSuppressionLease
+    {
+        internal RadialRendererTransientSuppressionLease(
+            Renderer renderer,
+            ulong rendererEntityId,
+            uint generation,
+            RadialTransientSuppressionOwner owner)
+        {
+            Renderer = renderer;
+            RendererEntityId = rendererEntityId;
+            Generation = generation;
+            Owner = owner;
+        }
+
+        internal Renderer Renderer { get; }
+        internal ulong RendererEntityId { get; }
+        internal uint Generation { get; }
+        internal RadialTransientSuppressionOwner Owner { get; }
+
+        internal bool IsValid =>
+            !ReferenceEquals(Renderer, null) && RendererEntityId != 0UL &&
+            Generation != 0 && Owner != RadialTransientSuppressionOwner.None;
+    }
+
+    /// <summary>
     /// BRG等が元Rendererを恒久的に抑止する所有権の正本です。
     /// CameraやEditor previewの一時復元は必ずここを経由し、恒久所有中のfalse書き込みを拒否します。
     /// </summary>
@@ -41,7 +81,17 @@ namespace Omni
             internal uint Generation;
         }
 
+        private struct TransientEntry
+        {
+            internal Renderer Renderer;
+            internal bool OriginalForceRenderingOff;
+            internal uint Generation;
+            internal RadialTransientSuppressionOwner Owners;
+        }
+
         private static readonly Dictionary<ulong, Entry> s_Entries = new();
+        private static readonly Dictionary<ulong, TransientEntry> s_TransientEntries = new();
+        private static uint s_NextTransientGeneration;
 
         /// <summary>Rendererを恒久抑止し、解放に必要な世代付きleaseを返します。</summary>
         internal static RadialRendererSuppressionLease AcquirePersistent(Renderer renderer)
@@ -57,6 +107,8 @@ namespace Omni
             {
                 existing.Generation = NextGeneration(existing.Generation);
                 renderer.forceRenderingOff = true;
+                NotifyPersistentOwnershipChanged(
+                    OmniRenderCacheChangeReason.PersistentOwnershipAcquired);
                 return CreateLease(existing, entityId);
             }
 
@@ -68,14 +120,18 @@ namespace Omni
                 // LogicalProxyの一時抑止中にBRGが所有権を得ても、そのtrueを作者の元値として
                 // 取り込みません。各層の下にあるAuthoring正本だけを保持します。
                 OriginalForceRenderingOff =
-                    RadialGlobalRenderSystem.ResolveCameraScopedBaseForceRenderingOff(
+                    ResolveBaseForceRenderingOff(
                         renderer,
-                        LogicalRenderProxyRegistry.ResolveBaseForceRenderingOff(
-                            renderer, renderer.forceRenderingOff)),
+                        RadialGlobalRenderSystem.ResolveCameraScopedBaseForceRenderingOff(
+                            renderer,
+                            LogicalRenderProxyRegistry.ResolveBaseForceRenderingOff(
+                                renderer, renderer.forceRenderingOff))),
                 Generation = 1,
             };
             s_Entries[entityId] = entry;
             renderer.forceRenderingOff = true;
+            NotifyPersistentOwnershipChanged(
+                OmniRenderCacheChangeReason.PersistentOwnershipAcquired);
             return CreateLease(entry, entityId);
         }
 
@@ -98,6 +154,8 @@ namespace Omni
 
             entry.Generation = NextGeneration(entry.Generation);
             renderer.forceRenderingOff = true;
+            NotifyPersistentOwnershipChanged(
+                OmniRenderCacheChangeReason.PersistentOwnershipAcquired);
             return CreateLease(entry, previous.RendererEntityId);
         }
 
@@ -121,8 +179,82 @@ namespace Omni
                     entry.Renderer, entry.OriginalForceRenderingOff);
                 entry.Renderer.forceRenderingOff =
                     entry.OriginalForceRenderingOff ||
-                    LogicalRenderProxyRegistry.IsSourceSuppressed(entry.Renderer);
+                    LogicalRenderProxyRegistry.IsSourceSuppressed(entry.Renderer) ||
+                    IsTransientlySuppressed(entry.Renderer);
             }
+
+            NotifyPersistentOwnershipChanged(
+                OmniRenderCacheChangeReason.PersistentOwnershipReleased);
+        }
+
+        /// <summary>
+        /// Camera／Editor境界がRendererを一時的に抑止します。
+        /// 下位所有者が同じframeで状態を捕捉しても、現在のtrueではなく抑止前の値を解決できます。
+        /// </summary>
+        internal static RadialRendererTransientSuppressionLease AcquireTransient(
+            Renderer renderer,
+            RadialTransientSuppressionOwner owner)
+        {
+            if (renderer == null)
+            {
+                throw new ArgumentNullException(nameof(renderer));
+            }
+
+            if (!IsSingleOwner(owner))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(owner), owner, "一時抑止leaseは単一所有者で取得してください。");
+            }
+
+            ulong entityId = EntityId.ToULong(renderer.GetEntityId());
+            if (s_TransientEntries.TryGetValue(entityId, out TransientEntry existing) &&
+                ReferenceEquals(existing.Renderer, renderer))
+            {
+                existing.Owners |= owner;
+                s_TransientEntries[entityId] = existing;
+                renderer.forceRenderingOff = true;
+                return CreateTransientLease(existing, entityId, owner);
+            }
+
+            // 永続所有権が先に存在する場合も、その強制trueではなく作者値を保存します。
+            s_NextTransientGeneration = NextGeneration(s_NextTransientGeneration);
+            var entry = new TransientEntry
+            {
+                Renderer = renderer,
+                OriginalForceRenderingOff = ResolveBaseForceRenderingOff(
+                    renderer, renderer.forceRenderingOff),
+                Generation = s_NextTransientGeneration,
+                Owners = owner,
+            };
+            s_TransientEntries[entityId] = entry;
+            renderer.forceRenderingOff = true;
+            return CreateTransientLease(entry, entityId, owner);
+        }
+
+        /// <summary>一時抑止を1所有者ぶん解放し、最後の所有者なら下位状態へ戻します。</summary>
+        internal static void ReleaseTransient(
+            in RadialRendererTransientSuppressionLease lease)
+        {
+            if (!lease.IsValid ||
+                !s_TransientEntries.TryGetValue(
+                    lease.RendererEntityId, out TransientEntry entry) ||
+                entry.Generation != lease.Generation ||
+                !ReferenceEquals(entry.Renderer, lease.Renderer) ||
+                (entry.Owners & lease.Owner) == 0)
+            {
+                return;
+            }
+
+            entry.Owners &= ~lease.Owner;
+            if (entry.Owners != RadialTransientSuppressionOwner.None)
+            {
+                s_TransientEntries[lease.RendererEntityId] = entry;
+                lease.Renderer.forceRenderingOff = true;
+                return;
+            }
+
+            s_TransientEntries.Remove(lease.RendererEntityId);
+            RestoreTransient(lease.Renderer, entry.OriginalForceRenderingOff);
         }
 
         /// <summary>
@@ -136,7 +268,10 @@ namespace Omni
                 return;
             }
 
-            if (!forceRenderingOff && IsPersistentlySuppressed(renderer))
+            if (!forceRenderingOff &&
+                (IsPersistentlySuppressed(renderer) ||
+                 IsTransientlySuppressed(renderer) ||
+                 LogicalRenderProxyRegistry.IsSourceSuppressed(renderer)))
             {
                 renderer.forceRenderingOff = true;
                 return;
@@ -158,6 +293,20 @@ namespace Omni
                 ReferenceEquals(entry.Renderer, renderer);
         }
 
+        /// <summary>現在いずれかのCamera／Editor一時所有者が抑止中ならtrueです。</summary>
+        internal static bool IsTransientlySuppressed(Renderer renderer)
+        {
+            if (renderer == null)
+            {
+                return false;
+            }
+
+            ulong entityId = EntityId.ToULong(renderer.GetEntityId());
+            return s_TransientEntries.TryGetValue(entityId, out TransientEntry entry) &&
+                ReferenceEquals(entry.Renderer, renderer) &&
+                entry.Owners != RadialTransientSuppressionOwner.None;
+        }
+
         /// <summary>
         /// LogicalProxy等の一時所有者が復元値を記録するとき、BRG所有中の強制trueではなく
         /// BRGが保持するAuthoring正本を返します。
@@ -170,6 +319,12 @@ namespace Omni
             }
 
             ulong entityId=EntityId.ToULong(renderer.GetEntityId());
+            if(s_TransientEntries.TryGetValue(entityId,out TransientEntry transient)&&
+                ReferenceEquals(transient.Renderer,renderer))
+            {
+                return transient.OriginalForceRenderingOff;
+            }
+
             return s_Entries.TryGetValue(entityId,out Entry entry)&&
                 ReferenceEquals(entry.Renderer,renderer)
                 ? entry.OriginalForceRenderingOff
@@ -218,6 +373,43 @@ namespace Omni
                 entry.Generation);
         }
 
+        private static RadialRendererTransientSuppressionLease CreateTransientLease(
+            in TransientEntry entry,
+            ulong entityId,
+            RadialTransientSuppressionOwner owner)
+        {
+            return new RadialRendererTransientSuppressionLease(
+                entry.Renderer,
+                entityId,
+                entry.Generation,
+                owner);
+        }
+
+        private static bool IsSingleOwner(RadialTransientSuppressionOwner owner)
+        {
+            byte value = (byte)owner;
+            return value != 0 && (value & (value - 1)) == 0;
+        }
+
+        private static void NotifyPersistentOwnershipChanged(
+            OmniRenderCacheChangeReason reason)
+        {
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.PersistentOwnership,
+                reason);
+        }
+
+        /// <summary>
+        /// Camera描画など一つの一時状態スコープ境界を公開します。RendererごとのAcquire/Releaseでは
+        /// 呼ばず、所有者が1スコープにつき一度だけ呼ぶことで大量atomic更新を防ぎます。
+        /// </summary>
+        internal static void AdvanceTransientFrameScope()
+        {
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.FrameTransient,
+                OmniRenderCacheChangeReason.FrameScopeChanged);
+        }
+
         private static uint NextGeneration(uint generation)
         {
             uint next = unchecked(generation + 1u);
@@ -227,6 +419,18 @@ namespace Omni
         /// <summary>テストで静的状態を隔離するため、全leaseを復元して破棄します。</summary>
         internal static void ResetForTests()
         {
+            foreach (TransientEntry transient in s_TransientEntries.Values)
+            {
+                if (transient.Renderer != null)
+                {
+                    transient.Renderer.forceRenderingOff =
+                        IsPersistentlySuppressed(transient.Renderer) ||
+                        transient.OriginalForceRenderingOff ||
+                        LogicalRenderProxyRegistry.IsSourceSuppressed(transient.Renderer);
+                }
+            }
+
+            s_TransientEntries.Clear();
             foreach (Entry entry in s_Entries.Values)
             {
                 if (entry.Renderer != null)
@@ -240,6 +444,10 @@ namespace Omni
             }
 
             s_Entries.Clear();
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.PersistentOwnership |
+                OmniRenderCacheDomain.FrameTransient,
+                OmniRenderCacheChangeReason.CacheReset);
         }
     }
 }

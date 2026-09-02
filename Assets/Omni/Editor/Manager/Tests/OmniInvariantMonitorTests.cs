@@ -46,6 +46,175 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ViewFrameHistory_IsolatedBySceneViewAndResetBySceneGeneration()
+        {
+            OmniInvariantViewFrameHistory history = new();
+            EntityId firstViewId = EntityId.FromULong(101UL);
+            EntityId secondViewId = EntityId.FromULong(202UL);
+            OmniInvariantViewFrameState first = history.GetOrCreate(firstViewId, 11UL);
+            first.HasPreviousFrame = true;
+            first.HasPreviousPivotWritePath = true;
+            first.InputSincePreviousFrame = true;
+            first.Dragging = true;
+            first.FocusFrameAppliedSincePreviousFrame = true;
+            first.CameraConvergence.Begin(OmniInvariantCameraConvergenceKind.Focus);
+            first.ApproachFrameAppliedSincePreviousFrame = true;
+            first.PreviousNativeViewportInputRevision = 99UL;
+            first.HasPreviousNativeViewportInputRevision = true;
+
+            OmniInvariantViewFrameState same = history.GetOrCreate(firstViewId, 11UL);
+            Assert.That(same, Is.SameAs(first));
+            Assert.That(same.HasPreviousFrame, Is.True);
+            Assert.That(same.InputSincePreviousFrame, Is.True);
+
+            OmniInvariantViewFrameState otherView = history.GetOrCreate(secondViewId, 11UL);
+            Assert.That(otherView, Is.Not.SameAs(first));
+            Assert.That(otherView.HasPreviousFrame, Is.False,
+                "別Scene Viewの初回Repaintへ他Viewの比較基準を流用してはいけません。");
+            Assert.That(first.HasPreviousFrame, Is.True,
+                "別Scene Viewの追加で既存Viewの履歴を破棄してはいけません。");
+
+            OmniInvariantViewFrameState nextScene = history.GetOrCreate(firstViewId, 12UL);
+            Assert.That(nextScene, Is.SameAs(first));
+            Assert.That(nextScene.HasPreviousFrame, Is.False);
+            Assert.That(nextScene.HasPreviousPivotWritePath, Is.False);
+            Assert.That(nextScene.InputSincePreviousFrame, Is.False);
+            Assert.That(nextScene.Dragging, Is.False);
+            Assert.That(nextScene.FocusFrameAppliedSincePreviousFrame, Is.False);
+            Assert.That(
+                nextScene.CameraConvergence.Kind,
+                Is.EqualTo(OmniInvariantCameraConvergenceKind.Lifecycle));
+            Assert.That(nextScene.ApproachFrameAppliedSincePreviousFrame, Is.False);
+            Assert.That(nextScene.HasPreviousNativeViewportInputRevision, Is.False);
+            Assert.That(nextScene.SceneHandle, Is.EqualTo(12UL));
+
+            nextScene.HasPreviousFrame = true;
+            nextScene.ResetFrameHistory(beginLifecycleConvergence: false);
+            Assert.That(nextScene.HasPreviousFrame, Is.False);
+            Assert.That(nextScene.CameraConvergence.Active, Is.False,
+                "fixture等の明示的なカメラ置換は比較基準だけを破棄し、" +
+                "Scene生成時のLifecycle収束へ偽装してはいけません。");
+        }
+
+        [Test]
+        public void NativeInputRevision_OnlyAdvancesAfterEstablishedBaseline()
+        {
+            Assert.That(
+                OmniInvariantMonitor.HasNativeInputRevisionAdvancedForTesting(
+                    false, 0UL, 1UL),
+                Is.False,
+                "初回Repaintには比較基準が無いため、入力済みという推測をしてはいけません。");
+            Assert.That(
+                OmniInvariantMonitor.HasNativeInputRevisionAdvancedForTesting(
+                    true, 7UL, 7UL),
+                Is.False);
+            Assert.That(
+                OmniInvariantMonitor.HasNativeInputRevisionAdvancedForTesting(
+                    true, 7UL, 8UL),
+                Is.True,
+                "GUI EventがUsedへ変わっても正本の単調revisionで入力を復元してください。");
+        }
+
+        [Test]
+        public void CameraConvergence_RequiresTwoStableSamplesAndFailsAtHardLimit()
+        {
+            OmniInvariantCameraConvergenceState convergence = new();
+            convergence.Begin(OmniInvariantCameraConvergenceKind.Focus);
+
+            Assert.That(
+                convergence.Observe(false, false),
+                Is.EqualTo(OmniInvariantCameraConvergenceStatus.Settling),
+                "比較基準を持たない最初のRepaintは収束回数へ数えてはいけません。");
+            Assert.That(convergence.ObservedRepaints, Is.Zero);
+            Assert.That(
+                convergence.Observe(true, true),
+                Is.EqualTo(OmniInvariantCameraConvergenceStatus.Settling),
+                "1回だけ安定しても、次フレームで再び動く可能性があります。");
+            Assert.That(
+                convergence.Observe(true, true),
+                Is.EqualTo(OmniInvariantCameraConvergenceStatus.Settled));
+            Assert.That(convergence.Active, Is.False);
+
+            convergence.Begin(OmniInvariantCameraConvergenceKind.Lifecycle);
+            for (int i = 1; i < OmniInvariantCameraConvergenceState.MaximumObservedRepaints; i++)
+            {
+                Assert.That(
+                    convergence.Observe(true, false),
+                    Is.EqualTo(OmniInvariantCameraConvergenceStatus.Settling));
+            }
+
+            Assert.That(
+                convergence.Observe(true, false),
+                Is.EqualTo(OmniInvariantCameraConvergenceStatus.TimedOut));
+            Assert.That(convergence.Active, Is.False,
+                "収束しない状態を無期限に免除してはいけません。");
+            Assert.That(
+                convergence.TimedOutKind,
+                Is.EqualTo(OmniInvariantCameraConvergenceKind.Lifecycle));
+        }
+
+        [Test]
+        public void CameraConvergenceGate_SettlesWithoutHidingTimeout()
+        {
+            OmniInvariantResult settling =
+                OmniInvariantMonitor.EvaluateCameraConvergenceGateForTesting(
+                    OmniInvariantCameraConvergenceStatus.Settling,
+                    OmniInvariantCameraConvergenceKind.Focus);
+            Assert.That(settling.Ok, Is.True);
+            Assert.That(settling.Skipped, Is.True);
+
+            OmniInvariantResult timedOut =
+                OmniInvariantMonitor.EvaluateCameraConvergenceGateForTesting(
+                    OmniInvariantCameraConvergenceStatus.TimedOut,
+                    OmniInvariantCameraConvergenceKind.Focus);
+            Assert.That(timedOut.Ok, Is.False,
+                "上限後もSkipすると本物のカメラ振動を永久に隠してしまいます。");
+            Assert.That(timedOut.Detail, Does.Contain("10 Repaints"));
+
+            OmniInvariantResult inactive =
+                OmniInvariantMonitor.EvaluateCameraConvergenceGateForTesting(
+                    OmniInvariantCameraConvergenceStatus.Inactive,
+                    OmniInvariantCameraConvergenceKind.None);
+            Assert.That(inactive.Ok, Is.True);
+            Assert.That(inactive.Skipped, Is.False);
+        }
+
+        [Test]
+        public void CameraConvergenceOwnership_LifecycleYieldsToInputButFocusKeepsApplyFrame()
+        {
+            Assert.That(
+                OmniInvariantMonitor.ShouldCancelCameraConvergenceForTesting(
+                    OmniInvariantCameraConvergenceKind.Lifecycle,
+                    focusFrameApplied: false,
+                    inputSincePreviousFrame: true,
+                    nativeInputRevisionAdvanced: false,
+                    flying: false,
+                    approachFrameApplied: false),
+                Is.True,
+                "初回revision基準の前でも、実Eventを受けたLifecycle初期化は所有権を手放します。");
+            Assert.That(
+                OmniInvariantMonitor.ShouldCancelCameraConvergenceForTesting(
+                    OmniInvariantCameraConvergenceKind.Focus,
+                    focusFrameApplied: true,
+                    inputSincePreviousFrame: true,
+                    nativeInputRevisionAdvanced: true,
+                    flying: false,
+                    approachFrameApplied: false),
+                Is.False,
+                "Fを適用した同じ入力フレームでFocus収束を自分自身が取り消してはいけません。");
+            Assert.That(
+                OmniInvariantMonitor.ShouldCancelCameraConvergenceForTesting(
+                    OmniInvariantCameraConvergenceKind.Focus,
+                    focusFrameApplied: false,
+                    inputSincePreviousFrame: false,
+                    nativeInputRevisionAdvanced: true,
+                    flying: false,
+                    approachFrameApplied: false),
+                Is.True,
+                "F後に別の実入力が始まったらFocus収束は所有権を手放します。");
+        }
+
+        [Test]
         public void Record_FirstViolation_DefersConsoleLogOutsideCurrentGuiEvent()
         {
             int synchronousWarnings = 0;
@@ -398,6 +567,30 @@ namespace Omni.Editor.Manager.Tests
                 OmniInvariantResult nextFrame =
                     OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
                         false, Scalar("1e12"), Scalar("1"), Scalar("1"));
+                Assert.That(nextFrame.Ok, Is.False);
+            }
+            {
+                // ホイール接近は選択対象までの表面距離で決まり、Orbit半径上界を正当に超える。
+                // 明示された適用フレームだけを免除し、次フレームへ持ち越さない。
+                OmniInvariantMonitor.NotifyApproachFrameApplied(
+                    null, "test approach frame");
+                Assert.That(
+                    OmniInvariantMonitor.ApproachFrameMoveExemptionPendingForTesting,
+                    Is.True);
+
+                OmniInvariantResult approached =
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
+                        false, true, Scalar("1e12"), Scalar("1"), Scalar("1"));
+                Assert.That(approached.Ok, Is.True);
+                Assert.That(approached.Skipped, Is.True);
+
+                OmniInvariantMonitor.ResetTransientFrameStateForTesting();
+                Assert.That(
+                    OmniInvariantMonitor.ApproachFrameMoveExemptionPendingForTesting,
+                    Is.False);
+                OmniInvariantResult nextFrame =
+                    OmniInvariantMonitor.EvaluateCameraMoveBoundedValues(
+                        false, false, Scalar("1e12"), Scalar("1"), Scalar("1"));
                 Assert.That(nextFrame.Ok, Is.False);
             }
         }

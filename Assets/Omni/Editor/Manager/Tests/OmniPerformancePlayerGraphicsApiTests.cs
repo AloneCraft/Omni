@@ -43,10 +43,82 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(current, Is.EqualTo(new[] { GraphicsDeviceType.Direct3D11 }));
         }
 
-        /// <summary>GalaxyとGardenの性能PlayerはDX12固定トランザクションを使います。</summary>
+        /// <summary>
+        /// PlayerSettingsがDX12単独へ切り替わらなければ、重いBuildへ入る前に停止します。
+        /// </summary>
+        [Test]
+        public void ExecuteWithBenchmarkGraphicsApis_SettingDidNotApply_DoesNotBuild()
+        {
+            GraphicsDeviceType[] reportedApis =
+                { GraphicsDeviceType.Direct3D11 };
+            bool reportedUseDefaultApis = true;
+            bool buildInvoked = false;
+            int synchronizeCount = 0;
+
+            InvalidOperationException exception =
+                Assert.Throws<InvalidOperationException>(() =>
+                    OmniPerformancePlayerBuilder.ExecuteWithBenchmarkGraphicsApis(
+                        () => reportedUseDefaultApis,
+                        _ => { },
+                        () => (GraphicsDeviceType[])reportedApis.Clone(),
+                        _ => { },
+                        () => synchronizeCount++,
+                        () => buildInvoked = true));
+
+            Assert.That(buildInvoked, Is.False);
+            Assert.That(synchronizeCount, Is.EqualTo(2));
+            Assert.That(exception.Message, Does.Contain("Direct3D12"));
+        }
+
+        /// <summary>
+        /// Build本体から見えるGraphics APIはDX12単独で、終了後は元設定へ戻します。
+        /// </summary>
+        [Test]
+        public void ExecuteWithBenchmarkGraphicsApis_Applied_BuildSeesDx12Only()
+        {
+            GraphicsDeviceType[] current =
+                { GraphicsDeviceType.Direct3D11 };
+            bool useDefaultApis = true;
+            bool buildInvoked = false;
+
+            OmniPerformancePlayerBuilder.ExecuteWithBenchmarkGraphicsApis(
+                () => useDefaultApis,
+                value => useDefaultApis = value,
+                () => (GraphicsDeviceType[])current.Clone(),
+                value => current = (GraphicsDeviceType[])value.Clone(),
+                () => { },
+                () =>
+                {
+                    buildInvoked = true;
+                    Assert.That(useDefaultApis, Is.False);
+                    Assert.That(
+                        current,
+                        Is.EqualTo(new[] { GraphicsDeviceType.Direct3D12 }));
+                });
+
+            Assert.That(buildInvoked, Is.True);
+            Assert.That(useDefaultApis, Is.True);
+            Assert.That(
+                current,
+                Is.EqualTo(new[] { GraphicsDeviceType.Direct3D11 }));
+        }
+
+        /// <summary>S00、Galaxy、Gardenの性能PlayerはDX12固定トランザクションを使います。</summary>
         [Test]
         public void RequiresDx12Build_GalaxyAndGardenAreEnabled()
         {
+            Assert.That(
+                OmniPerformancePlayerBuilder.RequiresDx12BuildForTests("S00"),
+                Is.True);
+            Assert.That(
+                OmniPerformancePlayerBuilder.RequiresDx12BuildForTests("S08"),
+                Is.True);
+            Assert.That(
+                OmniPerformancePlayerBuilder.RequiresDx12BuildForTests("S10"),
+                Is.True);
+            Assert.That(
+                OmniPerformancePlayerBuilder.RequiresDx12BuildForTests("S10A"),
+                Is.True);
             Assert.That(
                 OmniPerformancePlayerBuilder.RequiresDx12BuildForTests("Galaxy"),
                 Is.True);

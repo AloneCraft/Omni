@@ -22,6 +22,7 @@ namespace Omni.Editor.Diagnostics
     {
         private const int PreCaptureSettleUpdates = 8;
         private const int PostGestureStabilityUpdates = 10;
+        private const int PostGestureConfirmationUpdates = 3;
         private const double OverallTimeoutSeconds = 120.0;
         private const float MinimumRotationDegrees = 5.0f;
         private const float MaximumRotationErrorDegrees = 1.0f;
@@ -67,6 +68,12 @@ namespace Omni.Editor.Diagnostics
             RotationLocked,
         }
 
+        internal enum TargetMaskProjection
+        {
+            Unity,
+            Radial,
+        }
+
         private enum Phase
         {
             None,
@@ -75,8 +82,8 @@ namespace Omni.Editor.Diagnostics
             WaitBeforeCapture,
             SendRightDrag,
             WaitExternalInput,
-            RecordAfterInput,
             SettleAfterInput,
+            ConfirmAfterInput,
             WaitAfterCapture,
             Verify,
         }
@@ -217,6 +224,30 @@ namespace Omni.Editor.Diagnostics
             return false;
         }
 
+        /// <summary>
+        /// 投影方式や陰影に依存しないGPU Instance ID maskを、全モードの対象形状の
+        /// 正本として使います。色だけで対象を抽出すると、Litの明暗境界がRMB回転で
+        /// 動いただけでも輪郭中心が移動したと誤判定します。また検証用Materialの一時
+        /// 差し替えはRenderer/BRG双方のcache無効化を検証そのものへ混入させます。
+        /// </summary>
+        internal static TargetMaskProjection ResolveTargetMaskProjectionForTesting(
+            bool radialFixture,
+            bool orthographic)
+        {
+            return radialFixture && !orthographic
+                ? TargetMaskProjection.Radial
+                : TargetMaskProjection.Unity;
+        }
+
+        /// <summary>
+        /// U-08検証はAuthoring Materialを変更しません。対象同定はGPU Instance ID maskへ
+        /// 統一し、Material参照cacheの状態を操作結果へ混入させません。
+        /// </summary>
+        internal static bool RequiresDedicatedTargetColourForTesting(string scenarioId)
+        {
+            return false;
+        }
+
         internal static void Run(string scenarioId, Action<bool, string> completion)
         {
             if (s_Running)
@@ -327,7 +358,8 @@ namespace Omni.Editor.Diagnostics
             try
             {
                 AppendSetupTrace("initial");
-                if (standardFixture)
+                if (standardFixture &&
+                    RequiresDedicatedTargetColourForTesting(s_Scenario.Id))
                 {
                     PrepareStandardTargetEvidence(target);
                 }
@@ -420,6 +452,14 @@ namespace Omni.Editor.Diagnostics
             {
                 return;
             }
+            if (OmniExternalInputBridge.PumpPendingResponse())
+            {
+                if (s_Running)
+                {
+                    s_Deadline = EditorApplication.timeSinceStartup + OverallTimeoutSeconds;
+                }
+                return;
+            }
             if (EditorApplication.timeSinceStartup >= s_Deadline)
             {
                 Finish(
@@ -465,10 +505,10 @@ namespace Omni.Editor.Diagnostics
                     case Phase.SendRightDrag:
                         RequestRightDrag();
                         break;
-                    case Phase.RecordAfterInput:
+                    case Phase.SettleAfterInput:
                         RecordPostInputState();
                         break;
-                    case Phase.SettleAfterInput:
+                    case Phase.ConfirmAfterInput:
                         BeginCapture(before: false);
                         break;
                     case Phase.Verify:
@@ -561,6 +601,8 @@ namespace Omni.Editor.Diagnostics
                 $"scene-view-state=mode={s_Scenario.CameraMode}, " +
                 $"in2D={s_SceneView.in2DMode}, lock={s_SceneView.isRotationLocked}, " +
                 $"ortho={s_SceneView.orthographic}/{camera.orthographic}, " +
+                $"navigator={OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(s_SceneView)}, " +
+                $"focused={ReferenceEquals(EditorWindow.focusedWindow, s_SceneView)}, " +
                 $"size={s_SceneView.size:G9}/{camera.orthographicSize:G9}, " +
                 $"distance={s_SceneView.cameraDistance:G9}, pivot={s_SceneView.pivot}, " +
                 $"position={camera.transform.position}, rotation={s_SceneView.rotation.eulerAngles}, " +
@@ -657,10 +699,12 @@ namespace Omni.Editor.Diagnostics
             s_RestoreTargetMaterials = original;
             s_TargetEvidenceMaterial = evidence;
             renderer.sharedMaterials = replacements;
+            RadialGlobalRenderSystem.NotifyRendererCompatibilityChanged(renderer);
         }
 
         private static void RestoreStandardTargetEvidence()
         {
+            Renderer restoredRenderer = s_TargetEvidenceRenderer;
             if (s_TargetEvidenceRenderer != null && s_RestoreTargetMaterials != null)
             {
                 s_TargetEvidenceRenderer.sharedMaterials = s_RestoreTargetMaterials;
@@ -668,6 +712,14 @@ namespace Omni.Editor.Diagnostics
             if (s_TargetEvidenceMaterial != null)
             {
                 UnityEngine.Object.DestroyImmediate(s_TargetEvidenceMaterial);
+            }
+
+            if (restoredRenderer != null)
+            {
+                // Material参照の変更はHierarchy通知を発生させないため、明示通知しないと
+                // Orthographic/2Dで除外された対象が次のPerspective条件でもキャッシュから
+                // 消えたままになります。復元を同じcold-path再収集契約へ接続します。
+                RadialGlobalRenderSystem.NotifyRendererCompatibilityChanged(restoredRenderer);
             }
 
             s_TargetEvidenceRenderer = null;
@@ -717,7 +769,10 @@ namespace Omni.Editor.Diagnostics
                             evidence);
                         return;
                     }
-                    Begin(Phase.RecordAfterInput, 2);
+                    // Unity標準clutchのMouseUp直後は、Omniのpost-Unity適用と論理Viewportの
+                    // 再構築が同じEditor更新境界を通過します。その過渡Eyeを安定値として
+                    // 保存せず、先に収束窓を通してから記録します。
+                    Begin(Phase.SettleAfterInput, PostGestureStabilityUpdates);
                 });
         }
 
@@ -730,14 +785,14 @@ namespace Omni.Editor.Diagnostics
             {
                 Finish(
                     false,
-                    $"{s_SceneName}/{s_Scenario.Id} could not read the immediate " +
+                    $"{s_SceneName}/{s_Scenario.Id} could not read the settled " +
                     "post-input logical eye and pivot.");
                 return;
             }
 
             s_PostInputRotation = s_SceneView.rotation;
             s_HasPostInputState = true;
-            Begin(Phase.SettleAfterInput, PostGestureStabilityUpdates);
+            Begin(Phase.ConfirmAfterInput, PostGestureConfirmationUpdates);
         }
 
         private static void Verify()
@@ -912,7 +967,7 @@ namespace Omni.Editor.Diagnostics
                 $"postApplyDrift={postApplyDrift:G6}deg, driver=" +
                 $"{driver.AppliedDragEventCount}/{driver.CumulativeDelta}, " +
                 $"logicalEye={s_StartEye}->{actualEye}, gpuShift={gpuShift}, " +
-                $"stableRepaints={PostGestureStabilityUpdates}, " +
+                $"stableRepaints={PostGestureStabilityUpdates + PostGestureConfirmationUpdates}, " +
                 $"pixels={s_BeforeTargetPixels}/{s_AfterTargetPixels}, " +
                 $"external={s_ExternalInputEvidence}, captures={s_BeforePath}|{s_AfterPath}");
         }
@@ -989,7 +1044,7 @@ namespace Omni.Editor.Diagnostics
                 $"rotationChange={rotationChange:G6}deg, " +
                 $"recordedDrift={recordedRotationDrift:G6}deg, " +
                 $"logicalEye={s_StartEye}->{actualEye}, gpuShift={gpuShift}, " +
-                $"stableRepaints={PostGestureStabilityUpdates}, " +
+                $"stableRepaints={PostGestureStabilityUpdates + PostGestureConfirmationUpdates}, " +
                 $"pixels={s_BeforeTargetPixels}/{s_AfterTargetPixels}, " +
                 $"external={s_ExternalInputEvidence}, captures={s_BeforePath}|{s_AfterPath}");
         }
@@ -1234,7 +1289,10 @@ namespace Omni.Editor.Diagnostics
             }
 
             if (!TryResolveStartRotation(postureId, out Quaternion startRotation) ||
-                !TryResolveRequestedDrag(directionId, out Vector2 requestedDrag))
+                !TryResolveRequestedDrag(
+                    directionId,
+                    cameraMode,
+                    out Vector2 requestedDrag))
             {
                 return false;
             }
@@ -1273,18 +1331,31 @@ namespace Omni.Editor.Diagnostics
 
         private static bool TryResolveRequestedDrag(
             string directionId,
+            RmbCameraMode cameraMode,
             out Vector2 requestedDrag)
         {
+            // SendInputのrelative mouse moveは、UnityのMouseJumping/FPS clutch中に通常の
+            // 画面座標移動より約2倍のEvent.deltaとして届きます。120pxでは縦シナリオの
+            // 対象が画面外へ出て軸検証前に失敗するため、実操作として十分な5度以上を保ちつつ
+            // 透視投影では対象画素を残す小振幅へ固定します。正投影は対象を中心に保ったまま
+            // 回転するため、GPU画像差を十分に観測できる大振幅を使います。製品感度は変更しません。
+            bool orthographic = cameraMode == RmbCameraMode.Orthographic;
             switch (directionId)
             {
                 case "horizontal":
-                    requestedDrag = new Vector2(120.0f, 0.0f);
+                    requestedDrag = orthographic
+                        ? new Vector2(120.0f, 0.0f)
+                        : new Vector2(40.0f, 0.0f);
                     return true;
                 case "vertical":
-                    requestedDrag = new Vector2(0.0f, 120.0f);
+                    requestedDrag = orthographic
+                        ? new Vector2(0.0f, 120.0f)
+                        : new Vector2(0.0f, 40.0f);
                     return true;
                 case "diagonal":
-                    requestedDrag = new Vector2(90.0f, 70.0f);
+                    requestedDrag = orthographic
+                        ? new Vector2(90.0f, 70.0f)
+                        : new Vector2(30.0f, 24.0f);
                     return true;
                 default:
                     requestedDrag = Vector2.zero;
@@ -1298,11 +1369,10 @@ namespace Omni.Editor.Diagnostics
             out int pixelCount,
             out string diagnostic)
         {
-            if (!s_RadialFixture)
-            {
-                return TryMeasureLargestTargetComponent(
-                    path, out centre, out pixelCount, out diagnostic);
-            }
+            TargetMaskProjection targetMaskProjection =
+                ResolveTargetMaskProjectionForTesting(
+                s_RadialFixture,
+                s_SceneView?.camera != null && s_SceneView.camera.orthographic);
 
             centre = Vector2.zero;
             pixelCount = 0;
@@ -1310,20 +1380,21 @@ namespace Omni.Editor.Diagnostics
             SceneViewLogicalRenderContext context =
                 SceneViewLogicalViewportController.GetLastRenderedContext(s_SceneView.camera);
             var hits = new List<GameObject>();
-            OmniSelfCenteredRadialGpuPicker.PickStatus status =
-                OmniSelfCenteredRadialGpuPicker.TryPickRect(
-                    s_SceneView,
-                    in context,
-                    new Rect(
-                        0.0f,
-                        0.0f,
-                        s_SceneView.camera.pixelWidth,
-                        s_SceneView.camera.pixelHeight),
-                    hits);
+            var fullViewport = new Rect(
+                0.0f,
+                0.0f,
+                s_SceneView.camera.pixelWidth,
+                s_SceneView.camera.pixelHeight);
+            OmniSelfCenteredRadialGpuPicker.PickResult pick =
+                targetMaskProjection == TargetMaskProjection.Radial
+                    ? OmniSelfCenteredRadialGpuPicker.TryPickRectDetailed(
+                        s_SceneView, in context, fullViewport, hits)
+                    : OmniSelfCenteredRadialGpuPicker.TryPickUnityRectDetailed(
+                        s_SceneView, fullViewport, hits);
             byte[] mask = null;
             int width = 0;
             int height = 0;
-            if (status != OmniSelfCenteredRadialGpuPicker.PickStatus.Hit ||
+            if (pick.Status != OmniSelfCenteredRadialGpuPicker.PickStatus.Hit ||
                 !OmniSelfCenteredRadialGpuPicker.TryCopyLastTargetMask(
                     s_Target, out mask, out width, out height) ||
                 mask == null ||
@@ -1331,8 +1402,11 @@ namespace Omni.Editor.Diagnostics
                 !File.Exists(path))
             {
                 diagnostic =
-                    $"status={status}, hits={hits.Count}, mask={width}x{height}, " +
-                    $"target={s_Target?.name}";
+                    $"projection={targetMaskProjection}, " +
+                    $"status={pick.Status}/{pick.FailureStage}, " +
+                    $"candidates={pick.CandidateCount}, draws={pick.DrawCount}, " +
+                    $"decoded={pick.DecodedId}, hits={hits.Count}, " +
+                    $"mask={width}x{height}, target={s_Target?.name}";
                 return false;
             }
 

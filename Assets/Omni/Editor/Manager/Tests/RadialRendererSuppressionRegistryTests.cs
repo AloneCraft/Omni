@@ -57,6 +57,134 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void TransientOwnershipBeforePersistent_DoesNotBecomeAuthoringState()
+        {
+            RadialRendererTransientSuppressionLease transientLease =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    m_Renderer,
+                    RadialTransientSuppressionOwner.EditorBoundary);
+            RadialRendererSuppressionLease lease =
+                RadialRendererSuppressionRegistry.AcquirePersistent(m_Renderer);
+
+            RadialRendererSuppressionRegistry.ReleaseTransient(transientLease);
+            Assert.That(
+                m_Renderer.forceRenderingOff,
+                Is.True,
+                "一時所有権だけを解放してもBRG所有中は元Rendererを表示してはいけません。");
+
+            RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+            Assert.That(
+                m_Renderer.forceRenderingOff,
+                Is.False,
+                "境界の一時trueをBRGのAuthoring復元値として保存してはいけません。");
+        }
+
+        [Test]
+        public void TransientLease_StaleReleaseCannotReleaseNewFrameOwnership()
+        {
+            RadialRendererTransientSuppressionLease oldLease =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    m_Renderer,
+                    RadialTransientSuppressionOwner.EditorBoundary);
+            RadialRendererSuppressionRegistry.ReleaseTransient(oldLease);
+            RadialRendererTransientSuppressionLease currentLease =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    m_Renderer,
+                    RadialTransientSuppressionOwner.EditorBoundary);
+
+            RadialRendererSuppressionRegistry.ReleaseTransient(oldLease);
+
+            Assert.That(m_Renderer.forceRenderingOff, Is.True,
+                "前フレームの遅延解放が現フレームの所有権を解除してはいけません。");
+            RadialRendererSuppressionRegistry.ReleaseTransient(currentLease);
+            Assert.That(m_Renderer.forceRenderingOff, Is.False);
+        }
+
+        [Test]
+        public void TransientLease_DifferentOwnersReleaseIndependently()
+        {
+            RadialRendererTransientSuppressionLease boundaryLease =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    m_Renderer,
+                    RadialTransientSuppressionOwner.EditorBoundary);
+            RadialRendererTransientSuppressionLease diagnosticLease =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    m_Renderer,
+                    RadialTransientSuppressionOwner.Diagnostics);
+
+            RadialRendererSuppressionRegistry.ReleaseTransient(boundaryLease);
+            Assert.That(m_Renderer.forceRenderingOff, Is.True);
+
+            RadialRendererSuppressionRegistry.ReleaseTransient(diagnosticLease);
+            Assert.That(m_Renderer.forceRenderingOff, Is.False);
+        }
+
+        [Test]
+        public void TransientLease_DoesNotInvalidatePersistentOwnershipCaches()
+        {
+            OmniRenderCacheStamp before = OmniRenderCacheCoherency.Capture();
+
+            RadialRendererSuppressionRegistry.AdvanceTransientFrameScope();
+            RadialRendererTransientSuppressionLease lease =
+                RadialRendererSuppressionRegistry.AcquireTransient(
+                    m_Renderer,
+                    RadialTransientSuppressionOwner.EditorBoundary);
+            RadialRendererSuppressionRegistry.ReleaseTransient(lease);
+
+            Assert.That(
+                OmniRenderCacheCoherency.IsCurrent(
+                    before,
+                    OmniRenderCacheDomain.PersistentOwnership),
+                Is.True,
+                "フレーム内の境界hideで常駐Renderer候補を再走査してはいけません。");
+            Assert.That(
+                OmniRenderCacheCoherency.IsCurrent(
+                    before,
+                    OmniRenderCacheDomain.FrameTransient),
+                Is.False,
+                "一時状態の世代だけは進め、フレーム外へ再利用できないようにします。");
+        }
+
+        [Test]
+        public void PersistentLease_InvalidatesPersistentOwnershipCaches()
+        {
+            OmniRenderCacheStamp before = OmniRenderCacheCoherency.Capture();
+
+            RadialRendererSuppressionLease lease =
+                RadialRendererSuppressionRegistry.AcquirePersistent(m_Renderer);
+
+            Assert.That(
+                OmniRenderCacheCoherency.IsCurrent(
+                    before,
+                    OmniRenderCacheDomain.PersistentOwnership),
+                Is.False);
+            RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+        }
+
+        [Test]
+        public void TransientLeases_DoNotAdvanceGlobalFrameGenerationPerRenderer()
+        {
+            RadialRendererSuppressionRegistry.AdvanceTransientFrameScope();
+            OmniRenderCacheStamp scopeStamp = OmniRenderCacheCoherency.Capture();
+
+            for (int index = 0; index < 4096; index++)
+            {
+                RadialRendererTransientSuppressionLease lease =
+                    RadialRendererSuppressionRegistry.AcquireTransient(
+                        m_Renderer,
+                        RadialTransientSuppressionOwner.EditorBoundary);
+                RadialRendererSuppressionRegistry.ReleaseTransient(lease);
+            }
+
+            Assert.That(
+                OmniRenderCacheCoherency.IsCurrent(
+                    scopeStamp,
+                    OmniRenderCacheDomain.FrameTransient),
+                Is.True,
+                "Renderer件数に比例して中央世代のatomic更新を行ってはいけません。");
+        }
+
+        [Test]
         public void Transfer_ReassertsSuppression_AndRejectsStaleRelease()
         {
             RadialRendererSuppressionLease oldLease =

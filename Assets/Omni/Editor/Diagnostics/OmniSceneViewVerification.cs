@@ -98,6 +98,22 @@ namespace Omni.Editor.Diagnostics
             }
 
             if (string.Equals(
+                    scenario,
+                    nameof(InteractionStageBoundaryGpu) + ".GalaxyAlignment",
+                    StringComparison.Ordinal))
+            {
+                InteractionStageBoundaryGpu.RunAlignmentOnly(onComplete);
+                return;
+            }
+
+            if (string.Equals(
+                    scenario, nameof(InteractionStageGizmoGpu), StringComparison.Ordinal))
+            {
+                InteractionStageGizmoGpu.Run(onComplete);
+                return;
+            }
+
+            if (string.Equals(
                     scenario, nameof(InteractionStageSpaceLookGpu), StringComparison.Ordinal))
             {
                 InteractionStageSpaceLookGpu.Run(onComplete);
@@ -131,6 +147,13 @@ namespace Omni.Editor.Diagnostics
             if (string.Equals(scenario, nameof(GalaxyWheelGpu), StringComparison.Ordinal))
             {
                 GalaxyWheelGpu.Run(onComplete);
+                return;
+            }
+
+            if (string.Equals(
+                    scenario, "GalaxyWheelGpuLegacy", StringComparison.Ordinal))
+            {
+                GalaxyWheelGpu.Run(onComplete, requireBrgOwnership: false);
                 return;
             }
 

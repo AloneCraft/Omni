@@ -509,12 +509,34 @@ namespace Omni.Core
         }
 
         /// <summary>
+        /// 内部の演出計算境界で倍精度値から無損失変換します。
+        /// 公開Logical演算の精度契約を変えず、割当なしの一時評価にだけ使用します。
+        /// </summary>
+        internal static bool TryFromDouble(double value,out LogicalScalar result)
+        {
+            result=Zero;
+            if(!LogicalBitUtility.TryFromDouble(value,FractionalBits,out LogicalIntRaw raw))
+            {
+                return false;
+            }
+
+            result=new LogicalScalar(raw);
+            return true;
+        }
+
+        /// <summary>
         /// 有限なIEEE 754単精度値への変換を試みます。
         /// 単精度の範囲を超える場合は失敗し、必要な丸めは最近接偶数で行います。
         /// </summary>
         public bool TryToFloat(out float result)
         {
             return LogicalBitUtility.TryToFloat(Raw, FractionalBits, out result);
+        }
+
+        /// <summary>内部の演出計算境界で最近接偶数の倍精度値へ変換します。</summary>
+        internal bool TryToDouble(out double result)
+        {
+            return LogicalBitUtility.TryToDouble(Raw,FractionalBits,out result);
         }
 
         /// <summary>

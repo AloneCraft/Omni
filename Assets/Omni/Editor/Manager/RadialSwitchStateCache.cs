@@ -24,6 +24,14 @@ namespace Omni.Editor.Manager
         private bool m_Disposed;
         private int m_DelayedRetryCount;
         private int m_ScheduleVersion;
+        private OmniRenderCacheStamp m_SourceStamp;
+        private bool m_HasSourceStamp;
+
+        private const OmniRenderCacheDomain SourceDependencies =
+            OmniRenderCacheDomain.SceneTopology |
+            OmniRenderCacheDomain.RendererCompatibility |
+            OmniRenderCacheDomain.RendererState |
+            OmniRenderCacheDomain.BackendOwnership;
 
         internal RadialSwitchStateCache(
             Func<RadialRenderingSwitch.State> scan,
@@ -35,7 +43,14 @@ namespace Omni.Editor.Manager
             m_RequestRepaint = requestRepaint ?? throw new ArgumentNullException(nameof(requestRepaint));
         }
 
-        internal RadialRenderingSwitch.State State => m_State;
+        internal RadialRenderingSwitch.State State
+        {
+            get
+            {
+                InvalidateIfSourceGenerationChanged();
+                return m_State;
+            }
+        }
         internal RadialRenderingSwitch.State UnreliableState => m_UnreliableState;
         internal bool HasReliableState => m_HasReliableState;
         internal bool HasUnreliableWarning => m_HasUnreliableWarning;
@@ -140,6 +155,7 @@ namespace Omni.Editor.Manager
                 !StatesEqual(in m_PublishedUnreliableState, in candidate);
             m_PublishedUnreliableState = candidate;
             m_HasUnreliableWarning = true;
+            CaptureSourceStamp();
             if (warningChanged || stateChanged)
             {
                 m_RequestRepaint();
@@ -156,6 +172,7 @@ namespace Omni.Editor.Manager
             m_HasReliableState = true;
             m_HasUnreliableWarning = false;
             m_DelayedRetryCount = 0;
+            CaptureSourceStamp();
 
             if (changed)
             {
@@ -183,6 +200,23 @@ namespace Omni.Editor.Manager
         {
             m_ScheduleVersion++;
             m_HasPendingRefresh = false;
+        }
+
+        private void InvalidateIfSourceGenerationChanged()
+        {
+            if (!m_Disposed && m_HasSourceStamp &&
+                !OmniRenderCacheCoherency.IsCurrent(
+                    m_SourceStamp,
+                    SourceDependencies))
+            {
+                Invalidate();
+            }
+        }
+
+        private void CaptureSourceStamp()
+        {
+            m_SourceStamp = OmniRenderCacheCoherency.Capture();
+            m_HasSourceStamp = true;
         }
 
         private static bool StatesEqual(

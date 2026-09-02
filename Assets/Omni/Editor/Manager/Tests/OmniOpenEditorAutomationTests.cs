@@ -37,6 +37,9 @@ namespace Omni.Editor.Manager.Tests
         private MethodInfo m_AbortActiveTestRequestForEditorState;
         private MethodInfo m_IsAbortProfilerCaptureCommand;
         private MethodInfo m_ReportEditorState;
+        private MethodInfo m_SetSceneCullingForDiagnostics;
+        private MethodInfo m_GetNextDomainReloadGeneration;
+        private MethodInfo m_ReportDomainReloadState;
         private FieldInfo m_ResponsePathField;
         private string m_OriginalRequestId;
         private string m_OriginalSuiteKey;
@@ -94,6 +97,12 @@ namespace Omni.Editor.Manager.Tests
                 "IsAbortProfilerCaptureCommand", flags);
             m_ReportEditorState = m_AutomationType.GetMethod(
                 "ReportEditorState", flags);
+            m_SetSceneCullingForDiagnostics = m_AutomationType.GetMethod(
+                "SetSceneCullingForDiagnostics", flags);
+            m_GetNextDomainReloadGeneration = m_AutomationType.GetMethod(
+                "GetNextDomainReloadGeneration", flags);
+            m_ReportDomainReloadState = m_AutomationType.GetMethod(
+                "ReportDomainReloadState", flags);
             m_ActiveTestRequestId = m_AutomationType.GetField(
                 "s_ActiveTestRequestId", flags);
             m_ResponsePathField = m_AutomationType.GetField("ResponsePath", flags);
@@ -117,6 +126,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsNotNull(m_AbortActiveTestRequestForEditorState);
             Assert.IsNotNull(m_IsAbortProfilerCaptureCommand);
             Assert.IsNotNull(m_ReportEditorState);
+            Assert.IsNotNull(m_SetSceneCullingForDiagnostics);
+            Assert.IsNotNull(m_GetNextDomainReloadGeneration);
+            Assert.IsNotNull(m_ReportDomainReloadState);
             Assert.IsNotNull(m_ValidateSaturnBenchmarkComparison);
             Assert.IsNotNull(m_ResponsePathField);
             m_OriginalRequestId = ReadActiveTestRequestId();
@@ -611,8 +623,156 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// Galaxy総合受入は部分スクリプトを別runとして寄せ集めず、一つのRunIdで
+        /// 段階Scene、U-08、実Galaxy入力/GPU証拠を親manifestへ束ねます。
+        /// </summary>
+        [Test]
+        public void GalaxyFullAcceptance_UsesOneRunIdAndRestoresWorkspaceOnFailure()
+        {
+            string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
+            string scriptPath = Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniGalaxyFull.ps1");
+
+            Assert.That(File.Exists(scriptPath), Is.True,
+                "verify-galaxy-fullの外部実行入口がありません。");
+            string script = File.ReadAllText(scriptPath);
+
+            StringAssert.Contains("Invoke-OmniInteractionStageAcceptance.ps1", script);
+            StringAssert.Contains("Invoke-OmniGalaxyU08Acceptance.ps1", script);
+            StringAssert.Contains("Invoke-OmniGalaxyExternalInput.ps1", script);
+            int sharedRunIdUses = script.Split(
+                new[] { "-RunId $RunId" },
+                StringSplitOptions.None).Length - 1;
+            Assert.That(sharedRunIdUses,
+                Is.GreaterThanOrEqualTo(2),
+                "子受入は親と同じRunIdを受け取る必要があります。");
+            StringAssert.Contains("InteractionStageFocusGpu", script);
+            StringAssert.Contains("GalaxyWheelGpu", script);
+            StringAssert.Contains("GalaxyWheelGpuLegacy", script);
+            StringAssert.Contains("InteractionStageGizmoGpu", script);
+            StringAssert.Contains("InteractionStageBoundaryGpu.GalaxyAlignment", script);
+            StringAssert.Contains("$galaxyShowPresets", script);
+            StringAssert.Contains("'standard', 'short', 'long'", script);
+            StringAssert.Contains("verify-galaxy:$preset", script);
+            StringAssert.Contains("play-galaxy:$preset", script);
+            StringAssert.Contains("Wait-GalaxyPlayResult", script);
+            StringAssert.Contains("targetPixels=", script);
+            StringAssert.Contains("targetMask=", script);
+            StringAssert.Contains("captionMain=", script);
+            StringAssert.Contains("captionSub=", script);
+            StringAssert.Contains("GalaxyShowShot", script);
+            StringAssert.Contains("galaxy-full.json", script);
+            StringAssert.Contains("finally", script);
+            StringAssert.Contains("open-galaxy-scene", script);
+            StringAssert.Contains("scene-brg-state", script);
+            StringAssert.Contains("diagnostic-domain-reload", script);
+            StringAssert.Contains("diagnostic-domain-reload-state", script);
+            StringAssert.Contains("diagnostic-reload-active-scene", script);
+            StringAssert.Contains("scene-culling-off", script);
+            StringAssert.Contains("scene-culling-on", script);
+            StringAssert.Contains("lifecycle-domain-reload", script);
+            StringAssert.Contains("lifecycle-scene-reload", script);
+            StringAssert.Contains("initialEditorState", script);
+            StringAssert.Contains("restoreFailure", script);
+        }
+
+        /// <summary>外部受入が使うカリング切替は共通状態を変更し、元へ戻せます。</summary>
+        [Test]
+        public void SceneCullingDiagnostics_TogglesSharedStateAndReportsIt()
+        {
+            bool original = Omni.OmniCullingDebug.UseCulling;
+            try
+            {
+                string disabled = (string)m_SetSceneCullingForDiagnostics.Invoke(
+                    null, new object[] { false });
+                Assert.That(Omni.OmniCullingDebug.UseCulling, Is.False);
+                Assert.That(disabled, Does.Contain("useCulling=False"));
+
+                string enabled = (string)m_SetSceneCullingForDiagnostics.Invoke(
+                    null, new object[] { true });
+                Assert.That(Omni.OmniCullingDebug.UseCulling, Is.True);
+                Assert.That(enabled, Does.Contain("useCulling=True"));
+            }
+            finally
+            {
+                m_SetSceneCullingForDiagnostics.Invoke(null, new object[] { original });
+            }
+        }
+
+        /// <summary>Domain Reload世代は単調増加し、int上限でも0へ戻りません。</summary>
+        [TestCase(0, 1)]
+        [TestCase(41, 42)]
+        [TestCase(int.MaxValue, 1)]
+        public void DomainReloadGeneration_AdvancesWithoutZero(
+            int currentGeneration,
+            int expectedGeneration)
+        {
+            int actual = (int)m_GetNextDomainReloadGeneration.Invoke(
+                null, new object[] { currentGeneration });
+
+            Assert.That(actual, Is.EqualTo(expectedGeneration));
+            Assert.That(actual, Is.Not.Zero);
+            Assert.That((string)m_ReportDomainReloadState.Invoke(null, null),
+                Does.Contain("generation="));
+        }
+
+        /// <summary>
+        /// Legacy受入はGPU画素と実入力を共通のまま維持し、BRG固有所有権だけを分岐します。
+        /// </summary>
+        [Test]
+        public void GalaxyLegacyWheelScenario_SeparatesOnlyBrgOwnershipChecks()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(
+                UnityEngine.Application.dataPath,
+                ".."));
+            string dispatcher = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "Diagnostics",
+                "OmniSceneViewVerification.cs"));
+            string verifier = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "Diagnostics",
+                "GalaxyWheelGpu.cs"));
+
+            StringAssert.Contains("GalaxyWheelGpuLegacy", dispatcher);
+            StringAssert.Contains("requireBrgOwnership: false", dispatcher);
+            StringAssert.Contains("if (!s_RequireBrgOwnership)", verifier);
+            StringAssert.Contains("TryValidateTargetPixels(", verifier);
+            StringAssert.Contains("TryImageDifferenceRatio(", verifier);
+            StringAssert.Contains("RequestExternalPointerGesture(", verifier);
+        }
+
+        /// <summary>
         /// 性能計測PlayerのIPCは、Build Settingsに依存しない許可済みのシーン名だけをBuilderへ渡します。
         /// </summary>
+        [TestCase("build-performance:S00", "S00")]
+        [TestCase("build-performance:S01", "S01")]
+        [TestCase("build-performance:S02", "S02")]
+        [TestCase("build-performance:S03", "S03")]
+        [TestCase("build-performance:S04", "S04")]
+        [TestCase("build-performance:S05", "S05")]
+        [TestCase("build-performance:S06", "S06")]
+        [TestCase("build-performance:S07", "S07")]
+        [TestCase("build-performance:S08A", "S08A")]
+        [TestCase("build-performance:S08B", "S08B")]
+        [TestCase("build-performance:S08Y", "S08Y")]
+        [TestCase("build-performance:S08Z", "S08Z")]
+        [TestCase("build-performance:S08", "S08")]
+        [TestCase("build-performance:S09A", "S09A")]
+        [TestCase("build-performance:S09B", "S09B")]
+        [TestCase("build-performance:S09C", "S09C")]
+        [TestCase("build-performance:S09D", "S09D")]
+        [TestCase("build-performance:S09", "S09")]
+        [TestCase("build-performance:S10", "S10")]
+        [TestCase("build-performance:S10A", "S10A")]
         [TestCase("build-performance:Galaxy", "Galaxy")]
         [TestCase("build-performance:Scale", "Scale")]
         [TestCase("build-performance:Saturn", "Saturn")]
@@ -681,7 +841,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 正常なschema v4 JSONを指すmanifestは、Automationが既存C# validatorの合格DTOを
+        /// 正常なschema v6 JSONを指すmanifestは、Automationが既存C# validatorの合格DTOを
         /// 返すことを確認します。
         /// </summary>
         [Test]
@@ -801,7 +961,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 既存C# validatorが合格できるschema v4測定JSONをテスト専用に書き出します。
+        /// 既存C# validatorが合格できるschema v6測定JSONをテスト専用に書き出します。
         /// </summary>
         private static string WriteBenchmarkComparisonReport(
             string directory,
@@ -813,7 +973,7 @@ namespace Omni.Editor.Manager.Tests
         {
             var report = new BenchmarkReport
             {
-                schemaVersion = 4,
+                schemaVersion = 6,
                 unityVersion = "6000.5.0f1",
                 platform = "WindowsPlayer",
                 developmentBuild = true,
@@ -860,6 +1020,8 @@ namespace Omni.Editor.Manager.Tests
                 hasRequiredFrameTiming = true,
                 hasRequiredRecorders = true,
                 hasRequiredGcRecorder = true,
+                gcAllocationScope = "MainThread",
+                gcAllocationMetric = "GC.Alloc.Sample.Count",
                 hasSteadyStateZeroGcAllocation = true,
                 scenePreparationSucceeded = true,
                 counterCaptureSucceeded = true,
@@ -979,7 +1141,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// schema v4 validatorの入力に合わせるテスト専用レポートです。
+        /// schema v6 validatorの入力に合わせるテスト専用レポートです。
         /// </summary>
         [Serializable]
         private sealed class BenchmarkReport
@@ -1018,6 +1180,8 @@ namespace Omni.Editor.Manager.Tests
             public bool hasRequiredFrameTiming;
             public bool hasRequiredRecorders;
             public bool hasRequiredGcRecorder;
+            public string gcAllocationScope;
+            public string gcAllocationMetric;
             public bool hasSteadyStateZeroGcAllocation;
             public bool scenePreparationSucceeded;
             public bool counterCaptureSucceeded;
@@ -1030,7 +1194,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// schema v4の実行環境情報を表すテスト用DTOです。
+        /// schema v6の実行環境情報を表すテスト用DTOです。
         /// </summary>
         [Serializable]
         private sealed class BenchmarkEnvironment
@@ -1049,7 +1213,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// schema v4のFrameTiming統計値を表すテスト用DTOです。
+        /// schema v6のFrameTiming統計値を表すテスト用DTOです。
         /// </summary>
         [Serializable]
         private sealed class BenchmarkTiming

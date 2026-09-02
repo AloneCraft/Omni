@@ -1,6 +1,7 @@
 using System;
 using Omni;
 using Omni.Core;
+using Omni.Diagnostics;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -80,7 +81,7 @@ namespace Omni
             float log2ViewScale,
             in LogicalScalar logicalFarClip)
         {
-            m_Mode = Enum.IsDefined(typeof(RadialMode), mode) ? mode : DefaultMode;
+            m_Mode = IsDefinedMode(mode) ? mode : DefaultMode;
             m_RadialScale = IsPositiveFinite(radialScale) ? radialScale : DefaultRadialScale;
             m_LinearRadius = IsPositiveFinite(linearRadius) ? linearRadius : DefaultLinearRadius;
             m_Log2ViewScale = IsFinite(log2ViewScale) ? log2ViewScale : DefaultLog2ViewScale;
@@ -94,7 +95,7 @@ namespace Omni
             DefaultLinearRadius);
 
         /// <summary>ワープカーブの種類です。</summary>
-        public RadialMode Mode => Enum.IsDefined(typeof(RadialMode), m_Mode) ? m_Mode : DefaultMode;
+        public RadialMode Mode => IsDefinedMode(m_Mode) ? m_Mode : DefaultMode;
 
         /// <summary>放射スケールSです。常に正で有限な値を返します。</summary>
         public float RadialScale => IsPositiveFinite(m_RadialScale) ? m_RadialScale : DefaultRadialScale;
@@ -389,19 +390,39 @@ namespace Omni
                 return false;
             }
 
-            int highestBit = LogicalBitUtility.HighestSetBitPosition(value.Raw);
-            int exponent = highestBit - LogicalScalar.FractionalBits;
-            if (!LogicalScalar.TryScaleByPowerOfTwo(value, -exponent, out LogicalScalar normalized) ||
-                !normalized.TryToFloat(out float normalizedFloat) ||
-                !IsPositiveFinite(normalizedFloat))
+            int highestBit;
+            using (OmniPerformanceMarkers.LogicalGetLog2HighestBit.Auto())
             {
-                return false;
+                highestBit = LogicalBitUtility.HighestSetBitPosition(value.Raw);
+            }
+            int exponent = highestBit - LogicalScalar.FractionalBits;
+            LogicalScalar normalized;
+            using (OmniPerformanceMarkers.LogicalGetLog2Scale.Auto())
+            {
+                if (!LogicalScalar.TryScaleByPowerOfTwo(value, -exponent, out normalized))
+                {
+                    return false;
+                }
             }
 
-            float candidate = exponent + Log2(normalizedFloat);
-            if (!IsFinite(candidate))
+            float normalizedFloat;
+            using (OmniPerformanceMarkers.LogicalGetLog2Convert.Auto())
             {
-                return false;
+                if (!normalized.TryToFloat(out normalizedFloat) ||
+                    !IsPositiveFinite(normalizedFloat))
+                {
+                    return false;
+                }
+            }
+
+            float candidate;
+            using (OmniPerformanceMarkers.LogicalGetLog2Finish.Auto())
+            {
+                candidate = exponent + Log2(normalizedFloat);
+                if (!IsFinite(candidate))
+                {
+                    return false;
+                }
             }
 
             log2Value = candidate;
@@ -735,7 +756,19 @@ namespace Omni
 
         private static bool IsPositive(in LogicalScalar value)
         {
-            return value > LogicalScalar.Zero;
+            // ゼロとの大小比較は不要です。IL2CPP Development Playerでは
+            // LogicalScalar.CompareTo経路がGC.Alloc sampleを発生させるため、固定小数の
+            // 正本である符号bitとzero判定から直接決め、毎Camera描画を割り当てなしにします。
+            return !value.IsNegative && !value.IsZero;
+        }
+
+        private static bool IsDefinedMode(RadialMode mode)
+        {
+            // Enum.IsDefined(Type, object) はRadialModeをboxします。RadialSettingsは
+            // Cameraごとの投影・View publishから複数回参照されるため、公開されている
+            // 有効値を明示比較し、定常描画のManaged GCを発生させません。
+            return mode == RadialMode.SmoothLinearLog ||
+                mode == RadialMode.ThresholdLinearLog;
         }
 
         private static bool IsFinite(float value)

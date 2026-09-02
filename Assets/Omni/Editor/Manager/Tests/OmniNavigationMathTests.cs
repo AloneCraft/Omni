@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
@@ -686,15 +687,15 @@ namespace Omni.Editor.Manager.Tests
 
                 if (scenarioId.EndsWith("-horizontal", StringComparison.Ordinal))
                 {
-                    Assert.That(drag, Is.EqualTo(new Vector2(120.0f, 0.0f)), scenarioId);
+                    Assert.That(drag, Is.EqualTo(new Vector2(40.0f, 0.0f)), scenarioId);
                 }
                 else if (scenarioId.EndsWith("-vertical", StringComparison.Ordinal))
                 {
-                    Assert.That(drag, Is.EqualTo(new Vector2(0.0f, 120.0f)), scenarioId);
+                    Assert.That(drag, Is.EqualTo(new Vector2(0.0f, 40.0f)), scenarioId);
                 }
                 else
                 {
-                    Assert.That(drag, Is.EqualTo(new Vector2(90.0f, 70.0f)), scenarioId);
+                    Assert.That(drag, Is.EqualTo(new Vector2(30.0f, 24.0f)), scenarioId);
                 }
             }
 
@@ -739,6 +740,150 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(expected));
         }
 
+        [TestCase(true, UnityEditor.ViewTool.Pan, true)]
+        [TestCase(true, UnityEditor.ViewTool.None, true)]
+        [TestCase(false, UnityEditor.ViewTool.FPS, true)]
+        [TestCase(false, UnityEditor.ViewTool.Pan, false)]
+        public void SpaceLookDragOwnership_LatchedMouseDownDoesNotWaitForUnityFpsTool(
+            bool hasLatchedGesture,
+            UnityEditor.ViewTool viewTool,
+            bool expected)
+        {
+            // beforeSceneGuiがUnity標準clutchより先に呼ばれるため、最初のMouseDragでは
+            // Tools.viewToolがまだFPSではありません。MouseDownで所有済みならその順序に
+            // 依存せずOmniが同じgestureを継続しなければなりません。
+            Assert.That(
+                OmniSpaceLookDriver.ShouldHandleDragForTesting(
+                    hasLatchedGesture,
+                    viewTool),
+                Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void SpaceLookInput_ObservesBeforeAndAppliesAfterUnitySceneViewHandling()
+        {
+            string controllerSource = File.ReadAllText(Path.Combine(
+                UnityEngine.Application.dataPath,
+                "Omni/Editor/SceneViewLogical/SceneViewLogicalViewportController.cs"));
+            int beforeSceneGui = controllerSource.IndexOf(
+                "private static void OnBeforeSceneGui", StringComparison.Ordinal);
+            int shortcut = controllerSource.IndexOf(
+                "[Shortcut(\"Omni/Frame Logical Selection\"", StringComparison.Ordinal);
+            int duringSceneGui = controllerSource.IndexOf(
+                "private static void OnSceneGui", StringComparison.Ordinal);
+            int nativeInputMarker = controllerSource.IndexOf(
+                "private static void MarkNativeViewportInput", StringComparison.Ordinal);
+
+            Assert.That(beforeSceneGui, Is.GreaterThanOrEqualTo(0));
+            Assert.That(shortcut, Is.GreaterThan(beforeSceneGui));
+            Assert.That(duringSceneGui, Is.GreaterThan(shortcut));
+            Assert.That(nativeInputMarker, Is.GreaterThan(duringSceneGui));
+            string beforeSceneGuiBody = controllerSource.Substring(
+                beforeSceneGui, shortcut - beforeSceneGui);
+            StringAssert.Contains(
+                "OmniSpaceLookDriver.ObserveBeforeSceneGui", beforeSceneGuiBody);
+            StringAssert.DoesNotContain(
+                "OmniSpaceLookDriver.TryHandleSceneGui", beforeSceneGuiBody,
+                "The pre-Unity phase must not consume the drag or Unity opens an RMB popup.");
+            string duringSceneGuiBody = controllerSource.Substring(
+                duringSceneGui, nativeInputMarker - duringSceneGui);
+            StringAssert.Contains(
+                "OmniSpaceLookDriver.TryHandleSceneGui", duringSceneGuiBody);
+
+            string driverSource = File.ReadAllText(Path.Combine(
+                UnityEngine.Application.dataPath,
+                "Omni/Editor/SceneViewNavigation/OmniSpaceLookDriver.cs"));
+            int observer = driverSource.IndexOf(
+                "internal static void ObserveBeforeSceneGui", StringComparison.Ordinal);
+            int handler = driverSource.IndexOf(
+                "internal static bool TryHandleSceneGui", StringComparison.Ordinal);
+            Assert.That(observer, Is.GreaterThanOrEqualTo(0));
+            Assert.That(handler, Is.GreaterThan(observer));
+            string observerBody = driverSource.Substring(observer, handler - observer);
+            StringAssert.Contains("state.HasPendingRotation = true", observerBody);
+            StringAssert.DoesNotContain(
+                "current.Use()", driverSource,
+                "Unity must observe the complete RMB drag or it opens a native context popup.");
+            StringAssert.Contains("TryApplyPendingRotation", driverSource.Substring(handler));
+            StringAssert.Contains(
+                "EditorApplication.delayCall += ApplyPendingRotationsAfterUnity", driverSource,
+                "Omni rotation must be committed only after Unity finishes its own Scene View event.");
+        }
+
+        [TestCase(EventType.MouseDown, 1, false, 100.0f, 100.0f, true)]
+        [TestCase(EventType.MouseDrag, 1, false, 799.0f, 599.0f, true)]
+        [TestCase(EventType.MouseDown, 1, false, -1.0f, 100.0f, false)]
+        [TestCase(EventType.MouseDrag, 1, false, 800.0f, 100.0f, false)]
+        [TestCase(EventType.MouseDown, 0, false, 100.0f, 100.0f, false)]
+        [TestCase(EventType.MouseDown, 1, true, 100.0f, 100.0f, false)]
+        [TestCase(EventType.Repaint, 1, false, 100.0f, 100.0f, false)]
+        public void SpaceLookPointerOwnership_UsesCurrentSceneGuiViewportNotMouseOverCache(
+            EventType eventType,
+            int button,
+            bool alt,
+            float x,
+            float y,
+            bool expected)
+        {
+            Assert.That(
+                OmniSpaceLookDriver.IsPointerEventOwnedBySceneViewForTesting(
+                    eventType,
+                    button,
+                    alt,
+                    new Vector2(x, y),
+                    800,
+                    600),
+                Is.EqualTo(expected));
+        }
+
+        [TestCase(true, EventType.MouseDrag, 1, false, -100.0f, 100.0f, true)]
+        [TestCase(true, EventType.MouseDrag, 1, false, 900.0f, 700.0f, true)]
+        [TestCase(false, EventType.MouseDrag, 1, false, 900.0f, 100.0f, false)]
+        [TestCase(true, EventType.MouseDrag, 1, true, 900.0f, 100.0f, false)]
+        [TestCase(true, EventType.MouseDown, 1, false, 900.0f, 100.0f, false)]
+        public void SpaceLookLatchedGesture_KeepsOwnershipOutsideViewportUntilRelease(
+            bool hasLatchedGesture,
+            EventType eventType,
+            int button,
+            bool alt,
+            float x,
+            float y,
+            bool expected)
+        {
+            Assert.That(
+                OmniSpaceLookDriver.ShouldRoutePointerEventForTesting(
+                    hasLatchedGesture,
+                    eventType,
+                    button,
+                    alt,
+                    new Vector2(x, y),
+                    800,
+                    600),
+                Is.EqualTo(expected));
+        }
+
+        [TestCase(true, 1, 0, true)]
+        [TestCase(true, 3, 0, true)]
+        [TestCase(true, 0, 0, false)]
+        [TestCase(false, 1, 0, false)]
+        [TestCase(true, 1, 42, false)]
+        public void SpaceLookIgnoreTermination_CompletesOnlyReleasedAppliedGesture(
+            bool active,
+            int appliedDragEventCount,
+            int hotControl,
+            bool expected)
+        {
+            // Unity標準clutchはMouseUpをduringSceneGuiへ渡さず、hotControl解放後の
+            // Ignoreだけを通知する場合があります。既に適用済みの所有gestureなら正常終了、
+            // 未適用または他control所有中ならCancelとして扱います。
+            Assert.That(
+                OmniSpaceLookDriver.ShouldCompleteOnIgnoreForTesting(
+                    active,
+                    appliedDragEventCount,
+                    hotControl),
+                Is.EqualTo(expected));
+        }
+
         [Test]
         public void RmbModeScenarioMatrix_ContainsNineResolvableCells()
         {
@@ -758,6 +903,38 @@ namespace Omni.Editor.Manager.Tests
                     scenarioId);
                 Assert.That(mode, Is.Not.Empty, scenarioId);
                 Assert.That(drag.sqrMagnitude, Is.GreaterThan(0.0f), scenarioId);
+
+                bool orthographic = string.Equals(
+                    mode,
+                    "Orthographic",
+                    StringComparison.Ordinal);
+                if (scenarioId.EndsWith("-horizontal", StringComparison.Ordinal))
+                {
+                    Assert.That(
+                        drag,
+                        Is.EqualTo(orthographic
+                            ? new Vector2(120.0f, 0.0f)
+                            : new Vector2(40.0f, 0.0f)),
+                        scenarioId);
+                }
+                else if (scenarioId.EndsWith("-vertical", StringComparison.Ordinal))
+                {
+                    Assert.That(
+                        drag,
+                        Is.EqualTo(orthographic
+                            ? new Vector2(0.0f, 120.0f)
+                            : new Vector2(0.0f, 40.0f)),
+                        scenarioId);
+                }
+                else
+                {
+                    Assert.That(
+                        drag,
+                        Is.EqualTo(orthographic
+                            ? new Vector2(90.0f, 70.0f)
+                            : new Vector2(30.0f, 24.0f)),
+                        scenarioId);
+                }
             }
 
             Assert.That(
@@ -766,6 +943,92 @@ namespace Omni.Editor.Manager.Tests
                     out _,
                     out _),
                 Is.False);
+        }
+
+        [Test]
+        public void RmbGpuVerification_RecordsOnlyAfterPostGestureSettleWindow()
+        {
+            string source = File.ReadAllText(Path.Combine(
+                UnityEngine.Application.dataPath,
+                "Omni/Editor/Diagnostics/InteractionStageSpaceLookGpu.cs"));
+            int requestMethod = source.IndexOf(
+                "private static void RequestRightDrag()",
+                StringComparison.Ordinal);
+            int recordMethod = source.IndexOf(
+                "private static void RecordPostInputState()",
+                StringComparison.Ordinal);
+            string requestBody = source.Substring(
+                requestMethod,
+                recordMethod - requestMethod);
+            StringAssert.Contains(
+                "Begin(Phase.SettleAfterInput, PostGestureStabilityUpdates);",
+                requestBody);
+            StringAssert.DoesNotContain("Phase.RecordAfterInput", requestBody);
+
+            int settleCase = source.IndexOf(
+                "case Phase.SettleAfterInput:",
+                StringComparison.Ordinal);
+            int confirmCase = source.IndexOf(
+                "case Phase.ConfirmAfterInput:",
+                StringComparison.Ordinal);
+            int verifyCase = source.IndexOf(
+                "case Phase.Verify:",
+                StringComparison.Ordinal);
+            Assert.That(requestMethod, Is.GreaterThanOrEqualTo(0));
+            Assert.That(recordMethod, Is.GreaterThan(requestMethod));
+            Assert.That(settleCase, Is.GreaterThanOrEqualTo(0));
+            Assert.That(confirmCase, Is.GreaterThan(settleCase));
+            Assert.That(verifyCase, Is.GreaterThan(confirmCase));
+            StringAssert.Contains(
+                "RecordPostInputState();",
+                source.Substring(settleCase, confirmCase - settleCase));
+            StringAssert.DoesNotContain(
+                "BeginCapture(before: false);",
+                source.Substring(settleCase, confirmCase - settleCase));
+            StringAssert.Contains(
+                "BeginCapture(before: false);",
+                source.Substring(confirmCase, verifyCase - confirmCase));
+
+            int verifyMethod = source.IndexOf(
+                "private static void Verify()",
+                StringComparison.Ordinal);
+            string recordBody = source.Substring(
+                recordMethod,
+                verifyMethod - recordMethod);
+            StringAssert.Contains(
+                "Begin(Phase.ConfirmAfterInput, PostGestureConfirmationUpdates);",
+                recordBody);
+        }
+
+        [TestCase(false, false, "Unity")]
+        [TestCase(false, true, "Unity")]
+        [TestCase(true, false, "Radial")]
+        [TestCase(true, true, "Unity")]
+        public void RmbTargetEvidence_SelectsGpuIdProjectionWithoutColourFallback(
+            bool radialFixture,
+            bool orthographic,
+            string expected)
+        {
+            Assert.That(
+                InteractionStageSpaceLookGpu.ResolveTargetMaskProjectionForTesting(
+                    radialFixture,
+                    orthographic).ToString(),
+                Is.EqualTo(expected));
+        }
+
+        [TestCase("upright-horizontal", false)]
+        [TestCase("roll-diagonal", false)]
+        [TestCase("orthographic-roll-horizontal", false)]
+        [TestCase("2d-diagonal", false)]
+        [TestCase("locked-horizontal", false)]
+        public void RmbTargetEvidence_DoesNotMutateAuthoringMaterialForVerification(
+            string scenarioId,
+            bool expected)
+        {
+            Assert.That(
+                InteractionStageSpaceLookGpu
+                    .RequiresDedicatedTargetColourForTesting(scenarioId),
+                Is.EqualTo(expected));
         }
 
         [Test]

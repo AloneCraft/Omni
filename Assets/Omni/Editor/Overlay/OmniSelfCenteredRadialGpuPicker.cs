@@ -39,6 +39,12 @@ namespace Omni.Editor.Overlay
             CommandBuffer,
         }
 
+        private enum ProjectionContract
+        {
+            Radial,
+            Unity,
+        }
+
         /// <summary>GPU Pickerの結果と、同一MouseUp内での失敗段階を保持します。</summary>
         internal readonly struct PickResult
         {
@@ -167,7 +173,8 @@ namespace Omni.Editor.Overlay
             Rect region = new(guiPosition.x, guiPosition.y, 1.0f, 1.0f);
             return RenderAndRead(
                 sceneView.GetEntityId(), sceneView.camera, in context, in snapshot, region,
-                guiPosition, ClickPickSize, ClickPickSize, true);
+                guiPosition, ClickPickSize, ClickPickSize, true,
+                ProjectionContract.Radial);
         }
 
         /// <summary>指定矩形に含まれる Radial GameObject を同期取得します。</summary>
@@ -177,31 +184,157 @@ namespace Omni.Editor.Overlay
             Rect guiRect,
             List<GameObject> hits)
         {
+            return TryPickRectDetailed(sceneView, in context, guiRect, hits).Status;
+        }
+
+        /// <summary>
+        /// 矩形Pickingの結果を候補数・Draw数・失敗段階込みで返します。
+        /// 通常選択と検証が同じ描画入口を使いながら、Missの原因を失わないための契約です。
+        /// </summary>
+        internal static PickResult TryPickRectDetailed(
+            SceneView sceneView,
+            in SceneViewLogicalRenderContext context,
+            Rect guiRect,
+            List<GameObject> hits)
+        {
             if (hits == null)
             {
-                return PickStatus.NotReady;
+                return new PickResult(
+                    PickStatus.NotReady, null, PickFailureStage.InvalidInput, 0, 0, 0);
             }
 
             hits.Clear();
             s_HitIds.Clear();
-            if (!TryPrepare(sceneView, out RadialViewSnapshot snapshot, out _))
+            if (!TryPrepare(
+                    sceneView,
+                    out RadialViewSnapshot snapshot,
+                    out PickFailureStage failureStage))
             {
-                return PickStatus.NotReady;
+                return new PickResult(
+                    PickStatus.NotReady, null, failureStage, 0, 0, 0);
             }
 
             Rect clipped = ClipToCamera(guiRect, sceneView.camera);
             if (clipped.width <= 0.0f || clipped.height <= 0.0f)
             {
-                return PickStatus.Miss;
+                return new PickResult(
+                    PickStatus.Miss, null, PickFailureStage.InvalidInput, 0, 0, 0);
             }
 
             int width = Mathf.Clamp(
                 Mathf.CeilToInt(clipped.width), 1, sceneView.camera.pixelWidth);
             int height = Mathf.Clamp(
                 Mathf.CeilToInt(clipped.height), 1, sceneView.camera.pixelHeight);
-            PickStatus status = RenderAndRead(
+            PickResult result = RenderAndRead(
                 sceneView.GetEntityId(), sceneView.camera, in context, in snapshot, clipped,
-                clipped.center, width, height, false).Status;
+                clipped.center, width, height, false,
+                ProjectionContract.Radial);
+
+            PopulateHits(hits);
+
+            return NormalizeRectResult(result, hits.Count);
+        }
+
+        /// <summary>
+        /// Unity標準投影で表示中のScene Viewを、同じGPU ID形式で矩形取得します。
+        /// Radial Snapshotが存在しない正投影／2D／Unity表示の明示的な検証経路であり、
+        /// Radial製品PickingのUnavailable契約を暗黙にFallbackさせません。
+        /// </summary>
+        internal static PickResult TryPickUnityRectDetailed(
+            SceneView sceneView,
+            Rect guiRect,
+            List<GameObject> hits)
+        {
+            if (hits == null)
+            {
+                return new PickResult(
+                    PickStatus.NotReady, null, PickFailureStage.InvalidInput, 0, 0, 0);
+            }
+
+            hits.Clear();
+            s_HitIds.Clear();
+            Camera camera = sceneView == null ? null : sceneView.camera;
+            if (camera == null || camera.cameraType != CameraType.SceneView ||
+                camera.pixelWidth <= 0 || camera.pixelHeight <= 0)
+            {
+                return new PickResult(
+                    PickStatus.NotReady, null, PickFailureStage.InvalidInput, 0, 0, 0);
+            }
+
+            // 明示的なGPU検証時だけcold-path収集を保証します。通常Repaintや製品Pickingからは
+            // 呼ばれず、Radial Snapshotの有無をUnity投影の可用性へ混入させません。
+            RadialGlobalRenderSystem.EnsureTargetsCollected();
+            Rect clipped = ClipToCamera(guiRect, camera);
+            if (clipped.width <= 0.0f || clipped.height <= 0.0f)
+            {
+                return new PickResult(
+                    PickStatus.Miss, null, PickFailureStage.InvalidInput, 0, 0, 0);
+            }
+
+            int width = Mathf.Clamp(Mathf.CeilToInt(clipped.width), 1, camera.pixelWidth);
+            int height = Mathf.Clamp(Mathf.CeilToInt(clipped.height), 1, camera.pixelHeight);
+            SceneViewLogicalRenderContext context = default;
+            RadialViewSnapshot snapshot = default;
+            PickResult result = RenderAndRead(
+                sceneView.GetEntityId(), camera, in context, in snapshot, clipped,
+                clipped.center, width, height, false,
+                ProjectionContract.Unity);
+
+            PopulateHits(hits);
+            return NormalizeRectResult(result, hits.Count);
+        }
+
+        /// <summary>
+        /// Game Cameraの実GPU画像と同じRadial Snapshotで全画面ID maskを取得します。
+        /// 総合検証専用のcold pathで、通常描画や毎フレーム処理からは呼びません。
+        /// </summary>
+        internal static PickResult TryPickCameraRectDetailed(
+            Camera camera,
+            Rect pixelRect,
+            List<GameObject> hits)
+        {
+            if (hits == null)
+            {
+                return new PickResult(
+                    PickStatus.NotReady, null, PickFailureStage.InvalidInput, 0, 0, 0);
+            }
+
+            hits.Clear();
+            s_HitIds.Clear();
+            if (camera == null || camera.pixelWidth <= 0 || camera.pixelHeight <= 0)
+            {
+                return new PickResult(
+                    PickStatus.NotReady, null, PickFailureStage.InvalidInput, 0, 0, 0);
+            }
+
+            if (!TryPrepareCamera(
+                    camera,
+                    out RadialViewSnapshot snapshot,
+                    out PickFailureStage failureStage))
+            {
+                return new PickResult(
+                    PickStatus.NotReady, null, failureStage, 0, 0, 0);
+            }
+
+            Rect clipped = ClipToCamera(pixelRect, camera);
+            if (clipped.width <= 0.0f || clipped.height <= 0.0f)
+            {
+                return new PickResult(
+                    PickStatus.Miss, null, PickFailureStage.InvalidInput, 0, 0, 0);
+            }
+
+            int width = Mathf.Clamp(Mathf.CeilToInt(clipped.width), 1, camera.pixelWidth);
+            int height = Mathf.Clamp(Mathf.CeilToInt(clipped.height), 1, camera.pixelHeight);
+            SceneViewLogicalRenderContext context = default;
+            PickResult result = RenderAndRead(
+                camera.GetEntityId(), camera, in context, in snapshot, clipped,
+                clipped.center, width, height, false, ProjectionContract.Radial);
+            PopulateHits(hits);
+            return NormalizeRectResult(result, hits.Count);
+        }
+
+        private static void PopulateHits(List<GameObject> hits)
+        {
 
             foreach (int id in s_HitIds)
             {
@@ -215,7 +348,19 @@ namespace Omni.Editor.Overlay
                 }
             }
 
-            return hits.Count > 0 ? PickStatus.Hit : status;
+        }
+
+        private static PickResult NormalizeRectResult(PickResult result, int hitCount)
+        {
+            return hitCount > 0 && result.Status != PickStatus.Hit
+                ? new PickResult(
+                    PickStatus.Hit,
+                    null,
+                    result.FailureStage,
+                    result.CandidateCount,
+                    result.DrawCount,
+                    result.DecodedId)
+                : result;
         }
 
         /// <summary>クリック用投影行列をテスト可能な形で構築します。</summary>
@@ -389,6 +534,39 @@ namespace Omni.Editor.Overlay
             return true;
         }
 
+        private static bool TryPrepareCamera(
+            Camera camera,
+            out RadialViewSnapshot snapshot,
+            out PickFailureStage failureStage)
+        {
+            snapshot = default;
+            failureStage = PickFailureStage.Snapshot;
+            if (camera == null || camera.pixelWidth <= 0 || camera.pixelHeight <= 0)
+            {
+                return false;
+            }
+
+            if (!IsUsableSnapshot(camera, out snapshot))
+            {
+                RadialGlobalRenderSystem.ApplyForCamera(camera);
+                try
+                {
+                    if (!IsUsableSnapshot(camera, out snapshot))
+                    {
+                        return false;
+                    }
+                }
+                finally
+                {
+                    RadialGlobalRenderSystem.RestoreCameraOverrides(camera);
+                }
+            }
+
+            RadialGlobalRenderSystem.EnsureTargetsCollected();
+            failureStage = PickFailureStage.None;
+            return true;
+        }
+
         private static bool IsUsableSnapshot(
             Camera camera, out RadialViewSnapshot snapshot)
         {
@@ -422,7 +600,8 @@ namespace Omni.Editor.Overlay
             Vector2 sampleCenter,
             int width,
             int height,
-            bool clickPick)
+            bool clickPick,
+            ProjectionContract projectionContract)
         {
             if (camera == null || width <= 0 || height <= 0)
             {
@@ -437,7 +616,13 @@ namespace Omni.Editor.Overlay
             for (int i = 0; i < targets.Count; i++)
             {
                 Renderer renderer = targets[i];
-                if (CanDraw(renderer, camera, in context, in snapshot, out _))
+                if (CanDraw(
+                        renderer,
+                        camera,
+                        in context,
+                        in snapshot,
+                        projectionContract,
+                        out _))
                 {
                     s_ObjectsById.Add(renderer.gameObject);
                 }
@@ -475,8 +660,11 @@ namespace Omni.Editor.Overlay
                 s_Command.ClearRenderTarget(true, true, Color.clear, clearDepth);
                 Matrix4x4 projection = BuildPickProjection(
                     camera.pixelWidth, camera.pixelHeight, sampleCenter, width, height);
+                Matrix4x4 pickerView = projectionContract == ProjectionContract.Radial
+                    ? Matrix4x4.identity
+                    : camera.worldToCameraMatrix;
                 s_Command.SetViewProjectionMatrices(
-                    Matrix4x4.identity, projection * camera.projectionMatrix);
+                    pickerView, projection * camera.projectionMatrix);
 
                 int objectIndex = 0;
                 int drawCount = 0;
@@ -485,6 +673,7 @@ namespace Omni.Editor.Overlay
                     Renderer renderer = targets[i];
                     if (!CanDraw(
                             renderer, camera, in context, in snapshot,
+                            projectionContract,
                             out RadialTransform radialTransform))
                     {
                         continue;
@@ -492,10 +681,24 @@ namespace Omni.Editor.Overlay
 
                     objectIndex++;
                     s_Block.Clear();
-                    WriteGpuFrame(s_Block, in snapshot.GpuFrame);
-                    WriteRadialTransform(
-                        s_Block, in radialTransform,
-                        RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer));
+                    Matrix4x4 objectMatrix;
+                    if (projectionContract == ProjectionContract.Radial)
+                    {
+                        WriteGpuFrame(s_Block, in snapshot.GpuFrame);
+                        WriteRadialTransform(
+                            s_Block, in radialTransform,
+                            RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer));
+                        objectMatrix = Matrix4x4.identity;
+                    }
+                    else
+                    {
+                        // Radial対応Shaderを使うRendererでもUnity表示と同じnative matrixへ
+                        // 強制します。直前Cameraのglobal packetやMaterial cacheを参照しません。
+                        s_Block.SetFloat(UseRadialTransformId, 0.0f);
+                        s_Block.SetFloat(UseRigidAnchorId, 0.0f);
+                        s_Block.SetFloat(LabelVisibleId, 1.0f);
+                        objectMatrix = renderer.localToWorldMatrix;
+                    }
                     Color encodedSelectionId = EncodeSelectionId(objectIndex);
                     Vector4 encodedSelectionVector = new(
                         encodedSelectionId.r, encodedSelectionId.g,
@@ -524,7 +727,7 @@ namespace Omni.Editor.Overlay
                                 out Material pickingMaterial, out int pass))
                         {
                             s_Command.DrawMesh(
-                                mesh, Matrix4x4.identity, pickingMaterial, subMesh, pass, s_Block);
+                                mesh, objectMatrix, pickingMaterial, subMesh, pass, s_Block);
                             drawCount++;
                         }
                     }
@@ -533,7 +736,7 @@ namespace Omni.Editor.Overlay
                 // 次のScene View描画へPicking IDが漏れないよう、コマンド列内で既定値へ戻します。
                 s_Command.SetGlobalVector(SelectionId, Vector4.zero);
                 s_Command.SetViewProjectionMatrices(
-                    Matrix4x4.identity, camera.projectionMatrix);
+                    camera.worldToCameraMatrix, camera.projectionMatrix);
                 Graphics.ExecuteCommandBuffer(s_Command);
 
                 RenderTexture.active = s_Target;
@@ -590,6 +793,7 @@ namespace Omni.Editor.Overlay
             Camera camera,
             in SceneViewLogicalRenderContext context,
             in RadialViewSnapshot snapshot,
+            ProjectionContract projectionContract,
             out RadialTransform radialTransform)
         {
             radialTransform = default;
@@ -603,11 +807,16 @@ namespace Omni.Editor.Overlay
 
             Mesh mesh = ResolveMesh(renderer);
             Material[] materials = renderer.sharedMaterials;
-            if (mesh == null || materials == null || materials.Length == 0 ||
-                !RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
-                    renderer, camera, in context, out LogicalRenderPose pose) ||
-                !RadialTransform.TryCreate(
-                    snapshot.WarpCenter, in pose, out radialTransform))
+            if (mesh == null || materials == null || materials.Length == 0)
+            {
+                return false;
+            }
+
+            if (projectionContract == ProjectionContract.Radial &&
+                (!RadialGlobalRenderSystem.TryResolveLogicalRenderPose(
+                     renderer, camera, in context, out LogicalRenderPose pose) ||
+                 !RadialTransform.TryCreate(
+                     snapshot.WarpCenter, in pose, out radialTransform)))
             {
                 return false;
             }

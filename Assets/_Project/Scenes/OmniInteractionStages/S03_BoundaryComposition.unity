@@ -306,7 +306,7 @@ GameObject:
   - component: {fileID: 387946253}
   - component: {fileID: 387946252}
   - component: {fileID: 387946251}
-  m_Layer: 0
+  m_Layer: 28
   m_Name: Moon
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -535,7 +535,7 @@ GameObject:
   - component: {fileID: 786146380}
   - component: {fileID: 786146379}
   - component: {fileID: 786146378}
-  m_Layer: 30
+  m_Layer: 29
   m_Name: UnityForegroundProbe
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -745,7 +745,7 @@ GameObject:
   - component: {fileID: 1687521354}
   - component: {fileID: 1687521353}
   - component: {fileID: 1687521352}
-  m_Layer: 0
+  m_Layer: 27
   m_Name: ForegroundProbe
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -984,7 +984,7 @@ GameObject:
   - component: {fileID: 2037280657}
   - component: {fileID: 2037280656}
   - component: {fileID: 2037280655}
-  m_Layer: 0
+  m_Layer: 26
   m_Name: OutsideProbe
   m_TagString: Untagged
   m_Icon: {fileID: 0}

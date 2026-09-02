@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
+using Omni.Editor.SceneViewLogical;
 using UnityEngine;
 
 namespace Omni.Editor.Manager.Tests
@@ -322,6 +323,43 @@ namespace Omni.Editor.Manager.Tests
             finally
             {
                 RadialRendererSuppressionRegistry.ReleasePersistent(lease);
+            }
+        }
+
+        [Test]
+        public void EditorBoundaryTransientBeforeBoundsProxy_DoesNotBecomeProxyRestoreState()
+        {
+            Renderer source=this.CreateSphere(
+                nameof(EditorBoundaryTransientBeforeBoundsProxy_DoesNotBecomeProxyRestoreState),
+                new Vector3(0.0f,0.0f,12289.5f),
+                8192.0f);
+            Camera camera=this.CreateCamera(
+                nameof(EditorBoundaryTransientBeforeBoundsProxy_DoesNotBecomeProxyRestoreState),
+                Vector3.zero);
+
+            // Scene View境界が一時的に隠した同じcamera frameで、論理Bounds所有者が
+            // Rendererの元状態を捕捉するS03実機の順序を再現します。
+            OmniEditorSpatialBoundary.TrackHiddenRendererForTests(source);
+            try
+            {
+                Assert.That(source.forceRenderingOff,Is.True);
+                Assert.That(this.TryPrepareTarget(source,camera,out Renderer _),Is.True);
+
+                OmniEditorSpatialBoundary.RestoreHiddenRenderersForTests();
+                Assert.That(
+                    source.forceRenderingOff,
+                    Is.False,
+                    "Editor境界の一時抑止を解除したら、元Rendererは同じframeで再表示されるべきです。");
+
+                LogicalRenderProxyRegistry.Restore(source);
+                Assert.That(
+                    source.forceRenderingOff,
+                    Is.False,
+                    "Editor境界の一時trueをProxyのAuthoring復元値として再適用してはいけません。");
+            }
+            finally
+            {
+                OmniEditorSpatialBoundary.RestoreHiddenRenderersForTests();
             }
         }
 

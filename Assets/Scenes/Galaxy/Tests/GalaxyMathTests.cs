@@ -81,6 +81,23 @@ namespace Omni.Galaxy.Tests{
                 Assert.AreEqual(50.0f,ToFloat(value),1e-3f);
             }
         }
+        [Test,Category("Unit")]public void LerpDistanceLog2_DoesNotAllocatePerEvaluation(){
+            LogicalScalar from=FromFloat(1000.0f);
+            LogicalScalar to=FromFloat(1.0e9f);
+            Assert.IsTrue(Omni.Galaxy.GalaxyMath.TryLerpDistanceLog2(
+                from,to,0.25f,out _));
+
+            long before=GC.GetAllocatedBytesForCurrentThread();
+            bool succeeded=true;
+            for(int index=1;index<=64;index++){
+                succeeded&=Omni.Galaxy.GalaxyMath.TryLerpDistanceLog2(
+                    from,to,index/65.0f,out _);
+            }
+            long after=GC.GetAllocatedBytesForCurrentThread();
+
+            Assert.IsTrue(succeeded);
+            Assert.AreEqual(0L,after-before);
+        }
         [Test,Category("Unit")]public void LerpAngleDegrees(){
             {
                 //0度から350度へは-10度側の最短経路を通るテスト
@@ -181,6 +198,229 @@ namespace Omni.Galaxy.Tests{
                 Assert.IsTrue(target.activeSelf);
             }finally{
                 UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test,Category("EditMode")]public void GalaxyDirector_CaptureSeekPausesPlayback(){
+            var target=new GameObject("GalaxyDirectorCaptureSeekTest");
+            try{
+                GalaxyDirector director=target.AddComponent<GalaxyDirector>();
+                director.Play();
+                FieldInfo playingField=typeof(GalaxyDirector).GetField(
+                    "m_Playing",BindingFlags.Instance|BindingFlags.NonPublic);
+                Assert.IsNotNull(playingField);
+                Assert.IsTrue((bool)playingField.GetValue(director));
+
+                MethodInfo captureSeek=typeof(GalaxyDirector).GetMethod(
+                    "SeekAndEvaluateForCapture",
+                    BindingFlags.Instance|BindingFlags.NonPublic);
+                Assert.IsNotNull(captureSeek,
+                    "Play検証専用の停止シーク入口がありません。");
+                captureSeek.Invoke(director,new object[]{12.5});
+
+                Assert.IsFalse((bool)playingField.GetValue(director));
+                Assert.AreEqual(12.5,director.CurrentTime,1.0e-9);
+            }finally{
+                UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
+
+        [Test,Category("Unit")]public void GalaxyShot_LookOffsetTracksLinearDistancePullback(){
+            var shot=new GalaxyShot{
+                LookOffsetRadii=new LogicalVector3(
+                    LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(60.0f)),
+                InterpolateLookOffsetByDistance=true,
+                StartLookOffsetRadii=LogicalVector3.Zero,
+                EndLookOffsetRadii=new LogicalVector3(
+                    LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(60.0f)),
+            };
+            LogicalScalar start=FromFloat(8.0f);
+            LogicalScalar end=FromFloat(50.0f);
+
+            Assert.IsTrue(shot.TryEvaluateLookOffset(
+                start,end,start,out LogicalVector3 atStart));
+            Assert.IsTrue(shot.TryEvaluateLookOffset(
+                start,end,FromFloat(29.0f),out LogicalVector3 atHalf));
+            Assert.IsTrue(shot.TryEvaluateLookOffset(
+                start,end,end,out LogicalVector3 atEnd));
+
+            Assert.AreEqual(0.0f,ToFloat(atStart.Z),1.0e-5f);
+            Assert.AreEqual(30.0f,ToFloat(atHalf.Z),1.0e-4f);
+            Assert.AreEqual(60.0f,ToFloat(atEnd.Z),1.0e-4f);
+        }
+
+        [Test,Category("Unit")]public void GalaxyShot_DistanceFramingAdaptsOnlyToNarrowAspect(){
+            var shot=new GalaxyShot{
+                InterpolateLookOffsetByDistance=true,
+            };
+            LogicalScalar radius=FromFloat(1.0f);
+            LogicalScalar currentDistance=FromFloat(20.29f);
+            LogicalVector3 lookOffset=new LogicalVector3(
+                LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(8.7f));
+
+            Assert.IsTrue(shot.TryFitTargetDistanceForAspect(
+                radius,lookOffset,
+                new LogicalVector3(
+                    FromFloat(-1.0f),LogicalScalar.Zero,LogicalScalar.Zero),
+                currentDistance,49.0f,16.0f/9.0f,
+                out LogicalScalar landscapeDistance));
+            Assert.AreEqual(20.29f,ToFloat(landscapeDistance),1.0e-3f,
+                "16:9では既存Showの距離を変更しません。");
+
+            float portraitAspect=347.0f/617.0f;
+            Assert.IsTrue(shot.TryFitTargetDistanceForAspect(
+                radius,lookOffset,
+                new LogicalVector3(
+                    FromFloat(-1.0f),LogicalScalar.Zero,LogicalScalar.Zero),
+                currentDistance,49.0f,portraitAspect,
+                out LogicalScalar portraitDistance));
+            float portraitDistanceRadii=ToFloat(portraitDistance);
+            Assert.Greater(portraitDistanceRadii,20.29f);
+            float horizontalExtent=
+                portraitDistanceRadii*Mathf.Tan(49.0f*0.5f*Mathf.Deg2Rad)*
+                portraitAspect;
+            Assert.GreaterOrEqual(horizontalExtent,8.7f+1.1f-1.0e-3f,
+                "縦長Game Viewでもoffset先の対象球と10%余白を水平画角内へ残します。");
+        }
+
+        [Test,Category("Unit")]public void GalaxyShot_LineupFramingAdaptsToPortraitButKeepsLandscapeDistance(){
+            var shot=new GalaxyShot{
+                InterpolateLookOffsetByDistance=false,
+            };
+            LogicalVector3 lookOffset=new LogicalVector3(
+                FromFloat(-6.0f),LogicalScalar.Zero,LogicalScalar.Zero);
+            LogicalVector3 cameraDirection=new LogicalVector3(
+                LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(1.0f));
+
+            Assert.IsTrue(shot.TryFitTargetDistanceForAspect(
+                FromFloat(1.0f),
+                lookOffset,
+                cameraDirection,
+                FromFloat(12.0f),
+                49.0f,
+                16.0f/9.0f,
+                out LogicalScalar landscape));
+            Assert.AreEqual(12.0f,ToFloat(landscape),1.0e-4f,
+                "既に収まる16:9 Lineup構図は変更しません。");
+
+            float portraitAspect=347.0f/617.0f;
+            Assert.IsTrue(shot.TryFitTargetDistanceForAspect(
+                FromFloat(1.0f),
+                lookOffset,
+                cameraDirection,
+                FromFloat(12.0f),
+                49.0f,
+                portraitAspect,
+                out LogicalScalar portrait));
+            Assert.Greater(ToFloat(portrait),25.0f,
+                "Lineup Shotも縦長Game Viewでは基準天体が水平画角内へ入るまで後退します。");
+        }
+
+        [Test,Category("EditMode")]public void GalaxyDirector_DistanceShotUsesActualPortraitCameraAspect(){
+            var island=new GameObject("PortraitDistanceIsland");
+            var bodyObject=new GameObject("Earth");
+            var cameraObject=new GameObject("PortraitDistanceCamera");
+            var directorObject=new GameObject("PortraitDistanceDirector");
+            Omni.Galaxy.GalaxyShowDefinition show=null;
+            RenderTexture targetTexture=null;
+            try{
+                island.AddComponent<LogicalTransform>();
+                LogicalTransform body=bodyObject.AddComponent<LogicalTransform>();
+                bodyObject.transform.SetParent(island.transform,false);
+                LogicalTransform cameraLogical=cameraObject.AddComponent<LogicalTransform>();
+                Camera camera=cameraObject.AddComponent<Camera>();
+                targetTexture=new RenderTexture(347,617,24);
+                camera.targetTexture=targetTexture;
+
+                GalaxyBodyRegistry registry=directorObject.AddComponent<GalaxyBodyRegistry>();
+                registry.Configure(
+                    new[]{new GalaxyBodyBinding{
+                        Island=island.name,
+                        BodyKey="Earth",
+                        Body=body,
+                    }},
+                    new[]{island.transform});
+
+                var shot=new GalaxyShot{
+                    TargetBody="Earth",
+                    TargetIsland=island.name,
+                    DurationSeconds=1.0,
+                    StartDistanceRadii=FromFloat(20.29f),
+                    EndDistanceRadii=FromFloat(20.29f),
+                    StartYawDegrees=-90.0f,
+                    EndYawDegrees=-90.0f,
+                    StartPitchDegrees=0.0f,
+                    EndPitchDegrees=0.0f,
+                    StartFieldOfView=49.0f,
+                    EndFieldOfView=49.0f,
+                    InterpolateLookOffsetByDistance=true,
+                    StartLookOffsetRadii=new LogicalVector3(
+                        LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(8.7f)),
+                    EndLookOffsetRadii=new LogicalVector3(
+                        LogicalScalar.Zero,LogicalScalar.Zero,FromFloat(8.7f)),
+                };
+                show=ScriptableObject.CreateInstance<Omni.Galaxy.GalaxyShowDefinition>();
+                show.Configure("Portrait Distance",new[]{shot});
+                GalaxyDirector director=directorObject.AddComponent<GalaxyDirector>();
+                director.Configure(show,camera,cameraLogical,null,null,registry,null);
+
+                director.Evaluate(0.0);
+
+                Assert.IsTrue(Omni.Galaxy.GalaxyBodyCatalog.TryGet(
+                    "Earth",out GalaxyBodyInfo info));
+                Assert.IsTrue(cameraLogical.TryGetWorldLogicalTrs(
+                    out LogicalPosition3 cameraPosition,out _,out _));
+                Assert.IsTrue(LogicalVector3.TryScale(
+                    shot.EndLookOffsetRadii,info.RadiusMeters,
+                    out LogicalVector3 lookOffset));
+                Assert.IsTrue(LogicalPosition3.TryAdd(
+                    LogicalPosition3.Zero,lookOffset,out LogicalPosition3 lookAt));
+                Assert.IsTrue(LogicalPosition3.TryDifference(
+                    cameraPosition,lookAt,out LogicalVector3 cameraOffset));
+                Assert.IsTrue(LogicalVector3.TryLength(
+                    cameraOffset,out LogicalScalar cameraDistance));
+                Assert.IsTrue(LogicalScalar.TryDivide(
+                    cameraDistance,info.RadiusMeters,out LogicalScalar distanceRadii));
+                Assert.Greater(ToFloat(distanceRadii),35.0f,
+                    "Directorが実Camera aspectを使わないと、縦長Game ViewでEarthが画角外へ出ます。");
+            }finally{
+                if(show!=null){
+                    UnityEngine.Object.DestroyImmediate(show);
+                }
+                UnityEngine.Object.DestroyImmediate(directorObject);
+                UnityEngine.Object.DestroyImmediate(cameraObject);
+                if(targetTexture!=null){
+                    UnityEngine.Object.DestroyImmediate(targetTexture);
+                }
+                UnityEngine.Object.DestroyImmediate(island);
+            }
+        }
+
+        [Test,Category("EditMode")]public void GalaxyBodyRegistry_ReconcilesExternallyChangedIslandState(){
+            var registryObject=new GameObject("GalaxyBodyRegistryTest");
+            var islandA=new GameObject("IslandA");
+            var islandB=new GameObject("IslandB");
+            try{
+                GalaxyBodyRegistry registry=registryObject.AddComponent<GalaxyBodyRegistry>();
+                registry.Configure(
+                    Array.Empty<GalaxyBodyBinding>(),
+                    new[]{islandA.transform,islandB.transform});
+                registry.SetActiveIsland("IslandA");
+                Assert.IsTrue(islandA.activeSelf);
+                Assert.IsFalse(islandB.activeSelf);
+
+                // 撮影ScopeやUndoがactiveSelfだけを復元し、Registryの希望値が
+                // 同じまま残るケースを再現します。
+                islandB.SetActive(true);
+                registry.SetActiveIsland("IslandA");
+
+                Assert.IsTrue(islandA.activeSelf);
+                Assert.IsFalse(islandB.activeSelf,
+                    "同一Islandのキャッシュ命中時にも実状態を再同期する必要があります。");
+            }finally{
+                UnityEngine.Object.DestroyImmediate(islandB);
+                UnityEngine.Object.DestroyImmediate(islandA);
+                UnityEngine.Object.DestroyImmediate(registryObject);
             }
         }
 

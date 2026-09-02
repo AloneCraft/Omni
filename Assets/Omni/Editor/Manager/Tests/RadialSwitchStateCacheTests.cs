@@ -69,6 +69,45 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void ViewGeneration_DoesNotInvalidateManagerSceneScan()
+        {
+            Assert.That(m_Cache.TryRefreshImmediately(out _), Is.True);
+            m_ScanCount = 0;
+
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.View,
+                OmniRenderCacheChangeReason.ViewPublished);
+            for (int index = 0; index < 100; index++)
+            {
+                _ = m_Cache.State;
+            }
+
+            Assert.That(m_Delayed, Is.Empty);
+            Assert.That(m_ScanCount, Is.Zero);
+        }
+
+        [Test]
+        public void CompatibilityGeneration_CoalescesManagerRefreshWithoutScanningOnRead()
+        {
+            Assert.That(m_Cache.TryRefreshImmediately(out _), Is.True);
+            m_ScanCount = 0;
+
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.RendererCompatibility,
+                OmniRenderCacheChangeReason.MaterialReferenceChanged);
+            for (int index = 0; index < 100; index++)
+            {
+                _ = m_Cache.State;
+            }
+
+            Assert.That(m_Delayed.Count, Is.EqualTo(1));
+            Assert.That(m_ScanCount, Is.Zero,
+                "OnGUIのState読み取り中にScene走査を実行してはいけません。");
+            m_Delayed.Dequeue().Invoke();
+            Assert.That(m_ScanCount, Is.EqualTo(1));
+        }
+
+        [Test]
         public void ReliableUnchangedState_DoesNotRequestRepaint()
         {
             Assert.That(m_Cache.TryRefreshImmediately(out _), Is.True);

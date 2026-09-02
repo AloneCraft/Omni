@@ -3,6 +3,7 @@
     "rootNamespace": "Omni.Galaxy.Editor",
     "references": [
         "Omni.Galaxy.Runtime",
+        "Omni.Editor",
         "Radial.Runtime",
         "Omni.Converter",
         "Unity.Mathematics",

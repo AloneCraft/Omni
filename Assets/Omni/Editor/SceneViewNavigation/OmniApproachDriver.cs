@@ -1,4 +1,5 @@
 using Omni.Core;
+using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using Unity.Mathematics;
@@ -200,8 +201,12 @@ namespace Omni.Editor.SceneViewNavigation
                     }
                 }
 
-                SceneViewLogicalViewportController.TryRecenterLogicalPivot(
-                    sceneView, recenterPivot, newSize);
+                if (SceneViewLogicalViewportController.TryRecenterLogicalPivot(
+                        sceneView, recenterPivot, newSize))
+                {
+                    OmniInvariantMonitor.NotifyApproachFrameApplied(
+                        sceneView, "legacy wheel");
+                }
                 return;
             }
 
@@ -216,6 +221,9 @@ namespace Omni.Editor.SceneViewNavigation
                 SceneViewLogicalViewportController.TryTranslateLogicalCamera(
                     sceneView, logicalDelta);
             }
+
+            OmniInvariantMonitor.NotifyApproachFrameApplied(
+                sceneView, "legacy wheel");
         }
 
 

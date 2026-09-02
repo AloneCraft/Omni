@@ -24,6 +24,7 @@ namespace Omni.Editor.Manager.Tests
         private bool m_HasCullingDebug;
         private System.Func<Camera, RadialWarpSource> m_DriverProvider;
         private System.Func<Camera, SceneViewLogicalRenderContext> m_ContextProvider;
+        private System.Func<Camera, float> m_AdditionalProjectionFarRequirementProvider;
 
         /// <summary>
         /// 他のEditModeテストが残した静的フラグに依存せず、実際に非恒等Radial経路を検証します。
@@ -34,6 +35,8 @@ namespace Omni.Editor.Manager.Tests
         {
             m_DriverProvider = RadialGlobalRenderSystem.SceneViewDriverProvider;
             m_ContextProvider = RadialGlobalRenderSystem.SceneViewLogicalContextProvider;
+            m_AdditionalProjectionFarRequirementProvider =
+                RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider;
             m_WarpEnabledSaved = RadialGlobalRenderSystem.WarpEnabled;
             m_HasWarpEnabled = true;
             m_UseCullingSaved = OmniCullingDebug.UseCulling;
@@ -50,6 +53,8 @@ namespace Omni.Editor.Manager.Tests
         {
             RadialGlobalRenderSystem.SceneViewDriverProvider = m_DriverProvider;
             RadialGlobalRenderSystem.SceneViewLogicalContextProvider = m_ContextProvider;
+            RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
+                m_AdditionalProjectionFarRequirementProvider;
             RadialGlobalRenderSystem.RestoreAllCameraOverrides();
             for (int i = m_CreatedObjects.Count - 1; i >= 0; i--)
             {
@@ -372,6 +377,39 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(camera.TryGetCullingParameters(false, out _), Is.True,
                 "同期済みnear/farと標準cullingMatrixでCullingParametersを取得できません。");
         }
+
+        [Test]
+        public void DriverlessIdentity_AdditionalSceneViewRequirementExtendsFarWithoutRendererBounds()
+        {
+            Camera camera = CreateCameraObject(
+                "Identity_AdditionalProjectionFar_StandardCamera");
+            camera.cameraType = CameraType.SceneView;
+            camera.nearClipPlane = 1.0f;
+            camera.farClipPlane = 10000.0f;
+
+            RadialGlobalRenderSystem.SceneViewDriverProvider =
+                _ => RadialWarpSource.None;
+            RadialGlobalRenderSystem.SceneViewLogicalContextProvider =
+                _ => SceneViewLogicalRenderContext.None;
+            RadialGlobalRenderSystem.AdditionalProjectionFarRequirementProvider =
+                candidate => candidate == camera ? 20000.0f : 0.0f;
+            OmniCullingDebug.DisableCulling = false;
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+
+            Assert.That(
+                camera.farClipPlane,
+                Is.EqualTo(20000.0f).Within(0.01f),
+                "Renderer boundsが0件でも、Editor補助描画自身のfar要件を共通Camera投影へ反映する必要があります。");
+            Assert.That(
+                OmniCullingDebug.TryGetPendingProjectionClip(
+                    camera,
+                    out OmniProjectionClip projectionClip),
+                Is.True);
+            Assert.That(projectionClip.NeededFar, Is.EqualTo(20000.0f).Within(0.01f));
+            Assert.That(projectionClip.Overridden, Is.True);
+        }
+
         private Camera CreateObserverCamera(
             out RadialCamera driver,
             string logicalNear,

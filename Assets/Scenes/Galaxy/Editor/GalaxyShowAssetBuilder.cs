@@ -268,6 +268,8 @@ namespace Omni.Galaxy.Editor{
                 !LogicalScalar.TryMultiply(halfOffsetRadii,LogicalFromFloatOrThrow(1.35f),out LogicalScalar pullback)){
                 throw new System.InvalidOperationException("実距離ショットのLogical offsetを計算できません。");
             }
+            LogicalVector3 midpointOffset=new LogicalVector3(
+                LogicalScalar.Zero,LogicalScalar.Zero,halfOffsetRadii);
 
             // 2天体の間隔全体が画面に入る距離まで引きます。ここでもfloatへ狭小化しません。
             return new GalaxyShot{
@@ -282,7 +284,10 @@ namespace Omni.Galaxy.Editor{
                 EndPitchDegrees=16.0f,
                 StartFieldOfView=46.0f,
                 EndFieldOfView=52.0f,
-                LookOffsetRadii=new LogicalVector3(LogicalScalar.Zero,LogicalScalar.Zero,halfOffsetRadii),
+                LookOffsetRadii=midpointOffset,
+                InterpolateLookOffsetByDistance=true,
+                StartLookOffsetRadii=LogicalVector3.Zero,
+                EndLookOffsetRadii=midpointOffset,
                 Ease=GalaxyEaseKind.EaseInOutSharp,
                 EaseSharpness=5.0f,
                 CaptionMain=caption,
@@ -304,8 +309,11 @@ namespace Omni.Galaxy.Editor{
                 DurationSeconds=duration,
                 StartDistanceRadii=LogicalFromFloatOrThrow(14.0f),
                 EndDistanceRadii=LogicalFromFloatOrThrow(10.0f),
-                StartYawDegrees=-96.0f,
-                EndYawDegrees=-84.0f,
+                // 天体列は+X方向です。±90度付近は列の軸方向から見ることになり、
+                // MoonからSunまでが重なって対象本体を完全遮蔽します。
+                // Z側の横見を保った小さなorbitで、各天体の投影を分離します。
+                StartYawDegrees=-12.0f,
+                EndYawDegrees=12.0f,
                 StartPitchDegrees=4.0f,
                 EndPitchDegrees=9.0f,
                 StartFieldOfView=50.0f,

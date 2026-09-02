@@ -68,7 +68,9 @@ function Copy-FocusArtifact {
         [Parameter(Mandatory = $true)][string]$Scene
     )
 
-    $captureMatch = [regex]::Match($Evidence, 'capture=(?<path>[^\r\n]+)')
+    $captureMatch = [regex]::Match(
+        $Evidence,
+        '(?:^|, )capture=(?<path>[^,\r\n]+\.png)(?=,|\r?$)')
     if (-not $captureMatch.Success) {
         throw "Focus verification did not report a capture path: $Scene"
     }

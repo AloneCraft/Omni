@@ -14,7 +14,7 @@ namespace Omni.Diagnostics{
     /// </remarks>
     public static class OmniBenchmarkComparisonValidator{
         /// <summary>比較対象に必要なベンチマークJSON schemaです。</summary>
-        public const int RequiredSchemaVersion=4;
+        public const int RequiredSchemaVersion=6;
         /// <summary>比較対象に必要なwarmupフレーム数です。</summary>
         public const int RequiredWarmupFrames=120;
         /// <summary>比較対象に必要な有効FrameTiming標本数です。</summary>
@@ -203,6 +203,11 @@ namespace Omni.Diagnostics{
             if(!report.hasRequiredGcRecorder){
                 Add(failures,label+"_required_gc_recorder_missing");
             }
+
+            Exact(report.gcAllocationScope,"MainThread",
+                label+"_gc_allocation_scope_invalid",failures);
+            Exact(report.gcAllocationMetric,"GC.Alloc.Sample.Count",
+                label+"_gc_allocation_metric_invalid",failures);
 
             if(!report.hasSteadyStateZeroGcAllocation){
                 Add(failures,label+"_steady_state_gc_nonzero");
@@ -631,6 +636,8 @@ namespace Omni.Diagnostics{
             public bool hasRequiredFrameTiming;
             public bool hasRequiredRecorders;
             public bool hasRequiredGcRecorder;
+            public string gcAllocationScope;
+            public string gcAllocationMetric;
             public bool hasSteadyStateZeroGcAllocation;
             public bool scenePreparationSucceeded;
             public bool counterCaptureSucceeded;

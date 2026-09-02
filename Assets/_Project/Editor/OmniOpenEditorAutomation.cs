@@ -34,6 +34,10 @@ public static class OmniOpenEditorAutomation
         "OmniOpenEditorAutomation.ActiveTestRequestId";
     private const string ActiveTestSuiteKeySessionStateKey =
         "OmniOpenEditorAutomation.ActiveTestSuiteKey";
+    private const string DomainReloadGenerationSessionStateKey =
+        "OmniOpenEditorAutomation.DomainReloadGeneration";
+    private const string RequestedDomainReloadGenerationSessionStateKey =
+        "OmniOpenEditorAutomation.RequestedDomainReloadGeneration";
     private const string ManagerEditModeSuiteKey = "manager-editmode";
     private const string GalaxyEditModeSuiteKey = "galaxy-editmode";
     private const string SaturnEditModeSuiteKey = "saturn-editmode";
@@ -83,9 +87,18 @@ public static class OmniOpenEditorAutomation
     private static string s_ActiveTestSuiteKey;
     private static TestRunnerApi s_TestRunnerApi;
     private static EditModeTestCallbacks s_TestCallbacks;
+    private static readonly int s_DomainReloadGeneration;
 
     static OmniOpenEditorAutomation()
     {
+        int previousDomainReloadGeneration = SessionState.GetInt(
+            DomainReloadGenerationSessionStateKey,
+            0);
+        s_DomainReloadGeneration = GetNextDomainReloadGeneration(
+            previousDomainReloadGeneration);
+        SessionState.SetInt(
+            DomainReloadGenerationSessionStateKey,
+            s_DomainReloadGeneration);
         string projectRoot = Directory.GetParent(Application.dataPath)?.FullName ?? string.Empty;
         DirectoryPath = Path.Combine(projectRoot, "Temp", "OmniOpenEditorAutomation");
         RequestPath = Path.Combine(DirectoryPath, "request.txt");
@@ -299,6 +312,10 @@ public static class OmniOpenEditorAutomation
                     new[]
                     {
                         "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests",
+                        "Omni.Editor.Manager.Tests.RadialStandardCullingRegressionTests." +
+                        "DriverlessIdentity_AdditionalSceneViewRequirementExtendsFarWithoutRendererBounds",
+                        "Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests." +
+                        "GalaxyFullAcceptance_UsesOneRunIdAndRestoresWorkspaceOnFailure",
                     });
                 return;
             }
@@ -347,6 +364,50 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-brg-resident-regression-tests")
+            {
+                StartTests(
+                    id,
+                    "brg-resident-regressions",
+                    new[]
+                    {
+                        "Omni.BatchRendering.Runtime.Tests",
+                        "Omni.Manager.Tests",
+                    },
+                    TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.BatchRendering.Tests.RadialSceneResidentStateIndexTests",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "BackendReplacement_SameRenderer_PreservesStableResidentHandle",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "LogicalRotation_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "NativeTransformChange_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "DynamicPatch_AddWithinResidentPage_PreservesExistingHandleWithoutRebuild",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "DynamicPatch_PageOverflow_AtomicallyRebuildsAndPreservesExistingHandle",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "DynamicPatch_DestroyedRenderer_ReleasesOnlyRemovedSlot",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "VisibilityChange_InactiveAndRendererDisabled_PreservesResidentHandle",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "DynamicPatch_RegisterInitiallyInactiveAndDisabled_ReusesResidentOnShow",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "ExplicitUnregister_LiveRenderer_RemainsExcludedUntilReregister",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "StableResidentCacheDebugMode_Disabled_UsesFullBackendRebuild",
+                        "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
+                        "BrgPropertyChange_TransformAndLogicalPose_DoNotRequestFullRebuild",
+                        "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
+                        "BrgPropertyChange_RendererCompatibilityAndGameObjectState_RequestRebuild",
+                        "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
+                        "StableResidentCacheDebugMenu_DefaultsOnAndUsesCommitRepaint",
+                    });
+                return;
+            }
+
             if (command == "run-galaxy-interaction-regression-tests")
             {
                 StartTests(
@@ -384,19 +445,38 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests." +
                         "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
                         "IsSelfCenteredRadialCpuTarget_BrgOwnedRenderer_ReturnsTrue",
+                        "Omni.Editor.Manager.Tests." +
+                        "LogicalLinearReferenceMeshRendererSelfCenteredPickingTests." +
+                        "TryResolveLogicalDelta_NonlinearForwardReverse_RestoresLogicalPosition",
+                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                         "ExternalInputHandshakePath_IsAnchoredToUnityProjectRoot",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                          "ValidateRequest_InputPayload_EnforcesKindSpecificContract",
-                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
-                         "ValidateRequest_RightDragEndOutsideSceneView_RejectsRequest",
+                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                          "ValidateRequest_RightDragEndOutsideSceneView_RejectsRequest",
+                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                          "ValidateRequest_LeftDragEndOutsideSceneView_RejectsRequest",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                          "CameraGuiToScreen_IncludesSceneViewCameraRectOffset",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                          "CompletionCallbackThrows_ReleasesPendingAndPropagates",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                           "SceneCanvasHit_RejectsOverlayAndAcceptsCameraRectDescendant",
-                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
-                          "RightDragScript_ReleasesStaleClutchAndSettlesCursorBeforeMeasuredDown",
-                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                           "RightDragScript_ReleasesStaleClutchAndSettlesCursorBeforeMeasuredDown",
+                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                           "PointerScript_RetriesOneBoundedClutchReleaseBeforeInfrastructureFailure",
+                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                           "ExternalResponsePolling_ConsumesMatchingResponseBeforeElapsedDeadline",
+                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                           "ExternalResponsePolling_DoesNotTimeoutBeforeRequestPublication",
+                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                           "ExternalInputOwners_PumpPublishedResponseBeforeOverallTimeout",
+                           "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                            "RightDragScript_PacesThreeMeaningfulSegmentsForSlowSceneView",
+                           "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                            "LeftDragScript_SettlesCursorAndSendsCompleteButtonGesture",
+                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                           "PointerScript_UsesSharedPostFocusClutchReleaseAndCursorSettle",
                          "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                            "PointerScript_MouseUpReleasesWithoutRepositionOrRefocus",
@@ -414,6 +494,16 @@ public static class OmniOpenEditorAutomation
                         "DepthUnavailableWarning_IsNotLoggedSynchronously",
                         "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
                         "Record_FirstViolation_DefersConsoleLogOutsideCurrentGuiEvent",
+                        "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
+                        "ViewFrameHistory_IsolatedBySceneViewAndResetBySceneGeneration",
+                        "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
+                        "NativeInputRevision_OnlyAdvancesAfterEstablishedBaseline",
+                        "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
+                        "CameraConvergence_RequiresTwoStableSamplesAndFailsAtHardLimit",
+                        "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
+                        "CameraConvergenceGate_SettlesWithoutHidingTimeout",
+                        "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
+                        "CameraConvergenceOwnership_LifecycleYieldsToInputButFocusKeepsApplyFrame",
                         "Omni.Editor.Manager.Tests.OmniInvariantMonitorTests." +
                         "EvaluateCameraMoveBoundedValues",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
@@ -438,18 +528,56 @@ public static class OmniOpenEditorAutomation
                         "SpaceLookScenarioMatrix_ContainsTwelveResolvableCells",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "SpaceLookScenarioOrientations_AreDeterministic",
-                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                        "SpaceLookEligibility_Rejects2DAndRotationLock",
-                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                        "RmbModeScenarioMatrix_ContainsNineResolvableCells",
+                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                         "SpaceLookEligibility_Rejects2DAndRotationLock",
+                           "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                           "SpaceLookDragOwnership_LatchedMouseDownDoesNotWaitForUnityFpsTool",
+                           "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                           "SpaceLookInput_ObservesBeforeAndAppliesAfterUnitySceneViewHandling",
+                           "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                          "SpaceLookPointerOwnership_UsesCurrentSceneGuiViewportNotMouseOverCache",
+                          "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                          "SpaceLookLatchedGesture_KeepsOwnershipOutsideViewportUntilRelease",
+                          "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                          "SpaceLookIgnoreTermination_CompletesOnlyReleasedAppliedGesture",
+                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                         "RmbModeScenarioMatrix_ContainsNineResolvableCells",
+                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                         "RmbTargetEvidence_SelectsGpuIdProjectionWithoutColourFallback",
+                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                         "RmbTargetEvidence_DoesNotMutateAuthoringMaterialForVerification",
+                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                         "RmbGpuVerification_RecordsOnlyAfterPostGestureSettleWindow",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "NearFrameDistance_StaysOutsideTargetSurface",
                         "Omni.Editor.Manager.Tests.OmniApproachDriverTests." +
                         "ApplyApproachStep_NormalDistanceKeepsPivotOnFocus",
                         "Omni.Editor.Manager.Tests.SceneViewLogicalRenderContextCacheTests." +
                         "TryMoveLogicalCamera_UpdatesLogicalPivotInBothViewportModes",
-                        "Omni.Editor.Manager.Tests.LogicalTransformSyncTests." +
-                        "DisabledLogicalTransform_OnValidate_DoesNotRewriteNativeProxy",
+                         "Omni.Editor.Manager.Tests.LogicalTransformSyncTests." +
+                         "DisabledLogicalTransform_OnValidate_DoesNotRewriteNativeProxy",
+                          "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests." +
+                          "GizmoGpuVerifier_RequiresPhysicalBidirectionalMoveRotateScaleAndGpuEvidence",
+                          "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests." +
+                          "GizmoGpuVerifier_SeparateScaleReverseUsesMultiplicativeInverseDistance",
+                          "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests." +
+                          "GizmoGpuVerifier_InvalidScaleRatioDoesNotInventReverseGesture",
+                          "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests." +
+                          "GizmoGpuVerifier_UsesActuallyChangedScaleAxis_NotProjectedCandidateLabel",
+                          "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests." +
+                          "GizmoGpuVerifier_ScaleCorrection_UsesMeasuredPhysicalResponse",
+                          "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests." +
+                          "GizmoGpuVerifier_MoveCorrection_UsesMeasuredGpuResponse",
+                          "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests." +
+                          "SceneViewVerification_DispatchesPhysicalGizmoScenario",
+                          "Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests." +
+                          "SceneCullingDiagnostics_TogglesSharedStateAndReportsIt",
+                          "Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests." +
+                          "DomainReloadGeneration_AdvancesWithoutZero",
+                          "Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests." +
+                          "GalaxyLegacyWheelScenario_SeparatesOnlyBrgOwnershipChecks",
+                          "Omni.Editor.Manager.Tests.OmniOpenEditorAutomationTests." +
+                          "GalaxyFullAcceptance_UsesOneRunIdAndRestoresWorkspaceOnFailure",
                     });
                 return;
             }
@@ -541,6 +669,13 @@ public static class OmniOpenEditorAutomation
                     DisableMercuryCollidersForDiagnostics(),
                 "diagnostic-reload-active-scene" =>
                     ReloadActiveSceneForDiagnostics(),
+                "diagnostic-domain-reload" =>
+                    RequestDomainReloadForDiagnostics(),
+                "diagnostic-domain-reload-state" =>
+                    ReportDomainReloadState(),
+                "scene-culling-state" => ReportSceneCullingState(),
+                "scene-culling-on" => SetSceneCullingForDiagnostics(true),
+                "scene-culling-off" => SetSceneCullingForDiagnostics(false),
                 "scene-brg-state" => ReportSceneBrgState(),
                 "scene-brg-legacy" => SetSceneBrgMode(RadialSceneBatchBackendMode.Legacy),
                 "scene-brg-batch" => SetSceneBrgMode(RadialSceneBatchBackendMode.BatchRendererGroup),
@@ -643,6 +778,8 @@ public static class OmniOpenEditorAutomation
                     "S09_GalaxyHierarchyDirectorDisabled.unity"),
                 "open-galaxy-stage-s10" => OpenGalaxyIntermediateForVerification(
                     "S10_GalaxyCloneDirectorEnabled.unity"),
+                "open-galaxy-stage-s10a" => OpenGalaxyIntermediateForVerification(
+                    "S10A_GalaxyDirectorCaptionNeverActivated.unity"),
                 "enter-playmode" => EnterPlayMode(),
             "exit-playmode" => ExitPlayMode(),
                 "editor-state" => ReportEditorState(),
@@ -1476,6 +1613,51 @@ public static class OmniOpenEditorAutomation
         return "Scene BRG mode=" + mode;
     }
 
+    /// <summary>共通カリング診断状態を返します。</summary>
+    private static string ReportSceneCullingState()
+    {
+        return "useCulling=" + Omni.OmniCullingDebug.UseCulling;
+    }
+
+    /// <summary>共通カリング診断状態を切り替え、次のScene View描画だけを要求します。</summary>
+    private static string SetSceneCullingForDiagnostics(bool useCulling)
+    {
+        Omni.OmniCullingDebug.UseCulling = useCulling;
+        SceneView.RepaintAll();
+        return ReportSceneCullingState();
+    }
+
+    /// <summary>世代番号を0に戻さず、Domain Reload完了を外部から判定可能にします。</summary>
+    private static int GetNextDomainReloadGeneration(int currentGeneration)
+    {
+        return currentGeneration == int.MaxValue ? 1 : currentGeneration + 1;
+    }
+
+    /// <summary>応答を書き終えた次のEditor更新でDomain Reloadを要求します。</summary>
+    private static string RequestDomainReloadForDiagnostics()
+    {
+        int requestedGeneration = GetNextDomainReloadGeneration(
+            s_DomainReloadGeneration);
+        SessionState.SetInt(
+            RequestedDomainReloadGenerationSessionStateKey,
+            requestedGeneration);
+        EditorApplication.delayCall += EditorUtility.RequestScriptReload;
+        return $"requestedGeneration={requestedGeneration}, " +
+               $"currentGeneration={s_DomainReloadGeneration}";
+    }
+
+    /// <summary>Domain Reload要求と現在世代を、外部runner用の安定形式で返します。</summary>
+    private static string ReportDomainReloadState()
+    {
+        int requestedGeneration = SessionState.GetInt(
+            RequestedDomainReloadGenerationSessionStateKey,
+            0);
+        bool completed = requestedGeneration != 0 &&
+                         requestedGeneration == s_DomainReloadGeneration;
+        return $"generation={s_DomainReloadGeneration}, " +
+               $"requestedGeneration={requestedGeneration}, completed={completed}";
+    }
+
     private static string GetEditorBrgStrippingMode()
     {
         foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
@@ -1908,10 +2090,10 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// Build Settingsを変更せず、許可済みのGalaxy、Scale、SaturnまたはGardenだけで性能計測Playerを生成します。
+    /// Build Settingsを変更せず、許可済み段階Sceneまたは製品Sceneだけで性能計測Playerを生成します。
     /// Builderが返すIL2CPP未導入などの例外は、IPC応答へそのまま返します。
     /// </summary>
-    /// <param name="command">build-performance:Galaxy、Scale、SaturnまたはGarden。</param>
+    /// <param name="command">build-performance:段階Scene、Galaxy、Scale、SaturnまたはGarden。</param>
     /// <returns>生成済み実行ファイルの絶対パス。</returns>
     private static string BuildPerformancePlayer(string command)
     {
@@ -1924,17 +2106,42 @@ public static class OmniOpenEditorAutomation
     /// 性能計測Playerに許可するシーン名を厳密に解決し、不正入力をビルド開始前に拒否します。
     /// </summary>
     /// <param name="command">IPCから渡された完全な性能計測コマンド。</param>
-    /// <returns>Builderへ渡す正規化済みのGalaxy、Scale、SaturnまたはGarden。</returns>
+    /// <returns>Builderへ渡す正規化済みの許可Scene名。</returns>
     private static string GetPerformanceBenchmarkSceneName(string command)
     {
         if (!command.StartsWith(BuildPerformanceCommandPrefix, StringComparison.Ordinal))
         {
             throw new ArgumentException(
-                "build-performanceにはGalaxy、Scale、SaturnまたはGardenを指定してください。",
+                "build-performanceには許可済み段階Scene、Galaxy、Scale、SaturnまたはGardenを指定してください。",
                 nameof(command));
         }
 
         string sceneName = command.Substring(BuildPerformanceCommandPrefix.Length);
+        switch (sceneName)
+        {
+            case "S00":
+            case "S01":
+            case "S02":
+            case "S03":
+            case "S04":
+            case "S05":
+            case "S06":
+            case "S07":
+            case "S08A":
+            case "S08B":
+            case "S08Y":
+            case "S08Z":
+            case "S08":
+            case "S09A":
+            case "S09B":
+            case "S09C":
+            case "S09D":
+            case "S09":
+            case "S10":
+            case "S10A":
+                return sceneName;
+        }
+
         if (string.Equals(sceneName, "Galaxy", StringComparison.Ordinal))
         {
             return "Galaxy";
@@ -1956,7 +2163,7 @@ public static class OmniOpenEditorAutomation
         }
 
         throw new ArgumentException(
-            "build-performanceにはGalaxy、Scale、SaturnまたはGardenを指定してください。",
+            "build-performanceには許可済み段階Scene、Galaxy、Scale、SaturnまたはGardenを指定してください。",
             nameof(command));
     }
 

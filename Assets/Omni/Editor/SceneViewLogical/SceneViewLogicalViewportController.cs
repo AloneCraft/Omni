@@ -291,6 +291,16 @@ namespace Omni.Editor.SceneViewLogical
         {
             Event current = Event.current;
             RecordFocusKeyDiagnostic("beforeSceneGui", sceneView, current);
+
+            // Scene切替直後の最初のdragも取り逃さないよう、標準処理前にdeltaを記録します。
+            // ここでEvent.Use()するとUnityはRMB clickと判定してnative popupを開くため、
+            // 姿勢だけをduringSceneGui側で標準clutch成立後に上書きし、イベントは消費しません。
+            if (sceneView != null)
+            {
+                OmniSpaceLookDriver.ObserveBeforeSceneGui(
+                    sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
+            }
+
             if (sceneView == null ||
                 !ShouldHandleFocusKeyForTesting(
                     current, EditorGUIUtility.editingTextField, GUIUtility.hotControl) ||
@@ -434,6 +444,7 @@ namespace Omni.Editor.SceneViewLogical
                 sceneView.rotation = rotationBefore;
                 Selection.activeGameObject = selected;
                 OmniInvariantMonitor.NotifyFocusFrameApplied(
+                    sceneView,
                     selected,
                     framed,
                     $"frame={(state.NearFrameApplied ? "near" : "far")}, " +

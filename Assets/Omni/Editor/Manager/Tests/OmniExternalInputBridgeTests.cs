@@ -14,6 +14,26 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniExternalInputBridgeTests
     {
         [Test]
+        public void ExternalInputHandshakePath_IsAnchoredToUnityProjectRoot()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "Diagnostics",
+                "OmniExternalInputBridge.cs"));
+
+            StringAssert.Contains(
+                "Path.Combine(Application.dataPath, \"..\", \"Temp\", \"OmniGalaxyExternalInput\")",
+                source);
+            StringAssert.DoesNotContain(
+                "Path.Combine(\"Temp\", \"OmniGalaxyExternalInput\")",
+                source);
+        }
+
+        [Test]
         public void ValidateRequest_ClickInsideSceneView_AcceptsRequest()
         {
             OmniExternalInputRequest request = CreateValidRequest();
@@ -49,11 +69,25 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("drag end", reason);
         }
 
+        [Test]
+        public void ValidateRequest_LeftDragEndOutsideSceneView_RejectsRequest()
+        {
+            OmniExternalInputRequest request = CreateValidRequest();
+            request.kind = "MouseLeftDrag";
+            request.screenEndX = request.sceneViewRight;
+
+            Assert.That(
+                OmniExternalInputBridge.ValidateRequestForTesting(request, out string reason),
+                Is.False);
+            StringAssert.Contains("drag end", reason);
+        }
+
         [TestCase((int)OmniExternalInputKind.MouseDown, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseUp, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseClick, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseMove, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseRightDrag, 0, 0, true)]
+        [TestCase(9, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseWheel, 0, 120, true)]
         [TestCase((int)OmniExternalInputKind.KeyDown, 0x46, 0, true)]
         [TestCase((int)OmniExternalInputKind.KeyUp, 0x46, 0, true)]
@@ -130,6 +164,34 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(converted.x, Is.EqualTo(835.5f).Within(0.001f));
             Assert.That(converted.y, Is.EqualTo(393.9f).Within(0.001f));
+        }
+
+        [Test]
+        public void CapturePixel_UsesPublishedPhysicalSceneViewRectOrigin()
+        {
+            OmniExternalInputRequest request = CreateValidRequest();
+            request.sceneViewLeft = 373;
+            request.sceneViewTop = 137;
+            request.screenX = 838;
+            request.screenY = 443;
+
+            Vector2Int pixel =
+                OmniExternalInputBridge.ConvertRequestTargetToCapturePixelForTesting(request);
+
+            Assert.That(pixel, Is.EqualTo(new Vector2Int(465, 306)));
+        }
+
+        [Test]
+        public void BoundaryCapturePixel_ConvertsTopLeftPngToBottomLeftTexture()
+        {
+            Assert.That(
+                InteractionStageBoundaryGpu.TryConvertCapturePixelToTextureForTesting(
+                    new Vector2Int(465, 306),
+                    930,
+                    588,
+                    out Vector2Int texturePixel),
+                Is.True);
+            Assert.That(texturePixel, Is.EqualTo(new Vector2Int(465, 281)));
         }
 
         [Test]
@@ -243,6 +305,190 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void LeftDragScript_SettlesCursorAndSendsCompleteButtonGesture()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniGalaxyExternalInput.ps1"));
+
+            int leftDrag = source.IndexOf(
+                "public static Result SendLeftDrag(",
+                StringComparison.Ordinal);
+            int settledStart = source.IndexOf(
+                "TryPreparePointerAfterFocus(",
+                leftDrag + 1,
+                StringComparison.Ordinal);
+            int measuredDown = source.IndexOf(
+                "input.Union.Mouse = new MouseInput { Flags = MouseLeftDown }",
+                settledStart + 1,
+                StringComparison.Ordinal);
+            int measuredUp = source.IndexOf(
+                "input.Union.Mouse = new MouseInput { Flags = MouseLeftUp }",
+                measuredDown + 1,
+                StringComparison.Ordinal);
+
+            Assert.That(leftDrag, Is.GreaterThanOrEqualTo(0));
+            Assert.That(settledStart, Is.GreaterThan(leftDrag));
+            Assert.That(measuredDown, Is.GreaterThan(settledStart));
+            Assert.That(measuredUp, Is.GreaterThan(measuredDown));
+        }
+
+        [Test]
+        public void PointerScript_RetriesOneBoundedClutchReleaseBeforeInfrastructureFailure()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniGalaxyExternalInput.ps1"));
+
+            StringAssert.Contains("CursorReleaseAttempts = 2", source);
+            StringAssert.Contains(
+                "releaseAttempt <= CursorReleaseAttempts",
+                source);
+            StringAssert.Contains("result.CursorReleaseAttempts = releaseAttempts;", source);
+            StringAssert.Contains("cursorReleaseAttempts = [int]$native.CursorReleaseAttempts", source);
+            StringAssert.Contains("releaseAttempts=", source);
+            StringAssert.DoesNotContain("while (true)", source);
+        }
+
+        [Test]
+        public void ExternalResponsePolling_ConsumesMatchingResponseBeforeElapsedDeadline()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "Diagnostics",
+                "OmniExternalInputBridge.cs"));
+            int pump = source.IndexOf(
+                "internal static bool PumpPendingResponse()",
+                StringComparison.Ordinal);
+            Assert.That(pump, Is.GreaterThanOrEqualTo(0));
+            int responseExists = source.IndexOf(
+                "File.Exists(ResponsePath)",
+                pump,
+                StringComparison.Ordinal);
+            int validResponse = source.IndexOf(
+                "Complete(response.succeeded, evidence)",
+                responseExists,
+                StringComparison.Ordinal);
+            int deadline = source.IndexOf(
+                "EditorApplication.timeSinceStartup >= s_Deadline",
+                pump,
+                StringComparison.Ordinal);
+
+            Assert.That(responseExists, Is.GreaterThan(pump));
+            Assert.That(validResponse, Is.GreaterThan(responseExists));
+            Assert.That(deadline, Is.GreaterThan(validResponse));
+        }
+
+        [Test]
+        public void ExternalResponsePolling_DoesNotTimeoutBeforeRequestPublication()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "Diagnostics",
+                "OmniExternalInputBridge.cs"));
+            int pump = source.IndexOf(
+                "internal static bool PumpPendingResponse()",
+                StringComparison.Ordinal);
+            int publicationGuard = source.IndexOf(
+                "if (s_WaitingForScreenRect)",
+                pump,
+                StringComparison.Ordinal);
+            int deadline = source.IndexOf(
+                "EditorApplication.timeSinceStartup >= s_Deadline",
+                pump,
+                StringComparison.Ordinal);
+
+            Assert.That(pump, Is.GreaterThanOrEqualTo(0));
+            Assert.That(publicationGuard, Is.GreaterThan(pump));
+            Assert.That(deadline, Is.GreaterThan(publicationGuard));
+        }
+
+        [Test]
+        public void ExternalInputOwners_PumpPublishedResponseBeforeOverallTimeout()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            AssertOwnerPumpsBeforeDeadline(
+                projectRoot,
+                "InteractionStageSpaceLookGpu.cs",
+                "private static void Tick()",
+                "EditorApplication.timeSinceStartup >= s_Deadline");
+            AssertOwnerPumpsBeforeDeadline(
+                projectRoot,
+                "InteractionStageFocusGpu.cs",
+                "private static void Watchdog()",
+                "EditorApplication.timeSinceStartup < s_Deadline");
+            AssertOwnerPumpsBeforeDeadline(
+                projectRoot,
+                "InteractionStageBoundaryGpu.cs",
+                "private static void Tick()",
+                "EditorApplication.timeSinceStartup > s_Deadline");
+            AssertOwnerPumpsBeforeDeadline(
+                projectRoot,
+                "GalaxyWheelGpu.cs",
+                "private static void Watchdog()",
+                "EditorApplication.timeSinceStartup < s_Deadline");
+        }
+
+        [Test]
+        public void RightDragScript_PacesThreeMeaningfulSegmentsForSlowSceneView()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniGalaxyExternalInput.ps1"));
+
+            // 重いBRG Sceneでも全moveが1つへ潰れない間隔を設けます。同時に1 segmentだけ
+            // 配送されてもU-08の5度以上を満たせるよう、120pxを3回へ分けます。
+            StringAssert.Contains("RightDragMoveSteps = 3", source);
+            StringAssert.Contains("RightDragMoveDelayMilliseconds = 80", source);
+            StringAssert.Contains(
+                "Thread.Sleep(RightDragMoveDelayMilliseconds);",
+                source);
+            StringAssert.DoesNotContain("Thread.Sleep(25);", source);
+        }
+
+        private static void AssertOwnerPumpsBeforeDeadline(
+            string projectRoot,
+            string fileName,
+            string ownerMethod,
+            string deadlineExpression)
+        {
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "Diagnostics",
+                fileName));
+            int owner = source.IndexOf(ownerMethod, StringComparison.Ordinal);
+            int pump = source.IndexOf(
+                "OmniExternalInputBridge.PumpPendingResponse()",
+                owner,
+                StringComparison.Ordinal);
+            int deadline = source.IndexOf(
+                deadlineExpression,
+                owner,
+                StringComparison.Ordinal);
+
+            Assert.That(owner, Is.GreaterThanOrEqualTo(0), fileName);
+            Assert.That(pump, Is.GreaterThan(owner), fileName);
+            Assert.That(deadline, Is.GreaterThan(pump), fileName);
+        }
+
+        [Test]
         public void PointerScript_UsesSharedPostFocusClutchReleaseAndCursorSettle()
         {
             string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
@@ -264,8 +510,8 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 callAndDeclarationCount,
-                Is.EqualTo(3),
-                "通常ポインター入力、RMB drag、共通メソッド宣言の3箇所が必要です。");
+                Is.EqualTo(4),
+                "通常ポインター入力、RMB drag、LMB drag、共通メソッド宣言の4箇所が必要です。");
             StringAssert.Contains(
                 "preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp }",
                 source);

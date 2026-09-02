@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using Omni;
 using Omni.Core;
@@ -68,6 +69,32 @@ namespace Omni.Editor.Manager.Tests{
             Assert.That(RadialViewRegistry.TryGetCurrent(
                 cameraA.GetEntityId(),out RadialViewSnapshot currentRepublishedA),Is.True);
             Assert.That(currentRepublishedA.FrameRevision,Is.EqualTo(republishedA.FrameRevision));
+        }
+
+        [Test]
+        public void Publish_ReusesCameraEntryAcrossRepeatedFrames(){
+            Camera camera=this.CreateCamera("Radial Reused View");
+            RadialViewSnapshot draft=this.CreateSnapshot(camera);
+
+            for(int frame=0;frame<100;frame++){
+                Assert.That(RadialViewRegistry.Publish(
+                    camera,camera.GetEntityId(),in draft,out RadialViewSnapshot published),Is.True);
+                Assert.That(published.FrameRevision,Is.GreaterThan(0UL));
+            }
+
+            Assert.That(RadialViewRegistry.Count,Is.EqualTo(1));
+            Assert.That(RadialViewRegistry.EntryCreationCount,Is.EqualTo(1),
+                "同じCameraの毎描画でEntryまたはWeakReferenceを作り直してはいけません。");
+        }
+
+        [Test]
+        public void CameraLookup_UsesNormalizedUlongKeyInsteadOfBoxedEntityId(){
+            FieldInfo field=typeof(RadialViewRegistry).GetField(
+                "s_ViewKeyByCameraId",BindingFlags.NonPublic|BindingFlags.Static);
+
+            Assert.That(field,Is.Not.Null);
+            Assert.That(field.FieldType,Is.EqualTo(typeof(Dictionary<ulong,ulong>)),
+                "毎Camera描画の検索キーへEntityIdを直接使うと既定Comparerがboxingします。");
         }
 
         [Test]

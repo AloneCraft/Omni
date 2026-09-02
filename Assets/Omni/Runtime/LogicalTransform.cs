@@ -643,6 +643,9 @@ namespace Omni
         /// Transformへ書き出します。安全域（<see cref="LogicalPhysicalSafety.Limit"/>）を超える
         /// 対象は、Unityネイティブが破綻する限界（<see cref="WorldPoseNativeLimit"/>）までは
         /// 精度を落とした実値を、それを超える場合は有限な代理値（プレースホルダ）を書きます。
+        /// ただしRadial Cameraは、論理位置が安全域外ならcamera-relative描画の正本を
+        /// <see cref="RadialCamera"/>へ残し、Unity native Cameraの位置だけを原点へ固定します。
+        /// 巨大なnative Camera位置をUnityのmouse ray・UI・cullingへ渡さないためです。
         /// このLogicalTransformの唯一の正当な書き手です
         /// （他に書き手がいないことをOnEnableのチェックとウォッチドッグで検査しています）。
         /// </summary>
@@ -688,6 +691,9 @@ namespace Omni
                         !IsWorldPoseWithinNativeLimit(worldPosition,worldBasis);
                 }
             }
+            bool proxyClassificationChanged=
+                m_PoseNeutralizedForFiniteProxy!=requiresProxy||
+                m_TransformIsPlaceholder!=requiresPlaceholder;
             m_PoseNeutralizedForFiniteProxy = requiresProxy;
             m_TransformIsPlaceholder = requiresPlaceholder;
             if (requiresPlaceholder)
@@ -698,9 +704,22 @@ namespace Omni
                 localPosition = Vector3.zero;
                 localScale = Vector3.one;
             }
-
-            if (requiresProxy)
+            else if (requiresProxy &&
+                     TryGetComponent(out Camera _) &&
+                     TryGetComponent(out RadialCamera _))
             {
+                // Radial描画はLogicalTransformの論理Camera位置からcamera-relative座標を
+                // 構築します。native Cameraの巨大な平行移動は描画に不要で、Unity内部の
+                // Camera.ScreenPointToRayを破綻させるため原点proxyへ分離します。
+                // rotationはnative view行列にも必要なのでlocalRotationは維持します。
+                localPosition = Vector3.zero;
+            }
+
+            if (proxyClassificationChanged)
+            {
+                // target membershipは「proxyが必要か」「native placeholderが必要か」が
+                // 遷移したときだけ変わります。安全域外の位置・回転が毎frame変わっても、
+                // Logical revisionとBRG instance dataが追従するため全Renderer再収集は不要です。
                 RadialGlobalRenderSystem.MarkDirty();
             }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -733,8 +752,9 @@ namespace Omni
         /// 直近の<see cref="SyncUnityTransform()"/>が、安全域(<see cref="LogicalPhysicalSafety.Limit"/>)を
         /// 超えたためUnity Transformを論理姿勢の正本として扱えない状態にした場合にtrueです。
         /// <para>
-        /// この状態では Unity Transform の値は精度を落とした写しか、表現不能なプレースホルダの
-        /// いずれかであり、どちらの場合も論理姿勢の正本ではありません。位置しきい値の判定や
+        /// この状態では Unity Transform の値は精度を落とした写し、Radial Camera用の
+        /// camera-relative原点proxy、または表現不能なプレースホルダのいずれかであり、
+        /// どの場合も論理姿勢の正本ではありません。位置しきい値の判定や
         /// ギズモのロック可否は、Transform の値ではなくこのプロパティで判断してください
         /// （プレースホルダの場合は <c>position=0</c> なので、値で見ると「安全域内」に
         /// 見えてしまいます）。実際にプレースホルダが書かれたかどうかは
@@ -750,7 +770,8 @@ namespace Omni
         /// <para>
         /// <see cref="IsPoseNeutralizedForFiniteProxy"/>がtrueでもこちらがfalseの場合、
         /// Transformには安全域(<see cref="LogicalPhysicalSafety.Limit"/>)は超えているものの
-        /// <see cref="WorldPoseNativeLimit"/>には収まる、精度を落とした実値が入っています。
+        /// <see cref="WorldPoseNativeLimit"/>には収まる、精度を落とした実値または
+        /// Radial Camera用のcamera-relative原点proxyが入っています。
         /// </para>
         /// </summary>
         public bool IsUnityTransformPlaceholder => m_TransformIsPlaceholder;

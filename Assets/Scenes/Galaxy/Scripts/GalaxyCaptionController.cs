@@ -52,6 +52,57 @@ namespace Omni.Galaxy{
         }
 
         /// <summary>
+        /// 指定Showが使用する実際の文字列をTextMeshProへ一度ずつ解析させ、再生中の
+        /// Caption切替で内部配列が拡張されない状態を作ります。
+        /// </summary>
+        /// <remarks>
+        /// TextMeshProは長い本文を初めて描画したフレームでTextInfoやMeshInfoを拡張します。
+        /// Show開始前に同じ文字列を通すことで、その遅延割り当てをwarm-up前へ移します。
+        /// 容量を推測する永続cacheは持たず、Showの正本であるShot配列をライフサイクル境界で
+        /// 直接走査します。元の表示文字列は必ず復元します。
+        /// </remarks>
+        internal void PrewarmForShow(GalaxyShowDefinition show){
+            if(show==null||show.Shots==null||show.Shots.Length==0){
+                return;
+            }
+
+            string originalTitle=this.m_TitleText!=null?this.m_TitleText.text:null;
+            string originalMain=this.m_CaptionMainText!=null?this.m_CaptionMainText.text:null;
+            string originalSub=this.m_CaptionSubText!=null?this.m_CaptionSubText.text:null;
+            try{
+                GalaxyShot[] shots=show.Shots;
+                for(int index=0;index<shots.Length;index++){
+                    GalaxyShot shot=shots[index];
+                    PrewarmText(this.m_TitleText,shot.TitleText);
+                    PrewarmText(this.m_CaptionMainText,shot.CaptionMain);
+                    PrewarmText(this.m_CaptionSubText,shot.CaptionSub);
+                }
+            }finally{
+                RestoreText(this.m_TitleText,originalTitle);
+                RestoreText(this.m_CaptionMainText,originalMain);
+                RestoreText(this.m_CaptionSubText,originalSub);
+            }
+        }
+
+        private static void PrewarmText(TextMeshProUGUI text,string value){
+            if(text==null){
+                return;
+            }
+
+            text.text=value??string.Empty;
+            text.ForceMeshUpdate(true,true);
+        }
+
+        private static void RestoreText(TextMeshProUGUI text,string value){
+            if(text==null){
+                return;
+            }
+
+            text.text=value??string.Empty;
+            text.ForceMeshUpdate(true,true);
+        }
+
+        /// <summary>
         /// ショットのキャプション内容を反映します。
         /// </summary>
         /// <param name="shot">現在のショット。</param>
@@ -102,6 +153,24 @@ namespace Omni.Galaxy{
             if(this.m_LetterboxGroup!=null){
                 this.m_LetterboxGroup.alpha=1.0f;
             }
+        }
+
+        /// <summary>総合GPU検証が実際に提示中の文字列とAlphaを読む内部診断入口です。</summary>
+        internal bool TryGetPresentationForDiagnostics(
+            out string title,
+            out string captionMain,
+            out string captionSub,
+            out float titleAlpha,
+            out float captionAlpha){
+            title=this.m_TitleText!=null?this.m_TitleText.text:string.Empty;
+            captionMain=this.m_CaptionMainText!=null?this.m_CaptionMainText.text:string.Empty;
+            captionSub=this.m_CaptionSubText!=null?this.m_CaptionSubText.text:string.Empty;
+            titleAlpha=this.m_TitleGroup!=null?this.m_TitleGroup.alpha:0.0f;
+            captionAlpha=this.m_LowerThirdGroup!=null?this.m_LowerThirdGroup.alpha:0.0f;
+            return this.m_TitleGroup!=null&&this.m_TitleText!=null&&
+                this.m_LowerThirdGroup!=null&&this.m_CaptionMainText!=null&&
+                this.m_CaptionSubText!=null&&
+                float.IsFinite(titleAlpha)&&float.IsFinite(captionAlpha);
         }
     }
 }

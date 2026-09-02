@@ -1,7 +1,9 @@
+using System;
 using NUnit.Framework;
 using Omni.Core;
 using Unity.Mathematics;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace Omni.Editor.Manager.Tests
 {
@@ -164,6 +166,52 @@ namespace Omni.Editor.Manager.Tests
             RadialSettings settings = Make(
                 RadialMode.ThresholdLinearLog, 173f);
             Assert.That(settings.Log2ViewScale, Is.EqualTo(173f));
+        }
+
+        [Test]
+        public void ConstructionAndModeRead_HotPathAllocatesZeroBytes()
+        {
+            LogicalScalar far = Logical("1e20");
+
+            // Mono/IL2CPP の初回実行に伴う一時コストを計測区間から外します。
+            RadialSettings warmup = new(
+                RadialMode.ThresholdLinearLog,
+                RadialSettings.SeamlessRadialScale(LinearRadius),
+                LinearRadius,
+                20f,
+                far);
+            _ = warmup.Mode;
+
+            int modeSum = 0;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int index = 0; index < 4096; index++)
+            {
+                RadialSettings settings = new(
+                    RadialMode.ThresholdLinearLog,
+                    RadialSettings.SeamlessRadialScale(LinearRadius),
+                    LinearRadius,
+                    20f,
+                    far);
+                modeSum += (int)settings.Mode;
+            }
+            long after = GC.GetAllocatedBytesForCurrentThread();
+
+            Assert.That(modeSum, Is.EqualTo(4096 * (int)RadialMode.ThresholdLinearLog));
+            Assert.That(
+                after - before,
+                Is.Zero,
+                "定常描画でRadialSettingsを生成・参照してもenum Boxingを発生させてはいけません。");
+        }
+
+        [Test]
+        public void InvalidMode_FallsBackToDefaultMode()
+        {
+            var settings = new RadialSettings(
+                (RadialMode)int.MaxValue,
+                RadialSettings.DefaultRadialScale,
+                RadialSettings.DefaultLinearRadius);
+
+            Assert.That(settings.Mode, Is.EqualTo(RadialSettings.DefaultMode));
         }
 
         [Test]

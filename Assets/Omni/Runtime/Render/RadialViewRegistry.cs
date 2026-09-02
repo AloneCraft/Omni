@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using Omni.Diagnostics;
 using UnityEngine;
 
 namespace Omni{
@@ -19,7 +20,11 @@ namespace Omni{
                 this.Snapshot=snapshot;
             }
 
-            internal RadialViewSnapshot Snapshot{get;}
+            internal RadialViewSnapshot Snapshot{get;private set;}
+
+            internal void Update(in RadialViewSnapshot snapshot){
+                this.Snapshot=snapshot;
+            }
 
             internal bool IsOwnerAlive(){
                 return this.m_Camera.TryGetTarget(out Camera camera)&&camera!=null;
@@ -28,16 +33,32 @@ namespace Omni{
 
         private static readonly object s_Gate=new();
         private static readonly Dictionary<ulong,Entry> s_EntriesByViewKey=new();
-        private static readonly Dictionary<EntityId,ulong> s_ViewKeyByCameraId=new();
+        // EntityIdはUnity 6000の値型ですが、既定EqualityComparer経由ではPlayer hot pathで
+        // boxingされます。Camera/viewの正規キーは既にEntityId.ToULongで定義されているため、
+        // 辞書もulongへ統一し、毎Camera描画のPublish/TryGetCameraを割り当てなしにします。
+        private static readonly Dictionary<ulong,ulong> s_ViewKeyByCameraId=new();
         private static readonly List<ulong> s_StaleViewKeys=new();
         private static ulong s_NextFrameRevision;
         private static int s_CurrentUnityFrameIndex=-1;
+        private static int s_EntryCreationCount;
 
         /// <summary>現在保持しているビュー状態数です。テストと診断HUDから使用します。</summary>
         internal static int Count{
             get{
                 lock(s_Gate){
                     return s_EntriesByViewKey.Count;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 現在のRegistry lifecycleで生成したEntry数です。毎Camera描画でEntryを作り直して
+        /// いないことをテストと診断から確認するために使用します。
+        /// </summary>
+        internal static int EntryCreationCount{
+            get{
+                lock(s_Gate){
+                    return s_EntryCreationCount;
                 }
             }
         }
@@ -54,28 +75,64 @@ namespace Omni{
             Camera camera,EntityId viewId,in RadialViewSnapshot draft,
             out RadialViewSnapshot published){
             published=default;
-            EntityId cameraInstanceId=camera==null?EntityId.None:camera.GetEntityId();
+            EntityId cameraInstanceId;
+            using(OmniPerformanceMarkers.RadialViewPublishIdentity.Auto()){
+                cameraInstanceId=camera==null?EntityId.None:camera.GetEntityId();
+            }
             EntityId expectedViewId=cameraInstanceId;
-            if(camera==null||viewId==EntityId.None||cameraInstanceId==EntityId.None||
-                viewId!=expectedViewId||
-                !draft.HasRegistryIdentity||draft.ViewId!=viewId||
-                draft.CameraInstanceId!=cameraInstanceId){
+            bool invalid;
+            using(OmniPerformanceMarkers.RadialViewPublishValidation.Auto()){
+                invalid=camera==null||viewId==EntityId.None||cameraInstanceId==EntityId.None||
+                    viewId!=expectedViewId||
+                    !draft.HasRegistryIdentity||draft.ViewId!=viewId||
+                    draft.CameraInstanceId!=cameraInstanceId;
+            }
+            if(invalid){
                 return false;
             }
 
             int frameIndex=Time.frameCount;
             lock(s_Gate){
-                PruneDestroyedCamerasLocked();
-                ulong viewKey=EntityId.ToULong(viewId);
-                if(s_ViewKeyByCameraId.TryGetValue(cameraInstanceId,out ulong previousViewKey)&&
-                    previousViewKey!=viewKey){
-                    s_EntriesByViewKey.Remove(previousViewKey);
+                ulong viewKey;
+                ulong cameraKey;
+                using(OmniPerformanceMarkers.RadialViewPublishKeys.Auto()){
+                    viewKey=EntityId.ToULong(viewId);
+                    cameraKey=EntityId.ToULong(cameraInstanceId);
+                }
+                bool hasExistingEntry;
+                Entry entry;
+                using(OmniPerformanceMarkers.RadialViewPublishLookup.Auto()){
+                    hasExistingEntry=
+                        s_EntriesByViewKey.TryGetValue(viewKey,out entry);
+                }
+                if(!hasExistingEntry){
+                    // 同じCameraの毎描画では弱参照を走査しません。新規Camera登録時だけ
+                    // stale ownershipを掃除し、Scene unload／明示Pruneと合わせて寿命を閉じます。
+                    PruneDestroyedCamerasLocked();
+                }
+                using(OmniPerformanceMarkers.RadialViewPublishLookup.Auto()){
+                    if(s_ViewKeyByCameraId.TryGetValue(cameraKey,out ulong previousViewKey)&&
+                        previousViewKey!=viewKey){
+                        s_EntriesByViewKey.Remove(previousViewKey);
+                    }
                 }
 
-                published=draft.WithFrameRevision(NextFrameRevision(),frameIndex);
-                s_EntriesByViewKey[viewKey]=new Entry(camera,in published);
-                s_ViewKeyByCameraId[cameraInstanceId]=viewKey;
-                Volatile.Write(ref s_CurrentUnityFrameIndex,frameIndex);
+                using(OmniPerformanceMarkers.RadialViewPublishSnapshot.Auto()){
+                    published=draft.WithFrameRevision(NextFrameRevision(),frameIndex);
+                    if(hasExistingEntry){
+                        entry.Update(in published);
+                    }else{
+                        s_EntriesByViewKey.Add(viewKey,new Entry(camera,in published));
+                        s_EntryCreationCount++;
+                    }
+                }
+                using(OmniPerformanceMarkers.RadialViewPublishCommit.Auto()){
+                    s_ViewKeyByCameraId[cameraKey]=viewKey;
+                    Volatile.Write(ref s_CurrentUnityFrameIndex,frameIndex);
+                    OmniRenderCacheCoherency.Invalidate(
+                        OmniRenderCacheDomain.View,
+                        OmniRenderCacheChangeReason.ViewPublished);
+                }
                 return true;
             }
         }
@@ -95,7 +152,8 @@ namespace Omni{
             }
 
             lock(s_Gate){
-                if(!s_ViewKeyByCameraId.TryGetValue(cameraInstanceId,out ulong viewKey)||
+                ulong cameraKey=EntityId.ToULong(cameraInstanceId);
+                if(!s_ViewKeyByCameraId.TryGetValue(cameraKey,out ulong viewKey)||
                     !s_EntriesByViewKey.TryGetValue(viewKey,out Entry entry)||
                     !entry.Snapshot.MatchesCamera(cameraInstanceId,frameRevision)){
                     return false;
@@ -227,6 +285,9 @@ namespace Omni{
             lock(s_Gate){
                 RemoveViewKeyLocked(viewKey);
             }
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.View,
+                OmniRenderCacheChangeReason.ViewRemoved);
         }
 
         /// <summary>
@@ -236,7 +297,14 @@ namespace Omni{
         /// <returns>削除したSnapshot数です。</returns>
         public static int PruneDestroyedCameras(){
             lock(s_Gate){
-                return PruneDestroyedCamerasLocked();
+                int removed=PruneDestroyedCamerasLocked();
+                if(removed>0){
+                    OmniRenderCacheCoherency.Invalidate(
+                        OmniRenderCacheDomain.View,
+                        OmniRenderCacheChangeReason.ViewRemoved);
+                }
+
+                return removed;
             }
         }
 
@@ -249,8 +317,12 @@ namespace Omni{
                 s_EntriesByViewKey.Clear();
                 s_ViewKeyByCameraId.Clear();
                 s_StaleViewKeys.Clear();
+                s_EntryCreationCount=0;
                 Volatile.Write(ref s_CurrentUnityFrameIndex,-1);
             }
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.View,
+                OmniRenderCacheChangeReason.ViewRemoved);
         }
 
         private static ulong NextFrameRevision(){
@@ -285,10 +357,10 @@ namespace Omni{
                 return;
             }
 
-            EntityId cameraInstanceId=entry.Snapshot.CameraInstanceId;
-            if(s_ViewKeyByCameraId.TryGetValue(cameraInstanceId,out ulong mappedViewKey)&&
+            ulong cameraKey=EntityId.ToULong(entry.Snapshot.CameraInstanceId);
+            if(s_ViewKeyByCameraId.TryGetValue(cameraKey,out ulong mappedViewKey)&&
                 mappedViewKey==viewKey){
-                s_ViewKeyByCameraId.Remove(cameraInstanceId);
+                s_ViewKeyByCameraId.Remove(cameraKey);
             }
         }
     }

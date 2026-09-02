@@ -321,6 +321,62 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// 自動投影のGame Cameraは描画中・復元後ともFOV/aspect変更へ追従し、
+        /// 明示行列モードへ変換されてはいけません。
+        /// </summary>
+        [Test]
+        public void SynchronizedGameCamera_KeepsAutomaticProjectionOwnership()
+        {
+            RadialCamera driver = CreateDriver(
+                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+            Camera camera = driver.GetComponent<Camera>();
+            camera.ResetProjectionMatrix();
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            float appliedNear=camera.nearClipPlane;
+            float appliedFar=camera.farClipPlane;
+            camera.fieldOfView=47f;
+            Matrix4x4 expectedDuringRender=Matrix4x4.Perspective(
+                camera.fieldOfView,camera.aspect,appliedNear,appliedFar);
+            Assert.That(
+                MatricesAreApproximatelyEqual(camera.projectionMatrix,expectedDuringRender),
+                Is.True,
+                "描画中の自動Game Cameraが明示projectionへ固定されています");
+            Assert.That(camera.TryGetCullingParameters(false,out _),Is.True);
+
+            InvokeEndCameraRendering(camera);
+            camera.fieldOfView=55f;
+            Matrix4x4 expectedAfterRestore=Matrix4x4.Perspective(
+                camera.fieldOfView,camera.aspect,camera.nearClipPlane,camera.farClipPlane);
+            Assert.That(
+                MatricesAreApproximatelyEqual(camera.projectionMatrix,expectedAfterRestore),
+                Is.True,
+                "復元後の自動Game CameraがFOV変更へ追従しません");
+        }
+
+        /// <summary>外部所有のcustom projectionは自動投影へ変換せず、行列を厳密に復元します。</summary>
+        [Test]
+        public void SynchronizedGameCamera_RestoresExternalCustomProjection()
+        {
+            RadialCamera driver = CreateDriver(
+                logicalNear: Logical("0.3"), linearRadius: 0.05f);
+            Camera camera = driver.GetComponent<Camera>();
+            Matrix4x4 custom=Matrix4x4.Perspective(
+                camera.fieldOfView,camera.aspect,camera.nearClipPlane,camera.farClipPlane);
+            custom.m02=0.125f;
+            camera.projectionMatrix=custom;
+
+            RadialGlobalRenderSystem.ApplyForCamera(camera);
+            InvokeEndCameraRendering(camera);
+
+            Assert.That(camera.projectionMatrix,Is.EqualTo(custom));
+            camera.fieldOfView=45f;
+            Assert.That(
+                camera.projectionMatrix,Is.EqualTo(custom),
+                "外部custom projectionの所有権をUnity自動投影へ変えてはいけません");
+        }
+
+        /// <summary>
         /// Perspective と Orthographic を切り替えても状態が残らないことのテストです。
         /// </summary>
         /// <remarks>

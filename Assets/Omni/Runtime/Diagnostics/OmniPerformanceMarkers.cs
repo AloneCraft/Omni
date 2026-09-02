@@ -27,6 +27,110 @@ namespace Omni.Diagnostics{
         public static readonly ProfilerMarker RadialCameraPreparation=
             new ProfilerMarker("Omni.Radial.Camera.Prepare");
 
+        /// <summary>Camera描画前に前viewの一時状態を復元する処理を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraFrameReset=
+            new ProfilerMarker("Omni.Radial.Camera.FrameReset");
+
+        /// <summary>Camera、Radial driver、Logical Scene View文脈の解決を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraContextResolve=
+            new ProfilerMarker("Omni.Radial.Camera.ContextResolve");
+
+        /// <summary>Camera投影、clip、カリング、camera-relative frame準備を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraProjection=
+            new ProfilerMarker("Omni.Radial.Camera.Projection");
+
+        /// <summary>投影開始時のnative状態復元とワープモード確定を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraProjectionSetup=
+            new ProfilerMarker("Omni.Radial.Camera.Projection.Setup");
+
+        /// <summary>投影・clip・標準／Radialカリング状態の適用を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraProjectionClip=
+            new ProfilerMarker("Omni.Radial.Camera.Projection.Clip");
+
+        /// <summary>Projection Clip経路でUnity標準culling matrixへ戻す処理を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraProjectionClipReset=
+            new ProfilerMarker("Omni.Radial.Camera.Projection.Clip.Reset");
+
+        /// <summary>Projection Clip経路で標準culling状態を診断へ記録する処理を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraProjectionClipNote=
+            new ProfilerMarker("Omni.Radial.Camera.Projection.Clip.Note");
+
+        /// <summary>Projection Clipのnear/far上書き全体を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraProjectionClipUpdate=
+            new ProfilerMarker("Omni.Radial.Camera.Projection.Clip.Update");
+
+        /// <summary>Projection Clip経路でLegacy culling抑止状態を解除する処理を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraProjectionClipClear=
+            new ProfilerMarker("Omni.Radial.Camera.Projection.Clip.Clear");
+
+        /// <summary>Projection Clipが必要とするfar距離を常駐キャッシュから解決します。</summary>
+        public static readonly ProfilerMarker RadialCameraProjectionClipRequirements=
+            new ProfilerMarker("Omni.Radial.Camera.Projection.Clip.Update.Requirements");
+
+        /// <summary>論理Nearから安全なhardware nearを解決します。</summary>
+        public static readonly ProfilerMarker RadialCameraProjectionClipNear=
+            new ProfilerMarker("Omni.Radial.Camera.Projection.Clip.Update.Near");
+
+        /// <summary>Projection Clipの確定値を診断キャッシュへ記録します。</summary>
+        public static readonly ProfilerMarker RadialCameraProjectionClipDiagnostics=
+            new ProfilerMarker("Omni.Radial.Camera.Projection.Clip.Update.Diagnostics");
+
+        /// <summary>確定したProjection ClipをCameraへ適用または復元します。</summary>
+        public static readonly ProfilerMarker RadialCameraProjectionClipApply=
+            new ProfilerMarker("Omni.Radial.Camera.Projection.Clip.Update.Apply");
+
+        /// <summary>Logical eyeからcamera-relative GPU frameを構築する処理を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraRelativeFrame=
+            new ProfilerMarker("Omni.Radial.Camera.RelativeFrame");
+
+        /// <summary>dirty対象、fallback分類、Material互換キャッシュの保守を計測します。</summary>
+        public static readonly ProfilerMarker RadialCameraTargetMaintenance=
+            new ProfilerMarker("Omni.Radial.Camera.TargetMaintenance");
+
+        /// <summary>BRGが参照するCamera別Radial View Snapshot公開を計測します。</summary>
+        public static readonly ProfilerMarker RadialViewPublish=
+            new ProfilerMarker("Omni.Radial.View.Publish");
+
+        /// <summary>Radial View公開時のCamera EntityId取得を計測します。</summary>
+        public static readonly ProfilerMarker RadialViewPublishIdentity=
+            new ProfilerMarker("Omni.Radial.View.Publish.Identity");
+
+        /// <summary>Radial View公開草案とCamera identityの検証を計測します。</summary>
+        public static readonly ProfilerMarker RadialViewPublishValidation=
+            new ProfilerMarker("Omni.Radial.View.Publish.Validation");
+
+        /// <summary>Radial ViewのEntityIdを常駐ulong keyへ正規化します。</summary>
+        public static readonly ProfilerMarker RadialViewPublishKeys=
+            new ProfilerMarker("Omni.Radial.View.Publish.Keys");
+
+        /// <summary>Radial Viewの常駐Entryと旧Camera mappingを検索します。</summary>
+        public static readonly ProfilerMarker RadialViewPublishLookup=
+            new ProfilerMarker("Omni.Radial.View.Publish.Lookup");
+
+        /// <summary>Radial View Snapshotのrevision採番と常駐Entry更新を計測します。</summary>
+        public static readonly ProfilerMarker RadialViewPublishSnapshot=
+            new ProfilerMarker("Omni.Radial.View.Publish.Snapshot");
+
+        /// <summary>Radial View mappingと世代正本のcommitを計測します。</summary>
+        public static readonly ProfilerMarker RadialViewPublishCommit=
+            new ProfilerMarker("Omni.Radial.View.Publish.Commit");
+
+        /// <summary>LogicalScalar log2変換の最上位bit解決を計測します。</summary>
+        public static readonly ProfilerMarker LogicalGetLog2HighestBit=
+            new ProfilerMarker("Omni.Logical.GetLog2.HighestBit");
+
+        /// <summary>LogicalScalar log2変換の仮数正規化を計測します。</summary>
+        public static readonly ProfilerMarker LogicalGetLog2Scale=
+            new ProfilerMarker("Omni.Logical.GetLog2.Scale");
+
+        /// <summary>正規化済みLogicalScalarのfloat変換を計測します。</summary>
+        public static readonly ProfilerMarker LogicalGetLog2Convert=
+            new ProfilerMarker("Omni.Logical.GetLog2.Convert");
+
+        /// <summary>正規化仮数から最終log2値を確定します。</summary>
+        public static readonly ProfilerMarker LogicalGetLog2Finish=
+            new ProfilerMarker("Omni.Logical.GetLog2.Finish");
+
         /// <summary>
         /// Radial描画のLogical AABB判定と可視集合の構築を計測します。
         /// </summary>
