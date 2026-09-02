@@ -33,20 +33,33 @@ namespace Omni.BatchRendering
     /// </summary>
     public static class RadialSceneBatchRendererService
     {
+        private const int ResidentPageSize = 256;
         private static RadialSceneBatchBackend s_Backend;
         private static RadialSceneBatchDriver s_Driver;
         private static bool s_Subscribed;
         private static bool s_RebuildRequested = true;
+        private static bool s_PatchRequested;
         private static bool s_ShuttingDown;
         private static bool s_MissingManifestLogged;
         private static bool s_RuntimeDiagnosticsLogged;
+        private static bool s_ResidentDataUpdateRequested;
+        private static bool s_StableResidentCacheEnabledForDebug = true;
         private static int s_BackendGeneration;
+        private static readonly RadialSceneResidentStateIndex s_ResidentStateIndex =
+            new(ResidentPageSize);
         private static readonly System.Func<bool> s_HasActiveResidents =
             HasActiveResidents;
+        private static readonly Omni.Diagnostics.OmniBenchmarkSceneBrgStatusProvider
+            s_BenchmarkStatusProvider = GetBenchmarkStatus;
         private static string s_LastFailureReason = string.Empty;
         private static readonly HashSet<RadialBrgSceneManifest> s_SceneManifests = new();
+        private static readonly HashSet<MeshRenderer> s_VisibilityUpdateRequests =
+            new();
 #if UNITY_EDITOR
         private static RadialBrgMaterialManifest s_EditorManifest;
+        private static bool s_EditorResidentDataUpdateScheduled;
+        private static int s_EditorResidentDataUpdateScheduleCount;
+        private static int s_EditorResidentDataCommitCount;
 #endif
 
         /// <summary>BRGが元MeshRendererの描画を所有しているかを返します。</summary>
@@ -67,14 +80,96 @@ namespace Omni.BatchRendering
             s_Backend?.CameraCullingInvocationCount ?? 0;
         internal static int LogicalPoseResolutionCountForDiagnostics =>
             s_Backend?.LogicalPoseResolutionCount ?? 0;
+        internal static int LogicalPoseNotificationCountForDiagnostics =>
+            s_Backend?.LogicalPoseNotificationCount ?? 0;
+        internal static int UnmatchedLogicalPoseNotificationCountForDiagnostics =>
+            s_Backend?.UnmatchedLogicalPoseNotificationCount ?? 0;
+        internal static ulong LastLogicalPoseNotificationEntityIdForDiagnostics =>
+            s_Backend?.LastLogicalPoseNotificationEntityId ?? 0UL;
+        internal static int LogicalResidentCountForDiagnostics =>
+            s_Backend?.LogicalResidentCount ?? 0;
+        internal static int LogicalDependencyKeyCountForDiagnostics =>
+            s_Backend?.LogicalDependencyKeyCount ?? 0;
+        internal static bool LogicalChangeEventsSubscribedForDiagnostics =>
+            s_Backend?.LogicalChangeEventsSubscribed == true;
         internal static int LastCameraVisibleCountForDiagnostics =>
             s_Backend?.LastCameraVisibleCount ?? 0;
         internal static int LastCameraCommandCountForDiagnostics =>
             s_Backend?.LastCameraCommandCount ?? 0;
         internal static RadialBatchViewKey LastCameraViewKeyForDiagnostics =>
             s_Backend?.LastCameraViewKey ?? default;
+        internal static bool TryGetLogicalResidentDiagnostics(
+            MeshRenderer renderer,
+            LogicalTransform logical,
+            out int residentIndex,
+            out int dependencyResidentCount,
+            out bool dependencyContainsResident)
+        {
+            if (s_Backend != null)
+            {
+                return s_Backend.TryGetLogicalResidentDiagnostics(
+                    renderer,
+                    logical,
+                    out residentIndex,
+                    out dependencyResidentCount,
+                    out dependencyContainsResident);
+            }
+
+            residentIndex = 0;
+            dependencyResidentCount = 0;
+            dependencyContainsResident = false;
+            return false;
+        }
         internal static int BackendGenerationForDiagnostics =>
             System.Threading.Volatile.Read(ref s_BackendGeneration);
+        internal static RadialSceneResidentDiagnostics ResidentDiagnosticsForDiagnostics =>
+            s_ResidentStateIndex.Diagnostics;
+        internal static RadialSceneResidentVersionSnapshot ResidentVersionsForDiagnostics =>
+            s_ResidentStateIndex.Versions;
+        internal static bool TryGetResidentHandleForDiagnostics(
+            MeshRenderer renderer,
+            out RadialSceneResidentHandle handle)
+        {
+            if (renderer != null)
+            {
+                return s_ResidentStateIndex.TryGetHandle(
+                    EntityId.ToULong(renderer.GetEntityId()),
+                    out handle);
+            }
+
+            handle = default;
+            return false;
+        }
+
+        internal static bool TryGetResidentHandleForEntityDiagnostics(
+            ulong rendererEntityId,
+            out RadialSceneResidentHandle handle) =>
+            s_ResidentStateIndex.TryGetHandle(rendererEntityId, out handle);
+
+        internal static bool TryGetResidentEnabledForDiagnostics(
+            RadialSceneResidentHandle handle,
+            out bool enabled)
+        {
+            if (s_Backend != null)
+            {
+                return s_Backend.TryGetResidentEnabledForDiagnostics(
+                    handle,
+                    out enabled);
+            }
+
+            enabled = false;
+            return false;
+        }
+
+        /// <summary>
+        /// Debug比較用のStable Resident増分更新設定です。製品既定値は有効です。
+        /// falseでは構造通知を従来の全Backend Rebuildへ送ります。
+        /// </summary>
+        internal static bool StableResidentCacheEnabledForDebug =>
+            s_StableResidentCacheEnabledForDebug;
+
+        internal static void ResetResidentDiagnosticsForTests() =>
+            s_ResidentStateIndex.ResetDiagnostics();
         internal static bool TryGetCameraCullingDiagnosticsForView(
             RadialBatchViewKey viewKey,
             out int sequence,
@@ -96,6 +191,14 @@ namespace Omni.BatchRendering
             s_Backend?.FirstResidentRadialExponents ?? Vector4.zero;
         internal static Vector4 FirstResidentRadialBasisRow0ForDiagnostics =>
             s_Backend?.FirstResidentRadialBasisRow0 ?? Vector4.zero;
+#if UNITY_EDITOR
+        internal static bool EditorResidentDataUpdateScheduledForDiagnostics =>
+            s_EditorResidentDataUpdateScheduled;
+        internal static int EditorResidentDataUpdateScheduleCountForDiagnostics =>
+            s_EditorResidentDataUpdateScheduleCount;
+        internal static int EditorResidentDataCommitCountForDiagnostics =>
+            s_EditorResidentDataCommitCount;
+#endif
 
         /// <summary>現在のbackend状態です。</summary>
         public static RadialBatchBackendState BackendState =>
@@ -151,10 +254,19 @@ namespace Omni.BatchRendering
 
         internal static void ResetManifestStateForTests()
         {
+            ResetEditorResidentDataUpdateDiagnosticsForTests();
             s_SceneManifests.Clear();
             s_EditorManifest = null;
             s_MissingManifestLogged = false;
             s_RebuildRequested = true;
+        }
+
+        internal static void ResetEditorResidentDataUpdateDiagnosticsForTests()
+        {
+            CancelScheduledEditorResidentDataUpdate();
+            s_ResidentDataUpdateRequested = false;
+            s_EditorResidentDataUpdateScheduleCount = 0;
+            s_EditorResidentDataCommitCount = 0;
         }
 
         /// <summary>
@@ -192,6 +304,8 @@ namespace Omni.BatchRendering
                 return;
             }
 
+            Omni.Diagnostics.OmniBenchmarkSceneBrgStatusBridge.Register(
+                s_BenchmarkStatusProvider);
             Subscribe();
             RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider =
                 s_HasActiveResidents;
@@ -216,6 +330,70 @@ namespace Omni.BatchRendering
         {
             s_RebuildRequested = true;
             EnsureInitialized();
+        }
+
+        /// <summary>
+        /// 次の安全な更新境界でScene membership差分だけを反映します。
+        /// Debug比較でcache無効時は同じ通知を全Rebuildへ昇格します。
+        /// </summary>
+        internal static void RequestPatch()
+        {
+            if (!s_StableResidentCacheEnabledForDebug)
+            {
+                RequestRebuild();
+                return;
+            }
+
+            if (s_ShuttingDown)
+            {
+                return;
+            }
+
+            s_PatchRequested = true;
+            s_ResidentDataUpdateRequested = true;
+            EnsureInitialized();
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+            {
+                ScheduleEditorResidentDataUpdate();
+            }
+#endif
+        }
+
+        /// <summary>
+        /// Renderer.enabledの変更を対象residentだけへ通知します。
+        /// Runtime生成物ではRegisterから得たHandleのMarkDirty(Visibility)がこの入口を使います。
+        /// </summary>
+        internal static void RequestResidentVisibilityUpdate(
+            MeshRenderer renderer)
+        {
+            if (renderer == null)
+            {
+                return;
+            }
+
+            if (!s_StableResidentCacheEnabledForDebug)
+            {
+                RequestRebuild();
+                return;
+            }
+
+            s_VisibilityUpdateRequests.Add(renderer);
+            RequestResidentDataUpdate();
+        }
+
+        /// <summary>Editor DebugメニューとテストからA/B比較設定を切り替えます。</summary>
+        internal static void SetStableResidentCacheEnabledForDebug(bool enabled)
+        {
+            if (s_StableResidentCacheEnabledForDebug == enabled)
+            {
+                return;
+            }
+
+            s_StableResidentCacheEnabledForDebug = enabled;
+            s_PatchRequested = false;
+            s_VisibilityUpdateRequests.Clear();
+            RequestRebuild();
         }
 
 #if UNITY_EDITOR
@@ -246,6 +424,26 @@ namespace Omni.BatchRendering
             Tick();
         }
 
+        /// <summary>
+        /// Logical residentの姿勢変更を、次のEditor更新で一度だけGPUへcommitします。
+        /// Play中は既存driverの次Tickが同じ要求を消化します。
+        /// </summary>
+        internal static void RequestResidentDataUpdate()
+        {
+            if (s_ShuttingDown)
+            {
+                return;
+            }
+
+            s_ResidentDataUpdateRequested = true;
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+            {
+                ScheduleEditorResidentDataUpdate();
+            }
+#endif
+        }
+
         /// <summary>Legacy/BRGを明示的に切り替えます。</summary>
         public static void SetMode(RadialSceneBatchBackendMode mode)
         {
@@ -270,16 +468,30 @@ namespace Omni.BatchRendering
                 ReleaseBackend();
                 s_LastFailureReason = string.Empty;
                 s_RebuildRequested = false;
+                s_PatchRequested = false;
+                s_VisibilityUpdateRequests.Clear();
                 return;
             }
 
+            bool structuralPresentationChanged = false;
             if (s_RebuildRequested)
             {
                 s_RebuildRequested = false;
+                s_PatchRequested = false;
+                s_VisibilityUpdateRequests.Clear();
                 TryRebuild();
+                structuralPresentationChanged = true;
+            }
+            else if (s_PatchRequested)
+            {
+                s_PatchRequested = false;
+                structuralPresentationChanged = ProcessPatch();
             }
 
-            s_Backend?.UpdateResidentData();
+            ProcessVisibilityUpdates();
+            bool residentDataChanged = s_Backend?.UpdateResidentData() == true;
+            CompleteResidentDataUpdateRequest(
+                structuralPresentationChanged || residentDataChanged);
 #if DEVELOPMENT_BUILD
             if (Application.isPlaying && !s_RuntimeDiagnosticsLogged &&
                 s_Backend != null && s_Backend.CullingInvocationCount > 0)
@@ -308,6 +520,12 @@ namespace Omni.BatchRendering
             }
 
             s_ShuttingDown = true;
+#if UNITY_EDITOR
+            CancelScheduledEditorResidentDataUpdate();
+#endif
+            s_ResidentDataUpdateRequested = false;
+            s_PatchRequested = false;
+            s_VisibilityUpdateRequests.Clear();
             ReleaseBackend();
             s_SceneManifests.Clear();
 #if UNITY_EDITOR
@@ -366,7 +584,7 @@ namespace Omni.BatchRendering
             }
 
             s_MissingManifestLogged = false;
-            var candidate = new RadialSceneBatchBackend();
+            var candidate = new RadialSceneBatchBackend(s_ResidentStateIndex);
             RadialSceneBatchInitializationResult initializationResult;
             string reason;
             try
@@ -394,7 +612,9 @@ namespace Omni.BatchRendering
             {
                 // 空SceneやMesh生成前のTMPは正常な待機状態です。旧backendが所有していた
                 // Rendererを通常描画へ戻し、次の再構築通知までConsoleを汚しません。
+                candidate.CommitResidentRegistration();
                 candidate.Dispose();
+                s_ResidentStateIndex.RecordRebuild();
                 s_LastFailureReason = string.Empty;
                 ReleaseBackend();
                 return;
@@ -419,16 +639,116 @@ namespace Omni.BatchRendering
                 return;
             }
 
+            candidate.CommitResidentRegistration();
+
             // 共通Rendererの所有情報は候補へ移されているため、旧backendは
             // 新Sceneに存在しないRendererだけを復元します。
             s_Backend = candidate;
-            System.Threading.Interlocked.Increment(ref s_BackendGeneration);
+            s_ResidentStateIndex.RecordRebuild();
+            s_ResidentStateIndex.RecordGpuUpload(
+                candidate.ResidentInstanceCount,
+                fullUpload: true);
+            AdvanceBackendGeneration(OmniRenderCacheChangeReason.BackendActivated);
             previous?.Dispose();
             s_LastFailureReason = string.Empty;
             // BRG所有が成立すると元MeshRendererはLegacy target集合から外れます。
             // 高精度Scene Viewのveto cacheをこの所有世代で再確定しないと、空のLegacy集合を
             // 「Radial対象なし」と誤認したままFフォーカスと論理移動を拒否します。
             RadialGlobalRenderSystem.MarkDirty();
+        }
+
+        /// <summary>保留されたmembership差分を稼働backendへ1回だけ反映します。</summary>
+        private static bool ProcessPatch()
+        {
+            if (s_Backend == null || !s_Backend.IsActive)
+            {
+                TryRebuild();
+                return true;
+            }
+
+            if (!TryGetActiveManifest(
+                    out RadialBrgMaterialManifest manifest,
+                    out bool ownsManifest,
+                    out string manifestReason))
+            {
+                s_LastFailureReason = manifestReason;
+                Debug.LogError("[Omni][Scene BRG] Patch blocked: " + manifestReason);
+                return false;
+            }
+
+            RadialSceneBatchPatchResult result;
+            string reason;
+            try
+            {
+                result = s_Backend.TryPatchMembership(manifest, out reason);
+            }
+            finally
+            {
+                if (ownsManifest)
+                {
+                    if (Application.isPlaying)
+                    {
+                        Object.Destroy(manifest);
+                    }
+                    else
+                    {
+                        Object.DestroyImmediate(manifest);
+                    }
+                }
+            }
+
+            switch (result)
+            {
+                case RadialSceneBatchPatchResult.NoChanges:
+                    s_LastFailureReason = string.Empty;
+                    return false;
+
+                case RadialSceneBatchPatchResult.Applied:
+                    s_LastFailureReason = string.Empty;
+                    RadialGlobalRenderSystem.MarkDirty();
+                    return true;
+
+                case RadialSceneBatchPatchResult.RequiresLayoutRebuild:
+                    // transaction rollback後も旧backendは描画中です。新容量の候補が
+                    // 完全成功したときだけ所有権を原子的に移します。
+                    TryRebuild();
+                    return true;
+
+                case RadialSceneBatchPatchResult.Failed:
+                    s_LastFailureReason = reason;
+                    if (s_Backend.State != RadialBatchBackendState.Faulted)
+                    {
+                        Debug.LogError("[Omni][Scene BRG] Patch blocked: " + reason);
+                    }
+                    return false;
+            }
+
+            return false;
+        }
+
+        /// <summary>Renderer.enabled通知を重複除去し、対象residentだけへ反映します。</summary>
+        private static void ProcessVisibilityUpdates()
+        {
+            if (s_VisibilityUpdateRequests.Count == 0)
+            {
+                return;
+            }
+
+            if (s_Backend == null || !s_Backend.IsActive)
+            {
+                s_VisibilityUpdateRequests.Clear();
+                return;
+            }
+
+            foreach (MeshRenderer renderer in s_VisibilityUpdateRequests)
+            {
+                if (renderer != null)
+                {
+                    s_Backend.RefreshResidentVisibility(renderer);
+                }
+            }
+
+            s_VisibilityUpdateRequests.Clear();
         }
 
         /// <summary>元Rendererの所有権を返し、Edit Modeの表示を次描画へ反映します。</summary>
@@ -441,10 +761,20 @@ namespace Omni.BatchRendering
 
             s_Backend.Dispose();
             s_Backend = null;
-            System.Threading.Interlocked.Increment(ref s_BackendGeneration);
+            s_ResidentStateIndex.ReleaseAll();
+            AdvanceBackendGeneration(OmniRenderCacheChangeReason.BackendReleased);
             // BRG residentの消滅もveto判定の入力変更です。Scene遷移・明示モード切替時だけ
             // dirtyにし、通常フレームでは再走査しません。
             RadialGlobalRenderSystem.MarkDirty();
+        }
+
+        /// <summary>診断世代と全描画キャッシュのbackend所有世代を同じ境界で進めます。</summary>
+        private static void AdvanceBackendGeneration(OmniRenderCacheChangeReason reason)
+        {
+            System.Threading.Interlocked.Increment(ref s_BackendGeneration);
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.BackendOwnership,
+                reason);
         }
 
         private static bool TryGetActiveManifest(
@@ -503,8 +833,90 @@ namespace Omni.BatchRendering
 
         private static void OnActiveSceneChanged(Scene previous, Scene next) => RequestRebuild();
 
+        private static void CompleteResidentDataUpdateRequest(bool residentDataChanged)
+        {
+            if (!s_ResidentDataUpdateRequested)
+            {
+                return;
+            }
+
+            s_ResidentDataUpdateRequested = false;
+#if UNITY_EDITOR
+            CancelScheduledEditorResidentDataUpdate();
+            if (!residentDataChanged)
+            {
+                return;
+            }
+
+            System.Threading.Interlocked.Increment(
+                ref s_EditorResidentDataCommitCount);
+            if (!Application.isPlaying)
+            {
+                // GPU resident dataを先にcommitし、その結果を提示するRepaintを1回だけ要求します。
+                UnityEditor.SceneView.RepaintAll();
+            }
+#endif
+        }
+
+#if UNITY_EDITOR
+        private static void ScheduleEditorResidentDataUpdate()
+        {
+            if (s_EditorResidentDataUpdateScheduled)
+            {
+                return;
+            }
+
+            s_EditorResidentDataUpdateScheduled = true;
+            System.Threading.Interlocked.Increment(
+                ref s_EditorResidentDataUpdateScheduleCount);
+            UnityEditor.EditorApplication.update -= FlushEditorResidentDataUpdate;
+            UnityEditor.EditorApplication.update += FlushEditorResidentDataUpdate;
+        }
+
+        private static void FlushEditorResidentDataUpdate()
+        {
+            if (!s_EditorResidentDataUpdateScheduled)
+            {
+                UnityEditor.EditorApplication.update -= FlushEditorResidentDataUpdate;
+                return;
+            }
+
+            if (s_ShuttingDown)
+            {
+                CancelScheduledEditorResidentDataUpdate();
+                s_ResidentDataUpdateRequested = false;
+                return;
+            }
+
+            // Tickが要求を消化すると、callback解除と単発Repaintまで同じcommit境界で行います。
+            Tick();
+        }
+
+        private static void CancelScheduledEditorResidentDataUpdate()
+        {
+            UnityEditor.EditorApplication.update -= FlushEditorResidentDataUpdate;
+            s_EditorResidentDataUpdateScheduled = false;
+        }
+#endif
+
         private static bool HasActiveResidents() =>
             s_Backend?.IsActive == true && s_Backend.ResidentInstanceCount > 0;
+
+        private static void GetBenchmarkStatus(
+            bool processPendingChanges,
+            out bool active,
+            out int residentInstanceCount,
+            out string failureReason)
+        {
+            if (processPendingChanges)
+            {
+                ProcessPendingChanges();
+            }
+
+            active = IsActive;
+            residentInstanceCount = ResidentInstanceCount;
+            failureReason = s_LastFailureReason;
+        }
     }
 
     /// <summary>PlayとEditの両方でNative Transform更新を駆動します。</summary>

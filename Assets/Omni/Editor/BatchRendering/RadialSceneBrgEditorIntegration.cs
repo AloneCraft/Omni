@@ -27,6 +27,7 @@ namespace Omni.Editor.BatchRendering
         private const string LegacyManifestPath =
             GeneratedRoot + "/Resources/RadialBrgMaterialManifest.asset";
         private static bool s_RefreshQueued;
+        private static bool s_FullRebuildQueued;
         private static bool s_IsGeneratingSidecars;
         private static string s_LastAutomaticFailure = string.Empty;
 
@@ -37,7 +38,12 @@ namespace Omni.Editor.BatchRendering
             AssemblyReloadEvents.beforeAssemblyReload +=
                 RadialSceneBatchRendererService.Shutdown;
             ScheduleInitializationAfterReload();
-            EditorApplication.hierarchyChanged += QueueRefresh;
+            // hierarchyChanged は Transform の位置・回転・Scale変更にも発火します。
+            // それをBRG全再構築へ結び付けると、通常のギズモ操作だけで全Rendererを
+            // 再収集して常駐世代を失います。ObjectChangeEventsで構造変更と姿勢変更を分離し、
+            // Transform/LogicalTransformの姿勢は常駐backendの増分更新へ任せます。
+            ObjectChangeEvents.changesPublished -= OnObjectChangesPublished;
+            ObjectChangeEvents.changesPublished += OnObjectChangesPublished;
             EditorApplication.projectChanged += OnProjectChanged;
             Undo.undoRedoPerformed += QueueRefresh;
             EditorSceneManager.sceneOpened += OnSceneOpened;
@@ -367,6 +373,21 @@ namespace Omni.Editor.BatchRendering
 
         private static void QueueRefresh()
         {
+            s_FullRebuildQueued = true;
+            QueueRefreshWork();
+        }
+
+        /// <summary>
+        /// 生成・破棄・Component構造変更を同一Editor更新へ集約し、
+        /// Stable Resident Cache有効時はmembership Patchだけを要求します。
+        /// </summary>
+        private static void QueueMembershipPatch()
+        {
+            QueueRefreshWork();
+        }
+
+        private static void QueueRefreshWork()
+        {
             if (s_RefreshQueued) return;
             s_RefreshQueued = true;
             EditorApplication.update -= FlushRefresh;
@@ -377,9 +398,18 @@ namespace Omni.Editor.BatchRendering
         {
             EditorApplication.update -= FlushRefresh;
             s_RefreshQueued = false;
+            bool fullRebuild = s_FullRebuildQueued;
+            s_FullRebuildQueued = false;
             if (EditorApplication.isCompiling || EditorApplication.isUpdating)
             {
-                QueueRefresh();
+                if (fullRebuild)
+                {
+                    QueueRefresh();
+                }
+                else
+                {
+                    QueueMembershipPatch();
+                }
                 return;
             }
 
@@ -414,7 +444,14 @@ namespace Omni.Editor.BatchRendering
                 }
             }
 
-            RadialSceneBatchRendererService.RequestRebuild();
+            if (fullRebuild)
+            {
+                RadialSceneBatchRendererService.RequestRebuild();
+            }
+            else
+            {
+                RadialSceneBatchRendererService.RequestPatch();
+            }
         }
 
         private static void OnProjectChanged()
@@ -424,6 +461,168 @@ namespace Omni.Editor.BatchRendering
                 QueueRefresh();
             }
         }
+
+        private static void OnObjectChangesPublished(ref ObjectChangeEventStream stream)
+        {
+            // Play中の動的Objectは公開Registry/VisibilityRelay/MarkDirtyを正本にします。
+            // EditorのObjectChangeを重ねて全Rebuildすると、同じ変更を二重処理してしまいます。
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                return;
+            }
+
+            bool requiresFullRebuild = false;
+            bool requiresMembershipPatch = false;
+            for (int eventIndex = 0;
+                 eventIndex < stream.length && !requiresFullRebuild;
+                 eventIndex++)
+            {
+                switch (stream.GetEventType(eventIndex))
+                {
+                    case ObjectChangeKind.CreateGameObjectHierarchy:
+                    case ObjectChangeKind.DestroyGameObjectHierarchy:
+                    case ObjectChangeKind.ChangeGameObjectStructureHierarchy:
+                    case ObjectChangeKind.ChangeGameObjectStructure:
+                        requiresMembershipPatch = true;
+                        break;
+
+                    case ObjectChangeKind.ChangeGameObjectParent:
+                    case ObjectChangeKind.UpdatePrefabInstances:
+                        // Scene culling mask、Logical依存、BatchKeyが同時に変わり得るため、
+                        // membershipだけと断定できない通知は厳格な再構築を維持します。
+                        requiresFullRebuild = true;
+                        break;
+
+                    case ObjectChangeKind.ChangeGameObjectOrComponentProperties:
+                        stream.GetChangeGameObjectOrComponentPropertiesEvent(
+                            eventIndex,
+                            out ChangeGameObjectOrComponentPropertiesEventArgs properties);
+                        UnityEngine.Object propertyObject =
+                            EditorUtility.EntityIdToObject(properties.entityId);
+                        if (RequiresMembershipPatchForPropertyObject(propertyObject))
+                        {
+                            requiresMembershipPatch = true;
+                        }
+                        else
+                        {
+                            requiresFullRebuild =
+                                RequiresBrgRebuildForPropertyObject(propertyObject);
+                        }
+                        break;
+
+                    case ObjectChangeKind.ChangeAssetObjectProperties:
+                        stream.GetChangeAssetObjectPropertiesEvent(
+                            eventIndex,
+                            out ChangeAssetObjectPropertiesEventArgs assetProperties);
+                        requiresFullRebuild = RequiresBrgRebuildForPropertyObject(
+                            EditorUtility.EntityIdToObject(assetProperties.entityId));
+                        break;
+
+                    case ObjectChangeKind.ChangeChildrenOrder:
+                    case ObjectChangeKind.ChangeRootOrder:
+                    case ObjectChangeKind.ChangeScene:
+                    case ObjectChangeKind.CreateAssetObject:
+                    case ObjectChangeKind.DestroyAssetObject:
+                    case ObjectChangeKind.None:
+                    default:
+                        // 並び順、Scene dirty、姿勢とは無関係なasset通知では
+                        // MeshRendererのmembership/BatchKeyは変化しません。
+                        break;
+                }
+            }
+
+            if (requiresFullRebuild)
+            {
+                QueueRefresh();
+            }
+            else if (requiresMembershipPatch)
+            {
+                QueueMembershipPatch();
+            }
+        }
+
+        private static bool RequiresMembershipPatchForPropertyObject(
+            UnityEngine.Object changedObject)
+        {
+            if (changedObject is MeshRenderer renderer)
+            {
+                return !RadialSceneBatchRendererService
+                    .TryGetResidentHandleForDiagnostics(renderer, out _);
+            }
+
+            if (changedObject is MeshFilter filter)
+            {
+                MeshRenderer owner = filter.GetComponent<MeshRenderer>();
+                return owner != null &&
+                    !RadialSceneBatchRendererService
+                        .TryGetResidentHandleForDiagnostics(owner, out _);
+            }
+
+            if (changedObject is not GameObject gameObject ||
+                EditorUtility.IsPersistent(gameObject) ||
+                !gameObject.scene.IsValid() || !gameObject.scene.isLoaded ||
+                EditorSceneManager.IsPreviewSceneObject(gameObject))
+            {
+                return false;
+            }
+
+            MeshRenderer[] renderers =
+                gameObject.GetComponentsInChildren<MeshRenderer>(true);
+            if (renderers.Length == 0)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < renderers.Length; index++)
+            {
+                if (RadialSceneBatchRendererService
+                    .TryGetResidentHandleForDiagnostics(renderers[index], out _))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool RequiresBrgRebuildForPropertyObject(
+            UnityEngine.Object changedObject)
+        {
+            // TransformAccessArrayとLogicalTransform.RenderPoseChangedが、これらの姿勢を
+            // resident単位で更新します。Scene全体再構築へ昇格させてはいけません。
+            if (changedObject is Transform || changedObject is LogicalTransform ||
+                changedObject is Camera)
+            {
+                return false;
+            }
+
+            if (changedObject is MeshRenderer || changedObject is MeshFilter ||
+                changedObject is Material || changedObject is Mesh ||
+                changedObject is Shader)
+            {
+                return true;
+            }
+
+            if (changedObject is not GameObject gameObject ||
+                EditorUtility.IsPersistent(gameObject) ||
+                !gameObject.scene.IsValid() || !gameObject.scene.isLoaded ||
+                EditorSceneManager.IsPreviewSceneObject(gameObject))
+            {
+                return false;
+            }
+
+            const HideFlags excluded =
+                HideFlags.DontSaveInEditor | HideFlags.HideAndDontSave;
+            return (gameObject.hideFlags & excluded) == 0;
+        }
+
+        internal static bool RequiresBrgRebuildForPropertyObjectForTests(
+            UnityEngine.Object changedObject) =>
+            RequiresBrgRebuildForPropertyObject(changedObject);
+
+        internal static bool RequiresMembershipPatchForPropertyObjectForTests(
+            UnityEngine.Object changedObject) =>
+            RequiresMembershipPatchForPropertyObject(changedObject);
 
         private static void OnSceneOpened(Scene scene, OpenSceneMode mode) => QueueRefresh();
         private static void OnSceneClosing(Scene scene, bool removingScene)

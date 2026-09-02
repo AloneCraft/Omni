@@ -44,6 +44,17 @@ namespace Omni.Editor.SceneViewLogical
         private static int s_BoundaryStateRevision = 1;
         private static int s_CachedBoundaryStateRevision;
         private static int s_CachedBoundarySnapshotRevision = -1;
+        private static OmniRenderCacheStamp s_SnapshotStamp;
+        private static OmniRenderCacheStamp s_BoundaryCandidateStamp;
+        private static bool s_HasSnapshotStamp;
+        private static bool s_HasBoundaryCandidateStamp;
+
+        private const OmniRenderCacheDomain SnapshotDependencies =
+            OmniRenderCacheDomain.SceneTopology;
+        private const OmniRenderCacheDomain BoundaryCandidateDependencies =
+            OmniRenderCacheDomain.SceneTopology |
+            OmniRenderCacheDomain.RendererState |
+            OmniRenderCacheDomain.PersistentOwnership;
 
         /// <summary>初回・Scene境界などで実行した全Scene走査回数です。</summary>
         internal static int FullRebuildCount { get; private set; }
@@ -119,6 +130,9 @@ namespace Omni.Editor.SceneViewLogical
         /// </summary>
         internal static void MarkDirty()
         {
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.SceneTopology,
+                OmniRenderCacheChangeReason.SceneTopologyChanged);
             s_RequiresFullRebuild = true;
             s_SnapshotDirty = true;
             MarkBoundaryStateDirty();
@@ -127,6 +141,9 @@ namespace Omni.Editor.SceneViewLogical
         /// <summary>Renderer所属を変えず、Transform/enabled/active/parent等の状態だけを無効化します。</summary>
         private static void MarkBoundaryStateDirty()
         {
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.RendererState,
+                OmniRenderCacheChangeReason.RendererStateChanged);
             unchecked
             {
                 s_BoundaryStateRevision++;
@@ -324,7 +341,11 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             HierarchyScratch.Clear();
-            s_SnapshotDirty |= changed;
+            if (changed)
+            {
+                AcceptIncrementalTopologyChange();
+                s_SnapshotDirty = true;
+            }
             MarkBoundaryStateDirty();
         }
 
@@ -376,7 +397,11 @@ namespace Omni.Editor.SceneViewLogical
             HierarchySet.Clear();
             HierarchyScratch.Clear();
             RemovalScratch.Clear();
-            s_SnapshotDirty |= changed;
+            if (changed)
+            {
+                AcceptIncrementalTopologyChange();
+                s_SnapshotDirty = true;
+            }
             MarkBoundaryStateDirty();
         }
 
@@ -422,8 +447,22 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             HierarchyScratch.Clear();
+            AcceptIncrementalTopologyChange();
             s_SnapshotDirty = true;
             MarkBoundaryStateDirty();
+        }
+
+        /// <summary>
+        /// RendererSetへ適用済みの差分だけを中央世代へ公開します。これにより別キャッシュは
+        /// staleを検出でき、このRegistry自身は全Scene再走査へ戻らず配列だけを作り直せます。
+        /// </summary>
+        private static void AcceptIncrementalTopologyChange()
+        {
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.SceneTopology,
+                OmniRenderCacheChangeReason.HierarchyMembershipChanged);
+            s_SnapshotStamp = OmniRenderCacheCoherency.Capture();
+            s_HasSnapshotStamp = true;
         }
 
         private static void OnSceneOpened(Scene scene, OpenSceneMode mode)
@@ -457,11 +496,28 @@ namespace Omni.Editor.SceneViewLogical
             s_SnapshotDirty = true;
             s_CachedBoundaryStateRevision = 0;
             s_CachedBoundarySnapshotRevision = -1;
+            s_HasSnapshotStamp = false;
+            s_HasBoundaryCandidateStamp = false;
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.SceneTopology |
+                OmniRenderCacheDomain.RendererState,
+                OmniRenderCacheChangeReason.CacheReset);
             MarkBoundaryStateDirty();
         }
 
         private static void EnsureSnapshot()
         {
+            if (s_HasSnapshot &&
+                (!s_HasSnapshotStamp ||
+                 !OmniRenderCacheCoherency.IsCurrent(
+                     s_SnapshotStamp, SnapshotDependencies)))
+            {
+                // このRegistry以外から発行されたScene世代を取りこぼした場合だけfail-openで
+                // 一度全再構築します。増分変更はAcceptIncrementalTopologyChangeで受理済みです。
+                s_RequiresFullRebuild = true;
+                s_SnapshotDirty = true;
+            }
+
             if (!s_HasSnapshot || s_RequiresFullRebuild)
             {
                 // Scene境界や特定不能な通知だけは、Unity Sceneから一度だけ再取得します。
@@ -494,6 +550,8 @@ namespace Omni.Editor.SceneViewLogical
             s_HasSnapshot = true;
             s_SnapshotDirty = false;
             SnapshotRevision++;
+            s_SnapshotStamp = OmniRenderCacheCoherency.Capture();
+            s_HasSnapshotStamp = true;
         }
 
         /// <summary>membership/state revisionごとに、mode別の小さな境界候補を一度だけ構築します。</summary>
@@ -501,7 +559,11 @@ namespace Omni.Editor.SceneViewLogical
         {
             EnsureSnapshot();
             if (s_CachedBoundarySnapshotRevision == SnapshotRevision &&
-                s_CachedBoundaryStateRevision == s_BoundaryStateRevision)
+                s_CachedBoundaryStateRevision == s_BoundaryStateRevision &&
+                s_HasBoundaryCandidateStamp &&
+                OmniRenderCacheCoherency.IsCurrent(
+                    s_BoundaryCandidateStamp,
+                    BoundaryCandidateDependencies))
             {
                 return;
             }
@@ -554,6 +616,8 @@ namespace Omni.Editor.SceneViewLogical
             RadialBoundaryCandidateScratch.Clear();
             s_CachedBoundarySnapshotRevision = sourceSnapshotRevision;
             s_CachedBoundaryStateRevision = sourceStateRevision;
+            s_BoundaryCandidateStamp = OmniRenderCacheCoherency.Capture();
+            s_HasBoundaryCandidateStamp = true;
             BoundaryCandidateBuildCount++;
 
             if (foundDestroyedReference)

@@ -1,0 +1,537 @@
+using System;
+using System.Collections.Generic;
+using Omni;
+using Omni.Core;
+using Unity.Collections;
+using UnityEngine;
+
+namespace Omni.BatchRendering
+{
+    /// <summary>
+    /// 稼働中Scene BRGのRenderer membershipだけを差分更新します。
+    /// 通常フレームでは呼ばず、生成・破棄などの構造通知を受けた安全境界でだけ実行します。
+    /// </summary>
+    internal sealed unsafe partial class RadialSceneBatchBackend
+    {
+        /// <summary>
+        /// 現在Sceneのmembershipをcold scanし、同じGPU page内なら既存slotを維持して
+        /// 追加・削除だけを反映します。page容量超過は呼び出し元へRebuild要求として返します。
+        /// </summary>
+        internal RadialSceneBatchPatchResult TryPatchMembership(
+            RadialBrgMaterialManifest manifest,
+            out string reason)
+        {
+            reason = string.Empty;
+            if (!IsActive || m_Disposed || manifest == null)
+            {
+                reason = "Scene BRG backend is not active or the Manifest is unavailable.";
+                return RadialSceneBatchPatchResult.Failed;
+            }
+
+            RadialGlobalRenderSystem.RefreshTargets();
+            var renderers = new List<MeshRenderer>(Math.Max(16, m_ResidentCount + 8));
+            CollectSceneRenderers(renderers);
+            RadialBatchRendererRegistry.AppendRegisteredRenderers(renderers);
+            var instances = new List<InstanceBuildRecord>(renderers.Count);
+            var references = new List<DrawReferenceBuildRecord>(
+                Math.Max(renderers.Count * 2, m_DrawReferences.Count));
+            var nextSlots = new HashSet<int>();
+            var additions = new List<InstanceBuildRecord>();
+            var removals = new List<RadialSceneResidentHandle>();
+            var addedSlots = new List<int>();
+            NativeArray<SceneBatchData> nextBatches = default;
+            NativeArray<int> nextBatchInstanceIds = default;
+
+            m_ResidentStateIndex.BeginRegistration();
+            m_ResidentRegistrationActive = true;
+            try
+            {
+                RadialSceneBatchInitializationResult buildResult =
+                    TryBuildRecords(
+                        renderers,
+                        manifest,
+                        instances,
+                        references,
+                        out reason);
+                if (buildResult == RadialSceneBatchInitializationResult.Failed)
+                {
+                    RollbackResidentRegistration();
+                    return RadialSceneBatchPatchResult.Failed;
+                }
+
+                references.Sort((left, right) => left.Key.CompareTo(right.Key));
+                for (int index = 0; index < instances.Count; index++)
+                {
+                    InstanceBuildRecord instance = instances[index];
+                    int resident = instance.ResidentIndex;
+                    nextSlots.Add(resident);
+                    bool alreadyResident =
+                        resident > 0 &&
+                        resident < m_RendererByResident.Length &&
+                        ReferenceEquals(
+                            m_RendererByResident[resident],
+                            instance.Renderer);
+                    if (!alreadyResident)
+                    {
+                        additions.Add(instance);
+                        addedSlots.Add(resident);
+                    }
+                }
+
+                for (int resident = 1;
+                     resident < m_RendererByResident.Length;
+                     resident++)
+                {
+                    if (ReferenceEquals(m_RendererByResident[resident], null) ||
+                        nextSlots.Contains(resident))
+                    {
+                        continue;
+                    }
+
+                    if (!m_ResidentStateIndex.TryGetHandleBySlot(
+                            resident,
+                            out RadialSceneResidentHandle handle))
+                    {
+                        m_ResidentStateIndex.RecordDependencyLookupMiss();
+                        reason =
+                            $"Resident slot {resident} lost its current generation during Patch.";
+                        RollbackResidentRegistration();
+                        EnterFatalFault(reason, resident);
+                        return RadialSceneBatchPatchResult.Failed;
+                    }
+
+                    removals.Add(handle);
+                }
+
+                if (m_ResidentStateIndex.RequiredGpuCapacity >
+                    m_Layout.InstanceCapacity)
+                {
+                    RollbackResidentRegistration();
+                    reason =
+                        $"Resident page capacity {m_Layout.InstanceCapacity} is insufficient for " +
+                        $"{m_ResidentStateIndex.RequiredGpuCapacity} slots.";
+                    return RadialSceneBatchPatchResult.RequiresLayoutRebuild;
+                }
+
+                int changedResidentCount = additions.Count + removals.Count;
+                if (changedResidentCount == 0)
+                {
+                    CommitResidentRegistration();
+                    return RadialSceneBatchPatchResult.NoChanges;
+                }
+
+                EnsureBatchResources(references);
+                CreateBatchArrays(
+                    references,
+                    out nextBatches,
+                    out nextBatchInstanceIds);
+
+                for (int index = 0; index < removals.Count; index++)
+                {
+                    RemoveResident(removals[index]);
+                }
+
+                for (int index = 0; index < additions.Count; index++)
+                {
+                    InstanceBuildRecord addition = additions[index];
+                    AddResident(in addition);
+                }
+
+                CommitResidentRegistration();
+                SwapBatchSnapshots(
+                    references,
+                    ref nextBatches,
+                    ref nextBatchInstanceIds);
+                m_ResidentCount = instances.Count;
+                addedSlots.Sort();
+                if (addedSlots.Count > 0)
+                {
+                    bool fullUpload = UploadAddedResidents(addedSlots);
+                    m_ResidentStateIndex.RecordGpuUpload(
+                        addedSlots.Count,
+                        fullUpload);
+                }
+
+                m_ResidentStateIndex.RecordPatch(changedResidentCount);
+                PruneUnusedBatchResources(references);
+                return RadialSceneBatchPatchResult.Applied;
+            }
+            catch (Exception exception)
+            {
+                if (nextBatches.IsCreated)
+                {
+                    nextBatches.Dispose();
+                }
+
+                if (nextBatchInstanceIds.IsCreated)
+                {
+                    nextBatchInstanceIds.Dispose();
+                }
+
+                RollbackResidentRegistration();
+                reason = exception.Message;
+                EnterFatalFault(reason);
+                return RadialSceneBatchPatchResult.Failed;
+            }
+        }
+
+        /// <summary>新しいresident 1件を既存pageへ配置し、元Rendererの所有権を取得します。</summary>
+        private void AddResident(in InstanceBuildRecord source)
+        {
+            int resident = source.ResidentIndex;
+            if (resident <= 0 || resident >= m_Layout.InstanceCapacity)
+            {
+                throw new InvalidOperationException(
+                    $"Resident slot {resident} is outside GPU capacity " +
+                    $"{m_Layout.InstanceCapacity}.");
+            }
+
+            MeshRenderer renderer = source.Renderer;
+            Matrix4x4 objectToWorld = renderer.localToWorldMatrix;
+            Matrix4x4 worldToObject = objectToWorld.inverse;
+            m_ObjectToWorld[resident] = RadialPackedMatrix.FromMatrix(in objectToWorld);
+            m_WorldToObject[resident] = RadialPackedMatrix.FromMatrix(in worldToObject);
+            m_PreviousObjectToWorld[resident] = m_ObjectToWorld[resident];
+            m_PreviousWorldToObject[resident] = m_WorldToObject[resident];
+            m_LightmapScaleOffset[resident] = renderer.lightmapScaleOffset;
+            m_UseRadialTransform[resident] = source.Precise ? 1f : -1f;
+            m_UseRigidAnchor[resident] =
+                RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer) ? 1f : 0f;
+            m_LabelVisible[resident] = 1f;
+            Bounds localBounds = source.Mesh.bounds;
+            m_LocalBoundsCenter[resident] = localBounds.center;
+            m_LocalBoundsExtents[resident] = localBounds.extents;
+            m_StaticFlags[resident] = renderer.gameObject.isStatic ? (byte)1 : (byte)0;
+            m_Instances[resident] =
+                CreateInstanceData(renderer, localBounds, objectToWorld);
+            m_RendererByResident[resident] = renderer;
+            m_MeshByResident[resident] = source.Mesh;
+
+            int transformIndex = m_Transforms.length;
+            m_Transforms.Add(renderer.transform);
+            m_TransformResidentIndices[transformIndex] = resident;
+            m_TransformIndexByResident[resident] = transformIndex;
+
+            if (source.Precise)
+            {
+                WriteRadialTransform(resident, in source.RadialTransform);
+                m_LogicalResidents.Add(new LogicalResident(
+                    source.ResidentHandle,
+                    renderer));
+                m_LogicalRendererByResident[resident] = renderer;
+                RegisterLogicalDependencies(
+                    renderer.transform,
+                    source.ResidentHandle);
+            }
+
+            var relay = renderer.gameObject
+                .AddComponent<RadialSceneBatchVisibilityRelay>();
+            relay.hideFlags = HideFlags.HideAndDontSave;
+            relay.Configure(this, resident, renderer);
+            m_VisibilityRelays.Add(relay);
+            m_VisibilityRelayByResident[resident] = relay;
+
+            RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);
+            RadialRendererSuppressionLease lease =
+                RadialRendererSuppressionRegistry.AcquirePersistent(renderer);
+            m_Ownership.Add(new RendererOwnership(
+                source.ResidentHandle,
+                renderer,
+                lease));
+        }
+
+        /// <summary>削除residentのTransform、依存、relay、所有権をslot単位で解放します。</summary>
+        private void RemoveResident(RadialSceneResidentHandle handle)
+        {
+            int resident = handle.Slot;
+            int transformIndex =
+                resident < m_TransformIndexByResident.Length
+                    ? m_TransformIndexByResident[resident]
+                    : -1;
+            if (transformIndex >= 0 && transformIndex < m_Transforms.length)
+            {
+                int lastTransformIndex = m_Transforms.length - 1;
+                int movedResident =
+                    m_TransformResidentIndices[lastTransformIndex];
+                m_Transforms.RemoveAtSwapBack(transformIndex);
+                if (transformIndex != lastTransformIndex)
+                {
+                    m_TransformResidentIndices[transformIndex] = movedResident;
+                    m_TransformIndexByResident[movedResident] = transformIndex;
+                }
+
+                m_TransformResidentIndices[lastTransformIndex] = 0;
+                m_TransformIndexByResident[resident] = -1;
+            }
+
+            RemoveLogicalResident(handle);
+            RemoveVisibilityRelay(resident);
+            RemoveRendererOwnership(resident);
+            ClearResidentSlot(resident);
+        }
+
+        private void RemoveLogicalResident(RadialSceneResidentHandle handle)
+        {
+            for (int index = m_LogicalResidents.Count - 1; index >= 0; index--)
+            {
+                if (m_LogicalResidents[index].Handle == handle)
+                {
+                    m_LogicalResidents.RemoveAt(index);
+                }
+            }
+
+            var emptyDependencies = new List<ulong>();
+            foreach (KeyValuePair<ulong, List<RadialSceneResidentHandle>> pair
+                     in m_LogicalDependents)
+            {
+                pair.Value.RemoveAll(candidate => candidate == handle);
+                if (pair.Value.Count == 0)
+                {
+                    emptyDependencies.Add(pair.Key);
+                }
+            }
+
+            for (int index = 0; index < emptyDependencies.Count; index++)
+            {
+                m_LogicalDependents.Remove(emptyDependencies[index]);
+            }
+
+            m_DirtyLogicalResidents.Remove(handle.Slot);
+            m_LogicalRendererByResident[handle.Slot] = null;
+        }
+
+        private void RemoveVisibilityRelay(int resident)
+        {
+            RadialSceneBatchVisibilityRelay relay =
+                resident < m_VisibilityRelayByResident.Length
+                    ? m_VisibilityRelayByResident[resident]
+                    : null;
+            m_VisibilityRelayByResident[resident] = null;
+            for (int index = m_VisibilityRelays.Count - 1; index >= 0; index--)
+            {
+                if (ReferenceEquals(m_VisibilityRelays[index], relay) ||
+                    m_VisibilityRelays[index] == null)
+                {
+                    m_VisibilityRelays.RemoveAt(index);
+                }
+            }
+
+            if (relay == null)
+            {
+                return;
+            }
+
+            relay.Detach();
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(relay);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(relay);
+            }
+        }
+
+        private void RemoveRendererOwnership(int resident)
+        {
+            for (int index = m_Ownership.Count - 1; index >= 0; index--)
+            {
+                RendererOwnership ownership = m_Ownership[index];
+                if (ownership.ResidentIndex != resident)
+                {
+                    continue;
+                }
+
+                RadialRendererSuppressionRegistry.ReleasePersistent(
+                    ownership.Lease);
+                if (ownership.Renderer != null)
+                {
+                    RadialGlobalRenderSystem.SetWarpExcluded(
+                        ownership.Renderer,
+                        false);
+                }
+
+                m_Ownership.RemoveAt(index);
+                return;
+            }
+        }
+
+        private void ClearResidentSlot(int resident)
+        {
+            m_ObjectToWorld[resident] = default;
+            m_WorldToObject[resident] = default;
+            m_PreviousObjectToWorld[resident] = default;
+            m_PreviousWorldToObject[resident] = default;
+            m_LightmapScaleOffset[resident] = default;
+            m_SphericalHarmonics[resident] = default;
+            m_UseRadialTransform[resident] = default;
+            m_RadialTransformRelative[resident] = default;
+            m_RadialTransformExponents[resident] = default;
+            m_RadialBasisRow0[resident] = default;
+            m_RadialBasisRow1[resident] = default;
+            m_RadialBasisRow2[resident] = default;
+            m_RadialNormalRow0[resident] = default;
+            m_RadialNormalRow1[resident] = default;
+            m_RadialNormalRow2[resident] = default;
+            m_UseRigidAnchor[resident] = default;
+            m_LabelVisible[resident] = default;
+            m_LocalBoundsCenter[resident] = default;
+            m_LocalBoundsExtents[resident] = default;
+            m_Instances[resident] = default;
+            m_StaticFlags[resident] = default;
+            m_TransformChangedResidents[resident] = default;
+            m_RendererByResident[resident] = null;
+            m_MeshByResident[resident] = null;
+        }
+
+        private void SwapBatchSnapshots(
+            List<DrawReferenceBuildRecord> references,
+            ref NativeArray<SceneBatchData> nextBatches,
+            ref NativeArray<int> nextBatchInstanceIds)
+        {
+            NativeArray<SceneBatchData> previousBatches = m_Batches;
+            NativeArray<int> previousInstanceIds = m_BatchInstanceIds;
+            m_Batches = nextBatches;
+            m_BatchInstanceIds = nextBatchInstanceIds;
+            nextBatches = default;
+            nextBatchInstanceIds = default;
+            if (previousBatches.IsCreated)
+            {
+                previousBatches.Dispose();
+            }
+
+            if (previousInstanceIds.IsCreated)
+            {
+                previousInstanceIds.Dispose();
+            }
+
+            m_DrawReferences.Clear();
+            m_DrawReferences.AddRange(references);
+        }
+
+        /// <summary>追加slotの全instance属性だけをGPUへ送ります。</summary>
+        private bool UploadAddedResidents(List<int> sortedResidents)
+        {
+            if (ShouldUseFullUpload(sortedResidents.Count))
+            {
+                UploadAllResidentData();
+                return true;
+            }
+
+            UploadArrayRanges(
+                m_ObjectToWorld,
+                m_Layout.ObjectToWorldOffset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_WorldToObject,
+                m_Layout.WorldToObjectOffset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_PreviousObjectToWorld,
+                m_Layout.PreviousObjectToWorldOffset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_PreviousWorldToObject,
+                m_Layout.PreviousWorldToObjectOffset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_LightmapScaleOffset,
+                m_Layout.LightmapScaleOffsetOffset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_SphericalHarmonics,
+                m_Layout.SphericalHarmonicsOffset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_UseRadialTransform,
+                m_Layout.RadialUseTransformOffset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_RadialTransformRelative,
+                m_Layout.RadialTransformRelativeOffset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_RadialTransformExponents,
+                m_Layout.RadialTransformExponentsOffset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_RadialBasisRow0,
+                m_Layout.RadialBasisRow0Offset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_RadialBasisRow1,
+                m_Layout.RadialBasisRow1Offset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_RadialBasisRow2,
+                m_Layout.RadialBasisRow2Offset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_RadialNormalRow0,
+                m_Layout.RadialNormalRow0Offset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_RadialNormalRow1,
+                m_Layout.RadialNormalRow1Offset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_RadialNormalRow2,
+                m_Layout.RadialNormalRow2Offset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_UseRigidAnchor,
+                m_Layout.RadialUseRigidAnchorOffset,
+                sortedResidents);
+            UploadArrayRanges(
+                m_LabelVisible,
+                m_Layout.RadialLabelVisibleOffset,
+                sortedResidents);
+            return false;
+        }
+
+        /// <summary>動的削除後に参照されなくなったBRG Mesh/Material IDを解放します。</summary>
+        private void PruneUnusedBatchResources(
+            List<DrawReferenceBuildRecord> references)
+        {
+            var usedMeshes = new HashSet<Mesh>();
+            var usedMaterials = new HashSet<Material>();
+            for (int index = 0; index < references.Count; index++)
+            {
+                usedMeshes.Add(references[index].Mesh);
+                usedMaterials.Add(references[index].Material);
+            }
+
+            var unusedMeshes = new List<Mesh>();
+            foreach (Mesh mesh in m_MeshIds.Keys)
+            {
+                if (!usedMeshes.Contains(mesh))
+                {
+                    unusedMeshes.Add(mesh);
+                }
+            }
+
+            for (int index = 0; index < unusedMeshes.Count; index++)
+            {
+                Mesh mesh = unusedMeshes[index];
+                m_Group.UnregisterMesh(m_MeshIds[mesh]);
+                m_MeshIds.Remove(mesh);
+            }
+
+            var unusedMaterials = new List<Material>();
+            foreach (Material material in m_MaterialIds.Keys)
+            {
+                if (!usedMaterials.Contains(material))
+                {
+                    unusedMaterials.Add(material);
+                }
+            }
+
+            for (int index = 0; index < unusedMaterials.Count; index++)
+            {
+                Material material = unusedMaterials[index];
+                m_Group.UnregisterMaterial(m_MaterialIds[material]);
+                m_MaterialIds.Remove(material);
+            }
+        }
+    }
+}

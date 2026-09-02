@@ -15,10 +15,12 @@ namespace Omni.BatchRendering
 {
     internal sealed unsafe partial class RadialSceneBatchBackend
     {
-        /// <summary>全TransformをBurst比較し、変更があった配列だけGPUへ再送します。</summary>
-        public void UpdateResidentData()
+        /// <summary>
+        /// TransformをBurst比較し、変更residentの変更属性だけをCPU/GPUへcommitします。
+        /// </summary>
+        public bool UpdateResidentData()
         {
-            if (!IsActive || m_Disposed || !m_Transforms.isCreated) return;
+            if (!IsActive || m_Disposed || !m_Transforms.isCreated) return false;
             m_TransformChanged[0] = 0;
             JobHandle handle = new UpdateTransformsJob
             {
@@ -31,14 +33,117 @@ namespace Omni.BatchRendering
                 Instances = m_Instances,
                 StaticFlags = m_StaticFlags,
                 Changed = m_TransformChanged,
-                ChangedResidents = m_TransformChangedResidents
+                ChangedResidents = m_TransformChangedResidents,
+                TransformResidentIndices = m_TransformResidentIndices,
             }.Schedule(m_Transforms);
             handle.Complete();
 
-            bool logicalChanged = UpdateLogicalResidents(
-                m_TransformChanged[0] != 0);
-            if (m_TransformChanged[0] != 0) UploadTransformData();
-            if (logicalChanged) UploadRadialData();
+            bool nativeTransformChanged = m_TransformChanged[0] != 0;
+            if (nativeTransformChanged && !MarkNativeTransformChangesDirty())
+            {
+                return false;
+            }
+
+            if (!UpdateLogicalResidents(nativeTransformChanged))
+            {
+                return false;
+            }
+
+            if (m_ResidentStateIndex.DrainDirty(m_DirtyResidentScratch) == 0)
+            {
+                return false;
+            }
+
+            m_TransformUploadResidentScratch.Clear();
+            m_RadialUploadResidentScratch.Clear();
+            m_LogicalUploadResidentScratch.Clear();
+            m_BasisUploadResidentScratch.Clear();
+            int gpuUploadResidentCount = 0;
+            for (int index = 0; index < m_DirtyResidentScratch.Count; index++)
+            {
+                RadialSceneResidentDirtyRecord record = m_DirtyResidentScratch[index];
+                RadialSceneResidentDirtyFlags flags = record.Flags;
+                bool requiresGpuUpload = false;
+                if ((flags & RadialSceneResidentDirtyFlags.Transform) != 0)
+                {
+                    m_TransformUploadResidentScratch.Add(record.Handle.Slot);
+                    requiresGpuUpload = true;
+                }
+
+                if ((flags & (RadialSceneResidentDirtyFlags.Logical |
+                    RadialSceneResidentDirtyFlags.Basis)) != 0)
+                {
+                    m_RadialUploadResidentScratch.Add(record.Handle.Slot);
+                    requiresGpuUpload = true;
+                }
+
+                if ((flags & RadialSceneResidentDirtyFlags.Logical) != 0)
+                {
+                    m_LogicalUploadResidentScratch.Add(record.Handle.Slot);
+                }
+
+                if ((flags & RadialSceneResidentDirtyFlags.Basis) != 0)
+                {
+                    m_BasisUploadResidentScratch.Add(record.Handle.Slot);
+                }
+
+                if (requiresGpuUpload)
+                {
+                    gpuUploadResidentCount++;
+                }
+            }
+
+            bool fullUpload = false;
+            if (m_TransformUploadResidentScratch.Count > 0)
+            {
+                fullUpload |= UploadTransformData(m_TransformUploadResidentScratch);
+            }
+
+            if (m_RadialUploadResidentScratch.Count > 0)
+            {
+                fullUpload |= UploadRadialData(
+                    m_RadialUploadResidentScratch,
+                    m_LogicalUploadResidentScratch,
+                    m_BasisUploadResidentScratch);
+            }
+
+            if (gpuUploadResidentCount > 0)
+            {
+                m_ResidentStateIndex.RecordGpuUpload(
+                    gpuUploadResidentCount,
+                    fullUpload);
+            }
+
+            return true;
+        }
+
+        private bool MarkNativeTransformChangesDirty()
+        {
+            for (int index = 0; index < m_Transforms.length; index++)
+            {
+                int residentIndex = m_TransformResidentIndices[index];
+                if (m_TransformChangedResidents[residentIndex] == 0)
+                {
+                    continue;
+                }
+
+                if (!m_ResidentStateIndex.TryGetHandleBySlot(
+                        residentIndex,
+                        out RadialSceneResidentHandle handle) ||
+                    !m_ResidentStateIndex.MarkDirty(
+                        handle,
+                        RadialSceneResidentDirtyFlags.Transform |
+                        RadialSceneResidentDirtyFlags.Bounds))
+                {
+                    m_ResidentStateIndex.RecordDependencyLookupMiss();
+                    EnterFatalFault(
+                        "A changed Transform no longer has a current resident Handle.",
+                        residentIndex);
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Logical対象だけを既存論理姿勢キャッシュから再評価します。</summary>
@@ -57,10 +162,9 @@ namespace Omni.BatchRendering
 
             if (m_DirtyLogicalResidents.Count == 0)
             {
-                return false;
+                return true;
             }
 
-            bool changed = false;
             foreach (int residentIndex in m_DirtyLogicalResidents)
             {
                 m_LogicalPoseResolutionCount++;
@@ -117,12 +221,62 @@ namespace Omni.BatchRendering
                 {
                     continue;
                 }
+
+                if (!m_ResidentStateIndex.TryGetHandleBySlot(
+                        residentIndex,
+                        out RadialSceneResidentHandle residentHandle))
+                {
+                    m_ResidentStateIndex.RecordDependencyLookupMiss();
+                    EnterFatalFault(
+                        "A Logical dependency no longer has a current resident Handle.",
+                        residentIndex);
+                    m_DirtyLogicalResidents.Clear();
+                    return false;
+                }
+
+                RadialSceneResidentDirtyFlags flags =
+                    GetRadialDirtyFlags(residentIndex, in radial);
                 WriteRadialTransform(residentIndex, in radial);
-                changed = true;
+                m_ResidentStateIndex.MarkDirty(
+                    residentHandle,
+                    flags | RadialSceneResidentDirtyFlags.Bounds);
             }
 
             m_DirtyLogicalResidents.Clear();
-            return changed;
+            return true;
+        }
+
+        private RadialSceneResidentDirtyFlags GetRadialDirtyFlags(
+            int index,
+            in RadialTransform radial)
+        {
+            Vector3 relative = radial.RelativePositionMantissa;
+            var nextRelative = new Vector4(relative.x, relative.y, relative.z, 0f);
+            var nextExponents = new Vector4(
+                radial.RelativePositionExponent,
+                radial.BasisExponent,
+                0f,
+                radial.PrecisionGuaranteed ? 1f : 0f);
+            RadialSceneResidentDirtyFlags flags = RadialSceneResidentDirtyFlags.None;
+            if (m_RadialTransformRelative[index] != nextRelative ||
+                m_RadialTransformExponents[index].x != nextExponents.x)
+            {
+                flags |= RadialSceneResidentDirtyFlags.Logical;
+            }
+
+            if (m_RadialTransformExponents[index].y != nextExponents.y ||
+                m_RadialTransformExponents[index].w != nextExponents.w ||
+                m_RadialBasisRow0[index] != radial.BasisRow0 ||
+                m_RadialBasisRow1[index] != radial.BasisRow1 ||
+                m_RadialBasisRow2[index] != radial.BasisRow2 ||
+                m_RadialNormalRow0[index] != radial.NormalRow0 ||
+                m_RadialNormalRow1[index] != radial.NormalRow1 ||
+                m_RadialNormalRow2[index] != radial.NormalRow2)
+            {
+                flags |= RadialSceneResidentDirtyFlags.Basis;
+            }
+
+            return flags;
         }
 
         /// <summary>
@@ -174,16 +328,43 @@ namespace Omni.BatchRendering
 
         private void OnLogicalPoseChanged(LogicalTransform changed)
         {
-            if (m_Disposed || changed == null ||
-                !m_LogicalDependents.TryGetValue(
-                    changed, out List<int> residents))
+            if (m_Disposed || changed == null)
             {
                 return;
             }
 
-            foreach (int residentIndex in residents)
+            m_LogicalPoseNotificationCount++;
+            ulong changedEntityId = EntityId.ToULong(changed.GetEntityId());
+            m_LastLogicalPoseNotificationEntityId = unchecked((long)changedEntityId);
+            if (!m_LogicalDependents.TryGetValue(
+                    changedEntityId,
+                    out List<RadialSceneResidentHandle> residents))
             {
-                m_DirtyLogicalResidents.Add(residentIndex);
+                m_UnmatchedLogicalPoseNotificationCount++;
+                m_ResidentStateIndex.RecordDependencyLookupMiss();
+                return;
+            }
+
+            int matchedCount = 0;
+            foreach (RadialSceneResidentHandle residentHandle in residents)
+            {
+                if (m_ResidentStateIndex.TryGetHandleBySlot(
+                        residentHandle.Slot,
+                        out RadialSceneResidentHandle current) &&
+                    current == residentHandle)
+                {
+                    m_DirtyLogicalResidents.Add(residentHandle.Slot);
+                    matchedCount++;
+                }
+                else
+                {
+                    m_ResidentStateIndex.RecordDependencyLookupMiss();
+                }
+            }
+
+            if (matchedCount > 0)
+            {
+                RadialSceneBatchRendererService.RequestResidentDataUpdate();
             }
         }
 
@@ -196,7 +377,22 @@ namespace Omni.BatchRendering
 
             foreach (LogicalResident resident in m_LogicalResidents)
             {
-                m_DirtyLogicalResidents.Add(resident.ResidentIndex);
+                if (m_ResidentStateIndex.TryGetHandleBySlot(
+                        resident.Handle.Slot,
+                        out RadialSceneResidentHandle current) &&
+                    current == resident.Handle)
+                {
+                    m_DirtyLogicalResidents.Add(resident.ResidentIndex);
+                }
+                else
+                {
+                    m_ResidentStateIndex.RecordDependencyLookupMiss();
+                }
+            }
+
+            if (m_LogicalResidents.Count > 0)
+            {
+                RadialSceneBatchRendererService.RequestResidentDataUpdate();
             }
         }
 
@@ -246,6 +442,27 @@ namespace Omni.BatchRendering
             UploadArray(m_PreviousWorldToObject, m_Layout.PreviousWorldToObjectOffset);
         }
 
+        private bool UploadTransformData(List<int> residents)
+        {
+            if (ShouldUseFullUpload(residents.Count))
+            {
+                UploadTransformData();
+                return true;
+            }
+
+            UploadArrayRanges(m_ObjectToWorld, m_Layout.ObjectToWorldOffset, residents);
+            UploadArrayRanges(m_WorldToObject, m_Layout.WorldToObjectOffset, residents);
+            UploadArrayRanges(
+                m_PreviousObjectToWorld,
+                m_Layout.PreviousObjectToWorldOffset,
+                residents);
+            UploadArrayRanges(
+                m_PreviousWorldToObject,
+                m_Layout.PreviousWorldToObjectOffset,
+                residents);
+            return false;
+        }
+
         private void UploadRadialData()
         {
             UploadArray(m_UseRadialTransform, m_Layout.RadialUseTransformOffset);
@@ -259,6 +476,92 @@ namespace Omni.BatchRendering
             UploadArray(m_RadialNormalRow2, m_Layout.RadialNormalRow2Offset);
             UploadArray(m_UseRigidAnchor, m_Layout.RadialUseRigidAnchorOffset);
             UploadArray(m_LabelVisible, m_Layout.RadialLabelVisibleOffset);
+        }
+
+        private bool UploadRadialData(
+            List<int> radialResidents,
+            List<int> logicalResidents,
+            List<int> basisResidents)
+        {
+            if (ShouldUseFullUpload(radialResidents.Count))
+            {
+                UploadRadialData();
+                return true;
+            }
+
+            // exponent vectorは位置指数とbasis指数を共有するため、Radial変更の和集合へ1回送ります。
+            UploadArrayRanges(
+                m_RadialTransformExponents,
+                m_Layout.RadialTransformExponentsOffset,
+                radialResidents);
+            if (logicalResidents.Count > 0)
+            {
+                UploadArrayRanges(
+                    m_RadialTransformRelative,
+                    m_Layout.RadialTransformRelativeOffset,
+                    logicalResidents);
+            }
+
+            if (basisResidents.Count > 0)
+            {
+                UploadArrayRanges(m_RadialBasisRow0, m_Layout.RadialBasisRow0Offset, basisResidents);
+                UploadArrayRanges(m_RadialBasisRow1, m_Layout.RadialBasisRow1Offset, basisResidents);
+                UploadArrayRanges(m_RadialBasisRow2, m_Layout.RadialBasisRow2Offset, basisResidents);
+                UploadArrayRanges(m_RadialNormalRow0, m_Layout.RadialNormalRow0Offset, basisResidents);
+                UploadArrayRanges(m_RadialNormalRow1, m_Layout.RadialNormalRow1Offset, basisResidents);
+                UploadArrayRanges(m_RadialNormalRow2, m_Layout.RadialNormalRow2Offset, basisResidents);
+            }
+
+            return false;
+        }
+
+        private bool ShouldUseFullUpload(int changedResidentCount) =>
+            changedResidentCount > 0 &&
+            changedResidentCount * 2 >= m_Layout.InstanceCapacity;
+
+        private void UploadArrayRanges<T>(
+            NativeArray<T> source,
+            int byteOffset,
+            List<int> sortedResidents)
+            where T : struct
+        {
+            int rangeStart = sortedResidents[0];
+            int rangeLength = 1;
+            for (int index = 1; index < sortedResidents.Count; index++)
+            {
+                int resident = sortedResidents[index];
+                if (resident == rangeStart + rangeLength)
+                {
+                    rangeLength++;
+                    continue;
+                }
+
+                UploadArrayRange(source, byteOffset, rangeStart, rangeLength);
+                rangeStart = resident;
+                rangeLength = 1;
+            }
+
+            UploadArrayRange(source, byteOffset, rangeStart, rangeLength);
+        }
+
+        private void UploadArrayRange<T>(
+            NativeArray<T> source,
+            int byteOffset,
+            int residentStart,
+            int residentCount)
+            where T : struct
+        {
+            int elementByteCount = UnsafeUtility.SizeOf<T>();
+            int wordsPerElement = elementByteCount / sizeof(uint);
+            NativeArray<uint> words = source.Reinterpret<uint>(elementByteCount);
+            int sourceWordStart = residentStart * wordsPerElement;
+            int destinationWordStart =
+                (byteOffset / sizeof(uint)) + sourceWordStart;
+            m_Buffer.SetData(
+                words,
+                sourceWordStart,
+                destinationWordStart,
+                residentCount * wordsPerElement);
         }
 
         private void UploadArray<T>(NativeArray<T> source, int byteOffset) where T : struct
@@ -314,10 +617,17 @@ namespace Omni.BatchRendering
             DisposeArray(ref m_Batches); DisposeArray(ref m_BatchInstanceIds);
             DisposeArray(ref m_TransformChanged); DisposeArray(ref m_StaticFlags);
             DisposeArray(ref m_TransformChangedResidents);
+            DisposeArray(ref m_TransformResidentIndices);
             m_LogicalResidents.Clear();
             m_LogicalDependents.Clear();
             m_DirtyLogicalResidents.Clear();
+            m_DrawReferences.Clear();
+            m_RendererByResident = Array.Empty<MeshRenderer>();
+            m_MeshByResident = Array.Empty<Mesh>();
             m_LogicalRendererByResident = Array.Empty<MeshRenderer>();
+            m_VisibilityRelayByResident =
+                Array.Empty<RadialSceneBatchVisibilityRelay>();
+            m_TransformIndexByResident = Array.Empty<int>();
         }
 
         /// <summary>自動Fallbackせず描画停止状態へ遷移し、診断を一度だけ出します。</summary>
@@ -379,10 +689,11 @@ namespace Omni.BatchRendering
             [NativeDisableParallelForRestriction] public NativeArray<byte> StaticFlags;
             [NativeDisableParallelForRestriction] public NativeArray<int> Changed;
             [NativeDisableParallelForRestriction] public NativeArray<byte> ChangedResidents;
+            [ReadOnly] public NativeArray<int> TransformResidentIndices;
 
             public void Execute(int index, TransformAccess transform)
             {
-                int resident = index + 1;
+                int resident = TransformResidentIndices[index];
                 Matrix4x4 matrix = transform.localToWorldMatrix;
                 RadialPackedMatrix packed = RadialPackedMatrix.FromMatrix(in matrix);
                 if (PackedEquals(ObjectToWorld[resident], packed))

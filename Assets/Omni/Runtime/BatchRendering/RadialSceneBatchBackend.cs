@@ -22,16 +22,33 @@ namespace Omni.BatchRendering
         Failed = 2,
     }
 
+    /// <summary>稼働中backendへScene membership差分を反映した結果です。</summary>
+    internal enum RadialSceneBatchPatchResult : byte
+    {
+        NoChanges = 0,
+        Applied = 1,
+        RequiresLayoutRebuild = 2,
+        Failed = 3,
+    }
+
     /// <summary>通常Scene内のMeshRendererを所有するScene専用BRG backendです。</summary>
     internal sealed unsafe partial class RadialSceneBatchBackend : IDisposable
     {
         private readonly List<RendererOwnership> m_Ownership = new();
         private readonly List<LogicalResident> m_LogicalResidents = new();
-        private readonly Dictionary<LogicalTransform, List<int>> m_LogicalDependents = new();
-        private readonly List<MeshRenderer> m_PendingOwnership = new();
+        private readonly Dictionary<ulong, List<RadialSceneResidentHandle>>
+            m_LogicalDependents = new();
+        private readonly List<PendingRendererOwnership> m_PendingOwnership = new();
         private readonly List<RadialSceneBatchVisibilityRelay> m_VisibilityRelays = new();
+        private readonly List<DrawReferenceBuildRecord> m_DrawReferences = new();
         private readonly Dictionary<Mesh, BatchMeshID> m_MeshIds = new();
         private readonly Dictionary<Material, BatchMaterialID> m_MaterialIds = new();
+        private readonly RadialSceneResidentStateIndex m_ResidentStateIndex;
+        private readonly List<RadialSceneResidentDirtyRecord> m_DirtyResidentScratch = new();
+        private readonly List<int> m_TransformUploadResidentScratch = new();
+        private readonly List<int> m_RadialUploadResidentScratch = new();
+        private readonly List<int> m_LogicalUploadResidentScratch = new();
+        private readonly List<int> m_BasisUploadResidentScratch = new();
 
         private BatchRendererGroup m_Group;
         private BatchID m_BatchId;
@@ -63,9 +80,16 @@ namespace Omni.BatchRendering
         private NativeArray<int> m_TransformChanged;
         private NativeArray<byte> m_TransformChangedResidents;
         private NativeArray<byte> m_StaticFlags;
+        private NativeArray<int> m_TransformResidentIndices;
         private HashSet<int> m_DirtyLogicalResidents = new();
+        private MeshRenderer[] m_RendererByResident = Array.Empty<MeshRenderer>();
+        private Mesh[] m_MeshByResident = Array.Empty<Mesh>();
         private MeshRenderer[] m_LogicalRendererByResident = Array.Empty<MeshRenderer>();
+        private RadialSceneBatchVisibilityRelay[] m_VisibilityRelayByResident =
+            Array.Empty<RadialSceneBatchVisibilityRelay>();
+        private int[] m_TransformIndexByResident = Array.Empty<int>();
         private bool m_LogicalChangeEventsSubscribed;
+        private bool m_ResidentRegistrationActive;
         private bool m_Disposed;
         private bool m_FaultLogged;
         private int m_State = (int)RadialBatchBackendState.Disabled;
@@ -75,6 +99,9 @@ namespace Omni.BatchRendering
         private int m_LastCullingViewType;
         private int m_CameraCullingInvocationCount;
         private int m_LogicalPoseResolutionCount;
+        private int m_LogicalPoseNotificationCount;
+        private int m_UnmatchedLogicalPoseNotificationCount;
+        private long m_LastLogicalPoseNotificationEntityId;
         private int m_LastCameraVisibleCount;
         private int m_LastCameraCommandCount;
         private long m_LastCameraViewEntityId;
@@ -92,6 +119,19 @@ namespace Omni.BatchRendering
         private readonly int[] m_CameraDiagnosticVersions =
             new int[CameraDiagnosticCapacity];
         private int m_CameraDiagnosticSequence;
+        private int m_ResidentCount;
+
+        internal RadialSceneBatchBackend()
+            : this(new RadialSceneResidentStateIndex(pageSize: 256))
+        {
+        }
+
+        internal RadialSceneBatchBackend(
+            RadialSceneResidentStateIndex residentStateIndex)
+        {
+            m_ResidentStateIndex = residentStateIndex ??
+                throw new ArgumentNullException(nameof(residentStateIndex));
+        }
 
         /// <summary>Renderer抑止まで完了したかを返します。</summary>
         public bool IsActive => State == RadialBatchBackendState.Active;
@@ -100,7 +140,7 @@ namespace Omni.BatchRendering
         public RadialBatchBackendState State => (RadialBatchBackendState)m_State;
 
         /// <summary>sentinelを除くresident数です。</summary>
-        public int ResidentInstanceCount => m_Instances.IsCreated ? m_Instances.Length - 1 : 0;
+        public int ResidentInstanceCount => m_ResidentCount;
 
         internal int CullingInvocationCount =>
             Volatile.Read(ref m_CullingInvocationCount);
@@ -112,6 +152,15 @@ namespace Omni.BatchRendering
             Volatile.Read(ref m_CameraCullingInvocationCount);
         internal int LogicalPoseResolutionCount =>
             Volatile.Read(ref m_LogicalPoseResolutionCount);
+        internal int LogicalPoseNotificationCount =>
+            Volatile.Read(ref m_LogicalPoseNotificationCount);
+        internal int UnmatchedLogicalPoseNotificationCount =>
+            Volatile.Read(ref m_UnmatchedLogicalPoseNotificationCount);
+        internal ulong LastLogicalPoseNotificationEntityId =>
+            unchecked((ulong)Volatile.Read(ref m_LastLogicalPoseNotificationEntityId));
+        internal int LogicalResidentCount => m_LogicalResidents.Count;
+        internal int LogicalDependencyKeyCount => m_LogicalDependents.Count;
+        internal bool LogicalChangeEventsSubscribed => m_LogicalChangeEventsSubscribed;
         internal int LastCameraVisibleCount => Volatile.Read(ref m_LastCameraVisibleCount);
         internal int LastCameraCommandCount => Volatile.Read(ref m_LastCameraCommandCount);
         internal RadialBatchViewKey LastCameraViewKey => new(
@@ -171,6 +220,73 @@ namespace Omni.BatchRendering
         }
         internal ulong LastDrawRangeSceneCullingMask =>
             unchecked((ulong)Volatile.Read(ref m_LastDrawRangeSceneCullingMask));
+
+        /// <summary>
+        /// 指定RendererがLogical residentとして登録され、指定LogicalTransformの依存先に
+        /// 同じresidentが含まれるかを返します。物理入力の受入診断専用で、描画経路からは呼びません。
+        /// </summary>
+        internal bool TryGetLogicalResidentDiagnostics(
+            MeshRenderer renderer,
+            LogicalTransform logical,
+            out int residentIndex,
+            out int dependencyResidentCount,
+            out bool dependencyContainsResident)
+        {
+            residentIndex = 0;
+            dependencyResidentCount = 0;
+            dependencyContainsResident = false;
+            if (renderer == null || logical == null)
+            {
+                return false;
+            }
+
+            for (int index = 1; index < m_LogicalRendererByResident.Length; index++)
+            {
+                if (m_LogicalRendererByResident[index] == renderer)
+                {
+                    residentIndex = index;
+                    break;
+                }
+            }
+
+            ulong logicalEntityId = EntityId.ToULong(logical.GetEntityId());
+            if (m_LogicalDependents.TryGetValue(
+                    logicalEntityId,
+                    out List<RadialSceneResidentHandle> residents))
+            {
+                dependencyResidentCount = residents.Count;
+                for (int index = 0; index < residents.Count; index++)
+                {
+                    if (residents[index].Slot == residentIndex)
+                    {
+                        dependencyContainsResident = true;
+                        break;
+                    }
+                }
+            }
+
+            return residentIndex > 0;
+        }
+
+        /// <summary>指定世代のresidentが現在可視IDへ出せる状態かを返します。</summary>
+        internal bool TryGetResidentEnabledForDiagnostics(
+            RadialSceneResidentHandle handle,
+            out bool enabled)
+        {
+            enabled = false;
+            if (!handle.IsValid || !m_Instances.IsCreated ||
+                handle.Slot >= m_Instances.Length ||
+                !m_ResidentStateIndex.TryGetHandleBySlot(
+                    handle.Slot,
+                    out RadialSceneResidentHandle current) ||
+                current != handle)
+            {
+                return false;
+            }
+
+            enabled = m_Instances[handle.Slot].Enabled != 0;
+            return true;
+        }
         internal ulong FirstBatchSceneCullingMask =>
             m_Batches.IsCreated && m_Batches.Length > 0
                 ? m_Batches[0].SceneCullingMask
@@ -232,6 +348,8 @@ namespace Omni.BatchRendering
             // Domain Reload後もnative Renderer上のOmni MPBは残るため、登録時だけ
             // Radial target registryを同期して外部MPBと誤判定しないようにします。
             RadialGlobalRenderSystem.RefreshTargets();
+            m_ResidentStateIndex.BeginRegistration();
+            m_ResidentRegistrationActive = true;
             var renderers = new List<MeshRenderer>(4096);
             CollectSceneRenderers(renderers);
             RadialBatchRendererRegistry.AppendRegisteredRenderers(renderers);
@@ -242,14 +360,19 @@ namespace Omni.BatchRendering
                     renderers, manifest, instances, references, out reason);
             if (buildResult != RadialSceneBatchInitializationResult.Ready)
             {
+                if (buildResult == RadialSceneBatchInitializationResult.Failed)
+                {
+                    RollbackResidentRegistration();
+                }
                 return buildResult;
             }
 
             references.Sort((left, right) => left.Key.CompareTo(right.Key));
             try
             {
+                m_DrawReferences.Clear();
+                m_DrawReferences.AddRange(references);
                 AllocateResidentData(instances, references);
-                SubscribeLogicalChangeEvents();
                 AttachVisibilityRelays(instances);
                 CreateBatchRendererGroup(references);
                 UploadAllResidentData();
@@ -260,10 +383,34 @@ namespace Omni.BatchRendering
             catch (Exception exception)
             {
                 reason = exception.Message;
+                RollbackResidentRegistration();
                 DisposeResources(restoreRenderers: true);
                 m_State = (int)RadialBatchBackendState.Faulted;
                 return RadialSceneBatchInitializationResult.Failed;
             }
+        }
+
+        /// <summary>候補backendの全検証・所有権移譲後にStable Handle対応を公開します。</summary>
+        internal void CommitResidentRegistration()
+        {
+            if (!m_ResidentRegistrationActive)
+            {
+                return;
+            }
+
+            m_ResidentStateIndex.CommitRegistration();
+            m_ResidentRegistrationActive = false;
+        }
+
+        private void RollbackResidentRegistration()
+        {
+            if (!m_ResidentRegistrationActive)
+            {
+                return;
+            }
+
+            m_ResidentStateIndex.RollbackRegistration();
+            m_ResidentRegistrationActive = false;
         }
 
         /// <summary>
@@ -280,7 +427,32 @@ namespace Omni.BatchRendering
                 relay.hideFlags = HideFlags.HideAndDontSave;
                 relay.Configure(this, source.ResidentIndex, source.Renderer);
                 m_VisibilityRelays.Add(relay);
+                m_VisibilityRelayByResident[source.ResidentIndex] = relay;
             }
+        }
+
+        /// <summary>
+        /// Renderer.enabledの明示通知を同じresident可視状態へ集約します。
+        /// GameObject activeはVisibilityRelayから同じ入口へ到達します。
+        /// </summary>
+        internal bool RefreshResidentVisibility(MeshRenderer renderer)
+        {
+            if (renderer == null ||
+                !m_ResidentStateIndex.TryGetHandle(
+                    EntityId.ToULong(renderer.GetEntityId()),
+                    out RadialSceneResidentHandle handle) ||
+                handle.Slot >= m_RendererByResident.Length ||
+                !ReferenceEquals(m_RendererByResident[handle.Slot], renderer))
+            {
+                m_ResidentStateIndex.RecordDependencyLookupMiss();
+                return false;
+            }
+
+            SetResidentVisibility(
+                handle.Slot,
+                renderer,
+                renderer.gameObject.activeInHierarchy);
+            return true;
         }
 
         internal void SetResidentVisibility(
@@ -301,6 +473,16 @@ namespace Omni.BatchRendering
             if (instance.Enabled == enabled) return;
             instance.Enabled = enabled;
             m_Instances[residentIndex] = instance;
+            if (IsActive &&
+                m_ResidentStateIndex.TryGetHandleBySlot(
+                    residentIndex,
+                    out RadialSceneResidentHandle handle) &&
+                m_ResidentStateIndex.MarkDirty(
+                    handle,
+                    RadialSceneResidentDirtyFlags.Visibility))
+            {
+                RadialSceneBatchRendererService.RequestResidentDataUpdate();
+            }
         }
 
         /// <summary>
@@ -318,8 +500,9 @@ namespace Omni.BatchRendering
                 return false;
             }
 
-            foreach (MeshRenderer renderer in m_PendingOwnership)
+            foreach (PendingRendererOwnership pending in m_PendingOwnership)
             {
+                MeshRenderer renderer = pending.Renderer;
                 if (renderer == null)
                 {
                     reason = "A pending MeshRenderer was destroyed.";
@@ -329,24 +512,32 @@ namespace Omni.BatchRendering
 
             try
             {
-                foreach (MeshRenderer renderer in m_PendingOwnership)
+                foreach (PendingRendererOwnership pending in m_PendingOwnership)
                 {
+                    MeshRenderer renderer = pending.Renderer;
                     if (previous != null &&
                         previous.TryTransferOwnership(
                             renderer,
                             out RadialRendererSuppressionLease transferredLease))
                     {
-                        m_Ownership.Add(new RendererOwnership(renderer, transferredLease));
+                        m_Ownership.Add(new RendererOwnership(
+                            pending.Handle,
+                            renderer,
+                            transferredLease));
                         continue;
                     }
 
                     RadialGlobalRenderSystem.SetWarpExcluded(renderer, true);
                     RadialRendererSuppressionLease lease =
                         RadialRendererSuppressionRegistry.AcquirePersistent(renderer);
-                    m_Ownership.Add(new RendererOwnership(renderer, lease));
+                    m_Ownership.Add(new RendererOwnership(
+                        pending.Handle,
+                        renderer,
+                        lease));
                 }
 
                 m_PendingOwnership.Clear();
+                SubscribeLogicalChangeEvents();
                 m_State = (int)RadialBatchBackendState.Active;
                 return true;
             }
@@ -366,7 +557,7 @@ namespace Omni.BatchRendering
             for (int index = 0; index < m_Ownership.Count; index++)
             {
                 RendererOwnership ownership = m_Ownership[index];
-                if (ownership.Renderer != renderer) continue;
+                if (!ReferenceEquals(ownership.Renderer, renderer)) continue;
                 transferredLease = RadialRendererSuppressionRegistry.TransferPersistent(
                     ownership.Lease,
                     renderer);
@@ -381,6 +572,7 @@ namespace Omni.BatchRendering
         {
             if (m_Disposed) return;
             m_Disposed = true;
+            RollbackResidentRegistration();
             DisposeResources(restoreRenderers: true);
             m_State = (int)RadialBatchBackendState.Disabled;
         }
@@ -389,13 +581,17 @@ namespace Omni.BatchRendering
         {
             public readonly MeshRenderer Renderer;
             public readonly Mesh Mesh;
-            public readonly int ResidentIndex;
+            public readonly RadialSceneResidentHandle ResidentHandle;
+            public int ResidentIndex => ResidentHandle.Slot;
             public readonly bool Precise;
             public readonly RadialTransform RadialTransform;
-            public InstanceBuildRecord(MeshRenderer renderer, Mesh mesh, int residentIndex,
+            public InstanceBuildRecord(
+                MeshRenderer renderer,
+                Mesh mesh,
+                RadialSceneResidentHandle residentHandle,
                 bool precise, in RadialTransform radialTransform)
             {
-                Renderer = renderer; Mesh = mesh; ResidentIndex = residentIndex;
+                Renderer = renderer; Mesh = mesh; ResidentHandle = residentHandle;
                 Precise = precise; RadialTransform = radialTransform;
             }
         }
@@ -415,24 +611,45 @@ namespace Omni.BatchRendering
 
         private readonly struct RendererOwnership
         {
+            public readonly RadialSceneResidentHandle Handle;
+            public int ResidentIndex => Handle.Slot;
             public readonly MeshRenderer Renderer;
             public readonly RadialRendererSuppressionLease Lease;
 
             public RendererOwnership(
+                RadialSceneResidentHandle handle,
                 MeshRenderer renderer,
                 in RadialRendererSuppressionLease lease)
             {
+                Handle = handle;
                 Renderer = renderer;
                 Lease = lease;
             }
         }
 
+        private readonly struct PendingRendererOwnership
+        {
+            public readonly RadialSceneResidentHandle Handle;
+            public readonly MeshRenderer Renderer;
+
+            public PendingRendererOwnership(
+                RadialSceneResidentHandle handle,
+                MeshRenderer renderer)
+            {
+                Handle = handle;
+                Renderer = renderer;
+            }
+        }
+
         private readonly struct LogicalResident
         {
-            public readonly int ResidentIndex;
+            public readonly RadialSceneResidentHandle Handle;
+            public int ResidentIndex => Handle.Slot;
             public readonly MeshRenderer Renderer;
-            public LogicalResident(int index, MeshRenderer renderer)
-            { ResidentIndex = index; Renderer = renderer; }
+            public LogicalResident(
+                RadialSceneResidentHandle handle,
+                MeshRenderer renderer)
+            { Handle = handle; Renderer = renderer; }
         }
 
         private struct SceneInstanceData

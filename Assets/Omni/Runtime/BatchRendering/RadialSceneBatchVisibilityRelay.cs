@@ -6,6 +6,7 @@ namespace Omni.BatchRendering
     /// 親階層を含むGameObjectのactive切替をScene BRG residentへ通知します。
     /// Updateを持たず、UnityのOnEnable/OnDisable時だけ動くため、通常フレームでは無負荷です。
     /// </summary>
+    [ExecuteAlways]
     [AddComponentMenu("")]
     internal sealed class RadialSceneBatchVisibilityRelay : MonoBehaviour
     {
@@ -42,6 +43,16 @@ namespace Omni.BatchRendering
                 m_ResidentIndex,
                 m_Renderer,
                 hierarchyActive: false);
+        }
+
+        private void OnDestroy()
+        {
+            // Backend解放時はDetach済みです。Authoring GameObject自体の破棄だけを
+            // membership Patchへ送り、次TickのTransform jobより先にslotを外します。
+            if (m_Owner != null)
+            {
+                RadialSceneBatchRendererService.RequestPatch();
+            }
         }
 
         private void NotifyCurrentState()

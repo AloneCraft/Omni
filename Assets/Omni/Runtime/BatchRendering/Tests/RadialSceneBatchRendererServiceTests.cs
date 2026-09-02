@@ -22,11 +22,15 @@ namespace Omni.BatchRendering.Tests
         private Scene m_TestScene;
         private RadialSceneBatchBackendMode m_PreviousMode;
         private RadialSceneBatchManifestTestState m_PreviousManifestState;
+        private bool m_PreviousStableResidentCacheEnabled;
 
         [SetUp]
         public void SetUp()
         {
             m_PreviousMode = RadialBatchRendererRegistry.Mode;
+            m_PreviousStableResidentCacheEnabled =
+                RadialSceneBatchRendererService.StableResidentCacheEnabledForDebug;
+            RadialSceneBatchRendererService.SetStableResidentCacheEnabledForDebug(true);
             m_PreviousManifestState =
                 RadialSceneBatchRendererService.CaptureManifestStateForTests();
             RadialBatchRendererRegistry.Mode = RadialSceneBatchBackendMode.Legacy;
@@ -72,6 +76,8 @@ namespace Omni.BatchRendering.Tests
 
             RadialSceneBatchRendererService.RestoreManifestStateForTests(
                 m_PreviousManifestState);
+            RadialSceneBatchRendererService.SetStableResidentCacheEnabledForDebug(
+                m_PreviousStableResidentCacheEnabled);
             RadialBatchRendererRegistry.Mode = m_PreviousMode;
         }
 
@@ -250,6 +256,667 @@ namespace Omni.BatchRendering.Tests
             Assert.That(afterReplacement, Is.GreaterThan(afterActivation));
             Assert.That(afterRelease, Is.GreaterThan(afterReplacement));
             Assert.That(RadialSceneBatchRendererService.IsActive, Is.False);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// Backend候補を再収集しても、同じRenderer entityのresident Handleは維持します。
+        /// Backend generationとresident generationを同じ寿命へ束ねないための契約です。
+        /// </summary>
+        [Test]
+        public void BackendReplacement_SameRenderer_PreservesStableResidentHandle()
+        {
+            CreateRenderer(
+                out MeshRenderer renderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    renderer,
+                    out RadialSceneResidentHandle before),
+                Is.True);
+
+            int backendGeneration =
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            RadialSceneBatchRendererService.RequestRebuild();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
+                Is.GreaterThan(backendGeneration));
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    renderer,
+                    out RadialSceneResidentHandle after),
+                Is.True);
+            Assert.That(after, Is.EqualTo(before));
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// Logical回転は対象residentのBasis/Boundsだけを1 commitで更新し、
+        /// Stable Handle、構造、Material cache、無関係residentを変えません。
+        /// </summary>
+        [Test]
+        public void LogicalRotation_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild()
+        {
+            CreateRenderer(
+                out MeshRenderer changedRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            LogicalTransform changed =
+                changedRenderer.gameObject.AddComponent<LogicalTransform>();
+            MeshRenderer unchangedRenderer =
+                DuplicateRenderer(changedRenderer, "Unchanged Logical Resident");
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    changedRenderer,
+                    out RadialSceneResidentHandle changedBefore),
+                Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    unchangedRenderer,
+                    out RadialSceneResidentHandle unchangedBefore),
+                Is.True);
+            RadialSceneResidentVersionSnapshot versionsBefore =
+                RadialSceneBatchRendererService.ResidentVersionsForDiagnostics;
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            Quaternion rotation = Quaternion.Euler(17f, 43f, -11f);
+            Assert.That(LogicalQuaternion.TryFromFloat4(
+                rotation.x, rotation.y, rotation.z, rotation.w,
+                out LogicalQuaternion logicalRotation), Is.True);
+            changed.LocalRotation = logicalRotation;
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    changedRenderer,
+                    out RadialSceneResidentHandle changedAfter),
+                Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    unchangedRenderer,
+                    out RadialSceneResidentHandle unchangedAfter),
+                Is.True);
+            Assert.That(changedAfter, Is.EqualTo(changedBefore));
+            Assert.That(unchangedAfter, Is.EqualTo(unchangedBefore));
+
+            RadialSceneResidentDiagnostics diagnostics =
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+            Assert.That(diagnostics.RebuildCount, Is.Zero);
+            Assert.That(diagnostics.DirtyResidentCount, Is.EqualTo(1));
+            Assert.That(diagnostics.TransformUpdateCount, Is.EqualTo(1));
+            Assert.That(diagnostics.BoundsUpdateCount, Is.EqualTo(1));
+            Assert.That(diagnostics.MaterialUpdateCount, Is.Zero);
+            Assert.That(diagnostics.GpuUploadResidentCount, Is.EqualTo(1));
+            Assert.That(diagnostics.FullGpuUploadCount, Is.Zero);
+            Assert.That(diagnostics.CommitCount, Is.EqualTo(1));
+
+            RadialSceneResidentVersionSnapshot versionsAfter =
+                RadialSceneBatchRendererService.ResidentVersionsForDiagnostics;
+            Assert.That(versionsAfter.StructuralVersion,
+                Is.EqualTo(versionsBefore.StructuralVersion));
+            Assert.That(versionsAfter.MaterialVersion,
+                Is.EqualTo(versionsBefore.MaterialVersion));
+            Assert.That(versionsAfter.TransformVersion,
+                Is.EqualTo(versionsBefore.TransformVersion + 1UL));
+            Assert.That(versionsAfter.BoundsVersion,
+                Is.EqualTo(versionsBefore.BoundsVersion + 1UL));
+            Assert.That(versionsAfter.GpuUploadVersion,
+                Is.EqualTo(versionsBefore.GpuUploadVersion + 1UL));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// 通常TransformのMove/Rotate/Scaleも同じHandleのmatrix/boundsだけを更新します。
+        /// </summary>
+        [TestCase("Move")]
+        [TestCase("Rotate")]
+        [TestCase("Scale")]
+        public void NativeTransformChange_UpdatesOneStableResidentAndOneGpuSlotWithoutRebuild(
+            string operation)
+        {
+            CreateRenderer(
+                out MeshRenderer changedRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            MeshRenderer unchangedRenderer =
+                DuplicateRenderer(changedRenderer, "Unchanged Native Resident");
+            unchangedRenderer.transform.localPosition = Vector3.right * 4f;
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    changedRenderer,
+                    out RadialSceneResidentHandle changedBefore),
+                Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    unchangedRenderer,
+                    out RadialSceneResidentHandle unchangedBefore),
+                Is.True);
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            switch (operation)
+            {
+                case "Move":
+                    changedRenderer.transform.localPosition = new Vector3(2f, -1f, 3f);
+                    break;
+                case "Rotate":
+                    changedRenderer.transform.localRotation = Quaternion.Euler(13f, 37f, -9f);
+                    break;
+                case "Scale":
+                    changedRenderer.transform.localScale = new Vector3(1.5f, 0.75f, 2f);
+                    break;
+                default:
+                    Assert.Fail($"Unknown operation: {operation}");
+                    break;
+            }
+
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    changedRenderer,
+                    out RadialSceneResidentHandle changedAfter),
+                Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    unchangedRenderer,
+                    out RadialSceneResidentHandle unchangedAfter),
+                Is.True);
+            Assert.That(changedAfter, Is.EqualTo(changedBefore));
+            Assert.That(unchangedAfter, Is.EqualTo(unchangedBefore));
+
+            RadialSceneResidentDiagnostics diagnostics =
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+            Assert.That(diagnostics.RebuildCount, Is.Zero);
+            Assert.That(diagnostics.DirtyResidentCount, Is.EqualTo(1));
+            Assert.That(diagnostics.TransformUpdateCount, Is.EqualTo(1));
+            Assert.That(diagnostics.BoundsUpdateCount, Is.EqualTo(1));
+            Assert.That(diagnostics.MaterialUpdateCount, Is.Zero);
+            Assert.That(diagnostics.GpuUploadResidentCount, Is.EqualTo(1));
+            Assert.That(diagnostics.FullGpuUploadCount, Is.Zero);
+            Assert.That(diagnostics.CommitCount, Is.EqualTo(1));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// 同じGPU page内の動的追加は既存backendと既存Handleを維持し、追加slotだけを
+        /// residentへPatchします。Galaxy再生中の生成物で全Scene再構築を起こさない契約です。
+        /// </summary>
+        [Test]
+        public void DynamicPatch_AddWithinResidentPage_PreservesExistingHandleWithoutRebuild()
+        {
+            CreateRenderer(
+                out MeshRenderer existingRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    existingRenderer,
+                    out RadialSceneResidentHandle existingBefore),
+                Is.True);
+            int backendGeneration =
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            MeshRenderer addedRenderer = CreateRendererSharing(
+                existingRenderer,
+                "Dynamically Added Resident");
+            RadialBatchInstanceHandle runtimeHandle =
+                RadialBatchRendererRegistry.Register(addedRenderer);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    existingRenderer,
+                    out RadialSceneResidentHandle existingAfter),
+                Is.True);
+            Assert.That(existingAfter, Is.EqualTo(existingBefore));
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    addedRenderer,
+                    out RadialSceneResidentHandle addedHandle),
+                Is.True);
+            Assert.That(addedHandle, Is.Not.EqualTo(existingBefore));
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(2));
+            Assert.That(addedRenderer.forceRenderingOff, Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
+                Is.EqualTo(backendGeneration));
+
+            RadialSceneResidentDiagnostics diagnostics =
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+            Assert.That(diagnostics.RebuildCount, Is.Zero);
+            Assert.That(diagnostics.PatchCount, Is.EqualTo(1));
+            Assert.That(diagnostics.ResidentAddedCount, Is.EqualTo(1));
+            Assert.That(diagnostics.ResidentRemovedCount, Is.Zero);
+            Assert.That(diagnostics.GpuUploadResidentCount, Is.EqualTo(1));
+            Assert.That(diagnostics.FullGpuUploadCount, Is.Zero);
+            LogAssert.NoUnexpectedReceived();
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(runtimeHandle),
+                Is.True);
+        }
+
+        /// <summary>
+        /// 予約pageを使い切る追加は、旧backendを途中解放せず容量拡張Rebuildへ昇格し、
+        /// 既存resident Handleを維持したまま新Rendererも有効化します。
+        /// </summary>
+        [Test]
+        public void DynamicPatch_PageOverflow_AtomicallyRebuildsAndPreservesExistingHandle()
+        {
+            CreateRenderer(
+                out MeshRenderer firstRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            for (int index = 1; index < 255; index++)
+            {
+                CreateRendererSharing(firstRenderer, $"Resident Page {index}");
+            }
+
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(255));
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    firstRenderer,
+                    out RadialSceneResidentHandle firstBefore),
+                Is.True);
+            int backendGeneration =
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            MeshRenderer overflowRenderer =
+                CreateRendererSharing(firstRenderer, "Resident Page Overflow");
+            RadialBatchInstanceHandle runtimeHandle =
+                RadialBatchRendererRegistry.Register(overflowRenderer);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(RadialSceneBatchRendererService.IsActive, Is.True);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(256));
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    firstRenderer,
+                    out RadialSceneResidentHandle firstAfter),
+                Is.True);
+            Assert.That(firstAfter, Is.EqualTo(firstBefore));
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    overflowRenderer,
+                    out _),
+                Is.True);
+            Assert.That(overflowRenderer.forceRenderingOff, Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
+                Is.GreaterThan(backendGeneration));
+
+            RadialSceneResidentDiagnostics diagnostics =
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+            Assert.That(diagnostics.RebuildCount, Is.EqualTo(1));
+            Assert.That(diagnostics.PatchCount, Is.Zero);
+            LogAssert.NoUnexpectedReceived();
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(runtimeHandle),
+                Is.True);
+        }
+
+        /// <summary>
+        /// 動的削除は対象slotだけを解放し、残存RendererのHandleとbackend世代を維持します。
+        /// </summary>
+        [Test]
+        public void DynamicPatch_DestroyedRenderer_ReleasesOnlyRemovedSlot()
+        {
+            CreateRenderer(
+                out MeshRenderer survivorRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            MeshRenderer removedRenderer = CreateRendererSharing(
+                survivorRenderer,
+                "Resident Removed At Runtime");
+            RadialBatchRendererRegistry.Register(removedRenderer);
+            ulong removedEntityId = EntityId.ToULong(removedRenderer.GetEntityId());
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    survivorRenderer,
+                    out RadialSceneResidentHandle survivorBefore),
+                Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    removedRenderer,
+                    out _),
+                Is.True);
+            int backendGeneration =
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            Object.DestroyImmediate(removedRenderer.gameObject);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    survivorRenderer,
+                    out RadialSceneResidentHandle survivorAfter),
+                Is.True);
+            Assert.That(survivorAfter, Is.EqualTo(survivorBefore));
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForEntityDiagnostics(
+                    removedEntityId,
+                    out _),
+                Is.False);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
+                Is.EqualTo(backendGeneration));
+
+            RadialSceneResidentDiagnostics diagnostics =
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+            Assert.That(diagnostics.RebuildCount, Is.Zero);
+            Assert.That(diagnostics.PatchCount, Is.EqualTo(1));
+            Assert.That(diagnostics.ResidentAddedCount, Is.Zero);
+            Assert.That(diagnostics.ResidentRemovedCount, Is.EqualTo(1));
+            Assert.That(RadialBatchRendererRegistry.RegisteredRendererCount, Is.Zero);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        /// <summary>
+        /// 非アクティブとRenderer.enabled=falseはresident登録を解放せず、可視IDだけを
+        /// 切り替えます。復帰後も同じHandleを使用します。
+        /// </summary>
+        [Test]
+        public void VisibilityChange_InactiveAndRendererDisabled_PreservesResidentHandle()
+        {
+            CreateRenderer(
+                out MeshRenderer renderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            RadialBatchInstanceHandle runtimeHandle =
+                RadialBatchRendererRegistry.Register(renderer);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    renderer,
+                    out RadialSceneResidentHandle before),
+                Is.True);
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            renderer.gameObject.SetActive(false);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentEnabledForDiagnostics(
+                    before,
+                    out bool inactiveEnabled),
+                Is.True);
+            Assert.That(inactiveEnabled, Is.False);
+
+            renderer.gameObject.SetActive(true);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentEnabledForDiagnostics(
+                    before,
+                    out bool reactivatedEnabled),
+                Is.True);
+            Assert.That(reactivatedEnabled, Is.True);
+
+            renderer.enabled = false;
+            Assert.That(
+                RadialBatchRendererRegistry.MarkDirty(
+                    runtimeHandle,
+                    RadialBatchDirtyFlags.Visibility),
+                Is.True);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentEnabledForDiagnostics(
+                    before,
+                    out bool rendererDisabled),
+                Is.True);
+            Assert.That(rendererDisabled, Is.False);
+
+            renderer.enabled = true;
+            Assert.That(
+                RadialBatchRendererRegistry.MarkDirty(
+                    runtimeHandle,
+                    RadialBatchDirtyFlags.Visibility),
+                Is.True);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentEnabledForDiagnostics(
+                    before,
+                    out bool rendererEnabled),
+                Is.True);
+            Assert.That(rendererEnabled, Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    renderer,
+                    out RadialSceneResidentHandle after),
+                Is.True);
+            Assert.That(after, Is.EqualTo(before));
+
+            RadialSceneResidentDiagnostics diagnostics =
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+            Assert.That(diagnostics.RebuildCount, Is.Zero);
+            Assert.That(diagnostics.ResidentAddedCount, Is.Zero);
+            Assert.That(diagnostics.ResidentRemovedCount, Is.Zero);
+            Assert.That(diagnostics.GpuUploadResidentCount, Is.Zero);
+            Assert.That(diagnostics.VisibilityUpdateCount, Is.EqualTo(4));
+            LogAssert.NoUnexpectedReceived();
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(runtimeHandle),
+                Is.True);
+        }
+
+        /// <summary>
+        /// Register時点ですでに非アクティブかつRenderer無効でもresidentへ登録し、
+        /// 可視IDだけを出さずに保持します。後から有効化しても同じHandleを使用します。
+        /// </summary>
+        [Test]
+        public void DynamicPatch_RegisterInitiallyInactiveAndDisabled_ReusesResidentOnShow()
+        {
+            CreateRenderer(
+                out MeshRenderer existingRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            MeshRenderer hiddenRenderer = CreateRendererSharing(
+                existingRenderer,
+                "Initially Inactive Resident");
+            hiddenRenderer.enabled = false;
+            hiddenRenderer.gameObject.SetActive(false);
+            RadialBatchInstanceHandle runtimeHandle =
+                RadialBatchRendererRegistry.Register(hiddenRenderer);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    hiddenRenderer,
+                    out RadialSceneResidentHandle hiddenHandle),
+                Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentEnabledForDiagnostics(
+                    hiddenHandle,
+                    out bool initiallyVisible),
+                Is.True);
+            Assert.That(initiallyVisible, Is.False);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(2));
+
+            hiddenRenderer.gameObject.SetActive(true);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentEnabledForDiagnostics(
+                    hiddenHandle,
+                    out bool activeButDisabled),
+                Is.True);
+            Assert.That(activeButDisabled, Is.False);
+
+            hiddenRenderer.enabled = true;
+            Assert.That(
+                RadialBatchRendererRegistry.MarkDirty(
+                    runtimeHandle,
+                    RadialBatchDirtyFlags.Visibility),
+                Is.True);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentEnabledForDiagnostics(
+                    hiddenHandle,
+                    out bool shown),
+                Is.True);
+            Assert.That(shown, Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    hiddenRenderer,
+                    out RadialSceneResidentHandle shownHandle),
+                Is.True);
+            Assert.That(shownHandle, Is.EqualTo(hiddenHandle));
+
+            RadialSceneResidentDiagnostics diagnostics =
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+            Assert.That(diagnostics.RebuildCount, Is.Zero);
+            Assert.That(diagnostics.ResidentAddedCount, Is.EqualTo(1));
+            Assert.That(diagnostics.ResidentRemovedCount, Is.Zero);
+            Assert.That(diagnostics.VisibilityUpdateCount, Is.EqualTo(1));
+            LogAssert.NoUnexpectedReceived();
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(runtimeHandle),
+                Is.True);
+        }
+
+        /// <summary>
+        /// 明示Unregisterされた生存中Rendererは自動Scene走査で再登録されず、
+        /// 再Registerしたときだけ新世代Handleでresidentへ戻ります。
+        /// </summary>
+        [Test]
+        public void ExplicitUnregister_LiveRenderer_RemainsExcludedUntilReregister()
+        {
+            CreateRenderer(
+                out MeshRenderer renderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            RadialBatchInstanceHandle registration =
+                RadialBatchRendererRegistry.Register(renderer);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    renderer,
+                    out RadialSceneResidentHandle before),
+                Is.True);
+            int backendGeneration =
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            renderer.gameObject.SetActive(false);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(registration),
+                Is.True);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    renderer,
+                    out _),
+                Is.False);
+            Assert.That(renderer.forceRenderingOff, Is.False);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.Zero);
+            Assert.That(
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
+                Is.EqualTo(backendGeneration));
+
+            // 同じSceneをもう一度差分検査しても、明示解除は勝手に取り消されません。
+            RadialSceneBatchRendererService.RequestPatch();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    renderer,
+                    out _),
+                Is.False);
+
+            renderer.gameObject.SetActive(true);
+            RadialBatchInstanceHandle reregistered =
+                RadialBatchRendererRegistry.Register(renderer);
+            Assert.That(reregistered.Generation, Is.Not.EqualTo(registration.Generation));
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetResidentHandleForDiagnostics(
+                    renderer,
+                    out RadialSceneResidentHandle after),
+                Is.True);
+            Assert.That(after, Is.Not.EqualTo(before));
+            Assert.That(renderer.forceRenderingOff, Is.True);
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(1));
+            Assert.That(
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
+                Is.EqualTo(backendGeneration));
+
+            RadialSceneResidentDiagnostics diagnostics =
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+            Assert.That(diagnostics.RebuildCount, Is.Zero);
+            Assert.That(diagnostics.PatchCount, Is.EqualTo(2));
+            Assert.That(diagnostics.ResidentAddedCount, Is.EqualTo(1));
+            Assert.That(diagnostics.ResidentRemovedCount, Is.EqualTo(1));
+            LogAssert.NoUnexpectedReceived();
+            Assert.That(
+                RadialBatchRendererRegistry.Unregister(reregistered),
+                Is.True);
+        }
+
+        /// <summary>
+        /// Debug比較でStable Resident Cacheを切った場合だけ、同じ構造通知を従来の
+        /// backend全再構築へ送ります。設定既定値は有効です。
+        /// </summary>
+        [Test]
+        public void StableResidentCacheDebugMode_Disabled_UsesFullBackendRebuild()
+        {
+            CreateRenderer(
+                out MeshRenderer existingRenderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            Assert.That(
+                RadialSceneBatchRendererService.StableResidentCacheEnabledForDebug,
+                Is.True);
+            int backendGeneration =
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics;
+            RadialSceneBatchRendererService.ResetResidentDiagnosticsForTests();
+
+            CreateRendererSharing(existingRenderer, "Debug Cache Disabled Resident");
+            RadialSceneBatchRendererService.SetStableResidentCacheEnabledForDebug(false);
+            RadialSceneBatchRendererService.RequestPatch();
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(
+                RadialSceneBatchRendererService.BackendGenerationForDiagnostics,
+                Is.GreaterThan(backendGeneration));
+            Assert.That(RadialSceneBatchRendererService.ResidentInstanceCount, Is.EqualTo(2));
+            RadialSceneResidentDiagnostics diagnostics =
+                RadialSceneBatchRendererService.ResidentDiagnosticsForDiagnostics;
+            Assert.That(diagnostics.RebuildCount, Is.EqualTo(1));
+            Assert.That(diagnostics.PatchCount, Is.Zero);
             LogAssert.NoUnexpectedReceived();
         }
 
@@ -585,6 +1252,95 @@ namespace Omni.BatchRendering.Tests
             LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>
+        /// 位置が変わらないLogical回転だけでも、同一Editor更新内の複数通知を1回へ集約し、
+        /// 次の明示的な安全境界で対象residentだけをGPU用basisへ反映します。
+        /// </summary>
+        [Test]
+        public void LogicalRotationChanges_CoalesceOneScheduledResidentCommitAndUpdateBasis()
+        {
+            CreateRenderer(
+                out MeshRenderer renderer,
+                out _,
+                out Material source,
+                out Material sidecar);
+            LogicalTransform logical =
+                renderer.gameObject.AddComponent<LogicalTransform>();
+            SetManifest(CreateManifest(source, sidecar));
+            ProcessBrgRebuild();
+            RadialSceneBatchRendererService.ResetEditorResidentDataUpdateDiagnosticsForTests();
+            Assert.That(
+                RadialSceneBatchRendererService.TryGetLogicalResidentDiagnostics(
+                    renderer,
+                    logical,
+                    out int residentIndex,
+                    out int dependencyResidentCount,
+                    out bool dependencyContainsResident),
+                Is.True);
+            Assert.That(residentIndex, Is.GreaterThan(0));
+            Assert.That(dependencyResidentCount, Is.EqualTo(1));
+            Assert.That(dependencyContainsResident, Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.LogicalChangeEventsSubscribedForDiagnostics,
+                Is.True);
+            int baselineResolutions =
+                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics;
+            int baselineNotifications =
+                RadialSceneBatchRendererService.LogicalPoseNotificationCountForDiagnostics;
+
+            Quaternion first = Quaternion.Euler(9f, 31f, -7f);
+            Quaternion second = Quaternion.Euler(-13f, 47f, 21f);
+            Assert.That(LogicalQuaternion.TryFromFloat4(
+                first.x, first.y, first.z, first.w,
+                out LogicalQuaternion firstLogical), Is.True);
+            Assert.That(LogicalQuaternion.TryFromFloat4(
+                second.x, second.y, second.z, second.w,
+                out LogicalQuaternion secondLogical), Is.True);
+
+            logical.LocalRotation = firstLogical;
+            logical.LocalRotation = secondLogical;
+
+            Assert.That(
+                RadialSceneBatchRendererService.EditorResidentDataUpdateScheduledForDiagnostics,
+                Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.EditorResidentDataUpdateScheduleCountForDiagnostics,
+                Is.EqualTo(1));
+            Assert.That(
+                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics,
+                Is.EqualTo(baselineResolutions));
+            Assert.That(
+                RadialSceneBatchRendererService.LogicalPoseNotificationCountForDiagnostics,
+                Is.EqualTo(baselineNotifications + 2));
+            Assert.That(
+                RadialSceneBatchRendererService.UnmatchedLogicalPoseNotificationCountForDiagnostics,
+                Is.Zero);
+
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+
+            Assert.That(
+                RadialSceneBatchRendererService.EditorResidentDataUpdateScheduledForDiagnostics,
+                Is.False);
+            Assert.That(
+                RadialSceneBatchRendererService.EditorResidentDataCommitCountForDiagnostics,
+                Is.EqualTo(1));
+            Assert.That(
+                RadialSceneBatchRendererService.LogicalPoseResolutionCountForDiagnostics,
+                Is.EqualTo(baselineResolutions + 1));
+            Assert.That(
+                LogicalRenderPose.TryResolve(
+                    renderer.transform, out LogicalRenderPose pose),
+                Is.True);
+            Assert.That(
+                RadialTransform.TryCreate(
+                    LogicalPosition3.Zero, in pose, out RadialTransform expected),
+                Is.True);
+            Assert.That(
+                RadialSceneBatchRendererService.FirstResidentRadialBasisRow0ForDiagnostics,
+                Is.EqualTo(expected.BasisRow0));
+            LogAssert.NoUnexpectedReceived();
+        }
+
         /// <summary>Radial Shaderでも既知Omni値を持たないMPBは外部overrideとして拒否します。</summary>
         [Test]
         public void ProcessPendingChanges_RadialExternalPropertyBlock_RemainsRejected()
@@ -692,6 +1448,18 @@ namespace Omni.BatchRendering.Tests
             SceneManager.MoveGameObjectToScene(duplicate, m_TestScene);
             m_Objects.Add(duplicate);
             return duplicate.GetComponent<MeshRenderer>();
+        }
+
+        private MeshRenderer CreateRendererSharing(MeshRenderer source, string name)
+        {
+            var owner = new GameObject(name);
+            SceneManager.MoveGameObjectToScene(owner, m_TestScene);
+            var filter = owner.AddComponent<MeshFilter>();
+            var renderer = owner.AddComponent<MeshRenderer>();
+            filter.sharedMesh = source.GetComponent<MeshFilter>().sharedMesh;
+            renderer.sharedMaterials = source.sharedMaterials;
+            m_Objects.Add(owner);
+            return renderer;
         }
 
         private static LogicalVector3 Vector(string x, string y, string z)

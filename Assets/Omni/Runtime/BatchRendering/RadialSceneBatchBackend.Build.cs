@@ -36,7 +36,7 @@ namespace Omni.BatchRendering
         }
 
         /// <summary>Authoringデータを検証し、ListをBatchKey順へ平坦化できるrecordへ変換します。</summary>
-        private static RadialSceneBatchInitializationResult TryBuildRecords(
+        private RadialSceneBatchInitializationResult TryBuildRecords(
             List<MeshRenderer> renderers,
             RadialBrgMaterialManifest manifest,
             List<InstanceBuildRecord> instances,
@@ -71,7 +71,10 @@ namespace Omni.BatchRendering
                     return RadialSceneBatchInitializationResult.Failed;
                 }
 
-                int residentIndex = instances.Count + 1;
+                RadialSceneResidentHandle residentHandle =
+                    m_ResidentStateIndex.Acquire(
+                        EntityId.ToULong(renderer.GetEntityId()));
+                int residentIndex = residentHandle.Slot;
                 var sidecars = new Material[mesh.subMeshCount];
                 for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
                 {
@@ -130,7 +133,7 @@ namespace Omni.BatchRendering
                 }
 
                 instances.Add(new InstanceBuildRecord(
-                    renderer, mesh, residentIndex, precise, in radialTransform));
+                    renderer, mesh, residentHandle, precise, in radialTransform));
                 for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
                 {
                     Material sidecar = sidecars[submesh];
@@ -165,7 +168,8 @@ namespace Omni.BatchRendering
             List<InstanceBuildRecord> instances,
             List<DrawReferenceBuildRecord> references)
         {
-            int capacity = instances.Count + 1;
+            int capacity = m_ResidentStateIndex.RequiredGpuCapacity;
+            m_ResidentCount = instances.Count;
             m_Layout = RadialSceneBatchGpuLayout.Create(capacity);
             if (!m_Layout.Validate(out string reason)) throw new InvalidOperationException(reason);
 
@@ -192,8 +196,32 @@ namespace Omni.BatchRendering
             m_StaticFlags = NewArray<byte>(capacity);
             m_TransformChanged = NewArray<int>(1);
             m_TransformChangedResidents = NewArray<byte>(capacity);
+            // TransformAccessArrayはlive件数、対応表はGPU page容量で保持します。
+            // Patch時にNativeArrayを再確保せず、先頭Transforms.length件だけを使用します。
+            m_TransformResidentIndices = NewArray<int>(capacity);
             m_DirtyLogicalResidents = new HashSet<int>(instances.Count);
+            m_DirtyResidentScratch.Capacity = Math.Max(
+                m_DirtyResidentScratch.Capacity,
+                instances.Count);
+            m_TransformUploadResidentScratch.Capacity = Math.Max(
+                m_TransformUploadResidentScratch.Capacity,
+                instances.Count);
+            m_RadialUploadResidentScratch.Capacity = Math.Max(
+                m_RadialUploadResidentScratch.Capacity,
+                instances.Count);
+            m_LogicalUploadResidentScratch.Capacity = Math.Max(
+                m_LogicalUploadResidentScratch.Capacity,
+                instances.Count);
+            m_BasisUploadResidentScratch.Capacity = Math.Max(
+                m_BasisUploadResidentScratch.Capacity,
+                instances.Count);
+            m_RendererByResident = new MeshRenderer[capacity];
+            m_MeshByResident = new Mesh[capacity];
             m_LogicalRendererByResident = new MeshRenderer[capacity];
+            m_VisibilityRelayByResident =
+                new RadialSceneBatchVisibilityRelay[capacity];
+            m_TransformIndexByResident = new int[capacity];
+            Array.Fill(m_TransformIndexByResident, -1);
 
             var transforms = new Transform[instances.Count];
             for (int index = 0; index < instances.Count; index++)
@@ -201,6 +229,10 @@ namespace Omni.BatchRendering
                 InstanceBuildRecord source = instances[index];
                 int resident = source.ResidentIndex;
                 transforms[index] = source.Renderer.transform;
+                m_TransformResidentIndices[index] = resident;
+                m_TransformIndexByResident[resident] = index;
+                m_RendererByResident[resident] = source.Renderer;
+                m_MeshByResident[resident] = source.Mesh;
                 Matrix4x4 objectToWorld = source.Renderer.localToWorldMatrix;
                 Matrix4x4 worldToObject = objectToWorld.inverse;
                 m_ObjectToWorld[resident] = RadialPackedMatrix.FromMatrix(in objectToWorld);
@@ -221,9 +253,13 @@ namespace Omni.BatchRendering
                 if (source.Precise)
                 {
                     WriteRadialTransform(resident, in source.RadialTransform);
-                    m_LogicalResidents.Add(new LogicalResident(resident, source.Renderer));
+                    m_LogicalResidents.Add(new LogicalResident(
+                        source.ResidentHandle,
+                        source.Renderer));
                     m_LogicalRendererByResident[resident] = source.Renderer;
-                    RegisterLogicalDependencies(source.Renderer.transform, resident);
+                    RegisterLogicalDependencies(
+                        source.Renderer.transform,
+                        source.ResidentHandle);
                 }
             }
 
@@ -234,7 +270,9 @@ namespace Omni.BatchRendering
         /// Rendererの描画姿勢へ寄与するLogicalTransformだけを登録時に依存表へ格納します。
         /// 毎フレームHierarchyを探索せず、変更通知から影響residentへ直接到達するための表です。
         /// </summary>
-        private void RegisterLogicalDependencies(Transform target, int residentIndex)
+        private void RegisterLogicalDependencies(
+            Transform target,
+            RadialSceneResidentHandle residentHandle)
         {
             LogicalTransform owner = null;
             for (Transform current = target; current != null; current = current.parent)
@@ -257,14 +295,17 @@ namespace Omni.BatchRendering
                      ? dependency.transform.parent.GetComponent<LogicalTransform>()
                      : null)
             {
+                ulong dependencyEntityId =
+                    EntityId.ToULong(dependency.GetEntityId());
                 if (!m_LogicalDependents.TryGetValue(
-                        dependency, out List<int> residents))
+                        dependencyEntityId,
+                        out List<RadialSceneResidentHandle> residents))
                 {
-                    residents = new List<int>();
-                    m_LogicalDependents.Add(dependency, residents);
+                    residents = new List<RadialSceneResidentHandle>();
+                    m_LogicalDependents.Add(dependencyEntityId, residents);
                 }
 
-                residents.Add(residentIndex);
+                residents.Add(residentHandle);
             }
         }
 
@@ -287,25 +328,7 @@ namespace Omni.BatchRendering
             m_Group.SetGlobalBounds(new Bounds(
                 Vector3.zero,
                 Vector3.one * (GlobalBoundsExtent * 2.0f)));
-            foreach (DrawReferenceBuildRecord reference in references)
-            {
-                if (!m_MeshIds.ContainsKey(reference.Mesh))
-                {
-                    BatchMeshID meshId = m_Group.RegisterMesh(reference.Mesh);
-                    if (meshId == BatchMeshID.Null)
-                        throw new InvalidOperationException(
-                            $"BatchRendererGroup rejected Mesh: {reference.Mesh.name}.");
-                    m_MeshIds.Add(reference.Mesh, meshId);
-                }
-                if (!m_MaterialIds.ContainsKey(reference.Material))
-                {
-                    BatchMaterialID materialId = m_Group.RegisterMaterial(reference.Material);
-                    if (materialId == BatchMaterialID.Null)
-                        throw new InvalidOperationException(
-                            $"BatchRendererGroup rejected Material: {reference.Material.name}.");
-                    m_MaterialIds.Add(reference.Material, materialId);
-                }
-            }
+            EnsureBatchResources(references);
 
             BuildBatchArrays(references);
             m_Buffer = new GraphicsBuffer(
@@ -329,6 +352,58 @@ namespace Omni.BatchRendering
 
         private void BuildBatchArrays(List<DrawReferenceBuildRecord> references)
         {
+            CreateBatchArrays(
+                references,
+                out NativeArray<SceneBatchData> batches,
+                out NativeArray<int> instanceIds);
+            m_Batches = batches;
+            m_BatchInstanceIds = instanceIds;
+        }
+
+        /// <summary>
+        /// 稼働中Patchでも再利用できるよう、Mesh/Material登録だけを独立させます。
+        /// 失敗時は呼び出し元がbackend全体をFaultへ遷移させます。
+        /// </summary>
+        private void EnsureBatchResources(List<DrawReferenceBuildRecord> references)
+        {
+            foreach (DrawReferenceBuildRecord reference in references)
+            {
+                if (!m_MeshIds.ContainsKey(reference.Mesh))
+                {
+                    BatchMeshID meshId = m_Group.RegisterMesh(reference.Mesh);
+                    if (meshId == BatchMeshID.Null)
+                    {
+                        throw new InvalidOperationException(
+                            $"BatchRendererGroup rejected Mesh: {reference.Mesh.name}.");
+                    }
+
+                    m_MeshIds.Add(reference.Mesh, meshId);
+                }
+
+                if (!m_MaterialIds.ContainsKey(reference.Material))
+                {
+                    BatchMaterialID materialId =
+                        m_Group.RegisterMaterial(reference.Material);
+                    if (materialId == BatchMaterialID.Null)
+                    {
+                        throw new InvalidOperationException(
+                            $"BatchRendererGroup rejected Material: {reference.Material.name}.");
+                    }
+
+                    m_MaterialIds.Add(reference.Material, materialId);
+                }
+            }
+        }
+
+        /// <summary>
+        /// BatchKey順のmanaged recordから、カリングcallbackが参照するNative snapshotを作ります。
+        /// 完成した2配列だけを呼び出し元が一括swapします。
+        /// </summary>
+        private void CreateBatchArrays(
+            List<DrawReferenceBuildRecord> references,
+            out NativeArray<SceneBatchData> nativeBatches,
+            out NativeArray<int> nativeInstanceIds)
+        {
             var batches = new List<SceneBatchData>();
             var instanceIds = new List<int>(references.Count);
             int cursor = 0;
@@ -350,10 +425,21 @@ namespace Omni.BatchRendering
                 cursor = end;
             }
 
-            m_Batches = new NativeArray<SceneBatchData>(batches.Count, Allocator.Persistent);
-            m_BatchInstanceIds = new NativeArray<int>(instanceIds.Count, Allocator.Persistent);
-            for (int index = 0; index < batches.Count; index++) m_Batches[index] = batches[index];
-            for (int index = 0; index < instanceIds.Count; index++) m_BatchInstanceIds[index] = instanceIds[index];
+            nativeBatches = new NativeArray<SceneBatchData>(
+                batches.Count,
+                Allocator.Persistent);
+            nativeInstanceIds = new NativeArray<int>(
+                instanceIds.Count,
+                Allocator.Persistent);
+            for (int index = 0; index < batches.Count; index++)
+            {
+                nativeBatches[index] = batches[index];
+            }
+
+            for (int index = 0; index < instanceIds.Count; index++)
+            {
+                nativeInstanceIds[index] = instanceIds[index];
+            }
         }
 
         /// <summary>候補構築中はRendererを変更せず、所有対象だけを保持します。</summary>
@@ -361,14 +447,17 @@ namespace Omni.BatchRendering
         {
             foreach (InstanceBuildRecord instance in instances)
             {
-                m_PendingOwnership.Add(instance.Renderer);
+                m_PendingOwnership.Add(new PendingRendererOwnership(
+                    instance.ResidentHandle,
+                    instance.Renderer));
             }
         }
 
         private static bool IsEligible(MeshRenderer renderer)
         {
             if (renderer == null || renderer.gameObject == null ||
-                !renderer.gameObject.scene.IsValid() || !renderer.gameObject.scene.isLoaded)
+                !renderer.gameObject.scene.IsValid() || !renderer.gameObject.scene.isLoaded ||
+                RadialBatchRendererRegistry.IsExplicitlyUnregistered(renderer))
                 return false;
             for (Transform current = renderer.transform; current != null; current = current.parent)
             {

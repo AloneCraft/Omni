@@ -159,6 +159,64 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void BoundaryCandidates_RendererStateGenerationRebuildsOnceWithoutMembershipScan()
+        {
+            var target = new GameObject("OmniSceneRendererRegistryTests State Generation");
+            target.AddComponent<MeshRenderer>();
+            try
+            {
+                OmniSceneRendererRegistry.MarkDirty();
+                _ = OmniSceneRendererRegistry.GetBoundaryCandidates(SceneViewWarpMode.Unity);
+                int fullRebuildCount = OmniSceneRendererRegistry.FullRebuildCount;
+                int candidateBuildCount = OmniSceneRendererRegistry.BoundaryCandidateBuildCount;
+
+                OmniRenderCacheCoherency.Invalidate(
+                    OmniRenderCacheDomain.RendererState,
+                    OmniRenderCacheChangeReason.RendererStateChanged);
+                for (int index = 0; index < 100; index++)
+                {
+                    _ = OmniSceneRendererRegistry.GetBoundaryCandidates(
+                        SceneViewWarpMode.Unity).Count;
+                }
+
+                Assert.That(
+                    OmniSceneRendererRegistry.FullRebuildCount,
+                    Is.EqualTo(fullRebuildCount),
+                    "Transform/enabled世代だけでRenderer所属を全走査してはいけません。");
+                Assert.That(
+                    OmniSceneRendererRegistry.BoundaryCandidateBuildCount,
+                    Is.EqualTo(candidateBuildCount + 1),
+                    "同じ世代の100 Repaintで派生候補を繰り返し構築してはいけません。");
+            }
+            finally
+            {
+                Object.DestroyImmediate(target);
+                OmniSceneRendererRegistry.PruneDestroyedForTests();
+            }
+        }
+
+        [Test]
+        public void Snapshot_ExternalSceneTopologyGenerationRebuildsOnceThenRemainsStable()
+        {
+            OmniSceneRendererRegistry.MarkDirty();
+            _ = OmniSceneRendererRegistry.GetSnapshot();
+            int fullRebuildCount = OmniSceneRendererRegistry.FullRebuildCount;
+
+            OmniRenderCacheCoherency.Invalidate(
+                OmniRenderCacheDomain.SceneTopology,
+                OmniRenderCacheChangeReason.SceneTopologyChanged);
+            for (int index = 0; index < 100; index++)
+            {
+                _ = OmniSceneRendererRegistry.GetSnapshot().Count;
+            }
+
+            Assert.That(
+                OmniSceneRendererRegistry.FullRebuildCount,
+                Is.EqualTo(fullRebuildCount + 1),
+                "取りこぼしたScene世代は1回だけ再同期し、通常Repaintで再走査してはいけません。");
+        }
+
+        [Test]
         public void BoundaryCandidates_UnityRadialUnityQueriesDoNotMixModesOrRebuildForCameraOnlyChanges()
         {
             var root = new GameObject("OmniSceneRendererRegistryTests Logical Owner");
