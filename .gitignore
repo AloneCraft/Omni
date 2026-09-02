@@ -118,3 +118,7 @@ InitTestScene*.unity*
 
 # Unity Profiler binary captures can be large and contain runtime diagnostic data.
 /[Pp]rofiler[Cc]aptures/
+
+# Local Unity test, screenshot, profiler and acceptance evidence.
+# Existing tracked files remain tracked; newly generated results stay local.
+/TestResults/
