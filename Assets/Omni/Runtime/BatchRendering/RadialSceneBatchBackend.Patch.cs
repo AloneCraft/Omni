@@ -194,11 +194,13 @@ namespace Omni.BatchRendering
             m_PreviousObjectToWorld[resident] = m_ObjectToWorld[resident];
             m_PreviousWorldToObject[resident] = m_WorldToObject[resident];
             m_LightmapScaleOffset[resident] = renderer.lightmapScaleOffset;
-            m_UseRadialTransform[resident] = source.Precise ? 1f : -1f;
+            m_UseRadialTransform[resident] = source.UsesRadialPose ? 1f : -1f;
             m_UseRigidAnchor[resident] =
-                RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer) ? 1f : 0f;
+                source.CameraFacingLabel
+                    ? 2f
+                    : RadialGlobalRenderSystem.IsRigidAnchorWarp(renderer) ? 1f : 0f;
             m_LabelVisible[resident] = 1f;
-            Bounds localBounds = source.Mesh.bounds;
+            Bounds localBounds = CreateResidentLocalBounds(in source);
             m_LocalBoundsCenter[resident] = localBounds.center;
             m_LocalBoundsExtents[resident] = localBounds.extents;
             m_StaticFlags[resident] = renderer.gameObject.isStatic ? (byte)1 : (byte)0;
@@ -212,16 +214,19 @@ namespace Omni.BatchRendering
             m_TransformResidentIndices[transformIndex] = resident;
             m_TransformIndexByResident[resident] = transformIndex;
 
-            if (source.Precise)
+            if (source.UsesRadialPose)
             {
                 WriteRadialTransform(resident, in source.RadialTransform);
                 m_LogicalResidents.Add(new LogicalResident(
                     source.ResidentHandle,
                     renderer));
                 m_LogicalRendererByResident[resident] = renderer;
-                RegisterLogicalDependencies(
-                    renderer.transform,
-                    source.ResidentHandle);
+                if (source.Precise)
+                {
+                    RegisterLogicalDependencies(
+                        renderer.transform,
+                        source.ResidentHandle);
+                }
             }
 
             var relay = renderer.gameObject

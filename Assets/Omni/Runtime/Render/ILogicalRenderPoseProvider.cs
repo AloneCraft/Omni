@@ -18,4 +18,18 @@ namespace Omni
         bool TryGetLogicalRenderPose(
             Camera camera,in SceneViewLogicalRenderContext context,out LogicalRenderPose pose);
     }
+
+    /// <summary>
+    /// BRG上でカメラ正対するラベルへ、カメラ非依存の論理アンカー姿勢を供給します。
+    /// </summary>
+    /// <remarks>
+    /// カメラごとの表面位置とbillboard基底はGPUの共有カメラpacketから導出します。
+    /// そのため、ProviderはRendererのTransformを書き換えず、親球などの安定した正本だけを
+    /// 返してください。
+    /// </remarks>
+    public interface IRadialBatchCameraFacingLabelProvider
+    {
+        /// <summary>カメラ非依存の論理アンカー姿勢を返します。</summary>
+        bool TryGetBatchAnchorPose(out LogicalRenderPose pose);
+    }
 }

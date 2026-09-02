@@ -466,6 +466,20 @@ namespace Omni.Editor.Manager
         {
             int matConverted = 0, matSkipped = 0;
 
+            var conversionTargets = new List<Material>();
+            for (int i = 0; i < m_MaterialEntries.Count; i++)
+            {
+                MaterialEntry entry = m_MaterialEntries[i];
+                if (entry.SourceMaterial == null || entry.Status == MaterialStatus.Skipped) continue;
+                conversionTargets.Add(entry.SourceMaterial);
+            }
+            if (!OmniMaterialGenerator.TryValidateAll(conversionTargets, out string validationReport))
+            {
+                AppendLog(validationReport);
+                Debug.LogError(validationReport);
+                return;
+            }
+
             // 先に全ディレクトリを作成（StartAssetEditing 中は CreateAsset が失敗するため）
             for (int i = 0; i < m_MaterialEntries.Count; i++)
             {
@@ -487,8 +501,7 @@ namespace Omni.Editor.Manager
                 {
                     MaterialEntry entry = m_MaterialEntries[i];
                     if (entry.SourceMaterial == null) continue;
-                    if (entry.Status == MaterialStatus.UnsupportedShader ||
-                        entry.Status == MaterialStatus.Skipped)
+                    if (entry.Status == MaterialStatus.Skipped)
                     {
                         matSkipped++;
                         continue;
@@ -524,6 +537,16 @@ namespace Omni.Editor.Manager
             if (missing.Count == 0)
             {
                 AppendLog(OmniL10n.Tr("No materials need generating."));
+                return;
+            }
+
+            var missingMaterials = new List<Material>(missing.Count);
+            for (int i = 0; i < missing.Count; i++)
+                if (missing[i].SourceMaterial != null) missingMaterials.Add(missing[i].SourceMaterial);
+            if (!OmniMaterialGenerator.TryValidateAll(missingMaterials, out string validationReport))
+            {
+                AppendLog(validationReport);
+                Debug.LogError(validationReport);
                 return;
             }
 

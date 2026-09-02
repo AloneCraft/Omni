@@ -122,3 +122,5 @@ InitTestScene*.unity*
 # Local Unity test, screenshot, profiler and acceptance evidence.
 # Existing tracked files remain tracked; newly generated results stay local.
 /TestResults/
+/Assets/_Recovery
+/Assets/_Recovery.meta

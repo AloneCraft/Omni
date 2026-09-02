@@ -327,6 +327,44 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void PrepareKnownSafe_RestoresPriorProxyAndPublishesSafeResult()
+        {
+            Renderer source=this.CreateSphere(
+                nameof(PrepareKnownSafe_RestoresPriorProxyAndPublishesSafeResult),
+                new Vector3(0.0f,0.0f,12289.5f),
+                8192.0f);
+            Camera camera=this.CreateCamera(
+                nameof(PrepareKnownSafe_RestoresPriorProxyAndPublishesSafeResult),
+                Vector3.zero);
+            Assert.That(this.TryPrepareTarget(source,camera,out Renderer _),Is.True);
+            Assert.That(LogicalRenderProxyRegistry.IsCullingBoundsOverridden(source),Is.True);
+
+            source.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
+            source.transform.localScale=Vector3.one;
+            Assert.That(
+                LogicalRenderPose.TryResolve(source.transform,out LogicalRenderPose safePose),
+                Is.True);
+            Assert.That(
+                LogicalRenderProxyRegistry.TryGetLocalBounds(source,out Bounds localBounds),
+                Is.True);
+            LogicalPhysicalSafetyResult safeResult=
+                LogicalPhysicalSafety.Evaluate(in safePose,in localBounds);
+            Assert.That(safeResult.IsSafe,Is.True);
+
+            Assert.That(
+                LogicalRenderProxyRegistry.PrepareKnownSafe(
+                    source,in safePose,in safeResult,warnIfNeutralizedButSafe:true),
+                Is.True);
+            Assert.That(LogicalRenderProxyRegistry.IsCullingBoundsOverridden(source),Is.False);
+            Assert.That(source.forceRenderingOff,Is.False);
+            Assert.That(
+                LogicalRenderProxyRegistry.TryGetLastResult(
+                    source,out LogicalPhysicalSafetyResult published),
+                Is.True);
+            Assert.That(published.IsSafe,Is.True);
+        }
+
+        [Test]
         public void EditorBoundaryTransientBeforeBoundsProxy_DoesNotBecomeProxyRestoreState()
         {
             Renderer source=this.CreateSphere(

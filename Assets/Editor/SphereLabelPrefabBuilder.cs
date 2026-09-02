@@ -17,11 +17,8 @@ using UnityEngine.Rendering;
 /// 保存することで、その取りこぼしを構造的に防ぎます。
 /// </para>
 /// <para>
-/// ラベルのマテリアルは <see cref="RadialTmpMaterialPath"/> 固定です。対数(Radial)表示で
-/// 実際に頂点ワープするTMPシェーダーは <c>Omni/RadialTMPSDF</c> だけで、自動生成された
-/// <c>Omni/Radial/.../TMP_*</c> は <c>RadialInject.hlsl</c> をincludeしておらずワープせず、
-/// さらに <c>_RadialGlobal_UseRadialTransform</c> を持たないためLogicalTransform配下では
-/// 強制的に非表示にされます。ここで別のマテリアルを選べるようにはしません。
+/// ラベルは公式TMP URP Lit ShaderGraphの通常Materialを正本にします。
+/// 対数表示時はOmni Managerが生成したRadial Materialへ共通切替経路で置換します。
 /// </para>
 /// <para>
 /// 「対数表示でも球に埋まらない」のは、このマテリアルの <c>_ZTestMode</c> が
@@ -36,7 +33,7 @@ public static class SphereLabelPrefabBuilder
     private const string FontPath =
         "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
     private const string RadialTmpMaterialPath =
-        "Assets/Omni/Runtime/Sharders/RadialTMPSDF_LiberationSans.mat";
+        "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
     private const string DefaultSphereMaterialPath =
         "Assets/Omni/Generated/Project/Scenes/CameraCombinationVerification/7,White.mat";
 

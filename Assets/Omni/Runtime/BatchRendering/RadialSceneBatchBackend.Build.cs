@@ -122,10 +122,22 @@ namespace Omni.BatchRendering
                     sidecars[submesh] = sidecar;
                 }
 
-                bool precise = LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose pose) &&
-                    pose.PrecisionGuaranteed;
+                bool poseResolved = TryResolveResidentPose(
+                    renderer, out LogicalRenderPose pose, out bool cameraFacingLabel);
+                bool precise = poseResolved && pose.PrecisionGuaranteed;
+                bool usesRadialPose = precise || cameraFacingLabel;
+                if (cameraFacingLabel && !poseResolved)
+                {
+                    reason =
+                        $"{GetHierarchyPath(renderer.transform)}: camera-facing label anchor pose " +
+                        $"cannot be encoded precisely (resolved={poseResolved}, " +
+                        $"precision={pose.PrecisionGuaranteed}, " +
+                        $"parent={GetHierarchyPath(renderer.transform.parent)}, " +
+                        $"scene={renderer.gameObject.scene.path}).";
+                    return RadialSceneBatchInitializationResult.Failed;
+                }
                 RadialTransform radialTransform = default;
-                if (precise && !RadialTransform.TryCreate(
+                if (usesRadialPose && !RadialTransform.TryCreate(
                         LogicalPosition3.Zero, in pose, out radialTransform))
                 {
                     reason = $"{renderer.name}: LogicalTransform cannot be encoded for BRG.";
@@ -133,7 +145,8 @@ namespace Omni.BatchRendering
                 }
 
                 instances.Add(new InstanceBuildRecord(
-                    renderer, mesh, residentHandle, precise, in radialTransform));
+                    renderer, mesh, residentHandle, precise, cameraFacingLabel,
+                    in radialTransform));
                 for (int submesh = 0; submesh < mesh.subMeshCount; submesh++)
                 {
                     Material sidecar = sidecars[submesh];
@@ -240,26 +253,31 @@ namespace Omni.BatchRendering
                 m_PreviousObjectToWorld[resident] = m_ObjectToWorld[resident];
                 m_PreviousWorldToObject[resident] = m_WorldToObject[resident];
                 m_LightmapScaleOffset[resident] = source.Renderer.lightmapScaleOffset;
-                m_UseRadialTransform[resident] = source.Precise ? 1f : -1f;
+                m_UseRadialTransform[resident] = source.UsesRadialPose ? 1f : -1f;
                 m_UseRigidAnchor[resident] =
-                    RadialGlobalRenderSystem.IsRigidAnchorWarp(source.Renderer) ? 1f : 0f;
+                    source.CameraFacingLabel
+                        ? 2f
+                        : RadialGlobalRenderSystem.IsRigidAnchorWarp(source.Renderer) ? 1f : 0f;
                 m_LabelVisible[resident] = 1f;
-                Bounds localBounds = source.Mesh.bounds;
+                Bounds localBounds = CreateResidentLocalBounds(in source);
                 m_LocalBoundsCenter[resident] = localBounds.center;
                 m_LocalBoundsExtents[resident] = localBounds.extents;
                 m_StaticFlags[resident] = source.Renderer.gameObject.isStatic ? (byte)1 : (byte)0;
                 m_Instances[resident] = CreateInstanceData(
                     source.Renderer, localBounds, objectToWorld);
-                if (source.Precise)
+                if (source.UsesRadialPose)
                 {
                     WriteRadialTransform(resident, in source.RadialTransform);
                     m_LogicalResidents.Add(new LogicalResident(
                         source.ResidentHandle,
                         source.Renderer));
                     m_LogicalRendererByResident[resident] = source.Renderer;
-                    RegisterLogicalDependencies(
-                        source.Renderer.transform,
-                        source.ResidentHandle);
+                    if (source.Precise)
+                    {
+                        RegisterLogicalDependencies(
+                            source.Renderer.transform,
+                            source.ResidentHandle);
+                    }
                 }
             }
 
@@ -459,10 +477,13 @@ namespace Omni.BatchRendering
                 !renderer.gameObject.scene.IsValid() || !renderer.gameObject.scene.isLoaded ||
                 RadialBatchRendererRegistry.IsExplicitlyUnregistered(renderer))
                 return false;
+            bool explicitlyRegistered =
+                RadialBatchRendererRegistry.TryGetValues(renderer, out _);
             for (Transform current = renderer.transform; current != null; current = current.parent)
             {
                 HideFlags flags = current.gameObject.hideFlags | current.hideFlags;
-                if ((flags & (HideFlags.DontSaveInEditor | HideFlags.HideAndDontSave)) != 0)
+                if (!explicitlyRegistered &&
+                    (flags & (HideFlags.DontSaveInEditor | HideFlags.HideAndDontSave)) != 0)
                     return false;
             }
 #if UNITY_EDITOR
@@ -470,6 +491,46 @@ namespace Omni.BatchRendering
                 EditorSceneManager.IsPreviewScene(renderer.gameObject.scene)) return false;
 #endif
             return true;
+        }
+
+        /// <summary>
+        /// 通常Rendererは自身、カメラ正対ラベルは親球の安定した論理姿勢を正本にします。
+        /// カメラ依存の表面位置・回転はGPUだけで導出し、Resident cacheへ混入させません。
+        /// </summary>
+        private static bool TryResolveResidentPose(
+            MeshRenderer renderer,
+            out LogicalRenderPose pose,
+            out bool cameraFacingLabel)
+        {
+            pose = default;
+            IRadialBatchCameraFacingLabelProvider provider =
+                renderer != null
+                    ? renderer.GetComponent<IRadialBatchCameraFacingLabelProvider>()
+                    : null;
+            cameraFacingLabel = provider != null;
+            if (cameraFacingLabel)
+            {
+                return provider.TryGetBatchAnchorPose(out pose);
+            }
+
+            return renderer != null &&
+                LogicalRenderPose.TryResolve(renderer.transform, out pose);
+        }
+
+        /// <summary>
+        /// カメラ正対ラベルは球面上を移動するため、元TMP矩形だけでなく正規化球面も
+        /// local boundsへ含めます。通常Rendererのbounds契約は変更しません。
+        /// </summary>
+        private static Bounds CreateResidentLocalBounds(in InstanceBuildRecord source)
+        {
+            Bounds bounds = source.Mesh.bounds;
+            if (source.CameraFacingLabel)
+            {
+                bounds.Encapsulate(new Vector3(0.5f, 0.5f, 0.5f));
+                bounds.Encapsulate(new Vector3(-0.5f, -0.5f, -0.5f));
+            }
+
+            return bounds;
         }
 
         private static bool IsPreviewScene(Scene scene)

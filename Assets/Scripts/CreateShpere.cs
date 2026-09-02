@@ -213,11 +213,9 @@ public abstract class CreateSphere<TState>
     /// Prefab内のLabelを複製し直すのは、その再生成を保証するためです。
     /// </para>
     /// <para>
-    /// フォントとマテリアルはPrefab側の設定をそのまま使います。対数(Radial)表示で文字を
-    /// 描けるのは <c>Omni/RadialTMPSDF</c> 系のマテリアルだけで、自動生成された
-    /// <c>Omni/Radial/.../TMP_*</c> はワープせずLogicalTransform配下では非表示になるため、
-    /// ここでコードから上書きせずPrefabの割り当てを正本にしています。最前面表示は同マテリアルの
-    /// <c>_ZTestMode</c> を <c>Always</c> にすることで実現しており、これもPrefab側の設定です。
+    /// フォントと通常URP MaterialはPrefab側を正本にします。対数表示ではOmni Managerが
+    /// 同じURP ShaderGraphから生成したRadial Materialへ切り替えるため、TMP専用の
+    /// 手書きRadial Shaderをコードから割り当てません。
     /// </para>
     /// </remarks>
     private void EnsureLabel(Transform sphere, string labelText)

@@ -37,6 +37,37 @@ namespace Omni.Core
         }
 
         /// <summary>
+        /// Logical AABBの最遠点までの距離を、平方根を使わないL1ノルムで保守的に上界評価します。
+        /// Radial Boundsのように最大距離だけが必要な経路で、多倍長平方根を避けます。
+        /// </summary>
+        internal static bool TryGetMaximumDistanceUpperBound(
+            in LogicalPosition3 cameraPosition,
+            in LogicalAabb bounds,
+            out LogicalScalar maximumDistanceUpperBound)
+        {
+            maximumDistanceUpperBound = LogicalScalar.Zero;
+            if (!bounds.TryGetMinimum(out LogicalPosition3 minimum) ||
+                !bounds.TryGetMaximum(out LogicalPosition3 maximum) ||
+                !TryPointToIntervalRange(
+                    cameraPosition.Value.X, minimum.Value.X, maximum.Value.X,
+                    out LogicalScalar _, out LogicalScalar maximumX) ||
+                !TryPointToIntervalRange(
+                    cameraPosition.Value.Y, minimum.Value.Y, maximum.Value.Y,
+                    out LogicalScalar _, out LogicalScalar maximumY) ||
+                !TryPointToIntervalRange(
+                    cameraPosition.Value.Z, minimum.Value.Z, maximum.Value.Z,
+                    out LogicalScalar _, out LogicalScalar maximumZ) ||
+                !LogicalScalar.TryAdd(maximumX, maximumY, out LogicalScalar maximumXY) ||
+                !LogicalScalar.TryAdd(maximumXY, maximumZ, out maximumDistanceUpperBound))
+            {
+                maximumDistanceUpperBound = LogicalScalar.Zero;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Logicalカメラ位置からLogical AABBまでの最小・最大放射距離の二乗をrawのまま返します。
         /// 通常のShell cullingはこの値を比較し、平方根とBigIntegerを境界ケースだけへ遅延します。
         /// </summary>

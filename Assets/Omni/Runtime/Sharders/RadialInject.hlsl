@@ -109,7 +109,8 @@ float ScaleSpaceRadialUseTransformValue()
 float ScaleSpaceRadialLabelVisibleValue()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float, _RadialGlobal_LabelVisible);
+    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float, _RadialGlobal_LabelVisible) *
+        _OmniRadialCamera_State.y;
 #else
     return _RadialGlobal_LabelVisible;
 #endif
@@ -267,6 +268,134 @@ float3x3 ScaleSpaceRadialNormalBasis()
         ScaleSpaceRadialNormalRow2Value().xyz);
 }
 
+// 0=通常、1=既存の剛体アンカー、2=球面上のカメラ正対ラベル。
+// mode 2はBRGだけが設定し、カメラ依存値をResident dataへ保存しません。
+bool ScaleSpaceRadialUsesCameraFacingLabel()
+{
+    return ScaleSpaceRadialUseRigidAnchorValue() > 1.5f;
+}
+
+float3 ScaleSpaceRadialSafeNormalize(float3 value, float3 fallback)
+{
+    float lengthSquared = dot(value, value);
+    return isfinite(lengthSquared) && lengthSquared > 1.0e-20f
+        ? value * rsqrt(lengthSquared)
+        : fallback;
+}
+
+// 行優先object-to-logical基底の逆変換で、world方向を球のlocal方向へ戻します。
+float3 ScaleSpaceRadialInverseDirection(float3x3 basis, float3 direction)
+{
+    float3 column0 = float3(basis[0][0], basis[1][0], basis[2][0]);
+    float3 column1 = float3(basis[0][1], basis[1][1], basis[2][1]);
+    float3 column2 = float3(basis[0][2], basis[1][2], basis[2][2]);
+    float3 cofactor0 = cross(column1, column2);
+    float determinant = dot(column0, cofactor0);
+    if (!isfinite(determinant) || abs(determinant) <= 1.0e-20f)
+    {
+        return float3(0.0f, 0.0f, 1.0f);
+    }
+
+    return float3(
+        dot(cofactor0, direction),
+        dot(cross(column2, column0), direction),
+        dot(cross(column0, column1), direction)) / determinant;
+}
+
+float3 ScaleSpaceRadialInverseTransposeDirection(float3x3 basis, float3 normal)
+{
+    float3 column0 = float3(basis[0][0], basis[1][0], basis[2][0]);
+    float3 column1 = float3(basis[0][1], basis[1][1], basis[2][1]);
+    float3 column2 = float3(basis[0][2], basis[1][2], basis[2][2]);
+    float determinant = dot(column0, cross(column1, column2));
+    if (!isfinite(determinant) || abs(determinant) <= 1.0e-20f)
+    {
+        return normal;
+    }
+
+    return (
+        cross(column1, column2) * normal.x +
+        cross(column2, column0) * normal.y +
+        cross(column0, column1) * normal.z) / determinant;
+}
+
+// 親球の論理中心・基底とcamera packetだけから、表面アンカーとbillboard基底を作ります。
+// 出力基底へ共通して掛かる指数はRadialTransformExponents.yです。
+void ScaleSpaceRadialCameraFacingLabelFrame(
+    out float3 anchorMantissa,
+    out float anchorExponent,
+    out float3x3 billboardBasis)
+{
+    float3 centerMantissa;
+    float centerExponent;
+    ScaleSpaceRadialCenterRelative(centerMantissa, centerExponent);
+
+    float3 cameraDirectionMantissa;
+    float cameraDirectionExponent;
+    RadialAddExponentVectors(
+        _OmniRadialCamera_EyeRelative.xyz,
+        _OmniRadialCamera_EyeRelative.w,
+        -centerMantissa,
+        centerExponent,
+        cameraDirectionMantissa,
+        cameraDirectionExponent);
+    float3 directionToCamera = ScaleSpaceRadialSafeNormalize(
+        cameraDirectionMantissa,
+        -ScaleSpaceRadialSafeNormalize(
+            _OmniRadialCamera_ViewRow2.xyz,
+            float3(0.0f, 0.0f, 1.0f)));
+
+    float3x3 sphereBasis = ScaleSpaceRadialBasis();
+    float3 localDirection = ScaleSpaceRadialSafeNormalize(
+        ScaleSpaceRadialInverseDirection(sphereBasis, directionToCamera),
+        float3(0.0f, 0.0f, 1.0f));
+    float3 surfaceOffsetMantissa =
+        mul(sphereBasis, localDirection * 0.5f);
+    float4 exponents = ScaleSpaceRadialTransformExponentsValue();
+    RadialAddExponentVectors(
+        centerMantissa,
+        centerExponent,
+        surfaceOffsetMantissa,
+        exponents.y,
+        anchorMantissa,
+        anchorExponent);
+
+    float3 forward = -directionToCamera;
+    float3 cameraUp = ScaleSpaceRadialSafeNormalize(
+        _OmniRadialCamera_ViewRow1.xyz,
+        float3(0.0f, 1.0f, 0.0f));
+    float3 rejectedUp = cameraUp - forward * dot(cameraUp, forward);
+    float3 fallbackUp = abs(forward.y) > 0.9f
+        ? float3(1.0f, 0.0f, 0.0f)
+        : float3(0.0f, 1.0f, 0.0f);
+    float3 up = ScaleSpaceRadialSafeNormalize(
+        rejectedUp,
+        ScaleSpaceRadialSafeNormalize(
+            fallbackUp - forward * dot(fallbackUp, forward),
+            float3(0.0f, 1.0f, 0.0f)));
+    float3 right = ScaleSpaceRadialSafeNormalize(
+        cross(up, forward),
+        float3(1.0f, 0.0f, 0.0f));
+    up = ScaleSpaceRadialSafeNormalize(
+        cross(forward, right),
+        up);
+
+    float3 sphereColumn0 =
+        float3(sphereBasis[0][0], sphereBasis[1][0], sphereBasis[2][0]);
+    float3 sphereColumn1 =
+        float3(sphereBasis[0][1], sphereBasis[1][1], sphereBasis[2][1]);
+    float3 sphereColumn2 =
+        float3(sphereBasis[0][2], sphereBasis[1][2], sphereBasis[2][2]);
+    float3 parentScale = float3(
+        length(sphereColumn0),
+        length(sphereColumn1),
+        length(sphereColumn2));
+    billboardBasis = float3x3(
+        right.x * parentScale.x, up.x * parentScale.y, forward.x * parentScale.z,
+        right.y * parentScale.x, up.y * parentScale.y, forward.y * parentScale.z,
+        right.z * parentScale.x, up.z * parentScale.y, forward.z * parentScale.z);
+}
+
 RadialMapSample ScaleSpaceRadialEyeSample()
 {
     if (ScaleSpaceRadialUsesSharedUnityTransform())
@@ -345,12 +474,21 @@ float3 ScaleSpaceRadialRigidObjectMappedRelative(float3 positionOS)
 {
     float3 centerMantissa;
     float centerExponent;
-    ScaleSpaceRadialCenterRelative(centerMantissa, centerExponent);
+    float3x3 rigidBasis = ScaleSpaceRadialBasis();
+    if (ScaleSpaceRadialUsesCameraFacingLabel())
+    {
+        ScaleSpaceRadialCameraFacingLabelFrame(
+            centerMantissa, centerExponent, rigidBasis);
+    }
+    else
+    {
+        ScaleSpaceRadialCenterRelative(centerMantissa, centerExponent);
+    }
     float4 curve = ScaleSpaceRadialCurveValue();
     float4 exponents = ScaleSpaceRadialTransformExponentsValue();
     RadialMapSample center = RadialSampleRelativeExponent(
         centerMantissa, centerExponent, curve.x, curve.y, curve.z, curve.w);
-    float3 localMantissa = mul(ScaleSpaceRadialBasis(), positionOS);
+    float3 localMantissa = mul(rigidBasis, positionOS);
     float localExponent = clamp(
         exponents.y +
         center.log2TangentialScale,
@@ -420,6 +558,18 @@ float4 ScaleSpaceRadialCameraRelativeToHClip(float3 cameraRelative)
 
 float3 ScaleSpaceRadialObjectToLogicalNormal(float3 normalOS)
 {
+    if (ScaleSpaceRadialUsesCameraFacingLabel())
+    {
+        float3 anchorMantissa;
+        float anchorExponent;
+        float3x3 billboardBasis;
+        ScaleSpaceRadialCameraFacingLabelFrame(
+            anchorMantissa, anchorExponent, billboardBasis);
+        return ScaleSpaceRadialSafeNormalize(
+            ScaleSpaceRadialInverseTransposeDirection(billboardBasis, normalOS),
+            normalOS);
+    }
+
     return ScaleSpaceRadialUsesSharedUnityTransform()
         ? TransformObjectToWorldNormal(normalOS)
         : normalize(mul(ScaleSpaceRadialNormalBasis(), normalOS));
@@ -427,6 +577,18 @@ float3 ScaleSpaceRadialObjectToLogicalNormal(float3 normalOS)
 
 float3 ScaleSpaceRadialObjectToLogicalDirection(float3 directionOS)
 {
+    if (ScaleSpaceRadialUsesCameraFacingLabel())
+    {
+        float3 anchorMantissa;
+        float anchorExponent;
+        float3x3 billboardBasis;
+        ScaleSpaceRadialCameraFacingLabelFrame(
+            anchorMantissa, anchorExponent, billboardBasis);
+        return ScaleSpaceRadialSafeNormalize(
+            mul(billboardBasis, directionOS),
+            directionOS);
+    }
+
     return ScaleSpaceRadialUsesSharedUnityTransform()
         ? normalize(TransformObjectToWorldDir(directionOS))
         : normalize(mul(ScaleSpaceRadialBasis(), directionOS));
@@ -471,7 +633,16 @@ float ScaleSpaceRadialLocalScale()
 
     float3 centerMantissa;
     float centerExponent;
-    ScaleSpaceRadialCenterRelative(centerMantissa, centerExponent);
+    if (ScaleSpaceRadialUsesCameraFacingLabel())
+    {
+        float3x3 billboardBasis;
+        ScaleSpaceRadialCameraFacingLabelFrame(
+            centerMantissa, centerExponent, billboardBasis);
+    }
+    else
+    {
+        ScaleSpaceRadialCenterRelative(centerMantissa, centerExponent);
+    }
     float4 curve = ScaleSpaceRadialCurveValue();
     RadialMapSample center = RadialSampleRelativeExponent(
         centerMantissa, centerExponent, curve.x, curve.y, curve.z, curve.w);

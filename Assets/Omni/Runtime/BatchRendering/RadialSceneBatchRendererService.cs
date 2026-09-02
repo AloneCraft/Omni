@@ -68,6 +68,15 @@ namespace Omni.BatchRendering
         /// <summary>BRGが所有するRenderer instance数です。</summary>
         public static int ResidentInstanceCount => s_Backend?.ResidentInstanceCount ?? 0;
 
+        internal static int OwnedRendererCountForDiagnostics =>
+            s_Backend?.OwnedRendererCount ?? 0;
+        internal static bool DriverPresentForDiagnostics => s_Driver != null;
+        internal static bool RebuildRequestedForDiagnostics => s_RebuildRequested;
+        internal static bool ShuttingDownForDiagnostics => s_ShuttingDown;
+#if UNITY_EDITOR
+        internal static bool EditorManifestPresentForDiagnostics => s_EditorManifest != null;
+#endif
+
         internal static int CullingInvocationCountForDiagnostics =>
             s_Backend?.CullingInvocationCount ?? 0;
         internal static int LastVisibleCountForDiagnostics =>

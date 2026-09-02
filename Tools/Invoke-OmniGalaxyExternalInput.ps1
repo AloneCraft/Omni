@@ -17,6 +17,7 @@ $ErrorActionPreference = 'Stop'
 if (-not ('OmniGalaxyExternalInput.NativeInput' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 
 namespace OmniGalaxyExternalInput
@@ -86,6 +87,8 @@ namespace OmniGalaxyExternalInput
         public int CursorSettleAttempts;
         public int CursorReleaseAttempts;
         public uint SentInputCount;
+        public bool MouseDownObserved;
+        public int DragObservedCount;
         public string Failure;
     }
 
@@ -113,6 +116,7 @@ namespace OmniGalaxyExternalInput
         // the segmentation-independence contract exercised.
         private const int RightDragMoveSteps = 3;
         private const int RightDragMoveDelayMilliseconds = 80;
+        private const int RightDragObservationTimeoutMilliseconds = 3000;
         private const int LeftDragMoveSteps = 3;
         private const int LeftDragMoveDelayMilliseconds = 80;
         private const int CursorSettleAttempts = 12;
@@ -366,7 +370,9 @@ namespace OmniGalaxyExternalInput
             int startX,
             int startY,
             int endX,
-            int endY)
+            int endY,
+            string observationPath,
+            string requestId)
         {
             var result = new Result();
             result.RequestedStartX = startX;
@@ -440,13 +446,26 @@ namespace OmniGalaxyExternalInput
             Input input = new Input { Type = InputMouse };
             input.Union.Mouse = new MouseInput { Flags = MouseRightDown };
             uint accepted = SendInput(1u, new[] { input }, inputSize);
-            System.Threading.Thread.Sleep(120);
+            int observedSequence;
+            result.MouseDownObserved = WaitForObservation(
+                observationPath,
+                requestId,
+                "MouseDown",
+                0,
+                RightDragObservationTimeoutMilliseconds,
+                out observedSequence);
 
             int sentX = 0;
             int sentY = 0;
             int totalX = endX - startX;
             int totalY = endY - startY;
-            for (int step = 1; step <= RightDragMoveSteps; step++)
+            if (!result.MouseDownObserved)
+            {
+                result.Failure = "Unity did not observe RMB MouseDown before the bounded timeout.";
+            }
+            for (int step = 1;
+                 result.MouseDownObserved && step <= RightDragMoveSteps;
+                 step++)
             {
                 int cumulativeX = (int)Math.Round(totalX * (step / (double)RightDragMoveSteps));
                 int cumulativeY = (int)Math.Round(totalY * (step / (double)RightDragMoveSteps));
@@ -459,6 +478,22 @@ namespace OmniGalaxyExternalInput
                 accepted += SendInput(1u, new[] { input }, inputSize);
                 sentX = cumulativeX;
                 sentY = cumulativeY;
+                bool observed = WaitForObservation(
+                    observationPath,
+                    requestId,
+                    "MouseDrag",
+                    step,
+                    RightDragObservationTimeoutMilliseconds,
+                    out observedSequence);
+                result.DragObservedCount = Math.Max(
+                    result.DragObservedCount, observedSequence);
+                if (!observed)
+                {
+                    result.Failure =
+                        "Unity did not observe RMB MouseDrag step " + step +
+                        " before the bounded timeout.";
+                    break;
+                }
                 System.Threading.Thread.Sleep(RightDragMoveDelayMilliseconds);
             }
 
@@ -473,6 +508,76 @@ namespace OmniGalaxyExternalInput
                 result.Failure = "SendInput did not accept the complete RMB drag gesture.";
             }
             return result;
+        }
+
+        private static bool WaitForObservation(
+            string path,
+            string requestId,
+            string kind,
+            int minimumSequence,
+            int timeoutMilliseconds,
+            out int sequence)
+        {
+            sequence = 0;
+            DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMilliseconds);
+            while (DateTime.UtcNow < deadline)
+            {
+                try
+                {
+                    if (File.Exists(path))
+                    {
+                        string text = File.ReadAllText(path);
+                        int parsedSequence = ReadObservationSequence(text);
+                        if (text.IndexOf(requestId, StringComparison.Ordinal) >= 0 &&
+                            text.IndexOf(kind, StringComparison.Ordinal) >= 0 &&
+                            parsedSequence >= minimumSequence)
+                        {
+                            sequence = parsedSequence;
+                            return true;
+                        }
+                        sequence = Math.Max(sequence, parsedSequence);
+                    }
+                }
+                catch (IOException)
+                {
+                    // Unity atomically replaces the observation file.
+                }
+                System.Threading.Thread.Sleep(10);
+            }
+            return false;
+        }
+
+        private static int ReadObservationSequence(string text)
+        {
+            /* Legacy malformed literal retained only inside this comment.
+            const string property = "\sequence\";
+            int propertyIndex = text.IndexOf(property, StringComparison.Ordinal);
+            */
+            const string property = "sequence";
+            int propertyIndex = text.IndexOf(property, StringComparison.Ordinal);
+            if (propertyIndex < 0)
+            {
+                return 0;
+            }
+            int colonIndex = text.IndexOf(':', propertyIndex + property.Length);
+            if (colonIndex < 0)
+            {
+                return 0;
+            }
+            int index = colonIndex + 1;
+            while (index < text.Length && char.IsWhiteSpace(text[index]))
+            {
+                index++;
+            }
+            int start = index;
+            while (index < text.Length && char.IsDigit(text[index]))
+            {
+                index++;
+            }
+            int value;
+            return index > start && int.TryParse(text.Substring(start, index - start), out value)
+                ? value
+                : 0;
         }
 
         public static Result SendLeftDrag(
@@ -841,7 +946,8 @@ function Invoke-ExternalInputRequest {
         throw 'RMB drag end is outside the Scene View rectangle.'
     }
 
-    $mouseDownObserved = $kind -ne [OmniGalaxyExternalInput.InputKind]::MouseClick
+    $mouseDownObserved = $false
+    $dragObservedCount = 0
     if ($kind -eq [OmniGalaxyExternalInput.InputKind]::CaptureSceneView) {
         $outputPath = [System.IO.Path]::GetFullPath([string]$Request.outputPath)
         $normalRootWithSeparator = $normalRoot + [System.IO.Path]::DirectorySeparatorChar
@@ -896,7 +1002,11 @@ function Invoke-ExternalInputRequest {
             [int]$Request.screenX,
             [int]$Request.screenY,
             [int]$Request.screenEndX,
-            [int]$Request.screenEndY)
+            [int]$Request.screenEndY,
+            [string]$inputRightDragObservedPath,
+            [string]$Request.requestId)
+        $mouseDownObserved = [bool]$native.MouseDownObserved
+        $dragObservedCount = [int]$native.DragObservedCount
     } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseLeftDrag) {
         $native = [OmniGalaxyExternalInput.NativeInput]::SendLeftDrag(
             [long]$Request.mainWindowHandle,
@@ -975,7 +1085,8 @@ function Invoke-ExternalInputRequest {
         requestId = [string]$Request.requestId
         succeeded = [bool]($native.SentInputCount -eq $expectedInputCount -and
             $native.PointOwnedByUnity -and
-            $native.ForegroundWindow -eq [long]$Request.mainWindowHandle)
+            $native.ForegroundWindow -eq [long]$Request.mainWindowHandle -and
+            [string]::IsNullOrEmpty([string]$native.Failure))
         failure = [string]$native.Failure
         requestedMainWindowHandle = [long]$Request.mainWindowHandle
         foregroundWindowHandle = [long]$native.ForegroundWindow
@@ -990,6 +1101,7 @@ function Invoke-ExternalInputRequest {
         cursorReleaseAttempts = [int]$native.CursorReleaseAttempts
         sentInputCount = [uint32]$native.SentInputCount
         mouseDownObserved = [bool]$mouseDownObserved
+        dragObservedCount = [int]$dragObservedCount
     }
 }
 
@@ -1001,6 +1113,7 @@ $inputDirectory = Join-Path $projectRoot 'Temp\OmniGalaxyExternalInput'
 $inputRequestPath = Join-Path $inputDirectory 'request.json'
 $inputResponsePath = Join-Path $inputDirectory 'response.json'
 $inputMouseDownObservedPath = Join-Path $inputDirectory 'mouse-down-observed.json'
+$inputRightDragObservedPath = Join-Path $inputDirectory 'right-drag-observed.json'
 $requestId = [Guid]::NewGuid().ToString('N')
 $lastInputRequestId = ''
 
@@ -1016,6 +1129,9 @@ if (Test-Path -LiteralPath $inputResponsePath) {
 }
 if (Test-Path -LiteralPath $inputMouseDownObservedPath) {
     Remove-Item -LiteralPath $inputMouseDownObservedPath -Force
+}
+if (Test-Path -LiteralPath $inputRightDragObservedPath) {
+    Remove-Item -LiteralPath $inputRightDragObservedPath -Force
 }
 
 Set-Content -LiteralPath $requestPath -Value "$requestId|$Command" -Encoding UTF8

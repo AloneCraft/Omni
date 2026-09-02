@@ -46,6 +46,12 @@ namespace Omni.Editor.Manager
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
 
             List<MaterialEntry> entries = OmniMaterialScanner.ScanUsedInActiveScene();
+            var sourceMaterials = new List<Material>();
+            for (int i = 0; i < entries.Count; i++)
+                if (entries[i].SourceMaterial != null) sourceMaterials.Add(entries[i].SourceMaterial);
+            if (!OmniMaterialGenerator.TryValidateAll(sourceMaterials, out string validationReport))
+                throw new InvalidOperationException(validationReport);
+
             int generatedMaterials = 0;
             int failedMaterials = 0;
             for (int i = 0; i < entries.Count; i++)

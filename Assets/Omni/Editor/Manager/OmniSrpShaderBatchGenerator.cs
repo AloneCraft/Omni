@@ -51,6 +51,16 @@ namespace Omni.Editor.Manager
         /// <returns>生成数・スキップ数・失敗したソースパス一覧。</returns>
         public static (int generated, int skipped, List<string> failed) GenerateAll()
         {
+            List<string> targets = CollectTargets(out int skipped);
+            targets.AddRange(CollectShaderGraphRegenerationTargets());
+            targets.Sort(StringComparer.Ordinal);
+            if (!OmniShaderPipelineValidator.TryValidateAllPaths(
+                    targets, out string validationReport))
+            {
+                Debug.LogError(validationReport);
+                return (0, skipped, new List<string> { validationReport });
+            }
+
             int removedObsoleteHelpers = RemoveUnreferencedGeneratedCopiesOfExcludedHelpers();
             if (removedObsoleteHelpers > 0)
             {
@@ -62,9 +72,6 @@ namespace Omni.Editor.Manager
             // 生成器だけを先に実行します。失敗時にも元 Terrain Material はこの層で触りません。
             TerrainShaderClosureResult terrainResult = OmniTerrainShaderClosureGenerator.Generate();
 
-            List<string> targets = CollectTargets(out int skipped);
-            targets.AddRange(CollectShaderGraphRegenerationTargets());
-            targets.Sort(StringComparer.Ordinal);
             var failed = new List<string>();
             int generated = terrainResult.IsReady ? terrainResult.GeneratedShaderCount : 0;
             if (!terrainResult.IsReady)

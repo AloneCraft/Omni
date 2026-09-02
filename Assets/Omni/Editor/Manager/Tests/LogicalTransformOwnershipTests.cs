@@ -117,6 +117,67 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void RadialTransform_NonUniformBasis_NormalRowsMatchRenderedFiniteBasis()
+        {
+            m_Root = new GameObject("Radial normal center");
+            var targetObject = new GameObject("Radial normal target");
+            try
+            {
+                targetObject.transform.SetPositionAndRotation(
+                    new Vector3(120f, -35f, 7f),
+                    Quaternion.Euler(23f, 41f, -17f));
+                targetObject.transform.localScale = new Vector3(-2.5f, 0.75f, 4.25f);
+
+                Assert.That(
+                    RadialTransform.TryCreate(
+                        m_Root.transform,
+                        targetObject.transform,
+                        out RadialTransform radial),
+                    Is.True);
+
+                Matrix4x4 expectedNormalMatrix =
+                    targetObject.transform.localToWorldMatrix.inverse.transpose;
+                Vector3[] normals =
+                {
+                    Vector3.right,
+                    Vector3.up,
+                    Vector3.forward,
+                    new Vector3(1f, 2f, -3f).normalized,
+                };
+
+                foreach (Vector3 normal in normals)
+                {
+                    Vector3 expected = expectedNormalMatrix.MultiplyVector(normal).normalized;
+                    Vector3 actual = new Vector3(
+                        Vector3.Dot(
+                            new Vector3(
+                                radial.NormalRow0.x,
+                                radial.NormalRow0.y,
+                                radial.NormalRow0.z),
+                            normal),
+                        Vector3.Dot(
+                            new Vector3(
+                                radial.NormalRow1.x,
+                                radial.NormalRow1.y,
+                                radial.NormalRow1.z),
+                            normal),
+                        Vector3.Dot(
+                            new Vector3(
+                                radial.NormalRow2.x,
+                                radial.NormalRow2.y,
+                                radial.NormalRow2.z),
+                            normal)).normalized;
+
+                    Assert.That(Vector3.Dot(expected, actual), Is.GreaterThan(0.99999f));
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(targetObject);
+            }
+        }
+
+        [Test]
         public void TryDetach_PromotesChildWorldPoseWithoutLossyConversion()
         {
             //TryDetachが子を昇格させる経路(TryCaptureDirectLogicalChildren→

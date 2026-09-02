@@ -182,8 +182,8 @@ namespace Omni.BatchRendering
                     return false;
                 }
 
-                if (!LogicalRenderPose.TryResolve(
-                        renderer.transform, out LogicalRenderPose pose))
+                if (!TryResolveResidentPose(
+                        renderer, out LogicalRenderPose pose, out bool cameraFacingLabel))
                 {
                     EnterFatalFault(
                         $"Logical pose resolution failed for {GetHierarchyPath(renderer.transform)} " +
@@ -195,7 +195,7 @@ namespace Omni.BatchRendering
                     return false;
                 }
 
-                if (!pose.PrecisionGuaranteed)
+                if (!pose.PrecisionGuaranteed && !cameraFacingLabel)
                 {
                     EnterFatalFault(
                         $"Logical ownership was lost after registration for " +

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Omni;
+using Omni.BatchRendering;
 using Omni.Core;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
@@ -9,6 +10,7 @@ using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Unity.Mathematics;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Omni.Editor.Diagnostics
@@ -35,6 +37,161 @@ namespace Omni.Editor.Diagnostics
     /// </remarks>
     public static class OmniSceneViewVerification
     {
+        /// <summary>
+        /// 保存Sceneを変更せず、診断用Scene Viewを決定的な論理Pivotへ初期化します。
+        /// </summary>
+        public static bool TryConfigureLogicalViewForAutomation(
+            SceneView sceneView,
+            Vector3 logicalCenter,
+            float physicalSize,
+            Quaternion rotation,
+            out string failure)
+        {
+            failure = string.Empty;
+            if (sceneView == null || sceneView.camera == null ||
+                !LogicalScalar.TryFromFloat(logicalCenter.x, out LogicalScalar centerX) ||
+                !LogicalScalar.TryFromFloat(logicalCenter.y, out LogicalScalar centerY) ||
+                !LogicalScalar.TryFromFloat(logicalCenter.z, out LogicalScalar centerZ))
+            {
+                failure = "Scene View or logical center is invalid.";
+                return false;
+            }
+
+            LogicalPosition3 logicalPivot = new LogicalPosition3(
+                new LogicalVector3(centerX, centerY, centerZ));
+            sceneView.in2DMode = false;
+            sceneView.orthographic = false;
+            sceneView.rotation = rotation;
+            if (!SceneViewLogicalViewportController.TryRecenterLogicalPivot(
+                    sceneView, logicalPivot, physicalSize))
+            {
+                failure = "The logical Scene View controller rejected the requested view.";
+                return false;
+            }
+
+            // 補間を残すと、最初のGPU captureだけ前Sceneの姿勢になります。
+            sceneView.LookAt(
+                sceneView.pivot,
+                rotation,
+                sceneView.size,
+                false,
+                true);
+            return true;
+        }
+
+        public static string DescribeNavigationState()
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            (int pose, int mpb, int bounds, int precise) =
+                RadialGlobalRenderSystem.LastCameraWork;
+            (int mesh, int skinned, int line, int particle, int other) =
+                RadialGlobalRenderSystem.PreciseTargetTypeCounts;
+            (int drawable, int missingFilter, int missingMesh, int emptyMesh) =
+                RadialGlobalRenderSystem.PreciseMeshDrawableCounts;
+            (int hidden, int rigid, int forceOff, int disabled, int inactive) =
+                RadialGlobalRenderSystem.PreciseTargetStateCounts;
+            return
+                $"navigatorOverlay={(OmniSceneNavigationGestureRouter.IsNavigatorOverlayVisible(sceneView) ? 1 : 0)}, " +
+                $"focusedSceneView={(ReferenceEquals(EditorWindow.focusedWindow, sceneView) ? 1 : 0)}, " +
+                $"viewTool={Tools.viewTool}, " +
+                $"brgResidents={RadialSceneBatchRendererService.ResidentInstanceCount}, " +
+                $"brgOwned={RadialSceneBatchRendererService.OwnedRendererCountForDiagnostics}, " +
+                $"brgDriver={(RadialSceneBatchRendererService.DriverPresentForDiagnostics ? 1 : 0)}, " +
+                $"brgRebuildPending={(RadialSceneBatchRendererService.RebuildRequestedForDiagnostics ? 1 : 0)}, " +
+                $"brgShuttingDown={(RadialSceneBatchRendererService.ShuttingDownForDiagnostics ? 1 : 0)}, " +
+                $"brgManifest={(RadialSceneBatchRendererService.EditorManifestPresentForDiagnostics ? 1 : 0)}, " +
+                $"warpExcluded={RadialGlobalRenderSystem.WarpExcludedTargetCount}, " +
+                $"excludedLegacyOverlap={RadialGlobalRenderSystem.WarpExcludedLegacyOverlapCount}, " +
+                $"legacyFast={RadialGlobalRenderSystem.FastUnityTransformTargetCount}, " +
+                $"legacyPrecise={RadialGlobalRenderSystem.PreciseTargetCount}, " +
+                $"legacyPreciseTmp={RadialGlobalRenderSystem.PreciseTextMeshProTargetCount}, " +
+                $"legacyPreciseTypes={mesh}/{skinned}/{line}/{particle}/{other}, " +
+                $"legacyPreciseMesh={drawable}/{missingFilter}/{missingMesh}/{emptyMesh}, " +
+                $"legacyPreciseState={hidden}/{rigid}/{forceOff}/{disabled}/{inactive}, " +
+                $"legacyPreciseBrg={DescribePreciseBrgEligibility()}, " +
+                $"legacySharedBounds={RadialGlobalRenderSystem.SharedUnityTransformBoundsTargetCount}, " +
+                $"lastCameraWork={pose}/{mpb}/{bounds}/{precise}";
+        }
+
+        private static string DescribePreciseBrgEligibility()
+        {
+            int eligible = 0;
+            int explicitlyUnregistered = 0;
+            int hidden = 0;
+            int invalidScene = 0;
+            int preview = 0;
+            MeshRenderer[] renderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(
+                FindObjectsInactive.Include,
+                FindObjectsSortMode.None);
+            foreach (MeshRenderer renderer in renderers)
+            {
+                if (!RadialGlobalRenderSystem.IsPreciseTarget(renderer))
+                {
+                    continue;
+                }
+
+                if (renderer == null || renderer.gameObject == null ||
+                    !renderer.gameObject.scene.IsValid() ||
+                    !renderer.gameObject.scene.isLoaded)
+                {
+                    invalidScene++;
+                    continue;
+                }
+
+                if (EditorSceneManager.IsPreviewScene(renderer.gameObject.scene))
+                {
+                    preview++;
+                    continue;
+                }
+
+                if (RadialBatchRendererRegistry.IsExplicitlyUnregistered(renderer))
+                {
+                    explicitlyUnregistered++;
+                    continue;
+                }
+
+                bool hiddenHierarchy = false;
+                for (Transform current = renderer.transform;
+                     current != null;
+                     current = current.parent)
+                {
+                    HideFlags flags = current.gameObject.hideFlags | current.hideFlags;
+                    if ((flags & (HideFlags.DontSaveInEditor |
+                                  HideFlags.HideAndDontSave)) == 0)
+                    {
+                        continue;
+                    }
+
+                    hiddenHierarchy = true;
+                    break;
+                }
+
+                if (hiddenHierarchy)
+                {
+                    hidden++;
+                }
+                else
+                {
+                    eligible++;
+                }
+            }
+
+            return $"{eligible}/{explicitlyUnregistered}/{hidden}/{invalidScene}/{preview}";
+        }
+
+        public static string SetNavigatorOverlayVisibleForAutomation(bool visible)
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null)
+            {
+                throw new InvalidOperationException("An active Scene View is required.");
+            }
+
+            OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, visible);
+            sceneView.Repaint();
+            return $"navigator overlay visible={visible}";
+        }
+
         /// <summary>1手順ごとに描画サイクルを回すフレーム数です。</summary>
         private const int SettleFrames = 3;
 
@@ -90,6 +247,45 @@ namespace Omni.Editor.Diagnostics
         /// <summary>検証を開始します。完了時に<paramref name="onComplete"/>を呼びます。</summary>
         public static void Run(string scenario, Action<bool, string> onComplete)
         {
+            if (string.Equals(
+                    scenario, nameof(ProductSceneLogicalLookProbe), StringComparison.Ordinal))
+            {
+                ProductSceneLogicalLookProbe.Run(onComplete);
+                return;
+            }
+
+            if (string.Equals(
+                    scenario,
+                    nameof(ProductSceneLogicalLookProbe) + ".Sequence",
+                    StringComparison.Ordinal))
+            {
+                ProductSceneLogicalLookProbe.RunSequence(onComplete);
+                return;
+            }
+
+            if (string.Equals(
+                    scenario, nameof(ProductSceneRepaintProbe), StringComparison.Ordinal))
+            {
+                ProductSceneRepaintProbe.Run(onComplete);
+                return;
+            }
+
+            if (string.Equals(
+                    scenario, nameof(ProductSceneInteractionSmoke), StringComparison.Ordinal))
+            {
+                ProductSceneInteractionSmoke.Run(onComplete);
+                return;
+            }
+
+            if (string.Equals(
+                    scenario,
+                    nameof(ProductSceneInteractionSmoke) + ".MotionOnly",
+                    StringComparison.Ordinal))
+            {
+                ProductSceneInteractionSmoke.RunMotionOnly(onComplete);
+                return;
+            }
+
             if (string.Equals(
                     scenario, nameof(InteractionStageBoundaryGpu), StringComparison.Ordinal))
             {

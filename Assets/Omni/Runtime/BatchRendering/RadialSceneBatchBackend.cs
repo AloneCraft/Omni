@@ -142,6 +142,9 @@ namespace Omni.BatchRendering
         /// <summary>sentinelを除くresident数です。</summary>
         public int ResidentInstanceCount => m_ResidentCount;
 
+        /// <summary>元MeshRendererの描画抑止を所有する一意Renderer数です。</summary>
+        internal int OwnedRendererCount => m_Ownership.Count;
+
         internal int CullingInvocationCount =>
             Volatile.Read(ref m_CullingInvocationCount);
         internal int LastVisibleCount => Volatile.Read(ref m_LastVisibleCount);
@@ -584,15 +587,19 @@ namespace Omni.BatchRendering
             public readonly RadialSceneResidentHandle ResidentHandle;
             public int ResidentIndex => ResidentHandle.Slot;
             public readonly bool Precise;
+            public readonly bool CameraFacingLabel;
+            public bool UsesRadialPose => Precise || CameraFacingLabel;
             public readonly RadialTransform RadialTransform;
             public InstanceBuildRecord(
                 MeshRenderer renderer,
                 Mesh mesh,
                 RadialSceneResidentHandle residentHandle,
-                bool precise, in RadialTransform radialTransform)
+                bool precise, bool cameraFacingLabel,
+                in RadialTransform radialTransform)
             {
                 Renderer = renderer; Mesh = mesh; ResidentHandle = residentHandle;
-                Precise = precise; RadialTransform = radialTransform;
+                Precise = precise; CameraFacingLabel = cameraFacingLabel;
+                RadialTransform = radialTransform;
             }
         }
 

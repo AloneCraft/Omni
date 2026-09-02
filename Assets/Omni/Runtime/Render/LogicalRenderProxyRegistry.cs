@@ -93,12 +93,16 @@ namespace Omni
         private static readonly Dictionary<Renderer,ProxyRecord> s_Records=new();
         private static readonly Dictionary<Collider,ColliderRecord> s_ColliderRecords=new();
         private static readonly Dictionary<Renderer,LogicalPhysicalSafetyResult> s_LastResults=new();
+        // 警告判定のたびにGetComponentInParentを呼ばない。nullも負cacheとして保持し、
+        // Hierarchy変更時はRestoreAll/RestoreMissingのcold pathで破棄する。
+        private static readonly Dictionary<Renderer,LogicalTransform> s_LogicalOwners=new();
         private static readonly HashSet<string> s_UnsupportedDescriptions=new();
         /// <summary>
-        /// <see cref="WarnIfNeutralizedButJudgedSafe"/>で警告済みの対象です。毎フレーム出すと
-        /// Consoleが埋まるため、対象ごとに1回へ抑制します。
+        /// <see cref="WarnIfNeutralizedButJudgedSafe"/>で警告済みのSceneです。対象ごとに
+        /// 巨大な任意精度値とstack traceを生成すると、大量Sceneの初回Repaint自体を止めるため、
+        /// Sceneごとの代表1件へ集約します。個別結果は<see cref="s_LastResults"/>に保持します。
         /// </summary>
-        private static readonly HashSet<Renderer> s_NeutralizedButSafeWarnings=new();
+        private static readonly HashSet<ulong> s_NeutralizedButSafeWarningScenes=new();
 
         /// <summary>現在カリング用Boundsを上書きしているRenderer数です。</summary>
         public static int ProxyCount
@@ -184,7 +188,55 @@ namespace Omni
             Renderer source,Camera camera,in LogicalRenderPose pose,
             out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult)
         {
-            return TryPrepareCore(source,camera,in pose,out renderTarget,out safetyResult);
+            LogicalPhysicalSafetyResult unused=default;
+            return TryPrepareCore(
+                source,camera,in pose,false,in unused,true,out renderTarget,out safetyResult);
+        }
+
+        /// <summary>Camera非依存段階で評価済みの安全性を再利用して有限プロキシを準備します。</summary>
+        internal static bool TryPrepare(
+            Renderer source,Camera camera,in LogicalRenderPose pose,
+            in LogicalPhysicalSafetyResult precomputedSafety,
+            out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult)
+        {
+            return TryPrepareCore(
+                source,camera,in pose,true,in precomputedSafety,true,
+                out renderTarget,out safetyResult);
+        }
+
+        /// <summary>
+        /// Camera非依存Residentが安全域内と確定した対象を、巨大な任意精度AABBのout copyなしで
+        /// 反映します。危険側は必ず従来のTryPrepareへ渡し、Material/Bounds検証を省略しません。
+        /// </summary>
+        internal static bool PrepareKnownSafe(
+            Renderer source,
+            in LogicalRenderPose pose,
+            in LogicalPhysicalSafetyResult safetyResult,
+            bool warnIfNeutralizedButSafe)
+        {
+            if(source==null||!safetyResult.IsSafe)
+            {
+                return false;
+            }
+
+            s_LastResults[source]=safetyResult;
+            if(warnIfNeutralizedButSafe)
+            {
+                WarnIfNeutralizedButJudgedSafe(source,in pose,in safetyResult);
+            }
+            Restore(source);
+            return true;
+        }
+
+        /// <summary>Camera依存poseを中立化Transformとの矛盾として誤警告せず準備します。</summary>
+        internal static bool TryPrepareCameraDependentPose(
+            Renderer source,Camera camera,in LogicalRenderPose pose,
+            out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult)
+        {
+            LogicalPhysicalSafetyResult unused=default;
+            return TryPrepareCore(
+                source,camera,in pose,false,in unused,false,
+                out renderTarget,out safetyResult);
         }
 
         /// <summary>
@@ -195,11 +247,15 @@ namespace Omni
             Renderer source,Camera camera,in LogicalRenderPose pose,Vector3 _legacyCullingAnchorOffset,
             out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult)
         {
-            return TryPrepareCore(source,camera,in pose,out renderTarget,out safetyResult);
+            LogicalPhysicalSafetyResult unused=default;
+            return TryPrepareCore(
+                source,camera,in pose,false,in unused,true,out renderTarget,out safetyResult);
         }
 
         private static bool TryPrepareCore(
             Renderer source,Camera camera,in LogicalRenderPose pose,
+            bool hasPrecomputedSafety,in LogicalPhysicalSafetyResult precomputedSafety,
+            bool warnIfNeutralizedButSafe,
             out Renderer renderTarget,out LogicalPhysicalSafetyResult safetyResult)
         {
             renderTarget=source;
@@ -209,7 +265,12 @@ namespace Omni
                 return false;
             }
 
-            if(!TryGetMeshAndBounds(source,out Mesh _,out Bounds localBounds))
+            // Camera非依存段階で安全性を評価済みなら、その時点でMeshとBoundsの取得にも
+            // 成功しています。ここで再取得すると、TextMeshProではCameraごとに文字Meshを
+            // 再構築する経路へ入り得るため、未評価時だけlocal Boundsを取得します。
+            Bounds localBounds=default;
+            if(!hasPrecomputedSafety&&
+               !TryGetMeshAndBounds(source,out Mesh _,out localBounds))
             {
                 safetyResult=LogicalPhysicalSafety.Evaluate(
                     in pose,new Bounds(Vector3.zero,Vector3.one));
@@ -231,17 +292,23 @@ namespace Omni
                 return false;
             }
 
-            safetyResult=LogicalPhysicalSafety.Evaluate(in pose,in localBounds);
+            safetyResult=hasPrecomputedSafety
+                ? precomputedSafety
+                : LogicalPhysicalSafety.Evaluate(in pose,in localBounds);
             s_LastResults[source]=safetyResult;
             if(safetyResult.IsSafe)
             {
-                WarnIfNeutralizedButJudgedSafe(source,in pose,in safetyResult);
+                if(warnIfNeutralizedButSafe)
+                {
+                    WarnIfNeutralizedButJudgedSafe(source,in pose,in safetyResult);
+                }
                 Restore(source);
                 renderTarget=source;
                 return true;
             }
 
-            if(!SupportsLogicalPoseMaterials(source.sharedMaterials))
+            bool supportsLogicalPoseMaterials=SupportsLogicalPoseMaterials(source.sharedMaterials);
+            if(!supportsLogicalPoseMaterials)
             {
                 safetyResult=new LogicalPhysicalSafetyResult(
                     false,OmniL10n.Tr("The material does not support RadialTransform. Generate one explicitly via Omni Manager's Materials/Shaders."),
@@ -325,8 +392,9 @@ namespace Omni
             s_Records.Clear();
             s_ColliderRecords.Clear();
             s_LastResults.Clear();
+            s_LogicalOwners.Clear();
             s_UnsupportedDescriptions.Clear();
-            s_NeutralizedButSafeWarnings.Clear();
+            s_NeutralizedButSafeWarningScenes.Clear();
         }
 
         /// <summary>現在の収集対象から外れた元Rendererだけを復元します。</summary>
@@ -370,7 +438,9 @@ namespace Omni
 
             for(int i=0;i<staleResults.Count;i++)
             {
-                s_LastResults.Remove(staleResults[i]);
+                Renderer source=staleResults[i];
+                s_LastResults.Remove(source);
+                s_LogicalOwners.Remove(source);
             }
         }
 
@@ -665,8 +735,15 @@ namespace Omni
                 return false;
             }
 
-            text.ForceMeshUpdate(ignoreActiveState:true,forceTextReparsing:false);
             mesh=text.mesh;
+            // TMPの生成済みMeshはCameraに依存しません。Camera callbackのたびに
+            // ForceMeshUpdateすると、大量ラベル×Camera数の同期再生成になってEditorを
+            // 数分間GameView.Repaintへ拘束します。未生成またはdirty時だけ一度更新します。
+            if(mesh==null||mesh.vertexCount==0||text.havePropertiesChanged)
+            {
+                text.ForceMeshUpdate(ignoreActiveState:true,forceTextReparsing:false);
+                mesh=text.mesh;
+            }
             if(mesh==null)
             {
                 return false;
@@ -707,22 +784,27 @@ namespace Omni
         /// 次に同じことが起きたときに、この1行で経路を確定できるようにするための検知です。
         /// </para>
         /// <para>
-        /// 対象ごとに1回だけ警告します。毎フレーム出すとConsoleが埋まって使い物になりません。
+        /// Sceneごとの代表1件だけをstack traceなしで警告します。対象ごとの警告文字列生成は
+        /// CameraCombinationVerificationのような大量SceneでGameView.Repaintを数分止めます。
         /// </para>
         /// </remarks>
         private static void WarnIfNeutralizedButJudgedSafe(
             Renderer source,in LogicalRenderPose pose,in LogicalPhysicalSafetyResult safetyResult)
         {
-            LogicalTransform logical=source.GetComponentInParent<LogicalTransform>(true);
+            if(!s_LogicalOwners.TryGetValue(source,out LogicalTransform logical))
+            {
+                logical=source.GetComponentInParent<LogicalTransform>(true);
+                s_LogicalOwners[source]=logical;
+            }
+            ulong sceneHandle=source.gameObject.scene.handle.GetRawData();
             if(logical==null||!logical.IsPoseNeutralizedForFiniteProxy||
-                !s_NeutralizedButSafeWarnings.Add(source))
+                !s_NeutralizedButSafeWarningScenes.Add(sceneHandle))
             {
                 return;
             }
 
             pose.TryGetWorldPosition(out LogicalPosition3 worldPosition);
-            Debug.LogWarning(
-                OmniL10n.Tr(
+            string message=OmniL10n.Tr(
                     "[Omni] '{0}''s Unity Transform is neutralized (meaning it was judged to be outside " +
                     "the real-coordinate sphere (object)), yet the real-coordinate sphere (object) check " +
                     "returned \"inside the real-coordinate sphere (object)\". Pose resolution is broken. " +
@@ -734,8 +816,8 @@ namespace Omni
                     "  To recover, either rewrite the target's LogicalTransform values in the Inspector " +
                     "(this advances the generation number and invalidates memoization), or reopen the scene.",
                     source.name, worldPosition, pose.PrecisionGuaranteed, safetyResult.Minimum,
-                    safetyResult.Maximum, LogicalPhysicalSafety.Limit, LogicalTransform.LogicalGeneration),
-                source);
+                    safetyResult.Maximum, LogicalPhysicalSafety.Limit, LogicalTransform.LogicalGeneration);
+            Debug.LogFormat(LogType.Warning,LogOption.NoStacktrace,source,"{0}",message);
         }
 
         private static bool SupportsLogicalPoseMaterials(Material[] materials)

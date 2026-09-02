@@ -1,4 +1,5 @@
 using Omni;
+using Omni.BatchRendering;
 using Omni.Core;
 using Unity.Mathematics;
 using UnityEngine;
@@ -8,9 +9,11 @@ using UnityEngine;
 /// Transformへ位置または回転を書き戻さず、GPU本体と同じLogicalRenderPoseを使用します。
 /// </summary>
 [ExecuteAlways]
-public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvider
+public sealed class SphereLabelBillboard : MonoBehaviour,
+    ILogicalRenderPoseProvider,IRadialBatchCameraFacingLabelProvider
 {
     private MeshRenderer m_LabelRenderer;
+    private RadialBatchInstanceHandle m_BatchHandle;
 
     private void OnEnable()
     {
@@ -20,12 +23,34 @@ public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvi
 
     private void OnDisable()
     {
+        if(this.m_BatchHandle.IsValid)
+        {
+            RadialBatchRendererRegistry.Unregister(this.m_BatchHandle);
+            this.m_BatchHandle=default;
+        }
+
         if(this.m_LabelRenderer!=null)
         {
             RadialGlobalRenderSystem.SetRigidAnchorWarp(this.m_LabelRenderer,false);
         }
 
         RadialGlobalRenderSystem.MarkDirty();
+    }
+
+    /// <summary>
+    /// BRGへ親球の論理中心・基底だけを渡します。球面アンカーとカメラ正対姿勢は
+    /// Shaderが共有カメラpacketから算出するため、Scene/Game/Lightの描画順に依存しません。
+    /// </summary>
+    public bool TryGetBatchAnchorPose(out LogicalRenderPose pose)
+    {
+        Transform parent=this.transform.parent;
+        if(parent==null)
+        {
+            pose=default;
+            return false;
+        }
+
+        return LogicalRenderPose.TryResolve(parent,out pose);
     }
 
     private void OnValidate()
@@ -42,33 +67,74 @@ public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvi
     {
         pose = default;
         Transform parent = this.transform.parent;
-        if (camera == null ||
-            parent == null ||
-            !LogicalRenderPose.TryResolve(parent, out LogicalRenderPose spherePose) ||
-            !TryGetLogicalCameraPosition(camera, in context, out LogicalPosition3 cameraPosition) ||
-            !spherePose.TryGetRelative(cameraPosition, out LogicalVector3 sphereFromCamera) ||
-            !LogicalVector3.TryNegate(sphereFromCamera, out LogicalVector3 directionToCamera) ||
-            !LogicalVector3.TryNormalize(
-                directionToCamera, out LogicalVector3 normalizedDirectionToCamera) ||
-            !spherePose.Basis.TryInverse(out LogicalMatrix3x3 inverseSphereBasis) ||
-            !LogicalMatrix3x3.TryMultiplyVector(
-                inverseSphereBasis, normalizedDirectionToCamera, out LogicalVector3 localDirection) ||
-            !LogicalVector3.TryNormalize(
-                localDirection, out LogicalVector3 normalizedLocalDirection) ||
-            !LogicalScalar.TryFromFloat(0.5f, out LogicalScalar half) ||
-            !LogicalVector3.TryScale(
-                normalizedLocalDirection, half, out LogicalVector3 halfLocalDirection) ||
-            !LogicalMatrix3x3.TryMultiplyVector(
-                spherePose.Basis, halfLocalDirection, out LogicalVector3 surfaceOffset) ||
-            !TryCreateBillboardBasis(
-                normalizedDirectionToCamera, camera.transform.up, spherePose.Basis,
+        if (camera == null || parent == null)
+        {
+            return false;
+        }
+
+        if (!LogicalRenderPose.TryResolve(parent, out LogicalRenderPose spherePose))
+        {
+            return false;
+        }
+
+        if (!TryGetLogicalCameraPosition(
+                camera, in context, out LogicalPosition3 cameraPosition))
+        {
+            return false;
+        }
+
+        if (!spherePose.TryGetRelative(
+                cameraPosition, out LogicalVector3 sphereFromCamera))
+        {
+            return false;
+        }
+
+        if (!LogicalVector3.TryNegate(
+                sphereFromCamera, out LogicalVector3 directionToCamera))
+        {
+            return false;
+        }
+
+        if (!TryGetNormalizedDirection(
+                directionToCamera, out float3 normalizedDirectionToCamera))
+        {
+            return false;
+        }
+
+        if (!RadialTransform.TryEncodeBasis(
+                spherePose.Basis, out float3x3 sphereBasis, out int basisExponent))
+        {
+            return false;
+        }
+
+        if (!TryGetNormalizedLocalDirection(
+                sphereBasis, normalizedDirectionToCamera, out float3 normalizedLocalDirection))
+        {
+            return false;
+        }
+
+        if (!TryCreateLogicalVector(
+                math.mul(sphereBasis, normalizedLocalDirection * 0.5f),
+                basisExponent,
+                out LogicalVector3 surfaceOffset))
+        {
+            return false;
+        }
+
+        if (!TryCreateBillboardBasis(
+                normalizedDirectionToCamera, camera.transform.up, sphereBasis, basisExponent,
                 out LogicalMatrix3x3 billboardBasis))
         {
             return false;
         }
 
-        return spherePose.TryCreateWorldDerived(
-            surfaceOffset, billboardBasis, out pose);
+        if (!spherePose.TryCreateWorldDerived(
+                surfaceOffset, billboardBasis, out pose))
+        {
+            return false;
+        }
+
+        return true;
     }
 
     private void RegisterRenderer()
@@ -81,7 +147,67 @@ public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvi
         if(this.m_LabelRenderer!=null)
         {
             RadialGlobalRenderSystem.SetRigidAnchorWarp(this.m_LabelRenderer,true);
+            if(!this.m_BatchHandle.IsValid)
+            {
+                this.m_BatchHandle=RadialBatchRendererRegistry.Register(
+                    this.m_LabelRenderer);
+            }
         }
+    }
+
+    /// <summary>
+    /// Scene読込後の診断Bootstrapから、既存Handleを壊さず登録済み状態だけを保証します。
+    /// </summary>
+    internal void RefreshBatchRegistration()
+    {
+        this.RegisterRenderer();
+    }
+
+    private static bool TryGetNormalizedDirection(
+        in LogicalVector3 value,
+        out float3 direction)
+    {
+        direction = float3.zero;
+        if (!RadialTransform.TryEncodeRelativeVector(
+                value, out Vector3 mantissa, out _) ||
+            !IsFinite(mantissa))
+        {
+            return false;
+        }
+
+        float lengthSquared = math.lengthsq((float3)mantissa);
+        if (!float.IsFinite(lengthSquared) || lengthSquared <= math.FLT_MIN_NORMAL)
+        {
+            return false;
+        }
+
+        direction = math.normalize((float3)mantissa);
+        return math.all(math.isfinite(direction));
+    }
+
+    private static bool TryGetNormalizedLocalDirection(
+        in float3x3 basis,
+        in float3 worldDirection,
+        out float3 localDirection)
+    {
+        localDirection = float3.zero;
+        float determinant = math.determinant(basis);
+        if (!float.IsFinite(determinant) || math.abs(determinant) <= math.FLT_MIN_NORMAL)
+        {
+            return false;
+        }
+
+        float3 candidate = math.mul(math.inverse(basis), worldDirection);
+        float lengthSquared = math.lengthsq(candidate);
+        if (!math.all(math.isfinite(candidate)) ||
+            !float.IsFinite(lengthSquared) ||
+            lengthSquared <= math.FLT_MIN_NORMAL)
+        {
+            return false;
+        }
+
+        localDirection = math.normalize(candidate);
+        return math.all(math.isfinite(localDirection));
     }
 
     private static bool TryGetLogicalCameraPosition(
@@ -105,65 +231,60 @@ public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvi
     }
 
     private static bool TryCreateBillboardBasis(
-        in LogicalVector3 directionToCamera,
+        in float3 directionToCamera,
         Vector3 cameraUp,
-        in LogicalMatrix3x3 parentBasis,
+        in float3x3 parentBasis,
+        int basisExponent,
         out LogicalMatrix3x3 billboardBasis)
     {
         billboardBasis = LogicalMatrix3x3.Identity;
-        if (!LogicalVector3.TryNegate(directionToCamera, out LogicalVector3 forward) ||
-            !LogicalVector3.TryFromFloat3(
-                new float3(cameraUp.x, cameraUp.y, cameraUp.z), out LogicalVector3 cameraUpLogical) ||
-            !TryRejectForwardComponent(cameraUpLogical, forward, out LogicalVector3 rejectedUp))
+        float3 forward = -directionToCamera;
+        float3 cameraUpFloat = new float3(cameraUp.x, cameraUp.y, cameraUp.z);
+        float3 rejectedUp = cameraUpFloat - (forward * math.dot(cameraUpFloat, forward));
+        if (!math.all(math.isfinite(rejectedUp)))
         {
             return false;
         }
 
-        LogicalVector3 up;
-        if (!LogicalVector3.TryNormalize(rejectedUp, out up))
+        float3 up;
+        float upLengthSquared = math.lengthsq(rejectedUp);
+        if (!float.IsFinite(upLengthSquared) || upLengthSquared <= math.FLT_MIN_NORMAL)
         {
-            LogicalVector3 fallback = new LogicalVector3(
-                LogicalScalar.Zero, LogicalScalar.One, LogicalScalar.Zero);
-            if (!LogicalScalar.TryFromFloat(0.9f, out LogicalScalar verticalThreshold) ||
-                !LogicalScalar.TryNegate(verticalThreshold, out LogicalScalar negativeVerticalThreshold))
-            {
-                return false;
-            }
-
-            if (forward.Y > verticalThreshold || forward.Y < negativeVerticalThreshold)
-            {
-                fallback = new LogicalVector3(
-                    LogicalScalar.One, LogicalScalar.Zero, LogicalScalar.Zero);
-            }
-
-            if (!TryRejectForwardComponent(
-                    fallback, forward, out LogicalVector3 fallbackRejectedUp) ||
-                !LogicalVector3.TryNormalize(fallbackRejectedUp, out up))
+            float3 fallback = math.abs(forward.y) > 0.9f
+                ? new float3(1f, 0f, 0f)
+                : new float3(0f, 1f, 0f);
+            rejectedUp = fallback - (forward * math.dot(fallback, forward));
+            upLengthSquared = math.lengthsq(rejectedUp);
+            if (!float.IsFinite(upLengthSquared) ||
+                upLengthSquared <= math.FLT_MIN_NORMAL)
             {
                 return false;
             }
         }
 
-        if (!LogicalVector3.TryCross(up, forward, out LogicalVector3 right) ||
-            !LogicalVector3.TryNormalize(right, out LogicalVector3 normalizedRight) ||
-            !LogicalVector3.TryCross(
-                forward, normalizedRight, out LogicalVector3 orthogonalUp))
+        up = math.normalize(rejectedUp);
+        float3 right = math.cross(up, forward);
+        float rightLengthSquared = math.lengthsq(right);
+        if (!float.IsFinite(rightLengthSquared) ||
+            rightLengthSquared <= math.FLT_MIN_NORMAL)
         {
             return false;
         }
 
-        LogicalVector3 parentX = new LogicalVector3(
-            parentBasis.M00, parentBasis.M10, parentBasis.M20);
-        LogicalVector3 parentY = new LogicalVector3(
-            parentBasis.M01, parentBasis.M11, parentBasis.M21);
-        LogicalVector3 parentZ = new LogicalVector3(
-            parentBasis.M02, parentBasis.M12, parentBasis.M22);
-        if (!LogicalVector3.TryLength(parentX, out LogicalScalar scaleX) ||
-            !LogicalVector3.TryLength(parentY, out LogicalScalar scaleY) ||
-            !LogicalVector3.TryLength(parentZ, out LogicalScalar scaleZ) ||
-            !LogicalVector3.TryScale(normalizedRight, scaleX, out LogicalVector3 rightColumn) ||
-            !LogicalVector3.TryScale(orthogonalUp, scaleY, out LogicalVector3 upColumn) ||
-            !LogicalVector3.TryScale(forward, scaleZ, out LogicalVector3 forwardColumn))
+        right = math.normalize(right);
+        float3 orthogonalUp = math.cross(forward, right);
+        float3 parentScale = new float3(
+            math.length(parentBasis.c0),
+            math.length(parentBasis.c1),
+            math.length(parentBasis.c2));
+        if (!math.all(math.isfinite(parentScale)) ||
+            math.any(parentScale <= math.FLT_MIN_NORMAL) ||
+            !TryCreateLogicalVector(
+                right * parentScale.x, basisExponent, out LogicalVector3 rightColumn) ||
+            !TryCreateLogicalVector(
+                orthogonalUp * parentScale.y, basisExponent, out LogicalVector3 upColumn) ||
+            !TryCreateLogicalVector(
+                forward * parentScale.z, basisExponent, out LogicalVector3 forwardColumn))
         {
             return false;
         }
@@ -176,17 +297,31 @@ public sealed class SphereLabelBillboard : MonoBehaviour,ILogicalRenderPoseProvi
     }
 
     /// <summary>
-    /// <paramref name="value"/>から<paramref name="forward"/>方向の射影を引きます。
-    /// Unityカメラのupをラベル用のLogical直交基底へ持ち込むときに使います。
+    /// 共通指数を除いた有限floatベクトルをLogicalへ戻します。
+    /// 球中心から表面までの局所offsetと、カメラ向きBasis列だけに使用し、
+    /// 巨大な絶対座標は復元しません。
     /// </summary>
-    private static bool TryRejectForwardComponent(
-        in LogicalVector3 value,
-        in LogicalVector3 forward,
+    private static bool TryCreateLogicalVector(
+        in float3 mantissa,
+        int exponent,
         out LogicalVector3 result)
     {
         result = LogicalVector3.Zero;
-        return LogicalVector3.TryDot(value, forward, out LogicalScalar projection) &&
-            LogicalVector3.TryScale(forward, projection, out LogicalVector3 forwardComponent) &&
-            LogicalVector3.TrySubtract(value, forwardComponent, out result);
+        if (!math.all(math.isfinite(mantissa)) ||
+            !LogicalScalar.TryFromFloat(mantissa.x, out LogicalScalar x) ||
+            !LogicalScalar.TryFromFloat(mantissa.y, out LogicalScalar y) ||
+            !LogicalScalar.TryFromFloat(mantissa.z, out LogicalScalar z) ||
+            !LogicalScalar.TryScaleByPowerOfTwo(x, exponent, out LogicalScalar scaledX) ||
+            !LogicalScalar.TryScaleByPowerOfTwo(y, exponent, out LogicalScalar scaledY) ||
+            !LogicalScalar.TryScaleByPowerOfTwo(z, exponent, out LogicalScalar scaledZ))
+        {
+            return false;
+        }
+
+        result = new LogicalVector3(scaledX, scaledY, scaledZ);
+        return true;
     }
+
+    private static bool IsFinite(Vector3 value) =>
+        float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
 }

@@ -5,6 +5,39 @@ using UnityEngine;
 namespace Omni
 {
     /// <summary>
+    /// Camera位置に依存しないobject-to-logical基底と法線基底の有限GPU packetです。
+    /// Rendererの姿勢が変わらない間、複数Camera・複数Repaintで再利用できます。
+    /// </summary>
+    internal readonly struct RadialTransformBasisPacket
+    {
+        internal readonly float Exponent;
+        internal readonly Vector4 Row0;
+        internal readonly Vector4 Row1;
+        internal readonly Vector4 Row2;
+        internal readonly Vector4 NormalRow0;
+        internal readonly Vector4 NormalRow1;
+        internal readonly Vector4 NormalRow2;
+
+        internal RadialTransformBasisPacket(
+            float exponent,
+            Vector4 row0,
+            Vector4 row1,
+            Vector4 row2,
+            Vector4 normalRow0,
+            Vector4 normalRow1,
+            Vector4 normalRow2)
+        {
+            Exponent = exponent;
+            Row0 = row0;
+            Row1 = row1;
+            Row2 = row2;
+            NormalRow0 = normalRow0;
+            NormalRow1 = normalRow1;
+            NormalRow2 = normalRow2;
+        }
+    }
+
+    /// <summary>
     /// 1台のRadialカメラから見た、1オブジェクトの一時的な表示変換です。
     /// Componentではなく、Scene/Prefabへシリアライズされません。
     /// </summary>
@@ -114,6 +147,79 @@ namespace Omni
                 relative, pose.Basis, pose.PrecisionGuaranteed, out result);
         }
 
+        internal static bool TryCreate(
+            in LogicalPosition3 logicalCenter,
+            in LogicalRenderPose pose,
+            in RadialTransformBasisPacket basisPacket,
+            out RadialTransform result)
+        {
+            result = default;
+            if (!pose.TryGetRelative(
+                    logicalCenter, out LogicalVector3 relative) ||
+                !TryEncodeVector(
+                    relative,
+                    out int positionExponent,
+                    out Vector3 positionMantissa))
+            {
+                return false;
+            }
+
+            result = new RadialTransform(
+                positionExponent,
+                basisPacket.Exponent,
+                positionMantissa,
+                basisPacket.Row0,
+                basisPacket.Row1,
+                basisPacket.Row2,
+                basisPacket.NormalRow0,
+                basisPacket.NormalRow1,
+                basisPacket.NormalRow2,
+                pose.PrecisionGuaranteed);
+            return IsFinite(result.RelativePositionMantissa);
+        }
+
+        internal static bool TryCreateBasisPacket(
+            in LogicalMatrix3x3 basis,
+            out RadialTransformBasisPacket packet)
+        {
+            packet = default;
+            if (!TryEncodeMatrix(
+                    basis,
+                    out int basisExponent,
+                    out Vector4 basisRow0,
+                    out Vector4 basisRow1,
+                    out Vector4 basisRow2))
+            {
+                return false;
+            }
+
+            if (!TryCreateFiniteNormalRows(
+                    basisRow0,
+                    basisRow1,
+                    basisRow2,
+                    out Vector4 normalRow0,
+                    out Vector4 normalRow1,
+                    out Vector4 normalRow2) &&
+                !TryCreateLogicalNormalRows(
+                    basis,
+                    out normalRow0,
+                    out normalRow1,
+                    out normalRow2))
+            {
+                return false;
+            }
+
+            packet = new RadialTransformBasisPacket(
+                basisExponent,
+                basisRow0,
+                basisRow1,
+                basisRow2,
+                normalRow0,
+                normalRow1,
+                normalRow2);
+            return true;
+        }
+
         /// <summary>
         /// カメラの目など、基底を伴わないLogical相対ベクトルをGPU用の仮数・指数へ符号化します。
         /// 絶対float座標を復元せず、<see cref="RadialTransform"/>と同じ丸め規約を共有します。
@@ -133,6 +239,43 @@ namespace Omni
             exponent = encodedExponent;
             return true;
         }
+
+        /// <summary>
+        /// 論理Basisを共通の2進指数と有限float行列へ符号化します。
+        /// CameraCombinationVerificationの球面ラベルが、カメラごとに任意精度逆行列を
+        /// 再計算せず、方向と姿勢だけを有限描画空間で評価するために使います。
+        /// </summary>
+        /// <param name="value">object-to-logicalの論理Basis。</param>
+        /// <param name="mantissa">共通指数を除いた列優先float行列。失敗時は単位行列。</param>
+        /// <param name="exponent">全成分へ共通して掛ける2進指数。</param>
+        /// <returns>全成分を有限floatへ符号化できた場合はtrue。</returns>
+        internal static bool TryEncodeBasis(
+            in LogicalMatrix3x3 value,
+            out float3x3 mantissa,
+            out int exponent)
+        {
+            mantissa = float3x3.identity;
+            if (!TryEncodeMatrix(
+                    value,
+                    out exponent,
+                    out Vector4 row0,
+                    out Vector4 row1,
+                    out Vector4 row2))
+            {
+                return false;
+            }
+
+            // float3x3のコンストラクターは列を受け取るため、行優先packetから転置せず
+            // 元のmatrix * vectorと同じ意味になる列を組み立てます。
+            mantissa = new float3x3(
+                new float3(row0.x, row1.x, row2.x),
+                new float3(row0.y, row1.y, row2.y),
+                new float3(row0.z, row1.z, row2.z));
+            return math.all(math.isfinite(mantissa.c0)) &&
+                math.all(math.isfinite(mantissa.c1)) &&
+                math.all(math.isfinite(mantissa.c2));
+        }
+
         private static bool TryEncode(
             in LogicalVector3 relative,
             in LogicalMatrix3x3 basis,
@@ -144,47 +287,96 @@ namespace Omni
                     relative,
                     out int positionExponent,
                     out Vector3 positionMantissa) ||
-                !TryEncodeMatrix(
+                !TryCreateBasisPacket(
                     basis,
-                    out int basisExponent,
-                    out Vector4 basisRow0,
-                    out Vector4 basisRow1,
-                    out Vector4 basisRow2))
+                    out RadialTransformBasisPacket basisPacket))
             {
                 return false;
             }
 
+            // 頂点が実際に使う有限basisと同じ行列から法線逆転置を作ります。
+            // 任意精度basis.TryInverseは正しい一方、3x3のWideInt除算をCamera×Rendererごとに
+            // 実行していたためCameraCombinationVerificationで描画時間の99%以上を占めました。
+            // basis全体へ掛かる2^basisExponentは法線の正規化で消える共通係数なので、
+            // GPUへ渡すmantissaの逆転置を有限floatで求めても方向は同一です。
+            // 極端な異方性で有限行列が退化した場合だけ従来の任意精度経路へ戻します。
+            result = new RadialTransform(
+                positionExponent,
+                basisPacket.Exponent,
+                positionMantissa,
+                basisPacket.Row0,
+                basisPacket.Row1,
+                basisPacket.Row2,
+                basisPacket.NormalRow0,
+                basisPacket.NormalRow1,
+                basisPacket.NormalRow2,
+                precisionGuaranteed);
+            return IsFinite(result.RelativePositionMantissa) &&
+                IsFinite(result.BasisRow0) && IsFinite(result.BasisRow1) &&
+                IsFinite(result.BasisRow2) && IsFinite(result.NormalRow0) &&
+                IsFinite(result.NormalRow1) && IsFinite(result.NormalRow2);
+        }
+
+        private static bool TryCreateFiniteNormalRows(
+            in Vector4 basisRow0,
+            in Vector4 basisRow1,
+            in Vector4 basisRow2,
+            out Vector4 normalRow0,
+            out Vector4 normalRow1,
+            out Vector4 normalRow2)
+        {
+            normalRow0 = normalRow1 = normalRow2 = default;
+            var basis = new float3x3(
+                new float3(basisRow0.x, basisRow1.x, basisRow2.x),
+                new float3(basisRow0.y, basisRow1.y, basisRow2.y),
+                new float3(basisRow0.z, basisRow1.z, basisRow2.z));
+            float determinant = math.determinant(basis);
+            if (!float.IsFinite(determinant) || math.abs(determinant) <= 1.0e-20f)
+            {
+                return false;
+            }
+
+            float3x3 normal = math.transpose(math.inverse(basis));
+            if (!math.all(math.isfinite(normal.c0)) ||
+                !math.all(math.isfinite(normal.c1)) ||
+                !math.all(math.isfinite(normal.c2)))
+            {
+                return false;
+            }
+
+            float maximum = math.cmax(math.abs(normal.c0));
+            maximum = math.max(maximum, math.cmax(math.abs(normal.c1)));
+            maximum = math.max(maximum, math.cmax(math.abs(normal.c2)));
+            if (!float.IsFinite(maximum) || maximum <= 0.0f)
+            {
+                return false;
+            }
+
+            normal /= maximum;
+            normalRow0 = new Vector4(normal.c0.x, normal.c1.x, normal.c2.x, 0.0f);
+            normalRow1 = new Vector4(normal.c0.y, normal.c1.y, normal.c2.y, 0.0f);
+            normalRow2 = new Vector4(normal.c0.z, normal.c1.z, normal.c2.z, 0.0f);
+            return IsFinite(normalRow0) && IsFinite(normalRow1) && IsFinite(normalRow2);
+        }
+
+        private static bool TryCreateLogicalNormalRows(
+            in LogicalMatrix3x3 basis,
+            out Vector4 normalRow0,
+            out Vector4 normalRow1,
+            out Vector4 normalRow2)
+        {
             LogicalMatrix3x3 normalBasis = LogicalMatrix3x3.Identity;
             if (basis.TryInverse(out LogicalMatrix3x3 inverse))
             {
                 normalBasis = Transpose(inverse);
             }
 
-            if (!TryEncodeMatrix(
-                    normalBasis,
-                    out _,
-                    out Vector4 normalRow0,
-                    out Vector4 normalRow1,
-                    out Vector4 normalRow2))
-            {
-                return false;
-            }
-
-            result = new RadialTransform(
-                positionExponent,
-                basisExponent,
-                positionMantissa,
-                basisRow0,
-                basisRow1,
-                basisRow2,
-                normalRow0,
-                normalRow1,
-                normalRow2,
-                precisionGuaranteed);
-            return IsFinite(result.RelativePositionMantissa) &&
-                IsFinite(result.BasisRow0) && IsFinite(result.BasisRow1) &&
-                IsFinite(result.BasisRow2) && IsFinite(result.NormalRow0) &&
-                IsFinite(result.NormalRow1) && IsFinite(result.NormalRow2);
+            return TryEncodeMatrix(
+                normalBasis,
+                out _,
+                out normalRow0,
+                out normalRow1,
+                out normalRow2);
         }
 
         private static bool TryEncodeVector(

@@ -7,3 +7,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Omni.Galaxy.Runtime")]
 [assembly: InternalsVisibleTo("Omni.BatchRendering.Runtime")]
 [assembly: InternalsVisibleTo("Omni.Editor")]
+[assembly: InternalsVisibleTo("Assembly-CSharp")]

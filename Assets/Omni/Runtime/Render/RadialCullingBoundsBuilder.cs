@@ -172,10 +172,9 @@ namespace Omni
                 return false;
             }
 
-            if (!RadialDistanceBounds.TryGetRange(
+            if (!RadialDistanceBounds.TryGetMaximumDistanceUpperBound(
                     logicalWarpCenter,
                     logicalBounds,
-                    out LogicalScalar _,
                     out LogicalScalar maximumDistance))
             {
                 result = CreateFailOpen(
@@ -263,6 +262,71 @@ namespace Omni
             ulong contentRevision,
             out RadialCullingBoundsResult result)
         {
+            if (!TryGetMappedEyeDistance(
+                    in logicalWarpCenter,
+                    in logicalEye,
+                    in settings,
+                    out float mappedEyeDistance))
+            {
+                result = CreateFailOpen(
+                    physicalCameraCenter,
+                    RadialCullingBoundsFailure.EyeDistanceUnavailable,
+                    cameraRevision,
+                    contentRevision);
+                return false;
+            }
+
+            return TryBuildWithMappedEyeDistance(
+                in logicalBounds,
+                in logicalWarpCenter,
+                mappedEyeDistance,
+                physicalCameraCenter,
+                in settings,
+                includeUnwarpedCullingVolume,
+                cameraRevision,
+                contentRevision,
+                out result);
+        }
+
+        /// <summary>
+        /// Camera内で不変なobserver距離を一度だけ計算します。
+        /// Rendererループから任意精度の長さ計算を除外するための内部経路です。
+        /// </summary>
+        internal static bool TryGetMappedEyeDistance(
+            in LogicalPosition3 logicalWarpCenter,
+            in LogicalPosition3 logicalEye,
+            in RadialSettings settings,
+            out float mappedEyeDistance)
+        {
+            mappedEyeDistance = 0.0f;
+            return LogicalPosition3.TryDifference(
+                    logicalEye,
+                    logicalWarpCenter,
+                    out LogicalVector3 eyeRelative) &&
+                LogicalVector3.TryLength(
+                    eyeRelative,
+                    out LogicalScalar eyeDistance) &&
+                settings.TryMapDistance(
+                    eyeDistance,
+                    out mappedEyeDistance) &&
+                float.IsFinite(mappedEyeDistance) &&
+                mappedEyeDistance >= 0.0f;
+        }
+
+        /// <summary>
+        /// Camera単位で事前計算したobserver距離を使ってBoundsを構築します。
+        /// </summary>
+        internal static bool TryBuildWithMappedEyeDistance(
+            in LogicalAabb logicalBounds,
+            in LogicalPosition3 logicalWarpCenter,
+            float mappedEyeDistance,
+            Vector3 physicalCameraCenter,
+            in RadialSettings settings,
+            bool includeUnwarpedCullingVolume,
+            ulong cameraRevision,
+            ulong contentRevision,
+            out RadialCullingBoundsResult result)
+        {
             if (!TryBuild(
                     in logicalBounds,
                     in logicalWarpCenter,
@@ -276,17 +340,7 @@ namespace Omni
                 return false;
             }
 
-            if (!LogicalPosition3.TryDifference(
-                    logicalEye,
-                    logicalWarpCenter,
-                    out LogicalVector3 eyeRelative) ||
-                !LogicalVector3.TryLength(
-                    eyeRelative,
-                    out LogicalScalar eyeDistance) ||
-                !settings.TryMapDistance(
-                    eyeDistance,
-                    out float mappedEyeDistance) ||
-                !float.IsFinite(mappedEyeDistance) ||
+            if (!float.IsFinite(mappedEyeDistance) ||
                 mappedEyeDistance < 0.0f ||
                 !TryExpandMappedBounds(
                     in result.WorldBounds,

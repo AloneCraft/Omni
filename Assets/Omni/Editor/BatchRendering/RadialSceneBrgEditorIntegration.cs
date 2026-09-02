@@ -444,6 +444,16 @@ namespace Omni.Editor.BatchRendering
                 }
             }
 
+            ApplyQueuedServiceChanges(fullRebuild);
+        }
+
+        /// <summary>
+        /// EditorApplication.updateはEdit Mode BRGの安全なcommit境界です。
+        /// ExecuteAlways.UpdateはScene変更がないEdit Modeで継続呼び出しを保証しないため、
+        /// requestだけを残さず、この境界内で必ず消化します。
+        /// </summary>
+        private static void ApplyQueuedServiceChanges(bool fullRebuild)
+        {
             if (fullRebuild)
             {
                 RadialSceneBatchRendererService.RequestRebuild();
@@ -452,6 +462,8 @@ namespace Omni.Editor.BatchRendering
             {
                 RadialSceneBatchRendererService.RequestPatch();
             }
+
+            RadialSceneBatchRendererService.ProcessPendingChanges();
         }
 
         private static void OnProjectChanged()
@@ -1001,12 +1013,6 @@ namespace Omni.Editor.BatchRendering
             if (material.HasProperty(radialContractProperty))
             {
                 brgShader = material.shader;
-            }
-            else if (material.shader.name.IndexOf(
-                         "TextMeshPro",
-                         StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                brgShader = Shader.Find("Omni/RadialTMPSDF");
             }
             else
             {

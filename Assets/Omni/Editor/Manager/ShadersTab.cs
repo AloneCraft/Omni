@@ -323,6 +323,16 @@ namespace Omni.Editor.Manager
         private void ConvertAll()
         {
             int count = 0;
+            var targets = new List<string>();
+            for (int i = 0; i < m_Entries.Count; i++)
+                if (m_Entries[i].Status != ShaderStatus.Skipped) targets.Add(m_Entries[i].SourcePath);
+            if (!OmniShaderPipelineValidator.TryValidateAllPaths(targets, out string validationReport))
+            {
+                AppendLog(validationReport);
+                Debug.LogError(validationReport);
+                return;
+            }
+
             // 先に全ディレクトリを作成
             for (int i = 0; i < m_Entries.Count; i++)
             {
@@ -381,6 +391,16 @@ namespace Omni.Editor.Manager
         private void GenerateMissing()
         {
             int count = 0;
+            var targets = new List<string>();
+            for (int i = 0; i < m_Entries.Count; i++)
+                if (NeedsGeneration(m_Entries[i].Status)) targets.Add(m_Entries[i].SourcePath);
+            if (!OmniShaderPipelineValidator.TryValidateAllPaths(targets, out string validationReport))
+            {
+                AppendLog(validationReport);
+                Debug.LogError(validationReport);
+                return;
+            }
+
             AssetDatabase.StartAssetEditing();
             try
             {

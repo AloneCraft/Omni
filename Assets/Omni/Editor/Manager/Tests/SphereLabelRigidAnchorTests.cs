@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using NUnit.Framework;
 using Omni;
+using Omni.BatchRendering;
 using Omni.Core;
 using TMPro;
 using UnityEditor;
@@ -30,9 +31,13 @@ namespace Omni.Editor.Manager.Tests
         private const string FontPath =
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
         private const string LabelMaterialPath =
-            "Assets/Omni/Runtime/Sharders/RadialTMPSDF_LiberationSans.mat";
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
+            "TMP_SDF_URP_Lit_LiberationSans.mat";
         private const string InjectPath = "Assets/Omni/Runtime/Sharders/RadialInject.hlsl";
-        private const string TmpSdfPath = "Assets/Omni/Runtime/Sharders/RadialTMPSDF.shader";
+        private const string TmpLitGraphPath =
+            "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph";
+        private const string TmpUnlitGraphPath =
+            "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph";
         private const string LegacyRigidAnchorPositionProperty =
             "_RadialGlobal_Rigid" + "AnchorWS";
         private const string LegacyRigidAnchorScaleProperty =
@@ -213,6 +218,142 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void SphereLabelBillboard_RegistersCameraFacingAnchorWithBrg()
+        {
+            int registeredBefore = RadialBatchRendererRegistry.RegisteredRendererCount;
+            (_, MeshRenderer labelRenderer) = CreateLabeledSphere();
+            string source = ReadProjectFile("Assets/Scripts/SphereLabelBillboard.cs");
+            string backend = ReadProjectFile(
+                "Assets/Omni/Runtime/BatchRendering/RadialSceneBatchBackend.Build.cs");
+            string inject = ReadProjectFile(InjectPath);
+
+            Assert.That(
+                RadialBatchRendererRegistry.RegisteredRendererCount,
+                Is.GreaterThan(registeredBefore),
+                "DontSave TMPラベルが世代Handle付きBRG Registryへ明示登録されていません。");
+            StringAssert.Contains(
+                "IRadialBatchCameraFacingLabelProvider",
+                source,
+                "親球のカメラ非依存アンカーをBRGへ渡す契約がありません。");
+            StringAssert.Contains(
+                "RadialBatchRendererRegistry.Register",
+                source,
+                "動的に生成されたTMPラベルがBRGへ登録されません。");
+            StringAssert.Contains(
+                "RadialBatchRendererRegistry.Unregister",
+                source,
+                "Disable/Destroy時に世代Handleを解放する経路がありません。");
+            StringAssert.Contains(
+                "cameraFacingLabel",
+                backend,
+                "BRG build recordがカメラ正対ラベルを通常Rendererと区別していません。");
+            StringAssert.Contains(
+                "ScaleSpaceRadialCameraFacingLabelFrame",
+                inject,
+                "球面アンカーとbillboard基底をGPUで算出する経路がありません。");
+            StringAssert.Contains(
+                "_OmniRadialCamera_EyeRelative",
+                inject,
+                "GPUラベル姿勢がカメラ共有packetを参照していません。");
+        }
+
+        [Test]
+        public void TmpBootstrap_PreservesHandleOwnedBySphereLabelBillboard()
+        {
+            int registeredBefore = RadialBatchRendererRegistry.RegisteredRendererCount;
+            CreateLabeledSphere();
+            int registeredAfterLabelCreation =
+                RadialBatchRendererRegistry.RegisteredRendererCount;
+            Assert.That(
+                registeredAfterLabelCreation,
+                Is.GreaterThan(registeredBefore),
+                "テスト前提としてラベルComponent自身がBRG Handleを所有する必要があります。");
+
+            Type bootstrapType =
+                Type.GetType("TmpRadialDiagnosticBootstrap, Assembly-CSharp") ??
+                throw new TypeLoadException(
+                    "Assembly-CSharpにTmpRadialDiagnosticBootstrapが見つかりません。");
+            Component bootstrap = m_Root.AddComponent(bootstrapType);
+            bootstrapType.GetMethod("ArmOnSceneLoad", BindingFlags.Instance | BindingFlags.Public)
+                ?.Invoke(bootstrap, null);
+            bootstrapType.GetMethod("ApplyNow", BindingFlags.Instance | BindingFlags.Public)
+                ?.Invoke(bootstrap, null);
+
+            Assert.That(
+                RadialBatchRendererRegistry.RegisteredRendererCount,
+                Is.EqualTo(registeredAfterLabelCreation),
+                "診断BootstrapがSphereLabelBillboard所有の本登録Handleを解除しました。");
+
+            string bootstrapSource =
+                ReadProjectFile("Assets/Scripts/TmpRadialDiagnosticBootstrap.cs");
+            StringAssert.Contains("RefreshBatchRegistration", bootstrapSource);
+            StringAssert.DoesNotContain(
+                "RadialBatchRendererRegistry.Unregister(handle)",
+                bootstrapSource,
+                "Bootstrap内で一時Handleを解除すると、重複排除された本Handleまで失われます。");
+        }
+
+        [Test]
+        public void CameraFacingAnchor_NormalTransform_CanUseRadialPoseWithoutLogicalOwner()
+        {
+            var parent = new GameObject("NormalTransformSphere");
+            try
+            {
+                parent.transform.position = new Vector3(12f, -3f, 45f);
+                parent.transform.rotation = Quaternion.Euler(5f, 27f, -2f);
+                parent.transform.localScale = new Vector3(2f, 3f, 4f);
+
+                Assert.That(
+                    LogicalRenderPose.TryResolve(parent.transform, out LogicalRenderPose pose),
+                    Is.True);
+                Assert.That(
+                    pose.PrecisionGuaranteed,
+                    Is.False,
+                    "通常Transform fallbackがLogical所有と誤分類されています。");
+                Assert.That(
+                    RadialTransform.TryCreate(
+                        LogicalPosition3.Zero, in pose, out RadialTransform radial),
+                    Is.True,
+                    "有限な通常Transform姿勢はTMP用Radial packetへ符号化できる必要があります。");
+                Assert.That(radial.PrecisionGuaranteed, Is.False);
+
+                string build = ReadProjectFile(
+                    "Assets/Omni/Runtime/BatchRendering/RadialSceneBatchBackend.Build.cs");
+                string data = ReadProjectFile(
+                    "Assets/Omni/Runtime/BatchRendering/RadialSceneBatchBackend.Data.cs");
+                StringAssert.Contains("source.UsesRadialPose", build);
+                StringAssert.DoesNotContain("cameraFacingLabel && !precise", build);
+                StringAssert.Contains(
+                    "!pose.PrecisionGuaranteed && !cameraFacingLabel",
+                    data,
+                    "通常Transformラベルの増分更新が精度フラグだけで停止します。");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(parent);
+            }
+        }
+
+        [Test]
+        public void SphereLabelBillboard_PerCameraPose_AvoidsArbitraryPrecisionDivision()
+        {
+            // CameraCombinationVerification は約1,259ラベルを9カメラで評価します。
+            // カメラ単位経路へ固定小数点のNewton-Raphson正規化・逆行列を置くと、
+            // GameView.Repaintだけで数十秒停止するため、既存のmantissa/exponent符号化を
+            // 使った有限float方向計算へ限定します。
+            string text = ReadProjectFile("Assets/Scripts/SphereLabelBillboard.cs");
+
+            StringAssert.Contains("RadialTransform.TryEncodeRelativeVector", text,
+                "Logical方向を共通指数で有限floatへ符号化する経路がありません。");
+            StringAssert.Contains("RadialTransform.TryEncodeBasis", text,
+                "親Basisを共通指数で有限floatへ符号化する経路がありません。");
+            StringAssert.DoesNotContain("LogicalVector3.TryNormalize", text,
+                "カメラ×ラベルのホットパスへ任意精度の反復正規化を戻してはいけません。");
+            StringAssert.DoesNotContain("spherePose.Basis.TryInverse", text,
+                "カメラ×ラベルのホットパスへ任意精度の逆行列を戻してはいけません。");
+        }
+
+        [Test]
         public void RadialInject_RigidAnchorStaysInCameraRelativePath()
         {
             string text = ReadProjectFile(InjectPath);
@@ -237,26 +378,20 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain(LegacyRigidAnchorScaleProperty, text,
                 "旧CPU供給倍率を参照してはいけません。");
         }
-        [Test]
-        public void RadialTMPSDF_CompensatesSdfScaleForRigidAnchor()
+        [TestCase(TmpLitGraphPath)]
+        [TestCase(TmpUnlitGraphPath)]
+        public void OfficialTmpUrpGraph_KeepsTextMeshProContract(string graphPath)
         {
-            //回帰対象のバグ: pixelSizeはワープ後のpositionCS.wを見るのに、texcoord0.wはCPU側の
-            //lossyScaleしか知らないため、補正しないとscaleが1/k倍に膨らむ。するとoutlineが
-            //同じ倍率で太り、クアッド全体がoutlineColorで塗り潰されて文字が消える。
-            string text = ReadProjectFile(TmpSdfPath);
-
-            int compensationIndex = text.IndexOf(
-                "scale *= ScaleSpaceRadialLocalScale()", StringComparison.Ordinal);
-            Assert.Greater(compensationIndex, -1,
-                "SDF尺度へ剛体アンカーの倍率が掛けられていません。");
-
-            int outlineIndex = text.IndexOf("_OutlineWidth * _ScaleRatioA", StringComparison.Ordinal);
-            Assert.Greater(outlineIndex, -1, "outlineの計算が見つかりません。");
-            Assert.Less(compensationIndex, outlineIndex,
-                "補正がoutlineの計算より後ろにあります。outlineへ補正が効かず、" +
-                "クアッドが塗り潰される症状に戻ります。");
+            string source = ReadProjectFile(graphPath);
+            StringAssert.Contains(
+                "UnityEditor.Rendering.Universal.ShaderGraph.UniversalTarget",
+                source,
+                "TMP入力はURP ShaderGraphである必要があります。");
+            StringAssert.Contains("TMPro.EditorUtilities.TMP_SDFShaderGUI", source,
+                "TMP用Material GUI契約が失われています。");
         }
 
+#if false // Retained temporarily only as history of the removed handwritten Shader contract.
         [Test]
         public void RadialTMPSDF_ZTestIsMaterialControlled()
         {
@@ -288,14 +423,42 @@ namespace Omni.Editor.Manager.Tests
             string text = ReadProjectFile(TmpSdfPath);
             StringAssert.Contains("_RadialGlobal_LabelVisible", text,
                 "論理Scene Viewの安全域外でTMPラベルだけを抑制するプロパティがありません。");
-            StringAssert.Contains("clip(_RadialGlobal_LabelVisible - 0.5)", text,
-                "TMPラベルの表示フラグがForwardパスで参照されていません。");
+            StringAssert.Contains(
+                "clip(ScaleSpaceRadialLabelVisibleValue() - 0.5)",
+                text,
+                "TMPラベルの表示フラグがForwardパスでDOTS対応アクセサから参照されていません。");
 
             string picking = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl");
             StringAssert.Contains(
                 "clip(ScaleSpaceRadialLabelVisibleValue() - 0.5)",
                 picking,
                 "非表示ラベルがScene ViewのPickingへ残らないようDOTS対応アクセサで同じ判定を使う必要があります。");
+
+            string inject = ReadProjectFile(InjectPath);
+            StringAssert.Contains("_OmniRadialCamera_State.y", inject,
+                "BRGラベルの安全域可視状態がカメラ共有packetへ移されていません。");
+        }
+
+#endif
+
+        [TestCase(TmpLitGraphPath)]
+        [TestCase(TmpUnlitGraphPath)]
+        public void GeneratedTmpUrpGraph_UsesRadialVertexAndVisibilityContracts(string sourcePath)
+        {
+            string generatedPath = OmniShaderGenerator.Generate(sourcePath);
+            string generated = ReadProjectFile(generatedPath);
+            StringAssert.Contains("RadialKeepObjectPosition", generated,
+                "TMP GraphのVertex PositionへRadial変換が注入されていません。");
+            StringAssert.Contains("_RadialGlobal_UseRigidAnchor", generated,
+                "TMP Graphが剛体アンカー契約を公開していません。");
+            StringAssert.Contains("_RadialGlobal_LabelVisible", generated,
+                "TMP Graphがカメラ単位の可視契約を公開していません。");
+
+            string picking = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl");
+            StringAssert.Contains(
+                "clip(ScaleSpaceRadialLabelVisibleValue() - 0.5)",
+                picking,
+                "非表示ラベルがScene ViewのPickingへ残らないよう共通アクセサを使う必要があります。");
         }
 
         [Test]
@@ -539,9 +702,14 @@ namespace Omni.Editor.Manager.Tests
         private GameObject CreateSpherePrefab()
         {
             TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
-            Material labelMaterial = AssetDatabase.LoadAssetAtPath<Material>(LabelMaterialPath);
+            Material sourceLabelMaterial =
+                AssetDatabase.LoadAssetAtPath<Material>(LabelMaterialPath);
             Assert.That(font, Is.Not.Null, $"テスト用フォントが見つかりません: {FontPath}");
-            Assert.That(labelMaterial, Is.Not.Null, $"テスト用ラベルマテリアルが見つかりません: {LabelMaterialPath}");
+            Assert.That(sourceLabelMaterial, Is.Not.Null,
+                $"テスト用ラベルマテリアルが見つかりません: {LabelMaterialPath}");
+            Material labelMaterial = OmniMaterialGenerator.Generate(sourceLabelMaterial);
+            Assert.That(labelMaterial, Is.Not.Null,
+                "公式URP TMP MaterialからRadial版を生成できません。");
 
             m_SpherePrefab = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             m_SpherePrefab.name = "Sphere";

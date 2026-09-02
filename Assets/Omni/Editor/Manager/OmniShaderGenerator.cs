@@ -37,7 +37,13 @@ namespace Omni.Editor.Manager
 
             if (shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
                 return CopyShaderGraph(shaderPath);
-            if (!shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase)) return null;
+            if (!shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.LogError(OmniL10n.Tr(
+                    "[OmniShaderGen] Built-in Render Pipeline or non-source Shader cannot be converted. Path={0}",
+                    shaderPath));
+                return null;
+            }
 
             // Hidden/ の除外は入口で行います。以前は「SRP全生成」だけがこれを呼んでいたため、
             // シェーダータブの「生成」「不足を生成」・Stale再生成・マテリアル生成経由から
@@ -165,6 +171,12 @@ namespace Omni.Editor.Manager
 
         private static string CopyShaderGraph(string srcPath)
         {
+            if (!OmniShaderPipelineValidator.TryValidatePath(srcPath, out string validationError))
+            {
+                Debug.LogError("[OmniShaderGen] " + validationError);
+                return null;
+            }
+
             string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
             EnsureDir(dstPath);
             try
@@ -187,14 +199,22 @@ namespace Omni.Editor.Manager
         private static string GenerateWrapper(string srcPath)
         {
             string dstPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(srcPath);
-            EnsureDir(dstPath);
 
             try
             {
-                string text = File.ReadAllText(Path.GetFullPath(srcPath));
+                string text = File.ReadAllText(
+                    Omni.Converter.UnityAssetPathResolver.GetFullPath(srcPath));
 
                 OmniShaderPatcher.PatchResult result = PatchText(text, srcPath);
+                if (!OmniShaderPipelineValidator.TryValidateText(
+                        text, srcPath, result, out string validationError))
+                {
+                    Debug.LogError("[OmniShaderGen] " + validationError);
+                    return null;
+                }
+
                 ReportDiagnostics(srcPath, result);
+                EnsureDir(dstPath);
 
                 if (WriteGeneratedText(dstPath, result.Text))
                 {

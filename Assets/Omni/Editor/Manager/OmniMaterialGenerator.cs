@@ -1,4 +1,7 @@
+using System.Collections.Generic;
+using System.Text;
 using Omni.Converter;
+using Omni.Localization;
 using UnityEditor;
 using UnityEngine;
 
@@ -16,13 +19,79 @@ namespace Omni.Editor.Manager
         public static Material Generate(Material source)
         {
             if (source == null) return null;
-            string shaderPath = AssetDatabase.GetAssetPath(source.shader);
-            if (!string.IsNullOrEmpty(shaderPath))
+            if (!TryValidateSource(source, out string validationError))
             {
-                OmniShaderGenerator.Generate(shaderPath);
+                Debug.LogError(validationError);
+                return null;
             }
 
+            string shaderPath = AssetDatabase.GetAssetPath(source.shader);
+            if (OmniShaderGenerator.Generate(shaderPath) == null) return null;
+
             return RadialMaterialConverter.ConvertMaterial(source);
+        }
+
+        /// <summary>
+        /// Material と Shader の双方を含む診断を作り、BRP 専用入力を生成前に拒否します。
+        /// </summary>
+        internal static bool TryValidateSource(Material source, out string error)
+        {
+            string materialPath = source != null
+                ? AssetDatabase.GetAssetPath(source)
+                : string.Empty;
+            string shaderPath = source != null && source.shader != null
+                ? AssetDatabase.GetAssetPath(source.shader)
+                : string.Empty;
+            string shaderError = null;
+            if (source == null || source.shader == null ||
+                !OmniShaderPipelineValidator.TryValidatePath(shaderPath, out shaderError))
+            {
+                error = OmniL10n.Tr(
+                    "[OmniMaterialGen] Material conversion rejected. Material={0}, MaterialPath={1}, Shader={2}, ShaderPath={3}\n{4}",
+                    source != null ? source.name : "(null)",
+                    string.IsNullOrEmpty(materialPath) ? "(none)" : materialPath,
+                    source != null && source.shader != null ? source.shader.name : "(null)",
+                    string.IsNullOrEmpty(shaderPath) ? "(built-in or unavailable)" : shaderPath,
+                    shaderError ?? "Shader is missing.");
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+
+        /// <summary>
+        /// 一括変換の全 Material を事前検証します。false の場合は1件も生成してはいけません。
+        /// </summary>
+        internal static bool TryValidateAll(
+            IReadOnlyList<Material> materials,
+            out string report)
+        {
+            var errors = new List<string>();
+            var seen = new HashSet<Material>();
+            if (materials != null)
+            {
+                for (int i = 0; i < materials.Count; i++)
+                {
+                    Material material = materials[i];
+                    if (material == null || !seen.Add(material)) continue;
+                    if (!TryValidateSource(material, out string error)) errors.Add(error);
+                }
+            }
+
+            if (errors.Count == 0)
+            {
+                report = null;
+                return true;
+            }
+
+            var builder = new StringBuilder();
+            builder.AppendLine(OmniL10n.Tr(
+                "[Omni] Material conversion aborted before writing assets because unsupported Shader inputs were found:"));
+            for (int i = 0; i < errors.Count; i++)
+                builder.AppendLine(errors[i]);
+            report = builder.ToString().TrimEnd();
+            return false;
         }
 
         /// <summary>
@@ -57,13 +126,16 @@ namespace Omni.Editor.Manager
         public static Material Regenerate(Material source)
         {
             if (source == null) return null;
+            if (!TryValidateSource(source, out string validationError))
+            {
+                Debug.LogError(validationError);
+                return null;
+            }
+
             // ConvertMaterial が既存ファイルの上書き更新（GUID維持）を行うため、
             // 事前削除は不要（削除するとシーン参照が切れる）
             string shaderPath = AssetDatabase.GetAssetPath(source.shader);
-            if (!string.IsNullOrEmpty(shaderPath))
-            {
-                OmniShaderGenerator.Generate(shaderPath);
-            }
+            if (OmniShaderGenerator.Generate(shaderPath) == null) return null;
 
             return RadialMaterialConverter.ConvertMaterial(source);
         }

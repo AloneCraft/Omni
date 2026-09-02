@@ -68,6 +68,7 @@ namespace Omni.Editor.Diagnostics
         public int cursorReleaseAttempts;
         public uint sentInputCount;
         public bool mouseDownObserved;
+        public int dragObservedCount;
     }
 
     [Serializable]
@@ -76,6 +77,7 @@ namespace Omni.Editor.Diagnostics
         public int protocolVersion;
         public string requestId;
         public string kind;
+        public int sequence;
     }
 
     /// <summary>
@@ -102,6 +104,8 @@ namespace Omni.Editor.Diagnostics
         private static readonly string ResponsePath = Path.Combine(DirectoryPath, "response.json");
         private static readonly string MouseDownObservedPath = Path.Combine(
             DirectoryPath, "mouse-down-observed.json");
+        private static readonly string RightDragObservedPath = Path.Combine(
+            DirectoryPath, "right-drag-observed.json");
 
         private static SceneView s_SceneView;
         private static VisualElement s_InputPanelRoot;
@@ -117,6 +121,7 @@ namespace Omni.Editor.Diagnostics
         private static bool s_WaitingForScreenRect;
         private static int s_ScreenRectAttemptCount;
         private static int s_PublishAttemptCount;
+        private static int s_RightDragObservationSequence;
         private static Vector2Int s_LastPublishedCapturePixel;
         private static bool s_HasLastPublishedCapturePixel;
         private const int MaximumScreenRectAttempts = 8;
@@ -283,7 +288,9 @@ namespace Omni.Editor.Diagnostics
             _ = TryDeleteIfExists(RequestPath);
             _ = TryDeleteIfExists(ResponsePath);
             _ = TryDeleteIfExists(MouseDownObservedPath);
+            _ = TryDeleteIfExists(RightDragObservedPath);
             SceneView.beforeSceneGui -= ObserveMouseDown;
+            SceneView.beforeSceneGui -= ObserveRightDrag;
             sceneView.rootVisualElement.UnregisterCallback<PointerDownEvent>(
                 ObservePointerDown, TrickleDown.TrickleDown);
             sceneView.rootVisualElement.UnregisterCallback<IMGUIEvent>(
@@ -303,6 +310,11 @@ namespace Omni.Editor.Diagnostics
                     ObservePointerDown, TrickleDown.TrickleDown);
                 s_InputPanelRoot?.RegisterCallback<IMGUIEvent>(
                     ObserveImguiEvent, TrickleDown.TrickleDown);
+            }
+            else if (kind == OmniExternalInputKind.MouseRightDrag)
+            {
+                s_RightDragObservationSequence = 0;
+                SceneView.beforeSceneGui += ObserveRightDrag;
             }
             SceneView.duringSceneGui -= CaptureAndPublishRequest;
             SceneView.duringSceneGui += CaptureAndPublishRequest;
@@ -613,7 +625,10 @@ namespace Omni.Editor.Diagnostics
             }
 
             s_WaitingForScreenRect = false;
-            s_Deadline = EditorApplication.timeSinceStartup + ResponseTimeoutSeconds;
+            double responseTimeout = s_Kind == OmniExternalInputKind.MouseRightDrag
+                ? ResponseTimeoutSeconds * 2.0
+                : ResponseTimeoutSeconds;
+            s_Deadline = EditorApplication.timeSinceStartup + responseTimeout;
             SceneView.duringSceneGui -= CaptureAndPublishRequest;
             EditorApplication.update -= PollResponse;
             EditorApplication.update += PollResponse;
@@ -766,6 +781,7 @@ namespace Omni.Editor.Diagnostics
                         $"{response.foregroundWindowHandle}, pointWindow={response.windowAtPointHandle}, " +
                         $"focusedWindow={response.focusedWindowHandle}, " +
                         $"observedDown={response.mouseDownObserved}, " +
+                        $"observedDrag={response.dragObservedCount}, " +
                         $"owned={response.pointOwnedByUnity}, requestedStart=" +
                         $"({response.requestedStartX},{response.requestedStartY}), cursor=" +
                         $"({response.cursorX},{response.cursorY}), settleAttempts=" +
@@ -807,6 +823,7 @@ namespace Omni.Editor.Diagnostics
             Action<bool, string> completion = s_Completion;
             SceneView.duringSceneGui -= CaptureAndPublishRequest;
             SceneView.beforeSceneGui -= ObserveMouseDown;
+            SceneView.beforeSceneGui -= ObserveRightDrag;
             if (s_SceneView != null)
             {
                 s_SceneView.rootVisualElement.UnregisterCallback<PointerDownEvent>(
@@ -824,6 +841,7 @@ namespace Omni.Editor.Diagnostics
             // 公開処理で有限回だけ再試行します。
             _ = TryDeleteIfExists(RequestPath);
             _ = TryDeleteIfExists(MouseDownObservedPath);
+            _ = TryDeleteIfExists(RightDragObservedPath);
             s_SceneView = null;
             s_InputPanelRoot = null;
             s_GuiPosition = default;
@@ -838,7 +856,65 @@ namespace Omni.Editor.Diagnostics
             s_WaitingForScreenRect = false;
             s_ScreenRectAttemptCount = 0;
             s_PublishAttemptCount = 0;
+            s_RightDragObservationSequence = 0;
             return completion;
+        }
+
+        private static void ObserveRightDrag(SceneView sceneView)
+        {
+            Event current = Event.current;
+            if (!IsPending || s_Kind != OmniExternalInputKind.MouseRightDrag ||
+                !ReferenceEquals(sceneView, s_SceneView) || current == null ||
+                current.button != 1)
+            {
+                return;
+            }
+
+            EventType type = current.rawType;
+            if (type != EventType.MouseDown && type != EventType.MouseDrag)
+            {
+                type = current.type;
+            }
+            if (type == EventType.MouseDown)
+            {
+                PublishRightDragObservation("MouseDown", 0);
+            }
+            else if (type == EventType.MouseDrag)
+            {
+                s_RightDragObservationSequence++;
+                PublishRightDragObservation("MouseDrag", s_RightDragObservationSequence);
+            }
+        }
+
+        private static void PublishRightDragObservation(string kind, int sequence)
+        {
+            var observation = new OmniExternalInputObservation
+            {
+                protocolVersion = ProtocolVersion,
+                requestId = s_RequestId,
+                kind = kind,
+                sequence = sequence,
+            };
+            try
+            {
+                string temporaryPath = RightDragObservedPath + ".tmp";
+                if (!TryDeleteIfExists(temporaryPath))
+                {
+                    throw new IOException(
+                        "Right-drag observation temporary file is locked: " + temporaryPath);
+                }
+                File.WriteAllText(temporaryPath, JsonUtility.ToJson(observation, true));
+                if (!TryDeleteIfExists(RightDragObservedPath))
+                {
+                    throw new IOException(
+                        "Right-drag observation file is locked: " + RightDragObservedPath);
+                }
+                File.Move(temporaryPath, RightDragObservedPath);
+            }
+            catch (Exception exception)
+            {
+                Complete(false, "Could not publish right-drag observation: " + exception.Message);
+            }
         }
 
         internal static bool IsConvertedScreenRectPlausibleForTesting(

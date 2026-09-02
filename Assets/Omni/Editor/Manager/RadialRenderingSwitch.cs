@@ -262,16 +262,31 @@ namespace Omni.Editor.Manager
         private static (int generated, int failed) GenerateMissingRadialMaterials()
         {
             var pending = new HashSet<Material>();
+            var validationSources = new HashSet<Material>();
 
             foreach (Renderer r in RadialSceneMaterialState.EnumerateRenderers())
             {
                 Material[] mats = r.sharedMaterials;
                 if (mats == null) continue;
-                foreach (Material m in mats) CollectIfMissing(m, pending);
+                foreach (Material m in mats)
+                {
+                    CollectSourceForValidation(m, validationSources);
+                    CollectIfMissing(m, pending);
+                }
             }
 
             foreach (Terrain t in RadialSceneMaterialState.EnumerateTerrains())
+            {
+                CollectSourceForValidation(t.materialTemplate, validationSources);
                 CollectIfMissing(t.materialTemplate, pending);
+            }
+
+            var sources = new List<Material>(validationSources);
+            if (!OmniMaterialGenerator.TryValidateAll(sources, out string validationReport))
+            {
+                Debug.LogError(validationReport);
+                return (0, validationSources.Count);
+            }
 
             if (pending.Count == 0) return (0, 0);
 
@@ -291,6 +306,25 @@ namespace Omni.Editor.Manager
             }
 
             return (generated, failed);
+        }
+
+        private static void CollectSourceForValidation(
+            Material material,
+            HashSet<Material> sources)
+        {
+            if (material == null) return;
+            string path = AssetDatabase.GetAssetPath(material);
+            if (RadialSourceResolver.IsGeneratedPath(path))
+            {
+                Material source = RadialSourceResolver.ResolveSourceMaterial(material, out _);
+                if (source != null) material = source;
+            }
+
+            if (material.shader != null && !RadialMaterialConverter.ShouldSkip(
+                    AssetDatabase.GetAssetPath(material)))
+            {
+                sources.Add(material);
+            }
         }
 
         private static void CollectIfMissing(Material mat, HashSet<Material> pending)

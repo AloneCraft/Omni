@@ -86,6 +86,42 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void MaximumDistanceUpperBound_IsNeverSmallerThanExactMaximum()
+        {
+            Assert.That(
+                LogicalPosition3.TryFromFloat3(
+                    new float3(120.0f, -40.0f, 70.0f),
+                    out LogicalPosition3 center),
+                Is.True);
+            Assert.That(
+                LogicalVector3.TryFromFloat3(
+                    new float3(12.0f, 8.0f, 20.0f),
+                    out LogicalVector3 extents),
+                Is.True);
+            Assert.That(LogicalAabb.TryCreate(center, extents, out LogicalAabb bounds), Is.True);
+            Assert.That(
+                LogicalPosition3.TryFromFloat3(
+                    new float3(-15.0f, 11.0f, 4.0f),
+                    out LogicalPosition3 eye),
+                Is.True);
+
+            Assert.That(
+                RadialDistanceBounds.TryGetRange(
+                    eye,
+                    bounds,
+                    out LogicalScalar _,
+                    out LogicalScalar exactMaximum),
+                Is.True);
+            Assert.That(
+                RadialDistanceBounds.TryGetMaximumDistanceUpperBound(
+                    eye,
+                    bounds,
+                    out LogicalScalar upperBound),
+                Is.True);
+            Assert.That(upperBound, Is.GreaterThanOrEqualTo(exactMaximum));
+        }
+
+        [Test]
         public void TryBuild_ObserverEyeOffsetContainsCameraRelativeMappedPoint()
         {
             Assert.That(
@@ -139,6 +175,73 @@ namespace Omni.Editor.Manager.Tests
             AssertBoundsContains(result.WorldBounds, expected);
             Assert.That(result.CameraRevision, Is.EqualTo(17UL));
             Assert.That(result.ContentRevision, Is.EqualTo(29UL));
+        }
+
+        [Test]
+        public void TryBuildWithMappedEyeDistance_MatchesObserverOverload()
+        {
+            Assert.That(
+                LogicalPosition3.TryFromFloat3(
+                    new float3(120.0f, 25.0f, -10.0f),
+                    out LogicalPosition3 objectCenter),
+                Is.True);
+            Assert.That(
+                LogicalVector3.TryFromFloat3(
+                    new float3(2.0f, 3.0f, 4.0f),
+                    out LogicalVector3 objectExtents),
+                Is.True);
+            Assert.That(
+                LogicalAabb.TryCreate(objectCenter, objectExtents, out LogicalAabb logicalBounds),
+                Is.True);
+            Assert.That(
+                LogicalPosition3.TryFromFloat3(
+                    new float3(80.0f, -10.0f, 5.0f),
+                    out LogicalPosition3 logicalEye),
+                Is.True);
+
+            RadialSettings settings = new RadialSettings(
+                RadialMode.ThresholdLinearLog,
+                8.0f,
+                10.0f);
+            Vector3 physicalCamera = new Vector3(3.0f, -2.0f, 5.0f);
+            Assert.That(
+                RadialCullingBoundsBuilder.TryBuild(
+                    logicalBounds,
+                    LogicalPosition3.Zero,
+                    logicalEye,
+                    physicalCamera,
+                    settings,
+                    false,
+                    17UL,
+                    29UL,
+                    out RadialCullingBoundsResult observerResult),
+                Is.True);
+            Assert.That(
+                RadialCullingBoundsBuilder.TryGetMappedEyeDistance(
+                    LogicalPosition3.Zero,
+                    logicalEye,
+                    settings,
+                    out float mappedEyeDistance),
+                Is.True);
+            Assert.That(
+                RadialCullingBoundsBuilder.TryBuildWithMappedEyeDistance(
+                    logicalBounds,
+                    LogicalPosition3.Zero,
+                    mappedEyeDistance,
+                    physicalCamera,
+                    settings,
+                    false,
+                    17UL,
+                    29UL,
+                    out RadialCullingBoundsResult precomputedResult),
+                Is.True);
+
+            Assert.That(precomputedResult.Status, Is.EqualTo(observerResult.Status));
+            Assert.That(precomputedResult.Failure, Is.EqualTo(observerResult.Failure));
+            Assert.That(precomputedResult.WorldBounds.center, Is.EqualTo(observerResult.WorldBounds.center));
+            Assert.That(precomputedResult.WorldBounds.extents, Is.EqualTo(observerResult.WorldBounds.extents));
+            Assert.That(precomputedResult.CameraRevision, Is.EqualTo(observerResult.CameraRevision));
+            Assert.That(precomputedResult.ContentRevision, Is.EqualTo(observerResult.ContentRevision));
         }
         [Test]
         public void TryBuild_InvalidPhysicalCenter_ReturnsFiniteFailOpenBounds()

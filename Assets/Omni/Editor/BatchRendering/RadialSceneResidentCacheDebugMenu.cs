@@ -29,6 +29,8 @@ namespace Omni.Editor.BatchRendering
             EditorPrefs.SetBool(PreferenceKey, enabled);
             RadialSceneBatchRendererService
                 .SetStableResidentCacheEnabledForDebug(enabled);
+            RadialGlobalRenderSystem
+                .SetPreciseBasisResidentCacheEnabledForDebug(enabled);
             // Backend置換が完了してから、その結果を1回だけScene Viewへ提示します。
             RadialSceneBatchRendererService.RequestResidentDataUpdate();
             Menu.SetChecked(MenuPath, enabled);
@@ -49,7 +51,29 @@ namespace Omni.Editor.BatchRendering
             bool enabled = EditorPrefs.GetBool(PreferenceKey, true);
             RadialSceneBatchRendererService
                 .SetStableResidentCacheEnabledForDebug(enabled);
+            RadialGlobalRenderSystem
+                .SetPreciseBasisResidentCacheEnabledForDebug(enabled);
             Menu.SetChecked(MenuPath, enabled);
+        }
+    }
+
+    /// <summary>
+    /// 外部Editor自動化からResident cacheだけをA/B計測するための狭い診断入口です。
+    /// Runtimeの内部cache型や公開APIは露出しません。
+    /// </summary>
+    public static class RadialSceneResidentCacheDiagnostics
+    {
+        public static string ReportPreciseBasisResidentState()
+        {
+            var work = RadialGlobalRenderSystem.RadialBasisResidentCacheWork;
+            return $"enabled={RadialGlobalRenderSystem.PreciseBasisResidentCacheEnabledForDebug}, " +
+                $"hits={work.Hits}, misses={work.Misses}, count={work.Count}";
+        }
+
+        public static string SetPreciseBasisResidentState(bool enabled)
+        {
+            RadialGlobalRenderSystem.SetPreciseBasisResidentCacheEnabledForDebug(enabled);
+            return ReportPreciseBasisResidentState();
         }
     }
 }

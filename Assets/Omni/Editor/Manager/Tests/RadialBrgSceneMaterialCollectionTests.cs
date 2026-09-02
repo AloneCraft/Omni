@@ -532,6 +532,41 @@ namespace Omni.Editor.Manager.Tests
                 "メニュークリック直後とcommit後の二重Repaintを禁止します。");
         }
 
+        [Test]
+        public void EditorRefreshBoundary_DrainsBrgRequestWithoutExecuteAlwaysUpdate()
+        {
+            string source = File.ReadAllText(
+                "Assets/Omni/Editor/BatchRendering/" +
+                "RadialSceneBrgEditorIntegration.cs");
+
+            int flush = source.IndexOf(
+                "private static void FlushRefresh()",
+                System.StringComparison.Ordinal);
+            int nextMethod = source.IndexOf(
+                "private static void ApplyQueuedServiceChanges",
+                flush,
+                System.StringComparison.Ordinal);
+            Assert.That(flush, Is.GreaterThanOrEqualTo(0));
+            Assert.That(nextMethod, Is.GreaterThan(flush));
+            string flushBody = source.Substring(flush, nextMethod - flush);
+            StringAssert.Contains(
+                "ApplyQueuedServiceChanges(fullRebuild);",
+                flushBody,
+                "Edit ModeでExecuteAlways.Updateを待つとBRG要求が残留し、" +
+                "Legacy全件Repaintへ戻ります。");
+
+            int end = source.IndexOf(
+                "private static void OnProjectChanged()",
+                nextMethod,
+                System.StringComparison.Ordinal);
+            Assert.That(end, Is.GreaterThan(nextMethod));
+            string applyBody = source.Substring(nextMethod, end - nextMethod);
+            StringAssert.Contains(
+                "RadialSceneBatchRendererService.ProcessPendingChanges();",
+                applyBody,
+                "同じEditor更新境界でBRG所有権のcommitまで完了させます。");
+        }
+
         private static int CountOccurrences(string source, string value)
         {
             int count = 0;

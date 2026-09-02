@@ -581,6 +581,9 @@ namespace Omni.BatchRendering.Tests
         [Test]
         public void DynamicPatch_DestroyedRenderer_ReleasesOnlyRemovedSlot()
         {
+            // Editorで開いていた別Sceneの明示登録がDomain状態に残っていても、このテストが
+            // 追加・破棄した1件だけを検証できるよう基準値を保持します。
+            int registeredBefore = RadialBatchRendererRegistry.RegisteredRendererCount;
             CreateRenderer(
                 out MeshRenderer survivorRenderer,
                 out _,
@@ -632,7 +635,9 @@ namespace Omni.BatchRendering.Tests
             Assert.That(diagnostics.PatchCount, Is.EqualTo(1));
             Assert.That(diagnostics.ResidentAddedCount, Is.Zero);
             Assert.That(diagnostics.ResidentRemovedCount, Is.EqualTo(1));
-            Assert.That(RadialBatchRendererRegistry.RegisteredRendererCount, Is.Zero);
+            Assert.That(
+                RadialBatchRendererRegistry.RegisteredRendererCount,
+                Is.EqualTo(registeredBefore));
             LogAssert.NoUnexpectedReceived();
         }
 

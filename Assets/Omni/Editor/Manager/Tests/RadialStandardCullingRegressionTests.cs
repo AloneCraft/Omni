@@ -499,11 +499,15 @@ namespace Omni.Editor.Manager.Tests
         private readonly List<GameObject> m_Objects = new();
         private readonly List<Object> m_Assets = new();
         private bool m_OriginalWarpEnabled;
+        private bool m_PreciseBasisResidentCacheEnabled;
 
         [SetUp]
         public void SetUp()
         {
             m_OriginalWarpEnabled = RadialGlobalRenderSystem.WarpEnabled;
+            m_PreciseBasisResidentCacheEnabled =
+                RadialGlobalRenderSystem.PreciseBasisResidentCacheEnabledForDebug;
+            RadialGlobalRenderSystem.SetPreciseBasisResidentCacheEnabledForDebug(true);
             RadialGlobalRenderSystem.WarpEnabled = true;
             RadialGlobalRenderSystem.ClearAll();
             RadialRendererBoundsRegistry.RestoreAll();
@@ -531,6 +535,8 @@ namespace Omni.Editor.Manager.Tests
             m_Objects.Clear();
             m_Assets.Clear();
             RadialGlobalRenderSystem.WarpEnabled = m_OriginalWarpEnabled;
+            RadialGlobalRenderSystem.SetPreciseBasisResidentCacheEnabledForDebug(
+                m_PreciseBasisResidentCacheEnabled);
         }
 
         [Test]
@@ -1171,6 +1177,115 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(RadialGlobalRenderSystem.NegativePoseProviderTargetCount, Is.GreaterThan(0));
         }
         [Test]
+        public void CameraIndependentLogicalState_ReusesPoseAndSafetyAcrossCameras()
+        {
+            Material transparent = CreateRadialMaterial();
+            transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            MeshRenderer renderer =
+                CreateMeshRenderer("Precise_SharedLogicalState", CreateMesh(), transparent);
+            Camera cameraA = CreateOwnerCamera("Precise_SharedState_A", linearRadius: 10f);
+            Camera cameraB = CreateOwnerCamera("Precise_SharedState_B", linearRadius: 20f);
+            SceneViewLogicalRenderContext context = default;
+            var before = RadialGlobalRenderSystem.CameraIndependentRenderStateCacheWork;
+
+            Assert.That(
+                RadialGlobalRenderSystem.TryResolveLogicalRenderState(
+                    renderer,cameraA,in context,out _,out _,out bool firstSafety),
+                Is.True);
+            var afterFirst = RadialGlobalRenderSystem.CameraIndependentRenderStateCacheWork;
+            Assert.That(firstSafety, Is.True);
+            Assert.That(afterFirst.Misses, Is.EqualTo(before.Misses + 1));
+
+            Assert.That(
+                RadialGlobalRenderSystem.TryResolveLogicalRenderState(
+                    renderer,cameraB,in context,out _,out _,out bool secondSafety),
+                Is.True);
+            var afterSecond = RadialGlobalRenderSystem.CameraIndependentRenderStateCacheWork;
+            Assert.That(secondSafety, Is.True);
+            Assert.That(afterSecond.Hits, Is.EqualTo(afterFirst.Hits + 1));
+            Assert.That(afterSecond.Misses, Is.EqualTo(afterFirst.Misses));
+
+            renderer.transform.position += Vector3.right;
+            Assert.That(
+                RadialGlobalRenderSystem.TryResolveLogicalRenderState(
+                    renderer,cameraB,in context,out _,out _,out _),
+                Is.True);
+            var afterMove = RadialGlobalRenderSystem.CameraIndependentRenderStateCacheWork;
+            Assert.That(afterMove.Misses, Is.EqualTo(afterSecond.Misses + 1),
+                "Transform変更後に古いCamera非依存poseを再利用してはいけません。");
+        }
+
+        [Test]
+        public void PreciseBasisResident_ReusesAcrossCamerasAndRefreshesAfterBasisChange()
+        {
+            Material transparent = CreateRadialMaterial();
+            transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            MeshRenderer renderer =
+                CreateMeshRenderer("Precise_BasisResident", CreateMesh(), transparent);
+            Assert.That(
+                LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose firstPose),
+                Is.True);
+
+            var before = RadialGlobalRenderSystem.RadialBasisResidentCacheWork;
+            Assert.That(
+                RadialGlobalRenderSystem.TryGetRadialBasisResident(
+                    renderer, in firstPose, out RadialTransformBasisPacket firstPacket),
+                Is.True);
+            var first = RadialGlobalRenderSystem.RadialBasisResidentCacheWork;
+            Assert.That(first.Misses, Is.EqualTo(before.Misses + 1));
+            Assert.That(first.Count, Is.EqualTo(before.Count + 1));
+
+            Assert.That(
+                RadialGlobalRenderSystem.TryGetRadialBasisResident(
+                    renderer, in firstPose, out RadialTransformBasisPacket reusedPacket),
+                Is.True);
+            var second = RadialGlobalRenderSystem.RadialBasisResidentCacheWork;
+            Assert.That(second.Hits, Is.EqualTo(first.Hits + 1));
+            Assert.That(second.Misses, Is.EqualTo(first.Misses));
+            Assert.That(reusedPacket.Equals(firstPacket), Is.True);
+
+            renderer.transform.rotation = Quaternion.Euler(13f, 27f, -9f);
+            Assert.That(
+                LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose changedPose),
+                Is.True);
+            Assert.That(
+                RadialGlobalRenderSystem.TryGetRadialBasisResident(
+                    renderer, in changedPose, out RadialTransformBasisPacket changedPacket),
+                Is.True);
+            var changed = RadialGlobalRenderSystem.RadialBasisResidentCacheWork;
+            Assert.That(changed.Misses, Is.EqualTo(second.Misses + 1));
+            Assert.That(changed.Count, Is.EqualTo(second.Count),
+                "Basis変更は同一Renderer residentを置換し、重複entryを増やしてはいけません。");
+            Assert.That(changedPacket.Equals(reusedPacket), Is.False);
+        }
+
+        [Test]
+        public void PreciseBasisResident_DebugDisabled_DoesNotRetainRendererEntry()
+        {
+            Material transparent = CreateRadialMaterial();
+            transparent.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            MeshRenderer renderer =
+                CreateMeshRenderer("Precise_BasisResident_Disabled", CreateMesh(), transparent);
+            Assert.That(
+                LogicalRenderPose.TryResolve(renderer.transform, out LogicalRenderPose pose),
+                Is.True);
+            RadialGlobalRenderSystem.SetPreciseBasisResidentCacheEnabledForDebug(false);
+
+            Assert.That(
+                RadialGlobalRenderSystem.TryGetRadialBasisResident(
+                    renderer, in pose, out _),
+                Is.True);
+            Assert.That(
+                RadialGlobalRenderSystem.TryGetRadialBasisResident(
+                    renderer, in pose, out _),
+                Is.True);
+
+            var work = RadialGlobalRenderSystem.RadialBasisResidentCacheWork;
+            Assert.That(work.Count, Is.Zero);
+            Assert.That(work.Hits, Is.Zero);
+            Assert.That(work.Misses, Is.EqualTo(2));
+        }
+        [Test]
         public void SharedPacket_AtoBtoA_IsBitExactAndCameraScoped()
         {
             MeshRenderer renderer =
@@ -1384,6 +1499,8 @@ namespace Omni.Editor.Manager.Tests
 
             string global = System.IO.File.ReadAllText(System.IO.Path.Combine(
                 root, "Assets/Omni/Runtime/Render/RadialGlobalRenderSystem.cs"));
+            string proxy = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                root, "Assets/Omni/Runtime/Render/LogicalRenderProxyRegistry.cs"));
             int begin = global.IndexOf("private static void OnBeginCameraRenderingCore", System.StringComparison.Ordinal);
             int end = global.IndexOf("private static void ApplyLogicalMaterialCompatibility", begin, System.StringComparison.Ordinal);
             Assert.That(begin, Is.GreaterThanOrEqualTo(0));
@@ -1426,12 +1543,45 @@ namespace Omni.Editor.Manager.Tests
                 preciseLoop,
                 System.StringComparison.Ordinal);
             int precisePoseResolve = hotPath.IndexOf(
-                "TryResolveLogicalRenderPose",
+                "TryResolveLogicalRenderState",
                 preciseLoop,
                 System.StringComparison.Ordinal);
             Assert.That(preciseLayerGate, Is.GreaterThan(preciseLoop));
             Assert.That(preciseLayerGate, Is.LessThan(precisePoseResolve),
                 "Layer不一致Rendererは多倍長Logical pose評価より前に除外する必要があります。");
+            StringAssert.Contains("in cachedSafety", hotPath,
+                "複数CameraでCamera非依存の安全性評価を再実行してはいけません。");
+
+            int compatibilityBegin = global.IndexOf(
+                "private static void ApplyLogicalMaterialCompatibility",
+                System.StringComparison.Ordinal);
+            int rendererHideBegin = global.IndexOf(
+                "private static bool HideLogicalRendererForCamera(",
+                compatibilityBegin,
+                System.StringComparison.Ordinal);
+            int terrainHideBegin = global.IndexOf(
+                "private static bool HideLogicalTerrainForCamera(",
+                rendererHideBegin,
+                System.StringComparison.Ordinal);
+            int compatibilityEnd = global.IndexOf(
+                "private static bool RequiresDedicatedWorldSpaceConversion",
+                terrainHideBegin,
+                System.StringComparison.Ordinal);
+            Assert.That(rendererHideBegin, Is.GreaterThan(compatibilityBegin));
+            Assert.That(terrainHideBegin, Is.GreaterThan(rendererHideBegin));
+            Assert.That(compatibilityEnd, Is.GreaterThan(terrainHideBegin));
+            string rendererHide = global.Substring(
+                rendererHideBegin, terrainHideBegin - rendererHideBegin);
+            string terrainHide = global.Substring(
+                terrainHideBegin, compatibilityEnd - terrainHideBegin);
+            StringAssert.Contains("Camera camera", rendererHide);
+            StringAssert.Contains(
+                "IsRendererLayerVisibleToCamera(camera, renderer)", rendererHide,
+                "互換性非表示の入口でもCamera Layerを必ず検証する必要があります。");
+            StringAssert.Contains("Camera camera", terrainHide);
+            StringAssert.Contains(
+                "IsTerrainLayerVisibleToCamera(camera, terrain)", terrainHide,
+                "Terrain互換性非表示の入口でもCamera Layerを必ず検証する必要があります。");
             StringAssert.DoesNotContain("TryBuildSharedFailOpenLocalBounds", global);
             StringAssert.DoesNotContain("TryBuildFastFailOpenLocalBounds", global);
 
@@ -1459,13 +1609,49 @@ namespace Omni.Editor.Manager.Tests
                 "s_CompatibilityWarnings.Add(context.GetEntityId())",
                 warningStart,
                 System.StringComparison.Ordinal);
+            int warningKindReservation = global.IndexOf(
+                "s_CompatibilityWarningKinds.Add(warningKind)",
+                warningStart,
+                System.StringComparison.Ordinal);
             int warningMessageBuild = global.IndexOf(
                 "BuildCompatibilityWarningMessage(context, warningKind)",
                 warningStart,
                 System.StringComparison.Ordinal);
             Assert.That(warningReservation, Is.GreaterThan(warningStart));
-            Assert.That(warningMessageBuild, Is.GreaterThan(warningReservation),
-                "既報判定より前に翻訳済み警告messageを生成してはいけません。");
+            Assert.That(warningKindReservation, Is.GreaterThan(warningReservation));
+            Assert.That(warningMessageBuild, Is.GreaterThan(warningKindReservation),
+                "種類ごとの既報判定より前に翻訳済み警告messageを生成してはいけません。");
+            StringAssert.Contains("LogOption.NoStacktrace", global);
+            StringAssert.Contains("TryPrepareCameraDependentPose", hotPath);
+            StringAssert.Contains("s_NeutralizedButSafeWarningScenes", proxy);
+            StringAssert.DoesNotContain("s_NeutralizedButSafeWarnings", proxy);
+            StringAssert.Contains(
+                "Debug.LogFormat(LogType.Warning,LogOption.NoStacktrace,source",
+                proxy);
+            StringAssert.Contains(
+                "if(!hasPrecomputedSafety&&",
+                proxy,
+                "Camera非依存段階で安全性を評価済みなら、CameraごとにMesh/Boundsを再取得してはいけません。");
+            StringAssert.Contains(
+                "mesh==null||mesh.vertexCount==0||text.havePropertiesChanged",
+                proxy,
+                "生成済みTextMeshPro MeshをCamera callbackごとに強制再生成してはいけません。");
+
+            int tmpLookup = proxy.IndexOf(
+                "TextMeshPro text=source.GetComponent<TextMeshPro>()",
+                System.StringComparison.Ordinal);
+            int tmpDirtyGate = proxy.IndexOf(
+                "mesh==null||mesh.vertexCount==0||text.havePropertiesChanged",
+                tmpLookup,
+                System.StringComparison.Ordinal);
+            int tmpForceMeshUpdate = proxy.IndexOf(
+                "text.ForceMeshUpdate(ignoreActiveState:true,forceTextReparsing:false)",
+                tmpLookup,
+                System.StringComparison.Ordinal);
+            Assert.That(tmpLookup, Is.GreaterThanOrEqualTo(0));
+            Assert.That(tmpDirtyGate, Is.GreaterThan(tmpLookup));
+            Assert.That(tmpForceMeshUpdate, Is.GreaterThan(tmpDirtyGate),
+                "ForceMeshUpdateは未生成/dirty判定の後にだけ置く必要があります。");
 
             Assert.That(OmniPerformanceMarkers.RadialFastCandidatesCounterName, Is.Not.Empty);
             Assert.That(OmniPerformanceMarkers.RadialFastWarmupWritesCounterName, Is.Not.Empty);

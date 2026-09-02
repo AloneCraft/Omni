@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
 using System.Text.RegularExpressions;
@@ -66,14 +67,33 @@ namespace Omni.Converter
         {
             "EyeRelative", "EyeRelativeExponent", "S", "Mode", "LinearR", "Log2ViewScale", "ViewRow0", "ViewRow1", "ViewRow2"
         };
-        private static string NewGuid() => Guid.NewGuid().ToString("N");
-
-        private static string[] NewGuids(int count)
+        private sealed class StableIds
         {
-            var ids = new string[count];
-            for (int i = 0; i < count; i++) ids[i] = NewGuid();
-            return ids;
+            private readonly string scope;
+
+            internal StableIds(string shaderGraphPath)
+            {
+                scope = (shaderGraphPath ?? string.Empty)
+                    .Replace('\\', '/')
+                    .ToLowerInvariant();
+            }
+
+            internal string For(string role) => StableObjectId(scope + "|" + role);
         }
+
+        private static string StableObjectId(string value)
+        {
+            using (SHA256 hash = SHA256.Create())
+            {
+                byte[] bytes = hash.ComputeHash(Encoding.UTF8.GetBytes(value));
+                return BitConverter.ToString(bytes, 0, 16)
+                    .Replace("-", string.Empty)
+                    .ToLowerInvariant();
+            }
+        }
+
+        private static string StableSerializedGuid(string objectId) =>
+            Guid.ParseExact(StableObjectId(objectId + "|property-guid"), "N").ToString();
 
         /// <summary>
         /// 変換先のShaderGraphへ現在のRadial schemaを注入します。既存の注入があれば、
@@ -160,7 +180,8 @@ namespace Omni.Converter
             }
 
             int posBlockSlot = FindFirstSlotNumber(objects, posBlockId);
-            var d = new Ids();
+            var stableIds = new StableIds(shaderGraphPath);
+            var d = new Ids(stableIds);
             var newObjs = new List<string>();
 
             for (int i = 0; i < CURRENT_PROPERTIES.Length; i++)
@@ -183,12 +204,14 @@ namespace Omni.Converter
 
             if (!hasPositionSource)
             {
-                string posOutSlotId = NewGuid();
+                string posOutSlotId = stableIds.For("position-output-slot");
                 newObjs.Add(BuildPositionOutputSlot(posOutSlotId));
                 newObjs.Add(BuildPositionNode(d.posNode, posOutSlotId));
             }
 
-            string[] cfnSlots = NewGuids(11);
+            var cfnSlots = new string[11];
+            for (int i = 0; i < cfnSlots.Length; i++)
+                cfnSlots[i] = stableIds.For("function-slot-" + i);
             newObjs.Add(BuildVector3InputSlot(cfnSlots[0], 0, "PositionOS"));
             for (int i = 0; i < CONNECTED_PROPERTY_INDICES.Length; i++)
             {
@@ -284,11 +307,29 @@ namespace Omni.Converter
 
         private class Ids
         {
-            public string[] propertyIds = NewGuids(CURRENT_PROPERTIES.Length);
-            public string[] connectedPropSlots = NewGuids(CONNECTED_PROPERTY_INDICES.Length);
-            public string[] connectedPropNodes = NewGuids(CONNECTED_PROPERTY_INDICES.Length);
-            public string posNode = NewGuid();
-            public string cfnNode = NewGuid();
+            public readonly string[] propertyIds;
+            public readonly string[] connectedPropSlots;
+            public readonly string[] connectedPropNodes;
+            public readonly string posNode;
+            public readonly string cfnNode;
+
+            internal Ids(StableIds stableIds)
+            {
+                propertyIds = Build(stableIds, "property", CURRENT_PROPERTIES.Length);
+                connectedPropSlots =
+                    Build(stableIds, "connected-property-slot", CONNECTED_PROPERTY_INDICES.Length);
+                connectedPropNodes =
+                    Build(stableIds, "connected-property-node", CONNECTED_PROPERTY_INDICES.Length);
+                posNode = stableIds.For("position-node");
+                cfnNode = stableIds.For("function-node");
+            }
+
+            private static string[] Build(StableIds stableIds, string role, int count)
+            {
+                var ids = new string[count];
+                for (int i = 0; i < count; i++) ids[i] = stableIds.For(role + "-" + i);
+                return ids;
+            }
         }
 
         // ── JSON パース ───────────────────────────────────────
@@ -343,13 +384,13 @@ namespace Omni.Converter
 
         private static string BuildFloatProperty(PropertyDefinition property, string objectId)
         {
-            string guid = Guid.NewGuid().ToString();
+            string guid = StableSerializedGuid(objectId);
             return $"{{\"m_SGVersion\":1,\"m_Type\":\"UnityEditor.ShaderGraph.Internal.Vector1ShaderProperty\",\"m_ObjectId\":\"{objectId}\",\"m_Guid\":{{\"m_GuidSerialized\":\"{guid}\"}},\"promotedFromAssetID\":\"\",\"promotedFromCategoryName\":\"\",\"promotedOrdering\":-1,\"m_Name\":\"{property.Name}\",\"m_DefaultRefNameVersion\":1,\"m_RefNameGeneratedByDisplayName\":\"{property.Name}\",\"m_DefaultReferenceName\":\"{property.ReferenceName}\",\"m_OverrideReferenceName\":\"\",\"m_GeneratePropertyBlock\":true,\"m_UseCustomSlotLabel\":false,\"m_CustomSlotLabel\":\"\",\"m_DismissedVersion\":0,\"m_Precision\":0,\"overrideHLSLDeclaration\":false,\"hlslDeclarationOverride\":0,\"hideConnector\":false,\"m_Hidden\":false,\"m_PerRendererData\":false,\"m_customAttributes\":[],\"m_Value\":{property.DefaultValue},\"m_FloatType\":0,\"m_LiteralFloatMode\":false,\"m_RangeValues\":{{\"x\":0.0,\"y\":1.0}},\"m_SliderType\":0,\"m_SliderPower\":3.0,\"m_EnumType\":0,\"m_CSharpEnumString\":\"\",\"m_EnumNames\":[\"Default\"],\"m_EnumValues\":[0]}}";
         }
 
         private static string BuildVector4Property(PropertyDefinition property, string objectId)
         {
-            string guid = Guid.NewGuid().ToString();
+            string guid = StableSerializedGuid(objectId);
             return $"{{\"m_SGVersion\":1,\"m_Type\":\"UnityEditor.ShaderGraph.Internal.Vector4ShaderProperty\",\"m_ObjectId\":\"{objectId}\",\"m_Guid\":{{\"m_GuidSerialized\":\"{guid}\"}},\"promotedFromAssetID\":\"\",\"promotedFromCategoryName\":\"\",\"promotedOrdering\":-1,\"m_Name\":\"{property.Name}\",\"m_DefaultRefNameVersion\":1,\"m_RefNameGeneratedByDisplayName\":\"{property.Name}\",\"m_DefaultReferenceName\":\"{property.ReferenceName}\",\"m_OverrideReferenceName\":\"\",\"m_GeneratePropertyBlock\":true,\"m_UseCustomSlotLabel\":false,\"m_CustomSlotLabel\":\"\",\"m_DismissedVersion\":0,\"m_Precision\":0,\"overrideHLSLDeclaration\":false,\"hlslDeclarationOverride\":0,\"hideConnector\":false,\"m_Hidden\":false,\"m_PerRendererData\":false,\"m_customAttributes\":[],\"m_Value\":{property.DefaultValue},\"m_DefaultValue\":{property.DefaultValue}}}";
         }
 

@@ -39,7 +39,8 @@ namespace Omni
         private const string RadialTag = "ScaleSpaceRadial";
 
         // SubShader タグ名。TMP の SDF テキストのように「形を保つべき」手書きフォークが
-        // "ScaleSpaceRadialRigidAnchor"="True" を付けて自己申告する（RadialTMPSDF.shader 参照）。
+        // "ScaleSpaceRadialRigidAnchor"="True" を付けて自己申告する
+        // （Omni Manager生成のTMP Radial sidecar等）。
         // per-vertex ワープはSDFのAA/アウトライン尺度を壊すため、剛体アンカーが必須の
         // シェーダーだけがこのタグを持つ。
         private const string RigidAnchorTag = "ScaleSpaceRadialRigidAnchor";
@@ -196,9 +197,14 @@ namespace Omni
             internal readonly Vector4 ViewRow2;
 
             internal SharedCameraPacket(
-                bool enabled, in WarpParameters parameters, in Vector4 originRelative)
+                bool enabled, bool labelVisible,
+                in WarpParameters parameters, in Vector4 originRelative)
             {
-                this.State = new Vector4(enabled ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+                this.State = new Vector4(
+                    enabled ? 1.0f : 0.0f,
+                    labelVisible ? 1.0f : 0.0f,
+                    0.0f,
+                    0.0f);
                 this.Curve = new Vector4(
                     parameters.RadialScale, parameters.Mode,
                     parameters.LinearRadius, parameters.Log2ViewScale);
@@ -263,6 +269,63 @@ namespace Omni
         private static readonly HashSet<Renderer> s_NoPoseProviderTargets = new();
         private static readonly List<MonoBehaviour> s_PoseProviderScratch = new();
         private static long s_PoseProviderSearchCount;
+        // Logical poseと物理安全性はRenderer固有であり、通常はCameraに依存しません。
+        // CameraCombinationVerificationのような複数Camera構成で同じ多倍長演算をCamera数ぶん
+        // 繰り返さないよう、Authoring状態をキーに結果を常駐させます。Camera依存providerは対象外です。
+        private readonly struct CameraIndependentRenderState
+        {
+            internal readonly ulong LogicalGeneration;
+            internal readonly Transform Parent;
+            internal readonly Matrix4x4 LocalToWorld;
+            internal readonly bool HasLocalBounds;
+            internal readonly Bounds LocalBounds;
+            internal readonly float SafetyLimit;
+            internal readonly LogicalPhysicalSafetyMode SafetyMode;
+            internal readonly bool PoseResolved;
+            internal readonly LogicalRenderPose Pose;
+            internal readonly LogicalPhysicalSafetyResult Safety;
+
+            internal CameraIndependentRenderState(
+                ulong logicalGeneration,Transform parent,in Matrix4x4 localToWorld,
+                bool hasLocalBounds,in Bounds localBounds,float safetyLimit,
+                LogicalPhysicalSafetyMode safetyMode,bool poseResolved,
+                in LogicalRenderPose pose,in LogicalPhysicalSafetyResult safety)
+            {
+                LogicalGeneration=logicalGeneration;
+                Parent=parent;
+                LocalToWorld=localToWorld;
+                HasLocalBounds=hasLocalBounds;
+                LocalBounds=localBounds;
+                SafetyLimit=safetyLimit;
+                SafetyMode=safetyMode;
+                PoseResolved=poseResolved;
+                Pose=pose;
+                Safety=safety;
+            }
+        }
+        private static readonly Dictionary<Renderer,CameraIndependentRenderState>
+            s_CameraIndependentRenderStates=new();
+        private static long s_CameraIndependentRenderStateHitCount;
+        private static long s_CameraIndependentRenderStateMissCount;
+        private readonly struct RadialBasisResident
+        {
+            internal readonly LogicalMatrix3x3 Basis;
+            internal readonly RadialTransformBasisPacket Packet;
+
+            internal RadialBasisResident(
+                in LogicalMatrix3x3 basis,
+                in RadialTransformBasisPacket packet)
+            {
+                Basis = basis;
+                Packet = packet;
+            }
+        }
+        private static readonly Dictionary<Renderer, RadialBasisResident>
+            s_RadialBasisResidents = new();
+        private static readonly List<Renderer> s_RadialBasisRemovalScratch = new();
+        private static bool s_PreciseBasisResidentCacheEnabledForDebug = true;
+        private static long s_RadialBasisResidentHitCount;
+        private static long s_RadialBasisResidentMissCount;
         private static readonly List<Terrain> s_TerrainTargets = new List<Terrain>();
         // Terrain patch backendのRendererをカメラごとに取り出す再利用リストです。
         private static readonly List<MeshRenderer> s_TerrainPatchRenderers = new();
@@ -273,6 +336,7 @@ namespace Omni
             s_CameraHiddenLogicalTerrains = new();
         private static readonly List<(Terrain Terrain, bool Foliage)> s_CameraTerrainFoliage = new();
         private static readonly HashSet<EntityId> s_CompatibilityWarnings = new();
+        private static readonly HashSet<CompatibilityWarningKind> s_CompatibilityWarningKinds = new();
         // Camera callback内で型判定・警告整形を繰り返さないため、dirty時に分類した小集合です。
         private static readonly HashSet<Renderer> s_DedicatedWorldSpaceFallbackTargets = new();
         private static readonly HashSet<EntityId> s_DedicatedWorldSpaceWarned = new();
@@ -440,6 +504,184 @@ namespace Omni
         /// <summary>Camera hot-pathで走査するprecise fallback数です。</summary>
         internal static int PreciseTargetCount => s_PreciseTargets.Count;
 
+        /// <summary>Camera hot-pathに残るTextMeshProラベルRenderer数です。</summary>
+        /// <remarks>
+        /// TMProへのRuntime assembly参照を増やさず、診断要求時だけComponent名で判定します。
+        /// 通常描画フレームからは呼び出しません。
+        /// </remarks>
+        internal static int PreciseTextMeshProTargetCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (Renderer renderer in s_PreciseTargets)
+                {
+                    if (renderer != null &&
+                        renderer.gameObject.GetComponent("TextMeshPro") != null)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
+
+        /// <summary>BRG等から明示的にLegacy warp対象外へ指定されたRenderer数です。</summary>
+        internal static int WarpExcludedTargetCount => s_WarpExcluded.Count;
+
+        /// <summary>除外集合とLegacy対象集合へ同時に残る不正なRenderer数です。</summary>
+        internal static int WarpExcludedLegacyOverlapCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (Renderer renderer in s_WarpExcluded)
+                {
+                    if (renderer != null &&
+                        (s_Targets.Contains(renderer) || s_PreciseTargets.Contains(renderer) ||
+                         s_FastUnityTransformSet.Contains(renderer)))
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
+
+        /// <summary>Camera hot-pathに残るprecise対象のRenderer型別内訳です。</summary>
+        internal static (int Mesh, int Skinned, int Line, int Particle, int Other)
+            PreciseTargetTypeCounts
+        {
+            get
+            {
+                int mesh = 0;
+                int skinned = 0;
+                int line = 0;
+                int particle = 0;
+                int other = 0;
+                foreach (Renderer renderer in s_PreciseTargets)
+                {
+                    switch (renderer)
+                    {
+                        case MeshRenderer:
+                            mesh++;
+                            break;
+                        case SkinnedMeshRenderer:
+                            skinned++;
+                            break;
+                        case LineRenderer:
+                            line++;
+                            break;
+                        case ParticleSystemRenderer:
+                            particle++;
+                            break;
+                        default:
+                            other++;
+                            break;
+                    }
+                }
+
+                return (mesh, skinned, line, particle, other);
+            }
+        }
+
+        /// <summary>precise MeshRendererのうち実際に描画可能なMeshを持つ件数です。</summary>
+        internal static (int Drawable, int MissingFilter, int MissingMesh, int EmptyMesh)
+            PreciseMeshDrawableCounts
+        {
+            get
+            {
+                int drawable = 0;
+                int missingFilter = 0;
+                int missingMesh = 0;
+                int emptyMesh = 0;
+                foreach (Renderer target in s_PreciseTargets)
+                {
+                    if (target is not MeshRenderer renderer)
+                    {
+                        continue;
+                    }
+
+                    MeshFilter filter = renderer.GetComponent<MeshFilter>();
+                    if (filter == null)
+                    {
+                        missingFilter++;
+                    }
+                    else if (filter.sharedMesh == null)
+                    {
+                        missingMesh++;
+                    }
+                    else if (filter.sharedMesh.subMeshCount <= 0)
+                    {
+                        emptyMesh++;
+                    }
+                    else
+                    {
+                        drawable++;
+                    }
+                }
+
+                return (drawable, missingFilter, missingMesh, emptyMesh);
+            }
+        }
+
+        /// <summary>precise対象の派生・表示状態の内訳です。</summary>
+        internal static (int HiddenHierarchy, int RigidAnchor, int ForceOff,
+            int Disabled, int Inactive) PreciseTargetStateCounts
+        {
+            get
+            {
+                int hiddenHierarchy = 0;
+                int rigidAnchor = 0;
+                int forceOff = 0;
+                int disabled = 0;
+                int inactive = 0;
+                foreach (Renderer renderer in s_PreciseTargets)
+                {
+                    if (renderer == null)
+                    {
+                        continue;
+                    }
+
+                    if (s_RigidAnchor.Contains(renderer))
+                    {
+                        rigidAnchor++;
+                    }
+                    if (renderer.forceRenderingOff)
+                    {
+                        forceOff++;
+                    }
+                    if (!renderer.enabled)
+                    {
+                        disabled++;
+                    }
+                    if (!renderer.gameObject.activeInHierarchy)
+                    {
+                        inactive++;
+                    }
+
+                    for (Transform current = renderer.transform;
+                         current != null;
+                         current = current.parent)
+                    {
+                        HideFlags flags = current.gameObject.hideFlags | current.hideFlags;
+                        if ((flags & (HideFlags.DontSaveInEditor |
+                                      HideFlags.HideAndDontSave)) == 0)
+                        {
+                            continue;
+                        }
+
+                        hiddenHierarchy++;
+                        break;
+                    }
+                }
+
+                return (hiddenHierarchy, rigidAnchor, forceOff, disabled, inactive);
+            }
+        }
+
         /// <summary>指定RendererがCamera hot-pathのprecise対象かを返します。</summary>
         internal static bool IsPreciseTarget(Renderer renderer) =>
             renderer != null && s_PreciseTargets.Contains(renderer);
@@ -457,6 +699,34 @@ namespace Omni
 
         /// <summary>provider不在を負キャッシュしたRenderer数です。</summary>
         internal static int NegativePoseProviderTargetCount => s_NoPoseProviderTargets.Count;
+
+        /// <summary>Camera非依存Logical render state cacheのhit、miss、常駐数です。</summary>
+        internal static (long Hits,long Misses,int Count) CameraIndependentRenderStateCacheWork =>
+            (s_CameraIndependentRenderStateHitCount,
+             s_CameraIndependentRenderStateMissCount,
+             s_CameraIndependentRenderStates.Count);
+
+        internal static bool PreciseBasisResidentCacheEnabledForDebug =>
+            s_PreciseBasisResidentCacheEnabledForDebug;
+
+        internal static (long Hits, long Misses, int Count) RadialBasisResidentCacheWork =>
+            (s_RadialBasisResidentHitCount,
+             s_RadialBasisResidentMissCount,
+             s_RadialBasisResidents.Count);
+
+        internal static void SetPreciseBasisResidentCacheEnabledForDebug(bool enabled)
+        {
+            if (s_PreciseBasisResidentCacheEnabledForDebug == enabled)
+            {
+                return;
+            }
+
+            s_PreciseBasisResidentCacheEnabledForDebug = enabled;
+            s_RadialBasisResidents.Clear();
+            s_RadialBasisRemovalScratch.Clear();
+            s_RadialBasisResidentHitCount = 0;
+            s_RadialBasisResidentMissCount = 0;
+        }
 
         /// <summary>直近Cameraのpose評価、MPB、Bounds、precise件数です。</summary>
         internal static (int Pose, int Mpb, int Bounds, int Precise) LastCameraWork =>
@@ -697,7 +967,7 @@ namespace Omni
         /// </para>
         /// <para>
         /// <b>一時的な指定です。</b>マテリアルの SubShader タグ
-        /// （<c>"ScaleSpaceRadialRigidAnchor" = "True"</c>、<c>RadialTMPSDF.shader</c> 参照）が
+        /// （<c>"ScaleSpaceRadialRigidAnchor" = "True"</c>、Manager生成TMP sidecar等）が
         /// 唯一の真実であり、次回の <see cref="RefreshTargets"/>（Hierarchy 変更・シーン読込等で
         /// dirty になったとき）でタグの有無どおりに上書きされます。恒常的に剛体アンカーへ
         /// したい場合は、Renderer 単位でこのメソッドを呼ぶのではなく、マテリアルへタグを
@@ -851,10 +1121,18 @@ namespace Omni
             s_DynamicWorldSpaceFallbackCandidates.Clear();
             s_DedicatedWorldSpaceWarned.Clear();
             s_CompatibilityWarnings.Clear();
+            s_CompatibilityWarningKinds.Clear();
             s_PoseProviders.Clear();
             s_NoPoseProviderTargets.Clear();
             s_PoseProviderScratch.Clear();
             s_PoseProviderSearchCount = 0;
+            s_CameraIndependentRenderStates.Clear();
+            s_CameraIndependentRenderStateHitCount = 0;
+            s_CameraIndependentRenderStateMissCount = 0;
+            s_RadialBasisResidents.Clear();
+            s_RadialBasisRemovalScratch.Clear();
+            s_RadialBasisResidentHitCount = 0;
+            s_RadialBasisResidentMissCount = 0;
             s_CompatibilityWarningCallbackCount = 0;
             s_LogicalViewportVetoRefreshCount = 0;
             s_LogicalViewportVetoRendererScanCount = 0;
@@ -1111,6 +1389,7 @@ namespace Omni
             s_PoseProviders.Clear();
             s_NoPoseProviderTargets.Clear();
             s_PoseProviderScratch.Clear();
+            s_CameraIndependentRenderStates.Clear();
             s_TerrainTargets.Clear();
 
             // 非Radialの収集先もここで空にします。以前は全体teardown（DisableAll）でしか
@@ -1163,9 +1442,11 @@ namespace Omni
                     EnableObjectMotionVectors(r);
                     CacheRadialTargetClassification(r);
 
-                    // タグを唯一の真実として同期する。SetRigidAnchorWarp による手動指定は
-                    // 次回の収集でタグ通りに上書きされるため、診断・テスト用の一時指定に留まる。
-                    if (UsesRigidAnchorShader(r))
+                    // ShaderLabタグに加え、生成元Componentの明示契約も正本にする。
+                    // ShaderGraphは任意SubShaderタグを安定して保持できないため、タグだけへ
+                    // 同期すると公式TMP Graphへ移行したラベルが次回収集で解除される。
+                    if (UsesRigidAnchorShader(r) ||
+                        r.GetComponent<IRadialBatchCameraFacingLabelProvider>() != null)
                     {
                         s_RigidAnchor.Add(r);
                     }
@@ -1246,6 +1527,7 @@ namespace Omni
 
             WarnDedicatedWorldSpaceFallbacks();
             WarnIfOcclusionCullingIncompatible();
+            PruneRadialBasisResidents();
             s_TargetCacheStamp = OmniRenderCacheCoherency.Capture();
             s_HasTargetCacheStamp = true;
         }
@@ -2273,6 +2555,81 @@ namespace Omni
             return LogicalRenderPose.TryResolve(renderer.transform,out pose);
         }
 
+        /// <summary>
+        /// Cameraに依存しないRenderer姿勢と安全性を解決します。Camera依存providerが有効な場合は
+        /// 永続cacheへ入れず、従来どおりCameraごとに評価します。
+        /// </summary>
+        internal static bool TryResolveLogicalRenderState(
+            Renderer renderer,Camera camera,in SceneViewLogicalRenderContext context,
+            out LogicalRenderPose pose,out LogicalPhysicalSafetyResult safety,
+            out bool hasPrecomputedSafety)
+        {
+            pose=default;
+            safety=default;
+            hasPrecomputedSafety=false;
+            if(renderer==null||camera==null)
+            {
+                return false;
+            }
+
+            if (!s_PoseProviders.TryGetValue(renderer, out ILogicalRenderPoseProvider provider) &&
+                !s_NoPoseProviderTargets.Contains(renderer))
+            {
+                RegisterPoseProvider(renderer);
+                s_PoseProviders.TryGetValue(renderer, out provider);
+            }
+
+            if(provider is MonoBehaviour behaviour&&behaviour!=null&&behaviour.isActiveAndEnabled)
+            {
+                // providerはCamera別billboard等を返し得るため、成功/失敗のどちらも共有しません。
+                if(provider.TryGetLogicalRenderPose(camera,in context,out pose))
+                {
+                    return true;
+                }
+
+                return LogicalRenderPose.TryResolve(renderer.transform,out pose);
+            }
+
+            Transform target=renderer.transform;
+            Transform parent=target.parent;
+            Matrix4x4 localToWorld=target.localToWorldMatrix;
+            bool hasLocalBounds=
+                LogicalRenderProxyRegistry.TryGetLocalBounds(renderer,out Bounds localBounds);
+            ulong logicalGeneration=LogicalTransform.LogicalGeneration;
+            float safetyLimit=LogicalPhysicalSafety.Limit;
+            LogicalPhysicalSafetyMode safetyMode=LogicalPhysicalSafety.Mode;
+
+            if(s_CameraIndependentRenderStates.TryGetValue(
+                   renderer,out CameraIndependentRenderState cached)&&
+               cached.LogicalGeneration==logicalGeneration&&
+               cached.Parent==parent&&
+               cached.LocalToWorld.Equals(localToWorld)&&
+               cached.HasLocalBounds==hasLocalBounds&&
+               (!hasLocalBounds||cached.LocalBounds.Equals(localBounds))&&
+               cached.SafetyLimit.Equals(safetyLimit)&&
+               cached.SafetyMode==safetyMode)
+            {
+                s_CameraIndependentRenderStateHitCount++;
+                pose=cached.Pose;
+                safety=cached.Safety;
+                hasPrecomputedSafety=cached.PoseResolved&&cached.HasLocalBounds;
+                return cached.PoseResolved;
+            }
+
+            s_CameraIndependentRenderStateMissCount++;
+            bool poseResolved=LogicalRenderPose.TryResolve(target,out pose);
+            if(poseResolved&&hasLocalBounds)
+            {
+                safety=LogicalPhysicalSafety.Evaluate(in pose,in localBounds);
+                hasPrecomputedSafety=true;
+            }
+
+            s_CameraIndependentRenderStates[renderer]=new CameraIndependentRenderState(
+                logicalGeneration,parent,in localToWorld,hasLocalBounds,in localBounds,
+                safetyLimit,safetyMode,poseResolved,in pose,in safety);
+            return poseResolved;
+        }
+
         private static void TryEncapsulateUnityRendererBounds(Renderer renderer)
         {
             if(renderer==null||
@@ -3058,7 +3415,7 @@ namespace Omni
                 WriteGlobalWarpParameters(in parameters);
                 TryCreateSharedCameraPacket(
                     camera, in source, in logicalContext, identity,
-                    hasCameraRelativeFrame, in parameters,
+                    hasCameraRelativeFrame, rigidLabelsVisible, in parameters,
                     out sharedPacket);
                 WriteSharedCameraPacket(
                     context, useOrderedCommandBuffer, camera, in sharedPacket);
@@ -3100,6 +3457,15 @@ namespace Omni
             RadialSettings cullingBoundsSettings = useConservativeRadialBounds
                 ? RadialSettings.FromDriver(source.Driver)
                 : RadialSettings.Default;
+            float mappedEyeDistance = 0.0f;
+            bool hasMappedEyeDistance = useConservativeRadialBounds &&
+                hasLogicalCacheCenter &&
+                hasLogicalEye &&
+                RadialCullingBoundsBuilder.TryGetMappedEyeDistance(
+                    in logicalCacheCenter,
+                    in logicalEye,
+                    in cullingBoundsSettings,
+                    out mappedEyeDistance);
             // GPUは最終的にcamera-relativeのmapped空間を投影するため、Unity標準カリングへ渡す
             // Boundsの中心は常に描画中Cameraの物理位置に置きます。Observerのdriver位置へ置くと、
             // 別Cameraの錐台で正しく描画される物をCPU側で取りこぼします。
@@ -3232,14 +3598,18 @@ namespace Omni
                 }
 
                 poseEvaluatedCount++;
-                if(!TryResolveLogicalRenderPose(
-                    r,camera,in logicalContext,out LogicalRenderPose pose))
+                bool poseResolved=TryResolveLogicalRenderState(
+                    r,camera,in logicalContext,out LogicalRenderPose pose,
+                    out LogicalPhysicalSafetyResult cachedSafety,
+                    out bool hasPrecomputedSafety);
+                if(!poseResolved)
                 {
                     continue;
                 }
-
                 Renderer renderTarget;
                 LogicalPhysicalSafetyResult safetyResult;
+                bool prepared;
+                bool usesCachedSafeResult=false;
                 if (nativeIdentity)
                 {
                     // driverを持たないUnity標準表示ではGPU頂点も実Transformのままです。
@@ -3248,13 +3618,28 @@ namespace Omni
                     LogicalRenderProxyRegistry.Restore(r);
                     renderTarget = r;
                     safetyResult = default;
+                    prepared=true;
                 }
-                else if (!LogicalRenderProxyRegistry.TryPrepare(
-                             r,camera,in pose,out renderTarget,out safetyResult))
+                else if(hasPrecomputedSafety&&cachedSafety.IsSafe)
+                {
+                    prepared=LogicalRenderProxyRegistry.PrepareKnownSafe(
+                        r,in pose,in cachedSafety,warnIfNeutralizedButSafe:true);
+                    renderTarget=r;
+                    safetyResult=default;
+                    usesCachedSafeResult=prepared;
+                }
+                else
+                {
+                    prepared=hasPrecomputedSafety
+                    ? LogicalRenderProxyRegistry.TryPrepare(
+                        r,camera,in pose,in cachedSafety,out renderTarget,out safetyResult)
+                    : LogicalRenderProxyRegistry.TryPrepareCameraDependentPose(
+                        r,camera,in pose,out renderTarget,out safetyResult);
+                }
+                if(!prepared)
                 {
                     continue;
                 }
-
                 if (useConservativeRadialBounds)
                 {
                     // Logical proxyは既に有限なCamera追従Boundsを所有するため、二重適用しません。
@@ -3266,21 +3651,33 @@ namespace Omni
                     else
                     {
                         boundsBuildCount++;
-                        ApplyConservativeRadialCullingBounds(
-                            renderTarget, in safetyResult, hasLogicalCacheCenter,
-                            in logicalCacheCenter, hasLogicalEye, in logicalEye,
-                            physicalWarpCenter,
-                            in cullingBoundsSettings, source.IncludeUnwarpedCullingVolume,
-                            cameraBoundsRevision, EntityId.ToULong(r.GetEntityId()));
+                        if(usesCachedSafeResult)
+                        {
+                            ApplyConservativeRadialCullingBounds(
+                                renderTarget, in cachedSafety, hasLogicalCacheCenter,
+                                in logicalCacheCenter, hasMappedEyeDistance, mappedEyeDistance,
+                                physicalWarpCenter,
+                                in cullingBoundsSettings, source.IncludeUnwarpedCullingVolume,
+                                cameraBoundsRevision, EntityId.ToULong(r.GetEntityId()));
+                        }
+                        else
+                        {
+                            ApplyConservativeRadialCullingBounds(
+                                renderTarget, in safetyResult, hasLogicalCacheCenter,
+                                in logicalCacheCenter, hasMappedEyeDistance, mappedEyeDistance,
+                                physicalWarpCenter,
+                                in cullingBoundsSettings, source.IncludeUnwarpedCullingVolume,
+                                cameraBoundsRevision, EntityId.ToULong(r.GetEntityId()));
+                        }
                     }
                 }
-
                 using (OmniPerformanceMarkers.RadialPropertyBlock.Auto())
                 {
                     r.GetPropertyBlock(s_Block);
                     WriteWarpParameters(s_Block, in parameters);
                     if (nativeIdentity ||
                         !hasCameraRelativeFrame ||
+                        !hasLogicalCacheCenter ||
                         s_DedicatedWorldSpaceFallbackTargets.Contains(r))
                     {
                         // driverなしUnity標準表示では、元Rendererの実Transformとnative Boundsを
@@ -3291,7 +3688,7 @@ namespace Omni
                     else
                     {
                         WriteCameraScopedRadialTransform(
-                            s_Block,camera,source,in logicalContext,in pose,identity,
+                            s_Block,r,in logicalCacheCenter,in pose,identity,
                             s_RigidAnchor.Contains(r));
                     }
                     WriteLabelVisibility(
@@ -3328,10 +3725,13 @@ namespace Omni
                     t.GetSplatMaterialPropertyBlock(s_Block);
                     WriteWarpParameters(s_Block, in parameters);
                     // Terrain は地形そのもの（実体）なので剛体アンカーの対象外です。
-                    if (hasCameraRelativeFrame)
+                    if (hasCameraRelativeFrame &&
+                        hasLogicalCacheCenter &&
+                        LogicalRenderPose.TryResolve(
+                            t.transform, out LogicalRenderPose terrainPose))
                     {
                         WriteCameraScopedRadialTransform(
-                            s_Block, camera, source, in logicalContext, t.transform, identity,
+                            s_Block, null, in logicalCacheCenter, in terrainPose, identity,
                             rigidAnchor: false);
                     }
                     else
@@ -3394,14 +3794,22 @@ namespace Omni
                     {
                         patchRenderer.GetPropertyBlock(s_Block);
                         WriteWarpParameters(s_Block, in parameters);
-                        WriteCameraScopedRadialTransform(
-                            s_Block,
-                            camera,
-                            source,
-                            in logicalContext,
-                            t.transform,
-                            identity,
-                            rigidAnchor: false);
+                        if (hasLogicalCacheCenter &&
+                            LogicalRenderPose.TryResolve(
+                                t.transform, out LogicalRenderPose patchPose))
+                        {
+                            WriteCameraScopedRadialTransform(
+                                s_Block,
+                                patchRenderer,
+                                in logicalCacheCenter,
+                                in patchPose,
+                                identity,
+                                rigidAnchor: false);
+                        }
+                        else
+                        {
+                            ClearRadialTransformParameters(s_Block);
+                        }
                         patchRenderer.SetPropertyBlock(s_Block);
                         materialPropertyBlockWriteCount++;
                     }
@@ -3415,8 +3823,8 @@ namespace Omni
                             in terrainSafety,
                             hasTerrainSafety && hasLogicalCacheCenter,
                             in logicalCacheCenter,
-                            hasLogicalEye,
-                            in logicalEye,
+                            hasMappedEyeDistance,
+                            mappedEyeDistance,
                             physicalWarpCenter,
                             in cullingBoundsSettings,
                             source.IncludeUnwarpedCullingVolume,
@@ -3477,6 +3885,9 @@ namespace Omni
                     for (int i = 0; i < s_LogicalNonRadialTargets.Count; i++)
                     {
                         Renderer renderer = s_LogicalNonRadialTargets[i];
+                        if (!IsRendererLayerVisibleToCamera(camera, renderer))
+                            continue;
+
                         WarnCompatibilityOnce(
                             renderer, CompatibilityWarningKind.LogicalNonRadialRuntimeSnapshot);
                     }
@@ -3522,7 +3933,8 @@ namespace Omni
                 }
 
                 HideLogicalRendererForCamera(
-                    renderer, CompatibilityWarningKind.RadialTransformUnsupportedRendererHidden);
+                    camera, renderer,
+                    CompatibilityWarningKind.RadialTransformUnsupportedRendererHidden);
             }
 
             for (int i = 0; i < s_TerrainTargets.Count; i++)
@@ -3536,7 +3948,8 @@ namespace Omni
                 }
 
                 HideLogicalTerrainForCamera(
-                    terrain, CompatibilityWarningKind.RadialTransformUnsupportedTerrainHidden);
+                    camera, terrain,
+                    CompatibilityWarningKind.RadialTransformUnsupportedTerrainHidden);
             }
 
             // ここから下は「Radialシェーダーを一切使っていない」対象です。上の2ループは
@@ -3547,20 +3960,22 @@ namespace Omni
             for (int i = 0; i < s_LogicalNonRadialTargets.Count; i++)
             {
                 HideLogicalRendererForCamera(
-                    s_LogicalNonRadialTargets[i], CompatibilityWarningKind.NonRadialRendererHidden);
+                    camera, s_LogicalNonRadialTargets[i],
+                    CompatibilityWarningKind.NonRadialRendererHidden);
             }
 
             for (int i = 0; i < s_LogicalNonRadialTerrainTargets.Count; i++)
             {
                 HideLogicalTerrainForCamera(
-                    s_LogicalNonRadialTerrainTargets[i], CompatibilityWarningKind.NonRadialTerrainHidden);
+                    camera, s_LogicalNonRadialTerrainTargets[i],
+                    CompatibilityWarningKind.NonRadialTerrainHidden);
             }
         }
 
         private static bool HideLogicalRendererForCamera(
-            Renderer renderer, CompatibilityWarningKind warningKind)
+            Camera camera, Renderer renderer, CompatibilityWarningKind warningKind)
         {
-            if (renderer == null || renderer.forceRenderingOff ||
+            if (!IsRendererLayerVisibleToCamera(camera, renderer) || renderer.forceRenderingOff ||
                 OmniCullingDebug.DisableCulling)
             {
                 return false;
@@ -3574,9 +3989,9 @@ namespace Omni
         }
 
         private static bool HideLogicalTerrainForCamera(
-            Terrain terrain, CompatibilityWarningKind warningKind)
+            Camera camera, Terrain terrain, CompatibilityWarningKind warningKind)
         {
-            if (terrain == null || OmniCullingDebug.DisableCulling)
+            if (!IsTerrainLayerVisibleToCamera(camera, terrain) || OmniCullingDebug.DisableCulling)
             {
                 return false;
             }
@@ -3588,6 +4003,16 @@ namespace Omni
             WarnCompatibilityOnce(terrain, warningKind);
             return true;
         }
+
+        private static bool IsTerrainLayerVisibleToCamera(Camera camera, Terrain terrain)
+        {
+            if (camera == null || terrain == null)
+                return false;
+
+            int layer = terrain.gameObject.layer;
+            return (uint)layer < 32u && (camera.cullingMask & (1 << layer)) != 0;
+        }
+
         private static bool RequiresDedicatedWorldSpaceConversion(Renderer renderer)
         {
             if (renderer is LineRenderer line && line.useWorldSpace)
@@ -3623,8 +4048,15 @@ namespace Omni
         private static void WarnCompatibilityOnce(
             UnityEngine.Object context, CompatibilityWarningKind warningKind)
         {
-            // messageの翻訳・formatより先にEntityIdを予約し、既報Camera callbackでは文字列を生成しません。
-            if (context == null || !s_CompatibilityWarnings.Add(context.GetEntityId()))
+            // 個体は診断用に記録しますが、Console出力は種類ごとの最初の1件だけにします。
+            // 大規模Sceneで対象ごとにstack traceを作ると初回Repaintが分単位で停止するためです。
+            if (context == null)
+            {
+                return;
+            }
+
+            s_CompatibilityWarnings.Add(context.GetEntityId());
+            if (!s_CompatibilityWarningKinds.Add(warningKind))
             {
                 return;
             }
@@ -3634,7 +4066,7 @@ namespace Omni
             {
                 s_CompatibilityWarningCallbackCount++;
                 OmniPerformanceMarkers.NoteRadialCompatibilityWarningCallback();
-                Debug.LogWarning(message, context);
+                Debug.LogFormat(LogType.Warning,LogOption.NoStacktrace,context,"{0}",message);
             }
         }
 
@@ -4016,8 +4448,8 @@ namespace Omni
             in LogicalPhysicalSafetyResult safetyResult,
             bool hasLogicalWarpCenter,
             in LogicalPosition3 logicalWarpCenter,
-            bool hasLogicalEye,
-            in LogicalPosition3 logicalEye,
+            bool hasMappedEyeDistance,
+            float mappedEyeDistance,
             Vector3 physicalWarpCenter,
             in RadialSettings settings,
             bool includeUnwarpedCullingVolume,
@@ -4047,7 +4479,7 @@ namespace Omni
                     cameraRevision,
                     contentRevision);
             }
-            else if (!hasLogicalEye)
+            else if (!hasMappedEyeDistance)
             {
                 result = RadialCullingBoundsBuilder.CreateFailOpen(
                     physicalWarpCenter,
@@ -4057,10 +4489,10 @@ namespace Omni
             }
             else
             {
-                RadialCullingBoundsBuilder.TryBuild(
+                RadialCullingBoundsBuilder.TryBuildWithMappedEyeDistance(
                     in safetyResult.LogicalBounds,
                     in logicalWarpCenter,
-                    in logicalEye,
+                    mappedEyeDistance,
                     physicalWarpCenter,
                     in settings,
                     includeUnwarpedCullingVolume,
@@ -4436,6 +4868,96 @@ namespace Omni
             }
         }
 
+        /// <summary>
+        /// 同一Camera内で一度だけ解決した論理ワープ中心からRenderer固有packetを生成します。
+        /// Camera／Scene View文脈の探索をRenderer数だけ繰り返さないための描画hot pathです。
+        /// </summary>
+        private static void WriteCameraScopedRadialTransform(
+            MaterialPropertyBlock block,
+            Renderer renderer,
+            in LogicalPosition3 logicalCenter,
+            in LogicalRenderPose pose,
+            bool identity,
+            bool rigidAnchor)
+        {
+            if (block == null)
+            {
+                return;
+            }
+
+            if (!TryGetRadialBasisResident(
+                    renderer, in pose, out RadialTransformBasisPacket basisPacket) ||
+                !RadialTransform.TryCreate(
+                    logicalCenter, in pose, in basisPacket, out RadialTransform radialTransform))
+            {
+                ClearRadialTransformParameters(block);
+                return;
+            }
+
+            WriteRadialTransformParameters(block, in radialTransform);
+
+            if (rigidAnchor && !identity)
+            {
+                block.SetFloat(s_UseRigidAnchorId, 1.0f);
+            }
+        }
+
+        internal static bool TryGetRadialBasisResident(
+            Renderer renderer,
+            in LogicalRenderPose pose,
+            out RadialTransformBasisPacket packet)
+        {
+            packet = default;
+            if (s_PreciseBasisResidentCacheEnabledForDebug &&
+                renderer != null &&
+                s_RadialBasisResidents.TryGetValue(
+                    renderer, out RadialBasisResident resident) &&
+                resident.Basis.Equals(pose.Basis))
+            {
+                s_RadialBasisResidentHitCount++;
+                packet = resident.Packet;
+                return true;
+            }
+
+            s_RadialBasisResidentMissCount++;
+            if (!RadialTransform.TryCreateBasisPacket(pose.Basis, out packet))
+            {
+                return false;
+            }
+
+            if (s_PreciseBasisResidentCacheEnabledForDebug && renderer != null)
+            {
+                s_RadialBasisResidents[renderer] =
+                    new RadialBasisResident(pose.Basis, packet);
+            }
+
+            return true;
+        }
+
+        private static void PruneRadialBasisResidents()
+        {
+            if (s_RadialBasisResidents.Count == 0)
+            {
+                return;
+            }
+
+            s_RadialBasisRemovalScratch.Clear();
+            foreach (KeyValuePair<Renderer, RadialBasisResident> pair
+                     in s_RadialBasisResidents)
+            {
+                if (pair.Key == null || !s_CollectedSources.Contains(pair.Key))
+                {
+                    s_RadialBasisRemovalScratch.Add(pair.Key);
+                }
+            }
+
+            for (int i = 0; i < s_RadialBasisRemovalScratch.Count; i++)
+            {
+                s_RadialBasisResidents.Remove(s_RadialBasisRemovalScratch[i]);
+            }
+            s_RadialBasisRemovalScratch.Clear();
+        }
+
         internal static bool TryCreateCameraScopedRadialTransform(
             Camera camera,in RadialWarpSource source,
             in SceneViewLogicalRenderContext logicalContext,Transform target,
@@ -4703,6 +5225,7 @@ namespace Omni
             in SceneViewLogicalRenderContext logicalContext,
             bool identity,
             bool hasCameraRelativeFrame,
+            bool labelVisible,
             in WarpParameters parameters,
             out SharedCameraPacket packet)
         {
@@ -4732,7 +5255,8 @@ namespace Omni
                 }
             }
 
-            packet = new SharedCameraPacket(enabled, in parameters, in originRelative);
+            packet = new SharedCameraPacket(
+                enabled, labelVisible, in parameters, in originRelative);
             return enabled;
         }
 
@@ -4740,7 +5264,8 @@ namespace Omni
         {
             WarpParameters parameters = CreateIdentityParameters(camera);
             Vector4 originRelative = Vector4.zero;
-            return new SharedCameraPacket(false, in parameters, in originRelative);
+            return new SharedCameraPacket(
+                false, true, in parameters, in originRelative);
         }
 
         private static void WriteSharedCameraPacket(

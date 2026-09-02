@@ -16,6 +16,14 @@ namespace Omni.Editor.Manager
         public static void Run()
         {
             List<string> shaderGraphs = RadialMaterialConverter.ScanShaderGraphs("Assets");
+            List<Material> materials = RadialMaterialConverter.ScanMaterials("Assets");
+            if (!OmniMaterialGenerator.TryValidateAll(materials, out string validationReport))
+            {
+                Debug.LogError(validationReport);
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+
             int sgConverted = 0;
             for (int i = 0; i < shaderGraphs.Count; i++)
             {
@@ -23,7 +31,6 @@ namespace Omni.Editor.Manager
                     sgConverted++;
             }
 
-            List<Material> materials = RadialMaterialConverter.ScanMaterials("Assets");
             int matConverted = 0;
             int matFailed = 0;
             for (int i = 0; i < materials.Count; i++)

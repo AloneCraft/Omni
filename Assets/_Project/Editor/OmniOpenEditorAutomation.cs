@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Collections.Generic;
 using System.Text;
 using System.Reflection;
 using System.Xml;
@@ -362,6 +363,37 @@ public static class OmniOpenEditorAutomation
                         "CameraLayerMask_RejectsUnrelatedRendererBeforePreciseWork",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
                         "HlslFastPath_UsesNativeObjectMatrixAndExplicitCameraGate",
+                        "Omni.Editor.Manager.Tests.LogicalTransformOwnershipTests." +
+                        "RadialTransform_NonUniformBasis_NormalRowsMatchRenderedFiniteBasis",
+                        "Omni.Editor.Manager.Tests.LogicalTransformOwnershipTests." +
+                        "RadialTransform_HugePositionAndSmallerHugeScale_KeepIndependentExponents",
+                        "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
+                        "PreciseBasisResident_ReusesAcrossCamerasAndRefreshesAfterBasisChange",
+                        "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
+                        "PreciseBasisResident_DebugDisabled_DoesNotRetainRendererEntry",
+                        "Omni.Editor.Manager.Tests.LogicalRenderProxyRegistryTests." +
+                        "PrepareKnownSafe_RestoresPriorProxyAndPublishesSafeResult",
+                        "Omni.Editor.Manager.Tests.ProductSceneInteractionSmokeTests." +
+                        "HorizontalLookDominance_PureYaw_Passes",
+                        "Omni.Editor.Manager.Tests.ProductSceneInteractionSmokeTests." +
+                        "HorizontalLookDominance_PurePitch_Fails",
+                    });
+                return;
+            }
+
+            if (command == "run-precise-basis-resident-tests")
+            {
+                StartTests(
+                    id,
+                    "precise-basis-resident-regressions",
+                    new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
+                        "PreciseBasisResident_ReusesAcrossCamerasAndRefreshesAfterBasisChange",
+                        "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
+                        "PreciseBasisResident_DebugDisabled_DoesNotRetainRendererEntry",
                     });
                 return;
             }
@@ -421,6 +453,44 @@ public static class OmniOpenEditorAutomation
                         "BrgPropertyChange_RendererCompatibilityAndGameObjectState_RequestRebuild",
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
                         "StableResidentCacheDebugMenu_DefaultsOnAndUsesCommitRepaint",
+                        "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
+                        "EditorRefreshBoundary_DrainsBrgRequestWithoutExecuteAlwaysUpdate",
+                    });
+                return;
+            }
+
+            if (command == "run-tmp-brg-regression-tests")
+            {
+                StartTests(
+                    id,
+                    "tmp-brg-regressions",
+                    new[]
+                    {
+                        "Omni.Manager.Tests",
+                        "Omni.BatchRendering.Runtime.Tests",
+                    },
+                    TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Editor.Manager.Tests.SphereLabelRigidAnchorTests",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "DynamicPatch_RegisterInitiallyInactiveAndDisabled_ReusesResidentOnShow",
+                        "Omni.BatchRendering.Tests.RadialSceneBatchRendererServiceTests." +
+                        "DynamicPatch_DestroyedRenderer_ReleasesOnlyRemovedSlot",
+                    });
+                return;
+            }
+
+            if (command == "run-shader-pipeline-validator-tests")
+            {
+                StartTests(
+                    id,
+                    "shader-pipeline-validator",
+                    new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Editor.Manager.Tests.OmniShaderPipelineValidatorTests",
                     });
                 return;
             }
@@ -664,6 +734,8 @@ public static class OmniOpenEditorAutomation
                 "refresh" => Refresh(),
                 "sync-csharp-project" => SyncCSharpProject(),
                 "generate-radial-shaders" => GenerateRadialShaders(),
+                "migrate-active-scene-tmp-urp" =>
+                    Omni.Editor.Manager.OmniTmpUrpMaterialMigration.MigrateActiveScene(),
                 "generate-scene-brg-sidecars" => GenerateSceneBrgSidecars(),
                 "prepare-loaded-scene-brg-sidecars" =>
                     Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
@@ -686,6 +758,8 @@ public static class OmniOpenEditorAutomation
                     DisableMercuryCollidersForDiagnostics(),
                 "diagnostic-reload-active-scene" =>
                     ReloadActiveSceneForDiagnostics(),
+                "diagnostic-exclude-tmp-labels" =>
+                    ExcludeTextMeshProLabelsForDiagnostics(),
                 "diagnostic-domain-reload" =>
                     RequestDomainReloadForDiagnostics(),
                 "diagnostic-domain-reload-state" =>
@@ -693,6 +767,9 @@ public static class OmniOpenEditorAutomation
                 "scene-culling-state" => ReportSceneCullingState(),
                 "scene-culling-on" => SetSceneCullingForDiagnostics(true),
                 "scene-culling-off" => SetSceneCullingForDiagnostics(false),
+                "precise-basis-resident-state" => ReportPreciseBasisResidentState(),
+                "precise-basis-resident-on" => SetPreciseBasisResidentState(true),
+                "precise-basis-resident-off" => SetPreciseBasisResidentState(false),
                 "scene-brg-state" => ReportSceneBrgState(),
                 "scene-brg-legacy" => SetSceneBrgMode(RadialSceneBatchBackendMode.Legacy),
                 "scene-brg-batch" => SetSceneBrgMode(RadialSceneBatchBackendMode.BatchRendererGroup),
@@ -709,6 +786,96 @@ public static class OmniOpenEditorAutomation
                 "rebake-garden-radial" => RadialBaker.RebakeGardenLogicalRadialData(),
                 "open-galaxy-scene" => OpenGalaxySceneForVerification(),
                 "open-garden-scene" => OpenGardenSceneForVerification(),
+                "open-camera-combination-scene" => OpenProductSceneForVerification(
+                    "open-camera-combination-scene",
+                    "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity"),
+                "build-camera-combination-bisection" =>
+                    BuildCameraCombinationBisectionScenes(),
+                "build-camera-combination-bisection-round2" =>
+                    BuildCameraCombinationBisectionRound2Scenes(),
+                "build-camera-combination-bisection-round3" =>
+                    BuildCameraCombinationBisectionRound3Scenes(),
+                "build-camera-combination-bisection-round4" =>
+                    BuildCameraCombinationBisectionRound4Scenes(),
+                "build-tmp-radial-diagnostic-scenes" =>
+                    BuildTmpRadialDiagnosticScenes(),
+                "build-tmp-radial-single-diagnostic-scene" =>
+                    BuildTmpRadialSingleDiagnosticScene(),
+                "open-camera-combination-bisection-cb00" => OpenProductSceneForVerification(
+                    "open-camera-combination-bisection-cb00",
+                    "Assets/_Project/Scenes/CameraCombinationBisection/CB00_WithoutDominantRoot.unity"),
+                "open-camera-combination-bisection-cb01" => OpenProductSceneForVerification(
+                    "open-camera-combination-bisection-cb01",
+                    "Assets/_Project/Scenes/CameraCombinationBisection/CB01_DominantRootOnly.unity"),
+                "open-camera-combination-bisection-cb02" => OpenProductSceneForVerification(
+                    "open-camera-combination-bisection-cb02",
+                    "Assets/_Project/Scenes/CameraCombinationBisection/CB02_SmallSystemsOnly.unity"),
+                "open-camera-combination-bisection-cb03" => OpenProductSceneForVerification(
+                    "open-camera-combination-bisection-cb03",
+                    "Assets/_Project/Scenes/CameraCombinationBisection/CB03_AuxiliaryRootsOnly.unity"),
+                "open-camera-combination-bisection-cb04" => OpenProductSceneForVerification(
+                    "open-camera-combination-bisection-cb04",
+                    "Assets/_Project/Scenes/CameraCombinationBisection/CB04_SmallSystemsFirstHalf.unity"),
+                "open-camera-combination-bisection-cb05" => OpenProductSceneForVerification(
+                    "open-camera-combination-bisection-cb05",
+                    "Assets/_Project/Scenes/CameraCombinationBisection/CB05_SmallSystemsSecondHalf.unity"),
+                "open-camera-combination-bisection-cb06" => OpenProductSceneForVerification(
+                    "open-camera-combination-bisection-cb06",
+                    "Assets/_Project/Scenes/CameraCombinationBisection/CB06_DominantFirstHalf.unity"),
+                "open-camera-combination-bisection-cb07" => OpenProductSceneForVerification(
+                    "open-camera-combination-bisection-cb07",
+                    "Assets/_Project/Scenes/CameraCombinationBisection/CB07_DominantSecondHalf.unity"),
+                "open-tmp-radial-spheres-500" => OpenProductSceneForVerification(
+                    "open-tmp-radial-spheres-500",
+                    "Assets/_Project/Scenes/TmpRadialDiagnostics/TMP00_SpheresOnly_500.unity"),
+                "open-tmp-radial-labels-125" => OpenTmpRadialDiagnosticScene(
+                    "open-tmp-radial-labels-125",
+                    "Assets/_Project/Scenes/TmpRadialDiagnostics/TMP01_RadialLabelsOnly_125.unity"),
+                "open-tmp-radial-labels-250" => OpenTmpRadialDiagnosticScene(
+                    "open-tmp-radial-labels-250",
+                    "Assets/_Project/Scenes/TmpRadialDiagnostics/TMP02_RadialLabelsOnly_250.unity"),
+                "open-tmp-radial-labels-500" => OpenTmpRadialDiagnosticScene(
+                    "open-tmp-radial-labels-500",
+                    "Assets/_Project/Scenes/TmpRadialDiagnostics/TMP03_RadialLabelsOnly_500.unity"),
+                "open-tmp-radial-labels-1000" => OpenTmpRadialDiagnosticScene(
+                    "open-tmp-radial-labels-1000",
+                    "Assets/_Project/Scenes/TmpRadialDiagnostics/TMP04_RadialLabelsOnly_1000.unity"),
+                "open-tmp-radial-label-1" => OpenTmpRadialDiagnosticScene(
+                    "open-tmp-radial-label-1",
+                    "Assets/_Project/Scenes/TmpRadialDiagnostics/TMP05_RadialLabelOnly_1.unity"),
+                "open-cockpit-scene" => OpenProductSceneForVerification(
+                    "open-cockpit-scene",
+                    "Assets/Scenes/Cockpit/CockpitScene.unity"),
+                "open-ship-setup-scene" => OpenProductSceneForVerification(
+                    "open-ship-setup-scene",
+                    "Assets/Scenes/Cockpit/Scenes/ShipSetup.unity"),
+                "open-demo-scene" => OpenProductSceneForVerification(
+                    "open-demo-scene",
+                    "Assets/Scenes/Demo/Demo.unity"),
+                "open-scale-probe-scene" => OpenProductSceneForVerification(
+                    "open-scale-probe-scene",
+                    "Assets/Scenes/Galaxy/ScaleProbe.unity"),
+                "open-logical-original-transform-scene" => OpenProductSceneForVerification(
+                    "open-logical-original-transform-scene",
+                    "Assets/Scenes/LogicalOriginalTransform/LogicalOriginalTransform.unity"),
+                "open-logical-radial-transform-scene" => OpenProductSceneForVerification(
+                    "open-logical-radial-transform-scene",
+                    "Assets/Scenes/LogicalRadialTransform/LogicalRadialTransform.unity"),
+                "open-logical-transform-scene" => OpenProductSceneForVerification(
+                    "open-logical-transform-scene",
+                    "Assets/Scenes/LogicalTransform/LogicalTransform.unity"),
+                "open-oasis-scene" => OpenProductSceneForVerification(
+                    "open-oasis-scene",
+                    "Assets/Scenes/Oasis/OasisScene.unity"),
+                "open-saturn-scene" => OpenProductSceneForVerification(
+                    "open-saturn-scene",
+                    "Assets/Scenes/Saturn/Saturn.unity"),
+                "open-scale-scene" => OpenProductSceneForVerification(
+                    "open-scale-scene",
+                    "Assets/Scenes/Scale/Scale.unity"),
+                "open-terminal-scene" => OpenProductSceneForVerification(
+                    "open-terminal-scene",
+                    "Assets/Scenes/Terminal/TerminalScene.unity"),
                 "open-interaction-stage-s00" => OpenInteractionStageForVerification(
                     "S00_StandardPrimitive.unity"),
                 "open-interaction-stage-s01" => OpenInteractionStageForVerification(
@@ -800,6 +967,13 @@ public static class OmniOpenEditorAutomation
                 "enter-playmode" => EnterPlayMode(),
             "exit-playmode" => ExitPlayMode(),
                 "editor-state" => ReportEditorState(),
+                "describe-active-scene-bisection" => DescribeActiveSceneForBisection(),
+                "scene-navigation-state" =>
+                    OmniSceneViewVerification.DescribeNavigationState(),
+                "navigator-overlay-on" =>
+                    OmniSceneViewVerification.SetNavigatorOverlayVisibleForAutomation(true),
+                "navigator-overlay-off" =>
+                    OmniSceneViewVerification.SetNavigatorOverlayVisibleForAutomation(false),
                 "clear-console-buffer" => ClearConsoleBuffer(),
                 "galaxy-diagnose" => Omni.Galaxy.Editor.GalaxyDiagnostics.Describe(),
             "galaxy-scale-probe" => Omni.Galaxy.Editor.GalaxyScaleProbe.Begin(),
@@ -812,6 +986,726 @@ public static class OmniOpenEditorAutomation
             Debug.LogException(exception);
             WriteResponse(id, false, exception.ToString());
         }
+    }
+
+    private static string DescribeActiveSceneForBisection()
+    {
+        Scene scene = EditorSceneManager.GetActiveScene();
+        if (!scene.IsValid() || !scene.isLoaded)
+        {
+            return "active scene is not valid or loaded";
+        }
+
+        var builder = new StringBuilder();
+        GameObject[] roots = scene.GetRootGameObjects();
+        builder.Append("scene=").Append(scene.path)
+            .Append(", roots=").Append(roots.Length);
+        builder.Append(", ")
+            .Append(OmniSceneViewVerification.DescribeNavigationState());
+
+        for (int rootIndex = 0; rootIndex < roots.Length; rootIndex++)
+        {
+            GameObject root = roots[rootIndex];
+            Transform[] transforms = root.GetComponentsInChildren<Transform>(true);
+            Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+            MeshRenderer[] meshRenderers = root.GetComponentsInChildren<MeshRenderer>(true);
+            Camera[] cameras = root.GetComponentsInChildren<Camera>(true);
+            Omni.LogicalTransform[] logicalTransforms =
+                root.GetComponentsInChildren<Omni.LogicalTransform>(true);
+            MonoBehaviour[] behaviours = root.GetComponentsInChildren<MonoBehaviour>(true);
+            int activeRenderers = 0;
+            for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
+            {
+                Renderer renderer = renderers[rendererIndex];
+                if (renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy)
+                {
+                    activeRenderers++;
+                }
+            }
+
+            builder.AppendLine()
+                .Append(rootIndex.ToString(CultureInfo.InvariantCulture)).Append('|')
+                .Append(root.name).Append('|')
+                .Append("active=").Append(root.activeSelf ? "1" : "0").Append('|')
+                .Append("children=").Append(root.transform.childCount).Append('|')
+                .Append("go=").Append(transforms.Length).Append('|')
+                .Append("renderer=").Append(renderers.Length).Append('|')
+                .Append("activeRenderer=").Append(activeRenderers).Append('|')
+                .Append("meshRenderer=").Append(meshRenderers.Length).Append('|')
+                .Append("camera=").Append(cameras.Length).Append('|')
+                .Append("logical=").Append(logicalTransforms.Length).Append('|')
+                .Append("behaviour=").Append(behaviours.Length);
+        }
+
+        return builder.ToString();
+    }
+
+    private static string BuildCameraCombinationBisectionScenes()
+    {
+        const string sourcePath =
+            "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+        const string outputFolder =
+            "Assets/_Project/Scenes/CameraCombinationBisection";
+        const string withoutDominantPath =
+            outputFolder + "/CB00_WithoutDominantRoot.unity";
+        const string dominantOnlyPath =
+            outputFolder + "/CB01_DominantRootOnly.unity";
+        const string dominantRootName = "0_Origin+Logical+Radial:Orange";
+        const string lightRootName = "Directional Light";
+
+        if (Application.isPlaying)
+        {
+            return "build-camera-combination-bisection skipped: Play Mode is active.";
+        }
+
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (loadedScene.isLoaded && loadedScene.isDirty)
+            {
+                return "build-camera-combination-bisection skipped: a loaded Scene has unsaved changes.";
+            }
+        }
+
+        if (!AssetDatabase.IsValidFolder(outputFolder))
+        {
+            AssetDatabase.CreateFolder("Assets/_Project/Scenes", "CameraCombinationBisection");
+        }
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(withoutDominantPath) != null ||
+            AssetDatabase.LoadAssetAtPath<SceneAsset>(dominantOnlyPath) != null)
+        {
+            return "build-camera-combination-bisection skipped: diagnostic Scenes already exist.";
+        }
+        if (!AssetDatabase.CopyAsset(sourcePath, withoutDominantPath) ||
+            !AssetDatabase.CopyAsset(sourcePath, dominantOnlyPath))
+        {
+            throw new InvalidOperationException(
+                "Could not copy CameraCombinationVerification for diagnostic bisection.");
+        }
+
+        try
+        {
+            Scene withoutDominant = EditorSceneManager.OpenScene(
+                withoutDominantPath, OpenSceneMode.Single);
+            GameObject dominant = FindRootByName(withoutDominant, dominantRootName);
+            if (dominant == null)
+            {
+                throw new InvalidOperationException(
+                    $"Dominant root '{dominantRootName}' was not found.");
+            }
+            UnityEngine.Object.DestroyImmediate(dominant);
+            EditorSceneManager.SaveScene(withoutDominant);
+
+            Scene dominantOnly = EditorSceneManager.OpenScene(
+                dominantOnlyPath, OpenSceneMode.Single);
+            GameObject[] roots = dominantOnly.GetRootGameObjects();
+            for (int rootIndex = roots.Length - 1; rootIndex >= 0; rootIndex--)
+            {
+                GameObject root = roots[rootIndex];
+                if (!string.Equals(root.name, dominantRootName, StringComparison.Ordinal) &&
+                    !string.Equals(root.name, lightRootName, StringComparison.Ordinal))
+                {
+                    UnityEngine.Object.DestroyImmediate(root);
+                }
+            }
+            EditorSceneManager.SaveScene(dominantOnly);
+        }
+        finally
+        {
+            EditorSceneManager.OpenScene(sourcePath, OpenSceneMode.Single);
+        }
+
+        AssetDatabase.SaveAssets();
+        return
+            $"built CameraCombination bisection Scenes: {withoutDominantPath}, {dominantOnlyPath}";
+    }
+
+    private static GameObject FindRootByName(Scene scene, string name)
+    {
+        GameObject[] roots = scene.GetRootGameObjects();
+        for (int rootIndex = 0; rootIndex < roots.Length; rootIndex++)
+        {
+            if (string.Equals(roots[rootIndex].name, name, StringComparison.Ordinal))
+            {
+                return roots[rootIndex];
+            }
+        }
+        return null;
+    }
+
+    private static string BuildCameraCombinationBisectionRound2Scenes()
+    {
+        const string sourcePath =
+            "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+        const string restorePath =
+            "Assets/_Project/Scenes/CameraCombinationBisection/CB00_WithoutDominantRoot.unity";
+        const string outputFolder =
+            "Assets/_Project/Scenes/CameraCombinationBisection";
+        const string smallSystemsPath =
+            outputFolder + "/CB02_SmallSystemsOnly.unity";
+        const string auxiliaryRootsPath =
+            outputFolder + "/CB03_AuxiliaryRootsOnly.unity";
+
+        if (Application.isPlaying)
+        {
+            return "build-camera-combination-bisection-round2 skipped: Play Mode is active.";
+        }
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (loadedScene.isLoaded && loadedScene.isDirty)
+            {
+                return "build-camera-combination-bisection-round2 skipped: a loaded Scene has unsaved changes.";
+            }
+        }
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(smallSystemsPath) != null ||
+            AssetDatabase.LoadAssetAtPath<SceneAsset>(auxiliaryRootsPath) != null)
+        {
+            return "build-camera-combination-bisection-round2 skipped: diagnostic Scenes already exist.";
+        }
+        if (!AssetDatabase.CopyAsset(sourcePath, smallSystemsPath) ||
+            !AssetDatabase.CopyAsset(sourcePath, auxiliaryRootsPath))
+        {
+            throw new InvalidOperationException(
+                "Could not copy CameraCombinationVerification for round-2 bisection.");
+        }
+
+        try
+        {
+            Scene smallSystems = EditorSceneManager.OpenScene(
+                smallSystemsPath, OpenSceneMode.Single);
+            KeepCameraCombinationRootRange(smallSystems, 2, 9);
+            EditorSceneManager.SaveScene(smallSystems);
+
+            Scene auxiliaryRoots = EditorSceneManager.OpenScene(
+                auxiliaryRootsPath, OpenSceneMode.Single);
+            KeepCameraCombinationRootRange(auxiliaryRoots, 10, int.MaxValue);
+            EditorSceneManager.SaveScene(auxiliaryRoots);
+        }
+        finally
+        {
+            EditorSceneManager.OpenScene(restorePath, OpenSceneMode.Single);
+        }
+
+        AssetDatabase.SaveAssets();
+        return
+            $"built CameraCombination round-2 bisection Scenes: {smallSystemsPath}, {auxiliaryRootsPath}";
+    }
+
+    private static void KeepCameraCombinationRootRange(
+        Scene scene,
+        int firstIncludedRoot,
+        int lastIncludedRoot)
+    {
+        GameObject[] roots = scene.GetRootGameObjects();
+        for (int rootIndex = roots.Length - 1; rootIndex >= 0; rootIndex--)
+        {
+            bool keepDirectionalLight = rootIndex == 0;
+            bool keepIncludedRange =
+                rootIndex >= firstIncludedRoot && rootIndex <= lastIncludedRoot;
+            if (!keepDirectionalLight && !keepIncludedRange)
+            {
+                UnityEngine.Object.DestroyImmediate(roots[rootIndex]);
+            }
+        }
+    }
+
+    private static string BuildCameraCombinationBisectionRound3Scenes()
+    {
+        const string sourcePath =
+            "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+        const string restorePath =
+            "Assets/_Project/Scenes/CameraCombinationBisection/CB03_AuxiliaryRootsOnly.unity";
+        const string outputFolder =
+            "Assets/_Project/Scenes/CameraCombinationBisection";
+        const string firstHalfPath =
+            outputFolder + "/CB04_SmallSystemsFirstHalf.unity";
+        const string secondHalfPath =
+            outputFolder + "/CB05_SmallSystemsSecondHalf.unity";
+
+        if (Application.isPlaying)
+        {
+            return "build-camera-combination-bisection-round3 skipped: Play Mode is active.";
+        }
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (loadedScene.isLoaded && loadedScene.isDirty)
+            {
+                return "build-camera-combination-bisection-round3 skipped: a loaded Scene has unsaved changes.";
+            }
+        }
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(firstHalfPath) != null ||
+            AssetDatabase.LoadAssetAtPath<SceneAsset>(secondHalfPath) != null)
+        {
+            return "build-camera-combination-bisection-round3 skipped: diagnostic Scenes already exist.";
+        }
+        if (!AssetDatabase.CopyAsset(sourcePath, firstHalfPath) ||
+            !AssetDatabase.CopyAsset(sourcePath, secondHalfPath))
+        {
+            throw new InvalidOperationException(
+                "Could not copy CameraCombinationVerification for round-3 bisection.");
+        }
+
+        try
+        {
+            Scene firstHalf = EditorSceneManager.OpenScene(
+                firstHalfPath, OpenSceneMode.Single);
+            KeepCameraCombinationRootRange(firstHalf, 2, 5);
+            EditorSceneManager.SaveScene(firstHalf);
+
+            Scene secondHalf = EditorSceneManager.OpenScene(
+                secondHalfPath, OpenSceneMode.Single);
+            KeepCameraCombinationRootRange(secondHalf, 6, 9);
+            EditorSceneManager.SaveScene(secondHalf);
+        }
+        finally
+        {
+            EditorSceneManager.OpenScene(restorePath, OpenSceneMode.Single);
+        }
+
+        AssetDatabase.SaveAssets();
+        return
+            $"built CameraCombination round-3 bisection Scenes: {firstHalfPath}, {secondHalfPath}";
+    }
+
+    private static string BuildCameraCombinationBisectionRound4Scenes()
+    {
+        const string sourcePath =
+            "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+        const string outputFolder =
+            "Assets/_Project/Scenes/CameraCombinationBisection";
+        const string firstHalfPath =
+            outputFolder + "/CB06_DominantFirstHalf.unity";
+        const string secondHalfPath =
+            outputFolder + "/CB07_DominantSecondHalf.unity";
+        const string dominantRootName = "0_Origin+Logical+Radial:Orange";
+
+        if (Application.isPlaying)
+        {
+            return "build-camera-combination-bisection-round4 skipped: Play Mode is active.";
+        }
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (loadedScene.isLoaded && loadedScene.isDirty)
+            {
+                return "build-camera-combination-bisection-round4 skipped: a loaded Scene has unsaved changes.";
+            }
+        }
+        // この2資産は本メソッドだけが生成する診断コピーです。前回の不完全な分割結果を
+        // 使い続けないよう、元Sceneには触れず診断コピーだけを置換します。
+        AssetDatabase.DeleteAsset(firstHalfPath);
+        AssetDatabase.DeleteAsset(secondHalfPath);
+        if (!AssetDatabase.CopyAsset(sourcePath, firstHalfPath) ||
+            !AssetDatabase.CopyAsset(sourcePath, secondHalfPath))
+        {
+            throw new InvalidOperationException(
+                "Could not copy CameraCombinationVerification for dominant-root bisection.");
+        }
+
+        int firstUnits = 0;
+        int secondUnits = 0;
+        try
+        {
+            Scene firstHalf = EditorSceneManager.OpenScene(
+                firstHalfPath, OpenSceneMode.Single);
+            KeepOnlyRoot(firstHalf, dominantRootName);
+            firstUnits = KeepDominantContainerHalf(firstHalf, dominantRootName, keepFirst: true);
+            EditorSceneManager.SaveScene(firstHalf);
+
+            Scene secondHalf = EditorSceneManager.OpenScene(
+                secondHalfPath, OpenSceneMode.Single);
+            KeepOnlyRoot(secondHalf, dominantRootName);
+            secondUnits = KeepDominantContainerHalf(secondHalf, dominantRootName, keepFirst: false);
+            EditorSceneManager.SaveScene(secondHalf);
+        }
+        finally
+        {
+            EditorSceneManager.OpenScene(sourcePath, OpenSceneMode.Single);
+        }
+
+        AssetDatabase.SaveAssets();
+        return
+            $"built dominant-root bisection Scenes: {firstHalfPath} ({firstUnits} units), " +
+            $"{secondHalfPath} ({secondUnits} units)";
+    }
+
+    /// <summary>
+    /// TMPのRadial表示だけを球本体から分離して、個数勾配を計測できる診断Sceneを生成します。
+    /// 元CameraCombinationVerificationとPrefabは変更しません。
+    /// </summary>
+    private static string BuildTmpRadialDiagnosticScenes()
+    {
+        const string sourcePath =
+            "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+        const string outputFolder = "Assets/_Project/Scenes/TmpRadialDiagnostics";
+        const string dominantRootName = "0_Origin+Logical+Radial:Orange";
+        string[] outputPaths =
+        {
+            outputFolder + "/TMP00_SpheresOnly_500.unity",
+            outputFolder + "/TMP01_RadialLabelsOnly_125.unity",
+            outputFolder + "/TMP02_RadialLabelsOnly_250.unity",
+            outputFolder + "/TMP03_RadialLabelsOnly_500.unity",
+            outputFolder + "/TMP04_RadialLabelsOnly_1000.unity",
+        };
+        int[] counts = { 500, 125, 250, 500, 1000 };
+        bool[] labelsOnly = { false, true, true, true, true };
+
+        if (Application.isPlaying)
+        {
+            return "build-tmp-radial-diagnostic-scenes skipped: Play Mode is active.";
+        }
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (loadedScene.isLoaded && loadedScene.isDirty)
+            {
+                return "build-tmp-radial-diagnostic-scenes skipped: a loaded Scene has unsaved changes.";
+            }
+        }
+        if (!AssetDatabase.IsValidFolder(outputFolder))
+        {
+            AssetDatabase.CreateFolder(
+                "Assets/_Project/Scenes", "TmpRadialDiagnostics");
+        }
+
+        try
+        {
+            for (int index = 0; index < outputPaths.Length; index++)
+            {
+                AssetDatabase.DeleteAsset(outputPaths[index]);
+                if (!AssetDatabase.CopyAsset(sourcePath, outputPaths[index]))
+                {
+                    throw new InvalidOperationException(
+                        "Could not copy CameraCombinationVerification for TMP diagnostics: " +
+                        outputPaths[index]);
+                }
+
+                Scene diagnostic = EditorSceneManager.OpenScene(
+                    outputPaths[index], OpenSceneMode.Single);
+                KeepOnlyRoot(diagnostic, dominantRootName);
+                PrepareTmpRadialDiagnosticScene(
+                    diagnostic, dominantRootName, counts[index], labelsOnly[index]);
+                EditorSceneManager.SaveScene(diagnostic);
+            }
+        }
+        finally
+        {
+            EditorSceneManager.OpenScene(sourcePath, OpenSceneMode.Single);
+        }
+
+        AssetDatabase.SaveAssets();
+        return
+            "built TMP Radial diagnostic Scenes: spheres=500, labels=125/250/500/1000";
+    }
+
+    /// <summary>
+    /// URP入力MaterialからRadial生成までを、ワールドTMP一個だけで確認する最小Sceneを作ります。
+    /// 大量TMP Sceneを開く前のfail-fast境界として使用します。
+    /// </summary>
+    private static string BuildTmpRadialSingleDiagnosticScene()
+    {
+        const string sourcePath =
+            "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+        const string outputFolder = "Assets/_Project/Scenes/TmpRadialDiagnostics";
+        const string outputPath = outputFolder + "/TMP05_RadialLabelOnly_1.unity";
+        const string dominantRootName = "0_Origin+Logical+Radial:Orange";
+
+        if (Application.isPlaying)
+            return "build-tmp-radial-single-diagnostic-scene skipped: Play Mode is active.";
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (loadedScene.isLoaded && loadedScene.isDirty)
+            {
+                return
+                    "build-tmp-radial-single-diagnostic-scene skipped: " +
+                    "a loaded Scene has unsaved changes.";
+            }
+        }
+        if (!AssetDatabase.IsValidFolder(outputFolder))
+            AssetDatabase.CreateFolder("Assets/_Project/Scenes", "TmpRadialDiagnostics");
+
+        try
+        {
+            AssetDatabase.DeleteAsset(outputPath);
+            if (!AssetDatabase.CopyAsset(sourcePath, outputPath))
+            {
+                throw new InvalidOperationException(
+                    "Could not copy CameraCombinationVerification for one-TMP diagnostics.");
+            }
+
+            Scene diagnostic = EditorSceneManager.OpenScene(outputPath, OpenSceneMode.Single);
+            KeepOnlyRoot(diagnostic, dominantRootName);
+            PrepareTmpRadialDiagnosticScene(diagnostic, dominantRootName, 1, labelsOnly: true);
+            EditorSceneManager.SaveScene(diagnostic);
+        }
+        finally
+        {
+            EditorSceneManager.OpenScene(sourcePath, OpenSceneMode.Single);
+        }
+
+        AssetDatabase.SaveAssets();
+        return "built TMP Radial diagnostic Scene: labels=1";
+    }
+
+    private static void PrepareTmpRadialDiagnosticScene(
+        Scene scene,
+        string dominantRootName,
+        int count,
+        bool labelsOnly)
+    {
+        GameObject dominant = FindRootByName(scene, dominantRootName) ??
+            throw new InvalidOperationException(
+                $"Dominant root '{dominantRootName}' was not found.");
+        Transform container = null;
+        int largestChildCount = 0;
+        foreach (Transform candidate in dominant.GetComponentsInChildren<Transform>(true))
+        {
+            if (candidate == dominant.transform || candidate.childCount <= largestChildCount)
+            {
+                continue;
+            }
+
+            largestChildCount = candidate.childCount;
+            container = candidate;
+        }
+        if (container == null)
+        {
+            throw new InvalidOperationException("The dominant sphere container was not found.");
+        }
+
+        MonoBehaviour generator = null;
+        foreach (MonoBehaviour behaviour in container.GetComponents<MonoBehaviour>())
+        {
+            if (behaviour == null)
+            {
+                continue;
+            }
+
+            string typeName = behaviour.GetType().Name;
+            if (string.Equals(typeName, "CreateShpere", StringComparison.Ordinal) ||
+                string.Equals(typeName, "LogicalCreateSphere", StringComparison.Ordinal) ||
+                string.Equals(typeName, "FloatCreateSphere", StringComparison.Ordinal))
+            {
+                generator = behaviour;
+                break;
+            }
+        }
+        if (generator == null)
+        {
+            throw new InvalidOperationException(
+                "The dominant sphere container has no sphere generator.");
+        }
+
+        Type generatorType = generator.GetType();
+        const BindingFlags instancePrivate =
+            BindingFlags.Instance | BindingFlags.NonPublic;
+        FieldInfo countField = generatorType.GetField("Count", instancePrivate) ??
+            throw new MissingFieldException(generatorType.FullName, "Count");
+        countField.SetValue(generator, count);
+        MethodInfo regenerate = generatorType.BaseType?.GetMethod(
+            "Regenerate", instancePrivate) ??
+            throw new MissingMethodException(generatorType.FullName, "Regenerate");
+        regenerate.Invoke(generator, null);
+
+        for (int childIndex = container.childCount - 1; childIndex >= 0; childIndex--)
+        {
+            Transform sphere = container.GetChild(childIndex);
+            GameObject labelObject = FindTextMeshProObject(sphere);
+            if (labelsOnly)
+            {
+                if (labelObject == null)
+                {
+                    throw new InvalidOperationException(
+                        $"Sphere '{sphere.name}' has no TextMeshPro label.");
+                }
+
+                ClearDontSaveFlags(labelObject);
+                MeshRenderer sphereRenderer = sphere.GetComponent<MeshRenderer>();
+                MeshFilter sphereFilter = sphere.GetComponent<MeshFilter>();
+                Collider sphereCollider = sphere.GetComponent<Collider>();
+                if (sphereRenderer != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(sphereRenderer);
+                }
+                if (sphereFilter != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(sphereFilter);
+                }
+                if (sphereCollider != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(sphereCollider);
+                }
+            }
+            else if (labelObject != null)
+            {
+                UnityEngine.Object.DestroyImmediate(labelObject);
+            }
+        }
+
+        // 派生Sceneでは生成結果を固定する。再読込時にDontSaveラベルを複製し直さない。
+        UnityEngine.Object.DestroyImmediate(generator);
+        if (labelsOnly)
+        {
+            TmpRadialDiagnosticBootstrap bootstrap =
+                dominant.AddComponent<TmpRadialDiagnosticBootstrap>();
+            bootstrap.ArmOnSceneLoad();
+            EditorUtility.SetDirty(bootstrap);
+        }
+        EditorSceneManager.MarkSceneDirty(scene);
+    }
+
+    private static GameObject FindTextMeshProObject(Transform root)
+    {
+        MonoBehaviour[] behaviours = root.GetComponentsInChildren<MonoBehaviour>(true);
+        for (int index = 0; index < behaviours.Length; index++)
+        {
+            MonoBehaviour behaviour = behaviours[index];
+            if (behaviour != null &&
+                string.Equals(
+                    behaviour.GetType().FullName,
+                    "TMPro.TextMeshPro",
+                    StringComparison.Ordinal))
+            {
+                return behaviour.gameObject;
+            }
+        }
+
+        return null;
+    }
+
+    private static void ClearDontSaveFlags(GameObject root)
+    {
+        Transform[] transforms = root.GetComponentsInChildren<Transform>(true);
+        for (int index = 0; index < transforms.Length; index++)
+        {
+            GameObject current = transforms[index].gameObject;
+            current.hideFlags = HideFlags.None;
+            Component[] components = current.GetComponents<Component>();
+            for (int componentIndex = 0; componentIndex < components.Length; componentIndex++)
+            {
+                Component component = components[componentIndex];
+                if (component != null)
+                {
+                    component.hideFlags = HideFlags.None;
+                }
+            }
+        }
+    }
+
+    private static void KeepOnlyRoot(Scene scene, string includedRootName)
+    {
+        GameObject[] roots = scene.GetRootGameObjects();
+        for (int rootIndex = roots.Length - 1; rootIndex >= 0; rootIndex--)
+        {
+            string name = roots[rootIndex].name;
+            if (!string.Equals(name, includedRootName, StringComparison.Ordinal) &&
+                !string.Equals(name, "Directional Light", StringComparison.Ordinal))
+            {
+                UnityEngine.Object.DestroyImmediate(roots[rootIndex]);
+            }
+        }
+    }
+
+    private static int KeepDominantContainerHalf(
+        Scene scene,
+        string dominantRootName,
+        bool keepFirst)
+    {
+        GameObject dominant = FindRootByName(scene, dominantRootName) ??
+            throw new InvalidOperationException(
+                $"Dominant root '{dominantRootName}' was not found.");
+        Transform container = null;
+        int largestChildCount = 0;
+        foreach (Transform candidate in dominant.GetComponentsInChildren<Transform>(true))
+        {
+            if (candidate == dominant.transform || candidate.childCount <= largestChildCount)
+            {
+                continue;
+            }
+
+            largestChildCount = candidate.childCount;
+            container = candidate;
+        }
+        if (container == null || container.childCount < 2)
+        {
+            throw new InvalidOperationException(
+                "A renderer-unit container with at least two children was not found.");
+        }
+
+        int originalCount = container.childCount;
+        int split = originalCount / 2;
+        MonoBehaviour generator = null;
+        foreach (MonoBehaviour behaviour in container.GetComponents<MonoBehaviour>())
+        {
+            if (behaviour == null)
+            {
+                continue;
+            }
+
+            string typeName = behaviour.GetType().Name;
+            if (string.Equals(typeName, "CreateShpere", StringComparison.Ordinal) ||
+                string.Equals(typeName, "LogicalCreateSphere", StringComparison.Ordinal) ||
+                string.Equals(typeName, "FloatCreateSphere", StringComparison.Ordinal))
+            {
+                generator = behaviour;
+                break;
+            }
+        }
+        if (generator == null)
+        {
+            throw new InvalidOperationException(
+                "The dominant renderer-unit container has no sphere generator.");
+        }
+
+        Type generatorType = generator.GetType();
+        const BindingFlags instancePrivate =
+            BindingFlags.Instance | BindingFlags.NonPublic;
+        FieldInfo countField = generatorType.GetField("Count", instancePrivate) ??
+            throw new MissingFieldException(generatorType.FullName, "Count");
+
+        if (!keepFirst)
+        {
+            Transform firstRetained = container.GetChild(split);
+            Omni.LogicalTransform logical =
+                firstRetained.GetComponent<Omni.LogicalTransform>();
+            if (logical != null)
+            {
+                FieldInfo diameterField =
+                    generatorType.GetField("InitialDiameter", instancePrivate) ??
+                    throw new MissingFieldException(generatorType.FullName, "InitialDiameter");
+                FieldInfo distanceField =
+                    generatorType.GetField("InitialDistance", instancePrivate) ??
+                    throw new MissingFieldException(generatorType.FullName, "InitialDistance");
+                diameterField.SetValue(
+                    generator,
+                    (Omni.Core.LogicalScalarField)logical.LocalScale.X);
+                distanceField.SetValue(
+                    generator,
+                    (Omni.Core.LogicalScalarField)logical.LocalPosition.Z);
+            }
+            else
+            {
+                FieldInfo diameterField =
+                    generatorType.GetField("InitialDiameter", instancePrivate) ??
+                    throw new MissingFieldException(generatorType.FullName, "InitialDiameter");
+                FieldInfo distanceField =
+                    generatorType.GetField("InitialDistance", instancePrivate) ??
+                    throw new MissingFieldException(generatorType.FullName, "InitialDistance");
+                diameterField.SetValue(generator, firstRetained.localScale.x);
+                distanceField.SetValue(generator, firstRetained.localPosition.z);
+            }
+        }
+
+        countField.SetValue(generator, originalCount - split);
+        MethodInfo regenerate = generatorType.BaseType?.GetMethod(
+            "Regenerate", instancePrivate) ??
+            throw new MissingMethodException(generatorType.FullName, "Regenerate");
+        regenerate.Invoke(generator, null);
+        EditorUtility.SetDirty(generator);
+        return container.childCount;
     }
 
     private static string OpenGardenSceneForVerification()
@@ -839,6 +1733,97 @@ public static class OmniOpenEditorAutomation
         Scene scene = EditorSceneManager.OpenScene(gardenScenePath, OpenSceneMode.Single);
         SceneView.RepaintAll();
         return "open-garden-scene: " + scene.path;
+    }
+
+    private static string OpenProductSceneForVerification(string command, string scenePath)
+    {
+        if (Application.isPlaying)
+        {
+            return command + " skipped: Play Mode is active.";
+        }
+
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (loadedScene.isLoaded && loadedScene.isDirty)
+            {
+                return command + " skipped: a loaded Scene has unsaved changes.";
+            }
+        }
+
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath) == null)
+        {
+            return command + " skipped: Scene is missing: " + scenePath;
+        }
+
+        Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+        SceneView.RepaintAll();
+        return command + ": " + scene.path;
+    }
+
+    private static string OpenTmpRadialDiagnosticScene(string command, string scenePath)
+    {
+        string result = OpenProductSceneForVerification(command, scenePath);
+        Scene scene = EditorSceneManager.GetActiveScene();
+        if (!scene.IsValid() ||
+            !string.Equals(scene.path, scenePath, StringComparison.Ordinal))
+        {
+            return result;
+        }
+
+        TmpRadialDiagnosticBootstrap bootstrap =
+            UnityEngine.Object.FindFirstObjectByType<TmpRadialDiagnosticBootstrap>(
+                FindObjectsInactive.Include);
+        if (bootstrap == null)
+        {
+            throw new InvalidOperationException(
+                "TMP Radial diagnostic bootstrap was not found: " + scenePath);
+        }
+
+        bootstrap.ApplyNow();
+        RadialSceneBatchRendererService.RequestRebuild();
+        RadialSceneBatchRendererService.ProcessPendingChanges();
+        GameObject labelObject = FindTextMeshProObject(bootstrap.transform);
+        if (labelObject == null)
+        {
+            throw new InvalidOperationException(
+                "TMP Radial diagnostic label was not found: " + scenePath);
+        }
+
+        ConfigureTmpRadialDiagnosticSceneView(scenePath, labelObject.transform);
+        SceneView.RepaintAll();
+        return result + " (TMP state applied; Scene View reset)";
+    }
+
+    /// <summary>
+    /// TMP個数勾配Sceneを、直前に開いていた製品Sceneや失敗テストのScene View状態から隔離します。
+    /// Scene資産や製品Cameraは変更せず、診断用Scene Viewの論理Pivotだけを決定値へ戻します。
+    /// </summary>
+    private static void ConfigureTmpRadialDiagnosticSceneView(
+        string scenePath,
+        Transform diagnosticTarget)
+    {
+        SceneView sceneView = SceneView.lastActiveSceneView;
+        if (sceneView == null || sceneView.camera == null || diagnosticTarget == null)
+        {
+            throw new InvalidOperationException(
+                "Could not initialize the TMP diagnostic Scene View: " + scenePath);
+        }
+
+        // 診断対象そのものを正本にする。従来の固定Z=250は、1ラベルSceneでは
+        // 対象(z=1)をカメラ背面へ置き、Shader不具合と同じ空画面を作っていた。
+        Vector3 logicalCenter = diagnosticTarget.position;
+        Vector3 logicalForward = diagnosticTarget.TransformDirection(Vector3.forward).normalized;
+        Quaternion rotation = Quaternion.LookRotation(
+            logicalForward,
+            Vector3.up);
+        if (!OmniSceneViewVerification.TryConfigureLogicalViewForAutomation(
+                sceneView, logicalCenter, 2f, rotation, out string failure))
+        {
+            throw new InvalidOperationException(
+                "Could not recenter the TMP diagnostic Scene View: " +
+                scenePath + "; " + failure);
+        }
     }
 
     private static string OpenGalaxySceneForVerification()
@@ -1153,6 +2138,38 @@ public static class OmniOpenEditorAutomation
         }
         SceneView.RepaintAll();
         return "Reloaded active Scene without saving diagnostics: " + path;
+    }
+
+    /// <summary>
+    /// 現在のSceneにあるTextMeshPro MeshRendererだけをLegacyのCamera hot-pathから外します。
+    /// TMPラベルがRepaint停止の支配要因かを同一Scene・同一Cameraで測るための一時診断です。
+    /// Scene資産は保存せず、<c>diagnostic-reload-active-scene</c>で完全に復元できます。
+    /// </summary>
+    private static string ExcludeTextMeshProLabelsForDiagnostics()
+    {
+        Scene activeScene = EditorSceneManager.GetActiveScene();
+        var targets = new List<MeshRenderer>();
+        MeshRenderer[] renderers = Resources.FindObjectsOfTypeAll<MeshRenderer>();
+        for (int index = 0; index < renderers.Length; index++)
+        {
+            MeshRenderer renderer = renderers[index];
+            if (renderer == null || renderer.gameObject.scene != activeScene ||
+                EditorUtility.IsPersistent(renderer) ||
+                renderer.gameObject.GetComponent("TextMeshPro") == null)
+            {
+                continue;
+            }
+
+            targets.Add(renderer);
+        }
+
+        for (int index = 0; index < targets.Count; index++)
+        {
+            Omni.RadialGlobalRenderSystem.SetWarpExcluded(targets[index], true);
+        }
+
+        SceneView.RepaintAll();
+        return $"Excluded TextMeshPro labels from Legacy warp hot-path: {targets.Count}";
     }
 
     private static Transform FindLineupBodyForDiagnostics(string bodyName)
@@ -2263,6 +3280,20 @@ public static class OmniOpenEditorAutomation
             $"profileEditor={UnityEditorInternal.ProfilerDriver.profileEditor}, " +
             $"profileGPU={UnityEditorInternal.ProfilerDriver.profileGPU}, " +
             $"warpEnabled={Omni.RadialGlobalRenderSystem.WarpEnabled}";
+    }
+
+    private static string ReportPreciseBasisResidentState()
+    {
+        return Omni.Editor.BatchRendering.RadialSceneResidentCacheDiagnostics
+            .ReportPreciseBasisResidentState();
+    }
+
+    private static string SetPreciseBasisResidentState(bool enabled)
+    {
+        string state = Omni.Editor.BatchRendering.RadialSceneResidentCacheDiagnostics
+            .SetPreciseBasisResidentState(enabled);
+        SceneView.RepaintAll();
+        return state;
     }
 
     private static string BuildGalaxyScene()
