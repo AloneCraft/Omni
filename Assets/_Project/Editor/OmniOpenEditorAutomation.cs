@@ -563,6 +563,10 @@ public static class OmniOpenEditorAutomation
                            "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                             "RightDragScript_PacesThreeMeaningfulSegmentsForSlowSceneView",
                            "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                            "RightDragScript_PressesAndReleasesRequestedKeyBeforeMouseDrag",
+                           "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
+                            "U08Acceptance_ExercisesForwardThenLookInS00AndGalaxy",
+                           "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                             "LeftDragScript_SettlesCursorAndSendsCompleteButtonGesture",
                           "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests." +
                           "PointerScript_UsesSharedPostFocusClutchReleaseAndCursorSettle",
@@ -616,12 +620,18 @@ public static class OmniOpenEditorAutomation
                         "SpaceLookScenarioMatrix_ContainsTwelveResolvableCells",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "SpaceLookScenarioOrientations_AreDeterministic",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                        "SpaceLookWithForwardScenario_ResolvesPreDragWChord",
                          "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                          "SpaceLookEligibility_Rejects2DAndRotationLock",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                            "SpaceLookDragOwnership_LatchedMouseDownDoesNotWaitForUnityFpsTool",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                            "SpaceLookInput_ObservesBeforeAndAppliesAfterUnitySceneViewHandling",
+                           "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                           "SpaceLookAndFreeFlight_ComposeTranslationBeforeDelayedRotation",
+                           "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                           "SpaceLookTranslationRebase_PreservesExactLogicalDisplacement",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                           "SpaceLookPointerOwnership_UsesCurrentSceneGuiViewportNotMouseOverCache",
                           "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +

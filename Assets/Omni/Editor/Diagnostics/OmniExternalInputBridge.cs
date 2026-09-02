@@ -225,6 +225,27 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
+        /// RMBを保持したまま指定キーを先に押して離し、その後の実ドラッグが並進を戻さないか検証します。
+        /// </summary>
+        internal static void RequestRightDragAfterKeyPress(
+            SceneView sceneView,
+            Vector2 startGuiPosition,
+            Vector2 endGuiPosition,
+            int preDragVirtualKey,
+            Action<bool, string> completion)
+        {
+            RequestCore(
+                sceneView,
+                startGuiPosition,
+                endGuiPosition,
+                OmniExternalInputKind.MouseRightDrag,
+                preDragVirtualKey,
+                0,
+                null,
+                completion);
+        }
+
+        /// <summary>
         /// Scene View上の始点から終点へ、外部Windowsプロセスで実LMBドラッグを送ります。
         /// Move/Rotate/Scaleギズモの検証では製品APIを直接呼ばず、この物理入力列だけを使います。
         /// </summary>
@@ -404,10 +425,26 @@ namespace Omni.Editor.Diagnostics
                     }
                     break;
                 case OmniExternalInputKind.MouseRightDrag:
+                    if (request.virtualKey < 0 ||
+                        request.virtualKey > ushort.MaxValue ||
+                        request.wheelDelta != 0)
+                    {
+                        reason = "right mouse drag payload is invalid";
+                        return false;
+                    }
+                    if (request.screenEndX < request.sceneViewLeft ||
+                        request.screenEndX >= request.sceneViewRight ||
+                        request.screenEndY < request.sceneViewTop ||
+                        request.screenEndY >= request.sceneViewBottom)
+                    {
+                        reason = "mouse drag end is outside the Scene View rectangle";
+                        return false;
+                    }
+                    break;
                 case OmniExternalInputKind.MouseLeftDrag:
                     if (request.virtualKey != 0 || request.wheelDelta != 0)
                     {
-                        reason = "mouse drag payload is invalid";
+                        reason = "left mouse drag payload is invalid";
                         return false;
                     }
                     if (request.screenEndX < request.sceneViewLeft ||

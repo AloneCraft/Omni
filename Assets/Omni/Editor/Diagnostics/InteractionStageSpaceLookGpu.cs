@@ -30,6 +30,7 @@ namespace Omni.Editor.Diagnostics
         private const float MinimumGpuShiftPixels = 12.0f;
         private const int MinimumTargetPixels = 100;
         private const string DefaultScenarioId = "roll-horizontal";
+        private const int ForwardVirtualKey = 0x57;
 
         private static readonly string[] ScenarioIds =
         {
@@ -107,12 +108,14 @@ namespace Omni.Editor.Diagnostics
                 string id,
                 Quaternion startRotation,
                 Vector2 requestedDrag,
-                RmbCameraMode cameraMode)
+                RmbCameraMode cameraMode,
+                int preDragVirtualKey = 0)
             {
                 Id = id;
                 StartRotation = startRotation;
                 RequestedDrag = requestedDrag;
                 CameraMode = cameraMode;
+                PreDragVirtualKey = preDragVirtualKey;
             }
 
             internal string Id { get; }
@@ -122,6 +125,8 @@ namespace Omni.Editor.Diagnostics
             internal Vector2 RequestedDrag { get; }
 
             internal RmbCameraMode CameraMode { get; }
+
+            internal int PreDragVirtualKey { get; }
 
             internal bool UsesNativePan =>
                 CameraMode == RmbCameraMode.TwoD ||
@@ -221,6 +226,21 @@ namespace Omni.Editor.Diagnostics
 
             cameraMode = string.Empty;
             requestedDrag = Vector2.zero;
+            return false;
+        }
+
+        /// <summary>RMBドラッグ前に押して離すWindows仮想キーをテストへ公開します。</summary>
+        internal static bool TryResolvePreDragVirtualKeyForTesting(
+            string scenarioId,
+            out int preDragVirtualKey)
+        {
+            if (TryResolveScenario(scenarioId, out SpaceLookScenario scenario))
+            {
+                preDragVirtualKey = scenario.PreDragVirtualKey;
+                return true;
+            }
+
+            preDragVirtualKey = 0;
             return false;
         }
 
@@ -749,31 +769,44 @@ namespace Omni.Editor.Diagnostics
             }
 
             s_Phase = Phase.WaitExternalInput;
+            Action<bool, string> completion = (succeeded, evidence) =>
+            {
+                if (!s_Running)
+                {
+                    return;
+                }
+                s_ExternalInputSucceeded = succeeded;
+                s_ExternalInputEvidence = evidence;
+                if (!succeeded)
+                {
+                    Finish(
+                        false,
+                        $"External {s_SceneName}/{s_Scenario.Id} RMB drag failed: " +
+                        evidence);
+                    return;
+                }
+                // Unity標準clutchのMouseUp直後は、Omniのpost-Unity適用と論理Viewportの
+                // 再構築が同じEditor更新境界を通過します。その過渡Eyeを安定値として
+                // 保存せず、先に収束窓を通してから記録します。
+                Begin(Phase.SettleAfterInput, PostGestureStabilityUpdates);
+            };
+
+            if (s_Scenario.PreDragVirtualKey != 0)
+            {
+                OmniExternalInputBridge.RequestRightDragAfterKeyPress(
+                    s_SceneView,
+                    start,
+                    end,
+                    s_Scenario.PreDragVirtualKey,
+                    completion);
+                return;
+            }
+
             OmniExternalInputBridge.RequestRightDrag(
                 s_SceneView,
                 start,
                 end,
-                (succeeded, evidence) =>
-                {
-                    if (!s_Running)
-                    {
-                        return;
-                    }
-                    s_ExternalInputSucceeded = succeeded;
-                    s_ExternalInputEvidence = evidence;
-                    if (!succeeded)
-                    {
-                        Finish(
-                            false,
-                            $"External {s_SceneName}/{s_Scenario.Id} RMB drag failed: " +
-                            evidence);
-                        return;
-                    }
-                    // Unity標準clutchのMouseUp直後は、Omniのpost-Unity適用と論理Viewportの
-                    // 再構築が同じEditor更新境界を通過します。その過渡Eyeを安定値として
-                    // 保存せず、先に収束窓を通してから記録します。
-                    Begin(Phase.SettleAfterInput, PostGestureStabilityUpdates);
-                });
+                completion);
         }
 
         private static void RecordPostInputState()
@@ -850,10 +883,16 @@ namespace Omni.Editor.Diagnostics
             LogicalPosition3 expectedEye = hasDriverDiagnostics
                 ? driver.StartEye
                 : s_StartEye;
+            bool requiresEyeTranslation = orthographic ||
+                s_Scenario.PreDragVirtualKey != 0;
             bool eyeTransitionValid = eyeAvailable &&
-                (orthographic
+                (requiresEyeTranslation
                     ? !actualEye.Equals(expectedEye)
                     : actualEye.Equals(expectedEye));
+            bool rotationOriginMatchesEye = eyeAvailable &&
+                hasDriverDiagnostics &&
+                (s_Scenario.PreDragVirtualKey == 0 ||
+                 actualEye.Equals(driver.RotationOriginEye));
             float recordedRotationDrift = s_HasPostInputState
                 ? Quaternion.Angle(actual, s_PostInputRotation)
                 : float.PositiveInfinity;
@@ -911,6 +950,7 @@ namespace Omni.Editor.Diagnostics
                 !eyeAvailable ||
                 !snapshotAvailable ||
                 !eyeTransitionValid ||
+                !rotationOriginMatchesEye ||
                 !hasDriverDiagnostics ||
                 !driver.Completed ||
                 driver.AppliedDragEventCount <= 0 ||
@@ -946,7 +986,9 @@ namespace Omni.Editor.Diagnostics
                     $"axis={axisDiagnostic}, " +
                     $"eye={eyeAvailable}:settled={s_StartEye}, post={s_PostInputEye}, " +
                     $"gesture={expectedEye}->{actualEye}, " +
-                    $"eyeTransition={eyeTransitionValid}, postStable=" +
+                    $"eyeTransition={eyeTransitionValid}, " +
+                    $"rotationOrigin={driver.RotationOriginEye}/" +
+                    $"{rotationOriginMatchesEye}, postStable=" +
                     $"{recordedEyeStable}/{recordedPivotStable}, " +
                     $"orbitPivotStable={orbitPivotStable}, mode={modeMaintained}, " +
                     $"gpu={s_BeforeTargetCentre}->{s_AfterTargetCentre} shift={gpuShift} " +
@@ -966,7 +1008,8 @@ namespace Omni.Editor.Diagnostics
                 $"expectedError={expectedError:G6}deg, " +
                 $"postApplyDrift={postApplyDrift:G6}deg, driver=" +
                 $"{driver.AppliedDragEventCount}/{driver.CumulativeDelta}, " +
-                $"logicalEye={s_StartEye}->{actualEye}, gpuShift={gpuShift}, " +
+                $"logicalEye={s_StartEye}->{actualEye}, " +
+                $"rotationOrigin={driver.RotationOriginEye}, gpuShift={gpuShift}, " +
                 $"stableRepaints={PostGestureStabilityUpdates + PostGestureConfirmationUpdates}, " +
                 $"pixels={s_BeforeTargetPixels}/{s_AfterTargetPixels}, " +
                 $"external={s_ExternalInputEvidence}, captures={s_BeforePath}|{s_AfterPath}");
@@ -1259,7 +1302,16 @@ namespace Omni.Editor.Diagnostics
             RmbCameraMode cameraMode;
             string postureId;
             string directionId;
+            int preDragVirtualKey = 0;
             if (parts.Length == 3 &&
+                string.Equals(parts[2], "w", StringComparison.Ordinal))
+            {
+                cameraMode = RmbCameraMode.Perspective;
+                postureId = parts[0];
+                directionId = parts[1];
+                preDragVirtualKey = ForwardVirtualKey;
+            }
+            else if (parts.Length == 3 &&
                 string.Equals(parts[0], "orthographic", StringComparison.Ordinal) &&
                 string.Equals(parts[1], "roll", StringComparison.Ordinal))
             {
@@ -1301,7 +1353,8 @@ namespace Omni.Editor.Diagnostics
                 normalized,
                 startRotation,
                 requestedDrag,
-                cameraMode);
+                cameraMode,
+                preDragVirtualKey);
             return true;
         }
 

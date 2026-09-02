@@ -87,6 +87,9 @@ namespace Omni.Editor.Manager.Tests
         [TestCase((int)OmniExternalInputKind.MouseClick, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseMove, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseRightDrag, 0, 0, true)]
+        [TestCase((int)OmniExternalInputKind.MouseRightDrag, 0x57, 0, true)]
+        [TestCase((int)OmniExternalInputKind.MouseRightDrag, -1, 0, false)]
+        [TestCase((int)OmniExternalInputKind.MouseRightDrag, 0x10000, 0, false)]
         [TestCase(9, 0, 0, true)]
         [TestCase((int)OmniExternalInputKind.MouseWheel, 0, 120, true)]
         [TestCase((int)OmniExternalInputKind.KeyDown, 0x46, 0, true)]
@@ -458,6 +461,78 @@ namespace Omni.Editor.Manager.Tests
                 "Thread.Sleep(RightDragMoveDelayMilliseconds);",
                 source);
             StringAssert.DoesNotContain("Thread.Sleep(25);", source);
+        }
+
+        [Test]
+        public void RightDragScript_PressesAndReleasesRequestedKeyBeforeMouseDrag()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniGalaxyExternalInput.ps1"));
+            int rightDrag = source.IndexOf(
+                "public static Result SendRightDrag(",
+                StringComparison.Ordinal);
+            int mouseDown = source.IndexOf(
+                "Flags = MouseRightDown",
+                rightDrag,
+                StringComparison.Ordinal);
+            int keyDown = source.IndexOf(
+                "VirtualKey = checked((ushort)preDragVirtualKey)",
+                mouseDown,
+                StringComparison.Ordinal);
+            int keyUp = source.IndexOf(
+                "Flags = KeyUp",
+                keyDown,
+                StringComparison.Ordinal);
+            int mouseMove = source.IndexOf(
+                "Flags = MouseMove",
+                keyUp,
+                StringComparison.Ordinal);
+            int mouseUp = source.IndexOf(
+                "Flags = MouseRightUp",
+                mouseMove,
+                StringComparison.Ordinal);
+
+            Assert.That(rightDrag, Is.GreaterThanOrEqualTo(0));
+            Assert.That(mouseDown, Is.GreaterThan(rightDrag));
+            Assert.That(keyDown, Is.GreaterThan(mouseDown));
+            Assert.That(keyUp, Is.GreaterThan(keyDown));
+            Assert.That(mouseMove, Is.GreaterThan(keyUp));
+            Assert.That(mouseUp, Is.GreaterThan(mouseMove));
+            StringAssert.Contains("RightDragPreDragKeyHoldMilliseconds = 400", source);
+            StringAssert.Contains("RightDragWithPreDragKeyExpectedInputCount", source);
+            StringAssert.Contains(
+                "if (preDragVirtualKey != 0)",
+                source);
+            StringAssert.DoesNotContain("accepted += cleanupKeyUpAccepted", source);
+        }
+
+        [Test]
+        public void U08Acceptance_ExercisesForwardThenLookInS00AndGalaxy()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniGalaxyU08Acceptance.ps1"));
+            int scenarioCount = 0;
+            int searchIndex = 0;
+            const string scenario = "'upright-horizontal-w'";
+            while ((searchIndex = source.IndexOf(
+                       scenario,
+                       searchIndex,
+                       StringComparison.Ordinal)) >= 0)
+            {
+                scenarioCount++;
+                searchIndex += scenario.Length;
+            }
+
+            Assert.That(
+                scenarioCount,
+                Is.EqualTo(2),
+                "S00の全Perspective行列とGalaxy最終受入の両方に必要です。");
         }
 
         private static void AssertOwnerPumpsBeforeDeadline(

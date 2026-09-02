@@ -724,6 +724,24 @@ namespace Omni.Editor.Manager.Tests
                 "roll-horizontal", Vector3.forward, Vector3.left);
         }
 
+        [Test]
+        public void SpaceLookWithForwardScenario_ResolvesPreDragWChord()
+        {
+            Assert.That(
+                InteractionStageSpaceLookGpu.TryResolveScenarioForTesting(
+                    "upright-horizontal-w",
+                    out Quaternion rotation,
+                    out Vector2 drag),
+                Is.True);
+            Assert.That(rotation, Is.EqualTo(Quaternion.identity));
+            Assert.That(drag, Is.EqualTo(new Vector2(40.0f, 0.0f)));
+            Assert.That(
+                InteractionStageSpaceLookGpu.TryResolvePreDragVirtualKeyForTesting(
+                    "upright-horizontal-w", out int virtualKey),
+                Is.True);
+            Assert.That(virtualKey, Is.EqualTo(0x57));
+        }
+
         [TestCase(false, false, true)]
         [TestCase(true, false, false)]
         [TestCase(false, true, false)]
@@ -808,6 +826,55 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains(
                 "EditorApplication.delayCall += ApplyPendingRotationsAfterUnity", driverSource,
                 "Omni rotation must be committed only after Unity finishes its own Scene View event.");
+        }
+
+        [Test]
+        public void SpaceLookAndFreeFlight_ComposeTranslationBeforeDelayedRotation()
+        {
+            string freeFlightSource = File.ReadAllText(Path.Combine(
+                UnityEngine.Application.dataPath,
+                "Omni/Editor/SceneViewNavigation/OmniFreeFlightDriver.cs"));
+            string spaceLookSource = File.ReadAllText(Path.Combine(
+                UnityEngine.Application.dataPath,
+                "Omni/Editor/SceneViewNavigation/OmniSpaceLookDriver.cs"));
+
+            StringAssert.Contains(
+                "OmniSpaceLookDriver.NotifyLogicalTranslation(sceneView, translation)",
+                freeFlightSource,
+                "Free-flight translation must rebase the delayed RMB-look origin.");
+            StringAssert.Contains(
+                "TryRebaseForLogicalTranslation", spaceLookSource,
+                "Delayed RMB look must not restore the mouse-down StartEye after free-flight movement.");
+        }
+
+        [Test]
+        public void SpaceLookTranslationRebase_PreservesExactLogicalDisplacement()
+        {
+            LogicalPosition3 originEye = new LogicalPosition3(new LogicalVector3(
+                Parse("1e20"), Parse("-2e20"), Parse("3e20")));
+            LogicalPosition3 originFocus = new LogicalPosition3(new LogicalVector3(
+                Parse("1e20"), Parse("-2e20"), Parse("3.000000000000001e20")));
+            LogicalVector3 translation = new LogicalVector3(
+                Parse("125"), Parse("-250"), Parse("500"));
+
+            Assert.That(
+                OmniSpaceLookDriver.TryRebaseForLogicalTranslation(
+                    originEye,
+                    originFocus,
+                    translation,
+                    out LogicalPosition3 rebasedEye,
+                    out LogicalPosition3 rebasedFocus),
+                Is.True);
+            Assert.That(
+                LogicalPosition3.TryDifference(
+                    rebasedEye, originEye, out LogicalVector3 eyeDelta),
+                Is.True);
+            Assert.That(
+                LogicalPosition3.TryDifference(
+                    rebasedFocus, originFocus, out LogicalVector3 focusDelta),
+                Is.True);
+            Assert.That(eyeDelta, Is.EqualTo(translation));
+            Assert.That(focusDelta, Is.EqualTo(translation));
         }
 
         [TestCase(EventType.MouseDown, 1, false, 100.0f, 100.0f, true)]

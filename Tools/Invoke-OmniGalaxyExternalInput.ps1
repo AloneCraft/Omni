@@ -124,6 +124,8 @@ namespace OmniGalaxyExternalInput
         private const int CursorSettleRequiredStableSamples = 2;
         private const int CursorReleaseAttempts = 2;
         public const uint RightDragExpectedInputCount = RightDragMoveSteps + 2;
+        private const int RightDragPreDragKeyHoldMilliseconds = 400;
+        public const uint RightDragWithPreDragKeyExpectedInputCount = RightDragMoveSteps + 4;
         public const uint LeftDragExpectedInputCount = LeftDragMoveSteps + 2;
 
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
@@ -371,6 +373,7 @@ namespace OmniGalaxyExternalInput
             int startY,
             int endX,
             int endY,
+            int preDragVirtualKey,
             string observationPath,
             string requestId)
         {
@@ -445,7 +448,13 @@ namespace OmniGalaxyExternalInput
 
             Input input = new Input { Type = InputMouse };
             input.Union.Mouse = new MouseInput { Flags = MouseRightDown };
-            uint accepted = SendInput(1u, new[] { input }, inputSize);
+            uint rightDownAccepted = SendInput(1u, new[] { input }, inputSize);
+            uint keyDownAccepted = 0u;
+            uint keyUpAccepted = 0u;
+            uint cleanupKeyUpAccepted = 0u;
+            uint dragAccepted = 0u;
+            uint rightUpAccepted = 0u;
+            uint accepted = rightDownAccepted;
             int observedSequence;
             result.MouseDownObserved = WaitForObservation(
                 observationPath,
@@ -454,6 +463,37 @@ namespace OmniGalaxyExternalInput
                 0,
                 RightDragObservationTimeoutMilliseconds,
                 out observedSequence);
+
+            if (result.MouseDownObserved && preDragVirtualKey != 0)
+            {
+                Input keyInput = new Input { Type = InputKeyboard };
+                keyInput.Union.Keyboard = new KeyboardInput
+                {
+                    VirtualKey = checked((ushort)preDragVirtualKey),
+                    Flags = 0u,
+                };
+                keyDownAccepted = SendInput(1u, new[] { keyInput }, inputSize);
+                accepted += keyDownAccepted;
+                if (keyDownAccepted != 1u)
+                {
+                    result.Failure = "SendInput did not accept the pre-drag key down.";
+                }
+                else
+                {
+                    System.Threading.Thread.Sleep(RightDragPreDragKeyHoldMilliseconds);
+                    keyInput.Union.Keyboard = new KeyboardInput
+                    {
+                        VirtualKey = checked((ushort)preDragVirtualKey),
+                        Flags = KeyUp,
+                    };
+                    keyUpAccepted = SendInput(1u, new[] { keyInput }, inputSize);
+                    accepted += keyUpAccepted;
+                    if (keyUpAccepted != 1u)
+                    {
+                        result.Failure = "SendInput did not accept the pre-drag key up.";
+                    }
+                }
+            }
 
             int sentX = 0;
             int sentY = 0;
@@ -464,7 +504,9 @@ namespace OmniGalaxyExternalInput
                 result.Failure = "Unity did not observe RMB MouseDown before the bounded timeout.";
             }
             for (int step = 1;
-                 result.MouseDownObserved && step <= RightDragMoveSteps;
+                 result.MouseDownObserved &&
+                 String.IsNullOrEmpty(result.Failure) &&
+                 step <= RightDragMoveSteps;
                  step++)
             {
                 int cumulativeX = (int)Math.Round(totalX * (step / (double)RightDragMoveSteps));
@@ -475,7 +517,9 @@ namespace OmniGalaxyExternalInput
                     Dy = cumulativeY - sentY,
                     Flags = MouseMove,
                 };
-                accepted += SendInput(1u, new[] { input }, inputSize);
+                uint moveAccepted = SendInput(1u, new[] { input }, inputSize);
+                accepted += moveAccepted;
+                dragAccepted += moveAccepted;
                 sentX = cumulativeX;
                 sentY = cumulativeY;
                 bool observed = WaitForObservation(
@@ -497,15 +541,46 @@ namespace OmniGalaxyExternalInput
                 System.Threading.Thread.Sleep(RightDragMoveDelayMilliseconds);
             }
 
+            // 測定用KeyUpの成否とは独立に、Wを押下状態のまま残さない安全解放を送ります。
+            // preflightの残留RMB Upと同様にcleanupはSentInputCountへ加算せず、製品合格には数えません。
+            if (preDragVirtualKey != 0)
+            {
+                Input keyInput = new Input { Type = InputKeyboard };
+                keyInput.Union.Keyboard = new KeyboardInput
+                {
+                    VirtualKey = checked((ushort)preDragVirtualKey),
+                    Flags = KeyUp,
+                };
+                cleanupKeyUpAccepted = SendInput(1u, new[] { keyInput }, inputSize);
+                if (cleanupKeyUpAccepted != 1u && String.IsNullOrEmpty(result.Failure))
+                {
+                    result.Failure = "SendInput did not accept the cleanup key up.";
+                }
+            }
+
+            input = new Input { Type = InputMouse };
             input.Union.Mouse = new MouseInput { Flags = MouseRightUp };
-            accepted += SendInput(1u, new[] { input }, inputSize);
+            rightUpAccepted = SendInput(1u, new[] { input }, inputSize);
+            accepted += rightUpAccepted;
             result.SentInputCount = accepted;
             GetCursorPos(out cursor);
             result.CursorX = cursor.X;
             result.CursorY = cursor.Y;
-            if (accepted != RightDragExpectedInputCount)
+            uint expectedInputCount = preDragVirtualKey == 0
+                ? RightDragExpectedInputCount
+                : RightDragWithPreDragKeyExpectedInputCount;
+            if (accepted != expectedInputCount)
             {
-                result.Failure = "SendInput did not accept the complete RMB drag gesture.";
+                result.Failure =
+                    "SendInput count mismatch for RMB drag gesture: " +
+                    "rightDown=" + rightDownAccepted +
+                    ", keyDown=" + keyDownAccepted +
+                    ", keyUp=" + keyUpAccepted +
+                    ", drag=" + dragAccepted +
+                    ", cleanupKeyUp=" + cleanupKeyUpAccepted +
+                    ", rightUp=" + rightUpAccepted +
+                    ", expected=" + expectedInputCount +
+                    ", actual=" + accepted + ".";
             }
             return result;
         }
@@ -1003,6 +1078,7 @@ function Invoke-ExternalInputRequest {
             [int]$Request.screenY,
             [int]$Request.screenEndX,
             [int]$Request.screenEndY,
+            [int]$Request.virtualKey,
             [string]$inputRightDragObservedPath,
             [string]$Request.requestId)
         $mouseDownObserved = [bool]$native.MouseDownObserved
@@ -1074,7 +1150,11 @@ function Invoke-ExternalInputRequest {
     $expectedInputCount = if ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick) {
         2
     } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag) {
-        [OmniGalaxyExternalInput.NativeInput]::RightDragExpectedInputCount
+        if ([int]$Request.virtualKey -eq 0) {
+            [OmniGalaxyExternalInput.NativeInput]::RightDragExpectedInputCount
+        } else {
+            [OmniGalaxyExternalInput.NativeInput]::RightDragWithPreDragKeyExpectedInputCount
+        }
     } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseLeftDrag) {
         [OmniGalaxyExternalInput.NativeInput]::LeftDragExpectedInputCount
     } else {

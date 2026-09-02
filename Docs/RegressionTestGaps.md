@@ -61,6 +61,7 @@
 | G-33 | Development IL2CPP PlayerでBRG Resident更新が毎フレーム1回、128BのManaged GCを発生させる | Playerのallocation callstackと300 warm-up後1,000フレーム | Editor/Monoの単体テスト、総割当byteだけ、平均フレーム時間だけ | `DrainDirty -> List<int>.Sort -> ArraySortHelper -> GC.Alloc`をcallstackで固定し、比較delegateを使わないin-place sortへ置換する。EditModeで1,000回の割当0B、DX12 Playerで1,000/1,000フレームGC event 0を確認する |
 | G-34 | Player性能計測がFrameTiming欠落で失敗し、製品性能回帰と誤診する | 非表示PlayerではUnityのFrameTimingが取得不能になる環境差を分離していなかった | Process生存、ログ出力、Editor側の性能値 | 性能Playerを可視Windowで実行し、Direct3D12／PC High／BRG／Omni culling／Residentと有効な1,000 sampleを確認する。FrameTiming欠落は検証基盤失敗として停止する |
 | G-35 | Domain Reload／F／複数Scene View後に、正当なカメラ移動を`Stable without input`または`Move within bound`違反と誤警告する | 前フレーム、入力、F免除を全Scene Viewで共有し、Unityの遅延`cameraDistance`反映と明示的fixture再基準化を同じLifecycle待機へ混在させた | 実操作自体のGPU合格、固定2 Repaint免除、Event.currentだけの入力推測 | View Entity ID＋Scene世代ごとに比較状態を所有し、入力revisionを正本にする。Scene生成/Fは連続2安定・最大10 Repaintの有限収束、明示的カメラ置換は比較基準だけを破棄する。上限超過はSkipせず失敗させる |
+| G-36 | RMB+Wで進んだ後に、RMBを保持したままマウスを左右へ動かすと、前進・横移動した分がRMB開始位置へ戻る | `OmniFreeFlightDriver`は論理正本を並進したが、`OmniSpaceLookDriver`の遅延回転はMouseDown時の`StartEye`を毎回書き戻していた | RMB回転単独のEye不変、WASD並進単独の正確性、操作終了後の静止 | 確定したLogical translationを同じRMB gestureの回転基準Eye／Focusへ合成する。MouseDown時StartEyeは診断証拠として不変に保つ。RMB保持中のW前進→W解放→水平dragを実OS入力し、最終Eyeと回転基準Eyeの完全一致、対象GPU画素、終了後の無driftを確認する |
 
 ## 現在の自動検証への対応
 

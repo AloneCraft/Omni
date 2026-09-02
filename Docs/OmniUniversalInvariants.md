@@ -226,6 +226,9 @@ result.rgb = face.rgb × face.a + scene.rgb × (1 - face.a)
 - 意図しないrollを追加せず、入力がないRepaintやドラッグ終了後に姿勢を変化させない。
 - Perspectiveでは論理eyeを維持してpivotを再計算する。Orthographicでは論理pivotを中心に
   camera-local軸でorbitする。2D／Rotation Lock中はUnity互換のpanを維持する。
+- 同じRMB保持中にWASD並進とマウス回転を交互または同時に入力した場合、確定済みの論理並進を
+  回転の基準Eye／Focusへ合成する。後続のMouseDrag、delayCall、Layout、Repaintは、
+  RMB MouseDown時の古いEyeへ位置を戻してはならない。
 - X/Y反転設定は各入力軸へ一度だけ適用し、軸交換や二重反転を起こさない。
 - Overlayの角度X/Y/Zは操作用yaw/pitchではなく絶対`World Euler`表示・入力として明記する。
 - 描画、カリング、ピッキング、ギズモ、安全域面・線は、RMB適用後の同じQuaternionと論理カメラ状態を使う。
@@ -234,6 +237,8 @@ result.rgb = face.rgb × face.a + scene.rgb × (1 - face.a)
 Bottom、任意rollの各開始姿勢で、入力前後のforward/up/right、論理eye/pivot、対象ID画素を保存する。
 横入力のpitch混入、縦入力のyaw混入、イベント分割による姿勢差、ドラッグ終了後10 Repaintでの
 姿勢driftが規定誤差内にない場合は失敗とする。製品APIの直接呼び出しだけでは合格にしない。
+PerspectiveではRMBを保持したまま、W前進、W解放、水平MouseDragを実OS入力で送り、
+確定した論理Eye変位がMouseDrag後も保持され、GPU像が古い位置へ戻らないことを確認する。
 Orthographicでも横／縦／斜めのorbitを同じ証拠形式で確認する。2D／Rotation Lockでは製品の
 Quaternion driverが介入せずUnity互換panが成立し、回転不変、論理eye/pivot変化、GPU像移動、
 入力終了後10 Repaintの無driftが同時に成立することを確認する。

@@ -266,7 +266,16 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             // 非ゼロ入力のときだけ論理カメラを更新し、Commit/Repaintを抑止します。
-            return SceneViewLogicalViewportController.TryTranslateLogicalCamera(sceneView, translation);
+            if (!SceneViewLogicalViewportController.TryTranslateLogicalCamera(
+                    sceneView, translation))
+            {
+                return false;
+            }
+
+            // RMB MouseDown時のEyeを使う遅延Lookが、この並進を古い位置へ戻さないようにする。
+            // 論理正本へのCommitが成功した後だけ、同じ差分をLookの適用基準へ合成する。
+            OmniSpaceLookDriver.NotifyLogicalTranslation(sceneView, translation);
+            return true;
         }
 
         /// <summary>現在の自由飛行速度をLogical速度(m/s)として求めます。</summary>

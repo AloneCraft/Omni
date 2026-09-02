@@ -25,6 +25,7 @@ $manifestPath = Join-Path $resultDirectory 'u08-acceptance.json'
 
 $perspectiveScenarios = @(
     'upright-horizontal', 'upright-vertical', 'upright-diagonal',
+    'upright-horizontal-w',
     'top-horizontal', 'top-vertical', 'top-diagonal',
     'bottom-horizontal', 'bottom-vertical', 'bottom-diagonal',
     'roll-horizontal', 'roll-vertical', 'roll-diagonal'
@@ -59,7 +60,7 @@ $stageDefinitions = @(
         scene = 'Galaxy'
         openCommand = 'open-galaxy-scene'
         setupCommands = @('prepare-loaded-scene-brg-sidecars', 'scene-brg-batch')
-        scenarios = @('roll-horizontal')
+        scenarios = @('roll-horizontal', 'upright-horizontal-w')
     }
 )
 
