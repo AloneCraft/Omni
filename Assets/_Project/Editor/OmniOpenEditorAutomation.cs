@@ -12,6 +12,7 @@ using Omni.Editor.Diagnostics;
 using Omni.Editor.Manager;
 using Omni.Editor.Performance;
 using Omni.Editor.BatchRendering;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEditor.TestTools.TestRunner.Api;
@@ -736,6 +737,15 @@ public static class OmniOpenEditorAutomation
                 "generate-radial-shaders" => GenerateRadialShaders(),
                 "migrate-active-scene-tmp-urp" =>
                     Omni.Editor.Manager.OmniTmpUrpMaterialMigration.MigrateActiveScene(),
+                "apply-tmp-diagnostic-unlit" => ApplyTmpDiagnosticGraph(
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph",
+                    "Unlit", true),
+                "apply-tmp-diagnostic-unlit-source" => ApplyTmpDiagnosticGraph(
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph",
+                    "Unlit", false),
+                "apply-tmp-diagnostic-lit" => ApplyTmpDiagnosticGraph(
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph",
+                    "Lit", true),
                 "generate-scene-brg-sidecars" => GenerateSceneBrgSidecars(),
                 "prepare-loaded-scene-brg-sidecars" =>
                     Omni.Editor.BatchRendering.RadialSceneBrgEditorIntegration
@@ -1332,9 +1342,72 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
-    /// TMPのRadial表示だけを球本体から分離して、個数勾配を計測できる診断Sceneを生成します。
-    /// 元CameraCombinationVerificationとPrefabは変更しません。
+    /// TMP05へ公式URP TMP GraphまたはそのRadial生成物を一時適用します。
+    /// 生成MaterialはAssets/Omni/Generated配下だけに置き、Sceneは保存しません。
     /// </summary>
+    private static string ApplyTmpDiagnosticGraph(
+        string sourceGraphPath,
+        string variantName,
+        bool useRadialGraph)
+    {
+        const string sourceMaterialPath =
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
+            "TMP_SDF_URP_Lit_LiberationSans.mat";
+        const string generatedFolder = "Assets/Omni/Generated/Diagnostics";
+        string generatedMaterialPath =
+            $"{generatedFolder}/TMP_SDF_URP_{variantName}_LiberationSans_Radial.mat";
+
+        string generatedGraphPath = OmniShaderGenerator.Generate(sourceGraphPath);
+        string selectedGraphPath = useRadialGraph ? generatedGraphPath : sourceGraphPath;
+        Shader generatedShader = AssetDatabase.LoadAssetAtPath<Shader>(selectedGraphPath);
+        Material sourceMaterial = AssetDatabase.LoadAssetAtPath<Material>(sourceMaterialPath);
+        if (generatedShader == null || sourceMaterial == null)
+            throw new InvalidOperationException($"TMP {variantName} diagnostic inputs are missing.");
+
+        if (!AssetDatabase.IsValidFolder(generatedFolder))
+            AssetDatabase.CreateFolder("Assets/Omni/Generated", "Diagnostics");
+
+        Material generatedMaterial =
+            AssetDatabase.LoadAssetAtPath<Material>(generatedMaterialPath);
+        if (generatedMaterial == null)
+        {
+            generatedMaterial = new Material(generatedShader)
+            {
+                name = $"TMP_SDF_URP_{variantName}_LiberationSans_Radial",
+            };
+            AssetDatabase.CreateAsset(generatedMaterial, generatedMaterialPath);
+        }
+        else
+        {
+            generatedMaterial.shader = generatedShader;
+        }
+        generatedMaterial.CopyPropertiesFromMaterial(sourceMaterial);
+        generatedMaterial.renderQueue = sourceMaterial.renderQueue;
+        EditorUtility.SetDirty(generatedMaterial);
+        AssetDatabase.SaveAssetIfDirty(generatedMaterial);
+
+        Scene scene = SceneManager.GetActiveScene();
+        int changed = 0;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (TextMeshPro text in root.GetComponentsInChildren<TextMeshPro>(true))
+            {
+                text.fontSharedMaterial = generatedMaterial;
+                text.ForceMeshUpdate(true, true);
+                MeshRenderer renderer = text.GetComponent<MeshRenderer>();
+                if (renderer != null && renderer.sharedMaterial != generatedMaterial)
+                    renderer.sharedMaterial = generatedMaterial;
+                changed++;
+            }
+        }
+
+        Omni.RadialGlobalRenderSystem.MarkDirty();
+        RadialSceneBatchRendererService.RequestRebuild();
+        RadialSceneBatchRendererService.ProcessPendingChanges();
+        SceneView.RepaintAll();
+        return $"TMP {variantName} diagnostic applied: tmp={changed}, graph={selectedGraphPath}";
+    }
+
     private static string BuildTmpRadialDiagnosticScenes()
     {
         const string sourcePath =

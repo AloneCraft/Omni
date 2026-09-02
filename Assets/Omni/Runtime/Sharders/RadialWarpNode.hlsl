@@ -31,10 +31,10 @@ void RadialKeepObjectPosition_float(
     float3 ViewRow2,
     out float3 Out)
 {
-    float keepProperties =
-        EyeRelative.x + EyeRelativeExponent + S + Mode + LinearR +
-        Log2ViewScale + ViewRow0.x + ViewRow1.y + ViewRow2.z;
-    Out = PositionOS + keepProperties * 0.0f;
+    // Blackboard propertyはCustom Functionの入力接続によってGraphへ保持されます。
+    // 値をゼロ倍してPositionへ混ぜると、未初期化値やNaNがPassによって頂点へ伝播するため、
+    // Object空間の入力を無条件に保持します。
+    Out = PositionOS;
 }
 
 void RadialKeepObjectPosition_half(
@@ -50,12 +50,20 @@ void RadialKeepObjectPosition_half(
     half3 ViewRow2,
     out half3 Out)
 {
-    half keepProperties =
-        EyeRelative.x + EyeRelativeExponent + S + Mode + LinearR +
-        Log2ViewScale + ViewRow0.x + ViewRow1.y + ViewRow2.z;
-    Out = PositionOS +
-        keepProperties * (half)0.0;
+    Out = PositionOS;
 }
+
+// camera-relative Radial投影はUnity標準のworld->clip経路と比べ、rigid anchorの
+// rasterizer facingを反転させます。TMPのURP Graphは両面描画でもVFACEをSDF法線へ使うため、
+// ここで意味上のfront/backを元のObject描画と一致させます。
+// 非rigid頂点とShadow/Metaには影響させません。
+#if defined(IS_FRONT_VFACE) && !defined(OMNI_RADIAL_HOOKS_DISABLED)
+    #undef IS_FRONT_VFACE
+    #define IS_FRONT_VFACE(value, frontValue, backValue) \
+        (ScaleSpaceRadialUseRigidAnchorValue() > 0.5f \
+            ? ((value) ? (backValue) : (frontValue)) \
+            : ((value) ? (frontValue) : (backValue)))
+#endif
 
 #define OMNI_RADIAL_SHADERGRAPH_PATH 1
 #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"

@@ -461,6 +461,45 @@ namespace Omni.Editor.Manager.Tests
                 "非表示ラベルがScene ViewのPickingへ残らないよう共通アクセサを使う必要があります。");
         }
 
+        /// <summary>
+        /// TMPの頂点を保持するCustom Functionが、Material値の加算結果へゼロを掛けて
+        /// Positionへ混ぜないことを保証します。未初期化値やNaNはゼロ倍でもNaNのままなので、
+        /// Passごとの最適化差によってUnlitだけ頂点が消える回帰を防ぎます。
+        /// </summary>
+        [Test]
+        public void RadialWarpNode_PositionOutput_DoesNotDependOnMaterialValueArithmetic()
+        {
+            string source = ReadProjectFile(
+                "Assets/Omni/Runtime/Sharders/RadialWarpNode.hlsl");
+
+            StringAssert.DoesNotContain("keepProperties", source,
+                "Radialの位置出力をMaterial値の算術結果へ依存させないでください。");
+            StringAssert.Contains("Out = PositionOS;", source,
+                "Custom FunctionはObject空間の頂点を無条件に保持する必要があります。");
+        }
+
+        /// <summary>
+        /// camera-relative投影で反転するrigid anchorのVFACEだけを元のObject描画と揃えます。
+        /// TMP URP UnlitはVFACEをSDF法線へ使うため、補正がないと文字全体が透明になります。
+        /// </summary>
+        [Test]
+        public void RadialWarpNode_RigidAnchor_RestoresShaderGraphFrontFaceMeaning()
+        {
+            string source = ReadProjectFile(
+                "Assets/Omni/Runtime/Sharders/RadialWarpNode.hlsl");
+
+            StringAssert.Contains(
+                "#if defined(IS_FRONT_VFACE) && !defined(OMNI_RADIAL_HOOKS_DISABLED)",
+                source,
+                "VFACE補正をShadow/Metaへ適用しないガードが必要です。");
+            StringAssert.Contains("#undef IS_FRONT_VFACE", source,
+                "ShaderGraphがFaceSignを構築する前にVFACEの意味を補正する必要があります。");
+            StringAssert.Contains("ScaleSpaceRadialUseRigidAnchorValue() > 0.5f", source,
+                "VFACE反転はrigid anchorだけへ限定する必要があります。");
+            StringAssert.Contains("? ((value) ? (backValue) : (frontValue))", source,
+                "rigid anchor時のfront/back入れ替えが失われています。");
+        }
+
         [Test]
         public void SphereLabelBillboard_UnderActiveSceneViewLogicalContext_StaysNearSphere()
         {
