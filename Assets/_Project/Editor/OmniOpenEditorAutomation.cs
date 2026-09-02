@@ -349,6 +349,23 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "run-camera-combination-regression-tests")
+            {
+                StartTests(
+                    id,
+                    "camera-combination-regressions",
+                    new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
+                        "CameraLayerMask_RejectsUnrelatedRendererBeforePreciseWork",
+                        "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests." +
+                        "HlslFastPath_UsesNativeObjectMatrixAndExplicitCameraGate",
+                    });
+                return;
+            }
+
             if (command == "run-brg-material-resolver-test")
             {
                 StartTests(

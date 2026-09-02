@@ -3171,6 +3171,11 @@ namespace Omni
                         continue;
                     }
 
+                    // Unity標準カリングと同様に、Cameraが描画しないLayerは
+                    // 高精度Bounds構築より前に除外する。
+                    if (!IsRendererLayerVisibleToCamera(camera, sharedRenderer))
+                        continue;
+
                     Bounds transientWorldBounds;
                     using (OmniPerformanceMarkers.RadialBoundsBuild.Auto())
                     {
@@ -3206,6 +3211,11 @@ namespace Omni
                     s_Targets.Remove(r);
                     continue;
                 }
+
+                // Layer不一致のRendererへ任意精度姿勢解決、Material複製、
+                // PropertyBlock更新を行わない。
+                if (!IsRendererLayerVisibleToCamera(camera, r))
+                    continue;
 
                 EnsureRuntimeMaterialInstances(r);
                 // Logical姿勢の合成と有限Bounds準備より先に、完全に配布済みの遠景だけを止める。
@@ -3434,6 +3444,15 @@ namespace Omni
         /// ordinary static BVHを使える自己中心viewかを判定します。旧forceRenderingOff shellの
         /// 権限とは独立しており、Play中Scene Viewでもeyeとwarp centerが一致すれば使用できます。
         /// </summary>
+        internal static bool IsRendererLayerVisibleToCamera(Camera camera, Renderer renderer)
+        {
+            if (camera == null || renderer == null)
+                return false;
+
+            int layer = renderer.gameObject.layer;
+            return (uint)layer < 32u && (camera.cullingMask & (1 << layer)) != 0;
+        }
+
         internal static bool ShouldUseIndexedStaticCulling(
             bool useConservativeRadialBounds,
             bool hasLogicalWarpCenter,

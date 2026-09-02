@@ -12,6 +12,7 @@ param(
             'run-interaction-stage-tests',
             'run-galaxy-intermediate-scene-tests',
             'run-logical-projection-regression-test',
+            'run-camera-combination-regression-tests',
             'run-brg-material-resolver-test',
             'run-brg-resident-regression-tests',
             'run-galaxy-interaction-regression-tests',

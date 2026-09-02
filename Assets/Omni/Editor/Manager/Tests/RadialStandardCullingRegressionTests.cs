@@ -583,6 +583,39 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(RadialGlobalRenderSystem.IsFastUnityTransformCandidate(skinned), Is.False);
         }
 
+        /// <summary>
+        /// CameraCombinationVerificationのようにCameraごとに専用Layerを持つSceneでは、
+        /// cullingMask外のRendererを多倍長姿勢評価より前に除外する必要があります。
+        /// </summary>
+        [Test]
+        public void CameraLayerMask_RejectsUnrelatedRendererBeforePreciseWork()
+        {
+            var cameraObject = new GameObject("LayerGate_Camera");
+            m_Objects.Add(cameraObject);
+            Camera camera = cameraObject.AddComponent<Camera>();
+            camera.cullingMask = 1 << 14;
+
+            var rendererObject = new GameObject("LayerGate_Renderer");
+            m_Objects.Add(rendererObject);
+            MeshRenderer renderer = rendererObject.AddComponent<MeshRenderer>();
+            rendererObject.layer = 15;
+
+            Assert.That(
+                RadialGlobalRenderSystem.IsRendererLayerVisibleToCamera(camera, renderer),
+                Is.False,
+                "Cameraが描かないLayerを論理姿勢・Bounds・MPB処理へ渡してはいけません。");
+
+            rendererObject.layer = 14;
+            Assert.That(
+                RadialGlobalRenderSystem.IsRendererLayerVisibleToCamera(camera, renderer),
+                Is.True);
+
+            camera.cullingMask = 0;
+            Assert.That(
+                RadialGlobalRenderSystem.IsRendererLayerVisibleToCamera(camera, renderer),
+                Is.False);
+        }
+
         [Test]
         public void TransparentOrdinaryMesh_UsesSharedPacket_WithoutSteadyMpbRewrite()
         {
@@ -1369,6 +1402,36 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("RadialDistanceBounds.TryGetRange", hotPath,
                 "shared transient hot-pathでLogical AABB全評価へ戻ってはいけません。");
             StringAssert.Contains("TryBuildSharedTransientWorldBounds", hotPath);
+
+            int sharedLoop = hotPath.IndexOf(
+                "for (int i = s_SharedUnityTransformBoundsTargets.Count - 1",
+                System.StringComparison.Ordinal);
+            int sharedLayerGate = hotPath.IndexOf(
+                "IsRendererLayerVisibleToCamera(camera, sharedRenderer)",
+                sharedLoop,
+                System.StringComparison.Ordinal);
+            int sharedBoundsBuild = hotPath.IndexOf(
+                "TryBuildSharedTransientWorldBounds",
+                sharedLoop,
+                System.StringComparison.Ordinal);
+            Assert.That(sharedLayerGate, Is.GreaterThan(sharedLoop));
+            Assert.That(sharedLayerGate, Is.LessThan(sharedBoundsBuild),
+                "共有Bounds対象もLayer不一致ならBounds生成より前に除外する必要があります。");
+
+            int preciseLoop = hotPath.IndexOf(
+                "for (int i = s_PreciseTargets.Count",
+                System.StringComparison.Ordinal);
+            int preciseLayerGate = hotPath.IndexOf(
+                "IsRendererLayerVisibleToCamera(camera, r)",
+                preciseLoop,
+                System.StringComparison.Ordinal);
+            int precisePoseResolve = hotPath.IndexOf(
+                "TryResolveLogicalRenderPose",
+                preciseLoop,
+                System.StringComparison.Ordinal);
+            Assert.That(preciseLayerGate, Is.GreaterThan(preciseLoop));
+            Assert.That(preciseLayerGate, Is.LessThan(precisePoseResolve),
+                "Layer不一致Rendererは多倍長Logical pose評価より前に除外する必要があります。");
             StringAssert.DoesNotContain("TryBuildSharedFailOpenLocalBounds", global);
             StringAssert.DoesNotContain("TryBuildFastFailOpenLocalBounds", global);
 
