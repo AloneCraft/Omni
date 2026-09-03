@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Omni.Converter;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -10,14 +11,17 @@ namespace Omni.Editor.Manager
     /// <summary>
     /// 既存TMP MaterialをGUIDを維持したまま公式URP原本へ移行し、Omni Managerの
     /// 共通経路でRadial版を生成します。GUID参照のため全Scene/Prefabへ一括波及し、
-    /// Active Sceneでは現在の表示モードに合うMaterialへ即時同期します。
+    /// Active Sceneでは表示モードに依存せず、BRG Manifestが解決できるURP
+    /// Authoring正本へ即時同期します。Radial生成物はsidecarとして使用します。
     /// </summary>
     public static class OmniTmpUrpMaterialMigration
     {
         internal const string SourceShaderPath =
             "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph";
+        internal const string SourceUnlitShaderPath = "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph";
         internal const string SourceMaterialPath =
             "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat";
+        private const string LegacyTmpShaderFileName = "TMP_SDF-Mobile.shader";
         private const string LegacyRadialMaterialPath =
             "Assets/Omni/Runtime/Sharders/RadialTMPSDF_LiberationSans.mat";
 
@@ -42,8 +46,15 @@ namespace Omni.Editor.Manager
                 throw new InvalidOperationException(
                     "Omni Manager failed to generate the Radial TMP Material from the URP source.");
 
+            int migratedLegacy = MigrateReferencedLegacyTmpMaterials(scene);
+
             bool radialActive = HasEnabledRadialCamera(scene);
-            Material displayMaterial = radialActive ? radialMaterial : sourceMaterial;
+            // BRG/Legacy のどちらでも、Scene/Rendererが保持するMaterialは
+            // 常にURPのAuthoring正本に固定します。生成Radial Materialを直接
+            // 参照させると、BRG Manifestのsource→sidecar対応が切れ、Play中
+            // のruntime clone辞書が存在しないEditor/SceneViewで登録不能になります。
+            // 生成物はOmni Managerのsidecar/変換出力としてのみ使用します。
+            Material displayMaterial = sourceMaterial;
             int changed = 0;
             GameObject[] roots = scene.GetRootGameObjects();
             for (int i = 0; i < roots.Length; i++)
@@ -54,7 +65,196 @@ namespace Omni.Editor.Manager
             return
                 $"scene={scene.path}, source={SourceMaterialPath}, " +
                 $"generated={AssetDatabase.GetAssetPath(radialMaterial)}, " +
-                $"tmp={changed}, radialActive={radialActive}, sceneSaved=false";
+                $"tmp={changed}, legacyTmp={migratedLegacy}, " +
+                $"radialActive={radialActive}, sceneSaved=false";
+        }
+
+        /// <summary>
+        /// Active Scene の Renderer が直接または生成物経由で参照している旧BRP版TMPを、
+        /// 公式URP Lit Graphへ置き換えます。生成MaterialのGUIDは変更せず、
+        /// <see cref="OmniMaterialGenerator.Regenerate"/> を通してRadial sidecarも更新します。
+        /// </summary>
+        private static int MigrateReferencedLegacyTmpMaterials(Scene scene)
+        {
+            Shader urpShader = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
+            if (urpShader == null)
+                throw new InvalidOperationException(
+                    "The official URP TMP Lit Shader Graph could not be loaded: " +
+                    SourceShaderPath);
+
+            List<Material> legacySources = CollectReferencedLegacyTmpMaterials(scene);
+            int migrated = 0;
+            for (int index = 0; index < legacySources.Count; index++)
+            {
+                Material source = legacySources[index];
+                if (!TryMigrateLegacyTmpMaterial(source, urpShader, out string reason))
+                    throw new InvalidOperationException(reason);
+                migrated++;
+            }
+
+            if (migrated > 0)
+            {
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+            }
+
+            return migrated;
+        }
+
+        /// <summary>
+        /// SceneのMeshRendererとTextMeshProのserialized Material参照を正本として、
+        /// 旧TMP Shaderを持つsource Materialだけを一意に集めます。
+        /// </summary>
+        private static List<Material> CollectReferencedLegacyTmpMaterials(Scene scene)
+        {
+            var result = new List<Material>();
+            var seen = new HashSet<Material>();
+            if (!scene.IsValid() || !scene.isLoaded || EditorSceneManager.IsPreviewScene(scene))
+                return result;
+
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int rootIndex = 0; rootIndex < roots.Length; rootIndex++)
+            {
+                MeshRenderer[] renderers =
+                    roots[rootIndex].GetComponentsInChildren<MeshRenderer>(true);
+                for (int rendererIndex = 0; rendererIndex < renderers.Length; rendererIndex++)
+                {
+                    Material[] materials = renderers[rendererIndex].sharedMaterials;
+                    for (int materialIndex = 0;
+                         materials != null && materialIndex < materials.Length;
+                         materialIndex++)
+                    {
+                        TryAddLegacySource(materials[materialIndex], seen, result);
+                    }
+                }
+
+                MonoBehaviour[] components =
+                    roots[rootIndex].GetComponentsInChildren<MonoBehaviour>(true);
+                for (int componentIndex = 0;
+                     componentIndex < components.Length;
+                     componentIndex++)
+                {
+                    MonoBehaviour component = components[componentIndex];
+                    if (component == null || !string.Equals(
+                            component.GetType().FullName,
+                            "TMPro.TextMeshPro",
+                            StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var serialized = new SerializedObject(component);
+                    SerializedProperty sharedMaterial =
+                        serialized.FindProperty("m_sharedMaterial");
+                    if (sharedMaterial != null &&
+                        sharedMaterial.objectReferenceValue is Material material)
+                    {
+                        TryAddLegacySource(material, seen, result);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        private static void TryAddLegacySource(
+            Material referenced,
+            HashSet<Material> seen,
+            List<Material> result)
+        {
+            if (referenced == null || referenced.shader == null ||
+                !IsLegacyTmpShaderPath(AssetDatabase.GetAssetPath(referenced.shader)))
+            {
+                return;
+            }
+
+            Material source = referenced;
+            string materialPath = AssetDatabase.GetAssetPath(referenced);
+            if (RadialSourceResolver.IsGeneratedPath(materialPath))
+            {
+                source = RadialSourceResolver.ResolveSourceMaterial(
+                    referenced,
+                    out string resolveReason);
+                if (source == null)
+                {
+                    throw new InvalidOperationException(
+                        "Legacy generated TMP Material has no resolvable source: " +
+                        materialPath + ". " + resolveReason);
+                }
+            }
+
+            if (source != null && seen.Add(source)) result.Add(source);
+        }
+
+        private static bool TryMigrateLegacyTmpMaterial(
+            Material source,
+            Shader urpShader,
+            out string reason)
+        {
+            reason = null;
+            if (source == null || urpShader == null)
+            {
+                reason = "Legacy TMP migration received a null Material or URP Shader.";
+                return false;
+            }
+
+            string sourcePath = AssetDatabase.GetAssetPath(source);
+            if (!EditorUtility.IsPersistent(source) || string.IsNullOrEmpty(sourcePath))
+            {
+                reason = "Legacy TMP Material is not a persistent asset: " + source.name;
+                return false;
+            }
+
+            Material snapshot = new Material(source);
+            try
+            {
+                // Graph側に存在する同名プロパティ値だけを引き継ぎ、最後にShaderを
+                // 明示的に戻します。BRP専用キーワードを残してGraphを不正状態に
+                // しないため、キーワードはURP側のimport結果に任せます。
+                source.shader = urpShader;
+                source.CopyPropertiesFromMaterial(snapshot);
+                source.shader = urpShader;
+                EditorUtility.SetDirty(source);
+
+                Material radial = OmniMaterialGenerator.Regenerate(source);
+                if (radial == null)
+                {
+                    reason =
+                        "Omni Manager could not regenerate the Radial TMP Material: " +
+                        sourcePath;
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception exception)
+            {
+                reason =
+                    "Legacy TMP Material migration failed: " + sourcePath + "\n" +
+                    exception.Message;
+                return false;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(snapshot);
+            }
+        }
+
+        /// <summary>旧TMP Shader判定をテストと診断で共有します。</summary>
+        internal static bool IsLegacyTmpShaderPathForTests(string shaderPath) =>
+            IsLegacyTmpShaderPath(shaderPath);
+
+        /// <summary>指定Sceneで旧TMP sourceが残っている数をテストします。</summary>
+        internal static int CountReferencedLegacyTmpMaterialsForTests(Scene scene) =>
+            CollectReferencedLegacyTmpMaterials(scene).Count;
+
+        private static bool IsLegacyTmpShaderPath(string shaderPath)
+        {
+            if (string.IsNullOrEmpty(shaderPath)) return false;
+            string normalized = shaderPath.Replace('\\', '/');
+            return normalized.EndsWith(
+                "/" + LegacyTmpShaderFileName,
+                StringComparison.OrdinalIgnoreCase);
         }
 
         private static Material EnsureSourceMaterial()
@@ -107,21 +307,25 @@ namespace Omni.Editor.Manager
 
                 var serialized = new SerializedObject(component);
                 SerializedProperty sharedMaterial = serialized.FindProperty("m_sharedMaterial");
-                if (sharedMaterial == null || sharedMaterial.objectReferenceValue == material) continue;
-
-                Undo.RecordObject(component, "Omni: Migrate World TMP Material to URP");
-                sharedMaterial.objectReferenceValue = material;
-                serialized.ApplyModifiedProperties();
-                EditorUtility.SetDirty(component);
+                bool componentChanged = sharedMaterial != null &&
+                    sharedMaterial.objectReferenceValue != material;
+                if (componentChanged)
+                {
+                    Undo.RecordObject(component, "Omni: Migrate World TMP Material to URP");
+                    sharedMaterial.objectReferenceValue = material;
+                    serialized.ApplyModifiedProperties();
+                    EditorUtility.SetDirty(component);
+                }
 
                 MeshRenderer renderer = component.GetComponent<MeshRenderer>();
-                if (renderer != null && renderer.sharedMaterial != material)
+                bool rendererChanged = renderer != null && renderer.sharedMaterial != material;
+                if (rendererChanged)
                 {
                     Undo.RecordObject(renderer, "Omni: Migrate World TMP Material to URP");
                     renderer.sharedMaterial = material;
                     EditorUtility.SetDirty(renderer);
                 }
-                changed++;
+                if (componentChanged || rendererChanged) changed++;
             }
             return changed;
         }

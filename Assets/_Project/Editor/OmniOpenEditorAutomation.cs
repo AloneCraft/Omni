@@ -410,6 +410,7 @@ public static class OmniOpenEditorAutomation
                     {
                         "Omni.Editor.Manager.Tests.RadialBrgSceneMaterialCollectionTests." +
                         "ResolveBrgShader_GalaxySourceUsesGeneratedRadialShader",
+                        "Omni.Editor.Manager.Tests.OmniTmpUrpMaterialMigrationTests",
                     });
                 return;
             }
@@ -620,10 +621,12 @@ public static class OmniOpenEditorAutomation
                         "SpaceLookScenarioMatrix_ContainsTwelveResolvableCells",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                         "SpaceLookScenarioOrientations_AreDeterministic",
-                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                        "SpaceLookWithForwardScenario_ResolvesPreDragWChord",
-                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                         "SpaceLookEligibility_Rejects2DAndRotationLock",
+                          "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                          "SpaceLookWithForwardScenario_ResolvesPreDragWChord",
+                          "Omni.Editor.Manager.Tests.OmniFreeFlightDriverTests." +
+                          "HeldFlightDirection_UsesCameraLocalAxesAndCancelsOpposingKeys",
+                          "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
+                          "SpaceLookEligibility_Rejects2DAndRotationLock",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                            "SpaceLookDragOwnership_LatchedMouseDownDoesNotWaitForUnityFpsTool",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +

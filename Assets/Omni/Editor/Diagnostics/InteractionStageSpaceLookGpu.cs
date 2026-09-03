@@ -1006,6 +1006,7 @@ namespace Omni.Editor.Diagnostics
                     $"({gpuDiagnostic}), " +
                     $"pixels={s_BeforeTargetPixels}/{s_AfterTargetPixels}, " +
                     $"hotControl={GUIUtility.hotControl}, external={s_ExternalInputEvidence}, " +
+                    $"flight={OmniFreeFlightDriver.GetInputDiagnosticForTesting()}, " +
                     $"captures={s_BeforePath}|{s_AfterPath}");
                 return;
             }

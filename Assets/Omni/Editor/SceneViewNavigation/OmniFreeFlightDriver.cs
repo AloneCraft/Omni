@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Omni.Core;
 using Omni.Diagnostics;
 using Omni.Editor.SceneViewLogical;
@@ -40,6 +41,26 @@ namespace Omni.Editor.SceneViewNavigation
     /// </remarks>
     internal static class OmniFreeFlightDriver
     {
+        [Flags]
+        internal enum HeldFlightKeyMask
+        {
+            None = 0,
+            Forward = 1 << 0,
+            Backward = 1 << 1,
+            Left = 1 << 2,
+            Right = 1 << 3,
+            Down = 1 << 4,
+            Up = 1 << 5,
+        }
+
+        private static readonly Dictionary<SceneView, HeldFlightState> HeldInputs = new();
+        private static bool s_LastRmbHeld;
+        private static HeldFlightKeyMask s_LastHeldKeys;
+        private static OmniSceneNavigationInputBridge.SceneNavigationInputState s_LastInputState;
+        private static Vector3 s_LastInputDirection;
+        private static bool s_LastWantsFly;
+        private static bool s_LastAppliedTranslation;
+
         /// <summary>自由飛行処理がこのフレームで担った責務です。</summary>
         internal enum FreeFlightFrameResult
         {
@@ -87,7 +108,13 @@ namespace Omni.Editor.SceneViewNavigation
             Event current = Event.current;
             EventType type = current != null ? current.type : EventType.Ignore;
 
-            bool viewToolIsFly = Tools.viewTool == ViewTool.FPS;
+            HeldFlightState heldInput = ObserveHeldInput(sceneView, current);
+            bool rmbHeld = heldInput != null && heldInput.RmbHeld;
+            s_LastRmbHeld = rmbHeld;
+            s_LastHeldKeys = heldInput != null ? heldInput.Keys : HeldFlightKeyMask.None;
+            // UnityがRMB MouseDownのコールバック後にViewToolをFPSへ切り替えることがある。
+            // Scene View側で保持したRMBを直ちにFPSとして扱い、最初のキー入力を失わない。
+            bool viewToolIsFly = Tools.viewTool == ViewTool.FPS || rmbHeld;
             OmniSceneNavigationInputBridge.SceneNavigationInputSample inputSample =
                 new OmniSceneNavigationInputBridge.SceneNavigationInputSample(Vector3.zero);
             OmniSceneNavigationInputBridge.SceneNavigationInputState inputState =
@@ -100,6 +127,24 @@ namespace Omni.Editor.SceneViewNavigation
                         : OmniSceneNavigationInputBridge.SceneNavigationInputState.Active)
                     : OmniSceneNavigationInputBridge.SceneNavigationInputState.Unavailable;
             }
+
+            // Unity 6.5ではcurrentInputVectorの更新より1コールバック早くW/A/S/Dが届くことがある。
+            // Scene ViewのRMB保持中は、こちらで保持したキー状態を優先する。
+            if (inputState != OmniSceneNavigationInputBridge.SceneNavigationInputState.Active &&
+                rmbHeld &&
+                heldInput != null &&
+                heldInput.Keys != HeldFlightKeyMask.None)
+            {
+                Vector3 heldDirection = ComputeHeldFlightDirection(heldInput.Keys);
+                if (heldDirection != Vector3.zero)
+                {
+                    inputSample = new OmniSceneNavigationInputBridge.SceneNavigationInputSample(
+                        heldDirection);
+                    inputState = OmniSceneNavigationInputBridge.SceneNavigationInputState.Active;
+                }
+            }
+            s_LastInputState = inputState;
+            s_LastInputDirection = inputSample.LocalDirection;
 
             // ブリッジが取れない状態では、速度抑止を解除してUnity標準飛行へ委譲する。
             if (inputState == OmniSceneNavigationInputBridge.SceneNavigationInputState.Unavailable)
@@ -146,7 +191,10 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            bool wantsFly = viewToolIsFly && SceneView.mouseOverWindow == sceneView;
+            // OSフォーカスやカーソル移動中はmouseOverWindowが古いことがある。
+            // RMBを受け付けたScene ViewがMouseUpまで飛行を所有し、Unityのクラッチ動作に合わせる。
+            bool wantsFly = viewToolIsFly && rmbHeld;
+            s_LastWantsFly = wantsFly;
             if (wantsFly && !viewState.FlightWasFlying)
             {
                 BeginFlight(viewState);
@@ -176,6 +224,7 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 appliedTranslation = ApplyFrameMovement(sceneView, viewState, inputState, inputSample);
             }
+            s_LastAppliedTranslation = appliedTranslation;
 
             result = appliedTranslation
                 ? FreeFlightFrameResult.AppliedLogicalTranslation
@@ -228,6 +277,127 @@ namespace Omni.Editor.SceneViewNavigation
             OmniSceneNavigationInputBridge.SceneNavigationInputState inputState)
         {
             return inputState == OmniSceneNavigationInputBridge.SceneNavigationInputState.Active;
+        }
+
+        internal static Vector3 ComputeHeldFlightDirectionForTesting(HeldFlightKeyMask keys)
+        {
+            return ComputeHeldFlightDirection(keys);
+        }
+
+        internal static string GetInputDiagnosticForTesting()
+        {
+            return $"rmb={s_LastRmbHeld}, keys={s_LastHeldKeys}, " +
+                $"inputState={s_LastInputState}, input={s_LastInputDirection}, " +
+                $"wantsFly={s_LastWantsFly}, applied={s_LastAppliedTranslation}, " +
+                $"trackedViews={HeldInputs.Count}";
+        }
+
+        private static Vector3 ComputeHeldFlightDirection(HeldFlightKeyMask keys)
+        {
+            Vector3 direction = Vector3.zero;
+            if ((keys & HeldFlightKeyMask.Forward) != 0) direction += Vector3.forward;
+            if ((keys & HeldFlightKeyMask.Backward) != 0) direction += Vector3.back;
+            if ((keys & HeldFlightKeyMask.Left) != 0) direction += Vector3.left;
+            if ((keys & HeldFlightKeyMask.Right) != 0) direction += Vector3.right;
+            if ((keys & HeldFlightKeyMask.Down) != 0) direction += Vector3.down;
+            if ((keys & HeldFlightKeyMask.Up) != 0) direction += Vector3.up;
+            return direction;
+        }
+
+        private static HeldFlightState ObserveHeldInput(SceneView sceneView, Event current)
+        {
+            if (sceneView == null)
+            {
+                return null;
+            }
+
+            if (current == null)
+            {
+                return HeldInputs.TryGetValue(sceneView, out HeldFlightState existing)
+                    ? existing
+                    : null;
+            }
+
+            bool mouseDown = IsEvent(current, EventType.MouseDown);
+            bool mouseUp = IsEvent(current, EventType.MouseUp);
+            bool keyDown = IsEvent(current, EventType.KeyDown);
+            bool keyUp = IsEvent(current, EventType.KeyUp);
+            if (!mouseDown && !mouseUp && !keyDown && !keyUp)
+            {
+                return HeldInputs.TryGetValue(sceneView, out HeldFlightState existing)
+                    ? existing
+                    : null;
+            }
+
+            if (!HeldInputs.TryGetValue(sceneView, out HeldFlightState state))
+            {
+                state = new HeldFlightState();
+                HeldInputs.Add(sceneView, state);
+            }
+
+            Camera camera = sceneView.camera;
+            bool insideViewport = camera != null &&
+                float.IsFinite(current.mousePosition.x) &&
+                float.IsFinite(current.mousePosition.y) &&
+                current.mousePosition.x >= 0.0f &&
+                current.mousePosition.x < camera.pixelWidth &&
+                current.mousePosition.y >= 0.0f &&
+                current.mousePosition.y < camera.pixelHeight;
+
+            if (mouseDown && current.button == 1 && !current.alt && insideViewport)
+            {
+                state.RmbHeld = true;
+            }
+
+            if (mouseUp && current.button == 1)
+            {
+                state.RmbHeld = false;
+                state.Keys = HeldFlightKeyMask.None;
+            }
+
+            if ((keyDown || keyUp) && TryResolveHeldFlightKey(current.keyCode, out HeldFlightKeyMask key))
+            {
+                // KeyDownがUnityのViewTool更新より先に届くことがある。
+                // Native MouseDownをUnityが消費した場合も、FPS状態を復旧シグナルとして扱う。
+                if (state.RmbHeld || Tools.viewTool == ViewTool.FPS)
+                {
+                    if (keyDown)
+                    {
+                        state.Keys |= key;
+                        if (Tools.viewTool == ViewTool.FPS)
+                        {
+                            state.RmbHeld = true;
+                        }
+                    }
+                    else
+                    {
+                        state.Keys &= ~key;
+                    }
+                }
+            }
+
+            return state;
+        }
+
+        private static bool IsEvent(Event current, EventType type)
+        {
+            return current.type == type || current.rawType == type;
+        }
+
+        private static bool TryResolveHeldFlightKey(
+            KeyCode keyCode, out HeldFlightKeyMask key)
+        {
+            key = keyCode switch
+            {
+                KeyCode.W or KeyCode.UpArrow => HeldFlightKeyMask.Forward,
+                KeyCode.S or KeyCode.DownArrow => HeldFlightKeyMask.Backward,
+                KeyCode.A or KeyCode.LeftArrow => HeldFlightKeyMask.Left,
+                KeyCode.D or KeyCode.RightArrow => HeldFlightKeyMask.Right,
+                KeyCode.Q => HeldFlightKeyMask.Down,
+                KeyCode.E => HeldFlightKeyMask.Up,
+                _ => HeldFlightKeyMask.None,
+            };
+            return key != HeldFlightKeyMask.None;
         }
 
         /// <summary>1フレーム分の論理並進を計算し、正本へ適用します。</summary>
@@ -375,11 +545,28 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             viewState.FlightWasFlying = false;
+            if (sceneView != null)
+            {
+                HeldInputs.Remove(sceneView);
+            }
         }
 
         private static void Dispose()
         {
             OmniNativeFlySuppressor.RestoreAll();
+            HeldInputs.Clear();
+            s_LastRmbHeld = false;
+            s_LastHeldKeys = HeldFlightKeyMask.None;
+            s_LastInputState = OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle;
+            s_LastInputDirection = Vector3.zero;
+            s_LastWantsFly = false;
+            s_LastAppliedTranslation = false;
+        }
+
+        private sealed class HeldFlightState
+        {
+            internal bool RmbHeld;
+            internal HeldFlightKeyMask Keys;
         }
     }
 }

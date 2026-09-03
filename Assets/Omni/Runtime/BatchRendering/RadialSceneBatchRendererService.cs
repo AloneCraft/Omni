@@ -179,6 +179,23 @@ namespace Omni.BatchRendering
 
         internal static void ResetResidentDiagnosticsForTests() =>
             s_ResidentStateIndex.ResetDiagnostics();
+
+        /// <summary>
+        /// 別SceneのBRG履歴が残るEditorテストを、Resident page容量に依存せず
+        /// 独立実行できるように初期化します。Player/runtimeからは呼び出しません。
+        /// </summary>
+        internal static void ResetResidentStateForTests()
+        {
+            if (s_Backend != null)
+            {
+                ReleaseBackend();
+            }
+
+            s_ResidentStateIndex.ResetForTests();
+            s_RebuildRequested = true;
+            s_PatchRequested = false;
+            s_LastFailureReason = string.Empty;
+        }
         internal static bool TryGetCameraCullingDiagnosticsForView(
             RadialBatchViewKey viewKey,
             out int sequence,

@@ -2319,6 +2319,13 @@
             "sourceName": "LiberationSans SDF Material"
         },
         {
+            "path": "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/TMP_SDF_URP_Lit_LiberationSans.mat",
+            "guid": "4dbd6dd8e33fa1d439cbc483da9cf190",
+            "sourceGuid": "96c9bcc553a8422bb0fd8c88d05a2684",
+            "sourceLocalId": 2100000,
+            "sourceName": "TMP_SDF_URP_Lit_LiberationSans"
+        },
+        {
             "path": "Assets/Omni/Generated/Project/Tree_Materials/Optimized_Bark_Material.mat",
             "guid": "d7d08c2b08fdde841b660a674c07cc37",
             "sourceGuid": "c204184ee38d09f449c867f21cac010e",

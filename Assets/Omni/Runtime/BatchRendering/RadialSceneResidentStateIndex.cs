@@ -656,6 +656,40 @@ namespace Omni.BatchRendering
             m_DependencyLookupMissCount = 0;
         }
 
+        /// <summary>
+        /// Editorテスト間で残った空きslot/pageを破棄し、初期状態へ戻します。
+        /// 実行時のLifecycleでは使用せず、テストが別SceneのResident履歴に依存
+        /// しないようにするための専用フックです。
+        /// </summary>
+        internal void ResetForTests()
+        {
+            if (m_RegistrationActive)
+            {
+                throw new InvalidOperationException(
+                    "Resident state cannot be reset while a registration transaction is active.");
+            }
+
+            m_Slots.Clear();
+            m_Slots.Add(default);
+            m_FreeSlots.Clear();
+            m_CommittedSlots.Clear();
+            m_ProvisionalSlots.Clear();
+            m_SeenEntities.Clear();
+            m_ProvisionalSlotList.Clear();
+            m_RemovedEntities.Clear();
+            m_DirtySlots.Clear();
+            m_LiveCount = 0;
+            m_PendingDirtyResidentCount = 0;
+            m_StructuralVersion = 1UL;
+            m_TransformVersion = 1UL;
+            m_BoundsVersion = 1UL;
+            m_MaterialVersion = 1UL;
+            m_BatchLayoutVersion = 1UL;
+            m_VisibilityVersion = 1UL;
+            m_GpuUploadVersion = 1UL;
+            ResetDiagnostics();
+        }
+
         private int AllocateSlot(ulong entityId, bool isCommitted)
         {
             int slot;

@@ -13,6 +13,25 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniFreeFlightDriverTests
     {
         [Test]
+        public void HeldFlightDirection_UsesCameraLocalAxesAndCancelsOpposingKeys()
+        {
+            Assert.That(
+                OmniFreeFlightDriver.ComputeHeldFlightDirectionForTesting(
+                    OmniFreeFlightDriver.HeldFlightKeyMask.Forward),
+                Is.EqualTo(Vector3.forward));
+            Assert.That(
+                OmniFreeFlightDriver.ComputeHeldFlightDirectionForTesting(
+                    OmniFreeFlightDriver.HeldFlightKeyMask.Left |
+                    OmniFreeFlightDriver.HeldFlightKeyMask.Up),
+                Is.EqualTo(Vector3.left + Vector3.up));
+            Assert.That(
+                OmniFreeFlightDriver.ComputeHeldFlightDirectionForTesting(
+                    OmniFreeFlightDriver.HeldFlightKeyMask.Forward |
+                    OmniFreeFlightDriver.HeldFlightKeyMask.Backward),
+                Is.EqualTo(Vector3.zero));
+        }
+
+        [Test]
         public void ShouldApplyLogicalTranslation_RequiresAvailableNonZeroInput()
         {
             Assert.That(OmniFreeFlightDriver.ShouldApplyLogicalTranslation(

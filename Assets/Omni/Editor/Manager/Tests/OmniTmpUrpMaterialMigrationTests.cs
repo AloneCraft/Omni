@@ -1,0 +1,146 @@
+using System;
+using NUnit.Framework;
+using Omni.Editor.Manager;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Omni.Editor.Manager.Tests
+{
+    /// <summary>
+    /// TMPのURP移行契約を、実際にBRGが停止したCameraCombinationVerificationを
+    /// 小さな対象として検証します。全Sceneの再変換はこのテストでは行いません。
+    /// </summary>
+    [TestFixture]
+    public sealed class OmniTmpUrpMaterialMigrationTests
+    {
+        private const string CameraCombinationScenePath =
+            "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity";
+        private const string FallbackFontAssetPath =
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/" +
+            "LiberationSansSDF-Fallback.asset";
+        private const string FallbackGeneratedMaterialPath =
+            "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/" +
+            "FontsAndMaterials/LiberationSansSDF-Fallback_Materials/" +
+            "LiberationSans_SDF_Material.mat";
+        private const string RadialContractProperty =
+            "_RadialGlobal_UseRadialTransform";
+
+        private Scene m_OpenedScene;
+        private bool m_OwnedScene;
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (m_OwnedScene && m_OpenedScene.IsValid() && m_OpenedScene.isLoaded)
+                EditorSceneManager.CloseScene(m_OpenedScene, true);
+            m_OpenedScene = default;
+            m_OwnedScene = false;
+        }
+
+        [Test]
+        public void LegacyTmpShaderClassifier_RejectsBrpAndAcceptsBothUrpGraphs()
+        {
+            Assert.That(
+                OmniTmpUrpMaterialMigration.IsLegacyTmpShaderPathForTests(
+                    "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-Mobile.shader"),
+                Is.True);
+            Assert.That(
+                OmniTmpUrpMaterialMigration.IsLegacyTmpShaderPathForTests(
+                    "Assets/Omni/Generated/User/SharedAssets/TextMeshPro/Shaders/" +
+                    "TMP_SDF-Mobile.shader"),
+                Is.True);
+            Assert.That(
+                OmniTmpUrpMaterialMigration.IsLegacyTmpShaderPathForTests(
+                    OmniTmpUrpMaterialMigration.SourceShaderPath),
+                Is.False);
+            Assert.That(
+                OmniTmpMaterialMigrationIsLegacy(
+                    OmniTmpMaterialMigrationUnlitPath()),
+                Is.False);
+        }
+
+        [Test]
+        public void OfficialTmpUrpLitAndUnlitGraphs_ArePresent()
+        {
+            Shader lit = AssetDatabase.LoadAssetAtPath<Shader>(
+                OmniTmpUrpMaterialMigration.SourceShaderPath);
+            Shader unlit = AssetDatabase.LoadAssetAtPath<Shader>(
+                OmniTmpMaterialMigrationUnlitPath());
+
+            Assert.That(lit, Is.Not.Null, OmniTmpUrpMaterialMigration.SourceShaderPath);
+            Assert.That(unlit, Is.Not.Null, OmniTmpMaterialMigrationUnlitPath());
+            Assert.That(
+                AssetDatabase.GetAssetPath(lit),
+                Does.EndWith(".shadergraph"));
+            Assert.That(
+                AssetDatabase.GetAssetPath(unlit),
+                Does.EndWith(".shadergraph"));
+        }
+
+        [Test]
+        public void CameraCombinationVerification_HasNoReferencedLegacyTmpMaterial()
+        {
+            Scene scene = OpenCameraCombinationScene();
+            Assert.That(
+                OmniTmpUrpMaterialMigration.CountReferencedLegacyTmpMaterialsForTests(scene),
+                Is.EqualTo(0),
+                "Scene内の旧BRP TMP参照は、移行コマンド完了後に残ってはいけません。");
+        }
+
+        [Test]
+        public void CameraCombinationFallbackGeneratedMaterial_ExposesRadialContract()
+        {
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(
+                FallbackGeneratedMaterialPath);
+            Assert.That(material, Is.Not.Null, FallbackGeneratedMaterialPath);
+            Assert.That(material.shader, Is.Not.Null, FallbackGeneratedMaterialPath);
+            Assert.That(material.HasProperty(RadialContractProperty), Is.True,
+                "旧BRP TMP生成Materialが残るとBRG sidecar準備が停止します。");
+            Assert.That(
+                AssetDatabase.GetAssetPath(material.shader),
+                Does.Not.EndWith("TMP_SDF-Mobile.shader"));
+        }
+
+        [Test]
+        public void FallbackFontAssetEmbeddedMaterial_UsesOfficialUrpLitGraph()
+        {
+            Material embedded = null;
+            UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(
+                FallbackFontAssetPath);
+            for (int index = 0; index < assets.Length; index++)
+            {
+                if (assets[index] is Material candidate)
+                {
+                    embedded = candidate;
+                    break;
+                }
+            }
+
+            Assert.That(embedded, Is.Not.Null, FallbackFontAssetPath);
+            Assert.That(
+                AssetDatabase.GetAssetPath(embedded.shader),
+                Is.EqualTo(OmniTmpUrpMaterialMigration.SourceShaderPath));
+        }
+
+        private Scene OpenCameraCombinationScene()
+        {
+            Scene existing = SceneManager.GetSceneByPath(CameraCombinationScenePath);
+            if (existing.IsValid() && existing.isLoaded)
+                return existing;
+
+            m_OpenedScene = EditorSceneManager.OpenScene(
+                CameraCombinationScenePath,
+                OpenSceneMode.Additive);
+            m_OwnedScene = true;
+            return m_OpenedScene;
+        }
+
+        private static string OmniTmpMaterialMigrationUnlitPath() =>
+            "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph";
+
+        private static bool OmniTmpMaterialMigrationIsLegacy(string shaderPath) =>
+            OmniTmpUrpMaterialMigration.IsLegacyTmpShaderPathForTests(shaderPath);
+    }
+}

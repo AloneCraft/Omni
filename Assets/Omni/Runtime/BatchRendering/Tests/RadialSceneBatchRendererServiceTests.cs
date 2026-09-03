@@ -35,6 +35,7 @@ namespace Omni.BatchRendering.Tests
                 RadialSceneBatchRendererService.CaptureManifestStateForTests();
             RadialBatchRendererRegistry.Mode = RadialSceneBatchBackendMode.Legacy;
             RadialSceneBatchRendererService.ProcessPendingChanges();
+            RadialSceneBatchRendererService.ResetResidentStateForTests();
             RadialSceneBatchRendererService.ResetManifestStateForTests();
 
             m_PreviousSceneSetup = EditorSceneManager.GetSceneManagerSetup();
