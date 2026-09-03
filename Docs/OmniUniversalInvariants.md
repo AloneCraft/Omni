@@ -227,8 +227,11 @@ result.rgb = face.rgb × face.a + scene.rgb × (1 - face.a)
 - Perspectiveでは論理eyeを維持してpivotを再計算する。Orthographicでは論理pivotを中心に
   camera-local軸でorbitする。2D／Rotation Lock中はUnity互換のpanを維持する。
 - 同じRMB保持中にWASD並進とマウス回転を交互または同時に入力した場合、確定済みの論理並進を
-  回転の基準Eye／Focusへ合成する。後続のMouseDrag、delayCall、Layout、Repaintは、
+  回転の基準Eye／Focusへ合成する。後続のMouseDrag、Layout、Repaintは、
   RMB MouseDown時の古いEyeへ位置を戻してはならない。
+- 各RMB gestureの最初のMouseDragはUnity標準のworld-Y基準回転が1回だけ描画されうるが、
+  2回目以降は同じduringSceneGuiイベント内で即座にcamera-local基準の姿勢を確定・適用して
+  Eventを消費し、Unity標準回転を後追い上書きする二重描画を発生させない。
 - X/Y反転設定は各入力軸へ一度だけ適用し、軸交換や二重反転を起こさない。
 - Overlayの角度X/Y/Zは操作用yaw/pitchではなく絶対`World Euler`表示・入力として明記する。
 - 描画、カリング、ピッキング、ギズモ、安全域面・線は、RMB適用後の同じQuaternionと論理カメラ状態を使う。

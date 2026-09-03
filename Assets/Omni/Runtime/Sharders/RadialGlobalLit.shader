@@ -105,6 +105,7 @@ Shader "Omni/RadialGlobalLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
+            #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
 
             TEXTURE2D(_BaseMap);            SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap);            SAMPLER(sampler_BumpMap);
@@ -140,6 +141,7 @@ Shader "Omni/RadialGlobalLit"
                 float4 tangentWS  : TEXCOORD3;
                 float2 lightmapUV : TEXCOORD4;
                 float3 trueWS     : TEXCOORD5;
+                float3 logicalViewDirectionWS : TEXCOORD6;
             };
 
             Varyings LitPassVertex(Attributes input)
@@ -151,16 +153,14 @@ Shader "Omni/RadialGlobalLit"
 
                 if (ScaleSpaceRadialUsesLogicalTransform())
                 {
-                    RadialMapSample sample = ScaleSpaceRadialObjectSample(positionOS);
                     output.positionWS =
                         ScaleSpaceRadialObjectToCameraRelative(positionOS);
                     output.positionCS =
                         ScaleSpaceRadialCameraRelativeToHClip(output.positionWS);
-                    output.normalWS = ScaleSpaceRadialObjectToMappedNormal(
-                        positionOS, input.normalOS, sample);
+                    // PBRへはJacobian変形後ではなく、元のLogical/World基底を渡します。
+                    output.normalWS = ScaleSpaceRadialObjectToLogicalNormal(input.normalOS);
                     output.tangentWS = float4(
-                        ScaleSpaceRadialObjectToMappedDirection(
-                            input.tangentOS.xyz, sample),
+                        ScaleSpaceRadialObjectToLogicalDirection(input.tangentOS.xyz),
                         input.tangentOS.w);
                 }
                 else
@@ -173,6 +173,9 @@ Shader "Omni/RadialGlobalLit"
                         input.tangentOS.w);
                 }
 
+                output.logicalViewDirectionWS = ScaleSpaceRadialUsesLogicalTransform()
+                    ? OmniGetLogicalViewDirection(positionOS)
+                    : GetWorldSpaceNormalizeViewDir(output.trueWS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.lightmapUV = input.lightmapUV;
                 return output;
@@ -220,13 +223,10 @@ Shader "Omni/RadialGlobalLit"
                 #endif
 
                 InputData inputData = (InputData)0;
-                // PBR の位置・視線方向・影座標は、画面へ実際に出したワープ後座標で統一する。
-                // これは 301a843 以前の挙動であり、床のライト／影が欠落する回帰を防ぐ。
-                inputData.positionWS = input.positionWS;
+                // Mappedはラスタ専用です。PBRの位置・視線方向・影は物理/Logical空間を使います。
+                inputData.positionWS = input.trueWS;
                 inputData.normalWS = normalWS;
-                inputData.viewDirectionWS = ScaleSpaceRadialUsesLogicalTransform()
-                    ? normalize(-input.positionWS)
-                    : GetWorldSpaceNormalizeViewDir(input.positionWS);
+                inputData.viewDirectionWS = normalize(input.logicalViewDirectionWS);
                 inputData.shadowCoord = TransformWorldToShadowCoord(input.trueWS);
                 inputData.bakedGI = SAMPLE_GI(input.lightmapUV, half3(0, 0, 0), normalWS);
                 // Forward+ のクラスタ化ライト/リフレクションプローブ検索はスクリーン空間タイル座標を

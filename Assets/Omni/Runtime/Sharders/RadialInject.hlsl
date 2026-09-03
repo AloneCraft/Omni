@@ -521,6 +521,93 @@ float3 ScaleSpaceRadialObjectToCameraRelative(float3 positionOS)
     return ScaleSpaceRadialObjectMappedRelative(positionOS) - eye.mappedRelative;
 }
 
+// 物理ライティング用の object -> eye 方向です。ラスタ用の mapped 相対値を
+// 再利用せず、LogicalTransform の仮数・指数と camera packet を同じ指数へ揃えて
+// 差分を取ります。これにより、対数写像で圧縮された画面位置が PBR の視線方向へ
+// 混入しません。TMP/ShaderGraph を含む全 Lit 経路でこの関数を正本とします。
+float3 ScaleSpaceRadialObjectToLogicalViewDirection(float3 positionOS)
+{
+    if (!ScaleSpaceRadialUsesAnyTransform())
+    {
+        // Radial無効時は、Radial用packetを参照せずURP本来のworld視線へ戻します。
+        return GetWorldSpaceNormalizeViewDir(TransformObjectToWorld(positionOS));
+    }
+
+    float3 objectMantissa;
+    float objectExponent;
+    if (ScaleSpaceRadialUsesSharedUnityTransform())
+    {
+        // Shared Unity Transform は native float-safe な対象だけが通ります。
+        // OriginRelative と object world を指数整列して、Logical中心基準へ揃えます。
+        float3 objectWorld = TransformObjectToWorld(positionOS);
+        RadialAddExponentVectors(
+            _OmniRadialCamera_OriginRelative.xyz,
+            _OmniRadialCamera_OriginRelative.w,
+            objectWorld,
+            0.0f,
+            objectMantissa,
+            objectExponent);
+    }
+    else
+    {
+        // BRG/DOTS と通常のprecise packetは、Transform相対位置とbasisを正本にします。
+        float3 localMantissa = mul(ScaleSpaceRadialBasis(), positionOS);
+        float4 exponents = ScaleSpaceRadialTransformExponentsValue();
+        float3 centerMantissa;
+        float centerExponent;
+        ScaleSpaceRadialCenterRelative(centerMantissa, centerExponent);
+        RadialAddExponentVectors(
+            centerMantissa,
+            centerExponent,
+            localMantissa,
+            exponents.y,
+            objectMantissa,
+            objectExponent);
+    }
+
+    float3 eyeMantissa;
+    float eyeExponent;
+#if defined(UNITY_DOTS_INSTANCING_ENABLED)
+    eyeMantissa = _OmniRadialCamera_EyeRelative.xyz;
+    eyeExponent = _OmniRadialCamera_EyeRelative.w;
+#else
+    // Shared modeはcamera packet、precise modeはMaterialPropertyBlock packetを使用します。
+    if (ScaleSpaceRadialUsesSharedUnityTransform())
+    {
+        eyeMantissa = _OmniRadialCamera_EyeRelative.xyz;
+        eyeExponent = _OmniRadialCamera_EyeRelative.w;
+    }
+    else
+    {
+        eyeMantissa = _RadialGlobal_EyeRelative.xyz;
+        eyeExponent = _RadialGlobal_EyeRelativeExponent;
+    }
+#endif
+
+    float3 differenceMantissa;
+    float differenceExponent;
+    RadialAddExponentVectors(
+        objectMantissa,
+        objectExponent,
+        -eyeMantissa,
+        eyeExponent,
+        differenceMantissa,
+        differenceExponent);
+
+    float3 viewRow2;
+#if defined(UNITY_DOTS_INSTANCING_ENABLED)
+    viewRow2 = _OmniRadialCamera_ViewRow2.xyz;
+#else
+    viewRow2 = ScaleSpaceRadialUsesSharedUnityTransform()
+        ? _OmniRadialCamera_ViewRow2.xyz
+        : _RadialGlobal_ViewRow2.xyz;
+#endif
+    // URPのViewDirectionWSは「表面からカメラへ」向きです。
+    // differenceMantissaはobject - eye（カメラから表面へ）なので、必ず反転します。
+    // 正投影時のfallbackも、world-to-view row2（= -camera forward）をそのまま使います。
+    float3 fallback = ScaleSpaceRadialSafeNormalize(viewRow2, float3(0.0f, 0.0f, -1.0f));
+    return ScaleSpaceRadialSafeNormalize(-differenceMantissa, fallback);
+}
 float3 ScaleSpaceRadialCameraRelativeToView(float3 cameraRelative)
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)

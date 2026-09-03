@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Omni.Editor.Manager.Radial;
+using Omni.Editor.Manager.Hlsl;
 using Omni.Editor.Manager.ShaderLab;
 using Omni.Localization;
 using UnityEditor;
@@ -109,6 +110,13 @@ namespace Omni.Editor.Manager
                 string source = File.ReadAllText(Path.GetFullPath(shaderPath));
                 OmniShaderPatcher.PatchResult result = PatchText(source, shaderPath);
 
+                if (RequiresLitForwardPass(source) &&
+                    IsPassFileSidecarStale(out string sidecarReason))
+                {
+                    reason = sidecarReason;
+                    return true;
+                }
+
                 if (IsGeneratedTextUpToDate(dstFull, result.Text)) return false;
 
                 reason = OmniL10n.Tr(
@@ -182,10 +190,21 @@ namespace Omni.Editor.Manager
             try
             {
                 string fullSrcPath = Omni.Converter.UnityAssetPathResolver.GetFullPath(srcPath);
-                File.Copy(fullSrcPath, Path.GetFullPath(dstPath), overwrite: true);
-                Omni.Converter.OmniShaderGraphInjector.InjectRadialWarp(dstPath);
-                AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
-                return dstPath;
+                string fullDstPath = Path.GetFullPath(dstPath);
+                File.Copy(fullSrcPath, fullDstPath, overwrite: true);
+                try
+                {
+                    Omni.Converter.OmniShaderGraphInjector.InjectRadialWarp(dstPath);
+                    AssetDatabase.ImportAsset(dstPath, ImportAssetOptions.ForceUpdate);
+                    return dstPath;
+                }
+                catch
+                {
+                    // InjectorがFail Closedした場合、原本を複製しただけの不完全Graphを
+                    // Generatedへ残さない。次回変換で同じ入力を再試行できるようにする。
+                    if (File.Exists(fullDstPath)) File.Delete(fullDstPath);
+                    throw;
+                }
             }
             catch (Exception ex)
             {
@@ -204,6 +223,13 @@ namespace Omni.Editor.Manager
             {
                 string text = File.ReadAllText(
                     Omni.Converter.UnityAssetPathResolver.GetFullPath(srcPath));
+
+                if (RequiresLitForwardPass(text) &&
+                    !EnsurePassFileSidecars(out string sidecarError))
+                {
+                    Debug.LogError("[OmniShaderGen] " + sidecarError);
+                    return null;
+                }
 
                 OmniShaderPatcher.PatchResult result = PatchText(text, srcPath);
                 if (!OmniShaderPipelineValidator.TryValidateText(
@@ -310,6 +336,69 @@ namespace Omni.Editor.Manager
             return path;
         }
 
+        private static bool RequiresLitForwardPass(string source)
+        {
+            return !string.IsNullOrEmpty(source) &&
+                   source.IndexOf(
+                       "LitForwardPass.hlsl",
+                       StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool EnsurePassFileSidecars(out string error)
+        {
+            error = null;
+            foreach (KeyValuePair<string, string> pair in
+                     RadialPipelineProfile.Universal.PassFileForks)
+            {
+                HlslSidecarMaterializer.MaterializeResult materialized =
+                    HlslSidecarMaterializer.MaterializeRadialLighting(
+                        pair.Key, new UnityShaderFileSystem());
+                if (materialized.Failed)
+                {
+                    error = OmniL10n.Tr(
+                        "Radial Lit sidecar generation failed for {0}: {1}",
+                        pair.Key, materialized.FailureReason);
+                    return false;
+                }
+
+                EnsureDir(pair.Value);
+                if (WriteGeneratedText(pair.Value, materialized.Text))
+                {
+                    AssetDatabase.ImportAsset(pair.Value, ImportAssetOptions.ForceUpdate);
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsPassFileSidecarStale(out string reason)
+        {
+            reason = null;
+            foreach (KeyValuePair<string, string> pair in
+                     RadialPipelineProfile.Universal.PassFileForks)
+            {
+                HlslSidecarMaterializer.MaterializeResult materialized =
+                    HlslSidecarMaterializer.MaterializeRadialLighting(
+                        pair.Key, new UnityShaderFileSystem());
+                if (materialized.Failed)
+                {
+                    reason = OmniL10n.Tr(
+                        "Radial Lit sidecar cannot be validated for {0}: {1}",
+                        pair.Key, materialized.FailureReason);
+                    return true;
+                }
+
+                string fullPath = Path.GetFullPath(pair.Value);
+                if (!IsGeneratedTextUpToDate(fullPath, materialized.Text))
+                {
+                    reason = OmniL10n.Tr(
+                        "Radial Lit sidecar is missing or stale: {0}", pair.Value);
+                    return true;
+                }
+            }
+
+            return false;
+        }
         // ── ファイル入出力 ───────────────────────────────────
 
         private static bool WriteGeneratedText(string assetPath, string content)

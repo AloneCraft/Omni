@@ -6,12 +6,14 @@ using System.Text;
 using System.Reflection;
 using System.Xml;
 using Omni.BatchRendering;
+using Omni.Core;
 using Omni.Diagnostics;
 using Omni.Converter;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.Manager;
 using Omni.Editor.Performance;
 using Omni.Editor.BatchRendering;
+using Omni.Editor.SceneViewNavigation;
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -78,6 +80,9 @@ public static class OmniOpenEditorAutomation
     private const string ValidateSaturnBenchmarkCommandName = "validate-saturn-benchmark";
     private const string ValidateSaturnBenchmarkCommandPrefix =
         ValidateSaturnBenchmarkCommandName + ":";
+    private const string ValidateGalaxyBenchmarkCommandName = "validate-galaxy-benchmark";
+    private const string ValidateGalaxyBenchmarkCommandPrefix =
+        ValidateGalaxyBenchmarkCommandName + ":";
     private const int SaturnBenchmarkComparisonManifestSchemaVersion = 1;
     private const string SaturnBenchmarkComparisonValidatorName =
         "Omni.Diagnostics.OmniBenchmarkComparisonValidator.ValidateJson";
@@ -273,6 +278,13 @@ public static class OmniOpenEditorAutomation
                 WriteResponse(id, true, BuildPerformancePlayer(command));
                 return;
             }
+            if (command.StartsWith(
+                    "restore-acceptance-state:",
+                    StringComparison.Ordinal))
+            {
+                WriteResponse(id, true, RestoreAcceptanceState(command));
+                return;
+            }
 
 
             if (command == ValidateSaturnBenchmarkCommandName ||
@@ -284,9 +296,36 @@ public static class OmniOpenEditorAutomation
                 WriteResponse(id, succeeded, comparisonResultJson);
                 return;
             }
+            if (command.StartsWith(
+                    ValidateGalaxyBenchmarkCommandPrefix,
+                    StringComparison.Ordinal))
+            {
+                string comparisonResultJson = ValidateGalaxyBenchmarkComparison(
+                    command,
+                    out bool succeeded);
+                WriteResponse(id, succeeded, comparisonResultJson);
+                return;
+            }
             if (command == "run-editmode-tests")
             {
                 StartEditModeTests(id, ManagerEditModeSuiteKey, new[] { "Omni.Manager.Tests" });
+                return;
+            }
+
+            if (command == "run-galaxy-acceptance-contract-tests")
+            {
+                StartTests(
+                    id,
+                    "galaxy-acceptance-contracts",
+                    new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode,
+                    new[]
+                    {
+                        "Omni.Editor.Manager.Tests.GalaxyAcceptanceStateContractTests",
+                        "Omni.Editor.Manager.Tests.GalaxyFullAcceptanceContractTests",
+                        "Omni.Editor.Manager.Tests.OmniGalaxyPerformanceComparisonTests",
+                        "Omni.Editor.Manager.Tests.OmniGpuImageMetricsTests",
+                    });
                 return;
             }
 
@@ -493,6 +532,22 @@ public static class OmniOpenEditorAutomation
                     new[]
                     {
                         "Omni.Editor.Manager.Tests.OmniShaderPipelineValidatorTests",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "MaterializeRadialLighting_RewritesLitForwardPassWithPhysicalInputs",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests." +
+                        "LitShader_RadialPatch_UsesForwardOnlyAndDisablesDeferredGBuffer",
+                        "Omni.Editor.Manager.Tests.UpstreamContractTests." +
+                        "RadialGlobalLit_SeparatesRasterAndPhysicalLightingSpaces",
+                        "Omni.Editor.Manager.Tests.UpstreamContractTests." +
+                        "RadialVertexHooks_UsesLogicalCameraRelativeWarpContract",
+                        "Omni.Editor.Manager.Tests.UpstreamContractTests." +
+                        "LitForwardPass_RadialRewrite_SeparatesRasterAndPhysicalLightingData",
+                        "Omni.Editor.Manager.Tests.UpstreamContractTests." +
+                        "RadialInject_LogicalViewDirectionUsesSurfaceToCameraSign",
+                        "Omni.Editor.Manager.Tests.UpstreamContractTests." +
+                        "RadialVertexHooks_UsesPhysicalViewInFragmentAndLogicalTransformMacros",
+                        "Omni.Editor.Manager.Tests.UpstreamContractTests." +
+                        "RadialLightingRewrite_RejectsPartiallyTransformedSidecar",
                     });
                 return;
             }
@@ -630,9 +685,9 @@ public static class OmniOpenEditorAutomation
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                            "SpaceLookDragOwnership_LatchedMouseDownDoesNotWaitForUnityFpsTool",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                           "SpaceLookInput_ObservesBeforeAndAppliesAfterUnitySceneViewHandling",
+                           "SpaceLookInput_ObservesBeforeUnityAndAppliesImmediatelyAfterFirstNativeDrag",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                           "SpaceLookAndFreeFlight_ComposeTranslationBeforeDelayedRotation",
+                           "SpaceLookAndFreeFlight_ComposeTranslationBeforeRotationApplication",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                            "SpaceLookTranslationRebase_PreservesExactLogicalDisplacement",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
@@ -748,6 +803,7 @@ public static class OmniOpenEditorAutomation
                 "refresh" => Refresh(),
                 "sync-csharp-project" => SyncCSharpProject(),
                 "generate-radial-shaders" => GenerateRadialShaders(),
+                "generate-radial-lit-sidecar" => GenerateRadialLitSidecar(),
                 "migrate-active-scene-tmp-urp" =>
                     Omni.Editor.Manager.OmniTmpUrpMaterialMigration.MigrateActiveScene(),
                 "apply-tmp-diagnostic-unlit" => ApplyTmpDiagnosticGraph(
@@ -796,6 +852,10 @@ public static class OmniOpenEditorAutomation
                 "scene-brg-state" => ReportSceneBrgState(),
                 "scene-brg-legacy" => SetSceneBrgMode(RadialSceneBatchBackendMode.Legacy),
                 "scene-brg-batch" => SetSceneBrgMode(RadialSceneBatchBackendMode.BatchRendererGroup),
+                "switch-rendering-standard" => SwitchRenderingMode(
+                    RadialRenderingSwitch.RenderingMode.Standard),
+                "switch-rendering-radial" => SwitchRenderingMode(
+                    RadialRenderingSwitch.RenderingMode.Logarithmic),
                 "generate-radial-vfx" => GenerateRadialVfx(),
                 "check-generated-shader-errors" => CheckGeneratedShaderErrors(),
                 "build-galaxy-scene" => BuildGalaxyScene(),
@@ -990,6 +1050,7 @@ public static class OmniOpenEditorAutomation
                 "enter-playmode" => EnterPlayMode(),
             "exit-playmode" => ExitPlayMode(),
                 "editor-state" => ReportEditorState(),
+                "acceptance-state" => ReportAcceptanceState(),
                 "describe-active-scene-bisection" => DescribeActiveSceneForBisection(),
                 "scene-navigation-state" =>
                     OmniSceneViewVerification.DescribeNavigationState(),
@@ -2328,6 +2389,58 @@ public static class OmniOpenEditorAutomation
     }
 
     /// <summary>
+    /// Galaxyのbaseline/candidate比較を、Runtime側の専用1,000フレーム比較器で判定します。
+    /// 書式は <c>validate-galaxy-benchmark:baseline.json|candidate.json</c> です。
+    /// </summary>
+    private static string ValidateGalaxyBenchmarkComparison(
+        string command, out bool succeeded)
+    {
+        string[] paths = GetGalaxyBenchmarkComparisonPaths(command);
+        string baselineJson = File.ReadAllText(paths[0], Encoding.UTF8);
+        string candidateJson = File.ReadAllText(paths[1], Encoding.UTF8);
+        OmniGalaxyPerformanceComparisonResult comparison =
+            OmniGalaxyPerformanceComparison.ValidateJson(
+                baselineJson,
+                candidateJson);
+        succeeded = comparison.Passed;
+        return JsonUtility.ToJson(
+            new GalaxyBenchmarkComparisonBridgeResponse(comparison));
+    }
+
+    private static string[] GetGalaxyBenchmarkComparisonPaths(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command) ||
+            !command.StartsWith(
+                ValidateGalaxyBenchmarkCommandPrefix,
+                StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "validate-galaxy-benchmark requires baseline.json|candidate.json.",
+                nameof(command));
+        }
+
+        string payload = command.Substring(
+            ValidateGalaxyBenchmarkCommandPrefix.Length).Trim();
+        string[] rawPaths = payload.Split('|');
+        if (rawPaths.Length != 2)
+        {
+            throw new ArgumentException(
+                "validate-galaxy-benchmark requires baseline.json|candidate.json.",
+                nameof(command));
+        }
+
+        return new[]
+        {
+            ResolveAbsoluteExistingJsonFile(
+                rawPaths[0].Trim(),
+                "Galaxy baseline comparison JSON"),
+            ResolveAbsoluteExistingJsonFile(
+                rawPaths[1].Trim(),
+                "Galaxy candidate comparison JSON"),
+        };
+    }
+
+    /// <summary>
     /// IPCコマンドから比較入力manifestの絶対パスを切り出します。
     /// </summary>
     /// <param name="command">完全なIPCコマンド文字列です。</param>
@@ -2453,6 +2566,33 @@ public static class OmniOpenEditorAutomation
     /// 非有限の計測値はJSON互換のため0と存在フラグへ正規化します。
     /// </summary>
     [Serializable]
+    private sealed class GalaxyBenchmarkComparisonBridgeResponse
+    {
+        public bool passed;
+        public string[] failureReasons;
+        public float baselineCpuP95Ms;
+        public float candidateCpuP95Ms;
+        public float baselineGpuP95Ms;
+        public float candidateGpuP95Ms;
+
+        public GalaxyBenchmarkComparisonBridgeResponse(
+            OmniGalaxyPerformanceComparisonResult comparison)
+        {
+            if (comparison == null)
+            {
+                throw new ArgumentNullException(nameof(comparison));
+            }
+
+            passed = comparison.Passed;
+            failureReasons = comparison.FailureReasons ?? Array.Empty<string>();
+            baselineCpuP95Ms = comparison.BaselineCpuP95Ms;
+            candidateCpuP95Ms = comparison.CandidateCpuP95Ms;
+            baselineGpuP95Ms = comparison.BaselineGpuP95Ms;
+            candidateGpuP95Ms = comparison.CandidateGpuP95Ms;
+        }
+    }
+
+    [Serializable]
     private sealed class SaturnBenchmarkComparisonBridgeResponse
     {
         public bool passed;
@@ -2563,6 +2703,18 @@ public static class OmniOpenEditorAutomation
         return "C# project synchronization completed.";
     }
 
+    /// <summary>URP Litだけを対象にsidecarを再生成します。全体BRP検証は実行しません。</summary>
+    private static string GenerateRadialLitSidecar()
+    {
+        const string path = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
+        string generated = OmniShaderGenerator.Generate(path);
+        if (string.IsNullOrEmpty(generated))
+        {
+            throw new InvalidOperationException("URP Lit shader generation returned no output.");
+        }
+
+        return "URP Lit radial shader generated: " + generated;
+    }
     private static string GenerateRadialShaders()
     {
         (int generated, int skipped, System.Collections.Generic.List<string> failed) =
@@ -2731,6 +2883,24 @@ public static class OmniOpenEditorAutomation
         RadialSceneBatchRendererService.ProcessPendingChanges();
         SceneView.RepaintAll();
         return "Scene BRG mode=" + mode;
+    }
+
+    private static string SwitchRenderingMode(RadialRenderingSwitch.RenderingMode mode)
+    {
+        RadialRenderingSwitch.RadialRenderingSwitchResult result =
+            RadialRenderingSwitch.TrySwitch(mode);
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Rendering switch to {mode} failed at {result.FailedAt}: " +
+                $"target={result.TargetAsset}, rollback={result.RollbackSucceeded}");
+        }
+
+        SceneView.RepaintAll();
+        return $"Rendering mode={mode}, cameras={result.FinalState.CamerasWithRadialEnabled}/" +
+               $"{result.FinalState.CamerasTotal}, materials=" +
+               $"{result.FinalState.Materials.AppliedSlots}/" +
+               $"{result.FinalState.Materials.ApplicableSlots}";
     }
 
     /// <summary>共通カリング診断状態を返します。</summary>
@@ -3368,6 +3538,393 @@ public static class OmniOpenEditorAutomation
             $"warpEnabled={Omni.RadialGlobalRenderSystem.WarpEnabled}";
     }
 
+    /// <summary>
+    /// Galaxy全面受入の開始・復元境界で使用する、機械可読なEditor状態です。
+    /// 通常の <c>editor-state</c> は後方互換の一行診断として残し、受入ランナーは
+    /// このJSONだけを正本として保存します。
+    /// </summary>
+    private static string ReportAcceptanceState()
+    {
+        Scene activeScene = EditorSceneManager.GetActiveScene();
+        SceneView sceneView = SceneView.lastActiveSceneView;
+        Omni.Editor.Diagnostics.GalaxyAcceptanceEditorSnapshot snapshot =
+            new Omni.Editor.Diagnostics.GalaxyAcceptanceEditorSnapshot
+            {
+                activeScenePath = activeScene.path,
+                activeSceneDirty = activeScene.isDirty,
+                selectionGlobalObjectIds = BuildSelectionGlobalObjectIds(),
+                sceneViewPivot = sceneView != null ? sceneView.pivot : Vector3.zero,
+                sceneViewRotation = sceneView != null ? sceneView.rotation : Quaternion.identity,
+                sceneViewSize = sceneView != null ? sceneView.size : 10.0f,
+                sceneViewOrthographic = sceneView != null && sceneView.orthographic,
+                sceneViewIn2D = sceneView != null && sceneView.in2DMode,
+                sceneViewRotationLocked = sceneView != null && sceneView.isRotationLocked,
+                navigatorOverlayVisible = ResolveAcceptanceNavigatorOverlayVisible(sceneView),
+                renderingMode = ResolveAcceptanceRenderingMode(),
+                brgEnabled = RadialBatchRendererRegistry.Mode ==
+                    RadialSceneBatchBackendMode.BatchRendererGroup,
+                cullingEnabled = ResolveAcceptanceCullingEnabled(),
+                qualityName = QualitySettings.names.Length > QualitySettings.GetQualityLevel()
+                    ? QualitySettings.names[QualitySettings.GetQualityLevel()]
+                    : string.Empty,
+                graphicsDeviceType = SystemInfo.graphicsDeviceType.ToString(),
+                useDefaultGraphicsApis = PlayerSettings.GetUseDefaultGraphicsAPIs(
+                    BuildTarget.StandaloneWindows64),
+                graphicsApis = ResolveAcceptanceGraphicsApis(),
+                isPlaying = EditorApplication.isPlaying,
+                isCompiling = EditorApplication.isCompiling,
+                isUpdating = EditorApplication.isUpdating,
+            };
+
+        if (sceneView != null &&
+            OmniSceneViewVerification.TryGetAcceptanceLogicalPivot(
+                sceneView,
+                out LogicalPosition3 logicalPivot))
+        {
+            snapshot.logicalSceneViewPivotX = logicalPivot.Value.X.Raw.ToLimbArray();
+            snapshot.logicalSceneViewPivotY = logicalPivot.Value.Y.Raw.ToLimbArray();
+            snapshot.logicalSceneViewPivotZ = logicalPivot.Value.Z.Raw.ToLimbArray();
+        }
+
+        return Omni.Editor.Diagnostics.GalaxyAcceptanceStateContract.Serialize(snapshot);
+    }
+
+    private static string[] ResolveAcceptanceGraphicsApis()
+    {
+        UnityEngine.Rendering.GraphicsDeviceType[] apis =
+            PlayerSettings.GetGraphicsAPIs(BuildTarget.StandaloneWindows64);
+        if (apis == null || apis.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        string[] result = new string[apis.Length];
+        for (int index = 0; index < apis.Length; index++)
+        {
+            result[index] = apis[index].ToString();
+        }
+
+        return result;
+    }
+
+    private static string RestoreAcceptanceState(string command)
+    {
+        const string prefix = "restore-acceptance-state:";
+        string path = command.Substring(prefix.Length).Trim();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new ArgumentException(
+                "restore-acceptance-state requires an absolute JSON snapshot path.",
+                nameof(command));
+        }
+
+        path = Path.GetFullPath(path);
+        if (!GalaxyAcceptanceStateContract.TryReadFile(
+                path,
+                out GalaxyAcceptanceEditorSnapshot snapshot,
+                out string readFailure))
+        {
+            throw new InvalidOperationException(
+                "Could not read acceptance state snapshot: " + readFailure);
+        }
+
+        // 保存時のPlay Modeは復元対象として許可します。受入実行前の入力状態検証は
+        // isPlaying=trueを専有セッション要求に分類しますが、復元時まで同じ検証を
+        // 適用すると「保存できた状態」を戻せなくなるため、検証用コピーだけ編集します。
+        GalaxyAcceptanceEditorSnapshot validationSnapshot = snapshot;
+        if (snapshot.isPlaying)
+        {
+            validationSnapshot = GalaxyAcceptanceStateContract.Deserialize(
+                GalaxyAcceptanceStateContract.Serialize(snapshot));
+            validationSnapshot.isPlaying = false;
+        }
+
+        if (!GalaxyAcceptanceStateContract.TryValidate(
+                validationSnapshot,
+                out GalaxyAcceptanceFailureClass failureClass,
+                out string validationFailure))
+        {
+            throw new InvalidOperationException(
+                GalaxyAcceptanceStateContract.ToWireString(failureClass) +
+                ": " + validationFailure);
+        }
+
+        if (string.IsNullOrWhiteSpace(snapshot.activeScenePath) ||
+            AssetDatabase.LoadAssetAtPath<SceneAsset>(snapshot.activeScenePath) == null)
+        {
+            throw new FileNotFoundException(
+                "Acceptance state scene was not found.",
+                snapshot.activeScenePath);
+        }
+
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            throw new InvalidOperationException(
+                "requires-exclusive-session: exit Play Mode before restoring acceptance state.");
+        }
+
+        EditorSceneManager.OpenScene(snapshot.activeScenePath, OpenSceneMode.Single);
+
+        RestoreAcceptanceQuality(snapshot.qualityName);
+        RestoreAcceptanceGraphicsApis(snapshot);
+        RestoreAcceptanceRenderingMode(snapshot.renderingMode);
+        SetSceneBrgMode(snapshot.brgEnabled
+            ? RadialSceneBatchBackendMode.BatchRendererGroup
+            : RadialSceneBatchBackendMode.Legacy);
+        Omni.OmniCullingDebug.UseCulling = snapshot.cullingEnabled;
+
+        SceneView sceneView = SceneView.lastActiveSceneView;
+        if (sceneView == null)
+        {
+            throw new InvalidOperationException(
+                "Acceptance state restore requires an active Scene View.");
+        }
+
+        sceneView.in2DMode = snapshot.sceneViewIn2D;
+        sceneView.orthographic = snapshot.sceneViewOrthographic;
+        sceneView.rotation = snapshot.sceneViewRotation;
+        sceneView.LookAt(
+            snapshot.sceneViewPivot,
+            snapshot.sceneViewRotation,
+            snapshot.sceneViewSize,
+            snapshot.sceneViewOrthographic,
+            false);
+        if (TryBuildAcceptanceLogicalPivot(
+                snapshot,
+                out LogicalPosition3 logicalPivot) &&
+            !OmniSceneViewVerification.TryRestoreAcceptanceLogicalPivot(
+                sceneView,
+                in logicalPivot,
+                snapshot.sceneViewSize))
+        {
+            throw new InvalidOperationException(
+                "The logical Scene View Pivot could not be restored.");
+        }
+
+        sceneView.rotation = snapshot.sceneViewRotation;
+        sceneView.isRotationLocked = snapshot.sceneViewRotationLocked;
+        RestoreAcceptanceSelection(snapshot);
+        OmniSceneViewVerification.SetNavigatorOverlayVisibleForAutomation(
+            snapshot.navigatorOverlayVisible);
+        SceneView.RepaintAll();
+
+        // Full受入は初期dirty Sceneを専有セッション要求として拒否するため、ここで
+        // 設定復元中に発生したScene dirtyだけを保存せずに解消します。ユーザーの
+        // 未保存変更を含むsnapshotは上の契約検証で到達前に拒否されます。
+        if (!snapshot.activeSceneDirty)
+        {
+            ClearAcceptanceSceneDirtiness(EditorSceneManager.GetActiveScene());
+        }
+
+        if (snapshot.isPlaying && !EditorApplication.isPlaying)
+        {
+            EditorApplication.isPlaying = true;
+        }
+
+        return ReportAcceptanceState();
+    }
+
+    private static void ClearAcceptanceSceneDirtiness(Scene scene)
+    {
+        MethodInfo method = typeof(EditorSceneManager).GetMethod(
+            "ClearSceneDirtiness",
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        if (method == null)
+        {
+            throw new MissingMethodException(
+                typeof(EditorSceneManager).FullName,
+                "ClearSceneDirtiness");
+        }
+
+        method.Invoke(null, new object[] { scene });
+    }
+
+    private static void RestoreAcceptanceQuality(string qualityName)
+    {
+        if (string.IsNullOrWhiteSpace(qualityName))
+        {
+            return;
+        }
+
+        string[] names = QualitySettings.names;
+        for (int index = 0; index < names.Length; index++)
+        {
+            if (string.Equals(names[index], qualityName, StringComparison.Ordinal))
+            {
+                QualitySettings.SetQualityLevel(index, true);
+                return;
+            }
+        }
+
+        throw new InvalidOperationException(
+            "Acceptance state quality was not found: " + qualityName);
+    }
+
+    private static void RestoreAcceptanceGraphicsApis(
+        GalaxyAcceptanceEditorSnapshot snapshot)
+    {
+        if (snapshot.graphicsApis == null || snapshot.graphicsApis.Length == 0)
+        {
+            return;
+        }
+
+        UnityEngine.Rendering.GraphicsDeviceType[] apis =
+            new UnityEngine.Rendering.GraphicsDeviceType[snapshot.graphicsApis.Length];
+        for (int index = 0; index < apis.Length; index++)
+        {
+            if (!Enum.TryParse(
+                    snapshot.graphicsApis[index],
+                    true,
+                    out UnityEngine.Rendering.GraphicsDeviceType api))
+            {
+                throw new InvalidOperationException(
+                    "Acceptance state contains an unknown Graphics API: " +
+                    snapshot.graphicsApis[index]);
+            }
+
+            apis[index] = api;
+        }
+
+        PlayerSettings.SetUseDefaultGraphicsAPIs(
+            BuildTarget.StandaloneWindows64,
+            snapshot.useDefaultGraphicsApis);
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, apis);
+    }
+
+    private static void RestoreAcceptanceRenderingMode(string renderingMode)
+    {
+        if (string.Equals(renderingMode, "radial", StringComparison.Ordinal))
+        {
+            SwitchRenderingMode(RadialRenderingSwitch.RenderingMode.Logarithmic);
+            return;
+        }
+
+        if (string.Equals(renderingMode, "standard", StringComparison.Ordinal))
+        {
+            SwitchRenderingMode(RadialRenderingSwitch.RenderingMode.Standard);
+            return;
+        }
+
+        throw new InvalidOperationException(
+            "Acceptance state rendering mode is not losslessly restorable: " +
+            renderingMode);
+    }
+
+    private static void RestoreAcceptanceSelection(
+        GalaxyAcceptanceEditorSnapshot snapshot)
+    {
+        string[] ids = snapshot.selectionGlobalObjectIds ??
+            Array.Empty<string>();
+        List<UnityEngine.Object> objects = new List<UnityEngine.Object>(ids.Length);
+        for (int index = 0; index < ids.Length; index++)
+        {
+            if (!GlobalObjectId.TryParse(ids[index], out GlobalObjectId globalId))
+            {
+                throw new InvalidOperationException(
+                    "Acceptance state contains an invalid Selection GlobalObjectId.");
+            }
+
+            UnityEngine.Object selected =
+                GlobalObjectId.GlobalObjectIdentifierToObjectSlow(globalId);
+            if (selected == null)
+            {
+                throw new InvalidOperationException(
+                    "Acceptance state Selection object could not be resolved: " +
+                    ids[index]);
+            }
+
+            objects.Add(selected);
+        }
+
+        Selection.objects = objects.ToArray();
+    }
+
+    private static bool TryBuildAcceptanceLogicalPivot(
+        GalaxyAcceptanceEditorSnapshot snapshot,
+        out LogicalPosition3 logicalPivot)
+    {
+        logicalPivot = LogicalPosition3.Zero;
+        if (snapshot.logicalSceneViewPivotX == null ||
+            snapshot.logicalSceneViewPivotY == null ||
+            snapshot.logicalSceneViewPivotZ == null ||
+            snapshot.logicalSceneViewPivotX.Length != LogicalPrecision.LimbCount ||
+            snapshot.logicalSceneViewPivotY.Length != LogicalPrecision.LimbCount ||
+            snapshot.logicalSceneViewPivotZ.Length != LogicalPrecision.LimbCount)
+        {
+            return false;
+        }
+
+        LogicalVector3 value = new LogicalVector3(
+            new LogicalScalar(LogicalIntRaw.FromLimbArray(
+                snapshot.logicalSceneViewPivotX)),
+            new LogicalScalar(LogicalIntRaw.FromLimbArray(
+                snapshot.logicalSceneViewPivotY)),
+            new LogicalScalar(LogicalIntRaw.FromLimbArray(
+                snapshot.logicalSceneViewPivotZ)));
+        logicalPivot = new LogicalPosition3(value);
+        return true;
+    }
+
+    private static bool ResolveAcceptanceNavigatorOverlayVisible(SceneView sceneView)
+    {
+        if (sceneView == null)
+        {
+            return false;
+        }
+
+        if (sceneView.TryGetOverlay(
+                "Omni.SceneOverlay",
+                out UnityEditor.Overlays.Overlay overlay))
+        {
+            return overlay != null && overlay.displayed;
+        }
+
+        return false;
+    }
+
+    private static string[] BuildSelectionGlobalObjectIds()
+    {
+        UnityEngine.Object[] selected = Selection.objects;
+        if (selected == null || selected.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        string[] result = new string[selected.Length];
+        for (int index = 0; index < selected.Length; index++)
+        {
+            result[index] = GlobalObjectId.GetGlobalObjectIdSlow(selected[index]).ToString();
+        }
+
+        return result;
+    }
+
+    private static string ResolveAcceptanceRenderingMode()
+    {
+        RadialRenderingSwitch.State state = RadialRenderingSwitch.Scan();
+        if (state.IsFullyRadial)
+        {
+            return "radial";
+        }
+
+        if (state.IsFullyUnity)
+        {
+            return "standard";
+        }
+
+        return "mixed-or-unreliable";
+    }
+
+    private static bool ResolveAcceptanceCullingEnabled()
+    {
+        SceneView sceneView = SceneView.lastActiveSceneView;
+        if (sceneView == null)
+        {
+            return true;
+        }
+
+        return sceneView.camera != null && sceneView.camera.cullingMask != 0;
+    }
     private static string ReportPreciseBasisResidentState()
     {
         return Omni.Editor.BatchRendering.RadialSceneResidentCacheDiagnostics

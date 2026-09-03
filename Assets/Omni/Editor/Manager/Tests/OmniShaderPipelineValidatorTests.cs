@@ -132,6 +132,25 @@ namespace Omni.Editor.Manager.Tests
                 "Radial頂点ノードが注入されていません");
             StringAssert.Contains("_RadialGlobal_UseRadialTransform", generatedFirst,
                 "Radial契約プロパティが注入されていません");
+            bool isLitGraph = sourcePath.EndsWith("TMP_SDF-URP Lit.shadergraph", System.StringComparison.OrdinalIgnoreCase);
+            if (isLitGraph)
+            {
+                StringAssert.Contains("RadialGetLogicalViewDirection", generatedFirst,
+                    "Lit GraphにLogical視線Custom Functionが注入されていません");
+                StringAssert.Contains("RadialPreserveEmission", generatedFirst,
+                    "Lit GraphにEmission恒等Custom Functionが注入されていません");
+                StringAssert.Contains("VertexDescription.OmniLogicalViewDirection#3", generatedFirst,
+                    "Lit GraphにLogical視線CustomInterpolator Blockが注入されていません");
+                StringAssert.Contains("customBlockNodeName", generatedFirst,
+                    "Lit GraphにLogical視線CustomInterpolator Nodeが注入されていません");
+            }
+            else
+            {
+                StringAssert.DoesNotContain("RadialGetLogicalViewDirection", generatedFirst,
+                    "Unlit Graphへ不要なLogical視線Custom Functionを注入しました");
+                StringAssert.DoesNotContain("RadialPreserveEmission", generatedFirst,
+                    "Unlit Graphへ不要なEmission Custom Functionを注入しました");
+            }
             Assert.AreEqual(sourceBefore, File.ReadAllText(Path.GetFullPath(sourcePath)),
                 "Managerが公式TMP ShaderGraph原本を書き換えました");
 

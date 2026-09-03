@@ -38,6 +38,7 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly Vector3[] BoundsVertices = new Vector3[8];
         private static bool[] TriangleFacing = new bool[64];
         private static bool[] TriangleFacingValid = new bool[64];
+        private static bool s_CameraContextRepaintRequested;
 
         static HighDensitySelectionOutline()
         {
@@ -600,10 +601,11 @@ namespace Omni.Editor.SceneViewLogical
                 if (OmniEditorSpatialBoundary.TryResolveRadialCameraPosition(
                         sceneView, state, in context, out cameraPosition))
                 {
+                    s_CameraContextRepaintRequested = false;
                     return true;
                 }
 
-                sceneView?.Repaint();
+                RequestCameraContextRepaint(sceneView);
                 cameraPosition = LogicalPosition3.Zero;
                 return false;
             }
@@ -611,15 +613,47 @@ namespace Omni.Editor.SceneViewLogical
             if (context.TryGetLogicalCameraPosition(
                     sceneView.camera.transform, out cameraPosition))
             {
+                s_CameraContextRepaintRequested = false;
                 return true;
             }
 
             // 自己中心Radialの物理Scene View座標は、巨大論理座標の代用品にすぎません。
             // ここへフォールバックすると、画面に描かれた月とは別の位置へ輪郭を投影します。
-            // 次のGPU描画で凍結コンテキストが作られるため、その再描画だけを要求します。
-            sceneView?.Repaint();
+            // 描画中に直接Repaintすると、コンテキストが未生成の間は無限に再描画を
+            // 要求し続けます。次のEditor更新で一度だけ再描画を要求し、同じ失敗中は
+            // 再要求しません。
+            RequestCameraContextRepaint(sceneView);
             cameraPosition = LogicalPosition3.Zero;
             return false;
+        }
+
+        /// <summary>
+        /// カメラ文脈が無いときの再描画要求を一度に制限する判定です。
+        /// </summary>
+        internal static bool ShouldRequestCameraContextRepaint(
+            bool cameraContextResolved,
+            bool repaintAlreadyRequested)
+        {
+            return !cameraContextResolved && !repaintAlreadyRequested;
+        }
+
+        private static void RequestCameraContextRepaint(SceneView sceneView)
+        {
+            if (!ShouldRequestCameraContextRepaint(
+                    cameraContextResolved: false,
+                    repaintAlreadyRequested: s_CameraContextRepaintRequested))
+            {
+                return;
+            }
+
+            s_CameraContextRepaintRequested = true;
+            EditorApplication.delayCall += () =>
+            {
+                if (sceneView != null)
+                {
+                    sceneView.Repaint();
+                }
+            };
         }
 
         /// <summary>
@@ -632,6 +666,7 @@ namespace Omni.Editor.SceneViewLogical
 
         private static void ClearCaches()
         {
+            s_CameraContextRepaintRequested = false;
             OutlineMeshSimplifier.Clear();
             EdgeCache.Clear();
             Mapped.Clear();

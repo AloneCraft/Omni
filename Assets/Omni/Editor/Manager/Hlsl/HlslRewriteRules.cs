@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Omni.Editor.Manager.ShaderLab;
 using Omni.Localization;
@@ -304,6 +305,228 @@ namespace Omni.Editor.Manager.Hlsl
             return new RuleResult { Text = frag.Text, MatchCount = vert.MatchCount + frag.MatchCount };
         }
 
+        // ── R-LIGHTING-SPACE ──────────────────────────────────────────
+
+        /// <summary>
+        /// URP LitForwardPass のラスタ空間と物理ライティング空間を分離します。
+        /// Mapped は positionCS/画面座標だけに残し、PBR/SH/Probe/VertexLighting/Shadow は
+        /// 元の物理 world と Logical 基底を参照します。アンカーがURP更新で変わった場合は
+        /// 部分的なsidecarを出力せず、失敗として返します。
+        /// </summary>
+        internal static RuleResult ApplyAllRadialLightingSpaceRules(string src)
+        {
+            if (string.IsNullOrEmpty(src))
+                return Fail(OmniL10n.Tr("The LitForwardPass source is empty."));
+
+            // 既に完全な契約へ変換済みなら、そのまま返して冪等性を保証します。
+            // 部分的なsidecarを完了済みと誤認しないため、物理位置・Logical視線・法線・
+            // SH・shadow・fogの全マーカーを揃って確認します。途中生成物は再適用して
+            // 欠落を検出し、どのアンカーがURP更新で変わったかをFail Closedで返します。
+            if (src.IndexOf("omniPositionWSTrue", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("omniLogicalViewDirectionWS", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("inputData.positionWS = input.omniPositionWSTrue;", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("inputData.shadowCoord = TransformWorldToShadowCoord(input.omniPositionWSTrue);", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("inputData.fogCoord = InitializeInputDataFog(float4(input.omniPositionWSTrue, 1.0),", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("OmniGetLogicalVertexNormalInputs", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("OUTPUT_SH4(output.omniPositionWSTrue", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("output.omniLogicalViewDirectionWS =", StringComparison.Ordinal) >= 0 &&
+                src.IndexOf("output.positionWS = output.omniPositionWSTrue;", StringComparison.Ordinal) >= 0)
+            {
+                return new RuleResult { Text = src, MatchCount = 0 };
+            }
+
+            RuleResult withInclude = InsertShadowSpaceInclude(src);
+            if (withInclude.Failed) return withInclude;
+
+            RuleResult withShadowCall = ApplyShadowVertRule(withInclude.Text);
+            if (withShadowCall.Failed) return withShadowCall;
+            if (withShadowCall.MatchCount != 1)
+                return Fail(OmniL10n.Tr(
+                    "LitForwardPass must contain exactly one vertex shadow coordinate call (found {0}).",
+                    withShadowCall.MatchCount));
+
+            string text = withShadowCall.Text;
+            int matches = withShadowCall.MatchCount + withInclude.MatchCount;
+
+            if (!ReplaceExactly(
+                    ref text,
+                    "float4 positionCS               : SV_POSITION;",
+                    "float3 omniPositionWSTrue         : TEXCOORD11;\n" +
+                    "    half3 omniLogicalViewDirectionWS : TEXCOORD12;\n\n" +
+                    "    float4 positionCS               : SV_POSITION;",
+                    "Varyings physical lighting fields",
+                    out int count))
+                return Fail(OmniL10n.Tr(
+                    "Could not find the Varyings.positionCS insertion anchor in LitForwardPass ({0}).", count));
+            matches += count;
+
+            if (!ReplaceExactly(
+                    ref text,
+                    "#if defined(REQUIRES_WORLD_SPACE_POS_INTERPOLATOR)\n" +
+                    "    inputData.positionWS = input.positionWS;\n" +
+                    "#endif",
+                    "    inputData.positionWS = input.omniPositionWSTrue;",
+                    "InitializeInputData physical position",
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not replace InitializeInputData.positionWS in LitForwardPass ({0}).", count));
+            matches += count;
+
+            if (!ReplaceAllExactly(
+                    ref text,
+                    "half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);",
+                    "half3 viewDirWS = input.omniLogicalViewDirectionWS;",
+                    "fragment logical view",
+                    expectedCount: 2,
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not replace all fragment logical view directions in LitForwardPass ({0}).", count));
+            matches += count;
+
+            if (!ReplaceExactly(
+                    ref text,
+                    "inputData.shadowCoord = TransformWorldToShadowCoord(inputData.positionWS);",
+                    "inputData.shadowCoord = TransformWorldToShadowCoord(input.omniPositionWSTrue);",
+                    "fragment physical shadow position",
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not replace the fragment shadow position in LitForwardPass ({0}).", count));
+            matches += count;
+
+            if (!ReplaceExactly(
+                    ref text,
+                    "inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactorAndVertexLight.x);",
+                    "inputData.fogCoord = InitializeInputDataFog(float4(input.omniPositionWSTrue, 1.0), input.fogFactorAndVertexLight.x);",
+                    "fragment physical fog position",
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not replace the vertex-light fog position in LitForwardPass ({0}).", count));
+            matches += count;
+
+            if (!ReplaceExactly(
+                    ref text,
+                    "inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);",
+                    "inputData.fogCoord = InitializeInputDataFog(float4(input.omniPositionWSTrue, 1.0), input.fogFactor);",
+                    "fragment physical fog position",
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not replace the fragment fog position in LitForwardPass ({0}).", count));
+            matches += count;
+
+            if (!ReplaceExactly(
+                    ref text,
+                    "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);",
+                    "    VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);\n\n" +
+                    "    // Mappedはラスタ専用。物理ライティング用の正本を明示的に保持します。\n" +
+                    "    output.omniPositionWSTrue = _OmniRadialTrueWS;\n" +
+                    "    output.omniLogicalViewDirectionWS =\n" +
+                    "        OmniGetLogicalViewDirection(input.positionOS.xyz);",
+                    "LitPassVertex physical fields",
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not find the LitPassVertex position-input anchor ({0}).", count));
+            matches += count;
+
+            if (!ReplaceExactly(
+                    ref text,
+                    "VertexNormalInputs normalInput = GetVertexNormalInputs(input.normalOS, input.tangentOS);",
+                    "VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs(" +
+                    "input.normalOS, input.tangentOS);",
+                    "LitPassVertex logical normal",
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not replace LitPassVertex normal inputs ({0}).", count));
+            matches += count;
+
+            if (!ReplaceExactly(
+                    ref text,
+                    "half3 vertexLight = VertexLighting(vertexInput.positionWS, normalInput.normalWS);",
+                    "half3 vertexLight = VertexLighting(" +
+                    "output.omniPositionWSTrue, normalInput.normalWS);",
+                    "vertex physical lighting position",
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not replace VertexLighting position ({0}).", count));
+            matches += count;
+
+            if (!ReplaceExactly(
+                    ref text,
+                    "half3 viewDirWS = GetWorldSpaceNormalizeViewDir(vertexInput.positionWS);",
+                    "half3 viewDirWS = output.omniLogicalViewDirectionWS;",
+                    "vertex logical view",
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not replace LitPassVertex view direction ({0}).", count));
+            matches += count;
+
+            if (!ReplaceExactly(
+                    ref text,
+                    "OUTPUT_SH4(vertexInput.positionWS, output.normalWS.xyz, " +
+                    "GetWorldSpaceNormalizeViewDir(vertexInput.positionWS),",
+                    "OUTPUT_SH4(output.omniPositionWSTrue, output.normalWS.xyz, " +
+                    "output.omniLogicalViewDirectionWS,",
+                    "SH physical lighting position",
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not replace OUTPUT_SH4 physical inputs ({0}).", count));
+            matches += count;
+
+            if (!ReplaceExactly(
+                    ref text,
+                    "output.positionWS = vertexInput.positionWS;",
+                    "output.positionWS = output.omniPositionWSTrue;",
+                    "Varyings physical position interpolator",
+                    out count))
+                return Fail(OmniL10n.Tr(
+                    "Could not replace the mapped position interpolator ({0}).", count));
+            matches += count;
+
+            return new RuleResult { Text = text, MatchCount = matches };
+        }
+
+        private static bool ReplaceAllExactly(
+            ref string text, string oldValue, string newValue, string label,
+            int expectedCount, out int count)
+        {
+            count = 0;
+            int start = 0;
+            while ((start = text.IndexOf(oldValue, start, StringComparison.Ordinal)) >= 0)
+            {
+                start += oldValue.Length;
+                count++;
+            }
+
+            if (count != expectedCount)
+            {
+                return false;
+            }
+
+            text = text.Replace(oldValue, newValue);
+            return true;
+        }
+
+        private static bool ReplaceExactly(
+            ref string text, string oldValue, string newValue, string label, out int count,
+            bool required = true)
+        {
+            count = 0;
+            int start = text.IndexOf(oldValue, StringComparison.Ordinal);
+            if (start < 0)
+            {
+                return !required;
+            }
+
+            int next = text.IndexOf(oldValue, start + oldValue.Length, StringComparison.Ordinal);
+            if (next >= 0)
+            {
+                return false;
+            }
+
+            text = text.Substring(0, start) + newValue +
+                   text.Substring(start + oldValue.Length);
+            count = 1;
+            return true;
+        }
         // ── 小物 ────────────────────────────────────────────────────
 
         private static RuleResult Fail(string reason) => new() { Failed = true, FailureReason = reason };

@@ -48,6 +48,7 @@ namespace Omni.Galaxy{
 
         private double m_Time;
         private bool m_Playing;
+        private bool m_RuntimeInputOverride;
         private int m_LastShotIndex=-1;
         private bool m_SuppressSound;
         private GalaxyLogDistanceCurve m_DistanceCurve;
@@ -109,6 +110,16 @@ namespace Omni.Galaxy{
             }
         }
 
+        /// <summary>
+        /// 通常のショーによるカメラ書き込みを止め、共通Runtime入力へカメラ所有権を
+        /// 一時的に渡しているかを返します。
+        /// </summary>
+        public bool IsRuntimeInputOverride{
+            get{
+                return this.m_RuntimeInputOverride;
+            }
+        }
+
         private void OnEnable(){
             this.m_LastShotIndex=-1;
             this.m_DistanceCurve=default;
@@ -121,6 +132,7 @@ namespace Omni.Galaxy{
         public void Play(){
             this.m_Time=0.0;
             this.m_Playing=true;
+            this.m_RuntimeInputOverride=false;
             this.m_LastShotIndex=-1;
             if(this.m_Caption!=null){
                 this.m_Caption.PrewarmForShow(this.m_Show);
@@ -130,6 +142,16 @@ namespace Omni.Galaxy{
             }
 
             this.Evaluate(0.0);
+        }
+
+        /// <summary>
+        /// 共通Runtime入力がカメラを操作する間だけ、ショーのカメラ書き込みを抑制します。
+        /// 天体の有効島、自転、Caption、音の進行は継続するため、入力受入で使っても
+        /// 通常のShow状態と描画対象の契約は失われません。
+        /// </summary>
+        /// <param name="enabled">trueならRuntime入力へカメラ所有権を渡します。</param>
+        public void SetRuntimeInputOverride(bool enabled){
+            this.m_RuntimeInputOverride=enabled;
         }
 
         /// <summary>
@@ -196,7 +218,9 @@ namespace Omni.Galaxy{
             // カメラを置く前に対象の島を有効化します。他の島は無効になるので、
             // 背景に別の比較セットが映り込むことがありません。
             this.m_Bodies.SetActiveIsland(shot.TargetIsland);
-            this.ApplyCamera(in shot,normalized);
+            if(!this.m_RuntimeInputOverride){
+                this.ApplyCamera(in shot,normalized);
+            }
             this.m_Bodies.ApplySpin(timeSeconds);
 
             if(this.m_Caption!=null){

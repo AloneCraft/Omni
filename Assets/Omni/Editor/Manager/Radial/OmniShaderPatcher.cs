@@ -204,6 +204,8 @@ namespace Omni.Editor.Manager.Radial
             /// <summary>ShaderLab として解釈できたか。false でも <see cref="Text"/> は安全な複製です。</summary>
             internal bool Parsed;
             internal int InjectedCount;
+            internal bool LightingContractFailed;
+            internal string LightingContractFailureReason;
             internal readonly List<PassDiagnostic> Diagnostics = new List<PassDiagnostic>();
             /// <summary>別シェーダーを名前で参照していて、変換が届かない箇所。</summary>
             internal readonly List<string> UnreachableReferences = new List<string>();
@@ -250,6 +252,12 @@ namespace Omni.Editor.Manager.Radial
 
             AddShaderNameEdit(doc, uniqueShaderName, edits);
             AddSubShaderTagEdits(source, doc, edits);
+            if (!AddDeferredRadialPassEdits(
+                sourceLogicalPath, source, doc, edits, out string lightingContractError))
+            {
+                result.LightingContractFailed = true;
+                result.LightingContractFailureReason = lightingContractError;
+            }
             AddRelativeIncludeEdits(source, doc, sourceDir, fs, edits);
             AddPassFileForkEdits(source, doc, sourceDir, fs, profile, edits);
             AddVertexHookEdits(source, doc, sourceDir, graph, profile, edits, result);
@@ -346,6 +354,113 @@ namespace Omni.Editor.Manager.Radial
             }
         }
 
+        // ── ライティング契約: DeferredではRadial LitをForwardOnlyへ送る ──
+
+        private static bool AddDeferredRadialPassEdits(
+            string sourceLogicalPath, string source, ShaderLabDocument doc, List<Edit> edits,
+            out string failureReason)
+        {
+            failureReason = null;
+            if (sourceLogicalPath == null ||
+                !sourceLogicalPath.EndsWith(
+                    "Shaders/Lit.shader", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            List<ShaderLabToken> tokens = ShaderLabLexer.Tokenize(source);
+            int forwardPassCount = 0;
+            foreach (SubShaderNode sub in doc.Shader.SubShaders)
+            {
+                foreach (PassNode pass in sub.Passes)
+                {
+                    string lightMode = pass.LightMode?.Trim();
+                    if (string.IsNullOrEmpty(lightMode)) continue;
+
+                    string replacement = null;
+                    if (string.Equals(
+                            lightMode, "UniversalForwardOnly", StringComparison.OrdinalIgnoreCase))
+                    {
+                        forwardPassCount++;
+                        continue;
+                    }
+                    if (string.Equals(
+                            lightMode, "UniversalForward", StringComparison.OrdinalIgnoreCase))
+                    {
+                        forwardPassCount++;
+                        replacement = "UniversalForwardOnly";
+                    }
+                    else if (string.Equals(
+                                 lightMode, "UniversalGBuffer",
+                                 StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Radial Litの物理ライティング契約はForwardOnlyだけで成立します。
+                        // Deferred GBufferへMapped入力を流す経路は選択不能にします。
+                        replacement = "OmniRadialDisabled";
+                    }
+
+                    if (replacement == null) continue;
+                    if (!TryFindTagValueSpan(
+                            source, tokens, pass.Tags, "LightMode", out TextSpan valueSpan))
+                    {
+                        failureReason = OmniL10n.Tr(
+                            "Lit.shader LightMode tag could not be located for pass {0}.",
+                            pass.Label);
+                        return false;
+                    }
+
+                    string current = valueSpan.Of(source).Trim();
+                    if (string.Equals(current, "\"" + replacement + "\"",
+                                      StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    edits.Add(Edit.Replace(
+                        valueSpan.Start, valueSpan.End, "\"" + replacement + "\""));
+                }
+            }
+
+            if (forwardPassCount == 0)
+            {
+                failureReason = OmniL10n.Tr(
+                    "Lit.shader contains no UniversalForward/UniversalForwardOnly pass.");
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool TryFindTagValueSpan(
+            string source, List<ShaderLabToken> tokens, TagsNode tags, string key,
+            out TextSpan valueSpan)
+        {
+            valueSpan = TextSpan.Empty;
+            if (tags == null) return false;
+
+            for (int i = 0; i + 3 < tokens.Count; i++)
+            {
+                ShaderLabToken keyToken = tokens[i];
+                if (keyToken.Kind != ShaderLabTokenKind.String ||
+                    keyToken.StringValue.Of(source).Trim() != key ||
+                    keyToken.Span.Start <= tags.OpenBrace ||
+                    keyToken.Span.End >= tags.CloseBrace)
+                {
+                    continue;
+                }
+
+                if (tokens[i + 1].Kind != ShaderLabTokenKind.Equals ||
+                    tokens[i + 2].Kind != ShaderLabTokenKind.String)
+                {
+                    continue;
+                }
+
+                valueSpan = tokens[i + 2].Span;
+                return true;
+            }
+
+            return false;
+        }
         // ── パッチ 4: 相対 include ──────────────────────────────────
 
         /// <summary>

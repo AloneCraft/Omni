@@ -29,9 +29,92 @@ if (Test-Path -LiteralPath $OutputDirectory) {
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 
 $logPath = Join-Path $OutputDirectory 'Player.log'
+$comparisonReportPath = Join-Path $OutputDirectory 'galaxy-comparison.json'
 $player = $null
 $succeeded = $false
 $startedUtc = [DateTime]::UtcNow
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Get-ComparisonCounterMaximum {
+    param(
+        [Parameter(Mandatory = $true)]$Benchmark,
+        [Parameter(Mandatory = $true)][string]$CounterName
+    )
+
+    $matches = @($Benchmark.counters | Where-Object {
+        [string]$_.counterName -eq $CounterName
+    })
+    if ($matches.Count -ne 1) {
+        throw "Required Galaxy comparison counter is missing or duplicated: $CounterName"
+    }
+    return [long]$matches[0].maximumPerFrame
+}
+
+function ConvertTo-GalaxyComparisonReport {
+    param([Parameter(Mandatory = $true)]$Benchmark)
+
+    $rendererTraversal = Get-ComparisonCounterMaximum `
+        -Benchmark $Benchmark -CounterName 'rendererTraversalPerFrame'
+    $propertyBlockOperations = Get-ComparisonCounterMaximum `
+        -Benchmark $Benchmark -CounterName 'propertyBlockOperationsPerFrame'
+    $boundsWrites = Get-ComparisonCounterMaximum `
+        -Benchmark $Benchmark -CounterName 'boundsWritesPerFrame'
+    $environmentFingerprint = [string]::Join('|', @(
+        [string]$Benchmark.unityVersion
+        [string]$Benchmark.environment.operatingSystem
+        [string]$Benchmark.environment.processorType
+        [string]$Benchmark.environment.processorCount
+        [string]$Benchmark.environment.graphicsDeviceName
+        [string]$Benchmark.environment.graphicsDeviceVersion
+        [string]$Benchmark.environment.graphicsDeviceType
+        [string]$Benchmark.screenWidth
+        [string]$Benchmark.screenHeight
+        [string]$Benchmark.qualityName
+        [string]$Benchmark.backend
+        [string]$Benchmark.cullingMode
+        [string]$Benchmark.residencyMode
+        [string]$Benchmark.contentFingerprint
+    ))
+
+    return [ordered]@{
+        schemaVersion = 1
+        generatedUtc = [DateTime]::UtcNow.ToString('O')
+        sourceBenchmarkPath = $script:benchmarkPath
+        warmupFrames = [int]$Benchmark.warmupFrames
+        requestedSampleFrames = [int]$Benchmark.requestedSampleFrames
+        collectedSampleFrames = [int]$Benchmark.collectedSampleFrames
+        frameTimingSampleCount = [int]$Benchmark.frameTimingSampleCount
+        completed = [string]$Benchmark.benchmarkStatus -eq 'completed'
+        platform = [string]$Benchmark.platform
+        developmentBuild = [bool]$Benchmark.developmentBuild
+        scriptingBackend = [string]$Benchmark.scriptingBackend
+        direct3D12 = [string]$Benchmark.environment.graphicsDeviceType -eq 'Direct3D12'
+        quality = [string]$Benchmark.qualityName
+        backend = if ([string]$Benchmark.backend -eq 'BatchRendererGroup') { 'BRG' } else { [string]$Benchmark.backend }
+        culling = [string]$Benchmark.cullingMode
+        residency = [string]$Benchmark.residencyMode
+        environmentFingerprint = $environmentFingerprint
+        contentFingerprint = [string]$Benchmark.contentFingerprint
+        unityVersion = [string]$Benchmark.unityVersion
+        operatingSystem = [string]$Benchmark.environment.operatingSystem
+        processorType = [string]$Benchmark.environment.processorType
+        processorCount = [int]$Benchmark.environment.processorCount
+        graphicsDeviceName = [string]$Benchmark.environment.graphicsDeviceName
+        graphicsDeviceVersion = [string]$Benchmark.environment.graphicsDeviceVersion
+        screenWidth = [int]$Benchmark.screenWidth
+        screenHeight = [int]$Benchmark.screenHeight
+        cpuP95Ms = [double]$Benchmark.postWarmupCpuFrameTiming.p95Ms
+        cpuMaximumMs = [double]$Benchmark.postWarmupCpuFrameTiming.maximumMs
+        gpuP95Ms = [double]$Benchmark.postWarmupGpuFrameTiming.p95Ms
+        gpuMaximumMs = [double]$Benchmark.postWarmupGpuFrameTiming.maximumMs
+        managedGcTotal = [long]$Benchmark.postWarmupGcAllocation.totalAllocationCount
+        managedGcMaximumPerFrame = [long]$Benchmark.postWarmupGcAllocation.maximumAllocationCountPerFrame
+        rendererTraversalPerFrame = $rendererTraversal
+        propertyBlockOperationsPerFrame = $propertyBlockOperations
+        boundsWritesPerFrame = $boundsWrites
+        hasRequiredHotPathCounters = [bool]$Benchmark.hasRequiredHotPathCounters
+    }
+}
 try {
     $arguments = @(
         '-omni-benchmark',
@@ -107,12 +190,17 @@ try {
         $failures.Add("warmup=$($benchmark.warmupFrames)/$WarmupFrames")
     }
     if ([int]$benchmark.requestedSampleFrames -ne $SampleFrames -or
-        [int]$benchmark.collectedSampleFrames -ne $SampleFrames) {
+        [int]$benchmark.collectedSampleFrames -ne $SampleFrames -or
+        [int]$benchmark.frameTimingSampleCount -ne $SampleFrames) {
         $failures.Add(
-            "samples=$($benchmark.collectedSampleFrames)/$($benchmark.requestedSampleFrames)/$SampleFrames")
+            "samples=$($benchmark.collectedSampleFrames)/$($benchmark.requestedSampleFrames)/" +
+            "$($benchmark.frameTimingSampleCount)/$SampleFrames")
     }
     if (-not [bool]$benchmark.validForComparison) {
         $failures.Add("comparison=$($benchmark.comparisonInvalidReason)")
+    }
+    if (-not [bool]$benchmark.hasRequiredHotPathCounters) {
+        $failures.Add('hot-path-counters-missing')
     }
     if (-not [bool]$benchmark.gatePassed) {
         $failures.Add('performance-gate=false')
@@ -131,6 +219,12 @@ try {
         throw "Galaxy performance acceptance failed: $($failures -join ', ')"
     }
 
+    $comparisonReport = ConvertTo-GalaxyComparisonReport -Benchmark $benchmark
+    [IO.File]::WriteAllText(
+        $comparisonReportPath,
+        ($comparisonReport | ConvertTo-Json -Depth 8),
+        $utf8NoBom)
+
     $manifestPath = Join-Path $OutputDirectory 'performance-result.json'
     [pscustomobject][ordered]@{
         schemaVersion = 1
@@ -139,6 +233,7 @@ try {
         finishedUtc = [DateTime]::UtcNow.ToString('O')
         playerPath = $PlayerPath
         benchmarkPath = $benchmarkPath
+        comparisonReportPath = $comparisonReportPath
         screenshotPath = $screenshotPath
         backend = [string]$benchmark.backend
         graphicsDeviceType = [string]$benchmark.environment.graphicsDeviceType
@@ -168,6 +263,7 @@ try {
         GpuP95Ms = [double]$benchmark.postWarmupGpuFrameTiming.p95Ms
         GcTotalAllocationCount =
             [long]$benchmark.postWarmupGcAllocation.totalAllocationCount
+        ComparisonPath = $comparisonReportPath
     }
 } finally {
     if ($null -ne $player -and -not $player.HasExited) {

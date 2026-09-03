@@ -103,6 +103,9 @@ namespace Omni.Diagnostics{
         private ProfilerRecorder m_CpuMainThreadFrameTimeRecorder;
         private ProfilerRecorder m_CpuRenderThreadFrameTimeRecorder;
         private ProfilerRecorder m_GpuFrameTimeRecorder;
+        private ProfilerRecorder m_RadialRendererTraversalCounterRecorder;
+        private ProfilerRecorder m_RadialMpbWritesCounterRecorder;
+        private ProfilerRecorder m_RadialBoundsWritesCounterRecorder;
         private ProfilerRecorder m_SaturnSequenceEvaluationRecorder;
         private ProfilerRecorder m_SaturnEpochRebuildRecorder;
         private ProfilerRecorder m_SaturnBatchCullingRecorder;
@@ -907,6 +910,15 @@ namespace Omni.Diagnostics{
                 this.m_GalaxyDirectorApplySpinRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpin);
                 this.m_GalaxyDirectorApplySpinResolveRotationRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpinResolveRotation);
                 this.m_GalaxyDirectorApplySpinSyncTransformRecorder=ProfilerRecorder.StartNew(OmniPerformanceMarkers.GalaxyDirectorApplySpinSyncTransform);
+                this.m_RadialRendererTraversalCounterRecorder=ProfilerRecorder.StartNew(
+                    ProfilerCategory.Render,
+                    OmniPerformanceMarkers.RadialRendererTraversalCounterName);
+                this.m_RadialMpbWritesCounterRecorder=ProfilerRecorder.StartNew(
+                    ProfilerCategory.Render,
+                    OmniPerformanceMarkers.RadialMpbWritesCounterName);
+                this.m_RadialBoundsWritesCounterRecorder=ProfilerRecorder.StartNew(
+                    ProfilerCategory.Render,
+                    OmniPerformanceMarkers.RadialBoundsWritesCounterName);
             }
             this.m_FrameTimingFeatureEnabled=
                 HasRequiredTimeRecorder(this.m_CpuTotalFrameTimeRecorder)&&
@@ -1038,6 +1050,12 @@ namespace Omni.Diagnostics{
                     detailedRecordersEnabled,this.m_GalaxyDirectorApplySpinResolveRotationRecorder),
                 galaxyDirectorApplySpinSyncTransformNanoseconds=ReadRecorderValueIfEnabled(
                     detailedRecordersEnabled,this.m_GalaxyDirectorApplySpinSyncTransformRecorder),
+                radialRendererTraversalCount=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_RadialRendererTraversalCounterRecorder),
+                radialPropertyBlockOperationsCount=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_RadialMpbWritesCounterRecorder),
+                radialBoundsWritesCount=ReadRecorderValueIfEnabled(
+                    detailedRecordersEnabled,this.m_RadialBoundsWritesCounterRecorder),
             };
             if(!this.m_FrameTimingFeatureEnabled){
                 return frame;
@@ -1130,6 +1148,7 @@ namespace Omni.Diagnostics{
                 gpuFrameTiming.sampleCount==this.m_Frames.Count;
             RecorderStatus[] recorderStatuses=this.CreateRecorderStatuses();
             bool hasRequiredRecorders=HasRequiredRecorders(recorderStatuses);
+            bool hasRequiredHotPathCounters=HasRequiredHotPathCounters();
             bool hasRequiredGcRecorder=HasRequiredGcRecorder(
                 this.m_GcAllocatedInFrameRecorder);
             bool hasExpectedQuality=string.Equals(
@@ -1152,7 +1171,8 @@ namespace Omni.Diagnostics{
                 this.m_ScenePreparationSucceeded&&
                 this.m_CounterCaptureSucceeded&&
                 this.m_SampleFramePreparationSucceeded&&
-                effectiveSequence.IsSatisfied;
+                effectiveSequence.IsSatisfied&&
+                hasRequiredHotPathCounters;
             string benchmarkStatus;
             if(isBenchmarkComplete){
                 benchmarkStatus="completed";
@@ -1165,7 +1185,7 @@ namespace Omni.Diagnostics{
                 gcAllocationStatistics.isSteadyStateZeroAllocation);
             bool validForComparison=IsValidForComparison(
                 isBenchmarkComplete,this.m_Options.Request,reportDescriptor);
-            string[] incompleteReasons=BuildIncompleteReasons(
+            List<string> incompleteReasonList=new List<string>(BuildIncompleteReasons(
                 this.m_Options.SampleFrames,
                 this.m_Frames.Count,
                 hasRequiredFrameTiming,
@@ -1179,7 +1199,10 @@ namespace Omni.Diagnostics{
                 gcAllocationStatistics.isSteadyStateZeroAllocation,
                 this.m_SampleFramePreparationSucceeded,
                 effectiveSequence.IsSatisfied,
-                effectiveSequence.FailureReason);
+                effectiveSequence.FailureReason));
+            if(!hasRequiredHotPathCounters){
+                incompleteReasonList.Add("hot_path_counter_missing");
+            }
             string comparisonInvalidReason=!validForComparison&&!effectiveSequence.IsSatisfied
                 ? effectiveSequence.FailureReason
                 : ResolveComparisonInvalidReason(
@@ -1191,6 +1214,7 @@ namespace Omni.Diagnostics{
                 productName=Application.productName,
                 platform=Application.platform.ToString(),
                 developmentBuild=Debug.isDebugBuild,
+                scriptingBackend=ResolveRuntimeScriptingBackend(),
                 backend=reportDescriptor.Backend,
                 benchmarkKind=this.m_Options.Request.BenchmarkKind.ToString(),
                 cullingMode=this.m_Options.Request.CullingMode.ToString(),
@@ -1227,6 +1251,7 @@ namespace Omni.Diagnostics{
                 hasRequiredFrameTiming=hasRequiredFrameTiming,
                 hasRequiredRecorders=hasRequiredRecorders,
                 hasRequiredGcRecorder=hasRequiredGcRecorder,
+                hasRequiredHotPathCounters=hasRequiredHotPathCounters,
                 gcAllocationScope="MainThread",
                 gcAllocationMetric=MainThreadGcAllocationMetricName,
                 directMainThreadAllocationCounterSupported=
@@ -1259,13 +1284,22 @@ namespace Omni.Diagnostics{
                 gateMaximumLimitMs=GateMaximumLimitMs,
                 gatePassed=gatePassed,
                 benchmarkStatus=benchmarkStatus,
-                incompleteReasons=incompleteReasons,
+                incompleteReasons=incompleteReasonList.ToArray(),
                 profilerRecorderTimeUnit="nanoseconds",
                 frames=this.m_Frames.ToArray(),
             };
             File.WriteAllText(outputPath,JsonUtility.ToJson(report,true),new UTF8Encoding(false));
             return outputPath;
         }
+
+        private static string ResolveRuntimeScriptingBackend(){
+#if ENABLE_IL2CPP
+            return "IL2CPP";
+#else
+            return "Mono";
+#endif
+        }
+
         private static BenchmarkMarkerStatistics[] BuildGalaxyInternalMarkerStatistics(IReadOnlyList<BenchmarkFrame>frames){
             return new[]{
                 BuildMarkerStatistics("Omni.Galaxy.Director.ApplyCamera",frames,static frame=>frame.galaxyDirectorApplyCameraNanoseconds),
@@ -1317,6 +1351,9 @@ namespace Omni.Diagnostics{
                 BuildCounterStatistics("failOpenCount",frames,static frame=>frame.failOpenCount),
                 BuildCounterStatistics("staleViewContextCount",frames,static frame=>frame.staleViewContextCount),
                 BuildCounterStatistics("indeterminateShellRelationCount",frames,static frame=>frame.indeterminateShellRelationCount),
+                BuildCounterStatistics("rendererTraversalPerFrame",frames,static frame=>frame.radialRendererTraversalCount),
+                BuildCounterStatistics("propertyBlockOperationsPerFrame",frames,static frame=>frame.radialPropertyBlockOperationsCount),
+                BuildCounterStatistics("boundsWritesPerFrame",frames,static frame=>frame.radialBoundsWritesCount),
             };
         }
 
@@ -1437,6 +1474,15 @@ namespace Omni.Diagnostics{
 
         private static bool HasRequiredGcRecorder(ProfilerRecorder recorder){
             return recorder.Valid;
+        }
+
+        private bool HasRequiredHotPathCounters(){
+            return this.m_RadialRendererTraversalCounterRecorder.Valid&&
+                this.m_RadialMpbWritesCounterRecorder.Valid&&
+                this.m_RadialBoundsWritesCounterRecorder.Valid&&
+                this.m_RadialRendererTraversalCounterRecorder.UnitType==ProfilerMarkerDataUnit.Count&&
+                this.m_RadialMpbWritesCounterRecorder.UnitType==ProfilerMarkerDataUnit.Count&&
+                this.m_RadialBoundsWritesCounterRecorder.UnitType==ProfilerMarkerDataUnit.Count;
         }
 
         /// <summary>
@@ -1805,6 +1851,9 @@ namespace Omni.Diagnostics{
             this.m_CpuMainThreadFrameTimeRecorder.Dispose();
             this.m_CpuRenderThreadFrameTimeRecorder.Dispose();
             this.m_GpuFrameTimeRecorder.Dispose();
+            this.m_RadialRendererTraversalCounterRecorder.Dispose();
+            this.m_RadialMpbWritesCounterRecorder.Dispose();
+            this.m_RadialBoundsWritesCounterRecorder.Dispose();
             this.m_SaturnSequenceEvaluationRecorder.Dispose();
             this.m_SaturnEpochRebuildRecorder.Dispose();
             this.m_SaturnBatchCullingRecorder.Dispose();
@@ -2158,6 +2207,7 @@ namespace Omni.Diagnostics{
             public string productName;
             public string platform;
             public bool developmentBuild;
+            public string scriptingBackend;
             public string backend;
             public string benchmarkKind;
             public string cullingMode;
@@ -2194,6 +2244,7 @@ namespace Omni.Diagnostics{
             public bool hasRequiredFrameTiming;
             public bool hasRequiredRecorders;
             public bool hasRequiredGcRecorder;
+            public bool hasRequiredHotPathCounters;
             public string gcAllocationScope;
             public string gcAllocationMetric;
             public bool directMainThreadAllocationCounterSupported;
@@ -2270,6 +2321,9 @@ namespace Omni.Diagnostics{
             public long galaxyDirectorApplySpinNanoseconds;
             public long galaxyDirectorApplySpinResolveRotationNanoseconds;
             public long galaxyDirectorApplySpinSyncTransformNanoseconds;
+            public long radialRendererTraversalCount;
+            public long radialPropertyBlockOperationsCount;
+            public long radialBoundsWritesCount;
         }
     }
 

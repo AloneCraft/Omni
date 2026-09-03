@@ -66,8 +66,70 @@ void RadialKeepObjectPosition_half(
 #endif
 
 #define OMNI_RADIAL_SHADERGRAPH_PATH 1
+// Graphのfragment PBRへ、頂点で計算したLogical視線をCustomInterpolator経由で
+// 届けるためのpersistent compile-time契約です。RadialVertexHooksはこの値を
+// Graph経路だけで参照し、Legacy/通常Shaderへ漏らしません。
+#define OMNI_RADIAL_GRAPH_FRAGMENT_VIEW 1
+// CustomInterpolatorと同じShader include内でのみ有効なstorageです。
+// Shadow/Metaを含むGraph全passで宣言を共有し、未使用経路の未定義参照を防ぎます。
+static float4 _OmniRadialGraphMappedPositionCS;
+static float3 _OmniRadialGraphLogicalViewDirection;
+static float3 _OmniRadialGraphFragmentLogicalViewDirection;
+static float _OmniRadialGraphFragmentLogicalViewDirectionValid;
 #include "Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl"
 #undef OMNI_RADIAL_SHADERGRAPH_PATH
 #undef SCALESPACE_RADIAL_SHADERGRAPH_PROPERTIES
+
+// ShaderGraphのCustomInterpolatorノードから呼び出されます。Emissionを恒等通過
+// させながら、PBR初期化より前にfragment invocation固有のLogical視線を保存します。
+// static値は頂点間・pixel間で共有されず、同一fragment invocationだけで有効です。
+void RadialPreserveEmission_float(
+    float3 LogicalViewDirection,
+    float3 OriginalEmission,
+    out float3 Out)
+{
+#if !defined(OMNI_RADIAL_HOOKS_DISABLED)
+    _OmniRadialGraphFragmentLogicalViewDirection = LogicalViewDirection;
+    _OmniRadialGraphFragmentLogicalViewDirectionValid = 1.0f;
+#endif
+    Out = OriginalEmission;
+}
+
+void RadialPreserveEmission_half(
+    half3 LogicalViewDirection,
+    half3 OriginalEmission,
+    out half3 Out)
+{
+#if !defined(OMNI_RADIAL_HOOKS_DISABLED)
+    _OmniRadialGraphFragmentLogicalViewDirection = LogicalViewDirection;
+    _OmniRadialGraphFragmentLogicalViewDirectionValid = 1.0f;
+#endif
+    Out = OriginalEmission;
+}
+
+#if defined(UNIVERSAL_PIPELINE_CORE_INCLUDED) && !defined(OMNI_RADIAL_HOOKS_DISABLED)
+void RadialGetLogicalViewDirection_float(float3 PositionOS, out float3 Out)
+{
+    Out = OmniGetLogicalViewDirection(PositionOS);
+}
+
+void RadialGetLogicalViewDirection_half(half3 PositionOS, out half3 Out)
+{
+    Out = (half3)OmniGetLogicalViewDirection((float3)PositionOS);
+}
+#else
+// ShaderGraphの補助コンパイル（Shadow/Metaを含む）ではURP Coreのフックが
+// まだ展開されない場合があります。そのpassではこのCIを実際に使用しないため、
+// 未定義シンボルを残さず安全なゼロ値へ縮退します。
+void RadialGetLogicalViewDirection_float(float3 PositionOS, out float3 Out)
+{
+    Out = float3(0.0f, 0.0f, 1.0f);
+}
+
+void RadialGetLogicalViewDirection_half(half3 PositionOS, out half3 Out)
+{
+    Out = half3(0.0h, 0.0h, 1.0h);
+}
+#endif
 
 #endif // SCALESPACE_RADIAL_WARP_NODE_INCLUDED

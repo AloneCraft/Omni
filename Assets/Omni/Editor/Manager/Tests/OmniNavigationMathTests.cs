@@ -778,7 +778,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void SpaceLookInput_ObservesBeforeAndAppliesAfterUnitySceneViewHandling()
+        public void SpaceLookInput_ObservesBeforeUnityAndAppliesImmediatelyAfterFirstNativeDrag()
         {
             string controllerSource = File.ReadAllText(Path.Combine(
                 UnityEngine.Application.dataPath,
@@ -818,18 +818,26 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(observer, Is.GreaterThanOrEqualTo(0));
             Assert.That(handler, Is.GreaterThan(observer));
             string observerBody = driverSource.Substring(observer, handler - observer);
-            StringAssert.Contains("state.HasPendingRotation = true", observerBody);
             StringAssert.DoesNotContain(
-                "current.Use()", driverSource,
-                "Unity must observe the complete RMB drag or it opens a native context popup.");
-            StringAssert.Contains("TryApplyPendingRotation", driverSource.Substring(handler));
+                "current.Use()", observerBody,
+                "The pre-Unity phase must not consume the drag or Unity opens an RMB popup.");
+
+            string handlerBody = driverSource.Substring(handler);
             StringAssert.Contains(
-                "EditorApplication.delayCall += ApplyPendingRotationsAfterUnity", driverSource,
-                "Omni rotation must be committed only after Unity finishes its own Scene View event.");
+                "HasObservedFirstNativeDrag", handlerBody,
+                "The first native MouseDrag must be left for Unity to observe " +
+                "(SceneViewMotion.m_Drag only becomes true once HandleMouseDrag actually runs), " +
+                "or a plain right-click can open a native context menu.");
+            StringAssert.Contains("TryMoveLogicalCamera", handlerBody);
+            StringAssert.Contains("TryApplyTrackballOrbitAroundTarget", handlerBody);
+            StringAssert.Contains(
+                "current.Use()", handlerBody,
+                "Once Omni has applied a resolved rotation immediately, it must consume the " +
+                "event so Unity's world-up FPS rotation does not also apply and double-draw.");
         }
 
         [Test]
-        public void SpaceLookAndFreeFlight_ComposeTranslationBeforeDelayedRotation()
+        public void SpaceLookAndFreeFlight_ComposeTranslationBeforeRotationApplication()
         {
             string freeFlightSource = File.ReadAllText(Path.Combine(
                 UnityEngine.Application.dataPath,

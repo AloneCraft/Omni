@@ -578,6 +578,25 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// Repaintイベント処理中にカメラ文脈が未生成でも、次の再描画を一度だけ
+        /// 許可し、失敗のたびに再描画を連鎖させないことを固定します。
+        /// </summary>
+        [TestCase(false, false, true)]
+        [TestCase(false, true, false)]
+        [TestCase(true, false, false)]
+        [TestCase(true, true, false)]
+        public void HighDensitySelectionOutline_CameraContextRepaint_IsOneShot(
+            bool cameraContextResolved,
+            bool repaintAlreadyRequested,
+            bool expected)
+        {
+            Assert.That(
+                HighDensitySelectionOutline.ShouldRequestCameraContextRepaint(
+                    cameraContextResolved, repaintAlreadyRequested),
+                Is.EqualTo(expected));
+        }
+
+        /// <summary>
         /// TextMeshProのラベル（実体側の<c>SphereLabelBillboard</c>付き）は輪郭描画から除外され、
         /// 通常のメッシュは除外されないことを固定します。
         /// </summary>

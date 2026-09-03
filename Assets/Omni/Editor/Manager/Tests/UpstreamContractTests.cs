@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using Omni.Editor.Manager.Hlsl;
 using Omni.Editor.Manager.Radial;
 using UnityEditor.PackageManager;
 
@@ -44,12 +45,12 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// RadialGlobalLit の PBR ライティングが、Logical有効時に objectMapped-eyeMapped の
-        /// camera-relative mapped座標を使う契約を検査します。
-        /// Scene View の Shading プレビューと基準カメラの床表示を一致させるための回帰テストです。
+        /// RadialGlobalLit の PBR ライティングが、Logical有効時にMappedラスタ座標を使わず、
+        /// 物理world位置・Logical法線・Logical視線方向を使う契約を検査します。
+        /// 対数投影を変えても球の明暗境界・ハイライトをUnity標準へ一致させる回帰テストです。
         /// </summary>
         [Test]
-        public void RadialGlobalLit_UsesCameraRelativeMappedPositionForLighting()
+        public void RadialGlobalLit_SeparatesRasterAndPhysicalLightingSpaces()
         {
             const string shaderPath = "Assets/Omni/Runtime/Sharders/RadialGlobalLit.shader";
             string shader = ReadProjectFile(shaderPath);
@@ -60,12 +61,16 @@ namespace Omni.Editor.Manager.Tests
                 "頂点がobjectMapped-eyeMappedのcamera-relative座標へ変換されていません。");
             StringAssert.Contains("ScaleSpaceRadialCameraRelativeToHClip(output.positionWS);", shader,
                 "camera-relative座標が回転のみView変換とProjectionを通っていません。");
-            StringAssert.Contains("inputData.positionWS = input.positionWS;", shader,
-                "PBR ライティングの位置がcamera-relative mapped座標になっていません。");
-            StringAssert.Contains("inputData.viewDirectionWS = ScaleSpaceRadialUsesLogicalTransform()", shader,
-                "Logical有効時の視線方向分岐がありません。");
-            StringAssert.Contains("? normalize(-input.positionWS)", shader,
-                "Logical有効時の視線方向がcamera-relative原点から計算されていません。");
+            StringAssert.Contains("inputData.positionWS = input.trueWS;", shader,
+                "PBR ライティングの位置へ元の物理world座標を渡していません。");
+            StringAssert.Contains("float3 logicalViewDirectionWS : TEXCOORD6;", shader,
+                "物理ライティング用の論理視線方向varyingがありません。");
+            StringAssert.Contains("OmniGetLogicalViewDirection(positionOS)", shader,
+                "論理視線方向がMapped positionWSから導出されてはいけません。");
+            StringAssert.Contains("inputData.viewDirectionWS = normalize(input.logicalViewDirectionWS);", shader,
+                "PBR ライティングの視線方向が論理空間のvaryingを使っていません。");
+            StringAssert.DoesNotContain("inputData.positionWS = input.positionWS;", shader,
+                "Mapped raster座標をPBRライティング位置へ渡してはいけません。");
             StringAssert.Contains("inputData.shadowCoord = TransformWorldToShadowCoord(input.trueWS);", shader,
                 "非ワープのShadowCaster契約に必要な物理world影座標が失われています。");
         }
@@ -82,7 +87,13 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("ScaleSpaceRadialEyeSample().mappedRelative", text,
                 "mapped相対値からeyeのmapped値を引いていません。");
             StringAssert.Contains("o.positionWS = cameraRelative;", text,
-                "PBR入力のpositionWSがcamera-relative mapped座標になっていません。");
+                "ラスタ入力のpositionWSがcamera-relative mapped座標になっていません。");
+            StringAssert.Contains("OmniGetLogicalVertexNormalInputs", text,
+                "物理ライティング用の論理法線/TBN入口がありません。");
+            StringAssert.Contains("OmniGetLogicalViewDirection", text,
+                "物理ライティング用の論理視線方向入口がありません。");
+            StringAssert.Contains("ScaleSpaceRadialObjectToLogicalViewDirection", text,
+                "論理視線がMapped位置から導出されない共通helperへ接続されていません。");
             StringAssert.Contains("o.positionVS = ScaleSpaceRadialCameraRelativeToView(cameraRelative);", text,
                 "camera-relative座標が回転のみView変換を通っていません。");
             StringAssert.Contains("o.positionCS = ScaleSpaceRadialCameraRelativeToHClip(cameraRelative);", text,
@@ -93,6 +104,37 @@ namespace Omni.Editor.Manager.Tests
                 "ShaderGraph のcamera-relative mapped positionWSを再投影する共通経路がありません。");
         }
 
+        [Test]
+        public void RadialVertexHooks_GenericNormalInputsUsePhysicalLogicalBasis()
+        {
+            string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl");
+            Match oneArgument = Regex.Match(
+                text,
+                @"VertexNormalInputs\s+OmniGetVertexNormalInputs\(float3 normalOS\)\s*\{(?<body>.*?)\}",
+                RegexOptions.Singleline);
+            Match twoArguments = Regex.Match(
+                text,
+                @"VertexNormalInputs\s+OmniGetVertexNormalInputs\(float3 normalOS, float4 tangentOS\)\s*\{(?<body>.*?)\}",
+                RegexOptions.Singleline);
+            Match mapped = Regex.Match(
+                text,
+                @"VertexNormalInputs\s+OmniGetMappedVertexNormalInputs\(float3 normalOS, float4 tangentOS\)\s*\{(?<body>.*?)\}",
+                RegexOptions.Singleline);
+
+            Assert.IsTrue(oneArgument.Success, "汎用1引数のPhysical法線入口が見つかりません。");
+            Assert.IsTrue(twoArguments.Success, "汎用2引数のPhysical TBN入口が見つかりません。");
+            Assert.IsTrue(mapped.Success, "診断用Mapped TBN入口が見つかりません。");
+            StringAssert.Contains("OmniGetLogicalVertexNormalInputs(normalOS)", oneArgument.Groups["body"].Value,
+                "汎用法線入口はLogical/Physical基底へ接続してください。");
+            StringAssert.Contains("OmniGetLogicalVertexNormalInputs(normalOS, tangentOS)", twoArguments.Groups["body"].Value,
+                "汎用TBN入口はLogical/Physical基底へ接続してください。");
+            StringAssert.DoesNotContain("RadialApplyJacobian", oneArgument.Groups["body"].Value,
+                "PBRの汎用法線入口へJacobianを戻してはいけません。");
+            StringAssert.DoesNotContain("RadialApplyJacobian", twoArguments.Groups["body"].Value,
+                "PBRの汎用TBN入口へJacobianを戻してはいけません。");
+            StringAssert.Contains("RadialApplyJacobian", mapped.Groups["body"].Value,
+                "Jacobian版は診断用Mapped入口として明示的に残してください。");
+        }
         /// <summary>
         /// Scene View比較表示がCPU頂点生成へ戻らず、WireframeはGPU即時描画、
         /// Shadingは両側ともURPの通常描画経路を使う契約を検査します。
@@ -476,6 +518,81 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("#define UNIVERSAL_SHADOWS_INCLUDED", text,
                 "Shadows.hlsl のインクルードガード名が変わりました。" +
                 "RadialShadowSpace.hlsl の位置アサーションが常に発火するようになります。\n" + VersionNote());
+        }
+
+        [Test]
+        public void LitForwardPass_RadialRewrite_SeparatesRasterAndPhysicalLightingData()
+        {
+            string source = Read(Urp + "Shaders/LitForwardPass.hlsl");
+            HlslRewriteRules.RuleResult result =
+                HlslRewriteRules.ApplyAllRadialLightingSpaceRules(source);
+
+            Assert.IsFalse(result.Failed, result.FailureReason);
+            StringAssert.Contains("float3 omniPositionWSTrue", result.Text);
+            StringAssert.Contains(": TEXCOORD11;", result.Text);
+            StringAssert.Contains("half3 omniLogicalViewDirectionWS", result.Text);
+            StringAssert.Contains(": TEXCOORD12;", result.Text);
+            StringAssert.Contains("inputData.positionWS = input.omniPositionWSTrue;", result.Text);
+            StringAssert.Contains("half3 viewDirWS = input.omniLogicalViewDirectionWS;", result.Text);
+            StringAssert.Contains(
+                "VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs",
+                result.Text);
+            StringAssert.DoesNotContain("inputData.positionWS = input.positionWS;", result.Text);
+            StringAssert.DoesNotContain(
+                "VertexLighting(vertexInput.positionWS, normalInput.normalWS)", result.Text);
+            StringAssert.DoesNotContain("OUTPUT_SH4(vertexInput.positionWS,", result.Text);
+
+            HlslRewriteRules.RuleResult second =
+                HlslRewriteRules.ApplyAllRadialLightingSpaceRules(result.Text);
+            Assert.IsFalse(second.Failed, second.FailureReason);
+            Assert.AreEqual(result.Text, second.Text, "同じsidecarへ再適用して内容が変わりました。");
+        }
+        [Test]
+        public void RadialInject_LogicalViewDirectionUsesSurfaceToCameraSign()
+        {
+            string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialInject.hlsl");
+            StringAssert.Contains("return ScaleSpaceRadialSafeNormalize(-differenceMantissa, fallback);", text,
+                "論理視線方向はsurface-to-cameraの符号でなければなりません。");
+            StringAssert.Contains("ScaleSpaceRadialSafeNormalize(viewRow2, float3(0.0f, 0.0f, -1.0f))", text,
+                "正投影の論理視線fallbackがcamera forward規約と一致していません。");
+        }
+
+        [Test]
+        public void RadialVertexHooks_UsesPhysicalViewInFragmentAndLogicalTransformMacros()
+        {
+            string text = ReadProjectFile("Assets/Omni/Runtime/Sharders/RadialVertexHooks.hlsl");
+            StringAssert.Contains("#define TransformObjectToWorldNormal OmniGetLogicalObjectToWorldNormal", text);
+            StringAssert.Contains("#define TransformObjectToWorldDir OmniGetLogicalObjectToWorldDir", text);
+            StringAssert.Contains("OmniGetPhysicalNormalizeViewDir", text);
+
+            Match method = Regex.Match(
+                text,
+                @"float3 OmniGetRadialAwareNormalizeViewDir\(float3 positionWS\)\s*\{(?<body>.*?)\n\}",
+                RegexOptions.Singleline | RegexOptions.CultureInvariant);
+            Assert.IsTrue(method.Success, "Radial-aware view helperが見つかりません。");
+            StringAssert.Contains("defined(OMNI_RADIAL_SHADERGRAPH_PATH) && defined(SHADER_STAGE_VERTEX)",
+                method.Groups["body"].Value,
+                "Graphのstatic論理視線は頂点ステージに限定してください。");
+            StringAssert.Contains("OmniGetPhysicalNormalizeViewDir(positionWS)",
+                method.Groups["body"].Value,
+                "フラグメント視線を頂点static値から復元してはいけません。");
+        }
+
+        [Test]
+        public void RadialLightingRewrite_RejectsPartiallyTransformedSidecar()
+        {
+            string source = Read(Urp + "Shaders/LitForwardPass.hlsl");
+            HlslRewriteRules.RuleResult result =
+                HlslRewriteRules.ApplyAllRadialLightingSpaceRules(source);
+            Assert.IsFalse(result.Failed, result.FailureReason);
+
+            string partial = result.Text.Replace(
+                "output.positionWS = output.omniPositionWSTrue;",
+                "output.positionWS = output.positionWS;");
+            HlslRewriteRules.RuleResult retry =
+                HlslRewriteRules.ApplyAllRadialLightingSpaceRules(partial);
+            Assert.IsTrue(retry.Failed,
+                "物理ライティング契約の一部が欠落したsidecarを完了済みとして扱っています。");
         }
     }
 }

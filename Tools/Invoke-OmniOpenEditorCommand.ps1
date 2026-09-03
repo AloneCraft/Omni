@@ -7,6 +7,7 @@ param(
             'refresh',
             'sync-csharp-project',
             'run-editmode-tests',
+            'run-galaxy-acceptance-contract-tests',
             'build-interaction-test-scenes',
             'build-galaxy-bisection-scenes',
             'run-interaction-stage-tests',
@@ -25,6 +26,7 @@ param(
             'run-saturn-playmode-tests',
             'run-saturn-gpu-tests',
             'generate-radial-shaders',
+            'generate-radial-lit-sidecar',
             'migrate-active-scene-tmp-urp',
             'apply-tmp-diagnostic-unlit',
             'apply-tmp-diagnostic-unlit-source',
@@ -52,6 +54,8 @@ param(
             'scene-brg-state',
             'scene-brg-legacy',
             'scene-brg-batch',
+            'switch-rendering-standard',
+            'switch-rendering-radial',
             'generate-radial-vfx',
             'check-generated-shader-errors',
             'build-galaxy-scene',
@@ -144,6 +148,7 @@ param(
             'enter-playmode',
             'exit-playmode',
             'editor-state',
+            'acceptance-state',
             'describe-active-scene-bisection',
             'scene-navigation-state',
             'navigator-overlay-on',
@@ -182,6 +187,39 @@ param(
         }
         if ($_ -eq 'export-profiler') {
             throw "export-profiler requires an absolute .data path."
+        }
+        $restoreAcceptanceStatePrefix = 'restore-acceptance-state:'
+        if ($commandText.StartsWith(
+                $restoreAcceptanceStatePrefix,
+                [System.StringComparison]::Ordinal)) {
+            $snapshotPath = $commandText.Substring(
+                $restoreAcceptanceStatePrefix.Length).Trim()
+            $isDriveAbsolute = $snapshotPath.Length -ge 3 -and
+                [char]::IsLetter($snapshotPath[0]) -and
+                $snapshotPath[1] -eq ':' -and
+                ($snapshotPath[2] -eq '\' -or $snapshotPath[2] -eq '/')
+            $isUncAbsolute = $snapshotPath.StartsWith('\\') -or
+                $snapshotPath.StartsWith('//')
+            if ([string]::IsNullOrWhiteSpace($snapshotPath) -or
+                -not ($isDriveAbsolute -or $isUncAbsolute)) {
+                throw "restore-acceptance-state requires an absolute JSON snapshot path."
+            }
+
+            if (-not [string]::Equals(
+                    [System.IO.Path]::GetExtension($snapshotPath),
+                    '.json',
+                    [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "restore-acceptance-state requires a JSON snapshot path."
+            }
+
+            if (-not (Test-Path -LiteralPath $snapshotPath -PathType Leaf)) {
+                throw "Acceptance state snapshot was not found: $snapshotPath"
+            }
+
+            return $true
+        }
+        if ($_ -eq 'restore-acceptance-state') {
+            throw "restore-acceptance-state requires an absolute JSON snapshot path."
         }
         $captureProfilerPrefix = 'capture-sceneview-profiler:'
         if ($commandText.StartsWith($captureProfilerPrefix, [System.StringComparison]::Ordinal)) {
@@ -482,6 +520,37 @@ param(
         }
         if ($commandText -eq 'validate-saturn-benchmark') {
             throw "validate-saturn-benchmark requires an absolute comparison input manifest path."
+        }
+        $galaxyBenchmarkPrefix = 'validate-galaxy-benchmark:'
+        if ($commandText.StartsWith(
+                $galaxyBenchmarkPrefix,
+                [System.StringComparison]::Ordinal)) {
+            $paths = $commandText.Substring($galaxyBenchmarkPrefix.Length).Split('|')
+            if ($paths.Count -ne 2) {
+                throw "validate-galaxy-benchmark requires baseline.json|candidate.json."
+            }
+
+            foreach ($pathValue in $paths) {
+                $pathValue = $pathValue.Trim()
+                $isDriveAbsolute = $pathValue -match '^[A-Za-z]:[\\/]'
+                $isUncAbsolute = $pathValue -match '^(?:\\\\|//)[^\\/]+[\\/][^\\/]+'
+                if (-not ($isDriveAbsolute -or $isUncAbsolute) -or
+                    -not [string]::Equals(
+                        [System.IO.Path]::GetExtension($pathValue),
+                        '.json',
+                        [System.StringComparison]::OrdinalIgnoreCase)) {
+                    throw "validate-galaxy-benchmark requires two absolute .json paths."
+                }
+
+                if (-not (Test-Path -LiteralPath $pathValue -PathType Leaf)) {
+                    throw "Galaxy benchmark comparison JSON was not found: $pathValue"
+                }
+            }
+
+            return $true
+        }
+        if ($commandText -eq 'validate-galaxy-benchmark') {
+            throw "validate-galaxy-benchmark requires baseline.json|candidate.json."
         }
         $prefixes = @('verify-sceneview', 'verify-galaxy', 'play-galaxy')
         $abortActiveTestRequestPrefix = 'abort-active-test-request:'

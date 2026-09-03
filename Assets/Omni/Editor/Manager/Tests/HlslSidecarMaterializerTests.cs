@@ -85,5 +85,48 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain($"#include \"{LitForwardPassPath}\"", result.Text,
                 "元の LitForwardPass.hlsl への include が残っています。");
         }
-    }
+
+        [Test]
+        public void MaterializeRadialLighting_RewritesLitForwardPassWithPhysicalInputs()
+        {
+            var fs = new UnityShaderFileSystem();
+            HlslSidecarMaterializer.MaterializeResult result =
+                HlslSidecarMaterializer.MaterializeRadialLighting(LitForwardPassPath, fs);
+
+            Assert.IsFalse(result.Failed, result.FailureReason);
+            StringAssert.Contains("omniPositionWSTrue", result.Text);
+            StringAssert.Contains("omniLogicalViewDirectionWS", result.Text);
+            StringAssert.Contains(
+                "inputData.positionWS = input.omniPositionWSTrue;", result.Text);
+            StringAssert.Contains(
+                "OmniGetLogicalViewDirection(input.positionOS.xyz);", result.Text);
+            StringAssert.DoesNotContain(
+                "OmniGetLogicalViewDirection(vertexInput.positionWS);", result.Text);
+            StringAssert.DoesNotContain(
+                "inputData.positionWS = input.positionWS;", result.Text);
+            StringAssert.DoesNotContain(
+                "output.positionWS = vertexInput.positionWS;", result.Text);
+        }
+        [Test]
+        public void LitShader_RadialPatch_UsesForwardOnlyAndDisablesDeferredGBuffer()
+        {
+            const string litShaderPath =
+                "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
+            string full = Path.GetFullPath(litShaderPath);
+            Assume.That(File.Exists(full), "Lit.shader が見つかりません。");
+
+            string source = File.ReadAllText(full);
+            OmniShaderPatcher.PatchResult result =
+                OmniShaderGenerator.PatchText(source, litShaderPath);
+
+            Assert.IsTrue(result.Parsed);
+            StringAssert.Contains(
+                "LightMode\" = \"UniversalForwardOnly\"", result.Text);
+            StringAssert.DoesNotContain(
+                "LightMode\" = \"UniversalForward\"", result.Text);
+            StringAssert.DoesNotContain(
+                "LightMode\" = \"UniversalGBuffer\"", result.Text);
+            StringAssert.Contains(
+                "LightMode\" = \"OmniRadialDisabled\"", result.Text);
+        }    }
 }

@@ -292,9 +292,9 @@ namespace Omni.Editor.SceneViewLogical
             Event current = Event.current;
             RecordFocusKeyDiagnostic("beforeSceneGui", sceneView, current);
 
-            // Scene切替直後の最初のdragも取り逃さないよう、標準処理前にdeltaを記録します。
+            // Scene切替直後の最初のMouseDownも取り逃さないよう、標準処理前に記録します。
             // ここでEvent.Use()するとUnityはRMB clickと判定してnative popupを開くため、
-            // 姿勢だけをduringSceneGui側で標準clutch成立後に上書きし、イベントは消費しません。
+            // 姿勢の確定・適用はduringSceneGui側で行い、ここではイベントを消費しません。
             if (sceneView != null)
             {
                 OmniSpaceLookDriver.ObserveBeforeSceneGui(
@@ -648,7 +648,8 @@ namespace Omni.Editor.SceneViewLogical
                 LogMoveLogicalCamera(sceneView, logicalCameraPosition, useVirtualViewport);
             }
 
-            sceneView.Repaint();
+            // CommitCameraStateがカメラ状態確定後に1回だけRepaintを要求します。
+            // RMB LookはMouseDragごとにこの経路へ入るため、ここで二重要求しないようにします。
             return true;
         }
 

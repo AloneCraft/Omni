@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Omni.Editor.Manager.Radial;
+using Omni.Editor.Manager.Hlsl;
 using Omni.Editor.Manager.ShaderLab;
 using Omni.Localization;
 using UnityEditor;
@@ -161,13 +162,25 @@ namespace Omni.Editor.Manager
                 return false;
             }
 
+            if (patched.LightingContractFailed)
+            {
+                error = OmniL10n.Tr(
+                    "URP Lit physical lighting contract is unavailable; conversion is aborted. Path={0}, Error={1}",
+                    sourcePath, patched.LightingContractFailureReason ?? "unknown");
+                return false;
+            }
+
             bool hasCgProgram = false;
             bool hasExplicitOtherPipeline = false;
             for (int i = 0; i < document.Shader.SubShaders.Count; i++)
             {
                 SubShaderNode subShader = document.Shader.SubShaders[i];
                 string pipeline = subShader.Tags?.Find(RenderPipelineTag);
-                if (IsUniversalPipeline(pipeline)) return true;
+                if (IsUniversalPipeline(pipeline))
+                {
+                    return TryValidateLitLightingContract(
+                        sourcePath, source, out error);
+                }
                 if (!string.IsNullOrWhiteSpace(pipeline)) hasExplicitOtherPipeline = true;
 
                 hasCgProgram |= ContainsCgProgram(subShader);
@@ -175,7 +188,11 @@ namespace Omni.Editor.Manager
 
             // RenderPipelineタグを省略した手書きURP Shaderも実在します。パッチャがURP Coreへ
             // 実際に到達した場合だけ許可し、単なるHLSLPROGRAMという理由では許可しません。
-            if (HasUrpReachability(patched)) return true;
+            if (HasUrpReachability(patched))
+            {
+                return TryValidateLitLightingContract(
+                    sourcePath, source, out error);
+            }
 
             string shaderName = OmniShaderGenerator.ReadDeclaredShaderName(source) ?? "(unknown)";
             string category = hasCgProgram && !hasExplicitOtherPipeline
@@ -187,6 +204,47 @@ namespace Omni.Editor.Manager
             return false;
         }
 
+        private static bool TryValidateLitLightingContract(
+            string sourcePath, string source, out string error)
+        {
+            error = null;
+            if (string.IsNullOrEmpty(source) ||
+                source.IndexOf("LitForwardPass.hlsl",
+                    StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return true;
+            }
+
+            const string logicalLitForwardPass =
+                "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl";
+            HlslSidecarMaterializer.MaterializeResult result =
+                HlslSidecarMaterializer.MaterializeRadialLighting(
+                    logicalLitForwardPass, new UnityShaderFileSystem());
+            if (result.Failed)
+            {
+                error = OmniL10n.Tr(
+                    "URP Lit cannot be converted because its physical lighting sidecar is unsupported. " +
+                    "Path={0}, Sidecar={1}, Error={2}",
+                    sourcePath, logicalLitForwardPass, result.FailureReason);
+                return false;
+            }
+
+            if (result.Text.IndexOf(
+                    "inputData.positionWS = input.omniPositionWSTrue;",
+                    StringComparison.Ordinal) < 0 ||
+                result.Text.IndexOf(
+                    "VertexNormalInputs normalInput = OmniGetLogicalVertexNormalInputs",
+                    StringComparison.Ordinal) < 0)
+            {
+                error = OmniL10n.Tr(
+                    "URP Lit physical lighting contract was not installed. Conversion is aborted. " +
+                    "Path={0}, Sidecar={1}",
+                    sourcePath, logicalLitForwardPass);
+                return false;
+            }
+
+            return true;
+        }
         private static bool ContainsCgProgram(SubShaderNode subShader)
         {
             for (int i = 0; i < subShader.Programs.Count; i++)

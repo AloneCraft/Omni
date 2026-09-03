@@ -281,6 +281,23 @@ namespace Omni.Galaxy{
         }
 
         /// <summary>
+        /// 登録順で天体Bindingを取得します。Playerの共通Pickerが、Sceneの階層を
+        /// 再走査せず同じ登録表を使うための読み取り専用入口です。
+        /// </summary>
+        /// <param name="index">0以上BindingCount未満のインデックス。</param>
+        /// <param name="binding">取得したBinding。</param>
+        /// <returns>指定範囲のBindingを取得できた場合はtrue。</returns>
+        public bool TryGetBindingAt(int index,out GalaxyBodyBinding binding){
+            binding=default;
+            if(this.m_Bindings==null||index<0||index>=this.m_Bindings.Length){
+                return false;
+            }
+
+            binding=this.m_Bindings[index];
+            return binding.Body!=null;
+        }
+
+        /// <summary>
         /// 全天体の自転を指定時刻の状態へ更新します。
         /// 傾斜軸まわりに<see cref="GalaxyBodyInfo.SpinDegreesPerSecond"/>で回します。
         /// </summary>

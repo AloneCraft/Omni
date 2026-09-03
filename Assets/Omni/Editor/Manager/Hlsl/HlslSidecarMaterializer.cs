@@ -16,10 +16,10 @@ namespace Omni.Editor.Manager.Hlsl
     /// このファイルをプロジェクトへ複製してから書き換える以外に方法がありません。
     /// </para>
     /// <para>
-    /// この段階では書き換えルールを<b>一切適用しません</b>。生成物は「自身の相対
-    /// include が絶対化されている」以外、元ファイルとバイト単位で同一です。
-    /// ファイル配管（複製・include差し替え）が正しく動くことを、実際の書き換え
-    /// ロジック（Phase 5）とは独立に検証するための足場です。
+    /// 通常の <see cref="Materialize"/> は相対includeの絶対化だけを行います。
+    /// LitForwardPass は <see cref="MaterializeRadialLighting"/> を通すことで、
+    /// MappedラスタとPhysicalライティングを分離する厳格なrewriteを適用します。
+    /// アンカーが一致しない場合は部分的な生成物を返さず失敗します。
     /// </para>
     /// <para>
     /// <c>OmniShaderPatcher</c> と同じ設計方針で、<b>ファイルI/Oを一切行いません</b>
@@ -76,6 +76,45 @@ namespace Omni.Editor.Manager.Hlsl
             return new MaterializeResult { Text = ApplyEdits(source, edits) };
         }
 
+        /// <summary>
+        /// 相対includeの絶対化に加え、LitForwardPassだけはMappedラスタとPhysical
+        /// ライティング空間を分離する構造rewriteを適用します。対象外のファイルは
+        /// 通常のMaterializeと同じ内容を返します。
+        /// </summary>
+        internal static MaterializeResult MaterializeRadialLighting(
+            string logicalPath, IShaderFileSystem fs)
+        {
+            MaterializeResult materialized = Materialize(logicalPath, fs);
+            if (materialized.Failed)
+                return materialized;
+
+            string normalized = (logicalPath ?? string.Empty).Replace('\\', '/');
+            if (!string.Equals(
+                    normalized,
+                    "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
+                    System.StringComparison.OrdinalIgnoreCase))
+            {
+                return materialized;
+            }
+
+            HlslRewriteRules.RuleResult lighting =
+                HlslRewriteRules.ApplyAllRadialLightingSpaceRules(materialized.Text);
+            if (lighting.Failed)
+            {
+                return new MaterializeResult
+                {
+                    Failed = true,
+                    FailureReason = OmniL10n.Tr(
+                        "Could not apply the physical lighting space contract to {0}: {1}",
+                        logicalPath, lighting.FailureReason),
+                };
+            }
+
+            return new MaterializeResult
+            {
+                Text = lighting.Text,
+            };
+        }
         /// <summary>
         /// 生成先の論理パスを、元の論理パスから決定的に導出します。同じ入力からは常に
         /// 同じ出力パスになります（<c>Packages/</c> と <c>Assets/</c> の両方を、元の

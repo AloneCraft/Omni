@@ -11,18 +11,28 @@ namespace Omni.Editor.SceneViewNavigation
     /// Unity標準RMBクラッチを維持したまま、姿勢計算だけをカメラlocal軸基準へ置き換えます。
     /// </summary>
     /// <remarks>
-    /// MouseDown／MouseUp／MouseDragを消費せず、beforeSceneGuiでは記録だけを行うため、
-    /// Unity標準のhotControl、MouseJumping、RMB+WASD、drag/click識別はそのまま機能します。
-    /// duringSceneGuiで入力所有を確定し、標準処理が完全に戻ったone-shot delayCallで
-    /// ドラッグ開始Quaternionと累積deltaから姿勢を再構成して上書きするため、Unity
-    /// world-up回転、イベント分割、Repaint回数によるドリフトを残しません。
+    /// <para>
+    /// MouseDown／MouseUp／Ignoreは消費しません。Unity標準のhotControl、MouseJumping、
+    /// RMB+WASD、drag/click識別はそのまま機能します。
+    /// </para>
+    /// <para>
+    /// 各RMB gestureの最初のMouseDragだけはUnity標準へ委ねます（消費しません）。Unity内部の
+    /// クリック/ドラッグ判定（<c>SceneViewMotion.m_Drag</c>、private）は<c>HandleMouseDrag</c>が
+    /// 実際に1回以上呼ばれない限りtrueにならず、これを迂回すると単純右クリックがネイティブの
+    /// コンテキストメニューを開いてしまう可能性があります。消費対象がprivateで確証が取れないため、
+    /// リフレクションで迂回するのではなく、最初の1回だけ実際にUnityへ観測させる形にしています。
+    /// </para>
+    /// <para>
+    /// 2回目以降のMouseDragはduringSceneGuiで即座に消費し、ドラッグ開始Quaternionと
+    /// 累積delta（Unity標準へ委ねた最初の1回分も含む）から姿勢を再構成して同じフレーム内で
+    /// 適用します。これにより、Unity標準のworld-up軸回転が先に描画され直後にOmniのlocal軸回転が
+    /// 上書き描画されるという二重描画（pitch90度付近で特に目立っていたガタつきの原因）を防ぎます。
+    /// </para>
     /// </remarks>
     [InitializeOnLoad]
     internal static class OmniSpaceLookDriver
     {
         private static readonly Dictionary<SceneView, DragState> States = new();
-        private static readonly List<SceneView> PendingPostUnityApplications = new();
-        private static bool s_PostUnityApplyScheduled;
 
         static OmniSpaceLookDriver()
         {
@@ -34,10 +44,10 @@ namespace Omni.Editor.SceneViewNavigation
             EditorApplication.focusChanged += OnEditorFocusChanged;
         }
 
-        /// <summary>Unity標準処理より前にRMB gestureとdeltaだけを記録します。</summary>
+        /// <summary>Unity標準処理より前にRMB gestureのMouseDownだけを記録します。</summary>
         /// <remarks>
-        /// ここでEventを消費するとUnityはMouseDragを観測できず、MouseUpを右クリックとして
-        /// native popupを開くため、姿勢の適用だけをduringSceneGuiへ分離します。
+        /// ここでEventを消費するとUnityはMouseDownを観測できず、hotControlやMouseJumpingの
+        /// 初期化が行われないため、姿勢の適用はduringSceneGuiへ分離します。
         /// </remarks>
         internal static void ObserveBeforeSceneGui(SceneView sceneView, OmniViewState viewState)
         {
@@ -53,81 +63,30 @@ namespace Omni.Editor.SceneViewNavigation
                 return;
             }
 
-            if (current.type == EventType.MouseDown &&
-                IsPointerEventOwnedBySceneViewForTesting(
+            if (current.type != EventType.MouseDown)
+            {
+                return;
+            }
+
+            if (!IsPointerEventOwnedBySceneViewForTesting(
                     current.type,
                     current.button,
                     current.alt,
                     current.mousePosition,
                     sceneView.camera.pixelWidth,
-                    sceneView.camera.pixelHeight) &&
-                IsRotationEligible(sceneView))
-            {
-                _ = TryBegin(sceneView);
-                return;
-            }
-
-            bool hasLatchedGesture =
-                States.TryGetValue(sceneView, out DragState state) && state.Active;
-            if (!ShouldRoutePointerEventForTesting(
-                    hasLatchedGesture,
-                    current.type,
-                    current.button,
-                    current.alt,
-                    current.mousePosition,
-                    sceneView.camera.pixelWidth,
-                    sceneView.camera.pixelHeight))
+                    sceneView.camera.pixelHeight) ||
+                !IsRotationEligible(sceneView))
             {
                 return;
             }
 
-            if (!IsRotationEligible(sceneView))
-            {
-                Cancel(sceneView, "cancelled:ineligible");
-                return;
-            }
-
-            if (!ShouldHandleDragForTesting(hasLatchedGesture, Tools.viewTool))
-            {
-                return;
-            }
-
-            if (!hasLatchedGesture)
-            {
-                if (!TryBegin(sceneView))
-                {
-                    return;
-                }
-
-                state = States[sceneView];
-            }
-
-            Vector2 baseDelta = state.HasPendingRotation
-                ? state.PendingCumulativeDelta
-                : state.CumulativeDelta;
-            Vector2 nextCumulativeDelta = baseDelta + current.delta;
-            if (!IsFinite(nextCumulativeDelta) ||
-                !OmniNavigationMath.TryResolveSpaceLookRotation(
-                    state.StartRotation,
-                    nextCumulativeDelta,
-                    state.InvertHorizontal,
-                    state.InvertVertical,
-                    out Quaternion rotation))
-            {
-                Cancel(sceneView, "cancelled:invalid-delta");
-                return;
-            }
-
-            state.PendingCumulativeDelta = nextCumulativeDelta;
-            state.PendingRotation = rotation;
-            state.HasPendingRotation = true;
-            state.LastDiagnostic = "pending:before-scene-gui";
+            _ = TryBegin(sceneView);
         }
 
         /// <summary>
-        /// 現在のScene GUIイベントがOmni宇宙空間RMB Lookなら、標準処理後の適用を予約します。
+        /// 現在のScene GUIイベントがOmni宇宙空間RMB Lookなら、姿勢を確定・適用します。
         /// </summary>
-        /// <returns>MouseDragを所有し、one-shot適用を予約した場合だけtrueです。</returns>
+        /// <returns>MouseDragを所有し、姿勢を確定適用してEventを消費した場合だけtrueです。</returns>
         internal static bool TryHandleSceneGui(SceneView sceneView, OmniViewState viewState)
         {
             Event current = Event.current;
@@ -145,15 +104,6 @@ namespace Omni.Editor.SceneViewNavigation
             bool rightMouseUp =
                 (current.type == EventType.MouseUp || current.rawType == EventType.MouseUp) &&
                 current.button == 1;
-            if (SchedulePendingRotationAfterUnity(sceneView))
-            {
-                if (rightMouseUp)
-                {
-                    Complete(sceneView);
-                }
-                return true;
-            }
-
             if (rightMouseUp)
             {
                 Complete(sceneView);
@@ -226,6 +176,25 @@ namespace Omni.Editor.SceneViewNavigation
                 state = States[sceneView];
             }
 
+            if (!state.HasObservedFirstNativeDrag)
+            {
+                // 最初の1回はUnity標準のHandleMouseDragへ委ねます（消費しません）。Unity側が
+                // このイベントでm_Dragをtrueにし、sceneView.rotationをworld-up基準で1回だけ
+                // 書き換えます。deltaはOmni側の累積からも取りこぼさないよう先に足しておきます。
+                state.HasObservedFirstNativeDrag = true;
+                state.CumulativeDelta += current.delta;
+                state.LastDiagnostic = "observed:first-native-drag";
+                return false;
+            }
+
+            // UnityはMouseJumpingや入力境界の都合で、delta=0のMouseDragを配送することがあります。
+            // これは回転を変えないため、論理カメラの再構築・Repaintを発生させず標準処理へ戻します。
+            if (current.delta == Vector2.zero)
+            {
+                state.LastDiagnostic = "observed:zero-delta-drag";
+                return false;
+            }
+
             Vector2 nextCumulativeDelta = state.CumulativeDelta + current.delta;
             if (!IsFinite(nextCumulativeDelta) ||
                 !OmniNavigationMath.TryResolveSpaceLookRotation(
@@ -239,68 +208,6 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            state.PendingCumulativeDelta = nextCumulativeDelta;
-            state.PendingRotation = rotation;
-            state.HasPendingRotation = true;
-            state.LastDiagnostic = "pending:during-scene-gui-fallback";
-            _ = SchedulePendingRotationAfterUnity(sceneView);
-            return true;
-        }
-
-        private static bool SchedulePendingRotationAfterUnity(SceneView sceneView)
-        {
-            if (!States.TryGetValue(sceneView, out DragState state) ||
-                !state.HasPendingRotation)
-            {
-                return false;
-            }
-
-            if (!state.PostUnityApplyScheduled)
-            {
-                state.PostUnityApplyScheduled = true;
-                PendingPostUnityApplications.Add(sceneView);
-            }
-
-            if (!s_PostUnityApplyScheduled)
-            {
-                s_PostUnityApplyScheduled = true;
-                EditorApplication.delayCall -= ApplyPendingRotationsAfterUnity;
-                EditorApplication.delayCall += ApplyPendingRotationsAfterUnity;
-            }
-            return true;
-        }
-
-        /// <summary>Scene View標準処理が完全に戻ったone-shot境界でOmni姿勢を確定します。</summary>
-        private static void ApplyPendingRotationsAfterUnity()
-        {
-            EditorApplication.delayCall -= ApplyPendingRotationsAfterUnity;
-            s_PostUnityApplyScheduled = false;
-            int count = PendingPostUnityApplications.Count;
-            for (int index = 0; index < count; index++)
-            {
-                SceneView sceneView = PendingPostUnityApplications[index];
-                if (sceneView != null && States.TryGetValue(sceneView, out DragState state))
-                {
-                    state.PostUnityApplyScheduled = false;
-                    _ = TryApplyPendingRotation(sceneView);
-                }
-            }
-            if (count > 0)
-            {
-                PendingPostUnityApplications.RemoveRange(0, count);
-            }
-        }
-
-        /// <summary>beforeSceneGuiで凍結した姿勢をUnity標準処理後に一度だけ適用します。</summary>
-        private static bool TryApplyPendingRotation(SceneView sceneView)
-        {
-            if (!States.TryGetValue(sceneView, out DragState state) ||
-                !state.HasPendingRotation)
-            {
-                return false;
-            }
-
-            Quaternion rotation = state.PendingRotation;
             bool applied = state.Orthographic
                 ? SceneViewLogicalViewportController.TryApplyTrackballOrbitAroundTarget(
                     sceneView,
@@ -318,13 +225,19 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            state.CumulativeDelta = state.PendingCumulativeDelta;
+            state.CumulativeDelta = nextCumulativeDelta;
             state.AppliedDragEventCount++;
             state.LastAppliedRotation = rotation;
             state.HasLastAppliedRotation = true;
-            state.HasPendingRotation = false;
-            state.LastDiagnostic = "applied:post-unity-delay-call";
-            sceneView.Repaint();
+            state.LastDiagnostic = "applied:immediate-during-scene-gui";
+
+            if (!state.Orthographic)
+            {
+                OmniSceneViewMotionBridge.TryClearViewLockedToObject(sceneView);
+            }
+            OmniSceneViewMotionBridge.TryUpdateOrientationGizmos(sceneView);
+
+            current.Use();
             return true;
         }
 
@@ -384,7 +297,6 @@ namespace Omni.Editor.SceneViewNavigation
             if (sceneView != null && States.TryGetValue(sceneView, out DragState state))
             {
                 state.Active = false;
-                state.HasPendingRotation = false;
                 state.LastDiagnostic = diagnostic;
             }
         }
@@ -525,13 +437,6 @@ namespace Omni.Editor.SceneViewNavigation
         {
             if (sceneView != null)
             {
-                for (int index = PendingPostUnityApplications.Count - 1; index >= 0; index--)
-                {
-                    if (ReferenceEquals(PendingPostUnityApplications[index], sceneView))
-                    {
-                        PendingPostUnityApplications.RemoveAt(index);
-                    }
-                }
                 States.Remove(sceneView);
             }
         }
@@ -566,9 +471,7 @@ namespace Omni.Editor.SceneViewNavigation
             state.InvertHorizontal = settings.LookInvertHorizontal;
             state.InvertVertical = settings.LookInvertVertical;
             state.CumulativeDelta = Vector2.zero;
-            state.PendingCumulativeDelta = Vector2.zero;
-            state.PendingRotation = Quaternion.identity;
-            state.HasPendingRotation = false;
+            state.HasObservedFirstNativeDrag = false;
             state.AppliedDragEventCount = 0;
             state.LastAppliedRotation = Quaternion.identity;
             state.HasLastAppliedRotation = false;
@@ -607,9 +510,6 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static void ClearAll()
         {
-            EditorApplication.delayCall -= ApplyPendingRotationsAfterUnity;
-            s_PostUnityApplyScheduled = false;
-            PendingPostUnityApplications.Clear();
             States.Clear();
         }
 
@@ -630,10 +530,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal bool InvertHorizontal;
             internal bool InvertVertical;
             internal Vector2 CumulativeDelta;
-            internal Vector2 PendingCumulativeDelta;
-            internal Quaternion PendingRotation;
-            internal bool HasPendingRotation;
-            internal bool PostUnityApplyScheduled;
+            internal bool HasObservedFirstNativeDrag;
             internal int AppliedDragEventCount;
             internal Quaternion LastAppliedRotation;
             internal bool HasLastAppliedRotation;

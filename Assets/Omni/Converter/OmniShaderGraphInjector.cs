@@ -18,6 +18,9 @@ namespace Omni.Converter
     {
         private const string WARP_NODE_GUID = "6e2e3a1bc1263e542af0686d40fdbe2e";
         private const string FUNCTION_NAME = "RadialKeepObjectPosition";
+        private const string LOGICAL_VIEW_FUNCTION_NAME = "RadialGetLogicalViewDirection";
+        private const string PRESERVE_EMISSION_FUNCTION_NAME = "RadialPreserveEmission";
+        private const string LOGICAL_VIEW_BLOCK_NAME = "OmniLogicalViewDirection";
 
         private sealed class PropertyDefinition
         {
@@ -101,13 +104,14 @@ namespace Omni.Converter
         /// </summary>
         public static void InjectRadialWarp(string shaderGraphPath)
         {
-            if (string.IsNullOrEmpty(shaderGraphPath)) return;
+            if (string.IsNullOrEmpty(shaderGraphPath))
+                throw new ArgumentException("ShaderGraph path is empty.", nameof(shaderGraphPath));
 
             string fullPath = Path.GetFullPath(shaderGraphPath);
             if (!File.Exists(fullPath))
             {
-                Debug.LogWarning($"[ShaderGraphInjector] ファイルが見つかりません: {shaderGraphPath}");
-                return;
+                throw new FileNotFoundException(
+                    $"ShaderGraph file was not found: {shaderGraphPath}", fullPath);
             }
 
             string text = File.ReadAllText(fullPath);
@@ -132,7 +136,9 @@ namespace Omni.Converter
             }
 
             List<JsonObject> objects = ParseObjects(text);
-            if (objects.Count == 0) return;
+            if (objects.Count == 0)
+                throw new InvalidDataException(
+                    $"ShaderGraph contains no serializable objects: {shaderGraphPath}");
             if (IsCurrentSchema(objects))
             {
                 Debug.Log($"[ShaderGraphInjector] 現行schema: {shaderGraphPath}");
@@ -142,8 +148,8 @@ namespace Omni.Converter
             string posBlockId = FindPositionBlockId(objects);
             if (string.IsNullOrEmpty(posBlockId))
             {
-                Debug.LogWarning($"[ShaderGraphInjector] VertexDescription.Position ブロックなし: {shaderGraphPath}");
-                return;
+                throw new InvalidDataException(
+                    $"ShaderGraph has no VertexDescription.Position block: {shaderGraphPath}");
             }
 
             string rootJson = objects[0].json;
@@ -162,8 +168,8 @@ namespace Omni.Converter
                 StripOwnedInjection(objects, ref rootJson);
                 if (HasPositionInputEdges(rootJson, posBlockId))
                 {
-                    Debug.LogWarning($"[ShaderGraphInjector] 所有外のPosition入力があるため更新を見送りました: {shaderGraphPath}");
-                    return;
+                    throw new InvalidDataException(
+                        $"ShaderGraph Position input is owned by another node: {shaderGraphPath}");
                 }
             }
             else
@@ -221,12 +227,95 @@ namespace Omni.Converter
                     : BuildFloatInputSlot(cfnSlots[i + 1], i + 1, CONNECTED_INPUT_NAMES[i]));
             }
             newObjs.Add(BuildVector3OutputSlot(cfnSlots[10], 10, "Out"));
-            newObjs.Add(BuildCFNNode(d.cfnNode, cfnSlots));
+            newObjs.Add(BuildCFNNode(d.cfnNode, FUNCTION_NAME, cfnSlots));
 
-            var allNodeIds = new List<string>(CONNECTED_PROPERTY_INDICES.Length + 2);
+            // Lit Graphだけは、Logical視線を頂点CustomInterpolatorへ運び、fragmentの
+            // PBR初期化前に恒等Emissionノードで保存します。Unlit GraphにはEmission
+            // blockがないため、不要なCI/varyingを追加しません。
+            string emissionBlockId = FindBlockNodeId(objects, "SurfaceDescription.Emission");
+            bool injectPhysicalView = !string.IsNullOrEmpty(emissionBlockId);
+            int emissionBlockSlot = injectPhysicalView
+                ? FindFirstSlotNumber(objects, emissionBlockId)
+                : 0;
+            string emissionSourceNode = null;
+            int emissionSourceSlot = 0;
+            int emissionSourceCount = injectPhysicalView
+                ? CountInputEdges(rootJson, emissionBlockId, emissionBlockSlot)
+                : 0;
+            if (emissionSourceCount > 1)
+            {
+                throw new InvalidDataException(
+                    $"ShaderGraph Emission has multiple input edges: {shaderGraphPath}");
+            }
+
+            bool hasEmissionSource = emissionSourceCount == 1 &&
+                TryGetInputSource(
+                    rootJson,
+                    emissionBlockId,
+                    emissionBlockSlot,
+                    out emissionSourceNode,
+                    out emissionSourceSlot);
+            if (emissionSourceCount == 1)
+                rootJson = RemoveInputEdges(rootJson, emissionBlockId, emissionBlockSlot);
+
+            if (injectPhysicalView)
+            {
+                newObjs.Add(BuildVector3InputSlot(
+                    d.logicalViewCfnSlots[0], 0, "PositionOS"));
+                newObjs.Add(BuildVector3OutputSlot(
+                    d.logicalViewCfnSlots[1], 1, "Out"));
+                newObjs.Add(BuildCFNNode(
+                    d.logicalViewCfnNode,
+                    LOGICAL_VIEW_FUNCTION_NAME,
+                    d.logicalViewCfnSlots));
+
+                newObjs.Add(BuildVector3BlockInputSlot(
+                    d.logicalViewBlockSlot,
+                    LOGICAL_VIEW_BLOCK_NAME));
+                newObjs.Add(BuildCustomInterpolatorBlock(
+                    d.logicalViewBlock,
+                    d.logicalViewBlockSlot));
+                newObjs.Add(BuildVector3OutputSlot(
+                    d.logicalViewInterpolatorSlot,
+                    0,
+                    LOGICAL_VIEW_BLOCK_NAME,
+                    stageCapability: 2));
+                newObjs.Add(BuildCustomInterpolatorNode(
+                    d.logicalViewInterpolatorNode,
+                    d.logicalViewInterpolatorSlot));
+
+                newObjs.Add(BuildVector3InputSlot(
+                    d.preserveEmissionCfnSlots[0], 0, "LogicalViewDirection"));
+                newObjs.Add(BuildVector3InputSlot(
+                    d.preserveEmissionCfnSlots[1], 1, "OriginalEmission"));
+                newObjs.Add(BuildVector3OutputSlot(
+                    d.preserveEmissionCfnSlots[2], 2, "Out"));
+                newObjs.Add(BuildCFNNode(
+                    d.preserveEmissionCfnNode,
+                    PRESERVE_EMISSION_FUNCTION_NAME,
+                    d.preserveEmissionCfnSlots));
+            }
+
+            var allNodeIds = new List<string>(CONNECTED_PROPERTY_INDICES.Length +
+                (injectPhysicalView ? 6 : 2));
             for (int i = 0; i < d.connectedPropNodes.Length; i++) allNodeIds.Add(d.connectedPropNodes[i]);
             if (!hasPositionSource) allNodeIds.Add(d.posNode);
             allNodeIds.Add(d.cfnNode);
+            if (injectPhysicalView)
+            {
+                allNodeIds.Add(d.logicalViewCfnNode);
+                allNodeIds.Add(d.logicalViewInterpolatorNode);
+                allNodeIds.Add(d.preserveEmissionCfnNode);
+                // BlockNodeはContextだけでなくGraphData.m_Nodesにも登録する必要がある。
+                // ShaderGraphはm_Nodesの参照からslot.ownerを復元するため、Context参照だけでは
+                // ValidateContextBlocks時にownerがnullとなりNullReferenceExceptionになる。
+                allNodeIds.Add(d.logicalViewBlock);
+                rootJson = InjectContextBlockRef(
+                    rootJson,
+                    "m_VertexContext",
+                    d.logicalViewBlock);
+            }
+
             rootJson = InjectIdRefs(rootJson, "\"m_Properties\"", d.propertyIds);
             rootJson = InjectIdRefs(rootJson, "\"m_Nodes\"", allNodeIds.ToArray());
             rootJson = InjectIdRefs(rootJson, "\"m_ChildObjectList\"", d.propertyIds);
@@ -241,6 +330,32 @@ namespace Omni.Converter
             for (int i = 0; i < d.connectedPropNodes.Length; i++)
                 AddEdge(edges, d.connectedPropNodes[i], 0, d.cfnNode, i + 1);
             AddEdge(edges, d.cfnNode, 10, posBlockId, posBlockSlot);
+            if (injectPhysicalView)
+            {
+                AddEdge(
+                    edges,
+                    hasPositionSource ? positionSourceNode : d.posNode,
+                    hasPositionSource ? positionSourceSlot : 0,
+                    d.logicalViewCfnNode,
+                    0);
+                AddEdge(edges, d.logicalViewCfnNode, 1, d.logicalViewBlock, 0);
+                AddEdge(edges, d.logicalViewInterpolatorNode, 0, d.preserveEmissionCfnNode, 0);
+                if (hasEmissionSource)
+                {
+                    AddEdge(
+                        edges,
+                        emissionSourceNode,
+                        emissionSourceSlot,
+                        d.preserveEmissionCfnNode,
+                        1);
+                }
+                AddEdge(
+                    edges,
+                    d.preserveEmissionCfnNode,
+                    2,
+                    emissionBlockId,
+                    emissionBlockSlot);
+            }
             rootJson = InjectEdges(rootJson, edges.ToString());
 
             WriteGraph(fullPath, rootJson, objects, newObjs);
@@ -294,15 +409,16 @@ namespace Omni.Converter
 
         private static string FindOwnedFunctionId(List<JsonObject> objects)
         {
+            // Position入力の正本は投影Warp CFNだけです。Logical視線／Emission CFNを
+            // 誤って元Positionの代わりに捕まえると、再注入で座標接続が破壊されます。
             for (int i = 0; i < objects.Count; i++)
             {
-                if (IsOwnedFunction(objects[i].json))
+                if (IsCurrentFunction(objects[i].json))
                     return ReadStringField(objects[i].json, "m_ObjectId");
             }
 
             return null;
         }
-
         // ── ID セット ─────────────────────────────────────────
 
         private class Ids
@@ -312,6 +428,14 @@ namespace Omni.Converter
             public readonly string[] connectedPropNodes;
             public readonly string posNode;
             public readonly string cfnNode;
+            public readonly string[] logicalViewCfnSlots;
+            public readonly string logicalViewCfnNode;
+            public readonly string logicalViewBlock;
+            public readonly string logicalViewBlockSlot;
+            public readonly string logicalViewInterpolatorNode;
+            public readonly string logicalViewInterpolatorSlot;
+            public readonly string[] preserveEmissionCfnSlots;
+            public readonly string preserveEmissionCfnNode;
 
             internal Ids(StableIds stableIds)
             {
@@ -322,6 +446,14 @@ namespace Omni.Converter
                     Build(stableIds, "connected-property-node", CONNECTED_PROPERTY_INDICES.Length);
                 posNode = stableIds.For("position-node");
                 cfnNode = stableIds.For("function-node");
+                logicalViewCfnSlots = Build(stableIds, "logical-view-function-slot", 2);
+                logicalViewCfnNode = stableIds.For("logical-view-function-node");
+                logicalViewBlock = stableIds.For("logical-view-block");
+                logicalViewBlockSlot = stableIds.For("logical-view-block-slot");
+                logicalViewInterpolatorNode = stableIds.For("logical-view-interpolator-node");
+                logicalViewInterpolatorSlot = stableIds.For("logical-view-interpolator-slot");
+                preserveEmissionCfnSlots = Build(stableIds, "preserve-emission-function-slot", 3);
+                preserveEmissionCfnNode = stableIds.For("preserve-emission-function-node");
             }
 
             private static string[] Build(StableIds stableIds, string role, int count)
@@ -379,6 +511,24 @@ namespace Omni.Converter
             return null;
         }
 
+        private static string FindBlockNodeId(
+            List<JsonObject> objects,
+            string descriptor)
+        {
+            for (int i = 0; i < objects.Count; i++)
+            {
+                string json = objects[i].json;
+                if (!HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.BlockNode") ||
+                    !HasFieldValue(json, "m_SerializedDescriptor", descriptor))
+                {
+                    continue;
+                }
+
+                return ReadStringField(json, "m_ObjectId");
+            }
+
+            return null;
+        }
 
         // ── プロパティオブジェクト ────────────────────────────
 
@@ -399,8 +549,15 @@ namespace Omni.Converter
         private static string BuildVector1OutputSlot(string id)
             => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector1MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":0,\"m_DisplayName\":\"Out\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"Out\",\"m_StageCapability\":3,\"m_CustomBinding\":\"\",\"m_Value\":0.0,\"m_DefaultValue\":0.0,\"m_Labels\":[],\"m_LiteralMode\":false}}";
 
-        private static string BuildVector3OutputSlot(string id, int slotId = 0, string name = "Out")
-            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector3MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":3,\"m_CustomBinding\":\"\",\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
+        private static string BuildVector3OutputSlot(
+            string id,
+            int slotId = 0,
+            string name = "Out",
+            int stageCapability = 3)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector3MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":{stageCapability},\"m_CustomBinding\":\"\",\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
+
+        private static string BuildVector3BlockInputSlot(string id, string name)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector3MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":0,\"m_DisplayName\":\"{name}\",\"m_SlotType\":0,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":1,\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[]}}";
 
         private static string BuildVector3InputSlot(string id, int slotId, string name)
             => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector3MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":0,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":3,\"m_CustomBinding\":\"\",\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
@@ -409,7 +566,7 @@ namespace Omni.Converter
             => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.Vector1MaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":{slotId},\"m_DisplayName\":\"{name}\",\"m_SlotType\":0,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"{name}\",\"m_StageCapability\":3,\"m_CustomBinding\":\"\",\"m_Value\":0.0,\"m_DefaultValue\":0.0,\"m_Labels\":[],\"m_LiteralMode\":false}}";
 
         private static string BuildPositionOutputSlot(string id)
-            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.PositionMaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":0,\"m_DisplayName\":\"Position\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_ShaderOutputName\":\"Position\",\"m_StageCapability\":2,\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.PositionMaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":0,\"m_DisplayName\":\"Position\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"Position\",\"m_StageCapability\":2,\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
 
         // ── ノード ────────────────────────────────────────────
 
@@ -418,13 +575,22 @@ namespace Omni.Converter
 
         private static string BuildPositionNode(string nodeId, string slotId)
             => $"{{\"m_SGVersion\":1,\"m_Type\":\"UnityEditor.ShaderGraph.PositionNode\",\"m_ObjectId\":\"{nodeId}\",\"m_Group\":{{\"m_Id\":\"\"}},\"m_Name\":\"Position\",\"m_DrawState\":{{\"m_Expanded\":true,\"m_Position\":{{\"serializedVersion\":\"2\",\"x\":-800.0,\"y\":-200.0,\"width\":200.0,\"height\":314.0}}}},\"m_Slots\":[{{\"m_Id\":\"{slotId}\"}}],\"synonyms\":[\"location\"],\"m_Precision\":1,\"m_PreviewExpanded\":true,\"m_DismissedVersion\":0,\"m_PreviewMode\":2,\"m_CustomColors\":{{\"m_SerializableColors\":[]}},\"m_Space\":0,\"m_PositionSource\":0}}";
-
-        private static string BuildCFNNode(string nodeId, string[] slotIds)
+        private static string BuildCFNNode(
+            string nodeId,
+            string functionName,
+            string[] slotIds)
         {
-            string slots = string.Join(", ", System.Array.ConvertAll(slotIds, s => $"{{\"m_Id\":\"{s}\"}}"));
-            return $"{{\"m_SGVersion\":1,\"m_Type\":\"UnityEditor.ShaderGraph.CustomFunctionNode\",\"m_ObjectId\":\"{nodeId}\",\"m_Group\":{{\"m_Id\":\"\"}},\"m_Name\":\"{FUNCTION_NAME} (Custom Function)\",\"m_DrawState\":{{\"m_Expanded\":true,\"m_Position\":{{\"serializedVersion\":\"2\",\"x\":-400.0,\"y\":-200.0,\"width\":269.0,\"height\":238.0}}}},\"m_Slots\":[{slots}],\"synonyms\":[\"code\",\"HLSL\"],\"m_Precision\":1,\"m_PreviewExpanded\":false,\"m_DismissedVersion\":0,\"m_PreviewMode\":0,\"m_CustomColors\":{{\"m_SerializableColors\":[]}},\"m_SourceType\":0,\"m_FunctionName\":\"{FUNCTION_NAME}\",\"m_FunctionSource\":\"{WARP_NODE_GUID}\",\"m_FunctionSourceUsePragmas\":true,\"m_FunctionBody\":\"Enter function body here...\"}}";
+            string slots = string.Join(", ", System.Array.ConvertAll(
+                slotIds,
+                s => $"{{\"m_Id\":\"{s}\"}}"));
+            return $"{{\"m_SGVersion\":1,\"m_Type\":\"UnityEditor.ShaderGraph.CustomFunctionNode\",\"m_ObjectId\":\"{nodeId}\",\"m_Group\":{{\"m_Id\":\"\"}},\"m_Name\":\"{functionName} (Custom Function)\",\"m_DrawState\":{{\"m_Expanded\":true,\"m_Position\":{{\"serializedVersion\":\"2\",\"x\":-400.0,\"y\":-200.0,\"width\":269.0,\"height\":238.0}}}},\"m_Slots\":[{slots}],\"synonyms\":[\"code\",\"HLSL\"],\"m_Precision\":1,\"m_PreviewExpanded\":false,\"m_DismissedVersion\":0,\"m_PreviewMode\":0,\"m_CustomColors\":{{\"m_SerializableColors\":[]}},\"m_SourceType\":0,\"m_FunctionName\":\"{functionName}\",\"m_FunctionSource\":\"{WARP_NODE_GUID}\",\"m_FunctionSourceUsePragmas\":true,\"m_FunctionBody\":\"Enter function body here...\"}}";
         }
 
+        private static string BuildCustomInterpolatorBlock(string nodeId, string slotId)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.BlockNode\",\"m_ObjectId\":\"{nodeId}\",\"m_Group\":{{\"m_Id\":\"\"}},\"m_Name\":\"VertexDescription.CustomInterpolator\",\"m_DrawState\":{{\"m_Expanded\":true,\"m_Position\":{{\"serializedVersion\":\"2\",\"x\":0.0,\"y\":0.0,\"width\":0.0,\"height\":0.0}}}},\"m_Slots\":[{{\"m_Id\":\"{slotId}\"}}],\"synonyms\":[],\"m_Precision\":0,\"m_PreviewExpanded\":true,\"m_DismissedVersion\":0,\"m_PreviewMode\":0,\"m_CustomColors\":{{\"m_SerializableColors\":[]}},\"m_SerializedDescriptor\":\"VertexDescription.{LOGICAL_VIEW_BLOCK_NAME}#3\"}}";
+
+        private static string BuildCustomInterpolatorNode(string nodeId, string slotId)
+            => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.CustomInterpolatorNode\",\"m_ObjectId\":\"{nodeId}\",\"m_Group\":{{\"m_Id\":\"\"}},\"m_Name\":\"{LOGICAL_VIEW_BLOCK_NAME} (Custom Interpolator)\",\"m_DrawState\":{{\"m_Expanded\":true,\"m_Position\":{{\"serializedVersion\":\"2\",\"x\":-200.0,\"y\":-200.0,\"width\":207.0,\"height\":94.0}}}},\"m_Slots\":[{{\"m_Id\":\"{slotId}\"}}],\"synonyms\":[],\"m_Precision\":0,\"m_PreviewExpanded\":false,\"m_DismissedVersion\":0,\"m_PreviewMode\":0,\"m_CustomColors\":{{\"m_SerializableColors\":[]}},\"customBlockNodeName\":\"{LOGICAL_VIEW_BLOCK_NAME}\",\"serializedType\":3}}";
         // ── 配列更新 ──────────────────────────────────────────
 
         private static string InjectIdRefs(string json, string arrayKey, string[] ids)
@@ -450,6 +616,63 @@ namespace Omni.Converter
 
         // ── エッジ ────────────────────────────────────────────
 
+        private static string InjectContextBlockRef(string rootJson, string contextName, string objectId)
+        {
+            if (string.IsNullOrEmpty(rootJson) || string.IsNullOrEmpty(contextName) || string.IsNullOrEmpty(objectId))
+                return rootJson;
+
+            int contextKey = rootJson.IndexOf("\"" + contextName + "\"", StringComparison.Ordinal);
+            if (contextKey < 0) return rootJson;
+            int contextOpen = rootJson.IndexOf('{', contextKey);
+            if (contextOpen < 0) return rootJson;
+            int blocksKey = rootJson.IndexOf("\"m_Blocks\"", contextOpen, StringComparison.Ordinal);
+            if (blocksKey < 0) return rootJson;
+            int open = rootJson.IndexOf('[', blocksKey);
+            if (open < 0) return rootJson;
+            int close = FindMatchingArrayEnd(rootJson, open);
+            if (close < 0) return rootJson;
+
+            foreach (string entry in ParseArrayObjects(rootJson.Substring(open + 1, close - open - 1)))
+            {
+                if (string.Equals(ReadStringField(entry, "m_Id"), objectId, StringComparison.Ordinal))
+                    return rootJson;
+            }
+
+            string contents = rootJson.Substring(open + 1, close - open - 1);
+            bool hasExisting = contents.Trim().Length > 0;
+            string insertion = hasExisting
+                ? ",\n                {\"m_Id\":\"" + objectId + "\"}\n            "
+                : "\n                {\"m_Id\":\"" + objectId + "\"}\n            ";
+            return rootJson.Insert(close, insertion);
+        }
+
+        private static string FilterContextBlockRefs(
+            string rootJson,
+            string contextName,
+            Func<string, bool> keep)
+        {
+            if (string.IsNullOrEmpty(rootJson) || string.IsNullOrEmpty(contextName) || keep == null)
+                return rootJson;
+
+            int contextKey = rootJson.IndexOf("\"" + contextName + "\"", StringComparison.Ordinal);
+            if (contextKey < 0) return rootJson;
+            int contextOpen = rootJson.IndexOf('{', contextKey);
+            if (contextOpen < 0) return rootJson;
+            int blocksKey = rootJson.IndexOf("\"m_Blocks\"", contextOpen, StringComparison.Ordinal);
+            if (blocksKey < 0) return rootJson;
+            int open = rootJson.IndexOf('[', blocksKey);
+            if (open < 0) return rootJson;
+            int close = FindMatchingArrayEnd(rootJson, open);
+            if (close < 0) return rootJson;
+
+            var kept = new List<string>();
+            foreach (string entry in ParseArrayObjects(rootJson.Substring(open + 1, close - open - 1)))
+                if (keep(entry)) kept.Add(entry);
+            string replacement = kept.Count == 0
+                ? string.Empty
+                : "\n                " + string.Join(",\n                ", kept) + "\n            ";
+            return rootJson.Substring(0, open + 1) + replacement + rootJson.Substring(close);
+        }
         private static void AddEdge(StringBuilder sb, string fromNode, int fromSlot, string toNode, int toSlot)
         {
             if (sb.Length > 0) sb.Append(',');
@@ -503,6 +726,26 @@ namespace Omni.Converter
             return rootJson.Substring(0, open + 1) + replacement + rootJson.Substring(close);
         }
 
+        private static int CountInputEdges(string rootJson, string inputNodeId, int inputSlot)
+        {
+            int count = 0;
+            foreach (string edge in GetArrayObjects(rootJson, "m_Edges"))
+            {
+                if (string.Equals(GetEdgeNodeId(edge, "m_InputSlot"), inputNodeId, StringComparison.Ordinal) &&
+                    GetEdgeSlotId(edge, "m_InputSlot") == inputSlot)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        private static string RemoveInputEdges(string rootJson, string inputNodeId, int inputSlot)
+        {
+            return FilterRootArray(rootJson, "m_Edges", edge =>
+                !string.Equals(GetEdgeNodeId(edge, "m_InputSlot"), inputNodeId, StringComparison.Ordinal) ||
+                GetEdgeSlotId(edge, "m_InputSlot") != inputSlot);
+        }
         private static int FindMatchingArrayEnd(string text, int open)
         {
             int depth = 0;
@@ -576,11 +819,19 @@ namespace Omni.Converter
         private static bool IsCurrentSchema(List<JsonObject> objects)
         {
             int currentFunctionCount = 0;
+            int logicalViewFunctionCount = 0;
+            int preserveEmissionFunctionCount = 0;
+            int logicalViewBlockCount = 0;
+            int logicalViewInterpolatorCount = 0;
             var present = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 1; i < objects.Count; i++)
             {
                 string json = objects[i].json;
                 if (IsCurrentFunction(json)) currentFunctionCount++;
+                if (IsCurrentLogicalViewFunction(json)) logicalViewFunctionCount++;
+                if (IsCurrentPreserveEmissionFunction(json)) preserveEmissionFunctionCount++;
+                if (IsOwnedCustomBlock(json)) logicalViewBlockCount++;
+                if (IsOwnedCustomInterpolatorNode(json)) logicalViewInterpolatorCount++;
                 string referenceName = ReadStringField(json, "m_DefaultReferenceName");
                 if (!string.IsNullOrEmpty(referenceName)) present.Add(referenceName);
             }
@@ -588,29 +839,71 @@ namespace Omni.Converter
             if (currentFunctionCount != 1) return false;
             for (int i = 0; i < CURRENT_PROPERTIES.Length; i++)
                 if (!present.Contains(CURRENT_PROPERTIES[i].ReferenceName)) return false;
-            return true;
+
+            // Lit GraphはEmissionを必ず持つため、Logical視線のCI経路も完全な形で要求します。
+            // Unlit Graphはこのブロックを持たないので、投影注入だけで現行schemaとみなします。
+            bool hasEmissionBlock = !string.IsNullOrEmpty(
+                FindBlockNodeId(objects, "SurfaceDescription.Emission"));
+            if (!hasEmissionBlock) return true;
+            return logicalViewFunctionCount == 1 &&
+                preserveEmissionFunctionCount == 1 &&
+                logicalViewBlockCount == 1 &&
+                logicalViewInterpolatorCount == 1;
         }
+
         private static bool HasOwnedInjection(List<JsonObject> objects)
         {
             for (int i = 1; i < objects.Count; i++)
             {
                 string json = objects[i].json;
-                if (IsOwnedFunction(json)) return true;
+                if (IsOwnedFunction(json) || IsOwnedCustomBlock(json) ||
+                    IsOwnedCustomInterpolatorNode(json)) return true;
                 if (IsOwnedReference(ReadStringField(json, "m_DefaultReferenceName"))) return true;
             }
             return false;
         }
 
-        private static bool IsCurrentFunction(string json)
+        private static bool IsFunction(string json, string functionName)
         {
             return HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.CustomFunctionNode") &&
-                HasFieldValue(json, "m_FunctionName", FUNCTION_NAME) &&
+                HasFieldValue(json, "m_FunctionName", functionName) &&
                 HasFieldValue(json, "m_FunctionSource", WARP_NODE_GUID);
+        }
+
+        private static bool IsCurrentFunction(string json)
+        {
+            return IsFunction(json, FUNCTION_NAME);
+        }
+
+        private static bool IsCurrentLogicalViewFunction(string json)
+        {
+            return IsFunction(json, LOGICAL_VIEW_FUNCTION_NAME);
+        }
+
+        private static bool IsCurrentPreserveEmissionFunction(string json)
+        {
+            return IsFunction(json, PRESERVE_EMISSION_FUNCTION_NAME);
         }
 
         private static bool IsOwnedFunction(string json)
         {
-            return IsCurrentFunction(json);
+            return IsCurrentFunction(json) ||
+                IsCurrentLogicalViewFunction(json) ||
+                IsCurrentPreserveEmissionFunction(json);
+        }
+
+        private static bool IsOwnedCustomBlock(string json)
+        {
+            return HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.BlockNode") &&
+                HasFieldValue(json, "m_SerializedDescriptor",
+                    "VertexDescription." + LOGICAL_VIEW_BLOCK_NAME + "#3");
+        }
+
+        private static bool IsOwnedCustomInterpolatorNode(string json)
+        {
+            return HasFieldValue(json, "m_Type", "UnityEditor.ShaderGraph.CustomInterpolatorNode") &&
+                HasFieldValue(json, "customBlockNodeName", LOGICAL_VIEW_BLOCK_NAME) &&
+                HasNumericFieldValue(json, "serializedType", 3);
         }
 
         private static bool IsOwnedReference(string referenceName)
@@ -647,7 +940,8 @@ namespace Omni.Converter
                 string json = objects[i].json;
                 string id = ReadStringField(json, "m_ObjectId");
                 if (string.IsNullOrEmpty(id)) continue;
-                if (IsOwnedFunction(json))
+                if (IsOwnedFunction(json) || IsOwnedCustomBlock(json) ||
+                    IsOwnedCustomInterpolatorNode(json))
                 {
                     CollectNode(id, json, removedObjects, removedNodes);
                     continue;
@@ -678,6 +972,10 @@ namespace Omni.Converter
             rootJson = FilterRootArray(rootJson, "m_Edges", edge =>
                 !removedNodes.Contains(GetEdgeNodeId(edge, "m_OutputSlot")) &&
                 !removedNodes.Contains(GetEdgeNodeId(edge, "m_InputSlot")));
+            rootJson = FilterContextBlockRefs(
+                rootJson,
+                "m_VertexContext",
+                entry => !removedObjects.Contains(ReadStringField(entry, "m_Id")));
 
             objects.RemoveAll(o =>
             {
@@ -781,6 +1079,13 @@ namespace Omni.Converter
             return Regex.IsMatch(json, pattern, RegexOptions.CultureInvariant);
         }
 
+        private static bool HasNumericFieldValue(string json, string field, int value)
+        {
+            string pattern = "\"" + Regex.Escape(field) +
+                "\"\\s*:\\s*" + value.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                "(?:\\s*[,}])";
+            return Regex.IsMatch(json, pattern, RegexOptions.CultureInvariant);
+        }
         private static string ReadStringField(string json, string field)
         {
             string pattern = "\"" + Regex.Escape(field) + "\"\\s*:\\s*\"([^\"]*)\"";

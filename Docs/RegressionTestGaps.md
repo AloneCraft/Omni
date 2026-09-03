@@ -107,3 +107,11 @@ GPU画像／性能JSON:
 ```
 
 このテンプレートの「未検証項目」が空でない場合、その項目を推定で合格にしてはならない。
+
+
+## ライティング空間不変条件（球シーン正本）
+
+- **L-01** Radial変換は投影とラスタ深度だけを変更し、Unity Litの光源・法線・反射評価空間を変更しない。
+- **L-02** ラスタ位置、物理ライティング位置、Shadow位置を暗黙に兼用しない。各経路は明示的なデータ契約を参照する。
+- **L-03** Forward+ と ForwardOnly は同一のPhysical Lighting Data（物理位置、Logical法線/TBN、Logical視線）を使用する。
+- **L-04** Physical Lighting Dataを注入できないLit経路はMapped空間とUnity Lightを混在させず、変換時にFail Closedする。

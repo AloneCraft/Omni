@@ -20,6 +20,15 @@ param(
     [string]$PlayerPath =
         'G:\Unity\6.5\Omni\Temp\OmniPerformance\Players\Galaxy\OmniPerformanceGalaxy.exe',
 
+    [string]$UnityPath =
+        'C:\Program Files\Unity\Hub\Editor\6000.5.10f1\Editor\Unity.exe',
+
+    [ValidatePattern('^[0-9a-fA-F]{7,40}$')]
+    [string]$BaselineCommit = '202eacc',
+
+    [ValidateRange(60, 3600)]
+    [int]$DedicatedBuildTimeoutSeconds = 1800,
+
     [ValidateSet('standard', 'short', 'long')]
     [string[]]$ShowPresets = @('standard', 'short', 'long')
 )
@@ -79,6 +88,12 @@ if ($PlanOnly) {
         playerInput = -not $SkipPlayerInput
         playerPerformance = -not $SkipPlayerPerformance
         playerPath = [IO.Path]::GetFullPath($PlayerPath)
+        unityPath = [IO.Path]::GetFullPath($UnityPath)
+        baselineCommit = $BaselineCommit
+        baselineWorktree = Join-Path (Split-Path -Parent $projectRoot) ('Omni-baseline-' + $RunId)
+        dedicatedBuildTimeoutSeconds = $DedicatedBuildTimeoutSeconds
+        noAutoRetry = $true
+        requiresExclusiveSession = $true
         resultDirectory = $resultDirectory
     } | ConvertTo-Json -Depth 8
     return
@@ -87,10 +102,18 @@ if ($PlanOnly) {
 $steps = [System.Collections.Generic.List[object]]::new()
 $startedUtc = [DateTime]::UtcNow
 $initialEditorState = $null
-$initialBackendState = $null
-$initialBackendMode = $null
-$initialCullingState = $null
-$initialUseCulling = $null
+$initialAcceptanceState = $null
+$initialAcceptanceStatePath = Join-Path $resultDirectory 'initial-editor-state.json'
+$restoreAcceptanceResult = $null
+$baselineWorktreePath = Join-Path (Split-Path -Parent $projectRoot) ('Omni-baseline-' + $RunId)
+$baselinePlayerPath = $null
+$candidatePlayerPath = $null
+$baselinePerformanceManifestPath = $null
+$candidatePerformanceManifestPath = $null
+$performanceComparisonPath = $null
+$exclusiveSessionVerified = $false
+# no-auto-retry: 一つのRunIdで失敗を確定し、同じ入力を自動再実行しません。
+$noAutoRetry = $true
 $failure = $null
 $failureClass = $null
 $restoreFailure = $null
@@ -98,6 +121,38 @@ $succeeded = $false
 $resolvedPlayerPath = [IO.Path]::GetFullPath($PlayerPath)
 $playerInputManifestPath = $null
 $playerPerformanceManifestPath = $null
+
+if (-not ('OmniGalaxyFull.NativeWindow' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+namespace OmniGalaxyFull
+{
+    [StructLayout(LayoutKind.Sequential)]
+    public struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    public static class NativeWindow
+    {
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        public static extern bool GetCursorPos(out NativePoint point);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetForegroundWindow(IntPtr handle);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetCursorPos(int x, int y);
+    }
+}
+'@
+}
 
 function Add-Step {
     param(
@@ -146,6 +201,153 @@ function Invoke-RequiredEditorCommand {
     return $body
 }
 
+function Get-UnityEditorProcesses {
+    return @(Get-Process -Name 'Unity' -ErrorAction SilentlyContinue | Where-Object {
+        [Int64]$_.MainWindowHandle -ne 0
+    })
+}
+
+function Capture-InitialAcceptanceState {
+    $body = Invoke-RequiredEditorCommand -Command 'acceptance-state'
+    try {
+        $state = $body | ConvertFrom-Json
+    } catch {
+        throw "infrastructure: acceptance-state JSON could not be parsed: $($_.Exception.Message)"
+    }
+    if ($null -eq $state -or [string]::IsNullOrWhiteSpace([string]$state.activeScenePath)) {
+        throw 'requires-exclusive-session: active-scene-missing'
+    }
+
+    $foregroundHandle = [OmniGalaxyFull.NativeWindow]::GetForegroundWindow()
+    $cursor = New-Object OmniGalaxyFull.NativePoint
+    $cursorCaptured = [OmniGalaxyFull.NativeWindow]::GetCursorPos([ref]$cursor)
+    $state | Add-Member -NotePropertyName foregroundWindowHandle `
+        -NotePropertyValue ([Int64]$foregroundHandle.ToInt64()) -Force
+    $state | Add-Member -NotePropertyName hasForegroundWindow `
+        -NotePropertyValue ([Int64]$foregroundHandle.ToInt64() -ne 0) -Force
+    $state | Add-Member -NotePropertyName hasCursorPosition `
+        -NotePropertyValue ([bool]$cursorCaptured) -Force
+    $state | Add-Member -NotePropertyName cursorX `
+        -NotePropertyValue ([int]$cursor.X) -Force
+    $state | Add-Member -NotePropertyName cursorY `
+        -NotePropertyValue ([int]$cursor.Y) -Force
+
+    [System.IO.File]::WriteAllText(
+        $initialAcceptanceStatePath,
+        ($state | ConvertTo-Json -Depth 20),
+        $utf8NoBom)
+    $script:initialAcceptanceState = $state
+    $script:initialEditorState = $body
+    return $state
+}
+
+function Assert-ExclusiveAcceptanceSession {
+    param([Parameter(Mandatory = $true)][string]$Phase)
+
+    $editors = @(Get-UnityEditorProcesses)
+    if ($editors.Count -gt 1) {
+        throw "requires-exclusive-session: multiple-unity-editors during $Phase"
+    }
+
+    $activeTestRequestPath = Join-Path $projectRoot 'Temp\OmniOpenEditorAutomation\active-test-request.txt'
+    if (Test-Path -LiteralPath $activeTestRequestPath -PathType Leaf) {
+        throw "requires-exclusive-session: active-test-request during $Phase"
+    }
+
+    if ($null -ne $initialAcceptanceState) {
+        if ([bool]$initialAcceptanceState.activeSceneDirty) {
+            throw "requires-exclusive-session: scene-dirty during $Phase"
+        }
+        if ([bool]$initialAcceptanceState.isCompiling -or
+            [bool]$initialAcceptanceState.isUpdating) {
+            throw "requires-exclusive-session: editor-busy during $Phase"
+        }
+    }
+    $script:exclusiveSessionVerified = $true
+}
+
+function Ensure-EditorReadyForAcceptance {
+    if ($initialEditorState -notmatch 'scriptCompilationFailed=False') {
+        throw 'requires-exclusive-session: script-compilation-failed'
+    }
+    if ([bool]$initialAcceptanceState.isCompiling -or
+        [bool]$initialAcceptanceState.isUpdating) {
+        throw 'requires-exclusive-session: editor-busy'
+    }
+    if ([bool]$initialAcceptanceState.activeSceneDirty) {
+        throw 'requires-exclusive-session: scene-dirty'
+    }
+
+    if ([bool]$initialAcceptanceState.isPlaying) {
+        Invoke-RequiredEditorCommand -Command 'exit-playmode' | Out-Null
+        $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSecondsPerStep)
+        while ([DateTime]::UtcNow -lt $deadline) {
+            $state = Invoke-EditorCommandResult -Command 'editor-state'
+            if ($null -ne $state -and [bool]$state.Succeeded -and
+                ([string]$state.Body) -match 'isPlaying=False') {
+                break
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        $afterExit = Invoke-RequiredEditorCommand -Command 'editor-state'
+        if ($afterExit -notmatch 'isPlaying=False') {
+            throw 'requires-exclusive-session: play-mode-did-not-exit'
+        }
+    }
+}
+
+function Wait-EditorCompilationReady {
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSecondsPerStep)
+    $lastState = '<no response>'
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $state = Invoke-EditorCommandResult -Command 'editor-state'
+        if ($null -ne $state -and [bool]$state.Succeeded) {
+            $lastState = [string]$state.Body
+            if ($lastState -match 'isCompiling=False' -and
+                $lastState -match 'isUpdating=False' -and
+                $lastState -match 'scriptCompilationFailed=False') {
+                return $lastState
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "requires-exclusive-session: Editor did not reach a clean compile state: $lastState"
+}
+
+function Restore-ForegroundAndCursor {
+    if ($null -eq $initialAcceptanceState) {
+        return
+    }
+
+    $handleValue = [Int64]$initialAcceptanceState.foregroundWindowHandle
+    if ($handleValue -ne 0) {
+        $handle = [IntPtr]::new($handleValue)
+        [void][OmniGalaxyFull.NativeWindow]::SetForegroundWindow($handle)
+    }
+    if ([bool]$initialAcceptanceState.hasCursorPosition) {
+        [void][OmniGalaxyFull.NativeWindow]::SetCursorPos(
+            [int]$initialAcceptanceState.cursorX,
+            [int]$initialAcceptanceState.cursorY)
+    }
+
+    $foregroundRestored = $handleValue -eq 0
+    if (-not $foregroundRestored) {
+        $currentHandle = [OmniGalaxyFull.NativeWindow]::GetForegroundWindow()
+        $foregroundRestored = $currentHandle.ToInt64() -eq $handleValue
+    }
+    $cursorRestored = $true
+    if ([bool]$initialAcceptanceState.hasCursorPosition) {
+        $currentCursor = New-Object OmniGalaxyFull.NativePoint
+        $cursorCaptured = [OmniGalaxyFull.NativeWindow]::GetCursorPos([ref]$currentCursor)
+        $cursorRestored = $cursorCaptured -and
+            $currentCursor.X -eq [int]$initialAcceptanceState.cursorX -and
+            $currentCursor.Y -eq [int]$initialAcceptanceState.cursorY
+    }
+    if (-not $foregroundRestored -or -not $cursorRestored) {
+        throw 'infrastructure: foreground/cursor restoration could not be verified'
+    }
+}
+
 function Invoke-PlayerInputAcceptance {
     param([Parameter(Mandatory = $true)][string]$ExecutablePath)
 
@@ -168,36 +370,264 @@ function Invoke-PlayerInputAcceptance {
     }
 }
 
-function Invoke-PlayerPerformanceAcceptance {
-    param([Parameter(Mandatory = $true)][string]$ExecutablePath)
+function Invoke-GalaxyPlayerPerformanceAcceptance {
+    param(
+        [Parameter(Mandatory = $true)][string]$ExecutablePath,
+        [Parameter(Mandatory = $true)][ValidateSet('baseline', 'candidate')]
+        [string]$Label
+    )
 
     $stepStarted = [DateTime]::UtcNow
-    $output = Join-Path $resultDirectory 'player-performance'
+    $output = Join-Path $resultDirectory "player-performance\$Label"
     $result = & $playerPerformanceRunner -PlayerPath $ExecutablePath `
         -OutputDirectory $output -WarmupFrames 300 -SampleFrames 1000 `
         -TimeoutSeconds ([Math]::Min($TimeoutSecondsPerStep, 1800))
     $stepFinished = [DateTime]::UtcNow
     $ok = $null -ne $result -and [bool]$result.Succeeded
-    $script:playerPerformanceManifestPath = if ($null -ne $result) {
+    $manifestPath = if ($null -ne $result) {
         [string]$result.ResultPath
     } else {
         $null
     }
+    if ([string]::Equals($Label, 'baseline', [StringComparison]::Ordinal)) {
+        $script:baselinePerformanceManifestPath = $manifestPath
+    } else {
+        $script:candidatePerformanceManifestPath = $manifestPath
+        $script:playerPerformanceManifestPath = $manifestPath
+    }
     $evidence = if ($ok) {
         '{0}; cpuP95={1:F3}ms; gpuP95={2:F3}ms; gc={3}' -f `
-            $script:playerPerformanceManifestPath,
+            $manifestPath,
             [double]$result.CpuP95Ms,
             [double]$result.GpuP95Ms,
             [long]$result.GcTotalAllocationCount
     } else {
-        $script:playerPerformanceManifestPath
+        $manifestPath
     }
-    Add-Step -Kind 'player-performance' -Name 'player-performance' `
+    Add-Step -Kind 'player-performance' -Name "player-performance:$Label" `
         -Succeeded $ok -Started $stepStarted -Finished $stepFinished `
         -Evidence $evidence -ArtifactDirectory $output
     if (-not $ok) {
-        throw 'Galaxy Player performance acceptance failed.'
+        throw "Galaxy Player performance acceptance failed: $Label"
     }
+    if ([string]::IsNullOrWhiteSpace([string]$result.ComparisonPath) -or
+        -not (Test-Path -LiteralPath ([string]$result.ComparisonPath) -PathType Leaf)) {
+        throw "Galaxy Player performance comparison artifact is missing: $Label"
+    }
+    return $result
+}
+
+function Get-LogTail {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        return '<no Unity build log>'
+    }
+    return ((Get-Content -Encoding UTF8 -LiteralPath $Path -Tail 80) -join [Environment]::NewLine)
+}
+
+function Assert-FreshGalaxyPlayer {
+    param(
+        [Parameter(Mandatory = $true)][string]$ExecutablePath,
+        [Parameter(Mandatory = $true)][DateTime]$NotBefore,
+        [Parameter(Mandatory = $true)][ValidateSet('baseline', 'candidate')]
+        [string]$Label,
+        [Parameter(Mandatory = $true)][string]$ProjectPath,
+        [Parameter(Mandatory = $true)][string]$Commit
+    )
+
+    $path = [IO.Path]::GetFullPath($ExecutablePath)
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "infrastructure: $Label Player executable was not produced: $path"
+    }
+    $item = Get-Item -LiteralPath $path
+    if ($item.Length -le 0 -or
+        $item.LastWriteTimeUtc -lt $NotBefore.ToUniversalTime().AddSeconds(-2)) {
+        throw "infrastructure: $Label Player executable is stale or empty: $path"
+    }
+
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+    $buildManifestPath = Join-Path $resultDirectory "$Label-build.json"
+    [ordered]@{
+        schemaVersion = 1
+        label = $Label
+        projectPath = $ProjectPath
+        commit = $Commit
+        executablePath = $path
+        sha256 = $hash
+        length = [long]$item.Length
+        lastWriteTimeUtc = $item.LastWriteTimeUtc.ToString('O')
+        builtNotBeforeUtc = $NotBefore.ToUniversalTime().ToString('O')
+        stalePlayerExcluded = $true
+        noAutoRetry = $noAutoRetry
+    } | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 -LiteralPath $buildManifestPath
+
+    return [pscustomobject][ordered]@{
+        Label = $Label
+        ExecutablePath = $path
+        Sha256 = $hash
+        ManifestPath = $buildManifestPath
+    }
+}
+
+function Initialize-BaselineWorktree {
+    if (Test-Path -LiteralPath $baselineWorktreePath) {
+        throw "requires-exclusive-session: baseline-worktree already exists: $baselineWorktreePath"
+    }
+
+    $gitOutput = @(& git -C $projectRoot worktree add --detach `
+        $baselineWorktreePath $BaselineCommit 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        throw "infrastructure: baseline-worktree creation failed for ${BaselineCommit}: " +
+            ($gitOutput -join [Environment]::NewLine)
+    }
+
+    $metadataPath = Join-Path $resultDirectory 'baseline-worktree.json'
+    [ordered]@{
+        schemaVersion = 1
+        kind = 'baseline-worktree'
+        commit = $BaselineCommit
+        path = $baselineWorktreePath
+        gitOutput = $gitOutput -join [Environment]::NewLine
+        noAutoRetry = $noAutoRetry
+    } | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 -LiteralPath $metadataPath
+}
+
+function Invoke-DedicatedGalaxyBuild {
+    param(
+        [Parameter(Mandatory = $true)][ValidateSet('baseline')][string]$Label,
+        [Parameter(Mandatory = $true)][string]$ProjectPath,
+        [Parameter(Mandatory = $true)][string]$Commit
+    )
+
+    Assert-ExclusiveAcceptanceSession -Phase "$Label-build"
+    if (-not (Test-Path -LiteralPath $UnityPath -PathType Leaf)) {
+        throw "environment: Unity executable was not found: $UnityPath"
+    }
+
+    $outputDirectory = Join-Path $resultDirectory "player-build\$Label"
+    if (Test-Path -LiteralPath $outputDirectory) {
+        throw "infrastructure: $Label Player build output already exists: $outputDirectory"
+    }
+    New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null
+    $logPath = Join-Path $outputDirectory 'Unity-build.log'
+    $buildStarted = [DateTime]::UtcNow
+    $arguments = @(
+        '-batchmode',
+        '-quit',
+        '-projectPath', $ProjectPath,
+        '-executeMethod',
+        'Omni.Editor.Performance.OmniPerformancePlayerBuilder.BuildFromCommandLine',
+        '-omni-benchmark-scene', 'Galaxy',
+        '-omni-performance-build-output', $outputDirectory,
+        '-buildTarget', 'StandaloneWindows64',
+        '-logFile', $logPath)
+    $builder = $null
+    try {
+        $builder = Start-Process -FilePath $UnityPath -ArgumentList $arguments `
+            -PassThru -WindowStyle Hidden
+        $deadline = [DateTime]::UtcNow.AddSeconds($DedicatedBuildTimeoutSeconds)
+        while (-not $builder.HasExited -and [DateTime]::UtcNow -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+            $builder.Refresh()
+        }
+        if (-not $builder.HasExited) {
+            $diagnostic = Get-LogTail -Path $logPath
+            throw "infrastructure: $Label dedicated build timeout after " +
+                "$DedicatedBuildTimeoutSeconds seconds; " +
+                "variant/sidecar/shader diagnostics: $diagnostic"
+        }
+        if ($builder.ExitCode -ne 0) {
+            $diagnostic = Get-LogTail -Path $logPath
+            throw "infrastructure: $Label dedicated build failed with exit code " +
+                "$($builder.ExitCode); variant/sidecar/shader diagnostics: $diagnostic"
+        }
+
+        $executable = Join-Path $outputDirectory 'OmniPerformanceGalaxy.exe'
+        $artifact = Assert-FreshGalaxyPlayer -ExecutablePath $executable `
+            -NotBefore $buildStarted -Label $Label -ProjectPath $ProjectPath -Commit $Commit
+        $script:baselinePlayerPath = $artifact.ExecutablePath
+        return $artifact
+    } finally {
+        # Stop-Process対象はこの関数が起動した専用Builderだけです。
+        if ($null -ne $builder -and -not $builder.HasExited) {
+            Stop-Process -Id $builder.Id -Force
+        }
+    }
+}
+
+function Invoke-CandidateGalaxyBuild {
+    param([Parameter(Mandatory = $true)][string]$RequestedPlayerPath)
+
+    Assert-ExclusiveAcceptanceSession -Phase 'candidate-build'
+    Invoke-RequiredEditorCommand -Command 'open-galaxy-scene' | Out-Null
+    Invoke-RequiredEditorCommand -Command 'prepare-loaded-scene-brg-sidecars' | Out-Null
+    Invoke-RequiredEditorCommand -Command 'scene-brg-batch' | Out-Null
+
+    $buildStarted = [DateTime]::UtcNow
+    $body = Invoke-RequiredEditorCommand -Command 'build-performance:Galaxy'
+    $pathText = $body.Trim()
+    if ($pathText -notmatch '(?i)\.exe$') {
+        $pathText = @($body -split '\r?\n' | Where-Object {
+            $_.Trim() -match '(?i)\.exe$'
+        } | Select-Object -Last 1)[0]
+    }
+    if ([string]::IsNullOrWhiteSpace([string]$pathText)) {
+        throw "infrastructure: candidate build did not return an executable path: $body"
+    }
+
+    $artifact = Assert-FreshGalaxyPlayer -ExecutablePath $pathText.Trim() `
+        -NotBefore $buildStarted -Label 'candidate' -ProjectPath $projectRoot `
+        -Commit ((& git -C $projectRoot rev-parse HEAD).Trim())
+    $script:candidatePlayerPath = $artifact.ExecutablePath
+    $script:resolvedPlayerPath = $artifact.ExecutablePath
+    return $artifact
+}
+
+function Invoke-GalaxyPerformanceComparison {
+    param(
+        [Parameter(Mandatory = $true)][string]$BaselineComparisonPath,
+        [Parameter(Mandatory = $true)][string]$CandidateComparisonPath
+    )
+
+    $stepStarted = [DateTime]::UtcNow
+    $command = 'validate-galaxy-benchmark:' +
+        [IO.Path]::GetFullPath($BaselineComparisonPath) + '|' +
+        [IO.Path]::GetFullPath($CandidateComparisonPath)
+    $result = Invoke-EditorCommandResult -Command $command
+    $body = if ($null -ne $result) { [string]$result.Body } else { '<no response>' }
+    $ok = $null -ne $result -and [bool]$result.Succeeded
+    $comparison = $null
+    if ($ok) {
+        try {
+            $comparison = $body | ConvertFrom-Json
+            $ok = $null -ne $comparison -and [bool]$comparison.passed
+        } catch {
+            $ok = $false
+            $body += [Environment]::NewLine + $_.Exception.Message
+        }
+    }
+    $comparisonPath = Join-Path $resultDirectory 'performance-comparison.json'
+    [ordered]@{
+        schemaVersion = 1
+        validator = 'OmniGalaxyPerformanceComparison'
+        baseline = [IO.Path]::GetFullPath($BaselineComparisonPath)
+        candidate = [IO.Path]::GetFullPath($CandidateComparisonPath)
+        sampleFrameRule = 'exact-1000'
+        passed = $ok
+        result = $comparison
+        evidence = $body
+    } | ConvertTo-Json -Depth 12 | Set-Content -Encoding UTF8 -LiteralPath $comparisonPath
+    $stepFinished = [DateTime]::UtcNow
+    Add-Step -Kind 'player-performance-comparison' `
+        -Name 'performance-comparison:baseline-vs-candidate' -Succeeded $ok `
+        -Started $stepStarted -Finished $stepFinished -Evidence $body `
+        -ArtifactDirectory $resultDirectory
+    if (-not $ok) {
+        throw "Galaxy baseline/candidate performance comparison failed: $body"
+    }
+    $script:performanceComparisonPath = $comparisonPath
+    return $comparison
 }
 
 function Copy-FreshTree {
@@ -564,17 +994,107 @@ function Invoke-GalaxyPlayShow {
     }
 }
 
+function Test-AcceptanceStateEquivalent {
+    param(
+        [Parameter(Mandatory = $true)]$Expected,
+        [Parameter(Mandatory = $true)]$Actual
+    )
+
+    $scalarProperties = @(
+        'activeScenePath',
+        'activeSceneDirty',
+        'sceneViewOrthographic',
+        'sceneViewIn2D',
+        'sceneViewRotationLocked',
+        'navigatorOverlayVisible',
+        'renderingMode',
+        'brgEnabled',
+        'cullingEnabled',
+        'qualityName',
+        'graphicsDeviceType',
+        'useDefaultGraphicsApis',
+        'isPlaying')
+    foreach ($property in $scalarProperties) {
+        if ([string]$Expected.$property -ne [string]$Actual.$property) {
+            return $false
+        }
+    }
+
+    $arrayProperties = @(
+        'selectionGlobalObjectIds',
+        'graphicsApis',
+        'logicalSceneViewPivotX',
+        'logicalSceneViewPivotY',
+        'logicalSceneViewPivotZ')
+    foreach ($property in $arrayProperties) {
+        if ((@($Expected.$property) -join ',') -ne (@($Actual.$property) -join ',')) {
+            return $false
+        }
+    }
+
+    $expectedPivot = $Expected.sceneViewPivot
+    $actualPivot = $Actual.sceneViewPivot
+    if ($null -eq $expectedPivot -or $null -eq $actualPivot -or
+        [math]::Abs([double]$expectedPivot.x - [double]$actualPivot.x) -gt 0.001 -or
+        [math]::Abs([double]$expectedPivot.y - [double]$actualPivot.y) -gt 0.001 -or
+        [math]::Abs([double]$expectedPivot.z - [double]$actualPivot.z) -gt 0.001) {
+        return $false
+    }
+    if ([math]::Abs([double]$Expected.sceneViewSize -
+            [double]$Actual.sceneViewSize) -gt 0.001) {
+        return $false
+    }
+    foreach ($component in @('x', 'y', 'z', 'w')) {
+        if ([math]::Abs([double]$Expected.sceneViewRotation.$component -
+                [double]$Actual.sceneViewRotation.$component) -gt 0.001) {
+            return $false
+        }
+    }
+    return $true
+}
+
+function Ensure-EditorExitedPlayModeForRestore {
+    $state = Invoke-EditorCommandResult -Command 'editor-state'
+    if ($null -eq $state -or -not [bool]$state.Succeeded) {
+        throw 'infrastructure: could not inspect Editor Play state before restoration.'
+    }
+    if ([string]$state.Body -notmatch 'isPlaying=True') {
+        return
+    }
+
+    $exit = Invoke-EditorCommandResult -Command 'exit-playmode'
+    if ($null -eq $exit -or -not [bool]$exit.Succeeded) {
+        throw 'requires-exclusive-session: could not request Play Mode exit for restoration.'
+    }
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSecondsPerStep)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $poll = Invoke-EditorCommandResult -Command 'editor-state'
+        if ($null -ne $poll -and [bool]$poll.Succeeded -and
+            ([string]$poll.Body) -match 'isPlaying=False') {
+            return
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    throw 'requires-exclusive-session: Play Mode did not exit before restoration.'
+}
+
 function Classify-Failure {
     param([string]$Message)
 
+    if ($Message -match 'requires-exclusive-session|scene-dirty|multiple-unity-editors|' +
+            'play-mode-did-not-exit') {
+        return 'requires-exclusive-session'
+    }
+    if ($Message -match 'out of memory|device lost|DXGI|environment:|graphicsDevice|' +
+            'Direct3D12|IL2CPP module|GPU driver') {
+        return 'environment'
+    }
     if ($Message -match 'response-file-missing|foreground|window|SendInput|' +
-            'artifact source was not found|Timed out waiting for fresh Galaxy artifact') {
-        return 'TEST_INFRA_FAILURE'
+            'artifact source was not found|Timed out waiting for fresh Galaxy artifact|' +
+            'infrastructure:|timed out|process failed|build failed') {
+        return 'infrastructure'
     }
-    if ($Message -match 'out of memory|device lost|DXGI|environment') {
-        return 'ENVIRONMENT_FAILURE'
-    }
-    return 'PRODUCT_FAILURE'
+    return 'product'
 }
 
 function Write-Manifest {
@@ -601,12 +1121,36 @@ function Write-Manifest {
             playerInput = -not $SkipPlayerInput
             playerPerformance = -not $SkipPlayerPerformance
         }
+        acceptanceContract = [ordered]@{
+            baselineCommit = $BaselineCommit
+            baselineWorktree = $baselineWorktreePath
+            candidateProject = $projectRoot
+            buildTarget = 'StandaloneWindows64'
+            configuration = 'Development'
+            scriptingBackend = 'IL2CPP'
+            graphicsApi = 'Direct3D12-only'
+            resolution = '1920x1080'
+            performanceWarmupFrames = 300
+            performanceSampleFrames = 1000
+            performanceSampleRule = 'exact-1000'
+            noAutoRetry = $noAutoRetry
+            requiresExclusiveSession = $true
+        }
         gitHead = (& git -C $projectRoot rev-parse HEAD).Trim()
         unityVersion = (Get-Content -Raw -Encoding UTF8 `
             -LiteralPath (Join-Path $projectRoot 'ProjectSettings\ProjectVersion.txt')).Trim()
         initialEditorState = $initialEditorState
-        initialBackendState = $initialBackendState
-        initialCullingState = $initialCullingState
+        initialAcceptanceStatePath = $initialAcceptanceStatePath
+        initialAcceptanceState = $initialAcceptanceState
+        restoreAcceptanceResult = $restoreAcceptanceResult
+        foregroundCursorRestored = $null -eq $restoreFailure
+        exclusiveSessionVerified = $exclusiveSessionVerified
+        baselineWorktreePath = $baselineWorktreePath
+        baselinePlayerPath = $baselinePlayerPath
+        candidatePlayerPath = $candidatePlayerPath
+        baselinePerformanceManifestPath = $baselinePerformanceManifestPath
+        candidatePerformanceManifestPath = $candidatePerformanceManifestPath
+        performanceComparisonPath = $performanceComparisonPath
         failureClass = $failureClass
         failure = $failure
         restoreFailure = $restoreFailure
@@ -616,6 +1160,12 @@ function Write-Manifest {
             u08 = Join-Path $resultDirectory 'u08-acceptance.json'
             playerInput = $playerInputManifestPath
             playerPerformance = $playerPerformanceManifestPath
+            baselineWorktree = Join-Path $resultDirectory 'baseline-worktree.json'
+            baselineBuild = Join-Path $resultDirectory 'baseline-build.json'
+            candidateBuild = Join-Path $resultDirectory 'candidate-build.json'
+            baselinePerformance = $baselinePerformanceManifestPath
+            candidatePerformance = $candidatePerformanceManifestPath
+            performanceComparison = $performanceComparisonPath
         }
     }
     [System.IO.File]::WriteAllText(
@@ -630,38 +1180,34 @@ if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
 New-Item -ItemType Directory -Force -Path $resultDirectory | Out-Null
 
 try {
+    $initialAcceptanceState = Capture-InitialAcceptanceState
     Invoke-RequiredEditorCommand -Command 'refresh' | Out-Null
-    $initialEditorState = Invoke-RequiredEditorCommand -Command 'editor-state'
-    if ($initialEditorState -notmatch 'scene=Assets/Scenes/Galaxy/Galaxy\.unity' -or
-        $initialEditorState -notmatch 'sceneDirty=False' -or
-        $initialEditorState -notmatch 'isPlaying=False' -or
-        $initialEditorState -notmatch 'isCompiling=False' -or
-        $initialEditorState -notmatch 'scriptCompilationFailed=False') {
-        throw "verify-galaxy-full requires a clean, compiled, non-playing Galaxy scene: " +
-            $initialEditorState
-    }
-
-    $initialBackendState = Invoke-RequiredEditorCommand -Command 'scene-brg-state'
-    if ($initialBackendState -match '^mode=([^,]+)') {
-        $initialBackendMode = $Matches[1]
-    } else {
-        throw "Could not parse initial BRG mode: $initialBackendState"
-    }
-    $initialCullingState = Invoke-RequiredEditorCommand -Command 'scene-culling-state'
-    if ($initialCullingState -match '^useCulling=(True|False)$') {
-        $initialUseCulling = [bool]::Parse($Matches[1])
-    } else {
-        throw "Could not parse initial culling state: $initialCullingState"
-    }
+    $initialEditorState = Wait-EditorCompilationReady
+    Ensure-EditorReadyForAcceptance
+    Assert-ExclusiveAcceptanceSession -Phase 'initialization'
 
     if (-not $SkipEditorRegression) {
         Invoke-RequiredEditorCommand `
+            -Command 'run-galaxy-acceptance-contract-tests' | Out-Null
+        Invoke-RequiredEditorCommand `
+            -Command 'run-shader-pipeline-validator-tests' | Out-Null
+        Invoke-RequiredEditorCommand `
+            -Command 'run-tmp-brg-regression-tests' | Out-Null
+        Invoke-RequiredEditorCommand `
+            -Command 'run-camera-combination-regression-tests' | Out-Null
+        Invoke-RequiredEditorCommand `
+            -Command 'run-scene-brg-editmode-tests' | Out-Null
+        Invoke-RequiredEditorCommand `
+            -Command 'run-brg-material-resolver-test' | Out-Null
+        Invoke-RequiredEditorCommand `
+            -Command 'run-galaxy-intermediate-scene-tests' | Out-Null
+        Invoke-RequiredEditorCommand `
             -Command 'run-galaxy-interaction-regression-tests' | Out-Null
         Invoke-RequiredEditorCommand -Command 'run-galaxy-tests' | Out-Null
-        Invoke-RequiredEditorCommand -Command 'run-editmode-tests' | Out-Null
     }
 
     if (-not $SkipInteractionStages) {
+        Invoke-RequiredEditorCommand -Command 'open-galaxy-scene' | Out-Null
         $phaseStarted = [DateTime]::UtcNow
         $child = & $interactionRunner -RunId $RunId `
             -TimeoutSecondsPerStep $TimeoutSecondsPerStep -PassThru
@@ -694,6 +1240,7 @@ try {
         Invoke-RequiredEditorCommand -Command 'open-galaxy-scene' | Out-Null
         Invoke-RequiredEditorCommand -Command 'prepare-loaded-scene-brg-sidecars' | Out-Null
         Invoke-RequiredEditorCommand -Command 'scene-brg-batch' | Out-Null
+        Invoke-RequiredEditorCommand -Command 'scene-brg-state' | Out-Null
         foreach ($scenario in $galaxyScenarios) {
             Invoke-GalaxyScenario -Scenario $scenario
         }
@@ -744,19 +1291,48 @@ try {
         }
     }
     if (-not $SkipPlayerBuild) {
-        $resolvedPlayerPath = Invoke-RequiredEditorCommand `
-            -Command 'build-performance:Galaxy'
-        $resolvedPlayerPath = [IO.Path]::GetFullPath($resolvedPlayerPath.Trim())
+        Assert-ExclusiveAcceptanceSession -Phase 'player-build'
+        if (-not $SkipPlayerPerformance) {
+            Initialize-BaselineWorktree
+            $baselineArtifact = Invoke-DedicatedGalaxyBuild -Label 'baseline' `
+                -ProjectPath $baselineWorktreePath -Commit $BaselineCommit
+            $baselinePlayerPath = $baselineArtifact.ExecutablePath
+        }
+        $candidateArtifact = Invoke-CandidateGalaxyBuild `
+            -RequestedPlayerPath $PlayerPath
+        $candidatePlayerPath = $candidateArtifact.ExecutablePath
+        $resolvedPlayerPath = $candidatePlayerPath
+    } elseif ((-not $SkipPlayerInput) -or (-not $SkipPlayerPerformance)) {
+        throw 'infrastructure: full acceptance cannot skip the Candidate Player build '
+            + 'when Player input or performance is requested.'
     }
-    if ((-not $SkipPlayerInput -or -not $SkipPlayerPerformance) -and
-        -not (Test-Path -LiteralPath $resolvedPlayerPath -PathType Leaf)) {
-        throw "Galaxy Player is required but was not found: $resolvedPlayerPath"
-    }
-    if (-not $SkipPlayerInput) {
-        Invoke-PlayerInputAcceptance -ExecutablePath $resolvedPlayerPath
-    }
+
     if (-not $SkipPlayerPerformance) {
-        Invoke-PlayerPerformanceAcceptance -ExecutablePath $resolvedPlayerPath
+        if ([string]::IsNullOrWhiteSpace([string]$baselinePlayerPath) -or
+            [string]::IsNullOrWhiteSpace([string]$candidatePlayerPath)) {
+            throw 'infrastructure: baseline and candidate Players are both required for '
+                + 'OmniGalaxyPerformanceComparison.'
+        }
+        Assert-ExclusiveAcceptanceSession -Phase 'player-performance-baseline'
+        $baselinePerformance = Invoke-GalaxyPlayerPerformanceAcceptance `
+            -ExecutablePath $baselinePlayerPath -Label 'baseline'
+        Assert-ExclusiveAcceptanceSession -Phase 'player-performance-candidate'
+        $candidatePerformance = Invoke-GalaxyPlayerPerformanceAcceptance `
+            -ExecutablePath $candidatePlayerPath -Label 'candidate'
+        Invoke-GalaxyPerformanceComparison `
+            -BaselineComparisonPath ([string]$baselinePerformance.ComparisonPath) `
+            -CandidateComparisonPath ([string]$candidatePerformance.ComparisonPath) | Out-Null
+    }
+
+    # Invoke-PlayerPerformanceAcceptance: 実Playerの性能ゲートを完了した後にだけ、全回帰を許可します。
+    if (-not $SkipPlayerInput) {
+        Assert-ExclusiveAcceptanceSession -Phase 'player-external-input'
+        Invoke-PlayerInputAcceptance -ExecutablePath $candidatePlayerPath
+    }
+
+    if (-not $SkipEditorRegression) {
+        # 全EditMode回帰は受入ゲートをすべて通過した最後に一度だけ実行します。
+        Invoke-RequiredEditorCommand -Command 'run-editmode-tests' | Out-Null
     }
     $succeeded = $true
 } catch {
@@ -764,46 +1340,54 @@ try {
     $failureClass = Classify-Failure -Message $failure
 } finally {
     try {
-        $restoreOpen = Invoke-EditorCommandResult -Command 'open-galaxy-scene'
-        if ($null -eq $restoreOpen -or -not [bool]$restoreOpen.Succeeded) {
-            throw 'Could not restore Galaxy scene.'
+        if (-not (Test-Path -LiteralPath $initialAcceptanceStatePath -PathType Leaf)) {
+            throw 'infrastructure: initial-editor-state.json was not captured; restoration skipped.'
         }
-        if ([string]::Equals(
-                $initialBackendMode,
-                'BatchRendererGroup',
-                [StringComparison]::Ordinal)) {
-            $restoreSidecars = Invoke-EditorCommandResult `
-                -Command 'prepare-loaded-scene-brg-sidecars'
-            if ($null -eq $restoreSidecars -or -not [bool]$restoreSidecars.Succeeded) {
-                throw 'Could not restore Galaxy BRG sidecars.'
-            }
-            $restoreBackend = Invoke-EditorCommandResult -Command 'scene-brg-batch'
+
+        Ensure-EditorExitedPlayModeForRestore
+        $restoreCommand = 'restore-acceptance-state:' +
+            [IO.Path]::GetFullPath($initialAcceptanceStatePath)
+        $restoreResponse = Invoke-EditorCommandResult -Command $restoreCommand
+        $restoreBody = if ($null -ne $restoreResponse) {
+            [string]$restoreResponse.Body
         } else {
-            $restoreBackend = Invoke-EditorCommandResult -Command 'scene-brg-legacy'
+            '<no response>'
         }
-        if ($null -eq $restoreBackend -or -not [bool]$restoreBackend.Succeeded) {
-            throw "Could not restore backend mode $initialBackendMode."
+        if ($null -eq $restoreResponse -or -not [bool]$restoreResponse.Succeeded) {
+            throw "infrastructure: acceptance state restore command failed: $restoreBody"
         }
-        if ($null -ne $initialUseCulling) {
-            $restoreCullingCommand = if ($initialUseCulling) {
-                'scene-culling-on'
-            } else {
-                'scene-culling-off'
-            }
-            $restoreCulling = Invoke-EditorCommandResult -Command $restoreCullingCommand
-            if ($null -eq $restoreCulling -or -not [bool]$restoreCulling.Succeeded) {
-                throw "Could not restore culling state $initialUseCulling."
-            }
+        try {
+            $restoredState = $restoreBody | ConvertFrom-Json
+        } catch {
+            throw "infrastructure: restored acceptance state JSON could not be parsed: " +
+                $_.Exception.Message
         }
-        $restoredState = Invoke-EditorCommandResult -Command 'editor-state'
-        if ($null -eq $restoredState -or -not [bool]$restoredState.Succeeded -or
-            ([string]$restoredState.Body) -notmatch
-                'scene=Assets/Scenes/Galaxy/Galaxy\.unity' -or
-            ([string]$restoredState.Body) -notmatch 'sceneDirty=False') {
-            throw 'Galaxy workspace restoration could not be verified.'
+        if ($null -eq $restoredState) {
+            throw 'infrastructure: restored acceptance state was empty.'
         }
+        $restoreAcceptanceResult = $restoredState
+        $restorationEvidence = [ordered]@{
+            expected = $initialAcceptanceState
+            actual = $restoredState
+            editorCommand = $restoreCommand
+        }
+        [System.IO.File]::WriteAllText(
+            (Join-Path $resultDirectory 'restore-acceptance-state.json'),
+            ($restorationEvidence | ConvertTo-Json -Depth 20),
+            $utf8NoBom)
+        if (-not (Test-AcceptanceStateEquivalent `
+                -Expected $initialAcceptanceState -Actual $restoredState)) {
+            throw 'infrastructure: acceptance state restoration verification failed.'
+        }
+        Restore-ForegroundAndCursor
     } catch {
         $restoreFailure = $_.Exception.ToString()
+        if ($null -eq $failure) {
+            $failure = $restoreFailure
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$failureClass)) {
+            $failureClass = Classify-Failure -Message $restoreFailure
+        }
         $succeeded = $false
     }
     Write-Manifest -Succeeded $succeeded

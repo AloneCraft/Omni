@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Omni.Core;
+using Omni.BatchRendering;
 using Omni.Editor.Diagnostics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -17,6 +18,25 @@ namespace Omni.Editor.Manager.Tests
     [TestFixture]
     public sealed class GalaxyIntermediateSceneContractTests
     {
+        private RadialSceneBatchBackendMode m_PreviousBrgMode;
+
+        [SetUp]
+        public void DisableSceneBrgDuringAssetContractChecks()
+        {
+            // このFixtureはScene構造・Logical値だけを検証する。Scene加算のたびに
+            // 4,000 RendererのBRG sidecarを再構築すると、実GPU検証ではない契約テストが
+            // TestRunnerのScene遷移待ちへ変わるため、BRGをLegacyへ明示退避する。
+            m_PreviousBrgMode = RadialBatchRendererRegistry.Mode;
+            RadialSceneBatchRendererService.SetMode(RadialSceneBatchBackendMode.Legacy);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+        }
+
+        [TearDown]
+        public void RestoreSceneBrgAfterAssetContractChecks()
+        {
+            RadialSceneBatchRendererService.SetMode(m_PreviousBrgMode);
+            RadialSceneBatchRendererService.ProcessPendingChanges();
+        }
         private const string Directory =
             "Assets/_Project/Scenes/OmniInteractionStages/GalaxyIntermediate";
 

@@ -210,6 +210,9 @@ namespace Omni.Diagnostics{
         /// <summary>Profiler上のCamera別pose評価数counter名です。</summary>
         public const string RadialPoseEvaluatedCounterName=
             "Omni.Radial.Camera.PoseEvaluated";
+        /// <summary>Profiler上のCamera別Renderer走査数counter名です。</summary>
+        public const string RadialRendererTraversalCounterName=
+            "Omni.Radial.Camera.RendererTraversal.Count";
         /// <summary>Profiler上のMaterialPropertyBlock write数counter名です。</summary>
         public const string RadialMpbWritesCounterName=
             "Omni.Radial.Camera.MpbWrites";
@@ -264,6 +267,10 @@ namespace Omni.Diagnostics{
             new ProfilerCounterValue<int>(
                 ProfilerCategory.Render,RadialPoseEvaluatedCounterName,
                 ProfilerMarkerDataUnit.Count,RadialCounterOptions);
+        private static ProfilerCounterValue<int> s_RadialRendererTraversal=
+            new ProfilerCounterValue<int>(
+                ProfilerCategory.Render,RadialRendererTraversalCounterName,
+                ProfilerMarkerDataUnit.Count,RadialCounterOptions);
         private static ProfilerCounterValue<int> s_RadialMpbWrites=
             new ProfilerCounterValue<int>(
                 ProfilerCategory.Render,RadialMpbWritesCounterName,
@@ -311,6 +318,10 @@ namespace Omni.Diagnostics{
             int poseEvaluated,int materialPropertyBlockWrites,int boundsBuilds,
             int preciseFallbacks=0,int sharedPacketWrites=0){
             s_RadialPoseEvaluated.Value+=poseEvaluated;
+            // Cameraごとにprecise対象へ実際に入った数を走査数として記録します。
+            // BRGでLegacy対象が空なら0になり、見かけのmarker時間だけではなく
+            // 禁止されたRenderer全走査の有無をPlayer測定へ渡せます。
+            s_RadialRendererTraversal.Value+=poseEvaluated;
             s_RadialMpbWrites.Value+=materialPropertyBlockWrites;
             s_RadialBoundsBuilds.Value+=boundsBuilds;
             s_RadialPreciseFallbacks.Value+=preciseFallbacks;

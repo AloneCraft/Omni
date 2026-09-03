@@ -192,6 +192,40 @@ namespace Omni.Editor.Diagnostics
             return $"navigator overlay visible={visible}";
         }
 
+        /// <summary>
+        /// Galaxy受入の復元境界用に、Scene Viewの論理Pivotを固定小数点のまま取得します。
+        /// Unityの物理Pivotは遠距離で圧縮されたproxyになり得るため、復元用の正本には使いません。
+        /// </summary>
+        public static bool TryGetAcceptanceLogicalPivot(
+            SceneView sceneView,
+            out LogicalPosition3 logicalPivot)
+        {
+            logicalPivot = LogicalPosition3.Zero;
+            if (!SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    sceneView,
+                    out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+            {
+                return false;
+            }
+
+            logicalPivot = snapshot.LogicalPivot;
+            return true;
+        }
+
+        /// <summary>
+        /// Galaxy受入の復元境界用に、保存済み論理Pivotと距離をScene Viewへ戻します。
+        /// </summary>
+        public static bool TryRestoreAcceptanceLogicalPivot(
+            SceneView sceneView,
+            in LogicalPosition3 logicalPivot,
+            float physicalSize)
+        {
+            return SceneViewLogicalViewportController.TryRecenterLogicalPivot(
+                sceneView,
+                logicalPivot,
+                physicalSize);
+        }
+
         /// <summary>1手順ごとに描画サイクルを回すフレーム数です。</summary>
         private const int SettleFrames = 3;
 
