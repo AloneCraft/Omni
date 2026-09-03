@@ -501,7 +501,7 @@ Omni は離散的なスケール階層を持たず、**連続的な対数圧縮 
 | 11 | **Audio** | **EXTEND** | `GalaxyAudioController` / `GalaxySoundCue` | 「未設定でも無音で破綻しない」構造を維持。通信音声用のチャンネルと処理を追加（22 章） |
 | 12 | **Recorder** | **REUSE（手動運用のまま）** | — | Recorder はコードから使われていない [C]。**自動化しない**（依頼にも要求なし）。撮影は `GalaxyStillCapture` パターンを踏襲した `SaturnStillCapture`（新規） |
 | 13 | **UI** | **REUSE** | uGUI + TextMeshPro、`LiberationSansSDF` | Overlay Canvas は対数ワープの影響を受けない（`GalaxyCaptionController.cs:6-11`） |
-| 14 | **Benchmark** | **EXTEND** | `OmniPerformanceBenchmarkRunner` / `OmniPerformancePlayerBuilder` / `OmniPerformanceMarkers` | シーン名に Saturn を追加、マーカーとカウンタを追加（19.7・31 章）。**新規ベンチ基盤は作らない** |
+| 14 | **Benchmark** | **EXTEND** | `OmniPerformanceBenchmarkRunner` / `OmniPerformancePlayerBuilder` / `OmniPerformanceMarkers` | シーン名に Saturn を追加、マーカーとカウンタを追加（20 章）。**新規ベンチ基盤は作らない** |
 | 15 | **Culling** | **REFACTOR ＋ 新規 Adapter** | `RadialCullingSystem`（数学を抽出）＋ BRG 用カリング（新規） | **本設計の中心**（19 章） |
 | 16 | **Asset 管理** | **REUSE** | `GalaxyAssetUtility` / `GalaxyTextureImportConfigurer` の作法 | 生成物は `Assets/Scenes/Saturn/` 配下に閉じる |
 
@@ -601,7 +601,7 @@ Omni は離散的なスケール階層を持たず、**連続的な対数圧縮 
 
 - **Resident**: リング全周の粒子を**最初から全て生成した状態**で、純粋にカリング判定の効果だけを比較する
 - **Streaming**: セルの生成・破棄・再利用を含む実運用性能を比較する
-- 両者を同じ表に混ぜず、**別のレポートとして出力する**（31.2）
+- 両者を同じ表に混ぜず、**別のレポートとして出力する**（20 章）
 
 ### 8.5 Burst 化 vs `LogicalScalar` の BigInteger 依存
 
