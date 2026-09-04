@@ -3086,3 +3086,87 @@ msgstr "適用済み"
 
 msgid "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}  bound={12}  {13}\n  currentPivot={2}  lastUnityPivot={3}\n  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n  LogicalPivot distance from origin: before={7}m → after={8}m\n  physicalCameraOffset={9}  |offset|={10:G6}\n  TryResolveNativeGizmoPivot={11}"
 msgstr "[Omni] Viewport rebuild: |delta|={0:G6}  delta={1}  bound={12}  {13}\n  currentPivot={2}  lastUnityPivot={3}\n  useVirtualViewport={4}  cameraDistance={5:G6}  rotation={6}\n  原点からのLogicalPivot距離: before={7}m → after={8}m\n  physicalCameraOffset={9}  |offset|={10:G6}\n  TryResolveNativeGizmoPivot={11}"
+
+msgid "[Omni][Scene BRG] Activation blocked: {0}"
+msgstr "[Omni][Scene BRG] アクティベーションを中止しました: {0}"
+
+msgid "[Omni][Scene BRG] Ownership activation failed: {0}"
+msgstr "[Omni][Scene BRG] 所有権のアクティベーションに失敗しました: {0}"
+
+msgid "[Omni][Scene BRG] Patch blocked: {0}"
+msgstr "[Omni][Scene BRG] パッチを中止しました: {0}"
+
+msgid "Scene BRG manifest contains an invalid entry: {0}."
+msgstr "Scene BRG manifestに無効なエントリがあります: {0}。"
+
+msgid "Scene BRG manifest conflict: material={0}."
+msgstr "Scene BRG manifestが競合しています: material={0}。"
+
+msgid "No active Scene BRG manifest entry is available."
+msgstr "有効なScene BRG manifestエントリがありません。"
+
+msgid "Manifest or RawBuffer support is unavailable."
+msgstr "ManifestまたはRawBufferサポートが利用できません。"
+
+msgid "Scene BRG backend is not ready for ownership activation."
+msgstr "Scene BRG backendが所有権のアクティベーションに対応できる状態ではありません。"
+
+msgid "A pending MeshRenderer was destroyed."
+msgstr "保留中のMeshRendererが破棄されました。"
+
+msgid "{0}: Material is missing for a drawable Mesh."
+msgstr "{0}: 描画可能なMeshに対応するMaterialがありません。"
+
+msgid "{0}: external MaterialPropertyBlock requires IRadialBatchInstanceDataProvider."
+msgstr "{0}: 外部のMaterialPropertyBlockを使うにはIRadialBatchInstanceDataProviderが必要です。"
+
+msgid "{0}: BRG sidecar is missing for submesh {1}; material={2}, shader={3}, registered={4}, authoringFound={5}, authoring={6}."
+msgstr "{0}: submesh {1} のBRG sidecarがありません; material={2}, shader={3}, registered={4}, authoringFound={5}, authoring={6}。"
+
+msgid "{0}: sidecar instancing is disabled ({1})."
+msgstr "{0}: sidecarのinstancingが無効です（{1}）。"
+
+msgid "{0}: camera-facing label anchor pose cannot be encoded precisely (resolved={1}, precision={2}, parent={3}, scene={4})."
+msgstr "{0}: カメラ正対ラベルのアンカー姿勢を正確にエンコードできません（resolved={1}, precision={2}, parent={3}, scene={4}）。"
+
+msgid "{0}: LogicalTransform cannot be encoded for BRG."
+msgstr "{0}: LogicalTransformをBRG用にエンコードできません。"
+
+msgid "Scene BRG GPU layout has an invalid capacity or total size."
+msgstr "Scene BRG GPUレイアウトのcapacityまたはtotal sizeが無効です。"
+
+msgid "Scene BRG GPU property offset is invalid: {0}."
+msgstr "Scene BRG GPUのプロパティoffsetが無効です: {0}。"
+
+msgid "Scene BRG camera packet region is invalid."
+msgstr "Scene BRGのカメラpacket領域が無効です。"
+
+msgid "IRadialBatchContentProvider is missing."
+msgstr "IRadialBatchContentProviderがありません。"
+
+msgid "BRG mesh or material is missing."
+msgstr "BRGのmeshまたはmaterialがありません。"
+
+msgid "Resident instance count does not match the content provider."
+msgstr "Resident instance数がcontent providerと一致しません。"
+
+msgid "The configured BRG submesh index is invalid."
+msgstr "設定されたBRG submeshインデックスが無効です。"
+
+msgid "BRG global bounds or rendering layer mask is invalid."
+msgstr "BRGのglobal boundsまたはrendering layer maskが無効です。"
+
+msgid "Radial BRG C# header layout does not match the shader contract."
+msgstr "Radial BRGのC# headerレイアウトがshader契約と一致しません。"
+
+msgid "The active graphics API does not expose a BRG RawBuffer target."
+msgstr "使用中のグラフィックスAPIがBRGのRawBufferターゲットを公開していません。"
+
+msgid "Scene BRG backend is not active or the Manifest is unavailable."
+msgstr "Scene BRG backendが稼働していないか、Manifestが利用できません。"
+
+msgid "Resident slot {0} lost its current generation during Patch."
+msgstr "Resident slot {0} がPatch中に現在のgenerationを失いました。"
+
+msgid "Resident page capacity {0} is insufficient for {1} slots."
+msgstr "Resident pageのcapacity {0} では {1} slot分を確保できません。"

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Omni.Localization;
 using UnityEngine;
 
 namespace Omni.BatchRendering
@@ -29,7 +30,9 @@ namespace Omni.BatchRendering
                     {
                         if (entry?.SourceMaterial == null || entry.SidecarMaterial == null)
                         {
-                            reason = $"Scene BRG manifest contains an invalid entry: {sceneManifest.name}.";
+                            reason = OmniL10n.Tr(
+                                "Scene BRG manifest contains an invalid entry: {0}.",
+                                sceneManifest.name);
                             return false;
                         }
 
@@ -43,8 +46,9 @@ namespace Omni.BatchRendering
                                     entry.DependencyHash,
                                     StringComparison.Ordinal))
                             {
-                                reason =
-                                    $"Scene BRG manifest conflict: material={entry.SourceMaterial.name}.";
+                                reason = OmniL10n.Tr(
+                                    "Scene BRG manifest conflict: material={0}.",
+                                    entry.SourceMaterial.name);
                                 return false;
                             }
                             continue;
@@ -58,7 +62,7 @@ namespace Omni.BatchRendering
 
             if (entries.Count == 0)
             {
-                reason = "No active Scene BRG manifest entry is available.";
+                reason = OmniL10n.Tr("No active Scene BRG manifest entry is available.");
                 return false;
             }
 

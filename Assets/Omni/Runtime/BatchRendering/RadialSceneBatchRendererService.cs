@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Omni.Localization;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
@@ -601,7 +602,7 @@ namespace Omni.BatchRendering
                 if (!s_MissingManifestLogged)
                 {
                     Debug.LogError(
-                        "[Omni][Scene BRG] " + manifestReason);
+                        OmniL10n.Tr("[Omni][Scene BRG] {0}", manifestReason));
                     s_MissingManifestLogged = true;
                 }
 
@@ -651,7 +652,7 @@ namespace Omni.BatchRendering
             {
                 candidate.Dispose();
                 s_LastFailureReason = reason;
-                Debug.LogError($"[Omni][Scene BRG] Activation blocked: {reason}");
+                Debug.LogError(OmniL10n.Tr("[Omni][Scene BRG] Activation blocked: {0}", reason));
                 ReleaseBackend();
                 return;
             }
@@ -661,7 +662,7 @@ namespace Omni.BatchRendering
             {
                 candidate.Dispose();
                 s_LastFailureReason = reason;
-                Debug.LogError($"[Omni][Scene BRG] Ownership activation failed: {reason}");
+                Debug.LogError(OmniL10n.Tr("[Omni][Scene BRG] Ownership activation failed: {0}", reason));
                 return;
             }
 
@@ -698,7 +699,7 @@ namespace Omni.BatchRendering
                     out string manifestReason))
             {
                 s_LastFailureReason = manifestReason;
-                Debug.LogError("[Omni][Scene BRG] Patch blocked: " + manifestReason);
+                Debug.LogError(OmniL10n.Tr("[Omni][Scene BRG] Patch blocked: {0}", manifestReason));
                 return false;
             }
 
@@ -744,7 +745,7 @@ namespace Omni.BatchRendering
                     s_LastFailureReason = reason;
                     if (s_Backend.State != RadialBatchBackendState.Faulted)
                     {
-                        Debug.LogError("[Omni][Scene BRG] Patch blocked: " + reason);
+                        Debug.LogError(OmniL10n.Tr("[Omni][Scene BRG] Patch blocked: {0}", reason));
                     }
                     return false;
             }

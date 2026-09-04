@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Omni.Core;
+using Omni.Localization;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -23,10 +24,15 @@ namespace Omni.BatchRendering.Tests
         private RadialSceneBatchBackendMode m_PreviousMode;
         private RadialSceneBatchManifestTestState m_PreviousManifestState;
         private bool m_PreviousStableResidentCacheEnabled;
+        private string m_PreviousLocale;
 
         [SetUp]
         public void SetUp()
         {
+            // reasonの文言はTr()経由でロケール依存になったため、実行環境のEditor言語に
+            // 関わらず結果が安定するよう、テスト中は明示的に英語へ固定します。
+            m_PreviousLocale = OmniL10n.CurrentLocale;
+            OmniL10n.SetLocale("en");
             m_PreviousMode = RadialBatchRendererRegistry.Mode;
             m_PreviousStableResidentCacheEnabled =
                 RadialSceneBatchRendererService.StableResidentCacheEnabledForDebug;
@@ -80,6 +86,7 @@ namespace Omni.BatchRendering.Tests
             RadialSceneBatchRendererService.SetStableResidentCacheEnabledForDebug(
                 m_PreviousStableResidentCacheEnabled);
             RadialBatchRendererRegistry.Mode = m_PreviousMode;
+            OmniL10n.SetLocale(m_PreviousLocale);
         }
 
         /// <summary>互換RendererがないSceneは失敗ではなく停止中の正常状態になります。</summary>

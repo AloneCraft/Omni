@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Omni;
 using Omni.Core;
+using Omni.Localization;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Jobs;
@@ -57,7 +58,8 @@ namespace Omni.BatchRendering
                     continue;
                 if (materials == null || materials.Length == 0)
                 {
-                    reason = $"{renderer.name}: Material is missing for a drawable Mesh.";
+                    reason = OmniL10n.Tr(
+                        "{0}: Material is missing for a drawable Mesh.", renderer.name);
                     return RadialSceneBatchInitializationResult.Failed;
                 }
 
@@ -67,7 +69,9 @@ namespace Omni.BatchRendering
                     !RadialGlobalRenderSystem.IsOmniOwnedPropertyBlock(renderer) &&
                     !RadialGlobalRenderSystem.IsWarpExcluded(renderer))
                 {
-                    reason = $"{renderer.name}: external MaterialPropertyBlock requires IRadialBatchInstanceDataProvider.";
+                    reason = OmniL10n.Tr(
+                        "{0}: external MaterialPropertyBlock requires IRadialBatchInstanceDataProvider.",
+                        renderer.name);
                     return RadialSceneBatchInitializationResult.Failed;
                 }
 
@@ -103,19 +107,23 @@ namespace Omni.BatchRendering
 
                     if (!resolved)
                     {
-                        reason =
-                            $"{renderer.name}: BRG sidecar is missing for submesh {submesh}; " +
-                            $"material={source?.name ?? "<null>"}, " +
-                            $"shader={source?.shader?.name ?? "<null>"}, " +
-                            $"registered={explicitlyRegistered}, " +
-                            $"authoringFound={hasAuthoring}, " +
-                            $"authoring={authoring?.name ?? "<null>"}.";
+                        reason = OmniL10n.Tr(
+                            "{0}: BRG sidecar is missing for submesh {1}; material={2}, " +
+                            "shader={3}, registered={4}, authoringFound={5}, authoring={6}.",
+                            renderer.name,
+                            submesh,
+                            source?.name ?? "<null>",
+                            source?.shader?.name ?? "<null>",
+                            explicitlyRegistered,
+                            hasAuthoring,
+                            authoring?.name ?? "<null>");
                         return RadialSceneBatchInitializationResult.Failed;
                     }
 
                     if (!sidecar.enableInstancing)
                     {
-                    reason = $"{renderer.name}: sidecar instancing is disabled ({sidecar.name}).";
+                    reason = OmniL10n.Tr(
+                        "{0}: sidecar instancing is disabled ({1}).", renderer.name, sidecar.name);
                     return RadialSceneBatchInitializationResult.Failed;
                     }
 
@@ -128,19 +136,22 @@ namespace Omni.BatchRendering
                 bool usesRadialPose = precise || cameraFacingLabel;
                 if (cameraFacingLabel && !poseResolved)
                 {
-                    reason =
-                        $"{GetHierarchyPath(renderer.transform)}: camera-facing label anchor pose " +
-                        $"cannot be encoded precisely (resolved={poseResolved}, " +
-                        $"precision={pose.PrecisionGuaranteed}, " +
-                        $"parent={GetHierarchyPath(renderer.transform.parent)}, " +
-                        $"scene={renderer.gameObject.scene.path}).";
+                    reason = OmniL10n.Tr(
+                        "{0}: camera-facing label anchor pose cannot be encoded precisely " +
+                        "(resolved={1}, precision={2}, parent={3}, scene={4}).",
+                        GetHierarchyPath(renderer.transform),
+                        poseResolved,
+                        pose.PrecisionGuaranteed,
+                        GetHierarchyPath(renderer.transform.parent),
+                        renderer.gameObject.scene.path);
                     return RadialSceneBatchInitializationResult.Failed;
                 }
                 RadialTransform radialTransform = default;
                 if (usesRadialPose && !RadialTransform.TryCreate(
                         LogicalPosition3.Zero, in pose, out radialTransform))
                 {
-                    reason = $"{renderer.name}: LogicalTransform cannot be encoded for BRG.";
+                    reason = OmniL10n.Tr(
+                        "{0}: LogicalTransform cannot be encoded for BRG.", renderer.name);
                     return RadialSceneBatchInitializationResult.Failed;
                 }
 

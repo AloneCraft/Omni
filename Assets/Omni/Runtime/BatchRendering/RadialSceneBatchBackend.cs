@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Omni;
+using Omni.Localization;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Jobs;
@@ -344,7 +345,7 @@ namespace Omni.BatchRendering
             m_State = (int)RadialBatchBackendState.Initializing;
             if (manifest == null || BatchRendererGroup.BufferTarget != BatchBufferTarget.RawBuffer)
             {
-                reason = "Manifest or RawBuffer support is unavailable.";
+                reason = OmniL10n.Tr("Manifest or RawBuffer support is unavailable.");
                 return RadialSceneBatchInitializationResult.Failed;
             }
 
@@ -499,7 +500,7 @@ namespace Omni.BatchRendering
             reason = string.Empty;
             if (m_Disposed || State != RadialBatchBackendState.Ready)
             {
-                reason = "Scene BRG backend is not ready for ownership activation.";
+                reason = OmniL10n.Tr("Scene BRG backend is not ready for ownership activation.");
                 return false;
             }
 
@@ -508,7 +509,7 @@ namespace Omni.BatchRendering
                 MeshRenderer renderer = pending.Renderer;
                 if (renderer == null)
                 {
-                    reason = "A pending MeshRenderer was destroyed.";
+                    reason = OmniL10n.Tr("A pending MeshRenderer was destroyed.");
                     return false;
                 }
             }

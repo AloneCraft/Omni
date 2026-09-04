@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using Omni.Localization;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -253,7 +254,7 @@ namespace Omni.BatchRendering
             reason = string.Empty;
             if (InstanceCapacity <= 0 || TotalByteCount <= HeaderByteCount || TotalByteCount % 16 != 0)
             {
-                reason = "Scene BRG GPU layout has an invalid capacity or total size.";
+                reason = OmniL10n.Tr("Scene BRG GPU layout has an invalid capacity or total size.");
                 return false;
             }
 
@@ -262,7 +263,7 @@ namespace Omni.BatchRendering
             {
                 if (offset < HeaderByteCount || offset % 16 != 0 || offset <= previous)
                 {
-                    reason = $"Scene BRG GPU property offset is invalid: {offset}.";
+                    reason = OmniL10n.Tr("Scene BRG GPU property offset is invalid: {0}.", offset);
                     return false;
                 }
 

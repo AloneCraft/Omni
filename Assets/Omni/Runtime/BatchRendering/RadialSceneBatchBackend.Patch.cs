@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Omni;
 using Omni.Core;
+using Omni.Localization;
 using Unity.Collections;
 using UnityEngine;
 
@@ -24,7 +25,7 @@ namespace Omni.BatchRendering
             reason = string.Empty;
             if (!IsActive || m_Disposed || manifest == null)
             {
-                reason = "Scene BRG backend is not active or the Manifest is unavailable.";
+                reason = OmniL10n.Tr("Scene BRG backend is not active or the Manifest is unavailable.");
                 return RadialSceneBatchPatchResult.Failed;
             }
 
@@ -93,8 +94,9 @@ namespace Omni.BatchRendering
                             out RadialSceneResidentHandle handle))
                     {
                         m_ResidentStateIndex.RecordDependencyLookupMiss();
-                        reason =
-                            $"Resident slot {resident} lost its current generation during Patch.";
+                        reason = OmniL10n.Tr(
+                            "Resident slot {0} lost its current generation during Patch.",
+                            resident);
                         RollbackResidentRegistration();
                         EnterFatalFault(reason, resident);
                         return RadialSceneBatchPatchResult.Failed;
@@ -107,9 +109,10 @@ namespace Omni.BatchRendering
                     m_Layout.InstanceCapacity)
                 {
                     RollbackResidentRegistration();
-                    reason =
-                        $"Resident page capacity {m_Layout.InstanceCapacity} is insufficient for " +
-                        $"{m_ResidentStateIndex.RequiredGpuCapacity} slots.";
+                    reason = OmniL10n.Tr(
+                        "Resident page capacity {0} is insufficient for {1} slots.",
+                        m_Layout.InstanceCapacity,
+                        m_ResidentStateIndex.RequiredGpuCapacity);
                     return RadialSceneBatchPatchResult.RequiresLayoutRebuild;
                 }
 

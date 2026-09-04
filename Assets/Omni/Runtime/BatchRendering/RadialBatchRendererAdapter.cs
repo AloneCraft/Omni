@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using Omni;
+using Omni.Localization;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
@@ -660,45 +661,45 @@ namespace Omni.BatchRendering
             reason = string.Empty;
             if (m_ContentProvider == null)
             {
-                reason = "IRadialBatchContentProvider is missing.";
+                reason = OmniL10n.Tr("IRadialBatchContentProvider is missing.");
                 return false;
             }
 
             if (m_Configuration.Mesh == null || m_Configuration.Material == null)
             {
-                reason = "BRG mesh or material is missing.";
+                reason = OmniL10n.Tr("BRG mesh or material is missing.");
                 return false;
             }
 
             if (m_Configuration.ResidentInstanceCount <= 0 ||
                 m_ContentProvider.ResidentInstanceCount != m_Configuration.ResidentInstanceCount)
             {
-                reason = "Resident instance count does not match the content provider.";
+                reason = OmniL10n.Tr("Resident instance count does not match the content provider.");
                 return false;
             }
 
             if (m_Configuration.SubmeshIndex < 0 ||
                 m_Configuration.SubmeshIndex >= m_Configuration.Mesh.subMeshCount)
             {
-                reason = "The configured BRG submesh index is invalid.";
+                reason = OmniL10n.Tr("The configured BRG submesh index is invalid.");
                 return false;
             }
 
             if (m_Configuration.RenderingLayerMask == 0U || !IsFiniteBounds(m_Configuration.GlobalBounds))
             {
-                reason = "BRG global bounds or rendering layer mask is invalid.";
+                reason = OmniL10n.Tr("BRG global bounds or rendering layer mask is invalid.");
                 return false;
             }
 
             if (!RadialBrgGpuLayout.IsHeaderLayoutValid())
             {
-                reason = "Radial BRG C# header layout does not match the shader contract.";
+                reason = OmniL10n.Tr("Radial BRG C# header layout does not match the shader contract.");
                 return false;
             }
 
             if (BatchRendererGroup.BufferTarget != BatchBufferTarget.RawBuffer)
             {
-                reason = "The active graphics API does not expose a BRG RawBuffer target.";
+                reason = OmniL10n.Tr("The active graphics API does not expose a BRG RawBuffer target.");
                 return false;
             }
 
