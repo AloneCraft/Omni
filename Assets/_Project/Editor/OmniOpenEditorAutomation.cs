@@ -685,7 +685,7 @@ public static class OmniOpenEditorAutomation
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                            "SpaceLookDragOwnership_LatchedMouseDownDoesNotWaitForUnityFpsTool",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
-                           "SpaceLookInput_ObservesBeforeUnityAndAppliesImmediatelyAfterFirstNativeDrag",
+                           "SpaceLookInput_ObservesMouseDownThenAppliesEveryMouseDragImmediately",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +
                            "SpaceLookAndFreeFlight_ComposeTranslationBeforeRotationApplication",
                            "Omni.Editor.Manager.Tests.OmniNavigationMathTests." +

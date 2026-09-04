@@ -16,17 +16,20 @@ namespace Omni.Editor.SceneViewNavigation
     /// RMB+WASD、drag/click識別はそのまま機能します。
     /// </para>
     /// <para>
-    /// 各RMB gestureの最初のMouseDragだけはUnity標準へ委ねます（消費しません）。Unity内部の
-    /// クリック/ドラッグ判定（<c>SceneViewMotion.m_Drag</c>、private）は<c>HandleMouseDrag</c>が
-    /// 実際に1回以上呼ばれない限りtrueにならず、これを迂回すると単純右クリックがネイティブの
-    /// コンテキストメニューを開いてしまう可能性があります。消費対象がprivateで確証が取れないため、
-    /// リフレクションで迂回するのではなく、最初の1回だけ実際にUnityへ観測させる形にしています。
+    /// 全てのMouseDragはduringSceneGuiで即座に消費し、ドラッグ開始Quaternionと累積deltaから
+    /// 姿勢を再構成して同じフレーム内で適用します。以前は最初の1回だけUnity標準へ委ねていましたが、
+    /// これはUnity標準のworld-up軸回転とOmniのlocal軸回転の計算式が1回目と2回目で切り替わるため、
+    /// sceneView.rotationが不連続にジャンプし、座標軸表示のジッターとして視認される副作用があった
+    /// ため撤廃しました。
     /// </para>
     /// <para>
-    /// 2回目以降のMouseDragはduringSceneGuiで即座に消費し、ドラッグ開始Quaternionと
-    /// 累積delta（Unity標準へ委ねた最初の1回分も含む）から姿勢を再構成して同じフレーム内で
-    /// 適用します。これにより、Unity標準のworld-up軸回転が先に描画され直後にOmniのlocal軸回転が
-    /// 上書き描画されるという二重描画（pitch90度付近で特に目立っていたガタつきの原因）を防ぎます。
+    /// 単純右クリックのコンテキストメニュー誤発火は懸念していません。Unity 6000.5.10f1の
+    /// UnityEditor.dllをILSpyで逆コンパイルして確認済みの事実として、クリック/ドラッグ判定は
+    /// <c>SceneViewMotion.m_Drag</c>（private、<c>HandleMouseDrag</c>が呼ばれない限りtrueに
+    /// ならない状態）を一切参照せず、<c>UnityEditor.ShortcutManagement.Trigger</c>が
+    /// MouseDown位置からの物理移動量が6ピクセルを超えたかどうかだけで独自に判定しています。
+    /// この判定は<c>EditorApplication.globalEventHandler</c>経由でduringSceneGuiより前に
+    /// 完了するため、OmniがMouseDragをいつ・どう消費してもこの判定には影響しません。
     /// </para>
     /// </remarks>
     [InitializeOnLoad]
@@ -174,17 +177,6 @@ namespace Omni.Editor.SceneViewNavigation
                 }
 
                 state = States[sceneView];
-            }
-
-            if (!state.HasObservedFirstNativeDrag)
-            {
-                // 最初の1回はUnity標準のHandleMouseDragへ委ねます（消費しません）。Unity側が
-                // このイベントでm_Dragをtrueにし、sceneView.rotationをworld-up基準で1回だけ
-                // 書き換えます。deltaはOmni側の累積からも取りこぼさないよう先に足しておきます。
-                state.HasObservedFirstNativeDrag = true;
-                state.CumulativeDelta += current.delta;
-                state.LastDiagnostic = "observed:first-native-drag";
-                return false;
             }
 
             // UnityはMouseJumpingや入力境界の都合で、delta=0のMouseDragを配送することがあります。
@@ -471,7 +463,6 @@ namespace Omni.Editor.SceneViewNavigation
             state.InvertHorizontal = settings.LookInvertHorizontal;
             state.InvertVertical = settings.LookInvertVertical;
             state.CumulativeDelta = Vector2.zero;
-            state.HasObservedFirstNativeDrag = false;
             state.AppliedDragEventCount = 0;
             state.LastAppliedRotation = Quaternion.identity;
             state.HasLastAppliedRotation = false;
@@ -530,7 +521,6 @@ namespace Omni.Editor.SceneViewNavigation
             internal bool InvertHorizontal;
             internal bool InvertVertical;
             internal Vector2 CumulativeDelta;
-            internal bool HasObservedFirstNativeDrag;
             internal int AppliedDragEventCount;
             internal Quaternion LastAppliedRotation;
             internal bool HasLastAppliedRotation;

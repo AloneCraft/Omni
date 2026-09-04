@@ -778,7 +778,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void SpaceLookInput_ObservesBeforeUnityAndAppliesImmediatelyAfterFirstNativeDrag()
+        public void SpaceLookInput_ObservesMouseDownThenAppliesEveryMouseDragImmediately()
         {
             string controllerSource = File.ReadAllText(Path.Combine(
                 UnityEngine.Application.dataPath,
@@ -823,11 +823,6 @@ namespace Omni.Editor.Manager.Tests
                 "The pre-Unity phase must not consume the drag or Unity opens an RMB popup.");
 
             string handlerBody = driverSource.Substring(handler);
-            StringAssert.Contains(
-                "HasObservedFirstNativeDrag", handlerBody,
-                "The first native MouseDrag must be left for Unity to observe " +
-                "(SceneViewMotion.m_Drag only becomes true once HandleMouseDrag actually runs), " +
-                "or a plain right-click can open a native context menu.");
             StringAssert.Contains("TryMoveLogicalCamera", handlerBody);
             StringAssert.Contains("TryApplyTrackballOrbitAroundTarget", handlerBody);
             StringAssert.Contains(
