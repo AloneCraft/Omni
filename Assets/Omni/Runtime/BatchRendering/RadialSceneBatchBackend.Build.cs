@@ -264,6 +264,8 @@ namespace Omni.BatchRendering
                 m_PreviousObjectToWorld[resident] = m_ObjectToWorld[resident];
                 m_PreviousWorldToObject[resident] = m_WorldToObject[resident];
                 m_LightmapScaleOffset[resident] = source.Renderer.lightmapScaleOffset;
+                m_SphericalHarmonics[resident] =
+                    ComputeResidentSHCoefficients(source.Renderer, in objectToWorld);
                 m_UseRadialTransform[resident] = source.UsesRadialPose ? 1f : -1f;
                 m_UseRigidAnchor[resident] =
                     source.CameraFacingLabel
@@ -526,6 +528,31 @@ namespace Omni.BatchRendering
 
             return renderer != null &&
                 LogicalRenderPose.TryResolve(renderer.transform, out pose);
+        }
+
+        /// <summary>
+        /// resident用のunity_SHCoefficients(環境光SH)を求めます。
+        /// URPのDOTSインスタンシング経路(UniversalDOTSInstancing.hlsl)では、unity_SHAr等が
+        /// 通常RendererでUnityが自動的に行うper-object補間を経由せず、per-instance
+        /// メタデータunity_SHCoefficientsから読まれます。これを埋めないとBRG描画は常に
+        /// 環境光ゼロになり、直射光の乏しいシーンでは完全な黒として描画されます。
+        /// </summary>
+        private static SHCoefficients ComputeResidentSHCoefficients(
+            MeshRenderer renderer, in Matrix4x4 objectToWorld)
+        {
+            if (renderer.lightProbeUsage == LightProbeUsage.Off)
+            {
+                // 通常Rendererと同じ既定値: プローブ補間を使わない場合はシーンの
+                // ambient probeがそのまま使われます。
+                return new SHCoefficients(RenderSettings.ambientProbe);
+            }
+
+            Vector3 position = renderer.probeAnchor != null
+                ? renderer.probeAnchor.position
+                : (Vector3)objectToWorld.GetColumn(3);
+            LightProbes.GetInterpolatedProbe(
+                position, renderer, out SphericalHarmonicsL2 sh);
+            return new SHCoefficients(sh);
         }
 
         /// <summary>

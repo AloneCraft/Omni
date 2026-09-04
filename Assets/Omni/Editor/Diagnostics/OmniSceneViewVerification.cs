@@ -336,6 +336,18 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
+            // 46キャプチャ全部ではなく、1つのcomposition scenario(例: "Brg.OutsideBehind")
+            // だけを実行する原因調査専用の経路。最終受入の代わりにはならない。
+            string boundaryScenarioPrefix = nameof(InteractionStageBoundaryGpu) + ".Scenario.";
+            if (scenario != null &&
+                scenario.StartsWith(boundaryScenarioPrefix, StringComparison.Ordinal))
+            {
+                InteractionStageBoundaryGpu.RunScenario(
+                    scenario.Substring(boundaryScenarioPrefix.Length),
+                    onComplete);
+                return;
+            }
+
             if (string.Equals(
                     scenario, nameof(InteractionStageGizmoGpu), StringComparison.Ordinal))
             {

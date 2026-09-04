@@ -122,6 +122,11 @@ namespace Omni.Editor.Diagnostics
         private static bool s_CaptureRunning;
         private static bool s_Running;
         private static bool s_AlignmentOnly;
+        // 46キャプチャの原因調査専用の絞り込み。nullなら通常のフル受入(46枚)。
+        // 非nullなら`CompositionScenarioIds`の1件だけを実行する診断専用モードで、
+        // 受入証跡としては使えない(専用サブディレクトリへ出力し、report.txtの
+        // 分母もリテラルの/3・/9ではなく明示的に「FILTERED」であることを書く)。
+        private static string s_ScenarioFilter;
         private static double s_Deadline;
         private static string s_OutputDirectory;
 
@@ -396,15 +401,36 @@ namespace Omni.Editor.Diagnostics
 
         internal static void Run(Action<bool, string> completion)
         {
-            RunCore(alignmentOnly: false, completion);
+            RunCore(alignmentOnly: false, scenarioFilter: null, completion);
         }
 
         internal static void RunAlignmentOnly(Action<bool, string> completion)
         {
-            RunCore(alignmentOnly: true, completion);
+            RunCore(alignmentOnly: true, scenarioFilter: null, completion);
         }
 
-        private static void RunCore(bool alignmentOnly, Action<bool, string> completion)
+        /// <summary>
+        /// 46キャプチャ全部ではなく、`CompositionScenarioIds`のうち1件
+        /// (例: "Brg.OutsideBehind")のbaseline/faceだけを実行します。
+        /// 原因調査専用の経路であり、最終受入(フル46枚・<see cref="Run"/>)の代わりには
+        /// なりません。alignmentキャプチャは撮らず、他の8シナリオも撮りません。
+        /// </summary>
+        internal static void RunScenario(string scenarioId, Action<bool, string> completion)
+        {
+            if (string.IsNullOrWhiteSpace(scenarioId) ||
+                Array.IndexOf(CompositionScenarioIds, scenarioId) < 0)
+            {
+                throw new ArgumentException(
+                    "Unknown boundary composition scenario: " + scenarioId +
+                    ". Expected one of: " + string.Join(", ", CompositionScenarioIds),
+                    nameof(scenarioId));
+            }
+
+            RunCore(alignmentOnly: false, scenarioFilter: scenarioId, completion);
+        }
+
+        private static void RunCore(
+            bool alignmentOnly, string scenarioFilter, Action<bool, string> completion)
         {
             if (s_Running)
             {
@@ -436,6 +462,7 @@ namespace Omni.Editor.Diagnostics
 
             s_Running = true;
             s_AlignmentOnly = alignmentOnly;
+            s_ScenarioFilter = scenarioFilter;
             s_Completion = completion;
             s_SceneView = sceneView;
             s_ViewState = viewState;
@@ -443,7 +470,14 @@ namespace Omni.Editor.Diagnostics
             s_OutputDirectory = Path.GetFullPath(Path.Combine(
                 "Temp",
                 "InteractionStages",
-                alignmentOnly ? "GalaxyBoundaryAlignmentGpu" : "BoundaryGpu"));
+                alignmentOnly
+                    ? "GalaxyBoundaryAlignmentGpu"
+                    : scenarioFilter != null
+                        // フル46枚実行(BoundaryGpu)と成果物を混在させない専用フォルダ。
+                        // 受入証跡として誤読されないよう、フォルダ名からも診断専用と分かる。
+                        ? Path.Combine(
+                            "BoundaryGpuScenarioFilter", SanitizeFileName(scenarioFilter))
+                        : "BoundaryGpu"));
             Directory.CreateDirectory(s_OutputDirectory);
             SaveRestoreState();
             BuildCaptures();
@@ -561,37 +595,63 @@ namespace Omni.Editor.Diagnostics
             foreach (DisplayPath path in Enum.GetValues(typeof(DisplayPath)))
             {
                 bool unity = path == DisplayPath.Unity;
-                AddAlignmentCapture(path, CaptureKind.AlignmentBaseline, "baseline", -1);
-                AddAlignmentCapture(path, CaptureKind.AlignmentEdges, "edges", -1);
-                for (int face = 0; face < 6; face++)
+                // s_ScenarioFilterが立っている間はalignmentキャプチャを一切撮らない。
+                // 投影ズレの原因調査(1シナリオのbaseline/faceのみ)にalignmentは無関係で、
+                // 24枚分のGUI操作・外部キャプチャを省くことが本フィルタの目的そのもの。
+                if (s_ScenarioFilter == null)
                 {
-                    AddAlignmentCapture(
-                        path, CaptureKind.AlignmentFace, "face-" + face, face);
+                    AddAlignmentCapture(path, CaptureKind.AlignmentBaseline, "baseline", -1);
+                    AddAlignmentCapture(path, CaptureKind.AlignmentEdges, "edges", -1);
+                    for (int face = 0; face < 6; face++)
+                    {
+                        AddAlignmentCapture(
+                            path, CaptureKind.AlignmentFace, "face-" + face, face);
+                    }
                 }
-
 
                 if (s_AlignmentOnly)
                 {
                     continue;
                 }
 
-                AddCompositionFaceColourCapture(path);
+                if (ShouldCaptureScenario(path, "InsideBehind") ||
+                    ShouldCaptureScenario(path, "InsideFront") ||
+                    ShouldCaptureScenario(path, "OutsideBehind"))
+                {
+                    AddCompositionFaceColourCapture(path);
+                }
 
-                AddCompositionPair(
-                    path, "InsideBehind", Vector3.zero, Quaternion.identity,
-                    unity ? "UnityMoon" : "Moon", true);
+                if (ShouldCaptureScenario(path, "InsideBehind"))
+                {
+                    AddCompositionPair(
+                        path, "InsideBehind", Vector3.zero, Quaternion.identity,
+                        unity ? "UnityMoon" : "Moon", true);
+                }
                 Vector3 foreground = new(-2500.0f, 0.0f, 5000.0f);
-                AddCompositionPair(
-                    path, "InsideFront", Vector3.zero,
-                    Quaternion.LookRotation(foreground.normalized, Vector3.up),
-                    unity ? "UnityForegroundProbe" : "ForegroundProbe", false);
+                if (ShouldCaptureScenario(path, "InsideFront"))
+                {
+                    AddCompositionPair(
+                        path, "InsideFront", Vector3.zero,
+                        Quaternion.LookRotation(foreground.normalized, Vector3.up),
+                        unity ? "UnityForegroundProbe" : "ForegroundProbe", false);
+                }
                 Vector3 outsideEye = new(0.0f, 0.0f, 30000.0f);
                 Vector3 outsideDirection = foreground - outsideEye;
-                AddCompositionPair(
-                    path, "OutsideBehind", outsideEye,
-                    Quaternion.LookRotation(outsideDirection.normalized, Vector3.up),
-                    unity ? "UnityForegroundProbe" : "ForegroundProbe", true);
+                if (ShouldCaptureScenario(path, "OutsideBehind"))
+                {
+                    AddCompositionPair(
+                        path, "OutsideBehind", outsideEye,
+                        Quaternion.LookRotation(outsideDirection.normalized, Vector3.up),
+                        unity ? "UnityForegroundProbe" : "ForegroundProbe", true);
+                }
             }
+        }
+
+        /// <summary>s_ScenarioFilterが未設定なら常にtrue。設定時はその1件だけtrue。</summary>
+        private static bool ShouldCaptureScenario(DisplayPath path, string placement)
+        {
+            return s_ScenarioFilter == null ||
+                string.Equals(s_ScenarioFilter, path + "." + placement, StringComparison.Ordinal);
         }
 
         private static void AddCompositionFaceColourCapture(DisplayPath path)
@@ -1175,56 +1235,68 @@ namespace Omni.Editor.Diagnostics
             int maximumAlignmentDistance = 0;
             int maximumCompositionError = 0;
 
-            foreach (DisplayPath path in Enum.GetValues(typeof(DisplayPath)))
+            // s_ScenarioFilterがある間はalignmentキャプチャそのものを撮っていないため、
+            // ここを実行するとGetCaptureが必ず例外になる。フィルタ実行では丸ごとskipする。
+            if (s_ScenarioFilter == null)
             {
-                ImageData baseline = LoadImage(GetCapture(path + ".Alignment.baseline"));
-                ImageData edges = LoadImage(GetCapture(path + ".Alignment.edges"));
-                ValidateSameSize(baseline, edges, path + " alignment edges");
-                bool[] edgeMask = BuildDifferenceMask(baseline, edges);
-                int pathMaximum = 0;
-                int pathBoundaryPixels = 0;
-                for (int face = 0; face < 6; face++)
+                foreach (DisplayPath path in Enum.GetValues(typeof(DisplayPath)))
                 {
-                    ImageData faceImage = LoadImage(GetCapture(
-                        path + ".Alignment.face-" + face));
-                    ValidateSameSize(baseline, faceImage, path + " face " + face);
-                    bool[] faceMask = BuildDifferenceMask(baseline, faceImage);
-                    if (!TryMeasureFaceEdgeDistanceForTesting(
-                            faceMask,
-                            edgeMask,
-                            baseline.Width,
-                            baseline.Height,
-                            MaximumFaceEdgeDistancePixels,
-                            out int measured,
-                            out int boundaryPixels))
+                    ImageData baseline = LoadImage(GetCapture(path + ".Alignment.baseline"));
+                    ImageData edges = LoadImage(GetCapture(path + ".Alignment.edges"));
+                    ValidateSameSize(baseline, edges, path + " alignment edges");
+                    bool[] edgeMask = BuildDifferenceMask(baseline, edges);
+                    int pathMaximum = 0;
+                    int pathBoundaryPixels = 0;
+                    for (int face = 0; face < 6; face++)
                     {
-                        throw new InvalidOperationException(
-                            path + " boundary face " + face +
-                            " does not coincide with its edge within " +
-                            MaximumFaceEdgeDistancePixels + "px: measured=" + measured +
-                            ", boundaryPixels=" + boundaryPixels +
-                            ", edgesRuntime={" + GetCapture(path + ".Alignment.edges").RuntimeDiagnostic +
-                            "}, faceRuntime={" + GetCapture(
-                                path + ".Alignment.face-" + face).RuntimeDiagnostic + "}.");
+                        ImageData faceImage = LoadImage(GetCapture(
+                            path + ".Alignment.face-" + face));
+                        ValidateSameSize(baseline, faceImage, path + " face " + face);
+                        bool[] faceMask = BuildDifferenceMask(baseline, faceImage);
+                        if (!TryMeasureFaceEdgeDistanceForTesting(
+                                faceMask,
+                                edgeMask,
+                                baseline.Width,
+                                baseline.Height,
+                                MaximumFaceEdgeDistancePixels,
+                                out int measured,
+                                out int boundaryPixels))
+                        {
+                            throw new InvalidOperationException(
+                                path + " boundary face " + face +
+                                " does not coincide with its edge within " +
+                                MaximumFaceEdgeDistancePixels + "px: measured=" + measured +
+                                ", boundaryPixels=" + boundaryPixels +
+                                ", edgesRuntime={" +
+                                GetCapture(path + ".Alignment.edges").RuntimeDiagnostic +
+                                "}, faceRuntime={" + GetCapture(
+                                    path + ".Alignment.face-" + face).RuntimeDiagnostic + "}.");
+                        }
+
+                        pathMaximum = Math.Max(pathMaximum, measured);
+                        pathBoundaryPixels += boundaryPixels;
                     }
 
-                    pathMaximum = Math.Max(pathMaximum, measured);
-                    pathBoundaryPixels += boundaryPixels;
+                    alignmentPaths++;
+                    maximumAlignmentDistance = Math.Max(maximumAlignmentDistance, pathMaximum);
+                    report.Append(path).Append(" alignment: PASS, max=")
+                        .Append(pathMaximum).Append("px, boundaryPixels=")
+                        .Append(pathBoundaryPixels).Append(", edgesRuntime={")
+                        .Append(GetCapture(path + ".Alignment.edges").RuntimeDiagnostic)
+                        .AppendLine("}");
                 }
-
-                alignmentPaths++;
-                maximumAlignmentDistance = Math.Max(maximumAlignmentDistance, pathMaximum);
-                report.Append(path).Append(" alignment: PASS, max=")
-                    .Append(pathMaximum).Append("px, boundaryPixels=")
-                    .Append(pathBoundaryPixels).Append(", edgesRuntime={")
-                    .Append(GetCapture(path + ".Alignment.edges").RuntimeDiagnostic)
-                    .AppendLine("}");
             }
 
             if (!s_AlignmentOnly)
             {
                 foreach (string scenarioId in CompositionScenarioIds)
                 {
+                    if (s_ScenarioFilter != null &&
+                        !string.Equals(scenarioId, s_ScenarioFilter, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
                     CaptureSpec baselineSpec = GetCapture(scenarioId + ".baseline");
                     CaptureSpec faceSpec = GetCapture(scenarioId + ".face");
                     ImageData baseline = LoadImage(baselineSpec);
@@ -1274,7 +1346,9 @@ namespace Omni.Editor.Diagnostics
                     report.Append(scenarioId).Append(": PASS, expected=")
                         .Append(baselineSpec.ExpectBlend ? "blend" : "unchanged")
                         .Append(", maxError=").Append(scenarioError)
-                        .AppendLine("/255");
+                        .Append("/255, baselineRuntime={")
+                        .Append(baselineSpec.RuntimeDiagnostic)
+                        .AppendLine("}");
                 }
             }
 
@@ -1290,15 +1364,31 @@ namespace Omni.Editor.Diagnostics
                 }
             }
 
-            report.Append("Boundary GPU verification: PASS, alignment=")
-                .Append(alignmentPaths).Append("/3, composition=")
-                .Append(compositionScenarios).Append(s_AlignmentOnly ? "/0" : "/9")
-                .Append(", maxFaceEdgeDistance=")
-                .Append(maximumAlignmentDistance).Append("px, maxCompositionError=")
-                .Append(maximumCompositionError).Append("/255, externalCaptureRetries=")
-                .Append(externalCaptureRetries).Append(", captures=")
-                .Append(Captures.Count).Append(", artifacts=")
-                .Append(s_OutputDirectory);
+            if (s_ScenarioFilter != null)
+            {
+                // 分母をリテラル/3・/9のままにしないことで、この部分実行のreport.txtが
+                // フル46枚受入の代わりに読まれる事故を防ぐ。
+                report.Append("Boundary GPU verification (FILTERED, scenario=")
+                    .Append(s_ScenarioFilter)
+                    .Append("): PASS, NOT S03 acceptance evidence, composition=")
+                    .Append(compositionScenarios).Append("/1, maxCompositionError=")
+                    .Append(maximumCompositionError).Append("/255, externalCaptureRetries=")
+                    .Append(externalCaptureRetries).Append(", captures=")
+                    .Append(Captures.Count).Append(", artifacts=")
+                    .Append(s_OutputDirectory);
+            }
+            else
+            {
+                report.Append("Boundary GPU verification: PASS, alignment=")
+                    .Append(alignmentPaths).Append("/3, composition=")
+                    .Append(compositionScenarios).Append(s_AlignmentOnly ? "/0" : "/9")
+                    .Append(", maxFaceEdgeDistance=")
+                    .Append(maximumAlignmentDistance).Append("px, maxCompositionError=")
+                    .Append(maximumCompositionError).Append("/255, externalCaptureRetries=")
+                    .Append(externalCaptureRetries).Append(", captures=")
+                    .Append(Captures.Count).Append(", artifacts=")
+                    .Append(s_OutputDirectory);
+            }
             string reportText = report.ToString();
             File.WriteAllText(
                 Path.Combine(s_OutputDirectory, "report.txt"),
@@ -1581,7 +1671,8 @@ namespace Omni.Editor.Diagnostics
             if (expectBlend && !changed)
             {
                 throw new InvalidOperationException(
-                    scenario + " did not blend the boundary face over the target.");
+                    scenario + " did not blend the boundary face over the target. capture=" +
+                    (GetCapture(scenario + ".baseline").RuntimeDiagnostic ?? "<none>"));
             }
             if (maximumError > CompositionTolerance)
             {
@@ -1591,7 +1682,8 @@ namespace Omni.Editor.Diagnostics
                     "source=" + FormatColour(worstSource) + ", expected=" +
                     FormatColour(worstExpected) + ", actual=" +
                     FormatColour(worstActual) + ", face=" +
-                    FormatColour(displayedFaceColour) + ".");
+                    FormatColour(displayedFaceColour) + ". capture=" +
+                    (GetCapture(scenario + ".baseline").RuntimeDiagnostic ?? "<none>"));
             }
             return maximumError;
         }
@@ -1710,6 +1802,13 @@ namespace Omni.Editor.Diagnostics
                 ClearState();
             }
 
+            if (!succeeded)
+            {
+                // これまでDebug.Logが0件だったため、失敗してもConsole/Editor.logへ何も
+                // 残らなかった。例外メッセージ(診断値を含む)を最低1行、必ずConsoleへ出す。
+                Debug.LogError("[InteractionStageBoundaryGpu] " + message);
+            }
+
             completion?.Invoke(succeeded, message);
         }
 
@@ -1727,6 +1826,7 @@ namespace Omni.Editor.Diagnostics
             s_SpecConfigured = false;
             s_CaptureRunning = false;
             s_AlignmentOnly = false;
+            s_ScenarioFilter = null;
             s_Deadline = 0.0;
             s_OutputDirectory = null;
             Captures.Clear();

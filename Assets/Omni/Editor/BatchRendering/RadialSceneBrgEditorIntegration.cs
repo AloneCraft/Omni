@@ -1384,6 +1384,7 @@ namespace Omni.Editor.BatchRendering
                 int length = end - begin;
                 string program = shaderText.Substring(begin, length);
                 string prepared = EnsureProgramVertexInstanceSetup(program);
+                prepared = EnsureProgramFragmentSHSetup(prepared);
                 shaderText = shaderText.Substring(0, begin) + prepared +
                     shaderText.Substring(end);
                 search = begin + prepared.Length + "ENDHLSL".Length;
@@ -1460,6 +1461,131 @@ namespace Omni.Editor.BatchRendering
             }
 
             return program;
+        }
+
+        /// <summary>
+        /// SAMPLE_GIを呼ぶfragment entryへ、DOTS instancing下でunity_SHAr等が読む
+        /// キャッシュ変数(unity_DOTS_Sampled_SHAr等)を実際に埋めるための呼び出しを補います。
+        /// UNITY_ACCESS_DOTS_INSTANCED_PROPと違い、unity_SHArはUNITY_SETUP_DOTS_SH_COEFFS
+        /// (SetupDOTSSHCoeffs)を明示的に呼ぶまでstatic変数がゼロ初期化のままで、
+        /// GPUバッファへ正しい値をuploadしていても環境光ゼロ(=光源の乏しいシーンでは
+        /// 完全な黒)として描画されます。UNITY_SETUP_INSTANCE_IDは仕様上vertex/fragment
+        /// 両方で個別に呼ぶ必要があるため、Varyings側のinstance ID運搬(TRANSFER)と
+        /// fragment側のSETUPを合わせて補います。SAMPLE_GIを使わないShadowCaster/DepthOnly/
+        /// Picking等のpassは対象外です。
+        /// </summary>
+        private static string EnsureProgramFragmentSHSetup(string program)
+        {
+            if (program.IndexOf("SAMPLE_GI(", StringComparison.Ordinal) < 0)
+            {
+                return program;
+            }
+
+            MatchCollection entries = Regex.Matches(
+                program,
+                @"(?m)^\s*#pragma\s+fragment\s+(?<entry>[A-Za-z_]\w*)\s*$");
+            var names = new List<string>(entries.Count);
+            foreach (Match entry in entries)
+            {
+                string name = entry.Groups["entry"].Value;
+                if (!names.Contains(name)) names.Add(name);
+            }
+
+            foreach (string entry in names)
+            {
+                string escapedEntry = Regex.Escape(entry);
+                string signaturePattern =
+                    @"(?m)\b[A-Za-z_]\w*\s+" + escapedEntry +
+                    @"\s*\(\s*(?:in\s+)?(?<type>[A-Za-z_]\w*)\s+" +
+                    @"(?<parameter>[A-Za-z_]\w*)\s*\)\s*:\s*SV_Target\s*\{";
+                Match signature = Regex.Match(program, signaturePattern);
+                if (!signature.Success) continue;
+
+                string inputType = signature.Groups["type"].Value;
+                string parameter = signature.Groups["parameter"].Value;
+                string structPattern =
+                    @"(?s)\bstruct\s+" + Regex.Escape(inputType) +
+                    @"\s*\{(?<body>.*?)\};";
+                Match inputStruct = Regex.Match(program, structPattern);
+                if (!inputStruct.Success)
+                {
+                    throw new BuildFailedException(
+                        $"BRG fragment input struct was not found: {entry}({inputType}).");
+                }
+
+                if (inputStruct.Groups["body"].Value.IndexOf(
+                        "UNITY_VERTEX_INPUT_INSTANCE_ID",
+                        StringComparison.Ordinal) < 0)
+                {
+                    int insert = inputStruct.Groups["body"].Index +
+                        inputStruct.Groups["body"].Length;
+                    program = program.Insert(
+                        insert,
+                        "\n    UNITY_VERTEX_INPUT_INSTANCE_ID\n");
+                    signature = Regex.Match(program, signaturePattern);
+                }
+
+                program = EnsureVertexTransfersInstanceId(program, inputType);
+                signature = Regex.Match(program, signaturePattern);
+                if (!signature.Success) continue;
+
+                int bodyOpen = signature.Index + signature.Length - 1;
+                int bodyClose = FindMatchingBrace(program, bodyOpen);
+                if (bodyClose < 0)
+                {
+                    throw new BuildFailedException(
+                        $"BRG fragment function body is invalid: {entry}.");
+                }
+
+                if (program.IndexOf(
+                        "UNITY_SETUP_DOTS_SH_COEFFS",
+                        bodyOpen,
+                        bodyClose - bodyOpen,
+                        StringComparison.Ordinal) < 0)
+                {
+                    string setup =
+                        $"UNITY_SETUP_INSTANCE_ID({parameter});\n    " +
+                        "UNITY_SETUP_DOTS_SH_COEFFS;";
+                    program = program.Insert(bodyOpen + 1, "\n    " + setup);
+                }
+            }
+
+            return program;
+        }
+
+        /// <summary>
+        /// 指定したVaryings型を返すvertex entryのreturn文直前へ、instance IDを
+        /// 運ぶUNITY_TRANSFER_INSTANCE_IDを補います。既に運んでいる場合は変更しません。
+        /// </summary>
+        private static string EnsureVertexTransfersInstanceId(
+            string program, string varyingsType)
+        {
+            string escapedType = Regex.Escape(varyingsType);
+            string vertexPattern =
+                @"(?m)\b" + escapedType + @"\s+[A-Za-z_]\w*\s*\(\s*(?:in\s+)?" +
+                @"[A-Za-z_]\w*\s+(?<inputParam>[A-Za-z_]\w*)\s*\)\s*\{";
+            Match vertexSignature = Regex.Match(program, vertexPattern);
+            if (!vertexSignature.Success) return program;
+
+            int bodyOpen = vertexSignature.Index + vertexSignature.Length - 1;
+            int bodyClose = FindMatchingBrace(program, bodyOpen);
+            if (bodyClose < 0) return program;
+
+            string body = program.Substring(bodyOpen, bodyClose - bodyOpen + 1);
+            if (body.IndexOf("UNITY_TRANSFER_INSTANCE_ID", StringComparison.Ordinal) >= 0)
+            {
+                return program;
+            }
+
+            Match returnMatch = Regex.Match(body, @"return\s+(?<output>[A-Za-z_]\w*)\s*;");
+            if (!returnMatch.Success) return program;
+
+            string outputVar = returnMatch.Groups["output"].Value;
+            string inputParam = vertexSignature.Groups["inputParam"].Value;
+            string transfer =
+                "UNITY_TRANSFER_INSTANCE_ID(" + inputParam + ", " + outputVar + ");\n    ";
+            int insertIndex = bodyOpen + returnMatch.Index;
+            return program.Insert(insertIndex, transfer);
         }
 
         private static int FindMatchingBrace(string text, int open)
