@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading;
+using System.Text;
 using Omni;
 using Omni.Localization;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.Jobs;
 using UnityEngine.Rendering;
@@ -53,6 +56,15 @@ namespace Omni.BatchRendering
 
         private BatchRendererGroup m_Group;
         private BatchID m_BatchId;
+        // BatchRendererGroupのculling callbackはCameraごとに異なるBatchIDを選びます。
+        // viewIDはworker callbackから読むため、managed Dictionaryを直接参照せず、
+        // 固定配列の公開値だけを参照します。
+        private readonly Dictionary<ulong, int> m_CameraPacketSlots = new();
+        private readonly long[] m_CameraPacketSlotViewIds =
+            new long[RadialSceneBatchGpuLayout.CameraPacketCapacity];
+        private BatchID[] m_CameraBatchIds = Array.Empty<BatchID>();
+        private NativeArray<Vector4> m_CameraPacketUpload;
+        private int m_CameraPacketOverflowCount;
         private GraphicsBuffer m_Buffer;
         private TransformAccessArray m_Transforms;
         private RadialSceneBatchGpuLayout m_Layout;
@@ -92,6 +104,8 @@ namespace Omni.BatchRendering
         private bool m_LogicalChangeEventsSubscribed;
         private bool m_ResidentRegistrationActive;
         private bool m_Disposed;
+        private bool m_TransitionQuiesced;
+        private int m_ActiveCullingCallbacks;
         private bool m_FaultLogged;
         private int m_State = (int)RadialBatchBackendState.Disabled;
         private int m_CullingInvocationCount;
@@ -117,9 +131,37 @@ namespace Omni.BatchRendering
             new int[CameraDiagnosticCapacity];
         private readonly int[] m_CameraDiagnosticCommandCounts =
             new int[CameraDiagnosticCapacity];
+        private readonly long[] m_CameraDiagnosticBatchIds =
+            new long[CameraDiagnosticCapacity];
         private readonly int[] m_CameraDiagnosticVersions =
             new int[CameraDiagnosticCapacity];
         private int m_CameraDiagnosticSequence;
+        // Culling callbackが実際に出したDraw Commandを、診断専用の固定ringへ残します。
+        // managed collectionをcallback内で作らず、Scene View cameraだけを記録します。
+        private const int CommandDiagnosticCapacity = 64;
+        private readonly long[] m_CommandDiagnosticViewIds =
+            new long[CommandDiagnosticCapacity];
+        private readonly long[] m_CommandDiagnosticBatchIds =
+            new long[CommandDiagnosticCapacity];
+        private readonly long[] m_CommandDiagnosticMaterialIds =
+            new long[CommandDiagnosticCapacity];
+        private readonly long[] m_CommandDiagnosticMeshIds =
+            new long[CommandDiagnosticCapacity];
+        private readonly int[] m_CommandDiagnosticCommandIndices =
+            new int[CommandDiagnosticCapacity];
+        private readonly int[] m_CommandDiagnosticResidents =
+            new int[CommandDiagnosticCapacity];
+        private readonly int[] m_CommandDiagnosticVisibleOffsets =
+            new int[CommandDiagnosticCapacity];
+        private readonly int[] m_CommandDiagnosticVisibleCounts =
+            new int[CommandDiagnosticCapacity];
+        private readonly int[] m_CommandDiagnosticFirstVisible =
+            new int[CommandDiagnosticCapacity];
+        private readonly int[] m_CommandDiagnosticSecondVisible =
+            new int[CommandDiagnosticCapacity];
+        private readonly int[] m_CommandDiagnosticVersions =
+            new int[CommandDiagnosticCapacity];
+        private int m_CommandDiagnosticSequence;
         private int m_ResidentCount;
 
         internal RadialSceneBatchBackend()
@@ -136,6 +178,42 @@ namespace Omni.BatchRendering
 
         /// <summary>Renderer抑止まで完了したかを返します。</summary>
         public bool IsActive => State == RadialBatchBackendState.Active;
+
+        internal bool IsCullingIdleForEditorTransition =>
+            Volatile.Read(ref m_ActiveCullingCallbacks) == 0;
+
+        /// <summary>
+        /// Stops new native culling requests before an Editor Scene transition.
+        /// Resource disposal is intentionally deferred until the native callback
+        /// boundary has gone idle.
+        /// </summary>
+        internal void QuiesceForEditorSceneTransition()
+        {
+            if (m_Disposed || m_TransitionQuiesced)
+            {
+                return;
+            }
+
+            m_TransitionQuiesced = true;
+            Volatile.Write(ref m_State, (int)RadialBatchBackendState.Disabled);
+            // Renderer抑止の解放はNativeリソース解放を待つ必要がない。旧Scene
+            // Rendererが破棄される前に、forceRenderingOffを含めて同期的に戻す。
+            RestoreRendererOwnership();
+            if (m_Group == null)
+            {
+                return;
+            }
+
+            try
+            {
+                m_Group.SetEnabledViewTypes(Array.Empty<BatchCullingViewType>());
+            }
+            catch (Exception)
+            {
+                // The state guard above still prevents callback work if Unity
+                // rejects the view-type update during an active transition.
+            }
+        }
 
         /// <summary>backend状態です。</summary>
         public RadialBatchBackendState State => (RadialBatchBackendState)m_State;
@@ -169,9 +247,462 @@ namespace Omni.BatchRendering
         internal int LastCameraCommandCount => Volatile.Read(ref m_LastCameraCommandCount);
         internal RadialBatchViewKey LastCameraViewKey => new(
             unchecked((ulong)Volatile.Read(ref m_LastCameraViewEntityId)));
+        internal int CameraPacketSlotCount => m_CameraPacketSlots.Count;
+        internal int CameraBatchCount
+        {
+            get
+            {
+                int count = 0;
+                for (int index = 0; index < m_CameraBatchIds.Length; index++)
+                {
+                    if (m_CameraBatchIds[index] != BatchID.Null)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
+        internal int CameraPacketOverflowCount =>
+            Volatile.Read(ref m_CameraPacketOverflowCount);
+
+        /// <summary>
+        /// camera packet slotとBRG BatchIDの対応を、culling診断と同じ更新境界で
+        /// 確認できるようにします。最終共有packetだけでは別Cameraの描画後に上書き
+        /// されるため、実際にBatchIDへ結び付いたslotを記録します。
+        /// </summary>
+        internal string CameraPacketDiagnostics
+        {
+            get
+            {
+                if (m_CameraBatchIds.Length == 0) return "None";
+
+                var result = new StringBuilder();
+                result.Append("slot=0/view=0/batch=")
+                    .Append(m_CameraBatchIds[0].value);
+                for (int slot = 1; slot < m_CameraPacketSlotViewIds.Length; slot++)
+                {
+                    long viewId = Volatile.Read(ref m_CameraPacketSlotViewIds[slot]);
+                    if (viewId == 0L) continue;
+                    result.Append('|')
+                        .Append("slot=").Append(slot)
+                        .Append("/view=").Append(unchecked((ulong)viewId))
+                        .Append("/batch=").Append(m_CameraBatchIds[slot].value);
+                }
+
+                return result.ToString();
+            }
+        }
+
+        /// <summary>
+        /// 指定viewへ割り当てたcamera packetをRaw GraphicsBufferから読み戻します。
+        /// Scene ViewのBRG投影失敗時だけ呼び出す診断用APIで、通常の描画経路では
+        /// GPU同期を発生させません。
+        /// </summary>
+        internal string CameraPacketBufferDiagnosticsForView(RadialBatchViewKey viewKey)
+        {
+            if (m_Buffer == null)
+            {
+                return "Unavailable";
+            }
+
+            ulong viewId = viewKey.Value;
+            if (viewId == 0UL)
+            {
+                return "view=0";
+            }
+
+            if (!m_CameraPacketSlots.TryGetValue(viewId, out int slot))
+            {
+                return "view=" + viewId + "/slot=<missing>";
+            }
+
+            uint[] words = new uint[
+                RadialSceneBatchGpuLayout.CameraPacketVectorCount * 4];
+            try
+            {
+                int sourceWordOffset =
+                    m_Layout.GetCameraPacketOffset(slot) / sizeof(uint);
+                m_Buffer.GetData(words, 0, sourceWordOffset, words.Length);
+                return "view=" + viewId + "/slot=" + slot + "/byteOffset=" +
+                    m_Layout.GetCameraPacketOffset(slot) +
+                    "/state=" + ReadVector4(words, 0) +
+                    "/curve=" + ReadVector4(words, 4) +
+                    "/eye=" + ReadVector4(words, 8) +
+                    "/origin=" + ReadVector4(words, 12) +
+                    "/row0=" + ReadVector4(words, 16) +
+                    "/row1=" + ReadVector4(words, 20) +
+                    "/row2=" + ReadVector4(words, 24);
+            }
+            catch (Exception exception)
+            {
+                string message = exception.Message
+                    .Replace("\r", " ")
+                    .Replace("\n", " ");
+                return "view=" + viewId + "/slot=" + slot + "/readbackFailed=" +
+                    exception.GetType().Name + ":" + message;
+            }
+        }
+
+        private static Vector4 ReadVector4(uint[] words, int index)
+        {
+            return new Vector4(
+                BitConverter.ToSingle(BitConverter.GetBytes(words[index]), 0),
+                BitConverter.ToSingle(BitConverter.GetBytes(words[index + 1]), 0),
+                BitConverter.ToSingle(BitConverter.GetBytes(words[index + 2]), 0),
+                BitConverter.ToSingle(BitConverter.GetBytes(words[index + 3]), 0));
+        }
+
+        /// <summary>
+        /// 指定Rendererのradial per-instance値をRaw GraphicsBufferから読み戻します。
+        /// BRGの特定residentだけが投影から外れる場合の診断用です。
+        /// </summary>
+        internal string ResidentBufferDiagnosticsForRenderer(string rendererName)
+        {
+            if (m_Buffer == null || string.IsNullOrEmpty(rendererName))
+            {
+                return "Unavailable";
+            }
+
+            int resident = -1;
+            for (int index = 1; index < m_RendererByResident.Length; index++)
+            {
+                MeshRenderer renderer = m_RendererByResident[index];
+                if (renderer != null && renderer.name == rendererName)
+                {
+                    resident = index;
+                    break;
+                }
+            }
+
+            if (resident < 0)
+            {
+                return "renderer=" + rendererName + "/resident=<missing>";
+            }
+
+            try
+            {
+                float use = ReadBufferFloat(
+                    m_Layout.RadialUseTransformOffset + resident * sizeof(float));
+                Vector4 relative = ReadBufferVector4(
+                    m_Layout.RadialTransformRelativeOffset +
+                    resident * sizeof(float) * 4);
+                Vector4 exponents = ReadBufferVector4(
+                    m_Layout.RadialTransformExponentsOffset +
+                    resident * sizeof(float) * 4);
+                Vector4 basisRow0 = ReadBufferVector4(
+                    m_Layout.RadialBasisRow0Offset + resident * sizeof(float) * 4);
+                Vector4 basisRow1 = ReadBufferVector4(
+                    m_Layout.RadialBasisRow1Offset + resident * sizeof(float) * 4);
+                Vector4 basisRow2 = ReadBufferVector4(
+                    m_Layout.RadialBasisRow2Offset + resident * sizeof(float) * 4);
+                // BRGだけが黒く映る(=シェーディング欠落)障害の切り分け用。位置用basisと
+                // 別のnormal変換行列が壊れている(ゼロ/符号反転)と、法線がnormalize()で
+                // NaN化するかlightと逆向きになり、albedoが正しくても真っ黒になり得る。
+                Vector4 normalRow0 = ReadBufferVector4(
+                    m_Layout.RadialNormalRow0Offset + resident * sizeof(float) * 4);
+                Vector4 normalRow1 = ReadBufferVector4(
+                    m_Layout.RadialNormalRow1Offset + resident * sizeof(float) * 4);
+                Vector4 normalRow2 = ReadBufferVector4(
+                    m_Layout.RadialNormalRow2Offset + resident * sizeof(float) * 4);
+                // unity_SHCoefficientsが実際にゼロでないかの直接確認用(SHAr/SHAg/SHAbのみ)。
+                Vector4 shAr = ReadBufferVector4(
+                    m_Layout.SphericalHarmonicsOffset +
+                    resident * Marshal.SizeOf<SHCoefficients>());
+                Vector4 shAg = ReadBufferVector4(
+                    m_Layout.SphericalHarmonicsOffset +
+                    resident * Marshal.SizeOf<SHCoefficients>() + sizeof(float) * 4);
+                Vector4 shAb = ReadBufferVector4(
+                    m_Layout.SphericalHarmonicsOffset +
+                    resident * Marshal.SizeOf<SHCoefficients>() + sizeof(float) * 8);
+                float rigidAnchor = ReadBufferFloat(
+                    m_Layout.RadialUseRigidAnchorOffset + resident * sizeof(float));
+                float labelVisible = ReadBufferFloat(
+                    m_Layout.RadialLabelVisibleOffset + resident * sizeof(float));
+                Vector4 objectToWorld0 = ReadBufferVector4(
+                    m_Layout.ObjectToWorldOffset +
+                    resident * Marshal.SizeOf<RadialPackedMatrix>());
+                Vector4 objectToWorld1 = ReadBufferVector4(
+                    m_Layout.ObjectToWorldOffset +
+                    resident * Marshal.SizeOf<RadialPackedMatrix>() +
+                    sizeof(float) * 4);
+                Vector4 objectToWorld2 = ReadBufferVector4(
+                    m_Layout.ObjectToWorldOffset +
+                    resident * Marshal.SizeOf<RadialPackedMatrix>() +
+                    sizeof(float) * 8);
+                SceneInstanceData instance = m_Instances[resident];
+                MeshRenderer sourceRenderer = m_RendererByResident[resident];
+                // GPUバッファ読み戻し(objectToWorld0-2)と、CPU側が実際にBRGへ投入した
+                // Renderer.localToWorldMatrixを併記します。両者が一致していれば
+                // upload契約は健全で、投影ズレの原因はshader側の読み出し・分岐にあります。
+                Matrix4x4 cpuLocalToWorld = sourceRenderer != null
+                    ? sourceRenderer.localToWorldMatrix
+                    : Matrix4x4.zero;
+                return "renderer=" + rendererName + "/resident=" + resident +
+                    "/use=" + use + "/relative=" + relative +
+                    "/exponents=" + exponents + "/basis0=" + basisRow0 +
+                    "/basis1=" + basisRow1 + "/basis2=" + basisRow2 +
+                    "/normalRow0=" + normalRow0 + "/normalRow1=" + normalRow1 +
+                    "/normalRow2=" + normalRow2 +
+                    "/shAr=" + shAr + "/shAg=" + shAg + "/shAb=" + shAb +
+                    "/rigid=" + rigidAnchor + "/label=" + labelVisible +
+                    "/objectToWorld0=" + objectToWorld0 +
+                    "/objectToWorld1=" + objectToWorld1 +
+                    "/objectToWorld2=" + objectToWorld2 +
+                    "/cpuLocalToWorldRow0=" + cpuLocalToWorld.GetRow(0) +
+                    "/cpuLocalToWorldRow1=" + cpuLocalToWorld.GetRow(1) +
+                    "/cpuLocalToWorldRow2=" + cpuLocalToWorld.GetRow(2) +
+                    "/managedCenter=" + instance.Center +
+                    "/managedExtents=" + instance.Extents;
+            }
+            catch (Exception exception)
+            {
+                string message = exception.Message
+                    .Replace("\r", " ")
+                    .Replace("\n", " ");
+                return "renderer=" + rendererName + "/resident=" + resident +
+                    "/readbackFailed=" + exception.GetType().Name + ":" + message;
+            }
+        }
+
+        private float ReadBufferFloat(int byteOffset)
+        {
+            uint[] words = new uint[1];
+            m_Buffer.GetData(words, 0, byteOffset / sizeof(uint), words.Length);
+            return BitConverter.ToSingle(BitConverter.GetBytes(words[0]), 0);
+        }
+
+        private Vector4 ReadBufferVector4(int byteOffset)
+        {
+            uint[] words = new uint[4];
+            m_Buffer.GetData(words, 0, byteOffset / sizeof(uint), words.Length);
+            return ReadVector4(words, 0);
+        }
+
+        internal void RecordDrawCommandDiagnostics(
+            RadialBatchViewKey viewKey,
+            BatchID batchId,
+            BatchMaterialID materialId,
+            BatchMeshID meshId,
+            int commandIndex,
+            int representativeResident,
+            int visibleOffset,
+            int visibleCount,
+            int firstVisible,
+            int secondVisible)
+        {
+            int sequence = Interlocked.Increment(ref m_CommandDiagnosticSequence);
+            int slot = sequence & (CommandDiagnosticCapacity - 1);
+            Volatile.Write(ref m_CommandDiagnosticVersions[slot], 0);
+            Volatile.Write(
+                ref m_CommandDiagnosticViewIds[slot],
+                unchecked((long)viewKey.Value));
+            Volatile.Write(
+                ref m_CommandDiagnosticBatchIds[slot],
+                batchId.value);
+            Volatile.Write(
+                ref m_CommandDiagnosticMaterialIds[slot],
+                materialId.value);
+            Volatile.Write(
+                ref m_CommandDiagnosticMeshIds[slot],
+                meshId.value);
+            Volatile.Write(ref m_CommandDiagnosticCommandIndices[slot], commandIndex);
+            Volatile.Write(ref m_CommandDiagnosticResidents[slot], representativeResident);
+            Volatile.Write(ref m_CommandDiagnosticVisibleOffsets[slot], visibleOffset);
+            Volatile.Write(ref m_CommandDiagnosticVisibleCounts[slot], visibleCount);
+            Volatile.Write(ref m_CommandDiagnosticFirstVisible[slot], firstVisible);
+            Volatile.Write(ref m_CommandDiagnosticSecondVisible[slot], secondVisible);
+            Volatile.Write(ref m_CommandDiagnosticVersions[slot], sequence);
+        }
+
+        internal string DrawCommandDiagnosticsForView(RadialBatchViewKey viewKey)
+        {
+            long expectedViewId = unchecked((long)viewKey.Value);
+            var result = new StringBuilder();
+            for (int slot = 0; slot < CommandDiagnosticCapacity; slot++)
+            {
+                int before = Volatile.Read(ref m_CommandDiagnosticVersions[slot]);
+                if (before == 0 ||
+                    Volatile.Read(ref m_CommandDiagnosticViewIds[slot]) != expectedViewId)
+                {
+                    continue;
+                }
+
+                long batchId = Volatile.Read(ref m_CommandDiagnosticBatchIds[slot]);
+                long materialId = Volatile.Read(ref m_CommandDiagnosticMaterialIds[slot]);
+                long meshId = Volatile.Read(ref m_CommandDiagnosticMeshIds[slot]);
+                int commandIndex =
+                    Volatile.Read(ref m_CommandDiagnosticCommandIndices[slot]);
+                int resident = Volatile.Read(ref m_CommandDiagnosticResidents[slot]);
+                int visibleOffset =
+                    Volatile.Read(ref m_CommandDiagnosticVisibleOffsets[slot]);
+                int visibleCount =
+                    Volatile.Read(ref m_CommandDiagnosticVisibleCounts[slot]);
+                int firstVisible =
+                    Volatile.Read(ref m_CommandDiagnosticFirstVisible[slot]);
+                int secondVisible =
+                    Volatile.Read(ref m_CommandDiagnosticSecondVisible[slot]);
+                if (before != Volatile.Read(ref m_CommandDiagnosticVersions[slot]))
+                {
+                    continue;
+                }
+
+                if (result.Length > 0) result.Append('|');
+                result.Append("seq=").Append(before)
+                    .Append("/command=").Append(commandIndex)
+                    .Append("/resident=").Append(resident)
+                    .Append("/batch=").Append(batchId)
+                    .Append("/material=").Append(materialId)
+                    .Append("/mesh=").Append(meshId)
+                    .Append("/visible=").Append(visibleOffset)
+                    .Append('+').Append(visibleCount)
+                    .Append("/ids=").Append(firstVisible)
+                    .Append(',').Append(secondVisible);
+            }
+
+            return result.Length == 0 ? "None" : result.ToString();
+        }
+
+        /// <summary>
+        /// RadialGlobalのbeginCameraRenderingで確定したpacketを、このbackendの
+        /// camera専用RawBuffer slotへ公開します。公開順はpacket upload→slot ownerです。
+        /// </summary>
+        internal bool SetSharedCameraPacket(
+            Camera camera,
+            in RadialGlobalRenderSystem.SharedCameraPacket packet)
+        {
+            if (camera == null || m_Disposed || m_Buffer == null ||
+                !m_CameraPacketUpload.IsCreated || m_CameraBatchIds.Length == 0)
+            {
+                return false;
+            }
+
+            EntityId cameraId = camera.GetEntityId();
+            ulong cameraKey = EntityId.ToULong(cameraId);
+            if (cameraKey == 0UL)
+            {
+                return false;
+            }
+
+            bool added = false;
+            BatchID createdBatchId = BatchID.Null;
+            int slot;
+            if (!m_CameraPacketSlots.TryGetValue(cameraKey, out slot))
+            {
+                slot = FindFreeCameraPacketSlot();
+                if (slot < 0)
+                {
+                    Interlocked.Increment(ref m_CameraPacketOverflowCount);
+                    return false;
+                }
+
+                m_CameraPacketSlots.Add(cameraKey, slot);
+                added = true;
+            }
+
+            try
+            {
+                m_CameraPacketUpload[0] = packet.State;
+                m_CameraPacketUpload[1] = packet.Curve;
+                m_CameraPacketUpload[2] = packet.EyeRelative;
+                m_CameraPacketUpload[3] = packet.OriginRelative;
+                m_CameraPacketUpload[4] = packet.ViewRow0;
+                m_CameraPacketUpload[5] = packet.ViewRow1;
+                m_CameraPacketUpload[6] = packet.ViewRow2;
+                NativeArray<uint> words = m_CameraPacketUpload.Reinterpret<uint>(
+                    UnsafeUtility.SizeOf<Vector4>());
+                m_Buffer.SetData(
+                    words,
+                    0,
+                    m_Layout.GetCameraPacketOffset(slot) / sizeof(uint),
+                    words.Length);
+
+                if (m_CameraBatchIds[slot] == BatchID.Null)
+                {
+                    createdBatchId = CreateCameraBatch(slot);
+                    if (createdBatchId == BatchID.Null)
+                    {
+                        throw new InvalidOperationException(
+                            "BatchRendererGroup returned BatchID.Null for a camera packet.");
+                    }
+
+                    m_CameraBatchIds[slot] = createdBatchId;
+                }
+
+                // culling callbackがこのcameraのBatchIDを選ぶのは、GPU値のuploadと
+                // metadata登録が完了した後だけです。既存slotの更新時も同じ順序を保ちます。
+                Volatile.Write(
+                    ref m_CameraPacketSlotViewIds[slot],
+                    unchecked((long)cameraKey));
+                return true;
+            }
+            catch
+            {
+                if (createdBatchId != BatchID.Null)
+                {
+                    m_Group?.RemoveBatch(createdBatchId);
+                    m_CameraBatchIds[slot] = BatchID.Null;
+                }
+
+                if (added)
+                {
+                    m_CameraPacketSlots.Remove(cameraKey);
+                }
+
+                return false;
+            }
+        }
+
+        private int FindFreeCameraPacketSlot()
+        {
+            for (int slot = 1; slot < m_CameraPacketSlotViewIds.Length; slot++)
+            {
+                if (Volatile.Read(ref m_CameraPacketSlotViewIds[slot]) == 0L)
+                {
+                    return slot;
+                }
+            }
+
+            return -1;
+        }
+
+        private BatchID ResolveCameraBatchId(EntityId viewId)
+        {
+            ulong cameraKey = EntityId.ToULong(viewId);
+            if (cameraKey != 0UL)
+            {
+                long expected = unchecked((long)cameraKey);
+                for (int slot = 1; slot < m_CameraPacketSlotViewIds.Length; slot++)
+                {
+                    if (Volatile.Read(ref m_CameraPacketSlotViewIds[slot]) != expected)
+                    {
+                        continue;
+                    }
+
+                    BatchID cameraBatchId = m_CameraBatchIds[slot];
+                    if (cameraBatchId != BatchID.Null)
+                    {
+                        return cameraBatchId;
+                    }
+                }
+            }
+
+            // beginCameraRendering前、または未知のviewではslot 0のidentity packetへ
+            // 安全に縮退します。通常のScene View描画は上のcamera-specific BatchIDを使います。
+            return m_BatchId;
+        }
 
         internal int RecordCameraCullingDiagnostics(
             RadialBatchViewKey viewKey, int visibleCount, int commandCount)
+        {
+            return RecordCameraCullingDiagnostics(
+                viewKey, visibleCount, commandCount, BatchID.Null);
+        }
+
+        internal int RecordCameraCullingDiagnostics(
+            RadialBatchViewKey viewKey, int visibleCount, int commandCount,
+            BatchID batchId)
         {
             int sequence = Interlocked.Increment(ref m_CameraDiagnosticSequence);
             int slot = sequence & (CameraDiagnosticCapacity - 1);
@@ -181,6 +712,7 @@ namespace Omni.BatchRendering
                 unchecked((long)viewKey.Value));
             Volatile.Write(ref m_CameraDiagnosticVisibleCounts[slot], visibleCount);
             Volatile.Write(ref m_CameraDiagnosticCommandCounts[slot], commandCount);
+            Volatile.Write(ref m_CameraDiagnosticBatchIds[slot], batchId.value);
             // versionを最後に公開し、main threadが半端なpacketを読まないようにします。
             Volatile.Write(ref m_CameraDiagnosticVersions[slot], sequence);
             return sequence;
@@ -222,6 +754,37 @@ namespace Omni.BatchRendering
 
             return sequence != 0;
         }
+
+        internal bool TryGetCameraCullingBatchIdForDiagnostics(
+            RadialBatchViewKey viewKey, out uint batchId)
+        {
+            batchId = 0U;
+            int sequence = 0;
+            long expected = unchecked((long)viewKey.Value);
+            for (int slot = 0; slot < CameraDiagnosticCapacity; slot++)
+            {
+                int before = Volatile.Read(ref m_CameraDiagnosticVersions[slot]);
+                if (before <= sequence || before == 0 ||
+                    Volatile.Read(ref m_CameraDiagnosticViewIds[slot]) != expected)
+                {
+                    continue;
+                }
+
+                long candidate = Volatile.Read(ref m_CameraDiagnosticBatchIds[slot]);
+                if (before != Volatile.Read(ref m_CameraDiagnosticVersions[slot]))
+                {
+                    continue;
+                }
+
+                sequence = before;
+                batchId = unchecked((uint)candidate);
+            }
+
+            return sequence != 0;
+        }
+
+        internal uint DefaultCameraBatchIdForDiagnostics =>
+            m_CameraBatchIds.Length > 0 ? m_CameraBatchIds[0].value : m_BatchId.value;
         internal ulong LastDrawRangeSceneCullingMask =>
             unchecked((ulong)Volatile.Read(ref m_LastDrawRangeSceneCullingMask));
 
@@ -307,6 +870,54 @@ namespace Omni.BatchRendering
             m_RadialTransformExponents.IsCreated && m_RadialTransformExponents.Length > 1
                 ? m_RadialTransformExponents[1]
                 : Vector4.zero;
+        internal string ResidentDiagnostics
+        {
+            get
+            {
+                if (!m_Instances.IsCreated || m_RendererByResident.Length == 0)
+                {
+                    return "None";
+                }
+
+                var result = new StringBuilder();
+                int count = Math.Min(m_RendererByResident.Length, m_Instances.Length);
+                for (int resident = 1; resident < count; resident++)
+                {
+                    MeshRenderer renderer = m_RendererByResident[resident];
+                    if (renderer == null)
+                    {
+                        continue;
+                    }
+
+                    if (result.Length > 0)
+                    {
+                        result.Append('|');
+                    }
+
+                    result.Append(resident)
+                        .Append(':')
+                        .Append(renderer.name)
+                        .Append("/enabled:")
+                        .Append(m_Instances[resident].Enabled)
+                        .Append("/use:")
+                        .Append(m_UseRadialTransform.IsCreated
+                            ? m_UseRadialTransform[resident]
+                            : 0f)
+                        .Append("/relative:")
+                        .Append(m_RadialTransformRelative.IsCreated
+                            ? m_RadialTransformRelative[resident]
+                            : Vector4.zero)
+                        .Append("/exponents:")
+                        .Append(m_RadialTransformExponents.IsCreated
+                            ? m_RadialTransformExponents[resident]
+                            : Vector4.zero)
+                        .Append("/world:")
+                        .Append(renderer.transform.position);
+                }
+
+                return result.ToString();
+            }
+        }
         internal Vector4 FirstResidentRadialBasisRow0 =>
             m_RadialBasisRow0.IsCreated && m_RadialBasisRow0.Length > 1
                 ? m_RadialBasisRow0[1]
@@ -333,6 +944,55 @@ namespace Omni.BatchRendering
                 return "batch=" + m_BatchId.value + ", meshId=" + batch.MeshId.value +
                     ", materialId=" + batch.MaterialId.value + ", mesh=" + mesh +
                     ", material=" + material + ", submesh=" + batch.SubmeshIndex;
+            }
+        }
+
+        internal string BatchRegistrationDiagnostics
+        {
+            get
+            {
+                if (!m_Batches.IsCreated || m_Batches.Length == 0) return "None";
+                var result = new StringBuilder();
+                for (int index = 0; index < m_Batches.Length; index++)
+                {
+                    SceneBatchData batch = m_Batches[index];
+                    string mesh = "<unresolved>";
+                    foreach (KeyValuePair<Mesh, BatchMeshID> pair in m_MeshIds)
+                    {
+                        if (pair.Value != batch.MeshId) continue;
+                        mesh = pair.Key?.name ?? "<null>";
+                        break;
+                    }
+
+                    string material = "<unresolved>";
+                    foreach (KeyValuePair<Material, BatchMaterialID> pair in m_MaterialIds)
+                    {
+                        if (pair.Value != batch.MaterialId) continue;
+                        Material value = pair.Key;
+                        Shader shader = value?.shader;
+                        material = (value?.name ?? "<null>") + "/" +
+                            (shader?.name ?? "<null shader>") +
+                            "/dots=" + (value?.IsKeywordEnabled("DOTS_INSTANCING_ON") ?? false) +
+                            "/supported=" + (shader?.isSupported ?? false) +
+                            "/instancing=" + (value?.enableInstancing ?? false) +
+                            "/passes=" + (value?.passCount ?? -1) +
+                            "/forward=" + (value != null ? value.FindPass("ForwardLit") : -1);
+                        break;
+                    }
+
+                    if (result.Length > 0) result.Append('|');
+                    result.Append("index=").Append(index)
+                        .Append("/meshId=").Append(batch.MeshId.value)
+                        .Append("/materialId=").Append(batch.MaterialId.value)
+                        .Append("/mesh=").Append(mesh)
+                        .Append("/material=").Append(material)
+                        .Append("/submesh=").Append(batch.SubmeshIndex)
+                        .Append("/instances=").Append(batch.InstanceStart)
+                        .Append('+').Append(batch.InstanceCount)
+                        .Append("/transparent=").Append(batch.Transparent != 0);
+                }
+
+                return result.ToString();
             }
         }
 

@@ -78,8 +78,10 @@ float4 _OmniRadialCamera_ViewRow0;
 float4 _OmniRadialCamera_ViewRow1;
 float4 _OmniRadialCamera_ViewRow2;
 
-// Scene Mesh BRGはobject固有値だけをDOTS instance dataから読みます。
-// Camera固有値は既存の順序付き_OmniRadialCamera_* packetを共有します。
+// Scene Mesh BRGはobject固有値とcamera固有値の両方をDOTS instance dataから読みます。
+// camera packetはcameraごとのBRG BatchIDが参照する固定buffer領域へ書き込みます。
+// これにより、同じEditor frameでGame/Preview/Scene Viewが描画されても、後続Cameraの
+// global packetでScene Viewの頂点変換が上書きされません。
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
 UNITY_DOTS_INSTANCING_START(UserPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float, _RadialGlobal_UseRadialTransform)
@@ -93,8 +95,80 @@ UNITY_DOTS_INSTANCING_START(UserPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float4, _RadialGlobal_RadialTransformNormalRow2)
     UNITY_DOTS_INSTANCED_PROP(float, _RadialGlobal_UseRigidAnchor)
     UNITY_DOTS_INSTANCED_PROP(float, _RadialGlobal_LabelVisible)
+#if defined(OMNI_BRG_SIDECAR)
+    UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_State)
+    UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_Curve)
+    UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_EyeRelative)
+    UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_OriginRelative)
+    UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_ViewRow0)
+    UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_ViewRow1)
+    UNITY_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_ViewRow2)
+#endif
 UNITY_DOTS_INSTANCING_END(UserPropertyMetadata)
 #endif
+
+float4 ScaleSpaceRadialCameraStateValue()
+{
+#if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
+    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_State);
+#else
+    return _OmniRadialCamera_State;
+#endif
+}
+
+float4 ScaleSpaceRadialCameraCurveValue()
+{
+#if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
+    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_Curve);
+#else
+    return _OmniRadialCamera_Curve;
+#endif
+}
+
+float4 ScaleSpaceRadialCameraEyeRelativeValue()
+{
+#if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
+    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_EyeRelative);
+#else
+    return _OmniRadialCamera_EyeRelative;
+#endif
+}
+
+float4 ScaleSpaceRadialCameraOriginRelativeValue()
+{
+#if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
+    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_OriginRelative);
+#else
+    return _OmniRadialCamera_OriginRelative;
+#endif
+}
+
+float4 ScaleSpaceRadialCameraViewRow0Value()
+{
+#if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
+    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_ViewRow0);
+#else
+    return _OmniRadialCamera_ViewRow0;
+#endif
+}
+
+float4 ScaleSpaceRadialCameraViewRow1Value()
+{
+#if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
+    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_ViewRow1);
+#else
+    return _OmniRadialCamera_ViewRow1;
+#endif
+}
+
+float4 ScaleSpaceRadialCameraViewRow2Value()
+{
+#if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
+    return UNITY_ACCESS_DOTS_INSTANCED_PROP(float4, _OmniRadialCamera_ViewRow2);
+#else
+    return _OmniRadialCamera_ViewRow2;
+#endif
+}
 
 float ScaleSpaceRadialUseTransformValue()
 {
@@ -110,7 +184,7 @@ float ScaleSpaceRadialLabelVisibleValue()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
     return UNITY_ACCESS_DOTS_INSTANCED_PROP(float, _RadialGlobal_LabelVisible) *
-        _OmniRadialCamera_State.y;
+        ScaleSpaceRadialCameraStateValue().y;
 #else
     return _RadialGlobal_LabelVisible;
 #endif
@@ -201,7 +275,7 @@ float ScaleSpaceRadialUseRigidAnchorValue()
 float4 ScaleSpaceRadialCurveValue()
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    return _OmniRadialCamera_Curve;
+    return ScaleSpaceRadialCameraCurveValue();
 #else
     return float4(_RadialGlobal_RadialScale, _RadialGlobal_Mode,
         _RadialGlobal_LinearRadius, _RadialGlobal_Log2ViewScale);
@@ -214,8 +288,8 @@ void ScaleSpaceRadialCenterRelative(out float3 mantissa, out float exponent)
     float4 exponents = ScaleSpaceRadialTransformExponentsValue();
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
     RadialAddExponentVectors(
-        _OmniRadialCamera_OriginRelative.xyz,
-        _OmniRadialCamera_OriginRelative.w,
+        ScaleSpaceRadialCameraOriginRelativeValue().xyz,
+        ScaleSpaceRadialCameraOriginRelativeValue().w,
         center.xyz,
         exponents.x,
         mantissa,
@@ -236,7 +310,7 @@ bool ScaleSpaceRadialUsesPreciseLogicalTransform()
 bool ScaleSpaceRadialUsesSharedUnityTransform()
 {
     return ScaleSpaceRadialUseTransformValue() < -0.5f &&
-        _OmniRadialCamera_State.x > 0.5f;
+        ScaleSpaceRadialCameraStateValue().x > 0.5f;
 }
 
 // 既存の手書きForward/Depth/Picking passはこの名前を頂点warpのgateとして使います。
@@ -333,8 +407,8 @@ void ScaleSpaceRadialCameraFacingLabelFrame(
     float3 cameraDirectionMantissa;
     float cameraDirectionExponent;
     RadialAddExponentVectors(
-        _OmniRadialCamera_EyeRelative.xyz,
-        _OmniRadialCamera_EyeRelative.w,
+        ScaleSpaceRadialCameraEyeRelativeValue().xyz,
+        ScaleSpaceRadialCameraEyeRelativeValue().w,
         -centerMantissa,
         centerExponent,
         cameraDirectionMantissa,
@@ -342,7 +416,7 @@ void ScaleSpaceRadialCameraFacingLabelFrame(
     float3 directionToCamera = ScaleSpaceRadialSafeNormalize(
         cameraDirectionMantissa,
         -ScaleSpaceRadialSafeNormalize(
-            _OmniRadialCamera_ViewRow2.xyz,
+            ScaleSpaceRadialCameraViewRow2Value().xyz,
             float3(0.0f, 0.0f, 1.0f)));
 
     float3x3 sphereBasis = ScaleSpaceRadialBasis();
@@ -362,7 +436,7 @@ void ScaleSpaceRadialCameraFacingLabelFrame(
 
     float3 forward = -directionToCamera;
     float3 cameraUp = ScaleSpaceRadialSafeNormalize(
-        _OmniRadialCamera_ViewRow1.xyz,
+        ScaleSpaceRadialCameraViewRow1Value().xyz,
         float3(0.0f, 1.0f, 0.0f));
     float3 rejectedUp = cameraUp - forward * dot(cameraUp, forward);
     float3 fallbackUp = abs(forward.y) > 0.9f
@@ -401,19 +475,19 @@ RadialMapSample ScaleSpaceRadialEyeSample()
     if (ScaleSpaceRadialUsesSharedUnityTransform())
     {
         return RadialSampleRelativeExponent(
-            _OmniRadialCamera_EyeRelative.xyz,
-            _OmniRadialCamera_EyeRelative.w,
-            _OmniRadialCamera_Curve.x,
-            _OmniRadialCamera_Curve.y,
-            _OmniRadialCamera_Curve.z,
-            _OmniRadialCamera_Curve.w);
+            ScaleSpaceRadialCameraEyeRelativeValue().xyz,
+            ScaleSpaceRadialCameraEyeRelativeValue().w,
+            ScaleSpaceRadialCameraCurveValue().x,
+            ScaleSpaceRadialCameraCurveValue().y,
+            ScaleSpaceRadialCameraCurveValue().z,
+            ScaleSpaceRadialCameraCurveValue().w);
     }
 
     float4 curve = ScaleSpaceRadialCurveValue();
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
     return RadialSampleRelativeExponent(
-        _OmniRadialCamera_EyeRelative.xyz,
-        _OmniRadialCamera_EyeRelative.w,
+        ScaleSpaceRadialCameraEyeRelativeValue().xyz,
+        ScaleSpaceRadialCameraEyeRelativeValue().w,
         curve.x, curve.y, curve.z, curve.w);
 #else
     return RadialSampleRelativeExponent(
@@ -434,8 +508,8 @@ RadialMapSample ScaleSpaceRadialObjectSample(float3 positionOS)
         // これにより論理Scene Viewでもcamera physical pivotに依存せずobject-centerを得ます。
         float3 objectWorld = TransformObjectToWorld(positionOS);
         RadialAddExponentVectors(
-            _OmniRadialCamera_OriginRelative.xyz,
-            _OmniRadialCamera_OriginRelative.w,
+            ScaleSpaceRadialCameraOriginRelativeValue().xyz,
+            ScaleSpaceRadialCameraOriginRelativeValue().w,
             objectWorld,
             0.0f,
             relativeMantissa,
@@ -443,10 +517,10 @@ RadialMapSample ScaleSpaceRadialObjectSample(float3 positionOS)
         return RadialSampleRelativeExponent(
             relativeMantissa,
             relativeExponent,
-            _OmniRadialCamera_Curve.x,
-            _OmniRadialCamera_Curve.y,
-            _OmniRadialCamera_Curve.z,
-            _OmniRadialCamera_Curve.w);
+            ScaleSpaceRadialCameraCurveValue().x,
+            ScaleSpaceRadialCameraCurveValue().y,
+            ScaleSpaceRadialCameraCurveValue().z,
+            ScaleSpaceRadialCameraCurveValue().w);
     }
 
     float3 localMantissa = mul(ScaleSpaceRadialBasis(), positionOS);
@@ -541,8 +615,8 @@ float3 ScaleSpaceRadialObjectToLogicalViewDirection(float3 positionOS)
         // OriginRelative と object world を指数整列して、Logical中心基準へ揃えます。
         float3 objectWorld = TransformObjectToWorld(positionOS);
         RadialAddExponentVectors(
-            _OmniRadialCamera_OriginRelative.xyz,
-            _OmniRadialCamera_OriginRelative.w,
+            ScaleSpaceRadialCameraOriginRelativeValue().xyz,
+            ScaleSpaceRadialCameraOriginRelativeValue().w,
             objectWorld,
             0.0f,
             objectMantissa,
@@ -568,14 +642,14 @@ float3 ScaleSpaceRadialObjectToLogicalViewDirection(float3 positionOS)
     float3 eyeMantissa;
     float eyeExponent;
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    eyeMantissa = _OmniRadialCamera_EyeRelative.xyz;
-    eyeExponent = _OmniRadialCamera_EyeRelative.w;
+    eyeMantissa = ScaleSpaceRadialCameraEyeRelativeValue().xyz;
+    eyeExponent = ScaleSpaceRadialCameraEyeRelativeValue().w;
 #else
     // Shared modeはcamera packet、precise modeはMaterialPropertyBlock packetを使用します。
     if (ScaleSpaceRadialUsesSharedUnityTransform())
     {
-        eyeMantissa = _OmniRadialCamera_EyeRelative.xyz;
-        eyeExponent = _OmniRadialCamera_EyeRelative.w;
+        eyeMantissa = ScaleSpaceRadialCameraEyeRelativeValue().xyz;
+        eyeExponent = ScaleSpaceRadialCameraEyeRelativeValue().w;
     }
     else
     {
@@ -596,10 +670,10 @@ float3 ScaleSpaceRadialObjectToLogicalViewDirection(float3 positionOS)
 
     float3 viewRow2;
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    viewRow2 = _OmniRadialCamera_ViewRow2.xyz;
+    viewRow2 = ScaleSpaceRadialCameraViewRow2Value().xyz;
 #else
     viewRow2 = ScaleSpaceRadialUsesSharedUnityTransform()
-        ? _OmniRadialCamera_ViewRow2.xyz
+        ? ScaleSpaceRadialCameraViewRow2Value().xyz
         : _RadialGlobal_ViewRow2.xyz;
 #endif
     // URPのViewDirectionWSは「表面からカメラへ」向きです。
@@ -611,17 +685,17 @@ float3 ScaleSpaceRadialObjectToLogicalViewDirection(float3 positionOS)
 float3 ScaleSpaceRadialCameraRelativeToView(float3 cameraRelative)
 {
 #if defined(UNITY_DOTS_INSTANCING_ENABLED)
-    float3 row0 = _OmniRadialCamera_ViewRow0.xyz;
-    float3 row1 = _OmniRadialCamera_ViewRow1.xyz;
-    float3 row2 = _OmniRadialCamera_ViewRow2.xyz;
+    float3 row0 = ScaleSpaceRadialCameraViewRow0Value().xyz;
+    float3 row1 = ScaleSpaceRadialCameraViewRow1Value().xyz;
+    float3 row2 = ScaleSpaceRadialCameraViewRow2Value().xyz;
 #else
     bool useCameraPacket = ScaleSpaceRadialUsesSharedUnityTransform();
     float3 row0 = useCameraPacket
-        ? _OmniRadialCamera_ViewRow0.xyz : _RadialGlobal_ViewRow0.xyz;
+        ? ScaleSpaceRadialCameraViewRow0Value().xyz : _RadialGlobal_ViewRow0.xyz;
     float3 row1 = useCameraPacket
-        ? _OmniRadialCamera_ViewRow1.xyz : _RadialGlobal_ViewRow1.xyz;
+        ? ScaleSpaceRadialCameraViewRow1Value().xyz : _RadialGlobal_ViewRow1.xyz;
     float3 row2 = useCameraPacket
-        ? _OmniRadialCamera_ViewRow2.xyz : _RadialGlobal_ViewRow2.xyz;
+        ? ScaleSpaceRadialCameraViewRow2Value().xyz : _RadialGlobal_ViewRow2.xyz;
 #endif
 
     // C#配布前や古いマテリアルでは、translationを捨てたUnity viewの3x3だけへ安全に縮退します。

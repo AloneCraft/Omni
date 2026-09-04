@@ -3,6 +3,9 @@ using Omni.BatchRendering;
 using Omni.Core;
 using Unity.Mathematics;
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 /// <summary>
 /// 親球の論理表面上へ、描画中カメラを向くTMPラベル姿勢を供給します。
@@ -14,6 +17,9 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
 {
     private MeshRenderer m_LabelRenderer;
     private RadialBatchInstanceHandle m_BatchHandle;
+#if UNITY_EDITOR
+    private bool m_ValidationRegistrationScheduled;
+#endif
 
     private void OnEnable()
     {
@@ -55,9 +61,35 @@ public sealed class SphereLabelBillboard : MonoBehaviour,
 
     private void OnValidate()
     {
+#if UNITY_EDITOR
+        // OnValidateはAddComponent直後のOnDidAddComponentからも同期的に呼ばれるため、
+        // ここでそのままRegisterRendererを呼ぶとOnEnableより前の未初期化状態で
+        // 登録してしまう。EditorApplication.delayCallへ一度だけ遅延させ、
+        // 安全なEditor更新境界まで実登録を待つ。
+        if (!this.m_ValidationRegistrationScheduled)
+        {
+            this.m_ValidationRegistrationScheduled = true;
+            EditorApplication.delayCall += this.DeferredValidateRegistration;
+        }
+#else
+        this.RegisterRenderer();
+        RadialGlobalRenderSystem.MarkDirty();
+#endif
+    }
+
+#if UNITY_EDITOR
+    private void DeferredValidateRegistration()
+    {
+        this.m_ValidationRegistrationScheduled = false;
+        if (this == null || !this.isActiveAndEnabled)
+        {
+            return;
+        }
+
         this.RegisterRenderer();
         RadialGlobalRenderSystem.MarkDirty();
     }
+#endif
 
     /// <summary>
     /// 球面アンカー、カメラ向き回転、親球の累積Scaleをカメラ単位の論理姿勢として返します。

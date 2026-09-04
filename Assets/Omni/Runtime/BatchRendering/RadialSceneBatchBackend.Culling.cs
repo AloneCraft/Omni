@@ -20,9 +20,30 @@ namespace Omni.BatchRendering
             BatchCullingOutput output,
             IntPtr userContext)
         {
+            System.Threading.Interlocked.Increment(
+                ref m_ActiveCullingCallbacks);
+            try
+            {
+                return PerformCulling(
+                    rendererGroup, context, output, userContext);
+            }
+            finally
+            {
+                System.Threading.Interlocked.Decrement(
+                    ref m_ActiveCullingCallbacks);
+            }
+        }
+
+        private JobHandle PerformCulling(
+            BatchRendererGroup rendererGroup,
+            BatchCullingContext context,
+            BatchCullingOutput output,
+            IntPtr userContext)
+        {
             var outputCommands =
                 (BatchCullingOutputDrawCommands*)output.drawCommands.GetUnsafePtr();
-            if (!IsActive || m_Disposed || m_State == (int)RadialBatchBackendState.Faulted)
+            if (!IsActive || m_Disposed || m_TransitionQuiesced ||
+                m_State == (int)RadialBatchBackendState.Faulted)
                 return default;
 
             try
@@ -51,6 +72,17 @@ namespace Omni.BatchRendering
                         snapshot.IsFailOpen);
                 }
 
+                if (!ValidateCullingInputs(
+                        context.cullingPlanes,
+                        out string invalidInputReason))
+                {
+                    EnterFatalFault(invalidInputReason);
+                    *outputCommands = default;
+                    return default;
+                }
+
+                BatchID cameraBatchId = ResolveCameraBatchId(
+                    context.viewID.GetEntityId());
                 CountOutput(context.cullingPlanes, failOpen, perInstanceCommands,
                     out int visibleCount, out int commandCount);
                 if (context.viewType == BatchCullingViewType.Camera)
@@ -69,7 +101,8 @@ namespace Omni.BatchRendering
                     System.Threading.Interlocked.Increment(
                         ref m_CameraCullingInvocationCount);
                     RecordCameraCullingDiagnostics(
-                        cameraViewKey, visibleCount, commandCount);
+                        cameraViewKey, visibleCount, commandCount,
+                        cameraBatchId);
                 }
                 System.Threading.Volatile.Write(
                     ref m_LastVisibleCount,
@@ -83,7 +116,9 @@ namespace Omni.BatchRendering
                     return default;
                 }
 
-                OutputAllocation allocation = AllocateOutput(visibleCount, commandCount);
+                OutputAllocation allocation = AllocateOutput(
+                    visibleCount,
+                    commandCount);
                 if (!allocation.IsCreated)
                 {
                     allocation.Dispose();
@@ -93,7 +128,9 @@ namespace Omni.BatchRendering
                 }
 
                 FillOutput(in context, failOpen, perInstanceCommands, in allocation,
-                    out int actualVisibleCount, out int actualCommandCount);
+                    cameraBatchId,
+                    out int actualVisibleCount,
+                    out int actualCommandCount);
                 *outputCommands = new BatchCullingOutputDrawCommands
                 {
                     drawCommands = allocation.DrawCommands,
@@ -161,6 +198,7 @@ namespace Omni.BatchRendering
             bool failOpen,
             bool forcePerInstance,
             in OutputAllocation allocation,
+            BatchID cameraBatchId,
             out int visibleCount,
             out int commandCount)
         {
@@ -179,12 +217,14 @@ namespace Omni.BatchRendering
                     allocation.VisibleInstances[visibleCount++] = resident;
                     if (!oneCommandPerInstance) continue;
 
-                    // Unity 6 requires visibleCount > 1. slot 0 is a zero-filled GPU sentinel:
-                    // its matrices collapse the mesh and it contributes no rasterized geometry.
+                    // Unity 6のDirect commandはvisibleCountが2未満だと、
+                    // DOTS metadataを持つMeshでもBRG内部のvisible-instance経路を
+                    // 安定して実行しない。slot 0はzero-filled GPU sentinelであり、
+                    // 行列・radial値が全てゼロなのでraster geometryへ寄与しない。
                     allocation.VisibleInstances[visibleCount++] = 0;
-
                     WriteCommand(in context, in batch, splitMask,
-                        visibleCount - 2, 2, resident, commandCount, in allocation);
+                        visibleCount - 2, 2, resident, commandCount,
+                        in allocation, cameraBatchId);
                     commandCount++;
                 }
 
@@ -199,7 +239,9 @@ namespace Omni.BatchRendering
                     int representative = allocation.VisibleInstances[opaqueVisibleStart];
                     WriteCommand(in context, in batch, splitMask,
                         opaqueVisibleStart, opaqueCount, representative,
-                        commandCount, in allocation);
+                        commandIndex: commandCount,
+                        allocation: in allocation,
+                        cameraBatchId: cameraBatchId);
                     commandCount++;
                 }
             }
@@ -210,6 +252,9 @@ namespace Omni.BatchRendering
             bool oneCommandPerInstance)
         {
             if (actualVisibleCount <= 0) return 0;
+            // Unity 6のDirect commandは最低2要素を要求する。最初の要素は実在する
+            // resident、後続のzero sentinelはWriteCommandのvisibleOffset/countと
+            // 対で予約する。sentinel自体はzero-filled slot 0で描画へ寄与しない。
             return oneCommandPerInstance
                 ? checked(actualVisibleCount * 2)
                 : Math.Max(actualVisibleCount, 2);
@@ -223,20 +268,25 @@ namespace Omni.BatchRendering
             int visibleCount,
             int representativeResident,
             int commandIndex,
-            in OutputAllocation allocation)
+            in OutputAllocation allocation,
+            BatchID cameraBatchId)
         {
+            bool hasSortingPosition = batch.Transparent != 0;
+            int sortingOffset = hasSortingPosition
+                ? ResolveSortingPositionOffset(commandIndex)
+                : 0;
             allocation.DrawCommands[commandIndex] = new BatchDrawCommand
             {
-                flags = batch.Transparent != 0
+                flags = hasSortingPosition
                     ? BatchDrawCommandFlags.HasSortingPosition
                     : BatchDrawCommandFlags.None,
-                batchID = m_BatchId,
+                batchID = cameraBatchId,
                 materialID = batch.MaterialId,
                 meshID = batch.MeshId,
                 submeshIndex = (ushort)batch.SubmeshIndex,
                 splitVisibilityMask = splitMask,
                 lightmapIndex = unchecked((ushort)batch.LightmapIndex),
-                sortingPosition = commandIndex * 3,
+                sortingPosition = sortingOffset,
                 visibleOffset = (uint)visibleOffset,
                 visibleCount = (uint)visibleCount,
                 activeMeshLod = 0
@@ -255,7 +305,12 @@ namespace Omni.BatchRendering
                     shadowCastingMode = batch.ShadowCastingMode,
                     receiveShadows = batch.ReceiveShadows != 0,
                     staticShadowCaster = batch.StaticShadowCaster != 0,
-                    allDepthSorted = batch.Transparent != 0,
+                    // Unity's GPUDriven path uses HasSortingPosition for transparent
+                    // commands, but keeps the range-level allDepthSorted contract
+                    // disabled. Enabling it routes the range through a different
+                    // native sort path and produces non-finite distance assertions
+                    // for camera-relative Scene BRG residents.
+                    allDepthSorted = false,
                     sceneCullingMask = ResolveBatchSceneCullingMask(
                         batch.SceneCullingMask,
                         context.sceneCullingMask)
@@ -264,10 +319,36 @@ namespace Omni.BatchRendering
 
             SceneInstanceData representative = m_Instances[representativeResident];
             allocation.PickingEntityIds[commandIndex] = representative.ObjectEntityId;
-            int sortingOffset = commandIndex * 3;
+            if (context.viewType == BatchCullingViewType.Camera)
+            {
+                RecordDrawCommandDiagnostics(
+                    new RadialBatchViewKey(context.viewID.GetEntityId()),
+                    cameraBatchId,
+                    batch.MaterialId,
+                    batch.MeshId,
+                    commandIndex,
+                    representativeResident,
+                    visibleOffset,
+                    visibleCount,
+                    allocation.VisibleInstances[visibleOffset],
+                    visibleCount > 1
+                        ? allocation.VisibleInstances[visibleOffset + 1]
+                        : -1);
+            }
+            if (!hasSortingPosition) return;
             allocation.SortingPositions[sortingOffset] = representative.Center.x;
             allocation.SortingPositions[sortingOffset + 1] = representative.Center.y;
             allocation.SortingPositions[sortingOffset + 2] = representative.Center.z;
+        }
+
+        /// <summary>
+        /// Unity's BRG contract indexes sorting positions by global draw-command index,
+        /// regardless of whether preceding commands carry HasSortingPosition.
+        /// </summary>
+        internal static int ResolveSortingPositionOffset(
+            int commandIndex)
+        {
+            return checked(commandIndex * 3);
         }
 
         internal static ulong ResolveDrawRangeSceneCullingMask(
@@ -291,6 +372,30 @@ namespace Omni.BatchRendering
                 ? resolvedContext
                 : batchSceneCullingMask & resolvedContext;
         }
+
+        private bool ValidateCullingInputs(NativeArray<Plane> planes, out string reason)
+        {
+            reason = nameof(ValidateCullingInputs);
+            for (int planeIndex = 0; planeIndex < planes.Length; planeIndex++)
+            {
+                Plane plane = planes[planeIndex];
+                if (!IsFiniteVector(plane.normal) || !IsFinite(plane.distance))
+                    return false;
+            }
+
+            for (int resident = 1; resident < m_Instances.Length; resident++)
+            {
+                SceneInstanceData instance = m_Instances[resident];
+                if (instance.Enabled == 0) continue;
+                if (!IsFiniteBoundsForTests(instance.Center, instance.Extents)) return false;
+            }
+            return true;
+        }
+
+        internal static bool IsFiniteBoundsForTests(Vector3 center, Vector3 extents) => IsFiniteVector(center) && IsFiniteVector(extents) && extents.x >= 0f && extents.y >= 0f && extents.z >= 0f;
+
+        private static bool IsFiniteVector(Vector3 value) => IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
+        private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
         private bool IsVisible(int resident, NativeArray<Plane> planes, bool failOpen)
         {
@@ -323,22 +428,42 @@ namespace Omni.BatchRendering
             return result == 0 ? (ushort)1 : result;
         }
 
-        private static OutputAllocation AllocateOutput(int visibleCount, int commandCount)
+        private static OutputAllocation AllocateOutput(
+            int visibleCount,
+            int commandCount)
         {
+            int* visible = (int*)UnsafeUtility.Malloc(
+                sizeof(int) * visibleCount,
+                UnsafeUtility.AlignOf<int>(),
+                Allocator.TempJob);
+            BatchDrawCommand* commands = (BatchDrawCommand*)UnsafeUtility.Malloc(
+                UnsafeUtility.SizeOf<BatchDrawCommand>() * commandCount,
+                UnsafeUtility.AlignOf<BatchDrawCommand>(),
+                Allocator.TempJob);
+            BatchDrawRange* ranges = (BatchDrawRange*)UnsafeUtility.Malloc(
+                UnsafeUtility.SizeOf<BatchDrawRange>() * commandCount,
+                UnsafeUtility.AlignOf<BatchDrawRange>(),
+                Allocator.TempJob);
+            EntityId* picking = (EntityId*)UnsafeUtility.Malloc(
+                UnsafeUtility.SizeOf<EntityId>() * commandCount,
+                UnsafeUtility.AlignOf<EntityId>(),
+                Allocator.TempJob);
+            float* sortingPositions = (float*)UnsafeUtility.Malloc(
+                sizeof(float) * commandCount * 3,
+                UnsafeUtility.AlignOf<float>(),
+                Allocator.TempJob);
+            // Unity may inspect the sorting-position buffer for the whole command
+            // array even when an individual command does not carry
+            // HasSortingPosition. Malloc is intentionally uninitialized, so a
+            // non-transparent command could otherwise expose NaN/Inf to the native
+            // distance-sort path and trigger IsFinite assertions.
+            UnsafeUtility.MemClear(sortingPositions, sizeof(float) * commandCount * 3);
             return new OutputAllocation(
-                (int*)UnsafeUtility.Malloc(sizeof(int) * visibleCount,
-                    UnsafeUtility.AlignOf<int>(), Allocator.TempJob),
-                (BatchDrawCommand*)UnsafeUtility.Malloc(
-                    UnsafeUtility.SizeOf<BatchDrawCommand>() * commandCount,
-                    UnsafeUtility.AlignOf<BatchDrawCommand>(), Allocator.TempJob),
-                (BatchDrawRange*)UnsafeUtility.Malloc(
-                    UnsafeUtility.SizeOf<BatchDrawRange>() * commandCount,
-                    UnsafeUtility.AlignOf<BatchDrawRange>(), Allocator.TempJob),
-                (EntityId*)UnsafeUtility.Malloc(
-                    UnsafeUtility.SizeOf<EntityId>() * commandCount,
-                    UnsafeUtility.AlignOf<EntityId>(), Allocator.TempJob),
-                (float*)UnsafeUtility.Malloc(sizeof(float) * commandCount * 3,
-                    UnsafeUtility.AlignOf<float>(), Allocator.TempJob));
+                visible,
+                commands,
+                ranges,
+                picking,
+                sortingPositions);
         }
 
         private readonly struct OutputAllocation

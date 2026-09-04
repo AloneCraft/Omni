@@ -428,6 +428,18 @@ namespace Omni.BatchRendering
             var zero = new NativeArray<uint>(
                 RadialSceneBatchGpuLayout.HeaderByteCount / sizeof(uint), Allocator.Temp);
             try { m_Buffer.SetData(zero); } finally { zero.Dispose(); }
+            var cameraPacketZero = new NativeArray<Vector4>(
+                RadialSceneBatchGpuLayout.CameraPacketCapacity *
+                    RadialSceneBatchGpuLayout.CameraPacketVectorCount,
+                Allocator.Temp);
+            try
+            {
+                UploadArray(cameraPacketZero, m_Layout.CameraPacketOffset);
+            }
+            finally
+            {
+                cameraPacketZero.Dispose();
+            }
             UploadTransformData();
             UploadArray(m_LightmapScaleOffset, m_Layout.LightmapScaleOffsetOffset);
             UploadArray(m_SphericalHarmonics, m_Layout.SphericalHarmonicsOffset);
@@ -585,24 +597,34 @@ namespace Omni.BatchRendering
 
             if (restoreRenderers)
             {
-                foreach (RendererOwnership ownership in m_Ownership)
+                RestoreRendererOwnership();
+            }
+            else
+            {
+                m_Ownership.Clear();
+                m_PendingOwnership.Clear();
+            }
+            if (m_Group != null)
+            {
+                for (int index = 0; index < m_CameraBatchIds.Length; index++)
                 {
-                    RadialRendererSuppressionRegistry.ReleasePersistent(ownership.Lease);
-                    if (ownership.Renderer != null)
+                    if (m_CameraBatchIds[index] != BatchID.Null)
                     {
-                        RadialGlobalRenderSystem.SetWarpExcluded(ownership.Renderer, false);
+                        m_Group.RemoveBatch(m_CameraBatchIds[index]);
                     }
                 }
             }
 
-            m_Ownership.Clear();
-            m_PendingOwnership.Clear();
-            if (m_Group != null && m_BatchId != BatchID.Null) m_Group.RemoveBatch(m_BatchId);
             foreach (var id in m_MaterialIds.Values) m_Group?.UnregisterMaterial(id);
             foreach (var id in m_MeshIds.Values) m_Group?.UnregisterMesh(id);
             m_MaterialIds.Clear(); m_MeshIds.Clear();
             m_Group?.Dispose(); m_Group = null;
             m_Buffer?.Dispose(); m_Buffer = null;
+            if (m_CameraPacketUpload.IsCreated) m_CameraPacketUpload.Dispose();
+            m_CameraBatchIds = Array.Empty<BatchID>();
+            m_CameraPacketSlots.Clear();
+            Array.Clear(m_CameraPacketSlotViewIds, 0, m_CameraPacketSlotViewIds.Length);
+            m_CameraPacketOverflowCount = 0;
             if (m_Transforms.isCreated) m_Transforms.Dispose();
             DisposeArray(ref m_ObjectToWorld); DisposeArray(ref m_WorldToObject);
             DisposeArray(ref m_PreviousObjectToWorld); DisposeArray(ref m_PreviousWorldToObject);
@@ -628,6 +650,28 @@ namespace Omni.BatchRendering
             m_VisibilityRelayByResident =
                 Array.Empty<RadialSceneBatchVisibilityRelay>();
             m_TransformIndexByResident = Array.Empty<int>();
+        }
+
+        /// <summary>
+        /// Rendererの抑止(persistent suppression lease・warp除外)を解放し、
+        /// forceRenderingOffを含めて即座に通常描画へ戻します。Native BRGリソースの
+        /// 解放とは独立して、QuiesceForEditorSceneTransitionから同期的に呼べるよう
+        /// DisposeResourcesから切り出しています。Scene破棄前にRendererの見た目を
+        /// 戻す契約は、culling callbackが空になるまで待つ必要がありません。
+        /// </summary>
+        private void RestoreRendererOwnership()
+        {
+            foreach (RendererOwnership ownership in m_Ownership)
+            {
+                RadialRendererSuppressionRegistry.ReleasePersistent(ownership.Lease);
+                if (ownership.Renderer != null)
+                {
+                    RadialGlobalRenderSystem.SetWarpExcluded(ownership.Renderer, false);
+                }
+            }
+
+            m_Ownership.Clear();
+            m_PendingOwnership.Clear();
         }
 
         /// <summary>自動Fallbackせず描画停止状態へ遷移し、診断を一度だけ出します。</summary>

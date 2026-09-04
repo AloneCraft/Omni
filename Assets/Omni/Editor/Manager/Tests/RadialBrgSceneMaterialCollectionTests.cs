@@ -225,6 +225,7 @@ namespace Omni.Editor.Manager.Tests
         {
             const string optional = "#pragma multi_compile _ DOTS_INSTANCING_ON";
             const string required = "#pragma multi_compile DOTS_INSTANCING_ON";
+            const string sync = "#pragma editor_sync_compilation";
             const string include =
                 "#include_with_pragmas \"Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl\"";
             const string motionInclude =
@@ -243,6 +244,9 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(2));
             Assert.That(
                 CountOccurrences(result, required),
+                Is.EqualTo(2));
+            Assert.That(
+                CountOccurrences(result, sync),
                 Is.EqualTo(2));
             StringAssert.DoesNotContain(optional, result);
             StringAssert.DoesNotContain("#pragma multi_compile_instancing", result);

@@ -1903,6 +1903,10 @@ public static class OmniOpenEditorAutomation
             return command + " skipped: Scene is missing: " + scenePath;
         }
 
+        // Unity may reload the same path without raising sceneClosing. Release
+        // the current native BRG before OpenScene so an already queued culling
+        // callback cannot outlive the Scene objects it references.
+        RadialSceneBatchRendererService.PrepareForEditorSceneTransition();
         Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
         SceneView.RepaintAll();
         return command + ": " + scene.path;
@@ -2807,6 +2811,26 @@ public static class OmniOpenEditorAutomation
             : backend.GetType()
                 .GetProperty("FirstBatchRegistrationDiagnostics", instanceFlags)
                 .GetValue(backend);
+        object cameraPacketSlots = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("CameraPacketSlotCount", instanceFlags)
+                .GetValue(backend);
+        object cameraBatchCount = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("CameraBatchCount", instanceFlags)
+                .GetValue(backend);
+        object cameraPacketOverflowCount = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("CameraPacketOverflowCount", instanceFlags)
+                .GetValue(backend);
+        object residentDiagnostics = backend == null
+            ? "None"
+            : backend.GetType()
+                .GetProperty("ResidentDiagnostics", instanceFlags)
+                .GetValue(backend);
         Type radialSystem = Type.GetType("Omni.RadialGlobalRenderSystem, Radial.Runtime");
         object packet = radialSystem?
             .GetField("s_LastSharedCameraPacket", flags)?.GetValue(null);
@@ -2816,8 +2840,34 @@ public static class OmniOpenEditorAutomation
         string packetCurve = packet == null
             ? "None"
             : packet.GetType().GetField("Curve", instanceFlags)?.GetValue(packet)?.ToString();
+        // Scene View単位の共有packetを、BRG投影ずれの失敗診断へそのまま残します。
+        string packetEye = packet == null
+            ? "None"
+            : packet.GetType().GetField("EyeRelative", instanceFlags)?.GetValue(packet)?.ToString();
+        string packetOrigin = packet == null
+            ? "None"
+            : packet.GetType().GetField("OriginRelative", instanceFlags)?.GetValue(packet)?.ToString();
+        string packetViewRow0 = packet == null
+            ? "None"
+            : packet.GetType().GetField("ViewRow0", instanceFlags)?.GetValue(packet)?.ToString();
+        string packetViewRow1 = packet == null
+            ? "None"
+            : packet.GetType().GetField("ViewRow1", instanceFlags)?.GetValue(packet)?.ToString();
+        string packetViewRow2 = packet == null
+            ? "None"
+            : packet.GetType().GetField("ViewRow2", instanceFlags)?.GetValue(packet)?.ToString();
+        object packetCameraValue = radialSystem?
+            .GetField("s_LastSharedPacketCameraId", flags)?.GetValue(null);
+        string packetCameraId = packetCameraValue is EntityId packetEntityId
+            ? EntityId.ToULong(packetEntityId).ToString()
+            : "None";
+        bool manifestPreparationPending = (bool?)serviceType
+            .GetField("s_EditorManifestPreparationPending", flags)?.GetValue(null) ?? false;
         SceneView sceneView = SceneView.lastActiveSceneView;
         Camera sceneCamera = sceneView != null ? sceneView.camera : null;
+        string expectedSceneViewCameraId = sceneCamera != null
+            ? EntityId.ToULong(sceneCamera.GetEntityId()).ToString()
+            : "None";
         string viewIds = sceneView == null
             ? "None"
             : $"sceneView={EntityId.ToULong(sceneView.GetEntityId())}," +
@@ -2841,10 +2891,41 @@ public static class OmniOpenEditorAutomation
                     : 0UL);
         }
         var cameraRing = new StringBuilder();
+        var cameraPacketRing = new StringBuilder();
+        var cameraInventory = new StringBuilder();
+        Camera[] loadedCameras = Resources.FindObjectsOfTypeAll<Camera>();
+        foreach (Camera candidate in loadedCameras)
+        {
+            if (candidate == null || candidate.gameObject == null)
+            {
+                continue;
+            }
+
+            if (cameraInventory.Length > 0)
+            {
+                cameraInventory.Append('|');
+            }
+
+            cameraInventory.Append(candidate.name)
+                .Append('@')
+                .Append(EntityId.ToULong(candidate.GetEntityId()))
+                .Append("/type:")
+                .Append(candidate.cameraType)
+                .Append("/enabled:")
+                .Append(candidate.enabled)
+                .Append("/active:")
+                .Append(candidate.gameObject.activeInHierarchy)
+                .Append("/scene:")
+                .Append(candidate.gameObject.scene.name)
+                .Append("/target:")
+                .Append(candidate.targetTexture != null ? candidate.targetTexture.name : "<screen>");
+        }
         if (backend != null)
         {
             long[] ringIds = (long[])backend.GetType()
                 .GetField("m_CameraDiagnosticViewIds", instanceFlags).GetValue(backend);
+            long[] ringBatchIds = (long[])backend.GetType()
+                .GetField("m_CameraDiagnosticBatchIds", instanceFlags).GetValue(backend);
             int[] ringVersions = (int[])backend.GetType()
                 .GetField("m_CameraDiagnosticVersions", instanceFlags).GetValue(backend);
             for (int index = 0; index < ringIds.Length; index++)
@@ -2852,7 +2933,18 @@ public static class OmniOpenEditorAutomation
                 if (ringVersions[index] == 0) continue;
                 if (cameraRing.Length > 0) cameraRing.Append('|');
                 cameraRing.Append(unchecked((ulong)ringIds[index]))
-                    .Append('@').Append(ringVersions[index]);
+                    .Append('@').Append(ringVersions[index])
+                    .Append('#').Append(unchecked((ulong)ringBatchIds[index]));
+            }
+
+            long[] packetViewIds = (long[])backend.GetType()
+                .GetField("m_CameraPacketSlotViewIds", instanceFlags).GetValue(backend);
+            for (int index = 0; index < packetViewIds.Length; index++)
+            {
+                ulong packetViewId = unchecked((ulong)packetViewIds[index]);
+                if (packetViewId == 0UL) continue;
+                if (cameraPacketRing.Length > 0) cameraPacketRing.Append('|');
+                cameraPacketRing.Append(index).Append(':').Append(packetViewId);
             }
         }
         return $"mode={RadialBatchRendererRegistry.Mode}, " +
@@ -2865,12 +2957,22 @@ public static class OmniOpenEditorAutomation
                $"radialMode={radialMode}, " +
                $"radialRelative={radialRelative}, radialExponents={radialExponents}, " +
                $"registration={registration}, " +
+               $"residentsDetail={residentDiagnostics}, " +
+               $"cameraPacketSlots={cameraPacketSlots}, cameraBatchCount={cameraBatchCount}, " +
+               $"cameraPacketOverflow={cameraPacketOverflowCount}, " +
                $"srpBatcher={UnityEngine.Rendering.GraphicsSettings.useScriptableRenderPipelineBatching}, " +
                $"bufferTarget={UnityEngine.Rendering.BatchRendererGroup.BufferTarget}, " +
                $"brgStripping={GetEditorBrgStrippingMode()}, " +
                $"registered={RadialBatchRendererRegistry.RegisteredRendererCount}, " +
-               $"packetState={packetState}, packetCurve={packetCurve}, viewIds={viewIds}, " +
+               $"manifestPreparationPending={manifestPreparationPending}, " +
+               $"packetState={packetState}, packetCurve={packetCurve}, packetEye={packetEye}, " +
+               $"packetOrigin={packetOrigin}, packetViewRow0={packetViewRow0}, " +
+               $"packetViewRow1={packetViewRow1}, packetViewRow2={packetViewRow2}, " +
+               $"packetCameraId={packetCameraId}, expectedSceneViewCameraId={expectedSceneViewCameraId}, " +
+               $"packetCameraMatchesSceneView={string.Equals(packetCameraId, expectedSceneViewCameraId, StringComparison.Ordinal)}, " +
+               $"viewIds={viewIds}, " +
                $"sceneViews={sceneViewIds}, cameraRing={cameraRing}, " +
+               $"cameraPacketRing={cameraPacketRing}, cameraInventory={cameraInventory}, " +
                $"driver={driver != null}, rebuildPending={rebuildRequested}, " +
                $"shuttingDown={shuttingDown}, " +
                $"failure={RadialSceneBatchRendererService.LastFailureReason}";

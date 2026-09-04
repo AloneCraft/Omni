@@ -388,6 +388,12 @@ namespace Omni
         private static CommandBuffer s_SharedPacketCommandBuffer;
         private static SharedCameraPacket s_LastSharedCameraPacket;
         private static EntityId s_LastSharedPacketCameraId;
+        // Shared globalは「直近のCamera」で上書きされるため、診断とEditorの
+        // camera境界検証ではCamera単位の公開済みpacketも保持します。GPUへ渡す
+        // plain global自体の寿命は従来どおり描画callback内ですが、ここで別Cameraの
+        // packetをScene Viewの値と取り違えないようにします。
+        private static readonly Dictionary<EntityId, SharedCameraPacket>
+            s_SharedCameraPackets = new();
         private static int s_LastCameraPoseEvaluatedCount;
         private static int s_LastCameraMpbWriteCount;
         private static int s_LastCameraBoundsBuildCount;
@@ -451,6 +457,12 @@ namespace Omni
         /// Renderer一覧をRadial.Runtimeへ逆流させず、カメラごとのRenderer走査も行いません。
         /// </summary>
         internal static Func<bool> AdditionalSharedCameraPacketTargetProvider;
+
+        /// <summary>
+        /// 別asmdefのScene BRGが、beginCameraRenderingで確定したcamera packetを
+        /// 自身のcamera別GPU領域へ転送するためのsinkです。
+        /// </summary>
+        internal static Action<Camera, SharedCameraPacket> SharedCameraPacketSink;
 
         /// <summary>
         /// 現在の変形対象 Renderer 一覧（自動収集結果）です。
@@ -736,6 +748,19 @@ namespace Omni
         /// <summary>直近Cameraへ記録した共有packetとCamera IDです。</summary>
         internal static SharedCameraPacket LastSharedCameraPacket => s_LastSharedCameraPacket;
         internal static EntityId LastSharedPacketCameraId => s_LastSharedPacketCameraId;
+
+        /// <summary>
+        /// 指定Cameraへ最後に公開した共有packetを取得します。GPU globalの現在値ではなく、
+        /// Camera callbackでそのCameraへ書き込んだ値を返すため、複数Cameraが同一Editor
+        /// frameに描画される場合の診断に使用できます。
+        /// </summary>
+        internal static bool TryGetSharedCameraPacket(
+            EntityId cameraId, out SharedCameraPacket packet)
+        {
+            packet = default;
+            return cameraId != EntityId.None &&
+                s_SharedCameraPackets.TryGetValue(cameraId, out packet);
+        }
 
         /// <summary>論理Viewport veto cacheの再計算・走査・Material取得の累積回数です。</summary>
         internal static (long Refreshes, long RendererScans, long MaterialReads)
@@ -5312,6 +5337,8 @@ namespace Omni
 
             s_LastSharedCameraPacket = packet;
             s_LastSharedPacketCameraId = camera.GetEntityId();
+            s_SharedCameraPackets[s_LastSharedPacketCameraId] = packet;
+            SharedCameraPacketSink?.Invoke(camera, packet);
         }
 
         private static void ReleaseSharedPacketCommandBuffer()
@@ -5324,6 +5351,7 @@ namespace Omni
             }
             s_LastSharedCameraPacket = default;
             s_LastSharedPacketCameraId = EntityId.None;
+            s_SharedCameraPackets.Clear();
         }
 
         private static void PublishCameraWork(

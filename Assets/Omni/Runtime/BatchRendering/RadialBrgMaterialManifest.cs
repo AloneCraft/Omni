@@ -61,13 +61,7 @@ namespace Omni.BatchRendering
             EnsureLookup();
             if (!m_Lookup.TryGetValue(source, out RadialBrgMaterialManifestEntry entry))
             {
-                const string runtimeSuffix = " (Omni Runtime)";
-                if (!source.name.EndsWith(runtimeSuffix, StringComparison.Ordinal))
-                    return false;
-                string authoringName = source.name.Substring(
-                    0, source.name.Length - runtimeSuffix.Length);
-                if (!m_RuntimeCloneLookup.TryGetValue(
-                        new RuntimeMaterialKey(source.shader, authoringName), out entry))
+                if (!TryResolveRuntimeCloneEntry(source, out entry))
                     return false;
             }
 
@@ -81,12 +75,55 @@ namespace Omni.BatchRendering
             return true;
         }
 
+        /// <summary>
+        /// runtime cloneまたはManifestに直接登録されたMaterialから、Authoring正本を返します。
+        /// domain reload直後にRenderer側の元Material辞書が消えていても、
+        /// 「Shader＋(Omni Runtime)を除いた名前」の一意なManifest契約を使えます。
+        /// </summary>
+        public bool TryResolveAuthoringMaterial(Material source, out Material authoring)
+        {
+            authoring = null;
+            if (source == null)
+            {
+                return false;
+            }
+
+            EnsureLookup();
+            if (!m_Lookup.TryGetValue(source, out RadialBrgMaterialManifestEntry entry) &&
+                !TryResolveRuntimeCloneEntry(source, out entry))
+            {
+                return false;
+            }
+
+            authoring = entry?.SourceMaterial;
+            return authoring != null;
+        }
+
         /// <summary>生成時に検証済みのSource Shaderかを返します。</summary>
         public bool ContainsSourceShader(Shader shader)
         {
             if (shader == null) return false;
             EnsureLookup();
             return m_SourceShaders.Contains(shader);
+        }
+
+        private bool TryResolveRuntimeCloneEntry(
+            Material source,
+            out RadialBrgMaterialManifestEntry entry)
+        {
+            entry = null;
+            const string runtimeSuffix = " (Omni Runtime)";
+            if (source == null ||
+                !source.name.EndsWith(runtimeSuffix, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            string authoringName = source.name.Substring(
+                0, source.name.Length - runtimeSuffix.Length);
+            return m_RuntimeCloneLookup.TryGetValue(
+                new RuntimeMaterialKey(source.shader, authoringName),
+                out entry);
         }
 
 #if UNITY_EDITOR

@@ -164,6 +164,30 @@ namespace Omni.BatchRendering.Tests
         }
 
         [Test, Category("Unit")]
+        public void CullingBounds_NonFiniteValuesAreRejected()
+        {
+            Assert.That(RadialSceneBatchBackend.IsFiniteBoundsForTests(
+                new Vector3(float.NaN, 0f, 0f), Vector3.one), Is.False);
+            Assert.That(RadialSceneBatchBackend.IsFiniteBoundsForTests(
+                Vector3.zero, new Vector3(float.PositiveInfinity, 1f, 1f)), Is.False);
+            Assert.That(RadialSceneBatchBackend.IsFiniteBoundsForTests(
+                Vector3.zero, new Vector3(-1f, 1f, 1f)), Is.False);
+            Assert.That(RadialSceneBatchBackend.IsFiniteBoundsForTests(
+                Vector3.zero, Vector3.one), Is.True);
+        }
+
+        [Test, Category("Unit")]
+        public void SortingPosition_UsesGlobalDrawCommandIndex()
+        {
+            Assert.That(
+                RadialSceneBatchBackend.ResolveSortingPositionOffset(0),
+                Is.Zero);
+            Assert.That(
+                RadialSceneBatchBackend.ResolveSortingPositionOffset(2),
+                Is.EqualTo(6));
+        }
+
+        [Test, Category("Unit")]
         public void CameraDiagnostics_RetainsLatestPacketPerView()
         {
             using var backend = new RadialSceneBatchBackend();
@@ -198,11 +222,14 @@ namespace Omni.BatchRendering.Tests
             Assert.That(retainedSequence, Is.EqualTo(latestSceneSequence));
             Assert.That(retainedVisible, Is.EqualTo(29));
             Assert.That(retainedCommands, Is.EqualTo(11));
+            Assert.That(backend.TryGetCameraCullingBatchIdForDiagnostics(
+                sceneView, out uint retainedBatchId), Is.True);
+            Assert.That(retainedBatchId, Is.Zero);
         }
 
         /// <summary>
         /// Unity 6のDirect commandはvisibleCountが2以上必要なため、単独instanceと
-        /// instance単位commandへzero sentinel分のslotを確保します。
+        /// opaque batchの単独residentへzero sentinelを追加するslotを確保します。
         /// </summary>
         [TestCase(0, false, 0)]
         [TestCase(1, false, 2)]
@@ -210,7 +237,7 @@ namespace Omni.BatchRendering.Tests
         [TestCase(3, false, 3)]
         [TestCase(1, true, 2)]
         [TestCase(3, true, 6)]
-        public void RequiredVisibleSlotCount_UnitySixSentinelを予約する(
+        public void RequiredVisibleSlotCount_Unity6DirectCommand用sentinelを予約する(
             int actual,
             bool perInstance,
             int expected)
@@ -220,7 +247,7 @@ namespace Omni.BatchRendering.Tests
                 Is.EqualTo(expected));
         }
 
-        /// <summary>各DOTS property配列が16 byte境界で重ならず、sentinelを含む容量を確保します。</summary>
+        /// <summary>各DOTS property配列が16 byte境界で重ならず、reserved slotを含む容量を確保します。</summary>
         [Test, Category("Unit")]
         public void GpuLayout_Soa領域を整列して重複なく配置する()
         {

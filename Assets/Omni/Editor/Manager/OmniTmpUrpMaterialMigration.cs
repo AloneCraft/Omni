@@ -16,6 +16,8 @@ namespace Omni.Editor.Manager
     /// </summary>
     public static class OmniTmpUrpMaterialMigration
     {
+        internal const string MainFontAssetPath =
+            "Assets/SharedAssets/TextMeshPro/Resources/FontsAndMaterials/LiberationSansSDF.asset";
         internal const string SourceShaderPath =
             "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Lit.shadergraph";
         internal const string SourceUnlitShaderPath = "Assets/SharedAssets/TextMeshPro/Shaders/TMP_SDF-URP Unlit.shadergraph";
@@ -46,6 +48,8 @@ namespace Omni.Editor.Manager
                 throw new InvalidOperationException(
                     "Omni Manager failed to generate the Radial TMP Material from the URP source.");
 
+            Material embeddedRadialMaterial = MigrateMainFontAssetEmbeddedMaterial();
+
             int migratedLegacy = MigrateReferencedLegacyTmpMaterials(scene);
 
             bool radialActive = HasEnabledRadialCamera(scene);
@@ -65,6 +69,7 @@ namespace Omni.Editor.Manager
             return
                 $"scene={scene.path}, source={SourceMaterialPath}, " +
                 $"generated={AssetDatabase.GetAssetPath(radialMaterial)}, " +
+                $"embeddedGenerated={AssetDatabase.GetAssetPath(embeddedRadialMaterial)}, " +
                 $"tmp={changed}, legacyTmp={migratedLegacy}, " +
                 $"radialActive={radialActive}, sceneSaved=false";
         }
@@ -255,6 +260,52 @@ namespace Omni.Editor.Manager
             return normalized.EndsWith(
                 "/" + LegacyTmpShaderFileName,
                 StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static Material FindMainFontAssetEmbeddedMaterialForTests()
+        {
+            UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(
+                MainFontAssetPath);
+            for (int index = 0; index < assets.Length; index++)
+            {
+                if (assets[index] is Material material)
+                    return material;
+            }
+
+            return null;
+        }
+
+        private static Material MigrateMainFontAssetEmbeddedMaterial()
+        {
+            Shader sourceShader = AssetDatabase.LoadAssetAtPath<Shader>(SourceShaderPath);
+            if (sourceShader == null)
+                throw new InvalidOperationException(
+                    "The official URP TMP Lit Shader Graph could not be loaded: " +
+                    SourceShaderPath);
+
+            Material embedded = FindMainFontAssetEmbeddedMaterialForTests();
+            if (embedded == null)
+                throw new InvalidOperationException(
+                    "The main TMP FontAsset does not contain a Material: " +
+                    MainFontAssetPath);
+
+            if (embedded.shader != sourceShader)
+            {
+                Material snapshot = new Material(embedded);
+                embedded.shader = sourceShader;
+                embedded.CopyPropertiesFromMaterial(snapshot);
+                embedded.shader = sourceShader;
+                UnityEngine.Object.DestroyImmediate(snapshot);
+                EditorUtility.SetDirty(embedded);
+                EditorUtility.SetDirty(AssetDatabase.LoadMainAssetAtPath(MainFontAssetPath));
+            }
+
+            Material radial = OmniMaterialGenerator.Regenerate(embedded);
+            if (radial == null)
+                throw new InvalidOperationException(
+                    "Omni Manager could not regenerate the Radial Material for: " +
+                    MainFontAssetPath);
+            return radial;
         }
 
         private static Material EnsureSourceMaterial()

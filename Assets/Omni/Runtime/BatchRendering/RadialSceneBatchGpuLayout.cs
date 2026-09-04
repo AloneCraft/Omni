@@ -39,14 +39,26 @@ namespace Omni.BatchRendering
     /// </summary>
     public readonly struct RadialSceneBatchGpuLayout
     {
-        /// <summary>BRGへ登録するDOTS metadata数です。</summary>
-        public const int MetadataCount = 17;
+        /// <summary>Scene residentのper-instance DOTS metadata数です。</summary>
+        public const int SceneMetadataCount = 17;
+
+        /// <summary>cameraごとにBRGへ登録する固定packetのVector4数です。</summary>
+        public const int CameraPacketVectorCount = 7;
+
+        /// <summary>同時に保持できるBRG camera packet slot数です。</summary>
+        public const int CameraPacketCapacity = 64;
+
+        /// <summary>Scene residentとcamera packetを合わせたDOTS metadata数です。</summary>
+        public const int MetadataCount = SceneMetadataCount + CameraPacketVectorCount;
 
         /// <summary>BRGのper-instance metadata bitです。</summary>
         public const uint PerInstanceDataBit = 0x80000000U;
 
         /// <summary>Unity標準のdefault metadata参照を安全にする先頭ゼロ領域です。</summary>
         public const int HeaderByteCount = 64;
+
+        /// <summary>camera packet 1 slotのbyte数です。</summary>
+        public const int CameraPacketByteCount = CameraPacketVectorCount * sizeof(float) * 4;
 
         private RadialSceneBatchGpuLayout(
             int instanceCapacity,
@@ -67,6 +79,7 @@ namespace Omni.BatchRendering
             int radialNormalRow2Offset,
             int radialUseRigidAnchorOffset,
             int radialLabelVisibleOffset,
+            int cameraPacketOffset,
             int totalByteCount)
         {
             InstanceCapacity = instanceCapacity;
@@ -87,6 +100,7 @@ namespace Omni.BatchRendering
             RadialNormalRow2Offset = radialNormalRow2Offset;
             RadialUseRigidAnchorOffset = radialUseRigidAnchorOffset;
             RadialLabelVisibleOffset = radialLabelVisibleOffset;
+            CameraPacketOffset = cameraPacketOffset;
             TotalByteCount = totalByteCount;
         }
 
@@ -147,6 +161,9 @@ namespace Omni.BatchRendering
         /// <summary>Raw GraphicsBuffer全体のbyte数です。</summary>
         public int TotalByteCount { get; }
 
+        /// <summary>camera packet slot 0のbyte offsetです。</summary>
+        public int CameraPacketOffset { get; }
+
         /// <summary>全DOTS property先頭offsetを列挙します。Editor検証とテスト専用です。</summary>
         public IReadOnlyList<int> PropertyOffsets => new[]
         {
@@ -196,7 +213,9 @@ namespace Omni.BatchRendering
             int normalRow2 = Allocate(ref cursor, instanceCapacity, Marshal.SizeOf<Vector4>());
             int useRigidAnchor = Allocate(ref cursor, instanceCapacity, sizeof(float));
             int labelVisible = Allocate(ref cursor, instanceCapacity, sizeof(float));
-            int total = Align16(cursor);
+            int cameraPacketOffset = Align16(cursor);
+            int total = checked(cameraPacketOffset +
+                checked(CameraPacketCapacity * CameraPacketByteCount));
 
             return new RadialSceneBatchGpuLayout(
                 instanceCapacity,
@@ -217,15 +236,32 @@ namespace Omni.BatchRendering
                 normalRow2,
                 useRigidAnchor,
                 labelVisible,
+                cameraPacketOffset,
                 total);
         }
 
-        /// <summary>このSoA配置に対応するDOTS metadataを構築します。</summary>
+        /// <summary>slot 0のcamera packetを参照するDOTS metadataを構築します。</summary>
         public void WriteMetadata(NativeArray<MetadataValue> metadata)
+        {
+            WriteMetadata(metadata, cameraPacketSlot: 0);
+        }
+
+        /// <summary>
+        /// 指定camera packet slotの固定値を参照するDOTS metadataを構築します。
+        /// Scene resident値は従来どおりper-instance、camera値は固定アドレスです。
+        /// </summary>
+        public void WriteMetadata(
+            NativeArray<MetadataValue> metadata,
+            int cameraPacketSlot)
         {
             if (metadata.Length < MetadataCount)
             {
                 throw new ArgumentException("Scene BRG metadata array is too small.", nameof(metadata));
+            }
+
+            if (cameraPacketSlot < 0 || cameraPacketSlot >= CameraPacketCapacity)
+            {
+                throw new ArgumentOutOfRangeException(nameof(cameraPacketSlot));
             }
 
             int index = 0;
@@ -246,13 +282,41 @@ namespace Omni.BatchRendering
             Write(metadata, ref index, "_RadialGlobal_RadialTransformNormalRow2", RadialNormalRow2Offset);
             Write(metadata, ref index, "_RadialGlobal_UseRigidAnchor", RadialUseRigidAnchorOffset);
             Write(metadata, ref index, "_RadialGlobal_LabelVisible", RadialLabelVisibleOffset);
+
+            int cameraOffset = GetCameraPacketOffset(cameraPacketSlot);
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_State", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_Curve", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_EyeRelative", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_OriginRelative", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_ViewRow0", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_ViewRow1", cameraOffset);
+            cameraOffset += sizeof(float) * 4;
+            WriteConstant(metadata, ref index, "_OmniRadialCamera_ViewRow2", cameraOffset);
+        }
+
+        /// <summary>camera packet slotの先頭byte offsetを返します。</summary>
+        public int GetCameraPacketOffset(int cameraPacketSlot)
+        {
+            if (cameraPacketSlot < 0 || cameraPacketSlot >= CameraPacketCapacity)
+            {
+                throw new ArgumentOutOfRangeException(nameof(cameraPacketSlot));
+            }
+
+            return checked(CameraPacketOffset +
+                cameraPacketSlot * CameraPacketByteCount);
         }
 
         /// <summary>配置が有限範囲かつ昇順・16 byte整列かを検証します。</summary>
         public bool Validate(out string reason)
         {
             reason = string.Empty;
-            if (InstanceCapacity <= 0 || TotalByteCount <= HeaderByteCount || TotalByteCount % 16 != 0)
+            if (InstanceCapacity <= 0 || TotalByteCount <= HeaderByteCount ||
+                TotalByteCount % 16 != 0 || CameraPacketOffset % 16 != 0)
             {
                 reason = OmniL10n.Tr("Scene BRG GPU layout has an invalid capacity or total size.");
                 return false;
@@ -270,7 +334,14 @@ namespace Omni.BatchRendering
                 previous = offset;
             }
 
-            return previous < TotalByteCount;
+            if (CameraPacketOffset <= previous ||
+                CameraPacketOffset + CameraPacketCapacity * CameraPacketByteCount != TotalByteCount)
+            {
+                reason = OmniL10n.Tr("Scene BRG camera packet region is invalid.");
+                return false;
+            }
+
+            return true;
         }
 
         private static int Allocate(ref int cursor, int count, int elementByteCount)
@@ -291,6 +362,19 @@ namespace Omni.BatchRendering
             {
                 NameID = Shader.PropertyToID(propertyName),
                 Value = PerInstanceDataBit | (uint)byteOffset
+            };
+        }
+
+        private static void WriteConstant(
+            NativeArray<MetadataValue> metadata,
+            ref int index,
+            string propertyName,
+            int byteOffset)
+        {
+            metadata[index++] = new MetadataValue
+            {
+                NameID = Shader.PropertyToID(propertyName),
+                Value = (uint)byteOffset
             };
         }
 

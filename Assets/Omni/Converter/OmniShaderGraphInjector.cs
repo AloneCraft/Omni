@@ -146,11 +146,7 @@ namespace Omni.Converter
             }
 
             string posBlockId = FindPositionBlockId(objects);
-            if (string.IsNullOrEmpty(posBlockId))
-            {
-                throw new InvalidDataException(
-                    $"ShaderGraph has no VertexDescription.Position block: {shaderGraphPath}");
-            }
+            bool hasPositionBlock = !string.IsNullOrEmpty(posBlockId);
 
             string rootJson = objects[0].json;
             bool upgrading = HasOwnedInjection(objects);
@@ -174,21 +170,39 @@ namespace Omni.Converter
             }
             else
             {
-                // 元Graphの頂点変形出力を保存し、CFNのPositionOS入力へ付け替えます。
-                // ここを破棄するとVegetationSSS等の風・波・頂点アニメーションが失われます。
-                hasPositionSource = TryGetInputSource(
-                    rootJson,
-                    posBlockId,
-                    inputSlot: null,
-                    out positionSourceNode,
-                    out positionSourceSlot);
-                rootJson = RemovePositionInputEdges(rootJson, posBlockId);
+                if (hasPositionBlock)
+                {
+                    // 元Graphの頂点変形出力を保存し、CFNのPositionOS入力へ付け替えます。
+                    // ここを破棄するとVegetationSSS等の風・波・頂点アニメーションが失われます。
+                    hasPositionSource = TryGetInputSource(
+                        rootJson,
+                        posBlockId,
+                        inputSlot: null,
+                        out positionSourceNode,
+                        out positionSourceSlot);
+                    rootJson = RemovePositionInputEdges(rootJson, posBlockId);
+                }
+                else
+                {
+                    hasPositionSource = false;
+                    positionSourceNode = null;
+                    positionSourceSlot = 0;
+                }
             }
 
-            int posBlockSlot = FindFirstSlotNumber(objects, posBlockId);
             var stableIds = new StableIds(shaderGraphPath);
             var d = new Ids(stableIds);
             var newObjs = new List<string>();
+            int posBlockSlot = hasPositionBlock
+                ? FindFirstSlotNumber(objects, posBlockId)
+                : 0;
+            if (!hasPositionBlock)
+            {
+                posBlockId = stableIds.For("position-block");
+                string positionBlockSlot = stableIds.For("position-block-slot");
+                newObjs.Add(BuildPositionBlock(posBlockId, positionBlockSlot));
+                newObjs.Add(BuildPositionBlockSlot(positionBlockSlot));
+            }
 
             for (int i = 0; i < CURRENT_PROPERTIES.Length; i++)
             {
@@ -300,7 +314,10 @@ namespace Omni.Converter
                 (injectPhysicalView ? 6 : 2));
             for (int i = 0; i < d.connectedPropNodes.Length; i++) allNodeIds.Add(d.connectedPropNodes[i]);
             if (!hasPositionSource) allNodeIds.Add(d.posNode);
+            if (!hasPositionBlock) allNodeIds.Add(posBlockId);
             allNodeIds.Add(d.cfnNode);
+            if (!hasPositionBlock)
+                rootJson = InjectContextBlockRef(rootJson, "m_VertexContext", posBlockId);
             if (injectPhysicalView)
             {
                 allNodeIds.Add(d.logicalViewCfnNode);
@@ -567,6 +584,17 @@ namespace Omni.Converter
 
         private static string BuildPositionOutputSlot(string id)
             => $"{{\"m_SGVersion\":0,\"m_Type\":\"UnityEditor.ShaderGraph.PositionMaterialSlot\",\"m_ObjectId\":\"{id}\",\"m_Id\":0,\"m_DisplayName\":\"Position\",\"m_SlotType\":1,\"m_Hidden\":false,\"m_HideConnector\":false,\"m_ShaderOutputName\":\"Position\",\"m_StageCapability\":2,\"m_Value\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_DefaultValue\":{{\"x\":0.0,\"y\":0.0,\"z\":0.0}},\"m_Labels\":[],\"m_Space\":0}}";
+
+        private static string BuildPositionBlock(string nodeId, string slotId)
+            => BuildCustomInterpolatorBlock(nodeId, slotId)
+                .Replace("VertexDescription.CustomInterpolator",
+                    "VertexDescription.Position")
+                .Replace("VertexDescription." + LOGICAL_VIEW_BLOCK_NAME + "#3",
+                    "VertexDescription.Position");
+
+        private static string BuildPositionBlockSlot(string id)
+            => BuildVector3BlockInputSlot(id, "Position")
+                .Replace("Vector3MaterialSlot", "PositionMaterialSlot");
 
         // ── ノード ────────────────────────────────────────────
 

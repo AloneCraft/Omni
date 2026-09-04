@@ -24,6 +24,10 @@ namespace Omni.Editor.Manager.Tests
             "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/" +
             "FontsAndMaterials/LiberationSansSDF-Fallback_Materials/" +
             "LiberationSans_SDF_Material.mat";
+        private const string MainGeneratedMaterialPath =
+            "Assets/Omni/Generated/Project/SharedAssets/TextMeshPro/Resources/" +
+            "FontsAndMaterials/LiberationSansSDF_Materials/" +
+            "LiberationSans_SDF_Material.mat";
         private const string RadialContractProperty =
             "_RadialGlobal_UseRadialTransform";
 
@@ -122,6 +126,23 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(
                 AssetDatabase.GetAssetPath(embedded.shader),
                 Is.EqualTo(OmniTmpUrpMaterialMigration.SourceShaderPath));
+        }
+
+        [Test]
+        public void MainFontAssetEmbeddedMaterial_UsesOfficialUrpLitGraphAndRadialSidecar()
+        {
+            Material embedded =
+                OmniTmpUrpMaterialMigration.FindMainFontAssetEmbeddedMaterialForTests();
+            Assert.That(embedded, Is.Not.Null,
+                OmniTmpUrpMaterialMigration.MainFontAssetPath);
+            Assert.That(AssetDatabase.GetAssetPath(embedded.shader),
+                Is.EqualTo(OmniTmpUrpMaterialMigration.SourceShaderPath));
+
+            Material radial = AssetDatabase.LoadAssetAtPath<Material>(
+                MainGeneratedMaterialPath);
+            Assert.That(radial, Is.Not.Null, MainGeneratedMaterialPath);
+            Assert.That(radial.HasProperty(RadialContractProperty), Is.True,
+                "BRG sidecar preparation requires the generated TMP Material to expose the Radial contract.");
         }
 
         private Scene OpenCameraCombinationScene()

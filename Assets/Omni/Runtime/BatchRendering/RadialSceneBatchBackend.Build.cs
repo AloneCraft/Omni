@@ -365,11 +365,17 @@ namespace Omni.BatchRendering
             m_Buffer = new GraphicsBuffer(
                 GraphicsBuffer.Target.Raw,
                 m_Layout.TotalByteCount / sizeof(uint), sizeof(uint));
+            m_CameraPacketUpload = new NativeArray<Vector4>(
+                RadialSceneBatchGpuLayout.CameraPacketVectorCount,
+                Allocator.Persistent,
+                NativeArrayOptions.UninitializedMemory);
+            m_CameraBatchIds = new BatchID[
+                RadialSceneBatchGpuLayout.CameraPacketCapacity];
             var metadata = new NativeArray<MetadataValue>(
                 RadialSceneBatchGpuLayout.MetadataCount, Allocator.Temp);
             try
             {
-                m_Layout.WriteMetadata(metadata);
+                m_Layout.WriteMetadata(metadata, cameraPacketSlot: 0);
                 m_BatchId = m_Group.AddBatch(metadata, m_Buffer.bufferHandle);
             }
             finally
@@ -379,6 +385,28 @@ namespace Omni.BatchRendering
 
             if (m_BatchId == BatchID.Null)
                 throw new InvalidOperationException("BatchRendererGroup returned BatchID.Null.");
+
+            m_CameraBatchIds[0] = m_BatchId;
+        }
+
+        /// <summary>
+        /// camera packet slotを参照するBatchIDを作ります。Metadataはbufferの固定領域を
+        /// 参照するため、同じResident dataを共有したままCameraだけを分離できます。
+        /// </summary>
+        private BatchID CreateCameraBatch(int cameraPacketSlot)
+        {
+            var metadata = new NativeArray<MetadataValue>(
+                RadialSceneBatchGpuLayout.MetadataCount,
+                Allocator.Temp);
+            try
+            {
+                m_Layout.WriteMetadata(metadata, cameraPacketSlot);
+                return m_Group.AddBatch(metadata, m_Buffer.bufferHandle);
+            }
+            finally
+            {
+                metadata.Dispose();
+            }
         }
 
         private void BuildBatchArrays(List<DrawReferenceBuildRecord> references)

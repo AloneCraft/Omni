@@ -15,16 +15,19 @@ namespace Omni.BatchRendering
         internal RadialSceneBatchManifestTestState(
             RadialBrgMaterialManifest editorManifest,
             List<RadialBrgSceneManifest> sceneManifests,
-            bool missingManifestLogged)
+            bool missingManifestLogged,
+            bool editorManifestPreparationPending)
         {
             EditorManifest = editorManifest;
             SceneManifests = sceneManifests;
             MissingManifestLogged = missingManifestLogged;
+            EditorManifestPreparationPending = editorManifestPreparationPending;
         }
 
         internal RadialBrgMaterialManifest EditorManifest { get; }
         internal IReadOnlyList<RadialBrgSceneManifest> SceneManifests { get; }
         internal bool MissingManifestLogged { get; }
+        internal bool EditorManifestPreparationPending { get; }
     }
 #endif
 
@@ -58,9 +61,15 @@ namespace Omni.BatchRendering
             new();
 #if UNITY_EDITOR
         private static RadialBrgMaterialManifest s_EditorManifest;
+        // Scene open/domain reload中は、Editor側のsidecar準備が完了するまでBRGの
+        // 空Manifest判定を保留します。準備失敗時の一次原因へ二次エラーを重ねないための境界です。
+        private static bool s_EditorManifestPreparationPending;
         private static bool s_EditorResidentDataUpdateScheduled;
         private static int s_EditorResidentDataUpdateScheduleCount;
         private static int s_EditorResidentDataCommitCount;
+        private static bool s_EditorSceneTransitionReleaseScheduled;
+        private static int s_EditorSceneTransitionReleaseFramesRemaining;
+        private static RadialSceneBatchBackend s_EditorSceneTransitionBackend;
 #endif
 
         /// <summary>BRGが元MeshRendererの描画を所有しているかを返します。</summary>
@@ -214,6 +223,36 @@ namespace Omni.BatchRendering
             commandCount = 0;
             return false;
         }
+        internal static bool TryGetCameraCullingBatchIdForView(
+            RadialBatchViewKey viewKey, out uint batchId)
+        {
+            if (s_Backend != null)
+            {
+                return s_Backend.TryGetCameraCullingBatchIdForDiagnostics(
+                    viewKey, out batchId);
+            }
+
+            batchId = 0U;
+            return false;
+        }
+        internal static uint DefaultCameraBatchIdForDiagnostics =>
+            s_Backend?.DefaultCameraBatchIdForDiagnostics ?? 0U;
+        internal static string ResidentDiagnosticsForBackend =>
+            s_Backend?.ResidentDiagnostics ?? "None";
+        internal static string FirstBatchRegistrationDiagnosticsForBackend =>
+            s_Backend?.FirstBatchRegistrationDiagnostics ?? "None";
+        internal static string BatchRegistrationDiagnosticsForBackend =>
+            s_Backend?.BatchRegistrationDiagnostics ?? "None";
+        internal static string DrawCommandDiagnosticsForBackend(
+            RadialBatchViewKey viewKey) =>
+            s_Backend?.DrawCommandDiagnosticsForView(viewKey) ?? "None";
+        internal static string CameraPacketDiagnosticsForBackend =>
+            s_Backend?.CameraPacketDiagnostics ?? "None";
+        internal static string CameraPacketBufferDiagnosticsForBackend(
+            RadialBatchViewKey viewKey) =>
+            s_Backend?.CameraPacketBufferDiagnosticsForView(viewKey) ?? "None";
+        internal static string ResidentBufferDiagnosticsForBackend(string rendererName) =>
+            s_Backend?.ResidentBufferDiagnosticsForRenderer(rendererName) ?? "None";
         internal static Vector4 FirstResidentRadialExponentsForDiagnostics =>
             s_Backend?.FirstResidentRadialExponents ?? Vector4.zero;
         internal static Vector4 FirstResidentRadialBasisRow0ForDiagnostics =>
@@ -238,14 +277,36 @@ namespace Omni.BatchRendering
         /// <summary>Editorだけで使用する全体Manifestを設定します。</summary>
         internal static void SetEditorManifest(RadialBrgMaterialManifest manifest)
         {
-            if (s_EditorManifest == manifest)
+            bool changed = s_EditorManifest != manifest;
+            s_EditorManifest = manifest;
+            if (manifest != null)
+            {
+                s_EditorManifestPreparationPending = false;
+            }
+
+            if (!changed)
             {
                 return;
             }
 
-            s_EditorManifest = manifest;
             RequestRebuild();
         }
+
+        /// <summary>
+        /// Editor側のScene BRG自動準備が完了するまで、Serviceの再構築を保留します。
+        /// manifestが本当に欠落している通常のPlayer/runtime判定には影響しません。
+        /// </summary>
+        internal static void SetEditorManifestPreparationPending(bool pending)
+        {
+            s_EditorManifestPreparationPending = pending;
+            if (pending)
+            {
+                s_MissingManifestLogged = false;
+            }
+        }
+
+        internal static bool EditorManifestPreparationPendingForDiagnostics =>
+            s_EditorManifestPreparationPending;
 #endif
 
         internal static void RegisterSceneManifest(RadialBrgSceneManifest manifest)
@@ -276,7 +337,8 @@ namespace Omni.BatchRendering
             return new RadialSceneBatchManifestTestState(
                 s_EditorManifest,
                 new List<RadialBrgSceneManifest>(s_SceneManifests),
-                s_MissingManifestLogged);
+                s_MissingManifestLogged,
+                s_EditorManifestPreparationPending);
         }
 
         internal static void ResetManifestStateForTests()
@@ -284,6 +346,7 @@ namespace Omni.BatchRendering
             ResetEditorResidentDataUpdateDiagnosticsForTests();
             s_SceneManifests.Clear();
             s_EditorManifest = null;
+            s_EditorManifestPreparationPending = false;
             s_MissingManifestLogged = false;
             s_RebuildRequested = true;
         }
@@ -319,6 +382,7 @@ namespace Omni.BatchRendering
             }
 
             s_MissingManifestLogged = state.MissingManifestLogged;
+            s_EditorManifestPreparationPending = state.EditorManifestPreparationPending;
             s_RebuildRequested = true;
         }
 #endif
@@ -336,6 +400,7 @@ namespace Omni.BatchRendering
             Subscribe();
             RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider =
                 s_HasActiveResidents;
+            RadialGlobalRenderSystem.SharedCameraPacketSink = ForwardSharedCameraPacket;
             if (s_Driver != null)
             {
                 return;
@@ -429,15 +494,18 @@ namespace Omni.BatchRendering
         /// sceneOpened後の遅延rebuildだけでは、その間のDriver.Updateが破棄済みRendererへ触れるため、
         /// EditorSceneManager.sceneClosingから同期的に呼ぶ必要があります。
         /// </summary>
-        internal static void PrepareForEditorSceneTransition()
+        public static void PrepareForEditorSceneTransition()
         {
             if (s_ShuttingDown)
             {
                 return;
             }
 
-            ReleaseBackend();
+            s_EditorSceneTransitionBackend = s_Backend;
+            s_Backend?.QuiesceForEditorSceneTransition();
+            s_EditorManifestPreparationPending = true;
             s_RebuildRequested = true;
+            ScheduleEditorSceneTransitionRelease();
         }
 #endif
 
@@ -489,6 +557,15 @@ namespace Omni.BatchRendering
             {
                 return;
             }
+
+#if UNITY_EDITOR
+            if (!Application.isPlaying && s_EditorManifestPreparationPending)
+            {
+                // Scene transition/domain reload中は、Editor integrationが新しい
+                // manifestとsidecarを確定するまで、空Manifestをエラーにしません。
+                return;
+            }
+#endif
 
             if (RadialBatchRendererRegistry.Mode == RadialSceneBatchBackendMode.Legacy)
             {
@@ -548,6 +625,7 @@ namespace Omni.BatchRendering
 
             s_ShuttingDown = true;
 #if UNITY_EDITOR
+            CancelScheduledEditorSceneTransitionRelease();
             CancelScheduledEditorResidentDataUpdate();
 #endif
             s_ResidentDataUpdateRequested = false;
@@ -557,6 +635,7 @@ namespace Omni.BatchRendering
             s_SceneManifests.Clear();
 #if UNITY_EDITOR
             s_EditorManifest = null;
+            s_EditorManifestPreparationPending = false;
 #endif
             Unsubscribe();
             if (RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider ==
@@ -564,8 +643,19 @@ namespace Omni.BatchRendering
             {
                 RadialGlobalRenderSystem.AdditionalSharedCameraPacketTargetProvider = null;
             }
+            if (RadialGlobalRenderSystem.SharedCameraPacketSink == ForwardSharedCameraPacket)
+            {
+                RadialGlobalRenderSystem.SharedCameraPacketSink = null;
+            }
             s_Driver = null;
             s_ShuttingDown = false;
+        }
+
+        private static void ForwardSharedCameraPacket(
+            Camera camera,
+            RadialGlobalRenderSystem.SharedCameraPacket packet)
+        {
+            s_Backend?.SetSharedCameraPacket(camera, in packet);
         }
 
         /// <summary>
@@ -886,6 +976,60 @@ namespace Omni.BatchRendering
         }
 
 #if UNITY_EDITOR
+        private const int EditorSceneTransitionReleaseFrameDelay = 2;
+
+        private static void ScheduleEditorSceneTransitionRelease()
+        {
+            if (s_EditorSceneTransitionReleaseScheduled)
+            {
+                return;
+            }
+
+            s_EditorSceneTransitionReleaseScheduled = true;
+            s_EditorSceneTransitionReleaseFramesRemaining =
+                EditorSceneTransitionReleaseFrameDelay;
+            UnityEditor.EditorApplication.update -= FlushEditorSceneTransitionRelease;
+            UnityEditor.EditorApplication.update += FlushEditorSceneTransitionRelease;
+        }
+
+        private static void FlushEditorSceneTransitionRelease()
+        {
+            if (!s_EditorSceneTransitionReleaseScheduled)
+            {
+                UnityEditor.EditorApplication.update -= FlushEditorSceneTransitionRelease;
+                return;
+            }
+
+            if (s_ShuttingDown || s_EditorSceneTransitionBackend == null ||
+                !ReferenceEquals(s_Backend, s_EditorSceneTransitionBackend))
+            {
+                CancelScheduledEditorSceneTransitionRelease();
+                return;
+            }
+
+            if (s_EditorSceneTransitionReleaseFramesRemaining > 0)
+            {
+                s_EditorSceneTransitionReleaseFramesRemaining--;
+                return;
+            }
+
+            if (!s_EditorSceneTransitionBackend.IsCullingIdleForEditorTransition)
+            {
+                return;
+            }
+
+            CancelScheduledEditorSceneTransitionRelease();
+            ReleaseBackend();
+        }
+
+        private static void CancelScheduledEditorSceneTransitionRelease()
+        {
+            UnityEditor.EditorApplication.update -= FlushEditorSceneTransitionRelease;
+            s_EditorSceneTransitionReleaseScheduled = false;
+            s_EditorSceneTransitionReleaseFramesRemaining = 0;
+            s_EditorSceneTransitionBackend = null;
+        }
+
         private static void ScheduleEditorResidentDataUpdate()
         {
             if (s_EditorResidentDataUpdateScheduled)

@@ -42,7 +42,6 @@ namespace Omni.BatchRendering.Tests
             RadialBatchRendererRegistry.Mode = RadialSceneBatchBackendMode.Legacy;
             RadialSceneBatchRendererService.ProcessPendingChanges();
             RadialSceneBatchRendererService.ResetResidentStateForTests();
-            RadialSceneBatchRendererService.ResetManifestStateForTests();
 
             m_PreviousSceneSetup = EditorSceneManager.GetSceneManagerSetup();
             bool previousIgnoreFailingMessages = LogAssert.ignoreFailingMessages;
@@ -58,6 +57,11 @@ namespace Omni.BatchRendering.Tests
             {
                 LogAssert.ignoreFailingMessages = previousIgnoreFailingMessages;
             }
+
+            // NewScene自体がEditorSceneManager.sceneClosing経由でPrepareForEditorSceneTransition
+            // を発火させ、s_EditorManifestPreparationPendingを再びtrueにする。各テスト本体を
+            // 汚染しないよう、Scene差し替えが完了した後にもう一度リセットする。
+            RadialSceneBatchRendererService.ResetManifestStateForTests();
         }
 
         [TearDown]
@@ -157,6 +161,21 @@ namespace Omni.BatchRendering.Tests
             RadialSceneBatchManifestTestState state =
                 RadialSceneBatchRendererService.CaptureManifestStateForTests();
             Assert.That(state.EditorManifest, Is.SameAs(manifest));
+        }
+
+        /// <summary>
+        /// Editorのsidecar準備中だけは、空Manifestを恒久的な構成不備として報告しません。
+        /// </summary>
+        [Test]
+        public void ProcessPendingChanges_EditorManifestPreparationPending_SuppressesTransientMissingManifest()
+        {
+            RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
+
+            ProcessBrgRebuild();
+
+            Assert.That(RadialSceneBatchRendererService.IsActive, Is.False);
+            Assert.That(RadialSceneBatchRendererService.LastFailureReason, Is.Empty);
+            LogAssert.NoUnexpectedReceived();
         }
 
         /// <summary>Manifestが本当に存在しない場合は構成不備として報告します。</summary>

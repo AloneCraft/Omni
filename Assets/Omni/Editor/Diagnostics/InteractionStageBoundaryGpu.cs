@@ -85,6 +85,9 @@ namespace Omni.Editor.Diagnostics
             internal bool CapturePixelRecorded;
             internal Vector2Int CapturePixelFromTopLeft;
             internal int ExternalCaptureRetryCount;
+            internal bool BeginPacketRecorded;
+            internal RadialGlobalRenderSystem.SharedCameraPacket BeginPacket;
+            internal EntityId BeginPacketCameraId;
         }
 
         private sealed class ImageData
@@ -559,8 +562,20 @@ namespace Omni.Editor.Diagnostics
         {
             if (!s_Running || camera == null || s_SceneView == null ||
                 camera != s_SceneView.camera ||
-                s_CaptureIndex < 0 || s_CaptureIndex >= Captures.Count ||
-                Captures[s_CaptureIndex].Path != DisplayPath.Unity)
+                s_CaptureIndex < 0 || s_CaptureIndex >= Captures.Count)
+            {
+                return;
+            }
+
+            CaptureSpec capture = Captures[s_CaptureIndex];
+            // RadialGlobalRenderSystemのbegin callback直後に読むことで、後続Cameraが
+            // LastSharedCameraPacketを書き換える前の「このScene View描画に公開された値」を
+            // capture単位へ保存します。完了後のlast値だけでは別Cameraとの競合を判定できません。
+            capture.BeginPacket = RadialGlobalRenderSystem.LastSharedCameraPacket;
+            capture.BeginPacketCameraId = RadialGlobalRenderSystem.LastSharedPacketCameraId;
+            capture.BeginPacketRecorded = true;
+
+            if (capture.Path != DisplayPath.Unity)
             {
                 return;
             }
@@ -979,6 +994,147 @@ namespace Omni.Editor.Diagnostics
                 .Append(resolvedLogicalContext.IsActive)
                 .Append(",backend=").Append(RadialBatchRendererRegistry.Mode)
                 .Append(",brgActive=").Append(RadialSceneBatchRendererService.IsActive);
+            RadialGlobalRenderSystem.SharedCameraPacket packet =
+                RadialGlobalRenderSystem.LastSharedCameraPacket;
+            EntityId expectedSceneViewCameraId = camera != null
+                ? camera.GetEntityId()
+                : EntityId.None;
+            RadialGlobalRenderSystem.SharedCameraPacket sceneViewPacket =
+                RadialGlobalRenderSystem.LastSharedCameraPacket;
+            bool hasSceneViewPacket = false;
+            if (camera != null)
+            {
+                hasSceneViewPacket = RadialGlobalRenderSystem.TryGetSharedCameraPacket(
+                    expectedSceneViewCameraId, out sceneViewPacket);
+            }
+            EntityId publishedPacketCameraId =
+                RadialGlobalRenderSystem.LastSharedPacketCameraId;
+            result.Append(",packetEnabled=").Append(packet.Enabled)
+                .Append(",packetState=").Append(packet.State)
+                .Append(",packetCurve=").Append(packet.Curve)
+                .Append(",packetEyeRelative=").Append(packet.EyeRelative)
+                .Append(",packetOriginRelative=").Append(packet.OriginRelative)
+                .Append(",packetViewRow0=").Append(packet.ViewRow0)
+                .Append(",packetViewRow1=").Append(packet.ViewRow1)
+                .Append(",packetViewRow2=").Append(packet.ViewRow2)
+                .Append(",packetCameraId=")
+                .Append(EntityId.ToULong(publishedPacketCameraId))
+                .Append(",expectedSceneViewCameraId=")
+                .Append(EntityId.ToULong(expectedSceneViewCameraId))
+                .Append(",packetCameraMatchesSceneView=")
+                .Append(publishedPacketCameraId == expectedSceneViewCameraId)
+                .Append(",sceneViewPacketAvailable=").Append(hasSceneViewPacket);
+            if (hasSceneViewPacket)
+            {
+                result.Append(",sceneViewPacketState=").Append(sceneViewPacket.State)
+                    .Append(",sceneViewPacketCurve=").Append(sceneViewPacket.Curve)
+                    .Append(",sceneViewPacketEyeRelative=").Append(sceneViewPacket.EyeRelative)
+                    .Append(",sceneViewPacketOriginRelative=")
+                    .Append(sceneViewPacket.OriginRelative)
+                    .Append(",sceneViewPacketViewRow0=").Append(sceneViewPacket.ViewRow0)
+                    .Append(",sceneViewPacketViewRow1=").Append(sceneViewPacket.ViewRow1)
+                    .Append(",sceneViewPacketViewRow2=").Append(sceneViewPacket.ViewRow2);
+            }
+            result.Append(",beginPacketRecorded=").Append(spec.BeginPacketRecorded)
+                .Append(",beginPacketCameraId=")
+                .Append(EntityId.ToULong(spec.BeginPacketCameraId));
+            if (spec.BeginPacketRecorded)
+            {
+                result.Append(",beginPacketState=").Append(spec.BeginPacket.State)
+                    .Append(",beginPacketCurve=").Append(spec.BeginPacket.Curve)
+                    .Append(",beginPacketEyeRelative=")
+                    .Append(spec.BeginPacket.EyeRelative)
+                    .Append(",beginPacketOriginRelative=")
+                    .Append(spec.BeginPacket.OriginRelative)
+                    .Append(",beginPacketViewRow0=")
+                    .Append(spec.BeginPacket.ViewRow0)
+                    .Append(",beginPacketViewRow1=")
+                    .Append(spec.BeginPacket.ViewRow1)
+                    .Append(",beginPacketViewRow2=")
+                    .Append(spec.BeginPacket.ViewRow2);
+            }
+            if (!RadialSceneBatchRendererService.IsActive || camera == null)
+            {
+                // Unity/Legacy経路では意図的にBRGを止めるため、以下のブロックは
+                // 意図せず欠落しているのではなく単に対象外であることを明示します。
+                result.Append(",brgDiagnostics=<inactive:backend=")
+                    .Append(RadialBatchRendererRegistry.Mode)
+                    .Append("/camera=")
+                    .Append(camera != null)
+                    .Append('>');
+            }
+            else
+            {
+                RadialBatchViewKey expectedViewKey =
+                    new RadialBatchViewKey(expectedSceneViewCameraId);
+                bool hasExpectedCulling =
+                    RadialSceneBatchRendererService.TryGetCameraCullingDiagnosticsForView(
+                        expectedViewKey, out int cullingSequence,
+                        out int cullingVisible, out int cullingCommands);
+                bool hasExpectedCullingBatch =
+                    RadialSceneBatchRendererService.TryGetCameraCullingBatchIdForView(
+                        expectedViewKey, out uint cullingBatchId);
+                result.Append(",brgExpectedCulling=").Append(hasExpectedCulling)
+                    .Append("/sequence:").Append(cullingSequence)
+                    .Append("/visible:").Append(cullingVisible)
+                    .Append("/commands:").Append(cullingCommands)
+                    .Append(",brgLastCullingViewId=")
+                    .Append(RadialSceneBatchRendererService.LastCameraViewKeyForDiagnostics.Value)
+                    .Append(",brgLastCullingVisible=")
+                    .Append(RadialSceneBatchRendererService.LastCameraVisibleCountForDiagnostics)
+                    .Append(",brgLastCullingCommands=")
+                    .Append(RadialSceneBatchRendererService.LastCameraCommandCountForDiagnostics);
+                result.Append(Environment.NewLine)
+                    .Append(nameof(hasExpectedCullingBatch)).Append((char)61)
+                    .Append(hasExpectedCullingBatch).Append((char)59)
+                    .Append(nameof(cullingBatchId)).Append((char)61)
+                    .Append(cullingBatchId).Append((char)59)
+                    .Append(nameof(RadialSceneBatchRendererService.DefaultCameraBatchIdForDiagnostics))
+                    .Append((char)61)
+                    .Append(RadialSceneBatchRendererService.DefaultCameraBatchIdForDiagnostics)
+                    .Append(",brgFirstBatch=")
+                    .Append(RadialSceneBatchRendererService.FirstBatchRegistrationDiagnosticsForBackend)
+                    .Append(",brgBatches=")
+                    .Append(RadialSceneBatchRendererService.BatchRegistrationDiagnosticsForBackend)
+                    .Append(",brgCameraPackets=")
+                    .Append(RadialSceneBatchRendererService.CameraPacketDiagnosticsForBackend)
+                    .Append(",brgCameraPacketBuffer=");
+                // OutsideBehindだけに限定していた読み出しをBrg経路の全compositionキャプチャへ
+                // 広げます。InsideBehind/InsideFrontも同じGPUバッファ・同じshaderを使うため、
+                // 「どのシナリオだけ実際の値が違うか」を比較できないと差分デバッグになりません。
+                bool isBrgCompositionCapture = spec.Path == DisplayPath.Brg &&
+                    (spec.Kind == CaptureKind.CompositionBaseline ||
+                        spec.Kind == CaptureKind.CompositionFace ||
+                        spec.Kind == CaptureKind.CompositionFaceColour);
+                if (isBrgCompositionCapture)
+                {
+                    result.Append(
+                        RadialSceneBatchRendererService.CameraPacketBufferDiagnosticsForBackend(
+                            expectedViewKey));
+                }
+                else
+                {
+                    result.Append("<not-read>");
+                }
+                result
+                    .Append(",brgCommands=")
+                    .Append(RadialSceneBatchRendererService.DrawCommandDiagnosticsForBackend(
+                        expectedViewKey))
+                    .Append(",brgResidentBuffer=");
+                if (isBrgCompositionCapture)
+                {
+                    result.Append(
+                        RadialSceneBatchRendererService.ResidentBufferDiagnosticsForBackend(
+                            spec.TargetName));
+                }
+                else
+                {
+                    result.Append("<not-read>");
+                }
+                result
+                    .Append(",brgResidents=")
+                    .Append(RadialSceneBatchRendererService.ResidentDiagnosticsForBackend);
+            }
             if (camera != null &&
                 OmniCullingDebug.TryGetLastFrameWarpMode(camera, out OmniWarpMode warpMode))
             {
