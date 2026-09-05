@@ -288,8 +288,8 @@ msgstr "論理原点へ戻る"
 msgid "Switch Anyway"
 msgstr "このまま切り替える"
 
-msgid "Choose what the logarithmic warp is centered on.\n\nScene View (Standard) = centered on this Scene View camera itself, but does not warp (standard Unity rendering).\n\nScene View (Radial) = centered on this Scene View camera itself and warps logarithmically.\n\nCamera name = warp centered on that camera. The number is the priority order (descending depth) the Game View actually uses for rendering."
-msgstr "何を中心に対数ワープするかを選びます。\n\nシーンビュー(標準) = このScene Viewカメラ自身が中心だが、ワープしない（標準のUnity描画）。\n\nシーンビュー(対数) = このScene Viewカメラ自身が中心で対数ワープする。\n\nカメラ名 = そのカメラを中心にワープ。番号はゲームビューが実際に描画に使う優先順位（depth降順）です。"
+msgid "Choose what the logarithmic warp is centered on.\n\nScene View (Radial) = centered on this Scene View camera itself and warps logarithmically.\n\nCamera name = warp centered on that camera. The number is the priority order (descending depth) the Game View actually uses for rendering.\n\nTo view without any warp (standard Unity rendering), hide this overlay instead of changing this setting."
+msgstr "何を中心に対数ワープするかを選びます。\n\nシーンビュー(対数) = このScene Viewカメラ自身が中心で対数ワープする。\n\nカメラ名 = そのカメラを中心にワープ。番号はゲームビューが実際に描画に使う優先順位（depth降順）です。\n\nワープ無し（標準のUnity描画）で見るには、この設定を変えるのではなくオーバーレイを非表示にしてください。"
 
 msgid "Reference Camera"
 msgstr "基準カメラ"
@@ -353,6 +353,9 @@ msgstr "中心 = このScene Viewカメラ"
 
 msgid "Standard rendering (no warp)"
 msgstr "標準描画（ワープなし）"
+
+msgid "Standard rendering (no warp; overlay is hidden)"
+msgstr "標準描画（ワープなし・オーバーレイ非表示中）"
 
 msgid "⚠ Comparison display is not rendered because no reference camera with a valid RadialCamera was found."
 msgstr "⚠ 有効な RadialCamera を持つ基準カメラが見つからないため、比較表示は描画されません。"
@@ -3170,3 +3173,9 @@ msgstr "Resident slot {0} がPatch中に現在のgenerationを失いました。
 
 msgid "Resident page capacity {0} is insufficient for {1} slots."
 msgstr "Resident pageのcapacity {0} では {1} slot分を確保できません。"
+
+msgid "Unwarped"
+msgstr "未ワープ"
+
+msgid " ({0} unwarped)"
+msgstr "(未ワープ{0}件)"

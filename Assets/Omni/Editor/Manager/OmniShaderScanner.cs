@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace Omni.Editor.Manager
 {
@@ -39,6 +38,12 @@ namespace Omni.Editor.Manager
         public ShaderStatus Status;
         public bool OmniExists;
         public int SceneUsageCount;
+
+        /// <summary>
+        /// シーンが現在この行の<b>生成シェーダー側</b>を参照しているかどうか。
+        /// 一覧は常に元シェーダーの行として出すので、適用中かどうかはこのフラグで示します。
+        /// </summary>
+        public bool AppliedInScene;
     }
 
     public static class OmniShaderScanner
@@ -96,29 +101,60 @@ namespace Omni.Editor.Manager
 
         public static List<ShaderEntry> ScanUsedInScene()
         {
-            var usedPaths = new HashSet<string>();
-            var renderers = Object.FindObjectsByType<Renderer>();
+            var rawUsage = new Dictionary<string, int>();
 
-            for (int i = 0; i < renderers.Length; i++)
+            foreach (Renderer renderer in Omni.Converter.RadialSceneMaterialState.EnumerateRenderers())
             {
-                if (renderers[i] == null) continue;
-                var mats = renderers[i].sharedMaterials;
+                var mats = renderer.sharedMaterials;
                 for (int j = 0; j < mats.Length; j++)
                 {
                     if (mats[j] == null || mats[j].shader == null) continue;
                     string p = AssetDatabase.GetAssetPath(mats[j].shader);
-                    if (!string.IsNullOrEmpty(p)) usedPaths.Add(p);
+                    if (string.IsNullOrEmpty(p)) continue;
+                    rawUsage.TryGetValue(p, out int rawCount);
+                    rawUsage[p] = rawCount + 1;
                 }
             }
 
-            var entries = new List<ShaderEntry>();
-            foreach (string path in usedPaths)
+            // 対数変換後はシーン中の全シェーダーが Assets/Omni/Generated/ 配下になります。
+            // ここで生成物を弾くと一覧が0件になり、陳腐化検出（RadialRenderingSwitch.
+            // OfferRegenerateIfStale）まで道連れで機能しなくなります。生成物は元シェーダーへ
+            // 逆引きし、元の行へ使用数を合算します（OmniMaterialScanner.ScanUsedInActiveSceneと同じ形）。
+            var aggregated = new Dictionary<string, ShaderUsageAggregate>();
+            foreach (KeyValuePair<string, int> pair in rawUsage)
             {
-                if (Omni.Converter.RadialMaterialConverter.ShouldSkip(path)) continue;
+                string path = pair.Key;
+                bool appliedInScene = false;
+
+                if (Omni.Converter.RadialSourceResolver.IsGeneratedPath(path))
+                {
+                    string source = Omni.Converter.RadialSourceResolver.ResolveGeneratedAssetSourcePath(path);
+                    if (source == null) continue; // 元が分からない生成物は一覧に出しても操作できない
+
+                    path = source;
+                    appliedInScene = true;
+                }
+                else if (Omni.Converter.RadialMaterialConverter.ShouldSkip(path))
+                {
+                    continue;
+                }
+
                 if (!path.EndsWith(".shader", StringComparison.OrdinalIgnoreCase) &&
                     !path.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
                     continue;
 
+                aggregated.TryGetValue(path, out ShaderUsageAggregate existing);
+                aggregated[path] = new ShaderUsageAggregate
+                {
+                    Count = existing.Count + pair.Value,
+                    AppliedInScene = existing.AppliedInScene || appliedInScene,
+                };
+            }
+
+            var entries = new List<ShaderEntry>();
+            foreach (KeyValuePair<string, ShaderUsageAggregate> pair in aggregated)
+            {
+                string path = pair.Key;
                 ShaderKind kind = Classify(path);
 
                 string omniPath = Omni.Converter.RadialMaterialConverter.GetOmniOutputPath(path);
@@ -136,11 +172,18 @@ namespace Omni.Editor.Manager
                     Kind = kind,
                     Status = status,
                     OmniExists = omniExists,
-                    SceneUsageCount = 0,
+                    SceneUsageCount = pair.Value.Count,
+                    AppliedInScene = pair.Value.AppliedInScene,
                 });
             }
 
             return entries;
+        }
+
+        private struct ShaderUsageAggregate
+        {
+            public int Count;
+            public bool AppliedInScene;
         }
 
         /// <summary>

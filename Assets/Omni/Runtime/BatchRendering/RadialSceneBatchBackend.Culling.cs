@@ -74,9 +74,10 @@ namespace Omni.BatchRendering
 
                 if (!ValidateCullingInputs(
                         context.cullingPlanes,
-                        out string invalidInputReason))
+                        out string invalidInputReason,
+                        out int invalidResident))
                 {
-                    EnterFatalFault(invalidInputReason);
+                    EnterFatalFault(invalidInputReason, invalidResident);
                     *outputCommands = default;
                     return default;
                 }
@@ -373,22 +374,46 @@ namespace Omni.BatchRendering
                 : batchSceneCullingMask & resolvedContext;
         }
 
-        private bool ValidateCullingInputs(NativeArray<Plane> planes, out string reason)
+        /// <summary>
+        /// 不正な入力を見つけた resident（0番はGPUセンチネルなので対象外）を
+        /// <paramref name="invalidResident"/> として返します。<see cref="EnterFatalFault"/>の
+        /// ログへそのまま渡すことで、「どのオブジェクトが原因か」を次回発生時に一度で
+        /// 特定できるようにします（"Reason=ValidateCullingInputs"だけでは再現以外に
+        /// 手がかりが無く、原因調査のたびに切り分けをやり直す羽目になっていました）。
+        /// </summary>
+        private bool ValidateCullingInputs(
+            NativeArray<Plane> planes, out string reason, out int invalidResident)
         {
-            reason = nameof(ValidateCullingInputs);
+            invalidResident = -1;
             for (int planeIndex = 0; planeIndex < planes.Length; planeIndex++)
             {
                 Plane plane = planes[planeIndex];
                 if (!IsFiniteVector(plane.normal) || !IsFinite(plane.distance))
+                {
+                    reason = $"Culling plane {planeIndex} is non-finite " +
+                        $"(normal={plane.normal}, distance={plane.distance}).";
                     return false;
+                }
             }
 
             for (int resident = 1; resident < m_Instances.Length; resident++)
             {
                 SceneInstanceData instance = m_Instances[resident];
                 if (instance.Enabled == 0) continue;
-                if (!IsFiniteBoundsForTests(instance.Center, instance.Extents)) return false;
+                if (!IsFiniteBoundsForTests(instance.Center, instance.Extents))
+                {
+                    invalidResident = resident;
+                    string rendererName = resident < m_RendererByResident.Length &&
+                        m_RendererByResident[resident] != null
+                            ? m_RendererByResident[resident].name
+                            : "(unknown)";
+                    reason = $"Resident {resident} ('{rendererName}') has a non-finite bounds " +
+                        $"(center={instance.Center}, extents={instance.Extents}).";
+                    return false;
+                }
             }
+
+            reason = null;
             return true;
         }
 

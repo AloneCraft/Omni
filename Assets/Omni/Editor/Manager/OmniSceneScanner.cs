@@ -71,7 +71,11 @@ namespace Omni.Editor.Manager
 
                     uniqueMaterials.Add(mat);
 
-                    // Omni 変換版が存在するか。
+                    // Omni 変換版が存在するか。ファイルの存在だけでなく、実際に Radial ワープ
+                    // 注入済みのシェーダーを指しているかまで見ます。ConvertMaterial はシェーダー
+                    // 解決に失敗しても元シェーダーのまま成功扱いで返るため、生成物として存在する
+                    // のに未ワープのままのマテリアルが実在します（RadialSourceResolver.
+                    // IsRadialInjected のコメント参照）。
                     string srcPath = AssetDatabase.GetAssetPath(mat);
                     if (!string.IsNullOrEmpty(srcPath))
                     {
@@ -82,8 +86,11 @@ namespace Omni.Editor.Manager
                         // その手前で判定を打ち切ります。
                         if (Omni.Converter.RadialSourceResolver.IsGeneratedPath(srcPath))
                         {
-                            omniMatCount++;
-                            hasOmniMat = true;
+                            if (Omni.Converter.RadialSourceResolver.IsRadialInjected(mat))
+                            {
+                                omniMatCount++;
+                                hasOmniMat = true;
+                            }
                         }
                         else
                         {
@@ -92,8 +99,11 @@ namespace Omni.Editor.Manager
                             // 出力先を返すため、埋め込みマテリアルでは常に見つからない）。
                             string omniPath =
                                 Omni.Converter.RadialMaterialConverter.GetOmniMaterialOutputPath(mat);
-                            if (!string.IsNullOrEmpty(omniPath) &&
-                                AssetDatabase.LoadAssetAtPath<Material>(omniPath) != null)
+                            Material omniMat = string.IsNullOrEmpty(omniPath)
+                                ? null
+                                : AssetDatabase.LoadAssetAtPath<Material>(omniPath);
+                            if (omniMat != null &&
+                                Omni.Converter.RadialSourceResolver.IsRadialInjected(omniMat))
                             {
                                 omniMatCount++;
                                 hasOmniMat = true;

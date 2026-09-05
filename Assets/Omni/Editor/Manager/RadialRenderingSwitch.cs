@@ -83,7 +83,7 @@ namespace Omni.Editor.Manager
             public bool IsFullyRadial =>
                 !Materials.Unreliable &&
                 CamerasTotal > 0 && CamerasWithoutRadial == 0 && CamerasWithRadialDisabled == 0 &&
-                Materials.ApplicableSlots == 0 &&
+                Materials.ApplicableSlots == 0 && Materials.UnwarpedSlots == 0 &&
                 (Materials.AppliedSlots > 0 || Materials.Vfx.RequiredAssets > 0) &&
                 Materials.Vfx.IsReady;
 
@@ -106,7 +106,8 @@ namespace Omni.Editor.Manager
             /// </summary>
             public bool IsFullyUnity =>
                 !Materials.Unreliable && CamerasTotal > 0 &&
-                CamerasWithRadialEnabled == 0 && Materials.AppliedSlots == 0;
+                CamerasWithRadialEnabled == 0 &&
+                Materials.AppliedSlots == 0 && Materials.UnwarpedSlots == 0;
         }
 
         /// <summary>現在の状態をシーンの実データから数えます（キャッシュしません）。</summary>

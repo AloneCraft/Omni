@@ -171,8 +171,10 @@ namespace Omni.Converter
             else if (targetShader == null && !radialMat.isVariant)
             {
                 // 放射シェーダーがまだ生成されていない → 元のままコピー
-                // シェーダー生成後に再生成すれば自動で差し替わる
-                Debug.Log(OmniL10n.Tr("[RadialConverter] Radial shader not yet generated: {0} -> copied as the original shader", material.shader?.name));
+                // シェーダー生成後に再生成すれば自動で差し替わる。この状態は
+                // RadialSourceResolver.IsRadialInjected により Manager 側で
+                // 「生成済」ではなく「未ワープ」として検出される。
+                Debug.LogWarning(OmniL10n.Tr("[RadialConverter] Radial shader not yet generated: {0} -> copied as the original shader", material.shader?.name));
             }
 
             // LitShader 等の ShaderGUI は、どのテクスチャスロットが埋まっているかに応じて

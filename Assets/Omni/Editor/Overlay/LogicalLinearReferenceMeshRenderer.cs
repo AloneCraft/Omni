@@ -853,8 +853,10 @@ namespace Omni.Editor.Overlay
             {
                 // StopPropagation は同じ panel root に登録された検証observerを残しつつ、
                 // Scene View本体のnative pickingへ入力が降りることだけを防ぎます。
+                // PreventDefault は Unity 6.5 で非推奨になったため、同じ「既定動作を行わせない」
+                // 意味を FocusController.IgnoreEvent で表します。
                 pointerEvent.StopPropagation();
-                pointerEvent.PreventDefault();
+                (pointerEvent.target as VisualElement)?.focusController?.IgnoreEvent(pointerEvent);
             }
         }
 
@@ -1011,11 +1013,13 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            // 基準カメラが「シーンビュー」のときは比較表示そのものを止めます。
-            // ワープ中心が Scene View カメラ自身だと、全頂点は視線上を滑るだけで
-            // 透視投影後の位置が変わらず、Standard と Radial は同一ピクセルに落ちるため
-            // 比較の意味がありません。
-            if (!state.UseGameCameraAsWarpCenter)
+            // 基準カメラが「シーンビュー」のとき、およびOmniオーバーレイを非表示にした間は
+            // 比較表示そのものを止めます。前者はワープ中心が Scene View カメラ自身だと、
+            // 全頂点は視線上を滑るだけで透視投影後の位置が変わらず、Standard と Radial は
+            // 同一ピクセルに落ちるため比較の意味がありません。後者はオーバーレイ非表示＝
+            // Unity標準描画という仕様（RadialGlobalEditorDriver.ResolveDriver参照）に、
+            // 比較表示（実物の隠蔽・プロキシ描画）も揃えるためです。
+            if (!state.UseGameCameraAsWarpCenter || state.OverlayHidden)
             {
                 // 自己中心のRadial表示では比較用ハイライトを一切描きません。比較表示から
                 // 切り替えた直後に選択集合だけが残ると、選択解除後にも輪郭が残ったように

@@ -257,11 +257,22 @@ namespace Omni.Editor.Manager
         private static string DescribeState(in RadialRenderingSwitch.State state)
         {
             int camerasWithRadial = state.CamerasWithRadialEnabled + state.CamerasWithRadialDisabled;
-            return OmniL10n.Tr(
+            string text = OmniL10n.Tr(
                 "Cameras {0}/{1} ・ Materials {2}/{3}",
                 state.CamerasWithRadialEnabled, state.CamerasTotal,
                 state.Materials.AppliedSlots,
-                state.Materials.AppliedSlots + state.Materials.ApplicableSlots) +
+                state.Materials.AppliedSlots + state.Materials.ApplicableSlots +
+                    state.Materials.UnwarpedSlots);
+
+            // AppliedSlotsは「生成物を指し、かつ実際にワープするシェーダーを参照している」
+            // スロットだけを数える。ここで未ワープを分子へ含めず分母にだけ足すことで、
+            // 見た目のマテリアル数は変えずに壊れているスロットの存在を隠さない。
+            if (state.Materials.UnwarpedSlots > 0)
+            {
+                text += OmniL10n.Tr(" ({0} unwarped)", state.Materials.UnwarpedSlots);
+            }
+
+            return text +
                 OmniL10n.Tr(
                     " ・ VFX {0} {1}/{2}",
                     state.Materials.Vfx.Backend,

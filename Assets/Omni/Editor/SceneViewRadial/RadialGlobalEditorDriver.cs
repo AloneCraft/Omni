@@ -46,6 +46,11 @@ namespace Omni.Editor.SceneViewRadial
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
             if (state == null) return RadialWarpSource.None;
 
+            // Omniオーバーレイを非表示にした間はUnity標準描画へ戻す。ComparisonMode/
+            // SceneViewModeの設定値そのものは書き換えないため、再表示すると直前の
+            // 対数レンダリング設定へそのまま復帰する（OmniSceneOverlay.OnDisplayedChanged参照）。
+            if (state.OverlayHidden) return RadialWarpSource.None;
+
             if (state.ComparisonMode)
             {
                 // 基準カメラの RadialCamera を返します。Scene View比較ではRadial Shadingの

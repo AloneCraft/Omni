@@ -18,8 +18,13 @@ namespace Omni.Converter
     /// </summary>
     public struct RadialSceneState
     {
-        /// <summary>生成マテリアルを指しているスロット数。</summary>
+        /// <summary>生成マテリアルを指しており、かつ実際に Radial ワープ注入済みのシェーダーを
+        /// 参照しているスロット数。</summary>
         public int AppliedSlots;
+
+        /// <summary>生成マテリアルを指しているが、割り当てシェーダーが Radial 注入済みではない
+        /// スロット数。<see cref="RadialSourceResolver.IsRadialInjected"/> のコメント参照。</summary>
+        public int UnwarpedSlots;
 
         /// <summary>そのうち、元マテリアルを解決できたスロット数。</summary>
         public int RevertibleSlots;
@@ -63,7 +68,7 @@ namespace Omni.Converter
         public static IEnumerable<Renderer> EnumerateRenderers()
         {
             Renderer[] all = UnityEngine.Object.FindObjectsByType<Renderer>(
-                FindObjectsInactive.Include, FindObjectsSortMode.None);
+                FindObjectsInactive.Include);
 
             foreach (Renderer r in all)
             {
@@ -75,7 +80,7 @@ namespace Omni.Converter
         public static IEnumerable<Terrain> EnumerateTerrains()
         {
             Terrain[] all = UnityEngine.Object.FindObjectsByType<Terrain>(
-                FindObjectsInactive.Include, FindObjectsSortMode.None);
+                FindObjectsInactive.Include);
 
             foreach (Terrain t in all)
             {
@@ -179,7 +184,8 @@ namespace Omni.Converter
 
             if (RadialSourceResolver.IsGeneratedPath(path))
             {
-                state.AppliedSlots++;
+                if (RadialSourceResolver.IsRadialInjected(mat)) state.AppliedSlots++;
+                else state.UnwarpedSlots++;
                 Material source = RadialSourceResolver.ResolveSourceMaterial(mat, out string reason);
                 if (source != null) state.RevertibleSlots++;
                 else if (reason != null) state.Unresolved.Add($"{label}: {reason}");

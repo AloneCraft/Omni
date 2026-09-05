@@ -444,6 +444,7 @@ namespace Omni.Editor.Overlay
             {
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
                     sceneView, displayed);
+                OmniViewStateRegistry.GetOrCreate(sceneView).OverlayHidden = !displayed;
             }
         }
 
@@ -459,12 +460,34 @@ namespace Omni.Editor.Overlay
             base.OnWillBeDestroyed();
         }
 
+        /// <summary>
+        /// オーバーレイの表示/非表示を、対数(Radial)ワープの有効/無効へ直結させます。
+        /// </summary>
+        /// <remarks>
+        /// 非表示中は<see cref="RadialGlobalEditorDriver.ResolveDriver"/>が
+        /// <c>OverlayHidden</c>を最優先で見て恒等（ワープ無し）を返すため、Scene Viewは
+        /// 標準Unity描画になります。<see cref="OmniViewState.SceneViewMode"/>や
+        /// <see cref="OmniViewState.ComparisonMode"/>の設定値自体は書き換えないので、
+        /// 再表示すると直前の対数レンダリング設定へそのまま復帰します。
+        /// </remarks>
         private void OnDisplayedChanged(bool isDisplayed)
         {
             if (containerWindow is SceneView sceneView)
             {
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
                     sceneView, isDisplayed);
+
+                OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+                bool wasHidden = state.OverlayHidden;
+                state.OverlayHidden = !isDisplayed;
+
+                // Radial表示中に非表示へ切り替えた瞬間だけ確認する。ドメインリロード直後の
+                // 復元や、既に非表示だった状態からの再通知では出さない。
+                if (!isDisplayed && !wasHidden && !state.UseGameCameraAsWarpCenter &&
+                    state.SceneViewMode == SceneViewWarpMode.Radial)
+                {
+                    ConfirmSwitchToStandardMode(sceneView);
+                }
             }
 
             if (isDisplayed)
@@ -1006,15 +1029,16 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// 対数(Radial)から標準(Unity)へ切り替える瞬間、現在位置が標準モードの安全域
-        /// （<see cref="OmniEditorSpatialBoundary.FloatLimit"/>、既定10,000m）を超えていれば
-        /// 1回だけ確認し、希望すれば論理原点へ戻します。
+        /// 自己中心の対数(Radial)ワープからOmniオーバーレイ非表示（＝標準Unity描画）へ切り替わる
+        /// 瞬間、現在位置が標準モードの安全域（<see cref="OmniEditorSpatialBoundary.FloatLimit"/>、
+        /// 既定10,000m）を超えていれば1回だけ確認し、希望すれば論理原点へ戻します。
         /// </summary>
         /// <remarks>
         /// 常時監視してダイアログを出す設計にはしません。<c>duringSceneGui</c>中に
         /// <see cref="EditorUtility.DisplayDialog"/>を呼ぶと毎フレーム発火してEditorが
-        /// 操作不能になります。モード切替という明確なユーザー操作の瞬間だけに限定することで、
-        /// 1回だけ確実に出せます。
+        /// 操作不能になります。オーバーレイの表示→非表示という明確なユーザー操作の
+        /// 瞬間だけに限定することで、1回だけ確実に出せます
+        /// （<see cref="OnDisplayedChanged"/>から呼ばれます）。
         /// </remarks>
         private static void ConfirmSwitchToStandardMode(SceneView sceneView)
         {
@@ -1082,12 +1106,12 @@ namespace Omni.Editor.Overlay
                 name = WarpCameraFieldName,
                 tooltip = OmniL10n.Tr(
                     "Choose what the logarithmic warp is centered on.\n\n" +
-                    "Scene View (Standard) = centered on this Scene View camera itself, but does not " +
-                    "warp (standard Unity rendering).\n\n" +
                     "Scene View (Radial) = centered on this Scene View camera itself and warps " +
                     "logarithmically.\n\n" +
                     "Camera name = warp centered on that camera. The number is the priority order " +
-                    "(descending depth) the Game View actually uses for rendering."),
+                    "(descending depth) the Game View actually uses for rendering.\n\n" +
+                    "To view without any warp (standard Unity rendering), hide this overlay " +
+                    "instead of changing this setting."),
                 style =
                 {
                     unityTextAlign = TextAnchor.MiddleLeft,
@@ -1192,7 +1216,7 @@ namespace Omni.Editor.Overlay
             {
                 LogicalWarpCameraSelection.BuildChoices(warpCameraChoices, warpCameraTargets);
 
-                // カメラだけでは0(Unity)/1(Radial)の2つのnullスロットを区別できないため、
+                // カメラだけでは「Scene View自身が中心」を指すnullスロットを判定できないため、
                 // stateを見るオーバーロードを使う。
                 int index = LogicalWarpCameraSelection.FindSelectedIndex(state, warpCameraTargets);
 
@@ -1210,25 +1234,16 @@ namespace Omni.Editor.Overlay
                 var menu = new GenericMenu();
                 for (int i = 0; i < warpCameraChoices.Count; i++)
                 {
-                    bool useGameCamera = i > 1;
+                    // index 0 = Scene View自身が中心（対数ワープあり）、1以降 = 実カメラ基準。
+                    // 「ワープなし(標準)」の選択肢は無い — Omniオーバーレイを非表示にすると
+                    // 標準描画になる仕様に一本化した（RadialGlobalEditorDriver.ResolveDriver参照）。
+                    bool useGameCamera = i > 0;
                     Camera target = warpCameraTargets[i];
-                    SceneViewWarpMode sceneMode = i == 0
-                        ? SceneViewWarpMode.Unity
-                        : SceneViewWarpMode.Radial;
 
                     menu.AddItem(
                         new GUIContent(warpCameraChoices[i]),
                         i == selected,
-                        () =>
-                        {
-                            if (i == 0 && !state.UseGameCameraAsWarpCenter &&
-                                state.SceneViewMode == SceneViewWarpMode.Radial)
-                            {
-                                ConfirmSwitchToStandardMode(ownerSceneView);
-                            }
-
-                            controller.SetWarpCamera(useGameCamera, target, sceneMode);
-                        });
+                        () => controller.SetWarpCamera(useGameCamera, target));
                 }
 
                 menu.DropDown(warpCameraButton.worldBound);
@@ -1384,6 +1399,12 @@ namespace Omni.Editor.Overlay
         /// </summary>
         internal static string BuildRadialStatusText(OmniViewState state, Camera resolved)
         {
+            if (state != null && state.OverlayHidden)
+            {
+                return OmniL10n.Tr("Center = this Scene View camera") + "\n"
+                    + OmniL10n.Tr("Standard rendering (no warp; overlay is hidden)");
+            }
+
             bool useGameCamera = state != null && state.UseGameCameraAsWarpCenter;
 
             Camera priority = resolved;

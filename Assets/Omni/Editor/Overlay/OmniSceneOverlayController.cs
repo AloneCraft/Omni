@@ -25,13 +25,12 @@ namespace Omni.Editor.Overlay
         internal OmniViewState State { get; }
 
         /// <summary>「基準カメラ」の選択を1回の操作として書き込みます。</summary>
-        /// <param name="sceneViewMode">
-        /// <paramref name="useGameCamera"/>がfalseのとき（Scene Viewカメラ自身が中心のとき）
-        /// にワープするかどうかです。trueのときは無視されます。
+        /// <param name="useGameCamera">
+        /// trueなら<paramref name="camera"/>を固定ワープ中心にする（比較モード）。falseなら
+        /// Scene Viewカメラ自身を中心にする（対数ワープの有無自体はOmniオーバーレイの
+        /// 表示/非表示で決まる。<see cref="Omni.Editor.SceneViewRadial.RadialGlobalEditorDriver"/>参照）。
         /// </param>
-        internal void SetWarpCamera(
-            bool useGameCamera, UnityEngine.Camera camera,
-            SceneViewWarpMode sceneViewMode = SceneViewWarpMode.Radial)
+        internal void SetWarpCamera(bool useGameCamera, UnityEngine.Camera camera)
         {
             if (m_IsDisposed) return;
 
@@ -40,7 +39,7 @@ namespace Omni.Editor.Overlay
 
             if (!useGameCamera)
             {
-                State.SceneViewMode = sceneViewMode;
+                State.SceneViewMode = SceneViewWarpMode.Radial;
             }
         }
 

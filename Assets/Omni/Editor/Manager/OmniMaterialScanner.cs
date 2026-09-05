@@ -23,6 +23,7 @@ namespace Omni.Editor.Manager
         UnsupportedShader,  // 非対応シェーダー
         Conflict,           // 競合
         Skipped,            // Assets/Omni/ 配下のためスキップ
+        NotWarped,          // Omni版は存在するが、割り当てシェーダーがRadial注入済みではない
     }
 
     /// <summary>
@@ -184,6 +185,13 @@ namespace Omni.Editor.Manager
                 return File.Exists(Path.GetFullPath(omniPath))
                     ? MaterialStatus.Conflict     // パスにファイルはあるが読めない
                     : MaterialStatus.NotGenerated;
+            }
+
+            if (!RadialSourceResolver.IsRadialInjected(omni))
+            {
+                // ファイルは存在するが、シェーダー生成の失敗等で元シェーダーのまま
+                // 成功扱いになった生成物（RadialSourceResolver.IsRadialInjected 参照）。
+                return MaterialStatus.NotWarped;
             }
 
             // TODO: Phase 2 でハッシュ比較による SourceChanged / UserModified 判定

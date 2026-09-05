@@ -159,3 +159,7 @@ Game Viewの通常Rendererには影響しない。
     （シリアライズされる値のため、戻し忘れると「地形が消えたシーン」を保存してしまう）。
 11. Connection Wireを有効化 → 選択中オブジェクトについてのみ、Standard-Radial間の対応頂点が
     線で結ばれる。
+12. **基準カメラモード＋比較表示中にOmniオーバーレイを非表示にする → 実物の隠蔽・プロキシ・
+    輪郭・接続線が全て消え、通常のUnity描画に戻る**（2026-09、`OmniViewState.OverlayHidden`
+    追加時に対応）。再表示すると直前の比較表示設定へ復帰する。`RemoveAllProxiesAndRestoreRenderers`
+    経由で戻すため、`Omni Standard Reference Proxy *`がHierarchyに残らないことも確認する。

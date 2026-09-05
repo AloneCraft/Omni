@@ -233,6 +233,7 @@ namespace Omni.Editor.Manager
                 left.CamerasWithRadialDisabled == right.CamerasWithRadialDisabled &&
                 left.CamerasWithoutRadial == right.CamerasWithoutRadial &&
                 leftMaterials.AppliedSlots == rightMaterials.AppliedSlots &&
+                leftMaterials.UnwarpedSlots == rightMaterials.UnwarpedSlots &&
                 leftMaterials.RevertibleSlots == rightMaterials.RevertibleSlots &&
                 leftMaterials.ApplicableSlots == rightMaterials.ApplicableSlots &&
                 leftMaterials.Unreliable == rightMaterials.Unreliable &&

@@ -87,6 +87,22 @@ namespace Omni.Editor.State
             set => SetValue(ref m_SceneViewWarpMode, value);
         }
 
+        /// <summary>
+        /// Omniオーバーレイ（<see cref="Omni.Editor.Overlay.OmniSceneOverlay"/>）が
+        /// このScene Viewで非表示かどうかです。唯一の書き手はOmniSceneOverlay自身で、
+        /// 表示/非表示のたびに書き換えます。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="SceneViewMode"/>や<see cref="ComparisonMode"/>とは独立した値です。
+        /// <see cref="Omni.Editor.SceneViewRadial.RadialGlobalEditorDriver.ResolveDriver"/>が
+        /// これを最優先で見て、非表示中は恒等（ワープ無し）を返します。設定値そのものは
+        /// 破壊しないため、再表示すると直前の対数レンダリング設定へそのまま復帰します。
+        /// UIの変更通知（<see cref="Changed"/>）の対象にはしません — オーバーレイ自身の
+        /// 表示/非表示はUnity自身のOverlay機構が既に再描画を発生させるため、ここでの
+        /// 通知は不要です。
+        /// </remarks>
+        internal bool OverlayHidden { get; set; }
+
         private OmniMeshDisplayMode m_StandardDisplayMode;
         private OmniMeshDisplayMode m_RadialDisplayMode = OmniMeshDisplayMode.Shading;
         private bool m_ConnectionWireEnabled;

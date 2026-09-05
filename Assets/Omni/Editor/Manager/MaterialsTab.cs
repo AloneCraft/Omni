@@ -366,7 +366,8 @@ namespace Omni.Editor.Manager
                     Refresh();
                 }
             }
-            else if (entry.Status == MaterialStatus.Generated || entry.Status == MaterialStatus.UpToDate)
+            else if (entry.Status == MaterialStatus.Generated || entry.Status == MaterialStatus.UpToDate ||
+                entry.Status == MaterialStatus.NotWarped)
             {
                 if (GUI.Button(buttonRect, OmniL10n.Tr("Generate"), btnStyle))
                 {
@@ -628,6 +629,7 @@ namespace Omni.Editor.Manager
                 case MaterialStatus.Conflict:
                 case MaterialStatus.SourceChanged:
                 case MaterialStatus.UserModified:
+                case MaterialStatus.NotWarped:
                     return new Color(0.95f, 0.4f, 0.3f);
                 default:
                     return Color.white;
@@ -652,6 +654,7 @@ namespace Omni.Editor.Manager
                 case MaterialStatus.UnsupportedShader: return OmniL10n.Tr("N/A");
                 case MaterialStatus.Conflict: return OmniL10n.Tr("Conflict");
                 case MaterialStatus.Skipped: return OmniL10n.Tr("Skip");
+                case MaterialStatus.NotWarped: return OmniL10n.Tr("Unwarped");
                 default: return "?";
             }
         }

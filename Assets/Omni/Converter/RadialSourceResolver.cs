@@ -49,6 +49,28 @@ namespace Omni.Converter
             assetPath.StartsWith(GeneratedRoot, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
+        /// マテリアルが実際に Radial ワープ注入済みのシェーダーを参照しているかどうかを返します。
+        /// </summary>
+        /// <remarks>
+        /// 「Omni版のマテリアルファイルが存在する」ことと「実際にワープする」ことは別問題です。
+        /// <see cref="RadialMaterialConverter.ConvertMaterial"/> はシェーダー解決に失敗しても
+        /// 元シェーダーを指したまま成功扱いでマテリアルを返すため（当時ログのみ）、生成物として
+        /// 存在するのに未ワープのままのマテリアルが実在します（2026-09、CameraCombinationVerification
+        /// の`*Metallic`系7本で確認）。判定は「マテリアルが指すシェーダー自身が生成物パス
+        /// （<c>Assets/Omni/Generated/</c>配下）かどうか」だけを見ます。Radial注入済みシェーダーは
+        /// 必ずこの配下に生成されるため、シェーダー本文を読まなくても十分な判定になります。
+        /// </remarks>
+        public static bool IsRadialInjected(Material material)
+        {
+            if (material == null || material.shader == null)
+            {
+                return false;
+            }
+
+            return IsGeneratedPath(AssetDatabase.GetAssetPath(material.shader));
+        }
+
+        /// <summary>
         /// 生成マテリアルから元マテリアルを解決します。解決できなければ null。
         /// </summary>
         /// <param name="reason">解決できなかった理由（成功時は null）。</param>
@@ -162,6 +184,40 @@ namespace Omni.Converter
 
             sourcePath = "Assets/" + relative;
             return true;
+        }
+
+        /// <summary>
+        /// 生成物パスから元アセットの<b>パス</b>を解決します（型を問わず、実体のロードは
+        /// 存在確認のためだけに行います）。<see cref="ResolveByPathRule"/> と違い、コンテナ埋め込み
+        /// （<c>*_Materials</c>）は扱いません — シェーダー / ShaderGraph はコンテナへ埋め込まれないためです。
+        /// </summary>
+        /// <remarks>
+        /// マニフェストは <c>.shader</c> / <c>.shadergraph</c> のエントリを持たない
+        /// （2026-09時点で実測0件）ため、シェーダーの逆引きは現状これが唯一の経路です。
+        /// </remarks>
+        public static string ResolveGeneratedAssetSourcePath(string generatedPath)
+        {
+            if (string.IsNullOrEmpty(generatedPath) || !IsGeneratedPath(generatedPath))
+            {
+                return null;
+            }
+
+            foreach ((string generatedPrefix, string[] sourcePrefixes) in s_PrefixMap)
+            {
+                if (!generatedPath.StartsWith(generatedPrefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                string relative = generatedPath.Substring(generatedPrefix.Length);
+                foreach (string sourcePrefix in sourcePrefixes)
+                {
+                    string candidate = sourcePrefix + relative;
+                    if (AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(candidate) != null)
+                        return candidate;
+                }
+                return null;
+            }
+
+            return null;
         }
 
         /// <summary>
