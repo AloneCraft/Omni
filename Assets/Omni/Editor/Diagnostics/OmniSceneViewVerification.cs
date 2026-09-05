@@ -121,8 +121,7 @@ namespace Omni.Editor.Diagnostics
             int invalidScene = 0;
             int preview = 0;
             MeshRenderer[] renderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(
-                FindObjectsInactive.Include,
-                FindObjectsSortMode.None);
+                FindObjectsInactive.Include);
             foreach (MeshRenderer renderer in renderers)
             {
                 if (!RadialGlobalRenderSystem.IsPreciseTarget(renderer))

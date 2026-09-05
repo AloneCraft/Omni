@@ -90,7 +90,7 @@ namespace Omni.Editor.Manager
             EditorSceneManager.SaveOpenScenes();
             AssetDatabase.SaveAssets();
 
-            Renderer[] allRenderers = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            Renderer[] allRenderers = Object.FindObjectsByType<Renderer>();
             HashSet<Renderer> radialTargetSet = new HashSet<Renderer>(RadialGlobalRenderSystem.Targets);
             int totalRenderers = allRenderers.Length;
             int materialRenderers = 0;
@@ -124,7 +124,7 @@ namespace Omni.Editor.Manager
             }
 
             int radialRenderers = radialTargetSet.Count;
-            int totalTerrains = Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None).Length;
+            int totalTerrains = Object.FindObjectsByType<Terrain>().Length;
             int radialTerrains = RadialGlobalRenderSystem.TerrainTargets.Count;
             bool screenshot = CaptureGameView();
             string validation = OmniMaterialReplacer.Validate();

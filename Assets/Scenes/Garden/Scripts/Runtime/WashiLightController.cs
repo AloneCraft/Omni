@@ -74,7 +74,7 @@ public class WashiLightController : MonoBehaviour, IRadialBatchMaterialDependenc
         bounds.Encapsulate(transform.TransformPoint(new Vector3(x, -y, -z)));
         bounds.Encapsulate(transform.TransformPoint(new Vector3(-x, -y, -z)));
 
-        renderers = FindObjectsByType<Renderer>(FindObjectsInactive.Include,FindObjectsSortMode.None).Where(r => {
+        renderers = FindObjectsByType<Renderer>(FindObjectsInactive.Include).Where(r => {
             return r.bounds.Intersects(bounds) && r.gameObject.name.Contains(objectsSearchFilter) && ((shaderSearchFilter == null) ? true : r.sharedMaterials.Any(m => m.shader == shaderSearchFilter));
         }).ToArray();
     }

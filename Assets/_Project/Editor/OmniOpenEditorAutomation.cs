@@ -1925,7 +1925,7 @@ public static class OmniOpenEditorAutomation
         }
 
         TmpRadialDiagnosticBootstrap bootstrap =
-            UnityEngine.Object.FindFirstObjectByType<TmpRadialDiagnosticBootstrap>(
+            UnityEngine.Object.FindAnyObjectByType<TmpRadialDiagnosticBootstrap>(
                 FindObjectsInactive.Include);
         if (bootstrap == null)
         {

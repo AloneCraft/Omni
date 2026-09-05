@@ -135,7 +135,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ToString()
+        public new void ToString()
         {
             Assert.That(Vector(1.5f,-2f,0f).ToString(),Is.EqualTo("(1.5, -2, 0)"));
         }

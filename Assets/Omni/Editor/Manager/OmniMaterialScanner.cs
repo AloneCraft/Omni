@@ -205,7 +205,7 @@ namespace Omni.Editor.Manager
         private static Dictionary<Material, int> BuildUsageMap()
         {
             var map = new Dictionary<Material, int>();
-            Renderer[] renderers = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            Renderer[] renderers = Object.FindObjectsByType<Renderer>();
 
             for (int i = 0; i < renderers.Length; i++)
             {

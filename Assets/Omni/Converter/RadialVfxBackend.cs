@@ -343,7 +343,7 @@ namespace Omni.Converter
             var result = new List<VisualEffectAsset>();
             var seen = new HashSet<VisualEffectAsset>();
             VisualEffect[] effects = UnityEngine.Object.FindObjectsByType<VisualEffect>(
-                FindObjectsInactive.Include, FindObjectsSortMode.None);
+                FindObjectsInactive.Include);
             for (int i = 0; i < effects.Length; i++)
             {
                 VisualEffect effect = effects[i];

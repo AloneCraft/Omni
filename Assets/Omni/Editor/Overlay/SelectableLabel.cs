@@ -55,7 +55,7 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>表示テキストです。<see cref="Label.text"/>と同じ感覚で使えます。</summary>
-        internal string text
+        internal new string text
         {
             get => this.value;
             set => this.SetValueWithoutNotify(value);

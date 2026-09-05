@@ -16,7 +16,7 @@ public class Boids : MonoBehaviour
         {
             if (_instance == null)
             {
-                _instance = FindFirstObjectByType<Boids>();
+                _instance = FindAnyObjectByType<Boids>();
             }
             return _instance;
         }

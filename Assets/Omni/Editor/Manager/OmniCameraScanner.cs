@@ -46,7 +46,7 @@ namespace Omni.Editor.Manager
         public static IEnumerable<Camera> EnumerateCameras()
         {
             Camera[] all = Object.FindObjectsByType<Camera>(
-                FindObjectsInactive.Include, FindObjectsSortMode.None);
+                FindObjectsInactive.Include);
 
             foreach (Camera c in all)
             {

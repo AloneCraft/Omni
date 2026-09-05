@@ -45,7 +45,7 @@ public class CapitalShipCannon : MonoBehaviour
     {
         if (partSpawner == null)
         {
-            var systems = FindObjectsByType<ParticleSpawnSystem>(FindObjectsSortMode.None);
+            var systems = FindObjectsByType<ParticleSpawnSystem>();
             foreach (var system in systems)
             {
                 if (system.CompareTag(gameObject.tag))
