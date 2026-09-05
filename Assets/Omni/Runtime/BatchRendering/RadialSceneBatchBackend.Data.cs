@@ -674,16 +674,48 @@ namespace Omni.BatchRendering
             m_PendingOwnership.Clear();
         }
 
-        /// <summary>自動Fallbackせず描画停止状態へ遷移し、診断を一度だけ出します。</summary>
+        /// <summary>
+        /// 自動Fallbackせず描画停止状態へ遷移し、診断を一度だけ出します。
+        /// </summary>
+        /// <remarks>
+        /// BRGは自身を止めますが、抑止していた元Renderer（forceRenderingOff）は必ず解放予約します。
+        /// 解放しないと「BRGも元Rendererも描かない」＝完全に見えなくなる状態が、次のリビルドまで
+        /// 固定化してしまいます。ただしこのメソッドはネイティブculling callback（PerformCulling、
+        /// main threadとは限らない）から呼ばれ得るため、<see cref="RestoreRendererOwnership"/>
+        /// （Renderer.forceRenderingOffを書くUnity Object API、main thread専用）を直接は呼ばず、
+        /// フラグだけを立てます。実際の解放は<see cref="FlushPendingFaultRecovery"/>が
+        /// main thread保証のある<c>RadialSceneBatchRendererService.Tick()</c>から行います。
+        /// </remarks>
         private void EnterFatalFault(string reason, int instanceIndex = -1, int batchIndex = -1)
         {
             m_State = (int)RadialBatchBackendState.Faulted;
+            System.Threading.Volatile.Write(ref m_PendingFaultRecovery, true);
             if (m_FaultLogged) return;
             m_FaultLogged = true;
             Debug.LogError(
                 $"[Omni][Scene BRG] Fatal fault; drawing remains stopped. " +
                 $"Scene={SceneManager.GetActiveScene().name}, Batch={batchIndex}, " +
                 $"Instance={instanceIndex}, Reason={reason}");
+        }
+
+        /// <summary>
+        /// <see cref="EnterFatalFault"/>が予約したRenderer所有権解放を、main thread側で実行します。
+        /// 予約が無ければ何もしません（毎frame呼んでも安価です）。
+        /// </summary>
+        internal void FlushPendingFaultRecovery()
+        {
+            if (m_Disposed)
+            {
+                return;
+            }
+
+            if (!System.Threading.Volatile.Read(ref m_PendingFaultRecovery))
+            {
+                return;
+            }
+
+            System.Threading.Volatile.Write(ref m_PendingFaultRecovery, false);
+            RestoreRendererOwnership();
         }
 
         private static SceneInstanceData CreateInstanceData(

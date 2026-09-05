@@ -5445,7 +5445,9 @@ namespace Omni
         // クランプを撤廃済み）とcullFar（MaxCullingFarClip=1e18の天井に張り付き得る）の
         // 組み合わせでは、この比が容易に理論上の崩壊点を19桁超えます
         // （Scale.unityのGame Camera既定設定だけで再現）。
-        private const float MaxSafeCullingFarNearRatio=1_048_576f; // 2^20
+        // internal: RadialProjectionContract が投影クリップ側の退化防止で同じ値を再利用します
+        // （二重定義を避けるため、こちらを唯一の正本にします）。
+        internal const float MaxSafeCullingFarNearRatio=1_048_576f; // 2^20
 
         /// <summary>
         /// <paramref name="cullNear"/>/<paramref name="cullFar"/>が、
@@ -5735,6 +5737,26 @@ namespace Omni
             {
                 newNear = ResolvePerspectiveSafeRenderNear(camera,driver);
             }
+
+            // near/far比がfloat32のMatrix4x4.Perspectiveで退化しない範囲かの最終防波堤です。
+            // driverが実際にこのカメラをワープしている（Radial有効）ときだけ適用します。
+            // 上のResolveProjectionFarRequirementはRadialワープ中はs_UnityBoundsを参照しなく
+            // なりましたが、camera.farClipPlaneに既存の大きな値が残っている場合
+            // （Mathf.Max(far,...)がそれを尊重するため）やAdditionalProjectionFarRequirementProvider
+            // 由来の値でも比は壊れ得ます。nearを正本として維持し、farだけを縮めます。壊れた投影
+            // 行列をUnity/BRGへ渡すと、その1フレームのカリングが両方とも崩れます
+            // （near=0.01/far=1,000,000でFar平面法線がゼロベクトルへ丸まりNaN/Infinityになる実測済みの不具合）。
+            // driverなしの恒等表示（driverless identity）は写像を挟まないため、この退化は起きません。
+            // 実座標頂点を包むために意図的に大きなfarへ拡張する既存の経路（
+            // TryGetRadialIdentityFarRequirement等）があり、そちらはRadial用の比制限を受けません。
+            bool driverActive = driver != null && driver.enabled;
+            if (driverActive &&
+                !RadialProjectionContract.TryCondition(newNear, ref newFar))
+            {
+                RestoreClipPlaneOverride(camera);
+                return;
+            }
+
             bool projectionOverrideRequired =
                 newNear!=camera.nearClipPlane||newFar>far;
             using (OmniPerformanceMarkers.RadialCameraProjectionClipDiagnostics.Auto())
@@ -5782,7 +5804,13 @@ namespace Omni
             bool includeSceneContentRequirements)
         {
             float neededFar=0.0f;
-            if(includeSceneContentRequirements)
+            // s_UnityBoundsはRadial非対応（未ワープ）コンテンツの実座標バウンドです。driverが
+            // 実際にこのカメラをワープしている間、その種のコンテンツはRadialカメラ上で常に
+            // 非表示にされる（WarnCompatibilityOnce/NonRadialRendererHidden）ため、混ぜても
+            // 救えるものがなく、実距離スケール（1e6m級）の値がnear（写像後の極小値）と組んで
+            // Matrix4x4.PerspectiveのF32計算を退化させるだけです。ワープ中は参照しません。
+            bool driverActive=driver!=null&&driver.enabled;
+            if(includeSceneContentRequirements&&!driverActive)
             {
                 EnsureTargetsCollected();
                 if(s_HasUnityBounds)

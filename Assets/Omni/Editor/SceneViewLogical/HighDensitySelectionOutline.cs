@@ -73,8 +73,11 @@ namespace Omni.Editor.SceneViewLogical
             {
                 return 0;
             }
-            bool radial = state.UseGameCameraAsWarpCenter ||
-                state.SceneViewMode == SceneViewWarpMode.Radial;
+            // OverlayHiddenを最優先で見ます。RadialGlobalEditorDriver.ResolveDriverと同じ
+            // ゲートで、非表示中は画面がUnity標準描画のため輪郭も未ワープ座標で描きます。
+            bool radial = !state.OverlayHidden &&
+                (state.UseGameCameraAsWarpCenter ||
+                 state.SceneViewMode == SceneViewWarpMode.Radial);
             if (state.UseGameCameraAsWarpCenter)
             {
                 // 比較表示の通常輪郭は比較レンダラーが描きます。ただし20,000頂点超は

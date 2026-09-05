@@ -56,9 +56,49 @@ namespace Omni.Editor.SceneViewNavigation
         /// <summary>Overlay表示状態を操作ゲートへ反映します。</summary>
         internal static void SetNavigatorOverlayVisible(SceneView sceneView, bool visible)
         {
-            if (sceneView == null)
+            if (!CloseOrOpenNavigatorGate(sceneView, visible))
             {
                 return;
+            }
+
+            // 操作ゲートだけを切り替えると、非表示を要求してもOverlayのVisualElementが
+            // パネル上に残り、Scene canvasへのPickingを遮ります。公開Overlay APIの
+            // displayedと同期して、falseではレイアウトとhit testingの両方から除外します。
+            if (sceneView.TryGetOverlay(
+                    OmniSceneOverlay.OverlayId,
+                    out UnityEditor.Overlays.Overlay overlay) &&
+                overlay.displayed != visible)
+            {
+                overlay.displayed = visible;
+            }
+        }
+
+        /// <summary>
+        /// 操作ゲートだけを閉じます。<see cref="UnityEditor.Overlays.Overlay.displayed"/>には
+        /// 一切触れません。
+        /// </summary>
+        /// <remarks>
+        /// Overlay自身が破棄される瞬間
+        /// （<see cref="Omni.Editor.Overlay.OmniSceneOverlay.OnWillBeDestroyed"/>。ドメイン
+        /// リロードやScene遷移のたびに発生）に<see cref="SetNavigatorOverlayVisible"/>を呼ぶと、
+        /// Unityがウィンドウレイアウトへ永続化する<c>Overlay.displayed=false</c>を書いてしまいます。
+        /// <see cref="Omni.Editor.State.OmniViewState.OverlayHidden"/>の唯一の書き手は
+        /// <c>OmniSceneOverlay.OnCreated</c>で、次回Editor起動時にオーバーレイが非表示で
+        /// 復元されると対数レンダリングが気付かれないまま恒久的にOFFへ落ちます
+        /// （<c>RadialGlobalEditorDriver.ResolveDriver</c>が<c>OverlayHidden</c>を最優先で
+        /// 見るため）。破棄時はナビゲーション操作ゲートを閉じるだけで十分で、表示状態の
+        /// 永続化には関与しません。
+        /// </remarks>
+        internal static void CloseNavigatorGateWithoutPersisting(SceneView sceneView)
+        {
+            CloseOrOpenNavigatorGate(sceneView, visible: false);
+        }
+
+        private static bool CloseOrOpenNavigatorGate(SceneView sceneView, bool visible)
+        {
+            if (sceneView == null)
+            {
+                return false;
             }
 
             RouterState state = GetState(sceneView);
@@ -78,17 +118,7 @@ namespace Omni.Editor.SceneViewNavigation
             state.Diagnostic = visible
                 ? OmniL10n.Tr("Navigator: ready")
                 : OmniL10n.Tr("Navigator: overlay hidden (native navigation)");
-
-            // 操作ゲートだけを切り替えると、非表示を要求してもOverlayのVisualElementが
-            // パネル上に残り、Scene canvasへのPickingを遮ります。公開Overlay APIの
-            // displayedと同期して、falseではレイアウトとhit testingの両方から除外します。
-            if (sceneView.TryGetOverlay(
-                    OmniSceneOverlay.OverlayId,
-                    out UnityEditor.Overlays.Overlay overlay) &&
-                overlay.displayed != visible)
-            {
-                overlay.displayed = visible;
-            }
+            return true;
         }
 
         /// <summary>指定Scene ViewでOmni固有ナビゲーションを処理してよいか返します。</summary>

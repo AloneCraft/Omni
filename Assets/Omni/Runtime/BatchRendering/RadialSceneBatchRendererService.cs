@@ -45,7 +45,11 @@ namespace Omni.BatchRendering
         private static bool s_PatchRequested;
         private static bool s_ShuttingDown;
         private static bool s_MissingManifestLogged;
+#if DEVELOPMENT_BUILD
+        // 読み手はTick()のDEVELOPMENT_BUILDブロックだけです。宣言・両方の書き手をこの
+        // ガードでも囲まないと、Editor/製品ビルドで代入だけが残りCS0414になります。
         private static bool s_RuntimeDiagnosticsLogged;
+#endif
         private static bool s_ResidentDataUpdateRequested;
         private static bool s_StableResidentCacheEnabledForDebug = true;
         private static int s_BackendGeneration;
@@ -577,6 +581,11 @@ namespace Omni.BatchRendering
                 return;
             }
 
+            // EnterFatalFaultはネイティブculling callbackから予約するだけで、Renderer所有権の
+            // 解放（forceRenderingOff）はここ（main thread保証のあるTick）でしか行えません。
+            // これを呼ばないと、Fault後にBRGも元Rendererも描かない状態が固定化します。
+            s_Backend?.FlushPendingFaultRecovery();
+
             bool structuralPresentationChanged = false;
             if (s_RebuildRequested)
             {
@@ -677,7 +686,9 @@ namespace Omni.BatchRendering
         private static void RuntimeInitialize()
         {
             s_ShuttingDown = false;
+#if DEVELOPMENT_BUILD
             s_RuntimeDiagnosticsLogged = false;
+#endif
             EnsureInitialized();
         }
 

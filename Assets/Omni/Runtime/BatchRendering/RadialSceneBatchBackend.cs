@@ -107,6 +107,13 @@ namespace Omni.BatchRendering
         private bool m_TransitionQuiesced;
         private int m_ActiveCullingCallbacks;
         private bool m_FaultLogged;
+        // EnterFatalFaultはネイティブculling callback（main threadとは限らない）から呼ばれ得るため、
+        // Renderer.forceRenderingOffを触るRestoreRendererOwnershipを直接は呼べません。予約フラグに
+        // 留め、main thread保証があるRadialSceneBatchRendererService.Tick()側でFlushPendingFaultRecovery
+        // として拾います。
+        private bool m_PendingFaultRecovery;
+        private bool m_RecoverableCullingRejectionLogged;
+        private int m_RecoverableCullingRejectionCount;
         private int m_State = (int)RadialBatchBackendState.Disabled;
         private int m_CullingInvocationCount;
         private int m_LastVisibleCount;
@@ -226,6 +233,12 @@ namespace Omni.BatchRendering
 
         internal int CullingInvocationCount =>
             Volatile.Read(ref m_CullingInvocationCount);
+        /// <summary>
+        /// バックエンドを止めずに1回のview requestだけを空出力へ倒した回数です
+        /// （failOpen中の不正なculling planesなど）。Fatal Faultとは独立したカウンタです。
+        /// </summary>
+        internal int RecoverableCullingRejectionCount =>
+            Volatile.Read(ref m_RecoverableCullingRejectionCount);
         internal int LastVisibleCount => Volatile.Read(ref m_LastVisibleCount);
         internal int LastCommandCount => Volatile.Read(ref m_LastCommandCount);
         internal BatchCullingViewType LastCullingViewType =>

@@ -285,6 +285,49 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
+        /// Unity標準投影（未ワープ実Transform）でクリック位置の最前面GameObjectを取得します。
+        /// </summary>
+        /// <remarks>
+        /// Radial GPU Pickerが非Hit（Miss/NotReady/RenderError）だったときの正規フォールバック
+        /// です。以前ここは<see cref="HandleUtility.PickGameObject(Vector2, bool)"/>でしたが、
+        /// それはScene BRGのPicking cullingを起動し得るため撤廃しました。GPU Pickerは
+        /// <see cref="ProjectionContract.Unity"/>でもBRGの<c>OnPerformCulling</c>を一切
+        /// 経由しないため、標準Pickingが起こしていた不具合を構造的に再発させません。
+        /// <see cref="TryPickUnityRectDetailed"/>（矩形版）と同じ<c>Radial Snapshot不要</c>の
+        /// 契約です。
+        /// </remarks>
+        internal static PickResult TryPickUnityDetailed(
+            SceneView sceneView,
+            Vector2 guiPosition)
+        {
+            if (!float.IsFinite(guiPosition.x) || !float.IsFinite(guiPosition.y))
+            {
+                return new PickResult(
+                    PickStatus.NotReady, null, PickFailureStage.InvalidInput, 0, 0, 0);
+            }
+
+            Camera camera = sceneView == null ? null : sceneView.camera;
+            if (camera == null || camera.cameraType != CameraType.SceneView ||
+                camera.pixelWidth <= 0 || camera.pixelHeight <= 0)
+            {
+                return new PickResult(
+                    PickStatus.NotReady, null, PickFailureStage.InvalidInput, 0, 0, 0);
+            }
+
+            // 明示的なcold-path収集を保証します（TryPickUnityRectDetailedと同じ理由）。
+            RadialGlobalRenderSystem.EnsureTargetsCollected();
+            SceneViewLogicalRenderContext context = default;
+            RadialViewSnapshot snapshot = default;
+            // Rectの中心は半ピクセルずれるため、クリック座標そのものを中心として渡します
+            // （TryPickDetailedと同じ理由）。
+            Rect region = new(guiPosition.x, guiPosition.y, 1.0f, 1.0f);
+            return RenderAndRead(
+                sceneView.GetEntityId(), camera, in context, in snapshot, region,
+                guiPosition, ClickPickSize, ClickPickSize, true,
+                ProjectionContract.Unity);
+        }
+
+        /// <summary>
         /// Game Cameraの実GPU画像と同じRadial Snapshotで全画面ID maskを取得します。
         /// 総合検証専用のcold pathで、通常描画や毎フレーム処理からは呼びません。
         /// </summary>
@@ -799,8 +842,18 @@ namespace Omni.Editor.Overlay
             radialTransform = default;
             if (renderer == null || !renderer.enabled ||
                 !renderer.gameObject.activeInHierarchy ||
-                !IsAuthoringPickCandidate(renderer) ||
                 (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0)
+            {
+                return false;
+            }
+
+            // Radial契約はAuthoring管理下（Legacy Radial対象またはBRG所有）だけへ絞ります。
+            // 候補列（CollectAuthoringPickCandidates）はScene全体を含みますが、Unity契約
+            // （未ワープ実Transformでのフォールバック）だけがそれをそのまま使います。
+            // Radial管理外の対象は、この判定が無くても直後のTryResolveLogicalRenderPoseが
+            // 失敗して除外されますが、Rendererの走査コストを先に断つためここでも弾きます。
+            if (projectionContract == ProjectionContract.Radial &&
+                !IsAuthoringPickCandidate(renderer))
             {
                 return false;
             }
@@ -886,26 +939,40 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// Legacy描画対象とBRGが所有するAuthoring Rendererを、クリック時だけ同じ候補列へ結合します。
-        /// BRG所有RendererはLegacyの毎Camera処理から外すためWarpExcludedですが、画面に出ている
-        /// BRG instanceの選択正本としては必要です。比較表示用の単なる除外Rendererは戻しません。
+        /// Scene全体のRendererを、クリック時だけ同じ候補列へ集めます。
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 以前はLegacy Radial対象とBRG所有Authoring Rendererだけを候補にし、それ以外は
+        /// <see cref="HandleUtility.PickGameObject(Vector2, bool)"/>へフォールバックしていました。
+        /// そのフォールバックはScene BRGのPicking cullingを起動し得る（不正なFrustumで
+        /// バックエンドを恒久停止させる既知の連鎖不具合があった）ため撤廃し、GPU Pickerを
+        /// 唯一の選択正本にしました。Radial管理外のRendererも同じ候補列に含め、
+        /// <see cref="CanDraw"/>がcontractごとに（Radial契約はAuthoring管理下だけ、Unity契約は
+        /// 全件）描画対象を絞り込みます。
+        /// </para>
+        /// <para>
+        /// <see cref="OmniSceneRendererRegistry"/>のキャッシュは、生成直後のRendererが
+        /// Editorの遅延通知（<c>ObjectChangeEvents</c>等）を経て反映されるまで最新化されません
+        /// （EditModeテストのようにGameObjectを作った直後同期にクリックを再現する経路では
+        /// 古いまま拾えない）。クリックはユーザー操作起点で毎フレームは発生しないため、ここは
+        /// <see cref="UnityEngine.Object.FindObjectsByType{T}(FindObjectsInactive)"/>で
+        /// クリックのたびに正本のScene状態を読み直します。
+        /// </para>
+        /// </remarks>
         private static void CollectAuthoringPickCandidates(List<Renderer> destination)
         {
             destination.Clear();
-            IReadOnlyList<Renderer> legacyTargets = RadialGlobalRenderSystem.Targets;
-            for (int i = 0; i < legacyTargets.Count; i++)
+            Renderer[] all = UnityEngine.Object.FindObjectsByType<Renderer>(
+                FindObjectsInactive.Include);
+            for (int i = 0; i < all.Length; i++)
             {
-                Renderer renderer = legacyTargets[i];
+                Renderer renderer = all[i];
                 if (renderer != null)
                 {
                     destination.Add(renderer);
                 }
             }
-
-            // SetWarpExcludedは即座にLegacy対象列から外すため、両集合は排他的です。
-            // Registry列挙はユーザー入力時だけで、通常RepaintやBRG culling hot pathには入りません。
-            RadialRendererSuppressionRegistry.AppendPersistentlySuppressed(destination);
         }
 
         private static bool IsAuthoringPickCandidate(Renderer renderer)

@@ -453,7 +453,12 @@ namespace Omni.Editor.Overlay
         {
             if (containerWindow is SceneView sceneView)
             {
-                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(sceneView, false);
+                // SetNavigatorOverlayVisible(false)は使いません。それはOverlay.displayed=falseを
+                // 書き、Unityがウィンドウレイアウトへ永続化するため、次回Editor起動時にオーバーレイが
+                // 非表示で復元され、対数レンダリングが気付かれないまま恒久的にOFFへ落ちます
+                // （CloseNavigatorGateWithoutPersistingのremarks参照）。破棄時はナビゲーション
+                // 操作ゲートを閉じるだけにします。
+                OmniSceneNavigationGestureRouter.CloseNavigatorGateWithoutPersisting(sceneView);
             }
 
             displayedChanged -= OnDisplayedChanged;

@@ -103,6 +103,23 @@ namespace Omni.Editor.State
         /// </remarks>
         internal bool OverlayHidden { get; set; }
 
+        /// <summary>
+        /// このScene Viewが「自己中心Radial」（比較表示ではなく、Scene Viewカメラ自身が
+        /// ワープ中心の対数レンダリング）を実際に描画しているかどうかです。
+        /// </summary>
+        /// <remarks>
+        /// <see cref="Omni.Editor.SceneViewRadial.RadialGlobalEditorDriver.ResolveDriver"/>の
+        /// 自己中心分岐（<see cref="OverlayHidden"/>を最優先で見た後、<see cref="ComparisonMode"/>
+        /// がfalseかつ<see cref="SceneViewMode"/>が<see cref="SceneViewWarpMode.Radial"/>）と
+        /// 同じ判定を一つにまとめたものです。以前はここを描画側（<c>ResolveDriver</c>）だけが
+        /// <c>OverlayHidden</c>を見て、選択（<c>IsSelfCenteredRadialPickingMode</c>等）・輪郭
+        /// （<c>OmniSelectionOutline</c>等）は<c>SceneViewMode</c>だけを見ていました。その結果、
+        /// オーバーレイ非表示中は画面がUnity標準描画なのにクリックはRadial GPUピッカー経路の
+        /// ままという食い違いが起きていました。この1つのプロパティへ全箇所を揃えます。
+        /// </remarks>
+        internal bool IsSelfCenteredRadialSceneViewActive =>
+            !OverlayHidden && !ComparisonMode && SceneViewMode == SceneViewWarpMode.Radial;
+
         private OmniMeshDisplayMode m_StandardDisplayMode;
         private OmniMeshDisplayMode m_RadialDisplayMode = OmniMeshDisplayMode.Shading;
         private bool m_ConnectionWireEnabled;

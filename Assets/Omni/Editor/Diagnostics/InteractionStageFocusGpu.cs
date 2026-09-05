@@ -1399,7 +1399,8 @@ namespace Omni.Editor.Diagnostics
                     OmniExternalInputBridge.IsCameraGuiPointOnSceneCanvas(
                         s_SceneView, candidate, out string uiDiagnostic);
                 GameObject unityHit =
-                    LogicalLinearReferenceMeshRenderer.PickNonRadialGameObject(candidate);
+                    LogicalLinearReferenceMeshRenderer.PickNonRadialGameObject(
+                        s_SceneView, candidate);
                 OmniSelfCenteredRadialGpuPicker.PickResult pick =
                     OmniSelfCenteredRadialGpuPicker.TryPickDetailed(
                         s_SceneView, in context, candidate);

@@ -5,6 +5,7 @@ using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
 namespace Omni.BatchRendering
 {
@@ -72,12 +73,29 @@ namespace Omni.BatchRendering
                         snapshot.IsFailOpen);
                 }
 
-                if (!ValidateCullingInputs(
-                        context.cullingPlanes,
-                        out string invalidInputReason,
+                // 常駐データ（自分がPatch/UpdateResidentDataで書いたbounds）の破損は、
+                // このバックエンド自身が壊れている証拠なのでFatal Faultのままにします。
+                if (!ValidateResidentData(
+                        out string invalidResidentReason,
                         out int invalidResident))
                 {
-                    EnterFatalFault(invalidInputReason, invalidResident);
+                    EnterFatalFault(invalidResidentReason, invalidResident);
+                    *outputCommands = default;
+                    return default;
+                }
+
+                // context.cullingPlanesは外部（Unity）が渡すview requestの入力です。failOpenの
+                // ときIsVisible()はplanesを一切読まない（下のfailOpen || planes.Length==0参照）
+                // ため、使わない入力を検証してもバックエンドを守れません。Picking/SelectionOutline
+                // や、Radial有効なCamera（fail-open）でUnityが退化した錐台（例:
+                // near/far比がfloat32のMatrix4x4.Perspectiveで表現できずFar平面法線がゼロベクトルに
+                // 丸まるケース）を渡しても、使わない値でバックエンド全体を恒久停止させません。
+                if (!failOpen &&
+                    !ValidateCullingPlanes(context.cullingPlanes, out string invalidPlaneReason))
+                {
+                    // これは常駐データの破損ではなく、1回のview requestの不正です。バックエンドは
+                    // Faultedへ倒さず、このリクエストだけを空出力にして次のリクエストへ進みます。
+                    NoteRecoverableCullingInputRejection(context.viewType, invalidPlaneReason);
                     *outputCommands = default;
                     return default;
                 }
@@ -375,27 +393,17 @@ namespace Omni.BatchRendering
         }
 
         /// <summary>
-        /// 不正な入力を見つけた resident（0番はGPUセンチネルなので対象外）を
+        /// 常駐データ（このバックエンド自身がPatch/UpdateResidentDataで書いたbounds）が
+        /// 破損していないかを検証します。不正な resident（0番はGPUセンチネルなので対象外）を
         /// <paramref name="invalidResident"/> として返します。<see cref="EnterFatalFault"/>の
         /// ログへそのまま渡すことで、「どのオブジェクトが原因か」を次回発生時に一度で
-        /// 特定できるようにします（"Reason=ValidateCullingInputs"だけでは再現以外に
-        /// 手がかりが無く、原因調査のたびに切り分けをやり直す羽目になっていました）。
+        /// 特定できるようにします（"Reason=..."だけでは再現以外に手がかりが無く、原因調査の
+        /// たびに切り分けをやり直す羽目になっていました）。破損は自分のデータの問題なので、
+        /// 検出したらFatal Fault（描画の恒久停止）で構いません。
         /// </summary>
-        private bool ValidateCullingInputs(
-            NativeArray<Plane> planes, out string reason, out int invalidResident)
+        private bool ValidateResidentData(out string reason, out int invalidResident)
         {
             invalidResident = -1;
-            for (int planeIndex = 0; planeIndex < planes.Length; planeIndex++)
-            {
-                Plane plane = planes[planeIndex];
-                if (!IsFiniteVector(plane.normal) || !IsFinite(plane.distance))
-                {
-                    reason = $"Culling plane {planeIndex} is non-finite " +
-                        $"(normal={plane.normal}, distance={plane.distance}).";
-                    return false;
-                }
-            }
-
             for (int resident = 1; resident < m_Instances.Length; resident++)
             {
                 SceneInstanceData instance = m_Instances[resident];
@@ -415,6 +423,54 @@ namespace Omni.BatchRendering
 
             reason = null;
             return true;
+        }
+
+        /// <summary>
+        /// Unityから渡されたculling planesが有限かを検証します。<b>呼び出し側はfailOpenの
+        /// ときにこれを呼んではいけません</b>——<see cref="IsVisible"/>はfailOpen中planesを
+        /// 一切読まないため、検証しても実際には使われない値を理由にバックエンドを止めるだけです。
+        /// 失敗はこの1回のview requestの不正であり、常駐データの破損ではありません
+        /// （<see cref="EnterFatalFault"/>を呼ばないでください）。
+        /// </summary>
+        private static bool ValidateCullingPlanes(
+            NativeArray<Plane> planes, out string reason)
+        {
+            for (int planeIndex = 0; planeIndex < planes.Length; planeIndex++)
+            {
+                Plane plane = planes[planeIndex];
+                if (!IsFiniteVector(plane.normal) || !IsFinite(plane.distance))
+                {
+                    reason = $"Culling plane {planeIndex} is non-finite " +
+                        $"(normal={plane.normal}, distance={plane.distance}).";
+                    return false;
+                }
+            }
+
+            reason = null;
+            return true;
+        }
+
+        /// <summary>
+        /// 使用しないculling planesが不正だった1回のview requestを記録します。バックエンドの
+        /// 状態は変更しません（次のリクエストから通常どおり動作を継続します）。インスタンスの
+        /// 生存期間中、Consoleへは種類を問わず最初の1件だけ出します（大量発生時にフレームが
+        /// 詰まらないようにするため。頻度は<see cref="RecoverableCullingRejectionCount"/>で見れます）。
+        /// </summary>
+        private void NoteRecoverableCullingInputRejection(
+            BatchCullingViewType viewType, string reason)
+        {
+            System.Threading.Interlocked.Increment(
+                ref m_RecoverableCullingRejectionCount);
+            if (m_RecoverableCullingRejectionLogged)
+            {
+                return;
+            }
+
+            m_RecoverableCullingRejectionLogged = true;
+            Debug.LogWarning(
+                $"[Omni][Scene BRG] Recoverable culling input rejected for this request " +
+                $"only; backend keeps running. Scene={SceneManager.GetActiveScene().name}, " +
+                $"ViewType={viewType}, Reason={reason}");
         }
 
         internal static bool IsFiniteBoundsForTests(Vector3 center, Vector3 extents) => IsFiniteVector(center) && IsFiniteVector(extents) && extents.x >= 0f && extents.y >= 0f && extents.z >= 0f;

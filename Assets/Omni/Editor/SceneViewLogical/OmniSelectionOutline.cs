@@ -66,6 +66,10 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly List<bool> Valid = new();
         private static readonly List<Vector2> Projected = new();
         private static readonly List<MeshFilter> SelectedMeshFilters = new();
+        // GetComponentsInChildren(bool, List<T>)は呼び出しごとにリストをClearするため、複数選択
+        // GameObjectを直接SelectedMeshFiltersへ順に流し込むと最後の1体分しか残りません
+        // （RefreshSelectionCache参照）。1体分だけを受け取る使い捨てスクラッチです。
+        private static readonly List<MeshFilter> SelectionScratchMeshFilters = new();
         private static readonly Dictionary<MeshFilter, bool> SelectionSkipCache = new();
         private static int s_SelectionCacheRevision;
 
@@ -130,7 +134,10 @@ namespace Omni.Editor.SceneViewLogical
                 return;
             }
 
-            bool radial = state != null && state.SceneViewMode == SceneViewWarpMode.Radial;
+            // IsSelfCenteredRadialSceneViewActiveがOverlayHiddenを最優先で見ます。非表示中は
+            // 画面がUnity標準描画のため、輪郭も未ワープ座標で描きます（RadialGlobalEditorDriver.
+            // ResolveDriverの自己中心分岐と同じゲート）。
+            bool radial = state != null && state.IsSelfCenteredRadialSceneViewActive;
             if (!TryResolveCameraPosition(
                     sceneView,state,radial,out LogicalPosition3 cameraPosition))
             {
@@ -634,9 +641,12 @@ namespace Omni.Editor.SceneViewLogical
                 GameObject gameObject = selected[i];
                 if (gameObject != null)
                 {
-                    // 配列を返すoverloadは選択中の毎RepaintでGCを発生させます。List overloadで
-                    // 選択・Hierarchy変更時だけ既存容量へ追記します。
-                    gameObject.GetComponentsInChildren(false, SelectedMeshFilters);
+                    // 配列を返すoverloadは選択中の毎RepaintでGCを発生させます。List overloadは
+                    // 呼び出しごとに渡したリストをClearするため、SelectedMeshFiltersへ直接
+                    // 複数回流し込むと最後の1体分しか残りません。1体分をスクラッチで受け、
+                    // ここでAddRangeして蓄積します。
+                    gameObject.GetComponentsInChildren(false, SelectionScratchMeshFilters);
+                    SelectedMeshFilters.AddRange(SelectionScratchMeshFilters);
                 }
             }
 
