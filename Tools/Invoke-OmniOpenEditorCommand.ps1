@@ -151,6 +151,7 @@ param(
             'acceptance-state',
             'describe-active-scene-bisection',
             'scene-navigation-state',
+            'describe-radial-warp-state',
             'navigator-overlay-on',
             'navigator-overlay-off',
             'clear-console-buffer',

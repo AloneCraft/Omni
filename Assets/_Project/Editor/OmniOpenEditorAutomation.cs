@@ -1054,6 +1054,8 @@ public static class OmniOpenEditorAutomation
                 "describe-active-scene-bisection" => DescribeActiveSceneForBisection(),
                 "scene-navigation-state" =>
                     OmniSceneViewVerification.DescribeNavigationState(),
+                "describe-radial-warp-state" =>
+                    OmniSceneViewVerification.DescribeRadialWarpState(),
                 "navigator-overlay-on" =>
                     OmniSceneViewVerification.SetNavigatorOverlayVisibleForAutomation(true),
                 "navigator-overlay-off" =>

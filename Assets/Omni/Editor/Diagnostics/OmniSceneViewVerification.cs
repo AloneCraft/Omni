@@ -179,6 +179,32 @@ namespace Omni.Editor.Diagnostics
             return $"{eligible}/{explicitlyUnregistered}/{hidden}/{invalidScene}/{preview}";
         }
 
+        /// <summary>
+        /// 現在のScene Viewカメラについて、レンダーパイプラインが実際に使うのと同じ経路
+        /// （<see cref="RadialGlobalRenderSystem.SceneViewDriverProvider"/>）で対数ワープが
+        /// 有効かどうかを解決します。Omniオーバーレイの表示/非表示（<c>OverlayHidden</c>）が
+        /// 対数レンダリングの有効/無効へ正しく反映されているかを、自動化から確認するためです。
+        /// </summary>
+        public static string DescribeRadialWarpState()
+        {
+            SceneView sceneView = SceneView.lastActiveSceneView;
+            if (sceneView == null || sceneView.camera == null)
+            {
+                throw new InvalidOperationException("An active Scene View is required.");
+            }
+
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
+            Func<Camera, RadialWarpSource> provider = RadialGlobalRenderSystem.SceneViewDriverProvider;
+            RadialWarpSource source = provider != null
+                ? provider(sceneView.camera)
+                : default;
+
+            return $"overlayHidden={(state.OverlayHidden ? 1 : 0)}, " +
+                $"comparisonMode={(state.ComparisonMode ? 1 : 0)}, " +
+                $"sceneViewMode={state.SceneViewMode}, " +
+                $"hasDriver={(source.HasDriver ? 1 : 0)}";
+        }
+
         public static string SetNavigatorOverlayVisibleForAutomation(bool visible)
         {
             SceneView sceneView = SceneView.lastActiveSceneView;
