@@ -21,6 +21,9 @@ namespace Omni.Editor.Manager
         private int m_SelectedTabIndex;
         private RadialSwitchStateCache m_RadialSwitchStateCache;
 
+        /// <summary>遅延実行へ回した切替が未完了かどうかです（<see cref="RequestSwitch"/> 参照）。</summary>
+        private bool m_SwitchPending;
+
         [MenuItem("Window/Omni/Omni Manager")]
         public static void Open()
         {
@@ -121,7 +124,7 @@ namespace Omni.Editor.Manager
                         GUILayout.Width(RadioButtonWidth(standardLabel)));
                     if (newUnity && !state.IsFullyUnity)
                     {
-                        SwitchToUnityIfReliable();
+                        RequestSwitch(RadialRenderingSwitch.RenderingMode.Standard);
                     }
 
                     string radialLabel = OmniL10n.Tr("Logarithmic Rendering");
@@ -130,7 +133,7 @@ namespace Omni.Editor.Manager
                         GUILayout.Width(RadioButtonWidth(radialLabel)));
                     if (newRadial && !state.IsFullyRadial)
                     {
-                        SwitchToRadialIfReliable();
+                        RequestSwitch(RadialRenderingSwitch.RenderingMode.Logarithmic);
                     }
                 }
 
@@ -267,6 +270,58 @@ namespace Omni.Editor.Manager
                 (camerasWithRadial != state.CamerasWithRadialEnabled
                     ? OmniL10n.Tr(" ({0} camera(s) disabled)", state.CamerasWithRadialDisabled)
                     : "");
+        }
+
+        /// <summary>
+        /// ラジオボタンのクリックを受け取り、実際の切替は次の Editor 更新へ回します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <see cref="RadialRenderingSwitch.TrySwitch"/> は
+        /// <c>AssetDatabase.StartAssetEditing/StopAssetEditing</c>、
+        /// <c>AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate)</c>、
+        /// <c>EditorUtility.DisplayDialog</c>、シーン全体のベイクまでを同期実行します。
+        /// これを <c>OnGUI</c> のイベントスタック上で走らせると、IMGUI が積まれたまま
+        /// アセットパイプラインを回すことになり、Unity が
+        /// 「Hold on / Waiting for Unity's code in UnityEditor.CoreModule.dll to finish executing」
+        /// の待機モーダルを出してエディタ操作ができなくなります
+        /// （Editor.log 実測で Refresh 単発 22 秒）。
+        /// </para>
+        /// <para>
+        /// <see cref="ScheduleDelayCall"/>（<c>EditorApplication.delayCall</c>）で GUI の外へ出します。
+        /// 実行までの1フレームはラジオの選択表示が古いままですが、切替完了時に
+        /// <see cref="RefreshAllTabs"/> が状態を取り直して Repaint するため見た目は収束します。
+        /// 保留中の再入は <see cref="m_SwitchPending"/> で弾きます。連打でベイクや
+        /// マテリアル生成が多重に走ると、片方の Undo グループがもう片方を巻き込むためです。
+        /// </para>
+        /// </remarks>
+        private void RequestSwitch(RadialRenderingSwitch.RenderingMode mode)
+        {
+            if (m_SwitchPending)
+            {
+                return;
+            }
+
+            m_SwitchPending = true;
+            ScheduleDelayCall(() =>
+            {
+                m_SwitchPending = false;
+                if (this == null)
+                {
+                    return;
+                }
+
+                if (mode == RadialRenderingSwitch.RenderingMode.Standard)
+                {
+                    SwitchToUnityIfReliable();
+                }
+                else
+                {
+                    SwitchToRadialIfReliable();
+                }
+
+                Repaint();
+            });
         }
 
         private void SwitchToUnityIfReliable()

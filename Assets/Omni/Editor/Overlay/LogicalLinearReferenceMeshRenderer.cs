@@ -310,6 +310,11 @@ namespace Omni.Editor.Overlay
         private static readonly HashSet<(GameObject Object, MeshSide Side)> s_TouchedThisFrame = new();
         private static readonly List<(GameObject Object, MeshSide Side)> s_StaleKeyBuffer = new();
 
+        // プロキシの sharedMaterials 差分判定に使う非アロケーションバッファです。
+        // Renderer.sharedMaterials の getter は呼ぶたびに配列を新規確保するため、
+        // 毎フレームの比較に使うと GC を踏みます。GetSharedMaterials(List) を使います。
+        private static readonly List<Material> s_ProxyMaterialBuffer = new();
+
         // Handles.DrawLines へ渡す線分ペアの使い回しバッファです。
         private static Vector3[] s_LineSegmentBuffer = new Vector3[64];
 
@@ -5515,7 +5520,16 @@ namespace Omni.Editor.Overlay
                 filter.sharedMesh = mesh;
             }
 
-            renderer.sharedMaterials = sourceMaterials;
+            // 内容が同じときは代入しません。Renderer.sharedMaterials の setter は内容に関わらず
+            // 対象を dirty にし、ObjectChangeKind.ChangeGameObjectOrComponentProperties を発行します。
+            // このプロキシは毎 Repaint 更新されるため、無条件に代入すると Scene BRG 側の
+            // membership patch 要求が毎フレーム積まれ、再描画とBRG再構築が互いを起こし続ける
+            // 自己持続ループになります（実測でエディタが「Hold on」待機モーダルから戻らなくなる）。
+            // 直前の filter.sharedMesh と同じく、差分があるときだけ書きます。
+            if (!ProxyMaterialsEqual(renderer, sourceMaterials))
+            {
+                renderer.sharedMaterials = sourceMaterials;
+            }
 
             // 元の localToWorld をそのまま再現します。MeshRenderer の変換はもともと TRS なので、
             // 分解して失われる情報はありません。
@@ -5530,6 +5544,36 @@ namespace Omni.Editor.Overlay
             s_IdentityBlock ??= new MaterialPropertyBlock();
             RadialGlobalRenderSystem.WriteIdentityWarpParameters(s_IdentityBlock);
             renderer.SetPropertyBlock(s_IdentityBlock);
+        }
+
+        /// <summary>
+        /// プロキシへ既に載っている sharedMaterials が、渡された配列と同じ並び・同じ参照かを
+        /// アロケーション無しで判定します。
+        /// </summary>
+        /// <remarks>
+        /// Play 中は <see cref="RadialGlobalRenderSystem"/> の EnsureRuntimeMaterialInstances が
+        /// 元 Renderer のマテリアルを共有ランタイムクローンへ差し替えます。比較元の
+        /// <c>ComparisonTarget.SourceMaterials</c> は毎フレーム元 Renderer から読み直しているので、
+        /// 差し替えが起きたフレームではここが false を返し、正しく載せ替わります。
+        /// </remarks>
+        private static bool ProxyMaterialsEqual(MeshRenderer renderer, Material[] sourceMaterials)
+        {
+            s_ProxyMaterialBuffer.Clear();
+            renderer.GetSharedMaterials(s_ProxyMaterialBuffer);
+            if (s_ProxyMaterialBuffer.Count != sourceMaterials.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < sourceMaterials.Length; i++)
+            {
+                if (!ReferenceEquals(s_ProxyMaterialBuffer[i], sourceMaterials[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static GameObject CreateStandardProxy(GameObject owner)

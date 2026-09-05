@@ -29,6 +29,28 @@ namespace Omni.Editor.BatchRendering
         private static bool s_RefreshQueued;
         private static bool s_FullRebuildQueued;
         private static bool s_IsGeneratingSidecars;
+
+        /// <summary>
+        /// 自分の <c>AssetDatabase.SaveAssets/Refresh</c> が起こす
+        /// <see cref="EditorApplication.projectChanged"/> を握り潰すための残り回数です。
+        /// </summary>
+        /// <remarks>
+        /// <c>projectChanged</c> は <c>Refresh()</c> の中で同期発火せず、<b>後続の update ティックで
+        /// 配送</b>されます。そのときには <see cref="s_IsGeneratingSidecars"/> は
+        /// <c>finally</c> で既に false へ戻っているため、生成フラグだけでは自分の書き込みを
+        /// 自分で拾って <see cref="QueueRefresh"/> し、sidecar 突合 → SaveAssets/Refresh →
+        /// projectChanged → sidecar 突合 … と回り続けます。
+        /// <para>
+        /// 生成パス側で SaveAssets/Refresh を呼んだ回数だけこのカウンタを立て、
+        /// <see cref="OnProjectChanged"/> で 1 件ずつ消費します。無関係な project 変更を
+        /// 取りこぼさないよう、握り潰すのは<b>自分が発行した回数ぶんだけ</b>にします。
+        /// </para>
+        /// </remarks>
+        private static int s_SelfInducedProjectChanges;
+
+        /// <summary>最後に全突合したときの、対象Material集合の署名です。</summary>
+        private static ulong s_LastReconciledSourceSignature;
+        private static bool s_HasReconciledSourceSet;
         private static string s_LastAutomaticFailure = string.Empty;
 
         static RadialSceneBrgEditorIntegration()
@@ -132,7 +154,7 @@ namespace Omni.Editor.BatchRendering
                 }
 
                 sidecar.shader = brgShader;
-                sidecar.name = source.name + " (BRG Sidecar)";
+                sidecar.name = GetSidecarAssetName(guid);
                 sidecar.enableInstancing = true;
                 sidecar.EnableKeyword(DotsInstancingKeyword);
                 EditorUtility.SetDirty(sidecar);
@@ -147,6 +169,7 @@ namespace Omni.Editor.BatchRendering
 
             manifest.ReplaceEntries(entries);
             EditorUtility.SetDirty(manifest);
+            s_SelfInducedProjectChanges += 2;
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             RecomputeDependencyHashes(manifest);
@@ -164,6 +187,7 @@ namespace Omni.Editor.BatchRendering
         {
             RadialSceneBatchRendererService.SetEditorManifestPreparationPending(true);
             if (!TryEnsureLoadedSceneSidecars(
+                    forceReconcile: true,
                     out RadialBrgMaterialManifest manifest,
                     out bool changed,
                     out string reason))
@@ -450,6 +474,7 @@ namespace Omni.Editor.BatchRendering
             if (!EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 if (!TryEnsureLoadedSceneSidecars(
+                        fullRebuild,
                         out RadialBrgMaterialManifest manifest,
                         out bool changed,
                         out string reason))
@@ -509,6 +534,14 @@ namespace Omni.Editor.BatchRendering
 
         private static void OnProjectChanged()
         {
+            // 自分の SaveAssets/Refresh が返ってきただけなら、1件消費して何もしません。
+            // s_IsGeneratingSidecars は同期スコープ用で、遅延配送のここまでは届きません。
+            if (s_SelfInducedProjectChanges > 0)
+            {
+                s_SelfInducedProjectChanges--;
+                return;
+            }
+
             if (!s_IsGeneratingSidecars)
             {
                 QueueRefresh();
@@ -599,14 +632,16 @@ namespace Omni.Editor.BatchRendering
         {
             if (changedObject is MeshRenderer renderer)
             {
-                return !RadialSceneBatchRendererService
-                    .TryGetResidentHandleForDiagnostics(renderer, out _);
+                return CanEverBecomeResident(renderer) &&
+                    !RadialSceneBatchRendererService
+                        .TryGetResidentHandleForDiagnostics(renderer, out _);
             }
 
             if (changedObject is MeshFilter filter)
             {
                 MeshRenderer owner = filter.GetComponent<MeshRenderer>();
                 return owner != null &&
+                    CanEverBecomeResident(owner) &&
                     !RadialSceneBatchRendererService
                         .TryGetResidentHandleForDiagnostics(owner, out _);
             }
@@ -626,8 +661,18 @@ namespace Omni.Editor.BatchRendering
                 return false;
             }
 
+            // 常駐になり得ない Renderer（DontSave 系）しか無い GameObject では、
+            // membership が変化しようがないので patch を要求しません。上の
+            // MeshRenderer / MeshFilter 分岐と同じ理由です。
+            bool hasEligible = false;
             for (int index = 0; index < renderers.Length; index++)
             {
+                if (!CanEverBecomeResident(renderers[index]))
+                {
+                    continue;
+                }
+
+                hasEligible = true;
                 if (RadialSceneBatchRendererService
                     .TryGetResidentHandleForDiagnostics(renderers[index], out _))
                 {
@@ -635,7 +680,29 @@ namespace Omni.Editor.BatchRendering
                 }
             }
 
-            return true;
+            return hasEligible;
+        }
+
+        /// <summary>
+        /// この Renderer がそもそも Scene BRG の常駐対象になり得るかを判定します。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 常駐可否の正本は <see cref="IsEligible"/> で、そこは
+        /// <see cref="HasDontSaveInHierarchy"/> により DontSave 系を親までさかのぼって除外します。
+        /// つまり DontSave の Renderer は<b>絶対に常駐にならない</b>ので、
+        /// 「常駐していない」ことを根拠に membership patch を要求するのは誤りです。
+        /// </para>
+        /// <para>
+        /// これを見ていなかったため、Scene View 比較表示の
+        /// <c>Omni Standard Reference Proxy</c>（HideFlags.HideAndDontSave）が毎 Repaint で
+        /// patch を要求し、再描画と BRG 再構築が互いを起こし続ける自己持続ループになっていました。
+        /// 兄弟の <see cref="RequiresBrgRebuildForPropertyObject"/> は同じ除外を既に持っています。
+        /// </para>
+        /// </remarks>
+        private static bool CanEverBecomeResident(MeshRenderer renderer)
+        {
+            return IsEligible(renderer);
         }
 
         private static bool RequiresBrgRebuildForPropertyObject(
@@ -700,7 +767,13 @@ namespace Omni.Editor.BatchRendering
         /// 現在ロード済みの通常Sceneに不足するsidecarだけを生成します。
         /// Build Settings外の作業Sceneを開いた場合も、全Manifestを作り直しません。
         /// </summary>
+        /// <param name="forceReconcile">
+        /// true なら Material 集合が前回と同じでも全突合します。Scene 開閉・Play切替・Undo・
+        /// Asset変更・Material/Shader の内容変更など、集合に現れない陳腐化を拾う経路では必ず true を渡します。
+        /// false は「GameObject の増減など membership だけが動いた」通知に限定します。
+        /// </param>
         private static bool TryEnsureLoadedSceneSidecars(
+            bool forceReconcile,
             out RadialBrgMaterialManifest manifest,
             out bool changed,
             out string reason)
@@ -718,6 +791,26 @@ namespace Omni.Editor.BatchRendering
             {
                 s_IsGeneratingSidecars = true;
                 HashSet<Material> collectedSources = CollectLoadedSceneMaterials();
+
+                // membershipだけの通知で、かつ対象Material集合が前回突合時と同一なら、
+                // Material 1枚あたり3回の AssetDatabase.GetAssetDependencyHash
+                // （ComputeDependencyHash）を丸ごと省きます。
+                //
+                // 集合に現れない陳腐化（元Materialの内容変更、Shader再生成、import）は
+                // すべて requiresFullRebuild 側の通知になり forceReconcile=true で来るため、
+                // ここで取りこぼしません（OnObjectChangesPublished の Material/Shader 分岐、
+                // OnProjectChanged、sceneOpened/Closed、playModeStateChanged、undoRedoPerformed）。
+                ulong signature = ComputeSourceSetSignature(collectedSources);
+                if (!forceReconcile &&
+                    s_HasReconciledSourceSet &&
+                    s_LastReconciledSourceSignature == signature)
+                {
+                    manifest = LoadEditorManifest();
+                    if (manifest != null)
+                    {
+                        return true;
+                    }
+                }
 
                 EnsureFolder("Assets/Omni/Generated", "BRG");
                 EnsureFolder(GeneratedRoot, "Materials");
@@ -815,7 +908,7 @@ namespace Omni.Editor.BatchRendering
                     }
 
                     sidecar.shader = brgShader;
-                    sidecar.name = source.name + " (BRG Sidecar)";
+                    sidecar.name = GetSidecarAssetName(guid);
                     sidecar.enableInstancing = true;
                     sidecar.EnableKeyword(DotsInstancingKeyword);
                     EditorUtility.SetDirty(sidecar);
@@ -837,8 +930,15 @@ namespace Omni.Editor.BatchRendering
                     changed = true;
                 }
 
+                s_LastReconciledSourceSignature = signature;
+                s_HasReconciledSourceSet = true;
+
                 if (changed)
                 {
+                    // ここの SaveAssets/Refresh は projectChanged を後続ティックへ遅延発火します。
+                    // 自分で自分を再起動しないよう、発行する件数を先に登録しておきます
+                    // （s_SelfInducedProjectChanges の remarks 参照）。
+                    s_SelfInducedProjectChanges += 2;
                     AssetDatabase.SaveAssets();
                     AssetDatabase.Refresh();
                     RecomputeDependencyHashes(manifest);
@@ -856,6 +956,36 @@ namespace Omni.Editor.BatchRendering
             finally
             {
                 s_IsGeneratingSidecars = false;
+            }
+        }
+
+        /// <summary>
+        /// 対象Material集合の順序非依存な署名です。集合が同じなら同じ値になります。
+        /// </summary>
+        /// <remarks>
+        /// 各要素の <c>GetInstanceID</c> を可換に畳み込むため、<see cref="HashSet{T}"/> の
+        /// 列挙順に依存しません。Material の<b>内容</b>変更は検出しませんが、その経路は
+        /// forceReconcile=true で来るため、ここで見る必要はありません。
+        /// </remarks>
+        private static ulong ComputeSourceSetSignature(HashSet<Material> sources)
+        {
+            unchecked
+            {
+                ulong accumulated = (ulong)sources.Count;
+                foreach (Material source in sources)
+                {
+                    if (source == null)
+                    {
+                        continue;
+                    }
+
+                    // 可換な畳み込み（加算とXOR）で列挙順の影響を消します。
+                    ulong id = EntityId.ToULong(source.GetEntityId());
+                    accumulated += id;
+                    accumulated ^= id * 2654435761UL;
+                }
+
+                return accumulated;
             }
         }
 
@@ -1066,6 +1196,22 @@ namespace Omni.Editor.BatchRendering
             }
         }
 
+        /// <summary>
+        /// sidecar Material のメインオブジェクト名を返します。ファイル名の語幹と必ず一致させます。
+        /// </summary>
+        /// <remarks>
+        /// sidecar のファイル名は元 Material の GUID から <c>{guid}_BRG.mat</c> で決まります。
+        /// ここで元 Material の名前を入れると、NativeFormatImporter が
+        /// <c>Main Object Name '...' does not match filename '..._BRG'</c> を
+        /// <b>インポートのたびに全 sidecar 分</b>出力します（実測で1セッション1106件）。
+        /// 人間が読む名前は Manifest エントリの SourceMaterial 側にあるので、
+        /// ここをファイル名へ揃えても情報は失われません。
+        /// </remarks>
+        private static string GetSidecarAssetName(string sourceGuid)
+        {
+            return sourceGuid + "_BRG";
+        }
+
         private static bool IsEntryCurrent(
             RadialBrgMaterialManifestEntry entry,
             Material source,
@@ -1079,7 +1225,34 @@ namespace Omni.Editor.BatchRendering
                    string.Equals(
                        entry.DependencyHash,
                        currentDependencyHash,
-                       StringComparison.Ordinal);
+                       StringComparison.Ordinal) &&
+                   HasMatchingSidecarAssetName(entry.SidecarMaterial);
+        }
+
+        /// <summary>
+        /// sidecar のメインオブジェクト名がファイル名の語幹と一致しているかを判定します。
+        /// </summary>
+        /// <remarks>
+        /// 依存Hashは元Material・元Shader・生成Shaderからしか計算しないため、名前の不一致だけでは
+        /// 陳腐化を検出できません。ここを見ないと、旧命名（<c>"... (BRG Sidecar)"</c>）で生成済みの
+        /// 資産が永久に作り直されず、NativeFormatImporter の
+        /// <c>Main Object Name ... does not match filename ...</c> が出続けます。
+        /// この判定を入れることで、旧命名の資産は次の突合で1度だけ作り直され、以後は安定します。
+        /// </remarks>
+        private static bool HasMatchingSidecarAssetName(Material sidecar)
+        {
+            string path = AssetDatabase.GetAssetPath(sidecar);
+            if (string.IsNullOrEmpty(path))
+            {
+                // ディスク上に無いMaterialにはファイル名が存在しないので、この判定は適用外です。
+                // ここで false を返すと、非永続Materialを常に陳腐化扱いしてしまいます。
+                return true;
+            }
+
+            return string.Equals(
+                sidecar.name,
+                Path.GetFileNameWithoutExtension(path),
+                StringComparison.Ordinal);
         }
 
         internal static bool IsEntryCurrentForTests(
