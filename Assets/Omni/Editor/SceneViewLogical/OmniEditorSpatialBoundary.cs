@@ -223,7 +223,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
-            LogicalLinearReferenceMeshRenderer.EnsureSelfCenteredPanelPointerInput(
+            LogicalLinearReferenceMeshRenderer.EnsurePanelPointerInput(
                 sceneView, state);
             LogicalLinearReferenceMeshRenderer.HandleSelfCenteredRadialPicking(
                 sceneView, state);
@@ -591,7 +591,7 @@ namespace Omni.Editor.SceneViewLogical
 
             // UI Toolkitパネルでnative pickingより先に所有した実クリックは、Camera.currentと
             // HandleUtilityの文脈が揃うこのSceneGUIで既存GPU Pickerへ一度だけ渡します。
-            LogicalLinearReferenceMeshRenderer.ProcessSelfCenteredPanelPointerInput(
+            LogicalLinearReferenceMeshRenderer.ProcessPanelPointerInput(
                 sceneView, state);
 
             // Radialメッシュ選択の入力所有権はbeforeSceneGuiで処理済みです。ここで再度

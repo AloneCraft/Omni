@@ -5,6 +5,7 @@ using Omni;
 using Omni.Core;
 using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewLogical;
+using Omni.Editor.State;
 using UnityEditor;
 using Unity.Mathematics;
 using UnityEngine;
@@ -482,6 +483,71 @@ namespace Omni.Editor.Manager.Tests
                 distance,
                 Is.LessThan(0.0f),
                 "Unity Renderer pickingの0距離と同率では登録順によりMouseDownが失われます。");
+        }
+
+        [Test]
+        public void ComparisonPanelPickingMode_RequiresReferenceCameraAndAtLeastOneVisibleSide()
+        {
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.IsComparisonPanelPickingModeForTesting(
+                    hasSceneCamera: true,
+                    isPlaying: false,
+                    overlayHidden: false,
+                    useGameCameraAsWarpCenter: true,
+                    standardDisplayMode: OmniMeshDisplayMode.Shading,
+                    radialDisplayMode: OmniMeshDisplayMode.None),
+                Is.True,
+                "基準カメラ比較表示ではStandard側だけの表示でもクリックを所有します。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.IsComparisonPanelPickingModeForTesting(
+                    hasSceneCamera: true,
+                    isPlaying: false,
+                    overlayHidden: false,
+                    useGameCameraAsWarpCenter: true,
+                    standardDisplayMode: OmniMeshDisplayMode.None,
+                    radialDisplayMode: OmniMeshDisplayMode.Shading),
+                Is.True,
+                "基準カメラ比較表示ではRadial側だけの表示でもクリックを所有します。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.IsComparisonPanelPickingModeForTesting(
+                    hasSceneCamera: true,
+                    isPlaying: false,
+                    overlayHidden: false,
+                    useGameCameraAsWarpCenter: true,
+                    standardDisplayMode: OmniMeshDisplayMode.None,
+                    radialDisplayMode: OmniMeshDisplayMode.None),
+                Is.False,
+                "両側が非表示ならUnity標準入力へ戻します。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.IsComparisonPanelPickingModeForTesting(
+                    hasSceneCamera: true,
+                    isPlaying: false,
+                    overlayHidden: true,
+                    useGameCameraAsWarpCenter: true,
+                    standardDisplayMode: OmniMeshDisplayMode.Shading,
+                    radialDisplayMode: OmniMeshDisplayMode.Shading),
+                Is.False,
+                "Overlay非表示ではUnity標準選択を横取りしません。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.IsComparisonPanelPickingModeForTesting(
+                    hasSceneCamera: true,
+                    isPlaying: true,
+                    overlayHidden: false,
+                    useGameCameraAsWarpCenter: true,
+                    standardDisplayMode: OmniMeshDisplayMode.Shading,
+                    radialDisplayMode: OmniMeshDisplayMode.Shading),
+                Is.False,
+                "Play Modeでは比較表示のEditor入力を所有しません。");
+            Assert.That(
+                LogicalLinearReferenceMeshRenderer.IsComparisonPanelPickingModeForTesting(
+                    hasSceneCamera: true,
+                    isPlaying: false,
+                    overlayHidden: false,
+                    useGameCameraAsWarpCenter: false,
+                    standardDisplayMode: OmniMeshDisplayMode.Shading,
+                    radialDisplayMode: OmniMeshDisplayMode.Shading),
+                Is.False,
+                "自己中心表示を比較表示ルーターとして扱いません。");
         }
 
         [Test]

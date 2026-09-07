@@ -8,6 +8,7 @@ using Omni.Editor.Overlay;
 using Omni.Editor.Diagnostics;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
+using Omni.Editor.SceneViewRadial;
 using Omni.Editor.State;
 using Unity.Mathematics;
 using UnityEditor;
@@ -26,6 +27,224 @@ namespace Omni.Editor.Manager.Tests
         [UnityTest]
         public IEnumerator Demo_OrthographicPansAndLooksOutsideViewport() => VerifyDemo(true);
 
+        [UnityTest]
+        public IEnumerator Demo_ReferenceCameraComparison_SelectsStandardAndRadial()
+        {
+            var errorLogs = new List<string>();
+            Application.LogCallback captureError = (condition, stackTrace, type) =>
+            {
+                if (type == LogType.Error || type == LogType.Exception ||
+                    type == LogType.Assert)
+                {
+                    errorLogs.Add(condition + "\n" + stackTrace);
+                }
+            };
+            bool previousIgnoreFailingMessages = LogAssert.ignoreFailingMessages;
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += captureError;
+            EditorSceneManager.OpenScene(
+                "Assets/Scenes/LogDepthVerification/LogDepthVerification.unity");
+            SceneView view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+            RadialSceneBatchBackendMode previousBackend = RadialBatchRendererRegistry.Mode;
+            Tool previousTool = Tools.current;
+            Quaternion previousRotation = view.rotation;
+            Vector3 previousPivot = view.pivot;
+            float previousSize = view.size;
+            bool previousOrtho = view.orthographic;
+            bool previousMaximized = view.maximized;
+            bool previousHidden = state.OverlayHidden;
+            bool previousObserver = state.UseGameCameraAsWarpCenter;
+            bool previousComparison = state.ComparisonMode;
+            SceneViewWarpMode previousMode = state.SceneViewMode;
+            OmniMeshDisplayMode previousStandard = state.StandardDisplayMode;
+            OmniMeshDisplayMode previousRadial = state.RadialDisplayMode;
+            bool previousConnections = state.ConnectionWireEnabled;
+            Object[] previousSelection = Selection.objects;
+            bool hasPreviousEye =
+                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    view, out LogicalPosition3 previousEye);
+            Directory.CreateDirectory("Temp/OmniLogDepthVerification");
+
+            try
+            {
+                view.maximized = true;
+                view.Focus();
+                Tools.current = Tool.None;
+                state.OverlayHidden = false;
+                state.SceneViewMode = SceneViewWarpMode.Radial;
+                state.ComparisonMode = true;
+                state.UseGameCameraAsWarpCenter = true;
+                state.ConnectionWireEnabled = true;
+                view.orthographic = false;
+                view.LookAtDirect(Vector3.forward * 20.0f, Quaternion.identity, 20.0f);
+                Assert.That(LogicalWarpCameraSelection.Resolve(state), Is.Not.Null);
+
+                foreach (RadialSceneBatchBackendMode backend in new[]
+                         {
+                             RadialSceneBatchBackendMode.Legacy,
+                             RadialSceneBatchBackendMode.BatchRendererGroup,
+                         })
+                {
+                    RadialSceneBatchRendererService.SetMode(backend);
+                    RadialSceneBatchRendererService.ProcessPendingChanges();
+
+                    state.StandardDisplayMode = OmniMeshDisplayMode.Shading;
+                    state.RadialDisplayMode = OmniMeshDisplayMode.None;
+                    Selection.activeGameObject = null;
+                    RadialGlobalRenderSystem.MarkDirty();
+                    for (int frame = 0; frame < 6; frame++)
+                    {
+                        view.Repaint();
+                        yield return null;
+                    }
+
+                    Vector2 point = new(
+                        view.camera.pixelWidth / (2.0f * EditorGUIUtility.pixelsPerPoint),
+                        view.camera.pixelHeight / (2.0f * EditorGUIUtility.pixelsPerPoint));
+                    yield return ClickAndAssertSelection(
+                        view, point, "A_Front_Click_1", backend + " Standard");
+                    yield return CaptureSceneView(
+                        Path.GetFullPath(
+                            "Temp/OmniLogDepthVerification/comparison-" +
+                            backend + "-standard-selected.png"));
+
+                    state.StandardDisplayMode = OmniMeshDisplayMode.None;
+                    state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
+                    Selection.activeGameObject = null;
+                    RadialGlobalRenderSystem.MarkDirty();
+                    for (int frame = 0; frame < 6; frame++)
+                    {
+                        view.Repaint();
+                        yield return null;
+                    }
+
+                    foreach (string expected in new[]
+                             {
+                                 "A_Front_Click_1",
+                                 "B_Middle_Click_2",
+                                 "C_Back_Click_3",
+                                 "A_Front_Click_1",
+                             })
+                    {
+                        yield return ClickAndAssertSelection(
+                            view, point, expected, backend + " Radial");
+                    }
+                    yield return CaptureSceneView(
+                        Path.GetFullPath(
+                            "Temp/OmniLogDepthVerification/comparison-" +
+                            backend + "-radial-selected.png"));
+
+                    state.StandardDisplayMode = OmniMeshDisplayMode.Shading;
+                    state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
+                    Selection.activeGameObject = null;
+                    for (int frame = 0; frame < 4; frame++)
+                    {
+                        view.Repaint();
+                        yield return null;
+                    }
+                    yield return ClickAndAssertSelection(
+                        view, point, "A_Front_Click_1", backend + " Both");
+                    Assert.That(
+                        LogicalLinearReferenceMeshRenderer.StandardProxyCount,
+                        Is.GreaterThan(0));
+                    Assert.That(
+                        LogicalLinearReferenceMeshRenderer.SkippedCount,
+                        Is.Zero);
+                }
+            }
+            finally
+            {
+                RadialSceneBatchRendererService.SetMode(previousBackend);
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                Selection.objects = previousSelection;
+                Tools.current = previousTool;
+                state.UseGameCameraAsWarpCenter = previousObserver;
+                state.ComparisonMode = previousComparison;
+                state.SceneViewMode = previousMode;
+                state.StandardDisplayMode = previousStandard;
+                state.RadialDisplayMode = previousRadial;
+                state.ConnectionWireEnabled = previousConnections;
+                state.OverlayHidden = previousHidden;
+                view.orthographic = previousOrtho;
+                view.rotation = previousRotation;
+                view.size = previousSize;
+                view.pivot = previousPivot;
+                if (hasPreviousEye)
+                {
+                    SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                        view, previousEye, previousRotation, previousObserver);
+                }
+                view.maximized = previousMaximized;
+                view.Repaint();
+                Application.logMessageReceived -= captureError;
+                LogAssert.ignoreFailingMessages = previousIgnoreFailingMessages;
+            }
+
+            Assert.That(errorLogs, Is.Empty, string.Join("\n---\n", errorLogs));
+        }
+
+        private static IEnumerator ClickAndAssertSelection(
+            SceneView view, Vector2 point, string expectedName, string stage)
+        {
+            int revisionBefore = OmniInvariantMonitor.SelectionClickAppliedRevision;
+            bool completed = false;
+            bool succeeded = false;
+            string report = null;
+            OmniExternalInputBridge.Request(
+                view, point, OmniExternalInputKind.MouseClick, 0, 0,
+                (ok, evidence) =>
+                {
+                    completed = true;
+                    succeeded = ok;
+                    report = evidence;
+                });
+            double deadline = EditorApplication.timeSinceStartup + 20.0;
+            while (!completed && EditorApplication.timeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+            Assert.That(completed && succeeded, Is.True, stage + ": " + report);
+
+            double repaintDeadline = EditorApplication.timeSinceStartup + 0.5;
+            while (EditorApplication.timeSinceStartup < repaintDeadline)
+            {
+                view.Repaint();
+                yield return null;
+            }
+
+            Assert.That(
+                Selection.activeGameObject?.name,
+                Is.EqualTo(expectedName),
+                stage + ": " +
+                LogicalLinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic);
+            Assert.That(
+                OmniInvariantMonitor.SelectionClickAppliedRevision,
+                Is.EqualTo(revisionBefore + 1),
+                stage + " must apply one selection result per physical click.");
+            Assert.That(GUIUtility.hotControl, Is.Zero, stage);
+        }
+
+        private static IEnumerator CaptureSceneView(string path)
+        {
+            bool completed = false;
+            bool succeeded = false;
+            string report = null;
+            OmniSceneViewCapture.Begin(
+                path,
+                (ok, evidence) =>
+                {
+                    completed = true;
+                    succeeded = ok;
+                    report = evidence;
+                });
+            for (int frame = 0; frame < 180 && !completed; frame++)
+            {
+                yield return null;
+            }
+            Assert.That(completed && succeeded, Is.True, report);
+        }
         private IEnumerator VerifyDemo(bool orthographic)
         {
             var errorLogs = new List<string>();

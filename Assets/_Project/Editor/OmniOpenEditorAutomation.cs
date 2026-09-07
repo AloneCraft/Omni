@@ -355,6 +355,7 @@ public static class OmniOpenEditorAutomation
                 StartTests(id, "log-depth-regression", new[] { "Omni.Manager.Tests" }, TestMode.EditMode,
                     new[] { "Omni.Editor.Manager.Tests.LogDepthRegressionTests", "Omni.Editor.Manager.Tests.LogDepthGpuTests", "Omni.Editor.Manager.Tests.LogDepthSceneViewTests",
                         "Omni.Editor.Manager.Tests.OmniSelfCenteredRadialGpuPickerTests",
+                        "Omni.Editor.Manager.Tests.LogicalLinearReferenceMeshRendererSelfCenteredPickingTests",
                         "Omni.Editor.Manager.Tests.OmniNavigationMathTests",
                         "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests",
                         "Omni.Editor.Manager.Tests.LogicalRenderPoseTests",
