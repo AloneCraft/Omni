@@ -125,8 +125,6 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (current.type == EventType.KeyDown && current.keyCode == KeyCode.Escape)
             {
-                if (States.TryGetValue(sceneView, out DragState escapeState) && escapeState.Active)
-                    OmniSceneMenuShortcut.ReleasePendingCandidates();
                 Cancel(sceneView, "cancelled:escape");
                 return false; // native clutchにもEscapeを渡してMouseJumpingを解除します。
             }
@@ -558,8 +556,6 @@ namespace Omni.Editor.SceneViewNavigation
         {
             if (sceneView != null && States.TryGetValue(sceneView, out DragState state))
             {
-                if (state.Active && state.SuppressContextMenu)
-                    OmniSceneMenuShortcut.ReleasePendingCandidates();
                 ReleaseMouseJumping(state);
                 state.Active = false;
                 state.Completed = true;

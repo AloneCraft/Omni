@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using Omni.Editor.Diagnostics;
+using Omni.Editor.SceneViewNavigation;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -112,6 +113,26 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(expected));
         }
 
+        [TestCase(0x41, true, false, true)]
+        [TestCase(0x57, true, true, true)]
+        [TestCase(0, true, false, false)]
+        [TestCase(0x41, false, true, false)]
+        public void ValidateRequest_HeldRightDrag_RequiresKeyAndConsistentReleaseOrder(
+            int virtualKey,
+            bool holdVirtualKeyDuringDrag,
+            bool releaseMouseBeforeKey,
+            bool expected)
+        {
+            OmniExternalInputRequest request = CreateValidRequest();
+            request.kind = OmniExternalInputKind.MouseRightDrag.ToString();
+            request.virtualKey = virtualKey;
+            request.holdVirtualKeyDuringDrag = holdVirtualKeyDuringDrag;
+            request.releaseMouseBeforeKey = releaseMouseBeforeKey;
+
+            Assert.That(
+                OmniExternalInputBridge.ValidateRequestForTesting(request, out string _),
+                Is.EqualTo(expected));
+        }
         [Test]
         public void ValidateResponse_MismatchedNonce_RejectsStaleResponse()
         {
@@ -458,11 +479,44 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("RightDragMoveSteps = 3", source);
             StringAssert.Contains("RightDragMoveDelayMilliseconds = 80", source);
             StringAssert.Contains(
-                "Thread.Sleep(RightDragMoveDelayMilliseconds);",
+                ": RightDragMoveDelayMilliseconds);",
+                source);
+            StringAssert.Contains(
+                "RightDragHeldKeyMoveDelayMilliseconds = 10",
                 source);
             StringAssert.DoesNotContain("Thread.Sleep(25);", source);
         }
 
+        [Test]
+        public void SceneMenuShortcut_InstalledUnitySupportsIndividualMenuReset()
+        {
+            Assert.That(OmniSceneMenuShortcut.IsSupported, Is.True);
+        }
+        [Test]
+        public void SceneMenuShortcut_DoesNotResetUnityMouseShortcutGraph()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string shortcutSource = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "SceneViewNavigation",
+                "OmniSceneMenuShortcut.cs"));
+            string lookSource = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Assets",
+                "Omni",
+                "Editor",
+                "SceneViewNavigation",
+                "OmniSpaceLookDriver.cs"));
+
+            StringAssert.DoesNotContain("ResetMouseShortcuts", shortcutSource);
+            StringAssert.DoesNotContain("ReleasePendingCandidates", shortcutSource);
+            StringAssert.DoesNotContain("ReleasePendingCandidates", lookSource);
+            StringAssert.Contains("ResetActiveMouseActionEntry", shortcutSource);
+            StringAssert.Contains("Scene View/Menu", shortcutSource);
+        }
         [Test]
         public void RightDragScript_PressesAndReleasesRequestedKeyBeforeMouseDrag()
         {
@@ -509,6 +563,29 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.DoesNotContain("accepted += cleanupKeyUpAccepted", source);
         }
 
+        [Test]
+        public void RightDragScript_HoldsKeyThroughDragAndReleasesBothDevicesInFinally()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot,
+                "Tools",
+                "Invoke-OmniGalaxyExternalInput.ps1"));
+
+            StringAssert.Contains("bool holdVirtualKeyDuringDrag", source);
+            StringAssert.Contains("bool releaseMouseBeforeKey", source);
+            StringAssert.Contains(
+                "if (holdVirtualKeyDuringDrag && releaseMouseBeforeKey)",
+                source);
+            StringAssert.Contains(
+                "if (preDragVirtualKey != 0 && holdVirtualKeyDuringDrag)",
+                source);
+            StringAssert.Contains(
+                "Always release both devices after a partial or failed test gesture.",
+                source);
+            StringAssert.Contains("if (keyDownSent && !keyUpSent)", source);
+            StringAssert.Contains("if (rightDownSent && !rightUpSent)", source);
+        }
         [Test]
         public void U08Acceptance_ExercisesForwardThenLookInThreeAcceptanceScenes()
         {

@@ -44,6 +44,8 @@ namespace Omni.Editor.Diagnostics
         public int screenEndY;
         public string kind;
         public int virtualKey;
+        public bool holdVirtualKeyDuringDrag;
+        public bool releaseMouseBeforeKey;
         public int wheelDelta;
         public string outputPath;
     }
@@ -114,6 +116,8 @@ namespace Omni.Editor.Diagnostics
         private static Vector2 s_GuiEndPosition;
         private static OmniExternalInputKind s_Kind;
         private static int s_VirtualKey;
+        private static bool s_HoldVirtualKeyDuringDrag;
+        private static bool s_ReleaseMouseBeforeKey;
         private static int s_WheelDelta;
         private static string s_OutputPath;
         private static string s_RequestId;
@@ -251,6 +255,32 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
+        /// Scene ViewでRMBと指定キーを同時に保持し、指定順序で解放する実Windows入力を送ります。
+        /// Unity標準Fly Modeのクラッチ終了順を検証するEditorテスト専用です。
+        /// </summary>
+        internal static void RequestRightDragWithHeldKey(
+            SceneView sceneView,
+            Vector2 startGuiPosition,
+            Vector2 endGuiPosition,
+            int virtualKey,
+            bool releaseMouseBeforeKey,
+            Action<bool, string> completion,
+            bool focusSceneViewBeforeSending = true)
+        {
+            RequestCore(
+                sceneView,
+                startGuiPosition,
+                endGuiPosition,
+                OmniExternalInputKind.MouseRightDrag,
+                virtualKey,
+                0,
+                null,
+                completion,
+                focusSceneViewBeforeSending,
+                true,
+                releaseMouseBeforeKey);
+        }
+        /// <summary>
         /// Scene View上の始点から終点へ、外部Windowsプロセスで実LMBドラッグを送ります。
         /// Move/Rotate/Scaleギズモの検証では製品APIを直接呼ばず、この物理入力列だけを使います。
         /// </summary>
@@ -280,7 +310,9 @@ namespace Omni.Editor.Diagnostics
             int wheelDelta,
             string outputPath,
             Action<bool, string> completion,
-            bool focusSceneViewBeforeSending = true)
+            bool focusSceneViewBeforeSending = true,
+            bool holdVirtualKeyDuringDrag = false,
+            bool releaseMouseBeforeKey = false)
         {
             if (IsPending)
             {
@@ -301,6 +333,8 @@ namespace Omni.Editor.Diagnostics
             s_GuiEndPosition = guiEndPosition;
             s_Kind = kind;
             s_VirtualKey = virtualKey;
+            s_HoldVirtualKeyDuringDrag = holdVirtualKeyDuringDrag;
+            s_ReleaseMouseBeforeKey = releaseMouseBeforeKey;
             s_WheelDelta = wheelDelta;
             s_OutputPath = outputPath;
             s_RequestId = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
@@ -420,6 +454,12 @@ namespace Omni.Editor.Diagnostics
                 reason = "input kind is unknown";
                 return false;
             }
+            if (kind != OmniExternalInputKind.MouseRightDrag &&
+                (request.holdVirtualKeyDuringDrag || request.releaseMouseBeforeKey))
+            {
+                reason = "key hold flags require a right mouse drag";
+                return false;
+            }
 
             switch (kind)
             {
@@ -436,7 +476,9 @@ namespace Omni.Editor.Diagnostics
                 case OmniExternalInputKind.MouseRightDrag:
                     if (request.virtualKey < 0 ||
                         request.virtualKey > ushort.MaxValue ||
-                        request.wheelDelta != 0)
+                        request.wheelDelta != 0 ||
+                        (request.holdVirtualKeyDuringDrag && request.virtualKey == 0) ||
+                        (request.releaseMouseBeforeKey && !request.holdVirtualKeyDuringDrag))
                     {
                         reason = "right mouse drag payload is invalid";
                         return false;
@@ -626,6 +668,8 @@ namespace Omni.Editor.Diagnostics
                 screenEndY = Mathf.RoundToInt(endTarget.y),
                 kind = s_Kind.ToString(),
                 virtualKey = s_VirtualKey,
+                holdVirtualKeyDuringDrag = s_HoldVirtualKeyDuringDrag,
+                releaseMouseBeforeKey = s_ReleaseMouseBeforeKey,
                 wheelDelta = s_WheelDelta,
                 outputPath = s_OutputPath,
             };
@@ -898,6 +942,8 @@ namespace Omni.Editor.Diagnostics
             s_GuiEndPosition = default;
             s_Kind = default;
             s_VirtualKey = 0;
+            s_HoldVirtualKeyDuringDrag = false;
+            s_ReleaseMouseBeforeKey = false;
             s_WheelDelta = 0;
             s_OutputPath = null;
             s_RequestId = null;

@@ -23,21 +23,10 @@ namespace Omni.Editor.SceneViewNavigation
         private static readonly FieldInfo Entry = Pending?.FieldType.GetField("Item2");
         private static readonly FieldInfo Context = Pending?.FieldType.GetField("Item3");
         private static readonly PropertyInfo Identifier = Entry?.FieldType.GetProperty("identifier", Members);
-        private static readonly MethodInfo ResetCandidates = Trigger?.PropertyType.GetMethod("ResetMouseShortcuts", Members);
-        private static readonly PropertyInfo PendingClutches = Trigger?.PropertyType.GetProperty("activeMouseClutchEntries", Members);
         private static bool s_Warned;
 
         internal static bool IsSupported => Instance != null && Trigger != null && Pending != null &&
-            Reset != null && Key != null && Entry != null && Context != null && Identifier != null && ResetCandidates != null && PendingClutches != null;
-
-        /// <summary>ボタン解放後に未開始のクラッチ候補を残しません。開始済みクラッチはUnityがMouseUpで解放します。</summary>
-        internal static void ReleasePendingCandidates()
-        {
-            if (IsSupported) ResetCandidates.Invoke(Trigger.GetValue(Instance.GetValue(null)), null);
-        }
-
-        internal static bool HasPendingClutchCandidates => IsSupported &&
-            ((System.Collections.ICollection)PendingClutches.GetValue(Trigger.GetValue(Instance.GetValue(null)))).Count > 0;
+            Reset != null && Key != null && Entry != null && Context != null && Identifier != null;
 
         internal static bool CancelPendingMenu(SceneView view)
         {

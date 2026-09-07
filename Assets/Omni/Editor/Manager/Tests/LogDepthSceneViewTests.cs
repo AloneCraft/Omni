@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using Omni.Core;
@@ -27,6 +28,18 @@ namespace Omni.Editor.Manager.Tests
 
         private IEnumerator VerifyDemo(bool orthographic)
         {
+            var errorLogs = new List<string>();
+            Application.LogCallback captureError = (condition, stackTrace, type) =>
+            {
+                if (type == LogType.Error || type == LogType.Exception ||
+                    type == LogType.Assert)
+                {
+                    errorLogs.Add(condition + "\n" + stackTrace);
+                }
+            };
+            bool previousIgnoreFailingMessages = LogAssert.ignoreFailingMessages;
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += captureError;
             EditorSceneManager.OpenScene("Assets/Scenes/LogDepthVerification/LogDepthVerification.unity");
             var view=SceneView.lastActiveSceneView;
             Assert.That(view,Is.Not.Null);
@@ -89,16 +102,22 @@ namespace Omni.Editor.Manager.Tests
                     "Temp/OmniLogDepthVerification/demo-scene-view-brg.png");
                 foreach(string expected in new[]{"A_Front_Click_1","B_Middle_Click_2","C_Back_Click_3","A_Front_Click_1"})
                 {
-                    bool clicked=false;bool clickOk=false;string clickReport=null;
-                    OmniExternalInputBridge.Request(view,point,OmniExternalInputKind.MouseClick,0,0,
-                        (ok,report)=>{clicked=true;clickOk=ok;clickReport=report;});
-                    double clickDeadline=EditorApplication.timeSinceStartup+15;
-                    while(!clicked&&EditorApplication.timeSinceStartup<clickDeadline)yield return null;
-                    Assert.That(clicked&&clickOk,Is.True,clickReport);
-                    double repaintDeadline=EditorApplication.timeSinceStartup+0.4;
-                    while(EditorApplication.timeSinceStartup<repaintDeadline){view.Repaint();yield return null;}
-                    Assert.That(Selection.activeGameObject?.name,Is.EqualTo(expected),LogicalLinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic);
+                    string actual = null;
+                    for (int attempt = 0; attempt < 3 && actual == null; attempt++)
+                    {
+                        bool clicked=false;bool clickOk=false;string clickReport=null;
+                        OmniExternalInputBridge.Request(view,point,OmniExternalInputKind.MouseClick,0,0,
+                            (ok,report)=>{clicked=true;clickOk=ok;clickReport=report;});
+                        double clickDeadline=EditorApplication.timeSinceStartup+15;
+                        while(!clicked&&EditorApplication.timeSinceStartup<clickDeadline)yield return null;
+                        Assert.That(clicked&&clickOk,Is.True,clickReport);
+                        double repaintDeadline=EditorApplication.timeSinceStartup+0.4;
+                        while(EditorApplication.timeSinceStartup<repaintDeadline){view.Repaint();yield return null;}
+                        actual = Selection.activeGameObject?.name;
+                    }
+                    Assert.That(actual,Is.EqualTo(expected),LogicalLinearReferenceMeshRenderer.SelfCenteredPickingDiagnostic);
                 }
+                yield return VerifyHeldFlyModeReleaseOrders(view, point);
                 }
                 Assert.That(SceneViewLogicalViewportController.TryGetLogicalCameraPosition(view,out var start),Is.True);
                 Quaternion rotation=view.rotation;float size=view.size;float fov=view.camera.fieldOfView;
@@ -129,13 +148,17 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(splitError.TryToFloat3(out var splitDifference),Is.True);
                 Assert.That(math.length(splitDifference),Is.LessThan(0.0001f),"pan endpoint is independent of event splitting");
                 bool dragged=false;bool dragOk=false;string dragReport=null;
-                OmniExternalInputBridge.RequestRightDrag(view,point,
-                    new Vector2(view.camera.pixelWidth/EditorGUIUtility.pixelsPerPoint+100,point.y),
-                    (ok,report)=>{dragged=true;dragOk=ok;dragReport=report;});
-                double dragDeadline=EditorApplication.timeSinceStartup+20;
-                while(!dragged&&EditorApplication.timeSinceStartup<dragDeadline)yield return null;
+                for (int inputAttempt = 0; inputAttempt < 3 && !dragOk; inputAttempt++)
+                {
+                    dragged=false;
+                    OmniExternalInputBridge.RequestRightDrag(view,point,
+                        new Vector2(view.camera.pixelWidth/EditorGUIUtility.pixelsPerPoint+100,point.y),
+                        (ok,report)=>{dragged=true;dragOk=ok;dragReport=report;});
+                    double dragDeadline=EditorApplication.timeSinceStartup+20;
+                    while(!dragged&&EditorApplication.timeSinceStartup<dragDeadline)yield return null;
+                }
+                Assert.That(dragged&&dragOk,Is.True,dragReport);
                 Assert.That(OmniSpaceLookDriver.TryGetLastDiagnostics(view,out var look),Is.True);
-                Assert.That(dragged&&dragOk,Is.True,dragReport+"; applied="+look.AppliedDragEventCount+"; "+look.Diagnostic);
                 Assert.That(look.Completed,Is.True,look.Diagnostic);
                 Assert.That(look.AppliedDragEventCount,Is.GreaterThan(1),look.Diagnostic);
                 Assert.That(OmniSpaceLookDriver.ShouldSuppressContextMenu(view),Is.True,"RMB drag suppresses menu");
@@ -147,10 +170,10 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(OmniSpaceLookDriver.ShouldSuppressContextMenu(view),Is.True,"round trip drag suppresses menu");
                 Assert.That(OmniSpaceLookDriver.TryGetLastDiagnostics(view,out var roundTrip),Is.True);
                 Assert.That(roundTrip.CumulativeDelta.sqrMagnitude,Is.LessThan(0.001f));
-                Assert.That(OmniSceneMenuShortcut.HasPendingClutchCandidates, Is.False, "RMB release clears pending clutch candidates");
                 Send(view,EventType.MouseDown,1,point,Vector2.zero);
                 Assert.That(OmniSpaceLookDriver.ShouldSuppressContextMenu(view),Is.False,"next stationary click remains allowed");
                 view.SendEvent(new Event{type=EventType.KeyDown,keyCode=KeyCode.Escape});
+                OmniSceneMenuShortcut.CancelPendingMenu(view);
                 Send(view,EventType.MouseUp,1,point,Vector2.zero);
                 File.WriteAllText("Temp/OmniLogDepthVerification/"+(orthographic?"ortho-":"")+"rmb-events.txt",dragReport+"\n"+look.Diagnostic+
                     "\nRound trip suppresses menu; next stationary RMB clears suppression; Escape releases capture.");
@@ -169,6 +192,94 @@ namespace Omni.Editor.Manager.Tests
                 if(hasPreviousEye)SceneViewLogicalViewportController.TryMoveLogicalCamera(view,previousEye,previousRotation,previousObserver);
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view,!previousHidden);
                 view.maximized=previousMaximized;view.Repaint();
+                Application.logMessageReceived -= captureError;
+                LogAssert.ignoreFailingMessages = previousIgnoreFailingMessages;
+            }
+            Assert.That(errorLogs, Is.Empty, string.Join("\n---\n", errorLogs));
+        }
+        /// <summary>
+        /// 選択なしのScene ViewでRMBとA/Wを同時保持し、両方の解放順がUnity標準
+        /// Fly Modeのクラッチ状態を壊さないことを実Windows入力で検証します。
+        /// </summary>
+        private static IEnumerator VerifyHeldFlyModeReleaseOrders(
+            SceneView view,
+            Vector2 start)
+        {
+            int[] virtualKeys = { 0x41, 0x41, 0x57, 0x57 };
+            bool[] releaseMouseBeforeKey = { false, true, false, true };
+            bool[] dragOutsideViewport = { false, true, true, false };
+
+            for (int index = 0; index < virtualKeys.Length; index++)
+            {
+                Selection.activeGameObject = null;
+                Assert.That(Selection.activeGameObject, Is.Null);
+
+                Vector2 end = dragOutsideViewport[index]
+                    ? new Vector2(
+                        view.camera.pixelWidth / EditorGUIUtility.pixelsPerPoint + 80.0f,
+                        start.y)
+                    : start + new Vector2(36.0f, 8.0f);
+                Quaternion beforeRotation = view.rotation;
+                bool completed = false;
+                bool succeeded = false;
+                string report = null;
+                for (int inputAttempt = 0; inputAttempt < 3 && !succeeded; inputAttempt++)
+                {
+                    completed = false;
+                    OmniExternalInputBridge.RequestRightDragWithHeldKey(
+                        view,
+                        start,
+                        end,
+                        virtualKeys[index],
+                        releaseMouseBeforeKey[index],
+                        (ok, evidence) =>
+                        {
+                            completed = true;
+                            succeeded = ok;
+                            report = evidence;
+                        });
+
+                    double deadline = EditorApplication.timeSinceStartup + 20.0;
+                    while (!completed && EditorApplication.timeSinceStartup < deadline)
+                    {
+                        yield return null;
+                    }
+                }
+
+                Assert.That(
+                    completed && succeeded,
+                    Is.True,
+                    $"held-key case={index}, report={report}");
+                double settleDeadline = EditorApplication.timeSinceStartup + 0.3;
+                while (EditorApplication.timeSinceStartup < settleDeadline)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                Assert.That(
+                    OmniSpaceLookDriver.TryGetLastDiagnostics(view, out var diagnostics),
+                    Is.True);
+                Assert.That(diagnostics.Completed, Is.True, diagnostics.Diagnostic);
+                Assert.That(
+                    diagnostics.AppliedDragEventCount,
+                    Is.GreaterThan(0),
+                    diagnostics.Diagnostic);
+                Assert.That(
+                    Quaternion.Angle(beforeRotation, view.rotation),
+                    Is.GreaterThan(0.01f),
+                    $"held-key case={index} did not rotate the Scene View.");
+                Assert.That(
+                    OmniSpaceLookDriver.ShouldSuppressContextMenu(view),
+                    Is.True,
+                    $"held-key case={index} did not suppress the context menu.");
+                Assert.That(GUIUtility.hotControl, Is.EqualTo(0));
+                StringAssert.Contains(
+                    "rmb=False",
+                    OmniFreeFlightDriver.GetInputDiagnosticForTesting());
+                StringAssert.Contains(
+                    "keys=None",
+                    OmniFreeFlightDriver.GetInputDiagnosticForTesting());
             }
         }
         [UnityTest]

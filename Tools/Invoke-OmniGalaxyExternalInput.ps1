@@ -116,6 +116,7 @@ namespace OmniGalaxyExternalInput
         // the segmentation-independence contract exercised.
         private const int RightDragMoveSteps = 3;
         private const int RightDragMoveDelayMilliseconds = 80;
+        private const int RightDragHeldKeyMoveDelayMilliseconds = 10;
         private const int RightDragObservationTimeoutMilliseconds = 3000;
         private const int LeftDragMoveSteps = 3;
         private const int LeftDragMoveDelayMilliseconds = 80;
@@ -123,6 +124,7 @@ namespace OmniGalaxyExternalInput
         private const int CursorSettleDelayMilliseconds = 40;
         private const int CursorSettleRequiredStableSamples = 2;
         private const int CursorReleaseAttempts = 2;
+        private const int FocusTargetAttempts = 3;
         public const uint RightDragExpectedInputCount = RightDragMoveSteps + 2;
         private const int RightDragPreDragKeyHoldMilliseconds = 400;
         public const uint RightDragWithPreDragKeyExpectedInputCount = RightDragMoveSteps + 4;
@@ -374,6 +376,8 @@ namespace OmniGalaxyExternalInput
             int endX,
             int endY,
             int preDragVirtualKey,
+            bool holdVirtualKeyDuringDrag,
+            bool releaseMouseBeforeKey,
             string observationPath,
             string requestId)
         {
@@ -446,41 +450,137 @@ namespace OmniGalaxyExternalInput
             result.CursorX = cursor.X;
             result.CursorY = cursor.Y;
 
-            Input input = new Input { Type = InputMouse };
-            input.Union.Mouse = new MouseInput { Flags = MouseRightDown };
-            uint rightDownAccepted = SendInput(1u, new[] { input }, inputSize);
+            uint rightDownAccepted = 0u;
             uint keyDownAccepted = 0u;
             uint keyUpAccepted = 0u;
             uint cleanupKeyUpAccepted = 0u;
             uint dragAccepted = 0u;
             uint rightUpAccepted = 0u;
-            uint accepted = rightDownAccepted;
-            int observedSequence;
-            result.MouseDownObserved = WaitForObservation(
-                observationPath,
-                requestId,
-                "MouseDown",
-                0,
-                RightDragObservationTimeoutMilliseconds,
-                out observedSequence);
+            uint cleanupRightUpAccepted = 0u;
+            uint accepted = 0u;
+            bool rightDownSent = false;
+            bool rightUpSent = false;
+            bool keyDownSent = false;
+            bool keyUpSent = false;
+            int observedSequence = 0;
 
-            if (result.MouseDownObserved && preDragVirtualKey != 0)
+            try
             {
-                Input keyInput = new Input { Type = InputKeyboard };
-                keyInput.Union.Keyboard = new KeyboardInput
+                Input input = new Input { Type = InputMouse };
+                input.Union.Mouse = new MouseInput { Flags = MouseRightDown };
+                rightDownAccepted = SendInput(1u, new[] { input }, inputSize);
+                accepted += rightDownAccepted;
+                rightDownSent = rightDownAccepted == 1u;
+                if (!rightDownSent)
                 {
-                    VirtualKey = checked((ushort)preDragVirtualKey),
-                    Flags = 0u,
-                };
-                keyDownAccepted = SendInput(1u, new[] { keyInput }, inputSize);
-                accepted += keyDownAccepted;
-                if (keyDownAccepted != 1u)
-                {
-                    result.Failure = "SendInput did not accept the pre-drag key down.";
+                    result.Failure = "SendInput did not accept RMB down.";
                 }
-                else
+
+                result.MouseDownObserved = rightDownSent && WaitForObservation(
+                    observationPath,
+                    requestId,
+                    "MouseDown",
+                    0,
+                    RightDragObservationTimeoutMilliseconds,
+                    out observedSequence);
+                if (rightDownSent && !result.MouseDownObserved)
                 {
-                    System.Threading.Thread.Sleep(RightDragPreDragKeyHoldMilliseconds);
+                    result.Failure = "Unity did not observe RMB MouseDown before the bounded timeout.";
+                }
+
+                if (result.MouseDownObserved && preDragVirtualKey != 0)
+                {
+                    Input keyInput = new Input { Type = InputKeyboard };
+                    keyInput.Union.Keyboard = new KeyboardInput
+                    {
+                        VirtualKey = checked((ushort)preDragVirtualKey),
+                        Flags = 0u,
+                    };
+                    keyDownAccepted = SendInput(1u, new[] { keyInput }, inputSize);
+                    accepted += keyDownAccepted;
+                    keyDownSent = keyDownAccepted == 1u;
+                    if (!keyDownSent)
+                    {
+                        result.Failure = "SendInput did not accept the pre-drag key down.";
+                    }
+                    else if (!holdVirtualKeyDuringDrag)
+                    {
+                        System.Threading.Thread.Sleep(RightDragPreDragKeyHoldMilliseconds);
+                        keyInput.Union.Keyboard = new KeyboardInput
+                        {
+                            VirtualKey = checked((ushort)preDragVirtualKey),
+                            Flags = KeyUp,
+                        };
+                        keyUpAccepted = SendInput(1u, new[] { keyInput }, inputSize);
+                        accepted += keyUpAccepted;
+                        keyUpSent = keyUpAccepted == 1u;
+                        if (!keyUpSent)
+                        {
+                            result.Failure = "SendInput did not accept the pre-drag key up.";
+                        }
+                    }
+                }
+
+                int sentX = 0;
+                int sentY = 0;
+                int totalX = endX - startX;
+                int totalY = endY - startY;
+                for (int step = 1;
+                     result.MouseDownObserved &&
+                     String.IsNullOrEmpty(result.Failure) &&
+                     step <= RightDragMoveSteps;
+                     step++)
+                {
+                    int cumulativeX = (int)Math.Round(totalX * (step / (double)RightDragMoveSteps));
+                    int cumulativeY = (int)Math.Round(totalY * (step / (double)RightDragMoveSteps));
+                    input.Union.Mouse = new MouseInput
+                    {
+                        Dx = cumulativeX - sentX,
+                        Dy = cumulativeY - sentY,
+                        Flags = MouseMove,
+                    };
+                    uint moveAccepted = SendInput(1u, new[] { input }, inputSize);
+                    accepted += moveAccepted;
+                    dragAccepted += moveAccepted;
+                    sentX = cumulativeX;
+                    sentY = cumulativeY;
+                    bool observed = WaitForObservation(
+                        observationPath,
+                        requestId,
+                        "MouseDrag",
+                        step,
+                        RightDragObservationTimeoutMilliseconds,
+                        out observedSequence);
+                    result.DragObservedCount = Math.Max(
+                        result.DragObservedCount, observedSequence);
+                    if (!observed)
+                    {
+                        result.Failure =
+                            "Unity did not observe RMB MouseDrag step " + step +
+                            " before the bounded timeout.";
+                        break;
+                    }
+                    System.Threading.Thread.Sleep(holdVirtualKeyDuringDrag
+                        ? RightDragHeldKeyMoveDelayMilliseconds
+                        : RightDragMoveDelayMilliseconds);
+                }
+
+                if (holdVirtualKeyDuringDrag && releaseMouseBeforeKey)
+                {
+                    input = new Input { Type = InputMouse };
+                    input.Union.Mouse = new MouseInput { Flags = MouseRightUp };
+                    rightUpAccepted = SendInput(1u, new[] { input }, inputSize);
+                    accepted += rightUpAccepted;
+                    rightUpSent = rightUpAccepted == 1u;
+                    if (!rightUpSent && String.IsNullOrEmpty(result.Failure))
+                    {
+                        result.Failure = "SendInput did not accept RMB up before key up.";
+                    }
+                }
+
+                if (preDragVirtualKey != 0 && holdVirtualKeyDuringDrag)
+                {
+                    Input keyInput = new Input { Type = InputKeyboard };
                     keyInput.Union.Keyboard = new KeyboardInput
                     {
                         VirtualKey = checked((ushort)preDragVirtualKey),
@@ -488,103 +588,94 @@ namespace OmniGalaxyExternalInput
                     };
                     keyUpAccepted = SendInput(1u, new[] { keyInput }, inputSize);
                     accepted += keyUpAccepted;
-                    if (keyUpAccepted != 1u)
+                    keyUpSent = keyUpAccepted == 1u;
+                    if (!keyUpSent && String.IsNullOrEmpty(result.Failure))
                     {
-                        result.Failure = "SendInput did not accept the pre-drag key up.";
+                        result.Failure = "SendInput did not accept held key up.";
+                    }
+                }
+                else if (preDragVirtualKey != 0)
+                {
+                    // A redundant uncounted KeyUp prevents a pre-drag test from leaking input.
+                    Input keyInput = new Input { Type = InputKeyboard };
+                    keyInput.Union.Keyboard = new KeyboardInput
+                    {
+                        VirtualKey = checked((ushort)preDragVirtualKey),
+                        Flags = KeyUp,
+                    };
+                    cleanupKeyUpAccepted = SendInput(1u, new[] { keyInput }, inputSize);
+                    if (cleanupKeyUpAccepted != 1u && String.IsNullOrEmpty(result.Failure))
+                    {
+                        result.Failure = "SendInput did not accept the cleanup key up.";
+                    }
+                }
+
+                if (!rightUpSent)
+                {
+                    input = new Input { Type = InputMouse };
+                    input.Union.Mouse = new MouseInput { Flags = MouseRightUp };
+                    rightUpAccepted = SendInput(1u, new[] { input }, inputSize);
+                    accepted += rightUpAccepted;
+                    rightUpSent = rightUpAccepted == 1u;
+                    if (!rightUpSent && String.IsNullOrEmpty(result.Failure))
+                    {
+                        result.Failure = "SendInput did not accept RMB up.";
+                    }
+                }
+
+                result.SentInputCount = accepted;
+                GetCursorPos(out cursor);
+                result.CursorX = cursor.X;
+                result.CursorY = cursor.Y;
+                uint expectedInputCount = preDragVirtualKey == 0
+                    ? RightDragExpectedInputCount
+                    : RightDragWithPreDragKeyExpectedInputCount;
+                if (accepted != expectedInputCount)
+                {
+                    result.Failure =
+                        "SendInput count mismatch for RMB drag gesture: " +
+                        "rightDown=" + rightDownAccepted +
+                        ", keyDown=" + keyDownAccepted +
+                        ", keyUp=" + keyUpAccepted +
+                        ", drag=" + dragAccepted +
+                        ", cleanupKeyUp=" + cleanupKeyUpAccepted +
+                        ", rightUp=" + rightUpAccepted +
+                        ", expected=" + expectedInputCount +
+                        ", actual=" + accepted + ".";
+                }
+            }
+            finally
+            {
+                // Always release both devices after a partial or failed test gesture.
+                if (keyDownSent && !keyUpSent)
+                {
+                    Input cleanupKey = new Input { Type = InputKeyboard };
+                    cleanupKey.Union.Keyboard = new KeyboardInput
+                    {
+                        VirtualKey = checked((ushort)preDragVirtualKey),
+                        Flags = KeyUp,
+                    };
+                    cleanupKeyUpAccepted = SendInput(1u, new[] { cleanupKey }, inputSize);
+                    if (cleanupKeyUpAccepted != 1u && String.IsNullOrEmpty(result.Failure))
+                    {
+                        result.Failure = "SendInput did not accept final held key cleanup.";
+                    }
+                }
+                if (rightDownSent && !rightUpSent)
+                {
+                    Input cleanupMouse = new Input { Type = InputMouse };
+                    cleanupMouse.Union.Mouse = new MouseInput { Flags = MouseRightUp };
+                    cleanupRightUpAccepted = SendInput(
+                        1u, new[] { cleanupMouse }, inputSize);
+                    if (cleanupRightUpAccepted != 1u && String.IsNullOrEmpty(result.Failure))
+                    {
+                        result.Failure = "SendInput did not accept final RMB cleanup.";
                     }
                 }
             }
 
-            int sentX = 0;
-            int sentY = 0;
-            int totalX = endX - startX;
-            int totalY = endY - startY;
-            if (!result.MouseDownObserved)
-            {
-                result.Failure = "Unity did not observe RMB MouseDown before the bounded timeout.";
-            }
-            for (int step = 1;
-                 result.MouseDownObserved &&
-                 String.IsNullOrEmpty(result.Failure) &&
-                 step <= RightDragMoveSteps;
-                 step++)
-            {
-                int cumulativeX = (int)Math.Round(totalX * (step / (double)RightDragMoveSteps));
-                int cumulativeY = (int)Math.Round(totalY * (step / (double)RightDragMoveSteps));
-                input.Union.Mouse = new MouseInput
-                {
-                    Dx = cumulativeX - sentX,
-                    Dy = cumulativeY - sentY,
-                    Flags = MouseMove,
-                };
-                uint moveAccepted = SendInput(1u, new[] { input }, inputSize);
-                accepted += moveAccepted;
-                dragAccepted += moveAccepted;
-                sentX = cumulativeX;
-                sentY = cumulativeY;
-                bool observed = WaitForObservation(
-                    observationPath,
-                    requestId,
-                    "MouseDrag",
-                    step,
-                    RightDragObservationTimeoutMilliseconds,
-                    out observedSequence);
-                result.DragObservedCount = Math.Max(
-                    result.DragObservedCount, observedSequence);
-                if (!observed)
-                {
-                    result.Failure =
-                        "Unity did not observe RMB MouseDrag step " + step +
-                        " before the bounded timeout.";
-                    break;
-                }
-                System.Threading.Thread.Sleep(RightDragMoveDelayMilliseconds);
-            }
-
-            // 測定用KeyUpの成否とは独立に、Wを押下状態のまま残さない安全解放を送ります。
-            // preflightの残留RMB Upと同様にcleanupはSentInputCountへ加算せず、製品合格には数えません。
-            if (preDragVirtualKey != 0)
-            {
-                Input keyInput = new Input { Type = InputKeyboard };
-                keyInput.Union.Keyboard = new KeyboardInput
-                {
-                    VirtualKey = checked((ushort)preDragVirtualKey),
-                    Flags = KeyUp,
-                };
-                cleanupKeyUpAccepted = SendInput(1u, new[] { keyInput }, inputSize);
-                if (cleanupKeyUpAccepted != 1u && String.IsNullOrEmpty(result.Failure))
-                {
-                    result.Failure = "SendInput did not accept the cleanup key up.";
-                }
-            }
-
-            input = new Input { Type = InputMouse };
-            input.Union.Mouse = new MouseInput { Flags = MouseRightUp };
-            rightUpAccepted = SendInput(1u, new[] { input }, inputSize);
-            accepted += rightUpAccepted;
-            result.SentInputCount = accepted;
-            GetCursorPos(out cursor);
-            result.CursorX = cursor.X;
-            result.CursorY = cursor.Y;
-            uint expectedInputCount = preDragVirtualKey == 0
-                ? RightDragExpectedInputCount
-                : RightDragWithPreDragKeyExpectedInputCount;
-            if (accepted != expectedInputCount)
-            {
-                result.Failure =
-                    "SendInput count mismatch for RMB drag gesture: " +
-                    "rightDown=" + rightDownAccepted +
-                    ", keyDown=" + keyDownAccepted +
-                    ", keyUp=" + keyUpAccepted +
-                    ", drag=" + dragAccepted +
-                    ", cleanupKeyUp=" + cleanupKeyUpAccepted +
-                    ", rightUp=" + rightUpAccepted +
-                    ", expected=" + expectedInputCount +
-                    ", actual=" + accepted + ".";
-            }
             return result;
         }
-
         private static bool WaitForObservation(
             string path,
             string requestId,
@@ -894,9 +985,18 @@ namespace OmniGalaxyExternalInput
                 AttachThreadInput(currentThread, targetThread, true);
             try
             {
-                SetFocus(target);
-                System.Threading.Thread.Sleep(40);
-                return GetFocus();
+                IntPtr focused = IntPtr.Zero;
+                for (int attempt = 0; attempt < FocusTargetAttempts; attempt++)
+                {
+                    SetFocus(target);
+                    System.Threading.Thread.Sleep(40);
+                    focused = GetFocus();
+                    if (focused == target)
+                    {
+                        break;
+                    }
+                }
+                return focused;
             }
             finally
             {
@@ -1079,6 +1179,8 @@ function Invoke-ExternalInputRequest {
             [int]$Request.screenEndX,
             [int]$Request.screenEndY,
             [int]$Request.virtualKey,
+            [bool]$Request.holdVirtualKeyDuringDrag,
+            [bool]$Request.releaseMouseBeforeKey,
             [string]$inputRightDragObservedPath,
             [string]$Request.requestId)
         $mouseDownObserved = [bool]$native.MouseDownObserved
