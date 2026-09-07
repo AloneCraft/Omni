@@ -343,7 +343,7 @@ namespace Omni
                     rotation.w,
                     out LogicalQuaternion logicalRotation) ||
                 !LogicalQuaternion.TryNormalize(
-                    logicalRotation, out logicalRotation) ||
+                    logicalRotation, out LogicalQuaternion normalizedRotation) ||
                 !LogicalVector3.TryFromFloat3(
                     new float3(scale.x, scale.y, scale.z),
                     out LogicalVector3 logicalScale))
@@ -352,7 +352,7 @@ namespace Omni
             }
 
             return LogicalAffineMath.TryCreateBasis(
-                logicalRotation, logicalScale, out basis);
+                normalizedRotation, logicalScale, out basis);
         }
 
         private static bool TryCreateWorldBasis(

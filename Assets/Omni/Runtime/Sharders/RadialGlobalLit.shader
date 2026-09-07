@@ -125,6 +125,7 @@ Shader "Omni/RadialGlobalLit"
 
             struct Attributes
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
                 float4 tangentOS  : TANGENT;
@@ -134,20 +135,23 @@ Shader "Omni/RadialGlobalLit"
 
             struct Varyings
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionCS : SV_POSITION;
                 float2 uv         : TEXCOORD0;
-                noperspective float depthInterpolationBasis : TEXCOORD1;
+
                 float3 normalWS   : TEXCOORD2;
                 float4 tangentWS  : TEXCOORD3;
                 float2 lightmapUV : TEXCOORD4;
                 float3 trueWS     : TEXCOORD5;
                 float3 logicalViewDirectionWS : TEXCOORD6;
-                float3 positionOS : TEXCOORD7;
+                float4 positionOS : TEXCOORD7;
             };
 
             Varyings LitPassVertex(Attributes input)
             {
-                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                Varyings output = (Varyings)0;
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
 
                 float3 positionOS = input.positionOS.xyz;
                 output.trueWS = TransformObjectToWorld(positionOS);
@@ -176,9 +180,7 @@ Shader "Omni/RadialGlobalLit"
                 output.logicalViewDirectionWS = ScaleSpaceRadialUsesLogicalTransform()
                     ? OmniGetLogicalViewDirection(positionOS)
                     : GetWorldSpaceNormalizeViewDir(output.trueWS);
-                output.positionOS = positionOS;
-                output.depthInterpolationBasis =
-                    ScaleSpaceRadialObjectReciprocalEyeDepth(positionOS);
+                output.positionOS = ScaleSpaceRadialDepthPosition(positionOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.lightmapUV = input.lightmapUV;
                 return output;
@@ -189,6 +191,7 @@ Shader "Omni/RadialGlobalLit"
                 out half4 outputColor : SV_Target,
                 out float outputDepth : SV_Depth)
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 half4 color = baseMap * _BaseColor;
 
@@ -253,8 +256,7 @@ Shader "Omni/RadialGlobalLit"
                 finalColor.rgb = MixFog(finalColor.rgb, inputData.fogCoord);
                 outputColor = finalColor;
                 outputDepth = ScaleSpaceRadialResolveFragmentDepth(
-                    input.positionOS, input.positionCS.z,
-                    input.depthInterpolationBasis);
+                    input.positionOS, input.positionCS.z);
             }
             ENDHLSL
         }
@@ -287,19 +289,23 @@ Shader "Omni/RadialGlobalLit"
 
             struct Attributes
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionOS : POSITION;
                 float2 uv         : TEXCOORD0;
             };
 
             struct Varyings
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionCS : SV_POSITION;
                 float2 uv         : TEXCOORD0;
             };
 
             Varyings ShadowCasterVertex(Attributes input)
             {
-                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                Varyings output = (Varyings)0;
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
                 // ShadowCaster は実座標のまま焼く。camera-relative Radialは適用しない。
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.uv;
@@ -308,6 +314,7 @@ Shader "Omni/RadialGlobalLit"
 
             half4 ShadowCasterFragment(Varyings input) : SV_TARGET
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 #ifdef _ALPHATEST_ON
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 clip(baseMap.a - _Cutoff);
@@ -343,29 +350,31 @@ Shader "Omni/RadialGlobalLit"
 
             struct Attributes
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionOS : POSITION;
                 float2 uv         : TEXCOORD0;
             };
 
             struct Varyings
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionCS : SV_POSITION;
                 float2 uv         : TEXCOORD0;
-                float3 positionOS : TEXCOORD1;
-                noperspective float depthInterpolationBasis : TEXCOORD2;
+                float4 positionOS : TEXCOORD1;
+
             };
 
             Varyings DepthOnlyVertex(Attributes input)
             {
-                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                Varyings output = (Varyings)0;
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
                 output.positionCS = ScaleSpaceRadialUsesLogicalTransform()
                     ? ScaleSpaceRadialCameraRelativeToHClip(
                         ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz))
                     : TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.uv;
-                output.positionOS = input.positionOS.xyz;
-                output.depthInterpolationBasis =
-                    ScaleSpaceRadialObjectReciprocalEyeDepth(input.positionOS.xyz);
+                output.positionOS = ScaleSpaceRadialDepthPosition(input.positionOS.xyz);
                 return output;
             }
 
@@ -374,14 +383,14 @@ Shader "Omni/RadialGlobalLit"
                 out half4 outputColor : SV_Target,
                 out float outputDepth : SV_Depth)
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 #ifdef _ALPHATEST_ON
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 clip(baseMap.a - _Cutoff);
                 #endif
                 outputColor = input.positionCS.z;
                 outputDepth = ScaleSpaceRadialResolveFragmentDepth(
-                    input.positionOS, input.positionCS.z,
-                    input.depthInterpolationBasis);
+                    input.positionOS, input.positionCS.z);
             }
             ENDHLSL
         }
@@ -414,6 +423,7 @@ Shader "Omni/RadialGlobalLit"
 
             struct Attributes
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
                 float4 tangentOS  : TANGENT;
@@ -422,17 +432,20 @@ Shader "Omni/RadialGlobalLit"
 
             struct Varyings
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionCS : SV_POSITION;
                 float3 normalWS   : TEXCOORD0;
                 float4 tangentWS  : TEXCOORD1;
                 float2 uv         : TEXCOORD2;
-                float3 positionOS : TEXCOORD3;
-                noperspective float depthInterpolationBasis : TEXCOORD4;
+                float4 positionOS : TEXCOORD3;
+
             };
 
             Varyings DepthNormalsVertex(Attributes input)
             {
-                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                Varyings output = (Varyings)0;
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
                 if (ScaleSpaceRadialUsesLogicalTransform())
                 {
                     RadialMapSample sample =
@@ -457,9 +470,7 @@ Shader "Omni/RadialGlobalLit"
                         input.tangentOS.w);
                 }
                 output.uv = input.uv;
-                output.positionOS = input.positionOS.xyz;
-                output.depthInterpolationBasis =
-                    ScaleSpaceRadialObjectReciprocalEyeDepth(input.positionOS.xyz);
+                output.positionOS = ScaleSpaceRadialDepthPosition(input.positionOS.xyz);
                 return output;
             }
 
@@ -468,6 +479,7 @@ Shader "Omni/RadialGlobalLit"
                 out half4 outputColor : SV_Target,
                 out float outputDepth : SV_Depth)
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 #ifdef _ALPHATEST_ON
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 clip(baseMap.a - _Cutoff);
@@ -486,8 +498,7 @@ Shader "Omni/RadialGlobalLit"
 
                 outputColor = half4(normalWS * 0.5 + 0.5, 0);
                 outputDepth = ScaleSpaceRadialResolveFragmentDepth(
-                    input.positionOS, input.positionCS.z,
-                    input.depthInterpolationBasis);
+                    input.positionOS, input.positionCS.z);
             }
             ENDHLSL
         }

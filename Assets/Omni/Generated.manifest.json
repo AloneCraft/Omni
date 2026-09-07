@@ -1388,6 +1388,13 @@
             "sourceName": "GardenVegetation_Mat.013"
         },
         {
+            "path": "Assets/Omni/Generated/Project/Scenes/LogicalOriginalTransform/Y軸回転Cube.mat",
+            "guid": "e00c792c587b76e448aa30fadcaa9149",
+            "sourceGuid": "0ce7c251abb038749bea2299085b21f4",
+            "sourceLocalId": 2100000,
+            "sourceName": "Y軸回転Cube"
+        },
+        {
             "path": "Assets/Omni/Generated/Project/Scenes/Oasis/Art/Architecture/Materials/Teleporter_Platform_01_Mat.mat",
             "guid": "35c5ce445c2d4374590ba8d75e172084",
             "sourceGuid": "74cb292845183584ea7cb988da9f3cde",

@@ -14,13 +14,13 @@ namespace Omni.Editor.Manager.Tests
     public sealed class OmniSelfCenteredRadialGpuPickerTests
     {
         [Test]
-        public void DepthConvention_Dx12ReversedZ_UsesGreaterEqualAndZeroClear()
+        public void DepthConvention_Dx12ReversedZ_UsesShaderLabLessEqualAndLogicalFarClear()
         {
             OmniSelfCenteredRadialGpuPicker.ResolveDepthConventionForTesting(
                 true, out CompareFunction depthTest, out float clearDepth);
 
-            Assert.That(depthTest, Is.EqualTo(CompareFunction.GreaterEqual));
-            Assert.That(clearDepth, Is.Zero);
+            Assert.That(depthTest, Is.EqualTo(CompareFunction.LessEqual));
+            Assert.That(clearDepth, Is.EqualTo(1.0f));
         }
 
         [Test]

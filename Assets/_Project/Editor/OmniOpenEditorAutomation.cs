@@ -327,6 +327,26 @@ public static class OmniOpenEditorAutomation
                 return;
             }
 
+            if (command == "build-log-depth-verification")
+            {
+                WriteResponse(id, true, Omni.Editor.LogDepthVerificationBuilder.Build());
+                return;
+            }
+            if (command == "run-log-depth-tests")
+            {
+                if (EditorUtility.scriptCompilationFailed)
+                    throw new InvalidOperationException("Fix script compilation errors before running log depth tests.");
+                StartTests(id, "log-depth-regression", new[] { "Omni.Manager.Tests" }, TestMode.EditMode,
+                    new[] { "Omni.Editor.Manager.Tests.LogDepthRegressionTests", "Omni.Editor.Manager.Tests.LogDepthGpuTests", "Omni.Editor.Manager.Tests.LogDepthSceneViewTests",
+                        "Omni.Editor.Manager.Tests.OmniSelfCenteredRadialGpuPickerTests",
+                        "Omni.Editor.Manager.Tests.OmniNavigationMathTests",
+                        "Omni.Editor.Manager.Tests.OmniExternalInputBridgeTests",
+                        "Omni.Editor.Manager.Tests.LogicalRenderPoseTests",
+                        "Omni.Editor.Manager.Tests.HlslSidecarMaterializerTests",
+                        "Omni.Editor.Manager.Tests.UpstreamContractTests" });
+                return;
+            }
+
             if (command == "run-editmode-tests")
             {
                 StartEditModeTests(id, ManagerEditModeSuiteKey, new[] { "Omni.Manager.Tests" });

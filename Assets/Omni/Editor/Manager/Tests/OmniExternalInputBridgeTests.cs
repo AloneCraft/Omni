@@ -57,7 +57,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void ValidateRequest_RightDragEndOutsideSceneView_RejectsRequest()
+        public void ValidateRequest_RightDragEndOutsideSceneView_AllowsCapturedRelativeDrag()
         {
             OmniExternalInputRequest request = CreateValidRequest();
             request.kind = OmniExternalInputKind.MouseRightDrag.ToString();
@@ -65,8 +65,8 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 OmniExternalInputBridge.ValidateRequestForTesting(request, out string reason),
-                Is.False);
-            StringAssert.Contains("drag end", reason);
+                Is.True);
+            Assert.That(reason, Is.Null.Or.Empty);
         }
 
         [Test]

@@ -89,6 +89,22 @@ namespace Omni.Editor.SceneViewNavigation
             return double.IsFinite(steps);
         }
 
+        /// <summary>巨大座標をfloatへ落とさず、開始カメラ平面へパン差分を射影します。</summary>
+        internal static bool TryConstrainPanToPlane(
+            in LogicalPosition3 start, in LogicalPosition3 candidate,
+            Vector3 forward, out LogicalPosition3 result)
+        {
+            result = start;
+            return LogicalPosition3.TryDifference(candidate, start, out LogicalVector3 delta) &&
+                LogicalVector3.TryFromFloat3(new float3(forward.x, forward.y, forward.z), out LogicalVector3 normal) &&
+                LogicalVector3.TryDot(normal, normal, out LogicalScalar lengthSquared) &&
+                LogicalVector3.TryDot(delta, normal, out LogicalScalar along) &&
+                LogicalScalar.TryDivide(along, lengthSquared, out LogicalScalar factor) &&
+                LogicalVector3.TryScale(normal, factor, out LogicalVector3 axial) &&
+                LogicalVector3.TrySubtract(delta, axial, out LogicalVector3 planar) &&
+                LogicalPosition3.TryAdd(start, planar, out result);
+        }
+
         /// <summary>
         /// MMB Panの開始Eyeと開始点からの総差分から、今回の絶対的な論理Eyeを求めます。
         /// </summary>

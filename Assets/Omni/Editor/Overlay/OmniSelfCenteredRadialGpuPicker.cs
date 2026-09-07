@@ -54,7 +54,7 @@ namespace Omni.Editor.Overlay
                 PickFailureStage failureStage,
                 int candidateCount,
                 int drawCount,
-                int decodedId)
+                int decodedId, int samplePixelIndex = -1)
             {
                 Status = status;
                 Hit = hit;
@@ -62,6 +62,7 @@ namespace Omni.Editor.Overlay
                 CandidateCount = candidateCount;
                 DrawCount = drawCount;
                 DecodedId = decodedId;
+                SamplePixelIndex = samplePixelIndex;
             }
 
             internal PickStatus Status { get; }
@@ -70,6 +71,7 @@ namespace Omni.Editor.Overlay
             internal int CandidateCount { get; }
             internal int DrawCount { get; }
             internal int DecodedId { get; }
+            internal int SamplePixelIndex { get; }
         }
 
         private const int ClickPickSize = 7;
@@ -156,7 +158,7 @@ namespace Omni.Editor.Overlay
         internal static PickResult TryPickDetailed(
             SceneView sceneView,
             in SceneViewLogicalRenderContext context,
-            Vector2 guiPosition)
+            Vector2 guiPosition, ISet<GameObject> excluded = null, int samplePixelIndex = -1)
         {
             if (!float.IsFinite(guiPosition.x) || !float.IsFinite(guiPosition.y))
             {
@@ -174,7 +176,7 @@ namespace Omni.Editor.Overlay
             return RenderAndRead(
                 sceneView.GetEntityId(), sceneView.camera, in context, in snapshot, region,
                 guiPosition, ClickPickSize, ClickPickSize, true,
-                ProjectionContract.Radial);
+                ProjectionContract.Radial, excluded, samplePixelIndex);
         }
 
         /// <summary>指定矩形に含まれる Radial GameObject を同期取得します。</summary>
@@ -644,7 +646,8 @@ namespace Omni.Editor.Overlay
             int width,
             int height,
             bool clickPick,
-            ProjectionContract projectionContract)
+            ProjectionContract projectionContract,
+            ISet<GameObject> excluded = null, int samplePixelIndex = -1)
         {
             if (camera == null || width <= 0 || height <= 0)
             {
@@ -659,6 +662,7 @@ namespace Omni.Editor.Overlay
             for (int i = 0; i < targets.Count; i++)
             {
                 Renderer renderer = targets[i];
+                if (renderer != null && excluded != null && excluded.Contains(renderer.gameObject)) continue;
                 if (CanDraw(
                         renderer,
                         camera,
@@ -714,6 +718,7 @@ namespace Omni.Editor.Overlay
                 for (int i = 0; i < targets.Count; i++)
                 {
                     Renderer renderer = targets[i];
+                if (renderer != null && excluded != null && excluded.Contains(renderer.gameObject)) continue;
                     if (!CanDraw(
                             renderer, camera, in context, in snapshot,
                             projectionContract,
@@ -724,6 +729,10 @@ namespace Omni.Editor.Overlay
 
                     objectIndex++;
                     s_Block.Clear();
+                    // SRPのUNITY_MATRIX_PはSetViewProjectionMatricesだけでは更新されないため明示します。
+                    Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(projection * camera.projectionMatrix, true);
+                    s_Block.SetMatrix("_OmniPickerProjection", gpuProjection);
+                    s_Block.SetMatrix("_OmniPickerViewProjection", gpuProjection * camera.worldToCameraMatrix);
                     Matrix4x4 objectMatrix;
                     if (projectionContract == ProjectionContract.Radial)
                     {
@@ -790,13 +799,15 @@ namespace Omni.Editor.Overlay
 
                 if (clickPick)
                 {
-                    int id = ResolveNearestSelectionId(
-                        pixels, width, height, s_ObjectsById.Count - 1);
+                    int selectedPixel = samplePixelIndex >= 0 ? samplePixelIndex :
+                        ResolveNearestPixel(pixels, width, height, s_ObjectsById.Count - 1);
+                    int id = selectedPixel >= 0 && selectedPixel < pixels.Length
+                        ? DecodeSelectionId(pixels[selectedPixel]) : 0;
                     if (id > 0 && id < s_ObjectsById.Count)
                     {
                         return new PickResult(
                             PickStatus.Hit, s_ObjectsById[id], PickFailureStage.None,
-                            s_ObjectsById.Count - 1, drawCount, id);
+                            s_ObjectsById.Count - 1, drawCount, id, selectedPixel);
                     }
 
                     return new PickResult(
@@ -841,6 +852,8 @@ namespace Omni.Editor.Overlay
         {
             radialTransform = default;
             if (renderer == null || !renderer.enabled ||
+                SceneVisibilityManager.instance.IsHidden(renderer.gameObject) ||
+                SceneVisibilityManager.instance.IsPickingDisabled(renderer.gameObject) ||
                 !renderer.gameObject.activeInHierarchy ||
                 (camera.cullingMask & (1 << renderer.gameObject.layer)) == 0)
             {
@@ -1037,52 +1050,39 @@ namespace Omni.Editor.Overlay
         private static int ResolveNearestSelectionId(
             NativeArray<Color32> pixels, int width, int height, int objectCount)
         {
-            if (pixels == null || width <= 0 || height <= 0 || objectCount <= 0)
-            {
-                return 0;
-            }
+            int index = ResolveNearestPixel(pixels, width, height, objectCount);
+            return index < 0 ? 0 : DecodeSelectionId(pixels[index]);
+        }
 
+        /// <summary>背後の列挙でも同じ画素を使い、隣の物体へ選択が逸れないようにします。</summary>
+        private static int ResolveNearestPixel(
+            NativeArray<Color32> pixels, int width, int height, int objectCount)
+        {
+            if (!pixels.IsCreated || width <= 0 || height <= 0 || objectCount <= 0) return -1;
             float centerX = (width - 1) * 0.5f;
             float centerY = (height - 1) * 0.5f;
-            int bestId = 0;
+            int best = -1;
             float bestDistance = float.PositiveInfinity;
             for (int y = 0; y < height; y++)
-            {
                 for (int x = 0; x < width; x++)
                 {
                     int index = y * width + x;
-                    if (index >= pixels.Length)
-                    {
-                        continue;
-                    }
-
+                    if (index >= pixels.Length) continue;
                     int id = DecodeSelectionId(pixels[index]);
-                    if (id <= 0 || id > objectCount)
-                    {
-                        continue;
-                    }
-
-                    float dx = x - centerX;
-                    float dy = y - centerY;
-                    float distance = dx * dx + dy * dy;
-                    if (distance < bestDistance)
-                    {
-                        bestDistance = distance;
-                        bestId = id;
-                    }
+                    if (id <= 0 || id > objectCount) continue;
+                    float distance = (x-centerX)*(x-centerX) + (y-centerY)*(y-centerY);
+                    if (distance < bestDistance) { best = index; bestDistance = distance; }
                 }
-            }
-
-            return bestId;
+            return best;
         }
 
         internal static void ResolveDepthConventionForTesting(
             bool usesReversedZ, out CompareFunction depthTest, out float clearDepth)
         {
-            depthTest = usesReversedZ
-                ? CompareFunction.GreaterEqual
-                : CompareFunction.LessEqual;
-            clearDepth = usesReversedZ ? 0.0f : 1.0f;
+            // ShaderLabの比較関数はUnityがreversed-Zへ変換します。ここで二重反転しません。
+            depthTest = CompareFunction.LessEqual;
+            // ClearRenderTargetもUnityがGPUのfar値へ変換します。APIには常に1を渡します。
+            clearDepth = 1.0f;
         }
 
         private static Color EncodeSelectionId(int id)

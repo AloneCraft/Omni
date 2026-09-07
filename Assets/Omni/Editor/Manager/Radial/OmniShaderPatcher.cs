@@ -558,6 +558,8 @@ namespace Omni.Editor.Manager.Radial
                     if (q2 < 0 || q2 >= inc.LineEnd) continue;
 
                     edits.Add(Edit.Replace(q + 1, q2, sidecar));
+                    // 元のURP target 2.0から、追加の深度varyingを含む15補間器へ引き上げます。
+                    edits.Add(Edit.Insert(inc.LineEnd, "\n#pragma target 3.5\n"));
                 }
             }
         }
@@ -908,7 +910,7 @@ namespace Omni.Editor.Manager.Radial
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 3.5
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include ""{profile.CoreIncludePath}""
@@ -926,7 +928,7 @@ namespace Omni.Editor.Manager.Radial
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 3.5
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingSelectionFrag
             #include ""{profile.CoreIncludePath}""

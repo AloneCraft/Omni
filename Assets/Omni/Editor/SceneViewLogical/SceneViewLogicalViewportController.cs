@@ -310,8 +310,9 @@ namespace Omni.Editor.SceneViewLogical
             // 姿勢の確定・適用はduringSceneGui側で行い、ここではイベントを消費しません。
             if (sceneView != null)
             {
-                OmniSpaceLookDriver.ObserveBeforeSceneGui(
-                    sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
+                var viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+                OmniSpaceLookDriver.ObserveBeforeSceneGui(sceneView, viewState);
+                OmniSceneNavigationGestureRouter.TryHandleSceneGui(sceneView, viewState, capturePanOnly: true);
             }
 
             if (sceneView == null ||

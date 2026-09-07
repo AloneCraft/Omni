@@ -154,7 +154,7 @@ namespace Omni.Editor.Manager.Tests
                 "PBRの汎用法線入口へJacobianを戻してはいけません。");
             StringAssert.DoesNotContain("RadialApplyJacobian", twoArguments.Groups["body"].Value,
                 "PBRの汎用TBN入口へJacobianを戻してはいけません。");
-            StringAssert.Contains("RadialApplyJacobian", mapped.Groups["body"].Value,
+            StringAssert.Contains("RadialApplyJacobian", ExtractMethodBody(text, "OmniGetMappedVertexNormalInputs", "VertexNormalInputs "),
                 "Jacobian版は診断用Mapped入口として明示的に残してください。");
         }
         /// <summary>
@@ -314,10 +314,10 @@ namespace Omni.Editor.Manager.Tests
         /// 指定したprivateメソッドの本体だけを取り出します。上流契約テストでは、診断用の
         /// 旧実装がファイル内に残っていても、実描画入口から到達しないことだけを検証します。
         /// </summary>
-        private static string ExtractMethodBody(string source, string methodName)
+        private static string ExtractMethodBody(string source, string methodName, string signaturePrefix = "private static void ")
         {
             int signature = source.IndexOf(
-                "private static void " + methodName,
+                signaturePrefix + methodName,
                 StringComparison.Ordinal);
             Assert.GreaterOrEqual(signature, 0, $"{methodName} が見つかりません。");
 

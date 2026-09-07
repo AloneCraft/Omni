@@ -728,8 +728,10 @@ namespace Omni.Editor.Overlay
                 }
             }
 
-            private void OnDetachFromPanel(DetachFromPanelEvent _)
+            private void OnDetachFromPanel(DetachFromPanelEvent evt)
             {
+                // 子のラベル更新はパネル破棄ではありません。確定待ちのクリックを保持します。
+                if (!ReferenceEquals(evt.target, m_PanelRoot)) return;
                 CancelActivePointer(clearPending: true);
                 m_PanelRoot = null;
             }
@@ -3231,8 +3233,9 @@ namespace Omni.Editor.Overlay
                 OmniSelfCenteredRadialGpuPicker.PickStatus.Miss;
             if (radialVisible)
             {
-                status = OmniSelfCenteredRadialGpuPicker.TryPick(
-                    sceneView, in context, e.mousePosition, out gpuHit);
+                var pick = OmniPickCycle.Pick(sceneView, in context, e.mousePosition, e);
+                status = pick.Status;
+                gpuHit = pick.Hit;
             }
 
             // 未ワープのTransformに対するUnity契約PickingでRadial対象を採用すると、表示と
@@ -3254,8 +3257,8 @@ namespace Omni.Editor.Overlay
             in SceneViewLogicalRenderContext context)
         {
             OmniSelfCenteredRadialGpuPicker.PickResult pick =
-                OmniSelfCenteredRadialGpuPicker.TryPickDetailed(
-                    sceneView, in context, e.mousePosition);
+                OmniPickCycle.Pick(
+                    sceneView, in context, e.mousePosition, e);
 
             GameObject unityHit = null;
             bool unityHitIsRadialTarget = false;

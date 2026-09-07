@@ -1012,13 +1012,13 @@ function Invoke-ExternalInputRequest {
 
     $kind = [System.Enum]::Parse(
         [OmniGalaxyExternalInput.InputKind], [string]$Request.kind, $false)
-    if (($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseRightDrag -or
-         $kind -eq [OmniGalaxyExternalInput.InputKind]::MouseLeftDrag) -and
+    # RMB is captured at its validated start and uses relative motion beyond the viewport.
+    if (($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseLeftDrag) -and
         ([int]$Request.screenEndX -lt [int]$Request.sceneViewLeft -or
          [int]$Request.screenEndX -ge [int]$Request.sceneViewRight -or
          [int]$Request.screenEndY -lt [int]$Request.sceneViewTop -or
          [int]$Request.screenEndY -ge [int]$Request.sceneViewBottom)) {
-        throw 'RMB drag end is outside the Scene View rectangle.'
+        throw 'LMB drag end is outside the Scene View rectangle.'
     }
 
     $mouseDownObserved = $false

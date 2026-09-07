@@ -205,7 +205,7 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>現在のScene GUIイベントを統一ナビゲーションとして処理します。</summary>
-        internal static bool TryHandleSceneGui(SceneView sceneView, OmniViewState viewState)
+        internal static bool TryHandleSceneGui(SceneView sceneView, OmniViewState viewState, bool capturePanOnly = false)
         {
             using var gestureScope = OmniPerformanceMarkers.SceneViewNavigationGesture.Auto();
             if (sceneView?.camera == null || viewState == null || Event.current == null)
@@ -213,8 +213,15 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
+            // Layout/MouseDown/Dragで同じ順にIDを確保します。
+            int controlId = GUIUtility.GetControlID("OmniNavigationGesture".GetHashCode(), FocusType.Passive);
             RouterState state = GetState(sceneView);
             Event current = Event.current;
+            // before/duringの両callbackで毎イベント同じ順序のIDを確保します。
+            // 標準入力より先に捕捉するのはパンだけです。
+            if (capturePanOnly && current.button != 2 && state.Gesture?.Kind != OmniNavigationGestureKind.Pan)
+                return false;
+            state.ControlId = controlId;
             if (!state.OverlayVisible)
             {
                 CancelGesture(
@@ -281,7 +288,7 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 Kind = kind,
                 Button = current.button,
-                ControlId = GUIUtility.GetControlID(FocusType.Passive),
+                ControlId = state.ControlId,
                 Anchor = anchor,
                 StartMousePosition = kind == OmniNavigationGestureKind.Pan
                     ? current.mousePosition
@@ -300,7 +307,18 @@ namespace Omni.Editor.SceneViewNavigation
                 StartPanCameraForward = camera.transform.forward,
                 StartPanAspect = camera.aspect,
                 StartPanFieldOfView = camera.fieldOfView,
+                Curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState),
+                Radial = viewState.SceneViewMode == SceneViewWarpMode.Radial,
+                Observer = viewState.UseGameCameraAsWarpCenter,
+                StartViewSize = sceneView.size,
             };
+
+            if (gesture.Radial && gesture.Observer)
+            {
+                var context = SceneViewLogicalViewportController.GetLastRenderedContext(camera);
+                if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
+                    viewState, sceneView, in context, out gesture.ObserverCenter)) return false;
+            }
 
             if (camera.orthographic &&
                 OmniOrthoNavigationFrame.TryCreate(sceneView, viewState, out OmniOrthoNavigationFrame frame))
@@ -422,7 +440,7 @@ namespace Omni.Editor.SceneViewNavigation
                 return true;
             }
 
-            if (current.type == EventType.Ignore)
+            if (current.type == EventType.Ignore && !UnityEditorInternal.InternalEditorUtility.isApplicationActive)
             {
                 CancelGesture(
                     sceneView, state,
@@ -440,7 +458,16 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            if (GUIUtility.hotControl != gesture.ControlId)
+            // UnityのRepaintがhotControlを返却しても、捕捉済みボタンの解放を取り逃しません。
+            if (current.rawType == EventType.MouseUp && current.button == gesture.Button)
+            {
+                CompleteGesture(sceneView, state);
+                if (current.type != EventType.Used) current.Use();
+                return true;
+            }
+            if (GUIUtility.hotControl == 0 && current.type == EventType.MouseDrag)
+                GUIUtility.hotControl = gesture.ControlId;
+            if (GUIUtility.hotControl != 0 && GUIUtility.hotControl != gesture.ControlId)
             {
                 ReportFailure(
                     sceneView, state, "hot-control-lost",
@@ -555,9 +582,12 @@ namespace Omni.Editor.SceneViewNavigation
 
             // currentMouseは開始点からの総移動量なので、直前フレームへ加算してはいけません。
             // 開始時の論理Eyeから絶対位置を再構成すれば、MouseDragの分割回数に関係なく同じ位置になる。
+            if (!OmniNavigationMath.TryConstrainPanToPlane(
+                    gesture.StartEye, desiredEye, gesture.StartPanCameraForward, out LogicalPosition3 planarEye)) return false;
+            sceneView.size = gesture.StartViewSize;
             return SceneViewLogicalViewportController.TryMoveLogicalCamera(
                     sceneView,
-                    desiredEye,
+                    planarEye,
                     gesture.StartRotation,
                     preferObserverWarped: ShouldPreferObserverWarped(sceneView));
         }
@@ -583,22 +613,18 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            if (gesture.Orthographic || viewState == null ||
-                viewState.SceneViewMode != SceneViewWarpMode.Radial)
+            if (gesture.Orthographic || !gesture.Radial)
             {
                 return TryToLogicalVector(physicalDelta, out LogicalVector3 logicalDelta) &&
                     OmniNavigationMath.TryResolveAbsolutePanDestination(
                         gesture.StartEye, logicalDelta, out desiredEye);
             }
 
-            var curve = LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(viewState);
-            if (viewState.UseGameCameraAsWarpCenter)
+            var curve = gesture.Curve;
+            if (gesture.Observer)
             {
-                SceneViewLogicalRenderContext context =
-                    SceneViewLogicalViewportController.GetLastRenderedContext(sceneView.camera);
-                if (!LogicalWarpCameraSelection.TryResolveEffectiveRadialCenter(
-                        viewState, sceneView, in context, out LogicalPosition3 observerCenter) ||
-                    !LogicalPosition3.TryDifference(
+                LogicalPosition3 observerCenter = gesture.ObserverCenter;
+                if (!LogicalPosition3.TryDifference(
                         gesture.StartEye, observerCenter, out LogicalVector3 startRelative) ||
                     !OmniNavigationMath.TryResolveRadialPanRelative(
                         curve, startRelative, physicalDelta, out LogicalVector3 resolvedRelative))
@@ -1331,6 +1357,7 @@ namespace Omni.Editor.SceneViewNavigation
         private sealed class RouterState
         {
             internal SceneView SceneView;
+            internal int ControlId;
             internal bool OverlayVisible;
             internal Gesture Gesture;
             internal double WheelAccumulator;
@@ -1356,6 +1383,11 @@ namespace Omni.Editor.SceneViewNavigation
             internal Quaternion StartRotation;
             internal LogicalPosition3 StartEye;
             internal float StartPivotDistance;
+            internal float StartViewSize;
+            internal RadialSettings Curve;
+            internal bool Radial;
+            internal bool Observer;
+            internal LogicalPosition3 ObserverCenter;
             internal float StartOrthographicSize;
             internal float ExpectedOrthographicSize;
             internal bool Orthographic;

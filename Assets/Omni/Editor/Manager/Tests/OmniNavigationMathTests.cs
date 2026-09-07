@@ -837,9 +837,10 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(observer, Is.GreaterThanOrEqualTo(0));
             Assert.That(handler, Is.GreaterThan(observer));
             string observerBody = driverSource.Substring(observer, handler - observer);
-            StringAssert.DoesNotContain(
-                "current.Use()", observerBody,
-                "The pre-Unity phase must not consume the drag or Unity opens an RMB popup.");
+            StringAssert.Contains("current.type == EventType.ContextClick", observerBody);
+            StringAssert.Contains("OmniSceneMenuShortcut.CancelPendingMenu(sceneView)", observerBody);
+            Assert.That(OmniSceneMenuShortcut.IsSupported, Is.True,
+                "Installed Unity must support cancelling only the pending Scene View menu.");
 
             string handlerBody = driverSource.Substring(handler);
             StringAssert.Contains("TryMoveLogicalCamera", handlerBody);
@@ -951,26 +952,11 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(expected));
         }
 
-        [TestCase(true, 1, 0, true)]
-        [TestCase(true, 3, 0, true)]
-        [TestCase(true, 0, 0, false)]
-        [TestCase(false, 1, 0, false)]
-        [TestCase(true, 1, 42, false)]
-        public void SpaceLookIgnoreTermination_CompletesOnlyReleasedAppliedGesture(
-            bool active,
-            int appliedDragEventCount,
-            int hotControl,
-            bool expected)
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void SpaceLookIgnoreTermination_ContinuesWhileApplicationActive(bool applicationActive, bool expected)
         {
-            // Unity標準clutchはMouseUpをduringSceneGuiへ渡さず、hotControl解放後の
-            // Ignoreだけを通知する場合があります。既に適用済みの所有gestureなら正常終了、
-            // 未適用または他control所有中ならCancelとして扱います。
-            Assert.That(
-                OmniSpaceLookDriver.ShouldCompleteOnIgnoreForTesting(
-                    active,
-                    appliedDragEventCount,
-                    hotControl),
-                Is.EqualTo(expected));
+            Assert.That(OmniSpaceLookDriver.ShouldCancelOnIgnoreForTesting(applicationActive), Is.EqualTo(expected));
         }
 
         [Test]

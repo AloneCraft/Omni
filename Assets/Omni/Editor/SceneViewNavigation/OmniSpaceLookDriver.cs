@@ -4,6 +4,7 @@ using Omni.Editor.SceneViewLogical;
 using Omni.Editor.State;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Omni.Editor.SceneViewNavigation
 {
@@ -11,26 +12,9 @@ namespace Omni.Editor.SceneViewNavigation
     /// Unity標準RMBクラッチを維持したまま、姿勢計算だけをカメラlocal軸基準へ置き換えます。
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// MouseDown／MouseUp／Ignoreは消費しません。Unity標準のhotControl、MouseJumping、
-    /// RMB+WASD、drag/click識別はそのまま機能します。
-    /// </para>
-    /// <para>
-    /// 全てのMouseDragはduringSceneGuiで即座に消費し、ドラッグ開始Quaternionと累積deltaから
-    /// 姿勢を再構成して同じフレーム内で適用します。以前は最初の1回だけUnity標準へ委ねていましたが、
-    /// これはUnity標準のworld-up軸回転とOmniのlocal軸回転の計算式が1回目と2回目で切り替わるため、
-    /// sceneView.rotationが不連続にジャンプし、座標軸表示のジッターとして視認される副作用があった
-    /// ため撤廃しました。
-    /// </para>
-    /// <para>
-    /// 単純右クリックのコンテキストメニュー誤発火は懸念していません。Unity 6000.5.10f1の
-    /// UnityEditor.dllをILSpyで逆コンパイルして確認済みの事実として、クリック/ドラッグ判定は
-    /// <c>SceneViewMotion.m_Drag</c>（private、<c>HandleMouseDrag</c>が呼ばれない限りtrueに
-    /// ならない状態）を一切参照せず、<c>UnityEditor.ShortcutManagement.Trigger</c>が
-    /// MouseDown位置からの物理移動量が6ピクセルを超えたかどうかだけで独自に判定しています。
-    /// この判定は<c>EditorApplication.globalEventHandler</c>経由でduringSceneGuiより前に
-    /// 完了するため、OmniがMouseDragをいつ・どう消費してもこの判定には影響しません。
-    /// </para>
+    /// 押下と解放はUnity標準RMBクラッチへ渡し、姿勢は開始時の軸と累積deltaから求めます。
+    /// 所有済みドラッグはhotControlとMouseJumpingでビュー外へ継続します。
+    /// 移動を検出したら、Unityの保留中のScene View/Menuだけを解除します。
     /// </remarks>
     [InitializeOnLoad]
     internal static class OmniSpaceLookDriver
@@ -72,6 +56,23 @@ namespace Omni.Editor.SceneViewNavigation
                 return;
             }
 
+            if (States.TryGetValue(sceneView, out DragState observed))
+            {
+                if (current.rawType == EventType.MouseUp && current.button == 1)
+                    Complete(sceneView);
+                if (current.rawType == EventType.MouseDown) observed.SuppressContextMenu = false;
+                if (observed.Active && current.rawType == EventType.MouseDrag &&
+                    current.button == 1 && current.delta.sqrMagnitude > 0f)
+                {
+                    observed.SuppressContextMenu = true;
+                    OmniSceneMenuShortcut.CancelPendingMenu(sceneView);
+                }
+                if (current.type == EventType.ContextClick && observed.SuppressContextMenu)
+                {
+                    current.Use();
+                    return;
+                }
+            }
             if (!IsMouseDownObservedForTesting(current.type, current.rawType))
             {
                 return;
@@ -109,6 +110,7 @@ namespace Omni.Editor.SceneViewNavigation
         /// <returns>MouseDragを所有し、姿勢を確定適用してEventを消費した場合だけtrueです。</returns>
         internal static bool TryHandleSceneGui(SceneView sceneView, OmniViewState viewState)
         {
+            int inputControlId = GUIUtility.GetControlID("OmniSpaceLook".GetHashCode(), FocusType.Passive);
             Event current = Event.current;
             if (sceneView?.camera == null || viewState == null || current == null)
             {
@@ -121,6 +123,18 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
+            if (current.type == EventType.KeyDown && current.keyCode == KeyCode.Escape)
+            {
+                if (States.TryGetValue(sceneView, out DragState escapeState) && escapeState.Active)
+                    OmniSceneMenuShortcut.ReleasePendingCandidates();
+                Cancel(sceneView, "cancelled:escape");
+                return false; // native clutchにもEscapeを渡してMouseJumpingを解除します。
+            }
+            if (current.type == EventType.ContextClick && ShouldSuppressContextMenu(sceneView))
+            {
+                current.Use();
+                return true;
+            }
             bool rightMouseUp =
                 (current.type == EventType.MouseUp || current.rawType == EventType.MouseUp) &&
                 current.button == 1;
@@ -132,18 +146,9 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (current.type == EventType.Ignore)
             {
-                if (States.TryGetValue(sceneView, out DragState ignoredState) &&
-                    ShouldCompleteOnIgnoreForTesting(
-                        ignoredState.Active,
-                        ignoredState.AppliedDragEventCount,
-                        GUIUtility.hotControl))
-                {
-                    Complete(sceneView, "completed:event-ignore-after-drag");
-                }
-                else
-                {
-                    Cancel(sceneView, "cancelled:event-ignore");
-                }
+                // ビュー外への移動でもIgnoreが来ます。解放はraw MouseUpで確定します。
+                if (ShouldCancelOnIgnoreForTesting(UnityEditorInternal.InternalEditorUtility.isApplicationActive))
+                    Cancel(sceneView, "cancelled:application-focus-lost");
                 return false;
             }
 
@@ -165,7 +170,7 @@ namespace Omni.Editor.SceneViewNavigation
                 States.TryGetValue(sceneView, out DragState state) && state.Active;
             if (!ShouldRoutePointerEventForTesting(
                     hasLatchedGesture,
-                    current.type,
+                    current.type == EventType.Used ? current.rawType : current.type,
                     current.button,
                     current.alt,
                     current.mousePosition,
@@ -241,6 +246,14 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
+            // このMouseDragはOmniが消費するため、native側だけに無限ドラッグ設定を任せません。
+            if (GUIUtility.hotControl == 0)
+            {
+                GUIUtility.hotControl = inputControlId;
+                state.OwnedControlId = inputControlId;
+            }
+            EditorGUIUtility.SetWantsMouseJumping(1);
+            state.WantsMouseJumping = true;
             state.CumulativeDelta = nextCumulativeDelta;
             state.AppliedDragEventCount++;
             state.LastAppliedRotation = rotation;
@@ -253,7 +266,7 @@ namespace Omni.Editor.SceneViewNavigation
             }
             OmniSceneViewMotionBridge.TryUpdateOrientationGizmos(sceneView);
 
-            current.Use();
+            if (current.type != EventType.Used) current.Use();
             return true;
         }
 
@@ -312,7 +325,9 @@ namespace Omni.Editor.SceneViewNavigation
         {
             if (sceneView != null && States.TryGetValue(sceneView, out DragState state))
             {
+                ReleaseMouseJumping(state);
                 state.Active = false;
+                state.SuppressContextMenu = false;
                 state.LastDiagnostic = diagnostic;
             }
         }
@@ -465,21 +480,16 @@ namespace Omni.Editor.SceneViewNavigation
             ViewTool viewTool) =>
             hasLatchedGesture || viewTool == ViewTool.FPS;
 
-        /// <summary>
-        /// Unity標準RMB clutchがMouseUpを消費し、解放後のIgnoreだけを公開する場合の
-        /// 終了判定です。実際に姿勢を適用済みで、他GUI controlも所有していないgestureだけを
-        /// 正常完了とし、未開始や競合中のIgnoreはCancelのままにします。
-        /// </summary>
-        internal static bool ShouldCompleteOnIgnoreForTesting(
-            bool active,
-            int appliedDragEventCount,
-            int hotControl) =>
-            active && appliedDragEventCount > 0 && hotControl == 0;
+        /// <summary>ビュー退出だけでは終了せず、実際のアプリフォーカス喪失だけで解除します。</summary>
+        internal static bool ShouldCancelOnIgnoreForTesting(bool applicationActive) => !applicationActive;
 
         internal static void ResetDiagnosticsForTesting(SceneView sceneView)
         {
-            if (sceneView != null)
+            if (sceneView != null && States.TryGetValue(sceneView, out DragState state))
             {
+                ReleaseMouseJumping(state);
+                sceneView.rootVisualElement.UnregisterCallback<ContextualMenuPopulateEvent>(
+                    OnContextMenu, TrickleDown.TrickleDown);
                 States.Remove(sceneView);
             }
         }
@@ -499,9 +509,12 @@ namespace Omni.Editor.SceneViewNavigation
             {
                 state = new DragState();
                 States.Add(sceneView, state);
+                sceneView.rootVisualElement.RegisterCallback<ContextualMenuPopulateEvent>(
+                    OnContextMenu, TrickleDown.TrickleDown);
             }
 
             OmniEditorSettings settings = OmniEditorSettings.instance;
+            state.SuppressContextMenu = false;
             state.Active = true;
             state.Completed = false;
             state.StartRotation = sceneView.rotation;
@@ -545,6 +558,9 @@ namespace Omni.Editor.SceneViewNavigation
         {
             if (sceneView != null && States.TryGetValue(sceneView, out DragState state))
             {
+                if (state.Active && state.SuppressContextMenu)
+                    OmniSceneMenuShortcut.ReleasePendingCandidates();
+                ReleaseMouseJumping(state);
                 state.Active = false;
                 state.Completed = true;
                 state.LastDiagnostic = diagnostic;
@@ -565,16 +581,50 @@ namespace Omni.Editor.SceneViewNavigation
             }
         }
 
+        /// <summary>UI Toolkit側のメニューも同じRMB履歴で抑止します。次の押下で解除します。</summary>
+        private static void OnContextMenu(ContextualMenuPopulateEvent evt)
+        {
+            foreach (var pair in States)
+                if (pair.Key != null && ReferenceEquals(evt.currentTarget, pair.Key.rootVisualElement) &&
+                    pair.Value.SuppressContextMenu)
+                {
+                    evt.menu.MenuItems().Clear();
+                    evt.StopImmediatePropagation();
+                    return;
+                }
+        }
+
         private static void ClearAll()
         {
+            foreach (var pair in States)
+                if (pair.Key != null)
+                    pair.Key.rootVisualElement.UnregisterCallback<ContextualMenuPopulateEvent>(
+                        OnContextMenu, TrickleDown.TrickleDown);
+            foreach (var state in States.Values) ReleaseMouseJumping(state);
             States.Clear();
         }
+
+        private static void ReleaseMouseJumping(DragState state)
+        {
+            if (state.OwnedControlId != 0 && GUIUtility.hotControl == state.OwnedControlId)
+                GUIUtility.hotControl = 0;
+            state.OwnedControlId = 0;
+            if (!state.WantsMouseJumping) return;
+            state.WantsMouseJumping = false;
+            EditorGUIUtility.SetWantsMouseJumping(0);
+        }
+
+        internal static bool ShouldSuppressContextMenu(SceneView sceneView) =>
+            sceneView != null && States.TryGetValue(sceneView, out DragState state) && state.SuppressContextMenu;
 
         private static bool IsFinite(Vector2 value) =>
             float.IsFinite(value.x) && float.IsFinite(value.y);
 
         private sealed class DragState
         {
+            internal int OwnedControlId;
+            internal bool WantsMouseJumping;
+            internal bool SuppressContextMenu;
             internal bool Active;
             internal bool Completed;
             internal Quaternion StartRotation;

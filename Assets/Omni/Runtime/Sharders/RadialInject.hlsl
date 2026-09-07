@@ -725,73 +725,114 @@ float4 ScaleSpaceRadialCameraRelativeToHClip(float3 cameraRelative)
         float4(ScaleSpaceRadialCameraRelativeToView(cameraRelative), 1.0f));
 }
 
-float ScaleSpaceRadialObjectReciprocalEyeDepth(float3 positionOS)
+// 元の三角形の透視補間を復元するため、論理eye相対位置を仮数・指数で保持します。
+void ScaleSpaceRadialLogicalEyePosition(float3 positionOS, out float3 mantissa, out float exponent)
 {
-    if (!ScaleSpaceRadialUsesLogicalTransform())
+    float3 objectMantissa;
+    float objectExponent;
+    if (ScaleSpaceRadialUsesSharedUnityTransform())
     {
-        return 0.0f;
-    }
-
-    float3 mappedView = ScaleSpaceRadialCameraRelativeToView(
-        ScaleSpaceRadialObjectToCameraRelative(positionOS));
-    float eyeDepth = -mappedView.z;
-    if (!(eyeDepth > 1.0e-20f))
-    {
-        return 0.0f;
-    }
-
-    // Raw Depthは、透視投影では1/EyeDepth、直交投影ではEyeDepthの一次式です。
-    return unity_OrthoParams.w > 0.5f ? eyeDepth : rcp(eyeDepth);
-}
-
-// ワープ後頂点深度の線形補間では、非線形に曲がる三角形と安全域面の交差が
-// ポリゴン単位で不自然になります。透視補間された元の三角形上の点を
-// 毎ピクセルRadial写像し直し、色・Depth・Pickingで同一の深度を返します。
-float ScaleSpaceRadialResolveFragmentDepth(
-    float3 interpolatedPositionOS,
-    float rasterDepth,
-    float interpolatedDepthBasis)
-{
-    if (!ScaleSpaceRadialUsesLogicalTransform())
-    {
-        return rasterDepth;
-    }
-
-    float3 mappedView = ScaleSpaceRadialCameraRelativeToView(
-        ScaleSpaceRadialObjectToCameraRelative(interpolatedPositionOS));
-    float actualEyeDepth = -mappedView.z;
-    if (!(actualEyeDepth > 1.0e-20f))
-    {
-        return rasterDepth;
-    }
-
-    float depthBasisRatio;
-    if (unity_OrthoParams.w > 0.5f)
-    {
-        float interpolatedFromFar = interpolatedDepthBasis - _ProjectionParams.z;
-        if (!(abs(interpolatedFromFar) > 1.0e-20f))
-        {
-            return rasterDepth;
-        }
-        depthBasisRatio =
-            (actualEyeDepth - _ProjectionParams.z) / interpolatedFromFar;
+        // Shared Unity Transform は native float-safe な対象だけが通ります。
+        // OriginRelative と object world を指数整列して、Logical中心基準へ揃えます。
+        float3 objectWorld = TransformObjectToWorld(positionOS);
+        RadialAddExponentVectors(
+            ScaleSpaceRadialCameraOriginRelativeValue().xyz,
+            ScaleSpaceRadialCameraOriginRelativeValue().w,
+            objectWorld,
+            0.0f,
+            objectMantissa,
+            objectExponent);
     }
     else
     {
-        if (!(interpolatedDepthBasis > 1.0e-20f))
-        {
-            return rasterDepth;
-        }
-        depthBasisRatio = rcp(actualEyeDepth) / interpolatedDepthBasis;
+        // BRG/DOTS と通常のprecise packetは、Transform相対位置とbasisを正本にします。
+        float3 localMantissa = mul(ScaleSpaceRadialBasis(), positionOS);
+        float4 exponents = ScaleSpaceRadialTransformExponentsValue();
+        float3 centerMantissa;
+        float centerExponent;
+        ScaleSpaceRadialCenterRelative(centerMantissa, centerExponent);
+        RadialAddExponentVectors(
+            centerMantissa,
+            centerExponent,
+            localMantissa,
+            exponents.y,
+            objectMantissa,
+            objectExponent);
     }
 
-    // far端からのRaw Depth差へ、投影方式に合う深度基準の比だけを掛ければ、
-    // 通常/reversed-Z規約を壊さず非線形写像差だけ補正できます。
-    // Scene Viewの実行時投影を正本にします。_ZBufferParams.xはreversed-Zで正、
-    // 通常Zで負になるため、shader variantのcompile-time定義に依存しません。
-    float farDepth = _ZBufferParams.x > 0.0f ? 0.0f : 1.0f;
-    return saturate(
-        farDepth + (rasterDepth - farDepth) * depthBasisRatio);
+    float3 eyeMantissa;
+    float eyeExponent;
+#if defined(UNITY_DOTS_INSTANCING_ENABLED)
+    eyeMantissa = ScaleSpaceRadialCameraEyeRelativeValue().xyz;
+    eyeExponent = ScaleSpaceRadialCameraEyeRelativeValue().w;
+#else
+    // Shared modeはcamera packet、precise modeはMaterialPropertyBlock packetを使用します。
+    if (ScaleSpaceRadialUsesSharedUnityTransform())
+    {
+        eyeMantissa = ScaleSpaceRadialCameraEyeRelativeValue().xyz;
+        eyeExponent = ScaleSpaceRadialCameraEyeRelativeValue().w;
+    }
+    else
+    {
+        eyeMantissa = _RadialGlobal_EyeRelative.xyz;
+        eyeExponent = _RadialGlobal_EyeRelativeExponent;
+    }
+#endif
+
+    float3 differenceMantissa;
+    float differenceExponent;
+    RadialAddExponentVectors(
+        objectMantissa,
+        objectExponent,
+        -eyeMantissa,
+        eyeExponent,
+        differenceMantissa,
+        differenceExponent);
+
+    mantissa = differenceMantissa;
+    exponent = differenceExponent;
+}
+
+// 自己中心の透視投影では、warp後wを補間重みに使うと元三角形上の別の点になります。
+// mappedW / logicalWをvaryingへ掛け、fragmentで同次除算して元の面上の点を復元します。
+float4 ScaleSpaceRadialDepthPosition(float3 positionOS)
+{
+    if (!ScaleSpaceRadialUsesLogicalTransform() || unity_OrthoParams.w > 0.5f ||
+        ScaleSpaceRadialUseRigidAnchorValue() > 0.5f)
+        return float4(positionOS, 1.0f);
+    RadialMapSample eye = ScaleSpaceRadialEyeSample();
+    if (dot(eye.mappedRelative, eye.mappedRelative) > 1.0e-12f)
+        return float4(positionOS, 1.0f);
+    float3 raw, origin;
+    float exponent, originExponent;
+    ScaleSpaceRadialLogicalEyePosition(positionOS, raw, exponent);
+    ScaleSpaceRadialLogicalEyePosition(float3(0,0,0), origin, originExponent);
+    float eyeZ = -ScaleSpaceRadialCameraRelativeToView(raw).z;
+    float mappedZ = -ScaleSpaceRadialCameraRelativeToView(
+        ScaleSpaceRadialObjectToCameraRelative(positionOS)).z;
+    if (!(eyeZ > 1.0e-20f) || !(mappedZ > 1.0e-20f)) return float4(positionOS, 1.0f);
+    // objectごとに共通の指数を打ち消すため、巨大距離でもweightがunderflowしません。
+    float weight = exp2(clamp(log2(mappedZ) - log2(eyeZ) + originExponent - exponent, -100.0f, 100.0f));
+    return float4(positionOS * weight, weight);
+}
+
+#ifndef OMNI_RADIAL_DEPTH_PROJECTION
+#define OMNI_RADIAL_DEPTH_PROJECTION UNITY_MATRIX_P
+#endif
+
+// SV_POSITION.zへ比率を掛けず、現在のGPU投影からraw depthを直接符号化します。
+float ScaleSpaceRadialResolveFragmentDepth(float4 depthPositionOS, float rasterDepth)
+{
+    if (!ScaleSpaceRadialUsesLogicalTransform()) return rasterDepth;
+    float3 positionOS = depthPositionOS.xyz / max(depthPositionOS.w, 1.0e-30f);
+    float3 view = ScaleSpaceRadialCameraRelativeToView(ScaleSpaceRadialObjectToCameraRelative(positionOS));
+    clip(-view.z);
+    float4 projected = mul(OMNI_RADIAL_DEPTH_PROJECTION, float4(view, 1.0f));
+    float depth = projected.z / projected.w;
+#if !defined(UNITY_REVERSED_Z)
+    depth = (depth - UNITY_NEAR_CLIP_VALUE) / (1.0f - UNITY_NEAR_CLIP_VALUE);
+#endif
+    return saturate(depth);
 }
 
 float3 ScaleSpaceRadialObjectToLogicalNormal(float3 normalOS)

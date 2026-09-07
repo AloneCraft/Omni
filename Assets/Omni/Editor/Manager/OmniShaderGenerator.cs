@@ -110,7 +110,7 @@ namespace Omni.Editor.Manager
                 string source = File.ReadAllText(Path.GetFullPath(shaderPath));
                 OmniShaderPatcher.PatchResult result = PatchText(source, shaderPath);
 
-                if (RequiresLitForwardPass(source) &&
+                if (RequiresPassFileSidecars(source) &&
                     IsPassFileSidecarStale(out string sidecarReason))
                 {
                     reason = sidecarReason;
@@ -224,7 +224,7 @@ namespace Omni.Editor.Manager
                 string text = File.ReadAllText(
                     Omni.Converter.UnityAssetPathResolver.GetFullPath(srcPath));
 
-                if (RequiresLitForwardPass(text) &&
+                if (RequiresPassFileSidecars(text) &&
                     !EnsurePassFileSidecars(out string sidecarError))
                 {
                     Debug.LogError("[OmniShaderGen] " + sidecarError);
@@ -336,12 +336,13 @@ namespace Omni.Editor.Manager
             return path;
         }
 
-        private static bool RequiresLitForwardPass(string source)
+        private static bool RequiresPassFileSidecars(string source)
         {
-            return !string.IsNullOrEmpty(source) &&
-                   source.IndexOf(
-                       "LitForwardPass.hlsl",
-                       StringComparison.OrdinalIgnoreCase) >= 0;
+            if (string.IsNullOrEmpty(source)) return false;
+            foreach (string path in RadialPipelineProfile.Universal.PassFileForks.Keys)
+                if (source.IndexOf(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            return false;
         }
 
         private static bool EnsurePassFileSidecars(out string error)

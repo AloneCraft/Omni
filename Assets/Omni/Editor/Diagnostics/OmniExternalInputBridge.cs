@@ -441,14 +441,7 @@ namespace Omni.Editor.Diagnostics
                         reason = "right mouse drag payload is invalid";
                         return false;
                     }
-                    if (request.screenEndX < request.sceneViewLeft ||
-                        request.screenEndX >= request.sceneViewRight ||
-                        request.screenEndY < request.sceneViewTop ||
-                        request.screenEndY >= request.sceneViewBottom)
-                    {
-                        reason = "mouse drag end is outside the Scene View rectangle";
-                        return false;
-                    }
+                    // RMBはScene View内で開始後、相対移動を領域外まで継続できます。
                     break;
                 case OmniExternalInputKind.MouseLeftDrag:
                     if (request.virtualKey != 0 || request.wheelDelta != 0)
@@ -595,12 +588,13 @@ namespace Omni.Editor.Diagnostics
                     bottomRight,
                     target,
                     out string geometryReason) ||
-                !IsConvertedScreenRectPlausibleForTesting(
+                (s_Kind != OmniExternalInputKind.MouseRightDrag &&
+                 !IsConvertedScreenRectPlausibleForTesting(
                     sceneView.position,
                     topLeft,
                     bottomRight,
                     endTarget,
-                    out geometryReason))
+                    out geometryReason)))
             {
                 s_ScreenRectAttemptCount++;
                 if (s_ScreenRectAttemptCount >= MaximumScreenRectAttempts)

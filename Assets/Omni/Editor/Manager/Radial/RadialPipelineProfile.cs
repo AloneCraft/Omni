@@ -120,7 +120,9 @@ namespace Omni.Editor.Manager.Radial
                 "Packages/com.unity.render-pipelines.core/ShaderLibrary/ScreenCoordOverride.hlsl",
             },
             PassFileForks = BuildPassFileForks(
-                "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"),
+                "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl",
+                "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"),
         };
 
         private static Dictionary<string, string> BuildPassFileForks(params string[] logicalPaths)

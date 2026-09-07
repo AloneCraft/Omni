@@ -1907,7 +1907,7 @@ namespace Omni.Editor.SceneViewLogical
         /// 対し、境界キューブは<see cref="FillBoundaryCorners"/>のとおり素の実距離から作るため、
         /// そのまま深度比較すると単位が違って前後関係が壊れます。このシェーダーはCPUで写像済みの
         /// 境界頂点から見た目と<c>SV_Depth</c>の両方を作り、同じ三角形面をシーンと同じ深度符号化で
-        /// 比較します。未写像座標をfragmentで再写像して別の曲面を作ってはいけません。
+        /// 比較します。元位置を透視補間で復元し、fragmentでシーンと同じ対数深度を評価します。
         /// </para>
         /// <para>
         /// GPU深度グリッドは線・端点・ラベルをclip-spaceプリミティブへ変換し、Scene Viewの深度テストを
@@ -1940,6 +1940,9 @@ namespace Omni.Editor.SceneViewLogical
             UpdateBoundaryFaceMappedVertices(mesh, truePosition, radial, in curve);
 
             material.SetVector(BoundaryWarpCamPosId, truePosition);
+            material.SetFloat("_BoundaryRadial", radial ? 1f : 0f);
+            material.SetVector("_BoundaryCurve", new Vector4(
+                curve.RadialScale, (float)curve.Mode, curve.LinearRadius, curve.Log2ViewScale));
 
             // 面(_DepthVP/_ClipVP)はGPU immediate描画のため、Y反転の要否をURP自身の
             // _ProjectionParams.xから直接判定します（ShouldFlipImmediateModeProjectionのdoc参照）。

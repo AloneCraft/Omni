@@ -94,7 +94,7 @@ namespace Omni.Editor.Manager.Hlsl
                     "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl",
                     System.StringComparison.OrdinalIgnoreCase))
             {
-                return materialized;
+                return HlslRadialDepthRewrite.Apply(materialized.Text, normalized);
             }
 
             HlslRewriteRules.RuleResult lighting =
@@ -110,10 +110,7 @@ namespace Omni.Editor.Manager.Hlsl
                 };
             }
 
-            return new MaterializeResult
-            {
-                Text = lighting.Text,
-            };
+            return HlslRadialDepthRewrite.Apply(lighting.Text, normalized);
         }
         /// <summary>
         /// 生成先の論理パスを、元の論理パスから決定的に導出します。同じ入力からは常に

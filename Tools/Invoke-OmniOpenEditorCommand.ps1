@@ -5,6 +5,8 @@ param(
     [ValidateScript({
         $fixed = @(
             'refresh',
+            'build-log-depth-verification',
+            'run-log-depth-tests',
             'sync-csharp-project',
             'run-editmode-tests',
             'run-overlay-brg-regression-tests',

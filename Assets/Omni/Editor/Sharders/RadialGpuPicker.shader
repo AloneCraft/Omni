@@ -38,10 +38,14 @@ Shader "Hidden/Omni/RadialGpuPicker"
             ColorMask RGBA
 
             HLSLPROGRAM
-            #pragma target 2.0
+            #pragma target 3.5
             #pragma vertex OmniPickingVert
             #pragma fragment OmniPickingPickFrag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            float4x4 _OmniPickerProjection;
+            float4x4 _OmniPickerViewProjection;
+            #define OMNI_RADIAL_DEPTH_PROJECTION _OmniPickerProjection
+            #define OMNI_RADIAL_PICKER_PROJECTION 1
             #include "Assets/Omni/Runtime/Sharders/RadialInject.hlsl"
             #include "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl"
             ENDHLSL
