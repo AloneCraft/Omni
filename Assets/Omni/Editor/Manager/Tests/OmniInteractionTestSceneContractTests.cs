@@ -442,7 +442,20 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void BoundaryGpuVerifier_ContainsThreePlacementsAcrossAllDisplayPaths()
+        public void BoundaryScenarioFilter_PreservesDirtyActiveSceneWithAdditiveStage()
+        {
+            string projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            string source = File.ReadAllText(Path.Combine(
+                projectRoot, "Assets", "Omni", "Editor", "Diagnostics",
+                "OmniSceneViewVerification.cs"));
+
+            StringAssert.Contains("OpenSceneMode.Additive", source);
+            StringAssert.Contains("SceneManager.SetActiveScene(originalScene)", source);
+            StringAssert.Contains("EditorSceneManager.CloseScene(stageScene, true)", source);
+        }
+
+        [Test]
+        public void BoundaryGpuVerifier_ContainsBaseAndObliqueDepthPlacements()
         {
             string[] expected =
             {
@@ -452,9 +465,13 @@ namespace Omni.Editor.Manager.Tests
                 "Legacy.InsideBehind",
                 "Legacy.InsideFront",
                 "Legacy.OutsideBehind",
+                "Legacy.InsideBehindOblique",
+                "Legacy.InsideFrontOblique",
                 "Brg.InsideBehind",
                 "Brg.InsideFront",
                 "Brg.OutsideBehind",
+                "Brg.InsideBehindOblique",
+                "Brg.InsideFrontOblique",
             };
 
             CollectionAssert.AreEquivalent(

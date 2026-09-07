@@ -133,20 +133,22 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 境界面は廃止済みの絶対world RadialWarpではなく、仮数/指数の相対写像だけを使う。
+        /// 境界面はCPU写像済みの同じ三角形から、見た目とfragment深度の両方を作る。
         /// </summary>
         [Test]
-        public void BoundaryFaceShader_UsesCameraRelativeRadialMapWithoutRetiredWarpFunction()
+        public void BoundaryFaceShader_UsesMappedTriangleForRasterAndFragmentDepth()
         {
             const string path = "Assets/Omni/Editor/Sharders/RadialBoundaryFace.shader";
             string source = File.ReadAllText(Path.GetFullPath(path));
 
-            StringAssert.Contains("RadialMapRelativeExponent(", source);
-            StringAssert.Contains("EncodeBoundaryRelative(", source);
             StringAssert.Contains("ProjectBoundaryCameraRelative(", source);
-            StringAssert.Contains("input.logicalPositionOS", source);
             StringAssert.Contains(
                 "float3 mappedRelative = input.positionOS.xyz - _WarpCamPos.xyz;", source);
+            StringAssert.Contains("output.mappedRelative = mappedRelative;", source);
+            StringAssert.Contains(
+                "ProjectBoundaryCameraRelative(input.mappedRelative, _DepthVP)", source);
+            StringAssert.DoesNotContain("MapBoundaryCameraRelative(", source);
+            StringAssert.DoesNotContain("logicalPositionOS", source);
             StringAssert.DoesNotContain("RadialWarp(", source);
             StringAssert.DoesNotContain("float3 warpedWS", source);
         }
@@ -409,6 +411,34 @@ namespace Omni.Editor.Manager.Tests
             {
                 state.GridScaleExponent = previous;
             }
+        }
+
+        /// <summary>
+        /// 保存設定がRadialでも、オーバーレイ非表示中の境界表示はUnity標準モードへ揃うことを
+        /// 確認します。
+        /// </summary>
+        [Test]
+        public void ResolveEffectiveMode_OverlayHiddenUsesUnityMode()
+        {
+            var state = new OmniViewState
+            {
+                SceneViewMode = SceneViewWarpMode.Radial,
+                OverlayHidden = true,
+            };
+
+            Assert.That(
+                OmniEditorSpatialBoundary.ResolveEffectiveModeForTesting(state),
+                Is.EqualTo(SceneViewWarpMode.Unity));
+
+            state.OverlayHidden = false;
+            Assert.That(
+                OmniEditorSpatialBoundary.ResolveEffectiveModeForTesting(state),
+                Is.EqualTo(SceneViewWarpMode.Radial));
+
+            state.ComparisonMode = true;
+            Assert.That(
+                OmniEditorSpatialBoundary.ResolveEffectiveModeForTesting(state),
+                Is.EqualTo(SceneViewWarpMode.Unity));
         }
 
         [Test]

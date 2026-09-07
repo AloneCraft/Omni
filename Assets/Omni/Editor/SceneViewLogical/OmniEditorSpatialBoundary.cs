@@ -54,13 +54,6 @@ namespace Omni.Editor.SceneViewLogical
         private const float OccludedOverlayAlpha = 0.5f;
         /// <summary>境界キューブの面の不透明度。グリッド線の強さ設定とは独立した固定値です。</summary>
         private const float BoundaryFaceOpacity = 0.25f;
-        /// <summary>
-        /// ワープ無しを示す恒等センチネルです。<c>RadialWarp.hlsl</c>は <c>mode &lt; -0.5</c> の
-        /// ときワールド座標を素通しするため、標準モードでもシェーダー側の分岐を増やさずに
-        /// 「素の実距離の深度」を得られます。
-        /// </summary>
-        private const float IdentityWarpMode = -1.0f;
-
         private static readonly List<RadialRendererTransientSuppressionLease> HiddenRenderers =
             new();
         /// <summary>
@@ -146,11 +139,6 @@ namespace Omni.Editor.SceneViewLogical
         internal static float BoundaryFaceOpacityForTesting { get; set; } = float.NaN;
         private static readonly int BoundaryColorId = Shader.PropertyToID("_Color");
         private static readonly int BoundaryWarpCamPosId = Shader.PropertyToID("_WarpCamPos");
-        private static readonly int BoundaryWarpSId = Shader.PropertyToID("_WarpS");
-        private static readonly int BoundaryWarpModeId = Shader.PropertyToID("_WarpMode");
-        private static readonly int BoundaryWarpLinearRId = Shader.PropertyToID("_WarpLinearR");
-        private static readonly int BoundaryWarpLog2ViewScaleId =
-            Shader.PropertyToID("_WarpLog2ViewScale");
         private static readonly int BoundaryDepthVPId = Shader.PropertyToID("_DepthVP");
         private static readonly int BoundaryClipVPId = Shader.PropertyToID("_ClipVP");
         private static readonly Vector3[] BoundaryCornerBuffer = new Vector3[8];
@@ -372,9 +360,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
-            SceneViewWarpMode mode = state != null
-                ? state.SceneViewMode
-                : SceneViewWarpMode.Unity;
+            SceneViewWarpMode mode = ResolveEffectiveMode(state);
             // hide判定はcamera位置に依存しません。membership/state revisionごとに一度だけ
             // 構築したmode別候補を使い、通常のGarden（候補0）をO(1)にします。
             OmniSceneRendererSnapshot rendererSnapshot =
@@ -577,9 +563,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
-            SceneViewWarpMode mode = state != null
-                ? state.SceneViewMode
-                : SceneViewWarpMode.Unity;
+            SceneViewWarpMode mode = ResolveEffectiveMode(state);
 
             // 比較表示側のギズモ（LogicalLinearReferenceMeshRenderer.DrawRadialTransformGizmos）が
             // Standard側のクリック判定より先に処理されるのと同じ理由で、他の描画より先に呼びます。
@@ -1920,11 +1904,10 @@ namespace Omni.Editor.SceneViewLogical
         /// <para>
         /// 面だけはGUI座標へ落とさず<c>Hidden/Omni/RadialBoundaryFace</c>で描きます。対数モード
         /// では、シーン側のRadialマテリアルが深度バッファへ「ワープ後（圧縮後）距離」を書くのに
-        /// 対し、境界キューブは<see cref="FillBoundaryCorners"/>のとおり素の実距離のままなので、
-        /// そのまま深度比較すると単位が違って前後関係が壊れます（カメラが外なら面が消え、内なら
-        /// 球が面の色で着色される）。このシェーダーは頂点をワープせず形をまっすぐな立方体のまま
-        /// 保ちつつ、フラグメントでワープ後深度を<c>SV_Depth</c>へ出すので、深度だけがシーンと
-        /// 同じ単位に揃い、GPUの深度テストがper-pixelで正しく効きます。
+        /// 対し、境界キューブは<see cref="FillBoundaryCorners"/>のとおり素の実距離から作るため、
+        /// そのまま深度比較すると単位が違って前後関係が壊れます。このシェーダーはCPUで写像済みの
+        /// 境界頂点から見た目と<c>SV_Depth</c>の両方を作り、同じ三角形面をシーンと同じ深度符号化で
+        /// 比較します。未写像座標をfragmentで再写像して別の曲面を作ってはいけません。
         /// </para>
         /// <para>
         /// GPU深度グリッドは線・端点・ラベルをclip-spaceプリミティブへ変換し、Scene Viewの深度テストを
@@ -1957,10 +1940,6 @@ namespace Omni.Editor.SceneViewLogical
             UpdateBoundaryFaceMappedVertices(mesh, truePosition, radial, in curve);
 
             material.SetVector(BoundaryWarpCamPosId, truePosition);
-            material.SetFloat(BoundaryWarpSId, (float)curve.RadialScale);
-            material.SetFloat(BoundaryWarpModeId, radial ? (float)(int)curve.Mode : IdentityWarpMode);
-            material.SetFloat(BoundaryWarpLinearRId, (float)curve.LinearRadius);
-            material.SetFloat(BoundaryWarpLog2ViewScaleId, (float)curve.Log2ViewScale);
 
             // 面(_DepthVP/_ClipVP)はGPU immediate描画のため、Y反転の要否をURP自身の
             // _ProjectionParams.xから直接判定します（ShouldFlipImmediateModeProjectionのdoc参照）。
@@ -2029,9 +2008,7 @@ namespace Omni.Editor.SceneViewLogical
             }
 
             OmniViewState state=OmniViewStateRegistry.GetOrCreate(sceneView);
-            SceneViewWarpMode mode=state!=null
-                ? state.SceneViewMode
-                : SceneViewWarpMode.Unity;
+            SceneViewWarpMode mode=ResolveEffectiveMode(state);
             bool radial=mode==SceneViewWarpMode.Radial&&state!=null;
             RadialSettings curve=radial
                 ? LogicalWarpCameraSelection.ResolveEffectiveRadialCurve(state)
@@ -4104,8 +4081,24 @@ namespace Omni.Editor.SceneViewLogical
             OmniViewState state = sceneView != null
                 ? OmniViewStateRegistry.GetOrCreate(sceneView)
                 : null;
-            return state != null ? state.SceneViewMode : SceneViewWarpMode.Unity;
+            return ResolveEffectiveMode(state);
         }
+
+        /// <summary>
+        /// 境界面・線・グリッド・Renderer抑制が共有する実効描画モードを返します。保存設定がRadialでも
+        /// オーバーレイ非表示中または比較表示中はシーン本体がUnity標準描画なので、境界もUnityへ
+        /// 揃えます。
+        /// </summary>
+        private static SceneViewWarpMode ResolveEffectiveMode(OmniViewState state)
+        {
+            return state != null && state.IsSelfCenteredRadialSceneViewActive
+                ? SceneViewWarpMode.Radial
+                : SceneViewWarpMode.Unity;
+        }
+
+        /// <summary>境界表示の実効モード解決をEditModeテストへ公開します。</summary>
+        internal static SceneViewWarpMode ResolveEffectiveModeForTesting(OmniViewState state) =>
+            ResolveEffectiveMode(state);
 
         private static bool HasLogicalOwner(Transform transform) =>
             transform != null && transform.GetComponentInParent<LogicalTransform>(true) != null;

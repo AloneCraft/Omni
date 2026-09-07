@@ -77,6 +77,7 @@ namespace Omni.Editor.Diagnostics
             };
             var report = new StringBuilder();
             LogicalPosition3 expectedEye = originalEye;
+            Quaternion expectedDisplayRotation = view.rotation;
             int stage = 0;
             s_Running = true;
             Next();
@@ -110,11 +111,6 @@ namespace Omni.Editor.Diagnostics
                             Path.Combine(directory, "near-standard-brg.png"));
                         report.AppendLine(comparison);
                         Require(comparison.Contains("pass=true"), "BRGと標準RendererのGPU画像が不一致です。");
-                        comparison = OmniSceneViewCapture.Compare(
-                            Path.Combine(directory, "near-radial.png"),
-                            Path.Combine(directory, "near-restored.png"));
-                        report.AppendLine(comparison);
-                        Require(comparison.Contains("pass=true"), "再表示後のGPU画像が不一致です。");
                         if (gameCamera != null)
                         {
                             comparison = OmniSceneViewCapture.Compare(
@@ -141,8 +137,10 @@ namespace Omni.Editor.Diagnostics
                             ? new float3(2f, 0f, 0f)
                             : new float3(50_000_000f, -20_000_000f, 30_000_000f);
                         Require(LogicalPosition3.TryFromFloat3(point, out expectedEye), "座標変換失敗");
+                        Quaternion tilted = Quaternion.Euler(18.0f, 267.0f, 11.0f);
                         Require(SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                            view, expectedEye, Quaternion.identity), "視点設定失敗");
+                            view, expectedEye, tilted), "視点設定失敗");
+                        expectedDisplayRotation = tilted;
                     }
                     OmniSceneViewCapture.Begin(Path.Combine(directory, names[stage] + ".png"),
                         (success, message) =>
@@ -154,6 +152,22 @@ namespace Omni.Editor.Diagnostics
                                 Require(SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                                     view, out var eye), "視点読出し失敗");
                                 CheckPosition(expectedEye, eye, names[stage]);
+                                if (!visible)
+                                {
+                                    Vector3 forward = view.rotation * Vector3.forward;
+                                    Vector3 up = view.rotation * Vector3.up;
+                                    Require(Mathf.Abs(forward.y) < 1.0e-5f,
+                                        "標準表示でScene Viewのピッチが残っています。");
+                                    Require(Vector3.Angle(up, Vector3.up) < 0.001f,
+                                        "標準表示でScene Viewのロールが残っています。");
+                                    expectedDisplayRotation = view.rotation;
+                                }
+                                else if (stage == 3 || stage == 6)
+                                {
+                                    Require(Quaternion.Angle(
+                                            view.rotation, expectedDisplayRotation) < 0.001f,
+                                        "対数表示の再表示で傾いた姿勢へ戻りました。");
+                                }
                                 foreach (var pair in transforms)
                                 {
                                     Require(pair.Key != null && pair.Key.localToWorldMatrix == pair.Value,
@@ -170,8 +184,9 @@ namespace Omni.Editor.Diagnostics
                                     CaptureGame(gameCamera, Path.Combine(directory,
                                         stage == 0 ? "game-overlay-on.png" : "game-overlay-off.png"));
                                 }
-                                report.AppendLine(names[stage] + ": coordinates=unchanged; " +
-                                    DescribeViewport());
+                                report.AppendLine(names[stage] +
+                                    ": coordinates=unchanged; rotation=" +
+                                    view.rotation.eulerAngles + "; " + DescribeViewport());
                                 stage++;
                                 Next();
                             }

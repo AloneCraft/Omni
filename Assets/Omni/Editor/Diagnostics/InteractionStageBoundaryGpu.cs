@@ -105,9 +105,13 @@ namespace Omni.Editor.Diagnostics
             "Legacy.InsideBehind",
             "Legacy.InsideFront",
             "Legacy.OutsideBehind",
+            "Legacy.InsideBehindOblique",
+            "Legacy.InsideFrontOblique",
             "Brg.InsideBehind",
             "Brg.InsideFront",
             "Brg.OutsideBehind",
+            "Brg.InsideBehindOblique",
+            "Brg.InsideFrontOblique",
         };
 
         private static readonly List<CaptureSpec> Captures = new();
@@ -125,7 +129,7 @@ namespace Omni.Editor.Diagnostics
         private static bool s_CaptureRunning;
         private static bool s_Running;
         private static bool s_AlignmentOnly;
-        // 46キャプチャの原因調査専用の絞り込み。nullなら通常のフル受入(46枚)。
+        // 54キャプチャの原因調査専用の絞り込み。nullなら通常のフル受入(54枚)。
         // 非nullなら`CompositionScenarioIds`の1件だけを実行する診断専用モードで、
         // 受入証跡としては使えない(専用サブディレクトリへ出力し、report.txtの
         // 分母もリテラルの/3・/9ではなく明示的に「FILTERED」であることを書く)。
@@ -182,9 +186,8 @@ namespace Omni.Editor.Diagnostics
                 return alignmentCapturesPerPath * 3;
             }
 
-            // face-colour + 3 baseline/face pairs per path。Unityだけbaseline-repeatが1件。
-            const int compositionCapturesPerPath = 7;
-            return (alignmentCapturesPerPath + compositionCapturesPerPath) * 3 + 1;
+            // 従来46枚に、Legacy/BRGの斜めBehind/Front（各baseline/face）8枚を加えます。
+            return 54;
         }
 
         internal static int ResolveCompositionLayerForTesting(
@@ -413,9 +416,9 @@ namespace Omni.Editor.Diagnostics
         }
 
         /// <summary>
-        /// 46キャプチャ全部ではなく、`CompositionScenarioIds`のうち1件
+        /// 54キャプチャ全部ではなく、`CompositionScenarioIds`のうち1件
         /// (例: "Brg.OutsideBehind")のbaseline/faceだけを実行します。
-        /// 原因調査専用の経路であり、最終受入(フル46枚・<see cref="Run"/>)の代わりには
+        /// 原因調査専用の経路であり、最終受入(フル54枚・<see cref="Run"/>)の代わりには
         /// なりません。alignmentキャプチャは撮らず、他の8シナリオも撮りません。
         /// </summary>
         internal static void RunScenario(string scenarioId, Action<bool, string> completion)
@@ -476,7 +479,7 @@ namespace Omni.Editor.Diagnostics
                 alignmentOnly
                     ? "GalaxyBoundaryAlignmentGpu"
                     : scenarioFilter != null
-                        // フル46枚実行(BoundaryGpu)と成果物を混在させない専用フォルダ。
+                        // フル54枚実行(BoundaryGpu)と成果物を混在させない専用フォルダ。
                         // 受入証跡として誤読されないよう、フォルダ名からも診断専用と分かる。
                         ? Path.Combine(
                             "BoundaryGpuScenarioFilter", SanitizeFileName(scenarioFilter))
@@ -631,7 +634,9 @@ namespace Omni.Editor.Diagnostics
 
                 if (ShouldCaptureScenario(path, "InsideBehind") ||
                     ShouldCaptureScenario(path, "InsideFront") ||
-                    ShouldCaptureScenario(path, "OutsideBehind"))
+                    ShouldCaptureScenario(path, "OutsideBehind") ||
+                    ShouldCaptureScenario(path, "InsideBehindOblique") ||
+                    ShouldCaptureScenario(path, "InsideFrontOblique"))
                 {
                     AddCompositionFaceColourCapture(path);
                 }
@@ -658,6 +663,36 @@ namespace Omni.Editor.Diagnostics
                         path, "OutsideBehind", outsideEye,
                         Quaternion.LookRotation(outsideDirection.normalized, Vector3.up),
                         unity ? "UnityForegroundProbe" : "ForegroundProbe", true);
+                }
+
+                // スクリーンショットの再現条件です。Z+面のすぐ内側から斜めにMoonを見ると、
+                // CPU写像済み面とfragment再写像面の差が最大化し、旧shaderでは奥のMoonが
+                // 半透明面をすり抜けました。Unity pathは非線形差がないためLegacy/BRGだけを追加します。
+                if (!unity)
+                {
+                    Vector3 obliqueBehindEye = new(3000.0f, 1500.0f, 9500.0f);
+                    Vector3 moon = new(0.0f, 0.0f, 20000.0f);
+                    if (ShouldCaptureScenario(path, "InsideBehindOblique"))
+                    {
+                        AddCompositionPair(
+                            path, "InsideBehindOblique", obliqueBehindEye,
+                            Quaternion.LookRotation(
+                                (moon - obliqueBehindEye).normalized, Vector3.up),
+                            "Moon", true);
+                    }
+
+                    // Scene Viewの復元far clip（10 km）内に対象を置きます。Z+境界面より
+                    // 手前という前後関係を保ちつつ、横・縦のオフセットで斜めラスタライズを
+                    // 引き続き検証します。
+                    Vector3 obliqueFrontEye = new(3000.0f, 1500.0f, -3000.0f);
+                    if (ShouldCaptureScenario(path, "InsideFrontOblique"))
+                    {
+                        AddCompositionPair(
+                            path, "InsideFrontOblique", obliqueFrontEye,
+                            Quaternion.LookRotation(
+                                (foreground - obliqueFrontEye).normalized, Vector3.up),
+                            "ForegroundProbe", false);
+                    }
                 }
             }
         }
@@ -1522,8 +1557,8 @@ namespace Omni.Editor.Diagnostics
 
             if (s_ScenarioFilter != null)
             {
-                // 分母をリテラル/3・/9のままにしないことで、この部分実行のreport.txtが
-                // フル46枚受入の代わりに読まれる事故を防ぐ。
+                // 分母をリテラル/3・/13のままにしないことで、この部分実行のreport.txtが
+                // フル54枚受入の代わりに読まれる事故を防ぐ。
                 report.Append("Boundary GPU verification (FILTERED, scenario=")
                     .Append(s_ScenarioFilter)
                     .Append("): PASS, NOT S03 acceptance evidence, composition=")
@@ -1537,7 +1572,7 @@ namespace Omni.Editor.Diagnostics
             {
                 report.Append("Boundary GPU verification: PASS, alignment=")
                     .Append(alignmentPaths).Append("/3, composition=")
-                    .Append(compositionScenarios).Append(s_AlignmentOnly ? "/0" : "/9")
+                    .Append(compositionScenarios).Append(s_AlignmentOnly ? "/0" : "/13")
                     .Append(", maxFaceEdgeDistance=")
                     .Append(maximumAlignmentDistance).Append("px, maxCompositionError=")
                     .Append(maximumCompositionError).Append("/255, externalCaptureRetries=")

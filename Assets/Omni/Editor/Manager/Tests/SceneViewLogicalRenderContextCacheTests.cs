@@ -101,8 +101,8 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// Omniオーバーレイの非表示は対数描画を停止しても、論理カメラ座標・回転・ズームを
-        /// 変更しないことを確認します。
+        /// Omniオーバーレイの非表示は対数描画を停止してカメラを水平化しても、論理カメラ座標と
+        /// ズームを変更せず、再表示後も水平姿勢を維持することを確認します。
         /// </summary>
         [Test]
         public void OverlayHidden_ReprojectsPhysicalViewportWithoutMovingLogicalCamera()
@@ -124,6 +124,7 @@ namespace Omni.Editor.Manager.Tests
                 Is.True);
 
             Quaternion rotationBefore = m_SceneView.rotation;
+            Quaternion expectedHorizontal = Quaternion.Euler(0f, 34f, 0f);
             float sizeBefore = m_SceneView.size;
             Assert.That(SceneViewLogicalViewportController.UsesVirtualViewport(m_SceneView), Is.True);
 
@@ -141,7 +142,10 @@ namespace Omni.Editor.Manager.Tests
                     m_SceneView, out LogicalPosition3 hidden),
                 Is.True);
             AssertLogicalPositionEqual(before, hidden);
-            Assert.That(m_SceneView.rotation, Is.EqualTo(rotationBefore));
+            Assert.That(Quaternion.Angle(m_SceneView.rotation, rotationBefore), Is.GreaterThan(1f));
+            Assert.That(
+                Quaternion.Angle(m_SceneView.rotation, expectedHorizontal),
+                Is.LessThan(0.001f));
             Assert.That(m_SceneView.size, Is.EqualTo(sizeBefore));
             Assert.That(
                 Mathf.Abs(m_SceneView.pivot.x),
@@ -158,8 +162,31 @@ namespace Omni.Editor.Manager.Tests
                     m_SceneView, out LogicalPosition3 restored),
                 Is.True);
             AssertLogicalPositionEqual(before, restored);
-            Assert.That(m_SceneView.rotation, Is.EqualTo(rotationBefore));
+            Assert.That(
+                Quaternion.Angle(m_SceneView.rotation, expectedHorizontal),
+                Is.LessThan(0.001f));
             Assert.That(m_SceneView.size, Is.EqualTo(sizeBefore));
+        }
+
+        /// <summary>
+        /// 真上に近い姿勢でも、右方向から復元したヨーで有限な水平姿勢を返すことを確認します。
+        /// </summary>
+        [Test]
+        public void ResolveOverlayHiddenRotation_VerticalLookUsesHorizontalRightFallback()
+        {
+            Quaternion vertical = Quaternion.Euler(90f, 73f, 21f);
+
+            Quaternion horizontal =
+                SceneViewLogicalViewportController.ResolveOverlayHiddenRotationForTesting(vertical);
+            Vector3 forward = horizontal * Vector3.forward;
+            Vector3 up = horizontal * Vector3.up;
+
+            Assert.That(float.IsFinite(horizontal.x), Is.True);
+            Assert.That(float.IsFinite(horizontal.y), Is.True);
+            Assert.That(float.IsFinite(horizontal.z), Is.True);
+            Assert.That(float.IsFinite(horizontal.w), Is.True);
+            Assert.That(Mathf.Abs(forward.y), Is.LessThan(0.00001f));
+            Assert.That(Vector3.Angle(up, Vector3.up), Is.LessThan(0.001f));
         }
 
         /// <summary>

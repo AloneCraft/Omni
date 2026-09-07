@@ -12,6 +12,7 @@ using Unity.Mathematics;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Omni.Editor.Diagnostics
 {
@@ -303,6 +304,75 @@ namespace Omni.Editor.Diagnostics
         private static float s_RestoreSize;
         private static bool s_HasRestoreSize;
 
+        /// <summary>
+        /// 境界GPUの1件filterだけはS03を加算ロードし、現在のdirty Sceneを保存・クローズせずに
+        /// 実行します。完了後は元のactive Sceneへ戻し、このメソッドが開いたS03だけを閉じます。
+        /// </summary>
+        private static void RunBoundaryScenarioPreservingActiveScene(
+            string scenarioId, Action<bool, string> onComplete)
+        {
+            const string stagePath =
+                "Assets/_Project/Scenes/OmniInteractionStages/S03_BoundaryComposition.unity";
+            Scene originalScene = SceneManager.GetActiveScene();
+            Scene stageScene = SceneManager.GetSceneByPath(stagePath);
+            bool openedStage = false;
+
+            void RestoreStage(ref bool success, StringBuilder message)
+            {
+                try
+                {
+                    if (originalScene.IsValid() && originalScene.isLoaded &&
+                        !SceneManager.SetActiveScene(originalScene))
+                    {
+                        throw new InvalidOperationException(
+                            "Could not restore the original active Scene.");
+                    }
+
+                    if (openedStage && stageScene.IsValid() && stageScene.isLoaded &&
+                        !EditorSceneManager.CloseScene(stageScene, true))
+                    {
+                        throw new InvalidOperationException(
+                            "Could not close the additively loaded S03 Scene.");
+                    }
+                }
+                catch (Exception exception)
+                {
+                    success = false;
+                    message.AppendLine().Append("S03 restore failed: " + exception);
+                }
+            }
+
+            try
+            {
+                if (!stageScene.IsValid() || !stageScene.isLoaded)
+                {
+                    stageScene = EditorSceneManager.OpenScene(stagePath, OpenSceneMode.Additive);
+                    openedStage = true;
+                }
+
+                if (!stageScene.IsValid() || !stageScene.isLoaded ||
+                    !SceneManager.SetActiveScene(stageScene))
+                {
+                    throw new InvalidOperationException(
+                        "Could not activate additively loaded S03_BoundaryComposition.");
+                }
+
+                InteractionStageBoundaryGpu.RunScenario(scenarioId, (success, result) =>
+                {
+                    var message = new StringBuilder(result ?? string.Empty);
+                    RestoreStage(ref success, message);
+                    onComplete?.Invoke(success, message.ToString());
+                });
+            }
+            catch (Exception exception)
+            {
+                bool success = false;
+                var message = new StringBuilder(exception.ToString());
+                RestoreStage(ref success, message);
+                onComplete?.Invoke(false, message.ToString());
+            }
+        }
+
         /// <summary>検証を開始します。完了時に<paramref name="onComplete"/>を呼びます。</summary>
         public static void Run(string scenario, Action<bool, string> onComplete)
         {
@@ -361,15 +431,14 @@ namespace Omni.Editor.Diagnostics
                 return;
             }
 
-            // 46キャプチャ全部ではなく、1つのcomposition scenario(例: "Brg.OutsideBehind")
+            // 54キャプチャ全部ではなく、1つのcomposition scenario(例: "Brg.OutsideBehind")
             // だけを実行する原因調査専用の経路。最終受入の代わりにはならない。
             string boundaryScenarioPrefix = nameof(InteractionStageBoundaryGpu) + ".Scenario.";
             if (scenario != null &&
                 scenario.StartsWith(boundaryScenarioPrefix, StringComparison.Ordinal))
             {
-                InteractionStageBoundaryGpu.RunScenario(
-                    scenario.Substring(boundaryScenarioPrefix.Length),
-                    onComplete);
+                RunBoundaryScenarioPreservingActiveScene(
+                    scenario.Substring(boundaryScenarioPrefix.Length), onComplete);
                 return;
             }
 

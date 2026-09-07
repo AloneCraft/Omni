@@ -313,6 +313,8 @@ public static class OmniOpenEditorAutomation
                     TestMode.EditMode, new[]
                     {
                         "Omni.Editor.Manager.Tests.SceneViewLogicalRenderContextCacheTests",
+                        "Omni.Editor.Manager.Tests.OmniEditorSpatialBoundaryTests",
+                        "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests",
                     });
                 return;

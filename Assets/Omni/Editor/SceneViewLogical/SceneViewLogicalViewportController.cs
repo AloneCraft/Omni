@@ -664,8 +664,8 @@ namespace Omni.Editor.SceneViewLogical
         }
 
         /// <summary>
-        /// Omniオーバーレイの表示状態だけを切り替え、論理ピボット・論理視点・回転・
-        /// <c>cameraDistance</c>は変更せずに物理Scene Viewを再構築します。
+        /// Omniオーバーレイの表示状態を切り替えます。非表示へ切り替えるときはヨーだけを残して
+        /// Scene Viewを水平化し、論理視点と<c>cameraDistance</c>を変えずに物理状態を再構築します。
         /// </summary>
         /// <param name='sceneView'>表示状態を切り替えるScene View。</param>
         /// <param name='hidden'>
@@ -704,13 +704,38 @@ namespace Omni.Editor.SceneViewLogical
                 return true;
             }
 
-            // 正本とカメラ姿勢は触らず、表示経路だけを先に切り替えます。
+            // 非表示へ切り替える前に、Radial proxyではなく固定小数点の正本から論理eyeを確保します。
+            // 回転だけを先に変更するとcameraDistance分だけeyeが公転するため、新しい水平回転に
+            // 対応するLogicalPivotも同時に組み直します。
+            Quaternion hiddenRotation = sceneView.rotation;
+            LogicalPosition3 hiddenPivot = state.LogicalPivot;
+            if (hidden)
+            {
+                if (!TryGetLogicalCameraPosition(sceneView, out LogicalPosition3 logicalCameraPosition))
+                {
+                    return false;
+                }
+
+                hiddenRotation = ResolveOverlayHiddenRotation(sceneView.rotation);
+                Vector3 hiddenPivotOffset = SceneViewCameraSyncMath.ComputePivotOffset(
+                    hiddenRotation, sceneView.cameraDistance);
+                if (!IsFinite(hiddenPivotOffset) ||
+                    !TryAddUnityDelta(
+                        logicalCameraPosition, hiddenPivotOffset, out hiddenPivot))
+                {
+                    return false;
+                }
+            }
+
+            // 計算がすべて成功してから表示経路を切り替え、失敗時の部分更新を防ぎます。
             viewState.OverlayHidden = hidden;
             state.LastRenderedContext = SceneViewLogicalRenderContext.None;
 
-            Vector3 physicalCameraOffset = GetPhysicalCameraOffset(sceneView);
             if (hidden)
             {
+                sceneView.rotation = hiddenRotation;
+                state.LogicalPivot = hiddenPivot;
+
                 // 標準描画では安全域によるクランプを行いません。遠方でfloat精度が崩れても、
                 // ユーザーが指定した論理座標を原点や境界へ移動させないことを優先します。
                 if (TryResolveUnityPivotFromLogical(state.LogicalPivot, out Vector3 unityPivot))
@@ -733,7 +758,7 @@ namespace Omni.Editor.SceneViewLogical
             else
             {
                 ApplyLogicalViewportPhysicalState(
-                    sceneView, state, physicalCameraOffset);
+                    sceneView, state, GetPhysicalCameraOffset(sceneView));
             }
 
             CaptureViewBasis(sceneView, state);
@@ -741,6 +766,32 @@ namespace Omni.Editor.SceneViewLogical
             sceneView.Repaint();
             return true;
         }
+
+        /// <summary>
+        /// Unity標準表示へ戻すときの水平姿勢を作ります。通常は前方向のヨーを維持し、真上・真下を
+        /// 向いていて前方向を水平面へ射影できない場合は右方向からヨーを復元します。
+        /// </summary>
+        private static Quaternion ResolveOverlayHiddenRotation(Quaternion rotation)
+        {
+            const float minimumHorizontalMagnitudeSquared = 1.0e-8f;
+            Vector3 horizontalForward = Vector3.ProjectOnPlane(
+                rotation * Vector3.forward, Vector3.up);
+            if (horizontalForward.sqrMagnitude < minimumHorizontalMagnitudeSquared)
+            {
+                Vector3 horizontalRight = Vector3.ProjectOnPlane(
+                    rotation * Vector3.right, Vector3.up);
+                horizontalForward = horizontalRight.sqrMagnitude >=
+                    minimumHorizontalMagnitudeSquared
+                    ? Vector3.Cross(horizontalRight.normalized, Vector3.up)
+                    : Vector3.forward;
+            }
+
+            return Quaternion.LookRotation(horizontalForward.normalized, Vector3.up);
+        }
+
+        /// <summary>オーバーレイ非表示時の水平姿勢計算をEditModeテストへ公開します。</summary>
+        internal static Quaternion ResolveOverlayHiddenRotationForTesting(Quaternion rotation) =>
+            ResolveOverlayHiddenRotation(rotation);
 
         /// <summary>
         /// <see cref="OmniEditorSettings.LogViewportReconstruction"/>用の診断ログです。
