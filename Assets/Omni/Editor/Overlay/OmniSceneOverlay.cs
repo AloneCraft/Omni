@@ -1436,8 +1436,7 @@ namespace Omni.Editor.Overlay
                     "RadialCamera was found.");
             }
 
-            if (RadialGlobalRenderSystem.Targets.Count == 0 &&
-                RadialGlobalRenderSystem.TerrainTargets.Count == 0)
+            if (!LogicalLinearReferenceMeshRenderer.HasEffectiveComparisonTargets())
             {
                 return OmniL10n.Tr(
                     "⚠ This scene has no targets with a Radial material. Apply a radial material in " +

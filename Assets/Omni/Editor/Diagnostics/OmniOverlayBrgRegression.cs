@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using Omni.BatchRendering;
 using Omni.Core;
+using Omni.Editor.Overlay;
 using Omni.Editor.SceneViewLogical;
 using Omni.Editor.SceneViewNavigation;
 using Omni.Editor.State;
@@ -235,6 +236,140 @@ namespace Omni.Editor.Diagnostics
                     File.WriteAllText(Path.Combine(directory, "regression.txt"), result);
                     completion?.Invoke(success, result);
                 }
+            }
+        }
+
+        /// <summary>
+        /// LogicalOriginalTransformの比較モードを一時的に有効化し、BRG所有対象の比較描画を
+        /// 実Scene ViewのRepaintとGPUキャプチャで検証します。完了時は表示設定とbackendを戻します。
+        /// </summary>
+        public static void BeginComparisonDisplay(Action<bool, string> completion)
+        {
+            SceneView view = SceneView.lastActiveSceneView;
+            if (s_Running || view?.camera == null ||
+                EditorSceneManager.GetActiveScene().name != "LogicalOriginalTransform")
+            {
+                throw new InvalidOperationException("LogicalOriginalTransformのScene Viewが必要です。");
+            }
+
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+            bool originalOverlayHidden = state.OverlayHidden;
+            bool originalComparisonMode = state.ComparisonMode;
+            OmniMeshDisplayMode originalStandard = state.StandardDisplayMode;
+            OmniMeshDisplayMode originalRadial = state.RadialDisplayMode;
+            bool originalConnections = state.ConnectionWireEnabled;
+            RadialSceneBatchBackendMode originalBackend = RadialBatchRendererRegistry.Mode;
+            string directory = Path.GetFullPath("Temp/OverlayFix");
+            string imagePath = Path.Combine(directory, "comparison-brg.png");
+            Directory.CreateDirectory(directory);
+            s_Running = true;
+
+            void Restore()
+            {
+                state.OverlayHidden = originalOverlayHidden;
+                state.ComparisonMode = originalComparisonMode;
+                state.StandardDisplayMode = originalStandard;
+                state.RadialDisplayMode = originalRadial;
+                state.ConnectionWireEnabled = originalConnections;
+                try
+                {
+                    RadialSceneBatchRendererService.SetMode(originalBackend);
+                    RadialSceneBatchRendererService.ProcessPendingChanges();
+                }
+                finally
+                {
+                    view.Repaint();
+                }
+            }
+
+            try
+            {
+                RadialSceneBatchRendererService.SetMode(
+                    RadialSceneBatchBackendMode.BatchRendererGroup);
+                RadialSceneBatchRendererService.ProcessPendingChanges();
+                state.OverlayHidden = false;
+                state.ComparisonMode = true;
+                state.StandardDisplayMode = OmniMeshDisplayMode.Shading;
+                state.RadialDisplayMode = OmniMeshDisplayMode.Shading;
+                state.ConnectionWireEnabled = true;
+                view.Repaint();
+
+                OmniSceneViewCapture.Begin(imagePath, (captured, message) =>
+                {
+                    bool success = captured;
+                    string report = message;
+                    try
+                    {
+                        if (!captured)
+                        {
+                            throw new InvalidOperationException(message);
+                        }
+
+                        if (!LogicalLinearReferenceMeshRenderer.HasEffectiveComparisonTargets())
+                        {
+                            throw new InvalidOperationException(
+                                "BRG所有中の比較対象が実効一覧にありません。");
+                        }
+
+                        if (!LogicalLinearReferenceMeshRenderer.StatsValid ||
+                            LogicalLinearReferenceMeshRenderer.CandidateCount <= 0)
+                        {
+                            throw new InvalidOperationException(
+                                "比較レンダラーが画面内候補を描画していません。");
+                        }
+
+                        if (LogicalLinearReferenceMeshRenderer.StandardProxyCount <= 0)
+                        {
+                            throw new InvalidOperationException(
+                                "Standard側のワープ元プロキシが生成されていません。");
+                        }
+
+                        if (LogicalLinearReferenceMeshRenderer.ConnectionVertexCount <= 0)
+                        {
+                            throw new InvalidOperationException(
+                                "Standard-Radial接続線がGPU描画へ投入されていません。");
+                        }
+
+                        report =
+                            $"comparisonTargets={LogicalLinearReferenceMeshRenderer.CandidateCount}, " +
+                            $"standardProxies={LogicalLinearReferenceMeshRenderer.StandardProxyCount}, " +
+                            $"connectionVertices={LogicalLinearReferenceMeshRenderer.ConnectionVertexCount}, " +
+                            $"skipped={LogicalLinearReferenceMeshRenderer.SkippedCount}, image={imagePath}";
+                    }
+                    catch (Exception exception)
+                    {
+                        success = false;
+                        report = exception.ToString();
+                    }
+                    finally
+                    {
+                        try
+                        {
+                            Restore();
+                        }
+                        catch (Exception restoreException)
+                        {
+                            success = false;
+                            report += Environment.NewLine + "復元失敗: " + restoreException;
+                        }
+
+                        s_Running = false;
+                        completion?.Invoke(success, report);
+                    }
+                });
+            }
+            catch
+            {
+                try
+                {
+                    Restore();
+                }
+                finally
+                {
+                    s_Running = false;
+                }
+
+                throw;
             }
         }
 

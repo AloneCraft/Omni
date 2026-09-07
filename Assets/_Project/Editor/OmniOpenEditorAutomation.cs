@@ -315,11 +315,27 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.SceneViewLogicalRenderContextCacheTests",
                         "Omni.Editor.Manager.Tests.OmniEditorSpatialBoundaryTests",
                         "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests",
+                        "Omni.Editor.Manager.Tests.LogicalLinearReferenceMeshRendererBrgTargetsTests",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests",
                     });
                 return;
             }
 
+            if (command == "run-comparison-brg-target-tests")
+            {
+                StartTests(id, "comparison-brg-targets", new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode, new[]
+                    {
+                        "Omni.Editor.Manager.Tests.LogicalLinearReferenceMeshRendererBrgTargetsTests",
+                    });
+                return;
+            }
+            if (command == "verify-comparison-brg")
+            {
+                Omni.Editor.Diagnostics.OmniOverlayBrgRegression.BeginComparisonDisplay(
+                    (success, message) => WriteResponse(id, success, message));
+                return;
+            }
             if (command == "verify-overlay-brg")
             {
                 Omni.Editor.Diagnostics.OmniOverlayBrgRegression.Begin(

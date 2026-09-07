@@ -10,6 +10,8 @@ param(
             'sync-csharp-project',
             'run-editmode-tests',
             'run-overlay-brg-regression-tests',
+            'run-comparison-brg-target-tests',
+            'verify-comparison-brg',
             'verify-overlay-brg',
             'run-galaxy-acceptance-contract-tests',
             'build-interaction-test-scenes',

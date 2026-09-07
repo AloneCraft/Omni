@@ -36,9 +36,10 @@ namespace Omni.Editor.Manager
             if (string.IsNullOrEmpty(shaderPath)) return null;
             if (Omni.Converter.RadialMaterialConverter.ShouldSkip(shaderPath)) return null;
 
-            if (shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase))
-                return CopyShaderGraph(shaderPath);
-            if (!shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
+            bool isShaderGraph =
+                shaderPath.EndsWith(".shadergraph", StringComparison.OrdinalIgnoreCase);
+            if (!isShaderGraph &&
+                !shaderPath.EndsWith(".shader", StringComparison.OrdinalIgnoreCase))
             {
                 Debug.LogError(OmniL10n.Tr(
                     "[OmniShaderGen] Built-in Render Pipeline or non-source Shader cannot be converted. Path={0}",
@@ -55,7 +56,16 @@ namespace Omni.Editor.Manager
             // なっていました。フルスクリーンのポストエフェクトにピッキングパスは無意味です。
             if (IsHiddenShader(shaderPath)) return null;
 
-            return GenerateWrapper(shaderPath);
+            string generatedPath = isShaderGraph
+                ? CopyShaderGraph(shaderPath)
+                : GenerateWrapper(shaderPath);
+            if (!string.IsNullOrEmpty(generatedPath))
+            {
+                // 既存Shaderを同じGUIDで上書きした場合も、RendererのRadial互換分類を更新します。
+                RadialGlobalRenderSystem.MarkDirty();
+            }
+
+            return generatedPath;
         }
 
         /// <summary>

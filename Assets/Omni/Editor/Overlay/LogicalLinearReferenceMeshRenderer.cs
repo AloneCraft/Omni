@@ -26,7 +26,7 @@ namespace Omni.Editor.Overlay
     /// </para>
     /// <para>
     /// <b>描画対象は「選択中のオブジェクト」ではなく、GPU が実際にワープしている全対象</b>
-    /// （<see cref="RadialGlobalRenderSystem.Targets"/> / <see cref="RadialGlobalRenderSystem.TerrainTargets"/>）です。
+    /// （Legacy対象、BRG所有のAuthoring Renderer、<see cref="RadialGlobalRenderSystem.TerrainTargets"/>）です。
     /// ワープ対象でないものを描くと「GPUの実物と重なるはず」という比較の前提が崩れます。
     /// 選択は「選択中の輪郭を光らせる」表示にのみ使います。Connection Wire は選択と無関係に全対象へGPUで描かれます。
     /// </para>
@@ -265,6 +265,11 @@ namespace Omni.Editor.Overlay
 
         private static readonly HashSet<Renderer> s_RadialTargetLookup = new();
         private static readonly HashSet<Terrain> s_RadialTerrainLookup = new();
+        // BRGがScene Meshの描画所有権を取得すると、Authoring Rendererは二重描画防止のため
+        // RadialGlobalRenderSystem.Targetsから除外されます。比較表示はその正本も必要なので、
+        // Legacy対象と恒久抑止対象を毎回この再利用Listへ統合します。
+        private static readonly List<Renderer> s_EffectiveRadialTargets = new();
+        private static readonly List<Renderer> s_PersistentlySuppressedTargets = new();
 
         // Terrain の格子は毎 SceneGUI で作り直すと重いので Terrain ごとに使い回します。
         // ハイトマップを編集しても Terrain 側の参照は変わらないため取り直せませんが、
@@ -938,6 +943,7 @@ namespace Omni.Editor.Overlay
         // ── 打ち切りの集計（オーバーレイの「なぜ描かれないか」表示用）────────
         private static int s_CandidateCount;
         private static int s_SkippedCount;
+        private static int s_ConnectionVertexCount;
         private static bool s_StatsValid;
 
         /// <summary>直近の SceneGUI で画面内にあった対象数です。</summary>
@@ -945,6 +951,12 @@ namespace Omni.Editor.Overlay
 
         /// <summary>直近の SceneGUI で負荷上限により描けなかった対象数です。</summary>
         internal static int SkippedCount => s_SkippedCount;
+
+        /// <summary>直近のSceneGUIでGPU接続線へ投入した頂点対の数です。</summary>
+        internal static int ConnectionVertexCount => s_ConnectionVertexCount;
+
+        /// <summary>現在存在するStandard Shadingプロキシ数です。</summary>
+        internal static int StandardProxyCount => s_Proxies.Count;
 
         /// <summary>
         /// 上の集計が<b>直近の SceneGUI で実際に取られたもの</b>かどうかです。
@@ -1106,6 +1118,7 @@ namespace Omni.Editor.Overlay
             s_SelectedHighlightDrawn = false;
 
             DrawComparisons(state, warpCamera, sceneView, curve, ref linesDrawn);
+            s_ConnectionVertexCount = linesDrawn;
 
             PruneStaleProxies();
 
@@ -3520,7 +3533,6 @@ namespace Omni.Editor.Overlay
         {
             target = default;
             return renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy &&
-                   !RadialGlobalRenderSystem.IsWarpExcluded(renderer) &&
                    TryGetTarget(renderer, out target);
         }
 
@@ -3584,10 +3596,9 @@ namespace Omni.Editor.Overlay
             Camera viewCamera = ResolveViewCamera(sceneView);
             if (viewCamera != null)
             {
-                RefreshRadialTargetLookups();
+                IReadOnlyList<Renderer> targets = RefreshRadialTargetLookups();
                 Vector3 warpCenter = warpCamera.transform.position;
 
-                IReadOnlyList<Renderer> targets = RadialGlobalRenderSystem.Targets;
                 for (int i = 0; i < targets.Count; i++)
                 {
                     Renderer renderer = targets[i];
@@ -3833,18 +3844,26 @@ namespace Omni.Editor.Overlay
         /// 作り直していると、クリック時には前回 Repaint 時点の集合を見ることになります。
         /// どちらの入口からも先頭で呼んで、常にその瞬間の対象集合で判定します。
         /// </remarks>
-        private static void RefreshRadialTargetLookups()
+        private static IReadOnlyList<Renderer> RefreshRadialTargetLookups()
         {
-            // ワープ対象でないものを比較表示に混ぜると「GPUの実物と重なるはず」という
-            // 前提そのものが崩れるため、対象は RadialGlobalRenderSystem の登録に厳密に従います。
+            // Legacy描画の対象と、BRGが所有しているAuthoring正本を統合します。BRG所有中の
+            // RendererはSetWarpExcludedによりLegacy Targetsから外れるため、旧一覧だけを見ると
+            // 実物が描画中でも比較対象が0件になります。恒久抑止leaseはBRG所有権の正本であり、
+            // 比較表示自身の一時Rendererは含まれません。
+            s_EffectiveRadialTargets.Clear();
             s_RadialTargetLookup.Clear();
             IReadOnlyList<Renderer> radialTargets = RadialGlobalRenderSystem.Targets;
             for (int i = 0; i < radialTargets.Count; i++)
             {
-                if (radialTargets[i] != null)
-                {
-                    s_RadialTargetLookup.Add(radialTargets[i]);
-                }
+                AddEffectiveRadialTarget(radialTargets[i]);
+            }
+
+            s_PersistentlySuppressedTargets.Clear();
+            RadialRendererSuppressionRegistry.AppendPersistentlySuppressed(
+                s_PersistentlySuppressedTargets);
+            for (int i = 0; i < s_PersistentlySuppressedTargets.Count; i++)
+            {
+                AddEffectiveRadialTarget(s_PersistentlySuppressedTargets[i]);
             }
 
             s_RadialTerrainLookup.Clear();
@@ -3856,6 +3875,36 @@ namespace Omni.Editor.Overlay
                     s_RadialTerrainLookup.Add(radialTerrains[i]);
                 }
             }
+
+            return s_EffectiveRadialTargets;
+        }
+
+        /// <summary>
+        /// LegacyとBRGにまたがる比較対象へ、破棄済み参照と重複を除いて追加します。
+        /// </summary>
+        private static void AddEffectiveRadialTarget(Renderer candidate)
+        {
+            if (candidate != null && s_RadialTargetLookup.Add(candidate))
+            {
+                s_EffectiveRadialTargets.Add(candidate);
+            }
+        }
+
+        /// <summary>
+        /// Standard/Radial比較表示に使えるMesh/Terrainの正本が現在1件以上あるかを返します。
+        /// オーバーレイの「Radial対象なし」警告も描画側と同じBRG対応一覧で判定します。
+        /// </summary>
+        internal static bool HasEffectiveComparisonTargets()
+        {
+            RefreshRadialTargetLookups();
+            return s_EffectiveRadialTargets.Count > 0 || s_RadialTerrainLookup.Count > 0;
+        }
+
+        /// <summary>BRG所有Rendererが比較対象へ統合されることを固定するテスト入口です。</summary>
+        internal static bool IsEffectiveRadialTargetForTesting(Renderer renderer)
+        {
+            RefreshRadialTargetLookups();
+            return renderer != null && s_RadialTargetLookup.Contains(renderer);
         }
 
         /// <summary>
@@ -3866,9 +3915,7 @@ namespace Omni.Editor.Overlay
             hit = null;
             float nearest = float.PositiveInfinity;
 
-            RefreshRadialTargetLookups();
-
-            IReadOnlyList<Renderer> radialTargets = RadialGlobalRenderSystem.Targets;
+            IReadOnlyList<Renderer> radialTargets = RefreshRadialTargetLookups();
             for (int i = 0; i < radialTargets.Count; i++)
             {
                 Renderer renderer = radialTargets[i];
@@ -4062,8 +4109,7 @@ namespace Omni.Editor.Overlay
             }
 
             float nearest = float.PositiveInfinity;
-            RefreshRadialTargetLookups();
-            IReadOnlyList<Renderer> targets = RadialGlobalRenderSystem.Targets;
+            IReadOnlyList<Renderer> targets = RefreshRadialTargetLookups();
             for (int i = 0; i < targets.Count; i++)
             {
                 Renderer renderer = targets[i];
@@ -4443,9 +4489,7 @@ namespace Omni.Editor.Overlay
                 connectorColor = Color.Lerp(ConnectorColorLow, ConnectorColorHigh, pulse);
             }
 
-            RefreshRadialTargetLookups();
-
-            IReadOnlyList<Renderer> radialTargets = RadialGlobalRenderSystem.Targets;
+            IReadOnlyList<Renderer> radialTargets = RefreshRadialTargetLookups();
 
             // 画面外は描く意味が無いので落とします。実シーンでは対象の大半が画面外なので
             // これが最も効きます。判定はワープ前とワープ後の**両方**の境界で行い、
@@ -5738,7 +5782,7 @@ namespace Omni.Editor.Overlay
                 return;
             }
 
-            IReadOnlyList<Renderer> targets = RadialGlobalRenderSystem.Targets;
+            IReadOnlyList<Renderer> targets = RefreshRadialTargetLookups();
             for (int i = 0; i < targets.Count; i++)
             {
                 Renderer candidate = targets[i];
@@ -5831,7 +5875,7 @@ namespace Omni.Editor.Overlay
         {
             int shown = 0;
 
-            IReadOnlyList<Renderer> targets = RadialGlobalRenderSystem.Targets;
+            IReadOnlyList<Renderer> targets = RefreshRadialTargetLookups();
             for (int i = 0; i < targets.Count; i++)
             {
                 if (targets[i] != null)

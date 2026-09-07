@@ -28,7 +28,14 @@ namespace Omni.Editor.Manager
             string shaderPath = AssetDatabase.GetAssetPath(source.shader);
             if (OmniShaderGenerator.Generate(shaderPath) == null) return null;
 
-            return RadialMaterialConverter.ConvertMaterial(source);
+            Material generated = RadialMaterialConverter.ConvertMaterial(source);
+            if (generated != null)
+            {
+                // GUIDを維持した生成・上書きでも互換分類は変わり得るため、次の描画で再評価します。
+                RadialGlobalRenderSystem.MarkDirty();
+            }
+
+            return generated;
         }
 
         /// <summary>
@@ -137,7 +144,14 @@ namespace Omni.Editor.Manager
             string shaderPath = AssetDatabase.GetAssetPath(source.shader);
             if (OmniShaderGenerator.Generate(shaderPath) == null) return null;
 
-            return RadialMaterialConverter.ConvertMaterial(source);
+            Material generated = RadialMaterialConverter.ConvertMaterial(source);
+            if (generated != null)
+            {
+                // GUIDを維持した生成・上書きでも互換分類は変わり得るため、次の描画で再評価します。
+                RadialGlobalRenderSystem.MarkDirty();
+            }
+
+            return generated;
         }
     }
 }
