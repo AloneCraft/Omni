@@ -306,6 +306,25 @@ public static class OmniOpenEditorAutomation
                 WriteResponse(id, succeeded, comparisonResultJson);
                 return;
             }
+            if (command == "run-overlay-brg-regression-tests")
+            {
+                // オーバーレイ切替の関連fixtureだけを実行し、ShaderGraph生成などは含めません。
+                StartTests(id, "overlay-brg-regression", new[] { "Omni.Manager.Tests" },
+                    TestMode.EditMode, new[]
+                    {
+                        "Omni.Editor.Manager.Tests.SceneViewLogicalRenderContextCacheTests",
+                        "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests",
+                    });
+                return;
+            }
+
+            if (command == "verify-overlay-brg")
+            {
+                Omni.Editor.Diagnostics.OmniOverlayBrgRegression.Begin(
+                    (success, message) => WriteResponse(id, success, message));
+                return;
+            }
+
             if (command == "run-editmode-tests")
             {
                 StartEditModeTests(id, ManagerEditModeSuiteKey, new[] { "Omni.Manager.Tests" });

@@ -291,6 +291,19 @@ namespace Omni.Editor.SceneViewLogical
         {
             Event current = Event.current;
             RecordFocusKeyDiagnostic("beforeSceneGui", sceneView, current);
+            if (OmniSpaceLookDriver.s_EnableFocusDiagnosticsForTesting &&
+                current != null &&
+                current.type != EventType.Layout &&
+                current.type != EventType.Repaint &&
+                current.type != EventType.MouseMove)
+            {
+                Debug.Log(
+                    "[SceneViewLogicalViewportController][DIAG] beforeSceneGui " +
+                    $"type={current.type} rawType={current.rawType} button={current.button} " +
+                    $"alt={current.alt} pos={current.mousePosition} " +
+                    $"focusedWindow={(EditorWindow.focusedWindow != null ? EditorWindow.focusedWindow.GetType().Name : "<none>")} " +
+                    $"hotControl={GUIUtility.hotControl}");
+            }
 
             // Scene切替直後の最初のMouseDownも取り逃さないよう、標準処理前に記録します。
             // ここでEvent.Use()するとUnityはRMB clickと判定してnative popupを開くため、
@@ -360,10 +373,7 @@ namespace Omni.Editor.SceneViewLogical
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
             // 標準Scene Viewは保存済みTransformスナップショットをそのまま表示します。
             // 仮想論理ピボットはRadial表示（および比較表示）のカメラ単位データだけです。
-            if (camera.orthographic || viewState == null ||
-                (!viewState.ComparisonMode &&
-                 viewState.SceneViewMode != SceneViewWarpMode.Radial) ||
-                !RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport())
+            if (camera.orthographic || !UsesVirtualViewport(viewState))
             {
                 return SceneViewLogicalRenderContext.None;
             }
@@ -650,6 +660,85 @@ namespace Omni.Editor.SceneViewLogical
 
             // CommitCameraStateがカメラ状態確定後に1回だけRepaintを要求します。
             // RMB LookはMouseDragごとにこの経路へ入るため、ここで二重要求しないようにします。
+            return true;
+        }
+
+        /// <summary>
+        /// Omniオーバーレイの表示状態だけを切り替え、論理ピボット・論理視点・回転・
+        /// <c>cameraDistance</c>は変更せずに物理Scene Viewを再構築します。
+        /// </summary>
+        /// <param name='sceneView'>表示状態を切り替えるScene View。</param>
+        /// <param name='hidden'>
+        /// オーバーレイを非表示にしてUnity標準描画へ切り替える場合はtrue。対数描画へ戻す場合はfalse。
+        /// </param>
+        /// <returns>対象Scene Viewの状態を切り替えられた場合はtrue。</returns>
+        /// <remarks>
+        /// <para>
+        /// オーバーレイ非表示は描画モードの変更ですが、論理座標を変更する操作ではありません。
+        /// 安全域外でも原点へ戻したり論理位置をクランプしたりせず、floatへ変換できる範囲は
+        /// 精度低下を許容してそのままUnity座標へ写します。float範囲そのものを超える場合は
+        /// 直前の有限な物理proxyを残しますが、固定小数点の正本は一切変更しません。
+        /// </para>
+        /// <para>
+        /// 再表示時は同じ正本から対数用の物理proxyを再構築します。これにより、表示切替のたびに
+        /// Scene Viewの論理座標が累積移動したり、原点へスナップバックしたりする経路を断ちます。
+        /// </para>
+        /// </remarks>
+        internal static bool TrySetOverlayHiddenPreservingLogicalCoordinates(
+            SceneView sceneView, bool hidden)
+        {
+            if (sceneView?.camera == null ||
+                !TryGetState(sceneView, out ViewportState state))
+            {
+                return false;
+            }
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
+            if (viewState == null)
+            {
+                return false;
+            }
+
+            if (viewState.OverlayHidden == hidden)
+            {
+                return true;
+            }
+
+            // 正本とカメラ姿勢は触らず、表示経路だけを先に切り替えます。
+            viewState.OverlayHidden = hidden;
+            state.LastRenderedContext = SceneViewLogicalRenderContext.None;
+
+            Vector3 physicalCameraOffset = GetPhysicalCameraOffset(sceneView);
+            if (hidden)
+            {
+                // 標準描画では安全域によるクランプを行いません。遠方でfloat精度が崩れても、
+                // ユーザーが指定した論理座標を原点や境界へ移動させないことを優先します。
+                if (TryResolveUnityPivotFromLogical(state.LogicalPivot, out Vector3 unityPivot))
+                {
+                    sceneView.pivot = unityPivot;
+                    state.PivotWritePath = PivotWritePath.Native;
+                }
+                else
+                {
+                    // float有限範囲を超える正本はUnity座標へ表現できません。直前の有限proxyを
+                    // そのまま残し、経路を未確定にして不変条件監視へ1:1写像だと誤認させません。
+                    state.PivotWritePath = PivotWritePath.None;
+                }
+
+                state.PivotPinned = false;
+                state.PivotJustReset = false;
+                state.ObserverWarpedBasisSyncPending = false;
+                RestoreNativeGizmos(sceneView, state);
+            }
+            else
+            {
+                ApplyLogicalViewportPhysicalState(
+                    sceneView, state, physicalCameraOffset);
+            }
+
+            CaptureViewBasis(sceneView, state);
+            RefreshRadialSelectionGuards();
+            sceneView.Repaint();
             return true;
         }
 
@@ -1925,23 +2014,24 @@ namespace Omni.Editor.SceneViewLogical
 
             // Observer/比較モードは基準カメラのNear/Farを使うため下の同期は行いませんが、
             // Scene View自身のcameraDistanceを青天井にしてよい理由にはなりません。
-            if (viewState.UseGameCameraAsWarpCenter)
+            bool useVirtualViewport = UsesVirtualViewport(viewState);
+            if (useVirtualViewport && viewState.UseGameCameraAsWarpCenter)
             {
                 ClampCameraDistance(sceneView);
                 return;
             }
 
-            (float near, float far) = viewState.SceneViewMode == SceneViewWarpMode.Unity
-                ? (OmniEditorSettings.instance.StandardSceneViewNearClip,
-                   OmniEditorSettings.instance.StandardSceneViewFarClip)
-                : (RadialFixedCameraNearClip, RadialFixedCameraFarClip);
+            (float near, float far) = useVirtualViewport
+                ? (RadialFixedCameraNearClip, RadialFixedCameraFarClip)
+                : (OmniEditorSettings.instance.StandardSceneViewNearClip,
+                   OmniEditorSettings.instance.StandardSceneViewFarClip);
 
             // カリング全OFFは「全表示」の診断契約です。Unity標準Scene ViewではRadial対応
             // Rendererも実Transformのまま描くため、固定10kmのcameraSettings farを越える対象を
             // GPU投影だけ一時拡張しても、Unityが次のRepaintで10kmへ戻してCPUカリングします。
             // dirty時だけ構築する集合Boundsキャッシュから必要値をO(1)で取得し、診断中だけ
             // cameraSettings正本も同じfarへ揃えます。通常カリングON／Radial／BRG性能経路は不変です。
-            if (viewState.SceneViewMode == SceneViewWarpMode.Unity &&
+            if (!useVirtualViewport &&
                 OmniCullingDebug.DisableCulling &&
                 RadialGlobalRenderSystem.TryGetRadialIdentityFarRequirement(
                     sceneView.camera,out float identityFar))
@@ -2089,6 +2179,19 @@ namespace Omni.Editor.SceneViewLogical
             OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
             Event current = Event.current;
             RecordFocusKeyDiagnostic("duringSceneGui", sceneView, current);
+            if (OmniSpaceLookDriver.s_EnableFocusDiagnosticsForTesting &&
+                current != null &&
+                current.type != EventType.Layout &&
+                current.type != EventType.Repaint &&
+                current.type != EventType.MouseMove)
+            {
+                Debug.Log(
+                    "[SceneViewLogicalViewportController][DIAG] duringSceneGui " +
+                    $"type={current.type} rawType={current.rawType} button={current.button} " +
+                    $"alt={current.alt} pos={current.mousePosition} " +
+                    $"focusedWindow={(EditorWindow.focusedWindow != null ? EditorWindow.focusedWindow.GetType().Name : "<none>")} " +
+                    $"hotControl={GUIUtility.hotControl}");
+            }
             state.SceneGuiEventRevision++;
             state.IsHandlingSceneGuiCallback = true;
             try
@@ -3243,14 +3346,16 @@ namespace Omni.Editor.SceneViewLogical
                     continue;
                 }
 
-                OmniViewState candidateState = OmniViewStateRegistry.GetOrCreate(candidate);
                 suppressSelectionOutline |= ShouldSuppressSelectionOutline(candidate);
                 if (candidate == activeSceneView)
                 {
+                    SceneViewWarpMode effectiveMode = UsesVirtualViewport(candidate)
+                        ? SceneViewWarpMode.Radial
+                        : SceneViewWarpMode.Unity;
                     suppressDefaultTransformTools = ShouldSuppressStandardTransformTools(
-                        candidateState.SceneViewMode, Selection.gameObjects);
-                    if (UsesVirtualViewport(candidate)&&
-                        TryGetState(candidate,out ViewportState state)&&
+                        effectiveMode, Selection.gameObjects);
+                    if (UsesVirtualViewport(candidate) &&
+                        TryGetState(candidate, out ViewportState state) &&
                         !TryResolveNativeGizmoPivot(
                             state.LogicalPivot,GetPhysicalCameraOffset(candidate),
                             ResolveCameraPivotFloatLimit(candidate),out Vector3 _))
@@ -3446,7 +3551,7 @@ namespace Omni.Editor.SceneViewLogical
 
         private static bool UsesVirtualViewport(OmniViewState viewState)
         {
-            return viewState != null &&
+            return viewState != null && !viewState.OverlayHidden &&
                 (viewState.ComparisonMode ||
                  viewState.SceneViewMode == SceneViewWarpMode.Radial) &&
                 RadialGlobalRenderSystem.SupportsSceneViewLogicalViewport();

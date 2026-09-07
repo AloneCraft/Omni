@@ -260,8 +260,12 @@ namespace Omni.Editor.SceneViewNavigation
             Event current,
             OmniNavigationGestureKind kind)
         {
-            if (!OmniNavigationAnchorResolver.TryResolve(
-                    sceneView, viewState, current.mousePosition, out OmniNavigationAnchor anchor) ||
+            OmniNavigationAnchor anchor;
+            bool anchorResolved = kind == OmniNavigationGestureKind.Pan
+                ? OmniNavigationAnchorResolver.TryResolvePan(sceneView, viewState, out anchor)
+                : OmniNavigationAnchorResolver.TryResolve(
+                    sceneView, viewState, current.mousePosition, out anchor);
+            if (!anchorResolved ||
                 !SceneViewLogicalViewportController.TryGetTrackballLogicalCameraPosition(
                     sceneView, out LogicalPosition3 startEye))
             {
@@ -279,7 +283,9 @@ namespace Omni.Editor.SceneViewNavigation
                 Button = current.button,
                 ControlId = GUIUtility.GetControlID(FocusType.Passive),
                 Anchor = anchor,
-                StartMousePosition = ClampToViewport(camera, current.mousePosition),
+                StartMousePosition = kind == OmniNavigationGestureKind.Pan
+                    ? current.mousePosition
+                    : ClampToViewport(camera, current.mousePosition),
                 StartRotation = NormalizeRotation(sceneView.rotation),
                 StartEye = startEye,
                 StartPivotDistance = sceneView.cameraDistance,
@@ -327,6 +333,12 @@ namespace Omni.Editor.SceneViewNavigation
 
             state.Gesture = gesture;
             GUIUtility.hotControl = gesture.ControlId;
+            if (kind == OmniNavigationGestureKind.Pan)
+            {
+                // OSカーソルを画面端で折り返し、Scene View外へ向かうドラッグでも
+                // Event.deltaを受け続けます。Complete/Cancelで必ず0へ戻します。
+                EditorGUIUtility.SetWantsMouseJumping(1);
+            }
             SetDiagnostic(state, kind, anchor, OmniL10n.Tr("started"));
             current.Use();
             sceneView.Repaint();
@@ -450,7 +462,16 @@ namespace Omni.Editor.SceneViewNavigation
                 return true;
             }
 
-            Vector2 currentMouse = ClampToViewport(sceneView.camera, current.mousePosition);
+            Vector2 currentMouse;
+            if (gesture.Kind == OmniNavigationGestureKind.Pan)
+            {
+                gesture.AccumulatedMouseDelta += current.delta;
+                currentMouse = gesture.StartMousePosition + gesture.AccumulatedMouseDelta;
+            }
+            else
+            {
+                currentMouse = ClampToViewport(sceneView.camera, current.mousePosition);
+            }
             bool success = gesture.Kind switch
             {
                 OmniNavigationGestureKind.Pan => TryApplyPan(sceneView, viewState, gesture, currentMouse),
@@ -1099,6 +1120,10 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static void ReleaseHotControl(Gesture gesture)
         {
+            if (gesture != null && gesture.Kind == OmniNavigationGestureKind.Pan)
+            {
+                EditorGUIUtility.SetWantsMouseJumping(0);
+            }
             if (gesture != null &&
                 gesture.ControlId > 0 &&
                 GUIUtility.hotControl == gesture.ControlId)
@@ -1327,6 +1352,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal int ControlId;
             internal OmniNavigationAnchor Anchor;
             internal Vector2 StartMousePosition;
+            internal Vector2 AccumulatedMouseDelta;
             internal Quaternion StartRotation;
             internal LogicalPosition3 StartEye;
             internal float StartPivotDistance;

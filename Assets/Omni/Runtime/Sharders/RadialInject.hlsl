@@ -302,7 +302,15 @@ void ScaleSpaceRadialCenterRelative(out float3 mantissa, out float exponent)
 
 bool ScaleSpaceRadialUsesPreciseLogicalTransform()
 {
+#if defined(UNITY_DOTS_INSTANCING_ENABLED) && defined(OMNI_BRG_SIDECAR)
+    // BRGの論理インスタンスはカメラ間で共有されます。標準Scene Viewでは
+    // カメラpacketが無効なので、論理相対座標ではなくUnityの完全なView行列を使います。
+    // instance側の1だけを見ると、非表示時に視点の平行移動が抜けます。
+    return ScaleSpaceRadialUseTransformValue() > 0.5f &&
+        ScaleSpaceRadialCameraStateValue().x > 0.5f;
+#else
     return ScaleSpaceRadialUseTransformValue() > 0.5f;
+#endif
 }
 
 // -1はCPUがdirty refresh時に一度だけ設定するordinary Unity Transform modeです。
@@ -715,6 +723,75 @@ float4 ScaleSpaceRadialCameraRelativeToHClip(float3 cameraRelative)
 {
     return mul(UNITY_MATRIX_P,
         float4(ScaleSpaceRadialCameraRelativeToView(cameraRelative), 1.0f));
+}
+
+float ScaleSpaceRadialObjectReciprocalEyeDepth(float3 positionOS)
+{
+    if (!ScaleSpaceRadialUsesLogicalTransform())
+    {
+        return 0.0f;
+    }
+
+    float3 mappedView = ScaleSpaceRadialCameraRelativeToView(
+        ScaleSpaceRadialObjectToCameraRelative(positionOS));
+    float eyeDepth = -mappedView.z;
+    if (!(eyeDepth > 1.0e-20f))
+    {
+        return 0.0f;
+    }
+
+    // Raw Depthは、透視投影では1/EyeDepth、直交投影ではEyeDepthの一次式です。
+    return unity_OrthoParams.w > 0.5f ? eyeDepth : rcp(eyeDepth);
+}
+
+// ワープ後頂点深度の線形補間では、非線形に曲がる三角形と安全域面の交差が
+// ポリゴン単位で不自然になります。透視補間された元の三角形上の点を
+// 毎ピクセルRadial写像し直し、色・Depth・Pickingで同一の深度を返します。
+float ScaleSpaceRadialResolveFragmentDepth(
+    float3 interpolatedPositionOS,
+    float rasterDepth,
+    float interpolatedDepthBasis)
+{
+    if (!ScaleSpaceRadialUsesLogicalTransform())
+    {
+        return rasterDepth;
+    }
+
+    float3 mappedView = ScaleSpaceRadialCameraRelativeToView(
+        ScaleSpaceRadialObjectToCameraRelative(interpolatedPositionOS));
+    float actualEyeDepth = -mappedView.z;
+    if (!(actualEyeDepth > 1.0e-20f))
+    {
+        return rasterDepth;
+    }
+
+    float depthBasisRatio;
+    if (unity_OrthoParams.w > 0.5f)
+    {
+        float interpolatedFromFar = interpolatedDepthBasis - _ProjectionParams.z;
+        if (!(abs(interpolatedFromFar) > 1.0e-20f))
+        {
+            return rasterDepth;
+        }
+        depthBasisRatio =
+            (actualEyeDepth - _ProjectionParams.z) / interpolatedFromFar;
+    }
+    else
+    {
+        if (!(interpolatedDepthBasis > 1.0e-20f))
+        {
+            return rasterDepth;
+        }
+        depthBasisRatio = rcp(actualEyeDepth) / interpolatedDepthBasis;
+    }
+
+    // far端からのRaw Depth差へ、投影方式に合う深度基準の比だけを掛ければ、
+    // 通常/reversed-Z規約を壊さず非線形写像差だけ補正できます。
+    // Scene Viewの実行時投影を正本にします。_ZBufferParams.xはreversed-Zで正、
+    // 通常Zで負になるため、shader variantのcompile-time定義に依存しません。
+    float farDepth = _ZBufferParams.x > 0.0f ? 0.0f : 1.0f;
+    return saturate(
+        farDepth + (rasterDepth - farDepth) * depthBasisRatio);
 }
 
 float3 ScaleSpaceRadialObjectToLogicalNormal(float3 normalOS)

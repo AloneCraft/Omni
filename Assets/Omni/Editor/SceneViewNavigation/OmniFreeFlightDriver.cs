@@ -56,6 +56,7 @@ namespace Omni.Editor.SceneViewNavigation
         private static readonly Dictionary<SceneView, HeldFlightState> HeldInputs = new();
         private static bool s_LastRmbHeld;
         private static HeldFlightKeyMask s_LastHeldKeys;
+        private static bool s_LastShiftHeld;
         private static OmniSceneNavigationInputBridge.SceneNavigationInputState s_LastInputState;
         private static Vector3 s_LastInputDirection;
         private static bool s_LastWantsFly;
@@ -112,6 +113,7 @@ namespace Omni.Editor.SceneViewNavigation
             bool rmbHeld = heldInput != null && heldInput.RmbHeld;
             s_LastRmbHeld = rmbHeld;
             s_LastHeldKeys = heldInput != null ? heldInput.Keys : HeldFlightKeyMask.None;
+            s_LastShiftHeld = heldInput != null && heldInput.ShiftHeld;
             // UnityがRMB MouseDownのコールバック後にViewToolをFPSへ切り替えることがある。
             // Scene View側で保持したRMBを直ちにFPSとして扱い、最初のキー入力を失わない。
             bool viewToolIsFly = Tools.viewTool == ViewTool.FPS || rmbHeld;
@@ -222,7 +224,8 @@ namespace Omni.Editor.SceneViewNavigation
             bool appliedTranslation = false;
             if (type == EventType.Layout)
             {
-                appliedTranslation = ApplyFrameMovement(sceneView, viewState, inputState, inputSample);
+                appliedTranslation = ApplyFrameMovement(
+                    sceneView, viewState, inputState, inputSample, s_LastShiftHeld);
             }
             s_LastAppliedTranslation = appliedTranslation;
 
@@ -287,6 +290,7 @@ namespace Omni.Editor.SceneViewNavigation
         internal static string GetInputDiagnosticForTesting()
         {
             return $"rmb={s_LastRmbHeld}, keys={s_LastHeldKeys}, " +
+                $"shift={s_LastShiftHeld}, " +
                 $"inputState={s_LastInputState}, input={s_LastInputDirection}, " +
                 $"wantsFly={s_LastWantsFly}, applied={s_LastAppliedTranslation}, " +
                 $"trackedViews={HeldInputs.Count}";
@@ -324,9 +328,18 @@ namespace Omni.Editor.SceneViewNavigation
             bool keyUp = IsEvent(current, EventType.KeyUp);
             if (!mouseDown && !mouseUp && !keyDown && !keyUp)
             {
-                return HeldInputs.TryGetValue(sceneView, out HeldFlightState existing)
-                    ? existing
-                    : null;
+                if (!HeldInputs.TryGetValue(sceneView, out HeldFlightState existing))
+                {
+                    return null;
+                }
+
+                // Layout/Repaintにも現在の修飾キーが載るため、Scene View外でShiftのKeyUpを
+                // 取り逃しても倍速が残留しないよう保持状態を同期します。
+                if (existing.RmbHeld)
+                {
+                    existing.ShiftHeld = current.shift;
+                }
+                return existing;
             }
 
             if (!HeldInputs.TryGetValue(sceneView, out HeldFlightState state))
@@ -347,12 +360,20 @@ namespace Omni.Editor.SceneViewNavigation
             if (mouseDown && current.button == 1 && !current.alt && insideViewport)
             {
                 state.RmbHeld = true;
+                state.ShiftHeld = current.shift;
             }
 
             if (mouseUp && current.button == 1)
             {
                 state.RmbHeld = false;
                 state.Keys = HeldFlightKeyMask.None;
+                state.ShiftHeld = false;
+            }
+
+            if ((keyDown || keyUp) &&
+                (current.keyCode == KeyCode.LeftShift || current.keyCode == KeyCode.RightShift))
+            {
+                state.ShiftHeld = keyDown;
             }
 
             if ((keyDown || keyUp) && TryResolveHeldFlightKey(current.keyCode, out HeldFlightKeyMask key))
@@ -405,7 +426,8 @@ namespace Omni.Editor.SceneViewNavigation
             SceneView sceneView,
             OmniViewState viewState,
             OmniSceneNavigationInputBridge.SceneNavigationInputState inputState,
-            OmniSceneNavigationInputBridge.SceneNavigationInputSample inputSample)
+            OmniSceneNavigationInputBridge.SceneNavigationInputSample inputSample,
+            bool shiftHeld)
         {
             double now = EditorApplication.timeSinceStartup;
             double previous = viewState.FlightLastFrameTime;
@@ -424,6 +446,7 @@ namespace Omni.Editor.SceneViewNavigation
             viewState.FlightLastFrameTime = now;
 
             LogicalScalar speed = ResolveFlightSpeed(sceneView, viewState);
+            speed = ResolveShiftAdjustedSpeed(speed, shiftHeld);
             LogicalVector3 translation = ComputeFlightTranslation(
                 inputSample.LocalDirection,
                 sceneView.rotation,
@@ -472,6 +495,20 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             return speed;
+        }
+
+        /// <summary>Shift保持中だけ自由飛行速度を正確に2倍へ上げます。</summary>
+        internal static LogicalScalar ResolveShiftAdjustedSpeed(
+            in LogicalScalar speed, bool shiftHeld)
+        {
+            if (!shiftHeld || !(speed > LogicalScalar.Zero))
+            {
+                return speed;
+            }
+
+            return LogicalScalar.TryScaleByPowerOfTwo(speed, 1, out LogicalScalar doubled)
+                ? doubled
+                : speed;
         }
 
         /// <summary>基準速度の算出に使う距離を選択対象の表面までのLogical距離として求めます。</summary>
@@ -557,6 +594,7 @@ namespace Omni.Editor.SceneViewNavigation
             HeldInputs.Clear();
             s_LastRmbHeld = false;
             s_LastHeldKeys = HeldFlightKeyMask.None;
+            s_LastShiftHeld = false;
             s_LastInputState = OmniSceneNavigationInputBridge.SceneNavigationInputState.Idle;
             s_LastInputDirection = Vector3.zero;
             s_LastWantsFly = false;
@@ -567,6 +605,7 @@ namespace Omni.Editor.SceneViewNavigation
         {
             internal bool RmbHeld;
             internal HeldFlightKeyMask Keys;
+            internal bool ShiftHeld;
         }
     }
 }

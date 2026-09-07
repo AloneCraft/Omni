@@ -107,6 +107,19 @@ namespace Omni.Editor.Manager.Tests
             }
         }
 
+        [Test]
+        public void ResolveShiftAdjustedSpeed_ShiftDoublesWithoutChangingNormalSpeed()
+        {
+            LogicalScalar speed = Parse("12.5");
+
+            LogicalScalar normal = OmniFreeFlightDriver.ResolveShiftAdjustedSpeed(speed, false);
+            LogicalScalar boosted = OmniFreeFlightDriver.ResolveShiftAdjustedSpeed(speed, true);
+
+            Assert.That(normal, Is.EqualTo(speed));
+            Assert.That(boosted.TryToFloat(out float boostedFloat), Is.True);
+            Assert.That(boostedFloat, Is.EqualTo(25f).Within(1e-5f));
+        }
+
         private static LogicalScalar Parse(string value)
         {
             Assert.That(LogicalScalar.TryParse(value, out LogicalScalar result), Is.True);

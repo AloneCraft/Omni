@@ -59,7 +59,9 @@ namespace Omni.Editor.Manager.Tests
                 "LogicalなRadial描画へ切り替える分岐がありません。");
             StringAssert.Contains("ScaleSpaceRadialObjectToCameraRelative(positionOS);", shader,
                 "頂点がobjectMapped-eyeMappedのcamera-relative座標へ変換されていません。");
-            StringAssert.Contains("ScaleSpaceRadialCameraRelativeToHClip(output.positionWS);", shader,
+            StringAssert.Contains("float3 mappedPosition =", shader,
+                "camera-relativeなラスタ専用座標が物理world座標から分離されていません。");
+            StringAssert.Contains("ScaleSpaceRadialCameraRelativeToHClip(mappedPosition);", shader,
                 "camera-relative座標が回転のみView変換とProjectionを通っていません。");
             StringAssert.Contains("inputData.positionWS = input.trueWS;", shader,
                 "PBR ライティングの位置へ元の物理world座標を渡していません。");
@@ -73,6 +75,26 @@ namespace Omni.Editor.Manager.Tests
                 "Mapped raster座標をPBRライティング位置へ渡してはいけません。");
             StringAssert.Contains("inputData.shadowCoord = TransformWorldToShadowCoord(input.trueWS);", shader,
                 "非ワープのShadowCaster契約に必要な物理world影座標が失われています。");
+            StringAssert.Contains("out float outputDepth : SV_Depth", shader,
+                "非線形Radial深度をフラグメント単位で出力する契約がありません。");
+            StringAssert.Contains("ScaleSpaceRadialResolveFragmentDepth(", shader,
+                "表示パスが共通のフラグメント深度補正を使用していません。");
+        }
+
+        [Test]
+        public void RadialPickingPass_UsesTheSameNonlinearFragmentDepthAsVisibleRendering()
+        {
+            string picking = ReadProjectFile(
+                "Assets/Omni/Runtime/Sharders/RadialPickingPass.hlsl");
+
+            StringAssert.Contains("out float depth : SV_Depth", picking,
+                "Picking Passがフラグメント深度を出力していません。");
+            Assert.That(
+                Regex.Matches(
+                    picking,
+                    @"depth\s*=\s*ScaleSpaceRadialResolveFragmentDepth\s*\(").Count,
+                Is.EqualTo(2),
+                "PickingとSceneSelectionの両方が表示と同じ深度補正を使う必要があります。");
         }
 
         [Test]

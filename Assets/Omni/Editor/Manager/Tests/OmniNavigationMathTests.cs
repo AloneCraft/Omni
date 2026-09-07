@@ -758,6 +758,25 @@ namespace Omni.Editor.Manager.Tests
                 Is.EqualTo(expected));
         }
 
+        [TestCase(EventType.MouseDown, EventType.MouseDown, true)]
+        [TestCase(EventType.Used, EventType.MouseDown, true)]
+        [TestCase(EventType.Ignore, EventType.MouseDown, true)]
+        [TestCase(EventType.Used, EventType.MouseDrag, false)]
+        [TestCase(EventType.MouseDrag, EventType.MouseDrag, false)]
+        [TestCase(EventType.Repaint, EventType.Repaint, false)]
+        public void SpaceLookMouseDownDetection_FallsBackToRawTypeForTesting(
+            EventType type,
+            EventType rawType,
+            bool expected)
+        {
+            // Scene View以外へフォーカスがある状態からのRMB押下は、Unity内部のフォーカス
+            // 確立処理がtypeだけをUsed等へ書き換えることが実機検証で確認されています。
+            // rawTypeへフォールバックしないとMouseDownを取りこぼします。
+            Assert.That(
+                OmniSpaceLookDriver.IsMouseDownObservedForTesting(type, rawType),
+                Is.EqualTo(expected));
+        }
+
         [TestCase(true, UnityEditor.ViewTool.Pan, true)]
         [TestCase(true, UnityEditor.ViewTool.None, true)]
         [TestCase(false, UnityEditor.ViewTool.FPS, true)]

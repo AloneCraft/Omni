@@ -444,7 +444,12 @@ namespace Omni.Editor.Overlay
             {
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
                     sceneView, displayed);
-                OmniViewStateRegistry.GetOrCreate(sceneView).OverlayHidden = !displayed;
+                if (!SceneViewLogicalViewportController.
+                        TrySetOverlayHiddenPreservingLogicalCoordinates(sceneView, !displayed))
+                {
+                    OmniViewStateRegistry.GetOrCreate(sceneView).OverlayHidden = !displayed;
+                    sceneView.Repaint();
+                }
             }
         }
 
@@ -466,14 +471,16 @@ namespace Omni.Editor.Overlay
         }
 
         /// <summary>
-        /// オーバーレイの表示/非表示を、対数(Radial)ワープの有効/無効へ直結させます。
+        /// オーバーレイの表示/非表示を、論理座標を変えずに対数(Radial)ワープの
+        /// 有効/無効へ反映します。
         /// </summary>
         /// <remarks>
         /// 非表示中は<see cref="RadialGlobalEditorDriver.ResolveDriver"/>が
         /// <c>OverlayHidden</c>を最優先で見て恒等（ワープ無し）を返すため、Scene Viewは
         /// 標準Unity描画になります。<see cref="OmniViewState.SceneViewMode"/>や
         /// <see cref="OmniViewState.ComparisonMode"/>の設定値自体は書き換えないので、
-        /// 再表示すると直前の対数レンダリング設定へそのまま復帰します。
+        /// 再表示すると直前の論理座標と対数レンダリング設定へそのまま復帰します。
+        /// 安全域外でも論理原点へ戻さず、Unity標準描画のfloat精度低下をそのまま見せます。
         /// </remarks>
         private void OnDisplayedChanged(bool isDisplayed)
         {
@@ -482,16 +489,11 @@ namespace Omni.Editor.Overlay
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(
                     sceneView, isDisplayed);
 
-                OmniViewState state = OmniViewStateRegistry.GetOrCreate(sceneView);
-                bool wasHidden = state.OverlayHidden;
-                state.OverlayHidden = !isDisplayed;
-
-                // Radial表示中に非表示へ切り替えた瞬間だけ確認する。ドメインリロード直後の
-                // 復元や、既に非表示だった状態からの再通知では出さない。
-                if (!isDisplayed && !wasHidden && !state.UseGameCameraAsWarpCenter &&
-                    state.SceneViewMode == SceneViewWarpMode.Radial)
+                if (!SceneViewLogicalViewportController.
+                        TrySetOverlayHiddenPreservingLogicalCoordinates(sceneView, !isDisplayed))
                 {
-                    ConfirmSwitchToStandardMode(sceneView);
+                    OmniViewStateRegistry.GetOrCreate(sceneView).OverlayHidden = !isDisplayed;
+                    sceneView.Repaint();
                 }
             }
 
@@ -1031,60 +1033,6 @@ namespace Omni.Editor.Overlay
             return OmniL10n.Tr(
                 "Nav: {0} to {1}'s surface ｜ flight speed {2}",
                 OmniLengthFormat.FormatOverlay(surfaceDistance), focusName, speedText);
-        }
-
-        /// <summary>
-        /// 自己中心の対数(Radial)ワープからOmniオーバーレイ非表示（＝標準Unity描画）へ切り替わる
-        /// 瞬間、現在位置が標準モードの安全域（<see cref="OmniEditorSpatialBoundary.FloatLimit"/>、
-        /// 既定10,000m）を超えていれば1回だけ確認し、希望すれば論理原点へ戻します。
-        /// </summary>
-        /// <remarks>
-        /// 常時監視してダイアログを出す設計にはしません。<c>duringSceneGui</c>中に
-        /// <see cref="EditorUtility.DisplayDialog"/>を呼ぶと毎フレーム発火してEditorが
-        /// 操作不能になります。オーバーレイの表示→非表示という明確なユーザー操作の
-        /// 瞬間だけに限定することで、1回だけ確実に出せます
-        /// （<see cref="OnDisplayedChanged"/>から呼ばれます）。
-        /// </remarks>
-        private static void ConfirmSwitchToStandardMode(SceneView sceneView)
-        {
-            if (sceneView == null ||
-                !SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
-                    sceneView, out LogicalPosition3 logicalCamera))
-            {
-                return;
-            }
-
-            if (!LogicalScalar.TryFromFloat(
-                    OmniEditorSpatialBoundary.FloatLimit, out LogicalScalar floatLimit) ||
-                !LogicalScalar.TryNegate(floatLimit, out LogicalScalar negativeFloatLimit))
-            {
-                return;
-            }
-
-            LogicalVector3 logical = logicalCamera.Value;
-            if (logical.X <= floatLimit && logical.X >= negativeFloatLimit &&
-                logical.Y <= floatLimit && logical.Y >= negativeFloatLimit &&
-                logical.Z <= floatLimit && logical.Z >= negativeFloatLimit)
-            {
-                return;
-            }
-
-            bool returnToOrigin = EditorUtility.DisplayDialog(
-                OmniL10n.Tr("Switch to Standard (Unity) Scene View"),
-                OmniL10n.Tr(
-                    "The current logical position exceeds standard mode's real-space extent " +
-                    "(viewpoint) (±{0:G4}m).\n" +
-                    "Switching now will pin the physical pivot to the origin.\n\n" +
-                    "Return to the logical origin (0, 0, 0)?",
-                    OmniEditorSpatialBoundary.FloatLimit),
-                OmniL10n.Tr("Return to Logical Origin"),
-                OmniL10n.Tr("Switch Anyway"));
-
-            if (returnToOrigin)
-            {
-                SceneViewLogicalViewportController.TryMoveLogicalCamera(
-                    sceneView, LogicalPosition3.Zero, sceneView.rotation);
-            }
         }
 
         /// <summary>

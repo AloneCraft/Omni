@@ -81,6 +81,7 @@ namespace Omni.Editor.Diagnostics
             SettleProjection,
             SettleBeforeCapture,
             WaitBeforeCapture,
+            FocusAway,
             SendRightDrag,
             WaitExternalInput,
             SettleAfterInput,
@@ -109,13 +110,15 @@ namespace Omni.Editor.Diagnostics
                 Quaternion startRotation,
                 Vector2 requestedDrag,
                 RmbCameraMode cameraMode,
-                int preDragVirtualKey = 0)
+                int preDragVirtualKey = 0,
+                bool requiresForeignFocusBeforeDrag = false)
             {
                 Id = id;
                 StartRotation = startRotation;
                 RequestedDrag = requestedDrag;
                 CameraMode = cameraMode;
                 PreDragVirtualKey = preDragVirtualKey;
+                RequiresForeignFocusBeforeDrag = requiresForeignFocusBeforeDrag;
             }
 
             internal string Id { get; }
@@ -127,6 +130,8 @@ namespace Omni.Editor.Diagnostics
             internal RmbCameraMode CameraMode { get; }
 
             internal int PreDragVirtualKey { get; }
+
+            internal bool RequiresForeignFocusBeforeDrag { get; }
 
             internal bool UsesNativePan =>
                 CameraMode == RmbCameraMode.TwoD ||
@@ -334,6 +339,8 @@ namespace Omni.Editor.Diagnostics
             s_SceneName = scene.name;
             s_Scenario = scenario;
             s_Completion = completion;
+            OmniSpaceLookDriver.s_EnableFocusDiagnosticsForTesting =
+                scenario.RequiresForeignFocusBeforeDrag;
             s_SceneView = sceneView;
             s_ViewState = viewState;
             s_Target = target;
@@ -533,6 +540,27 @@ namespace Omni.Editor.Diagnostics
                     case Phase.SettleBeforeCapture:
                         BeginCapture(before: true);
                         break;
+                    case Phase.FocusAway:
+                        if (!TryFocusWindowAwayFromSceneView(out string focusAwayDiagnostic))
+                        {
+                            Finish(
+                                false,
+                                $"{s_SceneName}/{s_Scenario.Id} could not move focus away " +
+                                $"from Scene View before U-08 RMB input: {focusAwayDiagnostic}");
+                            break;
+                        }
+                        AppendSetupTrace(focusAwayDiagnostic);
+                        if (OmniSpaceLookDriver.s_EnableFocusDiagnosticsForTesting)
+                        {
+                            Debug.Log(
+                                $"[InteractionStageSpaceLookGpu][DIAG] {focusAwayDiagnostic}, " +
+                                "focusedWindow=" +
+                                (EditorWindow.focusedWindow != null
+                                    ? EditorWindow.focusedWindow.GetType().Name
+                                    : "<none>"));
+                        }
+                        Begin(Phase.SendRightDrag, 2);
+                        break;
                     case Phase.SendRightDrag:
                         RequestRightDrag();
                         break;
@@ -601,7 +629,14 @@ namespace Omni.Editor.Diagnostics
                             OmniSpaceLookDriver.ResetDiagnosticsForTesting(s_SceneView);
                             s_BeforeTargetCentre = centre;
                             s_BeforeTargetPixels = pixelCount;
-                            Begin(Phase.SendRightDrag, 2);
+                            if (s_Scenario.RequiresForeignFocusBeforeDrag)
+                            {
+                                Begin(Phase.FocusAway, 1);
+                            }
+                            else
+                            {
+                                Begin(Phase.SendRightDrag, 2);
+                            }
                         }
                         else
                         {
@@ -665,6 +700,50 @@ namespace Omni.Editor.Diagnostics
                 6.0f,
                 true,
                 true);
+        }
+
+        /// <summary>
+        /// U-08のRefocusシナリオ用に、Scene View以外の実在するEditorWindow（Inspector
+        /// 優先）へフォーカスを移します。報告されたバグの前提（別ウィンドウにフォーカスが
+        /// ある状態からRMBドラッグを開始する）を実機で再現するためのものです。
+        /// </summary>
+        private static bool TryFocusWindowAwayFromSceneView(out string diagnostic)
+        {
+            EditorWindow[] windows = Resources.FindObjectsOfTypeAll<EditorWindow>();
+            EditorWindow inspector = null;
+            EditorWindow fallback = null;
+            for (int index = 0; index < windows.Length; index++)
+            {
+                EditorWindow candidate = windows[index];
+                if (candidate == null ||
+                    ReferenceEquals(candidate, s_SceneView) ||
+                    candidate is SceneView)
+                {
+                    continue;
+                }
+
+                if (candidate.GetType().Name == "InspectorWindow")
+                {
+                    inspector = candidate;
+                    break;
+                }
+
+                if (fallback == null)
+                {
+                    fallback = candidate;
+                }
+            }
+
+            EditorWindow decoy = inspector != null ? inspector : fallback;
+            if (decoy == null)
+            {
+                diagnostic = "no-foreign-editor-window-available";
+                return false;
+            }
+
+            decoy.Focus();
+            diagnostic = $"focused-away-to={decoy.GetType().Name}";
+            return ReferenceEquals(EditorWindow.focusedWindow, decoy);
         }
 
         private static bool TryFocusTarget(out string error)
@@ -802,6 +881,7 @@ namespace Omni.Editor.Diagnostics
                 Begin(Phase.SettleAfterInput, PostGestureStabilityUpdates);
             };
 
+            bool focusSceneViewBeforeSending = !s_Scenario.RequiresForeignFocusBeforeDrag;
             if (s_Scenario.PreDragVirtualKey != 0)
             {
                 OmniExternalInputBridge.RequestRightDragAfterKeyPress(
@@ -809,7 +889,8 @@ namespace Omni.Editor.Diagnostics
                     start,
                     end,
                     s_Scenario.PreDragVirtualKey,
-                    completion);
+                    completion,
+                    focusSceneViewBeforeSending);
                 return;
             }
 
@@ -817,7 +898,8 @@ namespace Omni.Editor.Diagnostics
                 s_SceneView,
                 start,
                 end,
-                completion);
+                completion,
+                focusSceneViewBeforeSending);
         }
 
         private static void RecordPostInputState()
@@ -1007,6 +1089,10 @@ namespace Omni.Editor.Diagnostics
                     $"pixels={s_BeforeTargetPixels}/{s_AfterTargetPixels}, " +
                     $"hotControl={GUIUtility.hotControl}, external={s_ExternalInputEvidence}, " +
                     $"flight={OmniFreeFlightDriver.GetInputDiagnosticForTesting()}, " +
+                    $"beginSource={driver.BeginSource}, " +
+                    $"beginFocusedWindow={driver.BeginFocusedWindowName}, " +
+                    $"beginMouseOverIsSceneView={driver.BeginMouseOverIsSceneView}, " +
+                    $"beginViewTool={driver.BeginViewTool}, " +
                     $"captures={s_BeforePath}|{s_AfterPath}");
                 return;
             }
@@ -1024,6 +1110,10 @@ namespace Omni.Editor.Diagnostics
                 $"rotationOrigin={driver.RotationOriginEye}, gpuShift={gpuShift}, " +
                 $"stableRepaints={PostGestureStabilityUpdates + PostGestureConfirmationUpdates}, " +
                 $"pixels={s_BeforeTargetPixels}/{s_AfterTargetPixels}, " +
+                $"beginSource={driver.BeginSource}, " +
+                $"beginFocusedWindow={driver.BeginFocusedWindowName}, " +
+                $"beginMouseOverIsSceneView={driver.BeginMouseOverIsSceneView}, " +
+                $"beginViewTool={driver.BeginViewTool}, " +
                 $"external={s_ExternalInputEvidence}, captures={s_BeforePath}|{s_AfterPath}");
         }
 
@@ -1309,7 +1399,13 @@ namespace Omni.Editor.Diagnostics
             string normalized = string.IsNullOrWhiteSpace(scenarioId)
                 ? DefaultScenarioId
                 : scenarioId.Trim().ToLowerInvariant();
-            string[] parts = normalized.Split('-');
+            const string refocusSuffix = "-refocus";
+            bool requiresForeignFocusBeforeDrag =
+                normalized.EndsWith(refocusSuffix, StringComparison.Ordinal);
+            string parseTarget = requiresForeignFocusBeforeDrag
+                ? normalized.Substring(0, normalized.Length - refocusSuffix.Length)
+                : normalized;
+            string[] parts = parseTarget.Split('-');
 
             RmbCameraMode cameraMode;
             string postureId;
@@ -1366,7 +1462,8 @@ namespace Omni.Editor.Diagnostics
                 startRotation,
                 requestedDrag,
                 cameraMode,
-                preDragVirtualKey);
+                preDragVirtualKey,
+                requiresForeignFocusBeforeDrag);
             return true;
         }
 
@@ -1692,6 +1789,7 @@ namespace Omni.Editor.Diagnostics
             s_Running = false;
             Action<bool, string> completion = s_Completion;
             s_Completion = null;
+            OmniSpaceLookDriver.s_EnableFocusDiagnosticsForTesting = false;
             EditorApplication.update -= Tick;
             AssemblyReloadEvents.beforeAssemblyReload -= AbortForReload;
             EditorApplication.quitting -= AbortForQuit;

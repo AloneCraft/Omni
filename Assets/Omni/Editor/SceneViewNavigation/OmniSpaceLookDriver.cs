@@ -37,6 +37,12 @@ namespace Omni.Editor.SceneViewNavigation
     {
         private static readonly Dictionary<SceneView, DragState> States = new();
 
+        /// <summary>
+        /// フォーカス遷移直後のMouseDown取りこぼしを調査する一時診断ログのon/offです。
+        /// 既定offで製品挙動に影響しません。原因確定後に削除します。
+        /// </summary>
+        internal static bool s_EnableFocusDiagnosticsForTesting;
+
         static OmniSpaceLookDriver()
         {
             AssemblyReloadEvents.beforeAssemblyReload -= ClearAll;
@@ -66,24 +72,35 @@ namespace Omni.Editor.SceneViewNavigation
                 return;
             }
 
-            if (current.type != EventType.MouseDown)
+            if (!IsMouseDownObservedForTesting(current.type, current.rawType))
             {
                 return;
             }
 
-            if (!IsPointerEventOwnedBySceneViewForTesting(
-                    current.type,
-                    current.button,
-                    current.alt,
-                    current.mousePosition,
-                    sceneView.camera.pixelWidth,
-                    sceneView.camera.pixelHeight) ||
-                !IsRotationEligible(sceneView))
+            bool ownedBySceneView = IsPointerEventOwnedBySceneViewForTesting(
+                EventType.MouseDown,
+                current.button,
+                current.alt,
+                current.mousePosition,
+                sceneView.camera.pixelWidth,
+                sceneView.camera.pixelHeight);
+            bool rotationEligible = IsRotationEligible(sceneView);
+            if (s_EnableFocusDiagnosticsForTesting)
+            {
+                Debug.Log(
+                    "[OmniSpaceLookDriver][DIAG] observe-mousedown " +
+                    $"focusedWindow={(EditorWindow.focusedWindow != null ? EditorWindow.focusedWindow.GetType().Name : "<none>")} " +
+                    $"mouseOverIsSceneView={ReferenceEquals(SceneView.mouseOverWindow, sceneView)} " +
+                    $"viewTool={Tools.viewTool} button={current.button} alt={current.alt} " +
+                    $"ownedBySceneView={ownedBySceneView} rotationEligible={rotationEligible}");
+            }
+
+            if (!ownedBySceneView || !rotationEligible)
             {
                 return;
             }
 
-            _ = TryBegin(sceneView);
+            _ = TryBegin(sceneView, "observed-before-scenegui");
         }
 
         /// <summary>
@@ -130,16 +147,16 @@ namespace Omni.Editor.SceneViewNavigation
                 return false;
             }
 
-            if (current.type == EventType.MouseDown &&
+            if (IsMouseDownObservedForTesting(current.type, current.rawType) &&
                 IsPointerEventOwnedBySceneViewForTesting(
-                    current.type,
+                    EventType.MouseDown,
                     current.button,
                     current.alt,
                     current.mousePosition,
                     sceneView.camera.pixelWidth,
                     sceneView.camera.pixelHeight) &&
                 IsRotationEligible(sceneView) &&
-                TryBegin(sceneView))
+                TryBegin(sceneView, "relatched-during-scenegui"))
             {
                 return false;
             }
@@ -171,7 +188,14 @@ namespace Omni.Editor.SceneViewNavigation
 
             if (!hasLatchedGesture)
             {
-                if (!TryBegin(sceneView))
+                if (s_EnableFocusDiagnosticsForTesting)
+                {
+                    Debug.Log(
+                        "[OmniSpaceLookDriver][DIAG] recovery-path triggered " +
+                        $"viewTool={Tools.viewTool} rotation={sceneView.rotation.eulerAngles} " +
+                        $"mouseOverIsSceneView={ReferenceEquals(SceneView.mouseOverWindow, sceneView)}");
+                }
+                if (!TryBegin(sceneView, "recovery-after-viewtool-fps"))
                 {
                     return false;
                 }
@@ -305,6 +329,10 @@ namespace Omni.Editor.SceneViewNavigation
             internal readonly Quaternion LastAppliedRotation;
             internal readonly bool HasLastAppliedRotation;
             internal readonly string Diagnostic;
+            internal readonly string BeginSource;
+            internal readonly string BeginFocusedWindowName;
+            internal readonly bool BeginMouseOverIsSceneView;
+            internal readonly ViewTool BeginViewTool;
 
             internal SpaceLookDiagnostics(
                 bool completed,
@@ -315,7 +343,11 @@ namespace Omni.Editor.SceneViewNavigation
                 int appliedDragEventCount,
                 Quaternion lastAppliedRotation,
                 bool hasLastAppliedRotation,
-                string diagnostic)
+                string diagnostic,
+                string beginSource,
+                string beginFocusedWindowName,
+                bool beginMouseOverIsSceneView,
+                ViewTool beginViewTool)
             {
                 Completed = completed;
                 StartRotation = startRotation;
@@ -326,6 +358,10 @@ namespace Omni.Editor.SceneViewNavigation
                 LastAppliedRotation = lastAppliedRotation;
                 HasLastAppliedRotation = hasLastAppliedRotation;
                 Diagnostic = diagnostic;
+                BeginSource = beginSource;
+                BeginFocusedWindowName = beginFocusedWindowName;
+                BeginMouseOverIsSceneView = beginMouseOverIsSceneView;
+                BeginViewTool = beginViewTool;
             }
         }
 
@@ -348,7 +384,11 @@ namespace Omni.Editor.SceneViewNavigation
                 state.AppliedDragEventCount,
                 state.LastAppliedRotation,
                 state.HasLastAppliedRotation,
-                state.LastDiagnostic);
+                state.LastDiagnostic,
+                state.BeginSource,
+                state.BeginFocusedWindowName,
+                state.BeginMouseOverIsSceneView,
+                state.BeginViewTool);
             return true;
         }
 
@@ -356,6 +396,17 @@ namespace Omni.Editor.SceneViewNavigation
             bool in2DMode,
             bool rotationLocked) =>
             !in2DMode && !rotationLocked;
+
+        /// <summary>
+        /// Scene View以外へフォーカスがある状態からのRMB押下は、Unity内部のフォーカス確立
+        /// 処理がtypeだけをUsed等へ書き換えることが実機検証で確認されています。rawTypeは
+        /// 元のMouseDownを保持したままなので、typeが書き換わっていてもMouseDownの取りこぼし
+        /// にはなりません。
+        /// </summary>
+        internal static bool IsMouseDownObservedForTesting(
+            EventType type,
+            EventType rawType) =>
+            type == EventType.MouseDown || rawType == EventType.MouseDown;
 
         /// <summary>
         /// 現在のOnSceneGUIへ配送されたRMBイベントが、このScene Viewのカメラ領域内かを判定します。
@@ -433,7 +484,7 @@ namespace Omni.Editor.SceneViewNavigation
             }
         }
 
-        private static bool TryBegin(SceneView sceneView)
+        private static bool TryBegin(SceneView sceneView, string source)
         {
             if (!SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
                     sceneView, out LogicalPosition3 logicalEye) ||
@@ -467,6 +518,21 @@ namespace Omni.Editor.SceneViewNavigation
             state.LastAppliedRotation = Quaternion.identity;
             state.HasLastAppliedRotation = false;
             state.LastDiagnostic = "active";
+            state.BeginSource = source;
+            state.BeginFocusedWindowName = EditorWindow.focusedWindow != null
+                ? EditorWindow.focusedWindow.GetType().Name
+                : "<none>";
+            state.BeginMouseOverIsSceneView = ReferenceEquals(SceneView.mouseOverWindow, sceneView);
+            state.BeginViewTool = Tools.viewTool;
+            if (s_EnableFocusDiagnosticsForTesting)
+            {
+                Debug.Log(
+                    $"[OmniSpaceLookDriver][DIAG] begin source={source} " +
+                    $"focusedWindow={state.BeginFocusedWindowName} " +
+                    $"mouseOverIsSceneView={state.BeginMouseOverIsSceneView} " +
+                    $"viewTool={state.BeginViewTool} rotation={state.StartRotation.eulerAngles} " +
+                    $"eye={logicalEye}");
+            }
             return true;
         }
 
@@ -525,6 +591,10 @@ namespace Omni.Editor.SceneViewNavigation
             internal Quaternion LastAppliedRotation;
             internal bool HasLastAppliedRotation;
             internal string LastDiagnostic;
+            internal string BeginSource;
+            internal string BeginFocusedWindowName;
+            internal bool BeginMouseOverIsSceneView;
+            internal ViewTool BeginViewTool;
         }
     }
 }

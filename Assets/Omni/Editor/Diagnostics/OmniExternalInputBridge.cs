@@ -2,6 +2,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using Omni.Editor.SceneViewNavigation;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -211,7 +212,8 @@ namespace Omni.Editor.Diagnostics
             SceneView sceneView,
             Vector2 startGuiPosition,
             Vector2 endGuiPosition,
-            Action<bool, string> completion)
+            Action<bool, string> completion,
+            bool focusSceneViewBeforeSending = true)
         {
             RequestCore(
                 sceneView,
@@ -221,7 +223,8 @@ namespace Omni.Editor.Diagnostics
                 0,
                 0,
                 null,
-                completion);
+                completion,
+                focusSceneViewBeforeSending);
         }
 
         /// <summary>
@@ -232,7 +235,8 @@ namespace Omni.Editor.Diagnostics
             Vector2 startGuiPosition,
             Vector2 endGuiPosition,
             int preDragVirtualKey,
-            Action<bool, string> completion)
+            Action<bool, string> completion,
+            bool focusSceneViewBeforeSending = true)
         {
             RequestCore(
                 sceneView,
@@ -242,7 +246,8 @@ namespace Omni.Editor.Diagnostics
                 preDragVirtualKey,
                 0,
                 null,
-                completion);
+                completion,
+                focusSceneViewBeforeSending);
         }
 
         /// <summary>
@@ -274,7 +279,8 @@ namespace Omni.Editor.Diagnostics
             int virtualKey,
             int wheelDelta,
             string outputPath,
-            Action<bool, string> completion)
+            Action<bool, string> completion,
+            bool focusSceneViewBeforeSending = true)
         {
             if (IsPending)
             {
@@ -339,7 +345,10 @@ namespace Omni.Editor.Diagnostics
             }
             SceneView.duringSceneGui -= CaptureAndPublishRequest;
             SceneView.duringSceneGui += CaptureAndPublishRequest;
-            sceneView.Focus();
+            if (focusSceneViewBeforeSending)
+            {
+                sceneView.Focus();
+            }
             sceneView.Repaint();
         }
 
@@ -630,6 +639,16 @@ namespace Omni.Editor.Diagnostics
             {
                 Complete(false, "External input request validation failed: " + reason);
                 return;
+            }
+
+            if (OmniSpaceLookDriver.s_EnableFocusDiagnosticsForTesting &&
+                s_Kind == OmniExternalInputKind.MouseRightDrag)
+            {
+                Debug.Log(
+                    "[OmniExternalInputBridge][DIAG] publishing RMB drag request " +
+                    $"focusedWindow={(EditorWindow.focusedWindow != null ? EditorWindow.focusedWindow.GetType().Name : "<none>")} " +
+                    $"mouseOverIsSceneView={ReferenceEquals(SceneView.mouseOverWindow, sceneView)} " +
+                    $"viewTool={Tools.viewTool}");
             }
 
             if (s_Kind == OmniExternalInputKind.CaptureSceneView)

@@ -132,7 +132,7 @@ GameObject:
   - component: {fileID: 700394518}
   - component: {fileID: 700394519}
   m_Layer: 0
-  m_Name: Cube
+  m_Name: "Y\u8EF8\u56DE\u8EE2Cube"
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -225,7 +225,7 @@ Transform:
   m_GameObject: {fileID: 700394517}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -1.6855941, y: -2.339015, z: 5.482067}
+  m_LocalPosition: {x: 0, y: -2, z: 5}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -356,7 +356,7 @@ GameObject:
   - component: {fileID: 1404220245}
   - component: {fileID: 1404220244}
   m_Layer: 0
-  m_Name: Cube (1)
+  m_Name: "\u57FA\u6E96Cube"
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -370,13 +370,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1404220242}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.076893054, y: 0, z: 0, w: 0.9970394}
-  m_LocalPosition: {x: 0.23689604, y: -2.349047, z: 5.661969}
-  m_LocalScale: {x: 1.0875, y: 1, z: 1}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.5, y: -1.5381725, z: 5}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1793901376}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: -0.138, y: 0.905, z: -2.546}
 --- !u!65 &1404220244
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -616,6 +616,7 @@ MonoBehaviour:
   - {fileID: 1585390869}
   - {fileID: 841605806}
   - {fileID: 700394518}
+  - {fileID: 1404220245}
 --- !u!4 &1570376094
 Transform:
   m_ObjectHideFlags: 0
@@ -658,7 +659,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1585390866}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0.00016685594, y: 0.000000006702817, z: 0.013902943, w: 0.9999034}
   m_LocalPosition: {x: 0, y: 0, z: 5000}
   m_LocalScale: {x: 2000, y: 2000, z: 2000}
   m_ConstrainProportionsScale: 0
@@ -933,7 +934,7 @@ MonoBehaviour:
   nearClip:
     m_Limbs: 000000000000000000000000000000000000343333030000000000000000000000000000000000000000000000000000
   farClip:
-    m_Limbs: 0000000000000000000000000000000000000000000000000048BD9DCE089A93E5930100000000000000000000000000
+    m_Limbs: 0000000000000000000000000000000000000000000000000048bd9dce089a93e5930100000000000000000000000000
   autoRadialScale: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

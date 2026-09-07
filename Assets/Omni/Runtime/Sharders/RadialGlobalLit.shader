@@ -136,12 +136,13 @@ Shader "Omni/RadialGlobalLit"
             {
                 float4 positionCS : SV_POSITION;
                 float2 uv         : TEXCOORD0;
-                float3 positionWS : TEXCOORD1;
+                noperspective float depthInterpolationBasis : TEXCOORD1;
                 float3 normalWS   : TEXCOORD2;
                 float4 tangentWS  : TEXCOORD3;
                 float2 lightmapUV : TEXCOORD4;
                 float3 trueWS     : TEXCOORD5;
                 float3 logicalViewDirectionWS : TEXCOORD6;
+                float3 positionOS : TEXCOORD7;
             };
 
             Varyings LitPassVertex(Attributes input)
@@ -153,10 +154,10 @@ Shader "Omni/RadialGlobalLit"
 
                 if (ScaleSpaceRadialUsesLogicalTransform())
                 {
-                    output.positionWS =
+                    float3 mappedPosition =
                         ScaleSpaceRadialObjectToCameraRelative(positionOS);
                     output.positionCS =
-                        ScaleSpaceRadialCameraRelativeToHClip(output.positionWS);
+                        ScaleSpaceRadialCameraRelativeToHClip(mappedPosition);
                     // PBRへはJacobian変形後ではなく、元のLogical/World基底を渡します。
                     output.normalWS = ScaleSpaceRadialObjectToLogicalNormal(input.normalOS);
                     output.tangentWS = float4(
@@ -165,7 +166,6 @@ Shader "Omni/RadialGlobalLit"
                 }
                 else
                 {
-                    output.positionWS = output.trueWS;
                     output.positionCS = TransformWorldToHClip(output.trueWS);
                     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                     output.tangentWS = float4(
@@ -176,12 +176,18 @@ Shader "Omni/RadialGlobalLit"
                 output.logicalViewDirectionWS = ScaleSpaceRadialUsesLogicalTransform()
                     ? OmniGetLogicalViewDirection(positionOS)
                     : GetWorldSpaceNormalizeViewDir(output.trueWS);
+                output.positionOS = positionOS;
+                output.depthInterpolationBasis =
+                    ScaleSpaceRadialObjectReciprocalEyeDepth(positionOS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.lightmapUV = input.lightmapUV;
                 return output;
             }
 
-            half4 LitPassFragment(Varyings input) : SV_Target
+            void LitPassFragment(
+                Varyings input,
+                out half4 outputColor : SV_Target,
+                out float outputDepth : SV_Depth)
             {
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 half4 color = baseMap * _BaseColor;
@@ -245,7 +251,10 @@ Shader "Omni/RadialGlobalLit"
 
                 half4 finalColor = UniversalFragmentPBR(inputData, surfaceData);
                 finalColor.rgb = MixFog(finalColor.rgb, inputData.fogCoord);
-                return finalColor;
+                outputColor = finalColor;
+                outputDepth = ScaleSpaceRadialResolveFragmentDepth(
+                    input.positionOS, input.positionCS.z,
+                    input.depthInterpolationBasis);
             }
             ENDHLSL
         }
@@ -342,6 +351,8 @@ Shader "Omni/RadialGlobalLit"
             {
                 float4 positionCS : SV_POSITION;
                 float2 uv         : TEXCOORD0;
+                float3 positionOS : TEXCOORD1;
+                noperspective float depthInterpolationBasis : TEXCOORD2;
             };
 
             Varyings DepthOnlyVertex(Attributes input)
@@ -352,16 +363,25 @@ Shader "Omni/RadialGlobalLit"
                         ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz))
                     : TransformObjectToHClip(input.positionOS.xyz);
                 output.uv = input.uv;
+                output.positionOS = input.positionOS.xyz;
+                output.depthInterpolationBasis =
+                    ScaleSpaceRadialObjectReciprocalEyeDepth(input.positionOS.xyz);
                 return output;
             }
 
-            half4 DepthOnlyFragment(Varyings input) : SV_TARGET
+            void DepthOnlyFragment(
+                Varyings input,
+                out half4 outputColor : SV_Target,
+                out float outputDepth : SV_Depth)
             {
                 #ifdef _ALPHATEST_ON
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
                 clip(baseMap.a - _Cutoff);
                 #endif
-                return input.positionCS.z;
+                outputColor = input.positionCS.z;
+                outputDepth = ScaleSpaceRadialResolveFragmentDepth(
+                    input.positionOS, input.positionCS.z,
+                    input.depthInterpolationBasis);
             }
             ENDHLSL
         }
@@ -406,6 +426,8 @@ Shader "Omni/RadialGlobalLit"
                 float3 normalWS   : TEXCOORD0;
                 float4 tangentWS  : TEXCOORD1;
                 float2 uv         : TEXCOORD2;
+                float3 positionOS : TEXCOORD3;
+                noperspective float depthInterpolationBasis : TEXCOORD4;
             };
 
             Varyings DepthNormalsVertex(Attributes input)
@@ -435,10 +457,16 @@ Shader "Omni/RadialGlobalLit"
                         input.tangentOS.w);
                 }
                 output.uv = input.uv;
+                output.positionOS = input.positionOS.xyz;
+                output.depthInterpolationBasis =
+                    ScaleSpaceRadialObjectReciprocalEyeDepth(input.positionOS.xyz);
                 return output;
             }
 
-            half4 DepthNormalsFragment(Varyings input) : SV_TARGET
+            void DepthNormalsFragment(
+                Varyings input,
+                out half4 outputColor : SV_Target,
+                out float outputDepth : SV_Depth)
             {
                 #ifdef _ALPHATEST_ON
                 half4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
@@ -456,7 +484,10 @@ Shader "Omni/RadialGlobalLit"
                     normalTS, half3x3(tangentWS, bitangentWS, normalWS));
                 #endif
 
-                return half4(normalWS * 0.5 + 0.5, 0);
+                outputColor = half4(normalWS * 0.5 + 0.5, 0);
+                outputDepth = ScaleSpaceRadialResolveFragmentDepth(
+                    input.positionOS, input.positionCS.z,
+                    input.depthInterpolationBasis);
             }
             ENDHLSL
         }

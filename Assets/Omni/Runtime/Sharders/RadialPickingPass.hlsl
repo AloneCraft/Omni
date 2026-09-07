@@ -15,6 +15,8 @@ struct OmniPickingAttributes
 struct OmniPickingVaryings
 {
     float4 positionCS : SV_POSITION;
+    float3 positionOS : TEXCOORD0;
+    noperspective float depthInterpolationBasis : TEXCOORD1;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -27,25 +29,38 @@ OmniPickingVaryings OmniPickingVert(OmniPickingAttributes input)
         ? ScaleSpaceRadialCameraRelativeToHClip(
             ScaleSpaceRadialObjectToCameraRelative(input.positionOS.xyz))
         : TransformObjectToHClip(input.positionOS.xyz);
+    output.positionOS = input.positionOS.xyz;
+    output.depthInterpolationBasis =
+        ScaleSpaceRadialObjectReciprocalEyeDepth(input.positionOS.xyz);
     return output;
 }
 
-half4 OmniPickingSelectionFrag(OmniPickingVaryings input) : SV_Target
+void OmniPickingSelectionFrag(
+    OmniPickingVaryings input,
+    out half4 color : SV_Target,
+    out float depth : SV_Depth)
 {
     UNITY_SETUP_INSTANCE_ID(input);
 #ifdef SCALESPACE_RADIAL_TMP_LABEL_VISIBILITY
     clip(ScaleSpaceRadialLabelVisibleValue() - 0.5);
 #endif
-    return float4(_ObjectId, _PassValue, 1, 1);
+    color = float4(_ObjectId, _PassValue, 1, 1);
+    depth = ScaleSpaceRadialResolveFragmentDepth(
+        input.positionOS, input.positionCS.z, input.depthInterpolationBasis);
 }
 
-half4 OmniPickingPickFrag(OmniPickingVaryings input) : SV_Target
+void OmniPickingPickFrag(
+    OmniPickingVaryings input,
+    out half4 color : SV_Target,
+    out float depth : SV_Depth)
 {
     UNITY_SETUP_INSTANCE_ID(input);
 #ifdef SCALESPACE_RADIAL_TMP_LABEL_VISIBILITY
     clip(ScaleSpaceRadialLabelVisibleValue() - 0.5);
 #endif
-    return _SelectionID;
+    color = _SelectionID;
+    depth = ScaleSpaceRadialResolveFragmentDepth(
+        input.positionOS, input.positionCS.z, input.depthInterpolationBasis);
 }
 
 #endif // OMNI_RADIAL_PICKING_PASS_INCLUDED

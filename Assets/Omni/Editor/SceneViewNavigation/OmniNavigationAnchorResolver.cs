@@ -116,6 +116,37 @@ namespace Omni.Editor.SceneViewNavigation
                 sceneView, viewState, snapshot.LogicalPivot, out anchor);
         }
 
+        /// <summary>
+        /// 中ドラッグ用に、現在のアクティブ選択だけを優先してアンカーを解決します。
+        /// カーソル下の対象は選択せず、選択が無い場合はLogical Pivotへ戻します。
+        /// </summary>
+        internal static bool TryResolvePan(
+            SceneView sceneView,
+            OmniViewState viewState,
+            out OmniNavigationAnchor anchor)
+        {
+            anchor = default;
+            if (sceneView?.camera == null || viewState == null ||
+                !SceneViewLogicalViewportController.TryGetViewportStateSnapshot(
+                    sceneView, out SceneViewLogicalViewportController.ViewportStateSnapshot snapshot))
+            {
+                return false;
+            }
+
+            GameObject active = Selection.activeGameObject;
+            if (active != null &&
+                TryResolveObjectAnchor(
+                    sceneView, viewState, active, OmniNavigationAnchorSource.ActiveSelection,
+                    out OmniNavigationAnchor selected))
+            {
+                anchor = selected;
+                return true;
+            }
+
+            return TryResolveLogicalPivot(
+                sceneView, viewState, snapshot.LogicalPivot, out anchor);
+        }
+
         internal static bool TryResolveLogicalPivot(
             SceneView sceneView,
             OmniViewState viewState,

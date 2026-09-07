@@ -101,6 +101,68 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
+        /// Omniオーバーレイの非表示は対数描画を停止しても、論理カメラ座標・回転・ズームを
+        /// 変更しないことを確認します。
+        /// </summary>
+        [Test]
+        public void OverlayHidden_ReprojectsPhysicalViewportWithoutMovingLogicalCamera()
+        {
+            CreateHiddenSceneView();
+            EnsureRadialViewportSupport();
+
+            OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(m_SceneView);
+            viewState.SceneViewMode = SceneViewWarpMode.Radial;
+            Quaternion rotation = Quaternion.Euler(12f, 34f, 0f);
+            LogicalPosition3 requested = CreatePosition(50_000_000f, -20_000_000f, 30_000_000f);
+            Assert.That(
+                SceneViewLogicalViewportController.TryMoveLogicalCamera(
+                    m_SceneView, requested, rotation),
+                Is.True);
+            Assert.That(
+                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    m_SceneView, out LogicalPosition3 before),
+                Is.True);
+
+            Quaternion rotationBefore = m_SceneView.rotation;
+            float sizeBefore = m_SceneView.size;
+            Assert.That(SceneViewLogicalViewportController.UsesVirtualViewport(m_SceneView), Is.True);
+
+            Assert.That(
+                SceneViewLogicalViewportController.
+                    TrySetOverlayHiddenPreservingLogicalCoordinates(m_SceneView, true),
+                Is.True);
+            Assert.That(viewState.OverlayHidden, Is.True);
+            Assert.That(SceneViewLogicalViewportController.UsesVirtualViewport(m_SceneView), Is.False);
+            Assert.That(
+                SceneViewLogicalViewportController.ResolveRenderContext(m_SceneView.camera).IsActive,
+                Is.False);
+            Assert.That(
+                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    m_SceneView, out LogicalPosition3 hidden),
+                Is.True);
+            AssertLogicalPositionEqual(before, hidden);
+            Assert.That(m_SceneView.rotation, Is.EqualTo(rotationBefore));
+            Assert.That(m_SceneView.size, Is.EqualTo(sizeBefore));
+            Assert.That(
+                Mathf.Abs(m_SceneView.pivot.x),
+                Is.GreaterThan(OmniEditorSpatialBoundary.FloatLimit));
+
+            Assert.That(
+                SceneViewLogicalViewportController.
+                    TrySetOverlayHiddenPreservingLogicalCoordinates(m_SceneView, false),
+                Is.True);
+            Assert.That(viewState.OverlayHidden, Is.False);
+            Assert.That(SceneViewLogicalViewportController.UsesVirtualViewport(m_SceneView), Is.True);
+            Assert.That(
+                SceneViewLogicalViewportController.TryGetLogicalCameraPosition(
+                    m_SceneView, out LogicalPosition3 restored),
+                Is.True);
+            AssertLogicalPositionEqual(before, restored);
+            Assert.That(m_SceneView.rotation, Is.EqualTo(rotationBefore));
+            Assert.That(m_SceneView.size, Is.EqualTo(sizeBefore));
+        }
+
+        /// <summary>
         /// 今回の不具合そのものを固定します: <c>state.LogicalPivot</c> が
         /// <c>ResolveRenderContext</c>（GPU描画時点）の後に書き換わっても、
         /// <c>GetLastRenderedContext</c>（CPU側オーバーレイが読む値）は描画時点の値のままです。
@@ -2050,6 +2112,8 @@ namespace Omni.Editor.Manager.Tests
         /// </remarks>
         private void EnsureRadialViewportSupport()
         {
+            OmniViewStateRegistry.GetOrCreate(m_SceneView).OverlayHidden = false;
+
             Shader shader = Shader.Find("Omni/RadialGlobalLit");
             Assert.That(shader, Is.Not.Null,
                 "Omni/RadialGlobalLit が見つかりません。Generate All SRP Shaders " +
@@ -2112,6 +2176,14 @@ namespace Omni.Editor.Manager.Tests
         private static LogicalPosition3 CreatePosition(float x, float y, float z)
         {
             return new LogicalPosition3(CreateVector(x, y, z));
+        }
+
+        private static void AssertLogicalPositionEqual(
+            in LogicalPosition3 expected, in LogicalPosition3 actual)
+        {
+            Assert.That(actual.Value.X, Is.EqualTo(expected.Value.X));
+            Assert.That(actual.Value.Y, Is.EqualTo(expected.Value.Y));
+            Assert.That(actual.Value.Z, Is.EqualTo(expected.Value.Z));
         }
 
         private static LogicalPosition3 CreatePositionFromUnity(float x, float y, float z)

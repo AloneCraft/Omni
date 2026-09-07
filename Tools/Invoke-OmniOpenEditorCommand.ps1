@@ -7,6 +7,8 @@ param(
             'refresh',
             'sync-csharp-project',
             'run-editmode-tests',
+            'run-overlay-brg-regression-tests',
+            'verify-overlay-brg',
             'run-galaxy-acceptance-contract-tests',
             'build-interaction-test-scenes',
             'build-galaxy-bisection-scenes',
