@@ -133,10 +133,11 @@ namespace Omni.Editor.Manager.Tests
         }
 
         /// <summary>
-        /// 境界面はCPU写像済みの同じ三角形から、見た目とfragment深度の両方を作る。
+        /// 境界面はCPU写像済み頂点でラスタライズし、元位置を透視補正補間して
+        /// fragment側でシーンと同じ対数深度を再計算する。
         /// </summary>
         [Test]
-        public void BoundaryFaceShader_UsesMappedTriangleForRasterAndFragmentDepth()
+        public void BoundaryFaceShader_UsesCpuMappedRasterAndPerspectiveCorrectFragmentDepth()
         {
             const string path = "Assets/Omni/Editor/Sharders/RadialBoundaryFace.shader";
             string source = File.ReadAllText(Path.GetFullPath(path));
@@ -144,15 +145,21 @@ namespace Omni.Editor.Manager.Tests
             StringAssert.Contains("ProjectBoundaryCameraRelative(", source);
             StringAssert.Contains(
                 "float3 mappedRelative = input.positionOS.xyz - _WarpCamPos.xyz;", source);
-            StringAssert.Contains("output.mappedRelative = mappedRelative;", source);
             StringAssert.Contains(
-                "ProjectBoundaryCameraRelative(input.mappedRelative, _DepthVP)", source);
+                "output.positionCS = ProjectBoundaryCameraRelative(mappedRelative, _ClipVP);",
+                source);
+            StringAssert.Contains(
+                "output.rawRelative = float4(rawRelative * weight, weight);", source);
+            StringAssert.Contains(
+                "float3 raw = input.rawRelative.xyz / max(input.rawRelative.w, 1.0e-30f);",
+                source);
+            StringAssert.Contains("RadialMapRelativeExponent(raw, 0.0f,", source);
+            StringAssert.Contains(
+                "ProjectBoundaryCameraRelative(mapped, _DepthVP)", source);
             StringAssert.DoesNotContain("MapBoundaryCameraRelative(", source);
             StringAssert.DoesNotContain("logicalPositionOS", source);
             StringAssert.DoesNotContain("RadialWarp(", source);
-            StringAssert.DoesNotContain("float3 warpedWS", source);
         }
-
         [Test]
         public void BoundaryFaceShader_UsesDepthTestedNonOccludingAlphaBlend()
         {
