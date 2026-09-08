@@ -871,7 +871,8 @@ PlayerSettings:
   scriptingDefineSymbols:
     Standalone: APP_UI_EDITOR_ONLY;SENTIS_ANALYTICS_ENABLED
   additionalCompilerArguments: {}
-  platformArchitecture: {}
+  platformArchitecture:
+    Standalone: 2
   scriptingBackend:
     Android: 1
     Standalone: 1

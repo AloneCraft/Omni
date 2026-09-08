@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using Omni.Core;
 using Omni.Localization;
 using UnityEditor;
@@ -73,10 +73,12 @@ namespace Omni.Editor.State
             WriteGeneratedFiles(totalBits, fractionalBits);
 
             // Refresh のタイムスタンプ走査任せにせず、対象を名指しで再インポートする。
-                AssetDatabase.ImportAsset(
+            AssetDatabase.ImportAsset(
                 LogicalPrecisionCodeGenerator.ConfigFilePath, ImportAssetOptions.ForceUpdate);
             AssetDatabase.ImportAsset(
                 LogicalPrecisionCodeGenerator.LimbsFilePath, ImportAssetOptions.ForceUpdate);
+            AssetDatabase.ImportAsset(
+                LogicalPrecisionCodeGenerator.MathConstantsFilePath, ImportAssetOptions.ForceUpdate);
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
 
             // Auto Refresh が切られている環境でも確実にコンパイルさせる。
@@ -95,6 +97,10 @@ namespace Omni.Editor.State
             WriteIfChanged(
                 LogicalPrecisionCodeGenerator.LimbsFilePath,
                 LogicalPrecisionCodeGenerator.GenerateLimbs(totalBits));
+
+            WriteIfChanged(
+                LogicalPrecisionCodeGenerator.MathConstantsFilePath,
+                LogicalPrecisionCodeGenerator.GenerateMathConstants(totalBits, fractionalBits));
         }
 
         /// <summary>

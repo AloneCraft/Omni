@@ -164,19 +164,11 @@ namespace Omni.Core
         }
 
         /// <summary>
-        /// 二乗値がゼロなら厳密にゼロを、そうでなければ<see cref="LogicalScalar.TrySqrt"/>を返します。
-        /// TrySqrt自体はゼロで失敗するため（呼び出し元に判断を委ねる設計）、
-        /// 「ゼロベクトルの長さはゼロ」という自明な場合をここで先に処理します。
+        /// 共通Mathでゼロを含む非負の平方根を最近接へ丸めます。
         /// </summary>
         private static bool TrySqrtOrZero(in LogicalScalar valueSquared, out LogicalScalar result)
         {
-            if (valueSquared.IsZero)
-            {
-                result = LogicalScalar.Zero;
-                return true;
-            }
-
-            return LogicalScalar.TrySqrt(valueSquared, out result);
+            return Omni.Logic.Math.TrySqrt(valueSquared, out result);
         }
 
         /// <summary>

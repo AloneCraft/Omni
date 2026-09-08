@@ -558,46 +558,11 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         private static bool TryPower(
-            in LogicalScalar value,
-            long exponent,
-            out LogicalScalar result)
+            in LogicalScalar value, long exponent, out LogicalScalar result)
         {
-            result = LogicalScalar.One;
-            if (!(value > LogicalScalar.Zero))
-            {
-                return false;
-            }
-
-            LogicalScalar factor = value;
-            long remaining = exponent;
-            if (remaining < 0)
-            {
-                if (!LogicalScalar.TryDivide(
-                        LogicalScalar.One, value, out factor))
-                {
-                    return false;
-                }
-
-                remaining = -remaining;
-            }
-
-            while (remaining != 0)
-            {
-                if ((remaining & 1L) != 0L &&
-                    !LogicalScalar.TryMultiply(result, factor, out result))
-                {
-                    return false;
-                }
-
-                remaining >>= 1;
-                if (remaining != 0 &&
-                    !LogicalScalar.TryMultiply(factor, factor, out factor))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            // 接近倍率の正数制約はナビゲーション側の契約です。
+            result = LogicalScalar.Zero;
+            return value > LogicalScalar.Zero && Omni.Logic.Math.TryPowInteger(value, exponent, out result);
         }
         /// <summary>
         /// Scene ViewのGUI座標を、画面に内接する仮想Trackball上の単位ベクトルへ写像します。

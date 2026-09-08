@@ -410,13 +410,7 @@ namespace Omni
             in LogicalScalar value,
             out LogicalScalar absolute)
         {
-            if (!value.IsNegative)
-            {
-                absolute = value;
-                return true;
-            }
-
-            return LogicalScalar.TryNegate(value, out absolute);
+            return Omni.Logic.Math.TryAbs(value, out absolute);
         }
 
         /// <summary>3軸すべてがゼロの未初期化基底ならtrueです。</summary>

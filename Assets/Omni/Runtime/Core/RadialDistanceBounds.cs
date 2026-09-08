@@ -1,5 +1,4 @@
 using Omni;
-using BigInteger = System.Numerics.BigInteger;
 
 namespace Omni.Core
 {
@@ -69,7 +68,7 @@ namespace Omni.Core
 
         /// <summary>
         /// Logicalカメラ位置からLogical AABBまでの最小・最大放射距離の二乗をrawのまま返します。
-        /// 通常のShell cullingはこの値を比較し、平方根とBigIntegerを境界ケースだけへ遅延します。
+        /// 通常のShell cullingはこの値を比較し、平方根を境界ケースだけへ遅延します。
         /// </summary>
         /// <returns>二乗和を表現できる場合はtrue。失敗時は呼び出し側が可視側へ倒します。</returns>
         internal static bool TryGetSquaredRange(
@@ -292,84 +291,10 @@ namespace Omni.Core
             in LogicalWideInt squaredLength,
             out LogicalScalar result)
         {
-            result = LogicalScalar.Zero;
-            if (squaredLength.IsNegative)
-            {
-                return false;
-            }
-
-            BigInteger radicand = ToNonNegativeBigInteger(squaredLength);
-            if (radicand.IsZero)
-            {
-                return true;
-            }
-
-            BigInteger root = IntegerSquareRootFloor(radicand);
-            if ((root * root) < radicand)
-            {
-                root += BigInteger.One;
-            }
-
-            BigInteger positiveLimit = BigInteger.One << (LogicalPrecision.TotalBits - 1);
-            if (root >= positiveLimit)
-            {
-                return false;
-            }
-
-            var limbs = new ulong[LogicalPrecision.LimbCount];
-            BigInteger limbMask = (BigInteger.One << 64) - BigInteger.One;
-            for (int index = 0; index < limbs.Length; index++)
-            {
-                limbs[index] = (ulong)(root & limbMask);
-                root >>= 64;
-            }
-
-            if (!root.IsZero)
-            {
-                return false;
-            }
-
-            result = new LogicalScalar(LogicalIntRaw.FromLimbArray(limbs));
-            return true;
+            return Omni.Logic.LogicalFixedUnsigned.TryCeilingSquareRoot(
+                squaredLength,
+                out result);
         }
-
-        /// <summary>負でないWide整数をBigIntegerへ正確に展開します。</summary>
-        private static BigInteger ToNonNegativeBigInteger(in LogicalWideInt value)
-        {
-            BigInteger result = BigInteger.Zero;
-            for (int index = LogicalPrecision.WideLimbCount - 1; index >= 0; index--)
-            {
-                result <<= 64;
-                result |= value.GetLimb(index);
-            }
-
-            return result;
-        }
-
-        /// <summary>負でない整数の床平方根をNewton反復で求めます。</summary>
-        private static BigInteger IntegerSquareRootFloor(BigInteger value)
-        {
-            BigInteger remaining = value;
-            int bitLength = 0;
-            while (remaining > BigInteger.Zero)
-            {
-                remaining >>= 1;
-                bitLength++;
-            }
-
-            BigInteger estimate = BigInteger.One << ((bitLength + 1) / 2);
-            while (true)
-            {
-                BigInteger next = (estimate + (value / estimate)) >> 1;
-                if (next >= estimate)
-                {
-                    return estimate;
-                }
-
-                estimate = next;
-            }
-        }
-
         private static bool TryPointToIntervalRange(
             in LogicalScalar point,
             in LogicalScalar minimum,

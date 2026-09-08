@@ -459,17 +459,9 @@ namespace Omni.Editor.SceneViewNavigation
             return true;
         }
 
-        private static bool TryAbsolute(
-            in LogicalScalar value,
-            out LogicalScalar result)
+        private static bool TryAbsolute(in LogicalScalar value, out LogicalScalar result)
         {
-            if (!value.IsNegative)
-            {
-                result = value;
-                return true;
-            }
-
-            return LogicalScalar.TryNegate(value, out result);
+            return Omni.Logic.Math.TryAbs(value, out result);
         }
     }
 }

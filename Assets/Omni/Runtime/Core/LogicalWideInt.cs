@@ -1,4 +1,7 @@
 using System;
+#if UNITY_6000_0_OR_NEWER
+using Unity.Burst.Intrinsics;
+#endif
 
 namespace Omni.Core
 {
@@ -353,8 +356,17 @@ namespace Omni.Core
         /// 64ビット×64ビットの符号なし乗算を128ビット結果（high, low）として計算します
         /// （Knuthのアルゴリズムに基づく標準的な分割乗算）。
         /// </summary>
-        private static void Multiply64(ulong a, ulong b, out ulong high, out ulong low)
+        private static void Multiply64(
+            ulong a,
+            ulong b,
+            out ulong high,
+            out ulong low)
         {
+#if UNITY_6000_0_OR_NEWER
+            // Burst maps this to the native x86_64 or AArch64 full-width
+            // multiply. Common also supplies the portable managed fallback.
+            low = Common.umul128(a, b, out high);
+#else
             ulong a0 = (uint)a;
             ulong a1 = a >> 32;
             ulong b0 = (uint)b;
@@ -373,6 +385,7 @@ namespace Omni.Core
 
             low = (t << 32) | w0;
             high = (a1 * b1) + w2 + k;
+#endif
         }
 
         /// <summary>

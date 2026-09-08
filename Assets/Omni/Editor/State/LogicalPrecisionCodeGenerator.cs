@@ -1,4 +1,6 @@
-﻿using System.Text;
+using System;
+using System.Numerics;
+using System.Text;
 
 namespace Omni.Editor.State
 {
@@ -20,6 +22,9 @@ namespace Omni.Editor.State
 
         internal const string LimbsFilePath =
             "Assets/Omni/Runtime/Core/LogicalLimbs.Generated.cs";
+
+        internal const string MathConstantsFilePath =
+            "Assets/Omni/Runtime/Core/LogicalMathConstants.Generated.cs";
 
         private const string GeneratedHeader =
             "//------------------------------------------------------------------------------\n" +
@@ -134,6 +139,160 @@ namespace Omni.Core
             return Normalize(builder.ToString());
         }
 
+        /// <summary>
+        /// 現行Q形式へ最近接偶数丸めした数学定数のRaw limbを生成します。
+        /// Playerでは定数計算を行わず、この生成結果を構築するだけです。
+        /// </summary>
+        internal static string GenerateMathConstants(int totalBits, int fractionalBits)
+        {
+            const int guardBits = 96;
+            BigInteger scale = BigInteger.One << (fractionalBits + guardBits);
+            BigInteger piGuard = 16 * AtanInverse(5, scale) - 4 * AtanInverse(239, scale);
+            BigInteger eGuard = ComputeE(scale);
+            BigInteger sqrt2Guard = IntegerSqrt(2 * scale * scale);
+            BigInteger phiGuard = (scale + IntegerSqrt(5 * scale * scale)) >> 1;
+
+            var builder = new StringBuilder();
+            builder.Append(GeneratedHeader);
+            builder.Append(@"using System;
+using Omni.Core;
+
+namespace Omni.Logic
+{
+    internal static class LogicalMathConstants
+    {
+        internal const int GeneratedTotalBits = ");
+            builder.Append(totalBits);
+            builder.Append(@";
+        internal const int GeneratedFractionalBits = ");
+            builder.Append(fractionalBits);
+            builder.Append(@";
+
+");
+            AppendMathConstant(builder, "Pi", RoundRightShift(piGuard, guardBits), totalBits);
+            AppendMathConstant(builder, "Tau", RoundRightShift(piGuard * 2, guardBits), totalBits);
+            AppendMathConstant(builder, "E", RoundRightShift(eGuard, guardBits), totalBits);
+            AppendMathConstant(builder, "Phi", RoundRightShift(phiGuard, guardBits), totalBits);
+            AppendMathConstant(builder, "Sqrt2", RoundRightShift(sqrt2Guard, guardBits), totalBits);
+            builder.Append(@"    }
+}
+");
+            return Normalize(builder.ToString());
+        }
+
+        private static void AppendMathConstant(
+            StringBuilder builder,
+            string name,
+            BigInteger raw,
+            int totalBits)
+        {
+            BigInteger limit = BigInteger.One << (totalBits - 1);
+            if (raw < 0 || raw >= limit)
+            {
+                builder.Append("        internal static LogicalScalar ").Append(name)
+                    .Append(" => throw new OverflowException(")
+                    .Append('"').Append(name)
+                    .Append(" is not representable by the current LogicalPrecision.")
+                    .Append('"').AppendLine(");")
+                    .AppendLine();
+                return;
+            }
+
+            int limbCount = totalBits / 64;
+            builder.Append("        internal static LogicalScalar ").Append(name).Append(@"
+        {
+            get
+            {
+                Span<ulong> limbs = stackalloc ulong[LogicalPrecision.LimbCount];
+");
+            BigInteger remaining = raw;
+            for (int i = 0; i < limbCount; i++)
+            {
+                ulong limb = (ulong)(remaining & ulong.MaxValue);
+                if (limb != 0UL)
+                {
+                    builder.Append("                limbs[").Append(i).Append("] = 0x")
+                        .Append(limb.ToString("x16")).AppendLine("UL;");
+                }
+
+                remaining >>= 64;
+            }
+
+            builder.Append(@"                return new LogicalScalar(new LogicalIntRaw(limbs));
+            }
+        }
+
+");
+        }
+        private static BigInteger RoundRightShift(BigInteger value, int shift)
+        {
+            BigInteger divisor = BigInteger.One << shift;
+            BigInteger quotient = BigInteger.DivRem(value, divisor, out BigInteger remainder);
+            int comparison = (remainder << 1).CompareTo(divisor);
+            if (comparison > 0 || (comparison == 0 && !quotient.IsEven))
+            {
+                quotient++;
+            }
+
+            return quotient;
+        }
+
+        private static BigInteger AtanInverse(int divisor, BigInteger scale)
+        {
+            BigInteger power = scale / divisor;
+            BigInteger sum = BigInteger.Zero;
+            int divisorSquared = divisor * divisor;
+            for (int index = 0; !power.IsZero; index++)
+            {
+                BigInteger term = power / (2 * index + 1);
+                sum += (index & 1) == 0 ? term : -term;
+                power /= divisorSquared;
+            }
+
+            return sum;
+        }
+
+        private static BigInteger ComputeE(BigInteger scale)
+        {
+            BigInteger term = scale;
+            BigInteger sum = scale;
+            for (int divisor = 1; !term.IsZero; divisor++)
+            {
+                term /= divisor;
+                sum += term;
+            }
+
+            return sum;
+        }
+
+        private static BigInteger IntegerSqrt(BigInteger value)
+        {
+            if (value.IsZero)
+            {
+                return BigInteger.Zero;
+            }
+
+            byte[] bytes = value.ToByteArray();
+            int bitLength = (bytes.Length - 1) * 8;
+            byte high = bytes[bytes.Length - 1];
+            while (high != 0)
+            {
+                bitLength++;
+                high >>= 1;
+            }
+
+            BigInteger estimate = BigInteger.One << ((bitLength + 1) / 2);
+            while (true)
+            {
+                BigInteger next = (estimate + value / estimate) >> 1;
+                if (next >= estimate)
+                {
+                    return estimate;
+                }
+
+                estimate = next;
+            }
+        }
         private static void AppendStruct(
             StringBuilder builder, string structName, string limbPrefix, int limbCount, int totalBits,
             bool includeCopyTo)
