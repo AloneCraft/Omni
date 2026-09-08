@@ -628,6 +628,73 @@ namespace Omni.Editor.Manager.Tests
                 "別Scene ViewのLayout所有者を再利用してはいけません。");
         }
 
+        /// <summary>
+        /// パネル入力で確定した一回の物理クリックは、次のRepaintで一度だけ取り出せることを
+        /// gesture state単体で固定します。
+        /// </summary>
+        [Test]
+        public void SceneViewSelectionGesture_Click_ProducesOnePendingSelection()
+        {
+            var gesture = new OmniSceneViewSelectionGestureState();
+            gesture.Begin(
+                pointerId: 17,
+                start: new Vector2(20.0f, 30.0f),
+                modifiers: EventModifiers.Shift,
+                route: PanelPickingRoute.Comparison);
+
+            gesture.Complete(
+                new Vector2(21.0f, 31.0f),
+                EventModifiers.Shift);
+
+            Assert.That(
+                gesture.TryTakePending(out PendingPanelPointerSelection pending),
+                Is.True);
+            Assert.That(pending.Route, Is.EqualTo(PanelPickingRoute.Comparison));
+            Assert.That(pending.Marquee, Is.False);
+            Assert.That(pending.Modifiers, Is.EqualTo(EventModifiers.Shift));
+            Assert.That(gesture.TryTakePending(out _), Is.False,
+                "同じ物理クリックを二つのRepaintで再適用してはいけません。");
+        }
+
+        /// <summary>
+        /// 途中の異常な大距離dragだけではmarqueeを確定せず、MouseUpが開始点へ戻った場合は
+        /// clickとして確定する現在契約を固定します。
+        /// </summary>
+        [Test]
+        public void SceneViewSelectionGesture_DragReturnsToStart_CompletesAsClick()
+        {
+            var gesture = new OmniSceneViewSelectionGestureState();
+            var start = new Vector2(12.0f, 18.0f);
+            gesture.Begin(23, start, EventModifiers.None, PanelPickingRoute.SelfCentered);
+            gesture.Update(new Vector2(1200.0f, 1800.0f), EventModifiers.None);
+
+            gesture.Complete(start, EventModifiers.None);
+
+            Assert.That(
+                gesture.TryTakePending(out PendingPanelPointerSelection pending),
+                Is.True);
+            Assert.That(pending.Marquee, Is.False);
+            Assert.That(pending.Start, Is.EqualTo(start));
+            Assert.That(pending.End, Is.EqualTo(start));
+        }
+
+        [Test]
+        public void SceneViewSelectionGesture_Cancel_ClearsActiveAndPendingState()
+        {
+            var gesture = new OmniSceneViewSelectionGestureState();
+            gesture.Begin(
+                31,
+                Vector2.zero,
+                EventModifiers.Control,
+                PanelPickingRoute.Comparison);
+            gesture.Complete(Vector2.one, EventModifiers.Control);
+
+            gesture.Cancel(clearPending: true);
+
+            Assert.That(gesture.OwnsPointer, Is.False);
+            Assert.That(gesture.TryTakePending(out _), Is.False);
+        }
+
         [Test]
         public void CapturedClick_PersistsWhenUnityClearsHotControlBeforeMouseUp()
         {

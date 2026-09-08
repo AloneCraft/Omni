@@ -20,6 +20,27 @@ namespace Omni.Editor.State
 
         internal OmniViewState()
         {
+            m_LogicalNearClip = OmniEditorSettings.instance.RadialLogicalNearClip;
+        }
+
+        private LogicalScalar m_LogicalNearClip;
+        private bool m_AutomaticLogicalNear;
+
+        /// <summary>このScene Viewだけの論理Nearです。描画proxyのNearとは独立です。</summary>
+        public LogicalScalar LogicalNearClip
+        {
+            get => m_LogicalNearClip;
+            set
+            {
+                if (value > LogicalScalar.Zero) SetValue(ref m_LogicalNearClip, value);
+            }
+        }
+
+        /// <summary>編集尺度と撮影距離からNearを調整します。既定は固定です。</summary>
+        public bool AutomaticLogicalNear
+        {
+            get => m_AutomaticLogicalNear;
+            set => SetValue(ref m_AutomaticLogicalNear, value);
         }
 
         /// <summary>状態が変更されたときに発生します。</summary>
@@ -275,6 +296,14 @@ namespace Omni.Editor.State
         private const string OrthoLogGridEnabledSessionKey = "Omni.OrthoLogGridEnabled";
 
         private bool m_OrthoLogGridEnabled = SessionState.GetBool(OrthoLogGridEnabledSessionKey, false);
+        private bool m_EditingOrthographicPreview;
+
+        /// <summary>極小編集で投影を切り替えたViewだけの論理プレビューです。</summary>
+        internal bool EditingOrthographicPreview
+        {
+            get => m_EditingOrthographicPreview;
+            set => SetValue(ref m_EditingOrthographicPreview, value);
+        }
 
         /// <summary>
         /// Orthographic Scene View専用の対数グリッド表示（画面中央50%が無歪みの矩形、
@@ -282,10 +311,12 @@ namespace Omni.Editor.State
         /// </summary>
         public bool OrthoLogGridEnabled
         {
-            get => m_OrthoLogGridEnabled;
+            get => m_OrthoLogGridEnabled || m_EditingOrthographicPreview;
             set
             {
-                bool wasEnabled = m_OrthoLogGridEnabled;
+                bool wasEnabled = OrthoLogGridEnabled;
+                // 自動プレビューが有効でも、ユーザーの明示OFFを優先します。
+                if (!value) EditingOrthographicPreview = false;
                 SetValue(ref m_OrthoLogGridEnabled, value);
                 SessionState.SetBool(OrthoLogGridEnabledSessionKey, value);
 

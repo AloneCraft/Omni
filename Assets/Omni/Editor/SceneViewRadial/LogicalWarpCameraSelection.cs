@@ -243,10 +243,12 @@ namespace Omni.Editor.SceneViewRadial
                 return OmniEditorSettings.instance.DefaultRadialSettings;
             }
 
-            RadialCamera anchor=RadialGlobalEditorAnchor.Current;
-            if(anchor!=null)
+            if(state!=null && RadialSettings.TryGetLog2(state.LogicalNearClip, out float nearLog2))
             {
-                return RadialSettings.FromDriver(anchor);
+                RadialSettings basis = ResolveSceneViewCurve(state);
+                return new RadialSettings(basis.Mode, basis.RadialScale, basis.LinearRadius,
+                    Mathf.Log(SceneViewLogicalViewportController.RadialFixedCameraNearClip, 2f) - nearLog2,
+                    OmniEditorSettings.instance.RadialLogicalFarClip);
             }
 
             return ResolveSceneViewCurve(state);

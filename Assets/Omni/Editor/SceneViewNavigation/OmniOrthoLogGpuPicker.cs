@@ -32,6 +32,7 @@ namespace Omni.Editor.SceneViewNavigation
         private static readonly int SmaxYId = Shader.PropertyToID("_OrthoWarp_SmaxY");
         private static readonly int SmaxZId = Shader.PropertyToID("_OrthoWarp_SmaxZ");
         private static readonly int LogicalNearId = Shader.PropertyToID("_OrthoWarp_LogicalNear");
+        private static readonly int DepthOffsetId = Shader.PropertyToID("_OrthoWarp_DepthOffset");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly int MainTextureId = Shader.PropertyToID("_MainTex");
         private static readonly int ObjectRelativeId = Shader.PropertyToID("_OrthoWarp_ObjectRelative");
@@ -42,12 +43,14 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static readonly List<MeshRenderer> Candidates = new();
         private static Texture2D s_Readback;
+        internal static string LastDiagnostic { get; private set; } = string.Empty;
 
         internal static GameObject TryPick(
             SceneView sceneView,
             OmniViewState state,
             Vector2 guiPosition)
         {
+            LastDiagnostic = "viewport unavailable";
             if (sceneView?.camera == null || state == null || !state.OrthoLogGridEnabled ||
                 !sceneView.camera.orthographic || !IsFinite(guiPosition))
             {
@@ -57,6 +60,7 @@ namespace Omni.Editor.SceneViewNavigation
             try
             {
                 CollectCandidates(Candidates);
+                LastDiagnostic = "candidates=" + Candidates.Count;
                 if (Candidates.Count == 0)
                 {
                     return null;
@@ -82,20 +86,24 @@ namespace Omni.Editor.SceneViewNavigation
                     PickSizePixels, PickSizePixels, 24, RenderTextureFormat.RFloat);
                 CommandBuffer command = CommandBufferPool.Get("Omni Ortho Log Pick");
                 RenderTexture previous = RenderTexture.active;
+                Matrix4x4 previousProjection = Shader.GetGlobalMatrix("glstate_matrix_projection");
                 try
                 {
                     command.SetRenderTarget(target);
+                    command.SetViewport(new Rect(0, 0, PickSizePixels, PickSizePixels));
                     command.ClearRenderTarget(true, true, Color.black);
 
                     Matrix4x4 pickProjection = BuildPickProjection(camera, guiPosition);
-                    command.SetViewProjectionMatrices(
-                        camera.worldToCameraMatrix,
-                        pickProjection * camera.projectionMatrix);
+                    // Shaderはview空間を直接生成します。巨大なworld行列を経由せず、
+                    // URPのUNITY_MATRIX_PへRT用の選択投影だけを渡します。
+                    command.SetGlobalMatrix("glstate_matrix_projection",
+                        GL.GetGPUProjectionMatrix(pickProjection * camera.projectionMatrix, true));
 
                     Vector3 physicalWarpOrigin =
                         OrthoWarpCameraSelection.ResolveWarpOrigin(camera, state);
                     MaterialPropertyBlock common = new MaterialPropertyBlock();
                     common.SetVector(CamPosId, physicalWarpOrigin);
+                    common.SetFloat(DepthOffsetId, state.OrthoWarpDepthOffset);
                     common.SetVector(CamRightId, camera.transform.right);
                     common.SetVector(CamUpId, camera.transform.up);
                     common.SetVector(CamForwardId, camera.transform.forward);
@@ -105,13 +113,14 @@ namespace Omni.Editor.SceneViewNavigation
                     common.SetFloat(SmaxXId, settings.SmaxCurveX);
                     common.SetFloat(SmaxYId, settings.SmaxCurveY);
                     common.SetFloat(SmaxZId, settings.SmaxCurveZ);
-                    LogicalScalar near = OmniEditorSettings.instance.RadialLogicalNearClip;
+                    LogicalScalar near = state.LogicalNearClip;
                     common.SetFloat(
                         LogicalNearId,
                         near.TryToFloat(out float nearFloat) ? nearFloat : 0f);
                     common.SetTexture(MainTextureId, Texture2D.whiteTexture);
 
                     int count = Candidates.Count;
+                    int drawn = 0;
                     for (int i = 0; i < count; i++)
                     {
                         MeshRenderer renderer = Candidates[i];
@@ -129,7 +138,8 @@ namespace Omni.Editor.SceneViewNavigation
                         var block = new MaterialPropertyBlock();
                         CopyCommonProperties(common, block);
                         float encoded = (i + 1f) / (count + 1f);
-                        block.SetColor(ColorId, new Color(encoded, 0f, 0f, 1f));
+                        // IDは色ではないため、Linear色空間への変換を避けて生の数値を送ります。
+                        block.SetVector(ColorId, new Vector4(encoded, 0f, 0f, 1f));
                         WriteLogicalPose(block, radialTransform);
                         command.DrawMesh(
                             filter.sharedMesh,
@@ -138,11 +148,10 @@ namespace Omni.Editor.SceneViewNavigation
                             0,
                             0,
                             block);
+                        drawn++;
                     }
 
-                    command.SetViewProjectionMatrices(
-                        camera.worldToCameraMatrix,
-                        camera.projectionMatrix);
+                    command.SetGlobalMatrix("glstate_matrix_projection", previousProjection);
                     Graphics.ExecuteCommandBuffer(command);
 
                     EnsureReadbackTexture();
@@ -157,6 +166,8 @@ namespace Omni.Editor.SceneViewNavigation
                         PickSizePixels / 2,
                         PickSizePixels / 2).r;
                     int index = Mathf.RoundToInt(encodedResult * (count + 1f)) - 1;
+                    LastDiagnostic = $"candidates={count}, drawn={drawn}, encoded={encodedResult:R}, index={index}, " +
+                        $"extent=({extents.x:R},{extents.y:R},{extents.z:R}), pixels={camera.pixelWidth}x{camera.pixelHeight}";
                     return index >= 0 && index < count && Candidates[index] != null
                         ? Candidates[index].gameObject
                         : null;
@@ -168,8 +179,9 @@ namespace Omni.Editor.SceneViewNavigation
                     RenderTexture.ReleaseTemporary(target);
                 }
             }
-            catch
+            catch (System.Exception exception)
             {
+                LastDiagnostic = exception.ToString();
                 // Pickの失敗はナビゲーションを壊してはいけない。呼び出し側のLogical Pivotへ戻す。
                 return null;
             }
@@ -266,6 +278,7 @@ namespace Omni.Editor.SceneViewNavigation
             destination.SetFloat(SmaxYId, source.GetFloat(SmaxYId));
             destination.SetFloat(SmaxZId, source.GetFloat(SmaxZId));
             destination.SetFloat(LogicalNearId, source.GetFloat(LogicalNearId));
+            destination.SetFloat(DepthOffsetId, source.GetFloat(DepthOffsetId));
             destination.SetTexture(MainTextureId, Texture2D.whiteTexture);
         }
 

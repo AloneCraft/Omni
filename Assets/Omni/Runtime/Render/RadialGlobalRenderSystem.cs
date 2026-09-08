@@ -4530,7 +4530,13 @@ namespace Omni
             {
                 if (result.IsVisibleCandidate)
                 {
-                    RadialRendererBoundsRegistry.TryApply(renderTarget, in result.WorldBounds);
+                    if (!RadialRendererBoundsRegistry.TryApply(renderTarget, in result.WorldBounds))
+                    {
+                        // 極小TransformではUnityの逆変換から有効なlocalBoundsを作れない場合があります。
+                        // 失敗を無視して元のnm Boundsへ戻すと、拡大前のCPUカリングで面が消えます。
+                        // 既存のCamera単位world Bounds所有権で、要求した描画範囲を直接保証します。
+                        RadialRendererBoundsRegistry.TryApplyTransientWorld(renderTarget, in result.WorldBounds);
+                    }
                 }
                 else
                 {

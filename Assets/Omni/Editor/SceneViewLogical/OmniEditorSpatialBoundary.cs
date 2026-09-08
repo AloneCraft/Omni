@@ -46,7 +46,6 @@ namespace Omni.Editor.SceneViewLogical
         private static readonly int MaximumGridScaleExponent = CalculateMaximumGridScaleExponent();
         // 384bit既定値ではNewton法は十数回で収束します。壊れた入力でもSceneView.Repaintを
         // 占有し続けないよう、グリッド専用整数平方根には明示的な反復上限を設けます。
-        private const int MaximumGridIntegerSqrtIterations = 32;
         private const float AxisLineWidth = 2.0f;
         private const float BoundaryLineWidth = 1.0f;
         private const float AxisEndpointRadiusPixels = 5.0f;
@@ -1630,30 +1629,9 @@ namespace Omni.Editor.SceneViewLogical
         /// 適しません。raw整数を直接割り、最近接偶数へ丸めて同じQ形式へ戻します。
         /// </summary>
         private static bool TryDivideGridScalar(
-            in LogicalScalar numerator,
-            in LogicalScalar denominator,
-            out LogicalScalar result)
+            in LogicalScalar numerator, in LogicalScalar denominator, out LogicalScalar result)
         {
-            result = LogicalScalar.Zero;
-            BigInteger rawDenominator = RawToBigInteger(denominator.Raw);
-            if (rawDenominator.IsZero)
-            {
-                return false;
-            }
-
-            BigInteger rawNumerator = RawToBigInteger(numerator.Raw);
-            bool negative = rawNumerator.Sign < 0 ^ rawDenominator.Sign < 0;
-            BigInteger scaledMagnitude = BigInteger.Abs(rawNumerator) << LogicalScalar.FractionalBits;
-            BigInteger denominatorMagnitude = BigInteger.Abs(rawDenominator);
-            BigInteger quotient = BigInteger.DivRem(
-                scaledMagnitude, denominatorMagnitude, out BigInteger remainder);
-            int comparison = (remainder << 1).CompareTo(denominatorMagnitude);
-            if (comparison > 0 || (comparison == 0 && !quotient.IsEven))
-            {
-                quotient += BigInteger.One;
-            }
-
-            return TryCreateLogicalRaw(negative ? BigInteger.Negate(quotient) : quotient, out result);
+            return Omni.Logic.Math.TryDivideRounded(numerator, denominator, out result);
         }
 
         /// <summary>
@@ -1663,56 +1641,9 @@ namespace Omni.Editor.SceneViewLogical
         /// </summary>
         private static bool TrySqrtGridScalar(in LogicalScalar value, out LogicalScalar result)
         {
+            // グリッドの既存契約では0を退化ケースとして呼出側で処理します。
             result = LogicalScalar.Zero;
-            if (value.IsNegative || value.IsZero)
-            {
-                return false;
-            }
-
-            BigInteger scaled = RawToBigInteger(value.Raw) << LogicalScalar.FractionalBits;
-            if (!TryIntegerSquareRoot(scaled, out BigInteger floorRoot))
-            {
-                return false;
-            }
-
-            BigInteger lowerDistance = scaled - (floorRoot * floorRoot);
-            BigInteger upperRoot = floorRoot + BigInteger.One;
-            BigInteger upperDistance = (upperRoot * upperRoot) - scaled;
-            int comparison = lowerDistance.CompareTo(upperDistance);
-            BigInteger rounded = comparison > 0 || (comparison == 0 && !floorRoot.IsEven)
-                ? upperRoot
-                : floorRoot;
-            return TryCreateLogicalRaw(rounded, out result);
-        }
-
-        private static bool TryIntegerSquareRoot(BigInteger value, out BigInteger root)
-        {
-            root = BigInteger.Zero;
-            if (value.Sign < 0)
-            {
-                return false;
-            }
-
-            if (value.IsZero)
-            {
-                return true;
-            }
-
-            int bitLength = GetMagnitudeBitLength(value);
-            BigInteger estimate = BigInteger.One << ((bitLength + 1) / 2);
-            for (int iteration = 0; iteration < MaximumGridIntegerSqrtIterations; iteration++)
-            {
-                BigInteger next = (estimate + (value / estimate)) >> 1;
-                if (next >= estimate)
-                {
-                    root = estimate;
-                    return true;
-                }
-
-                estimate = next;
-            }
-
-            return false;
+            return value > LogicalScalar.Zero && Omni.Logic.Math.TrySqrt(value, out result);
         }
 
         /// <summary>任意精度のraw値をLogicalScalarの表現幅へ安全に戻します。</summary>

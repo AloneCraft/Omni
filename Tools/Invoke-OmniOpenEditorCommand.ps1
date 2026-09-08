@@ -559,7 +559,7 @@ param(
         if ($commandText -eq 'validate-galaxy-benchmark') {
             throw "validate-galaxy-benchmark requires baseline.json|candidate.json."
         }
-        $prefixes = @('verify-sceneview', 'verify-galaxy', 'play-galaxy')
+        $prefixes = @('verify-sceneview', 'verify-galaxy', 'play-galaxy', 'scene-noise')
         $abortActiveTestRequestPrefix = 'abort-active-test-request:'
         if ($commandText.StartsWith(
                 $abortActiveTestRequestPrefix,

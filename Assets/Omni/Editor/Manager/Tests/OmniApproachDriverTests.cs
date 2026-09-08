@@ -427,7 +427,7 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
-        public void FocusSelection_UsesChildLogicalBoundsAndRootChildSelectionToggleFarAndNear()
+        public void FocusSelection_UsesChildLogicalBoundsAndRootChildSelectionKeepsFrame()
         {
             CreateHiddenSceneView();
             EnsureRadialViewportSupport();
@@ -491,8 +491,8 @@ namespace Omni.Editor.Manager.Tests
                 secondTarget, Is.SameAs(m_Target),
                 "GPU Pickerが子Rendererを返してもF状態の正本はLogicalTransform所有者です。");
             Assert.That(
-                secondNear, Is.True,
-                "同じ選択への2回目FはUnity標準同様、近距離状態へ切り替えます。");
+                secondNear, Is.False,
+                "同じ論理Boundsへの2回目Fは同じフレームを維持します。");
             Assert.That(thirdFocus.Value.X, Is.EqualTo(firstFocus.Value.X));
             Assert.That(thirdFocus.Value.Y, Is.EqualTo(firstFocus.Value.Y));
             Assert.That(thirdFocus.Value.Z, Is.EqualTo(firstFocus.Value.Z));
@@ -503,9 +503,9 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(thirdTarget, Is.SameAs(m_Target));
             Assert.That(
                 thirdNear, Is.False,
-                "3回目Fは遠距離状態へ戻り、2状態を決定的に切り替えます。");
-            // 非表示SceneViewではLookAtのアニメーション更新が走らないため、実sizeの変化は
-            // InteractionStageFocusGpuの外部SendInput＋実Repaintで検証します。
+                "3回目Fも同じフレームを維持します。");
+            Assert.That(secondSize, Is.EqualTo(firstSize));
+            Assert.That(thirdSize, Is.EqualTo(firstSize));
             Assert.That(firstSize, Is.GreaterThan(0.0f));
             Assert.That(secondSize, Is.GreaterThan(0.0f));
             Assert.That(thirdSize, Is.GreaterThan(0.0f));

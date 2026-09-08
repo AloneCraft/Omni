@@ -180,7 +180,7 @@ namespace Omni.Editor.Manager.Tests
         {
             {
                 //自己中心モードでは編集可能で、2の冪でないNearに警告が出ることのテスト
-                OmniEditorSettings.instance.RadialLogicalNearClip = Logical("0.01");
+                OmniViewStateRegistry.GetOrCreate(m_SceneView).LogicalNearClip = Logical("0.01");
                 VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
 
                 var nearField = root.Q<TextField>(OmniSettingsOverlay.RadialNearClipFieldName);
@@ -191,7 +191,7 @@ namespace Omni.Editor.Manager.Tests
             }
             {
                 //2の冪ちょうどのNearでは警告が出ないことのテスト
-                OmniEditorSettings.instance.RadialLogicalNearClip =
+                OmniViewStateRegistry.GetOrCreate(m_SceneView).LogicalNearClip =
                     Logical("0.0078125"); // 2^-7
                 VisualElement root = OmniSettingsOverlay.CreateContent(m_SceneView, () => { });
 

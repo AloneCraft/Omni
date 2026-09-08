@@ -27,6 +27,9 @@ namespace Omni
         /// <summary>比較モード中かどうかです。</summary>
         public readonly bool IsComparisonMode;
 
+        private readonly bool hasLogicalEye;
+        private readonly LogicalPosition3 logicalEye;
+
         /// <summary>
         /// Scene Viewの仮想論理視点を構築します。
         /// </summary>
@@ -37,6 +40,17 @@ namespace Omni
             LogicalPivot = logicalPivot;
             PhysicalPivot = physicalPivot;
             IsComparisonMode = isComparisonMode;
+            hasLogicalEye = false;
+            logicalEye = default;
+        }
+
+        /// <summary>Editorが相対基準から求めた論理Eyeを描画時点で凍結します。</summary>
+        public SceneViewLogicalRenderContext(in LogicalPosition3 logicalPivot, Vector3 physicalPivot,
+            bool isComparisonMode, in LogicalPosition3 logicalCameraPosition)
+            : this(logicalPivot, physicalPivot, isComparisonMode)
+        {
+            hasLogicalEye = true;
+            logicalEye = logicalCameraPosition;
         }
 
         /// <summary>
@@ -88,6 +102,14 @@ namespace Omni
             if (!IsActive || cameraTransform == null)
             {
                 return false;
+            }
+
+            // Unityの絶対Transform位置から再計算すると、極小域ではproxyとの減算でEyeが丸まります。
+            // 同じ描画コンテキストを使う面・輪郭・ピッキングは、同じ凍結した論理Eyeを参照します。
+            if (hasLogicalEye)
+            {
+                logicalCameraPosition = logicalEye;
+                return true;
             }
 
             Vector3 offset = cameraTransform.position - PhysicalPivot;

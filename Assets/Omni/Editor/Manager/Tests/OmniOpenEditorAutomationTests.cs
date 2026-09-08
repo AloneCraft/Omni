@@ -32,6 +32,7 @@ namespace Omni.Editor.Manager.Tests
         private MethodInfo m_HasPendingTestRequest;
         private MethodInfo m_IsTestRunSuccessful;
         private MethodInfo m_StartTests;
+        private MethodInfo m_CanStartTestRunForSceneState;
         private FieldInfo m_ActiveTestRequestId;
         private MethodInfo m_ValidateSaturnBenchmarkComparison;
         private MethodInfo m_AbortActiveTestRequestForEditorState;
@@ -89,6 +90,8 @@ namespace Omni.Editor.Manager.Tests
             m_IsTestRunSuccessful = m_AutomationType.GetMethod(
                 "IsTestRunSuccessful", flags);
             m_StartTests = m_AutomationType.GetMethod("StartTests", flags);
+            m_CanStartTestRunForSceneState = m_AutomationType.GetMethod(
+                "CanStartTestRunForSceneState", flags);
             m_ValidateSaturnBenchmarkComparison = m_AutomationType.GetMethod(
                 "ValidateSaturnBenchmarkComparison", flags);
             m_AbortActiveTestRequestForEditorState = m_AutomationType.GetMethod(
@@ -122,6 +125,7 @@ namespace Omni.Editor.Manager.Tests
             Assert.IsNotNull(m_HasPendingTestRequest);
             Assert.IsNotNull(m_IsTestRunSuccessful);
             Assert.IsNotNull(m_StartTests);
+            Assert.IsNotNull(m_CanStartTestRunForSceneState);
             Assert.IsNotNull(m_ActiveTestRequestId);
             Assert.IsNotNull(m_AbortActiveTestRequestForEditorState);
             Assert.IsNotNull(m_IsAbortProfilerCaptureCommand);
@@ -233,6 +237,38 @@ namespace Omni.Editor.Manager.Tests
             Assert.That(response, Does.StartWith(delayedRequestId + "|ERROR"));
             Assert.That(response, Does.Contain(activeRequestId));
             Assert.That(response, Does.Contain("was not started because test request"));
+        }
+
+        /// <summary>
+        /// 読み込み済みSceneに未保存変更がある間は、Test RunnerがSingle Sceneを開く
+        /// fixtureを開始せず、利用者の作業内容を保護することを固定します。
+        /// </summary>
+        [Test]
+        public void TestRunSceneGate_WhenLoadedSceneIsDirty_RejectsRun()
+        {
+            object[] arguments = { true, null };
+
+            bool canStart = (bool)m_CanStartTestRunForSceneState.Invoke(null, arguments);
+
+            Assert.That(canStart, Is.False);
+            Assert.That(
+                (string)arguments[1],
+                Does.Contain("unsaved changes"));
+        }
+
+        /// <summary>
+        /// 読み込み済みSceneがすべて保存済みなら、Unity Test Runner自身のScene復元契約へ
+        /// 実行を委譲できることを固定します。
+        /// </summary>
+        [Test]
+        public void TestRunSceneGate_WhenLoadedScenesAreClean_AllowsRun()
+        {
+            object[] arguments = { false, null };
+
+            bool canStart = (bool)m_CanStartTestRunForSceneState.Invoke(null, arguments);
+
+            Assert.That(canStart, Is.True);
+            Assert.That((string)arguments[1], Is.Empty);
         }
 
         /// <summary>

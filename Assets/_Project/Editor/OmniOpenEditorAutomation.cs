@@ -196,6 +196,16 @@ public static class OmniOpenEditorAutomation
         }
         try
         {
+            if (command.StartsWith("scene-noise:", StringComparison.Ordinal))
+            {
+                OmniSceneNoiseProbe.Begin(command.Substring("scene-noise:".Length), (ok, message) => WriteResponse(id, ok, message));
+                return;
+            }
+            if (command.StartsWith("smallscale-live:", StringComparison.Ordinal))
+            {
+                OmniSmallScaleLiveProbe.Begin(command, (ok, message) => WriteResponse(id, ok, message));
+                return;
+            }
             if (isAbortActiveTestRequestCommand)
             {
                 string abortResult = AbortActiveTestRequest(command, out bool aborted);
@@ -316,6 +326,7 @@ public static class OmniOpenEditorAutomation
                         "Omni.Editor.Manager.Tests.OmniEditorSpatialBoundaryTests",
                         "Omni.Editor.Manager.Tests.OmniInteractionTestSceneContractTests",
                         "Omni.Editor.Manager.Tests.LogicalLinearReferenceMeshRendererBrgTargetsTests",
+                        "Omni.Editor.Manager.Tests.OmniComparisonTargetCatalogTests",
                         "Omni.Editor.Manager.Tests.RadialSharedUnityTransformFastPathTests",
                     });
                 return;
@@ -327,6 +338,7 @@ public static class OmniOpenEditorAutomation
                     TestMode.EditMode, new[]
                     {
                         "Omni.Editor.Manager.Tests.LogicalLinearReferenceMeshRendererBrgTargetsTests",
+                        "Omni.Editor.Manager.Tests.OmniComparisonTargetCatalogTests",
                     });
                 return;
             }
@@ -4378,6 +4390,12 @@ public static class OmniOpenEditorAutomation
             return;
         }
 
+        if (!CanStartTestRunForLoadedScenes(out string sceneStateFailure))
+        {
+            WriteResponse(requestId, false, sceneStateFailure);
+            return;
+        }
+
         string normalizedSuiteKey = NormalizeTestSuiteKey(suiteKey);
         DisposeTestCallbacks();
         DeletePreviousTestResults(normalizedSuiteKey);
@@ -4397,6 +4415,66 @@ public static class OmniOpenEditorAutomation
             ReleaseTestRunner();
             throw;
         }
+    }
+
+    /// <summary>
+    /// 読み込み済みSceneの状態だけから、Test Runnerへ安全に処理を渡せるかを判定します。
+    /// </summary>
+    /// <param name="hasDirtyLoadedScene">未保存変更を持つ読み込み済みSceneがある場合はtrueです。</param>
+    /// <param name="failureReason">拒否時に外部ランナーへ返す理由です。許可時は空文字です。</param>
+    /// <returns>利用者の未保存Sceneを閉じる危険がない場合にtrueです。</returns>
+    private static bool CanStartTestRunForSceneState(
+        bool hasDirtyLoadedScene,
+        out string failureReason)
+    {
+        if (hasDirtyLoadedScene)
+        {
+            failureReason =
+                "Test run was not started because a loaded Scene has unsaved changes.";
+            return false;
+        }
+
+        failureReason = string.Empty;
+        return true;
+    }
+
+    /// <summary>
+    /// Unity Test Runnerへ処理を渡す前に、開いている全Sceneの未保存変更を保護します。
+    /// 保存済みSceneのsetup復元はTest Runnerに委譲し、完了応答は既存のcleanup待機後に返します。
+    /// </summary>
+    private static bool CanStartTestRunForLoadedScenes(out string failureReason)
+    {
+        bool hasDirtyLoadedScene = false;
+        string dirtyScenePath = string.Empty;
+        for (int sceneIndex = 0; sceneIndex < SceneManager.sceneCount; sceneIndex++)
+        {
+            Scene loadedScene = SceneManager.GetSceneAt(sceneIndex);
+            if (!loadedScene.isLoaded || !loadedScene.isDirty)
+            {
+                continue;
+            }
+
+            hasDirtyLoadedScene = true;
+            dirtyScenePath = string.IsNullOrEmpty(loadedScene.path)
+                ? loadedScene.name
+                : loadedScene.path;
+            if (string.IsNullOrEmpty(dirtyScenePath))
+            {
+                dirtyScenePath = "<untitled>";
+            }
+
+            break;
+        }
+
+        bool canStart = CanStartTestRunForSceneState(
+            hasDirtyLoadedScene,
+            out failureReason);
+        if (!canStart && !string.IsNullOrEmpty(dirtyScenePath))
+        {
+            failureReason += " Scene=" + dirtyScenePath;
+        }
+
+        return canStart;
     }
 
     private static bool CompleteEditModeTests(

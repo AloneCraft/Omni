@@ -112,7 +112,7 @@ namespace Omni.Editor.Overlay
             root.style.paddingLeft = 4.0f;
 
             Action refreshRenderPath = BuildRenderPathSection(root);
-            Action refreshClipping = BuildClippingPlanesSection(root, state);
+            Action refreshClipping = BuildClippingPlanesSection(root, state, targetSceneView);
             Action refreshGrid = BuildGridSection(root, controller, state);
             Action refreshNavigation = BuildNavigationSection(root);
 
@@ -299,7 +299,7 @@ namespace Omni.Editor.Overlay
         /// 直接編集し、基準カメラ(Observer)モードではその参照カメラのRadialCameraが供給する
         /// 値を読み取り専用で表示します。
         /// </summary>
-        private static Action BuildClippingPlanesSection(VisualElement root, OmniViewState state)
+        private static Action BuildClippingPlanesSection(VisualElement root, OmniViewState state, SceneView targetSceneView)
         {
             var header = new SelectableLabel(OmniL10n.Tr("Clipping Planes (Logical)"))
             {
@@ -331,13 +331,67 @@ namespace Omni.Editor.Overlay
 
             root.Add(header);
             root.Add(nearField);
+            var automaticNear = new Toggle("自動論理Near") { name = "OmniAutomaticLogicalNear" };
+            root.Add(automaticNear);
+            automaticNear.tooltip = "対象への距離とFで決めた編集尺度に合わせて、論理Nearを調整します。";
+            var nearHint = new HelpBox(
+                "論理Nearが編集尺度以上です。対象が消える場合は「自動論理Near」を有効にしてください。",
+                HelpBoxMessageType.Info) { name = "OmniEditingNearHint" };
+            root.Add(nearHint);
+            var editingScale = new SelectableLabel();
+            root.Add(editingScale);
+            var shortcutNotice = new HelpBox(
+                "補助キーは未割当です。Edit > Shortcuts > Omni/Editing で、既存キーと重ならない組合せを設定できます。",
+                HelpBoxMessageType.Info);
+            root.Add(shortcutNotice);
+            var editingActions = new VisualElement { name = "OmniEditingActions" };
+            var orbitRow = new VisualElement();
+            orbitRow.style.flexDirection = FlexDirection.Row;
+            foreach (var entry in new[]
+            {
+                (action: "OrbitLeft", label: "左15°"), (action: "OrbitRight", label: "右15°"),
+                (action: "OrbitUp", label: "上15°"), (action: "OrbitDown", label: "下15°"),
+            })
+            {
+                string action = entry.action;
+                var button = new Button(() => SceneViewNavigation.OmniEditingShortcuts.Execute(targetSceneView, action))
+                { text = entry.label, name = "Omni" + action, tooltip = "注視点と距離を保って視点を回転します。" };
+                button.style.flexGrow = 1;
+                orbitRow.Add(button);
+            }
+            editingActions.Add(orbitRow);
+            var distanceRow = new VisualElement();
+            distanceRow.style.flexDirection = FlexDirection.Row;
+            foreach (var entry in new[] { (action: "Closer", label: "1段近づく"), (action: "Further", label: "1段離れる") })
+            {
+                string action = entry.action;
+                var button = new Button(() => SceneViewNavigation.OmniEditingShortcuts.Execute(targetSceneView, action))
+                { text = entry.label, name = "Omni" + action };
+                button.style.flexGrow = 1;
+                distanceRow.Add(button);
+            }
+            editingActions.Add(distanceRow);
+            root.Add(editingActions);
+            var restoreView = new Button(() =>
+            {
+                SceneViewLogicalViewportController.RestoreEditingView(targetSceneView);
+            }) { text = "フォーカス前の視点へ戻る", name = "OmniRestoreEditingView" };
+            root.Add(restoreView);
+            automaticNear.RegisterValueChangedCallback(change =>
+            {
+                state.AutomaticLogicalNear = change.newValue;
+                SceneView.RepaintAll();
+                Refresh();
+            });
             root.Add(farField);
             root.Add(referenceLabel);
             root.Add(warningLabel);
 
             nearField.LogicalValueChanged += value =>
             {
-                OmniEditorSettings.instance.RadialLogicalNearClip = value;
+                state.LogicalNearClip = value;
+                state.AutomaticLogicalNear = false;
+                SceneView.RepaintAll();
                 Refresh();
             };
             farField.LogicalValueChanged += value =>
@@ -357,7 +411,18 @@ namespace Omni.Editor.Overlay
                 }
 
                 bool readOnly = isObserverMode;
-                nearField.SetEnabled(!readOnly);
+                nearField.SetEnabled(!readOnly && !state.AutomaticLogicalNear);
+                automaticNear.SetEnabled(!readOnly);
+                automaticNear.SetValueWithoutNotify(state.AutomaticLogicalNear);
+                nearHint.style.display = state.IsSelfCenteredRadialSceneViewActive && !state.AutomaticLogicalNear &&
+                    state.LogicalNearClip >= SceneViewLogicalViewportController.GetEditingSize(targetSceneView)
+                    ? DisplayStyle.Flex : DisplayStyle.None;
+                editingScale.text = "編集尺度: " + OmniLengthFormat.FormatOverlay(SceneViewLogicalViewportController.GetEditingSize(targetSceneView));
+                editingScale.tooltip = "Fでフォーカス。補助ボタンで注視点を保った15°回転と一定倍率の接近ができます。";
+                editingActions.SetEnabled(state.IsSelfCenteredRadialSceneViewActive && targetSceneView != null);
+                orbitRow.SetEnabled(targetSceneView != null && !targetSceneView.in2DMode && !targetSceneView.isRotationLocked);
+                restoreView.SetEnabled(state.IsSelfCenteredRadialSceneViewActive &&
+                    SceneViewLogicalViewportController.CanRestoreEditingView(targetSceneView));
                 farField.SetEnabled(!readOnly);
 
                 LogicalScalar near;
@@ -372,7 +437,7 @@ namespace Omni.Editor.Overlay
                 }
                 else
                 {
-                    near = OmniEditorSettings.instance.RadialLogicalNearClip;
+                    near = state.LogicalNearClip;
                     far = OmniEditorSettings.instance.RadialLogicalFarClip;
                     referenceLabel.text = readOnly
                         ? OmniL10n.Tr("No valid RadialCamera was found on the reference camera.")
@@ -382,7 +447,7 @@ namespace Omni.Editor.Overlay
                 nearField.SetLogicalValueWithoutNotify(near);
                 farField.SetLogicalValueWithoutNotify(far);
 
-                if (!readOnly &&
+                if (!readOnly && !state.AutomaticLogicalNear &&
                     !LogicalPrecisionValidation.TryGetPowerOfTwoExponent(
                         near, out _))
                 {

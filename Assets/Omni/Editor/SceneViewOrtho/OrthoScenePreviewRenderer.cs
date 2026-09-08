@@ -39,6 +39,7 @@ namespace Omni.Editor.SceneViewOrtho
         private static readonly int SmaxYId = Shader.PropertyToID("_OrthoWarp_SmaxY");
         private static readonly int SmaxZId = Shader.PropertyToID("_OrthoWarp_SmaxZ");
         private static readonly int LogicalNearId = Shader.PropertyToID("_OrthoWarp_LogicalNear");
+        private static readonly int DepthOffsetId = Shader.PropertyToID("_OrthoWarp_DepthOffset");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
         private static readonly int ObjectRelativeId=Shader.PropertyToID("_OrthoWarp_ObjectRelative");
@@ -148,6 +149,7 @@ namespace Omni.Editor.SceneViewOrtho
             // 含まない蓄積値のため、Ctrl+ホイールの拡大縮小ではZ窓の中心がズレず、かつ奥行き
             // 移動で実際に通り過ぎた対象は正しく背後に消える（J-3-a/c/d節）。
             material.SetVector(CamPosId,physicalWarpOrigin);
+            material.SetFloat(DepthOffsetId, state.OrthoWarpDepthOffset);
             material.SetVector(CamRightId, camT.right);
             material.SetVector(CamUpId, camT.up);
             material.SetVector(CamForwardId, camT.forward);
@@ -168,8 +170,7 @@ namespace Omni.Editor.SceneViewOrtho
             // （四隅の過剰クリップ補正が要らない唯一の経路）。float の表現域を下回る極小値は
             // 0 へ潰れますが、その場合の意味は「カメラ位置そのものより手前だけを切る」で
             // 正しい側です。
-            LogicalScalar logicalNear =
-                OmniEditorSettings.instance.RadialLogicalNearClip;
+            LogicalScalar logicalNear = state.LogicalNearClip;
             material.SetFloat(
                 LogicalNearId,
                 logicalNear.TryToFloat(out float shaderNear)
@@ -185,7 +186,8 @@ namespace Omni.Editor.SceneViewOrtho
                     continue;
                 }
 
-                if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
+                if (!renderer.enabled || !renderer.gameObject.activeInHierarchy ||
+                    SceneVisibilityManager.instance.IsHidden(renderer.gameObject))
                 {
                     continue;
                 }

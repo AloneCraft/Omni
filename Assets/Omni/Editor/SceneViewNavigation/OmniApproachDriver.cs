@@ -133,7 +133,7 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             // Inspectorの距離値はLogical正本から直接受け取り、以降もLogical演算に留めます。
-            LogicalScalar minimum = settings.ApproachMinimumSurfaceDistance;
+            LogicalScalar minimum = ResolveMinimumSurfaceDistance(radius, currentDistance);
             if (!(minimum > LogicalScalar.Zero) ||
                 !OmniNavigationMath.TryResolveApproachDistance(
                     currentDistance, steps, settings.ApproachStepRatio,
@@ -269,7 +269,7 @@ namespace Omni.Editor.SceneViewNavigation
                     surfaceDistance,
                     steps,
                     OmniEditorSettings.instance.ApproachStepRatio,
-                    OmniEditorSettings.instance.ApproachMinimumSurfaceDistance,
+                    ResolveMinimumSurfaceDistance(anchor.LogicalRadius, surfaceDistance),
                     out LogicalScalar newSurfaceDistance) ||
                 !LogicalScalar.TryAdd(
                     newSurfaceDistance, anchor.LogicalRadius, out LogicalScalar newCentreDistance) ||
@@ -286,8 +286,23 @@ namespace Omni.Editor.SceneViewNavigation
 
 
         /// <summary>
-        /// 方向と大きさから論理オフセットを作り、指定した論理位置へ加算します。
+        /// 対象の半径に応じた接近限界を求め、絶対距離設定による極小域での後退を防ぎます。
         /// </summary>
+        internal static LogicalScalar ResolveMinimumSurfaceDistance(LogicalScalar radius, LogicalScalar surfaceDistance)
+        {
+            LogicalScalar configured = OmniEditorSettings.instance.ApproachMinimumSurfaceDistance;
+            LogicalScalar scale = radius;
+            if (!(scale > LogicalScalar.Zero) && !TryAbsolute(surfaceDistance, out scale)) return configured;
+            // 設定値は上限として使い、極小対象では半径の1%まで下げます。
+            // 絶対1µmを強制すると、nm対象への接近が逆向きのジャンプになります。
+            if (!LogicalScalar.TryFromFloat(0.01f, out var fraction) ||
+                !LogicalScalar.TryMultiply(scale, fraction, out var relative)) return configured;
+            LogicalScalar.TryScaleByPowerOfTwo(LogicalScalar.One, -LogicalPrecision.FractionalBits, out var quantum);
+            if (relative < quantum) relative = quantum;
+            return relative < configured ? relative : configured;
+        }
+
+        /// <summary>方向と大きさから論理オフセットを作り、指定した論理位置へ加算します。</summary>
         private static bool TryOffsetLogicalPosition(
             in LogicalPosition3 position,
             in LogicalVector3 direction,

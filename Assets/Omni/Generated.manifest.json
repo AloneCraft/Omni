@@ -30,6 +30,13 @@
             "sourceName": ""
         },
         {
+            "path": "Assets/Omni/Generated/Bake/Galaxy.RadialBake.asset",
+            "guid": "8c74ac5f1e873374ca567b6b2443bc88",
+            "sourceGuid": "",
+            "sourceLocalId": 0,
+            "sourceName": ""
+        },
+        {
             "path": "Assets/Omni/Generated/Bake/GardenScene.RadialBake.asset",
             "guid": "c4201e91fc5b1994cbd0506e0bb7305b",
             "sourceGuid": "",

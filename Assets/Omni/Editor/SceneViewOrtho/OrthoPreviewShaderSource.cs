@@ -41,6 +41,7 @@ Shader ""Hidden/Omni/OrthoScenePreview""
         _OrthoWarp_ObjectBasisRow1(""Object Basis Row 1"", Vector) = (0, 1, 0, 0)
         _OrthoWarp_ObjectBasisRow2(""Object Basis Row 2"", Vector) = (0, 0, 1, 0)
         _OrthoWarp_LogicalNear(""Logical Near Clip"", Float) = 0
+        _OrthoWarp_DepthOffset(""Warp Origin Depth Offset"", Float) = 0
     }
 
     SubShader
@@ -80,8 +81,9 @@ Shader ""Hidden/Omni/OrthoScenePreview""
                 float _OrthoWarp_SmaxY;
                 float _OrthoWarp_SmaxZ;
                 float _OrthoWarp_LogicalNear;
+                float _OrthoWarp_DepthOffset;
                 float4 _MainTex_ST;
-                half4 _Color;
+                float4 _Color;
             CBUFFER_END
 
             TEXTURE2D(_MainTex);
@@ -152,7 +154,8 @@ Shader ""Hidden/Omni/OrthoScenePreview""
                     return 0.0;
                 }
 
-                float safeHalfExtent=max(halfExtent,0.0001);
+                // 長さの固定床(旧0.1mm)はナノ対象を消すため、float正規化数の床だけを使います。
+                float safeHalfExtent=max(halfExtent,1.175494351e-38);
                 float safeSmax=max(smax,1.0001);
                 float log2Q=log2(magnitude)+exponent-log2(safeHalfExtent);
                 float signValue=sign(mantissa);
@@ -178,10 +181,10 @@ Shader ""Hidden/Omni/OrthoScenePreview""
                     cameraMantissa.y,relativeExponent,_OrthoWarp_Hh,_OrthoWarp_SmaxY);
                 float warpedZ=OrthoMapAxisExponent(
                     cameraMantissa.z,relativeExponent,_OrthoWarp_Dz,_OrthoWarp_SmaxZ);
-                return _OrthoWarp_CamPos.xyz
-                    +(_OrthoWarp_CamRight.xyz*(warpedX*_OrthoWarp_Hw))
-                    +(_OrthoWarp_CamUp.xyz*(warpedY*_OrthoWarp_Hh))
-                    +(_OrthoWarp_CamForward.xyz*(warpedZ*_OrthoWarp_Dz));
+                // 絶対world座標へ戻すと巨大な共通原点に極小差分が吸収されます。
+                // 圧縮結果を直接view空間へ渡します（Unityのview前方は-Z）。
+                return float3(warpedX*_OrthoWarp_Hw, warpedY*_OrthoWarp_Hh,
+                    -(warpedZ*_OrthoWarp_Dz+_OrthoWarp_DepthOffset));
             }
 
             // 論理 Near 平面までの符号付き距離です。負ならカメラ前方の Near より手前で、
@@ -200,7 +203,7 @@ Shader ""Hidden/Omni/OrthoScenePreview""
             {
                 float forwardMantissa=dot(relativeMantissa,_OrthoWarp_CamForward.xyz);
                 float scale=exp2(clamp(relativeExponent,-125.0,125.0));
-                return (forwardMantissa*scale)-_OrthoWarp_LogicalNear;
+                return (forwardMantissa*scale)+_OrthoWarp_DepthOffset-_OrthoWarp_LogicalNear;
             }
 
             Varyings OrthoPreviewVertex(Attributes input)
@@ -220,15 +223,15 @@ Shader ""Hidden/Omni/OrthoScenePreview""
                     _OrthoWarp_ObjectExponents.y,
                     relativeMantissa,
                     relativeExponent);
-                float3 warpedWS=OrthoWarpRelativeExponent(relativeMantissa,relativeExponent);
-                output.positionCS=TransformWorldToHClip(warpedWS);
+                float3 warpedVS=OrthoWarpRelativeExponent(relativeMantissa,relativeExponent);
+                output.positionCS=mul(UNITY_MATRIX_P,float4(warpedVS,1.0));
                 output.uv = TRANSFORM_TEX(input.uv, _MainTex);
                 output.logicalNearDistance=OrthoLogicalNearDistance(
                     relativeMantissa,relativeExponent);
                 return output;
             }
 
-            half4 OrthoPreviewFragment(Varyings input) : SV_TARGET
+            float4 OrthoPreviewFragment(Varyings input) : SV_TARGET
             {
                 // 論理 Near 平面での部分クリップ。Renderer 単位で消すのではなくピクセル単位で
                 // 落とすため、平面を横切るメッシュは切断されたように部分描画されます。

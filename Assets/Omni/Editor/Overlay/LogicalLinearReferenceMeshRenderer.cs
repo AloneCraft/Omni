@@ -12,7 +12,6 @@ using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.UIElements;
 
 namespace Omni.Editor.Overlay
 {
@@ -39,14 +38,6 @@ namespace Omni.Editor.Overlay
     internal static class LogicalLinearReferenceMeshRenderer
     {
         private enum MeshSide { Standard, Radial }
-
-        /// <summary>Scene Viewの左クリックをOmniが引き受ける表示経路です。</summary>
-        private enum PanelPickingRoute
-        {
-            None,
-            SelfCentered,
-            Comparison,
-        }
 
         /// <summary>
         /// ドラッグ開始時に保存する 1 対象ぶんの姿勢です。
@@ -271,13 +262,9 @@ namespace Omni.Editor.Overlay
         private static readonly List<(float SqrDistance, Renderer Renderer, Terrain Terrain)>
             s_Candidates = new();
 
-        private static readonly HashSet<Renderer> s_RadialTargetLookup = new();
-        private static readonly HashSet<Terrain> s_RadialTerrainLookup = new();
-        // BRGがScene Meshの描画所有権を取得すると、Authoring Rendererは二重描画防止のため
-        // RadialGlobalRenderSystem.Targetsから除外されます。比較表示はその正本も必要なので、
-        // Legacy対象と恒久抑止対象を毎回この再利用Listへ統合します。
-        private static readonly List<Renderer> s_EffectiveRadialTargets = new();
-        private static readonly List<Renderer> s_PersistentlySuppressedTargets = new();
+        // Legacy、BRG所有中のAuthoring正本、Terrainを一つの操作スナップショットへ統合し、
+        // 描画・Picking・SceneVisibilityが同じ対象集合を使うようにします。
+        private static readonly OmniComparisonTargetCatalog s_ComparisonTargets = new();
 
         // Terrain の格子は毎 SceneGUI で作り直すと重いので Terrain ごとに使い回します。
         // ハイトマップを編集しても Terrain 側の参照は変わらないため取り直せませんが、
@@ -487,461 +474,6 @@ namespace Omni.Editor.Overlay
         private static bool s_PanelPointerShouldCapture;
         private static PanelPickingRoute s_PickingDiagnosticRoute;
 
-        /// <summary>
-        /// UI Toolkit のパネルで先取りした自己中心／基準カメラ比較表示のポインター操作です。
-        /// GPU Picking は Camera.current / HandleUtility の文脈が揃う次の SceneGUI でだけ実行します。
-        /// </summary>
-        private readonly struct PendingPanelPointerSelection
-        {
-            internal PendingPanelPointerSelection(
-                Vector2 start,
-                Vector2 end,
-                EventModifiers modifiers,
-                bool marquee,
-                PanelPickingRoute route)
-            {
-                Start = start;
-                End = end;
-                Modifiers = modifiers;
-                Marquee = marquee;
-                Route = route;
-            }
-
-            internal Vector2 Start { get; }
-            internal Vector2 End { get; }
-            internal EventModifiers Modifiers { get; }
-            internal bool Marquee { get; }
-            internal PanelPickingRoute Route { get; }
-        }
-
-        /// <summary>
-        /// Unity 6.5 では巨大な未ワープ Renderer の native picking が SceneView.beforeSceneGui
-        /// より前で MouseDown を処理する場合があります。公開 UI Toolkit パネルの TrickleDown
-        /// だけで入力を所有し、選択処理そのものは次の SceneGUI へ遅延します。
-        /// </summary>
-        private sealed class SceneViewPanelPointerRouter : IDisposable
-        {
-            private readonly SceneView m_SceneView;
-            private VisualElement m_PanelRoot;
-            private IMGUIContainer m_CaptureTarget;
-            private int m_PointerId = -1;
-            private Vector2 m_Start;
-            private Vector2 m_Current;
-            private EventModifiers m_Modifiers;
-            private bool m_OwnsPointer;
-            private bool m_Marquee;
-            private PanelPickingRoute m_Route;
-            private bool m_HasPending;
-            private PendingPanelPointerSelection m_Pending;
-
-            internal SceneViewPanelPointerRouter(SceneView sceneView)
-            {
-                m_SceneView = sceneView;
-            }
-
-            internal bool OwnsPointer => m_OwnsPointer;
-
-            /// <summary>
-            /// UI ToolkitがPointerUpを再送しないUnity 6.5経路では、同じ実入力のraw IMGUI
-            /// MouseUpを使って保留選択を確定します。既にPointerUpで確定済みなら何もしません。
-            /// </summary>
-            internal bool ObserveOwnedImguiEvent(Event e, PanelPickingRoute route)
-            {
-                if (m_HasPending && m_Pending.Route == route)
-                {
-                    return true;
-                }
-                if (!m_OwnsPointer || m_Route != route || e == null)
-                {
-                    return false;
-                }
-
-                EventType type = e.type == EventType.Used ? e.rawType : e.type;
-                if (type == EventType.MouseDrag)
-                {
-                    m_Current = e.mousePosition;
-                    m_Modifiers = e.modifiers;
-                    float distance = Vector2.Distance(m_Start, m_Current);
-                    m_Marquee |= distance > MarqueeMinDragDistance;
-                    s_PickingDiagnosticMouseDragSeen = true;
-                    s_PickingDiagnosticMouseDragPosition = m_Current;
-                    s_PickingDiagnosticMouseDragDistance = distance;
-                    return true;
-                }
-                if (type == EventType.MouseUp && e.button == 0)
-                {
-                    m_Current = e.mousePosition;
-                    m_Modifiers = e.modifiers;
-                    bool marquee = ResolveSelfCenteredMarqueeForTesting(
-                        m_Marquee, m_Start, m_Current);
-                    m_Pending = new PendingPanelPointerSelection(
-                        m_Start, m_Current, m_Modifiers, marquee, m_Route);
-                    m_HasPending = true;
-                    s_PickingDiagnosticMouseUpSeen = true;
-                    s_PickingDiagnosticMouseUpMode = true;
-                    s_PickingDiagnosticMouseUpState = true;
-                    s_PickingDiagnosticMouseUpMarquee = marquee;
-                    ReleasePointerCapture();
-                    m_SceneView.Repaint();
-                    return true;
-                }
-                if (type == EventType.Ignore)
-                {
-                    CancelActivePointer(clearPending: true);
-                }
-                return true;
-            }
-
-            internal bool TryGetActiveMarquee(out Rect rect)
-            {
-                rect = default;
-                if (!m_OwnsPointer || !m_Marquee)
-                {
-                    return false;
-                }
-
-                rect = BuildRect(m_Start, m_Current);
-                return true;
-            }
-
-            internal bool TryTakePending(out PendingPanelPointerSelection pending)
-            {
-                pending = m_Pending;
-                if (!m_HasPending)
-                {
-                    return false;
-                }
-
-                m_HasPending = false;
-                m_Pending = default;
-                return true;
-            }
-
-            internal void EnsureRegistered()
-            {
-                VisualElement panelRoot = m_SceneView != null
-                    ? m_SceneView.rootVisualElement.panel?.visualTree
-                    : null;
-                if (ReferenceEquals(panelRoot, m_PanelRoot))
-                {
-                    return;
-                }
-
-                Unregister();
-                m_PanelRoot = panelRoot;
-                if (m_PanelRoot == null)
-                {
-                    return;
-                }
-
-                m_PanelRoot.RegisterCallback<PointerDownEvent>(
-                    OnPointerDown, TrickleDown.TrickleDown);
-                m_PanelRoot.RegisterCallback<PointerMoveEvent>(
-                    OnPointerMove, TrickleDown.TrickleDown);
-                m_PanelRoot.RegisterCallback<PointerUpEvent>(
-                    OnPointerUp, TrickleDown.TrickleDown);
-                m_PanelRoot.RegisterCallback<PointerCancelEvent>(
-                    OnPointerCancel, TrickleDown.TrickleDown);
-                m_PanelRoot.RegisterCallback<PointerCaptureOutEvent>(
-                    OnPointerCaptureOut, TrickleDown.TrickleDown);
-                m_PanelRoot.RegisterCallback<DetachFromPanelEvent>(OnDetachFromPanel);
-            }
-
-            internal void CancelIfModeUnavailable(OmniViewState state)
-            {
-                PanelPickingRoute currentRoute = ResolvePanelPickingRoute(m_SceneView, state);
-                bool activeRouteMatches = !m_OwnsPointer || currentRoute == m_Route;
-                bool pendingRouteMatches = !m_HasPending || currentRoute == m_Pending.Route;
-                if (currentRoute == PanelPickingRoute.None ||
-                    !activeRouteMatches || !pendingRouteMatches)
-                {
-                    CancelActivePointer(clearPending: true);
-                }
-            }
-
-            public void Dispose()
-            {
-                Unregister();
-                m_HasPending = false;
-                m_Pending = default;
-            }
-
-            private void OnPointerDown(PointerDownEvent pointerEvent)
-            {
-                IMGUIContainer canvas = pointerEvent?.target as IMGUIContainer;
-                bool targetIsSceneCanvas = canvas != null &&
-                    IsDescendantOf(canvas, m_SceneView?.rootVisualElement);
-                OmniViewState state = m_SceneView != null
-                    ? OmniViewStateRegistry.GetOrCreate(m_SceneView)
-                    : null;
-                PanelPickingRoute route = ResolvePanelPickingRoute(m_SceneView, state);
-                ResolvePanelPickingLayout(
-                    m_SceneView,
-                    route,
-                    out int pickingControl,
-                    out bool layoutMatches,
-                    out bool cachedLayoutMatches,
-                    out bool cachedCaptureEligible,
-                    out int cachedNearestControl);
-                bool alreadyOwned = m_OwnsPointer ||
-                    IsPickingControlOwned(route, m_SceneView);
-                int hotControl = GUIUtility.hotControl;
-                int nearestControl = ResolvePanelPointerNearestForTesting(
-                    cachedLayoutMatches,
-                    cachedCaptureEligible,
-                    cachedNearestControl,
-                    HandleUtility.nearestControl);
-                bool shouldCapture = ShouldCapturePanelPointerForTesting(
-                    pointerEvent?.button ?? -1,
-                    pointerEvent?.altKey ?? false,
-                    targetIsSceneCanvas,
-                    route != PanelPickingRoute.None,
-                    layoutMatches,
-                    alreadyOwned,
-                    hotControl,
-                    pickingControl,
-                    nearestControl);
-                s_PanelPointerDownSeenCount++;
-                s_PanelPointerTargetDiagnostic = DescribeTarget(
-                    pointerEvent?.target as VisualElement,
-                    m_SceneView?.rootVisualElement);
-                s_PanelPointerTargetIsSceneCanvas = targetIsSceneCanvas;
-                s_PanelPointerRadialModeActive = route != PanelPickingRoute.None;
-                s_PanelPointerLayoutMatches = layoutMatches;
-                s_PanelPointerAlreadyOwned = alreadyOwned;
-                s_PanelPointerHotControl = hotControl;
-                s_PanelPointerSelfControl = pickingControl;
-                s_PanelPointerNearestControl = nearestControl;
-                s_PanelPointerShouldCapture = shouldCapture;
-                s_PickingDiagnosticRoute = route;
-
-                if (!shouldCapture)
-                {
-                    return;
-                }
-
-                m_CaptureTarget = canvas;
-                m_PointerId = pointerEvent.pointerId;
-                m_Start = ToCanvasPosition(canvas, pointerEvent.position);
-                m_Current = m_Start;
-                m_Modifiers = BuildModifiers(pointerEvent);
-                m_Marquee = false;
-                m_Route = route;
-                m_OwnsPointer = true;
-                m_HasPending = false;
-                m_Pending = default;
-                m_CaptureTarget.CapturePointer(m_PointerId);
-
-                s_PickingDiagnosticMouseDownSeen = true;
-                s_PickingDiagnosticMouseDownMode = true;
-                s_PickingDiagnosticMouseDownState = true;
-                s_PickingDiagnosticMouseDownCaptured = true;
-                s_PickingDiagnosticMouseDownPosition = m_Start;
-                s_PickingDiagnosticMouseDragPosition = m_Start;
-                s_PickingDiagnosticMouseDragDistance = 0.0f;
-                s_PickingDiagnosticMouseUpMarquee = false;
-
-                Consume(pointerEvent);
-            }
-
-            private void OnPointerMove(PointerMoveEvent pointerEvent)
-            {
-                if (!IsOwnedPointer(pointerEvent?.pointerId ?? -1))
-                {
-                    return;
-                }
-
-                m_Current = ToCanvasPosition(m_CaptureTarget, pointerEvent.position);
-                m_Modifiers = BuildModifiers(pointerEvent);
-                float distance = Vector2.Distance(m_Start, m_Current);
-                m_Marquee |= distance > MarqueeMinDragDistance;
-                s_PickingDiagnosticMouseDragSeen = true;
-                s_PickingDiagnosticMouseDragPosition = m_Current;
-                s_PickingDiagnosticMouseDragDistance = distance;
-                m_SceneView.Repaint();
-                Consume(pointerEvent);
-            }
-
-            private void OnPointerUp(PointerUpEvent pointerEvent)
-            {
-                if (!IsOwnedPointer(pointerEvent?.pointerId ?? -1) || pointerEvent.button != 0)
-                {
-                    return;
-                }
-
-                m_Current = ToCanvasPosition(m_CaptureTarget, pointerEvent.position);
-                m_Modifiers = BuildModifiers(pointerEvent);
-                bool marquee = ResolveSelfCenteredMarqueeForTesting(
-                    m_Marquee, m_Start, m_Current);
-                m_Pending = new PendingPanelPointerSelection(
-                    m_Start, m_Current, m_Modifiers, marquee, m_Route);
-                m_HasPending = true;
-                s_PickingDiagnosticMouseUpSeen = true;
-                s_PickingDiagnosticMouseUpMode = true;
-                s_PickingDiagnosticMouseUpState = true;
-                s_PickingDiagnosticMouseUpMarquee = marquee;
-
-                ReleasePointerCapture();
-                m_SceneView.Repaint();
-                Consume(pointerEvent);
-            }
-
-            private void OnPointerCancel(PointerCancelEvent pointerEvent)
-            {
-                if (!IsOwnedPointer(pointerEvent?.pointerId ?? -1))
-                {
-                    return;
-                }
-
-                CancelActivePointer(clearPending: true);
-                Consume(pointerEvent);
-            }
-
-            private void OnPointerCaptureOut(PointerCaptureOutEvent pointerEvent)
-            {
-                if (m_OwnsPointer && pointerEvent != null &&
-                    pointerEvent.pointerId == m_PointerId)
-                {
-                    CancelActivePointer(clearPending: true);
-                }
-            }
-
-            private void OnDetachFromPanel(DetachFromPanelEvent evt)
-            {
-                // 子のラベル更新はパネル破棄ではありません。確定待ちのクリックを保持します。
-                if (!ReferenceEquals(evt.target, m_PanelRoot)) return;
-                CancelActivePointer(clearPending: true);
-                m_PanelRoot = null;
-            }
-
-            private void CancelActivePointer(bool clearPending)
-            {
-                ReleasePointerCapture();
-                if (clearPending)
-                {
-                    m_HasPending = false;
-                    m_Pending = default;
-                }
-            }
-
-            private void ReleasePointerCapture()
-            {
-                IMGUIContainer target = m_CaptureTarget;
-                int pointerId = m_PointerId;
-                m_CaptureTarget = null;
-                m_PointerId = -1;
-                m_OwnsPointer = false;
-                m_Marquee = false;
-                m_Route = PanelPickingRoute.None;
-                if (target != null && pointerId >= 0 && target.HasPointerCapture(pointerId))
-                {
-                    target.ReleasePointer(pointerId);
-                }
-            }
-
-            private bool IsOwnedPointer(int pointerId) =>
-                m_OwnsPointer && pointerId >= 0 && pointerId == m_PointerId;
-
-            private void Unregister()
-            {
-                CancelActivePointer(clearPending: true);
-                if (m_PanelRoot == null)
-                {
-                    return;
-                }
-
-                m_PanelRoot.UnregisterCallback<PointerDownEvent>(
-                    OnPointerDown, TrickleDown.TrickleDown);
-                m_PanelRoot.UnregisterCallback<PointerMoveEvent>(
-                    OnPointerMove, TrickleDown.TrickleDown);
-                m_PanelRoot.UnregisterCallback<PointerUpEvent>(
-                    OnPointerUp, TrickleDown.TrickleDown);
-                m_PanelRoot.UnregisterCallback<PointerCancelEvent>(
-                    OnPointerCancel, TrickleDown.TrickleDown);
-                m_PanelRoot.UnregisterCallback<PointerCaptureOutEvent>(
-                    OnPointerCaptureOut, TrickleDown.TrickleDown);
-                m_PanelRoot.UnregisterCallback<DetachFromPanelEvent>(OnDetachFromPanel);
-                m_PanelRoot = null;
-            }
-
-            private static bool IsDescendantOf(
-                VisualElement element, VisualElement expectedAncestor)
-            {
-                for (VisualElement current = element;
-                     current != null;
-                     current = current.parent)
-                {
-                    if (ReferenceEquals(current, expectedAncestor))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-
-            private static string DescribeTarget(
-                VisualElement element, VisualElement sceneViewRoot)
-            {
-                if (element == null)
-                {
-                    return "<null>";
-                }
-
-                var parts = new List<string>(6);
-                for (VisualElement current = element;
-                     current != null && parts.Count < 6;
-                     current = current.parent)
-                {
-                    parts.Add(
-                        $"{current.GetType().Name}#{current.name ?? string.Empty}" +
-                        (ReferenceEquals(current, sceneViewRoot) ? "[SceneRoot]" : string.Empty));
-                }
-
-                return string.Join(" <- ", parts);
-            }
-
-            private static Vector2 ToCanvasPosition(
-                VisualElement canvas, Vector3 panelPosition)
-            {
-                return canvas != null
-                    ? canvas.WorldToLocal(new Vector2(panelPosition.x, panelPosition.y))
-                    : new Vector2(panelPosition.x, panelPosition.y);
-            }
-
-            private static EventModifiers BuildModifiers(IPointerEvent pointerEvent)
-            {
-                EventModifiers modifiers = EventModifiers.None;
-                if (pointerEvent.shiftKey) modifiers |= EventModifiers.Shift;
-                if (pointerEvent.ctrlKey) modifiers |= EventModifiers.Control;
-                if (pointerEvent.commandKey) modifiers |= EventModifiers.Command;
-                if (pointerEvent.altKey) modifiers |= EventModifiers.Alt;
-                return modifiers;
-            }
-
-            private static Rect BuildRect(Vector2 start, Vector2 end)
-            {
-                return new Rect(
-                    Mathf.Min(start.x, end.x),
-                    Mathf.Min(start.y, end.y),
-                    Mathf.Abs(end.x - start.x),
-                    Mathf.Abs(end.y - start.y));
-            }
-
-            private static void Consume(EventBase pointerEvent)
-            {
-                // StopPropagation は同じ panel root に登録された検証observerを残しつつ、
-                // Scene View本体のnative pickingへ入力が降りることだけを防ぎます。
-                // PreventDefault は Unity 6.5 で非推奨になったため、同じ「既定動作を行わせない」
-                // 意味を FocusController.IgnoreEvent で表します。
-                pointerEvent.StopPropagation();
-                (pointerEvent.target as VisualElement)?.focusController?.IgnoreEvent(pointerEvent);
-            }
-        }
-
-        private static readonly Dictionary<SceneView, SceneViewPanelPointerRouter>
-            s_PanelPointerRouters = new();
-
         internal static string SelfCenteredPickingDiagnostic =>
             $"route={s_PickingDiagnosticRoute}; " +
             $"down(seen={s_PickingDiagnosticMouseDownSeen}, " +
@@ -977,7 +509,7 @@ namespace Omni.Editor.Overlay
             $"capture={s_PanelPointerShouldCapture})";
 
         // クリックと矩形ドラッグの判別しきい値（ピクセル）。
-        private const float MarqueeMinDragDistance = 5f;
+        internal const float MarqueeMinDragDistance = 5f;
         private const float SelfCenteredSelectionFrustumPixelPadding = 2f;
         private const float SelfCenteredSelectionFrustumRelativeExtentPadding = 1.0e-6f;
         // Unity Renderer pickingは画面上の実ヒットを距離0で登録します。同じ0では
@@ -1871,11 +1403,69 @@ namespace Omni.Editor.Overlay
                     : currentNearestControl;
         }
 
+        /// <summary>パネル段階の所有権評価を診断スナップショットへ記録します。</summary>
+        internal static void RecordPanelPointerEvaluationDiagnostic(
+            string targetDiagnostic,
+            bool targetIsSceneCanvas,
+            bool radialModeActive,
+            bool layoutMatches,
+            bool alreadyOwned,
+            int hotControl,
+            int pickingControl,
+            int nearestControl,
+            bool shouldCapture,
+            PanelPickingRoute route)
+        {
+            s_PanelPointerDownSeenCount++;
+            s_PanelPointerTargetDiagnostic = targetDiagnostic;
+            s_PanelPointerTargetIsSceneCanvas = targetIsSceneCanvas;
+            s_PanelPointerRadialModeActive = radialModeActive;
+            s_PanelPointerLayoutMatches = layoutMatches;
+            s_PanelPointerAlreadyOwned = alreadyOwned;
+            s_PanelPointerHotControl = hotControl;
+            s_PanelPointerSelfControl = pickingControl;
+            s_PanelPointerNearestControl = nearestControl;
+            s_PanelPointerShouldCapture = shouldCapture;
+            s_PickingDiagnosticRoute = route;
+        }
+
+        /// <summary>所有したPointerDownを診断スナップショットへ記録します。</summary>
+        internal static void RecordPanelPointerDownDiagnostic(Vector2 start)
+        {
+            s_PickingDiagnosticMouseDownSeen = true;
+            s_PickingDiagnosticMouseDownMode = true;
+            s_PickingDiagnosticMouseDownState = true;
+            s_PickingDiagnosticMouseDownCaptured = true;
+            s_PickingDiagnosticMouseDownPosition = start;
+            s_PickingDiagnosticMouseDragPosition = start;
+            s_PickingDiagnosticMouseDragDistance = 0.0f;
+            s_PickingDiagnosticMouseUpMarquee = false;
+        }
+
+        /// <summary>所有中PointerMoveを診断スナップショットへ記録します。</summary>
+        internal static void RecordPanelPointerDragDiagnostic(
+            Vector2 current,
+            float distance)
+        {
+            s_PickingDiagnosticMouseDragSeen = true;
+            s_PickingDiagnosticMouseDragPosition = current;
+            s_PickingDiagnosticMouseDragDistance = distance;
+        }
+
+        /// <summary>確定したPointerUpを診断スナップショットへ記録します。</summary>
+        internal static void RecordPanelPointerUpDiagnostic(bool marquee)
+        {
+            s_PickingDiagnosticMouseUpSeen = true;
+            s_PickingDiagnosticMouseUpMode = true;
+            s_PickingDiagnosticMouseUpState = true;
+            s_PickingDiagnosticMouseUpMarquee = marquee;
+        }
+
         /// <summary>
         /// 現在のScene Viewで、Omniがパネル段階から左クリックを所有する表示経路を返します。
         /// LogicalOriginalTransformの基準カメラ比較表示と、自己中心Radial表示の双方で使います。
         /// </summary>
-        private static PanelPickingRoute ResolvePanelPickingRoute(
+        internal static PanelPickingRoute ResolvePanelPickingRoute(
             SceneView sceneView, OmniViewState state)
         {
             if (sceneView == null || sceneView.camera == null ||
@@ -1923,7 +1513,7 @@ namespace Omni.Editor.Overlay
         /// <summary>
         /// UI ToolkitのPointerDown時に使う、直前LayoutのScene View固有Control情報を解決します。
         /// </summary>
-        private static void ResolvePanelPickingLayout(
+        internal static void ResolvePanelPickingLayout(
             SceneView sceneView,
             PanelPickingRoute route,
             out int controlId,
@@ -1956,7 +1546,7 @@ namespace Omni.Editor.Overlay
             cachedNearestControl = s_SelfCenteredPanelLayoutNearestControl;
         }
 
-        private static bool IsPickingControlOwned(
+        internal static bool IsPickingControlOwned(
             PanelPickingRoute route, SceneView sceneView)
         {
             if (sceneView == null)
@@ -1980,20 +1570,7 @@ namespace Omni.Editor.Overlay
         internal static void EnsurePanelPointerInput(
             SceneView sceneView, OmniViewState state)
         {
-            if (sceneView == null)
-            {
-                return;
-            }
-
-            if (!s_PanelPointerRouters.TryGetValue(
-                    sceneView, out SceneViewPanelPointerRouter router))
-            {
-                router = new SceneViewPanelPointerRouter(sceneView);
-                s_PanelPointerRouters.Add(sceneView, router);
-            }
-
-            router.EnsureRegistered();
-            router.CancelIfModeUnavailable(state);
+            OmniSceneViewSelectionInput.Ensure(sceneView, state);
         }
 
         /// <summary>
@@ -2002,30 +1579,32 @@ namespace Omni.Editor.Overlay
         private static bool TryObservePanelOwnedImguiEvent(
             SceneView sceneView, PanelPickingRoute route, Event e)
         {
-            return sceneView != null &&
-                s_PanelPointerRouters.TryGetValue(
-                    sceneView, out SceneViewPanelPointerRouter router) &&
-                router.ObserveOwnedImguiEvent(e, route);
+            return OmniSceneViewSelectionInput.ObserveOwnedImguiEvent(
+                sceneView,
+                route,
+                e);
         }
 
         internal static bool ProcessPanelPointerInput(
             SceneView sceneView, OmniViewState state)
         {
-            if (sceneView == null || Event.current == null ||
-                !s_PanelPointerRouters.TryGetValue(
-                    sceneView, out SceneViewPanelPointerRouter router))
+            if (sceneView == null || Event.current == null)
             {
                 return false;
             }
 
             if (Event.current.type == EventType.Repaint &&
-                router.TryGetActiveMarquee(out Rect activeRect))
+                OmniSceneViewSelectionInput.TryGetActiveMarquee(
+                    sceneView,
+                    out Rect activeRect))
             {
                 DrawMarquee(activeRect);
             }
 
             if (Event.current.type != EventType.Repaint ||
-                !router.TryTakePending(out PendingPanelPointerSelection pending))
+                !OmniSceneViewSelectionInput.TryTakePending(
+                    sceneView,
+                    out PendingPanelPointerSelection pending))
             {
                 return false;
             }
@@ -2112,14 +1691,7 @@ namespace Omni.Editor.Overlay
 
         private static void DisposePanelPointerRouters()
         {
-            foreach (KeyValuePair<SceneView, SceneViewPanelPointerRouter> pair in
-                     s_PanelPointerRouters)
-            {
-                pair.Value?.Dispose();
-            }
-
-            s_PanelPointerRouters.Clear();
-
+            OmniSceneViewSelectionInput.DisposeAll();
 
             s_ComparisonPickingControlId = 0;
             s_ComparisonPickingSceneViewId = EntityId.None;
@@ -3601,6 +3173,7 @@ namespace Omni.Editor.Overlay
         /// </remarks>
         private static void ApplyClickSelection(Event e, SceneView sceneView, OmniViewState state)
         {
+            RefreshRadialTargetLookups();
             Ray ray = HandleUtility.GUIPointToWorldRay(e.mousePosition);
             if (state != null &&
                 state.StandardDisplayMode != OmniMeshDisplayMode.None &&
@@ -3655,6 +3228,7 @@ namespace Omni.Editor.Overlay
             in RadialSettings curve,
             in SceneViewLogicalRenderContext context)
         {
+            RefreshRadialTargetLookups();
             OmniSelfCenteredRadialGpuPicker.PickResult pick =
                 OmniPickCycle.Pick(
                     sceneView, in context, e.mousePosition, e);
@@ -3841,6 +3415,7 @@ namespace Omni.Editor.Overlay
             in SceneViewLogicalRenderContext context,
             Event e)
         {
+            RefreshRadialTargetLookups();
             s_MarqueeHits.Clear();
             OmniSelfCenteredRadialGpuPicker.PickStatus radialStatus =
                 OmniSelfCenteredRadialGpuPicker.TryPickRect(
@@ -3886,29 +3461,16 @@ namespace Omni.Editor.Overlay
                 return true;
             }
 
-            IReadOnlyList<Renderer> targets = RadialGlobalRenderSystem.Targets;
-            for (int i = 0; i < targets.Count; i++)
+            Renderer renderer = candidate.GetComponent<Renderer>();
+            if (renderer != null && s_ComparisonTargets.Contains(renderer) &&
+                TryGetSelfCenteredRadialTarget(renderer, out _))
             {
-                Renderer renderer = targets[i];
-                if (renderer != null && renderer.gameObject == candidate &&
-                    TryGetSelfCenteredRadialTarget(renderer, out _))
-                {
-                    return true;
-                }
+                return true;
             }
 
-            IReadOnlyList<Terrain> terrains = RadialGlobalRenderSystem.TerrainTargets;
-            for (int i = 0; i < terrains.Count; i++)
-            {
-                Terrain terrain = terrains[i];
-                if (terrain != null && terrain.gameObject == candidate &&
-                    TryGetSelfCenteredRadialTerrainTarget(terrain, out _))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            Terrain terrain = candidate.GetComponent<Terrain>();
+            return terrain != null && s_ComparisonTargets.Contains(terrain) &&
+                TryGetSelfCenteredRadialTerrainTarget(terrain, out _);
         }
 
         /// <summary>
@@ -3963,6 +3525,7 @@ namespace Omni.Editor.Overlay
             OmniViewState state,
             Event e)
         {
+            IReadOnlyList<Renderer> comparisonTargets = RefreshRadialTargetLookups();
             s_MarqueeHits.Clear();
 
             // OverlayHiddenを最優先で見ます。RadialGlobalEditorDriver.ResolveDriverと同じ
@@ -3982,12 +3545,11 @@ namespace Omni.Editor.Overlay
             Camera viewCamera = ResolveViewCamera(sceneView);
             if (viewCamera != null)
             {
-                IReadOnlyList<Renderer> targets = RefreshRadialTargetLookups();
                 Vector3 warpCenter = warpCamera.transform.position;
 
-                for (int i = 0; i < targets.Count; i++)
+                for (int i = 0; i < comparisonTargets.Count; i++)
                 {
-                    Renderer renderer = targets[i];
+                    Renderer renderer = comparisonTargets[i];
                     if (renderer == null)
                     {
                         continue;
@@ -4232,48 +3794,8 @@ namespace Omni.Editor.Overlay
         /// </remarks>
         private static IReadOnlyList<Renderer> RefreshRadialTargetLookups()
         {
-            // Legacy描画の対象と、BRGが所有しているAuthoring正本を統合します。BRG所有中の
-            // RendererはSetWarpExcludedによりLegacy Targetsから外れるため、旧一覧だけを見ると
-            // 実物が描画中でも比較対象が0件になります。恒久抑止leaseはBRG所有権の正本であり、
-            // 比較表示自身の一時Rendererは含まれません。
-            s_EffectiveRadialTargets.Clear();
-            s_RadialTargetLookup.Clear();
-            IReadOnlyList<Renderer> radialTargets = RadialGlobalRenderSystem.Targets;
-            for (int i = 0; i < radialTargets.Count; i++)
-            {
-                AddEffectiveRadialTarget(radialTargets[i]);
-            }
-
-            s_PersistentlySuppressedTargets.Clear();
-            RadialRendererSuppressionRegistry.AppendPersistentlySuppressed(
-                s_PersistentlySuppressedTargets);
-            for (int i = 0; i < s_PersistentlySuppressedTargets.Count; i++)
-            {
-                AddEffectiveRadialTarget(s_PersistentlySuppressedTargets[i]);
-            }
-
-            s_RadialTerrainLookup.Clear();
-            IReadOnlyList<Terrain> radialTerrains = RadialGlobalRenderSystem.TerrainTargets;
-            for (int i = 0; i < radialTerrains.Count; i++)
-            {
-                if (radialTerrains[i] != null)
-                {
-                    s_RadialTerrainLookup.Add(radialTerrains[i]);
-                }
-            }
-
-            return s_EffectiveRadialTargets;
-        }
-
-        /// <summary>
-        /// LegacyとBRGにまたがる比較対象へ、破棄済み参照と重複を除いて追加します。
-        /// </summary>
-        private static void AddEffectiveRadialTarget(Renderer candidate)
-        {
-            if (candidate != null && s_RadialTargetLookup.Add(candidate))
-            {
-                s_EffectiveRadialTargets.Add(candidate);
-            }
+            s_ComparisonTargets.Refresh();
+            return s_ComparisonTargets.Renderers;
         }
 
         /// <summary>
@@ -4283,14 +3805,14 @@ namespace Omni.Editor.Overlay
         internal static bool HasEffectiveComparisonTargets()
         {
             RefreshRadialTargetLookups();
-            return s_EffectiveRadialTargets.Count > 0 || s_RadialTerrainLookup.Count > 0;
+            return s_ComparisonTargets.HasTargets;
         }
 
         /// <summary>BRG所有Rendererが比較対象へ統合されることを固定するテスト入口です。</summary>
         internal static bool IsEffectiveRadialTargetForTesting(Renderer renderer)
         {
             RefreshRadialTargetLookups();
-            return renderer != null && s_RadialTargetLookup.Contains(renderer);
+            return s_ComparisonTargets.Contains(renderer);
         }
 
         /// <summary>
@@ -4329,7 +3851,7 @@ namespace Omni.Editor.Overlay
                 }
             }
 
-            IReadOnlyList<Terrain> terrains = RadialGlobalRenderSystem.TerrainTargets;
+            IReadOnlyList<Terrain> terrains = s_ComparisonTargets.Terrains;
             for (int i = 0; i < terrains.Count; i++)
             {
                 if (terrains[i] == null)
@@ -4523,7 +4045,7 @@ namespace Omni.Editor.Overlay
                 }
             }
 
-            IReadOnlyList<Terrain> terrains = RadialGlobalRenderSystem.TerrainTargets;
+            IReadOnlyList<Terrain> terrains = s_ComparisonTargets.Terrains;
             for (int i = 0; i < terrains.Count; i++)
             {
                 Terrain terrain = terrains[i];
@@ -4907,7 +4429,7 @@ namespace Omni.Editor.Overlay
                 s_Candidates.Add((sqrDistance, renderer, null));
             }
 
-            IReadOnlyList<Terrain> radialTerrains = RadialGlobalRenderSystem.TerrainTargets;
+            IReadOnlyList<Terrain> radialTerrains = s_ComparisonTargets.Terrains;
             for (int i = 0; i < radialTerrains.Count; i++)
             {
                 Terrain terrain = radialTerrains[i];
@@ -5149,7 +4671,7 @@ namespace Omni.Editor.Overlay
         {
             target = default;
 
-            if (candidate == null || !s_RadialTargetLookup.Contains(candidate))
+            if (candidate == null || !s_ComparisonTargets.Contains(candidate))
             {
                 return false;
             }
@@ -5183,7 +4705,7 @@ namespace Omni.Editor.Overlay
         {
             target = default;
 
-            if (candidate == null || !s_RadialTerrainLookup.Contains(candidate))
+            if (candidate == null || !s_ComparisonTargets.Contains(candidate))
             {
                 return false;
             }
@@ -6191,7 +5713,7 @@ namespace Omni.Editor.Overlay
                 HideInSceneView(candidate.gameObject);
             }
 
-            IReadOnlyList<Terrain> terrains = RadialGlobalRenderSystem.TerrainTargets;
+            IReadOnlyList<Terrain> terrains = s_ComparisonTargets.Terrains;
             for (int i = 0; i < terrains.Count; i++)
             {
                 if (terrains[i] != null)
@@ -6272,7 +5794,7 @@ namespace Omni.Editor.Overlay
                 }
             }
 
-            IReadOnlyList<Terrain> terrains = RadialGlobalRenderSystem.TerrainTargets;
+            IReadOnlyList<Terrain> terrains = s_ComparisonTargets.Terrains;
             for (int i = 0; i < terrains.Count; i++)
             {
                 if (terrains[i] != null)

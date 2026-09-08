@@ -450,14 +450,16 @@ namespace Omni.Editor.SceneViewNavigation
                 return true;
             }
 
-            LogicalScalar clampedCurrent = currentDistance > minimum ? currentDistance : minimum;
+            // 下限より近い位置からでも、ゼロ入力や接近入力で後退させません。
+            // 後退は実距離から始め、設定下限への不連続なジャンプを避けます。
+            LogicalScalar effectiveMinimum = currentDistance < minimum ? currentDistance : minimum;
             if (!TryPower(logicalRatio, -(long)steps, out LogicalScalar scale) ||
-                !LogicalScalar.TryMultiply(clampedCurrent, scale, out LogicalScalar candidate))
+                !LogicalScalar.TryMultiply(currentDistance, scale, out LogicalScalar candidate))
             {
                 return false;
             }
 
-            newDistance = candidate > minimum ? candidate : minimum;
+            newDistance = candidate > effectiveMinimum ? candidate : effectiveMinimum;
             return true;
         }
 

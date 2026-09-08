@@ -1,4 +1,5 @@
 using Omni;
+using Omni.Core;
 using Omni.Editor.State;
 using UnityEditor;
 using UnityEngine;
@@ -35,6 +36,15 @@ namespace Omni.Editor.SceneViewRadial
         internal static RadialCamera Update(
             Vector3 worldPosition, float nearClipPlane, in RadialSettings settings)
         {
+            return Update(worldPosition, nearClipPlane, settings,
+                OmniEditorSettings.instance.RadialLogicalNearClip);
+        }
+
+        /// <summary>描画中のビューが所有するNearを明示して適用します。</summary>
+        internal static RadialCamera Update(
+            Vector3 worldPosition, float nearClipPlane, in RadialSettings settings,
+            in LogicalScalar logicalNear)
+        {
             EnsureCreated();
             if (s_Driver == null) return null;
 
@@ -59,7 +69,7 @@ namespace Omni.Editor.SceneViewRadial
             // ViewScaleから逆算したnearClipや、カーブ由来のfarClipをここで明示的に上書きする。
             // RadialCamera.EffectiveNearClip/EffectiveFarClipが非正・非有限値を
             // DefaultNearClip/DefaultFarClipへ丸めるため、ここでの追加検証は不要。
-            s_Driver.nearClip = OmniEditorSettings.instance.RadialLogicalNearClip;
+            s_Driver.nearClip = logicalNear;
             s_Driver.farClip = OmniEditorSettings.instance.RadialLogicalFarClip;
 
             return s_Driver;

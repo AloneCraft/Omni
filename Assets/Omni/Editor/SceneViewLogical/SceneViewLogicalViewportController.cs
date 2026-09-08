@@ -26,7 +26,7 @@ namespace Omni.Editor.SceneViewLogical
     /// </para>
     /// </summary>
     [InitializeOnLoad]
-    internal static class SceneViewLogicalViewportController
+    internal static partial class SceneViewLogicalViewportController
     {
         /// <summary>
         /// <see cref="ApplyLogicalViewportPhysicalState"/>が直前に<c>sceneView.pivot</c>
@@ -94,7 +94,7 @@ namespace Omni.Editor.SceneViewLogical
             InverseJacobianUnavailable,
         }
 
-        private sealed class ViewportState
+        private sealed partial class ViewportState
         {
             /// <summary>
             /// Unityの物理pivotへ対応する論理proxyです。cameraDistanceの超過分を保持できるため、
@@ -289,6 +289,7 @@ namespace Omni.Editor.SceneViewLogical
         /// <summary>Unity標準のFrame SelectedがFを消費する前に論理Fを確定します。</summary>
         private static void OnBeforeSceneGui(SceneView sceneView)
         {
+            SynchronizeNativeEditingProjection(sceneView);
             Event current = Event.current;
             RecordFocusKeyDiagnostic("beforeSceneGui", sceneView, current);
             if (OmniSpaceLookDriver.s_EnableFocusDiagnosticsForTesting &&
@@ -319,6 +320,7 @@ namespace Omni.Editor.SceneViewLogical
                 !ShouldHandleFocusKeyForTesting(
                     current, EditorGUIUtility.editingTextField, GUIUtility.hotControl) ||
                 !ReferenceEquals(EditorWindow.focusedWindow, sceneView) ||
+                IsNativeFlying(sceneView) || OmniEditingShortcuts.IsTextInputFocused(sceneView) ||
                 !UsesVirtualViewport(sceneView) ||
                 !TryBeginFocusKeyInvocationForTesting())
             {
@@ -342,6 +344,7 @@ namespace Omni.Editor.SceneViewLogical
             if (sceneView == null ||
                 !ReferenceEquals(EditorWindow.focusedWindow, sceneView) ||
                 EditorGUIUtility.editingTextField || GUIUtility.hotControl != 0 ||
+                IsNativeFlying(sceneView) || OmniEditingShortcuts.IsTextInputFocused(sceneView) ||
                 !UsesVirtualViewport(sceneView) ||
                 !TryBeginFocusKeyInvocationForTesting())
             {
@@ -379,6 +382,7 @@ namespace Omni.Editor.SceneViewLogical
                 return SceneViewLogicalRenderContext.None;
             }
 
+            SynchronizeNativeEditingProjection(sceneView);
             LogicalPosition3 renderPivot=state.LogicalPivot;
             Vector3 pendingDelta=sceneView.pivot-state.LastUnityPivot;
             // ObserverWarpedのpending差分は圧縮proxy上の値です。Layoutで安全性を検証して
@@ -392,8 +396,10 @@ namespace Omni.Editor.SceneViewLogical
                 renderPivot=moved;
             }
 
+            if (!TryAddUnityDelta(renderPivot, GetPhysicalCameraOffset(sceneView), out var renderEye))
+                return SceneViewLogicalRenderContext.None;
             var context = new SceneViewLogicalRenderContext(
-                renderPivot,sceneView.pivot,viewState.ComparisonMode);
+                renderPivot,sceneView.pivot,viewState.ComparisonMode,renderEye);
             state.LastRenderedContext = context;
             return context;
         }
@@ -431,6 +437,10 @@ namespace Omni.Editor.SceneViewLogical
         /// </summary>
         internal static bool FocusSelection(SceneView sceneView)
         {
+            if (sceneView != null && OmniViewStateRegistry.GetOrCreate(sceneView).IsSelfCenteredRadialSceneViewActive)
+            {
+                return FocusLogicalEditingSelection(sceneView);
+            }
             if (sceneView == null || Selection.activeGameObject == null ||
                 !TryGetState(sceneView, out ViewportState state))
             {
@@ -992,6 +1002,7 @@ namespace Omni.Editor.SceneViewLogical
             // 逆ヤコビアンで桁違いの論理移動へ増幅されるため、差分吸収と同じ正準の相対再構成
             // （GetPhysicalCameraOffset）に統一します。無効なScene View値だけ同メソッド内で
             // transform差へ安全にフォールバックします。
+            SynchronizeNativeEditingProjection(sceneView);
             Vector3 physicalOffset = GetPhysicalCameraOffset(sceneView);
             return TryAddUnityDelta(
                 state.LogicalPivot, physicalOffset, out logicalCameraPosition);
@@ -1677,6 +1688,7 @@ namespace Omni.Editor.SceneViewLogical
         private static void CaptureViewBasis(SceneView sceneView, ViewportState state)
         {
             RecordViewBasis(state, sceneView.pivot, GetPhysicalCameraOffset(sceneView));
+            CaptureEditingProjectionBasis(sceneView, state);
         }
 
         /// <summary>
@@ -1876,7 +1888,7 @@ namespace Omni.Editor.SceneViewLogical
         /// 求められます。0.01に近い値としてこれを選びました（0.0078125 = 2^-7）。
         /// </para>
         /// </remarks>
-        private const float RadialFixedCameraNearClip = 0.0078125f;
+        internal const float RadialFixedCameraNearClip = 0.0078125f;
 
         /// <summary>
         /// 対数モードで実カメラへ固定する Far Clip です。
@@ -1991,7 +2003,7 @@ namespace Omni.Editor.SceneViewLogical
         {
             float productMaximum =
                 ResolveCameraPivotFloatLimit(sceneView) * CameraDistanceLimitRatio;
-            if (sceneView != null && UsesVirtualViewport(sceneView))
+            if (sceneView != null && !sceneView.orthographic && UsesVirtualViewport(sceneView))
             {
                 OmniViewState viewState = OmniViewStateRegistry.GetOrCreate(sceneView);
                 RadialSettings curve =
@@ -2159,15 +2171,20 @@ namespace Omni.Editor.SceneViewLogical
             float size = sceneView.size;
             if (!TryResolveCameraDistanceClamp(
                     distance, size, maximum, sceneView.rotation,
-                    out float clamped, out Vector3 logicalPivotDelta) ||
-                !TryAddUnityDelta(
-                    state.LogicalPivot, logicalPivotDelta,
-                    out LogicalPosition3 compensatedPivot))
+                    out float clamped, out _) ||
+                !TryAddUnityDelta(state.LogicalPivot, GetPhysicalCameraOffset(sceneView), out var logicalEye))
             {
                 return;
             }
 
             sceneView.size = clamped;
+            // floatの「距離差×回転」を足すと相殺誤差が正本へ入ります。
+            // 変更前後のoffsetをそれぞれLogicalへ取り込み、同じEyeからproxyだけを組み直します。
+            if (!TryAddUnityDelta(logicalEye, -GetPhysicalCameraOffset(sceneView), out var compensatedPivot))
+            {
+                sceneView.size = size;
+                return;
+            }
             state.LogicalPivot = compensatedPivot;
 
             // size縮小だけではEyeが前へ飛びます。縮めた物理offsetと同じ量を論理Pivotへ
@@ -2276,6 +2293,7 @@ namespace Omni.Editor.SceneViewLogical
                 ShouldHandleFocusKeyForTesting(
                     current, EditorGUIUtility.editingTextField, GUIUtility.hotControl) &&
                 ReferenceEquals(EditorWindow.focusedWindow, sceneView) &&
+                !IsNativeFlying(sceneView) && !OmniEditingShortcuts.IsTextInputFocused(sceneView) &&
                 UsesVirtualViewport(sceneView) &&
                 TryBeginFocusKeyInvocationForTesting() && FocusSelection(sceneView))
             {
