@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace Omni.Editor.Manager.Hlsl
 {
@@ -39,6 +40,8 @@ namespace Omni.Editor.Manager.Hlsl
 
     internal sealed class HlslScanResult
     {
+        /// <summary>コメントを除外して採取した#pragma targetの数値部分。条件付き指定も保持します。</summary>
+        internal readonly List<(int Start, int End, float Version)> Targets = new();
         internal readonly List<HlslInclude> Includes = new List<HlslInclude>();
         /// <summary>乗っ取り対象シンボルが「呼び出しとして」現れたオフセット。</summary>
         internal readonly List<int> HookRefOffsets = new List<int>();
@@ -147,6 +150,21 @@ namespace Omni.Editor.Manager.Hlsl
 
             switch (word)
             {
+                case "pragma":
+                {
+                    pendingGuardName = null;
+                    while (p < lineEnd && char.IsWhiteSpace(src[p])) p++;
+                    int nameStart = p;
+                    while (p < lineEnd && IsIdentPart(src[p])) p++;
+                    if (src.Substring(nameStart, p - nameStart) != "target") return;
+                    while (p < lineEnd && char.IsWhiteSpace(src[p])) p++;
+                    int numberStart = p;
+                    while (p < lineEnd && (char.IsDigit(src[p]) || src[p] == '.')) p++;
+                    if (float.TryParse(src.Substring(numberStart, p - numberStart),
+                        NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out float version))
+                        result.Targets.Add((numberStart, p, version));
+                    return;
+                }
                 case "ifndef":
                 {
                     string name = ReadIdentifier(src, p, lineEnd);

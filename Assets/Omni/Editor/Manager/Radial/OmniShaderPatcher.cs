@@ -536,6 +536,8 @@ namespace Omni.Editor.Manager.Radial
                 HlslScanResult scan = HlslDirectiveScanner.Scan(
                     source, program.Body.Start, program.Body.End, null, EmptySymbols);
 
+                bool targetRaised = false;
+
                 foreach (HlslInclude inc in scan.Includes)
                 {
                     string logical;
@@ -558,8 +560,18 @@ namespace Omni.Editor.Manager.Radial
                     if (q2 < 0 || q2 >= inc.LineEnd) continue;
 
                     edits.Add(Edit.Replace(q + 1, q2, sidecar));
-                    // 元のURP target 2.0から、追加の深度varyingを含む15補間器へ引き上げます。
-                    edits.Add(Edit.Insert(inc.LineEnd, "\n#pragma target 3.5\n"));
+                    if (!targetRaised)
+                    {
+                        // RenderingLayers.hlslは_WRITE_RENDERING_LAYERSのfragmentだけを4.5へ
+                        // 引き上げる。低いtargetが残ると、SV_Depthを再計算するForwardと
+                        // DepthNormalsで補間・演算結果がずれ、Depth PrimingのEqualで欠ける。
+                        // 末尾への追記だけでなく元の低い指定も上げる。上位targetは維持する。
+                        foreach (var target in scan.Targets)
+                            if (target.Version < 4.5f)
+                                edits.Add(Edit.Replace(target.Start, target.End, "4.5"));
+                        edits.Add(Edit.Insert(inc.LineEnd, "\n#pragma target 4.5\n"));
+                        targetRaised = true;
+                    }
                 }
             }
         }
