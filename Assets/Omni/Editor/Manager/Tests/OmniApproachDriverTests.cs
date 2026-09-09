@@ -382,6 +382,51 @@ namespace Omni.Editor.Manager.Tests
                 "通常距離では正本(Pivot)が対象の中心から動いてはいけません。");
         }
 
+        /// <summary>
+        /// 軸整列に見える回転が持つ1e-7～1e-8オーダーの浮動小数点残差が、
+        /// フォールバック方向へそのまま漏れ出さないことを確認します。
+        /// </summary>
+        /// <remarks>
+        /// 無選択でホイールを操作し続けて基準アンカーへ到達した（<c>centreDistance &lt;= 0</c>）
+        /// ときのフォールバック方向がこの経路です。丸めずに使うと、見た目上軸が揃っている
+        /// はずの後退・接近でも別軸へわずかに動いてしまいます（実機で確認済みの不具合）。
+        /// </remarks>
+        [Test]
+        public void TrySnapAndNormalize_RemovesSubEpsilonAxisResidual()
+        {
+            {
+                // 支配軸(Y)に対して1e-7オーダーの残差を持つX/Zは、丸められて厳密なゼロになる。
+                // 残差を丸めずに使うと、この後の正規化・スケールでX/Zへその比率がそのまま漏れる。
+                var withResidual = new Vector3(1e-7f, 0.9999999f, -3e-8f);
+                Assert.That(
+                    OmniApproachDriver.TrySnapAndNormalizeForTesting(
+                        withResidual, out Omni.Logical.Vector3 snapped),
+                    Is.True);
+                Assert.That(snapped.X, Is.EqualTo(Omni.Logical.Scalar.Zero),
+                    "支配軸の1e-7残差はドリー方向として丸めてゼロにするべきです。");
+                Assert.That(snapped.Z, Is.EqualTo(Omni.Logical.Scalar.Zero),
+                    "支配軸の3e-8残差はドリー方向として丸めてゼロにするべきです。");
+                Assert.That(snapped.Y.TryToFloat(out float snappedY), Is.True);
+                Assert.That(snappedY, Is.EqualTo(1f).Within(1e-5f));
+            }
+            {
+                // 閾値を明確に超える成分（意図した斜め方向）は丸めず、そのまま正規化される。
+                var diagonal = new Vector3(1f, 1f, 0f);
+                Assert.That(
+                    OmniApproachDriver.TrySnapAndNormalizeForTesting(
+                        diagonal, out Omni.Logical.Vector3 normalizedDiagonal),
+                    Is.True);
+                Assert.That(normalizedDiagonal.Z, Is.EqualTo(Omni.Logical.Scalar.Zero));
+                Assert.That(
+                    Omni.Logical.Vector3.TryLength(
+                        normalizedDiagonal, out Omni.Logical.Scalar diagonalLength),
+                    Is.True);
+                Assert.That(diagonalLength.TryToFloat(out float diagonalLengthFloat), Is.True);
+                Assert.That(diagonalLengthFloat, Is.EqualTo(1f).Within(1e-5f),
+                    "意図した斜め方向は丸めずにそのまま正規化するべきです。");
+            }
+        }
+
         [Test]
         public void FocusKeyContract_IsIndependentFromNavigatorOverlayAndRespectsGuiOwnership()
         {

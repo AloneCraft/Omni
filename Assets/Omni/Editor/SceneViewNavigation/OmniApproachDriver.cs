@@ -330,14 +330,31 @@ namespace Omni.Editor.SceneViewNavigation
                 return true;
             }
 
-            Vector3 physicalBackward = sceneView.rotation * Vector3.back;
+            return TrySnapAndNormalize(sceneView.rotation * Vector3.back, out result);
+        }
+
+        /// <summary>
+        /// 軸に沿っているはずの回転でも、Quaternionの内部表現は1e-7～1e-8オーダーの
+        /// 残差を持つことがあります。丸めずに使うとフォールバック方向が別軸へわずかに
+        /// ずれ、その後の移動量全体へ乗算されてしまいます（実機で確認済みの不具合）。
+        /// </summary>
+        private static bool TrySnapAndNormalize(Vector3 value, out Omni.Logical.Vector3 result)
+        {
+            const float snapEpsilon = 1e-6f;
+            result = Omni.Logical.Vector3.Zero;
+            float x = Mathf.Abs(value.x) < snapEpsilon ? 0f : value.x;
+            float y = Mathf.Abs(value.y) < snapEpsilon ? 0f : value.y;
+            float z = Mathf.Abs(value.z) < snapEpsilon ? 0f : value.z;
             return Omni.Logical.Vector3.TryFromFloat3(
-                    new float3(
-                        physicalBackward.x,
-                        physicalBackward.y,
-                        physicalBackward.z),
+                    new float3(x, y, z),
                     out Omni.Logical.Vector3 logicalBackward) &&
                 Omni.Logical.Vector3.TryNormalize(logicalBackward, out result);
+        }
+
+        /// <summary>単体テスト専用に、軸残差の丸めと正規化だけを公開します。</summary>
+        internal static bool TrySnapAndNormalizeForTesting(Vector3 value, out Omni.Logical.Vector3 result)
+        {
+            return TrySnapAndNormalize(value, out result);
         }
 
         /// <summary>
