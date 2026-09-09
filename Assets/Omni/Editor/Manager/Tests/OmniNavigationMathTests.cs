@@ -169,6 +169,166 @@ namespace Omni.Editor.Manager.Tests
         }
 
         [Test]
+        public void SelfCenteredRadialPerspectivePan_TracksEveryGuiSampleWithoutForwardMotion()
+        {
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(1e12f, out Omni.Logical.Scalar eyeX), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(-2e12f, out Omni.Logical.Scalar eyeY), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(3e12f, out Omni.Logical.Scalar eyeZ), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(800f, out Omni.Logical.Scalar anchorX), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(-200f, out Omni.Logical.Scalar anchorY), Is.True);
+            Assert.That(Omni.Logical.Scalar.TryFromFloat(3050f, out Omni.Logical.Scalar anchorZ), Is.True);
+            Omni.Logical.Position3 startEye = new Omni.Logical.Position3(
+                new Omni.Logical.Vector3(eyeX, eyeY, eyeZ));
+            Omni.Logical.Vector3 startRelative = new Omni.Logical.Vector3(
+                anchorX, anchorY, anchorZ);
+            Assert.That(
+                Omni.Logical.Position3.TryAdd(
+                    startEye, startRelative, out Omni.Logical.Position3 anchor),
+                Is.True);
+
+            const float viewportWidth = 1600f;
+            const float viewportHeight = 900f;
+            Matrix4x4 projection = Matrix4x4.Perspective(
+                60f, viewportWidth / viewportHeight, 0.3f, 100000f);
+            RadialSettings curve = new RadialSettings(
+                RadialMode.SmoothLinearLog,
+                radialScale: 1f,
+                linearRadius: 1f);
+            Vector2[] samples =
+            {
+                new Vector2(800f, 450f),
+                new Vector2(1100f, 450f),
+                new Vector2(800f, 250f),
+                new Vector2(1000f, 337.5f),
+                new Vector2(1200f, 225f),
+                new Vector2(1400f, 112.5f),
+                new Vector2(1550f, 30f),
+                new Vector2(500f, 650f),
+                new Vector2(800f, 450f),
+            };
+
+            foreach (Vector2 desiredGui in samples)
+            {
+                Assert.That(
+                    OmniNavigationMath.TryResolveSelfCenteredRadialPerspectivePanDestination(
+                        startEye, anchor, Vector3.right, Vector3.up, Vector3.forward,
+                        projection, desiredGui, viewportWidth, viewportHeight,
+                        out Omni.Logical.Position3 destinationEye),
+                    Is.True,
+                    desiredGui.ToString());
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(
+                        destinationEye, startEye, out Omni.Logical.Vector3 eyeDelta),
+                    Is.True);
+                Assert.That(eyeDelta.Z, Is.EqualTo(Omni.Logical.Scalar.Zero));
+                AssertProjectedRadialPerspectiveGui(
+                    curve, projection, anchor, destinationEye,
+                    viewportWidth, viewportHeight, desiredGui);
+            }
+        }
+
+        [Test]
+        public void ResolvePanPointerDelta_OutsideViewportRemainsAbsoluteUntilWrap()
+        {
+            var state = new OmniPanPointerState(new Vector2(100f, 100f));
+            Vector2 outside =
+                OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
+                    ref state, new Vector2(-20f, 130f), new Vector2(-240f, 60f),
+                    800f, 600f);
+
+            Assert.That(outside, Is.EqualTo(new Vector2(-120f, 30f)));
+            Assert.That(state.UsesVirtualDelta, Is.False);
+        }
+
+        [Test]
+        public void ResolveGestureKind_AltMiddleIsDisabled()
+        {
+            Assert.That(
+                OmniSceneNavigationGestureRouter.ResolveGestureKindForTesting(2, false),
+                Is.EqualTo(OmniNavigationGestureKind.Pan));
+            Assert.That(
+                OmniSceneNavigationGestureRouter.ResolveGestureKindForTesting(2, true),
+                Is.EqualTo(OmniNavigationGestureKind.None));
+        }
+
+        [Test]
+        public void NavigationGestureRouter_HasNoSelectionFollowOrObjectUndoPath()
+        {
+            string routerSource = File.ReadAllText(
+                "Assets/Omni/Editor/SceneViewNavigation/OmniSceneNavigationGestureRouter.cs");
+            string mathSource = File.ReadAllText(
+                "Assets/Omni/Editor/SceneViewNavigation/OmniNavigationMath.cs");
+
+            StringAssert.DoesNotContain("SelectionFollow", routerSource);
+            StringAssert.DoesNotContain("Undo.", routerSource);
+            StringAssert.DoesNotContain(
+                "TryResolveSelectionFollowDestination",
+                mathSource);
+        }
+
+        [TestCase(150f, 100f, 100f, 0f, 50f, 0f)]
+        [TestCase(100f, 150f, 0f, 100f, 0f, 50f)]
+        [TestCase(150f, 130f, 100f, 60f, 50f, 30f)]
+        public void ResolvePanPointerDelta_VisibleCursorUsesAbsoluteGuiPosition(
+            float currentX,
+            float currentY,
+            float eventX,
+            float eventY,
+            float expectedX,
+            float expectedY)
+        {
+            // MouseJumping中のEvent.deltaが実カーソル移動の2倍でも、見えているカーソルを正本にします。
+            var state = new OmniPanPointerState(new Vector2(100f, 100f));
+
+            Vector2 actual =
+                OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
+                    ref state,
+                    new Vector2(currentX, currentY),
+                    new Vector2(eventX, eventY),
+                    800,
+                    600);
+
+            Assert.That(actual, Is.EqualTo(new Vector2(expectedX, expectedY)));
+            Assert.That(state.UsesVirtualDelta, Is.False);
+        }
+
+        [Test]
+        public void ResolvePanPointerDelta_EventSplittingDoesNotChangeVisibleEndpoint()
+        {
+            var split = new OmniPanPointerState(new Vector2(100f, 100f));
+            OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
+                ref split, new Vector2(120f, 110f), new Vector2(40f, 20f), 800, 600);
+            Vector2 splitEnd =
+                OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
+                    ref split, new Vector2(150f, 130f), new Vector2(60f, 40f), 800, 600);
+
+            var combined = new OmniPanPointerState(new Vector2(100f, 100f));
+            Vector2 combinedEnd =
+                OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
+                    ref combined, new Vector2(150f, 130f), new Vector2(100f, 60f), 800, 600);
+
+            Assert.That(splitEnd, Is.EqualTo(new Vector2(50f, 30f)));
+            Assert.That(combinedEnd, Is.EqualTo(splitEnd));
+        }
+
+        [Test]
+        public void ResolvePanPointerDelta_WrapUsesCalibratedVirtualDeltaWithoutAbsoluteJump()
+        {
+            var state = new OmniPanPointerState(new Vector2(100f, 100f));
+            Vector2 beforeWrap =
+                OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
+                    ref state, new Vector2(120f, 100f), new Vector2(40f, 0f), 800, 600);
+            Vector2 afterWrap =
+                OmniSceneNavigationGestureRouter.ResolvePanPointerDeltaForTesting(
+                    ref state, new Vector2(790f, 100f), new Vector2(20f, 0f), 800, 600);
+
+            Assert.That(beforeWrap, Is.EqualTo(new Vector2(20f, 0f)));
+            Assert.That(state.HasEventToGuiScale, Is.True);
+            Assert.That(state.EventToGuiScale, Is.EqualTo(0.5f).Within(1e-6f));
+            Assert.That(state.UsesVirtualDelta, Is.True);
+            Assert.That(afterWrap, Is.EqualTo(new Vector2(30f, 0f)));
+        }
+        [Test]
         public void TryCreatePanRay_UsesCapturedCameraBasis()
         {
             Vector3 position = new Vector3(7f, 8f, 9f);
@@ -1137,6 +1297,22 @@ namespace Omni.Editor.Manager.Tests
         {
             Assert.That(Omni.Logical.Scalar.TryParse(text, out Omni.Logical.Scalar value), Is.True, text);
             return value;
+        }
+
+        private static void AssertProjectedRadialPerspectiveGui(
+            in RadialSettings curve, Matrix4x4 projection,
+            in Omni.Logical.Position3 anchor, in Omni.Logical.Position3 eye,
+            float width, float height, Vector2 expected)
+        {
+            Assert.That(Omni.Logical.Position3.TryDifference(
+                anchor, eye, out Omni.Logical.Vector3 relative), Is.True);
+            Assert.That(curve.TryMap(relative, out Unity.Mathematics.float3 mapped), Is.True);
+            Vector4 clip = projection * new Vector4(mapped.x, mapped.y, -mapped.z, 1f);
+            Assert.That(clip.w, Is.GreaterThan(0f));
+            Vector2 actual = new Vector2(
+                (((clip.x / clip.w) + 1f) * 0.5f) * width,
+                (1f - (((clip.y / clip.w) + 1f) * 0.5f)) * height);
+            Assert.That(Vector2.Distance(actual, expected), Is.LessThanOrEqualTo(0.01f));
         }
 
         private static Omni.Logical.Scalar AbsoluteDifference(

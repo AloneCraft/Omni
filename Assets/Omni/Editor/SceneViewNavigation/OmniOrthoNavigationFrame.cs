@@ -161,21 +161,44 @@ namespace Omni.Editor.SceneViewNavigation
             out Omni.Logical.Position3 logicalPosition)
         {
             logicalPosition = Omni.Logical.Position3.Zero;
-            if (!IsFinite(guiPosition) || !float.IsFinite(mappedDepth) ||
-                PixelWidth <= 0 || PixelHeight <= 0 ||
-                !(ViewHalfWidth > 0f) || !(ViewHalfHeight > 0f))
+            if (!TryResolveMappedCameraLocal(
+                    guiPosition, mappedDepth, out Vector3 mappedLocal))
             {
                 return false;
             }
 
-            float normalizedX = ((guiPosition.x / PixelWidth) - 0.5f) * 2f;
-            float normalizedY = (0.5f - (guiPosition.y / PixelHeight)) * 2f;
-            Vector3 mappedLocal = new Vector3(
-                normalizedX * ViewHalfWidth,
-                normalizedY * ViewHalfHeight,
-                mappedDepth);
             return Settings.TryUnmap(mappedLocal, out Omni.Logical.Vector3 local) &&
                 TryCameraLocalToPosition(local, out logicalPosition);
+        }
+
+        /// <summary>
+        /// 対象のLogical位置を指定GUI座標へ正確に投影するためのEyeを、開始Frameから解きます。
+        /// </summary>
+        /// <remarks>
+        /// クリック地点ではなく対象自身の開始GUI位置へマウス総差分を加えた座標を渡します。
+        /// これにより線形領域と対数領域を跨いでも、対象の画面移動量はマウス移動量と一致します。
+        /// </remarks>
+        internal bool TryResolveEyeForTargetAtGui(
+            in Omni.Logical.Position3 target,
+            Vector2 desiredGuiPosition,
+            float mappedDepth,
+            in Omni.Logical.Position3 startEye,
+            out Omni.Logical.Position3 desiredEye)
+        {
+            desiredEye = startEye;
+            if (!TryResolveMappedCameraLocal(
+                    desiredGuiPosition, mappedDepth, out Vector3 mappedLocal) ||
+                !Settings.TryUnmap(mappedLocal, out Omni.Logical.Vector3 desiredTargetLocal) ||
+                !TryResolveOriginForTarget(target, desiredTargetLocal, out Omni.Logical.Position3 desiredOrigin) ||
+                !Omni.Logical.Position3.TryDifference(
+                    WarpOrigin, startEye, out Omni.Logical.Vector3 originOffset) ||
+                !Omni.Logical.Vector3.TryNegate(
+                    originOffset, out Omni.Logical.Vector3 inverseOffset))
+            {
+                return false;
+            }
+
+            return Omni.Logical.Position3.TryAdd(desiredOrigin, inverseOffset, out desiredEye);
         }
 
         /// <summary>Logical位置をこのFrameのカメラローカル座標へ変換します。</summary>
@@ -226,6 +249,29 @@ namespace Omni.Editor.SceneViewNavigation
                 Omni.Logical.Vector3.TryScale(PreciseForward, local.Z, out Omni.Logical.Vector3 z) &&
                 Omni.Logical.Vector3.TryAdd(x, y, out Omni.Logical.Vector3 xy) &&
                 Omni.Logical.Vector3.TryAdd(xy, z, out world);
+        }
+
+        /// <summary>GUI座標と既知のDepthを開始Frameの写像後カメラローカル座標へ変換します。</summary>
+        private bool TryResolveMappedCameraLocal(
+            Vector2 guiPosition,
+            float mappedDepth,
+            out Vector3 mappedLocal)
+        {
+            mappedLocal = Vector3.zero;
+            if (!IsFinite(guiPosition) || !float.IsFinite(mappedDepth) ||
+                PixelWidth <= 0 || PixelHeight <= 0 ||
+                !(ViewHalfWidth > 0f) || !(ViewHalfHeight > 0f))
+            {
+                return false;
+            }
+
+            float normalizedX = ((guiPosition.x / PixelWidth) - 0.5f) * 2f;
+            float normalizedY = (0.5f - (guiPosition.y / PixelHeight)) * 2f;
+            mappedLocal = new Vector3(
+                normalizedX * ViewHalfWidth,
+                normalizedY * ViewHalfHeight,
+                mappedDepth);
+            return IsFinite(mappedLocal);
         }
 
         private static bool TryCreateVector(

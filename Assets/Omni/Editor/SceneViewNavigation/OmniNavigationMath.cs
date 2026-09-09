@@ -122,6 +122,123 @@ namespace Omni.Editor.SceneViewNavigation
         }
 
         /// <summary>
+        /// 自己中心Radial透視表示で、アンカーを指定GUI位置へ移す論理Eyeを解きます。
+        /// </summary>
+        /// <remarks>
+        /// 自己中心Radialはカメラから対象への方向を保存するため、透視投影のx/z・y/zでは
+        /// Radial倍率が相殺されます。開始時の論理奥行きを固定し、横・縦成分だけを解けば、
+        /// 対数領域を跨いでもアンカーとカーソルが1:1で移動します。
+        /// </remarks>
+        internal static bool TryResolveSelfCenteredRadialPerspectivePanDestination(
+            in Omni.Logical.Position3 startEye,
+            in Omni.Logical.Position3 anchor,
+            Vector3 cameraRight,
+            Vector3 cameraUp,
+            Vector3 cameraForward,
+            Matrix4x4 projection,
+            Vector2 desiredGuiPosition,
+            float viewportWidth,
+            float viewportHeight,
+            out Omni.Logical.Position3 destinationEye)
+        {
+            destinationEye = startEye;
+            if (!IsFinite(cameraRight) || !IsFinite(cameraUp) ||
+                !IsFinite(cameraForward) || !IsFinite(desiredGuiPosition) ||
+                !float.IsFinite(viewportWidth) || !float.IsFinite(viewportHeight) ||
+                !(viewportWidth > 0f) || !(viewportHeight > 0f) ||
+                !TryResolvePerspectiveViewRatios(
+                    projection,
+                    desiredGuiPosition,
+                    viewportWidth,
+                    viewportHeight,
+                    out float horizontalRatio,
+                    out float verticalRatio))
+            {
+                return false;
+            }
+
+            Vector3 right = cameraRight.normalized;
+            Vector3 up = cameraUp.normalized;
+            Vector3 forward = cameraForward.normalized;
+            if (!IsFinite(right) || !IsFinite(up) || !IsFinite(forward) ||
+                right.sqrMagnitude <= Mathf.Epsilon ||
+                up.sqrMagnitude <= Mathf.Epsilon ||
+                forward.sqrMagnitude <= Mathf.Epsilon ||
+                !Omni.Logical.Vector3.TryFromFloat3(
+                    new float3(right.x, right.y, right.z), out Omni.Logical.Vector3 logicalRight) ||
+                !Omni.Logical.Vector3.TryFromFloat3(
+                    new float3(up.x, up.y, up.z), out Omni.Logical.Vector3 logicalUp) ||
+                !Omni.Logical.Vector3.TryFromFloat3(
+                    new float3(forward.x, forward.y, forward.z), out Omni.Logical.Vector3 logicalForward) ||
+                !Omni.Logical.Position3.TryDifference(
+                    anchor, startEye, out Omni.Logical.Vector3 startRelative) ||
+                !Omni.Logical.Vector3.TryDot(
+                    startRelative, logicalRight, out Omni.Logical.Scalar startX) ||
+                !Omni.Logical.Vector3.TryDot(
+                    startRelative, logicalUp, out Omni.Logical.Scalar startY) ||
+                !Omni.Logical.Vector3.TryDot(
+                    startRelative, logicalForward, out Omni.Logical.Scalar depth) ||
+                !(depth > Omni.Logical.Scalar.Zero) ||
+                !Omni.Logical.Scalar.TryFromFloat(
+                    horizontalRatio, out Omni.Logical.Scalar logicalHorizontalRatio) ||
+                !Omni.Logical.Scalar.TryFromFloat(
+                    verticalRatio, out Omni.Logical.Scalar logicalVerticalRatio) ||
+                !Omni.Logical.Scalar.TryMultiply(
+                    depth, logicalHorizontalRatio, out Omni.Logical.Scalar desiredX) ||
+                !Omni.Logical.Scalar.TryMultiply(
+                    depth, logicalVerticalRatio, out Omni.Logical.Scalar desiredY) ||
+                !Omni.Logical.Scalar.TrySubtract(
+                    startX, desiredX, out Omni.Logical.Scalar deltaX) ||
+                !Omni.Logical.Scalar.TrySubtract(
+                    startY, desiredY, out Omni.Logical.Scalar deltaY) ||
+                !Omni.Logical.Vector3.TryScale(
+                    logicalRight, deltaX, out Omni.Logical.Vector3 horizontal) ||
+                !Omni.Logical.Vector3.TryScale(
+                    logicalUp, deltaY, out Omni.Logical.Vector3 vertical) ||
+                !Omni.Logical.Vector3.TryAdd(
+                    horizontal, vertical, out Omni.Logical.Vector3 translation))
+            {
+                return false;
+            }
+
+            return Omni.Logical.Position3.TryAdd(startEye, translation, out destinationEye);
+        }
+
+        /// <summary>開始時の透視投影から、GUI位置のカメラローカルx/z・y/zを求めます。</summary>
+        private static bool TryResolvePerspectiveViewRatios(
+            Matrix4x4 projection,
+            Vector2 guiPosition,
+            float viewportWidth,
+            float viewportHeight,
+            out float horizontalRatio,
+            out float verticalRatio)
+        {
+            horizontalRatio = 0f;
+            verticalRatio = 0f;
+            float ndcX = ((guiPosition.x / viewportWidth) * 2f) - 1f;
+            float ndcY = 1f - ((guiPosition.y / viewportHeight) * 2f);
+            Matrix4x4 inverse = projection.inverse;
+            Vector4 cameraPoint = inverse * new Vector4(ndcX, ndcY, 0f, 1f);
+            if (!float.IsFinite(cameraPoint.x) || !float.IsFinite(cameraPoint.y) ||
+                !float.IsFinite(cameraPoint.z) || !float.IsFinite(cameraPoint.w) ||
+                Mathf.Abs(cameraPoint.w) <= Mathf.Epsilon)
+            {
+                return false;
+            }
+
+            cameraPoint /= cameraPoint.w;
+            float depth = -cameraPoint.z;
+            if (!float.IsFinite(depth) || !(depth > Mathf.Epsilon))
+            {
+                return false;
+            }
+
+            horizontalRatio = cameraPoint.x / depth;
+            verticalRatio = cameraPoint.y / depth;
+            return float.IsFinite(horizontalRatio) && float.IsFinite(verticalRatio);
+        }
+
+        /// <summary>
         /// ドラッグ開始時に固定したカメラ基底で、GUI位置からPan用のワールドレイを作ります。
         /// </summary>
         /// <remarks>

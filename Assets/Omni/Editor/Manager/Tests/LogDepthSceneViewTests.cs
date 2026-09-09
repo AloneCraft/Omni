@@ -21,10 +21,235 @@ namespace Omni.Editor.Manager.Tests
     public sealed class LogDepthSceneViewTests
     {
         [UnityTest]
-        public IEnumerator Demo_RealSceneViewCyclesAndPansOutsideViewport() => VerifyDemo(false);
+        public IEnumerator Demo_RealSceneViewCyclesAndPansOutsideViewport() => VerifyDemo(false, false);
 
         [UnityTest]
-        public IEnumerator Demo_OrthographicPansAndLooksOutsideViewport() => VerifyDemo(true);
+        public IEnumerator Demo_OrthographicPansAndLooksOutsideViewport() => VerifyDemo(true, false);
+
+        [UnityTest]
+        public IEnumerator Demo_OrthographicPanSynchronizesSelectionAndSuppressesAltMiddle() =>
+            VerifyDemo(true, true);
+
+        [UnityTest]
+        public IEnumerator Demo_SelfCenteredRadialPerspectivePanSynchronizes512mSelection()
+        {
+            SceneView view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
+            OmniViewState previousState = OmniViewStateRegistry.GetOrCreate(view);
+            Tool previousTool = Tools.current;
+            Quaternion previousRotation = view.rotation;
+            Vector3 previousPivot = view.pivot;
+            float previousSize = view.size;
+            bool previousOrtho = view.orthographic;
+            bool previousMaximized = view.maximized;
+            bool previousHidden = previousState.OverlayHidden;
+            bool previousObserver = previousState.UseGameCameraAsWarpCenter;
+            bool previousComparison = previousState.ComparisonMode;
+            SceneViewWarpMode previousMode = previousState.SceneViewMode;
+            bool previousOrthoLog = previousState.OrthoLogGridEnabled;
+            Object[] previousSelection = Selection.objects;
+            bool hasPreviousEye =
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    view, out Omni.Logical.Position3 previousEye);
+
+            EditorSceneManager.OpenScene(
+                "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity");
+            view = SceneView.lastActiveSceneView;
+            Assert.That(view, Is.Not.Null);
+            OmniViewState state = OmniViewStateRegistry.GetOrCreate(view);
+
+            try
+            {
+                view.maximized = true;
+                view.Focus();
+                Tools.current = Tool.None;
+                state.OverlayHidden = false;
+                state.SceneViewMode = SceneViewWarpMode.Radial;
+                state.OrthoLogGridEnabled = false;
+                state.ComparisonMode = false;
+                state.UseGameCameraAsWarpCenter = false;
+                view.orthographic = false;
+                Quaternion topRotation = Quaternion.Euler(90f, 0f, 0f);
+                view.LookAtDirect(Vector3.zero, topRotation, 20f);
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, true);
+                Assert.That(Omni.Logical.WarpCameraSelection.Resolve(state), Is.Null);
+
+                Assert.That(
+                    GlobalObjectId.TryParse(
+                        "GlobalObjectId_V1-2-6e8c34b876e3a7c4e88ad82e53ba7d50-858665308-0",
+                        out GlobalObjectId targetId),
+                    Is.True);
+                GameObject target =
+                    GlobalObjectId.GlobalObjectIdentifierToObjectSlow(targetId) as GameObject;
+                Assert.That(target, Is.Not.Null);
+                Assert.That(target.name, Is.EqualTo("直径512m,距離769.5m"));
+                Assert.That(target.transform.parent.name, Is.EqualTo("Root"));
+                Assert.That(
+                    target.transform.parent.parent.name,
+                    Is.EqualTo("5_Origin:Green:Camera"));
+                Assert.That(target.GetComponent<Omni.Logical.Transform>(), Is.Null);
+                Selection.activeGameObject = target;
+
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        view, Omni.Logical.Position3.Zero, topRotation),
+                    Is.True);
+                for (int frame = 0; frame < 3; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                Assert.That(
+                    OmniNavigationAnchorResolver.TryResolveObjectAnchor(
+                        view,
+                        state,
+                        target,
+                        OmniNavigationAnchorSource.ActiveSelection,
+                        out OmniNavigationAnchor targetAnchor),
+                    Is.True);
+                Vector3 backward = -(topRotation * Vector3.forward);
+                Assert.That(
+                    Omni.Logical.Vector3.TryFromFloat3(
+                        new float3(backward.x, backward.y, backward.z),
+                        out Omni.Logical.Vector3 logicalBackward),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Scalar.TryFromFloat(3050f, out Omni.Logical.Scalar logicalDepth),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Vector3.TryScale(
+                        logicalBackward, logicalDepth, out Omni.Logical.Vector3 eyeOffset),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Position3.TryAdd(
+                        targetAnchor.Position, eyeOffset, out Omni.Logical.Position3 centeredEye),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        view, centeredEye, topRotation),
+                    Is.True);
+                for (int frame = 0; frame < 4; frame++)
+                {
+                    view.Repaint();
+                    yield return null;
+                }
+
+                Assert.That(
+                    OmniNavigationAnchorResolver.TryResolvePan(view, state, out targetAnchor),
+                    Is.True);
+                float pixelsPerPoint = Mathf.Max(0.0001f, EditorGUIUtility.pixelsPerPoint);
+                Vector2 viewportCenter =
+                    new Vector2(view.camera.pixelWidth, view.camera.pixelHeight) * 0.5f;
+                Assert.That(
+                    Vector2.Distance(targetAnchor.GuiPosition, viewportCenter),
+                    Is.LessThanOrEqualTo(1f));
+
+                Transform unityTransform = target.transform;
+                Transform originalParent = unityTransform.parent;
+                Vector3 originalLocalPosition = unityTransform.localPosition;
+                Quaternion originalLocalRotation = unityTransform.localRotation;
+                Vector3 originalLocalScale = unityTransform.localScale;
+                Quaternion cameraRotation = view.rotation;
+                float cameraFov = view.camera.fieldOfView;
+                float cameraSize = view.size;
+                Omni.Logical.Position3 initialEye;
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                        view, out initialEye),
+                    Is.True);
+
+                Vector2 edgeDelta = new Vector2(
+                    Mathf.Min(360f, view.camera.pixelWidth * 0.34f),
+                    -Mathf.Min(220f, view.camera.pixelHeight * 0.28f));
+                yield return VerifySelfCenteredRadialPerspectivePanPath(
+                    view, state, targetAnchor.Position, edgeDelta, topRotation);
+                yield return VerifySelfCenteredRadialPerspectivePanPath(
+                    view, state, targetAnchor.Position, -edgeDelta, topRotation);
+
+                Vector2 externalDelta = new Vector2(120f, -72f);
+                yield return VerifyExternalMiddlePanPath(
+                    view, state, targetAnchor.Position, externalDelta);
+                yield return VerifyExternalMiddlePanPath(
+                    view, state, targetAnchor.Position, -externalDelta);
+                yield return VerifySelfCenteredRadialPerspectivePanPath(
+                    view, state, targetAnchor.Position, -edgeDelta, topRotation);
+
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                        view, out Omni.Logical.Position3 beforeDisabledEye),
+                    Is.True);
+                Assert.That(
+                    OmniNavigationProjection.TryProject(
+                        view,
+                        state,
+                        targetAnchor.Position,
+                        out _,
+                        out Vector2 disabledAnchorGui,
+                        out _),
+                    Is.True);
+                Vector2 disabledMouse = disabledAnchorGui / pixelsPerPoint;
+                Send(view, EventType.MouseDown, 2, disabledMouse, Vector2.zero, alt: true);
+                Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view), Is.False);
+                Send(
+                    view,
+                    EventType.MouseDrag,
+                    2,
+                    disabledMouse + new Vector2(80f, 45f),
+                    new Vector2(160f, 90f),
+                    alt: false);
+                Send(
+                    view,
+                    EventType.MouseUp,
+                    2,
+                    disabledMouse + new Vector2(80f, 45f),
+                    Vector2.zero);
+                view.Repaint();
+                yield return null;
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                        view, out Omni.Logical.Position3 afterDisabledEye),
+                    Is.True);
+                Assert.That(afterDisabledEye, Is.EqualTo(beforeDisabledEye));
+
+                Assert.That(unityTransform.parent, Is.SameAs(originalParent));
+                Assert.That(unityTransform.localPosition, Is.EqualTo(originalLocalPosition));
+                Assert.That(unityTransform.localRotation, Is.EqualTo(originalLocalRotation));
+                Assert.That(unityTransform.localScale, Is.EqualTo(originalLocalScale));
+                Assert.That(Quaternion.Angle(view.rotation, cameraRotation), Is.LessThan(0.001f));
+                Assert.That(view.camera.fieldOfView, Is.EqualTo(cameraFov).Within(0.0001f));
+                Assert.That(view.size, Is.EqualTo(cameraSize).Within(0.0001f));
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                        view, out Omni.Logical.Position3 finalEye),
+                    Is.True);
+                Assert.That(finalEye, Is.Not.EqualTo(initialEye));
+            }
+            finally
+            {
+                OmniSceneNavigationGestureRouter.CloseNavigatorGateWithoutPersisting(view);
+                Selection.objects = previousSelection;
+                Tools.current = previousTool;
+                state.UseGameCameraAsWarpCenter = previousObserver;
+                state.ComparisonMode = previousComparison;
+                state.SceneViewMode = previousMode;
+                state.OverlayHidden = previousHidden;
+                state.OrthoLogGridEnabled = previousOrthoLog;
+                view.orthographic = previousOrtho;
+                view.rotation = previousRotation;
+                view.size = previousSize;
+                view.pivot = previousPivot;
+                if (hasPreviousEye)
+                {
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        view, previousEye, previousRotation, previousObserver);
+                }
+
+                OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view, !previousHidden);
+                view.maximized = previousMaximized;
+                view.Repaint();
+            }
+        }
 
         [UnityTest]
         public IEnumerator Demo_ReferenceCameraComparison_SelectsStandardAndRadial()
@@ -244,7 +469,7 @@ namespace Omni.Editor.Manager.Tests
             }
             Assert.That(completed && succeeded, Is.True, report);
         }
-        private IEnumerator VerifyDemo(bool orthographic)
+        private IEnumerator VerifyDemo(bool orthographic, bool panOnly)
         {
             var errorLogs = new List<string>();
             Application.LogCallback captureError = (condition, stackTrace, type) =>
@@ -258,7 +483,10 @@ namespace Omni.Editor.Manager.Tests
             bool previousIgnoreFailingMessages = LogAssert.ignoreFailingMessages;
             LogAssert.ignoreFailingMessages = true;
             Application.logMessageReceived += captureError;
-            EditorSceneManager.OpenScene("Assets/Scenes/LogDepthVerification/LogDepthVerification.unity");
+            EditorSceneManager.OpenScene(
+                panOnly
+                    ? "Assets/Scenes/CameraCombinationVerification/CameraCombinationVerification.unity"
+                    : "Assets/Scenes/LogDepthVerification/LogDepthVerification.unity");
             var view=SceneView.lastActiveSceneView;
             Assert.That(view,Is.Not.Null);
             var previousBackend = RadialBatchRendererRegistry.Mode;
@@ -268,6 +496,7 @@ namespace Omni.Editor.Manager.Tests
             var previousState=OmniViewStateRegistry.GetOrCreate(view);
             bool previousHidden=previousState.OverlayHidden;bool previousObserver=previousState.UseGameCameraAsWarpCenter;
             bool previousComparison=previousState.ComparisonMode;var previousMode=previousState.SceneViewMode;
+            bool previousOrthoLogGridEnabled = previousState.OrthoLogGridEnabled;
             bool hasPreviousEye=Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view,out var previousEye);
             try
             {
@@ -277,12 +506,32 @@ namespace Omni.Editor.Manager.Tests
                 Tools.current=Tool.None;Selection.activeGameObject=null;
                 var state=OmniViewStateRegistry.GetOrCreate(view);
                 state.OverlayHidden=false;state.SceneViewMode=SceneViewWarpMode.Radial;
+                state.OrthoLogGridEnabled = orthographic;
                 state.ComparisonMode=false;state.UseGameCameraAsWarpCenter=false;
-                view.orthographic=orthographic;view.LookAtDirect(Vector3.forward*20,Quaternion.identity,20);
+                Quaternion navigationRotation = panOnly
+                    ? Quaternion.Euler(90f, 0f, 0f)
+                    : Quaternion.identity;
+                view.orthographic=orthographic;
+                view.LookAtDirect(Vector3.forward*20,navigationRotation,20);
                 RadialGlobalRenderSystem.MarkDirty();
                 for(int i=0;i<5;i++){view.Repaint();yield return null;}
                 Omni.Logical.SceneViewViewportController.ResolveRenderContext(view.camera);
-                Assert.That(Omni.Logical.SceneViewViewportController.TryMoveCamera(view,Omni.Logical.Position3.Zero,Quaternion.identity),Is.True);
+                Omni.Logical.Position3 navigationEye = Omni.Logical.Position3.Zero;
+                if (panOnly)
+                {
+                    Assert.That(
+                        Omni.Logical.Vector3.TryFromFloat3(
+                            new float3(0f, 60f, 0f),
+                            out Omni.Logical.Vector3 topEyeVector),
+                        Is.True);
+                    navigationEye = new Omni.Logical.Position3(topEyeVector);
+                }
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                        view,
+                        navigationEye,
+                        navigationRotation),
+                    Is.True);
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view,true);
                 for(int i=0;i<5;i++){view.Repaint();yield return null;}
                 Assert.That(view.camera.orthographic, Is.EqualTo(orthographic));
@@ -337,12 +586,193 @@ namespace Omni.Editor.Manager.Tests
                 }
                 yield return VerifyHeldFlyModeReleaseOrders(view, point);
                 }
+                GameObject panTarget;
+                if (panOnly)
+                {
+                    Assert.That(
+                        GameObject.Find("1_Origin+Logical+Radial:Black:Camera"),
+                        Is.Not.Null,
+                        "The approved CameraCombinationVerification configuration is required.");
+                    Assert.That(
+                        GlobalObjectId.TryParse(
+                            "GlobalObjectId_V1-2-6e8c34b876e3a7c4e88ad82e53ba7d50-187395321-0",
+                            out GlobalObjectId targetId),
+                        Is.True);
+                    panTarget =
+                        GlobalObjectId.GlobalObjectIdentifierToObjectSlow(targetId) as GameObject;
+                    Assert.That(
+                        panTarget,
+                        Is.Not.Null,
+                        "The Black camera hierarchy diameter 8m object was not resolved.");
+                    Assert.That(panTarget.name, Does.StartWith("直径8m,距離12"));
+                    Assert.That(panTarget.transform.parent.name, Is.EqualTo("Root"));
+                    Assert.That(
+                        panTarget.transform.parent.parent.name,
+                        Is.EqualTo("1_Origin+Logical+Radial:Black:Camera"));
+                }
+                else
+                {
+                    panTarget = GameObject.Find("A_Front_Click_1");
+                    Assert.That(panTarget, Is.Not.Null);
+                }
+
+                Selection.activeGameObject = panTarget;
+                Assert.That(
+                    OmniNavigationAnchorResolver.TryResolvePan(view, state, out var panAnchor),
+                    Is.True);
+                if (panOnly)
+                {
+                    Assert.That(
+                        panAnchor.Source,
+                        Is.EqualTo(OmniNavigationAnchorSource.ActiveSelection),
+                        "MMB must anchor the active selection instead of the logical pivot.");
+                    Assert.That(
+                        OmniOrthoNavigationFrame.TryCreate(
+                            view,
+                            state,
+                            out OmniOrthoNavigationFrame startFrame),
+                        Is.True);
+                    Assert.That(
+                        Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                            view,
+                            out Omni.Logical.Position3 placementEye),
+                        Is.True);
+                    Vector2 approvedStartGui =
+                        point + new Vector2(point.x * 0.55f, -point.y * 0.55f);
+                    Assert.That(
+                        startFrame.TryResolveEyeForTargetAtGui(
+                            panAnchor.Position,
+                            approvedStartGui,
+                            panAnchor.MappedDepth,
+                            placementEye,
+                            out Omni.Logical.Position3 approvedStartEye),
+                        Is.True);
+                    Assert.That(
+                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                            view,
+                            approvedStartEye,
+                            navigationRotation),
+                        Is.True);
+                    for (int frame = 0; frame < 3; frame++)
+                    {
+                        view.Repaint();
+                        yield return null;
+                    }
+
+                    Assert.That(
+                        OmniNavigationAnchorResolver.TryResolvePan(
+                            view,
+                            state,
+                            out panAnchor),
+                        Is.True);
+                    Assert.That(
+                        Vector2.Distance(panAnchor.GuiPosition, approvedStartGui),
+                        Is.LessThanOrEqualTo(1f),
+                        "The approved target must start in the upper-right before crossing center.");
+                }
+
+                Vector2 panTargetStartGui = panAnchor.GuiPosition;
                 Assert.That(Omni.Logical.SceneViewViewportController.TryGetCameraPosition(view,out var start),Is.True);
                 Quaternion rotation=view.rotation;float size=view.size;float fov=view.camera.fieldOfView;
-                Send(view,EventType.MouseDown,2,point,Vector2.zero);
+                Vector2 panMouseDown = panTargetStartGui;
+                global::UnityEngine.Transform panTargetTransform = panTarget.transform;
+                global::UnityEngine.Transform panTargetParent = panTargetTransform.parent;
+                Vector3 panTargetLocalPosition = panTargetTransform.localPosition;
+                Quaternion panTargetLocalRotation = panTargetTransform.localRotation;
+                Vector3 panTargetLocalScale = panTargetTransform.localScale;
+                Omni.Logical.Transform panLogical =
+                    panTarget.GetComponent<Omni.Logical.Transform>();
+                Omni.Logical.Vector3 panLogicalPosition = panLogical != null
+                    ? panLogical.LocalPosition
+                    : Omni.Logical.Vector3.Zero;
+                Omni.Logical.Quaternion panLogicalRotation = panLogical != null
+                    ? panLogical.LocalRotation
+                    : Omni.Logical.Quaternion.Identity;
+                Omni.Logical.Vector3 panLogicalScale = panLogical != null
+                    ? panLogical.LocalScale
+                    : Omni.Logical.Vector3.Zero;
+
+                if (orthographic)
+                {
+                    Vector2 synchronizationDelta = panOnly
+                        ? point - panTargetStartGui
+                        : new Vector2(
+                            Mathf.Min(240f, point.x * 0.6f),
+                            -Mathf.Min(180f, point.y * 0.6f));
+                    Vector2 eventStep = synchronizationDelta * 0.5f;
+                    Send(view, EventType.MouseDown, 2, panMouseDown, Vector2.zero);
+                    Assert.That(
+                        OmniSceneNavigationGestureRouter.IsGestureActive(view),
+                        Is.True,
+                        "MMB captures synchronized Pan.");
+                    for (int sample = 1; sample <= 4; sample++)
+                    {
+                        float fraction = sample * 0.25f;
+                        Vector2 cursor = panMouseDown + (synchronizationDelta * fraction);
+                        Send(view, EventType.MouseDrag, 2, cursor, eventStep);
+                        AssertProjectedGui(
+                            view,
+                            state,
+                            panAnchor.Position,
+                            panTargetStartGui + (synchronizationDelta * fraction),
+                            "synchronized Pan sample " + sample);
+                        if (panOnly && sample == 2)
+                        {
+                            AssertProjectedGui(
+                                view,
+                                state,
+                                panAnchor.Position,
+                                Vector2.Lerp(panTargetStartGui, point, 0.5f),
+                                "At 50%, the target must remain at the exact midpoint and must not lead the cursor.");
+                        }
+                    }
+
+                    Send(
+                        view,
+                        EventType.MouseUp,
+                        2,
+                        panMouseDown + synchronizationDelta,
+                        Vector2.zero);
+                    Assert.That(
+                        OmniSceneNavigationGestureRouter.IsGestureActive(view),
+                        Is.False);
+                    Assert.That(panTargetTransform.parent, Is.SameAs(panTargetParent));
+                    Assert.That(panTargetTransform.localPosition, Is.EqualTo(panTargetLocalPosition));
+                    Assert.That(panTargetTransform.localRotation, Is.EqualTo(panTargetLocalRotation));
+                    Assert.That(panTargetTransform.localScale, Is.EqualTo(panTargetLocalScale));
+                    if (panLogical != null)
+                    {
+                        Assert.That(panLogical.LocalPosition, Is.EqualTo(panLogicalPosition));
+                        Assert.That(panLogical.LocalRotation, Is.EqualTo(panLogicalRotation));
+                        Assert.That(panLogical.LocalScale, Is.EqualTo(panLogicalScale));
+                    }
+
+                    Assert.That(Quaternion.Angle(view.rotation, rotation), Is.LessThan(0.001f));
+                    Assert.That(view.size, Is.EqualTo(size).Within(0.0001f));
+                    Assert.That(
+                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                            view, start, rotation),
+                        Is.True);
+                    view.Repaint();
+                    yield return null;
+                }
+
+                Send(view,EventType.MouseDown,2,panMouseDown,Vector2.zero);
                 Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view),Is.True,"MMB captures gesture");
                 Send(view,EventType.MouseDrag,2,new Vector2(-100,-100),new Vector2(30,12));
+                if (orthographic)
+                {
+                    AssertProjectedGui(
+                        view, state, panAnchor.Position,
+                        panTargetStartGui + new Vector2(30f, 12f), "first Pan sample");
+                }
                 Send(view,EventType.MouseDrag,2,new Vector2(-150,-150),new Vector2(20,-5));
+                if (orthographic)
+                {
+                    AssertProjectedGui(
+                        view, state, panAnchor.Position,
+                        panTargetStartGui + new Vector2(50f, 7f), "second Pan sample");
+                }
                 Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view),Is.True,"outside drag stays active");
                 Send(view,EventType.MouseUp,2,new Vector2(-150,-150),Vector2.zero);
                 Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view),Is.False);
@@ -365,6 +795,101 @@ namespace Omni.Editor.Manager.Tests
                 Assert.That(Omni.Logical.Position3.TryDifference(singleEnd,end,out var splitError),Is.True);
                 Assert.That(splitError.TryToFloat3(out var splitDifference),Is.True);
                 Assert.That(math.length(splitDifference),Is.LessThan(0.0001f),"pan endpoint is independent of event splitting");
+                if (orthographic)
+                {
+                    Assert.That(
+                        Omni.Logical.SceneViewViewportController.TryMoveCamera(
+                            view, start, rotation),
+                        Is.True);
+                    view.Repaint();
+                    yield return null;
+                    Assert.That(
+                        OmniNavigationAnchorResolver.TryResolvePan(
+                            view, state, out var disabledStartAnchor),
+                        Is.True);
+                    Assert.That(
+                        Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                            view, out Omni.Logical.Position3 disabledStartEye),
+                        Is.True);
+
+                    Vector2 disabledDrag = new Vector2(50f, 30f);
+
+                    Send(
+                        view,
+                        EventType.MouseDown,
+                        2,
+                        disabledStartAnchor.GuiPosition,
+                        Vector2.zero,
+                        alt: true);
+                    Assert.That(
+                        OmniSceneNavigationGestureRouter.IsGestureActive(view),
+                        Is.False,
+                        "Alt+MMB must not start a navigation gesture.");
+                    Send(
+                        view,
+                        EventType.MouseDrag,
+                        2,
+                        disabledStartAnchor.GuiPosition + disabledDrag,
+                        disabledDrag * 2f,
+                        alt: false);
+                    Assert.That(
+                        Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                            view, out Omni.Logical.Position3 disabledDraggedEye),
+                        Is.True);
+                    Assert.That(disabledDraggedEye, Is.EqualTo(disabledStartEye));
+                    Assert.That(
+                        OmniNavigationAnchorResolver.TryResolveObjectAnchor(
+                            view,
+                            state,
+                            panTarget,
+                            OmniNavigationAnchorSource.ActiveSelection,
+                            out var disabledDraggedAnchor),
+                        Is.True);
+                    Assert.That(
+                        disabledDraggedAnchor.Position,
+                        Is.EqualTo(disabledStartAnchor.Position));
+                    Assert.That(
+                        Vector2.Distance(
+                            disabledDraggedAnchor.GuiPosition,
+                            disabledStartAnchor.GuiPosition),
+                        Is.LessThanOrEqualTo(0.001f));
+                    Assert.That(panTargetTransform.parent, Is.SameAs(panTargetParent));
+                    Assert.That(panTargetTransform.localPosition, Is.EqualTo(panTargetLocalPosition));
+                    Assert.That(panTargetTransform.localRotation, Is.EqualTo(panTargetLocalRotation));
+                    Assert.That(panTargetTransform.localScale, Is.EqualTo(panTargetLocalScale));
+                    if (panLogical != null)
+                    {
+                        Assert.That(panLogical.LocalPosition, Is.EqualTo(panLogicalPosition));
+                        Assert.That(panLogical.LocalRotation, Is.EqualTo(panLogicalRotation));
+                        Assert.That(panLogical.LocalScale, Is.EqualTo(panLogicalScale));
+                    }
+
+                    Send(
+                        view,
+                        EventType.MouseUp,
+                        2,
+                        disabledStartAnchor.GuiPosition + disabledDrag,
+                        Vector2.zero,
+                        alt: false);
+                    Assert.That(
+                        OmniSceneNavigationGestureRouter.IsGestureActive(view),
+                        Is.False);
+                    Assert.That(
+                        Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                            view, out Omni.Logical.Position3 disabledEndEye),
+                        Is.True);
+                    Assert.That(disabledEndEye, Is.EqualTo(disabledStartEye));
+                    Assert.That(
+                        Undo.GetCurrentGroupName(),
+                        Is.Not.EqualTo("Move Selection with Omni Navigator"),
+                        "Alt+MMB must not register the removed SelectionFollow Undo operation.");
+                    Assert.That(Quaternion.Angle(view.rotation, rotation), Is.LessThan(0.001f));
+                    Assert.That(view.size, Is.EqualTo(size).Within(0.0001f));
+                }                if (panOnly)
+                {
+                    Assert.That(errorLogs, Is.Empty, string.Join("\\n---\\n", errorLogs));
+                    yield break;
+                }
                 bool dragged=false;bool dragOk=false;string dragReport=null;
                 for (int inputAttempt = 0; inputAttempt < 3 && !dragOk; inputAttempt++)
                 {
@@ -406,6 +931,7 @@ namespace Omni.Editor.Manager.Tests
                 Selection.activeGameObject=null;Tools.current=previousTool;
                 previousState.UseGameCameraAsWarpCenter=previousObserver;previousState.ComparisonMode=previousComparison;
                 previousState.SceneViewMode=previousMode;previousState.OverlayHidden=previousHidden;
+                previousState.OrthoLogGridEnabled = previousOrthoLogGridEnabled;
                 view.orthographic=previousOrtho;view.rotation=previousRotation;view.size=previousSize;view.pivot=previousPivot;
                 if(hasPreviousEye)Omni.Logical.SceneViewViewportController.TryMoveCamera(view,previousEye,previousRotation,previousObserver);
                 OmniSceneNavigationGestureRouter.SetNavigatorOverlayVisible(view,!previousHidden);
@@ -601,9 +1127,179 @@ namespace Omni.Editor.Manager.Tests
             return 0;
         }
 
-        private static void Send(SceneView view,EventType type,int button,Vector2 point,Vector2 delta)
+        private static void Send(
+            SceneView view,
+            EventType type,
+            int button,
+            Vector2 point,
+            Vector2 delta,
+            bool alt = false)
         {
-            view.SendEvent(new Event{type=type,button=button,mousePosition=point,delta=delta});
+            view.SendEvent(new Event
+            {
+                type = type,
+                button = button,
+                mousePosition = point,
+                delta = delta,
+                modifiers = alt ? EventModifiers.Alt : EventModifiers.None,
+            });
+        }
+
+        private static IEnumerator VerifySelfCenteredRadialPerspectivePanPath(
+            SceneView view,
+            OmniViewState state,
+            Omni.Logical.Position3 anchorPosition,
+            Vector2 totalPhysicalDelta,
+            Quaternion cameraRotation)
+        {
+            Assert.That(
+                OmniNavigationProjection.TryProject(
+                    view, state, anchorPosition, out _, out Vector2 startAnchorGui, out _),
+                Is.True);
+            Assert.That(
+                Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                    view, out Omni.Logical.Position3 startEye),
+                Is.True);
+            Vector3 forward = cameraRotation * Vector3.forward;
+            Assert.That(
+                Omni.Logical.Vector3.TryFromFloat3(
+                    new float3(forward.x, forward.y, forward.z),
+                    out Omni.Logical.Vector3 logicalForward),
+                Is.True);
+
+            float pixelsPerPoint = Mathf.Max(0.0001f, EditorGUIUtility.pixelsPerPoint);
+            Vector2 startMouse = startAnchorGui / pixelsPerPoint;
+            Vector2 previousMouse = startMouse;
+            Send(view, EventType.MouseDown, 2, startMouse, Vector2.zero);
+            Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view), Is.True);
+
+            const int SampleCount = 16;
+            float maximumGuiError = 0f;
+            double maximumForwardError = 0d;
+            for (int sample = 1; sample <= SampleCount; sample++)
+            {
+                float fraction = sample / (float)SampleCount;
+                Vector2 mouse = startMouse + (totalPhysicalDelta * fraction / pixelsPerPoint);
+                Vector2 eventDelta = (mouse - previousMouse) * 2f;
+                Send(view, EventType.MouseDrag, 2, mouse, eventDelta);
+                previousMouse = mouse;
+                view.Repaint();
+                yield return null;
+                view.Repaint();
+                yield return null;
+
+                Vector2 expected = startAnchorGui + (totalPhysicalDelta * fraction);
+                Assert.That(
+                    OmniNavigationProjection.TryProject(
+                        view, state, anchorPosition, out _, out Vector2 actual, out _),
+                    Is.True);
+                float guiError = Vector2.Distance(actual, expected);
+                maximumGuiError = Mathf.Max(maximumGuiError, guiError);
+                Assert.That(
+                    guiError,
+                    Is.LessThanOrEqualTo(1f),
+                    "Self-centered Radial Perspective sample " + sample +
+                    ": expected=" + expected + ", actual=" + actual);
+
+                Assert.That(
+                    Omni.Logical.SceneViewViewportController.TryGetCameraPosition(
+                        view, out Omni.Logical.Position3 currentEye),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Position3.TryDifference(
+                        currentEye, startEye, out Omni.Logical.Vector3 eyeDelta),
+                    Is.True);
+                Assert.That(
+                    Omni.Logical.Vector3.TryDot(
+                        eyeDelta, logicalForward, out Omni.Logical.Scalar forwardDelta),
+                    Is.True);
+                Assert.That(forwardDelta.TryToDouble(out double forwardMeters), Is.True);
+                maximumForwardError = System.Math.Max(
+                    maximumForwardError, System.Math.Abs(forwardMeters));
+                Assert.That(
+                    System.Math.Abs(forwardMeters),
+                    Is.LessThanOrEqualTo(0.001d),
+                    "Pan must not move the logical Eye along camera forward.");
+            }
+
+            Send(view, EventType.MouseUp, 2, previousMouse, Vector2.zero);
+            Assert.That(OmniSceneNavigationGestureRouter.IsGestureActive(view), Is.False);
+            TestContext.WriteLine(
+                "Self-centered Radial Perspective MMB: maxGuiError=" + maximumGuiError +
+                ", maxForwardError=" + maximumForwardError);
+        }
+
+        private static IEnumerator VerifyExternalMiddlePanPath(
+            SceneView view,
+            OmniViewState state,
+            Omni.Logical.Position3 anchorPosition,
+            Vector2 totalPhysicalDelta)
+        {
+            Assert.That(
+                OmniNavigationProjection.TryProject(
+                    view, state, anchorPosition, out _, out Vector2 startAnchorGui, out _),
+                Is.True);
+            float pixelsPerPoint = Mathf.Max(0.0001f, EditorGUIUtility.pixelsPerPoint);
+            Vector2 startMouse = startAnchorGui / pixelsPerPoint;
+            Vector2 endMouse =
+                (startAnchorGui + totalPhysicalDelta) / pixelsPerPoint;
+            bool completed = false;
+            bool succeeded = false;
+            string report = null;
+            OmniExternalInputBridge.RequestMiddleDrag(
+                view,
+                startMouse,
+                endMouse,
+                (ok, evidence) =>
+                {
+                    completed = true;
+                    succeeded = ok;
+                    report = evidence;
+                });
+            double deadline = EditorApplication.timeSinceStartup + 20d;
+            while (!completed && EditorApplication.timeSinceStartup < deadline)
+            {
+                view.Repaint();
+                yield return null;
+            }
+
+            Assert.That(completed && succeeded, Is.True, report);
+            for (int frame = 0; frame < 3; frame++)
+            {
+                view.Repaint();
+                yield return null;
+            }
+
+            Assert.That(
+                OmniNavigationProjection.TryProject(
+                    view, state, anchorPosition, out _, out Vector2 actual, out _),
+                Is.True);
+            Vector2 expected = startAnchorGui + totalPhysicalDelta;
+            float error = Vector2.Distance(actual, expected);
+            Assert.That(
+                error,
+                Is.LessThanOrEqualTo(1f),
+                "External MMB expected=" + expected + ", actual=" + actual +
+                ", evidence=" + report);
+            TestContext.WriteLine(
+                "External MMB: error=" + error + ", evidence=" + report);
+        }
+
+        /// <summary>Logical位置の現在GUI座標が期待値から1px以内であることを検証します。</summary>
+        private static void AssertProjectedGui(
+            SceneView view,
+            OmniViewState state,
+            in Omni.Logical.Position3 logicalPosition,
+            Vector2 expected,
+            string stage)
+        {
+            Assert.That(
+                OmniNavigationProjection.TryProject(
+                    view, state, logicalPosition, out _, out Vector2 actual, out _),
+                Is.True,
+                stage);
+            Assert.That(Vector2.Distance(actual, expected), Is.LessThanOrEqualTo(1f),
+                stage + ": expected=" + expected + ", actual=" + actual);
         }
     }
 }

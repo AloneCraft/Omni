@@ -22,6 +22,7 @@ namespace Omni.Editor.Diagnostics
         KeyUp,
         CaptureSceneView,
         MouseLeftDrag,
+        MouseMiddleDrag,
     }
 
     /// <summary>
@@ -301,6 +302,26 @@ namespace Omni.Editor.Diagnostics
                 completion);
         }
 
+        /// <summary>
+        /// Scene View上の始点から終点へ、外部Windowsプロセスで実MMBドラッグを送ります。
+        /// </summary>
+        internal static void RequestMiddleDrag(
+            SceneView sceneView,
+            Vector2 startGuiPosition,
+            Vector2 endGuiPosition,
+            Action<bool, string> completion)
+        {
+            RequestCore(
+                sceneView,
+                startGuiPosition,
+                endGuiPosition,
+                OmniExternalInputKind.MouseMiddleDrag,
+                0,
+                0,
+                null,
+                completion);
+        }
+
         private static void RequestCore(
             SceneView sceneView,
             Vector2 guiPosition,
@@ -486,9 +507,10 @@ namespace Omni.Editor.Diagnostics
                     // RMBはScene View内で開始後、相対移動を領域外まで継続できます。
                     break;
                 case OmniExternalInputKind.MouseLeftDrag:
+                case OmniExternalInputKind.MouseMiddleDrag:
                     if (request.virtualKey != 0 || request.wheelDelta != 0)
                     {
-                        reason = "left mouse drag payload is invalid";
+                        reason = "mouse drag payload is invalid";
                         return false;
                     }
                     if (request.screenEndX < request.sceneViewLeft ||

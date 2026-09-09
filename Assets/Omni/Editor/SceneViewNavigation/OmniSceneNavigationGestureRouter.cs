@@ -24,6 +24,30 @@ namespace Omni.Editor.SceneViewNavigation
     }
 
     /// <summary>
+    /// MMB Pan中の実カーソル差分と、画面端折り返し後の仮想差分を保持します。
+    /// </summary>
+    internal struct OmniPanPointerState
+    {
+        internal Vector2 StartPosition;
+        internal Vector2 PreviousPosition;
+        internal Vector2 TotalDelta;
+        internal float EventToGuiScale;
+        internal bool HasEventToGuiScale;
+        internal bool UsesVirtualDelta;
+
+        /// <summary>MouseDown時のScene View GUI座標から追跡状態を作ります。</summary>
+        internal OmniPanPointerState(Vector2 startPosition)
+        {
+            StartPosition = startPosition;
+            PreviousPosition = startPosition;
+            TotalDelta = Vector2.zero;
+            EventToGuiScale = 1f;
+            HasEventToGuiScale = false;
+            UsesVirtualDelta = false;
+        }
+    }
+
+    /// <summary>
     /// Omni Overlayが表示されているScene Viewだけで、Pan / Orbit / Dolly / Wheelを
     /// 共通Logicalアンカー基準へ統一する入力ルーターです。
     /// </summary>
@@ -106,6 +130,7 @@ namespace Omni.Editor.SceneViewNavigation
                 CancelGesture(
                     sceneView, state,
                     OmniL10n.Tr("Ended the operation because the overlay was hidden."));
+                CancelSuppressedAltMiddle(state);
                 OmniFreeFlightDriver.Cancel(sceneView, OmniViewStateRegistry.GetOrCreate(sceneView));
                 OmniSpaceLookDriver.Cancel(sceneView);
                 OrthoIdentityRegionHandle.Cancel(OmniViewStateRegistry.GetOrCreate(sceneView));
@@ -189,6 +214,7 @@ namespace Omni.Editor.SceneViewNavigation
                 CancelGesture(
                     sceneView, state,
                     OmniL10n.Tr("Ended the operation due to a Scene View state change."));
+                CancelSuppressedAltMiddle(state);
                 if (sceneView != null)
                 {
                     OrthoIdentityRegionHandle.Cancel(OmniViewStateRegistry.GetOrCreate(sceneView));
@@ -218,15 +244,27 @@ namespace Omni.Editor.SceneViewNavigation
             Event current = Event.current;
             // before/duringの両callbackで毎イベント同じ順序のIDを確保します。
             // 標準入力より先に捕捉するのはパンだけです。
-            if (capturePanOnly && current.button != 2 && state.Gesture?.Kind != OmniNavigationGestureKind.Pan)
+            if (capturePanOnly &&
+                current.button != 2 &&
+                state.Gesture?.Kind != OmniNavigationGestureKind.Pan &&
+                !state.SuppressAltMiddleUntilMouseUp)
+            {
                 return false;
+            }
+
             state.ControlId = controlId;
             if (!state.OverlayVisible)
             {
                 CancelGesture(
                     sceneView, state,
                     OmniL10n.Tr("Ended the operation because the overlay was hidden."));
+                CancelSuppressedAltMiddle(state);
                 return false;
+            }
+
+            if (TryHandleSuppressedAltMiddle(sceneView, state, current))
+            {
+                return true;
             }
 
             if (current.type == EventType.Repaint)
@@ -259,6 +297,95 @@ namespace Omni.Editor.SceneViewNavigation
                 TryBeginGesture(sceneView, viewState, state, current, kind);
         }
 
+        /// <summary>
+        /// Omni Navigator表示中のAlt+MMBをMouseDownからMouseUpまで消費し、
+        /// Unity標準Panにも選択Transformにも渡しません。
+        /// </summary>
+        private static bool TryHandleSuppressedAltMiddle(
+            SceneView sceneView,
+            RouterState state,
+            Event current)
+        {
+            if (state.SuppressAltMiddleUntilMouseUp)
+            {
+                if (current.rawType == EventType.MouseUp && current.button == 2)
+                {
+                    CancelSuppressedAltMiddle(state);
+                    if (current.type != EventType.Used)
+                    {
+                        current.Use();
+                    }
+
+                    sceneView.Repaint();
+                    return true;
+                }
+
+                if (current.type == EventType.KeyDown && current.keyCode == KeyCode.Escape)
+                {
+                    CancelSuppressedAltMiddle(state);
+                    current.Use();
+                    sceneView.Repaint();
+                    return true;
+                }
+
+                if (current.type == EventType.Ignore &&
+                    !UnityEditorInternal.InternalEditorUtility.isApplicationActive)
+                {
+                    CancelSuppressedAltMiddle(state);
+                    return false;
+                }
+
+                if ((current.rawType == EventType.MouseDown ||
+                     current.rawType == EventType.MouseDrag) &&
+                    current.button == 2)
+                {
+                    if (current.type != EventType.Used)
+                    {
+                        current.Use();
+                    }
+
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (current.type != EventType.MouseDown ||
+                current.button != 2 ||
+                !current.alt ||
+                GUIUtility.hotControl != 0 ||
+                !IsInsideViewport(sceneView.camera, current.mousePosition))
+            {
+                return false;
+            }
+
+            state.SuppressAltMiddleUntilMouseUp = true;
+            state.SuppressedAltMiddleControlId = state.ControlId;
+            GUIUtility.hotControl = state.SuppressedAltMiddleControlId;
+            state.Diagnostic = OmniL10n.Tr("Navigator: Alt+MMB disabled");
+            current.Use();
+            sceneView.Repaint();
+            return true;
+        }
+
+        /// <summary>Alt+MMBの無効操作が保持する入力所有権を解放します。</summary>
+        private static void CancelSuppressedAltMiddle(RouterState state)
+        {
+            if (state == null || !state.SuppressAltMiddleUntilMouseUp)
+            {
+                return;
+            }
+
+            if (state.SuppressedAltMiddleControlId > 0 &&
+                GUIUtility.hotControl == state.SuppressedAltMiddleControlId)
+            {
+                GUIUtility.hotControl = 0;
+            }
+
+            state.SuppressAltMiddleUntilMouseUp = false;
+            state.SuppressedAltMiddleControlId = 0;
+        }
+
         private static bool TryBeginGesture(
             SceneView sceneView,
             OmniViewState viewState,
@@ -283,6 +410,9 @@ namespace Omni.Editor.SceneViewNavigation
             }
 
             Camera camera = sceneView.camera;
+            Camera effectiveWarpCamera =
+                Omni.Logical.WarpCameraSelection.Resolve(viewState);
+            float pixelsPerPoint = Mathf.Max(EditorGUIUtility.pixelsPerPoint, 1e-6f);
             var gesture = new Gesture
             {
                 Kind = kind,
@@ -300,17 +430,28 @@ namespace Omni.Editor.SceneViewNavigation
                 Orthographic = camera.orthographic,
                 PixelWidth = camera.pixelWidth,
                 PixelHeight = camera.pixelHeight,
+                PointerViewportWidth =
+                    camera.pixelWidth / pixelsPerPoint,
+                PointerViewportHeight =
+                    camera.pixelHeight / pixelsPerPoint,
+                StartPixelsPerPoint = pixelsPerPoint,
                 StartPanCameraPosition = camera.transform.position,
                 StartPanCameraRight = camera.transform.right,
                 StartPanCameraUp = camera.transform.up,
                 StartPanCameraForward = camera.transform.forward,
                 StartPanAspect = camera.aspect,
                 StartPanFieldOfView = camera.fieldOfView,
+                StartProjectionMatrix = camera.projectionMatrix,
                 Curve = Omni.Logical.WarpCameraSelection.ResolveEffectiveRadialCurve(viewState),
                 Radial = viewState.SceneViewMode == SceneViewWarpMode.Radial,
                 Observer = viewState.UseGameCameraAsWarpCenter,
+                StartWarpCamera = effectiveWarpCamera,
+                StartSceneViewMode = viewState.SceneViewMode,
                 StartViewSize = sceneView.size,
+                PanPointer = new OmniPanPointerState(current.mousePosition),
             };
+            gesture.SelfCenteredRadialPerspective =
+                gesture.Radial && !gesture.Orthographic && effectiveWarpCamera == null;
 
             if (gesture.Radial && gesture.Observer)
             {
@@ -366,10 +507,9 @@ namespace Omni.Editor.SceneViewNavigation
         {
             if (gesture.HasOrthoLogFrame)
             {
-                return gesture.OrthoLogFrame.TryUnprojectGuiAtMappedDepth(
-                    gesture.StartMousePosition,
-                    gesture.Anchor.MappedDepth,
-                    out gesture.StartPanPoint);
+                // 対数正投影は選択アンカーの開始GUI座標からEyeを直接解くため、
+                // 押下地点の逆投影可否をジェスチャー開始条件にしません。
+                return true;
             }
 
             if (!TryCreateStartPanRay(gesture, gesture.StartMousePosition, out Ray ray))
@@ -491,8 +631,13 @@ namespace Omni.Editor.SceneViewNavigation
             Vector2 currentMouse;
             if (gesture.Kind == OmniNavigationGestureKind.Pan)
             {
-                gesture.AccumulatedMouseDelta += current.delta;
-                currentMouse = gesture.StartMousePosition + gesture.AccumulatedMouseDelta;
+                Vector2 totalPointerDelta = ResolvePanPointerDelta(
+                    ref gesture.PanPointer,
+                    current.mousePosition,
+                    current.delta,
+                    gesture.PointerViewportWidth,
+                    gesture.PointerViewportHeight);
+                currentMouse = gesture.StartMousePosition + totalPointerDelta;
             }
             else
             {
@@ -542,62 +687,96 @@ namespace Omni.Editor.SceneViewNavigation
             Gesture gesture,
             Vector2 currentMouse)
         {
-            Omni.Logical.Position3 desiredEye;
-            if (gesture.HasOrthoLogFrame)
+            if (!TryResolvePanDestination(
+                    sceneView, viewState, gesture, currentMouse,
+                    out Omni.Logical.Position3 desiredEye))
             {
-                if (!gesture.OrthoLogFrame.TryUnprojectGuiAtMappedDepth(
-                        currentMouse,
-                        gesture.Anchor.MappedDepth,
-                        out Omni.Logical.Position3 currentPoint) ||
-                    !Omni.Logical.Position3.TryDifference(
-                        gesture.StartPanPoint,
-                        currentPoint,
-                        out Omni.Logical.Vector3 logicalDelta) ||
-                    !OmniNavigationMath.TryResolveAbsolutePanDestination(
-                        gesture.StartEye, logicalDelta, out desiredEye))
-                {
-                    return false;
-                }
+                return false;
             }
-            else
-            {
-                if (!TryCreateStartPanRay(gesture, currentMouse, out Ray ray))
-                {
-                    return false;
-                }
-                if (!gesture.PanPlane.Raycast(ray, out float distance) ||
-                    !float.IsFinite(distance))
-                {
-                    return false;
-                }
 
-                Vector3 physicalDelta = gesture.StartPanPhysicalPoint - ray.GetPoint(distance);
-                if (!TryResolvePerspectivePanDestination(
-                        sceneView, viewState, gesture, physicalDelta, out desiredEye))
-                {
-                    return false;
-                }
+            Omni.Logical.Position3 finalEye = desiredEye;
+            if (!gesture.HasOrthoLogFrame &&
+                !gesture.SelfCenteredRadialPerspective &&
+                !OmniNavigationMath.TryConstrainPanToPlane(
+                    gesture.StartEye,
+                    desiredEye,
+                    gesture.StartPanCameraForward,
+                    out finalEye))
+            {
+                return false;
             }
 
             // currentMouseは開始点からの総移動量なので、直前フレームへ加算してはいけません。
             // 開始時の論理Eyeから絶対位置を再構成すれば、MouseDragの分割回数に関係なく同じ位置になる。
-            if (!OmniNavigationMath.TryConstrainPanToPlane(
-                    gesture.StartEye, desiredEye, gesture.StartPanCameraForward, out Omni.Logical.Position3 planarEye)) return false;
             sceneView.size = gesture.StartViewSize;
             return Omni.Logical.SceneViewViewportController.TryMoveCamera(
                     sceneView,
-                    planarEye,
+                    finalEye,
                     gesture.StartRotation,
                     preferObserverWarped: ShouldPreferObserverWarped(sceneView));
+        }
+
+        /// <summary>開始時の投影から、総ドラッグ量に対応する通常PanのEyeを解きます。</summary>
+        private static bool TryResolvePanDestination(
+            SceneView sceneView,
+            OmniViewState viewState,
+            Gesture gesture,
+            Vector2 currentMouse,
+            out Omni.Logical.Position3 desiredEye)
+        {
+            desiredEye = gesture.StartEye;
+            if (gesture.HasOrthoLogFrame)
+            {
+                // 押下地点ではなく選択アンカー自身へマウス総差分を加えます。
+                Vector2 desiredAnchorGui =
+                    gesture.Anchor.GuiPosition +
+                    (currentMouse - gesture.StartMousePosition);
+                return gesture.OrthoLogFrame.TryResolveEyeForTargetAtGui(
+                    gesture.Anchor.Position,
+                    desiredAnchorGui,
+                    gesture.Anchor.MappedDepth,
+                    gesture.StartEye,
+                    out desiredEye);
+            }
+
+            if (gesture.SelfCenteredRadialPerspective)
+            {
+                Vector2 desiredGui =
+                    gesture.Anchor.GuiPosition +
+                    ((currentMouse - gesture.StartMousePosition) *
+                     gesture.StartPixelsPerPoint);
+                return OmniNavigationMath.TryResolveSelfCenteredRadialPerspectivePanDestination(
+                    gesture.StartEye,
+                    gesture.Anchor.Position,
+                    gesture.StartPanCameraRight,
+                    gesture.StartPanCameraUp,
+                    gesture.StartPanCameraForward,
+                    gesture.StartProjectionMatrix,
+                    desiredGui,
+                    gesture.PixelWidth,
+                    gesture.PixelHeight,
+                    out desiredEye);
+            }
+
+            if (!TryCreateStartPanRay(gesture, currentMouse, out Ray ray) ||
+                !gesture.PanPlane.Raycast(ray, out float distance) ||
+                !float.IsFinite(distance))
+            {
+                return false;
+            }
+
+            Vector3 physicalDelta = gesture.StartPanPhysicalPoint - ray.GetPoint(distance);
+            return TryResolvePerspectivePanDestination(
+                sceneView, viewState, gesture, physicalDelta, out desiredEye);
         }
 
         /// <summary>
         /// MMB Panの表示空間差分を、開始時の論理Eyeを基準とした絶対位置へ戻します。
         /// </summary>
         /// <remarks>
-        /// Radial表示では開始時の写像値を一度だけ逆写像します。外部Observerではカメラ自身、
-        /// 自己中心では固定アンカーの相対位置を解くため、巨大距離でも長いドラッグの量が
-        /// 局所倍率の近似誤差に左右されません。
+        /// 外部ObserverのRadial表示では開始時の写像値を一度だけ逆写像します。
+        /// 自己中心Radial Perspectiveは方向保存を使う論理平面の直接解法へ先に分岐するため、
+        /// この経路には入りません。
         /// </remarks>
         private static bool TryResolvePerspectivePanDestination(
             SceneView sceneView,
@@ -848,7 +1027,7 @@ namespace Omni.Editor.SceneViewNavigation
             double steps)
         {
             bool applied =
-                TryToVector(rotation * Vector3.back, out Omni.Logical.Vector3 fallbackFocusToEye) &&
+                TryToAxisSnappedVector(rotation * Vector3.back, out Omni.Logical.Vector3 fallbackFocusToEye) &&
                 OmniApproachDriver.TryResolveAnchoredApproachEye(
                     anchor,
                     startEye,
@@ -1063,20 +1242,128 @@ namespace Omni.Editor.SceneViewNavigation
                     preferObserverWarped: ShouldPreferObserverWarped(sceneView));
         }
 
-        private static OmniNavigationGestureKind ResolveGestureKind(Event current)
+        /// <summary>
+        /// MMB Panに使うGUI総移動量を更新します。表示中の実カーソル座標を正本とし、
+        /// 画面端折り返し後だけ校正済みEvent.deltaで仮想位置を継続します。
+        /// </summary>
+        private static Vector2 ResolvePanPointerDelta(
+            ref OmniPanPointerState state,
+            Vector2 currentMousePosition,
+            Vector2 eventDelta,
+            float viewportWidth,
+            float viewportHeight)
         {
-            // MMBはAltの有無に関係なくPan。AltはMouseDown時にだけ評価する。
-            if (current.button == 2)
+            if (!IsFinite(currentMousePosition) ||
+                !float.IsFinite(viewportWidth) ||
+                !float.IsFinite(viewportHeight) ||
+                viewportWidth <= 0f ||
+                viewportHeight <= 0f)
             {
-                return OmniNavigationGestureKind.Pan;
+                return state.TotalDelta;
             }
 
-            if (!current.alt)
+            Vector2 absoluteStep = currentMousePosition - state.PreviousPosition;
+            bool wrapped =
+                Mathf.Abs(absoluteStep.x) > viewportWidth * 0.5f ||
+                Mathf.Abs(absoluteStep.y) > viewportHeight * 0.5f;
+            if (!state.UsesVirtualDelta &&
+                !wrapped)
+            {
+                // カーソルが見えている間はOS/Unityの加速を含む実GUI座標だけを使います。
+                // MouseJumping中にEvent.deltaが約2倍で届いても、対象が先行しません。
+                state.TotalDelta = currentMousePosition - state.StartPosition;
+                float eventLengthSquared = eventDelta.sqrMagnitude;
+                if (IsFinite(eventDelta) &&
+                    eventLengthSquared > Mathf.Epsilon &&
+                    Vector2.Dot(absoluteStep, eventDelta) > 0f)
+                {
+                    float scale =
+                        Vector2.Dot(absoluteStep, eventDelta) / eventLengthSquared;
+                    if (float.IsFinite(scale) && scale > 0f)
+                    {
+                        state.EventToGuiScale = scale;
+                        state.HasEventToGuiScale = true;
+                    }
+                }
+            }
+            else
+            {
+                // 折り返し後の絶対mousePositionは反対端へ飛ぶため、その不連続は捨てます。
+                // 以後は直前までの実GUI移動から校正した倍率で仮想カーソルを継続します。
+                state.UsesVirtualDelta = true;
+                if (IsFinite(eventDelta))
+                {
+                    float scale = state.HasEventToGuiScale
+                        ? state.EventToGuiScale
+                        : 1f;
+                    state.TotalDelta += eventDelta * scale;
+                }
+            }
+
+            state.PreviousPosition = currentMousePosition;
+            return state.TotalDelta;
+        }
+
+        /// <summary>MMB Panのポインター追跡をEditModeテストへ公開します。</summary>
+        internal static Vector2 ResolvePanPointerDeltaForTesting(
+            ref OmniPanPointerState state,
+            Vector2 currentMousePosition,
+            Vector2 eventDelta,
+            float viewportWidth,
+            float viewportHeight)
+        {
+            return ResolvePanPointerDelta(
+                ref state,
+                currentMousePosition,
+                eventDelta,
+                viewportWidth,
+                viewportHeight);
+        }
+
+        private static bool IsInsideViewport(
+            Vector2 position,
+            float viewportWidth,
+            float viewportHeight)
+        {
+            return IsFinite(position) &&
+                float.IsFinite(viewportWidth) &&
+                float.IsFinite(viewportHeight) &&
+                viewportWidth > 0f &&
+                viewportHeight > 0f &&
+                position.x >= 0f &&
+                position.x <= viewportWidth &&
+                position.y >= 0f &&
+                position.y <= viewportHeight;
+        }
+        private static OmniNavigationGestureKind ResolveGestureKind(Event current)
+        {
+            return ResolveGestureKind(current.button, current.alt);
+        }
+
+        /// <summary>入力種別のMouseDown時ラッチを単体テストへ公開します。</summary>
+        internal static OmniNavigationGestureKind ResolveGestureKindForTesting(
+            int button,
+            bool alt)
+        {
+            return ResolveGestureKind(button, alt);
+        }
+
+        /// <summary>ボタンとAlt状態から、MouseDown時に固定する操作種別を返します。</summary>
+        private static OmniNavigationGestureKind ResolveGestureKind(int button, bool alt)
+        {
+            if (button == 2)
+            {
+                return alt
+                    ? OmniNavigationGestureKind.None
+                    : OmniNavigationGestureKind.Pan;
+            }
+
+            if (!alt)
             {
                 return OmniNavigationGestureKind.None;
             }
 
-            return current.button switch
+            return button switch
             {
                 0 => OmniNavigationGestureKind.Orbit,
                 1 => OmniNavigationGestureKind.Dolly,
@@ -1087,10 +1374,26 @@ namespace Omni.Editor.SceneViewNavigation
         private static bool IsGestureStillValid(SceneView sceneView, Gesture gesture)
         {
             Camera camera = sceneView?.camera;
+            OmniViewState currentState = sceneView != null
+                ? OmniViewStateRegistry.GetOrCreate(sceneView)
+                : null;
             return camera != null &&
+                currentState != null &&
                 camera.orthographic == gesture.Orthographic &&
+                currentState.SceneViewMode == gesture.StartSceneViewMode &&
                 camera.pixelWidth == gesture.PixelWidth &&
                 camera.pixelHeight == gesture.PixelHeight &&
+                Mathf.Approximately(
+                    Mathf.Max(EditorGUIUtility.pixelsPerPoint, 1e-6f),
+                    gesture.StartPixelsPerPoint) &&
+                Mathf.Approximately(camera.fieldOfView, gesture.StartPanFieldOfView) &&
+                Mathf.Approximately(camera.aspect, gesture.StartPanAspect) &&
+                ReferenceEquals(
+                    Omni.Logical.WarpCameraSelection.Resolve(
+                        currentState),
+                    gesture.StartWarpCamera) &&
+                (gesture.Kind == OmniNavigationGestureKind.Orbit ||
+                 Quaternion.Angle(sceneView.rotation, gesture.StartRotation) <= 0.001f) &&
                 (!gesture.Orthographic || Mathf.Approximately(camera.orthographicSize, gesture.ExpectedOrthographicSize)) &&
                 (!gesture.Anchor.HasTarget || gesture.Anchor.Target != null);
         }
@@ -1120,6 +1423,7 @@ namespace Omni.Editor.SceneViewNavigation
                 state.HasLastCompletedOrbitRotation = true;
             }
 
+
             ReleaseHotControl(gesture);
             if (gesture != null)
             {
@@ -1137,7 +1441,8 @@ namespace Omni.Editor.SceneViewNavigation
                 return;
             }
 
-            ReleaseHotControl(state.Gesture);
+            Gesture gesture = state.Gesture;
+            ReleaseHotControl(gesture);
             state.Gesture = null;
             state.Diagnostic = OmniL10n.Tr("Navigator: {0}", reason);
             RepaintSceneView(sceneView);
@@ -1145,7 +1450,8 @@ namespace Omni.Editor.SceneViewNavigation
 
         private static void ReleaseHotControl(Gesture gesture)
         {
-            if (gesture != null && gesture.Kind == OmniNavigationGestureKind.Pan)
+            if (gesture != null &&
+                gesture.Kind == OmniNavigationGestureKind.Pan)
             {
                 EditorGUIUtility.SetWantsMouseJumping(0);
             }
@@ -1287,6 +1593,30 @@ namespace Omni.Editor.SceneViewNavigation
                     new float3(value.x, value.y, value.z), out logical);
         }
 
+        /// <summary>軸整列に見える回転から、浮動小数点残差を0へ丸めた後方向を作ります。</summary>
+        /// <remarks>
+        /// <see cref="Quaternion"/>で表現された「軸に沿っているはず」の回転でも、
+        /// <c>rotation * Vector3.back</c>は本来ゼロであるべき成分に1e-7～1e-8オーダーの
+        /// 残差を持つことがあります。この残差はドリーの基準アンカーが原点等（半径0）で
+        /// <c>centreDistance &lt;= 0</c>になったときのフォールバック方向としてだけ使われますが、
+        /// 丸めずに使うと移動距離全体へ乗算され、軸が揃っているはずの操作でも別軸へ
+        /// わずかに動いてしまいます（実機で確認済みの不具合）。
+        /// </remarks>
+        private static bool TryToAxisSnappedVector(Vector3 value, out Omni.Logical.Vector3 logical)
+        {
+            const float snapEpsilon = 1e-6f;
+            logical = Omni.Logical.Vector3.Zero;
+            if (!IsFinite(value))
+            {
+                return false;
+            }
+
+            float x = Mathf.Abs(value.x) < snapEpsilon ? 0f : value.x;
+            float y = Mathf.Abs(value.y) < snapEpsilon ? 0f : value.y;
+            float z = Mathf.Abs(value.z) < snapEpsilon ? 0f : value.z;
+            return Omni.Logical.Vector3.TryFromFloat3(new float3(x, y, z), out logical);
+        }
+
         /// <summary>
         /// 外部Observerを基準にしたRadial表示だけ、カメラの物理ピボットを先にWarpします。
         /// 自己中心または通常表示で強制すると、Native経路を飛ばして原点へピン留めするため、
@@ -1368,6 +1698,8 @@ namespace Omni.Editor.SceneViewNavigation
             internal OmniNavigationAnchor DeferredWheelAnchor;
             internal bool HasLastCompletedOrbitRotation;
             internal Omni.Logical.Quaternion LastCompletedOrbitRotation;
+            internal bool SuppressAltMiddleUntilMouseUp;
+            internal int SuppressedAltMiddleControlId;
             internal string Diagnostic;
         }
 
@@ -1378,7 +1710,7 @@ namespace Omni.Editor.SceneViewNavigation
             internal int ControlId;
             internal OmniNavigationAnchor Anchor;
             internal Vector2 StartMousePosition;
-            internal Vector2 AccumulatedMouseDelta;
+            internal OmniPanPointerState PanPointer;
             internal Quaternion StartRotation;
             internal Omni.Logical.Position3 StartEye;
             internal float StartPivotDistance;
@@ -1386,23 +1718,29 @@ namespace Omni.Editor.SceneViewNavigation
             internal RadialSettings Curve;
             internal bool Radial;
             internal bool Observer;
+            internal bool SelfCenteredRadialPerspective;
+            internal Camera StartWarpCamera;
+            internal SceneViewWarpMode StartSceneViewMode;
             internal Omni.Logical.Position3 ObserverCenter;
             internal float StartOrthographicSize;
             internal float ExpectedOrthographicSize;
             internal bool Orthographic;
             internal int PixelWidth;
             internal int PixelHeight;
+            internal float PointerViewportWidth;
+            internal float PointerViewportHeight;
+            internal float StartPixelsPerPoint;
             internal Vector3 StartPanCameraPosition;
             internal Vector3 StartPanCameraRight;
             internal Vector3 StartPanCameraUp;
             internal Vector3 StartPanCameraForward;
             internal float StartPanAspect;
             internal float StartPanFieldOfView;
+            internal Matrix4x4 StartProjectionMatrix;
             internal bool HasOrthoLogFrame;
             internal OmniOrthoNavigationFrame OrthoLogFrame;
             internal Plane PanPlane;
             internal Vector3 StartPanPhysicalPoint;
-            internal Omni.Logical.Position3 StartPanPoint;
             internal Vector2 TrackballCenter;
             internal Vector3 StartTrackballVector;
             internal bool HasLastAppliedOrbitRotation;

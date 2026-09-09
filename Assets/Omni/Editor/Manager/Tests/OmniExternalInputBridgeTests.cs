@@ -664,8 +664,8 @@ namespace Omni.Editor.Manager.Tests
 
             Assert.That(
                 callAndDeclarationCount,
-                Is.EqualTo(4),
-                "通常ポインター入力、RMB drag、LMB drag、共通メソッド宣言の4箇所が必要です。");
+                Is.EqualTo(5),
+                "通常ポインター入力、RMB/LMB/MMB drag、共通メソッド宣言の5箇所が必要です。");
             StringAssert.Contains(
                 "preflightRelease.Union.Mouse = new MouseInput { Flags = MouseRightUp }",
                 source);

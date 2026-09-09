@@ -33,7 +33,8 @@ namespace OmniGalaxyExternalInput
         KeyDown,
         KeyUp,
         CaptureSceneView,
-        MouseLeftDrag
+        MouseLeftDrag,
+        MouseMiddleDrag
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -100,6 +101,8 @@ namespace OmniGalaxyExternalInput
         private const uint MouseLeftUp = 0x0004;
         private const uint MouseRightDown = 0x0008;
         private const uint MouseRightUp = 0x0010;
+        private const uint MouseMiddleDown = 0x0020;
+        private const uint MouseMiddleUp = 0x0040;
         private const uint MouseMove = 0x0001;
         private const uint MouseWheel = 0x0800;
         private const uint MouseVirtualDesk = 0x4000;
@@ -129,6 +132,7 @@ namespace OmniGalaxyExternalInput
         private const int RightDragPreDragKeyHoldMilliseconds = 400;
         public const uint RightDragWithPreDragKeyExpectedInputCount = RightDragMoveSteps + 4;
         public const uint LeftDragExpectedInputCount = LeftDragMoveSteps + 2;
+        public const uint MiddleDragExpectedInputCount = LeftDragMoveSteps + 2;
 
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
         [DllImport("user32.dll")] private static extern IntPtr SetFocus(IntPtr handle);
@@ -860,6 +864,122 @@ namespace OmniGalaxyExternalInput
             return result;
         }
 
+        public static Result SendMiddleDrag(
+            long mainWindow,
+            int startX,
+            int startY,
+            int endX,
+            int endY)
+        {
+            var result = new Result();
+            result.RequestedStartX = startX;
+            result.RequestedStartY = startY;
+            IntPtr main = new IntPtr(mainWindow);
+            ActivateUnityWindow(main);
+            IntPtr foreground = GetForegroundWindow();
+            result.ForegroundWindow = foreground.ToInt64();
+            if (foreground != main)
+            {
+                result.Failure = "Unity main window is not foreground.";
+                return result;
+            }
+            if (!SetCursorPos(startX, startY))
+            {
+                result.Failure = "SetCursorPos failed.";
+                return result;
+            }
+
+            Point cursor;
+            GetCursorPos(out cursor);
+            result.CursorX = cursor.X;
+            result.CursorY = cursor.Y;
+            if (Math.Abs(cursor.X - startX) > 1 || Math.Abs(cursor.Y - startY) > 1)
+            {
+                result.Failure = "Cursor was moved by another owner before MMB drag.";
+                return result;
+            }
+
+            IntPtr atPoint = WindowFromPoint(cursor);
+            result.WindowAtPoint = atPoint.ToInt64();
+            result.PointOwnedByUnity = atPoint == main || IsChild(main, atPoint);
+            if (!result.PointOwnedByUnity)
+            {
+                result.Failure = "WindowFromPoint is not owned by the requested Unity window.";
+                return result;
+            }
+
+            result.FocusedWindow = FocusTargetWindow(atPoint).ToInt64();
+            if (result.FocusedWindow != atPoint.ToInt64())
+            {
+                result.Failure = "The Unity child window at the MMB drag point did not receive OS focus.";
+                return result;
+            }
+
+            int inputSize = Marshal.SizeOf(typeof(Input));
+            int settleAttempts;
+            int releaseAttempts;
+            string preparationFailure;
+            if (!TryPreparePointerAfterFocus(
+                    startX,
+                    startY,
+                    inputSize,
+                    out cursor,
+                    out settleAttempts,
+                    out releaseAttempts,
+                    out preparationFailure))
+            {
+                result.CursorSettleAttempts = settleAttempts;
+                result.CursorReleaseAttempts = releaseAttempts;
+                result.CursorX = cursor.X;
+                result.CursorY = cursor.Y;
+                result.Failure = preparationFailure;
+                return result;
+            }
+            result.CursorSettleAttempts = settleAttempts;
+            result.CursorReleaseAttempts = releaseAttempts;
+            result.CursorX = cursor.X;
+            result.CursorY = cursor.Y;
+
+            Input input = new Input { Type = InputMouse };
+            input.Union.Mouse = new MouseInput { Flags = MouseMiddleDown };
+            uint accepted = SendInput(1u, new[] { input }, inputSize);
+            System.Threading.Thread.Sleep(120);
+
+            int totalX = endX - startX;
+            int totalY = endY - startY;
+            for (int step = 1; step <= LeftDragMoveSteps; step++)
+            {
+                int cumulativeX = (int)Math.Round(totalX * (step / (double)LeftDragMoveSteps));
+                int cumulativeY = (int)Math.Round(totalY * (step / (double)LeftDragMoveSteps));
+                input.Union.Mouse = new MouseInput
+                {
+                    Dx = NormalizeVirtualDesktopCoordinate(
+                        startX + cumulativeX,
+                        GetSystemMetrics(VirtualScreenX),
+                        GetSystemMetrics(VirtualScreenWidth)),
+                    Dy = NormalizeVirtualDesktopCoordinate(
+                        startY + cumulativeY,
+                        GetSystemMetrics(VirtualScreenY),
+                        GetSystemMetrics(VirtualScreenHeight)),
+                    Flags = MouseMove | MouseAbsolute | MouseVirtualDesk,
+                };
+                accepted += SendInput(1u, new[] { input }, inputSize);
+                System.Threading.Thread.Sleep(LeftDragMoveDelayMilliseconds);
+            }
+
+            input.Union.Mouse = new MouseInput { Flags = MouseMiddleUp };
+            accepted += SendInput(1u, new[] { input }, inputSize);
+            result.SentInputCount = accepted;
+            GetCursorPos(out cursor);
+            result.CursorX = cursor.X;
+            result.CursorY = cursor.Y;
+            if (accepted != MiddleDragExpectedInputCount)
+            {
+                result.Failure = "SendInput did not accept the complete MMB drag gesture.";
+            }
+            return result;
+        }
+
         private static bool TryPreparePointerAfterFocus(
             int targetX,
             int targetY,
@@ -1113,7 +1233,8 @@ function Invoke-ExternalInputRequest {
     $kind = [System.Enum]::Parse(
         [OmniGalaxyExternalInput.InputKind], [string]$Request.kind, $false)
     # RMB is captured at its validated start and uses relative motion beyond the viewport.
-    if (($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseLeftDrag) -and
+    if ((($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseLeftDrag) -or
+         ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseMiddleDrag)) -and
         ([int]$Request.screenEndX -lt [int]$Request.sceneViewLeft -or
          [int]$Request.screenEndX -ge [int]$Request.sceneViewRight -or
          [int]$Request.screenEndY -lt [int]$Request.sceneViewTop -or
@@ -1192,6 +1313,13 @@ function Invoke-ExternalInputRequest {
             [int]$Request.screenY,
             [int]$Request.screenEndX,
             [int]$Request.screenEndY)
+    } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseMiddleDrag) {
+        $native = [OmniGalaxyExternalInput.NativeInput]::SendMiddleDrag(
+            [long]$Request.mainWindowHandle,
+            [int]$Request.screenX,
+            [int]$Request.screenY,
+            [int]$Request.screenEndX,
+            [int]$Request.screenEndY)
     } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseClick) {
         $down = [OmniGalaxyExternalInput.NativeInput]::Send(
             [long]$Request.mainWindowHandle,
@@ -1259,6 +1387,8 @@ function Invoke-ExternalInputRequest {
         }
     } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseLeftDrag) {
         [OmniGalaxyExternalInput.NativeInput]::LeftDragExpectedInputCount
+    } elseif ($kind -eq [OmniGalaxyExternalInput.InputKind]::MouseMiddleDrag) {
+        [OmniGalaxyExternalInput.NativeInput]::MiddleDragExpectedInputCount
     } else {
         1
     }
