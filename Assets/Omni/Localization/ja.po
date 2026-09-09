@@ -249,6 +249,9 @@ msgstr "Scene ViewカメラのLogical座標です。\n値を入力してEnterを
 msgid "The orientation of the Scene View camera (Euler angles, in degrees).\nEnter a value and press Enter to change the orientation while keeping the position."
 msgstr "Scene Viewカメラの向き（オイラー角、度）です。\n値を入力してEnterを押すと、位置を保ったまま向きを変えます。"
 
+msgid "The absolute world-space orientation of the Scene View camera (World Euler angles, in degrees).\nRMB navigation is screen-relative and rotates around the camera local axes; these fields are not yaw/pitch/roll controls.\nEnter a value and press Enter to change the orientation while keeping the position."
+msgstr "Scene Viewカメラのワールド空間での絶対的な向き（World Euler角、度）です。\nRMB操作は画面基準でカメラのローカル軸を中心に回転するため、この欄はヨー・ピッチ・ロールの操作ではありません。\n値を入力してEnterを押すと、位置を保ったまま向きを変えます。"
+
 msgid "Position"
 msgstr "位置"
 

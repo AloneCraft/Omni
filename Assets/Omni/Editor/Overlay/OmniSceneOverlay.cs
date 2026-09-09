@@ -728,8 +728,8 @@ namespace Omni.Editor.Overlay
             positionRow.Add(positionZ);
 
             var rotationRow = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            rotationRow.Add(new SelectableLabel(OmniL10n.Tr("World Euler"))
-                { style = { minWidth = 62.0f } });
+            rotationRow.Add(new SelectableLabel(OmniL10n.Tr("Angle"))
+                { style = { minWidth = 30.0f } });
             rotationRow.Add(rotationX);
             rotationRow.Add(rotationY);
             rotationRow.Add(rotationZ);
@@ -901,10 +901,10 @@ namespace Omni.Editor.Overlay
         {
             field.style.flexGrow = 0.0f;
             field.style.flexShrink = 0.0f;
-            field.style.width = 70.0f;
+            field.style.width = 84.0f;
 
             // 既定のUSSでは unity-base-field__label に約120px前後の最小幅がある。
-            // "X"/"Y"/"Z"の1文字ラベルにこの既定値が乗ると、フィールド全体70pxの
+            // "X"/"Y"/"Z"の1文字ラベルにこの既定値が乗ると、フィールド全体84pxの
             // ほとんどをラベルが占有し、入力欄が実質幅ゼロまで潰れて見えなくなる
             // （実機で確認済みの不具合）。ラベル側の最小幅を明示的に縮める。
             VisualElement label = field.Q(className: "unity-base-field__label");
